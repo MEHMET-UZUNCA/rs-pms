@@ -31,6 +31,7 @@ use App\Http\Controllers\Reservations\ReservationCardController;
 use App\Http\Controllers\Reservations\ReservationItemController;
 use App\Http\Controllers\Setup\AuditLogController;
 use App\Http\Controllers\Setup\CatalogController;
+use App\Http\Controllers\Setup\CodeTableController;
 use App\Http\Controllers\Setup\ExchangeRateController;
 use App\Http\Controllers\Setup\ItemController;
 use App\Http\Controllers\Setup\LoginScreenController;
@@ -203,6 +204,12 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/paketler/{id}/elemanlar', [PackageController::class, 'saveElement'])->whereNumber('id')->name('packages.elements.store');
         Route::put('/paketler/{id}/elemanlar/{element}', [PackageController::class, 'saveElement'])->whereNumber(['id', 'element'])->name('packages.elements.update');
         Route::delete('/paketler/{id}/elemanlar/{element}', [PackageController::class, 'deleteElement'])->whereNumber(['id', 'element'])->name('packages.elements.destroy');
+    });
+    Route::middleware('permission:setup.options')->prefix('ayarlar/kodlar')->name('setup.')->group(function () {
+        Route::get('/{key?}', [CodeTableController::class, 'index'])->where('key', '[a-z_]+')->name('codes');
+        Route::post('/{key}', [CodeTableController::class, 'save'])->where('key', '[a-z_]+')->name('codes.store');
+        Route::put('/{key}/{id}', [CodeTableController::class, 'save'])->where('key', '[a-z_]+')->whereNumber('id')->name('codes.update');
+        Route::delete('/{key}/{id}', [CodeTableController::class, 'destroy'])->where('key', '[a-z_]+')->whereNumber('id')->name('codes.destroy');
     });
     Route::middleware('permission:setup.transaction_codes')->prefix('ayarlar')->name('setup.')->group(function () {
         Route::get('/departman-gruplari', [CatalogController::class, 'groups'])->name('groups.index');

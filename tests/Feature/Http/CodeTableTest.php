@@ -1,0 +1,62 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Http\Controllers\Setup\CodeTableController;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+class CodeTableTest extends DomainTestCase
+{
+    private User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+    }
+
+    public function test_every_code_table_opens(): void
+    {
+        foreach (array_keys(CodeTableController::TABLES) as $key) {
+            $this->actingAs($this->user)->get('/ayarlar/kodlar/'.$key)->assertOk()->assertSee('data-code-table="'.$key.'"', false);
+        }
+        $this->actingAs($this->user)->get('/ayarlar/kodlar/yok')->assertNotFound();
+    }
+
+    public function test_create_edit_and_protected_delete(): void
+    {
+        // Pazar grubu → segmente bağlanır
+        $this->actingAs($this->user)->post('/ayarlar/kodlar/market_groups', ['code' => 'lei', 'name' => 'Leisure', 'is_active' => 1])->assertSessionHas('status');
+        $group = DB::table('pms_market_groups')->where('code', 'LEI')->value('id');
+        $seg = DB::table('pms_market_segments')->where('property_id', $this->property)->where('code', 'IND')->first();
+        $this->actingAs($this->user)->put("/ayarlar/kodlar/market_segments/{$seg->id}", ['code' => 'IND', 'name' => $seg->name, 'market_group_id' => $group, 'is_active' => 1])->assertSessionHas('status');
+        $this->assertSame((int) $group, (int) DB::table('pms_market_segments')->where('id', $seg->id)->value('market_group_id'));
+
+        // Rezervasyonlarda kullanılan segment silinmez; grubu segment kullandığı için o da silinmez
+        $used = DB::table('pms_reservations')->value('market_segment_id');
+        $this->actingAs($this->user)->delete("/ayarlar/kodlar/market_segments/{$used}")->assertSessionHas('error');
+        $this->actingAs($this->user)->delete("/ayarlar/kodlar/market_groups/{$group}")->assertSessionHas('error');
+
+        // Rezervasyon tipi: bayraklar
+        $this->actingAs($this->user)->post('/ayarlar/kodlar/reservation_types', ['code' => '6pm', 'name' => '6 PM Release', 'deducts_inventory' => 1, 'release_hour' => 18, 'is_active' => 1]);
+        $t = DB::table('pms_reservation_types')->where('code', '6PM')->first();
+        $this->assertSame([1, 0, 18], [(int) $t->deducts_inventory, (int) $t->is_guaranteed, (int) $t->release_hour]);
+
+        // Sebep kodu: kategori + kod benzersiz; aynı kod başka kategoride olabilir
+        $this->actingAs($this->user)->post('/ayarlar/kodlar/reason_codes', ['category' => 'cancellation', 'code' => 'zz', 'name' => 'Test', 'is_active' => 1])->assertSessionHas('status');
+        $this->actingAs($this->user)->post('/ayarlar/kodlar/reason_codes', ['category' => 'cancellation', 'code' => 'zz', 'name' => 'Tekrar'])->assertSessionHasErrors('code');
+        $this->actingAs($this->user)->post('/ayarlar/kodlar/reason_codes', ['category' => 'room_move', 'code' => 'zz', 'name' => 'Oda'])->assertSessionHas('status');
+
+        // Kullanılmayan kod silinir; kat hizmetleri kodu hiç silinmez
+        $vip = DB::table('pms_vip_levels')->insertGetId(['property_id' => $this->property, 'code' => 'V9', 'name' => 'Test']);
+        $this->actingAs($this->user)->delete("/ayarlar/kodlar/vip_levels/{$vip}")->assertSessionHas('status');
+        $hk = DB::table('pms_hk_status_codes')->where('property_id', $this->property)->value('id');
+        $this->actingAs($this->user)->delete("/ayarlar/kodlar/hk_status_codes/{$hk}")->assertNotFound();
+    }
+}

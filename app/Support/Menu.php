@@ -57,6 +57,7 @@ class Menu
                 ['rate_codes', $can('setup.rates') ? route('setup.rates.index') : null],
                 ['reservation_options', $can('setup.options') ? route('setup.options.reservation') : null],
                 ['items', $can('setup.options') ? route('setup.items.index') : null],
+                ['code_tables', $can('setup.options') ? route('setup.codes') : null],
                 ['room_types', $can('setup.rooms') ? route('setup.room-types.index') : null],
                 ['rooms_setup', $can('setup.rooms') ? route('setup.rooms.index') : null],
                 ['users', $can('setup.users') ? route('setup.users.index') : null],
