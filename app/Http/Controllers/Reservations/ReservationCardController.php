@@ -42,7 +42,9 @@ class ReservationCardController extends Controller
         $room = $request->query('oda') ? Room::query()->where('property_id', $property->id)->whereKey((int) $request->query('oda'))->first() : null;
 
         return $this->card(new Reservation(array_filter([
-            'arrival_date' => $arrival, 'departure_date' => $departure, 'nights' => $arrival->diffInDays($departure), 'adults' => 2, 'children' => 0,
+            'arrival_date' => $arrival, 'departure_date' => $departure, 'nights' => $arrival->diffInDays($departure),
+            'adults' => max(1, min(9, (int) $request->query('yetiskin', 2))), 'children' => max(0, min(9, (int) $request->query('cocuk', 0))),
+            'rate_code_id' => DB::table('pms_rate_codes')->where('property_id', $property->id)->where('id', (int) $request->query('fiyat'))->value('id'),
             'room_charges_allowed' => true, 'guarantee_type' => 'none', 'status' => 'confirmed', 'is_walk_in' => $request->boolean('walkin'),
             'room_id' => $room?->id,
             'room_type_id' => $room?->room_type_id ?? DB::table('pms_room_types')->where('property_id', $property->id)->where('id', (int) $request->query('tip'))->value('id'),

@@ -718,4 +718,7 @@ Kaya, Ayşe
             'hk_sections' => 'Oda listeleri için kat hizmetleri bölümleri.', 'hk_status_codes' => 'Kat hizmetleri ekranındaki kodlar; "Oda durumu" kodun verdiği durum (boş = yalnız işaret). Kodlar silinemez.',
             'folio_groups' => 'Rezervasyonsuz hesap grupları (ör. PM Accounts).', 'billing_instructions' => 'Standart fatura talimatı metinleri.', 'cancellation_policies' => 'Fiyat kodları ve onay mektupları için iptal kuralı metinleri.'],
     ],
+
+    'quickres' => ['available' => 'Boş', 'average' => 'Gece ort.', 'total' => 'Konaklama', 'book' => 'Rezervasyon', 'too_many' => 'kişi sayısı fazla',
+        'hint' => 'Boş = konaklama boyunca en az boş oda sayısı. Fiyatlar fiyat kodundan (kişi ve çocuk dahil). Rezervasyon düğmesi kartı dolu açar; misafiri girip kaydedin.'],
 ];

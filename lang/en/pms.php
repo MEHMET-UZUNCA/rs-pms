@@ -718,4 +718,7 @@ Müller, Anna
             'hk_sections' => 'Housekeeping sections for room lists.', 'hk_status_codes' => 'Codes on the housekeeping screen; "Room status" is the status the code sets (empty = flag only). Codes cannot be deleted.',
             'folio_groups' => 'Groups of financial accounts (e.g. PM Accounts).', 'billing_instructions' => 'Standard billing instruction texts.', 'cancellation_policies' => 'Cancellation policy texts for rate codes and confirmations.'],
     ],
+
+    'quickres' => ['available' => 'Free', 'average' => 'Avg. / night', 'total' => 'Stay total', 'book' => 'Reservation', 'too_many' => 'too many persons',
+        'hint' => 'Free = the lowest number of free rooms over the stay. Prices come from the rate code (persons and children included). Reservation opens the card filled in; enter the guest and save.'],
 ];

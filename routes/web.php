@@ -27,6 +27,7 @@ use App\Http\Controllers\Reservations\FixedChargeController;
 use App\Http\Controllers\Reservations\MealPlanController;
 use App\Http\Controllers\Reservations\NavigatorController;
 use App\Http\Controllers\Reservations\OverbookingController;
+use App\Http\Controllers\Reservations\QuickReservationController;
 use App\Http\Controllers\Reservations\ReservationCardController;
 use App\Http\Controllers\Reservations\ReservationItemController;
 use App\Http\Controllers\Setup\AuditLogController;
@@ -84,6 +85,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/ariza/{outage}/kaldir', [HousekeepingController::class, 'release'])->whereNumber('outage')->middleware('permission:housekeeping.outage')->name('release');
     });
 
+    Route::get('/hizli-rezervasyon', [QuickReservationController::class, 'index'])->middleware('permission:reservations.view')->name('reservations.quick');
     // Ön Büro → Oda Planı (Room Rack)
     Route::get('/oda-plani', [RoomRackController::class, 'index'])->middleware('permission:reservations.view')->name('front-office.room-rack');
     // Front Desk → Guest Requests (istek / şikâyet)

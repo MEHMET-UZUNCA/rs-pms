@@ -1,0 +1,35 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Rates\Services\AvailabilityService;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+class QuickReservationTest extends DomainTestCase
+{
+    public function test_shows_availability_and_stay_price_and_prefills_the_card(): void
+    {
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $bd = CarbonImmutable::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+        $type = DB::table('pms_room_types')->where('code', 'YMF')->value('id');
+        $rate = DB::table('pms_rate_codes')->where('code', 'BAR')->value('id');
+        DB::table('pms_rate_amounts')->insert(['rate_code_id' => $rate, 'room_type_id' => $type, 'date_from' => $bd->toDateString(), 'date_to' => $bd->addDays(30)->toDateString(), 'price_2' => 5000]);
+        app(AvailabilityService::class)->rebuild($this->property, $bd, $bd->addDays(5));
+
+        $html = $this->actingAs($user)->get('/hizli-rezervasyon?gelis='.$bd->addDay()->format('d.m.Y').'&gece=3&yetiskin=2&fiyat='.$rate)->assertOk()
+            ->assertSee('data-quick-table', false)->getContent();
+        $this->assertStringContainsString('15.000,00', $html);   // 3 gece × 5.000
+        $this->assertStringContainsString('5.000,00', $html);
+
+        $card = $this->actingAs($user)->get('/rezervasyon/yeni?gelis='.$bd->addDay()->format('d.m.Y').'&cikis='.$bd->addDays(4)->format('d.m.Y').'&tip='.$type.'&fiyat='.$rate.'&yetiskin=3')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<option value="'.$rate.'"[^>]*selected/', $card);
+        $this->assertMatchesRegularExpression('/name="adults"[^>]*value="3"/', $card);
+    }
+}

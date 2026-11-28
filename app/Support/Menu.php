@@ -25,7 +25,7 @@ class Menu
                 ['financial_accounts', $can('reservations.view') ? route('reservations.navigator', ['f' => 'fa']) : null],
                 ['availability', $can('reservations.view') ? route('availability.index') : null],
                 ['overbooking', $can('reservations.view') ? route('overbooking.index') : null],
-                ['quick_reservation', null],
+                ['quick_reservation', $can('reservations.view') ? route('reservations.quick') : null],
                 ['meal_plan', $can('reservations.view') ? route('meal-plan.forecast') : null],
             ],
             'front_office' => [

@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Http\Controllers\Reservations;
+
+use App\Domain\Core\Models\Property;
+use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Services\RateCalculator;
+use App\Http\Controllers\Controller;
+use App\Support\BusinessDateInput;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+/**
+ * Reservation → Quick Reservation (Fidelio): geliş, gece, kişi ve fiyat kodu girilir; her oda tipi için konaklama boyunca en az kalan oda
+ * ve fiyat kodundan konaklama toplamı (gece ortalaması ile) gösterilir. Satırdan rezervasyon kartı bu bilgilerle dolu açılır;
+ * misafir adı girilip kaydedilir.
+ */
+class QuickReservationController extends Controller
+{
+    public function index(Request $request, RateCalculator $rates): View
+    {
+        $p = app(Property::class);
+        $bd = $p->current_business_date->toImmutable();
+        $arrival = BusinessDateInput::parse((string) $request->query('gelis', ''), $bd) ?? $bd;
+        $arrival = $arrival->lt($bd) ? $bd : $arrival;
+        $nights = max(1, min(60, (int) $request->query('gece', 1)));
+        $departure = $arrival->addDays($nights);
+        $adults = max(1, min(9, (int) $request->query('yetiskin', 2)));
+        $children = max(0, min(9, (int) $request->query('cocuk', 0)));
+        $rateCodes = RateCode::query()->where('property_id', $p->id)->where('is_active', true)->orderBy('code')->get();
+        $rateCode = $rateCodes->firstWhere('id', (int) $request->query('fiyat')) ?? $rateCodes->first();
+
+        $types = DB::table('pms_room_types')->where('property_id', $p->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')
+            ->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name', 'max_adults', 'max_occupancy']);
+        $avail = DB::table('pms_inventory_daily')->where('property_id', $p->id)->where('date', '>=', $arrival->toDateString())->where('date', '<', $departure->toDateString())
+            ->groupBy('room_type_id')->selectRaw('room_type_id, MIN(available) AS a, COUNT(*) AS days')->get()->keyBy('room_type_id');
+
+        $rows = $types->map(function ($t) use ($avail, $nights, $rateCode, $rates, $arrival, $adults, $children) {
+            $a = $avail[$t->id] ?? null;
+            $total = null;
+            if ($rateCode) {
+                $total = 0.0;
+                for ($i = 0; $i < $nights; $i++) {
+                    $quote = $rates->quote($rateCode, (int) $t->id, $arrival->addDays($i), $adults, [1 => $children]);
+                    if (! $quote->found()) {
+                        $total = null;
+                        break;
+                    }
+                    $total += $quote->amount;
+                }
+            }
+
+            return (object) ['id' => $t->id, 'code' => $t->code, 'name' => $t->name,
+                'available' => $a && (int) $a->days === $nights ? (int) $a->a : null,
+                'fits' => $adults <= (int) $t->max_adults && $adults + $children <= (int) $t->max_occupancy,
+                'total' => $total !== null ? round($total, 2) : null, 'average' => $total !== null ? round($total / $nights, 2) : null];
+        });
+
+        return view('reservations.quick', [
+            'rows' => $rows, 'rateCodes' => $rateCodes, 'rateCode' => $rateCode, 'arrival' => $arrival, 'departure' => $departure,
+            'nights' => $nights, 'adults' => $adults, 'children' => $children,
+        ]);
+    }
+}
