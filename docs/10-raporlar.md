@@ -33,7 +33,9 @@ yatay), `Alt+X` Excel için CSV (UTF-8, `;` ayraçlı, virgüllü ondalık). Yet
 açık bakiyeler ve vergi raporu kapanan günün haliyle saklanır (`pms_night_audit_runs.report_pack`). Rapor ekranında solda "Gece kapanışı arşivi"
 kutusuna iş günü yazılınca (son 14 gün listeden seçilir) o günün raporları açılır, yazdırılır, CSV alınır; sonradan yapılan düzeltmeler bunları değiştirmez.
 
-Kalanlar: HK4 (oda geçmişi ekranı zaten var: Rooms Management → Room History), OC2, FI3, RT2–RT9 — otel kullandığı raporları bildirince. Gelir rakamları folyo kayıtlarından nettir (vergisiz); satılan oda gece satırlarından (iptal ve günübirlik hariç).
+Ek olarak yapıldı (28.11.2026): OC2 Geçmiş ve tahmin (geçmiş günler folyo kayıtlarından, gelecek rezervasyondan; doluluk, ADR, RevPAR), FI3 Oda bazında
+gelir, RT2 Bireysel / grup tahmini, RT3 Acente / şirket / grup özeti, RT6 Rezervasyon fiyat değişiklikleri (değişiklik kaydından), RT7 İçeridekilerin fiyat dağılımı,
+RT8 İndirim raporu, RT9 Oda tipine göre bloklar. HK4 için Rooms Management → Room History ekranı kullanılır. Toplam 26 rapor. Gelir rakamları folyo kayıtlarından nettir (vergisiz); satılan oda gece satırlarından (iptal ve günübirlik hariç).
 
 ## 10.2 Başlangıç rapor seti
 

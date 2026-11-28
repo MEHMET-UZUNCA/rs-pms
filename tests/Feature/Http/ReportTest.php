@@ -5,7 +5,9 @@ namespace Tests\Feature\Http;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\Reports\ReportCatalog;
+use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use App\Support\Audit\Audit;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -89,5 +91,15 @@ class ReportTest extends DomainTestCase
         $csv = $this->actingAs($this->user)->get('/raporlar?r=department_totals&format=csv&arsiv='.$date)->streamedContent();
         $this->assertStringContainsString(number_format($roomNet, 2, ',', ''), $csv);
         $this->actingAs($this->user)->get('/raporlar?r=department_totals&arsiv=01.01.2020')->assertSee('No completed night audit');
+    }
+
+    public function test_rate_change_report_lists_rate_code_changes_with_user(): void
+    {
+        $r = Reservation::where('status', 'confirmed')->firstOrFail();
+        $other = DB::table('pms_rate_codes')->where('property_id', $this->property)->where('id', '<>', $r->rate_code_id)->value('id');
+        Audit::record('reservation', $r->id, 'updated', ['rate_code_id' => $r->rate_code_id], ['rate_code_id' => $other], null, $this->property);
+        $csv = $this->actingAs($this->user)->get('/raporlar?r=rate_changes&format=csv&bas='.now()->format('d.m.Y').'&bit='.now()->format('d.m.Y'))->streamedContent();
+        $this->assertStringContainsString($r->confirmation_number, $csv);
+        $this->assertStringContainsString((string) DB::table('pms_rate_codes')->where('id', $other)->value('code'), $csv);
     }
 }

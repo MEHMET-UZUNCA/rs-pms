@@ -44,9 +44,9 @@ class CodeTableTest extends DomainTestCase
         $this->actingAs($this->user)->delete("/ayarlar/kodlar/market_groups/{$group}")->assertSessionHas('error');
 
         // Rezervasyon tipi: bayraklar
-        $this->actingAs($this->user)->post('/ayarlar/kodlar/reservation_types', ['code' => '6pm', 'name' => '6 PM Release', 'deducts_inventory' => 1, 'release_hour' => 18, 'is_active' => 1]);
+        $this->actingAs($this->user)->post('/ayarlar/kodlar/reservation_types', ['code' => '6pm', 'name' => '6 PM Release', 'deducts_inventory' => 1, 'release_hour' => '18:00', 'is_active' => 1]);
         $t = DB::table('pms_reservation_types')->where('code', '6PM')->first();
-        $this->assertSame([1, 0, 18], [(int) $t->deducts_inventory, (int) $t->is_guaranteed, (int) $t->release_hour]);
+        $this->assertSame([1, 0, '18:00'], [(int) $t->deducts_inventory, (int) $t->is_guaranteed, substr((string) $t->release_hour, 0, 5)]);
 
         // Sebep kodu: kategori + kod benzersiz; aynı kod başka kategoride olabilir
         $this->actingAs($this->user)->post('/ayarlar/kodlar/reason_codes', ['category' => 'cancellation', 'code' => 'zz', 'name' => 'Test', 'is_active' => 1])->assertSessionHas('status');

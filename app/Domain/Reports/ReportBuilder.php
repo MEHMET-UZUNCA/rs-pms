@@ -375,6 +375,168 @@ class ReportBuilder
             ['date' => __('pms.reports.total'), 'guest' => $rows->count()]);
     }
 
+    // ------------------------------------------------------------ Ek raporlar (docs/10 OC2, FI3, RT2, RT3, RT6–RT9)
+
+    /** Geçmiş ve tahmin: iş gününden önceki günler gerçekleşen (folyo kayıtlarından oda geliri), sonrakiler rezervasyondan. */
+    private function historyForecast(): array
+    {
+        [$from, $to] = [$this->f['from']->toDateString(), $this->f['to']->toDateString()];
+        $bd = $this->property->current_business_date->toDateString();
+        $rooms = (int) DB::table('pms_rooms')->where('property_id', $this->property->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->count();
+        $sold = $this->nights()->where('r.is_day_use', false)->whereIn('r.status', self::SOLD)->groupBy('n.stay_date')
+            ->selectRaw('n.stay_date AS d, COUNT(*) AS c, SUM(n.adults + n.children) AS p, SUM(n.amount) AS amt')->get()->keyBy(fn ($r) => substr((string) $r->d, 0, 10));
+        $posted = $this->postings()->where('t.type', 'revenue')->where('t.revenue_bucket', 'room')->groupBy('p.business_date')
+            ->selectRaw('p.business_date AS d, SUM(p.net_amount) AS net')->pluck('net', 'd')->mapWithKeys(fn ($v, $d) => [substr((string) $d, 0, 10) => (float) $v]);
+        $rows = collect(CarbonPeriod::create($from, $to))->map(function ($day) use ($rooms, $sold, $posted, $bd) {
+            $d = $day->toDateString();
+            $s = $sold[$d] ?? null;
+            $count = (int) ($s->c ?? 0);
+            $actual = $d < $bd;
+            $revenue = round($actual ? ($posted[$d] ?? 0.0) : (float) ($s->amt ?? 0), 2);
+
+            return ['date' => $d, 'kind' => __($actual ? 'pms.reports.actual' : 'pms.reports.forecast_kind'), 'rooms' => $rooms, 'sold' => $count,
+                'occupancy' => $rooms ? round($count * 100 / $rooms, 1) : 0.0, 'persons' => (int) ($s->p ?? 0), 'revenue' => $revenue,
+                'adr' => $count ? round($revenue / $count, 2) : 0.0, 'revpar' => $rooms ? round($revenue / $rooms, 2) : 0.0];
+        });
+        $sum = $rows->sum('sold');
+        $cap = $rows->sum('rooms');
+
+        return $this->result([['date', 'date'], ['kind', 'text'], ['rooms', 'int'], ['sold', 'int'], ['occupancy', 'pct'], ['persons', 'int'], ['revenue', 'money'], ['adr', 'money'], ['revpar', 'money']],
+            $rows, ['date' => __('pms.reports.total'), 'rooms' => $cap, 'sold' => $sum, 'occupancy' => $cap ? round($sum * 100 / $cap, 1) : 0.0, 'persons' => $rows->sum('persons'),
+                'revenue' => round($rows->sum('revenue'), 2), 'adr' => $sum ? round($rows->sum('revenue') / $sum, 2) : 0.0, 'revpar' => $cap ? round($rows->sum('revenue') / $cap, 2) : 0.0]);
+    }
+
+    /** Oda bazında gelir: oda geliri (oda kovası) ve diğer gelir, net; satılan gece sayısı. */
+    private function revenueByRoom(): array
+    {
+        $rev = $this->postings()->where('t.type', 'revenue')->whereNotNull('p.room_id')->groupBy('p.room_id')
+            ->selectRaw("p.room_id, SUM(CASE WHEN t.revenue_bucket = 'room' THEN p.net_amount ELSE 0 END) AS room, SUM(CASE WHEN t.revenue_bucket = 'room' THEN 0 ELSE p.net_amount END) AS other")
+            ->get()->keyBy('room_id');
+        $nights = $this->nights()->whereIn('r.status', self::SOLD)->whereNotNull('n.room_id')->groupBy('n.room_id')->selectRaw('n.room_id, COUNT(*) AS c')->pluck('c', 'room_id');
+        $rows = $this->rooms()->get(['rm.id', 'rm.number', 'rt.code as room_type'])->map(function ($r) use ($rev, $nights) {
+            $x = $rev[$r->id] ?? null;
+            $room = round((float) ($x->room ?? 0), 2);
+            $other = round((float) ($x->other ?? 0), 2);
+
+            return ['room' => $r->number, 'room_type' => $r->room_type, 'room_nights' => (int) ($nights[$r->id] ?? 0), 'rev_room' => $room, 'rev_other' => $other,
+                'total' => round($room + $other, 2), 'adr' => ($nights[$r->id] ?? 0) ? round($room / $nights[$r->id], 2) : 0.0];
+        });
+
+        return $this->result([['room', 'text'], ['room_type', 'text'], ['room_nights', 'int'], ['rev_room', 'money'], ['rev_other', 'money'], ['total', 'money'], ['adr', 'money']],
+            $rows, ['room' => __('pms.reports.total'), 'room_nights' => $rows->sum('room_nights'), 'rev_room' => round($rows->sum('rev_room'), 2),
+                'rev_other' => round($rows->sum('rev_other'), 2), 'total' => round($rows->sum('total'), 2)]);
+    }
+
+    /** Doluluk ve ortalama fiyat tahmini, bireysel / grup (blok) ayrımıyla (Fidelio P4473). */
+    private function forecastSegment(): array
+    {
+        $data = $this->nights()->where('r.is_day_use', false)->whereIn('r.status', self::SOLD)->groupBy('n.stay_date')
+            ->selectRaw('n.stay_date AS d, SUM(CASE WHEN r.block_id IS NULL THEN 1 ELSE 0 END) AS ind, SUM(CASE WHEN r.block_id IS NULL THEN n.amount ELSE 0 END) AS ind_amt,
+                SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE 1 END) AS grp, SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE n.amount END) AS grp_amt')
+            ->get()->keyBy(fn ($r) => substr((string) $r->d, 0, 10));
+        $rows = collect(CarbonPeriod::create($this->f['from'], $this->f['to']))->map(function ($day) use ($data) {
+            $x = $data[$day->toDateString()] ?? null;
+            $ind = (int) ($x->ind ?? 0);
+            $grp = (int) ($x->grp ?? 0);
+
+            return ['date' => $day->toDateString(), 'ind_rooms' => $ind, 'ind_adr' => $ind ? round((float) $x->ind_amt / $ind, 2) : 0.0,
+                'grp_rooms' => $grp, 'grp_adr' => $grp ? round((float) $x->grp_amt / $grp, 2) : 0.0, 'sold' => $ind + $grp,
+                'revenue' => round((float) ($x->ind_amt ?? 0) + (float) ($x->grp_amt ?? 0), 2)];
+        });
+
+        return $this->result([['date', 'date'], ['ind_rooms', 'int'], ['ind_adr', 'money'], ['grp_rooms', 'int'], ['grp_adr', 'money'], ['sold', 'int'], ['revenue', 'money']],
+            $rows, ['date' => __('pms.reports.total'), 'ind_rooms' => $rows->sum('ind_rooms'), 'grp_rooms' => $rows->sum('grp_rooms'), 'sold' => $rows->sum('sold'), 'revenue' => round($rows->sum('revenue'), 2)]);
+    }
+
+    /** Acente / şirket / grup bazında, gelişi tarih aralığında olan rezervasyonların özeti (Fidelio P4333). */
+    private function acgSummary(): array
+    {
+        $rows = DB::table('pms_reservations as r')->leftJoin('pms_profiles as a', 'a.id', '=', DB::raw('COALESCE(r.agent_profile_id, r.company_profile_id, r.group_profile_id)'))
+            ->where('r.property_id', $this->property->id)->whereBetween('r.arrival_date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])
+            ->whereIn('r.status', array_merge(self::SOLD, ['tentative']))
+            ->groupBy('a.id', 'a.display_name', 'a.type')
+            ->selectRaw('a.display_name, a.type, COUNT(*) AS res, SUM(r.nights) AS nights, SUM(r.adults + r.children) AS persons, SUM(r.total_room_amount) AS revenue')
+            ->orderByDesc('revenue')->get();
+
+        return $this->result([['agent_company', 'text'], ['type', 'text'], ['reservations', 'int'], ['room_nights', 'int'], ['persons', 'int'], ['revenue', 'money'], ['adr', 'money']],
+            $rows->map(fn ($r) => ['agent_company' => $r->display_name ?? __('pms.res.group_none'), 'type' => $r->type ? __('pms.prof.types.'.$r->type) : '',
+                'reservations' => (int) $r->res, 'room_nights' => (int) $r->nights, 'persons' => (int) $r->persons, 'revenue' => round((float) $r->revenue, 2),
+                'adr' => $r->nights ? round((float) $r->revenue / $r->nights, 2) : 0.0]),
+            ['agent_company' => __('pms.reports.total'), 'reservations' => (int) $rows->sum('res'), 'room_nights' => (int) $rows->sum('nights'), 'revenue' => round($rows->sum('revenue'), 2)]);
+    }
+
+    /** İçerideki misafirlerin bugünkü fiyat dağılımı, fiyat koduna göre (Fidelio P4039). */
+    private function rateDistribution(): array
+    {
+        $rows = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
+            ->where('r.property_id', $this->property->id)->where('r.status', 'in_house')->where('n.stay_date', $this->property->current_business_date->toDateString())
+            ->groupBy('rc.code', 'rc.name', 'n.currency_code')
+            ->selectRaw('rc.code, rc.name, n.currency_code, COUNT(*) AS rooms, SUM(n.adults + n.children) AS persons, MIN(n.amount) AS mn, MAX(n.amount) AS mx, AVG(n.amount) AS av, SUM(n.amount) AS total')
+            ->orderBy('rc.code')->get();
+
+        return $this->result([['rate_code', 'text'], ['name', 'text'], ['currency', 'text'], ['rooms', 'int'], ['persons', 'int'], ['min_rate', 'money'], ['max_rate', 'money'], ['adr', 'money'], ['revenue', 'money']],
+            $rows->map(fn ($r) => ['rate_code' => $r->code, 'name' => $r->name, 'currency' => $r->currency_code, 'rooms' => (int) $r->rooms, 'persons' => (int) $r->persons,
+                'min_rate' => round((float) $r->mn, 2), 'max_rate' => round((float) $r->mx, 2), 'adr' => round((float) $r->av, 2), 'revenue' => round((float) $r->total, 2)]),
+            ['rate_code' => __('pms.reports.total'), 'rooms' => (int) $rows->sum('rooms'), 'persons' => (int) $rows->sum('persons')]);
+    }
+
+    /** İndirim raporu: indirim departman kodlarına yapılan kayıtlar, rezervasyonun acente / şirket / kaynağına göre (Fidelio P4326). */
+    private function discounts(): array
+    {
+        $rows = $this->postings()->where('t.is_discount', true)->leftJoin('pms_reservations as r', 'r.id', '=', 'p.reservation_id')
+            ->leftJoin('pms_profiles as a', 'a.id', '=', DB::raw('COALESCE(r.agent_profile_id, r.company_profile_id, r.source_profile_id)'))
+            ->groupBy('a.display_name', 't.code', 't.name')
+            ->selectRaw('a.display_name, t.code, t.name, COUNT(*) AS cnt, SUM(p.net_amount) AS net, SUM(p.amount) AS gross')->orderBy('a.display_name')->orderBy('t.code')->get();
+
+        return $this->result([['agent_company', 'text'], ['code', 'text'], ['name', 'text'], ['count', 'int'], ['net', 'money'], ['gross', 'money']],
+            $rows->map(fn ($r) => ['agent_company' => $r->display_name ?? __('pms.res.group_none'), 'code' => $r->code, 'name' => $r->name, 'count' => (int) $r->cnt,
+                'net' => round((float) $r->net, 2), 'gross' => round((float) $r->gross, 2)]),
+            ['agent_company' => __('pms.reports.total'), 'count' => (int) $rows->sum('cnt'), 'net' => round($rows->sum('net'), 2), 'gross' => round($rows->sum('gross'), 2)]);
+    }
+
+    /** Bloklar oda tipine göre: kota, alınan, bırakılan, kalan oda gecesi (Fidelio P4375). */
+    private function blocksByType(): array
+    {
+        $rows = DB::table('pms_block_inventory as bi')->join('pms_blocks as b', 'b.id', '=', 'bi.block_id')->join('pms_room_types as t', 't.id', '=', 'bi.room_type_id')
+            ->where('b.property_id', $this->property->id)->whereNull('b.deleted_at')->where('b.status', '<>', 'cancelled')
+            ->whereBetween('bi.date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])
+            ->groupBy('b.code', 'b.name', 'b.status', 't.code')
+            ->selectRaw('b.code AS block, b.name, b.status, t.code AS room_type, SUM(bi.allotted) AS a, SUM(bi.picked_up) AS p, SUM(bi.released) AS rl')
+            ->orderBy('b.code')->orderBy('t.code')->get();
+
+        return $this->result([['block', 'text'], ['name', 'text'], ['status', 'text'], ['room_type', 'text'], ['allotted', 'int'], ['picked_up', 'int'], ['released', 'int'], ['remaining', 'int']],
+            $rows->map(fn ($r) => ['block' => $r->block, 'name' => $r->name, 'status' => __('pms.block.statuses.'.$r->status), 'room_type' => $r->room_type, 'allotted' => (int) $r->a,
+                'picked_up' => (int) $r->p, 'released' => (int) $r->rl, 'remaining' => max(0, (int) $r->a - (int) $r->p - (int) $r->rl)]),
+            ['block' => __('pms.reports.total'), 'allotted' => (int) $rows->sum('a'), 'picked_up' => (int) $rows->sum('p'), 'released' => (int) $rows->sum('rl')]);
+    }
+
+    /** Rezervasyon fiyat değişiklikleri (Fidelio P4341): değişiklik kaydından fiyat kodu, elle fiyat ve toplam tutar değişiklikleri. */
+    private function rateChanges(): array
+    {
+        $keys = ['rate_code_id', 'is_rate_overridden', 'total_room_amount', 'currency_code'];
+        $logs = DB::table('pms_audit_logs as l')->leftJoin('users as u', 'u.id', '=', 'l.user_id')->join('pms_reservations as r', 'r.id', '=', 'l.auditable_id')
+            ->leftJoin('pms_profiles as g', 'g.id', '=', 'r.profile_id')
+            ->where('l.auditable_type', 'reservation')->where('l.action', 'updated')->where('r.property_id', $this->property->id)
+            ->whereBetween('l.created_at', [$this->f['from']->startOfDay(), $this->f['to']->endOfDay()])->when($this->f['user'], fn ($q, $u) => $q->where('l.user_id', $u))
+            ->orderBy('l.id')->get(['l.created_at', 'l.old_values', 'l.new_values', 'u.username', 'r.confirmation_number', 'g.display_name']);
+        $codes = DB::table('pms_rate_codes')->where('property_id', $this->property->id)->pluck('code', 'id');
+        $fmt = fn ($k, $v) => match ($k) {
+            'rate_code_id' => $codes[$v] ?? $v, 'total_room_amount' => number_format((float) $v, 2, ',', '.'), 'is_rate_overridden' => $v ? '✓' : '—', default => (string) $v
+        };
+        $rows = [];
+        foreach ($logs as $l) {
+            $old = (array) json_decode((string) $l->old_values, true);
+            $new = (array) json_decode((string) $l->new_values, true);
+            foreach (array_intersect($keys, array_keys($new)) as $k) {
+                $rows[] = ['time' => CarbonImmutable::parse($l->created_at)->format('d.m.Y H:i'), 'confirmation' => $l->confirmation_number, 'guest' => $l->display_name,
+                    'field' => __('pms.reports.rate_fields.'.$k), 'old' => array_key_exists($k, $old) ? $fmt($k, $old[$k]) : '', 'new' => $fmt($k, $new[$k]), 'user' => $l->username];
+            }
+        }
+
+        return $this->result([['time', 'text'], ['confirmation', 'text'], ['guest', 'text'], ['field', 'text'], ['old', 'text'], ['new', 'text'], ['user', 'text']],
+            $rows, ['time' => __('pms.reports.total'), 'guest' => count($rows)]);
+    }
+
     // ------------------------------------------------------------ yardımcılar
 
     private function reservations(): Builder

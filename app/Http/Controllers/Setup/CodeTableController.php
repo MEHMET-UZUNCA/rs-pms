@@ -21,7 +21,7 @@ use Illuminate\View\View;
 class CodeTableController extends Controller
 {
     /**
-     * anahtar => [tablo, alanlar (ad => tür), kullanıldığı kolonlar, sıralama]. Tür: text:N, int, bool, color, select:tablo, enum:a|b|c, long:N.
+     * anahtar => [tablo, alanlar (ad => tür), kullanıldığı kolonlar, sıralama]. Tür: text:N, int, bool, color, time (SS:DD), select:tablo, enum:a|b|c, long:N.
      *
      * @var array<string, array{table: string, fields: array<string, string>, used: list<string>, unique?: list<string>, delete?: bool}>
      */
@@ -33,7 +33,7 @@ class CodeTableController extends Controller
         'channel_codes' => ['table' => 'pms_channel_codes', 'fields' => ['code' => 'text:20', 'name' => 'text:100', 'type' => 'enum:direct|web|ota|gds|phone|email|walk_in|other', 'sort' => 'int', 'is_active' => 'bool'],
             'used' => ['channel_code_id']],
         'reservation_types' => ['table' => 'pms_reservation_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'deducts_inventory' => 'bool', 'is_guaranteed' => 'bool',
-            'requires_deposit' => 'bool', 'release_hour' => 'int', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['reservation_type_id']],
+            'requires_deposit' => 'bool', 'release_hour' => 'time', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['reservation_type_id']],
         'vip_levels' => ['table' => 'pms_vip_levels', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'color' => 'color', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['vip_level_id']],
         'reason_codes' => ['table' => 'pms_reason_codes', 'fields' => ['category' => 'enum:cancellation|room_move|room_status|outage|rate_override|correction|lost_found_group|public_place|no_show',
             'code' => 'text:20', 'name' => 'text:100', 'requires_note' => 'bool', 'is_active' => 'bool'], 'unique' => ['category', 'code'],
@@ -92,6 +92,7 @@ class CodeTableController extends Controller
                 'long' => ['nullable', 'string', 'max:'.$arg],
                 'int' => ['nullable', 'integer', 'between:0,99999'],
                 'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+                'time' => ['nullable', 'date_format:H:i'],
                 'select' => [$field === 'building_id' ? 'required' : 'nullable', 'integer', Rule::exists($arg, 'id')->where('property_id', $p)],
                 'enum' => [str_starts_with((string) $arg, '|') ? 'nullable' : 'required', Rule::in(array_filter(explode('|', (string) $arg), fn ($v) => $v !== ''))],
                 default => [],

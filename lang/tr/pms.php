@@ -584,20 +584,22 @@ Kaya, Ayşe
     ],
 
     'reports' => [
-        'title' => 'Raporlar', 'search' => 'Rapor ara…', 'pick' => 'Soldan bir rapor seçin (yazarak arayın, Enter ilk raporu açar).',
+        'actual' => 'Gerçekleşen', 'forecast_kind' => 'Tahmin', 'rate_fields' => ['rate_code_id' => 'Fiyat kodu', 'is_rate_overridden' => 'Elle fiyat', 'total_room_amount' => 'Oda toplamı', 'currency_code' => 'Döviz'], 'title' => 'Raporlar', 'search' => 'Rapor ara…', 'pick' => 'Soldan bir rapor seçin (yazarak arayın, Enter ilk raporu açar).',
         'hint' => 'Süzgeçleri girip F10\'a basın. Tarih: t = iş günü, +1, 25.11.', 'show' => 'Göster', 'total' => 'Toplam', 'revenue_total' => 'Gelir toplamı',
         'archive' => 'Gece kapanışı arşivi', 'archive_hint' => 'İş günü', 'open' => 'Aç', 'live' => 'Güncel raporlara dön', 'archive_short' => 'Gece kapanışında saklanan', 'archive_banner' => 'Gece kapanışı arşivi :date — :time\'da gün kapanırken saklandı; sonradan yapılan düzeltmeler değiştirmez.', 'archive_missing' => ':date için tamamlanmış gece kapanışı yok.', 'archive_no_report' => 'Bu rapor o gün için saklanmadı.', 'unassigned' => 'Yalnız odası atanmamış', 'clean_only' => 'Yalnız temiz / kontrollü', 'due_out' => 'Çıkacak', 'arrival_today' => 'Gelecek',
         'footer' => 'Tutarlar :currency (net = vergisiz); gece fiyatları fiyat kodunun para biriminde.',
         'groups' => ['front_office' => 'Ön Büro', 'housekeeping' => 'Odalar / Kat Hizmetleri', 'occupancy' => 'Doluluk', 'finance' => 'Kasa / Finans', 'rates' => 'Fiyat'],
         'r' => [
-            'arrivals' => 'Gelecek misafirler', 'departures' => 'Çıkacak misafirler', 'in_house' => 'İçerideki misafirler', 'cancellations' => 'No-show / iptaller',
+            'history_forecast' => 'Geçmiş ve tahmin', 'revenue_by_room' => 'Oda bazında gelir', 'forecast_segment' => 'Bireysel / grup tahmini', 'acg_summary' => 'Acente / şirket / grup özeti',
+            'rate_distribution' => 'İçeridekilerin fiyat dağılımı', 'discounts' => 'İndirim raporu', 'blocks_by_type' => 'Oda tipine göre bloklar', 'rate_changes' => 'Rezervasyon fiyat değişiklikleri', 'arrivals' => 'Gelecek misafirler', 'departures' => 'Çıkacak misafirler', 'in_house' => 'İçerideki misafirler', 'cancellations' => 'No-show / iptaller',
             'nationality' => 'Uyruğa göre içerideki misafirler', 'free_rooms' => 'Boş odalar', 'room_status' => 'Kat kat oda durumu', 'out_of_order' => 'Arızalı / hizmet dışı odalar',
             'forecast' => 'Doluluk tahmini', 'manager' => 'Yönetim raporu', 'department_totals' => 'Departman kodu toplamları', 'daily_revenue' => 'Günlük gelir',
             'journal' => 'Kayıt dökümü (journal)', 'cashier' => 'Kasa raporu (ödemeler)', 'open_balances' => 'Açık bakiyeler', 'tax' => 'Vergi raporu',
             'by_rate_code' => 'Fiyat koduna göre rezervasyonlar', 'rate_discrepancy' => 'Fiyat farkı (elle fiyat)',
         ],
         'col' => [
-            'room' => 'Oda', 'guest' => 'Misafir', 'confirmation' => 'Onay no', 'eta' => 'Geliş saati', 'nights' => 'Gece', 'room_type' => 'Oda tipi', 'persons' => 'Kişi',
+            'kind' => 'Tür', 'revpar' => 'RevPAR', 'ind_rooms' => 'Bireysel oda', 'ind_adr' => 'Bireysel ort.', 'grp_rooms' => 'Grup oda', 'grp_adr' => 'Grup ort.', 'min_rate' => 'En düşük', 'max_rate' => 'En yüksek',
+            'block' => 'Blok', 'allotted' => 'Kota', 'picked_up' => 'Alınan', 'released' => 'Bırakılan', 'remaining' => 'Kalan', 'field' => 'Alan', 'old' => 'Eski', 'new' => 'Yeni', 'room' => 'Oda', 'guest' => 'Misafir', 'confirmation' => 'Onay no', 'eta' => 'Geliş saati', 'nights' => 'Gece', 'room_type' => 'Oda tipi', 'persons' => 'Kişi',
             'rate_code' => 'Fiyat kodu', 'rate' => 'Fiyat', 'currency' => 'Döviz', 'agent_company' => 'Acente / şirket', 'status' => 'Durum', 'comment' => 'Not',
             'arrival' => 'Giriş', 'departure' => 'Çıkış', 'checked_out' => 'Çıkış saati', 'balance' => 'Bakiye', 'nationality' => 'Uyruk', 'country' => 'Ülke',
             'cancelled_at' => 'İptal', 'reason' => 'Neden', 'user' => 'Kullanıcı', 'revenue' => 'Gelir', 'rooms' => 'Oda', 'adults' => 'Yetişkin', 'children' => 'Çocuk',

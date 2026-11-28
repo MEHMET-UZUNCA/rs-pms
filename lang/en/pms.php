@@ -584,20 +584,22 @@ Müller, Anna
     ],
 
     'reports' => [
-        'title' => 'Reports', 'search' => 'Search report…', 'pick' => 'Choose a report on the left (type to search, Enter opens the first match).',
+        'actual' => 'Actual', 'forecast_kind' => 'Forecast', 'rate_fields' => ['rate_code_id' => 'Rate code', 'is_rate_overridden' => 'Manual rate', 'total_room_amount' => 'Room total', 'currency_code' => 'Currency'], 'title' => 'Reports', 'search' => 'Search report…', 'pick' => 'Choose a report on the left (type to search, Enter opens the first match).',
         'hint' => 'Set the filters and press F10. Dates: t = business date, +1, 25.11.', 'show' => 'Show', 'total' => 'Total', 'revenue_total' => 'Revenue total',
         'archive' => 'Night audit archive', 'archive_hint' => 'Business date', 'open' => 'Open', 'live' => 'Back to live reports', 'archive_short' => 'Saved at night audit', 'archive_banner' => 'Night audit archive :date — saved :time, as at the close of the day; later corrections do not change it.', 'archive_missing' => 'No completed night audit for :date.', 'archive_no_report' => 'This report was not saved for that day.', 'unassigned' => 'Without room only', 'clean_only' => 'Clean / inspected only', 'due_out' => 'Due out', 'arrival_today' => 'Arrival',
         'footer' => 'Amounts in :currency (net = without tax); nightly rates in the rate code currency.',
         'groups' => ['front_office' => 'Front Office', 'housekeeping' => 'Rooms / Housekeeping', 'occupancy' => 'Occupancy', 'finance' => 'Cashiering', 'rates' => 'Rates'],
         'r' => [
-            'arrivals' => 'Arrivals', 'departures' => 'Departures', 'in_house' => 'In House Guests', 'cancellations' => 'No Shows / Cancellations',
+            'history_forecast' => 'History & Forecast', 'revenue_by_room' => 'Revenue by Room', 'forecast_segment' => 'Forecast Individual / Group', 'acg_summary' => 'Agent / Company / Group Summary',
+            'rate_distribution' => 'In House Rate Distribution', 'discounts' => 'Discount Report', 'blocks_by_type' => 'Blocks by Room Type', 'rate_changes' => 'Reservation Rate Changes', 'arrivals' => 'Arrivals', 'departures' => 'Departures', 'in_house' => 'In House Guests', 'cancellations' => 'No Shows / Cancellations',
             'nationality' => 'In House by Nationality', 'free_rooms' => 'Free Rooms', 'room_status' => 'Room Status by Floor', 'out_of_order' => 'Out of Order / Out of Service',
             'forecast' => 'Occupancy Forecast', 'manager' => 'Manager Report', 'department_totals' => 'Department Code Totals', 'daily_revenue' => 'Daily Revenue',
             'journal' => 'Posting Journal', 'cashier' => 'Cashier Report (Payments)', 'open_balances' => 'Open Balances (Guest Ledger)', 'tax' => 'Tax Report',
             'by_rate_code' => 'Reservations by Rate Code', 'rate_discrepancy' => 'Rate Discrepancy (manual rates)',
         ],
         'col' => [
-            'room' => 'Room', 'guest' => 'Guest', 'confirmation' => 'Conf. no', 'eta' => 'ETA', 'nights' => 'Nights', 'room_type' => 'Room type', 'persons' => 'Pax',
+            'kind' => 'Kind', 'revpar' => 'RevPAR', 'ind_rooms' => 'Indiv. rooms', 'ind_adr' => 'Indiv. avg.', 'grp_rooms' => 'Group rooms', 'grp_adr' => 'Group avg.', 'min_rate' => 'Min', 'max_rate' => 'Max',
+            'block' => 'Block', 'allotted' => 'Allotted', 'picked_up' => 'Picked up', 'released' => 'Released', 'remaining' => 'Remaining', 'field' => 'Field', 'old' => 'Old', 'new' => 'New', 'room' => 'Room', 'guest' => 'Guest', 'confirmation' => 'Conf. no', 'eta' => 'ETA', 'nights' => 'Nights', 'room_type' => 'Room type', 'persons' => 'Pax',
             'rate_code' => 'Rate code', 'rate' => 'Rate', 'currency' => 'Cur.', 'agent_company' => 'Agent / company', 'status' => 'Status', 'comment' => 'Comment',
             'arrival' => 'Arrival', 'departure' => 'Departure', 'checked_out' => 'C/O time', 'balance' => 'Balance', 'nationality' => 'Nat.', 'country' => 'Country',
             'cancelled_at' => 'Cancelled', 'reason' => 'Reason', 'user' => 'User', 'revenue' => 'Revenue', 'rooms' => 'Rooms', 'adults' => 'Adults', 'children' => 'Children',
