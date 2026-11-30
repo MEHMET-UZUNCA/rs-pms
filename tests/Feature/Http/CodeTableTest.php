@@ -4,6 +4,7 @@ namespace Tests\Feature\Http;
 
 use App\Http\Controllers\Setup\CodeTableController;
 use App\Models\User;
+use App\Support\Defaults\MarketCodes;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -19,6 +20,20 @@ class CodeTableTest extends DomainTestCase
         $this->seed(DemoDataSeeder::class);
         $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+    }
+
+    public function test_market_codes_reset_to_fidelio_list(): void
+    {
+        DB::table('pms_market_segments')->where('property_id', $this->property)->where('code', 'IND')->update(['name' => 'Bireysel', 'is_active' => false]);
+        MarketCodes::reset($this->property);
+        $seg = fn (string $c) => DB::table('pms_market_segments')->where('property_id', $this->property)->where('code', $c)->first();
+        $this->assertSame('INDIVIDUAL', $seg('IND')->name);
+        $this->assertTrue((bool) $seg('IND')->is_active);
+        $this->assertSame('CASINO', DB::table('pms_market_groups')->where('id', $seg('DAK')->market_group_id)->value('name'));
+        $this->assertFalse((bool) $seg('TA')->is_active);   // listede yok: pasif, silinmez
+        $this->assertSame(count(MarketCodes::SEGMENTS), DB::table('pms_market_segments')->where('property_id', $this->property)->where('is_active', true)->count());
+        MarketCodes::seed($this->property);   // tekrar: kopya yok
+        $this->assertSame(1, DB::table('pms_market_segments')->where('property_id', $this->property)->where('code', 'CAS')->count());
     }
 
     public function test_every_code_table_opens(): void

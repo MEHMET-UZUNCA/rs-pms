@@ -258,7 +258,7 @@ id, property_id FK, mediable_type, mediable_id, path, category, caption null, so
 ## C. Kodlar (Fidelio mantığı)
 
 ```
-pms_market_groups:     id, property_id, code, name, sort                                  — Bireysel / Grup / Kurumsal
+pms_market_groups:     id, property_id, code, name, sort                                  — Fidelio Main Market: AGENCY, CASINO, CORPORATE, INDIVIDUAL, FOREIGN MARKET, Other, HOUSE & COMP (App\Support\Defaults\MarketCodes)
 pms_market_segments:   id, property_id, market_group_id FK, code VARCHAR(3), name, is_active, sort ‹F: MARKETCODE›
 pms_source_codes:      id, property_id, code VARCHAR(3), name                              ‹F: SOURCECODE›
 pms_channel_codes:     id, property_id, code VARCHAR(3), name,

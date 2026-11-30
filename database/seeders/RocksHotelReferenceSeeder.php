@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Domain\Rates\Services\FidelioDepartmentCodeImporter;
+use App\Support\Defaults\MarketCodes;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -266,11 +267,8 @@ class RocksHotelReferenceSeeder extends Seeder
         foreach ([[1, 0, 6, 'CA1'], [2, 7, 12, 'CA2']] as [$band, $from, $to, $name]) {
             DB::table('pms_child_age_bands')->insertOrIgnore(['property_id' => $propertyId, 'band' => $band, 'age_from' => $from, 'age_to' => $to, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
         }
-        // Pazar kodları (Fidelio Customer market segment; liste otelden tamamlanacak)
-        foreach ([['IND', 'INDIVIDUAL'], ['WLK', 'WALK IN'], ['FOO', 'FOREIGN EUROPEAN MARKET'], ['FOA', 'FOREIGN MIDDLE EAST'], ['FOB', 'FOREIGN BRITISH MARKET'],
-            ['FOI', 'FOREIGN ISRAIL MARKET'], ['RCK', 'ROCKS HOTEL'], ['CMP', 'COMPLIMENTARY'], ['COG', 'CORPORATE']] as $i => [$code, $name]) {
-            DB::table('pms_market_segments')->insertOrIgnore(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'sort' => $i + 1, 'created_at' => now(), 'updated_at' => now()]);
-        }
+        // Pazar grupları ve kodları: otelin Fidelio listesi (App\Support\Defaults\MarketCodes); yalnız eksikler eklenir
+        MarketCodes::seed($propertyId);
         foreach ([['DIR', 'DIRECTLY'], ['OC', 'ON CALL'], ['MAI', 'MAILING'], ['DAR', 'Darren Vudali'], ['CRP', 'CORPORATE'], ['PM', 'Pseudo Room'],
             ['HOT', 'Hotel Staff'], ['EMP', 'CASINO Staff']] as $i => [$code, $name]) {
             DB::table('pms_source_codes')->insertOrIgnore(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'sort' => $i + 1, 'created_at' => now(), 'updated_at' => now()]);
