@@ -299,6 +299,16 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
 
+        // Rezervasyon tipleri (Fidelio Reservation Types / Guarantee codes): kartta zorunlu. Yalnız eksik olan eklenir;
+        // ad ve ayarlar Ayarlar → Kod tabloları → Rezervasyon tiplerinden değiştirilir.
+        foreach ([['GTD', 'Guaranteed', true, true, null, 1], ['NGT', 'Non guaranteed (18:00)', true, false, '18:00', 2], ['OPT', 'Option / tentative', false, false, null, 3]] as [$code, $name, $deducts, $guaranteed, $release, $sort]) {
+            if (! DB::table('pms_reservation_types')->where('property_id', $propertyId)->where('code', $code)->exists()) {
+                DB::table('pms_reservation_types')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'deducts_inventory' => $deducts,
+                    'is_guaranteed' => $guaranteed, 'requires_deposit' => false, 'release_hour' => $release, 'sort' => $sort, 'is_active' => true,
+                    'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+
         // OOO / OOS sebepleri (arıza türü ayrıca seçilir). Başlangıç listesi; Ayarlar → Kod tabloları → Sebep kodlarından değiştirilir,
         // seeder var olan kaydın adına dokunmaz. Eski "OOO / OOS" sebepleri türün tekrarıydı: adları değiştirilmediyse pasif yapılır.
         foreach ([['TEC', 'Technical fault'], ['AC', 'Air conditioning'], ['PLB', 'Plumbing / water'], ['ELC', 'Electrical'], ['REN', 'Renovation'],

@@ -47,8 +47,9 @@ class HousekeepingController extends Controller
         $arrivals = DB::table('pms_reservations as a')->join('pms_profiles as p', 'p.id', '=', 'a.profile_id')
             ->where('a.property_id', $property->id)->whereIn('a.status', ['confirmed', 'tentative'])->where('a.arrival_date', $bd)->whereNotNull('a.room_id')
             ->pluck('p.display_name', 'a.room_id');
-        $outages = DB::table('pms_room_outages')->whereIn('room_id', $rooms->pluck('id'))->whereNull('released_at')->where('date_to', '>', $bd)
-            ->orderBy('date_from')->get()->groupBy('room_id');
+        $outages = DB::table('pms_room_outages as o')->leftJoin('pms_reason_codes as rc', 'rc.id', '=', 'o.reason_code_id')
+            ->whereIn('o.room_id', $rooms->pluck('id'))->whereNull('o.released_at')->where('o.date_to', '>', $bd)
+            ->orderBy('o.date_from')->get(['o.*', 'rc.name as reason'])->groupBy('room_id');
 
         $rooms = $rooms->map(function ($r) use ($arrivals, $bd, $outages) {
             $r->arrival = $arrivals[$r->id] ?? null;

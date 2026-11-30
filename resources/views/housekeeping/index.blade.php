@@ -33,9 +33,9 @@
                 <table class="grid-table">
                     <thead><tr>
                         <th class="w-8"><input type="checkbox" data-check-all aria-label="{{ __('pms.common.all') }}"></th>
-                        <th>{{ __('pms.res.room') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.hkscreen.floor') }}</th>
-                        <th>{{ __('pms.hkscreen.fo') }}</th><th>{{ __('pms.hkscreen.hk') }}</th><th>{{ __('pms.hkscreen.flag') }}</th><th>{{ __('pms.hkscreen.service') }}</th>
-                        <th>{{ __('pms.res.guest') }}</th><th>{{ __('pms.hkscreen.today') }}</th><th>{{ __('pms.hkscreen.changed') }}</th>
+                        <th class="w-16">{{ __('pms.res.room') }}</th><th class="w-16">{{ __('pms.res.room_type') }}</th><th class="w-12">{{ __('pms.hkscreen.floor') }}</th>
+                        <th class="w-20">{{ __('pms.hkscreen.fo') }}</th><th class="w-28">{{ __('pms.hkscreen.hk') }}</th><th class="w-24">{{ __('pms.hkscreen.flag') }}</th><th class="min-w-72">{{ __('pms.hkscreen.service') }}</th>
+                        <th>{{ __('pms.res.guest') }}</th><th class="w-24">{{ __('pms.hkscreen.today') }}</th><th class="w-24">{{ __('pms.hkscreen.changed') }}</th>
                     </tr></thead>
                     <tbody>
                     @forelse ($rooms as $r)
@@ -48,7 +48,9 @@
                             <td>
                                 @if ($r->outage)
                                     <span class="text-danger font-semibold">{{ $r->outage->type }}</span>
-                                    <span class="text-[12px] text-muted">{{ \Illuminate\Support\Carbon::parse($r->outage->date_from)->format('d.m') }}–{{ \Illuminate\Support\Carbon::parse($r->outage->date_to)->format('d.m') }} {{ $r->outage->note }}</span>
+                                    <span class="text-[12px] text-muted">{{ \Illuminate\Support\Carbon::parse($r->outage->date_from)->format('d.m') }}–{{ \Illuminate\Support\Carbon::parse($r->outage->date_to)->format('d.m') }}</span>
+                                    @if ($r->outage->reason)<span class="text-[12px] font-semibold" data-outage-reason>{{ $r->outage->reason }}</span>@endif
+                                    @if ($r->outage->note)<span class="text-[12px] text-muted" title="{{ $r->outage->note }}">· {{ \Illuminate\Support\Str::limit($r->outage->note, 30) }}</span>@endif
                                     @if ($canOutage)<button formaction="{{ route('housekeeping.release', $r->outage->id) }}" class="text-brand-600 hover:underline text-[12px] ml-1">{{ __('pms.hkscreen.release') }}</button>@endif
                                 @endif
                             </td>

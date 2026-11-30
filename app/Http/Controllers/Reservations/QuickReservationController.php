@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
@@ -18,7 +19,7 @@ use Illuminate\View\View;
  */
 class QuickReservationController extends Controller
 {
-    public function index(Request $request, RateCalculator $rates): View
+    public function index(Request $request, RateCalculator $rates, AvailabilityService $availability): View
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
@@ -30,6 +31,8 @@ class QuickReservationController extends Controller
         $children = max(0, min(9, (int) $request->query('cocuk', 0)));
         $rateCodes = RateCode::query()->where('property_id', $p->id)->where('is_active', true)->orderBy('code')->get();
         $rateCode = $rateCodes->firstWhere('id', (int) $request->query('fiyat')) ?? $rateCodes->first();
+
+        $availability->rebuild($p->id, $arrival, $departure->subDay());   // yeni kurulumda / ileri tarihte tablo boş olabilir
 
         $types = DB::table('pms_room_types')->where('property_id', $p->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')
             ->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name', 'max_adults', 'max_occupancy']);

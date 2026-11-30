@@ -41,7 +41,7 @@ class ReservationAndNightAuditTest extends DomainTestCase
         $this->rate = $this->rateCode('TA-HB', ['package_id' => $hb]);
         DB::table('pms_rate_amounts')->insert(['rate_code_id' => $this->rate, 'room_type_id' => $this->type, 'date_from' => '2026-12-01', 'date_to' => '2026-12-31', 'price_2' => 6000]);
         $this->codes = [
-            'reservation_type_id' => DB::table('pms_reservation_types')->insertGetId(['property_id' => $this->property, 'code' => 'GTD', 'name' => 'Garantili']),
+            'reservation_type_id' => (int) DB::table('pms_reservation_types')->where('property_id', $this->property)->where('code', 'GTD')->value('id'),   // kurulum verisinden
             'market_segment_id' => DB::table('pms_market_segments')->insertGetId(['property_id' => $this->property, 'code' => 'TOA', 'name' => 'Tur operatörü']),
             'source_code_id' => DB::table('pms_source_codes')->insertGetId(['property_id' => $this->property, 'code' => 'AGT', 'name' => 'Acente']),
         ];

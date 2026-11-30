@@ -66,7 +66,7 @@ class HousekeepingScreenTest extends DomainTestCase
             ->assertSessionHas('status');
         $this->assertSame('out_of_order', $this->room('1111')->service_status);
         $this->assertSame(['2026-12-01', '2026-12-04'], [DB::table('pms_room_outages')->value('date_from'), DB::table('pms_room_outages')->value('date_to')]);
-        $this->actingAs($this->user)->get('/kat-hizmetleri?f=ooo')->assertSee('Klima')->assertSee('data-room="1111"', false);
+        $this->actingAs($this->user)->get('/kat-hizmetleri?f=ooo')->assertSee('Klima')->assertSee('Technical fault')->assertSee('data-outage-reason', false)->assertSee('data-room="1111"', false);
 
         // İçeride misafiri olan odaya OOO girilemez
         $this->actingAs($this->user)->post('/kat-hizmetleri/ariza', ['rooms' => [$this->room('1102')->id], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+1', 'reason_code_id' => $reason])
