@@ -131,7 +131,8 @@
                         <select id="currency_code" name="currency_code" class="input">
                             <option value="">{{ __('pms.common.none') }}</option>
                             @foreach ($currencies as $currency)<option value="{{ $currency->code }}" @selected($v('currency_code') === $currency->code)>{{ $currency->code }} {{ $currency->name }}</option>@endforeach
-                        </select></div>
+                        </select>
+                        <p class="text-[11px] text-muted mt-0.5">{{ __('pms.dc.currency_hint') }}</p></div>
                 </div>
                 <div class="flex flex-wrap gap-x-5 gap-y-1">{!! $check('direct_debit', __('pms.dc.direct_debit')) !!}{!! $check('non_hotel_revenue', __('pms.dc.non_hotel_revenue')) !!}</div>
                 <div class="grid grid-cols-[1fr_6rem] gap-2">

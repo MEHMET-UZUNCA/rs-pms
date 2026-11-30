@@ -142,6 +142,23 @@ class SimphonyProtocolTest extends DomainTestCase
         $this->assertStringContainsString('ROCKS PATISSERIE', DB::table('pms_pos_postings')->where('check_number', '3013')->value('receipt_text'));
     }
 
+    public function test_usd_department_codes_are_converted_at_posting_rate(): void
+    {
+        // Fidelio "Interface Dept. Code - Currency Links": casino kodları gibi USD gelen gelir kodları
+        DB::table('pms_transaction_codes')->where('property_id', $this->property)->whereIn('code', ['820', '821'])->update(['currency_code' => 'USD']);
+        $bd = DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        DB::table('pms_exchange_rates')->updateOrInsert(['property_id' => $this->property, 'currency_code' => 'USD', 'business_date' => $bd, 'rate_type' => 'day'],
+            ['posting_rate' => 40, 'created_at' => now(), 'updated_at' => now()]);
+        $res = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->firstOrFail();
+        $before = (float) $res->folios()->sum('balance');
+
+        $post = $this->send('02', 'IFC_CHG_PST', ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...self::body([1 => 670], [1 => -70], '3020', 15, '600.00')]);
+        $this->assertSame('600.00', $post->fields[3]);   // Simphony'ye kendi tutarı (USD) döner
+        $rows = DB::table('pms_postings')->where('source', 'simphony')->orderBy('id')->get(['amount', 'foreign_currency', 'foreign_amount', 'exchange_rate']);
+        $this->assertSame([[26800.0, 'USD', 670.0], [-2800.0, 'USD', -70.0]], $rows->map(fn ($r) => [(float) $r->amount, $r->foreign_currency, (float) $r->foreign_amount])->all());
+        $this->assertSame($before + 24000, (float) $res->folios()->sum('balance'));
+    }
+
     public function test_retransmit_and_duplicate_do_not_post_twice(): void
     {
         $args = ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...self::body([2 => 180], [], '4013', 4, '180.00')];

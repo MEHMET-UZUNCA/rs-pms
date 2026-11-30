@@ -76,6 +76,7 @@ return [
         'tax' => 'Tax', 'tax_hint' => 'Tax (dated) — empty end date: open ended', 'valid_from' => 'From', 'valid_to' => 'Until',
         'tax_inclusive' => 'Amounts are entered including tax', 'disabled' => 'Disabled', 'in_prearrival' => 'in Prearrival',
         'in_billing' => 'in Billing', 'in_ar' => 'in AR', 'in_payments' => 'in Payments', 'payment_type' => 'Payment Type',
+        'currency_hint' => 'Revenue code: amounts from Simphony arrive in this currency and are converted at the day\'s posting rate (Fidelio currency link). Payment code: currency of the payment.',
         'foreign_currency' => 'Foreign Currency', 'direct_debit' => 'Direct Debit Payment', 'non_hotel_revenue' => 'Non-Hotel Revenue',
         'cc_commission' => 'CC Commission', 'percentage' => 'Percentage', 'statistic_type' => 'Statistic Type', 'food_beverage' => 'Food / Beverage',
         'credit_limit' => 'Credit Limit', 'folio_subfunction' => 'Folio Subfunction', 'adjustment_dept' => 'Adjustment Dept',

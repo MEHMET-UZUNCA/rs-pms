@@ -76,6 +76,7 @@ return [
         'tax' => 'Vergi', 'tax_hint' => 'Vergi (tarihli) — boş bitiş: süresiz', 'valid_from' => 'Başlangıç', 'valid_to' => 'Bitiş',
         'tax_inclusive' => 'Tutar vergi dahil girilir', 'disabled' => 'Kapalı', 'in_prearrival' => 'Ön kayıtta',
         'in_billing' => 'Folyoda', 'in_ar' => 'Cari hesapta', 'in_payments' => 'Ödemelerde', 'payment_type' => 'Ödeme türü',
+        'currency_hint' => 'Gelir kodu: Simphony\'den gelen tutar bu dövizdedir, günün folyo kuruyla çevrilir (Fidelio currency link). Ödeme kodu: ödemenin dövizi.',
         'foreign_currency' => 'Döviz', 'direct_debit' => 'Direct Debit Payment', 'non_hotel_revenue' => 'Otel dışı gelir',
         'cc_commission' => 'Kart komisyonu kodu', 'percentage' => 'Yüzde', 'statistic_type' => 'İstatistik tipi', 'food_beverage' => 'Yiyecek / içecek',
         'credit_limit' => 'Kredi limiti', 'folio_subfunction' => 'Folio Subfunction', 'adjustment_dept' => 'Düzeltme kodu (Adjustment Dept)',

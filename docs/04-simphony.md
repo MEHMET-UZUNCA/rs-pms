@@ -149,6 +149,11 @@ Simphony ──(3) Kayıt: RVC 3, çek 1045, 1.250 TL
 ### Ters kayıt
 Simphony'de iptal edilen ya da düzeltilen çek, negatif tutarlı yeni kayıt olarak gelir. Orijinal kayıt bulunursa `reversal_of_id` ile bağlanır.
 
+**Dövizli gelir kodları (Fidelio "Interface Dept. Code - Currency Links").** Departman kodunda döviz seçiliyse (ör. casino kodları
+670–672, 680–682, 690–692 → USD) Simphony'nin gönderdiği tutar o dövizdedir: her satır günün folyo kuruyla (`posting_rate`) otelin para
+birimine çevrilir, döviz tutarı ve kur kayıtta (`foreign_amount`, `exchange_rate`) saklanır. Kredi limiti çevrilmiş tutarla denetlenir;
+Simphony'ye kendi tutarı döner. O günün kuru yoksa kayıt reddedilir ("USD kuru yok").
+
 ## 4.3 Akış 2 — Satışların aktarılması (bütün çekler)
 
 Oda hesabına yazılanlar Akış 1 ile zaten gelir. Nakit, kredi kartı ve diğer ödemelerle kapanan **bütün satışlar** için Oracle'ın sunduğu yollar:

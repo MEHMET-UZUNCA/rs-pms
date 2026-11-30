@@ -6,6 +6,7 @@ use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Pos\Models\Outlet;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Rates\Models\TransactionCode;
@@ -29,7 +30,7 @@ class MessageHandler
     /** @var array<string, array{seq:string, reply:string}> kasa → son cevap */
     private array $lastReply = [];
 
-    public function __construct(private readonly PostingService $postings) {}
+    public function __construct(private readonly PostingService $postings, private readonly ExchangeRateService $rates) {}
 
     /** Ham çerçeveyi işler, ham cevabı döner (ping için aynısı). */
     public function handleRaw(int $interfaceId, string $raw): string
@@ -266,19 +267,24 @@ class MessageHandler
         if (! $folio) {
             return $reject('not_in_house', 'No open folio');
         }
-        if ($reservation->credit_limit !== null && (float) $folio->balance + $req->amount > (float) $reservation->credit_limit) {
+        try {
+            $lines = $this->converted($propertyId, $this->lines($propertyId, $outlet, $req));
+        } catch (PostingException $e) {
+            return $reject('posting_error', Str::limit($e->getMessage(), 30, ''));
+        }
+        if ($reservation->credit_limit !== null && (float) $folio->balance + array_sum(array_column($lines, 1)) > (float) $reservation->credit_limit) {
             return $reject('credit_limit', 'Credit limit exceeded');
         }
 
         try {
-            DB::transaction(function () use ($base, $reservation, $folio, $req, $outlet, $propertyId) {
+            DB::transaction(function () use ($base, $reservation, $folio, $req, $outlet, $lines) {
                 $posId = DB::table('pms_pos_postings')->insertGetId($base + ['room_number' => (string) $reservation->room?->number,
                     'reservation_id' => $reservation->id, 'folio_id' => $folio->id, 'status' => 'accepted']);
-                foreach ($this->lines($propertyId, $outlet, $req) as $n => [$code, $amount, $label]) {
+                foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
                     $this->postings->charge($folio, $code, $amount, 1, null, [
                         'idempotency_key' => $req->idempotencyKey().':'.$n, 'source' => 'simphony', 'outlet_id' => $outlet?->id,
                         'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId,
-                    ]);
+                    ] + $foreign);
                 }
             });
         } catch (PostingException $e) {
@@ -312,11 +318,16 @@ class MessageHandler
                 $posId = DB::table('pms_pos_postings')->insertGetId($base + ['room_number' => $folio->folio_number, 'folio_id' => $folio->id, 'status' => 'accepted']);
                 $attributes = fn (string $n) => ['idempotency_key' => $req->idempotencyKey().':'.$n, 'source' => 'simphony', 'outlet_id' => $outlet?->id,
                     'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId];
-                foreach ($this->lines($propertyId, $outlet, $req) as $n => [$code, $amount]) {
-                    $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n));
+                $lines = $this->converted($propertyId, $this->lines($propertyId, $outlet, $req));
+                foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
+                    $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
                 }
                 if (abs($req->amount) >= 0.005) {
-                    $this->postings->payment($folio, TransactionCode::findOrFail($tender->transaction_code_id), $req->amount, null, $attributes('pay'));
+                    // Satırlar dövizden çevrildiyse ödeme de aynı kurla (çevrilmiş toplam) yazılır
+                    $foreign = collect($lines)->pluck(3)->first(fn ($f) => $f !== []);
+                    $payment = $foreign ? round(array_sum(array_column($lines, 1)), 2) : $req->amount;
+                    $this->postings->payment($folio, TransactionCode::findOrFail($tender->transaction_code_id), $payment, null, $attributes('pay')
+                        + ($foreign ? ['foreign_currency' => $foreign['foreign_currency'], 'foreign_amount' => -round($req->amount, 2), 'exchange_rate' => $foreign['exchange_rate']] : []));
                 }
             });
         } catch (PostingException $e) {
@@ -326,6 +337,33 @@ class MessageHandler
         }
 
         return $frame->reply('IFC_CHG_PST', ['N', 'P', str_pad(Str::limit($label, 30, ''), 30), self::money($req->amount), (string) $folio->id]);
+    }
+
+    /**
+     * Departman kodunun dövizi varsa (Fidelio "Interface Dept. Code - Currency Links"; ör. casino kodları USD) POS tutarı o dövizdedir:
+     * günün folyo kuruyla (posting_rate) otelin para birimine çevrilir, döviz tutarı ve kur kayıtta saklanır.
+     *
+     * @param  list<array{0:TransactionCode,1:float,2:string}>  $lines
+     * @return list<array{0:TransactionCode,1:float,2:string,3:array<string, mixed>}>
+     */
+    private function converted(int $propertyId, array $lines): array
+    {
+        $base = Property::query()->whereKey($propertyId)->value('base_currency');
+        foreach ($lines as $k => [$code, $amount]) {
+            $lines[$k][3] = [];
+            $currency = $code->type === 'revenue' ? $code->currency_code : null;
+            if (! $currency || $currency === $base) {
+                continue;
+            }
+            $rate = (float) ($this->rates->current($propertyId, $currency)?->posting_rate ?? 0);
+            if ($rate <= 0) {
+                throw new PostingException("{$currency} kuru yok");
+            }
+            $lines[$k][1] = round($amount * $rate, 2);
+            $lines[$k][3] = ['foreign_currency' => $currency, 'foreign_amount' => round($amount, 2), 'foreign_unit_price' => round($amount, 2), 'exchange_rate' => $rate];
+        }
+
+        return $lines;
     }
 
     /**
