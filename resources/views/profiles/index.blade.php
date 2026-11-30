@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', __('pms.prof.title'))
 @section('content')
-@php $types = \App\Domain\Profiles\Services\ProfileService::TYPES; $canEdit = Gate::allows('permission', 'profiles.edit'); @endphp
+@php $typeName = fn (string $t) => \App\Domain\Profiles\Services\ProfileService::typeName($t); $person = in_array($type, \App\Domain\Profiles\Services\ProfileService::PERSON_TYPES, true); $canEdit = Gate::allows('permission', 'profiles.edit'); @endphp
 <div class="win flex-1">
     <div class="win-title"><span>{{ __('pms.prof.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.prof.subtitle') }}</span></div>
     <div class="flex flex-1 min-h-0">
@@ -10,12 +10,12 @@
                 @foreach ($types as $t)
                     <a href="{{ route('profiles.index', ['tur' => $t, 'ad' => $name ?: null, 'pasif' => $showInactive ?: null]) }}" role="tab" aria-selected="{{ $type === $t ? 'true' : 'false' }}" data-hotkey="alt+{{ $loop->iteration }}"
                        @class(['px-3 h-8 -mb-px inline-flex items-center gap-2 border rounded-t text-[13px]', 'bg-surface border-line border-b-surface font-semibold' => $type === $t, 'border-transparent text-muted' => $type !== $t])>
-                        {{ __('pms.prof.types.'.$t) }} <span class="text-[11px] px-1.5 rounded bg-panel">{{ $counts[$t] ?? 0 }}</span> <span class="kbd">Alt+{{ $loop->iteration }}</span></a>
+                        {{ $typeName($t) }} <span class="text-[11px] px-1.5 rounded bg-panel">{{ $counts[$t] ?? 0 }}</span> <span class="kbd">Alt+{{ $loop->iteration }}</span></a>
                 @endforeach
             </div>
             <form method="GET" class="flex flex-wrap items-end gap-3 px-3 py-2 border-b border-line">
                 <input type="hidden" name="tur" value="{{ $type }}">
-                <label class="flex flex-col"><span class="field-label">{{ $type === 'individual' ? __('pms.prof.name') : __('pms.prof.company_name') }}</span>
+                <label class="flex flex-col"><span class="field-label">{{ $person ? __('pms.prof.name') : __('pms.prof.company_name') }}</span>
                     <input name="ad" value="{{ $name }}" class="input w-56" autofocus autocomplete="off" placeholder="{{ __('pms.prof.name_hint') }}"></label>
                 <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.city') }}</span><input name="sehir" value="{{ $city }}" class="input w-36" autocomplete="off"></label>
                 <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.phone_email') }}</span><input name="iletisim" value="{{ $contact }}" class="input w-48" autocomplete="off"></label>
@@ -61,7 +61,7 @@
         <div class="win-title"><span id="profile-type-title">{{ __('pms.prof.select_type') }}</span></div>
         <div class="p-3 flex gap-3">
             <select name="tur" size="{{ count($types) }}" class="input !h-auto flex-1" data-submit-on-enter data-autofocus aria-label="{{ __('pms.prof.type') }}">
-                @foreach ($types as $t)<option value="{{ $t }}" @selected($type === $t)>{{ __('pms.prof.types.'.$t) }}</option>@endforeach
+                @foreach ($types as $t)<option value="{{ $t }}" @selected($type === $t)>{{ $typeName($t) }}</option>@endforeach
             </select>
             <div class="flex flex-col gap-1.5 w-24">
                 <button class="btn btn-primary">{{ __('pms.common.ok') }}</button>

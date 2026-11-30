@@ -21,7 +21,7 @@
                 <select id="status" name="status" class="input">@foreach (\App\Domain\Reservations\Services\BlockService::STATUSES as $s)<option value="{{ $s }}" @selected($v('status') === $s)>{{ __('pms.block.statuses.'.$s) }}</option>@endforeach</select></div>
             <div class="col-span-2"><label class="field-label" for="profile_id">{{ __('pms.block.agent') }} *</label>
                 <select id="profile_id" name="profile_id" class="input @error('profile_id') input-error @enderror" required><option value=""></option>
-                    @foreach ($firms as $f)<option value="{{ $f->id }}" @selected($sel('profile_id', $f->id))>{{ $f->display_name }} · {{ __('pms.prof.types.'.$f->type) }}</option>@endforeach</select></div>
+                    @foreach ($firms as $f)<option value="{{ $f->id }}" @selected($sel('profile_id', $f->id))>{{ $f->display_name }} · {{ \App\Domain\Profiles\Services\ProfileService::typeName($f->type) }}</option>@endforeach</select></div>
             <div><label class="field-label" for="start_date">{{ __('pms.block.start') }} *</label><input id="start_date" name="start_date" value="{{ $date('start_date') }}" class="input @error('start_date') input-error @enderror" required autocomplete="off"></div>
             <div><label class="field-label" for="end_date">{{ __('pms.block.end') }} *</label><input id="end_date" name="end_date" value="{{ $date('end_date') }}" class="input @error('end_date') input-error @enderror" required autocomplete="off"></div>
             <div><label class="field-label" for="cutoff_date">{{ __('pms.block.cutoff') }}</label><input id="cutoff_date" name="cutoff_date" value="{{ $date('cutoff_date') }}" class="input" autocomplete="off"></div>

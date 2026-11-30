@@ -198,6 +198,7 @@ class TransactionCodeController extends Controller
 
         return view('setup.transaction-codes.form', [
             'code' => $code, 'copiedFrom' => $copiedFrom,
+            'arrangements' => DB::table('pms_arrangement_codes')->where('property_id', $property->id)->orderBy('sort')->get(['code', 'name']),
             'taxRows' => old('taxes', $taxRows),
             'groups' => DB::table('pms_transaction_code_groups')->where('property_id', $property->id)->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'allCodes' => DB::table('pms_transaction_codes')->where('property_id', $property->id)->whereNull('deleted_at')

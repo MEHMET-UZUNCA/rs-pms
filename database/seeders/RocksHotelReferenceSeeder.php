@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Domain\Rates\Services\FidelioDepartmentCodeImporter;
 use App\Support\Defaults\MarketCodes;
+use App\Support\Defaults\VipLevels;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -307,14 +308,51 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
 
-        // VIP seviyeleri (kod en çok 3 karakter, Fidelio VIPCODE). Yalnız eksik olan eklenir; Ayarlar → Kod tabloları → VIP seviyelerinden değiştirilir.
-        //  V1: sık gelen, balayı, doğum günü (meyve tabağı, karşılama kartı) · V2: şirket yöneticisi, tur operatörü temsilcisi, yüksek harcama
-        //  (meyve + şarap, bornoz / terlik, geç çıkış) · V3: ünlü, diplomat, devlet yetkilisi, otel sahibinin misafiri (transfer, süit yükseltme,
-        //  genel müdür karşılaması) · CIP: ticari açıdan önemli kişi (acente sahibi, kurumsal anlaşma karar vericisi).
-        foreach ([['V1', 'Standart VIP / Sadık misafir', '#2563eb', 1], ['V2', 'Kurumsal VIP / Acente yetkilisi', '#7c3aed', 2],
-            ['V3', 'Üst düzey VIP / Protokol', '#dc2626', 3], ['CIP', 'Commercially Important Person', '#d97706', 4]] as [$code, $name, $color, $sort]) {
-            if (! DB::table('pms_vip_levels')->where('property_id', $propertyId)->where('code', $code)->exists()) {
-                DB::table('pms_vip_levels')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'color' => $color, 'sort' => $sort,
+        // VIP kodları: Fidelio'daki etkin 1–6, her biri ayrı renk (App\Support\Defaults\VipLevels); yalnız eksikler eklenir
+        VipLevels::seed($propertyId);
+
+        // Cashiering kodları (Fidelio Arrangement Codes, Article Groups, Billing Instruction Codes); yalnız eksikler eklenir.
+        $missing = fn (string $table, string $code) => ! DB::table($table)->where('property_id', $propertyId)->where('code', $code)->exists();
+        foreach ([['ACC', 'Accommodation Expenses'], ['EXT', 'Extra Expenses'], ['CC', 'Credit Card'], ['CAS', 'Cash'], ['CL', 'City Ledger'],
+            ['BNK', 'Bank Payment'], ['CHE', 'Cheque']] as $i => [$code, $name]) {
+            if ($missing('pms_arrangement_codes', $code)) {
+                DB::table('pms_arrangement_codes')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'sort' => $i + 1, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+        foreach ([['MIN', 'Minibar'], ['MAS', 'Vücut Masajlar'], ['QMA', 'Quick Vücut Masajlar'], ['KUA', 'Kuaför']] as [$code, $name]) {
+            if ($missing('pms_article_groups', $code)) {
+                DB::table('pms_article_groups')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+        foreach ([['A', 'All', '*'], ['TE', 'Telephone', '402, 401, 400'], ['FP', 'FULL BOARD PLUS', '140, 130, 120, 110, 100'], ['HB', 'Half Board', '130, 110, 100'],
+            ['RB', 'Rocks BB', '210, 200'], ['FB', 'FULL BOARD', '130, 120, 110, 100'], ['BB', 'Bed and Breakfast', '110, 100'], ['LA', 'Laundry', '512, 511, 510']] as [$code, $name, $departments]) {
+            if ($missing('pms_billing_instruction_codes', $code)) {
+                DB::table('pms_billing_instruction_codes')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'department_codes' => $departments,
+                    'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+
+        // Petty Cash kodları, A/R hesap tipleri, Oracle (Micros) indirimleri — Fidelio listeleri
+        foreach (['pms_petty_cash_codes' => [['RES', 'Restaurant'], ['SPA', 'SPA'], ['HK', 'Housekeeping'], ['MAI', 'Maintenance'], ['REC', 'Reception'],
+            ['CAS', 'Casino'], ['MUH', 'Muhasebe'], ['IK', 'İnsan Kaynakları'], ['SA', 'Satınalma'], ['SP', 'Satış Pazarlama'], ['HO', 'Hasan Örek'], ['RB', 'Roxannes Bar']],
+            'pms_pos_discounts' => [['503', 'BB'], ['505', 'HB'], ['507', 'FB'], ['511', 'CASINO'], ['513', 'COMP'], ['509', 'MARKETING']]] as $table => $rows) {
+            foreach ($rows as $i => [$code, $name]) {
+                if ($missing($table, $code)) {
+                    DB::table($table)->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'sort' => $i + 1, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+                }
+            }
+        }
+        foreach ([['CMP', 'Company'], ['AGT', 'Agency'], ['IND', 'Individual']] as [$code, $name]) {
+            if ($missing('pms_ar_account_types', $code)) {
+                DB::table('pms_ar_account_types')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+
+        // Profil tipleri (Fidelio CRM → Profile Types)
+        foreach ([['I', 'Individual', 'individual'], ['C', 'Company', 'company'], ['T', 'Travel Agent', 'travel_agent'], ['S', 'Source', 'source'],
+            ['V', 'Vendor', 'vendor'], ['M', 'Meeting Planner', 'meeting_planner'], ['B', 'Booker', 'booker'], ['CON', 'Contact', 'contact']] as $i => [$code, $name, $kind]) {
+            if ($missing('pms_profile_types', $code)) {
+                DB::table('pms_profile_types')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'kind' => $kind, 'sort' => $i + 1,
                     'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
             }
         }

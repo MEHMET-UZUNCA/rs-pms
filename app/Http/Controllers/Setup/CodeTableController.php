@@ -48,7 +48,14 @@ class CodeTableController extends Controller
         'hk_status_codes' => ['table' => 'pms_hk_status_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:60', 'kind' => 'enum:status|flag',
             'maps_to' => 'enum:|clean|dirty|inspected|pickup', 'sort' => 'int', 'is_active' => 'bool'], 'used' => [], 'delete' => false],
         'folio_groups' => ['table' => 'pms_folio_groups', 'fields' => ['code' => 'text:10', 'name' => 'text:100'], 'used' => ['folio_group_id']],
-        'billing_instructions' => ['table' => 'pms_billing_instruction_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'text' => 'long:500'], 'used' => ['billing_instruction_code_id']],
+        'arrangement_codes' => ['table' => 'pms_arrangement_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'sort' => 'int'], 'used' => []],
+        'article_groups' => ['table' => 'pms_article_groups', 'fields' => ['code' => 'text:10', 'name' => 'text:100'], 'used' => ['article_group_id']],
+        'petty_cash_codes' => ['table' => 'pms_petty_cash_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['petty_cash_code_id']],
+        'pos_discounts' => ['table' => 'pms_pos_discounts', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
+        'ar_account_types' => ['table' => 'pms_ar_account_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'payment_terms_days' => 'int'], 'used' => ['ar_account_type_id']],
+        'profile_types' => ['table' => 'pms_profile_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100',
+            'kind' => 'enum:individual|company|travel_agent|source|vendor|meeting_planner|booker|contact|group', 'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
+        'billing_instructions' => ['table' => 'pms_billing_instruction_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'department_codes' => 'text:500', 'text' => 'long:500'], 'used' => ['billing_instruction_code_id']],
         'cancellation_policies' => ['table' => 'pms_cancellation_policies', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'description' => 'long:1000'], 'used' => ['cancellation_policy_id']],
     ];
 

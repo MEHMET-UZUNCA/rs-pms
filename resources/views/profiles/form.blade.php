@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', $profile->exists ? $profile->display_name : __('pms.prof.new_'.$profile->type))
+@section('title', $profile->exists ? $profile->display_name : __('pms.prof.new_profile', ['type' => \App\Domain\Profiles\Services\ProfileService::typeName($profile->type)]))
 @section('content')
 {{-- Fidelio profil kartı: yalnız otelin kullandığı alanlar; Fidelio'nun Profile ve More Fields sekmeleri tek sayfada. --}}
 @php
@@ -7,6 +7,8 @@
     $sel = fn (string $f, $id) => (string) old($f, $profile->{$f}) === (string) $id;
     $a = fn (string $f) => old('address.'.$f, $address?->{$f});
     $individual = $profile->type === 'individual';
+    $person = in_array($profile->type, \App\Domain\Profiles\Services\ProfileService::PERSON_TYPES, true);
+    $typeName = \App\Domain\Profiles\Services\ProfileService::typeName($profile->type);
     $countryName = app()->getLocale() === 'tr' ? 'name_tr' : 'name_en';
     $languages = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский', 'he' => 'עברית', 'ar' => 'العربية'];
     $docs = old('documents', $documents);
@@ -17,15 +19,15 @@
 <form method="POST" action="{{ $profile->exists ? route('profiles.update', $profile) : route('profiles.store', $profile->type) }}" class="win flex-1">
     @csrf
     @if ($profile->exists) @method('PUT') @endif
-    <div class="win-title"><span>{{ $profile->exists ? $profile->display_name : __('pms.prof.new_'.$profile->type) }}</span>
-        <span class="font-normal text-brand-100 text-[12px]">{{ __('pms.prof.types.'.$profile->type) }}@if ($profile->exists) · ID {{ $profile->id }}@endif</span></div>
+    <div class="win-title"><span>{{ $profile->exists ? $profile->display_name : __('pms.prof.new_profile', ['type' => $typeName]) }}</span>
+        <span class="font-normal text-brand-100 text-[12px]">{{ $typeName }}@if ($profile->exists) · ID {{ $profile->id }}@endif</span></div>
 
     @if ($errors->any())<div class="flash flash-error m-3 mb-0" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
 
     <div class="flex-1 min-h-0 overflow-auto p-3 grid gap-3 content-start xl:grid-cols-[3fr_2fr]">
         <div class="grid gap-3 content-start">
             <section class="win !min-h-fit p-3 grid grid-cols-[9rem_1fr_auto_8rem] gap-x-2 gap-y-1.5 items-center">
-                @if ($individual)
+                @if ($person)
                     <label class="font-semibold" for="last_name">{{ __('pms.prof.last_name') }} *</label>
                     <input id="last_name" name="last_name" value="{{ $v('last_name') }}" maxlength="100" class="input col-span-3 @error('last_name') input-error @enderror" required autofocus>
                     <label for="first_name">{{ __('pms.prof.first_name') }}</label>
@@ -34,13 +36,13 @@
                     <label class="font-semibold" for="company_name">{{ __('pms.prof.company_name') }} *</label>
                     <input id="company_name" name="company_name" value="{{ $v('company_name') }}" maxlength="200" class="input col-span-3 @error('company_name') input-error @enderror" required autofocus>
                 @endif
-                @if ($individual)
+                @if ($person)
                     <label for="position">{{ __('pms.prof.position') }}</label><input id="position" name="position" value="{{ $v('position') }}" maxlength="100" class="input col-span-3">
                     <label for="department">{{ __('pms.prof.department') }}</label><input id="department" name="department" value="{{ $v('department') }}" maxlength="100" class="input col-span-3">
                 @endif
                 <label for="language_code">{{ __('pms.prof.language') }}</label>
-                <select id="language_code" name="language_code" class="input @if (! $individual) col-span-3 @endif"><option value=""></option>@foreach ($languages as $code => $label)<option value="{{ $code }}" @selected($v('language_code') === $code)>{{ $label }}</option>@endforeach</select>
-                @if ($individual)
+                <select id="language_code" name="language_code" class="input @if (! $person) col-span-3 @endif"><option value=""></option>@foreach ($languages as $code => $label)<option value="{{ $code }}" @selected($v('language_code') === $code)>{{ $label }}</option>@endforeach</select>
+                @if ($person)
                     <label for="title" class="pl-2">{{ __('pms.prof.title_field') }}</label><input id="title" name="title" value="{{ $v('title') }}" maxlength="20" class="input" placeholder="Mr. / Bay">
                     <label for="salutation">{{ __('pms.prof.salutation') }}</label><input id="salutation" name="salutation" value="{{ $v('salutation') }}" maxlength="30" class="input col-span-3" placeholder="Mr. Smith">
                     <label for="letter_greeting">{{ __('pms.prof.letter_greeting') }}</label><input id="letter_greeting" name="letter_greeting" value="{{ $v('letter_greeting') }}" maxlength="60" class="input col-span-3" placeholder="Dear Mr. Smith">

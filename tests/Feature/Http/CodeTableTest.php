@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Profiles\Services\ProfileService;
 use App\Http\Controllers\Setup\CodeTableController;
 use App\Models\User;
 use App\Support\Defaults\MarketCodes;
+use App\Support\Defaults\VipLevels;
 use Database\Seeders\DemoDataSeeder;
+use Database\Seeders\RocksHotelReferenceSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -34,6 +37,26 @@ class CodeTableTest extends DomainTestCase
         $this->assertSame(count(MarketCodes::SEGMENTS), DB::table('pms_market_segments')->where('property_id', $this->property)->where('is_active', true)->count());
         MarketCodes::seed($this->property);   // tekrar: kopya yok
         $this->assertSame(1, DB::table('pms_market_segments')->where('property_id', $this->property)->where('code', 'CAS')->count());
+    }
+
+    public function test_vip_levels_reset_to_fidelio_codes_with_own_colours(): void
+    {
+        $old = DB::table('pms_vip_levels')->insertGetId(['property_id' => $this->property, 'code' => 'CIP', 'name' => 'Commercially Important Person']);
+        VipLevels::reset($this->property);
+        $this->assertFalse(DB::table('pms_vip_levels')->where('id', $old)->exists());   // kullanılmamış: silinir
+        $levels = DB::table('pms_vip_levels')->where('property_id', $this->property)->where('is_active', true)->orderBy('sort')->get();
+        $this->assertSame(['1', '2', '3', '4', '5', '6'], $levels->pluck('code')->all());
+        $this->assertCount(6, $levels->pluck('color')->unique());
+    }
+
+    public function test_profile_types_drive_profile_tabs_and_names(): void
+    {
+        $this->seed(RocksHotelReferenceSeeder::class);
+        ProfileService::forgetTypeNames();
+        DB::table('pms_profile_types')->where('code', 'V')->update(['name' => 'Tedarikçi firma']);
+        $this->actingAs($this->user)->get('/profiller?tur=vendor')->assertOk()->assertSee('Tedarikçi firma')->assertSee('Meeting Planner');
+        $this->actingAs($this->user)->get('/profiller/yeni/contact')->assertOk()->assertSee('name="last_name"', false);
+        $this->actingAs($this->user)->get('/profiller/yeni/vendor')->assertOk()->assertSee('name="company_name"', false);
     }
 
     public function test_every_code_table_opens(): void

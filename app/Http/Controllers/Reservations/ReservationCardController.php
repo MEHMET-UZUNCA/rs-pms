@@ -164,6 +164,7 @@ class ReservationCardController extends Controller
             'agent_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
             'guarantee_type' => ['required', Rule::in(self::GUARANTEES)],
             'credit_limit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'pos_discount_code' => ['nullable', 'string', Rule::exists('pms_pos_discounts', 'code')->where('property_id', $property->id)],
             'room_charges_allowed' => ['boolean'], 'is_walk_in' => ['boolean'],
             'eta' => ['nullable', 'date_format:H:i'], 'etd' => ['nullable', 'date_format:H:i'],
             'features' => ['nullable', 'array'], 'features.*' => ['integer', Rule::exists('pms_room_features', 'id')->where('property_id', $property->id)],
@@ -184,7 +185,7 @@ class ReservationCardController extends Controller
     private function fields(array $data): array
     {
         return array_intersect_key($data, array_flip(['room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
-            'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'room_charges_allowed', 'is_walk_in', 'eta', 'etd',
+            'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'pos_discount_code', 'room_charges_allowed', 'is_walk_in', 'eta', 'etd',
             'guest_comments', 'internal_notes']));
     }
 
@@ -245,6 +246,7 @@ class ReservationCardController extends Controller
             'r' => $reservation,
             'roomTypes' => $list('pms_room_types', 'sort'), 'rateCodes' => $list('pms_rate_codes'), 'types' => $list('pms_reservation_types'),
             'segments' => $list('pms_market_segments'), 'sources' => $list('pms_source_codes'),
+            'discounts' => DB::table('pms_pos_discounts')->where('property_id', $p)->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
             'rooms' => DB::table('pms_rooms')->where('property_id', $p)->where('is_active', true)->orderBy('number')->get(['id', 'number', 'room_type_id', 'fo_status', 'hk_status']),
             'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr']),
             'firms' => Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->orderBy('display_name')->get(['id', 'display_name', 'type']),

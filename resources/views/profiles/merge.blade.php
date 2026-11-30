@@ -7,7 +7,7 @@
     foreach ($found as $f) { $rows[$f->id] ??= (object) ['id' => $f->id, 'display_name' => $f->display_name, 'birth_date' => $f->birth_date, 'nationality_code' => $f->nationality_code, 'reasons' => ['search'], 'reservations' => null]; }
 @endphp
 <div class="win flex-1">
-    <div class="win-title"><span>{{ __('pms.merge.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ $profile->display_name }} · {{ __('pms.prof.types.'.$profile->type) }}</span></div>
+    <div class="win-title"><span>{{ __('pms.merge.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ $profile->display_name }} · {{ \App\Domain\Profiles\Services\ProfileService::typeName($profile->type) }}</span></div>
     <div class="flex-1 min-h-0 overflow-auto p-3 flex flex-col gap-3">
         <section class="win !min-h-fit p-3 text-[13px]">
             <b>{{ $profile->display_name }}</b> <span class="text-muted">#{{ $profile->id }} · {{ $d($profile->birth_date) }} · {{ $profile->nationality_code }} · {{ $profile->communications->pluck('value')->implode(' · ') }}</span>

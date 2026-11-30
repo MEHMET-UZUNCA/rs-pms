@@ -52,7 +52,7 @@ class ProfileScreenTest extends DomainTestCase
         $this->assertStringContainsString('Select Profile Type', $html);
         $this->assertMatchesRegularExpression('/<option value="company" selected>Company</', $html);
         $this->actingAs($this->user)->get('/profiller/yeni?tur=travel_agent')->assertRedirect('/profiller/yeni/travel_agent');
-        $this->actingAs($this->user)->get('/profiller/yeni?tur=vendor')->assertNotFound();
+        $this->actingAs($this->user)->get('/profiller/yeni?tur=yok')->assertNotFound();
 
         $form = $this->actingAs($this->user)->get('/profiller/yeni/individual')->assertOk()->getContent();
         foreach (['Position', 'Department', 'Letter greeting', 'Active?', 'Birthday / Place', 'More Fields', 'VIP Code', 'Wedding day', 'Personal Documents'] as $label) {

@@ -50,10 +50,12 @@ class ProfileController extends Controller
         $stays = DB::table('pms_reservations')->where('property_id', $p->id)->whereIn('profile_id', $rows->pluck('id'))->where('status', 'checked_out')
             ->groupBy('profile_id')->selectRaw('profile_id, COUNT(*) AS stays, MAX(departure_date) AS last_stay')->get()->keyBy('profile_id');
 
+        $counts = DB::table('pms_profiles')->where('property_id', $p->id)->whereNull('merged_into_id')->whereNull('deleted_at')
+            ->when(! $showInactive, fn ($q) => $q->whereIn('status', ['active', 'blacklisted']))->groupBy('type')->selectRaw('type, COUNT(*) AS n')->pluck('n', 'type');
+
         return view('profiles.index', [
             'rows' => $rows, 'stays' => $stays, 'type' => $type, 'name' => $name, 'city' => $city, 'contact' => $contact, 'showInactive' => $showInactive,
-            'counts' => DB::table('pms_profiles')->where('property_id', $p->id)->whereNull('merged_into_id')->whereNull('deleted_at')
-                ->when(! $showInactive, fn ($q) => $q->whereIn('status', ['active', 'blacklisted']))->groupBy('type')->selectRaw('type, COUNT(*) AS n')->pluck('n', 'type'),
+            'counts' => $counts, 'types' => ProfileService::visibleTypes($p->id, $counts),
             'selected' => (int) $request->query('secili', session('selected', 0)), 'limit' => self::LIMIT,
         ]);
     }
@@ -125,7 +127,7 @@ class ProfileController extends Controller
         $request->merge(['birth_date' => $date('birth_date'), 'wedding_date' => $date('wedding_date'),
             'commission_pct' => str_replace(',', '.', (string) $request->input('commission_pct')) ?: null]);
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $p->id);
-        $individual = $type === 'individual';
+        $individual = in_array($type, ProfileService::PERSON_TYPES, true);
         $data = $request->validate([
             'last_name' => [$individual ? 'required' : 'nullable', 'string', 'max:100'], 'first_name' => ['nullable', 'string', 'max:100'],
             'company_name' => [$individual ? 'nullable' : 'required', 'string', 'max:200'],

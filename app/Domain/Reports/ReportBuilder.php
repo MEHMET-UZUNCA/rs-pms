@@ -3,6 +3,7 @@
 namespace App\Domain\Reports;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Profiles\Services\ProfileService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Database\Query\Builder;
@@ -467,7 +468,7 @@ class ReportBuilder
             ->orderByDesc('revenue')->get();
 
         return $this->result([['agent_company', 'text'], ['type', 'text'], ['reservations', 'int'], ['room_nights', 'int'], ['persons', 'int'], ['revenue', 'money'], ['adr', 'money']],
-            $rows->map(fn ($r) => ['agent_company' => $r->display_name ?? __('pms.res.group_none'), 'type' => $r->type ? __('pms.prof.types.'.$r->type) : '',
+            $rows->map(fn ($r) => ['agent_company' => $r->display_name ?? __('pms.res.group_none'), 'type' => $r->type ? ProfileService::typeName($r->type) : '',
                 'reservations' => (int) $r->res, 'room_nights' => (int) $r->nights, 'persons' => (int) $r->persons, 'revenue' => round((float) $r->revenue, 2),
                 'adr' => $r->nights ? round((float) $r->revenue / $r->nights, 2) : 0.0]),
             ['agent_company' => __('pms.reports.total'), 'reservations' => (int) $rows->sum('res'), 'room_nights' => (int) $rows->sum('nights'), 'revenue' => round($rows->sum('revenue'), 2)]);

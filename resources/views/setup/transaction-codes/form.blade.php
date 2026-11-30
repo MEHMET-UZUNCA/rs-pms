@@ -58,7 +58,8 @@
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                     <div><label class="field-label" for="arrangement_code">{{ __('pms.dc.arrangement') }}</label>
-                        <input id="arrangement_code" name="arrangement_code" value="{{ $v('arrangement_code') }}" maxlength="10" class="input uppercase" placeholder="ACC"></div>
+                        <input id="arrangement_code" name="arrangement_code" value="{{ $v('arrangement_code') }}" maxlength="10" class="input uppercase" placeholder="ACC" list="arrangement-list">
+                        <datalist id="arrangement-list">@foreach ($arrangements as $a)<option value="{{ $a->code }}">{{ $a->name }}</option>@endforeach</datalist></div>
                     <div><label class="field-label" for="government_code">{{ __('pms.dc.government_code') }}</label>
                         <input id="government_code" name="government_code" value="{{ $v('government_code') }}" maxlength="20" class="input"></div>
                 </div>

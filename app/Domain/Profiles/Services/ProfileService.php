@@ -2,7 +2,9 @@
 
 namespace App\Domain\Profiles\Services;
 
+use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,7 +15,52 @@ use Illuminate\Support\Str;
  */
 class ProfileService
 {
-    public const TYPES = ['individual', 'company', 'travel_agent', 'source', 'group'];
+    public const TYPES = ['individual', 'company', 'travel_agent', 'source', 'vendor', 'meeting_planner', 'booker', 'contact', 'group'];
+
+    /** Adı soyadıyla tutulan profil türleri (geri kalanı firma adıyla). */
+    public const PERSON_TYPES = ['individual', 'booker', 'contact'];
+
+    /** @var array<string, string>|null */
+    private static ?array $typeNames = null;
+
+    /** Profil türünün adı: Ayarlar → Kod tabloları → Profil tipleri'ndeki ad, yoksa dil dosyası. */
+    public static function typeName(string $kind): string
+    {
+        if (self::$typeNames === null) {
+            $property = app()->bound(Property::class) ? app(Property::class)->id : null;
+            self::$typeNames = $property ? DB::table('pms_profile_types')->where('property_id', $property)->where('is_active', true)
+                ->orderByDesc('sort')->pluck('name', 'kind')->all() : [];
+        }
+
+        return self::$typeNames[$kind] ?? __('pms.prof.types.'.$kind);
+    }
+
+    /**
+     * Profil ekranının sekmeleri: etkin profil tipleri (sıralı), ayrıca listede olmayıp profili bulunan türler.
+     *
+     * @param  array<string, int>|Collection<string, int>  $counts
+     * @return list<string>
+     */
+    public static function visibleTypes(int $propertyId, $counts): array
+    {
+        $kinds = DB::table('pms_profile_types')->where('property_id', $propertyId)->where('is_active', true)->orderBy('sort')->orderBy('id')->pluck('kind')
+            ->filter(fn ($k) => in_array($k, self::TYPES, true))->unique()->values()->all();
+        if (! $kinds) {
+            $kinds = ['individual', 'company', 'travel_agent', 'source', 'group'];
+        }
+        foreach (self::TYPES as $t) {
+            if (! in_array($t, $kinds, true) && (int) ($counts[$t] ?? 0) > 0) {
+                $kinds[] = $t;
+            }
+        }
+
+        return $kinds;
+    }
+
+    public static function forgetTypeNames(): void
+    {
+        self::$typeNames = null;
+    }
 
     public const COMMUNICATIONS = ['phone', 'mobile', 'email'];
 
@@ -48,7 +95,7 @@ class ProfileService
             $documents = array_key_exists('documents', $data) ? $data['documents'] : null;
             unset($data['address'], $data['phone'], $data['mobile'], $data['email'], $data['documents']);
 
-            $data['display_name'] = $data['type'] === 'individual'
+            $data['display_name'] = in_array($data['type'], self::PERSON_TYPES, true)
                 ? trim(($data['last_name'] ?? '').(($data['first_name'] ?? '') !== '' ? ', '.$data['first_name'] : ''), ', ')
                 : (string) ($data['company_name'] ?? '');
             if (($data['marketing_consent'] ?? false) && ! $profile?->marketing_consent) {
