@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Kat hizmetleri tablet ekranı: yeni roller HKT (kat şefi: durum, işaret, OOO / OOS, arıza bildirimi) ve HKA (kat görevlisi: durum, işaret, arıza bildirimi); rezervasyon yetkisi olmayan kat hizmetleri kullanıcısı girişte doğrudan tablet ekranına gider; tablette 2–3 sütun, üstte kullanıcı ve Çıkış; "Hepsi" sekmesi düzeltildi; TU kodunun adı Touch Up; seeder kat hizmetleri kodlarının adlarının üzerine yazmaz. (M.U)
 - Kat hizmetleri OOO / OOS: tür ve sebep ayrı başlıklı; sebep listesi türün tekrarı değil (teknik arıza, klima, tesisat, elektrik, tadilat, derin temizlik, ilaçlama, diğer); eski OOO / OOS sebepleri pasif. (M.U)
 - Gece kapanışı iş gününü bugünün (otelin saat dilimi) ilerisine götürmez: iş günü bugüne eşitse kapanış çalışmaz, ekranda uyarı çıkar, düğme kapanır (art arda çalıştırınca ileri tarihe gitme hatası). (M.U)
 - Bütün tablolar pms_ önekli: users, sessions, cache, cache_locks, jobs, job_batches, failed_jobs, password_reset_tokens yeniden adlandırıldı (migration 2026_11_30_100000; yabancı anahtarlar ve PROISV görünümleri taşınır), Laravel'in geçiş kayıt tablosu migrations → pms_migrations (migrate başlamadan kendiliğinden). Mevcut kurulumda veri kaybı yok; güncelleme betiği yeterli. (M.U)

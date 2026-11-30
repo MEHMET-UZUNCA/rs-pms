@@ -92,8 +92,9 @@ class HousekeepingController extends Controller
      */
     public function mobile(Request $request): View
     {
-        $data = $this->index($request->merge(['f' => in_array($request->query('f'), ['vd', 'od', 'dep', 'arr', 'ins'], true) ? $request->query('f') : null]))->getData();
-        $dirty = $request->query('f', 'kirli') === 'kirli';
+        $tab = (string) $request->query('f', 'kirli');   // sekme, istek değiştirilmeden önce okunur
+        $data = $this->index($request->merge(['f' => in_array($tab, ['vd', 'od', 'dep', 'arr', 'ins'], true) ? $tab : null]))->getData();
+        $dirty = $tab === 'kirli';
         if ($dirty) {
             $data['rooms'] = $data['rooms']->filter(fn ($r) => in_array($r->hk_status, ['dirty', 'pickup'], true))->values();
         }

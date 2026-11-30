@@ -30,7 +30,7 @@ class HousekeepingScreenTest extends DomainTestCase
     {
         $html = $this->actingAs($this->user)->get('/kat-hizmetleri')->assertOk()->getContent();
         $this->assertSame(155, substr_count($html, 'data-room="'));
-        foreach (['INS · Inspected', 'CL · Clean', 'DI · Dirty', 'TU · T.U', 'title="Sleep Out"', 'title="Double Lock"'] as $text) {
+        foreach (['INS · Inspected', 'CL · Clean', 'DI · Dirty', 'TU · Touch Up', 'title="Sleep Out"', 'title="Double Lock"'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
         $this->assertStringContainsString('Yılmaz, Ahmet', $html);   // 1102 içeride
@@ -106,5 +106,28 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post('/istekler', ['room' => '1107', 'kind' => 'request', 'department' => 'technical', 'priority' => 'normal',
             'due_time' => '18:00', 'message' => 'Klima damlatıyor', 'return' => 'mobile'])->assertRedirect(route('housekeeping.mobile'));
         $this->assertTrue(DB::table('pms_traces')->where('department', 'technical')->where('message', 'Klima damlatıyor')->exists());
+    }
+
+    public function test_tablet_roles_land_on_the_housekeeping_tablet_screen(): void
+    {
+        foreach (['HKA', 'HKT'] as $code) {
+            $this->assertTrue(DB::table('pms_roles')->where('code', $code)->exists(), $code);
+        }
+        $attendant = User::create(['username' => 'KAT1', 'name' => 'Kat Görevlisi', 'email' => 'kat1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $attendant->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'HKA')->value('id')]);
+
+        $this->actingAs($attendant)->get('/')->assertRedirect(route('housekeeping.mobile'));
+        $page = $this->actingAs($attendant)->get('/kat-hizmetleri/mobil?f=hepsi')->assertOk();
+        $page->assertSee('data-room-cards', false)->assertSee(route('logout'), false)->assertDontSee(__('pms.hkm.desktop'));
+        $page->assertSee('data-mobile-room="1102"', false);   // "Hepsi": dolu ve temiz oda da listede
+        $this->actingAs($attendant)->get('/rezervasyon')->assertForbidden();
+
+        $room = $this->room('1107');
+        $this->actingAs($attendant)->from('/kat-hizmetleri/mobil')->post('/kat-hizmetleri/durum', ['rooms' => [$room->id], 'code' => 'CL'])->assertRedirect('/kat-hizmetleri/mobil');
+        $this->assertSame('clean', $this->room('1107')->hk_status);
+        $this->actingAs($attendant)->post('/istekler', ['room' => '1107', 'kind' => 'request', 'department' => 'technical', 'priority' => 'normal',
+            'due_time' => '18:00', 'message' => 'Lamba yanmıyor', 'return' => 'mobile'])->assertRedirect(route('housekeeping.mobile'));
+        $this->actingAs($attendant)->post('/kat-hizmetleri/ariza', ['rooms' => [$room->id], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+1',
+            'reason_code_id' => DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'TEC')->value('id')])->assertForbidden();   // OOO yetkisi kat şefinde
     }
 }

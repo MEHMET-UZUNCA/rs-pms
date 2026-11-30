@@ -617,7 +617,7 @@ Kaya, Ayşe
     ],
 
     'hkm' => [
-        'title' => 'Kat hizmetleri', 'desktop' => 'Tam ekran', 'all_floors' => 'Bütün katlar', 'rooms' => ':count oda', 'pax' => 'kişi',
+        'logout' => 'Çıkış', 'title' => 'Kat hizmetleri', 'desktop' => 'Tam ekran', 'all_floors' => 'Bütün katlar', 'rooms' => ':count oda', 'pax' => 'kişi',
         'due_out' => 'Çıkacak', 'arrival' => 'Gelecek', 'report' => 'Arıza bildir (teknik servise)', 'report_hint' => 'Ör. klima damlatıyor, banyo lambası yanmıyor',
         'send' => 'Gönder', 'empty' => 'Bu listede oda yok.',
         'tabs' => ['dirty' => 'Kirli', 'dep' => 'Çıkacak', 'arr' => 'Gelecek', 'ins' => 'Kontrollü', 'all' => 'Hepsi'],

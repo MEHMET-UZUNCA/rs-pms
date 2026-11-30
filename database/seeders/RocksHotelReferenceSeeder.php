@@ -239,11 +239,15 @@ class RocksHotelReferenceSeeder extends Seeder
 
         // Fidelio "Housekeeping" kodları: temizlik durumu (oda hk_status'una karşılık) ve işaretler (oda hk_flag).
         foreach ([['INS', 'Inspected', 'status', 'inspected'], ['CL', 'Clean', 'status', 'clean'], ['DI', 'Dirty', 'status', 'dirty'],
-            ['TU', 'T.U', 'status', 'pickup'], ['DND', 'DND', 'flag', null], ['NL', 'No Luggage', 'flag', null], ['SO', 'Sleep Out', 'flag', null],
+            ['TU', 'Touch Up', 'status', 'pickup'], ['DND', 'DND', 'flag', null], ['NL', 'No Luggage', 'flag', null], ['SO', 'Sleep Out', 'flag', null],
             ['NS', 'No Service', 'flag', null], ['DBL', 'Double Lock', 'flag', null]] as $i => [$code, $name, $kind, $mapsTo]) {
-            DB::table('pms_hk_status_codes')->updateOrInsert(['property_id' => $propertyId, 'code' => $code],
-                ['name' => $name, 'kind' => $kind, 'maps_to' => $mapsTo, 'sort' => $i + 1, 'is_active' => true, 'updated_at' => now()]);
+            // Yalnız eksik kod eklenir; ad, sıra ve etkinlik Ayarlar → Kod tablolarından değiştirilir, seeder üzerine yazmaz
+            if (! DB::table('pms_hk_status_codes')->where('property_id', $propertyId)->where('code', $code)->exists()) {
+                DB::table('pms_hk_status_codes')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'kind' => $kind, 'maps_to' => $mapsTo,
+                    'sort' => $i + 1, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            }
         }
+        DB::table('pms_hk_status_codes')->where('property_id', $propertyId)->where('code', 'TU')->where('name', 'T.U')->update(['name' => 'Touch Up', 'updated_at' => now()]);
         // Döviz kuru kuralları (Fidelio Exchange Rates, 26.11.2026): Rate = TCMB döviz satış, Cash Rate = Rate − %5, Ratecode Rate = Rate.
         // Ekrandan değiştirilen kurala dokunulmaz.
         foreach (['EUR', 'USD', 'GBP', 'CHF', 'SEK', 'CAD', 'NOK', 'JPY', 'SAR', 'KWD', 'AUD', 'DKK'] as $currency) {
@@ -337,7 +341,10 @@ class RocksHotelReferenceSeeder extends Seeder
             'FOM' => ['Front Office Manager', array_merge($front, ['cashiering.reverse', 'night_audit.view', 'night_audit.run', 'night_audit.override', 'setup.outlets', 'setup.transaction_codes'])],
             'FOS' => ['Front Office Supervisor', array_merge($front, ['cashiering.reverse', 'night_audit.view', 'night_audit.run', 'night_audit.override'])],
             'FOA' => ['Front Office Agent', $front], 'FOG' => ['Front Office Guest Relations', ['reservations.view', 'reservations.edit']],
-            'HKS' => ['Housekeeping Supervisor', ['reservations.view', 'housekeeping.view', 'housekeeping.status', 'housekeeping.outage']], 'REA' => ['Reservations Agent', ['reservations.view', 'reservations.edit']],
+            'HKS' => ['Housekeeping Supervisor', ['reservations.view', 'housekeeping.view', 'housekeeping.status', 'housekeeping.outage']],
+            // Tablet kullanıcıları: girişte doğrudan kat hizmetleri tablet ekranı açılır (rezervasyon yetkisi yok)
+            'HKT' => ['Housekeeping Floor Supervisor (tablet)', ['housekeeping.view', 'housekeeping.status', 'housekeeping.outage', 'front_office.requests']],
+            'HKA' => ['Housekeeping Attendant (tablet)', ['housekeeping.view', 'housekeeping.status', 'front_office.requests']], 'REA' => ['Reservations Agent', ['reservations.view', 'reservations.edit']],
             'RPT' => ['Reports Access Only', ['reservations.view', 'night_audit.view']], 'GMH' => ['Management', ['reservations.view', 'cashiering.billing', 'night_audit.view']],
             'SLM' => ['Sales Manager', ['reservations.view', 'reservations.edit']],
             'ACC' => ['Accounting', ['reservations.view', 'cashiering.billing', 'cashiering.post', 'cashiering.reverse', 'night_audit.view', 'setup.transaction_codes']],

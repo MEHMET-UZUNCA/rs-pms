@@ -22,7 +22,10 @@
     <div class="flex items-center gap-3 px-4 h-12">
         <b class="text-[16px]">{{ __('pms.hkm.title') }}</b>
         <span class="text-brand-100 text-[13px]">{{ $businessDate->format('d.m.Y') }}</span>
-        <a href="{{ route('housekeeping.index') }}" class="ml-auto text-[13px] text-brand-100 underline">{{ __('pms.hkm.desktop') }}</a>
+        <span class="ml-auto text-[13px] text-brand-100 hidden sm:inline">{{ auth()->user()->name }}</span>
+        @can('permission', 'reservations.view')<a href="{{ route('housekeeping.index') }}" class="text-[13px] text-brand-100 underline">{{ __('pms.hkm.desktop') }}</a>@endcan
+        <form method="POST" action="{{ route('logout') }}" @class(['ml-auto' => Gate::denies('permission', 'reservations.view'), 'sm:ml-0'])>@csrf
+            <button class="text-[13px] rounded bg-brand-700 px-3 h-8">{{ __('pms.hkm.logout') }}</button></form>
     </div>
     <nav class="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="Filters">
         @foreach ($tabs as $key => $label)
@@ -32,11 +35,11 @@
     </nav>
 </header>
 
-<main class="p-3 flex flex-col gap-2 max-w-xl mx-auto">
+<main class="p-3 flex flex-col gap-2 max-w-xl md:max-w-none mx-auto">
     @if (session('status'))<p class="rounded bg-ok/10 text-ok px-3 py-2" role="status">{{ session('status') }}</p>@endif
     @if (session('error'))<p class="rounded bg-danger/10 text-danger px-3 py-2" role="alert">{{ session('error') }}</p>@endif
 
-    <form method="GET" class="flex gap-2 items-center">
+    <form method="GET" class="flex gap-2 items-center max-w-xl">
         <input type="hidden" name="f" value="{{ $tab }}">
         <label for="m-floor" class="text-muted text-[13px]">{{ __('pms.hkscreen.floor') }}</label>
         <select id="m-floor" name="kat" class="input h-10 flex-1" onchange="this.form.submit()">
@@ -46,6 +49,7 @@
         <span class="text-muted text-[13px] whitespace-nowrap">{{ __('pms.hkm.rooms', ['count' => $rooms->count()]) }}</span>
     </form>
 
+    <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3 items-start" data-room-cards>
     @forelse ($rooms as $r)
         <details class="rounded-lg border border-line border-l-[6px] {{ $tone($r->hk_status) }} bg-white" data-mobile-room="{{ $r->number }}">
             <summary class="flex items-center gap-3 px-3 py-3 cursor-pointer list-none">
@@ -84,8 +88,9 @@
             </div>
         </details>
     @empty
-        <p class="text-center text-muted py-10">{{ __('pms.hkm.empty') }}</p>
+        <p class="text-center text-muted py-10 md:col-span-2 xl:col-span-3">{{ __('pms.hkm.empty') }}</p>
     @endforelse
+    </div>
 </main>
 </body>
 </html>

@@ -617,7 +617,7 @@ Müller, Anna
     ],
 
     'hkm' => [
-        'title' => 'Housekeeping', 'desktop' => 'Full screen', 'all_floors' => 'All floors', 'rooms' => ':count rooms', 'pax' => 'pax',
+        'logout' => 'Log out', 'title' => 'Housekeeping', 'desktop' => 'Full screen', 'all_floors' => 'All floors', 'rooms' => ':count rooms', 'pax' => 'pax',
         'due_out' => 'Due out', 'arrival' => 'Arrival', 'report' => 'Report a problem (to Technical)', 'report_hint' => 'e.g. Air conditioning drips, bathroom lamp broken',
         'send' => 'Send', 'empty' => 'No rooms in this list.',
         'tabs' => ['dirty' => 'Dirty', 'dep' => 'Due out', 'arr' => 'Arrivals', 'ins' => 'Inspected', 'all' => 'All'],
