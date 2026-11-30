@@ -141,7 +141,7 @@ return [
         'rate' => 'Fiyat', 'manual_amount' => 'Gece başı elle fiyat', 'manual_hint' => 'Boş: fiyat kodundaki fiyat kullanılır.',
         'reservation_type' => 'Rezervasyon tipi', 'market' => 'Pazar segmenti', 'source' => 'Kaynak', 'company' => 'Şirket',
         'eta' => 'Geliş saati (ETA)', 'etd' => 'Çıkış saati (ETD)', 'late_co' => 'Geç çıkış', 'etd_hint' => ':time sonrası geç çıkıştır',
-        'agent' => 'Acente', 'guarantee' => 'Garanti', 'walk_in' => 'Walk-in', 'walk_in_hint' => 'Misafir rezervasyonsuz geldi (House Status ekranında walk-in olarak sayılır).', 'credit_limit' => 'Kredi limiti', 'room_charges' => 'Oda hesabına izin ver (Simphony)',
+        'agent' => 'Acente', 'guarantee' => 'Garanti', 'room_type_mismatch' => ':room odası :type tipinde; oda tipini değiştirin ya da başka oda seçin.', 'walk_in' => 'Walk-in', 'walk_in_hint' => 'Misafir rezervasyonsuz geldi (House Status ekranında walk-in olarak sayılır).', 'credit_limit' => 'Kredi limiti', 'room_charges' => 'Oda hesabına izin ver (Simphony)',
         'total' => 'Toplam', 'nights_total' => 'Oda geliri', 'status_history' => 'Durum geçmişi',
         'guest_comments' => 'Açıklama (misafir)', 'internal_notes' => 'İç notlar',
         'stay_date' => 'Tarih', 'amount' => 'Fiyat', 'net' => 'Net', 'package' => 'Paket', 'overridden' => 'Elle',
@@ -617,10 +617,10 @@ Kaya, Ayşe
     ],
 
     'hkm' => [
-        'logout' => 'Çıkış', 'title' => 'Kat hizmetleri', 'desktop' => 'Tam ekran', 'all_floors' => 'Bütün katlar', 'rooms' => ':count oda', 'pax' => 'kişi',
+        'logout' => 'Çıkış', 'request_badge' => ':count istek', 'request_done' => 'Tamamlandı', 'title' => 'Kat hizmetleri', 'desktop' => 'Tam ekran', 'all_floors' => 'Bütün katlar', 'rooms' => ':count oda', 'pax' => 'kişi',
         'due_out' => 'Çıkacak', 'arrival' => 'Gelecek', 'report' => 'Arıza bildir (teknik servise)', 'report_hint' => 'Ör. klima damlatıyor, banyo lambası yanmıyor',
         'send' => 'Gönder', 'empty' => 'Bu listede oda yok.',
-        'tabs' => ['dirty' => 'Kirli', 'dep' => 'Çıkacak', 'arr' => 'Gelecek', 'ins' => 'Kontrollü', 'all' => 'Hepsi'],
+        'tabs' => ['requests' => 'İstekler', 'dirty' => 'Kirli', 'dep' => 'Çıkacak', 'arr' => 'Gelecek', 'ins' => 'Kontrollü', 'all' => 'Hepsi'],
     ],
 
     'rtypes' => [

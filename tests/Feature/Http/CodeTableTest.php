@@ -59,4 +59,14 @@ class CodeTableTest extends DomainTestCase
         $hk = DB::table('pms_hk_status_codes')->where('property_id', $this->property)->value('id');
         $this->actingAs($this->user)->delete("/ayarlar/kodlar/hk_status_codes/{$hk}")->assertNotFound();
     }
+
+    public function test_code_length_follows_the_database_column(): void
+    {
+        // Kanal kodu 3 karakter (Fidelio CHANNELCODE): uzun kod 500 değil doğrulama hatası verir
+        $this->actingAs($this->user)->post('/ayarlar/kodlar/channel_codes', ['code' => 'MAIL', 'name' => 'E-mail', 'type' => 'email', 'is_active' => 1])
+            ->assertSessionHasErrors('code');
+        $this->actingAs($this->user)->post('/ayarlar/kodlar/channel_codes', ['code' => 'EML', 'name' => 'E-mail', 'type' => 'email', 'is_active' => 1])
+            ->assertSessionHas('status');
+        $this->actingAs($this->user)->get('/ayarlar/kodlar/channel_codes')->assertSee('maxlength="3"', false);
+    }
 }

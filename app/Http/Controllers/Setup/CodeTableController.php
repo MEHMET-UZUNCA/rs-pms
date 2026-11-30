@@ -16,6 +16,7 @@ use Illuminate\View\View;
  * Ayarlar → Kod tabloları (Fidelio Configuration → Reservation / Rooms / Cashiering kod listeleri): pazar grupları ve segmentleri,
  * kaynak ve kanal kodları, rezervasyon tipleri, VIP seviyeleri, sebep kodları, oda özellikleri ve sınıfları, blok / kat / kat hizmetleri
  * bölümü, hesap grupları, kat hizmetleri durum kodları, fatura talimatları, iptal kuralları.
+ * Alan uzunlukları veritabanındakiyle aynı (Fidelio: pazar, kaynak, kanal, VIP kodu 3 karakter).
  * Satır içinde düzenlenir. Kullanılan kod silinmez (bütün tablolarda ilgili kolon aranır); etkin alanı olan tabloda pasif yapılır.
  */
 class CodeTableController extends Controller
@@ -26,17 +27,17 @@ class CodeTableController extends Controller
      * @var array<string, array{table: string, fields: array<string, string>, used: list<string>, unique?: list<string>, delete?: bool}>
      */
     public const TABLES = [
-        'market_groups' => ['table' => 'pms_market_groups', 'fields' => ['code' => 'text:20', 'name' => 'text:100', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['market_group_id']],
-        'market_segments' => ['table' => 'pms_market_segments', 'fields' => ['code' => 'text:20', 'name' => 'text:100', 'market_group_id' => 'select:pms_market_groups', 'sort' => 'int', 'is_active' => 'bool'],
+        'market_groups' => ['table' => 'pms_market_groups', 'fields' => ['code' => 'text:3', 'name' => 'text:100', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['market_group_id']],
+        'market_segments' => ['table' => 'pms_market_segments', 'fields' => ['code' => 'text:3', 'name' => 'text:100', 'market_group_id' => 'select:pms_market_groups', 'sort' => 'int', 'is_active' => 'bool'],
             'used' => ['market_segment_id', 'default_market_segment_id']],
-        'source_codes' => ['table' => 'pms_source_codes', 'fields' => ['code' => 'text:20', 'name' => 'text:100', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['source_code_id', 'default_source_code_id']],
-        'channel_codes' => ['table' => 'pms_channel_codes', 'fields' => ['code' => 'text:20', 'name' => 'text:100', 'type' => 'enum:direct|web|ota|gds|phone|email|walk_in|other', 'sort' => 'int', 'is_active' => 'bool'],
+        'source_codes' => ['table' => 'pms_source_codes', 'fields' => ['code' => 'text:3', 'name' => 'text:100', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['source_code_id', 'default_source_code_id']],
+        'channel_codes' => ['table' => 'pms_channel_codes', 'fields' => ['code' => 'text:3', 'name' => 'text:100', 'type' => 'enum:direct|web|ota|gds|phone|email|walk_in|other', 'sort' => 'int', 'is_active' => 'bool'],
             'used' => ['channel_code_id']],
-        'reservation_types' => ['table' => 'pms_reservation_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'deducts_inventory' => 'bool', 'is_guaranteed' => 'bool',
+        'reservation_types' => ['table' => 'pms_reservation_types', 'fields' => ['code' => 'text:30', 'name' => 'text:100', 'deducts_inventory' => 'bool', 'is_guaranteed' => 'bool',
             'requires_deposit' => 'bool', 'release_hour' => 'time', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['reservation_type_id']],
-        'vip_levels' => ['table' => 'pms_vip_levels', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'color' => 'color', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['vip_level_id']],
+        'vip_levels' => ['table' => 'pms_vip_levels', 'fields' => ['code' => 'text:3', 'name' => 'text:100', 'color' => 'color', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['vip_level_id']],
         'reason_codes' => ['table' => 'pms_reason_codes', 'fields' => ['category' => 'enum:cancellation|room_move|room_status|outage|rate_override|correction|lost_found_group|public_place|no_show',
-            'code' => 'text:20', 'name' => 'text:100', 'requires_note' => 'bool', 'is_active' => 'bool'], 'unique' => ['category', 'code'],
+            'code' => 'text:10', 'name' => 'text:100', 'requires_note' => 'bool', 'is_active' => 'bool'], 'unique' => ['category', 'code'],
             'used' => ['reason_code_id', 'cancel_reason_code_id', 'override_reason_code_id', 'lost_reason_code_id', 'move_reason_id']],
         'room_features' => ['table' => 'pms_room_features', 'fields' => ['code' => 'text:10', 'name' => 'text:100'], 'used' => ['room_feature_id']],
         'room_classes' => ['table' => 'pms_room_classes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'sort' => 'int'], 'used' => ['room_class_id']],
@@ -44,7 +45,7 @@ class CodeTableController extends Controller
         'floors' => ['table' => 'pms_floors', 'fields' => ['building_id' => 'select:pms_buildings', 'code' => 'text:10', 'name' => 'text:100', 'sort' => 'int'],
             'unique' => ['building_id', 'code'], 'used' => ['floor_id']],
         'hk_sections' => ['table' => 'pms_hk_sections', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'sort' => 'int'], 'used' => ['hk_section_id']],
-        'hk_status_codes' => ['table' => 'pms_hk_status_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'kind' => 'enum:status|flag',
+        'hk_status_codes' => ['table' => 'pms_hk_status_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:60', 'kind' => 'enum:status|flag',
             'maps_to' => 'enum:|clean|dirty|inspected|pickup', 'sort' => 'int', 'is_active' => 'bool'], 'used' => [], 'delete' => false],
         'folio_groups' => ['table' => 'pms_folio_groups', 'fields' => ['code' => 'text:10', 'name' => 'text:100'], 'used' => ['folio_group_id']],
         'billing_instructions' => ['table' => 'pms_billing_instruction_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'text' => 'long:500'], 'used' => ['billing_instruction_code_id']],

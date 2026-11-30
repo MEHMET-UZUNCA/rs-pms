@@ -148,7 +148,13 @@ class ReservationCardController extends Controller
             'adults' => ['required', 'integer', 'min:1', 'max:20'],
             'children' => ['nullable', 'integer', 'min:0', 'max:20'],
             'room_type_id' => ['required', 'integer', $own('pms_room_types')],
-            'room_id' => ['nullable', 'integer', $own('pms_rooms')],
+            'room_id' => ['nullable', 'integer', $own('pms_rooms'), function ($attribute, $value, $fail) use ($request) {
+                // Oda, kartta seçili oda tipinden olmalı (ekrandaki liste de tipe göre süzülür)
+                $room = DB::table('pms_rooms')->where('id', $value)->first(['number', 'room_type_id']);
+                if ($room && (int) $room->room_type_id !== (int) $request->input('room_type_id')) {
+                    $fail(__('pms.card.room_type_mismatch', ['room' => $room->number, 'type' => DB::table('pms_room_types')->where('id', $room->room_type_id)->value('code')]));
+                }
+            }],
             'rate_code_id' => ['required', 'integer', $own('pms_rate_codes')],
             'manual_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'reservation_type_id' => ['required', 'integer', $own('pms_reservation_types')],

@@ -127,4 +127,12 @@ class ReservationExtrasTest extends DomainTestCase
         $this->save(['is_walk_in' => 0]);
         $this->assertFalse((bool) $this->res->fresh()->is_walk_in);
     }
+
+    public function test_room_must_match_room_type(): void
+    {
+        $other = DB::table('pms_rooms')->where('room_type_id', '<>', $this->res->room_type_id)->where('is_active', true)->first();
+        $this->save(['room_id' => $other->id])->assertSessionHasErrors('room_id');
+        $same = DB::table('pms_rooms')->where('room_type_id', $this->res->room_type_id)->where('fo_status', 'vacant')->whereNull('current_reservation_id')->value('id');
+        $this->save(['room_id' => $same])->assertSessionHasNoErrors();
+    }
 }

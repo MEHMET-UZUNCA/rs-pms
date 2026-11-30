@@ -46,7 +46,8 @@ class RoomMoveAndDirtyCheckInTest extends DomainTestCase
     public function test_room_move_reason_and_list(): void
     {
         $yilmaz = $this->res('Yılmaz');   // içeride 1102
-        $target = DB::table('pms_rooms')->where('number', '1109')->value('id');
+        $target = DB::table('pms_rooms')->where('room_type_id', $yilmaz->room_type_id)->where('fo_status', 'vacant')->whereNull('current_reservation_id')
+            ->where('id', '<>', $yilmaz->room_id)->orderBy('number')->value('id');   // aynı tipte boş oda
         $reason = DB::table('pms_reason_codes')->where('category', 'room_move')->where('code', 'GUEST')->value('id');
         $this->actingAs($this->user)->put("/rezervasyon/{$yilmaz->id}", [
             'arrival_date' => $yilmaz->arrival_date->format('d.m.Y'), 'departure_date' => $yilmaz->departure_date->format('d.m.Y'), 'adults' => $yilmaz->adults,
@@ -60,7 +61,7 @@ class RoomMoveAndDirtyCheckInTest extends DomainTestCase
         $html = $this->actingAs($this->user)->get('/oda-degisimleri')->assertOk()->getContent();
         $this->assertStringContainsString('Room Moves', $html);
         $this->assertStringContainsString('Yılmaz, Ahmet', $html);
-        $this->assertStringContainsString('1109', $html);
+        $this->assertStringContainsString((string) DB::table('pms_rooms')->where('id', $target)->value('number'), $html);
 
         $maint = DB::table('pms_reason_codes')->where('category', 'room_move')->where('code', 'MAINT')->value('id');
         $this->actingAs($this->user)->post("/oda-degisimleri/{$move->id}/neden", ['reason_code_id' => $maint])->assertSessionHas('status');

@@ -100,7 +100,15 @@ class HousekeepingController extends Controller
             $data['rooms'] = $data['rooms']->filter(fn ($r) => in_array($r->hk_status, ['dirty', 'pickup'], true))->values();
         }
 
-        return view('housekeeping.mobile', $data + ['tab' => $dirty ? 'kirli' : ($data['filter'] ?? 'hepsi')]);
+        // Kat hizmetlerine açılmış misafir istekleri (temizlik, havlu …): oda kartında görünür, tabletten tamamlanır
+        $requests = DB::table('pms_traces')->where('property_id', app(Property::class)->id)->where('department', 'housekeeping')
+            ->whereIn('status', ['open', 'in_progress'])->whereNotNull('room_id')->orderBy('trace_date')->orderBy('trace_time')->get(['id', 'room_id', 'message', 'priority', 'trace_time', 'status'])
+            ->groupBy('room_id');
+        if ($tab === 'istek') {
+            $data['rooms'] = $data['rooms']->filter(fn ($r) => isset($requests[$r->id]))->values();
+        }
+
+        return view('housekeeping.mobile', $data + ['tab' => $tab === 'istek' ? 'istek' : ($dirty ? 'kirli' : ($data['filter'] ?? 'hepsi')), 'requests' => $requests]);
     }
 
     public function status(Request $request): RedirectResponse

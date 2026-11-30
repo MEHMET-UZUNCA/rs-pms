@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Canlı test (temiz kurulum, tarayıcıyla): Quick Reservation → kart → onay mektubu → oda → check-in → kat hizmetleri isteği → tablette tamamlandı → gece kapanışı → ödeme → check-out → tablette temizlik. Düzeltmeler: kod tablolarında alan uzunlukları veritabanıyla aynı (pazar / kaynak / kanal / VIP 3 karakter; "MAIL" 500 hatası), rezervasyon kartında oda seçili oda tipinden olmalı (sunucu denetimi), kat hizmetlerine açılan istekler tablette (İstekler sekmesi, oda kartında rozet, Tamamlandı). (M.U)
 - Kat hizmetleri tablet ekranı: yeni roller HKT (kat şefi: durum, işaret, OOO / OOS, arıza bildirimi) ve HKA (kat görevlisi: durum, işaret, arıza bildirimi); rezervasyon yetkisi olmayan kat hizmetleri kullanıcısı girişte doğrudan tablet ekranına gider; tablette 2–3 sütun, üstte kullanıcı ve Çıkış; "Hepsi" sekmesi düzeltildi; TU kodunun adı Touch Up; seeder kat hizmetleri kodlarının adlarının üzerine yazmaz. (M.U)
 - Kat hizmetleri OOO / OOS: tür ve sebep ayrı başlıklı; sebep listesi türün tekrarı değil (teknik arıza, klima, tesisat, elektrik, tadilat, derin temizlik, ilaçlama, diğer); eski OOO / OOS sebepleri pasif. (M.U)
 - Gece kapanışı iş gününü bugünün (otelin saat dilimi) ilerisine götürmez: iş günü bugüne eşitse kapanış çalışmaz, ekranda uyarı çıkar, düğme kapanır (art arda çalıştırınca ileri tarihe gitme hatası). (M.U)

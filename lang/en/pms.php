@@ -141,7 +141,7 @@ return [
         'rate' => 'Rate', 'manual_amount' => 'Manual rate per night', 'manual_hint' => 'Empty: the rate code price is used.',
         'reservation_type' => 'Reservation Type', 'market' => 'Market Segment', 'source' => 'Source', 'company' => 'Company',
         'eta' => 'Arrival time (ETA)', 'etd' => 'Departure time (ETD)', 'late_co' => 'Late C/O', 'etd_hint' => 'Later than :time is a late check-out',
-        'agent' => 'Travel Agent', 'guarantee' => 'Guarantee', 'walk_in' => 'Walk-in', 'walk_in_hint' => 'Guest arrived without a reservation (counted as walk-in in House Status).', 'credit_limit' => 'Credit Limit', 'room_charges' => 'Allow room charges (Simphony)',
+        'agent' => 'Travel Agent', 'guarantee' => 'Guarantee', 'room_type_mismatch' => 'Room :room is a :type room; change the room type or choose another room.', 'walk_in' => 'Walk-in', 'walk_in_hint' => 'Guest arrived without a reservation (counted as walk-in in House Status).', 'credit_limit' => 'Credit Limit', 'room_charges' => 'Allow room charges (Simphony)',
         'total' => 'Total', 'nights_total' => 'Room revenue', 'status_history' => 'Status history',
         'guest_comments' => 'Comments (guest)', 'internal_notes' => 'Internal notes',
         'stay_date' => 'Date', 'amount' => 'Rate', 'net' => 'Net', 'package' => 'Package', 'overridden' => 'Manual',
@@ -617,10 +617,10 @@ Müller, Anna
     ],
 
     'hkm' => [
-        'logout' => 'Log out', 'title' => 'Housekeeping', 'desktop' => 'Full screen', 'all_floors' => 'All floors', 'rooms' => ':count rooms', 'pax' => 'pax',
+        'logout' => 'Log out', 'request_badge' => ':count request', 'request_done' => 'Done', 'title' => 'Housekeeping', 'desktop' => 'Full screen', 'all_floors' => 'All floors', 'rooms' => ':count rooms', 'pax' => 'pax',
         'due_out' => 'Due out', 'arrival' => 'Arrival', 'report' => 'Report a problem (to Technical)', 'report_hint' => 'e.g. Air conditioning drips, bathroom lamp broken',
         'send' => 'Send', 'empty' => 'No rooms in this list.',
-        'tabs' => ['dirty' => 'Dirty', 'dep' => 'Due out', 'arr' => 'Arrivals', 'ins' => 'Inspected', 'all' => 'All'],
+        'tabs' => ['requests' => 'Requests', 'dirty' => 'Dirty', 'dep' => 'Due out', 'arr' => 'Arrivals', 'ins' => 'Inspected', 'all' => 'All'],
     ],
 
     'rtypes' => [

@@ -6,7 +6,7 @@
         'dirty' => 'border-l-danger bg-danger/5', 'pickup' => 'border-l-amber-500 bg-amber-50',
         'inspected' => 'border-l-brand-600 bg-brand-50', default => 'border-l-ok bg-ok/5',
     };
-    $tabs = ['kirli' => __('pms.hkm.tabs.dirty'), 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'hepsi' => __('pms.hkm.tabs.all')];
+    $tabs = ['istek' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'kirli' => __('pms.hkm.tabs.dirty'), 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'hepsi' => __('pms.hkm.tabs.all')];
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
@@ -62,9 +62,19 @@
                     @if ($r->departing)<span class="rounded bg-danger text-white px-2">{{ __('pms.hkm.due_out') }}</span>@endif
                     @if ($r->arrival)<span class="rounded bg-brand-600 text-white px-2">{{ __('pms.hkm.arrival') }}</span>@endif
                     @if ($r->outage)<span class="rounded bg-ink text-white px-2">{{ strtoupper($r->outage->type) }}</span>@endif
+                    @if (isset($requests[$r->id]))<span class="rounded bg-amber-500 text-white px-2" data-room-request>{{ __('pms.hkm.request_badge', ['count' => $requests[$r->id]->count()]) }}</span>@endif
                 </span>
             </summary>
             <div class="px-3 pb-3 flex flex-col gap-2 border-t border-line pt-2">
+                @foreach ($requests[$r->id] ?? [] as $q)
+                    <div class="rounded-lg bg-amber-50 border border-amber-200 p-2 flex items-center gap-2" data-request-item>
+                        <span class="flex-1 text-[14px]">@if ($q->priority === 'high')<b class="text-danger">!</b> @endif{{ $q->message }} <span class="text-[12px] text-muted">{{ substr((string) $q->trace_time, 0, 5) }}</span></span>
+                        @can('permission', 'front_office.requests')
+                            <form method="POST" action="{{ route('requests.status', $q->id) }}">@csrf<input type="hidden" name="status" value="done">
+                                <button class="btn btn-primary h-10 px-4">{{ __('pms.hkm.request_done') }}</button></form>
+                        @endcan
+                    </div>
+                @endforeach
                 @if ($canStatus)
                     <form method="POST" action="{{ route('housekeeping.status') }}" class="grid grid-cols-2 gap-2">
                         @csrf <input type="hidden" name="rooms[]" value="{{ $r->id }}">
