@@ -208,7 +208,7 @@ return [
         'bar' => ['to_sell' => 'Rms to sell', 'exp_arr' => 'Exp arr', 'act_arr' => 'Act arr', 'exp_dep' => 'Exp dep', 'act_dep' => 'Act dep', 'room_move' => 'Room move', 'curr_occ' => 'Curr occ', 'curr_occ_pct' => 'Curr occ %', 'avl_ton' => 'Avl ton.', 'inh_ton' => 'Inh ton.'],
         'title' => 'Housekeeping', 'floor' => 'Floor', 'fo' => 'FO Status', 'hk' => 'HK Status', 'flag' => 'Flag', 'service' => 'OOO / OOS',
         'today' => 'Today', 'changed' => 'Changed', 'arrival' => 'Arrival', 'departure' => 'Departure', 'all_blocks' => 'All sections',
-        'set_status' => 'Set status for selected rooms', 'set_flag' => 'Flag', 'clear_flag' => 'Clear', 'release' => 'Release',
+        'outage_type' => 'Type', 'outage_reason' => 'Reason', 'set_status' => 'Set status for selected rooms', 'set_flag' => 'Flag', 'clear_flag' => 'Clear', 'release' => 'Release',
         'from' => 'From', 'to' => 'Until', 'note' => 'Note', 'save_outage' => 'Put out of order', 'select_rooms' => 'Select at least one room.',
         'updated' => ':count rooms updated.', 'outage_saved' => ':count rooms out of order / service.', 'released' => 'Room released.',
         'filters' => ['vd' => 'Vacant Dirty', 'vc' => 'Vacant Clean', 'od' => 'Occupied Dirty', 'oc' => 'Occupied Clean', 'ins' => 'Inspected',

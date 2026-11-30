@@ -295,10 +295,18 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
 
-        // OOO / OOS sebepleri — Fidelio "Room Status Reason" listesi gelince değiştirilecek.
-        foreach ([['OOO', 'Out of Order'], ['OOS', 'Out of Service']] as [$code, $name]) {
-            DB::table('pms_reason_codes')->updateOrInsert(['property_id' => $propertyId, 'category' => 'room_status', 'code' => $code], ['name' => $name, 'is_active' => true, 'updated_at' => now()]);
+        // OOO / OOS sebepleri (arıza türü ayrıca seçilir). Başlangıç listesi; Ayarlar → Kod tabloları → Sebep kodlarından değiştirilir,
+        // seeder var olan kaydın adına dokunmaz. Eski "OOO / OOS" sebepleri türün tekrarıydı: adları değiştirilmediyse pasif yapılır.
+        foreach ([['TEC', 'Technical fault'], ['AC', 'Air conditioning'], ['PLB', 'Plumbing / water'], ['ELC', 'Electrical'], ['REN', 'Renovation'],
+            ['CLN', 'Deep cleaning'], ['PST', 'Pest control'], ['OTH', 'Other']] as [$code, $name]) {
+            if (! DB::table('pms_reason_codes')->where('property_id', $propertyId)->where('category', 'room_status')->where('code', $code)->exists()) {
+                DB::table('pms_reason_codes')->insert(['property_id' => $propertyId, 'category' => 'room_status', 'code' => $code, 'name' => $name,
+                    'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            }
         }
+        DB::table('pms_reason_codes')->where('property_id', $propertyId)->where('category', 'room_status')
+            ->where(fn ($q) => $q->where(fn ($w) => $w->where('code', 'OOO')->where('name', 'Out of Order'))->orWhere(fn ($w) => $w->where('code', 'OOS')->where('name', 'Out of Service')))
+            ->update(['is_active' => false, 'updated_at' => now()]);
 
         // Yetkiler ve sistem yöneticisi rolü
         foreach ([['setup.outlets', 'Outlet tanımları', 'setup'], ['setup.transaction_codes', 'Departman kodları', 'setup'],

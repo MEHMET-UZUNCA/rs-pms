@@ -50,7 +50,7 @@ class HouseStatusTest extends DomainTestCase
     {
         $room = DB::table('pms_rooms')->where('number', '1120')->first();
         DB::table('pms_room_outages')->insert(['property_id' => $this->property, 'room_id' => $room->id, 'type' => 'ooo', 'date_from' => '2026-12-01', 'date_to' => '2026-12-05',
-            'reason_code_id' => DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'OOO')->value('id'), 'created_at' => now(), 'updated_at' => now()]);
+            'reason_code_id' => DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'TEC')->value('id'), 'created_at' => now(), 'updated_at' => now()]);
         $s = app(HouseStatusService::class)->compute($this->property);
         $this->assertSame(154, $s['total']['to_sell']);
         $this->assertSame(1, $s['housekeeping']['out_of_order']['total']);

@@ -34,7 +34,7 @@ class RoomsManagementTest extends DomainTestCase
 
     private function reason(): int
     {
-        return (int) DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'OOO')->value('id');
+        return (int) DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'TEC')->value('id');
     }
 
     public function test_out_of_order_tabs_add_and_release(): void

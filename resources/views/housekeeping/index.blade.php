@@ -85,10 +85,12 @@
             @if ($canOutage)
                 <fieldset class="border border-line rounded p-2 mt-2 flex flex-col gap-1.5">
                     <legend class="px-1 text-[12px] text-muted">OOO / OOS</legend>
-                    <select name="type" class="input"><option value="OOO">{{ __('pms.hk.service_status.out_of_order') }}</option><option value="OOS">{{ __('pms.hk.service_status.out_of_service') }}</option></select>
+                    <label class="text-[12px] text-muted" for="ooo-type">{{ __('pms.hkscreen.outage_type') }}</label>
+                    <select id="ooo-type" name="type" class="input"><option value="OOO">{{ __('pms.hk.service_status.out_of_order') }}</option><option value="OOS">{{ __('pms.hk.service_status.out_of_service') }}</option></select>
                     <input name="date_from" value="{{ old('date_from', $businessDate->format('d.m.Y')) }}" class="input" aria-label="{{ __('pms.hkscreen.from') }}" placeholder="{{ __('pms.hkscreen.from') }}">
                     <input name="date_to" value="{{ old('date_to', $businessDate->addDay()->format('d.m.Y')) }}" class="input" aria-label="{{ __('pms.hkscreen.to') }}" placeholder="{{ __('pms.hkscreen.to') }}">
-                    <select name="reason_code_id" class="input" aria-label="{{ __('pms.audit.override') }}">@foreach ($reasons as $rc)<option value="{{ $rc->id }}">{{ $rc->code }} — {{ $rc->name }}</option>@endforeach</select>
+                    <label class="text-[12px] text-muted" for="ooo-reason">{{ __('pms.hkscreen.outage_reason') }}</label>
+                    <select id="ooo-reason" name="reason_code_id" class="input">@foreach ($reasons as $rc)<option value="{{ $rc->id }}">{{ $rc->name }}</option>@endforeach</select>
                     <input name="note" value="{{ old('note') }}" class="input" maxlength="500" placeholder="{{ __('pms.hkscreen.note') }}">
                     <button formaction="{{ route('housekeeping.outage') }}" class="btn btn-primary justify-center">{{ __('pms.hkscreen.save_outage') }}</button>
                 </fieldset>

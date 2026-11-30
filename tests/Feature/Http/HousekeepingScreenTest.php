@@ -60,7 +60,7 @@ class HousekeepingScreenTest extends DomainTestCase
 
     public function test_out_of_order_rules_and_release(): void
     {
-        $reason = DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'OOO')->value('id');
+        $reason = DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'TEC')->value('id');
         $free = $this->room('1111');
         $this->actingAs($this->user)->post('/kat-hizmetleri/ariza', ['rooms' => [$free->id], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+3', 'reason_code_id' => $reason, 'note' => 'Klima'])
             ->assertSessionHas('status');

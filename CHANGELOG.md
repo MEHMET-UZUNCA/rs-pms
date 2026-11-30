@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Kat hizmetleri OOO / OOS: tür ve sebep ayrı başlıklı; sebep listesi türün tekrarı değil (teknik arıza, klima, tesisat, elektrik, tadilat, derin temizlik, ilaçlama, diğer); eski OOO / OOS sebepleri pasif. (M.U)
 - Gece kapanışı iş gününü bugünün (otelin saat dilimi) ilerisine götürmez: iş günü bugüne eşitse kapanış çalışmaz, ekranda uyarı çıkar, düğme kapanır (art arda çalıştırınca ileri tarihe gitme hatası). (M.U)
 - Bütün tablolar pms_ önekli: users, sessions, cache, cache_locks, jobs, job_batches, failed_jobs, password_reset_tokens yeniden adlandırıldı (migration 2026_11_30_100000; yabancı anahtarlar ve PROISV görünümleri taşınır), Laravel'in geçiş kayıt tablosu migrations → pms_migrations (migrate başlamadan kendiliğinden). Mevcut kurulumda veri kaybı yok; güncelleme betiği yeterli. (M.U)
 - Paylaşımlı oda (Share): rezervasyon kartında onay numarasıyla paylaş / paylaşımdan çık; aynı paylaşım grubundakiler aynı odaya atanabilir ve girebilir, biri çıkınca oda dolu kalır; müsaitlik ve doluluk raporlarında paylaşılan oda tek oda sayılır. (M.U)
