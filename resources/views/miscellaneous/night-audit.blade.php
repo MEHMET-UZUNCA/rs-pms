@@ -63,8 +63,11 @@
                     @if ($s?->error)<li class="text-[12px] text-danger ml-8">{{ $step === 'checks' ? collect(explode(', ', $s->error))->map(fn ($c) => \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c) ? __('pms.audit.check.'.$c) : $c)->implode(', ') : $s->error }}</li>@endif
                 @endforeach
             </ol>
+            @unless ($canClose)
+                <p class="rounded bg-amber-50 text-amber-800 text-[13px] px-3 py-2 mt-2" role="status" data-audit-future>{{ __('pms.err.audit_future', ['date' => $businessDate->format('d.m.Y'), 'today' => \Illuminate\Support\Carbon::parse($today)->format('d.m.Y')]) }}</p>
+            @endunless
             @can('permission', 'night_audit.run')
-                <button class="btn btn-primary justify-center mt-2" data-hotkey="f10" @disabled($blocking->isNotEmpty() && ! $canOverride)>
+                <button class="btn btn-primary justify-center mt-2" data-hotkey="f10" @disabled(! $canClose || ($blocking->isNotEmpty() && ! $canOverride))>
                     {{ $current && $current->status === 'held' ? __('pms.audit.continue') : __('pms.audit.run') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span>
                 </button>
             @endcan

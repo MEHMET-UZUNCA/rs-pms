@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Gece kapanışı iş gününü bugünün (otelin saat dilimi) ilerisine götürmez: iş günü bugüne eşitse kapanış çalışmaz, ekranda uyarı çıkar, düğme kapanır (art arda çalıştırınca ileri tarihe gitme hatası). (M.U)
 - Bütün tablolar pms_ önekli: users, sessions, cache, cache_locks, jobs, job_batches, failed_jobs, password_reset_tokens yeniden adlandırıldı (migration 2026_11_30_100000; yabancı anahtarlar ve PROISV görünümleri taşınır), Laravel'in geçiş kayıt tablosu migrations → pms_migrations (migrate başlamadan kendiliğinden). Mevcut kurulumda veri kaybı yok; güncelleme betiği yeterli. (M.U)
 - Paylaşımlı oda (Share): rezervasyon kartında onay numarasıyla paylaş / paylaşımdan çık; aynı paylaşım grubundakiler aynı odaya atanabilir ve girebilir, biri çıkınca oda dolu kalır; müsaitlik ve doluluk raporlarında paylaşılan oda tek oda sayılır. (M.U)
 - Eksikler giderildi: Ayarlar → Kod tabloları (pazar grupları / segmentleri, kaynak, kanal, rezervasyon tipi, VIP, sebep kodları, oda özelliği / sınıfı, blok, kat, kat hizmetleri bölümü ve kodları, hesap grupları, fatura talimatı, iptal kuralı; kullanılan kod silinmez); Reservation → Quick Reservation (oda tipine göre boş oda ve konaklama fiyatı, kartı dolu açar); 8 yeni rapor (geçmiş ve tahmin, oda bazında gelir, bireysel / grup tahmini, A/C/G özeti, fiyat dağılımı, indirim, bloklar, fiyat değişiklikleri). (M.U)

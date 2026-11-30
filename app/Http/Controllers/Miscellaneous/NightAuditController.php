@@ -31,6 +31,7 @@ class NightAuditController extends Controller
 
         return view('miscellaneous.night-audit', [
             'businessDate' => $property->current_business_date,
+            'canClose' => NightAuditService::canCloseToday($property), 'today' => NightAuditService::today($property),
             'checks' => $this->audit->preview($property->id),
             'answers' => NightAuditAnswers::get($property->id),
             'runs' => $runs,

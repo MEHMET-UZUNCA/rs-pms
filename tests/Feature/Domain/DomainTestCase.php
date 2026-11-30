@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domain;
 
+use Carbon\CarbonImmutable;
 use Database\Seeders\RocksHotelReferenceSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,8 @@ abstract class DomainTestCase extends TestCase
         $this->seed(RocksHotelReferenceSeeder::class);
         $this->property = (int) DB::table('pms_properties')->where('code', 'RCK')->value('id');
         DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-01']);
+        // Gece kapanışı iş gününü bugünün ilerisine götürmez: testlerde saat, iş gününden sonraki gece 03:00 (kapanış yapılabilir)
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 03:00:00', 'Europe/Nicosia'));
     }
 
     protected function code(string $code): int

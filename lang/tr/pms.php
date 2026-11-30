@@ -530,7 +530,7 @@ Kaya, Ayşe
         'outage_reserved' => 'Oda :room bu dönemde :no numaralı rezervasyona atanmış; önce odayı değiştirin.',
         'outage_exists' => 'Oda :room bu dönemde zaten arızalı / hizmet dışı.',
         'outage_not_found' => 'Açık arıza kaydı bulunamadı.',
-        'audit_closed' => ':date iş günü zaten kapatılmış.',
+        'audit_future' => ':date iş günü henüz kapatılamaz: iş günü bugünün (:today) ilerisine geçemez. Gece kapanışını gece yarısından sonra yapın.', 'audit_closed' => ':date iş günü zaten kapatılmış.',
         'audit_blocked' => 'Gece kapanışını engelleyen kontroller: :checks',
         'outlet_code_property' => 'Seçilen departman kodlarından biri bu tesise ait değil.',
         'outlet_payment' => ':code bir ödeme kodu; outlet\'e yalnız gelir kodları bağlanır.',

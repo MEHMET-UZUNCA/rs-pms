@@ -82,10 +82,28 @@ class NightAuditService
         ];
     }
 
+    /**
+     * Gece kapanışı yalnız iş günü bugünden (otelin saat dilimi) önceyse çalışır: kapanış iş gününü en fazla bugüne getirir,
+     * ileri tarihe götürmez. Örn. 01.12 sabahı 03:00'te 30.11 kapanır, iş günü 01.12 olur; aynı gün ikinci kez çalışmaz.
+     */
+    public static function canCloseToday(Property $property): bool
+    {
+        return $property->current_business_date->toDateString() < self::today($property);
+    }
+
+    public static function today(Property $property): string
+    {
+        return now($property->timezone ?: config('app.timezone'))->toDateString();
+    }
+
     public function run(int $propertyId, ?int $userId = null, array $acknowledged = []): int
     {
         $property = Property::query()->findOrFail($propertyId);
         $bd = $property->current_business_date->toDateString();
+        if (! self::canCloseToday($property)) {
+            throw new NightAuditException(__('pms.err.audit_future', ['date' => $property->current_business_date->format('d.m.Y'),
+                'today' => CarbonImmutable::parse(self::today($property))->format('d.m.Y')]));
+        }
 
         $run = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('business_date', $bd)->first();
         if ($run && $run->status === 'completed') {

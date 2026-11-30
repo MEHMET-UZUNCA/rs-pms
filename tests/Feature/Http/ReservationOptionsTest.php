@@ -46,6 +46,7 @@ class ReservationOptionsTest extends DomainTestCase
         $this->assertSame('inspected', $this->hk('1102'));   // varsayılan: gece kapanışı kat durumunu değiştirmez
 
         ReservationOptions::save($this->property, ['status_after_audit_occupied' => 'dirty'], null);
+        $this->travel(1)->days();
         app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
         $this->assertSame('dirty', $this->hk('1102'));
     }

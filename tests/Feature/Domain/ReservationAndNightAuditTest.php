@@ -125,6 +125,7 @@ class ReservationAndNightAuditTest extends DomainTestCase
         $this->assertNotNull(DB::table('pms_night_audit_runs')->where('business_date', '2026-12-01')->value('report_pack'));
 
         // 2. gece de kapanır (iş günü 02.12 → 03.12); aynı gece ikinci kez yazılmaz
+        $this->travel(1)->days();
         app(NightAuditService::class)->run($this->property);
         $this->assertSame(6, DB::table('pms_postings')->where('folio_id', $folio->id)->count());
         $this->assertSame('12000.00', (string) $folio->fresh()->balance);
@@ -162,6 +163,7 @@ class ReservationAndNightAuditTest extends DomainTestCase
 
         foreach (range(1, 3) as $night) {
             app(NightAuditService::class)->run($this->property);
+            $this->travel(1)->days();   // her kapanış ertesi gece
         }
         $posted = DB::table('pms_postings')->where('source', 'fixed_charge')->orderBy('stay_date')->orderBy('id')->get(['stay_date', 'amount', 'quantity', 'description']);
         $this->assertSame([['2026-12-01', 100.0, 'Otopark'], ['2026-12-01', 30.0, 'Haftalık'], ['2026-12-02', 100.0, 'Otopark'], ['2026-12-02', 150.0, 'Ek yatak'], ['2026-12-03', 100.0, 'Otopark']],
@@ -194,6 +196,7 @@ class ReservationAndNightAuditTest extends DomainTestCase
         $this->reservations->assignRoom($res, $this->room());
         $this->reservations->checkIn($res->fresh());
         app(NightAuditService::class)->run($this->property);     // 01.12 kapanır, misafir 02.12'de çıkmalı
+        $this->travel(1)->days();
 
         try {
             app(NightAuditService::class)->run($this->property);
@@ -206,5 +209,21 @@ class ReservationAndNightAuditTest extends DomainTestCase
         // Amir onayıyla geçilebilir
         app(NightAuditService::class)->run($this->property, null, ['departures_pending' => 'Geç çıkış onaylandı']);
         $this->assertSame('completed', DB::table('pms_night_audit_runs')->where('business_date', '2026-12-02')->value('status'));
+    }
+
+    public function test_night_audit_never_moves_the_business_date_past_today(): void
+    {
+        app(NightAuditService::class)->run($this->property);   // 02.12 03:00: 01.12 kapanır, iş günü 02.12 = bugün
+        $this->assertSame('2026-12-02', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+        try {
+            app(NightAuditService::class)->run($this->property);
+            $this->fail('İş günü bugünün ilerisine geçti');
+        } catch (NightAuditException $e) {
+            $this->assertStringContainsString('02.12.2026', $e->getMessage());
+        }
+        $this->assertSame('2026-12-02', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+        $this->travel(1)->days();
+        app(NightAuditService::class)->run($this->property);   // ertesi gece yine çalışır
+        $this->assertSame('2026-12-03', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
     }
 }

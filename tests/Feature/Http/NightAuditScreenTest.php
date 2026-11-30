@@ -8,6 +8,7 @@ use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -140,5 +141,14 @@ class NightAuditScreenTest extends DomainTestCase
         $clerk = $this->user('GECE', 'night', ['night_audit.view', 'night_audit.run']);
         $this->actingAs($clerk)->get('/gece-kapanisi')->assertOk()->assertDontSee('name="answer[', false)->assertSee('Answers for Automatic Night Audit');
         $this->actingAs($clerk)->put('/gece-kapanisi/cevaplar', ['answer' => ['arrivals_pending' => 'continue']])->assertForbidden();
+    }
+
+    public function test_screen_disables_audit_when_business_date_is_today(): void
+    {
+        $this->actingAs($this->manager)->get('/gece-kapanisi')->assertOk()->assertDontSee('data-audit-future', false);
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 22:00:00', 'Asia/Nicosia'));   // iş günü 01.12 = bugün
+        $this->actingAs($this->manager)->get('/gece-kapanisi')->assertOk()->assertSee('data-audit-future', false);
+        $this->actingAs($this->manager)->post('/gece-kapanisi')->assertSessionHas('error');
+        $this->assertSame('2026-12-01', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
     }
 }
