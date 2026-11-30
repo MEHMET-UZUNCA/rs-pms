@@ -70,7 +70,7 @@ Room	Floor	Type	Description	Persons	ValidFrom	ValidUntil
 1305	3	YMT	Deluxe,Dağ,Twin,30m²-R	2	1990-01-01	2050-01-01
 1306	3	YMT	Deluxe,Dağ,Twin,30m²-L	2	1990-01-01	2050-01-01
 1307	3	YMF	Deluxe,Dağ,French,30m²-R	2	1990-01-01	2050-01-01
-1308	3	YMT	Deluxe,Dağ,Twin,30m²-R	2	1990-01-01	2050-01-01
+1308	3	YMF	Deluxe,Dağ,Twin,30m²-R	2	1990-01-01	2050-01-01
 1309	3	YMT	Deluxe,Dağ,Twin,30m²-L	2	1990-01-01	2050-01-01
 1310	3	YSU	Deluxe,Suit,144m²	2	1990-01-01	2019-05-29
 1311	3	YST	Deluxe,Deniz,Twin,	2	1990-01-01	2018-12-20
@@ -141,8 +141,8 @@ Room	Floor	Type	Description	Persons	ValidFrom	ValidUntil
 2401	6	EMT	Superior,Dağ,Twin,NonSmke,32m²	2	1990-01-01	2050-01-01
 2402	6	EMT	Superior,Dağ,Twin,NonSmke,28m²	2	1990-01-01	2050-01-01
 2403	6	EMT	Superior,Dağ,Twin,NoSmk,32m²	2	1990-01-01	2050-01-01
-2404	6	ESF	Superior,Deniz,Twin,Nosmk,30m²	2	1990-01-01	2050-01-01
-2405	6	EST	Superior,Deniz,Frc,NonSmk,30m²	2	1990-01-01	2050-01-01
+2404	6	ESF	Superior,Deniz,Frc,NonSmk,30m²	2	1990-01-01	2050-01-01
+2405	6	EST	Superior,Deniz,Twin,Nosmk,30m²	2	1990-01-01	2050-01-01
 2406	6	ESF	Superior,Deniz,Frc,NonSmk,30m²	2	1990-01-01	2050-01-01
 2407	6	EST	Superior,Deniz,Twin,NoSmk,30m²	2	1990-01-01	2050-01-01
 2408	6	ESF	Superior,Deniz,Frc,NonSmk,30m²	2	1990-01-01	2050-01-01
