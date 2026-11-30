@@ -400,6 +400,24 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
 
+        // Zamanlanmış görevler: Fidelio Scheduled tasks listesinin karşılığı (bir kez eklenir; sonra ekrandan yönetilir).
+        // E-posta görevleri kapalı başlar (sunucuda SMTP ayarı yapılınca açılır); kapanış sonrası dosya görevleri açık.
+        if (! DB::table('pms_settings')->where('property_id', $propertyId)->where('key', 'scheduled_tasks.seeded')->exists()) {
+            $task = fn (string $name, string $report, array $extra) => DB::table('pms_scheduled_tasks')->insert(array_merge(['property_id' => $propertyId, 'name' => $name,
+                'report' => $report, 'date_mode' => 'business_date', 'format' => 'excel', 'destination' => 'email', 'recipients' => 'v8report@rockshotel.com',
+                'file_name' => strtolower(str_replace(' ', '-', $name)), 'rhythm' => 'daily', 'is_active' => false, 'created_at' => now(), 'updated_at' => now()], $extra));
+            foreach (['08:00', '12:00', '16:00', '23:59'] as $time) {
+                $task('C4401-freerooms-'.str_replace(':', '', $time), 'free_rooms', ['run_time' => $time, 'date_mode' => 'today', 'range_days' => 14]);
+            }
+            $task('P4001-inhouse-0800', 'in_house', ['run_time' => '08:00']);
+            foreach ([['C4504 Payment journal', 'cashier'], ['C4506 Cancellations', 'cancellations'], ['C4514 City ledger', 'open_balances'],
+                ['C4700 Trial balance', 'department_totals'], ['C8900 NA 1st page', 'manager'], ['P4001 Guest in house', 'in_house'], ['P4002 Arrivals', 'arrivals'],
+                ['P4520 Revenue', 'daily_revenue'], ['P4706 Manager report', 'manager'], ['P4707 Nationality statistic', 'nationality']] as [$name, $report]) {
+                $task($name, $report, ['rhythm' => 'after_audit', 'date_mode' => 'closed_day', 'destination' => 'file', 'recipients' => null, 'format' => 'both', 'is_active' => true]);
+            }
+            DB::table('pms_settings')->insert(['property_id' => $propertyId, 'key' => 'scheduled_tasks.seeded', 'value' => '1', 'created_at' => now(), 'updated_at' => now()]);
+        }
+
         // OOO / OOS sebepleri: Fidelio "Room Status Reason" listesi (tür OOO / OOS ayrıca seçilir). Yalnız eksikler eklenir;
         // Ayarlar → Kod tabloları → Sebep kodlarından değiştirilir. Eski "OOO / OOS" sebepleri türün tekrarıydı: adları değiştirilmediyse pasif yapılır.
         foreach ([['AMP', 'Elektrik/Ampuller'], ['SIG', 'Elektrik/Odaici Sigortalar'], ['KAB', 'Elektrik/Kablolama'], ['KEY', 'Elektrik/Anahtar'],

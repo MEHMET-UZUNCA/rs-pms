@@ -18,3 +18,9 @@ Schedule::command('pms:anonymize-profiles')->monthlyOn(1, '03:30')->timezone('As
 // Veritabanı yedeği: her gece 04:15 (gece kapanışından sonra) ve gün içinde 4 saatte bir (docs/15-sunucu-kurulum.md)
 Schedule::command('pms:backup')->dailyAt('04:15')->timezone('Asia/Nicosia')->withoutOverlapping();
 Schedule::command('pms:backup --keep=30')->cron('0 8,12,16,20 * * *')->timezone('Asia/Nicosia')->withoutOverlapping();
+
+// Doğum günü istekleri (Fidelio BIR): konaklaması sırasında doğum günü olan misafir için resepsiyona istek
+Schedule::command('pms:birthday-traces')->dailyAt('06:10')->timezone('Asia/Nicosia')->withoutOverlapping();
+
+// Zamanlanmış görevler (Fidelio Scheduled tasks): zamanı gelen raporlar e-posta / dosya olarak
+Schedule::command('pms:scheduled-tasks')->everyMinute()->withoutOverlapping();

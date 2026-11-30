@@ -12,6 +12,7 @@ use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reports\ReportCatalog;
+use App\Domain\Reports\ScheduledTaskService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
@@ -140,6 +141,11 @@ class NightAuditService
             'status' => 'completed', 'finished_at' => now(), 'current_step' => null, 'updated_at' => now(),
             'report_pack' => json_encode($this->reportPack($propertyId, $bd)),
         ]);
+        try {   // "kapanıştan sonra" zamanlanmış görevler (kapanan günle); e-posta hatası kapanışı bozmaz
+            app(ScheduledTaskService::class)->runAfterAudit($propertyId, $bd);
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return $runId;
     }

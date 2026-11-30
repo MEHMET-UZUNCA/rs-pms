@@ -45,6 +45,7 @@ use App\Http\Controllers\Setup\ReservationOptionsController;
 use App\Http\Controllers\Setup\RoleController;
 use App\Http\Controllers\Setup\RoomController;
 use App\Http\Controllers\Setup\RoomTypeController;
+use App\Http\Controllers\Setup\ScheduledTaskController;
 use App\Http\Controllers\Setup\TransactionCodeController;
 use App\Http\Controllers\Setup\UserController;
 use Illuminate\Support\Facades\Route;
@@ -192,6 +193,16 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::delete('/rezervasyon/{reservation}/envanter/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/raporlar', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide
     Route::get('/ayarlar/degisiklik-kaydi', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
+    Route::middleware('permission:setup.options')->prefix('ayarlar/zamanlanmis-gorevler')->name('setup.tasks.')->group(function () {
+        Route::get('/', [ScheduledTaskController::class, 'index'])->name('index');
+        Route::get('/yeni', [ScheduledTaskController::class, 'create'])->name('create');
+        Route::post('/', [ScheduledTaskController::class, 'store'])->name('store');
+        Route::get('/{id}/duzenle', [ScheduledTaskController::class, 'edit'])->whereNumber('id')->name('edit');
+        Route::put('/{id}', [ScheduledTaskController::class, 'update'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [ScheduledTaskController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::post('/{id}/calistir', [ScheduledTaskController::class, 'execute'])->whereNumber('id')->name('execute');
+        Route::get('/{id}/calisma/{run}/{file}', [ScheduledTaskController::class, 'download'])->whereNumber(['id', 'run', 'file'])->name('download');
+    });
     Route::middleware('permission:setup.interfaces')->prefix('ayarlar/arayuzler')->name('setup.pbx')->group(function () {
         Route::get('/', [PbxController::class, 'index'])->name('');
         Route::post('/{id}', [PbxController::class, 'update'])->whereNumber('id')->name('.update');

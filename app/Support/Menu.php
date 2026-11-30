@@ -66,6 +66,7 @@ class Menu
                 ['audit_log', $can('setup.audit') ? route('setup.audit') : null],
                 ['login_screen', $can('setup.options') ? route('setup.login-screen') : null],
                 ['pbx', $can('setup.interfaces') ? route('setup.pbx') : null],
+                ['scheduled_tasks', $can('setup.options') ? route('setup.tasks.index') : null],
             ],
         ];
     }

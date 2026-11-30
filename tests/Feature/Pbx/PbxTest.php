@@ -176,9 +176,9 @@ class PbxTest extends DomainTestCase
         $user = $this->admin();
         $this->travelTo(now()->setTime(20, 0));
         $tomorrow = now()->addDay();
-        $this->actingAs($user)->post('/uyandirma', ['room' => '1102', 'date' => $tomorrow->format('d.m.Y'), 'time' => '06:30'])->assertSessionHas('status');
+        $this->actingAs($user)->post('/uyandirma', ['room' => '1102', 'date' => $tomorrow->format('d.m.Y'), 'time' => '06:30', 'note' => 'Call twice, breakfast to room'])->assertSessionHas('status');
         $this->assertStringStartsWith('WR|RN1102|DA'.$tomorrow->format('ymd').'|TI063000', collect($this->out())->last());
-        $this->actingAs($user)->get('/uyandirma?gun='.$tomorrow->format('d.m.Y'))->assertOk()->assertSee('06:30')->assertSee('data-wakeups', false);
+        $this->actingAs($user)->get('/uyandirma?gun='.$tomorrow->format('d.m.Y'))->assertOk()->assertSee('06:30')->assertSee('data-wakeups', false)->assertSee('Call twice, breakfast to room');
         app(PbxService::class)->handle($this->interface, new FiasRecord('WA', ['RN' => '1102', 'AS' => 'OK', 'DA' => $tomorrow->format('ymd'), 'TI' => '063000']));
         $this->assertSame('done', DB::table('pms_wakeup_calls')->value('status'));
 

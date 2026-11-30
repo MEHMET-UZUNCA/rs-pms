@@ -30,7 +30,8 @@ class WakeUpController extends Controller
                 ->join('pms_reservations as r', 'r.id', '=', 'w.reservation_id')->leftJoin('pms_profiles as g', 'g.id', '=', 'r.profile_id')
                 ->where('w.property_id', $p->id)->whereBetween('w.call_at', [$day->startOfDay()->toDateTimeString(), $day->endOfDay()->toDateTimeString()])
                 ->orderBy('w.call_at')->orderBy('rm.number')
-                ->get(['w.*', 'rm.number as room', 'g.display_name', 'r.confirmation_number']),
+                ->leftJoin('pms_users as u', 'u.id', '=', 'w.created_by')
+                ->get(['w.*', 'rm.number as room', 'g.display_name', 'r.confirmation_number', 'u.username']),
             'pbx' => app(PbxService::class)->hasActive($p->id, 'pbx'),
         ]);
     }
@@ -38,8 +39,8 @@ class WakeUpController extends Controller
     public function store(Request $request, PbxService $pbx): RedirectResponse
     {
         $p = app(Property::class);
-        $data = $request->validate(['room' => ['required', 'string', 'max:10'], 'date' => ['required', 'string'], 'time' => ['required', 'date_format:H:i']],
-            [], ['room' => __('pms.wakeup.room'), 'time' => __('pms.wakeup.time')]);
+        $data = $request->validate(['room' => ['required', 'string', 'max:10'], 'date' => ['required', 'string'], 'time' => ['required', 'date_format:H:i'],
+            'note' => ['nullable', 'string', 'max:200']], [], ['room' => __('pms.wakeup.room'), 'time' => __('pms.wakeup.time'), 'note' => __('pms.wakeup.note')]);
         $date = BusinessDateInput::parse($data['date'], CarbonImmutable::today());
         $at = $date ? CarbonImmutable::parse($date->toDateString().' '.$data['time']) : null;
         if (! $at || $at->lt(now()->subMinute())) {
@@ -50,9 +51,10 @@ class WakeUpController extends Controller
         if (! $reservation) {
             return back()->withInput()->withErrors(['room' => __('pms.wakeup.err_room', ['room' => $data['room']])]);
         }
-        DB::transaction(function () use ($p, $reservation, $at, $pbx, $data) {
+        DB::transaction(function () use ($p, $reservation, $at, $pbx, $data, $request) {
             DB::table('pms_wakeup_calls')->insert(['property_id' => $p->id, 'reservation_id' => $reservation->id, 'room_id' => $reservation->room_id,
-                'call_at' => $at->toDateTimeString(), 'status' => 'pending', 'source' => 'manual', 'created_at' => now(), 'updated_at' => now()]);
+                'call_at' => $at->toDateTimeString(), 'status' => 'pending', 'source' => 'manual', 'note' => $data['note'] ?? null, 'created_by' => $request->user()->id,
+                'created_at' => now(), 'updated_at' => now()]);
             $pbx->wakeUp($p->id, trim($data['room']), $at, false, $reservation);
         });
 

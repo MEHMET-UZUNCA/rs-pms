@@ -10,6 +10,7 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => [
+        'scheduled_tasks' => 'Zamanlanmış görevler',
         'wake_up' => 'Uyandırma',
         'pbx' => 'Arayüzler (santral, TV)',
         'audit_log' => 'Değişiklik kaydı',
@@ -712,11 +713,30 @@ Kaya, Ayşe
         'posted' => 'Yazıldı', 'rejected' => 'Reddedildi', 'none' => 'Henüz yok.', 'states' => ['pending' => 'Bekliyor', 'sent' => 'Gönderildi', 'received' => 'Alındı'],
         'reservation_right' => 'Telefon yetkisi', 'default_right' => 'Varsayılan (:code)'],
 
-    'wakeup' => ['title' => 'Uyandırma', 'pbx_on' => 'Santrale gönderilir', 'pbx_off' => 'Santral arayüzü kapalı: yalnız liste tutulur',
+    'wakeup' => ['note' => 'Not', 'note_hint' => 'ör. iki kez arayın, kahvaltı odaya', 'title' => 'Uyandırma', 'pbx_on' => 'Santrale gönderilir', 'pbx_off' => 'Santral arayüzü kapalı: yalnız liste tutulur',
         'day' => 'Gün', 'room' => 'Oda', 'date' => 'Tarih', 'time' => 'Saat', 'add' => 'Uyandırma kur', 'source' => 'Kuran', 'status' => 'Durum', 'cancel' => 'İptal',
         'none' => 'Bu gün için uyandırma yok.', 'saved' => ':room odası :time için uyandırma kuruldu.', 'cancelled' => ':room odasının uyandırması iptal edildi.',
         'err_past' => 'Saat geçmiş.', 'err_room' => ':room odasında içeride misafir yok.',
         'sources' => ['manual' => 'Resepsiyon', 'pbx' => 'Oda telefonu'], 'statuses' => ['pending' => 'Bekliyor', 'done' => 'Cevaplandı', 'failed' => 'Cevapsız', 'cancelled' => 'İptal']],
+
+    'birthday' => ['title' => 'Doğum günleri', 'next_days' => 'önümüzdeki :days gün', 'none' => 'Önümüzdeki günlerde doğum günü yok.', 'age' => 'Yaş', 'stay' => 'Konaklama',
+        'in_house' => 'İçeride · :room', 'arriving' => 'Geliş :date', 'trace' => 'Doğum günü: :name :date tarihinde :age yaşına giriyor — kutlama hazırlanacak.'],
+
+    'tasks' => ['title' => 'Zamanlanmış görevler', 'subtitle' => 'Raporların otomatik e-postayla gönderilmesi ya da dosyaya kaydedilmesi', 'name' => 'Görev adı', 'report' => 'Rapor',
+        'destination' => 'Gönderim', 'when' => 'Zaman', 'last_run' => 'Son çalışma', 'next_run' => 'Sonraki çalışma', 'copy' => 'Kopyala', 'execute' => 'Şimdi çalıştır',
+        'runs' => ':name çalışmaları', 'started' => 'Başlangıç', 'rows_short' => 'Satır', 'rows' => ':count satır', 'message' => 'Mesaj', 'files' => 'Dosyalar', 'scheduler' => 'Zamanlayıcı',
+        'never' => 'Henüz çalışmadı.', 'deleted' => ':name görevi silindi.', 'ran' => 'Görev çalıştı (:rows satır).', 'sent' => ':to adresine gönderildi.', 'saved_file' => 'Sunucuya dosya olarak kaydedildi.',
+        'err_no_recipient' => 'Geçerli e-posta alıcısı yok.', 'err_email' => 'Geçerli e-posta adresi değil: :email',
+        'mail_hint' => 'E-posta sunucudaki SMTP ayarıyla (.env) gider.', 'mail_footer' => 'Rocks PMS zamanlanmış görev — rapor ektedir (CSV Excel\'de açılır).',
+        'section_report' => 'Rapor', 'section_destination' => 'Gönderim', 'section_schedule' => 'Zamanlama', 'date_mode' => 'Rapor tarihi', 'range_days' => 'Gün sayısı (dönem raporları)',
+        'format' => 'Biçim', 'file_name' => 'Dosya adı', 'recipients' => 'Alıcılar (virgülle)', 'subject' => 'Konu', 'subject_hint' => 'Boş: görev adı — rapor adı; {date} = rapor tarihi',
+        'body' => 'E-posta metni', 'rhythm' => 'Ritim', 'time' => 'Saat', 'weekdays' => 'Günler (haftalık)', 'month_day' => 'Ayın günü (aylık)',
+        'report_hint' => 'Dosya adında {date} ve {time} değişir; uzantı eklenir. Gün sayısı boş = raporun varsayılanı (14 gün, finans: ay başından).',
+        'schedule_hint' => 'Saatler otelin saatidir. "Gece kapanışından sonra" kapanış biter bitmez kapanan günle çalışır.',
+        'date_modes' => ['business_date' => 'İş günü', 'today' => 'Bugün (takvim)', 'tomorrow' => 'Yarın', 'yesterday' => 'Dün', 'month_start' => 'Ay başı', 'closed_day' => 'Son kapanan gün'],
+        'formats' => ['excel' => 'Excel (CSV)', 'html' => 'Yazdırma sayfası (HTML)', 'both' => 'Excel + yazdırma sayfası'], 'destinations' => ['email' => 'E-posta', 'file' => 'Dosya'],
+        'rhythms' => ['daily' => 'Her gün', 'weekly' => 'Haftalık', 'monthly' => 'Aylık', 'after_audit' => 'Gece kapanışından sonra'], 'statuses' => ['ok' => 'Tamam', 'error' => 'Hata'],
+        'days' => [1 => 'Pzt', 2 => 'Sal', 3 => 'Çar', 4 => 'Per', 5 => 'Cum', 6 => 'Cmt', 7 => 'Paz']],
 
     'codes' => [
         'title' => 'Kod tabloları', 'subtitle' => 'Rezervasyon, oda ve kasada kullanılan kod listeleri (Fidelio kodları korunmalı)',

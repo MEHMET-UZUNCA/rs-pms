@@ -120,6 +120,27 @@
                     </section>
                 @endforeach
             </div>
+
+            <section class="win !min-h-fit p-3 min-w-0" data-birthdays>
+                <b>🎂 {{ __('pms.birthday.title') }} <span class="font-normal text-muted">({{ __('pms.birthday.next_days', ['days' => \App\Domain\Profiles\Services\BirthdayService::DAYS]) }})</span></b>
+                @if ($dash['birthdays']->isEmpty())
+                    <p class="text-muted text-[13px] mt-1">{{ __('pms.birthday.none') }}</p>
+                @else
+                    <div class="overflow-x-auto"><table class="grid-table mt-1 min-w-[26rem]">
+                        <thead><tr><th>{{ __('pms.common.date') }}</th><th>{{ __('pms.prof.name') }}</th><th class="text-right">{{ __('pms.birthday.age') }}</th><th>{{ __('pms.birthday.stay') }}</th></tr></thead>
+                        <tbody>
+                        @foreach ($dash['birthdays'] as $b)
+                            <tr @class(['font-semibold' => $b->date->isSameDay($dash['business_date'])])>
+                                <td class="whitespace-nowrap">{{ $b->date->format('d.m') }} <span class="text-muted text-[11px]">{{ $b->date->translatedFormat('D') }}</span></td>
+                                <td>@if ($canRes)<a class="hover:underline" href="{{ $b->reservation_id ? route('reservations.edit', $b->reservation_id) : route('profiles.edit', $b->profile_id) }}">{{ $b->name }}</a>@else{{ $b->name }}@endif</td>
+                                <td class="text-right tabular-nums">{{ $b->age }}</td>
+                                <td class="text-[12px]">@if ($b->in_house)<span class="rounded px-1 bg-ok/15 text-ok">{{ __('pms.birthday.in_house', ['room' => $b->room]) }}</span>@elseif ($b->arrival)<span class="rounded px-1 bg-brand-50 text-brand-700">{{ __('pms.birthday.arriving', ['date' => $b->arrival->format('d.m')]) }}</span>@endif</td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table></div>
+                @endif
+            </section>
         </div>
         @include('partials.row-menu')
     @else

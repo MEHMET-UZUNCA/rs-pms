@@ -10,6 +10,7 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => [
+        'scheduled_tasks' => 'Scheduled Tasks',
         'wake_up' => 'Wake Up Calls',
         'pbx' => 'Interfaces (PBX, TV)',
         'audit_log' => 'Audit Log',
@@ -712,11 +713,30 @@ Müller, Anna
         'posted' => 'Posted', 'rejected' => 'Rejected', 'none' => 'None yet.', 'states' => ['pending' => 'Waiting', 'sent' => 'Sent', 'received' => 'Received'],
         'reservation_right' => 'Telephone right', 'default_right' => 'Default (:code)'],
 
-    'wakeup' => ['title' => 'Wake Up Calls', 'pbx_on' => 'Sent to the telephone exchange', 'pbx_off' => 'Exchange interface is off: calls are only listed',
+    'wakeup' => ['note' => 'Note', 'note_hint' => 'e.g. call twice, breakfast to room', 'title' => 'Wake Up Calls', 'pbx_on' => 'Sent to the telephone exchange', 'pbx_off' => 'Exchange interface is off: calls are only listed',
         'day' => 'Day', 'room' => 'Room', 'date' => 'Date', 'time' => 'Time', 'add' => 'Set wake up', 'source' => 'Set by', 'status' => 'Status', 'cancel' => 'Cancel',
         'none' => 'No wake up calls for this day.', 'saved' => 'Wake up set for room :room at :time.', 'cancelled' => 'Wake up for room :room cancelled.',
         'err_past' => 'The time has passed.', 'err_room' => 'No guest in house in room :room.',
         'sources' => ['manual' => 'Reception', 'pbx' => 'Room phone'], 'statuses' => ['pending' => 'Waiting', 'done' => 'Answered', 'failed' => 'No answer', 'cancelled' => 'Cancelled']],
+
+    'birthday' => ['title' => 'Birthdays', 'next_days' => 'next :days days', 'none' => 'No birthdays in the next days.', 'age' => 'Age', 'stay' => 'Stay',
+        'in_house' => 'In house · :room', 'arriving' => 'Arrives :date', 'trace' => 'Birthday: :name turns :age on :date — prepare a greeting.'],
+
+    'tasks' => ['title' => 'Scheduled Tasks', 'subtitle' => 'Reports sent automatically by e-mail or saved as files', 'name' => 'Task name', 'report' => 'Report',
+        'destination' => 'Destination', 'when' => 'Schedule', 'last_run' => 'Last run', 'next_run' => 'Next run', 'copy' => 'Copy', 'execute' => 'Run now',
+        'runs' => 'Runs of :name', 'started' => 'Started', 'rows_short' => 'Rows', 'rows' => ':count rows', 'message' => 'Message', 'files' => 'Files', 'scheduler' => 'Scheduler',
+        'never' => 'Not run yet.', 'deleted' => 'Task :name deleted.', 'ran' => 'Task ran (:rows rows).', 'sent' => 'Sent to :to.', 'saved_file' => 'Saved as a file on the server.',
+        'err_no_recipient' => 'No valid e-mail recipient.', 'err_email' => 'Not a valid e-mail address: :email',
+        'mail_hint' => 'E-mail uses the server SMTP settings (.env).', 'mail_footer' => 'Rocks PMS scheduled task — the report is attached (CSV opens in Excel).',
+        'section_report' => 'Report', 'section_destination' => 'Destination', 'section_schedule' => 'Schedule', 'date_mode' => 'Report date', 'range_days' => 'Days (period reports)',
+        'format' => 'Format', 'file_name' => 'File name', 'recipients' => 'Recipients (comma separated)', 'subject' => 'Subject', 'subject_hint' => 'Empty: task name — report name; {date} = report date',
+        'body' => 'Mail text', 'rhythm' => 'Rhythm', 'time' => 'Time', 'weekdays' => 'Days (weekly)', 'month_day' => 'Day of month (monthly)',
+        'report_hint' => 'File name: {date} and {time} are replaced; the extension is added. Days empty = the report default (14 days, finance: month to date).',
+        'schedule_hint' => 'Times are hotel time. "After night audit" runs as soon as the night audit is finished, with the closed day.',
+        'date_modes' => ['business_date' => 'Business date', 'today' => 'Today (calendar)', 'tomorrow' => 'Tomorrow', 'yesterday' => 'Yesterday', 'month_start' => 'Start of month', 'closed_day' => 'Last closed day'],
+        'formats' => ['excel' => 'Excel (CSV)', 'html' => 'Print page (HTML)', 'both' => 'Excel + print page'], 'destinations' => ['email' => 'E-mail', 'file' => 'File'],
+        'rhythms' => ['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly', 'after_audit' => 'After night audit'], 'statuses' => ['ok' => 'OK', 'error' => 'Error'],
+        'days' => [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun']],
 
     'codes' => [
         'title' => 'Code Tables', 'subtitle' => 'Code lists used on reservations, rooms and cashiering (keep the Fidelio codes)',

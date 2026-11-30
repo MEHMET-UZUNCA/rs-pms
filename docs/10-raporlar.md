@@ -102,3 +102,16 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
 
 - Fidelio'da en çok kullanılan raporların adı ve Binary Name'i (Reports ekranından) — başlangıç setinde olmayan rapor varsa eklenir.
 - Athena rapor sayfası (bağlantı ya da ekran görüntüsü).
+
+## 10.x Zamanlanmış görevler (Fidelio Scheduled tasks)
+
+Ayarlar → **Zamanlanmış görevler** (yetki `setup.options`): rapor, rapor tarihi (iş günü, bugün, yarın, dün, ay başı, son kapanan gün), dönem
+raporlarında gün sayısı, biçim (Excel için CSV, yazdırma sayfası HTML ya da ikisi), gönderim (e-posta: alıcılar, konu, metin; ya da sunucuda dosya:
+`storage/app/private/scheduled/YYYY-MM-DD/`), ritim (her gün saat, haftanın günleri, ayın günü ya da **gece kapanışından sonra** — kapanış biter
+bitmez kapanan günle). Liste: son / sonraki çalışma, durum; **Şimdi çalıştır**, **Kopyala**, çalışma kayıtları ve üretilen dosyaları indirme.
+Zamanlayıcı her dakika `pms:scheduled-tasks` çalıştırır (sunucuda `schedule:run` cron satırı yeterli). E-posta sunucudaki SMTP ayarıyla (.env) gider.
+
+Varsayılan görevler Fidelio listesinden: C4401 boş odalar 08:00 / 12:00 / 16:00 / 23:59 ve P4001 içerideki misafirler 08:00 (e-posta, kapalı —
+SMTP ayarı yapılınca açılır); kapanıştan sonra dosya: C4504 ödeme / kasiyer, C4506 iptaller, C4514 cari bakiyeler, C4700 departman toplamları,
+C8900 / P4706 yönetici raporu, P4001 içeridekiler, P4002 gelişler, P4520 günlük gelir, P4707 uyruk.
+

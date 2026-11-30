@@ -85,20 +85,32 @@ class ReportController extends Controller
     {
         $name = 'rapor-'.$key.'-'.now()->format('Ymd-Hi').'.csv';
 
-        return response()->streamDownload(function () use ($result) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");   // Excel için UTF-8 işareti
-            $cols = $result['columns'];
-            fputcsv($out, array_map(fn ($c) => __('pms.reports.col.'.$c[0]), $cols), ';', '"', '');
-            foreach (array_merge($result['rows'], $result['totals'] ? [$result['totals']] : []) as $row) {
-                fputcsv($out, array_map(function ($c) use ($row) {
-                    $v = $row[$c[0]] ?? '';
-                    $type = $c[1] === 'row' ? ($row['type'] ?? 'money') : $c[1];
+        return response()->streamDownload(fn () => print (self::csvText($result)), $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
 
-                    return is_float($v) || (is_int($v) && in_array($type, ['money', 'pct'], true)) ? number_format((float) $v, $type === 'pct' ? 1 : 2, ',', '') : (string) $v;
-                }, $cols), ';', '"', '');
-            }
-            fclose($out);
-        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    /**
+     * Raporun Excel'de açılan CSV metni (UTF-8 işaretli, ";" ayraçlı, Türkçe ondalık). Zamanlanmış görevler de kullanır.
+     *
+     * @param  array{columns: list<array{0: string, 1: string}>, rows: list<array<string, mixed>>, totals: ?array<string, mixed>}  $result
+     */
+    public static function csvText(array $result): string
+    {
+        $out = fopen('php://temp', 'w+');
+        fwrite($out, "\xEF\xBB\xBF");   // Excel için UTF-8 işareti
+        $cols = $result['columns'];
+        fputcsv($out, array_map(fn ($c) => __('pms.reports.col.'.$c[0]), $cols), ';', '"', '');
+        foreach (array_merge($result['rows'], $result['totals'] ? [$result['totals']] : []) as $row) {
+            fputcsv($out, array_map(function ($c) use ($row) {
+                $v = $row[$c[0]] ?? '';
+                $type = $c[1] === 'row' ? ($row['type'] ?? 'money') : $c[1];
+
+                return is_float($v) || (is_int($v) && in_array($type, ['money', 'pct'], true)) ? number_format((float) $v, $type === 'pct' ? 1 : 2, ',', '') : (string) $v;
+            }, $cols), ';', '"', '');
+        }
+        rewind($out);
+        $text = (string) stream_get_contents($out);
+        fclose($out);
+
+        return $text;
     }
 }

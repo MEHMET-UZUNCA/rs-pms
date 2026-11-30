@@ -5,10 +5,12 @@ namespace Tests\Feature\Http;
 use App\Domain\FrontOffice\Services\DashboardService;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Feature\Domain\DomainTestCase;
 
 class DashboardTest extends DomainTestCase
@@ -84,5 +86,29 @@ class DashboardTest extends DomainTestCase
         if ($d[1]) {
             $this->assertContains('checkout', array_keys(json_decode(html_entity_decode($d[1][0]), true)));
         }
+    }
+
+    public function test_birthdays_on_home_and_automatic_trace_once(): void
+    {
+        // İş günü 01.12.2026: 1102 Yılmaz içeride — doğum günü 03.12 (konaklama içinde), başka bir profil 05.12, biri 20.12 (dışarıda)
+        $r = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->where('status', 'in_house')->firstOrFail();
+        $r->update(['departure_date' => '2026-12-06']);
+        DB::table('pms_profiles')->where('id', $r->profile_id)->update(['birth_date' => '1990-12-03']);
+        $other = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Kaya', 'display_name' => 'Kaya, Elif',
+            'birth_date' => '1985-12-05', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_profiles')->insert(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Late', 'display_name' => 'Late, Bob',
+            'birth_date' => '1980-12-20', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+
+        $html = $this->actingAs($this->user('admin'))->get('/')->assertOk()->assertSee('data-birthdays', false)->getContent();
+        $this->assertStringContainsString('Yilmaz', Str::ascii($html));
+        $this->assertStringContainsString('Kaya, Elif', $html);
+        $this->assertStringContainsString('In house · 1102', $html);
+        $this->assertStringNotContainsString('Late, Bob', $html);
+
+        $this->artisan('pms:birthday-traces')->assertSuccessful();
+        $this->artisan('pms:birthday-traces')->assertSuccessful();
+        $traces = DB::table('pms_traces')->where('message', 'like', 'BIR %')->get();
+        $this->assertCount(1, $traces);   // yalnız konaklaması sırasında doğum günü olan, bir kez
+        $this->assertSame(['2026-12-03', 'front_office', 36], [(string) $traces[0]->trace_date, $traces[0]->department, (int) str_contains($traces[0]->message, '36') * 36]);
     }
 }

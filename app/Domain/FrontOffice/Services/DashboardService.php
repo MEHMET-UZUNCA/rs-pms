@@ -4,6 +4,7 @@ namespace App\Domain\FrontOffice\Services;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Housekeeping\Services\HouseStatusService;
+use App\Domain\Profiles\Services\BirthdayService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,7 @@ class DashboardService
             'last_closed' => $lastClosed,
             'forecast' => $this->forecast($propertyId, $bd, (int) $status['total']['total']),
             'arrivals' => $this->list($propertyId, fn ($q) => $q->whereIn('r.status', ['confirmed', 'tentative'])->where('r.arrival_date', $bd->toDateString()), 'r.eta'),
+            'birthdays' => app(BirthdayService::class)->upcoming($propertyId),
             'departures' => $this->list($propertyId, fn ($q) => $q->where('r.status', 'in_house')->where('r.departure_date', '<=', $bd->toDateString()), 'r.etd'),
         ];
     }

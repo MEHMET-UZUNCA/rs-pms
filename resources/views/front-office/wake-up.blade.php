@@ -17,27 +17,29 @@
                 <label class="flex flex-col"><span class="field-label">{{ __('pms.wakeup.room') }}</span><input name="room" value="{{ old('room') }}" class="input w-20" required autofocus autocomplete="off"></label>
                 <label class="flex flex-col"><span class="field-label">{{ __('pms.wakeup.date') }}</span><input name="date" value="{{ old('date', $day->format('d.m.Y')) }}" class="input w-28" required autocomplete="off"></label>
                 <label class="flex flex-col"><span class="field-label">{{ __('pms.wakeup.time') }}</span><input name="time" type="time" value="{{ old('time', '07:00') }}" class="input w-28" required></label>
+                <label class="flex flex-col"><span class="field-label">{{ __('pms.wakeup.note') }}</span><input name="note" value="{{ old('note') }}" maxlength="200" class="input w-64" placeholder="{{ __('pms.wakeup.note_hint') }}" autocomplete="off"></label>
                 <button class="btn btn-primary">{{ __('pms.wakeup.add') }}</button>
             </form>
         @endif
     </div>
     <div class="flex-1 min-h-0 overflow-auto">
         <table class="grid-table min-w-[40rem]" data-wakeups>
-            <thead><tr><th>{{ __('pms.wakeup.time') }}</th><th>{{ __('pms.wakeup.room') }}</th><th>{{ __('pms.prof.name') }}</th><th>{{ __('pms.wakeup.source') }}</th><th>{{ __('pms.wakeup.status') }}</th><th></th></tr></thead>
+            <thead><tr><th>{{ __('pms.wakeup.time') }}</th><th>{{ __('pms.wakeup.room') }}</th><th>{{ __('pms.prof.name') }}</th><th>{{ __('pms.wakeup.note') }}</th><th>{{ __('pms.wakeup.source') }}</th><th>{{ __('pms.wakeup.status') }}</th><th></th></tr></thead>
             <tbody>
             @forelse ($rows as $w)
                 <tr>
                     <td class="font-semibold tabular-nums">{{ \Illuminate\Support\Carbon::parse($w->call_at)->format('H:i') }}</td>
                     <td>{{ $w->room }}</td>
                     <td><a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $w->reservation_id) }}">{{ $w->display_name }}</a></td>
-                    <td>{{ __('pms.wakeup.sources.'.$w->source) }}</td>
+                    <td class="max-w-0 w-1/3 truncate" title="{{ $w->note }}" data-wakeup-note>{{ $w->note }}</td>
+                    <td>{{ __('pms.wakeup.sources.'.$w->source) }}@if ($w->username) <span class="text-muted text-[11px]">{{ $w->username }}</span>@endif</td>
                     <td @class(['text-ok' => $w->status === 'done', 'text-danger' => $w->status === 'failed', 'text-muted' => $w->status === 'cancelled'])>{{ __('pms.wakeup.statuses.'.$w->status) }}
                         @if ($w->done_at)<span class="text-[11px] text-muted">{{ \Illuminate\Support\Carbon::parse($w->done_at)->format('H:i') }}</span>@endif</td>
                     <td>@if ($canEdit && $w->status === 'pending')
                         <form method="POST" action="{{ route('wake-up.cancel', $w->id) }}">@csrf<button class="btn !h-7">{{ __('pms.wakeup.cancel') }}</button></form>@endif</td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="text-muted">{{ __('pms.wakeup.none') }}</td></tr>
+                <tr><td colspan="7" class="text-muted">{{ __('pms.wakeup.none') }}</td></tr>
             @endforelse
             </tbody>
         </table>
