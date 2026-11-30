@@ -23,7 +23,7 @@ class NightAuditAnswers
     ];
 
     /** Her zaman Stop: çıkışı yapılmamış misafir ve açık kasa kapanışta kendiliğinden çözülemez. */
-    public const FIXED = ['departures_pending', 'open_cashier_shifts'];
+    public const FIXED = ['departures_pending', 'open_cashier_shifts', 'missing_country'];
 
     public const ANSWERS = ['stop', 'continue'];
 

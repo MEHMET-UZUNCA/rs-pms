@@ -267,14 +267,14 @@ class RocksHotelReferenceSeeder extends Seeder
             DB::table('pms_packages')->updateOrInsert(['property_id' => $propertyId, 'code' => $code], ['name' => $name, 'type' => 'board',
                 'includes_breakfast' => $b, 'includes_lunch' => $l, 'includes_dinner' => $d, 'updated_at' => now()]);
         }
-        // Çocuk yaş kategorileri: Fidelio Reservations → Child Age Categories (CA1 Baby ücretsiz). Önceki varsayılan (adı "CA1" / "CA2") ise
-        // Fidelio değerlerine çekilir; ekrandan değiştirilmişse dokunulmaz.
-        foreach ([[1, 'CA1', 'Baby', 0, 2, true], [2, 'CA2', 'Child', 2, 18, false], [3, 'CA3', 'Teenager', 13, 17, false]] as [$band, $code, $name, $from, $to, $free]) {
+        // Çocuk yaş kategorileri: Fidelio Reservations → Child Age Categories (CA1 Baby ücretsiz). Fidelio'da CA2 2–18 ile CA3 13–17 çakışıyordu;
+        // otelin onayıyla çakışmasız: CA1 0–2, CA2 3–12, CA3 13–17. Önceki varsayılan (adı "CA1" / "CA2" ya da Fidelio'daki çakışan aralık) düzeltilir.
+        foreach ([[1, 'CA1', 'Baby', 0, 2, true], [2, 'CA2', 'Child', 3, 12, false], [3, 'CA3', 'Teenager', 13, 17, false]] as [$band, $code, $name, $from, $to, $free]) {
             $row = DB::table('pms_child_age_bands')->where('property_id', $propertyId)->where('band', $band)->first();
             $values = ['code' => $code, 'name' => $name, 'age_from' => $from, 'age_to' => $to, 'free_of_charge' => $free, 'updated_at' => now()];
             if (! $row) {
                 DB::table('pms_child_age_bands')->insert($values + ['property_id' => $propertyId, 'band' => $band, 'is_active' => true, 'created_at' => now()]);
-            } elseif ($row->name === $code) {
+            } elseif ($row->name === $code || ($band === 2 && (int) $row->age_from === 2 && (int) $row->age_to === 18)) {
                 DB::table('pms_child_age_bands')->where('id', $row->id)->update($values);
             }
         }

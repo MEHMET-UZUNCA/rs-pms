@@ -10,6 +10,7 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => [
+        'global_settings' => 'Genel ayarlar',
         'scheduled_tasks' => 'Zamanlanmış görevler',
         'wake_up' => 'Uyandırma',
         'pbx' => 'Arayüzler (santral, TV)',
@@ -156,6 +157,7 @@ return [
     ],
 
     'billing' => [
+        'limit_confirm' => 'Tutar kayıt uyarı sınırının (:limit) üstünde. Yine de yazılsın mı?',
         'no_rate' => 'Bugün için :currency kuru yok; Ayarlar → Döviz kurlarından girin.', 'currency_hint' => 'Tutar seçilen dövizdedir; bugünün kuruyla çevrilir (nakitte efektif kur).',
         'title' => 'Folyo', 'fa_title' => 'Folyo — :name', 'window' => ':n. pencere', 'empty_window' => 'Bu pencerede kayıt yok.',
         'total_balance' => 'Toplam bakiye', 'balance' => 'Bakiye', 'date' => 'Tarih', 'code' => 'Kod', 'description' => 'Açıklama', 'qty' => 'Adet',
@@ -184,7 +186,7 @@ return [
 
     'audit' => [
         'title' => 'Gece Kapanışı', 'closing' => 'Kapanacak iş günü :date', 'checks' => 'Kapanış öncesi kontroller', 'steps' => 'Adımlar',
-        'check' => ['departures_pending' => 'Çıkışı yapılmamış misafirler (Due out)', 'arrivals_pending' => 'Gelmeyen misafirler (No Show olur)', 'no_show_balance' => 'Bakiyesi olan gelmeyen misafirler (No Show olur)',
+        'check' => ['missing_country' => 'Uyruğu boş içerideki misafirler (ülke zorunlu)', 'departures_pending' => 'Çıkışı yapılmamış misafirler (Due out)', 'arrivals_pending' => 'Gelmeyen misafirler (No Show olur)', 'no_show_balance' => 'Bakiyesi olan gelmeyen misafirler (No Show olur)',
             'due_out_accounts' => 'Süresi dolan hesaplar (FA, bir gün uzatılır)', 'expected_accounts' => 'Açılması beklenen hesaplar (FA, açılır)', 'open_cashier_shifts' => 'Açık kasalar'],
         'answers' => 'Otomatik Gece Kapanışı Cevapları', 'answers_saved' => 'Gece kapanışı cevapları kaydedildi.', 'answer' => ['stop' => 'Dur (Stop)', 'continue' => 'Devam (Continue)'],
         'answer_fixed' => 'Her zaman Dur', 'save_answers' => 'Cevapları kaydet',
@@ -701,7 +703,7 @@ Kaya, Ayşe
         'hint' => 'Satışı ve ödemeyi folyo ekranında girin; fatura ya da folyo yazdırın; bakiye sıfırlanınca hesabı kapatın.',
     ],
 
-    'pbx' => ['title' => 'Arayüzler', 'subtitle' => 'Santral (LG-Ericsson iPECS eMG800) · Playroom IPTV · FIAS', 'not_set' => 'Tanımlı değil', 'inactive' => 'Kapalı',
+    'pbx' => ['cron_hint' => 'Ayrı servis olarak çalışır. Sunucuda uygulama kullanıcısının crontab\'ına (crontab -e) bu satır eklenir; arayüz kapalıyken sessizce çıkar.', 'copy' => 'Kopyala', 'copied' => 'Kopyalandı', 'title' => 'Arayüzler', 'subtitle' => 'Santral (LG-Ericsson iPECS eMG800) · Playroom IPTV · FIAS', 'not_set' => 'Tanımlı değil', 'inactive' => 'Kapalı',
         'link_up' => 'Bağlı', 'link_down' => 'Bağlı değil', 'last_seen' => 'Son mesaj', 'pending' => ':count mesaj bekliyor',
         'resync' => 'Bütün odaları yeniden gönder', 'resync_queued' => 'Dolu odaların hepsi santrale yeniden gönderilecek.', 'saved' => 'Santral ayarları kaydedildi.',
         'name' => 'Ad', 'mode' => 'Bağlantı', 'modes' => ['server' => 'Santral PMS\'e bağlanır', 'client' => 'PMS santrale bağlanır'],
@@ -722,7 +724,7 @@ Kaya, Ayşe
     'birthday' => ['title' => 'Doğum günleri', 'next_days' => 'önümüzdeki :days gün', 'none' => 'Önümüzdeki günlerde doğum günü yok.', 'age' => 'Yaş', 'stay' => 'Konaklama',
         'in_house' => 'İçeride · :room', 'arriving' => 'Geliş :date', 'trace' => 'Doğum günü: :name :date tarihinde :age yaşına giriyor — kutlama hazırlanacak.'],
 
-    'tasks' => ['title' => 'Zamanlanmış görevler', 'subtitle' => 'Raporların otomatik e-postayla gönderilmesi ya da dosyaya kaydedilmesi', 'name' => 'Görev adı', 'report' => 'Rapor',
+    'tasks' => ['cron_hint' => 'Sunucu crontab (uygulama kullanıcısı) — görevleri her dakika çalıştırır:', 'title' => 'Zamanlanmış görevler', 'subtitle' => 'Raporların otomatik e-postayla gönderilmesi ya da dosyaya kaydedilmesi', 'name' => 'Görev adı', 'report' => 'Rapor',
         'destination' => 'Gönderim', 'when' => 'Zaman', 'last_run' => 'Son çalışma', 'next_run' => 'Sonraki çalışma', 'copy' => 'Kopyala', 'execute' => 'Şimdi çalıştır',
         'runs' => ':name çalışmaları', 'started' => 'Başlangıç', 'rows_short' => 'Satır', 'rows' => ':count satır', 'message' => 'Mesaj', 'files' => 'Dosyalar', 'scheduler' => 'Zamanlayıcı',
         'never' => 'Henüz çalışmadı.', 'deleted' => ':name görevi silindi.', 'ran' => 'Görev çalıştı (:rows satır).', 'sent' => ':to adresine gönderildi.', 'saved_file' => 'Sunucuya dosya olarak kaydedildi.',
@@ -737,6 +739,14 @@ Kaya, Ayşe
         'formats' => ['excel' => 'Excel (CSV)', 'html' => 'Yazdırma sayfası (HTML)', 'both' => 'Excel + yazdırma sayfası'], 'destinations' => ['email' => 'E-posta', 'file' => 'Dosya'],
         'rhythms' => ['daily' => 'Her gün', 'weekly' => 'Haftalık', 'monthly' => 'Aylık', 'after_audit' => 'Gece kapanışından sonra'], 'statuses' => ['ok' => 'Tamam', 'error' => 'Hata'],
         'days' => [1 => 'Pzt', 2 => 'Sal', 3 => 'Çar', 4 => 'Per', 5 => 'Cum', 6 => 'Cmt', 7 => 'Paz']],
+
+    'global' => ['title' => 'Genel ayarlar', 'saved' => 'Ayarlar kaydedildi.',
+        'tabs' => ['generic' => 'Otel bilgileri', 'billing' => 'Billing', 'ar' => 'Cari hesaplar (A/R)', 'night_audit' => 'Gece kapanışı', 'profile' => 'Profil'],
+        'hints' => ['generic' => 'Fatura, folyo, onay mektubu ve raporlarda kullanılan otel bilgileri.', 'billing' => 'Fidelio Global Settings → Billing 1–4. Kayıt tutarı sınırı aşılınca kayıttan önce onay sorulur; hesap (FA) varsayılanları yeni rezervasyonsuz hesaba gelir.',
+            'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Ülke zorunlu" seçiliyse uyruğu boş içerideki misafir varken gece kapanışı durur.',
+            'profile' => 'Fidelio Global Settings → Profile. Varsayılan dil ve ülke yeni profile gelir.'],
+        'o' => ['first_day_of_week' => ['1' => 'Pazartesi', '7' => 'Pazar'], 'folio_style' => ['detailed' => 'Ayrıntılı', 'summary' => 'Özet']],
+        'f' => ['name' => 'Otel adı', 'address' => 'Otel adresi', 'city' => 'Şehir', 'country_code' => 'Ülke', 'phone' => 'Telefon', 'email' => 'E-posta', 'website' => 'Web sayfası', 'tax_office' => 'Vergi dairesi', 'tax_number' => 'Vergi numarası', 'zip' => 'Posta kodu', 'mobile' => 'Cep telefonu', 'fax' => 'Faks', 'bank_name' => 'Banka adı', 'bank_account' => 'Banka hesap no', 'bank_clearing' => 'Banka şube kodu', 'bank_iban' => 'IBAN', 'bank_bic' => 'BIC / SWIFT', 'startup_language' => 'Açılış dili', 'first_day_of_week' => 'Haftanın ilk günü', 'max_open_windows' => 'En çok açık fatura penceresi', 'fiscal_year_start_month' => 'Mali yıl başlangıç ayı', 'fiscal_year_start_day' => 'Mali yıl başlangıç günü', 'posting_warning_limit' => 'Bu tutarın üstündeki kayıtta uyar', 'checkout_without_closing_folio' => 'Folyo kapanmadan check-out yapılabilir', 'auto_fa_on_checkout' => 'Check-out’ta otomatik hesap (FA) açılsın', 'notify_messages_before_checkout' => 'Check-out’tan önce misafir mesajlarını hatırlat', 'payment_receipts' => 'Ödeme makbuzu', 'foreign_currency_cards' => 'Dövizli kredi kartı', 'show_zero_postings' => '0 tutarlı kayıtları göster', 'telephone_details_on_invoice' => 'Faturada telefon ayrıntısı', 'petty_cash_receipt' => 'Petty cash makbuzu varsayılan', 'fa_default_market' => 'Hesaplar (FA) için varsayılan pazar', 'fa_default_source' => 'Hesaplar (FA) için varsayılan kaynak', 'fa_market_mandatory' => 'Hesaplarda pazar zorunlu', 'fa_source_mandatory' => 'Hesaplarda kaynak zorunlu', 'proforma_invoice' => 'Proforma fatura', 'store_unprinted_folios' => 'Gece kapanışında yazdırılmamış folyoları sakla', 'new_invoice_number_after_reinstate' => 'Geri almadan sonra yeni fatura numarası', 'account_number_mandatory' => 'Hesap numarası zorunlu', 'account_auto_creation' => 'Cari hesap otomatik açılsın', 'ar_account_mandatory' => 'Cari hesap zorunlu', 'default_account_type' => 'Varsayılan hesap tipi', 'credit_card_account_type' => 'Kredi kartı hesap tipi', 'internal_payment_department' => 'Cari tahsilat departman kodu', 'check_credit_limit_on_checkout' => 'Check-out’ta kredi limitini denetle', 'folio_style' => 'Kayıtlarda folyo biçimi', 'create_new_invoice' => 'Kayıtlara yeni fatura', 'print_payment_receipt' => 'Cari ödeme makbuzu yazdır', 'closed_transactions_days' => 'Kapanmış hareketleri göster (gün)', 'separate_reminder_letters' => 'Ayrı hatırlatma mektupları', 'print_zero_balance' => 'Ekstrede sıfır bakiyeli hareketleri yazdır', 'country_mandatory' => 'İçerideki misafirde ülke (uyruk) zorunlu', 'nationality_mandatory' => 'İçerideki misafirde uyruk zorunlu', 'post_zero_room_charges' => '0 tutarlı oda ücretini de yaz', 'delete_logs_after_days' => 'Kayıt günlüğünü sil (gün sonra)', 'availability_forecast_days' => 'Müsaitlik hesabı (gün ileri)', 'check_imbalance' => 'Dengesiz hesapları denetle', 'automatic_start' => 'Otomatik başlat', 'default_language' => 'Profillerde varsayılan dil', 'default_country' => 'Adreste varsayılan ülke', 'inactive_after_days' => 'Misafiri pasif yap (gün sonra)', 'zip_upper_case' => 'Posta kodu büyük harf', 'duplicate_search' => 'Mükerrer profil araması', 'check_duplicates_after_edit' => 'Profil düzenlenince mükerrer denetle', 'show_more_fields' => 'Profil ekranında ek alanlar', 'no_mailing_on_new_profile' => 'Yeni profilde posta gönderme']],
 
     'codes' => [
         'title' => 'Kod tabloları', 'subtitle' => 'Rezervasyon, oda ve kasada kullanılan kod listeleri (Fidelio kodları korunmalı)',

@@ -49,7 +49,7 @@ class ReservationAndNightAuditTest extends DomainTestCase
 
     private function book(string $arrival = '2026-12-01', string $departure = '2026-12-03', array $extra = []): Reservation
     {
-        $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'Örnek, Misafir']);
+        $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'Örnek, Misafir', 'nationality_code' => 'TR']);
 
         return $this->reservations->create(array_merge($this->codes, [
             'property_id' => $this->property, 'profile_id' => $profile, 'room_type_id' => $this->type, 'rate_code_id' => $this->rate,

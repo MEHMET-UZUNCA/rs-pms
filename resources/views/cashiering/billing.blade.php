@@ -71,7 +71,9 @@
 
             @if ($canPost)
                 <div class="grid gap-2 px-3 py-2 border-t border-line bg-surface lg:grid-cols-2">
-                    <form method="POST" action="{{ route('billing.post') }}" class="flex flex-wrap items-end gap-2">
+                    @php $postLimit = (float) \App\Support\GlobalSettings::value($currentProperty->id, 'billing', 'posting_warning_limit'); @endphp
+                    <form method="POST" action="{{ route('billing.post') }}" class="flex flex-wrap items-end gap-2" data-posting-limit="{{ $postLimit }}"
+                          onsubmit="const n = s => parseFloat(String(s).replace(/\./g, '').replace(',', '.')) || 0, a = Math.abs(n(this.amount.value) * (n(this.quantity.value) || 1)), l = parseFloat(this.dataset.postingLimit) || 0; return ! l || a <= l || confirm(@js(__('pms.billing.limit_confirm', ['limit' => number_format($postLimit, 2, ',', '.')])));">
                         @csrf @foreach ($target as $k => $val)<input type="hidden" name="{{ $k }}" value="{{ $val }}">@endforeach
                         <b class="w-full text-[12px]">{{ __('pms.billing.post') }} <span class="kbd">Alt+P</span></b>
                         <label class="w-24"><span class="field-label">{{ __('pms.billing.department_code') }}</span>

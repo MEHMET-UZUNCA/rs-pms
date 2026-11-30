@@ -9,6 +9,7 @@ use App\Domain\Profiles\Services\ProfileMergeService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
+use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -91,7 +92,10 @@ class ProfileController extends Controller
     {
         abort_unless(in_array($type, ProfileService::TYPES, true), 404);
 
-        return $this->form(new Profile(['type' => $type, 'status' => 'active', 'store_private_data' => true]));
+        $defaults = GlobalSettings::get(app(Property::class)->id, 'profile');   // Fidelio Profile 1: varsayılan dil ve ülke
+
+        return $this->form(new Profile(['type' => $type, 'status' => 'active', 'store_private_data' => true, 'language_code' => $defaults['default_language'],
+            'no_mailing' => $defaults['no_mailing_on_new_profile']]));
     }
 
     public function edit(Profile $profile): View
@@ -155,6 +159,9 @@ class ProfileController extends Controller
         foreach (['no_mailing', 'no_emailing', 'store_private_data'] as $flag) {
             $data[$flag] = $request->boolean($flag);
         }
+        if (! empty($data['address']['postal_code']) && GlobalSettings::value($p->id, 'profile', 'zip_upper_case')) {
+            $data['address']['postal_code'] = mb_strtoupper($data['address']['postal_code']);
+        }
         // Kara liste (nedeni zorunlu) > Active? kutusu. Kara listeden çıkınca neden silinir.
         $data['status'] = $request->boolean('blacklisted') ? 'blacklisted' : ($request->boolean('active') ? 'active' : 'inactive');
         if ($data['status'] !== 'blacklisted') {
@@ -178,6 +185,7 @@ class ProfileController extends Controller
         $list = fn (string $table, string $order = 'code') => DB::table($table)->where('property_id', $p)->whereNull('deleted_at')->orderBy($order)->get(['id', 'code', 'name']);
 
         return view('profiles.form', [
+            'defaultCountry' => $profile->exists ? null : GlobalSettings::value($p, 'profile', 'default_country'),
             'profile' => $profile, 'documents' => $profile->exists ? $this->profiles->documents($profile) : [], 'address' => $profile->exists ? ($profile->addresses->firstWhere('is_primary', true) ?? $profile->addresses->first()) : null,
             'comm' => fn (string $type) => $profile->exists ? $profile->communications->where('type', $type)->sortByDesc('is_primary')->first()?->value : null,
             'countries' => DB::table('pms_countries')->orderBy(app()->getLocale() === 'tr' ? 'name_tr' : 'name_en')->get(['code', 'name_en', 'name_tr']),

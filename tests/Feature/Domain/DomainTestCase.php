@@ -55,7 +55,7 @@ abstract class DomainTestCase extends TestCase
             ?? DB::table('pms_market_segments')->insertGetId(['property_id' => $this->property, 'code' => 'IND', 'name' => 'Bireysel']);
         $source = DB::table('pms_source_codes')->where('property_id', $this->property)->value('id')
             ?? DB::table('pms_source_codes')->insertGetId(['property_id' => $this->property, 'code' => 'DIR', 'name' => 'Doğrudan']);
-        $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'Örnek, Misafir']);
+        $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'Örnek, Misafir', 'nationality_code' => 'TR']);
         $departure = date('Y-m-d', strtotime($arrival." +{$nights} day"));
         $res = DB::table('pms_reservations')->insertGetId([
             'property_id' => $this->property, 'confirmation_number' => 'R-'.uniqid(), 'status' => $status, 'reservation_type_id' => $type,

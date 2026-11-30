@@ -1,0 +1,69 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\Reservations\Models\Reservation;
+use App\Models\User;
+use App\Support\GlobalSettings;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/** Ayarlar → Genel ayarlar (Fidelio Global Settings) ve etkileri. */
+class GlobalSettingsTest extends DomainTestCase
+{
+    private User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+    }
+
+    public function test_every_tab_opens_with_fidelio_defaults_and_saves(): void
+    {
+        foreach (['generic', 'billing', 'ar', 'night_audit', 'profile'] as $tab) {
+            $this->actingAs($this->user)->get('/ayarlar/genel?sekme='.$tab)->assertOk()->assertSee('data-global-settings="'.$tab.'"', false);
+        }
+        $this->assertSame(1000.0, (float) GlobalSettings::value($this->property, 'billing', 'posting_warning_limit'));
+        $this->assertSame('COG', GlobalSettings::value($this->property, 'billing', 'fa_default_market'));
+
+        $this->actingAs($this->user)->post('/ayarlar/genel/generic', ['name' => 'Rocks Hotel & Casino', 'address' => 'Kordon Boyu', 'city' => 'Girne', 'country_code' => 'CY',
+            'phone' => '+90 392 650 0400', 'email' => 'info@rockshotel.com', 'website' => 'www.rockshotel.com', 'tax_office' => 'Girne', 'tax_number' => 'MS 7715',
+            'zip' => '9000', 'fax' => '+90 392 650 0404', 'startup_language' => 'en', 'first_day_of_week' => '1'])->assertSessionHasNoErrors();
+        $this->assertSame(['Kordon Boyu', 'MS 7715'], [DB::table('pms_properties')->where('id', $this->property)->value('address'), DB::table('pms_properties')->where('id', $this->property)->value('tax_number')]);
+        $this->assertSame('+90 392 650 0404', GlobalSettings::value($this->property, 'generic', 'fax'));
+
+        $this->actingAs($this->user)->post('/ayarlar/genel/billing', ['max_open_windows' => 2, 'fiscal_year_start_month' => 1, 'fiscal_year_start_day' => 1,
+            'posting_warning_limit' => '2.500,00', 'fa_default_market' => 'CAS', 'checkout_without_closing_folio' => 1])->assertSessionHasNoErrors();
+        $this->assertSame([2500.0, 'CAS', false, true], [(float) GlobalSettings::value($this->property, 'billing', 'posting_warning_limit'),
+            GlobalSettings::value($this->property, 'billing', 'fa_default_market'), GlobalSettings::value($this->property, 'billing', 'auto_fa_on_checkout'),
+            GlobalSettings::value($this->property, 'billing', 'checkout_without_closing_folio')]);
+        $this->actingAs($this->user)->post('/ayarlar/genel/billing', ['fa_default_market' => 'XXX'])->assertSessionHasErrors('fa_default_market');
+        $this->actingAs($this->user)->get('/hesaplar/yeni')->assertOk()->assertSee('value="'.DB::table('pms_market_segments')->where('code', 'CAS')->value('id').'" selected', false);
+    }
+
+    public function test_night_audit_stops_for_in_house_guest_without_nationality(): void
+    {
+        $r = Reservation::where('status', 'in_house')->firstOrFail();
+        DB::table('pms_profiles')->where('id', $r->profile_id)->update(['nationality_code' => null]);
+        $pre = app(NightAuditService::class)->preview($this->property);
+        $this->assertSame('block', $pre['missing_country']['severity']);
+        $this->assertContains($r->confirmation_number, $pre['missing_country']['items']->pluck('confirmation_number')->all());
+        GlobalSettings::save($this->property, 'night_audit', ['country_mandatory' => false], null);
+        $this->assertArrayNotHasKey('missing_country', app(NightAuditService::class)->preview($this->property));
+    }
+
+    public function test_profile_defaults_and_cron_lines(): void
+    {
+        $html = $this->actingAs($this->user)->get('/profiller/yeni/individual')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<option value="tr" selected>/', $html);
+        $this->assertMatchesRegularExpression('/<option value="TR" selected>/', $html);
+        $this->actingAs($this->user)->get('/ayarlar/arayuzler')->assertOk()->assertSee('pms:interface-listen --kind=pbx')->assertSee('data-cron-line', false);
+        $this->actingAs($this->user)->get('/ayarlar/zamanlanmis-gorevler')->assertOk()->assertSee('schedule:run');
+    }
+}

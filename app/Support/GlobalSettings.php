@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Support;
+
+use App\Support\Audit\Audit;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Fidelio Global Settings karşılığı (Generic, Billing 1–4, Accounts Receivable, Night Audit, Profile). Varsayılanlar Rocks Hotel'in
+ * Fidelio ekranlarından (01.12.2026). Her grup pms_settings'te "global.{grup}" anahtarında; otel adı / adres / vergi bilgileri pms_properties'te.
+ * Otelin kullanmadığı ya da RS PMS'te karşılığı olmayan seçenekler alınmadı.
+ *
+ * Alan türü: bool, int, money, text:N, select:a|b|c, code:tablo (o tablonun kodları), country, lang.
+ */
+class GlobalSettings
+{
+    /** Otel bilgileri (pms_properties sütunları) — Generic sekmesinde. */
+    public const PROPERTY_FIELDS = ['name' => 'text:150', 'address' => 'text:500', 'city' => 'text:100', 'country_code' => 'country', 'phone' => 'text:30',
+        'email' => 'text:190', 'website' => 'text:190', 'tax_office' => 'text:100', 'tax_number' => 'text:30'];
+
+    /** @var array<string, array<string, array{0: string, 1: mixed}>> grup => alan => [tür, varsayılan] */
+    public const GROUPS = [
+        'generic' => [
+            'zip' => ['text:20', '9000'], 'mobile' => ['text:30', null], 'fax' => ['text:30', '+90 392 650 0404'],
+            'bank_name' => ['text:100', null], 'bank_account' => ['text:50', null], 'bank_clearing' => ['text:30', null], 'bank_iban' => ['text:40', null], 'bank_bic' => ['text:20', null],
+            'startup_language' => ['lang', 'en'], 'first_day_of_week' => ['select:1|7', '1'],
+        ],
+        'billing' => [
+            'max_open_windows' => ['int', 2], 'fiscal_year_start_month' => ['int', 1], 'fiscal_year_start_day' => ['int', 1],
+            'posting_warning_limit' => ['money', 1000.00], 'checkout_without_closing_folio' => ['bool', true], 'auto_fa_on_checkout' => ['bool', true],
+            'notify_messages_before_checkout' => ['bool', true], 'payment_receipts' => ['bool', true], 'foreign_currency_cards' => ['bool', true],
+            'show_zero_postings' => ['bool', false], 'telephone_details_on_invoice' => ['bool', true], 'petty_cash_receipt' => ['bool', true],
+            'fa_default_market' => ['code:pms_market_segments', 'COG'], 'fa_default_source' => ['code:pms_source_codes', null],
+            'fa_market_mandatory' => ['bool', false], 'fa_source_mandatory' => ['bool', false], 'proforma_invoice' => ['bool', true],
+            'store_unprinted_folios' => ['bool', true], 'new_invoice_number_after_reinstate' => ['bool', true],
+        ],
+        'ar' => [
+            'account_number_mandatory' => ['bool', false], 'account_auto_creation' => ['bool', true], 'ar_account_mandatory' => ['bool', false],
+            'default_account_type' => ['code:pms_ar_account_types', 'CMP'], 'credit_card_account_type' => ['code:pms_ar_account_types', 'CMP'],
+            'internal_payment_department' => ['code:pms_transaction_codes', '993'], 'check_credit_limit_on_checkout' => ['bool', false],
+            'folio_style' => ['select:detailed|summary', 'detailed'], 'create_new_invoice' => ['bool', true], 'print_payment_receipt' => ['bool', true],
+            'closed_transactions_days' => ['int', 90], 'separate_reminder_letters' => ['bool', true], 'print_zero_balance' => ['bool', false],
+        ],
+        'night_audit' => [
+            'country_mandatory' => ['bool', true], 'nationality_mandatory' => ['bool', false], 'post_zero_room_charges' => ['bool', false],
+            'delete_logs_after_days' => ['int', 999], 'availability_forecast_days' => ['int', 365], 'check_imbalance' => ['bool', true], 'automatic_start' => ['bool', false],
+        ],
+        'profile' => [
+            'default_language' => ['lang', 'tr'], 'default_country' => ['country', 'TR'], 'inactive_after_days' => ['int', 90],
+            'zip_upper_case' => ['bool', true], 'duplicate_search' => ['bool', true], 'check_duplicates_after_edit' => ['bool', true],
+            'show_more_fields' => ['bool', true], 'no_mailing_on_new_profile' => ['bool', false],
+        ],
+    ];
+
+    public const LANGUAGES = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский', 'he' => 'עברית', 'ar' => 'العربية'];
+
+    /** @return array<string, mixed> */
+    public static function get(int $propertyId, string $group): array
+    {
+        $stored = DB::table('pms_settings')->where('property_id', $propertyId)->where('key', 'global.'.$group)->value('value');
+        $stored = is_string($stored) ? (array) json_decode($stored, true) : [];
+        $defaults = array_map(fn ($f) => $f[1], self::GROUPS[$group]);
+
+        return array_replace($defaults, array_intersect_key($stored, $defaults));
+    }
+
+    public static function value(int $propertyId, string $group, string $field): mixed
+    {
+        return self::get($propertyId, $group)[$field] ?? null;
+    }
+
+    /** @param array<string, mixed> $values */
+    public static function save(int $propertyId, string $group, array $values, ?int $userId): void
+    {
+        $old = self::get($propertyId, $group);
+        $new = array_replace($old, array_intersect_key($values, $old));
+        $changed = array_filter($new, fn ($v, $k) => ($old[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH);
+        if ($changed) {
+            Audit::record('settings', $propertyId, 'updated', array_intersect_key($old, $changed), $changed, 'global.'.$group, $propertyId);
+        }
+        DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => 'global.'.$group],
+            ['value' => json_encode($new), 'updated_by' => $userId, 'updated_at' => now(), 'created_at' => now()]);
+    }
+}

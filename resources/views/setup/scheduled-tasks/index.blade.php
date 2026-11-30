@@ -28,6 +28,8 @@
                     <form method="POST" action="{{ route('setup.tasks.destroy', $selected->id) }}" data-confirm="{{ __('pms.common.delete_confirm') }}">@csrf @method('DELETE')<button class="btn">{{ __('pms.common.delete') }}</button></form>
                 @endif
                 <span class="ml-auto text-[12px] text-muted self-center">{{ __('pms.tasks.mail_hint') }}</span>
+                <div class="w-full text-[12px] flex gap-2 items-center" data-cron-line><span class="text-muted">{{ __('pms.tasks.cron_hint') }}</span>
+                    <code class="font-mono select-all break-all">* * * * * cd {{ base_path() }} && php artisan schedule:run >> /dev/null 2>&1</code></div>
             </div>
             <div class="flex-1 min-h-0 overflow-auto">
                 <table class="grid-table min-w-[56rem]" data-scheduled-tasks>

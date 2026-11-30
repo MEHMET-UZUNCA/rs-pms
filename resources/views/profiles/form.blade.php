@@ -5,7 +5,7 @@
 @php
     $v = fn (string $f) => old($f, $profile->{$f});
     $sel = fn (string $f, $id) => (string) old($f, $profile->{$f}) === (string) $id;
-    $a = fn (string $f) => old('address.'.$f, $address?->{$f});
+    $a = fn (string $f) => old('address.'.$f, $address?->{$f} ?? ($f === 'country_code' ? ($defaultCountry ?? null) : null));
     $individual = $profile->type === 'individual';
     $person = in_array($profile->type, \App\Domain\Profiles\Services\ProfileService::PERSON_TYPES, true);
     $typeName = \App\Domain\Profiles\Services\ProfileService::typeName($profile->type);

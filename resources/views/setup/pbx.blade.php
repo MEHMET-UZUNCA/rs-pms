@@ -33,10 +33,16 @@
                     {{ ! $i->is_active ? __('pms.pbx.inactive') : ($i->link_status === 'up' ? __('pms.pbx.link_up') : __('pms.pbx.link_down')) }}</span>
                 <span class="text-muted">{{ __('pms.pbx.last_seen') }}: {{ $i->last_seen_at ? \Illuminate\Support\Carbon::parse($i->last_seen_at)->format('d.m.Y H:i:s') : '—' }}</span>
                 <span class="text-muted">{{ __('pms.pbx.pending', ['count' => $pending]) }}</span>
-                <code class="text-[12px] text-muted">php artisan pms:interface-listen --kind={{ $kind }}</code>
                 @if ($i->is_active)
                     <form method="POST" action="{{ route('setup.pbx.resync', $i->id) }}" class="ml-auto">@csrf<button class="btn">{{ __('pms.pbx.resync') }}</button></form>
                 @endif
+            </div>
+
+            @php $cron = '* * * * * cd '.base_path().' && flock -n '.dirname(base_path()).'/.'.$kind.'.lock php artisan pms:interface-listen --kind='.$kind.' >> storage/logs/'.$kind.'.log 2>&1'; @endphp
+            <div class="max-w-6xl rounded border border-line bg-surface p-2 text-[12px]" data-cron-line>
+                <div class="text-muted mb-1">{{ __('pms.pbx.cron_hint') }}</div>
+                <div class="flex gap-2 items-center"><code class="flex-1 font-mono break-all select-all">{{ $cron }}</code>
+                    <button type="button" class="btn !h-7" onclick="navigator.clipboard?.writeText(this.previousElementSibling.textContent); this.textContent = @js(__('pms.pbx.copied'))">{{ __('pms.pbx.copy') }}</button></div>
             </div>
 
             <div class="grid gap-4 xl:grid-cols-2 max-w-6xl">

@@ -8,6 +8,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
+use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,11 @@ class FinancialAccountController extends Controller
         $property = app(Property::class);
         $pm = DB::table('pms_folio_groups')->where('property_id', $property->id)->where('code', 'PM')->value('id');
 
-        return $this->form(new Folio(['folio_group_id' => $pm, 'currency_code' => $property->base_currency]));
+        $code = fn (string $table, ?string $c) => $c ? DB::table($table)->where('property_id', $property->id)->where('code', $c)->value('id') : null;
+        $billing = GlobalSettings::get($property->id, 'billing');   // Fidelio Billing 2 → Financial Account Defaults
+
+        return $this->form(new Folio(['folio_group_id' => $pm, 'currency_code' => $property->base_currency,
+            'market_segment_id' => $code('pms_market_segments', $billing['fa_default_market']), 'source_code_id' => $code('pms_source_codes', $billing['fa_default_source'])]));
     }
 
     public function edit(Folio $folio): View
@@ -68,8 +73,8 @@ class FinancialAccountController extends Controller
             'payee_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
             'folio_number' => ['nullable', 'string', 'max:20', Rule::unique('pms_folios', 'folio_number')->where('property_id', $property->id)->ignore($folio?->id)],
             'name' => ['required', 'string', 'max:100'],
-            'market_segment_id' => ['nullable', 'integer', $own('pms_market_segments')],
-            'source_code_id' => ['nullable', 'integer', $own('pms_source_codes')],
+            'market_segment_id' => [GlobalSettings::value($property->id, 'billing', 'fa_market_mandatory') ? 'required' : 'nullable', 'integer', $own('pms_market_segments')],
+            'source_code_id' => [GlobalSettings::value($property->id, 'billing', 'fa_source_mandatory') ? 'required' : 'nullable', 'integer', $own('pms_source_codes')],
             'currency_code' => ['nullable', Rule::exists('pms_currencies', 'code')],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'billing_info' => ['nullable', 'string', 'max:500'],

@@ -35,6 +35,7 @@ use App\Http\Controllers\Setup\AuditLogController;
 use App\Http\Controllers\Setup\CatalogController;
 use App\Http\Controllers\Setup\CodeTableController;
 use App\Http\Controllers\Setup\ExchangeRateController;
+use App\Http\Controllers\Setup\GlobalSettingsController;
 use App\Http\Controllers\Setup\ItemController;
 use App\Http\Controllers\Setup\LoginScreenController;
 use App\Http\Controllers\Setup\OutletController;
@@ -193,6 +194,8 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::delete('/rezervasyon/{reservation}/envanter/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/raporlar', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide
     Route::get('/ayarlar/degisiklik-kaydi', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
+    Route::get('/ayarlar/genel', [GlobalSettingsController::class, 'edit'])->middleware('permission:setup.options')->name('setup.global');
+    Route::post('/ayarlar/genel/{tab}', [GlobalSettingsController::class, 'update'])->where('tab', '[a-z_]+')->middleware('permission:setup.options')->name('setup.global.update');
     Route::middleware('permission:setup.options')->prefix('ayarlar/zamanlanmis-gorevler')->name('setup.tasks.')->group(function () {
         Route::get('/', [ScheduledTaskController::class, 'index'])->name('index');
         Route::get('/yeni', [ScheduledTaskController::class, 'create'])->name('create');

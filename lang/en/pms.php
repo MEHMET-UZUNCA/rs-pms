@@ -10,6 +10,7 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => [
+        'global_settings' => 'Global Settings',
         'scheduled_tasks' => 'Scheduled Tasks',
         'wake_up' => 'Wake Up Calls',
         'pbx' => 'Interfaces (PBX, TV)',
@@ -156,6 +157,7 @@ return [
     ],
 
     'billing' => [
+        'limit_confirm' => 'The amount is above the posting warning limit (:limit). Post anyway?',
         'no_rate' => 'No exchange rate for :currency today; enter it in Setup → Exchange Rates.', 'currency_hint' => 'Amount in the chosen currency; converted with today\'s rate (cash payments: cash rate).',
         'title' => 'Billing', 'fa_title' => 'Billing — :name', 'window' => 'Window :n', 'empty_window' => 'No postings in this window.',
         'total_balance' => 'Total balance', 'balance' => 'Balance', 'date' => 'Date', 'code' => 'Dept.', 'description' => 'Description', 'qty' => 'Qty',
@@ -184,7 +186,7 @@ return [
 
     'audit' => [
         'title' => 'Night Audit', 'closing' => 'Closing business date :date', 'checks' => 'Pre-audit checks', 'steps' => 'Steps',
-        'check' => ['departures_pending' => 'Due out reservations', 'arrivals_pending' => 'Expected reservations (become No Show)', 'no_show_balance' => 'Expected reservations with balance (become No Show)',
+        'check' => ['missing_country' => 'In-house guests without nationality (country code mandatory)', 'departures_pending' => 'Due out reservations', 'arrivals_pending' => 'Expected reservations (become No Show)', 'no_show_balance' => 'Expected reservations with balance (become No Show)',
             'due_out_accounts' => 'Due out financial accounts (extended one day)', 'expected_accounts' => 'Expected financial accounts (opened)', 'open_cashier_shifts' => 'Open cashiers'],
         'answers' => 'Answers for Automatic Night Audit', 'answers_saved' => 'Night audit answers saved.', 'answer' => ['stop' => 'Stop', 'continue' => 'Continue'],
         'answer_fixed' => 'Always Stop', 'save_answers' => 'Save answers',
@@ -701,7 +703,7 @@ Müller, Anna
         'hint' => 'Post sales and take payment on the folio screen; print the invoice or folio; close the account when the balance is zero.',
     ],
 
-    'pbx' => ['title' => 'Interfaces', 'subtitle' => 'Telephone exchange (LG-Ericsson iPECS eMG800) · Playroom IPTV · FIAS', 'not_set' => 'Not configured', 'inactive' => 'Inactive',
+    'pbx' => ['cron_hint' => 'Runs as its own service. On the server, add this line to the crontab of the application user (crontab -e); while the interface is inactive it exits quietly.', 'copy' => 'Copy', 'copied' => 'Copied', 'title' => 'Interfaces', 'subtitle' => 'Telephone exchange (LG-Ericsson iPECS eMG800) · Playroom IPTV · FIAS', 'not_set' => 'Not configured', 'inactive' => 'Inactive',
         'link_up' => 'Connected', 'link_down' => 'Not connected', 'last_seen' => 'Last message', 'pending' => ':count message(s) waiting',
         'resync' => 'Resend all rooms', 'resync_queued' => 'All occupied rooms will be sent to the exchange again.', 'saved' => 'Exchange settings saved.',
         'name' => 'Name', 'mode' => 'Connection', 'modes' => ['server' => 'Exchange connects to PMS', 'client' => 'PMS connects to exchange'],
@@ -722,7 +724,7 @@ Müller, Anna
     'birthday' => ['title' => 'Birthdays', 'next_days' => 'next :days days', 'none' => 'No birthdays in the next days.', 'age' => 'Age', 'stay' => 'Stay',
         'in_house' => 'In house · :room', 'arriving' => 'Arrives :date', 'trace' => 'Birthday: :name turns :age on :date — prepare a greeting.'],
 
-    'tasks' => ['title' => 'Scheduled Tasks', 'subtitle' => 'Reports sent automatically by e-mail or saved as files', 'name' => 'Task name', 'report' => 'Report',
+    'tasks' => ['cron_hint' => 'Server crontab (application user) — runs tasks every minute:', 'title' => 'Scheduled Tasks', 'subtitle' => 'Reports sent automatically by e-mail or saved as files', 'name' => 'Task name', 'report' => 'Report',
         'destination' => 'Destination', 'when' => 'Schedule', 'last_run' => 'Last run', 'next_run' => 'Next run', 'copy' => 'Copy', 'execute' => 'Run now',
         'runs' => 'Runs of :name', 'started' => 'Started', 'rows_short' => 'Rows', 'rows' => ':count rows', 'message' => 'Message', 'files' => 'Files', 'scheduler' => 'Scheduler',
         'never' => 'Not run yet.', 'deleted' => 'Task :name deleted.', 'ran' => 'Task ran (:rows rows).', 'sent' => 'Sent to :to.', 'saved_file' => 'Saved as a file on the server.',
@@ -737,6 +739,14 @@ Müller, Anna
         'formats' => ['excel' => 'Excel (CSV)', 'html' => 'Print page (HTML)', 'both' => 'Excel + print page'], 'destinations' => ['email' => 'E-mail', 'file' => 'File'],
         'rhythms' => ['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly', 'after_audit' => 'After night audit'], 'statuses' => ['ok' => 'OK', 'error' => 'Error'],
         'days' => [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun']],
+
+    'global' => ['title' => 'Global Settings', 'saved' => 'Settings saved.',
+        'tabs' => ['generic' => 'Hotel', 'billing' => 'Billing', 'ar' => 'Accounts Receivable', 'night_audit' => 'Night Audit', 'profile' => 'Profile'],
+        'hints' => ['generic' => 'Hotel details used on invoices, folios, confirmation letters and reports.', 'billing' => 'Fidelio Global Settings → Billing 1–4. The posting limit asks for confirmation before a larger posting; the FA defaults fill new financial accounts.',
+            'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Country code mandatory" stops the night audit while an in-house guest has no nationality.',
+            'profile' => 'Fidelio Global Settings → Profile. The default language and country fill new profiles.'],
+        'o' => ['first_day_of_week' => ['1' => 'Monday', '7' => 'Sunday'], 'folio_style' => ['detailed' => 'Detailed', 'summary' => 'Summary']],
+        'f' => ['name' => 'Hotel name', 'address' => 'Hotel address', 'city' => 'Hotel city', 'country_code' => 'Hotel country', 'phone' => 'Hotel telephone', 'email' => 'Hotel e-mail', 'website' => 'Hotel web page', 'tax_office' => 'Hotel tax office', 'tax_number' => 'Hotel tax number', 'zip' => 'Hotel ZIP code', 'mobile' => 'Hotel mobile phone', 'fax' => 'Hotel fax', 'bank_name' => 'Hotel bank name', 'bank_account' => 'Hotel bank account no.', 'bank_clearing' => 'Hotel bank clearing number', 'bank_iban' => 'Hotel bank account IBAN', 'bank_bic' => 'Hotel bank account BIC', 'startup_language' => 'Startup language', 'first_day_of_week' => 'First day of week', 'max_open_windows' => 'Maximum number of open billing windows', 'fiscal_year_start_month' => 'Fiscal year start month', 'fiscal_year_start_day' => 'Fiscal year start day', 'posting_warning_limit' => 'Warning on posting amount limit', 'checkout_without_closing_folio' => 'Check-out without closing folio allowed', 'auto_fa_on_checkout' => 'Enable automatic FA creation upon check-out', 'notify_messages_before_checkout' => 'Notify about guest messages before check-out', 'payment_receipts' => 'Enable payment receipts', 'foreign_currency_cards' => 'Enable foreign currency credit cards', 'show_zero_postings' => 'Show 0 postings', 'telephone_details_on_invoice' => 'Show telephone details on invoice', 'petty_cash_receipt' => 'Print petty cash receipt by default', 'fa_default_market' => 'Default market code for FAs', 'fa_default_source' => 'Default source code for FAs', 'fa_market_mandatory' => 'Market code mandatory for financial accounts', 'fa_source_mandatory' => 'Source code mandatory for financial accounts', 'proforma_invoice' => 'Enable proforma invoice', 'store_unprinted_folios' => 'Store unprinted folios during night audit', 'new_invoice_number_after_reinstate' => 'New invoice number after reinstate', 'account_number_mandatory' => 'Account number mandatory', 'account_auto_creation' => 'Account automatic creation', 'ar_account_mandatory' => 'A/R account mandatory', 'default_account_type' => 'Default account type', 'credit_card_account_type' => 'Credit cards account type', 'internal_payment_department' => 'Internal payment department', 'check_credit_limit_on_checkout' => 'Check credit limit upon check-out', 'folio_style' => 'Folio style for postings', 'create_new_invoice' => 'Create new invoice for postings', 'print_payment_receipt' => 'Print A/R payment receipt', 'closed_transactions_days' => 'Show closed transactions days', 'separate_reminder_letters' => 'Separate reminder letters', 'print_zero_balance' => 'Print 0 balance transactions on statement', 'country_mandatory' => 'Country code mandatory for in-house guests', 'nationality_mandatory' => 'Nationality mandatory for in-house guests', 'post_zero_room_charges' => 'Post 0 amount room charges too', 'delete_logs_after_days' => 'Delete log entries after (days)', 'availability_forecast_days' => 'Availability forecast calculation (days)', 'check_imbalance' => 'Check imbalance accounts', 'automatic_start' => 'Automatic start', 'default_language' => 'Default language for profiles', 'default_country' => 'Default address country', 'inactive_after_days' => 'Set guest to inactive after (days)', 'zip_upper_case' => 'ZIP code in upper case', 'duplicate_search' => 'Enable profile duplicate search', 'check_duplicates_after_edit' => 'Check duplicates after profile edit', 'show_more_fields' => 'Show More Fields on profile screen', 'no_mailing_on_new_profile' => 'No mailing on new profile']],
 
     'codes' => [
         'title' => 'Code Tables', 'subtitle' => 'Code lists used on reservations, rooms and cashiering (keep the Fidelio codes)',
