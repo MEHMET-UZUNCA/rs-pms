@@ -357,10 +357,18 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
 
-        // OOO / OOS sebepleri (arıza türü ayrıca seçilir). Başlangıç listesi; Ayarlar → Kod tabloları → Sebep kodlarından değiştirilir,
-        // seeder var olan kaydın adına dokunmaz. Eski "OOO / OOS" sebepleri türün tekrarıydı: adları değiştirilmediyse pasif yapılır.
-        foreach ([['TEC', 'Technical fault'], ['AC', 'Air conditioning'], ['PLB', 'Plumbing / water'], ['ELC', 'Electrical'], ['REN', 'Renovation'],
-            ['CLN', 'Deep cleaning'], ['PST', 'Pest control'], ['OTH', 'Other']] as [$code, $name]) {
+        // OOO / OOS sebepleri: Fidelio "Room Status Reason" listesi (tür OOO / OOS ayrıca seçilir). Yalnız eksikler eklenir;
+        // Ayarlar → Kod tabloları → Sebep kodlarından değiştirilir. Eski "OOO / OOS" sebepleri türün tekrarıydı: adları değiştirilmediyse pasif yapılır.
+        foreach ([['AMP', 'Elektrik/Ampuller'], ['SIG', 'Elektrik/Odaici Sigortalar'], ['KAB', 'Elektrik/Kablolama'], ['KEY', 'Elektrik/Anahtar'],
+            ['KLI', 'Isitma/Klima problemi'], ['SKG', 'Isitma/Sicaksu Klima giris-cik'], ['KEP', 'Isitma/Klima Elektrik'], ['SWI', 'Isitma/Kapi Switchleri'],
+            ['ORO', 'Oda ici Boya/Rotus'], ['OKO', 'Oda ici Boya/Kabarma'], ['OLE', 'Oda ici Boya/Leke'], ['AKA', 'Ahsap Dograma/Kapi'],
+            ['APE', 'Ahsap Dograma/Pervas ve Kapi k'], ['AME', 'Ahsap Dograma/Mentese'], ['SSG', 'Sicak Su/Kasan boylerinden su'],
+            ['SSP', 'Sicak Su/Sirkulesyon Pompalari'], ['SBA', 'Sicak Su/Bataryalar'], ['SAH', 'Soguk Su/Ana Hidrofor'], ['BAT', 'Soguk Su/Bataryalar'],
+            ['KAP', 'Klozet/Kapalar'], ['REZ', 'Klozet/Rezavour'], ['RES', 'Klozet/Rezavour Su'], ['HAV', 'Banyo Aks/Havluluk'],
+            ['PAR', 'Banyo Aks/Paradus ayarlari'], ['DEV', 'Banyo Aks/Devayna'], ['AYN', 'Banyo Aks/Ayna'], ['HAT', 'Telefon/Hat problemi'],
+            ['TEL', 'Telefon/Cihaz Problemi'], ['JAN', 'Jaluzi/Anahtar'], ['JIP', 'Jaluzi/Ip'], ['JMO', 'Jaluzi/Motor'], ['MIS', 'Minibar/Sogutma'],
+            ['MID', 'Minibar/Dolap'], ['JEM', 'Jaccuzi/elektrik Motor'], ['JSW', 'Jaccuzi/Switchler'], ['KUS', 'Kapi Ustu Spot'], ['MPN', 'Maymun Pano'],
+            ['BFK', 'Balkon Ferforje Koltuk Seti'], ['TVK', 'TV - Kumanda'], ['KPM', 'Koltuk/Puf/Minder'], ['ZBK', 'Zebra Koltuk'], ['OEH', 'Diger']] as [$code, $name]) {
             if (! DB::table('pms_reason_codes')->where('property_id', $propertyId)->where('category', 'room_status')->where('code', $code)->exists()) {
                 DB::table('pms_reason_codes')->insert(['property_id' => $propertyId, 'category' => 'room_status', 'code' => $code, 'name' => $name,
                     'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);

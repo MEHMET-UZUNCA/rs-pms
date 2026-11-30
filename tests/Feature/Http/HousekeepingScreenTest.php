@@ -60,13 +60,13 @@ class HousekeepingScreenTest extends DomainTestCase
 
     public function test_out_of_order_rules_and_release(): void
     {
-        $reason = DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'TEC')->value('id');
+        $reason = DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'KLI')->value('id');
         $free = $this->room('1111');
         $this->actingAs($this->user)->post('/kat-hizmetleri/ariza', ['rooms' => [$free->id], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+3', 'reason_code_id' => $reason, 'note' => 'Klima'])
             ->assertSessionHas('status');
         $this->assertSame('out_of_order', $this->room('1111')->service_status);
         $this->assertSame(['2026-12-01', '2026-12-04'], [DB::table('pms_room_outages')->value('date_from'), DB::table('pms_room_outages')->value('date_to')]);
-        $this->actingAs($this->user)->get('/kat-hizmetleri?f=ooo')->assertSee('Klima')->assertSee('Technical fault')->assertSee('data-outage-reason', false)->assertSee('data-room="1111"', false);
+        $this->actingAs($this->user)->get('/kat-hizmetleri?f=ooo')->assertSee('Klima')->assertSee('Isitma/Klima problemi')->assertSee('data-outage-reason', false)->assertSee('data-room="1111"', false);
 
         // İçeride misafiri olan odaya OOO girilemez
         $this->actingAs($this->user)->post('/kat-hizmetleri/ariza', ['rooms' => [$this->room('1102')->id], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+1', 'reason_code_id' => $reason])
@@ -128,6 +128,6 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->actingAs($attendant)->post('/istekler', ['room' => '1107', 'kind' => 'request', 'department' => 'technical', 'priority' => 'normal',
             'due_time' => '18:00', 'message' => 'Lamba yanmıyor', 'return' => 'mobile'])->assertRedirect(route('housekeeping.mobile'));
         $this->actingAs($attendant)->post('/kat-hizmetleri/ariza', ['rooms' => [$room->id], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+1',
-            'reason_code_id' => DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'TEC')->value('id')])->assertForbidden();   // OOO yetkisi kat şefinde
+            'reason_code_id' => DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'KLI')->value('id')])->assertForbidden();   // OOO yetkisi kat şefinde
     }
 }
