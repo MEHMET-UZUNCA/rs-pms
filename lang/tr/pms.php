@@ -10,6 +10,8 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => [
+        'wake_up' => 'Uyandırma',
+        'pbx' => 'Arayüzler (santral, TV)',
         'audit_log' => 'Değişiklik kaydı',
         'overbooking' => 'Overbooking',
         'room_types' => 'Oda tipleri', 'rooms_setup' => 'Odalar', 'login_screen' => 'Giriş ekranı', 'code_tables' => 'Kod tabloları', 'items' => 'Envanter kalemleri',
@@ -245,7 +247,7 @@ return [
         'err_admin' => 'Sistem yöneticisi rolü silinemez.', 'err_in_use' => 'Bu rol kullanıcılara verilmiş; önce kullanıcıların rolünü değiştirin.',
         'err_self_permission' => 'Kendi rolünüzde Kullanıcılar ve Roller yetkisi kalmalı.',
         'groups' => ['profiles' => 'Profiller', 'front_office' => 'Ön büro', 'setup' => 'Ayarlar', 'reservations' => 'Rezervasyon', 'cashiering' => 'Kasa', 'night_audit' => 'Gece kapanışı', 'housekeeping' => 'Kat hizmetleri', 'reports' => 'Raporlar'],
-        'perm' => ['setup_rooms' => 'Oda tipleri ve odalar', 'setup_audit' => 'Değişiklik kaydı', 'reports_front_office' => 'Raporlar: ön büro ve fiyat', 'reports_housekeeping' => 'Raporlar: odalar ve kat hizmetleri', 'reports_occupancy' => 'Raporlar: doluluk ve yönetim', 'reports_finance' => 'Raporlar: kasa / finans', 'reservations_overbooking' => 'Overbooking sınırı ve sınır üstü kayıt', 'front_office_requests' => 'Misafir istekleri ve şikâyetler', 'cashiering_shifts' => 'Bütün kasiyerlerin vardiyaları', 'cashiering_accounts' => 'Rezervasyonsuz hesap (PM) açma', 'setup_options' => 'Rezervasyon seçenekleri', 'setup_exchange_rates' => 'Döviz kurları', 'setup_rates' => 'Fiyat kodları', 'front_office_lost_found' => 'Kayıp eşya (Lost & Found)', 'profiles_view' => 'Profil görüntüleme', 'profiles_edit' => 'Profil açma ve düzenleme', 'setup_outlets' => 'Outlet tanımları', 'setup_transaction_codes' => 'Departman kodları', 'setup_users' => 'Kullanıcılar ve roller', 'reservations_view' => 'Rezervasyon Navigatörü', 'reservations_edit' => 'Rezervasyon açma ve düzenleme', 'reservations_checkin' => 'Giriş (check-in)', 'reservations_checkout' => 'Çıkış (check-out)', 'cashiering_billing' => 'Folyo görüntüleme', 'cashiering_post' => 'Kayıt, ödeme ve transfer', 'cashiering_reverse' => 'Düzeltme (ters kayıt)', 'night_audit_view' => 'Gece kapanışı ekranı', 'night_audit_run' => 'Gece kapanışını çalıştırma', 'night_audit_override' => 'Gece kapanışı kontrollerini amir onayıyla geçme', 'housekeeping_view' => 'Kat hizmetleri ekranı', 'housekeeping_status' => 'Oda durumu değiştirme', 'housekeeping_outage' => 'Arızalı / hizmet dışı oda (OOO/OOS)'],
+        'perm' => ['setup_rooms' => 'Oda tipleri ve odalar', 'setup_interfaces' => 'Arayüzler (santral, TV)', 'setup_audit' => 'Değişiklik kaydı', 'reports_front_office' => 'Raporlar: ön büro ve fiyat', 'reports_housekeeping' => 'Raporlar: odalar ve kat hizmetleri', 'reports_occupancy' => 'Raporlar: doluluk ve yönetim', 'reports_finance' => 'Raporlar: kasa / finans', 'reservations_overbooking' => 'Overbooking sınırı ve sınır üstü kayıt', 'front_office_requests' => 'Misafir istekleri ve şikâyetler', 'cashiering_shifts' => 'Bütün kasiyerlerin vardiyaları', 'cashiering_accounts' => 'Rezervasyonsuz hesap (PM) açma', 'setup_options' => 'Rezervasyon seçenekleri', 'setup_exchange_rates' => 'Döviz kurları', 'setup_rates' => 'Fiyat kodları', 'front_office_lost_found' => 'Kayıp eşya (Lost & Found)', 'profiles_view' => 'Profil görüntüleme', 'profiles_edit' => 'Profil açma ve düzenleme', 'setup_outlets' => 'Outlet tanımları', 'setup_transaction_codes' => 'Departman kodları', 'setup_users' => 'Kullanıcılar ve roller', 'reservations_view' => 'Rezervasyon Navigatörü', 'reservations_edit' => 'Rezervasyon açma ve düzenleme', 'reservations_checkin' => 'Giriş (check-in)', 'reservations_checkout' => 'Çıkış (check-out)', 'cashiering_billing' => 'Folyo görüntüleme', 'cashiering_post' => 'Kayıt, ödeme ve transfer', 'cashiering_reverse' => 'Düzeltme (ters kayıt)', 'night_audit_view' => 'Gece kapanışı ekranı', 'night_audit_run' => 'Gece kapanışını çalıştırma', 'night_audit_override' => 'Gece kapanışı kontrollerini amir onayıyla geçme', 'housekeeping_view' => 'Kat hizmetleri ekranı', 'housekeeping_status' => 'Oda durumu değiştirme', 'housekeeping_outage' => 'Arızalı / hizmet dışı oda (OOO/OOS)'],
     ],
 
     'fa' => [
@@ -695,21 +697,40 @@ Kaya, Ayşe
         'hint' => 'Satışı ve ödemeyi folyo ekranında girin; fatura ya da folyo yazdırın; bakiye sıfırlanınca hesabı kapatın.',
     ],
 
+    'pbx' => ['title' => 'Arayüzler', 'subtitle' => 'Santral (LG-Ericsson iPECS eMG800) · Playroom IPTV · FIAS', 'not_set' => 'Tanımlı değil', 'inactive' => 'Kapalı',
+        'link_up' => 'Bağlı', 'link_down' => 'Bağlı değil', 'last_seen' => 'Son mesaj', 'pending' => ':count mesaj bekliyor',
+        'resync' => 'Bütün odaları yeniden gönder', 'resync_queued' => 'Dolu odaların hepsi santrale yeniden gönderilecek.', 'saved' => 'Santral ayarları kaydedildi.',
+        'name' => 'Ad', 'mode' => 'Bağlantı', 'modes' => ['server' => 'Santral PMS\'e bağlanır', 'client' => 'PMS santrale bağlanır'],
+        'host' => 'Adres', 'port' => 'Port', 'mode_hint' => 'Santral PMS\'e bağlanır: adres dinlenen adres (0.0.0.0), santralde PMS adresi olarak bu sunucu ve port yazılır. PMS santrale bağlanır: adres santralin IP\'si.',
+        'allowed_ips' => 'İzinli santral IP\'leri (boş = hepsi)', 'call_code' => 'Görüşme ücretleri departman kodu', 'tv_code' => 'TV ücretleri departman kodu', 'minibar_code' => 'Minibar departman kodu (telefondan)', 'room_status_from_phone' => 'Oda telefonundan oda durumu', 'checkin_right' => 'Check-in\'de yetki',
+        'checkout_right' => 'Check-out\'ta yetki', 'send_names' => 'Misafir adını gönder', 'active' => 'Etkin', 'rights_link' => 'Yetkiler (COS, mesaj lambası, rahatsız etmeyin)',
+        'room_title' => 'Odaya gönder', 'room' => 'Oda', 'kind' => 'Tür', 'right' => 'Değer', 'send' => 'Gönder', 'room_queued' => ':room odası için kuyruğa alındı.',
+        'messages' => 'Son mesajlar', 'calls' => 'Son görüşmeler', 'time' => 'Zaman', 'record' => 'Kayıt', 'state' => 'Durum', 'dialed' => 'Numara', 'amount' => 'Tutar',
+        'posted' => 'Yazıldı', 'rejected' => 'Reddedildi', 'none' => 'Henüz yok.', 'states' => ['pending' => 'Bekliyor', 'sent' => 'Gönderildi', 'received' => 'Alındı'],
+        'reservation_right' => 'Telefon yetkisi', 'default_right' => 'Varsayılan (:code)'],
+
+    'wakeup' => ['title' => 'Uyandırma', 'pbx_on' => 'Santrale gönderilir', 'pbx_off' => 'Santral arayüzü kapalı: yalnız liste tutulur',
+        'day' => 'Gün', 'room' => 'Oda', 'date' => 'Tarih', 'time' => 'Saat', 'add' => 'Uyandırma kur', 'source' => 'Kuran', 'status' => 'Durum', 'cancel' => 'İptal',
+        'none' => 'Bu gün için uyandırma yok.', 'saved' => ':room odası :time için uyandırma kuruldu.', 'cancelled' => ':room odasının uyandırması iptal edildi.',
+        'err_past' => 'Saat geçmiş.', 'err_room' => ':room odasında içeride misafir yok.',
+        'sources' => ['manual' => 'Resepsiyon', 'pbx' => 'Oda telefonu'], 'statuses' => ['pending' => 'Bekliyor', 'done' => 'Cevaplandı', 'failed' => 'Cevapsız', 'cancelled' => 'İptal']],
+
     'codes' => [
         'title' => 'Kod tabloları', 'subtitle' => 'Rezervasyon, oda ve kasada kullanılan kod listeleri (Fidelio kodları korunmalı)',
         'in_use' => ':code kullanılıyor (:where), silinemez.', 'make_inactive' => 'Bunun yerine "Etkin" işaretini kaldırın.',
-        'tables' => ['profile_types' => 'Profil tipleri', 'petty_cash_codes' => 'Petty Cash (küçük kasa)', 'pos_discounts' => 'Oracle indirimleri', 'ar_account_types' => 'Cari hesap tipleri', 'arrangement_codes' => 'Arrangement kodları', 'article_groups' => 'Ürün grupları', 'market_groups' => 'Pazar grupları', 'market_segments' => 'Pazar segmentleri', 'source_codes' => 'Kaynak kodları', 'channel_codes' => 'Kanallar',
+        'tables' => ['pbx_rights' => 'Arayüz yetkileri', 'profile_types' => 'Profil tipleri', 'petty_cash_codes' => 'Petty Cash (küçük kasa)', 'pos_discounts' => 'Oracle indirimleri', 'ar_account_types' => 'Cari hesap tipleri', 'arrangement_codes' => 'Arrangement kodları', 'article_groups' => 'Ürün grupları', 'market_groups' => 'Pazar grupları', 'market_segments' => 'Pazar segmentleri', 'source_codes' => 'Kaynak kodları', 'channel_codes' => 'Kanallar',
             'reservation_types' => 'Rezervasyon tipleri', 'vip_levels' => 'VIP seviyeleri', 'reason_codes' => 'Sebep kodları', 'room_features' => 'Oda özellikleri',
             'room_classes' => 'Oda sınıfları', 'buildings' => 'Bloklar', 'floors' => 'Katlar', 'hk_sections' => 'Kat hizmetleri bölümleri', 'hk_status_codes' => 'Kat hizmetleri kodları',
             'folio_groups' => 'Hesap grupları', 'billing_instructions' => 'Fatura talimatları', 'cancellation_policies' => 'İptal kuralları'],
-        'fields' => ['payment_terms_days' => 'Vade (gün)', 'department_codes' => 'Departman kodları', 'code' => 'Kod', 'name' => 'Ad', 'sort' => 'Sıra', 'is_active' => 'Etkin', 'market_group_id' => 'Pazar grubu', 'type' => 'Tür',
+        'fields' => ['ifc_value' => 'IFC değeri', 'payment_terms_days' => 'Vade (gün)', 'department_codes' => 'Departman kodları', 'code' => 'Kod', 'name' => 'Ad', 'sort' => 'Sıra', 'is_active' => 'Etkin', 'market_group_id' => 'Pazar grubu', 'type' => 'Tür',
             'deducts_inventory' => 'Düşer', 'is_guaranteed' => 'Garantili', 'requires_deposit' => 'Depozito', 'release_hour' => 'Bırakma saati', 'color' => 'Renk',
             'category' => 'Kategori', 'requires_note' => 'Not zorunlu', 'building_id' => 'Blok', 'kind' => 'Tür', 'maps_to' => 'Oda durumu', 'text' => 'Metin', 'description' => 'Açıklama'],
-        'values' => ['individual' => 'Misafir (bireysel)', 'company' => 'Şirket', 'travel_agent' => 'Acenta', 'source' => 'Kaynak', 'vendor' => 'Tedarikçi', 'meeting_planner' => 'Toplantı organizatörü', 'booker' => 'Rezervasyonu yapan', 'contact' => 'İrtibat kişisi', 'group' => 'Grup', 'direct' => 'Doğrudan', 'web' => 'Web sitesi', 'ota' => 'OTA', 'gds' => 'GDS', 'phone' => 'Telefon', 'email' => 'E-posta', 'walk_in' => 'Walk-in', 'other' => 'Diğer',
+        'values' => ['cos' => 'Hat yetkisi (COS)', 'tv' => 'TV yetkisi', 'ml' => 'Mesaj lambası', 'dnd' => 'Rahatsız etmeyin', 'individual' => 'Misafir (bireysel)', 'company' => 'Şirket', 'travel_agent' => 'Acenta', 'source' => 'Kaynak', 'vendor' => 'Tedarikçi', 'meeting_planner' => 'Toplantı organizatörü', 'booker' => 'Rezervasyonu yapan', 'contact' => 'İrtibat kişisi', 'group' => 'Grup', 'direct' => 'Doğrudan', 'web' => 'Web sitesi', 'ota' => 'OTA', 'gds' => 'GDS', 'phone' => 'Telefon', 'email' => 'E-posta', 'walk_in' => 'Walk-in', 'other' => 'Diğer',
             'cancellation' => 'İptal', 'room_move' => 'Oda değişimi', 'room_status' => 'Oda durumu', 'outage' => 'Arıza', 'rate_override' => 'Fiyat değişikliği',
             'correction' => 'Düzeltme', 'lost_found_group' => 'Kayıp eşya grubu', 'public_place' => 'Ortak alan', 'no_show' => 'No-show',
             'status' => 'Durum', 'flag' => 'İşaret', 'clean' => 'Temiz', 'dirty' => 'Kirli', 'inspected' => 'Kontrollü', 'pickup' => 'Pick Up'],
         'hints' => [
+            'pbx_rights' => 'Fidelio Interface Rights (LG ERICSSON, Playroom IPTV). IFC değeri arayüze gider (FIAS CS hat yetkisi, ML mesaj lambası, DN rahatsız etmeyin, TV TV yetkisi); santral / TV sistemindeki değerlerle aynı olmalı.',
             'profile_types' => 'Profiller ekranının sekmeleri bu sırayla; ad sekmelerde ve kartta görünür. Tür kartı belirler: misafir, rezervasyonu yapan ve irtibat kişisi ad soyadla, diğerleri firma adıyla tutulur.',
             'petty_cash_codes' => 'Küçük kasa harcamalarının bölümleri (restoran, SPA, kat hizmetleri …).', 'pos_discounts' => 'Rezervasyonda verilen Oracle Simphony indirim kodları (BB, HB, FB, casino, comp, marketing); misafirle birlikte POS\'a gider.', 'ar_account_types' => 'Cari hesap tipleri (şirket, acente, bireysel); vade varsayılan ödeme süresidir.',
             'arrangement_codes' => 'Departman kodlarının sınıfı (ACC konaklama, EXT ekstra, CC / CAS / CL / BNK / CHE ödemeler); departman kodu kartında seçilir.', 'article_groups' => 'Departman kodlarında satılan ürünlerin grupları (minibar, masaj, kuaför).',

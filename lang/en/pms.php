@@ -10,6 +10,8 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => [
+        'wake_up' => 'Wake Up Calls',
+        'pbx' => 'Interfaces (PBX, TV)',
         'audit_log' => 'Audit Log',
         'overbooking' => 'Overbooking',
         'room_types' => 'Room Types', 'rooms_setup' => 'Rooms', 'login_screen' => 'Login Screen', 'code_tables' => 'Code Tables', 'items' => 'Inventory Items',
@@ -245,7 +247,7 @@ return [
         'err_admin' => 'The system administrator role cannot be deleted.', 'err_in_use' => 'This role is given to users; change their role first.',
         'err_self_permission' => 'Your own role must keep the Users and Roles permission.',
         'groups' => ['profiles' => 'Profiles', 'front_office' => 'Front Desk', 'setup' => 'Setup', 'reservations' => 'Reservations', 'cashiering' => 'Cashiering', 'night_audit' => 'Night Audit', 'housekeeping' => 'Housekeeping', 'reports' => 'Reports'],
-        'perm' => ['setup_rooms' => 'Room types and rooms', 'setup_audit' => 'Audit log', 'reports_front_office' => 'Reports: front office and rates', 'reports_housekeeping' => 'Reports: rooms and housekeeping', 'reports_occupancy' => 'Reports: occupancy and manager', 'reports_finance' => 'Reports: cashiering', 'reservations_overbooking' => 'Overbooking limits and booking over the limit', 'front_office_requests' => 'Guest requests and complaints', 'cashiering_shifts' => 'Shifts of all cashiers', 'cashiering_accounts' => 'New financial account (PM)', 'setup_options' => 'Reservation options', 'setup_exchange_rates' => 'Exchange rates', 'setup_rates' => 'Rates', 'front_office_lost_found' => 'Lost & Found', 'profiles_view' => 'View profiles', 'profiles_edit' => 'New / edit profiles', 'setup_outlets' => 'Outlets', 'setup_transaction_codes' => 'Department Codes', 'setup_users' => 'Users and Roles', 'reservations_view' => 'Reservation Navigator', 'reservations_edit' => 'New / Edit Reservation', 'reservations_checkin' => 'Check In', 'reservations_checkout' => 'Check Out', 'cashiering_billing' => 'Billing (view folios)', 'cashiering_post' => 'Postings, payments and transfers', 'cashiering_reverse' => 'Corrections (reverse postings)', 'night_audit_view' => 'Night Audit screen', 'night_audit_run' => 'Run Night Audit', 'night_audit_override' => 'Supervisor override of night audit checks', 'housekeeping_view' => 'Housekeeping screen', 'housekeeping_status' => 'Change room status', 'housekeeping_outage' => 'Out of Order / Out of Service'],
+        'perm' => ['setup_rooms' => 'Room types and rooms', 'setup_interfaces' => 'Interfaces (telephone exchange, TV)', 'setup_audit' => 'Audit log', 'reports_front_office' => 'Reports: front office and rates', 'reports_housekeeping' => 'Reports: rooms and housekeeping', 'reports_occupancy' => 'Reports: occupancy and manager', 'reports_finance' => 'Reports: cashiering', 'reservations_overbooking' => 'Overbooking limits and booking over the limit', 'front_office_requests' => 'Guest requests and complaints', 'cashiering_shifts' => 'Shifts of all cashiers', 'cashiering_accounts' => 'New financial account (PM)', 'setup_options' => 'Reservation options', 'setup_exchange_rates' => 'Exchange rates', 'setup_rates' => 'Rates', 'front_office_lost_found' => 'Lost & Found', 'profiles_view' => 'View profiles', 'profiles_edit' => 'New / edit profiles', 'setup_outlets' => 'Outlets', 'setup_transaction_codes' => 'Department Codes', 'setup_users' => 'Users and Roles', 'reservations_view' => 'Reservation Navigator', 'reservations_edit' => 'New / Edit Reservation', 'reservations_checkin' => 'Check In', 'reservations_checkout' => 'Check Out', 'cashiering_billing' => 'Billing (view folios)', 'cashiering_post' => 'Postings, payments and transfers', 'cashiering_reverse' => 'Corrections (reverse postings)', 'night_audit_view' => 'Night Audit screen', 'night_audit_run' => 'Run Night Audit', 'night_audit_override' => 'Supervisor override of night audit checks', 'housekeeping_view' => 'Housekeeping screen', 'housekeeping_status' => 'Change room status', 'housekeeping_outage' => 'Out of Order / Out of Service'],
     ],
 
     'fa' => [
@@ -695,21 +697,40 @@ Müller, Anna
         'hint' => 'Post sales and take payment on the folio screen; print the invoice or folio; close the account when the balance is zero.',
     ],
 
+    'pbx' => ['title' => 'Interfaces', 'subtitle' => 'Telephone exchange (LG-Ericsson iPECS eMG800) · Playroom IPTV · FIAS', 'not_set' => 'Not configured', 'inactive' => 'Inactive',
+        'link_up' => 'Connected', 'link_down' => 'Not connected', 'last_seen' => 'Last message', 'pending' => ':count message(s) waiting',
+        'resync' => 'Resend all rooms', 'resync_queued' => 'All occupied rooms will be sent to the exchange again.', 'saved' => 'Exchange settings saved.',
+        'name' => 'Name', 'mode' => 'Connection', 'modes' => ['server' => 'Exchange connects to PMS', 'client' => 'PMS connects to exchange'],
+        'host' => 'Address', 'port' => 'Port', 'mode_hint' => 'Exchange connects to PMS: address is the listening address (0.0.0.0) and the exchange is set to this server and port. PMS connects to exchange: address is the exchange IP.',
+        'allowed_ips' => 'Allowed exchange IPs (empty = any)', 'call_code' => 'Department code for call charges', 'tv_code' => 'Department code for TV charges', 'minibar_code' => 'Department code for minibar (phone)', 'room_status_from_phone' => 'Room status from room phone', 'checkin_right' => 'Right at check-in',
+        'checkout_right' => 'Right at check-out', 'send_names' => 'Send guest names', 'active' => 'Active', 'rights_link' => 'Rights (COS, message light, DND)',
+        'room_title' => 'Send to a room', 'room' => 'Room', 'kind' => 'Type', 'right' => 'Value', 'send' => 'Send', 'room_queued' => 'Queued for room :room.',
+        'messages' => 'Last messages', 'calls' => 'Last calls', 'time' => 'Time', 'record' => 'Record', 'state' => 'Status', 'dialed' => 'Number', 'amount' => 'Amount',
+        'posted' => 'Posted', 'rejected' => 'Rejected', 'none' => 'None yet.', 'states' => ['pending' => 'Waiting', 'sent' => 'Sent', 'received' => 'Received'],
+        'reservation_right' => 'Telephone right', 'default_right' => 'Default (:code)'],
+
+    'wakeup' => ['title' => 'Wake Up Calls', 'pbx_on' => 'Sent to the telephone exchange', 'pbx_off' => 'Exchange interface is off: calls are only listed',
+        'day' => 'Day', 'room' => 'Room', 'date' => 'Date', 'time' => 'Time', 'add' => 'Set wake up', 'source' => 'Set by', 'status' => 'Status', 'cancel' => 'Cancel',
+        'none' => 'No wake up calls for this day.', 'saved' => 'Wake up set for room :room at :time.', 'cancelled' => 'Wake up for room :room cancelled.',
+        'err_past' => 'The time has passed.', 'err_room' => 'No guest in house in room :room.',
+        'sources' => ['manual' => 'Reception', 'pbx' => 'Room phone'], 'statuses' => ['pending' => 'Waiting', 'done' => 'Answered', 'failed' => 'No answer', 'cancelled' => 'Cancelled']],
+
     'codes' => [
         'title' => 'Code Tables', 'subtitle' => 'Code lists used on reservations, rooms and cashiering (keep the Fidelio codes)',
         'in_use' => ':code is used (:where) and cannot be deleted.', 'make_inactive' => 'Clear "Active" instead.',
-        'tables' => ['profile_types' => 'Profile Types', 'petty_cash_codes' => 'Petty Cash', 'pos_discounts' => 'Oracle Discounts', 'ar_account_types' => 'A/R Account Types', 'arrangement_codes' => 'Arrangement Codes', 'article_groups' => 'Article Groups', 'market_groups' => 'Market Groups', 'market_segments' => 'Market Segments', 'source_codes' => 'Source Codes', 'channel_codes' => 'Channels',
+        'tables' => ['pbx_rights' => 'Interface Rights', 'profile_types' => 'Profile Types', 'petty_cash_codes' => 'Petty Cash', 'pos_discounts' => 'Oracle Discounts', 'ar_account_types' => 'A/R Account Types', 'arrangement_codes' => 'Arrangement Codes', 'article_groups' => 'Article Groups', 'market_groups' => 'Market Groups', 'market_segments' => 'Market Segments', 'source_codes' => 'Source Codes', 'channel_codes' => 'Channels',
             'reservation_types' => 'Reservation Types', 'vip_levels' => 'VIP Levels', 'reason_codes' => 'Reason Codes', 'room_features' => 'Room Features',
             'room_classes' => 'Room Classes', 'buildings' => 'Buildings', 'floors' => 'Floors', 'hk_sections' => 'HK Sections', 'hk_status_codes' => 'HK Status Codes',
             'folio_groups' => 'Financial Account Groups', 'billing_instructions' => 'Billing Instructions', 'cancellation_policies' => 'Cancellation Policies'],
-        'fields' => ['payment_terms_days' => 'Payment days', 'department_codes' => 'Department codes', 'code' => 'Code', 'name' => 'Name', 'sort' => 'Order', 'is_active' => 'Active', 'market_group_id' => 'Market group', 'type' => 'Type',
+        'fields' => ['ifc_value' => 'IFC value', 'payment_terms_days' => 'Payment days', 'department_codes' => 'Department codes', 'code' => 'Code', 'name' => 'Name', 'sort' => 'Order', 'is_active' => 'Active', 'market_group_id' => 'Market group', 'type' => 'Type',
             'deducts_inventory' => 'Deducts', 'is_guaranteed' => 'Guaranteed', 'requires_deposit' => 'Deposit', 'release_hour' => 'Release h', 'color' => 'Colour',
             'category' => 'Category', 'requires_note' => 'Note req.', 'building_id' => 'Building', 'kind' => 'Kind', 'maps_to' => 'Room status', 'text' => 'Text', 'description' => 'Description'],
-        'values' => ['individual' => 'Individual (guest)', 'company' => 'Company', 'travel_agent' => 'Travel Agent', 'source' => 'Source', 'vendor' => 'Vendor', 'meeting_planner' => 'Meeting Planner', 'booker' => 'Booker', 'contact' => 'Contact', 'group' => 'Group', 'direct' => 'Direct', 'web' => 'Web site', 'ota' => 'OTA', 'gds' => 'GDS', 'phone' => 'Phone', 'email' => 'E-mail', 'walk_in' => 'Walk-in', 'other' => 'Other',
+        'values' => ['cos' => 'Line right (COS)', 'tv' => 'TV right', 'ml' => 'Message light', 'dnd' => 'Do not disturb', 'individual' => 'Individual (guest)', 'company' => 'Company', 'travel_agent' => 'Travel Agent', 'source' => 'Source', 'vendor' => 'Vendor', 'meeting_planner' => 'Meeting Planner', 'booker' => 'Booker', 'contact' => 'Contact', 'group' => 'Group', 'direct' => 'Direct', 'web' => 'Web site', 'ota' => 'OTA', 'gds' => 'GDS', 'phone' => 'Phone', 'email' => 'E-mail', 'walk_in' => 'Walk-in', 'other' => 'Other',
             'cancellation' => 'Cancellation', 'room_move' => 'Room move', 'room_status' => 'Room status', 'outage' => 'Out of order', 'rate_override' => 'Rate change',
             'correction' => 'Correction', 'lost_found_group' => 'Lost & found group', 'public_place' => 'Public area', 'no_show' => 'No-show',
             'status' => 'Status', 'flag' => 'Flag', 'clean' => 'Clean', 'dirty' => 'Dirty', 'inspected' => 'Inspected', 'pickup' => 'Pick Up'],
         'hints' => [
+            'pbx_rights' => 'Fidelio Interface Rights (LG ERICSSON, Playroom IPTV). The IFC value is sent to the interface (FIAS CS line right, ML message light, DN do not disturb, TV TV right); match it to the values in the exchange / TV system.',
             'profile_types' => 'Tabs of the Profiles screen in this order; the name is shown on tabs and cards. Kind decides the card: individual, booker and contact are kept by name, the others by company name.',
             'petty_cash_codes' => 'Departments of petty cash expenses (restaurant, SPA, housekeeping …).', 'pos_discounts' => 'Oracle Simphony discount codes given on reservations (BB, HB, FB, casino, comp, marketing); sent to the POS with the guest.', 'ar_account_types' => 'Types of accounts receivable (company, agency, individual); payment days is the default term.',
             'arrangement_codes' => 'Class of department codes (ACC accommodation, EXT extras, CC / CAS / CL / BNK / CHE payments); chosen on the department code.', 'article_groups' => 'Groups of articles sold on department codes (minibar, massage, hairdresser).',

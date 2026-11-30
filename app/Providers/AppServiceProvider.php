@@ -3,6 +3,9 @@
 namespace App\Providers;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Pbx\PbxObserver;
+use App\Domain\Profiles\Models\Profile;
+use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use App\Support\Database\TablePrefix;
 use Illuminate\Console\Events\CommandStarting;
@@ -20,6 +23,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Santral (PBX): check-in / check-out / oda değişimi / yetki ve ad değişikliği kuyruğa
+        Reservation::updated(fn (Reservation $r) => app(PbxObserver::class)->reservationUpdated($r));
+        Profile::updated(fn (Profile $p) => app(PbxObserver::class)->profileUpdated($p));
+
         // Eski kurulumda "migrations" tablosu migrate başlamadan pms_migrations yapılır
         Event::listen(CommandStarting::class, function ($event): void {
             if (str_starts_with((string) $event->command, 'migrate') || $event->command === 'db:seed') {

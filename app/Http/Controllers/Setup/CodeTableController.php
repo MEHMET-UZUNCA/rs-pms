@@ -55,6 +55,8 @@ class CodeTableController extends Controller
         'ar_account_types' => ['table' => 'pms_ar_account_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'payment_terms_days' => 'int'], 'used' => ['ar_account_type_id']],
         'profile_types' => ['table' => 'pms_profile_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100',
             'kind' => 'enum:individual|company|travel_agent|source|vendor|meeting_planner|booker|contact|group', 'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
+        'pbx_rights' => ['table' => 'pms_pbx_rights', 'fields' => ['kind' => 'enum:cos|ml|dnd|tv', 'code' => 'text:10', 'name' => 'text:100', 'ifc_value' => 'text:10',
+            'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
         'billing_instructions' => ['table' => 'pms_billing_instruction_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'department_codes' => 'text:500', 'text' => 'long:500'], 'used' => ['billing_instruction_code_id']],
         'cancellation_policies' => ['table' => 'pms_cancellation_policies', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'description' => 'long:1000'], 'used' => ['cancellation_policy_id']],
     ];

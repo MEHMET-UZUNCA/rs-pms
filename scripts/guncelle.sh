@@ -42,6 +42,7 @@ php artisan optimize
 
 echo "== Arka plan işleri (cron bir dakika içinde yeni kodla başlatır)"
 pkill -u "$(id -u)" -f "pms:simphony-listen" || true
+pkill -u "$(id -u)" -f "pms:interface-listen" || true
 pkill -u "$(id -u)" -f "queue:work" || true
 
 php artisan up

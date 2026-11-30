@@ -360,6 +360,25 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
 
+        // Santral (LG-Ericsson iPECS eMG800) — Fidelio Interface Rights → LG ERICSSON: Rights (COS), Message Light, Do Not Disturb.
+        // IFC değerleri FIAS'ın CS / ML / DN alanına gider; santraldeki sınıf numaralarına göre Kod tabloları → Santral yetkilerinden düzeltilir.
+        foreach ([['cos', 'HOT', 'HOTEL ONLY', '0'], ['cos', 'LOC', 'LOCAL CALLS', '1'], ['cos', 'NAC', 'NATIONAL CALLS', '2'], ['cos', 'NOR', 'NO RESTRICTIONS', '3'],
+            ['ml', 'ON', 'Message light on', '1'], ['ml', 'OFF', 'Message light off', '0'], ['dnd', 'ON', 'Do not disturb on', '1'], ['dnd', 'OFF', 'Do not disturb off', '0']] as $i => [$kind, $code, $name, $value]) {
+            if (! DB::table('pms_pbx_rights')->where('property_id', $propertyId)->where('kind', $kind)->where('code', $code)->exists()) {
+                DB::table('pms_pbx_rights')->insert(['property_id' => $propertyId, 'kind' => $kind, 'code' => $code, 'name' => $name, 'ifc_value' => $value, 'sort' => $i + 1,
+                    'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+        // Arayüzler kapalı başlar; Ayarlar → Arayüzler'den açılır. Her biri ayrı servis: pms:interface-listen --kind=pbx / --kind=tv
+        $code = fn (string $c) => DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', $c)->value('id');
+        foreach ([['pbx', 'LG-Ericsson iPECS eMG800', 5020, $code('400'), $code('356'), 'NOR', 'HOT'], ['tv', 'Playroom IPTV', 5021, null, null, null, null]] as [$kind, $name, $port, $charges, $minibar, $in, $out]) {
+            if (! DB::table('pms_pbx_interfaces')->where('property_id', $propertyId)->where('kind', $kind)->exists()) {
+                DB::table('pms_pbx_interfaces')->insert(['property_id' => $propertyId, 'kind' => $kind, 'name' => $name, 'protocol' => 'fias', 'mode' => 'server',
+                    'host' => '0.0.0.0', 'port' => $port, 'transaction_code_id' => $charges, 'minibar_transaction_code_id' => $minibar,
+                    'checkin_right' => $in, 'checkout_right' => $out, 'send_names' => true, 'is_active' => false, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+
         // OOO / OOS sebepleri: Fidelio "Room Status Reason" listesi (tür OOO / OOS ayrıca seçilir). Yalnız eksikler eklenir;
         // Ayarlar → Kod tabloları → Sebep kodlarından değiştirilir. Eski "OOO / OOS" sebepleri türün tekrarıydı: adları değiştirilmediyse pasif yapılır.
         foreach ([['AMP', 'Elektrik/Ampuller'], ['SIG', 'Elektrik/Odaici Sigortalar'], ['KAB', 'Elektrik/Kablolama'], ['KEY', 'Elektrik/Anahtar'],
@@ -391,7 +410,7 @@ class RocksHotelReferenceSeeder extends Seeder
             ['night_audit.override', 'Gece kapanışı kontrollerini amir onayıyla geçme', 'night_audit'],
             ['housekeeping.view', 'Kat hizmetleri ekranı', 'housekeeping'], ['housekeeping.status', 'Oda durumu değiştirme', 'housekeeping'],
             ['housekeeping.outage', 'Arızalı / hizmet dışı oda (OOO/OOS)', 'housekeeping'],
-            ['setup.users', 'Kullanıcılar ve roller', 'setup'], ['cashiering.accounts', 'Rezervasyonsuz hesap (PM hesabı) açma', 'cashiering'], ['setup.options', 'Rezervasyon seçenekleri', 'setup'], ['setup.exchange_rates', 'Döviz kurları', 'setup'], ['setup.rates', 'Fiyat kodları', 'setup'], ['front_office.lost_found', 'Kayıp eşya (Lost & Found)', 'front_office'], ['profiles.view', 'Profil görüntüleme', 'profiles'], ['profiles.edit', 'Profil açma ve düzenleme', 'profiles'], ['cashiering.shifts', 'Bütün kasiyerlerin vardiyaları', 'cashiering'], ['front_office.requests', 'Misafir istekleri ve şikâyetler', 'front_office'], ['reservations.overbooking', 'Overbooking sınırı ve sınır üstü kayıt', 'reservations'], ['setup.audit', 'Değişiklik kaydı', 'setup'], ['reports.front_office', 'Raporlar: ön büro ve fiyat', 'reports'], ['reports.housekeeping', 'Raporlar: odalar ve kat hizmetleri', 'reports'], ['reports.occupancy', 'Raporlar: doluluk ve yönetim', 'reports'], ['reports.finance', 'Raporlar: finans', 'reports'], ['setup.rooms', 'Oda tipleri ve odalar', 'setup']] as [$code, $name, $group]) {
+            ['setup.users', 'Kullanıcılar ve roller', 'setup'], ['cashiering.accounts', 'Rezervasyonsuz hesap (PM hesabı) açma', 'cashiering'], ['setup.options', 'Rezervasyon seçenekleri', 'setup'], ['setup.exchange_rates', 'Döviz kurları', 'setup'], ['setup.rates', 'Fiyat kodları', 'setup'], ['front_office.lost_found', 'Kayıp eşya (Lost & Found)', 'front_office'], ['profiles.view', 'Profil görüntüleme', 'profiles'], ['profiles.edit', 'Profil açma ve düzenleme', 'profiles'], ['cashiering.shifts', 'Bütün kasiyerlerin vardiyaları', 'cashiering'], ['front_office.requests', 'Misafir istekleri ve şikâyetler', 'front_office'], ['reservations.overbooking', 'Overbooking sınırı ve sınır üstü kayıt', 'reservations'], ['setup.audit', 'Değişiklik kaydı', 'setup'], ['reports.front_office', 'Raporlar: ön büro ve fiyat', 'reports'], ['reports.housekeeping', 'Raporlar: odalar ve kat hizmetleri', 'reports'], ['reports.occupancy', 'Raporlar: doluluk ve yönetim', 'reports'], ['reports.finance', 'Raporlar: finans', 'reports'], ['setup.rooms', 'Oda tipleri ve odalar', 'setup'], ['setup.interfaces', 'Arayüzler (santral)', 'setup']] as [$code, $name, $group]) {
             DB::table('pms_permissions')->updateOrInsert(['code' => $code], ['name' => $name, 'group' => $group, 'updated_at' => now()]);
         }
         DB::table('pms_roles')->updateOrInsert(['code' => 'admin'], ['name' => 'Sistem yöneticisi', 'updated_at' => now()]);
@@ -437,6 +456,11 @@ class RocksHotelReferenceSeeder extends Seeder
         foreach (['SUP', 'IT1'] as $code) {
             if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
                 DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['setup.users']]);
+            }
+        }
+        foreach (['SUP', 'IT1'] as $code) {
+            if ($roleId = DB::table('pms_roles')->where('code', $code)->value('id')) {
+                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $permissionIds['setup.interfaces']]);
             }
         }
         foreach (['SUP', 'IT1', 'FOM'] as $code) {

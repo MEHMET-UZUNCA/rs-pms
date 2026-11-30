@@ -260,9 +260,12 @@ unavailable" hatasıyla düşebilir; `RAYON_NUM_THREADS=2 npm run build` (olmazs
 ```
 * * * * * cd /home/pms/rs-pms && php artisan schedule:run >> /dev/null 2>&1
 * * * * * cd /home/pms/rs-pms && flock -n /home/pms/.simphony.lock php artisan pms:simphony-listen >> storage/logs/simphony.log 2>&1
+* * * * * cd /home/pms/rs-pms && flock -n /home/pms/.pbx.lock php artisan pms:interface-listen --kind=pbx >> storage/logs/pbx.log 2>&1
+* * * * * cd /home/pms/rs-pms && flock -n /home/pms/.tv.lock php artisan pms:interface-listen --kind=tv >> storage/logs/tv.log 2>&1
 * * * * * cd /home/pms/rs-pms && flock -n /home/pms/.queue.lock php artisan queue:work database --sleep=3 --tries=3 --max-time=3600 >> storage/logs/queue.log 2>&1
 ```
-`flock -n`: dinleyici çalışıyorsa bir şey yapmaz; düşmüşse en geç bir dakikada yeniden başlatır (Supervisor yerine).
+`flock -n`: dinleyici çalışıyorsa bir şey yapmaz; düşmüşse en geç bir dakikada yeniden başlatır (Supervisor yerine). Santral (`--kind=pbx`) ve
+Playroom IPTV (`--kind=tv`) ayrı servislerdir, ayrı kilit dosyası ve logla çalışır; arayüz Ayarlar → Arayüzler'den kapalıysa sessizce çıkar (docs/16-arayuzler.md).
 
 **root — güvenlik duvarı (CSF):** Simphony dinleyicisinin portu yalnız Simphony sunucusuna açılır; `/etc/csf/csf.allow`'a
 `tcp|in|d=5010|s=192.168.200.11` eklenip `csf -r`.
@@ -282,6 +285,6 @@ cd ~/rs-pms && php artisan pms:backup && php artisan down && git pull && ~/bin/c
 php artisan migrate --force && php artisan db:seed --class=RocksHotelReferenceSeeder --force && npm ci && npm run build && php artisan optimize:clear && php artisan optimize && php artisan up
 ```
 ```bash
-pkill -f "pms:simphony-listen"; pkill -f "queue:work"
+pkill -f "pms:simphony-listen"; pkill -f "pms:interface-listen"; pkill -f "queue:work"
 ```
 (son satır: cron bir dakika içinde yeni kodla yeniden başlatır)

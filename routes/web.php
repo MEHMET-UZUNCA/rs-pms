@@ -13,6 +13,7 @@ use App\Http\Controllers\FrontOffice\LostFoundController;
 use App\Http\Controllers\FrontOffice\QueueController;
 use App\Http\Controllers\FrontOffice\RoomMoveController;
 use App\Http\Controllers\FrontOffice\RoomRackController;
+use App\Http\Controllers\FrontOffice\WakeUpController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Housekeeping\HousekeepingController;
 use App\Http\Controllers\Housekeeping\RoomsManagementController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\Setup\ItemController;
 use App\Http\Controllers\Setup\LoginScreenController;
 use App\Http\Controllers\Setup\OutletController;
 use App\Http\Controllers\Setup\PackageController;
+use App\Http\Controllers\Setup\PbxController;
 use App\Http\Controllers\Setup\RateCodeController;
 use App\Http\Controllers\Setup\ReservationOptionsController;
 use App\Http\Controllers\Setup\RoleController;
@@ -96,6 +98,9 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{trace}/durum', [GuestRequestController::class, 'status'])->whereNumber('trace')->name('status');
         Route::post('/{trace}/not', [GuestRequestController::class, 'note'])->whereNumber('trace')->name('note');
     });
+    Route::get('/uyandirma', [WakeUpController::class, 'index'])->middleware('permission:reservations.view')->name('wake-up.index');
+    Route::post('/uyandirma', [WakeUpController::class, 'store'])->middleware('permission:front_office.requests')->name('wake-up.store');
+    Route::post('/uyandirma/{id}/iptal', [WakeUpController::class, 'cancel'])->whereNumber('id')->middleware('permission:front_office.requests')->name('wake-up.cancel');
     Route::get('/oda-degisimleri', [RoomMoveController::class, 'index'])->middleware('permission:reservations.view')->name('room-moves.index');
     Route::post('/oda-degisimleri/{move}/neden', [RoomMoveController::class, 'reason'])->whereNumber('move')->middleware('permission:reservations.edit')->name('room-moves.reason');
     Route::post('/oda-plani/{reservation}/tasi', [RoomRackController::class, 'move'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('front-office.room-rack.move');
@@ -187,6 +192,12 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::delete('/rezervasyon/{reservation}/envanter/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/raporlar', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide
     Route::get('/ayarlar/degisiklik-kaydi', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
+    Route::middleware('permission:setup.interfaces')->prefix('ayarlar/arayuzler')->name('setup.pbx')->group(function () {
+        Route::get('/', [PbxController::class, 'index'])->name('');
+        Route::post('/{id}', [PbxController::class, 'update'])->whereNumber('id')->name('.update');
+        Route::post('/{id}/esitle', [PbxController::class, 'resync'])->whereNumber('id')->name('.resync');
+        Route::post('/{id}/oda', [PbxController::class, 'room'])->whereNumber('id')->name('.room');
+    });
     Route::get('/ayarlar/giris-ekrani', [LoginScreenController::class, 'edit'])->middleware('permission:setup.options')->name('setup.login-screen');
     Route::post('/ayarlar/giris-ekrani', [LoginScreenController::class, 'update'])->middleware('permission:setup.options')->name('setup.login-screen.update');
     // Ayar tanımları: fiyat kategorileri, sezonlar, paketler (setup.rates); departman kodu grupları, vergiler, ödeme türleri (setup.transaction_codes)

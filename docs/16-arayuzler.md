@@ -1,0 +1,54 @@
+# 16. Arayüzler — santral ve Playroom IPTV
+
+Fidelio'da IFC8 üzerinden çalışan iki arayüz RS PMS'te doğrudan **FIAS** (Fidelio Interface Application Specification) konuşur;
+her biri **ayrı servis**, ayrı cron satırı ve ayrı log ile çalışır:
+
+| Arayüz | Servis | Varsayılan port | Log |
+|---|---|---|---|
+| Santral — LG-Ericsson iPECS eMG800 | `php artisan pms:interface-listen --kind=pbx` | 5020 | `storage/logs/pbx.log` |
+| TV — Playroom IPTV | `php artisan pms:interface-listen --kind=tv` | 5021 | `storage/logs/tv.log` |
+
+Ayarlar → **Arayüzler** (yetki `setup.interfaces`: SUP, IT1): her arayüz bir sekme — bağlantı kipi, adres / port, izinli IP'ler,
+ücret departman kodu (santral: 400 Telephone; minibar: 356 Other Minibar), check-in / check-out yetkisi, misafir adı gönderilsin mi,
+telefondan oda durumu, etkin. Durum (bağlı / değil, son mesaj, bekleyen mesaj), son 30 mesaj ve son 30 ücret; **Bütün odaları yeniden gönder**
+ve **Odaya gönder** (yetki, mesaj lambası, rahatsız etmeyin, TV yetkisi). Yetki listeleri Kod tabloları → **Arayüz yetkileri**
+(Fidelio Interface Rights: COS HOT 0 / LOC 1 / NAC 2 / NOR 3, mesaj lambası, DND, TV yetkisi — IFC değeri santraldeki sınıf numarasına göre düzeltilir).
+
+**Bağlantı kipi.** *Santral PMS'e bağlanır* (sunucu): servis `0.0.0.0:port` dinler, santralde PMS adresi olarak RS PMS sunucusu ve port yazılır.
+*PMS santrale bağlanır* (istemci): adres santralin IP'si; bağlantı koparsa 10 sn'de bir yeniden dener. Bağlantıda `LS` gönderilir, karşı taraf
+`LA` gönderince (ya da 5 sn sonra) kuyruktaki mesajlar sırayla gider. Bağlantı yokken olan check-in / check-out'lar kaybolmaz, kuyrukta bekler.
+
+## PMS → santral / TV
+
+| Olay | FIAS | İçerik |
+|---|---|---|
+| Check-in | `GI` | RN oda, G# rezervasyon, GN ad, GF ön ad, GT unvan, GL dil, GA / GD geliş / çıkış, GS paylaşım, GV VIP, CS hat yetkisi (santral) / TV yetkisi (TV) |
+| Check-out, check-in geri alma | `GO` + `RE` | Oda boşalır; check-out yetkisi (santralde HOT: yalnız otel içi) |
+| Oda değişimi | `GC` | Yeni oda RN, eski oda RO |
+| Ad / dil değişikliği (içerideyken) | `GC` | |
+| Rezervasyon kartında telefon yetkisi | `RE` CS | Rezervasyona özel hat yetkisi (boşsa arayüzün check-in yetkisi) |
+| Odaya gönder | `RE` CS / ML / DN / TV | Hat açma / kapama, mesaj lambası, rahatsız etmeyin |
+| Uyandırma (Front Office → Uyandırma) | `WR` / `WC` | Kur / iptal (yalnız santral) |
+| Yeniden eşitleme (ekrandan ya da santral `DR` isteyince) | `DS`, her dolu oda için `GI`, `DE` | |
+
+## Santral / TV → PMS
+
+| FIAS | Anlamı | PMS |
+|---|---|---|
+| `PS` | Görüşme ücreti (TA kuruş, DD numara, DU süre, P# sıra) | Misafirin 1. penceresine telefon koduyla yazılır ("Tel 0533… 02:15"); cevap `PA` AS=OK; oda boşsa UR, oda hesabına yazma kapalıysa NG. Aynı P# ikinci kez yazılmaz |
+| `PS` PT=M / MA | Oda telefonundan minibar (MA ürün, M# adet) | Ürün tanımlıysa (pms_articles) kendi kodu ve fiyatı, değilse minibar kodu |
+| `PS` (TV) | Ücretli içerik | TV ücret koduyla |
+| `RE` RS | Kat görevlisi telefondan kod tuşladı | 1–2 Dirty, 3–4 Clean, 5–6 Inspected (kat hizmetleri kaydı tutulur) |
+| `RE` DN | Misafir telefondan rahatsız etmeyin | Kat hizmetlerinde DND işareti açılır / kapanır |
+| `WR` / `WC` | Misafir telefondan uyandırma kurdu / iptal etti | Uyandırma listesine "Oda telefonu" kaynağıyla |
+| `WA` | Santral aradı (AS=OK cevaplandı, diğer cevapsız) | Uyandırma Cevaplandı / Cevapsız |
+| `DR` | Eşitleme isteği | `DS` / `GI` … / `DE` |
+
+## Kurulumdan önce otelden / santralciden
+
+1. iPECS eMG800'ün PMS arayüzü protokolü: FIAS mı (IFC8'in kullandığı sürücü adı), TCP mi seri mi; IP ve port, kim kime bağlanıyor.
+2. Santraldeki sınıf numaraları (COS) — Fidelio'daki HOT / LOC / NAC / NOR'un IFC değerleri; oda durumu kodları (RS) santralde nasıl.
+3. Playroom'un PMS arayüzü (FIAS sürümü, port), TV yetkileri (Fidelio Interface Rights → Playroom IPTV ekranı) ve ücretli içerik kodu.
+4. Kapı kartı yetkilendirme kapı kilidi sisteminin işidir (santral değil); hangi kilit sistemi kullanılıyor?
+
+Test: `tests/Feature/Pbx/PbxTest.php` (FIAS biçimi, check-in / check-out / oda değişimi kuyruğu, ücret, minibar, oda durumu, DND, uyandırma, Playroom, ekran).

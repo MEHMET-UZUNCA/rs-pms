@@ -37,6 +37,7 @@ class Menu
                 ['room_rack', $can('reservations.view') ? route('front-office.room-rack') : null],
                 ['room_moves', $can('reservations.view') ? route('room-moves.index') : null],
                 ['guest_requests', $can('front_office.requests') ? route('requests.index') : null],
+                ['wake_up', $can('reservations.view') ? route('wake-up.index') : null],
             ],
             'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'iceride']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null]],
             'housekeeping' => [
@@ -64,6 +65,7 @@ class Menu
                 ['roles', $can('setup.users') ? route('setup.roles.index') : null],
                 ['audit_log', $can('setup.audit') ? route('setup.audit') : null],
                 ['login_screen', $can('setup.options') ? route('setup.login-screen') : null],
+                ['pbx', $can('setup.interfaces') ? route('setup.pbx') : null],
             ],
         ];
     }

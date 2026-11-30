@@ -132,6 +132,12 @@
                     <select id="pos_discount_code" name="pos_discount_code" class="input"><option value="">{{ __('pms.common.none') }}</option>
                         @foreach ($discounts as $d)<option value="{{ $d->code }}" @selected($v('pos_discount_code') === $d->code)>{{ $d->code }} {{ $d->name }}</option>@endforeach
                     </select></div>
+                @if ($pbxDefault !== null)
+                    <div><label class="field-label" for="pbx_cos">{{ __('pms.pbx.reservation_right') }}</label>
+                        <select id="pbx_cos" name="pbx_cos" class="input"><option value="">{{ __('pms.pbx.default_right', ['code' => $pbxDefault]) }}</option>
+                            @foreach ($pbxRights as $pr)<option value="{{ $pr->code }}" @selected($v('pbx_cos') === $pr->code)>{{ $pr->code }} {{ $pr->name }}</option>@endforeach
+                        </select></div>
+                @endif
                 <label class="flex items-center gap-2"><input type="hidden" name="room_charges_allowed" value="0"><input type="checkbox" name="room_charges_allowed" value="1" @checked($v('room_charges_allowed', true))> {{ __('pms.card.room_charges') }}</label>
                 <label class="flex items-center gap-2" title="{{ __('pms.card.walk_in_hint') }}"><input type="hidden" name="is_walk_in" value="0"><input type="checkbox" name="is_walk_in" value="1" @checked($v('is_walk_in', false))> {{ __('pms.card.walk_in') }}</label>
                 @unless ($new)
