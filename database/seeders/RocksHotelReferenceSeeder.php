@@ -309,6 +309,18 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
 
+        // VIP seviyeleri (kod en çok 3 karakter, Fidelio VIPCODE). Yalnız eksik olan eklenir; Ayarlar → Kod tabloları → VIP seviyelerinden değiştirilir.
+        //  V1: sık gelen, balayı, doğum günü (meyve tabağı, karşılama kartı) · V2: şirket yöneticisi, tur operatörü temsilcisi, yüksek harcama
+        //  (meyve + şarap, bornoz / terlik, geç çıkış) · V3: ünlü, diplomat, devlet yetkilisi, otel sahibinin misafiri (transfer, süit yükseltme,
+        //  genel müdür karşılaması) · CIP: ticari açıdan önemli kişi (acente sahibi, kurumsal anlaşma karar vericisi).
+        foreach ([['V1', 'Standart VIP / Sadık misafir', '#2563eb', 1], ['V2', 'Kurumsal VIP / Acente yetkilisi', '#7c3aed', 2],
+            ['V3', 'Üst düzey VIP / Protokol', '#dc2626', 3], ['CIP', 'Commercially Important Person', '#d97706', 4]] as [$code, $name, $color, $sort]) {
+            if (! DB::table('pms_vip_levels')->where('property_id', $propertyId)->where('code', $code)->exists()) {
+                DB::table('pms_vip_levels')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'color' => $color, 'sort' => $sort,
+                    'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+
         // OOO / OOS sebepleri (arıza türü ayrıca seçilir). Başlangıç listesi; Ayarlar → Kod tabloları → Sebep kodlarından değiştirilir,
         // seeder var olan kaydın adına dokunmaz. Eski "OOO / OOS" sebepleri türün tekrarıydı: adları değiştirilmediyse pasif yapılır.
         foreach ([['TEC', 'Technical fault'], ['AC', 'Air conditioning'], ['PLB', 'Plumbing / water'], ['ELC', 'Electrical'], ['REN', 'Renovation'],

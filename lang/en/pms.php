@@ -713,7 +713,7 @@ Müller, Anna
             'source_codes' => 'Where the booking came from; required on every reservation.',
             'channels' => '', 'channel_codes' => 'Booking channel (direct, web, OTA …); optional on reservations.',
             'reservation_types' => '"Deducts" = the reservation reduces availability (definite); "Guaranteed" = guaranteed booking; release hour = time unguaranteed bookings are released.',
-            'vip_levels' => 'VIP codes on profiles and reservations; the colour marks the guest on screens.',
+            'vip_levels' => 'VIP codes on profiles and reservations; the colour marks the guest on screens. Defaults: V1 regular / honeymoon / birthday (fruit plate, welcome card), V2 corporate / tour operator / high spender (fruit and wine, bathrobe, late check-out), V3 protocol / celebrity (transfer, suite upgrade, GM welcome), CIP commercially important person.',
             'reason_codes' => 'Reasons asked for cancellations, room moves, out of order, rate changes; lost & found groups and public areas.',
             'room_features' => 'Features on rooms and reservation preferences (sea view, non-smoking …).',
             'room_classes' => 'Hotel segment of room types (Fidelio YCAD).', 'buildings' => 'Blocks / buildings of the hotel.', 'floors' => 'Floors per building.',

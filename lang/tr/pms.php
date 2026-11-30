@@ -713,7 +713,7 @@ Kaya, Ayşe
             'source_codes' => 'Rezervasyonun nereden geldiği; her rezervasyonda zorunlu.',
             'channels' => '', 'channel_codes' => 'Rezervasyon kanalı (doğrudan, web, OTA …); rezervasyonda isteğe bağlı.',
             'reservation_types' => '"Düşer" = rezervasyon müsaitlikten düşer (kesin); "Garantili" = garantili rezervasyon; bırakma saati = garantisiz rezervasyonların bırakıldığı saat.',
-            'vip_levels' => 'Profil ve rezervasyonlardaki VIP kodları; renk misafiri ekranlarda işaretler.',
+            'vip_levels' => 'Profil ve rezervasyonlardaki VIP kodları; renk misafiri ekranlarda işaretler. Varsayılanlar: V1 sık gelen / balayı / doğum günü (meyve tabağı, karşılama kartı), V2 kurumsal / tur operatörü / yüksek harcama (meyve + şarap, bornoz, geç çıkış), V3 protokol / ünlü (transfer, süit yükseltme, genel müdür karşılaması), CIP ticari açıdan önemli kişi.',
             'reason_codes' => 'İptal, oda değişimi, arıza, fiyat değişikliğinde sorulan sebepler; kayıp eşya grupları ve ortak alanlar.',
             'room_features' => 'Oda özellikleri ve rezervasyon tercihleri (deniz manzarası, sigara içilmeyen …).',
             'room_classes' => 'Oda tiplerinin otel segmenti (Fidelio YCAD).', 'buildings' => 'Otelin blokları / binaları.', 'floors' => 'Bloklara göre katlar.',
