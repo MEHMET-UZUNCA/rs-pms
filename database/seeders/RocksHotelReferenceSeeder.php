@@ -267,9 +267,30 @@ class RocksHotelReferenceSeeder extends Seeder
             DB::table('pms_packages')->updateOrInsert(['property_id' => $propertyId, 'code' => $code], ['name' => $name, 'type' => 'board',
                 'includes_breakfast' => $b, 'includes_lunch' => $l, 'includes_dinner' => $d, 'updated_at' => now()]);
         }
-        // Çocuk yaş kategorileri CA1, CA2 (yaş aralıkları otelden teyit edilecek)
-        foreach ([[1, 0, 6, 'CA1'], [2, 7, 12, 'CA2']] as [$band, $from, $to, $name]) {
-            DB::table('pms_child_age_bands')->insertOrIgnore(['property_id' => $propertyId, 'band' => $band, 'age_from' => $from, 'age_to' => $to, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+        // Çocuk yaş kategorileri: Fidelio Reservations → Child Age Categories (CA1 Baby ücretsiz). Önceki varsayılan (adı "CA1" / "CA2") ise
+        // Fidelio değerlerine çekilir; ekrandan değiştirilmişse dokunulmaz.
+        foreach ([[1, 'CA1', 'Baby', 0, 2, true], [2, 'CA2', 'Child', 2, 18, false], [3, 'CA3', 'Teenager', 13, 17, false]] as [$band, $code, $name, $from, $to, $free]) {
+            $row = DB::table('pms_child_age_bands')->where('property_id', $propertyId)->where('band', $band)->first();
+            $values = ['code' => $code, 'name' => $name, 'age_from' => $from, 'age_to' => $to, 'free_of_charge' => $free, 'updated_at' => now()];
+            if (! $row) {
+                DB::table('pms_child_age_bands')->insert($values + ['property_id' => $propertyId, 'band' => $band, 'is_active' => true, 'created_at' => now()]);
+            } elseif ($row->name === $code) {
+                DB::table('pms_child_age_bands')->where('id', $row->id)->update($values);
+            }
+        }
+        // Block status: Fidelio Reservations → Block Status
+        foreach ([['INI', 'Initial', 'none', 1, 0], ['OPT', 'Option / Blocked', 'tentative', 1, 0], ['OFF', 'Offer', 'none', 1, 0],
+            ['TEN', 'Open for tentative Pickup', 'tentative', 1, 1], ['DEF', 'Open for definitive Pickup', 'definite', 0, 1], ['CXL', 'Cancelled', 'cancelled', 0, 0]] as $i => [$code, $name, $status, $start, $pickup]) {
+            DB::table('pms_block_statuses')->insertOrIgnore(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'reservation_status' => $status,
+                'can_start' => (bool) $start, 'open_for_pickup' => (bool) $pickup, 'sort' => $i + 1, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        // Trace tipleri: Fidelio Reservations → Trace Types (etkin olanlar)
+        foreach ([['RE5', 'ODEME CEKELIM', 'front_office'], ['TRA', 'TRANSFER TALEBI', 'front_office'], ['HSK', 'Ekstra yatak konulacak', 'housekeeping'],
+            ['HSK', 'Baby Cote', 'housekeeping'], ['RES', 'Trace', 'reservations'], ['ACC', 'Odeme durumu takip edilecek', 'accounting'],
+            ['ACC', 'Fiyat ayarlamasi yapildi', 'accounting'], ['HSK', 'Çiçek Konulacak', 'housekeeping'], ['TA', 'Tasks & Activities', 'housekeeping'],
+            ['NS', 'NO SMOKE', 'housekeeping']] as $i => [$code, $name, $department]) {
+            DB::table('pms_trace_types')->insertOrIgnore(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'department' => $department,
+                'sort' => $i + 1, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         }
         // Pazar grupları ve kodları: otelin Fidelio listesi (App\Support\Defaults\MarketCodes); yalnız eksikler eklenir
         MarketCodes::seed($propertyId);
@@ -528,15 +549,26 @@ class RocksHotelReferenceSeeder extends Seeder
             }
         }
         // Kayıp eşya grupları ve ortak alanlar (başlangıç listesi; otel değiştirebilir)
-        foreach ([['lost_found_group', [['ELEC', 'Elektronik / Electronics'], ['JEWEL', 'Takı, saat / Jewellery, watch'], ['CLOTH', 'Giysi / Clothing'],
-            ['DOC', 'Kimlik, belge / ID, documents'], ['MONEY', 'Para, cüzdan / Money, wallet'], ['KEY', 'Anahtar / Keys'], ['BAG', 'Çanta / Bag'],
-            ['GLASS', 'Gözlük / Glasses'], ['OTHER', 'Diğer / Other']]],
-            ['public_place', [['LOBBY', 'Lobi / Lobby'], ['REST', 'Restoran / Restaurant'], ['BAR', 'Bar'], ['POOL', 'Havuz / Pool'], ['CASINO', 'Casino'],
-                ['SPA', 'Spa'], ['GYM', 'Spor salonu / Gym'], ['BEACH', 'Plaj / Beach'], ['PARK', 'Otopark / Parking'], ['CONF', 'Toplantı salonu / Meeting room']]],
+        // Kayıp eşya grupları: Fidelio Lost & Found → Groups (saklama 180 gün)
+        foreach ([['UND', 'Underwear'], ['WAT', 'Watch'], ['RIN', 'Ring'], ['CLO', 'Cloth (in general)'], ['SHO', 'Shoes'], ['COS', 'Cosmetic articles'],
+            ['MON', 'Money'], ['KEY', 'Keys'], ['PHC', 'Phone Charger'], ['OTH', 'Other']] as [$code, $name]) {
+            DB::table('pms_reason_codes')->insertOrIgnore(['property_id' => $propertyId, 'category' => 'lost_found_group', 'code' => $code, 'name' => $name,
+                'keep_days' => 180, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        // Kayıp eşya hareket kategorileri: Fidelio Lost & Found → Action Categories
+        foreach ([['CLA', 'Item claimed as lost', 1, 0, 0], ['SEA', 'HSK searched for Item', 1, 0, 0], ['FAT', 'Found by Room Attendant', 0, 1, 0],
+            ['FAS', 'Found by HSK Assistant', 0, 1, 0], ['FGU', 'Found by other Guest', 0, 1, 0], ['MAI', 'Guest informed by Mail', 0, 0, 1],
+            ['LET', 'Guest informed by Letter', 0, 0, 1], ['TEL', 'Guest informed by Telephone', 0, 0, 1], ['SEN', 'Item sent to Guest', 0, 0, 1]] as $i => [$code, $name, $lost, $found, $both]) {
+            DB::table('pms_lost_found_categories')->insertOrIgnore(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'for_lost' => (bool) $lost,
+                'for_found' => (bool) $found, 'for_both' => (bool) $both, 'sort' => $i + 1, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        foreach ([['public_place', [['LOBBY', 'Lobi / Lobby'], ['REST', 'Restoran / Restaurant'], ['BAR', 'Bar'], ['POOL', 'Havuz / Pool'], ['CASINO', 'Casino'],
+            ['SPA', 'Spa'], ['GYM', 'Spor salonu / Gym'], ['BEACH', 'Plaj / Beach'], ['PARK', 'Otopark / Parking'], ['CONF', 'Toplantı salonu / Meeting room']]],
             ['room_move', [['GUEST', 'Misafir isteği / Guest request'], ['UPG', 'Upgrade'], ['MAINT', 'Arıza / Maintenance'], ['NOISE', 'Gürültü / Noise'],
                 ['HOTEL', 'Otel kararı / Hotel decision'], ['OTHER', 'Diğer / Other']]],
-            ['cancellation', [['GUEST', 'Misafir iptal etti / Guest cancelled'], ['AGENT', 'Acenta iptali / Agent cancelled'], ['DATE', 'Tarih değişti / Change of dates'],
-                ['PRICE', 'Fiyat / Price'], ['DUP', 'Mükerrer rezervasyon / Duplicate'], ['HOTEL', 'Otel iptali / Cancelled by hotel'], ['OTHER', 'Diğer / Other']]]] as [$category, $items]) {
+            // İptal sebepleri: Fidelio Cancellation & Reinstate Reasons
+            ['cancellation', [['HEA', 'Health Problems'], ['WEA', 'Weather Conditions'], ['HOU', 'House Full'], ['NOT', 'Not confirmed'], ['NO', 'No reason given'],
+                ['TRA', 'Travel Cancelled'], ['CON', 'Contract Cancelled'], ['WCC', 'Cancellation via WebConnect']]]] as [$category, $items]) {
             foreach ($items as [$code, $name]) {
                 DB::table('pms_reason_codes')->insertOrIgnore(['property_id' => $propertyId, 'category' => $category, 'code' => $code, 'name' => $name, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
             }

@@ -47,7 +47,7 @@ class BlockController extends Controller
         $type = $request->query('tur') === 'allotment' ? 'allotment' : 'group';
         $bd = app(Property::class)->current_business_date;
 
-        return $this->form(new Block(['type' => $type, 'status' => 'tentative', 'start_date' => $bd, 'end_date' => $bd->copy()->addDays(3)]), []);
+        return $this->form(new Block(['type' => $type, 'status' => 'tentative', 'block_status' => 'INI', 'start_date' => $bd, 'end_date' => $bd->copy()->addDays(3)]), []);
     }
 
     public function edit(Block $block): View
@@ -93,6 +93,10 @@ class BlockController extends Controller
     /** Kotadan rezervasyon (rooming list). */
     public function pickUp(Request $request, Block $block): RedirectResponse
     {
+        $open = DB::table('pms_block_statuses')->where('property_id', $block->property_id)->where('code', $block->block_status)->value('open_for_pickup');
+        if ($block->block_status && ! $open) {
+            return back()->with('error', __('pms.block.err_pickup', ['code' => $block->block_status]));
+        }
         $this->own($block);
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
@@ -179,13 +183,22 @@ class BlockController extends Controller
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $p->id);
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('pms_blocks', 'code')->where('property_id', $p->id)->ignore($block?->id)],
-            'name' => ['required', 'string', 'max:150'], 'type' => ['required', Rule::in(BlockService::TYPES)], 'status' => ['required', Rule::in(BlockService::STATUSES)],
+            'name' => ['required', 'string', 'max:150'], 'type' => ['required', Rule::in(BlockService::TYPES)], 'block_status' => ['required', Rule::exists('pms_block_statuses', 'code')->where('property_id', $p->id)->where('is_active', true)],
             'profile_id' => ['required', 'integer', $own('pms_profiles')],
             'start_date' => ['required', 'date'], 'end_date' => ['required', 'date', 'after:start_date'], 'cutoff_date' => ['nullable', 'date'], 'release_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'rate_code_id' => ['required', 'integer', $own('pms_rate_codes')], 'market_segment_id' => ['required', 'integer', $own('pms_market_segments')],
             'source_code_id' => ['required', 'integer', $own('pms_source_codes')], 'contract_number' => ['nullable', 'string', 'max:50'], 'notes' => ['nullable', 'string', 'max:2000'],
             'rooms' => ['nullable', 'array'], 'rooms.*' => ['nullable', 'integer', 'min:0', 'max:500'],
         ], [], ['code' => __('pms.common.code'), 'name' => __('pms.common.name'), 'profile_id' => __('pms.block.agent'), 'end_date' => __('pms.block.end')]);
+        // Fidelio Block Status: kodun rezervasyon durumu bloğun durumunu ve müsaitlikten düşüp düşmeyeceğini belirler
+        $bs = DB::table('pms_block_statuses')->where('property_id', $p->id)->where('code', $data['block_status'])->first();
+        if (! $block && ! $bs->can_start) {
+            return back()->withInput()->withErrors(['block_status' => __('pms.block.err_start', ['code' => $bs->code])]);
+        }
+        $data['status'] = match ($bs->reservation_status) {
+            'definite' => 'definite', 'cancelled' => 'cancelled', default => 'tentative'
+        };
+        $data['deducts_inventory'] = in_array($bs->reservation_status, ['tentative', 'definite'], true);
         $rooms = array_map('intval', array_filter($data['rooms'] ?? [], fn ($n) => (int) $n > 0));
         $validTypes = DB::table('pms_room_types')->where('property_id', $p->id)->pluck('id')->all();
         $rooms = array_intersect_key($rooms, array_flip($validTypes));
@@ -207,6 +220,7 @@ class BlockController extends Controller
 
         return view('blocks.form', [
             'block' => $block, 'rooms' => $rooms,
+            'blockStatuses' => DB::table('pms_block_statuses')->where('property_id', $p)->where('is_active', true)->orderBy('sort')->get(),
             'roomTypes' => DB::table('pms_room_types')->where('property_id', $p)->whereNull('deleted_at')->orderBy('sort')->get(['id', 'code', 'name']),
             'firms' => DB::table('pms_profiles')->where('property_id', $p)->whereIn('type', ['travel_agent', 'company', 'source'])->whereNull('deleted_at')
                 ->where('status', '!=', 'inactive')->orderBy('display_name')->get(['id', 'display_name', 'type']),

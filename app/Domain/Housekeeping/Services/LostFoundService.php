@@ -87,9 +87,10 @@ class LostFoundService
         });
     }
 
-    public function note(LostFoundItem $item, string $note, ?int $userId): void
+    /** Hareket: not ve / veya Fidelio Action Category (CLA, FAT, TEL …). */
+    public function note(LostFoundItem $item, ?string $note, ?int $userId, ?int $categoryId = null): void
     {
-        $this->log($item, 'note', $note, $userId);
+        $this->log($item, 'note', $note, $userId, $categoryId);
     }
 
     public function delete(LostFoundItem $item): void
@@ -100,9 +101,9 @@ class LostFoundService
         $item->delete();
     }
 
-    private function log(LostFoundItem $item, string $action, ?string $note, ?int $userId): void
+    private function log(LostFoundItem $item, string $action, ?string $note, ?int $userId, ?int $categoryId = null): void
     {
-        DB::table('pms_lost_found_actions')->insert(['lost_found_id' => $item->id, 'action' => $action, 'note' => $note ? mb_substr($note, 0, 500) : null,
-            'user_id' => $userId, 'created_at' => now()]);
+        DB::table('pms_lost_found_actions')->insert(['lost_found_id' => $item->id, 'action' => $action, 'category_id' => $categoryId,
+            'note' => $note ? mb_substr($note, 0, 500) : null, 'user_id' => $userId, 'created_at' => now()]);
     }
 }

@@ -57,6 +57,16 @@ class CodeTableController extends Controller
             'kind' => 'enum:individual|company|travel_agent|source|vendor|meeting_planner|booker|contact|group', 'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
         'pbx_rights' => ['table' => 'pms_pbx_rights', 'fields' => ['kind' => 'enum:cos|ml|dnd|tv', 'code' => 'text:10', 'name' => 'text:100', 'ifc_value' => 'text:10',
             'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
+        'lost_found_groups' => ['table' => 'pms_reason_codes', 'scope' => ['category' => 'lost_found_group'], 'unique' => ['category'],
+            'fields' => ['code' => 'text:10', 'name' => 'text:100', 'keep_days' => 'int', 'is_active' => 'bool'], 'used' => ['group_id']],
+        'lost_found_categories' => ['table' => 'pms_lost_found_categories', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'for_lost' => 'bool',
+            'for_found' => 'bool', 'for_both' => 'bool', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['category_id']],
+        'block_statuses' => ['table' => 'pms_block_statuses', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'reservation_status' => 'enum:none|tentative|definite|cancelled',
+            'can_start' => 'bool', 'open_for_pickup' => 'bool', 'sort' => 'int', 'is_active' => 'bool'], 'used' => [], 'delete' => false],
+        'child_age_bands' => ['table' => 'pms_child_age_bands', 'fields' => ['code' => 'text:10', 'name' => 'text:60', 'band' => 'int', 'age_from' => 'int', 'age_to' => 'int',
+            'free_of_charge' => 'bool', 'is_active' => 'bool'], 'used' => [], 'delete' => false],
+        'trace_types' => ['table' => 'pms_trace_types', 'unique' => ['name'], 'fields' => ['code' => 'text:10', 'name' => 'text:200',
+            'department' => 'enum:front_office|housekeeping|technical|fnb|concierge|spa|guest_relations|security|reservations|accounting', 'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
         'billing_instructions' => ['table' => 'pms_billing_instruction_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'department_codes' => 'text:500', 'text' => 'long:500'], 'used' => ['billing_instruction_code_id']],
         'cancellation_policies' => ['table' => 'pms_cancellation_policies', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'description' => 'long:1000'], 'used' => ['cancellation_policy_id']],
     ];
@@ -67,7 +77,7 @@ class CodeTableController extends Controller
         abort_unless(isset(self::TABLES[$key]), 404);
         $def = self::TABLES[$key];
         $p = app(Property::class)->id;
-        $query = DB::table($def['table'])->where('property_id', $p);
+        $query = DB::table($def['table'])->where('property_id', $p)->where($def['scope'] ?? []);
         if (Schema::hasColumn($def['table'], 'deleted_at')) {
             $query->whereNull('deleted_at');
         }
@@ -81,7 +91,7 @@ class CodeTableController extends Controller
             'key' => $key, 'def' => $def, 'rows' => $query->get(),
             'options' => collect($def['fields'])->filter(fn ($t) => str_starts_with($t, 'select:'))
                 ->map(fn ($t) => DB::table(substr($t, 7))->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name'])),
-            'counts' => collect(self::TABLES)->map(fn ($d) => DB::table($d['table'])->where('property_id', $p)->count()),
+            'counts' => collect(self::TABLES)->map(fn ($d) => DB::table($d['table'])->where('property_id', $p)->where($d['scope'] ?? [])->count()),
         ]);
     }
 
@@ -90,7 +100,7 @@ class CodeTableController extends Controller
         abort_unless(isset(self::TABLES[$key]), 404);
         $def = self::TABLES[$key];
         $p = app(Property::class)->id;
-        $old = $id ? DB::table($def['table'])->where('id', $id)->where('property_id', $p)->first() : null;
+        $old = $id ? DB::table($def['table'])->where('id', $id)->where('property_id', $p)->where($def['scope'] ?? [])->first() : null;
         $id && abort_unless($old, 404);
         $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
 
@@ -113,7 +123,7 @@ class CodeTableController extends Controller
         }
         $unique = Rule::unique($def['table'], 'code')->where('property_id', $p)->ignore($id);
         foreach (array_diff($def['unique'] ?? [], ['code']) as $scope) {
-            $unique->where($scope, $request->input($scope));
+            $unique->where($scope, $def['scope'][$scope] ?? $request->input($scope));
         }
         $rules['code'][] = $unique;
         $data = $request->validate($rules, [], ['code' => __('pms.common.code'), 'name' => __('pms.common.name')]);
@@ -132,7 +142,7 @@ class CodeTableController extends Controller
             Audit::record('code:'.$key, $id, 'updated', array_intersect_key((array) $old, $data), $data, null, $p);
         } else {
             $created = Schema::hasColumn($def['table'], 'created_at') ? ['created_at' => now()] : [];
-            $id = DB::table($def['table'])->insertGetId($data + ['property_id' => $p] + $stamp + $created);
+            $id = DB::table($def['table'])->insertGetId($data + ($def['scope'] ?? []) + ['property_id' => $p] + $stamp + $created);
             Audit::record('code:'.$key, $id, 'created', null, $data, null, $p);
         }
 
@@ -144,7 +154,7 @@ class CodeTableController extends Controller
         abort_unless(isset(self::TABLES[$key]) && (self::TABLES[$key]['delete'] ?? true), 404);
         $def = self::TABLES[$key];
         $p = app(Property::class)->id;
-        $row = DB::table($def['table'])->where('id', $id)->where('property_id', $p)->first();
+        $row = DB::table($def['table'])->where('id', $id)->where('property_id', $p)->where($def['scope'] ?? [])->first();
         abort_unless($row, 404);
         if ($where = $this->usedIn($def['used'], $id)) {
             $hint = array_key_exists('is_active', $def['fields']) ? ' '.__('pms.codes.make_inactive') : '';

@@ -59,6 +59,13 @@
             <label><span class="field-label">{{ __('pms.card.room') }}</span><input name="room" value="{{ old('room') }}" maxlength="10" class="input" data-autofocus autocomplete="off"></label>
             <label class="col-span-1 sm:col-span-3"><span class="field-label">{{ __('pms.req.guest') }}</span><input name="guest_name" value="{{ old('guest_name') }}" maxlength="150" class="input" placeholder="{{ __('pms.req.guest_hint') }}"></label>
             <label><span class="field-label">{{ __('pms.req.kind') }}</span><select name="kind" class="input">@foreach ($Svc::KINDS as $k)<option value="{{ $k }}" @selected(old('kind') === $k)>{{ __('pms.req.kinds.'.$k) }}</option>@endforeach</select></label>
+            @if ($traceTypes->isNotEmpty())
+                <label class="col-span-2 sm:col-span-4"><span class="field-label">{{ __('pms.req.trace_type') }}</span>
+                    <select class="input" data-trace-type onchange="const o = this.selectedOptions[0]; if (o.value) { this.form.department.value = o.dataset.department; this.form.message.value = o.dataset.text; }">
+                        <option value=""></option>
+                        @foreach ($traceTypes as $tt)<option value="{{ $tt->id }}" data-department="{{ $tt->department }}" data-text="{{ $tt->name }}">{{ $tt->code }} — {{ $tt->name }} ({{ __('pms.req.departments.'.$tt->department) }})</option>@endforeach
+                    </select></label>
+            @endif
             <label class="sm:col-span-2"><span class="field-label">{{ __('pms.req.department') }}</span><select name="department" class="input">@foreach ($Svc::DEPARTMENTS as $d)<option value="{{ $d }}" @selected(old('department') === $d)>{{ __('pms.req.departments.'.$d) }}</option>@endforeach</select></label>
             <label><span class="field-label">{{ __('pms.req.priority') }}</span><select name="priority" class="input"><option value="normal">{{ __('pms.req.normal') }}</option><option value="high" @selected(old('priority') === 'high')>{{ __('pms.req.high') }}</option></select></label>
             <label><span class="field-label">{{ __('pms.req.due_date') }}</span><input name="due_date" value="{{ old('due_date', $defaultDue->format('d.m.Y')) }}" class="input" autocomplete="off"></label>

@@ -62,8 +62,13 @@ class LostFoundController extends Controller
         $this->own($item);
 
         return view('front-office.lost-found._detail', ['item' => $item->load(['room:id,number', 'match:id,number,description']),
-            'actions' => DB::table('pms_lost_found_actions as a')->leftJoin('pms_users as u', 'u.id', '=', 'a.user_id')->where('a.lost_found_id', $item->id)
-                ->orderByDesc('a.id')->get(['a.action', 'a.note', 'a.created_at', 'u.username'])] + $this->lookups());
+            'actions' => DB::table('pms_lost_found_actions as a')->leftJoin('pms_users as u', 'u.id', '=', 'a.user_id')
+                ->leftJoin('pms_lost_found_categories as c', 'c.id', '=', 'a.category_id')->where('a.lost_found_id', $item->id)
+                ->orderByDesc('a.id')->get(['a.action', 'a.note', 'a.created_at', 'u.username', 'c.code as category_code', 'c.name as category_name']),
+            'categories' => DB::table('pms_lost_found_categories')->where('property_id', $item->property_id)->where('is_active', true)
+                ->where(fn ($q) => $q->where($item->status === 'matched' ? 'for_both' : 'for_'.$item->kind, true)->orWhere('for_both', true))->orderBy('sort')->get(['id', 'code', 'name']),
+            'keepUntil' => ($days = DB::table('pms_reason_codes')->where('id', $item->group_id)->value('keep_days')) && $item->found_at
+                ? $item->found_at->copy()->addDays((int) $days) : null] + $this->lookups());
     }
 
     public function create(string $kind): View
@@ -133,8 +138,10 @@ class LostFoundController extends Controller
     public function note(Request $request, LostFoundItem $item): RedirectResponse
     {
         $this->own($item);
-        $data = $request->validate(['note' => ['required', 'string', 'max:500']]);
-        $this->items->note($item, $data['note'], $request->user()->id);
+        $data = $request->validate(['note' => ['nullable', 'required_without:category_id', 'string', 'max:500'],
+            'category_id' => ['nullable', 'integer', Rule::exists('pms_lost_found_categories', 'id')->where('property_id', $item->property_id)]],
+            [], ['note' => __('pms.lf.note'), 'category_id' => __('pms.lf.category')]);
+        $this->items->note($item, $data['note'] ?? null, $request->user()->id, isset($data['category_id']) ? (int) $data['category_id'] : null);
 
         return back()->with('status', __('pms.lf.note_added'))->with('selected_'.$item->kind, $item->id);
     }

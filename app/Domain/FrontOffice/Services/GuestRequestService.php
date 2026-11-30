@@ -16,7 +16,7 @@ use RuntimeException;
  */
 class GuestRequestService
 {
-    public const DEPARTMENTS = ['front_office', 'housekeeping', 'technical', 'fnb', 'concierge', 'spa', 'guest_relations', 'security'];
+    public const DEPARTMENTS = ['front_office', 'housekeeping', 'technical', 'fnb', 'concierge', 'spa', 'guest_relations', 'security', 'reservations', 'accounting'];
 
     public const KINDS = ['request', 'complaint'];
 

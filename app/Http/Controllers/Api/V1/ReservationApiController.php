@@ -111,7 +111,7 @@ class ReservationApiController extends Controller
         if (! $reservation->arrival_date->gt(app(Property::class)->current_business_date)) {
             return response()->json(['error' => 'too_late', 'message' => 'Cancellation on or after the arrival day must be made by the hotel.'], 409);
         }
-        $reason = DB::table('pms_reason_codes')->where('property_id', $reservation->property_id)->where('category', 'cancellation')->orderByRaw("CASE code WHEN 'GUEST' THEN 0 ELSE 1 END")->value('id');
+        $reason = DB::table('pms_reason_codes')->where('property_id', $reservation->property_id)->where('category', 'cancellation')->orderByRaw("CASE code WHEN 'WCC' THEN 0 ELSE 1 END")->value('id');
         try {
             $reservation = $service->cancel($reservation, (int) $reason, null);
         } catch (ReservationException $e) {

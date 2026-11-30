@@ -41,14 +41,32 @@ class BlockScreenTest extends DomainTestCase
     {
         $agent = DB::table('pms_profiles')->where('property_id', $this->property)->where('type', 'travel_agent')->value('id')
             ?? DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'travel_agent', 'display_name' => 'Kıbrıs Tur', 'company_name' => 'Kıbrıs Tur']);
-        $this->actingAs($this->user)->post('/bloklar', array_merge([
-            'code' => 'chess27', 'name' => 'Satranç Turnuvası', 'type' => 'group', 'status' => 'definite', 'profile_id' => $agent,
+        $payload = array_merge([
+            'code' => 'chess27', 'name' => 'Satranç Turnuvası', 'type' => 'group', 'block_status' => 'TEN', 'profile_id' => $agent,
             'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(2)->format('d.m.Y'), 'cutoff_date' => '',
             'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'), 'source_code_id' => $this->id('pms_source_codes', 'DIR'),
             'rooms' => [$this->id('pms_room_types', 'YMF') => 4, $this->id('pms_room_types', 'ESU') => 0],
-        ], $override))->assertSessionHasNoErrors()->assertRedirect();
+        ], $override);
+        $this->actingAs($this->user)->post('/bloklar', $payload)->assertSessionHasNoErrors()->assertRedirect();
+        $block = Block::where('code', 'CHESS27')->firstOrFail();
+        // Fidelio akışı: blok TEN (tentative pickup) açılır, sonra DEF (definitive) yapılır
+        $this->actingAs($this->user)->put("/bloklar/{$block->id}", ['block_status' => 'DEF'] + $payload)->assertSessionHasNoErrors();
 
-        return Block::where('code', 'CHESS27')->firstOrFail();
+        return $block->fresh();
+    }
+
+    public function test_fidelio_block_status_rules(): void
+    {
+        $block = $this->createBlock();
+        $this->assertSame(['DEF', 'definite', true], [$block->block_status, $block->status, (bool) $block->deducts_inventory]);
+        $payload = ['code' => 'NEW1', 'name' => 'x', 'type' => 'group', 'block_status' => 'DEF', 'profile_id' => $block->profile_id,
+            'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(2)->format('d.m.Y'),
+            'rate_code_id' => $block->rate_code_id, 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id];
+        $this->actingAs($this->user)->post('/bloklar', $payload)->assertSessionHasErrors('block_status');   // DEF ile başlanmaz
+        $this->actingAs($this->user)->post('/bloklar', ['block_status' => 'OFF'] + $payload)->assertSessionHasNoErrors();
+        $offer = Block::where('code', 'NEW1')->firstOrFail();
+        $this->assertSame(['tentative', false], [$offer->status, (bool) $offer->deducts_inventory]);   // teklif müsaitliği etkilemez
+        $this->actingAs($this->user)->post("/bloklar/{$offer->id}/rezervasyonlar", ['room_type_id' => $this->id('pms_room_types', 'YMF'), 'count' => 1])->assertSessionHas('error');
     }
 
     public function test_group_block_pick_up_assign_check_in_and_master_routing(): void
@@ -112,7 +130,7 @@ class BlockScreenTest extends DomainTestCase
     public function test_block_validation_and_dates(): void
     {
         $block = $this->createBlock();
-        $this->actingAs($this->user)->post('/bloklar', ['code' => 'chess27', 'name' => 'x', 'type' => 'group', 'status' => 'definite'])->assertSessionHasErrors(['code', 'profile_id', 'start_date']);
+        $this->actingAs($this->user)->post('/bloklar', ['code' => 'chess27', 'name' => 'x', 'type' => 'group', 'block_status' => 'DEF'])->assertSessionHasErrors(['code', 'profile_id', 'start_date']);
         $this->actingAs($this->user)->get("/bloklar/{$block->id}/duzenle")->assertOk()->assertSee('value="4"', false);
 
         // Rezervasyon blok tarihleri dışına taşınamaz
@@ -139,7 +157,7 @@ class BlockScreenTest extends DomainTestCase
 
         // Gece gece kota: 3. gece 6 oda; başlık yeniden kaydedilince (sayı aynı) korunur
         $this->actingAs($this->user)->put("/bloklar/{$block->id}/kota", ['q' => [$ymf => [$d(2) => 6]]])->assertSessionHas('status', 'Allotment saved (1 nights changed).');
-        $this->actingAs($this->user)->put("/bloklar/{$block->id}", ['code' => 'CHESS27', 'name' => 'Satranç Turnuvası', 'type' => 'group', 'status' => 'definite',
+        $this->actingAs($this->user)->put("/bloklar/{$block->id}", ['code' => 'CHESS27', 'name' => 'Satranç Turnuvası', 'type' => 'group', 'block_status' => 'DEF',
             'profile_id' => $block->profile_id, 'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(4)->format('d.m.Y'), 'release_days' => 2,
             'rate_code_id' => $block->rate_code_id, 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id, 'rooms' => [$ymf => 4]])->assertSessionHasNoErrors();
         $allot = fn (string $date) => (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', $date)->value('allotted');

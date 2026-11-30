@@ -29,14 +29,14 @@ class LostFoundTest extends DomainTestCase
     private function add(string $kind, array $data = []): LostFoundItem
     {
         $this->actingAs($this->user)->post("/kayip-esya/yeni/{$kind}", $data + ['description' => 'Black iPhone 14', 'found_date' => 't', 'found_time' => '10:30',
-            'group_id' => $this->reason('lost_found_group', 'ELEC')])->assertRedirect('/kayip-esya')->assertSessionHasNoErrors();
+            'group_id' => $this->reason('lost_found_group', 'WAT')])->assertRedirect('/kayip-esya')->assertSessionHasNoErrors();
 
         return LostFoundItem::where('kind', $kind)->latest('id')->firstOrFail();
     }
 
     public function test_screen_and_new_lost_and_found_items(): void
     {
-        $this->actingAs($this->user)->get('/kayip-esya')->assertOk()->assertSee('Lost Items')->assertSee('Found Items')->assertSee('Include matched')->assertSee('Elektronik / Electronics');
+        $this->actingAs($this->user)->get('/kayip-esya')->assertOk()->assertSee('Lost Items')->assertSee('Found Items')->assertSee('Include matched')->assertSee('Watch');
 
         $lost = $this->add('lost', ['person_name' => 'Mark Johnson', 'contact' => '+44 7700 900000', 'room' => '1102']);
         $found = $this->add('found', ['public_place_id' => $this->reason('public_place', 'CASINO'), 'location' => 'Table 4', 'storage_location' => 'Safe 2']);
@@ -50,7 +50,7 @@ class LostFoundTest extends DomainTestCase
         $this->assertStringContainsString('Table 4', $html);
         $this->actingAs($this->user)->get('/kayip-esya?l_item=iphone')->assertSee('L000001');
         $this->actingAs($this->user)->get('/kayip-esya?l_item=wallet')->assertDontSee('L000001');
-        $this->actingAs($this->user)->get("/kayip-esya/{$lost->id}")->assertOk()->assertSee('Mark Johnson')->assertSee('Reported');
+        $this->actingAs($this->user)->get("/kayip-esya/{$lost->id}")->assertOk()->assertSee('Mark Johnson')->assertSee('Reported')->assertSee('data-keep-until', false);
 
         $this->actingAs($this->user)->post('/kayip-esya/yeni/lost', ['description' => '', 'found_date' => 't'])->assertSessionHasErrors('description');
         $this->actingAs($this->user)->post('/kayip-esya/yeni/lost', ['description' => 'x', 'found_date' => 't', 'room' => '9999'])->assertSessionHasErrors('room');
@@ -75,6 +75,11 @@ class LostFoundTest extends DomainTestCase
 
         $this->actingAs($this->user)->put("/kayip-esya/{$lost->id}", ['description' => 'x', 'found_date' => 't'])->assertSessionHas('error');   // kapanmış düzenlenmez
         $this->actingAs($this->user)->post("/kayip-esya/{$lost->id}/not", ['note' => 'Guest called to thank'])->assertSessionHas('status');
+        $tel = DB::table('pms_lost_found_categories')->where('code', 'TEL')->value('id');
+        $this->actingAs($this->user)->post("/kayip-esya/{$lost->id}/not", ['category_id' => $tel])->assertSessionHas('status');   // Fidelio Action Category, notsuz
+        $this->assertSame((int) $tel, (int) DB::table('pms_lost_found_actions')->where('lost_found_id', $lost->id)->orderByDesc('id')->value('category_id'));
+        $this->actingAs($this->user)->get("/kayip-esya/{$lost->id}")->assertOk()->assertSee('TEL Guest informed by Telephone');
+        DB::table('pms_lost_found_actions')->where('lost_found_id', $lost->id)->orderByDesc('id')->limit(1)->delete();
         $this->assertSame(['reported', 'matched', 'returned', 'note'], DB::table('pms_lost_found_actions')->where('lost_found_id', $lost->id)->orderBy('id')->pluck('action')->all());
     }
 

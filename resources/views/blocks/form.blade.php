@@ -18,7 +18,8 @@
             <div><label class="field-label" for="type">{{ __('pms.common.type') }}</label>
                 <select id="type" name="type" class="input">@foreach (\App\Domain\Reservations\Services\BlockService::TYPES as $t)<option value="{{ $t }}" @selected($v('type') === $t)>{{ __('pms.block.types.'.$t) }}</option>@endforeach</select></div>
             <div><label class="field-label" for="status">{{ __('pms.res.status') }}</label>
-                <select id="status" name="status" class="input">@foreach (\App\Domain\Reservations\Services\BlockService::STATUSES as $s)<option value="{{ $s }}" @selected($v('status') === $s)>{{ __('pms.block.statuses.'.$s) }}</option>@endforeach</select></div>
+                <select id="status" name="block_status" class="input @error('block_status') input-error @enderror">
+                    @foreach ($blockStatuses as $s)<option value="{{ $s->code }}" @selected($v('block_status') === $s->code) @disabled(! $block->exists && ! $s->can_start)>{{ $s->code }} {{ $s->name }}</option>@endforeach</select></div>
             <div class="col-span-2"><label class="field-label" for="profile_id">{{ __('pms.block.agent') }} *</label>
                 <select id="profile_id" name="profile_id" class="input @error('profile_id') input-error @enderror" required><option value=""></option>
                     @foreach ($firms as $f)<option value="{{ $f->id }}" @selected($sel('profile_id', $f->id))>{{ $f->display_name }} · {{ \App\Domain\Profiles\Services\ProfileService::typeName($f->type) }}</option>@endforeach</select></div>

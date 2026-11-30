@@ -41,6 +41,7 @@ class GuestRequestController extends Controller
 
         return view('front-office.requests', [
             'rows' => $rows, 'tab' => $tab, 'department' => $department, 'selected' => (int) session('selected', 0),
+            'traceTypes' => DB::table('pms_trace_types')->where('property_id', $p->id)->where('is_active', true)->orderBy('sort')->get(),
             'counts' => ['open' => DB::table('pms_traces as t')->where('t.property_id', $p->id)->whereIn('t.status', ['open', 'in_progress'])->count(),
                 'overdue' => $this->requests->overdueCount($p->id)],
             'defaultDue' => $now->copy()->addMinutes(30),
