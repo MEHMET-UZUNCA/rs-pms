@@ -723,4 +723,9 @@ Müller, Anna
 
     'quickres' => ['available' => 'Free', 'average' => 'Avg. / night', 'total' => 'Stay total', 'book' => 'Reservation', 'too_many' => 'too many persons',
         'hint' => 'Free = the lowest number of free rooms over the stay. Prices come from the rate code (persons and children included). Reservation opens the card filled in; enter the guest and save.'],
+
+    'share' => ['title' => 'Share', 'partner' => 'Share with reservation', 'add' => 'Share', 'remove' => 'Leave share', 'remove_confirm' => 'Remove this reservation from the shared room?',
+        'done' => 'The room is shared with reservation :no.', 'removed' => 'The reservation left the shared room.', 'not_found' => 'Reservation :no not found.',
+        'err_status' => 'Reservation :no is closed and cannot share a room.', 'err_self' => 'Choose another reservation.', 'err_dates' => 'The stays do not overlap.',
+        'err_both_in_house' => 'Both guests are in house in this room; move one guest to another room first.'],
 ];

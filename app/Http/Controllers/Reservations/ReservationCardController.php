@@ -200,6 +200,36 @@ class ReservationCardController extends Controller
         return $profile->id;
     }
 
+    /** Paylaşımlı oda: onay numarasıyla girilen rezervasyonla aynı odayı paylaş. */
+    public function share(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
+    {
+        $this->authorizeProperty($reservation);
+        $no = trim((string) $request->validate(['partner' => ['required', 'string', 'max:30']], [], ['partner' => __('pms.res.conf_no')])['partner']);
+        $partner = Reservation::query()->where('property_id', $reservation->property_id)->where('confirmation_number', $no)->first();
+        if (! $partner) {
+            return back()->with('error', __('pms.share.not_found', ['no' => $no]));
+        }
+        try {
+            $service->share($reservation, $partner, $request->user()->id);
+        } catch (ReservationException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.share.done', ['no' => $partner->confirmation_number]));
+    }
+
+    public function unshare(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
+    {
+        $this->authorizeProperty($reservation);
+        try {
+            $service->unshare($reservation, $request->user()->id);
+        } catch (ReservationException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.share.removed'));
+    }
+
     private function card(Reservation $reservation): View
     {
         $p = app(Property::class)->id;
@@ -229,6 +259,9 @@ class ReservationCardController extends Controller
                     $reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString(),
                     app(ReservationExtrasService::class)->features($reservation), $reservation->id) : collect(),
             'card' => $reservation->payment_token_id ? DB::table('pms_payment_tokens')->where('id', $reservation->payment_token_id)->first(['brand', 'last4', 'expiry_month', 'expiry_year', 'holder_name']) : null,
+            'sharePartners' => $reservation->exists && $reservation->share_group_id ? DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
+                ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
+                ->get(['r.id', 'r.confirmation_number', 'r.status', 'g.display_name']) : collect(),
             'deposits' => $reservation->exists ? DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->orderBy('due_date')->get() : collect(),
             'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('sort')->pluck('code'),
             'items' => DB::table('pms_items')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name', 'quantity_total', 'price']),

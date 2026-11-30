@@ -44,9 +44,10 @@ class AvailabilityService
             ->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
             ->join('pms_reservation_types as t', 't.id', '=', 'r.reservation_type_id')
             ->where('n.room_type_id', $typeId)->where('n.stay_date', $date)
-            ->whereIn('r.status', $statuses)->where('t.deducts_inventory', $deducts)->count();
-        $soldDefinite = $sold(self::DEFINITE, true);
-        $soldTentative = $sold(self::TENTATIVE, true) + $sold(array_merge(self::DEFINITE, self::TENTATIVE), false);
+            ->whereIn('r.status', $statuses)->where('t.deducts_inventory', $deducts)
+            ->selectRaw('COUNT(DISTINCT CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END) AS c')->value('c');   // paylaşımlı oda tek oda
+        $soldDefinite = (int) $sold(self::DEFINITE, true);
+        $soldTentative = (int) $sold(self::TENTATIVE, true) + (int) $sold(array_merge(self::DEFINITE, self::TENTATIVE), false);
 
         $blocks = DB::table('pms_block_inventory as bi')->join('pms_blocks as b', 'b.id', '=', 'bi.block_id')
             ->where('bi.room_type_id', $typeId)->where('bi.date', $date)->whereNull('b.deleted_at')->where('b.status', '<>', 'cancelled')

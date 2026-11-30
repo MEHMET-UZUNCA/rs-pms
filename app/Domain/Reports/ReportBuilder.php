@@ -15,6 +15,14 @@ use Illuminate\Support\Facades\DB;
  */
 class ReportBuilder
 {
+    /**
+     * Gece satırı odayı sayıyor mu: paylaşımlı odada (share) grubun yalnız en küçük numaralı rezervasyonu sayılır; diğerleri 0.
+     * Kişi ve gelir bütün satırlardan toplanır.
+     */
+    private const PRIMARY = "(CASE WHEN r.share_group_id IS NULL OR NOT EXISTS (SELECT 1 FROM pms_reservation_nights n2 JOIN pms_reservations r2 ON r2.id = n2.reservation_id
+        WHERE r2.share_group_id = r.share_group_id AND r2.id < r.id AND n2.stay_date = n.stay_date AND n2.status <> 'cancelled'
+        AND r2.status IN ('confirmed', 'in_house', 'checked_out', 'tentative')) THEN 1 ELSE 0 END)";
+
     /** Müsaitlikten düşen (kesin) rezervasyon durumları. */
     private const SOLD = ['confirmed', 'in_house', 'checked_out'];
 
@@ -180,7 +188,7 @@ class ReportBuilder
         $nights = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
             ->where('r.property_id', $this->property->id)->whereBetween('n.stay_date', [$from, $to])->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)
             ->whereIn('r.status', array_merge(self::SOLD, ['tentative']))->groupBy('n.stay_date')
-            ->selectRaw("n.stay_date, SUM(CASE WHEN r.status = 'tentative' THEN 0 ELSE 1 END) AS sold, SUM(CASE WHEN r.status = 'tentative' THEN 1 ELSE 0 END) AS tentative,
+            ->selectRaw("n.stay_date, SUM(CASE WHEN r.status = 'tentative' THEN 0 ELSE ".self::PRIMARY." END) AS sold, SUM(CASE WHEN r.status = 'tentative' THEN ".self::PRIMARY." ELSE 0 END) AS tentative,
                 SUM(CASE WHEN r.status = 'tentative' THEN 0 ELSE n.adults + n.children END) AS persons, SUM(CASE WHEN r.status = 'tentative' THEN 0 ELSE n.amount END) AS revenue")
             ->get()->keyBy(fn ($r) => substr((string) $r->stay_date, 0, 10));
         $moves = fn (string $column) => DB::table('pms_reservations')->where('property_id', $this->property->id)->whereBetween($column, [$from, $to])
@@ -238,7 +246,7 @@ class ReportBuilder
             ->sum(fn ($o) => max(0, CarbonImmutable::parse(max((string) $o->date_from, $from->toDateString()))->diffInDays(CarbonImmutable::parse(min(substr((string) $o->date_to, 0, 10), $to->toDateString()))) + 1));
         $sold = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('r.property_id', $this->property->id)
             ->whereBetween('n.stay_date', [$from->toDateString(), $to->toDateString()])->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)
-            ->whereIn('r.status', self::SOLD)->selectRaw('COUNT(*) AS c, SUM(n.adults + n.children) AS p')->first();
+            ->whereIn('r.status', self::SOLD)->selectRaw('SUM('.self::PRIMARY.') AS c, SUM(n.adults + n.children) AS p')->first();
         $revenue = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('p.property_id', $this->property->id)
             ->whereBetween('p.business_date', [$from->toDateString(), $to->toDateString()])->where('t.type', 'revenue')
             ->selectRaw("SUM(CASE WHEN t.revenue_bucket = 'room' THEN p.net_amount ELSE 0 END) AS room,
@@ -384,7 +392,7 @@ class ReportBuilder
         $bd = $this->property->current_business_date->toDateString();
         $rooms = (int) DB::table('pms_rooms')->where('property_id', $this->property->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->count();
         $sold = $this->nights()->where('r.is_day_use', false)->whereIn('r.status', self::SOLD)->groupBy('n.stay_date')
-            ->selectRaw('n.stay_date AS d, COUNT(*) AS c, SUM(n.adults + n.children) AS p, SUM(n.amount) AS amt')->get()->keyBy(fn ($r) => substr((string) $r->d, 0, 10));
+            ->selectRaw('n.stay_date AS d, SUM('.self::PRIMARY.') AS c, SUM(n.adults + n.children) AS p, SUM(n.amount) AS amt')->get()->keyBy(fn ($r) => substr((string) $r->d, 0, 10));
         $posted = $this->postings()->where('t.type', 'revenue')->where('t.revenue_bucket', 'room')->groupBy('p.business_date')
             ->selectRaw('p.business_date AS d, SUM(p.net_amount) AS net')->pluck('net', 'd')->mapWithKeys(fn ($v, $d) => [substr((string) $d, 0, 10) => (float) $v]);
         $rows = collect(CarbonPeriod::create($from, $to))->map(function ($day) use ($rooms, $sold, $posted, $bd) {
@@ -431,8 +439,8 @@ class ReportBuilder
     private function forecastSegment(): array
     {
         $data = $this->nights()->where('r.is_day_use', false)->whereIn('r.status', self::SOLD)->groupBy('n.stay_date')
-            ->selectRaw('n.stay_date AS d, SUM(CASE WHEN r.block_id IS NULL THEN 1 ELSE 0 END) AS ind, SUM(CASE WHEN r.block_id IS NULL THEN n.amount ELSE 0 END) AS ind_amt,
-                SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE 1 END) AS grp, SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE n.amount END) AS grp_amt')
+            ->selectRaw('n.stay_date AS d, SUM(CASE WHEN r.block_id IS NULL THEN '.self::PRIMARY.' ELSE 0 END) AS ind, SUM(CASE WHEN r.block_id IS NULL THEN n.amount ELSE 0 END) AS ind_amt,
+                SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE '.self::PRIMARY.' END) AS grp, SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE n.amount END) AS grp_amt')
             ->get()->keyBy(fn ($r) => substr((string) $r->d, 0, 10));
         $rows = collect(CarbonPeriod::create($this->f['from'], $this->f['to']))->map(function ($day) use ($data) {
             $x = $data[$day->toDateString()] ?? null;

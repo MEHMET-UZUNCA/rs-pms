@@ -109,6 +109,8 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/profiller', [ReservationCardController::class, 'profiles'])->name('profiles');
             Route::get('/{reservation}', [ReservationCardController::class, 'edit'])->whereNumber('reservation')->name('edit');
             Route::put('/{reservation}', [ReservationCardController::class, 'update'])->whereNumber('reservation')->name('update');
+            Route::post('/{reservation}/paylas', [ReservationCardController::class, 'share'])->whereNumber('reservation')->name('share');
+            Route::delete('/{reservation}/paylas', [ReservationCardController::class, 'unshare'])->whereNumber('reservation')->name('unshare');
         });
         Route::get('/{reservation}/ozet', [NavigatorController::class, 'summary'])->name('summary');
         Route::get('/{reservation}/onay-mektubu', [ConfirmationLetterController::class, 'show'])->name('letter');

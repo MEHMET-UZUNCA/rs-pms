@@ -133,6 +133,19 @@
                 @unless ($new)
                     <div class="col-span-2 text-[13px]"><span class="text-muted">{{ __('pms.card.nights_total') }}:</span> <b>{{ $money($r->total_room_amount) }} {{ $r->currency_code }}</b>
                         · <span class="text-muted">{{ __('pms.common.balance') }}:</span> <b>{{ $money($r->folios->sum('balance')) }}</b></div>
+                    <div class="col-span-2 flex flex-wrap items-center gap-2 text-[13px]" data-share>
+                        <span class="text-muted">{{ __('pms.share.title') }}:</span>
+                        @forelse ($sharePartners as $sp)
+                            <a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $sp->id) }}">{{ $sp->confirmation_number }} {{ $sp->display_name }}</a>
+                        @empty<span class="text-muted">—</span>@endforelse
+                        @can('permission', 'reservations.edit')
+                            @if (! in_array($r->status, ['cancelled', 'no_show', 'checked_out'], true))
+                                <input name="partner" form="share-form" class="input w-28 !h-7" placeholder="{{ __('pms.res.conf_no') }}" aria-label="{{ __('pms.share.partner') }}">
+                                <button form="share-form" class="btn !h-7">{{ __('pms.share.add') }}</button>
+                                @if ($sharePartners->isNotEmpty())<button form="unshare-form" class="btn !h-7">{{ __('pms.share.remove') }}</button>@endif
+                            @endif
+                        @endcan
+                    </div>
                 @endunless
             </fieldset>
         </section>
@@ -420,4 +433,8 @@
         <form method="POST" action="{{ route('reservations.fixed-charges.destroy', [$r, $fc->id]) }}" id="fc-del-{{ $fc->id }}" hidden data-confirm="{{ __('pms.fixed.confirm_delete') }}">@csrf @method('DELETE')</form>
     @endforeach
 @endunless
+@if ($r->exists)
+    <form method="POST" action="{{ route('reservations.share', $r) }}" id="share-form" hidden>@csrf</form>
+    <form method="POST" action="{{ route('reservations.unshare', $r) }}" id="unshare-form" hidden data-confirm="{{ __('pms.share.remove_confirm') }}">@csrf @method('DELETE')</form>
+@endif
 @endsection

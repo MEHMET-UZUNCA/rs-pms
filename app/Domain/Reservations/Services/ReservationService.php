@@ -242,7 +242,9 @@ class ReservationService
             }
             $reservation->update(['status' => 'confirmed', 'checked_in_at' => null, 'checked_in_by' => null, 'check_in_business_date' => null, 'updated_by' => $userId]);
             if ($reservation->room_id) {
-                Room::query()->whereKey($reservation->room_id)->where('current_reservation_id', $reservation->id)->update(['fo_status' => 'vacant', 'current_reservation_id' => null]);
+                $partner = $this->sharePartnerInRoom($reservation);
+                Room::query()->whereKey($reservation->room_id)->where('current_reservation_id', $reservation->id)
+                    ->update($partner ? ['current_reservation_id' => $partner->id] : ['fo_status' => 'vacant', 'current_reservation_id' => null]);
             }
             $this->log($reservation, 'in_house', 'confirmed', $userId);
 
@@ -264,7 +266,9 @@ class ReservationService
 
             $clash = ReservationNight::query()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
                 ->whereBetween('stay_date', [$from, CarbonImmutable::parse($to)->subDay()->toDateString()])
-                ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative']))->exists();
+                ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
+                    ->when($reservation->share_group_id, fn ($w) => $w->where(fn ($x) => $x->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id))))
+                ->exists();   // paylaşımlı odada (share) aynı gruptakiler çakışma sayılmaz
             if ($clash) {
                 throw new ReservationException(__('pms.err.room_taken', ['room' => $room->number]));
             }
@@ -305,7 +309,9 @@ class ReservationService
                 throw new ReservationException(__('pms.err.checkin_room'));
             }
             $room = Room::query()->whereKey($reservation->room_id)->lockForUpdate()->firstOrFail();
-            if ($room->fo_status === 'occupied' && (int) $room->current_reservation_id !== (int) $reservation->id) {
+            $partnerInRoom = $reservation->share_group_id && $room->current_reservation_id
+                && Reservation::query()->whereKey($room->current_reservation_id)->where('share_group_id', $reservation->share_group_id)->where('status', 'in_house')->exists();
+            if ($room->fo_status === 'occupied' && (int) $room->current_reservation_id !== (int) $reservation->id && ! $partnerInRoom) {
                 throw new ReservationException(__('pms.err.room_occupied', ['room' => $room->number]));
             }
             if (in_array($room->hk_status, ['dirty', 'pickup'], true) && ReservationOptions::get($reservation->property_id)['dirty_room_check_in'] === 'block') {
@@ -313,7 +319,7 @@ class ReservationService
             }
 
             $reservation->update(['status' => 'in_house', 'checked_in_at' => now(), 'checked_in_by' => $userId, 'check_in_business_date' => $today->toDateString(), 'queued_at' => null]);
-            $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $reservation->id]
+            $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $partnerInRoom ? $room->current_reservation_id : $reservation->id]
                 + (($status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_in')) ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
             if (! $reservation->folios()->where('window', 1)->exists()) {
                 Folio::create([
@@ -347,9 +353,14 @@ class ReservationService
             $reservation->folios()->where('status', 'open')->update(['status' => 'closed', 'closed_business_date' => $today, 'closed_by' => $userId]);
             $reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', $today)->update(['status' => 'cancelled']); // erken çıkış
             if ($reservation->room_id) {
-                $status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_out');
-                Room::query()->whereKey($reservation->room_id)->update(['fo_status' => 'vacant', 'current_reservation_id' => null]
-                    + ($status ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
+                $partner = $this->sharePartnerInRoom($reservation);
+                if ($partner) {   // paylaşımlı oda: diğer misafir içeride, oda dolu kalır
+                    Room::query()->whereKey($reservation->room_id)->update(['current_reservation_id' => $partner->id]);
+                } else {
+                    $status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_out');
+                    Room::query()->whereKey($reservation->room_id)->update(['fo_status' => 'vacant', 'current_reservation_id' => null]
+                        + ($status ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
+                }
             }
             $this->log($reservation, 'in_house', 'checked_out', $userId);
             $this->refreshAvailability($reservation, CarbonImmutable::parse($today), $oldDeparture);
@@ -408,6 +419,77 @@ class ReservationService
     private function refreshAvailability(Reservation $reservation, $from, $to): void
     {
         $this->availability->rebuild($reservation->property_id, CarbonImmutable::parse($from), CarbonImmutable::parse($to), (int) $reservation->room_type_id);
+    }
+
+    /**
+     * Paylaşımlı oda (Fidelio Share): iki rezervasyon aynı odada kalır. Tarihleri çakışmalı ve ikisi de açık (beklenen / içeride) olmalı.
+     * Ortak share_group_id alırlar; birinin odası varsa diğerine de o oda atanır. Fiyatlar değişmez (genellikle biri 0 fiyatla girilir).
+     * Müsaitlik ve doluluk raporlarında grup tek oda sayılır.
+     */
+    public function share(Reservation $reservation, Reservation $partner, ?int $userId = null): void
+    {
+        DB::transaction(function () use ($reservation, $partner, $userId) {
+            foreach ([$reservation, $partner] as $r) {
+                if (! in_array($r->status, ['confirmed', 'tentative', 'waitlist', 'in_house'], true)) {
+                    throw new ReservationException(__('pms.share.err_status', ['no' => $r->confirmation_number]));
+                }
+            }
+            if ((int) $reservation->id === (int) $partner->id || (int) $reservation->property_id !== (int) $partner->property_id) {
+                throw new ReservationException(__('pms.share.err_self'));
+            }
+            if ($reservation->arrival_date->gte($partner->departure_date) || $partner->arrival_date->gte($reservation->departure_date)) {
+                throw new ReservationException(__('pms.share.err_dates'));
+            }
+            $group = $reservation->share_group_id ?: ($partner->share_group_id ?: min($reservation->id, $partner->id));
+            $members = Reservation::query()->whereIn('share_group_id', array_filter([$reservation->share_group_id, $partner->share_group_id]))->pluck('id')
+                ->push($reservation->id, $partner->id)->unique();
+            Reservation::query()->whereIn('id', $members)->update(['share_group_id' => $group, 'updated_by' => $userId]);
+
+            // Oda: odası olanın odası diğerine de atanır (paylaşım grubu çakışma sayılmaz)
+            $withRoom = $reservation->fresh()->room_id ? $reservation->fresh() : ($partner->fresh()->room_id ? $partner->fresh() : null);
+            if ($withRoom) {
+                foreach (Reservation::query()->whereIn('id', $members)->where('id', '<>', $withRoom->id)->get() as $m) {
+                    if ((int) $m->room_id !== (int) $withRoom->room_id && $m->status !== 'in_house') {
+                        $this->assignRoom($m, Room::query()->findOrFail($withRoom->room_id), $userId);
+                    }
+                }
+            }
+            foreach (Reservation::query()->whereIn('id', $members)->get() as $m) {
+                $this->refreshAvailability($m, $m->arrival_date->toImmutable(), $m->departure_date->toImmutable());
+            }
+        });
+    }
+
+    /** Paylaşımdan çıkar. İçeride değilse oda ataması kaldırılır (oda diğer misafirde kalır); grupta tek kişi kalırsa grup çözülür. */
+    public function unshare(Reservation $reservation, ?int $userId = null): void
+    {
+        DB::transaction(function () use ($reservation, $userId) {
+            $group = $reservation->share_group_id;
+            if (! $group) {
+                return;
+            }
+            $others = Reservation::query()->where('share_group_id', $group)->where('id', '<>', $reservation->id);
+            if ($reservation->status === 'in_house' && (clone $others)->where('status', 'in_house')->where('room_id', $reservation->room_id)->exists()) {
+                throw new ReservationException(__('pms.share.err_both_in_house'));
+            }
+            $values = ['share_group_id' => null, 'updated_by' => $userId];
+            if ($reservation->status !== 'in_house' && $reservation->room_id && (clone $others)->where('room_id', $reservation->room_id)->exists()) {
+                $values += ['room_id' => null];
+                $reservation->nightRows()->update(['room_id' => null]);
+            }
+            $reservation->update($values);
+            if ((clone $others)->count() === 1) {
+                $others->update(['share_group_id' => null]);
+            }
+            $this->refreshAvailability($reservation, $reservation->arrival_date->toImmutable(), $reservation->departure_date->toImmutable());
+        });
+    }
+
+    /** Aynı odada içeride kalan paylaşım ortağı (yoksa null). */
+    private function sharePartnerInRoom(Reservation $reservation): ?Reservation
+    {
+        return $reservation->share_group_id ? Reservation::query()->where('share_group_id', $reservation->share_group_id)->where('id', '<>', $reservation->id)
+            ->where('room_id', $reservation->room_id)->where('status', 'in_house')->first() : null;
     }
 
     private function log(Reservation $reservation, ?string $from, string $to, ?int $userId, ?int $reasonCodeId = null): void
