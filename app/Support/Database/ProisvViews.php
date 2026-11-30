@@ -3,6 +3,7 @@
 namespace App\Support\Database;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Fidelio Suite8 PROISV şemasındaki 13 view'ın RS PMS karşılıkları: aynı ad, aynı kolon adları ve sırası,
@@ -13,9 +14,13 @@ class ProisvViews
 {
     private string $driver;
 
+    /** Kullanıcı tablosu: eski geçişler sırasında henüz "users", yeniden adlandırmadan sonra "pms_users". */
+    private string $users;
+
     public function __construct()
     {
         $this->driver = DB::getDriverName();
+        $this->users = Schema::hasTable('pms_users') ? 'pms_users' : 'users';
     }
 
     /** @return array<string,string> view adı => SELECT */
@@ -317,8 +322,8 @@ class ProisvViews
         LEFT JOIN pms_countries nat ON nat.code = g.nationality_code
         ".$this->primaryAddressJoin('ad', 'g.id').'
         LEFT JOIN pms_countries adc ON adc.code = ad.country_code
-        LEFT JOIN users cu ON cu.id = r.created_by
-        LEFT JOIN users uu ON uu.id = r.updated_by';
+        LEFT JOIN '.$this->users.' cu ON cu.id = r.created_by
+        LEFT JOIN '.$this->users.' uu ON uu.id = r.updated_by';
     }
 
     private function reservationRevenue(): string
@@ -411,7 +416,7 @@ class ProisvViews
         LEFT JOIN pms_countries nat ON nat.code = g.nationality_code
         ".$this->primaryAddressJoin('ad', 'g.id').'
         LEFT JOIN pms_countries adc ON adc.code = ad.country_code
-        LEFT JOIN users cu ON cu.id = r.created_by';
+        LEFT JOIN '.$this->users.' cu ON cu.id = r.created_by';
     }
 
     private function profileInfo(): string
@@ -446,7 +451,7 @@ class ProisvViews
         LEFT JOIN pms_profiles pc ON pc.id = p.primary_contact_profile_id
         LEFT JOIN pms_profiles mp ON mp.id = p.merged_into_id
         LEFT JOIN pms_profile_identities idn ON idn.id = (SELECT i.id FROM pms_profile_identities i WHERE i.profile_id = p.id ORDER BY i.id DESC LIMIT 1)
-        LEFT JOIN users uu ON uu.id = p.updated_by
+        LEFT JOIN '.$this->users.' uu ON uu.id = p.updated_by
         WHERE p.deleted_at IS NULL';
     }
 

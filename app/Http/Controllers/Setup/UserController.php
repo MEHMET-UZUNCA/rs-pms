@@ -27,7 +27,7 @@ class UserController extends Controller
         $search = trim((string) $request->query('q', ''));
         $showInactive = $request->boolean('pasif');
 
-        $users = DB::table('users as u')
+        $users = DB::table('pms_users as u')
             ->join('pms_user_properties as up', fn ($j) => $j->on('up.user_id', '=', 'u.id')->where('up.property_id', $property->id))
             ->join('pms_roles as r', 'r.id', '=', 'up.role_id')
             ->when(! $showInactive, fn ($q) => $q->where('u.is_active', true))
@@ -78,9 +78,9 @@ class UserController extends Controller
         $property = app(Property::class);
         $request->merge(['username' => mb_strtoupper(trim((string) $request->input('username')))]);
         $data = $request->validate([
-            'username' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('users', 'username')->ignore($user?->id)],
+            'username' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('pms_users', 'username')->ignore($user?->id)],
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['nullable', 'email', 'max:150', Rule::unique('users', 'email')->ignore($user?->id)],
+            'email' => ['nullable', 'email', 'max:150', Rule::unique('pms_users', 'email')->ignore($user?->id)],
             'initials' => ['nullable', 'string', 'max:5'],
             'title' => ['nullable', 'string', 'max:60'],
             'locale' => ['required', Rule::in(array_keys(config('app.locales')))],

@@ -18,7 +18,7 @@ class StageOneSchemaTest extends TestCase
 
     /** Tablo => tasarımda zorunlu kolonlar */
     private const TABLES = [
-        'users' => ['id', 'name', 'email', 'password', 'phone', 'locale', 'is_active', 'last_login_at', 'rsone_user_id'],
+        'pms_users' => ['id', 'name', 'email', 'password', 'phone', 'locale', 'is_active', 'last_login_at', 'rsone_user_id'],
         // A. Çekirdek
         'pms_currencies' => ['code', 'short_code', 'name', 'decimals', 'is_active', 'sort', 'rate_period', 'legacy_id'],
         'pms_countries' => ['code', 'iso3', 'fidelio_code', 'name_tr', 'name_en', 'nationality_tr', 'kbs_code', 'phone_prefix', 'legacy_id'],

@@ -28,7 +28,7 @@ class RoomMoveController extends Controller
             'rows' => DB::table('pms_reservation_room_moves as m')->join('pms_reservations as r', 'r.id', '=', 'm.reservation_id')
                 ->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')->leftJoin('pms_rooms as a', 'a.id', '=', 'm.from_room_id')
                 ->leftJoin('pms_room_types as at', 'at.id', '=', 'a.room_type_id')->join('pms_rooms as b', 'b.id', '=', 'm.to_room_id')
-                ->leftJoin('pms_room_types as bt', 'bt.id', '=', 'b.room_type_id')->leftJoin('users as u', 'u.id', '=', 'm.user_id')
+                ->leftJoin('pms_room_types as bt', 'bt.id', '=', 'b.room_type_id')->leftJoin('pms_users as u', 'u.id', '=', 'm.user_id')
                 ->where('r.property_id', $p->id)->whereBetween('m.business_date', [$from->toDateString(), $to->toDateString()])
                 ->orderByDesc('m.id')->limit(500)
                 ->get(['m.id', 'm.business_date', 'm.created_at', 'm.reason_code_id', 'r.id as reservation_id', 'r.confirmation_number', 'r.status', 'g.display_name',

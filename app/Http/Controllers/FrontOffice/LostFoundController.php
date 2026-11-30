@@ -62,7 +62,7 @@ class LostFoundController extends Controller
         $this->own($item);
 
         return view('front-office.lost-found._detail', ['item' => $item->load(['room:id,number', 'match:id,number,description']),
-            'actions' => DB::table('pms_lost_found_actions as a')->leftJoin('users as u', 'u.id', '=', 'a.user_id')->where('a.lost_found_id', $item->id)
+            'actions' => DB::table('pms_lost_found_actions as a')->leftJoin('pms_users as u', 'u.id', '=', 'a.user_id')->where('a.lost_found_id', $item->id)
                 ->orderByDesc('a.id')->get(['a.action', 'a.note', 'a.created_at', 'u.username'])] + $this->lookups());
     }
 

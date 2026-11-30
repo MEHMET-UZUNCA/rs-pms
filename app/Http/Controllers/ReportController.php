@@ -75,7 +75,7 @@ class ReportController extends Controller
             'key' => $report ? $key : null, 'report' => $report, 'filters' => $filters, 'result' => $result, 'archive' => $archive,
             'archiveDates' => DB::table('pms_night_audit_runs')->where('property_id', $p->id)->where('status', 'completed')->orderByDesc('business_date')->limit(14)->pluck('business_date'),
             'roomTypes' => DB::table('pms_room_types')->where('property_id', $p->id)->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name']),
-            'users' => DB::table('users')->orderBy('username')->get(['id', 'username']),
+            'users' => DB::table('pms_users')->orderBy('username')->get(['id', 'username']),
             'base' => $p->base_currency,
         ]);
     }

@@ -14,15 +14,15 @@ class UserPreferences
         if (! $user) {
             return $default;
         }
-        $all = json_decode((string) DB::table('users')->where('id', $user->id)->value('preferences'), true) ?: [];
+        $all = json_decode((string) DB::table('pms_users')->where('id', $user->id)->value('preferences'), true) ?: [];
 
         return Arr::get($all, $key, $default);
     }
 
     public static function set(User $user, string $key, mixed $value): void
     {
-        $all = json_decode((string) DB::table('users')->where('id', $user->id)->value('preferences'), true) ?: [];
+        $all = json_decode((string) DB::table('pms_users')->where('id', $user->id)->value('preferences'), true) ?: [];
         $value === null ? Arr::forget($all, $key) : Arr::set($all, $key, $value);
-        DB::table('users')->where('id', $user->id)->update(['preferences' => json_encode($all, JSON_UNESCAPED_UNICODE)]);
+        DB::table('pms_users')->where('id', $user->id)->update(['preferences' => json_encode($all, JSON_UNESCAPED_UNICODE)]);
     }
 }

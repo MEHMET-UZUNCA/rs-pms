@@ -23,7 +23,7 @@ class NightAuditController extends Controller
     public function index(): View
     {
         $property = app(Property::class);
-        $runs = DB::table('pms_night_audit_runs as r')->leftJoin('users as u', 'u.id', '=', 'r.run_by')
+        $runs = DB::table('pms_night_audit_runs as r')->leftJoin('pms_users as u', 'u.id', '=', 'r.run_by')
             ->where('r.property_id', $property->id)->orderByDesc('r.business_date')->limit(10)
             ->get(['r.id', 'r.business_date', 'r.status', 'r.started_at', 'r.finished_at', 'r.exceptions_count', 'r.current_step', 'u.username']);
         $last = $runs->firstWhere('status', 'completed');

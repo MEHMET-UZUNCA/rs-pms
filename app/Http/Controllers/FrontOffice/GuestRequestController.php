@@ -29,7 +29,7 @@ class GuestRequestController extends Controller
         $overdue = fn ($q) => $q->whereIn('t.status', ['open', 'in_progress'])->where(fn ($w) => $w->where('t.trace_date', '<', $now->toDateString())
             ->orWhere(fn ($x) => $x->where('t.trace_date', $now->toDateString())->where('t.trace_time', '<', $now->format('H:i:s'))));
 
-        $rows = DB::table('pms_traces as t')->leftJoin('pms_rooms as r', 'r.id', '=', 't.room_id')->leftJoin('users as u', 'u.id', '=', 't.created_by')
+        $rows = DB::table('pms_traces as t')->leftJoin('pms_rooms as r', 'r.id', '=', 't.room_id')->leftJoin('pms_users as u', 'u.id', '=', 't.created_by')
             ->where('t.property_id', $p->id)->whereNotNull('t.status')
             ->when($department, fn ($q) => $q->where('t.department', $department))
             ->when($tab === 'open', fn ($q) => $q->whereIn('t.status', ['open', 'in_progress']))
@@ -53,7 +53,7 @@ class GuestRequestController extends Controller
 
         return view('front-office._request', [
             'trace' => $row, 'room' => $row->room_id ? DB::table('pms_rooms')->where('id', $row->room_id)->value('number') : null,
-            'logs' => DB::table('pms_trace_logs as l')->leftJoin('users as u', 'u.id', '=', 'l.user_id')->where('l.trace_id', $row->id)->orderBy('l.id')->get(['l.*', 'u.username']),
+            'logs' => DB::table('pms_trace_logs as l')->leftJoin('pms_users as u', 'u.id', '=', 'l.user_id')->where('l.trace_id', $row->id)->orderBy('l.id')->get(['l.*', 'u.username']),
         ]);
     }
 

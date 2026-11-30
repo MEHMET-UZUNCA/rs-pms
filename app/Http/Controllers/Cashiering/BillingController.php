@@ -184,7 +184,7 @@ class BillingController extends Controller
         $showReversed = $request->boolean('duzeltmeler');
         $postings = $folio ? DB::table('pms_postings as p')
             ->join('pms_transaction_codes as tc', 'tc.id', '=', 'p.transaction_code_id')
-            ->leftJoin('users as u', 'u.id', '=', 'p.posted_by')
+            ->leftJoin('pms_users as u', 'u.id', '=', 'p.posted_by')
             ->where('p.folio_id', $folio->id)
             ->when(! $showReversed, fn ($q) => $q->whereNull('p.reversed_by_id')->whereNull('p.reversal_of_id'))
             ->orderBy('p.id')

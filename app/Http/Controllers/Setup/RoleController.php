@@ -28,7 +28,7 @@ class RoleController extends Controller
             ->get(['r.id', 'r.code', 'r.name'])
             ->map(function ($r) {
                 $r->permissions = DB::table('pms_role_permissions')->where('role_id', $r->id)->count();
-                $r->users = DB::table('pms_user_properties as up')->join('users as u', 'u.id', '=', 'up.user_id')
+                $r->users = DB::table('pms_user_properties as up')->join('pms_users as u', 'u.id', '=', 'up.user_id')
                     ->where('up.role_id', $r->id)->where('up.property_id', app(Property::class)->id)->where('u.is_active', true)->count();
 
                 return $r;

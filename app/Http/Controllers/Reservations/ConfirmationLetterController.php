@@ -32,7 +32,7 @@ class ConfirmationLetterController extends Controller
 
         return view('reservations.confirmation-letter', $this->letters->build($reservation, $lang) + [
             'email' => $this->letters->guestEmail($reservation),
-            'sent' => DB::table('pms_reservation_letters as l')->leftJoin('users as u', 'u.id', '=', 'l.sent_by')
+            'sent' => DB::table('pms_reservation_letters as l')->leftJoin('pms_users as u', 'u.id', '=', 'l.sent_by')
                 ->where('l.reservation_id', $reservation->id)->where('l.type', 'confirmation')->orderByDesc('l.id')
                 ->first(['l.email', 'l.language', 'l.sent_at', 'u.username']),
             'mailReady' => self::mailConfigured(),

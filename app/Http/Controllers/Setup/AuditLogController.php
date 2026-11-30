@@ -23,14 +23,14 @@ class AuditLogController extends Controller
         $id = (int) $request->query('kayit');
 
         return view('setup.audit', [
-            'rows' => DB::table('pms_audit_logs as a')->leftJoin('users as u', 'u.id', '=', 'a.user_id')
+            'rows' => DB::table('pms_audit_logs as a')->leftJoin('pms_users as u', 'u.id', '=', 'a.user_id')
                 ->where(fn ($q) => $q->where('a.property_id', $p->id)->orWhereNull('a.property_id'))
                 ->whereBetween('a.created_at', [$from->startOfDay(), $to->endOfDay()])
                 ->when($type !== '', fn ($q) => $q->where('a.auditable_type', $type))->when($user, fn ($q) => $q->where('a.user_id', $user))
                 ->when($id, fn ($q) => $q->where('a.auditable_id', $id))
                 ->orderByDesc('a.id')->limit(500)->get(['a.*', 'u.username']),
             'types' => DB::table('pms_audit_logs')->distinct()->orderBy('auditable_type')->pluck('auditable_type'),
-            'users' => DB::table('users')->orderBy('username')->get(['id', 'username']),
+            'users' => DB::table('pms_users')->orderBy('username')->get(['id', 'username']),
             'from' => $from, 'to' => $to, 'type' => $type, 'user' => $user, 'id' => $id ?: '',
         ]);
     }

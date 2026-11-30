@@ -66,7 +66,7 @@ class InvoiceController extends Controller
             'invoice' => $row, 'folio' => $folio, 'lines' => DB::table('pms_invoice_lines')->where('invoice_id', $row->id)->orderBy('id')->get(),
             'taxes' => $this->invoices->taxSummary($row->id),
             'reservation' => $row->reservation_id ? Reservation::with(['room', 'profile'])->find($row->reservation_id) : null,
-            'issuer' => DB::table('users')->where('id', $row->issued_by)->value('username'), 'back' => $this->back($folio),
+            'issuer' => DB::table('pms_users')->where('id', $row->issued_by)->value('username'), 'back' => $this->back($folio),
         ]);
     }
 

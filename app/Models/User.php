@@ -15,6 +15,9 @@ use Illuminate\Notifications\Notifiable;
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
+    /** Bütün tablolar pms_ önekli (2026_11_30_100000_prefix_laravel_tables). */
+    protected $table = 'pms_users';
+
     use Audited;
 
     /** @use HasFactory<UserFactory> */

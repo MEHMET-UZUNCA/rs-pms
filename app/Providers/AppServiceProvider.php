@@ -4,7 +4,10 @@ namespace App\Providers;
 
 use App\Domain\Core\Models\Property;
 use App\Models\User;
+use App\Support\Database\TablePrefix;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -17,6 +20,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Eski kurulumda "migrations" tablosu migrate başlamadan pms_migrations yapılır
+        Event::listen(CommandStarting::class, function ($event): void {
+            if (str_starts_with((string) $event->command, 'migrate') || $event->command === 'db:seed') {
+                TablePrefix::ensureMigrationsTable();
+            }
+        });
         // Yetki: kullanıcının o anki tesisteki rolünde izin var mı (pms_user_properties → pms_role_permissions).
         // Kullanım: middleware('permission:setup.outlets'), @can('permission', 'setup.outlets')
         Gate::define('permission', function (User $user, string $code): bool {

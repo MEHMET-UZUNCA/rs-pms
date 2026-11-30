@@ -97,7 +97,7 @@ class ReportBuilder
     private function cancellations(): array
     {
         [$from, $to] = [$this->f['from']->toDateString(), $this->f['to']->toDateString()];
-        $rows = $this->reservations()->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'r.cancel_reason_code_id')->leftJoin('users as u', 'u.id', '=', 'r.cancelled_by')
+        $rows = $this->reservations()->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'r.cancel_reason_code_id')->leftJoin('pms_users as u', 'u.id', '=', 'r.cancelled_by')
             ->where(fn ($q) => $q->where(fn ($q) => $q->where('r.status', 'cancelled')->whereBetween('r.cancelled_at', [$from.' 00:00:00', $to.' 23:59:59']))
                 ->orWhere(fn ($q) => $q->where('r.status', 'no_show')->whereBetween('r.arrival_date', [$from, $to])))
             ->orderBy('r.arrival_date')->get(['r.status', 'r.confirmation_number', 'p.display_name as guest', 'r.arrival_date', 'r.nights', 'rt.code as room_type', 'r.cancelled_at',
@@ -170,7 +170,7 @@ class ReportBuilder
     {
         $date = $this->f['from']->toDateString();
         $rows = DB::table('pms_room_outages as o')->join('pms_rooms as rm', 'rm.id', '=', 'o.room_id')->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'o.reason_code_id')
-            ->leftJoin('users as u', 'u.id', '=', 'o.created_by')->where('o.property_id', $this->property->id)->where('o.date_to', '>=', $date)->whereNull('o.released_at')
+            ->leftJoin('pms_users as u', 'u.id', '=', 'o.created_by')->where('o.property_id', $this->property->id)->where('o.date_to', '>=', $date)->whereNull('o.released_at')
             ->orderBy('o.date_from')->orderBy('rm.number')->get(['rm.number', 'o.type', 'o.date_from', 'o.date_to', 'rs.name as reason', 'o.note', 'u.username']);
 
         return $this->result([['room', 'text'], ['type', 'text'], ['from', 'date'], ['to', 'date'], ['nights', 'int'], ['reason', 'text'], ['note', 'text'], ['user', 'text']],
@@ -304,7 +304,7 @@ class ReportBuilder
     {
         $date = $this->f['from']->toDateString();
         $rows = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')
-            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'p.room_id')->leftJoin('users as u', 'u.id', '=', 'p.posted_by')
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'p.room_id')->leftJoin('pms_users as u', 'u.id', '=', 'p.posted_by')
             ->where('p.property_id', $this->property->id)->where('p.business_date', $date)->when($this->f['user'], fn ($q, $u) => $q->where('p.posted_by', $u))
             ->orderBy('p.id')->get(['p.created_at', 'rm.number as room', 'f.folio_number', 'f.name as account', 't.code', 'p.description', 'p.quantity', 'p.amount', 'p.source',
                 'p.reversal_of_id', 'u.username', 'p.foreign_currency', 'p.foreign_amount']);
@@ -319,7 +319,7 @@ class ReportBuilder
 
     private function cashier(): array
     {
-        $rows = $this->postings()->whereIn('t.type', ['payment', 'deposit', 'paid_out'])->leftJoin('users as u', 'u.id', '=', 'p.posted_by')
+        $rows = $this->postings()->whereIn('t.type', ['payment', 'deposit', 'paid_out'])->leftJoin('pms_users as u', 'u.id', '=', 'p.posted_by')
             ->when($this->f['user'], fn ($q, $u) => $q->where('p.posted_by', $u))
             ->groupBy('u.username', 't.code', 't.name', 'p.foreign_currency')->orderBy('u.username')->orderByRaw('CAST(t.code AS UNSIGNED)')
             ->selectRaw('u.username, t.code, t.name, p.foreign_currency, COUNT(*) AS cnt, SUM(-p.amount) AS base, SUM(-COALESCE(p.foreign_amount, p.amount)) AS fx')->get();
@@ -522,7 +522,7 @@ class ReportBuilder
     private function rateChanges(): array
     {
         $keys = ['rate_code_id', 'is_rate_overridden', 'total_room_amount', 'currency_code'];
-        $logs = DB::table('pms_audit_logs as l')->leftJoin('users as u', 'u.id', '=', 'l.user_id')->join('pms_reservations as r', 'r.id', '=', 'l.auditable_id')
+        $logs = DB::table('pms_audit_logs as l')->leftJoin('pms_users as u', 'u.id', '=', 'l.user_id')->join('pms_reservations as r', 'r.id', '=', 'l.auditable_id')
             ->leftJoin('pms_profiles as g', 'g.id', '=', 'r.profile_id')
             ->where('l.auditable_type', 'reservation')->where('l.action', 'updated')->where('r.property_id', $this->property->id)
             ->whereBetween('l.created_at', [$this->f['from']->startOfDay(), $this->f['to']->endOfDay()])->when($this->f['user'], fn ($q, $u) => $q->where('l.user_id', $u))
