@@ -33,3 +33,6 @@ Schedule::job(new QueueHeartbeat, 'default', 'database')->everyFiveMinutes()->na
 
 // Genel ayarlar: eski günlükleri sil, uzun süredir gelmeyen misafiri pasif yap (Fidelio)
 Schedule::command('pms:daily-housekeeping')->dailyAt('05:20')->timezone('Asia/Nicosia')->withoutOverlapping();
+
+// Simphony IFC8 log klasörü (Ayarlar → Simphony, kaynak "IFC8 log"): her dakika başlar, dakika boyunca 10 saniyede bir okur. Kaynak doğrudansa hemen çıkar.
+Schedule::command('pms:simphony-ifc8-import')->everyMinute()->withoutOverlapping(5)->runInBackground();

@@ -29,6 +29,7 @@
     @can('permission', 'setup.options')<a href="{{ route('setup.services') }}" @class(['is-current' => request()->routeIs('setup.services')])>{{ __('pms.services.title') }}</a>@endcan
     @can('permission', 'setup.options')<a href="{{ route('setup.tasks.index') }}" @class(['is-current' => request()->routeIs('setup.tasks.*')])>{{ __('pms.tasks.title') }}</a>@endcan
     @can('permission', 'setup.interfaces')<a href="{{ route('setup.pbx') }}" @class(['is-current' => request()->routeIs('setup.pbx*')])>{{ __('pms.pbx.title') }}</a>@endcan
+    @can('permission', 'setup.interfaces')<a href="{{ route('setup.simphony') }}" @class(['is-current' => request()->routeIs('setup.simphony*')])>{{ __('pms.simphony.title') }}</a>@endcan
     @can('permission', 'setup.options')<a href="{{ route('setup.login-screen') }}" @class(['is-current' => request()->routeIs('setup.login-screen*')])>{{ __('pms.loginscreen.title') }}</a>@endcan
     @can('permission', 'setup.users')
         <a href="{{ route('setup.users.index') }}" @class(['is-current' => request()->routeIs('setup.users.*')])>{{ __('pms.users.title') }}</a>

@@ -49,6 +49,7 @@ use App\Http\Controllers\Setup\RoomController;
 use App\Http\Controllers\Setup\RoomTypeController;
 use App\Http\Controllers\Setup\ScheduledTaskController;
 use App\Http\Controllers\Setup\ServicesController;
+use App\Http\Controllers\Setup\SimphonyController;
 use App\Http\Controllers\Setup\TransactionCodeController;
 use App\Http\Controllers\Setup\UserController;
 use Illuminate\Support\Facades\Route;
@@ -210,6 +211,11 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::delete('/{id}', [ScheduledTaskController::class, 'destroy'])->whereNumber('id')->name('destroy');
         Route::post('/{id}/calistir', [ScheduledTaskController::class, 'execute'])->whereNumber('id')->name('execute');
         Route::get('/{id}/calisma/{run}/{file}', [ScheduledTaskController::class, 'download'])->whereNumber(['id', 'run', 'file'])->name('download');
+    });
+    Route::middleware('permission:setup.interfaces')->prefix('ayarlar/simphony')->name('setup.simphony')->group(function () {
+        Route::get('/', [SimphonyController::class, 'index'])->name('');
+        Route::post('/', [SimphonyController::class, 'update'])->name('.update');
+        Route::post('/oku', [SimphonyController::class, 'read'])->name('.read');
     });
     Route::middleware('permission:setup.interfaces')->prefix('ayarlar/arayuzler')->name('setup.pbx')->group(function () {
         Route::get('/', [PbxController::class, 'index'])->name('');

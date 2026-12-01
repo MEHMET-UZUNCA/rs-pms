@@ -340,6 +340,61 @@ class MessageHandler
     }
 
     /**
+     * IFC8 log kaynağı (Ifc8LogImporter, "folyoya da yaz" açıkken): Fidelio'nun kabul ettiği çek, doğrudan bağlantıdaki kurallarla PMS folyosuna yazılır.
+     * Oda hesabı → odadaki misafirin (birden çoksa Fidelio'nun cevapladığı soyada uyan) 1. folyosu; oda dışı ödeme → ödeme tipinin sanal hesabı.
+     * Yazılamazsa kayıt "accepted" kalır, nedeni reject_reason'a "not_posted:…" olarak düşülür. true = folyoya yazıldı.
+     */
+    public function postFromLog(int $propertyId, int $posId, ChargeRequest $req, string $key): bool
+    {
+        $outlet = Outlet::where('property_id', $propertyId)->where('simphony_rvc_number', $req->rvc)->first();
+        $note = fn (string $why) => DB::table('pms_pos_postings')->where('id', $posId)->update(['reject_reason' => Str::limit('not_posted:'.$why, 30, '')]) && false;
+        $attributes = fn (string $n) => ['idempotency_key' => $key.':'.$n, 'source' => 'simphony', 'outlet_id' => $outlet?->id,
+            'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId];
+        try {
+            $lines = $this->converted($propertyId, $this->lines($propertyId, $outlet, $req));
+            if ($req->kind === 'selected') {
+                $guests = $this->inHouse($propertyId, $req->guestInput);
+                $wanted = mb_strtoupper(self::ascii($req->selectionText));
+                $reservation = $guests->first(fn ($r) => Str::after($this->label($r), '/') === $wanted) ?? $guests->first();
+                $folio = $reservation ? Folio::where('reservation_id', $reservation->id)->where('window', 1)->where('status', 'open')->first() : null;
+                if (! $folio) {
+                    return $note($reservation ? 'no_open_folio' : 'room_not_found');
+                }
+                DB::transaction(function () use ($lines, $folio, $attributes, $posId, $reservation) {
+                    DB::table('pms_pos_postings')->where('id', $posId)->update(['reservation_id' => $reservation->id, 'folio_id' => $folio->id]);
+                    foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
+                        $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
+                    }
+                });
+
+                return true;
+            }
+            $tender = DB::table('pms_pos_tender_mappings')->where('property_id', $propertyId)->where('tender_number', $req->tender)
+                ->where(fn ($q) => $q->whereNull('outlet_id')->orWhere('outlet_id', $outlet?->id))->orderByRaw('CASE WHEN outlet_id IS NULL THEN 1 ELSE 0 END')->first();
+            $folio = $tender?->target_folio_id ? Folio::find($tender->target_folio_id) : null;
+            if (! $folio || ! $tender->transaction_code_id) {
+                return $note('no_tender_mapping');
+            }
+            DB::transaction(function () use ($lines, $folio, $attributes, $posId, $tender, $req) {
+                DB::table('pms_pos_postings')->where('id', $posId)->update(['folio_id' => $folio->id]);
+                foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
+                    $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
+                }
+                if (abs($req->amount) >= 0.005) {
+                    $foreign = collect($lines)->pluck(3)->first(fn ($f) => $f !== []);
+                    $payment = $foreign ? round(array_sum(array_column($lines, 1)), 2) : $req->amount;
+                    $this->postings->payment($folio, TransactionCode::findOrFail($tender->transaction_code_id), $payment, null, $attributes('pay')
+                        + ($foreign ? ['foreign_currency' => $foreign['foreign_currency'], 'foreign_amount' => -round($req->amount, 2), 'exchange_rate' => $foreign['exchange_rate']] : []));
+                }
+            });
+
+            return true;
+        } catch (PostingException $e) {
+            return $note($e->getMessage());
+        }
+    }
+
+    /**
      * Departman kodunun dövizi varsa (Fidelio "Interface Dept. Code - Currency Links"; ör. casino kodları USD) POS tutarı o dövizdedir:
      * günün folyo kuruyla (posting_rate) otelin para birimine çevrilir, döviz tutarı ve kur kayıtta saklanır.
      *

@@ -19,8 +19,8 @@
                             <span @class(['w-2 h-2 rounded-full', 'bg-ok' => $s['state'] === 'running', 'bg-danger' => $s['state'] === 'stopped', 'bg-line' => $s['state'] === 'not_needed'])></span>
                             {{ __('pms.services.states.'.$s['state']) }}</span></td>
                         <td class="whitespace-nowrap text-[12px]">{{ $s['last'] ? $s['last']->setTimezone($currentProperty->timezone ?: config('app.timezone'))->format('d.m.Y H:i:s') : '—' }}</td>
-                        <td><code class="font-mono text-[11px] break-all select-all">{{ $s['cron'] }}</code></td>
-                        <td><button type="button" class="btn !h-7" onclick="navigator.clipboard?.writeText(this.closest('tr').querySelector('code').textContent); this.textContent = @js(__('pms.pbx.copied'))">{{ __('pms.pbx.copy') }}</button></td>
+                        <td>@if ($s['cron'])<code class="font-mono text-[11px] break-all select-all">{{ $s['cron'] }}</code>@else<span class="text-[12px] text-muted">{{ __('pms.services.via_scheduler') }}</span>@endif</td>
+                        <td>@if ($s['cron'])<button type="button" class="btn !h-7" onclick="navigator.clipboard?.writeText(this.closest('tr').querySelector('code').textContent); this.textContent = @js(__('pms.pbx.copied'))">{{ __('pms.pbx.copy') }}</button>@endif</td>
                     </tr>
                 @endforeach
                 </tbody>

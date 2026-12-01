@@ -21,7 +21,7 @@ class SimphonyListen extends Command
 
     public function handle(MessageHandler $handler): int
     {
-        $interface = DB::table('pms_pos_interfaces')->where('system', 'simphony')->where('is_active', true)
+        $interface = DB::table('pms_pos_interfaces')->where('system', 'simphony')->where('is_active', true)->where('source', 'direct')
             ->when($this->option('interface'), fn ($q, $id) => $q->where('id', $id))->orderBy('id')->first();
         if (! $interface) {
             // Arayüz kapalıyken cron her dakika dener; kayıt dolmasın diye yalnız elle (-v) çalıştırınca yazılır

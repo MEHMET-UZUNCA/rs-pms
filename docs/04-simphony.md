@@ -234,5 +234,42 @@ Simphony 18 ──► R&A (Reporting & Analytics) ──(BI API, REST)──► 
 | 5 | IFC8'in Simphony tarafı ayarı (sürücü, port) | IFC8 yapılandırması | Bugünkü port ve protokolü teyit |
 | 6 | Reporting & Analytics erişimi var mı? Varsa BI API hesabı (kurum kodu, API kullanıcısı) | Simphony yetkili servisi | Satış aktarımı (Akış 2) |
 
+
+## 4.7 Kaynak: IFC8 log klasörü (Fidelio canlıyken)
+
+Ayarlar → **Simphony (POS)** ekranında veri kaynağı seçilir:
+
+| Kaynak | Nasıl çalışır | Ne zaman |
+|---|---|---|
+| **Simphony'den doğrudan** | Simphony RS PMS'e TCP ile bağlanır (MF_ENH, `pms:simphony-listen`, ayrı cron satırı); oda sorgusunu RS PMS cevaplar, ücreti RS PMS yazar | Fidelio kapatılınca |
+| **IFC8 log klasöründen** | Fidelio canlı kalır; IFC8'in yazdığı `M87POS_SPH_IFC1_AA.GG.RTF` dosyaları okunur (`pms:simphony-ifc8-import`, zamanlayıcı her dakika başlatır, dakika boyunca 10 sn'de bir okur). Simphony'ye dokunulmaz | Paralel dönem |
+
+Logda okunanlar (Fidelio'nun XML'i, RTF satırı `\par [AA.GG/SS:DD:SS]#0/1 <= <PostRequest …/>`):
+
+- **PostRequest** — Simphony'nin kayıt isteği: `RoomNum` (oda hesabında), `TotalAmount` (kuruş; iptalde eksi), `PaymentMethod` (601 oda, 131 nakit, 231 kart, 403 …),
+  `SalesOutlet` (RVC), `CheckNum`, `Covers`, `SubtotalN` / `DiscountN` / `TaxN` (kalem no ile), `UserID` (garson), `WSNum` (kasa), `PostNum`, `Date` (yyaagg), `Time`.
+- **PostAnswer** — Fidelio'nun cevabı; aynı kasa (`WSNum`) ve sıra (`PostNum`) ile isteğe bağlanır. `AnswerStat` OK → kabul, NG → ret (`ClearText` nedeni).
+  Oda dışı ödemede `RoomNum` Fidelio'nun sanal hesabıdır (9901 POS CASH, 9902 POS). Oda sorgusunun (PostInquiry) cevapları atlanır.
+- **GuestCheckdetail** — fiş metni (satır ayracı `\u9689?` = ◙); hemen önceki isteğe eklenir.
+
+Her istek bir kez kaydedilir (`pms_pos_postings`, kaynak `ifc8`): anahtar çek tarihi / saati + kasa + sıra + çek no + ödeme tipi + tutar + log zamanı
+(aynı çekte iptal, düzeltme ve bölünmüş ödeme ayrı istektir). IFC8 dosyanın sonuna ekler ama her yazışta son satırın biçim kodlarını ve
+kapanış `\par }` satırını yeniden yazar; bu yüzden son log satırı bir sonraki okumaya kalır. Dosya baştan yazılırsa (ilk 4 KB değişirse) baştan okunur.
+28.11–01.12.2026 logu ile denendi: 516 istek, 516 kabul, 503 fiş, baştan okumada çift kayıt yok.
+
+**Folyoya da yaz** kapalıyken yalnız satış kaydı tutulur (Fidelio zaten yazıyor). Açılırsa kabul edilen oda hesapları odadaki misafirin
+1. folyosuna (birden çok misafir varsa Fidelio'nun cevapladığı soyada göre), diğer ödemeler ödeme tipinin hesabına doğrudan bağlantıdaki
+eşlemelerle yazılır; yazılamazsa kayıt kabul kalır, nedeni `not_posted:…` olarak görünür.
+
+**Sunucudan klasöre erişim.** IFC8 klasörü Windows'ta `C:\FIDELIO\IFC8\SPH`. RS PMS sunucusu bunu salt okunur paylaşım olarak bağlar (root):
+
+```
+mkdir -p /mnt/ifc8/SPH
+mount -t cifs //IFC8-SUNUCU/SPH /mnt/ifc8/SPH -o ro,username=pmsread,uid=pms,gid=pms,iocharset=utf8,vers=3.0
+```
+
+Kalıcı olması için aynı satır `/etc/fstab`'a (şifre `credentials=/root/.ifc8-cred` dosyasında) yazılır. Ekranda klasör yolu `/mnt/ifc8/SPH`,
+dosya kalıbı `M87POS_SPH_IFC*.RTF` girilir; ekran klasörün okunduğunu ve son dosyayı gösterir, **Şimdi oku** zamanlayıcıyı beklemeden okur.
+
 Kaynaklar: Oracle Help Center — Simphony PMS Interface Reference 18.2 (F12084), Simphony Enhanced PMS Interface Specifications (F16307),
 Reporting and Analytics Business Intelligence API Guide 20.1.
