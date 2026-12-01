@@ -4,6 +4,7 @@ namespace App\Domain\Reports;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Receivables\ArService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Database\Query\Builder;
@@ -342,6 +343,23 @@ class ReportBuilder
             $rows->map(fn ($r) => ['folio' => $r->folio_number.($r->window ? ' / '.$r->window : ''), 'type' => __('pms.reports.folio_types.'.$r->type), 'room' => $r->room,
                 'guest' => $r->name ?: $r->display_name, 'status' => $r->status ? __('pms.res.statuses.'.$r->status) : '', 'departure' => $r->departure_date, 'balance' => round((float) $r->balance, 2)]),
             ['folio' => __('pms.reports.total'), 'guest' => $rows->count(), 'balance' => round($rows->sum('balance'), 2)]);
+    }
+
+    /** Cari yaşlandırma (Fidelio A/R Aging): hesap başına açık bakiye vadeye göre; tarih = yaşlandırma günü. */
+    private function arAging(): array
+    {
+        $ar = app(ArService::class);
+        $asOf = CarbonImmutable::parse($this->f['from']->toDateString());
+        $rows = DB::table('pms_ar_accounts')->where('property_id', $this->property->id)->whereNull('deleted_at')->orderBy('name')->get(['id', 'account_number', 'name', 'credit_limit'])
+            ->map(fn ($a) => ['account' => $a->account_number, 'name' => $a->name] + $ar->aging((int) $a->id, $asOf) + ['credit_limit' => $a->credit_limit !== null ? (float) $a->credit_limit : null])
+            ->filter(fn ($r) => abs($r['total']) >= 0.005)->values();
+        $sum = fn (string $k) => round($rows->sum($k), 2);
+
+        return $this->result([['account', 'text'], ['name', 'text'], ['current', 'money'], ['d30', 'money'], ['d60', 'money'], ['d90', 'money'], ['over90', 'money'],
+            ['unallocated', 'money'], ['total', 'money'], ['credit_limit', 'money']],
+            $rows->map(fn ($r) => array_intersect_key($r, array_flip(['account', 'name', 'current', 'd30', 'd60', 'd90', 'over90', 'unallocated', 'total', 'credit_limit']))),
+            ['account' => __('pms.reports.total'), 'name' => $rows->count(), 'current' => $sum('current'), 'd30' => $sum('d30'), 'd60' => $sum('d60'), 'd90' => $sum('d90'),
+                'over90' => $sum('over90'), 'unallocated' => $sum('unallocated'), 'total' => $sum('total')]);
     }
 
     private function tax(): array

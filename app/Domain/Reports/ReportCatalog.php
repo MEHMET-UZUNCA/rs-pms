@@ -29,6 +29,7 @@ class ReportCatalog
         'journal' => ['group' => 'finance', 'filters' => ['date', 'user'], 'method' => 'journal', 'landscape' => true],
         'cashier' => ['group' => 'finance', 'filters' => ['range', 'user'], 'method' => 'cashier'],
         'open_balances' => ['group' => 'finance', 'filters' => [], 'method' => 'openBalances'],
+        'ar_aging' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'arAging', 'landscape' => true],
         'tax' => ['group' => 'finance', 'filters' => ['range'], 'method' => 'tax'],
         'history_forecast' => ['group' => 'occupancy', 'filters' => ['range'], 'method' => 'historyForecast', 'landscape' => true],
         'revenue_by_room' => ['group' => 'finance', 'filters' => ['range', 'room_type'], 'method' => 'revenueByRoom'],
@@ -43,7 +44,7 @@ class ReportCatalog
     ];
 
     /** Gece kapanışında kapanan günün haliyle saklanan raporlar (rapor ekranında "Gece kapanışı arşivi"). */
-    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'tax'];
+    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'tax'];
 
     /** Rapor grubunun yetkisi; fiyat raporları ön büro yetkisiyle görülür. */
     public static function permission(string $group): string

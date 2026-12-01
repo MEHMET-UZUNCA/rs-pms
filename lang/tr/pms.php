@@ -10,6 +10,7 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => [
+        'accounts_receivable' => 'Cari hesaplar (A/R)',
         'services' => 'Cron / Arka plan servisleri',
         'global_settings' => 'Genel ayarlar',
         'scheduled_tasks' => 'Zamanlanmış görevler',
@@ -252,7 +253,7 @@ return [
         'err_admin' => 'Sistem yöneticisi rolü silinemez.', 'err_in_use' => 'Bu rol kullanıcılara verilmiş; önce kullanıcıların rolünü değiştirin.',
         'err_self_permission' => 'Kendi rolünüzde Kullanıcılar ve Roller yetkisi kalmalı.',
         'groups' => ['profiles' => 'Profiller', 'front_office' => 'Ön büro', 'setup' => 'Ayarlar', 'reservations' => 'Rezervasyon', 'cashiering' => 'Kasa', 'night_audit' => 'Gece kapanışı', 'housekeeping' => 'Kat hizmetleri', 'reports' => 'Raporlar'],
-        'perm' => ['setup_rooms' => 'Oda tipleri ve odalar', 'setup_interfaces' => 'Arayüzler (santral, TV)', 'setup_audit' => 'Değişiklik kaydı', 'reports_front_office' => 'Raporlar: ön büro ve fiyat', 'reports_housekeeping' => 'Raporlar: odalar ve kat hizmetleri', 'reports_occupancy' => 'Raporlar: doluluk ve yönetim', 'reports_finance' => 'Raporlar: kasa / finans', 'reservations_overbooking' => 'Overbooking sınırı ve sınır üstü kayıt', 'front_office_requests' => 'Misafir istekleri ve şikâyetler', 'cashiering_shifts' => 'Bütün kasiyerlerin vardiyaları', 'cashiering_accounts' => 'Rezervasyonsuz hesap (PM) açma', 'setup_options' => 'Rezervasyon seçenekleri', 'setup_exchange_rates' => 'Döviz kurları', 'setup_rates' => 'Fiyat kodları', 'front_office_lost_found' => 'Kayıp eşya (Lost & Found)', 'profiles_view' => 'Profil görüntüleme', 'profiles_edit' => 'Profil açma ve düzenleme', 'setup_outlets' => 'Outlet tanımları', 'setup_transaction_codes' => 'Departman kodları', 'setup_users' => 'Kullanıcılar ve roller', 'reservations_view' => 'Rezervasyon Navigatörü', 'reservations_edit' => 'Rezervasyon açma ve düzenleme', 'reservations_checkin' => 'Giriş (check-in)', 'reservations_checkout' => 'Çıkış (check-out)', 'cashiering_billing' => 'Folyo görüntüleme', 'cashiering_post' => 'Kayıt, ödeme ve transfer', 'cashiering_reverse' => 'Düzeltme (ters kayıt)', 'night_audit_view' => 'Gece kapanışı ekranı', 'night_audit_run' => 'Gece kapanışını çalıştırma', 'night_audit_override' => 'Gece kapanışı kontrollerini amir onayıyla geçme', 'housekeeping_view' => 'Kat hizmetleri ekranı', 'housekeeping_status' => 'Oda durumu değiştirme', 'housekeeping_outage' => 'Arızalı / hizmet dışı oda (OOO/OOS)'],
+        'perm' => ['cashiering_ar' => 'Cari hesaplar (A/R)', 'setup_rooms' => 'Oda tipleri ve odalar', 'setup_interfaces' => 'Arayüzler (santral, TV)', 'setup_audit' => 'Değişiklik kaydı', 'reports_front_office' => 'Raporlar: ön büro ve fiyat', 'reports_housekeeping' => 'Raporlar: odalar ve kat hizmetleri', 'reports_occupancy' => 'Raporlar: doluluk ve yönetim', 'reports_finance' => 'Raporlar: kasa / finans', 'reservations_overbooking' => 'Overbooking sınırı ve sınır üstü kayıt', 'front_office_requests' => 'Misafir istekleri ve şikâyetler', 'cashiering_shifts' => 'Bütün kasiyerlerin vardiyaları', 'cashiering_accounts' => 'Rezervasyonsuz hesap (PM) açma', 'setup_options' => 'Rezervasyon seçenekleri', 'setup_exchange_rates' => 'Döviz kurları', 'setup_rates' => 'Fiyat kodları', 'front_office_lost_found' => 'Kayıp eşya (Lost & Found)', 'profiles_view' => 'Profil görüntüleme', 'profiles_edit' => 'Profil açma ve düzenleme', 'setup_outlets' => 'Outlet tanımları', 'setup_transaction_codes' => 'Departman kodları', 'setup_users' => 'Kullanıcılar ve roller', 'reservations_view' => 'Rezervasyon Navigatörü', 'reservations_edit' => 'Rezervasyon açma ve düzenleme', 'reservations_checkin' => 'Giriş (check-in)', 'reservations_checkout' => 'Çıkış (check-out)', 'cashiering_billing' => 'Folyo görüntüleme', 'cashiering_post' => 'Kayıt, ödeme ve transfer', 'cashiering_reverse' => 'Düzeltme (ters kayıt)', 'night_audit_view' => 'Gece kapanışı ekranı', 'night_audit_run' => 'Gece kapanışını çalıştırma', 'night_audit_override' => 'Gece kapanışı kontrollerini amir onayıyla geçme', 'housekeeping_view' => 'Kat hizmetleri ekranı', 'housekeeping_status' => 'Oda durumu değiştirme', 'housekeeping_outage' => 'Arızalı / hizmet dışı oda (OOO/OOS)'],
     ],
 
     'fa' => [
@@ -601,7 +602,7 @@ Kaya, Ayşe
         'archive' => 'Gece kapanışı arşivi', 'archive_hint' => 'İş günü', 'open' => 'Aç', 'live' => 'Güncel raporlara dön', 'archive_short' => 'Gece kapanışında saklanan', 'archive_banner' => 'Gece kapanışı arşivi :date — :time\'da gün kapanırken saklandı; sonradan yapılan düzeltmeler değiştirmez.', 'archive_missing' => ':date için tamamlanmış gece kapanışı yok.', 'archive_no_report' => 'Bu rapor o gün için saklanmadı.', 'unassigned' => 'Yalnız odası atanmamış', 'clean_only' => 'Yalnız temiz / kontrollü', 'due_out' => 'Çıkacak', 'arrival_today' => 'Gelecek',
         'footer' => 'Tutarlar :currency (net = vergisiz); gece fiyatları fiyat kodunun para biriminde.',
         'groups' => ['front_office' => 'Ön Büro', 'housekeeping' => 'Odalar / Kat Hizmetleri', 'occupancy' => 'Doluluk', 'finance' => 'Kasa / Finans', 'rates' => 'Fiyat'],
-        'r' => [
+        'r' => ['ar_aging' => 'Cari yaşlandırma',
             'history_forecast' => 'Geçmiş ve tahmin', 'revenue_by_room' => 'Oda bazında gelir', 'forecast_segment' => 'Bireysel / grup tahmini', 'acg_summary' => 'Acente / şirket / grup özeti',
             'rate_distribution' => 'İçeridekilerin fiyat dağılımı', 'discounts' => 'İndirim raporu', 'blocks_by_type' => 'Oda tipine göre bloklar', 'rate_changes' => 'Rezervasyon fiyat değişiklikleri', 'arrivals' => 'Gelecek misafirler', 'departures' => 'Çıkacak misafirler', 'in_house' => 'İçerideki misafirler', 'cancellations' => 'No-show / iptaller',
             'nationality' => 'Uyruğa göre içerideki misafirler', 'free_rooms' => 'Boş odalar', 'room_status' => 'Kat kat oda durumu', 'out_of_order' => 'Arızalı / hizmet dışı odalar',
@@ -609,7 +610,7 @@ Kaya, Ayşe
             'journal' => 'Kayıt dökümü (journal)', 'cashier' => 'Kasa raporu (ödemeler)', 'open_balances' => 'Açık bakiyeler', 'tax' => 'Vergi raporu',
             'by_rate_code' => 'Fiyat koduna göre rezervasyonlar', 'rate_discrepancy' => 'Fiyat farkı (elle fiyat)',
         ],
-        'col' => [
+        'col' => ['account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',
             'kind' => 'Tür', 'revpar' => 'RevPAR', 'ind_rooms' => 'Bireysel oda', 'ind_adr' => 'Bireysel ort.', 'grp_rooms' => 'Grup oda', 'grp_adr' => 'Grup ort.', 'min_rate' => 'En düşük', 'max_rate' => 'En yüksek',
             'block' => 'Blok', 'allotted' => 'Kota', 'picked_up' => 'Alınan', 'released' => 'Bırakılan', 'remaining' => 'Kalan', 'field' => 'Alan', 'old' => 'Eski', 'new' => 'Yeni', 'room' => 'Oda', 'guest' => 'Misafir', 'confirmation' => 'Onay no', 'eta' => 'Geliş saati', 'nights' => 'Gece', 'room_type' => 'Oda tipi', 'persons' => 'Kişi',
             'rate_code' => 'Fiyat kodu', 'rate' => 'Fiyat', 'currency' => 'Döviz', 'agent_company' => 'Acente / şirket', 'status' => 'Durum', 'comment' => 'Not',
@@ -761,6 +762,26 @@ Kaya, Ayşe
     'routing' => ['title' => 'Yönlendirme', 'instruction' => 'Fatura talimatı', 'or_code' => 'ya da kod', 'target' => 'Hedef', 'window' => 'Pencere', 'window_n' => ':n. pencere',
         'target_hint' => 'Onay no / hesap no', 'add' => 'Yönlendir', 'added' => 'Yönlendirme eklendi.', 'removed' => 'Yönlendirme kaldırıldı.', 'no_account' => ':no numaralı açık hesap bulunamadı.',
         'types' => ['window' => 'Bu rezervasyonun penceresi', 'reservation' => 'Başka rezervasyon', 'folio' => 'Rezervasyonsuz hesap']],
+
+    'ar' => ['title' => 'Cari hesaplar', 'summary' => ':count hesap · bakiye :total · vadesi geçmiş :overdue', 'search' => 'Ad ya da hesap no', 'type' => 'Hesap tipi',
+        'with_balance' => 'Yalnız bakiyeli', 'show_closed' => 'Kapalıları göster', 'new' => 'Yeni hesap', 'number' => 'Hesap no', 'number_auto' => 'otomatik', 'balance' => 'Bakiye',
+        'overdue' => 'Vadesi geçmiş', 'credit_limit' => 'Kredi limiti', 'profile' => 'Profil', 'terms' => 'Vade (gün)', 'restricted_reason' => 'Kısıtlama / askı nedeni',
+        'statement_email' => 'Ekstre e-postası', 'contact' => 'Yetkili', 'phone' => 'Telefon', 'logo_code' => 'Logo cari kodu', 'notes' => 'Notlar',
+        'account' => 'Cari hesap', 'account_auto' => '<Şirket / acenta / ödeyiciden>', 'statement' => 'Ekstre', 'reminder' => 'Hatırlatma mektubu',
+        'reminder_confirm' => 'Vadesi geçmiş faturalar için hatırlatma mektubu yazdırılsın mı? Hatırlatma seviyesi bir artar.', 'only_open' => 'Yalnız açıklar', 'show_all' => 'Hepsini göster',
+        'invoices' => 'Faturalar', 'recent_hint' => 'açıklar ve son :days günde kapananlar', 'document' => 'Belge', 'due' => 'Vade', 'reference' => 'Açıklama',
+        'open' => 'Açık', 'select' => 'Tahsilat için seç', 'folio_short' => 'Folyo', 'manual' => 'Elle', 'new_payment' => 'Tahsilat', 'reference_hint' => 'Makbuz / banka açıklaması',
+        'allocation_hint' => 'İşaretli faturalar kapanır; işaret yoksa en eski açık faturadan başlanır. Artan tutar hesapta dağıtılmamış kalır.',
+        'post_payment' => 'Tahsilatı kaydet', 'manual_charge' => 'Elle borç (açılış bakiyesi, düzeltme)', 'charge_hint' => 'ör. Fidelio açılış bakiyesi', 'post_charge' => 'Borç kaydet',
+        'payments' => 'Tahsilatlar', 'unallocated' => 'Dağıtılmamış', 'reverse' => 'İptal', 'reverse_confirm' => 'Bu tahsilat iptal edilsin mi? Kapattığı faturalar yeniden açılır.',
+        'paid' => ':amount tahsilat kaydedildi.', 'charged' => 'Borç kaydedildi.', 'reversed' => 'Tahsilat iptal edildi.', 'debit' => 'Borç', 'credit' => 'Alacak', 'opening' => 'Dönem başı bakiye', 'closing' => 'Dönem sonu bakiye',
+        'reminder_title' => 'Ödeme hatırlatması (:level)', 'total_overdue' => 'Vadesi geçmiş toplam', 'reminder_close' => 'Saygılarımızla,',
+        'reminder_text' => [1 => 'Kayıtlarımıza göre aşağıdaki faturaların vadesi geçmiştir. Ödemenin yapılmasını rica ederiz.', 2 => 'Önceki hatırlatmamıza rağmen aşağıdaki faturalar ödenmemiştir. Ödemenin 7 gün içinde yapılmasını rica ederiz.', 3 => 'Son hatırlatma: aşağıdaki faturaların vadesi uzun süre önce geçmiştir. 7 gün içinde ödeme yapılmazsa hesabınızdaki kredi kullanımı durdurulacaktır.'],
+        'statuses' => ['active' => 'Etkin', 'on_hold' => 'Askıda', 'closed' => 'Kapalı'],
+        'inv_statuses' => ['open' => 'Açık', 'partially_paid' => 'Kısmen ödendi', 'paid' => 'Ödendi', 'disputed' => 'İtirazlı', 'written_off' => 'Silindi'],
+        'aging' => ['total' => 'Bakiye', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30 gün', 'd60' => '31–60 gün', 'd90' => '61–90 gün', 'over90' => '90 gün üstü', 'unallocated' => 'Dağıtılmamış'],
+        'err_number' => 'Hesap numarası zorunlu.', 'err_status' => ':number cari hesabı askıda ya da kapalı.', 'err_credit_limit' => ':number cari hesabının kredi limiti (:limit) aşılıyor.',
+        'err_account' => 'Cari hesap seçin (şirket, acenta ya da ödeyici için hesap yok).', 'err_amount' => 'Sıfırdan büyük tutar girin.', 'err_reversed' => 'Bu tahsilat zaten iptal edilmiş.'],
 
     'codes' => [
         'title' => 'Kod tabloları', 'subtitle' => 'Rezervasyon, oda ve kasada kullanılan kod listeleri (Fidelio kodları korunmalı)',

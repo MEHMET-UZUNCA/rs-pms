@@ -1,0 +1,229 @@
+<?php
+
+namespace App\Http\Controllers\Cashiering;
+
+use App\Domain\Cashiering\Services\CashierService;
+use App\Domain\Core\Models\Property;
+use App\Domain\Receivables\ArService;
+use App\Http\Controllers\Controller;
+use App\Support\BusinessDateInput;
+use App\Support\GlobalSettings;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use RuntimeException;
+
+/**
+ * Cashiering → Cari hesaplar (Fidelio Accounts Receivable): hesap listesi (bakiye, vadesi geçmiş), hesap kartı, hesap detayı
+ * (faturalar, tahsilatlar, yaşlandırma), tahsilat, elle borç, tahsilat iptali, ekstre ve hatırlatma mektubu.
+ */
+class ArController extends Controller
+{
+    public function __construct(private readonly ArService $ar) {}
+
+    public function index(Request $request): View
+    {
+        $p = app(Property::class);
+        $q = trim((string) $request->query('ara', ''));
+        $bd = $p->current_business_date->toImmutable();
+        $accounts = DB::table('pms_ar_accounts as a')->leftJoin('pms_ar_account_types as t', 't.id', '=', 'a.ar_account_type_id')
+            ->where('a.property_id', $p->id)->whereNull('a.deleted_at')
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('a.name', 'like', "%{$q}%")->orWhere('a.account_number', $q)))
+            ->when($request->query('tip'), fn ($w, $t) => $w->where('a.ar_account_type_id', $t))
+            ->when(! $request->boolean('kapali'), fn ($w) => $w->where('a.status', '!=', 'closed'))
+            ->orderBy('a.name')->limit(500)->get(['a.*', 't.code as type_code']);
+        $accounts->each(function ($a) use ($bd) {
+            $aging = $this->ar->aging((int) $a->id, $bd);
+            $a->balance = $aging['total'];
+            $a->overdue = round($aging['d30'] + $aging['d60'] + $aging['d90'] + $aging['over90'], 2);
+        });
+        if ($request->boolean('bakiyeli')) {
+            $accounts = $accounts->filter(fn ($a) => abs($a->balance) >= 0.005)->values();
+        }
+
+        return view('cashiering.ar.index', ['accounts' => $accounts, 'q' => $q, 'types' => $this->types(), 'filters' => $request->query(),
+            'total' => round($accounts->sum('balance'), 2), 'overdue' => round($accounts->sum('overdue'), 2)]);
+    }
+
+    public function create(Request $request): View
+    {
+        $p = app(Property::class);
+        $type = DB::table('pms_ar_account_types')->where('property_id', $p->id)->where('code', GlobalSettings::value($p->id, 'ar', 'default_account_type'))->first();
+
+        return $this->form((object) ['id' => null, 'account_number' => '', 'ar_account_type_id' => $type?->id, 'profile_id' => (int) $request->query('profil') ?: null,
+            'name' => '', 'status' => 'active', 'credit_limit' => $type?->credit_limit_default, 'payment_terms_days' => $type->payment_terms_days ?? 30,
+            'currency_code' => $p->base_currency, 'statement_email' => '', 'logo_cari_code' => '', 'contact_name' => '', 'contact_phone' => '', 'notes' => '', 'restricted_reason' => '']);
+    }
+
+    public function edit(int $id): View
+    {
+        return $this->form($this->account($id));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        return $this->save($request, null);
+    }
+
+    public function update(Request $request, int $id): RedirectResponse
+    {
+        return $this->save($request, $this->account($id));
+    }
+
+    public function show(Request $request, int $id): View
+    {
+        $p = app(Property::class);
+        $a = $this->account($id);
+        $bd = $p->current_business_date->toImmutable();
+        $days = (int) GlobalSettings::value($p->id, 'ar', 'closed_transactions_days');
+        $all = $request->boolean('hepsi');
+        $invoices = DB::table('pms_ar_invoices as i')->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->leftJoin('pms_folios as f', 'f.id', '=', 'i.folio_id')
+            ->where('i.ar_account_id', $id)
+            ->when(! $all, fn ($q) => $q->where(fn ($w) => $w->whereIn('i.status', ['open', 'partially_paid', 'disputed'])->orWhere('i.updated_at', '>=', now()->subDays(max(0, $days)))))
+            ->orderBy('i.due_date')->orderBy('i.id')->get(['i.*', 'inv.invoice_number', 'f.folio_number', 'f.name as folio_name']);
+        $payments = DB::table('pms_ar_payments as p')->join('pms_transaction_codes as tc', 'tc.id', '=', 'p.transaction_code_id')->leftJoin('pms_users as u', 'u.id', '=', 'p.posted_by')
+            ->where('p.ar_account_id', $id)->when(! $all, fn ($q) => $q->where('p.created_at', '>=', now()->subDays(max(0, $days))))
+            ->orderByDesc('p.id')->get(['p.*', 'tc.code', 'tc.name as code_name', 'u.username']);
+        $reversed = DB::table('pms_ar_payments')->where('ar_account_id', $id)->whereNotNull('reversal_of_id')->pluck('reversal_of_id')->flip();
+
+        return view('cashiering.ar.show', [
+            'a' => $a, 'invoices' => $invoices, 'payments' => $payments, 'reversed' => $reversed, 'all' => $all, 'days' => $days,
+            'aging' => $this->ar->aging($id, $bd), 'bd' => $bd,
+            'type' => DB::table('pms_ar_account_types')->where('id', $a->ar_account_type_id)->first(),
+            'profile' => DB::table('pms_profiles')->where('id', $a->profile_id)->first(['id', 'display_name', 'type']),
+            'paymentCodes' => DB::table('pms_transaction_codes')->where('property_id', $p->id)->where('type', 'payment')->where('is_active', true)
+                ->where('payment_kind', '!=', 'city_ledger')->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
+            'reminders' => DB::table('pms_ar_reminders')->where('ar_account_id', $id)->orderByDesc('id')->limit(5)->get(),
+        ]);
+    }
+
+    public function payment(Request $request, int $id, CashierService $cashiers): RedirectResponse
+    {
+        $p = app(Property::class);
+        $a = $this->account($id);
+        $request->merge(['amount' => str_contains((string) $request->input('amount'), ',') ? str_replace(['.', ','], ['', '.'], (string) $request->input('amount')) : $request->input('amount')]);
+        $data = $request->validate([
+            'transaction_code_id' => ['required', 'integer', Rule::exists('pms_transaction_codes', 'id')->where('property_id', $p->id)->where('type', 'payment')],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999'], 'payment_date' => ['nullable', 'string'], 'reference' => ['nullable', 'string', 'max:100'],
+            'invoices' => ['nullable', 'array'], 'invoices.*' => ['integer'],
+        ], [], ['amount' => __('pms.billing.amount'), 'transaction_code_id' => __('pms.billing.payment_code')]);
+        $date = BusinessDateInput::parse((string) ($data['payment_date'] ?? ''), $p->current_business_date->toImmutable()) ?? $p->current_business_date->toImmutable();
+        try {
+            $shift = $cashiers->shiftFor($p->id, $request->user())->id;
+            $this->ar->payment($a, (int) $data['transaction_code_id'], (float) $data['amount'], $date->toDateString(), $data['reference'] ?? null, $request->user()->id,
+                array_map('intval', $data['invoices'] ?? []), $shift);
+        } catch (RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.ar.paid', ['amount' => number_format((float) $data['amount'], 2, ',', '.')]));
+    }
+
+    public function charge(Request $request, int $id): RedirectResponse
+    {
+        $p = app(Property::class);
+        $a = $this->account($id);
+        $request->merge(['amount' => str_contains((string) $request->input('amount'), ',') ? str_replace(['.', ','], ['', '.'], (string) $request->input('amount')) : $request->input('amount')]);
+        $data = $request->validate(['amount' => ['required', 'numeric', 'not_in:0', 'min:-999999999', 'max:999999999'], 'document_date' => ['nullable', 'string'],
+            'reference' => ['required', 'string', 'max:100']], [], ['amount' => __('pms.billing.amount'), 'reference' => __('pms.ar.reference')]);
+        $date = BusinessDateInput::parse((string) ($data['document_date'] ?? ''), $p->current_business_date->toImmutable()) ?? $p->current_business_date->toImmutable();
+        $this->ar->manualCharge($a, (float) $data['amount'], $date->toDateString(), $data['reference'], $request->user()->id);
+
+        return back()->with('status', __('pms.ar.charged'));
+    }
+
+    public function reversePayment(Request $request, int $id, int $payment): RedirectResponse
+    {
+        $this->account($id);
+        $row = DB::table('pms_ar_payments')->where('ar_account_id', $id)->where('id', $payment)->first() ?? abort(404);
+        try {
+            $this->ar->reversePayment($row, $request->user()->id);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.ar.reversed'));
+    }
+
+    /** Ekstre (yazdır): dönem başı bakiye, hareketler, dönem sonu bakiye; kaydedilir. */
+    public function statement(Request $request, int $id): View
+    {
+        $p = app(Property::class);
+        $a = $this->account($id);
+        $bd = $p->current_business_date->toImmutable();
+        $from = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd->startOfMonth();
+        $to = BusinessDateInput::parse((string) $request->query('bit', ''), $bd) ?? $bd;
+        $st = $this->ar->statement($id, $from, $to);
+        if (! GlobalSettings::value($p->id, 'ar', 'print_zero_balance')) {
+            $st['lines'] = $st['lines']->filter(fn ($l) => abs($l->debit - $l->credit) >= 0.005)->values();
+        }
+        DB::table('pms_ar_statements')->insert(['ar_account_id' => $id, 'statement_date' => $bd->toDateString(), 'period_from' => $from->toDateString(),
+            'period_to' => $to->toDateString(), 'opening_balance' => $st['opening'], 'closing_balance' => $st['closing'], 'created_by' => $request->user()->id,
+            'created_at' => now(), 'updated_at' => now()]);
+
+        return view('cashiering.ar.statement', ['a' => $a, 'from' => $from, 'to' => $to, 'st' => $st, 'aging' => $this->ar->aging($id, $bd), 'bd' => $bd]);
+    }
+
+    /** Hatırlatma mektubu (yazdır): vadesi geçmiş faturalar; seviye bir artar (en çok 3). */
+    public function reminder(Request $request, int $id): View
+    {
+        $p = app(Property::class);
+        $a = $this->account($id);
+        $bd = $p->current_business_date->toImmutable();
+        $level = min(3, (int) DB::table('pms_ar_reminders')->where('ar_account_id', $id)->max('level') + 1);
+        DB::table('pms_ar_reminders')->insert(['ar_account_id' => $id, 'level' => $level, 'sent_at' => now(), 'created_by' => $request->user()->id]);
+
+        return view('cashiering.ar.reminder', ['a' => $a, 'level' => $level, 'bd' => $bd,
+            'overdue' => DB::table('pms_ar_invoices as i')->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->leftJoin('pms_folios as f', 'f.id', '=', 'i.folio_id')
+                ->where('i.ar_account_id', $id)->whereIn('i.status', ['open', 'partially_paid'])->where('i.due_date', '<', $bd->toDateString())
+                ->orderBy('i.due_date')->get(['i.*', 'inv.invoice_number', 'f.folio_number'])]);
+    }
+
+    private function save(Request $request, ?object $account): RedirectResponse
+    {
+        $p = app(Property::class);
+        $ar = GlobalSettings::get($p->id, 'ar');
+        $request->merge(['credit_limit' => str_replace(['.', ','], ['', '.'], (string) $request->input('credit_limit')) ?: null]);
+        $data = $request->validate([
+            'account_number' => [$ar['account_number_mandatory'] && ! $ar['account_auto_creation'] ? 'required' : 'nullable', 'string', 'max:30',
+                Rule::unique('pms_ar_accounts', 'account_number')->where('property_id', $p->id)->ignore($account?->id)],
+            'ar_account_type_id' => ['nullable', 'integer', Rule::exists('pms_ar_account_types', 'id')->where('property_id', $p->id)],
+            'profile_id' => ['required', 'integer', Rule::exists('pms_profiles', 'id')->where('property_id', $p->id)],
+            'name' => ['required', 'string', 'max:200'], 'status' => ['required', Rule::in(['active', 'on_hold', 'closed'])],
+            'restricted_reason' => ['nullable', 'string', 'max:500'], 'credit_limit' => ['nullable', 'numeric', 'min:0'],
+            'payment_terms_days' => ['required', 'integer', 'between:0,365'], 'currency_code' => ['required', Rule::exists('pms_currencies', 'code')],
+            'statement_email' => ['nullable', 'email', 'max:190'], 'logo_cari_code' => ['nullable', 'string', 'max:30'],
+            'contact_name' => ['nullable', 'string', 'max:150'], 'contact_phone' => ['nullable', 'string', 'max:40'], 'notes' => ['nullable', 'string', 'max:2000'],
+        ], [], ['account_number' => __('pms.ar.number'), 'profile_id' => __('pms.ar.profile'), 'name' => __('pms.common.name')]);
+        try {
+            $id = $this->ar->saveAccount($p->id, $data, $account, $request->user()->id);
+        } catch (RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('ar.show', $id)->with('status', __('pms.common.saved', ['name' => $data['name']]));
+    }
+
+    private function form(object $a): View
+    {
+        $p = app(Property::class);
+
+        return view('cashiering.ar.form', ['a' => $a, 'types' => $this->types(),
+            'profiles' => DB::table('pms_profiles')->where('property_id', $p->id)->whereIn('type', ['company', 'travel_agent', 'source', 'individual'])
+                ->where('status', '!=', 'inactive')->whereNull('merged_into_id')->when($a->profile_id, fn ($q) => $q->orWhere('id', $a->profile_id))
+                ->orderByRaw("CASE type WHEN 'individual' THEN 1 ELSE 0 END")->orderBy('display_name')->limit(2000)->get(['id', 'display_name', 'type']),
+            'currencies' => DB::table('pms_currencies')->orderBy('code')->pluck('code')]);
+    }
+
+    private function types()
+    {
+        return DB::table('pms_ar_account_types')->where('property_id', app(Property::class)->id)->orderBy('code')->get(['id', 'code', 'name', 'payment_terms_days', 'credit_limit_default']);
+    }
+
+    private function account(int $id): object
+    {
+        return DB::table('pms_ar_accounts')->where('property_id', app(Property::class)->id)->where('id', $id)->whereNull('deleted_at')->first() ?? abort(404);
+    }
+}

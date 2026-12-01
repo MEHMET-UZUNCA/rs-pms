@@ -1,0 +1,94 @@
+@extends('layouts.app')
+@section('title', $a->account_number.' '.$a->name)
+@section('content')
+@php $m = fn ($v) => number_format((float) $v, 2, ',', '.'); $bal = $aging['total']; @endphp
+<div class="win flex-1" data-ar-account="{{ $a->account_number }}">
+    <div class="win-title"><span>{{ __('pms.ar.title') }} — {{ $a->account_number }} {{ $a->name }}</span>
+        <span class="font-normal text-brand-100 text-[12px]">{{ $type?->code }} · {{ __('pms.ar.statuses.'.$a->status) }} · {{ __('pms.ar.terms') }}: {{ $a->payment_terms_days }}</span></div>
+    <div class="flex-1 min-h-0 overflow-auto p-3 flex flex-col gap-3">
+        @if ($errors->any())<div class="flash flash-error" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ route('ar.edit', $a->id) }}" class="btn">{{ __('pms.common.edit') }}</a>
+            <a href="{{ route('ar.statement', $a->id) }}" class="btn" target="_blank">{{ __('pms.ar.statement') }}</a>
+            <a href="{{ route('ar.reminder', $a->id) }}" class="btn" target="_blank" data-confirm="{{ __('pms.ar.reminder_confirm') }}">{{ __('pms.ar.reminder') }}</a>
+            <a href="{{ route('ar.show', [$a->id, 'hepsi' => $all ? null : 1]) }}" class="btn">{{ $all ? __('pms.ar.only_open') : __('pms.ar.show_all') }}</a>
+            <a href="{{ route('ar.index') }}" class="btn ml-auto" data-hotkey="escape">{{ __('pms.common.close') }}</a>
+        </div>
+
+        <section class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2" data-ar-aging>
+            @foreach (['total', 'current', 'd30', 'd60', 'd90', 'over90', 'unallocated'] as $k)
+                <div class="win !min-h-fit p-2"><div class="text-[11px] text-muted">{{ __('pms.ar.aging.'.$k) }}</div>
+                    <div @class(['tabular-nums font-semibold', 'text-danger' => in_array($k, ['d30', 'd60', 'd90', 'over90'], true) && $aging[$k] > 0])>{{ $m($aging[$k]) }}</div></div>
+            @endforeach
+            <div class="win !min-h-fit p-2"><div class="text-[11px] text-muted">{{ __('pms.ar.credit_limit') }}</div>
+                <div @class(['tabular-nums font-semibold', 'text-danger' => $a->credit_limit !== null && $bal > (float) $a->credit_limit])>{{ $a->credit_limit !== null ? $m($a->credit_limit) : '—' }}</div></div>
+        </section>
+        @if ($a->restricted_reason)<p class="text-[13px] text-danger">{{ $a->restricted_reason }}</p>@endif
+
+        <div class="grid gap-3 xl:grid-cols-[3fr_2fr]">
+            <section class="win !min-h-fit min-w-0">
+                <div class="px-3 py-2 font-semibold text-[13px] border-b border-line">{{ __('pms.ar.invoices') }}@unless ($all) <span class="font-normal text-muted">({{ __('pms.ar.recent_hint', ['days' => $days]) }})</span>@endunless</div>
+                <form method="POST" action="{{ route('ar.payment', $a->id) }}" id="pay-form">@csrf</form>
+                <div class="overflow-x-auto"><table class="grid-table text-[13px] min-w-[40rem]" data-ar-invoices>
+                    <thead><tr><th></th><th>{{ __('pms.ar.document') }}</th><th>{{ __('pms.common.date') }}</th><th>{{ __('pms.ar.due') }}</th><th>{{ __('pms.ar.reference') }}</th>
+                        <th class="text-right">{{ __('pms.billing.amount') }}</th><th class="text-right">{{ __('pms.ar.open') }}</th><th>{{ __('pms.res.status') }}</th></tr></thead>
+                    <tbody>
+                    @forelse ($invoices as $i)
+                        @php $late = \Carbon\CarbonImmutable::parse($i->due_date)->lt($bd) && (float) $i->open_amount > 0; @endphp
+                        <tr>
+                            <td>@if ((float) $i->open_amount > 0)<input type="checkbox" name="invoices[]" value="{{ $i->id }}" form="pay-form" aria-label="{{ __('pms.ar.select') }}">@endif</td>
+                            <td>{{ $i->invoice_number ?: ($i->folio_number ? __('pms.ar.folio_short').' '.$i->folio_number : __('pms.ar.manual')) }}</td>
+                            <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($i->document_date)->format('d.m.Y') }}</td>
+                            <td @class(['whitespace-nowrap', 'text-danger font-semibold' => $late])>{{ \Illuminate\Support\Carbon::parse($i->due_date)->format('d.m.Y') }}</td>
+                            <td class="max-w-0 w-1/3 truncate" title="{{ $i->reference }}">{{ $i->reference }}</td>
+                            <td class="text-right tabular-nums">{{ $m($i->amount) }}</td><td class="text-right tabular-nums font-semibold">{{ $m($i->open_amount) }}</td>
+                            <td>{{ __('pms.ar.inv_statuses.'.$i->status) }}</td>
+                        </tr>
+                    @empty<tr><td colspan="8" class="text-muted">{{ __('pms.common.no_records') }}</td></tr>@endforelse
+                    </tbody>
+                </table></div>
+            </section>
+
+            <div class="flex flex-col gap-3 min-w-0">
+                <section class="win !min-h-fit p-3 grid grid-cols-2 gap-2 content-start">
+                    <b class="col-span-2 text-[13px]">{{ __('pms.ar.new_payment') }}</b>
+                    <label class="col-span-2"><span class="field-label">{{ __('pms.billing.payment_code') }}</span>
+                        <select name="transaction_code_id" form="pay-form" class="input" required>@foreach ($paymentCodes as $c)<option value="{{ $c->id }}">{{ $c->code }} {{ $c->name }}</option>@endforeach</select></label>
+                    <label><span class="field-label">{{ __('pms.billing.amount') }}</span><input name="amount" form="pay-form" value="{{ $bal > 0 ? number_format($bal, 2, ',', '.') : '' }}" inputmode="decimal" class="input text-right" required></label>
+                    <label><span class="field-label">{{ __('pms.common.date') }}</span><input name="payment_date" form="pay-form" value="{{ $bd->format('d.m.Y') }}" class="input" autocomplete="off"></label>
+                    <label class="col-span-2"><span class="field-label">{{ __('pms.ar.reference') }}</span><input name="reference" form="pay-form" maxlength="100" class="input" placeholder="{{ __('pms.ar.reference_hint') }}"></label>
+                    <p class="col-span-2 text-[12px] text-muted">{{ __('pms.ar.allocation_hint') }}</p>
+                    <button form="pay-form" class="btn btn-primary col-span-2 justify-center">{{ __('pms.ar.post_payment') }}</button>
+                </section>
+                <form method="POST" action="{{ route('ar.charge', $a->id) }}" class="win !min-h-fit p-3 grid grid-cols-2 gap-2 content-start">
+                    @csrf
+                    <b class="col-span-2 text-[13px]">{{ __('pms.ar.manual_charge') }}</b>
+                    <label><span class="field-label">{{ __('pms.billing.amount') }}</span><input name="amount" inputmode="decimal" class="input text-right" required></label>
+                    <label><span class="field-label">{{ __('pms.common.date') }}</span><input name="document_date" value="{{ $bd->format('d.m.Y') }}" class="input" autocomplete="off"></label>
+                    <label class="col-span-2"><span class="field-label">{{ __('pms.ar.reference') }} *</span><input name="reference" maxlength="100" class="input" required placeholder="{{ __('pms.ar.charge_hint') }}"></label>
+                    <button class="btn col-span-2 justify-center">{{ __('pms.ar.post_charge') }}</button>
+                </form>
+            </div>
+        </div>
+
+        <section class="win !min-h-fit min-w-0">
+            <div class="px-3 py-2 font-semibold text-[13px] border-b border-line">{{ __('pms.ar.payments') }}</div>
+            <div class="overflow-x-auto"><table class="grid-table text-[13px] min-w-[40rem]" data-ar-payments>
+                <thead><tr><th>{{ __('pms.common.date') }}</th><th>{{ __('pms.billing.payment_code') }}</th><th>{{ __('pms.ar.reference') }}</th><th class="text-right">{{ __('pms.billing.amount') }}</th>
+                    <th class="text-right">{{ __('pms.ar.unallocated') }}</th><th>{{ __('pms.common.user') }}</th><th></th></tr></thead>
+                <tbody>
+                @forelse ($payments as $p)
+                    <tr @class(['text-muted' => $p->reversal_of_id || isset($reversed[$p->id])])>
+                        <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($p->payment_date)->format('d.m.Y') }}</td><td>{{ $p->code }} {{ $p->code_name }}</td>
+                        <td>{{ $p->reference }}</td><td class="text-right tabular-nums">{{ $m($p->amount) }}</td><td class="text-right tabular-nums">{{ (float) $p->unallocated_amount ? $m($p->unallocated_amount) : '' }}</td>
+                        <td>{{ $p->username }}</td>
+                        <td>@if (! $p->reversal_of_id && ! isset($reversed[$p->id]))
+                            <form method="POST" action="{{ route('ar.payment.reverse', [$a->id, $p->id]) }}" data-confirm="{{ __('pms.ar.reverse_confirm') }}">@csrf<button class="btn !h-7">{{ __('pms.ar.reverse') }}</button></form>@endif</td>
+                    </tr>
+                @empty<tr><td colspan="7" class="text-muted">{{ __('pms.common.no_records') }}</td></tr>@endforelse
+                </tbody>
+            </table></div>
+        </section>
+    </div>
+</div>
+@endsection

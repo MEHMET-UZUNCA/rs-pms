@@ -10,6 +10,7 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => [
+        'accounts_receivable' => 'Accounts Receivable',
         'services' => 'Cron / Background Services',
         'global_settings' => 'Global Settings',
         'scheduled_tasks' => 'Scheduled Tasks',
@@ -252,7 +253,7 @@ return [
         'err_admin' => 'The system administrator role cannot be deleted.', 'err_in_use' => 'This role is given to users; change their role first.',
         'err_self_permission' => 'Your own role must keep the Users and Roles permission.',
         'groups' => ['profiles' => 'Profiles', 'front_office' => 'Front Desk', 'setup' => 'Setup', 'reservations' => 'Reservations', 'cashiering' => 'Cashiering', 'night_audit' => 'Night Audit', 'housekeeping' => 'Housekeeping', 'reports' => 'Reports'],
-        'perm' => ['setup_rooms' => 'Room types and rooms', 'setup_interfaces' => 'Interfaces (telephone exchange, TV)', 'setup_audit' => 'Audit log', 'reports_front_office' => 'Reports: front office and rates', 'reports_housekeeping' => 'Reports: rooms and housekeeping', 'reports_occupancy' => 'Reports: occupancy and manager', 'reports_finance' => 'Reports: cashiering', 'reservations_overbooking' => 'Overbooking limits and booking over the limit', 'front_office_requests' => 'Guest requests and complaints', 'cashiering_shifts' => 'Shifts of all cashiers', 'cashiering_accounts' => 'New financial account (PM)', 'setup_options' => 'Reservation options', 'setup_exchange_rates' => 'Exchange rates', 'setup_rates' => 'Rates', 'front_office_lost_found' => 'Lost & Found', 'profiles_view' => 'View profiles', 'profiles_edit' => 'New / edit profiles', 'setup_outlets' => 'Outlets', 'setup_transaction_codes' => 'Department Codes', 'setup_users' => 'Users and Roles', 'reservations_view' => 'Reservation Navigator', 'reservations_edit' => 'New / Edit Reservation', 'reservations_checkin' => 'Check In', 'reservations_checkout' => 'Check Out', 'cashiering_billing' => 'Billing (view folios)', 'cashiering_post' => 'Postings, payments and transfers', 'cashiering_reverse' => 'Corrections (reverse postings)', 'night_audit_view' => 'Night Audit screen', 'night_audit_run' => 'Run Night Audit', 'night_audit_override' => 'Supervisor override of night audit checks', 'housekeeping_view' => 'Housekeeping screen', 'housekeeping_status' => 'Change room status', 'housekeeping_outage' => 'Out of Order / Out of Service'],
+        'perm' => ['cashiering_ar' => 'Accounts receivable (A/R)', 'setup_rooms' => 'Room types and rooms', 'setup_interfaces' => 'Interfaces (telephone exchange, TV)', 'setup_audit' => 'Audit log', 'reports_front_office' => 'Reports: front office and rates', 'reports_housekeeping' => 'Reports: rooms and housekeeping', 'reports_occupancy' => 'Reports: occupancy and manager', 'reports_finance' => 'Reports: cashiering', 'reservations_overbooking' => 'Overbooking limits and booking over the limit', 'front_office_requests' => 'Guest requests and complaints', 'cashiering_shifts' => 'Shifts of all cashiers', 'cashiering_accounts' => 'New financial account (PM)', 'setup_options' => 'Reservation options', 'setup_exchange_rates' => 'Exchange rates', 'setup_rates' => 'Rates', 'front_office_lost_found' => 'Lost & Found', 'profiles_view' => 'View profiles', 'profiles_edit' => 'New / edit profiles', 'setup_outlets' => 'Outlets', 'setup_transaction_codes' => 'Department Codes', 'setup_users' => 'Users and Roles', 'reservations_view' => 'Reservation Navigator', 'reservations_edit' => 'New / Edit Reservation', 'reservations_checkin' => 'Check In', 'reservations_checkout' => 'Check Out', 'cashiering_billing' => 'Billing (view folios)', 'cashiering_post' => 'Postings, payments and transfers', 'cashiering_reverse' => 'Corrections (reverse postings)', 'night_audit_view' => 'Night Audit screen', 'night_audit_run' => 'Run Night Audit', 'night_audit_override' => 'Supervisor override of night audit checks', 'housekeeping_view' => 'Housekeeping screen', 'housekeeping_status' => 'Change room status', 'housekeeping_outage' => 'Out of Order / Out of Service'],
     ],
 
     'fa' => [
@@ -601,7 +602,7 @@ Müller, Anna
         'archive' => 'Night audit archive', 'archive_hint' => 'Business date', 'open' => 'Open', 'live' => 'Back to live reports', 'archive_short' => 'Saved at night audit', 'archive_banner' => 'Night audit archive :date — saved :time, as at the close of the day; later corrections do not change it.', 'archive_missing' => 'No completed night audit for :date.', 'archive_no_report' => 'This report was not saved for that day.', 'unassigned' => 'Without room only', 'clean_only' => 'Clean / inspected only', 'due_out' => 'Due out', 'arrival_today' => 'Arrival',
         'footer' => 'Amounts in :currency (net = without tax); nightly rates in the rate code currency.',
         'groups' => ['front_office' => 'Front Office', 'housekeeping' => 'Rooms / Housekeeping', 'occupancy' => 'Occupancy', 'finance' => 'Cashiering', 'rates' => 'Rates'],
-        'r' => [
+        'r' => ['ar_aging' => 'A/R aging',
             'history_forecast' => 'History & Forecast', 'revenue_by_room' => 'Revenue by Room', 'forecast_segment' => 'Forecast Individual / Group', 'acg_summary' => 'Agent / Company / Group Summary',
             'rate_distribution' => 'In House Rate Distribution', 'discounts' => 'Discount Report', 'blocks_by_type' => 'Blocks by Room Type', 'rate_changes' => 'Reservation Rate Changes', 'arrivals' => 'Arrivals', 'departures' => 'Departures', 'in_house' => 'In House Guests', 'cancellations' => 'No Shows / Cancellations',
             'nationality' => 'In House by Nationality', 'free_rooms' => 'Free Rooms', 'room_status' => 'Room Status by Floor', 'out_of_order' => 'Out of Order / Out of Service',
@@ -609,7 +610,7 @@ Müller, Anna
             'journal' => 'Posting Journal', 'cashier' => 'Cashier Report (Payments)', 'open_balances' => 'Open Balances (Guest Ledger)', 'tax' => 'Tax Report',
             'by_rate_code' => 'Reservations by Rate Code', 'rate_discrepancy' => 'Rate Discrepancy (manual rates)',
         ],
-        'col' => [
+        'col' => ['account' => 'Account', 'current' => 'Not due', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Unallocated', 'credit_limit' => 'Credit limit',
             'kind' => 'Kind', 'revpar' => 'RevPAR', 'ind_rooms' => 'Indiv. rooms', 'ind_adr' => 'Indiv. avg.', 'grp_rooms' => 'Group rooms', 'grp_adr' => 'Group avg.', 'min_rate' => 'Min', 'max_rate' => 'Max',
             'block' => 'Block', 'allotted' => 'Allotted', 'picked_up' => 'Picked up', 'released' => 'Released', 'remaining' => 'Remaining', 'field' => 'Field', 'old' => 'Old', 'new' => 'New', 'room' => 'Room', 'guest' => 'Guest', 'confirmation' => 'Conf. no', 'eta' => 'ETA', 'nights' => 'Nights', 'room_type' => 'Room type', 'persons' => 'Pax',
             'rate_code' => 'Rate code', 'rate' => 'Rate', 'currency' => 'Cur.', 'agent_company' => 'Agent / company', 'status' => 'Status', 'comment' => 'Comment',
@@ -761,6 +762,26 @@ Müller, Anna
     'routing' => ['title' => 'Routing', 'instruction' => 'Billing instruction', 'or_code' => 'or code', 'target' => 'Target', 'window' => 'Window', 'window_n' => 'Window :n',
         'target_hint' => 'Conf. no / account no', 'add' => 'Route', 'added' => 'Routing added.', 'removed' => 'Routing removed.', 'no_account' => 'Open account :no not found.',
         'types' => ['window' => 'Window of this reservation', 'reservation' => 'Other reservation', 'folio' => 'Financial account']],
+
+    'ar' => ['title' => 'Accounts Receivable', 'summary' => ':count accounts · balance :total · overdue :overdue', 'search' => 'Name or account no', 'type' => 'Account type',
+        'with_balance' => 'Only with balance', 'show_closed' => 'Show closed', 'new' => 'New account', 'number' => 'Account no', 'number_auto' => 'automatic', 'balance' => 'Balance',
+        'overdue' => 'Overdue', 'credit_limit' => 'Credit limit', 'profile' => 'Profile', 'terms' => 'Payment days', 'restricted_reason' => 'Restriction / hold reason',
+        'statement_email' => 'Statement e-mail', 'contact' => 'Contact', 'phone' => 'Phone', 'logo_code' => 'Logo account code', 'notes' => 'Notes',
+        'account' => 'A/R account', 'account_auto' => '<From company / agent / payee>', 'statement' => 'Statement', 'reminder' => 'Reminder letter',
+        'reminder_confirm' => 'Print a reminder letter for the overdue invoices? The reminder level goes up by one.', 'only_open' => 'Only open', 'show_all' => 'Show all',
+        'invoices' => 'Invoices', 'recent_hint' => 'open and closed in the last :days days', 'document' => 'Document', 'due' => 'Due date', 'reference' => 'Reference',
+        'open' => 'Open', 'select' => 'Select for payment', 'folio_short' => 'Folio', 'manual' => 'Manual', 'new_payment' => 'Payment', 'reference_hint' => 'Receipt / bank reference',
+        'allocation_hint' => 'Ticked invoices are paid; with none ticked the oldest open invoices are paid first. Any rest stays unallocated on the account.',
+        'post_payment' => 'Post payment', 'manual_charge' => 'Manual charge (opening balance, correction)', 'charge_hint' => 'e.g. opening balance from Fidelio', 'post_charge' => 'Post charge',
+        'payments' => 'Payments', 'unallocated' => 'Unallocated', 'reverse' => 'Reverse', 'reverse_confirm' => 'Reverse this payment? The invoices it paid are opened again.',
+        'paid' => 'Payment :amount posted.', 'charged' => 'Charge posted.', 'reversed' => 'Payment reversed.', 'debit' => 'Debit', 'credit' => 'Credit', 'opening' => 'Opening balance', 'closing' => 'Closing balance',
+        'reminder_title' => 'Payment reminder (:level)', 'total_overdue' => 'Total overdue', 'reminder_close' => 'Kind regards,',
+        'reminder_text' => [1 => 'According to our records the invoices below are past their due date. We kindly ask you to arrange payment.', 2 => 'Despite our earlier reminder the invoices below are still unpaid. Please arrange payment within 7 days.', 3 => 'Final reminder: the invoices below are seriously overdue. Without payment within 7 days we will have to stop credit on your account.'],
+        'statuses' => ['active' => 'Active', 'on_hold' => 'On hold', 'closed' => 'Closed'],
+        'inv_statuses' => ['open' => 'Open', 'partially_paid' => 'Partly paid', 'paid' => 'Paid', 'disputed' => 'Disputed', 'written_off' => 'Written off'],
+        'aging' => ['total' => 'Balance', 'current' => 'Not due', 'd30' => '1–30 days', 'd60' => '31–60 days', 'd90' => '61–90 days', 'over90' => 'Over 90 days', 'unallocated' => 'Unallocated'],
+        'err_number' => 'Account number is mandatory.', 'err_status' => 'A/R account :number is on hold or closed.', 'err_credit_limit' => 'Credit limit of A/R account :number (:limit) would be exceeded.',
+        'err_account' => 'Choose an A/R account (no account for the company, agent or payee).', 'err_amount' => 'Enter an amount above zero.', 'err_reversed' => 'This payment is already reversed.'],
 
     'codes' => [
         'title' => 'Code Tables', 'subtitle' => 'Code lists used on reservations, rooms and cashiering (keep the Fidelio codes)',

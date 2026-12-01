@@ -88,7 +88,8 @@
                         @csrf @foreach ($target as $k => $val)<input type="hidden" name="{{ $k }}" value="{{ $val }}">@endforeach
                         <b class="w-full text-[12px]">{{ __('pms.billing.payment') }} <span class="kbd">Alt+Y</span></b>
                         <label class="flex-1 min-w-40"><span class="field-label">{{ __('pms.billing.payment_code') }}</span>
-                            <select name="payment_code_id" class="input" data-hotkey="alt+y" required>
+                            <select name="payment_code_id" class="input" data-hotkey="alt+y" required
+                                    onchange="this.form.querySelector('[data-ar-account]').hidden = ! @js($cityLedgerCodes->all()).includes(parseInt(this.value))">
                                 @foreach ($paymentCodes as $c)<option value="{{ $c->id }}">{{ $c->code }} {{ $c->name }}</option>@endforeach
                             </select></label>
                         <label class="w-28"><span class="field-label">{{ __('pms.billing.amount') }}</span>
@@ -97,6 +98,9 @@
                             <select name="currency_code" class="input @error('currency_code') input-error @enderror" title="{{ __('pms.billing.currency_hint') }}">
                                 <option value="">{{ $baseCurrency }}</option>@foreach ($currencies as $cur)@if ($cur !== $baseCurrency)<option value="{{ $cur }}" @selected(old('currency_code') === $cur)>{{ $cur }}</option>@endif @endforeach
                             </select></label>
+                        <label class="w-56" data-ar-account @if (! in_array((int) ($paymentCodes->first()?->id), $cityLedgerCodes->all(), true)) hidden @endif><span class="field-label">{{ __('pms.ar.account') }}</span>
+                            <select name="ar_account_id" class="input"><option value="">{{ __('pms.ar.account_auto') }}</option>
+                                @foreach ($arAccounts as $acc)<option value="{{ $acc->id }}">{{ $acc->account_number }} {{ $acc->name }}</option>@endforeach</select></label>
                         <button class="btn btn-primary">{{ __('pms.billing.pay_button') }}</button>
                     </form>
                 </div>

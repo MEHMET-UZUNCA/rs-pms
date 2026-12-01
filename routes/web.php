@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\Cashiering\ArController;
 use App\Http\Controllers\Cashiering\BillingController;
 use App\Http\Controllers\Cashiering\CashierController;
 use App\Http\Controllers\Cashiering\FinancialAccountController;
@@ -304,6 +305,19 @@ Route::middleware(['auth', 'property'])->group(function () {
     });
 
     // Ön Büro → New Financial Account (PM hesabı)
+    Route::middleware('permission:cashiering.ar')->prefix('cari')->name('ar.')->group(function () {
+        Route::get('/', [ArController::class, 'index'])->name('index');
+        Route::get('/yeni', [ArController::class, 'create'])->name('create');
+        Route::post('/', [ArController::class, 'store'])->name('store');
+        Route::get('/{id}', [ArController::class, 'show'])->whereNumber('id')->name('show');
+        Route::get('/{id}/duzenle', [ArController::class, 'edit'])->whereNumber('id')->name('edit');
+        Route::put('/{id}', [ArController::class, 'update'])->whereNumber('id')->name('update');
+        Route::post('/{id}/tahsilat', [ArController::class, 'payment'])->whereNumber('id')->name('payment');
+        Route::post('/{id}/tahsilat/{payment}/iptal', [ArController::class, 'reversePayment'])->whereNumber(['id', 'payment'])->name('payment.reverse');
+        Route::post('/{id}/borc', [ArController::class, 'charge'])->whereNumber('id')->name('charge');
+        Route::get('/{id}/ekstre', [ArController::class, 'statement'])->whereNumber('id')->name('statement');
+        Route::get('/{id}/hatirlatma', [ArController::class, 'reminder'])->whereNumber('id')->name('reminder');
+    });
     Route::middleware('permission:cashiering.accounts')->prefix('hesaplar')->name('accounts.')->group(function () {
         Route::get('/yeni', [FinancialAccountController::class, 'create'])->name('create');
         Route::post('/', [FinancialAccountController::class, 'store'])->name('store');

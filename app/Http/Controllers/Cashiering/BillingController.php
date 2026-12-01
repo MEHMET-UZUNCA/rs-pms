@@ -12,6 +12,7 @@ use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\DepositService;
@@ -84,6 +85,7 @@ class BillingController extends Controller
         $data = $request->validate([
             'payment_code_id' => ['required', 'integer'], 'amount' => ['required', 'numeric', 'not_in:0', 'min:-99999999', 'max:99999999'],
             'currency_code' => ['nullable', 'string', 'size:3', 'exists:pms_currencies,code'], 'description' => ['nullable', 'string', 'max:100'],
+            'ar_account_id' => ['nullable', 'integer'],
         ], [], ['payment_code_id' => __('pms.billing.payment_code'), 'amount' => __('pms.billing.amount')]);
         $code = TransactionCode::where('property_id', $property->id)->whereKey($data['payment_code_id'])->whereIn('type', ['payment', 'deposit'])->where('is_active', true)->firstOrFail();
         $currency = strtoupper($data['currency_code'] ?? '') ?: ($code->currency_code ?: $property->base_currency);
@@ -103,8 +105,17 @@ class BillingController extends Controller
         }
 
         return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label) {
-            $posting = $this->postings->payment($folio, $code, $amount, ($data['description'] ?? null) ?: null,
+            // Şehir hesabı (City Ledger): tutar cari hesaba fatura olarak düşer (Cashiering → Cari hesaplar)
+            $account = $code->payment_kind === 'city_ledger' ? $this->arAccount($folio, $data['ar_account_id'] ?? null, $request->user()->id) : null;
+            $posting = $this->postings->payment($folio, $code, $amount, ($data['description'] ?? null) ?: ($account ? $code->name.' '.$account->account_number.' '.$account->name : null),
                 $attributes + ['cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);
+            if ($account) {
+                try {
+                    app(ArService::class)->cityLedger($account, $folio->id, $amount, $folio->folio_number.' '.($folio->name ?: $folio->reservation?->profile?->display_name), $request->user()->id);
+                } catch (\RuntimeException $e) {
+                    throw new PostingException($e->getMessage());
+                }
+            }
             if ($code->type === 'deposit' && $folio->reservation_id) {   // depozito isteği ödendi
                 app(DepositService::class)->matchPayment(Reservation::findOrFail($folio->reservation_id), $posting->id);
             }
@@ -166,6 +177,24 @@ class BillingController extends Controller
 
         return redirect()->route('reservations.navigator', ['f' => 'cikmis'])
             ->with('status', __('pms.billing.checked_out', ['name' => $reservation->profile?->display_name]));
+    }
+
+    /** Şehir hesabı için cari hesap: seçilen; yoksa rezervasyonun şirketi / acentası ya da folyonun ödeyicisi (ayar açıksa hesap açılır). */
+    private function arAccount(Folio $folio, ?int $accountId, int $userId): object
+    {
+        $ar = app(ArService::class);
+        if ($accountId) {
+            return DB::table('pms_ar_accounts')->where('property_id', $folio->property_id)->where('id', $accountId)->whereNull('deleted_at')->first()
+                ?? throw new PostingException(__('pms.ar.err_account'));
+        }
+        $r = $folio->reservation;
+        foreach (array_filter([$r?->company_profile_id, $r?->agent_profile_id, $folio->payee_profile_id]) as $profileId) {
+            if ($account = $ar->accountForProfile($folio->property_id, (int) $profileId, $userId)) {
+                return $account;
+            }
+        }
+
+        throw new PostingException(__('pms.ar.err_account'));
     }
 
     /** Bakiyeli check-out: misafir adına rezervasyonsuz hesap (PM grubu, FA varsayılan pazarı) açılır, açık kayıtlar oraya aktarılır. */
@@ -238,6 +267,8 @@ class BillingController extends Controller
             'accountReason' => $folio ? app(InvoiceService::class)->accountReason($folio) : null,
             'invoices' => $folio ? DB::table('pms_invoices')->where('folio_id', $folio->id)->orderBy('id')->get(['id', 'invoice_number', 'total_gross', 'status']) : collect(),
             'pendingCount' => ($pending = $folio ? app(InvoiceService::class)->pending($folio) : collect())->count(), 'pendingAmount' => (float) $pending->sum('amount'),
+            'arAccounts' => DB::table('pms_ar_accounts')->where('property_id', $p)->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['id', 'account_number', 'name']),
+            'cityLedgerCodes' => TransactionCode::where('property_id', $p)->where('payment_kind', 'city_ledger')->pluck('id'),
             'manualCodes' => TransactionCode::where('property_id', $p)->whereNotIn('type', ['payment', 'deposit'])->where('is_active', true)
                 ->where('manual_post_allowed', true)->where('disabled_in_billing', false)->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']),
         ]);
