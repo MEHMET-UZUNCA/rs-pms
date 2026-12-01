@@ -21,4 +21,7 @@ Fidelio Accounts Receivable karşılığı. Menü: **Cashiering → Cari hesapla
 Hesap listesi: bakiye, vadesi geçmiş tutar, kredi limiti (aşılmışsa kırmızı); yalnız bakiyeli / kapalılar süzgeci.
 Ekranda kapanmış hareketler "Show closed transactions days" (90) gün gösterilir; "Hepsini göster" ile tamamı.
 
-Henüz yok: Fidelio'dan cari bakiye aktarımı (açılış bakiyeleri elle borçla girilebilir), ekstrenin e-postayla gönderimi, Logo'ya cari fişi.
+**Kasa:** cari tahsilatlar kasiyerin vardiyasına yazılır; kasa kapanışında ve kasiyer raporunda (A/R işaretli) görünür, iptal eksi tutarla.
+**Ekstre e-postası:** hesapta ekstre e-postası varsa hesap ekranından gönderilir (sunucu SMTP ayarı; gönderim pms_ar_statements'ta sent_at ile).
+
+Henüz yok: Fidelio'dan cari bakiye aktarımı (açılış bakiyeleri elle borçla girilebilir), Logo Tiger 3'e cari fişi.

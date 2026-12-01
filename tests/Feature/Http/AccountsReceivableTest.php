@@ -3,15 +3,18 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Models\Reservation;
+use App\Mail\ScheduledReportMail;
 use App\Models\User;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Tests\Feature\Domain\DomainTestCase;
 
 /** Cari hesaplar (Fidelio Accounts Receivable): şehir hesabı, tahsilat dağıtımı, iptal, elle borç, ekstre, hatırlatma, yaşlandırma. */
@@ -111,5 +114,31 @@ class AccountsReceivableTest extends DomainTestCase
         $this->actingAs($this->user)->get("/cari/{$acc->id}/hatirlatma");
         $this->assertSame(2, (int) DB::table('pms_ar_reminders')->where('ar_account_id', $acc->id)->max('level'));
         $this->actingAs($this->user)->get('/raporlar?r=ar_aging&goster=1')->assertOk()->assertSee('Kıbrıs Tur Ltd');
+
+        // Ekstre e-postası
+        Mail::fake();
+        $this->actingAs($this->user)->post("/cari/{$acc->id}/ekstre/gonder")->assertSessionHas('error');   // adres yok
+        DB::table('pms_ar_accounts')->where('id', $acc->id)->update(['statement_email' => 'muhasebe@kibristur.test']);
+        $this->actingAs($this->user)->post("/cari/{$acc->id}/ekstre/gonder", ['bas' => '01.08.2026', 'bit' => '01.12.2026'])->assertSessionHas('status');
+        Mail::assertSent(ScheduledReportMail::class, fn ($m) => $m->hasTo('muhasebe@kibristur.test') && count($m->files) === 1);
+        $this->assertNotNull(DB::table('pms_ar_statements')->where('ar_account_id', $acc->id)->whereNotNull('sent_at')->value('id'));
+    }
+
+    public function test_ar_payments_count_in_cashier_closing(): void
+    {
+        $company = $this->company();
+        $ar = app(ArService::class);
+        $acc = DB::table('pms_ar_accounts')->find($ar->saveAccount($this->property, ['profile_id' => $company, 'name' => 'Kıbrıs Tur Ltd', 'payment_terms_days' => 30,
+            'currency_code' => 'TRY', 'status' => 'active'], null, null));
+        $ar->manualCharge($acc, 900, '2026-11-01', 'Opening', null);
+        $cash = TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'cash')->value('id');
+        $this->actingAs($this->user)->post("/cari/{$acc->id}/tahsilat", ['transaction_code_id' => $cash, 'amount' => '900'])->assertSessionHas('status');
+        $cashiers = app(CashierService::class);
+        $shift = $cashiers->shiftFor($this->property, $this->user);
+        $this->assertSame(900.0, $cashiers->totals($shift)->firstWhere('transaction_code_id', $cash)->system_amount);   // kasa kapanışında
+        $pay = DB::table('pms_ar_payments')->where('ar_account_id', $acc->id)->first();
+        $this->actingAs($this->user)->post("/cari/{$acc->id}/tahsilat/{$pay->id}/iptal")->assertSessionHas('status');
+        $this->assertSame(0.0, $cashiers->totals($shift)->firstWhere('transaction_code_id', $cash)->system_amount);   // iptal aynı vardiyada eksi
+        $this->actingAs($this->user)->get('/raporlar?r=cashier&goster=1')->assertOk()->assertSee('(A/R)');
     }
 }

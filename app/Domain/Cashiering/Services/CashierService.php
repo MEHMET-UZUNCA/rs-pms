@@ -69,15 +69,27 @@ class CashierService
     {
         $base = Property::query()->findOrFail($shift->property_id)->base_currency;
 
-        return DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+        $folio = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
             ->where('p.cashier_shift_id', $shift->id)->whereIn('t.type', ['payment', 'deposit', 'paid_out'])
             ->groupBy('p.transaction_code_id', 't.code', 't.name', 't.payment_kind', 'p.foreign_currency')
-            ->orderByRaw('CAST(t.code AS UNSIGNED)')
             ->selectRaw('p.transaction_code_id, t.code, t.name, t.payment_kind, p.foreign_currency,
                 SUM(-p.amount) AS base_amount, SUM(-COALESCE(p.foreign_amount, p.amount)) AS system_amount, COUNT(*) AS cnt')
-            ->get()
-            ->map(fn ($r) => (object) ['transaction_code_id' => (int) $r->transaction_code_id, 'code' => $r->code, 'name' => $r->name, 'payment_kind' => $r->payment_kind,
-                'currency_code' => $r->foreign_currency ?: $base, 'system_amount' => round((float) $r->system_amount, 2), 'base_amount' => round((float) $r->base_amount, 2), 'count' => (int) $r->cnt]);
+            ->get();
+        // Cari hesap (A/R) tahsilatları da kasaya girer; iptal eksi tutarla
+        $ar = DB::table('pms_ar_payments as a')->join('pms_transaction_codes as t', 't.id', '=', 'a.transaction_code_id')->where('a.cashier_shift_id', $shift->id)
+            ->groupBy('a.transaction_code_id', 't.code', 't.name', 't.payment_kind', 'a.currency_code')
+            ->selectRaw('a.transaction_code_id, t.code, t.name, t.payment_kind, a.currency_code AS foreign_currency, SUM(a.amount) AS base_amount, SUM(a.amount) AS system_amount, COUNT(*) AS cnt')
+            ->get()->map(function ($r) use ($base) {
+                $r->foreign_currency = $r->foreign_currency === $base ? null : $r->foreign_currency;
+
+                return $r;
+            });
+
+        return $folio->concat($ar)->groupBy(fn ($r) => $r->transaction_code_id.'|'.($r->foreign_currency ?: $base))
+            ->map(fn ($g) => (object) ['transaction_code_id' => (int) $g[0]->transaction_code_id, 'code' => $g[0]->code, 'name' => $g[0]->name, 'payment_kind' => $g[0]->payment_kind,
+                'currency_code' => $g[0]->foreign_currency ?: $base, 'system_amount' => round((float) $g->sum('system_amount'), 2), 'base_amount' => round((float) $g->sum('base_amount'), 2),
+                'count' => (int) $g->sum('cnt')])
+            ->sortBy(fn ($r) => sprintf('%010d', (int) $r->code))->values();
     }
 
     /** Vardiyadaki harcama kayıtları toplamı (departman koduna göre). */

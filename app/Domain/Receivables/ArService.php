@@ -149,13 +149,13 @@ class ArService
     }
 
     /** Tahsilat iptali: ters kayıt (eksi tutar), dağıtımlar geri alınır, faturalar yeniden açılır. */
-    public function reversePayment(object $payment, ?int $userId): int
+    public function reversePayment(object $payment, ?int $userId, ?int $shiftId = null): int
     {
         if ($payment->reversal_of_id || DB::table('pms_ar_payments')->where('reversal_of_id', $payment->id)->exists()) {
             throw new RuntimeException(__('pms.ar.err_reversed'));
         }
 
-        return DB::transaction(function () use ($payment, $userId) {
+        return DB::transaction(function () use ($payment, $userId, $shiftId) {
             foreach (DB::table('pms_ar_allocations')->where('ar_payment_id', $payment->id)->whereNull('reversed_at')->get() as $a) {
                 $inv = DB::table('pms_ar_invoices')->lockForUpdate()->find($a->ar_invoice_id);
                 $open = round((float) $inv->open_amount + (float) $a->amount, 2);
@@ -169,7 +169,7 @@ class ArService
             return DB::table('pms_ar_payments')->insertGetId(['property_id' => $payment->property_id, 'ar_account_id' => $payment->ar_account_id,
                 'business_date' => CarbonImmutable::parse($bd)->toDateString(), 'payment_date' => CarbonImmutable::parse($bd)->toDateString(),
                 'transaction_code_id' => $payment->transaction_code_id, 'amount' => -(float) $payment->amount, 'unallocated_amount' => 0,
-                'currency_code' => $payment->currency_code, 'reference' => 'İptal / Reversal #'.$payment->id, 'posted_by' => $userId,
+                'currency_code' => $payment->currency_code, 'reference' => 'İptal / Reversal #'.$payment->id, 'posted_by' => $userId, 'cashier_shift_id' => $shiftId,
                 'reversal_of_id' => $payment->id, 'created_at' => now()]);
         });
     }

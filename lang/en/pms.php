@@ -763,7 +763,7 @@ Müller, Anna
         'target_hint' => 'Conf. no / account no', 'add' => 'Route', 'added' => 'Routing added.', 'removed' => 'Routing removed.', 'no_account' => 'Open account :no not found.',
         'types' => ['window' => 'Window of this reservation', 'reservation' => 'Other reservation', 'folio' => 'Financial account']],
 
-    'ar' => ['title' => 'Accounts Receivable', 'summary' => ':count accounts · balance :total · overdue :overdue', 'search' => 'Name or account no', 'type' => 'Account type',
+    'ar' => ['statement_send' => 'E-mail statement', 'statement_sent' => 'Statement sent to :email.', 'statement_mail_body' => 'Dear :name, please find your account statement attached. Closing balance: :balance.', 'err_no_email' => 'The account has no statement e-mail.', 'err_mail' => 'E-mail could not be sent: :error', 'title' => 'Accounts Receivable', 'summary' => ':count accounts · balance :total · overdue :overdue', 'search' => 'Name or account no', 'type' => 'Account type',
         'with_balance' => 'Only with balance', 'show_closed' => 'Show closed', 'new' => 'New account', 'number' => 'Account no', 'number_auto' => 'automatic', 'balance' => 'Balance',
         'overdue' => 'Overdue', 'credit_limit' => 'Credit limit', 'profile' => 'Profile', 'terms' => 'Payment days', 'restricted_reason' => 'Restriction / hold reason',
         'statement_email' => 'Statement e-mail', 'contact' => 'Contact', 'phone' => 'Phone', 'logo_code' => 'Logo account code', 'notes' => 'Notes',

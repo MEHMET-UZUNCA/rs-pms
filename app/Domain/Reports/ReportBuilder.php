@@ -325,6 +325,14 @@ class ReportBuilder
             ->when($this->f['user'], fn ($q, $u) => $q->where('p.posted_by', $u))
             ->groupBy('u.username', 't.code', 't.name', 'p.foreign_currency')->orderBy('u.username')->orderByRaw('CAST(t.code AS UNSIGNED)')
             ->selectRaw('u.username, t.code, t.name, p.foreign_currency, COUNT(*) AS cnt, SUM(-p.amount) AS base, SUM(-COALESCE(p.foreign_amount, p.amount)) AS fx')->get();
+        // Cari hesap (A/R) tahsilatları
+        $ar = DB::table('pms_ar_payments as a')->join('pms_transaction_codes as t', 't.id', '=', 'a.transaction_code_id')->leftJoin('pms_users as u', 'u.id', '=', 'a.posted_by')
+            ->where('a.property_id', $this->property->id)->whereBetween('a.business_date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])
+            ->when($this->f['user'], fn ($q, $u) => $q->where('a.posted_by', $u))
+            ->groupBy('u.username', 't.code', 't.name')
+            ->selectRaw('u.username, t.code, t.name, NULL AS foreign_currency, COUNT(*) AS cnt, SUM(a.amount) AS base, SUM(a.amount) AS fx')->get()
+            ->each(fn ($r) => $r->name .= ' (A/R)');
+        $rows = $rows->concat($ar)->sortBy(fn ($r) => ($r->username ?? '').sprintf('%010d', (int) $r->code))->values();
 
         return $this->result([['user', 'text'], ['code', 'text'], ['name', 'text'], ['currency', 'text'], ['count', 'int'], ['amount_fx', 'money'], ['amount_base', 'money']],
             $rows->map(fn ($r) => ['user' => $r->username ?? __('pms.audit_log.system'), 'code' => $r->code, 'name' => $r->name, 'currency' => $r->foreign_currency ?: $this->property->base_currency,

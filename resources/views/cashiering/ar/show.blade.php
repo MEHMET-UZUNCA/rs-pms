@@ -9,7 +9,14 @@
         @if ($errors->any())<div class="flash flash-error" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('ar.edit', $a->id) }}" class="btn">{{ __('pms.common.edit') }}</a>
-            <a href="{{ route('ar.statement', $a->id) }}" class="btn" target="_blank">{{ __('pms.ar.statement') }}</a>
+            <form method="GET" action="{{ route('ar.statement', $a->id) }}" target="_blank" class="flex gap-1 items-center" data-statement-form>
+                <input name="bas" value="{{ $bd->startOfMonth()->format('d.m.Y') }}" class="input w-24 !h-8" aria-label="{{ __('pms.ooo.from') }}">
+                <input name="bit" value="{{ $bd->format('d.m.Y') }}" class="input w-24 !h-8" aria-label="{{ __('pms.ooo.to') }}">
+                <button class="btn">{{ __('pms.ar.statement') }}</button>
+                @if ($a->statement_email)<button type="submit" form="mail-statement" class="btn" title="{{ $a->statement_email }}"
+                    onclick="const f = document.getElementById('mail-statement'), g = this.closest('[data-statement-form]'); f.bas.value = g.bas.value; f.bit.value = g.bit.value;">{{ __('pms.ar.statement_send') }}</button>@endif
+            </form>
+            <form method="POST" action="{{ route('ar.statement.mail', $a->id) }}" id="mail-statement" hidden>@csrf<input type="hidden" name="bas"><input type="hidden" name="bit"></form>
             <a href="{{ route('ar.reminder', $a->id) }}" class="btn" target="_blank" data-confirm="{{ __('pms.ar.reminder_confirm') }}">{{ __('pms.ar.reminder') }}</a>
             <a href="{{ route('ar.show', [$a->id, 'hepsi' => $all ? null : 1]) }}" class="btn">{{ $all ? __('pms.ar.only_open') : __('pms.ar.show_all') }}</a>
             <a href="{{ route('ar.index') }}" class="btn ml-auto" data-hotkey="escape">{{ __('pms.common.close') }}</a>

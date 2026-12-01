@@ -763,7 +763,7 @@ Kaya, Ayşe
         'target_hint' => 'Onay no / hesap no', 'add' => 'Yönlendir', 'added' => 'Yönlendirme eklendi.', 'removed' => 'Yönlendirme kaldırıldı.', 'no_account' => ':no numaralı açık hesap bulunamadı.',
         'types' => ['window' => 'Bu rezervasyonun penceresi', 'reservation' => 'Başka rezervasyon', 'folio' => 'Rezervasyonsuz hesap']],
 
-    'ar' => ['title' => 'Cari hesaplar', 'summary' => ':count hesap · bakiye :total · vadesi geçmiş :overdue', 'search' => 'Ad ya da hesap no', 'type' => 'Hesap tipi',
+    'ar' => ['statement_send' => 'Ekstreyi e-postala', 'statement_sent' => 'Ekstre :email adresine gönderildi.', 'statement_mail_body' => 'Sayın :name, hesap ekstreniz ektedir. Dönem sonu bakiye: :balance.', 'err_no_email' => 'Hesapta ekstre e-postası yok.', 'err_mail' => 'E-posta gönderilemedi: :error', 'title' => 'Cari hesaplar', 'summary' => ':count hesap · bakiye :total · vadesi geçmiş :overdue', 'search' => 'Ad ya da hesap no', 'type' => 'Hesap tipi',
         'with_balance' => 'Yalnız bakiyeli', 'show_closed' => 'Kapalıları göster', 'new' => 'Yeni hesap', 'number' => 'Hesap no', 'number_auto' => 'otomatik', 'balance' => 'Bakiye',
         'overdue' => 'Vadesi geçmiş', 'credit_limit' => 'Kredi limiti', 'profile' => 'Profil', 'terms' => 'Vade (gün)', 'restricted_reason' => 'Kısıtlama / askı nedeni',
         'statement_email' => 'Ekstre e-postası', 'contact' => 'Yetkili', 'phone' => 'Telefon', 'logo_code' => 'Logo cari kodu', 'notes' => 'Notlar',

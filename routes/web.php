@@ -316,6 +316,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{id}/tahsilat/{payment}/iptal', [ArController::class, 'reversePayment'])->whereNumber(['id', 'payment'])->name('payment.reverse');
         Route::post('/{id}/borc', [ArController::class, 'charge'])->whereNumber('id')->name('charge');
         Route::get('/{id}/ekstre', [ArController::class, 'statement'])->whereNumber('id')->name('statement');
+        Route::post('/{id}/ekstre/gonder', [ArController::class, 'mailStatement'])->whereNumber('id')->name('statement.mail');
         Route::get('/{id}/hatirlatma', [ArController::class, 'reminder'])->whereNumber('id')->name('reminder');
     });
     Route::middleware('permission:cashiering.accounts')->prefix('hesaplar')->name('accounts.')->group(function () {

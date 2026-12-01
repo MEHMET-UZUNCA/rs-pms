@@ -27,9 +27,9 @@ masraf merkezi ve departman. Eşlemesi eksik kod varsa gece kapanışı **engell
 - Her satır kaynağına bağlıdır (`source_type`, `source_id`): Logo'daki bir rakamdan PMS'teki kayda inilebilir.
 - Kapanmış iş gününde düzeltme yapılmaz; düzeltme bugünün iş gününde ters kayıtla yapılır ve bugünün fişinde gider.
 
-## 5.4 Bağlantı yöntemi — Logo Tiger
+## 5.4 Bağlantı yöntemi — Logo Tiger 3
 
-Otelde **Logo Tiger** kullanılıyor. Seçenekler (tercih sırasıyla):
+Hedef sistem **Logo Tiger 3** (otel teyidi, 01.12.2026; Tiger Plus'tan geçildi). Bütün aktarım Tiger 3'e göre yapılır. Seçenekler (tercih sırasıyla):
 
 | Yöntem | Açıklama | Not |
 |---|---|---|

@@ -6,11 +6,14 @@ use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Receivables\ArService;
 use App\Http\Controllers\Controller;
+use App\Mail\ScheduledReportMail;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use RuntimeException;
@@ -134,12 +137,12 @@ class ArController extends Controller
         return back()->with('status', __('pms.ar.charged'));
     }
 
-    public function reversePayment(Request $request, int $id, int $payment): RedirectResponse
+    public function reversePayment(Request $request, int $id, int $payment, CashierService $cashiers): RedirectResponse
     {
         $this->account($id);
         $row = DB::table('pms_ar_payments')->where('ar_account_id', $id)->where('id', $payment)->first() ?? abort(404);
         try {
-            $this->ar->reversePayment($row, $request->user()->id);
+            $this->ar->reversePayment($row, $request->user()->id, $cashiers->shiftFor((int) $row->property_id, $request->user())->id);
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -164,6 +167,36 @@ class ArController extends Controller
             'created_at' => now(), 'updated_at' => now()]);
 
         return view('cashiering.ar.statement', ['a' => $a, 'from' => $from, 'to' => $to, 'st' => $st, 'aging' => $this->ar->aging($id, $bd), 'bd' => $bd]);
+    }
+
+    /** Ekstreyi hesabın ekstre e-postasına gönderir (yazdırma sayfası ekli). */
+    public function mailStatement(Request $request, int $id): RedirectResponse
+    {
+        $p = app(Property::class);
+        $a = $this->account($id);
+        if (! filter_var((string) $a->statement_email, FILTER_VALIDATE_EMAIL)) {
+            return back()->with('error', __('pms.ar.err_no_email'));
+        }
+        $bd = $p->current_business_date->toImmutable();
+        $from = BusinessDateInput::parse((string) $request->input('bas', ''), $bd) ?? $bd->startOfMonth();
+        $to = BusinessDateInput::parse((string) $request->input('bit', ''), $bd) ?? $bd;
+        $st = $this->ar->statement($id, $from, $to);
+        $html = view('cashiering.ar.statement', ['a' => $a, 'from' => $from, 'to' => $to, 'st' => $st, 'aging' => $this->ar->aging($id, $bd), 'bd' => $bd])->render();
+        try {
+            Mail::to($a->statement_email)->send(new ScheduledReportMail(__('pms.ar.statement').' — '.$a->name.' — '.$p->name,
+                __('pms.ar.statement_mail_body', ['name' => $a->name, 'balance' => number_format($st['closing'], 2, ',', '.').' '.$a->currency_code]),
+                __('pms.ar.statement').' '.$a->account_number, ['from' => $from, 'to' => $to], $st['lines']->count(),
+                ['ekstre-'.$a->account_number.'-'.$to->format('Ymd').'.html' => $html]));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', __('pms.ar.err_mail', ['error' => Str::limit($e->getMessage(), 120)]));
+        }
+        DB::table('pms_ar_statements')->insert(['ar_account_id' => $id, 'statement_date' => $bd->toDateString(), 'period_from' => $from->toDateString(),
+            'period_to' => $to->toDateString(), 'opening_balance' => $st['opening'], 'closing_balance' => $st['closing'], 'sent_at' => now(),
+            'created_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
+
+        return back()->with('status', __('pms.ar.statement_sent', ['email' => $a->statement_email]));
     }
 
     /** Hatırlatma mektubu (yazdır): vadesi geçmiş faturalar; seviye bir artar (en çok 3). */
