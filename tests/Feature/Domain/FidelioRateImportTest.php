@@ -1,0 +1,57 @@
+<?php
+
+namespace Tests\Feature\Domain;
+
+use App\Domain\Migration\FidelioRateImporter;
+use Illuminate\Support\Facades\DB;
+
+/** Fidelio rezervasyon gecelerinden fiyat çıkarma (§6.5): en çok kullanılan tutar, hafta içi / Cuma–Cmt, aralık birleştirme, yıl taşıma, eşleme. */
+class FidelioRateImportTest extends DomainTestCase
+{
+    private function csv(): string
+    {
+        // 27IND YMT 2 kişi: hafta içi 20.000, Cuma–Cmt 22.000; 18.01'den itibaren hafta içi 21.000; bir gece elle 15.000 (az kullanılan → elenir)
+        $rows = ['RATECODE;ROOMTYPE;NOOFADULTS;CHILDREN;CURRENCY;GECE;TUTAR;ADET'];
+        foreach (['2026-01-05' => 20000, '2026-01-06' => 20000, '2026-01-08' => 20000, '2026-01-09' => 22000, '2026-01-10' => 22000, '2026-01-11' => 20000,
+            '2026-01-18' => 21000, '2026-01-19' => 21000, '2026-01-23' => 22000] as $date => $amount) {
+            $rows[] = "26IND;YMT;2;0;TRL;{$date};{$amount}.00;3";
+        }
+        $rows[] = '26IND;YMT;2;0;TRL;2026-01-06;15000.00;1';
+        $rows[] = '26IND;YMT;1;0;TRL;2026-01-05;15000.00;2';
+        $rows[] = '26IND;YMT;3;1;TRL;2026-01-05;30000.00;1';   // çocuklu: alınmaz
+
+        return implode("\n", $rows);
+    }
+
+    public function test_plan_detects_weekday_weekend_and_seasons_and_shifts_to_2027(): void
+    {
+        $plan = (new FidelioRateImporter)->plan($this->csv(), ['to_year' => 2027, 'map' => ['26IND' => '27IND'], 'increase' => 10, 'round' => 50]);
+        $weekday = array_values(array_filter($plan, fn ($r) => $r['weekdays'] === FidelioRateImporter::WEEKDAY));
+        $weekend = array_values(array_filter($plan, fn ($r) => $r['weekdays'] === FidelioRateImporter::WEEKEND));
+        // 2027 eksiksiz: hafta içi 01.01–17.01 ve 18.01–31.12, Cuma–Cmt tüm yıl; +%10, 50'ye yuvarlı
+        $this->assertSame('27IND', $weekday[0]['rate']);
+        $this->assertSame(['2027-01-01', '2027-01-17', 22000.0, 16500.0], [$weekday[0]['from'], $weekday[0]['to'], $weekday[0]['prices'][2], $weekday[0]['prices'][1]]);
+        $this->assertSame(['2027-01-18', '2027-12-31', 23100.0], [$weekday[1]['from'], $weekday[1]['to'], $weekday[1]['prices'][2]]);   // 21.000 × 1,10
+        $this->assertCount(2, $weekday);
+        $this->assertSame(['2027-01-01', '2027-12-31', 24200.0], [$weekend[0]['from'], $weekend[0]['to'], $weekend[0]['prices'][2]]);
+        $this->assertSame(17850.0, $weekend[0]['prices'][1]);   // 1 kişi hafta sonu görülmedi: 16.500 × (Cuma–Cmt ort. 24.200 / hafta içi ort. 22.366,67), 50'ye yuvarlı
+        $this->assertArrayNotHasKey(3, $weekday[0]['prices']);   // çocuklu satır alınmadı
+    }
+
+    public function test_command_dry_run_and_apply(): void
+    {
+        $file = storage_path('framework/testing-fiyat.csv');
+        file_put_contents($file, $this->csv());
+        $before = DB::table('pms_rate_amounts')->count();
+        $this->artisan('pms:import-fidelio-rates', ['file' => $file, '--dry-run' => true])->assertSuccessful();
+        $this->assertSame($before, DB::table('pms_rate_amounts')->count());
+        $this->artisan('pms:import-fidelio-rates', ['file' => $file, '--to-year' => 2027, '--map' => ['26IND:27IND'], '--replace' => true])->assertSuccessful();
+        $rate = DB::table('pms_rate_codes')->where('code', '27IND')->value('id');
+        $rows = DB::table('pms_rate_amounts')->where('rate_code_id', $rate)->orderBy('date_from')->get();
+        $this->assertCount(3, $rows);   // hafta içi iki sezon + Cuma–Cmt
+        $weekday = $rows->firstWhere('weekdays', 127 - 16 - 32);
+        $this->assertSame(['2027-01-01', 20000.0, 15000.0], [(string) $weekday->date_from, (float) $weekday->price_2, (float) $weekday->price_1]);
+        $this->assertSame('2027-12-31', (string) $rows->max('date_to'));
+        @unlink($file);
+    }
+}

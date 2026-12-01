@@ -83,3 +83,27 @@ bakiye toplamı, RS PMS'te bulunmayan kodlar (kaç kayıtta), ilk 50 hata. Her b
 Tekrar çalıştırmak güvenlidir: profil ve rezervasyon `legacy_id` ile güncellenir, bakiye kaydı bir kez yazılır. RS PMS'te işlem görmüş
 (aktarım dışında folyo kaydı olan) rezervasyonun üzerine yazılmaz. Deneme aktarımında rapor rakamları Suite8'in gelen / içeride / bakiye
 raporlarıyla karşılaştırılır (6.2 adım 5). PROISV'de olmayanlar (depozitolar, cari açık kalemler, izler, bloklar) geçiş gecesi ayrı devralınır.
+
+## 6.5 Fiyatlar (rezervasyon gecelerinden)
+
+Suite8'in fiyat tabloları bu kullanıcıya açık değil (yalnız PRO_* görünümleri). Fiyat yapısı rezervasyon gecelerinden çıkarılır:
+
+```sql
+SELECT RATECODE, ROOMTYPE, NOOFADULTS, CHILDREN, CURRENCY,
+       TO_CHAR(DETAIL_DATE, 'YYYY-MM-DD') AS GECE,
+       TO_CHAR(RATECODEAMOUNT, 'FM9999999990.00') AS TUTAR,
+       COUNT(*) AS ADET
+FROM V8LIVE.PRO_ISV_RESERVATIONINFO
+WHERE DETAIL_DATE >= DATE '2026-01-01' AND DETAIL_DATE < DATE '2027-01-01'
+  AND RATECODE IS NOT NULL AND RATECODEAMOUNT > 0
+  AND RESERVATIONSTATUS NOT IN (12, 13)
+GROUP BY RATECODE, ROOMTYPE, NOOFADULTS, CHILDREN, CURRENCY, DETAIL_DATE, RATECODEAMOUNT
+ORDER BY RATECODE, ROOMTYPE, NOOFADULTS, DETAIL_DATE;
+```
+
+`php artisan pms:import-fidelio-rates fiyat-2026.csv --to-year=2027 --map=26IND:27IND --increase=10 --round=50 --dry-run` (dosya
+`storage/app/private/imports/` altında): her fiyat kodu × oda tipi × yetişkin sayısı için gecenin en çok kullanılan tutarı; hafta içi ve Cuma–Cumartesi
+ayrı; aynı fiyatın sürdüğü günler sezon; hedef yıl 1 Ocak – 31 Aralık eksiksiz (ilk gözlemden önce ilk fiyat, son gözlemden sonra son fiyat); bir gün
+tipinde görülmeyen kişi sayısı diğerinden hafta sonu / hafta içi oranıyla. Çocuklu geceler ve 0 tutarlı (protokol, ev kullanımı, kanal) kodlar alınmaz.
+`--dry-run` tabloyu gösterir; `--replace` kodun o tarihlerdeki eski tutarlarını siler. Yeni kod başlıkları açılır (Ayarlar → Fiyat kodları'ndan tamamlanır).
+
