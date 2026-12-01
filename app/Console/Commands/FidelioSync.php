@@ -12,28 +12,28 @@ use Illuminate\Support\Facades\DB;
  */
 class FidelioSync extends Command
 {
-    protected $signature = 'pms:fidelio-sync {--next : Otomatik ayarı ve aralığı beklemeden sıradaki dilimi aktar} {--property= : Tesis kodu}';
+    protected $signature = 'pms:fidelio-sync {--next : Otomatik ayarı ve aralığı beklemeden sıradaki dilimi aktar} {--property= : Tesis kodu} {--balances : Geçiş gecesi: içerideki misafirlerin açık bakiyelerini aktar}';
 
-    protected $description = 'Fidelio profillerini veritabanından yarım aylık dilimlerle aktarır';
+    protected $description = 'Fidelio profillerini ve rezervasyonlarını veritabanından yarım aylık dilimlerle aktarır';
 
     public function handle(FidelioSyncService $sync): int
     {
         $properties = DB::table('pms_properties')->when($this->option('property'), fn ($q, $c) => $q->where('code', $c))->pluck('id');
         foreach ($properties as $propertyId) {
+            if ($this->option('balances')) {
+                $r = $sync->balances((int) $propertyId);
+                $this->line("Bakiye: {$r['windows']} pencere, {$r['posted']} devir kaydı, Fidelio {$r['fidelio_balance']}, aktarılan {$r['imported_balance']}, hatalı {$r['failed']}");
+
+                continue;
+            }
             if ($this->option('next')) {
-                $chunk = null;
-                foreach (FidelioSyncService::ENTITIES as $entity) {
-                    $next = $sync->nextChunk((int) $propertyId, $entity);
-                    if ($next) {
-                        $chunk = $sync->run((int) $propertyId, $next->id);
-                        break;
-                    }
-                }
+                $next = $sync->nextChunk((int) $propertyId);
+                $chunk = $next ? $sync->run((int) $propertyId, $next->id) : null;
             } else {
                 $chunk = $sync->runDue((int) $propertyId);
             }
             if ($chunk) {
-                $period = $chunk->period_from ? $chunk->period_from.' – '.$chunk->period_to : 'tarihsiz';
+                $period = $chunk->period_from ? $chunk->period_from.' – '.$chunk->period_to : ($chunk->entity === 'reservations' ? 'içerideki' : 'tarihsiz');
                 $this->line(now()->format('Y-m-d H:i:s')." {$chunk->entity} {$period}: {$chunk->status}, okunan {$chunk->read}, yeni {$chunk->created}, güncellenen {$chunk->updated}, hatalı {$chunk->failed}"
                     .($chunk->error ? ' — '.$chunk->error : ''));
                 if ($chunk->status === 'failed') {

@@ -11,22 +11,24 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Ayarlar → Fidelio aktarımı (docs/06-fidelio-gecis.md §6.6): Fidelio veritabanından (ODBC) profilleri ay ay, her ayı ikiye bölerek
- * (1–15, 16–ay sonu) eskiden yeniye aktarır. Zamanlayıcı ayarlanan aralıkla bir dilim çalıştırır (pms:fidelio-sync); ekrandan elle de.
- * Her dilim tek işlemde yazılır; hata olursa geri alınır, 3 denemeden sonra otomatik çalışma durur (sıra bozulmasın diye).
- * Aynı profil ikinci kez gelirse güncellenir (legacy_id), çift kayıt olmaz.
+ * Ayarlar → Fidelio aktarımı (docs/06-fidelio-gecis.md §6.6): Fidelio veritabanından (ODBC) ay ay, her ayı ikiye bölerek (1–15, 16–ay sonu)
+ * eskiden yeniye aktarır. Sıra: önce bütün profil dilimleri, sonra rezervasyonlar (ilk dilim içerideki misafirler, sonra geliş tarihine göre;
+ * her dilimde o rezervasyonların ek misafirleri; aktarılmamış profil çıkarsa önce o getirilir). Açık bakiyeler geçiş gecesi tek seferde.
+ * Zamanlayıcı ayarlanan aralıkla bir dilim çalıştırır (pms:fidelio-sync); ekrandan elle de. Hata olursa dilim geri alınır,
+ * 3 denemeden sonra otomatik çalışma durur (sıra bozulmasın diye). Aynı kayıt ikinci kez gelirse güncellenir, çift kayıt olmaz.
  */
 class FidelioSyncService
 {
     public const KEY = 'fidelio.sync';
 
-    public const ENTITIES = ['profiles'];
+    /** Sıralı: rezervasyonlar profiller bitmeden başlamaz. */
+    public const ENTITIES = ['profiles', 'reservations'];
 
     public const MAX_ATTEMPTS = 3;
 
     /** @var array<string, mixed> */
     public const DEFAULTS = ['dsn' => null, 'username' => null, 'password' => null, 'schema' => 'V8LIVE', 'encoding' => 'auto',
-        'auto' => false, 'every_minutes' => 5, 'last_run_at' => null];
+        'with_cancelled' => false, 'balance_code' => '879', 'auto' => false, 'balances_result' => null, 'every_minutes' => 5, 'last_run_at' => null];
 
     public function __construct(private readonly FidelioImporter $importer) {}
 
@@ -54,7 +56,7 @@ class FidelioSyncService
         if (array_key_exists('password', $values) && ($values['password'] === null || $values['password'] === '')) {
             $new['password'] = $old['password'];
         }
-        $changed = array_keys(array_filter($new, fn ($v, $k) => $k !== 'last_run_at' && ($old[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH));
+        $changed = array_keys(array_filter($new, fn ($v, $k) => ! in_array($k, ['last_run_at', 'balances_result'], true) && ($old[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH));
         if ($changed) {
             // Şifre denetim kaydına yazılmaz
             Audit::record('settings', $propertyId, 'updated', null, ['changed' => $changed], self::KEY, $propertyId);
@@ -81,6 +83,9 @@ class FidelioSyncService
      */
     public function plan(int $propertyId, string $entity, string $fromMonth, string $toMonth, bool $undated): int
     {
+        if (! in_array($entity, self::ENTITIES, true)) {
+            throw new \InvalidArgumentException('Bilinmeyen varlık: '.$entity);
+        }
         $from = CarbonImmutable::createFromFormat('!Y-m', $fromMonth);
         $to = CarbonImmutable::createFromFormat('!Y-m', $toMonth);
         if (! $from || ! $to || $to->lt($from)) {
@@ -92,7 +97,12 @@ class FidelioSyncService
             $periods[] = [$m->day(16)->toDateString(), $m->addMonth()->toDateString()];
         }
         if ($undated) {
-            $periods[] = [null, null];
+            // profiller: sonda tarihi boş olanlar · rezervasyonlar: başta içerideki misafirler (geliş tarihi plan başından önce olabilir)
+            if ($entity === 'reservations') {
+                array_unshift($periods, [null, null]);
+            } else {
+                $periods[] = [null, null];
+            }
         }
 
         return DB::transaction(function () use ($propertyId, $entity, $periods) {
@@ -114,14 +124,20 @@ class FidelioSyncService
         });
     }
 
-    /** Sıradaki dilim: tamamlanmamış en eski (takılı kalan "running" 30 dakika sonra hatalı sayılır). */
-    public function nextChunk(int $propertyId, string $entity): ?object
+    /** Sıradaki dilim: tamamlanmamış en eski (takılı kalan "running" 30 dakika sonra hatalı sayılır). Varlık verilmezse sıralı: profiller bitmeden rezervasyon yok. */
+    public function nextChunk(int $propertyId, ?string $entity = null): ?object
     {
         DB::table('pms_fidelio_sync_chunks')->where('property_id', $propertyId)->where('status', 'running')->where('started_at', '<', now()->subMinutes(30))
             ->update(['status' => 'failed', 'error' => 'Yarıda kaldı (zaman aşımı)', 'updated_at' => now()]);
+        foreach ($entity ? [$entity] : self::ENTITIES as $e) {
+            $chunk = DB::table('pms_fidelio_sync_chunks')->where('property_id', $propertyId)->where('entity', $e)
+                ->where('status', '!=', 'done')->orderBy('sort')->first();
+            if ($chunk) {
+                return $chunk;
+            }
+        }
 
-        return DB::table('pms_fidelio_sync_chunks')->where('property_id', $propertyId)->where('entity', $entity)
-            ->where('status', '!=', 'done')->orderBy('sort')->first();
+        return null;
     }
 
     /** Zamanlayıcıdan: otomatik açık ve aralık dolmuşsa bir dilim. */
@@ -131,14 +147,19 @@ class FidelioSyncService
         if (! $s['auto'] || ($s['last_run_at'] && CarbonImmutable::parse($s['last_run_at'])->gt(now()->subMinutes(max(1, (int) $s['every_minutes']))))) {
             return null;
         }
-        foreach (self::ENTITIES as $entity) {
-            $chunk = $this->nextChunk($propertyId, $entity);
-            if ($chunk && $chunk->status !== 'running' && ! ($chunk->status === 'failed' && $chunk->attempts >= self::MAX_ATTEMPTS)) {
-                return $this->run($propertyId, $chunk->id, $userId);
-            }
+        $chunk = $this->nextChunk($propertyId);
+        if (! $chunk || $chunk->status === 'running' || ($chunk->status === 'failed' && $chunk->attempts >= self::MAX_ATTEMPTS)) {
+            return null;   // hatalı dilim elle düzeltilmeden sonrakine geçilmez
         }
 
-        return null;
+        return $this->run($propertyId, $chunk->id, $userId);
+    }
+
+    /** Tamamlanan dilimleri yeniden bekletir (geçişten önce son kez eşitlemek için). */
+    public function reset(int $propertyId, string $entity): int
+    {
+        return DB::table('pms_fidelio_sync_chunks')->where('property_id', $propertyId)->where('entity', $entity)->whereIn('status', ['done', 'failed'])
+            ->update(['status' => 'pending', 'attempts' => 0, 'error' => null, 'updated_at' => now()]);
     }
 
     /** Dilimi çalıştırır (elle "sıradakini aktar" / "tekrar dene" ya da zamanlayıcı). */
@@ -151,18 +172,109 @@ class FidelioSyncService
             return $chunk;   // başka bir çalışma sürüyor
         }
         $this->touch($propertyId);
-        $label = 'odbc:'.$chunk->entity.':'.($chunk->period_from ?? 'tarihsiz').($chunk->period_to ? '..'.$chunk->period_to : '');
+        $label = 'odbc:'.$chunk->entity.':'.($chunk->period_from ?? ($chunk->entity === 'reservations' ? 'iceride' : 'tarihsiz')).($chunk->period_to ? '..'.$chunk->period_to : '');
         try {
-            $rows = $this->source($propertyId)->rows($chunk->entity, $chunk->period_from, $chunk->period_to);
-            $stats = $this->importer->importProfilesFrom($propertyId, $rows, $label, $userId);
-            DB::table('pms_fidelio_sync_chunks')->where('id', $chunk->id)->update(['status' => 'done', 'read' => $stats['read'], 'created' => $stats['created'],
-                'updated' => $stats['updated'], 'failed' => $stats['failed'], 'batch_id' => $stats['batch_id'], 'finished_at' => now(), 'updated_at' => now()]);
+            [$stats, $details] = $chunk->entity === 'reservations'
+                ? $this->reservationChunk($propertyId, $chunk, $label, $userId)
+                : [$this->importer->importFrom('profiles', $propertyId, $this->source($propertyId)->rows('profiles', $chunk->period_from, $chunk->period_to), $label, [], $userId), []];
+            $details += array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
+            DB::table('pms_fidelio_sync_chunks')->where('id', $chunk->id)->update(['status' => 'done',
+                'read' => $stats['reservations'] ?? $stats['read'], 'created' => $stats['created'], 'updated' => $stats['updated'], 'failed' => $stats['failed'],
+                'batch_id' => $stats['batch_id'], 'details' => $details ? json_encode($details) : null, 'finished_at' => now(), 'updated_at' => now()]);
         } catch (Throwable $e) {
             DB::table('pms_fidelio_sync_chunks')->where('id', $chunk->id)->update(['status' => 'failed', 'error' => Str::limit($e->getMessage(), 490, ''),
                 'finished_at' => now(), 'updated_at' => now()]);
         }
 
         return DB::table('pms_fidelio_sync_chunks')->where('id', $chunk->id)->first();
+    }
+
+    /**
+     * Rezervasyon dilimi: satırlar → eksik profiller (misafir, şirket, acenta) kimlikle getirilir → rezervasyonlar → ek misafirler
+     * (eksik profilleriyle). Sonuç ayrıntısı dilim kaydında.
+     *
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    private function reservationChunk(int $propertyId, object $chunk, string $label, ?int $userId): array
+    {
+        $source = $this->source($propertyId);
+        $settings = $this->settings($propertyId);
+        $cutoff = DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date');
+        $cutoff = substr((string) $cutoff, 0, 10);
+        $rows = [];
+        foreach ($source->rows('reservations', $chunk->period_from, $chunk->period_to, $cutoff) as $row) {
+            $rows[] = $row;
+        }
+        $details = ['profiles_fetched' => $this->fetchMissingProfiles($propertyId, $source, $rows, ['PROFILE_ID', 'COMPANYNAME_ID', 'AGENTNAME_ID'], $label, $userId)];
+        $stats = $this->importer->importFrom('reservations', $propertyId, $rows, $label, ['from' => $cutoff, 'with_cancelled' => (bool) $settings['with_cancelled']], $userId);
+        $details['nights'] = $stats['nights'] ?? 0;
+
+        $ids = array_values(array_unique(array_filter(array_map(fn ($r) => trim((string) ($r['RESERVATION_ID'] ?? '')), $rows))));
+        $guests = [];
+        foreach ($ids ? $source->rowsByIds('guests', $ids) : [] as $row) {
+            $guests[] = $row;
+        }
+        if ($guests) {
+            $details['profiles_fetched'] += $this->fetchMissingProfiles($propertyId, $source, $guests, ['MULTIGUEST_PROFILE_ID'], $label, $userId);
+            $g = $this->importer->importFrom('guests', $propertyId, $guests, $label.':guests', [], $userId);
+            $details['guests'] = $g['created'];
+        }
+
+        return [$stats, array_filter($details)];
+    }
+
+    /**
+     * Satırlarda geçen ama RS PMS'e henüz gelmemiş profilleri (profil dilimi bittikten sonra açılanlar) kimlikle getirir.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<string>  $columns
+     */
+    private function fetchMissingProfiles(int $propertyId, FidelioSource $source, array $rows, array $columns, string $label, ?int $userId): int
+    {
+        $wanted = [];
+        foreach ($rows as $r) {
+            foreach ($columns as $c) {
+                $v = trim((string) ($r[$c] ?? ''));
+                if ($v !== '' && ctype_digit($v)) {
+                    $wanted[$v] = true;
+                }
+            }
+        }
+        if (! $wanted) {
+            return 0;
+        }
+        $have = DB::table('pms_profiles')->where('legacy_system', FidelioImporter::SYSTEM)->whereIn('legacy_id', array_map('strval', array_keys($wanted)))->pluck('legacy_id')->flip();
+        $missing = array_values(array_diff(array_map('strval', array_keys($wanted)), array_map('strval', array_keys($have->all()))));
+        if (! $missing) {
+            return 0;
+        }
+        $stats = $this->importer->importFrom('profiles', $propertyId, $source->rowsByIds('profiles', $missing), $label.':profiles', [], $userId);
+
+        return (int) $stats['created'];
+    }
+
+    /**
+     * Geçiş gecesi: RS PMS'e aktarılmış içerideki rezervasyonların Fidelio açık bakiyeleri (pencere başına tek devir kaydı, 6.4).
+     * Aynı pencere ikinci kez yazılmaz.
+     *
+     * @return array<string, mixed>
+     */
+    public function balances(int $propertyId, ?int $userId = null): array
+    {
+        $ids = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)->where('status', 'in_house')
+            ->pluck('legacy_id')->map(fn ($id) => preg_replace('/-\d+$/', '', (string) $id))->unique()->values()->all();
+        if (! $ids) {
+            throw new \RuntimeException(__('pms.fidelio_sync.err_no_in_house'));
+        }
+        $s = $this->settings($propertyId);
+        $stats = $this->importer->importFrom('balances', $propertyId, $this->source($propertyId)->rowsByIds('balances', $ids), 'odbc:balances',
+            ['balance_code' => (string) $s['balance_code']], $userId);
+        $result = array_intersect_key($stats, array_flip(['read', 'windows', 'posted', 'failed', 'fidelio_balance', 'imported_balance'])) + ['at' => now()->toDateTimeString()];
+        $value = (array) json_decode((string) DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::KEY)->value('value'), true);
+        $value['balances_result'] = $result;
+        DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => self::KEY], ['value' => json_encode($value), 'updated_at' => now(), 'created_at' => now()]);
+
+        return $result + ['errors' => $stats['errors'] ?? []];
     }
 
     private function touch(int $propertyId): void

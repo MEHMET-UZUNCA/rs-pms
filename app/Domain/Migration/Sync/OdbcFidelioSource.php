@@ -12,28 +12,57 @@ use RuntimeException;
  */
 class OdbcFidelioSource implements FidelioSource
 {
-    /** Varlık → [view, tarih kolonu, sıra] */
+    /** Varlık → [view, tarih kolonu, sıra, kimlik kolonu] */
     public const VIEWS = [
-        'profiles' => ['PRO_ISV_PROFILEINFO', 'CREATIONDATE', 'PROFILE_ID'],
+        'profiles' => ['PRO_ISV_PROFILEINFO', 'CREATIONDATE', 'PROFILE_ID', 'PROFILE_ID'],
+        'reservations' => ['PRO_ISV_RESERVATIONINFO', 'ARRIVALDATE', 'RESERVATION_ID, DETAIL_DATE', 'RESERVATION_ID'],
+        'guests' => ['PRO_ISV_MULTIGUEST_LIST', null, 'RESERVATION_ID', 'RESERVATION_ID'],
+        'balances' => ['PRO_ISV_POSTINGS', null, 'POSTING_RES_ID, POSTING_ID', 'POSTING_RES_ID'],
     ];
+
+    /** İçerideki (Fidelio CALCULATEDSTATUS): giriş yapılmış, günübirlik içeride */
+    private const IN_HOUSE = 'CALCULATEDSTATUS IN (2, 3, 4, 8)';
 
     private ?PDO $pdo = null;
 
     /** @param array{dsn: string, username?: ?string, password?: ?string, schema?: ?string, encoding?: ?string} $config */
     public function __construct(private readonly array $config) {}
 
-    public function count(string $entity, ?string $from = null, ?string $to = null): int
+    public function count(string $entity): int
     {
-        [$view, $dateColumn] = $this->view($entity);
-        $sql = 'SELECT COUNT(*) FROM '.$this->table($view).($from || $to ? $this->where($dateColumn, $from, $to) : '');
-
-        return (int) $this->pdo()->query($sql)->fetchColumn();
+        return (int) $this->pdo()->query('SELECT COUNT(*) FROM '.$this->table($this->view($entity)[0]))->fetchColumn();
     }
 
-    public function rows(string $entity, ?string $from, ?string $to): iterable
+    public function rows(string $entity, ?string $from, ?string $to, ?string $cutoff = null): iterable
     {
         [$view, $dateColumn, $order] = $this->view($entity);
-        $stmt = $this->pdo()->query('SELECT * FROM '.$this->table($view).$this->where($dateColumn, $from, $to).' ORDER BY '.$dateColumn.', '.$order);
+        if ($dateColumn === null) {
+            throw new RuntimeException($entity.' tarihle okunmaz.');
+        }
+        if ($entity === 'reservations') {
+            $this->checkDate($cutoff);
+            $where = $from === null && $to === null ? ' WHERE '.self::IN_HOUSE
+                : $this->where($dateColumn, $from, $to).($cutoff ? " AND (DEPARTUREDATE >= TO_DATE('{$cutoff}', 'YYYY-MM-DD') OR ".self::IN_HOUSE.')' : '');
+        } else {
+            $where = $this->where($dateColumn, $from, $to);
+        }
+
+        return $this->fetch('SELECT * FROM '.$this->table($view).$where.' ORDER BY '.$order);
+    }
+
+    public function rowsByIds(string $entity, array $ids): iterable
+    {
+        [$view, , $order, $idColumn] = $this->view($entity);
+        $ids = array_values(array_unique(array_filter(array_map('strval', $ids), fn ($id) => ctype_digit($id))));
+        foreach (array_chunk($ids, 500) as $part) {   // Oracle IN listesi en çok 1000
+            yield from $this->fetch('SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.implode(', ', $part).') ORDER BY '.$order);
+        }
+    }
+
+    /** @return \Generator<int, array<string, mixed>> */
+    private function fetch(string $sql): \Generator
+    {
+        $stmt = $this->pdo()->query($sql);
         $encoding = $this->config['encoding'] ?? 'auto';
         while (($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
             foreach ($row as $k => $v) {
@@ -45,14 +74,18 @@ class OdbcFidelioSource implements FidelioSource
         }
     }
 
+    private function checkDate(?string $d): void
+    {
+        if ($d !== null && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) {
+            throw new RuntimeException('Geçersiz tarih: '.$d);
+        }
+    }
+
     /** Tarihler içeride üretilir (Y-m-d); yine de biçim denetlenir. */
     private function where(string $column, ?string $from, ?string $to): string
     {
-        foreach ([$from, $to] as $d) {
-            if ($d !== null && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) {
-                throw new RuntimeException('Geçersiz tarih: '.$d);
-            }
-        }
+        $this->checkDate($from);
+        $this->checkDate($to);
         if ($from === null && $to === null) {
             return " WHERE {$column} IS NULL";
         }
@@ -63,7 +96,7 @@ class OdbcFidelioSource implements FidelioSource
         ]));
     }
 
-    /** @return array{0: string, 1: string, 2: string} */
+    /** @return array{0: string, 1: ?string, 2: string, 3: string} */
     private function view(string $entity): array
     {
         return self::VIEWS[$entity] ?? throw new RuntimeException('Bilinmeyen varlık: '.$entity);

@@ -114,16 +114,27 @@ Başlık satırı olmadan yapıştırılmış (sekmeli) Oracle çıktısı da ok
 
 ## 6.6 Veritabanından aktarım (Ayarlar → Fidelio aktarımı)
 
-CSV yerine doğrudan Fidelio veritabanından (Oracle, ODBC ile, yalnız okuma) profiller aktarılır. Kurallar 6.4'teki profil aktarımıyla aynıdır
-(tür, ad, adres, iletişim, şifreli kimlik belgeleri, birleştirme hedefi); aynı profil tekrar gelirse güncellenir, çift kayıt olmaz.
+CSV yerine doğrudan Fidelio veritabanından (Oracle, ODBC ile, yalnız okuma) aktarılır. Kurallar 6.4'tekiyle aynıdır; aynı kayıt tekrar
+gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyonun üzerine yazılmaz.
 
-- **Kaynak:** `V8LIVE.PRO_ISV_PROFILEINFO` (şema ekrandan değişir), oluşturulma tarihine (`CREATIONDATE`) göre.
-- **Plan:** başlangıç ve bitiş ayı seçilir; her ay iki dilim (1–15, 16–ay sonu), eskiden yeniye. İstenirse sonda tarihi boş profiller.
+| Sıra | Ne | Kaynak (V8LIVE.…) | Dilim |
+|---|---|---|---|
+| 1 | Profiller (tür, ad, adres, iletişim, şifreli kimlik, birleştirme hedefi) | PRO_ISV_PROFILEINFO | Oluşturulma tarihi (`CREATIONDATE`); sonda tarihi boş olanlar |
+| 2 | Rezervasyonlar + gecelik satırlar + ek misafirler | PRO_ISV_RESERVATIONINFO, PRO_ISV_MULTIGUEST_LIST | Başta içerideki misafirler (`CALCULATEDSTATUS` 2, 3, 4, 8; geliş tarihi ne olursa olsun), sonra geliş tarihi (`ARRIVALDATE`) — yalnız iş gününden sonra ayrılanlar |
+| 3 | Açık bakiyeler (pencere başına tek devir kaydı) | PRO_ISV_POSTINGS | Dilim yok: geçiş gecesi tek sefer |
+
+- **Plan:** varlık, başlangıç ve bitiş ayı seçilir; her ay iki dilim (1–15, 16–ay sonu), eskiden yeniye. Rezervasyonlar profil dilimleri bitmeden başlamaz.
   Plan yeniden kurulunca tamamlanan dilimler korunur, bekleyen ve hatalı olanlar yeniden sıralanır.
+- **Rezervasyon dilimi:** dilimdeki rezervasyonların misafir / şirket / acenta profili ya da ek misafir profili RS PMS'te yoksa (profil dilimleri
+  bittikten sonra açılmışsa) önce o profiller kimlikle getirilir. İleri tarihli iptaller ayara bağlı (varsayılan alınmaz); çıkmış ve no-show aktarılmaz.
+  Ayrıntı sütununda ek misafir, getirilen profil, gece sayısı, atlanma nedenleri ve RS PMS'te olmayan kodlar görünür.
 - **Çalışma:** *Otomatik aktar* açıkken zamanlayıcı (`pms:fidelio-sync`, her dakika) ayarlanan aralıkla (varsayılan 5 dakika) bir dilim aktarır;
-  ekrandan *Sıradaki dilimi aktar* hemen çalıştırır. Dilim tek işlemde yazılır: hata olursa (bağlantı koptu vb.) geri alınır ve tekrar denenir;
-  aynı dilim 3 kez başarısız olursa otomatik çalışma durur, ekrandan *Tekrar dene*. Satır hataları (ör. RS PMS'te olmayan VIP kodu) dilimi durdurmaz,
-  sayısı tabloda, ayrıntısı `pms_legacy_import_errors`'ta.
+  ekrandan *Sıradaki dilimi aktar* hemen çalıştırır. Dilim tek işlemde yazılır: hata olursa geri alınır ve tekrar denenir; aynı dilim 3 kez
+  başarısız olursa otomatik çalışma durur (sonraki dilime geçilmez), ekrandan *Tekrar dene*. Satır hataları dilimi durdurmaz (sayısı tabloda,
+  ayrıntısı `pms_legacy_import_errors`'ta).
+- **Paralel dönem ve geçiş:** Fidelio canlıyken rezervasyonlar değişir. Geçişten önce *Hepsini yeniden aktar* tamamlanan dilimleri yeniden
+  bekletir; sırayla tekrar aktarılır (var olanlar güncellenir). Geçiş gecesi, Fidelio'nun son gece kapanışından sonra: rezervasyonlar son kez,
+  ardından *Açık bakiyeleri aktar* (ya da `php artisan pms:fidelio-sync --balances`). Devir kodu ekrandan (varsayılan 879); devredilmiş pencere ikinci kez yazılmaz.
 - **Bağlantı:** ekranda DSN (ör. `FIDELIO`) ya da bağlantı dizesi, kullanıcı, şifre (şifreli saklanır, ekranda gösterilmez), şema, karakter kümesi.
   *Bağlantıyı dene* profil sayısını gösterir. Fidelio'da yalnız PROISV view'larını okuyabilen bir kullanıcı önerilir.
 
@@ -143,5 +154,4 @@ Driver     = Oracle 19 ODBC driver
 ServerName = //FIDELIO-DB:1521/FIDELIO
 ```
 
-Ekranda DSN `FIDELIO` yazılır; eklenti yoksa ekran üstte uyarı gösterir. Rezervasyon, ek misafir ve bakiye için CSV aktarımı (6.4) geçerlidir;
-bunlar da sırayla bu ekrana eklenecek.
+Ekranda DSN `FIDELIO` yazılır; eklenti yoksa ekran üstte uyarı gösterir.

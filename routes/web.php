@@ -206,6 +206,8 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/test', [FidelioSyncController::class, 'test'])->name('.test');
         Route::post('/plan', [FidelioSyncController::class, 'plan'])->name('.plan');
         Route::post('/aktar', [FidelioSyncController::class, 'run'])->name('.run');
+        Route::post('/yeniden', [FidelioSyncController::class, 'reset'])->name('.reset');
+        Route::post('/bakiyeler', [FidelioSyncController::class, 'balances'])->name('.balances');
     });
     Route::get('/ayarlar/servisler', [ServicesController::class, 'index'])->middleware('permission:setup.options')->name('setup.services');
     Route::get('/ayarlar/genel', [GlobalSettingsController::class, 'edit'])->middleware('permission:setup.options')->name('setup.global');

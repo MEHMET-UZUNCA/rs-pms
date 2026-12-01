@@ -138,23 +138,32 @@ class FidelioImporter
     }
 
     /**
-     * Doğrudan veritabanından (ODBC) okunan PRO_ISV_PROFILEINFO satırları — Ayarlar → Fidelio aktarımı, dilim dilim (FidelioSyncService).
-     * CSV aktarımıyla aynı kurallar; dilim tek işlemde yazılır (hata olursa dilim geri alınır).
+     * Doğrudan veritabanından (ODBC) okunan PROISV satırları — Ayarlar → Fidelio aktarımı, dilim dilim (FidelioSyncService).
+     * CSV aktarımıyla aynı kurallar. Varlık: profiles / reservations / guests / balances.
      *
      * @param  iterable<array<string, mixed>>  $rows
-     * @return array<string, mixed> istatistik (+ batch_id)
+     * @param  array{from?: ?string, with_cancelled?: bool, balance_code?: string, ledgers?: list<string>}  $options
+     * @return array<string, mixed> istatistik (+ batch_id, missing_codes, errors)
      */
-    public function importProfilesFrom(int $propertyId, iterable $rows, string $label, ?int $userId = null): array
+    public function importFrom(string $entity, int $propertyId, iterable $rows, string $label, array $options = [], ?int $userId = null): array
     {
         $this->propertyId = $propertyId;
         $this->property = Property::query()->findOrFail($propertyId);
         $this->userId = $userId;
         $this->dir = '';
-        $this->options = ['dry_run' => false, 'only' => ['profiles'], 'from' => null, 'with_cancelled' => false, 'balance_code' => '879', 'ledgers' => ['0']];
+        $this->options = array_filter($options, fn ($v) => $v !== null) + ['dry_run' => false, 'only' => [$entity], 'from' => null, 'with_cancelled' => false,
+            'balance_code' => '879', 'ledgers' => ['0']];
+        $this->options['from'] ??= $this->property->current_business_date->toDateString();
         $this->report = ['entities' => [], 'missing_codes' => [], 'errors' => []];
+        $this->lookups = [];
+        $this->reservations = [];
         $this->profiles = DB::table('pms_profiles')->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
+        $method = match ($entity) {
+            'profiles' => 'importProfileRows', 'reservations' => 'importReservationRows', 'guests' => 'importGuestRows', 'balances' => 'importBalanceRows',
+            default => throw new \InvalidArgumentException('Bilinmeyen varlık: '.$entity),
+        };
 
-        return DB::transaction(fn () => $this->importProfileRows($rows, $label) + ['missing_codes' => $this->report['missing_codes'], 'errors' => $this->report['errors']]);
+        return DB::transaction(fn () => $this->{$method}($rows, $label) + ['missing_codes' => $this->report['missing_codes'], 'errors' => $this->report['errors']]);
     }
 
     /** @param iterable<array<string, mixed>> $rows */
@@ -328,6 +337,12 @@ class FidelioImporter
 
     private function importReservations(string $file): void
     {
+        $this->report['entities']['reservations'] = array_diff_key($this->importReservationRows(self::rows($file), $file), ['batch_id' => 0]);
+    }
+
+    /** @param iterable<array<string, mixed>> $rows */
+    private function importReservationRows(iterable $rows, string $file): array
+    {
         $batch = $this->batch('reservations', $file);
         $stats = ['read_rows' => 0, 'reservations' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0,
             'by_status' => [], 'nights' => 0, 'room_amount' => 0.0, 'skipped_reasons' => []];
@@ -335,7 +350,7 @@ class FidelioImporter
 
         // Rezervasyon × gün satırlarını grupla; kesimden önce ayrılanlar (geçmiş) baştan atlanır — onlar arşive gider.
         $groups = [];
-        foreach (self::rows($file) as $row) {
+        foreach ($rows as $row) {
             $stats['read_rows']++;
             $id = $this->s($row, 'RESERVATION_ID');
             $calc = (int) $this->s($row, 'CALCULATEDSTATUS', '0');
@@ -406,7 +421,9 @@ class FidelioImporter
             $this->availability->rebuild($this->propertyId, CarbonImmutable::parse($min), CarbonImmutable::parse($max));
         }
         $this->finish($batch, $stats + ['total' => $stats['reservations']]);
-        $this->report['entities']['reservations'] = $stats;
+        $stats['batch_id'] = $batch;
+
+        return $stats;
     }
 
     /**
@@ -599,10 +616,16 @@ class FidelioImporter
 
     private function importGuests(string $file): void
     {
+        $this->report['entities']['guests'] = array_diff_key($this->importGuestRows(self::rows($file), $file), ['batch_id' => 0]);
+    }
+
+    /** @param iterable<array<string, mixed>> $rows */
+    private function importGuestRows(iterable $rows, string $file): array
+    {
         $batch = $this->batch('guests', $file);
         $stats = ['read' => 0, 'created' => 0, 'skipped' => 0, 'failed' => 0];
         $this->loadReservationMap();
-        foreach (self::rows($file) as $row) {
+        foreach ($rows as $row) {
             $stats['read']++;
             $resIds = $this->reservations[(string) $this->s($row, 'RESERVATION_ID')] ?? [];
             $profileId = $this->profiles[(string) $this->s($row, 'MULTIGUEST_PROFILE_ID')] ?? null;
@@ -622,12 +645,20 @@ class FidelioImporter
             $stats['created']++;
         }
         $this->finish($batch, $stats);
-        $this->report['entities']['guests'] = $stats;
+        $stats['batch_id'] = $batch;
+
+        return $stats;
     }
 
     // ---------------------------------------------------------------- açık bakiyeler
 
     private function importBalances(string $file): void
+    {
+        $this->report['entities']['balances'] = array_diff_key($this->importBalanceRows(self::rows($file), $file), ['batch_id' => 0]);
+    }
+
+    /** @param iterable<array<string, mixed>> $rows */
+    private function importBalanceRows(iterable $rows, string $file): array
     {
         $batch = $this->batch('balances', $file);
         $stats = ['read' => 0, 'used' => 0, 'windows' => 0, 'posted' => 0, 'skipped_ledger' => 0, 'not_in_house' => 0, 'failed' => 0,
@@ -642,7 +673,7 @@ class FidelioImporter
 
         // rezervasyon → pencere → bakiye (harcama +, ödeme −)
         $balances = [];
-        foreach (self::rows($file) as $row) {
+        foreach ($rows as $row) {
             $stats['read']++;
             $res = (string) $this->s($row, 'POSTING_RES_ID');
             if (! isset($inHouse[$res])) {
@@ -693,7 +724,9 @@ class FidelioImporter
             }
         }
         $this->finish($batch, $stats + ['total' => $stats['windows'], 'imported' => $stats['posted']]);
-        $this->report['entities']['balances'] = $stats;
+        $stats['batch_id'] = $batch;
+
+        return $stats;
     }
 
     private function loadReservationMap(): void
