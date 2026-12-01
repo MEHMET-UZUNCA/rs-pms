@@ -28,6 +28,7 @@
     @can('permission', 'setup.options')<a href="{{ route('setup.global') }}" @class(['is-current' => request()->routeIs('setup.global*')])>{{ __('pms.global.title') }}</a>@endcan
     @can('permission', 'setup.options')<a href="{{ route('setup.services') }}" @class(['is-current' => request()->routeIs('setup.services')])>{{ __('pms.services.title') }}</a>@endcan
     @can('permission', 'setup.options')<a href="{{ route('setup.tasks.index') }}" @class(['is-current' => request()->routeIs('setup.tasks.*')])>{{ __('pms.tasks.title') }}</a>@endcan
+    @can('permission', 'setup.options')<a href="{{ route('setup.fidelio-sync') }}" @class(['is-current' => request()->routeIs('setup.fidelio-sync*')])>{{ __('pms.fidelio_sync.title') }}</a>@endcan
     @can('permission', 'setup.interfaces')<a href="{{ route('setup.pbx') }}" @class(['is-current' => request()->routeIs('setup.pbx*')])>{{ __('pms.pbx.title') }}</a>@endcan
     @can('permission', 'setup.interfaces')<a href="{{ route('setup.simphony') }}" @class(['is-current' => request()->routeIs('setup.simphony*')])>{{ __('pms.simphony.title') }}</a>@endcan
     @can('permission', 'setup.options')<a href="{{ route('setup.login-screen') }}" @class(['is-current' => request()->routeIs('setup.login-screen*')])>{{ __('pms.loginscreen.title') }}</a>@endcan

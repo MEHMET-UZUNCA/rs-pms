@@ -134,10 +134,36 @@ class FidelioImporter
 
     private function importProfiles(string $file): void
     {
+        $this->report['entities']['profiles'] = array_diff_key($this->importProfileRows(self::rows($file), $file), ['batch_id' => 0]);
+    }
+
+    /**
+     * Doğrudan veritabanından (ODBC) okunan PRO_ISV_PROFILEINFO satırları — Ayarlar → Fidelio aktarımı, dilim dilim (FidelioSyncService).
+     * CSV aktarımıyla aynı kurallar; dilim tek işlemde yazılır (hata olursa dilim geri alınır).
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     * @return array<string, mixed> istatistik (+ batch_id)
+     */
+    public function importProfilesFrom(int $propertyId, iterable $rows, string $label, ?int $userId = null): array
+    {
+        $this->propertyId = $propertyId;
+        $this->property = Property::query()->findOrFail($propertyId);
+        $this->userId = $userId;
+        $this->dir = '';
+        $this->options = ['dry_run' => false, 'only' => ['profiles'], 'from' => null, 'with_cancelled' => false, 'balance_code' => '879', 'ledgers' => ['0']];
+        $this->report = ['entities' => [], 'missing_codes' => [], 'errors' => []];
+        $this->profiles = DB::table('pms_profiles')->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
+
+        return DB::transaction(fn () => $this->importProfileRows($rows, $label) + ['missing_codes' => $this->report['missing_codes'], 'errors' => $this->report['errors']]);
+    }
+
+    /** @param iterable<array<string, mixed>> $rows */
+    private function importProfileRows(iterable $rows, string $file): array
+    {
         $batch = $this->batch('profiles', $file);
         $stats = ['read' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'by_type' => []];
         $links = [];
-        foreach (self::rows($file) as $row) {
+        foreach ($rows as $row) {
             $stats['read']++;
             $legacy = $this->s($row, 'PROFILE_ID');
             if ($legacy === null) {
@@ -163,7 +189,7 @@ class FidelioImporter
                 $this->error($batch, $legacy, $e->getMessage());
             }
         }
-        // İkinci geçiş: birleştirilmiş profilin hedefi, şirketin ana kişisi (hedef aynı dosyadaysa)
+        // İkinci geçiş: birleştirilmiş profilin hedefi, şirketin ana kişisi (hedef bu dosyada / dilimde ya da daha önce aktarılmışsa)
         $linked = 0;
         foreach ($links as [$id, $column, $target]) {
             if (isset($this->profiles[$target])) {
@@ -173,7 +199,9 @@ class FidelioImporter
         }
         $stats['links'] = $linked;
         $this->finish($batch, $stats);
-        $this->report['entities']['profiles'] = $stats;
+        $stats['batch_id'] = $batch;
+
+        return $stats;
     }
 
     /** @return array{0: int, 1: bool} profil id, yeni mi */

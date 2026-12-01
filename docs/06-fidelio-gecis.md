@@ -111,3 +111,37 @@ Dövize bağlı kodlar (para birimi USP / EUP: TL tutarı her gün kurla değiş
 Başlık satırı olmadan yapıştırılmış (sekmeli) Oracle çıktısı da okunur (kolonlar sorgudaki sırayla).
 `--dry-run` tabloyu gösterir; `--replace` kodun o tarihlerdeki eski tutarlarını siler. Yeni kod başlıkları açılır (Ayarlar → Fiyat kodları'ndan tamamlanır).
 
+
+## 6.6 Veritabanından aktarım (Ayarlar → Fidelio aktarımı)
+
+CSV yerine doğrudan Fidelio veritabanından (Oracle, ODBC ile, yalnız okuma) profiller aktarılır. Kurallar 6.4'teki profil aktarımıyla aynıdır
+(tür, ad, adres, iletişim, şifreli kimlik belgeleri, birleştirme hedefi); aynı profil tekrar gelirse güncellenir, çift kayıt olmaz.
+
+- **Kaynak:** `V8LIVE.PRO_ISV_PROFILEINFO` (şema ekrandan değişir), oluşturulma tarihine (`CREATIONDATE`) göre.
+- **Plan:** başlangıç ve bitiş ayı seçilir; her ay iki dilim (1–15, 16–ay sonu), eskiden yeniye. İstenirse sonda tarihi boş profiller.
+  Plan yeniden kurulunca tamamlanan dilimler korunur, bekleyen ve hatalı olanlar yeniden sıralanır.
+- **Çalışma:** *Otomatik aktar* açıkken zamanlayıcı (`pms:fidelio-sync`, her dakika) ayarlanan aralıkla (varsayılan 5 dakika) bir dilim aktarır;
+  ekrandan *Sıradaki dilimi aktar* hemen çalıştırır. Dilim tek işlemde yazılır: hata olursa (bağlantı koptu vb.) geri alınır ve tekrar denenir;
+  aynı dilim 3 kez başarısız olursa otomatik çalışma durur, ekrandan *Tekrar dene*. Satır hataları (ör. RS PMS'te olmayan VIP kodu) dilimi durdurmaz,
+  sayısı tabloda, ayrıntısı `pms_legacy_import_errors`'ta.
+- **Bağlantı:** ekranda DSN (ör. `FIDELIO`) ya da bağlantı dizesi, kullanıcı, şifre (şifreli saklanır, ekranda gösterilmez), şema, karakter kümesi.
+  *Bağlantıyı dene* profil sayısını gösterir. Fidelio'da yalnız PROISV view'larını okuyabilen bir kullanıcı önerilir.
+
+Sunucuda bir kez (root; Oracle sürümü Fidelio veritabanına göre):
+
+```
+dnf install -y unixODBC
+dnf install -y oracle-instantclient-basic oracle-instantclient-odbc   # Oracle'ın yum deposundan ya da indirilen RPM'lerle
+/usr/lib/oracle/*/client64/bin/odbc_update_ini.sh / /usr/lib/oracle/*/client64/lib
+```
+
+PHP'de `pdo_odbc` eklentisi açılır (CWP PHP seçicisinde *pdo_odbc*; kendi derlenen PHP'de `--with-pdo-odbc=unixODBC,/usr`). `/etc/odbc.ini`:
+
+```
+[FIDELIO]
+Driver     = Oracle 19 ODBC driver
+ServerName = //FIDELIO-DB:1521/FIDELIO
+```
+
+Ekranda DSN `FIDELIO` yazılır; eklenti yoksa ekran üstte uyarı gösterir. Rezervasyon, ek misafir ve bakiye için CSV aktarımı (6.4) geçerlidir;
+bunlar da sırayla bu ekrana eklenecek.

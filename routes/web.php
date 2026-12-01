@@ -36,6 +36,7 @@ use App\Http\Controllers\Setup\AuditLogController;
 use App\Http\Controllers\Setup\CatalogController;
 use App\Http\Controllers\Setup\CodeTableController;
 use App\Http\Controllers\Setup\ExchangeRateController;
+use App\Http\Controllers\Setup\FidelioSyncController;
 use App\Http\Controllers\Setup\GlobalSettingsController;
 use App\Http\Controllers\Setup\ItemController;
 use App\Http\Controllers\Setup\LoginScreenController;
@@ -199,6 +200,13 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::delete('/rezervasyon/{reservation}/envanter/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/raporlar', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide
     Route::get('/ayarlar/degisiklik-kaydi', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
+    Route::middleware('permission:setup.options')->prefix('ayarlar/fidelio-aktarim')->name('setup.fidelio-sync')->group(function () {
+        Route::get('/', [FidelioSyncController::class, 'index'])->name('');
+        Route::post('/', [FidelioSyncController::class, 'save'])->name('.save');
+        Route::post('/test', [FidelioSyncController::class, 'test'])->name('.test');
+        Route::post('/plan', [FidelioSyncController::class, 'plan'])->name('.plan');
+        Route::post('/aktar', [FidelioSyncController::class, 'run'])->name('.run');
+    });
     Route::get('/ayarlar/servisler', [ServicesController::class, 'index'])->middleware('permission:setup.options')->name('setup.services');
     Route::get('/ayarlar/genel', [GlobalSettingsController::class, 'edit'])->middleware('permission:setup.options')->name('setup.global');
     Route::post('/ayarlar/genel/{tab}', [GlobalSettingsController::class, 'update'])->where('tab', '[a-z_]+')->middleware('permission:setup.options')->name('setup.global.update');
