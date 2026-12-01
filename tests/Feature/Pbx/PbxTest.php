@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Pbx;
 
+use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Pbx\FiasBuffer;
 use App\Domain\Pbx\FiasRecord;
@@ -54,14 +55,45 @@ class PbxTest extends DomainTestCase
         $r->update(['status' => 'in_house']);    // check-in → GI, ad ve yetki
         $new = Room::where('number', '1103')->firstOrFail();
         $r->update(['room_id' => $new->id]);     // oda değişimi → GC, eski oda RO
-        $r->update(['pbx_cos' => 'LOC']);        // rezervasyona özel yetki → RE CS1
+        // Sıra IFC8 loglarındaki gibi (FIAS_IPN 19.11–01.12.2026)
         $out = $this->out();
-        $this->assertCount(5, $out);
-        $this->assertStringStartsWith('GO|RN1102|', $out[0]);
-        $this->assertStringStartsWith('RE|RN1102|CS0|', $out[1]);
-        $this->assertMatchesRegularExpression('/^GI\|RN1102\|G#\d+\|GNYilmaz, Ahmet\|.*CS3\|/', $out[2]);
-        $this->assertMatchesRegularExpression('/^GC\|RN1103\|.*\|RO1102\|/', $out[3]);
-        $this->assertStringStartsWith('RE|RN1103|CS1|', $out[4]);
+        $this->assertCount(7, $out);
+        $this->assertStringStartsWith('RE|RN1102|CS0|', $out[0]);                          // check-out / geri alma: önce yetki kısılır
+        $this->assertMatchesRegularExpression('/^GO\|RN1102\|G#\d+\|GSN\|/', $out[1]);
+        $this->assertMatchesRegularExpression('/^GI\|RN1102\|G#\d+\|GSN\|GNYILMAZ\.\.\.AHMET\|GLEA\|/', $out[2]);   // ad Fidelio biçiminde
+        $this->assertStringStartsWith('RE|RN1102|CS3|', $out[3]);                          // check-in: ardından hat açılır
+        $this->assertMatchesRegularExpression('/^GC\|RN1103\|.*\|RO1102\|/', $out[4]);
+        $this->assertStringStartsWith('RE|RN1103|CS3|', $out[5]);
+        $this->assertStringStartsWith('RE|RN1102|CS0|', $out[6]);
+        $r->update(['pbx_cos' => 'LOC']);
+        $this->assertStringStartsWith('RE|RN1103|CS1|', collect($this->out())->last());
+    }
+
+    public function test_link_handshake_and_declared_fields_like_ifc8(): void
+    {
+        $pbx = app(PbxService::class);
+        $pbx->handle($this->interface, FiasRecord::decode("\x02LD|DA261124|TI134533|V#1.01|IFPB|\x03"));
+        foreach (['LR|RIGI|FLRNG#GSGNGLSF|', 'LR|RIRE|FLRNCSRSVMMLDN|', 'LR|RIGO|FLRNG#GSSF|'] as $lr) {
+            $pbx->handle($this->interface, FiasRecord::decode($lr));
+        }
+        $row = DB::table('pms_pbx_interfaces')->where('id', $this->interface->id)->first();
+        $this->assertSame('starting', $row->link_status);
+        $declared = json_decode($row->link_records, true);
+        $this->assertSame(['RN', 'G#', 'GS', 'GN', 'GL', 'SF'], $declared['GI']);
+        $gi = new FiasRecord('GI', ['RN' => '1102', 'G#' => '7', 'GS' => 'N', 'GN' => 'YILMAZ...AHMET', 'GL' => 'EA', 'GF' => 'Ahmet', 'GA' => '261201']);
+        $this->assertSame('GI|RN1102|G#7|GSN|GNYILMAZ...AHMET|GLEA|', PbxService::conform($gi, $declared)->text());   // santralin bilmediği alan gitmez
+        DB::table('pms_pbx_interfaces')->where('id', $this->interface->id)->update(['link_status' => 'up']);
+        $this->assertSame([], $pbx->handle($this->interface, new FiasRecord('LA', ['DA' => '261201', 'TI' => '120000'])));   // açık bağlantıda LA'ya cevap yok
+        $this->assertSame('LE', $pbx->handle($this->interface, new FiasRecord('LE'))[0]->type);
+    }
+
+    public function test_financial_account_with_extension_number_opens_and_closes_on_exchange(): void
+    {
+        $f = Folio::create(['property_id' => $this->property, 'folio_number' => '9054', 'name' => 'Muhasebe Ofis', 'type' => 'house_account',
+            'window' => 1, 'status' => 'open', 'opened_business_date' => '2026-12-01']);
+        $f->update(['status' => 'closed']);
+        $out = $this->out();
+        $this->assertSame(['GI|RN9054|G#'.$f->id.'|GSN|GNMUHASEBE OFIS...|GLEA|', 'RE|RN9054|CS3|', 'RE|RN9054|CS0|', 'GO|RN9054|G#'.$f->id.'|GSN|'], $out);
     }
 
     public function test_nothing_is_queued_when_interface_is_inactive(): void
@@ -101,7 +133,9 @@ class PbxTest extends DomainTestCase
         $this->assertSame('DE', end($types));
         $rooms = array_map(fn ($r) => $r->get('RN'), array_filter($reply, fn ($r) => $r->type === 'GI'));
         $this->assertContains('1102', $rooms);
-        $this->assertSame(Reservation::where('status', 'in_house')->whereNotNull('room_id')->count(), count($rooms));
+        $accounts = DB::table('pms_folios')->whereNull('reservation_id')->where('status', 'open')->pluck('folio_number')->filter(fn ($n) => PbxService::isExtension($n))->count();
+        $this->assertSame(Reservation::where('status', 'in_house')->whereNotNull('room_id')->count() + $accounts, count($rooms));   // dolu odalar + sanal odalar
+        $this->assertTrue(collect($reply)->contains(fn ($r) => $r->type === 'GO' && $r->get('RN') === '1101' && array_key_exists('SF', $r->fields)));   // boş oda: GO (SF)
     }
 
     public function test_wake_up_request_from_exchange(): void
@@ -123,7 +157,7 @@ class PbxTest extends DomainTestCase
         $this->actingAs($user)->post("/ayarlar/arayuzler/{$id}/oda", ['room' => '1102', 'kind' => 'ml', 'code' => 'ON'])->assertSessionHas('status');
         $out = $this->out();
         $this->assertStringStartsWith('DS|', $out[0]);
-        $this->assertStringStartsWith('RE|RN1102|ML1|', end($out));
+        $this->assertStringStartsWith('RE|RN1102|MLY|', end($out));   // Fidelio: Y / N
         $this->actingAs($user)->get('/ayarlar/kodlar/pbx_rights')->assertOk()->assertSee('NO RESTRICTIONS');
         $this->actingAs($user)->get('/rezervasyon/'.$this->guest()->id)->assertOk()->assertSee('name="pbx_cos"', false);
     }
@@ -163,7 +197,7 @@ class PbxTest extends DomainTestCase
         $tv = DB::table('pms_pbx_interfaces')->where('kind', 'tv')->value('id');
         $tvOut = DB::table('pms_pbx_messages')->where('pbx_interface_id', $tv)->where('direction', 'out')->orderBy('id')->pluck('payload')->all();
         $gi = collect($tvOut)->first(fn ($m) => str_starts_with($m, 'GI|'));
-        $this->assertStringContainsString('GNYilmaz, Ahmet|', $gi);
+        $this->assertStringContainsString('GNYILMAZ...AHMET|', $gi);
         $this->assertStringContainsString('GLDE|', $gi);
         $this->assertStringContainsString('TV1|', $gi);
         $this->assertStringNotContainsString('CS', $gi);

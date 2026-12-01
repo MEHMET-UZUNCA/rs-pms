@@ -30,3 +30,6 @@ Schedule::command('pms:scheduled-tasks')->everyMinute()->withoutOverlapping();
 // Arka plan servisleri ekranı için "çalışıyorum" kayıtları: zamanlayıcı her dakika, kuyruk işçisi 5 dakikada bir (sunucudaki queue:work database'i dinler)
 Schedule::call(fn () => Heartbeat::beat('scheduler', 0))->everyMinute()->name('heartbeat-scheduler');
 Schedule::job(new QueueHeartbeat, 'default', 'database')->everyFiveMinutes()->name('heartbeat-queue');
+
+// Genel ayarlar: eski günlükleri sil, uzun süredir gelmeyen misafiri pasif yap (Fidelio)
+Schedule::command('pms:daily-housekeeping')->dailyAt('05:20')->timezone('Asia/Nicosia')->withoutOverlapping();

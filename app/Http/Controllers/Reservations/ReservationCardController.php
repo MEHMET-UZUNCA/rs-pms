@@ -226,6 +226,53 @@ class ReservationCardController extends Controller
         return back()->with('status', __('pms.share.done', ['no' => $partner->confirmation_number]));
     }
 
+    /**
+     * Routing (Fidelio Billing Instructions): fatura talimatı ya da departman kodu → bu rezervasyonun başka penceresi, başka rezervasyon ya da hesap.
+     */
+    public function addRouting(Request $request, Reservation $reservation): RedirectResponse
+    {
+        $this->authorizeProperty($reservation);
+        $p = $reservation->property_id;
+        $bd = app(Property::class)->current_business_date->toImmutable();
+        foreach (['date_from', 'date_to'] as $f) {
+            $raw = trim((string) $request->input($f));
+            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);
+        }
+        $data = $request->validate([
+            'billing_instruction_code_id' => ['nullable', 'required_without:code', 'integer', Rule::exists('pms_billing_instruction_codes', 'id')->where('property_id', $p)],
+            'code' => ['nullable', 'string', Rule::exists('pms_transaction_codes', 'code')->where('property_id', $p)],
+            'target_type' => ['required', Rule::in(['window', 'reservation', 'folio'])],
+            'target_window' => ['nullable', 'required_if:target_type,window', 'integer', 'between:2,8'],
+            'target' => ['nullable', 'required_unless:target_type,window', 'string', 'max:30'],
+            'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+        ], [], ['billing_instruction_code_id' => __('pms.routing.instruction'), 'code' => __('pms.billing.department_code'), 'target' => __('pms.routing.target')]);
+        $rule = ['property_id' => $p, 'source_reservation_id' => $reservation->id, 'target_type' => $data['target_type'], 'is_active' => true,
+            'billing_instruction_code_id' => $data['billing_instruction_code_id'] ?? null, 'date_from' => $data['date_from'] ?? null, 'date_to' => $data['date_to'] ?? null,
+            'transaction_code_id' => ! empty($data['code']) ? DB::table('pms_transaction_codes')->where('property_id', $p)->where('code', $data['code'])->value('id') : null,
+            'created_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()];
+        if ($data['target_type'] === 'window') {
+            $rule['target_window'] = (int) $data['target_window'];
+        } elseif ($data['target_type'] === 'reservation') {
+            $rule['target_reservation_id'] = Reservation::query()->where('property_id', $p)->where('confirmation_number', trim($data['target']))
+                ->whereIn('status', ['confirmed', 'in_house'])->where('id', '!=', $reservation->id)->value('id')
+                ?? back()->withInput()->withErrors(['target' => __('pms.share.not_found', ['no' => $data['target']])])->throwResponse();
+        } else {
+            $rule['target_folio_id'] = DB::table('pms_folios')->where('property_id', $p)->where('folio_number', trim($data['target']))->whereNull('reservation_id')
+                ->where('status', 'open')->value('id') ?? back()->withInput()->withErrors(['target' => __('pms.routing.no_account', ['no' => $data['target']])])->throwResponse();
+        }
+        DB::table('pms_routing_rules')->insert($rule);
+
+        return back()->with('status', __('pms.routing.added'));
+    }
+
+    public function removeRouting(Reservation $reservation, int $rule): RedirectResponse
+    {
+        $this->authorizeProperty($reservation);
+        DB::table('pms_routing_rules')->where('source_reservation_id', $reservation->id)->where('id', $rule)->update(['is_active' => false, 'updated_at' => now()]);
+
+        return back()->with('status', __('pms.routing.removed'));
+    }
+
     public function unshare(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
         $this->authorizeProperty($reservation);
@@ -270,6 +317,13 @@ class ReservationCardController extends Controller
                     $reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString(),
                     app(ReservationExtrasService::class)->features($reservation), $reservation->id) : collect(),
             'card' => $reservation->payment_token_id ? DB::table('pms_payment_tokens')->where('id', $reservation->payment_token_id)->first(['brand', 'last4', 'expiry_month', 'expiry_year', 'holder_name']) : null,
+            'routings' => $reservation->exists ? DB::table('pms_routing_rules as r')->leftJoin('pms_billing_instruction_codes as b', 'b.id', '=', 'r.billing_instruction_code_id')
+                ->leftJoin('pms_transaction_codes as tc', 'tc.id', '=', 'r.transaction_code_id')->leftJoin('pms_reservations as tr', 'tr.id', '=', 'r.target_reservation_id')
+                ->leftJoin('pms_folios as tf', 'tf.id', '=', 'r.target_folio_id')->where('r.source_reservation_id', $reservation->id)->where('r.is_active', true)
+                ->where(fn ($q) => $q->whereNotNull('r.billing_instruction_code_id')->orWhereNotNull('r.transaction_code_id'))
+                ->get(['r.id', 'r.target_type', 'r.target_window', 'r.date_from', 'r.date_to', 'b.code as instruction', 'b.name as instruction_name', 'b.department_codes',
+                    'tc.code as dept_code', 'tr.confirmation_number as target_reservation', 'tf.folio_number as target_folio', 'tf.name as target_folio_name']) : collect(),
+            'instructions' => DB::table('pms_billing_instruction_codes')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name', 'department_codes']),
             'sharePartners' => $reservation->exists && $reservation->share_group_id ? DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
                 ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
                 ->get(['r.id', 'r.confirmation_number', 'r.status', 'g.display_name']) : collect(),

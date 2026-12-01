@@ -54,10 +54,15 @@ class PbxService
     }
 
     // ---- PMS → arayüz --------------------------------------------------------------------------------------------
+    // Sıra ve alanlar IFC8 loglarıyla aynı (FIAS_IPN 19.11–01.12.2026): check-in GI + RE CS3, check-out RE CS0 + GO,
+    // oda değişimi GC (RO eski oda) + RE yeni oda + RE eski oda. Santralin LR'de bildirmediği alanları dinleyici göndermez.
 
     public function checkIn(Reservation $r): void
     {
-        $this->queueAll($r->property_id, null, fn ($i) => new FiasRecord('GI', $this->guestFields($i, $r) + $this->right($i, $this->checkInRight($i, $r)) + $this->stamp()), $r);
+        $this->queueAll($r->property_id, null, fn ($i) => array_values(array_filter([
+            new FiasRecord('GI', $this->guestFields($i, $r) + ($i->kind === 'tv' ? $this->right($i, $this->checkInRight($i, $r)) : [])),
+            $i->kind === 'pbx' ? $this->roomEquipment($i, $this->roomNumber($r), $this->checkInRight($i, $r)) : null,
+        ])), $r);
     }
 
     public function checkOut(Reservation $r, ?string $roomNumber = null): void
@@ -66,25 +71,52 @@ class PbxService
         if ($room === '') {
             return;
         }
-        $this->queueAll($r->property_id, null, function ($i) use ($r, $room) {
-            $records = [new FiasRecord('GO', ['RN' => $room, 'G#' => (string) $r->id, 'GS' => 'N'] + $this->stamp())];
-            if ($i->checkout_right) {
-                $records[] = new FiasRecord('RE', ['RN' => $room] + $this->right($i, $i->checkout_right) + $this->stamp());
-            }
-
-            return $records;
-        }, $r);
+        $this->queueAll($r->property_id, null, fn ($i) => array_values(array_filter([
+            $i->kind === 'pbx' ? $this->roomEquipment($i, $room, $i->checkout_right) : null,
+            new FiasRecord('GO', ['RN' => $room, 'G#' => (string) $r->id, 'GS' => $r->share_group_id ? 'Y' : 'N']),
+        ])), $r);
     }
 
     public function roomMove(Reservation $r, string $oldRoom): void
     {
-        $this->queueAll($r->property_id, null, fn ($i) => new FiasRecord('GC', $this->guestFields($i, $r) + ['RO' => $oldRoom]
-            + $this->right($i, $this->checkInRight($i, $r)) + $this->stamp()), $r);
+        $this->queueAll($r->property_id, null, fn ($i) => array_values(array_filter([
+            new FiasRecord('GC', $this->guestFields($i, $r) + ['RO' => $oldRoom]),
+            $i->kind === 'pbx' ? $this->roomEquipment($i, $this->roomNumber($r), $this->checkInRight($i, $r)) : null,
+            $i->kind === 'pbx' ? $this->roomEquipment($i, $oldRoom, $i->checkout_right) : null,
+        ])), $r);
     }
 
     public function guestChanged(Reservation $r): void
     {
-        $this->queueAll($r->property_id, null, fn ($i) => new FiasRecord('GC', $this->guestFields($i, $r) + $this->stamp()), $r);
+        $this->queueAll($r->property_id, null, fn ($i) => new FiasRecord('GC', $this->guestFields($i, $r)), $r);
+    }
+
+    /** Rezervasyonsuz hesap (Fidelio sanal oda, ör. 9054, 9400) santrale açılır / kapanır: numarası sayıysa. */
+    public function accountOpened(object $folio): void
+    {
+        if (! self::isExtension($folio->folio_number)) {
+            return;
+        }
+        $this->queueAll((int) $folio->property_id, 'pbx', fn ($i) => [
+            new FiasRecord('GI', ['RN' => $folio->folio_number, 'G#' => (string) $folio->id, 'GS' => 'N', 'GN' => self::formattedName((string) $folio->name, ''), 'GL' => 'EA']),
+            $this->roomEquipment($i, $folio->folio_number, $i->checkin_right),
+        ]);
+    }
+
+    public function accountClosed(object $folio): void
+    {
+        if (! self::isExtension($folio->folio_number)) {
+            return;
+        }
+        $this->queueAll((int) $folio->property_id, 'pbx', fn ($i) => array_values(array_filter([
+            $this->roomEquipment($i, $folio->folio_number, $i->checkout_right),
+            new FiasRecord('GO', ['RN' => $folio->folio_number, 'G#' => (string) $folio->id, 'GS' => 'N']),
+        ])));
+    }
+
+    public static function isExtension(?string $number): bool
+    {
+        return (bool) preg_match('/^\d{3,6}$/', (string) $number);
     }
 
     /** Odaya yetki / mesaj lambası / rahatsız etmeyin. cos ve dnd santrale, tv TV'ye, ml ikisine de gider. */
@@ -95,7 +127,7 @@ class PbxService
         $this->queueAll($propertyId, $target, function ($i) use ($room, $kind, $code, $key) {
             $value = DB::table('pms_pbx_rights')->where('property_id', $i->property_id)->where('kind', $kind)->where('code', $code)->value('ifc_value') ?? $code;
 
-            return new FiasRecord('RE', ['RN' => $room, $key => (string) $value] + $this->stamp());
+            return new FiasRecord('RE', ['RN' => $room, $key => (string) $value]);
         }, $r);
     }
 
@@ -105,7 +137,7 @@ class PbxService
         $this->queueAll($propertyId, 'pbx', fn () => new FiasRecord($cancel ? 'WC' : 'WR', ['RN' => $room, 'DA' => $at->format('ymd'), 'TI' => $at->format('His')]), $r);
     }
 
-    /** Arayüzün bütün odalarını PMS ile eşitler: DS, içerideki her oda için GI, DE. */
+    /** Arayüzün bütün odalarını PMS ile eşitler: DS, her oda (dolu: GI + RE, boş: RE + GO), sanal odalar, DE. */
     public function resync(object $interface): void
     {
         $this->queue($interface, [new FiasRecord('DS', $this->stamp()), ...$this->resyncRecords($interface), new FiasRecord('DE', $this->stamp())]);
@@ -114,10 +146,45 @@ class PbxService
     /** @return list<FiasRecord> */
     private function resyncRecords(object $interface): array
     {
-        return Reservation::query()->with('profile')->where('property_id', $interface->property_id)->where('status', 'in_house')->whereNotNull('room_id')
-            ->orderBy('room_id')->get()
-            ->map(fn (Reservation $r) => new FiasRecord('GI', $this->guestFields($interface, $r) + $this->right($interface, $this->checkInRight($interface, $r)) + $this->stamp()))
-            ->all();
+        $records = [];
+        $guests = Reservation::query()->with('profile')->where('property_id', $interface->property_id)->where('status', 'in_house')->whereNotNull('room_id')
+            ->orderBy('id')->get()->groupBy('room_id');
+        $rooms = DB::table('pms_rooms')->where('property_id', $interface->property_id)->where('is_active', true)->whereNull('deleted_at')->orderBy('number')->get(['id', 'number']);
+        foreach ($rooms as $room) {
+            $r = $guests[$room->id][0] ?? null;
+            if ($r) {   // Fidelio eşitlemesi: SF (swap flag) işaretli
+                $records[] = new FiasRecord('GI', $this->guestFields($interface, $r) + ($interface->kind === 'tv' ? $this->right($interface, $this->checkInRight($interface, $r)) : []) + ['SF' => '']);
+                if ($interface->kind === 'pbx') {
+                    $records[] = $this->roomEquipment($interface, $room->number, $this->checkInRight($interface, $r), true);
+                }
+            } else {
+                if ($interface->kind === 'pbx') {
+                    $records[] = $this->roomEquipment($interface, $room->number, $interface->checkout_right, true);
+                }
+                $records[] = new FiasRecord('GO', ['RN' => $room->number, 'GS' => 'N', 'SF' => '']);
+            }
+        }
+        if ($interface->kind === 'pbx') {
+            foreach (DB::table('pms_folios')->where('property_id', $interface->property_id)->whereNull('reservation_id')->where('status', 'open')->orderBy('folio_number')->get() as $f) {
+                if (self::isExtension($f->folio_number)) {
+                    $records[] = new FiasRecord('GI', ['RN' => $f->folio_number, 'G#' => (string) $f->id, 'GS' => 'N', 'GN' => self::formattedName((string) $f->name, ''), 'GL' => 'EA', 'SF' => '']);
+                    $records[] = $this->roomEquipment($interface, $f->folio_number, $interface->checkin_right, true);
+                }
+            }
+        }
+
+        return array_values(array_filter($records));
+    }
+
+    /** RE: hat yetkisi; eşitlemede mesaj lambası ve rahatsız etmeyin de (N). */
+    private function roomEquipment(object $interface, string $room, ?string $right, bool $full = false): ?FiasRecord
+    {
+        $fields = ['RN' => $room] + $this->right($interface, $right);
+        if (count($fields) === 1 && ! $full) {
+            return null;
+        }
+
+        return new FiasRecord('RE', $fields + ($full ? ['ML' => 'N', 'DN' => 'N'] : []));
     }
 
     // ---- Arayüz → PMS --------------------------------------------------------------------------------------------
@@ -136,9 +203,13 @@ class PbxService
         }
 
         return match ($in->type) {
+            // Bağlantı (IFC8 ile aynı): PMS LS gönderir, santral LD + LR'ler ile cevap verir, PMS LA ile bağlantıyı açar. Santral dakikada bir
+            // LA gönderir; açık bağlantıda cevap verilmez. LE gelince LE dönülür.
             'LS' => [new FiasRecord('LS', $this->stamp())],
-            'LA' => $this->link($interface, 'up', [new FiasRecord('LA', $this->stamp())]),
-            'LE' => $this->link($interface, 'down', []),
+            'LD' => $this->link($interface, 'starting', []),
+            'LR' => $this->linkRecord($interface, $in),
+            'LA' => DB::table('pms_pbx_interfaces')->where('id', $interface->id)->value('link_status') === 'up' ? [] : $this->link($interface, 'up', [new FiasRecord('LA', $this->stamp())]),
+            'LE' => $this->link($interface, 'down', [new FiasRecord('LE', $this->stamp())]),
             'DR' => [new FiasRecord('DS', $this->stamp()), ...$this->resyncRecords($interface), new FiasRecord('DE', $this->stamp())],
             'PS' => [$this->postCharge($interface, $in)],
             'WR', 'WC', 'WA' => $this->wakeUpFromInterface($interface, $in),
@@ -156,6 +227,41 @@ class PbxService
         DB::table('pms_pbx_interfaces')->where('id', $interface->id)->update(['link_status' => $status]);
 
         return $reply;
+    }
+
+    /** LR: santralin bildirdiği kayıt tipi ve alanları (RI = tip, FL = alan kodları art arda) saklanır; dinleyici gönderirken bunlara uyar. @return list<FiasRecord> */
+    private function linkRecord(object $interface, FiasRecord $in): array
+    {
+        $type = $in->get('RI');
+        if ($type !== '') {
+            $map = json_decode((string) DB::table('pms_pbx_interfaces')->where('id', $interface->id)->value('link_records'), true) ?: [];
+            $map[$type] = str_split($in->get('FL'), 2);
+            DB::table('pms_pbx_interfaces')->where('id', $interface->id)->update(['link_records' => json_encode($map)]);
+        }
+
+        return [];
+    }
+
+    /**
+     * Kaydı santralin LR'de bildirdiği alanlara indirir (bağlantı kayıtları L* ve tanımsız tipler olduğu gibi).
+     *
+     * @param  array<string, list<string>>  $declared
+     */
+    public static function conform(FiasRecord $record, array $declared): FiasRecord
+    {
+        if (str_starts_with($record->type, 'L') || ! isset($declared[$record->type])) {
+            return $record;
+        }
+
+        return new FiasRecord($record->type, array_intersect_key($record->fields, array_flip($declared[$record->type])));
+    }
+
+    /** Fidelio biçimli ad (GuestFormattedname): "SOYAD...AD", büyük harf, Türkçe karaktersiz. */
+    public static function formattedName(string $last, string $first): string
+    {
+        $up = fn (string $v) => mb_strtoupper(Str::ascii(trim($v), 'tr'));
+
+        return Str::limit($up($last).'...'.$up($first), 40, '');
     }
 
     /** PS: ücret → misafirin 1. penceresine arayüzün departman kodu ile. TA kuruş cinsinden (FIAS). */
@@ -263,7 +369,10 @@ class PbxService
         if (! $room) {
             return [];
         }
-        $code = self::ROOM_STATUS[$in->get('RS')] ?? null;
+        // Kod tabloları → Arayüz yetkileri, tür "rs": IFC değeri = RS, kod = kat hizmetleri kodu + RS numarası (CL3 → CL); tanım yoksa varsayılan
+        $mapped = $in->get('RS') !== '' ? DB::table('pms_pbx_rights')->where('property_id', $interface->property_id)->where('kind', 'rs')->where('is_active', true)
+            ->where('ifc_value', $in->get('RS'))->value('code') : null;
+        $code = $mapped ? preg_replace('/\d+$/', '', $mapped) : (self::ROOM_STATUS[$in->get('RS')] ?? null);
         if ($code && $interface->room_status_from_phone) {
             try {
                 $this->housekeeping->setStatus((int) $interface->property_id, [(int) $room->id], $code, null);
@@ -291,21 +400,30 @@ class PbxService
             ->whereHas('room', fn ($q) => $q->where('number', $room))->orderBy('id')->first();
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, string> RN, G#, GS, GN (SOYAD...AD), GL (İngilizce EA) — ek alanlar TV için, santral LR'sinde yoksa gönderilmez */
     private function guestFields(object $interface, Reservation $r): array
     {
         $profile = $r->profile;
         $names = (bool) $interface->send_names;
+        $last = (string) ($profile?->last_name ?: $profile?->company_name ?: $profile?->display_name ?? '');
 
         return array_filter([
-            'RN' => $this->roomNumber($r), 'G#' => (string) $r->id,
-            'GN' => $names ? Str::limit(Str::ascii((string) ($profile?->display_name ?? ''), 'tr'), 40, '') : '',
+            'RN' => $this->roomNumber($r), 'G#' => (string) $r->id, 'GS' => $r->share_group_id ? 'Y' : 'N',
+            'GN' => $names ? self::formattedName($last, (string) ($profile?->first_name ?? '')) : '',
+            'GL' => $interface->kind === 'pbx' ? 'EA' : self::language($profile?->language_code),   // Fidelio santrale her misafir için EA gönderir
             'GF' => $names ? Str::ascii((string) ($profile?->first_name ?? ''), 'tr') : '',
             'GT' => $names ? Str::ascii((string) ($profile?->title ?? ''), 'tr') : '',
-            'GL' => strtoupper((string) ($profile?->language_code ?: 'EN')),
             'GA' => $r->arrival_date?->format('ymd') ?? '', 'GD' => $r->departure_date?->format('ymd') ?? '',
-            'GS' => $r->share_group_id ? 'Y' : 'N', 'GV' => (string) ($r->vip_level_id ? DB::table('pms_vip_levels')->where('id', $r->vip_level_id)->value('code') : ''),
+            'GV' => (string) ($r->vip_level_id ? DB::table('pms_vip_levels')->where('id', $r->vip_level_id)->value('code') : ''),
         ], fn ($v) => $v !== '');
+    }
+
+    /** FIAS dil kodu: Fidelio İngilizce için EA gönderir; diğerleri iki harf büyük. */
+    public static function language(?string $code): string
+    {
+        $code = strtolower((string) ($code ?: 'en'));
+
+        return $code === 'en' ? 'EA' : strtoupper($code);
     }
 
     private function checkInRight(object $interface, Reservation $r): ?string

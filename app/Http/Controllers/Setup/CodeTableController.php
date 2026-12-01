@@ -55,7 +55,7 @@ class CodeTableController extends Controller
         'ar_account_types' => ['table' => 'pms_ar_account_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'payment_terms_days' => 'int'], 'used' => ['ar_account_type_id']],
         'profile_types' => ['table' => 'pms_profile_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100',
             'kind' => 'enum:individual|company|travel_agent|source|vendor|meeting_planner|booker|contact|group', 'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
-        'pbx_rights' => ['table' => 'pms_pbx_rights', 'fields' => ['kind' => 'enum:cos|ml|dnd|tv', 'code' => 'text:10', 'name' => 'text:100', 'ifc_value' => 'text:10',
+        'pbx_rights' => ['table' => 'pms_pbx_rights', 'unique' => ['kind'], 'fields' => ['kind' => 'enum:cos|ml|dnd|tv|rs', 'code' => 'text:10', 'name' => 'text:100', 'ifc_value' => 'text:10',
             'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
         'lost_found_groups' => ['table' => 'pms_reason_codes', 'scope' => ['category' => 'lost_found_group'], 'unique' => ['category'],
             'fields' => ['code' => 'text:10', 'name' => 'text:100', 'keep_days' => 'int', 'is_active' => 'bool'], 'used' => ['group_id']],

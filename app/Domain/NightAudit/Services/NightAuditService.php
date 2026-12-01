@@ -364,6 +364,9 @@ class NightAuditService
         DB::table('pms_business_dates')->updateOrInsert(['property_id' => $property->id, 'business_date' => $next],
             ['status' => 'open', 'opened_at' => now(), 'updated_at' => now()]);
         $property->update(['current_business_date' => $next]);
+        // Fidelio "Availability forecast calculation (days)": müsaitlik penceresi her gün bir gün ileri kayar
+        $horizon = CarbonImmutable::parse($next)->addDays(max(1, (int) GlobalSettings::value($property->id, 'night_audit', 'availability_forecast_days')));
+        $this->availability->rebuild($property->id, $horizon->subDay(), $horizon);
 
         // Opsiyon tarihi geçen / bırakma gününe gelen blok odaları genel müsaitliğe döner
         return ['new_business_date' => $next, 'occupied_rooms_status' => $occupied] + app(BlockService::class)->releaseDue($property->id, $next);

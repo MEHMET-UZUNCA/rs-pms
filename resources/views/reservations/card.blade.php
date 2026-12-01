@@ -156,6 +156,32 @@
                             @endif
                         @endcan
                     </div>
+                    <div class="col-span-2 flex flex-col gap-1 text-[13px]" data-routing>
+                        <span class="text-muted">{{ __('pms.routing.title') }}:</span>
+                        @forelse ($routings as $rt)
+                            <div class="flex items-center gap-2">
+                                <span>{{ $rt->instruction ? $rt->instruction.' '.$rt->instruction_name.' ('.$rt->department_codes.')' : __('pms.billing.department_code').' '.$rt->dept_code }}</span>
+                                <span class="text-muted">→</span>
+                                <b>{{ match ($rt->target_type) { 'window' => __('pms.routing.window_n', ['n' => $rt->target_window]), 'reservation' => $rt->target_reservation, default => $rt->target_folio.' '.$rt->target_folio_name } }}</b>
+                                @if ($rt->date_from || $rt->date_to)<span class="text-muted text-[12px]">{{ $rt->date_from ? \Illuminate\Support\Carbon::parse($rt->date_from)->format('d.m') : '' }}–{{ $rt->date_to ? \Illuminate\Support\Carbon::parse($rt->date_to)->format('d.m') : '' }}</span>@endif
+                                @can('permission', 'reservations.edit')<button form="routing-del-{{ $rt->id }}" class="btn !h-6 !px-2 text-[12px]">{{ __('pms.common.delete') }}</button>@endcan
+                            </div>
+                        @empty<span class="text-muted">—</span>@endforelse
+                        @can('permission', 'reservations.edit')
+                            @if (! in_array($r->status, ['cancelled', 'no_show', 'checked_out'], true))
+                                <div class="flex flex-wrap items-center gap-1">
+                                    <select name="billing_instruction_code_id" form="routing-form" class="input !h-7 w-40" aria-label="{{ __('pms.routing.instruction') }}"><option value="">{{ __('pms.routing.instruction') }}</option>
+                                        @foreach ($instructions as $bi)<option value="{{ $bi->id }}">{{ $bi->code }} {{ $bi->name }}</option>@endforeach</select>
+                                    <input name="code" form="routing-form" class="input !h-7 w-20" placeholder="{{ __('pms.routing.or_code') }}" aria-label="{{ __('pms.billing.department_code') }}">
+                                    <select name="target_type" form="routing-form" class="input !h-7 w-32" aria-label="{{ __('pms.routing.target') }}">
+                                        @foreach (['window', 'reservation', 'folio'] as $tt)<option value="{{ $tt }}">{{ __('pms.routing.types.'.$tt) }}</option>@endforeach</select>
+                                    <input name="target_window" form="routing-form" value="2" class="input !h-7 w-12" aria-label="{{ __('pms.routing.window') }}">
+                                    <input name="target" form="routing-form" class="input !h-7 w-28" placeholder="{{ __('pms.routing.target_hint') }}" aria-label="{{ __('pms.routing.target') }}">
+                                    <button form="routing-form" class="btn !h-7">{{ __('pms.routing.add') }}</button>
+                                </div>
+                            @endif
+                        @endcan
+                    </div>
                 @endunless
             </fieldset>
         </section>
@@ -445,6 +471,8 @@
 @endunless
 @if ($r->exists)
     <form method="POST" action="{{ route('reservations.share', $r) }}" id="share-form" hidden>@csrf</form>
+    <form method="POST" action="{{ route('reservations.routing.store', $r) }}" id="routing-form" hidden>@csrf</form>
+    @foreach ($routings as $rt)<form method="POST" action="{{ route('reservations.routing.destroy', [$r, $rt->id]) }}" id="routing-del-{{ $rt->id }}" hidden>@csrf @method('DELETE')</form>@endforeach
     <form method="POST" action="{{ route('reservations.unshare', $r) }}" id="unshare-form" hidden data-confirm="{{ __('pms.share.remove_confirm') }}">@csrf @method('DELETE')</form>
 @endif
 @endsection

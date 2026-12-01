@@ -18,6 +18,21 @@ ve **Odaya gönder** (yetki, mesaj lambası, rahatsız etmeyin, TV yetkisi). Yet
 *PMS santrale bağlanır* (istemci): adres santralin IP'si; bağlantı koparsa 10 sn'de bir yeniden dener. Bağlantıda `LS` gönderilir, karşı taraf
 `LA` gönderince (ya da 5 sn sonra) kuyruktaki mesajlar sırayla gider. Bağlantı yokken olan check-in / check-out'lar kaybolmaz, kuyrukta bekler.
 
+## IFC8 loglarıyla doğrulama (FIAS_IPN, SERV_PMS1 — 19.11–01.12.2026)
+
+Fidelio IFC8 santrale FIAS ile bağlanıyor; RS PMS aynı kayıtları aynı sırayla ve aynı alanlarla gönderir:
+
+- **Bağlantı:** PMS `LS` gönderir; santral `LD|V#1.01|IFPB|` ve kayıt tanımlarını (`LR|RIGI|FLRNG#GSGNGLSF|`, `RIGO`, `RIGC`, `RIRE`,
+  `RIPS`, `RIPA`, `RIWR`, `RIWC`, `RIWA`) gönderir; PMS `LA` ile açar. Santral dakikada bir `LA` gönderir, cevap verilmez. `LE` gelince `LE` dönülür.
+  **Santralin LR'de bildirmediği alan gönderilmez** (tanımlar `pms_pbx_interfaces.link_records`'ta).
+- **Check-in:** `GI|RN1317|G#433037|GSN|GNALKAN...RAIF|GLEA|` ardından `RE|RN1317|CS3|`. Ad Fidelio biçiminde `SOYAD...AD` (büyük harf, Türkçe karaktersiz), dil her misafir için `EA`.
+- **Check-out:** `RE|RN1203|CS0|` ardından `GO|RN1203|G#432816|GSN|`.
+- **Oda değişimi:** `GC|G#…|GN…|GL…|RN1209|GSN|RO2213|` ardından `RE|RN1209|CS3|`, `RE|RN2213|CS0|`.
+- **Eşitleme:** `DS`, her oda (dolu: `GI …|SF|` + `RE|CS3|MLN|DNN|`, boş: `RE|CS0|MLN|DNN|` + `GO|RN…|GSN|SF|`), `DE`. Mesaj lambası / DND `Y` / `N`.
+- **Sanal odalar:** 9000–9062, 9400, 9401, 9500, 9901–9903 gibi numaralı rezervasyonsuz hesaplar (Fidelio PM hesapları: OTOPARK CASH, POS…)
+  santralde de açılır (`GI` + `RE|CS3|`) ve hesap kapanınca kapanır.
+- 12 günlük logda santralden ücret (`PS`), oda durumu (`RE|RS`) ya da uyandırma kaydı gelmedi; desteklenir ama otelde kullanılmıyor olabilir.
+
 ## PMS → santral / TV
 
 | Olay | FIAS | İçerik |

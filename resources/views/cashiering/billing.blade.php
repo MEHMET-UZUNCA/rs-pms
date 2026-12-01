@@ -120,8 +120,15 @@
                 </form>
             @endif
             @if ($reservation && $reservation->status === 'in_house' && Gate::allows('permission', 'reservations.checkout'))
-                <form method="POST" action="{{ route('billing.check-out', $reservation) }}" data-confirm="{{ __('pms.billing.check_out_confirm') }}" class="mt-3">
-                    @csrf
+                @php
+                    $openBalance = (float) $reservation->folios()->where('status', 'open')->sum('balance');
+                    $billingOpt = \App\Support\GlobalSettings::get($currentProperty->id, 'billing');
+                    $toAccount = abs($openBalance) >= 0.005 && $billingOpt['checkout_without_closing_folio'] && $billingOpt['auto_fa_on_checkout'];
+                    $unread = $billingOpt['notify_messages_before_checkout'] ? \Illuminate\Support\Facades\DB::table('pms_guest_messages')->where('reservation_id', $reservation->id)->whereNull('delivered_at')->count() : 0;
+                    $coConfirm = trim(($unread ? __('pms.billing.unread_messages', ['count' => $unread]).' ' : '').($toAccount ? __('pms.billing.check_out_to_account', ['amount' => number_format($openBalance, 2, ',', '.')]) : __('pms.billing.check_out_confirm')));
+                @endphp
+                <form method="POST" action="{{ route('billing.check-out', $reservation) }}" data-confirm="{{ $coConfirm }}" class="mt-3" data-checkout @if ($toAccount) data-to-account @endif>
+                    @csrf @if ($toAccount)<input type="hidden" name="to_account" value="1">@endif
                     <button class="btn btn-side" data-hotkey="alt+o">{{ __('pms.billing.check_out') }} <span class="kbd ml-auto">Alt+O</span></button>
                 </form>
             @endif

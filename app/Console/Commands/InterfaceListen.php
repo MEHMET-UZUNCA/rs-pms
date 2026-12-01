@@ -159,9 +159,16 @@ class InterfaceListen extends Command
         foreach ($buffer->push($chunk) as $raw) {
             $record = FiasRecord::decode($raw);
             $this->verbose('← '.$record->text());
-            foreach ($pbx->handle($this->interface((int) $interface->id) ?? $interface, $record) as $reply) {
-                $this->send($stream, $reply);
+            $replies = $pbx->handle($this->interface((int) $interface->id) ?? $interface, $record);
+            $declared = json_decode((string) DB::table('pms_pbx_interfaces')->where('id', $interface->id)->value('link_records'), true) ?: [];
+            foreach ($replies as $reply) {
+                $this->send($stream, PbxService::conform($reply, $declared));
             }
+        }
+        // Santral LD + LR'lerini gönderdi: bağlantıyı LA ile aç (IFC8 gibi)
+        if (DB::table('pms_pbx_interfaces')->where('id', $interface->id)->value('link_status') === 'starting') {
+            $this->send($stream, new FiasRecord('LA', $this->stamp()));
+            DB::table('pms_pbx_interfaces')->where('id', $interface->id)->update(['link_status' => 'up']);
         }
 
         return true;
@@ -179,8 +186,9 @@ class InterfaceListen extends Command
         }
         $pending = DB::table('pms_pbx_messages')->where('pbx_interface_id', $interface->id)->where('direction', 'out')->where('status', 'pending')
             ->orderBy('id')->limit(50)->get(['id', 'payload']);
+        $declared = json_decode((string) DB::table('pms_pbx_interfaces')->where('id', $interface->id)->value('link_records'), true) ?: [];
         foreach ($pending as $message) {
-            if (! $this->send($stream, FiasRecord::decode($message->payload))) {
+            if (! $this->send($stream, PbxService::conform(FiasRecord::decode($message->payload), $declared))) {
                 return;
             }
             DB::table('pms_pbx_messages')->where('id', $message->id)->update(['status' => 'sent', 'sent_at' => now(), 'updated_at' => now()]);

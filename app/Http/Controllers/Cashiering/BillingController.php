@@ -17,6 +17,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\DepositService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Http\Controllers\Controller;
+use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -145,14 +146,47 @@ class BillingController extends Controller
     public function checkOut(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
         $this->own($reservation->property_id);
+        $opt = GlobalSettings::get($reservation->property_id, 'billing');
+        $account = null;
         try {
-            $service->checkOut($reservation, $request->user()->id);
-        } catch (ReservationException $e) {
+            DB::transaction(function () use ($request, $reservation, $service, $opt, &$account) {
+                // Fidelio "Check-out without closing folio" + "automatic FA creation upon check-out": bakiye yeni hesaba (FA) aktarılır
+                $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->get();
+                if ($open->isNotEmpty() && $request->boolean('to_account') && $opt['checkout_without_closing_folio'] && $opt['auto_fa_on_checkout']) {
+                    $account = $this->balanceToAccount($reservation, $open, $request->user()->id);
+                }
+                $service->checkOut($reservation, $request->user()->id);
+            });
+        } catch (ReservationException|PostingException $e) {
             return back()->with('error', $e->getMessage());
+        }
+        if ($account) {
+            return redirect()->route('billing.account', $account)->with('status', __('pms.billing.checked_out_to_account', ['name' => $reservation->profile?->display_name, 'number' => $account->folio_number]));
         }
 
         return redirect()->route('reservations.navigator', ['f' => 'cikmis'])
             ->with('status', __('pms.billing.checked_out', ['name' => $reservation->profile?->display_name]));
+    }
+
+    /** Bakiyeli check-out: misafir adına rezervasyonsuz hesap (PM grubu, FA varsayılan pazarı) açılır, açık kayıtlar oraya aktarılır. */
+    private function balanceToAccount(Reservation $reservation, $folios, int $userId): Folio
+    {
+        $p = $reservation->property_id;
+        $market = GlobalSettings::value($p, 'billing', 'fa_default_market');
+        $account = $this->folios->saveAccount($p, [
+            'name' => mb_substr('C/O '.$reservation->confirmation_number.' '.($reservation->profile?->display_name ?? ''), 0, 100),
+            'folio_group_id' => DB::table('pms_folio_groups')->where('property_id', $p)->where('code', 'PM')->value('id'),
+            'market_segment_id' => $market ? DB::table('pms_market_segments')->where('property_id', $p)->where('code', $market)->value('id') : $reservation->market_segment_id,
+            'payee_profile_id' => $reservation->profile_id, 'currency_code' => $reservation->currency_code, 'valid_from' => null,
+        ], null, $userId);
+        foreach ($folios as $folio) {
+            $postings = Posting::query()->where('folio_id', $folio->id)->whereNull('reversed_by_id')->whereNull('reversal_of_id')->orderBy('id')->get();
+            foreach ($postings as $posting) {
+                $this->postings->transfer($posting, $account, $userId);
+            }
+        }
+
+        return $account->fresh();
     }
 
     /** Hedef folyo: FA ise folio_id, rezervasyonsa rezervasyon + pencere (pencere yoksa açılır). */
@@ -187,6 +221,7 @@ class BillingController extends Controller
             ->leftJoin('pms_users as u', 'u.id', '=', 'p.posted_by')
             ->where('p.folio_id', $folio->id)
             ->when(! $showReversed, fn ($q) => $q->whereNull('p.reversed_by_id')->whereNull('p.reversal_of_id'))
+            ->when(! GlobalSettings::value(app(Property::class)->id, 'billing', 'show_zero_postings'), fn ($q) => $q->where('p.amount', '!=', 0))   // Fidelio "Show 0 postings"
             ->orderBy('p.id')
             ->get(['p.id', 'p.business_date', 'tc.code', 'tc.type', 'p.description', 'p.quantity', 'p.amount', 'p.net_amount', 'p.tax_amount',
                 'p.reference', 'p.reversed_by_id', 'p.reversal_of_id', 'p.source', 'u.username', 'p.created_at']) : collect();

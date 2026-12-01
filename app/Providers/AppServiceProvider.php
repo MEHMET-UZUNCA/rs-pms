@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Models\Property;
 use App\Domain\Pbx\PbxObserver;
+use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
@@ -26,6 +28,11 @@ class AppServiceProvider extends ServiceProvider
         // Santral (PBX): check-in / check-out / oda değişimi / yetki ve ad değişikliği kuyruğa
         Reservation::updated(fn (Reservation $r) => app(PbxObserver::class)->reservationUpdated($r));
         Profile::updated(fn (Profile $p) => app(PbxObserver::class)->profileUpdated($p));
+        // Rezervasyonsuz hesap (Fidelio sanal oda 9000–9062, 9400 …) santrale açılır / kapanır
+        Folio::created(fn ($f) => ! $f->reservation_id && ($f->status ?? 'open') === 'open' && app(PbxService::class)->hasActive((int) $f->property_id, 'pbx')
+            ? app(PbxService::class)->accountOpened($f) : null);
+        Folio::updated(fn ($f) => ! $f->reservation_id && $f->wasChanged('status') && app(PbxService::class)->hasActive((int) $f->property_id, 'pbx')
+            ? ($f->status === 'open' ? app(PbxService::class)->accountOpened($f) : app(PbxService::class)->accountClosed($f)) : null);
 
         // Eski kurulumda "migrations" tablosu migrate başlamadan pms_migrations yapılır
         Event::listen(CommandStarting::class, function ($event): void {

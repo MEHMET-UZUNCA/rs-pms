@@ -5,7 +5,9 @@
 <div class="win flex-1">
     <div class="win-title"><span>{{ __('pms.qpost.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.qpost.subtitle') }}</span></div>
     <div class="flex-1 min-h-0 overflow-auto p-3 flex flex-col gap-4">
-        <form method="POST" action="{{ route('cashiering.posting.store') }}" class="max-w-5xl" data-quick-posting>
+        @php $postLimit = (float) \App\Support\GlobalSettings::value($currentProperty->id, 'billing', 'posting_warning_limit'); @endphp
+        <form method="POST" action="{{ route('cashiering.posting.store') }}" class="max-w-5xl" data-quick-posting data-posting-limit="{{ $postLimit }}"
+              onsubmit="const n = s => parseFloat(String(s).replace(/\./g, '').replace(',', '.')) || 0, l = parseFloat(this.dataset.postingLimit) || 0; const over = l && [...this.querySelectorAll('[data-qp-amount]')].some(a => Math.abs(n(a.value) * (n(a.closest('tr').querySelector('[name$=&quot;[qty]&quot;]').value) || 1)) > l); return ! over || confirm(@js(__('pms.billing.limit_confirm', ['limit' => number_format($postLimit, 2, ',', '.')])));">
             @csrf
             <datalist id="qp-codes">@foreach ($codes as $c)<option value="{{ $c->code }}">{{ $c->name }}</option>@endforeach</datalist>
             <table class="grid-table">

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Domain\Rates\Services\FidelioDepartmentCodeImporter;
+use App\Support\Defaults\ArrangementCodes;
 use App\Support\Defaults\MarketCodes;
 use App\Support\Defaults\VipLevels;
 use Illuminate\Database\Seeder;
@@ -384,7 +385,10 @@ class RocksHotelReferenceSeeder extends Seeder
         // Santral (LG-Ericsson iPECS eMG800) — Fidelio Interface Rights → LG ERICSSON: Rights (COS), Message Light, Do Not Disturb.
         // IFC değerleri FIAS'ın CS / ML / DN alanına gider; santraldeki sınıf numaralarına göre Kod tabloları → Santral yetkilerinden düzeltilir.
         foreach ([['cos', 'HOT', 'HOTEL ONLY', '0'], ['cos', 'LOC', 'LOCAL CALLS', '1'], ['cos', 'NAC', 'NATIONAL CALLS', '2'], ['cos', 'NOR', 'NO RESTRICTIONS', '3'],
-            ['ml', 'ON', 'Message light on', '1'], ['ml', 'OFF', 'Message light off', '0'], ['dnd', 'ON', 'Do not disturb on', '1'], ['dnd', 'OFF', 'Do not disturb off', '0']] as $i => [$kind, $code, $name, $value]) {
+            ['ml', 'ON', 'Message light on', 'Y'], ['ml', 'OFF', 'Message light off', 'N'], ['dnd', 'ON', 'Do not disturb on', 'Y'], ['dnd', 'OFF', 'Do not disturb off', 'N'],
+            // Interface Room Status: santralden gelen RS değeri (IFC değeri) → kat hizmetleri kodu (kod = kat hizmetleri kodu + RS numarası, ör. CL3)
+            ['rs', 'DI1', 'Dirty / Vacant', '1'], ['rs', 'DI2', 'Dirty / Occupied', '2'], ['rs', 'CL3', 'Clean / Vacant', '3'], ['rs', 'CL4', 'Clean / Occupied', '4'],
+            ['rs', 'INS5', 'Inspected / Vacant', '5'], ['rs', 'INS6', 'Inspected / Occupied', '6']] as $i => [$kind, $code, $name, $value]) {
             if (! DB::table('pms_pbx_rights')->where('property_id', $propertyId)->where('kind', $kind)->where('code', $code)->exists()) {
                 DB::table('pms_pbx_rights')->insert(['property_id' => $propertyId, 'kind' => $kind, 'code' => $code, 'name' => $name, 'ifc_value' => $value, 'sort' => $i + 1,
                     'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
@@ -417,6 +421,8 @@ class RocksHotelReferenceSeeder extends Seeder
             }
             DB::table('pms_settings')->insert(['property_id' => $propertyId, 'key' => 'scheduled_tasks.seeded', 'value' => '1', 'created_at' => now(), 'updated_at' => now()]);
         }
+
+        ArrangementCodes::infer($propertyId);   // boş arrangement kodları: konaklama ACC, diğer gelir EXT, ödemeler türüne göre (ödeme türleri atandıktan sonra)
 
         // OOO / OOS sebepleri: Fidelio "Room Status Reason" listesi (tür OOO / OOS ayrıca seçilir). Yalnız eksikler eklenir;
         // Ayarlar → Kod tabloları → Sebep kodlarından değiştirilir. Eski "OOO / OOS" sebepleri türün tekrarıydı: adları değiştirilmediyse pasif yapılır.

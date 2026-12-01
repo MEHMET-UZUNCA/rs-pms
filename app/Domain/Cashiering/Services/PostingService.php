@@ -8,6 +8,7 @@ use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Reservations\Models\Reservation;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -32,11 +33,55 @@ class PostingService
         if (in_array($code->type, ['payment', 'deposit'], true)) {
             throw new PostingException(__('pms.err.payment_as_charge', ['code' => $code->code]));
         }
+        if (empty($attributes['no_routing']) && ($routed = $this->routedFolio($folio, $code))) {
+            $folio = $routed;   // Routing: fatura talimatı / departman kodu kuralı kaydı hedef pencereye, rezervasyona ya da hesaba götürür
+        }
+        unset($attributes['no_routing']);
         if ($folio->no_post) {
             throw new PostingException(__('pms.fa.err_no_post', ['number' => $folio->folio_number]));
         }
 
         return $this->write($folio, $code, round($amount * $quantity, 2), $quantity, $description, array_merge(['kind' => 'charge'], $attributes));
+    }
+
+    /**
+     * Rezervasyonun 1. penceresine gelen harcamanın yönlendirileceği folyo (Fidelio Routing + Billing Instruction Codes): etkin, tarihi uyan,
+     * departman kodunu, grubunu ya da fatura talimatının kodlarını (HB = 130, 110, 100; A = *) kapsayan en son kural. Kapsamı boş kurallar
+     * (grup ana hesabı) yalnız oda ücretinde gece kapanışınca uygulanır, burada değil.
+     */
+    public function routedFolio(Folio $folio, TransactionCode $code): ?Folio
+    {
+        if (! $folio->reservation_id || (int) $folio->window !== 1) {
+            return null;
+        }
+        $bd = Property::query()->whereKey($folio->property_id)->value('current_business_date');
+        $rules = DB::table('pms_routing_rules as r')->leftJoin('pms_billing_instruction_codes as b', 'b.id', '=', 'r.billing_instruction_code_id')
+            ->where('r.source_reservation_id', $folio->reservation_id)->where('r.is_active', true)
+            ->where(fn ($q) => $q->whereNotNull('r.transaction_code_id')->orWhereNotNull('r.transaction_code_group_id')->orWhereNotNull('r.billing_instruction_code_id'))
+            ->where(fn ($q) => $q->whereNull('r.date_from')->orWhere('r.date_from', '<=', $bd))->where(fn ($q) => $q->whereNull('r.date_to')->orWhere('r.date_to', '>=', $bd))
+            ->orderByDesc('r.id')->get(['r.*', 'b.department_codes']);
+        foreach ($rules as $rule) {
+            $codes = array_filter(array_map('trim', explode(',', (string) $rule->department_codes)));
+            $match = ((int) $rule->transaction_code_id === (int) $code->id) || ($rule->transaction_code_group_id && (int) $rule->transaction_code_group_id === (int) $code->group_id)
+                || ($rule->billing_instruction_code_id && (in_array('*', $codes, true) || in_array((string) $code->code, $codes, true)));
+            if (! $match) {
+                continue;
+            }
+            $target = match ($rule->target_type) {
+                'window' => $rule->target_window && (int) $rule->target_window !== 1
+                    ? app(FolioService::class)->window(Reservation::query()->findOrFail($folio->reservation_id), (int) $rule->target_window) : null,
+                'reservation' => ($r = Reservation::query()->whereKey($rule->target_reservation_id)->whereIn('status', ['in_house', 'confirmed'])->first())
+                    ? app(FolioService::class)->window($r, 1) : null,
+                'folio' => Folio::query()->whereKey($rule->target_folio_id)->where('status', 'open')->first(),
+                default => null,
+            };
+            $target = $target?->fresh();   // yeni açılan pencerede varsayılan değerler (status) veritabanından
+            if ($target && (int) $target->id !== (int) $folio->id && $target->status === 'open') {
+                return $target;
+            }
+        }
+
+        return null;
     }
 
     /** Ödeme kaydı. $amount pozitif verilir, folyoya eksi olarak yazılır. */
