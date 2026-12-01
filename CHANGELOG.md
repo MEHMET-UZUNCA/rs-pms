@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- Fiyat içe aktarıcı: dövize bağlı kodlar (USP / EUP) dövizli tutarla ve USD / EUR fiyat kodu olarak (kur hareketi sahte sezon üretmez), kod listesi (--codes) ve dışarıda bırakma (--exclude), başlıksız sekmeli yapıştırma. (M.U)
 - Fidelio fiyatları rezervasyon gecelerinden (pms:import-fidelio-rates; docs/06 §6.5): PROISV sorgusunun CSV çıktısından fiyat kodu × oda tipi × kişi sayısı için gecelik en çok kullanılan tutar, hafta içi / Cuma–Cmt ayrı, sezon aralıkları; hedef yıla (2027) 1 Ocak–31 Aralık eksiksiz taşıma, kod eşleme (26 → 27), yüzde artış ve yuvarlama; önce deneme (--dry-run) tablosu. (M.U)
 - Cari tahsilatlar kasa kapanışında ve kasiyer raporunda (A/R işaretli); tahsilat iptali iptali yapanın vardiyasına eksi olarak yazılır. Ekstre hesabın ekstre e-postasına gönderilebilir (yazdırma sayfası ekli, gönderim kaydedilir). Logo hedefi Tiger 3 olarak belgelendi. (M.U)
 - Cari hesaplar (A/R, Cashiering → Cari hesaplar; docs/17-cari-hesaplar.md): folyoda City Ledger ödemesi cari hesaba fatura olarak düşer (hesap seçilmezse şirket / acenta / ödeyiciden bulunur, ayar açıksa açılır; askı ve kredi limiti denetimi), hesap listesi (bakiye, vadesi geçmiş, limit), hesap kartı, faturalar ve tahsilatlar, tahsilat (seçili ya da en eski faturalardan dağıtım), tahsilat iptali (ters kayıt), elle borç (açılış bakiyesi), ekstre ve hatırlatma mektubu (3 seviye) yazdırma, yaşlandırma; Raporlar → Cari yaşlandırma (gece kapanışı arşivinde de). Yeni yetki cashiering.ar. Genel ayarlar → A/R seçenekleri bağlandı. (M.U)

@@ -23,8 +23,37 @@ class FidelioRateImporter
 
     public const WEEKEND = 16 | 32;              // Cuma, Cumartesi gecesi
 
+    /** Fidelio dövize bağlı para birimleri (USP = USD bağlı): tutar dövizli kolondan alınır, fiyat kodu o dövizle açılır. */
+    public const PEGGED = ['USP' => 'USD', 'EUP' => 'EUR', 'GBP' => 'GBP', 'USD' => 'USD', 'EUR' => 'EUR'];
+
+    /** Başlık satırı yoksa (Oracle çıktısının yapıştırılması) kolon sırası. */
+    public const DEFAULT_COLUMNS = ['RATECODE', 'ROOMTYPE', 'NOOFADULTS', 'CHILDREN', 'CURRENCY', 'GECE', 'TUTAR', 'ADET', 'TUTAR_DOVIZ'];
+
     /** @var list<string> */
     public array $warnings = [];
+
+    /** @var array<string, string> fiyat kodu → para birimi (TRY / USD / EUR) */
+    public array $currencies = [];
+
+    /**
+     * Kodların özeti (eşleme için): gece sayısı, ilk / son gece, para birimi.
+     *
+     * @return array<string, array{nights: int, first: string, last: string, currency: string}>
+     */
+    public function summary(string $csv): array
+    {
+        $out = [];
+        foreach ($this->rows($csv) as $r) {
+            $c = strtoupper(trim($r['RATECODE']));
+            $out[$c] ??= ['nights' => 0, 'first' => $r['GECE'], 'last' => $r['GECE'], 'currency' => self::PEGGED[strtoupper(trim($r['CURRENCY'] ?? ''))] ?? 'TRY'];
+            $out[$c]['nights'] += max(1, (int) ($r['ADET'] ?? 1));
+            $out[$c]['first'] = min($out[$c]['first'], $r['GECE']);
+            $out[$c]['last'] = max($out[$c]['last'], $r['GECE']);
+        }
+        ksort($out);
+
+        return $out;
+    }
 
     /**
      * @param  array{to_year?: ?int, map?: array<string, string>, increase?: float, round?: int, only?: list<string>}  $options
@@ -38,12 +67,23 @@ class FidelioRateImporter
             if ((int) ($r['CHILDREN'] ?? 0) > 0 || $adults < 1 || $adults > 4) {
                 continue;
             }
-            $amount = (float) str_replace(',', '.', (string) $r['TUTAR']);
+            $currency = self::PEGGED[strtoupper(trim($r['CURRENCY'] ?? ''))] ?? 'TRY';
+            // Dövize bağlı kod: TL tutarı her gün kurla değişir; dövizli tutar (TUTAR_DOVIZ) alınır. Kolon yoksa TL'de kalır (uyarı).
+            $raw = $currency !== 'TRY' && ($r['TUTAR_DOVIZ'] ?? '') !== '' ? $r['TUTAR_DOVIZ'] : $r['TUTAR'];
+            if ($currency !== 'TRY' && ($r['TUTAR_DOVIZ'] ?? '') === '') {
+                $this->warnings[strtoupper(trim($r['RATECODE'])).':fx'] = strtoupper(trim($r['RATECODE'])).": dövize bağlı ({$r['CURRENCY']}) ama dövizli tutar kolonu yok; TL tutarı kurla her gün değişir, yeni sorguyla TUTAR_DOVIZ alınmalı.";
+                $currency = 'TRY';
+            }
+            $amount = (float) str_replace(',', '.', (string) $raw);
             if ($amount <= 0) {
                 continue;
             }
             $rate = strtoupper(trim($r['RATECODE']));
             $rate = $options['map'][$rate] ?? $rate;
+            if (in_array($rate, $options['exclude'] ?? [], true) || in_array(strtoupper(trim($r['RATECODE'])), $options['exclude'] ?? [], true)) {
+                continue;
+            }
+            $this->currencies[$rate] = $currency;
             if (! empty($options['only']) && ! in_array($rate, $options['only'], true)) {
                 continue;
             }
@@ -164,7 +204,7 @@ class FidelioRateImporter
             foreach ($byRate as $code => $rows) {
                 $rateId = DB::table('pms_rate_codes')->where('property_id', $propertyId)->where('code', $code)->value('id');
                 if (! $rateId) {
-                    $rateId = DB::table('pms_rate_codes')->insertGetId(['property_id' => $propertyId, 'code' => $code, 'name' => $code.' (Fidelio)', 'currency_code' => 'TRY',
+                    $rateId = DB::table('pms_rate_codes')->insertGetId(['property_id' => $propertyId, 'code' => $code, 'name' => $code.' (Fidelio)', 'currency_code' => $this->currencies[$code] ?? 'TRY',
                         'room_transaction_code_id' => $room, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
                     $created[] = $code;
                 }
@@ -204,17 +244,30 @@ class FidelioRateImporter
         $first = array_shift($lines) ?? '';
         $sep = substr_count($first, ';') >= substr_count($first, ',') && substr_count($first, ';') > 0 ? ';' : (str_contains($first, "\t") ? "\t" : ',');
         $head = array_map(fn ($h) => strtoupper(trim($h, " \"'")), str_getcsv($first, $sep, '"', ''));
+        $headerless = ! in_array('RATECODE', $head, true);
+        if ($headerless) {   // başlıksız (Oracle çıktısından yapıştırma): ilk satır veridir, kolonlar sorgudaki sırayla
+            array_unshift($lines, $first);
+            $head = self::DEFAULT_COLUMNS;
+        }
         foreach (['RATECODE', 'ROOMTYPE', 'NOOFADULTS', 'GECE', 'TUTAR'] as $need) {
             if (! in_array($need, $head, true)) {
                 throw new RuntimeException("CSV'de {$need} kolonu yok (docs/06-fidelio-gecis.md §6.5 sorgusu).");
             }
         }
         $rows = [];
-        foreach ($lines as $i => $line) {
+        foreach (array_values($lines) as $i => $line) {
             if (trim($line) === '') {
                 continue;
             }
             $cells = str_getcsv($line, $sep, '"', '');
+            if (count($cells) > count($head) && $sep === ',') {   // ondalık virgül kolonu bölmüş olabilir
+                $this->warnings[] = 'Satır '.($i + 2).': fazla kolon (ondalık virgül?), atlandı. Sorgudaki TO_CHAR biçimini kullanın.';
+
+                continue;
+            }
+            if ($headerless && count($cells) < count($head)) {
+                $cells = array_pad($cells, count($head), '');
+            }
             if (count($cells) !== count($head)) {
                 $this->warnings[] = 'Satır '.($i + 2).': kolon sayısı tutmuyor, atlandı.';
 

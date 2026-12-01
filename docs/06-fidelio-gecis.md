@@ -92,12 +92,13 @@ Suite8'in fiyat tabloları bu kullanıcıya açık değil (yalnız PRO_* görün
 SELECT RATECODE, ROOMTYPE, NOOFADULTS, CHILDREN, CURRENCY,
        TO_CHAR(DETAIL_DATE, 'YYYY-MM-DD') AS GECE,
        TO_CHAR(RATECODEAMOUNT, 'FM9999999990.00') AS TUTAR,
-       COUNT(*) AS ADET
+       COUNT(*) AS ADET,
+       TO_CHAR(FOREIGNRATECODEAMOUNT, 'FM9999999990.00') AS TUTAR_DOVIZ
 FROM V8LIVE.PRO_ISV_RESERVATIONINFO
 WHERE DETAIL_DATE >= DATE '2026-01-01' AND DETAIL_DATE < DATE '2027-01-01'
   AND RATECODE IS NOT NULL AND RATECODEAMOUNT > 0
   AND RESERVATIONSTATUS NOT IN (12, 13)
-GROUP BY RATECODE, ROOMTYPE, NOOFADULTS, CHILDREN, CURRENCY, DETAIL_DATE, RATECODEAMOUNT
+GROUP BY RATECODE, ROOMTYPE, NOOFADULTS, CHILDREN, CURRENCY, DETAIL_DATE, RATECODEAMOUNT, FOREIGNRATECODEAMOUNT
 ORDER BY RATECODE, ROOMTYPE, NOOFADULTS, DETAIL_DATE;
 ```
 
@@ -105,5 +106,8 @@ ORDER BY RATECODE, ROOMTYPE, NOOFADULTS, DETAIL_DATE;
 `storage/app/private/imports/` altında): her fiyat kodu × oda tipi × yetişkin sayısı için gecenin en çok kullanılan tutarı; hafta içi ve Cuma–Cumartesi
 ayrı; aynı fiyatın sürdüğü günler sezon; hedef yıl 1 Ocak – 31 Aralık eksiksiz (ilk gözlemden önce ilk fiyat, son gözlemden sonra son fiyat); bir gün
 tipinde görülmeyen kişi sayısı diğerinden hafta sonu / hafta içi oranıyla. Çocuklu geceler ve 0 tutarlı (protokol, ev kullanımı, kanal) kodlar alınmaz.
+Dövize bağlı kodlar (para birimi USP / EUP: TL tutarı her gün kurla değişir) dövizli tutarla (TUTAR_DOVIZ) ve USD / EUR fiyat kodu olarak alınır.
+`--codes` yalnız kod listesini (para birimi, gece sayısı) gösterir — eşleme buna göre yapılır; `--exclude` istenmeyen kodları dışarıda bırakır.
+Başlık satırı olmadan yapıştırılmış (sekmeli) Oracle çıktısı da okunur (kolonlar sorgudaki sırayla).
 `--dry-run` tabloyu gösterir; `--replace` kodun o tarihlerdeki eski tutarlarını siler. Yeni kod başlıkları açılır (Ayarlar → Fiyat kodları'ndan tamamlanır).
 
