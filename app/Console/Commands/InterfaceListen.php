@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Domain\Pbx\FiasBuffer;
 use App\Domain\Pbx\FiasRecord;
 use App\Domain\Pbx\PbxService;
+use App\Support\Heartbeat;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -64,6 +65,7 @@ class InterfaceListen extends Command
         $client = null;
         $buffer = new FiasBuffer;
         while ($this->running) {
+            Heartbeat::beat('interface-'.$interface->kind);
             $read = array_filter([$server, $client]);
             $write = $except = null;
             if (@stream_select($read, $write, $except, 1) !== false) {
@@ -116,6 +118,7 @@ class InterfaceListen extends Command
         $address = 'tcp://'.$interface->host.':'.$port;
         $this->info("Bağlanılıyor: {$address} ({$interface->name})");
         while ($this->running) {
+            Heartbeat::beat('interface-'.$interface->kind);
             $stream = @stream_socket_client($address, $errno, $error, 5);
             if (! $stream) {
                 $this->warn("Bağlanamadı ({$error}); 10 sn sonra yeniden.");
@@ -130,6 +133,7 @@ class InterfaceListen extends Command
             $this->connectedAt = microtime(true);
             $this->send($stream, new FiasRecord('LS', $this->stamp()));
             while ($this->running) {
+                Heartbeat::beat('interface-'.$interface->kind);
                 $read = [$stream];
                 $write = $except = null;
                 if (@stream_select($read, $write, $except, 1) !== false && $read && ! $this->receive($pbx, $interface, $stream, $buffer)) {

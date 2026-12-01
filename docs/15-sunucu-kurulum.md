@@ -256,7 +256,8 @@ Panelden alan adı / SSL (AutoSSL ya da otelin sertifikası) ayarlanır; `public
 **Ekran derlemesi:** CWP hesaplarında iş parçacığı sınırı olduğu için `npm run build` "The global thread pool has not been initialized … Resource temporarily
 unavailable" hatasıyla düşebilir; `RAYON_NUM_THREADS=2 npm run build` (olmazsa `=1`) ile derlenir. `scripts/guncelle.sh` bunu kendisi yapar.
 
-**Zamanlanmış ve sürekli işler (`crontab -e`, pms kullanıcısı):**
+**Zamanlanmış ve sürekli işler (`crontab -e`, pms kullanıcısı):** satırların güncel hali ve her servisin çalışıp çalışmadığı uygulamada
+Ayarlar → **Cron / Arka plan servisleri** sayfasındadır (kopyala düğmeli).
 ```
 * * * * * cd /home/pms/rs-pms && php artisan schedule:run >> /dev/null 2>&1
 * * * * * cd /home/pms/rs-pms && flock -n /home/pms/.simphony.lock php artisan pms:simphony-listen >> storage/logs/simphony.log 2>&1

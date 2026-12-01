@@ -47,6 +47,7 @@ use App\Http\Controllers\Setup\RoleController;
 use App\Http\Controllers\Setup\RoomController;
 use App\Http\Controllers\Setup\RoomTypeController;
 use App\Http\Controllers\Setup\ScheduledTaskController;
+use App\Http\Controllers\Setup\ServicesController;
 use App\Http\Controllers\Setup\TransactionCodeController;
 use App\Http\Controllers\Setup\UserController;
 use Illuminate\Support\Facades\Route;
@@ -194,6 +195,7 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::delete('/rezervasyon/{reservation}/envanter/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/raporlar', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide
     Route::get('/ayarlar/degisiklik-kaydi', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
+    Route::get('/ayarlar/servisler', [ServicesController::class, 'index'])->middleware('permission:setup.options')->name('setup.services');
     Route::get('/ayarlar/genel', [GlobalSettingsController::class, 'edit'])->middleware('permission:setup.options')->name('setup.global');
     Route::post('/ayarlar/genel/{tab}', [GlobalSettingsController::class, 'update'])->where('tab', '[a-z_]+')->middleware('permission:setup.options')->name('setup.global.update');
     Route::middleware('permission:setup.options')->prefix('ayarlar/zamanlanmis-gorevler')->name('setup.tasks.')->group(function () {

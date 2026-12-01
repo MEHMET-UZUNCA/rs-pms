@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Domain\Pos\Simphony\FrameBuffer;
 use App\Domain\Pos\Simphony\MessageHandler;
+use App\Support\Heartbeat;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -55,6 +56,7 @@ class SimphonyListen extends Command
         }
 
         while ($running) {
+            Heartbeat::beat('simphony');
             $read = [$server, ...array_values($clients)];
             $write = $except = null;
             if (@stream_select($read, $write, $except, 1) === false) {

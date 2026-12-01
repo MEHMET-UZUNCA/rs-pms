@@ -68,6 +68,7 @@ class Menu
                 ['pbx', $can('setup.interfaces') ? route('setup.pbx') : null],
                 ['scheduled_tasks', $can('setup.options') ? route('setup.tasks.index') : null],
                 ['global_settings', $can('setup.options') ? route('setup.global') : null],
+                ['services', $can('setup.options') ? route('setup.services') : null],
             ],
         ];
     }

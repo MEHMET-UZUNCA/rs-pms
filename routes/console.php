@@ -1,5 +1,7 @@
 <?php
 
+use App\Jobs\QueueHeartbeat;
+use App\Support\Heartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -24,3 +26,7 @@ Schedule::command('pms:birthday-traces')->dailyAt('06:10')->timezone('Asia/Nicos
 
 // Zamanlanmış görevler (Fidelio Scheduled tasks): zamanı gelen raporlar e-posta / dosya olarak
 Schedule::command('pms:scheduled-tasks')->everyMinute()->withoutOverlapping();
+
+// Arka plan servisleri ekranı için "çalışıyorum" kayıtları: zamanlayıcı her dakika, kuyruk işçisi 5 dakikada bir (sunucudaki queue:work database'i dinler)
+Schedule::call(fn () => Heartbeat::beat('scheduler', 0))->everyMinute()->name('heartbeat-scheduler');
+Schedule::job(new QueueHeartbeat, 'default', 'database')->everyFiveMinutes()->name('heartbeat-queue');

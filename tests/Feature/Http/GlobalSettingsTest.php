@@ -6,6 +6,7 @@ use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use App\Support\GlobalSettings;
+use App\Support\Heartbeat;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -65,5 +66,19 @@ class GlobalSettingsTest extends DomainTestCase
         $this->assertMatchesRegularExpression('/<option value="TR" selected>/', $html);
         $this->actingAs($this->user)->get('/ayarlar/arayuzler')->assertOk()->assertSee('pms:interface-listen --kind=pbx')->assertSee('data-cron-line', false);
         $this->actingAs($this->user)->get('/ayarlar/zamanlanmis-gorevler')->assertOk()->assertSee('schedule:run');
+    }
+
+    public function test_services_page_lists_crontab_and_status(): void
+    {
+        Heartbeat::beat('scheduler', 0);
+        $html = $this->actingAs($this->user)->get('/ayarlar/servisler')->assertOk()->assertSee('data-crontab', false)->getContent();
+        foreach (['schedule:run', 'queue:work database', 'pms:simphony-listen', 'pms:interface-listen --kind=pbx', 'pms:interface-listen --kind=tv'] as $cmd) {
+            $this->assertStringContainsString($cmd, $html);
+        }
+        $this->assertMatchesRegularExpression('/data-service="scheduler" data-state="running"/', $html);
+        $this->assertMatchesRegularExpression('/data-service="queue" data-state="stopped"/', $html);
+        $this->assertMatchesRegularExpression('/data-service="interface-pbx" data-state="not_needed"/', $html);   // santral arayüzü kapalı
+        $this->travel(5)->minutes();
+        $this->assertMatchesRegularExpression('/data-service="scheduler" data-state="stopped"/', $this->actingAs($this->user)->get('/ayarlar/servisler')->getContent());
     }
 }
