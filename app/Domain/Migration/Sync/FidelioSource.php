@@ -18,10 +18,13 @@ interface FidelioSource
     public function rows(string $entity, ?string $from, ?string $to, ?string $cutoff = null): iterable;
 
     /**
-     * Kimlik listesine göre satırlar: profiles (PROFILE_ID), guests (RESERVATION_ID), balances (POSTING_RES_ID).
+     * Kimlik listesine göre satırlar: profiles ve identities (PROFILE_ID), guests (RESERVATION_ID), balances (POSTING_RES_ID).
      *
      * @param  list<string>  $ids
      * @return iterable<array<string, mixed>>
      */
     public function rowsByIds(string $entity, array $ids): iterable;
+
+    /** Fidelio'nun son kapanan günü (Y-m-d; gün sonu kuralıyla), bulunamazsa null. */
+    public function closedDate(): ?string;
 }

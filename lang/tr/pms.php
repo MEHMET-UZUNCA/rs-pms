@@ -771,7 +771,7 @@ Kaya, Ayşe
     'fidelio_sync' => ['title' => 'Fidelio aktarımı', 'subtitle' => 'Profiller ve rezervasyonlar doğrudan Fidelio veritabanından (ODBC), yarım ay yarım ay',
         'no_odbc' => 'Bu sunucuda PHP ODBC sürücüsü (pdo_odbc) kurulu değil. unixODBC, Oracle ODBC sürücüsü ve php-odbc kurulmalı (docs/06 §6.6).',
         'auto_on' => 'Otomatik · :minutes dakikada bir dilim', 'auto_off' => 'Otomatik kapalı', 'progress' => ':done / :all dilim tamam',
-        'counts' => 'okunan :read · yeni :created · güncellenen :updated · hatalı :failed', 'imported' => 'RS PMS\'te :count Fidelio profili', 'last_run' => 'Son çalışma',
+        'closed_date' => 'Fidelio son kapanan gün', 'counts' => 'okunan :read · yeni :created · güncellenen :updated · hatalı :failed', 'imported' => 'RS PMS\'te :count Fidelio profili', 'last_run' => 'Son çalışma',
         'run_next' => 'Sıradaki dilimi aktar (:entity, :period)', 'connection' => 'Bağlantı', 'dsn' => 'ODBC veri kaynağı (DSN) ya da bağlantı dizesi',
         'dsn_hint' => '/etc/odbc.ini\'deki DSN adı (ör. FIDELIO) ya da sürücü dizesi (Driver=…;Dbq=sunucu:1521/servis). Yalnız okunur.',
         'username' => 'Kullanıcı', 'password' => 'Şifre', 'password_kept' => 'kayıtlı — değiştirmek için yazın', 'schema' => 'Şema', 'encoding' => 'Karakter kümesi',

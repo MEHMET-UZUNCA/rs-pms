@@ -32,6 +32,9 @@
                 <span @class(['rounded px-2 py-0.5 font-semibold', 'bg-ok/15 text-ok' => $settings['auto'], 'bg-panel text-muted' => ! $settings['auto']])>
                     {{ $settings['auto'] ? __('pms.fidelio_sync.auto_on', ['minutes' => $settings['every_minutes']]) : __('pms.fidelio_sync.auto_off') }}</span>
                 <span class="text-muted">{{ __('pms.fidelio_sync.last_run') }}: {{ $settings['last_run_at'] ? \Illuminate\Support\Carbon::parse($settings['last_run_at'])->format('d.m.Y H:i') : '—' }}</span>
+                @if ($settings['fidelio_closed_date'])
+                    <span class="text-muted">· {{ __('pms.fidelio_sync.closed_date') }}: {{ \Illuminate\Support\Carbon::parse($settings['fidelio_closed_date'])->format('d.m.Y') }}</span>
+                @endif
                 @if ($next)
                     <form method="POST" action="{{ route('setup.fidelio-sync.run') }}" class="ml-auto">@csrf
                         <button class="btn btn-primary">{{ __('pms.fidelio_sync.run_next', ['entity' => __('pms.fidelio_sync.entities.'.$next->entity), 'period' => $period($next)]) }}</button></form>

@@ -160,6 +160,7 @@ class FidelioImporter
         $this->profiles = DB::table('pms_profiles')->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
         $method = match ($entity) {
             'profiles' => 'importProfileRows', 'reservations' => 'importReservationRows', 'guests' => 'importGuestRows', 'balances' => 'importBalanceRows',
+            'identities' => 'importIdentityRows',
             default => throw new \InvalidArgumentException('Bilinmeyen varlık: '.$entity),
         };
 
@@ -223,7 +224,10 @@ class FidelioImporter
         };
         $individual = $type === 'individual';
         $name1 = $this->s($row, 'NAME1');
-        $name2 = $this->s($row, 'NAME2');
+        // Suite8 PROISV'de ad çoğunlukla NAME3'te, NAME2 boş (Node-RED raporu); NAME2 doluysa NAME3 ikinci ad
+        $name3 = $this->s($row, 'NAME3');
+        $name2 = $this->s($row, 'NAME2') ?? $name3;
+        $middle = $this->s($row, 'NAME2') !== null ? $name3 : null;
         $full = $this->s($row, 'GUESTFULLNAME');
         $display = $individual ? trim(($name1 ?? '').($name2 ? ', '.$name2 : ''), ', ') : ($name1 ?? $full ?? '');
         if ($display === '') {
@@ -238,7 +242,7 @@ class FidelioImporter
             'property_id' => $this->propertyId, 'type' => $type, 'status' => $status,
             'last_name' => $individual ? Str::limit((string) $name1, 100, '') ?: null : null,
             'first_name' => $individual ? $name2 : null,
-            'middle_name' => $individual ? $this->s($row, 'NAME3') : null,
+            'middle_name' => $individual ? $middle : null,
             'company_name' => $individual ? null : Str::limit($display, 150, ''),
             'display_name' => Str::limit($display, 200, ''),
             'salutation' => $this->s($row, 'ADDRESSGREETING'),
@@ -320,6 +324,52 @@ class FidelioImporter
         return [$id, $created];
     }
 
+    /**
+     * PRO_GIYKIMBIL (giriş kimlik bildirimi): profil başına en son geliş kaydındaki TC kimlik no ve uyruk.
+     * Satırlar PROFILE_ID, GELISTARIHI2 DESC sıralı gelir; profilin ilk satırı kullanılır. Uyruk yalnız profilde boşsa yazılır.
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     */
+    private function importIdentityRows(iterable $rows, string $file): array
+    {
+        $stats = ['read' => 0, 'profiles' => 0, 'tc_added' => 0, 'nationality_set' => 0, 'unknown_profile' => 0];
+        $seen = [];
+        foreach ($rows as $row) {
+            $stats['read']++;
+            $legacy = (string) $this->s($row, 'PROFILE_ID', '');
+            if ($legacy === '' || isset($seen[$legacy])) {
+                continue;
+            }
+            $seen[$legacy] = true;
+            $id = $this->profiles[$legacy] ?? null;
+            if ($id === null) {
+                $stats['unknown_profile']++;
+
+                continue;
+            }
+            $stats['profiles']++;
+            $tc = preg_replace('/\D/', '', (string) $this->s($row, 'TCKIMLIKNO', ''));
+            if (strlen($tc) === 11 && $tc[0] !== '0') {
+                $hash = ProfileService::documentHash($tc);
+                if (! DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', $hash)->exists()) {
+                    DB::table('pms_profile_identities')->insert(['profile_id' => $id, 'document_type' => 'tc_id', 'document_number' => Crypt::encryptString($tc),
+                        'document_number_hash' => $hash, 'issuing_country' => 'TR', 'created_at' => now(), 'updated_at' => now()]);
+                    $stats['tc_added']++;
+                }
+            }
+            $nation = $this->s($row, 'UYRUGU');
+            if ($nation !== null && preg_match('/^(T\.?C\.?|TÜRK|TURK|TÜRKİYE|TURKIYE)$/u', Str::upper($nation))) {
+                $nation = 'TR';
+            }
+            $code = $this->country($nation);
+            if ($code !== null) {
+                $stats['nationality_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('nationality_code')->update(['nationality_code' => $code, 'updated_at' => now()]);
+            }
+        }
+
+        return $stats + ['batch_id' => null];
+    }
+
     private function documentType(?string $value): string
     {
         $v = Str::upper((string) $value);
@@ -371,6 +421,12 @@ class FidelioImporter
             usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
             $head = $rows[0];
             $calc = (int) $this->s($head, 'CALCULATEDSTATUS', '0');
+            $text = Str::upper((string) $this->s($head, 'CALCULATEDSTATUSTEXT', ''));
+            if (preg_match('/NO[\s_-]?SHOW/', $text)) {
+                $calc = 13;
+            } elseif ((int) $this->s($head, 'RESERVATIONSTATUS', '-1') === 3 || str_contains($text, 'CANCEL')) {
+                $calc = 12;   // Fidelio iptal: RESERVATIONSTATUS 3 ya da durum metninde CANCEL
+            }
             $status = match ($calc) {
                 0, 1, 7 => (int) $this->s($head, 'RESERVATIONSTATUS', '1') === 0 ? 'tentative' : 'confirmed',
                 2, 3, 4, 8 => 'in_house',
@@ -381,7 +437,7 @@ class FidelioImporter
             };
             if ($status === null || ($status === 'cancelled' && ! $this->options['with_cancelled'])) {
                 $stats['skipped']++;
-                $reason = $status === 'cancelled' ? 'cancelled' : 'status_'.$calc;
+                $reason = $status === 'cancelled' ? 'cancelled' : ($calc === 13 ? 'no_show' : 'status_'.$calc);
                 $stats['skipped_reasons'][$reason] = ($stats['skipped_reasons'][$reason] ?? 0) + 1;
 
                 continue;
@@ -464,6 +520,8 @@ class FidelioImporter
             $manual = self::number($this->s($r, $foreign ? 'FOREIGNRATEMANUAL' : 'RATEMANUAL'));
             $amount = $manual ?? self::number($this->s($r, $foreign ? 'FOREIGNRATECODEAMOUNT' : 'RATECODEAMOUNT')) ?? 0.0;
             $ch = (int) $this->s($r, 'CH', '0');
+            $chText = Str::upper((string) $this->s($r, 'CHTEXT', ''));
+            $ch = $ch ?: (str_contains($chText, 'COMPLIMENT') ? 1 : (str_contains($chText, 'HOUSE') ? 2 : 0));
             $nightRows[$date] = [
                 'stay_date' => $date,
                 'room_type_id' => $this->lookup('room_types', 'pms_room_types', $this->s($r, 'ROOMTYPE'), false) ?? $roomTypeId,
@@ -687,8 +745,11 @@ class FidelioImporter
                 continue;
             }
             $amount = self::number($this->s($row, 'POSTING_SUMUPAMOUNT')) ?? 0.0;
-            $signed = (int) $this->s($row, 'CDT', '1') === 5 ? -$amount : $amount;
-            $window = (string) ($this->s($row, 'POSTING_WINDOW_ID') ?? '0');
+            $cdt = $this->s($row, 'CDT');
+            // CDT yoksa (PRO_ISV_POSTINGS): 900 ve üstü ödeme kodları alacak
+            $signed = $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount)
+                : ((int) $this->s($row, 'POSTING_DC_NUMBER', '0') >= 900 ? -abs($amount) : $amount);
+            $window = (string) ($this->s($row, 'POSTING_WINDOW_ID') ?? $this->s($row, 'POSTING_FA_ID') ?? '0');
             $posting = (int) $this->s($row, 'POSTING_ID', '0');
             $balances[$res][$window] ??= ['amount' => 0.0, 'first' => $posting];
             $balances[$res][$window]['amount'] += $signed;

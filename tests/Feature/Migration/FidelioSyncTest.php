@@ -187,6 +187,53 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame(1750.5, (float) $this->sync->settings($this->property)['balances_result']['imported_balance']);
     }
 
+    public function test_suite8_conventions_name3_identities_cancel_noshow_and_closed_day(): void
+    {
+        // Suite8: ad NAME3'te (NAME2 boş); TC kimlik ve uyruk PRO_GIYKIMBIL'de (en son geliş önce)
+        $this->source = new FakeFidelioSource([
+            ['PROFILE_ID' => '3001', 'NAME1' => 'YILMAZ', 'NAME2' => null, 'NAME3' => 'ZEYNEP', 'PROFILE_INTERNALCATEGORY' => '4', 'CREATIONDATE' => '2024-03-02 10:00:00', 'ACTIVE_STATUS' => '1'],
+            ['PROFILE_ID' => '3002', 'NAME1' => 'BROWN', 'NAME2' => 'ANNA', 'NAME3' => 'MARIA', 'PROFILE_INTERNALCATEGORY' => '4', 'CREATIONDATE' => '2024-03-03 10:00:00', 'ACTIVE_STATUS' => '1'],
+        ]);
+        $this->source->identities = [
+            ['PROFILE_ID' => '3001', 'TCKIMLIKNO' => '10000000146', 'UYRUGU' => 'T.C.', 'GELISTARIHI2' => '2024-05-01'],
+            ['PROFILE_ID' => '3001', 'TCKIMLIKNO' => '99999999999', 'UYRUGU' => 'DE', 'GELISTARIHI2' => '2023-01-01'],   // eski kayıt: kullanılmaz
+            ['PROFILE_ID' => '3002', 'TCKIMLIKNO' => 'P123', 'UYRUGU' => 'GB', 'GELISTARIHI2' => '2024-04-01'],
+        ];
+        $this->app->instance(FidelioSource::class, $this->source);
+        $this->sync->plan($this->property, 'profiles', '2024-03', '2024-03', false);
+        $c = $this->sync->run($this->property, $this->sync->nextChunk($this->property)->id);
+        $this->assertSame('done', $c->status, (string) $c->error);
+        $this->assertSame(['tc_added' => 1, 'nationality_set' => 2], json_decode($c->details, true));
+        $p = DB::table('pms_profiles')->whereIn('legacy_id', ['3001', '3002'])->orderBy('legacy_id')->get(['first_name', 'middle_name', 'nationality_code', 'id']);
+        $this->assertSame([['ZEYNEP', null, 'TR'], ['ANNA', 'MARIA', 'GB']], $p->map(fn ($r) => [$r->first_name, $r->middle_name, $r->nationality_code])->all());
+        $this->assertSame(['tc_id'], DB::table('pms_profile_identities')->where('profile_id', $p[0]->id)->pluck('document_type')->all());
+        $this->assertSame(0, DB::table('pms_profile_identities')->where('profile_id', $p[1]->id)->count());
+
+        // İptal (RESERVATIONSTATUS 3 / CANCEL metni) ve no-show metni; kesim Fidelio'nun son kapanan günü + 1
+        $this->reservationRows();
+        $bd = CarbonImmutable::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+        $this->source->closed = $bd->subDay()->toDateString();
+        $row = fn ($id, $extra) => array_merge($this->source->reservations[3], ['RESERVATION_ID' => $id, 'DETAIL_ID' => $id * 100], $extra);
+        $this->source->reservations[] = $row(9004, ['RESERVATIONSTATUS' => 3]);
+        $this->source->reservations[] = $row(9005, ['CALCULATEDSTATUSTEXT' => 'No Show']);
+        $this->source->reservations[] = $row(9006, ['CHTEXT' => 'Complimentary']);
+        $this->sync->plan($this->property, 'reservations', $bd->format('Y-m'), $bd->addMonth()->format('Y-m'), false);
+        $skipped = $cutoffs = [];
+        while ($next = $this->sync->nextChunk($this->property, 'reservations')) {
+            $c = $this->sync->run($this->property, $next->id);
+            $this->assertSame('done', $c->status, (string) $c->error);
+            $details = json_decode((string) $c->details, true) ?: [];
+            $skipped += $details['skipped'] ?? [];
+            $cutoffs[] = $details['cutoff'] ?? null;
+        }
+        $this->assertSame(['cancelled' => 1, 'no_show' => 1], $skipped);
+        $this->assertSame([$bd->toDateString()], array_values(array_unique($cutoffs)));
+        $this->assertSame(0, DB::table('pms_reservations')->whereIn('legacy_id', ['9004', '9005'])->count());
+        $comp = DB::table('pms_reservations')->where('legacy_id', '9006')->value('id');
+        $this->assertTrue((bool) DB::table('pms_reservation_nights')->where('reservation_id', $comp)->value('is_complimentary'));
+        $this->assertSame($bd->subDay()->toDateString(), $this->sync->settings($this->property)['fidelio_closed_date']);
+    }
+
     public function test_odbc_source_reports_missing_driver_or_dsn(): void
     {
         $this->app->forgetInstance(FidelioSource::class);
@@ -220,6 +267,11 @@ class FakeFidelioSource implements FidelioSource
 
     /** @var list<array<string, mixed>> profil diliminden sonra açılan profiller (yalnız kimlikle bulunur) */
     public array $lateProfiles = [];
+
+    /** @var list<array<string, mixed>> PRO_GIYKIMBIL */
+    public array $identities = [];
+
+    public ?string $closed = null;
 
     /** @param list<array<string, mixed>> $profiles */
     public function __construct(private readonly array $profiles) {}
@@ -257,11 +309,17 @@ class FakeFidelioSource implements FidelioSource
             'profiles' => [array_merge($this->profiles, $this->lateProfiles), 'PROFILE_ID'],
             'guests' => [$this->guests, 'RESERVATION_ID'],
             'balances' => [$this->postings, 'POSTING_RES_ID'],
+            'identities' => [$this->identities, 'PROFILE_ID'],
         };
         foreach ($list as $row) {
             if (in_array((string) $row[$column], array_map('strval', $ids), true)) {
                 yield $row;
             }
         }
+    }
+
+    public function closedDate(): ?string
+    {
+        return $this->closed;
     }
 }

@@ -18,6 +18,8 @@ class OdbcFidelioSource implements FidelioSource
         'reservations' => ['PRO_ISV_RESERVATIONINFO', 'ARRIVALDATE', 'RESERVATION_ID, DETAIL_DATE', 'RESERVATION_ID'],
         'guests' => ['PRO_ISV_MULTIGUEST_LIST', null, 'RESERVATION_ID', 'RESERVATION_ID'],
         'balances' => ['PRO_ISV_POSTINGS', null, 'POSTING_RES_ID, POSTING_ID', 'POSTING_RES_ID'],
+        // Giriş kimlik bildirimi: TC kimlik no ve uyruk (profil başına en son geliş önce)
+        'identities' => ['PRO_GIYKIMBIL', null, 'PROFILE_ID, GELISTARIHI2 DESC', 'PROFILE_ID'],
     ];
 
     /** İçerideki (Fidelio CALCULATEDSTATUS): giriş yapılmış, günübirlik içeride */
@@ -57,6 +59,18 @@ class OdbcFidelioSource implements FidelioSource
         foreach (array_chunk($ids, 500) as $part) {   // Oracle IN listesi en çok 1000
             yield from $this->fetch('SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.implode(', ', $part).') ORDER BY '.$order);
         }
+    }
+
+    /**
+     * Fidelio'nun son kapanan günü: gün sonunda (ertesi gün, bilgisayar tarihi > gün) yazılan oda ücretinin (DC 100) en büyük tarihi.
+     * Son 7 gün sabit SYSDATE sınırıyla okunur (PROISV view'ına alt sorgu indirilemez, indeks kullanılsın diye).
+     */
+    public function closedDate(): ?string
+    {
+        $v = $this->pdo()->query("SELECT TO_CHAR(MAX(TRUNC(POSTING_DATE)), 'YYYY-MM-DD') AS D FROM ".$this->table('PRO_ISV_POSTINGS')
+            .' WHERE POSTING_DC_NUMBER = 100 AND POSTING_DATE >= TRUNC(SYSDATE) - 7 AND POSTING_PCDATE >= TRUNC(POSTING_DATE) + 1')->fetchColumn();
+
+        return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
     }
 
     /** @return \Generator<int, array<string, mixed>> */
@@ -127,7 +141,13 @@ class OdbcFidelioSource implements FidelioSource
         // "FIDELIO" gibi yalnız DSN adı verilirse "DSN=FIDELIO"; sürücü dizesi (Driver=…;Dbq=…) aynen
         $dsn = str_contains($dsn, '=') ? $dsn : 'DSN='.$dsn;
 
-        return $this->pdo = new PDO('odbc:'.$dsn, $this->config['username'] ?? null, $this->config['password'] ?? null,
+        $pdo = new PDO('odbc:'.$dsn, $this->config['username'] ?? null, $this->config['password'] ?? null,
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_CASE => PDO::CASE_UPPER, PDO::ATTR_STRINGIFY_FETCHES => true]);
+        // Tarihler sabit biçimde metin gelsin (saat kayması / gün-ay karışması olmasın), ondalık ayırıcı nokta
+        foreach (["NLS_DATE_FORMAT = 'YYYY-MM-DD HH24:MI:SS'", "NLS_TIMESTAMP_FORMAT = 'YYYY-MM-DD HH24:MI:SS'", "NLS_NUMERIC_CHARACTERS = '.,'"] as $nls) {
+            $pdo->exec('ALTER SESSION SET '.$nls);
+        }
+
+        return $this->pdo = $pdo;
     }
 }

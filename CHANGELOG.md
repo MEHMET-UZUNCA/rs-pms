@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- Fidelio aktarımı Suite8 alışkanlıklarına göre düzeltildi (otelin Node-RED raporundaki sorgu temel alındı; docs/06 §6.6):
+  - Profilde ad `NAME3`'ten alınır (`NAME2` boş geliyordu).
+  - TC kimlik no ve uyruk `PRO_GIYKIMBIL`'den gelir (en son geliş).
+  - İptal `RESERVATIONSTATUS 3` ya da CANCEL metniyle tanınır; no-show metniyle gelen rezervasyon alınmaz.
+  - Ücretsiz / house use `CHTEXT` metninden de tanınır.
+  - Bakiyede pencere `POSTING_FA_ID`'den alınır.
+  - Oracle oturumunda tarih biçimi sabitlenir.
+  - Rezervasyon kesimi Fidelio'nun son kapanan gününe göre yapılır (gün sonu oda ücreti kuralı) ve bu gün ekranda gösterilir. (M.U)
 - Fidelio aktarımı rezervasyonlar ve bakiyelerle (docs/06 §6.6): profillerden sonra rezervasyonlar (gecelik satırlar ve ek misafirleriyle) — ilk dilim içerideki misafirler, sonra geliş tarihine göre yarım aylık dilimler, yalnız iş gününden sonra ayrılanlar; dilimde RS PMS'e gelmemiş profil (sonradan açılan misafir, şirket, acenta, ek misafir) varsa önce kimlikle getirilir; ileri tarihli iptaller ayara bağlı. Hepsini yeniden aktar (geçişten önce son eşitleme). Geçiş gecesi açık bakiyeler tek seferde (pencere başına devir kaydı, kod ayardan; `pms:fidelio-sync --balances`). Dilim tablosunda ayrıntı: ek misafir, getirilen profil, gece, atlanma nedenleri, eksik kodlar. (M.U)
 - Ayarlar → Fidelio aktarımı (docs/06 §6.6): profiller doğrudan Fidelio veritabanından (ODBC, PRO_ISV_PROFILEINFO, yalnız okuma) ay ay, her ay iki dilim (1–15, 16–ay sonu), eskiden yeniye aktarılır. Bağlantı ayarları (şifre şifreli), bağlantı denemesi, plan (başlangıç / bitiş ayı, tarihsiz profiller), otomatik çalışma (zamanlayıcı her N dakikada bir dilim; `pms:fidelio-sync`), sıradakini aktar, tekrar dene, dilim tablosu (okunan / yeni / güncellenen / hatalı). Dilim tek işlemde yazılır, hata olursa geri alınır; 3 başarısız denemede otomatik durur; aynı profil tekrar gelirse güncellenir. (M.U)
 - Simphony veri kaynağı seçimi (Ayarlar → Simphony (POS); docs/04 §4.7): Simphony'den doğrudan ya da IFC8 log klasöründen. Log kaynağında Fidelio canlıyken IFC8'in yazdığı M87POS_SPH_IFC1_*.RTF dosyaları 10 saniyede bir okunur: Simphony'nin kayıt isteği Fidelio'nun cevabıyla eşleşir (kabul / ret ve nedeni), oda dışı ödemeler (nakit, kart → 9901 / 9902), iptal ve bölünmüş ödemeler ayrı kayıt, fiş metni çeke eklenir; her istek bir kez kaydedilir. İsteğe bağlı "folyoya da yaz" (paralel dönemde kapalı). Ekranda klasör kontrolü, son okuma, bugünkü kabul / ret toplamı, son çekler, Şimdi oku. Cron / Servisler sayfası seçili kaynağa göre (log kaynağında ayrı crontab satırı gerekmez). (M.U)

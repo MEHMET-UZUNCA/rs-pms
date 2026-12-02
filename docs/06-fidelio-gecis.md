@@ -119,7 +119,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 
 | Sıra | Ne | Kaynak (V8LIVE.…) | Dilim |
 |---|---|---|---|
-| 1 | Profiller (tür, ad, adres, iletişim, şifreli kimlik, birleştirme hedefi) | PRO_ISV_PROFILEINFO | Oluşturulma tarihi (`CREATIONDATE`); sonda tarihi boş olanlar |
+| 1 | Profiller (tür, ad, adres, iletişim, şifreli kimlik, birleştirme hedefi) + TC kimlik no ve uyruk | PRO_ISV_PROFILEINFO, PRO_GIYKIMBIL | Oluşturulma tarihi (`CREATIONDATE`); sonda tarihi boş olanlar |
 | 2 | Rezervasyonlar + gecelik satırlar + ek misafirler | PRO_ISV_RESERVATIONINFO, PRO_ISV_MULTIGUEST_LIST | Başta içerideki misafirler (`CALCULATEDSTATUS` 2, 3, 4, 8; geliş tarihi ne olursa olsun), sonra geliş tarihi (`ARRIVALDATE`) — yalnız iş gününden sonra ayrılanlar |
 | 3 | Açık bakiyeler (pencere başına tek devir kaydı) | PRO_ISV_POSTINGS | Dilim yok: geçiş gecesi tek sefer |
 
@@ -128,6 +128,19 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Rezervasyon dilimi:** dilimdeki rezervasyonların misafir / şirket / acenta profili ya da ek misafir profili RS PMS'te yoksa (profil dilimleri
   bittikten sonra açılmışsa) önce o profiller kimlikle getirilir. İleri tarihli iptaller ayara bağlı (varsayılan alınmaz); çıkmış ve no-show aktarılmaz.
   Ayrıntı sütununda ek misafir, getirilen profil, gece sayısı, atlanma nedenleri ve RS PMS'te olmayan kodlar görünür.
+- **Suite8 alışkanlıkları** (otelin Node-RED gelir raporundaki sorgudan):
+  - Bireysel profilde ad çoğunlukla `NAME3`'tedir, `NAME2` boştur. `NAME2` boşsa ad `NAME3`'ten alınır; doluysa `NAME3` ikinci ad olur.
+  - TC kimlik no ve uyruk `PRO_GIYKIMBIL`'den gelir: profil başına en son geliş (`GELISTARIHI2`). Her profil ve rezervasyon diliminden sonra okunur.
+    11 haneli TC kimlik no şifreli belge olarak eklenir. Uyruk yalnız profilde boşsa yazılır.
+    View okunamazsa aktarım durmaz; dilim ayrıntısına not düşülür.
+  - İptal: `RESERVATIONSTATUS = 3` ya da durum metninde (`CALCULATEDSTATUSTEXT`) CANCEL geçmesi.
+  - No-show: durum metninde NOSHOW, NO SHOW ya da NO-SHOW geçmesi; no-show aktarılmaz.
+  - Ücretsiz (complimentary) ve house use: `CH` boşsa `CHTEXT` metninden tanınır.
+  - Bakiyede pencere `POSTING_FA_ID`'den alınır. `CDT` kolonu yoksa 900 ve üstü ödeme kodları alacak sayılır.
+  - Bağlantıda Oracle oturumunun tarih biçimi sabitlenir (`YYYY-MM-DD HH24:MI:SS`), ondalık ayırıcı nokta olur.
+  - **Kesim günü:** Fidelio'nun son kapanan günü, gün sonunda ertesi gün yazılan oda ücretinin (DC 100) en büyük tarihidir.
+    Son 7 gün sabit `SYSDATE` sınırıyla okunur. Rezervasyonlarda bu günün ertesinden önce ayrılanlar alınmaz.
+    Bu gün okunamazsa RS PMS iş günü kullanılır. Okunan gün ekranda gösterilir.
 - **Çalışma:** *Otomatik aktar* açıkken zamanlayıcı (`pms:fidelio-sync`, her dakika) ayarlanan aralıkla (varsayılan 5 dakika) bir dilim aktarır;
   ekrandan *Sıradaki dilimi aktar* hemen çalıştırır. Dilim tek işlemde yazılır: hata olursa geri alınır ve tekrar denenir; aynı dilim 3 kez
   başarısız olursa otomatik çalışma durur (sonraki dilime geçilmez), ekrandan *Tekrar dene*. Satır hataları dilimi durdurmaz (sayısı tabloda,

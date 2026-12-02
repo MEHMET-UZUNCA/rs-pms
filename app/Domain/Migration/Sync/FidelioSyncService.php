@@ -28,7 +28,8 @@ class FidelioSyncService
 
     /** @var array<string, mixed> */
     public const DEFAULTS = ['dsn' => null, 'username' => null, 'password' => null, 'schema' => 'V8LIVE', 'encoding' => 'auto',
-        'with_cancelled' => false, 'balance_code' => '879', 'auto' => false, 'balances_result' => null, 'every_minutes' => 5, 'last_run_at' => null];
+        'with_cancelled' => false, 'balance_code' => '879', 'auto' => false, 'balances_result' => null, 'every_minutes' => 5, 'last_run_at' => null,
+        'fidelio_closed_date' => null];
 
     public function __construct(private readonly FidelioImporter $importer) {}
 
@@ -56,7 +57,7 @@ class FidelioSyncService
         if (array_key_exists('password', $values) && ($values['password'] === null || $values['password'] === '')) {
             $new['password'] = $old['password'];
         }
-        $changed = array_keys(array_filter($new, fn ($v, $k) => ! in_array($k, ['last_run_at', 'balances_result'], true) && ($old[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH));
+        $changed = array_keys(array_filter($new, fn ($v, $k) => ! in_array($k, ['last_run_at', 'balances_result', 'fidelio_closed_date'], true) && ($old[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH));
         if ($changed) {
             // Şifre denetim kaydına yazılmaz
             Audit::record('settings', $propertyId, 'updated', null, ['changed' => $changed], self::KEY, $propertyId);
@@ -176,7 +177,7 @@ class FidelioSyncService
         try {
             [$stats, $details] = $chunk->entity === 'reservations'
                 ? $this->reservationChunk($propertyId, $chunk, $label, $userId)
-                : [$this->importer->importFrom('profiles', $propertyId, $this->source($propertyId)->rows('profiles', $chunk->period_from, $chunk->period_to), $label, [], $userId), []];
+                : $this->profileChunk($propertyId, $chunk, $label, $userId);
             $details += array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
             DB::table('pms_fidelio_sync_chunks')->where('id', $chunk->id)->update(['status' => 'done',
                 'read' => $stats['reservations'] ?? $stats['read'], 'created' => $stats['created'], 'updated' => $stats['updated'], 'failed' => $stats['failed'],
@@ -190,6 +191,63 @@ class FidelioSyncService
     }
 
     /**
+     * Profil dilimi + bu profillerin kimlik bildirimleri (TC kimlik no, uyruk).
+     *
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    private function profileChunk(int $propertyId, object $chunk, string $label, ?int $userId): array
+    {
+        $source = $this->source($propertyId);
+        $rows = [];
+        foreach ($source->rows('profiles', $chunk->period_from, $chunk->period_to) as $row) {
+            $rows[] = $row;
+        }
+        $stats = $this->importer->importFrom('profiles', $propertyId, $rows, $label, [], $userId);
+
+        return [$stats, $this->identities($propertyId, $source, array_column($rows, 'PROFILE_ID'), $label, $userId)];
+    }
+
+    /**
+     * PRO_GIYKIMBIL'den TC kimlik no ve uyruk. View yoksa ya da okunamazsa aktarım durmaz, dilim ayrıntısına not düşülür.
+     *
+     * @param  list<mixed>  $ids
+     * @return array<string, mixed>
+     */
+    private function identities(int $propertyId, FidelioSource $source, array $ids, string $label, ?int $userId): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(fn ($v) => trim((string) $v), $ids), 'ctype_digit')));
+        if (! $ids) {
+            return [];
+        }
+        try {
+            $s = $this->importer->importFrom('identities', $propertyId, $source->rowsByIds('identities', $ids), $label.':identities', [], $userId);
+
+            return array_filter(['tc_added' => $s['tc_added'], 'nationality_set' => $s['nationality_set']]);
+        } catch (Throwable $e) {
+            return ['identities_error' => Str::limit($e->getMessage(), 200, '')];
+        }
+    }
+
+    /**
+     * Kesim günü: Fidelio'nun açık iş günü (son kapanan gün + 1); okunamazsa RS PMS iş günü. Okunan gün ayarlarda gösterilmek üzere saklanır.
+     */
+    private function cutoff(int $propertyId, FidelioSource $source): string
+    {
+        try {
+            $closed = $source->closedDate();
+        } catch (Throwable) {
+            $closed = null;
+        }
+        if ($closed) {
+            $this->remember($propertyId, ['fidelio_closed_date' => $closed]);
+
+            return CarbonImmutable::parse($closed)->addDay()->toDateString();
+        }
+
+        return substr((string) DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date'), 0, 10);
+    }
+
+    /**
      * Rezervasyon dilimi: satırlar → eksik profiller (misafir, şirket, acenta) kimlikle getirilir → rezervasyonlar → ek misafirler
      * (eksik profilleriyle). Sonuç ayrıntısı dilim kaydında.
      *
@@ -199,8 +257,7 @@ class FidelioSyncService
     {
         $source = $this->source($propertyId);
         $settings = $this->settings($propertyId);
-        $cutoff = DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date');
-        $cutoff = substr((string) $cutoff, 0, 10);
+        $cutoff = $this->cutoff($propertyId, $source);
         $rows = [];
         foreach ($source->rows('reservations', $chunk->period_from, $chunk->period_to, $cutoff) as $row) {
             $rows[] = $row;
@@ -219,6 +276,13 @@ class FidelioSyncService
             $g = $this->importer->importFrom('guests', $propertyId, $guests, $label.':guests', [], $userId);
             $details['guests'] = $g['created'];
         }
+        $profileIds = [];
+        foreach (array_merge($rows, $guests) as $r) {
+            $profileIds[] = $r['PROFILE_ID'] ?? null;
+            $profileIds[] = $r['MULTIGUEST_PROFILE_ID'] ?? null;
+        }
+        $details += $this->identities($propertyId, $source, $profileIds, $label, $userId);
+        $details['cutoff'] = $cutoff;
 
         return [$stats, array_filter($details)];
     }
@@ -279,9 +343,14 @@ class FidelioSyncService
 
     private function touch(int $propertyId): void
     {
+        $this->remember($propertyId, ['last_run_at' => now()->toDateTimeString()]);
+    }
+
+    /** @param array<string, mixed> $values çalışma bilgisi (şifreye dokunmadan) */
+    private function remember(int $propertyId, array $values): void
+    {
         $row = DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::KEY);
-        $value = (array) json_decode((string) (clone $row)->value('value'), true);
-        $value['last_run_at'] = now()->toDateTimeString();
+        $value = array_replace((array) json_decode((string) (clone $row)->value('value'), true), $values);
         DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => self::KEY], ['value' => json_encode($value), 'updated_at' => now(), 'created_at' => now()]);
     }
 }

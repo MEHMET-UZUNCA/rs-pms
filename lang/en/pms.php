@@ -771,7 +771,7 @@ Müller, Anna
     'fidelio_sync' => ['title' => 'Fidelio Import', 'subtitle' => 'Profiles and reservations straight from the Fidelio database (ODBC), half a month at a time',
         'no_odbc' => 'The PHP ODBC driver (pdo_odbc) is not installed on this server. Install unixODBC, the Oracle ODBC driver and php-odbc (docs/06 §6.6).',
         'auto_on' => 'Automatic · one slice every :minutes min', 'auto_off' => 'Automatic off', 'progress' => ':done / :all slices done',
-        'counts' => 'read :read · new :created · updated :updated · errors :failed', 'imported' => ':count Fidelio profiles in RS PMS', 'last_run' => 'Last run',
+        'closed_date' => 'Fidelio last closed day', 'counts' => 'read :read · new :created · updated :updated · errors :failed', 'imported' => ':count Fidelio profiles in RS PMS', 'last_run' => 'Last run',
         'run_next' => 'Import next slice (:entity, :period)', 'connection' => 'Connection', 'dsn' => 'ODBC data source (DSN) or connection string',
         'dsn_hint' => 'A DSN name from /etc/odbc.ini (e.g. FIDELIO) or a driver string (Driver=…;Dbq=host:1521/service). Read only.',
         'username' => 'User', 'password' => 'Password', 'password_kept' => 'saved — leave blank to keep', 'schema' => 'Schema', 'encoding' => 'Character set',
