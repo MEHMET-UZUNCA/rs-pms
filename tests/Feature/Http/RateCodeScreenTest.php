@@ -76,7 +76,7 @@ class RateCodeScreenTest extends DomainTestCase
             'days' => range(0, 6), 'price_default' => '700,00', 'price_1' => '620,00', 'price_2' => '640,00', 'weekend_price_2' => '800,00', 'child_band_1' => '0', 'child_band_2' => '100',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($this->user)->post("/ayarlar/fiyat-kodlari/{$rate->id}/detay", [
-            'date_from' => '01.01.2027', 'date_to' => '31.12.2027', 'room_numbers' => '1322, 2410', 'days' => range(0, 6), 'price_2' => '500',
+            'date_from' => '01.01.2027', 'date_to' => '31.12.2027', 'room_numbers' => '1322, 2410', 'days' => range(0, 6), 'price_2' => '500.50',
         ])->assertSessionHasNoErrors();
 
         $detail = RateAmount::where('rate_code_id', $rate->id)->whereNull('room_numbers')->firstOrFail();
@@ -92,7 +92,7 @@ class RateCodeScreenTest extends DomainTestCase
         $this->assertSame(700.0, $calc->quote($rate->fresh(), $ymf, $wed, 3)->amount);           // Default
         $this->assertSame(740.0, $calc->quote($rate->fresh(), $ymf, $wed, 2, [2 => 1])->amount); // CA2 100
         $this->assertFalse($calc->quote($rate->fresh(), $this->id('pms_room_types', 'ESU'), $wed, 2)->found());   // ESU listede yok
-        $this->assertSame(500.0, $calc->quote($rate->fresh(), $this->id('pms_room_types', 'ESU'), $wed, 2, [], 0, 0, '2410')->amount);   // belirli oda
+        $this->assertSame(500.5, $calc->quote($rate->fresh(), $this->id('pms_room_types', 'ESU'), $wed, 2, [], 0, 0, '2410')->amount);   // belirli oda
     }
 
     public function test_detail_validation_copy_delete_and_rate_copy(): void

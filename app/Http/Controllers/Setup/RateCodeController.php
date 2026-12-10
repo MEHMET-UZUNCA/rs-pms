@@ -8,6 +8,7 @@ use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Rates\Services\RateCodeService;
 use App\Http\Controllers\Controller;
+use App\Support\AmountInput;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -197,7 +198,7 @@ class RateCodeController extends Controller
         $this->dates($request, ['date_from', 'date_to'], $p);
         foreach (RateCodeService::PRICE_FIELDS as $field) {
             $raw = trim((string) $request->input($field));
-            $request->merge([$field => $raw === '' ? null : str_replace(',', '.', str_replace('.', '', $raw))]);
+            $request->merge([$field => $raw === '' ? null : AmountInput::normalize($raw)]);   // 620,50 · 1.250 · 620.50
         }
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $p->id);
         $data = $request->validate([

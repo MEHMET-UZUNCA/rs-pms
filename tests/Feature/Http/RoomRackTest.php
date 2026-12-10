@@ -126,5 +126,13 @@ class RoomRackTest extends DomainTestCase
         $this->actingAs($this->user)->from('/oda-plani?grup=1')->post('/folyo/kayit', ['reservation_id' => $yilmaz, 'window' => 1, 'code' => '510', 'amount' => '100', 'quantity' => '1'])
             ->assertRedirect('/oda-plani?grup=1')->assertSessionHas('status');
         $this->assertSame($before + 100, (float) DB::table('pms_folios')->where('reservation_id', $yilmaz)->where('window', 1)->value('balance'));
+
+        // Türkçe yazılan tutar: 1.250,50 ve 1.000 (bin) — ekranlar tutarı böyle gösterir
+        foreach (['1.250,50' => 1250.5, '1.000' => 1000.0, '12.5' => 12.5] as $typed => $amount) {
+            $this->actingAs($this->user)->post('/folyo/kayit', ['reservation_id' => $yilmaz, 'window' => 1, 'code' => '510', 'amount' => $typed, 'quantity' => '1'])
+                ->assertSessionHasNoErrors();
+            $this->assertSame($amount, (float) DB::table('pms_postings')->where('folio_id', DB::table('pms_folios')->where('reservation_id', $yilmaz)->where('window', 1)->value('id'))
+                ->orderByDesc('id')->value('amount'), $typed);
+        }
     }
 }

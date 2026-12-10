@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- Baştan sona tarama (docs/13): bütün ekranlar iki dilde, sunucu ve gerçek tarayıcıyla. Bulunan hatalar düzeltildi:
+  - Tutar girişi tek kural oldu: "1.250,50", "1.000" (bin) ve "12.50" doğru okunur. Önceki hatalar:
+    - Folyoya kayıt ve ödemede "1.000" 1 TL olarak kaydediliyordu; virgüllü tutar hata veriyordu.
+    - Kredi limitinde "1500.50" 150.050 oluyordu.
+    - Fiyat kodu fiyatında "620.50" 62.050 oluyordu.
+  - Navigatörde sığmayan yan düğmeler kısaltıldı; yeni rezervasyon / hesap kısayolu Alt+N olarak gösterilir.
+  - Trace bölümü "housekeeping" çevirisi eklendi.
+  - Kur komutu olmayan dosyada anlaşılır hata verir.
+  - Yeni betik `tests/browser/allpages.cjs`: bütün ekranları açar ve hata, taşma, çeviri anahtarı arar. (M.U)
 - Fidelio aktarımı Suite8 alışkanlıklarına göre düzeltildi (otelin Node-RED raporundaki sorgu temel alındı; docs/06 §6.6):
   - Profilde ad `NAME3`'ten alınır (`NAME2` boş geliyordu).
   - TC kimlik no ve uyruk `PRO_GIYKIMBIL`'den gelir (en son geliş).

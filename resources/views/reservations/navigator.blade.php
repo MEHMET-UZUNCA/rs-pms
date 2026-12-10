@@ -126,9 +126,9 @@
         <aside class="w-40 shrink-0 border-l border-line p-2 flex flex-col gap-1.5">
             @can('permission', 'reservations.edit')
                 @if ($isFa && Gate::allows('permission', 'cashiering.accounts'))
-                    <a href="{{ route('accounts.create') }}" class="btn btn-side" data-hotkey="ctrl+n alt+n">{{ __('pms.fa.new') }} <span class="kbd ml-auto">Ctrl+N</span></a>
+                    <a href="{{ route('accounts.create') }}" class="btn btn-side" data-hotkey="ctrl+n alt+n">{{ __('pms.fa.new') }} <span class="kbd ml-auto">Alt+N</span></a>
                 @else
-    <a href="{{ route('reservations.create') }}" class="btn btn-side" data-hotkey="ctrl+n alt+n">{{ __('pms.common.new') }} <span class="kbd ml-auto">Ctrl+N</span></a>
+    <a href="{{ route('reservations.create') }}" class="btn btn-side" data-hotkey="ctrl+n alt+n">{{ __('pms.common.new') }} <span class="kbd ml-auto">Alt+N</span></a>
                 @endif
             @endcan
             @can('permission', 'reservations.edit')
@@ -150,10 +150,10 @@
             @can('permission', 'reservations.checkout')
                 <a class="btn btn-side" data-needs-selection="res-grid" data-action="checkout" data-hotkey="alt+o">{{ __('pms.billing.check_out') }} <span class="kbd ml-auto">Alt+O</span></a>
             @endcan
-            <a class="btn btn-side" data-needs-selection="res-grid" data-action="letter" data-hotkey="alt+l">{{ __('pms.res.letter') }} <span class="kbd ml-auto">Alt+L</span></a>
+            <a class="btn btn-side" data-needs-selection="res-grid" data-action="letter" data-hotkey="alt+l"><span class="truncate" title="{{ __('pms.res.letter') }}">{{ __('pms.res.letter_short') }}</span> <span class="kbd ml-auto">Alt+L</span></a>
             @if ($canCancel)
                 <form method="POST" data-confirm="{{ __('pms.res.reinstate_confirm') }}">@csrf
-                    <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="reinstate" data-hotkey="alt+i">{{ __('pms.res.reinstate') }} <span class="kbd ml-auto">Alt+I</span></button></form>
+                    <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="reinstate" data-hotkey="alt+i"><span class="truncate" title="{{ __('pms.res.reinstate') }}">{{ __('pms.res.reinstate_short') }}</span> <span class="kbd ml-auto">Alt+I</span></button></form>
             @endif
             @can('permission', 'reservations.checkin')
                 <form method="POST" data-confirm="{{ __('pms.res.undo_confirm') }}">@csrf

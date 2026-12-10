@@ -88,6 +88,12 @@ class AccountsReceivableTest extends DomainTestCase
             'currency_code' => 'TRY', 'credit_limit' => '50.000,00'])->assertSessionHasNoErrors();
         $acc = DB::table('pms_ar_accounts')->where('profile_id', $company)->firstOrFail();
         $this->assertSame(50000.0, (float) $acc->credit_limit);
+        // Noktalı ondalık yazılan limit yüz katına çıkmaz (eskiden 1500.50 → 150050)
+        $this->actingAs($this->user)->put('/cari/'.$acc->id, ['profile_id' => $company, 'name' => 'Kıbrıs Tur Ltd', 'status' => 'active', 'payment_terms_days' => 30,
+            'currency_code' => 'TRY', 'credit_limit' => '1500.50'])->assertSessionHasNoErrors();
+        $this->assertSame(1500.5, (float) DB::table('pms_ar_accounts')->where('id', $acc->id)->value('credit_limit'));
+        DB::table('pms_ar_accounts')->where('id', $acc->id)->update(['credit_limit' => 50000]);
+        $acc = DB::table('pms_ar_accounts')->where('id', $acc->id)->first();
         $ar = app(ArService::class);
         $old = $ar->manualCharge($acc, 1000, '2026-09-01', 'Fidelio opening balance', null);   // vadesi çok geçmiş
         $new = $ar->manualCharge($acc, 600, '2026-11-20', 'November', null);

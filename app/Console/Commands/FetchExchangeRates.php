@@ -19,12 +19,21 @@ class FetchExchangeRates extends Command
 
     public function handle(ExchangeRateService $rates): int
     {
-        $xml = $this->option('file') ? file_get_contents((string) $this->option('file')) : null;
+        $file = (string) $this->option('file');
+        $xml = null;
+        if ($file !== '') {
+            if (! is_file($file) || ! is_readable($file)) {
+                $this->error("Dosya okunamadı: {$file}");
+
+                return self::FAILURE;
+            }
+            $xml = (string) file_get_contents($file);
+        }
         $properties = DB::table('pms_properties')->when($this->option('property'), fn ($q, $code) => $q->where('code', $code))->get(['id', 'code']);
         $failed = false;
         foreach ($properties as $property) {
             try {
-                $count = $rates->fetch($property->id, $xml === false ? null : $xml);
+                $count = $rates->fetch($property->id, $xml);
                 $this->info("{$property->code}: {$count} döviz kuru yazıldı (kaynak: ".ExchangeRateService::source($property->id).').');
             } catch (Throwable $e) {
                 $failed = true;

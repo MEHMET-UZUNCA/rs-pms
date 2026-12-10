@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
+use App\Support\AmountInput;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
@@ -56,8 +57,8 @@ class GlobalSettingsController extends Controller
             };
         }
         $rules = array_filter($rules);
-        // Tutar Türkçe yazılabilir: "2.500,00" → 2500.00
-        $request->merge(array_map(fn ($v) => is_string($v) && str_contains($v, ',') ? str_replace(['.', ','], ['', '.'], $v) : $v,
+        // Tutar Türkçe yazılabilir: "2.500,00" → 2500.00 (AmountInput)
+        $request->merge(array_map(fn ($v) => AmountInput::normalize($v),
             $request->only(array_keys(array_filter($fields, fn ($f) => $f[0] === 'money')))));
         $data = $request->validate($rules, [], array_combine(array_keys($rules), array_map(fn ($f) => __('pms.global.f.'.$f), array_keys($rules))));
         $values = [];

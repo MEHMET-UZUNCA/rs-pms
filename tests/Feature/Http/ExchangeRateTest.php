@@ -65,6 +65,10 @@ class ExchangeRateTest extends DomainTestCase
         $this->artisan('pms:fetch-exchange-rates')->assertSuccessful();
         Http::assertSent(fn ($r) => $r->url() === 'https://www.tcmb.gov.tr/kurlar/today.xml');
 
+        // Okunamayan dosya: bankaya gitmeden hata
+        $this->artisan('pms:fetch-exchange-rates --file=/yok/kur.xml')->expectsOutputToContain('/yok/kur.xml')->assertFailed();
+        Http::assertSentCount(1);
+
         $this->actingAs($this->user)->get('/ayarlar/doviz-kurlari')->assertOk()
             ->assertSee('Exchange Rates')->assertSee('USD')->assertSee('50,6441')->assertSee('48,1119')->assertSee('TCMB (Central Bank of Turkey)');
 

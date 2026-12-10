@@ -33,6 +33,54 @@ F1 kısayollar → Ctrl+B içeridekiler → ↓ Alt+B folyo → Alt+I fatura pen
 |---|---|
 | 27.11.2026 | 17 adımın 17'si geçti, sayfa hatası yok. |
 
+## Bütün ekranlar (`allpages.cjs`)
+
+```bash
+PMS_URL=http://127.0.0.1:8000 PMS_USER=KULLANICI PMS_PASS=SIFRE PMS_LOCALE=tr node tests/browser/allpages.cjs
+```
+
+Ana sayfadan başlayıp sayfalardaki bütün bağlantıları izler ve her ekranı Chromium'da (1366×768) açar.
+Her ekranda şunlar denetlenir:
+
+- 200 dışı cevap
+- JavaScript ya da konsol hatası, başarısız istek
+- sayfanın yatay taşması, sığmayan düğme
+- ekranda kalmış çeviri anahtarı (`pms.…`)
+
+Aynı ekranın tarih ve süzgeç çeşitlerinden en çok 3'ü açılır. Yazdırma sayfaları ve indirmeler atlanır.
+Sorun yoksa çıkış kodu 0'dır. Türkçe ve İngilizce için ayrı ayrı çalıştırılır (`PMS_LOCALE=en`).
+
+### Baştan sona tarama — 10.12.2026
+
+Temiz kurulumda yapıldı: MariaDB, bütün migration'lar, otel başlangıç verisi ve örnek veri (17 rezervasyon, 20 profil).
+
+| Ne | Sonuç |
+|---|---|
+| Otomatik testler (SQLite ve MariaDB) | 336 test geçti |
+| Temiz kurulum (`migrate:fresh --seed`) | Hatasız |
+| Bütün GET adresleri (rotalardaki her parametre veritabanındaki kayıtlarla doldurularak) + sayfalardaki bağlantılar, TR ve EN | 528 sayfa açıldı. 500 hatası yok, sunucu logunda uyarı yok. 404 veren tek adres giriş ekranı görseli (görsel yüklenmemiş, beklenen) |
+| Aynı sayfalar gerçek tarayıcıda (460 ekran), TR ve EN | JavaScript hatası, başarısız istek ve taşma yok. Navigatörde 3 yan düğme sığmıyordu: Yeni hesap (EN), Onay Mektubu ve Geri al (TR). Kısaltıldı |
+| `allpages.cjs`, TR ve EN | 229 ekran, sorun yok |
+| `sweep.cjs`, `keys.cjs` | Sorun yok; klavye akışının 17 adımı geçti |
+| Çeviri | en / tr dosyaları eşit; koddaki 1.739 anahtarın hepsi iki dilde var. Ekranlarda ve sunucu mesajlarında çevrilmemiş sabit Türkçe metin yok. Eksik bir çeviri bulundu (trace bölümü "housekeeping"), eklendi |
+| Komutlar ve zamanlayıcı | `schedule:list` ve `pms:*` komutları çalışıyor. `pms:fetch-exchange-rates --file=` olmayan dosyada yığın dökümü veriyordu; artık anlaşılır hata veriyor ve bankaya gitmiyor |
+| Kayıt yapan adresler (150 POST / PUT / DELETE) | 147'sine en az bir test dokunuyor. Kalan 3 adres servis düzeyinde test ediliyor (Fidelio bakiyeleri ve yeniden aktarım; cari elle borç) |
+
+Bulunan ve düzeltilen hatalar (tutar girişi):
+
+- Folyoya kayıt ve ödemede tutar hiç dönüştürülmüyordu:
+  - "1.250,50" ve "1250,50" yazılınca "sayı değil" hatası veriliyordu.
+  - "1.000" yazılınca sessizce **1 TL** olarak kaydediliyordu.
+- Cari hesap ve FA kredi limitinde noktalar koşulsuz siliniyordu: "1500.50" → 150.050.
+- Fiyat kodu fiyatlarında da noktalar koşulsuz siliniyordu: "620.50" → 62.050.
+
+Artık bütün ekran formlarında tek kural geçerli (`App\Support\AmountInput`, `NormalizeAmountInput` ara katmanı):
+
+- Virgül ondalık ayırıcıdır.
+- Noktadan sonra tam 3 rakam geliyorsa nokta binlik ayırıcıdır ("1.000" = bin; "0.125" ondalık kalır).
+- İkisi birlikteyse sondaki ondalıktır ("1.250,50" ve "1,250.50").
+- Diğer durumlarda nokta ondalıktır ("12.50").
+
 ## Elle bakılacaklar
 
 - Windows'ta Alt+Shift dil değiştirir; navigatörün yeni görünümlerine (Opsiyon, İptal, No-show, Web) bu yüzden kısayol verilmedi.

@@ -63,7 +63,7 @@ class FinancialAccountController extends Controller
             $parsed = $raw === '' ? null : BusinessDateInput::parse($raw, $bd);
             $request->merge([$field => $parsed?->toDateString() ?? ($raw === '' ? null : 'x')]);
         }
-        $request->merge(['credit_limit' => str_replace(['.', ','], ['', '.'], (string) $request->input('credit_limit')) ?: null]);
+        $request->merge(['credit_limit' => $request->input('credit_limit') ?: null]);   // tutar biçimi: NormalizeAmountInput
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $property->id);
 
         $data = $request->validate([

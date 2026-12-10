@@ -106,7 +106,6 @@ class ArController extends Controller
     {
         $p = app(Property::class);
         $a = $this->account($id);
-        $request->merge(['amount' => str_contains((string) $request->input('amount'), ',') ? str_replace(['.', ','], ['', '.'], (string) $request->input('amount')) : $request->input('amount')]);
         $data = $request->validate([
             'transaction_code_id' => ['required', 'integer', Rule::exists('pms_transaction_codes', 'id')->where('property_id', $p->id)->where('type', 'payment')],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999'], 'payment_date' => ['nullable', 'string'], 'reference' => ['nullable', 'string', 'max:100'],
@@ -128,7 +127,6 @@ class ArController extends Controller
     {
         $p = app(Property::class);
         $a = $this->account($id);
-        $request->merge(['amount' => str_contains((string) $request->input('amount'), ',') ? str_replace(['.', ','], ['', '.'], (string) $request->input('amount')) : $request->input('amount')]);
         $data = $request->validate(['amount' => ['required', 'numeric', 'not_in:0', 'min:-999999999', 'max:999999999'], 'document_date' => ['nullable', 'string'],
             'reference' => ['required', 'string', 'max:100']], [], ['amount' => __('pms.billing.amount'), 'reference' => __('pms.ar.reference')]);
         $date = BusinessDateInput::parse((string) ($data['document_date'] ?? ''), $p->current_business_date->toImmutable()) ?? $p->current_business_date->toImmutable();
@@ -218,7 +216,7 @@ class ArController extends Controller
     {
         $p = app(Property::class);
         $ar = GlobalSettings::get($p->id, 'ar');
-        $request->merge(['credit_limit' => str_replace(['.', ','], ['', '.'], (string) $request->input('credit_limit')) ?: null]);
+        $request->merge(['credit_limit' => $request->input('credit_limit') ?: null]);   // tutar biçimi: NormalizeAmountInput
         $data = $request->validate([
             'account_number' => [$ar['account_number_mandatory'] && ! $ar['account_auto_creation'] ? 'required' : 'nullable', 'string', 'max:30',
                 Rule::unique('pms_ar_accounts', 'account_number')->where('property_id', $p->id)->ignore($account?->id)],
