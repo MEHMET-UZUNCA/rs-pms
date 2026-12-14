@@ -27,6 +27,7 @@ class Menu
                 ['overbooking', $can('reservations.view') ? route('overbooking.index') : null],
                 ['quick_reservation', $can('reservations.view') ? route('reservations.quick') : null],
                 ['meal_plan', $can('reservations.view') ? route('meal-plan.forecast') : null],
+                ['turnaways', $can('reservations.view') ? route('turnaways.index') : null],
             ],
             'front_office' => [
                 ['arrivals', $can('reservations.view') ? route('reservations.navigator', ['f' => 'gelecek']) : null],
@@ -38,6 +39,8 @@ class Menu
                 ['room_moves', $can('reservations.view') ? route('room-moves.index') : null],
                 ['guest_requests', $can('front_office.requests') ? route('requests.index') : null],
                 ['wake_up', $can('reservations.view') ? route('wake-up.index') : null],
+                ['logbook', $can('front_office.logbook') ? route('logbook.index') : null],
+                ['luggage', $can('front_office.luggage') ? route('luggage.index') : null],
             ],
             'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'iceride']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null]],
             'housekeeping' => [

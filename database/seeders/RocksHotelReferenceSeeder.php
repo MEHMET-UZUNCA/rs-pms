@@ -658,5 +658,7 @@ class RocksHotelReferenceSeeder extends Seeder
         DB::table('pms_properties')->where('id', $propertyId)->update([
             'exchange_diff_transaction_code_id' => DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', '550')->value('id'),
         ]);
+
+        $this->call(ModuleDefaultsSeeder::class);
     }
 }

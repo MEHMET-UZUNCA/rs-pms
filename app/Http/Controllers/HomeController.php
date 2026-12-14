@@ -21,6 +21,10 @@ class HomeController extends Controller
         }
         $show = Gate::allows('permission', 'reservations.view') || Gate::allows('permission', 'housekeeping.view');
 
-        return view('home', ['dash' => $show ? $dashboard->compute(app(Property::class)->id) : null]);
+        $p = app(Property::class);
+        $logbook = Gate::allows('permission', 'front_office.logbook')
+            ? FrontOffice\LogbookController::unreadImportant($p->id, (int) auth()->id(), $p->current_business_date->toDateString()) : 0;
+
+        return view('home', ['dash' => $show ? $dashboard->compute($p->id) : null, 'logbookUnread' => $logbook]);
     }
 }

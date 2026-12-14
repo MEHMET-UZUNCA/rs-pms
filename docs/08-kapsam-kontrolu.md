@@ -8,7 +8,7 @@ Veritabanının eksiksiz olması için iki kontrol yapıldı:
 2. **İşlev kontrolü:** Oracle'ın Suite8 8.9 kılavuzlarının içindekiler bölümleri (Setup, Reservations, Cashiering, Front Desk,
    Rooms Management, Miscellaneous, CRM) tek tek tarandı. Her işlev için karşılık aşağıda.
 
-Gösterim: ✅ tasarımda var · ➕ bu kontrolde eklendi · 🔗 RS ONE'da (birleşmede ortak) · ⏭ kapsam dışı / sonraya
+Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · ➕ bu kontrolde eklendi · 🔗 RS ONE'da (birleşmede ortak) · ⏭ kapsam dışı / sonraya
 
 ## 8.1 Kasa (Cashiering)
 
@@ -86,7 +86,7 @@ Gösterim: ✅ tasarımda var · ➕ bu kontrolde eklendi · 🔗 RS ONE'da (bir
 | Traces, Trace Types, Automatic Traces | ✅ | `pms_traces` (otomatik iz: kural ayarı) |
 | Hints, Alerts | ✅ | `pms_alerts` |
 | Guest Transportation, Pickup Types | ➕ | `pms_transport_types`, `pms_reservation_transports` |
-| Luggage, Luggage Labels | ➕ | `pms_luggage` |
+| Luggage, Luggage Labels | ✅ | `pms_luggage` — ekran: Front Desk → Luggage (`/bagaj`) |
 | Vouchers | ➕ | `pms_vouchers` |
 | Virtual Numbers | ➕ | `pms_virtual_numbers`, `pms_virtual_number_assignments` |
 | Registration Card | ✅ | `pms_document_templates.type = registration_card` |
@@ -108,7 +108,7 @@ Gösterim: ✅ tasarımda var · ➕ bu kontrolde eklendi · 🔗 RS ONE'da (bir
 | Packages, Master/Sub Packages, Package Report Groups | ✅ | `pms_packages`, `pms_package_elements` |
 | BAR Availability, Rate Availability (Level) | ✅ | `pms_rate_restrictions` |
 | Rate Difference Reasons | ✅ | `pms_reason_codes.category = rate_override` |
-| Turnaway Reasons | ➕ | `pms_turnaways` |
+| Turnaway Reasons | ✅ | `pms_turnaways` — ekran: Reservation → Turnaways (`/turnaway`), nedenler Kod tabloları → Turnaway nedenleri |
 | Policies (iptal, depozito) | ✅ | `pms_cancellation_policies`, `pms_deposit_policies` |
 | Channel Codes, Source Codes, Market Segments, Main Market Segments | ✅ | `pms_channel_codes`, `pms_source_codes`, `pms_market_segments`, `pms_market_groups` |
 
@@ -161,7 +161,7 @@ Gösterim: ✅ tasarımda var · ➕ bu kontrolde eklendi · 🔗 RS ONE'da (bir
 | Police Interface | ✅ | `pms_guest_registrations` |
 | Budget (manager report, revenue) | ➕ | `pms_budgets` |
 | Manual Statistics | ➕ | `pms_manual_statistics` |
-| Logbook | ➕ | `pms_logbook_entries` |
+| Logbook | ✅ | `pms_logbook_entries` — ekran: Front Desk → Logbook (`/defter`); okunmamış önemli not ana sayfada |
 | Back Office Export | ✅ | Logo aktarımı (`pms_logo_*`) |
 | Interfaces (IFC8, POS) | ✅ | Simphony (`pms_pos_*`) |
 | Reports, Cube reports, Custom SQL | ✅ | Fidelio uyumlu `PRO_ISV_*` view'ları (aynı ad ve kolonlar) |

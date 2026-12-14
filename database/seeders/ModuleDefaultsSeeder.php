@@ -1,0 +1,62 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Sonradan eklenen modüllerin yetkileri ve başlangıç kodları (RocksHotelReferenceSeeder sonunda çağrılır; canlıda her güncellemede çalışır).
+ * Yalnız eksik olanı ekler: ekrandan değiştirilen ad, pasif yapılan kod ve rolden kaldırılan yetki korunur
+ * (yetki önerisi yalnız yetki ilk kez açıldığında rollere verilir).
+ */
+class ModuleDefaultsSeeder extends Seeder
+{
+    private int $propertyId;
+
+    public function run(): void
+    {
+        $this->propertyId = (int) DB::table('pms_properties')->where('code', 'RCK')->value('id');
+        if (! $this->propertyId) {
+            return;
+        }
+        $this->frontOfficeBooks();
+    }
+
+    /** Parti 1: Logbook, Bagaj, Turnaway. */
+    private function frontOfficeBooks(): void
+    {
+        $front = ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'REA', 'GMH'];
+        $this->permission('front_office.logbook', 'Logbook (devir defteri)', 'front_office', array_merge($front, ['HKS', 'HKT', 'ACC', 'SLM', 'SPA']));
+        $this->permission('front_office.luggage', 'Bagaj emanet', 'front_office', $front);
+        // Fidelio "Turnaway Reasons"
+        $this->codes('turnaway', [['NOAV', 'No availability / Yer yok'], ['RATE', 'Rate too high / Fiyat yüksek'], ['RTYP', 'Room type not available / Oda tipi yok'],
+            ['LOC', 'Location / Konum'], ['RES', 'Restrictions (min. stay) / Kısıt'], ['COMP', 'Booked competitor / Rakip otel'], ['OTH', 'Other / Diğer']]);
+    }
+
+    /** @param list<string> $roles */
+    private function permission(string $code, string $name, string $group, array $roles): void
+    {
+        $new = ! DB::table('pms_permissions')->where('code', $code)->exists();
+        DB::table('pms_permissions')->updateOrInsert(['code' => $code], ['name' => $name, 'group' => $group, 'updated_at' => now()]);
+        $id = (int) DB::table('pms_permissions')->where('code', $code)->value('id');
+        $admin = DB::table('pms_roles')->where('code', 'admin')->value('id');
+        if ($admin) {
+            DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $admin, 'permission_id' => $id]);
+        }
+        if ($new) {
+            foreach (DB::table('pms_roles')->whereIn('code', $roles)->pluck('id') as $roleId) {
+                DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => $roleId, 'permission_id' => $id]);
+            }
+        }
+    }
+
+    /** @param list<array{0: string, 1: string}> $items */
+    private function codes(string $category, array $items): void
+    {
+        foreach ($items as [$code, $name]) {
+            DB::table('pms_reason_codes')->insertOrIgnore(['property_id' => $this->propertyId, 'category' => $category, 'code' => $code, 'name' => $name,
+                'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+}

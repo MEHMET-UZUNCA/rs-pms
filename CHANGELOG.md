@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- Ön büro defterleri (docs/08):
+  - **Front Desk → Logbook** (`/defter`): vardiya ve bölümler arası devir notu; iş günü ve bölüm süzgeci, metinde arama, önemli / okunmamış.
+    Okuyanlar nota işlenir. Okunmamış önemli notlar ana sayfada uyarı olarak görünür. Not yalnız yazanca aynı iş günü silinir. Yetki `front_office.logbook`.
+  - **Reservation → Turnaways** (`/turnaway`): karşılanamayan talep (geliş, gece, kişi, oda tipi, fiyat kodu, neden, kaynak, misafir).
+    Dönem için nedene ve oda tipine göre talep ve oda-gece toplamı. Müsaitlik ekranından Alt+W ile tarih dolu açılır.
+    Nedenler Kod tabloları → Turnaway nedenleri (başlangıç: NOAV, RATE, RTYP, LOC, RES, COMP, OTH).
+  - **Front Desk → Luggage** (`/bagaj`): emanet bagaj; etiket no (sıradaki önerilir), parça, yer, oda numarasıyla rezervasyona bağlanır ya da adla.
+    Teslimde kime verildiği yazılır; emanetteki etiket ve parça sayısı başlıkta. Yetki `front_office.luggage`. (M.U)
 - Baştan sona tarama (docs/13): bütün ekranlar iki dilde, sunucu ve gerçek tarayıcıyla. Bulunan hatalar düzeltildi:
   - Tutar girişi tek kural oldu: "1.250,50", "1.000" (bin) ve "12.50" doğru okunur. Önceki hatalar:
     - Folyoya kayıt ve ödemede "1.000" 1 TL olarak kaydediliyordu; virgüllü tutar hata veriyordu.

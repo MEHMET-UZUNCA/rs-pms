@@ -12,6 +12,9 @@
 <div class="win flex-1">
     <div class="win-title"><span>{{ $dash ? __('pms.dash.title') : __('pms.common.home') }}</span>
         @if ($dash)<span class="font-normal text-brand-100 text-[12px]">{{ __('pms.common.business_date') }} {{ $dash['business_date']->format('d.m.Y l') }}</span>@endif</div>
+    @if ($logbookUnread ?? 0)
+        <a href="{{ route('logbook.index', ['okunmamis' => 1, 'sure' => 7]) }}" class="flash flash-error m-3 mb-0 block hover:underline" data-logbook-alert>{{ __('pms.logbook.unread_alert', ['n' => $logbookUnread]) }}</a>
+    @endif
     @if ($dash)
         @php
             $s = $dash['status']; $m = $s['movement']; $hk = $s['housekeeping']; $eod = $s['end_of_day']; $lc = $dash['last_closed'];

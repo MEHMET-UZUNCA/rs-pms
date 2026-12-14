@@ -10,7 +10,9 @@ use App\Http\Controllers\Cashiering\InvoiceController;
 use App\Http\Controllers\Cashiering\QuickPostingController;
 use App\Http\Controllers\FrontOffice\GuestRequestController;
 use App\Http\Controllers\FrontOffice\HouseStatusController;
+use App\Http\Controllers\FrontOffice\LogbookController;
 use App\Http\Controllers\FrontOffice\LostFoundController;
+use App\Http\Controllers\FrontOffice\LuggageController;
 use App\Http\Controllers\FrontOffice\QueueController;
 use App\Http\Controllers\FrontOffice\RoomMoveController;
 use App\Http\Controllers\FrontOffice\RoomRackController;
@@ -32,6 +34,7 @@ use App\Http\Controllers\Reservations\OverbookingController;
 use App\Http\Controllers\Reservations\QuickReservationController;
 use App\Http\Controllers\Reservations\ReservationCardController;
 use App\Http\Controllers\Reservations\ReservationItemController;
+use App\Http\Controllers\Reservations\TurnawayController;
 use App\Http\Controllers\Setup\AuditLogController;
 use App\Http\Controllers\Setup\CatalogController;
 use App\Http\Controllers\Setup\CodeTableController;
@@ -107,6 +110,23 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::get('/uyandirma', [WakeUpController::class, 'index'])->middleware('permission:reservations.view')->name('wake-up.index');
     Route::post('/uyandirma', [WakeUpController::class, 'store'])->middleware('permission:front_office.requests')->name('wake-up.store');
     Route::post('/uyandirma/{id}/iptal', [WakeUpController::class, 'cancel'])->whereNumber('id')->middleware('permission:front_office.requests')->name('wake-up.cancel');
+
+    // Front Desk → Logbook, Luggage · Reservation → Turnaways
+    Route::middleware('permission:front_office.logbook')->prefix('defter')->name('logbook.')->group(function () {
+        Route::get('/', [LogbookController::class, 'index'])->name('index');
+        Route::post('/', [LogbookController::class, 'store'])->name('store');
+        Route::post('/okundu', [LogbookController::class, 'read'])->name('read-all');
+        Route::post('/{id}/okundu', [LogbookController::class, 'read'])->whereNumber('id')->name('read');
+        Route::delete('/{id}', [LogbookController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
+    Route::middleware('permission:front_office.luggage')->prefix('bagaj')->name('luggage.')->group(function () {
+        Route::get('/', [LuggageController::class, 'index'])->name('index');
+        Route::post('/', [LuggageController::class, 'store'])->name('store');
+        Route::post('/{id}/teslim', [LuggageController::class, 'release'])->whereNumber('id')->name('release');
+    });
+    Route::get('/turnaway', [TurnawayController::class, 'index'])->middleware('permission:reservations.view')->name('turnaways.index');
+    Route::post('/turnaway', [TurnawayController::class, 'store'])->middleware('permission:reservations.edit')->name('turnaways.store');
+    Route::delete('/turnaway/{id}', [TurnawayController::class, 'destroy'])->whereNumber('id')->middleware('permission:reservations.edit')->name('turnaways.destroy');
     Route::get('/oda-degisimleri', [RoomMoveController::class, 'index'])->middleware('permission:reservations.view')->name('room-moves.index');
     Route::post('/oda-degisimleri/{move}/neden', [RoomMoveController::class, 'reason'])->whereNumber('move')->middleware('permission:reservations.edit')->name('room-moves.reason');
     Route::post('/oda-plani/{reservation}/tasi', [RoomRackController::class, 'move'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('front-office.room-rack.move');
