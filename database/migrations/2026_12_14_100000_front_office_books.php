@@ -29,6 +29,8 @@ return new class extends Migration
     {
         Schema::table('pms_turnaways', fn (Blueprint $table) => $table->dropColumn(['guest_name', 'note']));
         Schema::table('pms_luggage', function (Blueprint $table) {
+            // MariaDB yabancı anahtar için bu dizini kullanıyor olabilir: önce yalnız property_id dizini
+            $table->index('property_id', 'pms_luggage_property_fk_index');
             $table->dropIndex(['property_id', 'released_at']);
             $table->dropColumn(['guest_name', 'note', 'release_note']);
         });

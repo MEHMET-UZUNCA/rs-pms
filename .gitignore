@@ -29,3 +29,4 @@ Thumbs.db
 
 # Claude Code çalışanlarının geçici depo kopyaları
 /.claude/worktrees/
+/phpunit.mysql-local.xml
