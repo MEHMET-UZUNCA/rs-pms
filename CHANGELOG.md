@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- Düzeltme: Simphony iade çekinde kişi sayısı eksi gelir (IFC8 logunda `Covers -2`). `pms_pos_postings.covers` işaretsiz olduğu için
+  MariaDB kaydı reddediyordu. IFC8 içe aktarımı o çekte takılıyor, doğrudan bağlantı "PMS hatasi" dönüyordu. Sütun artık işaretli. (M.U)
 - Ön büro defterleri (docs/08):
   - **Front Desk → Logbook** (`/defter`): vardiya ve bölümler arası devir notu; iş günü ve bölüm süzgeci, metinde arama, önemli / okunmamış.
     Okuyanlar nota işlenir. Okunmamış önemli notlar ana sayfada uyarı olarak görünür. Not yalnız yazanca aynı iş günü silinir. Yetki `front_office.logbook`.

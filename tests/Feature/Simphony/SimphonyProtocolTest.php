@@ -159,6 +159,16 @@ class SimphonyProtocolTest extends DomainTestCase
         $this->assertSame($before + 24000, (float) $res->folios()->sum('balance'));
     }
 
+    public function test_refund_check_with_negative_covers_posts_to_folio(): void
+    {
+        // İade çekinde Simphony kişi sayısını eksi gönderir (IFC8 logu: Covers -2); MariaDB'de işaretsiz sütun kaydı reddediyordu
+        $args = ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...self::body([1 => -100], [], '9001', 15, '-100.00')];
+        $args[count($args) - 4] = '-2';
+        $reply = $this->send('09', 'IFC_CHG_PST', $args);
+        $this->assertSame(['N', 'P'], array_slice($reply->fields, 0, 2));
+        $this->assertSame(-2, (int) DB::table('pms_pos_postings')->where('check_number', '9001')->value('covers'));
+    }
+
     public function test_retransmit_and_duplicate_do_not_post_twice(): void
     {
         $args = ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...self::body([2 => 180], [], '4013', 4, '180.00')];
