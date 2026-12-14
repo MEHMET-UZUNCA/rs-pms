@@ -1,0 +1,199 @@
+<?php
+
+namespace App\Domain\Migration\Center\Adapters;
+
+use App\Domain\Migration\Center\PmsSourceAdapter;
+use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\Sync\FidelioSyncService;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use PDO;
+use Throwable;
+
+/**
+ * Fidelio Suite8 (Oracle, ODBC — PROISV view'ları). Bağlantı ve dilim aktarımı Ayarlar → Fidelio aktarımı'nda (fidelio.sync);
+ * canlı eşitleme pencereyi sabit SYSDATE sınırlarıyla okur (indeks kullanılsın diye).
+ */
+class FidelioSuite8Adapter implements PmsSourceAdapter
+{
+    /** Fidelio CALCULATEDSTATUS → RS PMS durumu (iptal ve no-show RESERVATIONSTATUS / durum metninden) */
+    private const STATUS = [0 => 'confirmed', 1 => 'confirmed', 7 => 'confirmed', 2 => 'in_house', 3 => 'in_house', 4 => 'in_house', 8 => 'in_house',
+        5 => 'checked_out', 6 => 'checked_out', 9 => 'checked_out', 10 => 'waitlist', 11 => 'inquiry', 12 => 'cancelled', 13 => 'no_show'];
+
+    public function __construct(private readonly FidelioSyncService $sync) {}
+
+    public function key(): string
+    {
+        return 'fidelio_suite8';
+    }
+
+    public function legacySystem(): string
+    {
+        return FidelioImporter::SYSTEM;
+    }
+
+    public function syncSource(): string
+    {
+        return 'fidelio_sync';
+    }
+
+    public function setupRoute(): ?string
+    {
+        return route('setup.fidelio-sync');
+    }
+
+    public function prerequisites(int $propertyId, bool $deep): array
+    {
+        $s = $this->sync->settings($propertyId);
+        $driver = in_array('odbc', PDO::getAvailableDrivers(), true);
+        $checks = [['key' => 'odbc_driver', 'ok' => $driver, 'detail' => $driver ? 'pdo_odbc' : __('pms.fidelio_sync.err_no_odbc')]];
+        if (! $deep) {
+            $checks[] = ['key' => 'source_connection', 'ok' => null, 'detail' => __('pms.migration.press_check')];
+        } elseif (! $driver || ! $s['dsn']) {
+            $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => $s['dsn'] ? __('pms.fidelio_sync.err_no_odbc') : __('pms.fidelio_sync.err_no_dsn')];
+        } else {
+            try {
+                $checks[] = ['key' => 'source_connection', 'ok' => true, 'detail' => __('pms.fidelio_sync.test_ok', ['count' => $this->sync->source($propertyId)->count('profiles')])];
+            } catch (Throwable $e) {
+                $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => Str::limit($e->getMessage(), 200)];
+            }
+        }
+        $checks[] = $this->mappings($propertyId);
+
+        return $checks;
+    }
+
+    /** Zorunlu kodlar: Fidelio'dan gelen fiyat / oda tipi / pazar kodlarından RS PMS'te olmayanlar (son aktarımların hatalarından). */
+    private function mappings(int $propertyId): array
+    {
+        $missing = [];
+        $batches = DB::table('pms_legacy_import_batches')->where('source', FidelioImporter::SYSTEM)->orderByDesc('id')->limit(20)->pluck('id');
+        foreach (DB::table('pms_legacy_import_errors')->whereIn('batch_id', $batches)->whereNotNull('payload')->limit(500)->pluck('payload') as $payload) {
+            foreach ((array) json_decode((string) $payload, true) as $column => $code) {
+                $table = ['RATECODE' => 'pms_rate_codes', 'ROOMTYPE' => 'pms_room_types', 'MARKETCODE' => 'pms_market_segments', 'SOURCECODE' => 'pms_source_codes'][$column] ?? null;
+                if ($table && $code !== null && $code !== '' && ! DB::table($table)->where('property_id', $propertyId)->where('code', $code)->exists()) {
+                    $missing[$column.' '.$code] = true;
+                }
+            }
+        }
+        $counts = collect(['pms_rate_codes', 'pms_room_types', 'pms_market_segments', 'pms_source_codes'])
+            ->filter(fn ($t) => ! DB::table($t)->where('property_id', $propertyId)->exists());
+
+        return ['key' => 'code_mappings', 'ok' => ! $missing && $counts->isEmpty(),
+            'detail' => $missing ? __('pms.migration.missing_codes', ['codes' => implode(', ', array_slice(array_keys($missing), 0, 12))])
+                : ($counts->isNotEmpty() ? __('pms.migration.empty_tables', ['tables' => $counts->implode(', ')]) : __('pms.migration.codes_ok'))];
+    }
+
+    public function transfer(int $propertyId): array
+    {
+        $s = $this->sync->settings($propertyId);
+
+        return ['enabled' => (bool) $s['auto'], 'every_minutes' => (int) $s['every_minutes']];
+    }
+
+    public function setTransfer(int $propertyId, bool $enabled, int $everyMinutes, ?int $userId): void
+    {
+        $this->sync->save($propertyId, ['auto' => $enabled, 'every_minutes' => max(1, min(1440, $everyMinutes))], $userId);
+    }
+
+    public function liveReservations(int $propertyId, int $daysAhead): array
+    {
+        $source = $this->sync->source($propertyId);
+        $groups = [];
+        foreach ($source->live(max(0, $daysAhead), 30) as $row) {
+            $id = trim((string) ($row['RESERVATION_ID'] ?? ''));
+            if ($id !== '') {
+                $groups[$id][] = $row;
+            }
+        }
+        $today = now()->toDateString();
+        $out = [];
+        foreach ($groups as $id => $rows) {
+            usort($rows, fn ($a, $b) => strcmp((string) FidelioImporter::date((string) ($a['DETAIL_DATE'] ?? '')), (string) FidelioImporter::date((string) ($b['DETAIL_DATE'] ?? ''))));
+            $head = $rows[0];
+            // Bugünkü (yoksa son) gecenin odası: oda değişimi gece satırına yazılır
+            $current = collect($rows)->last(fn ($r) => (string) FidelioImporter::date((string) ($r['DETAIL_DATE'] ?? '')) <= $today) ?? $head;
+            $room = trim((string) ($current['ROOMNUMBER'] ?? ''));
+            $out[] = ['id' => (string) $id, 'status' => self::status($head), 'room' => $room !== '' ? $room : null,
+                'arrival' => FidelioImporter::date((string) ($head['ARRIVALDATE'] ?? '')), 'departure' => FidelioImporter::date((string) ($head['DEPARTUREDATE'] ?? '')),
+                'name' => trim((string) ($head['GUESTNAME'] ?? '')) ?: null, 'raw' => $rows];
+        }
+
+        return $out;
+    }
+
+    /** @param array<string, mixed> $row */
+    public static function status(array $row): string
+    {
+        $calc = (int) ($row['CALCULATEDSTATUS'] ?? 0);
+        $text = Str::upper((string) ($row['CALCULATEDSTATUSTEXT'] ?? ''));
+        if (preg_match('/NO[\s_-]?SHOW/', $text) || $calc === 13) {
+            return 'no_show';
+        }
+        if ((int) ($row['RESERVATIONSTATUS'] ?? -1) === 3 || str_contains($text, 'CANCEL') || $calc === 12) {
+            return 'cancelled';
+        }
+        if (in_array($calc, [0, 1, 7], true) && (int) ($row['RESERVATIONSTATUS'] ?? 1) === 0) {
+            return 'tentative';
+        }
+
+        return self::STATUS[$calc] ?? 'confirmed';
+    }
+
+    public function import(int $propertyId, array $records, ?int $userId): array
+    {
+        $rows = [];
+        foreach ($records as $r) {
+            array_push($rows, ...$r['raw']);
+        }
+
+        if (! $rows) {
+            return [];
+        }
+        [$stats] = $this->sync->importRows($propertyId, $rows, 'live:'.now()->format('Y-m-d H:i'), $userId);
+        $errors = DB::table('pms_legacy_import_errors')->where('batch_id', $stats['batch_id'] ?? 0)->pluck('error', 'legacy_id')->all();
+
+        return $stats + ['errors' => $errors];
+    }
+
+    public function balances(int $propertyId, array $ids): array
+    {
+        $out = [];
+        $ids = array_values(array_unique(array_map(fn ($id) => preg_replace('/-\d+$/', '', (string) $id), $ids)));
+        if (! $ids) {
+            return [];
+        }
+        foreach ($this->sync->source($propertyId)->rowsByIds('balances', $ids) as $row) {
+            if ((string) ($row['POSTING_LEDGERSTATUS'] ?? '0') !== '0') {
+                continue;
+            }
+            $amount = FidelioImporter::number((string) ($row['POSTING_SUMUPAMOUNT'] ?? '')) ?? 0.0;
+            $cdt = $row['CDT'] ?? null;
+            $signed = $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount) : ((int) ($row['POSTING_DC_NUMBER'] ?? 0) >= 900 ? -abs($amount) : $amount);
+            $res = (string) $row['POSTING_RES_ID'];
+            $out[$res] = round(($out[$res] ?? 0.0) + $signed, 2);
+        }
+
+        return $out;
+    }
+
+    public function postings(int $propertyId, string $date): array
+    {
+        $out = [];
+        foreach ($this->sync->source($propertyId)->postingsOn(CarbonImmutable::parse($date)->toDateString()) as $row) {
+            $comment = (string) ($row['POSTING_COMMENT'] ?? '');
+            $out[] = ['dc' => (string) ($row['POSTING_DC_NUMBER'] ?? ''), 'room' => trim((string) ($row['ROOMNUMBER'] ?? '')) ?: null,
+                'amount' => round(FidelioImporter::number((string) ($row['POSTING_SUMUPAMOUNT'] ?? '')) ?? 0.0, 2),
+                'check' => preg_match('/(?:CHK|CHECK|CEK|ÇEK)\D{0,3}(\d{1,10})/iu', $comment, $m) ? $m[1] : null,
+                'reservation' => isset($row['POSTING_RES_ID']) ? (string) $row['POSTING_RES_ID'] : null];
+        }
+
+        return $out;
+    }
+
+    public function roomRevenueCodes(): array
+    {
+        return ['100'];
+    }
+}

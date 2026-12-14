@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ConfirmationLetterBuilder;
 use App\Http\Controllers\Controller;
@@ -45,6 +46,9 @@ class ConfirmationLetterController extends Controller
         $data = $request->validate(['email' => ['required', 'email:rfc', 'max:150'], 'dil' => ['required', 'in:'.implode(',', self::LANGUAGES)]]);
         $back = redirect()->route('reservations.letter', [$reservation, 'dil' => $data['dil']]);
 
+        if (MigrationSettings::for((int) $reservation->property_id)->silenced('email')) {
+            return $back->with('error', __('pms.migration.email_silenced'));
+        }
         if (! self::mailConfigured()) {
             return $back->with('error', __('pms.res.letter_no_smtp'));
         }

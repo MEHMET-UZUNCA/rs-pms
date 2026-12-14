@@ -39,6 +39,7 @@ class ReportCatalog
         'discounts' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'discounts'],
         'blocks_by_type' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'blocksByType'],
         'rate_changes' => ['group' => 'rates', 'filters' => ['range', 'user'], 'method' => 'rateChanges', 'landscape' => true],
+        'migration_reconciliation' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'migrationReconciliation'],
         'by_rate_code' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'byRateCode'],
         'rate_discrepancy' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'rateDiscrepancy', 'landscape' => true],
     ];

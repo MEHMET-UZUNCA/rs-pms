@@ -1,0 +1,154 @@
+@extends('layouts.app')
+@section('title', __('pms.migration.title'))
+@section('content')
+@php
+    $m = __('pms.migration');
+    $stateClass = fn (string $s) => ['running' => 'bg-ok text-white', 'stopped' => 'bg-brand-100 text-danger', 'error' => 'bg-danger text-white', 'off' => 'bg-line text-muted'][$s] ?? 'bg-line';
+    $dt = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('d.m.Y H:i') : '—';
+    $ifc8 = $pos && ($pos->source ?? null) === 'ifc8_log';
+@endphp
+<div class="win flex-1 overflow-auto" data-migration-center>
+    <div class="win-title"><span>{{ $m['title'] }}</span>
+        <span class="font-normal text-brand-100 text-[12px]">{{ $m['modes'][$settings->mode()] }}</span></div>
+
+    {{-- a) kip ve kaynaklar --}}
+    <form method="POST" action="{{ route('setup.migration.mode') }}" class="px-3 py-2 border-b border-line" data-migration-mode>
+        @csrf
+        <h2 class="font-semibold mb-1">{{ $m['mode'] }}</h2>
+        <div class="grid md:grid-cols-4 gap-2">
+            @foreach (\App\Domain\Migration\Center\MigrationSettings::MODES as $mode)
+                <label @class(['border rounded p-2 flex gap-2 cursor-pointer', 'border-brand-600 bg-brand-50' => $settings->mode() === $mode, 'border-line' => $settings->mode() !== $mode])>
+                    <input type="radio" name="mode" value="{{ $mode }}" @checked($settings->mode() === $mode)>
+                    <span><b>{{ $m['modes'][$mode] }}</b><span class="block text-[12px] text-muted">{{ $m['mode_help'][$mode] }}</span></span>
+                </label>
+            @endforeach
+        </div>
+        <div class="flex flex-wrap items-end gap-2 mt-2">
+            <label class="flex flex-col"><span class="field-label">{{ $m['pms_source'] }}</span>
+                <select name="pms_source" class="input w-56">@foreach (array_keys(\App\Domain\Migration\Center\SourceRegistry::PMS) as $k)<option value="{{ $k }}" @selected($settings->pmsSource() === $k)>{{ $m['sources'][$k] }}</option>@endforeach</select></label>
+            <label class="flex flex-col"><span class="field-label">{{ $m['pos_source'] }}</span>
+                <select name="pos_source" class="input w-56" @disabled(! $pos)>
+                    @if (! $pos)<option value="">{{ $m['no_pos'] }}</option>@endif
+                    @foreach (array_keys(\App\Domain\Migration\Center\SourceRegistry::POS) as $k)<option value="{{ $k }}" @selected(\App\Domain\Migration\Center\SourceRegistry::posKey($pos) === $k)>{{ $m['sources'][$k] }}</option>@endforeach
+                </select></label>
+            <button class="btn btn-primary" data-confirm="{{ $m['mode_confirm'] }}">{{ __('pms.common.save') }}</button>
+        </div>
+    </form>
+
+    {{-- b + c) modüller ve durumları --}}
+    <form method="POST" action="{{ route('setup.migration.modules') }}" class="px-3 py-2 border-b border-line" data-migration-modules>
+        @csrf
+        <h2 class="font-semibold mb-1">{{ $m['modules_title'] }}</h2>
+        <table class="grid-table min-w-[60rem]">
+            <thead><tr><th>{{ $m['module'] }}</th><th>{{ $m['on'] }}</th><th>{{ $m['module_settings'] }}</th><th>{{ $m['state'] }}</th><th>{{ $m['last_run'] }}</th><th>{{ $m['counter'] }}</th></tr></thead>
+            <tbody>
+            @php
+                $row = function (string $key) use ($statuses, $stateClass, $dt, $m) {
+                    $s = $statuses[$key] ?? ['state' => 'off', 'last' => null, 'error' => null, 'counter' => null];
+                    return '<td><span class="px-1.5 rounded text-[12px] '.$stateClass($s['state']).'" data-module-state="'.$key.'">'.e($m['states'][$s['state']]).'</span>'
+                        .($s['error'] ? '<div class="text-danger text-[12px] max-w-xs truncate" title="'.e($s['error']).'">'.e($s['error']).'</div>' : '').'</td>'
+                        .'<td class="whitespace-nowrap">'.e($dt($s['last'])).'</td><td class="text-[12px]">'.e($s['counter'] ?? '').'</td>';
+                };
+            @endphp
+            <tr data-module="transfer"><td>{{ $m['mod']['transfer'] }}</td>
+                <td><input type="hidden" name="transfer_enabled" value="0"><input type="checkbox" name="transfer_enabled" value="1" @checked($transfer['enabled'])></td>
+                <td><label class="text-[12px]">{{ $m['every'] }} <input name="transfer_every" type="number" min="1" max="1440" value="{{ $transfer['every_minutes'] }}" class="input !h-7 w-16"> {{ $m['minutes'] }}</label>
+                    @if ($adapter->setupRoute()) · <a href="{{ $adapter->setupRoute() }}" class="text-brand-600 hover:underline text-[12px]">{{ $m['slices'] }}</a>@endif</td>
+                {!! $row('transfer') !!}</tr>
+            <tr data-module="live_sync"><td>{{ $m['mod']['live_sync'] }}</td>
+                <td><input type="hidden" name="live_enabled" value="0"><input type="checkbox" name="live_enabled" value="1" @checked($settings->enabled('live_sync'))></td>
+                <td class="text-[12px]"><label>{{ $m['every'] }} <input name="live_every" type="number" min="1" max="1440" value="{{ $settings->get('live_sync', 'every_minutes') }}" class="input !h-7 w-16"> {{ $m['minutes'] }}</label>
+                    · <label>{{ $m['days_ahead'] }} <input name="live_days" type="number" min="0" max="30" value="{{ $settings->get('live_sync', 'days_ahead') }}" class="input !h-7 w-14"></label></td>
+                {!! $row('live_sync') !!}</tr>
+            <tr data-module="ifc8"><td>{{ $m['mod']['ifc8'] }}</td>
+                <td><input type="hidden" name="ifc8_enabled" value="0"><input type="checkbox" name="ifc8_enabled" value="1" @checked($ifc8 && $pos->is_active) @disabled(! $ifc8)></td>
+                <td class="text-[12px]">@if ($ifc8){{ $pos->log_path }}@else{{ $m['not_ifc8'] }}@endif · <a href="{{ route('setup.simphony') }}" class="text-brand-600 hover:underline">{{ $m['simphony_setup'] }}</a></td>
+                {!! $row('ifc8') !!}</tr>
+            <tr data-module="post_to_folio"><td>{{ $m['mod']['post_to_folio'] }}</td>
+                <td><input type="hidden" name="folio_enabled" value="0"><input type="checkbox" name="folio_enabled" value="1" @checked($ifc8 && $pos->log_post_to_folio) @disabled(! $ifc8)></td>
+                <td class="text-[12px]">{{ $m['folio_help'] }}</td>
+                {!! $row('post_to_folio') !!}</tr>
+            @foreach (\App\Domain\Migration\Center\MigrationSettings::CHANNELS as $ch)
+                <tr data-module="silence_{{ $ch }}"><td>{{ $m['mod']['silence_'.$ch] }}</td>
+                    <td><input type="hidden" name="silence[{{ $ch }}]" value="0"><input type="checkbox" name="silence[{{ $ch }}]" value="1" @checked($settings->enabled('silence_'.$ch))></td>
+                    <td class="text-[12px]">{{ $m['silence_help'][$ch] }}</td>
+                    {!! $row('silence_'.$ch) !!}</tr>
+            @endforeach
+            <tr data-module="night_audit"><td>{{ $m['mod']['night_audit'] }}</td>
+                <td><input type="hidden" name="audit_enabled" value="0"><input type="checkbox" name="audit_enabled" value="1" @checked($settings->enabled('night_audit'))></td>
+                <td class="text-[12px]">{{ $m['audit_help'] }}</td>
+                {!! $row('night_audit') !!}</tr>
+            <tr data-module="recon_email"><td>{{ $m['mod']['recon_email'] }}</td>
+                <td><input type="hidden" name="recon_enabled" value="0"><input type="checkbox" name="recon_enabled" value="1" @checked($settings->enabled('recon_email'))></td>
+                <td class="text-[12px]"><input name="recon_recipients" value="{{ old('recon_recipients', $settings->get('recon_email', 'recipients')) }}" class="input !h-7 w-56" placeholder="{{ $m['recipients'] }}" aria-label="{{ $m['recipients'] }}">
+                    <input name="recon_time" type="time" value="{{ $settings->get('recon_email', 'run_time') }}" class="input !h-7 w-24" aria-label="{{ $m['run_time'] }}"></td>
+                {!! $row('recon_email') !!}</tr>
+            </tbody>
+        </table>
+        <div class="flex gap-2 mt-2">
+            <button class="btn btn-primary" data-hotkey="f10">{{ __('pms.common.save') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>
+        </div>
+    </form>
+    <form method="POST" action="{{ route('setup.migration.live') }}" class="px-3 pb-2 border-b border-line flex items-center gap-2">@csrf
+        <button class="btn" @disabled(! $settings->shadow())>{{ $m['run_live'] }}</button>
+        <span class="text-[12px] text-muted">{{ $m['run_live_help'] }}</span>
+    </form>
+
+    <div class="grid lg:grid-cols-2 gap-0">
+        {{-- d) ön koşullar --}}
+        <div class="px-3 py-2 border-b border-line lg:border-r" data-migration-checks>
+            <div class="flex items-center gap-2 mb-1"><h2 class="font-semibold">{{ $m['prerequisites'] }}</h2>
+                <form method="POST" action="{{ route('setup.migration.check') }}" class="ml-auto">@csrf<button class="btn !h-7">{{ $m['check'] }}</button></form></div>
+            <ul class="space-y-1">
+                @foreach ($checks as $c)
+                    <li class="flex gap-2" data-check="{{ $c['key'] }}">
+                        <span @class(['font-bold w-4', 'text-ok' => $c['ok'] === true, 'text-danger' => $c['ok'] === false, 'text-muted' => $c['ok'] === null])>{{ $c['ok'] === true ? '✓' : ($c['ok'] === false ? '✗' : '–') }}</span>
+                        <span><b>{{ $m['checks'][$c['key']] ?? $c['key'] }}</b> <span class="text-[12px] text-muted">{{ $c['detail'] }}</span></span>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+
+        {{-- e) geçiş gecesi kontrol listesi --}}
+        <div class="px-3 py-2 border-b border-line" data-migration-checklist>
+            <h2 class="font-semibold mb-1">{{ $m['checklist'] }}</h2>
+            <table class="grid-table">
+                <tbody>
+                @foreach ($checklist as $step)
+                    <tr @class(['is-inactive' => $step->done_at]) data-step="{{ $step->step_key ?? $step->id }}">
+                        <td class="w-8"><form method="POST" action="{{ route('setup.migration.toggle', $step->id) }}">@csrf
+                            <button class="btn !h-7 !px-2" title="{{ $step->done_at ? $m['undo'] : $m['mark_done'] }}">{{ $step->done_at ? '✓' : '○' }}</button></form></td>
+                        <td>{{ $step->title ?: ($m['steps'][$step->step_key] ?? $step->step_key) }}</td>
+                        <td class="text-[12px] text-muted whitespace-nowrap">@if ($step->done_at){{ $dt($step->done_at) }} · {{ $step->username }}@endif</td>
+                        <td class="w-8">@if (! $step->step_key)<form method="POST" action="{{ route('setup.migration.step.delete', $step->id) }}" data-confirm="{{ __('pms.common.delete') }}?">@csrf @method('DELETE')<button class="btn !h-7 !px-2" title="{{ __('pms.common.delete') }}">×</button></form>@endif</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            <form method="POST" action="{{ route('setup.migration.step') }}" class="flex gap-2 mt-2">@csrf
+                <input name="title" maxlength="200" class="input flex-1" placeholder="{{ $m['new_step'] }}" aria-label="{{ $m['new_step'] }}" required>
+                <button class="btn">{{ __('pms.common.add') }}</button></form>
+        </div>
+    </div>
+
+    {{-- f) bağlantılar ve son değişiklikler --}}
+    <div class="px-3 py-2" data-migration-links>
+        <h2 class="font-semibold mb-1">{{ $m['links'] }}</h2>
+        <div class="flex flex-wrap gap-2 mb-2">
+            @if (Gate::allows('permission', 'migration.reconcile'))<a href="{{ route('migration.reconciliation') }}" class="btn">{{ __('pms.menu.reconciliation') }}</a>@endif
+            <a href="{{ route('setup.migration.changes') }}" class="btn">{{ $m['change_log'] }}</a>
+            @if ($adapter->setupRoute())<a href="{{ $adapter->setupRoute() }}" class="btn">{{ $m['slices'] }}</a>@endif
+            <a href="{{ route('setup.services') }}" class="btn">{{ __('pms.menu.services') }}</a>
+        </div>
+        @if ($changes->isNotEmpty())
+            <table class="grid-table mt-2">
+                <thead><tr><th>{{ $m['at'] }}</th><th>{{ $m['reservation'] }}</th><th>{{ $m['field'] }}</th><th>{{ $m['old_new'] }}</th><th>{{ $m['result'] }}</th></tr></thead>
+                <tbody>@foreach ($changes as $c)
+                    <tr><td class="whitespace-nowrap">{{ $dt($c->created_at) }}</td><td>{{ $c->legacy_id }}</td><td>{{ $m['fields'][$c->field] ?? $c->field }}</td>
+                        <td>{{ $c->old_value ?? '—' }} → {{ $c->new_value ?? '—' }}</td><td>{{ $m['results'][$c->result] ?? $c->result }}@if ($c->note) <span class="text-[12px] text-muted">{{ $c->note }}</span>@endif</td></tr>
+                @endforeach</tbody>
+            </table>
+        @endif
+    </div>
+</div>
+@endsection

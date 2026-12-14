@@ -39,3 +39,6 @@ Schedule::command('pms:simphony-ifc8-import')->everyMinute()->withoutOverlapping
 
 // Fidelio aktarımı (Ayarlar → Fidelio aktarımı): otomatik açıksa ayarlanan aralıkla bir dilim (yarım ay) profil aktarır
 Schedule::command('pms:fidelio-sync')->everyMinute()->withoutOverlapping(60)->runInBackground();
+
+// Geçiş Merkezi canlı eşitleme (paralel dönem): modül açıksa ayarlanan aralıkla (varsayılan 10 dk) eski PMS'teki hareketleri işler
+Schedule::command('pms:migration-live')->everyMinute()->withoutOverlapping(30)->runInBackground();

@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Domain\Migration\Center\LiveSyncService;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Paralel dönem canlı eşitlemesi (Geçiş Merkezi → Canlı durum eşitlemesi). Zamanlayıcı her dakika çağırır; modül açıksa ve aralık
+ * dolduysa eski PMS'teki misafir hareketlerini RS PMS'e işler. --now: aralığı beklemeden. docs/18-gecis-merkezi.md §3.
+ */
+class MigrationLiveSync extends Command
+{
+    protected $signature = 'pms:migration-live {--now : Aralığı beklemeden şimdi eşitle} {--property= : Tesis kodu}';
+
+    protected $description = 'Eski PMS\'teki giriş, çıkış, oda değişimi ve iptalleri RS PMS\'e işler (paralel dönem)';
+
+    public function handle(LiveSyncService $live): int
+    {
+        $failed = false;
+        foreach (DB::table('pms_properties')->when($this->option('property'), fn ($q, $c) => $q->where('code', $c))->pluck('id') as $propertyId) {
+            $r = $this->option('now') ? $live->run((int) $propertyId) : $live->runDue((int) $propertyId);
+            if ($r === null) {
+                if ($this->output->isVerbose()) {
+                    $this->line('Eşitleme kapalı ya da aralık dolmadı.');
+                }
+
+                continue;
+            }
+            $this->line(now()->format('Y-m-d H:i:s')." okunan {$r['read']}, işlenen {$r['applied']}, yeni {$r['imported']}, elle korunan {$r['kept_manual']}, hatalı {$r['failed']}"
+                .(isset($r['error']) ? ' — '.$r['error'] : ''));
+            $failed = $failed || isset($r['error']);
+        }
+
+        return $failed ? self::FAILURE : self::SUCCESS;
+    }
+}

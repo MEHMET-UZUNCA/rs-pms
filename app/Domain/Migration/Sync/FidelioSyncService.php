@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration\Sync;
 
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\FidelioImporter;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
@@ -145,6 +146,9 @@ class FidelioSyncService
     public function runDue(int $propertyId, ?int $userId = null): ?object
     {
         $s = $this->settings($propertyId);
+        if (! MigrationSettings::for($propertyId)->shadow()) {
+            return null;   // Geçiş Merkezi: kip kapalı ya da geçiş tamamlandı
+        }
         if (! $s['auto'] || ($s['last_run_at'] && CarbonImmutable::parse($s['last_run_at'])->gt(now()->subMinutes(max(1, (int) $s['every_minutes']))))) {
             return null;
         }
@@ -256,12 +260,27 @@ class FidelioSyncService
     private function reservationChunk(int $propertyId, object $chunk, string $label, ?int $userId): array
     {
         $source = $this->source($propertyId);
-        $settings = $this->settings($propertyId);
         $cutoff = $this->cutoff($propertyId, $source);
         $rows = [];
         foreach ($source->rows('reservations', $chunk->period_from, $chunk->period_to, $cutoff) as $row) {
             $rows[] = $row;
         }
+
+        return $this->importRows($propertyId, $rows, $label, $userId, $cutoff);
+    }
+
+    /**
+     * Rezervasyon satırlarını yazar: eksik profiller (misafir, şirket, acenta) kimlikle getirilir → rezervasyonlar → ek misafirler
+     * (eksik profilleriyle) → kimlik bildirimleri. Dilim aktarımı ve canlı eşitleme (Geçiş Merkezi) kullanır.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>} sonuç ve ayrıntı
+     */
+    public function importRows(int $propertyId, array $rows, string $label, ?int $userId, ?string $cutoff = null): array
+    {
+        $source = $this->source($propertyId);
+        $settings = $this->settings($propertyId);
+        $cutoff ??= $this->cutoff($propertyId, $source);
         $details = ['profiles_fetched' => $this->fetchMissingProfiles($propertyId, $source, $rows, ['PROFILE_ID', 'COMPANYNAME_ID', 'AGENTNAME_ID'], $label, $userId)];
         $stats = $this->importer->importFrom('reservations', $propertyId, $rows, $label, ['from' => $cutoff, 'with_cancelled' => (bool) $settings['with_cancelled']], $userId);
         $details['nights'] = $stats['nights'] ?? 0;

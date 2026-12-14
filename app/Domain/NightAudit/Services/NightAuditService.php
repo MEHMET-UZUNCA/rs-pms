@@ -5,6 +5,7 @@ namespace App\Domain\NightAudit\Services;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\Rates\Models\RateCode;
@@ -104,6 +105,9 @@ class NightAuditService
     {
         $property = Property::query()->findOrFail($propertyId);
         $bd = $property->current_business_date->toDateString();
+        if (! MigrationSettings::for($propertyId)->nightAuditAllowed()) {
+            throw new NightAuditException(__('pms.migration.err_audit_off'));
+        }
         if (! self::canCloseToday($property)) {
             throw new NightAuditException(__('pms.err.audit_future', ['date' => $property->current_business_date->format('d.m.Y'),
                 'today' => CarbonImmutable::parse(self::today($property))->format('d.m.Y')]));

@@ -3,6 +3,7 @@
 namespace App\Domain\Reports;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Receivables\ArService;
 use Carbon\CarbonImmutable;
@@ -608,6 +609,20 @@ class ReportBuilder
     {
         return DB::table('pms_folios')->whereIn('reservation_id', $ids->all() ?: [0])->groupBy('reservation_id')->selectRaw('reservation_id, SUM(balance) AS b')
             ->pluck('b', 'reservation_id')->map(fn ($b) => round((float) $b, 2));
+    }
+
+    /** Geçiş mutabakatı (Geçiş Merkezi): eski PMS ↔ RS PMS farkları; gün = süzgeç tarihi. */
+    private function migrationReconciliation(): array
+    {
+        $r = app(ReconciliationService::class)->run($this->property->id, $this->f['from']->toDateString());
+        $rows = collect($r['lines'])->map(fn ($l) => ['recon_section' => __('pms.recon.sections.'.$l['section']), 'recon_mark' => ['diff' => '✗', 'ok' => '✓', 'info' => 'i'][$l['kind']],
+            'recon_ref' => $l['ref'], 'recon_detail' => $l['detail']]);
+        if ($r['error']) {
+            $rows->prepend(['recon_section' => __('pms.recon.source_error'), 'recon_mark' => '✗', 'recon_ref' => '', 'recon_detail' => $r['error']]);
+        }
+
+        return $this->result([['recon_section', 'text'], ['recon_mark', 'text'], ['recon_ref', 'text'], ['recon_detail', 'text']], $rows,
+            ['recon_section' => __('pms.reports.total'), 'recon_detail' => collect($r['summary'])->sum('diff').' '.__('pms.recon.differences')]);
     }
 
     private function result(array $columns, iterable $rows, ?array $totals): array

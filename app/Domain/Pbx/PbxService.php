@@ -6,6 +6,7 @@ use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use Carbon\CarbonImmutable;
@@ -499,10 +500,12 @@ class PbxService
     /** @param list<FiasRecord> $records */
     private function queue(object $interface, array $records, ?Reservation $r = null): void
     {
+        // Paralel dönem (Geçiş Merkezi): eski PMS canlıyken arayüze gönderilmez, "suppressed" olarak saklanır
+        $status = MigrationSettings::for((int) $interface->property_id)->silenced((string) $interface->kind) ? 'suppressed' : 'pending';
         foreach ($records as $record) {
             DB::table('pms_pbx_messages')->insert(['pbx_interface_id' => $interface->id, 'direction' => 'out', 'record_type' => $record->type,
                 'payload' => Str::limit($record->text(), 990, ''), 'room_number' => $record->get('RN') ?: null, 'reservation_id' => $r?->id,
-                'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+                'status' => $status, 'created_at' => now(), 'updated_at' => now()]);
         }
     }
 }

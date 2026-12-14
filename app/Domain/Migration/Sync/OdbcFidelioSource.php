@@ -61,6 +61,27 @@ class OdbcFidelioSource implements FidelioSource
         }
     }
 
+    public function live(int $daysAhead, int $changedMinutes): iterable
+    {
+        $days = max(0, $daysAhead) + 1;
+        $minutes = max(1, $changedMinutes);
+        // Sabit SYSDATE sınırları: PROISV view'ında indeks kullanılsın diye alt sorgu yok
+        $where = ' WHERE '.self::IN_HOUSE
+            ." OR (ARRIVALDATE >= TRUNC(SYSDATE) - 1 AND ARRIVALDATE < TRUNC(SYSDATE) + {$days})"
+            ." OR (DEPARTUREDATE >= TRUNC(SYSDATE) - 1 AND DEPARTUREDATE < TRUNC(SYSDATE) + {$days})"
+            ." OR LASTUPDATETIME >= SYSDATE - {$minutes} / 1440";
+
+        return $this->fetch('SELECT * FROM '.$this->table('PRO_ISV_RESERVATIONINFO').$where.' ORDER BY RESERVATION_ID, DETAIL_DATE');
+    }
+
+    public function postingsOn(string $date): iterable
+    {
+        $this->checkDate($date);
+
+        return $this->fetch('SELECT * FROM '.$this->table('PRO_ISV_POSTINGS')
+            ." WHERE POSTING_DATE >= TO_DATE('{$date}', 'YYYY-MM-DD') AND POSTING_DATE < TO_DATE('{$date}', 'YYYY-MM-DD') + 1 ORDER BY POSTING_ID");
+    }
+
     /**
      * Fidelio'nun son kapanan günü: gün sonunda (ertesi gün, bilgisayar tarihi > gün) yazılan oda ücretinin (DC 100) en büyük tarihi.
      * Son 7 gün sabit SYSDATE sınırıyla okunur (PROISV view'ına alt sorgu indirilemez, indeks kullanılsın diye).

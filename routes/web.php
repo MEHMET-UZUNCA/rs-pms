@@ -21,6 +21,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Housekeeping\HousekeepingController;
 use App\Http\Controllers\Housekeeping\RoomsManagementController;
 use App\Http\Controllers\Miscellaneous\NightAuditController;
+use App\Http\Controllers\Miscellaneous\ReconciliationController;
 use App\Http\Controllers\Profiles\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\Reservations\AvailabilityController;
@@ -43,6 +44,7 @@ use App\Http\Controllers\Setup\FidelioSyncController;
 use App\Http\Controllers\Setup\GlobalSettingsController;
 use App\Http\Controllers\Setup\ItemController;
 use App\Http\Controllers\Setup\LoginScreenController;
+use App\Http\Controllers\Setup\MigrationCenterController;
 use App\Http\Controllers\Setup\OutletController;
 use App\Http\Controllers\Setup\PackageController;
 use App\Http\Controllers\Setup\PbxController;
@@ -229,6 +231,19 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/yeniden', [FidelioSyncController::class, 'reset'])->name('.reset');
         Route::post('/bakiyeler', [FidelioSyncController::class, 'balances'])->name('.balances');
     });
+    // Geçiş Merkezi (docs/18-gecis-merkezi.md) ve mutabakat
+    Route::middleware('permission:setup.migration')->prefix('ayarlar/gecis-merkezi')->name('setup.migration')->group(function () {
+        Route::get('/', [MigrationCenterController::class, 'index'])->name('');
+        Route::post('/kip', [MigrationCenterController::class, 'mode'])->name('.mode');
+        Route::post('/moduller', [MigrationCenterController::class, 'modules'])->name('.modules');
+        Route::post('/denetle', [MigrationCenterController::class, 'check'])->name('.check');
+        Route::post('/esitle', [MigrationCenterController::class, 'live'])->name('.live');
+        Route::post('/adim', [MigrationCenterController::class, 'addStep'])->name('.step');
+        Route::post('/adim/{id}', [MigrationCenterController::class, 'toggle'])->whereNumber('id')->name('.toggle');
+        Route::delete('/adim/{id}', [MigrationCenterController::class, 'deleteStep'])->whereNumber('id')->name('.step.delete');
+        Route::get('/degisiklikler', [MigrationCenterController::class, 'changes'])->name('.changes');
+    });
+    Route::get('/mutabakat', [ReconciliationController::class, 'index'])->middleware('permission:migration.reconcile')->name('migration.reconciliation');
     Route::get('/ayarlar/servisler', [ServicesController::class, 'index'])->middleware('permission:setup.options')->name('setup.services');
     Route::get('/ayarlar/genel', [GlobalSettingsController::class, 'edit'])->middleware('permission:setup.options')->name('setup.global');
     Route::post('/ayarlar/genel/{tab}', [GlobalSettingsController::class, 'update'])->where('tab', '[a-z_]+')->middleware('permission:setup.options')->name('setup.global.update');

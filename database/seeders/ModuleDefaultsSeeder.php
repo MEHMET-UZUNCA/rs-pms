@@ -21,6 +21,15 @@ class ModuleDefaultsSeeder extends Seeder
             return;
         }
         $this->frontOfficeBooks();
+        $this->migrationCenter();
+    }
+
+    /** Geçiş Merkezi ve mutabakat (docs/18). */
+    private function migrationCenter(): void
+    {
+        $this->permission('setup.migration', 'Geçiş Merkezi (eski PMS, paralel dönem)', 'setup', ['SUP', 'IT1']);
+        $this->permission('migration.reconcile', 'Eski PMS ile mutabakat', 'miscellaneous', ['SUP', 'IT1', 'FOM', 'ACC', 'AUD', 'GMH']);
+        $this->codes('cancellation', [['SYNC', 'Cancelled in legacy PMS / Eski PMS\'te iptal']]);
     }
 
     /** Parti 1: Logbook, Bagaj, Turnaway. */

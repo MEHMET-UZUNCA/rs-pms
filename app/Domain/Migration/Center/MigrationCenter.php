@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Domain\Migration\Center;
+
+use App\Domain\Core\Models\Property;
+use App\Domain\Reports\ScheduledTaskService;
+use App\Support\Audit\Audit;
+use App\Support\Heartbeat;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Geçiş Merkezi ekranının verisi: modül durumları, ön koşullar, geçiş gecesi kontrol listesi ve mutabakat e-postası görevi.
+ */
+class MigrationCenter
+{
+    /** Geçiş gecesi adımları (şablon); tesis ilk açtığında kendi listesine kopyalanır, sonra düzenlenebilir. */
+    public const CHECKLIST = ['last_audit', 'final_sync', 'balances', 'reconciliation_clean', 'pos_switch', 'parallel_off', 'interfaces_live'];
+
+    public const RECON_TASK = 'migration_reconciliation';
+
+    /**
+     * Ön koşullar. Kaynağa bağlantı denemesi yalnız $deep ile (ekrandaki "Denetle" düğmesi) yapılır.
+     *
+     * @return list<array{key: string, ok: ?bool, detail: string}>
+     */
+    public function prerequisites(int $propertyId, bool $deep): array
+    {
+        $settings = MigrationSettings::for($propertyId);
+        $checks = SourceRegistry::pms($settings->pmsSource())->prerequisites($propertyId, $deep);
+        $pos = SourceRegistry::posInterface($propertyId);
+        if ($pos && ($pos->source ?? null) === 'ifc8_log') {
+            $dir = (string) $pos->log_path;
+            $ok = $dir !== '' && is_dir($dir) && is_readable($dir);
+            $checks[] = ['key' => 'ifc8_folder', 'ok' => $ok, 'detail' => $dir === '' ? __('pms.migration.no_folder') : ($ok ? $dir : __('pms.simphony.err_folder', ['path' => $dir]))];
+        } else {
+            $checks[] = ['key' => 'ifc8_folder', 'ok' => null, 'detail' => __('pms.migration.not_ifc8')];
+        }
+        $beat = Heartbeat::last('scheduler');
+        $checks[] = ['key' => 'scheduler', 'ok' => $beat && $beat->gt(now()->subMinutes(3)),
+            'detail' => $beat ? __('pms.migration.last_beat', ['at' => $beat->format('d.m.Y H:i')]) : __('pms.migration.never')];
+
+        return $checks;
+    }
+
+    /**
+     * Modül başına durum: running / stopped / error / off, son çalışma, son hata, sayaç.
+     *
+     * @return array<string, array{state: string, last: ?string, error: ?string, counter: ?string}>
+     */
+    public function statuses(int $propertyId): array
+    {
+        $s = MigrationSettings::for($propertyId);
+        $adapter = SourceRegistry::pms($s->pmsSource());
+        $out = [];
+        $state = fn (bool $enabled, ?string $error, ?string $last, int $withinMinutes) => ! $enabled ? 'off'
+            : ($error ? 'error' : ($last && strtotime($last) >= now()->subMinutes($withinMinutes)->getTimestamp() ? 'running' : 'stopped'));
+        $since = now()->subMinutes(10);
+
+        // Profil / rezervasyon dilim aktarımı
+        $transfer = $adapter->transfer($propertyId);
+        $chunks = DB::table('pms_fidelio_sync_chunks')->where('property_id', $propertyId);
+        $failed = (clone $chunks)->where('status', 'failed')->orderByDesc('id')->value('error');
+        $last = (clone $chunks)->max('finished_at');
+        $out['transfer'] = ['state' => $state($transfer['enabled'] && $s->shadow(), $failed, $last, max(30, $transfer['every_minutes'] * 3)), 'last' => $last, 'error' => $failed,
+            'counter' => __('pms.migration.counter_chunks', ['done' => (clone $chunks)->where('status', 'done')->count(), 'all' => (clone $chunks)->count()])];
+
+        // Canlı eşitleme
+        $live = MigrationSettings::state($propertyId, 'live_sync');
+        $error = ($live['last_error'] ?? null) && ($live['last_error_at'] ?? '') >= ($live['last_ok_at'] ?? '') ? $live['last_error'] : null;
+        $out['live_sync'] = ['state' => $state($s->active('live_sync'), $error, $live['last_ok_at'] ?? null, max(5, (int) $s->get('live_sync', 'every_minutes') * 3)),
+            'last' => $live['last_run_at'] ?? null, 'error' => $error,
+            'counter' => __('pms.migration.counter_changes', ['applied' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'applied')->count(),
+                'kept' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'kept_manual')->count(),
+                'failed' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'failed')->count()])];
+
+        // POS: IFC8 log ve folyoya yazma
+        $pos = SourceRegistry::posInterface($propertyId);
+        $ifc8 = $pos && ($pos->source ?? null) === 'ifc8_log';
+        $out['ifc8'] = ['state' => $state($ifc8 && (bool) $pos->is_active, $ifc8 ? ($pos->log_error ?? null) : null, $ifc8 ? ($pos->log_last_read_at ?? null) : null, 5),
+            'last' => $ifc8 ? ($pos->log_last_read_at ?? null) : null, 'error' => $ifc8 ? ($pos->log_error ?? null) : null,
+            'counter' => __('pms.migration.counter_checks', ['count' => $pos ? DB::table('pms_pos_postings')->where('interface_id', $pos->id)->where('created_at', '>=', $since)->count() : 0])];
+        $lastPost = DB::table('pms_postings')->where('property_id', $propertyId)->where('source', 'simphony')->max('created_at');
+        $out['post_to_folio'] = ['state' => $state($ifc8 && (bool) $pos->is_active && (bool) ($pos->log_post_to_folio ?? false), null, $lastPost, 24 * 60), 'last' => $lastPost, 'error' => null,
+            'counter' => __('pms.migration.counter_postings', ['count' => DB::table('pms_postings')->where('property_id', $propertyId)->where('source', 'simphony')->where('created_at', '>=', $since)->count()])];
+
+        // Sessiz kanallar: son 24 saatte gönderilmeyen mesaj
+        foreach (MigrationSettings::CHANNELS as $ch) {
+            $count = in_array($ch, ['pbx', 'tv'], true) ? DB::table('pms_pbx_messages as m')->join('pms_pbx_interfaces as i', 'i.id', '=', 'm.pbx_interface_id')
+                ->where('i.property_id', $propertyId)->where('i.kind', $ch)->where('m.status', 'suppressed')->where('m.created_at', '>=', now()->subDay())->count() : null;
+            $out['silence_'.$ch] = ['state' => $s->silenced($ch) ? 'running' : 'off', 'last' => null, 'error' => null,
+                'counter' => $count !== null ? __('pms.migration.counter_suppressed', ['count' => $count]) : null];
+        }
+
+        $audit = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('status', 'completed')->orderByDesc('business_date')->first(['business_date', 'finished_at']);
+        $out['night_audit'] = ['state' => $s->nightAuditAllowed() ? 'running' : 'off', 'last' => $audit->finished_at ?? null, 'error' => null,
+            'counter' => $audit ? __('pms.migration.counter_audit', ['date' => Carbon::parse($audit->business_date)->format('d.m.Y')]) : null];
+
+        $task = DB::table('pms_scheduled_tasks')->where('property_id', $propertyId)->where('report', self::RECON_TASK)->first();
+        $out['recon_email'] = ['state' => $state((bool) ($task->is_active ?? false), ($task->last_status ?? null) === 'error' ? __('pms.migration.task_failed') : null, $task->last_run_at ?? null, 26 * 60),
+            'last' => $task->last_run_at ?? null, 'error' => ($task->last_status ?? null) === 'error' ? __('pms.migration.task_failed') : null,
+            'counter' => $task && $task->next_run_at ? __('pms.migration.counter_next', ['at' => Carbon::parse($task->next_run_at)->format('d.m.Y H:i')]) : null];
+
+        return $out;
+    }
+
+    /** @return Collection<int, object> tesisin listesi (yoksa şablondan kopyalanır) */
+    public function checklist(int $propertyId)
+    {
+        if (! DB::table('pms_migration_checklist')->where('property_id', $propertyId)->exists()) {
+            foreach (self::CHECKLIST as $i => $step) {
+                DB::table('pms_migration_checklist')->insert(['property_id' => $propertyId, 'sort' => ($i + 1) * 10, 'step_key' => $step, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+
+        return DB::table('pms_migration_checklist as c')->leftJoin('pms_users as u', 'u.id', '=', 'c.done_by')->where('c.property_id', $propertyId)
+            ->orderBy('c.sort')->orderBy('c.id')->get(['c.*', 'u.username']);
+    }
+
+    public function toggle(int $propertyId, int $id, ?int $userId, ?string $note): void
+    {
+        $row = DB::table('pms_migration_checklist')->where('property_id', $propertyId)->where('id', $id)->first() ?? abort(404);
+        $done = $row->done_at === null;
+        DB::table('pms_migration_checklist')->where('id', $id)->update(['done_at' => $done ? now() : null, 'done_by' => $done ? $userId : null,
+            'note' => $note !== null && $note !== '' ? $note : $row->note, 'updated_at' => now()]);
+        Audit::record('settings', $propertyId, 'updated', ['checklist.'.($row->step_key ?? $row->id) => $row->done_at ? 'done' : 'open'],
+            ['checklist.'.($row->step_key ?? $row->id) => $done ? 'done' : 'open'], MigrationSettings::KEY, $propertyId);
+    }
+
+    /**
+     * Mutabakat e-postası: Zamanlanmış görevler'de "Geçiş mutabakatı" görevi (günlük, verilen saatte, alıcılara). Modül kapanınca görev durur.
+     */
+    public function syncReconTask(int $propertyId, ?int $userId): void
+    {
+        $s = MigrationSettings::for($propertyId);
+        $task = DB::table('pms_scheduled_tasks')->where('property_id', $propertyId)->where('report', self::RECON_TASK)->first();
+        $active = $s->active('recon_email') && trim((string) $s->get('recon_email', 'recipients')) !== '';
+        $values = ['recipients' => (string) $s->get('recon_email', 'recipients'), 'run_time' => (string) $s->get('recon_email', 'run_time'), 'is_active' => $active,
+            'rhythm' => 'daily', 'date_mode' => 'yesterday', 'format' => 'html', 'destination' => 'email', 'updated_at' => now()];
+        try {
+            $next = app(ScheduledTaskService::class)->nextRun((object) array_merge((array) ($task ?? []), $values, ['property_id' => $propertyId, 'weekdays' => null, 'month_day' => null, 'next_run_at' => null]),
+                Property::query()->findOrFail($propertyId));
+            $values['next_run_at'] = $active ? $next : null;
+        } catch (Throwable) {
+            $values['next_run_at'] = null;
+        }
+        if ($task) {
+            DB::table('pms_scheduled_tasks')->where('id', $task->id)->update($values);
+        } elseif ($active) {
+            DB::table('pms_scheduled_tasks')->insert($values + ['property_id' => $propertyId, 'name' => __('pms.recon.title'), 'report' => self::RECON_TASK,
+                'subject' => __('pms.recon.title'), 'created_by' => $userId, 'created_at' => now()]);
+        }
+    }
+}

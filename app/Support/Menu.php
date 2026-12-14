@@ -52,7 +52,7 @@ class Menu
             ],
             'profiles' => [['profile_navigator', $can('profiles.view') ? route('profiles.index') : null]],
             'quick_keys' => array_merge(array_map(fn ($k) => [$k['label'], $k['url'], $k['display']], QuickKeys::global()), [['all_shortcuts', route('shortcuts'), 'F1']]),
-            'miscellaneous' => [['night_audit', $can('night_audit.view') ? route('night-audit.index') : null], ['reports', ReportController::canSee() ? route('reports.index') : null, 'Ctrl+Shift+R']],
+            'miscellaneous' => [['night_audit', $can('night_audit.view') ? route('night-audit.index') : null], ['reconciliation', $can('migration.reconcile') ? route('migration.reconciliation') : null], ['reports', ReportController::canSee() ? route('reports.index') : null, 'Ctrl+Shift+R']],
             'setup' => [
                 ['outlets', $can('setup.outlets') ? route('setup.outlets.index') : null],
                 ['department_codes', $can('setup.transaction_codes') ? route('setup.transaction-codes.index') : null],
@@ -72,6 +72,7 @@ class Menu
                 ['scheduled_tasks', $can('setup.options') ? route('setup.tasks.index') : null],
                 ['global_settings', $can('setup.options') ? route('setup.global') : null],
                 ['services', $can('setup.options') ? route('setup.services') : null],
+                ['migration_center', $can('setup.migration') ? route('setup.migration') : null],
             ],
         ];
     }

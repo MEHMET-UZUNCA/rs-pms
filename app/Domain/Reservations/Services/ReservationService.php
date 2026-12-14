@@ -7,6 +7,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\RateCalculator;
@@ -279,12 +280,12 @@ class ReservationService
             }
 
             $previous = $reservation->room_id;
-            $reservation->update(['room_id' => $room->id, 'room_assigned_by' => $userId, 'room_assigned_at' => now()]);
+            $reservation->update(['room_id' => $room->id, 'room_assigned_by' => SyncContext::syncing() ? null : $userId, 'room_assigned_at' => now()]);
             $reservation->nightRows()->where('stay_date', '>=', $from)->update(['room_id' => $room->id]);
             if ($reservation->status === 'in_house' && $previous && (int) $previous !== (int) $room->id) {
                 DB::table('pms_reservation_room_moves')->insert([
                     'reservation_id' => $reservation->id, 'from_room_id' => $previous, 'to_room_id' => $room->id,
-                    'business_date' => $from, 'reason_code_id' => $moveReasonId, 'user_id' => $userId, 'created_at' => now(),
+                    'business_date' => $from, 'reason_code_id' => $moveReasonId, 'user_id' => $userId, 'source' => SyncContext::source(), 'created_at' => now(),
                 ]);
                 Room::query()->whereKey($previous)->update(['fo_status' => 'vacant', 'hk_status' => 'dirty', 'hk_status_changed_at' => now(), 'current_reservation_id' => null]);   // oda değişimi: eski oda Dirty
                 $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $reservation->id]);
@@ -302,7 +303,8 @@ class ReservationService
             if (! in_array($reservation->status, ['confirmed', 'tentative'], true)) {
                 throw new ReservationException(__('pms.err.checkin_status', ['status' => __('pms.res.statuses.'.$reservation->status)]));
             }
-            if (! $reservation->arrival_date->isSameDay($today)) {
+            $sync = SyncContext::syncing();   // eski PMS'ten eşitleme: giriş eski PMS'te yapıldı, iş günü ve kirli oda kuralı uygulanmaz
+            if (! $sync && ! $reservation->arrival_date->isSameDay($today)) {
                 throw new ReservationException(__('pms.err.checkin_day'));
             }
             if (! $reservation->room_id) {
@@ -314,11 +316,12 @@ class ReservationService
             if ($room->fo_status === 'occupied' && (int) $room->current_reservation_id !== (int) $reservation->id && ! $partnerInRoom) {
                 throw new ReservationException(__('pms.err.room_occupied', ['room' => $room->number]));
             }
-            if (in_array($room->hk_status, ['dirty', 'pickup'], true) && ReservationOptions::get($reservation->property_id)['dirty_room_check_in'] === 'block') {
+            if (! $sync && in_array($room->hk_status, ['dirty', 'pickup'], true) && ReservationOptions::get($reservation->property_id)['dirty_room_check_in'] === 'block') {
                 throw new ReservationException(__('pms.res.dirty_blocked', ['room' => $room->number]));
             }
 
-            $reservation->update(['status' => 'in_house', 'checked_in_at' => now(), 'checked_in_by' => $userId, 'check_in_business_date' => $today->toDateString(), 'queued_at' => null]);
+            $reservation->update(['status' => 'in_house', 'checked_in_at' => now(), 'checked_in_by' => $userId, 'queued_at' => null,
+                'check_in_business_date' => $sync ? $reservation->arrival_date->toDateString() : $today->toDateString()]);
             $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $partnerInRoom ? $room->current_reservation_id : $reservation->id]
                 + (($status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_in')) ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
             if (! $reservation->folios()->where('window', 1)->exists()) {
@@ -340,17 +343,23 @@ class ReservationService
             if ($reservation->status !== 'in_house') {
                 throw new ReservationException(__('pms.err.checkout_status'));
             }
+            $sync = SyncContext::syncing();   // eski PMS'te çıkış yapıldı: ödeme istenmez, bakiye olduğu gibi kalır
             $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->pluck('folio_number');
-            if ($open->isNotEmpty()) {
+            if (! $sync && $open->isNotEmpty()) {
                 throw new ReservationException(__('pms.err.checkout_balance', ['folios' => $open->implode(', ')]));
             }
             $today = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
+            $departure = $reservation->departure_date->toDateString();
+            if ($sync && $departure > $today && $departure <= now()->toDateString()) {
+                $today = $departure;   // RS PMS'te gece kapanışı geride kaldıysa çıkış günü eski PMS'inki
+            }
 
             $oldDeparture = $reservation->departure_date->toImmutable();
             $early = $oldDeparture->toDateString() > $today;   // erken çıkış: çıkış tarihi bugüne çekilir (asıl tarih original_departure_date'te)
             $reservation->update(['status' => 'checked_out', 'checked_out_at' => now(), 'checked_out_by' => $userId, 'check_out_business_date' => $today]
                 + ($early ? ['departure_date' => $today, 'nights' => max(0, (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($today)))] : []));
-            $reservation->folios()->where('status', 'open')->update(['status' => 'closed', 'closed_business_date' => $today, 'closed_by' => $userId]);
+            $reservation->folios()->where('status', 'open')->update(['status' => 'closed', 'closed_business_date' => $today, 'closed_by' => $userId,
+                'closed_source' => SyncContext::source()]);
             $reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', $today)->update(['status' => 'cancelled']); // erken çıkış
             if ($reservation->room_id) {
                 $partner = $this->sharePartnerInRoom($reservation);
@@ -364,6 +373,23 @@ class ReservationService
             }
             $this->log($reservation, 'in_house', 'checked_out', $userId);
             $this->refreshAvailability($reservation, CarbonImmutable::parse($today), $oldDeparture);
+
+            return $reservation->fresh();
+        });
+    }
+
+    /** No-show (eski PMS'ten eşitleme ya da gece kapanışı dışında): oda boşalır, beklenen geceler iptal. */
+    public function noShow(Reservation $reservation, ?int $userId = null): Reservation
+    {
+        return DB::transaction(function () use ($reservation, $userId) {
+            if (! in_array($reservation->status, ['confirmed', 'tentative'], true)) {
+                throw new ReservationException(__('pms.err.closed_reservation', ['status' => __('pms.res.statuses.'.$reservation->status)]));
+            }
+            $from = $reservation->status;
+            $reservation->update(['status' => 'no_show', 'no_show_at' => now(), 'room_id' => null, 'updated_by' => $userId]);
+            $reservation->nightRows()->where('status', 'expected')->update(['status' => 'cancelled', 'room_id' => null]);
+            $this->log($reservation, $from, 'no_show', $userId);
+            $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
 
             return $reservation->fresh();
         });
@@ -497,7 +523,7 @@ class ReservationService
         DB::table('pms_reservation_status_logs')->insert([
             'reservation_id' => $reservation->id, 'from_status' => $from, 'to_status' => $to, 'reason_code_id' => $reasonCodeId,
             'business_date' => Property::query()->find($reservation->property_id)->current_business_date->toDateString(),
-            'user_id' => $userId, 'created_at' => now(),
+            'user_id' => $userId, 'source' => SyncContext::source(), 'created_at' => now(),
         ]);
     }
 }

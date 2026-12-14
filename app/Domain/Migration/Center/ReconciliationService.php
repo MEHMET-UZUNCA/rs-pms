@@ -1,0 +1,199 @@
+<?php
+
+namespace App\Domain\Migration\Center;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Paralel dönem mutabakatı (Miscellaneous → Mutabakat): eski PMS ile RS PMS'i bir gün için karşılaştırır. Her fark kısa açıklamalı bir satır.
+ *
+ *  in_house   içerideki misafirler: yalnız eski PMS'te / yalnız RS PMS'te / farklı oda
+ *  movements  günün gelişleri ve çıkışları: farklı durum
+ *  balances   içerideki rezervasyon başına folyo bakiyesi
+ *  pos        POS kayıtları: IFC8'de kabul edilen çek ↔ RS PMS folyo kaydı ↔ eski PMS kaydı (oda başına)
+ *  revenue    oda geliri: RS PMS ↔ eski PMS (Fidelio DC 100)
+ *  manual     personelin RS PMS'te elle yaptığı giriş / çıkış / iptal (deneme): eski PMS'le tutarlıysa başarılı
+ */
+class ReconciliationService
+{
+    public const SECTIONS = ['in_house', 'movements', 'balances', 'pos', 'revenue', 'manual'];
+
+    /** @var list<array{section: string, kind: string, ref: string, detail: string}> */
+    private array $lines = [];
+
+    /**
+     * @return array{date: string, summary: array<string, array{ok: int, diff: int}>, lines: list<array<string, string>>, error: ?string}
+     */
+    public function run(int $propertyId, string $date): array
+    {
+        $this->lines = [];
+        $summary = array_fill_keys(self::SECTIONS, ['ok' => 0, 'diff' => 0]);
+        $settings = MigrationSettings::for($propertyId);
+        $adapter = SourceRegistry::pms($settings->pmsSource());
+        $error = null;
+        $records = [];
+        try {
+            $days = max(1, (int) CarbonImmutable::parse(now()->toDateString())->diffInDays(CarbonImmutable::parse($date), false) + 1);
+            $records = collect($adapter->liveReservations($propertyId, $days))->keyBy('id')->all();
+        } catch (Throwable $e) {
+            $error = Str::limit($e->getMessage(), 300, '');
+        }
+        $legacy = $adapter->legacySystem();
+        $rs = DB::table('pms_reservations as r')->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_profiles as p', 'p.id', '=', 'r.profile_id')
+            ->where('r.property_id', $propertyId)
+            ->where(fn ($q) => $q->where('r.status', 'in_house')->orWhere('r.arrival_date', $date)->orWhere('r.departure_date', $date))
+            ->get(['r.id', 'r.legacy_id', 'r.legacy_system', 'r.status', 'r.arrival_date', 'r.departure_date', 'rm.number as room', 'p.display_name']);
+        $label = fn ($r) => trim(($r->room ? $r->room.' ' : '').($r->display_name ?? '').($r->legacy_id ? ' #'.$r->legacy_id : ''));
+
+        if (! $error) {
+            // içerideki misafirler
+            $rsInHouse = $rs->where('status', 'in_house')->keyBy(fn ($r) => $r->legacy_system === $legacy && $r->legacy_id ? preg_replace('/-\d+$/', '', $r->legacy_id) : 'rs:'.$r->id);
+            $srcInHouse = collect($records)->where('status', 'in_house');
+            foreach ($srcInHouse as $id => $rec) {
+                $r = $rsInHouse[$id] ?? null;
+                if (! $r) {
+                    $this->line('in_house', 'diff', trim(($rec['room'] ?? '').' '.($rec['name'] ?? '').' #'.$id), __('pms.recon.only_source'));
+                } elseif ((string) $r->room !== (string) $rec['room']) {
+                    $this->line('in_house', 'diff', $label($r), __('pms.recon.room_differs', ['rs' => $r->room ?? '—', 'source' => $rec['room'] ?? '—']));
+                } else {
+                    $summary['in_house']['ok']++;
+                }
+            }
+            foreach ($rsInHouse as $key => $r) {
+                if (! $srcInHouse->has($key)) {
+                    $this->line('in_house', 'diff', $label($r), __('pms.recon.only_rs'));
+                }
+            }
+
+            // günün gelişleri ve çıkışları
+            foreach ($records as $id => $rec) {
+                if ($rec['arrival'] !== $date && $rec['departure'] !== $date) {
+                    continue;
+                }
+                $r = $rs->first(fn ($x) => $x->legacy_system === $legacy && preg_replace('/-\d+$/', '', (string) $x->legacy_id) === (string) $id);
+                if (! $r) {
+                    $r = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', $legacy)->where('legacy_id', $id)->first(['id', 'status']);
+                }
+                if (! $r) {
+                    if (! in_array($rec['status'], ['cancelled', 'no_show'], true)) {
+                        $this->line('movements', 'diff', trim(($rec['name'] ?? '').' #'.$id), __('pms.recon.missing_in_rs', ['status' => __('pms.res.statuses.'.$rec['status'])]));
+                    }
+
+                    continue;
+                }
+                if ($r->status !== $rec['status'] && ! ($r->status === 'tentative' && $rec['status'] === 'confirmed')) {
+                    $this->line('movements', 'diff', isset($r->room) ? $label($r) : '#'.$id, __('pms.recon.status_differs',
+                        ['rs' => __('pms.res.statuses.'.$r->status), 'source' => __('pms.res.statuses.'.$rec['status'])]));
+                } else {
+                    $summary['movements']['ok']++;
+                }
+            }
+
+            // bakiye
+            $legacyInHouse = $rs->where('status', 'in_house')->where('legacy_system', $legacy)->filter(fn ($r) => $r->legacy_id);
+            try {
+                $balances = $legacyInHouse->isNotEmpty() ? $adapter->balances($propertyId, $legacyInHouse->pluck('legacy_id')->all()) : [];
+                foreach ($legacyInHouse as $r) {
+                    $rsBalance = round((float) DB::table('pms_folios')->where('reservation_id', $r->id)->sum('balance'), 2);
+                    $src = round((float) ($balances[preg_replace('/-\d+$/', '', $r->legacy_id)] ?? 0), 2);
+                    abs($rsBalance - $src) >= 0.01
+                        ? $this->line('balances', 'diff', $label($r), __('pms.recon.balance_differs', ['rs' => self::money($rsBalance), 'source' => self::money($src), 'diff' => self::money($rsBalance - $src)]))
+                        : $summary['balances']['ok']++;
+                }
+            } catch (Throwable $e) {
+                $this->line('balances', 'diff', '—', Str::limit($e->getMessage(), 200));
+            }
+        }
+
+        // POS: IFC8 kabul ↔ RS folyo ↔ eski PMS (oda başına toplam)
+        $pos = DB::table('pms_pos_postings')->where('property_id', $propertyId)->where('status', 'accepted')
+            ->where(fn ($q) => $q->where('pos_business_date', $date)->orWhere(fn ($w) => $w->whereNull('pos_business_date')->where('business_date', $date)))
+            ->where('room_number', '<>', 'POS')->where('room_number', 'not like', '99__')   // oda dışı ödeme: Fidelio sanal hesapları 99xx
+            ->get(['id', 'room_number', 'check_number', 'total_amount', 'folio_id', 'reject_reason']);
+        $rsPosted = DB::table('pms_postings')->whereIn('pos_posting_id', $pos->pluck('id'))->selectRaw('pos_posting_id, SUM(amount) AS amount')->groupBy('pos_posting_id')->pluck('amount', 'pos_posting_id');
+        $codes = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->whereIn('p.pos_posting_id', $pos->pluck('id'))
+            ->distinct()->pluck('t.code')->all();
+        $sourcePostings = null;
+        if (! $error) {
+            try {
+                $sourcePostings = collect($adapter->postings($propertyId, $date));
+            } catch (Throwable $e) {
+                $error = Str::limit($e->getMessage(), 300, '');
+            }
+        }
+        foreach ($pos->groupBy('room_number') as $room => $checks) {
+            $ifc8 = round((float) $checks->sum('total_amount'), 2);
+            $rsAmount = round((float) $checks->sum(fn ($c) => (float) ($rsPosted[$c->id] ?? 0)), 2);
+            $notPosted = $checks->filter(fn ($c) => ! isset($rsPosted[$c->id]));
+            $problems = [];
+            if ($notPosted->isNotEmpty()) {
+                $problems[] = __('pms.recon.pos_not_posted', ['checks' => $notPosted->pluck('check_number')->implode(', ')]);
+            } elseif (abs($ifc8 - $rsAmount) >= 0.01) {
+                $problems[] = __('pms.recon.pos_amount', ['ifc8' => self::money($ifc8), 'rs' => self::money($rsAmount)]);
+            }
+            if ($sourcePostings !== null) {
+                $src = round((float) $sourcePostings->where('room', (string) $room)->filter(fn ($p) => $codes ? in_array($p['dc'], $codes, true) : (int) $p['dc'] < 900 && ! in_array($p['dc'], $adapter->roomRevenueCodes(), true))->sum('amount'), 2);
+                if (abs($src - $ifc8) >= 0.01) {
+                    $problems[] = __('pms.recon.pos_source', ['source' => self::money($src), 'ifc8' => self::money($ifc8)]);
+                }
+            }
+            $problems ? $this->line('pos', 'diff', (string) $room, implode(' · ', $problems)) : $summary['pos']['ok']++;
+        }
+
+        // oda geliri
+        $roomCodes = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereIn('code', $adapter->roomRevenueCodes())->pluck('id');
+        $rsRevenue = round((float) DB::table('pms_postings')->where('property_id', $propertyId)->where('business_date', $date)->whereIn('transaction_code_id', $roomCodes)->sum('amount'), 2);
+        $audited = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('business_date', $date)->where('status', 'completed')->exists();
+        if ($sourcePostings !== null) {
+            $srcRevenue = round((float) $sourcePostings->filter(fn ($p) => in_array($p['dc'], $adapter->roomRevenueCodes(), true))->sum('amount'), 2);
+            if (! $audited) {
+                $this->line('revenue', 'info', __('pms.recon.revenue'), __('pms.recon.not_audited', ['source' => self::money($srcRevenue)]));
+            } elseif (abs($rsRevenue - $srcRevenue) >= 0.01) {
+                $this->line('revenue', 'diff', __('pms.recon.revenue'), __('pms.recon.revenue_differs', ['rs' => self::money($rsRevenue), 'source' => self::money($srcRevenue), 'diff' => self::money($rsRevenue - $srcRevenue)]));
+            } else {
+                $summary['revenue']['ok']++;
+            }
+        }
+
+        // elle yapılan işlemler (deneme)
+        $manual = DB::table('pms_reservation_status_logs as l')->join('pms_reservations as r', 'r.id', '=', 'l.reservation_id')
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_profiles as p', 'p.id', '=', 'r.profile_id')
+            ->where('r.property_id', $propertyId)->where('l.source', 'manual')->whereNotNull('l.from_status')->where('l.business_date', $date)
+            ->where('r.legacy_system', $legacy)->orderBy('l.id')
+            ->get(['r.id', 'r.legacy_id', 'r.legacy_system', 'r.status', 'l.to_status', 'rm.number as room', 'p.display_name']);
+        foreach ($manual as $m) {
+            $rec = $records[preg_replace('/-\d+$/', '', (string) $m->legacy_id)] ?? null;
+            if ($error || ! $rec) {
+                $this->line('manual', 'info', $label($m), __('pms.recon.manual_unknown', ['status' => __('pms.res.statuses.'.$m->to_status)]));
+            } elseif ($rec['status'] === $m->to_status && ($m->to_status !== 'in_house' || (string) $rec['room'] === (string) $m->room)) {
+                $this->line('manual', 'ok', $label($m), __('pms.recon.manual_ok', ['status' => __('pms.res.statuses.'.$m->to_status)]));
+            } else {
+                $this->line('manual', 'diff', $label($m), __('pms.recon.manual_differs', ['rs' => __('pms.res.statuses.'.$m->to_status).($m->room ? ' '.$m->room : ''),
+                    'source' => __('pms.res.statuses.'.$rec['status']).($rec['room'] ? ' '.$rec['room'] : '')]));
+            }
+        }
+
+        foreach ($this->lines as $l) {
+            if ($l['kind'] === 'diff') {
+                $summary[$l['section']]['diff']++;
+            } elseif ($l['kind'] === 'ok') {
+                $summary[$l['section']]['ok']++;
+            }
+        }
+
+        return ['date' => $date, 'summary' => $summary, 'lines' => $this->lines, 'error' => $error];
+    }
+
+    private function line(string $section, string $kind, string $ref, string $detail): void
+    {
+        $this->lines[] = ['section' => $section, 'kind' => $kind, 'ref' => $ref, 'detail' => $detail];
+    }
+
+    private static function money(float $v): string
+    {
+        return number_format($v, 2, ',', '.');
+    }
+}

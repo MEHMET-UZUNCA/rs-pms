@@ -25,6 +25,21 @@ interface FidelioSource
      */
     public function rowsByIds(string $entity, array $ids): iterable;
 
+    /**
+     * Canlı eşitleme penceresi (Geçiş Merkezi): içerideki misafirler + geliş ya da çıkışı dünden $daysAhead gün sonrasına kadar olanlar
+     * + son $changedMinutes dakikada değişenler. Gece başına bir satır.
+     *
+     * @return iterable<array<string, mixed>>
+     */
+    public function live(int $daysAhead, int $changedMinutes): iterable;
+
+    /**
+     * Mutabakat: günün kayıtları (PRO_ISV_POSTINGS, POSTING_DATE = gün).
+     *
+     * @return iterable<array<string, mixed>>
+     */
+    public function postingsOn(string $date): iterable;
+
     /** Fidelio'nun son kapanan günü (Y-m-d; gün sonu kuralıyla), bulunamazsa null. */
     public function closedDate(): ?string;
 }

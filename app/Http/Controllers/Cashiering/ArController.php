@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Cashiering;
 
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Core\Models\Property;
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Receivables\ArService;
 use App\Http\Controllers\Controller;
 use App\Mail\ScheduledReportMail;
@@ -172,6 +173,9 @@ class ArController extends Controller
     {
         $p = app(Property::class);
         $a = $this->account($id);
+        if (MigrationSettings::for($p->id)->silenced('email')) {
+            return back()->with('error', __('pms.migration.email_silenced'));
+        }
         if (! filter_var((string) $a->statement_email, FILTER_VALIDATE_EMAIL)) {
             return back()->with('error', __('pms.ar.err_no_email'));
         }
