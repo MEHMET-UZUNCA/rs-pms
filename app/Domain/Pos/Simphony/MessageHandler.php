@@ -220,8 +220,14 @@ class MessageHandler
                 ...$guests->map(fn ($r) => str_pad($this->label($r), 40))->all()]);
         }
 
-        // Aynı ödeme daha önce işlendiyse ilk cevap aynen döner.
-        $existing = DB::table('pms_pos_postings')->where('idempotency_key', $req->idempotencyKey())->first();
+        // Aynı ödeme daha önce işlendiyse ilk cevap aynen döner. Ama aynı çekte ondan sonra başka kayıt geldiyse (iptal, error correct)
+        // bu yeni bir istektir (ör. +180, −180, yine +180): anahtar "#n" ile ayrılır.
+        $existing = $this->previous($propertyId, $req);
+        if ($existing && DB::table('pms_pos_postings')->where('property_id', $propertyId)->where('rvc_number', $req->rvc)
+            ->where('check_number', $req->check)->where('id', '>', $existing->id)->exists()) {
+            $req->repeat = '#'.(DB::table('pms_pos_postings')->where('idempotency_key', 'like', $req->idempotencyKey().'#%')->count() + 2);
+            $existing = null;
+        }
         if ($existing) {
             if ($existing->status !== 'accepted') {
                 return $decline((string) $existing->reject_reason);
@@ -294,6 +300,15 @@ class MessageHandler
         }
 
         return $frame->reply('IFC_CHG_PST', ['N', 'P', str_pad($this->label($reservation, 30), 30), self::money($req->amount), (string) $reservation->id]);
+    }
+
+    /** Bu isteğin son kaydı (ilk gelişi ya da "#n" tekrarı). */
+    private function previous(int $propertyId, ChargeRequest $req): ?object
+    {
+        $key = $req->idempotencyKey();
+
+        return DB::table('pms_pos_postings')->where('property_id', $propertyId)
+            ->where(fn ($q) => $q->where('idempotency_key', $key)->orWhere('idempotency_key', 'like', $key.'#%'))->orderByDesc('id')->first();
     }
 
     /**

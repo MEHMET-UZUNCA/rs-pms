@@ -102,3 +102,31 @@ Güncel öncelik listesi: **docs/14-genel-kontrol.md** (27.11.2026 genel kontrol
 
 Yapılanlar (özet): rezervasyon kartının 10 sekmesi, Simphony dinleyicisi, folyo (8 pencere, routing, fatura, döviz, kasa), vergiler, oda planı
 (sürükle-bırak, hızlı kayıt), gece kapanışı, multiboard, bloklar / gruplar, müsaitlik, overbooking, misafir istekleri, profil birleştirme, web API.
+
+## Ekranı olmayan tablolar — parti planı (14.12.2026)
+
+Kullanıcı kararı: hepsi yapılacak, gerekmeyecek olanlar bekletilecek.
+
+| Parti | İçerik | Durum |
+|---|---|---|
+| 1 | Logbook, Turnaway, Luggage | ✅ |
+| — | Geçiş Merkezi, paralel dönem eşitlemesi, mutabakat (docs/18) | ✅ (Simphony tekrar oynatma sırada) |
+| 2 | Döviz bozdurma, kasa devri / para çekme (kasa kapanışına bağlı) | sırada |
+| 3 | Rezervasyon ekleri: kart provizyonu, güvence depozitosu, giriş/çıkış uyarıları, notlar, özel istekler, amenity, transfer | sırada |
+| 4 | Profil ekleri: tercihler, ilişkiler, üyelikler, anlaşmalı fiyatlar, pazarlama kodları | sırada |
+| 5 | Finans ayarları: acenta komisyonu, vergi muafiyeti / stopaj, depozito ve iptal kuralları, voucher, rebate kodları | sırada |
+| 6 | Fiyat ekleri: promosyonlar, doluluğa göre fiyat, guardrail, gün tipleri ve takvim, kısıtlar | sırada |
+| 7 | Odalar ve yönetim: bağlantılı odalar, oda uyuşmazlıkları, çamaşırhane, kontrol listeleri, bütçe, elle istatistik, kayıtlı raporlar, onay istekleri | sırada |
+
+**Bekliyor** (şimdilik yapılmayacak):
+
+- MICE / etkinlik ve fonksiyon alanı tabloları.
+- Kanal yöneticisi.
+- Logo.
+- Webhook / outbox / external_refs.
+- Kapı kilidi (key_cards).
+- Simphony BI satış satırları.
+- Görevli atamaları ve servis istekleri: otel "alınmayacak" dedi.
+- Medya, bildirimler, ön check-in, ödeme bağlantıları.
+- guest_registrations: otelle konuşulacak.
+

@@ -127,7 +127,7 @@
             </table>
             <form method="POST" action="{{ route('setup.migration.step') }}" class="flex gap-2 mt-2">@csrf
                 <input name="title" maxlength="200" class="input flex-1" placeholder="{{ $m['new_step'] }}" aria-label="{{ $m['new_step'] }}" required>
-                <button class="btn">{{ __('pms.common.add') }}</button></form>
+                <button class="btn">{{ __('pms.common.new') }}</button></form>
         </div>
     </div>
 

@@ -2,6 +2,33 @@
 
 ## Geliştirme
 
+- **Simphony iptalleri** (doğrudan bağlantı ve IFC8 logu): kalem iptali, odaya yazılmış çekin iptali, error correct, bölünmüş ödemenin
+  iptali ve oda dışı ödemenin iptali test edildi. Hepsinde folyoya doğru eksi kayıt düşüyor ve bakiye doğru kalıyor.
+  - **Düzeltme:** error correct sonrası aynı tutar aynı çekte yeniden odaya yazılınca, istek önceki kaydın tekrarı sanılıyor ve yazılmıyordu.
+    Arada aynı çekte başka bir kayıt varsa istek artık yeni kayıt sayılıyor.
+  - Ayrıntılar: docs/04 §4.2. (M.U)
+- **Düzeltme (HATA-3):** santral / TV dinleyicisi (sunucu kipi) santral yeniden bağlanırken çöküyordu: aynı turda eski bağlantı kapatılıp sonra okunmaya çalışılıyordu. Kapanmış bağlantı artık atlanıyor. (M.U)
+- **Geçiş Merkezi ve paralel dönem** (docs/18-gecis-merkezi.md):
+  - **Setup → Geçiş Merkezi**, tesis başına (yetki `setup.migration`).
+    - Kip: Kapalı / Veri aktarımı / Paralel dönem / Geçiş tamamlandı.
+    - Kaynak sistem (bugün Fidelio Suite8; bağdaştırıcı yapısıyla başka PMS eklenebilir) ve POS kaynağı.
+    - Modül anahtarları ve durumları: aktarım, canlı eşitleme, IFC8, folyoya yazma, santral / TV / kapı kilidi / e-posta sessizliği,
+      gece kapanışı, mutabakat e-postası.
+    - Ön koşullar, geçiş gecesi kontrol listesi, değişiklik kaydı.
+    - Her değişiklik denetim kaydına yazılır.
+  - **Canlı eşitleme** (`pms:migration-live`, varsayılan 10 dk): Fidelio'daki giriş, çıkış, oda değişimi, iptal, no-show ve çıkış tarihi
+    RS PMS'e işlenir.
+    - Eşitlemeyle çıkışta ödeme istenmez, bakiye kalır.
+    - Personel RS PMS'te elle yaptıysa RS PMS kazanır; fark kaydedilir.
+    - İşlemlerin kaynağı (elle / eşitleme) durum geçmişinde, oda değişiminde ve folyo kapanışında tutulur.
+  - **Paralel dönemde sessizlik:** santral ve TV mesajları gönderilmez ("suppressed" olarak saklanır). Onay mektubu ve ekstre e-postası
+    gönderilmez. Üst çubukta "Paralel dönem" işareti görünür.
+  - **Miscellaneous → Mutabakat:**
+    - İçeridekiler, günün gelişleri ve çıkışları, folyo bakiyeleri.
+    - POS çekleri: IFC8 ↔ RS PMS folyosu ↔ Fidelio.
+    - Oda geliri: DC 100.
+    - Elle yapılan deneme işlemleri.
+    - Raporlar ve zamanlanmış görevlerde "Geçiş mutabakatı". (M.U)
 - Düzeltme: Simphony iade çekinde kişi sayısı eksi gelir (IFC8 logunda `Covers -2`). `pms_pos_postings.covers` işaretsiz olduğu için
   MariaDB kaydı reddediyordu. IFC8 içe aktarımı o çekte takılıyor, doğrudan bağlantı "PMS hatasi" dönüyordu. Sütun artık işaretli. (M.U)
 - Ön büro defterleri (docs/08):

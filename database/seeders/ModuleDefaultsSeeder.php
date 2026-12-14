@@ -28,7 +28,7 @@ class ModuleDefaultsSeeder extends Seeder
     private function migrationCenter(): void
     {
         $this->permission('setup.migration', 'Geçiş Merkezi (eski PMS, paralel dönem)', 'setup', ['SUP', 'IT1']);
-        $this->permission('migration.reconcile', 'Eski PMS ile mutabakat', 'miscellaneous', ['SUP', 'IT1', 'FOM', 'ACC', 'AUD', 'GMH']);
+        $this->permission('migration.reconcile', 'Eski PMS ile mutabakat', 'setup', ['SUP', 'IT1', 'FOM', 'ACC', 'AUD', 'GMH']);
         $this->codes('cancellation', [['SYNC', 'Cancelled in legacy PMS / Eski PMS\'te iptal']]);
     }
 

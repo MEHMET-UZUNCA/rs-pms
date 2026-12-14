@@ -147,7 +147,21 @@ Simphony ──(3) Kayıt: RVC 3, çek 1045, 1.250 TL
 - **Pansiyon hakkı:** Rezervasyonda HB/FB/AI paketi varsa ve outlet hakka uygunsa, hak tutarı kadar `allowance` kaydı düşülür.
 
 ### Ters kayıt
-Simphony'de iptal edilen ya da düzeltilen çek, negatif tutarlı yeni kayıt olarak gelir. Orijinal kayıt bulunursa `reversal_of_id` ile bağlanır.
+Simphony'de iptal edilen ya da düzeltilen çek, eksi tutarlı yeni kayıt olarak gelir (Fidelio'da olduğu gibi). Folyoya eksi satırlar yazılır;
+orijinal satırlar olduğu gibi kalır.
+
+| Durum | Gelen istek | Folyoya yazılan |
+|---|---|---|
+| Kalem iptali (kapanmış çek yeniden açılıp kalem silinir) | İptal edilen kalem eksi | O kalemin kodu eksi |
+| Odaya yazılmış çekin iptali | Bütün satış ve indirim kalemleri ters işaretli | Her satırın tersi; çekin folyodaki toplamı sıfır |
+| Error correct ve yeniden yazma | +180, −180, yine +180 | Üç satır, net +180 |
+| Bölünmüş ödemenin iptali | Ödenen pay eksi, kalemler eksi | Kalemlere aynı oranla eksi |
+| Oda dışı ödemenin iptali (ör. Visa) | Eksi tutar | Sanal hesapta satış eksi, ödeme artı; bakiye 0 |
+
+- Kişi sayısı iptalde eksi gelebilir (kayıtta saklanır).
+- Aynı istek bağlantı kopup yeniden gelirse çift kayıt olmaz. Ancak arada aynı çekte başka bir kayıt (iptal) olduysa, aynı tutarla yeniden
+  gelen istek yeni kayıttır.
+- IFC8 log yolunda her istek kendi log zamanıyla ayrılır; dosya baştan okunursa çift kayıt olmaz.
 
 **Dövizli gelir kodları (Fidelio "Interface Dept. Code - Currency Links").** Departman kodunda döviz seçiliyse (ör. casino kodları
 670–672, 680–682, 690–692 → USD) Simphony'nin gönderdiği tutar o dövizdedir: her satır günün folyo kuruyla (`posting_rate`) otelin para
@@ -260,6 +274,15 @@ kapanış `\par }` satırını yeniden yazar; bu yüzden son log satırı bir so
 **Folyoya da yaz** kapalıyken yalnız satış kaydı tutulur (Fidelio zaten yazıyor). Açılırsa kabul edilen oda hesapları odadaki misafirin
 1. folyosuna (birden çok misafir varsa Fidelio'nun cevapladığı soyada göre), diğer ödemeler ödeme tipinin hesabına doğrudan bağlantıdaki
 eşlemelerle yazılır; yazılamazsa kayıt kabul kalır, nedeni `not_posted:…` olarak görünür.
+
+**Gölge çalışma (paralel dönem).** Fidelio Simphony'ye cevap vermeye devam eder; RS PMS yalnız logu okur ve *Folyoya yaz* açıksa aynı çeki
+RS PMS folyosuna yazar. Mutabakat (Miscellaneous → Mutabakat, *POS çekleri*) oda başına üç toplamı karşılaştırır:
+
+- IFC8'de kabul edilen çek;
+- RS PMS folyosuna yazılan;
+- Fidelio'nun kaydı.
+
+Folyoya yazılamayan çek (oda bulunamadı, açık folyo yok) ayrı satırda görünür. Modül anahtarları Geçiş Merkezi'nde (docs/18).
 
 **Sunucudan klasöre erişim.** IFC8 klasörü Windows'ta `C:\FIDELIO\IFC8\SPH`. RS PMS sunucusu bunu salt okunur paylaşım olarak bağlar (root):
 

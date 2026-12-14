@@ -53,6 +53,9 @@ final class ChargeRequest
 
     public float $previousPayment = 0.0;
 
+    /** Aynı çekte aynı istek, arada başka kayıt (iptal / error correct) olduktan sonra yeniden gelirse: "#2", "#3" … */
+    public string $repeat = '';
+
     public static function fromFrame(Frame $frame): self
     {
         $f = $frame->fields;
@@ -109,6 +112,6 @@ final class ChargeRequest
     public function idempotencyKey(): string
     {
         return 'simphony:'.implode(':', [$this->rvc, $this->check, $this->date, $this->time, $this->tender, number_format($this->amount, 2, '.', ''),
-            number_format($this->previousPayment, 2, '.', ''), $this->selection]);
+            number_format($this->previousPayment, 2, '.', ''), $this->selection]).$this->repeat;
     }
 }

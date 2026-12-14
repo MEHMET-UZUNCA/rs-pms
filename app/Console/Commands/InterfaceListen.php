@@ -70,6 +70,9 @@ class InterfaceListen extends Command
             $write = $except = null;
             if (@stream_select($read, $write, $except, 1) !== false) {
                 foreach ($read as $stream) {
+                    if (! is_resource($stream)) {
+                        continue;   // aynı turda yeni bağlantı geldi, eskisi kapatıldı
+                    }
                     if ($stream === $server) {
                         $new = @stream_socket_accept($server, 0, $peer);
                         if (! $new) {
@@ -102,7 +105,7 @@ class InterfaceListen extends Command
             if ($client) {
                 $this->flush($interface, $client);
             }
-            DB::disconnect();
+            $this->release();
         }
         if ($client) {
             fclose($client);
@@ -140,7 +143,7 @@ class InterfaceListen extends Command
                     break;
                 }
                 $this->flush($interface, $stream);
-                DB::disconnect();
+                $this->release();
             }
             fclose($stream);
             $this->down($interface);
@@ -206,6 +209,14 @@ class InterfaceListen extends Command
     {
         $this->connectedAt = null;
         DB::table('pms_pbx_interfaces')->where('id', $interface->id)->update(['link_status' => 'down']);
+    }
+
+    /** Uzun süren süreçte bağlantıyı her turda bırakır (MariaDB zaman aşımı); bellek içi test veritabanı korunur. */
+    private function release(): void
+    {
+        if (DB::getDatabaseName() !== ':memory:') {
+            DB::disconnect();
+        }
     }
 
     private function interface(?int $id = null): ?object

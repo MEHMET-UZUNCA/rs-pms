@@ -114,6 +114,8 @@ Başlık satırı olmadan yapıştırılmış (sekmeli) Oracle çıktısı da ok
 
 ## 6.6 Veritabanından aktarım (Ayarlar → Fidelio aktarımı)
 
+> Geçişin kipi, modülleri, paralel dönem eşitlemesi, mutabakat ve geçiş gecesi listesi **Setup → Geçiş Merkezi**'nde: docs/18-gecis-merkezi.md (§6.7).
+
 CSV yerine doğrudan Fidelio veritabanından (Oracle, ODBC ile, yalnız okuma) aktarılır. Kurallar 6.4'tekiyle aynıdır; aynı kayıt tekrar
 gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyonun üzerine yazılmaz.
 
@@ -168,3 +170,19 @@ ServerName = //FIDELIO-DB:1521/FIDELIO
 ```
 
 Ekranda DSN `FIDELIO` yazılır; eklenti yoksa ekran üstte uyarı gösterir.
+
+## 6.7 Paralel dönem (Fidelio canlıyken RS PMS gölgede)
+
+Otel Fidelio'yu kapatmadan RS PMS'i dener. Simphony → IFC8 → Fidelio yoluna dokunulmaz. Ayrıntı ve genel sıra: **docs/18-gecis-merkezi.md**.
+
+- **Kip:** Geçiş Merkezi → *Paralel dönem*. Fidelio aktarımı kurulu tesiste varsayılan budur. Üst çubukta "Paralel dönem" işareti görünür.
+- **Hareketler:** canlı eşitleme (`pms:migration-live`, varsayılan 10 dakikada bir) Fidelio'daki hareketleri RS PMS'e işler: giriş, çıkış,
+  oda değişimi, iptal, no-show ve çıkış tarihi.
+  - Okunan pencere: `CALCULATEDSTATUS` 2, 3, 4, 8 içeridekiler; dünden N gün sonrasına kadar geliş / çıkış; son değişenler (`LASTUPDATETIME`).
+  - Eşitlemeyle çıkışta ödeme istenmez. Folyo bakiyesi kapatılmaz; folyo `closed_source = fidelio_sync` işaretiyle kapanır.
+  - Personel RS PMS'te elle giriş, çıkış, oda değişimi ya da iptal yaptıysa RS PMS kazanır. Fark mutabakata düşer.
+- **POS çekleri:** IFC8 logu okunur (docs/04 §4.7). *Folyoya yaz* açıksa çekler RS PMS folyolarına da yazılır.
+- **Sessizlik:** santral, TV, kapı kilidi ve misafir e-postası sessizdir (her biri ayrı anahtar). Gece kapanışı RS PMS'te yapılabilir
+  (oda gelirini karşılaştırmak için); eşitlemeye bağlı değildir.
+- **Mutabakat:** her sabah *Miscellaneous → Mutabakat* okunur ya da e-postayla gelir.
+
