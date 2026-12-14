@@ -2,7 +2,14 @@ const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1366, height: 768 } });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  const step = async (name, fn, check) => { await fn(); await p.waitForLoadState('networkidle'); await p.waitForTimeout(150); console.log((await check()) ? 'OK  ' : 'FAIL', name, '→', p.url().replace(process.env.PMS_URL || 'http://127.0.0.1:8000', '')); };
+  // Gezinme bitmeden URL'ye bakmamak için kontrol 20×150 ms tekrar denenir; sonra sayfa yüklenmesi beklenir (sonraki tuş yarım sayfaya gitmesin).
+  const step = async (name, fn, check) => {
+    await fn();
+    let ok = false;
+    for (let i = 0; i < 20 && !ok; i++) { await p.waitForTimeout(150); ok = await check().catch(() => false); }
+    await p.waitForLoadState('load'); await p.waitForLoadState('networkidle');
+    console.log(ok ? 'OK  ' : 'FAIL', name, '→', p.url().replace(process.env.PMS_URL || 'http://127.0.0.1:8000', ''));
+  };
   await p.goto((process.env.PMS_URL || 'http://127.0.0.1:8000') + '/giris');
   await step('login (Tab/Enter)', async () => { await p.keyboard.type(process.env.PMS_USER); await p.keyboard.press('Tab'); await p.keyboard.type(process.env.PMS_PASS); await p.keyboard.press('Enter'); }, async () => p.url().endsWith('/'));
   await step('Ctrl+U navigator', () => p.keyboard.press('Control+u'), async () => p.url().includes('/rezervasyon'));

@@ -26,3 +26,6 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /dump.rdb
+
+# Claude Code çalışanlarının geçici depo kopyaları
+/.claude/worktrees/
