@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Rezervasyon kuralları** (testçi bulguları; tek servis `BookingRules`, Fidelio eşitlemesi ve aktarım muaf):
+  - **HATA-26:** opsiyondan garantiliye geçiş, iptalden geri alma ve Room Rack'te uzatma dolu güne kontrolsüz overbooking yapıyordu. Kapasite
+    denetimi servise taşındı; her yol aynı sınırı ve aynı "yine de kaydet" yetkisini (reservations.overbooking) kullanır. Uzatmada yalnız yeni
+    geceler denetlenir.
+  - **HATA-27:** web API fiyat kodunun satış kurallarını (satış dönemi, en az / en çok gece, erken rezervasyon) atlıyordu; artık 409 not_sellable.
+  - **HATA-28:** kart pasif / silinmiş fiyat kodu, oda tipi ve rezervasyon tipini sunuyor ve kabul ediyordu. Artık yeni seçilemez; var olan
+    rezervasyon kendi kodunu gösterir.
+  - **EKSIK-29:** kartta fiyat kodu kuralları uyarısı (Suite8): "Fiyat kodu BAR uygun değil: en az 3 gece"; "Yine de kaydet" yeni yetkiyle
+    (reservations.rate_override — SUP, FOM, FOS, REA). (M.U)
 - **Sabit fiyatlı rezervasyonun uzatılması (SORU-2, otel kararı):** elle fiyat girilmiş rezervasyon uzatılınca yeni geceler aynı fiyatla açılır.
   Hafta içi gece son hafta içi gecenin fiyatını; hafta sonu gecesi son hafta sonu gecesinin fiyatını, yoksa fiyat kodunun o tarihteki hafta sonu
   fiyatını, o da yoksa sabit fiyatı alır (hafta sonu günleri fiyat kodunda). Fiyat kodunda o tarihe fiyat olmasa da uzatma yapılır. Kayıttan

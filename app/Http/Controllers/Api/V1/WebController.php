@@ -80,7 +80,7 @@ class WebController extends Controller
         $lastNight = $departure->subDay();
         $availability->rebuild($p->id, $arrival, $lastNight);
         $rates = $this->onlineRates()->when($data['rate_code'] ?? null, fn ($c, $code) => $c->where('code', $code))
-            ->filter(fn (RateCode $r) => $this->sellable($r, $today, $arrival, $nights));
+            ->filter(fn (RateCode $r) => app(\App\Domain\Reservations\Services\BookingRules::class)->sellable($r, $today, $arrival, $nights));
 
         $result = [];
         foreach ($types as $type) {
@@ -124,16 +124,6 @@ class WebController extends Controller
     {
         return RateCode::where('property_id', app(Property::class)->id)->where('is_active', true)->where('is_public', true)
             ->with('package:id,code,name')->orderBy('sort')->orderBy('code')->get();
-    }
-
-    /** Satış dönemi (Startsell/Endsell bugüne göre), en az / en çok gece, erken rezervasyon günleri. */
-    private function sellable(RateCode $r, CarbonImmutable $today, CarbonImmutable $arrival, int $nights): bool
-    {
-        $lead = (int) $today->diffInDays($arrival);
-
-        return (! $r->valid_from || $r->valid_from->lte($today)) && (! $r->valid_to || $r->valid_to->gte($today))
-            && (! $r->min_los || $nights >= $r->min_los) && (! $r->max_los || $nights <= $r->max_los)
-            && (! $r->min_advance_days || $lead >= $r->min_advance_days) && (! $r->max_advance_days || $lead <= $r->max_advance_days);
     }
 
     /** Çocuk yaşları → yaş kategorisi sayıları (CA1, CA2 …). Kategorisi olmayan yaş en büyük kategoriye sayılır. */

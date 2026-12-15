@@ -113,6 +113,10 @@ class WebApiTest extends DomainTestCase
         // Kurallar
         $post(array_merge($body, ['external_reference' => 'X1', 'room_type' => 'ESU']))->assertStatus(409);   // fiyatı yok
         $post(array_merge($body, ['external_reference' => 'X2', 'rate_code' => 'TA-HB']))->assertStatus(422);   // online değil
+        // HATA-27: fiyat kodunun en az gece kuralı web müsaitliğindeki gibi uygulanır
+        DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', '27IND')->update(['min_los' => 5]);
+        $post(array_merge($body, ['external_reference' => 'X3']))->assertStatus(409)->assertJson(['error' => 'not_sellable']);
+        DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', '27IND')->update(['min_los' => null]);
         $post(array_merge($body, ['external_reference' => 'X3', 'arrival' => '2026-11-01', 'departure' => '2026-11-03']))->assertStatus(422);
         $post(['external_reference' => 'X4'])->assertStatus(422);
 

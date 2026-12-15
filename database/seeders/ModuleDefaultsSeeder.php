@@ -28,6 +28,8 @@ class ModuleDefaultsSeeder extends Seeder
     /** Parti 2: döviz bozdurma ve kasa devri (docs/19). */
     private function cashMovements(): void
     {
+        // Fiyat kodu kurallarını (en az gece, satış dönemi, erken rezervasyon) geçerek kaydetme (EKSIK-29)
+        $this->permission('reservations.rate_override', 'Fiyat kodu kurallarını geçerek kaydetme', 'reservations', ['SUP', 'FOM', 'FOS', 'REA']);
         $cashiers = ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'REA', 'GMH', 'ACC'];
         $this->permission('cashiering.exchange', 'Döviz bozdurma', 'cashiering', $cashiers);
         $this->permission('cashiering.cash_transfer', 'Kasa devri ve para çekme', 'cashiering', $cashiers);

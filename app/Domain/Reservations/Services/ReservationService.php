@@ -71,6 +71,7 @@ class ReservationService
             $this->buildNights($reservation, $bands, (int) ($data['extra_beds'] ?? 0), $manual);
             $this->log($reservation, null, $reservation->status, $userId);
             $this->refreshAvailability($reservation, $arrival, $departure);
+            app(BookingRules::class)->assertCapacity($reservation->fresh());   // HATA-26: her yol aynı sınır
 
             return $reservation->fresh(['nightRows']);
         });
@@ -111,6 +112,10 @@ class ReservationService
             }
 
             $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
+            // Yalnız yeni eklenen geceler denetlenir (kısaltma ya da zaten dolu olan eski geceler engellenmez)
+            $rules = app(BookingRules::class);
+            $rules->assertCapacity($reservation->fresh(), $from, CarbonImmutable::parse($oldFrom));
+            $rules->assertCapacity($reservation->fresh(), CarbonImmutable::parse($oldTo), $to);
 
             return $reservation->fresh(['nightRows']);
         });
@@ -126,7 +131,7 @@ class ReservationService
     {
         return DB::transaction(function () use ($reservation, $data, $userId) {
             $this->assertActive($reservation);
-            [$oldRoomType, $oldBlock] = [(int) $reservation->room_type_id, (int) $reservation->block_id];
+            [$oldRoomType, $oldBlock, $oldResType] = [(int) $reservation->room_type_id, (int) $reservation->block_id, (int) $reservation->reservation_type_id];
             $bands = $data['child_bands'] ?? [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
             $manual = array_key_exists('manual_amount', $data) ? $data['manual_amount'] : null;
             $roomId = array_key_exists('room_id', $data) ? ($data['room_id'] ? (int) $data['room_id'] : null) : $reservation->room_id;
@@ -168,6 +173,8 @@ class ReservationService
                     $reservation->nightRows()->where('status', 'expected')->where(fn ($q) => $q->where('stay_date', '<', $from->toDateString())
                         ->orWhere('stay_date', '>=', $to->toDateString()))->delete();
                     $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
+                    app(BookingRules::class)->assertCapacity($reservation->fresh(), $from, CarbonImmutable::parse($oldFrom));
+                    app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($oldTo), $to);
                 }
             }
             if ($repricing) {
@@ -191,6 +198,10 @@ class ReservationService
                 }
             }
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date, $oldRoomType, $oldBlock);
+            // Oda tipi ya da rezervasyon tipi (ör. opsiyon → garantili, müsaitlikten düşmeye başlar) değişince bütün konaklama denetlenir
+            if ($oldRoomType !== (int) $reservation->room_type_id || $oldResType !== (int) $reservation->reservation_type_id) {
+                app(BookingRules::class)->assertCapacity($reservation->fresh());
+            }
 
             return $reservation->fresh(['nightRows']);
         });
@@ -243,6 +254,7 @@ class ReservationService
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards);
             $this->log($reservation, $from, $status, $userId);
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
+            app(BookingRules::class)->assertCapacity($reservation->fresh());
 
             return $reservation->fresh(['nightRows']);
         });

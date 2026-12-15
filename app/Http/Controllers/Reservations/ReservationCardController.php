@@ -8,6 +8,7 @@ use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationExtrasService;
+use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
@@ -75,12 +76,13 @@ class ReservationCardController extends Controller
                     $reservation = $service->assignRoom($reservation, Room::findOrFail($data['room_id']), $request->user()->id);
                 }
                 $this->saveExtras($reservation, $data);
-                $this->assertCapacity($reservation, $request);
+                app(BookingRules::class)->assertRate($reservation->fresh(), $property->current_business_date->toImmutable());   // EKSIK-29
 
                 return $reservation;
             });
         } catch (ReservationException $e) {
-            return back()->withInput()->withErrors(['reservation' => $e->getMessage()])->with('overbooking', str_starts_with($e->getMessage(), self::OVERBOOK_MARK));
+            return back()->withInput()->withErrors(['reservation' => $e->getMessage()])->with('overbooking', str_starts_with($e->getMessage(), self::OVERBOOK_MARK))
+                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK));
         }
 
         return redirect()->route('reservations.edit', $reservation)
@@ -92,7 +94,7 @@ class ReservationCardController extends Controller
         $this->authorizeProperty($reservation);
         $data = $this->validated($request, $reservation);
         try {
-            $before = [$reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString(), (int) $reservation->room_type_id];
+            $before = [$reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString(), (int) $reservation->rate_code_id];
             DB::transaction(function () use ($service, $reservation, $data, $request, $before) {
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $service->update($reservation, array_merge($this->fields($data), [
@@ -102,12 +104,14 @@ class ReservationCardController extends Controller
                 ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount']] : [])), $request->user()->id);
                 $this->saveExtras($reservation->fresh(), $data);
                 $after = $reservation->fresh();
-                if ($before !== [$after->arrival_date->toDateString(), $after->departure_date->toDateString(), (int) $after->room_type_id]) {
-                    $this->assertCapacity($after, $request);   // yalnız tarih ya da oda tipi değiştiyse (not, kart gibi değişiklikler engellenmez)
+                // Kapasite ReservationService'te (HATA-26). Fiyat kodu kuralları yalnız fiyat kodu ya da tarih değiştiyse (EKSIK-29)
+                if ($before !== [$after->arrival_date->toDateString(), $after->departure_date->toDateString(), (int) $after->rate_code_id]) {
+                    app(BookingRules::class)->assertRate($after, app(Property::class)->current_business_date->toImmutable());
                 }
             });
         } catch (ReservationException $e) {
-            return back()->withInput()->withErrors(['reservation' => $e->getMessage()])->with('overbooking', str_starts_with($e->getMessage(), self::OVERBOOK_MARK));
+            return back()->withInput()->withErrors(['reservation' => $e->getMessage()])->with('overbooking', str_starts_with($e->getMessage(), self::OVERBOOK_MARK))
+                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK));
         }
 
         $fixed = $service->lastFixedExtension;
@@ -140,6 +144,9 @@ class ReservationCardController extends Controller
             $request->merge([$field => $parsed?->toDateString() ?? $request->input($field)]);
         }
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $property->id);
+        // HATA-28: pasif / silinmiş kod yeni seçilemez; rezervasyonun kendi (eski) kodu kalabilir
+        $active = fn (string $table, string $field) => Rule::exists($table, 'id')->where('property_id', $property->id)
+            ->where(fn ($q) => $q->where(fn ($w) => $w->where('is_active', true)->whereNull('deleted_at'))->orWhere('id', (int) ($reservation?->{$field} ?? 0)));
 
         return $request->validate([
             'profile_id' => ['nullable', 'integer', $own('pms_profiles')],
@@ -152,7 +159,7 @@ class ReservationCardController extends Controller
             'departure_date' => ['required', 'date', 'after_or_equal:arrival_date'],
             'adults' => ['required', 'integer', 'min:1', 'max:20'],
             'children' => ['nullable', 'integer', 'min:0', 'max:20'],
-            'room_type_id' => ['required', 'integer', $own('pms_room_types')],
+            'room_type_id' => ['required', 'integer', $active('pms_room_types', 'room_type_id')],
             'room_id' => ['nullable', 'integer', $own('pms_rooms'), function ($attribute, $value, $fail) use ($request) {
                 // Oda, kartta seçili oda tipinden olmalı (ekrandaki liste de tipe göre süzülür)
                 $room = DB::table('pms_rooms')->where('id', $value)->first(['number', 'room_type_id']);
@@ -160,9 +167,9 @@ class ReservationCardController extends Controller
                     $fail(__('pms.card.room_type_mismatch', ['room' => $room->number, 'type' => DB::table('pms_room_types')->where('id', $room->room_type_id)->value('code')]));
                 }
             }],
-            'rate_code_id' => ['required', 'integer', $own('pms_rate_codes')],
+            'rate_code_id' => ['required', 'integer', $active('pms_rate_codes', 'rate_code_id')],
             'manual_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-            'reservation_type_id' => ['required', 'integer', $own('pms_reservation_types')],
+            'reservation_type_id' => ['required', 'integer', $active('pms_reservation_types', 'reservation_type_id')],
             'market_segment_id' => ['required', 'integer', $own('pms_market_segments')],
             'source_code_id' => ['required', 'integer', $own('pms_source_codes')],
             'company_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
@@ -293,11 +300,14 @@ class ReservationCardController extends Controller
     private function card(Reservation $reservation): View
     {
         $p = app(Property::class)->id;
-        $list = fn (string $table, string $order = 'code') => DB::table($table)->where('property_id', $p)->orderBy($order)->get();
+        // Pasif / silinmiş kodlar listede yok; rezervasyonun kendi kodu yine görünür (HATA-28)
+        $list = fn (string $table, string $order = 'code', ?string $field = null) => DB::table($table)->where('property_id', $p)
+            ->where(fn ($q) => $q->where(fn ($w) => $w->where('is_active', true)->whereNull('deleted_at'))->orWhere('id', (int) ($field ? $reservation->{$field} : 0)))
+            ->orderBy($order)->get();
 
         return view('reservations.card', [
             'r' => $reservation,
-            'roomTypes' => $list('pms_room_types', 'sort'), 'rateCodes' => $list('pms_rate_codes'), 'types' => $list('pms_reservation_types'),
+            'roomTypes' => $list('pms_room_types', 'sort', 'room_type_id'), 'rateCodes' => $list('pms_rate_codes', 'code', 'rate_code_id'), 'types' => $list('pms_reservation_types', 'code', 'reservation_type_id'),
             'segments' => $list('pms_market_segments'), 'sources' => $list('pms_source_codes'),
             'pbxRights' => DB::table('pms_pbx_rights')->where('property_id', $p)->where('kind', 'cos')->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
             'pbxDefault' => ($pbx = DB::table('pms_pbx_interfaces')->where('property_id', $p)->where('is_active', true)->first(['checkin_right'])) ? (string) $pbx->checkin_right : null,
@@ -344,28 +354,12 @@ class ReservationCardController extends Controller
         ]);
     }
 
-    public const OVERBOOK_MARK = '⚠';
+    public const OVERBOOK_MARK = BookingRules::OVERBOOK_MARK;
 
     /**
      * Overbooking denetimi: kayıttan sonra oda tipinin müsaitliği eksiye düştüyse (kesin satış + kesin blok > oda − arızalı) kayıt geri alınır;
      * kullanıcı "yine de kaydet"i işaretlerse kaydedilir. Opsiyon ve sayılmayan rezervasyon tipleri müsaitliği düşürmez, denetlenmez.
      */
-    private function assertCapacity(Reservation $reservation, Request $request): void
-    {
-        $mayOverbook = Gate::allows('permission', 'reservations.overbooking');
-        if (($request->boolean('overbook') && $mayOverbook) || in_array($reservation->status, ['cancelled', 'no_show', 'checked_out'], true)) {
-            return;
-        }
-        // Overbooking sınırı (Reservation → Overbooking) içinde kalan fazla satış uyarısız kaydedilir
-        $short = DB::table('pms_inventory_daily')->where('property_id', $reservation->property_id)->where('room_type_id', $reservation->room_type_id)
-            ->where('date', '>=', $reservation->arrival_date->toDateString())->where('date', '<', $reservation->departure_date->toDateString())
-            ->whereRaw('CAST(available AS SIGNED) + CAST(overbooking_limit AS SIGNED) < 0')->orderBy('date')->get(['date', 'available']);
-        if ($short->isNotEmpty()) {
-            throw new ReservationException(self::OVERBOOK_MARK.' '.__($mayOverbook ? 'pms.card.overbooking' : 'pms.card.overbooking_denied', ['type' => $reservation->roomType?->code,
-                'dates' => $short->map(fn ($d) => Carbon::parse($d->date)->format('d.m').' ('.$d->available.')')->implode(', ')]));
-        }
-    }
-
     /** Features ve garanti kartı (kartın ana formuyla birlikte kaydedilir). */
     private function saveExtras(Reservation $reservation, array $data): void
     {

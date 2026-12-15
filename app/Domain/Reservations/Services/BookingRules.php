@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Domain\Reservations\Services;
+
+use App\Domain\Migration\Center\SyncContext;
+use App\Domain\Rates\Models\RateCode;
+use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Models\Reservation;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * Rezervasyon kuralları — her yol (kart, Room Rack, geri alma, web API) aynı kuralları kullanır (HATA-26/27, EKSIK-29):
+ *  - Kapasite: oda tipinde müsaitlik + overbooking sınırı aşılamaz; "yine de kaydet" yalnız reservations.overbooking yetkisiyle (istekte overbook=1).
+ *  - Fiyat kodu satış kuralları (Fidelio): satış dönemi, en az / en çok gece, erken rezervasyon günleri; "yine de kaydet"
+ *    reservations.rate_override yetkisiyle (istekte rate_override=1). Web API'de geçersiz kod reddedilir.
+ * Fidelio eşitlemesi (Geçiş Merkezi) ve aktarım muaftır: eski PMS'te kaydedilmiş olan kayıt aynen gelir.
+ */
+class BookingRules
+{
+    public const OVERBOOK_MARK = '⚠';
+
+    public const RATE_MARK = '⚑';
+
+    private static int $exempt = 0;
+
+    /** Kuralları uygulamadan çalıştırır (aktarım, demo verisi). */
+    public static function exempt(\Closure $callback): mixed
+    {
+        self::$exempt++;
+        try {
+            return $callback();
+        } finally {
+            self::$exempt--;
+        }
+    }
+
+    public static function exempted(): bool
+    {
+        return self::$exempt > 0 || SyncContext::syncing();
+    }
+
+    /**
+     * Fiyat kodunun satılamama nedenleri (boşsa satılabilir).
+     *
+     * @return list<string>
+     */
+    public function rateIssues(RateCode $rate, CarbonImmutable $today, CarbonImmutable $arrival, int $nights): array
+    {
+        $lead = (int) $today->diffInDays($arrival, false);
+        $d = fn ($x) => Carbon::parse($x)->format('d.m.Y');
+        $issues = [];
+        if (! $rate->is_active) {
+            $issues[] = __('pms.rules.inactive');
+        }
+        if (($rate->valid_from && $rate->valid_from->gt($today)) || ($rate->valid_to && $rate->valid_to->lt($today))) {
+            $issues[] = __('pms.rules.sell_period', ['from' => $rate->valid_from ? $d($rate->valid_from) : '…', 'to' => $rate->valid_to ? $d($rate->valid_to) : '…']);
+        }
+        if ($rate->min_los && $nights < $rate->min_los) {
+            $issues[] = __('pms.rules.min_los', ['n' => $rate->min_los]);
+        }
+        if ($rate->max_los && $nights > $rate->max_los) {
+            $issues[] = __('pms.rules.max_los', ['n' => $rate->max_los]);
+        }
+        if ($rate->min_advance_days && $lead < $rate->min_advance_days) {
+            $issues[] = __('pms.rules.min_advance', ['n' => $rate->min_advance_days]);
+        }
+        if ($rate->max_advance_days && $lead > $rate->max_advance_days) {
+            $issues[] = __('pms.rules.max_advance', ['n' => $rate->max_advance_days]);
+        }
+
+        return $issues;
+    }
+
+    public function sellable(RateCode $rate, CarbonImmutable $today, CarbonImmutable $arrival, int $nights): bool
+    {
+        return $this->rateIssues($rate, $today, $arrival, $nights) === [];
+    }
+
+    /** Kartta fiyat kodu kuralları: uyarı + yetkiliye "yine de kaydet". */
+    public function assertRate(Reservation $reservation, CarbonImmutable $today): void
+    {
+        if (self::exempted()) {
+            return;
+        }
+        $rate = RateCode::query()->find($reservation->rate_code_id);
+        $issues = $rate ? $this->rateIssues($rate, $today, $reservation->arrival_date->toImmutable(), (int) $reservation->arrival_date->diffInDays($reservation->departure_date)) : [];
+        if (! $issues) {
+            return;
+        }
+        $may = Gate::allows('permission', 'reservations.rate_override');
+        if ($may && request()->boolean('rate_override')) {
+            return;
+        }
+        throw new ReservationException(self::RATE_MARK.' '.__($may ? 'pms.rules.not_sellable' : 'pms.rules.not_sellable_denied', ['code' => $rate->code, 'reasons' => implode('; ', $issues)]));
+    }
+
+    /**
+     * Kapasite: [from, to) gecelerinde oda tipinde müsaitlik + overbooking sınırı eksiye düşmüşse reddedilir. Yalnız müsaitlikten düşen,
+     * açık rezervasyonlar için.
+     */
+    public function assertCapacity(Reservation $reservation, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): void
+    {
+        if (self::exempted() || ! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'waitlist', 'in_house'], true)) {
+            return;
+        }
+        if ($reservation->reservation_type_id && ! DB::table('pms_reservation_types')->where('id', $reservation->reservation_type_id)->value('deducts_inventory')) {
+            return;
+        }
+        $from ??= $reservation->arrival_date->toImmutable();
+        $to ??= $reservation->departure_date->toImmutable();
+        $from = $from->max($reservation->arrival_date->toImmutable());
+        $to = $to->min($reservation->departure_date->toImmutable());
+        if ($to->lte($from)) {
+            return;
+        }
+        $short = DB::table('pms_inventory_daily')->where('property_id', $reservation->property_id)->where('room_type_id', $reservation->room_type_id)
+            ->where('date', '>=', $from->toDateString())->where('date', '<', $to->toDateString())
+            ->whereRaw('CAST(available AS SIGNED) + CAST(overbooking_limit AS SIGNED) < 0')->orderBy('date')->get(['date', 'available']);
+        if ($short->isEmpty()) {
+            return;
+        }
+        $may = Gate::allows('permission', 'reservations.overbooking');
+        if ($may && request()->boolean('overbook')) {
+            return;
+        }
+        $type = DB::table('pms_room_types')->where('id', $reservation->room_type_id)->value('code');
+        throw new ReservationException(self::OVERBOOK_MARK.' '.__($may ? 'pms.card.overbooking' : 'pms.card.overbooking_denied', ['type' => $type,
+            'dates' => $short->map(fn ($d) => Carbon::parse($d->date)->format('d.m').' ('.$d->available.')')->implode(', ')]));
+    }
+}
