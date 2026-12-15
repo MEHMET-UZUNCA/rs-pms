@@ -177,4 +177,25 @@ class SimphonyVoidTest extends DomainTestCase
         $this->assertSame(9, DB::table('pms_pos_postings')->count());
         File::deleteDirectory($dir);
     }
+
+    /**
+     * Otel kararı (SORU-1, 15.12.2026): çıkış yapmış misafirin çekine gelen iptal reddedilir ("Guest not found"). Kapanmış folyo değişmez;
+     * kasiyer iptali Simphony'de başka bir ödeme tipiyle kapatır, muhasebe elle düzeltir. docs/04-simphony.md.
+     */
+    public function test_void_after_checkout_is_rejected_and_closed_folio_is_untouched(): void
+    {
+        $this->room([1 => 670], [1 => -70], '8199', 600);
+        $res = $this->guest();
+        DB::table('pms_folios')->where('reservation_id', $res->id)->update(['status' => 'closed']);
+        DB::table('pms_reservations')->where('id', $res->id)->update(['status' => 'checked_out']);
+        $closed = round((float) DB::table('pms_folios')->where('reservation_id', $res->id)->sum('balance'), 2);
+
+        $void = $this->room([1 => -670], [1 => 70], '8199', -600, covers: -2);
+        $this->assertSame(['N', 'D'], array_slice($void->fields, 0, 2));
+        $this->assertSame('Guest not found', trim($void->fields[2]));
+        $this->assertSame([['820', 670.0], ['821', -70.0]], $this->lines('8199'));
+        $this->assertSame($closed, round((float) DB::table('pms_folios')->where('reservation_id', $res->id)->sum('balance'), 2));
+        $this->assertSame(['accepted', 'rejected'], DB::table('pms_pos_postings')->where('check_number', '8199')->orderBy('id')->pluck('status')->all());
+        $this->assertSame('room_not_found', DB::table('pms_pos_postings')->where('check_number', '8199')->orderByDesc('id')->value('reject_reason'));
+    }
 }

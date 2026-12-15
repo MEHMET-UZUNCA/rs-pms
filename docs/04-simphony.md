@@ -158,6 +158,9 @@ orijinal satırlar olduğu gibi kalır.
 | Bölünmüş ödemenin iptali | Ödenen pay eksi, kalemler eksi | Kalemlere aynı oranla eksi |
 | Oda dışı ödemenin iptali (ör. Visa) | Eksi tutar | Sanal hesapta satış eksi, ödeme artı; bakiye 0 |
 
+- **Çıkış sonrası iptal reddedilir — otel kararı (15.12.2026):** çıkış yapmış misafirin çekine gelen iptal "Guest not found" ile reddedilir.
+  Kapanmış folyo değişmez. Kasiyer iptali Simphony'de başka bir ödeme tipiyle kapatır, muhasebe elle düzeltir. IFC8 log yolunda Fidelio'nun
+  kabul ettiği böyle bir kayıt folyoya yazılmaz, POS kaydında "not_posted:room_not_found" olarak görünür.
 - Kişi sayısı iptalde eksi gelebilir (kayıtta saklanır).
 - Aynı istek bağlantı kopup yeniden gelirse çift kayıt olmaz. Ancak arada aynı çekte başka bir kayıt (iptal) olduysa, aynı tutarla yeniden
   gelen istek yeni kayıttır.

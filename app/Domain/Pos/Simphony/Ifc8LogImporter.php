@@ -143,18 +143,45 @@ class Ifc8LogImporter
         ];
         $id = DB::table('pms_pos_postings')->insertGetId($row);
         if ($ok && $interface->log_post_to_folio) {
-            $r = new ChargeRequest;
-            $r->kind = $room !== '' ? 'selected' : 'non_front_office';
-            $r->guestInput = $room;
-            $r->selectionText = (string) ($answer['GuestName'] ?? ($req['GuestName'] ?? ''));
-            $r->tender = (int) ($req['PaymentMethod'] ?? 0);
-            $r->amount = $amount('TotalAmount');
-            [$r->sales, $r->discounts, $r->services, $r->taxes] = [$series('Subtotal'), $series('Discount'), $series('ServiceCharge') ?: $series('Service'), $series('Tax')];
-            [$r->check, $r->employee, $r->period, $r->rvc, $r->guests] = [(string) ($req['CheckNum'] ?? ''), (string) ($req['UserID'] ?? ''), (string) ($req['ServingTime'] ?? ''), $rvc, (int) ($req['Covers'] ?? 0)];
-            [$r->date, $r->time] = [strlen($date) === 6 ? '20'.$date : '', (string) ($req['Time'] ?? '')];
+            $r = self::chargeRequest($req, $answer);
             $this->posted += $this->handler->postFromLog((int) $p->id, $id, $r, $key) ? 1 : 0;
         }
 
         return [$ok ? 'accepted' : 'rejected', $id];
+    }
+
+    /**
+     * Logdaki PostRequest'i (ve Fidelio'nun cevabını) doğrudan bağlantıdaki istek biçimine çevirir — folyoya yazma ve tekrar oynatma (pms:simphony-replay) için.
+     *
+     * @param  array<string, mixed>  $req
+     * @param  array<string, string>  $answer
+     */
+    public static function chargeRequest(array $req, array $answer = []): ChargeRequest
+    {
+        $amount = fn (string $k) => round(((int) ($req[$k] ?? 0)) / 100, 2);
+        $series = function (string $prefix) use ($req, $amount) {
+            $out = [];
+            foreach ($req as $k => $v) {
+                if (preg_match('/^'.$prefix.'(\\d+)$/', $k, $m)) {
+                    $out[(int) $m[1]] = $amount($k);
+                }
+            }
+            ksort($out);
+
+            return $out;
+        };
+        $date = (string) ($req['Date'] ?? '');
+        $room = trim((string) ($req['RoomNum'] ?? ''));
+        $r = new ChargeRequest;
+        $r->kind = $room !== '' ? 'selected' : 'non_front_office';
+        $r->guestInput = $room;
+        $r->selectionText = (string) ($answer['GuestName'] ?? ($req['GuestName'] ?? ''));
+        $r->tender = (int) ($req['PaymentMethod'] ?? 0);
+        $r->amount = $amount('TotalAmount');
+        [$r->sales, $r->discounts, $r->services, $r->taxes] = [$series('Subtotal'), $series('Discount'), $series('ServiceCharge') ?: $series('Service'), $series('Tax')];
+        [$r->check, $r->employee, $r->period, $r->rvc, $r->guests] = [(string) ($req['CheckNum'] ?? ''), (string) ($req['UserID'] ?? ''), (string) ($req['ServingTime'] ?? ''), (int) ($req['SalesOutlet'] ?? 0), (int) ($req['Covers'] ?? 0)];
+        [$r->date, $r->time] = [strlen($date) === 6 ? '20'.$date : '', (string) ($req['Time'] ?? '')];
+
+        return $r;
     }
 }

@@ -764,7 +764,7 @@ Müller, Anna
         'read_now' => 'Read now', 'read_done' => 'Read: :files files, :accepted accepted, :rejected rejected, :receipts receipts, :posted posted to folios.',
         'cron_hint_direct' => 'Runs as its own service (TCP listener). Add this line to the crontab of the application user.',
         'cron_hint_log' => 'Run by the scheduler every minute (reads the folder every 10 seconds). Only the scheduler line is needed in the crontab.',
-        'saved' => 'Simphony settings saved.', 'err_folder' => 'Log folder :path not found or not readable.', 'err_not_log' => 'Choose the IFC8 log folder as source and enter the folder first.',
+        'replay_no_file' => 'IFC8 log not found: :path', 'replay_summary' => 'Total :total requests — same :same, accepted only by Fidelio :fidelio_only, would be accepted only by RS PMS :rs_only, different guest :name_diff, different account :account_diff.', 'saved' => 'Simphony settings saved.', 'err_folder' => 'Log folder :path not found or not readable.', 'err_not_log' => 'Choose the IFC8 log folder as source and enter the folder first.',
         'recent' => 'Latest checks', 'time' => 'Time', 'outlet' => 'Outlet', 'check' => 'Check', 'room' => 'Room / account', 'tender' => 'Tender', 'amount' => 'Amount', 'state' => 'Status',
         'states' => ['accepted' => 'Accepted', 'rejected' => 'Rejected'], 'on_folio' => 'on folio'],
 

@@ -410,6 +410,50 @@ class MessageHandler
     }
 
     /**
+     * Tekrar oynatma (pms:simphony-replay): RS PMS bu isteğe ne cevap verirdi — hiçbir şey yazmadan. Kurallar doğrudan bağlantıdakiyle aynıdır
+     * (misafir yok, oda hesabına kapalı, açık folyo yok, departman kodu yok, kredi limiti). Oda hesabında misafir, Fidelio'nun cevapladığı
+     * soyada (selectionText) uyan içerideki misafirdir; yoksa odadaki ilk misafir.
+     *
+     * @return array{ok: bool, reason: ?string, label: string, account: ?string}
+     */
+    public function dryRun(int $propertyId, ChargeRequest $req): array
+    {
+        $outlet = Outlet::where('property_id', $propertyId)->where('simphony_rvc_number', $req->rvc)->first();
+        $no = fn (string $why) => ['ok' => false, 'reason' => $why, 'label' => '', 'account' => null];
+        try {
+            $lines = $this->converted($propertyId, $this->lines($propertyId, $outlet, $req));
+        } catch (PostingException $e) {
+            return $no(Str::limit($e->getMessage(), 60, ''));
+        }
+        if ($req->kind === 'non_front_office') {
+            $tender = DB::table('pms_pos_tender_mappings')->where('property_id', $propertyId)->where('tender_number', $req->tender)
+                ->where(fn ($q) => $q->whereNull('outlet_id')->orWhere('outlet_id', $outlet?->id))->orderByRaw('CASE WHEN outlet_id IS NULL THEN 1 ELSE 0 END')->first();
+            $folio = $tender?->target_folio_id ? Folio::find($tender->target_folio_id) : null;
+
+            return ['ok' => true, 'reason' => null, 'label' => $folio ? $folio->folio_number.'/'.self::ascii($folio->name) : 'POS '.self::ascii($tender?->tender_name ?? (string) $req->tender),
+                'account' => $folio ? (string) $folio->folio_number : null];
+        }
+        $guests = $this->inHouse($propertyId, $req->guestInput);
+        $wanted = mb_strtoupper(self::ascii($req->selectionText));
+        $reservation = $guests->first(fn ($r) => $wanted !== '' && Str::after($this->label($r), '/') === $wanted) ?? $guests->first();
+        if (! $reservation) {
+            return $no('Guest not found');
+        }
+        if (! $reservation->room_charges_allowed) {
+            return $no('No post allowed');
+        }
+        $folio = Folio::where('reservation_id', $reservation->id)->where('window', 1)->where('status', 'open')->first();
+        if (! $folio) {
+            return $no('No open folio');
+        }
+        if ($reservation->credit_limit !== null && (float) $folio->balance + array_sum(array_column($lines, 1)) > (float) $reservation->credit_limit) {
+            return $no('Credit limit exceeded');
+        }
+
+        return ['ok' => true, 'reason' => null, 'label' => $this->label($reservation, 30), 'account' => (string) $reservation->room?->number];
+    }
+
+    /**
      * Departman kodunun dövizi varsa (Fidelio "Interface Dept. Code - Currency Links"; ör. casino kodları USD) POS tutarı o dövizdedir:
      * günün folyo kuruyla (posting_rate) otelin para birimine çevrilir, döviz tutarı ve kur kayıtta saklanır.
      *

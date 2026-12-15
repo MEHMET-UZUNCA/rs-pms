@@ -764,7 +764,7 @@ Kaya, Ayşe
         'read_now' => 'Şimdi oku', 'read_done' => 'Okundu: :files dosya, :accepted kabul, :rejected ret, :receipts fiş, :posted folyoya yazıldı.',
         'cron_hint_direct' => 'Ayrı servis olarak çalışır (TCP dinleyici). Bu satır uygulama kullanıcısının crontab\'ına eklenir.',
         'cron_hint_log' => 'Zamanlayıcı her dakika çalıştırır (klasörü 10 saniyede bir okur). Crontab\'da yalnız zamanlayıcı satırı yeterli.',
-        'saved' => 'Simphony ayarları kaydedildi.', 'err_folder' => ':path log klasörü bulunamadı ya da okunamıyor.', 'err_not_log' => 'Önce kaynak olarak IFC8 log klasörünü seçip klasörü girin.',
+        'replay_no_file' => 'IFC8 logu bulunamadı: :path', 'replay_summary' => 'Toplam :total istek — aynı :same, yalnız Fidelio kabul etti :fidelio_only, yalnız RS PMS kabul ederdi :rs_only, farklı misafir :name_diff, farklı hesap :account_diff.', 'saved' => 'Simphony ayarları kaydedildi.', 'err_folder' => ':path log klasörü bulunamadı ya da okunamıyor.', 'err_not_log' => 'Önce kaynak olarak IFC8 log klasörünü seçip klasörü girin.',
         'recent' => 'Son çekler', 'time' => 'Saat', 'outlet' => 'Outlet', 'check' => 'Çek', 'room' => 'Oda / hesap', 'tender' => 'Ödeme', 'amount' => 'Tutar', 'state' => 'Durum',
         'states' => ['accepted' => 'Kabul', 'rejected' => 'Ret'], 'on_folio' => 'folyoda'],
 

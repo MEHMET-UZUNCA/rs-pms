@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Simphony tekrar oynatma** (`pms:simphony-replay`, docs/18 §7): IFC8 logundaki istekler RS PMS kurallarından geçirilir ve Fidelio'nun
+  cevabıyla karşılaştırılır: aynı / yalnız Fidelio kabul etti / yalnız RS PMS kabul ederdi / farklı misafir / farklı hesap. Hiçbir şey yazılmaz.
+  `--date`, `--diff`, `--json`. (M.U)
+- **Çıkış sonrası iptal reddedilir — otel kararı:** çıkış yapmış misafirin çekine gelen Simphony iptali "Guest not found" ile reddedilir,
+  kapanmış folyo değişmez; kasiyer başka ödeme tipiyle kapatır, muhasebe elle düzeltir (docs/04). Testle sabitlendi. (M.U)
 - **Simphony iptalleri** (doğrudan bağlantı ve IFC8 logu): kalem iptali, odaya yazılmış çekin iptali, error correct, bölünmüş ödemenin
   iptali ve oda dışı ödemenin iptali test edildi. Hepsinde folyoya doğru eksi kayıt düşüyor ve bakiye doğru kalıyor.
   - **Düzeltme:** error correct sonrası aynı tutar aynı çekte yeniden odaya yazılınca, istek önceki kaydın tekrarı sanılıyor ve yazılmıyordu.

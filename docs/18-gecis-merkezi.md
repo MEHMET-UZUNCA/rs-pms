@@ -127,17 +127,26 @@ Varsayılan adımlar:
 
 Liste şablondan tesisin kendi listesine kopyalanır; tesis adım ekleyip silebilir. İşaretlenen adımda kimin, ne zaman işaretlediği görünür.
 
-## 7. Simphony tekrar oynatma (sırada)
-
-Planlanan komut:
+## 7. Simphony tekrar oynatma
 
 ```
-php artisan pms:simphony-replay <IFC8 RTF logu>
+php artisan pms:simphony-replay [IFC8 logu ya da klasör] [--date=YYYY-MM-DD] [--diff] [--json=dosya] [--property=n]
 ```
 
-- Logdaki Simphony mesajlarını (PostInquiry, PostRequest, GuestCheckdetail) sırayla RS PMS'in Simphony işleyicisine verecek.
-- RS PMS'in cevaplarını Fidelio'nun logdaki cevaplarıyla karşılaştıracak: OK / NG, misafir adı, 9901 / 9902.
-- Folyolara yazmayacak (deneme).
+- Yol verilmezse Simphony arayüzünün log klasörü (Ayarlar → Simphony) okunur.
+- Logdaki her PostRequest, Fidelio'nun PostAnswer cevabıyla eşleşir. İstek RS PMS'in doğrudan bağlantıdaki kurallarından geçirilir:
+  misafir bulunamadı, oda hesabına kapalı, açık folyo yok, departman kodu / kur yok, kredi limiti.
+- **Hiçbir şey yazılmaz:** POS kaydı, folyo, mesaj kaydı değişmez.
+- Sonuç türleri:
 
-IFC8 logu Fidelio'nun XML mesajlarını tutar, RS PMS dinleyicisi ise MF_ENH çerçevesi konuşur. Bu yüzden önce XML → MF_ENH çevirisi
-yazılacak. Paralel dönemin ilk adımları (eşitleme, mutabakat, merkez) bittikten sonra yapılacak.
+| Tür | Anlamı | Ne yapılır |
+|---|---|---|
+| same | İkisi de kabul (aynı misafir / hesap) ya da ikisi de ret | — |
+| fidelio_only | Fidelio kabul etti, RS PMS reddederdi | Geçişte gelir kaybı riski: oda / misafir eşitlemesi, departman kodu eşlemesi, kur eksik |
+| rs_only | Fidelio reddetti, RS PMS kabul ederdi | Çoğunlukla Fidelio'da çıkmış, RS PMS'te içeride olan misafir: canlı eşitlemeyi kontrol edin |
+| name_diff | İkisi de kabul, farklı misafir | Odadaki misafirler farklı: eşitleme / oda değişimi |
+| account_diff | Oda dışı ödemede farklı sanal hesap | Ödeme tipi eşlemesi (Fidelio 9901 / 9902) |
+
+- RS PMS'in cevabı **bugünkü** içerideki misafirlere göredir. En anlamlı sonuç, günün logu gün içinde oynatıldığında alınır
+  (ör. paralel dönemde öğleden sonra ve akşam). Eski günlerin logu yalnız eşleme eksiklerini (departman kodu, kur, ödeme tipi) bulmak için kullanılır.
+- `--diff` yalnız farkları listeler; `--json` sonucu dosyaya yazar (sayılar + satırlar).
