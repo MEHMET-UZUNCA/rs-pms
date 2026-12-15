@@ -34,6 +34,7 @@ return [
     ],
 
     'common' => [
+        'record_changed' => 'Kayıt başka bir kullanıcı tarafından değiştirildi, yeniden yükleyin.',
         'save' => 'Kaydet',
         'property' => 'Tesis', 'user' => 'Kullanıcı', 'business_date' => 'İş günü', 'logout' => 'Çıkış', 'home' => 'Başlangıç',
         'available_screens' => 'Menü çubuğundan bir ekran seçin. Hazır olan ekranlar:',

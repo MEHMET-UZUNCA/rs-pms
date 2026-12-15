@@ -18,6 +18,7 @@
 @endphp
 <form method="POST" action="{{ $profile->exists ? route('profiles.update', $profile) : route('profiles.store', $profile->type) }}" class="win flex-1">
     @csrf
+    @if ($profile->exists)<input type="hidden" name="_lock" value="{{ \App\Support\RecordLock::token($profile) }}">@endif
     @if ($profile->exists) @method('PUT') @endif
     <div class="win-title"><span>{{ $profile->exists ? $profile->display_name : __('pms.prof.new_profile', ['type' => $typeName]) }}</span>
         <span class="font-normal text-brand-100 text-[12px]">{{ $typeName }}@if ($profile->exists) · ID {{ $profile->id }}@endif</span></div>

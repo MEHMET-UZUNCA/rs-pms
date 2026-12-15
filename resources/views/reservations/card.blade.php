@@ -13,7 +13,7 @@
 @section('content')
 <form method="POST" action="{{ $new ? route('reservations.store') : route('reservations.update', $r) }}" class="win flex-1" data-tabs>
     @csrf
-    @unless ($new) @method('PUT') @endunless
+    @unless ($new) @method('PUT')<input type="hidden" name="_lock" value="{{ \App\Support\RecordLock::token($r) }}"> @endunless
     <div class="win-title">
         <span>{{ $title }}</span>
         @unless ($new)<span class="font-normal text-brand-100 text-[12px]">{{ __('pms.res.statuses.'.$r->status) }} · {{ $r->room?->number ?? __('pms.res.not_assigned') }}</span>@endunless

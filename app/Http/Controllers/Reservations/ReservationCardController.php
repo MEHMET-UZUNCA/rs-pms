@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use App\Support\RecordLock;
 
 /**
  * Rezervasyon Kartı (Fidelio "New / Edit Reservation"): Ctrl+1 … Ctrl+0 sekmeleri. Kaydetme ReservationService üzerinden
@@ -93,6 +94,7 @@ class ReservationCardController extends Controller
         try {
             $before = [$reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString(), (int) $reservation->room_type_id];
             DB::transaction(function () use ($service, $reservation, $data, $request, $before) {
+                RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $service->update($reservation, array_merge($this->fields($data), [
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,

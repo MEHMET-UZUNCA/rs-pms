@@ -34,6 +34,7 @@ return [
     ],
 
     'common' => [
+        'record_changed' => 'Record was changed by another user, reload.',
         'save' => 'Save',
         'property' => 'Property', 'user' => 'User', 'business_date' => 'Business Date', 'logout' => 'Logout', 'home' => 'Home',
         'available_screens' => 'Choose a screen from the menu bar. Available screens:',

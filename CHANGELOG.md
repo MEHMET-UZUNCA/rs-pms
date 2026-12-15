@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düzeltme (HATA-9): aynı kaydı iki kullanıcı aynı anda kaydedince ilkinin değişikliği sessizce kayboluyordu.** İyimser kilit
+  (Suite8 "record changed by another user"): rezervasyon kartı, profil ve fiyat kodu formu açılırken kaydın parmak izi forma yazılır; o arada
+  başka biri kaydettiyse kaydedilmez, "Kayıt başka bir kullanıcı tarafından değiştirildi, yeniden yükleyin." uyarısıyla forma dönülür,
+  girilen değerler korunur. (M.U)
 - **Düzeltme (HATA-14): profil birleştirmede geçmiş kaybı.** Bir tabloda tek çakışma olunca düşen profilin o tablodaki bütün satırları
   siliniyordu (ör. iki profil aynı rezervasyonda eşlik eden misafirse düşen profilin diğer konaklamaları kayboluyordu). Artık yalnız
   kalan profilde aynı anahtarla zaten olan satır silinir, gerisi taşınır (eşlik eden misafir, komisyon, üyelik, bağlantılar). Kalan ↔ düşen

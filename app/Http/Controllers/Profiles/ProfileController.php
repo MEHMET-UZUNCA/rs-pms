@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use App\Support\RecordLock;
 
 /**
  * Customer Relation → Profiles (Fidelio Profile Navigator): tür sekmeleri, ad / şehir / telefon / e-posta ile arama, seçili profilin
@@ -115,6 +116,7 @@ class ProfileController extends Controller
     public function update(Request $request, Profile $profile): RedirectResponse
     {
         $this->own($profile);
+        RecordLock::assertUnchanged($request, $profile);
 
         return $this->save($request, $profile->type, $profile);
     }

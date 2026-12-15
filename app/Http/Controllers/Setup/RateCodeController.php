@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use RuntimeException;
+use App\Support\RecordLock;
 
 /**
  * Ayarlar → Fiyat kodları (Fidelio Rates): kategori ağacında fiyat kodları ve seçili kodun özeti; Rate Edit penceresi
@@ -90,6 +91,7 @@ class RateCodeController extends Controller
     public function update(Request $request, RateCode $rate): RedirectResponse
     {
         $this->own($rate);
+        RecordLock::assertUnchanged($request, $rate);
 
         return $this->save($request, $rate);
     }

@@ -15,6 +15,7 @@
 
     <form method="POST" action="{{ $rate->exists ? route('setup.rates.update', $rate) : route('setup.rates.store') }}" id="rate-form" class="p-3 grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] border-b border-line shrink-0">
         @csrf
+        @if ($rate->exists)<input type="hidden" name="_lock" value="{{ \App\Support\RecordLock::token($rate) }}">@endif
         @if ($rate->exists) @method('PUT') @endif
         <div class="grid grid-cols-2 gap-x-3 gap-y-2 content-start">
             <div class="grid grid-cols-[10rem_1fr] gap-2">
