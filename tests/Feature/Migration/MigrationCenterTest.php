@@ -94,7 +94,9 @@ class MigrationCenterTest extends DomainTestCase
         $this->assertSame(['in_house', $this->room('DBL1')], [$arrival->fresh()->status, (int) $arrival->fresh()->room_id]);
         $this->assertSame('checked_out', $departing->fresh()->status);
         $f = DB::table('pms_folios')->where('id', $folio)->first();
-        $this->assertSame(['closed', 'fidelio_sync', 450.0], [$f->status, $f->closed_source, (float) $f->balance]);   // ödeme istenmedi, bakiye kaldı
+        // Ödeme istenmedi; bakiye kaldığı için folyo açık kalır ve mutabakat için işaretlenir (HATA-30)
+        $this->assertSame(['open', 450.0], [$f->status, (float) $f->balance]);
+        $this->assertSame(['flagged'], DB::table('pms_migration_changes')->where('legacy_id', '5002')->where('field', 'folio')->pluck('result')->all());
         $this->assertSame($this->room('DBL4'), (int) $mover->fresh()->room_id);
         $this->assertSame('fidelio_sync', DB::table('pms_reservation_room_moves')->where('reservation_id', $mover->id)->value('source'));
         $this->assertSame('cancelled', $cancel->fresh()->status);

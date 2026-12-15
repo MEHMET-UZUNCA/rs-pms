@@ -34,6 +34,8 @@ class MigrationCenterController extends Controller
             'settings' => $settings, 'adapter' => $adapter, 'transfer' => $adapter->transfer($p->id), 'pos' => SourceRegistry::posInterface($p->id),
             'statuses' => $this->center->statuses($p->id), 'checks' => $checks, 'checklist' => $this->center->checklist($p->id),
             'changes' => DB::table('pms_migration_changes')->where('property_id', $p->id)->orderByDesc('id')->limit(8)->get(),
+            // "Arayüzler canlı" adımında: santral / TV'ye dolu odaları yeniden gönder (paralel dönemde susturulanlar)
+            'interfaces' => DB::table('pms_pbx_interfaces')->where('property_id', $p->id)->where('is_active', true)->orderBy('id')->get(['id', 'name', 'kind']),
         ]);
     }
 

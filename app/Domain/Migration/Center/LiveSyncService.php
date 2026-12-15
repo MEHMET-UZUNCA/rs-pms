@@ -15,10 +15,14 @@ use Throwable;
  *
  *  - Pencere: içerideki misafirler + geliş / çıkışı dünden N gün sonrasına kadar olanlar + son değişenler (kaynak bağdaştırıcısı okur).
  *  - Durum geçişleri RS PMS'in kendi servisleriyle yapılır (giriş, çıkış, oda değişimi, iptal, no-show); eşitleme kaynağı işaretlenir.
- *    Eşitlemeyle çıkışta ödeme istenmez, folyo bakiyesi kapatılmaz (folyo "eşitlemeyle kapandı" işaretlenir).
- *  - Personel bir alanı RS PMS'te elle değiştirdiyse (giriş / çıkış / iptal / oda) o alana dokunulmaz: fark değişiklik kaydına
- *    "elle yapılan korundu" olarak yazılır ve mutabakatta görünür.
- *  - Yeni ve değişmiş (elle dokunulmamış, içeride olmayan) rezervasyonlar kaynağın aktarım kurallarıyla yazılır.
+ *    Eşitlemeyle çıkışta ödeme istenmez; bakiyesiz folyo kapanır ("eşitlemeyle kapandı"), bakiyeli folyo açık kalır.
+ *  - Alan düzeyi koruma (SORU-8): personel RS PMS'te bir alanı (durum, oda, tarihler, kişi sayısı, fiyat) elle değiştirdiyse yalnız o alana
+ *    dokunulmaz; fark "elle yapılan korundu" olarak yazılır ve mutabakatta görünür. Diğer alanlar kaynaktan gelmeye devam eder.
+ *  - Elle yapılan durum yalnız o geçişi korur: kaynak yaşam döngüsünde ilerideyse (RS içeride ↔ kaynak çıkmış / iptal / no-show;
+ *    RS rezerve ↔ kaynak iptal) kaynağın olayı uygulanır ve "elle yapılandan sonra uygulandı" yazılır (HATA-30).
+ *  - Güvenlik ağı: eşitleme dolu bir odaya ikinci içerideki misafiri koymaz ("oda dolu: <rez>" hatası, mutabakatta görünür).
+ *    Eşitlemeyle çıkan misafirin folyosunda bakiye varsa folyo açık kalır ve mutabakatta işaretlenir.
+ *  - Yeni ve değişmiş (içeride olmayan) rezervasyonlar kaynağın aktarım kurallarıyla yazılır; korunan alanlar aktarımda RS PMS'teki değerle kalır.
  *  - Her değişiklik pms_migration_changes'e: alan, eski → yeni, sonuç.
  */
 class LiveSyncService
@@ -27,6 +31,16 @@ class LiveSyncService
     private const ORDER = ['checked_out' => 0, 'cancelled' => 1, 'no_show' => 2, 'in_house' => 3];
 
     private const ACTIVE = ['confirmed', 'tentative', 'waitlist', 'inquiry'];
+
+    /** Yaşam döngüsünde sıra: rezerve → içeride → kapanmış (çıkış / iptal / no-show). */
+    private const RANK = ['inquiry' => 0, 'waitlist' => 0, 'tentative' => 0, 'confirmed' => 0, 'in_house' => 1, 'checked_out' => 2, 'cancelled' => 2, 'no_show' => 2];
+
+    /** Alan düzeyi elle değişiklik: grup → değişiklik kaydında (pms_audit_logs) aranan rezervasyon alanları. */
+    public const MANUAL_FIELDS = [
+        'dates' => ['arrival_date', 'departure_date'],
+        'pax' => ['adults', 'children', 'free_children', 'child_band_1', 'child_band_2', 'child_band_3', 'child_other'],
+        'rate' => ['rate_code_id', 'is_rate_overridden', 'currency_code'],
+    ];
 
     /** @var array<string, int> */
     private array $stats = [];
@@ -53,7 +67,7 @@ class LiveSyncService
     {
         $settings = MigrationSettings::for($propertyId);
         $adapter = SourceRegistry::pms($settings->pmsSource());
-        $this->stats = ['read' => 0, 'applied' => 0, 'kept_manual' => 0, 'failed' => 0, 'imported' => 0];
+        $this->stats = ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'failed' => 0, 'flagged' => 0, 'imported' => 0];
         MigrationSettings::remember($propertyId, 'live_sync', ['last_run_at' => now()->toDateTimeString()]);
         try {
             $records = $adapter->liveReservations($propertyId, (int) $settings->get('live_sync', 'days_ahead'));
@@ -78,13 +92,14 @@ class LiveSyncService
                     if ($rest) {
                         $retry[] = [$id, $rec];
                     }
-                    if ($this->refreshable($id, $rec)) {
-                        $import[] = $rec;
+                    if (($keep = $this->refreshable($id, $rec)) !== null) {
+                        $import[] = $rec + ['keep' => $keep];
                     }
                 }
                 foreach ($retry as [$id, $rec]) {
                     $this->apply($propertyId, Reservation::query()->findOrFail($id), $rec, $userId, true);
                 }
+                $import = array_values(array_filter($import, fn ($rec) => $this->roomFree($propertyId, $rec)));
                 if ($import) {
                     $this->import($propertyId, $adapter, $import, $userId);
                 }
@@ -112,15 +127,23 @@ class LiveSyncService
         $retry = false;
 
         if ($target !== $r->status && ! ($target === 'confirmed' && $r->status === 'tentative')) {
-            if ($manual['status']) {
+            // Elle yapılan geçiş korunur; kaynak yaşam döngüsünde ilerideyse (yeni olay) kaynağınki uygulanır (HATA-30)
+            $ahead = (self::RANK[$target] ?? 0) > (self::RANK[$r->status] ?? 0);
+            if ($manual['status'] && ! $ahead) {
                 $this->log($r, (string) $rec['id'], 'status', $r->status, $target, 'kept_manual');
             } else {
                 $from = $r->status;
-                $ok = $this->attempt($r, (string) $rec['id'], 'status', $from, $target, function () use ($r, $target, $roomId, $userId, $propertyId) {
+                $ok = $this->attempt($r, (string) $rec['id'], 'status', $from, $target, function () use ($r, $target, $roomId, $userId, $propertyId, $rec) {
+                    if ($target === 'in_house') {   // güvenlik ağı: dolu odaya ikinci içerideki misafir konmaz
+                        $this->assertRoomFree($propertyId, $roomId ?? $r->room_id, $r, $rec);
+                    }
                     $this->transition($propertyId, $r, $target, $roomId, $userId);
-                }, ! $lastTry && $target === 'in_house');
+                }, ! $lastTry && $target === 'in_house', $manual['status'] ? 'applied_after_manual' : 'applied');
                 $retry = $retry || $ok === null;
                 $r->refresh();
+                if ($ok && $target === 'checked_out') {
+                    $this->flagOpenBalance($r, (string) $rec['id']);
+                }
             }
         }
 
@@ -139,8 +162,14 @@ class LiveSyncService
 
         // Çıkış tarihi (uzatma / erken çıkış haberi): içerideki misafirde; gelecek rezervasyonların tarihleri aktarımla güncellenir
         if ($r->status === 'in_house' && $rec['departure'] && $r->departure_date->toDateString() !== $rec['departure'] && $target === 'in_house') {
-            $this->attempt($r, (string) $rec['id'], 'departure', $r->departure_date->toDateString(), (string) $rec['departure'],
-                fn () => $this->reservations->changeDates($r, $r->arrival_date->toDateString(), (string) $rec['departure'], $userId), false);
+            if ($manual['dates']) {
+                $this->log($r, (string) $rec['id'], 'departure', $r->departure_date->toDateString(), (string) $rec['departure'], 'kept_manual');
+            } else {
+                // Gece fiyatı kaynağınki (RATECODEAMOUNT / elle fiyat): RS PMS'te fiyat kodunun tutarı olmasa da uzatma işlenir (HATA-31)
+                $this->attempt($r, (string) $rec['id'], 'departure', $r->departure_date->toDateString(), (string) $rec['departure'],
+                    fn () => $this->reservations->changeDates($r, $r->arrival_date->toDateString(), (string) $rec['departure'], $userId,
+                        $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure'])), false);
+            }
         }
 
         return $retry;
@@ -161,6 +190,11 @@ class LiveSyncService
             $target === 'checked_out' && in_array($r->status, ['confirmed', 'tentative'], true) => $this->reservations->checkOut($this->reservations->checkIn($room(), $userId), $userId),
             $target === 'cancelled' && in_array($r->status, self::ACTIVE, true) => $this->reservations->cancel($r, $this->cancelReason($propertyId), $userId),
             $target === 'no_show' && in_array($r->status, ['confirmed', 'tentative'], true) => $this->reservations->noShow($r, $userId),
+            // RS PMS'te elle (deneme) giriş yapılmış, kaynakta iptal / no-show: giriş geri alınır, sonra kaynağın durumu
+            in_array($target, ['cancelled', 'no_show'], true) && $r->status === 'in_house' => (function () use ($r, $target, $userId, $propertyId) {
+                $undone = $this->reservations->undoCheckIn($r, $userId);
+                $target === 'cancelled' ? $this->reservations->cancel($undone, $this->cancelReason($propertyId), $userId) : $this->reservations->noShow($undone, $userId);
+            })(),
             in_array($target, ['confirmed', 'tentative'], true) && $r->status === 'in_house' => $this->reservations->undoCheckIn($r, $userId),
             in_array($target, ['confirmed', 'tentative'], true) && in_array($r->status, ['cancelled', 'no_show'], true) => $this->reservations->reinstate($r, $userId),
             default => throw new \RuntimeException(__('pms.migration.unsupported', ['from' => $r->status, 'to' => $target])),
@@ -172,11 +206,11 @@ class LiveSyncService
      *
      * @return bool|null true başarılı · false hatalı · null ikinci tura kaldı
      */
-    private function attempt(Reservation $r, string $legacy, string $field, ?string $old, ?string $new, \Closure $action, bool $deferOnClash): ?bool
+    private function attempt(Reservation $r, string $legacy, string $field, ?string $old, ?string $new, \Closure $action, bool $deferOnClash, string $result = 'applied'): ?bool
     {
         try {
             DB::transaction(fn () => $action());
-            $this->log($r, $legacy, $field, $old, $new, 'applied');
+            $this->log($r, $legacy, $field, $old, $new, $result);
 
             return true;
         } catch (Throwable $e) {
@@ -190,29 +224,136 @@ class LiveSyncService
     }
 
     /**
-     * Personelin RS PMS'te elle yaptığı: durum (giriş, çıkış, iptal, no-show, geri alma) ve oda (atama / değişim).
+     * Personelin RS PMS'te elle değiştirdiği alanlar (SORU-8, alan düzeyi): durum (giriş, çıkış, iptal, no-show, geri alma), oda (atama / değişim),
+     * tarihler, kişi sayısı, fiyat (fiyat kodu / elle fiyat). Tarih / kişi / fiyat değişiklik kaydından (pms_audit_logs) okunur: kaynağı "manual"
+     * olan, ya da kaynak sütunu öncesinden kalmış ve bir kullanıcının yaptığı güncelleme. Eski PMS aktarımı denetim kaydı yazmaz.
      *
-     * @return array{status: bool, room: bool}
+     * @return array{status: bool, room: bool, dates: bool, pax: bool, rate: bool}
      */
     public function manual(Reservation $r): array
     {
-        return [
+        $out = [
             'status' => DB::table('pms_reservation_status_logs')->where('reservation_id', $r->id)->where('source', 'manual')->whereNotNull('from_status')->exists(),
             'room' => $r->room_assigned_by !== null
                 || DB::table('pms_reservation_room_moves')->where('reservation_id', $r->id)->where('source', 'manual')->exists(),
-        ];
+        ] + array_fill_keys(array_keys(self::MANUAL_FIELDS), false);
+        $logs = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->whereIn('action', ['updated', 'status_changed'])
+            ->where(fn ($q) => $q->where('source', 'manual')->orWhere(fn ($w) => $w->whereNull('source')->whereNotNull('user_id')))
+            ->pluck('new_values');
+        foreach ($logs as $json) {
+            $changed = array_keys((array) json_decode((string) $json, true));
+            foreach (self::MANUAL_FIELDS as $group => $fields) {
+                $out[$group] = $out[$group] || array_intersect($fields, $changed) !== [];
+            }
+        }
+
+        return $out;
     }
 
-    /** Aktarımla tazelenecek mi: elle dokunulmamış, gelecek (içeride / kapanmış değil) ve durumu kaynağınkiyle aynı. */
-    private function refreshable(int $id, array $rec): bool
+    /**
+     * Aktarımla tazelenecek mi: gelecek (içeride / kapanmış değil) ve durumu kaynağınkiyle aynı. Dönen liste aktarımda korunacak
+     * (elle değiştirilmiş) alan gruplarıdır; null tazelenmez.
+     *
+     * @return list<string>|null
+     */
+    private function refreshable(int $id, array $rec): ?array
     {
         $r = Reservation::query()->find($id);
         if (! $r || ! in_array($r->status, self::ACTIVE, true) || $r->status !== $rec['status']) {
-            return false;
+            return null;
         }
         $m = $this->manual($r);
+        $keep = array_keys(array_filter(['dates' => $m['dates'], 'room' => $m['room'], 'pax' => $m['pax'], 'rate' => $m['rate']]));
+        if ($m['dates'] && $rec['arrival'] && ($r->arrival_date->toDateString() !== $rec['arrival'] || $r->departure_date->toDateString() !== $rec['departure'])) {
+            $this->log($r, (string) $rec['id'], 'dates', $r->arrival_date->toDateString().' – '.$r->departure_date->toDateString(), $rec['arrival'].' – '.$rec['departure'], 'kept_manual');
+        }
 
-        return ! $m['status'] && ! $m['room'];
+        return $keep;
+    }
+
+    /**
+     * Kaynağın gece fiyatları (tarih → tutar): elle fiyat, yoksa fiyat kodu tutarı. Kaynakta satırı olmayan geceye son bilinen tutar.
+     *
+     * @param  array<string, mixed>  $rec
+     * @return array<string, float>
+     */
+    private function sourcePrices(array $rec, string $from, string $to): array
+    {
+        $byDate = [];
+        foreach ((array) ($rec['raw'] ?? []) as $row) {
+            $date = substr((string) ($row['DETAIL_DATE'] ?? ''), 0, 10);
+            $amount = $row['RATEMANUAL'] ?? null;
+            $amount = $amount === null || $amount === '' ? ($row['RATECODEAMOUNT'] ?? null) : $amount;
+            if ($date !== '' && is_numeric(str_replace(',', '.', (string) $amount))) {
+                $byDate[$date] = round((float) str_replace(',', '.', (string) $amount), 2);
+            }
+        }
+        if (! $byDate) {
+            return [];
+        }
+        ksort($byDate);
+        $out = [];
+        $last = reset($byDate);
+        for ($d = CarbonImmutable::parse($from); $d->lt(CarbonImmutable::parse($to)); $d = $d->addDay()) {
+            $last = $byDate[$d->toDateString()] ?? $last;
+            $out[$d->toDateString()] = $last;
+        }
+
+        return $out;
+    }
+
+    /** Odadaki (başka) içerideki misafir: paylaşım (share) ortağı sayılmaz. */
+    private function occupant(int $propertyId, ?int $roomId, ?Reservation $r, array $rec): ?object
+    {
+        if (! $roomId) {
+            return null;
+        }
+        $share = $r?->share_group_id ?? (ctype_digit((string) ($rec['raw'][0]['SHARENUMBER'] ?? '')) ? (int) $rec['raw'][0]['SHARENUMBER'] : null);
+
+        return DB::table('pms_reservations')->where('property_id', $propertyId)->where('room_id', $roomId)->where('status', 'in_house')
+            ->when($r, fn ($q) => $q->where('id', '<>', $r->id))
+            ->where(fn ($q) => $q->whereNull('legacy_id')->orWhere('legacy_id', '<>', (string) $rec['id']))
+            ->when($share, fn ($q) => $q->where(fn ($w) => $w->whereNull('share_group_id')->orWhere('share_group_id', '<>', $share)))
+            ->first(['id', 'confirmation_number', 'legacy_id']);
+    }
+
+    private function assertRoomFree(int $propertyId, ?int $roomId, ?Reservation $r, array $rec): void
+    {
+        if ($o = $this->occupant($propertyId, $roomId, $r, $rec)) {
+            throw new \RuntimeException(__('pms.migration.room_occupied', ['res' => $o->confirmation_number ?: '#'.$o->legacy_id]));
+        }
+    }
+
+    /** Yeni içerideki misafir (walk-in) aktarılmadan önce: oda doluysa aktarılmaz, hata yazılır. */
+    private function roomFree(int $propertyId, array $rec): bool
+    {
+        if ($rec['status'] !== 'in_house' || ! $rec['room']) {
+            return true;
+        }
+        $roomId = DB::table('pms_rooms')->where('property_id', $propertyId)->where('number', $rec['room'])->value('id');
+        $r = Reservation::query()->where('property_id', $propertyId)->where('legacy_id', (string) $rec['id'])->first();
+        try {
+            $this->assertRoomFree($propertyId, $roomId ? (int) $roomId : null, $r, $rec);
+
+            return true;
+        } catch (\RuntimeException $e) {
+            $this->stats['failed']++;
+            DB::table('pms_migration_changes')->insert(['property_id' => $propertyId, 'reservation_id' => $r?->id, 'legacy_id' => Str::limit((string) $rec['id'], 50, ''),
+                'field' => 'status', 'old_value' => null, 'new_value' => 'in_house', 'result' => 'failed', 'note' => Str::limit($e->getMessage(), 300, ''),
+                'source' => SyncContext::source(), 'created_at' => now()]);
+
+            return false;
+        }
+    }
+
+    /** Eşitlemeyle çıkışta folyoda bakiye kaldıysa folyo açık kalır; mutabakatta görünsün diye işaretlenir (HATA-30). */
+    private function flagOpenBalance(Reservation $r, string $legacy): void
+    {
+        $open = DB::table('pms_folios')->where('reservation_id', $r->id)->where('status', 'open')->where('balance', '<>', 0)->get(['folio_number', 'balance']);
+        if ($open->isNotEmpty()) {
+            $this->log($r, $legacy, 'folio', null, $open->map(fn ($f) => $f->folio_number.': '.number_format((float) $f->balance, 2, ',', '.'))->implode(' · '), 'flagged',
+                __('pms.migration.open_balance'));
+        }
     }
 
     /** @param list<array<string, mixed>> $records */

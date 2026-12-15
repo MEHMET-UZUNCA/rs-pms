@@ -14,7 +14,8 @@
         <button class="btn" data-hotkey="f3">{{ $t['run'] }} <span class="kbd">F3</span></button>
     </form>
     @if ($result['error'])<div class="flash flash-error m-3 mb-0" role="alert">{{ $t['source_error'] }}: {{ $result['error'] }}</div>@endif
-    <div class="grid grid-cols-2 md:grid-cols-6 gap-2 px-3 py-2 border-b border-line" data-recon-summary>
+    @if ($result['notice'] ?? null)<div class="flash border-line text-muted m-3 mb-0" role="status" data-recon-notice>{{ $result['notice'] }}</div>@endif
+    <div class="grid grid-cols-2 md:grid-cols-7 gap-2 px-3 py-2 border-b border-line" data-recon-summary>
         @foreach ($sections as $s)
             @php $sum = $result['summary'][$s]; @endphp
             <a href="{{ request()->fullUrlWithQuery(['bolum' => $s]) }}" @class(['border rounded p-2 hover:bg-brand-50', 'border-danger' => $sum['diff'] > 0, 'border-line' => ! $sum['diff']]) data-recon-section="{{ $s }}">

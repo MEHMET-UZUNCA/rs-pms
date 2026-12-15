@@ -78,9 +78,13 @@ class ReservationService
     }
 
     /** Tarih değişikliği: kalan gecelerin elle fiyatı korunur, yeni geceler fiyat kodundan hesaplanır. */
-    public function changeDates(Reservation $reservation, string $arrival, string $departure, ?int $userId = null): Reservation
+    /**
+     * @param  array<string, float>|null  $nightPrices  gece fiyatları (tarih → tutar, elle fiyat olarak): eski PMS eşitlemesi kaynağın gece
+     *                                                  tutarını verir, fiyat kodunun RS PMS'te tutarı olmasa da işlem yapılır (HATA-31)
+     */
+    public function changeDates(Reservation $reservation, string $arrival, string $departure, ?int $userId = null, ?array $nightPrices = null): Reservation
     {
-        return DB::transaction(function () use ($reservation, $arrival, $departure, $userId) {
+        return DB::transaction(function () use ($reservation, $arrival, $departure, $userId, $nightPrices) {
             $this->assertActive($reservation);
             $oldFrom = $reservation->arrival_date;
             $oldTo = $reservation->departure_date;
@@ -105,6 +109,9 @@ class ReservationService
                 if ($extra) {
                     $overrides += $extra;
                 }
+            }
+            if ($nightPrices) {
+                $overrides = $nightPrices + $overrides;
             }
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $overrides, $boards);
             if (isset($extra) && $extra !== []) {
@@ -391,8 +398,9 @@ class ReservationService
             $early = $oldDeparture->toDateString() > $today;   // erken çıkış: çıkış tarihi bugüne çekilir (asıl tarih original_departure_date'te)
             $reservation->update(['status' => 'checked_out', 'checked_out_at' => now(), 'checked_out_by' => $userId, 'check_out_business_date' => $today]
                 + ($early ? ['departure_date' => $today, 'nights' => max(0, (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($today)))] : []));
-            $reservation->folios()->where('status', 'open')->update(['status' => 'closed', 'closed_business_date' => $today, 'closed_by' => $userId,
-                'closed_source' => SyncContext::source()]);
+            // Eşitlemeyle çıkışta bakiyesi olan folyo açık kalır (eski PMS ana kaynak; mutabakatta işaretlenir — HATA-30)
+            $reservation->folios()->where('status', 'open')->when($sync, fn ($q) => $q->where('balance', 0))
+                ->update(['status' => 'closed', 'closed_business_date' => $today, 'closed_by' => $userId, 'closed_source' => SyncContext::source()]);
             $reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', $today)->update(['status' => 'cancelled']); // erken çıkış
             if ($reservation->room_id) {
                 $partner = $this->sharePartnerInRoom($reservation);

@@ -3,12 +3,13 @@
 namespace App\Console\Commands;
 
 use App\Domain\Migration\Center\LiveSyncService;
+use App\Domain\Migration\Center\MigrationSettings;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Paralel dönem canlı eşitlemesi (Geçiş Merkezi → Canlı durum eşitlemesi). Zamanlayıcı her dakika çağırır; modül açıksa ve aralık
- * dolduysa eski PMS'teki misafir hareketlerini RS PMS'e işler. --now: aralığı beklemeden. docs/18-gecis-merkezi.md §3.
+ * dolduysa eski PMS'teki misafir hareketlerini RS PMS'e işler. --now: aralığı beklemeden (kip ve modül kuralı yine geçerli). docs/18-gecis-merkezi.md §3.
  */
 class MigrationLiveSync extends Command
 {
@@ -20,7 +21,10 @@ class MigrationLiveSync extends Command
     {
         $failed = false;
         foreach (DB::table('pms_properties')->when($this->option('property'), fn ($q, $c) => $q->where('code', $c))->pluck('id') as $propertyId) {
-            $r = $this->option('now') ? $live->run((int) $propertyId) : $live->runDue((int) $propertyId);
+            // --now yalnız aralığı atlar: kip (veri aktarımı / paralel) ve modül açık olmalı; geçiş bittiyse ya da kapalıysa çalışmaz (HATA-32)
+            $r = $this->option('now')
+                ? (MigrationSettings::for((int) $propertyId)->active('live_sync') ? $live->run((int) $propertyId) : null)
+                : $live->runDue((int) $propertyId);
             if ($r === null) {
                 if ($this->output->isVerbose()) {
                     $this->line('Eşitleme kapalı ya da aralık dolmadı.');
@@ -28,7 +32,7 @@ class MigrationLiveSync extends Command
 
                 continue;
             }
-            $this->line(now()->format('Y-m-d H:i:s')." okunan {$r['read']}, işlenen {$r['applied']}, yeni {$r['imported']}, elle korunan {$r['kept_manual']}, hatalı {$r['failed']}"
+            $this->line(now()->format('Y-m-d H:i:s')." okunan {$r['read']}, işlenen {$r['applied']}, yeni {$r['imported']}, elle korunan {$r['kept_manual']}, elle sonrası işlenen ".($r['applied_after_manual'] ?? 0).", işaretlenen ".($r['flagged'] ?? 0).", hatalı {$r['failed']}"
                 .(isset($r['error']) ? ' — '.$r['error'] : ''));
             $failed = $failed || isset($r['error']);
         }

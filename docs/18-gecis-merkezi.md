@@ -50,7 +50,8 @@ ve son 10 dakikanın sayacı yer alır.
 | Canlı durum eşitlemesi | aralık (varsayılan 10 dk), gün ileri (varsayılan 3) | `migration.center` |
 | IFC8 log okuma | — (klasör Simphony ayarında) | Simphony arayüz kaydı (`is_active`) |
 | POS çeklerini folyoya yaz | — | Simphony arayüz kaydı (`log_post_to_folio`) |
-| Arayüz sessizliği: santral / TV / kapı kilidi | her biri ayrı | `migration.center` |
+| Arayüz sessizliği: santral / TV | her biri ayrı | `migration.center` |
+| Arayüz sessizliği: kapı kilidi | — ("arayüz yok": RS PMS kapı kilidine bağlı değil, anahtar gösterilmez) | — |
 | Misafir e-postaları sessiz | — | `migration.center` |
 | RS PMS'te gece kapanışı | — | `migration.center` |
 | Mutabakat raporu e-postası | alıcılar, saat | `migration.center` + Zamanlanmış görevler'de "Mutabakat" görevi |
@@ -64,7 +65,8 @@ MigrationSettings::for($propertyId)->silenced('pbx')
 Santral ve TV kuyruğu (`PbxService`), onay mektubu, cari ekstre e-postası ve gece kapanışı bu servise bakar.
 
 **Canlı durum eşitlemesi** (`pms:migration-live`). Zamanlayıcı her dakika çağırır; ayarlanan aralık dolunca çalışır. Ekrandan
-*Şimdi eşitle* ile de çalıştırılır.
+*Şimdi eşitle* ile de çalıştırılır. `--now` yalnız aralığı atlar: kip veri aktarımı ya da paralel dönem olmalı ve modül açık olmalı.
+Geçiş tamamlandıysa (`done`) ya da kip kapalıysa komut hiçbir tesiste eşitleme yapmaz.
 
 - **Ne okunur:** içerideki misafirler; gelişi ya da çıkışı dünden N gün sonrasına kadar olan rezervasyonlar; son 30 dakikada değişenler.
   Fidelio'da tarih sınırları sabit `SYSDATE` ile yazılır, indeks kullanılsın diye.
@@ -72,19 +74,37 @@ Santral ve TV kuyruğu (`PbxService`), onay mektubu, cari ekstre e-postası ve g
   turda yerine oturur.
 - **Durum geçişleri** RS PMS'in kendi işlemleriyle yapılır:
   - giriş (Fidelio'nun odasıyla), çıkış, oda değişimi, iptal (neden `SYNC`), no-show, girişin geri alınması;
-  - içerideki misafirde çıkış tarihi değişikliği.
-- **Eşitlemeyle çıkış:** ödeme istenmez, folyo bakiyesi kapatılmaz. Folyo `closed_source = fidelio_sync` işaretiyle kapanır, bakiye olduğu
-  gibi kalır.
-- **Yeni ve değişmiş rezervasyonlar:** kaynağın aktarım kurallarıyla yazılır; eksik profiller kimlikle getirilir. İçeridekiler ve personelin
-  dokunduğu rezervasyonlar bu yolla yeniden yazılmaz.
+  - içerideki misafirde çıkış tarihi değişikliği. Gece fiyatı kaynağınkidir (Fidelio `RATEMANUAL`, yoksa `RATECODEAMOUNT`) ve elle fiyat
+    olarak yazılır; RS PMS'te fiyat kodunun o güne tutarı olmasa da uzatma işlenir.
+- **Eşitlemeyle çıkış:** ödeme istenmez. Bakiyesiz folyo `closed_source = fidelio_sync` işaretiyle kapanır. Bakiyesi olan folyo **açık
+  kalır**; çıkış yine yapılır (eski PMS ana kaynak), değişiklik kaydına "mutabakat için işaretlendi" yazılır ve mutabakatta görünür.
+- **Güvenlik ağı:** eşitleme dolu bir odaya ikinci içerideki misafiri koymaz (paylaşım ortağı hariç). Giriş de yeni içerideki (walk-in)
+  aktarımı da "oda dolu: &lt;rezervasyon&gt;" hatasıyla durur ve mutabakatın *Eşitleme sorunları* bölümünde görünür.
+- **Yeni ve değişmiş rezervasyonlar:** kaynağın aktarım kurallarıyla yazılır; eksik profiller kimlikle getirilir. İçeridekiler bu yolla yeniden
+  yazılmaz; personelin elle değiştirdiği alanlar aktarımda RS PMS'teki değerle kalır (aşağıda).
 - **İşlemin kaynağı:** her işlem kaynağıyla yazılır.
   - Durum geçmişinde (`pms_reservation_status_logs.source`) ve oda değişiminde (`pms_reservation_room_moves.source`): `manual` ya da
     `fidelio_sync`.
   - Folyo kapanışında: `pms_folios.closed_source`.
-- **Personel yaptıysa RS PMS kazanır.** Personel bir rezervasyonda RS PMS'te elle giriş, çıkış, iptal ya da oda ataması / değişimi yaptıysa
-  eşitleme o alana dokunmaz. Fark değişiklik kaydına "korundu" olarak yazılır ve mutabakatta görünür.
+- **Personel yaptıysa RS PMS kazanır — alan düzeyinde.** Her alan grubu kendi elle kaydıyla korunur; korunmayan alanlar kaynaktan gelmeye
+  devam eder. Örnek: personel odayı değiştirdiyse yalnız oda korunur, tarih / kişi / fiyat Fidelio'dan gelir.
+
+  | Alan | Elle sayılan | Nereden okunur |
+  |---|---|---|
+  | Durum | giriş, çıkış, iptal, no-show, geri alma | `pms_reservation_status_logs.source = manual` |
+  | Oda | atama / değişim | `room_assigned_by`, `pms_reservation_room_moves.source = manual` |
+  | Tarihler | geliş / çıkış tarihi | değişiklik kaydı (`pms_audit_logs`, `source = manual`) |
+  | Kişi sayısı | yetişkin, çocuk, çocuk bantları | değişiklik kaydı |
+  | Fiyat | fiyat kodu, elle fiyat, para birimi | değişiklik kaydı |
+
+  Tarihler korunursa geceler RS PMS'teki gibi kalır (gece fiyatları da). Değişiklik kaydında `source` sütunu öncesinden kalan satırlar,
+  bir kullanıcı yaptıysa elle sayılır. Fark değişiklik kaydına "korundu" olarak yazılır.
+- **Elle yapılan durum yalnız o geçişi korur.** Kaynak yaşam döngüsünde ilerideyse (rezerve → içeride → çıkış / iptal / no-show) kaynağın yeni
+  olayı uygulanır ve "elle yapılandan sonra işlendi" (`applied_after_manual`) yazılır. Örnekler: RS PMS'te deneme girişi yapılmış, Fidelio
+  misafiri çıkarmış / iptal etmiş / no-show yapmış; RS PMS'te rezerve, Fidelio'da iptal. RS PMS ilerideyse (ör. Fidelio hâlâ rezerve) elle
+  yapılan korunur. İçeride → iptal / no-show için giriş önce geri alınır.
 - **Değişiklik kaydı** (`pms_migration_changes`; ekran *Geçiş Merkezi → Değişiklik kaydı*): zaman, rezervasyon, alan, eski → yeni,
-  sonuç (işlendi / korundu / hata), kaynak.
+  sonuç (işlendi / elle yapılandan sonra işlendi / korundu / işaretlendi / hata), kaynak.
 
 ## 4. Ön koşullar
 
@@ -109,6 +129,11 @@ düzeltilmez.
 | POS çekleri | oda başına: IFC8'de kabul edilen çek ↔ RS PMS folyo kaydı ↔ eski PMS kaydı. Folyoya yazılmamış çek, farklı tutar |
 | Oda geliri | RS PMS gece kapanışı ↔ eski PMS (Fidelio DC 100). RS PMS'te kapanış yapılmadıysa bilgi satırı |
 | Elle işlemler (deneme) | personelin RS PMS'te yaptığı giriş / çıkış / iptal. Eski PMS ile tutarlıysa ✓ başarılı |
+| Eşitleme sorunları | o gün eşitlemenin işleyemediği (ör. "oda dolu") ya da işaretlediği (açık bakiyeyle çıkış) kayıtlar; tekrarlar bir kez |
+
+Fidelio'nun canlı penceresi dün–bugündür. Daha eski bir gün seçilirse içerideki misafir, gelişler / çıkışlar, bakiye ve elle işlemler
+karşılaştırılmaz; "Geçmiş gün karşılaştırılamaz (Fidelio canlı penceresi dün–bugün)" uyarısı çıkar. POS, oda geliri ve eşitleme sorunları
+tarihe göre okunduğundan her gün için çalışır.
 
 Mutabakat raporu e-postası açılırsa her gün verilen saatte bir önceki günün mutabakatı gönderilir. Görev **Zamanlanmış görevler**'de
 "Mutabakat" adıyla görünür. Rapor **Raporlar** listesinde de vardır.
@@ -123,7 +148,8 @@ Varsayılan adımlar:
 4. Mutabakat temiz.
 5. Simphony #101 arayüzünü RS PMS'e çevir (docs/04 §4.1).
 6. Paralel dönemi kapat.
-7. Arayüzler canlı.
+7. Arayüzler canlı (santral, TV). Adım işaretlenince yanında her etkin santral / TV arayüzü için *Dolu odaları yeniden gönder* düğmesi
+   çıkar: paralel dönemde susturulan giriş / ad / yetki bilgileri arayüze bir kez daha gönderilir.
 
 Liste şablondan tesisin kendi listesine kopyalanır; tesis adım ekleyip silebilir. İşaretlenen adımda kimin, ne zaman işaretlediği görünür.
 

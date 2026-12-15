@@ -2,6 +2,21 @@
 
 ## Geliştirme
 
+- **Paralel dönem düzeltmeleri** (testçi uçtan uca senaryosu; docs/18 §3, §5, §6):
+  - **HATA-32:** `pms:migration-live --now` geçiş tamamlandıktan (`done`) ya da kip kapalıyken de Fidelio'dan eşitliyordu. `--now` artık yalnız
+    aralığı atlar; kip ve modül kuralı geçerli.
+  - **HATA-30:** "elle yapılan kazanır" bütün gelecek olayları susturuyordu: RS PMS'te deneme girişi yapılan misafiri Fidelio çıkarınca oda RS
+    PMS'te dolu kalıyor, sıradaki Fidelio misafiri giremiyordu. Elle yapılan yalnız o geçişi korur; Fidelio yaşam döngüsünde ilerideyse (çıkış /
+    iptal / no-show) olay uygulanır ve "elle yapılandan sonra işlendi" yazılır. Güvenlik ağı: eşitleme dolu odaya ikinci içerideki misafiri
+    koymaz ("oda dolu: <rez>", mutabakatta). Bakiyeli folyo eşitlemeyle çıkışta açık kalır ve işaretlenir.
+  - **HATA-31:** içerideki misafirin Fidelio'daki uzatması, RS PMS'te fiyat kodunun tutarı yoksa hata veriyordu. Gece fiyatı Fidelio'nunki
+    (RATEMANUAL / RATECODEAMOUNT) elle fiyat olarak yazılır.
+  - **HATA-33:** mutabakat dünden eski günde canlı pencere dışını "fark" gösteriyordu. Artık "Geçmiş gün karşılaştırılamaz (Fidelio canlı
+    penceresi dün–bugün)"; yeni *Eşitleme sorunları* bölümü.
+  - **SORU-8 (alan düzeyi):** elle değişiklik alan grubu başına korunur (durum, oda, tarihler, kişi sayısı, fiyat). Odası elle değişen gelecek
+    rezervasyonun tarih / kişi / fiyatı Fidelio'dan gelmeye devam eder. Değişiklik kaydına işlem kaynağı (`source`) eklendi.
+  - Kontrol listesinde "Arayüzler canlı" işaretlenince santral / TV için *Dolu odaları yeniden gönder*; kapı kilidi sessizlik anahtarı
+    kaldırıldı ("arayüz yok"). (M.U)
 - **Rezervasyon kuralları** (testçi bulguları; tek servis `BookingRules`, Fidelio eşitlemesi ve aktarım muaf):
   - **HATA-26:** opsiyondan garantiliye geçiş, iptalden geri alma ve Room Rack'te uzatma dolu güne kontrolsüz overbooking yapıyordu. Kapasite
     denetimi servise taşındı; her yol aynı sınırı ve aynı "yine de kaydet" yetkisini (reservations.overbooking) kullanır. Uzatmada yalnız yeni

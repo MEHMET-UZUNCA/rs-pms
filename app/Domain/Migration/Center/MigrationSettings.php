@@ -30,6 +30,9 @@ class MigrationSettings
     /** Sessiz tutulabilen kanallar: santral, TV, kapı kilidi, misafire e-posta */
     public const CHANNELS = ['pbx', 'tv', 'lock', 'email'];
 
+    /** RS PMS'te henüz arayüzü olmayan kanallar (kapı kilidi): ekranda "arayüz yok" yazar, anahtar gösterilmez. */
+    public const NO_INTERFACE = ['lock'];
+
     /** Merkezde saklanan modüller ve varsayılanları (aktarım, IFC8 ve folyoya yazma kaynağın kendi kaydında). */
     public const MODULES = [
         'live_sync' => ['enabled' => true, 'every_minutes' => 10, 'days_ahead' => 3],

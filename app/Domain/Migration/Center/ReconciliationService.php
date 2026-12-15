@@ -16,16 +16,20 @@ use Throwable;
  *  pos        POS kayıtları: IFC8'de kabul edilen çek ↔ RS PMS folyo kaydı ↔ eski PMS kaydı (oda başına)
  *  revenue    oda geliri: RS PMS ↔ eski PMS (Fidelio DC 100)
  *  manual     personelin RS PMS'te elle yaptığı giriş / çıkış / iptal (deneme): eski PMS'le tutarlıysa başarılı
+ *  sync       canlı eşitlemenin o gün işleyemediği (ör. "oda dolu") ya da işaretlediği (açık bakiyeyle çıkış) kayıtlar
+ *
+ * Eski PMS'in canlı penceresi dün–bugündür (içerideki misafir, gelişler / çıkışlar, bakiye): daha eski bir gün için bu bölümler
+ * karşılaştırılmaz, uyarı verilir (HATA-33). POS, oda geliri ve eşitleme sorunları tarihe göre okunduğundan her gün çalışır.
  */
 class ReconciliationService
 {
-    public const SECTIONS = ['in_house', 'movements', 'balances', 'pos', 'revenue', 'manual'];
+    public const SECTIONS = ['in_house', 'movements', 'balances', 'pos', 'revenue', 'manual', 'sync'];
 
     /** @var list<array{section: string, kind: string, ref: string, detail: string}> */
     private array $lines = [];
 
     /**
-     * @return array{date: string, summary: array<string, array{ok: int, diff: int}>, lines: list<array<string, string>>, error: ?string}
+     * @return array{date: string, summary: array<string, array{ok: int, diff: int}>, lines: list<array<string, string>>, error: ?string, notice: ?string}
      */
     public function run(int $propertyId, string $date): array
     {
@@ -35,9 +39,17 @@ class ReconciliationService
         $adapter = SourceRegistry::pms($settings->pmsSource());
         $error = null;
         $records = [];
+        // Canlı pencere dün–bugün: daha eski günün içerideki / hareket / bakiye durumu kaynaktan okunamaz
+        $live = $date >= now()->subDay()->toDateString();
+        $notice = $live ? null : __('pms.recon.past_day');
         try {
+            if (! $live) {
+                throw new \LogicException('past');
+            }
             $days = max(1, (int) CarbonImmutable::parse(now()->toDateString())->diffInDays(CarbonImmutable::parse($date), false) + 1);
             $records = collect($adapter->liveReservations($propertyId, $days))->keyBy('id')->all();
+        } catch (\LogicException) {
+            // geçmiş gün: canlı bölümler atlanır
         } catch (Throwable $e) {
             $error = Str::limit($e->getMessage(), 300, '');
         }
@@ -48,7 +60,7 @@ class ReconciliationService
             ->get(['r.id', 'r.legacy_id', 'r.legacy_system', 'r.status', 'r.arrival_date', 'r.departure_date', 'rm.number as room', 'p.display_name']);
         $label = fn ($r) => trim(($r->room ? $r->room.' ' : '').($r->display_name ?? '').($r->legacy_id ? ' #'.$r->legacy_id : ''));
 
-        if (! $error) {
+        if (! $error && $live) {
             // içerideki misafirler
             $rsInHouse = $rs->where('status', 'in_house')->keyBy(fn ($r) => $r->legacy_system === $legacy && $r->legacy_id ? preg_replace('/-\d+$/', '', $r->legacy_id) : 'rs:'.$r->id);
             $srcInHouse = collect($records)->where('status', 'in_house');
@@ -166,6 +178,9 @@ class ReconciliationService
             ->get(['r.id', 'r.legacy_id', 'r.legacy_system', 'r.status', 'l.to_status', 'rm.number as room', 'p.display_name']);
         foreach ($manual as $m) {
             $rec = $records[preg_replace('/-\d+$/', '', (string) $m->legacy_id)] ?? null;
+            if (! $live) {
+                continue;
+            }
             if ($error || ! $rec) {
                 $this->line('manual', 'info', $label($m), __('pms.recon.manual_unknown', ['status' => __('pms.res.statuses.'.$m->to_status)]));
             } elseif ($rec['status'] === $m->to_status && ($m->to_status !== 'in_house' || (string) $rec['room'] === (string) $m->room)) {
@@ -176,6 +191,19 @@ class ReconciliationService
             }
         }
 
+        // Eşitleme sorunları: o gün işlenemeyen (ör. dolu oda) ya da işaretlenen (açık bakiyeyle çıkış) kayıtlar — tekrarlar bir kez
+        $issues = DB::table('pms_migration_changes as c')->leftJoin('pms_reservations as r', 'r.id', '=', 'c.reservation_id')
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_profiles as p', 'p.id', '=', 'r.profile_id')
+            ->where('c.property_id', $propertyId)->whereIn('c.result', ['failed', 'flagged'])
+            ->whereBetween('c.created_at', [$date.' 00:00:00', $date.' 23:59:59'])->orderBy('c.id')
+            ->get(['c.legacy_id', 'c.field', 'c.result', 'c.new_value', 'c.note', 'rm.number as room', 'p.display_name']);
+        foreach ($issues->unique(fn ($c) => $c->legacy_id.'|'.$c->field.'|'.$c->result.'|'.$c->note) as $c) {
+            $ref = trim(($c->room ? $c->room.' ' : '').($c->display_name ?? '').($c->legacy_id ? ' #'.$c->legacy_id : ''));
+            $field = __('pms.migration.fields.'.$c->field);
+            $this->line('sync', 'diff', $ref ?: '—', (is_string($field) && ! str_starts_with($field, 'pms.') ? $field : $c->field).': '
+                .trim(($c->note ?? '').($c->result === 'flagged' && $c->new_value ? ' ('.$c->new_value.')' : '')));
+        }
+
         foreach ($this->lines as $l) {
             if ($l['kind'] === 'diff') {
                 $summary[$l['section']]['diff']++;
@@ -184,7 +212,7 @@ class ReconciliationService
             }
         }
 
-        return ['date' => $date, 'summary' => $summary, 'lines' => $this->lines, 'error' => $error];
+        return ['date' => $date, 'summary' => $summary, 'lines' => $this->lines, 'error' => $error, 'notice' => $notice];
     }
 
     private function line(string $section, string $kind, string $ref, string $detail): void

@@ -276,13 +276,13 @@ class FidelioSyncService
      * @param  list<array<string, mixed>>  $rows
      * @return array{0: array<string, mixed>, 1: array<string, mixed>} sonuç ve ayrıntı
      */
-    public function importRows(int $propertyId, array $rows, string $label, ?int $userId, ?string $cutoff = null): array
+    public function importRows(int $propertyId, array $rows, string $label, ?int $userId, ?string $cutoff = null, array $keep = []): array
     {
         $source = $this->source($propertyId);
         $settings = $this->settings($propertyId);
         $cutoff ??= $this->cutoff($propertyId, $source);
         $details = ['profiles_fetched' => $this->fetchMissingProfiles($propertyId, $source, $rows, ['PROFILE_ID', 'COMPANYNAME_ID', 'AGENTNAME_ID'], $label, $userId)];
-        $stats = $this->importer->importFrom('reservations', $propertyId, $rows, $label, ['from' => $cutoff, 'with_cancelled' => (bool) $settings['with_cancelled']], $userId);
+        $stats = $this->importer->importFrom('reservations', $propertyId, $rows, $label, ['from' => $cutoff, 'with_cancelled' => (bool) $settings['with_cancelled'], 'keep' => $keep ?: null], $userId);
         $details['nights'] = $stats['nights'] ?? 0;
 
         $ids = array_values(array_unique(array_filter(array_map(fn ($r) => trim((string) ($r['RESERVATION_ID'] ?? '')), $rows))));

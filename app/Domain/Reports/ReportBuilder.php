@@ -619,6 +619,9 @@ class ReportBuilder
         $r = app(ReconciliationService::class)->run($this->property->id, $this->f['from']->toDateString());
         $rows = collect($r['lines'])->map(fn ($l) => ['recon_section' => __('pms.recon.sections.'.$l['section']), 'recon_mark' => ['diff' => '✗', 'ok' => '✓', 'info' => 'i'][$l['kind']],
             'recon_ref' => $l['ref'], 'recon_detail' => $l['detail']]);
+        if ($r['notice'] ?? null) {
+            $rows->prepend(['recon_section' => __('pms.recon.title'), 'recon_mark' => 'i', 'recon_ref' => '', 'recon_detail' => $r['notice']]);
+        }
         if ($r['error']) {
             $rows->prepend(['recon_section' => __('pms.recon.source_error'), 'recon_mark' => '✗', 'recon_ref' => '', 'recon_detail' => $r['error']]);
         }

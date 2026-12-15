@@ -144,14 +144,18 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
     public function import(int $propertyId, array $records, ?int $userId): array
     {
         $rows = [];
+        $keep = [];   // alan düzeyi koruma: personelin RS PMS'te elle değiştirdiği gruplar (dates, room, pax, rate)
         foreach ($records as $r) {
             array_push($rows, ...$r['raw']);
+            if (! empty($r['keep'])) {
+                $keep[(string) $r['id']] = $r['keep'];
+            }
         }
 
         if (! $rows) {
             return [];
         }
-        [$stats] = $this->sync->importRows($propertyId, $rows, 'live:'.now()->format('Y-m-d H:i'), $userId);
+        [$stats] = $this->sync->importRows($propertyId, $rows, 'live:'.now()->format('Y-m-d H:i'), $userId, null, $keep);
         $errors = DB::table('pms_legacy_import_errors')->where('batch_id', $stats['batch_id'] ?? 0)->pluck('error', 'legacy_id')->all();
 
         return $stats + ['errors' => $errors];

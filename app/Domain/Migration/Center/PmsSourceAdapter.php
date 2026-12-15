@@ -43,7 +43,8 @@ interface PmsSourceAdapter
     /**
      * Yeni / değişmiş rezervasyonları kaynağın aktarım kurallarıyla yazar (eksik profiller getirilir).
      *
-     * @param  list<array<string, mixed>>  $records  liveReservations() kayıtları
+     * @param  list<array<string, mixed>>  $records  liveReservations() kayıtları; isteğe bağlı 'keep' => [dates|room|pax|rate]: RS PMS'te
+     *                                              elle değiştirilmiş, üzerine yazılmayacak alan grupları (docs/18 §3)
      * @return array<string, mixed> aktarım sonucu
      */
     public function import(int $propertyId, array $records, ?int $userId): array;

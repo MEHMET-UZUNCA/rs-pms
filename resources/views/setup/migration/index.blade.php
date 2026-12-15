@@ -70,8 +70,14 @@
                 {!! $row('post_to_folio') !!}</tr>
             @foreach (\App\Domain\Migration\Center\MigrationSettings::CHANNELS as $ch)
                 <tr data-module="silence_{{ $ch }}"><td>{{ $m['mod']['silence_'.$ch] }}</td>
+                    @if (in_array($ch, \App\Domain\Migration\Center\MigrationSettings::NO_INTERFACE, true))
+                        {{-- RS PMS'te bu kanalın arayüzü yok: gönderilecek bir şey olmadığından anahtar yok --}}
+                        <td><input type="hidden" name="silence[{{ $ch }}]" value="0"><input type="checkbox" disabled aria-label="{{ $m['no_interface'] }}"></td>
+                        <td class="text-[12px] text-muted">{{ $m['no_interface'] }}</td>
+                    @else
                     <td><input type="hidden" name="silence[{{ $ch }}]" value="0"><input type="checkbox" name="silence[{{ $ch }}]" value="1" @checked($settings->enabled('silence_'.$ch))></td>
                     <td class="text-[12px]">{{ $m['silence_help'][$ch] }}</td>
+                    @endif
                     {!! $row('silence_'.$ch) !!}</tr>
             @endforeach
             <tr data-module="night_audit"><td>{{ $m['mod']['night_audit'] }}</td>
@@ -118,7 +124,14 @@
                     <tr @class(['is-inactive' => $step->done_at]) data-step="{{ $step->step_key ?? $step->id }}">
                         <td class="w-8"><form method="POST" action="{{ route('setup.migration.toggle', $step->id) }}">@csrf
                             <button class="btn !h-7 !px-2" title="{{ $step->done_at ? $m['undo'] : $m['mark_done'] }}">{{ $step->done_at ? '✓' : '○' }}</button></form></td>
-                        <td>{{ $step->title ?: ($m['steps'][$step->step_key] ?? $step->step_key) }}</td>
+                        <td>{{ $step->title ?: ($m['steps'][$step->step_key] ?? $step->step_key) }}
+                            @if ($step->step_key === 'interfaces_live' && $step->done_at && $interfaces->isNotEmpty() && Gate::allows('permission', 'setup.interfaces'))
+                                <div class="flex flex-wrap items-center gap-2 mt-1 text-[12px]" data-interfaces-resync><span class="text-muted">{{ $m['resync_help'] }}</span>
+                                    @foreach ($interfaces as $if)
+                                        <form method="POST" action="{{ route('setup.pbx.resync', $if->id) }}">@csrf<button class="btn !h-7">{{ $m['resync'] }}: {{ $if->name ?: strtoupper($if->kind) }}</button></form>
+                                    @endforeach
+                                </div>
+                            @endif</td>
                         <td class="text-[12px] text-muted whitespace-nowrap">@if ($step->done_at){{ $dt($step->done_at) }} · {{ $step->username }}@endif</td>
                         <td class="w-8">@if (! $step->step_key)<form method="POST" action="{{ route('setup.migration.step.delete', $step->id) }}" data-confirm="{{ __('pms.common.delete') }}?">@csrf @method('DELETE')<button class="btn !h-7 !px-2" title="{{ __('pms.common.delete') }}">×</button></form>@endif</td>
                     </tr>

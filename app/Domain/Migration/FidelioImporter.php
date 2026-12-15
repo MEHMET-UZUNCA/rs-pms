@@ -79,6 +79,21 @@ class FidelioImporter
 
     private ?int $userId = null;
 
+    /**
+     * Paralel dönem alan düzeyi koruma (docs/18 §3, SORU-8): personelin RS PMS'te elle değiştirdiği alan grubu eşitlemede korunur.
+     * Grup → rezervasyon başlığındaki alanlar.
+     */
+    public const KEEP = [
+        'dates' => ['arrival_date', 'departure_date', 'original_departure_date', 'nights', 'is_day_use', 'total_room_amount', 'total_package_amount', 'is_rate_overridden'],
+        'room' => ['room_id'],
+        'pax' => ['adults', 'children', 'free_children', 'child_band_1', 'child_band_2', 'child_band_3', 'child_other'],
+        'rate' => ['rate_code_id', 'currency_code', 'is_rate_overridden', 'total_room_amount', 'total_package_amount', 'is_complimentary', 'is_house_use'],
+    ];
+
+    /** Gece satırında fiyat grubunun alanları. */
+    private const KEEP_NIGHT_RATE = ['rate_code_id', 'package_id', 'amount', 'net_amount', 'package_amount', 'package_included_amount', 'manual_amount', 'is_overridden',
+        'currency_code', 'exchange_rate', 'foreign_amount', 'is_complimentary', 'is_house_use', 'charge_room_type_id'];
+
     public function __construct(
         private readonly NumberSequenceService $numbers,
         private readonly AvailabilityService $availability,
@@ -618,7 +633,16 @@ class FidelioImporter
             if ($i > 0) {
                 $values['room_id'] = null;   // ek odalara oda RS PMS'te atanır
             }
-            if (isset($existing[$key])) {
+            $nights = array_map(fn ($night) => array_merge($night, ['room_id' => $i === 0 ? $night['room_id'] : null, 'legacy_id' => $i === 0 ? $night['legacy_id'] : null]), $nightRows);
+            $keep = isset($existing[$key]) ? array_values(array_intersect((array) ($this->options['keep'][$legacy] ?? []), array_keys(self::KEEP))) : [];
+            if (isset($existing[$key]) && $keep) {
+                $id = (int) $existing[$key];
+                [$values, $nights] = $this->keepManual($id, $values, $nights, $keep);
+                DB::table('pms_reservations')->where('id', $id)->update($values);
+                if ($nights !== null) {
+                    DB::table('pms_reservation_nights')->where('reservation_id', $id)->delete();
+                }
+            } elseif (isset($existing[$key])) {
                 $id = (int) $existing[$key];
                 DB::table('pms_reservations')->where('id', $id)->update($values);
                 DB::table('pms_reservation_nights')->where('reservation_id', $id)->delete();
@@ -630,9 +654,9 @@ class FidelioImporter
                 DB::table('pms_reservation_status_logs')->insert(['reservation_id' => $id, 'from_status' => null, 'to_status' => $status,
                     'business_date' => $this->property->current_business_date->toDateString(), 'user_id' => $this->userId, 'created_at' => now()]);
             }
-            foreach ($nightRows as $night) {
+            foreach ($nights ?? [] as $night) {
                 DB::table('pms_reservation_nights')->insert(array_merge($night, ['reservation_id' => $id, 'property_id' => $this->propertyId,
-                    'room_id' => $i === 0 ? $night['room_id'] : null, 'legacy_id' => $i === 0 ? $night['legacy_id'] : null, 'created_at' => now(), 'updated_at' => now()]));
+                    'created_at' => now(), 'updated_at' => now()]));
             }
             if ($status === 'in_house') {
                 if ($values['room_id']) {
@@ -644,8 +668,78 @@ class FidelioImporter
         }
         $this->reservations[$legacy] = $ids;
         $to = $dayUse ? $arrival : CarbonImmutable::parse($departure)->subDay()->toDateString();
+        if (isset($this->options['keep'][$legacy])) {   // korunan tarihler müsaitlik aralığına girsin
+            $range = DB::table('pms_reservations')->whereIn('id', $ids)->selectRaw('MIN(arrival_date) AS a, MAX(departure_date) AS d')->first();
+            $arrival = min($arrival, substr((string) $range->a, 0, 10));
+            $to = max($to, CarbonImmutable::parse(substr((string) $range->d, 0, 10))->subDay()->toDateString());
+        }
 
         return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to)];
+    }
+
+    /**
+     * Korunan alan gruplarını RS PMS'teki değerlerle bırakır. Tarihler korunuyorsa gece satırlarına dokunulmaz (null döner);
+     * yoksa kaynağın geceleri korunan oda / kişi / fiyat alanları RS PMS'teki geceden (yoksa başlıktan) alınarak yazılır.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  list<array<string, mixed>>  $nights
+     * @param  list<string>  $keep
+     * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>|null}
+     */
+    private function keepManual(int $id, array $values, array $nights, array $keep): array
+    {
+        $current = (array) DB::table('pms_reservations')->where('id', $id)->first();
+        foreach ($keep as $group) {
+            foreach (self::KEEP[$group] as $column) {
+                unset($values[$column]);
+            }
+        }
+        $old = DB::table('pms_reservation_nights')->where('reservation_id', $id)->get()->keyBy(fn ($n) => substr((string) $n->stay_date, 0, 10));
+        if (in_array('dates', $keep, true)) {
+            // Geceler RS PMS'te kalır; korunmayan oda / kişi sayısı gecelere de yansır
+            $nightValues = [];
+            if (! in_array('room', $keep, true) && array_key_exists('room_id', $values)) {
+                DB::table('pms_reservation_nights')->where('reservation_id', $id)->where('stay_date', '>=', $this->property->current_business_date->toDateString())
+                    ->update(['room_id' => $values['room_id']]);
+            }
+            if (! in_array('pax', $keep, true)) {
+                $nightValues = array_intersect_key($values, array_flip(self::KEEP['pax']));
+            }
+            if ($nightValues) {
+                DB::table('pms_reservation_nights')->where('reservation_id', $id)->where('status', 'expected')->update($nightValues);
+            }
+
+            return [$values, null];
+        }
+        foreach ($nights as &$night) {
+            $was = $old[$night['stay_date']] ?? null;
+            if (in_array('room', $keep, true)) {
+                $night['room_id'] = $current['room_id'];
+            }
+            if (in_array('pax', $keep, true)) {
+                foreach (self::KEEP['pax'] as $column) {   // personelin girdiği kişi sayısı bütün gecelere
+                    $night[$column] = $current[$column];
+                }
+            }
+            if (in_array('rate', $keep, true)) {
+                if ($was) {
+                    foreach (self::KEEP_NIGHT_RATE as $column) {
+                        $night[$column] = $was->{$column};
+                    }
+                } else {   // yeni gece: kaynağın tutarı, RS PMS'teki fiyat kodu
+                    $night['rate_code_id'] = $current['rate_code_id'];
+                    $night['package_id'] = $this->ratePackage((int) $current['rate_code_id']);
+                }
+            }
+        }
+        unset($night);
+        if (in_array('rate', $keep, true)) {
+            $values['total_room_amount'] = round(collect($nights)->sum('amount'), 2);
+            $values['total_package_amount'] = round(collect($nights)->sum('package_amount'), 2);
+            $values['is_rate_overridden'] = collect($nights)->contains(fn ($n) => (bool) $n['is_overridden']);
+        }
+
+        return [$values, $nights];
     }
 
     private function defaultReservationType(bool $tentative): int
