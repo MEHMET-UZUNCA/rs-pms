@@ -8,7 +8,7 @@
         <form method="POST" action="{{ route('invoices.credit', $invoice->id) }}" style="display:inline" data-credit-bill onsubmit="return confirm(@js(__('pms.invoice.credit_confirm')))">@csrf<button type="submit">{{ __('pms.invoice.credit') }}</button></form>
     @endif
 @endsection
-@section('doc-title')<b>{{ mb_strtoupper($docTitle) }}</b>{{ __('pms.invoice.no') }} {{ $invoice->invoice_number }}<br>{{ \Illuminate\Support\Carbon::parse($invoice->business_date)->format('d.m.Y') }}@if ($invoice->status === 'cancelled')<br><b style="color:#b91c1c">{{ __('pms.invoice.cancelled') }}</b>@endif @endsection
+@section('doc-title')<b>{{ \App\Support\Text::upper($docTitle) }}</b>{{ __('pms.invoice.no') }} {{ $invoice->invoice_number }}<br>{{ \Illuminate\Support\Carbon::parse($invoice->business_date)->format('d.m.Y') }}@if ($invoice->status === 'cancelled')<br><b style="color:#b91c1c">{{ __('pms.invoice.cancelled') }}</b>@endif @endsection
 @section('content')
 <dl class="meta">
     <div><dt>{{ __('pms.invoice.bill_to') }}</dt><dd>{{ $invoice->bill_to_name }}</dd></div>

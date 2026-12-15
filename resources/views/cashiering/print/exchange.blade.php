@@ -2,7 +2,7 @@
 @php $m = fn ($x, $d = 2) => number_format((float) $x, $d, ',', '.'); @endphp
 @section('title', __('pms.cash.receipt'))
 @section('back', route('cashier.index'))
-@section('doc-title')<b>{{ mb_strtoupper(__('pms.cash.receipt')) }}</b>{{ $x->document_no }}<br>{{ \Illuminate\Support\Carbon::parse($x->created_at)->format('d.m.Y H:i') }}@endsection
+@section('doc-title')<b>{{ \App\Support\Text::upper(__('pms.cash.receipt')) }}</b>{{ $x->document_no }}<br>{{ \Illuminate\Support\Carbon::parse($x->created_at)->format('d.m.Y H:i') }}@endsection
 @section('content')
 <dl class="meta">
     <div><dt>{{ __('pms.common.business_date') }}</dt><dd>{{ \Illuminate\Support\Carbon::parse($x->business_date)->format('d.m.Y') }}</dd></div>

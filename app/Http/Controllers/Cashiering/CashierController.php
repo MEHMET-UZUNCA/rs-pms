@@ -37,8 +37,8 @@ class CashierController extends Controller
         return view('cashiering.cashier', [
             'shift' => $shift, 'totals' => $shift ? $this->cashiers->totals($shift) : collect(), 'charges' => $shift ? $this->cashiers->charges($shift) : collect(),
             'movements' => $shift ? $cash->movements($shift) : ['exchanges' => collect(), 'transfers' => collect()],
-            'incoming' => $shift ? DB::table('pms_cash_transfers as t')->join('pms_cashier_shifts as s', 's.id', '=', 't.from_shift_id')->join('pms_cashiers as c', 'c.id', '=', 's.cashier_id')
-                ->where('t.to_shift_id', $shift->id)->where('t.status', 'requested')->orderBy('t.id')->get(['t.*', 'c.number', 'c.name']) : collect(),
+            'incoming' => $shift ? $cash->pendingFor($shift) : collect(),
+            'outstanding' => $cash->outstanding($p->id, $shift, Gate::allows('permission', 'cashiering.shifts')),
             'openShifts' => DB::table('pms_cashier_shifts as s')->join('pms_cashiers as c', 'c.id', '=', 's.cashier_id')->where('s.property_id', $p->id)->where('s.status', 'open')
                 ->when($shift, fn ($q) => $q->where('s.id', '<>', $shift->id))->orderBy('c.number')->get(['s.id', 'c.number', 'c.name']),
             'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('sort')->orderBy('code')->pluck('code'),

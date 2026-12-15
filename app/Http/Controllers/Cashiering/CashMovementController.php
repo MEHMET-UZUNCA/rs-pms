@@ -80,7 +80,14 @@ class CashMovementController extends Controller
 
     public function cancel(Request $request, int $transfer): RedirectResponse
     {
-        return $this->act(fn ($shift) => $this->cash->cancel($transfer, $shift), $request, __('pms.cash.cancelled'));
+        $shift = $this->cashiers->openShift(app(Property::class)->id, $request->user());
+        try {
+            $this->cash->cancel($transfer, $shift, \Illuminate\Support\Facades\Gate::allows('permission', 'cashiering.shifts'));
+        } catch (PostingException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('cashier.index')->with('status', __('pms.cash.cancelled'));
     }
 
     private function act(\Closure $do, Request $request, string $ok): RedirectResponse

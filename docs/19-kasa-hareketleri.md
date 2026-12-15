@@ -28,5 +28,9 @@ Yetki `cashiering.cash_transfer`.
 | Başka kasiyere devir | Gönderenin vardiyasından hemen düşer. Alan kasiyer **Teslim al** deyince onun vardiyasına girer |
 
 - Devir yalnız açık vardiyası olan kasiyere yapılabilir.
-- Teslim alınmamış devri gönderen iptal edebilir; tutar kasasına geri döner. Teslim alınmış devir iptal edilmez.
+- Devir alıcının **o an açık vardiyasına** girer (hangi vardiyasına gönderilmiş olursa olsun).
+- Teslim alınmamış devir varken alıcı vardiyasını **kapatamaz**: "Teslim alınmamış N kasa devri var".
+- Teslim alınmamış devri gönderen (ya da bütün vardiyaları gören amir, yetki `cashiering.shifts`) **geri alır**. Gönderenin vardiyası açıksa
+  devir iptal olur; kapanmışsa "gönderene iade" olur ve tutar gönderenin şu an açık vardiyasına girer — açık vardiyası yoksa yeni vardiyasında
+  **Teslim al** ile alır (o zamana kadar vardiyasını kapatamaz). Kapanmış vardiyanın raporu değişmez. Teslim alınmış devir geri alınmaz.
 - Kasa kapanış raporunda vardiyanın bozdurmaları ve devirleri ayrıca listelenir.

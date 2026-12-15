@@ -2,7 +2,7 @@
 @php $m = fn ($x) => number_format((float) $x, 2, ',', '.'); @endphp
 @section('title', __('pms.invoice.folio').' '.$folio->folio_number)
 @section('back', $back)
-@section('doc-title')<b>{{ mb_strtoupper(__('pms.invoice.folio')) }}</b>{{ __('pms.invoice.info_copy') }}<br>{{ __('pms.invoice.no') }} {{ $folio->folio_number }}@if ($folio->reservation_id) · {{ __('pms.billing.window', ['n' => $folio->window]) }}@endif @endsection
+@section('doc-title')<b>{{ \App\Support\Text::upper(__('pms.invoice.folio')) }}</b>{{ __('pms.invoice.info_copy') }}<br>{{ __('pms.invoice.no') }} {{ $folio->folio_number }}@if ($folio->reservation_id) · {{ __('pms.billing.window', ['n' => $folio->window]) }}@endif @endsection
 @section('content')
 <dl class="meta">
     <div><dt>{{ __('pms.invoice.guest') }}</dt><dd>{{ $billTo['name'] }}</dd></div>

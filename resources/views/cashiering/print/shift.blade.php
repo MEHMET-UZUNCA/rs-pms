@@ -2,7 +2,7 @@
 @php $m = fn ($x) => number_format((float) $x, 2, ',', '.'); @endphp
 @section('title', __('pms.cashier.report'))
 @section('back', route('cashier.index'))
-@section('doc-title')<b>{{ mb_strtoupper(__('pms.cashier.report')) }}</b>#{{ $cashier->number }} {{ $cashier->name }}<br>{{ \Illuminate\Support\Carbon::parse($shift->business_date)->format('d.m.Y') }} · {{ __('pms.cashier.statuses.'.$shift->status) }}@endsection
+@section('doc-title')<b>{{ \App\Support\Text::upper(__('pms.cashier.report')) }}</b>#{{ $cashier->number }} {{ $cashier->name }}<br>{{ \Illuminate\Support\Carbon::parse($shift->business_date)->format('d.m.Y') }} · {{ __('pms.cashier.statuses.'.$shift->status) }}@endsection
 @section('content')
 <dl class="meta">
     <div><dt>{{ __('pms.cashier.opened') }}</dt><dd>{{ \Illuminate\Support\Carbon::parse($shift->opened_at)->format('d.m.Y H:i') }}</dd></div>

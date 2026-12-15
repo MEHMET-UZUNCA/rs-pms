@@ -65,7 +65,7 @@ class CashMovementService
         $fee = round($gross * $pct / 100, 2);
 
         return ['rate' => $rate, 'gross' => $gross, 'fee' => $fee, 'local' => $direction === 'buy' ? round($gross - $fee, 2) : round($gross + $fee, 2),
-            'fee_pct' => $pct, 'max' => isset($row->max_exchange_amount) ? (float) $row->max_exchange_amount : null];
+            'fee_pct' => $pct];
     }
 
     /** @param array{profile_id?: ?int, folio_id?: ?int, guest?: ?string} $who */
@@ -80,9 +80,6 @@ class CashMovementService
             throw new PostingException(__('pms.cash.err_no_code', ['currency' => $currency]));
         }
         $q = $this->quote((int) $shift->property_id, $currency, $foreignAmount, $direction);
-        if ($q['max'] !== null && $foreignAmount > $q['max']) {
-            throw new PostingException(__('pms.cash.err_max', ['max' => number_format($q['max'], 2, ',', '.'), 'currency' => $currency]));
-        }
 
         return DB::transaction(function () use ($shift, $currency, $foreignAmount, $direction, $who, $userId, $q) {
             $id = DB::table('pms_currency_exchanges')->insertGetId([
@@ -128,30 +125,74 @@ class CashMovementService
         ]);
     }
 
-    /** Alıcı kasiyer devri / avansı teslim alır: tutar onun açık vardiyasına girer. */
+    /**
+     * Alıcı kasiyer devri teslim alır: tutar o an AÇIK vardiyasına girer (devir hangi vardiyasına gönderilmiş olursa olsun — HATA-22).
+     * İade edilmiş ama gönderenin açık vardiyası yokken bekleyen devir de aynı yolla gönderenin yeni vardiyasına alınır.
+     */
     public function receive(int $transferId, object $shift, int $userId): void
     {
         $this->assertOpen($shift);
         DB::transaction(function () use ($transferId, $shift, $userId) {
             $t = DB::table('pms_cash_transfers')->where('id', $transferId)->lockForUpdate()->first();
-            if (! $t || $t->status !== 'requested' || (int) $t->to_shift_id !== (int) $shift->id) {
-                throw new PostingException(__('pms.cash.err_receive'));
+            $cashierOf = fn ($shiftId) => (int) DB::table('pms_cashier_shifts')->where('id', $shiftId)->value('cashier_id');
+            if ($t && $t->status === 'requested' && $cashierOf($t->to_shift_id) === (int) $shift->cashier_id && (int) $t->from_shift_id !== (int) $shift->id) {
+                DB::table('pms_cash_transfers')->where('id', $transferId)->update(['to_shift_id' => $shift->id, 'status' => 'received', 'received_by' => $userId,
+                    'received_at' => now(), 'updated_at' => now()]);
+
+                return;
             }
-            DB::table('pms_cash_transfers')->where('id', $transferId)->update(['status' => 'received', 'received_by' => $userId, 'received_at' => now(), 'updated_at' => now()]);
+            if ($t && $t->status === 'returned' && ! $t->return_shift_id && $cashierOf($t->from_shift_id) === (int) $shift->cashier_id) {
+                DB::table('pms_cash_transfers')->where('id', $transferId)->update(['return_shift_id' => $shift->id, 'received_by' => $userId,
+                    'received_at' => now(), 'updated_at' => now()]);
+
+                return;
+            }
+            throw new PostingException(__('pms.cash.err_receive'));
         });
     }
 
-    /** Teslim alınmamış devri gönderen iptal eder (para kasasına geri döner). */
-    public function cancel(int $transferId, object $shift): void
+    /**
+     * Teslim alınmamış devri gönderen (ya da amir) geri alır. Gönderenin vardiyası açıksa devir iptal olur (para hiç çıkmamış sayılır);
+     * kapanmışsa "iade" olur: para gönderenin şu an açık vardiyasına girer, açık vardiyası yoksa açınca teslim alır.
+     */
+    public function cancel(int $transferId, ?object $shift, bool $supervisor = false): void
     {
-        DB::transaction(function () use ($transferId, $shift) {
+        DB::transaction(function () use ($transferId, $shift, $supervisor) {
             $t = DB::table('pms_cash_transfers')->where('id', $transferId)->lockForUpdate()->first();
-            $own = $t && (int) $t->from_shift_id === (int) $shift->id;
-            if (! $own || $t->status !== 'requested' || $shift->status !== 'open') {
+            $from = $t?->from_shift_id ? DB::table('pms_cashier_shifts')->where('id', $t->from_shift_id)->first() : null;
+            $own = $from && $shift && (int) $from->cashier_id === (int) $shift->cashier_id;
+            if (! $t || ! $from || $t->status !== 'requested' || (! $own && ! $supervisor)) {
                 throw new PostingException(__('pms.cash.err_cancel'));
             }
-            DB::table('pms_cash_transfers')->where('id', $transferId)->update(['status' => 'cancelled', 'updated_at' => now()]);
+            if ($from->status === 'open') {
+                DB::table('pms_cash_transfers')->where('id', $transferId)->update(['status' => 'cancelled', 'updated_at' => now()]);
+
+                return;
+            }
+            $back = DB::table('pms_cashier_shifts')->where('cashier_id', $from->cashier_id)->where('status', 'open')->orderByDesc('id')->value('id');
+            DB::table('pms_cash_transfers')->where('id', $transferId)->update(['status' => 'returned', 'return_shift_id' => $back,
+                'received_at' => $back ? now() : null, 'updated_at' => now()]);
         });
+    }
+
+    /** Kasiyerin bekleyen devirleri: teslim alacakları ve iadesini bekledikleri (kapanış bunlar varken yapılmaz). */
+    public function pendingFor(object $shift): Collection
+    {
+        return DB::table('pms_cash_transfers as t')->join('pms_cashier_shifts as fs', 'fs.id', '=', 't.from_shift_id')->join('pms_cashiers as c', 'c.id', '=', 'fs.cashier_id')
+            ->leftJoin('pms_cashier_shifts as ts', 'ts.id', '=', 't.to_shift_id')
+            ->where(fn ($q) => $q->where(fn ($w) => $w->where('t.status', 'requested')->where('ts.cashier_id', $shift->cashier_id))
+                ->orWhere(fn ($w) => $w->where('t.status', 'returned')->whereNull('t.return_shift_id')->where('fs.cashier_id', $shift->cashier_id)))
+            ->orderBy('t.id')->get(['t.*', 'c.number', 'c.name']);
+    }
+
+    /** Gönderilmiş, teslim alınmamış devirler (önceki vardiyalardan; amir için bütün kasiyerler) — geri alınabilir. */
+    public function outstanding(int $propertyId, ?object $shift, bool $supervisor): Collection
+    {
+        return DB::table('pms_cash_transfers as t')->join('pms_cashier_shifts as fs', 'fs.id', '=', 't.from_shift_id')->join('pms_cashiers as fc', 'fc.id', '=', 'fs.cashier_id')
+            ->leftJoin('pms_cashier_shifts as ts', 'ts.id', '=', 't.to_shift_id')->leftJoin('pms_cashiers as tc', 'tc.id', '=', 'ts.cashier_id')
+            ->where('t.property_id', $propertyId)->where('t.status', 'requested')
+            ->when(! $supervisor, fn ($q) => $q->where('fs.cashier_id', $shift?->cashier_id ?? 0)->where('t.from_shift_id', '<>', $shift?->id ?? 0))
+            ->orderBy('t.id')->get(['t.*', 'fc.number as from_number', 'fc.name as from_name', 'tc.number as to_number', 'tc.name as to_name']);
     }
 
     /**
@@ -184,6 +225,9 @@ class CashMovementService
         foreach (DB::table('pms_cash_transfers')->where('to_shift_id', $shift->id)->where('status', 'received')->get() as $t) {
             $add($t->currency_code, (float) $t->amount, round((float) $t->amount * $rate($t->currency_code), 2));
         }
+        foreach (DB::table('pms_cash_transfers')->where('return_shift_id', $shift->id)->where('status', 'returned')->get() as $t) {   // iade: gönderene geri
+            $add($t->currency_code, (float) $t->amount, round((float) $t->amount * $rate($t->currency_code), 2));
+        }
 
         return $rows;
     }
@@ -197,7 +241,7 @@ class CashMovementService
             'transfers' => DB::table('pms_cash_transfers as t')
                 ->leftJoin('pms_cashier_shifts as fs', 'fs.id', '=', 't.from_shift_id')->leftJoin('pms_cashiers as fc', 'fc.id', '=', 'fs.cashier_id')
                 ->leftJoin('pms_cashier_shifts as ts', 'ts.id', '=', 't.to_shift_id')->leftJoin('pms_cashiers as tc', 'tc.id', '=', 'ts.cashier_id')
-                ->where(fn ($q) => $q->where('t.from_shift_id', $shift->id)->orWhere('t.to_shift_id', $shift->id))->orderBy('t.id')
+                ->where(fn ($q) => $q->where('t.from_shift_id', $shift->id)->orWhere('t.to_shift_id', $shift->id)->orWhere('t.return_shift_id', $shift->id))->orderBy('t.id')
                 ->get(['t.*', 'fc.number as from_number', 'fc.name as from_name', 'tc.number as to_number', 'tc.name as to_name']),
         ];
     }

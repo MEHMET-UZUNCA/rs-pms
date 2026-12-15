@@ -97,8 +97,15 @@
             @if ($incoming->isNotEmpty())
             <div class="lg:col-span-2" data-incoming-transfers><b>{{ __('pms.cash.incoming') }}</b>
                 <table class="grid-table mt-1"><tbody>@foreach ($incoming as $t)
-                    <tr><td>#{{ $t->number }} {{ $t->name }}</td><td class="text-right tabular-nums">{{ $m($t->amount) }} {{ $t->currency_code }}</td><td>{{ $t->note }}</td>
+                    <tr><td>#{{ $t->number }} {{ $t->name }}@if ($t->status === 'returned') · {{ __('pms.cash.status.returned') }}@endif</td><td class="text-right tabular-nums">{{ $m($t->amount) }} {{ $t->currency_code }}</td><td>{{ $t->note }}</td>
                         <td class="text-right"><form method="POST" action="{{ route('cashier.transfer.receive', $t->id) }}">@csrf<button class="btn btn-primary">{{ __('pms.cash.receive') }}</button></form></td></tr>
+                @endforeach</tbody></table></div>
+            @endif
+            @if ($outstanding->isNotEmpty())
+            <div class="lg:col-span-2" data-outstanding-transfers><b>{{ __('pms.cash.outstanding') }}</b>
+                <table class="grid-table mt-1"><tbody>@foreach ($outstanding as $t)
+                    <tr><td>#{{ $t->from_number }} {{ $t->from_name }} → #{{ $t->to_number }} {{ $t->to_name }}</td><td class="text-right tabular-nums">{{ $m($t->amount) }} {{ $t->currency_code }}</td><td>{{ $t->note }}</td>
+                        <td class="text-right"><form method="POST" action="{{ route('cashier.transfer.cancel', $t->id) }}">@csrf<button class="btn">{{ __('pms.cash.take_back') }}</button></form></td></tr>
                 @endforeach</tbody></table></div>
             @endif
             <div class="lg:col-span-2"><b>{{ __('pms.cash.movements') }}</b>
@@ -109,7 +116,7 @@
                             <td class="text-right tabular-nums">+{{ $m($x->foreign_amount) }} {{ $x->currency_code }}</td><td class="text-right tabular-nums">−{{ $m($x->local_amount) }} {{ $base }}</td><td></td></tr>
                     @endforeach
                     @foreach ($movements['transfers'] as $t)
-                        @php $out = $shift && (int) $t->from_shift_id === (int) $shift->id; @endphp
+                        @php $out = $shift && (int) $t->from_shift_id === (int) $shift->id && (int) $t->return_shift_id !== (int) $shift->id; @endphp
                         <tr><td>{{ __('pms.cash.kinds.'.$t->kind) }} @if ($t->kind === 'transfer'){{ $out ? '→ #'.$t->to_number.' '.$t->to_name : '← #'.$t->from_number.' '.$t->from_name }}@endif · {{ __('pms.cash.status.'.$t->status) }}</td>
                             <td class="text-right tabular-nums">{{ $out ? '−' : '+' }}{{ $m($t->amount) }} {{ $t->currency_code }}</td><td>{{ $t->note }}</td>
                             <td class="text-right">@if ($out && $t->status === 'requested')<form method="POST" action="{{ route('cashier.transfer.cancel', $t->id) }}">@csrf<button class="btn">{{ __('pms.cash.cancel') }}</button></form>@endif</td></tr>

@@ -93,6 +93,12 @@ class ReportController extends Controller
      *
      * @param  array{columns: list<array{0: string, 1: string}>, rows: list<array<string, mixed>>, totals: ?array<string, mixed>}  $result
      */
+    /** CSV / formül enjeksiyonu (OWASP): = + - @ sekme ya da CR ile başlayan METİN hücre Excel'de formül olmasın diye ' ile başlar (HATA-25). */
+    public static function safeCell(string $value): string
+    {
+        return preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
+    }
+
     public static function csvText(array $result): string
     {
         $out = fopen('php://temp', 'w+');
@@ -104,7 +110,11 @@ class ReportController extends Controller
                 $v = $row[$c[0]] ?? '';
                 $type = $c[1] === 'row' ? ($row['type'] ?? 'money') : $c[1];
 
-                return is_float($v) || (is_int($v) && in_array($type, ['money', 'pct'], true)) ? number_format((float) $v, $type === 'pct' ? 1 : 2, ',', '') : (string) $v;
+                if (is_float($v) || (is_int($v) && in_array($type, ['money', 'pct'], true))) {
+                    return number_format((float) $v, $type === 'pct' ? 1 : 2, ',', '');
+                }
+
+                return is_string($v) ? self::safeCell($v) : (string) $v;
             }, $cols), ';', '"', '');
         }
         rewind($out);

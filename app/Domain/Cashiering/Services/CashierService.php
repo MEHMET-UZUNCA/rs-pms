@@ -114,6 +114,11 @@ class CashierService
         if ($shift->status !== 'open') {
             throw new PostingException(__('pms.err.shift_closed'));
         }
+        // Teslim alınmamış devir varken vardiya kapanmaz: para hiçbir kasada görünmezdi (HATA-22)
+        $pending = app(CashMovementService::class)->pendingFor($shift)->count();
+        if ($pending) {
+            throw new PostingException(__('pms.cash.err_pending_close', ['count' => $pending]));
+        }
         DB::transaction(function () use ($shift, $counted, $notes, $userId) {
             foreach ($this->totals($shift) as $t) {
                 $raw = $counted[$t->transaction_code_id.'|'.$t->currency_code] ?? null;

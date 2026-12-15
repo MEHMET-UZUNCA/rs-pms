@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Kasa devri düzeltmeleri** (testçi bulguları):
+  - **HATA-22:** alıcı teslim almadan vardiyasını kapatınca devir hiçbir kasada görünmüyordu. Artık teslim alınmamış devir varken vardiya
+    kapanmaz; devir alıcının o an açık vardiyasına girer; gönderen ya da amir, gönderenin vardiyası kapanmış olsa da geri alabilir (tutar
+    gönderenin açık vardiyasına iade edilir). Ekranda "Gönderilmiş, teslim alınmamış" listesi (docs/19).
+  - **HATA-23:** var olmayan "en çok bozdurma tutarı" denetimi kaldırıldı (SORU-3 cevabına göre geri gelebilir).
+  - **HATA-24:** yazdırma başlıkları Türkçe büyük harfle ("DÖVİZ", "İ").
+  - **HATA-25 (güvenlik):** rapor CSV'sinde (ekrandan ve e-postayla giden) =, +, -, @ ile başlayan metin hücreleri ' ile başlar; Excel formül
+    olarak çalıştırmaz. Sayılar değişmez. (M.U)
 - **Kat hizmetleri ve rapor düzeltmeleri** (testçi bulguları):
   - **HATA-15:** ileri tarihli OOO / OOS başlangıç ya da bitiş gününe gelince oda durumu değişmiyordu (Room Rack, kat hizmetleri yanlış).
     Gece kapanışı yeni güne geçince bütün odaların hizmet durumunu arıza dönemine göre günceller.
