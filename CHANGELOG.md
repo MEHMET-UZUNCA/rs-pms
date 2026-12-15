@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düzeltme (HATA-14): profil birleştirmede geçmiş kaybı.** Bir tabloda tek çakışma olunca düşen profilin o tablodaki bütün satırları
+  siliniyordu (ör. iki profil aynı rezervasyonda eşlik eden misafirse düşen profilin diğer konaklamaları kayboluyordu). Artık yalnız
+  kalan profilde aynı anahtarla zaten olan satır silinir, gerisi taşınır (eşlik eden misafir, komisyon, üyelik, bağlantılar). Kalan ↔ düşen
+  bağlantısı silinir (kendine bağlantı olmaz). Konaklama istatistikleri toplanır (ilk / son konaklama genişler). (M.U)
 - **Blok düzeltmeleri** (testçi bulguları; Suite8 davranışı esas):
   - **HATA-11 (kritik):** opsiyon (cutoff) tarihi geçmiş blok varken gece kapanışı "toImmutable() on string" ile duruyordu; opsiyon tarihli
     bloğun düzenleme ekranı da açılmıyordu. Blok `cutoff_date`, `rooming_list_due`, `deposit_due_date`; rezervasyon `room_assigned_at`,

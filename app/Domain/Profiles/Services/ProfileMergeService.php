@@ -4,7 +4,6 @@ namespace App\Domain\Profiles\Services;
 
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -111,17 +110,21 @@ class ProfileMergeService
                 ->update(['profile_id' => $keep->id]);
 
             // Diğer bütün bağlantılar: pms_profiles'a işaret eden yabancı anahtarlar
+            // Kalan profilde aynı kayıt zaten varsa (aynı rezervasyonda iki kişi, aynı üyelik) yalnız o yineleyen satır silinir, gerisi taşınır
+            // (HATA-14: önceden tablodaki bütün satırlar siliniyordu). İstatistikler toplanır.
             foreach ($this->references() as [$table, $column]) {
-                try {
-                    $n = DB::transaction(fn () => DB::table($table)->where($column, $drop->id)->update([$column => $keep->id]));
-                } catch (UniqueConstraintViolationException) {
-                    // Kalan profilde aynı kayıt zaten var (ör. istatistik, üyelik): yineleyen satırlar silinir
-                    $n = DB::table($table)->where($column, $drop->id)->delete();
+                if ($table === 'pms_profile_stats') {
+                    $n = $this->mergeStats($keep->id, $drop->id);
+                } else {
+                    $this->dropDuplicates($table, $column, $keep->id, $drop->id);
+                    $n = DB::table($table)->where($column, $drop->id)->update([$column => $keep->id]);
                 }
                 if ($n) {
                     $moved[$table.'.'.$column] = $n;
                 }
             }
+            // keep ↔ drop bağlantısı keep → keep olmaz
+            DB::table('pms_profile_relations')->where('profile_id', $keep->id)->whereColumn('profile_id', 'related_profile_id')->delete();
             DB::table('pms_profile_communications')->where('profile_id', $drop->id)->delete();
             DB::table('pms_profile_identities')->where('profile_id', $drop->id)->delete();
 
@@ -130,6 +133,57 @@ class ProfileMergeService
 
             return array_filter($moved);
         });
+    }
+
+    /** Düşen profilin, kalan profilde benzersiz anahtarın geri kalanı aynı olan satırlarını siler (yalnız çakışanlar). */
+    private function dropDuplicates(string $table, string $column, int $keepId, int $dropId): void
+    {
+        foreach (Schema::getIndexes($table) as $index) {
+            if (! ($index['unique'] ?? false) || ! in_array($column, $index['columns'], true)) {
+                continue;
+            }
+            $others = array_values(array_diff($index['columns'], [$column]));
+            if (! $others) {
+                if (DB::table($table)->where($column, $keepId)->exists()) {
+                    DB::table($table)->where($column, $dropId)->delete();
+                }
+
+                continue;
+            }
+            foreach (DB::table($table)->where($column, $dropId)->get($others) as $row) {
+                $key = array_combine($others, array_map(fn ($c) => $row->{$c}, $others));
+                $match = fn ($q) => collect($key)->each(fn ($v, $c) => $v === null ? $q->whereNull($c) : $q->where($c, $v));
+                if (DB::table($table)->where($column, $keepId)->where($match)->exists()) {
+                    DB::table($table)->where($column, $dropId)->where($match)->delete();
+                }
+            }
+        }
+    }
+
+    /** Konaklama istatistikleri: kalan profile eklenir (ilk / son konaklama genişler), düşen profilin satırı silinir. */
+    private function mergeStats(int $keepId, int $dropId): int
+    {
+        $drop = DB::table('pms_profile_stats')->where('profile_id', $dropId)->first();
+        if (! $drop) {
+            return 0;
+        }
+        $keep = DB::table('pms_profile_stats')->where('profile_id', $keepId)->first();
+        if (! $keep) {
+            return DB::table('pms_profile_stats')->where('profile_id', $dropId)->update(['profile_id' => $keepId]);
+        }
+        $min = fn ($a, $b) => $a && $b ? min($a, $b) : ($a ?: $b);
+        $max = fn ($a, $b) => $a && $b ? max($a, $b) : ($a ?: $b);
+        $sum = [];
+        foreach (['stays', 'nights', 'room_revenue', 'other_revenue', 'total_revenue', 'cancellations', 'no_shows'] as $c) {
+            $sum[$c] = $keep->{$c} + $drop->{$c};
+        }
+        DB::table('pms_profile_stats')->where('profile_id', $keepId)->update($sum + [
+            'first_stay_date' => $min($keep->first_stay_date, $drop->first_stay_date), 'last_stay_date' => $max($keep->last_stay_date, $drop->last_stay_date),
+            'updated_at' => now(),
+        ]);
+        DB::table('pms_profile_stats')->where('profile_id', $dropId)->delete();
+
+        return 1;
     }
 
     /** @return list<array{0: string, 1: string}> pms_profiles'a işaret eden (tablo, kolon) çiftleri */
