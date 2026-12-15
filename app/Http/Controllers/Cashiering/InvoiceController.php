@@ -8,9 +8,11 @@ use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Models\Reservation;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** Folyo yazdırma (bilgi amaçlı döküm) ve fatura kesme / yazdırma. */
@@ -60,8 +62,11 @@ class InvoiceController extends Controller
         $row = DB::table('pms_invoices')->where('id', $invoice)->first();
         abort_unless($row, 404);
         $this->own($row->property_id);
+        // Suite8: Credit Bill neden ister (SORU-9)
+        $data = $request->validate(['reason_code_id' => ['required', 'integer', Rule::exists('pms_reason_codes', 'id')
+            ->where('property_id', $row->property_id)->where('category', 'credit_bill')->where('is_active', true)]], [], ['reason_code_id' => __('pms.invoice.credit_reason')]);
         try {
-            $id = $this->invoices->credit($row->id, $request->user()->id);
+            $id = $this->invoices->credit($row->id, $request->user()->id, (int) $data['reason_code_id']);
         } catch (PostingException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -74,7 +79,6 @@ class InvoiceController extends Controller
         $row = DB::table('pms_invoices')->where('id', $invoice)->first();
         abort_unless($row, 404);
         $this->own($row->property_id);
-        DB::table('pms_invoices')->where('id', $row->id)->increment('print_count');
         $folio = Folio::query()->findOrFail($row->folio_id);
 
         return view('cashiering.print.invoice', [
@@ -84,7 +88,21 @@ class InvoiceController extends Controller
             'issuer' => DB::table('pms_users')->where('id', $row->issued_by)->value('username'), 'back' => $this->back($folio),
             'original' => $row->credit_note_for_id ? DB::table('pms_invoices')->where('id', $row->credit_note_for_id)->first(['id', 'invoice_number', 'business_date']) : null,
             'creditNote' => DB::table('pms_invoices')->where('credit_note_for_id', $row->id)->first(['id', 'invoice_number']),
+            'creditReasons' => DB::table('pms_reason_codes')->where('property_id', $row->property_id)->where('category', 'credit_bill')->where('is_active', true)
+                ->orderBy('code')->get(['id', 'code', 'name']),
+            'cancelReason' => $row->cancel_reason_code_id ? DB::table('pms_reason_codes')->where('id', $row->cancel_reason_code_id)->value('name') : null,
         ]);
+    }
+
+    /** Yazdırma sayacı: yalnız tarayıcıda gerçekten yazdırılınca artar (sayfayı açmak saymaz — HATA-34). */
+    public function printed(int $invoice): JsonResponse
+    {
+        $row = DB::table('pms_invoices')->where('id', $invoice)->first(['id', 'property_id']);
+        abort_unless($row, 404);
+        $this->own($row->property_id);
+        DB::table('pms_invoices')->where('id', $row->id)->increment('print_count');
+
+        return response()->json(['print_count' => (int) DB::table('pms_invoices')->where('id', $row->id)->value('print_count')]);
     }
 
     private function back(Folio $folio): string

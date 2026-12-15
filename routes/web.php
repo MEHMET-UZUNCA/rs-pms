@@ -461,6 +461,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{folio}/fatura', [InvoiceController::class, 'issue'])->whereNumber('folio')->middleware('permission:cashiering.post')->name('invoice');
     });
     Route::post('/fatura/{invoice}/iade', [InvoiceController::class, 'credit'])->whereNumber('invoice')->middleware('permission:cashiering.credit_bill')->name('invoices.credit');
+    Route::post('/fatura/{invoice}/yazdirildi', [InvoiceController::class, 'printed'])->whereNumber('invoice')->middleware('permission:cashiering.billing')->name('invoices.printed');
     Route::get('/fatura/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->middleware('permission:cashiering.billing')->name('invoices.show');
 
     // Cashiering → Close Cashier

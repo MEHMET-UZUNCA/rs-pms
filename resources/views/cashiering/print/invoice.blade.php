@@ -5,8 +5,18 @@
 @section('back', $back)
 @section('actions')
     @if ($invoice->type === 'invoice' && $invoice->status === 'issued' && Gate::allows('permission', 'cashiering.credit_bill'))
-        <form method="POST" action="{{ route('invoices.credit', $invoice->id) }}" style="display:inline" data-credit-bill onsubmit="return confirm(@js(__('pms.invoice.credit_confirm')))">@csrf<button type="submit">{{ __('pms.invoice.credit') }}</button></form>
+        <form method="POST" action="{{ route('invoices.credit', $invoice->id) }}" style="display:inline" data-credit-bill onsubmit="return confirm(@js(__('pms.invoice.credit_confirm')))">@csrf
+            <select name="reason_code_id" required aria-label="{{ __('pms.invoice.credit_reason') }}" data-credit-reason>
+                <option value="">{{ __('pms.invoice.credit_reason') }}…</option>
+                @foreach ($creditReasons as $reason)<option value="{{ $reason->id }}">{{ $reason->code }} — {{ $reason->name }}</option>@endforeach
+            </select>
+            <button type="submit">{{ __('pms.invoice.credit') }}</button></form>
     @endif
+    {{-- Yazdırma sayacı yalnız gerçek yazdırmada artar (HATA-34) --}}
+    <script>
+        window.addEventListener('afterprint', () => fetch(@js(route('invoices.printed', $invoice->id)), {method: 'POST', credentials: 'same-origin',
+            headers: {'X-CSRF-TOKEN': @js(csrf_token()), 'Accept': 'application/json'}}));
+    </script>
 @endsection
 @section('doc-title')<b>{{ \App\Support\Text::upper($docTitle) }}</b>{{ __('pms.invoice.no') }} {{ $invoice->invoice_number }}<br>{{ \Illuminate\Support\Carbon::parse($invoice->business_date)->format('d.m.Y') }}@if ($invoice->status === 'cancelled')<br><b style="color:#b91c1c">{{ __('pms.invoice.cancelled') }}</b>@endif @endsection
 @section('content')
@@ -22,6 +32,7 @@
     <div><dt>{{ __('pms.invoice.folio') }}</dt><dd>{{ $folio->folio_number }}</dd></div>
     @if ($original)<div data-credit-for><dt>{{ __('pms.invoice.credit_for') }}</dt><dd>{{ $original->invoice_number }} · {{ \Illuminate\Support\Carbon::parse($original->business_date)->format('d.m.Y') }}</dd></div>@endif
     @if ($creditNote)<div data-credited-by><dt>{{ __('pms.invoice.credited_by') }}</dt><dd><a href="{{ route('invoices.show', $creditNote->id) }}">{{ $creditNote->invoice_number }}</a></dd></div>@endif
+    @if ($creditNote && $cancelReason)<div data-credit-reason-shown><dt>{{ __('pms.invoice.credit_reason') }}</dt><dd>{{ $cancelReason }}</dd></div>@endif
 </dl>
 @if (session('status'))<p role="status">{{ session('status') }}</p>@endif
 @if (session('error'))<p role="alert" style="color:#b91c1c">{{ session('error') }}</p>@endif

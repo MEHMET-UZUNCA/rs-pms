@@ -867,7 +867,11 @@ Kurallar (Suite8):
 - **Credit Bill (fatura iptali):** yetki `cashiering.credit_bill` (SUP, IT1, FOM, AUD, ACC); fatura ekranındaki düğme. İade faturası
   (`type = credit_note`) kendi serisinden numara alır (`credit_note`, ön ek "IF"), satırları orijinalin eksisidir, `credit_note_for_id` orijinali
   gösterir; orijinal "iptal" olur, kayıtları serbest kalır (düzeltilebilir, aktarılabilir, yeniden faturalanabilir). Cari hesaba (A/R)
-  aktarılmış fatura önce oradan geri alınmalıdır.
+  aktarılmış fatura önce oradan geri alınmalıdır. **Neden zorunludur** (SORU-9): onay penceresinde `credit_bill` kategorisinden neden seçilir
+  (ERR hatalı fatura, BILL fatura bilgisi değişti, DISP misafir itirazı, SPLIT hesap bölünecek, OTHER diğer; Ayarlar → Neden kodları).
+  Orijinalin `cancel_reason_code_id` alanına yazılır, iptal edilen faturada görünür.
+- **Yazdırma sayacı** (`print_count`): yalnız tarayıcıda gerçekten yazdırılınca artar (`POST /fatura/{id}/yazdirildi`, `afterprint`); faturayı
+  ekranda açmak ya da iade sonrası yönlendirme saymaz (HATA-34).
 - **Henüz yok:** e-fatura / e-arşiv iptali ve iade faturasının Logo'ya aktarımı (Logo tarafı hazır değil); iade faturası yalnız PMS'te kesilir.
 
 ### pms_cashiers / pms_cashier_shifts / pms_cashier_shift_totals — Kasa

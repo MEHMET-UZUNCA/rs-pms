@@ -455,7 +455,7 @@ Müller, Anna
         'hint' => 'Available = rooms − out of order − sold − remaining in definite blocks. Click a number for a new reservation.',
     ],
     'invoice' => [
-        'credit_note' => 'Credit note', 'credit' => 'Credit Bill', 'credit_confirm' => 'Cancel this invoice with a credit note? Its postings can then be corrected and invoiced again.', 'credited' => 'Invoice :no cancelled with a credit note.', 'credit_for' => 'Cancels invoice', 'credited_by' => 'Cancelled by credit note', 'err_credit_status' => 'Only an issued invoice can be cancelled.', 'err_credit_ar' => 'This invoice is in accounts receivable; take it back from A/R first.',
+        'credit_note' => 'Credit note', 'credit' => 'Credit Bill', 'credit_reason' => 'Reason', 'credit_reason_label' => 'Reason: :reason', 'credit_confirm' => 'Cancel this invoice with a credit note? Its postings can then be corrected and invoiced again.', 'credited' => 'Invoice :no cancelled with a credit note.', 'credit_for' => 'Cancels invoice', 'credited_by' => 'Cancelled by credit note', 'err_credit_status' => 'Only an issued invoice can be cancelled.', 'err_credit_ar' => 'This invoice is in accounts receivable; take it back from A/R first.',
         'reason_payee' => 'the folio is paid by :name', 'reason_city_ledger' => 'the folio is settled to city ledger (:code)',
         'logo_only' => 'Account customer: :reason. Invoices of account customers are issued in Logo.', 'force' => 'Issue the invoice in PMS anyway',
         'title' => 'Invoice', 'folio' => 'Folio', 'no' => 'No.', 'info_copy' => 'Information copy', 'guest' => 'Guest', 'charges' => 'Charges', 'payments' => 'Payments',

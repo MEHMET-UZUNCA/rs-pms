@@ -42,6 +42,8 @@ class ModuleDefaultsSeeder extends Seeder
     {
         $this->permission('setup.migration', 'Geçiş Merkezi (eski PMS, paralel dönem)', 'setup', ['SUP', 'IT1']);
         $this->permission('migration.reconcile', 'Eski PMS ile mutabakat', 'setup', ['SUP', 'IT1', 'FOM', 'ACC', 'AUD', 'GMH']);
+        // Credit Bill (iade faturası) nedenleri — Suite8'de neden zorunlu (SORU-9)
+        $this->codes('credit_bill', [['ERR', 'Hatalı fatura / Wrong invoice'], ['BILL', 'Fatura bilgisi değişti / Bill-to changed'], ['DISP', 'Misafir itirazı / Guest dispute'], ['SPLIT', 'Hesap bölünecek / Bill split'], ['OTHER', 'Diğer / Other']]);
         $this->codes('cancellation', [['SYNC', 'Cancelled in legacy PMS / Eski PMS\'te iptal']]);
     }
 

@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Credit Bill nedeni (SORU-9, koordinatör kararı):** iade faturası artık neden kodu ister (Suite8 uygulaması, denetim). Yeni `credit_bill`
+  kategorisi ve TR/EN neden kodları; neden iptal edilen faturada görünür. **HATA-34:** fatura sayfasını her açış yazdırma sayısını
+  artırıyordu; sayaç yalnız gerçek yazdırmada artar. (M.U)
 - **Paralel dönem düzeltmeleri** (testçi uçtan uca senaryosu; docs/18 §3, §5, §6):
   - **HATA-32:** `pms:migration-live --now` geçiş tamamlandıktan (`done`) ya da kip kapalıyken de Fidelio'dan eşitliyordu. `--now` artık yalnız
     aralığı atlar; kip ve modül kuralı geçerli.

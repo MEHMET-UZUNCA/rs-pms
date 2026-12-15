@@ -45,22 +45,28 @@ class CreditBillTest extends DomainTestCase
 
         // Yetki: ön büro kasiyeri iptal edemez, düğme görünmez
         $this->actingAs($foa)->get("/fatura/{$invoice->id}")->assertOk()->assertDontSee('data-credit-bill', false);
-        $this->actingAs($foa)->post("/fatura/{$invoice->id}/iade")->assertForbidden();
+        $this->actingAs($foa)->post("/fatura/{$invoice->id}/iade", ['reason_code_id' => $this->reason()])->assertForbidden();
 
         // Credit Bill
         $this->actingAs($fom)->get("/fatura/{$invoice->id}")->assertSee('data-credit-bill', false);
-        $this->actingAs($fom)->post("/fatura/{$invoice->id}/iade")->assertRedirect()->assertSessionHas('status', 'Invoice 000001 cancelled with a credit note.');
+        // Neden zorunlu (SORU-9): nedensiz ya da başka kategoriden neden reddedilir
+        $this->actingAs($fom)->post("/fatura/{$invoice->id}/iade")->assertSessionHasErrors('reason_code_id');
+        $other = DB::table('pms_reason_codes')->insertGetId(['property_id' => $this->property, 'category' => 'cancellation', 'code' => 'XX', 'name' => 'X', 'is_active' => true]);
+        $this->actingAs($fom)->post("/fatura/{$invoice->id}/iade", ['reason_code_id' => $other])->assertSessionHasErrors('reason_code_id');
+        $this->assertSame('issued', DB::table('pms_invoices')->where('id', $invoice->id)->value('status'));
+        $this->actingAs($fom)->post("/fatura/{$invoice->id}/iade", ['reason_code_id' => $this->reason()])->assertRedirect()->assertSessionHas('status', 'Invoice 000001 cancelled with a credit note.');
         $credit = DB::table('pms_invoices')->where('type', 'credit_note')->sole();
         $this->assertSame([(int) $invoice->id, -13450.0, 'IF000001'], [(int) $credit->credit_note_for_id, (float) $credit->total_gross, $credit->invoice_number]);
         $this->assertSame('cancelled', DB::table('pms_invoices')->where('id', $invoice->id)->value('status'));
         $this->assertEqualsWithDelta(-13450.0, (float) DB::table('pms_invoice_lines')->where('invoice_id', $credit->id)->sum('gross_amount'), 0.01);
         $this->assertSame(0, DB::table('pms_postings')->whereNotNull('invoice_id')->count(), 'kayıtlar serbest kalır');
         $this->actingAs($fom)->get("/fatura/{$credit->id}")->assertOk()->assertSee('CREDIT NOTE')->assertSee('Cancels invoice')->assertSee('-13.450,00')->assertDontSee('data-credit-bill', false);
-        $this->actingAs($fom)->get("/fatura/{$invoice->id}")->assertSee('CANCELLED')->assertSee('Cancelled by credit note');
+        $this->assertSame($this->reason(), (int) DB::table('pms_invoices')->where('id', $invoice->id)->value('cancel_reason_code_id'));
+        $this->actingAs($fom)->get("/fatura/{$invoice->id}")->assertSee('Wrong invoice')->assertSee('CANCELLED')->assertSee('Cancelled by credit note');
         $this->actingAs($fom)->get("/folyo/rezervasyon/{$this->res->id}")->assertSee('Credit note IF000001');
 
         // İkinci kez iptal edilemez; kayıt artık düzeltilebilir ve yeniden faturalanabilir
-        $this->actingAs($fom)->post("/fatura/{$invoice->id}/iade")->assertSessionHas('error', 'Only an issued invoice can be cancelled.');
+        $this->actingAs($fom)->post("/fatura/{$invoice->id}/iade", ['reason_code_id' => $this->reason()])->assertSessionHas('error', 'Only an issued invoice can be cancelled.');
         $this->actingAs($fom)->post("/folyo/kayit/{$charge->id}/duzelt")->assertSessionHasNoErrors()->assertSessionMissing('error');
         $this->assertNotNull(DB::table('pms_postings')->where('id', $charge->id)->value('reversed_by_id'));
         $this->actingAs($foa)->post("/folyo/{$folio->id}/fatura", ['bill_to_name' => 'Yılmaz Ltd.'])->assertRedirect();
@@ -78,11 +84,33 @@ class CreditBillTest extends DomainTestCase
         DB::table('pms_ar_invoices')->insert(['property_id' => $this->property, 'ar_account_id' => $ar, 'invoice_id' => $invoice->id, 'folio_id' => $folio->id,
             'business_date' => $invoice->business_date, 'document_date' => $invoice->business_date, 'due_date' => $invoice->business_date,
             'amount' => 13450, 'open_amount' => 13450, 'currency_code' => 'TRY', 'created_at' => now(), 'updated_at' => now()]);
-        $this->actingAs($fom)->post("/fatura/{$invoice->id}/iade")->assertSessionHas('error', 'This invoice is in accounts receivable; take it back from A/R first.');
+        $this->actingAs($fom)->post("/fatura/{$invoice->id}/iade", ['reason_code_id' => $this->reason()])->assertSessionHas('error', 'This invoice is in accounts receivable; take it back from A/R first.');
         $this->assertSame('issued', DB::table('pms_invoices')->where('id', $invoice->id)->value('status'));
         $this->assertSame(1, DB::table('pms_invoices')->count());
         app()->setLocale('tr');
         $this->assertSame('Faturalı kayıt değiştirilemez; önce faturayı iptal edin (Credit Bill).', __('pms.err.invoiced'));
         $this->assertSame('Bu fatura cari hesaba aktarılmış; önce cari hesaptan geri alın.', __('pms.invoice.err_credit_ar'));
+    }
+
+    /** Credit Bill nedeni (tesiste ModuleDefaultsSeeder / göç açar; test veritabanında yoksa açılır). */
+    private function reason(): int
+    {
+        $id = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'credit_bill')->where('code', 'ERR')->value('id');
+
+        return (int) ($id ?? DB::table('pms_reason_codes')->insertGetId(['property_id' => $this->property, 'category' => 'credit_bill', 'code' => 'ERR',
+            'name' => 'Hatalı fatura / Wrong invoice', 'is_active' => true]));
+    }
+
+    /** HATA-34: sayfayı açmak (ya da iade sonrası yönlendirme) yazdırma sayılmaz; yalnız gerçek yazdırma. */
+    public function test_print_count_only_increases_on_print(): void
+    {
+        $fom = $this->user('AMIR', 'FOM');
+        $folio = DB::table('pms_folios')->where('reservation_id', $this->res->id)->where('window', 1)->first();
+        $this->actingAs($fom)->post("/folyo/{$folio->id}/fatura", ['bill_to_name' => 'Yılmaz Ltd.'])->assertRedirect();
+        $invoice = DB::table('pms_invoices')->sole();
+        $this->actingAs($fom)->get("/fatura/{$invoice->id}")->assertOk()->assertSee('afterprint', false);
+        $this->actingAs($fom)->get("/fatura/{$invoice->id}")->assertOk();
+        $this->assertSame(0, (int) DB::table('pms_invoices')->where('id', $invoice->id)->value('print_count'));
+        $this->actingAs($fom)->postJson("/fatura/{$invoice->id}/yazdirildi")->assertOk()->assertJson(['print_count' => 1]);
     }
 }
