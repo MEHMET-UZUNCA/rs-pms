@@ -686,6 +686,14 @@ pms_block_inventory: id, block_id FK, room_type_id FK, date DATE,
                      rate_override DECIMAL(14,2) null                  UQ(block_id, room_type_id, date)
 ```
 
+Kurallar (Suite8 davranışı):
+- **Alınan (picked_up)** üyenin her değişikliğinde hemen yeniden sayılır: iptal, no-show, tarih değişikliği / kısaltma, oda tipi değişikliği,
+  geri alma (reinstate), erken çıkış. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
+- **Kotadan alım** blok satırı kilitlenerek yapılır; kalan kilit altında sayılır, eşzamanlı iki alım kotayı aşamaz.
+- **Opsiyon (cutoff_date)** geçince gece kapanışı alınmamış odaları bırakır (released) ve otelin müsaitliğine döndürür.
+- **Açık üyesi olan blok iptal edilemez** ("Blokta açık N rezervasyon var; önce onları iptal edin ya da bloktan çıkarın"). Üyelerin blokla
+  birlikte toplu iptali kullanıcı kararını bekliyor.
+
 ---
 
 ## G. Kasa (folyo, kayıt, fatura)

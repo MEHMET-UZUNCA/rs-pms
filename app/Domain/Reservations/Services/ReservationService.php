@@ -112,6 +112,7 @@ class ReservationService
     {
         return DB::transaction(function () use ($reservation, $data, $userId) {
             $this->assertActive($reservation);
+            [$oldRoomType, $oldBlock] = [(int) $reservation->room_type_id, (int) $reservation->block_id];
             $bands = $data['child_bands'] ?? [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
             $manual = array_key_exists('manual_amount', $data) ? $data['manual_amount'] : null;
             $roomId = array_key_exists('room_id', $data) ? ($data['room_id'] ? (int) $data['room_id'] : null) : $reservation->room_id;
@@ -175,7 +176,7 @@ class ReservationService
                     throw new ReservationException(__('pms.err.inhouse_room'));
                 }
             }
-            $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
+            $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date, $oldRoomType, $oldBlock);
 
             return $reservation->fresh(['nightRows']);
         });
@@ -477,9 +478,18 @@ class ReservationService
         }
     }
 
-    private function refreshAvailability(Reservation $reservation, $from, $to): void
+    /**
+     * Müsaitliği yeniler. Blok üyesinde önce bloğun "alınan" sayısı yeniden sayılır (Suite8: iptal, no-show, kısaltma, oda tipi değişikliği
+     * hemen kotaya yansır; oda bloğa döner) ve bütün oda tipleri yenilenir — kalan kota başka tipte de değişmiş olabilir.
+     */
+    private function refreshAvailability(Reservation $reservation, $from, $to, ?int $previousRoomTypeId = null, ?int $previousBlockId = null): void
     {
-        $this->availability->rebuild($reservation->property_id, CarbonImmutable::parse($from), CarbonImmutable::parse($to), (int) $reservation->room_type_id);
+        $blockIds = array_unique(array_filter([(int) $reservation->block_id, (int) $previousBlockId]));
+        foreach ($blockIds as $blockId) {
+            BlockService::recount($blockId);
+        }
+        $type = $blockIds || ($previousRoomTypeId && $previousRoomTypeId !== (int) $reservation->room_type_id) ? null : (int) $reservation->room_type_id;
+        $this->availability->rebuild($reservation->property_id, CarbonImmutable::parse($from), CarbonImmutable::parse($to), $type);
     }
 
     /**

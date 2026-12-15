@@ -22,6 +22,9 @@ class Block extends Model
         return [
             'start_date' => DateOnly::class,
             'end_date' => DateOnly::class,
+            'cutoff_date' => DateOnly::class,
+            'rooming_list_due' => DateOnly::class,
+            'deposit_due_date' => DateOnly::class,
             'deducts_inventory' => 'boolean',
         ];
     }

@@ -560,6 +560,7 @@ Müller, Anna
         'code_referenced' => ':code is used by other records; it cannot be deleted, make it inactive.',
         'block_dates' => 'The block end date must be after the start date.',
         'block_outside' => 'Reservations of the block fall outside the new dates.',
+        'block_open_members' => 'The block has :count open reservations; cancel them or move them out of the block first.',
         'block_cancelled' => 'No reservations can be made from a cancelled block.',
         'block_count' => 'The number of rooms must be between 1 and 200.',
         'block_range' => 'Reservation dates must be within the block dates.',

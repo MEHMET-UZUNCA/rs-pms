@@ -1,0 +1,187 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\Reservations\Models\Block;
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationService;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/**
+ * Blok / grup — QA senaryoları (Fidelio Suite8 davranışı esas): blok üyesi rezervasyonda iptal, kısaltma, oda tipi değişikliği
+ * kotadaki "alınan" sayıyı hemen günceller; oda bloktan düşmez, bloğa geri döner; müsaitlik = fiziksel − satılan − blokta kalan.
+ */
+class BlockScenarioTest extends DomainTestCase
+{
+    private User $user;
+
+    private Carbon $bd;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->bd = Carbon::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+        foreach (['YMF', 'ESU'] as $t) {
+            DB::table('pms_rate_amounts')->insert(['rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'room_type_id' => $this->id('pms_room_types', $t),
+                'date_from' => $this->bd->toDateString(), 'date_to' => $this->bd->copy()->addDays(30)->toDateString(), 'price_2' => 5000]);
+        }
+    }
+
+    private function id(string $table, string $code): int
+    {
+        return (int) DB::table($table)->where('property_id', $this->property)->where('code', $code)->value('id');
+    }
+
+    private function block(int $nights = 3, array $override = []): Block
+    {
+        $agent = DB::table('pms_profiles')->where('property_id', $this->property)->where('type', 'travel_agent')->value('id');
+        $payload = array_merge([
+            'code' => 'QAB', 'name' => 'QA Grup', 'type' => 'group', 'block_status' => 'TEN', 'profile_id' => $agent,
+            'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays($nights)->format('d.m.Y'), 'cutoff_date' => '',
+            'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'), 'source_code_id' => $this->id('pms_source_codes', 'DIR'),
+            'rooms' => [$this->id('pms_room_types', 'YMF') => 4, $this->id('pms_room_types', 'ESU') => 2],
+        ], $override);
+        $this->actingAs($this->user)->post('/bloklar', $payload)->assertSessionHasNoErrors();
+        $block = Block::where('code', 'QAB')->firstOrFail();
+        $this->actingAs($this->user)->put("/bloklar/{$block->id}", ['block_status' => 'DEF'] + $payload)->assertSessionHasNoErrors();
+
+        return $block->fresh();
+    }
+
+    private function pick(Block $block, int $count, int $nights = 3, int $from = 0): void
+    {
+        $this->actingAs($this->user)->post("/bloklar/{$block->id}/rezervasyonlar", ['room_type_id' => $this->id('pms_room_types', 'YMF'), 'count' => $count, 'adults' => 2,
+            'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'arrival_date' => $this->bd->copy()->addDays($from)->format('d.m.Y'), 'departure_date' => $this->bd->copy()->addDays($nights)->format('d.m.Y')]);
+        $this->assertNull(session('error'), (string) session('error'));
+    }
+
+    private function inv(Block $block, int $add): object
+    {
+        return DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $this->id('pms_room_types', 'YMF'))
+            ->where('date', $this->bd->copy()->addDays($add)->toDateString())->first();
+    }
+
+    private function available(int $add): int
+    {
+        return (int) DB::table('pms_inventory_daily')->where('property_id', $this->property)->where('room_type_id', $this->id('pms_room_types', 'YMF'))
+            ->where('date', $this->bd->copy()->addDays($add)->toDateString())->value('available');
+    }
+
+    /** Toplam müsaitlik bloktan alınca değişmez (oda bloktan satışa geçer); alınan sayı doğru. */
+    public function test_pick_up_moves_room_from_block_to_sold_without_changing_availability(): void
+    {
+        $block = $this->block();
+        $before = $this->available(1);
+        $this->pick($block, 2);
+        $this->assertSame(2, (int) $this->inv($block, 1)->picked_up);
+        $this->assertSame($before, $this->available(1), 'bloktan alınan oda müsaitliği ikinci kez düşürmemeli');
+    }
+
+    /** Blok üyesi iptal edilince oda bloğa döner: alınan sayı düşer, müsaitlik bloktan önceki gibi kalır. */
+    public function test_cancelling_member_returns_room_to_block(): void
+    {
+        $block = $this->block();
+        $before = $this->available(1);
+        $this->pick($block, 2);
+        $r = Reservation::where('block_id', $block->id)->orderBy('id')->firstOrFail();
+        app(ReservationService::class)->cancel($r, (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->value('id') ?: 1, $this->user->id);
+        $this->assertSame(1, (int) $this->inv($block, 1)->picked_up, 'iptalden sonra alınan 1 olmalı');
+        $this->assertSame($before, $this->available(1), 'iptal edilen oda bloğa dönmeli, genel müsaitliğe değil');
+    }
+
+    /** Üye kısaltılınca bırakılan gece bloğa döner. */
+    public function test_shortening_member_returns_night_to_block(): void
+    {
+        $block = $this->block();
+        $before = $this->available(2);
+        $this->pick($block, 1);
+        $r = Reservation::where('block_id', $block->id)->firstOrFail();
+        app(ReservationService::class)->update($r, ['departure_date' => $this->bd->copy()->addDays(2)->toDateString()], $this->user->id);
+        $this->assertSame(0, (int) $this->inv($block, 2)->picked_up, 'kısaltılan gece alınan sayısından düşmeli');
+        $this->assertSame($before, $this->available(2));
+    }
+
+    /** Üyenin oda tipi değişince alınan sayı tipler arasında taşınır. */
+    public function test_room_type_change_moves_pickup_between_types(): void
+    {
+        $block = $this->block();
+        $this->pick($block, 1);
+        $r = Reservation::where('block_id', $block->id)->firstOrFail();
+        app(ReservationService::class)->update($r, ['room_type_id' => $this->id('pms_room_types', 'ESU')], $this->user->id);
+        $this->assertSame(0, (int) $this->inv($block, 1)->picked_up, 'YMF alınan düşmeli');
+        $esu = DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $this->id('pms_room_types', 'ESU'))
+            ->where('date', $this->bd->copy()->addDay()->toDateString())->value('picked_up');
+        $this->assertSame(1, (int) $esu, 'ESU alınan artmalı');
+    }
+
+    /** Opsiyon (cutoff) tarihi geçince gece kapanışı alınmamış odaları bırakır; müsaitlik geri gelir. */
+    public function test_cutoff_release_in_night_audit_returns_rooms_to_house(): void
+    {
+        $block = $this->block(4, ['cutoff_date' => $this->bd->format('d.m.Y')]);
+        $this->pick($block, 1, 4, 1);   // yarın gelir — bugün gelen girişsiz üye kapanışta no-show olur ve odası da bırakılır
+        NightAuditAnswers::save($this->property, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'continue'), null);
+        $runId = app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        $result = json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'advance_date')->value('result'), true);
+        $this->assertGreaterThan(0, $result['rooms_released'] ?? 0);
+        $row = $this->inv($block, 2);
+        $this->assertSame([1, 3], [(int) $row->picked_up, (int) $row->released]);
+        // Kapanış demo verisindeki bugün gelen girişsiz rezervasyonu da no-show yapar; bırakmanın etkisi bırakma geri alınarak ölçülür
+        $after = $this->available(2);
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->update(['released' => 0]);
+        app(\App\Domain\Rates\Services\AvailabilityService::class)->rebuild($this->property, $this->bd->copy()->addDays(2), $this->bd->copy()->addDays(3));
+        $this->assertSame(3, $after - $this->available(2), 'bırakılan 3 oda otele dönmeli');
+    }
+
+    /** Blok iptal edilince (CAN) açık üyeler varken ne olur — Suite8: üyeler varken blok iptali uyarı ister / engellenir. */
+    public function test_block_cancel_with_active_members(): void
+    {
+        $block = $this->block();
+        $this->pick($block, 2);
+        $payload = ['code' => 'QAB', 'name' => 'QA Grup', 'type' => 'group', 'block_status' => 'CXL', 'profile_id' => $block->profile_id,
+            'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(3)->format('d.m.Y'),
+            'rate_code_id' => $block->rate_code_id, 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id,
+            'rooms' => [$this->id('pms_room_types', 'YMF') => 4, $this->id('pms_room_types', 'ESU') => 2]];
+        $resp = $this->actingAs($this->user)->put("/bloklar/{$block->id}", $payload);
+        $status = $block->fresh()->status;
+        $active = Reservation::where('block_id', $block->id)->whereIn('status', ['confirmed', 'tentative'])->count();
+        $resp->assertSessionHas('error', 'The block has 2 open reservations; cancel them or move them out of the block first.');
+        $this->assertTrue($status !== 'cancelled' || $active === 0, 'açık üyesi olan blok sessizce iptal edilmemeli');
+    }
+
+    /** No-show ve geri alma (reinstate) alınan sayıyı hemen günceller; opsiyon tarihli blok düzenleme ekranı açılır (HATA-11/12). */
+    public function test_no_show_and_reinstate_recount_pickup_and_cutoff_form_opens(): void
+    {
+        $block = $this->block(3, ['cutoff_date' => $this->bd->copy()->addDay()->format('d.m.Y')]);
+        $this->assertSame($this->bd->copy()->addDay()->toDateString(), $block->cutoff_date->toDateString());
+        $this->actingAs($this->user)->get("/bloklar/{$block->id}/duzenle")->assertOk()->assertSee($this->bd->copy()->addDay()->format('d.m.Y'));
+        $this->pick($block, 2);
+        $r = Reservation::where('block_id', $block->id)->orderBy('id')->firstOrFail();
+        app(ReservationService::class)->noShow($r, $this->user->id);
+        $this->assertSame(1, (int) $this->inv($block, 1)->picked_up);
+        app(ReservationService::class)->reinstate($r->fresh(), $this->user->id);
+        $this->assertSame(2, (int) $this->inv($block, 1)->picked_up);
+    }
+
+    /** Kotadan fazlası alınamaz (kalan kilit altında sayılır); blok iptali açık üye varken TR iletiyle reddedilir. */
+    public function test_pick_up_over_allotment_refused_and_cancel_message_in_turkish(): void
+    {
+        $block = $this->block();
+        $this->pick($block, 3);
+        $this->actingAs($this->user)->post("/bloklar/{$block->id}/rezervasyonlar", ['room_type_id' => $this->id('pms_room_types', 'YMF'), 'count' => 2, 'adults' => 2,
+            'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'arrival_date' => $this->bd->format('d.m.Y'), 'departure_date' => $this->bd->copy()->addDays(3)->format('d.m.Y')]);
+        $this->assertSame('Not enough rooms of this type left in the block (left: 1).', session('error'));
+        $this->assertSame(3, Reservation::where('block_id', $block->id)->count());
+        app()->setLocale('tr');
+        $this->assertSame('Blokta açık 3 rezervasyon var; önce onları iptal edin ya da bloktan çıkarın.', __('pms.err.block_open_members', ['count' => 3]));
+    }
+}

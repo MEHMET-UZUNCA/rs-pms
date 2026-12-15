@@ -30,6 +30,7 @@ class Profile extends Model
             'merged_at' => 'datetime',
             'commission_pct' => 'decimal:2',
             'marketing_consent_at' => 'datetime',
+            'privacy_notice_at' => 'datetime',
         ];
     }
 

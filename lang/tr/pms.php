@@ -560,6 +560,7 @@ Kaya, Ayşe
         'code_referenced' => ':code başka kayıtlarda kullanılıyor; silinemez, pasife alın.',
         'block_dates' => 'Blok bitiş tarihi başlangıçtan sonra olmalı.',
         'block_outside' => 'Bloktaki rezervasyonlar yeni tarihlerin dışında kalıyor.',
+        'block_open_members' => 'Blokta açık :count rezervasyon var; önce onları iptal edin ya da bloktan çıkarın.',
         'block_cancelled' => 'İptal edilmiş bloktan rezervasyon açılamaz.',
         'block_count' => 'Oda sayısı 1 ile 200 arasında olmalı.',
         'block_range' => 'Rezervasyon tarihleri blok tarihleri içinde olmalı.',

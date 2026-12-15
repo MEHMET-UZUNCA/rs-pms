@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Blok düzeltmeleri** (testçi bulguları; Suite8 davranışı esas):
+  - **HATA-11 (kritik):** opsiyon (cutoff) tarihi geçmiş blok varken gece kapanışı "toImmutable() on string" ile duruyordu; opsiyon tarihli
+    bloğun düzenleme ekranı da açılmıyordu. Blok `cutoff_date`, `rooming_list_due`, `deposit_due_date`; rezervasyon `room_assigned_at`,
+    `cancelled_at`, `no_show_at`; profil `privacy_notice_at` artık tarih olarak okunur (bütün modeller tarandı, başka eksik yok).
+  - **HATA-12:** blok üyesinde iptal, no-show, kısaltma, tarih / oda tipi değişikliği ve geri almada "alınan" sayısı güncellenmiyordu.
+    Artık hemen yeniden sayılır, oda bloğa döner; oda tipi değişince eski tipin müsaitliği de yenilenir. Kotadan alım kilit altında
+    yapılır (eşzamanlı alım kotayı aşamaz).
+  - **HATA-13:** açık üyesi olan blok iptal edilebiliyordu. Artık reddedilir: "Blokta açık N rezervasyon var; önce onları iptal edin ya da
+    bloktan çıkarın" (EN de). (M.U)
 - **Multiboard düzeltmeleri** (testçi bulguları; Suite8: pansiyon gecenin özelliğidir):
   - **HATA-5:** kişi sayısı, çocuk, oda tipi ya da tarih değişince geceler yeniden kurulurken elle değiştirilmiş gece pansiyonu
     fiyat kodununkine dönüyordu. Artık kalan gecelerin pansiyonu korunur; uzatmada yeni geceler son gecenin pansiyonunu, öne çekilen

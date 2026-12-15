@@ -54,6 +54,13 @@ class BlockService
                 if ($outside) {
                     throw new ReservationException(__('pms.err.block_outside'));
                 }
+                // Fidelio: açık üyesi olan blok iptal edilemez; önce üyeler iptal edilir ya da bloktan çıkarılır (otel kararı, HATA-13)
+                if (($data['status'] ?? $block->status) === 'cancelled' && $block->status !== 'cancelled') {
+                    $open = Reservation::query()->where('block_id', $block->id)->whereIn('status', ['inquiry', 'waitlist', 'tentative', 'confirmed', 'in_house'])->count();
+                    if ($open > 0) {
+                        throw new ReservationException(__('pms.err.block_open_members', ['count' => $open]));
+                    }
+                }
                 $oldFrom = $block->start_date->toImmutable();
                 $oldTo = $block->end_date->toImmutable();
                 $block->update($data);
@@ -107,11 +114,20 @@ class BlockService
     /** Alınan oda sayısı: bloktaki iptal edilmemiş rezervasyonların geceleri. */
     public function recountPickup(Block $block): void
     {
+        self::recount((int) $block->id);
+    }
+
+    /**
+     * recountPickup'ın statik hâli: ReservationService bloğun üyesinde her değişiklikte (iptal, no-show, tarih, oda tipi, geri alma) çağırır
+     * — Suite8'de "alınan" sayısı hemen güncellenir (HATA-12). BlockService ReservationService'e bağlı olduğundan statik.
+     */
+    public static function recount(int $blockId): void
+    {
         $picked = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
-            ->where('r.block_id', $block->id)->whereNotIn('r.status', ['cancelled', 'no_show'])->where('n.status', '!=', 'cancelled')
+            ->where('r.block_id', $blockId)->whereNotIn('r.status', ['cancelled', 'no_show'])->where('n.status', '!=', 'cancelled')
             ->groupBy('n.room_type_id', 'n.stay_date')->selectRaw('n.room_type_id, n.stay_date, COUNT(*) AS c')->get()
             ->keyBy(fn ($r) => $r->room_type_id.'|'.substr((string) $r->stay_date, 0, 10));
-        foreach (DB::table('pms_block_inventory')->where('block_id', $block->id)->get() as $row) {
+        foreach (DB::table('pms_block_inventory')->where('block_id', $blockId)->get() as $row) {
             $p = (int) ($picked[$row->room_type_id.'|'.substr((string) $row->date, 0, 10)]->c ?? 0);
             DB::table('pms_block_inventory')->where('id', $row->id)->update(['picked_up' => $p, 'released' => max(0, min((int) $row->released, (int) $row->allotted - $p))]);
         }
@@ -152,16 +168,19 @@ class BlockService
         if ($arrival->lt($block->start_date->toImmutable()) || $departure->gt($block->end_date->toImmutable()) || $departure->lte($arrival)) {
             throw new ReservationException(__('pms.err.block_range'));
         }
-        $remaining = (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $roomTypeId)
-            ->whereBetween('date', [$arrival->toDateString(), $departure->subDay()->toDateString()])->selectRaw('MIN(allotted - picked_up - released) AS r')->value('r');
-        if ($remaining < $count) {
-            throw new ReservationException(__('pms.err.block_short', ['left' => $remaining]));
-        }
         if (! $block->rate_code_id || ! $block->market_segment_id || ! $block->source_code_id) {
             throw new ReservationException(__('pms.err.block_codes'));
         }
 
         return DB::transaction(function () use ($block, $roomTypeId, $count, $names, $extra, $arrival, $departure, $userId) {
+            // Eşzamanlı alımda kota aşılmasın: blok satırı kilitlenir, kalan kilit altında yeniden sayılır
+            Block::query()->whereKey($block->id)->lockForUpdate()->first();
+            $this->recountPickup($block);
+            $remaining = (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $roomTypeId)
+                ->whereBetween('date', [$arrival->toDateString(), $departure->subDay()->toDateString()])->selectRaw('MIN(allotted - picked_up - released) AS r')->value('r');
+            if ($remaining < $count) {
+                throw new ReservationException(__('pms.err.block_short', ['left' => $remaining]));
+            }
             $created = [];
             for ($i = 0; $i < $count; $i++) {
                 $profileId = $this->guestProfile($block, $names[$i] ?? null, $userId);
