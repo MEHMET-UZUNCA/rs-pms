@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Fatura kilidi ve Credit Bill** (testçi bulguları, Suite8 davranışı):
+  - **HATA-18:** faturalanmış kayıt düzeltilebiliyor / aktarılabiliyordu (fatura ile folyo ayrışıyordu). Artık reddedilir: "Faturalı kayıt
+    değiştirilemez; önce faturayı iptal edin (Credit Bill)".
+  - **EKSIK-19 — Credit Bill:** fatura ekranında "Fatura iptali" (yetki `cashiering.credit_bill`): iade faturası kendi serisinden (IF000001)
+    kesilir, orijinale bağlanır, orijinal iptal olur ve kayıtları serbest kalır. Cari hesaba aktarılmış fatura iptal edilemez. Folyo ekranında
+    iade faturası ve iptal durumu görünür. e-fatura / Logo tarafı henüz yok (docs/03). (M.U)
 - **Parti 2: döviz bozdurma ve kasa devri** (docs/19-kasa-hareketleri.md), kasa ekranında:
   - **Döviz bozdurma** (Fidelio Currency Exchange; yetki `cashiering.exchange`): otelin Cash Rate kuru, Exchange Rate Fee komisyonu,
     belge numarası ve makbuz. Kasa kapanışında döviz satırı artar, TL satırı azalır.

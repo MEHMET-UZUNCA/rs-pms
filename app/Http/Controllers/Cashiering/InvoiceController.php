@@ -54,6 +54,21 @@ class InvoiceController extends Controller
         return redirect()->route('invoices.show', $id);
     }
 
+    /** Credit Bill: faturayı iade faturasıyla iptal eder; kayıtlar yeniden düzeltilebilir / faturalanabilir. */
+    public function credit(Request $request, int $invoice): RedirectResponse
+    {
+        $row = DB::table('pms_invoices')->where('id', $invoice)->first();
+        abort_unless($row, 404);
+        $this->own($row->property_id);
+        try {
+            $id = $this->invoices->credit($row->id, $request->user()->id);
+        } catch (PostingException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('invoices.show', $id)->with('status', __('pms.invoice.credited', ['no' => $row->invoice_number]));
+    }
+
     public function show(int $invoice): View
     {
         $row = DB::table('pms_invoices')->where('id', $invoice)->first();
@@ -67,6 +82,8 @@ class InvoiceController extends Controller
             'taxes' => $this->invoices->taxSummary($row->id),
             'reservation' => $row->reservation_id ? Reservation::with(['room', 'profile'])->find($row->reservation_id) : null,
             'issuer' => DB::table('pms_users')->where('id', $row->issued_by)->value('username'), 'back' => $this->back($folio),
+            'original' => $row->credit_note_for_id ? DB::table('pms_invoices')->where('id', $row->credit_note_for_id)->first(['id', 'invoice_number', 'business_date']) : null,
+            'creditNote' => DB::table('pms_invoices')->where('credit_note_for_id', $row->id)->first(['id', 'invoice_number']),
         ]);
     }
 

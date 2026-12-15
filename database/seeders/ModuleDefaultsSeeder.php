@@ -31,6 +31,8 @@ class ModuleDefaultsSeeder extends Seeder
         $cashiers = ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'REA', 'GMH', 'ACC'];
         $this->permission('cashiering.exchange', 'Döviz bozdurma', 'cashiering', $cashiers);
         $this->permission('cashiering.cash_transfer', 'Kasa devri ve para çekme', 'cashiering', $cashiers);
+        // Credit Bill (fatura iptali / iade faturası): amir ve muhasebe
+        $this->permission('cashiering.credit_bill', 'Fatura iptali (iade faturası)', 'cashiering', ['SUP', 'IT1', 'FOM', 'AUD', 'ACC']);
     }
 
     /** Geçiş Merkezi ve mutabakat (docs/18). */

@@ -106,6 +106,9 @@ class PostingService
             if ($original->reversal_of_id) {
                 throw new PostingException(__('pms.err.reverse_reversal'));
             }
+            if ($original->invoice_id) {
+                throw new PostingException(__('pms.err.invoiced'));
+            }
 
             $reversal = $this->write($original->folio, $original->transactionCode, -(float) $original->amount, (float) $original->quantity,
                 'İptal: '.$original->description, [
@@ -129,6 +132,9 @@ class PostingService
             }
             if ((int) $original->folio_id === (int) $target->id) {
                 throw new PostingException(__('pms.err.same_folio'));
+            }
+            if ($original->invoice_id) {
+                throw new PostingException(__('pms.err.invoiced'));
             }
 
             $out = $this->write($original->folio, $original->transactionCode, -(float) $original->amount, (float) $original->quantity,

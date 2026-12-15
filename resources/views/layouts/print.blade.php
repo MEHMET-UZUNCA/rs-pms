@@ -38,6 +38,7 @@
 <body>
 <nav class="bar">
     <button type="button" onclick="window.print()" autofocus>{{ __('pms.res.print') }} <kbd>Ctrl+P</kbd></button>
+    @yield('actions')
     <a href="@yield('back')" data-close>{{ __('pms.common.close') }} <kbd>Esc</kbd></a>
 </nav>
 <main class="page">

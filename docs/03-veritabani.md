@@ -861,6 +861,15 @@ pms_invoice_lines:
   stay_date null, quantity, unit_price, net_amount, tax_amount, gross_amount, tax_breakdown JSON
 ```
 
+Kurallar (Suite8):
+- **Faturalı kayıt kilitlidir:** `invoice_id` dolu kayıt düzeltilemez (ters kayıt) ve başka folyoya aktarılamaz — "Faturalı kayıt değiştirilemez;
+  önce faturayı iptal edin (Credit Bill)".
+- **Credit Bill (fatura iptali):** yetki `cashiering.credit_bill` (SUP, IT1, FOM, AUD, ACC); fatura ekranındaki düğme. İade faturası
+  (`type = credit_note`) kendi serisinden numara alır (`credit_note`, ön ek "IF"), satırları orijinalin eksisidir, `credit_note_for_id` orijinali
+  gösterir; orijinal "iptal" olur, kayıtları serbest kalır (düzeltilebilir, aktarılabilir, yeniden faturalanabilir). Cari hesaba (A/R)
+  aktarılmış fatura önce oradan geri alınmalıdır.
+- **Henüz yok:** e-fatura / e-arşiv iptali ve iade faturasının Logo'ya aktarımı (Logo tarafı hazır değil); iade faturası yalnız PMS'te kesilir.
+
 ### pms_cashiers / pms_cashier_shifts / pms_cashier_shift_totals — Kasa
 ```
 pms_cashiers:            id, property_id, number SMALLINT ‹F: CASHIER_NUMBER›, initials VARCHAR(3) ‹F: CASHIER_INITIALS›, name,

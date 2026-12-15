@@ -99,6 +99,52 @@ class InvoiceService
         });
     }
 
+    /**
+     * Credit Bill (Suite8): kesilmiş faturayı iade faturasıyla kapatır. İade faturası kendi seri numarasını alır (credit_note), satırları
+     * orijinalin eksisidir ve orijinale bağlıdır (credit_note_for_id); orijinal "iptal" olur, kayıtları serbest kalır — yeniden düzeltilebilir,
+     * aktarılabilir ve yeniden faturalanabilir. Cari hesaba (A/R) aktarılmış fatura önce oradan geri alınmalıdır.
+     */
+    public function credit(int $invoiceId, ?int $userId, ?int $reasonCodeId = null): int
+    {
+        return DB::transaction(function () use ($invoiceId, $userId, $reasonCodeId) {
+            $inv = DB::table('pms_invoices')->where('id', $invoiceId)->lockForUpdate()->first();
+            if (! $inv || $inv->type !== 'invoice' || $inv->status !== 'issued') {
+                throw new PostingException(__('pms.invoice.err_credit_status'));
+            }
+            if (DB::table('pms_ar_invoices')->where('invoice_id', $inv->id)->exists()) {
+                throw new PostingException(__('pms.invoice.err_credit_ar'));
+            }
+            $property = Property::query()->findOrFail($inv->property_id);
+            // İade faturası kendi serisinden numara alır; fatura numaralarıyla karışmasın diye ön ekli (Ayarlar → Numara serileri'nden değiştirilebilir)
+            if (! DB::table('pms_number_sequences')->where('property_id', $inv->property_id)->where('type', 'credit_note')->exists()) {
+                DB::table('pms_number_sequences')->insert(['property_id' => $inv->property_id, 'type' => 'credit_note', 'prefix' => 'IF', 'next_number' => 1,
+                    'padding' => 6, 'current_year' => (int) now()->format('Y'), 'created_at' => now(), 'updated_at' => now()]);
+            }
+            $id = DB::table('pms_invoices')->insertGetId([
+                'property_id' => $inv->property_id, 'invoice_number' => $this->numbers->next($inv->property_id, 'credit_note'), 'type' => 'credit_note',
+                'status' => 'issued', 'folio_id' => $inv->folio_id, 'reservation_id' => $inv->reservation_id, 'bill_to_profile_id' => $inv->bill_to_profile_id,
+                'bill_to_name' => $inv->bill_to_name, 'bill_to_tax_office' => $inv->bill_to_tax_office, 'bill_to_tax_number' => $inv->bill_to_tax_number,
+                'bill_to_address' => $inv->bill_to_address, 'business_date' => $property->current_business_date->toDateString(), 'issued_at' => now(),
+                'issued_by' => $userId, 'currency_code' => $inv->currency_code, 'total_net' => -(float) $inv->total_net, 'total_tax' => -(float) $inv->total_tax,
+                'total_gross' => -(float) $inv->total_gross, 'total_paid' => 0, 'credit_note_for_id' => $inv->id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            foreach (DB::table('pms_invoice_lines')->where('invoice_id', $inv->id)->orderBy('id')->get() as $l) {
+                $breakdown = array_map(fn ($t) => ['code' => $t['code'] ?? null, 'rate' => (float) $t['rate'], 'base' => -(float) $t['base'], 'tax' => -(float) $t['tax']],
+                    json_decode((string) $l->tax_breakdown, true) ?: []);
+                DB::table('pms_invoice_lines')->insert([
+                    'invoice_id' => $id, 'posting_id' => $l->posting_id, 'transaction_code_id' => $l->transaction_code_id, 'description' => $l->description,
+                    'stay_date' => $l->stay_date, 'quantity' => $l->quantity, 'unit_price' => $l->unit_price, 'net_amount' => -(float) $l->net_amount,
+                    'tax_amount' => -(float) $l->tax_amount, 'gross_amount' => -(float) $l->gross_amount, 'tax_breakdown' => json_encode($breakdown),
+                ]);
+            }
+            DB::table('pms_invoices')->where('id', $inv->id)->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancelled_by' => $userId,
+                'cancel_reason_code_id' => $reasonCodeId, 'updated_at' => now()]);
+            DB::table('pms_postings')->where('invoice_id', $inv->id)->update(['invoice_id' => null]);
+
+            return $id;
+        });
+    }
+
     /** KDV oranına göre toplam (fatura altı). @return list<array{rate: float, base: float, tax: float}> */
     public function taxSummary(int $invoiceId): array
     {

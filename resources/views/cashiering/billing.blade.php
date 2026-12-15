@@ -149,7 +149,7 @@
                     <button type="button" class="btn btn-side" data-modal-open="invoice-dialog" data-hotkey="alt+i">{{ __('pms.invoice.issue') }} <span class="kbd ml-auto">Alt+I</span></button>
                 @endif
                 @foreach ($invoices as $inv)
-                    <a href="{{ route('invoices.show', $inv->id) }}" class="text-[12px] text-brand-600 hover:underline px-1">{{ __('pms.invoice.title') }} {{ $inv->invoice_number }} · {{ number_format((float) $inv->total_gross, 2, ',', '.') }}</a>
+                    <a href="{{ route('invoices.show', $inv->id) }}" class="text-[12px] text-brand-600 hover:underline px-1">{{ $inv->type === 'credit_note' ? __('pms.invoice.credit_note') : __('pms.invoice.title') }} {{ $inv->invoice_number }} · {{ number_format((float) $inv->total_gross, 2, ',', '.') }}@if ($inv->status === 'cancelled') · {{ __('pms.invoice.cancelled') }}@endif</a>
                 @endforeach
             @endif
             <a href="{{ route('reservations.navigator', $reservation ? ['secili' => $reservation->id] : ['f' => 'fa']) }}" class="btn btn-side mt-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>

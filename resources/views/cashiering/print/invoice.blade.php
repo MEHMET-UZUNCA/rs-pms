@@ -1,8 +1,14 @@
 @extends('layouts.print')
 @php $m = fn ($x) => number_format((float) $x, 2, ',', '.'); @endphp
-@section('title', __('pms.invoice.title').' '.$invoice->invoice_number)
+@php $docTitle = $invoice->type === 'credit_note' ? __('pms.invoice.credit_note') : __('pms.invoice.title'); @endphp
+@section('title', $docTitle.' '.$invoice->invoice_number)
 @section('back', $back)
-@section('doc-title')<b>{{ mb_strtoupper(__('pms.invoice.title')) }}</b>{{ __('pms.invoice.no') }} {{ $invoice->invoice_number }}<br>{{ \Illuminate\Support\Carbon::parse($invoice->business_date)->format('d.m.Y') }}@if ($invoice->status === 'cancelled')<br><b style="color:#b91c1c">{{ __('pms.invoice.cancelled') }}</b>@endif @endsection
+@section('actions')
+    @if ($invoice->type === 'invoice' && $invoice->status === 'issued' && Gate::allows('permission', 'cashiering.credit_bill'))
+        <form method="POST" action="{{ route('invoices.credit', $invoice->id) }}" style="display:inline" data-credit-bill onsubmit="return confirm(@js(__('pms.invoice.credit_confirm')))">@csrf<button type="submit">{{ __('pms.invoice.credit') }}</button></form>
+    @endif
+@endsection
+@section('doc-title')<b>{{ mb_strtoupper($docTitle) }}</b>{{ __('pms.invoice.no') }} {{ $invoice->invoice_number }}<br>{{ \Illuminate\Support\Carbon::parse($invoice->business_date)->format('d.m.Y') }}@if ($invoice->status === 'cancelled')<br><b style="color:#b91c1c">{{ __('pms.invoice.cancelled') }}</b>@endif @endsection
 @section('content')
 <dl class="meta">
     <div><dt>{{ __('pms.invoice.bill_to') }}</dt><dd>{{ $invoice->bill_to_name }}</dd></div>
@@ -14,7 +20,11 @@
         <div><dt>{{ __('pms.res.conf_no') }}</dt><dd>{{ $reservation->confirmation_number }}</dd></div>
     @endif
     <div><dt>{{ __('pms.invoice.folio') }}</dt><dd>{{ $folio->folio_number }}</dd></div>
+    @if ($original)<div data-credit-for><dt>{{ __('pms.invoice.credit_for') }}</dt><dd>{{ $original->invoice_number }} · {{ \Illuminate\Support\Carbon::parse($original->business_date)->format('d.m.Y') }}</dd></div>@endif
+    @if ($creditNote)<div data-credited-by><dt>{{ __('pms.invoice.credited_by') }}</dt><dd><a href="{{ route('invoices.show', $creditNote->id) }}">{{ $creditNote->invoice_number }}</a></dd></div>@endif
 </dl>
+@if (session('status'))<p role="status">{{ session('status') }}</p>@endif
+@if (session('error'))<p role="alert" style="color:#b91c1c">{{ session('error') }}</p>@endif
 <table>
     <thead><tr><th>{{ __('pms.common.date') }}</th><th>{{ __('pms.fixed.description') }}</th><th class="r">{{ __('pms.billing.qty') }}</th><th class="r">{{ __('pms.invoice.net') }}</th><th class="r">{{ __('pms.invoice.vat') }}</th><th class="r">{{ __('pms.invoice.gross') }}</th></tr></thead>
     <tbody>

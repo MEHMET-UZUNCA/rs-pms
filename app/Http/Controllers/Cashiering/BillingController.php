@@ -265,7 +265,7 @@ class BillingController extends Controller
             'baseCurrency' => app(Property::class)->base_currency,
             'billTo' => $folio ? app(InvoiceService::class)->defaultBillTo($folio) : null,
             'accountReason' => $folio ? app(InvoiceService::class)->accountReason($folio) : null,
-            'invoices' => $folio ? DB::table('pms_invoices')->where('folio_id', $folio->id)->orderBy('id')->get(['id', 'invoice_number', 'total_gross', 'status']) : collect(),
+            'invoices' => $folio ? DB::table('pms_invoices')->where('folio_id', $folio->id)->orderBy('id')->get(['id', 'invoice_number', 'total_gross', 'status', 'type']) : collect(),
             'pendingCount' => ($pending = $folio ? app(InvoiceService::class)->pending($folio) : collect())->count(), 'pendingAmount' => (float) $pending->sum('amount'),
             'arAccounts' => DB::table('pms_ar_accounts')->where('property_id', $p)->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['id', 'account_number', 'name']),
             'cityLedgerCodes' => TransactionCode::where('property_id', $p)->where('payment_kind', 'city_ledger')->pluck('id'),
