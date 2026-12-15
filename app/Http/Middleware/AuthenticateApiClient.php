@@ -11,10 +11,24 @@ use Symfony\Component\HttpFoundation\Response;
 /** Web API: "Authorization: Bearer <anahtar>" — anahtarın SHA-256 özeti pms_api_clients'ta aranır; tesis anahtardan belirlenir. */
 class AuthenticateApiClient
 {
+    /**
+     * Anahtarın istemcisi (istekte bir kez okunur). Sayaç (throttle) Laravel'in ara katman sırasında bu sınıftan önce
+     * çalışabildiği için oradan da çağrılır (AppServiceProvider: api-read / api-write).
+     */
+    public static function client(Request $request): ?object
+    {
+        if (! $request->attributes->has('api_client')) {
+            $token = (string) $request->bearerToken();
+            $request->attributes->set('api_client', $token !== ''
+                ? DB::table('pms_api_clients')->where('token_hash', hash('sha256', $token))->where('is_active', true)->first() : null);
+        }
+
+        return $request->attributes->get('api_client');
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
-        $token = (string) $request->bearerToken();
-        $client = $token !== '' ? DB::table('pms_api_clients')->where('token_hash', hash('sha256', $token))->where('is_active', true)->first() : null;
+        $client = self::client($request);
         if (! $client) {
             return response()->json(['error' => 'unauthorized', 'message' => 'Missing or invalid API key.'], 401);
         }

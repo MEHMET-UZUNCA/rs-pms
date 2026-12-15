@@ -3,11 +3,16 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureActiveSession;
 use App\Models\User;
+use App\Support\Audit\Audit;
+use App\Support\GlobalSettings;
 use App\Support\LoginAppearance;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -21,28 +26,59 @@ class LoginController extends Controller
         return view('auth.login', ['look' => LoginAppearance::get(), 'hotel' => LoginAppearance::property()]);
     }
 
+    /** Kullanıcı başına art arda hatalı deneme sınırı (1 dakika) ve IP başına üst sınır (5 dakika). */
+    public const USER_ATTEMPTS = 5;
+
+    public const IP_ATTEMPTS = 30;
+
     public function login(Request $request): RedirectResponse
     {
         $data = $request->validate(['login' => ['required', 'string', 'max:255'], 'password' => ['required', 'string']]);
-        $key = 'login:'.Str::lower($data['login']).'|'.$request->ip();
+        $login = trim($data['login']);
+        $field = str_contains($login, '@') ? 'email' : 'username';
+        $user = User::query()->where($field, $field === 'username' ? Str::upper($login) : Str::lower($login))->first();
 
-        if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw ValidationException::withMessages(['login' => __('pms.login.throttled', ['seconds' => RateLimiter::availableIn($key)])]);
+        // Sayaç kullanıcıya bağlı (kullanıcı adı / e-posta / büyük-küçük harf aynı sayaç); bilinmeyen ad için yazılan + IP (HATA-42)
+        $key = $user ? 'login:user:'.$user->id : 'login:'.Str::lower($login).'|'.$request->ip();
+        $ipKey = 'login:ip:'.$request->ip();
+        if (RateLimiter::tooManyAttempts($key, self::USER_ATTEMPTS) || RateLimiter::tooManyAttempts($ipKey, self::IP_ATTEMPTS)) {
+            $seconds = max(RateLimiter::availableIn($key), RateLimiter::tooManyAttempts($ipKey, self::IP_ATTEMPTS) ? RateLimiter::availableIn($ipKey) : 0);
+            throw ValidationException::withMessages(['login' => __('pms.login.throttled', ['seconds' => $seconds])]);
         }
 
-        $field = str_contains($data['login'], '@') ? 'email' : 'username';
-        $value = $field === 'username' ? Str::upper($data['login']) : Str::lower($data['login']);
-
-        if (! Auth::attempt([$field => $value, 'password' => $data['password'], 'is_active' => true], $request->boolean('remember'))) {
+        // Pasif, kilitli ya da yanlış şifre: hepsinde aynı mesaj (hesabın durumu açığa çıkmaz)
+        if (! $user || ! $user->is_active || $user->locked_at !== null || ! Hash::check($data['password'], (string) $user->password)) {
             RateLimiter::hit($key, 60);
+            RateLimiter::hit($ipKey, 300);
+            if ($user && $user->is_active && $user->locked_at === null) {
+                $this->failedAttempt($user);
+            }
             throw ValidationException::withMessages(['login' => __('pms.login.failed')]);
         }
 
         RateLimiter::clear($key);
+        Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
-        User::whereKey(Auth::id())->update(['last_login_at' => now()]);
+        $request->session()->put(EnsureActiveSession::SESSION_KEY, EnsureActiveSession::fingerprint($user->getAuthIdentifier(), $user->getAuthPassword()));
+        DB::table('pms_users')->where('id', $user->id)->update(['last_login_at' => now(), 'failed_login_count' => 0]);
 
         return redirect()->intended(route('home'));
+    }
+
+    /**
+     * Suite8 gibi: art arda N hatalı şifrede hesap kilitlenir, yönetici açar (EKSIK-43). N, kullanıcının ilk tesisinin
+     * Global Settings → Hotel "Hatalı girişte kilit" değeri (0 = kapalı).
+     */
+    private function failedAttempt(User $user): void
+    {
+        $count = (int) $user->failed_login_count + 1;
+        $propertyId = DB::table('pms_user_properties')->where('user_id', $user->id)->min('property_id');
+        $limit = $propertyId ? (int) GlobalSettings::value((int) $propertyId, 'generic', 'login_lockout_attempts') : 0;
+        $lock = $limit > 0 && $count >= $limit;
+        DB::table('pms_users')->where('id', $user->id)->update(['failed_login_count' => $count] + ($lock ? ['locked_at' => now()] : []));
+        if ($lock) {
+            Audit::record('user', $user->id, 'locked', null, ['failed_login_count' => $count], null, $propertyId ? (int) $propertyId : null);
+        }
     }
 
     public function logout(Request $request): RedirectResponse

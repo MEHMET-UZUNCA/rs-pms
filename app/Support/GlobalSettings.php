@@ -24,6 +24,7 @@ class GlobalSettings
             'zip' => ['text:20', '9000'], 'mobile' => ['text:30', null], 'fax' => ['text:30', '+90 392 650 0404'],
             'bank_name' => ['text:100', null], 'bank_account' => ['text:50', null], 'bank_clearing' => ['text:30', null], 'bank_iban' => ['text:40', null], 'bank_bic' => ['text:20', null],
             'startup_language' => ['lang', 'en'], 'first_day_of_week' => ['select:1|7', '1'],
+            'login_lockout_attempts' => ['int', 5],   // art arda hatalı şifrede kilit (0 = kapalı), EKSIK-43
         ],
         'billing' => [
             'max_open_windows' => ['int', 2], 'fiscal_year_start_month' => ['int', 1], 'fiscal_year_start_day' => ['int', 1],

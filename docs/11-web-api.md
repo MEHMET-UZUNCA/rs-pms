@@ -6,7 +6,8 @@ doğrudan bağlanmaz: veritabanı iç ağda kalır, fiyat kuralları tek yerde (
 - Adres: `https://<pms-sunucusu>/api/v1/...`
 - Biçim: JSON (UTF-8). Tarihler `YYYY-MM-DD`, tutarlar ondalık sayı (nokta ile).
 - Sürüm: adresteki `v1`. Geriye uyumsuz değişiklik yeni sürümle (`v2`) gelir; v1'e alan eklenebilir, alan çıkarılmaz.
-- Hız sınırı: istemci başına dakikada 120 istek (aşılırsa `429`).
+- Hız sınırı istemci anahtarına bağlıdır, okuma ve yazma ayrı sayılır: dakikada 120 okuma (GET), 30 yazma (rezervasyon açma / iptal);
+  aşılırsa `429`. İstemciye özel sınır `pms_api_clients.read_per_minute` / `write_per_minute` (boşsa varsayılan).
 
 ## 11.1 Kimlik doğrulama
 

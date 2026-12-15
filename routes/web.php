@@ -419,6 +419,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/kullanicilar/{user}/duzenle', [UserController::class, 'edit'])->name('setup.users.edit');
         Route::put('/kullanicilar/{user}', [UserController::class, 'update'])->name('setup.users.update');
         Route::post('/kullanicilar/{user}/sifre', [UserController::class, 'resetPassword'])->name('setup.users.password');
+        Route::post('/kullanicilar/{user}/kilit-ac', [UserController::class, 'unlock'])->middleware('permission:setup.users.unlock')->name('setup.users.unlock');
         Route::get('/roller', [RoleController::class, 'index'])->name('setup.roles.index');
         Route::get('/roller/yeni', [RoleController::class, 'create'])->name('setup.roles.create');
         Route::post('/roller', [RoleController::class, 'store'])->name('setup.roles.store');

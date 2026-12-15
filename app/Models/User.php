@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 
 #[Fillable(['name', 'username', 'initials', 'title', 'email', 'password', 'must_change_password', 'password_changed_at', 'phone', 'locale', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
@@ -22,6 +23,16 @@ class User extends Authenticatable
 
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /** Şifre değişince "beni hatırla" çerezleri geçersiz olur (HATA-41); açık oturumları EnsureActiveSession kapatır. */
+    protected static function booted(): void
+    {
+        static::saving(function (User $user) {
+            if ($user->exists && $user->isDirty('password')) {
+                $user->setRememberToken(Str::random(60));
+            }
+        });
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -37,6 +48,8 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'password_changed_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'locked_at' => 'datetime',
+            'failed_login_count' => 'integer',
         ];
     }
 }

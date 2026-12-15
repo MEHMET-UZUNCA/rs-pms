@@ -38,6 +38,10 @@ class MigrationCenter
         } else {
             $checks[] = ['key' => 'ifc8_folder', 'ok' => null, 'detail' => __('pms.migration.not_ifc8')];
         }
+        // Giriş sınırı / kilit ve görev kilitleri ortak önbellek ister: "array" her istekte sıfırlanır
+        $driver = (string) config('cache.stores.'.config('cache.default').'.driver', config('cache.default'));
+        $shared = ! in_array($driver, ['array', 'null'], true);
+        $checks[] = ['key' => 'shared_cache', 'ok' => $shared, 'detail' => __($shared ? 'pms.migration.cache_ok' : 'pms.migration.cache_bad', ['driver' => $driver])];
         $beat = Heartbeat::last('scheduler');
         $checks[] = ['key' => 'scheduler', 'ok' => $beat && $beat->gt(now()->subMinutes(3)),
             'detail' => $beat ? __('pms.migration.last_beat', ['at' => $beat->format('d.m.Y H:i')]) : __('pms.migration.never')];

@@ -40,6 +40,7 @@ class ModuleDefaultsSeeder extends Seeder
     /** Geçiş Merkezi ve mutabakat (docs/18). */
     private function migrationCenter(): void
     {
+        $this->permission('setup.users.unlock', 'Kilitli kullanıcıyı açma', 'setup', ['SUP', 'IT1']);
         $this->permission('setup.migration', 'Geçiş Merkezi (eski PMS, paralel dönem)', 'setup', ['SUP', 'IT1']);
         $this->permission('migration.reconcile', 'Eski PMS ile mutabakat', 'setup', ['SUP', 'IT1', 'FOM', 'ACC', 'AUD', 'GMH']);
         // Credit Bill (iade faturası) nedenleri — Suite8'de neden zorunlu (SORU-9)

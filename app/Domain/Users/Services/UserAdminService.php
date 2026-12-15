@@ -38,6 +38,13 @@ class UserAdminService
             }
         }
 
+        // Yetki yükseltme yok: atanan rolün izinleri atayanınkilerin alt kümesi olmalı (HATA-45; admin / SUP hariç)
+        $currentRole = $user ? DB::table('pms_user_properties')->where('user_id', $user->id)->where('property_id', $propertyId)->value('role_id') : null;
+        if ((int) $currentRole !== $roleId
+            && ($missing = $this->beyondActor(DB::table('pms_role_permissions')->where('role_id', $roleId)->pluck('permission_id')->all(), $actorId, $propertyId))) {
+            throw new UserAdminException(__('pms.users.err_role_exceeds', ['codes' => implode(', ', $missing)]));
+        }
+
         return DB::transaction(function () use ($propertyId, $data, $user, $roleId) {
             $password = null;
             if (! $user) {
@@ -69,6 +76,13 @@ class UserAdminService
         return $password;
     }
 
+    public function unlock(User $user): void
+    {
+        $count = (int) $user->failed_login_count;
+        DB::table('pms_users')->where('id', $user->id)->update(['locked_at' => null, 'failed_login_count' => 0]);
+        Audit::record('user', $user->id, 'unlocked', ['failed_login_count' => $count], ['failed_login_count' => 0]);
+    }
+
     /** @param array<int> $permissionIds */
     public function saveRole(array $data, array $permissionIds, ?int $roleId, int $actorId, int $propertyId): int
     {
@@ -76,6 +90,12 @@ class UserAdminService
         $manage = (int) DB::table('pms_permissions')->where('code', self::MANAGE_PERMISSION)->value('id');
         if ($roleId && $roleId === $this->actorRole($actorId, $propertyId) && ! in_array($manage, $permissionIds, true)) {
             throw new UserAdminException(__('pms.roles.err_self_permission'));
+        }
+        // Kendinde olmayan izni ekleyemez / kaldıramaz (HATA-45; admin / SUP hariç)
+        $before = $roleId ? DB::table('pms_role_permissions')->where('role_id', $roleId)->pluck('permission_id')->map(fn ($v) => (int) $v)->all() : [];
+        $wanted = array_map('intval', $permissionIds);
+        if ($missing = $this->beyondActor(array_merge(array_diff($wanted, $before), array_diff($before, $wanted)), $actorId, $propertyId)) {
+            throw new UserAdminException(__('pms.roles.err_exceeds', ['codes' => implode(', ', $missing)]));
         }
 
         return DB::transaction(function () use ($data, $permissionIds, $roleId) {
@@ -113,6 +133,23 @@ class UserAdminService
     {
         return DB::table('pms_role_permissions as rp')->join('pms_permissions as p', 'p.id', '=', 'rp.permission_id')
             ->where('rp.role_id', $roleId)->where('p.code', $permission)->exists();
+    }
+
+    /**
+     * Verilen izinlerden atayanın bu tesisteki rolünde olmayanların kodları. admin / SUP rolleri sınırsızdır.
+     *
+     * @param  array<int|string>  $permissionIds
+     * @return list<string>
+     */
+    private function beyondActor(array $permissionIds, int $actorId, int $propertyId): array
+    {
+        $role = $this->actorRole($actorId, $propertyId);
+        if (! $permissionIds || in_array(DB::table('pms_roles')->where('id', $role)->value('code'), ['admin', 'SUP'], true)) {
+            return [];
+        }
+        $held = $role ? DB::table('pms_role_permissions')->where('role_id', $role)->pluck('permission_id')->map(fn ($v) => (int) $v)->all() : [];
+
+        return DB::table('pms_permissions')->whereIn('id', array_diff(array_map('intval', $permissionIds), $held))->orderBy('code')->pluck('code')->all();
     }
 
     private function actorRole(int $actorId, int $propertyId): ?int

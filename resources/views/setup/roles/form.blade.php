@@ -22,6 +22,7 @@
                 <input id="name" name="name" value="{{ old('name', $role->name) }}" maxlength="100" class="input @error('name') input-error @enderror" required>
             </div>
             <p class="text-[12px] text-muted">{{ __('pms.roles.hint') }}</p>
+            <p class="flash border-line text-muted text-[12px]" data-roles-global>{{ __('pms.roles.global_notice') }}</p>
         </section>
 
         <section class="flex-1 min-w-0 min-h-0 overflow-auto p-3 grid gap-3 content-start md:grid-cols-2">

@@ -1,0 +1,86 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Migration\Center\MigrationCenter;
+use App\Models\User;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/** HATA-44 (API sayaçları), HATA-45 (rol yükseltme), güvenlik başlıkları, ortak önbellek ön koşulu. */
+class SecurityHardeningTest extends DomainTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
+    public function test_api_read_and_write_have_separate_per_client_counters(): void
+    {
+        Artisan::call('pms:api-client', ['name' => 'Web sitesi']);
+        preg_match('/(rspms_\w+)/', Artisan::output(), $m);
+        DB::table('pms_api_clients')->update(['read_per_minute' => 3, 'write_per_minute' => 2]);
+        $auth = ['Authorization' => 'Bearer '.$m[1]];
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->withHeaders($auth)->getJson('/api/v1/room-types')->assertOk();
+        }
+        $this->withHeaders($auth)->getJson('/api/v1/room-types')->assertStatus(429);
+        // Okuma sınırı dolu: yazma ayrı sayaçta (eskiden aynı IP sayacındaydı ve POST iki kez sayılıyordu)
+        $this->withHeaders($auth)->postJson('/api/v1/reservations', [])->assertStatus(503);
+        $this->withHeaders($auth)->postJson('/api/v1/reservations', [])->assertStatus(503);
+        $this->withHeaders($auth)->postJson('/api/v1/reservations', [])->assertStatus(429);
+
+        // İkinci istemci (aynı IP) kendi sayacıyla çalışır
+        Artisan::call('pms:api-client', ['name' => 'Kanal yöneticisi']);
+        preg_match('/(rspms_\w+)/', Artisan::output(), $m2);
+        $this->withHeaders(['Authorization' => 'Bearer '.$m2[1]])->getJson('/api/v1/room-types')->assertOk();
+    }
+
+    public function test_role_assigner_cannot_grant_more_than_they_have(): void
+    {
+        $perm = fn (string $code) => (int) DB::table('pms_permissions')->where('code', $code)->value('id');
+        $mgr = DB::table('pms_roles')->insertGetId(['code' => 'QMGR', 'name' => 'QA user manager', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_role_permissions')->insert([['role_id' => $mgr, 'permission_id' => $perm('setup.users')], ['role_id' => $mgr, 'permission_id' => $perm('reservations.view')]]);
+        $small = DB::table('pms_roles')->insertGetId(['code' => 'QSML', 'name' => 'QA small', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_role_permissions')->insert(['role_id' => $small, 'permission_id' => $perm('reservations.view')]);
+        $actor = User::create(['username' => 'QMGR', 'name' => 'QA', 'email' => 'qmgr@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $actor->id, 'property_id' => $this->property, 'role_id' => $mgr]);
+        $form = fn (int $role) => ['username' => 'QNEW', 'name' => 'Yeni', 'locale' => 'en', 'role_id' => $role, 'is_active' => 1];
+
+        $sup = (int) DB::table('pms_roles')->where('code', 'SUP')->value('id');
+        $this->actingAs($actor)->post('/ayarlar/kullanicilar', $form($sup))->assertSessionHasErrors('is_active');
+        $this->assertStringContainsString('setup.migration', session('errors')->first('is_active'));
+        $this->assertFalse(DB::table('pms_users')->where('username', 'QNEW')->exists());
+        $this->actingAs($actor)->post('/ayarlar/kullanicilar', $form($small))->assertSessionHasNoErrors();
+        $this->assertTrue(DB::table('pms_users')->where('username', 'QNEW')->exists());
+
+        // Rol düzenleme: sahip olmadığı izni ekleyemez; sahip olduğunu ekleyebilir. Ekranda "roller ortak" uyarısı
+        $this->actingAs($actor)->get("/ayarlar/roller/{$small}/duzenle")->assertOk()->assertSee(__('pms.roles.global_notice'));
+        $this->actingAs($actor)->put("/ayarlar/roller/{$small}", ['code' => 'QSML', 'name' => 'QA small', 'permissions' => [$perm('reservations.view'), $perm('cashiering.credit_bill')]])
+            ->assertSessionHasErrors('permissions');
+        $this->actingAs($actor)->put("/ayarlar/roller/{$small}", ['code' => 'QSML', 'name' => 'QA small', 'permissions' => [$perm('reservations.view'), $perm('setup.users')]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(2, DB::table('pms_role_permissions')->where('role_id', $small)->count());
+
+        // SUP sınırsız
+        $admin = User::create(['username' => 'QSUP', 'name' => 'QA', 'email' => 'qsup2@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => $sup]);
+        $this->actingAs($admin)->post('/ayarlar/kullanicilar', ['username' => 'QNEW2'] + $form($sup))->assertSessionHasNoErrors();
+    }
+
+    public function test_security_headers_and_shared_cache_check(): void
+    {
+        $this->get('/giris')->assertOk()->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Referrer-Policy', 'same-origin');
+
+        config(['cache.default' => 'array']);
+        $check = collect(app(MigrationCenter::class)->prerequisites($this->property, false))->firstWhere('key', 'shared_cache');
+        $this->assertFalse($check['ok']);
+        config(['cache.default' => 'database']);
+        $check = collect(app(MigrationCenter::class)->prerequisites($this->property, false))->firstWhere('key', 'shared_cache');
+        $this->assertTrue($check['ok']);
+    }
+}

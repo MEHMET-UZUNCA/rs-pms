@@ -24,12 +24,12 @@
                 <table class="grid-table" id="user-grid" data-grid data-selected="{{ $selected }}">
                     <thead><tr>
                         <th>{{ __('pms.users.username') }}</th><th>{{ __('pms.common.name') }}</th><th>{{ __('pms.users.initials') }}</th><th>{{ __('pms.users.title_field') }}</th>
-                        <th>{{ __('pms.users.role') }}</th><th>{{ __('pms.language') }}</th><th>{{ __('pms.users.last_login') }}</th><th>{{ __('pms.users.must_change') }}</th><th>{{ __('pms.common.inactive') }}</th>
+                        <th>{{ __('pms.users.role') }}</th><th>{{ __('pms.language') }}</th><th>{{ __('pms.users.last_login') }}</th><th>{{ __('pms.users.must_change') }}</th><th>{{ __('pms.common.inactive') }}</th><th>{{ __('pms.users.locked') }}</th>
                     </tr></thead>
                     <tbody>
                     @forelse ($users as $u)
                         <tr data-id="{{ $u->id }}" @class(['is-inactive' => ! $u->is_active])
-                            data-url-edit="{{ route('setup.users.edit', $u->id) }}" data-url-password="{{ route('setup.users.password', $u->id) }}">
+                            data-url-edit="{{ route('setup.users.edit', $u->id) }}" data-url-password="{{ route('setup.users.password', $u->id) }}" data-url-unlock="{{ route('setup.users.unlock', $u->id) }}">
                             <td class="font-semibold">{{ $u->username }}</td>
                             <td>{{ $u->name }}</td>
                             <td>{{ $u->initials }}</td>
@@ -39,10 +39,11 @@
                             <td>{{ $u->last_login_at ? \Illuminate\Support\Carbon::parse($u->last_login_at)->format('d.m.Y H:i') : '—' }}</td>
                             <td>{{ $u->must_change_password ? '✓' : '' }}</td>
                             <td>{{ $u->is_active ? '' : '✓' }}</td>
+                            <td @class(['text-danger font-semibold' => $u->locked_at])>@if ($u->locked_at)<span data-locked>{{ \Illuminate\Support\Carbon::parse($u->locked_at)->format('d.m.Y H:i') }}</span>@endif</td>
                         </tr>
                     @empty
                     @endforelse
-                    <tr data-grid-empty @if ($users->isNotEmpty()) hidden @endif><td colspan="9" class="text-center text-muted py-6">{{ __('pms.common.no_records') }}</td></tr>
+                    <tr data-grid-empty @if ($users->isNotEmpty()) hidden @endif><td colspan="10" class="text-center text-muted py-6">{{ __('pms.common.no_records') }}</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -55,6 +56,12 @@
                 @csrf
                 <button class="btn btn-side" data-needs-selection="user-grid" data-action="password" data-hotkey="alt+p">{{ __('pms.users.reset_password') }} <span class="kbd ml-auto">Alt+P</span></button>
             </form>
+            @can('permission', 'setup.users.unlock')
+                <form method="POST" data-confirm="{{ __('pms.users.unlock_confirm') }}">
+                    @csrf
+                    <button class="btn btn-side" data-needs-selection="user-grid" data-action="unlock" data-hotkey="alt+k">{{ __('pms.users.unlock') }} <span class="kbd ml-auto">Alt+K</span></button>
+                </form>
+            @endcan
             <div class="h-3"></div>
             <a href="{{ route('setup.roles.index') }}" class="btn btn-side" data-hotkey="alt+r">{{ __('pms.roles.title') }} <span class="kbd ml-auto">Alt+R</span></a>
             <a href="{{ route('home') }}" class="btn btn-side mt-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>

@@ -8,12 +8,16 @@ use App\Domain\Pbx\PbxObserver;
 use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
+use App\Http\Middleware\AuthenticateApiClient;
 use App\Models\User;
 use App\Support\Database\TablePrefix;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +29,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Web API: sayaç istemci anahtarına bağlı (otelin web sunucusu tek IP); okuma ve yazma ayrı (HATA-44)
+        // (throttle, ara katman önceliği yüzünden AuthenticateApiClient'tan önce çalışır: istemci anahtardan okunur)
+        $apiKey = fn (Request $r, string $kind) => $kind.':'.(($c = AuthenticateApiClient::client($r)) ? 'client:'.$c->id : 'ip:'.$r->ip());
+        RateLimiter::for('api-read', fn (Request $r) => Limit::perMinute((int) (AuthenticateApiClient::client($r)?->read_per_minute ?: 120))->by($apiKey($r, 'read')));
+        RateLimiter::for('api-write', fn (Request $r) => Limit::perMinute((int) (AuthenticateApiClient::client($r)?->write_per_minute ?: 30))->by($apiKey($r, 'write')));
+
         // Santral (PBX): check-in / check-out / oda değişimi / yetki ve ad değişikliği kuyruğa
         Reservation::updated(fn (Reservation $r) => app(PbxObserver::class)->reservationUpdated($r));
         Profile::updated(fn (Profile $p) => app(PbxObserver::class)->profileUpdated($p));

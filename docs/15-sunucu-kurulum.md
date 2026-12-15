@@ -190,6 +190,20 @@ sudo supervisorctl restart rs-pms-simphony rs-pms-queue && php artisan up
 
 Gece kapanışı sırasında ya da Simphony yoğunken (yemek saatleri) güncelleme yapılmaz.
 
+## 15.7a Oturum ve giriş güvenliği
+
+- Açık oturum her istekte denetlenir: kullanıcı pasif yapılır, kilitlenir, hiçbir tesise yetkisi kalmaz ya da şifresi (kendisi ya da
+  yönetici) değişirse oturum kapanır ve giriş ekranı "Oturumunuz kapandı" der. Kendi şifresini değiştiren kişinin o oturumu açık kalır,
+  diğer bilgisayarlardaki oturumları kapanır; "Beni hatırla" anahtarları da geçersiz olur.
+- Giriş sınırı kullanıcıya bağlıdır (kullanıcı adı, e-posta, büyük/küçük harf aynı sayaç): dakikada 5 hatalı deneme. IP başına
+  5 dakikada 30 hatalı deneme üst sınırı vardır.
+- Hesap kilidi (Suite8 gibi): art arda N hatalı şifrede hesap kilitlenir (Global Settings → Hotel "Hatalı girişte kullanıcı kilidi",
+  varsayılan 5, 0 = kapalı; kullanıcının ilk tesisinin ayarı). Kilitli, pasif ya da yanlış şifre aynı mesajı verir. Kilidi
+  Ayarlar → Kullanıcılar → *Kilidi aç* (Alt+K, izin `setup.users.unlock`) açar; kilitlenme ve açılma değişiklik kaydına yazılır.
+- Rol atama / rol izinleri: kişi yalnız kendi rolündeki izinlerin alt kümesini atayabilir, kendinde olmayan izni ekleyip kaldıramaz
+  (admin ve SUP hariç). Roller bütün tesislerde ortaktır.
+- Bütün cevaplarda `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`. CSP ayrıca gelecek.
+
 ## 15.8 Kontrol listesi (canlıya geçmeden)
 
 - [ ] `APP_DEBUG=false`, `APP_ENV=production`, HTTPS çalışıyor
@@ -197,6 +211,8 @@ Gece kapanışı sırasında ya da Simphony yoğunken (yemek saatleri) güncelle
 - [ ] Supervisor: Simphony dinleyicisi ve kuyruk `RUNNING`; Simphony'den oda sorgusu deneniyor
 - [ ] İlk yedek alındı, ikinci yere kopyalandı, deneme veritabanına geri yüklendi
 - [ ] Kullanıcılar açıldı (`pms:import-users`), herkes ilk girişte şifresini değiştirdi
+- [ ] Önbellek ortak: `CACHE_STORE=redis` ya da `database` (`array` olursa giriş sınırı, hesap kilidi ve API sınırı çalışmaz;
+      Geçiş Merkezi → Ön koşullar "Ortak önbellek" ✓)
 - [ ] SMTP denendi (onay mektubu)
 - [ ] Rezervasyon seçenekleri, web kodları, KVKK saklama süresi, overbooking sınırları otelle girildi
 - [ ] Ekran ve klavye kabul testi (docs/13) otel bilgisayarlarında çalıştırıldı

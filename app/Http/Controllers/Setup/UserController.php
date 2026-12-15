@@ -34,7 +34,7 @@ class UserController extends Controller
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('u.username', 'like', "%{$search}%")->orWhere('u.name', 'like', "%{$search}%")
                 ->orWhere('r.code', 'like', "%{$search}%")->orWhere('r.name', 'like', "%{$search}%")))
             ->orderBy('u.username')
-            ->get(['u.id', 'u.username', 'u.name', 'u.initials', 'u.title', 'u.locale', 'u.is_active', 'u.last_login_at', 'u.must_change_password', 'r.code as role_code', 'r.name as role_name']);
+            ->get(['u.id', 'u.username', 'u.name', 'u.initials', 'u.title', 'u.locale', 'u.is_active', 'u.last_login_at', 'u.must_change_password', 'u.locked_at', 'r.code as role_code', 'r.name as role_name']);
 
         return view('setup.users.index', [
             'users' => $users, 'search' => $search, 'showInactive' => $showInactive,
@@ -71,6 +71,19 @@ class UserController extends Controller
 
         return redirect()->route('setup.users.index')->with('selected', $user->id)
             ->with('temp_password', ['username' => $user->username, 'password' => $password]);
+    }
+
+    /** Hatalı girişle kilitlenen kullanıcının kilidi açılır (EKSIK-43). */
+    public function unlock(User $user): RedirectResponse
+    {
+        $this->roleOf($user) ?? abort(404);
+        $back = redirect()->route('setup.users.index')->with('selected', $user->id);
+        if ($user->locked_at === null) {
+            return $back->with('error', __('pms.users.not_locked'));
+        }
+        $this->users->unlock($user);
+
+        return $back->with('status', __('pms.users.unlocked', ['name' => $user->username]));
     }
 
     private function save(Request $request, ?User $user): RedirectResponse

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureActiveSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -26,6 +27,8 @@ class PasswordController extends Controller
 
         $request->user()->update(['password' => Hash::make($request->input('password')), 'must_change_password' => false, 'password_changed_at' => now()]);
         $request->session()->regenerate();
+        // Bu oturum açık kalır; diğer oturumlar (başka bilgisayar / tarayıcı) bir sonraki istekte kapanır (HATA-41)
+        $request->session()->put(EnsureActiveSession::SESSION_KEY, EnsureActiveSession::fingerprint($request->user()->getAuthIdentifier(), $request->user()->getAuthPassword()));
 
         return redirect()->route('home')->with('status', __('pms.password.changed'));
     }

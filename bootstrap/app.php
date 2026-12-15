@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Middleware\EnsureActiveSession;
 use App\Http\Middleware\NormalizeAmountInput;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Middleware\RequirePermission;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetCurrentProperty;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
@@ -20,7 +22,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['property' => SetCurrentProperty::class, 'permission' => RequirePermission::class]);
         $middleware->redirectGuestsTo('/giris');
-        $middleware->web(append: [SetLocale::class, RequirePasswordChange::class, NormalizeAmountInput::class]);
+        $middleware->append(SecurityHeaders::class);
+        $middleware->web(append: [EnsureActiveSession::class, SetLocale::class, RequirePasswordChange::class, NormalizeAmountInput::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

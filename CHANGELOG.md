@@ -2,6 +2,18 @@
 
 ## Geliştirme
 
+- **Güvenlik paketi** (testçi; docs/15 §15.7a, docs/11):
+  - **HATA-40:** pasif yapılan kullanıcı açık oturumla çalışmaya devam ediyordu. Her istekte denetim: pasif / kilitli / hiçbir tesise
+    yetkisi kalmamış kullanıcının oturumu kapanır, giriş ekranında açıklama.
+  - **HATA-41:** şifre değişikliği (kendisi ya da yönetici) diğer oturumları kapatmıyordu. Oturumda şifre parmak izi tutulur; değişince
+    oturum kapanır, "beni hatırla" anahtarı yenilenir. Değiştiren kişinin kendi oturumu açık kalır.
+  - **HATA-42:** giriş sınırı kullanıcıya bağlı (kullanıcı adı / e-posta / harf büyüklüğü aynı sayaç) + IP üst sınırı.
+  - **EKSIK-43:** hesap kilidi (Suite8): art arda N hatalı şifre (Global Settings, varsayılan 5, 0 = kapalı) → kilit; yönetici açar
+    (`setup.users.unlock`); değişiklik kaydı. Mesaj yanlış şifreyle aynı.
+  - **HATA-44:** Web API sayaçları ayrıldı: okuma 120/dk, yazma 30/dk, istemci anahtarına göre (istemciye özel sınır). Eskiden GET'ler
+    rezervasyon açmayı engelliyordu ve sayaç IP'ye bağlıydı.
+  - **HATA-45:** rol atayan / rol düzenleyen kendinde olmayan izni veremez (admin, SUP hariç); rol ekranında "roller bütün tesislerde ortak".
+  - Güvenlik başlıkları (X-Frame-Options, X-Content-Type-Options, Referrer-Policy); Geçiş Merkezi ön koşullarında "ortak önbellek". (M.U)
 - **Paralel dönem öncesi küçük paket** (docs/18 §3, §5):
   - **HATA-35:** oda değişiminde (swap: A→B'nin odası, B→A'nın odası) eski oda koşulsuz boşaltılıyordu; odada başka içerideki misafir
     kaldıysa oda dolu kalır ve oda göstergesi o misafiri gösterir. Eşitlemede ve elle taşımada aynı.
