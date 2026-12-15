@@ -26,13 +26,15 @@ class MigrationLiveSync extends Command
                 ? (MigrationSettings::for((int) $propertyId)->active('live_sync') ? $live->run((int) $propertyId) : null)
                 : $live->runDue((int) $propertyId);
             if ($r === null) {
-                if ($this->output->isVerbose()) {
+                if ($this->option('now')) {   // elle istenip çalışmadıysa sessiz geçmesin
+                    $this->line(now()->format('Y-m-d H:i:s').' eşitleme yapılmadı: kip/modül kapalı');
+                } elseif ($this->output->isVerbose()) {
                     $this->line('Eşitleme kapalı ya da aralık dolmadı.');
                 }
 
                 continue;
             }
-            $this->line(now()->format('Y-m-d H:i:s')." okunan {$r['read']}, işlenen {$r['applied']}, yeni {$r['imported']}, elle korunan {$r['kept_manual']}, elle sonrası işlenen ".($r['applied_after_manual'] ?? 0).", işaretlenen ".($r['flagged'] ?? 0).", hatalı {$r['failed']}"
+            $this->line(now()->format('Y-m-d H:i:s')." okunan {$r['read']}, işlenen {$r['applied']}, yeni {$r['imported']}, elle korunan {$r['kept_manual']}, elle sonrası işlenen ".($r['applied_after_manual'] ?? 0).', işaretlenen '.($r['flagged'] ?? 0).", hatalı {$r['failed']}"
                 .(isset($r['error']) ? ' — '.$r['error'] : ''));
             $failed = $failed || isset($r['error']);
         }

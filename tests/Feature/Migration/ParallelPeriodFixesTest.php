@@ -3,12 +3,14 @@
 namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\Center\LiveSyncService;
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -106,14 +108,24 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertNull($this->res('8702'));
         $this->assertSame(['in_house', $trial->id], ['in_house', (int) DB::table('pms_rooms')->where('id', $this->room('DBL8'))->value('current_reservation_id')]);
         $note = DB::table('pms_migration_changes')->where('legacy_id', '8702')->where('result', 'failed')->value('note');
-        $this->assertSame(__('pms.migration.room_occupied', ['res' => $trial->confirmation_number]), $note);
+        // HATA-36: not CLI dilinde metin değil, anahtar + parametre; ekranın dilinde çevrilir
+        $this->assertSame(MigrationNote::make('pms.migration.room_occupied', ['res' => $trial->confirmation_number]), $note);
+        $this->assertSame(__('pms.migration.room_occupied', ['res' => $trial->confirmation_number]), MigrationNote::render($note));
+        app()->setLocale('tr');
+        $this->assertSame('oda dolu: '.$trial->confirmation_number, MigrationNote::render($note));
+        app()->setLocale('en');
+        $this->assertSame('5: Room occupied: X', MigrationNote::render('5: '.MigrationNote::make('pms.migration.room_occupied', ['res' => 'X'])), 'gömülü not');
+        $this->assertSame('eski serbest metin', MigrationNote::render('eski serbest metin'));
 
-        // Mutabakat (bugün): Eşitleme sorunları bölümünde bir kez
+        // Mutabakat (bugün): Eşitleme sorunları bölümünde bir kez; aynı hata her turda yeni satır açmaz, sayaç artar
         $this->sync();
+        $failed = DB::table('pms_migration_changes')->where('legacy_id', '8702')->where('result', 'failed')->get();
+        $this->assertSame([2], $failed->pluck('repeat_count')->map(fn ($v) => (int) $v)->all());
+        $this->assertNotNull($failed[0]->last_seen_at);
         $recon = app(ReconciliationService::class)->run($this->property, now()->toDateString());
         $sync = array_values(array_filter($recon['lines'], fn ($l) => $l['section'] === 'sync'));
         $this->assertCount(1, $sync, json_encode($sync));
-        $this->assertStringContainsString($note, $sync[0]['detail']);
+        $this->assertStringContainsString(MigrationNote::render($note), $sync[0]['detail']);
     }
 
     public function test_manual_pax_is_kept_while_dates_follow_fidelio(): void
@@ -149,7 +161,7 @@ class ParallelPeriodFixesTest extends DomainTestCase
     {
         $this->source->live = $this->rows('9001', $this->d(1), $this->d(3), 0);
         MigrationSettings::for($this->property)->update(['mode' => 'off'], null);
-        $this->artisan('pms:migration-live --now')->assertSuccessful();
+        $this->artisan('pms:migration-live --now')->expectsOutputToContain('kip/modül kapalı')->assertSuccessful();
         $this->assertNull($this->res('9001'));
         MigrationSettings::for($this->property)->update(['mode' => 'parallel', 'modules' => ['live_sync' => ['enabled' => false]]], null);
         $this->artisan('pms:migration-live --now')->assertSuccessful();
@@ -168,5 +180,21 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertNull($r['error']);
         $this->assertSame([], array_values(array_filter($r['lines'], fn ($l) => in_array($l['section'], ['in_house', 'movements', 'balances', 'manual'], true))));
         $this->assertNull(app(ReconciliationService::class)->run($this->property, now()->subDay()->toDateString())['notice']);
+    }
+
+    /** Mutabakat "eşitleme" bölümü tesisin yerel gününe göre süzülür (kayıtlar UTC; Lefkoşa +2/+3). */
+    public function test_sync_section_uses_the_property_local_day(): void
+    {
+        DB::table('pms_properties')->where('id', $this->property)->update(['timezone' => 'Asia/Nicosia']);
+        $day = now()->toDateString();
+        $local = CarbonImmutable::parse($day.' 00:30:00', 'Asia/Nicosia')->utc();   // yerelde bu gün, UTC'de önceki gün
+        DB::table('pms_migration_changes')->insert(['property_id' => $this->property, 'legacy_id' => '9901', 'field' => 'import', 'result' => 'failed',
+            'note' => MigrationNote::make('pms.migration.profile_missing', ['id' => '77']), 'created_at' => $local->format('Y-m-d H:i:s')]);
+        DB::table('pms_migration_changes')->insert(['property_id' => $this->property, 'legacy_id' => '9902', 'field' => 'import', 'result' => 'failed',
+            'note' => 'dün', 'created_at' => $local->subHour()->format('Y-m-d H:i:s')]);   // yerelde önceki gün 23:30
+        $recon = app(ReconciliationService::class)->run($this->property, $day);
+        $sync = array_values(array_filter($recon['lines'], fn ($l) => $l['section'] === 'sync'));
+        $this->assertCount(1, $sync, json_encode($sync));
+        $this->assertStringContainsString('Profile not transferred (PROFILE_ID 77)', $sync[0]['detail']);
     }
 }

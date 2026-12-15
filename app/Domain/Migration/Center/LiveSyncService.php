@@ -197,7 +197,7 @@ class LiveSyncService
             })(),
             in_array($target, ['confirmed', 'tentative'], true) && $r->status === 'in_house' => $this->reservations->undoCheckIn($r, $userId),
             in_array($target, ['confirmed', 'tentative'], true) && in_array($r->status, ['cancelled', 'no_show'], true) => $this->reservations->reinstate($r, $userId),
-            default => throw new \RuntimeException(__('pms.migration.unsupported', ['from' => $r->status, 'to' => $target])),
+            default => throw new \RuntimeException(MigrationNote::make('pms.migration.unsupported', ['from' => $r->status, 'to' => $target])),
         };
     }
 
@@ -320,7 +320,7 @@ class LiveSyncService
     private function assertRoomFree(int $propertyId, ?int $roomId, ?Reservation $r, array $rec): void
     {
         if ($o = $this->occupant($propertyId, $roomId, $r, $rec)) {
-            throw new \RuntimeException(__('pms.migration.room_occupied', ['res' => $o->confirmation_number ?: '#'.$o->legacy_id]));
+            throw new \RuntimeException(MigrationNote::make('pms.migration.room_occupied', ['res' => $o->confirmation_number ?: '#'.$o->legacy_id]));
         }
     }
 
@@ -338,7 +338,7 @@ class LiveSyncService
             return true;
         } catch (\RuntimeException $e) {
             $this->stats['failed']++;
-            DB::table('pms_migration_changes')->insert(['property_id' => $propertyId, 'reservation_id' => $r?->id, 'legacy_id' => Str::limit((string) $rec['id'], 50, ''),
+            $this->record(['property_id' => $propertyId, 'reservation_id' => $r?->id, 'legacy_id' => Str::limit((string) $rec['id'], 50, ''),
                 'field' => 'status', 'old_value' => null, 'new_value' => 'in_house', 'result' => 'failed', 'note' => Str::limit($e->getMessage(), 300, ''),
                 'source' => SyncContext::source(), 'created_at' => now()]);
 
@@ -352,7 +352,7 @@ class LiveSyncService
         $open = DB::table('pms_folios')->where('reservation_id', $r->id)->where('status', 'open')->where('balance', '<>', 0)->get(['folio_number', 'balance']);
         if ($open->isNotEmpty()) {
             $this->log($r, $legacy, 'folio', null, $open->map(fn ($f) => $f->folio_number.': '.number_format((float) $f->balance, 2, ',', '.'))->implode(' · '), 'flagged',
-                __('pms.migration.open_balance'));
+                MigrationNote::make('pms.migration.open_balance'));
         }
     }
 
@@ -367,7 +367,7 @@ class LiveSyncService
             $result = $adapter->import($propertyId, $records, $userId);
         } catch (Throwable $e) {
             $this->stats['failed']++;
-            DB::table('pms_migration_changes')->insert(['property_id' => $propertyId, 'field' => 'import', 'result' => 'failed',
+            $this->record(['property_id' => $propertyId, 'field' => 'import', 'result' => 'failed',
                 'note' => Str::limit($e->getMessage(), 300, ''), 'source' => SyncContext::source(), 'created_at' => now()]);
 
             return;
@@ -379,7 +379,7 @@ class LiveSyncService
             $b = $before[$legacy] ?? null;
             if (! $b) {
                 $this->stats['imported']++;
-                DB::table('pms_migration_changes')->insert(['property_id' => $propertyId, 'reservation_id' => $a->id, 'legacy_id' => $legacy, 'field' => 'created',
+                $this->record(['property_id' => $propertyId, 'reservation_id' => $a->id, 'legacy_id' => $legacy, 'field' => 'created',
                     'new_value' => $a->status, 'result' => 'applied', 'source' => SyncContext::source(), 'created_at' => now()]);
 
                 continue;
@@ -387,7 +387,7 @@ class LiveSyncService
             foreach ($fields as $f) {
                 if ((string) $b->{$f} !== (string) $a->{$f}) {
                     [$old, $new] = $f === 'room_id' ? [$rooms($b->{$f}), $rooms($a->{$f})] : [$b->{$f}, $a->{$f}];
-                    DB::table('pms_migration_changes')->insert(['property_id' => $propertyId, 'reservation_id' => $a->id, 'legacy_id' => $legacy,
+                    $this->record(['property_id' => $propertyId, 'reservation_id' => $a->id, 'legacy_id' => $legacy,
                         'field' => str_replace('_id', '', $f), 'old_value' => Str::limit((string) $old, 200, ''), 'new_value' => Str::limit((string) $new, 200, ''),
                         'result' => 'applied', 'source' => SyncContext::source(), 'created_at' => now()]);
                     $this->stats['applied']++;
@@ -396,15 +396,37 @@ class LiveSyncService
         }
         foreach ((array) ($result['errors'] ?? []) as $legacy => $message) {
             $this->stats['failed']++;
-            DB::table('pms_migration_changes')->insert(['property_id' => $propertyId, 'legacy_id' => Str::limit((string) $legacy, 50, ''), 'field' => 'import',
+            $this->record(['property_id' => $propertyId, 'legacy_id' => Str::limit((string) $legacy, 50, ''), 'field' => 'import',
                 'result' => 'failed', 'note' => Str::limit((string) $message, 300, ''), 'source' => SyncContext::source(), 'created_at' => now()]);
         }
+    }
+
+    /**
+     * Değişiklik kaydı. Korundu / hata / işaretlendi satırı, aynı kaydın aynı alanındaki son satırla birebir aynıysa
+     * yeni satır açılmaz: sayaç ve son görülme güncellenir (her turda aynı satır birikmesin).
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function record(array $row): void
+    {
+        if (in_array($row['result'], ['kept_manual', 'failed', 'flagged'], true)) {
+            $last = DB::table('pms_migration_changes')->where('property_id', $row['property_id'])
+                ->where('legacy_id', $row['legacy_id'] ?? null)->where('field', $row['field'])->orderByDesc('id')->first();
+            if ($last && $last->result === $row['result'] && $last->note === ($row['note'] ?? null)
+                && $last->old_value === (isset($row['old_value']) ? (string) $row['old_value'] : null)
+                && $last->new_value === (isset($row['new_value']) ? (string) $row['new_value'] : null)) {
+                DB::table('pms_migration_changes')->where('id', $last->id)->update(['repeat_count' => DB::raw('repeat_count + 1'), 'last_seen_at' => now()]);
+
+                return;
+            }
+        }
+        DB::table('pms_migration_changes')->insert($row);
     }
 
     private function log(Reservation $r, string $legacy, string $field, ?string $old, ?string $new, string $result, ?string $note = null): void
     {
         $this->stats[$result] = ($this->stats[$result] ?? 0) + 1;
-        DB::table('pms_migration_changes')->insert(['property_id' => $r->property_id, 'reservation_id' => $r->id, 'legacy_id' => $legacy, 'field' => $field,
+        $this->record(['property_id' => $r->property_id, 'reservation_id' => $r->id, 'legacy_id' => $legacy, 'field' => $field,
             'old_value' => $old, 'new_value' => $new, 'result' => $result, 'note' => $note ? Str::limit($note, 300, '') : null,
             'source' => SyncContext::source(), 'created_at' => now()]);
     }

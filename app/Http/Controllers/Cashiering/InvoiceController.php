@@ -90,7 +90,9 @@ class InvoiceController extends Controller
             'creditNote' => DB::table('pms_invoices')->where('credit_note_for_id', $row->id)->first(['id', 'invoice_number']),
             'creditReasons' => DB::table('pms_reason_codes')->where('property_id', $row->property_id)->where('category', 'credit_bill')->where('is_active', true)
                 ->orderBy('code')->get(['id', 'code', 'name']),
-            'cancelReason' => $row->cancel_reason_code_id ? DB::table('pms_reason_codes')->where('id', $row->cancel_reason_code_id)->value('name') : null,
+            // Neden asıl faturada tutulur; iade faturasında da (aslından) gösterilir
+            'cancelReason' => ($reasonId = $row->cancel_reason_code_id ?? ($row->credit_note_for_id ? DB::table('pms_invoices')->where('id', $row->credit_note_for_id)->value('cancel_reason_code_id') : null))
+                ? DB::table('pms_reason_codes')->where('id', $reasonId)->value('name') : null,
         ]);
     }
 

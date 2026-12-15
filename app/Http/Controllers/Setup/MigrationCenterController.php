@@ -155,7 +155,7 @@ class MigrationCenterController extends Controller
         $rows = DB::table('pms_migration_changes as c')->leftJoin('pms_reservations as r', 'r.id', '=', 'c.reservation_id')->leftJoin('pms_profiles as pr', 'pr.id', '=', 'r.profile_id')
             ->where('c.property_id', $p->id)->when($result, fn ($q) => $q->where('c.result', $result))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('c.legacy_id', 'like', $search.'%')->orWhere('pr.display_name', 'like', '%'.$search.'%')))
-            ->orderByDesc('c.id')->paginate(100)->withQueryString();
+            ->select('c.*', 'pr.display_name')->orderByDesc('c.id')->paginate(100)->withQueryString();
 
         return view('setup.migration.changes', ['rows' => $rows, 'result' => $result, 'search' => $search,
             'counts' => DB::table('pms_migration_changes')->where('property_id', $p->id)->where('created_at', '>=', now()->subDay())

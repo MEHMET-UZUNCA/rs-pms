@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Paralel dönem öncesi küçük paket** (docs/18 §3, §5):
+  - **HATA-35:** oda değişiminde (swap: A→B'nin odası, B→A'nın odası) eski oda koşulsuz boşaltılıyordu; odada başka içerideki misafir
+    kaldıysa oda dolu kalır ve oda göstergesi o misafiri gösterir. Eşitlemede ve elle taşımada aynı.
+  - **HATA-36:** geçiş notları zamanlayıcının dilinde (İngilizce) yazılıyordu. Not anahtar + parametre olarak saklanır, ekranın dilinde
+    gösterilir; "Profil aktarılmamış" da çevrilir. Eski satırlar olduğu gibi kalır.
+  - Aynı korundu / hata / işaretlendi satırı her turda yeniden yazılmaz: sayaç ve son görülme güncellenir.
+  - Mutabakatın eşitleme bölümü tesisin yerel gününe (UTC'ye çevrilerek) göre süzülür.
+  - Credit Bill nedeni iade faturasında da görünür.
+  - `--now` kip/modül kapalı olduğu için çalışmazsa tek satır yazar. (M.U)
 - **Credit Bill nedeni (SORU-9, koordinatör kararı):** iade faturası artık neden kodu ister (Suite8 uygulaması, denetim). Yeni `credit_bill`
   kategorisi ve TR/EN neden kodları; neden iptal edilen faturada görünür. **HATA-34:** fatura sayfasını her açış yazdırma sayısını
   artırıyordu; sayaç yalnız gerçek yazdırmada artar. (M.U)

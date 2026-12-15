@@ -191,17 +191,20 @@ class ReconciliationService
             }
         }
 
+        // Kayıtlar UTC tutulur; tesisin yerel günü (Lefkoşa +2/+3) UTC aralığına çevrilir
+        $tz = (string) (DB::table('pms_properties')->where('id', $propertyId)->value('timezone') ?: config('app.timezone'));
+        $utc = [CarbonImmutable::parse($date.' 00:00:00', $tz)->utc()->format('Y-m-d H:i:s'), CarbonImmutable::parse($date.' 23:59:59', $tz)->utc()->format('Y-m-d H:i:s')];
         // Eşitleme sorunları: o gün işlenemeyen (ör. dolu oda) ya da işaretlenen (açık bakiyeyle çıkış) kayıtlar — tekrarlar bir kez
         $issues = DB::table('pms_migration_changes as c')->leftJoin('pms_reservations as r', 'r.id', '=', 'c.reservation_id')
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_profiles as p', 'p.id', '=', 'r.profile_id')
             ->where('c.property_id', $propertyId)->whereIn('c.result', ['failed', 'flagged'])
-            ->whereBetween('c.created_at', [$date.' 00:00:00', $date.' 23:59:59'])->orderBy('c.id')
+            ->where(fn ($q) => $q->whereBetween('c.created_at', $utc)->orWhereBetween('c.last_seen_at', $utc))->orderBy('c.id')
             ->get(['c.legacy_id', 'c.field', 'c.result', 'c.new_value', 'c.note', 'rm.number as room', 'p.display_name']);
         foreach ($issues->unique(fn ($c) => $c->legacy_id.'|'.$c->field.'|'.$c->result.'|'.$c->note) as $c) {
             $ref = trim(($c->room ? $c->room.' ' : '').($c->display_name ?? '').($c->legacy_id ? ' #'.$c->legacy_id : ''));
             $field = __('pms.migration.fields.'.$c->field);
             $this->line('sync', 'diff', $ref ?: '—', (is_string($field) && ! str_starts_with($field, 'pms.') ? $field : $c->field).': '
-                .trim(($c->note ?? '').($c->result === 'flagged' && $c->new_value ? ' ('.$c->new_value.')' : '')));
+                .trim((MigrationNote::render($c->note) ?? '').($c->result === 'flagged' && $c->new_value ? ' ('.$c->new_value.')' : '')));
         }
 
         foreach ($this->lines as $l) {

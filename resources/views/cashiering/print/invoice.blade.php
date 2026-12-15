@@ -32,7 +32,7 @@
     <div><dt>{{ __('pms.invoice.folio') }}</dt><dd>{{ $folio->folio_number }}</dd></div>
     @if ($original)<div data-credit-for><dt>{{ __('pms.invoice.credit_for') }}</dt><dd>{{ $original->invoice_number }} · {{ \Illuminate\Support\Carbon::parse($original->business_date)->format('d.m.Y') }}</dd></div>@endif
     @if ($creditNote)<div data-credited-by><dt>{{ __('pms.invoice.credited_by') }}</dt><dd><a href="{{ route('invoices.show', $creditNote->id) }}">{{ $creditNote->invoice_number }}</a></dd></div>@endif
-    @if ($creditNote && $cancelReason)<div data-credit-reason-shown><dt>{{ __('pms.invoice.credit_reason') }}</dt><dd>{{ $cancelReason }}</dd></div>@endif
+    @if (($creditNote || $original) && $cancelReason)<div data-credit-reason-shown><dt>{{ __('pms.invoice.credit_reason') }}</dt><dd>{{ $cancelReason }}</dd></div>@endif
 </dl>
 @if (session('status'))<p role="status">{{ session('status') }}</p>@endif
 @if (session('error'))<p role="alert" style="color:#b91c1c">{{ session('error') }}</p>@endif

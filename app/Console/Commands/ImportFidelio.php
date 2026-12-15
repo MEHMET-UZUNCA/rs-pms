@@ -89,7 +89,7 @@ class ImportFidelio extends Command
         if (! empty($report['errors'])) {
             $lines[] = '[Hatalar] '.count($report['errors']).' kayıt (ilk 50; tamamı pms_legacy_import_errors)';
             foreach (array_slice($report['errors'], 0, 50) as $error) {
-                $lines[] = '  '.$error;
+                $lines[] = '  '.\App\Domain\Migration\Center\MigrationNote::render($error);
             }
         }
 

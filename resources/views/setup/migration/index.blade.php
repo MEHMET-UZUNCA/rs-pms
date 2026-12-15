@@ -158,7 +158,7 @@
                 <thead><tr><th>{{ $m['at'] }}</th><th>{{ $m['reservation'] }}</th><th>{{ $m['field'] }}</th><th>{{ $m['old_new'] }}</th><th>{{ $m['result'] }}</th></tr></thead>
                 <tbody>@foreach ($changes as $c)
                     <tr><td class="whitespace-nowrap">{{ $dt($c->created_at) }}</td><td>{{ $c->legacy_id }}</td><td>{{ $m['fields'][$c->field] ?? $c->field }}</td>
-                        <td>{{ $c->old_value ?? '—' }} → {{ $c->new_value ?? '—' }}</td><td>{{ $m['results'][$c->result] ?? $c->result }}@if ($c->note) <span class="text-[12px] text-muted">{{ $c->note }}</span>@endif</td></tr>
+                        <td>{{ $c->old_value ?? '—' }} → {{ $c->new_value ?? '—' }}</td><td>{{ $m['results'][$c->result] ?? $c->result }}@if ($c->note) <span class="text-[12px] text-muted">{{ \App\Domain\Migration\Center\MigrationNote::render($c->note) }}</span>@endif @if (($c->repeat_count ?? 1) > 1) <span class="text-[12px] text-muted">×{{ $c->repeat_count }}</span>@endif</td></tr>
                 @endforeach</tbody>
             </table>
         @endif

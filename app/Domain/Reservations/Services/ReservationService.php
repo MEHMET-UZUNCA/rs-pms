@@ -327,7 +327,15 @@ class ReservationService
                     'reservation_id' => $reservation->id, 'from_room_id' => $previous, 'to_room_id' => $room->id,
                     'business_date' => $from, 'reason_code_id' => $moveReasonId, 'user_id' => $userId, 'source' => SyncContext::source(), 'created_at' => now(),
                 ]);
-                Room::query()->whereKey($previous)->update(['fo_status' => 'vacant', 'hk_status' => 'dirty', 'hk_status_changed_at' => now(), 'current_reservation_id' => null]);   // oda değişimi: eski oda Dirty
+                // Eski oda yalnız başka içerideki misafir yoksa boşalır (oda takası: A 1102→2410, B 2410→1102 — HATA-35); kalan varsa
+                // oda işaretçisi geçerliyse korunur, yoksa odadakine geçer
+                $old = Room::query()->whereKey($previous)->lockForUpdate()->first();
+                $stays = Reservation::query()->where('room_id', $previous)->where('status', 'in_house')->where('id', '<>', $reservation->id)->orderBy('id')->pluck('id');
+                if ($stays->isEmpty()) {
+                    $old?->update(['fo_status' => 'vacant', 'hk_status' => 'dirty', 'hk_status_changed_at' => now(), 'current_reservation_id' => null]);   // oda değişimi: eski oda Dirty
+                } elseif ($old) {
+                    $old->update(['fo_status' => 'occupied', 'current_reservation_id' => $stays->contains((int) $old->current_reservation_id) ? $old->current_reservation_id : $stays->first()]);
+                }
                 $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $reservation->id]);
             }
 

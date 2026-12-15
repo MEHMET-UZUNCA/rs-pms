@@ -23,7 +23,8 @@
                     <td>@if ($c->reservation_id)<a href="{{ route('reservations.edit', $c->reservation_id) }}" class="text-brand-600 hover:underline">{{ $c->legacy_id }}</a>@else{{ $c->legacy_id }}@endif</td>
                     <td>{{ $c->display_name }}</td>
                     <td>{{ $m['fields'][$c->field] ?? $c->field }}</td><td>{{ $c->old_value }}</td><td>{{ $c->new_value }}</td>
-                    <td @class(['text-danger' => $c->result === 'failed', 'font-semibold' => $c->result === 'kept_manual'])>{{ $m['results'][$c->result] ?? $c->result }}@if ($c->note)<div class="text-[12px] text-muted">{{ $c->note }}</div>@endif</td>
+                    <td @class(['text-danger' => $c->result === 'failed', 'font-semibold' => $c->result === 'kept_manual'])>{{ $m['results'][$c->result] ?? $c->result }}@if ($c->note)<div class="text-[12px] text-muted">{{ \App\Domain\Migration\Center\MigrationNote::render($c->note) }}</div>@endif
+                        @if (($c->repeat_count ?? 1) > 1)<div class="text-[12px] text-muted" data-repeat>{{ __('pms.migration.repeated', ['count' => $c->repeat_count, 'at' => \Illuminate\Support\Carbon::parse($c->last_seen_at)->format('d.m.Y H:i')]) }}</div>@endif</td>
                     <td class="text-[12px]">{{ $c->source }}</td>
                 </tr>
             @empty

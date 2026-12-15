@@ -105,6 +105,11 @@ Geçiş tamamlandıysa (`done`) ya da kip kapalıysa komut hiçbir tesiste eşit
   yapılan korunur. İçeride → iptal / no-show için giriş önce geri alınır.
 - **Değişiklik kaydı** (`pms_migration_changes`; ekran *Geçiş Merkezi → Değişiklik kaydı*): zaman, rezervasyon, alan, eski → yeni,
   sonuç (işlendi / elle yapılandan sonra işlendi / korundu / işaretlendi / hata), kaynak.
+  - Notlar (ör. "oda dolu", "profil aktarılmamış") metin olarak değil anahtar + parametre olarak saklanır ve ekranın dilinde gösterilir;
+    zamanlayıcının (komut satırı) dili önemli değildir. Eski serbest metin notlar olduğu gibi görünür.
+  - Korundu / hata / işaretlendi satırı, aynı rezervasyonun aynı alanındaki son satırla birebir aynıysa her turda yeni satır açılmaz:
+    satırdaki sayaç artar ve son görülme zamanı yazılır (ekranda "×3 (son 15.12.2026 10:40)").
+- `pms:migration-live --now` kip ya da modül kapalı olduğu için çalışmazsa tek satır "eşitleme yapılmadı: kip/modül kapalı" yazar.
 
 ## 4. Ön koşullar
 
@@ -129,7 +134,7 @@ düzeltilmez.
 | POS çekleri | oda başına: IFC8'de kabul edilen çek ↔ RS PMS folyo kaydı ↔ eski PMS kaydı. Folyoya yazılmamış çek, farklı tutar |
 | Oda geliri | RS PMS gece kapanışı ↔ eski PMS (Fidelio DC 100). RS PMS'te kapanış yapılmadıysa bilgi satırı |
 | Elle işlemler (deneme) | personelin RS PMS'te yaptığı giriş / çıkış / iptal. Eski PMS ile tutarlıysa ✓ başarılı |
-| Eşitleme sorunları | o gün eşitlemenin işleyemediği (ör. "oda dolu") ya da işaretlediği (açık bakiyeyle çıkış) kayıtlar; tekrarlar bir kez |
+| Eşitleme sorunları | o gün eşitlemenin işleyemediği (ör. "oda dolu") ya da işaretlediği (açık bakiyeyle çıkış) kayıtlar; tekrarlar bir kez. "Gün" tesisin yerel günüdür (saat dilimi tesis ayarından, Lefkoşa); kayıtlar UTC tutulur ve aralık çevrilir |
 
 Fidelio'nun canlı penceresi dün–bugündür. Daha eski bir gün seçilirse içerideki misafir, gelişler / çıkışlar, bakiye ve elle işlemler
 karşılaştırılmaz; "Geçmiş gün karşılaştırılamaz (Fidelio canlı penceresi dün–bugün)" uyarısı çıkar. POS, oda geliri ve eşitleme sorunları

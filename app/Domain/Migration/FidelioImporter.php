@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
@@ -510,7 +511,7 @@ class FidelioImporter
         $profileLegacy = $this->s($head, 'PROFILE_ID');
         $profileId = $profileLegacy !== null ? ($this->profiles[$profileLegacy] ?? null) : null;
         if (! $profileId) {
-            throw new \RuntimeException("Profil aktarılmamış (PROFILE_ID {$profileLegacy})");
+            throw new \RuntimeException(MigrationNote::make('pms.migration.profile_missing', ['id' => (string) $profileLegacy]));
         }
         $roomTypeId = $this->lookup('room_types', 'pms_room_types', $this->s($head, 'ROOMTYPE'));
         $chargeRoomTypeId = $this->lookup('room_types', 'pms_room_types', $this->s($head, 'RATEROOMTYPE'), false) ?? $roomTypeId;
