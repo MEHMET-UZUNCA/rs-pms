@@ -155,6 +155,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/tercihler', [NavigatorController::class, 'preferences'])->name('preferences');
         Route::post('/{reservation}/geri-al', [NavigatorController::class, 'reinstate'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reinstate');
         Route::post('/{reservation}/giris-geri-al', [NavigatorController::class, 'undoCheckIn'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('undo-check-in');
+        Route::post('/{reservation}/cikis-geri-al', [NavigatorController::class, 'undoCheckOut'])->whereNumber('reservation')->middleware('permission:front_office.undo_checkout')->name('undo-check-out');
         Route::post('/{reservation}/iptal', [NavigatorController::class, 'cancel'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('cancel');
         Route::post('/{reservation}/giris', [NavigatorController::class, 'checkIn'])->middleware('permission:reservations.checkin')->name('check-in');
     });

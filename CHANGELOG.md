@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Arayüz paketi** (testçi; docs/16):
+  - **HATA-37:** paylaşımda biri çıkınca odadaki diğer misafirin santral hattı kapanıyordu (RE CS0). Odada içerideki misafir kaldıysa
+    yalnız GO GS=Y gider; son çıkan kapatır. Check-in geri almada da aynı.
+  - **EKSIK-38:** Reinstate Departed Guest (çıkışı geri al): aynı iş günü, yetkiyle, oda boşsa; folyolar açılır, GI + RE CS3,
+    değişiklik kaydı. Navigator'da Alt+Y.
+  - **HATA-39:** yıllık sıfırlanan numara serisinde yıl takvimden (UTC) alınıyordu; iş gününün yılı kullanılır (gece yarısından sonra,
+    kapanıştan önce kesilen fatura eski yıla ait). Sıfırlama ayarı değişmedi (SORU-10 kullanıcıda).
+  - Testçinin CrossPropertyAccess testi MariaDB'de de çalışır (PRAGMA yerine Schema ile yabancı anahtar kapatma). (M.U)
 - **HATA-46:** içerideki misafirin odasına ilgisiz ikinci içerideki misafir konabiliyordu (eşitlemede oda değişimi, elle taşıma /
   oda planı). Suite8 gibi: paylaşım (share) dışında dolu odaya taşıma reddedilir ("Oda dolu: <rez>"). Fidelio oda takası aynı turda
   birlikte değerlendirilir: hedef odadaki misafir de o turda odasından çıkıyorsa (elle korunmadıysa) sıra ne olursa olsun işlenir;

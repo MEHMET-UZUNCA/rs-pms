@@ -179,6 +179,12 @@ class NavigatorController extends Controller
         return $this->act($reservation, fn () => $service->undoCheckIn($reservation, $request->user()->id), 'pms.res.check_in_undone');
     }
 
+    /** Reinstate Departed Guest: aynı iş günü, izin front_office.undo_checkout (EKSIK-38). */
+    public function undoCheckOut(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
+    {
+        return $this->act($reservation, fn () => $service->undoCheckOut($reservation, $request->user()->id), 'pms.res.check_out_undone');
+    }
+
     private function act(Reservation $reservation, \Closure $action, string $message): RedirectResponse
     {
         $this->authorizeProperty($reservation->property_id);

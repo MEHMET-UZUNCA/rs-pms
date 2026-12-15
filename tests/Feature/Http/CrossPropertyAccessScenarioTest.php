@@ -96,9 +96,12 @@ class CrossPropertyAccessScenarioTest extends DomainTestCase
         }
 
         try {
-            DB::statement('PRAGMA foreign_keys = OFF');   // IDOR denemesi: bütünlük gerekmez
-
-            return $this->copies[$table] = DB::table($table)->insertGetId($row);
+            Schema::disableForeignKeyConstraints();   // IDOR denemesi: bütünlük gerekmez (SQLite ve MariaDB)
+            try {
+                return $this->copies[$table] = DB::table($table)->insertGetId($row);
+            } finally {
+                Schema::enableForeignKeyConstraints();
+            }
         } catch (\Throwable $e) {
             fwrite(STDERR, "kopyalanamadı $table: ".substr($e->getMessage(), 0, 700)."\n");
 

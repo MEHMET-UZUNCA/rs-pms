@@ -17,6 +17,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ReservationOptions;
 use Carbon\CarbonImmutable;
+use App\Support\Audit\Audit;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -437,6 +438,40 @@ class ReservationService
             }
             $this->log($reservation, 'in_house', 'checked_out', $userId);
             $this->refreshAvailability($reservation, CarbonImmutable::parse($today), $oldDeparture);
+
+            return $reservation->fresh();
+        });
+    }
+
+    /**
+     * Reinstate Departed Guest (Suite8 Undo Check-out, EKSIK-38): yalnız çıkışla aynı iş gününde. Oda hâlâ boş olmalı (başka içerideki
+     * misafir yok); misafir yeniden içeride, çıkışta kapanan folyolar açılır. Çıkış tarihi bugün kalır (uzatma ayrıca yapılır).
+     * Santral / TV: rezervasyon içeride olunca GI + RE CS3 kuyruğa girer (PbxObserver).
+     */
+    public function undoCheckOut(Reservation $reservation, ?int $userId = null): Reservation
+    {
+        return DB::transaction(function () use ($reservation, $userId) {
+            $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
+            if ($reservation->status !== 'checked_out' || substr((string) $reservation->check_out_business_date, 0, 10) !== $bd) {
+                throw new ReservationException(__('pms.res.err_undo_checkout_day'));
+            }
+            if ($reservation->room_id) {
+                $occupant = Reservation::query()->where('room_id', $reservation->room_id)->where('status', 'in_house')->where('id', '<>', $reservation->id)
+                    ->when($reservation->share_group_id, fn ($q) => $q->where(fn ($w) => $w->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id)))
+                    ->first(['confirmation_number']);
+                if ($occupant) {
+                    throw new ReservationException(__('pms.err.room_occupied_by', ['res' => $occupant->confirmation_number]));
+                }
+            }
+            $reservation->update(['status' => 'in_house', 'checked_out_at' => null, 'checked_out_by' => null, 'check_out_business_date' => null, 'updated_by' => $userId]);
+            $reservation->folios()->where('status', 'closed')->where('closed_business_date', $bd)
+                ->update(['status' => 'open', 'closed_business_date' => null, 'closed_by' => null, 'closed_source' => null]);
+            if ($reservation->room_id) {
+                $room = Room::query()->whereKey($reservation->room_id)->lockForUpdate()->first();
+                $room?->update(['fo_status' => 'occupied'] + ($room->current_reservation_id ? [] : ['current_reservation_id' => $reservation->id]));
+            }
+            $this->log($reservation, 'checked_out', 'in_house', $userId);
+            Audit::record('reservation', $reservation->id, 'check_out_undone', ['status' => 'checked_out'], ['status' => 'in_house'], null, $reservation->property_id);
 
             return $reservation->fresh();
         });

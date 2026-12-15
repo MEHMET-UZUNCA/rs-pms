@@ -88,6 +88,7 @@
                                 @if ($r->status === 'in_house' && $r->departure_date?->lte($businessDate) && Gate::allows('permission', 'cashiering.billing')) data-url-checkout="{{ route('billing.reservation', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['cancelled', 'no_show'], true)) data-url-reinstate="{{ route('reservations.reinstate', $r) }}" @endif
                                 @if ($r->status === 'in_house' && $r->check_in_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'reservations.checkin')) data-url-undo="{{ route('reservations.undo-check-in', $r) }}" @endif
+                                @if ($r->status === 'checked_out' && $r->check_out_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'front_office.undo_checkout')) data-url-undo-checkout="{{ route('reservations.undo-check-out', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) data-url-cancel="{{ route('reservations.cancel', $r) }}" @endif
                                 @if (in_array($r->status, ['confirmed', 'tentative'], true) && $r->arrival_date?->isSameDay($businessDate) && ! $r->queued_at) data-url-queue="{{ route('queue.add', $r) }}" @endif
                                 @class(['is-inactive' => in_array($r->status, ['cancelled', 'no_show'], true)])>
@@ -158,6 +159,10 @@
             @can('permission', 'reservations.checkin')
                 <form method="POST" data-confirm="{{ __('pms.res.undo_confirm') }}">@csrf
                     <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="undo" data-hotkey="alt+u"><span class="truncate" title="{{ __('pms.res.undo_check_in') }}">{{ __('pms.res.undo_check_in_short') }}</span> <span class="kbd ml-auto">Alt+U</span></button></form>
+            @endcan
+            @can('permission', 'front_office.undo_checkout')
+                <form method="POST" data-confirm="{{ __('pms.res.undo_checkout_confirm') }}">@csrf
+                    <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="undoCheckout" data-hotkey="alt+y"><span class="truncate" title="{{ __('pms.res.undo_check_out') }}">{{ __('pms.res.undo_check_out_short') }}</span> <span class="kbd ml-auto">Alt+Y</span></button></form>
             @endcan
             @if ($canCancel)
                 <button type="button" form="cancel-form" class="btn btn-side" data-needs-selection="res-grid" data-action="cancel" data-modal-open="cancel-dialog" data-hotkey="alt+x">{{ __('pms.res.cancel') }} <span class="kbd ml-auto">Alt+X</span></button>

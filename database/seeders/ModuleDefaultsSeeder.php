@@ -53,6 +53,7 @@ class ModuleDefaultsSeeder extends Seeder
     {
         $front = ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'REA', 'GMH'];
         $this->permission('front_office.logbook', 'Logbook (devir defteri)', 'front_office', array_merge($front, ['HKS', 'HKT', 'ACC', 'SLM', 'SPA']));
+        $this->permission('front_office.undo_checkout', 'Çıkışı geri al (Reinstate Departed Guest)', 'front_office', ['SUP', 'FOM', 'FOS']);
         $this->permission('front_office.luggage', 'Bagaj emanet', 'front_office', $front);
         // Fidelio "Turnaway Reasons"
         $this->codes('turnaway', [['NOAV', 'No availability / Yer yok'], ['RATE', 'Rate too high / Fiyat yüksek'], ['RTYP', 'Room type not available / Oda tipi yok'],

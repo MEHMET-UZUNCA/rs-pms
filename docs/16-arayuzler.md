@@ -26,7 +26,10 @@ Fidelio IFC8 santrale FIAS ile bağlanıyor; RS PMS aynı kayıtları aynı sır
   `RIPS`, `RIPA`, `RIWR`, `RIWC`, `RIWA`) gönderir; PMS `LA` ile açar. Santral dakikada bir `LA` gönderir, cevap verilmez. `LE` gelince `LE` dönülür.
   **Santralin LR'de bildirmediği alan gönderilmez** (tanımlar `pms_pbx_interfaces.link_records`'ta).
 - **Check-in:** `GI|RN1317|G#433037|GSN|GNALKAN...RAIF|GLEA|` ardından `RE|RN1317|CS3|`. Ad Fidelio biçiminde `SOYAD...AD` (büyük harf, Türkçe karaktersiz), dil her misafir için `EA`.
-- **Check-out:** `RE|RN1203|CS0|` ardından `GO|RN1203|G#432816|GSN|`.
+- **Check-out:** `RE|RN1203|CS0|` ardından `GO|RN1203|G#432816|GSN|`. Paylaşımlı odada (share) biri çıkarken odada içerideki başka
+  misafir kaldıysa hat kapanmaz: yalnız `GO|…|GSY|`; son çıkan `RE|CS0` ile kapatır. Check-in geri almada da aynı.
+- **Çıkışı geri alma (Reinstate Departed Guest):** aynı iş gününde, izin `front_office.undo_checkout` (SUP, FOM, FOS); oda hâlâ boş
+  olmalı. Misafir yeniden içeride, çıkışta kapanan folyolar açılır; arayüzlere yeniden `GI` + `RE|CS3`. Navigator → Çıkış yapmış → Alt+Y.
 - **Oda değişimi:** `GC|G#…|GN…|GL…|RN1209|GSN|RO2213|` ardından `RE|RN1209|CS3|`, `RE|RN2213|CS0|`.
 - **Eşitleme:** `DS`, her oda (dolu: `GI …|SF|` + `RE|CS3|MLN|DNN|`, boş: `RE|CS0|MLN|DNN|` + `GO|RN…|GSN|SF|`), `DE`. Mesaj lambası / DND `Y` / `N`.
 - **Sanal odalar:** 9000–9062, 9400, 9401, 9500, 9901–9903 gibi numaralı rezervasyonsuz hesaplar (Fidelio PM hesapları: OTOPARK CASH, POS…)

@@ -13,7 +13,8 @@ class NumberSequenceService
     public function next(int $propertyId, string $type, ?int $year = null): string
     {
         return DB::transaction(function () use ($propertyId, $type, $year) {
-            $year ??= (int) now()->format('Y');
+            // Yıllık sıfırlanan seride yıl iş gününün yılıdır: gece yarısından sonra, kapanıştan önce kesilen fatura eski yıla aittir (HATA-39)
+            $year ??= (int) substr((string) (DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date') ?? now()->toDateString()), 0, 4);
             $sequence = NumberSequence::query()
                 ->where('property_id', $propertyId)->where('type', $type)
                 ->lockForUpdate()->first();
