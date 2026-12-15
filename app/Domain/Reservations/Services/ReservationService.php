@@ -293,9 +293,12 @@ class ReservationService
         });
     }
 
-    public function assignRoom(Reservation $reservation, Room $room, ?int $userId = null, ?int $moveReasonId = null): Reservation
+    /**
+     * @param  list<int>  $vacating  aynı işlemde odasından çıkan rezervasyonlar (eşitlemede oda takası A ↔ B): çakışma sayılmaz
+     */
+    public function assignRoom(Reservation $reservation, Room $room, ?int $userId = null, ?int $moveReasonId = null, array $vacating = []): Reservation
     {
-        return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId) {
+        return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating) {
             $this->assertActive($reservation);
             if ((int) $room->property_id !== (int) $reservation->property_id || ! $room->is_active || $room->is_pseudo) {
                 throw new ReservationException(__('pms.err.room_not_assignable', ['room' => $room->number]));
@@ -305,7 +308,19 @@ class ReservationService
                 : $reservation->arrival_date->toDateString();
             $to = $reservation->departure_date->toDateString();
 
+            // Suite8: içerideki misafir, başka (paylaşım dışı) içerideki misafirin odasına taşınamaz — "Oda dolu" (HATA-46)
+            if ($reservation->status === 'in_house') {
+                $occupant = Reservation::query()->where('room_id', $room->id)->where('status', 'in_house')->where('id', '<>', $reservation->id)
+                    ->when($vacating, fn ($q) => $q->whereNotIn('id', $vacating))
+                    ->when($reservation->share_group_id, fn ($q) => $q->where(fn ($w) => $w->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id)))
+                    ->first(['id', 'confirmation_number']);
+                if ($occupant) {
+                    throw new ReservationException(__('pms.err.room_occupied_by', ['res' => $occupant->confirmation_number ?: '#'.$occupant->id]));
+                }
+            }
+
             $clash = ReservationNight::query()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
+                ->when($vacating, fn ($q) => $q->whereNotIn('reservation_id', $vacating))
                 ->whereBetween('stay_date', [$from, CarbonImmutable::parse($to)->subDay()->toDateString()])
                 ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
                     ->when($reservation->share_group_id, fn ($w) => $w->where(fn ($x) => $x->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id))))

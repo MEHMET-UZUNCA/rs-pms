@@ -4,11 +4,15 @@ namespace Tests\Feature\Domain;
 
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use Illuminate\Support\Facades\DB;
 
-/** HATA-35: iki içerideki misafirin odası takas edilince (elle ya da eşitlemeyle) hiçbir oda boş / işaretçisiz kalmaz. */
+/**
+ * HATA-35: iki içerideki misafirin odası takas edilince (elle ya da eşitlemeyle) hiçbir oda boş / işaretçisiz kalmaz.
+ * HATA-46: içerideki misafir, paylaşım dışı başka içerideki misafirin odasına taşınamaz; takas eşitlemede aynı turda, elle geçici odayla.
+ */
 class RoomSwapTest extends DomainTestCase
 {
     private function inHouse(int $type, int $rate, string $roomNo, int $nights): Reservation
@@ -28,11 +32,17 @@ class RoomSwapTest extends DomainTestCase
         $type = $this->roomType('DBL', 3);
         $rate = $this->rateCode();
         $a = $this->inHouse($type, $rate, 'DBL1', 3);
-        $b = $this->inHouse($type, $rate, 'DBL2', 1);   // bugün çıkıyor: gece çakışması yok, takas tek adımda olur
+        $b = $this->inHouse($type, $rate, 'DBL2', 3);
         $room = fn (string $n) => Room::query()->where('property_id', $this->property)->where('number', $n)->firstOrFail();
         $service = app(ReservationService::class);
-        $run = fn () => [$service->assignRoom($a, $room('DBL2'), null), $service->assignRoom($b->fresh(), $room('DBL1'), null)];
-        $sync ? SyncContext::run('fidelio_sync', $run) : $run();
+        if ($sync) {   // eşitleme: aynı turda ikisi de odasından çıkıyor, sıra önemsiz
+            SyncContext::run('fidelio_sync', fn () => [$service->assignRoom($a, $room('DBL2'), null, null, [$a->id, $b->id]),
+                $service->assignRoom($b->fresh(), $room('DBL1'), null, null, [$a->id, $b->id])]);
+        } else {       // elle: geçici odayla
+            $service->assignRoom($a, $room('DBL3'), null);
+            $service->assignRoom($b->fresh(), $room('DBL1'), null);
+            $service->assignRoom($a->fresh(), $room('DBL2'), null);
+        }
 
         foreach (['DBL1' => $b, 'DBL2' => $a] as $no => $guest) {
             $r = $room($no);
@@ -48,5 +58,31 @@ class RoomSwapTest extends DomainTestCase
     public function test_sync_swap_keeps_both_rooms_occupied(): void
     {
         $this->swapRooms(true);
+    }
+
+    public function test_manual_move_into_occupied_room_is_refused_unless_same_share(): void
+    {
+        $type = $this->roomType('DBL', 3);
+        $rate = $this->rateCode();
+        $a = $this->inHouse($type, $rate, 'DBL1', 3);
+        $c = $this->inHouse($type, $rate, 'DBL2', 1);   // bugün çıkıyor: gece çakışması yok, yine de oda dolu
+        $target = Room::query()->where('property_id', $this->property)->where('number', 'DBL2')->firstOrFail();
+        try {
+            app(ReservationService::class)->assignRoom($a, $target, null);
+            $this->fail('Dolu odaya taşındı');
+        } catch (ReservationException $e) {
+            $this->assertSame(__('pms.err.room_occupied_by', ['res' => $c->confirmation_number]), $e->getMessage());
+        }
+        $this->assertSame($this->rid('DBL1'), (int) $a->fresh()->room_id);
+
+        // Aynı paylaşım grubu: taşınabilir
+        DB::table('pms_reservations')->whereIn('id', [$a->id, $c->id])->update(['share_group_id' => $a->id]);
+        app(ReservationService::class)->assignRoom($a->fresh(), $target, null);
+        $this->assertSame($target->id, (int) $a->fresh()->room_id);
+    }
+
+    private function rid(string $no): int
+    {
+        return (int) DB::table('pms_rooms')->where('property_id', $this->property)->where('number', $no)->value('id');
     }
 }

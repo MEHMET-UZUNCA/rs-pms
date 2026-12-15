@@ -199,12 +199,14 @@ class ReconciliationService
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_profiles as p', 'p.id', '=', 'r.profile_id')
             ->where('c.property_id', $propertyId)->whereIn('c.result', ['failed', 'flagged'])
             ->where(fn ($q) => $q->whereBetween('c.created_at', $utc)->orWhereBetween('c.last_seen_at', $utc))->orderBy('c.id')
-            ->get(['c.legacy_id', 'c.field', 'c.result', 'c.new_value', 'c.note', 'rm.number as room', 'p.display_name']);
+            ->get(['c.legacy_id', 'c.field', 'c.result', 'c.new_value', 'c.note', 'c.repeat_count', 'rm.number as room', 'p.display_name']);
+        $times = $issues->groupBy(fn ($c) => $c->legacy_id.'|'.$c->field.'|'.$c->result.'|'.$c->note)->map(fn ($g) => $g->sum(fn ($c) => (int) ($c->repeat_count ?? 1)));
         foreach ($issues->unique(fn ($c) => $c->legacy_id.'|'.$c->field.'|'.$c->result.'|'.$c->note) as $c) {
+            $n = $times[$c->legacy_id.'|'.$c->field.'|'.$c->result.'|'.$c->note] ?? 1;
             $ref = trim(($c->room ? $c->room.' ' : '').($c->display_name ?? '').($c->legacy_id ? ' #'.$c->legacy_id : ''));
             $field = __('pms.migration.fields.'.$c->field);
             $this->line('sync', 'diff', $ref ?: '—', (is_string($field) && ! str_starts_with($field, 'pms.') ? $field : $c->field).': '
-                .trim((MigrationNote::render($c->note) ?? '').($c->result === 'flagged' && $c->new_value ? ' ('.$c->new_value.')' : '')));
+                .trim((MigrationNote::render($c->note) ?? '').($c->result === 'flagged' && $c->new_value ? ' ('.$c->new_value.')' : '')).($n > 1 ? ' ×'.$n : ''));
         }
 
         foreach ($this->lines as $l) {

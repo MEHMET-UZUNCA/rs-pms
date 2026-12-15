@@ -109,6 +109,10 @@ Geçiş tamamlandıysa (`done`) ya da kip kapalıysa komut hiçbir tesiste eşit
     zamanlayıcının (komut satırı) dili önemli değildir. Eski serbest metin notlar olduğu gibi görünür.
   - Korundu / hata / işaretlendi satırı, aynı rezervasyonun aynı alanındaki son satırla birebir aynıysa her turda yeni satır açılmaz:
     satırdaki sayaç artar ve son görülme zamanı yazılır (ekranda "×3 (son 15.12.2026 10:40)").
+- **Dolu oda:** eşitleme ve elle taşıma, içerideki misafirin odasına paylaşım dışı ikinci içerideki misafiri koymaz ("Oda dolu: <rez>",
+  değişiklik kaydında hata, mutabakatta). Fidelio'nun oda takası (A → B'nin odası, B → A'nın odası) aynı turda birlikte değerlendirilir:
+  hedef odadaki misafir de o turda odasından çıkıyorsa (odası elle korunmuyorsa) takas sıradan bağımsız işlenir. RS PMS'te elle takas
+  geçici bir odayla yapılır.
 - `pms:migration-live --now` kip ya da modül kapalı olduğu için çalışmazsa tek satır "eşitleme yapılmadı: kip/modül kapalı" yazar.
 
 ## 4. Ön koşullar

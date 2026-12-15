@@ -600,6 +600,7 @@ Müller, Anna
         'checkin_status' => 'This reservation cannot be checked in (status: :status).',
         'checkin_day' => 'Check-in is possible only on the arrival day.',
         'checkin_room' => 'Assign a room before check-in.',
+        'room_occupied_by' => 'Room occupied: :res', 
         'room_occupied' => 'Room :room is occupied.',
         'checkout_status' => 'Only an in-house guest can be checked out.',
         'checkout_balance' => 'There are folios with an open balance: :folios',

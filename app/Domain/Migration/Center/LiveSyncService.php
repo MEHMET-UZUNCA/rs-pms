@@ -48,6 +48,9 @@ class LiveSyncService
     public function __construct(private readonly ReservationService $reservations) {}
 
     /** Zamanlayıcıdan: modül açık ve aralık dolduysa çalışır. */
+    /** @var list<int> bu turda odasından çıkan içerideki rezervasyonlar (oda takası) */
+    private array $vacating = [];
+
     public function runDue(int $propertyId): ?array
     {
         $settings = MigrationSettings::for($propertyId);
@@ -79,6 +82,7 @@ class LiveSyncService
             SyncContext::run($adapter->syncSource(), function () use ($records, $existing, $propertyId, $userId, &$import, $adapter) {
                 // İki tur: oda takası (A ↔ B) ilk turda çakışırsa ikinci turda yerine oturur
                 $retry = [];
+                $this->vacating = $this->vacating($propertyId, $records, $existing);
                 foreach ($records as $rec) {
                     $id = $existing[$rec['id']] ?? null;
                     if (! $id) {
@@ -153,8 +157,13 @@ class LiveSyncService
             if ($manual['room']) {
                 $this->log($r, (string) $rec['id'], 'room', $old, $rec['room'], 'kept_manual');
             } else {
-                $ok = $this->attempt($r, (string) $rec['id'], 'room', $old, $rec['room'],
-                    fn () => $this->reservations->assignRoom($r, Room::query()->findOrFail($roomId), $userId), ! $lastTry);
+                // Dolu odaya ilgisiz ikinci misafir konmaz; aynı turda odasından çıkan (takas) sayılmaz (HATA-46)
+                $ok = $this->attempt($r, (string) $rec['id'], 'room', $old, $rec['room'], function () use ($r, $roomId, $userId, $propertyId, $rec) {
+                    if ($r->status === 'in_house') {
+                        $this->assertRoomFree($propertyId, (int) $roomId, $r, $rec);
+                    }
+                    $this->reservations->assignRoom($r, Room::query()->findOrFail($roomId), $userId, null, $this->vacating);
+                }, ! $lastTry);
                 $retry = $retry || $ok === null;
                 $r->refresh();
             }
@@ -302,7 +311,33 @@ class LiveSyncService
         return $out;
     }
 
-    /** Odadaki (başka) içerideki misafir: paylaşım (share) ortağı sayılmaz. */
+    /**
+     * Bu turda odasından çıkacak içerideki rezervasyonlar: kaynağın odası farklı ve oda elle değiştirilmemiş. Oda takasında
+     * (A → B'nin odası, B → A'nın odası) sıra ne olursa olsun hedef odadaki bu misafirler "dolu" sayılmaz (HATA-46).
+     *
+     * @param  list<array<string, mixed>>  $records
+     * @param  array<string, int>  $existing
+     * @return list<int>
+     */
+    private function vacating(int $propertyId, array $records, array $existing): array
+    {
+        $out = [];
+        foreach ($records as $rec) {
+            $id = $existing[$rec['id']] ?? null;
+            if (! $id || $rec['status'] !== 'in_house' || ! $rec['room']) {
+                continue;
+            }
+            $r = Reservation::query()->find($id);
+            $current = $r?->room_id ? DB::table('pms_rooms')->where('id', $r->room_id)->value('number') : null;
+            if ($r && $r->status === 'in_house' && $current !== null && (string) $current !== (string) $rec['room'] && ! $this->manual($r)['room']) {
+                $out[] = (int) $id;
+            }
+        }
+
+        return $out;
+    }
+
+    /** Odadaki (başka) içerideki misafir: paylaşım (share) ortağı ve bu turda odasından çıkan sayılmaz. */
     private function occupant(int $propertyId, ?int $roomId, ?Reservation $r, array $rec): ?object
     {
         if (! $roomId) {
@@ -311,7 +346,7 @@ class LiveSyncService
         $share = $r?->share_group_id ?? (ctype_digit((string) ($rec['raw'][0]['SHARENUMBER'] ?? '')) ? (int) $rec['raw'][0]['SHARENUMBER'] : null);
 
         return DB::table('pms_reservations')->where('property_id', $propertyId)->where('room_id', $roomId)->where('status', 'in_house')
-            ->when($r, fn ($q) => $q->where('id', '<>', $r->id))
+            ->when($r, fn ($q) => $q->where('id', '<>', $r->id))->when($this->vacating, fn ($q) => $q->whereNotIn('id', $this->vacating))
             ->where(fn ($q) => $q->whereNull('legacy_id')->orWhere('legacy_id', '<>', (string) $rec['id']))
             ->when($share, fn ($q) => $q->where(fn ($w) => $w->whereNull('share_group_id')->orWhere('share_group_id', '<>', $share)))
             ->first(['id', 'confirmation_number', 'legacy_id']);

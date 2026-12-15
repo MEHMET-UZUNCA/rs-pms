@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-46:** içerideki misafirin odasına ilgisiz ikinci içerideki misafir konabiliyordu (eşitlemede oda değişimi, elle taşıma /
+  oda planı). Suite8 gibi: paylaşım (share) dışında dolu odaya taşıma reddedilir ("Oda dolu: <rez>"). Fidelio oda takası aynı turda
+  birlikte değerlendirilir: hedef odadaki misafir de o turda odasından çıkıyorsa (elle korunmadıysa) sıra ne olursa olsun işlenir;
+  çok geceli takas da çalışır. Elle takas geçici odayla yapılır. Mutabakat eşitleme satırında tekrar sayısı (×n); TR notları büyük
+  harfle başlar. (M.U)
 - **Güvenlik paketi** (testçi; docs/15 §15.7a, docs/11):
   - **HATA-40:** pasif yapılan kullanıcı açık oturumla çalışmaya devam ediyordu. Her istekte denetim: pasif / kilitli / hiçbir tesise
     yetkisi kalmamış kullanıcının oturumu kapanır, giriş ekranında açıklama.

@@ -112,7 +112,7 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertSame(MigrationNote::make('pms.migration.room_occupied', ['res' => $trial->confirmation_number]), $note);
         $this->assertSame(__('pms.migration.room_occupied', ['res' => $trial->confirmation_number]), MigrationNote::render($note));
         app()->setLocale('tr');
-        $this->assertSame('oda dolu: '.$trial->confirmation_number, MigrationNote::render($note));
+        $this->assertSame('Oda dolu: '.$trial->confirmation_number, MigrationNote::render($note));
         app()->setLocale('en');
         $this->assertSame('5: Room occupied: X', MigrationNote::render('5: '.MigrationNote::make('pms.migration.room_occupied', ['res' => 'X'])), 'gömülü not');
         $this->assertSame('eski serbest metin', MigrationNote::render('eski serbest metin'));
@@ -196,5 +196,30 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $sync = array_values(array_filter($recon['lines'], fn ($l) => $l['section'] === 'sync'));
         $this->assertCount(1, $sync, json_encode($sync));
         $this->assertStringContainsString('Profile not transferred (PROFILE_ID 77)', $sync[0]['detail']);
+    }
+
+    /** HATA-46: Fidelio oda takası aynı turda işlenir (çok geceli iki misafir); biri elle korunursa diğeri "oda dolu" hatası alır. */
+    public function test_sync_swap_in_one_run_and_half_swap_fails_as_occupied(): void
+    {
+        $this->source->live = array_merge($this->rows('9101', $this->d(0), $this->d(3), 3, 'DBL3'), $this->rows('9102', $this->d(0), $this->d(3), 3, 'DBL4'));
+        $this->sync();
+        $this->assertSame(['in_house', 'in_house'], [$this->res('9101')->status, $this->res('9102')->status]);
+
+        $this->source->live = array_merge($this->rows('9101', $this->d(0), $this->d(3), 3, 'DBL4'), $this->rows('9102', $this->d(0), $this->d(3), 3, 'DBL3'));
+        $this->sync();
+        $this->assertSame([$this->room('DBL4'), $this->room('DBL3')], [(int) $this->res('9101')->room_id, (int) $this->res('9102')->room_id]);
+        $this->assertSame([], DB::table('pms_migration_changes')->whereIn('legacy_id', ['9101', '9102'])->where('result', 'failed')->pluck('note')->all());
+        foreach (['DBL4' => '9101', 'DBL3' => '9102'] as $no => $legacy) {
+            $this->assertSame(['occupied', $this->res($legacy)->id], array_values((array) DB::table('pms_rooms')->where('id', $this->room($no))->first(['fo_status', 'current_reservation_id'])));
+        }
+
+        // Personel 9101'i RS PMS'te elle DBL4'te tuttu (kept_manual); Fidelio geri takas: 9102 DBL4'e giremez
+        DB::table('pms_reservations')->where('id', $this->res('9101')->id)->update(['room_assigned_by' => $this->user->id]);
+        $this->source->live = array_merge($this->rows('9101', $this->d(0), $this->d(3), 3, 'DBL3'), $this->rows('9102', $this->d(0), $this->d(3), 3, 'DBL4'));
+        $this->sync();
+        $this->assertSame([$this->room('DBL4'), $this->room('DBL3')], [(int) $this->res('9101')->room_id, (int) $this->res('9102')->room_id]);
+        $this->assertSame(['kept_manual'], array_slice($this->results('9101', 'room'), -1));
+        $failed = DB::table('pms_migration_changes')->where('legacy_id', '9102')->where('field', 'room')->where('result', 'failed')->value('note');
+        $this->assertSame('Room occupied: '.$this->res('9101')->confirmation_number, MigrationNote::render($failed));
     }
 }
