@@ -2,6 +2,17 @@
 
 ## Geliştirme
 
+- **Multiboard düzeltmeleri** (testçi bulguları; Suite8: pansiyon gecenin özelliğidir):
+  - **HATA-5:** kişi sayısı, çocuk, oda tipi ya da tarih değişince geceler yeniden kurulurken elle değiştirilmiş gece pansiyonu
+    fiyat kodununkine dönüyordu. Artık kalan gecelerin pansiyonu korunur; uzatmada yeni geceler son gecenin pansiyonunu, öne çekilen
+    giriş fiyat kodunun pansiyonunu alır. Pansiyonu yalnız fiyat kodu değişikliği sıfırlar. İptalden geri almada da korunur.
+  - **HATA-6:** gece kapanışı fiyat kodunun paketini yazıyordu; artık gecenin pansiyonunun elemanları yazılır (kayıtta package_id gecenin
+    pansiyonu). Gecede pansiyon yoksa fiyat kodununki.
+  - **HATA-7:** Fidelio aktarımı gecelere pansiyon yazmıyordu (öğün sayıları 0). Gecenin fiyat kodunun pansiyonu yazılır; var olan boş geceler
+    güncellemede bir kez doldurulur (göç, tekrar çalışınca değişmez).
+  - **EKSIK-8:** rezervasyon kartı, öğün sayıları ve ana sayfadaki gün adları dile göre (TR "Per", EN "Thu"). (M.U)
+- **Düzeltme (HATA-10):** aynı Simphony isteği aynı anda iki dinleyiciye gelince ikincisi "PMS hatasi" cevabı alıyordu; kasiyer çeki başka
+  ödeme tipiyle yeniden kapatabilirdi (çift tahsilat). Artık ilk kaydın cevabı aynen döner. IFC8 log yolunda da aynı. (M.U)
 - **Simphony tekrar oynatma** (`pms:simphony-replay`, docs/18 §7): IFC8 logundaki istekler RS PMS kurallarından geçirilir ve Fidelio'nun
   cevabıyla karşılaştırılır: aynı / yalnız Fidelio kabul etti / yalnız RS PMS kabul ederdi / farklı misafir / farklı hesap. Hiçbir şey yazılmaz.
   `--date`, `--diff`, `--json`. (M.U)

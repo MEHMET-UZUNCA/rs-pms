@@ -91,6 +91,8 @@ class FidelioImportTest extends DomainTestCase
 
     public function test_imports_profiles_reservations_guests_and_balances_idempotently(): void
     {
+        DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', $this->codes['rate'])
+            ->update(['package_id' => DB::table('pms_packages')->where('property_id', $this->property)->where('code', 'BB')->value('id')]);
         $this->assertSame(0, Artisan::call('pms:import-fidelio', ['dir' => $this->dir]));
         $output = Artisan::output();
         $this->assertStringContainsString('YOKKOD', $output);   // eksik kod raporda
@@ -117,6 +119,10 @@ class FidelioImportTest extends DomainTestCase
         $this->assertEquals(8500.0, (float) $future->total_room_amount);   // 4.500,00 + elle 4000
         $this->assertTrue((bool) $future->is_rate_overridden);
         $this->assertSame(2, DB::table('pms_reservation_nights')->where('reservation_id', $future->id)->count());
+        // Multiboard (HATA-7): gecenin pansiyonu = gecenin fiyat kodunun pansiyonu
+        $board = DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', $this->codes['rate'])->value('package_id');
+        $this->assertNotNull($board);
+        $this->assertSame([(int) $board], DB::table('pms_reservation_nights')->where('reservation_id', $future->id)->pluck('package_id')->map(fn ($v) => (int) $v)->unique()->values()->all());
         $this->assertNotNull($future->reservation_type_id);   // XX yok → varsayılan garantili tip
 
         $inHouse = DB::table('pms_reservations')->where('legacy_id', '9002')->first();

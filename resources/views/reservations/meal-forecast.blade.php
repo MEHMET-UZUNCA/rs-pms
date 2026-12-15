@@ -19,7 +19,7 @@
             </thead>
             <tbody>
             @foreach ($rows as $date => $day)
-                <tr data-date="{{ $date }}"><td class="font-semibold whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($date)->format('d.m.Y D') }}</td>
+                <tr data-date="{{ $date }}"><td class="font-semibold whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($date)->translatedFormat('d.m.Y D') }}</td>
                     @foreach (['breakfast', 'lunch', 'dinner'] as $m)
                         <td class="text-right tabular-nums border-l border-line">{{ $day[$m]['adults'] }}</td><td class="text-right tabular-nums">{{ $day[$m]['children'] }}</td>
                         <td class="text-right tabular-nums font-semibold" data-meal="{{ $m }}">{{ $day[$m]['adults'] + $day[$m]['children'] }}</td>

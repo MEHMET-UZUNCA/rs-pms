@@ -12,7 +12,9 @@ use App\Domain\Profiles\Models\Profile;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use Illuminate\Support\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Throwable;
@@ -79,7 +81,7 @@ class MessageHandler
             'FO_FI_GST_MESSAGE' => $frame->reply('FO_87_IFC_ERROR', ['No message found']),
             'FO_FI_GST_LOCATOR' => $frame->reply('FO_87_IFC_ERROR', ['Message/Locator not found']),
             'FO_FI_FINAL_TENDER' => $this->finalTender($propertyId, $frame),
-            'IFC_CHG_PST' => $this->charge($propertyId, $interfaceId, $frame),
+            'IFC_CHG_PST' => $this->chargeOnce($propertyId, $interfaceId, $frame),
             default => $frame->reply('FO_87_IFC_ERROR', ['Unknown request '.$frame->type]),
         };
     }
@@ -205,6 +207,22 @@ class MessageHandler
 
     // ---------------------------------------------------------------- oda hesabı ve ödemeler
 
+    /**
+     * Aynı istek aynı anda iki dinleyiciye gelirse (HATA-10) ikisi de "daha önce işlendi mi" kontrolünü geçip yazmaya çalışır; ikincisi
+     * idempotency anahtarında takılır. Hata cevabı yerine istek yeniden değerlendirilir: ilk kayıt bulunur ve onun cevabı aynen döner
+     * (kasiyer "hata" görüp başka ödeme tipiyle yeniden kapatmasın — çift tahsilat).
+     */
+    private function chargeOnce(int $propertyId, int $interfaceId, Frame $frame): Frame
+    {
+        try {
+            return $this->charge($propertyId, $interfaceId, $frame);
+        } catch (UniqueConstraintViolationException) {
+            Log::info('Simphony: aynı istek eşzamanlı geldi, ilk kaydın cevabı döndü', ['ws' => $frame->workstation(), 'seq' => $frame->sequence]);
+
+            return $this->charge($propertyId, $interfaceId, $frame);
+        }
+    }
+
     private function charge(int $propertyId, int $interfaceId, Frame $frame): Frame
     {
         $req = ChargeRequest::fromFrame($frame);
@@ -303,7 +321,7 @@ class MessageHandler
     }
 
     /** Bu isteğin son kaydı (ilk gelişi ya da "#n" tekrarı). */
-    private function previous(int $propertyId, ChargeRequest $req): ?object
+    protected function previous(int $propertyId, ChargeRequest $req): ?object
     {
         $key = $req->idempotencyKey();
 

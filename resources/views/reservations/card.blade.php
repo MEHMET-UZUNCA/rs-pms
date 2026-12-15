@@ -246,7 +246,7 @@
                     <tbody>
                     @foreach ($nights as $n)
                         @php $b = $boards->firstWhere('id', $n->package_id); @endphp
-                        <tr><td>{{ $n->stay_date->format('d.m.Y D') }}</td><td>{{ $n->rateCode?->code }}</td>
+                        <tr><td>{{ $n->stay_date->translatedFormat('d.m.Y D') }}</td><td>{{ $n->rateCode?->code }}</td>
                             <td class="font-semibold">{{ $b ? $b->code.' - '.$b->name : __('pms.rates.no_board') }}</td>
                             <td class="text-[12px]">{{ $b ? collect(['breakfast', 'lunch', 'dinner'])->filter(fn ($m) => $b->{'includes_'.$m})->map(fn ($m) => __('pms.options.meals.'.$m))->implode(', ') : '—' }}</td></tr>
                     @endforeach

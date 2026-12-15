@@ -4,6 +4,7 @@ namespace App\Domain\Pos\Simphony;
 
 use App\Domain\Core\Models\Property;
 use App\Support\Heartbeat;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -141,7 +142,11 @@ class Ifc8LogImporter
             'status' => $ok ? 'accepted' : 'rejected', 'reject_reason' => $ok ? null : Str::limit((string) ($answer['ClearText'] ?? ''), 30, ''),
             'idempotency_key' => $key, 'created_at' => now(),
         ];
-        $id = DB::table('pms_pos_postings')->insertGetId($row);
+        try {
+            $id = DB::table('pms_pos_postings')->insertGetId($row);
+        } catch (UniqueConstraintViolationException) {
+            return ['duplicate', null];   // aynı anda iki okuma (HATA-10): ilk kayıt geçerli
+        }
         if ($ok && $interface->log_post_to_folio) {
             $r = self::chargeRequest($req, $answer);
             $this->posted += $this->handler->postFromLog((int) $p->id, $id, $r, $key) ? 1 : 0;

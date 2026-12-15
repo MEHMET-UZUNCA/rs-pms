@@ -527,7 +527,9 @@ class FidelioImporter
                 'room_type_id' => $this->lookup('room_types', 'pms_room_types', $this->s($r, 'ROOMTYPE'), false) ?? $roomTypeId,
                 'charge_room_type_id' => $this->lookup('room_types', 'pms_room_types', $this->s($r, 'RATEROOMTYPE'), false) ?? $chargeRoomTypeId,
                 'room_id' => $this->lookup('rooms', 'pms_rooms', $this->s($r, 'ROOMNUMBER'), false, 'number'),
-                'rate_code_id' => $this->lookup('rate_codes', 'pms_rate_codes', $this->s($r, 'RATECODE'), false) ?? $rateCodeId,
+                'rate_code_id' => $nightRate = $this->lookup('rate_codes', 'pms_rate_codes', $this->s($r, 'RATECODE'), false) ?? $rateCodeId,
+                // Multiboard: gecenin pansiyonu = gecenin fiyat kodunun pansiyonu (Suite8 gece pansiyonu ayrıca aktarılmıyor)
+                'package_id' => $this->ratePackage($nightRate),
                 'market_segment_id' => $this->lookup('market_segments', 'pms_market_segments', $this->s($r, 'MARKETCODE'), false) ?? $marketId,
                 'adults' => (int) $this->s($r, 'NOOFADULTS', '1'),
                 'children' => (int) $this->s($r, 'CHILDREN', '0'), 'free_children' => (int) $this->s($r, 'FREECHILD', '0'),
@@ -1001,5 +1003,21 @@ class FidelioImporter
         }
 
         return in_array(Str::upper($value), ['1', 'Y', 'YES', 'T', 'TRUE', 'E', 'EVET'], true);
+    }
+
+    /** @var array<int, ?int> fiyat kodu → pansiyon */
+    private array $ratePackages = [];
+
+    private function ratePackage(?int $rateCodeId): ?int
+    {
+        if (! $rateCodeId) {
+            return null;
+        }
+        if (! array_key_exists($rateCodeId, $this->ratePackages)) {
+            $id = DB::table('pms_rate_codes')->where('id', $rateCodeId)->value('package_id');
+            $this->ratePackages[$rateCodeId] = $id !== null ? (int) $id : null;
+        }
+
+        return $this->ratePackages[$rateCodeId];
     }
 }

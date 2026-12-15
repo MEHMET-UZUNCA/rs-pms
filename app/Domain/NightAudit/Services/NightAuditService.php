@@ -8,6 +8,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
@@ -241,10 +242,12 @@ class NightAuditService
             $key = "audit:{$bd}:{$night->id}";
             $common = ['source' => 'night_audit', 'posted_by' => $userId, 'stay_date' => $bd, 'reservation_night_id' => $night->id, 'market_segment_id' => $night->market_segment_id];
 
+            // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
+            $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
             $packagePart = 0.0;
-            if ($rateCode->package && $rateCode->package->is_included_in_rate) {
+            if ($package && $package->is_included_in_rate) {
                 $children = (int) $night->children;
-                foreach ($rateCode->package->elements as $element) {
+                foreach ($package->elements as $element) {
                     $amount = match ($element->calc) {
                         'per_room' => (float) $element->amount_adult,
                         'per_adult' => $night->adults * (float) $element->amount_adult,
@@ -255,7 +258,7 @@ class NightAuditService
                         continue;
                     }
                     $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $amount, 1, null,
-                        array_merge($common, ['package_id' => $rateCode->package_id, 'idempotency_key' => $key.':pkg:'.$element->id]));
+                        array_merge($common, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$element->id]));
                     $packagePart += $amount;
                 }
             }

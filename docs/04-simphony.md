@@ -162,6 +162,8 @@ orijinal satırlar olduğu gibi kalır.
   Kapanmış folyo değişmez. Kasiyer iptali Simphony'de başka bir ödeme tipiyle kapatır, muhasebe elle düzeltir. IFC8 log yolunda Fidelio'nun
   kabul ettiği böyle bir kayıt folyoya yazılmaz, POS kaydında "not_posted:room_not_found" olarak görünür.
 - Kişi sayısı iptalde eksi gelebilir (kayıtta saklanır).
+- Aynı istek aynı anda iki dinleyiciye gelirse (iki süreç) ikincisi hata cevabı almaz: ilk kaydın cevabı ("P") aynen döner, tek kayıt yazılır.
+  Böylece kasiyer "hata" görüp çeki başka ödeme tipiyle yeniden kapatmaz. IFC8 logu aynı anda iki kez okunursa da tek kayıt kalır.
 - Aynı istek bağlantı kopup yeniden gelirse çift kayıt olmaz. Ancak arada aynı çekte başka bir kayıt (iptal) olduysa, aynı tutarla yeniden
   gelen istek yeni kayıttır.
 - IFC8 log yolunda her istek kendi log zamanıyla ayrılır; dosya baştan okunursa çift kayıt olmaz.

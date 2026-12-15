@@ -8,6 +8,7 @@ use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\RateCalculator;
@@ -89,10 +90,11 @@ class ReservationService
             }
 
             $kept = $reservation->nightRows()->where('is_overridden', true)->get()->keyBy(fn ($n) => $n->stay_date->toDateString());
+            $boards = $this->nightBoards($reservation);
             $reservation->nightRows()->where('status', 'expected')->delete();
             $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to), 'updated_by' => $userId]);
             $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
-            $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept->map(fn ($n) => (float) $n->amount)->all());
+            $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept->map(fn ($n) => (float) $n->amount)->all(), $boards);
 
             $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
 
@@ -121,6 +123,7 @@ class ReservationService
             $repricing = $manual !== null || collect($pricing)->contains(fn ($f) => array_key_exists($f, $data) && (string) $data[$f] !== (string) $reservation->{$f})
                 || (int) array_sum($bands) !== (int) $reservation->children;
 
+            $rateChanged = array_key_exists('rate_code_id', $data) && (string) $data['rate_code_id'] !== (string) $reservation->rate_code_id;
             if (isset($data['rate_code_id'])) {
                 $data['currency_code'] = RateCode::query()->whereKey($data['rate_code_id'])->value('currency_code') ?? $reservation->currency_code;
             }
@@ -155,8 +158,10 @@ class ReservationService
             if ($repricing) {
                 $kept = $manual === null ? $reservation->nightRows()->where('is_overridden', true)->get()
                     ->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all() : [];
+                // Pansiyon gecenin özelliğidir (Suite8 Multiboard): yalnız fiyat kodu değişince fiyat kodunun pansiyonuna döner
+                $boards = $rateChanged ? [] : $this->nightBoards($reservation);
                 $reservation->nightRows()->where('status', 'expected')->delete();
-                $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, $manual !== null ? (float) $manual : null, $kept);
+                $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, $manual !== null ? (float) $manual : null, $kept, $boards);
             }
 
             $reservation = $reservation->fresh();
@@ -215,11 +220,12 @@ class ReservationService
             $status = in_array($previous, ['tentative', 'waitlist', 'inquiry'], true) ? $previous : 'confirmed';
             $from = $reservation->status;
             $kept = $reservation->nightRows()->where('is_overridden', true)->get()->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
+            $boards = $this->nightBoards($reservation, true);
             $reservation->nightRows()->whereIn('status', ['cancelled', 'expected'])->delete();
             $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null,
                 'arrival_date' => $arrival->toDateString(), 'nights' => $arrival->diffInDays($reservation->departure_date), 'updated_by' => $userId]);
             $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
-            $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept);
+            $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards);
             $this->log($reservation, $from, $status, $userId);
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
 
@@ -398,10 +404,15 @@ class ReservationService
     /**
      * @param  array<int,int>  $bands
      * @param  array<string,float>  $overrides  tarih => elle fiyat
+     * @param  array<string,int>  $boards  tarih => gecenin pansiyonu (Multiboard). Listede olmayan gece fiyat kodunun pansiyonunu alır;
+     *                                      uzatmada (son geceden sonraki geceler) son gecenin pansiyonu sürer.
      */
-    private function buildNights(Reservation $reservation, array $bands, int $extraBeds, ?float $manual, array $overrides = []): void
+    private function buildNights(Reservation $reservation, array $bands, int $extraBeds, ?float $manual, array $overrides = [], array $boards = []): void
     {
         $rateCode = RateCode::query()->with('package.elements', 'roomTransactionCode')->findOrFail($reservation->rate_code_id);
+        ksort($boards);
+        $lastBoardDate = array_key_last($boards);
+        $packages = Package::query()->with('elements')->whereIn('id', array_filter(array_values($boards)) ?: [0])->get()->keyBy('id');
         $existing = $reservation->nightRows()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
         $children = (int) array_sum($bands);
         $last = $reservation->is_day_use ? $reservation->arrival_date : CarbonImmutable::parse($reservation->departure_date)->subDay();
@@ -418,13 +429,26 @@ class ReservationService
                 throw new ReservationException(__('pms.err.no_rate', ['rate' => $rateCode->code, 'date' => $day->format('d.m.Y')]));
             }
             $net = $this->taxes->split($rateCode->roomTransactionCode, (float) $amount, $day)['net'];
+            $date = $day->toDateString();
+            $packageId = array_key_exists($date, $boards) ? $boards[$date]
+                : ($lastBoardDate !== null && $date > $lastBoardDate ? $boards[$lastBoardDate] : $rateCode->package_id);
+            [$packageAmount, $included] = [$quote->packageAmount, $rateCode->package?->is_included_in_rate ? $quote->packageAmount : 0];
+            if ((int) $packageId !== (int) $rateCode->package_id) {
+                $package = $packageId ? ($packages[$packageId] ?? null) : null;
+                $packageAmount = $package ? round($package->elements->sum(fn ($e) => match ($e->calc) {
+                    'per_room' => (float) $e->amount_adult,
+                    'per_adult' => $reservation->adults * (float) $e->amount_adult,
+                    'per_child' => $children * (float) $e->amount_child,
+                    default => $reservation->adults * (float) $e->amount_adult + $children * (float) $e->amount_child,
+                }), 2) : 0.0;
+                $included = $package?->is_included_in_rate ? $packageAmount : 0;
+            }
             ReservationNight::create([
                 'reservation_id' => $reservation->id, 'property_id' => $reservation->property_id, 'stay_date' => $day->toDateString(),
                 'room_type_id' => $reservation->room_type_id, 'charge_room_type_id' => $reservation->charge_room_type_id, 'room_id' => $reservation->room_id,
-                'rate_code_id' => $rateCode->id, 'package_id' => $rateCode->package_id, 'adults' => $reservation->adults, 'children' => $children,
+                'rate_code_id' => $rateCode->id, 'package_id' => $packageId, 'adults' => $reservation->adults, 'children' => $children,
                 'free_children' => (int) $reservation->free_children, 'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0), 'child_band_3' => (int) ($bands[3] ?? 0),
-                'amount' => $amount, 'net_amount' => $net, 'package_amount' => $quote->packageAmount,
-                'package_included_amount' => $rateCode->package?->is_included_in_rate ? $quote->packageAmount : 0,
+                'amount' => $amount, 'net_amount' => $net, 'package_amount' => $packageAmount, 'package_included_amount' => $included,
                 'manual_amount' => $override, 'is_overridden' => $override !== null,
                 'currency_code' => $reservation->currency_code, 'market_segment_id' => $reservation->market_segment_id,
                 'is_complimentary' => (bool) $reservation->is_complimentary, 'is_house_use' => (bool) $reservation->is_house_use,
@@ -433,6 +457,17 @@ class ReservationService
 
         $totals = $reservation->nightRows()->where('status', '<>', 'cancelled');
         $reservation->update(['total_room_amount' => (float) $totals->sum('amount'), 'total_package_amount' => (float) $reservation->nightRows()->where('status', '<>', 'cancelled')->sum('package_amount')]);
+    }
+
+    /**
+     * Gecelerin pansiyonu (tarih => package_id), geceler yeniden kurulmadan önce — Multiboard'da elle değiştirilmiş pansiyon korunur.
+     *
+     * @return array<string, int>  pansiyonsuz (NULL) geceler listede yoktur, fiyat kodunun pansiyonunu alır
+     */
+    private function nightBoards(Reservation $reservation, bool $withCancelled = false): array
+    {
+        return $reservation->nightRows()->when(! $withCancelled, fn ($q) => $q->where('status', '<>', 'cancelled'))->get(['stay_date', 'package_id'])
+            ->filter(fn ($n) => $n->package_id !== null)->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (int) $n->package_id])->all();
     }
 
     private function assertActive(Reservation $reservation): void

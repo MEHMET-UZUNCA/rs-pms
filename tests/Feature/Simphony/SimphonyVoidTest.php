@@ -198,4 +198,33 @@ class SimphonyVoidTest extends DomainTestCase
         $this->assertSame(['accepted', 'rejected'], DB::table('pms_pos_postings')->where('check_number', '8199')->orderBy('id')->pluck('status')->all());
         $this->assertSame('room_not_found', DB::table('pms_pos_postings')->where('check_number', '8199')->orderByDesc('id')->value('reject_reason'));
     }
+
+    /**
+     * HATA-10: aynı istek aynı anda iki dinleyiciye gelir; ikisi de "işlendi mi" kontrolünü geçer, ikincisi idempotency anahtarında takılır.
+     * Hata yerine ilk kaydın cevabı ("P") döner; tek kayıt, folyoya bir kez.
+     */
+    public function test_concurrent_duplicate_request_gets_first_reply_not_error(): void
+    {
+        $before = $this->balance();
+        $first = $this->room([1 => 670], [1 => -70], '8201', 600);
+        $this->assertSame(['N', 'P'], array_slice($first->fields, 0, 2));
+
+        $racer = new class(app(\App\Domain\Cashiering\Services\PostingService::class), app(\App\Domain\Core\Services\ExchangeRateService::class)) extends MessageHandler
+        {
+            public int $blind = 1;   // ilk kontrol, kayıt henüz yokmuş gibi (öteki süreç aynı anda yazıyor)
+
+            protected function previous(int $propertyId, \App\Domain\Pos\Simphony\ChargeRequest $req): ?object
+            {
+                return $this->blind-- > 0 ? null : parent::previous($propertyId, $req);
+            }
+        };
+        $raw = (new Frame(self::SRC, '77', false, 'IFC_CHG_PST', ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...self::body([1 => 670], [1 => -70], '8201', 15, 600)]))->encode();
+        $reply = Frame::decode($racer->handleRaw($this->interface, $raw));
+
+        $this->assertSame(['N', 'P'], array_slice($reply->fields, 0, 2));
+        $this->assertSame('600.00', $reply->fields[3]);
+        $this->assertSame(1, DB::table('pms_pos_postings')->where('check_number', '8201')->count());
+        $this->assertSame([['820', 670.0], ['821', -70.0]], $this->lines('8201'));
+        $this->assertSame(round($before + 600, 2), $this->balance());
+    }
 }

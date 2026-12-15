@@ -11,7 +11,7 @@
 @endphp
 <div class="win flex-1">
     <div class="win-title"><span>{{ $dash ? __('pms.dash.title') : __('pms.common.home') }}</span>
-        @if ($dash)<span class="font-normal text-brand-100 text-[12px]">{{ __('pms.common.business_date') }} {{ $dash['business_date']->format('d.m.Y l') }}</span>@endif</div>
+        @if ($dash)<span class="font-normal text-brand-100 text-[12px]">{{ __('pms.common.business_date') }} {{ $dash['business_date']->translatedFormat('d.m.Y l') }}</span>@endif</div>
     @if ($logbookUnread ?? 0)
         <a href="{{ route('logbook.index', ['okunmamis' => 1, 'sure' => 7]) }}" class="flash flash-error m-3 mb-0 block hover:underline" data-logbook-alert>{{ __('pms.logbook.unread_alert', ['n' => $logbookUnread]) }}</a>
     @endif
@@ -52,7 +52,7 @@
                         @foreach ($dash['forecast'] as $day)
                             @php $w = fn ($n) => $day['sellable'] > 0 ? min(100, $n / $day['sellable'] * 100) : 0; @endphp
                             <tr @class(['font-semibold' => $loop->first, 'bg-panel' => $day['date']->isWeekend()])>
-                                <td class="whitespace-nowrap">{{ $day['date']->format('d.m D') }}</td>
+                                <td class="whitespace-nowrap">{{ $day['date']->translatedFormat('d.m D') }}</td>
                                 <td class="text-right tabular-nums">{{ $day['sold'] }}</td><td class="text-right tabular-nums">{{ $day['tentative'] ?: '' }}</td>
                                 <td class="text-right tabular-nums">{{ $day['ooo'] ?: '' }}</td><td class="text-right tabular-nums">{{ max(0, $day['sellable'] - $day['sold'] - $day['tentative']) }}</td>
                                 <td><div class="flex items-center gap-2"><div class="flex-1 h-3 rounded-sm bg-line/60 overflow-hidden flex" role="img" aria-label="%{{ $day['pct'] }}">
