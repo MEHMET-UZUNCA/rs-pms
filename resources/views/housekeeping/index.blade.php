@@ -47,7 +47,7 @@
                             <td>@if ($r->hk_flag)<span class="px-1.5 rounded text-[12px] bg-slate-200">{{ $r->hk_flag }} · {{ $codes->firstWhere('code', $r->hk_flag)?->name }}</span>@endif</td>
                             <td>
                                 @if ($r->outage)
-                                    <span class="text-danger font-semibold">{{ $r->outage->type }}</span>
+                                    <span class="text-danger font-semibold">{{ strtoupper($r->outage->type) }}</span>
                                     <span class="text-[12px] text-muted">{{ \Illuminate\Support\Carbon::parse($r->outage->date_from)->format('d.m') }}–{{ \Illuminate\Support\Carbon::parse($r->outage->date_to)->format('d.m') }}</span>
                                     @if ($r->outage->reason)<span class="text-[12px] font-semibold" data-outage-reason>{{ $r->outage->reason }}</span>@endif
                                     @if ($r->outage->note)<span class="text-[12px] text-muted" title="{{ $r->outage->note }}">· {{ \Illuminate\Support\Str::limit($r->outage->note, 30) }}</span>@endif
@@ -88,7 +88,7 @@
                 <fieldset class="border border-line rounded p-2 mt-2 flex flex-col gap-1.5">
                     <legend class="px-1 text-[12px] text-muted">OOO / OOS</legend>
                     <label class="text-[12px] text-muted" for="ooo-type">{{ __('pms.hkscreen.outage_type') }}</label>
-                    <select id="ooo-type" name="type" class="input"><option value="OOO">{{ __('pms.hk.service_status.out_of_order') }}</option><option value="OOS">{{ __('pms.hk.service_status.out_of_service') }}</option></select>
+                    <select id="ooo-type" name="type" class="input"><option value="ooo">{{ __('pms.hk.service_status.out_of_order') }}</option><option value="oos">{{ __('pms.hk.service_status.out_of_service') }}</option></select>
                     <input name="date_from" value="{{ old('date_from', $businessDate->format('d.m.Y')) }}" class="input" aria-label="{{ __('pms.hkscreen.from') }}" placeholder="{{ __('pms.hkscreen.from') }}">
                     <input name="date_to" value="{{ old('date_to', $businessDate->addDay()->format('d.m.Y')) }}" class="input" aria-label="{{ __('pms.hkscreen.to') }}" placeholder="{{ __('pms.hkscreen.to') }}">
                     <label class="text-[12px] text-muted" for="ooo-reason">{{ __('pms.hkscreen.outage_reason') }}</label>

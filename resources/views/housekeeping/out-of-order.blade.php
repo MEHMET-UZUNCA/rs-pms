@@ -47,7 +47,7 @@
                     <div><label class="field-label" for="ooo-room">{{ __('pms.lf.room') }} *</label>
                         <select id="ooo-room" name="rooms[]" class="input" required><option value=""></option>@foreach ($rooms as $r)<option value="{{ $r->id }}">{{ $r->number }}{{ $r->fo_status === 'occupied' ? ' ●' : '' }}</option>@endforeach</select></div>
                     <div><label class="field-label" for="ooo-type">{{ __('pms.common.type') }}</label>
-                        <select id="ooo-type" name="type" class="input"><option value="OOO">OOO</option><option value="OOS">OOS</option></select></div>
+                        <select id="ooo-type" name="type" class="input"><option value="ooo">OOO</option><option value="oos">OOS</option></select></div>
                     <div><label class="field-label" for="ooo-from">{{ __('pms.ooo.from') }} *</label><input id="ooo-from" name="date_from" class="input" value="t" required autocomplete="off"></div>
                     <div><label class="field-label" for="ooo-to">{{ __('pms.ooo.to_exclusive') }} *</label><input id="ooo-to" name="date_to" class="input" value="+1" required autocomplete="off"></div>
                     <div><label class="field-label" for="ooo-reason">{{ __('pms.ooo.reason') }} *</label>

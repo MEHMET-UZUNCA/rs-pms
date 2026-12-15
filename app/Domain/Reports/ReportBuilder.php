@@ -158,7 +158,7 @@ class ReportBuilder
             ->get(['rm.id', 'rm.number', 'rt.code as room_type', 'fl.name as floor', 'rm.fo_status', 'rm.hk_status', 'p.display_name as guest', 'r.adults', 'r.children', 'r.departure_date']);
         $arrivals = DB::table('pms_reservations')->where('property_id', $this->property->id)->where('arrival_date', $date)->whereIn('status', ['confirmed', 'tentative'])
             ->whereNotNull('room_id')->pluck('room_id')->flip();
-        $outages = DB::table('pms_room_outages')->where('date_from', '<=', $date)->where('date_to', '>=', $date)->whereNull('released_at')->pluck('type', 'room_id');
+        $outages = DB::table('pms_room_outages')->where('date_from', '<=', $date)->where('date_to', '>', $date)->whereNull('released_at')->pluck('type', 'room_id');
 
         return $this->result([['floor', 'text'], ['room', 'text'], ['room_type', 'text'], ['fo_status', 'text'], ['hk_status', 'text'], ['outage', 'text'], ['guest', 'text'],
             ['persons', 'text'], ['movement', 'text']],
@@ -199,13 +199,13 @@ class ReportBuilder
             ->mapWithKeys(fn ($c, $d) => [substr((string) $d, 0, 10) => (int) $c]);
         $arrivals = $moves('arrival_date');
         $departures = $moves('departure_date');
-        $outages = DB::table('pms_room_outages')->where('property_id', $this->property->id)->where('type', 'ooo')->where('date_from', '<=', $to)->where('date_to', '>=', $from)
+        $outages = DB::table('pms_room_outages')->where('property_id', $this->property->id)->where('type', 'ooo')->where('date_from', '<=', $to)->where('date_to', '>', $from)
             ->whereNull('released_at')->get(['date_from', 'date_to']);
 
         $rows = collect(CarbonPeriod::create($from, $to))->map(function ($day) use ($rooms, $nights, $arrivals, $departures, $outages) {
             $d = $day->toDateString();
             $n = $nights[$d] ?? null;
-            $ooo = $outages->filter(fn ($o) => substr((string) $o->date_from, 0, 10) <= $d && substr((string) $o->date_to, 0, 10) >= $d)->count();
+            $ooo = $outages->filter(fn ($o) => substr((string) $o->date_from, 0, 10) <= $d && substr((string) $o->date_to, 0, 10) > $d)->count();
             $sold = (int) ($n->sold ?? 0);
             $sellable = max(0, $rooms - $ooo);
 
@@ -244,9 +244,11 @@ class ReportBuilder
     {
         $rooms = (int) DB::table('pms_rooms')->where('property_id', $this->property->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->count();
         $days = $from->diffInDays($to) + 1;
+        // Arıza [başlangıç, bitiş): bitiş günü oda satılabilir (HATA-16)
+        $end = $to->addDay()->toDateString();
         $ooo = (int) DB::table('pms_room_outages')->where('property_id', $this->property->id)->where('type', 'ooo')->where('date_from', '<=', $to->toDateString())
-            ->where('date_to', '>=', $from->toDateString())->get(['date_from', 'date_to'])
-            ->sum(fn ($o) => max(0, CarbonImmutable::parse(max((string) $o->date_from, $from->toDateString()))->diffInDays(CarbonImmutable::parse(min(substr((string) $o->date_to, 0, 10), $to->toDateString()))) + 1));
+            ->where('date_to', '>', $from->toDateString())->get(['date_from', 'date_to'])
+            ->sum(fn ($o) => max(0, (int) CarbonImmutable::parse(max(substr((string) $o->date_from, 0, 10), $from->toDateString()))->diffInDays(CarbonImmutable::parse(min(substr((string) $o->date_to, 0, 10), $end)))));
         $sold = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('r.property_id', $this->property->id)
             ->whereBetween('n.stay_date', [$from->toDateString(), $to->toDateString()])->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)
             ->whereIn('r.status', self::SOLD)->selectRaw('SUM('.self::PRIMARY.') AS c, SUM(n.adults + n.children) AS p')->first();

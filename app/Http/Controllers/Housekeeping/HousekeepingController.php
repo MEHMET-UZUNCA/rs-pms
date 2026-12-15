@@ -135,7 +135,7 @@ class HousekeepingController extends Controller
             $request->merge([$f => BusinessDateInput::parse($request->input($f), $bd)?->toDateString() ?? $request->input($f)]);
         }
         $data = $request->validate([
-            'rooms' => ['required', 'array', 'min:1'], 'rooms.*' => ['integer'], 'type' => ['required', Rule::in(['OOO', 'OOS'])],
+            'rooms' => ['required', 'array', 'min:1'], 'rooms.*' => ['integer'], 'type' => ['required', Rule::in(['ooo', 'oos', 'OOO', 'OOS'])],
             'date_from' => ['required', 'date'], 'date_to' => ['required', 'date', 'after:date_from'],
             'reason_code_id' => ['required', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)],
             'note' => ['nullable', 'string', 'max:500'],

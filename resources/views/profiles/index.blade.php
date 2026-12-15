@@ -6,7 +6,7 @@
     <div class="win-title"><span>{{ __('pms.prof.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.prof.subtitle') }}</span></div>
     <div class="flex flex-1 min-h-0">
         <section class="flex-1 min-w-0 flex flex-col">
-            <div class="flex items-end gap-0.5 px-3 pt-2 border-b border-line" role="tablist">
+            <div class="flex flex-wrap items-end gap-0.5 px-3 pt-2 border-b border-line" role="tablist">
                 @foreach ($types as $t)
                     <a href="{{ route('profiles.index', ['tur' => $t, 'ad' => $name ?: null, 'pasif' => $showInactive ?: null]) }}" role="tab" aria-selected="{{ $type === $t ? 'true' : 'false' }}" data-hotkey="alt+{{ $loop->iteration }}"
                        @class(['px-3 h-8 -mb-px inline-flex items-center gap-2 border rounded-t text-[13px]', 'bg-surface border-line border-b-surface font-semibold' => $type === $t, 'border-transparent text-muted' => $type !== $t])>

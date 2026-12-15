@@ -371,6 +371,11 @@ class NightAuditService
         DB::table('pms_business_dates')->updateOrInsert(['property_id' => $property->id, 'business_date' => $next],
             ['status' => 'open', 'opened_at' => now(), 'updated_at' => now()]);
         $property->update(['current_business_date' => $next]);
+        // Yeni günde başlayan / biten OOO-OOS: odanın hizmet durumu güncellenir (Room Rack, kat hizmetleri — HATA-15)
+        $hk = app(\App\Domain\Housekeeping\Services\HousekeepingService::class);
+        foreach (DB::table('pms_rooms')->where('property_id', $property->id)->where('is_pseudo', false)->whereNull('deleted_at')->pluck('id') as $roomId) {
+            $hk->syncServiceStatus($property->id, (int) $roomId, $userId);
+        }
         // Fidelio "Availability forecast calculation (days)": müsaitlik penceresi her gün bir gün ileri kayar
         $horizon = CarbonImmutable::parse($next)->addDays(max(1, (int) GlobalSettings::value($property->id, 'night_audit', 'availability_forecast_days')));
         $this->availability->rebuild($property->id, $horizon->subDay(), $horizon);

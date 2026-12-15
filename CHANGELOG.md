@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Kat hizmetleri ve rapor düzeltmeleri** (testçi bulguları):
+  - **HATA-15:** ileri tarihli OOO / OOS başlangıç ya da bitiş gününe gelince oda durumu değişmiyordu (Room Rack, kat hizmetleri yanlış).
+    Gece kapanışı yeni güne geçince bütün odaların hizmet durumunu arıza dönemine göre günceller.
+  - **HATA-16:** yönetici raporu, doluluk tahmini ve oda durumu raporu arızanın bitiş gününü de arızalı sayıyordu. Arıza [başlangıç, bitiş):
+    bitiş günü oda satılabilir.
+  - **HATA-17:** arıza tipi ekrandan "OOO / OOS", raporlarda "ooo" aranıyordu (SQLite'ta hiç sayılmıyordu). Tek biçim ooo / oos; eski kayıtlar
+    güncellemede bir kez düzeltilir.
+  - **EKSIK-21:** profil ekranındaki tip sekmeleri dar ekranda alt satıra geçer. (M.U)
 - **Fatura kilidi ve Credit Bill** (testçi bulguları, Suite8 davranışı):
   - **HATA-18:** faturalanmış kayıt düzeltilebiliyor / aktarılabiliyordu (fatura ile folyo ayrışıyordu). Artık reddedilir: "Faturalı kayıt
     değiştirilemez; önce faturayı iptal edin (Credit Bill)".

@@ -54,8 +54,8 @@ class HousekeepingService
     /** OOO / OOS: [from, to) dönemi. OOO müsaitlikten düşer; içerideki misafirli ya da o dönemde odası atanmış rezervasyonlu odaya girilmez. */
     public function putOutOfOrder(int $propertyId, int $roomId, string $type, string $from, string $to, int $reasonCodeId, ?string $note, ?int $userId): int
     {
-        $type = strtoupper($type);
-        if (! in_array($type, ['OOO', 'OOS'], true)) {
+        $type = strtolower($type);   // kayıtta tek biçim: ooo / oos (müsaitlik ve raporlar bunu arar — HATA-17)
+        if (! in_array($type, ['ooo', 'oos'], true)) {
             throw new HousekeepingException(__('pms.err.outage_type'));
         }
         [$f, $t] = [CarbonImmutable::parse($from), CarbonImmutable::parse($to)];
@@ -66,7 +66,7 @@ class HousekeepingService
         return DB::transaction(function () use ($propertyId, $roomId, $type, $f, $t, $reasonCodeId, $note, $userId) {
             $room = DB::table('pms_rooms')->where('property_id', $propertyId)->where('id', $roomId)->lockForUpdate()->first()
                 ?? throw new HousekeepingException(__('pms.err.room_not_found'));
-            if ($type === 'OOO') {
+            if ($type === 'ooo') {
                 $clash = DB::table('pms_reservations')->where('room_id', $roomId)->whereIn('status', ['confirmed', 'tentative', 'in_house'])
                     ->where('arrival_date', '<', $t->toDateString())->where('departure_date', '>', $f->toDateString())->value('confirmation_number');
                 if ($clash) {
@@ -111,8 +111,8 @@ class HousekeepingService
         $today = Property::query()->findOrFail($propertyId)->current_business_date->toDateString();
         $type = DB::table('pms_room_outages')->where('room_id', $roomId)->whereNull('released_at')
             ->where('date_from', '<=', $today)->where('date_to', '>', $today)->value('type');
-        $status = match (strtoupper((string) $type)) {
-            'OOO' => 'out_of_order', 'OOS' => 'out_of_service', default => 'in_service'
+        $status = match (strtolower((string) $type)) {
+            'ooo' => 'out_of_order', 'oos' => 'out_of_service', default => 'in_service'
         };
         $room = DB::table('pms_rooms')->find($roomId);
         if ($room->service_status !== $status) {
