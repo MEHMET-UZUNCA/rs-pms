@@ -23,6 +23,11 @@
 - **SORU-11:** erken çıkış geri alınınca asıl çıkış tarihi (bugünden sonraysa) geri yüklenir; iptal edilen geceler eski fiyat ve
   durumuyla açılır, müsaitlik yeniden hesaplanır, overbooking kontrolü uygulanır (yetkili "Yine de kaydet"). Mesaj: "Çıkış tarihi
   20.12 olarak geri yüklendi". (M.U)
+- **Parti 3 — rezervasyon seçenekleri** (Suite8 Reservation → Options; kartta "Seçenekler" sekmesi, Alt+O; docs/03 §Q): uyarılar (rezervasyon
+  / giriş / çıkış; giriş ve çıkışta gösterilir), not kategorileri ve notlar, özel istekler (profil tercihlerinden kopyalama), ikramlar,
+  transferler, kart ön provizyonu (onay kodu, çıkışta bırakılır) ve güvence depozitosu (al / iade / kesinti gerekçeli; çıkışta elde
+  olan uyarılır). Yeni izinler `reservations.authorization`, `reservations.security_deposit`; kod tabloları: not kategorileri, özel
+  istekler, ikramlar, transfer tipleri. Depozito / ikram / transfer şimdilik folyoya kayıt atmaz (karar bekliyor). (M.U)
 - **Arayüz paketi** (testçi; docs/16):
   - **HATA-37:** paylaşımda biri çıkınca odadaki diğer misafirin santral hattı kapanıyordu (RE CS0). Odada içerideki misafir kaldıysa
     yalnız GO GS=Y gider; son çıkan kapatır. Check-in geri almada da aynı.

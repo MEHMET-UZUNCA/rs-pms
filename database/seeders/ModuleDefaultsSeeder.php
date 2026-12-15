@@ -29,6 +29,8 @@ class ModuleDefaultsSeeder extends Seeder
     private function cashMovements(): void
     {
         // Fiyat kodu kurallarını (en az gece, satış dönemi, erken rezervasyon) geçerek kaydetme (EKSIK-29)
+        $this->permission('reservations.authorization', 'Kart ön provizyonu isteme / onaylama', 'reservations', ['SUP', 'FOM', 'FOS', 'FOA', 'REA']);
+        $this->permission('reservations.security_deposit', 'Güvence depozitosu (alma, iade, kesinti)', 'reservations', ['SUP', 'FOM', 'FOS', 'FOA']);
         $this->permission('reservations.rate_override', 'Fiyat kodu kurallarını geçerek kaydetme', 'reservations', ['SUP', 'FOM', 'FOS', 'REA']);
         $cashiers = ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'REA', 'GMH', 'ACC'];
         $this->permission('cashiering.exchange', 'Döviz bozdurma', 'cashiering', $cashiers);
@@ -43,6 +45,14 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('setup.users.unlock', 'Kilitli kullanıcıyı açma', 'setup', ['SUP', 'IT1']);
         $this->permission('setup.migration', 'Geçiş Merkezi (eski PMS, paralel dönem)', 'setup', ['SUP', 'IT1']);
         $this->permission('migration.reconcile', 'Eski PMS ile mutabakat', 'setup', ['SUP', 'IT1', 'FOM', 'ACC', 'AUD', 'GMH']);
+        // Rezervasyon seçenekleri: varsayılan kodlar (tesis değiştirebilir)
+        $this->rows('pms_note_categories', [['GEN', 'Genel / General', 'general'], ['FO', 'Ön büro / Front office', 'front_office'], ['HK', 'Kat hizmetleri / Housekeeping', 'housekeeping'],
+            ['ACC', 'Muhasebe / Accounting', 'accounting']], ['code', 'name', 'area']);
+        $this->rows('pms_special_requests', [['HFL', 'Yüksek kat / High floor'], ['QUI', 'Sessiz oda / Quiet room'], ['NSM', 'Sigara içilmeyen / Non smoking'],
+            ['BAB', 'Bebek yatağı / Baby cot'], ['HON', 'Balayı / Honeymoon'], ['BIR', 'Doğum günü / Birthday'], ['ALL', 'Alerji / Allergy']], ['code', 'name']);
+        $this->rows('pms_amenities', [['FRT', 'Meyve tabağı / Fruit basket', 'fnb'], ['WIN', 'Şarap / Wine', 'fnb'], ['CAK', 'Pasta / Cake', 'fnb'], ['FLW', 'Çiçek / Flowers', 'housekeeping']],
+            ['code', 'name', 'department']);
+        $this->rows('pms_transport_types', [['CAR', 'Otomobil / Car'], ['VAN', 'Minibüs / Van'], ['VIP', 'VIP araç / VIP car'], ['BUS', 'Otobüs / Bus']], ['code', 'name']);
         // Credit Bill (iade faturası) nedenleri — Suite8'de neden zorunlu (SORU-9)
         $this->codes('credit_bill', [['ERR', 'Hatalı fatura / Wrong invoice'], ['BILL', 'Fatura bilgisi değişti / Bill-to changed'], ['DISP', 'Misafir itirazı / Guest dispute'], ['SPLIT', 'Hesap bölünecek / Bill split'], ['OTHER', 'Diğer / Other']]);
         $this->codes('cancellation', [['SYNC', 'Cancelled in legacy PMS / Eski PMS\'te iptal']]);
@@ -83,6 +93,14 @@ class ModuleDefaultsSeeder extends Seeder
         foreach ($items as [$code, $name]) {
             DB::table('pms_reason_codes')->insertOrIgnore(['property_id' => $this->propertyId, 'category' => $category, 'code' => $code, 'name' => $name,
                 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+
+    /** Kod listesi: yoksa eklenir (var olana dokunulmaz). @param list<list<string>> $items @param list<string> $columns */
+    private function rows(string $table, array $items, array $columns): void
+    {
+        foreach ($items as $item) {
+            DB::table($table)->insertOrIgnore(array_combine($columns, $item) + ['property_id' => $this->propertyId, 'created_at' => now(), 'updated_at' => now()]);
         }
     }
 }

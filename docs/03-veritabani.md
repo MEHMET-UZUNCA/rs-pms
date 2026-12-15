@@ -1380,6 +1380,22 @@ pms_webhook_deliveries:   id, webhook_id FK, event, event_id, status (pending/se
 
 ---
 
+## Q. Rezervasyon seçenekleri (Suite8 Reservation → Options; kartta "Seçenekler" sekmesi, Alt+O)
+
+Hepsi rezervasyon kartındaki tek sekmede, her biri ayrı bir bölüm; listeler kod tablolarından (Ayarlar → Kod tabloları).
+
+| Bölüm | Tablo | Kural |
+|---|---|---|
+| Uyarılar (Alerts) | `pms_alerts` (`property_id`, alan: rezervasyon / giriş / çıkış) | Giriş ve çıkışta o alanın açık uyarıları gösterilir; çıkışta "yine de çık" ile geçilir (ilk isteğin alanları korunur). Kapatılan uyarı görünmez |
+| Notlar | `pms_notes` (rezervasyona bağlı) + `pms_note_categories` (GEN, FO, HK, ACC) | Kategori, iç not, "girişte göster" (giriş uyarısına eklenir) |
+| Özel istekler | `pms_reservation_special_requests` + `pms_special_requests` (HFL, QUI, NSM, BAB, HON, BIR, ALL) | Aynı istek bir kez; profil tercihleri tek düğmeyle kopyalanır |
+| İkramlar (Amenities) | `pms_reservation_amenities` + `pms_amenities` (FRT, WIN, CAK, FLW) | Tarih konaklama içinde; bir kez / her gün; durum: beklemede → teslim / iptal |
+| Transferler | `pms_reservation_transports` + `pms_transport_types` (CAR, VAN, VIP, BUS) | Geliş / gidiş; alış zamanı geliş / çıkış gününün ±1 günü |
+| Kart ön provizyonu | `pms_billing_authorizations` | Kayıtlı kart (ödeme anahtarı) gerekir; önerilen tutar oda + sabit ücretler. İstendi → onaylandı (onay kodu zorunlu, 7 gün geçerli) / reddedildi; onaylı → bırakıldı. Çıkışta onaylılar bırakılır. İzin `reservations.authorization` |
+| Güvence depozitosu | `pms_security_deposits` (`card_reference`) | Nakit / kart provizyonu / havale. Al, iade et, kes (kesinti gerekçe ister); elde olandan fazlası iade / kesilemez; durum kendiliğinden. Çıkışta elde tutulan tutar uyarı olarak gösterilir. İzin `reservations.security_deposit` |
+
+Depozito ve ikram / transfer şimdilik yalnız takip edilir: folyoya ya da kasaya kayıt atılmaz (karar bekliyor, depozito defteri SORU-6 ile birlikte).
+
 ## 3.1 Ana ilişkiler
 
 ```mermaid

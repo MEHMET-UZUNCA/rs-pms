@@ -147,6 +147,10 @@ class NavigatorController extends Controller
         }
 
         $back = back()->with('status', __('pms.res.checked_in', ['name' => $reservation->profile?->display_name, 'room' => $reservation->room?->number]))->with('selected', $reservation->id);
+        // Suite8: girişte gösterilecek uyarılar ve notlar
+        if ($messages = app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->messagesFor($reservation, 'check_in')) {
+            $back->with('alerts', $messages);
+        }
         $room = $reservation->room()->first();
         if ($room && in_array($room->hk_status, ['dirty', 'pickup'], true) && ReservationOptions::get($reservation->property_id)['dirty_room_check_in'] === 'warn') {
             $back->with('error', __('pms.res.dirty_warning', ['room' => $room->number]));

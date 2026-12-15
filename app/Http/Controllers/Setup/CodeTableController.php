@@ -70,6 +70,14 @@ class CodeTableController extends Controller
         'trace_types' => ['table' => 'pms_trace_types', 'unique' => ['name'], 'fields' => ['code' => 'text:10', 'name' => 'text:200',
             'department' => 'enum:front_office|housekeeping|technical|fnb|concierge|spa|guest_relations|security|reservations|accounting', 'sort' => 'int', 'is_active' => 'bool'], 'used' => []],
         'billing_instructions' => ['table' => 'pms_billing_instruction_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'department_codes' => 'text:500', 'text' => 'long:500'], 'used' => ['billing_instruction_code_id']],
+        // Rezervasyon seçenekleri (Alt+O)
+        'note_categories' => ['table' => 'pms_note_categories', 'fields' => ['code' => 'text:10', 'name' => 'text:100',
+            'area' => 'enum:general|front_office|housekeeping|accounting|sales', 'is_active' => 'bool'], 'used' => ['note_category_id']],
+        'special_requests' => ['table' => 'pms_special_requests', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'category' => 'text:30', 'sort' => 'int', 'is_active' => 'bool'],
+            'used' => ['special_request_id']],
+        'amenities' => ['table' => 'pms_amenities', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'department' => 'enum:housekeeping|fnb|front_office', 'is_active' => 'bool'],
+            'used' => ['amenity_id']],
+        'transport_types' => ['table' => 'pms_transport_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'is_active' => 'bool'], 'used' => ['transport_type_id']],
         'cancellation_policies' => ['table' => 'pms_cancellation_policies', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'description' => 'long:1000'], 'used' => ['cancellation_policy_id']],
     ];
 

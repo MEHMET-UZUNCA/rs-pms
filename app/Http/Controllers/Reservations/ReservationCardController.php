@@ -7,22 +7,21 @@ use App\Domain\Inventory\Models\Room;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
-use App\Domain\Reservations\Services\ReservationExtrasService;
 use App\Domain\Reservations\Services\BookingRules;
+use App\Domain\Reservations\Services\ReservationExtrasService;
+use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
+use App\Support\RecordLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use App\Support\RecordLock;
 
 /**
  * Rezervasyon Kartı (Fidelio "New / Edit Reservation"): Ctrl+1 … Ctrl+0 sekmeleri. Kaydetme ReservationService üzerinden
@@ -343,6 +342,7 @@ class ReservationCardController extends Controller
                 ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
                 ->get(['r.id', 'r.confirmation_number', 'r.status', 'g.display_name']) : collect(),
             'deposits' => $reservation->exists ? DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->orderBy('due_date')->get() : collect(),
+            'opt' => $reservation->exists ? $this->options($reservation) : null,
             'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('sort')->pluck('code'),
             'items' => DB::table('pms_items')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name', 'quantity_total', 'price']),
             'reservationItems' => $reservation->exists ? DB::table('pms_reservation_items as ri')->join('pms_items as i', 'i.id', '=', 'ri.item_id')
@@ -373,5 +373,31 @@ class ReservationCardController extends Controller
     private function authorizeProperty(Reservation $reservation): void
     {
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
+    }
+
+    /** Seçenekler sekmesi (Alt+O) verisi. @return array<string, mixed> */
+    private function options(Reservation $r): array
+    {
+        $p = $r->property_id;
+        $of = fn (string $table) => DB::table($table)->where('property_id', $p)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']);
+
+        return [
+            'alerts' => DB::table('pms_alerts')->where('alertable_type', Reservation::class)->where('alertable_id', $r->id)->where('is_active', true)->orderBy('id')->get(),
+            'notes' => DB::table('pms_notes as n')->leftJoin('pms_note_categories as c', 'c.id', '=', 'n.note_category_id')->leftJoin('pms_users as u', 'u.id', '=', 'n.created_by')
+                ->where('n.notable_type', Reservation::class)->where('n.notable_id', $r->id)->orderByDesc('n.id')->get(['n.*', 'c.name as category', 'u.username']),
+            'specials' => DB::table('pms_reservation_special_requests as x')->join('pms_special_requests as s', 's.id', '=', 'x.special_request_id')
+                ->where('x.reservation_id', $r->id)->orderBy('s.code')->get(['x.id', 'x.note', 's.code', 's.name']),
+            'amenities' => DB::table('pms_reservation_amenities as x')->join('pms_amenities as a', 'a.id', '=', 'x.amenity_id')
+                ->where('x.reservation_id', $r->id)->orderBy('x.deliver_date')->get(['x.*', 'a.code', 'a.name']),
+            'transports' => DB::table('pms_reservation_transports as x')->join('pms_transport_types as t', 't.id', '=', 'x.transport_type_id')
+                ->where('x.reservation_id', $r->id)->orderBy('x.direction')->orderBy('x.pickup_at')->get(['x.*', 't.code', 't.name']),
+            'authorizations' => DB::table('pms_billing_authorizations')->where('reservation_id', $r->id)->orderBy('id')->get(),
+            'securities' => DB::table('pms_security_deposits')->where('reservation_id', $r->id)->orderBy('id')->get(),
+            'noteCategories' => $of('pms_note_categories'), 'specialCodes' => DB::table('pms_special_requests')->where('property_id', $p)->where('is_active', true)
+                ->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
+            'amenityCodes' => $of('pms_amenities'), 'transportTypes' => $of('pms_transport_types'),
+            'suggestedAuth' => app(ReservationOptionsService::class)->suggestedAuthorization($r),
+            'cardAlerts' => app(ReservationOptionsService::class)->messagesFor($r, 'reservation'),
+        ];
     }
 }

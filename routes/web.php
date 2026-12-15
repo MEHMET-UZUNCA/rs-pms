@@ -219,6 +219,11 @@ Route::middleware(['auth', 'property'])->group(function () {
         });
     });
 
+    // Rezervasyon seçenekleri (Alt+O): uyari | not | ozel | ikram | transfer | provizyon | guvence
+    Route::post('/rezervasyon/{reservation}/secenek/{kind}', [\App\Http\Controllers\Reservations\ReservationOptionsController::class, 'store'])->whereNumber('reservation')
+        ->whereIn('kind', ['alert', 'note', 'special', 'amenity', 'transport', 'authorization', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.options.store');
+    Route::post('/rezervasyon/{reservation}/secenek/{kind}/{id}', [\App\Http\Controllers\Reservations\ReservationOptionsController::class, 'update'])->whereNumber(['reservation', 'id'])
+        ->whereIn('kind', ['alert', 'note', 'special', 'amenity', 'transport', 'authorization', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.options.update');
     Route::post('/rezervasyon/{reservation}/depozito', [DepositController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.deposits.store');
     Route::post('/rezervasyon/{reservation}/depozito/{deposit}', [DepositController::class, 'status'])->whereNumber(['reservation', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.deposits.status');
     Route::post('/rezervasyon/{reservation}/envanter', [ReservationItemController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.items.store');

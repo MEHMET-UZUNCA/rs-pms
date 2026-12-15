@@ -16,6 +16,7 @@ use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\DepositService;
+use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Http\Controllers\Controller;
 use App\Support\GlobalSettings;
@@ -157,16 +158,28 @@ class BillingController extends Controller
     public function checkOut(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
         $this->own($reservation->property_id);
+        $options = app(ReservationOptionsService::class);
+        // Suite8: çıkış uyarıları ve elde tutulan güvence depozitosu ilk denemede gösterilir; "yine de çıkış" ile geçilir
+        $messages = $options->messagesFor($reservation, 'check_out');
+        if (($held = $options->depositHeld($reservation)) > 0) {
+            $messages[] = __('pms.opt.deposit_held', ['amount' => number_format($held, 2, ',', '.')]);
+        }
+        if ($messages && ! $request->boolean('alerts_seen')) {
+            // "Yine de çık" formu ilk isteğin alanlarını (ör. bakiyeyi cari hesaba aktar) aynen tekrar gönderir
+            return back()->with('alerts', $messages)->with('alerts_confirm', route('billing.check-out', $reservation))
+                ->with('alerts_fields', collect($request->except(['_token', 'alerts_seen']))->filter(fn ($v) => is_scalar($v))->all());
+        }
         $opt = GlobalSettings::get($reservation->property_id, 'billing');
         $account = null;
         try {
-            DB::transaction(function () use ($request, $reservation, $service, $opt, &$account) {
+            DB::transaction(function () use ($request, $reservation, $service, $opt, $options, &$account) {
                 // Fidelio "Check-out without closing folio" + "automatic FA creation upon check-out": bakiye yeni hesaba (FA) aktarılır
                 $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->get();
                 if ($open->isNotEmpty() && $request->boolean('to_account') && $opt['checkout_without_closing_folio'] && $opt['auto_fa_on_checkout']) {
                     $account = $this->balanceToAccount($reservation, $open, $request->user()->id);
                 }
                 $service->checkOut($reservation, $request->user()->id);
+                $options->releaseAuthorizations($reservation);   // kart ön provizyonları çıkışta bırakılır
             });
         } catch (ReservationException|PostingException $e) {
             return back()->with('error', $e->getMessage());

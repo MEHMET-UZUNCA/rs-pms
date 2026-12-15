@@ -6,7 +6,7 @@
     $date = fn ($d) => $d ? \Illuminate\Support\Carbon::parse($d)->format('d.m.Y') : '';
     $money = fn ($x) => number_format((float) $x, 2, ',', '.');
     $tabs = ['reservation' => '1', 'inventory' => '2', 'profiles' => '3', 'packages' => '4', 'rates' => '5', 'features' => '6',
-        'credit_card' => '7', 'fixed_charges' => '8', 'notes' => '9', 'meal_plan' => '0'];
+        'credit_card' => '7', 'fixed_charges' => '8', 'notes' => '9', 'meal_plan' => '0', 'options' => 'alt+o'];
     $locked = in_array($r->status, ['cancelled', 'no_show', 'checked_out'], true);
 @endphp
 @section('title', $title)
@@ -21,9 +21,9 @@
 
     <nav class="flex flex-wrap gap-0.5 px-2 pt-2 border-b border-line" role="tablist">
         @foreach ($tabs as $tab => $key)
-            <button type="button" role="tab" data-tab-button="{{ $tab }}" data-hotkey="ctrl+{{ $key }}"
+            <button type="button" role="tab" data-tab-button="{{ $tab }}" data-hotkey="{{ str_contains($key, '+') ? $key : 'ctrl+'.$key }}"
                 class="px-3 h-8 -mb-px border border-transparent rounded-t text-[13px] whitespace-nowrap aria-selected:bg-panel aria-selected:border-line aria-selected:border-b-panel aria-selected:font-semibold hover:bg-brand-50">
-                {{ __('pms.card.tabs.'.$tab) }} <span class="text-[11px] text-muted">Ctrl+{{ $key }}</span>
+                {{ __('pms.card.tabs.'.$tab) }} <span class="text-[11px] text-muted">{{ str_contains($key, '+') ? ucwords($key, '+') : 'Ctrl+'.$key }}</span>
             </button>
         @endforeach
     </nav>
@@ -34,6 +34,9 @@
             @if (session('rate_rule') && Gate::allows('permission', 'reservations.rate_override'))<label class="flex items-center gap-2 mt-1 font-semibold" data-rate-override><input type="checkbox" name="rate_override" value="1"> {{ __('pms.rules.override') }}</label>@endif</div>
     @endif
 
+    @if (! $new && ($opt['cardAlerts'] ?? []))
+        <div class="flash flash-error m-3 mb-0" role="alert" data-card-alerts><b>{{ __('pms.opt.alerts') }}:</b> {{ implode(' · ', $opt['cardAlerts']) }}</div>
+    @endif
     <div class="flex-1 min-h-0 overflow-auto">
         {{-- Ctrl+1 Rezervasyon --}}
         <section data-tab-panel="reservation" class="grid gap-x-6 gap-y-3 p-3 lg:grid-cols-2">
@@ -446,6 +449,8 @@
             @endif
             <p class="text-[12px] text-muted">{{ __('pms.card.pkg_hint') }}</p>
         </section>
+
+        @include('reservations._options')
     </div>
 
     <div class="flex items-center gap-2 px-3 py-2 border-t border-line">
@@ -462,6 +467,13 @@
     <form method="POST" action="{{ route('reservations.deposits.store', $r) }}" id="deposit-form" hidden>@csrf</form>
     @foreach ($deposits as $d)
         <form method="POST" action="{{ route('reservations.deposits.status', [$r, $d->id]) }}" id="dep-{{ $d->id }}" hidden>@csrf</form>
+    @endforeach
+    @foreach (['alert', 'note', 'special', 'amenity', 'transport', 'authorization', 'deposit'] as $kind)
+        <form method="POST" action="{{ route('reservations.options.store', [$r, $kind]) }}" id="opt-{{ $kind }}" hidden>@csrf</form>
+    @endforeach
+    <form method="POST" action="{{ route('reservations.options.store', [$r, 'special']) }}" id="opt-special-profile" hidden>@csrf<input type="hidden" name="from_profile" value="1"></form>
+    @foreach (['alert' => 'alerts', 'note' => 'notes', 'special' => 'specials', 'amenity' => 'amenities', 'transport' => 'transports', 'authorization' => 'authorizations', 'deposit' => 'securities'] as $kind => $list)
+        @foreach ($opt[$list] as $x)<form method="POST" action="{{ route('reservations.options.update', [$r, $kind, $x->id]) }}" id="opt-{{ $kind }}-{{ $x->id }}" hidden>@csrf</form>@endforeach
     @endforeach
     @foreach ($reservationItems as $ri)
         <form method="POST" action="{{ route('reservations.items.destroy', [$r, $ri->id]) }}" id="ri-del-{{ $ri->id }}" hidden>@csrf @method('DELETE')</form>
