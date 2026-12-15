@@ -136,6 +136,7 @@ return [
         'discrepancy' => ['skip' => 'Skip', 'sleep' => 'Sleep', 'person' => 'Person'],
     ],
     'card' => [
+        'fixed_extended' => 'The fixed price was carried to the new nights (:nights nights); room total :total.',
         'pos_discount' => 'Oracle Discount',
         'overbooking_denied' => 'Overbooking: no free :type room on :dates and the overbooking limit is reached. Only a supervisor can book over the limit.',
         'overbooking' => 'Overbooking: no free :type room on :dates (availability after this booking). Choose another room type or dates, or confirm below.', 'overbook_anyway' => 'Save anyway (overbooking)',

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Sabit fiyatlı rezervasyonun uzatılması (SORU-2, otel kararı):** elle fiyat girilmiş rezervasyon uzatılınca yeni geceler aynı fiyatla açılır.
+  Hafta içi gece son hafta içi gecenin fiyatını; hafta sonu gecesi son hafta sonu gecesinin fiyatını, yoksa fiyat kodunun o tarihteki hafta sonu
+  fiyatını, o da yoksa sabit fiyatı alır (hafta sonu günleri fiyat kodunda). Fiyat kodunda o tarihe fiyat olmasa da uzatma yapılır. Kayıttan
+  sonra ileti: "Sabit fiyat yeni gecelere taşındı" ve oda toplamı. (M.U)
 - **Kasa devri düzeltmeleri** (testçi bulguları):
   - **HATA-22:** alıcı teslim almadan vardiyasını kapatınca devir hiçbir kasada görünmüyordu. Artık teslim alınmamış devir varken vardiya
     kapanmaz; devir alıcının o an açık vardiyasına girer; gönderen ya da amir, gönderenin vardiyası kapanmış olsa da geri alabilir (tutar

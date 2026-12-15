@@ -136,6 +136,7 @@ return [
         'discrepancy' => ['skip' => 'Skip', 'sleep' => 'Sleep', 'person' => 'Kişi sayısı'],
     ],
     'card' => [
+        'fixed_extended' => 'Sabit fiyat yeni gecelere taşındı (:nights gece); oda toplamı :total.',
         'pos_discount' => 'Oracle indirimi',
         'overbooking_denied' => 'Overbooking: :dates tarihlerinde boş :type odası yok ve overbooking sınırı doldu. Sınır üstü kaydı yalnız yetkili (supervisor) yapabilir.',
         'overbooking' => 'Overbooking: :dates tarihlerinde boş :type odası yok (bu kayıttan sonraki müsaitlik). Başka oda tipi ya da tarih seçin veya aşağıdan onaylayın.', 'overbook_anyway' => 'Yine de kaydet (overbooking)',

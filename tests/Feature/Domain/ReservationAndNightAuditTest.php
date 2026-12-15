@@ -85,7 +85,8 @@ class ReservationAndNightAuditTest extends DomainTestCase
 
         $res = $this->book('2026-12-10', '2026-12-12', ['manual_amount' => 5000]);
         $res = $this->reservations->changeDates($res, '2026-12-10', '2026-12-13');
-        $this->assertSame(['5000.00', '5000.00', '6000.00'], $res->nightRows->sortBy('stay_date')->pluck('amount')->map(fn ($a) => (string) $a)->values()->all());
+        // SORU-2 (otel kararı): sabit fiyatlı rezervasyonda yeni gece de sabit fiyatla (önceden fiyat kodundan 6000 alıyordu)
+        $this->assertSame(['5000.00', '5000.00', '5000.00'], $res->nightRows->sortBy('stay_date')->pluck('amount')->map(fn ($a) => (string) $a)->values()->all());
     }
 
     public function test_room_cannot_be_double_booked(): void

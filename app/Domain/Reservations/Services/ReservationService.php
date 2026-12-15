@@ -26,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  */
 class ReservationService
 {
+    /** Son tarih değişikliğinde sabit fiyatla eklenen geceler (ekran iletisi için): ['nights' => n, 'total' => toplam oda tutarı] */
+    public ?array $lastFixedExtension = null;
+
     public function __construct(
         private readonly RateCalculator $rates,
         private readonly TaxCalculator $taxes,
@@ -94,7 +97,18 @@ class ReservationService
             $reservation->nightRows()->where('status', 'expected')->delete();
             $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to), 'updated_by' => $userId]);
             $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
-            $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept->map(fn ($n) => (float) $n->amount)->all(), $boards);
+            $overrides = $kept->map(fn ($n) => (float) $n->amount)->all();
+            $this->lastFixedExtension = null;
+            if ($overrides) {   // sabit (elle) fiyatlı rezervasyon: yeni geceler aynı fiyatla (SORU-2, otel kararı)
+                $extra = $this->fixedPriceForNewNights($reservation->fresh(), $kept, $from, $to);
+                if ($extra) {
+                    $overrides += $extra;
+                }
+            }
+            $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $overrides, $boards);
+            if (isset($extra) && $extra !== []) {
+                $this->lastFixedExtension = ['nights' => count($extra), 'total' => round((float) $reservation->fresh()->total_room_amount, 2)];
+            }
 
             $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
 
@@ -458,6 +472,49 @@ class ReservationService
 
         $totals = $reservation->nightRows()->where('status', '<>', 'cancelled');
         $reservation->update(['total_room_amount' => (float) $totals->sum('amount'), 'total_package_amount' => (float) $reservation->nightRows()->where('status', '<>', 'cancelled')->sum('package_amount')]);
+    }
+
+    /**
+     * Sabit fiyatlı rezervasyon uzatılınca (SORU-2, otel kararı): yeni hafta içi gece, konaklamanın son hafta içi gecesinin elle fiyatını;
+     * yeni hafta sonu gecesi son hafta sonu gecesinin elle fiyatını, yoksa fiyat kodunun o tarihteki hafta sonu fiyatını (listede yer almaz,
+     * fiyat kodundan hesaplanır), o da yoksa elle fiyatı alır. Hafta sonu günleri fiyat kodunun tanımıdır. Fiyat kodunda o tarihe fiyat
+     * olmasa da uzatma yapılır.
+     *
+     * @param  Collection<string, ReservationNight>  $kept  tarih => elle fiyatlı gece
+     * @return array<string, float>  yeni tarih => fiyat
+     */
+    private function fixedPriceForNewNights(Reservation $reservation, $kept, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $rateCode = RateCode::query()->findOrFail($reservation->rate_code_id);
+        $weekend = fn (CarbonImmutable $d) => ((int) $rateCode->weekend_days & (1 << ($d->dayOfWeekIso - 1))) !== 0;
+        $sorted = $kept->sortKeys();
+        $lastWeekday = $sorted->filter(fn ($n, $d) => ! $weekend(CarbonImmutable::parse($d)))->last();
+        $lastWeekend = $sorted->filter(fn ($n, $d) => $weekend(CarbonImmutable::parse($d)))->last();
+        $fallback = (float) ($lastWeekday ?? $sorted->last())->amount;
+        $existing = $reservation->nightRows()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
+        $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
+        $prices = [];
+        for ($d = $from; $d->lt($to); $d = $d->addDay()) {
+            $date = $d->toDateString();
+            if (isset($kept[$date]) || in_array($date, $existing, true)) {
+                continue;
+            }
+            if (! $weekend($d)) {
+                $prices[$date] = $fallback;
+            } elseif ($lastWeekend) {
+                $prices[$date] = (float) $lastWeekend->amount;
+            } else {
+                $quote = $this->rates->quote($rateCode, (int) $reservation->charge_room_type_id, $d, (int) $reservation->adults, $bands, (int) $reservation->extra_beds);
+                $row = $quote->rateAmountId ? DB::table('pms_rate_amounts')->where('id', $quote->rateAmountId)->first() : null;
+                $hasWeekendPrice = $row && collect(['weekend_price_default', 'weekend_price_1', 'weekend_price_2', 'weekend_price_3', 'weekend_price_4'])
+                    ->contains(fn ($c) => $row->{$c} !== null);
+                if (! $hasWeekendPrice || $quote->amount === null) {
+                    $prices[$date] = $fallback;
+                }
+            }
+        }
+
+        return $prices;
     }
 
     /**
