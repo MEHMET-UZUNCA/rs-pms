@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Parti 2: döviz bozdurma ve kasa devri** (docs/19-kasa-hareketleri.md), kasa ekranında:
+  - **Döviz bozdurma** (Fidelio Currency Exchange; yetki `cashiering.exchange`): otelin Cash Rate kuru, Exchange Rate Fee komisyonu,
+    belge numarası ve makbuz. Kasa kapanışında döviz satırı artar, TL satırı azalır.
+  - **Kasa devri** (yetki `cashiering.cash_transfer`): açılış avansı, kasaya bırakma, bankaya yatırma, başka kasiyere devir (alan kasiyer
+    teslim alınca kasasına girer; teslim alınmamış devir iptal edilebilir).
+  - Kapanış raporunda vardiyanın para hareketleri. (M.U)
 - **Düzeltme (HATA-9): aynı kaydı iki kullanıcı aynı anda kaydedince ilkinin değişikliği sessizce kayboluyordu.** İyimser kilit
   (Suite8 "record changed by another user"): rezervasyon kartı, profil ve fiyat kodu formu açılırken kaydın parmak izi forma yazılır; o arada
   başka biri kaydettiyse kaydedilmez, "Kayıt başka bir kullanıcı tarafından değiştirildi, yeniden yükleyin." uyarısıyla forma dönülür,

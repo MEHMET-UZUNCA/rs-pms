@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  *  - Her kullanıcının bir kasiyer kaydı vardır (ilk kayıtta açılır; numara sıradaki).
  *  - Kullanıcı folyoya ilk elle kayıt ya da ödeme attığında vardiyası kendiliğinden açılır; kayıtlar vardiyaya bağlanır.
  *  - Kasa kapanışı: vardiyadaki ödemeler ödeme kodu ve para birimine göre toplanır (sistem tutarı), sayılan tutar girilir, fark yazılır,
- *    vardiya kapanır; sonraki kayıtta yeni vardiya açılır.
+ *    vardiya kapanır; sonraki kayıtta yeni vardiya açılır. Döviz bozdurma ve kasa devirleri (CashMovementService) de toplamlara girer.
  */
 class CashierService
 {
@@ -85,7 +85,10 @@ class CashierService
                 return $r;
             });
 
-        return $folio->concat($ar)->groupBy(fn ($r) => $r->transaction_code_id.'|'.($r->foreign_currency ?: $base))
+        // Döviz bozdurma ve kasa devirleri (folyoya yazılmaz, kasayı değiştirir)
+        $cash = app(CashMovementService::class)->shiftRows($shift);
+
+        return $folio->concat($ar)->concat($cash)->groupBy(fn ($r) => $r->transaction_code_id.'|'.($r->foreign_currency ?: $base))
             ->map(fn ($g) => (object) ['transaction_code_id' => (int) $g[0]->transaction_code_id, 'code' => $g[0]->code, 'name' => $g[0]->name, 'payment_kind' => $g[0]->payment_kind,
                 'currency_code' => $g[0]->foreign_currency ?: $base, 'system_amount' => round((float) $g->sum('system_amount'), 2), 'base_amount' => round((float) $g->sum('base_amount'), 2),
                 'count' => (int) $g->sum('cnt')])

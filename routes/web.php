@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Cashiering\ArController;
 use App\Http\Controllers\Cashiering\BillingController;
 use App\Http\Controllers\Cashiering\CashierController;
+use App\Http\Controllers\Cashiering\CashMovementController;
 use App\Http\Controllers\Cashiering\FinancialAccountController;
 use App\Http\Controllers\Cashiering\InvoiceController;
 use App\Http\Controllers\Cashiering\QuickPostingController;
@@ -466,5 +467,15 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/', [CashierController::class, 'index'])->name('index');
         Route::post('/kapat', [CashierController::class, 'close'])->name('close');
         Route::get('/vardiya/{shift}', [CashierController::class, 'report'])->whereNumber('shift')->name('report');
+        // Döviz bozdurma ve kasa devri (docs/19-kasa-hareketleri.md)
+        Route::middleware('permission:cashiering.exchange')->group(function () {
+            Route::post('/doviz', [CashMovementController::class, 'exchange'])->name('exchange');
+            Route::get('/doviz/{exchange}/makbuz', [CashMovementController::class, 'receipt'])->whereNumber('exchange')->name('exchange.receipt');
+        });
+        Route::middleware('permission:cashiering.cash_transfer')->group(function () {
+            Route::post('/devir', [CashMovementController::class, 'transfer'])->name('transfer');
+            Route::post('/devir/{transfer}/teslim', [CashMovementController::class, 'receive'])->whereNumber('transfer')->name('transfer.receive');
+            Route::post('/devir/{transfer}/iptal', [CashMovementController::class, 'cancel'])->whereNumber('transfer')->name('transfer.cancel');
+        });
     });
 });

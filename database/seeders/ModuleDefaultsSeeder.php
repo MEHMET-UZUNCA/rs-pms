@@ -22,6 +22,15 @@ class ModuleDefaultsSeeder extends Seeder
         }
         $this->frontOfficeBooks();
         $this->migrationCenter();
+        $this->cashMovements();
+    }
+
+    /** Parti 2: döviz bozdurma ve kasa devri (docs/19). */
+    private function cashMovements(): void
+    {
+        $cashiers = ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'REA', 'GMH', 'ACC'];
+        $this->permission('cashiering.exchange', 'Döviz bozdurma', 'cashiering', $cashiers);
+        $this->permission('cashiering.cash_transfer', 'Kasa devri ve para çekme', 'cashiering', $cashiers);
     }
 
     /** Geçiş Merkezi ve mutabakat (docs/18). */

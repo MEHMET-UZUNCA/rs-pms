@@ -30,5 +30,20 @@
     </tbody>
 </table>
 @if ($shift->notes)<p><b>{{ __('pms.cashier.notes') }}:</b> {{ $shift->notes }}</p>@endif
+@if ($movements['exchanges']->isNotEmpty() || $movements['transfers']->isNotEmpty())
+<h3>{{ __('pms.cash.movements') }}</h3>
+<table data-shift-movements>
+    <tbody>
+    @foreach ($movements['exchanges'] as $x)
+        <tr><td>{{ $x->document_no }} {{ __('pms.cash.exchange') }} {{ $x->display_name }}</td><td class="r">+{{ $m($x->foreign_amount) }} {{ $x->currency_code }}</td><td class="r">−{{ $m($x->local_amount) }}</td></tr>
+    @endforeach
+    @foreach ($movements['transfers'] as $t)
+        @php $out = (int) $t->from_shift_id === (int) $shift->id; @endphp
+        <tr><td>{{ __('pms.cash.kinds.'.$t->kind) }} @if ($t->kind === 'transfer'){{ $out ? '→ #'.$t->to_number.' '.$t->to_name : '← #'.$t->from_number.' '.$t->from_name }}@endif · {{ __('pms.cash.status.'.$t->status) }}</td>
+            <td class="r">{{ $out ? '−' : '+' }}{{ $m($t->amount) }} {{ $t->currency_code }}</td><td>{{ $t->note }}</td></tr>
+    @endforeach
+    </tbody>
+</table>
+@endif
 <div class="sign"><span>{{ __('pms.invoice.cashier') }}</span><span>{{ __('pms.cashier.supervisor') }}</span></div>
 @endsection

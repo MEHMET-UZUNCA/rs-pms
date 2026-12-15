@@ -57,6 +57,67 @@
                 </tbody>
             </table></div>
         </section>
+
+        @if (Gate::allows('permission', 'cashiering.exchange') || Gate::allows('permission', 'cashiering.cash_transfer'))
+        <section class="win !min-h-fit p-3 min-w-0 xl:col-span-2 grid gap-4 lg:grid-cols-2" data-cash-movements>
+            @can('permission', 'cashiering.exchange')
+            <form method="POST" action="{{ route('cashier.exchange') }}" class="grid gap-2 content-start" data-exchange-form>
+                @csrf
+                <b>{{ __('pms.cash.exchange') }}</b>
+                <div class="grid grid-cols-2 gap-2">
+                    <label><span class="field-label">{{ __('pms.cashier.currency') }}</span>
+                        <select name="currency" class="input" required>@foreach ($currencies as $c)@if ($c !== $base)<option value="{{ $c }}" @selected(old('currency') === $c)>{{ $c }}</option>@endif @endforeach</select></label>
+                    <label><span class="field-label">{{ __('pms.cash.foreign_amount') }}</span>
+                        <input name="foreign_amount" value="{{ old('foreign_amount') }}" inputmode="decimal" required class="input text-right @error('foreign_amount') input-error @enderror"></label>
+                </div>
+                <p class="text-[12px] text-muted" data-exchange-rates>@forelse ($cashRates as $c => $r){{ $c }} {{ number_format($r['rate'], 4, ',', '.') }}@if ($r['fee_pct'] > 0) ({{ __('pms.cash.fee') }} %{{ number_format($r['fee_pct'], 2, ',', '.') }})@endif @if (! $loop->last) · @endif @empty {{ __('pms.cash.no_rates') }} @endforelse</p>
+                <div class="flex gap-2">
+                    @if (session('receipt'))<a href="{{ route('cashier.exchange.receipt', session('receipt')) }}" class="btn" data-hotkey="alt+p">{{ __('pms.cash.print') }} <span class="kbd">Alt+P</span></a>@endif
+                    <button class="btn btn-primary ml-auto">{{ __('pms.cash.do_exchange') }}</button></div>
+            </form>
+            @endcan
+            @can('permission', 'cashiering.cash_transfer')
+            <form method="POST" action="{{ route('cashier.transfer') }}" class="grid gap-2 content-start" data-transfer-form>
+                @csrf
+                <b>{{ __('pms.cash.transfers') }}</b>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="col-span-2"><span class="field-label">{{ __('pms.cash.kind') }}</span>
+                        <select name="kind" class="input">@foreach (\App\Domain\Cashiering\Services\CashMovementService::KINDS as $k)<option value="{{ $k }}" @selected(old('kind') === $k)>{{ __('pms.cash.kinds.'.$k) }}</option>@endforeach</select></label>
+                    <label><span class="field-label">{{ __('pms.cashier.currency') }}</span>
+                        <select name="currency" class="input">@foreach ($currencies as $c)<option value="{{ $c }}" @selected(old('currency', $base) === $c)>{{ $c }}</option>@endforeach</select></label>
+                    <label><span class="field-label">{{ __('pms.cash.amount') }}</span>
+                        <input name="amount" value="{{ old('amount') }}" inputmode="decimal" required class="input text-right @error('amount') input-error @enderror"></label>
+                    <label class="col-span-2"><span class="field-label">{{ __('pms.cash.to_cashier') }}</span>
+                        <select name="to_shift_id" class="input"><option value=""></option>@foreach ($openShifts as $o)<option value="{{ $o->id }}" @selected((string) old('to_shift_id') === (string) $o->id)>#{{ $o->number }} {{ $o->name }}</option>@endforeach</select></label>
+                    <label class="col-span-2"><span class="field-label">{{ __('pms.cash.note') }}</span><input name="note" value="{{ old('note') }}" maxlength="500" class="input"></label>
+                </div>
+                <div class="flex"><button class="btn btn-primary ml-auto">{{ __('pms.cash.do_transfer') }}</button></div>
+            </form>
+            @endcan
+            @if ($incoming->isNotEmpty())
+            <div class="lg:col-span-2" data-incoming-transfers><b>{{ __('pms.cash.incoming') }}</b>
+                <table class="grid-table mt-1"><tbody>@foreach ($incoming as $t)
+                    <tr><td>#{{ $t->number }} {{ $t->name }}</td><td class="text-right tabular-nums">{{ $m($t->amount) }} {{ $t->currency_code }}</td><td>{{ $t->note }}</td>
+                        <td class="text-right"><form method="POST" action="{{ route('cashier.transfer.receive', $t->id) }}">@csrf<button class="btn btn-primary">{{ __('pms.cash.receive') }}</button></form></td></tr>
+                @endforeach</tbody></table></div>
+            @endif
+            <div class="lg:col-span-2"><b>{{ __('pms.cash.movements') }}</b>
+                @if ($movements['exchanges']->isEmpty() && $movements['transfers']->isEmpty())<p class="text-muted text-[12px]">{{ __('pms.cash.none') }}</p>@else
+                <div class="overflow-x-auto"><table class="grid-table mt-1 min-w-[30rem]"><tbody>
+                    @foreach ($movements['exchanges'] as $x)
+                        <tr><td><a class="text-brand-600 hover:underline" href="{{ route('cashier.exchange.receipt', $x->id) }}">{{ $x->document_no }}</a> {{ __('pms.cash.exchange') }} {{ $x->display_name }}</td>
+                            <td class="text-right tabular-nums">+{{ $m($x->foreign_amount) }} {{ $x->currency_code }}</td><td class="text-right tabular-nums">−{{ $m($x->local_amount) }} {{ $base }}</td><td></td></tr>
+                    @endforeach
+                    @foreach ($movements['transfers'] as $t)
+                        @php $out = $shift && (int) $t->from_shift_id === (int) $shift->id; @endphp
+                        <tr><td>{{ __('pms.cash.kinds.'.$t->kind) }} @if ($t->kind === 'transfer'){{ $out ? '→ #'.$t->to_number.' '.$t->to_name : '← #'.$t->from_number.' '.$t->from_name }}@endif · {{ __('pms.cash.status.'.$t->status) }}</td>
+                            <td class="text-right tabular-nums">{{ $out ? '−' : '+' }}{{ $m($t->amount) }} {{ $t->currency_code }}</td><td>{{ $t->note }}</td>
+                            <td class="text-right">@if ($out && $t->status === 'requested')<form method="POST" action="{{ route('cashier.transfer.cancel', $t->id) }}">@csrf<button class="btn">{{ __('pms.cash.cancel') }}</button></form>@endif</td></tr>
+                    @endforeach
+                </tbody></table></div>@endif
+            </div>
+        </section>
+        @endif
     </div>
     <div class="flex px-3 py-2 border-t border-line"><a href="{{ route('home') }}" class="btn ml-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a></div>
 </div>
