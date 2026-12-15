@@ -56,8 +56,8 @@ class NightAuditEdgeDaysTest extends DomainTestCase
             'property_id' => $this->property, 'profile_id' => $profile, 'room_type_id' => $this->type, 'rate_code_id' => $this->rate,
             'arrival_date' => $arrival, 'departure_date' => $departure, 'adults' => 2,
             'reservation_type_id' => (int) DB::table('pms_reservation_types')->where('property_id', $this->property)->where('code', 'GTD')->value('id'),
-            'market_segment_id' => DB::table('pms_market_segments')->insertGetId(['property_id' => $this->property, 'code' => 'E'.random_int(100, 999), 'name' => 'x']),
-            'source_code_id' => DB::table('pms_source_codes')->insertGetId(['property_id' => $this->property, 'code' => 'E'.random_int(100, 999), 'name' => 'x']),
+            'market_segment_id' => DB::table('pms_market_segments')->insertGetId(['property_id' => $this->property, 'code' => 'E'.random_int(10, 99), 'name' => 'x']),
+            'source_code_id' => DB::table('pms_source_codes')->insertGetId(['property_id' => $this->property, 'code' => 'E'.random_int(10, 99), 'name' => 'x']),
         ]);
         $svc->assignRoom($r, Room::query()->where('number', 'DBL1')->firstOrFail());
 
