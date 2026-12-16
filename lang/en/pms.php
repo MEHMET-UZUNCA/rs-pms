@@ -565,7 +565,7 @@ Müller, Anna
         'outage_reserved' => 'Room :room is assigned to reservation :no in this period; move it first.',
         'outage_exists' => 'Room :room is already out of order / out of service in this period.',
         'outage_not_found' => 'No open out-of-order record found.',
-        'audit_future' => 'Business day :date cannot be closed yet: the business date may not go beyond today (:today). Run the night audit after midnight.', 'audit_running' => 'A night audit is already running for this property. Wait for it to finish and refresh.', 'audit_closed' => 'Business day :date is already closed.',
+        'audit_future' => 'Business day :date cannot be closed yet: the business date may not go beyond today (:today). Run the night audit after midnight.', 'audit_date_changed' => 'Night audit for :date is already done: the business date is now :current. Refresh the screen.', 'audit_refresh' => 'The screen is out of date. Refresh it and start the night audit again.', 'audit_running' => 'A night audit is already running for this property. Wait for it to finish and refresh.', 'audit_closed' => 'Business day :date is already closed.',
         'audit_blocked' => 'Checks stopping the night audit: :checks',
         'outlet_code_property' => 'One of the selected department codes does not belong to this property.',
         'outlet_payment' => ':code is a payment code; only revenue codes are linked to an outlet.',

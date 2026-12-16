@@ -9,6 +9,7 @@
 @section('content')
 <form method="POST" action="{{ route('night-audit.run') }}" class="win flex-1" data-confirm="{{ __('pms.audit.run_confirm', ['date' => $businessDate->format('d.m.Y')]) }}">
     @csrf
+    <input type="hidden" name="business_date" value="{{ $businessDate->toDateString() }}">
     <div class="win-title"><span>{{ __('pms.audit.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.audit.closing', ['date' => $businessDate->format('d.m.Y')]) }}</span></div>
 
     <div class="flex-1 min-h-0 overflow-auto p-3 flex flex-col gap-3">

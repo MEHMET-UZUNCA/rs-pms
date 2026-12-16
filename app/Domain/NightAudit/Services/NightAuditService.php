@@ -104,7 +104,11 @@ class NightAuditService
         return now($property->timezone ?: config('app.timezone'))->toDateString();
     }
 
-    public function run(int $propertyId, ?int $userId = null, array $acknowledged = []): int
+    /**
+     * @param  string|null  $expectedDate  kapatılmak istenen iş günü (Y-m-d): ekranın gösterdiği / zamanlanmış görevin okuduğu tarih. Verilirse
+     *                                      kilit altında otelin iş günüyle karşılaştırılır; farklıysa (o gün az önce kapandı) çalışmaz (HATA-67).
+     */
+    public function run(int $propertyId, ?int $userId = null, array $acknowledged = [], ?string $expectedDate = null): int
     {
         // HATA-67: aynı otelde iki gece kapanışı aynı anda çalışmaz (iki sekme / zamanlanmış + elle). Kilit süre aşımıyla kendiliğinden düşer.
         $lock = Cache::lock('pms:night-audit:'.$propertyId, 3600);
@@ -112,7 +116,7 @@ class NightAuditService
             throw new NightAuditException(__('pms.err.audit_running'));
         }
         try {
-            return $this->runLocked($propertyId, $userId, $acknowledged);
+            return $this->runLocked($propertyId, $userId, $acknowledged, $expectedDate);
         } catch (UniqueConstraintViolationException) {
             throw new NightAuditException(__('pms.err.audit_running'));   // kilit paylaşılmayan önbellekte (ayrı sunucu) yine de ikinci kayıt
         } finally {
@@ -120,10 +124,15 @@ class NightAuditService
         }
     }
 
-    private function runLocked(int $propertyId, ?int $userId, array $acknowledged): int
+    private function runLocked(int $propertyId, ?int $userId, array $acknowledged, ?string $expectedDate): int
     {
-        $property = Property::query()->findOrFail($propertyId);
+        $property = Property::query()->findOrFail($propertyId);   // kilit alındıktan sonra okunur: önceki kapanışın ilerlettiği tarih görünür
         $bd = $property->current_business_date->toDateString();
+        if ($expectedDate !== null && $expectedDate !== $bd) {
+            // HATA-67: ikinci istek ilki bittikten hemen sonra gelirse iş günü iki kez ilerlemez (Suite8: ekrandaki tarih gönderilir)
+            throw new NightAuditException(__('pms.err.audit_date_changed', ['date' => \Carbon\CarbonImmutable::parse($expectedDate)->format('d.m.Y'),
+                'current' => $property->current_business_date->format('d.m.Y')]));
+        }
         if (! MigrationSettings::for($propertyId)->nightAuditAllowed()) {
             throw new NightAuditException(__('pms.migration.err_audit_off'));
         }

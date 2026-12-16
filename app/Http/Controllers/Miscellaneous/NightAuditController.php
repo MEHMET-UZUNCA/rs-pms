@@ -55,9 +55,14 @@ class NightAuditController extends Controller
             abort(403, __('pms.audit.no_override'));
         }
         $acknowledged = array_map(fn ($v) => mb_substr(trim((string) $v), 0, 200).' — '.$request->user()->username, $reasons);
+        // HATA-67: ekranın gösterdiği iş günü gönderilir; eski sekmeden / çift tıklamayla gelen ikinci istek o günü tekrar kapatamaz
+        $expected = (string) $request->input('business_date');
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $expected)) {
+            return back()->with('error', __('pms.audit.held').' '.__('pms.err.audit_refresh'));
+        }
 
         try {
-            $this->audit->run($property->id, $request->user()->id, $acknowledged);
+            $this->audit->run($property->id, $request->user()->id, $acknowledged, $expected);
         } catch (NightAuditException $e) {
             return back()->with('error', __('pms.audit.held').' '.$e->getMessage());
         }
