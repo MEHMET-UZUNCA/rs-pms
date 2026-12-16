@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Core\Models\Property;
@@ -301,44 +302,68 @@ class BlockService
     }
 
     /**
-     * Toplu çıkış: bugün (ya da daha önce) çıkacak, folyo bakiyeleri sıfır seçili üyeler. Bakiyesi olan atlanır ve bildirilir.
+     * Toplu çıkış: bugün çıkan, içerideki seçili rezervasyonlar. Tekli çıkışın kuralları (HATA-57): çıkış uyarısı ya da elde tutulan
+     * güvence depozitosu olan üye onaylanmadan ($confirmed) çıkarılmaz, "held" listesinde iletileriyle döner; çıkan üyenin onaylı kart
+     * provizyonları bırakılır.
      *
      * @param  list<int>  $ids
-     * @return array{checked_out: int, errors: list<string>}
+     * @return array{checked_out: int, errors: list<string>, held: array<int, string>}
      */
-    public function checkOutMany(Block $block, array $ids, ?int $userId): array
+    public function checkOutMany(Block $block, array $ids, ?int $userId, bool $confirmed = false): array
     {
         $bd = Property::query()->findOrFail($block->property_id)->current_business_date->toDateString();
+        $options = app(ReservationOptionsService::class);
         $count = 0;
         $errors = [];
+        $held = [];
         foreach ($this->members($block, $ids)->where('status', 'in_house') as $reservation) {
             if ($reservation->departure_date->toDateString() > $bd) {
                 $errors[] = $reservation->confirmation_number.': '.__('pms.err.block_not_due');
 
                 continue;
             }
+            $messages = $options->messagesFor($reservation, 'check_out');
+            if ($deposit = $options->depositHeld($reservation)) {
+                $messages[] = __('pms.opt.deposit_held', ['amount' => ReservationOptionsService::formatHeld($deposit)]);
+            }
+            if ($messages && ! $confirmed) {
+                $held[$reservation->id] = $this->memberLabel($reservation).': '.implode(' · ', $messages);
+
+                continue;
+            }
             try {
-                $this->reservations->checkOut($reservation, $userId);
+                DB::transaction(function () use ($reservation, $userId, $options) {
+                    $this->reservations->checkOut($reservation, $userId);
+                    $options->releaseAuthorizations($reservation);   // tekli çıkıştaki gibi kart ön provizyonları bırakılır
+                });
                 $count++;
-            } catch (ReservationException $e) {
+            } catch (ReservationException|PostingException $e) {
                 $errors[] = $reservation->confirmation_number.': '.$e->getMessage();
             }
         }
 
-        return ['checked_out' => $count, 'errors' => $errors];
+        return ['checked_out' => $count, 'errors' => $errors, 'held' => $held];
     }
 
     /**
-     * Toplu giriş: bugün gelen, odası atanmış seçili rezervasyonlar.
+     * Toplu giriş: bugün gelen, odası atanmış seçili rezervasyonlar. Giriş uyarısı / girişte gösterilecek notu olan üye onaylanmadan
+     * ($confirmed) girilmez, "held" listesinde iletileriyle döner (HATA-57: tekli girişte bu iletiler ekranda gösterilir).
      *
      * @param  list<int>  $ids
-     * @return array{checked_in: int, errors: list<string>}
+     * @return array{checked_in: int, errors: list<string>, held: array<int, string>}
      */
-    public function checkInMany(Block $block, array $ids, ?int $userId): array
+    public function checkInMany(Block $block, array $ids, ?int $userId, bool $confirmed = false): array
     {
+        $options = app(ReservationOptionsService::class);
         $count = 0;
         $errors = [];
+        $held = [];
         foreach ($this->members($block, $ids)->whereIn('status', ['confirmed', 'tentative']) as $reservation) {
+            if (! $confirmed && ($messages = $options->messagesFor($reservation, 'check_in'))) {
+                $held[$reservation->id] = $this->memberLabel($reservation).': '.implode(' · ', $messages);
+
+                continue;
+            }
             try {
                 $this->reservations->checkIn($reservation, $userId);
                 $count++;
@@ -347,7 +372,12 @@ class BlockService
             }
         }
 
-        return ['checked_in' => $count, 'errors' => $errors];
+        return ['checked_in' => $count, 'errors' => $errors, 'held' => $held];
+    }
+
+    private function memberLabel(Reservation $reservation): string
+    {
+        return trim($reservation->confirmation_number.' '.($reservation->room?->number ? '('.$reservation->room->number.') ' : '').($reservation->profile?->display_name ?? ''));
     }
 
     /**

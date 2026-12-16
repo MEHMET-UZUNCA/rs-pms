@@ -76,8 +76,10 @@
                 <ul class="list-disc pl-5">@foreach (session('alerts') as $msg)<li>{{ $msg }}</li>@endforeach</ul>
                 @if (session('alerts_confirm'))
                     <form method="POST" action="{{ session('alerts_confirm') }}" class="mt-1">@csrf<input type="hidden" name="alerts_seen" value="1">
-                        @foreach ((array) session('alerts_fields', []) as $field => $value)<input type="hidden" name="{{ $field }}" value="{{ $value }}">@endforeach
-                        <button class="btn" data-autofocus>{{ __('pms.opt.check_out_anyway') }}</button></form>
+                        @foreach ((array) session('alerts_fields', []) as $field => $value)
+                            @foreach (is_array($value) ? $value : [$value] as $v)<input type="hidden" name="{{ is_array($value) ? $field.'[]' : $field }}" value="{{ $v }}">@endforeach
+                        @endforeach
+                        <button class="btn" data-autofocus>{{ session('alerts_button', __('pms.opt.check_out_anyway')) }}</button></form>
                 @endif
             </div>
         @endif

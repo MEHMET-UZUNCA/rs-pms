@@ -128,6 +128,20 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertStringContainsString(MigrationNote::render($note), $sync[0]['detail']);
     }
 
+    /** HATA-57: kaynakta çıkış yapılınca eşitleme onaylı kart provizyonlarını da bırakır */
+    public function test_sync_check_out_releases_card_authorizations(): void
+    {
+        $this->source->live = $this->rows('8801', $this->d(0), $this->d(1), 3, 'DBL5');
+        $this->sync();
+        $this->assertSame('in_house', $this->res('8801')->status);
+        $auth = DB::table('pms_billing_authorizations')->insertGetId(['reservation_id' => $this->res('8801')->id, 'type' => 'card_preauth', 'amount' => 900,
+            'currency_code' => 'TRY', 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
+        $this->source->live = $this->rows('8801', $this->d(0), $this->d(1), 6, 'DBL5');
+        $this->sync();
+        $this->assertSame('checked_out', $this->res('8801')->status, json_encode(DB::table('pms_migration_changes')->get(['field', 'result', 'note'])));
+        $this->assertSame('released', DB::table('pms_billing_authorizations')->where('id', $auth)->value('status'));
+    }
+
     /** HATA-50: kaynağı değişmeyen gelecek rezervasyon yeniden aktarılmaz; değişen gece fark ile yazılır; elle değişiklik özeti siler. */
     public function test_unchanged_future_reservation_is_skipped_and_nights_are_diffed(): void
     {

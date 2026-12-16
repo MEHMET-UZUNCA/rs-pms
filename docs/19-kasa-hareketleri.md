@@ -61,4 +61,4 @@ hizmet günü gece kapanışında. Tekrar teslim / gece kapanışı ikinci kayı
 
 İşlem kodu yalnız **etkin, silinmemiş gelir kodu** olabilir (HATA-56; seçim listesi de buna göre süzülür). Eski tanımda ödeme /
 depozito / pasif kod kalmışsa teslim "kod geçersiz" iletisiyle reddedilir; gece kapanışında o satır atlanır, kapanış sürer ve oda
-ekranındaki "Oda ücretleri" adımının altında atlanan satırlar (oda · hizmet: neden) listelenir. Kod düzeltilince sonraki kapanış yazar.
+gece kapanışı ekranındaki "Oda ücretleri" adımının altında atlanan satırlar (oda · hizmet: neden) listelenir. Kod düzeltilince sonraki kapanış yazar.

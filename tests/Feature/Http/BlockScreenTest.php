@@ -189,4 +189,43 @@ class BlockScreenTest extends DomainTestCase
             ->assertSessionHas('status', '1 guests checked out.')->assertSessionHas('error');
         $this->assertSame(['checked_out', 'in_house'], [$members[0]->fresh()->status, $members[1]->fresh()->status]);
     }
+
+    /** HATA-57: toplu giriş / çıkış tekli işlemin kurallarını atlamaz — uyarılı / depozitolu üye onaysız işlenmez, çıkışta provizyon bırakılır */
+    public function test_mass_check_in_and_out_follow_single_rules(): void
+    {
+        $ymf = $this->id('pms_room_types', 'YMF');
+        $block = $this->createBlock();
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/reservations", ['room_type_id' => $ymf, 'count' => 3, 'adults' => 2,
+            'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'arrival_date' => $this->bd->format('d.m.Y'), 'departure_date' => $this->bd->copy()->addDay()->format('d.m.Y')]);
+        $members = Reservation::where('block_id', $block->id)->orderBy('id')->get();
+        $ids = $members->pluck('id')->all();
+        DB::table('pms_rooms')->whereIn('id', DB::table('pms_rooms')->where('room_type_id', $ymf)->whereNull('current_reservation_id')->limit(3)->pluck('id'))->update(['hk_status' => 'inspected']);
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'assign', 'ids' => $ids]);
+        $options = app(\App\Domain\Reservations\Services\ReservationOptionsService::class);
+        $options->addAlert($members[0], 'check_in', 'VIP: müdür karşılayacak', null);
+
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'check_in', 'ids' => $ids])
+            ->assertSessionHas('status', '2 reservations checked in.')->assertSessionHas('alerts', fn ($a) => count($a) === 1 && str_contains($a[0], 'VIP: müdür karşılayacak'))
+            ->assertSessionHas('alerts_fields', ['action' => 'check_in', 'ids' => [$members[0]->id]])->assertSessionHas('alerts_button', 'Check in anyway');
+        $this->assertSame('confirmed', $members[0]->fresh()->status);
+        $this->actingAs($this->user)->get("/blocks/{$block->id}")->assertSee('name="ids[]" value="'.$members[0]->id.'"', false);
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'check_in', 'ids' => [$members[0]->id], 'alerts_seen' => 1])
+            ->assertSessionHas('status', '1 reservations checked in.')->assertSessionMissing('alerts');
+        $this->assertSame(['in_house', 'in_house', 'in_house'], $members->map(fn ($m) => $m->fresh()->status)->all());
+
+        // Çıkış: 2. üyede elde tutulan depozito, 3. üyede onaylı provizyon
+        DB::table('pms_reservations')->whereIn('id', $ids)->update(['departure_date' => $this->bd->toDateString()]);
+        DB::table('pms_security_deposits')->insert(['property_id' => $this->property, 'reservation_id' => $members[1]->id, 'profile_id' => $members[1]->profile_id,
+            'method' => 'cash', 'required_amount' => 50, 'collected_amount' => 50, 'currency_code' => 'EUR', 'status' => 'collected', 'created_at' => now(), 'updated_at' => now()]);
+        $auth = DB::table('pms_billing_authorizations')->insertGetId(['reservation_id' => $members[2]->id, 'type' => 'card_preauth', 'amount' => 1000, 'currency_code' => 'TRY',
+            'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'check_out', 'ids' => $ids])
+            ->assertSessionHas('status', '2 guests checked out.')->assertSessionHas('alerts', fn ($a) => count($a) === 1 && str_contains($a[0], '50,00 EUR'))
+            ->assertSessionHas('alerts_fields', ['action' => 'check_out', 'ids' => [$members[1]->id]]);
+        $this->assertSame(['checked_out', 'in_house', 'checked_out'], $members->map(fn ($m) => $m->fresh()->status)->all());
+        $this->assertSame('released', DB::table('pms_billing_authorizations')->where('id', $auth)->value('status'));
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'check_out', 'ids' => [$members[1]->id], 'alerts_seen' => 1])
+            ->assertSessionHas('status', '1 guests checked out.');
+        $this->assertSame('checked_out', $members[1]->fresh()->status);
+    }
 }

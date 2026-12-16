@@ -198,6 +198,13 @@ class LiveSyncService
         return $retry;
     }
 
+    private function releaseAuthorizations(Reservation $r): Reservation
+    {
+        app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->releaseAuthorizations($r);
+
+        return $r;
+    }
+
     private function transition(int $propertyId, Reservation $r, string $target, ?int $roomId, ?int $userId): void
     {
         $room = fn () => $roomId && (int) $r->room_id !== (int) $roomId
@@ -209,8 +216,9 @@ class LiveSyncService
                 $r->refresh();
                 $this->reservations->checkIn($room(), $userId);
             })(),
-            $target === 'checked_out' && $r->status === 'in_house' => $this->reservations->checkOut($r, $userId),
-            $target === 'checked_out' && in_array($r->status, ['confirmed', 'tentative'], true) => $this->reservations->checkOut($this->reservations->checkIn($room(), $userId), $userId),
+            // HATA-57: kaynakta çıkış yapıldı — tekli çıkıştaki gibi kart ön provizyonları da bırakılır
+            $target === 'checked_out' && $r->status === 'in_house' => $this->releaseAuthorizations($this->reservations->checkOut($r, $userId)),
+            $target === 'checked_out' && in_array($r->status, ['confirmed', 'tentative'], true) => $this->releaseAuthorizations($this->reservations->checkOut($this->reservations->checkIn($room(), $userId), $userId)),
             $target === 'cancelled' && in_array($r->status, self::ACTIVE, true) => $this->reservations->cancel($r, $this->cancelReason($propertyId), $userId),
             $target === 'no_show' && in_array($r->status, ['confirmed', 'tentative'], true) => $this->reservations->noShow($r, $userId),
             // RS PMS'te elle (deneme) giriş yapılmış, kaynakta iptal / no-show: giriş geri alınır, sonra kaynağın durumu

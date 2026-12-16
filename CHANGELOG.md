@@ -10,6 +10,9 @@
   - **HATA-56:** ikram / transfer tiplerine her işlem kodu seçilebiliyordu; ödeme kodu (900) teslimde 500 veriyor, gece kapanışını
     durduruyordu. Artık yalnız etkin gelir kodu (liste ve doğrulama); eski hatalı tanım teslimde anlaşılır hata verir, gece kapanışında
     satır atlanıp ekranda raporlanır (docs/19). (M.U)
+  - **HATA-57:** blok ekranındaki toplu giriş / çıkış tekli işlemin kurallarını atlıyordu. Uyarılı ya da depozitosu elde tutulan
+    üye artık onaysız işlenmez (iletileriyle listelenir, "Yine de …" yalnız o üyeleri işler); toplu çıkış ve Fidelio canlı eşitlemesindeki
+    çıkış onaylı kart provizyonlarını bırakır. (M.U)
 - **Paket B — düzeltmeler (1):**
   - **HATA-76:** `/cashier/exchange` "buy" dışındaki yönü doğrulama hatasıyla reddeder (önceden sessizce alışa çeviriyordu). (M.U)
   - **HATA-77:** LIKE aramalarında `%` / `_` düz karakter (`App\Support\Like::prefix / contains`): rezervasyon kartı profil araması,
