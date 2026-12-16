@@ -38,8 +38,11 @@ class LegacyPathsTest extends TestCase
                 continue;
             }
             $this->assertEmpty(array_intersect(explode('/', $route->uri()), $turkish), $route->uri());
+            // tek önek: kasa ekranları cashier/…, rezervasyonsuz hesaplar financial-accounts/…, cari hesaplar accounts-receivable/…
+            $this->assertDoesNotMatchRegularExpression('#^(cashiering|accounts)(/|$)#', $route->uri());
         }
         $this->assertSame('/reservations/new', route('reservations.create', [], false));
+        $this->assertSame(['/cashier/postings', '/financial-accounts/new'], [route('cashiering.posting', [], false), route('accounts.create', [], false)]);
         $this->get('/login')->assertOk();
         $this->get('/settings/outlets')->assertRedirect('/login');
     }

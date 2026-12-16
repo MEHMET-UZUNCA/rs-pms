@@ -269,7 +269,8 @@ tıklanabilir görsel taslakları hazırlanıp personele gösterilecek.
 
 **Adresler İngilizcedir**, arayüz dili ne olursa olsun: `/reservations/new`, `/profiles`, `/cashier`, `/folios/…`,
 `/availability`, `/settings/…`, `/accounts-receivable`, `/night-audit`, `/housekeeping`, `/room-rack`, `/login` … (küçük harf,
-kelimeler tire ile). Rota adları (`route('reservations.create')`) değişmedi; ekranlar ve testler adresleri `route()` ile üretir.
+kelimeler tire ile). Modül başına tek önek: kasa ekranları `/cashier/…` (hızlı kayıt `/cashier/postings`, passer-by), rezervasyonsuz
+hesaplar (PM) `/financial-accounts/…`, cari hesaplar `/accounts-receivable/…`. Rota adları (`route('reservations.create')`) değişmedi; ekranlar ve testler adresleri `route()` ile üretir.
 
 **Eski Türkçe adresler** (yer imleri, basılı bağlantılar, e-postalardaki bağlantılar) çalışmaya devam eder: her eski GET adresi
 yeni adrese **301** ile yönlenir, parametreler ve sorgu dizesi korunur (`/rezervasyon/15/ozet?x=1` → `/reservations/15/summary?x=1`).

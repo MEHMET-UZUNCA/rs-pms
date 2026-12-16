@@ -45,7 +45,7 @@ class GlobalSettingsTest extends DomainTestCase
             GlobalSettings::value($this->property, 'billing', 'fa_default_market'), GlobalSettings::value($this->property, 'billing', 'auto_fa_on_checkout'),
             GlobalSettings::value($this->property, 'billing', 'checkout_without_closing_folio')]);
         $this->actingAs($this->user)->post('/settings/general/billing', ['fa_default_market' => 'XXX'])->assertSessionHasErrors('fa_default_market');
-        $this->actingAs($this->user)->get('/accounts/new')->assertOk()->assertSee('value="'.DB::table('pms_market_segments')->where('code', 'CAS')->value('id').'" selected', false);
+        $this->actingAs($this->user)->get('/financial-accounts/new')->assertOk()->assertSee('value="'.DB::table('pms_market_segments')->where('code', 'CAS')->value('id').'" selected', false);
     }
 
     public function test_night_audit_stops_for_in_house_guest_without_nationality(): void

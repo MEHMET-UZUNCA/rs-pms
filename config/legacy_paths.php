@@ -6,6 +6,12 @@
  * route() ile yeni adrese gönderir. Yeni bir ekranın Türkçe adresi olmadığı için buraya eklenmez.
  */
 return [
+    // Paket C'nin ilk İngilizce adları (4d398c5) → tutarlı önekler: cashiering → cashier, accounts → financial-accounts
+    'cashiering/postings'                                    => 'cashiering.posting',
+    'cashiering/passer-by'                                   => 'cashiering.passer-by',
+    'accounts/new'                                           => 'accounts.create',
+    'accounts/{folio}/edit'                                  => 'accounts.edit',
+
     'arizali-odalar'                                         => 'rooms.out-of-order',
     'ayarlar/arayuzler'                                      => 'setup.pbx',
     'ayarlar/degisiklik-kaydi'                               => 'setup.audit',

@@ -18,7 +18,8 @@
   aynı. Eski Türkçe GET adresleri `config/legacy_paths.php` tablosundan üretilen 301 yönlendirmeleriyle çalışır (parametre ve sorgu
   dizesi korunur; 112 adres, hepsi testli). Diller `lang/` klasöründen bulunur (`lang/<kod>/pms.php` + `meta.php` adı); dil seçicileri
   ve onay mektubu dilleri kendiliğinden listelenir. Yeni komut `php artisan pms:lang-check [kod] [--keys]`: İngilizceye göre eksik /
-  fazla anahtarlar. (M.U)
+  fazla anahtarlar. Modül başına tek önek: `/cashiering/…` → `/cashier/…`, `/accounts/…` (rezervasyonsuz hesap) →
+  `/financial-accounts/…` (cari hesap `/accounts-receivable/…` ile karışmasın); ilk İngilizce adresler de 301 tablosunda. (M.U)
 - **Eşzamanlılık paketi** (testçi; docs/01 §1.4/5):
   - **HATA-53:** son oda için eşzamanlı 6 rezervasyonun 5'i kaydoluyor, `pms_inventory_daily` eski kalıyordu. Müsaitlik hesabı oda
     tipi kilidi altında kaynaktan yeniden sayar; MariaDB bağlantısı READ COMMITTED (Suite8 / Oracle gibi; `DB_ISOLATION_LEVEL`).

@@ -384,7 +384,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{id}/statement/send', [ArController::class, 'mailStatement'])->whereNumber('id')->name('statement.mail');
         Route::get('/{id}/reminder', [ArController::class, 'reminder'])->whereNumber('id')->name('reminder');
     });
-    Route::middleware('permission:cashiering.accounts')->prefix('accounts')->name('accounts.')->group(function () {
+    Route::middleware('permission:cashiering.accounts')->prefix('financial-accounts')->name('accounts.')->group(function () {
         Route::get('/new', [FinancialAccountController::class, 'create'])->name('create');
         Route::post('/', [FinancialAccountController::class, 'store'])->name('store');
         Route::get('/{folio}/edit', [FinancialAccountController::class, 'edit'])->name('edit');
@@ -456,7 +456,7 @@ Route::middleware(['auth', 'property'])->group(function () {
 
     // Kasa → Folyo (Billing)
     // Cashiering → Posting (toplu hızlı kayıt) ve Passer By
-    Route::middleware(['permission:cashiering.billing', 'permission:cashiering.post'])->prefix('cashiering')->name('cashiering.')->group(function () {
+    Route::middleware(['permission:cashiering.billing', 'permission:cashiering.post'])->prefix('cashier')->name('cashiering.')->group(function () {
         Route::get('/postings', [QuickPostingController::class, 'index'])->name('posting');
         Route::post('/postings', [QuickPostingController::class, 'store'])->name('posting.store');
         Route::get('/passer-by', [QuickPostingController::class, 'passerBy'])->name('passer-by');
