@@ -46,7 +46,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 |---|---|---|---|
 | FO1 | Arrivals | Gelecek misafirler: oda, ad, gece, oda tipi, kişi, fiyat kodu ve tutar, acenta/şirket, not | Tarih, oda tipi, acenta, odası atanmamış |
 | FO2 | Departures | Çıkacak misafirler ve folyo bakiyesi | Tarih |
-| FO3 | In House Guests | İçerideki misafirler oda sırasıyla: ad, uyruk, kişi, giriş-çıkış, fiyat, bakiye | Blok, kat, uyruk |
+| FO3 | In House Guests | İçerideki misafirler oda sırasıyla: ad, uyruk, kişi, giriş-çıkış, fiyat, bakiye. Geçmiş tarih girilirse o gecenin kaydından (çıkmış misafir dahil; oda, kişi, fiyat gecenin) — HATA-71 | Tarih, blok, kat, uyruk |
 | FO4 | No Show / Cancellations | Günün no-show ve iptalleri, sebep, kullanıcı | Tarih aralığı |
 | FO5 | Guest list by nationality | Uyruğa göre içerideki misafir ve kişi sayısı | Tarih |
 

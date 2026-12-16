@@ -16,7 +16,7 @@ class ReportCatalog
     public const REPORTS = [
         'arrivals' => ['group' => 'front_office', 'filters' => ['date', 'room_type', 'unassigned'], 'method' => 'arrivals', 'landscape' => true],
         'departures' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'departures'],
-        'in_house' => ['group' => 'front_office', 'filters' => ['room_type'], 'method' => 'inHouse', 'landscape' => true],
+        'in_house' => ['group' => 'front_office', 'filters' => ['date', 'room_type'], 'method' => 'inHouse', 'landscape' => true],
         'cancellations' => ['group' => 'front_office', 'filters' => ['range'], 'method' => 'cancellations'],
         'nationality' => ['group' => 'front_office', 'filters' => [], 'method' => 'nationality'],
         'free_rooms' => ['group' => 'housekeeping', 'filters' => ['range', 'room_type', 'clean'], 'method' => 'freeRooms'],

@@ -54,6 +54,25 @@ class ReportTest extends DomainTestCase
         $this->assertSame((string) $sold, explode(';', $line)[3]);
     }
 
+    /** HATA-71: geçmiş tarihte içeridekiler o gecenin kaydından (çıkmış misafir dahil, bugün gelen hariç) */
+    public function test_in_house_for_a_past_date_uses_that_night(): void
+    {
+        $bd = Carbon::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+        $past = $bd->copy()->subDay()->toDateString();
+        $expected = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('r.property_id', $this->property)
+            ->where('n.stay_date', $past)->where('n.status', '<>', 'cancelled')->whereIn('r.status', ['in_house', 'checked_out'])->get(['r.id', 'n.amount']);
+        $this->assertGreaterThan(0, $expected->count());
+        // Dün gecesi olan bir misafir bugün çıkmış olsun: geçmiş raporda yine görünür
+        DB::table('pms_reservations')->where('id', $expected->first()->id)->update(['status' => 'checked_out']);
+        $csv = $this->actingAs($this->user)->get('/reports?r=in_house&format=csv&bas='.Carbon::parse($past)->format('d.m.Y'))->streamedContent();
+        $lines = array_slice(explode("\n", trim($csv)), 1, -1);   // başlık ve toplam satırı hariç
+        $this->assertCount($expected->count(), $lines);
+        // Bugün: yalnız şu an içeridekiler
+        $now = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->count();
+        $html = $this->actingAs($this->user)->get('/reports?r=in_house&goster=1&bas='.$bd->format('d.m.Y'))->assertOk()->getContent();
+        $this->assertSame($now, substr_count(explode('<tbody>', $html)[1] ?? '', '<tr>'));
+    }
+
     public function test_reports_need_group_permission(): void
     {
         $agent = User::create(['username' => 'HK1', 'name' => 'HK', 'email' => 'hk@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);

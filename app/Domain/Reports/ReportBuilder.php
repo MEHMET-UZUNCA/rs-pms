@@ -80,13 +80,28 @@ class ReportBuilder
             ['room' => __('pms.reports.total'), 'guest' => $rows->count(), 'balance' => round($balances->sum(), 2)]);
     }
 
+    /**
+     * İçerideki misafirler. Girilen tarih iş gününden önceyse (HATA-71) o gecenin durumu: o gece konaklayan (içeride ya da çıkmış)
+     * rezervasyonlar, oda / kişi / fiyat kodu / tutar gecenin kaydından. Bugün ve sonrası: şu an içeridekiler.
+     */
     private function inHouse(): array
     {
-        $rows = $this->reservations()->where('r.status', 'in_house')->orderBy('rm.number')
-            ->leftJoin('pms_countries as c', 'c.code', '=', 'p.nationality_code')
-            ->get(['r.id', 'rm.number as room', 'rt.code as room_type', 'p.display_name as guest', 'p.nationality_code', 'r.adults', 'r.children', 'r.arrival_date',
-                'r.departure_date', 'rc.code as rate_code', 'r.currency_code', 'ag.display_name as agent', 'co.display_name as company']);
-        $today = DB::table('pms_reservation_nights')->whereIn('reservation_id', $rows->pluck('id'))->where('stay_date', $this->property->current_business_date->toDateString())->pluck('amount', 'reservation_id');
+        $date = $this->f['from']->toDateString();
+        $historical = $date < $this->property->current_business_date->toDateString();
+        $query = $historical
+            ? DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+                ->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->join('pms_room_types as rt', 'rt.id', '=', 'n.room_type_id')
+                ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'n.room_id')->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
+                ->leftJoin('pms_profiles as ag', 'ag.id', '=', 'r.agent_profile_id')->leftJoin('pms_profiles as co', 'co.id', '=', 'r.company_profile_id')
+                ->where('r.property_id', $this->property->id)->where('n.stay_date', $date)->where('n.status', '<>', 'cancelled')
+                ->whereIn('r.status', ['in_house', 'checked_out'])->when($this->f['room_type'], fn ($q, $t) => $q->where('n.room_type_id', $t))
+            : $this->reservations()->where('r.status', 'in_house');
+        $rows = $query->orderBy('rm.number')->leftJoin('pms_countries as c', 'c.code', '=', 'p.nationality_code')
+            ->get(array_merge(['r.id', 'rm.number as room', 'rt.code as room_type', 'p.display_name as guest', 'p.nationality_code', 'r.arrival_date',
+                'r.departure_date', 'rc.code as rate_code', 'r.currency_code', 'ag.display_name as agent', 'co.display_name as company'],
+                $historical ? ['n.adults', 'n.children', 'n.amount'] : ['r.adults', 'r.children']));
+        $today = $historical ? $rows->pluck('amount', 'id')
+            : DB::table('pms_reservation_nights')->whereIn('reservation_id', $rows->pluck('id'))->where('stay_date', $this->property->current_business_date->toDateString())->pluck('amount', 'reservation_id');
         $balances = $this->balances($rows->pluck('id'));
 
         return $this->result([['room', 'text'], ['room_type', 'text'], ['guest', 'text'], ['nationality', 'text'], ['persons', 'text'], ['arrival', 'date'], ['departure', 'date'],

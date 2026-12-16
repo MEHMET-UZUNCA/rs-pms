@@ -26,6 +26,7 @@
     başına bir kez kodlanır); gece fiyatı / sayısı değişikliği "uygulandı" sayılır ve değişiklik günlüğüne yazılır (docs/18). (M.U)
   - **HATA-69:** cari hesap ekstresi e-postası araç çubuklu, betikli, iç adresli yazdırma sayfasını ve "zamanlanmış görev" metnini
     gönderiyordu. Artık kendi başına açılan ekstre eki ve müşteriye yazılmış metin (dönem, bakiye, otel imzası). (M.U)
+  - **HATA-71:** "İçerideki misafirler" raporu tarih alır; geçmiş tarihte o gecenin kayıtlarından (çıkmış misafir dahil). (M.U)
 - **Paket B — düzeltmeler (1):**
   - **HATA-76:** `/cashier/exchange` "buy" dışındaki yönü doğrulama hatasıyla reddeder (önceden sessizce alışa çeviriyordu). (M.U)
   - **HATA-77:** LIKE aramalarında `%` / `_` düz karakter (`App\Support\Like::prefix / contains`): rezervasyon kartı profil araması,
