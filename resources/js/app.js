@@ -340,7 +340,7 @@ if (rateSelect) {
             rateSelect.dispatchEvent(new Event('change', { bubbles: true }));
             hint.textContent = rateSelect.dataset.negotiatedOffer.replace(':code', rateSelect.selectedOptions[0]?.dataset.code ?? '').replace(':profile', owner);
             hint.classList.remove('hidden');
-        } else if (!offer) {
+        } else if (!ids.has(rateSelect.value)) {
             hint.classList.add('hidden');
         }
     };

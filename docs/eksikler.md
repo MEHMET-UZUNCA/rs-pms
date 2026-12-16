@@ -112,8 +112,8 @@ Kullanıcı kararı: hepsi yapılacak, gerekmeyecek olanlar bekletilecek.
 | 1 | Logbook, Turnaway, Luggage | ✅ |
 | — | Geçiş Merkezi, paralel dönem eşitlemesi, mutabakat (docs/18) | ✅ |
 | 2 | Döviz bozdurma, kasa devri / para çekme (kasa kapanışına bağlı) — docs/19 | ✅ |
-| 3 | Rezervasyon ekleri: kart provizyonu, güvence depozitosu, giriş/çıkış uyarıları, notlar, özel istekler, amenity, transfer | sırada |
-| 4 | Profil ekleri: tercihler, ilişkiler, üyelikler, anlaşmalı fiyatlar, pazarlama kodları | sırada |
+| 3 | Rezervasyon ekleri: kart provizyonu, güvence depozitosu, giriş/çıkış uyarıları, notlar, özel istekler, amenity, transfer | ✅ |
+| 4 | Profil ekleri: tercihler, ilişkiler, üyelikler, anlaşmalı fiyatlar, pazarlama kodları — docs/07 §7.3 | ✅ |
 | 5 | Finans ayarları: acenta komisyonu, vergi muafiyeti / stopaj, depozito ve iptal kuralları, voucher, rebate kodları | sırada |
 | 6 | Fiyat ekleri: promosyonlar, doluluğa göre fiyat, guardrail, gün tipleri ve takvim, kısıtlar | sırada |
 | 7 | Odalar ve yönetim: bağlantılı odalar, oda uyuşmazlıkları, çamaşırhane, kontrol listeleri, bütçe, elle istatistik, kayıtlı raporlar, onay istekleri | sırada |

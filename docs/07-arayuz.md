@@ -168,7 +168,7 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 | Availability | Müsaitlik | Oda tipi × gün; Alt+← / Alt+→ dönem; sayıya tıkla: yeni rezervasyon |
 | Block / Group Reservation | Bloklar ve Gruplar | Blok listesi (Alt+1–3), yeni grup Alt+N, yeni kontenjan Alt+K; blok ekranında bloktan rezervasyon Alt+P, oda ata Alt+A, toplu giriş Alt+G, ana hesaba yönlendir Alt+M |
 | Ana sayfa | Ön büro kontrol paneli | Bugünün kutuları (giriş, çıkış, içeride, doluluk, ortalama fiyat, boş / kirli oda, kuyruk), 14 günlük doluluk tahmini, son kapanan günün gelirleri, bugün gelen / çıkan listeleri |
-| Profiles | Profil Navigatörü | Bireysel, şirket, acente, kaynak, grup; birleştirme. Yeni (`Alt+N`): önce *Select Profile Type* penceresi (↑/↓, Enter). Profil kartı tek sayfa: Fidelio'nun Profile ve More Fields sekmelerinden yalnız kullanılan alanlar (soyad, ad, pozisyon, departman, dil, unvan, hitap, mektup hitabı, adres, cep / telefon / e-posta, Active?, kara liste ve nedeni (zorunlu; rezervasyonda uyarı), doğum tarihi / yeri, cinsiyet, uyruk; No Mailing, No E-Mailing, Save Profile, pazar segmenti, fiyat kodu, VIP, evlilik yıldönümü, kimlik belgeleri). Vendor, Meeting Planner, Booker, Contact tipleri ve kullanılmayan alanlar alınmadı. |
+| Profiles | Profil Navigatörü | Bireysel, şirket, acente, kaynak, grup; birleştirme. Yeni (`Alt+N`): önce *Select Profile Type* penceresi (↑/↓, Enter). Profil kartı tek sayfa: Fidelio'nun Profile ve More Fields sekmelerinden yalnız kullanılan alanlar (soyad, ad, pozisyon, departman, dil, unvan, hitap, mektup hitabı, adres, cep / telefon / e-posta, Active?, kara liste ve nedeni (zorunlu; rezervasyonda uyarı), doğum tarihi / yeri, cinsiyet, uyruk; No Mailing, No E-Mailing, Save Profile, pazar segmenti, fiyat kodu, VIP, evlilik yıldönümü, kimlik belgeleri). Vendor, Meeting Planner, Booker, Contact tipleri ve kullanılmayan alanlar alınmadı. Kayıtlı profilde sekmeler (Parti 4): `Ctrl+1` Profil, `Ctrl+2` Tercihler, `Ctrl+3` Bağlantılar, `Ctrl+4` Üyelikler, `Ctrl+5` Anlaşmalı fiyatlar, `Ctrl+6` Pazarlama (bkz. 7.3 Profil ekleri). |
 | Block Reservation | Blok / Allotman | Blok başlığı, gün × tip tablosu, rooming list, release |
 | Conference Diary | Konferans Günlüğü | Salon × saat çizelgesi, sürükle-bırak etkinlik |
 | Logbook | Vardiya Defteri | Departman notları, okundu bilgisi |
@@ -186,6 +186,23 @@ Navigatörde `Ctrl+N` (ya da `Alt+N`) yeni kart, `Enter` / çift tık / `Alt+E` 
 Misafir: soyadla var olan profil aranır ya da yeni misafir yazılır. Tarih kutuları Fidelio girişini kabul eder (`+2`, `25.11`).
 Oda listesi seçili oda tipine göre süzülür ve odanın durumunu gösterir (Vacant / Dirty …). `F10` kaydet, `Esc` kapat.
 Kayıt rezervasyon servisinden geçer: onay numarası, gece fiyatları (elle fiyat korunur), müsaitlik, oda çakışması ve arıza kontrolü.
+
+### Profil ekleri (Parti 4, Suite8 Profile options)
+
+Kayıtlı profilin kartında sekmeler; her sekmenin kendi küçük formu var (profil formu F10 ile ayrıca kaydedilir).
+
+- **Tercihler:** özel istek kodları + not (Kod tabloları → Özel istekler). Rezervasyon → Seçenekler → Özel istekler → "Profilden al" ile rezervasyona kopyalanır.
+- **Bağlantılar:** çalıştığı firma, rezervasyon yaptığı firma, aile, eşi, çocuğu, asistanı. Bağlı profil adla aranır; bağlantı iki profilde de görünür
+  (karşı tarafta "Çalışanı", "Ebeveyni" gibi). Firma bağlantıları yalnız firma / acenta profiline yapılır.
+- **Üyelikler:** kart tipi (Kod tabloları → Üyelik kartı tipleri; rol: sadakat, cari hesap no, IATA, vergi no, firma no), numara, seviye, geçerlilik sonu.
+  Aynı tip + numara iki kez eklenmez; süresi geçmiş kart kırmızı.
+- **Anlaşmalı fiyatlar:** fiyat kodu + isteğe bağlı başlangıç / bitiş; aynı kod için tarihler çakışamaz; ekleme / silme değişiklik kaydına yazılır.
+  Rezervasyon kartında firma ya da acenta seçilince anlaşmalı kodlar fiyat kodu listesinin başında "Anlaşmalı fiyatlar" grubunda gelir; seçili kod
+  anlaşmalı değilse ilk anlaşmalı kod seçilir ve "Anlaşmalı fiyat önerildi: KOD (firma)" yazılır. Kayıtlı rezervasyonda misafirin kendi anlaşmaları da gruptadır.
+  Fiyat kodunda "yalnız anlaşmalı" (is_negotiated) işaretliyse misafir / firma / acenta / kaynak profilinde geliş günü geçerli anlaşma yoksa kayıt
+  fiyat kodu kuralı uyarısı verir (yetkili "Yine de kaydet" diyebilir). Kod, tarih ya da firma / acenta değişince yeniden denetlenir.
+- **Pazarlama:** ilgi alanları / listeler (Kod tabloları → Pazarlama kodları), gruplara ayrılmış onay kutuları.
+- Profil özetinde (navigatör bilgi paneli) tercihler, üyelikler, geçerli anlaşmalı kodlar ve bağlantılar görünür. Profil birleştirmede hepsi kalan profile taşınır.
 
 ### Folyo — Billing (yapıldı)
 

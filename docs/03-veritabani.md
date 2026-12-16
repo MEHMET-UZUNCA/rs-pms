@@ -355,6 +355,7 @@ pms_membership_types:       id, property_id, code VARCHAR(3) ‹F: SHORTDESC›,
                             role (ar_number/iata/vat/loyalty/corporate_id/other) ‹F: CARDROLE›
 pms_profile_memberships:    id, profile_id FK, membership_type_id FK, number ‹F: CARDVALUE›, level null, valid_until null
 pms_profile_negotiated_rates: id, profile_id FK, property_id FK, rate_code_id FK, valid_from null, valid_to null
+                            (tarihler aynı kod için çakışamaz; "yalnız anlaşmalı" fiyat kodu rezervasyonda misafir / firma / acenta / kaynak anlaşmasıyla denetlenir — Parti 4)
 pms_note_categories:        id, property_id, code, name, area (general/front_office/housekeeping/accounting/sales) ‹F: Note Categories›
 pms_notes:                  id, property_id, notable_type, notable_id (profil / rezervasyon / blok / folyo / cari),
                             note_category_id FK, note TEXT, is_internal, show_on_check_in, created_by, timestamps

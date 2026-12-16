@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Parti 4 — profil ekleri** (docs/07 §7.3): profil kartında Tercihler, Bağlantılar (iki yönlü), Üyelikler, Anlaşmalı fiyatlar, Pazarlama
+  sekmeleri (`Ctrl+1..6`); Kod tablolarına Üyelik kartı tipleri ve Pazarlama kodları. Anlaşmalı fiyat rezervasyon kartında firma / acenta
+  seçilince önerilir; "yalnız anlaşmalı" kod anlaşmasız rezervasyonda fiyat kodu kuralı uyarısı verir. Profil özetinde ekler görünür. (M.U)
 - **SORU-11b — güvence depozitosu kasadan, ücretli ikram / transfer folyoya** (docs/19 §3): depozito alım / iadesi açık kasa
   vardiyası ister, kasa kapanışında ve vardiya raporunda ayrı satırdır (gelir değil), makbuz basılır (SD belge no). Kesinti seçilen
   gelir koduyla folyoya yazılır. İkram / transfer tiplerine isteğe bağlı işlem kodu + fiyat; fiyatlıysa hizmet günü folyoya bir kez
