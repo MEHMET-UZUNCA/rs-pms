@@ -81,9 +81,10 @@ app/Domain/
      sahiplenilir; sayı tutmazsa ikinci istek "faturalanacak kayıt yok" alır.
    - **Kasa:** vardiyaya para giren her kayıt (folyo ödemesi, cari tahsilat, döviz, devir, güvence depozitosu) ve kapanış vardiya
      satırını kilitler; kayıt kilit altında vardiyanın hâlâ açık olduğunu doğrular. Kasiyer başına tek açık vardiya: kasiyer satırı
-     kilidi + `open_cashier_id` üretilmiş sütununda tekil dizin.
+     kilidi + `open_cashier_id` üretilmiş sütununda tekil dizin (göç, var olan çift açık vardiyaların eskisini kendi toplamlarıyla
+     kapatır; mali kayıtlar taşınmaz).
    - **Giriş / gece kapanışı:** giriş rezervasyon satırını kilitleyip durumu yeniden okur; gece kapanışı otel başına önbellek kilidiyle
-     tek çalışır. Tekil dizin ihlali 500 yerine anlaşılır ileti verir.
+     tek çalışır ve kapatılacak iş gününü (ekranın gösterdiği / `run(..., $expectedDate)`) kilit altında otelin iş günüyle karşılaştırır. Tekil dizin ihlali 500 yerine anlaşılır ileti verir.
 6. **Tekrar güvenliği (idempotency):** Dışarıdan gelen her kayıt (Simphony, RS ONE, kanal) `idempotency_key` ile; aynı istek iki kez işlenmez.
 7. **Denetim:** Her değişiklik `pms_audit_logs`'a kim, ne, eski değer, yeni değer, neden ile yazılır.
 8. **Anlık görüntü:** Fatura ve gece kapanışı raporu, o anki adları/oranları kopyalayarak saklar (QloApps'in `htl_booking_detail` yaklaşımı); sonradan ad değişse de geçmiş bozulmaz.

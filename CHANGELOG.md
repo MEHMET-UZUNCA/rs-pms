@@ -16,8 +16,11 @@
   - **HATA-65:** kasa kapanışı toplamları hesaplanırken açık vardiyaya ödeme düşebiliyordu. Kapanış ve vardiyaya her para hareketi
     vardiya satırını kilitler; kapanmış vardiyaya kayıt reddedilir. (M.U)
   - **HATA-66:** bir kasiyerde iki açık vardiya açılabiliyordu. Kasiyer kilidi + veritabanında tekil açık vardiya (var olan çiftler
-    göçte birleştirilir). (M.U)
-  - **HATA-67:** eşzamanlı giriş / iki gece kapanışı tekil dizinden 500 veriyordu; artık anlaşılır ileti. MariaDB'de çok süreçli
+    göçte kapatılır). **HATA-78:** göç, kayıtlı çift açık vardiyada mali kayıt tetikleyicisine takılıp duruyordu; kayıtlar artık
+    taşınmaz, eski vardiya yerinde kendi sistem toplamlarıyla kapatılır (sayılan = sistem, not "HATA-66 otomatik kapanış"). (M.U)
+  - **HATA-67:** eşzamanlı giriş / iki gece kapanışı tekil dizinden 500 veriyordu; artık anlaşılır ileti. Gece kapanışı ekranı
+    gösterdiği iş gününü gönderir (Suite8 gibi); kilit altında otelin iş günü farklıysa ("bu gün zaten kapandı") çalışmaz — ilki bittikten
+    hemen sonra gelen ikinci istek iş gününü iki kez ilerletmiyor. MariaDB'de çok süreçli
     yarış testleri (`ConcurrencyTest`). (M.U)
 - **HATA-59 (acil düzeltme):** profilde iki bağlantı ya da ilki bugün geçerli olmayan iki anlaşmalı fiyat varsa profil kartı ve
   özeti 500 veriyordu (`Collection::each` geri çağrısı `false` dönünce döngü duruyordu). Regresyon testi eklendi. (M.U)
