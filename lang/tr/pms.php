@@ -611,6 +611,8 @@ Kaya, Ayşe
         'title' => 'Depozito istekleri', 'due' => 'Son tarih', 'none' => 'Depozito istenmedi.', 'added' => 'Depozito isteği eklendi.', 'status_saved' => 'Depozito: :status.',
         'statuses' => ['pending' => 'Bekleniyor', 'paid' => 'Ödendi', 'cancelled' => 'İptal'], 'overdue' => 'gecikti', 'mark_paid' => 'Ödendi',
         'hint' => 'Folyoya depozito koduyla (992) ödeme atılınca en eski bekleyen istek ödendi olur. Son tarihi geçenler navigatörde "Depozitosu geciken" görünümündedir.',
+        'transfer_text' => 'Depozito misafir defterine aktarıldı (giriş)', 'transfer_undone' => 'Giriş geri alındı: depozito depozito defterine döndü',
+        'err_no_transfer_code' => 'Girişte depozitoyu aktaracak depozito işlem kodu (:code) yok.',
     ],
     'kvkk' => [
         'title' => 'Kişisel veri (KVKK)', 'retention' => 'Misafir verisi saklama süresi (yıl)', 'retention_hint' => 'Son konaklaması bundan eski profiller her ayın 1\'inde anonimleştirilir (0 = kapalı). Rezervasyon, folyo ve faturalar kalır; yalnız kişisel bilgiler silinir.',

@@ -95,6 +95,15 @@ class PostingService
         return $this->write($folio, $code, -round($amount, 2), 1, $description, array_merge(['kind' => $kind, 'ledger' => $kind === 'deposit' ? 'deposit' : 'guest'], $attributes));
     }
 
+    /**
+     * Defterler arası aktarım satırı (depozito → misafir defteri, girişte). Vergisiz; routing ve "no post" uygulanmaz; kasaya girmez.
+     * $amount işaretiyle yazılır.
+     */
+    public function ledgerMove(Folio $folio, TransactionCode $code, float $amount, string $ledger, ?string $description = null, array $attributes = []): Posting
+    {
+        return $this->write($folio, $code, round($amount, 2), 1, $description, array_merge(['kind' => 'deposit_transfer', 'ledger' => $ledger], $attributes));
+    }
+
     /** Ters kayıt: aynı tutarın eksisi, orijinale bağlı. Bir kayıt yalnız bir kez ters çevrilebilir. */
     public function reverse(Posting $posting, ?int $reasonCodeId = null, ?string $note = null, ?int $userId = null): Posting
     {

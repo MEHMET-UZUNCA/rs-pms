@@ -2,6 +2,10 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Models\Posting;
+use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
@@ -43,6 +47,71 @@ class DepositService
         }
 
         return $pending ? (int) $pending : null;
+    }
+
+    /** Depozito aktarım kodu (Fidelio 904 Deposit transfer); yoksa ilk depozito tipli kod. */
+    public const TRANSFER_CODE = '904';
+
+    /**
+     * Girişte depozito defteri bakiyesi misafir defterine aktarılır (SORU-6, Suite8 "deposit transferred to guest ledger at check-in").
+     * Her folyoda depozito defterinin bakiyesi için iki kayıt: depozito defterine +X (defter kapanır), misafir defterine −X (ödeme olarak
+     * folyoda kalır). Folyo bakiyesi değişmez, kasaya girmez (vardiyasız). Bakiye sıfırsa hiçbir şey yazılmaz: ikinci çağrı etkisizdir.
+     *
+     * @return float aktarılan toplam (pozitif = misafir lehine)
+     */
+    public function transferToGuestLedger(Reservation $reservation, ?int $userId = null): float
+    {
+        $folioIds = Folio::query()->where('reservation_id', $reservation->id)->pluck('id');
+        $balances = DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('ledger', 'deposit')
+            ->groupBy('folio_id')->selectRaw('folio_id, SUM(amount) as total')->pluck('total', 'folio_id');
+        $code = $this->transferCode((int) $reservation->property_id);
+        $moved = 0.0;
+        foreach ($balances as $folioId => $total) {
+            $total = round((float) $total, 2);
+            if ($total == 0.0) {
+                continue;
+            }
+            if (! $code) {
+                throw new ReservationException(__('pms.deposit.err_no_transfer_code', ['code' => self::TRANSFER_CODE]));
+            }
+            $folio = Folio::query()->findOrFail($folioId);
+            $text = __('pms.deposit.transfer_text');
+            $attrs = ['kind' => 'deposit_transfer', 'posted_by' => $userId, 'source' => 'check_in'];
+            // Depozito defterinden çıkış (+X) ve misafir defterine giriş (−X); ödeme gibi vergi yok
+            $postings = app(PostingService::class);
+            $postings->ledgerMove($folio, $code, -$total, 'deposit', $text, $attrs);
+            $postings->ledgerMove($folio, $code, $total, 'guest', $text, $attrs);
+            $moved += -$total;
+        }
+        if ($moved != 0.0) {
+            Audit::record('reservation', $reservation->id, 'deposit_transferred', null, ['amount' => round($moved, 2)], null, $reservation->property_id);
+        }
+
+        return round($moved, 2);
+    }
+
+    /**
+     * Girişi geri almada aktarım geri çevrilir: henüz geri çevrilmemiş depozito aktarım kayıtları ters kayıtla kapanır (depozito defteri eski
+     * bakiyesine döner). Döndürür: geri çevrilen kayıt sayısı.
+     */
+    public function reverseGuestLedgerTransfer(Reservation $reservation, ?int $userId = null): int
+    {
+        $folioIds = Folio::query()->where('reservation_id', $reservation->id)->pluck('id');
+        $open = Posting::query()->whereIn('folio_id', $folioIds)->where('kind', 'deposit_transfer')->whereNull('reversed_by_id')->whereNull('reversal_of_id')->orderBy('id')->get();
+        foreach ($open as $posting) {
+            app(PostingService::class)->reverse($posting, null, __('pms.deposit.transfer_undone'), $userId);
+        }
+        if ($open->isNotEmpty()) {
+            Audit::record('reservation', $reservation->id, 'deposit_transfer_reversed', null, ['postings' => $open->pluck('id')->all()], null, $reservation->property_id);
+        }
+
+        return $open->count();
+    }
+
+    private function transferCode(int $propertyId): ?TransactionCode
+    {
+        return TransactionCode::query()->where('property_id', $propertyId)->where('type', 'deposit')->where('code', self::TRANSFER_CODE)->first()
+            ?? TransactionCode::query()->where('property_id', $propertyId)->where('type', 'deposit')->where('is_active', true)->orderBy('code')->first();
     }
 
     /** Rezervasyondaki özet: bekleyen toplam ve en yakın son tarih. */

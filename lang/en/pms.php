@@ -611,6 +611,8 @@ Müller, Anna
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',
         'statuses' => ['pending' => 'Waiting', 'paid' => 'Paid', 'cancelled' => 'Cancelled'], 'overdue' => 'overdue', 'mark_paid' => 'Paid',
         'hint' => 'A deposit payment posted on the folio with a deposit code (992) marks the oldest waiting request as paid. Overdue requests are listed in the navigator under "Deposit due".',
+        'transfer_text' => 'Deposit transferred to guest ledger (check-in)', 'transfer_undone' => 'Check-in undone: deposit back to deposit ledger',
+        'err_no_transfer_code' => 'No deposit transaction code (:code) to transfer the deposit at check-in.',
     ],
     'kvkk' => [
         'title' => 'Personal data (KVKK)', 'retention' => 'Keep guest data for (years)', 'retention_hint' => 'Profiles whose last stay is older are anonymised on the 1st of every month (0 = off). Reservations, folios and invoices stay; only the personal data is removed.',
