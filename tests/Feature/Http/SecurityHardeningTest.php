@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
-/** HATA-44 (API sayaçları), HATA-45 (rol yükseltme), güvenlik başlıkları, ortak önbellek ön koşulu. */
+/** HATA-49 (izin kümesi istek başına bir kez), HATA-44 (API sayaçları), HATA-45 (rol yükseltme), güvenlik başlıkları, ortak önbellek ön koşulu. */
 class SecurityHardeningTest extends DomainTestCase
 {
     protected function setUp(): void
@@ -82,5 +82,25 @@ class SecurityHardeningTest extends DomainTestCase
         config(['cache.default' => 'database']);
         $check = collect(app(MigrationCenter::class)->prerequisites($this->property, false))->firstWhere('key', 'shared_cache');
         $this->assertTrue($check['ok']);
+    }
+
+    /** HATA-49: sayfadaki her @can ayrı sorgu değil; izin kümesi istekte bir kez okunur. İzin geri alınınca sonraki istekte geçerli (HATA-40). */
+    public function test_permissions_are_loaded_once_per_request_and_changes_apply_next_request(): void
+    {
+        $role = (int) DB::table('pms_roles')->where('code', 'FOM')->value('id');
+        $user = User::create(['username' => 'QFOM', 'name' => 'QA', 'email' => 'qfom49@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => $role]);
+        $permissionQueries = 0;
+        DB::listen(function ($q) use (&$permissionQueries) {
+            if (str_contains($q->sql, 'pms_role_permissions')) {
+                $permissionQueries++;
+            }
+        });
+        $this->actingAs($user)->get('/rezervasyon')->assertOk();
+        $this->assertSame(1, $permissionQueries, 'İzinler istekte bir kez okunmalı');
+
+        $view = (int) DB::table('pms_permissions')->where('code', 'reservations.view')->value('id');
+        DB::table('pms_role_permissions')->where('role_id', $role)->where('permission_id', $view)->delete();
+        $this->actingAs($user)->get('/rezervasyon')->assertForbidden();
     }
 }

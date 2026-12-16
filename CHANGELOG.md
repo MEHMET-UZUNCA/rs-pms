@@ -14,6 +14,10 @@
     `pms_postings(property_id, business_date, transaction_code_id, net_amount, amount, tax_amount, quantity)` + dönemler tek seferde
     (gece ve gelir için günlük gruplu birer sorgu): 1,2 s, 4 sorgu; sonuç birebir aynı (4 tarihte karşılaştırıldı). Gece kapanışı
     rapor paketi 6,2 s → 1,0 s. (M.U)
+  - **HATA-49:** her `@can` ayrı yetki sorgusuydu (navigator 192 sorgu). İzin kümesi istek başına bir kez okunur; rol / izin
+    değişikliği sonraki istekte geçerli (HATA-40 korunur). /rezervasyon 192 → 19 sorgu, ana sayfa 138 → 54, /musaitlik 90 → 14. (M.U)
+  - **EKSIK-51:** profil aramasında "Ad" alanına TC kimlik / pasaport no yazılınca tam eşleşmeyle bulunur (şifreli numaranın özeti,
+    dizinli). Ad / telefon arama davranışı değişmedi (Suite8 gibi). (M.U)
 - **HATA-52:** eşitlemede oda takasında (1118↔1117) son taşınan misafirin eski odasına `RE|CS0` gidiyor, içinde misafir olan odanın
   santral hattı kapanıyordu. Oda değişiminde eski odada başka içerideki misafir kaldıysa hat kapatılmaz (HATA-37'nin taşıma karşılığı). (M.U)
 - **SORU-11:** erken çıkış geri alınınca asıl çıkış tarihi (bugünden sonraysa) geri yüklenir; iptal edilen geceler eski fiyat ve

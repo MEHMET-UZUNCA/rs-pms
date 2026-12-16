@@ -398,7 +398,7 @@ return [
         'title' => 'Profiles', 'subtitle' => 'Guests, companies, travel agents, sources and groups',
         'types' => ['vendor' => 'Vendor', 'meeting_planner' => 'Meeting Planner', 'booker' => 'Booker', 'contact' => 'Contact', 'individual' => 'Individual', 'company' => 'Company', 'travel_agent' => 'Travel Agent', 'source' => 'Source', 'group' => 'Group'],
         'new_profile' => 'New :type Profile', 'new_individual' => 'New Individual Profile', 'new_company' => 'New Company Profile', 'new_travel_agent' => 'New Travel Agent Profile', 'new_source' => 'New Source Profile', 'new_group' => 'New Group Profile',
-        'name' => 'Name', 'name_hint' => 'Name, tax no. or IATA', 'city' => 'City', 'phone_email' => 'Phone / e-mail', 'nationality' => 'Nationality', 'language' => 'Language',
+        'name' => 'Name', 'name_hint' => 'Name, tax no., IATA, ID / passport no.', 'city' => 'City', 'phone_email' => 'Phone / e-mail', 'nationality' => 'Nationality', 'language' => 'Language',
         'tax_number' => 'Tax number', 'tax_office' => 'Tax office', 'phone' => 'Phone', 'mobile' => 'Mobile', 'email' => 'E-mail', 'stays' => 'Stays', 'last_stay' => 'Last stay',
         'identity' => 'Profile', 'last_name' => 'Last name', 'first_name' => 'First name', 'title_field' => 'Title', 'gender' => 'Gender',
         'genders' => ['male' => 'Male', 'female' => 'Female', 'other' => 'Other'], 'salutation' => 'Salutation', 'birth_date' => 'Birth date', 'occupation' => 'Occupation',

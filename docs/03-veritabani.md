@@ -347,6 +347,7 @@ pms_profile_identities:     id, profile_id FK, document_type (kktc_id/tc_id/pass
                             registry JSON null  — Nüfus kaydı: il, ilçe, mahalle, cilt, aile sıra, sıra no ‹F: NUFUS*›
                             issue_date null, expiry_date null, file_path null (şifreli depolama),
                             verified_at null, verified_by null                     IX(document_number_hash)
+                            (profil aramasında kimlik / pasaport no tam eşleşmeyle bu özetten aranır — EKSIK-51)
 pms_profile_relations:      id, profile_id FK, related_profile_id FK, relation (employee_of/booker_for/family/spouse/child/assistant)
                             ‹F: PRO_ISV_IND_FAM_LINKS›
 pms_profile_preferences:    id, profile_id FK, special_request_id FK, note null

@@ -398,7 +398,7 @@ return [
         'title' => 'Profiller', 'subtitle' => 'Misafirler, şirketler, acentalar, kaynaklar ve gruplar',
         'types' => ['vendor' => 'Tedarikçi', 'meeting_planner' => 'Toplantı organizatörü', 'booker' => 'Rezervasyonu yapan', 'contact' => 'İrtibat kişisi', 'individual' => 'Bireysel', 'company' => 'Şirket', 'travel_agent' => 'Acenta', 'source' => 'Kaynak', 'group' => 'Grup'],
         'new_profile' => 'Yeni :type profili', 'new_individual' => 'Yeni misafir profili', 'new_company' => 'Yeni şirket profili', 'new_travel_agent' => 'Yeni acenta profili', 'new_source' => 'Yeni kaynak profili', 'new_group' => 'Yeni grup profili',
-        'name' => 'Ad', 'name_hint' => 'Ad, vergi no ya da IATA', 'city' => 'Şehir', 'phone_email' => 'Telefon / e-posta', 'nationality' => 'Uyruk', 'language' => 'Dil',
+        'name' => 'Ad', 'name_hint' => 'Ad, vergi no, IATA, kimlik / pasaport no', 'city' => 'Şehir', 'phone_email' => 'Telefon / e-posta', 'nationality' => 'Uyruk', 'language' => 'Dil',
         'tax_number' => 'Vergi no', 'tax_office' => 'Vergi dairesi', 'phone' => 'Telefon', 'mobile' => 'Cep', 'email' => 'E-posta', 'stays' => 'Konaklama', 'last_stay' => 'Son konaklama',
         'identity' => 'Profil', 'last_name' => 'Soyad', 'first_name' => 'Ad', 'title_field' => 'Unvan', 'gender' => 'Cinsiyet',
         'genders' => ['male' => 'Erkek', 'female' => 'Kadın', 'other' => 'Diğer'], 'salutation' => 'Hitap', 'birth_date' => 'Doğum tarihi', 'occupation' => 'Meslek',

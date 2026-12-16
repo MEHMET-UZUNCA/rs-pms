@@ -198,6 +198,8 @@ yine de gece kapanışı dışında ve sakin saatte çalıştırın. Dizin eklem
 
 ## 15.7a Oturum ve giriş güvenliği
 
+- Yetkiler istek başına bir kez okunur (`App\Support\PermissionSet`, istek özniteliğinde): sayfadaki her `@can` ayrı sorgu değildir.
+  Rol / izin değişikliği ve tesisten çıkarma bir sonraki istekte geçerlidir (HATA-40, HATA-49).
 - Açık oturum her istekte denetlenir: kullanıcı pasif yapılır, kilitlenir, hiçbir tesise yetkisi kalmaz ya da şifresi (kendisi ya da
   yönetici) değişirse oturum kapanır ve giriş ekranı "Oturumunuz kapandı" der. Kendi şifresini değiştiren kişinin o oturumu açık kalır,
   diğer bilgisayarlardaki oturumları kapanır; "Beni hatırla" anahtarları da geçersiz olur.

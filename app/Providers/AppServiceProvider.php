@@ -10,6 +10,7 @@ use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Http\Middleware\AuthenticateApiClient;
 use App\Models\User;
+use App\Support\PermissionSet;
 use App\Support\Database\TablePrefix;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
@@ -52,14 +53,8 @@ class AppServiceProvider extends ServiceProvider
         });
         // Yetki: kullanıcının o anki tesisteki rolünde izin var mı (pms_user_properties → pms_role_permissions).
         // Kullanım: middleware('permission:setup.outlets'), @can('permission', 'setup.outlets')
-        Gate::define('permission', function (User $user, string $code): bool {
-            $propertyId = app()->bound(Property::class) ? app(Property::class)->id : null;
-
-            return DB::table('pms_user_properties as up')
-                ->join('pms_role_permissions as rp', 'rp.role_id', '=', 'up.role_id')
-                ->join('pms_permissions as p', 'p.id', '=', 'rp.permission_id')
-                ->where('up.user_id', $user->id)->when($propertyId, fn ($q) => $q->where('up.property_id', $propertyId))
-                ->where('p.code', $code)->exists();
-        });
+        // HATA-49: izin kümesi istek başına bir kez okunur (istek özniteliğinde); her @can ayrı sorgu değil. Yetki değişikliği bir
+        // sonraki istekte geçerli olur (HATA-40); aynı istekte rol / izin yazan servis PermissionSet::forget() çağırır.
+        Gate::define('permission', fn (User $user, string $code): bool => PermissionSet::for($user)->has($code));
     }
 }

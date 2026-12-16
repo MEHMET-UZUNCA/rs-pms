@@ -46,6 +46,16 @@ class ProfileScreenTest extends DomainTestCase
         $this->actingAs($this->user)->get("/profiller/{$company->id}/ozet")->assertOk()->assertSee('Stay history');
     }
 
+    /** EKSIK-51: TC kimlik / pasaport no ile tam eşleşme (özet üzerinden); kısmi numara bulmaz. */
+    public function test_search_by_identity_document_number(): void
+    {
+        $ahmet = Profile::query()->where('property_id', $this->property)->where('display_name', 'Yılmaz, Ahmet')->firstOrFail();
+        DB::table('pms_profile_identities')->insert(['profile_id' => $ahmet->id, 'document_type' => 'passport', 'document_number' => encrypt('U12345678'),
+            'document_number_hash' => ProfileService::documentHash('U12345678'), 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->user)->get('/profiller?ad='.urlencode('u 12345678'))->assertOk()->assertSee('Yılmaz, Ahmet')->assertDontSee('Smith, John');
+        $this->actingAs($this->user)->get('/profiller?ad=12345678')->assertOk()->assertDontSee('Yılmaz, Ahmet');
+    }
+
     public function test_new_profile_asks_type_first(): void
     {
         $html = $this->actingAs($this->user)->get('/profiller?tur=company')->assertOk()->getContent();

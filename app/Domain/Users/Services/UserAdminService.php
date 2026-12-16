@@ -2,6 +2,7 @@
 
 namespace App\Domain\Users\Services;
 
+use App\Support\PermissionSet;
 use App\Console\Commands\ImportFidelioUsers;
 use App\Models\User;
 use App\Support\Audit\Audit;
@@ -61,6 +62,7 @@ class UserAdminService
             DB::table('pms_user_properties')->where('user_id', $user->id)->where('property_id', $propertyId)->delete();
             DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $propertyId, 'role_id' => $roleId,
                 'created_at' => now(), 'updated_at' => now()]);
+            PermissionSet::forget();
 
             return [$user, $password];
         });
@@ -112,6 +114,7 @@ class UserAdminService
                 Audit::record('role', $roleId, 'permissions_changed', ['removed' => array_values(array_diff($before, $after))], ['added' => array_values(array_diff($after, $before))], $data['code']);
             }
             DB::table('pms_role_permissions')->insert($valid->map(fn ($id) => ['role_id' => $roleId, 'permission_id' => $id])->all());
+            PermissionSet::forget();
 
             return $roleId;
         });

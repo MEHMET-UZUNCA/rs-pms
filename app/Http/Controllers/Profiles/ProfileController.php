@@ -40,7 +40,10 @@ class ProfileController extends Controller
         $rows = Profile::query()->where('property_id', $p->id)->where('type', $type)->whereNull('merged_into_id')
             ->when(! $showInactive, fn ($q) => $q->whereIn('status', ['active', 'blacklisted']))
             ->when($name !== '', fn ($q) => $q->where(fn ($w) => $w->where('display_name', 'like', $like($name))->orWhere('first_name', 'like', $like($name))
-                ->orWhere('tax_number', $name)->orWhere('iata_code', $name)))
+                ->orWhere('tax_number', $name)->orWhere('iata_code', $name)
+                // EKSIK-51: TC kimlik / pasaport no ile tam eşleşme (numara şifreli; özeti aranır, dizinli)
+                ->when(preg_match('/\d/', $name) && mb_strlen(preg_replace('/\s+/', '', $name)) >= 5,
+                    fn ($d) => $d->orWhereIn('id', DB::table('pms_profile_identities')->where('document_number_hash', ProfileService::documentHash($name))->select('profile_id')))))
             ->when($city !== '', fn ($q) => $q->whereHas('addresses', fn ($a) => $a->where('city', 'like', $like($city))))
             ->when($contact !== '', function ($q) use ($contact, $like) {
                 $normalized = str_contains($contact, '@') ? mb_strtolower($contact) : preg_replace('/[^\d+]/', '', $contact);
