@@ -70,6 +70,20 @@ app/Domain/
 3. **Para:** `DECIMAL(14,2)`; kur: `DECIMAL(18,8)`; her tutarın yanında para birimi. Tesis ana para birimi (KKTC için TRY) + döviz karşılığı saklanır.
 4. **Çok tesis:** Tüm iş tabloları `property_id` taşır; kullanıcı yalnız yetkili olduğu tesisi görür (RS ONE'daki kapsam mantığı).
 5. **Eşzamanlılık:** Oda atama, folyo bakiyesi, fatura numarası, gece kapanışı Redis kilidi + veritabanı satır kilidi (`SELECT … FOR UPDATE`) ile.
+   Ayrıntı (HATA-53, 64–67):
+   - **Yalıtım düzeyi READ COMMITTED** (MariaDB bağlantısı, `DB_ISOLATION_LEVEL`). Suite8'in Oracle'ı ve PostgreSQL de varsayılan
+     olarak böyle çalışır. REPEATABLE READ'te kilidi bekleyip alan işlem, işlemin başındaki eski anlık görüntüyü okuduğu için
+     "kilit altında yeniden say" kuralı işlemiyordu (son oda için 6 eşzamanlı rezervasyonun 5'i kaydoluyordu).
+   - **Müsaitlik:** envanteri değiştiren her yol (`AvailabilityService::rebuild`) oda tipi satırlarını id sırasıyla `FOR UPDATE`
+     kilitler, kaynaktan yeniden sayar ve mutlak değer yazar; kapasite denetimi aynı kilit altındadır. Rezervasyon açma kilitlenme
+     döngüsünde 3 kez yeniden dener.
+   - **Fatura:** folyo satırı kilitlenir, bekleyen kayıtlar kilit altında yeniden okunur, kayıtlar `invoice_id IS NULL` koşuluyla
+     sahiplenilir; sayı tutmazsa ikinci istek "faturalanacak kayıt yok" alır.
+   - **Kasa:** vardiyaya para giren her kayıt (folyo ödemesi, cari tahsilat, döviz, devir, güvence depozitosu) ve kapanış vardiya
+     satırını kilitler; kayıt kilit altında vardiyanın hâlâ açık olduğunu doğrular. Kasiyer başına tek açık vardiya: kasiyer satırı
+     kilidi + `open_cashier_id` üretilmiş sütununda tekil dizin.
+   - **Giriş / gece kapanışı:** giriş rezervasyon satırını kilitleyip durumu yeniden okur; gece kapanışı otel başına önbellek kilidiyle
+     tek çalışır. Tekil dizin ihlali 500 yerine anlaşılır ileti verir.
 6. **Tekrar güvenliği (idempotency):** Dışarıdan gelen her kayıt (Simphony, RS ONE, kanal) `idempotency_key` ile; aynı istek iki kez işlenmez.
 7. **Denetim:** Her değişiklik `pms_audit_logs`'a kim, ne, eski değer, yeni değer, neden ile yazılır.
 8. **Anlık görüntü:** Fatura ve gece kapanışı raporu, o anki adları/oranları kopyalayarak saklar (QloApps'in `htl_booking_detail` yaklaşımı); sonradan ad değişse de geçmiş bozulmaz.

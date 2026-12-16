@@ -2,6 +2,17 @@
 
 ## Geliştirme
 
+- **Eşzamanlılık paketi** (testçi; docs/01 §1.4/5):
+  - **HATA-53:** son oda için eşzamanlı 6 rezervasyonun 5'i kaydoluyor, `pms_inventory_daily` eski kalıyordu. Müsaitlik hesabı oda
+    tipi kilidi altında kaynaktan yeniden sayar; MariaDB bağlantısı READ COMMITTED (Suite8 / Oracle gibi; `DB_ISOLATION_LEVEL`).
+    İlk numara serisi eşzamanlı açılışta yinelenen anahtar hatası vermez. (M.U)
+  - **HATA-64:** aynı folyoya eşzamanlı iki fatura isteği aynı kayıtlar için iki fatura kesiyordu. Folyo kilidi + kayıt sahiplenme. (M.U)
+  - **HATA-65:** kasa kapanışı toplamları hesaplanırken açık vardiyaya ödeme düşebiliyordu. Kapanış ve vardiyaya her para hareketi
+    vardiya satırını kilitler; kapanmış vardiyaya kayıt reddedilir. (M.U)
+  - **HATA-66:** bir kasiyerde iki açık vardiya açılabiliyordu. Kasiyer kilidi + veritabanında tekil açık vardiya (var olan çiftler
+    göçte birleştirilir). (M.U)
+  - **HATA-67:** eşzamanlı giriş / iki gece kapanışı tekil dizinden 500 veriyordu; artık anlaşılır ileti. MariaDB'de çok süreçli
+    yarış testleri (`ConcurrencyTest`). (M.U)
 - **HATA-59 (acil düzeltme):** profilde iki bağlantı ya da ilki bugün geçerli olmayan iki anlaşmalı fiyat varsa profil kartı ve
   özeti 500 veriyordu (`Collection::each` geri çağrısı `false` dönünce döngü duruyordu). Regresyon testi eklendi. (M.U)
 - **Parti 4 — profil ekleri** (docs/07 §7.3): profil kartında Tercihler, Bağlantılar (iki yönlü), Üyelikler, Anlaşmalı fiyatlar, Pazarlama
