@@ -21,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['property' => SetCurrentProperty::class, 'permission' => RequirePermission::class]);
-        $middleware->redirectGuestsTo('/giris');
+        $middleware->redirectGuestsTo('/login');
         $middleware->append(SecurityHeaders::class);
         $middleware->web(append: [EnsureActiveSession::class, SetLocale::class, RequirePasswordChange::class, NormalizeAmountInput::class]);
     })

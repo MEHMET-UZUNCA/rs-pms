@@ -20,14 +20,14 @@ const LEAK = /\b(pms|validation|letter|auth)\.[a-z_]+(\.[a-z0-9_]+)+\b/g;
   page.on('console', m => { if (m.type() === 'error') note('console', m.text().slice(0, 200)); });
   page.on('requestfailed', r => { if (!/favicon|arka-plan/.test(r.url())) note('requestfailed', r.url()); });
 
-  await page.goto(BASE + '/giris');
+  await page.goto(BASE + '/login');
   await page.fill('#login', process.env.PMS_USER || '');
   await page.fill('#password', process.env.PMS_PASS || '');
   await Promise.all([page.waitForNavigation(), page.press('#password', 'Enter')]);
-  if (new URL(page.url()).pathname === '/giris') { console.log('giriş yapılamadı'); process.exit(1); }
+  if (new URL(page.url()).pathname === '/login') { console.log('giriş yapılamadı'); process.exit(1); }
   await page.evaluate(async l => {
     const t = document.querySelector('input[name=_token]').value;
-    await fetch('/dil/' + l, { method: 'POST', headers: { 'X-CSRF-TOKEN': t } });
+    await fetch('/locale/' + l, { method: 'POST', headers: { 'X-CSRF-TOKEN': t } });
   }, LOCALE);
 
   const queue = ['/'], seen = new Set(['/']), perPattern = {};
@@ -51,7 +51,7 @@ const LEAK = /\b(pms|validation|letter|auth)\.[a-z_]+(\.[a-z0-9_]+)+\b/g;
     let res;
     try { res = await page.goto(BASE + cur, { waitUntil: 'networkidle', timeout: 30000 }); }
     catch (e) { note('goto', e.message.slice(0, 150)); continue; }
-    if (new URL(page.url()).pathname === '/giris') { note('logged-out', ''); break; }
+    if (new URL(page.url()).pathname === '/login') { note('logged-out', ''); break; }
     if (!res || res.status() !== 200) { note('http' + (res ? res.status() : '?'), ''); continue; }
     const r = await page.evaluate(() => {
       const de = document.documentElement;

@@ -42,9 +42,9 @@ class RoutingAndCheckoutTest extends DomainTestCase
     {
         $r = $this->guest();
         $hb = DB::table('pms_billing_instruction_codes')->where('code', 'HB')->value('id');   // 130, 110, 100
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/yonlendirme", ['billing_instruction_code_id' => $hb, 'target_type' => 'window', 'target_window' => 2])
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/routing", ['billing_instruction_code_id' => $hb, 'target_type' => 'window', 'target_window' => 2])
             ->assertSessionHas('status');
-        $this->actingAs($this->user)->get('/rezervasyon/'.$r->id)->assertOk()->assertSee('data-routing', false)->assertSee('Half Board (130, 110, 100)');
+        $this->actingAs($this->user)->get('/reservations/'.$r->id)->assertOk()->assertSee('data-routing', false)->assertSee('Half Board (130, 110, 100)');
 
         $w1 = Folio::where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
         $postings = app(PostingService::class);
@@ -54,7 +54,7 @@ class RoutingAndCheckoutTest extends DomainTestCase
         $this->assertSame(1, (int) Folio::find($tel->folio_id)->window);      // talimatta olmayan kod 1. pencerede kalır
 
         $rule = DB::table('pms_routing_rules')->where('source_reservation_id', $r->id)->value('id');
-        $this->actingAs($this->user)->delete("/rezervasyon/{$r->id}/yonlendirme/{$rule}")->assertSessionHas('status');
+        $this->actingAs($this->user)->delete("/reservations/{$r->id}/routing/{$rule}")->assertSessionHas('status');
         $this->assertSame(1, (int) Folio::find($postings->charge($w1, $this->tc('130'), 10)->folio_id)->window);
     }
 
@@ -65,9 +65,9 @@ class RoutingAndCheckoutTest extends DomainTestCase
         app(PostingService::class)->charge($w1, $this->tc('400'), 75);
         $balance = (float) $r->folios()->where('status', 'open')->sum('balance');
         $this->assertGreaterThan(0, $balance);
-        $this->actingAs($this->user)->get("/folyo/rezervasyon/{$r->id}")->assertOk()->assertSee('data-to-account', false);
+        $this->actingAs($this->user)->get("/folios/reservations/{$r->id}")->assertOk()->assertSee('data-to-account', false);
 
-        $this->actingAs($this->user)->post("/folyo/rezervasyon/{$r->id}/cikis", ['to_account' => 1])->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/folios/reservations/{$r->id}/check-out", ['to_account' => 1])->assertSessionHas('status');
         $r->refresh();
         $this->assertSame('checked_out', $r->status);
         $account = Folio::whereNull('reservation_id')->where('payee_profile_id', $r->profile_id)->latest('id')->firstOrFail();
@@ -78,7 +78,7 @@ class RoutingAndCheckoutTest extends DomainTestCase
         $other = $this->guest('1103');
         $w = Folio::where('reservation_id', $other->id)->where('window', 1)->firstOrFail();
         app(PostingService::class)->charge($w, $this->tc('400'), 10);
-        $this->actingAs($this->user)->post("/folyo/rezervasyon/{$other->id}/cikis", ['to_account' => 1])->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/folios/reservations/{$other->id}/check-out", ['to_account' => 1])->assertSessionHas('error');
     }
 
     public function test_zero_postings_hidden_unless_setting_on(): void
@@ -86,9 +86,9 @@ class RoutingAndCheckoutTest extends DomainTestCase
         $r = $this->guest();
         $w1 = Folio::where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
         app(PostingService::class)->charge($w1, $this->tc('400'), 0, 1, 'Zero call test');
-        $this->actingAs($this->user)->get("/folyo/rezervasyon/{$r->id}")->assertDontSee('Zero call test');
+        $this->actingAs($this->user)->get("/folios/reservations/{$r->id}")->assertDontSee('Zero call test');
         GlobalSettings::save($this->property, 'billing', ['show_zero_postings' => true], null);
-        $this->actingAs($this->user)->get("/folyo/rezervasyon/{$r->id}")->assertSee('Zero call test');
+        $this->actingAs($this->user)->get("/folios/reservations/{$r->id}")->assertSee('Zero call test');
     }
 
     public function test_arrangement_codes_inferred_and_room_status_mapping_editable(): void

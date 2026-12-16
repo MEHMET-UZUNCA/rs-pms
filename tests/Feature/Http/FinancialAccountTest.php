@@ -32,10 +32,10 @@ class FinancialAccountTest extends DomainTestCase
 
     public function test_new_pm_account_opens_today_with_fidelio_fields(): void
     {
-        $this->actingAs($this->user)->get('/hesaplar/yeni')->assertOk()
+        $this->actingAs($this->user)->get('/accounts/new')->assertOk()
             ->assertSee('New Financial Account')->assertSee('PM — PM Accounts')->assertSee('No Post');
 
-        $response = $this->actingAs($this->user)->post('/hesaplar', [
+        $response = $this->actingAs($this->user)->post('/accounts', [
             'folio_group_id' => $this->id('pms_folio_groups', 'PM'), 'valid_from' => 't', 'valid_until' => '+30',
             'name' => 'Casino hospitality', 'market_segment_id' => $this->id('pms_market_segments', 'COR'), 'credit_limit' => '99.999,00',
             'currency_code' => 'TRY', 'billing_info' => 'Monthly invoice', 'notes' => 'GM approval', 'no_post' => '0',
@@ -49,27 +49,27 @@ class FinancialAccountTest extends DomainTestCase
         $this->assertSame($this->user->id, (int) $fa->opened_by);
         $this->assertNull($fa->reservation_id);
 
-        $this->actingAs($this->user)->get('/rezervasyon?f=fa')->assertSee('Casino hospitality')->assertSee(route('accounts.create'), false);
+        $this->actingAs($this->user)->get('/reservations?f=fa')->assertSee('Casino hospitality')->assertSee(route('accounts.create'), false);
         $this->actingAs($this->user)->get(route('billing.account', $fa))->assertSee(route('accounts.edit', $fa), false);
     }
 
     public function test_future_account_is_expected_and_custom_number_is_unique(): void
     {
-        $this->actingAs($this->user)->post('/hesaplar', ['folio_number' => '9950', 'valid_from' => '+2', 'name' => 'Wedding group'])->assertSessionHasNoErrors();
+        $this->actingAs($this->user)->post('/accounts', ['folio_number' => '9950', 'valid_from' => '+2', 'name' => 'Wedding group'])->assertSessionHasNoErrors();
         $fa = Folio::where('folio_number', '9950')->firstOrFail();
         $this->assertSame('2026-12-03', $fa->valid_from->toDateString());
         $this->assertNull($fa->actual_from);                                         // beklenen hesap
 
-        $this->actingAs($this->user)->post('/hesaplar', ['folio_number' => '9950', 'name' => 'x'])->assertSessionHasErrors('folio_number');
-        $this->actingAs($this->user)->post('/hesaplar', ['valid_from' => '+5', 'valid_until' => '+1', 'name' => 'x'])->assertSessionHasErrors('valid_until');
-        $this->actingAs($this->user)->post('/hesaplar', ['valid_from' => 'abc', 'name' => 'x'])->assertSessionHasErrors('valid_from');
+        $this->actingAs($this->user)->post('/accounts', ['folio_number' => '9950', 'name' => 'x'])->assertSessionHasErrors('folio_number');
+        $this->actingAs($this->user)->post('/accounts', ['valid_from' => '+5', 'valid_until' => '+1', 'name' => 'x'])->assertSessionHasErrors('valid_until');
+        $this->actingAs($this->user)->post('/accounts', ['valid_from' => 'abc', 'name' => 'x'])->assertSessionHasErrors('valid_from');
     }
 
     public function test_edit_and_no_post_blocks_charges_but_not_payments(): void
     {
         $fa = Folio::where('folio_number', 'FA-DEMO-1')->firstOrFail();
-        $this->actingAs($this->user)->get("/hesaplar/{$fa->id}/duzenle")->assertOk()->assertSee('value="FA-DEMO-1"', false);
-        $this->actingAs($this->user)->put("/hesaplar/{$fa->id}", ['folio_number' => 'FA-DEMO-1', 'name' => 'Front office cash', 'no_post' => '1',
+        $this->actingAs($this->user)->get("/accounts/{$fa->id}/edit")->assertOk()->assertSee('value="FA-DEMO-1"', false);
+        $this->actingAs($this->user)->put("/accounts/{$fa->id}", ['folio_number' => 'FA-DEMO-1', 'name' => 'Front office cash', 'no_post' => '1',
             'valid_from' => $fa->valid_from->format('d.m.Y'), 'valid_until' => $fa->valid_until->format('d.m.Y')])->assertSessionHasNoErrors();
         $fa->refresh();
         $this->assertTrue($fa->no_post);
@@ -85,10 +85,10 @@ class FinancialAccountTest extends DomainTestCase
     public function test_reservation_folio_cannot_be_edited_here_and_permission_needed(): void
     {
         $guestFolio = Folio::whereNotNull('reservation_id')->firstOrFail();
-        $this->actingAs($this->user)->get("/hesaplar/{$guestFolio->id}/duzenle")->assertNotFound();
+        $this->actingAs($this->user)->get("/accounts/{$guestFolio->id}/edit")->assertNotFound();
 
         $clerk = User::create(['username' => 'FOA1', 'name' => 'Clerk', 'email' => 'c@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $clerk->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
-        $this->actingAs($clerk)->get('/hesaplar/yeni')->assertForbidden();
+        $this->actingAs($clerk)->get('/accounts/new')->assertForbidden();
     }
 }

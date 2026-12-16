@@ -53,10 +53,10 @@ class ReservationOptionsTest extends DomainTestCase
 
     public function test_options_screen_saves(): void
     {
-        $this->actingAs($this->user)->get('/ayarlar/rezervasyon-secenekleri')->assertOk()
+        $this->actingAs($this->user)->get('/settings/reservation-options')->assertOk()
             ->assertSee('Room Status after N/A if occupied')->assertSee('No Action')->assertSee('Meal Plan defaults');
 
-        $this->actingAs($this->user)->put('/ayarlar/rezervasyon-secenekleri', [
+        $this->actingAs($this->user)->put('/settings/reservation-options', [
             'check_in_time' => '15:00', 'check_out_time' => '11:00', 'day_use_check_in_time' => '10:00', 'day_use_check_out_time' => '18:00',
             'status_after_check_in' => 'none', 'status_after_check_out' => 'dirty', 'status_after_audit_occupied' => 'none', 'status_after_no_show' => 'none', 'dirty_room_check_in' => 'block',
             'queue_rooms' => '1', 'meal_plan' => '1', 'meals_first_day' => ['dinner' => '1'],
@@ -67,6 +67,6 @@ class ReservationOptionsTest extends DomainTestCase
         $this->assertSame(['breakfast' => false, 'lunch' => false, 'dinner' => true], $o['meals_first_day']);
         $this->assertFalse($o['meals_departure_day']['breakfast']);
 
-        $this->actingAs($this->user)->put('/ayarlar/rezervasyon-secenekleri', ['check_in_time' => '25:00'])->assertSessionHasErrors('check_in_time');
+        $this->actingAs($this->user)->put('/settings/reservation-options', ['check_in_time' => '25:00'])->assertSessionHasErrors('check_in_time');
     }
 }

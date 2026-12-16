@@ -35,7 +35,7 @@ class SecurityDepositCashierTest extends DomainTestCase
 
     private function url(string $kind, ?int $id = null): string
     {
-        return "/rezervasyon/{$this->res->id}/secenek/{$kind}".($id ? "/{$id}" : '');
+        return "/reservations/{$this->res->id}/options/{$kind}".($id ? "/{$id}" : '');
     }
 
     private function revenue(): int
@@ -65,8 +65,8 @@ class SecurityDepositCashierTest extends DomainTestCase
         // Kasa kapanışı: nakit kodunun EUR satırına girer; ekranda ve vardiya raporunda ayrı satır
         $totals = app(CashierService::class)->totals($shift)->firstWhere('currency_code', 'EUR');
         $this->assertSame([100.0, 4100.0], [$totals->system_amount, $totals->base_amount]);
-        $as->get('/kasa')->assertOk()->assertSee('data-deposit-move', false)->assertSee($in->document_no)->assertSee(__('pms.opt.deposits_cash').' EUR');
-        $as->get("/kasa/vardiya/{$shift->id}")->assertOk()->assertSee('data-deposit-total', false);
+        $as->get('/cashier')->assertOk()->assertSee('data-deposit-move', false)->assertSee($in->document_no)->assertSee(__('pms.opt.deposits_cash').' EUR');
+        $as->get("/cashier/shifts/{$shift->id}")->assertOk()->assertSee('data-deposit-total', false);
         $as->get(route('cashier.deposit.receipt', $in->id))->assertOk()->assertSee('data-deposit-receipt', false)->assertSee('100,00 EUR')->assertSee('4.100,00');
 
         // Kesinti: folyoya seçilen kodla (TL karşılığı), depozito azalır; kasaya girmez
@@ -122,8 +122,8 @@ class SecurityDepositCashierTest extends DomainTestCase
     {
         $admin = User::create(['username' => 'ADM', 'name' => 'ADM', 'email' => 'adm@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
-        $this->actingAs($admin)->get('/ayarlar/kodlar/amenities')->assertOk()->assertSee('name="price"', false)->assertSee('name="transaction_code_id"', false);
-        $this->actingAs($admin)->post('/ayarlar/kodlar/transport_types', ['code' => 'T11B', 'name' => 'Otobüs', 'transaction_code_id' => $this->revenue(), 'price' => '350,50', 'is_active' => 1])
+        $this->actingAs($admin)->get('/settings/codes/amenities')->assertOk()->assertSee('name="price"', false)->assertSee('name="transaction_code_id"', false);
+        $this->actingAs($admin)->post('/settings/codes/transport_types', ['code' => 'T11B', 'name' => 'Otobüs', 'transaction_code_id' => $this->revenue(), 'price' => '350,50', 'is_active' => 1])
             ->assertSessionHasNoErrors();
         $this->assertSame([350.5, $this->revenue()], [(float) DB::table('pms_transport_types')->where('code', 'T11B')->value('price'), (int) DB::table('pms_transport_types')->where('code', 'T11B')->value('transaction_code_id')]);
     }

@@ -132,6 +132,6 @@ class WebApiTest extends DomainTestCase
         $user = User::create(['username' => 'ON', 'name' => 'Ön', 'email' => 'on@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
         $this->withoutVite();
-        $this->actingAs($user)->get('/rezervasyon?f=web')->assertOk()->assertSee('Weber, Anna');
+        $this->actingAs($user)->get('/reservations?f=web')->assertOk()->assertSee('Weber, Anna');
     }
 }

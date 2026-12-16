@@ -31,15 +31,15 @@ class ScheduledTaskTest extends DomainTestCase
     public function test_fidelio_default_tasks_and_screen(): void
     {
         $this->assertSame(15, DB::table('pms_scheduled_tasks')->where('property_id', $this->property)->count());
-        $this->actingAs($this->user)->get('/ayarlar/zamanlanmis-gorevler')->assertOk()->assertSee('C4401-freerooms-0800')->assertSee('After night audit')->assertSee('data-scheduled-tasks', false);
-        $this->actingAs($this->user)->get('/ayarlar/zamanlanmis-gorevler/yeni')->assertOk()->assertSee('data-task-form', false);
+        $this->actingAs($this->user)->get('/settings/scheduled-tasks')->assertOk()->assertSee('C4401-freerooms-0800')->assertSee('After night audit')->assertSee('data-scheduled-tasks', false);
+        $this->actingAs($this->user)->get('/settings/scheduled-tasks/new')->assertOk()->assertSee('data-task-form', false);
     }
 
     public function test_daily_email_task_runs_on_time_and_moves_to_next_day(): void
     {
         Mail::fake();
         $this->travelTo(now('Asia/Nicosia')->setTime(7, 0));   // otel saati 07:00
-        $this->actingAs($this->user)->post('/ayarlar/zamanlanmis-gorevler', ['name' => 'Free rooms morning', 'report' => 'free_rooms', 'date_mode' => 'today',
+        $this->actingAs($this->user)->post('/settings/scheduled-tasks', ['name' => 'Free rooms morning', 'report' => 'free_rooms', 'date_mode' => 'today',
             'range_days' => 7, 'format' => 'both', 'destination' => 'email', 'recipients' => 'v8report@rockshotel.com, gm@rockshotel.com', 'file_name' => 'freerooms-{date}',
             'rhythm' => 'daily', 'run_time' => '08:00', 'is_active' => 1])->assertSessionHasNoErrors();
         $task = DB::table('pms_scheduled_tasks')->where('name', 'Free rooms morning')->first();
@@ -60,13 +60,13 @@ class ScheduledTaskTest extends DomainTestCase
     public function test_run_now_after_audit_file_and_download(): void
     {
         $task = DB::table('pms_scheduled_tasks')->where('name', 'P4707 Nationality statistic')->first();
-        $this->actingAs($this->user)->post("/ayarlar/zamanlanmis-gorevler/{$task->id}/calistir")->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/settings/scheduled-tasks/{$task->id}/run")->assertSessionHas('status');
         $run = DB::table('pms_scheduled_task_runs')->where('scheduled_task_id', $task->id)->first();
         $files = json_decode($run->files, true);
         $this->assertCount(2, $files);
         Storage::disk('local')->assertExists($files[0]);
-        $this->actingAs($this->user)->get("/ayarlar/zamanlanmis-gorevler?secili={$task->id}")->assertOk()->assertSee(basename($files[0]));
-        $this->actingAs($this->user)->get("/ayarlar/zamanlanmis-gorevler/{$task->id}/calisma/{$run->id}/0")->assertOk();
+        $this->actingAs($this->user)->get("/settings/scheduled-tasks?secili={$task->id}")->assertOk()->assertSee(basename($files[0]));
+        $this->actingAs($this->user)->get("/settings/scheduled-tasks/{$task->id}/runs/{$run->id}/0")->assertOk();
         $this->assertNull(DB::table('pms_scheduled_tasks')->where('id', $task->id)->value('next_run_at'));   // kapanıştan sonra: saat yok
 
         $count = app(ScheduledTaskService::class)->runAfterAudit($this->property, '2026-11-30');
@@ -86,7 +86,7 @@ class ScheduledTaskTest extends DomainTestCase
 
         $bad = ['name' => 'x', 'report' => 'manager', 'date_mode' => 'business_date', 'format' => 'excel',
             'destination' => 'email', 'recipients' => 'not-an-email', 'rhythm' => 'weekly', 'run_time' => '08:00'];
-        $this->actingAs($this->user)->post('/ayarlar/zamanlanmis-gorevler', $bad)->assertSessionHasErrors('weekdays');
-        $this->actingAs($this->user)->post('/ayarlar/zamanlanmis-gorevler', ['weekdays' => [1]] + $bad)->assertSessionHasErrors('recipients');
+        $this->actingAs($this->user)->post('/settings/scheduled-tasks', $bad)->assertSessionHasErrors('weekdays');
+        $this->actingAs($this->user)->post('/settings/scheduled-tasks', ['weekdays' => [1]] + $bad)->assertSessionHasErrors('recipients');
     }
 }

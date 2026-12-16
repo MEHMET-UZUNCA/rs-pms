@@ -76,7 +76,7 @@ class MultiboardScenarioTest extends DomainTestCase
 
     private function change(Reservation $r, string $from, string $to, ?string $board, bool $adjust = false)
     {
-        return $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/pansiyon", ['from' => $from, 'to' => $to, 'package_id' => $board ? $this->board($board) : '', 'adjust_rate' => $adjust ? 1 : 0]);
+        return $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => $from, 'to' => $to, 'package_id' => $board ? $this->board($board) : '', 'adjust_rate' => $adjust ? 1 : 0]);
     }
 
     /** 1. Her pansiyon kodu: gece pansiyonu ve giriş / ara / çıkış günü öğünleri (varsayılan: giriş akşam; çıkış kahvaltı + öğle). */
@@ -235,11 +235,11 @@ class MultiboardScenarioTest extends DomainTestCase
         $r = $this->stay('BB', '2026-12-10', '2026-12-12');
         $hka = User::create(['username' => 'HKA1', 'name' => 'Kat', 'email' => 'hka@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $hka->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'HKA')->value('id')]);
-        $this->actingAs($hka)->post("/rezervasyon/{$r->id}/pansiyon", ['from' => '2026-12-10', 'to' => '2026-12-11', 'package_id' => $this->board('FB')])->assertForbidden();
+        $this->actingAs($hka)->post("/reservations/{$r->id}/board", ['from' => '2026-12-10', 'to' => '2026-12-11', 'package_id' => $this->board('FB')])->assertForbidden();
         $this->assertSame(['BB', 'BB'], array_values($this->boards($r)));
         foreach (['tr', 'en'] as $locale) {
-            $this->actingAs($this->user)->withSession(['locale' => $locale])->get('/ogun-sayilari?bas=10.12.2026&gun=7')->assertOk();
-            $this->actingAs($this->user)->withSession(['locale' => $locale])->get("/rezervasyon/{$r->id}")->assertOk()->assertSee('data-meal-plan', false);
+            $this->actingAs($this->user)->withSession(['locale' => $locale])->get('/meal-counts?bas=10.12.2026&gun=7')->assertOk();
+            $this->actingAs($this->user)->withSession(['locale' => $locale])->get("/reservations/{$r->id}")->assertOk()->assertSee('data-meal-plan', false);
         }
     }
 
@@ -274,8 +274,8 @@ class MultiboardScenarioTest extends DomainTestCase
     public function test_day_names_follow_locale(): void
     {
         $r = $this->stay('BB', '2026-12-10', '2026-12-12');
-        $this->actingAs($this->user)->withSession(['locale' => 'tr'])->get("/rezervasyon/{$r->id}")->assertOk()->assertSee('10.12.2026 Per');
-        $this->actingAs($this->user)->withSession(['locale' => 'en'])->get("/rezervasyon/{$r->id}")->assertOk()->assertSee('10.12.2026 Thu');
-        $this->actingAs($this->user)->withSession(['locale' => 'tr'])->get('/ogun-sayilari?bas=10.12.2026&gun=2')->assertOk()->assertSee('10.12.2026 Per');
+        $this->actingAs($this->user)->withSession(['locale' => 'tr'])->get("/reservations/{$r->id}")->assertOk()->assertSee('10.12.2026 Per');
+        $this->actingAs($this->user)->withSession(['locale' => 'en'])->get("/reservations/{$r->id}")->assertOk()->assertSee('10.12.2026 Thu');
+        $this->actingAs($this->user)->withSession(['locale' => 'tr'])->get('/meal-counts?bas=10.12.2026&gun=2')->assertOk()->assertSee('10.12.2026 Per');
     }
 }

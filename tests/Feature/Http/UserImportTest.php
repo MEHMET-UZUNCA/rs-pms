@@ -66,18 +66,18 @@ class UserImportTest extends DomainTestCase
         $this->artisan('pms:import-users', ['file' => $this->input, '--output' => $this->output]);
         $password = $this->passwordOf('AYSE');
 
-        $this->post('/giris', ['login' => 'ayse', 'password' => $password])->assertRedirect('/');
-        $this->get('/rezervasyon')->assertRedirect('/sifre');
-        $this->get('/sifre')->assertOk()->assertSee('temporary password');
+        $this->post('/login', ['login' => 'ayse', 'password' => $password])->assertRedirect('/');
+        $this->get('/reservations')->assertRedirect('/password');
+        $this->get('/password')->assertOk()->assertSee('temporary password');
 
-        $this->put('/sifre', ['current_password' => $password, 'password' => 'kisa', 'password_confirmation' => 'kisa'])->assertSessionHasErrors('password');
-        $this->put('/sifre', ['current_password' => 'yanlis', 'password' => 'YeniSifre2026', 'password_confirmation' => 'YeniSifre2026'])->assertSessionHasErrors('current_password');
-        $this->put('/sifre', ['current_password' => $password, 'password' => 'YeniSifre2026', 'password_confirmation' => 'YeniSifre2026'])->assertRedirect('/');
+        $this->put('/password', ['current_password' => $password, 'password' => 'kisa', 'password_confirmation' => 'kisa'])->assertSessionHasErrors('password');
+        $this->put('/password', ['current_password' => 'yanlis', 'password' => 'YeniSifre2026', 'password_confirmation' => 'YeniSifre2026'])->assertSessionHasErrors('current_password');
+        $this->put('/password', ['current_password' => $password, 'password' => 'YeniSifre2026', 'password_confirmation' => 'YeniSifre2026'])->assertRedirect('/');
 
         $user = User::where('username', 'AYSE')->first();
         $this->assertFalse($user->must_change_password);
         $this->assertNotNull($user->password_changed_at);
-        $this->get('/rezervasyon')->assertOk();
+        $this->get('/reservations')->assertOk();
     }
 
     public function test_password_generator_avoids_confusing_characters(): void

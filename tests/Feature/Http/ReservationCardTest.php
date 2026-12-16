@@ -41,7 +41,7 @@ class ReservationCardTest extends DomainTestCase
 
     public function test_card_shows_ten_tabs_with_fidelio_shortcuts(): void
     {
-        $html = $this->actingAs($this->user)->get('/rezervasyon/yeni')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/reservations/new')->assertOk()->getContent();
         foreach (['Reservation', 'Inventory', 'Profiles', 'Packages', 'Rate Grid', 'Features', 'Credit Card', 'Fixed Charges', 'Notes', 'Meal Plan'] as $tab) {
             $this->assertStringContainsString($tab, $html);
         }
@@ -49,12 +49,12 @@ class ReservationCardTest extends DomainTestCase
             $this->assertStringContainsString('data-hotkey="ctrl+'.$key.'"', $html);
         }
         $this->assertStringContainsString('value="01.12.2026"', $html);   // yeni kartta geliş = iş günü
-        $this->actingAs($this->user)->get('/rezervasyon')->assertSee(route('reservations.create'), false)->assertSee('data-hotkey="ctrl+n alt+n"', false);
+        $this->actingAs($this->user)->get('/reservations')->assertSee(route('reservations.create'), false)->assertSee('data-hotkey="ctrl+n alt+n"', false);
     }
 
     public function test_new_reservation_with_new_guest_and_fidelio_dates(): void
     {
-        $this->actingAs($this->user)->post('/rezervasyon', $this->payload())->assertSessionHasNoErrors()->assertRedirect();
+        $this->actingAs($this->user)->post('/reservations', $this->payload())->assertSessionHasNoErrors()->assertRedirect();
 
         $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Kara'))->firstOrFail();
         $this->assertSame(['2026-12-04', '2026-12-07', 3, 2, 1], [$r->arrival_date->toDateString(), $r->departure_date->toDateString(), $r->nights, $r->adults, $r->children]);
@@ -65,18 +65,18 @@ class ReservationCardTest extends DomainTestCase
         $this->assertSame('credit_card', $r->guarantee_type);
         $this->assertSame('confirmed', $r->status);
 
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}")->assertOk()
+        $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()
             ->assertSee('Kara, Deniz')->assertSee('04.12.2026')->assertSee('4.500,00')->assertSee('Deniz manzaralı oda istiyor');
     }
 
     public function test_existing_profile_is_found_and_reused(): void
     {
-        $this->actingAs($this->user)->getJson('/rezervasyon/profiller?q=yıl')->assertOk()->assertJsonFragment(['display_name' => 'Yılmaz, Ahmet']);
-        $this->actingAs($this->user)->getJson('/rezervasyon/profiller?q=Örnek&tur=firma')->assertJsonFragment(['display_name' => 'Örnek Holding A.Ş.']);
+        $this->actingAs($this->user)->getJson('/reservations/profiles?q=yıl')->assertOk()->assertJsonFragment(['display_name' => 'Yılmaz, Ahmet']);
+        $this->actingAs($this->user)->getJson('/reservations/profiles?q=Örnek&tur=firma')->assertJsonFragment(['display_name' => 'Örnek Holding A.Ş.']);
 
         $profile = DB::table('pms_profiles')->where('display_name', 'Yılmaz, Ahmet')->value('id');
         $before = DB::table('pms_profiles')->count();
-        $this->actingAs($this->user)->post('/rezervasyon', $this->payload(['profile_id' => $profile, 'last_name' => '']))->assertSessionHasNoErrors();
+        $this->actingAs($this->user)->post('/reservations', $this->payload(['profile_id' => $profile, 'last_name' => '']))->assertSessionHasNoErrors();
         $this->assertSame($before, DB::table('pms_profiles')->count());
         $this->assertSame(2, Reservation::where('profile_id', $profile)->count());
     }
@@ -85,7 +85,7 @@ class ReservationCardTest extends DomainTestCase
     {
         $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // +2, 4 gece, ESU, oda yok
         $room = DB::table('pms_rooms')->where('number', '2509')->value('id');
-        $this->actingAs($this->user)->put("/rezervasyon/{$r->id}", $this->payload([
+        $this->actingAs($this->user)->put("/reservations/{$r->id}", $this->payload([
             'arrival_date' => $r->arrival_date->format('d.m.Y'), 'departure_date' => $r->arrival_date->addDays(5)->format('d.m.Y'),
             'room_type_id' => $r->room_type_id, 'room_id' => $room, 'adults' => 2, 'children' => 2, 'manual_amount' => '7000',
         ]))->assertSessionHasNoErrors();
@@ -98,7 +98,7 @@ class ReservationCardTest extends DomainTestCase
 
         // Dolu odaya atama kuralı servisten gelir
         $occupied = DB::table('pms_rooms')->where('number', '2410')->value('id');   // Müller içeride
-        $this->actingAs($this->user)->put("/rezervasyon/{$r->id}", $this->payload([
+        $this->actingAs($this->user)->put("/reservations/{$r->id}", $this->payload([
             'arrival_date' => $r->arrival_date->format('d.m.Y'), 'departure_date' => $r->departure_date->format('d.m.Y'), 'room_type_id' => $r->room_type_id, 'room_id' => $occupied,
         ]))->assertSessionHasErrors('reservation');
     }
@@ -107,11 +107,11 @@ class ReservationCardTest extends DomainTestCase
     {
         $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // +2, 4 gece
         $code = $this->id('pms_transaction_codes', '110');
-        $html = $this->actingAs($this->user)->get("/rezervasyon/{$r->id}")->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->getContent();
         $this->assertStringContainsString('New fixed charge', $html);
         $this->assertStringContainsString('No fixed charges.', $html);
 
-        $add = fn (array $o) => $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/sabit-ucret", array_merge([
+        $add = fn (array $o) => $this->actingAs($this->user)->post("/reservations/{$r->id}/fixed-charges", array_merge([
             'transaction_code_id' => $code, 'description' => 'Parking', 'quantity' => '1', 'amount' => '75,50', 'frequency' => 'daily',
             'date_from' => $r->arrival_date->format('d.m.Y'), 'date_to' => $r->departure_date->subDay()->format('d.m.Y'), 'folio_window' => '2',
         ], $o));
@@ -122,38 +122,38 @@ class ReservationCardTest extends DomainTestCase
 
         $fc = DB::table('pms_fixed_charges')->where('reservation_id', $r->id)->sole();
         $this->assertSame([75.5, 'daily', 2], [(float) $fc->amount, $fc->frequency, (int) $fc->folio_window]);
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}")->assertSee('Parking')->assertSee('75,50');
-        $this->actingAs($this->user)->delete("/rezervasyon/{$r->id}/sabit-ucret/{$fc->id}")->assertRedirect();
+        $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertSee('Parking')->assertSee('75,50');
+        $this->actingAs($this->user)->delete("/reservations/{$r->id}/fixed-charges/{$fc->id}")->assertRedirect();
         $this->assertSame(0, DB::table('pms_fixed_charges')->where('reservation_id', $r->id)->count());
 
         // Geliş / çıkış saati: çıkış saati seçenekteki saatten (12:00) sonraysa Late C/O
-        $this->actingAs($this->user)->put("/rezervasyon/{$r->id}", $this->payload([
+        $this->actingAs($this->user)->put("/reservations/{$r->id}", $this->payload([
             'arrival_date' => $r->arrival_date->format('d.m.Y'), 'departure_date' => $r->departure_date->format('d.m.Y'), 'room_type_id' => $r->room_type_id,
             'eta' => '16:30', 'etd' => '15:00',
         ]))->assertSessionHasNoErrors();
         $this->assertSame(['16:30', '15:00'], [substr((string) $r->fresh()->eta, 0, 5), substr((string) $r->fresh()->etd, 0, 5)]);
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}")->assertSee('Late C/O');
+        $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertSee('Late C/O');
     }
 
     public function test_validation_and_closed_reservations(): void
     {
-        $this->actingAs($this->user)->post('/rezervasyon', $this->payload(['last_name' => '', 'departure_date' => '-1']))
+        $this->actingAs($this->user)->post('/reservations', $this->payload(['last_name' => '', 'departure_date' => '-1']))
             ->assertSessionHasErrors(['last_name', 'departure_date']);
 
         $done = Reservation::where('status', 'checked_out')->firstOrFail();
-        $this->actingAs($this->user)->get("/rezervasyon/{$done->id}")->assertOk()->assertDontSee('data-hotkey="f10 ctrl+enter"', false);
+        $this->actingAs($this->user)->get("/reservations/{$done->id}")->assertOk()->assertDontSee('data-hotkey="f10 ctrl+enter"', false);
     }
 
     public function test_permission_and_turkish_card(): void
     {
         $this->user->update(['locale' => 'tr']);
-        $this->actingAs($this->user)->get('/rezervasyon/yeni')->assertSee('Gece fiyatları')->assertSee('Yemek planı')->assertSee('Yeni rezervasyon');
+        $this->actingAs($this->user)->get('/reservations/new')->assertSee('Gece fiyatları')->assertSee('Yemek planı')->assertSee('Yeni rezervasyon');
 
         $viewer = User::create(['username' => 'V', 'name' => 'V', 'email' => 'v@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         $role = DB::table('pms_roles')->insertGetId(['code' => 'viewer', 'name' => 'Görüntüleme']);
         DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', 'reservations.view')->value('id')]);
         DB::table('pms_user_properties')->insert(['user_id' => $viewer->id, 'property_id' => $this->property, 'role_id' => $role]);
-        $this->actingAs($viewer)->get('/rezervasyon')->assertOk()->assertDontSee(route('reservations.create'), false);
-        $this->actingAs($viewer)->get('/rezervasyon/yeni')->assertForbidden();
+        $this->actingAs($viewer)->get('/reservations')->assertOk()->assertDontSee(route('reservations.create'), false);
+        $this->actingAs($viewer)->get('/reservations/new')->assertForbidden();
     }
 }

@@ -69,27 +69,27 @@ class ExchangeRateTest extends DomainTestCase
         $this->artisan('pms:fetch-exchange-rates --file=/yok/kur.xml')->expectsOutputToContain('/yok/kur.xml')->assertFailed();
         Http::assertSentCount(1);
 
-        $this->actingAs($this->user)->get('/ayarlar/doviz-kurlari')->assertOk()
+        $this->actingAs($this->user)->get('/settings/exchange-rates')->assertOk()
             ->assertSee('Exchange Rates')->assertSee('USD')->assertSee('50,6441')->assertSee('48,1119')->assertSee('TCMB (Central Bank of Turkey)');
 
-        $this->actingAs($this->user)->put('/ayarlar/doviz-kurlari/kaynak', ['source' => 'kktcmb'])->assertSessionHas('status');
+        $this->actingAs($this->user)->put('/settings/exchange-rates/source', ['source' => 'kktcmb'])->assertSessionHas('status');
         $this->assertSame('kktcmb', ExchangeRateService::source($this->property));
         Http::fake(['mb.gov.ct.tr/*' => Http::response('', 503)]);
-        $this->actingAs($this->user)->post('/ayarlar/doviz-kurlari/cek')->assertSessionHas('error');
+        $this->actingAs($this->user)->post('/settings/exchange-rates/fetch')->assertSessionHas('error');
     }
 
     public function test_rule_and_manual_rate_from_screen(): void
     {
         app(ExchangeRateService::class)->fetch($this->property, $this->xml());
-        $this->actingAs($this->user)->get('/ayarlar/doviz-kurlari/GBP/duzenle')->assertOk()->assertSee('Hotel rate rule');
+        $this->actingAs($this->user)->get('/settings/exchange-rates/GBP/edit')->assertOk()->assertSee('Hotel rate rule');
 
-        $this->actingAs($this->user)->put('/ayarlar/doviz-kurlari/GBP', ['base' => 'forex_sell', 'rate_margin_pct' => '1', 'cash_margin_pct' => '-4', 'ratecode_margin_pct' => '0', 'is_auto' => '1'])
+        $this->actingAs($this->user)->put('/settings/exchange-rates/GBP', ['base' => 'forex_sell', 'rate_margin_pct' => '1', 'cash_margin_pct' => '-4', 'ratecode_margin_pct' => '0', 'is_auto' => '1'])
             ->assertRedirect()->assertSessionHasNoErrors();
         $gbp = app(ExchangeRateService::class)->current($this->property, 'GBP');
         $this->assertEqualsWithDelta(66.3018 * 1.01, (float) $gbp->posting_rate, 0.0001);   // kural değişince bugünün kuru yeniden hesaplanır
         $this->assertEqualsWithDelta(66.3018 * 0.96, (float) $gbp->cash_rate, 0.0001);
 
-        $this->actingAs($this->user)->put('/ayarlar/doviz-kurlari/GBP', ['base' => 'forex_sell', 'rate_margin_pct' => '1', 'cash_margin_pct' => '-4', 'ratecode_margin_pct' => '0', 'is_auto' => '0',
+        $this->actingAs($this->user)->put('/settings/exchange-rates/GBP', ['base' => 'forex_sell', 'rate_margin_pct' => '1', 'cash_margin_pct' => '-4', 'ratecode_margin_pct' => '0', 'is_auto' => '0',
             'posting_rate' => '67,00', 'cash_rate' => '64'])->assertSessionHasNoErrors();
         $gbp = app(ExchangeRateService::class)->current($this->property, 'GBP');
         $this->assertSame(['67.00000000', '64.00000000', 'manual'], [(string) $gbp->posting_rate, (string) $gbp->cash_rate, $gbp->source]);
@@ -97,6 +97,6 @@ class ExchangeRateTest extends DomainTestCase
         app(ExchangeRateService::class)->fetch($this->property, $this->xml());   // otomatik kapalı: elle kur korunur
         $this->assertSame('67.00000000', (string) app(ExchangeRateService::class)->current($this->property, 'GBP')->posting_rate);
 
-        $this->actingAs($this->user)->put('/ayarlar/doviz-kurlari/GBP', ['base' => 'x'])->assertSessionHasErrors('base');
+        $this->actingAs($this->user)->put('/settings/exchange-rates/GBP', ['base' => 'x'])->assertSessionHasErrors('base');
     }
 }

@@ -58,53 +58,53 @@ class CashMovementTest extends DomainTestCase
 
     public function test_currency_exchange_uses_cash_rate_fee_and_enters_cashier_closing(): void
     {
-        $this->actingAs($this->a)->get('/kasa')->assertOk()->assertSee('data-exchange-form', false)->assertSee('EUR 39,0000');
+        $this->actingAs($this->a)->get('/cashier')->assertOk()->assertSee('data-exchange-form', false)->assertSee('EUR 39,0000');
         $postings = DB::table('pms_postings')->count();
 
         // 100 EUR × Cash Rate 39 = 3.900; komisyon %1 = 39 → misafire 3.861 TL
-        $this->actingAs($this->a)->post('/kasa/doviz', ['currency' => 'EUR', 'foreign_amount' => '100'])->assertSessionHas('status')->assertSessionHas('receipt');
+        $this->actingAs($this->a)->post('/cashier/exchange', ['currency' => 'EUR', 'foreign_amount' => '100'])->assertSessionHas('status')->assertSessionHas('receipt');
         $x = DB::table('pms_currency_exchanges')->sole();
         $this->assertSame(['buy', 100.0, 39.0, 39.0, 3861.0, 'EX'.str_pad((string) $x->id, 6, '0', STR_PAD_LEFT)],
             [$x->direction, (float) $x->foreign_amount, (float) $x->exchange_rate, (float) $x->fee_amount, (float) $x->local_amount, $x->document_no]);
         $this->assertSame(['900 EUR' => 100.0, '900 TRY' => -3861.0], $this->drawer($this->a));
         $this->assertSame($postings, DB::table('pms_postings')->count());   // folyoya yazılmaz
 
-        $this->actingAs($this->a)->get("/kasa/doviz/{$x->id}/makbuz")->assertOk()->assertSee('3.861,00')->assertSee('39,0000');
+        $this->actingAs($this->a)->get("/cashier/exchange/{$x->id}/receipt")->assertOk()->assertSee('3.861,00')->assertSee('39,0000');
 
         // Döviz olarak "1.000" (bin) — tutar girişi tek kural
-        $this->actingAs($this->a)->post('/kasa/doviz', ['currency' => 'EUR', 'foreign_amount' => '1.000'])->assertSessionHas('status');
+        $this->actingAs($this->a)->post('/cashier/exchange', ['currency' => 'EUR', 'foreign_amount' => '1.000'])->assertSessionHas('status');
         $this->assertSame(1100.0, $this->drawer($this->a)['900 EUR']);
 
         // Kapanış: sayılan tutar girilmezse sistem tutarı; satırlar kapanış kaydına yazılır
         $shift = $this->shiftId($this->a);
-        $this->actingAs($this->a)->post('/kasa/kapat', ['counted' => [$this->cash().'|EUR' => '1100', $this->cash().'|TRY' => '-42470']])->assertRedirect("/kasa/vardiya/{$shift}");
+        $this->actingAs($this->a)->post('/cashier/close', ['counted' => [$this->cash().'|EUR' => '1100', $this->cash().'|TRY' => '-42470']])->assertRedirect("/cashier/shifts/{$shift}");
         $rows = DB::table('pms_cashier_shift_totals')->where('shift_id', $shift)->get()->keyBy('currency_code');
         $this->assertSame([1100.0, 0.0], [(float) $rows['EUR']->system_amount, (float) $rows['EUR']->difference]);
         $this->assertSame([-42471.0, 1.0], [(float) $rows['TRY']->system_amount, (float) $rows['TRY']->difference]);   // 3.861 + 38.610
-        $this->actingAs($this->a)->get("/kasa/vardiya/{$shift}")->assertOk()->assertSee('data-shift-movements', false);
+        $this->actingAs($this->a)->get("/cashier/shifts/{$shift}")->assertOk()->assertSee('data-shift-movements', false);
 
         // Kur yoksa ya da TL bozdurulamaz
-        $this->actingAs($this->a)->post('/kasa/doviz', ['currency' => 'GBP', 'foreign_amount' => '10'])->assertSessionHas('error');
-        $this->actingAs($this->a)->post('/kasa/doviz', ['currency' => 'TRY', 'foreign_amount' => '10'])->assertSessionHasErrors('currency');
+        $this->actingAs($this->a)->post('/cashier/exchange', ['currency' => 'GBP', 'foreign_amount' => '10'])->assertSessionHas('error');
+        $this->actingAs($this->a)->post('/cashier/exchange', ['currency' => 'TRY', 'foreign_amount' => '10'])->assertSessionHasErrors('currency');
         $this->assertSame(2, DB::table('pms_currency_exchanges')->count());
 
         // SORU-3: otel döviz satmaz — yön alanı yok sayılır, kayıt yine alış; ekranda satış seçeneği yok
-        $this->actingAs($this->a)->post('/kasa/doviz', ['currency' => 'EUR', 'foreign_amount' => '10', 'direction' => 'sell'])->assertSessionHas('status');
+        $this->actingAs($this->a)->post('/cashier/exchange', ['currency' => 'EUR', 'foreign_amount' => '10', 'direction' => 'sell'])->assertSessionHas('status');
         $this->assertSame(['buy'], DB::table('pms_currency_exchanges')->distinct()->pluck('direction')->all());
         $this->assertSame(10.0, $this->drawer($this->a)['900 EUR']);   // yeni vardiya: alış olarak +10
-        $this->actingAs($this->a)->get('/kasa')->assertDontSee('name="direction"', false);
+        $this->actingAs($this->a)->get('/cashier')->assertDontSee('name="direction"', false);
     }
 
     public function test_drop_float_and_transfer_between_cashiers(): void
     {
-        $this->actingAs($this->a)->post('/kasa/devir', ['kind' => 'float', 'currency' => 'TRY', 'amount' => '2.000'])->assertSessionHas('status');
-        $this->actingAs($this->a)->post('/kasa/devir', ['kind' => 'drop', 'currency' => 'TRY', 'amount' => '500'])->assertSessionHas('status');
+        $this->actingAs($this->a)->post('/cashier/transfers', ['kind' => 'float', 'currency' => 'TRY', 'amount' => '2.000'])->assertSessionHas('status');
+        $this->actingAs($this->a)->post('/cashier/transfers', ['kind' => 'drop', 'currency' => 'TRY', 'amount' => '500'])->assertSessionHas('status');
         $this->assertSame(['900 TRY' => 1500.0], $this->drawer($this->a));
 
         // B'nin açık vardiyası olmalı: önce o da kasasına avans alır
-        $this->actingAs($this->b)->post('/kasa/devir', ['kind' => 'float', 'currency' => 'TRY', 'amount' => '100'])->assertSessionHas('status');
-        $this->actingAs($this->a)->post('/kasa/devir', ['kind' => 'transfer', 'currency' => 'TRY', 'amount' => '300'])->assertSessionHasErrors('to_shift_id');
-        $this->actingAs($this->a)->post('/kasa/devir', ['kind' => 'transfer', 'currency' => 'TRY', 'amount' => '300', 'to_shift_id' => $this->shiftId($this->b), 'note' => 'Akşam'])
+        $this->actingAs($this->b)->post('/cashier/transfers', ['kind' => 'float', 'currency' => 'TRY', 'amount' => '100'])->assertSessionHas('status');
+        $this->actingAs($this->a)->post('/cashier/transfers', ['kind' => 'transfer', 'currency' => 'TRY', 'amount' => '300'])->assertSessionHasErrors('to_shift_id');
+        $this->actingAs($this->a)->post('/cashier/transfers', ['kind' => 'transfer', 'currency' => 'TRY', 'amount' => '300', 'to_shift_id' => $this->shiftId($this->b), 'note' => 'Akşam'])
             ->assertSessionHas('status');
         $t = DB::table('pms_cash_transfers')->where('kind', 'transfer')->sole();
         $this->assertSame('requested', $t->status);
@@ -112,18 +112,18 @@ class CashMovementTest extends DomainTestCase
         $this->assertSame(100.0, $this->drawer($this->b)['900 TRY']);    // alıcıya teslimde girer
 
         // A teslim alamaz; B teslim alır
-        $this->actingAs($this->a)->post("/kasa/devir/{$t->id}/teslim")->assertSessionHas('error');
-        $this->actingAs($this->b)->get('/kasa')->assertSee('data-incoming-transfers', false);
-        $this->actingAs($this->b)->post("/kasa/devir/{$t->id}/teslim")->assertSessionHas('status');
+        $this->actingAs($this->a)->post("/cashier/transfers/{$t->id}/receive")->assertSessionHas('error');
+        $this->actingAs($this->b)->get('/cashier')->assertSee('data-incoming-transfers', false);
+        $this->actingAs($this->b)->post("/cashier/transfers/{$t->id}/receive")->assertSessionHas('status');
         $this->assertSame(400.0, $this->drawer($this->b)['900 TRY']);
         // Teslim alınmış devir iptal edilemez
-        $this->actingAs($this->a)->post("/kasa/devir/{$t->id}/iptal")->assertSessionHas('error');
+        $this->actingAs($this->a)->post("/cashier/transfers/{$t->id}/cancel")->assertSessionHas('error');
 
         // Teslim alınmamış devir iptal edilir, para geri döner
-        $this->actingAs($this->a)->post('/kasa/devir', ['kind' => 'transfer', 'currency' => 'TRY', 'amount' => '200', 'to_shift_id' => $this->shiftId($this->b)]);
+        $this->actingAs($this->a)->post('/cashier/transfers', ['kind' => 'transfer', 'currency' => 'TRY', 'amount' => '200', 'to_shift_id' => $this->shiftId($this->b)]);
         $this->assertSame(1000.0, $this->drawer($this->a)['900 TRY']);
         $second = (int) DB::table('pms_cash_transfers')->where('kind', 'transfer')->max('id');
-        $this->actingAs($this->a)->post("/kasa/devir/{$second}/iptal")->assertSessionHas('status');
+        $this->actingAs($this->a)->post("/cashier/transfers/{$second}/cancel")->assertSessionHas('status');
         $this->assertSame(1200.0, $this->drawer($this->a)['900 TRY']);
         $this->assertSame(400.0, $this->drawer($this->b)['900 TRY']);
     }
@@ -133,11 +133,11 @@ class CashMovementTest extends DomainTestCase
         $hk = $this->user('KAT1', 'HKA');
         DB::table('pms_role_permissions')->insertOrIgnore(['role_id' => DB::table('pms_roles')->where('code', 'HKA')->value('id'),
             'permission_id' => DB::table('pms_permissions')->where('code', 'cashiering.post')->value('id')]);
-        $this->actingAs($hk)->get('/kasa')->assertOk()->assertDontSee('data-cash-movements', false);
-        $this->actingAs($hk)->post('/kasa/doviz', ['currency' => 'EUR', 'foreign_amount' => '10'])->assertForbidden();
-        $this->actingAs($hk)->post('/kasa/devir', ['kind' => 'drop', 'currency' => 'TRY', 'amount' => '10'])->assertForbidden();
+        $this->actingAs($hk)->get('/cashier')->assertOk()->assertDontSee('data-cash-movements', false);
+        $this->actingAs($hk)->post('/cashier/exchange', ['currency' => 'EUR', 'foreign_amount' => '10'])->assertForbidden();
+        $this->actingAs($hk)->post('/cashier/transfers', ['kind' => 'drop', 'currency' => 'TRY', 'amount' => '10'])->assertForbidden();
 
-        $this->actingAs($this->a)->withSession(['locale' => 'tr'])->get('/kasa')->assertOk()->assertSee('Döviz bozdurma')->assertSee('Kasa devri / para çekme');
-        $this->actingAs($this->a)->withSession(['locale' => 'en'])->get('/kasa')->assertOk()->assertSee('Currency exchange')->assertSee('Cash transfer / drop');
+        $this->actingAs($this->a)->withSession(['locale' => 'tr'])->get('/cashier')->assertOk()->assertSee('Döviz bozdurma')->assertSee('Kasa devri / para çekme');
+        $this->actingAs($this->a)->withSession(['locale' => 'en'])->get('/cashier')->assertOk()->assertSee('Currency exchange')->assertSee('Cash transfer / drop');
     }
 }

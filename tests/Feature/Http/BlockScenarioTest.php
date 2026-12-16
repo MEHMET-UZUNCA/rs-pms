@@ -51,16 +51,16 @@ class BlockScenarioTest extends DomainTestCase
             'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'), 'source_code_id' => $this->id('pms_source_codes', 'DIR'),
             'rooms' => [$this->id('pms_room_types', 'YMF') => 4, $this->id('pms_room_types', 'ESU') => 2],
         ], $override);
-        $this->actingAs($this->user)->post('/bloklar', $payload)->assertSessionHasNoErrors();
+        $this->actingAs($this->user)->post('/blocks', $payload)->assertSessionHasNoErrors();
         $block = Block::where('code', 'QAB')->firstOrFail();
-        $this->actingAs($this->user)->put("/bloklar/{$block->id}", ['block_status' => 'DEF'] + $payload)->assertSessionHasNoErrors();
+        $this->actingAs($this->user)->put("/blocks/{$block->id}", ['block_status' => 'DEF'] + $payload)->assertSessionHasNoErrors();
 
         return $block->fresh();
     }
 
     private function pick(Block $block, int $count, int $nights = 3, int $from = 0): void
     {
-        $this->actingAs($this->user)->post("/bloklar/{$block->id}/rezervasyonlar", ['room_type_id' => $this->id('pms_room_types', 'YMF'), 'count' => $count, 'adults' => 2,
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/reservations", ['room_type_id' => $this->id('pms_room_types', 'YMF'), 'count' => $count, 'adults' => 2,
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'arrival_date' => $this->bd->copy()->addDays($from)->format('d.m.Y'), 'departure_date' => $this->bd->copy()->addDays($nights)->format('d.m.Y')]);
         $this->assertNull(session('error'), (string) session('error'));
     }
@@ -151,7 +151,7 @@ class BlockScenarioTest extends DomainTestCase
             'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(3)->format('d.m.Y'),
             'rate_code_id' => $block->rate_code_id, 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id,
             'rooms' => [$this->id('pms_room_types', 'YMF') => 4, $this->id('pms_room_types', 'ESU') => 2]];
-        $resp = $this->actingAs($this->user)->put("/bloklar/{$block->id}", $payload);
+        $resp = $this->actingAs($this->user)->put("/blocks/{$block->id}", $payload);
         $status = $block->fresh()->status;
         $active = Reservation::where('block_id', $block->id)->whereIn('status', ['confirmed', 'tentative'])->count();
         $resp->assertSessionHas('error', 'The block has 2 open reservations; cancel them or move them out of the block first.');
@@ -163,7 +163,7 @@ class BlockScenarioTest extends DomainTestCase
     {
         $block = $this->block(3, ['cutoff_date' => $this->bd->copy()->addDay()->format('d.m.Y')]);
         $this->assertSame($this->bd->copy()->addDay()->toDateString(), $block->cutoff_date->toDateString());
-        $this->actingAs($this->user)->get("/bloklar/{$block->id}/duzenle")->assertOk()->assertSee($this->bd->copy()->addDay()->format('d.m.Y'));
+        $this->actingAs($this->user)->get("/blocks/{$block->id}/edit")->assertOk()->assertSee($this->bd->copy()->addDay()->format('d.m.Y'));
         $this->pick($block, 2);
         $r = Reservation::where('block_id', $block->id)->orderBy('id')->firstOrFail();
         app(ReservationService::class)->noShow($r, $this->user->id);
@@ -177,7 +177,7 @@ class BlockScenarioTest extends DomainTestCase
     {
         $block = $this->block();
         $this->pick($block, 3);
-        $this->actingAs($this->user)->post("/bloklar/{$block->id}/rezervasyonlar", ['room_type_id' => $this->id('pms_room_types', 'YMF'), 'count' => 2, 'adults' => 2,
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/reservations", ['room_type_id' => $this->id('pms_room_types', 'YMF'), 'count' => 2, 'adults' => 2,
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'arrival_date' => $this->bd->format('d.m.Y'), 'departure_date' => $this->bd->copy()->addDays(3)->format('d.m.Y')]);
         $this->assertSame('Not enough rooms of this type left in the block (left: 1).', session('error'));
         $this->assertSame(3, Reservation::where('block_id', $block->id)->count());

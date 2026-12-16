@@ -42,47 +42,47 @@ class ReservationNavigatorTest extends DomainTestCase
 
     public function test_default_filter_is_in_house_and_quick_filters_work(): void
     {
-        $this->actingAs($this->user)->get('/rezervasyon')->assertOk()
+        $this->actingAs($this->user)->get('/reservations')->assertOk()
             ->assertSee('Yılmaz, Ahmet')->assertSee('Cohen, David')->assertDontSee('Öztürk, Zeynep')->assertSee('01.12.2026')
             ->assertSee('data-hotkey="alt+1"', false)->assertSee('data-hotkey="alt+0"', false);
 
-        $this->actingAs($this->user)->get('/rezervasyon?f=gelecek')->assertSee('Öztürk, Zeynep')->assertSee('Levi, Noa')->assertDontSee('Yılmaz, Ahmet');
-        $this->actingAs($this->user)->get('/rezervasyon?f=gidecek')->assertSee('Smith, John')->assertDontSee('Müller, Thomas');   // 2 gece, bugün çıkıyor
-        $this->actingAs($this->user)->get('/rezervasyon?f=cikmis')->assertSee('Kaya, Mehmet')->assertSee('Brown, Emma')->assertDontSee('Smith, John');
-        $this->actingAs($this->user)->get('/rezervasyon?f=ileri')->assertSee('Şahin, Elif')->assertDontSee('Öztürk, Zeynep')->assertDontSee('Aydın, Burak');
-        $this->actingAs($this->user)->get('/rezervasyon?f=fa')->assertSee('Ön büro kasa hesabı')->assertDontSee('Örnek Holding toplantısı');
-        $this->actingAs($this->user)->get('/rezervasyon?f=fa-ileri')->assertSee('Örnek Holding toplantısı');
+        $this->actingAs($this->user)->get('/reservations?f=gelecek')->assertSee('Öztürk, Zeynep')->assertSee('Levi, Noa')->assertDontSee('Yılmaz, Ahmet');
+        $this->actingAs($this->user)->get('/reservations?f=gidecek')->assertSee('Smith, John')->assertDontSee('Müller, Thomas');   // 2 gece, bugün çıkıyor
+        $this->actingAs($this->user)->get('/reservations?f=cikmis')->assertSee('Kaya, Mehmet')->assertSee('Brown, Emma')->assertDontSee('Smith, John');
+        $this->actingAs($this->user)->get('/reservations?f=ileri')->assertSee('Şahin, Elif')->assertDontSee('Öztürk, Zeynep')->assertDontSee('Aydın, Burak');
+        $this->actingAs($this->user)->get('/reservations?f=fa')->assertSee('Ön büro kasa hesabı')->assertDontSee('Örnek Holding toplantısı');
+        $this->actingAs($this->user)->get('/reservations?f=fa-ileri')->assertSee('Örnek Holding toplantısı');
     }
 
     public function test_query_fields_search_all_statuses(): void
     {
-        $this->actingAs($this->user)->get('/rezervasyon?ad=ayd')->assertSee('Aydın, Burak')->assertSee('Cancelled');
-        $this->actingAs($this->user)->get('/rezervasyon?oda=1104')->assertSee('Ivanova, Elena')->assertDontSee('Yılmaz, Ahmet');
-        $this->actingAs($this->user)->get('/rezervasyon?firma=holding')->assertSee('Smith, John')->assertSee('Wilson, James')->assertDontSee('Ivanova');
-        $this->actingAs($this->user)->get('/rezervasyon?gelis=%2B5')->assertSee('Schmidt, Anna')->assertSee('06.12.2026')->assertDontSee('Şahin, Elif');
+        $this->actingAs($this->user)->get('/reservations?ad=ayd')->assertSee('Aydın, Burak')->assertSee('Cancelled');
+        $this->actingAs($this->user)->get('/reservations?oda=1104')->assertSee('Ivanova, Elena')->assertDontSee('Yılmaz, Ahmet');
+        $this->actingAs($this->user)->get('/reservations?firma=holding')->assertSee('Smith, John')->assertSee('Wilson, James')->assertDontSee('Ivanova');
+        $this->actingAs($this->user)->get('/reservations?gelis=%2B5')->assertSee('Schmidt, Anna')->assertSee('06.12.2026')->assertDontSee('Şahin, Elif');
         $no = $this->res('Petrov')->confirmation_number;
-        $this->actingAs($this->user)->get('/rezervasyon?no='.$no)->assertSee('Petrov, Sergei')->assertDontSee('Öztürk');
+        $this->actingAs($this->user)->get('/reservations?no='.$no)->assertSee('Petrov, Sergei')->assertDontSee('Öztürk');
     }
 
     public function test_summary_panel_shows_folio_profiles_and_contact(): void
     {
         $smith = $this->res('Smith');
-        $this->actingAs($this->user)->get("/rezervasyon/{$smith->id}/ozet")->assertOk()
+        $this->actingAs($this->user)->get("/reservations/{$smith->id}/summary")->assertOk()
             ->assertSee('john.smith@example.com')->assertSee('Örnek Holding A.Ş.')->assertSee('window 1')->assertSee('1103');
 
         $fa = DB::table('pms_folios')->where('folio_number', 'FA-DEMO-1')->value('id');
-        $this->actingAs($this->user)->get("/rezervasyon/hesap/{$fa}/ozet")->assertOk()->assertSee('Otopark (örnek)')->assertSee('300,00');
+        $this->actingAs($this->user)->get("/reservations/account/{$fa}/summary")->assertOk()->assertSee('Otopark (örnek)')->assertSee('300,00');
     }
 
     public function test_check_in_from_navigator(): void
     {
         $oz = $this->res('Öztürk');   // bugün geliyor, oda 104 atanmış
-        $this->actingAs($this->user)->get('/rezervasyon?f=gelecek')->assertSee(route('reservations.check-in', $oz), false);
-        $this->actingAs($this->user)->post("/rezervasyon/{$oz->id}/giris")->assertSessionHas('status');
+        $this->actingAs($this->user)->get('/reservations?f=gelecek')->assertSee(route('reservations.check-in', $oz), false);
+        $this->actingAs($this->user)->post("/reservations/{$oz->id}/check-in")->assertSessionHas('status');
         $this->assertSame('in_house', $oz->fresh()->status);
 
         $petrov = $this->res('Petrov');   // oda atanmamış
-        $this->actingAs($this->user)->post("/rezervasyon/{$petrov->id}/giris")->assertSessionHas('error', 'Assign a room before check-in.');
+        $this->actingAs($this->user)->post("/reservations/{$petrov->id}/check-in")->assertSessionHas('error', 'Assign a room before check-in.');
     }
 
     public function test_permissions(): void
@@ -90,7 +90,7 @@ class ReservationNavigatorTest extends DomainTestCase
         $clerk = User::create(['username' => 'X', 'name' => 'X', 'email' => 'x@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $clerk->id, 'property_id' => $this->property,
             'role_id' => DB::table('pms_roles')->insertGetId(['code' => 'none', 'name' => 'Yetkisiz'])]);
-        $this->actingAs($clerk)->get('/rezervasyon')->assertForbidden();
+        $this->actingAs($clerk)->get('/reservations')->assertForbidden();
     }
 
     public function test_fidelio_date_input(): void
@@ -110,14 +110,14 @@ class ReservationNavigatorTest extends DomainTestCase
     {
         $res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // +2, gelecek
         $inHouse = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();
-        $html = $this->actingAs($this->user)->get('/rezervasyon?f=ileri')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/reservations?f=ileri')->assertOk()->getContent();
         $this->assertStringContainsString('id="cancel-dialog"', $html);
         $this->assertStringContainsString('data-url-cancel="'.route('reservations.cancel', $res).'"', $html);
-        $this->assertStringNotContainsString('data-url-cancel="'.route('reservations.cancel', $inHouse).'"', $this->actingAs($this->user)->get('/rezervasyon?f=iceride')->getContent());
+        $this->assertStringNotContainsString('data-url-cancel="'.route('reservations.cancel', $inHouse).'"', $this->actingAs($this->user)->get('/reservations?f=iceride')->getContent());
 
-        $this->actingAs($this->user)->post("/rezervasyon/{$res->id}/iptal", [])->assertSessionHasErrors('reason_code_id');
+        $this->actingAs($this->user)->post("/reservations/{$res->id}/cancel", [])->assertSessionHasErrors('reason_code_id');
         $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
-        $this->actingAs($this->user)->post("/rezervasyon/{$res->id}/iptal", ['reason_code_id' => $reason])->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/reservations/{$res->id}/cancel", ['reason_code_id' => $reason])->assertSessionHas('status');
         $res->refresh();
         $this->assertSame(['cancelled', (int) $reason], [$res->status, (int) $res->cancel_reason_code_id]);
         $this->assertNotNull($res->cancellation_number);
@@ -125,7 +125,7 @@ class ReservationNavigatorTest extends DomainTestCase
         $this->assertSame('cancelled', DB::table('pms_reservation_status_logs')->where('reservation_id', $res->id)->orderByDesc('id')->value('to_status'));
 
         // İçerideki rezervasyon iptal edilemez
-        $this->actingAs($this->user)->post("/rezervasyon/{$inHouse->id}/iptal", ['reason_code_id' => $reason])->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/reservations/{$inHouse->id}/cancel", ['reason_code_id' => $reason])->assertSessionHas('error');
         $this->assertSame('in_house', $inHouse->fresh()->status);
     }
 
@@ -133,34 +133,34 @@ class ReservationNavigatorTest extends DomainTestCase
     {
         $res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();
         $res->update(['status' => 'tentative']);
-        $this->actingAs($this->user)->get('/rezervasyon?f=bekleyen')->assertOk()->assertSee('Arslan, Can')->assertSee('Tentative');
+        $this->actingAs($this->user)->get('/reservations?f=bekleyen')->assertOk()->assertSee('Arslan, Can')->assertSee('Tentative');
         $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
-        $this->actingAs($this->user)->post("/rezervasyon/{$res->id}/iptal", ['reason_code_id' => $reason]);
-        $this->actingAs($this->user)->get('/rezervasyon?f=iptal')->assertSee('Arslan, Can');
-        $this->actingAs($this->user)->get('/rezervasyon?f=bekleyen')->assertDontSee('Arslan, Can');
-        $this->actingAs($this->user)->get('/rezervasyon?f=noshow')->assertOk();
-        $this->actingAs($this->user)->get('/rezervasyon?f=gidecek')->assertSee('data-url-checkout=', false);
+        $this->actingAs($this->user)->post("/reservations/{$res->id}/cancel", ['reason_code_id' => $reason]);
+        $this->actingAs($this->user)->get('/reservations?f=iptal')->assertSee('Arslan, Can');
+        $this->actingAs($this->user)->get('/reservations?f=bekleyen')->assertDontSee('Arslan, Can');
+        $this->actingAs($this->user)->get('/reservations?f=noshow')->assertOk();
+        $this->actingAs($this->user)->get('/reservations?f=gidecek')->assertSee('data-url-checkout=', false);
     }
 
     public function test_user_column_and_panel_preferences(): void
     {
-        $html = $this->actingAs($this->user)->get('/rezervasyon')->getContent();
+        $html = $this->actingAs($this->user)->get('/reservations')->getContent();
         $this->assertStringContainsString('id="columns-dialog"', $html);
         $this->assertStringNotContainsString('<th >Rate Code</th>', $html);
         preg_match('/<thead><tr>(.*?)<\/tr><\/thead>/s', explode('id="res-grid"', $html)[1], $m);
         $this->assertSame(['Room', 'Guest', 'Arrival', 'Departure', 'Room Type', 'Pax', 'Company / Agent', 'Status', 'Balance', 'Conf. No.'], array_map('trim', array_map('strip_tags', explode('</th>', trim(str_replace('</th>', '</th>', $m[1])), -1))));
 
-        $this->actingAs($this->user)->post('/rezervasyon/tercihler', ['cols' => ['guest', 'room', 'rate_code', 'balance'], 'panel' => 'none'])->assertSessionHas('status');
-        $html = $this->actingAs($this->user)->get('/rezervasyon')->getContent();
+        $this->actingAs($this->user)->post('/reservations/preferences', ['cols' => ['guest', 'room', 'rate_code', 'balance'], 'panel' => 'none'])->assertSessionHas('status');
+        $html = $this->actingAs($this->user)->get('/reservations')->getContent();
         preg_match('/<thead><tr>(.*?)<\/tr><\/thead>/s', explode('id="res-grid"', $html)[1], $m);
         $this->assertSame(['Guest', 'Room', 'Rate Code', 'Balance'], array_map('trim', array_map('strip_tags', explode('</th>', $m[1], -1))));
         $this->assertMatchesRegularExpression('/id="res-detail"[^>]*hidden/', $html);
 
         // Başka kullanıcı etkilenmez; varsayılana dönülür
-        $this->actingAs($this->user)->post('/rezervasyon/tercihler', ['reset' => '1']);
-        preg_match('/<thead><tr>(.*?)<\/tr><\/thead>/s', explode('id="res-grid"', $this->actingAs($this->user)->get('/rezervasyon')->getContent())[1], $m);
+        $this->actingAs($this->user)->post('/reservations/preferences', ['reset' => '1']);
+        preg_match('/<thead><tr>(.*?)<\/tr><\/thead>/s', explode('id="res-grid"', $this->actingAs($this->user)->get('/reservations')->getContent())[1], $m);
         $this->assertCount(10, explode('</th>', $m[1], -1));
-        $this->actingAs($this->user)->post('/rezervasyon/tercihler', ['cols' => ['nope']])->assertSessionHasErrors('cols.0');
+        $this->actingAs($this->user)->post('/reservations/preferences', ['cols' => ['nope']])->assertSessionHasErrors('cols.0');
     }
 
     public function test_reinstate_and_undo_check_in(): void
@@ -168,34 +168,34 @@ class ReservationNavigatorTest extends DomainTestCase
         $res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // +2, gelecek
         $nights = $res->nightRows()->count();
         $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
-        $this->actingAs($this->user)->post("/rezervasyon/{$res->id}/iptal", ['reason_code_id' => $reason])->assertSessionHas('status');
-        $this->assertStringContainsString('data-url-reinstate="'.route('reservations.reinstate', $res).'"', $this->actingAs($this->user)->get('/rezervasyon?f=iptal')->getContent());
+        $this->actingAs($this->user)->post("/reservations/{$res->id}/cancel", ['reason_code_id' => $reason])->assertSessionHas('status');
+        $this->assertStringContainsString('data-url-reinstate="'.route('reservations.reinstate', $res).'"', $this->actingAs($this->user)->get('/reservations?f=iptal')->getContent());
 
-        $this->actingAs($this->user)->post("/rezervasyon/{$res->id}/geri-al")->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/reservations/{$res->id}/reinstate")->assertSessionHas('status');
         $res->refresh();
         $this->assertSame(['confirmed', null, $nights], [$res->status, $res->cancelled_at, $res->nightRows()->where('status', 'expected')->count()]);
         $this->assertSame(['cancelled', 'confirmed'], DB::table('pms_reservation_status_logs')->where('reservation_id', $res->id)->orderByDesc('id')->limit(2)->pluck('to_status')->reverse()->values()->all());
-        $this->actingAs($this->user)->post("/rezervasyon/{$res->id}/geri-al")->assertSessionHas('error');   // zaten kesin
+        $this->actingAs($this->user)->post("/reservations/{$res->id}/reinstate")->assertSessionHas('error');   // zaten kesin
 
         // Undo check-in: bugün giriş yapan, folyosunda kayıt yok
         $ozturk = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Öztürk'))->firstOrFail();   // bugün gelecek, oda 1108
-        $this->actingAs($this->user)->post("/rezervasyon/{$ozturk->id}/giris")->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/reservations/{$ozturk->id}/check-in")->assertSessionHas('status');
         $this->assertSame('in_house', $ozturk->fresh()->status);
-        $this->assertStringContainsString('data-url-undo="', $this->actingAs($this->user)->get('/rezervasyon?f=iceride')->getContent());
-        $this->actingAs($this->user)->post("/rezervasyon/{$ozturk->id}/giris-geri-al")->assertSessionHas('status');
+        $this->assertStringContainsString('data-url-undo="', $this->actingAs($this->user)->get('/reservations?f=iceride')->getContent());
+        $this->actingAs($this->user)->post("/reservations/{$ozturk->id}/undo-check-in")->assertSessionHas('status');
         $ozturk->refresh();
         $this->assertSame(['confirmed', null], [$ozturk->status, $ozturk->check_in_business_date]);
         $this->assertSame('vacant', DB::table('pms_rooms')->where('id', $ozturk->room_id)->value('fo_status'));
 
         // Kayıt atılmışsa geri alınamaz
         $yilmaz = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();
-        $this->actingAs($this->user)->post("/rezervasyon/{$yilmaz->id}/giris-geri-al")->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/reservations/{$yilmaz->id}/undo-check-in")->assertSessionHas('error');
     }
 
     public function test_grouping_by_room_type_with_subtotals_is_remembered(): void
     {
         $inHouse = Reservation::where('status', 'in_house')->with('roomType')->get();
-        $html = $this->actingAs($this->user)->get('/rezervasyon?f=iceride&grup=room_type')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/reservations?f=iceride&grup=room_type')->assertOk()->getContent();
         $types = $inHouse->groupBy(fn ($r) => $r->roomType->code);
         $this->assertSame($types->count(), substr_count($html, 'data-group-row'));
         foreach ($types as $code => $list) {
@@ -205,7 +205,7 @@ class ReservationNavigatorTest extends DomainTestCase
         }
         // Tercih saklanır: süzgeç değişince de gruplu; "none" kapatır
         $this->assertSame('room_type', UserPreferences::get($this->user, 'navigator.group'));
-        $this->assertStringContainsString('data-group-row', $this->actingAs($this->user)->get('/rezervasyon?f=iceride')->getContent());
-        $this->assertStringNotContainsString('data-group-row', $this->actingAs($this->user)->get('/rezervasyon?f=iceride&grup=none')->getContent());
+        $this->assertStringContainsString('data-group-row', $this->actingAs($this->user)->get('/reservations?f=iceride')->getContent());
+        $this->assertStringNotContainsString('data-group-row', $this->actingAs($this->user)->get('/reservations?f=iceride&grup=none')->getContent());
     }
 }

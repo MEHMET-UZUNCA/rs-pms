@@ -51,8 +51,8 @@ class AccountsReceivableTest extends DomainTestCase
         app(PostingService::class)->charge($w1, TransactionCode::where('property_id', $this->property)->where('code', '400')->firstOrFail(), 500);
         $balance = (float) $r->folios()->where('status', 'open')->sum('balance');
 
-        $this->actingAs($this->user)->get("/folyo/rezervasyon/{$r->id}")->assertOk()->assertSee('data-ar-account', false);
-        $this->actingAs($this->user)->post('/folyo/odeme', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $this->cityLedger(), 'amount' => $balance])
+        $this->actingAs($this->user)->get("/folios/reservations/{$r->id}")->assertOk()->assertSee('data-ar-account', false);
+        $this->actingAs($this->user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $this->cityLedger(), 'amount' => $balance])
             ->assertSessionHas('status');
         $account = DB::table('pms_ar_accounts')->where('profile_id', $company)->first();   // otomatik açıldı (Account automatic creation)
         $this->assertNotNull($account);
@@ -61,7 +61,7 @@ class AccountsReceivableTest extends DomainTestCase
         $this->assertEqualsWithDelta($balance, (float) $inv->open_amount, 0.001);
         $this->assertSame(CarbonImmutable::parse('2026-12-01')->addDays((int) $account->payment_terms_days)->toDateString(), (string) $inv->due_date);
         $this->assertEqualsWithDelta(0.0, (float) $r->folios()->where('status', 'open')->sum('balance'), 0.001);
-        $this->actingAs($this->user)->post("/folyo/rezervasyon/{$r->id}/cikis")->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/folios/reservations/{$r->id}/check-out")->assertSessionHas('status');
         $this->assertSame('checked_out', $r->fresh()->status);
     }
 
@@ -72,24 +72,24 @@ class AccountsReceivableTest extends DomainTestCase
             'payment_terms_days' => 30, 'currency_code' => 'TRY', 'status' => 'active', 'credit_limit' => 100], null, null));
         $r = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->where('status', 'in_house')->firstOrFail();
         GlobalSettings::save($this->property, 'ar', ['check_credit_limit_on_checkout' => true], null);
-        $this->actingAs($this->user)->post('/folyo/odeme', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $this->cityLedger(), 'amount' => 250, 'ar_account_id' => $acc->id])
+        $this->actingAs($this->user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $this->cityLedger(), 'amount' => 250, 'ar_account_id' => $acc->id])
             ->assertSessionHas('error');
         $this->assertSame(0, DB::table('pms_ar_invoices')->count());
         $this->assertSame(0, DB::table('pms_postings')->where('transaction_code_id', $this->cityLedger())->count());   // ödeme de geri alındı
         DB::table('pms_ar_accounts')->where('id', $acc->id)->update(['credit_limit' => null, 'status' => 'on_hold']);
-        $this->actingAs($this->user)->post('/folyo/odeme', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $this->cityLedger(), 'amount' => 250, 'ar_account_id' => $acc->id])
+        $this->actingAs($this->user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $this->cityLedger(), 'amount' => 250, 'ar_account_id' => $acc->id])
             ->assertSessionHas('error');
     }
 
     public function test_screens_payment_allocation_reverse_statement_reminder_and_aging(): void
     {
         $company = $this->company();
-        $this->actingAs($this->user)->post('/cari', ['profile_id' => $company, 'name' => 'Kıbrıs Tur Ltd', 'status' => 'active', 'payment_terms_days' => 30,
+        $this->actingAs($this->user)->post('/accounts-receivable', ['profile_id' => $company, 'name' => 'Kıbrıs Tur Ltd', 'status' => 'active', 'payment_terms_days' => 30,
             'currency_code' => 'TRY', 'credit_limit' => '50.000,00'])->assertSessionHasNoErrors();
         $acc = DB::table('pms_ar_accounts')->where('profile_id', $company)->firstOrFail();
         $this->assertSame(50000.0, (float) $acc->credit_limit);
         // Noktalı ondalık yazılan limit yüz katına çıkmaz (eskiden 1500.50 → 150050)
-        $this->actingAs($this->user)->put('/cari/'.$acc->id, ['profile_id' => $company, 'name' => 'Kıbrıs Tur Ltd', 'status' => 'active', 'payment_terms_days' => 30,
+        $this->actingAs($this->user)->put('/accounts-receivable/'.$acc->id, ['profile_id' => $company, 'name' => 'Kıbrıs Tur Ltd', 'status' => 'active', 'payment_terms_days' => 30,
             'currency_code' => 'TRY', 'credit_limit' => '1500.50'])->assertSessionHasNoErrors();
         $this->assertSame(1500.5, (float) DB::table('pms_ar_accounts')->where('id', $acc->id)->value('credit_limit'));
         DB::table('pms_ar_accounts')->where('id', $acc->id)->update(['credit_limit' => 50000]);
@@ -97,35 +97,35 @@ class AccountsReceivableTest extends DomainTestCase
         $ar = app(ArService::class);
         $old = $ar->manualCharge($acc, 1000, '2026-09-01', 'Fidelio opening balance', null);   // vadesi çok geçmiş
         $new = $ar->manualCharge($acc, 600, '2026-11-20', 'November', null);
-        $this->actingAs($this->user)->get('/cari')->assertOk()->assertSee('Kıbrıs Tur Ltd')->assertSee('1.600,00');
-        $this->actingAs($this->user)->get("/cari/{$acc->id}")->assertOk()->assertSee('data-ar-aging', false)->assertSee('Fidelio opening balance');
+        $this->actingAs($this->user)->get('/accounts-receivable')->assertOk()->assertSee('Kıbrıs Tur Ltd')->assertSee('1.600,00');
+        $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}")->assertOk()->assertSee('data-ar-aging', false)->assertSee('Fidelio opening balance');
 
         $cash = TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'bank_transfer')->value('id');
-        $this->actingAs($this->user)->post("/cari/{$acc->id}/tahsilat", ['transaction_code_id' => $cash, 'amount' => '1.200,00', 'reference' => 'EFT 123'])->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments", ['transaction_code_id' => $cash, 'amount' => '1.200,00', 'reference' => 'EFT 123'])->assertSessionHas('status');
         $this->assertSame(['paid', 0.0], [DB::table('pms_ar_invoices')->where('id', $old)->value('status'), (float) DB::table('pms_ar_invoices')->where('id', $old)->value('open_amount')]);
         $this->assertSame(['partially_paid', 400.0], [DB::table('pms_ar_invoices')->where('id', $new)->value('status'), (float) DB::table('pms_ar_invoices')->where('id', $new)->value('open_amount')]);
         $this->assertSame(400.0, $ar->balance((int) $acc->id));
 
         $pay = DB::table('pms_ar_payments')->where('ar_account_id', $acc->id)->first();
-        $this->actingAs($this->user)->post("/cari/{$acc->id}/tahsilat/{$pay->id}/iptal")->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments/{$pay->id}/cancel")->assertSessionHas('status');
         $this->assertSame(1600.0, $ar->balance((int) $acc->id));
-        $this->actingAs($this->user)->post("/cari/{$acc->id}/tahsilat/{$pay->id}/iptal")->assertSessionHas('error');   // ikinci kez olmaz
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments/{$pay->id}/cancel")->assertSessionHas('error');   // ikinci kez olmaz
 
         $aging = $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-12-01'));
         $this->assertSame([600.0, 1000.0], [$aging['current'], $aging['d90']]);   // Kasım vadesi gelmemiş; Eylül faturasının vadesi (01.10) 61 gün geçmiş
 
-        $this->actingAs($this->user)->get("/cari/{$acc->id}/ekstre?bas=01.08.2026&bit=01.12.2026")->assertOk()->assertSee('data-statement', false)->assertSee('1.600,00');
+        $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/statement?bas=01.08.2026&bit=01.12.2026")->assertOk()->assertSee('data-statement', false)->assertSee('1.600,00');
         $this->assertSame(1, DB::table('pms_ar_statements')->where('ar_account_id', $acc->id)->count());
-        $this->actingAs($this->user)->get("/cari/{$acc->id}/hatirlatma")->assertOk()->assertSee('data-reminder', false)->assertSee('1.000,00');
-        $this->actingAs($this->user)->get("/cari/{$acc->id}/hatirlatma");
+        $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/reminder")->assertOk()->assertSee('data-reminder', false)->assertSee('1.000,00');
+        $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/reminder");
         $this->assertSame(2, (int) DB::table('pms_ar_reminders')->where('ar_account_id', $acc->id)->max('level'));
-        $this->actingAs($this->user)->get('/raporlar?r=ar_aging&goster=1')->assertOk()->assertSee('Kıbrıs Tur Ltd');
+        $this->actingAs($this->user)->get('/reports?r=ar_aging&goster=1')->assertOk()->assertSee('Kıbrıs Tur Ltd');
 
         // Ekstre e-postası
         Mail::fake();
-        $this->actingAs($this->user)->post("/cari/{$acc->id}/ekstre/gonder")->assertSessionHas('error');   // adres yok
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/statement/send")->assertSessionHas('error');   // adres yok
         DB::table('pms_ar_accounts')->where('id', $acc->id)->update(['statement_email' => 'muhasebe@kibristur.test']);
-        $this->actingAs($this->user)->post("/cari/{$acc->id}/ekstre/gonder", ['bas' => '01.08.2026', 'bit' => '01.12.2026'])->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/statement/send", ['bas' => '01.08.2026', 'bit' => '01.12.2026'])->assertSessionHas('status');
         Mail::assertSent(ScheduledReportMail::class, fn ($m) => $m->hasTo('muhasebe@kibristur.test') && count($m->files) === 1);
         $this->assertNotNull(DB::table('pms_ar_statements')->where('ar_account_id', $acc->id)->whereNotNull('sent_at')->value('id'));
     }
@@ -138,13 +138,13 @@ class AccountsReceivableTest extends DomainTestCase
             'currency_code' => 'TRY', 'status' => 'active'], null, null));
         $ar->manualCharge($acc, 900, '2026-11-01', 'Opening', null);
         $cash = TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'cash')->value('id');
-        $this->actingAs($this->user)->post("/cari/{$acc->id}/tahsilat", ['transaction_code_id' => $cash, 'amount' => '900'])->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments", ['transaction_code_id' => $cash, 'amount' => '900'])->assertSessionHas('status');
         $cashiers = app(CashierService::class);
         $shift = $cashiers->shiftFor($this->property, $this->user);
         $this->assertSame(900.0, $cashiers->totals($shift)->firstWhere('transaction_code_id', $cash)->system_amount);   // kasa kapanışında
         $pay = DB::table('pms_ar_payments')->where('ar_account_id', $acc->id)->first();
-        $this->actingAs($this->user)->post("/cari/{$acc->id}/tahsilat/{$pay->id}/iptal")->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments/{$pay->id}/cancel")->assertSessionHas('status');
         $this->assertSame(0.0, $cashiers->totals($shift)->firstWhere('transaction_code_id', $cash)->system_amount);   // iptal aynı vardiyada eksi
-        $this->actingAs($this->user)->get('/raporlar?r=cashier&goster=1')->assertOk()->assertSee('(A/R)');
+        $this->actingAs($this->user)->get('/reports?r=cashier&goster=1')->assertOk()->assertSee('(A/R)');
     }
 }

@@ -78,7 +78,7 @@
 </head>
 <body>
 <nav class="bar" aria-label="{{ __('pms.res.letter') }}">
-    @foreach (\App\Http\Controllers\Reservations\ConfirmationLetterController::LANGUAGES as $code)
+    @foreach (\App\Domain\Reservations\Services\ConfirmationLetterBuilder::languages() as $code)
         <a href="{{ route('reservations.letter', [$r, 'dil' => $code]) }}" @class(['on' => $code === $lang])>{{ strtoupper($code) }}</a>
     @endforeach
     <button type="button" onclick="window.print()">{{ __('pms.res.print') }} <kbd>Ctrl+P</kbd></button>

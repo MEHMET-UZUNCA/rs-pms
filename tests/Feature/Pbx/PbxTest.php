@@ -148,18 +148,18 @@ class PbxTest extends DomainTestCase
     {
         $user = $this->admin();
         $id = $this->interface->id;
-        $this->actingAs($user)->get('/ayarlar/arayuzler')->assertOk()->assertSee('LG-Ericsson iPECS eMG800')->assertSee('Playroom IPTV')->assertSee('data-pbx-status', false);
-        $this->actingAs($user)->post("/ayarlar/arayuzler/{$id}", ['name' => 'iPECS', 'mode' => 'client', 'host' => '192.168.200.30', 'port' => 5021, 'allowed_ips' => '',
+        $this->actingAs($user)->get('/settings/interfaces')->assertOk()->assertSee('LG-Ericsson iPECS eMG800')->assertSee('Playroom IPTV')->assertSee('data-pbx-status', false);
+        $this->actingAs($user)->post("/settings/interfaces/{$id}", ['name' => 'iPECS', 'mode' => 'client', 'host' => '192.168.200.30', 'port' => 5021, 'allowed_ips' => '',
             'transaction_code_id' => $this->interface->transaction_code_id, 'checkin_right' => 'NAC', 'checkout_right' => 'HOT', 'send_names' => 1, 'is_active' => 1])->assertSessionHas('status');
         $row = DB::table('pms_pbx_interfaces')->where('id', $id)->first();
         $this->assertSame(['client', '192.168.200.30', 'NAC', 0], [$row->mode, $row->host, $row->checkin_right, (int) $row->room_status_from_phone]);
-        $this->actingAs($user)->post("/ayarlar/arayuzler/{$id}/esitle")->assertSessionHas('status');
-        $this->actingAs($user)->post("/ayarlar/arayuzler/{$id}/oda", ['room' => '1102', 'kind' => 'ml', 'code' => 'ON'])->assertSessionHas('status');
+        $this->actingAs($user)->post("/settings/interfaces/{$id}/sync")->assertSessionHas('status');
+        $this->actingAs($user)->post("/settings/interfaces/{$id}/room", ['room' => '1102', 'kind' => 'ml', 'code' => 'ON'])->assertSessionHas('status');
         $out = $this->out();
         $this->assertStringStartsWith('DS|', $out[0]);
         $this->assertStringStartsWith('RE|RN1102|MLY|', end($out));   // Fidelio: Y / N
-        $this->actingAs($user)->get('/ayarlar/kodlar/pbx_rights')->assertOk()->assertSee('NO RESTRICTIONS');
-        $this->actingAs($user)->get('/rezervasyon/'.$this->guest()->id)->assertOk()->assertSee('name="pbx_cos"', false);
+        $this->actingAs($user)->get('/settings/codes/pbx_rights')->assertOk()->assertSee('NO RESTRICTIONS');
+        $this->actingAs($user)->get('/reservations/'.$this->guest()->id)->assertOk()->assertSee('name="pbx_cos"', false);
     }
 
     public function test_room_status_and_dnd_from_room_phone(): void
@@ -210,17 +210,17 @@ class PbxTest extends DomainTestCase
         $user = $this->admin();
         $this->travelTo(now()->setTime(20, 0));
         $tomorrow = now()->addDay();
-        $this->actingAs($user)->post('/uyandirma', ['room' => '1102', 'date' => $tomorrow->format('d.m.Y'), 'time' => '06:30', 'note' => 'Call twice, breakfast to room'])->assertSessionHas('status');
+        $this->actingAs($user)->post('/wake-up', ['room' => '1102', 'date' => $tomorrow->format('d.m.Y'), 'time' => '06:30', 'note' => 'Call twice, breakfast to room'])->assertSessionHas('status');
         $this->assertStringStartsWith('WR|RN1102|DA'.$tomorrow->format('ymd').'|TI063000', collect($this->out())->last());
-        $this->actingAs($user)->get('/uyandirma?gun='.$tomorrow->format('d.m.Y'))->assertOk()->assertSee('06:30')->assertSee('data-wakeups', false)->assertSee('Call twice, breakfast to room');
+        $this->actingAs($user)->get('/wake-up?gun='.$tomorrow->format('d.m.Y'))->assertOk()->assertSee('06:30')->assertSee('data-wakeups', false)->assertSee('Call twice, breakfast to room');
         app(PbxService::class)->handle($this->interface, new FiasRecord('WA', ['RN' => '1102', 'AS' => 'OK', 'DA' => $tomorrow->format('ymd'), 'TI' => '063000']));
         $this->assertSame('done', DB::table('pms_wakeup_calls')->value('status'));
 
-        $this->actingAs($user)->post('/uyandirma', ['room' => '1102', 'date' => $tomorrow->format('d.m.Y'), 'time' => '07:30']);
+        $this->actingAs($user)->post('/wake-up', ['room' => '1102', 'date' => $tomorrow->format('d.m.Y'), 'time' => '07:30']);
         $id = DB::table('pms_wakeup_calls')->where('status', 'pending')->value('id');
-        $this->actingAs($user)->post("/uyandirma/{$id}/iptal")->assertSessionHas('status');
+        $this->actingAs($user)->post("/wake-up/{$id}/cancel")->assertSessionHas('status');
         $this->assertStringStartsWith('WC|RN1102|', collect($this->out())->last());
-        $this->actingAs($user)->post('/uyandirma', ['room' => '9999', 'date' => $tomorrow->format('d.m.Y'), 'time' => '07:30'])->assertSessionHasErrors('room');
+        $this->actingAs($user)->post('/wake-up', ['room' => '9999', 'date' => $tomorrow->format('d.m.Y'), 'time' => '07:30'])->assertSessionHasErrors('room');
     }
 
     private function admin(): User

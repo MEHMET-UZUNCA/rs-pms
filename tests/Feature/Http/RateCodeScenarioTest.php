@@ -28,7 +28,7 @@ class RateCodeScenarioTest extends DomainTestCase
 
     private function book(array $extra = [])
     {
-        return $this->actingAs($this->clerk)->post('/rezervasyon', array_merge([
+        return $this->actingAs($this->clerk)->post('/reservations', array_merge([
             'last_name' => 'Fiyat', 'first_name' => 'Kural', 'arrival_date' => '05.12.2026', 'departure_date' => '06.12.2026', 'adults' => 2, 'children' => 0,
             'room_type_id' => $this->id('pms_room_types', 'YSU'), 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'manual_amount' => '5000',
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
@@ -39,7 +39,7 @@ class RateCodeScenarioTest extends DomainTestCase
     public function test_inactive_rate_code_is_not_offered_or_accepted(): void
     {
         DB::table('pms_rate_codes')->where('id', $this->id('pms_rate_codes', 'BAR'))->update(['is_active' => false]);
-        $html = $this->actingAs($this->clerk)->get('/rezervasyon/yeni')->getContent();
+        $html = $this->actingAs($this->clerk)->get('/reservations/new')->getContent();
         $offered = str_contains($html, '>BAR — ');   // fiyat kodu listesindeki seçenek (aynı id başka listelerde de geçebilir)
         $this->book();
         $saved = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Fiyat')->exists();
@@ -63,12 +63,12 @@ class RateCodeScenarioTest extends DomainTestCase
         DB::table('pms_user_properties')->insert(['user_id' => $fom->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOM')->value('id')]);
         $this->clerk = $fom;
         $this->book()->assertSessionHas('rate_rule', true);
-        $this->actingAs($fom)->get('/rezervasyon/yeni')->assertOk();
+        $this->actingAs($fom)->get('/reservations/new')->assertOk();
         $this->book(['rate_override' => '1'])->assertSessionHasNoErrors();
         $r = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Fiyat')->first(['r.id']);
         $this->assertNotNull($r);
         DB::table('pms_rate_codes')->where('id', $this->id('pms_rate_codes', 'BAR'))->update(['is_active' => false]);
-        $this->actingAs($fom)->get("/rezervasyon/{$r->id}")->assertOk()->assertSee('>BAR — ', false);
+        $this->actingAs($fom)->get("/reservations/{$r->id}")->assertOk()->assertSee('>BAR — ', false);
         app()->setLocale('tr');
         $this->assertSame('en az 3 gece', __('pms.rules.min_los', ['n' => 3]));
     }

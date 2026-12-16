@@ -32,18 +32,18 @@ class ProfileScreenTest extends DomainTestCase
 
     public function test_navigator_tabs_search_and_summary_with_history(): void
     {
-        $html = $this->actingAs($this->user)->get('/profiller')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/profiles')->assertOk()->getContent();
         foreach (['Profiles', 'Individual', 'Company', 'Travel Agent', 'Yılmaz, Ahmet'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
-        $this->actingAs($this->user)->get('/profiller?ad=yılmaz')->assertSee('Yılmaz, Ahmet')->assertDontSee('Smith, John');
-        $this->actingAs($this->user)->get('/profiller?iletisim=533 000 00 11')->assertSee('Yılmaz, Ahmet');   // telefonla
-        $this->actingAs($this->user)->get('/profiller?tur=company')->assertSee('Örnek Holding A.Ş.');
+        $this->actingAs($this->user)->get('/profiles?ad=yılmaz')->assertSee('Yılmaz, Ahmet')->assertDontSee('Smith, John');
+        $this->actingAs($this->user)->get('/profiles?iletisim=533 000 00 11')->assertSee('Yılmaz, Ahmet');   // telefonla
+        $this->actingAs($this->user)->get('/profiles?tur=company')->assertSee('Örnek Holding A.Ş.');
 
         $yilmaz = Profile::where('last_name', 'Yılmaz')->firstOrFail();
-        $this->actingAs($this->user)->get("/profiller/{$yilmaz->id}/ozet")->assertOk()->assertSee('Stay history')->assertSee('In House');
+        $this->actingAs($this->user)->get("/profiles/{$yilmaz->id}/summary")->assertOk()->assertSee('Stay history')->assertSee('In House');
         $company = Profile::where('display_name', 'Örnek Holding A.Ş.')->firstOrFail();
-        $this->actingAs($this->user)->get("/profiller/{$company->id}/ozet")->assertOk()->assertSee('Stay history');
+        $this->actingAs($this->user)->get("/profiles/{$company->id}/summary")->assertOk()->assertSee('Stay history');
     }
 
     /** EKSIK-51: TC kimlik / pasaport no ile tam eşleşme (özet üzerinden); kısmi numara bulmaz. */
@@ -52,19 +52,19 @@ class ProfileScreenTest extends DomainTestCase
         $ahmet = Profile::query()->where('property_id', $this->property)->where('display_name', 'Yılmaz, Ahmet')->firstOrFail();
         DB::table('pms_profile_identities')->insert(['profile_id' => $ahmet->id, 'document_type' => 'passport', 'document_number' => encrypt('U12345678'),
             'document_number_hash' => ProfileService::documentHash('U12345678'), 'created_at' => now(), 'updated_at' => now()]);
-        $this->actingAs($this->user)->get('/profiller?ad='.urlencode('u 12345678'))->assertOk()->assertSee('Yılmaz, Ahmet')->assertDontSee('Smith, John');
-        $this->actingAs($this->user)->get('/profiller?ad=12345678')->assertOk()->assertDontSee('Yılmaz, Ahmet');
+        $this->actingAs($this->user)->get('/profiles?ad='.urlencode('u 12345678'))->assertOk()->assertSee('Yılmaz, Ahmet')->assertDontSee('Smith, John');
+        $this->actingAs($this->user)->get('/profiles?ad=12345678')->assertOk()->assertDontSee('Yılmaz, Ahmet');
     }
 
     public function test_new_profile_asks_type_first(): void
     {
-        $html = $this->actingAs($this->user)->get('/profiller?tur=company')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/profiles?tur=company')->assertOk()->getContent();
         $this->assertStringContainsString('Select Profile Type', $html);
         $this->assertMatchesRegularExpression('/<option value="company" selected>Company</', $html);
-        $this->actingAs($this->user)->get('/profiller/yeni?tur=travel_agent')->assertRedirect('/profiller/yeni/travel_agent');
-        $this->actingAs($this->user)->get('/profiller/yeni?tur=yok')->assertNotFound();
+        $this->actingAs($this->user)->get('/profiles/new?tur=travel_agent')->assertRedirect('/profiles/new/travel_agent');
+        $this->actingAs($this->user)->get('/profiles/new?tur=yok')->assertNotFound();
 
-        $form = $this->actingAs($this->user)->get('/profiller/yeni/individual')->assertOk()->getContent();
+        $form = $this->actingAs($this->user)->get('/profiles/new/individual')->assertOk()->getContent();
         foreach (['Position', 'Department', 'Letter greeting', 'Active?', 'Birthday / Place', 'More Fields', 'VIP Code', 'Wedding day', 'Personal Documents'] as $label) {
             $this->assertStringContainsString($label, $form);
         }
@@ -75,7 +75,7 @@ class ProfileScreenTest extends DomainTestCase
 
     public function test_new_individual_profile_with_contact_address_and_documents(): void
     {
-        $this->actingAs($this->user)->post('/profiller/yeni/individual', [
+        $this->actingAs($this->user)->post('/profiles/new/individual', [
             'last_name' => 'Özcan', 'first_name' => 'Murat Serdar', 'title' => 'Bay', 'gender' => 'male', 'birth_date' => '15.04.1980', 'birth_place' => 'Lefkoşa',
             'position' => 'Director', 'department' => 'Sales', 'salutation' => 'Mr. Özcan', 'letter_greeting' => 'Dear Mr. Özcan', 'wedding_date' => '20.06.2010',
             'nationality_code' => 'TR', 'language_code' => 'tr', 'mobile' => '+90 533 123 45 67', 'email' => 'murat@example.com',
@@ -92,75 +92,75 @@ class ProfileScreenTest extends DomainTestCase
         $this->assertSame('passport', $doc->document_type);
         $this->assertStringNotContainsString('1234567', $doc->document_number);   // şifreli
         $this->assertSame(ProfileService::documentHash('u1234567'), $doc->document_number_hash);
-        $this->actingAs($this->user)->get("/profiller/{$p->id}/duzenle")->assertOk()->assertSee('U 1234567')->assertSee('Lefkoşa');
+        $this->actingAs($this->user)->get("/profiles/{$p->id}/edit")->assertOk()->assertSee('U 1234567')->assertSee('Lefkoşa');
 
         // Düzenle: pasif, belge numarası değişir, e-posta ve adres silinir; belge tipi zorunlu
-        $this->actingAs($this->user)->put("/profiller/{$p->id}", ['last_name' => 'Özcan', 'documents_sent' => '1', 'documents' => [['number' => '123']]])
+        $this->actingAs($this->user)->put("/profiles/{$p->id}", ['last_name' => 'Özcan', 'documents_sent' => '1', 'documents' => [['number' => '123']]])
             ->assertSessionHasErrors('documents.0.type');
-        $this->actingAs($this->user)->put("/profiller/{$p->id}", ['last_name' => 'Özcan', 'first_name' => 'Murat', 'active' => '0',
+        $this->actingAs($this->user)->put("/profiles/{$p->id}", ['last_name' => 'Özcan', 'first_name' => 'Murat', 'active' => '0',
             'documents_sent' => '1', 'documents' => [['id' => $doc->id, 'type' => 'kktc_id', 'number' => '999']]])->assertSessionHasNoErrors();
         $p->refresh();
         $this->assertSame(['Özcan, Murat', 'inactive', 0, 0], [$p->display_name, $p->status, $p->communications()->count(), $p->addresses()->count()]);
         $this->assertSame([$doc->id, 'kktc_id'], [(int) DB::table('pms_profile_identities')->where('profile_id', $p->id)->value('id'), DB::table('pms_profile_identities')->where('profile_id', $p->id)->value('document_type')]);
 
         // Kara liste: neden zorunlu; belgelerin hepsi kaldırılırsa silinir
-        $this->actingAs($this->user)->put("/profiller/{$p->id}", ['last_name' => 'Özcan', 'active' => '1', 'blacklisted' => '1'])->assertSessionHasErrors('blacklist_reason');
-        $this->actingAs($this->user)->put("/profiller/{$p->id}", ['last_name' => 'Özcan', 'active' => '1', 'blacklisted' => '1', 'blacklist_reason' => 'Unpaid bill', 'documents_sent' => '1'])
+        $this->actingAs($this->user)->put("/profiles/{$p->id}", ['last_name' => 'Özcan', 'active' => '1', 'blacklisted' => '1'])->assertSessionHasErrors('blacklist_reason');
+        $this->actingAs($this->user)->put("/profiles/{$p->id}", ['last_name' => 'Özcan', 'active' => '1', 'blacklisted' => '1', 'blacklist_reason' => 'Unpaid bill', 'documents_sent' => '1'])
             ->assertSessionHasNoErrors();
         $this->assertSame(['blacklisted', 'Unpaid bill', 0], [$p->fresh()->status, $p->fresh()->blacklist_reason, DB::table('pms_profile_identities')->where('profile_id', $p->id)->count()]);
-        $this->actingAs($this->user)->get('/profiller?ad=Özcan')->assertSee('Blacklisted');
-        $this->actingAs($this->user)->get("/profiller/{$p->id}/duzenle")->assertSee('value="Unpaid bill"', false);
-        $this->actingAs($this->user)->get("/profiller/{$p->id}/ozet")->assertSee('Unpaid bill');
+        $this->actingAs($this->user)->get('/profiles?ad=Özcan')->assertSee('Blacklisted');
+        $this->actingAs($this->user)->get("/profiles/{$p->id}/edit")->assertSee('value="Unpaid bill"', false);
+        $this->actingAs($this->user)->get("/profiles/{$p->id}/summary")->assertSee('Unpaid bill');
 
         // Rezervasyonda profil aramasında kara liste ve nedeni gelir; rezervasyon kartında uyarı
-        $found = $this->actingAs($this->user)->getJson('/rezervasyon/profiller?q=Özcan')->assertOk()->json();
+        $found = $this->actingAs($this->user)->getJson('/reservations/profiles?q=Özcan')->assertOk()->json();
         $this->assertSame(['blacklisted', 'Unpaid bill'], [$found[0]['status'], $found[0]['blacklist_reason']]);
         $res = Reservation::query()->where('property_id', $this->property)->firstOrFail();
         $res->update(['profile_id' => $p->id]);
         $this->actingAs($this->user)->get(route('reservations.edit', $res))->assertOk()->assertSee('Blacklisted:')->assertSee('Unpaid bill');
 
         // Kara listeden çıkınca neden silinir
-        $this->actingAs($this->user)->put("/profiller/{$p->id}", ['last_name' => 'Özcan', 'active' => '1', 'blacklisted' => '0', 'blacklist_reason' => 'Unpaid bill'])->assertSessionHasNoErrors();
+        $this->actingAs($this->user)->put("/profiles/{$p->id}", ['last_name' => 'Özcan', 'active' => '1', 'blacklisted' => '0', 'blacklist_reason' => 'Unpaid bill'])->assertSessionHasNoErrors();
         $this->assertSame(['active', null], [$p->fresh()->status, $p->fresh()->blacklist_reason]);
     }
 
     public function test_new_company_and_validation(): void
     {
-        $this->actingAs($this->user)->post('/profiller/yeni/travel_agent', ['company_name' => 'Kıbrıs Tur', 'tax_number' => '1234567890', 'iata_code' => '12345678',
+        $this->actingAs($this->user)->post('/profiles/new/travel_agent', ['company_name' => 'Kıbrıs Tur', 'tax_number' => '1234567890', 'iata_code' => '12345678',
             'commission_pct' => '10,5', 'default_market_segment_id' => DB::table('pms_market_segments')->where('code', 'TA')->value('id'), 'active' => '1'])->assertSessionHasNoErrors();
         $agent = Profile::where('display_name', 'Kıbrıs Tur')->firstOrFail();
         $this->assertSame(['travel_agent', '10.50', 'active'], [$agent->type, (string) $agent->commission_pct, $agent->status]);
-        $this->actingAs($this->user)->get('/profiller?tur=travel_agent&ad=12345678')->assertSee('Kıbrıs Tur');   // IATA ile
+        $this->actingAs($this->user)->get('/profiles?tur=travel_agent&ad=12345678')->assertSee('Kıbrıs Tur');   // IATA ile
 
-        $this->actingAs($this->user)->post('/profiller/yeni/company', ['status' => 'active'])->assertSessionHasErrors('company_name');
-        $this->actingAs($this->user)->post('/profiller/yeni/individual', ['status' => 'active', 'email' => 'x'])->assertSessionHasErrors(['last_name', 'email']);
-        $this->actingAs($this->user)->get('/profiller/yeni/nope')->assertNotFound();
+        $this->actingAs($this->user)->post('/profiles/new/company', ['status' => 'active'])->assertSessionHasErrors('company_name');
+        $this->actingAs($this->user)->post('/profiles/new/individual', ['status' => 'active', 'email' => 'x'])->assertSessionHasErrors(['last_name', 'email']);
+        $this->actingAs($this->user)->get('/profiles/new/nope')->assertNotFound();
     }
 
     public function test_permissions(): void
     {
         $acc = $this->makeUser('ACC');   // görür, düzenleyemez
-        $this->actingAs($acc)->get('/profiller')->assertOk()->assertDontSee('Select Profile Type');
-        $this->actingAs($acc)->get('/profiller/yeni/individual')->assertForbidden();
-        $this->actingAs($this->makeUser('HKS'))->get('/profiller')->assertForbidden();
+        $this->actingAs($acc)->get('/profiles')->assertOk()->assertDontSee('Select Profile Type');
+        $this->actingAs($acc)->get('/profiles/new/individual')->assertForbidden();
+        $this->actingAs($this->makeUser('HKS'))->get('/profiles')->assertForbidden();
     }
 
     public function test_merge_duplicate_profiles(): void
     {
         $yilmaz = Profile::where('last_name', 'Yılmaz')->firstOrFail();   // içeride, rezervasyonu var
-        $this->actingAs($this->user)->post('/profiller/yeni/individual', ['last_name' => 'Yılmaz', 'first_name' => 'Ahmet', 'active' => '1', 'email' => 'ahmet@example.com',
+        $this->actingAs($this->user)->post('/profiles/new/individual', ['last_name' => 'Yılmaz', 'first_name' => 'Ahmet', 'active' => '1', 'email' => 'ahmet@example.com',
             'birth_date' => '01.02.1975', 'language_code' => 'en', 'documents_sent' => '1', 'documents' => [['type' => 'passport', 'number' => 'P123']]])->assertSessionHasNoErrors();
         $dup = Profile::where('last_name', 'Yılmaz')->where('id', '!=', $yilmaz->id)->firstOrFail();
         $folio = DB::table('pms_folios')->whereNotNull('reservation_id')->value('id');
         DB::table('pms_folios')->where('id', $folio)->update(['payee_profile_id' => $dup->id]);
 
-        $html = $this->actingAs($this->user)->get("/profiller/{$yilmaz->id}/birlestir")->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get("/profiles/{$yilmaz->id}/merge")->assertOk()->getContent();
         $this->assertStringContainsString('Possible duplicates', $html);
         $this->assertStringContainsString('#'.$dup->id, $html);
         $this->assertStringContainsString('same name', $html);
 
         $resCount = DB::table('pms_reservations')->where('profile_id', $yilmaz->id)->count();
-        $this->actingAs($this->user)->post("/profiller/{$yilmaz->id}/birlestir", ['other_id' => $dup->id, 'keep' => 'this'])->assertRedirect()->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/profiles/{$yilmaz->id}/merge", ['other_id' => $dup->id, 'keep' => 'this'])->assertRedirect()->assertSessionHas('status');
 
         $dup->refresh();
         $yilmaz->refresh();
@@ -170,11 +170,11 @@ class ProfileScreenTest extends DomainTestCase
         $this->assertSame($yilmaz->id, (int) DB::table('pms_profile_identities')->where('document_type', 'passport')->value('profile_id'));
         $this->assertSame($yilmaz->id, (int) DB::table('pms_folios')->where('id', $folio)->value('payee_profile_id'));
         $this->assertSame($resCount, DB::table('pms_reservations')->where('profile_id', $yilmaz->id)->count());
-        $this->actingAs($this->user)->get('/profiller?ad=Yılmaz')->assertDontSee('#'.$dup->id);
+        $this->actingAs($this->user)->get('/profiles?ad=Yılmaz')->assertDontSee('#'.$dup->id);
 
         // Tekrar ya da farklı tip birleştirilemez
-        $this->actingAs($this->user)->post("/profiller/{$yilmaz->id}/birlestir", ['other_id' => $dup->id, 'keep' => 'this'])->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/profiles/{$yilmaz->id}/merge", ['other_id' => $dup->id, 'keep' => 'this'])->assertSessionHas('error');
         $company = Profile::where('type', 'company')->firstOrFail();
-        $this->actingAs($this->user)->post("/profiller/{$yilmaz->id}/birlestir", ['other_id' => $company->id, 'keep' => 'this'])->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/profiles/{$yilmaz->id}/merge", ['other_id' => $company->id, 'keep' => 'this'])->assertSessionHas('error');
     }
 }

@@ -22,7 +22,7 @@ class AvailabilityScreenTest extends DomainTestCase
 
     public function test_availability_by_room_type_and_day(): void
     {
-        $html = $this->actingAs($this->user)->get('/musaitlik')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/availability')->assertOk()->getContent();
         $this->assertStringContainsString('Availability', $html);
         $this->assertStringContainsString('<br>14.12', $html);
         $this->assertStringNotContainsString('<br>15.12', $html);
@@ -35,18 +35,18 @@ class AvailabilityScreenTest extends DomainTestCase
         $this->assertMatchesRegularExpression('/data-type="YMF" href="[^"]*tip='.$ymf->id.'[^"]*">'.($physical - $sold).'</', $html);
 
         // Tıklayınca o tip ve tarihle yeni rezervasyon
-        $card = $this->actingAs($this->user)->get('/rezervasyon/yeni?tip='.$ymf->id.'&gelis=05.12.2026&cikis=06.12.2026')->assertOk()->getContent();
+        $card = $this->actingAs($this->user)->get('/reservations/new?tip='.$ymf->id.'&gelis=05.12.2026&cikis=06.12.2026')->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/<option value="'.$ymf->id.'"[^>]*selected/', $card);
         $this->assertStringContainsString('value="05.12.2026"', $card);
 
-        $this->actingAs($this->user)->get('/musaitlik?gun=7&bas=%2B7')->assertOk()->assertSee('<br>08.12', false)->assertDontSee('<br>15.12', false);
+        $this->actingAs($this->user)->get('/availability?gun=7&bas=%2B7')->assertOk()->assertSee('<br>08.12', false)->assertDontSee('<br>15.12', false);
         $this->actingAs($this->user)->get('/')->assertSee(route('availability.index'), false);
     }
 
     /** EKSIK-47: GET hesaplanmış günleri yeniden hesaplamaz (yalnız okur); eksik gün hesaplanır; "Yeniden hesapla" düğmesi kaynağa uydurur. */
     public function test_get_reads_inventory_and_rebuild_button_recalculates(): void
     {
-        $this->actingAs($this->user)->get('/musaitlik')->assertOk()->assertSee(route('availability.rebuild', ['bas' => '01.12.2026', 'gun' => 14]));
+        $this->actingAs($this->user)->get('/availability')->assertOk()->assertSee(route('availability.rebuild', ['bas' => '01.12.2026', 'gun' => 14]));
         $ymf = (int) DB::table('pms_room_types')->where('property_id', $this->property)->where('code', 'YMF')->value('id');
         $cell = fn () => (int) DB::table('pms_inventory_daily')->where('room_type_id', $ymf)->where('date', '2026-12-05')->value('available');
         $real = $cell();
@@ -54,7 +54,7 @@ class AvailabilityScreenTest extends DomainTestCase
 
         $queries = 0;
         DB::listen(function () use (&$queries) { $queries++; });
-        $this->actingAs($this->user)->get('/musaitlik')->assertOk();
+        $this->actingAs($this->user)->get('/availability')->assertOk();
         $this->assertSame(99, $cell(), 'GET yeniden hesaplamamalı');
         $this->assertLessThan(200, $queries);
 
@@ -64,7 +64,7 @@ class AvailabilityScreenTest extends DomainTestCase
 
         // Hiç hesaplanmamış ileri tarih: açılışta hesaplanır
         DB::table('pms_inventory_daily')->where('date', '>=', '2027-03-01')->delete();
-        $this->actingAs($this->user)->get('/musaitlik?bas=01.03.2027&gun=7')->assertOk();
+        $this->actingAs($this->user)->get('/availability?bas=01.03.2027&gun=7')->assertOk();
         $types = DB::table('pms_room_types')->where('property_id', $this->property)->where('is_pseudo', false)->whereNull('deleted_at')->count();
         $this->assertSame($types * 7, DB::table('pms_inventory_daily')->whereBetween('date', ['2027-03-01', '2027-03-07'])->count());
     }

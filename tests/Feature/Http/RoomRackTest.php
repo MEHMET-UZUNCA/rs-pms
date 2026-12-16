@@ -24,7 +24,7 @@ class RoomRackTest extends DomainTestCase
 
     public function test_rack_shows_rooms_days_and_reservation_bars(): void
     {
-        $html = $this->actingAs($this->user)->get('/oda-plani')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/room-rack')->assertOk()->getContent();
         $this->assertStringContainsString('Room Rack', $html);
         $this->assertSame(155, substr_count($html, 'data-room="'));   // Rocks Hotel aktif odaları
         $this->assertStringContainsString('01.12', $html);
@@ -39,11 +39,11 @@ class RoomRackTest extends DomainTestCase
 
     public function test_span_navigation_and_filters(): void
     {
-        $this->actingAs($this->user)->get('/oda-plani?gun=7')->assertSee('<br>07.12', false)->assertDontSee('<br>08.12', false);
-        $this->actingAs($this->user)->get('/oda-plani?gun=30&bas=%2B7')->assertSee('<br>08.12', false)->assertSee('<br>06.01', false)->assertDontSee('<br>07.12', false);
+        $this->actingAs($this->user)->get('/room-rack?gun=7')->assertSee('<br>07.12', false)->assertDontSee('<br>08.12', false);
+        $this->actingAs($this->user)->get('/room-rack?gun=30&bas=%2B7')->assertSee('<br>08.12', false)->assertSee('<br>06.01', false)->assertDontSee('<br>07.12', false);
 
         $suite = DB::table('pms_room_types')->where('code', 'YSU')->value('id');
-        $html = $this->actingAs($this->user)->get("/oda-plani?tip={$suite}")->getContent();
+        $html = $this->actingAs($this->user)->get("/room-rack?tip={$suite}")->getContent();
         $this->assertSame(9, substr_count($html, 'data-room="'));
         $this->assertStringContainsString('Johnson, Mark', $html);   // 1121, bugün geliyor (1112 Cohen bugün çıkıyor: çıkış günü planda yok)
         $this->assertStringNotContainsString('Yılmaz, Ahmet', $html);
@@ -56,7 +56,7 @@ class RoomRackTest extends DomainTestCase
         DB::table('pms_room_outages')->insert(['property_id' => $this->property, 'room_id' => $room, 'type' => 'OOO', 'date_from' => '2026-12-02',
             'date_to' => '2026-12-05', 'reason_code_id' => $reason, 'note' => 'Klima arızası']);
 
-        $html = $this->actingAs($this->user)->get('/oda-plani')->getContent();
+        $html = $this->actingAs($this->user)->get('/room-rack')->getContent();
         $this->assertStringContainsString('data-kind="ooo"', $html);
         $this->assertStringContainsString('OOO · Klima arızası', $html);
         // Bu gece: 4 içeride (Cohen ve Smith bugün çıkıyor) + 2 odalı gelen = 6 dolu (155 odanın %4'ü); 2 gelen odasız (Petrov, Levi)
@@ -66,7 +66,7 @@ class RoomRackTest extends DomainTestCase
 
     public function test_bar_actions_menu(): void
     {
-        $html = $this->actingAs($this->user)->get('/oda-plani')->getContent();
+        $html = $this->actingAs($this->user)->get('/room-rack')->getContent();
         $yilmaz = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Yılmaz')->value('r.id');
         $ozturk = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Öztürk')->value('r.id');
         $this->assertStringContainsString('id="rack-menu"', $html);
@@ -85,7 +85,7 @@ class RoomRackTest extends DomainTestCase
         $target = DB::table('pms_rooms')->where('number', '1109')->value('id');
 
         // Başka odaya ve iki gün ileri
-        $this->actingAs($this->user)->post("/oda-plani/{$ozturk->id}/tasi", ['room_id' => $target, 'arrival_date' => '2026-12-03', 'departure_date' => '2026-12-06'])
+        $this->actingAs($this->user)->post("/room-rack/{$ozturk->id}/move", ['room_id' => $target, 'arrival_date' => '2026-12-03', 'departure_date' => '2026-12-06'])
             ->assertRedirect();
         $this->assertNull(session('error'), (string) session('error'));
         $ozturk->refresh();
@@ -93,22 +93,22 @@ class RoomRackTest extends DomainTestCase
 
         // İçerideki misafirin girişi değişmez; çıkışı uzatılabilir
         $yilmaz = $res('Yılmaz');
-        $this->actingAs($this->user)->post("/oda-plani/{$yilmaz->id}/tasi", ['room_id' => $yilmaz->room_id, 'arrival_date' => $yilmaz->arrival_date->addDay()->toDateString(),
+        $this->actingAs($this->user)->post("/room-rack/{$yilmaz->id}/move", ['room_id' => $yilmaz->room_id, 'arrival_date' => $yilmaz->arrival_date->addDay()->toDateString(),
             'departure_date' => $yilmaz->departure_date->addDay()->toDateString()])->assertSessionHas('error');
-        $this->actingAs($this->user)->post("/oda-plani/{$yilmaz->id}/tasi", ['room_id' => $yilmaz->room_id, 'arrival_date' => $yilmaz->arrival_date->toDateString(),
+        $this->actingAs($this->user)->post("/room-rack/{$yilmaz->id}/move", ['room_id' => $yilmaz->room_id, 'arrival_date' => $yilmaz->arrival_date->toDateString(),
             'departure_date' => $yilmaz->departure_date->addDays(2)->toDateString()])->assertSessionHas('status');
         $this->assertSame($yilmaz->departure_date->addDays(2)->toDateString(), $yilmaz->fresh()->departure_date->toDateString());
 
         // Dolu odaya taşınamaz, hiçbir şey değişmez
         $occupied = DB::table('pms_rooms')->where('number', '2410')->value('id');   // Müller içeride
-        $this->actingAs($this->user)->post("/oda-plani/{$ozturk->id}/tasi", ['room_id' => $occupied, 'arrival_date' => '2026-12-03', 'departure_date' => '2026-12-06'])->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/room-rack/{$ozturk->id}/move", ['room_id' => $occupied, 'arrival_date' => '2026-12-03', 'departure_date' => '2026-12-06'])->assertSessionHas('error');
         $this->assertSame((int) $target, (int) $ozturk->fresh()->room_id);
     }
 
     public function test_new_reservation_from_empty_cells(): void
     {
         $room = DB::table('pms_rooms')->where('number', '1109')->first();
-        $html = $this->actingAs($this->user)->get("/rezervasyon/yeni?oda={$room->id}&gelis=03.12.2026&cikis=06.12.2026")->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get("/reservations/new?oda={$room->id}&gelis=03.12.2026&cikis=06.12.2026")->assertOk()->getContent();
         $this->assertStringContainsString('value="03.12.2026"', $html);
         $this->assertStringContainsString('value="06.12.2026"', $html);
         $this->assertMatchesRegularExpression('/<option value="'.$room->id.'"[^>]*selected/', $html);
@@ -116,20 +116,20 @@ class RoomRackTest extends DomainTestCase
 
     public function test_group_by_type_and_quick_posting(): void
     {
-        $html = $this->actingAs($this->user)->get('/oda-plani?grup=1')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/room-rack?grup=1')->assertOk()->getContent();
         $this->assertGreaterThan(5, substr_count($html, 'data-type-group="'));
         $this->assertStringContainsString('id="rack-post-dialog"', $html);
         $yilmaz = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Yılmaz')->value('r.id');
         $this->assertMatchesRegularExpression('/data-bar="'.$yilmaz.'"[^>]*data-actions=\'[^\']*post/', $html);
 
         $before = (float) DB::table('pms_folios')->where('reservation_id', $yilmaz)->where('window', 1)->value('balance');
-        $this->actingAs($this->user)->from('/oda-plani?grup=1')->post('/folyo/kayit', ['reservation_id' => $yilmaz, 'window' => 1, 'code' => '510', 'amount' => '100', 'quantity' => '1'])
-            ->assertRedirect('/oda-plani?grup=1')->assertSessionHas('status');
+        $this->actingAs($this->user)->from('/room-rack?grup=1')->post('/folios/postings', ['reservation_id' => $yilmaz, 'window' => 1, 'code' => '510', 'amount' => '100', 'quantity' => '1'])
+            ->assertRedirect('/room-rack?grup=1')->assertSessionHas('status');
         $this->assertSame($before + 100, (float) DB::table('pms_folios')->where('reservation_id', $yilmaz)->where('window', 1)->value('balance'));
 
         // Türkçe yazılan tutar: 1.250,50 ve 1.000 (bin) — ekranlar tutarı böyle gösterir
         foreach (['1.250,50' => 1250.5, '1.000' => 1000.0, '12.5' => 12.5] as $typed => $amount) {
-            $this->actingAs($this->user)->post('/folyo/kayit', ['reservation_id' => $yilmaz, 'window' => 1, 'code' => '510', 'amount' => $typed, 'quantity' => '1'])
+            $this->actingAs($this->user)->post('/folios/postings', ['reservation_id' => $yilmaz, 'window' => 1, 'code' => '510', 'amount' => $typed, 'quantity' => '1'])
                 ->assertSessionHasNoErrors();
             $this->assertSame($amount, (float) DB::table('pms_postings')->where('folio_id', DB::table('pms_folios')->where('reservation_id', $yilmaz)->where('window', 1)->value('id'))
                 ->orderByDesc('id')->value('amount'), $typed);

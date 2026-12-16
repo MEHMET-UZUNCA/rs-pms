@@ -1,6 +1,6 @@
 # 19 — Kasa hareketleri: döviz bozdurma ve kasa devri
 
-Ekran: **Cashiering → Kasa** (`/kasa`), kasa kapanışının altında. Kayıt kullanıcının açık vardiyasına gider; açık vardiya yoksa açılır.
+Ekran: **Cashiering → Kasa** (`/cashier`), kasa kapanışının altında. Kayıt kullanıcının açık vardiyasına gider; açık vardiya yoksa açılır.
 Bu işlemler folyoya yazılmaz, yalnız kasiyerin kasasını (kapanıştaki sistem tutarını) değiştirir.
 
 ## 1. Döviz bozdurma (Fidelio Currency Exchange)

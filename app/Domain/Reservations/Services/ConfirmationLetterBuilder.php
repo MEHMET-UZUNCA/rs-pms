@@ -12,16 +12,21 @@ use Illuminate\Support\Facades\DB;
  */
 class ConfirmationLetterBuilder
 {
-    public const LANGUAGES = ['en', 'tr'];
+    /** Mektup dilleri: arayüz dillerinden mektup metni (lang/<kod>/letter.php) olanlar. @return list<string> */
+    public static function languages(): array
+    {
+        return array_values(array_filter(array_keys(config('app.locales')), fn ($code) => is_file(lang_path($code.'/letter.php'))));
+    }
 
-    /** Dil verilmezse misafir profilinin dili; Türkçe değilse İngilizce. */
+    /** Dil verilmezse misafir profilinin dili (mektup dili varsa); yoksa İngilizce. */
     public function language(Reservation $reservation, ?string $requested): string
     {
-        if (in_array($requested, self::LANGUAGES, true)) {
+        if (in_array($requested, self::languages(), true)) {
             return $requested;
         }
+        $guest = (string) $reservation->profile?->language_code;
 
-        return $reservation->profile?->language_code === 'tr' ? 'tr' : 'en';
+        return in_array($guest, self::languages(), true) ? $guest : 'en';
     }
 
     /** @return array{r: Reservation, lang: string, guest: string, rate: string, guests: string, bookedBy: string} */

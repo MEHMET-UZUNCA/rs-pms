@@ -43,42 +43,42 @@ class RecordLockTest extends DomainTestCase
             'market_segment_id' => $r->market_segment_id, 'source_code_id' => $r->source_code_id, 'guarantee_type' => $r->guarantee_type ?? 'none',
         ], $extra);
         // İki kullanıcı kartı aynı anda açar
-        $tokenA = $this->lockFrom($this->actingAs($this->user)->get("/rezervasyon/{$r->id}")->assertOk()->getContent());
-        $tokenB = $this->lockFrom($this->actingAs($this->user)->get("/rezervasyon/{$r->id}")->getContent());
+        $tokenA = $this->lockFrom($this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->getContent());
+        $tokenB = $this->lockFrom($this->actingAs($this->user)->get("/reservations/{$r->id}")->getContent());
         $this->assertSame($tokenA, $tokenB);
 
         // B önce kaydeder (yetişkin 3)
-        $this->put("/rezervasyon/{$r->id}", $payload(['adults' => 3, '_lock' => $tokenB]))->assertSessionHasNoErrors();
+        $this->put("/reservations/{$r->id}", $payload(['adults' => 3, '_lock' => $tokenB]))->assertSessionHasNoErrors();
         $this->assertSame(3, (int) $r->fresh()->adults);
 
         // A eski formla kaydetmeye çalışır (yetişkin 1): reddedilir, B'nin değişikliği kalır
-        $this->from("/rezervasyon/{$r->id}")->put("/rezervasyon/{$r->id}", $payload(['adults' => 1, '_lock' => $tokenA]))
-            ->assertRedirect("/rezervasyon/{$r->id}")->assertSessionHasErrors(['_lock' => 'Record was changed by another user, reload.'])->assertSessionHasInput('adults', 1);
+        $this->from("/reservations/{$r->id}")->put("/reservations/{$r->id}", $payload(['adults' => 1, '_lock' => $tokenA]))
+            ->assertRedirect("/reservations/{$r->id}")->assertSessionHasErrors(['_lock' => 'Record was changed by another user, reload.'])->assertSessionHasInput('adults', 1);
         $this->assertSame(3, (int) $r->fresh()->adults);
 
         // Yeniden yükleyip kaydeder: geçer
-        $fresh = $this->lockFrom($this->get("/rezervasyon/{$r->id}")->getContent());
+        $fresh = $this->lockFrom($this->get("/reservations/{$r->id}")->getContent());
         $this->assertNotSame($tokenA, $fresh);
-        $this->put("/rezervasyon/{$r->id}", $payload(['adults' => 1, '_lock' => $fresh]))->assertSessionHasNoErrors();
+        $this->put("/reservations/{$r->id}", $payload(['adults' => 1, '_lock' => $fresh]))->assertSessionHasNoErrors();
         $this->assertSame(1, (int) $r->fresh()->adults);
 
         // Alan gönderilmeyen istek (API, eski form) eskisi gibi
-        $this->put("/rezervasyon/{$r->id}", $payload(['adults' => 2]))->assertSessionHasNoErrors();
+        $this->put("/reservations/{$r->id}", $payload(['adults' => 2]))->assertSessionHasNoErrors();
     }
 
     public function test_profile_and_rate_code_forms_have_the_same_lock(): void
     {
         $p = Profile::where('property_id', $this->property)->where('last_name', 'Yılmaz')->firstOrFail();
-        $token = $this->lockFrom($this->actingAs($this->user)->get("/profiller/{$p->id}/duzenle")->assertOk()->getContent());
+        $token = $this->lockFrom($this->actingAs($this->user)->get("/profiles/{$p->id}/edit")->assertOk()->getContent());
         DB::table('pms_profiles')->where('id', $p->id)->update(['first_name' => 'Başkası']);
-        $this->put("/profiller/{$p->id}", ['last_name' => 'Yılmaz', 'first_name' => 'Ben', '_lock' => $token])->assertSessionHasErrors('_lock');
+        $this->put("/profiles/{$p->id}", ['last_name' => 'Yılmaz', 'first_name' => 'Ben', '_lock' => $token])->assertSessionHasErrors('_lock');
         $this->assertSame('Başkası', $p->fresh()->first_name);
 
         $rate = DB::table('pms_rate_codes')->where('property_id', $this->property)->orderBy('id')->first();
-        $html = $this->get("/ayarlar/fiyat-kodlari/{$rate->id}/duzenle")->assertOk()->getContent();
+        $html = $this->get("/settings/rate-codes/{$rate->id}/edit")->assertOk()->getContent();
         $token = $this->lockFrom($html);
         DB::table('pms_rate_codes')->where('id', $rate->id)->update(['description' => 'Başka kullanıcı']);
-        $this->put("/ayarlar/fiyat-kodlari/{$rate->id}", ['code' => $rate->code, 'description' => 'Ben', '_lock' => $token])->assertSessionHasErrors('_lock');
+        $this->put("/settings/rate-codes/{$rate->id}", ['code' => $rate->code, 'description' => 'Ben', '_lock' => $token])->assertSessionHasErrors('_lock');
         $this->assertSame('Başka kullanıcı', DB::table('pms_rate_codes')->where('id', $rate->id)->value('description'));
     }
 }

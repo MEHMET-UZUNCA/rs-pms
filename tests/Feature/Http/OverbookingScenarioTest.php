@@ -59,7 +59,7 @@ class OverbookingScenarioTest extends DomainTestCase
         $this->fill();
         $this->assertSame(0, $this->available());
 
-        $this->actingAs($this->clerk)->put("/rezervasyon/{$opt->id}", [
+        $this->actingAs($this->clerk)->put("/reservations/{$opt->id}", [
             'arrival_date' => '05.12.2026', 'departure_date' => '06.12.2026', 'adults' => 2, 'room_type_id' => $this->type, 'rate_code_id' => $opt->rate_code_id,
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $opt->market_segment_id, 'source_code_id' => $opt->source_code_id,
             'guarantee_type' => 'none', '_lock' => \App\Support\RecordLock::token($opt->fresh()),
@@ -86,7 +86,7 @@ class OverbookingScenarioTest extends DomainTestCase
         $this->fill();
         $this->assertSame(0, $this->available());
 
-        $this->actingAs($this->clerk)->post("/oda-plani/{$r->id}/tasi", ['room_id' => $room, 'arrival_date' => '2026-12-04', 'departure_date' => '2026-12-06']);
+        $this->actingAs($this->clerk)->post("/room-rack/{$r->id}/move", ['room_id' => $room, 'arrival_date' => '2026-12-04', 'departure_date' => '2026-12-06']);
         $this->assertSame(0, $this->available() < 0 ? 1 : 0,
             'room rack drag extended the stay onto a sold-out day without overbooking check (the card blocks the same change): available '.$this->available()
             .', departure '.$r->fresh()->departure_date->toDateString());
@@ -99,7 +99,7 @@ class OverbookingScenarioTest extends DomainTestCase
         $this->fill();
         $this->assertSame(0, $this->available());
 
-        $this->actingAs($this->clerk)->post("/rezervasyon/{$r->id}/geri-al");
+        $this->actingAs($this->clerk)->post("/reservations/{$r->id}/reinstate");
         $this->assertSame(0, $this->available() < 0 ? 1 : 0,
             'reinstate of a cancelled reservation on a full day was accepted without overbooking check: available '.$this->available().', status '.$r->fresh()->status);
     }

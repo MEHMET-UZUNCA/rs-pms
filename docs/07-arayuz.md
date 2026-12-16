@@ -264,3 +264,27 @@ Hızlı arama kutusu yazarken listeyi anında süzer; `Enter` sunucuda arar. "Pa
 
 Kodlamadan önce **Rezervasyon Navigatörü**, **Rezervasyon Kartı** ve **Oda Planı (Room Rack)** ekranlarının Fidelio yerleşiminde
 tıklanabilir görsel taslakları hazırlanıp personele gösterilecek.
+
+## 7.6 Adresler (URL) ve diller
+
+**Adresler İngilizcedir**, arayüz dili ne olursa olsun: `/reservations/new`, `/profiles`, `/cashier`, `/folios/…`,
+`/availability`, `/settings/…`, `/accounts-receivable`, `/night-audit`, `/housekeeping`, `/room-rack`, `/login` … (küçük harf,
+kelimeler tire ile). Rota adları (`route('reservations.create')`) değişmedi; ekranlar ve testler adresleri `route()` ile üretir.
+
+**Eski Türkçe adresler** (yer imleri, basılı bağlantılar, e-postalardaki bağlantılar) çalışmaya devam eder: her eski GET adresi
+yeni adrese **301** ile yönlenir, parametreler ve sorgu dizesi korunur (`/rezervasyon/15/ozet?x=1` → `/reservations/15/summary?x=1`).
+Tablo `config/legacy_paths.php` (eski adres → rota adı); yönlendirmeler bu tablodan üretilir (`routes/web.php` sonu,
+`LegacyRedirectController`). Eski adrese POST / PUT gönderilmez (formlar yeni adresi kullanır). Dış sistemlerin çağırdığı adresler
+değişmedi: Web API `/api/v1/…` zaten İngilizce; Simphony ve santral TCP üzerinden bağlanır.
+
+**Dil eklemek** (klasörü koymak yeterli):
+
+1. `lang/en/` klasörünü `lang/<kod>/` olarak kopyalayın (kod: `de`, `ru`, `pt_BR` …).
+2. `lang/<kod>/meta.php` içinde görünen adı yazın: `return ['name' => 'Deutsch'];`
+3. `pms.php` (arayüz) ve isteğe bağlı `letter.php` (onay mektubu; varsa mektup dili olarak da sunulur) dosyalarını çevirin.
+   Laravel doğrulama iletileri için `validation.php` eklenebilir (`lang/tr/validation.php` örnek).
+4. `php artisan pms:lang-check <kod> --keys` eksik / fazla anahtarları listeler; eksik anahtar arayüzde İngilizce görünür
+   (İngilizce varsayılan ve yedek dildir). Canlıda `php artisan config:cache` yeniden çalıştırılır.
+
+Dil seçicisi (üst çubuk, giriş ekranı, kullanıcı kartı) `config('app.locales')` listesini gösterir; liste `lang/` altındaki
+`pms.php` içeren klasörlerden kurulur (`App\Support\Locales`), İngilizce hep ilk sıradadır.

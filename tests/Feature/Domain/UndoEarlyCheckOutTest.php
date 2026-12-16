@@ -84,7 +84,7 @@ class UndoEarlyCheckOutTest extends DomainTestCase
         $r = $this->earlyDeparted(3);
         $user = \App\Models\User::create(['username' => 'QFOM', 'name' => 'QFOM', 'email' => 'qfom@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOM')->value('id')]);
-        $this->withoutVite()->actingAs($user)->from('/rezervasyon')->post(route('reservations.undo-check-out', $r))->assertSessionHas('status', __('pms.res.check_out_undone_restored', [
+        $this->withoutVite()->actingAs($user)->from('/reservations')->post(route('reservations.undo-check-out', $r))->assertSessionHas('status', __('pms.res.check_out_undone_restored', [
             'name' => $r->profile?->display_name, 'no' => $r->confirmation_number, 'date' => date('d.m', strtotime($this->bd.' +3 day'))]));
         $this->assertNotNull($user);
     }

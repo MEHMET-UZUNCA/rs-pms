@@ -57,7 +57,7 @@ npm install && npm run build
 php artisan test
 ```
 
-Giriş: `/giris` — kullanıcı adı (ör. `MU`) ya da e-posta ve şifre.
+Giriş: `/login` — kullanıcı adı (ör. `MU`) ya da e-posta ve şifre.
 
 Testler varsayılan olarak SQLite (bellekte) üzerinde çalışır; MySQL ile denemek için `DB_CONNECTION=mysql` ve bağlantı bilgileri verilir.
 

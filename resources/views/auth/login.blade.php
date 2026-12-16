@@ -55,7 +55,7 @@
                     <div class="text-[13px] tracking-[.2em] uppercase text-white/75">{{ __('pms.app') }}</div>
                     <div class="text-2xl font-semibold mt-1 drop-shadow">{{ $look['title'] ?: $hotelName }}</div>
                 </div>
-                <form method="POST" action="{{ url('/giris') }}" class="login-card rounded-2xl shadow-2xl ring-1 ring-white/40 p-7 sm:p-8 flex flex-col gap-4">
+                <form method="POST" action="{{ route('login') }}" class="login-card rounded-2xl shadow-2xl ring-1 ring-white/40 p-7 sm:p-8 flex flex-col gap-4">
                     @csrf
                     <div class="flex items-start justify-between gap-3">
                         <div>

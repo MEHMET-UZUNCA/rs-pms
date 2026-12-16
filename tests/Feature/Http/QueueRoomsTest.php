@@ -36,43 +36,43 @@ class QueueRoomsTest extends DomainTestCase
     public function test_queue_flow_ready_badge_and_check_in(): void
     {
         $r = $this->arrival();
-        $nav = $this->actingAs($this->user)->get('/rezervasyon?f=gelecek')->getContent();
+        $nav = $this->actingAs($this->user)->get('/reservations?f=gelecek')->getContent();
         $this->assertStringContainsString('data-url-queue="'.route('queue.add', $r).'"', $nav);
 
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/kuyruk")->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/queue")->assertSessionHas('status');
         $this->assertNotNull($r->fresh()->queued_at);
 
-        $html = $this->actingAs($this->user)->get('/bekleyen-odalar')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/queue-rooms')->assertOk()->getContent();
         $this->assertStringContainsString('Not ready', $html);
         $this->assertStringContainsString('Queue 1 · ready 0', $html);          // üst çubuk
         $this->assertStringNotContainsString('data-url-checkin', $html);       // oda hazır değil
 
         DB::table('pms_rooms')->where('id', $r->room_id)->update(['hk_status' => 'inspected']);   // kat hizmetleri odayı hazırladı
-        $html = $this->actingAs($this->user)->get('/bekleyen-odalar')->getContent();
+        $html = $this->actingAs($this->user)->get('/queue-rooms')->getContent();
         $this->assertStringContainsString('Queue 1 · ready 1', $html);
         $this->assertStringContainsString('data-url-checkin="'.route('reservations.check-in', $r->id).'"', $html);
 
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/giris")->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/check-in")->assertSessionHas('status');
         $this->assertSame('in_house', $r->fresh()->status);
         $this->assertNull($r->fresh()->queued_at);                             // girişte kuyruktan çıkar
-        $this->actingAs($this->user)->get('/bekleyen-odalar')->assertSee('No guests waiting.')->assertDontSee('data-queue-badge', false);
+        $this->actingAs($this->user)->get('/queue-rooms')->assertSee('No guests waiting.')->assertDontSee('data-queue-badge', false);
     }
 
     public function test_only_todays_arrivals_and_remove(): void
     {
         $inHouse = Reservation::where('status', 'in_house')->firstOrFail();
-        $this->actingAs($this->user)->post("/rezervasyon/{$inHouse->id}/kuyruk")->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/reservations/{$inHouse->id}/queue")->assertSessionHas('error');
 
         $r = $this->arrival();
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/kuyruk");
-        $this->actingAs($this->user)->delete("/rezervasyon/{$r->id}/kuyruk")->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/queue");
+        $this->actingAs($this->user)->delete("/reservations/{$r->id}/queue")->assertSessionHas('status');
         $this->assertNull($r->fresh()->queued_at);
     }
 
     public function test_badge_follows_reservation_option(): void
     {
         $r = $this->arrival();
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/kuyruk");
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/queue");
         $this->actingAs($this->user)->get('/')->assertSee('data-queue-badge', false);
         ReservationOptions::save($this->property, ['queue_rooms' => false], null);
         $this->actingAs($this->user)->get('/')->assertDontSee('data-queue-badge', false);

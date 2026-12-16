@@ -39,7 +39,7 @@ class NightAuditScreenTest extends DomainTestCase
 
     public function test_checklist_shows_fidelio_checks_all_stop_by_default(): void
     {
-        $html = $this->actingAs($this->manager)->get('/gece-kapanisi')->assertOk()->getContent();
+        $html = $this->actingAs($this->manager)->get('/night-audit')->assertOk()->getContent();
         $this->assertStringContainsString('Closing business date 01.12.2026', $html);
         $this->assertStringContainsString('Due out reservations', $html);
         $this->assertStringContainsString('Cohen, David', $html);
@@ -57,18 +57,18 @@ class NightAuditScreenTest extends DomainTestCase
 
     public function test_blocked_without_override_then_completes_with_supervisor_reason(): void
     {
-        $this->actingAs($this->manager)->post('/gece-kapanisi')->assertSessionHas('error');
+        $this->actingAs($this->manager)->post('/night-audit')->assertSessionHas('error');
         $this->assertSame('2026-12-01', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
-        $this->actingAs($this->manager)->get('/gece-kapanisi')->assertSee('Continue Night Audit')->assertSee('data-status="failed"', false);
+        $this->actingAs($this->manager)->get('/night-audit')->assertSee('Continue Night Audit')->assertSee('data-status="failed"', false);
 
-        $this->actingAs($this->manager)->post('/gece-kapanisi', ['override' => ['departures_pending' => 'Misafirler sabah çıkacak', 'arrivals_pending' => 'Gelmeyenler no-show']])
+        $this->actingAs($this->manager)->post('/night-audit', ['override' => ['departures_pending' => 'Misafirler sabah çıkacak', 'arrivals_pending' => 'Gelmeyenler no-show']])
             ->assertSessionHas('status', 'Business date 01.12.2026 closed. New business date: 02.12.2026.');
 
         $this->assertSame('2026-12-02', substr(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'), 0, 10));
         $this->assertSame(4, Reservation::where('status', 'no_show')->count());
         $this->assertStringContainsString('Misafirler sabah çıkacak — MUDUR', DB::table('pms_night_audit_checks')->where('code', 'departures_pending')->value('acknowledged_reason'));
 
-        $html = $this->actingAs($this->manager)->get('/gece-kapanisi')->assertOk()->getContent();
+        $html = $this->actingAs($this->manager)->get('/night-audit')->assertOk()->getContent();
         $this->assertStringContainsString('Last closed day 01.12.2026', $html);
         $this->assertStringContainsString('Revenue by department code', $html);
         $this->assertStringContainsString('Completed', $html);
@@ -78,27 +78,27 @@ class NightAuditScreenTest extends DomainTestCase
     public function test_permissions(): void
     {
         $clerk = $this->user('GECE', 'night', ['night_audit.view', 'night_audit.run']);
-        $html = $this->actingAs($clerk)->get('/gece-kapanisi')->assertOk()->getContent();
+        $html = $this->actingAs($clerk)->get('/night-audit')->assertOk()->getContent();
         $this->assertStringNotContainsString('name="override[', $html);   // amir onayı yetkisi yok
-        $this->actingAs($clerk)->post('/gece-kapanisi', ['override' => ['departures_pending' => 'x']])->assertForbidden();
+        $this->actingAs($clerk)->post('/night-audit', ['override' => ['departures_pending' => 'x']])->assertForbidden();
 
         $viewer = $this->user('IZLE', 'audit_view', ['night_audit.view']);
-        $this->actingAs($viewer)->get('/gece-kapanisi')->assertOk()->assertDontSee('Start Night Audit');
-        $this->actingAs($viewer)->post('/gece-kapanisi')->assertForbidden();
+        $this->actingAs($viewer)->get('/night-audit')->assertOk()->assertDontSee('Start Night Audit');
+        $this->actingAs($viewer)->post('/night-audit')->assertForbidden();
     }
 
     public function test_answers_are_saved_and_continue_lets_audit_pass(): void
     {
-        $this->actingAs($this->manager)->put('/gece-kapanisi/cevaplar', ['answer' => ['arrivals_pending' => 'continue', 'due_out_accounts' => 'continue']])
-            ->assertRedirect('/gece-kapanisi')->assertSessionHas('status', 'Night audit answers saved.');
+        $this->actingAs($this->manager)->put('/night-audit/answers', ['answer' => ['arrivals_pending' => 'continue', 'due_out_accounts' => 'continue']])
+            ->assertRedirect('/night-audit')->assertSessionHas('status', 'Night audit answers saved.');
         $answers = NightAuditAnswers::get($this->property);
         $this->assertSame(['continue', 'continue', 'stop', 'stop', 'stop'], [$answers['arrivals_pending'], $answers['due_out_accounts'],
             $answers['no_show_balance'], $answers['expected_accounts'], $answers['departures_pending']]);
 
-        $this->actingAs($this->manager)->put('/gece-kapanisi/cevaplar', ['answer' => ['arrivals_pending' => 'maybe']])->assertSessionHasErrors();
+        $this->actingAs($this->manager)->put('/night-audit/answers', ['answer' => ['arrivals_pending' => 'maybe']])->assertSessionHasErrors();
 
         // Gelmeyenler artık yalnız uyarı; çıkışı yapılmamış misafir hâlâ engeller
-        $this->actingAs($this->manager)->post('/gece-kapanisi', ['override' => ['departures_pending' => 'Sabah çıkacaklar']])->assertSessionHas('status');
+        $this->actingAs($this->manager)->post('/night-audit', ['override' => ['departures_pending' => 'Sabah çıkacaklar']])->assertSessionHas('status');
         $this->assertSame(4, Reservation::where('status', 'no_show')->count());
     }
 
@@ -108,14 +108,14 @@ class NightAuditScreenTest extends DomainTestCase
         $fa->update(['valid_until' => '2026-12-01']);                                  // bugün süresi doluyor
         Folio::where('folio_number', 'FA-DEMO-2')->update(['valid_from' => '2026-12-01']);   // bugün açılması bekleniyor
 
-        $html = $this->actingAs($this->manager)->get('/gece-kapanisi')->assertOk()->getContent();
+        $html = $this->actingAs($this->manager)->get('/night-audit')->assertOk()->getContent();
         $this->assertStringContainsString('name="override[due_out_accounts]"', $html);
         $this->assertStringContainsString('name="override[expected_accounts]"', $html);
         $this->assertStringContainsString('FA-DEMO-1', $html);
         $this->assertStringContainsString('FA-DEMO-2', $html);
 
         NightAuditAnswers::save($this->property, ['arrivals_pending' => 'continue', 'due_out_accounts' => 'continue', 'expected_accounts' => 'continue'], null);
-        $this->actingAs($this->manager)->post('/gece-kapanisi', ['override' => ['departures_pending' => 'x']])->assertSessionHas('status');
+        $this->actingAs($this->manager)->post('/night-audit', ['override' => ['departures_pending' => 'x']])->assertSessionHas('status');
 
         $this->assertSame('2026-12-02', $fa->fresh()->valid_until->toDateString());             // bir gün uzatıldı
         $this->assertSame('2026-12-01', Folio::where('folio_number', 'FA-DEMO-2')->first()->actual_from->toDateString());   // açıldı
@@ -132,23 +132,23 @@ class NightAuditScreenTest extends DomainTestCase
         $this->assertFalse($checks['arrivals_pending']['items']->contains('id', $petrov->id));
 
         NightAuditAnswers::save($this->property, ['arrivals_pending' => 'continue'], null);
-        $this->actingAs($this->manager)->post('/gece-kapanisi', ['override' => ['departures_pending' => 'x']])->assertSessionHas('error');
+        $this->actingAs($this->manager)->post('/night-audit', ['override' => ['departures_pending' => 'x']])->assertSessionHas('error');
         $this->assertStringContainsString('no_show_balance', (string) DB::table('pms_night_audit_steps')->where('code', 'checks')->value('error'));
     }
 
     public function test_answers_need_override_permission(): void
     {
         $clerk = $this->user('GECE', 'night', ['night_audit.view', 'night_audit.run']);
-        $this->actingAs($clerk)->get('/gece-kapanisi')->assertOk()->assertDontSee('name="answer[', false)->assertSee('Answers for Automatic Night Audit');
-        $this->actingAs($clerk)->put('/gece-kapanisi/cevaplar', ['answer' => ['arrivals_pending' => 'continue']])->assertForbidden();
+        $this->actingAs($clerk)->get('/night-audit')->assertOk()->assertDontSee('name="answer[', false)->assertSee('Answers for Automatic Night Audit');
+        $this->actingAs($clerk)->put('/night-audit/answers', ['answer' => ['arrivals_pending' => 'continue']])->assertForbidden();
     }
 
     public function test_screen_disables_audit_when_business_date_is_today(): void
     {
-        $this->actingAs($this->manager)->get('/gece-kapanisi')->assertOk()->assertDontSee('data-audit-future', false);
+        $this->actingAs($this->manager)->get('/night-audit')->assertOk()->assertDontSee('data-audit-future', false);
         $this->travelTo(CarbonImmutable::parse('2026-12-01 22:00:00', 'Asia/Nicosia'));   // iş günü 01.12 = bugün
-        $this->actingAs($this->manager)->get('/gece-kapanisi')->assertOk()->assertSee('data-audit-future', false);
-        $this->actingAs($this->manager)->post('/gece-kapanisi')->assertSessionHas('error');
+        $this->actingAs($this->manager)->get('/night-audit')->assertOk()->assertSee('data-audit-future', false);
+        $this->actingAs($this->manager)->post('/night-audit')->assertSessionHas('error');
         $this->assertSame('2026-12-01', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
     }
 }

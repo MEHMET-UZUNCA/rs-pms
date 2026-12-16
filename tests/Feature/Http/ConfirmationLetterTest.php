@@ -34,7 +34,7 @@ class ConfirmationLetterTest extends DomainTestCase
         $r = $this->guestReservation('Johnson');
         $r->update(['guest_comments' => 'Late arrival, sea view please']);
 
-        $html = $this->actingAs($this->user)->get("/rezervasyon/{$r->id}/onay-mektubu?dil=en")->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get("/reservations/{$r->id}/confirmation-letter?dil=en")->assertOk()->getContent();
 
         foreach (['Reservation', 'Confirmation Letter', 'Dear ', 'Guest Name', 'Reservation Number', 'Check-in Date', 'Check-out Date',
             'Length of Stay', 'Room Type', 'Number of Guests', 'Room Rate', '(Per Night)', 'Booked By', 'Special Requests',
@@ -56,7 +56,7 @@ class ConfirmationLetterTest extends DomainTestCase
     {
         $r = $this->guestReservation('Öztürk');
 
-        $html = $this->actingAs($this->user)->get("/rezervasyon/{$r->id}/onay-mektubu?dil=tr")->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get("/reservations/{$r->id}/confirmation-letter?dil=tr")->assertOk()->getContent();
         foreach (['Sayın ', 'Misafir Adı', 'Rezervasyon Numarası', 'Giriş Tarihi', 'Çıkış Tarihi', 'Konaklama Süresi', 'Kişi Sayısı',
             'Gecelik Oda Fiyatı', 'Rezervasyonu Yapan', 'Özel İstekler', 'Saygılarımızla,', 'Rezervasyon Departmanı', $r->nights.' gece'] as $text) {
             $this->assertStringContainsString($text, $html);
@@ -64,9 +64,9 @@ class ConfirmationLetterTest extends DomainTestCase
 
         // Dil verilmezse misafir profilinin dili; Türkçe değilse İngilizce
         $r->profile->update(['language_code' => 'tr']);
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}/onay-mektubu")->assertOk()->assertSee('Sayın ', false);
+        $this->actingAs($this->user)->get("/reservations/{$r->id}/confirmation-letter")->assertOk()->assertSee('Sayın ', false);
         $r->profile->update(['language_code' => 'de']);
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}/onay-mektubu")->assertOk()->assertSee('Dear ', false);
+        $this->actingAs($this->user)->get("/reservations/{$r->id}/confirmation-letter")->assertOk()->assertSee('Dear ', false);
     }
 
     public function test_booked_by_shows_agent_or_company(): void
@@ -76,7 +76,7 @@ class ConfirmationLetterTest extends DomainTestCase
             'created_at' => now(), 'updated_at' => now()]);
         $r->update(['agent_profile_id' => $agent]);
 
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}/onay-mektubu")->assertOk()->assertSee('Kıbrıs Tur Acentası');
+        $this->actingAs($this->user)->get("/reservations/{$r->id}/confirmation-letter")->assertOk()->assertSee('Kıbrıs Tur Acentası');
     }
 
     public function test_navigator_and_card_link_to_letter(): void
@@ -84,8 +84,8 @@ class ConfirmationLetterTest extends DomainTestCase
         $r = $this->guestReservation('Johnson');
         $url = route('reservations.letter', $r);
 
-        $this->actingAs($this->user)->get('/rezervasyon?no='.$r->confirmation_number)->assertOk()->assertSee('data-url-letter="'.$url.'"', false)->assertSee('data-action="letter"', false);
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}")->assertOk()->assertSee('href="'.$url.'"', false);
+        $this->actingAs($this->user)->get('/reservations?no='.$r->confirmation_number)->assertOk()->assertSee('data-url-letter="'.$url.'"', false)->assertSee('data-action="letter"', false);
+        $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->assertSee('href="'.$url.'"', false);
     }
 
     public function test_letter_of_other_property_is_not_found(): void
@@ -94,7 +94,7 @@ class ConfirmationLetterTest extends DomainTestCase
         $other = DB::table('pms_properties')->insertGetId(['code' => 'OTH', 'name' => 'Other Hotel', 'country_code' => 'CY', 'base_currency' => 'TRY', 'current_business_date' => '2026-12-01']);
         DB::table('pms_reservations')->where('id', $r->id)->update(['property_id' => $other]);
 
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}/onay-mektubu")->assertNotFound();
+        $this->actingAs($this->user)->get("/reservations/{$r->id}/confirmation-letter")->assertNotFound();
     }
 
     public function test_letter_is_sent_by_email_and_logged(): void
@@ -103,10 +103,10 @@ class ConfirmationLetterTest extends DomainTestCase
         $r = $this->guestReservation('Johnson');
         DB::table('pms_profile_communications')->insert(['profile_id' => $r->profile_id, 'type' => 'email', 'value' => 'mark@example.com', 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]);
 
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}/onay-mektubu")->assertOk()
+        $this->actingAs($this->user)->get("/reservations/{$r->id}/confirmation-letter")->assertOk()
             ->assertSee('value="mark@example.com"', false)->assertSee('Send by e-mail');
 
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/onay-mektubu", ['email' => 'mark@example.com', 'dil' => 'tr'])
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/confirmation-letter", ['email' => 'mark@example.com', 'dil' => 'tr'])
             ->assertRedirect(route('reservations.letter', [$r, 'dil' => 'tr']))->assertSessionHas('status');
 
         Mail::assertSent(ConfirmationLetterMail::class, function (ConfirmationLetterMail $mail) use ($r) {
@@ -118,7 +118,7 @@ class ConfirmationLetterTest extends DomainTestCase
         });
         $log = DB::table('pms_reservation_letters')->where('reservation_id', $r->id)->first();
         $this->assertSame(['mark@example.com', 'tr', $this->user->id], [$log->email, $log->language, (int) $log->sent_by]);
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}/onay-mektubu")->assertSee('Last sent');
+        $this->actingAs($this->user)->get("/reservations/{$r->id}/confirmation-letter")->assertSee('Last sent');
     }
 
     public function test_email_is_not_sent_without_smtp_settings_or_with_bad_address(): void
@@ -127,12 +127,12 @@ class ConfirmationLetterTest extends DomainTestCase
         $r = $this->guestReservation('Johnson');
         config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '', 'mail.from.address' => '']);
 
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}/onay-mektubu")->assertOk()->assertSee('E-mail is not set up yet', false);
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/onay-mektubu", ['email' => 'mark@example.com', 'dil' => 'en'])
+        $this->actingAs($this->user)->get("/reservations/{$r->id}/confirmation-letter")->assertOk()->assertSee('E-mail is not set up yet', false);
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/confirmation-letter", ['email' => 'mark@example.com', 'dil' => 'en'])
             ->assertSessionHas('error', 'E-mail is not set up yet (SMTP settings in .env).');
 
         config(['mail.mailers.smtp.host' => 'smtp.example.com', 'mail.from.address' => 'reservation@example.com']);
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/onay-mektubu", ['email' => 'not-an-email', 'dil' => 'en'])->assertSessionHasErrors('email');
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/confirmation-letter", ['email' => 'not-an-email', 'dil' => 'en'])->assertSessionHasErrors('email');
 
         Mail::assertNothingSent();
         $this->assertSame(0, DB::table('pms_reservation_letters')->count());

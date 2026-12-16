@@ -49,7 +49,7 @@ class OverbookingTest extends DomainTestCase
 
     private function book(User $u, array $extra = [])
     {
-        return $this->actingAs($u)->post('/rezervasyon', array_merge([
+        return $this->actingAs($u)->post('/reservations', array_merge([
             'last_name' => 'Fazla', 'first_name' => 'Satış', 'arrival_date' => '05.12.2026', 'departure_date' => '06.12.2026', 'adults' => 2, 'children' => 0,
             'room_type_id' => $this->type, 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'manual_amount' => '5000',
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
@@ -98,7 +98,7 @@ class OverbookingTest extends DomainTestCase
         $this->book($sup, ['overbook' => '1'])->assertSessionHasNoErrors();
         $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Fazla'))->firstOrFail();
         $clerk = $this->user('FOA', 'KATIP');
-        $this->actingAs($clerk)->put("/rezervasyon/{$r->id}", [
+        $this->actingAs($clerk)->put("/reservations/{$r->id}", [
             'arrival_date' => '05.12.2026', 'departure_date' => '06.12.2026', 'adults' => 2, 'room_type_id' => $this->type, 'rate_code_id' => $r->rate_code_id,
             'reservation_type_id' => $r->reservation_type_id, 'market_segment_id' => $r->market_segment_id, 'source_code_id' => $r->source_code_id,
             'guarantee_type' => 'none', 'guest_comments' => 'Geç gelecek',

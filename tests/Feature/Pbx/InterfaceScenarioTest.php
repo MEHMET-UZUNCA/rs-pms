@@ -242,11 +242,11 @@ class InterfaceScenarioTest extends DomainTestCase
         };
         $foa = $user('QFOA', 'FOA');
         $fom = $user('QFOM', 'FOM');
-        $this->actingAs($foa)->get('/rezervasyon?f=cikmis')->assertOk()->assertDontSee('data-url-undo-checkout', false);
-        $this->actingAs($fom)->get('/rezervasyon?f=cikmis')->assertOk()->assertSee(route('reservations.undo-check-out', $r))->assertSee(__('pms.res.undo_check_out_short'));
-        $this->actingAs($foa)->post("/rezervasyon/{$r->id}/cikis-geri-al")->assertForbidden();
+        $this->actingAs($foa)->get('/reservations?f=cikmis')->assertOk()->assertDontSee('data-url-undo-checkout', false);
+        $this->actingAs($fom)->get('/reservations?f=cikmis')->assertOk()->assertSee(route('reservations.undo-check-out', $r))->assertSee(__('pms.res.undo_check_out_short'));
+        $this->actingAs($foa)->post("/reservations/{$r->id}/undo-check-out")->assertForbidden();
 
-        $this->actingAs($fom)->post("/rezervasyon/{$r->id}/cikis-geri-al")->assertSessionHas('status');
+        $this->actingAs($fom)->post("/reservations/{$r->id}/undo-check-out")->assertSessionHas('status');
         $r->refresh();
         $this->assertSame(['in_house', null], [$r->status, $r->check_out_business_date]);
         $this->assertSame(0, DB::table('pms_folios')->where('reservation_id', $r->id)->where('status', 'closed')->count());
@@ -259,11 +259,11 @@ class InterfaceScenarioTest extends DomainTestCase
         // Odaya başkası girdiyse geri alınamaz; ertesi iş günü geri alınamaz
         $this->checkOut($r->fresh());
         DB::table('pms_reservations')->where('id', '<>', $r->id)->where('status', 'in_house')->limit(1)->update(['room_id' => $r->room_id]);
-        $this->actingAs($fom)->post("/rezervasyon/{$r->id}/cikis-geri-al")->assertSessionHas('error');
+        $this->actingAs($fom)->post("/reservations/{$r->id}/undo-check-out")->assertSessionHas('error');
         $this->assertSame('checked_out', $r->fresh()->status);
         DB::table('pms_reservations')->where('id', '<>', $r->id)->where('room_id', $r->room_id)->update(['room_id' => null]);
         $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
         DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => date('Y-m-d', strtotime(substr($bd, 0, 10).' +1 day'))]);
-        $this->actingAs($fom)->post("/rezervasyon/{$r->id}/cikis-geri-al")->assertSessionHas('error', __('pms.res.err_undo_checkout_day'));
+        $this->actingAs($fom)->post("/reservations/{$r->id}/undo-check-out")->assertSessionHas('error', __('pms.res.err_undo_checkout_day'));
     }
 }

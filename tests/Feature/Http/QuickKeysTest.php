@@ -48,7 +48,7 @@ class QuickKeysTest extends DomainTestCase
 
     public function test_shortcuts_screen(): void
     {
-        $this->actingAs($this->user('FOA'))->get('/kisayollar')->assertOk()
+        $this->actingAs($this->user('FOA'))->get('/shortcuts')->assertOk()
             ->assertSee('Shortcuts')->assertSee('Reservation Navigator')->assertSee('Alt+1 … Alt+8')->assertSee('Alt+Shift+N')->assertSee('Not available yet');
     }
 }

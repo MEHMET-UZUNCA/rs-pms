@@ -22,8 +22,6 @@ use Throwable;
  */
 class ConfirmationLetterController extends Controller
 {
-    public const LANGUAGES = ConfirmationLetterBuilder::LANGUAGES;
-
     public function __construct(private readonly ConfirmationLetterBuilder $letters) {}
 
     public function show(Request $request, Reservation $reservation): View
@@ -43,7 +41,7 @@ class ConfirmationLetterController extends Controller
     public function send(Request $request, Reservation $reservation): RedirectResponse
     {
         $this->authorizeProperty($reservation);
-        $data = $request->validate(['email' => ['required', 'email:rfc', 'max:150'], 'dil' => ['required', 'in:'.implode(',', self::LANGUAGES)]]);
+        $data = $request->validate(['email' => ['required', 'email:rfc', 'max:150'], 'dil' => ['required', 'in:'.implode(',', ConfirmationLetterBuilder::languages())]]);
         $back = redirect()->route('reservations.letter', [$reservation, 'dil' => $data['dil']]);
 
         if (MigrationSettings::for((int) $reservation->property_id)->silenced('email')) {

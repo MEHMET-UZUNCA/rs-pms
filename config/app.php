@@ -82,8 +82,9 @@ return [
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
-    // Arayüz dilleri (lang/<kod>/pms.php). Varsayılan İngilizce: terimler Fidelio Suite8 ile aynı.
-    'locales' => ['en' => 'English', 'tr' => 'Türkçe'],
+    // Arayüz dilleri: lang/ altındaki her dil klasörü (lang/<kod>/pms.php + meta.php adı). Varsayılan ve yedek İngilizce: terimler
+    // Fidelio Suite8 ile aynı. Yeni dil = klasörü eklemek (docs/07 §7.6); eksik anahtarlar: php artisan pms:lang-check
+    'locales' => App\Support\Locales::discover(),
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 

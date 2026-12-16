@@ -36,10 +36,10 @@ class UserRoleScreenTest extends DomainTestCase
     public function test_user_list_and_new_user_gets_temporary_password(): void
     {
         $this->makeUser('AYSE', 'FOA');
-        $this->actingAs($this->admin)->get('/ayarlar/kullanicilar')->assertOk()
+        $this->actingAs($this->admin)->get('/settings/users')->assertOk()
             ->assertSee('AYSE')->assertSee('Front Office Agent')->assertSee('data-hotkey="alt+p"', false);
 
-        $response = $this->actingAs($this->admin)->post('/ayarlar/kullanicilar', [
+        $response = $this->actingAs($this->admin)->post('/settings/users', [
             'username' => 'mehmet.k', 'name' => 'Mehmet Kaya', 'initials' => 'MK', 'title' => 'Receptionist', 'email' => '',
             'locale' => 'tr', 'role_id' => $this->role('FOA'), 'is_active' => '1',
         ])->assertRedirect()->assertSessionHas('temp_password');
@@ -52,15 +52,15 @@ class UserRoleScreenTest extends DomainTestCase
         $this->assertSame('mehmet.k@rocks.local', $user->email);
         $this->assertSame($this->role('FOA'), (int) DB::table('pms_user_properties')->where('user_id', $user->id)->value('role_id'));
 
-        $this->actingAs($this->admin)->get('/ayarlar/kullanicilar')->assertSee('MEHMET.K');
+        $this->actingAs($this->admin)->get('/settings/users')->assertSee('MEHMET.K');
     }
 
     public function test_edit_user_role_and_deactivate(): void
     {
         $user = $this->makeUser('AYSE', 'FOA');
-        $this->actingAs($this->admin)->get("/ayarlar/kullanicilar/{$user->id}/duzenle")->assertOk()->assertSee('value="AYSE"', false);
+        $this->actingAs($this->admin)->get("/settings/users/{$user->id}/edit")->assertOk()->assertSee('value="AYSE"', false);
 
-        $this->actingAs($this->admin)->put("/ayarlar/kullanicilar/{$user->id}", [
+        $this->actingAs($this->admin)->put("/settings/users/{$user->id}", [
             'username' => 'AYSE', 'name' => 'Ayşe Demir', 'locale' => 'en', 'role_id' => $this->role('HKS'), 'is_active' => '0',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
@@ -68,14 +68,14 @@ class UserRoleScreenTest extends DomainTestCase
         $this->assertFalse($user->is_active);
         $this->assertSame(1, DB::table('pms_user_properties')->where('user_id', $user->id)->count());
         $this->assertSame($this->role('HKS'), (int) DB::table('pms_user_properties')->where('user_id', $user->id)->value('role_id'));
-        $this->actingAs($this->admin)->get('/ayarlar/kullanicilar')->assertDontSee('Ayşe Demir');
-        $this->actingAs($this->admin)->get('/ayarlar/kullanicilar?pasif=1')->assertSee('Ayşe Demir');
+        $this->actingAs($this->admin)->get('/settings/users')->assertDontSee('Ayşe Demir');
+        $this->actingAs($this->admin)->get('/settings/users?pasif=1')->assertSee('Ayşe Demir');
     }
 
     public function test_reset_password(): void
     {
         $user = $this->makeUser('AYSE', 'FOA');
-        $this->actingAs($this->admin)->post("/ayarlar/kullanicilar/{$user->id}/sifre")->assertRedirect()->assertSessionHas('temp_password');
+        $this->actingAs($this->admin)->post("/settings/users/{$user->id}/password")->assertRedirect()->assertSessionHas('temp_password');
         $user->refresh();
         $this->assertTrue(Hash::check(session('temp_password')['password'], $user->password));
         $this->assertFalse(Hash::check('gizli-sifre', $user->password));
@@ -85,14 +85,14 @@ class UserRoleScreenTest extends DomainTestCase
     public function test_validation_and_self_protection(): void
     {
         $this->makeUser('AYSE', 'FOA');
-        $this->actingAs($this->admin)->post('/ayarlar/kullanicilar', ['username' => 'ayse', 'name' => 'x', 'locale' => 'en', 'role_id' => $this->role('FOA')])
+        $this->actingAs($this->admin)->post('/settings/users', ['username' => 'ayse', 'name' => 'x', 'locale' => 'en', 'role_id' => $this->role('FOA')])
             ->assertSessionHasErrors('username');
-        $this->actingAs($this->admin)->post('/ayarlar/kullanicilar', ['username' => 'a b', 'name' => 'x', 'locale' => 'en', 'role_id' => $this->role('FOA')])
+        $this->actingAs($this->admin)->post('/settings/users', ['username' => 'a b', 'name' => 'x', 'locale' => 'en', 'role_id' => $this->role('FOA')])
             ->assertSessionHasErrors('username');
 
-        $this->actingAs($this->admin)->put("/ayarlar/kullanicilar/{$this->admin->id}", ['username' => 'ADMIN', 'name' => 'Admin', 'locale' => 'en', 'role_id' => $this->role('admin'), 'is_active' => '0'])
+        $this->actingAs($this->admin)->put("/settings/users/{$this->admin->id}", ['username' => 'ADMIN', 'name' => 'Admin', 'locale' => 'en', 'role_id' => $this->role('admin'), 'is_active' => '0'])
             ->assertSessionHasErrors();
-        $this->actingAs($this->admin)->put("/ayarlar/kullanicilar/{$this->admin->id}", ['username' => 'ADMIN', 'name' => 'Admin', 'locale' => 'en', 'role_id' => $this->role('FOA'), 'is_active' => '1'])
+        $this->actingAs($this->admin)->put("/settings/users/{$this->admin->id}", ['username' => 'ADMIN', 'name' => 'Admin', 'locale' => 'en', 'role_id' => $this->role('FOA'), 'is_active' => '1'])
             ->assertSessionHasErrors();
         $this->assertTrue($this->admin->fresh()->is_active);
         $this->assertSame($this->role('admin'), (int) DB::table('pms_user_properties')->where('user_id', $this->admin->id)->value('role_id'));
@@ -101,42 +101,42 @@ class UserRoleScreenTest extends DomainTestCase
     public function test_role_permissions_are_edited_and_take_effect(): void
     {
         $user = $this->makeUser('KAT', 'HKS');
-        $this->actingAs($user)->get('/kat-hizmetleri')->assertOk();
-        $this->actingAs($user)->get('/rezervasyon/yeni')->assertForbidden();
+        $this->actingAs($user)->get('/housekeeping')->assertOk();
+        $this->actingAs($user)->get('/reservations/new')->assertForbidden();
 
-        $html = $this->actingAs($this->admin)->get('/ayarlar/roller/'.$this->role('HKS').'/duzenle')->assertOk()->getContent();
+        $html = $this->actingAs($this->admin)->get('/settings/roles/'.$this->role('HKS').'/edit')->assertOk()->getContent();
         $this->assertStringContainsString('Housekeeping', $html);
         $this->assertStringContainsString('Change room status', $html);
 
         $ids = DB::table('pms_permissions')->whereIn('code', ['reservations.view', 'reservations.edit', 'housekeeping.view'])->pluck('id')->all();
-        $this->actingAs($this->admin)->put('/ayarlar/roller/'.$this->role('HKS'), ['code' => 'HKS', 'name' => 'Housekeeping Supervisor', 'permissions' => $ids])
+        $this->actingAs($this->admin)->put('/settings/roles/'.$this->role('HKS'), ['code' => 'HKS', 'name' => 'Housekeeping Supervisor', 'permissions' => $ids])
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame(3, DB::table('pms_role_permissions')->where('role_id', $this->role('HKS'))->count());
-        $this->actingAs($user)->get('/rezervasyon/yeni')->assertOk();
+        $this->actingAs($user)->get('/reservations/new')->assertOk();
     }
 
     public function test_new_copy_and_delete_role(): void
     {
-        $this->actingAs($this->admin)->get('/ayarlar/roller')->assertOk()->assertSee('FOM')->assertSee('Front Office Manager');
-        $this->actingAs($this->admin)->get('/ayarlar/roller/'.$this->role('FOA').'/kopyala')->assertOk()->assertSee('checked', false);
+        $this->actingAs($this->admin)->get('/settings/roles')->assertOk()->assertSee('FOM')->assertSee('Front Office Manager');
+        $this->actingAs($this->admin)->get('/settings/roles/'.$this->role('FOA').'/copy')->assertOk()->assertSee('checked', false);
 
         $ids = DB::table('pms_permissions')->where('code', 'reservations.view')->pluck('id')->all();
-        $this->actingAs($this->admin)->post('/ayarlar/roller', ['code' => 'night2', 'name' => 'Night Clerk', 'permissions' => $ids])->assertRedirect();
+        $this->actingAs($this->admin)->post('/settings/roles', ['code' => 'night2', 'name' => 'Night Clerk', 'permissions' => $ids])->assertRedirect();
         $id = $this->role('NIGHT2');
         $this->assertGreaterThan(0, $id);
 
         $this->makeUser('GECE', 'NIGHT2');
-        $this->actingAs($this->admin)->delete("/ayarlar/roller/{$id}")->assertSessionHas('error');                 // kullanıcıya verilmiş
-        $this->actingAs($this->admin)->delete('/ayarlar/roller/'.$this->role('admin'))->assertSessionHas('error');   // sistem yöneticisi
-        $this->actingAs($this->admin)->delete('/ayarlar/roller/'.$this->role('IFC'))->assertRedirect('/ayarlar/roller');
+        $this->actingAs($this->admin)->delete("/settings/roles/{$id}")->assertSessionHas('error');                 // kullanıcıya verilmiş
+        $this->actingAs($this->admin)->delete('/settings/roles/'.$this->role('admin'))->assertSessionHas('error');   // sistem yöneticisi
+        $this->actingAs($this->admin)->delete('/settings/roles/'.$this->role('IFC'))->assertRedirect('/settings/roles');
         $this->assertSame(0, $this->role('IFC'));
     }
 
     public function test_own_role_keeps_user_management_permission(): void
     {
         $ids = DB::table('pms_permissions')->where('code', '!=', 'setup.users')->pluck('id')->all();
-        $this->actingAs($this->admin)->put('/ayarlar/roller/'.$this->role('admin'), ['code' => 'ADMIN', 'name' => 'Admin', 'permissions' => $ids])
+        $this->actingAs($this->admin)->put('/settings/roles/'.$this->role('admin'), ['code' => 'ADMIN', 'name' => 'Admin', 'permissions' => $ids])
             ->assertSessionHasErrors('permissions');
     }
 
@@ -166,8 +166,8 @@ class UserRoleScreenTest extends DomainTestCase
     public function test_screens_need_permission(): void
     {
         $clerk = $this->makeUser('AYSE', 'FOA');
-        $this->actingAs($clerk)->get('/ayarlar/kullanicilar')->assertForbidden();
-        $this->actingAs($clerk)->get('/ayarlar/roller')->assertForbidden();
-        $this->actingAs($clerk)->post("/ayarlar/kullanicilar/{$this->admin->id}/sifre")->assertForbidden();
+        $this->actingAs($clerk)->get('/settings/users')->assertForbidden();
+        $this->actingAs($clerk)->get('/settings/roles')->assertForbidden();
+        $this->actingAs($clerk)->post("/settings/users/{$this->admin->id}/password")->assertForbidden();
     }
 }

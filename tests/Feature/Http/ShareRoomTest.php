@@ -30,11 +30,11 @@ class ShareRoomTest extends DomainTestCase
         $inventory = fn () => (int) DB::table('pms_inventory_daily')->where('room_type_id', $host->room_type_id)->where('date', $bd)->value('sold_definite');
         $soldBefore = $inventory();
 
-        $this->actingAs($user)->post("/rezervasyon/{$guest->id}/paylas", ['partner' => $host->confirmation_number])->assertSessionHas('status');
+        $this->actingAs($user)->post("/reservations/{$guest->id}/share", ['partner' => $host->confirmation_number])->assertSessionHas('status');
         $guest->refresh();
         $this->assertSame([(int) $host->room_id, (int) $host->fresh()->share_group_id], [(int) $guest->room_id, (int) $guest->share_group_id]);
         $this->assertSame($soldBefore - 1, $inventory());   // paylaşılan oda tek oda
-        $this->actingAs($user)->get("/rezervasyon/{$guest->id}")->assertSee('data-share', false)->assertSee($host->confirmation_number);
+        $this->actingAs($user)->get("/reservations/{$guest->id}")->assertSee('data-share', false)->assertSee($host->confirmation_number);
 
         // Aynı odaya giriş: oda ortakta dolu ama paylaşım olduğu için girilir
         DB::table('pms_rooms')->where('id', $host->room_id)->update(['hk_status' => 'inspected']);

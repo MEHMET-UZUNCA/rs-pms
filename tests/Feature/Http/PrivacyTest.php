@@ -26,7 +26,7 @@ class PrivacyTest extends DomainTestCase
     public function test_anonymise_on_request_keeps_stays_removes_personal_data(): void
     {
         $guest = Profile::where('last_name', 'Yılmaz')->firstOrFail();   // içeride
-        $this->actingAs($this->user)->post("/profiller/{$guest->id}/anonim")->assertSessionHas('error');   // güncel rezervasyon var
+        $this->actingAs($this->user)->post("/profiles/{$guest->id}/anonymize")->assertSessionHas('error');   // güncel rezervasyon var
 
         $past = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Eski', 'first_name' => 'Misafir', 'display_name' => 'Eski, Misafir',
             'birth_date' => '1970-01-01', 'tax_number' => '12345678901', 'status' => 'active']);
@@ -35,8 +35,8 @@ class PrivacyTest extends DomainTestCase
         $resId = DB::table('pms_reservations')->where('status', 'checked_out')->value('id');
         DB::table('pms_reservations')->where('id', $resId)->update(['profile_id' => $past->id]);
 
-        $this->actingAs($this->user)->get("/profiller/{$past->id}/duzenle")->assertSee('Anonymise (KVKK)');
-        $this->actingAs($this->user)->post("/profiller/{$past->id}/anonim")->assertSessionHas('status');
+        $this->actingAs($this->user)->get("/profiles/{$past->id}/edit")->assertSee('Anonymise (KVKK)');
+        $this->actingAs($this->user)->post("/profiles/{$past->id}/anonymize")->assertSessionHas('status');
         $past->refresh();
         $this->assertSame(['Anonim', null, null, null, 'Anonim #'.$past->id], [$past->last_name, $past->first_name, $past->birth_date, $past->tax_number, $past->display_name]);
         $this->assertSame(0, $past->communications()->count() + $past->addresses()->count());

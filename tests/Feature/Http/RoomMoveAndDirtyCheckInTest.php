@@ -33,14 +33,14 @@ class RoomMoveAndDirtyCheckInTest extends DomainTestCase
         DB::table('pms_rooms')->where('id', $ozturk->room_id)->update(['hk_status' => 'dirty']);
 
         ReservationOptions::save($this->property, ['dirty_room_check_in' => 'block'], null);
-        $this->actingAs($this->user)->post("/rezervasyon/{$ozturk->id}/giris")->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/reservations/{$ozturk->id}/check-in")->assertSessionHas('error');
         $this->assertSame('confirmed', $ozturk->fresh()->status);
 
         ReservationOptions::save($this->property, ['dirty_room_check_in' => 'warn'], null);
-        $this->actingAs($this->user)->post("/rezervasyon/{$ozturk->id}/giris")->assertSessionHas('status')->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/reservations/{$ozturk->id}/check-in")->assertSessionHas('status')->assertSessionHas('error');
         $this->assertSame('in_house', $ozturk->fresh()->status);
 
-        $this->actingAs($this->user)->get('/ayarlar/rezervasyon-secenekleri')->assertSee('Check in to a dirty room')->assertSee('Do not allow');
+        $this->actingAs($this->user)->get('/settings/reservation-options')->assertSee('Check in to a dirty room')->assertSee('Do not allow');
     }
 
     public function test_room_move_reason_and_list(): void
@@ -49,7 +49,7 @@ class RoomMoveAndDirtyCheckInTest extends DomainTestCase
         $target = DB::table('pms_rooms')->where('room_type_id', $yilmaz->room_type_id)->where('fo_status', 'vacant')->whereNull('current_reservation_id')
             ->where('id', '<>', $yilmaz->room_id)->orderBy('number')->value('id');   // aynı tipte boş oda
         $reason = DB::table('pms_reason_codes')->where('category', 'room_move')->where('code', 'GUEST')->value('id');
-        $this->actingAs($this->user)->put("/rezervasyon/{$yilmaz->id}", [
+        $this->actingAs($this->user)->put("/reservations/{$yilmaz->id}", [
             'arrival_date' => $yilmaz->arrival_date->format('d.m.Y'), 'departure_date' => $yilmaz->departure_date->format('d.m.Y'), 'adults' => $yilmaz->adults,
             'room_type_id' => $yilmaz->room_type_id, 'room_id' => $target, 'rate_code_id' => $yilmaz->rate_code_id, 'reservation_type_id' => $yilmaz->reservation_type_id,
             'market_segment_id' => $yilmaz->market_segment_id, 'source_code_id' => $yilmaz->source_code_id, 'guarantee_type' => $yilmaz->guarantee_type ?? 'none',
@@ -58,14 +58,14 @@ class RoomMoveAndDirtyCheckInTest extends DomainTestCase
         $move = DB::table('pms_reservation_room_moves')->where('reservation_id', $yilmaz->id)->sole();
         $this->assertSame([(int) $target, (int) $reason], [(int) $move->to_room_id, (int) $move->reason_code_id]);
 
-        $html = $this->actingAs($this->user)->get('/oda-degisimleri')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/room-moves')->assertOk()->getContent();
         $this->assertStringContainsString('Room Moves', $html);
         $this->assertStringContainsString('Yılmaz, Ahmet', $html);
         $this->assertStringContainsString((string) DB::table('pms_rooms')->where('id', $target)->value('number'), $html);
 
         $maint = DB::table('pms_reason_codes')->where('category', 'room_move')->where('code', 'MAINT')->value('id');
-        $this->actingAs($this->user)->post("/oda-degisimleri/{$move->id}/neden", ['reason_code_id' => $maint])->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/room-moves/{$move->id}/reason", ['reason_code_id' => $maint])->assertSessionHas('status');
         $this->assertSame((int) $maint, (int) DB::table('pms_reservation_room_moves')->where('id', $move->id)->value('reason_code_id'));
-        $this->actingAs($this->user)->get('/oda-degisimleri?bas=10.12.2026')->assertSee('No room moves in this period.');
+        $this->actingAs($this->user)->get('/room-moves?bas=10.12.2026')->assertSee('No room moves in this period.');
     }
 }

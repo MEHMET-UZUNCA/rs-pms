@@ -1,6 +1,6 @@
 # 18 — Geçiş Merkezi (bir oteli eski PMS'ten RS PMS'e taşımak)
 
-Ekran: **Setup → Geçiş Merkezi** (`/ayarlar/gecis-merkezi`, yetki `setup.migration`). Mutabakat: **Miscellaneous → Mutabakat**
+Ekran: **Setup → Geçiş Merkezi** (`/settings/migration-center`, yetki `setup.migration`). Mutabakat: **Miscellaneous → Mutabakat**
 (`/mutabakat`, yetki `migration.reconcile`). Ayarlar tesis başınadır; birden çok otel aynı kurulumda ayrı ayrı taşınabilir.
 
 Merkez otele özgü değildir. Eski sistem bir **kaynak bağdaştırıcısıyla** okunur (`App\Domain\Migration\Center\PmsSourceAdapter`,

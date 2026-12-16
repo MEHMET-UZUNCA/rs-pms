@@ -71,10 +71,10 @@ class MultiboardTest extends DomainTestCase
     public function test_board_change_mid_stay_from_card(): void
     {
         $r = $this->stay();
-        $this->actingAs($this->user)->get("/rezervasyon/{$r->id}")->assertOk()->assertSee('data-meal-plan', false)->assertSee('HBD - Half Board Dinner');
+        $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->assertSee('data-meal-plan', false)->assertSee('HBD - Half Board Dinner');
 
         // Son gece (12.12) tam pansiyon
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/pansiyon", ['from' => '2026-12-12', 'to' => '2026-12-12', 'package_id' => $this->board('FB')])
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '2026-12-12', 'to' => '2026-12-12', 'package_id' => $this->board('FB')])
             ->assertSessionHas('status', 'Board changed for 1 nights.');
         $this->assertSame($this->board('FB'), (int) $r->nightRows()->where('stay_date', '2026-12-12')->value('package_id'));
 
@@ -82,15 +82,15 @@ class MultiboardTest extends DomainTestCase
         $this->assertSame(['breakfast' => 3, 'lunch' => 3, 'dinner' => 3], $this->day($f, '2026-12-12'));   // kahvaltı önceki gece HBD, öğle+akşam FB
         $this->assertSame(['breakfast' => 3, 'lunch' => 3, 'dinner' => 0], $this->day($f, '2026-12-13'));   // çıkış günü: son gece FB
 
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/pansiyon", ['from' => '2026-12-10', 'to' => '2026-12-12', 'package_id' => ''])->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '2026-12-10', 'to' => '2026-12-12', 'package_id' => ''])->assertSessionHas('status');
         $this->assertSame(0, $r->nightRows()->whereNotNull('package_id')->count());   // No Board
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/pansiyon", ['from' => '2026-12-10', 'to' => '2026-12-12', 'package_id' => 999999])->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '2026-12-10', 'to' => '2026-12-12', 'package_id' => 999999])->assertSessionHas('error');
     }
 
     public function test_forecast_screen_and_options(): void
     {
         $this->stay();
-        $html = $this->actingAs($this->user)->get('/ogun-sayilari?bas=10.12.2026&gun=7')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/meal-counts?bas=10.12.2026&gun=7')->assertOk()->getContent();
         $this->assertStringContainsString('Meal Plan Forecast', $html);
         $this->assertMatchesRegularExpression('/data-date="2026-12-11".*?data-meal="breakfast">3</s', $html);
         $this->assertStringContainsString('HBD', $html);
@@ -112,7 +112,7 @@ class MultiboardTest extends DomainTestCase
         ]);
 
         // 2 yetişkin + 1 çocuk: HBD 1.250, FB 2.000 → gece başına +750; iki gece
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/pansiyon", ['from' => '2026-12-11', 'to' => '2026-12-12', 'package_id' => $this->board('FB'), 'adjust_rate' => 1])
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '2026-12-11', 'to' => '2026-12-12', 'package_id' => $this->board('FB'), 'adjust_rate' => 1])
             ->assertSessionHas('status', 'Board changed for 2 nights. Rate difference: 1.500,00 TRY.');
         $nights = $r->nightRows()->orderBy('stay_date')->get();
         $this->assertEquals([4000.0, 4750.0, 4750.0], $nights->pluck('amount')->map(fn ($a) => (float) $a)->all());
@@ -121,7 +121,7 @@ class MultiboardTest extends DomainTestCase
         $this->assertEquals(13500.0, (float) $r->fresh()->total_room_amount);
 
         // Geri dönüş farkı geri alır
-        $this->actingAs($this->user)->post("/rezervasyon/{$r->id}/pansiyon", ['from' => '2026-12-11', 'to' => '2026-12-12', 'package_id' => $this->board('HBD'), 'adjust_rate' => 1]);
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '2026-12-11', 'to' => '2026-12-12', 'package_id' => $this->board('HBD'), 'adjust_rate' => 1]);
         $this->assertEquals([4000.0, 4000.0, 4000.0], $r->nightRows()->orderBy('stay_date')->pluck('amount')->map(fn ($a) => (float) $a)->all());
     }
 }

@@ -25,7 +25,7 @@ class UploadSecurityScenarioTest extends DomainTestCase
 
     private function upload(UploadedFile $file)
     {
-        return $this->actingAs($this->admin)->post('/ayarlar/giris-ekrani', ['overlay' => 30, 'image' => $file]);
+        return $this->actingAs($this->admin)->post('/settings/login-screen', ['overlay' => 30, 'image' => $file]);
     }
 
     private function stored(): array
@@ -58,7 +58,7 @@ class UploadSecurityScenarioTest extends DomainTestCase
             $this->assertMatchesRegularExpression('/\.(png|jpe?g|webp)$/', $f, 'yüklenen dosya görsel uzantısıyla saklanmalı');
         }
         if ($files) {
-            $res = $this->get('/giris/arka-plan');
+            $res = $this->get('/login/background');
             $this->assertStringStartsWith('image/', (string) $res->headers->get('Content-Type'));
         }
         $this->assertTrue(true);
@@ -74,7 +74,7 @@ class UploadSecurityScenarioTest extends DomainTestCase
     {
         $fo = User::create(['username' => 'FOU', 'name' => 'FO', 'email' => 'fo@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $fo->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
-        $this->actingAs($fo)->post('/ayarlar/giris-ekrani', ['overlay' => 30, 'image' => UploadedFile::fake()->image('a.jpg', 1600, 900)])->assertForbidden();
+        $this->actingAs($fo)->post('/settings/login-screen', ['overlay' => 30, 'image' => UploadedFile::fake()->image('a.jpg', 1600, 900)])->assertForbidden();
         $this->assertSame([], $this->stored());
     }
 }

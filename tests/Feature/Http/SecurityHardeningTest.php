@@ -51,29 +51,29 @@ class SecurityHardeningTest extends DomainTestCase
         $form = fn (int $role) => ['username' => 'QNEW', 'name' => 'Yeni', 'locale' => 'en', 'role_id' => $role, 'is_active' => 1];
 
         $sup = (int) DB::table('pms_roles')->where('code', 'SUP')->value('id');
-        $this->actingAs($actor)->post('/ayarlar/kullanicilar', $form($sup))->assertSessionHasErrors('is_active');
+        $this->actingAs($actor)->post('/settings/users', $form($sup))->assertSessionHasErrors('is_active');
         $this->assertStringContainsString('setup.migration', session('errors')->first('is_active'));
         $this->assertFalse(DB::table('pms_users')->where('username', 'QNEW')->exists());
-        $this->actingAs($actor)->post('/ayarlar/kullanicilar', $form($small))->assertSessionHasNoErrors();
+        $this->actingAs($actor)->post('/settings/users', $form($small))->assertSessionHasNoErrors();
         $this->assertTrue(DB::table('pms_users')->where('username', 'QNEW')->exists());
 
         // Rol düzenleme: sahip olmadığı izni ekleyemez; sahip olduğunu ekleyebilir. Ekranda "roller ortak" uyarısı
-        $this->actingAs($actor)->get("/ayarlar/roller/{$small}/duzenle")->assertOk()->assertSee(__('pms.roles.global_notice'));
-        $this->actingAs($actor)->put("/ayarlar/roller/{$small}", ['code' => 'QSML', 'name' => 'QA small', 'permissions' => [$perm('reservations.view'), $perm('cashiering.credit_bill')]])
+        $this->actingAs($actor)->get("/settings/roles/{$small}/edit")->assertOk()->assertSee(__('pms.roles.global_notice'));
+        $this->actingAs($actor)->put("/settings/roles/{$small}", ['code' => 'QSML', 'name' => 'QA small', 'permissions' => [$perm('reservations.view'), $perm('cashiering.credit_bill')]])
             ->assertSessionHasErrors('permissions');
-        $this->actingAs($actor)->put("/ayarlar/roller/{$small}", ['code' => 'QSML', 'name' => 'QA small', 'permissions' => [$perm('reservations.view'), $perm('setup.users')]])
+        $this->actingAs($actor)->put("/settings/roles/{$small}", ['code' => 'QSML', 'name' => 'QA small', 'permissions' => [$perm('reservations.view'), $perm('setup.users')]])
             ->assertSessionHasNoErrors();
         $this->assertSame(2, DB::table('pms_role_permissions')->where('role_id', $small)->count());
 
         // SUP sınırsız
         $admin = User::create(['username' => 'QSUP', 'name' => 'QA', 'email' => 'qsup2@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => $sup]);
-        $this->actingAs($admin)->post('/ayarlar/kullanicilar', ['username' => 'QNEW2'] + $form($sup))->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post('/settings/users', ['username' => 'QNEW2'] + $form($sup))->assertSessionHasNoErrors();
     }
 
     public function test_security_headers_and_shared_cache_check(): void
     {
-        $this->get('/giris')->assertOk()->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+        $this->get('/login')->assertOk()->assertHeader('X-Frame-Options', 'SAMEORIGIN')
             ->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Referrer-Policy', 'same-origin');
 
         config(['cache.default' => 'array']);
@@ -96,11 +96,11 @@ class SecurityHardeningTest extends DomainTestCase
                 $permissionQueries++;
             }
         });
-        $this->actingAs($user)->get('/rezervasyon')->assertOk();
+        $this->actingAs($user)->get('/reservations')->assertOk();
         $this->assertSame(1, $permissionQueries, 'İzinler istekte bir kez okunmalı');
 
         $view = (int) DB::table('pms_permissions')->where('code', 'reservations.view')->value('id');
         DB::table('pms_role_permissions')->where('role_id', $role)->where('permission_id', $view)->delete();
-        $this->actingAs($user)->get('/rezervasyon')->assertForbidden();
+        $this->actingAs($user)->get('/reservations')->assertForbidden();
     }
 }

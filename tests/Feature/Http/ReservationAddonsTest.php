@@ -41,17 +41,17 @@ class ReservationAddonsTest extends DomainTestCase
 
     private function url(string $kind, ?int $id = null): string
     {
-        return "/rezervasyon/{$this->res->id}/secenek/{$kind}".($id ? "/{$id}" : '');
+        return "/reservations/{$this->res->id}/options/{$kind}".($id ? "/{$id}" : '');
     }
 
     public function test_tab_alerts_notes_and_specials(): void
     {
         $as = $this->actingAs($this->fom);
-        $as->get("/rezervasyon/{$this->res->id}")->assertOk()->assertSee('data-res-options', false)->assertSee('Alt+O');
+        $as->get("/reservations/{$this->res->id}")->assertOk()->assertSee('data-res-options', false)->assertSee('Alt+O');
 
         $as->post($this->url('alert'), ['area' => 'reservation', 'message' => 'VIP: kapıda karşıla'])->assertSessionHas('status');
         $as->post($this->url('alert'), ['area' => 'check_out', 'message' => 'Minibar kontrol'])->assertSessionHas('status');
-        $as->get("/rezervasyon/{$this->res->id}")->assertSee('data-card-alerts', false)->assertSee('VIP: kapıda karşıla');
+        $as->get("/reservations/{$this->res->id}")->assertSee('data-card-alerts', false)->assertSee('VIP: kapıda karşıla');
 
         $cat = $this->optCode('pms_note_categories', 'FO');
         $as->post($this->url('note'), ['note_category_id' => $cat, 'note' => 'Geç çıkış istedi', 'show_on_check_in' => 1])->assertSessionHas('status');
@@ -72,7 +72,7 @@ class ReservationAddonsTest extends DomainTestCase
         $as->post($this->url('alert', $alert))->assertSessionHas('status');
         $this->assertFalse((bool) DB::table('pms_alerts')->where('id', $alert)->value('is_active'));
         $other = Reservation::query()->where('id', '<>', $this->res->id)->value('id');
-        $as->post("/rezervasyon/{$other}/secenek/note/{$note->id}")->assertSessionHas('error');
+        $as->post("/reservations/{$other}/options/note/{$note->id}")->assertSessionHas('error');
     }
 
     public function test_check_out_shows_alerts_and_held_deposit_then_releases_authorization(): void
@@ -103,14 +103,14 @@ class ReservationAddonsTest extends DomainTestCase
 
         // Çıkış: önce uyarılar (minibar + elde 400 depozito), çıkış yapılmaz
         DB::table('pms_folios')->where('reservation_id', $this->res->id)->update(['balance' => 0]);
-        $as->post("/folyo/rezervasyon/{$this->res->id}/cikis", ['to_account' => '1'])->assertSessionHas('alerts', fn ($a) => count($a) === 2 && str_contains($a[1], '400,00'))
+        $as->post("/folios/reservations/{$this->res->id}/check-out", ['to_account' => '1'])->assertSessionHas('alerts', fn ($a) => count($a) === 2 && str_contains($a[1], '400,00'))
             ->assertSessionHas('alerts_fields', ['to_account' => '1']);
         $this->assertSame('in_house', $this->res->fresh()->status);
         // "Yine de çık" formu ilk isteğin alanlarını taşır
-        $this->get("/folyo/rezervasyon/{$this->res->id}")->assertSee('name="to_account" value="1"', false);
+        $this->get("/folios/reservations/{$this->res->id}")->assertSee('name="to_account" value="1"', false);
 
         // Onaylı çıkış: provizyon bırakılır
-        $as->post("/folyo/rezervasyon/{$this->res->id}/cikis", ['alerts_seen' => 1])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $as->post("/folios/reservations/{$this->res->id}/check-out", ['alerts_seen' => 1])->assertSessionHasNoErrors()->assertSessionMissing('error');
         $this->assertSame('checked_out', $this->res->fresh()->status);
         $this->assertSame('released', DB::table('pms_billing_authorizations')->value('status'));
     }

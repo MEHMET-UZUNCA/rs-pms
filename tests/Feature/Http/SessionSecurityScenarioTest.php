@@ -24,15 +24,15 @@ class SessionSecurityScenarioTest extends DomainTestCase
 
     private function login(string $password = 'Gizli-sifre1', string $login = 'QFO')
     {
-        return $this->post('/giris', ['login' => $login, 'password' => $password]);
+        return $this->post('/login', ['login' => $login, 'password' => $password]);
     }
 
     public function test_role_change_applies_on_next_request(): void
     {
         $this->login()->assertRedirect();
-        $this->get('/rezervasyon')->assertOk();
+        $this->get('/reservations')->assertOk();
         DB::table('pms_user_properties')->where('user_id', $this->user->id)->update(['role_id' => DB::table('pms_roles')->where('code', 'HKA')->value('id')]);
-        $this->get('/rezervasyon')->assertForbidden();
+        $this->get('/reservations')->assertForbidden();
     }
 
     public function test_property_access_removed_while_logged_in(): void
@@ -40,16 +40,16 @@ class SessionSecurityScenarioTest extends DomainTestCase
         $this->login();
         DB::table('pms_user_properties')->where('user_id', $this->user->id)->delete();
         // Koordinatör kararı: hiçbir tesise yetkisi kalmayan kullanıcının oturumu kapanır (403 yerine giriş ekranı)
-        $this->get('/rezervasyon')->assertRedirect(route('login'));
+        $this->get('/reservations')->assertRedirect(route('login'));
         $this->assertGuest();
     }
 
     public function test_deactivated_user_is_thrown_out_of_open_session(): void
     {
         $this->login();
-        $this->get('/rezervasyon')->assertOk();
+        $this->get('/reservations')->assertOk();
         DB::table('pms_users')->where('id', $this->user->id)->update(['is_active' => false]);
-        $r = $this->get('/rezervasyon');
+        $r = $this->get('/reservations');
         $this->assertTrue($r->isRedirect(route('login')) || $r->status() === 403,
             'Pasif yapılan kullanıcı açık oturumla çalışmaya devam ediyor (HTTP '.$r->status().')');
     }
@@ -57,10 +57,10 @@ class SessionSecurityScenarioTest extends DomainTestCase
     public function test_password_change_by_admin_ends_other_sessions(): void
     {
         $this->login();
-        $this->get('/rezervasyon')->assertOk();
+        $this->get('/reservations')->assertOk();
         // Yönetici şifreyi sıfırladı (ör. ayrılan personel / şifre çalındı)
         DB::table('pms_users')->where('id', $this->user->id)->update(['password' => Hash::make('Baska-sifre2')]);
-        $r = $this->get('/rezervasyon');
+        $r = $this->get('/reservations');
         $this->assertTrue($r->isRedirect(route('login')), 'Şifre değişti ama eski oturum geçerli (HTTP '.$r->status().')');
     }
 
@@ -104,7 +104,7 @@ class SessionSecurityScenarioTest extends DomainTestCase
         }
         $this->login()->assertSessionHasNoErrors();   // 4 hata + doğru şifre: sayaç sıfırlanır
         $this->assertSame(0, (int) DB::table('pms_users')->where('id', $this->user->id)->value('failed_login_count'));
-        $this->post('/cikis');
+        $this->post('/logout');
 
         for ($i = 0; $i < 5; $i++) {
             $this->login('yanlis'.$i)->assertSessionHasErrors('login');
@@ -117,14 +117,14 @@ class SessionSecurityScenarioTest extends DomainTestCase
 
         $admin = User::create(['username' => 'QSUP', 'name' => 'QA SUP', 'email' => 'qsup@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
-        $this->actingAs($admin)->get('/ayarlar/kullanicilar')->assertOk()->assertSee('data-locked', false)->assertSee(__('pms.users.unlock'));
+        $this->actingAs($admin)->get('/settings/users')->assertOk()->assertSee('data-locked', false)->assertSee(__('pms.users.unlock'));
         $foa = User::create(['username' => 'QFOA', 'name' => 'QA FOA', 'email' => 'qfoa@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $foa->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
-        $this->actingAs($foa)->post("/ayarlar/kullanicilar/{$this->user->id}/kilit-ac")->assertForbidden();
-        $this->actingAs($admin)->post("/ayarlar/kullanicilar/{$this->user->id}/kilit-ac")->assertSessionHas('status', __('pms.users.unlocked', ['name' => 'QFO']));
+        $this->actingAs($foa)->post("/settings/users/{$this->user->id}/unlock")->assertForbidden();
+        $this->actingAs($admin)->post("/settings/users/{$this->user->id}/unlock")->assertSessionHas('status', __('pms.users.unlocked', ['name' => 'QFO']));
         $this->assertSame([null, 0], array_values((array) DB::table('pms_users')->where('id', $this->user->id)->first(['locked_at', 'failed_login_count'])));
         $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_id', $this->user->id)->where('action', 'unlocked')->where('user_id', $admin->id)->exists());
-        $this->post('/cikis');
+        $this->post('/logout');
         $this->login()->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($this->user);
     }
@@ -135,12 +135,12 @@ class SessionSecurityScenarioTest extends DomainTestCase
         $this->login()->assertRedirect();
         $other = session()->all();   // ikinci tarayıcının oturumu
         $remember = DB::table('pms_users')->where('id', $this->user->id)->value('remember_token');
-        $this->put('/sifre', ['current_password' => 'Gizli-sifre1', 'password' => 'Yeni-sifre22', 'password_confirmation' => 'Yeni-sifre22'])->assertRedirect(route('home'));
-        $this->get('/rezervasyon')->assertOk();
+        $this->put('/password', ['current_password' => 'Gizli-sifre1', 'password' => 'Yeni-sifre22', 'password_confirmation' => 'Yeni-sifre22'])->assertRedirect(route('home'));
+        $this->get('/reservations')->assertOk();
         $this->assertNotSame($remember, DB::table('pms_users')->where('id', $this->user->id)->value('remember_token'));
 
         $this->flushSession();
-        $this->withSession($other)->get('/rezervasyon')->assertRedirect(route('login'));
+        $this->withSession($other)->get('/reservations')->assertRedirect(route('login'));
         $this->assertGuest();
     }
 }
