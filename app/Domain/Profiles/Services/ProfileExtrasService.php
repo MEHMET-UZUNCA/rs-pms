@@ -36,7 +36,9 @@ class ProfileExtrasService
             'negotiated' => DB::table('pms_profile_negotiated_rates as n')->join('pms_rate_codes as r', 'r.id', '=', 'n.rate_code_id')
                 ->where('n.profile_id', $p->id)->orderBy('r.code')->orderBy('n.valid_from')
                 ->get(['n.id', 'n.valid_from', 'n.valid_to', 'r.code', 'r.name', 'r.is_active', 'r.is_negotiated'])
-                ->each(fn ($n) => $n->current = (! $n->valid_from || $n->valid_from <= $bd) && (! $n->valid_to || $n->valid_to >= $bd)),
+                ->each(function ($n) use ($bd): void {
+                    $n->current = (! $n->valid_from || $n->valid_from <= $bd) && (! $n->valid_to || $n->valid_to >= $bd);
+                }),
             'marketing' => DB::table('pms_profile_marketing_codes')->where('profile_id', $p->id)->pluck('marketing_code_id')->map(fn ($v) => (int) $v)->all(),
             'specialRequests' => DB::table('pms_special_requests')->where('property_id', $p->property_id)->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'membershipTypes' => DB::table('pms_membership_types')->where('property_id', $p->property_id)->orderBy('code')->get(['id', 'code', 'name', 'role']),
@@ -49,9 +51,13 @@ class ProfileExtrasService
     public function relations(Profile $p): Collection
     {
         $out = DB::table('pms_profile_relations as l')->join('pms_profiles as o', 'o.id', '=', 'l.related_profile_id')->where('l.profile_id', $p->id)
-            ->get(['l.id', 'l.relation', 'o.id as other_id', 'o.display_name', 'o.type'])->each(fn ($r) => $r->incoming = false);
+            ->get(['l.id', 'l.relation', 'o.id as other_id', 'o.display_name', 'o.type'])->each(function ($r): void {
+                $r->incoming = false;
+            });
         $in = DB::table('pms_profile_relations as l')->join('pms_profiles as o', 'o.id', '=', 'l.profile_id')->where('l.related_profile_id', $p->id)
-            ->get(['l.id', 'l.relation', 'o.id as other_id', 'o.display_name', 'o.type'])->each(fn ($r) => $r->incoming = true);
+            ->get(['l.id', 'l.relation', 'o.id as other_id', 'o.display_name', 'o.type'])->each(function ($r): void {
+                $r->incoming = true;
+            });
 
         return $out->concat($in)->sortBy('display_name')->values();
     }

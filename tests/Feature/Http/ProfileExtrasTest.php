@@ -144,4 +144,21 @@ class ProfileExtrasTest extends DomainTestCase
         $as->get("/profiller/{$this->company->id}/ozet")->assertSee('data-summary-negotiated', false);
         $this->assertNotNull($bd);
     }
+    /** HATA-59: Collection::each geri çağrısı false dönünce döngü durur; ikinci bağlantı / ikinci anlaşma özelliği almaz → 500. */
+    public function test_card_opens_with_two_links_and_a_non_current_first_agreement(): void
+    {
+        $as = $this->actingAs($this->user);
+        $other = Profile::where('property_id', $this->property)->where('type', 'individual')->where('id', '!=', $this->guest->id)->firstOrFail();
+        $as->post($this->ext($this->guest, 'relation'), ['relation' => 'employee_of', 'related_profile_id' => $this->company->id])->assertSessionHas('status');
+        $as->post($this->ext($this->guest, 'relation'), ['relation' => 'spouse', 'related_profile_id' => $other->id])->assertSessionHas('status');
+
+        $bar = $this->id('pms_rate_codes', 'BAR');
+        $as->post($this->ext($this->company, 'negotiated'), ['rate_code_id' => $bar, 'valid_from' => '01.01.2020', 'valid_to' => '31.12.2020'])->assertSessionHas('status');
+        $as->post($this->ext($this->company, 'negotiated'), ['rate_code_id' => $bar, 'valid_from' => '01.01.2021', 'valid_to' => ''])->assertSessionHas('status');
+
+        foreach ([$this->guest, $this->company, $other] as $p) {
+            $as->get("/profiller/{$p->id}/duzenle")->assertOk();
+            $as->get("/profiller/{$p->id}/ozet")->assertOk();
+        }
+    }
 }

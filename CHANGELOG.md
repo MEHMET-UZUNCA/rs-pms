@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **HATA-59 (acil düzeltme):** profilde iki bağlantı ya da ilki bugün geçerli olmayan iki anlaşmalı fiyat varsa profil kartı ve
+  özeti 500 veriyordu (`Collection::each` geri çağrısı `false` dönünce döngü duruyordu). Regresyon testi eklendi. (M.U)
 - **Parti 4 — profil ekleri** (docs/07 §7.3): profil kartında Tercihler, Bağlantılar (iki yönlü), Üyelikler, Anlaşmalı fiyatlar, Pazarlama
   sekmeleri (`Ctrl+1..6`); Kod tablolarına Üyelik kartı tipleri ve Pazarlama kodları. Anlaşmalı fiyat rezervasyon kartında firma / acenta
   seçilince önerilir; "yalnız anlaşmalı" kod anlaşmasız rezervasyonda fiyat kodu kuralı uyarısı verir. Profil özetinde ekler görünür. (M.U)
