@@ -23,5 +23,7 @@ Ekranda kapanmış hareketler "Show closed transactions days" (90) gün gösteri
 
 **Kasa:** cari tahsilatlar kasiyerin vardiyasına yazılır; kasa kapanışında ve kasiyer raporunda (A/R işaretli) görünür, iptal eksi tutarla.
 **Ekstre e-postası:** hesapta ekstre e-postası varsa hesap ekranından gönderilir (sunucu SMTP ayarı; gönderim pms_ar_statements'ta sent_at ile).
+Ek, kendi başına açılan HTML ekstredir (araç çubuğu, betik ve RS PMS iç adresi yok; yazdırılan ekstreyle aynı satırlar); metin hesabın
+ilgili kişisine dönemi ve dönem sonu bakiyesini söyler, otelin adı ve iletişim bilgisiyle imzalanır (HATA-69).
 
 Henüz yok: Fidelio'dan cari bakiye aktarımı (açılış bakiyeleri elle borçla girilebilir), Logo Tiger 3'e cari fişi.

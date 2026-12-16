@@ -8,7 +8,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Receivables\ArService;
 use App\Http\Controllers\Controller;
-use App\Mail\ScheduledReportMail;
+use App\Mail\StatementMail;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
@@ -184,12 +184,19 @@ class ArController extends Controller
         $from = BusinessDateInput::parse((string) $request->input('bas', ''), $bd) ?? $bd->startOfMonth();
         $to = BusinessDateInput::parse((string) $request->input('bit', ''), $bd) ?? $bd;
         $st = $this->ar->statement($id, $from, $to);
-        $html = view('cashiering.ar.statement', ['a' => $a, 'from' => $from, 'to' => $to, 'st' => $st, 'aging' => $this->ar->aging($id, $bd), 'bd' => $bd])->render();
+        if (! GlobalSettings::value($p->id, 'ar', 'print_zero_balance')) {   // yazdırılan ekstreyle aynı satırlar
+            $st['lines'] = $st['lines']->filter(fn ($l) => abs($l->debit - $l->credit) >= 0.005)->values();
+        }
+        // HATA-69: ek kendi başına açılan belge (araç çubuğu, betik, iç adres yok); metin müşteriye yazılmış
+        $html = view('cashiering.ar.statement', ['a' => $a, 'from' => $from, 'to' => $to, 'st' => $st, 'aging' => $this->ar->aging($id, $bd), 'bd' => $bd,
+            'standalone' => true])->render();
+        $contact = collect([$p->email, $p->phone])->filter()->implode(' · ');
         try {
-            Mail::to($a->statement_email)->send(new ScheduledReportMail(__('pms.ar.statement').' — '.$a->name.' — '.$p->name,
-                __('pms.ar.statement_mail_body', ['name' => $a->name, 'balance' => number_format($st['closing'], 2, ',', '.').' '.$a->currency_code]),
-                __('pms.ar.statement').' '.$a->account_number, ['from' => $from, 'to' => $to], $st['lines']->count(),
-                ['ekstre-'.$a->account_number.'-'.$to->format('Ymd').'.html' => $html]));
+            Mail::to($a->statement_email)->send(new StatementMail(__('pms.ar.statement').' '.$a->account_number.' — '.$p->name,
+                __('pms.ar.statement_mail_body', ['name' => $a->contact_name ?: $a->name, 'from' => $from->format('d.m.Y'), 'to' => $to->format('d.m.Y'),
+                    'balance' => number_format($st['closing'], 2, ',', '.').' '.$a->currency_code]),
+                __('pms.ar.statement_mail_signature', ['hotel' => $p->legal_name ?: $p->name, 'contact' => $contact]),
+                'statement-'.$a->account_number.'-'.$to->format('Ymd').'.html', $html));
         } catch (\Throwable $e) {
             report($e);
 

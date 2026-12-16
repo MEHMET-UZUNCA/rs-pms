@@ -1,5 +1,6 @@
-{{-- Yazdırma sayfası (folyo, fatura, kasa raporu): A4, araç çubuğu ekranda görünür, baskıda gizlenir. Ctrl+P yazdır, Esc kapat. --}}
-@php $property = app(\App\Domain\Core\Models\Property::class); @endphp
+{{-- Yazdırma sayfası (folyo, fatura, kasa raporu): A4, araç çubuğu ekranda görünür, baskıda gizlenir. Ctrl+P yazdır, Esc kapat.
+     $standalone (e-posta eki, HATA-69): araç çubuğu, betik ve iç adres yok; kendi başına açılan belge. --}}
+@php $property = app(\App\Domain\Core\Models\Property::class); $standalone ??= false; @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
 <head>
@@ -36,11 +37,13 @@
     </style>
 </head>
 <body>
+@unless ($standalone)
 <nav class="bar">
     <button type="button" onclick="window.print()" autofocus>{{ __('pms.res.print') }} <kbd>Ctrl+P</kbd></button>
     @yield('actions')
     <a href="@yield('back')" data-close>{{ __('pms.common.close') }} <kbd>Esc</kbd></a>
 </nav>
+@endunless
 <main class="page">
     <header class="doc">
         <div><h1>{{ $property->legal_name ?: $property->name }}</h1>
@@ -50,8 +53,10 @@
         <div class="title">@yield('doc-title')</div>
     </header>
     @yield('content')
-    <footer class="doc"><span>{{ $property->name }}@if ($property->website) · {{ $property->website }}@endif</span><span>{{ now()->format('d.m.Y H:i') }} · {{ auth()->user()?->username }}</span></footer>
+    <footer class="doc"><span>{{ $property->name }}@if ($property->website) · {{ $property->website }}@endif</span><span>{{ now()->format('d.m.Y H:i') }}@unless ($standalone) · {{ auth()->user()?->username }}@endunless</span></footer>
 </main>
+@unless ($standalone)
 <script>document.addEventListener('keydown', (e) => { if (e.key === 'Escape') location.href = document.querySelector('[data-close]').href; });</script>
+@endunless
 </body>
 </html>

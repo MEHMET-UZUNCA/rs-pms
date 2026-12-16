@@ -8,7 +8,7 @@ use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Models\Reservation;
-use App\Mail\ScheduledReportMail;
+use App\Mail\StatementMail;
 use App\Models\User;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
@@ -126,7 +126,18 @@ class AccountsReceivableTest extends DomainTestCase
         $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/statement/send")->assertSessionHas('error');   // adres yok
         DB::table('pms_ar_accounts')->where('id', $acc->id)->update(['statement_email' => 'muhasebe@kibristur.test']);
         $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/statement/send", ['bas' => '01.08.2026', 'bit' => '01.12.2026'])->assertSessionHas('status');
-        Mail::assertSent(ScheduledReportMail::class, fn ($m) => $m->hasTo('muhasebe@kibristur.test') && count($m->files) === 1);
+        // HATA-69: ek kendi başına açılan ekstre (araç çubuğu / betik / iç adres yok); metin müşteriye ve döneme göre
+        Mail::assertSent(StatementMail::class, function ($m) {
+            $this->assertStringContainsString('data-statement', $m->document);
+            $this->assertStringContainsString('1.600,00', $m->document);
+            foreach (['<script', 'class="bar"', 'data-close', '/accounts-receivable/', 'window.print'] as $bad) {
+                $this->assertStringNotContainsString($bad, $m->document);
+            }
+            $this->assertStringContainsString('01.08.2026 – 01.12.2026', $m->bodyText);
+            $this->assertStringEndsWith('.html', $m->fileName);
+
+            return $m->hasTo('muhasebe@kibristur.test');
+        });
         $this->assertNotNull(DB::table('pms_ar_statements')->where('ar_account_id', $acc->id)->whereNotNull('sent_at')->value('id'));
     }
 
