@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
   await step('Ctrl+U navigator', () => p.keyboard.press('Control+u'), async () => p.url().includes('/reservations'));
   await step('Alt+2 arrivals', () => p.keyboard.press('Alt+2'), async () => p.url().includes('f=gelecek'));
   await step('↓ + Enter opens card', async () => { await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); }, async () => /rezervasyon\/\d+$/.test(p.url()));
-  await step('Ctrl+5 rates tab', () => p.keyboard.press('Control+5'), async () => p.locator('[data-tab-panel=rates]').isVisible());
+  await step('Alt+5 rates tab', () => p.keyboard.press('Alt+5'), async () => p.locator('[data-tab-panel=rates]').isVisible());
   await step('Esc back', () => p.keyboard.press('Escape'), async () => !/rezervasyon\/\d+$/.test(p.url()));
   await step('Ctrl+L room rack', () => p.keyboard.press('Control+l'), async () => p.url().includes('/room-rack'));
   await step('Alt+T group by type', () => p.keyboard.press('Alt+t'), async () => p.url().includes('grup=1'));

@@ -30,10 +30,10 @@
     @if ($extras)
         <nav class="flex flex-wrap gap-0.5 px-2 pt-2 border-b border-line" role="tablist">
             @foreach (['profile' => '1', 'preference' => '2', 'relation' => '3', 'membership' => '4', 'negotiated' => '5', 'marketing' => '6'] as $t => $key)
-                <button type="button" role="tab" data-tab-button="{{ $t }}" data-hotkey="ctrl+{{ $key }}"
+                <button type="button" role="tab" data-tab-button="{{ $t }}" data-hotkey="alt+{{ $key }}"
                     class="px-3 h-8 -mb-px border border-transparent rounded-t text-[13px] whitespace-nowrap aria-selected:bg-panel aria-selected:border-line aria-selected:border-b-panel aria-selected:font-semibold hover:bg-brand-50">
                     {{ __('pms.pext.tabs.'.$t) }}@if ($extraCount[$t] ?? 0) <span class="text-[11px] text-brand-700">({{ $extraCount[$t] }})</span>@endif
-                    <span class="text-[11px] text-muted">Ctrl+{{ $key }}</span>
+                    <span class="text-[11px] text-muted">Alt+{{ $key }}</span>
                 </button>
             @endforeach
         </nav>
@@ -187,6 +187,9 @@
         @foreach ($extras[$list] as $row)
             <form method="POST" action="{{ route('profiles.extras.destroy', [$profile, $k, $row->id]) }}" id="pext-{{ $k }}-{{ $row->id }}" hidden data-confirm="{{ __('pms.pext.confirm_remove') }}">@csrf</form>
         @endforeach
+    @endforeach
+    @foreach ($extras['negotiated'] as $row)
+        <form method="POST" action="{{ route('profiles.extras.store', [$profile, 'negotiated_sort']) }}" id="pext-nsort-{{ $row->id }}" hidden>@csrf<input type="hidden" name="id" value="{{ $row->id }}"></form>
     @endforeach
 @endif
 @if ($profile->exists && $individual)

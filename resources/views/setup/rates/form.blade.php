@@ -88,7 +88,7 @@
                 </div>
             </fieldset>
             <div class="grid grid-cols-2 gap-1">
-                @foreach (['print_rate', 'is_fixed_rate', 'is_flat_rate', 'is_public'] as $flag)
+                @foreach (['print_rate', 'is_fixed_rate', 'is_flat_rate', 'is_public', 'is_negotiated'] as $flag)
                     <label class="flex items-center gap-2"><input type="hidden" name="{{ $flag }}" value="0"><input type="checkbox" name="{{ $flag }}" value="1" @checked($v($flag))> {{ __('pms.rates.'.$flag) }}</label>
                 @endforeach
                 <label class="flex items-center gap-2"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" @checked(old('is_active', $rate->is_active ?? true))> {{ __('pms.common.active') }}</label>

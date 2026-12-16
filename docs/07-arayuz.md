@@ -144,7 +144,7 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 | Fidelio ekranı | RS PMS ekranı | İçerik |
 |---|---|---|
 | Reservation Navigator | Rezervasyon Navigatörü | Sorgu + sonuç + ağaç/bilgi paneli; `Alt+1..0` filtreleri |
-| New / Edit Reservation | Rezervasyon Kartı | `Ctrl+1..0` sekmeleri; profil bağlama, gece gece fiyat, paylaşım, iz, uyarı |
+| New / Edit Reservation | Rezervasyon Kartı | `Alt+1..0` sekmeleri; profil bağlama, gece gece fiyat, paylaşım, iz, uyarı |
 | Quick Reservation | Hızlı Rezervasyon | Tek ekranda ad, tarih, tip, fiyat |
 | Availability / Room Type Availability | Müsaitlik | Oda tipi × gün; blok, opsiyon, OOO; kaçan talep kaydı |
 | Rate Query | Fiyat Sorgulama | Tarih + kişi → fiyat kodları × oda tipleri; paket ve gün tipi takvimi |
@@ -168,7 +168,7 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 | Availability | Müsaitlik | Oda tipi × gün; Alt+← / Alt+→ dönem; sayıya tıkla: yeni rezervasyon |
 | Block / Group Reservation | Bloklar ve Gruplar | Blok listesi (Alt+1–3), yeni grup Alt+N, yeni kontenjan Alt+K; blok ekranında bloktan rezervasyon Alt+P, oda ata Alt+A, toplu giriş Alt+G, ana hesaba yönlendir Alt+M. Toplu giriş / çıkış tekli işlemin kurallarına uyar: uyarısı (girişte gösterilecek notu) ya da elde tutulan güvence depozitosu olan üye atlanır, iletileriyle listelenir ve "Yine de giriş / çıkış yap" ile o üyeler işlenir; çıkışta onaylı kart provizyonları bırakılır |
 | Ana sayfa | Ön büro kontrol paneli | Bugünün kutuları (giriş, çıkış, içeride, doluluk, ortalama fiyat, boş / kirli oda, kuyruk), 14 günlük doluluk tahmini, son kapanan günün gelirleri, bugün gelen / çıkan listeleri |
-| Profiles | Profil Navigatörü | Bireysel, şirket, acente, kaynak, grup; birleştirme. Yeni (`Alt+N`): önce *Select Profile Type* penceresi (↑/↓, Enter). Profil kartı tek sayfa: Fidelio'nun Profile ve More Fields sekmelerinden yalnız kullanılan alanlar (soyad, ad, pozisyon, departman, dil, unvan, hitap, mektup hitabı, adres, cep / telefon / e-posta, Active?, kara liste ve nedeni (zorunlu; rezervasyonda uyarı), doğum tarihi / yeri, cinsiyet, uyruk; No Mailing, No E-Mailing, Save Profile, pazar segmenti, fiyat kodu, VIP, evlilik yıldönümü, kimlik belgeleri). Vendor, Meeting Planner, Booker, Contact tipleri ve kullanılmayan alanlar alınmadı. Kayıtlı profilde sekmeler (Parti 4): `Ctrl+1` Profil, `Ctrl+2` Tercihler, `Ctrl+3` Bağlantılar, `Ctrl+4` Üyelikler, `Ctrl+5` Anlaşmalı fiyatlar, `Ctrl+6` Pazarlama (bkz. 7.3 Profil ekleri). |
+| Profiles | Profil Navigatörü | Bireysel, şirket, acente, kaynak, grup; birleştirme. Yeni (`Alt+N`): önce *Select Profile Type* penceresi (↑/↓, Enter). Profil kartı tek sayfa: Fidelio'nun Profile ve More Fields sekmelerinden yalnız kullanılan alanlar (soyad, ad, pozisyon, departman, dil, unvan, hitap, mektup hitabı, adres, cep / telefon / e-posta, Active?, kara liste ve nedeni (zorunlu; rezervasyonda uyarı), doğum tarihi / yeri, cinsiyet, uyruk; No Mailing, No E-Mailing, Save Profile, pazar segmenti, fiyat kodu, VIP, evlilik yıldönümü, kimlik belgeleri). Vendor, Meeting Planner, Booker, Contact tipleri ve kullanılmayan alanlar alınmadı. Kayıtlı profilde sekmeler (Parti 4): `Alt+1` Profil, `Alt+2` Tercihler, `Alt+3` Bağlantılar, `Alt+4` Üyelikler, `Alt+5` Anlaşmalı fiyatlar, `Alt+6` Pazarlama (bkz. 7.3 Profil ekleri). |
 | Block Reservation | Blok / Allotman | Blok başlığı, gün × tip tablosu, rooming list, release |
 | Conference Diary | Konferans Günlüğü | Salon × saat çizelgesi, sürükle-bırak etkinlik |
 | Logbook | Vardiya Defteri | Departman notları, okundu bilgisi |
@@ -181,8 +181,9 @@ Sorgu: Ad (`Alt+A`), oda, rezervasyon no, şirket/acente, geliş, çıkış, dur
 
 ### Rezervasyon Kartı (yapıldı)
 
-Navigatörde `Ctrl+N` (ya da `Alt+N`) yeni kart, `Enter` / çift tık / `Alt+E` seçili rezervasyonu açar. Sekmeler `Ctrl+1 … Ctrl+0`
-(Fidelio sırası); çalışanlar: `Ctrl+1` Rezervasyon, `Ctrl+3` Profiller, `Ctrl+5` Gece fiyatları, `Ctrl+9` Notlar — diğerleri sırası gelince.
+Navigatörde `Ctrl+N` (ya da `Alt+N`) yeni kart, `Enter` / çift tık / `Alt+E` seçili rezervasyonu açar. Sekmeler `Alt+1 … Alt+0`
+(Fidelio sırası; Fidelio'daki `Ctrl+1..8` tarayıcıda sekme geçişine ayrılmış olduğu için Alt — SORU-15); çalışanlar: `Alt+1` Rezervasyon,
+`Alt+3` Profiller, `Alt+5` Gece fiyatları, `Alt+9` Notlar — diğerleri sırası gelince. Profil kartı sekmeleri de `Alt+1 … Alt+6`.
 Misafir: soyadla var olan profil aranır ya da yeni misafir yazılır. Tarih kutuları Fidelio girişini kabul eder (`+2`, `25.11`).
 Oda listesi seçili oda tipine göre süzülür ve odanın durumunu gösterir (Vacant / Dirty …). `F10` kaydet, `Esc` kapat.
 Kayıt rezervasyon servisinden geçer: onay numarası, gece fiyatları (elle fiyat korunur), müsaitlik, oda çakışması ve arıza kontrolü.
@@ -195,14 +196,22 @@ Kayıtlı profilin kartında sekmeler; her sekmenin kendi küçük formu var (pr
 - **Bağlantılar:** çalıştığı firma, rezervasyon yaptığı firma, aile, eşi, çocuğu, asistanı. Bağlı profil adla aranır; bağlantı iki profilde de görünür
   (karşı tarafta "Çalışanı", "Ebeveyni" gibi). Firma bağlantıları yalnız firma / acenta profiline yapılır.
 - **Üyelikler:** kart tipi (Kod tabloları → Üyelik kartı tipleri; rol: sadakat, cari hesap no, IATA, vergi no, firma no), numara, seviye, geçerlilik sonu.
-  Aynı tip + numara iki kez eklenmez; süresi geçmiş kart kırmızı.
-- **Anlaşmalı fiyatlar:** fiyat kodu + isteğe bağlı başlangıç / bitiş; aynı kod için tarihler çakışamaz; ekleme / silme değişiklik kaydına yazılır.
-  Rezervasyon kartında firma ya da acenta seçilince anlaşmalı kodlar fiyat kodu listesinin başında "Anlaşmalı fiyatlar" grubunda gelir; seçili kod
+  Numara boşluksuz büyük harfe çevrilir (`tk 123` = `TK123`); aynı tipte bir numara yalnız bir profilde olabilir (hata hangi profilde olduğunu
+  söyler — HATA-63). Süresi iş gününe göre geçmiş kart kırmızı.
+- **Anlaşmalı fiyatlar:** fiyat kodu + isteğe bağlı başlangıç / bitiş + **sıra** (öneri sırası, SORU-12); aynı kod için tarihler çakışamaz;
+  ekleme / silme / sıra değişikliği değişiklik kaydına yazılır. Ekleme ve silme ayrı yetki: `profiles.negotiated_rates` (SORU-16; profil
+  düzenleyebilen rollere varsayılan verilir). Eski PMS'ten Geçiş Merkezi → "Anlaşmalı fiyatlar (CSV)" ile alınır (profil eski no; kod; başlangıç;
+  bitiş; sıra — yeniden yüklenebilir).
+  Rezervasyon kartında misafir (yeni kartta aramayla seçilen dahil), firma, acenta ya da geliş tarihi değişince öneri sunucudan yenilenir
+  (`/reservations/negotiated-rates`, HATA-61); firma ya da acenta seçilince anlaşmalı kodlar fiyat kodu listesinin başında "Anlaşmalı fiyatlar" grubunda gelir; seçili kod
   anlaşmalı değilse ilk anlaşmalı kod seçilir ve "Anlaşmalı fiyat önerildi: KOD (firma)" yazılır. Kayıtlı rezervasyonda misafirin kendi anlaşmaları da gruptadır.
   Fiyat kodunda "yalnız anlaşmalı" (is_negotiated) işaretliyse misafir / firma / acenta / kaynak profilinde geliş günü geçerli anlaşma yoksa kayıt
   fiyat kodu kuralı uyarısı verir (yetkili "Yine de kaydet" diyebilir). Kod, tarih ya da firma / acenta değişince yeniden denetlenir.
+  "Yalnız anlaşmalı" fiyat kodu formunda işaretlenir (EKSIK-62).
 - **Pazarlama:** ilgi alanları / listeler (Kod tabloları → Pazarlama kodları), gruplara ayrılmış onay kutuları.
-- Profil özetinde (navigatör bilgi paneli) tercihler, üyelikler, geçerli anlaşmalı kodlar ve bağlantılar görünür. Profil birleştirmede hepsi kalan profile taşınır.
+- Profil özetinde (navigatör bilgi paneli) tercihler, üyelikler, geçerli anlaşmalı kodlar ve bağlantılar görünür. Profil birleştirmede hepsi kalan profile taşınır;
+  aynı tercih ve aynı kart yinelenmez (veritabanında tekil), kalan profilde çakışan aralığı olan anlaşmalı fiyatlarda kalanınki geçerli, düşenin
+  satırı silinip değişiklik kaydına yazılır (HATA-60).
 
 ### Folyo — Billing (yapıldı)
 

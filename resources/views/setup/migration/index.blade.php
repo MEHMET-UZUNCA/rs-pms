@@ -144,6 +144,14 @@
         </div>
     </div>
 
+    {{-- SORU-12: anlaşmalı fiyatlar CSV'den --}}
+    <form method="POST" action="{{ route('setup.migration.negotiated') }}" enctype="multipart/form-data" class="px-3 py-2 border-b border-line" data-migration-negotiated>@csrf
+        <h2 class="font-semibold mb-1">{{ $m['neg_title'] }}</h2>
+        <p class="text-[12px] text-muted mb-1">{{ $m['neg_help'] }}</p>
+        <div class="flex items-center gap-2"><input type="file" name="file" accept=".csv,text/csv,text/plain" class="input" aria-label="{{ $m['neg_file'] }}" required>
+            <button class="btn">{{ $m['neg_import'] }}</button></div>
+    </form>
+
     {{-- f) bağlantılar ve son değişiklikler --}}
     <div class="px-3 py-2" data-migration-links>
         <h2 class="font-semibold mb-1">{{ $m['links'] }}</h2>

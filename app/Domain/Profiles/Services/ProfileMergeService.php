@@ -109,6 +109,9 @@ class ProfileMergeService
             $moved['pms_profile_identities'] = DB::table('pms_profile_identities')->where('profile_id', $drop->id)->whereNotIn('document_number_hash', $docs ?: [''])
                 ->update(['profile_id' => $keep->id]);
 
+            // HATA-60: anlaşmalı fiyat — kalan profilde aynı fiyat kodu için çakışan aralık varsa kalanınki geçerli, düşenin satırı silinir (denetimde)
+            $moved['pms_profile_negotiated_rates.dropped'] = $this->dropOverlappingNegotiated($keep, $drop->id);
+
             // Diğer bütün bağlantılar: pms_profiles'a işaret eden yabancı anahtarlar
             // Kalan profilde aynı kayıt zaten varsa (aynı rezervasyonda iki kişi, aynı üyelik) yalnız o yineleyen satır silinir, gerisi taşınır
             // (HATA-14: önceden tablodaki bütün satırlar siliniyordu). İstatistikler toplanır.
@@ -133,6 +136,23 @@ class ProfileMergeService
 
             return array_filter($moved);
         });
+    }
+
+    private function dropOverlappingNegotiated(Profile $keep, int $dropId): int
+    {
+        $dropped = 0;
+        foreach (DB::table('pms_profile_negotiated_rates')->where('profile_id', $dropId)->orderBy('id')->get() as $row) {
+            $overlap = DB::table('pms_profile_negotiated_rates')->where('profile_id', $keep->id)->where('rate_code_id', $row->rate_code_id)
+                ->when($row->valid_from, fn ($q) => $q->where(fn ($w) => $w->whereNull('valid_to')->orWhere('valid_to', '>=', $row->valid_from)))
+                ->when($row->valid_to, fn ($q) => $q->where(fn ($w) => $w->whereNull('valid_from')->orWhere('valid_from', '<=', $row->valid_to)))->exists();
+            if ($overlap) {
+                DB::table('pms_profile_negotiated_rates')->where('id', $row->id)->delete();
+                Audit::record('profile', $keep->id, 'negotiated_rate_removed', (array) $row, null, 'merge: profil '.$dropId.' (kalan profilde çakışan aralık)', $keep->property_id);
+                $dropped++;
+            }
+        }
+
+        return $dropped;
     }
 
     /** Düşen profilin, kalan profilde benzersiz anahtarın geri kalanı aynı olan satırlarını siler (yalnız çakışanlar). */

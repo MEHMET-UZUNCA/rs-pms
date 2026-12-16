@@ -50,7 +50,7 @@
     <table class="grid-table"><thead><tr><th>{{ $x['membership_type'] }}</th><th>{{ $x['number'] }}</th><th>{{ $x['level'] }}</th><th>{{ $x['valid_until'] }}</th><th class="w-8"></th></tr></thead><tbody>
         @forelse ($extras['memberships'] as $r)
             <tr><td><b>{{ $r->code }}</b> {{ $r->name }} <span class="text-muted text-[12px]">· {{ $x['roles'][$r->role] ?? $r->role }}</span></td><td class="tabular-nums">{{ $r->number }}</td><td>{{ $r->level }}</td>
-                <td @class(['text-danger' => $r->valid_until && $r->valid_until < now()->toDateString()])>{{ $r->valid_until ? $d($r->valid_until) : '' }}</td><td>{!! $del('membership', $r->id) !!}</td></tr>
+                <td @class(['text-danger' => $r->expired]) @if ($r->expired) title="{{ $x['expired'] }}" @endif>{{ $r->valid_until ? $d($r->valid_until) : '' }}</td><td>{!! $del('membership', $r->id) !!}</td></tr>
         @empty<tr><td colspan="5" class="text-muted">{{ $x['none'] }}</td></tr>@endforelse
     </tbody></table>
     <div class="flex flex-wrap items-end gap-2">
@@ -67,19 +67,25 @@
 {{-- Anlaşmalı fiyatlar --}}
 <section data-tab-panel="negotiated" class="flex-1 min-h-0 overflow-auto p-3 flex flex-col gap-3" hidden data-pext="negotiated">
     <p class="text-[12px] text-muted">{{ $x['negotiated_hint'] }}</p>
-    <table class="grid-table"><thead><tr><th>{{ __('pms.res.rate_code') }}</th><th>{{ $x['valid_from'] }}</th><th>{{ $x['valid_to'] }}</th><th></th><th class="w-8"></th></tr></thead><tbody>
+    @php $canNeg = \Illuminate\Support\Facades\Gate::allows('permission', 'profiles.negotiated_rates'); @endphp
+    <table class="grid-table"><thead><tr><th class="w-20">{{ $x['sort'] }}</th><th>{{ __('pms.res.rate_code') }}</th><th>{{ $x['valid_from'] }}</th><th>{{ $x['valid_to'] }}</th><th></th><th class="w-8"></th></tr></thead><tbody>
         @forelse ($extras['negotiated'] as $r)
-            <tr @class(['text-muted' => ! $r->current])><td><b>{{ $r->code }}</b> {{ $r->name }}</td><td>{{ $d($r->valid_from) }}</td><td>{{ $d($r->valid_to) }}</td>
-                <td class="text-[12px]">{{ $r->current ? $x['current'] : $x['not_current'] }}@unless ($r->is_negotiated) · {{ $x['open_rate'] }}@endunless</td><td>{!! $del('negotiated', $r->id) !!}</td></tr>
-        @empty<tr><td colspan="5" class="text-muted">{{ $x['none'] }}</td></tr>@endforelse
+            <tr @class(['text-muted' => ! $r->current])>
+                <td>@if ($canNeg)<input name="sort" form="pext-nsort-{{ $r->id }}" type="number" min="0" max="999" value="{{ $r->sort }}" class="input !h-6 w-14" aria-label="{{ $x['sort'] }}" onchange="this.form.requestSubmit()">@else{{ $r->sort }}@endif</td>
+                <td><b>{{ $r->code }}</b> {{ $r->name }}</td><td>{{ $d($r->valid_from) }}</td><td>{{ $d($r->valid_to) }}</td>
+                <td class="text-[12px]">{{ $r->current ? $x['current'] : $x['not_current'] }}@unless ($r->is_negotiated) · {{ $x['open_rate'] }}@endunless</td><td>@if ($canNeg){!! $del('negotiated', $r->id) !!}@endif</td></tr>
+        @empty<tr><td colspan="6" class="text-muted">{{ $x['none'] }}</td></tr>@endforelse
     </tbody></table>
+    @if (! $canNeg)<p class="text-[12px] text-muted">{{ $x['negotiated_no_permission'] }}</p>@else
     <div class="flex flex-wrap items-end gap-2">
         <select name="rate_code_id" form="pext-negotiated" class="input w-64" aria-label="{{ __('pms.res.rate_code') }}" required><option value=""></option>
             @foreach ($extras['rateCodes'] as $rc)<option value="{{ $rc->id }}">{{ $rc->code }} — {{ $rc->name }}@if ($rc->is_negotiated) ({{ $x['negotiated_only'] }})@endif</option>@endforeach</select>
         <input name="valid_from" form="pext-negotiated" class="input w-32" placeholder="{{ $x['valid_from'] }}" aria-label="{{ $x['valid_from'] }}" autocomplete="off">
         <input name="valid_to" form="pext-negotiated" class="input w-32" placeholder="{{ $x['valid_to'] }}" aria-label="{{ $x['valid_to'] }}" autocomplete="off">
+        <input name="sort" form="pext-negotiated" type="number" min="0" max="999" class="input w-20" placeholder="{{ $x['sort'] }}" aria-label="{{ $x['sort'] }}">
         <button form="pext-negotiated" class="btn">{{ __('pms.common.new') }}</button>
     </div>
+    @endif
 </section>
 
 {{-- Pazarlama --}}

@@ -21,9 +21,9 @@
 
     <nav class="flex flex-wrap gap-0.5 px-2 pt-2 border-b border-line" role="tablist">
         @foreach ($tabs as $tab => $key)
-            <button type="button" role="tab" data-tab-button="{{ $tab }}" data-hotkey="{{ str_contains($key, '+') ? $key : 'ctrl+'.$key }}"
+            <button type="button" role="tab" data-tab-button="{{ $tab }}" data-hotkey="{{ str_contains($key, '+') ? $key : 'alt+'.$key }}"
                 class="px-3 h-8 -mb-px border border-transparent rounded-t text-[13px] whitespace-nowrap aria-selected:bg-panel aria-selected:border-line aria-selected:border-b-panel aria-selected:font-semibold hover:bg-brand-50">
-                {{ __('pms.card.tabs.'.$tab) }} <span class="text-[11px] text-muted">{{ str_contains($key, '+') ? ucwords($key, '+') : 'Ctrl+'.$key }}</span>
+                {{ __('pms.card.tabs.'.$tab) }} <span class="text-[11px] text-muted">{{ str_contains($key, '+') ? ucwords($key, '+') : 'Alt+'.$key }}</span>
             </button>
         @endforeach
     </nav>
@@ -38,7 +38,7 @@
         <div class="flash flash-error m-3 mb-0" role="alert" data-card-alerts><b>{{ __('pms.opt.alerts') }}:</b> {{ implode(' · ', $opt['cardAlerts']) }}</div>
     @endif
     <div class="flex-1 min-h-0 overflow-auto">
-        {{-- Ctrl+1 Rezervasyon --}}
+        {{-- Alt+1 Rezervasyon --}}
         <section data-tab-panel="reservation" class="grid gap-x-6 gap-y-3 p-3 lg:grid-cols-2">
             <fieldset class="border border-line rounded px-3 pb-3 flex flex-col gap-2">
                 <legend class="px-1 text-[12px] text-muted">{{ __('pms.card.guest') }}</legend>
@@ -106,7 +106,7 @@
                 @endif
                 <div class="col-span-2"><label class="field-label" for="rate_code_id">{{ __('pms.res.rate_code') }} *</label>
                     <select id="rate_code_id" name="rate_code_id" class="input" required data-negotiated='@json((object) $negotiated)' data-guest-id="{{ $r->profile_id }}"
-                        data-negotiated-group="{{ __('pms.pext.card_group') }}" data-negotiated-offer="{{ __('pms.pext.card_offer') }}">
+                        data-negotiated-group="{{ __('pms.pext.card_group') }}" data-negotiated-offer="{{ __('pms.pext.card_offer') }}" data-negotiated-url="{{ route('reservations.negotiated') }}">
                         @foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" data-code="{{ $rc->code }}" @selected((int) $v('rate_code_id') === (int) $rc->id)>{{ $rc->code }} — {{ $rc->name }}</option>@endforeach
                     </select>
                     <p class="text-[12px] text-brand-700 font-semibold hidden" data-negotiated-hint aria-live="polite"></p></div>
@@ -192,7 +192,7 @@
             </fieldset>
         </section>
 
-        {{-- Ctrl+3 Profiller --}}
+        {{-- Alt+3 Profiller --}}
         <section data-tab-panel="profiles" class="p-3 flex flex-col gap-2" hidden>
             @if ($r->profile)<div class="win p-3"><b>{{ __('pms.card.guest') }}:</b> {{ $r->profile->display_name }} · {{ $r->profile->nationality_code }} · {{ $r->profile->communications?->pluck('value')->implode(' · ') }}</div>@endif
             @forelse ($linked as $p)
@@ -202,7 +202,7 @@
             @endforelse
         </section>
 
-        {{-- Ctrl+5 Gece fiyatları --}}
+        {{-- Alt+5 Gece fiyatları --}}
         <section data-tab-panel="rates" class="p-3" hidden>
             @if ($new)
                 <p class="text-muted">{{ __('pms.card.prices_after_save') }}</p>
@@ -221,7 +221,7 @@
             @endif
         </section>
 
-        {{-- Ctrl+9 Notlar --}}
+        {{-- Alt+9 Notlar --}}
         <section data-tab-panel="notes" class="p-3 grid gap-3 lg:grid-cols-2" hidden>
             <div><label class="field-label" for="guest_comments">{{ __('pms.card.guest_comments') }}</label>
                 <textarea id="guest_comments" name="guest_comments" rows="6" class="input !h-auto py-1">{{ $v('guest_comments') }}</textarea></div>
@@ -275,7 +275,7 @@
             @endif
         </section>
 
-        {{-- Ctrl+8 Fixed Charges: gece kapanışında kendiliğinden yazılan sabit ücretler --}}
+        {{-- Alt+8 Fixed Charges: gece kapanışında kendiliğinden yazılan sabit ücretler --}}
         <section data-tab-panel="fixed_charges" class="p-3 flex flex-col gap-3" hidden>
             @if ($new)
                 <p class="text-muted">{{ __('pms.meal.save_first') }}</p>
@@ -319,7 +319,7 @@
             @endif
         </section>
 
-        {{-- Ctrl+6 Features: oda tercihleri ve uyan boş odalar --}}
+        {{-- Alt+6 Features: oda tercihleri ve uyan boş odalar --}}
         <section data-tab-panel="features" class="p-3 grid gap-3 lg:grid-cols-[2fr_3fr]" hidden>
             <fieldset class="border border-line rounded px-3 pb-3 flex flex-col gap-1.5" @disabled($locked)>
                 <legend class="px-1 text-[12px] text-muted">{{ __('pms.card.features_title') }}</legend>
@@ -351,7 +351,7 @@
             </div>
         </section>
 
-        {{-- Ctrl+7 Credit Card: garanti kartı (yalnız son 4 hane) --}}
+        {{-- Alt+7 Credit Card: garanti kartı (yalnız son 4 hane) --}}
         <section data-tab-panel="credit_card" class="p-3" hidden>
             <fieldset class="border border-line rounded px-3 pb-3 grid grid-cols-2 md:grid-cols-4 gap-2 max-w-3xl" @disabled($locked)>
                 <legend class="px-1 text-[12px] text-muted">{{ __('pms.card.cc_title') }}</legend>
@@ -405,7 +405,7 @@
             </fieldset>
         </section>
 
-        {{-- Ctrl+2 Inventory: sayılı kalemler (bebek yatağı, ek yatak …) --}}
+        {{-- Alt+2 Inventory: sayılı kalemler (bebek yatağı, ek yatak …) --}}
         <section data-tab-panel="inventory" class="p-3 flex flex-col gap-3" hidden>
             @if ($new)
                 <p class="text-muted">{{ __('pms.meal.save_first') }}</p>
@@ -437,7 +437,7 @@
             @endif
         </section>
 
-        {{-- Ctrl+4 Packages: fiyat kodunun pansiyon paketi ve içeriği --}}
+        {{-- Alt+4 Packages: fiyat kodunun pansiyon paketi ve içeriği --}}
         <section data-tab-panel="packages" class="p-3 flex flex-col gap-2" hidden>
             @php $pkg = $r->rateCode?->package; @endphp
             @if ($pkg)

@@ -123,6 +123,21 @@ class ReservationCardController extends Controller
     }
 
     /** Profil arama (misafir, şirket, acente) — kartın misafir kutusu için; en çok 15 sonuç. */
+    /**
+     * HATA-61: kartta geliş tarihi, misafir, firma ya da acenta değişince anlaşmalı fiyat önerisi yenilenir.
+     * [profile_id => [rate_code_id, …]] (gösterim sırasıyla); yalnız bu otelin profilleri.
+     */
+    public function negotiated(Request $request): JsonResponse
+    {
+        $p = app(Property::class);
+        $d = $request->validate(['profiles' => ['nullable', 'array', 'max:10'], 'profiles.*' => ['nullable', 'integer'], 'arrival' => ['nullable', 'string', 'max:10']]);
+        $arrival = \App\Support\BusinessDateInput::parse((string) ($d['arrival'] ?? ''), $p->current_business_date->toImmutable())?->toDateString()
+            ?? $p->current_business_date->toDateString();
+        $ids = Profile::where('property_id', $p->id)->whereIn('id', array_map('intval', array_filter($d['profiles'] ?? [])))->pluck('id')->all();
+
+        return response()->json((object) app(\App\Domain\Profiles\Services\ProfileExtrasService::class)->negotiatedFor($p->id, $ids, $arrival));
+    }
+
     public function profiles(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q'));

@@ -141,6 +141,7 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/new', [ReservationCardController::class, 'create'])->name('create');
             Route::post('/', [ReservationCardController::class, 'store'])->name('store');
             Route::get('/profiles', [ReservationCardController::class, 'profiles'])->name('profiles');
+            Route::get('/negotiated-rates', [ReservationCardController::class, 'negotiated'])->name('negotiated');
             Route::get('/{reservation}', [ReservationCardController::class, 'edit'])->whereNumber('reservation')->name('edit');
             Route::put('/{reservation}', [ReservationCardController::class, 'update'])->whereNumber('reservation')->name('update');
             Route::post('/{reservation}/share', [ReservationCardController::class, 'share'])->whereNumber('reservation')->name('share');
@@ -256,6 +257,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/steps/{id}', [MigrationCenterController::class, 'toggle'])->whereNumber('id')->name('.toggle');
         Route::delete('/steps/{id}', [MigrationCenterController::class, 'deleteStep'])->whereNumber('id')->name('.step.delete');
         Route::get('/changes', [MigrationCenterController::class, 'changes'])->name('.changes');
+        Route::post('/negotiated-rates', [MigrationCenterController::class, 'negotiatedRates'])->name('.negotiated');
     });
     Route::get('/reconciliation', [ReconciliationController::class, 'index'])->middleware('permission:migration.reconcile')->name('migration.reconciliation');
     Route::get('/settings/services', [ServicesController::class, 'index'])->middleware('permission:setup.options')->name('setup.services');

@@ -23,6 +23,16 @@ class ModuleDefaultsSeeder extends Seeder
         $this->frontOfficeBooks();
         $this->migrationCenter();
         $this->cashMovements();
+        $this->packageB();
+    }
+
+    /** Paket B yetkileri. */
+    private function packageB(): void
+    {
+        // SORU-16: anlaşmalı fiyatlar ayrı yetki — ilk açılışta profil düzenleyebilen bütün rollere verilir
+        $editors = DB::table('pms_role_permissions as rp')->join('pms_permissions as p', 'p.id', '=', 'rp.permission_id')->join('pms_roles as r', 'r.id', '=', 'rp.role_id')
+            ->where('p.code', 'profiles.edit')->pluck('r.code')->all();
+        $this->permission('profiles.negotiated_rates', 'Profil anlaşmalı fiyatları', 'profiles', $editors);
     }
 
     /** Parti 2: döviz bozdurma ve kasa devri (docs/19). */

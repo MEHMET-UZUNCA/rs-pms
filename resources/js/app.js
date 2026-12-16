@@ -216,7 +216,7 @@ document.addEventListener('click', (e) => {
     if (remove) remove.closest('[data-row]').remove();
 });
 
-// Sekmeler (Rezervasyon Kartı: Ctrl+1 … Ctrl+0): [data-tabs] içinde data-tab-button / data-tab-panel. Hatalı alan varsa onun sekmesi açılır.
+// Sekmeler (Rezervasyon Kartı ve profil kartı: Alt+1 … Alt+0; Chrome Ctrl+1..8'i sekme geçişine ayırır — SORU-15): [data-tabs] içinde data-tab-button / data-tab-panel. Hatalı alan varsa onun sekmesi açılır.
 document.querySelectorAll('[data-tabs]').forEach((root) => {
     const buttons = [...root.querySelectorAll('[data-tab-button]')];
     const show = (id) => {
@@ -258,6 +258,7 @@ if (profileSearch) {
     const label = (p) => `${p.display_name}${p.nationality_code ? ' · ' + p.nationality_code : ''}${p.status === 'blacklisted' ? ` — ${profileSearch.dataset.blacklisted}: ${p.blacklist_reason ?? ''}` : ''}`;
     const choose = (p) => {
         idInput.value = p ? p.id : '';
+        idInput.dispatchEvent(new Event('change'));   // anlaşmalı fiyat önerisi yenilenir (HATA-61)
         chosen.textContent = p ? label(p) : '';
         chosen.classList.toggle('hidden', !p);
         chosen.classList.toggle('!text-danger', p?.status === 'blacklisted');
@@ -327,7 +328,7 @@ if (rateSelect) {
         const owners = [];
         const ids = new Set();
         const add = (pid, name) => (map[pid] || []).forEach((id) => { ids.add(String(id)); owners.push([String(id), name]); });
-        add(rateSelect.dataset.guestId, '');
+        add(guestId(), '');
         firms.forEach((f) => f.value && add(f.value, f.selectedOptions[0]?.textContent.trim() ?? ''));
         const current = rateSelect.value;
         group.replaceChildren(...rest.filter((o) => ids.has(o.value)));
@@ -344,8 +345,27 @@ if (rateSelect) {
             hint.classList.add('hidden');
         }
     };
+    // HATA-61: geliş tarihi, misafir (yeni kartta aramayla seçilen dahil), firma ya da acenta değişince öneri sunucudan yenilenir
+    const guestInput = document.querySelector('[data-profile-id]');
+    const arrival = document.querySelector('input[name="arrival_date"]');
+    const guestId = () => guestInput?.value || rateSelect.dataset.guestId || '';
+    let seq = 0;
+    const refresh = async (offer) => {
+        const ask = ++seq;
+        const params = new URLSearchParams();
+        [guestId(), ...firms.map((f) => f.value)].filter(Boolean).forEach((id) => params.append('profiles[]', id));
+        if (arrival?.value) params.set('arrival', arrival.value);
+        try {
+            const res = await fetch(`${rateSelect.dataset.negotiatedUrl}?${params}`, { headers: { Accept: 'application/json' } });
+            if (!res.ok || ask !== seq) return;
+            map = await res.json();
+        } catch { return; }
+        arrange(offer);
+    };
     arrange(false);
-    firms.forEach((f) => f.addEventListener('change', () => arrange(true)));
+    firms.forEach((f) => f.addEventListener('change', () => refresh(true)));
+    guestInput?.addEventListener('change', () => refresh(true));
+    arrival?.addEventListener('change', () => refresh(false));
 }
 
 // Fixed Charges: kod seçilince varsayılan fiyatı tutara yaz (tutar boşsa)

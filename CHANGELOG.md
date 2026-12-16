@@ -13,6 +13,15 @@
   - **HATA-57:** blok ekranındaki toplu giriş / çıkış tekli işlemin kurallarını atlıyordu. Uyarılı ya da depozitosu elde tutulan
     üye artık onaysız işlenmez (iletileriyle listelenir, "Yine de …" yalnız o üyeleri işler); toplu çıkış ve Fidelio canlı eşitlemesindeki
     çıkış onaylı kart provizyonlarını bırakır. (M.U)
+  - **HATA-60:** profil birleştirme tercih / üyelik / anlaşmalı fiyatları yineliyordu. Göç var olan yinelemeleri temizler (silinen kartlar
+    değişiklik kaydında) ve tekil dizin ekler; birleştirmede kalan profilin çakışan anlaşmalı fiyatı korunur. (M.U)
+  - **HATA-61:** kartta anlaşmalı fiyat önerisi misafir (yeni kartta aramayla seçilen dahil), firma, acenta ve geliş tarihi değişince
+    `/reservations/negotiated-rates` ile yenilenir. (M.U)
+  - **EKSIK-62:** fiyat kodu formunda "Yalnız anlaşmalı". (M.U)
+  - **HATA-63:** üyelik numarası normalleşir (boşluksuz, büyük harf), tipte tekil (hata diğer profili söyler); süre iş gününe göre. (M.U)
+  - **SORU-12:** anlaşmalı fiyatlara sıra (öneri sırası); Geçiş Merkezi'nde eski PMS CSV'sinden aktarım. (M.U)
+  - **SORU-15:** rezervasyon ve profil kartı sekmeleri `Alt+1 …` (Chrome `Ctrl+1..8`'i ayırıyor). (M.U)
+  - **SORU-16:** yeni yetki `profiles.negotiated_rates`, profil düzenleyebilen rollere varsayılan. (M.U)
 - **Paket B — düzeltmeler (1):**
   - **HATA-76:** `/cashier/exchange` "buy" dışındaki yönü doğrulama hatasıyla reddeder (önceden sessizce alışa çeviriyordu). (M.U)
   - **HATA-77:** LIKE aramalarında `%` / `_` düz karakter (`App\Support\Like::prefix / contains`): rezervasyon kartı profil araması,

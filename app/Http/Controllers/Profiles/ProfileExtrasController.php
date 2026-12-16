@@ -16,7 +16,7 @@ use Illuminate\Validation\Rule;
 /** Profil kartı sekmeleri: Tercihler, Bağlantılar, Üyelikler, Anlaşmalı fiyatlar, Pazarlama (Suite8 Profile options). */
 class ProfileExtrasController extends Controller
 {
-    public const KINDS = ['preference', 'relation', 'membership', 'negotiated', 'marketing'];
+    public const KINDS = ['preference', 'relation', 'membership', 'negotiated', 'negotiated_sort', 'marketing'];
 
     public function __construct(private readonly Extras $extras) {}
 
@@ -39,14 +39,20 @@ class ProfileExtrasController extends Controller
                     $date('valid_until');
                     $d = $request->validate(['membership_type_id' => ['required', 'integer'], 'number' => ['required', 'string', 'max:100'], 'level' => ['nullable', 'string', 'max:30'],
                         'valid_until' => ['nullable', 'date']], [], ['number' => __('pms.pext.number'), 'valid_until' => __('pms.pext.valid_until')]);
-                    $this->extras->addMembership($profile, (int) $d['membership_type_id'], trim($d['number']), $d['level'] ?? null, $d['valid_until'] ?? null);
+                    $this->extras->addMembership($profile, (int) $d['membership_type_id'], $d['number'], $d['level'] ?? null, $d['valid_until'] ?? null);
                 })(),
                 'negotiated' => (function () use ($request, $profile, $date) {
+                    $this->negotiatedAllowed();
                     $date('valid_from');
                     $date('valid_to');
-                    $d = $request->validate(['rate_code_id' => ['required', 'integer'], 'valid_from' => ['nullable', 'date'], 'valid_to' => ['nullable', 'date']],
-                        [], ['valid_from' => __('pms.pext.valid_from'), 'valid_to' => __('pms.pext.valid_to')]);
-                    $this->extras->addNegotiated($profile, (int) $d['rate_code_id'], $d['valid_from'] ?? null, $d['valid_to'] ?? null, $request->user()->id);
+                    $d = $request->validate(['rate_code_id' => ['required', 'integer'], 'valid_from' => ['nullable', 'date'], 'valid_to' => ['nullable', 'date'],
+                        'sort' => ['nullable', 'integer', 'between:0,999']], [], ['valid_from' => __('pms.pext.valid_from'), 'valid_to' => __('pms.pext.valid_to')]);
+                    $this->extras->addNegotiated($profile, (int) $d['rate_code_id'], $d['valid_from'] ?? null, $d['valid_to'] ?? null, $request->user()->id, (int) ($d['sort'] ?? 0));
+                })(),
+                'negotiated_sort' => (function () use ($request, $profile) {
+                    $this->negotiatedAllowed();
+                    $d = $request->validate(['id' => ['required', 'integer'], 'sort' => ['required', 'integer', 'between:0,999']]);
+                    $this->extras->sortNegotiated($profile, (int) $d['id'], (int) $d['sort']);
                 })(),
                 'marketing' => (function () use ($request, $profile) {
                     $d = $request->validate(['marketing_code_ids' => ['nullable', 'array'], 'marketing_code_ids.*' => ['integer']]);
@@ -65,6 +71,7 @@ class ProfileExtrasController extends Controller
     {
         $this->own($profile);
         abort_unless(in_array($kind, ['preference', 'relation', 'membership', 'negotiated'], true), 404);
+        $kind === 'negotiated' && $this->negotiatedAllowed();
         try {
             $this->extras->remove($profile, $kind, $id, $request->user()->id);
         } catch (ReservationException $e) {
@@ -88,9 +95,15 @@ class ProfileExtrasController extends Controller
             ->map(fn ($p) => ['id' => $p->id, 'display_name' => $p->display_name.' · '.\App\Domain\Profiles\Services\ProfileService::typeName($p->type)]));
     }
 
+    /** SORU-16: anlaşmalı fiyat ekleme / silme / sıralama ayrı yetki (profiles.negotiated_rates). */
+    private function negotiatedAllowed(): void
+    {
+        abort_unless(\Illuminate\Support\Facades\Gate::allows('permission', 'profiles.negotiated_rates'), 403);
+    }
+
     private function back(Profile $profile, string $kind): RedirectResponse
     {
-        return redirect()->route('profiles.edit', ['profile' => $profile, 'sekme' => $kind]);
+        return redirect()->route('profiles.edit', ['profile' => $profile, 'sekme' => $kind === 'negotiated_sort' ? 'negotiated' : $kind]);
     }
 
     private function own(Profile $profile): Property

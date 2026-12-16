@@ -121,6 +121,16 @@ class MigrationCenterController extends Controller
         return back()->with(isset($r['error']) ? 'error' : 'status', isset($r['error']) ? __('pms.migration.live_failed', ['error' => $r['error']]) : __('pms.migration.live_done', $r));
     }
 
+    /** SORU-12: anlaşmalı fiyatlar eski PMS'in CSV dışa aktarımından (profil eski no, fiyat kodu, başlangıç, bitiş, sıra). */
+    public function negotiatedRates(Request $request, \App\Domain\Migration\Center\NegotiatedRateImport $import): RedirectResponse
+    {
+        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:5120']], [], ['file' => __('pms.migration.neg_file')]);
+        $r = DB::transaction(fn () => $import->run(app(Property::class)->id, $request->file('file')->getRealPath(), $request->user()->id));
+        $back = back()->with('status', __('pms.migration.neg_done', ['imported' => $r['imported'], 'updated' => $r['updated'], 'skipped' => count($r['skipped'])]));
+
+        return $r['skipped'] ? $back->with('error', implode(' · ', array_slice($r['skipped'], 0, 30)).(count($r['skipped']) > 30 ? ' …' : '')) : $back;
+    }
+
     public function toggle(Request $request, int $id): RedirectResponse
     {
         $data = $request->validate(['note' => ['nullable', 'string', 'max:300']]);

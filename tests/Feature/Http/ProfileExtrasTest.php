@@ -50,7 +50,7 @@ class ProfileExtrasTest extends DomainTestCase
     {
         $as = $this->actingAs($this->user);
         $html = $as->get("/profiles/{$this->guest->id}/edit")->assertOk()->getContent();
-        foreach (['data-tab-button="preference"', 'data-tab-button="relation"', 'data-tab-button="membership"', 'data-tab-button="negotiated"', 'data-tab-button="marketing"', 'Ctrl+5'] as $s) {
+        foreach (['data-tab-button="preference"', 'data-tab-button="relation"', 'data-tab-button="membership"', 'data-tab-button="negotiated"', 'data-tab-button="marketing"', 'Alt+5', 'data-hotkey="alt+5"'] as $s) {
             $this->assertStringContainsString($s, $html);
         }
         $as->get('/profiles/new/individual')->assertOk()->assertDontSee('data-tab-button="preference"', false);   // yeni profilde sekme yok

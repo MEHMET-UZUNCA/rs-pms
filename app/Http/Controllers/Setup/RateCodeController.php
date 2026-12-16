@@ -185,7 +185,7 @@ class RateCodeController extends Controller
         ]);
         $data['weekend_days'] = array_sum(array_map(fn ($d) => 1 << (int) $d, array_unique($data['weekend'] ?? [])));
         unset($data['weekend']);
-        foreach (['refresh_exchange_at_checkin', 'is_fixed_rate', 'is_flat_rate', 'print_rate', 'is_public', 'is_active'] as $flag) {
+        foreach (['refresh_exchange_at_checkin', 'is_fixed_rate', 'is_flat_rate', 'print_rate', 'is_public', 'is_negotiated', 'is_active'] as $flag) {
             $data[$flag] = $request->boolean($flag);
         }
 

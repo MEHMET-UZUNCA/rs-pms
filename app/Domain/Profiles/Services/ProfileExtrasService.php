@@ -32,10 +32,13 @@ class ProfileExtrasService
                 ->where('pp.profile_id', $p->id)->orderBy('s.code')->get(['pp.id', 'pp.note', 's.code', 's.name', 's.category']),
             'relations' => $this->relations($p),
             'memberships' => DB::table('pms_profile_memberships as m')->join('pms_membership_types as t', 't.id', '=', 'm.membership_type_id')
-                ->where('m.profile_id', $p->id)->orderBy('t.code')->get(['m.id', 'm.number', 'm.level', 'm.valid_until', 't.code', 't.name', 't.role']),
+                ->where('m.profile_id', $p->id)->orderBy('t.code')->get(['m.id', 'm.number', 'm.level', 'm.valid_until', 't.code', 't.name', 't.role'])
+                ->each(function ($m) use ($bd): void {
+                    $m->expired = $m->valid_until && substr((string) $m->valid_until, 0, 10) < substr((string) $bd, 0, 10);   // HATA-63: iş gününe göre
+                }),
             'negotiated' => DB::table('pms_profile_negotiated_rates as n')->join('pms_rate_codes as r', 'r.id', '=', 'n.rate_code_id')
-                ->where('n.profile_id', $p->id)->orderBy('r.code')->orderBy('n.valid_from')
-                ->get(['n.id', 'n.valid_from', 'n.valid_to', 'r.code', 'r.name', 'r.is_active', 'r.is_negotiated'])
+                ->where('n.profile_id', $p->id)->orderBy('n.sort')->orderBy('r.code')->orderBy('n.valid_from')
+                ->get(['n.id', 'n.valid_from', 'n.valid_to', 'n.sort', 'r.code', 'r.name', 'r.is_active', 'r.is_negotiated'])
                 ->each(function ($n) use ($bd): void {
                     $n->current = (! $n->valid_from || $n->valid_from <= $bd) && (! $n->valid_to || $n->valid_to >= $bd);
                 }),
@@ -89,18 +92,32 @@ class ProfileExtrasService
         DB::table('pms_profile_relations')->insert(['profile_id' => $p->id, 'related_profile_id' => $other->id, 'relation' => $relation, 'created_at' => now(), 'updated_at' => now()]);
     }
 
+    /** HATA-63: üyelik numarası boşluksuz, büyük harf ("tk 123 456" = "TK123456"). */
+    public static function normalizeMembership(string $number): string
+    {
+        return mb_strtoupper((string) preg_replace('/\s+/u', '', $number));
+    }
+
+    /** Üyelik kartı: numara normalleştirilir; aynı tipte aynı numara başka profilde olamaz (hangi profilde olduğu söylenir). */
     public function addMembership(Profile $p, int $typeId, string $number, ?string $level, ?string $validUntil): void
     {
         $this->own('pms_membership_types', $p, $typeId);
-        if (DB::table('pms_profile_memberships')->where('profile_id', $p->id)->where('membership_type_id', $typeId)->where('number', $number)->exists()) {
-            throw new ReservationException(__('pms.pext.err_duplicate'));
+        $number = self::normalizeMembership($number);
+        if ($number === '') {
+            throw new ReservationException(__('pms.pext.err_number'));
+        }
+        $owner = DB::table('pms_profile_memberships as m')->join('pms_profiles as o', 'o.id', '=', 'm.profile_id')
+            ->where('m.membership_type_id', $typeId)->where('m.number', $number)->first(['o.id', 'o.display_name']);
+        if ($owner) {
+            throw new ReservationException((int) $owner->id === (int) $p->id ? __('pms.pext.err_duplicate')
+                : __('pms.pext.err_membership_taken', ['number' => $number, 'profile' => $owner->display_name.' (#'.$owner->id.')']));
         }
         DB::table('pms_profile_memberships')->insert(['profile_id' => $p->id, 'membership_type_id' => $typeId, 'number' => $number, 'level' => $level,
             'valid_until' => $validUntil, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     /** Anlaşmalı fiyat: aynı fiyat kodu için tarih aralıkları çakışamaz (Suite8 Negotiated Rates). */
-    public function addNegotiated(Profile $p, int $rateCodeId, ?string $from, ?string $to, ?int $userId): void
+    public function addNegotiated(Profile $p, int $rateCodeId, ?string $from, ?string $to, ?int $userId, int $sort = 0): void
     {
         $this->own('pms_rate_codes', $p, $rateCodeId);
         if ($from && $to && $from > $to) {
@@ -113,8 +130,16 @@ class ProfileExtrasService
             throw new ReservationException(__('pms.pext.err_overlap'));
         }
         $id = DB::table('pms_profile_negotiated_rates')->insertGetId(['profile_id' => $p->id, 'property_id' => $p->property_id, 'rate_code_id' => $rateCodeId,
-            'valid_from' => $from, 'valid_to' => $to, 'created_at' => now(), 'updated_at' => now()]);
-        Audit::record('profile', $p->id, 'negotiated_rate_added', null, ['id' => $id, 'rate_code_id' => $rateCodeId, 'from' => $from, 'to' => $to], null, $p->property_id);
+            'valid_from' => $from, 'valid_to' => $to, 'sort' => max(0, $sort), 'created_at' => now(), 'updated_at' => now()]);
+        Audit::record('profile', $p->id, 'negotiated_rate_added', null, ['id' => $id, 'rate_code_id' => $rateCodeId, 'from' => $from, 'to' => $to, 'sort' => $sort], null, $p->property_id);
+    }
+
+    /** SORU-12: anlaşmalı fiyatın gösterim (öneri) sırası. */
+    public function sortNegotiated(Profile $p, int $id, int $sort): void
+    {
+        $row = DB::table('pms_profile_negotiated_rates')->where('profile_id', $p->id)->where('id', $id)->first() ?? throw new ReservationException(__('pms.opt.not_found'));
+        DB::table('pms_profile_negotiated_rates')->where('id', $id)->update(['sort' => max(0, $sort), 'updated_at' => now()]);
+        Audit::record('profile', $p->id, 'negotiated_rate_sorted', ['id' => $id, 'sort' => (int) $row->sort], ['id' => $id, 'sort' => $sort], null, $p->property_id);
     }
 
     /** @param  int[]  $ids */
@@ -154,7 +179,7 @@ class ProfileExtrasService
         return DB::table('pms_profile_negotiated_rates')->where('property_id', $propertyId)->whereIn('profile_id', $profileIds)
             ->where(fn ($q) => $q->whereNull('valid_from')->orWhere('valid_from', '<=', $date))
             ->where(fn ($q) => $q->whereNull('valid_to')->orWhere('valid_to', '>=', $date))
-            ->orderBy('id')->get(['profile_id', 'rate_code_id'])
+            ->orderBy('sort')->orderBy('id')->get(['profile_id', 'rate_code_id'])
             ->groupBy('profile_id')->map(fn ($g) => $g->pluck('rate_code_id')->map(fn ($v) => (int) $v)->unique()->values()->all())->all();
     }
 
