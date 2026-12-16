@@ -24,6 +24,8 @@ use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -103,6 +105,22 @@ class NightAuditService
     }
 
     public function run(int $propertyId, ?int $userId = null, array $acknowledged = []): int
+    {
+        // HATA-67: aynı otelde iki gece kapanışı aynı anda çalışmaz (iki sekme / zamanlanmış + elle). Kilit süre aşımıyla kendiliğinden düşer.
+        $lock = Cache::lock('pms:night-audit:'.$propertyId, 3600);
+        if (! $lock->get()) {
+            throw new NightAuditException(__('pms.err.audit_running'));
+        }
+        try {
+            return $this->runLocked($propertyId, $userId, $acknowledged);
+        } catch (UniqueConstraintViolationException) {
+            throw new NightAuditException(__('pms.err.audit_running'));   // kilit paylaşılmayan önbellekte (ayrı sunucu) yine de ikinci kayıt
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function runLocked(int $propertyId, ?int $userId, array $acknowledged): int
     {
         $property = Property::query()->findOrFail($propertyId);
         $bd = $property->current_business_date->toDateString();

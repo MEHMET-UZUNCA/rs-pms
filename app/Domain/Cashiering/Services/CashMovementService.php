@@ -83,6 +83,7 @@ class CashMovementService
         $q = $this->quote((int) $shift->property_id, $currency, $foreignAmount);
 
         return DB::transaction(function () use ($shift, $currency, $foreignAmount, $who, $userId, $q) {
+            CashierService::lockOpen((int) $shift->id);   // HATA-65
             $id = DB::table('pms_currency_exchanges')->insertGetId([
                 'property_id' => $shift->property_id, 'business_date' => $shift->business_date, 'cashier_shift_id' => $shift->id,
                 'profile_id' => $who['profile_id'] ?? null, 'folio_id' => $who['folio_id'] ?? null, 'direction' => 'buy', 'currency_code' => $currency,
@@ -117,13 +118,17 @@ class CashMovementService
         }
         $immediate = $kind !== 'transfer';
 
-        return DB::table('pms_cash_transfers')->insertGetId([
+        return DB::transaction(function () use ($propertyId, $fromOrTarget, $from, $kind, $toShiftId, $currency, $amount, $immediate, $userId, $note) {
+            CashierService::lockOpen((int) $fromOrTarget->id);   // HATA-65: kapanan vardiyadan / vardiyaya devir yazılmaz
+
+            return DB::table('pms_cash_transfers')->insertGetId([
             'property_id' => $propertyId, 'business_date' => $fromOrTarget->business_date, 'kind' => $kind,
             'from_shift_id' => $from?->id, 'to_shift_id' => $kind === 'transfer' ? $toShiftId : ($kind === 'float' ? $fromOrTarget->id : null),
             'currency_code' => $currency, 'amount' => round($amount, 2), 'status' => $immediate ? 'received' : 'requested',
             'requested_by' => $userId, 'requested_at' => now(), 'received_by' => $immediate ? $userId : null, 'received_at' => $immediate ? now() : null,
             'note' => $note, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+            ]);
+        });
     }
 
     /**
@@ -134,6 +139,7 @@ class CashMovementService
     {
         $this->assertOpen($shift);
         DB::transaction(function () use ($transferId, $shift, $userId) {
+            CashierService::lockOpen((int) $shift->id);   // HATA-65
             $t = DB::table('pms_cash_transfers')->where('id', $transferId)->lockForUpdate()->first();
             $cashierOf = fn ($shiftId) => (int) DB::table('pms_cashier_shifts')->where('id', $shiftId)->value('cashier_id');
             if ($t && $t->status === 'requested' && $cashierOf($t->to_shift_id) === (int) $shift->cashier_id && (int) $t->from_shift_id !== (int) $shift->id) {

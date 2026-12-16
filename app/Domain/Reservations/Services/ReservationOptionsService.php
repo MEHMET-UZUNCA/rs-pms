@@ -351,6 +351,9 @@ class ReservationOptionsService
         }
 
         return DB::transaction(function () use ($r, $id, $action, $amount, $text, $user, $shift, $withholdCodeId) {
+            if ($shift) {
+                $shift = CashierService::lockOpen((int) $shift->id);   // HATA-65
+            }
             $d = DB::table('pms_security_deposits')->where('reservation_id', $r->id)->where('id', $id)->lockForUpdate()->first()
                 ?? throw new ReservationException(__('pms.opt.not_found'));
             $held = round((float) $d->collected_amount - (float) $d->refunded_amount - (float) $d->withheld_amount, 2);

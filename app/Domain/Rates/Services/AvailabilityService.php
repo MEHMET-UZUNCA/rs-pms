@@ -23,8 +23,26 @@ class AvailabilityService
      */
     public function rebuild(int $propertyId, CarbonInterface $from, CarbonInterface $to, ?int $roomTypeId = null): void
     {
-        $roomTypes = DB::table('pms_room_types')->where('property_id', $propertyId)->where('is_pseudo', false)->whereNull('deleted_at')
-            ->when($roomTypeId, fn ($q) => $q->where('id', $roomTypeId))->pluck('id')->map(fn ($id) => (int) $id)->all();
+        // HATA-53: sayım ve yazım oda tipi kilidi altında. Kilit çağıranın işlemi bitene kadar tutulur: aynı tipte eşzamanlı iki rezervasyon
+        // sırayla sayılır, ikincisi birincinin satışını görür (MariaDB'de READ COMMITTED, config/database.php). SQLite'ta kilit yok sayılır.
+        DB::transaction(fn () => $this->rebuildLocked($propertyId, $from, $to, $roomTypeId));
+    }
+
+    /**
+     * Oda tipi satırlarını (id sırasıyla, kilitlenme döngüsü olmasın) FOR UPDATE ile kilitler. Envanteri değiştiren her yol rebuild'den geçer;
+     * kendi rezervasyonunu yazıp sonra kilidi bekleyen işlem, kilidi aldığında öncekinin kaydedilmiş satışını sayar.
+     *
+     * @return list<int>
+     */
+    public static function lockRoomTypes(int $propertyId, ?int $roomTypeId = null): array
+    {
+        return DB::table('pms_room_types')->where('property_id', $propertyId)->where('is_pseudo', false)->whereNull('deleted_at')
+            ->when($roomTypeId, fn ($q) => $q->where('id', $roomTypeId))->orderBy('id')->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    private function rebuildLocked(int $propertyId, CarbonInterface $from, CarbonInterface $to, ?int $roomTypeId): void
+    {
+        $roomTypes = self::lockRoomTypes($propertyId, $roomTypeId);
         $from = CarbonImmutable::parse($from)->startOfDay();
         $to = CarbonImmutable::parse($to)->startOfDay();
         if (! $roomTypes || $to->lt($from)) {

@@ -67,6 +67,8 @@ class InvoiceService
         }
 
         return DB::transaction(function () use ($folio, $billTo, $userId) {
+            // HATA-64: aynı folyoya eşzamanlı iki fatura isteği sırayla işlenir; ikincisi kilit altında bekleyen kayıtları yeniden okur
+            DB::table('pms_folios')->where('id', $folio->id)->lockForUpdate()->first();
             $lines = $this->pending($folio);
             if ($lines->isEmpty()) {
                 throw new PostingException(__('pms.invoice.nothing'));
@@ -93,7 +95,11 @@ class InvoiceService
                     'tax_breakdown' => json_encode(($taxes[$l->id] ?? collect())->map(fn ($t) => ['code' => $t->code, 'rate' => (float) $t->rate, 'base' => (float) $t->base_amount, 'tax' => (float) $t->tax_amount])->values()),
                 ]);
             }
-            DB::table('pms_postings')->whereIn('id', $lines->pluck('id'))->update(['invoice_id' => $id]);
+            // Kayıtlar yalnız hâlâ faturasızsa sahiplenilir; sayı tutmazsa başka bir fatura araya girmiştir → işlem geri alınır
+            $claimed = DB::table('pms_postings')->whereIn('id', $lines->pluck('id'))->whereNull('invoice_id')->update(['invoice_id' => $id]);
+            if ($claimed !== $lines->count()) {
+                throw new PostingException(__('pms.invoice.nothing'));
+            }
 
             return $id;
         });

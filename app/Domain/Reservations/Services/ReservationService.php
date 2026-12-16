@@ -18,6 +18,7 @@ use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ReservationOptions;
 use Carbon\CarbonImmutable;
 use App\Support\Audit\Audit;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -75,7 +76,7 @@ class ReservationService
             app(BookingRules::class)->assertCapacity($reservation->fresh());   // HATA-26: her yol aynı sınır
 
             return $reservation->fresh(['nightRows']);
-        });
+        }, 3);   // HATA-53: oda tipi kilidinde kilitlenme döngüsü olursa (en dış işlemde) yeniden denenir
     }
 
     /** Tarih değişikliği: kalan gecelerin elle fiyatı korunur, yeni geceler fiyat kodundan hesaplanır. */
@@ -366,7 +367,19 @@ class ReservationService
 
     public function checkIn(Reservation $reservation, ?int $userId = null): Reservation
     {
+        try {
+            return $this->checkInLocked($reservation, $userId);
+        } catch (UniqueConstraintViolationException) {
+            // HATA-67: aynı rezervasyona / odaya eşzamanlı ikinci giriş isteği 500 yerine anlaşılır ileti alır
+            throw new ReservationException(__('pms.err.checkin_concurrent'));
+        }
+    }
+
+    private function checkInLocked(Reservation $reservation, ?int $userId): Reservation
+    {
         return DB::transaction(function () use ($reservation, $userId) {
+            // Satır kilitlenir ve durum kilit altında yeniden okunur: ikinci eşzamanlı giriş "zaten içeride" iletisini alır
+            $reservation->setRawAttributes(Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
             $property = Property::query()->findOrFail($reservation->property_id);
             $today = $property->current_business_date;
             if (! in_array($reservation->status, ['confirmed', 'tentative'], true)) {

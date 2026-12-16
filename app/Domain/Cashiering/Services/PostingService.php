@@ -174,6 +174,9 @@ class PostingService
                 }
             }
 
+            if (! empty($attributes['cashier_shift_id'])) {
+                CashierService::lockOpen((int) $attributes['cashier_shift_id']);   // HATA-65: kapanmakta olan vardiyaya kayıt düşmez
+            }
             $locked = Folio::query()->whereKey($folio->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== 'open') {
                 throw new PostingException(__('pms.err.folio_closed', ['folio' => $locked->folio_number]));

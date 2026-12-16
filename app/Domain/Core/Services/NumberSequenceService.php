@@ -25,10 +25,12 @@ class NumberSequenceService
                 ->lockForUpdate()->first();
 
             if (! $sequence) {
-                $sequence = NumberSequence::create([
+                // İlk numara: iki işlem aynı anda açarsa ikincisi eklemeyi atlar ve satırı kilitleyip bekler (yinelenen anahtar hatası yok)
+                DB::table('pms_number_sequences')->insertOrIgnore([
                     'property_id' => $propertyId, 'type' => $type, 'next_number' => 1, 'padding' => 6, 'current_year' => $year,
+                    'created_at' => now(), 'updated_at' => now(),
                 ]);
-                $sequence = NumberSequence::query()->whereKey($sequence->id)->lockForUpdate()->first();
+                $sequence = NumberSequence::query()->where('property_id', $propertyId)->where('type', $type)->lockForUpdate()->firstOrFail();
             }
 
             if ($sequence->reset_yearly && ! in_array($type, self::CONTINUOUS, true) && (int) $sequence->current_year !== $year) {

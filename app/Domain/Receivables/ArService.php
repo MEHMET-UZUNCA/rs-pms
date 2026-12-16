@@ -2,6 +2,7 @@
 
 namespace App\Domain\Receivables;
 
+use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Support\Audit\Audit;
@@ -116,6 +117,9 @@ class ArService
         }
 
         return DB::transaction(function () use ($account, $codeId, $amount, $paymentDate, $reference, $userId, $invoiceIds, $shiftId) {
+            if ($shiftId) {
+                CashierService::lockOpen($shiftId);   // HATA-65
+            }
             $bd = Property::query()->whereKey($account->property_id)->value('current_business_date');
             $id = DB::table('pms_ar_payments')->insertGetId(['property_id' => $account->property_id, 'ar_account_id' => $account->id,
                 'business_date' => CarbonImmutable::parse($bd)->toDateString(), 'payment_date' => $paymentDate, 'transaction_code_id' => $codeId,
@@ -156,6 +160,9 @@ class ArService
         }
 
         return DB::transaction(function () use ($payment, $userId, $shiftId) {
+            if ($shiftId) {
+                CashierService::lockOpen($shiftId);   // HATA-65
+            }
             foreach (DB::table('pms_ar_allocations')->where('ar_payment_id', $payment->id)->whereNull('reversed_at')->get() as $a) {
                 $inv = DB::table('pms_ar_invoices')->lockForUpdate()->find($a->ar_invoice_id);
                 $open = round((float) $inv->open_amount + (float) $a->amount, 2);

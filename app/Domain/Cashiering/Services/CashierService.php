@@ -5,6 +5,7 @@ namespace App\Domain\Cashiering\Services;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Core\Models\Property;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -43,20 +44,49 @@ class CashierService
         return $cashier ? DB::table('pms_cashier_shifts')->where('cashier_id', $cashier->id)->where('status', 'open')->orderByDesc('id')->first() : null;
     }
 
-    /** Açık vardiya; yoksa açılır (iş gününe). */
+    /**
+     * Açık vardiya; yoksa açılır (iş gününe). HATA-66: kasiyer satırı kilitlenir ve açık vardiya kilit altında yeniden aranır; veritabanında
+     * kasiyer başına tek açık vardiya (open_cashier_id tekil) — eşzamanlı ilk iki kayıt aynı vardiyaya düşer.
+     */
     public function shiftFor(int $propertyId, User $user): object
     {
         if ($shift = $this->openShift($propertyId, $user)) {
             return $shift;
         }
         $cashier = $this->cashier($propertyId, $user);
-        $id = DB::table('pms_cashier_shifts')->insertGetId([
-            'property_id' => $propertyId, 'cashier_id' => $cashier->id, 'status' => 'open',
-            'business_date' => Property::query()->findOrFail($propertyId)->current_business_date->toDateString(),
-            'opened_at' => now(), 'opened_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
-        ]);
 
-        return DB::table('pms_cashier_shifts')->where('id', $id)->first();
+        return DB::transaction(function () use ($propertyId, $user, $cashier) {
+            DB::table('pms_cashiers')->where('id', $cashier->id)->lockForUpdate()->first();
+            $open = fn () => DB::table('pms_cashier_shifts')->where('cashier_id', $cashier->id)->where('status', 'open')->orderByDesc('id')->first();
+            if ($shift = $open()) {
+                return $shift;
+            }
+            try {
+                $id = DB::table('pms_cashier_shifts')->insertGetId([
+                    'property_id' => $propertyId, 'cashier_id' => $cashier->id, 'status' => 'open',
+                    'business_date' => Property::query()->findOrFail($propertyId)->current_business_date->toDateString(),
+                    'opened_at' => now(), 'opened_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                return $open() ?? throw new PostingException(__('pms.err.shift_closed'));
+            }
+
+            return DB::table('pms_cashier_shifts')->where('id', $id)->first();
+        });
+    }
+
+    /**
+     * HATA-65: vardiyaya para giren / çıkan her kayıt vardiya satırını kilitler ve kilit altında hâlâ açık olduğunu doğrular; kapanış da
+     * aynı satırı kilitler. Böylece kapanış toplamları hesaplanırken kapanan vardiyaya ödeme düşmez. Çağıranın işlemi içinde çağrılmalıdır.
+     */
+    public static function lockOpen(int $shiftId): object
+    {
+        $shift = DB::table('pms_cashier_shifts')->where('id', $shiftId)->lockForUpdate()->first();
+        if (! $shift || $shift->status !== 'open') {
+            throw new PostingException(__('pms.err.shift_closed'));
+        }
+
+        return $shift;
     }
 
     /**
@@ -111,15 +141,14 @@ class CashierService
      */
     public function close(object $shift, array $counted, ?string $notes, int $userId): void
     {
-        if ($shift->status !== 'open') {
-            throw new PostingException(__('pms.err.shift_closed'));
-        }
-        // Teslim alınmamış devir varken vardiya kapanmaz: para hiçbir kasada görünmezdi (HATA-22)
-        $pending = app(CashMovementService::class)->pendingFor($shift)->count();
-        if ($pending) {
-            throw new PostingException(__('pms.cash.err_pending_close', ['count' => $pending]));
-        }
         DB::transaction(function () use ($shift, $counted, $notes, $userId) {
+            // HATA-65: kilit altında yeniden okunur; ödeme işlemleri kapanış bitene kadar bekler, sonra kapalı vardiyayı görüp reddedilir
+            $shift = self::lockOpen((int) $shift->id);
+            // Teslim alınmamış devir varken vardiya kapanmaz: para hiçbir kasada görünmezdi (HATA-22)
+            $pending = app(CashMovementService::class)->pendingFor($shift)->count();
+            if ($pending) {
+                throw new PostingException(__('pms.cash.err_pending_close', ['count' => $pending]));
+            }
             foreach ($this->totals($shift) as $t) {
                 $raw = $counted[$t->transaction_code_id.'|'.$t->currency_code] ?? null;
                 $value = $raw === null || $raw === '' ? $t->system_amount : round((float) str_replace(',', '.', (string) $raw), 2);
