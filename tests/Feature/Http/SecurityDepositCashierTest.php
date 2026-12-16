@@ -76,7 +76,9 @@ class SecurityDepositCashierTest extends DomainTestCase
         $posting = DB::table('pms_postings')->where('id', $w->posting_id)->first();
         $this->assertSame([820.0, $this->revenue()], [(float) $posting->amount, (int) $posting->transaction_code_id]);
         $this->assertStringContainsString('Kırık bardak', $posting->description);
-        $this->assertNull($w->cashier_shift_id);
+        $this->assertSame((int) $shift->id, (int) $w->cashier_shift_id);   // HATA-55: vardiya raporunda mahsup satırı (kasa toplamına girmez)
+        $credit = DB::table('pms_postings')->where('id', $w->applied_posting_id)->first();
+        $this->assertSame([-820.0, '905', null], [(float) $credit->amount, DB::table('pms_transaction_codes')->where('id', $credit->transaction_code_id)->value('code'), $credit->cashier_shift_id]);
 
         // İade: kalan 80 EUR kasadan çıkar; fazlası reddedilir
         $as->post($this->url('deposit', $dep->id), ['action' => 'refund', 'amount' => '90'])->assertSessionHas('error');
@@ -84,7 +86,54 @@ class SecurityDepositCashierTest extends DomainTestCase
         $this->assertSame('withheld', DB::table('pms_security_deposits')->value('status'));
         $eur = app(CashierService::class)->totals($shift)->firstWhere('currency_code', 'EUR');
         $this->assertSame(20.0, $eur->system_amount);
-        $this->assertSame(['in' => 100.0, 'out' => 80.0], app(\App\Domain\Cashiering\Services\CashMovementService::class)->depositMovements($shift)['totals']['EUR']);
+        $this->assertSame(['in' => 100.0, 'out' => 80.0, 'applied' => 20.0], app(\App\Domain\Cashiering\Services\CashMovementService::class)->depositMovements($shift)['totals']['EUR']);
+    }
+
+    /** HATA-55: 500 alınır, 100 kesilir, 400 iade → misafir iki kez ödemez (folyo net 0), vardiya: alınan 500 / iade 400 / mahsup 100. */
+    public function test_withhold_is_paid_from_the_deposit_and_reversal_undoes_both(): void
+    {
+        $as = $this->actingAs($this->fom);
+        $shift = app(CashierService::class)->shiftFor($this->property, $this->fom);
+        $as->post($this->url('deposit'), ['method' => 'cash', 'amount' => '500', 'currency_code' => 'TRY']);
+        $dep = DB::table('pms_security_deposits')->sole();
+        $folio = DB::table('pms_folios')->where('reservation_id', $this->res->id)->where('window', 1)->first();
+        $balance = fn () => (float) DB::table('pms_folios')->where('id', $folio->id)->value('balance');
+        $before = $balance();
+
+        $as->post($this->url('deposit', $dep->id), ['action' => 'collect', 'amount' => '500'])->assertSessionHas('deposit_receipt');
+        $as->post($this->url('deposit', $dep->id), ['action' => 'withhold', 'amount' => '100', 'text' => 'Kırık lamba', 'transaction_code_id' => $this->revenue()])->assertSessionHas('status');
+        $as->post($this->url('deposit', $dep->id), ['action' => 'refund', 'amount' => '400'])->assertSessionHas('deposit_receipt');
+
+        $this->assertSame($before, $balance(), 'Kesinti depozitodan karşılandı: folyo bakiyesi değişmez');
+        $this->assertSame(0.0, (float) DB::table('pms_postings')->where('folio_id', $folio->id)->where('note', 'security_deposit:'.$dep->id)->sum('amount'));
+        $this->assertSame(['in' => 500.0, 'out' => 400.0, 'applied' => 100.0], app(\App\Domain\Cashiering\Services\CashMovementService::class)->depositMovements($shift)['totals']['TRY']);
+        $this->assertSame(100.0, app(CashierService::class)->totals($shift)->firstWhere('code', '900')->system_amount);   // kasada kalan nakit: 500 − 400
+        $this->assertSame([], app(ReservationOptionsService::class)->depositHeld($this->res));
+        $as->get('/cashier')->assertOk()->assertSee(__('pms.opt.deposit_applied_row'));
+
+        // Gelir kaydının ters kaydı mahsubu da çevirir; kesinti geri alınır, depozito yeniden elde
+        $w = DB::table('pms_security_deposit_movements')->where('kind', 'withhold')->sole();
+        app(\App\Domain\Cashiering\Services\PostingService::class)->reverse(\App\Domain\Cashiering\Models\Posting::findOrFail($w->posting_id), null, 'Yanlış', $this->fom->id);
+        $this->assertNotNull(DB::table('pms_postings')->where('id', $w->applied_posting_id)->value('reversed_by_id'));
+        $this->assertSame($before, $balance());
+        $this->assertNotNull(DB::table('pms_security_deposit_movements')->where('id', $w->id)->value('reversed_at'));
+        $this->assertSame(['TRY' => 100.0], app(ReservationOptionsService::class)->depositHeld($this->res));
+        $this->assertSame(['in' => 500.0, 'out' => 400.0], app(\App\Domain\Cashiering\Services\CashMovementService::class)->depositMovements($shift)['totals']['TRY']);
+    }
+
+    /** HATA-58: elde kalan depozito döviz bazında (toplanmaz) */
+    public function test_held_deposit_is_listed_per_currency(): void
+    {
+        $as = $this->actingAs($this->fom);
+        app(CashierService::class)->shiftFor($this->property, $this->fom);
+        foreach (['EUR' => '100', 'TRY' => '500'] as $cur => $amount) {
+            $as->post($this->url('deposit'), ['method' => 'cash', 'amount' => $amount, 'currency_code' => $cur]);
+            $as->post($this->url('deposit', DB::table('pms_security_deposits')->where('currency_code', $cur)->value('id')), ['action' => 'collect', 'amount' => $amount]);
+        }
+        $held = app(ReservationOptionsService::class)->depositHeld($this->res);
+        ksort($held);
+        $this->assertSame(['EUR' => 100.0, 'TRY' => 500.0], $held);
+        $this->assertSame('100,00 EUR, 500,00 TRY', ReservationOptionsService::formatHeld($held));
     }
 
     public function test_priced_amenity_and_transport_post_once_and_free_ones_do_not(): void

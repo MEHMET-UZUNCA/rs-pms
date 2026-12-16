@@ -38,12 +38,12 @@
         <tr><td>{{ $x->document_no }} {{ __('pms.cash.exchange') }} {{ $x->display_name }}</td><td class="r">+{{ $m($x->foreign_amount) }} {{ $x->currency_code }}</td><td class="r">−{{ $m($x->local_amount) }}</td></tr>
     @endforeach
     @foreach ($movements['deposits']['rows'] as $dm)
-        <tr data-deposit-move><td>{{ $dm->document_no }} {{ $dm->kind === 'security_deposit_in' ? __('pms.opt.deposit_in') : __('pms.opt.deposit_out') }} {{ $dm->display_name }} ({{ $dm->confirmation_number }})</td>
-            <td class="r">{{ $dm->kind === 'security_deposit_in' ? '+' : '−' }}{{ $m($dm->amount) }} {{ $dm->currency_code }}</td><td>{{ $dm->code }} {{ $dm->code_name }}</td></tr>
+        <tr data-deposit-move><td>{{ $dm->document_no }} {{ $dm->kind === 'withhold' ? __('pms.opt.deposit_applied_row') : ($dm->kind === 'security_deposit_in' ? __('pms.opt.deposit_in') : __('pms.opt.deposit_out')) }} {{ $dm->display_name }} ({{ $dm->confirmation_number }})</td>
+            <td class="r">{{ $dm->kind === 'withhold' ? '·' : ($dm->kind === 'security_deposit_in' ? '+' : '−') }}{{ $m($dm->amount) }} {{ $dm->currency_code }}</td><td>{{ $dm->code }} {{ $dm->code_name }}</td></tr>
     @endforeach
     @foreach ($movements['deposits']['totals'] as $cur => $tot)
         <tr data-deposit-total><td><b>{{ __('pms.opt.deposits_cash') }} {{ $cur }}</b></td><td class="r"><b>{{ $m($tot['in'] - $tot['out']) }} {{ $cur }}</b></td>
-            <td>{{ __('pms.opt.deposit_net', ['in' => $m($tot['in']), 'out' => $m($tot['out'])]) }}</td></tr>
+            <td>{{ __('pms.opt.deposit_net_applied', ['in' => $m($tot['in']), 'out' => $m($tot['out']), 'applied' => $m($tot['applied'] ?? 0), 'held' => $m($tot['in'] - $tot['out'] - ($tot['applied'] ?? 0))]) }}</td></tr>
     @endforeach
     @foreach ($movements['transfers'] as $t)
         @php $out = (int) $t->from_shift_id === (int) $shift->id; @endphp

@@ -126,6 +126,8 @@ class PostingService
                     'market_segment_id' => $original->market_segment_id, 'skip_tax' => true, 'tax_from' => $original,
                 ]);
             $original->update(['reversed_by_id' => $reversal->id]);
+            // HATA-55: güvence depozitosu kesintisinin gelir / mahsup çifti birlikte çevrilir, kesinti geri alınır
+            app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
 
             return $reversal;
         });

@@ -44,6 +44,9 @@ class ReservationOptionsService
 
     public const DEPOSIT_METHODS = ['cash', 'card_preauth', 'transfer'];
 
+    /** HATA-55: kesintide folyoya yazılan "depozitodan mahsup" alacağının varsayılan kodu (Ayarlar → Rezervasyon seçenekleri'nden değişir). */
+    public const DEPOSIT_APPLIED_CODE = '905';
+
     /** Depozito yöntemi → kasadaki ödeme türü (payment_kind). */
     private const DEPOSIT_PAYMENT_KIND = ['cash' => 'cash', 'card_preauth' => 'card', 'transfer' => 'bank_transfer'];
 
@@ -380,7 +383,18 @@ class ReservationOptionsService
                 } catch (PostingException $e) {
                     throw new ReservationException($e->getMessage());
                 }
-                $movement += ['kind' => 'withhold', 'transaction_code_id' => $code->id, 'posting_id' => $posting->id];
+                // HATA-55: kesinti tutarı depozitodan karşılanır — misafir ikinci kez ödemesin diye aynı tutarda "depozitodan mahsup" alacağı
+                // (ödeme tipi, vardiyasız: para depozito alınırken kasaya zaten girdi). Folyo net 0; ters kayıt ikisini birlikte çevirir.
+                $applied = $this->depositAppliedCode((int) $r->property_id);
+                try {
+                    $credit = app(PostingService::class)->payment($posting->folio()->firstOrFail(), $applied, $baseAmount,
+                        __('pms.opt.deposit_applied_text', ['reason' => trim((string) $text)]), ['posted_by' => $user->id, 'note' => 'security_deposit:'.$d->id]);
+                } catch (PostingException $e) {
+                    throw new ReservationException($e->getMessage());
+                }
+                $openShift = app(CashierService::class)->openShift((int) $r->property_id, $user);
+                $movement += ['kind' => 'withhold', 'transaction_code_id' => $code->id, 'posting_id' => $posting->id, 'applied_posting_id' => $credit->id,
+                    'cashier_shift_id' => $openShift?->id];   // vardiya raporunda "mahsup" satırı (kasa toplamına girmez)
             } else {
                 $payment = $this->depositPaymentCode((int) $r->property_id, (string) $d->method, (string) $d->currency_code)
                     ?? throw new ReservationException(__('pms.cash.err_no_code', ['currency' => $d->currency_code]));
@@ -395,19 +409,73 @@ class ReservationOptionsService
                 'refund' => ['refunded_amount' => (float) $d->refunded_amount + $amount] + ($text ? ['refund_reference' => $text] : []),
                 'withhold' => ['withheld_amount' => (float) $d->withheld_amount + $amount, 'reason' => trim(($d->reason ? $d->reason.' · ' : '').$text)],
             };
-            $after = array_merge((array) $d, $values);
-            $left = round((float) $after['collected_amount'] - (float) $after['refunded_amount'] - (float) $after['withheld_amount'], 2);
-            $values['status'] = match (true) {
-                (float) $after['collected_amount'] <= 0 => 'required',
-                $left > 0 && (float) $after['refunded_amount'] + (float) $after['withheld_amount'] > 0 => 'partially_refunded',
-                $left > 0 => 'collected',
-                (float) $after['withheld_amount'] > 0 => 'withheld',
-                default => 'refunded',
-            };
+            $values['status'] = self::depositStatus(array_merge((array) $d, $values));
             DB::table('pms_security_deposits')->where('id', $d->id)->update($values + ['updated_at' => now()]);
 
             return $movementId;
         });
+    }
+
+    /** @param array<string, mixed> $d */
+    private static function depositStatus(array $d): string
+    {
+        $left = round((float) $d['collected_amount'] - (float) $d['refunded_amount'] - (float) $d['withheld_amount'], 2);
+
+        return match (true) {
+            (float) $d['collected_amount'] <= 0 => 'required',
+            $left > 0 && (float) $d['refunded_amount'] + (float) $d['withheld_amount'] > 0 => 'partially_refunded',
+            $left > 0 => 'collected',
+            (float) $d['withheld_amount'] > 0 => 'withheld',
+            default => 'refunded',
+        };
+    }
+
+    /** Depozitodan mahsup kodu: ayardaki kod (ödeme tipi), yoksa varsayılan 905. */
+    public function depositAppliedCode(int $propertyId): TransactionCode
+    {
+        $code = (string) (\App\Domain\Reservations\Support\ReservationOptions::get($propertyId)['deposit_applied_code'] ?: self::DEPOSIT_APPLIED_CODE);
+
+        return TransactionCode::query()->where('property_id', $propertyId)->where('code', $code)->whereIn('type', ['payment', 'deposit'])->first()
+            ?? throw new ReservationException(__('pms.opt.err_applied_code', ['code' => $code]));
+    }
+
+    /** Varsayılan mahsup kodunu (905, ödeme tipi, nakit dışı tür) yoksa açar — göç ve tanım verisi. */
+    public static function ensureDepositAppliedCode(int $propertyId): void
+    {
+        if (DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', self::DEPOSIT_APPLIED_CODE)->exists()) {
+            return;
+        }
+        $group = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereIn('code', ['904', '900'])->orderByDesc('code')->value('group_id')
+            ?? DB::table('pms_transaction_code_groups')->where('property_id', $propertyId)->orderByDesc('code')->value('id');
+        if (! $group) {
+            return;
+        }
+        DB::table('pms_transaction_codes')->insert(['property_id' => $propertyId, 'group_id' => $group, 'code' => self::DEPOSIT_APPLIED_CODE,
+            'name' => 'Security deposit applied', 'type' => 'payment', 'payment_kind' => 'deposit_applied', 'manual_post_allowed' => false,
+            'is_tax_inclusive' => true, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /**
+     * Ters kayıt kancası (PostingService::reverse): kesintinin gelir ya da mahsup kaydı çevrilince diğeri de çevrilir, kesinti geri alınır
+     * (depozito yeniden elde). Çağrı tekrar girerse hareket zaten geri alınmış olduğundan durur.
+     */
+    public function onPostingReversed(int $postingId, ?int $userId): void
+    {
+        $m = DB::table('pms_security_deposit_movements')->where('kind', 'withhold')->whereNull('reversed_at')
+            ->where(fn ($q) => $q->where('posting_id', $postingId)->orWhere('applied_posting_id', $postingId))->lockForUpdate()->first();
+        if (! $m) {
+            return;
+        }
+        DB::table('pms_security_deposit_movements')->where('id', $m->id)->update(['reversed_at' => now(), 'reversed_by' => $userId]);
+        $d = DB::table('pms_security_deposits')->where('id', $m->security_deposit_id)->lockForUpdate()->first();
+        $values = ['withheld_amount' => max(0, round((float) $d->withheld_amount - (float) $m->amount, 2))];
+        $values['status'] = self::depositStatus(array_merge((array) $d, $values));
+        DB::table('pms_security_deposits')->where('id', $d->id)->update($values + ['updated_at' => now()]);
+        $partner = (int) ((int) $m->posting_id === $postingId ? $m->applied_posting_id : $m->posting_id);
+        $p = $partner ? \App\Domain\Cashiering\Models\Posting::query()->find($partner) : null;
+        if ($p && ! $p->reversed_by_id) {
+            app(PostingService::class)->reverse($p, null, __('pms.opt.withhold_reversed'), $userId);
+        }
     }
 
     /** Depozitonun kasadaki ödeme kodu: nakit → nakit kodu (dövizli nakit aynı kodla döviz cinsinden), kart / havale → o türün dövize uyan kodu. */
@@ -437,11 +505,22 @@ class ReservationOptionsService
         return round($amount * $rate, 2);
     }
 
-    /** Elde tutulan güvence (çıkışta uyarı için). */
-    public function depositHeld(Reservation $r): float
+    /**
+     * Elde tutulan güvence, döviz bazında (HATA-58: farklı dövizler toplanmaz; çıkışta uyarı için).
+     *
+     * @return array<string, float> döviz => tutar (yalnız elde kalanı olanlar)
+     */
+    public function depositHeld(Reservation $r): array
     {
-        return round((float) DB::table('pms_security_deposits')->where('reservation_id', $r->id)
-            ->selectRaw('COALESCE(SUM(collected_amount - refunded_amount - withheld_amount), 0) AS h')->value('h'), 2);
+        return DB::table('pms_security_deposits')->where('reservation_id', $r->id)->groupBy('currency_code')
+            ->selectRaw('currency_code, SUM(collected_amount - refunded_amount - withheld_amount) AS h')->pluck('h', 'currency_code')
+            ->map(fn ($h) => round((float) $h, 2))->filter(fn ($h) => $h > 0.004)->all();
+    }
+
+    /** "500,00 EUR, 1.000,00 TRY" (uyarı metni için) */
+    public static function formatHeld(array $held): string
+    {
+        return collect($held)->map(fn ($v, $c) => number_format($v, 2, ',', '.').' '.$c)->implode(', ');
     }
 
     private function assertInStay(Reservation $r, string $date): void

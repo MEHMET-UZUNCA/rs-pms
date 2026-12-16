@@ -46,7 +46,11 @@ Suite8'deki gibi depozito **yükümlülüktür, gelir değildir**: alım / iade 
   başına giriş / çıkış / net toplamı görünür.
 - Her alım / iade için döviz makbuzu tarzında **makbuz** basılır (belge no `SD000123`; Kasa → depozito makbuzu).
 - **Kesinti** (hasar vb.) kasaya girmez: seçilen gelir koduyla (ödeme / depozito / paid-out / iç kodlar seçilemez) tutarın TL
-  karşılığı folyoya yazılır, depozito aynı tutar azalır. Kalan tutar iade edilir.
+  karşılığı folyoya yazılır, depozito aynı tutar azalır. **HATA-55:** aynı tutarda "depozitodan mahsup" alacağı da yazılır (varsayılan
+  **905**, ödeme tipi, vardiyasız; Ayarlar → Rezervasyon seçenekleri → Güvence depozitosu): para depozito alınırken kasaya girdiği
+  için misafir ikinci kez ödemez, folyo bakiyesi değişmez. Vardiya raporu: alınan 500 / iade 400 / mahsup 100, elde kalan 0; kasada
+  100 nakit. Gelir ya da mahsup kaydının ters kaydı ikisini birlikte çevirir, kesinti geri alınır (depozito yeniden elde). Kalan tutar
+  iade edilir. Çıkış uyarısı elde kalanı döviz bazında gösterir (HATA-58: "100,00 EUR, 500,00 TRY").
 - Kart provizyonu (onay kodu) değişmedi.
 
 ### Ücretli ikram ve transfer

@@ -34,6 +34,7 @@ class ReservationOptions
         'privacy_retention_years' => 0,              // KVKK: son konaklaması bu kadar yıldan eski misafir profili her ay anonimleştirilir (0 = kapalı)
         'web_reservation_type' => null, 'web_market' => null, 'web_source' => null, 'web_status' => 'confirmed',
         'market_code_mandatory' => true,
+        'deposit_applied_code' => '905',             // HATA-55: güvence depozitosu kesintisinde folyoya yazılan "depozitodan mahsup" ödeme kodu
         'queue_rooms' => true,                       // Queue Rooms Handling
         'meal_plan' => true,                         // Meal plan functionality
         // Meal Plan defaults: ilk gün / çıkış günü / günübirlik rezervasyonda hangi öğünler sayılır

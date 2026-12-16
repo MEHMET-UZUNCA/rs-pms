@@ -277,6 +277,13 @@ class CashMovementService
         $totals = [];
         foreach ($rows as $m) {
             $totals[$m->currency_code] ??= ['in' => 0.0, 'out' => 0.0];
+            if ($m->kind === 'withhold') {   // HATA-55: kesinti mahsup edildi (kasadaki para gelire döner; kasa toplamını değiştirmez)
+                if (! $m->reversed_at) {
+                    $totals[$m->currency_code]['applied'] = ($totals[$m->currency_code]['applied'] ?? 0.0) + (float) $m->amount;
+                }
+
+                continue;
+            }
             $totals[$m->currency_code][$m->kind === 'security_deposit_in' ? 'in' : 'out'] += (float) $m->amount;
         }
 

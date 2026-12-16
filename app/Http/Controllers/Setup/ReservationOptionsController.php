@@ -20,6 +20,8 @@ class ReservationOptionsController extends Controller
         $codes = fn (string $table) => DB::table($table)->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['code', 'name']);
 
         return view('setup.options.reservation', ['options' => ReservationOptions::get($p),
+            'paymentCodes' => DB::table('pms_transaction_codes')->where('property_id', $p)->whereIn('type', ['payment', 'deposit'])->where('is_active', true)
+                ->whereNull('deleted_at')->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']),
             'resTypes' => $codes('pms_reservation_types'), 'markets' => $codes('pms_market_segments'), 'sources' => $codes('pms_source_codes')]);
     }
 
@@ -34,8 +36,11 @@ class ReservationOptionsController extends Controller
             'web_reservation_type' => ['nullable', 'string', 'max:10'], 'web_market' => ['nullable', 'string', 'max:10'], 'web_source' => ['nullable', 'string', 'max:10'],
             'web_status' => ['nullable', Rule::in(['confirmed', 'tentative'])],
             'privacy_retention_years' => ['nullable', 'integer', 'between:0,30'],
+            'deposit_applied_code' => ['nullable', 'string', Rule::exists('pms_transaction_codes', 'code')->where('property_id', app(Property::class)->id)
+                ->whereIn('type', ['payment', 'deposit'])->whereNull('deleted_at')],
         ]);
         $data['web_status'] ??= 'confirmed';
+        $data['deposit_applied_code'] ??= \App\Domain\Reservations\Services\ReservationOptionsService::DEPOSIT_APPLIED_CODE;
         $data['privacy_retention_years'] = (int) ($data['privacy_retention_years'] ?? 0);
         foreach (['queue_rooms', 'meal_plan'] as $flag) {
             $data[$flag] = $request->boolean($flag);

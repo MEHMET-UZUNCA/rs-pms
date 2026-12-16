@@ -63,6 +63,7 @@ class RocksHotelReferenceSeeder extends Seeder
         (new FidelioDepartmentCodeImporter)->import($propertyId, FidelioDepartmentCodeImporter::parse(
             file_get_contents(database_path('data/fidelio/department-codes.tsv'))
         ));
+        \App\Domain\Reservations\Services\ReservationOptionsService::ensureDepositAppliedCode($propertyId);   // HATA-55: 905 depozitodan mahsup
         // Fidelio "Interface Dept. Code - Currency Links": casino gelirleri Simphony'den USD gelir (günün kuruyla çevrilir). Döviz boşsa atanır.
         DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereIn('code', ['670', '671', '672', '680', '681', '682', '690', '691', '692'])
             ->whereNull('currency_code')->update(['currency_code' => 'USD']);

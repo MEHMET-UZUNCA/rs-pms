@@ -117,12 +117,12 @@
                     @endforeach
                     @foreach ($movements['deposits']['rows'] as $dm)
                         <tr data-deposit-move><td>@if ($dm->kind !== 'withhold')<a class="text-brand-600 hover:underline" href="{{ route('cashier.deposit.receipt', $dm->id) }}">{{ $dm->document_no }}</a>@else{{ $dm->document_no }}@endif
-                            {{ $dm->kind === 'security_deposit_in' ? __('pms.opt.deposit_in') : __('pms.opt.deposit_out') }} {{ $dm->display_name }} ({{ $dm->confirmation_number }})</td>
-                            <td class="text-right tabular-nums">{{ $dm->kind === 'security_deposit_in' ? '+' : '−' }}{{ $m($dm->amount) }} {{ $dm->currency_code }}</td><td>{{ $dm->code }} {{ $dm->code_name }}</td><td></td></tr>
+                            {{ $dm->kind === 'withhold' ? __('pms.opt.deposit_applied_row') : ($dm->kind === 'security_deposit_in' ? __('pms.opt.deposit_in') : __('pms.opt.deposit_out')) }} {{ $dm->display_name }} ({{ $dm->confirmation_number }})</td>
+                            <td class="text-right tabular-nums">{{ $dm->kind === 'withhold' ? '·' : ($dm->kind === 'security_deposit_in' ? '+' : '−') }}{{ $m($dm->amount) }} {{ $dm->currency_code }}</td><td>{{ $dm->code }} {{ $dm->code_name }}</td><td></td></tr>
                     @endforeach
                     @foreach ($movements['deposits']['totals'] as $cur => $tot)
                         <tr class="font-semibold" data-deposit-total><td>{{ __('pms.opt.deposits_cash') }} {{ $cur }}</td><td class="text-right tabular-nums">{{ $m($tot['in'] - $tot['out']) }} {{ $cur }}</td>
-                            <td colspan="2">{{ __('pms.opt.deposit_net', ['in' => $m($tot['in']), 'out' => $m($tot['out'])]) }}</td></tr>
+                            <td colspan="2">{{ __('pms.opt.deposit_net_applied', ['in' => $m($tot['in']), 'out' => $m($tot['out']), 'applied' => $m($tot['applied'] ?? 0), 'held' => $m($tot['in'] - $tot['out'] - ($tot['applied'] ?? 0))]) }}</td></tr>
                     @endforeach
                     @foreach ($movements['transfers'] as $t)
                         @php $out = $shift && (int) $t->from_shift_id === (int) $shift->id && (int) $t->return_shift_id !== (int) $shift->id; @endphp

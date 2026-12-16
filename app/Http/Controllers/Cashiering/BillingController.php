@@ -161,8 +161,8 @@ class BillingController extends Controller
         $options = app(ReservationOptionsService::class);
         // Suite8: çıkış uyarıları ve elde tutulan güvence depozitosu ilk denemede gösterilir; "yine de çıkış" ile geçilir
         $messages = $options->messagesFor($reservation, 'check_out');
-        if (($held = $options->depositHeld($reservation)) > 0) {
-            $messages[] = __('pms.opt.deposit_held', ['amount' => number_format($held, 2, ',', '.')]);
+        if ($held = $options->depositHeld($reservation)) {   // HATA-58: döviz bazında
+            $messages[] = __('pms.opt.deposit_held', ['amount' => ReservationOptionsService::formatHeld($held)]);
         }
         if ($messages && ! $request->boolean('alerts_seen')) {
             // "Yine de çık" formu ilk isteğin alanlarını (ör. bakiyeyi cari hesaba aktar) aynen tekrar gönderir

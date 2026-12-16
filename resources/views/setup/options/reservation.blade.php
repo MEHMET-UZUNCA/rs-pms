@@ -35,6 +35,11 @@
                     <select id="{{ $key }}" name="{{ $key }}" class="input"><option value="">—</option>
                         @foreach ($list as $c)<option value="{{ $c->code }}" @selected($v($key) === $c->code)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
                 @endforeach
+                <b class="col-span-2 mt-2">{{ __('pms.options.deposit_title') }}</b>
+                <label class="field-label !mb-0" for="deposit_applied_code">{{ __('pms.options.deposit_applied_code') }}</label>
+                <select id="deposit_applied_code" name="deposit_applied_code" class="input">
+                    @foreach ($paymentCodes as $c)<option value="{{ $c->code }}" @selected($v('deposit_applied_code') === $c->code)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
+                <p class="col-span-2 text-[12.5px] text-muted">{{ __('pms.options.deposit_applied_hint') }}</p>
                 <b class="col-span-2 mt-2">{{ __('pms.kvkk.title') }}</b>
                 <label class="field-label !mb-0" for="privacy_retention_years">{{ __('pms.kvkk.retention') }}</label>
                 <input id="privacy_retention_years" name="privacy_retention_years" type="number" min="0" max="30" value="{{ $v('privacy_retention_years') }}" class="input">
