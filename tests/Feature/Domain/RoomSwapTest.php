@@ -60,6 +60,22 @@ class RoomSwapTest extends DomainTestCase
         $this->swapRooms(true);
     }
 
+    /** HATA-52: eşitleme takasında eski odaya hat kapatma (RE çıkış yetkisi) gitmez; iki odanın da son RE'si giriş yetkisi. */
+    public function test_sync_swap_leaves_both_pbx_lines_open(): void
+    {
+        DB::table('pms_pbx_interfaces')->where('property_id', $this->property)->where('kind', 'pbx')->update(['is_active' => true]);
+        $this->swapRooms(true);
+        $pbx = DB::table('pms_pbx_interfaces')->where('property_id', $this->property)->where('kind', 'pbx')->first();
+        $sent = DB::table('pms_pbx_messages')->where('pbx_interface_id', $pbx->id)->where('record_type', 'RE')->orderBy('id')->get();
+        $cs = fn (string $code) => 'CS'.DB::table('pms_pbx_rights')->where('property_id', $this->property)->where('kind', 'cos')->where('code', $code)->value('ifc_value').'|';
+        $this->assertNotSame($cs($pbx->checkin_right), $cs($pbx->checkout_right));
+        foreach (['DBL1', 'DBL2'] as $no) {
+            $last = $sent->where('room_number', $no)->last();
+            $this->assertNotNull($last, "$no: RE yok");
+            $this->assertStringContainsString($cs($pbx->checkin_right), $last->payload, "$no son RE: $last->payload");
+        }
+    }
+
     public function test_manual_move_into_occupied_room_is_refused_unless_same_share(): void
     {
         $type = $this->roomType('DBL', 3);

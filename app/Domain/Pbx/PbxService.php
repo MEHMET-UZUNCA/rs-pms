@@ -74,8 +74,7 @@ class PbxService
         }
         // Paylaşımda (share) biri çıkarken odada başka içerideki misafir kaldıysa hat kapanmaz: yalnız GO GS=Y (Suite8 / IFC8; HATA-37).
         // Son çıkan hattı kapatır. Check-in geri almada da aynı.
-        $staying = DB::table('pms_reservations as x')->join('pms_rooms as rm', 'rm.id', '=', 'x.room_id')
-            ->where('x.property_id', $r->property_id)->where('rm.number', $room)->where('x.status', 'in_house')->where('x.id', '<>', $r->id)->exists();
+        $staying = $this->othersInRoom($r, $room);
         $this->queueAll($r->property_id, null, fn ($i) => array_values(array_filter([
             $i->kind === 'pbx' && ! $staying ? $this->roomEquipment($i, $room, $i->checkout_right) : null,
             new FiasRecord('GO', ['RN' => $room, 'G#' => (string) $r->id, 'GS' => $r->share_group_id || $staying ? 'Y' : 'N']),
@@ -84,11 +83,20 @@ class PbxService
 
     public function roomMove(Reservation $r, string $oldRoom): void
     {
+        // Eski odada başka içerideki misafir kaldıysa (swap partneri / share) hat kapanmaz (HATA-52; HATA-37'nin taşıma karşılığı).
+        $staying = $this->othersInRoom($r, $oldRoom);
         $this->queueAll($r->property_id, null, fn ($i) => array_values(array_filter([
             new FiasRecord('GC', $this->guestFields($i, $r) + ['RO' => $oldRoom]),
             $i->kind === 'pbx' ? $this->roomEquipment($i, $this->roomNumber($r), $this->checkInRight($i, $r)) : null,
-            $i->kind === 'pbx' ? $this->roomEquipment($i, $oldRoom, $i->checkout_right) : null,
+            $i->kind === 'pbx' && ! $staying ? $this->roomEquipment($i, $oldRoom, $i->checkout_right) : null,
         ])), $r);
+    }
+
+    /** Oda numarasında bu rezervasyon dışında içeride misafir var mı. */
+    private function othersInRoom(Reservation $r, string $room): bool
+    {
+        return DB::table('pms_reservations as x')->join('pms_rooms as rm', 'rm.id', '=', 'x.room_id')
+            ->where('x.property_id', $r->property_id)->where('rm.number', $room)->where('x.status', 'in_house')->where('x.id', '<>', $r->id)->exists();
     }
 
     public function guestChanged(Reservation $r): void

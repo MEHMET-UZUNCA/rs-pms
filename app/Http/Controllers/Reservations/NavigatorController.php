@@ -16,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -182,7 +183,23 @@ class NavigatorController extends Controller
     /** Reinstate Departed Guest: aynı iş günü, izin front_office.undo_checkout (EKSIK-38). */
     public function undoCheckOut(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
-        return $this->act($reservation, fn () => $service->undoCheckOut($reservation, $request->user()->id), 'pms.res.check_out_undone');
+        $this->authorizeProperty($reservation->property_id);
+        $departure = $reservation->departure_date->toDateString();
+        try {
+            $reservation = $service->undoCheckOut($reservation, $request->user()->id);
+        } catch (ReservationException $e) {
+            // SORU-11: geri gelen geceler overbooking'e düşerse yetkili "yine de" ile onaylar (kartla aynı kural)
+            $retry = str_starts_with($e->getMessage(), \App\Domain\Reservations\Services\BookingRules::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
+                ? route('reservations.undo-check-out', $reservation) : null;
+
+            return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('selected', $reservation->id);
+        }
+        $name = ['name' => $reservation->profile?->display_name, 'no' => $reservation->confirmation_number];
+        $message = $reservation->departure_date->toDateString() !== $departure
+            ? __('pms.res.check_out_undone_restored', $name + ['date' => $reservation->departure_date->format('d.m')])
+            : __('pms.res.check_out_undone', $name);
+
+        return back()->with('status', $message)->with('selected', $reservation->id);
     }
 
     private function act(Reservation $reservation, \Closure $action, string $message): RedirectResponse

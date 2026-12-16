@@ -30,7 +30,11 @@ Fidelio IFC8 santrale FIAS ile bağlanıyor; RS PMS aynı kayıtları aynı sır
   misafir kaldıysa hat kapanmaz: yalnız `GO|…|GSY|`; son çıkan `RE|CS0` ile kapatır. Check-in geri almada da aynı.
 - **Çıkışı geri alma (Reinstate Departed Guest):** aynı iş gününde, izin `front_office.undo_checkout` (SUP, FOM, FOS); oda hâlâ boş
   olmalı. Misafir yeniden içeride, çıkışta kapanan folyolar açılır; arayüzlere yeniden `GI` + `RE|CS3`. Navigator → Çıkış yapmış → Alt+Y.
-- **Oda değişimi:** `GC|G#…|GN…|GL…|RN1209|GSN|RO2213|` ardından `RE|RN1209|CS3|`, `RE|RN2213|CS0|`.
+  Erken çıkışsa asıl çıkış tarihi (bugünden sonraysa) geri gelir: iptal edilen geceler eski fiyat ve durumuyla açılır, müsaitlik
+  yeniden hesaplanır, overbooking sınırı uygulanır (dolu ise uyarı; `reservations.overbooking` yetkilisi "Yine de kaydet" ile onaylar).
+  Ekranda "Çıkış tarihi 20.12 olarak geri yüklendi". Asıl tarih bugün ya da geçmişse çıkış bugün kalır (SORU-11).
+- **Oda değişimi:** `GC|G#…|GN…|GL…|RN1209|GSN|RO2213|` ardından `RE|RN1209|CS3|`, `RE|RN2213|CS0|`. Eski odada başka içerideki misafir
+  kaldıysa (takas partneri ya da share) eski odaya `RE|CS0` gitmez (HATA-52).
 - **Eşitleme:** `DS`, her oda (dolu: `GI …|SF|` + `RE|CS3|MLN|DNN|`, boş: `RE|CS0|MLN|DNN|` + `GO|RN…|GSN|SF|`), `DE`. Mesaj lambası / DND `Y` / `N`.
 - **Sanal odalar:** 9000–9062, 9400, 9401, 9500, 9901–9903 gibi numaralı rezervasyonsuz hesaplar (Fidelio PM hesapları: OTOPARK CASH, POS…)
   santralde de açılır (`GI` + `RE|CS3|`) ve hesap kapanınca kapanır.

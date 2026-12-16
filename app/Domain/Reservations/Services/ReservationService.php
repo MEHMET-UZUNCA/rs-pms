@@ -463,7 +463,17 @@ class ReservationService
                     throw new ReservationException(__('pms.err.room_occupied_by', ['res' => $occupant->confirmation_number]));
                 }
             }
-            $reservation->update(['status' => 'in_house', 'checked_out_at' => null, 'checked_out_by' => null, 'check_out_business_date' => null, 'updated_by' => $userId]);
+            // SORU-11: erken çıkış geri alınınca asıl çıkış tarihi (bugünden sonraysa) geri gelir; iptal edilen geceler eski fiyat ve durumuyla
+            // açılır, müsaitlik yeniden hesaplanır, overbooking sınırı uygulanır. Asıl tarih bugün ya da geçmişse çıkış bugün kalır.
+            $original = $reservation->original_departure_date?->toDateString();
+            $restore = $original && $original > $bd && $reservation->departure_date->toDateString() === $bd && ! $reservation->is_day_use;
+            $reservation->update(['status' => 'in_house', 'checked_out_at' => null, 'checked_out_by' => null, 'check_out_business_date' => null, 'updated_by' => $userId]
+                + ($restore ? ['departure_date' => $original, 'nights' => (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($original))] : []));
+            if ($restore) {
+                $reservation->nightRows()->where('status', 'cancelled')->where('stay_date', '>=', $bd)->where('stay_date', '<', $original)->update(['status' => 'expected']);
+                $this->refreshAvailability($reservation, CarbonImmutable::parse($bd), CarbonImmutable::parse($original));
+                app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($bd), CarbonImmutable::parse($original));
+            }
             $reservation->folios()->where('status', 'closed')->where('closed_business_date', $bd)
                 ->update(['status' => 'open', 'closed_business_date' => null, 'closed_by' => null, 'closed_source' => null]);
             if ($reservation->room_id) {

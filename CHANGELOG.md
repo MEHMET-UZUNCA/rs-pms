@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-52:** eşitlemede oda takasında (1118↔1117) son taşınan misafirin eski odasına `RE|CS0` gidiyor, içinde misafir olan odanın
+  santral hattı kapanıyordu. Oda değişiminde eski odada başka içerideki misafir kaldıysa hat kapatılmaz (HATA-37'nin taşıma karşılığı). (M.U)
+- **SORU-11:** erken çıkış geri alınınca asıl çıkış tarihi (bugünden sonraysa) geri yüklenir; iptal edilen geceler eski fiyat ve
+  durumuyla açılır, müsaitlik yeniden hesaplanır, overbooking kontrolü uygulanır (yetkili "Yine de kaydet"). Mesaj: "Çıkış tarihi
+  20.12 olarak geri yüklendi". (M.U)
 - **Arayüz paketi** (testçi; docs/16):
   - **HATA-37:** paylaşımda biri çıkınca odadaki diğer misafirin santral hattı kapanıyordu (RE CS0). Odada içerideki misafir kaldıysa
     yalnız GO GS=Y gider; son çıkan kapatır. Check-in geri almada da aynı.
