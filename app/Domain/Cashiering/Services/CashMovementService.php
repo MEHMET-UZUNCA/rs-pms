@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  *  - Döviz bozdurma (pms_currency_exchanges, Fidelio Currency Exchange): misafirden döviz alınır, karşılığı TL ödenir. Kur otelin günlük
  *    "Cash Rate" kurudur (Ayarlar → Döviz kurları; yoksa posting kuru). Komisyon (Exchange Rate Fee, exchange_fee_pct) misafire ödenen
  *    TL'den düşer. Kasa kapanışında nakit kodunun (900) döviz satırı (900|EUR) artı, TL satırı (900|TRY) eksi.
- *    Misafire döviz satışı (sell) yapılmaz (Suite8 davranışı belirsiz, soruldu).
+ *    Otel yalnız döviz ALIR; misafire döviz satışı (sell) yoktur (SORU-3, otel kararı). Yön her zaman 'buy'.
  *  - Kasa devri / para çekme (pms_cash_transfers): drop (merkez kasaya / kasaya bırakma), bank_deposit (bankaya yatırma) — vardiyadan
  *    hemen düşer; float (açılış avansı) — kasiyerin vardiyasına hemen girer; transfer (başka kasiyere) — gönderen vardiyadan hemen düşer,
  *    alıcı teslim alınca onun vardiyasına girer. Teslim alınmamış devir gönderen tarafından iptal edilebilir (vardiyası açıkken).
@@ -44,7 +44,7 @@ class CashMovementService
      *
      * @return array{rate: float, gross: float, fee: float, local: float, fee_pct: float, max: ?float}
      */
-    public function quote(int $propertyId, string $currency, float $foreignAmount, string $direction = 'buy'): array
+    public function quote(int $propertyId, string $currency, float $foreignAmount): array
     {
         $row = $this->rates->current($propertyId, $currency);
         if (! $row) {
@@ -65,27 +65,27 @@ class CashMovementService
         $pct = (float) ($row->exchange_fee_pct ?? 0);
         $fee = round($gross * $pct / 100, 2);
 
-        return ['rate' => $rate, 'gross' => $gross, 'fee' => $fee, 'local' => $direction === 'buy' ? round($gross - $fee, 2) : round($gross + $fee, 2),
+        return ['rate' => $rate, 'gross' => $gross, 'fee' => $fee, 'local' => round($gross - $fee, 2),
             'fee_pct' => $pct];
     }
 
     /** @param array{profile_id?: ?int, folio_id?: ?int, guest?: ?string} $who */
-    public function exchange(object $shift, string $currency, float $foreignAmount, string $direction, array $who, int $userId): int
+    public function exchange(object $shift, string $currency, float $foreignAmount, array $who, int $userId): int
     {
         $this->assertOpen($shift);
         $base = Property::query()->findOrFail($shift->property_id)->base_currency;
-        if ($currency === $base || $foreignAmount <= 0 || $direction !== 'buy') {
+        if ($currency === $base || $foreignAmount <= 0) {
             throw new PostingException(__('pms.cash.err_amount'));
         }
         if (! $this->cashCode((int) $shift->property_id, $currency) || ! $this->cashCode((int) $shift->property_id, $base)) {
             throw new PostingException(__('pms.cash.err_no_code', ['currency' => $currency]));
         }
-        $q = $this->quote((int) $shift->property_id, $currency, $foreignAmount, $direction);
+        $q = $this->quote((int) $shift->property_id, $currency, $foreignAmount);
 
-        return DB::transaction(function () use ($shift, $currency, $foreignAmount, $direction, $who, $userId, $q) {
+        return DB::transaction(function () use ($shift, $currency, $foreignAmount, $who, $userId, $q) {
             $id = DB::table('pms_currency_exchanges')->insertGetId([
                 'property_id' => $shift->property_id, 'business_date' => $shift->business_date, 'cashier_shift_id' => $shift->id,
-                'profile_id' => $who['profile_id'] ?? null, 'folio_id' => $who['folio_id'] ?? null, 'direction' => $direction, 'currency_code' => $currency,
+                'profile_id' => $who['profile_id'] ?? null, 'folio_id' => $who['folio_id'] ?? null, 'direction' => 'buy', 'currency_code' => $currency,
                 'foreign_amount' => round($foreignAmount, 2), 'exchange_rate' => $q['rate'], 'local_amount' => $q['local'], 'fee_amount' => $q['fee'],
                 'document_no' => null, 'posted_by' => $userId, 'created_at' => now(),
             ]);

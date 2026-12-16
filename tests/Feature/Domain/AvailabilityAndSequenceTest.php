@@ -39,14 +39,34 @@ class AvailabilityAndSequenceTest extends DomainTestCase
         $this->assertSame(2, (int) $d2->available);            // 5 − 1 arızalı − 2 satış
     }
 
-    public function test_number_sequence_is_gapless_and_resets_yearly(): void
+    public function test_number_sequence_is_gapless_and_invoice_never_resets_yearly(): void
     {
         $seq = new NumberSequenceService;
+        // SORU-10: fatura serisi reset_yearly işaretli olsa bile yıl dönümünde sıfırlanmaz
         DB::table('pms_number_sequences')->insert(['property_id' => $this->property, 'type' => 'invoice', 'prefix' => 'RCK', 'next_number' => 41, 'padding' => 6, 'reset_yearly' => true, 'current_year' => 2026]);
+        DB::table('pms_number_sequences')->insert(['property_id' => $this->property, 'type' => 'credit_note', 'prefix' => 'IF', 'next_number' => 7, 'padding' => 6, 'reset_yearly' => true, 'current_year' => 2026]);
+        DB::table('pms_number_sequences')->insert(['property_id' => $this->property, 'type' => 'lost_found_lost', 'next_number' => 9, 'padding' => 6, 'reset_yearly' => true, 'current_year' => 2026]);
 
         $this->assertSame('RCK000041', $seq->next($this->property, 'invoice', 2026));
         $this->assertSame('RCK000042', $seq->next($this->property, 'invoice', 2026));
-        $this->assertSame('RCK000001', $seq->next($this->property, 'invoice', 2027));
+        $this->assertSame('RCK000043', $seq->next($this->property, 'invoice', 2027));
+        $this->assertSame('IF000007', $seq->next($this->property, 'credit_note', 2027));
+        $this->assertSame('000001', $seq->next($this->property, 'lost_found_lost', 2027));   // fatura dışı seri ayara göre sıfırlanabilir
         $this->assertSame('000001', $seq->next($this->property, 'folio'));
+    }
+
+    public function test_migration_continues_invoice_series_from_current_max(): void
+    {
+        DB::table('pms_number_sequences')->insert(['property_id' => $this->property, 'type' => 'invoice', 'next_number' => 3, 'padding' => 6, 'reset_yearly' => true, 'current_year' => 2027]);
+        $folio = DB::table('pms_folios')->insertGetId(['property_id' => $this->property, 'folio_number' => 'MIGT1', 'type' => 'passer_by', 'window' => 1, 'status' => 'open', 'opened_business_date' => '2026-12-01', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['000120', '000121', '000002'] as $n) {   // 2026'da 121'e gelmiş, sonra yanlışlıkla sıfırlanmış seri
+            DB::table('pms_invoices')->insert(['property_id' => $this->property, 'invoice_number' => $n, 'type' => 'invoice', 'status' => 'issued', 'folio_id' => $folio,
+                'bill_to_name' => 'X', 'business_date' => '2026-12-31', 'currency_code' => 'TRY', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        (require base_path('database/migrations/2026_12_16_120000_continuous_invoice_sequences.php'))->up();
+        $row = DB::table('pms_number_sequences')->where('property_id', $this->property)->where('type', 'invoice')->first();
+        $this->assertSame([122, false], [(int) $row->next_number, (bool) $row->reset_yearly]);
+        $this->assertSame('000122', (new NumberSequenceService)->next($this->property, 'invoice', 2027));
+        $this->assertSame(['000120', '000121', '000002'], DB::table('pms_invoices')->orderBy('id')->pluck('invoice_number')->all());   // var olanlar değişmez
     }
 }

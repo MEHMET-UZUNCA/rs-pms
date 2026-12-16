@@ -161,4 +161,21 @@ class ProfileExtrasTest extends DomainTestCase
             $as->get("/profiller/{$p->id}/ozet")->assertOk();
         }
     }
+
+    public function test_lookup_escapes_like_wildcards(): void
+    {
+        $as = $this->actingAs($this->user);
+        Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'A_b', 'first_name' => 'X', 'display_name' => 'A_b, X']);
+        Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Acb', 'first_name' => 'Y', 'display_name' => 'Acb, Y']);
+        Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => '50%off', 'first_name' => 'Z', 'display_name' => '50%off, Z']);
+        Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Ba\\ck', 'first_name' => 'W', 'display_name' => 'Ba\\ck, W']);
+
+        $names = fn (string $q) => collect($as->getJson('/profiller/ara?q='.urlencode($q))->assertOk()->json())->pluck('display_name')->implode('|');
+        $this->assertStringContainsString('A_b, X', $names('A_'));
+        $this->assertStringNotContainsString('Acb', $names('A_'));            // _ joker değil
+        $this->assertSame('', $names('%%'));                                   // % joker değil
+        $this->assertStringContainsString('50%off', $names('50%'));
+        $this->assertStringContainsString('Ba\\ck', $names('Ba\\'));       // ters bölü düz karakter
+        $this->assertStringContainsString('Yılmaz', $names('Yıl'));
+    }
 }

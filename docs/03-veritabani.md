@@ -126,6 +126,9 @@ reset_yearly         BOOLEAN
 current_year         SMALLINT      null      UQ(property_id, type)
 ```
 Numara alma: `SELECT … FOR UPDATE` ile, aynı işlem içinde; boşluk bırakmaz.
+**Fatura (`invoice`) ve iade faturası (`credit_note`) serileri hiçbir zaman yıllık sıfırlanmaz** (SORU-10, otel kararı): `reset_yearly`
+bu tiplerde yok sayılır; göç `2026_12_16_120000` işareti kapatır ve sayacı kesilmiş en büyük numaradan devam ettirir. Diğer seriler ayara göre
+sıfırlanabilir (yıl iş gününden, HATA-39).
 
 ### pms_reason_codes — Gerekçe kodları
 ```
@@ -1402,7 +1405,13 @@ Hepsi rezervasyon kartındaki tek sekmede, her biri ayrı bir bölüm; listeler 
 | Kart ön provizyonu | `pms_billing_authorizations` | Kayıtlı kart (ödeme anahtarı) gerekir; önerilen tutar oda + sabit ücretler. İstendi → onaylandı (onay kodu zorunlu, 7 gün geçerli) / reddedildi; onaylı → bırakıldı. Çıkışta onaylılar bırakılır. İzin `reservations.authorization` |
 | Güvence depozitosu | `pms_security_deposits` (`card_reference`) | Nakit / kart provizyonu / havale. Al, iade et, kes (kesinti gerekçe ister); elde olandan fazlası iade / kesilemez; durum kendiliğinden. Nakit / kart alım ve iade **açık kasa vardiyası** ister (kasa kapanışında ayrı satır, makbuz); kesinti seçilen gelir koduyla folyoya yazılır. Çıkışta elde tutulan tutar uyarı olarak gösterilir. İzin `reservations.security_deposit` |
 
-Depozito ve ikram / transfer şimdilik yalnız takip edilir: folyoya ya da kasaya kayıt atılmaz (karar bekliyor, depozito defteri SORU-6 ile birlikte).
+Ücretli ikram / transfer ve güvence depozitosu SORU-11b ile kasaya / folyoya bağlandı.
+
+**Depozito defteri → misafir defteri (SORU-6, Suite8):** ön ödeme depozito koduyla (992) folyoya `ledger = deposit` olarak yazılır. Girişte
+her folyonun depozito defteri bakiyesi aktarım koduyla (904 Deposit transfer) iki satırla misafir defterine geçer: depozito defterine +X
+(defter kapanır), misafir defterine −X (`kind = deposit_transfer`, `source = check_in`, vardiyasız — kasaya girmez). Folyo bakiyesi değişmez.
+Bakiye sıfırsa yazılmaz (tekrar çağrı etkisiz). Değişiklik kaydı `deposit_transferred`. **Girişi geri al** açık aktarım satırlarını ters
+kayıtla kapatır (`deposit_transfer_reversed`); depozito defteri kayıtları ve aktarım girişi geri almayı engellemez, gerçek harcama engeller.
 
 ## 3.1 Ana ilişkiler
 

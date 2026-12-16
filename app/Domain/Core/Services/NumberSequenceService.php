@@ -7,9 +7,14 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Boşluksuz numara serileri (fatura, folyo, onay no …). Satır kilidiyle alınır; çağıran işlem geri alınırsa numara da geri alınır.
+ *
+ * Fatura ve iade faturası serileri yıl başında SIFIRLANMAZ (SORU-10, otel kararı): tek, kesintisiz sayaç; reset_yearly bu tiplerde yok sayılır.
  */
 class NumberSequenceService
 {
+    /** Hiçbir zaman yıllık sıfırlanmayan seriler. */
+    public const CONTINUOUS = ['invoice', 'credit_note'];
+
     public function next(int $propertyId, string $type, ?int $year = null): string
     {
         return DB::transaction(function () use ($propertyId, $type, $year) {
@@ -26,11 +31,14 @@ class NumberSequenceService
                 $sequence = NumberSequence::query()->whereKey($sequence->id)->lockForUpdate()->first();
             }
 
-            if ($sequence->reset_yearly && (int) $sequence->current_year !== $year) {
+            if ($sequence->reset_yearly && ! in_array($type, self::CONTINUOUS, true) && (int) $sequence->current_year !== $year) {
                 $sequence->next_number = 1;
                 $sequence->current_year = $year;
             }
 
+            if ((int) $sequence->current_year !== $year) {
+                $sequence->current_year = $year;   // sürekli seride yalnız bilgi amaçlı
+            }
             $number = (int) $sequence->next_number;
             $sequence->next_number = $number + 1;
             $sequence->save();

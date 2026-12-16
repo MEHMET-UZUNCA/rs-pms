@@ -279,9 +279,14 @@ class ReservationService
             if ($reservation->status !== 'in_house' || substr((string) $reservation->check_in_business_date, 0, 10) !== $bd) {
                 throw new ReservationException(__('pms.res.err_undo_day'));
             }
-            if (DB::table('pms_postings')->whereIn('folio_id', $reservation->folios()->pluck('id'))->exists()) {
+            // Depozito defteri kayıtları ve girişteki depozito aktarımı (ve ters kayıtları) girişi geri almayı engellemez
+            $folioIds = $reservation->folios()->pluck('id');
+            $transfers = DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('kind', 'deposit_transfer')->pluck('id');
+            if (DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('ledger', '!=', 'deposit')->where('kind', '!=', 'deposit_transfer')
+                ->where(fn ($q) => $q->whereNull('reversal_of_id')->orWhereNotIn('reversal_of_id', $transfers))->exists()) {
                 throw new ReservationException(__('pms.res.err_undo_postings'));
             }
+            app(DepositService::class)->reverseGuestLedgerTransfer($reservation, $userId);
             $reservation->update(['status' => 'confirmed', 'checked_in_at' => null, 'checked_in_by' => null, 'check_in_business_date' => null, 'updated_by' => $userId]);
             if ($reservation->room_id) {
                 $partner = $this->sharePartnerInRoom($reservation);
@@ -395,6 +400,8 @@ class ReservationService
                     'opened_business_date' => $today->toDateString(),
                 ]);
             }
+            // SORU-6: depozito defteri bakiyesi misafir folyosuna (misafir defterine) aktarılır
+            app(DepositService::class)->transferToGuestLedger($reservation, $userId);
             $this->log($reservation, 'confirmed', 'in_house', $userId);
 
             return $reservation->fresh();
