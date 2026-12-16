@@ -93,8 +93,9 @@ class ReservationCardController extends Controller
         $this->authorizeProperty($reservation);
         $data = $this->validated($request, $reservation);
         try {
-            $before = [$reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString(), (int) $reservation->rate_code_id];
-            DB::transaction(function () use ($service, $reservation, $data, $request, $before) {
+            $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->company_profile_id, (int) $x->agent_profile_id];
+            $before = $key($reservation);
+            DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $service->update($reservation, array_merge($this->fields($data), [
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
@@ -103,8 +104,8 @@ class ReservationCardController extends Controller
                 ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount']] : [])), $request->user()->id);
                 $this->saveExtras($reservation->fresh(), $data);
                 $after = $reservation->fresh();
-                // Kapasite ReservationService'te (HATA-26). Fiyat kodu kuralları yalnız fiyat kodu ya da tarih değiştiyse (EKSIK-29)
-                if ($before !== [$after->arrival_date->toDateString(), $after->departure_date->toDateString(), (int) $after->rate_code_id]) {
+                // Kapasite ReservationService'te (HATA-26). Fiyat kodu kuralları yalnız fiyat kodu, tarih ya da firma / acenta değiştiyse (EKSIK-29; anlaşmalı fiyat)
+                if ($before !== $key($after)) {
                     app(BookingRules::class)->assertRate($after, app(Property::class)->current_business_date->toImmutable());
                 }
             });
@@ -314,6 +315,10 @@ class ReservationCardController extends Controller
             'rooms' => DB::table('pms_rooms')->where('property_id', $p)->where('is_active', true)->orderBy('number')->get(['id', 'number', 'room_type_id', 'fo_status', 'hk_status']),
             'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr']),
             'firms' => Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->orderBy('display_name')->get(['id', 'display_name', 'type']),
+            // Anlaşmalı fiyatlar: firma / acenta / misafir seçilince fiyat kodu listesinin başında önerilir (Suite8 Negotiated Rates)
+            'negotiated' => app(\App\Domain\Profiles\Services\ProfileExtrasService::class)->negotiatedFor($p,
+                Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->pluck('id')->push($reservation->profile_id)->all(),
+                ($reservation->arrival_date ?? app(Property::class)->current_business_date)->toDateString()),
             'linked' => Profile::whereIn('id', array_filter([$reservation->company_profile_id, $reservation->agent_profile_id,
                 $reservation->source_profile_id, $reservation->group_profile_id]))->get(),
             'boards' => DB::table('pms_packages')->where('property_id', $p)->where('type', 'board')->whereNull('deleted_at')->orderBy('id')->get(),

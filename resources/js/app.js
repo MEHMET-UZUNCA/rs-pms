@@ -228,7 +228,10 @@ document.querySelectorAll('[data-tabs]').forEach((root) => {
     const invalid = root.querySelector('.input-error')?.closest('[data-tab-panel]')?.dataset.tabPanel;
     let saved = null;
     try { saved = sessionStorage.getItem('tab:' + location.pathname); } catch {}
-    show(invalid ?? (buttons.some((b) => b.dataset.tabButton === saved) ? saved : buttons[0]?.dataset.tabButton));
+    // data-tabs-initial: sunucunun açtırdığı sekme (ör. profil ekinden dönüş), yoksa son açılan
+    const has = (id) => id && buttons.some((b) => b.dataset.tabButton === id);
+    const initial = root.dataset.tabsInitial;
+    show(invalid ?? (has(initial) ? initial : (has(saved) ? saved : buttons[0]?.dataset.tabButton)));
 });
 
 // Oda listesi seçili oda tipine göre süzülür
@@ -280,6 +283,69 @@ if (profileSearch) {
             results.classList.toggle('hidden', list.length === 0);
         }, 200);
     });
+}
+
+// Profil seç (profil bağlantıları): [data-profile-pick-box] içinde arama kutusu, gizli id ve sonuç listesi
+document.querySelectorAll('[data-profile-pick-box]').forEach((box) => {
+    const input = box.querySelector('[data-profile-pick]');
+    const idInput = box.querySelector('[data-profile-pick-id]');
+    const results = box.querySelector('[data-profile-pick-results]');
+    let timer;
+    input.addEventListener('input', () => {
+        clearTimeout(timer);
+        idInput.value = '';
+        const q = input.value.trim();
+        if (q.length < 2) { results.classList.add('hidden'); return; }
+        timer = setTimeout(async () => {
+            const res = await fetch(`${input.dataset.profilePick}?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
+            const list = res.ok ? await res.json() : [];
+            results.replaceChildren(...list.map((p) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'block w-full text-left px-2 py-1 hover:bg-brand-50';
+                b.textContent = p.display_name;
+                b.addEventListener('click', () => { idInput.value = p.id; input.value = p.display_name; results.classList.add('hidden'); });
+                return b;
+            }));
+            results.classList.toggle('hidden', list.length === 0);
+        }, 200);
+    });
+});
+
+// Anlaşmalı fiyatlar (Suite8 Negotiated Rates): seçili misafir / firma / acentanın anlaşmalı kodları listenin başına "Anlaşmalı fiyatlar"
+// grubunda gelir; firma ya da acenta değiştirilince ilk anlaşmalı kod seçilir ve bilgi gösterilir.
+const rateSelect = document.querySelector('select[data-negotiated]');
+if (rateSelect) {
+    let map = {};
+    try { map = JSON.parse(rateSelect.dataset.negotiated || '{}'); } catch {}
+    const hint = document.querySelector('[data-negotiated-hint]');
+    const firms = ['company_profile_id', 'agent_profile_id'].map((n) => document.querySelector(`select[name="${n}"]`)).filter(Boolean);
+    const group = document.createElement('optgroup');
+    group.label = rateSelect.dataset.negotiatedGroup;
+    const rest = [...rateSelect.options];
+    const arrange = (offer) => {
+        const owners = [];
+        const ids = new Set();
+        const add = (pid, name) => (map[pid] || []).forEach((id) => { ids.add(String(id)); owners.push([String(id), name]); });
+        add(rateSelect.dataset.guestId, '');
+        firms.forEach((f) => f.value && add(f.value, f.selectedOptions[0]?.textContent.trim() ?? ''));
+        const current = rateSelect.value;
+        group.replaceChildren(...rest.filter((o) => ids.has(o.value)));
+        rest.filter((o) => !ids.has(o.value)).forEach((o) => rateSelect.appendChild(o));
+        if (group.children.length) rateSelect.prepend(group); else group.remove();
+        rateSelect.value = current;
+        if (offer && ids.size && !ids.has(current)) {
+            const [id, owner] = owners.find(([, name]) => name) ?? owners[0];
+            rateSelect.value = id;
+            rateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            hint.textContent = rateSelect.dataset.negotiatedOffer.replace(':code', rateSelect.selectedOptions[0]?.dataset.code ?? '').replace(':profile', owner);
+            hint.classList.remove('hidden');
+        } else if (!offer) {
+            hint.classList.add('hidden');
+        }
+    };
+    arrange(false);
+    firms.forEach((f) => f.addEventListener('change', () => arrange(true)));
 }
 
 // Fixed Charges: kod seçilince varsayılan fiyatı tutara yaz (tutar boşsa)

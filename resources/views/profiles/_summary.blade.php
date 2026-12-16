@@ -13,6 +13,10 @@
         @if ($profile->birth_date)<span class="text-muted">{{ __('pms.prof.birth_date') }}</span><span>{{ $profile->birth_date->format('d.m.Y') }}</span>@endif
         @if ($profile->tax_number)<span class="text-muted">{{ __('pms.prof.tax_number') }}</span><span>{{ $profile->tax_office }} {{ $profile->tax_number }}</span>@endif
         @if ($profile->commission_pct !== null)<span class="text-muted">{{ __('pms.prof.commission') }}</span><span>%{{ (float) $profile->commission_pct }}</span>@endif
+        @if ($extras['preferences']->isNotEmpty())<span class="text-muted">{{ __('pms.pext.tabs.preference') }}</span><span data-summary-preferences>{{ $extras['preferences']->map(fn ($x) => $x->code.($x->note ? ' ('.$x->note.')' : ''))->implode(', ') }}</span>@endif
+        @if ($extras['memberships']->isNotEmpty())<span class="text-muted">{{ __('pms.pext.tabs.membership') }}</span><span>{{ $extras['memberships']->map(fn ($x) => $x->code.' '.$x->number)->implode(', ') }}</span>@endif
+        @if ($extras['negotiated']->where('current', true)->isNotEmpty())<span class="text-muted">{{ __('pms.pext.tabs.negotiated') }}</span><span data-summary-negotiated>{{ $extras['negotiated']->where('current', true)->pluck('code')->unique()->implode(', ') }}</span>@endif
+        @if ($extras['relations']->isNotEmpty())<span class="text-muted">{{ __('pms.pext.tabs.relation') }}</span><span>{{ $extras['relations']->map(fn ($x) => __('pms.pext.'.($x->incoming ? 'relations_in' : 'relations').'.'.$x->relation).': '.$x->display_name)->implode(' · ') }}</span>@endif
     </div>
     <div>
         <b>{{ __('pms.prof.history') }}</b> <span class="text-muted text-[12px]">{{ $history->count() }}</span>

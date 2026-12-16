@@ -105,9 +105,11 @@
                             @foreach ($moveReasons as $mr)<option value="{{ $mr->id }}" @selected((int) old('room_move_reason_id') === (int) $mr->id)>{{ $mr->code }} {{ $mr->name }}</option>@endforeach</select></div>
                 @endif
                 <div class="col-span-2"><label class="field-label" for="rate_code_id">{{ __('pms.res.rate_code') }} *</label>
-                    <select id="rate_code_id" name="rate_code_id" class="input" required>
-                        @foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" @selected((int) $v('rate_code_id') === (int) $rc->id)>{{ $rc->code }} — {{ $rc->name }}</option>@endforeach
-                    </select></div>
+                    <select id="rate_code_id" name="rate_code_id" class="input" required data-negotiated='@json((object) $negotiated)' data-guest-id="{{ $r->profile_id }}"
+                        data-negotiated-group="{{ __('pms.pext.card_group') }}" data-negotiated-offer="{{ __('pms.pext.card_offer') }}">
+                        @foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" data-code="{{ $rc->code }}" @selected((int) $v('rate_code_id') === (int) $rc->id)>{{ $rc->code }} — {{ $rc->name }}</option>@endforeach
+                    </select>
+                    <p class="text-[12px] text-brand-700 font-semibold hidden" data-negotiated-hint aria-live="polite"></p></div>
                 <div class="col-span-2"><label class="field-label" for="manual_amount">{{ __('pms.card.manual_amount') }}</label>
                     <input id="manual_amount" name="manual_amount" value="{{ old('manual_amount') }}" inputmode="decimal" class="input" placeholder="{{ __('pms.card.manual_hint') }}"></div>
             </fieldset>

@@ -74,6 +74,15 @@ class BookingRules
         return $issues;
     }
 
+    /** Misafir, firma, acenta ya da kaynak profilinde geliş günü geçerli anlaşmalı fiyat var mı. */
+    public function hasAgreement(Reservation $reservation, int $rateCodeId): bool
+    {
+        $found = app(\App\Domain\Profiles\Services\ProfileExtrasService::class)->negotiatedFor((int) $reservation->property_id,
+            [$reservation->profile_id, $reservation->company_profile_id, $reservation->agent_profile_id, $reservation->source_profile_id], $reservation->arrival_date->toDateString());
+
+        return collect($found)->flatten()->contains($rateCodeId);
+    }
+
     public function sellable(RateCode $rate, CarbonImmutable $today, CarbonImmutable $arrival, int $nights): bool
     {
         return $this->rateIssues($rate, $today, $arrival, $nights) === [];
@@ -87,6 +96,9 @@ class BookingRules
         }
         $rate = RateCode::query()->find($reservation->rate_code_id);
         $issues = $rate ? $this->rateIssues($rate, $today, $reservation->arrival_date->toImmutable(), (int) $reservation->arrival_date->diffInDays($reservation->departure_date)) : [];
+        if ($rate?->is_negotiated && ! $this->hasAgreement($reservation, (int) $rate->id)) {
+            $issues[] = __('pms.rules.negotiated');   // Suite8: anlaşmalı fiyat yalnız anlaşması olan misafir / firma / acentaya
+        }
         if (! $issues) {
             return;
         }

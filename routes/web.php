@@ -195,6 +195,12 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/{profile}/birlestir', [ProfileController::class, 'mergeForm'])->whereNumber('profile')->name('merge-form');
             Route::post('/{profile}/birlestir', [ProfileController::class, 'merge'])->whereNumber('profile')->name('merge');
             Route::post('/{profile}/anonim', [ProfileController::class, 'anonymize'])->whereNumber('profile')->name('anonymize');
+            // Profil ekleri (Suite8 Preferences, Links, Membership, Negotiated Rates, Marketing)
+            Route::get('/ara', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'lookup'])->name('lookup');
+            Route::post('/{profile}/ek/{kind}', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'store'])->whereNumber('profile')
+                ->whereIn('kind', \App\Http\Controllers\Profiles\ProfileExtrasController::KINDS)->name('extras.store');
+            Route::post('/{profile}/ek/{kind}/{id}/sil', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'destroy'])->whereNumber(['profile', 'id'])
+                ->whereIn('kind', \App\Http\Controllers\Profiles\ProfileExtrasController::KINDS)->name('extras.destroy');
         });
     });
 

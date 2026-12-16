@@ -79,6 +79,7 @@ class ProfileController extends Controller
                 ->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'r.rate_code_id')->where('r.'.$column, $profile->id)
                 ->orderByDesc('r.arrival_date')->limit(30)
                 ->get(['r.id', 'r.confirmation_number', 'r.arrival_date', 'r.departure_date', 'r.nights', 'r.status', 'r.total_room_amount', 'g.display_name', 'rm.number as room', 'rc.code as rate_code']),
+            'extras' => app(\App\Domain\Profiles\Services\ProfileExtrasService::class)->data($profile),
             'country' => fn (?string $code) => $code ? DB::table('pms_countries')->where('code', $code)->value(app()->getLocale() === 'tr' ? 'name_tr' : 'name_en') : null,
         ]);
     }
@@ -196,6 +197,9 @@ class ProfileController extends Controller
             'countries' => DB::table('pms_countries')->orderBy(app()->getLocale() === 'tr' ? 'name_tr' : 'name_en')->get(['code', 'name_en', 'name_tr']),
             'vips' => DB::table('pms_vip_levels')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name']),
             'segments' => $list('pms_market_segments', 'sort'), 'sources' => $list('pms_source_codes', 'sort'), 'rates' => $list('pms_rate_codes'),
+            // Profil ekleri sekmeleri (kayıtlı profilde)
+            'extras' => $profile->exists ? app(\App\Domain\Profiles\Services\ProfileExtrasService::class)->data($profile) : null,
+            'tab' => (string) request()->query('sekme', ''),
         ]);
     }
 

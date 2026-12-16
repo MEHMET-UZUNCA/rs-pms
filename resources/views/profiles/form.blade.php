@@ -14,9 +14,11 @@
     $docs = old('documents', $documents);
     $docTypes = \App\Domain\Profiles\Services\ProfileService::DOCUMENT_TYPES;
     $active = old('active', $profile->status !== 'inactive' ? '1' : '0') === '1';
+    $extraCount = $extras ? ['preference' => count($extras['preferences']), 'relation' => count($extras['relations']), 'membership' => count($extras['memberships']),
+        'negotiated' => count($extras['negotiated']), 'marketing' => count($extras['marketing'])] : [];
     $blacklisted = old('blacklisted', $profile->status === 'blacklisted' ? '1' : '0') === '1';
 @endphp
-<form method="POST" action="{{ $profile->exists ? route('profiles.update', $profile) : route('profiles.store', $profile->type) }}" class="win flex-1">
+<form method="POST" action="{{ $profile->exists ? route('profiles.update', $profile) : route('profiles.store', $profile->type) }}" class="win flex-1" @if ($extras) data-tabs data-tabs-initial="{{ $tab }}" @endif>
     @csrf
     @if ($profile->exists)<input type="hidden" name="_lock" value="{{ \App\Support\RecordLock::token($profile) }}">@endif
     @if ($profile->exists) @method('PUT') @endif
@@ -25,7 +27,18 @@
 
     @if ($errors->any())<div class="flash flash-error m-3 mb-0" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
 
-    <div class="flex-1 min-h-0 overflow-auto p-3 grid gap-3 content-start xl:grid-cols-[3fr_2fr]">
+    @if ($extras)
+        <nav class="flex flex-wrap gap-0.5 px-2 pt-2 border-b border-line" role="tablist">
+            @foreach (['profile' => '1', 'preference' => '2', 'relation' => '3', 'membership' => '4', 'negotiated' => '5', 'marketing' => '6'] as $t => $key)
+                <button type="button" role="tab" data-tab-button="{{ $t }}" data-hotkey="ctrl+{{ $key }}"
+                    class="px-3 h-8 -mb-px border border-transparent rounded-t text-[13px] whitespace-nowrap aria-selected:bg-panel aria-selected:border-line aria-selected:border-b-panel aria-selected:font-semibold hover:bg-brand-50">
+                    {{ __('pms.pext.tabs.'.$t) }}@if ($extraCount[$t] ?? 0) <span class="text-[11px] text-brand-700">({{ $extraCount[$t] }})</span>@endif
+                    <span class="text-[11px] text-muted">Ctrl+{{ $key }}</span>
+                </button>
+            @endforeach
+        </nav>
+    @endif
+    <div class="flex-1 min-h-0 overflow-auto p-3 grid gap-3 content-start xl:grid-cols-[3fr_2fr]" data-tab-panel="profile">
         <div class="grid gap-3 content-start">
             <section class="win !min-h-fit p-3 grid grid-cols-[9rem_1fr_auto_8rem] gap-x-2 gap-y-1.5 items-center">
                 @if ($person)
@@ -151,6 +164,9 @@
         @endif
         </div>
     </div>
+    @if ($extras)
+        @include('profiles._extras')
+    @endif
 
     <div class="flex items-center gap-4 px-3 py-2 border-t border-line text-[12px] text-muted">
         @if ($profile->exists)
@@ -163,6 +179,16 @@
         <a href="{{ route('profiles.index', ['tur' => $profile->type, 'secili' => $profile->id]) }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
     </div>
 </form>
+@if ($extras)
+    @foreach (['preference', 'relation', 'membership', 'negotiated', 'marketing'] as $k)
+        <form method="POST" action="{{ route('profiles.extras.store', [$profile, $k]) }}" id="pext-{{ $k }}" hidden>@csrf</form>
+    @endforeach
+    @foreach (['preferences' => 'preference', 'relations' => 'relation', 'memberships' => 'membership', 'negotiated' => 'negotiated'] as $list => $k)
+        @foreach ($extras[$list] as $row)
+            <form method="POST" action="{{ route('profiles.extras.destroy', [$profile, $k, $row->id]) }}" id="pext-{{ $k }}-{{ $row->id }}" hidden data-confirm="{{ __('pms.pext.confirm_remove') }}">@csrf</form>
+        @endforeach
+    @endforeach
+@endif
 @if ($profile->exists && $individual)
     <form method="POST" action="{{ route('profiles.anonymize', $profile) }}" id="anonymize-form" hidden data-confirm="{{ __('pms.kvkk.confirm', ['name' => $profile->display_name]) }}">@csrf</form>
 @endif
