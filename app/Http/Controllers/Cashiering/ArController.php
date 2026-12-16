@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Cashiering;
 
 use App\Domain\Cashiering\Services\CashierService;
+use App\Support\Like;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Receivables\ArService;
@@ -34,7 +35,7 @@ class ArController extends Controller
         $bd = $p->current_business_date->toImmutable();
         $accounts = DB::table('pms_ar_accounts as a')->leftJoin('pms_ar_account_types as t', 't.id', '=', 'a.ar_account_type_id')
             ->where('a.property_id', $p->id)->whereNull('a.deleted_at')
-            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('a.name', 'like', "%{$q}%")->orWhere('a.account_number', $q)))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => Like::contains($x, 'a.name', $q)->orWhere('a.account_number', $q)))
             ->when($request->query('tip'), fn ($w, $t) => $w->where('a.ar_account_type_id', $t))
             ->when(! $request->boolean('kapali'), fn ($w) => $w->where('a.status', '!=', 'closed'))
             ->orderBy('a.name')->limit(500)->get(['a.*', 't.code as type_code']);

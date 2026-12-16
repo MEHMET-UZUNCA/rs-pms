@@ -113,7 +113,7 @@ Simphony dinleyicisi (TCP 5010) ve kuyruk işçisi sürekli çalışmalı; düş
 
 ```
 [program:rs-pms-simphony]
-command=php /var/www/rs-pms/artisan pms:simphony-listen
+command=php /var/www/rs-pms/artisan pms:simphony-listen --max-messages=20000 --max-memory=128
 user=www-data
 autostart=true
 autorestart=true
@@ -136,6 +136,10 @@ redirect_stderr=true
 ```bash
 sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl status
 ```
+
+Dinleyici `--max-messages` mesajdan ya da `--max-memory` MB bellekten sonra iki mesaj arasında temiz çıkar (EKSIK-75); `autorestart=true`
+onu hemen yeniden başlatır, Simphony bağlantıyı kendisi yeniden kurar. Supervisor yoksa systemd birimi: `scripts/rs-pms-simphony.service`
+(`Restart=always`; kurulum dosyanın başında).
 
 Güvenlik duvarı: 5010 numaralı port yalnız Simphony sunucusuna (192.168.200.x) açılır; 443 yalnız otel ağına.
 

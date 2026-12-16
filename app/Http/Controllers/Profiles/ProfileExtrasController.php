@@ -83,7 +83,7 @@ class ProfileExtrasController extends Controller
         }
 
         return response()->json(Profile::query()->where('property_id', app(Property::class)->id)->whereNull('merged_into_id')->where('status', '!=', 'inactive')
-            ->where(fn ($w) => \App\Support\Like::prefix(\App\Support\Like::prefix($w, 'display_name', $q), 'last_name', $q, 'or'))
+            ->where(fn ($w) => \App\Domain\Profiles\Services\ProfileService::whereNameOrDocument($w, $q))   // EKSIK-54
             ->orderBy('display_name')->limit(15)->get(['id', 'display_name', 'type'])
             ->map(fn ($p) => ['id' => $p->id, 'display_name' => $p->display_name.' · '.\App\Domain\Profiles\Services\ProfileService::typeName($p->type)]));
     }

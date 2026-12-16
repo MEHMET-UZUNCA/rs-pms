@@ -3,6 +3,7 @@
 namespace App\Domain\Pos\Simphony;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
+use App\Support\Like;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
@@ -575,9 +576,9 @@ class MessageHandler
             ->when(ctype_digit($input),
                 fn ($q) => $q->whereHas('room', fn ($r) => $r->where('number', $input)),
                 fn ($q) => $q->where(fn ($any) => $any
-                    ->whereHas('profile', fn ($p) => $p->where(fn ($w) => $w->where('last_name', 'like', $input.'%')->orWhere('display_name', 'like', $input.'%')))
+                    ->whereHas('profile', fn ($p) => $p->where(fn ($w) => Like::prefix(Like::prefix($w, 'last_name', $input), 'display_name', $input, 'or')))
                     ->orWhereIn('pms_reservations.id', DB::table('pms_reservation_guests as g')->join('pms_profiles as gp', 'gp.id', '=', 'g.profile_id')
-                        ->where(fn ($w) => $w->where('gp.last_name', 'like', $input.'%')->orWhere('gp.display_name', 'like', $input.'%'))->select('g.reservation_id'))))
+                        ->where(fn ($w) => Like::prefix(Like::prefix($w, 'gp.last_name', $input), 'gp.display_name', $input, 'or'))->select('g.reservation_id'))))
             ->orderBy('id')->get();
     }
 

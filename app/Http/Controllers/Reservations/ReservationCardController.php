@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Profiles\Services\ProfileService;
+use App\Support\Like;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Exceptions\ReservationException;
@@ -130,7 +132,7 @@ class ReservationCardController extends Controller
         }
 
         return response()->json(Profile::query()->where('property_id', app(Property::class)->id)->whereIn('type', $types)
-            ->where(fn ($w) => $w->where('display_name', 'like', $q.'%')->orWhere('last_name', 'like', $q.'%'))
+            ->where(fn ($w) => ProfileService::whereNameOrDocument($w, $q))   // EKSIK-54: TC / pasaport no ile de
             ->where('status', '!=', 'inactive')->whereNull('merged_into_id')
             ->orderBy('display_name')->limit(15)->get(['id', 'display_name', 'nationality_code', 'type', 'status', 'blacklist_reason']));
     }

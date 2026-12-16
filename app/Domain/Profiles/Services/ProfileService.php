@@ -74,6 +74,23 @@ class ProfileService
     }
 
     /**
+     * Ad ile başından arama + (EKSIK-51 / 54) tam TC kimlik / pasaport no eşleşmesi: numara şifreli tutulur, özeti aranır (dizinli).
+     * Rezervasyon kartının ve bağlantı aramasının misafir kutusu ile profil listesi aynı kuralı kullanır.
+     */
+    public static function whereNameOrDocument(\Illuminate\Contracts\Database\Query\Builder $w, string $q): void
+    {
+        \App\Support\Like::prefix(\App\Support\Like::prefix($w, 'display_name', $q), 'last_name', $q, 'or');
+        if (self::looksLikeDocument($q)) {
+            $w->orWhereIn('id', DB::table('pms_profile_identities')->where('document_number_hash', self::documentHash($q))->select('profile_id'));
+        }
+    }
+
+    public static function looksLikeDocument(string $q): bool
+    {
+        return (bool) preg_match('/\d/', $q) && mb_strlen(preg_replace('/\s+/', '', $q)) >= 5;
+    }
+
+    /**
      * Profilin kişisel belgeleri (numara şifreli tutulur).
      *
      * @return list<array{id: int, type: string, number: string}>

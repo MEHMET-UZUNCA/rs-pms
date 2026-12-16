@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\FrontOffice;
 
 use App\Domain\Core\Models\Property;
+use App\Support\Like;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +34,7 @@ class LogbookController extends Controller
             ->whereBetween('l.business_date', [$day->subDays($days - 1)->toDateString(), $day->toDateString()])
             ->when(in_array($dept, self::DEPARTMENTS, true), fn ($q) => $q->where('l.department', $dept))
             ->when($request->boolean('onemli'), fn ($q) => $q->where('l.is_important', true))
-            ->when(($text = trim((string) $request->query('ara'))) !== '', fn ($q) => $q->where('l.entry', 'like', '%'.$text.'%'))
+            ->when(($text = trim((string) $request->query('ara'))) !== '', fn ($q) => Like::contains($q, 'l.entry', $text))
             ->orderByDesc('l.business_date')->orderByDesc('l.id')->limit(500)
             ->get(['l.*', 'u.username', 'u.name as user_name']);
         $rows->each(function ($r) use ($uid) {

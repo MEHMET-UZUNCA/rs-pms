@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Cashiering\Models\Folio;
+use App\Support\Like;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
@@ -264,7 +265,7 @@ class NavigatorController extends Controller
                 ->where('display_name', 'like', $like($request->query('ad')))->orWhere('last_name', 'like', $like($request->query('ad')))
                 ->orWhere('first_name', 'like', $like($request->query('ad'))))))
             ->when(filled($request->query('oda')), fn (Builder $q) => $q->whereHas('room', fn ($r) => $r->where('number', trim($request->query('oda')))))
-            ->when(filled($request->query('no')), fn (Builder $q) => $q->where('confirmation_number', 'like', trim($request->query('no')).'%'))
+            ->when(filled($request->query('no')), fn (Builder $q) => Like::prefix($q, 'confirmation_number', trim((string) $request->query('no'))))
             ->when(filled($request->query('firma')), fn (Builder $q) => $q->where(fn ($w) => $w
                 ->whereIn('agent_profile_id', DB::table('pms_profiles')->select('id')->where('display_name', 'like', $like($request->query('firma'))))
                 ->orWhereIn('company_profile_id', DB::table('pms_profiles')->select('id')->where('display_name', 'like', $like($request->query('firma'))))))
@@ -286,7 +287,7 @@ class NavigatorController extends Controller
             ->when($filter === 'fa-kapanacak', fn ($q) => $q->where('status', 'open')->where('valid_until', $day))
             ->when($filter === 'fa-kapali', fn ($q) => $q->where('status', 'closed'))
             ->when($filter === 'fa-ileri', fn ($q) => $q->where('status', 'open')->where('valid_from', '>', $day))
-            ->when(filled($request->query('ad')), fn ($q) => $q->where('name', 'like', '%'.trim($request->query('ad')).'%'))
+            ->when(filled($request->query('ad')), fn ($q) => Like::contains($q, 'name', trim((string) $request->query('ad'))))
             ->when(filled($request->query('no')), fn ($q) => $q->where('folio_number', 'like', trim($request->query('no')).'%'))
             ->orderBy('valid_from')->orderBy('id')->limit(self::LIMIT)->get();
     }

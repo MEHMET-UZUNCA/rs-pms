@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Profiles;
 
 use App\Domain\Core\Models\Property;
+use App\Support\Like;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Domain\Profiles\Services\ProfileMergeService;
@@ -35,20 +36,19 @@ class ProfileController extends Controller
         $city = trim((string) $request->query('sehir', ''));
         $contact = trim((string) $request->query('iletisim', ''));
         $showInactive = $request->boolean('pasif');
-        $like = fn (string $v) => '%'.str_replace(['%', '_'], ['\%', '\_'], $v).'%';
 
         $rows = Profile::query()->where('property_id', $p->id)->where('type', $type)->whereNull('merged_into_id')
             ->when(! $showInactive, fn ($q) => $q->whereIn('status', ['active', 'blacklisted']))
-            ->when($name !== '', fn ($q) => $q->where(fn ($w) => $w->where('display_name', 'like', $like($name))->orWhere('first_name', 'like', $like($name))
+            ->when($name !== '', fn ($q) => $q->where(fn ($w) => Like::contains(Like::contains($w, 'display_name', $name), 'first_name', $name, 'or')
                 ->orWhere('tax_number', $name)->orWhere('iata_code', $name)
                 // EKSIK-51: TC kimlik / pasaport no ile tam eşleşme (numara şifreli; özeti aranır, dizinli)
-                ->when(preg_match('/\d/', $name) && mb_strlen(preg_replace('/\s+/', '', $name)) >= 5,
+                ->when(ProfileService::looksLikeDocument($name),
                     fn ($d) => $d->orWhereIn('id', DB::table('pms_profile_identities')->where('document_number_hash', ProfileService::documentHash($name))->select('profile_id')))))
-            ->when($city !== '', fn ($q) => $q->whereHas('addresses', fn ($a) => $a->where('city', 'like', $like($city))))
-            ->when($contact !== '', function ($q) use ($contact, $like) {
+            ->when($city !== '', fn ($q) => $q->whereHas('addresses', fn ($a) => Like::contains($a, 'city', $city)))
+            ->when($contact !== '', function ($q) use ($contact) {
                 $normalized = str_contains($contact, '@') ? mb_strtolower($contact) : preg_replace('/[^\d+]/', '', $contact);
-                $q->whereHas('communications', fn ($c) => $c->where(fn ($w) => $w->where('value', 'like', $like($contact))
-                    ->when($normalized !== '', fn ($n) => $n->orWhere('value_normalized', 'like', $like($normalized)))));
+                $q->whereHas('communications', fn ($c) => $c->where(fn ($w) => Like::contains($w, 'value', $contact)
+                    ->when($normalized !== '', fn ($n) => Like::contains($n, 'value_normalized', $normalized, 'or'))));
             })
             ->with(['addresses' => fn ($a) => $a->orderByDesc('is_primary'), 'communications'])
             ->orderBy('display_name')->limit(self::LIMIT)->get();
@@ -213,7 +213,7 @@ class ProfileController extends Controller
         return view('profiles.merge', [
             'profile' => $profile->load(['addresses', 'communications']), 'candidates' => $merge->candidates($profile), 'q' => $q,
             'found' => $q === '' ? collect() : Profile::query()->where('property_id', $profile->property_id)->where('type', $profile->type)->where('id', '!=', $profile->id)
-                ->whereNull('merged_into_id')->where('display_name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $q).'%')->orderBy('display_name')->limit(30)
+                ->whereNull('merged_into_id')->tap(fn ($b) => Like::contains($b, 'display_name', $q))->orderBy('display_name')->limit(30)
                 ->get(['id', 'display_name', 'birth_date', 'nationality_code']),
         ]);
     }

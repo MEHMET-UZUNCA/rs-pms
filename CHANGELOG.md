@@ -2,6 +2,17 @@
 
 ## Geliştirme
 
+- **Paket B — düzeltmeler (1):**
+  - **HATA-76:** `/cashier/exchange` "buy" dışındaki yönü doğrulama hatasıyla reddeder (önceden sessizce alışa çeviriyordu). (M.U)
+  - **HATA-77:** LIKE aramalarında `%` / `_` düz karakter (`App\Support\Like::prefix / contains`): rezervasyon kartı profil araması,
+    Simphony ad sorgusu, defter, navigatör, Geçiş Merkezi, profil listesi / birleştirme; ayrıca cari hesap, bagaj ve kayıp eşya
+    aramaları. Kart ve Simphony testleri. (M.U)
+  - **EKSIK-54:** rezervasyon kartı misafir kutusu (`/reservations/profiles`) ve bağlantı araması (`/profiles/search`) tam TC kimlik /
+    pasaport numarasıyla da bulur (şifreli numaranın özeti; kısmi numara bulmaz). (M.U)
+  - **HATA-70:** eksik çeviri anahtarları `pms.pbx.states.suppressed`, `pms.codes.values.credit_bill`. (M.U)
+  - **EKSIK-74:** `pms_reservations (property_id, check_in_business_date)` ve `(property_id, check_out_business_date)` dizinleri. (M.U)
+  - **EKSIK-75:** Simphony dinleyicisinde sorgu günlüğü kapalı (mesaj başına ~2 KB büyüme); `--max-messages` / `--max-memory` ile iki
+    mesaj arasında temiz çıkış, Supervisor / systemd (`scripts/rs-pms-simphony.service`, `Restart=always`) yeniden başlatır. (M.U)
 - **Paket C — İngilizce adresler, eklenebilir diller** (kullanıcı isteği; docs/07 §7.6): bütün web adresleri arayüz dilinden
   bağımsız İngilizce (`/rezervasyon/yeni` → `/reservations/new`, `/kasa` → `/cashier`, `/ayarlar/…` → `/settings/…` …); rota adları
   aynı. Eski Türkçe GET adresleri `config/legacy_paths.php` tablosundan üretilen 301 yönlendirmeleriyle çalışır (parametre ve sorgu

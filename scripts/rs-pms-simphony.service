@@ -1,0 +1,22 @@
+# Simphony PMS arayüzü dinleyicisi (systemd; Supervisor yoksa — docs/15 §15.5).
+# Kurulum: sudo cp scripts/rs-pms-simphony.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#          && sudo systemctl enable --now rs-pms-simphony
+# Dinleyici --max-messages / --max-memory sınırında temiz çıkar (EKSIK-75); Restart=always onu hemen yeniden başlatır.
+[Unit]
+Description=RS PMS Simphony listener (MF_ENH, TCP 5010)
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+User=www-data
+WorkingDirectory=/var/www/rs-pms
+ExecStart=/usr/bin/php artisan pms:simphony-listen --max-messages=20000 --max-memory=128
+Restart=always
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=10
+StandardOutput=append:/var/www/rs-pms/storage/logs/simphony.log
+StandardError=inherit
+
+[Install]
+WantedBy=multi-user.target

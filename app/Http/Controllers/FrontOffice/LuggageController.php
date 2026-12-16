@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\FrontOffice;
 
 use App\Domain\Core\Models\Property;
+use App\Support\Like;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,8 +25,8 @@ class LuggageController extends Controller
             ->leftJoin('pms_users as su', 'su.id', '=', 'l.stored_by')->leftJoin('pms_users as ru', 'ru.id', '=', 'l.released_by')
             ->where('l.property_id', $p->id)
             ->when(! $request->boolean('hepsi'), fn ($q) => $q->whereNull('l.released_at'))
-            ->when($text !== '', fn ($q) => $q->where(fn ($w) => $w->where('l.tag_number', $text)->orWhere('l.guest_name', 'like', "%{$text}%")
-                ->orWhere('g.display_name', 'like', "%{$text}%")->orWhere('rm.number', $text)->orWhere('l.location', 'like', "%{$text}%")))
+            ->when($text !== '', fn ($q) => $q->where(fn ($w) => Like::contains(Like::contains(Like::contains($w->where('l.tag_number', $text), 'l.guest_name', $text, 'or'),
+                'g.display_name', $text, 'or')->orWhere('rm.number', $text), 'l.location', $text, 'or')))
             ->orderByRaw('l.released_at IS NULL DESC')->orderByDesc('l.stored_at')->limit(500)
             ->get(['l.*', 'rm.number as room', 'g.display_name', 'r.confirmation_number', 'r.departure_date', 'r.status as reservation_status',
                 'su.username as stored_user', 'ru.username as released_user']);

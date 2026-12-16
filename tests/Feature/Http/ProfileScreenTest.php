@@ -54,6 +54,16 @@ class ProfileScreenTest extends DomainTestCase
             'document_number_hash' => ProfileService::documentHash('U12345678'), 'created_at' => now(), 'updated_at' => now()]);
         $this->actingAs($this->user)->get('/profiles?ad='.urlencode('u 12345678'))->assertOk()->assertSee('Yılmaz, Ahmet')->assertDontSee('Smith, John');
         $this->actingAs($this->user)->get('/profiles?ad=12345678')->assertOk()->assertDontSee('Yılmaz, Ahmet');
+
+        // EKSIK-54: rezervasyon kartının misafir kutusu ve bağlantı araması da tam numarayla bulur
+        $this->actingAs($this->user)->getJson('/reservations/profiles?q='.urlencode('U12345678'))->assertOk()->assertJsonFragment(['display_name' => 'Yılmaz, Ahmet']);
+        $this->actingAs($this->user)->getJson('/reservations/profiles?q=12345678')->assertOk()->assertJsonMissing(['display_name' => 'Yılmaz, Ahmet']);
+        $this->actingAs($this->user)->getJson('/profiles/search?q='.urlencode('u 1234 5678'))->assertOk()->assertJsonFragment(['id' => $ahmet->id]);
+
+        // HATA-77: % ve _ joker değil, düz karakter
+        $this->assertSame([], $this->actingAs($this->user)->getJson('/reservations/profiles?q=%25%25')->assertOk()->json());
+        $this->assertSame([], $this->actingAs($this->user)->getJson('/reservations/profiles?q=Y_lmaz')->assertOk()->json());
+        $this->actingAs($this->user)->get('/profiles?ad=%25')->assertOk()->assertDontSee('Yılmaz, Ahmet');
     }
 
     public function test_new_profile_asks_type_first(): void

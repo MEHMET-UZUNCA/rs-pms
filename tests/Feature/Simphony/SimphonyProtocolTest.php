@@ -86,6 +86,16 @@ class SimphonyProtocolTest extends DomainTestCase
         $this->assertSame('FO_87_RES_LIST', $this->send('06', 'FO_FI_RES_QUERY', ['mul'])->type);   // soyadla
     }
 
+    public function test_name_inquiry_treats_like_wildcards_as_text(): void
+    {
+        // HATA-77: "%" ya da "_" bütün içerideki misafirleri listelemez
+        foreach (['01' => '%', '02' => '_', '03' => 'Y%'] as $seq => $input) {
+            $reply = $this->send((string) $seq, 'FO_FI_RES_QUERY', [$input]);
+            $this->assertFalse($reply->type === 'FO_87_RES_LIST' && (int) ($reply->fields[1] ?? 0) > 0, "'$input' listed guests");
+        }
+        $this->assertSame('FO_87_RES_LIST', $this->send('04', 'FO_FI_RES_QUERY', ['Yıl'])->type);
+    }
+
     public function test_room_with_two_guests_lists_both_like_simphony_screens(): void
     {
         $res = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->firstOrFail();

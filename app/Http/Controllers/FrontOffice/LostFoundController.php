@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\FrontOffice;
 
 use App\Domain\Core\Models\Property;
+use App\Support\Like;
 use App\Domain\Housekeeping\Models\LostFoundItem;
 use App\Domain\Housekeeping\Services\LostFoundService;
 use App\Http\Controllers\Controller;
@@ -43,9 +44,9 @@ class LostFoundController extends Controller
                 ->when($f('group'), fn ($q, $g) => $q->where('group_id', $g))
                 ->when($f('place'), fn ($q, $g) => $q->where('public_place_id', $g))
                 ->when($f('room'), fn ($q, $r) => $q->whereHas('room', fn ($w) => $w->where('number', $r)))
-                ->when($f('person'), fn ($q, $n) => $q->where('person_name', 'like', "%{$n}%"))
-                ->when($text !== '', fn ($q) => $q->where(fn ($w) => $w->where('description', 'like', "%{$text}%")->orWhere('location', 'like', "%{$text}%")
-                    ->orWhere('note', 'like', "%{$text}%")->orWhere('number', $text)))
+                ->when($f('person'), fn ($q, $n) => Like::contains($q, 'person_name', (string) $n))
+                ->when($text !== '', fn ($q) => $q->where(fn ($w) => Like::contains(Like::contains(Like::contains($w, 'description', $text), 'location', $text, 'or'), 'note', $text, 'or')
+                    ->orWhere('number', $text)))
                 ->orderByDesc('found_at')->orderByDesc('id')->limit(300)->get();
         }
 

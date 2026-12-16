@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
+use App\Support\Like;
 use App\Domain\Migration\Center\LiveSyncService;
 use App\Domain\Migration\Center\MigrationCenter;
 use App\Domain\Migration\Center\MigrationSettings;
@@ -154,7 +155,7 @@ class MigrationCenterController extends Controller
         $search = trim((string) $request->query('ara', ''));
         $rows = DB::table('pms_migration_changes as c')->leftJoin('pms_reservations as r', 'r.id', '=', 'c.reservation_id')->leftJoin('pms_profiles as pr', 'pr.id', '=', 'r.profile_id')
             ->where('c.property_id', $p->id)->when($result, fn ($q) => $q->where('c.result', $result))
-            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('c.legacy_id', 'like', $search.'%')->orWhere('pr.display_name', 'like', '%'.$search.'%')))
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => Like::contains(Like::prefix($w, 'c.legacy_id', $search), 'pr.display_name', $search, 'or')))
             ->select('c.*', 'pr.display_name')->orderByDesc('c.id')->paginate(100)->withQueryString();
 
         return view('setup.migration.changes', ['rows' => $rows, 'result' => $result, 'search' => $search,

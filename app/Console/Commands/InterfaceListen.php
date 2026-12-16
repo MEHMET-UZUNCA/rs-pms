@@ -29,6 +29,7 @@ class InterfaceListen extends Command
 
     public function handle(PbxService $pbx): int
     {
+        DB::disableQueryLog();   // EKSIK-75: uzun ömürlü süreç, sorgu günlüğü büyümesin
         $interface = $this->interface();
         if (! $interface) {
             if ($this->option('interface') || $this->output->isVerbose()) {

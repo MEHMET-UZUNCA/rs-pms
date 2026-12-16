@@ -15,12 +15,19 @@ use Illuminate\Support\Facades\DB;
  */
 class SimphonyListen extends Command
 {
-    protected $signature = 'pms:simphony-listen {--interface= : pms_pos_interfaces kaydı (boşsa ilk etkin Simphony arayüzü)} {--port= : Portu geçici olarak değiştir}';
+    protected $signature = 'pms:simphony-listen {--interface= : pms_pos_interfaces kaydı (boşsa ilk etkin Simphony arayüzü)} {--port= : Portu geçici olarak değiştir}'
+        .' {--max-messages=0 : Bu kadar mesajdan sonra temiz çık (0 = sınırsız; Supervisor / systemd yeniden başlatır)}'
+        .' {--max-memory=128 : Bellek bu kadar MB\'ı geçince temiz çık (0 = sınırsız)}';
 
     protected $description = 'Simphony PMS arayüzü (MF_ENH) için TCP dinleyici';
 
     public function handle(MessageHandler $handler): int
     {
+        // EKSIK-75: uzun ömürlü süreçte sorgu günlüğü her mesajda büyüyordu (~2 KB / mesaj)
+        DB::disableQueryLog();
+        $maxMessages = max(0, (int) $this->option('max-messages'));
+        $maxMemory = max(0, (int) $this->option('max-memory')) * 1024 * 1024;
+        $handled = 0;
         $interface = DB::table('pms_pos_interfaces')->where('system', 'simphony')->where('is_active', true)->where('source', 'direct')
             ->when($this->option('interface'), fn ($q, $id) => $q->where('id', $id))->orderBy('id')->first();
         if (! $interface) {
@@ -95,6 +102,7 @@ class SimphonyListen extends Command
                     continue;
                 }
                 foreach ($buffers[$id]->push($chunk) as $frame) {
+                    $handled++;
                     $reply = $handler->handleRaw((int) $interface->id, $frame);
                     if ($reply !== '') {
                         fwrite($stream, $reply);
@@ -106,6 +114,11 @@ class SimphonyListen extends Command
                 }
             }
             DB::disconnect();   // uzun süre açık bağlantı kalmasın; her mesajda yeniden bağlanır
+            if (($maxMessages && $handled >= $maxMessages) || ($maxMemory && memory_get_usage(true) > $maxMemory)) {
+                // Yanıtı yazılmış mesajlar arasında çıkılır; Simphony yeniden bağlanır, süreç yöneticisi dinleyiciyi yeniden başlatır
+                $this->info("Yeniden başlatma için çıkılıyor ({$handled} mesaj, ".round(memory_get_usage(true) / 1048576).' MB).');
+                $running = false;
+            }
         }
 
         foreach ($clients as $client) {

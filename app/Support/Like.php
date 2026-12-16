@@ -23,4 +23,10 @@ final class Like
     {
         return $query->whereRaw($query->getGrammar()->wrap($column)." LIKE ? ESCAPE '".self::ESCAPE."'", [self::escape($term).'%'], $boolean);
     }
+
+    /** column LIKE '%term%' (içinde geçen) */
+    public static function contains(Builder $query, string $column, string $term, string $boolean = 'and'): Builder
+    {
+        return $query->whereRaw($query->getGrammar()->wrap($column)." LIKE ? ESCAPE '".self::ESCAPE."'", ['%'.self::escape($term).'%'], $boolean);
+    }
 }

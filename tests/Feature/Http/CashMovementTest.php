@@ -88,8 +88,10 @@ class CashMovementTest extends DomainTestCase
         $this->actingAs($this->a)->post('/cashier/exchange', ['currency' => 'TRY', 'foreign_amount' => '10'])->assertSessionHasErrors('currency');
         $this->assertSame(2, DB::table('pms_currency_exchanges')->count());
 
-        // SORU-3: otel döviz satmaz — yön alanı yok sayılır, kayıt yine alış; ekranda satış seçeneği yok
-        $this->actingAs($this->a)->post('/cashier/exchange', ['currency' => 'EUR', 'foreign_amount' => '10', 'direction' => 'sell'])->assertSessionHas('status');
+        // SORU-3 / HATA-76: otel döviz satmaz — satış isteği doğrulama hatası alır, kayıt yazılmaz; "buy" ya da boş yön alış; ekranda satış seçeneği yok
+        $this->actingAs($this->a)->post('/cashier/exchange', ['currency' => 'EUR', 'foreign_amount' => '10', 'direction' => 'sell'])->assertSessionHasErrors('direction');
+        $this->assertSame(2, DB::table('pms_currency_exchanges')->count());
+        $this->actingAs($this->a)->post('/cashier/exchange', ['currency' => 'EUR', 'foreign_amount' => '10', 'direction' => 'buy'])->assertSessionHas('status');
         $this->assertSame(['buy'], DB::table('pms_currency_exchanges')->distinct()->pluck('direction')->all());
         $this->assertSame(10.0, $this->drawer($this->a)['900 EUR']);   // yeni vardiya: alış olarak +10
         $this->actingAs($this->a)->get('/cashier')->assertDontSee('name="direction"', false);
