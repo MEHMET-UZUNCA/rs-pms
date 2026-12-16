@@ -128,6 +128,28 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertStringContainsString(MigrationNote::render($note), $sync[0]['detail']);
     }
 
+    /** SORU-14: türetilen kolonların değişmesi yeniden aktarım yapmaz; gece fiyatı değişikliği "applied" sayılır ve günlüğe yazılır */
+    public function test_hash_ignores_derived_columns_and_night_changes_are_logged(): void
+    {
+        $this->source->live = $this->rows('8901', $this->d(2), $this->d(4), 0, null, ['EXCHANGERATE' => '1', 'CURRENT_DETAIL_ID' => '1', 'TOTAL_AMOUNT' => '9000']);
+        $this->sync();
+        $hash = $this->res('8901')->legacy_hash;
+        $this->source->live = $this->rows('8901', $this->d(2), $this->d(4), 0, null, ['EXCHANGERATE' => '35.2', 'CURRENT_DETAIL_ID' => '7', 'TOTAL_AMOUNT' => '9100',
+            'CALCULATEDSTATUSTEXT' => 'RESERVED']);
+        $this->assertSame(LiveSyncService::hash(['raw' => $this->rows('8901', $this->d(2), $this->d(4), 0)]), LiveSyncService::hash(['raw' => $this->source->live]));
+        $stats = $this->sync();
+        $this->assertSame($hash, $this->res('8901')->legacy_hash);
+        $this->assertSame(0, $stats['applied']);
+
+        $rows = $this->rows('8901', $this->d(2), $this->d(4), 0);
+        $rows[0]['RATECODEAMOUNT'] = '5000';
+        $this->source->live = $rows;
+        $stats = $this->sync();
+        $this->assertSame(1, $stats['applied']);
+        $log = DB::table('pms_migration_changes')->where('legacy_id', '8901')->where('field', 'nights')->first();
+        $this->assertSame(['2 × 9.000,00', '2 × 9.500,00', 'applied'], [$log->old_value, $log->new_value, $log->result]);
+    }
+
     /** HATA-57: kaynakta çıkış yapılınca eşitleme onaylı kart provizyonlarını da bırakır */
     public function test_sync_check_out_releases_card_authorizations(): void
     {

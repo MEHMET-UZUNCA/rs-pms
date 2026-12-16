@@ -325,6 +325,20 @@ class LiveSyncService
      *
      * @param  array<string, mixed>  $rec
      */
+    /**
+     * SORU-14: özete giren kaynak kolonları — yalnız aktarımın okuduğu kolonlar. Fidelio'nun türettiği / kullanılmayan kolonlar
+     * (CURRENT_DETAIL_ID, CURRENTROOM*, CALCULATEDSTATUS* — durum $rec['status'] ile zaten özette —, EXCHANGERATE, POSTAMOUNT,
+     * TOTAL_*, NETPOSTAMOUNT, varış istatistikleri; docs/fidelio/kolon-kolon.md "Türetilir / Kullanılmaz") her turda değişse de
+     * rezervasyon yeniden aktarılmaz.
+     */
+    public const HASH_COLUMNS = ['ACTUAL_ARRIVALTIME', 'AGENTNAME_ID', 'ARRIVALDATE', 'ARRIVALTIME', 'BILLINGINFO', 'BOOKER', 'CA1', 'CA2', 'CA3', 'CANCEL',
+        'CHANNELCODE', 'CHILDREN', 'CHTEXT', 'COMPANYNAME_ID', 'COMPLIMENT', 'CREATED_DATE', 'CREATED_USER', 'CREATED_USERNAME', 'CREDITLIMIT', 'CRSRESNR',
+        'CURRENCY', 'DEPARTUREDATE', 'DEPARTURETIME', 'DETAIL_DATE', 'DETAIL_ID', 'EXPECTED_ARRIVALTIME', 'EXPECTED_DEPARTURETIME', 'FOREIGNNETRATECODEAMOUNT',
+        'FOREIGNRATECODEAMOUNT', 'FOREIGNRATEMANUAL', 'FREECHILD', 'GUARANTEECODE', 'GUESTNAME', 'HOUSE', 'MARKETCODE', 'NETRATECODEAMOUNT', 'NOOFADULTS',
+        'NOOFROOMS', 'ORIGINAL_DEPARTUREDATE', 'OTHERCA', 'PACKAGEAMOUNT', 'PACKAGEAMOUNT_INCLUDED', 'PACKAGEFOREIGNAMOUNT', 'PACKAGEFOREIGNAMOUNT_INCLUDED',
+        'PARTY_LONGDESC', 'POSDISCOUNT', 'PROFILE_ID', 'RATECODE', 'RATECODEAMOUNT', 'RATEMANUAL', 'RATEROOMTYPE', 'REMARKS', 'RESERVATIONSTATUS',
+        'RESERVATION_ID', 'ROOMNUMBER', 'ROOMTYPE', 'SALEDATE', 'SHARENUMBER', 'SOURCECODE', 'SOURCENAME', 'VIPCODE'];
+
     public static function hash(array $rec): string
     {
         $norm = function ($v) use (&$norm) {
@@ -338,8 +352,10 @@ class LiveSyncService
         };
         $rec = $norm($rec);
         if (isset($rec['raw']) && is_array($rec['raw'])) {
-            $raw = array_values($rec['raw']);
-            usort($raw, fn ($a, $b) => strcmp(json_encode($a), json_encode($b)));
+            // Satır başına bir kez kodlanır, sonra sıralanır (karşılaştırmada her seferinde json_encode yok)
+            $only = array_flip(self::HASH_COLUMNS);
+            $raw = array_map(fn ($row) => (string) json_encode(is_array($row) ? array_intersect_key($row, $only) : $row), array_values($rec['raw']));
+            sort($raw, SORT_STRING);
             $rec['raw'] = $raw;
         }
         if (isset($rec['keep']) && is_array($rec['keep'])) {
@@ -485,6 +501,30 @@ class LiveSyncService
         }
     }
 
+    /**
+     * Gece imzası: tarih, fiyat kodu, tutar. label: "3 gece · 13.500,00".
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array{sig: string, label: string}>
+     */
+    private function nightSignatures(array $ids): array
+    {
+        $out = [];
+        if (! $ids) {
+            return $out;
+        }
+        $rows = DB::table('pms_reservation_nights')->whereIn('reservation_id', $ids)->orderBy('stay_date')->get(['reservation_id', 'stay_date', 'rate_code_id', 'amount']);
+        foreach ($rows->groupBy('reservation_id') as $id => $nights) {
+            $out[(int) $id] = ['sig' => $nights->map(fn ($n) => substr((string) $n->stay_date, 0, 10).':'.$n->rate_code_id.':'.number_format((float) $n->amount, 2, '.', ''))->implode('|'),
+                'label' => $nights->count().' × '.number_format((float) $nights->sum('amount'), 2, ',', '.')];
+        }
+        foreach ($ids as $id) {
+            $out[(int) $id] ??= ['sig' => '', 'label' => '0'];
+        }
+
+        return $out;
+    }
+
     /** @param list<array<string, mixed>> $records */
     private function import(int $propertyId, PmsSourceAdapter $adapter, array $records, ?int $userId): void
     {
@@ -492,6 +532,7 @@ class LiveSyncService
         $fields = ['arrival_date', 'departure_date', 'room_id', 'rate_code_id', 'room_type_id', 'adults', 'status'];
         $before = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', $adapter->legacySystem())->whereIn('legacy_id', $ids)
             ->get(array_merge(['id', 'legacy_id'], $fields))->keyBy('legacy_id');
+        $nightsBefore = $this->nightSignatures($before->pluck('id')->all());
         try {
             $result = $adapter->import($propertyId, $records, $userId);
         } catch (Throwable $e) {
@@ -504,6 +545,7 @@ class LiveSyncService
         $after = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', $adapter->legacySystem())->whereIn('legacy_id', $ids)
             ->get(array_merge(['id', 'legacy_id'], $fields))->keyBy('legacy_id');
         $rooms = fn ($id) => $id ? DB::table('pms_rooms')->where('id', $id)->value('number') : null;
+        $nightsAfter = null;
         foreach ($after as $legacy => $a) {
             $b = $before[$legacy] ?? null;
             if (! $b) {
@@ -512,6 +554,14 @@ class LiveSyncService
                     'new_value' => $a->status, 'result' => 'applied', 'source' => SyncContext::source(), 'created_at' => now()]);
 
                 continue;
+            }
+            // SORU-14: gece fiyatı / gece sayısı değişikliği de uygulanan değişikliktir (tarih ve fiyat kodu aynı kalsa bile)
+            $nightsAfter ??= $this->nightSignatures($after->pluck('id')->all());
+            if (($nightsBefore[$a->id] ?? null) !== null && ($nightsBefore[$a->id]['sig'] ?? '') !== ($nightsAfter[$a->id]['sig'] ?? '')) {
+                $this->record(['property_id' => $propertyId, 'reservation_id' => $a->id, 'legacy_id' => $legacy, 'field' => 'nights',
+                    'old_value' => $nightsBefore[$a->id]['label'], 'new_value' => $nightsAfter[$a->id]['label'] ?? '', 'result' => 'applied',
+                    'source' => SyncContext::source(), 'created_at' => now()]);
+                $this->stats['applied']++;
             }
             foreach ($fields as $f) {
                 if ((string) $b->{$f} !== (string) $a->{$f}) {

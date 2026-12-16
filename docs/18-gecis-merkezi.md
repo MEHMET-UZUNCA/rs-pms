@@ -74,6 +74,10 @@ aktarılmaz; değiştiyse geceler fark ile yazılır (değişen gece güncelleni
 RS PMS'te rezervasyon elle değişince özet silinir, sonraki tur yeniden değerlendirir (elle alanlar yine korunur). Rezervasyonlar,
 elle değişiklik bayrakları ve oda numaraları tur başında toplu okunur. Ölçüm (2000 gelecek rezervasyon, 8022 gece, değişiklik yok):
 önce 83 s / 45.777 sorgu (testçinin makinesinde 28 s / 41k), sonra 0,3 s / 16 sorgu.
+Özete yalnız aktarımın okuduğu kolonlar girer (`LiveSyncService::HASH_COLUMNS`, SORU-14); Fidelio'nun türettiği ya da kullanılmayan
+kolonlar (CURRENT_DETAIL_ID, CURRENTROOM*, CALCULATEDSTATUS*, EXCHANGERATE, POSTAMOUNT, TOTAL_*, NETPOSTAMOUNT, varış istatistikleri)
+değişse de rezervasyon yeniden aktarılmaz. Gece fiyatı ya da gece sayısı değişikliği "uygulandı" sayılır ve değişiklik günlüğünde
+"Geceler (sayı × toplam)" satırı olarak görünür.
 
 - **Ne okunur:** içerideki misafirler; gelişi ya da çıkışı dünden N gün sonrasına kadar olan rezervasyonlar; son 30 dakikada değişenler.
   Fidelio'da tarih sınırları sabit `SYSDATE` ile yazılır, indeks kullanılsın diye.

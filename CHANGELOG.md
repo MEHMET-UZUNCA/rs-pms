@@ -22,6 +22,8 @@
   - **SORU-12:** anlaşmalı fiyatlara sıra (öneri sırası); Geçiş Merkezi'nde eski PMS CSV'sinden aktarım. (M.U)
   - **SORU-15:** rezervasyon ve profil kartı sekmeleri `Alt+1 …` (Chrome `Ctrl+1..8`'i ayırıyor). (M.U)
   - **SORU-16:** yeni yetki `profiles.negotiated_rates`, profil düzenleyebilen rollere varsayılan. (M.U)
+  - **SORU-14:** canlı eşitleme özeti yalnız aktarımın okuduğu Fidelio kolonlarından (türetilen kolonlar yeniden aktarım yapmaz; satır
+    başına bir kez kodlanır); gece fiyatı / sayısı değişikliği "uygulandı" sayılır ve değişiklik günlüğüne yazılır (docs/18). (M.U)
 - **Paket B — düzeltmeler (1):**
   - **HATA-76:** `/cashier/exchange` "buy" dışındaki yönü doğrulama hatasıyla reddeder (önceden sessizce alışa çeviriyordu). (M.U)
   - **HATA-77:** LIKE aramalarında `%` / `_` düz karakter (`App\Support\Like::prefix / contains`): rezervasyon kartı profil araması,
