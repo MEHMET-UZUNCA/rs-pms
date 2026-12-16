@@ -10,6 +10,10 @@
     Hesap toplu yapılır (aralık başına ~6 sorgu; 385 gün × 10 tip: 16 s → 0,27 s, sonuç birebir aynı). GET yalnız okur, eksik gün
     varsa hesaplar; "Yeniden hesapla" (Alt+R) düğmesi; gece kapanışı tüm pencereyi yeniden kurar. Dizin
     `pms_reservation_nights(room_type_id, stay_date)`. /musaitlik: 0,12 s. (M.U)
+  - **EKSIK-48:** Manager raporu 6 dönem × 4 sorgu yapıyordu (perf DB 5,9 s dizinsiz). Kapsayan dizin
+    `pms_postings(property_id, business_date, transaction_code_id, net_amount, amount, tax_amount, quantity)` + dönemler tek seferde
+    (gece ve gelir için günlük gruplu birer sorgu): 1,2 s, 4 sorgu; sonuç birebir aynı (4 tarihte karşılaştırıldı). Gece kapanışı
+    rapor paketi 6,2 s → 1,0 s. (M.U)
 - **HATA-52:** eşitlemede oda takasında (1118↔1117) son taşınan misafirin eski odasına `RE|CS0` gidiyor, içinde misafir olan odanın
   santral hattı kapanıyordu. Oda değişiminde eski odada başka içerideki misafir kaldıysa hat kapatılmaz (HATA-37'nin taşıma karşılığı). (M.U)
 - **SORU-11:** erken çıkış geri alınınca asıl çıkış tarihi (bugünden sonraysa) geri yüklenir; iptal edilen geceler eski fiyat ve

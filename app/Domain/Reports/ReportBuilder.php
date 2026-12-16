@@ -223,49 +223,65 @@ class ReportBuilder
                 'persons' => $rows->sum('persons'), 'revenue' => round($rows->sum('revenue'), 2), 'adr' => $sold ? round($rows->sum('revenue') / $sold, 2) : 0.0]);
     }
 
-    /** Yönetim raporu: gün, ay başından, yıl başından; geçen yılın aynı dönemiyle. Gelir folyo kayıtlarından (net), satılan oda gece satırlarından. */
+    /**
+     * Yönetim raporu: gün, ay başından, yıl başından; geçen yılın aynı dönemiyle. Gelir folyo kayıtlarından (net), satılan oda gece
+     * satırlarından. EKSIK-48: altı dönem tek seferde okunur (gece ve gelir için günlük gruplu birer sorgu, bu yıl + geçen yıl aralığı);
+     * dönem toplamları PHP'de. Gelir sorgusu pms_postings kapsayan dizininden karşılanır.
+     */
     private function manager(): array
     {
         $d = $this->f['from'];
-        $periods = ['day' => [$d, $d], 'mtd' => [$d->startOfMonth(), $d], 'ytd' => [$d->startOfYear(), $d]];
-        $stats = [];
-        foreach ($periods as $key => [$a, $b]) {
-            $stats[$key] = $this->periodStats($a, $b);
-            $stats[$key.'_ly'] = $this->periodStats($a->subYear(), $b->subYear());
+        $periods = [];
+        foreach (['day' => [$d, $d], 'mtd' => [$d->startOfMonth(), $d], 'ytd' => [$d->startOfYear(), $d]] as $key => [$a, $b]) {
+            $periods[$key] = [$a, $b];
+            $periods[$key.'_ly'] = [$a->subYear(), $b->subYear()];
         }
+        $ranges = [[$d->startOfYear()->toDateString(), $d->toDateString()], [$d->startOfYear()->subYear()->toDateString(), $d->subYear()->toDateString()]];
+        $inRanges = function ($q, string $column) use ($ranges) {
+            $q->where(fn ($w) => $w->whereBetween($column, $ranges[0])->orWhereBetween($column, $ranges[1]));
+        };
+        $day = fn ($v) => substr((string) $v, 0, 10);
+
+        $rooms = (int) DB::table('pms_rooms')->where('property_id', $this->property->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->count();
+        $outages = DB::table('pms_room_outages')->where('property_id', $this->property->id)->where('type', 'ooo')
+            ->where('date_from', '<=', $d->toDateString())->where('date_to', '>', $ranges[1][0])->get(['date_from', 'date_to']);
+        $nights = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->where('n.property_id', $this->property->id)->tap(fn ($q) => $inRanges($q, 'n.stay_date'))
+            ->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)->whereIn('r.status', self::SOLD)
+            ->groupBy('n.stay_date')->selectRaw('n.stay_date AS d, SUM('.self::PRIMARY.') AS c, SUM(n.adults + n.children) AS p')->get()
+            ->keyBy(fn ($r) => $day($r->d));
+        $revenue = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+            ->where('p.property_id', $this->property->id)->tap(fn ($q) => $inRanges($q, 'p.business_date'))->where('t.type', 'revenue')
+            ->groupBy('p.business_date')
+            ->selectRaw("p.business_date AS d, SUM(CASE WHEN t.revenue_bucket = 'room' THEN p.net_amount ELSE 0 END) AS room,
+                SUM(CASE WHEN t.revenue_bucket IN ('food', 'beverage', 'breakfast', 'lunch', 'dinner', 'minibar') THEN p.net_amount ELSE 0 END) AS fnb,
+                SUM(p.net_amount) AS total")->get()
+            ->keyBy(fn ($r) => $day($r->d));
+
+        $stats = [];
+        foreach ($periods as $key => [$from, $to]) {
+            [$f, $t] = [$from->toDateString(), $to->toDateString()];
+            $within = fn ($rows) => $rows->filter(fn ($r, $date) => $date >= $f && $date <= $t);
+            $sold = $within($nights);
+            $rev = $within($revenue);
+            // Arıza [başlangıç, bitiş): bitiş günü oda satılabilir (HATA-16)
+            $end = $to->addDay()->toDateString();
+            $ooo = (int) $outages->filter(fn ($o) => $day($o->date_from) <= $t && $day($o->date_to) > $f)
+                ->sum(fn ($o) => max(0, (int) CarbonImmutable::parse(max($day($o->date_from), $f))->diffInDays(CarbonImmutable::parse(min($day($o->date_to), $end)))));
+            $available = max(0, $rooms * ((int) $from->diffInDays($to) + 1) - $ooo);
+            $soldCount = (int) $sold->sum(fn ($r) => (int) $r->c);
+            $room = round((float) $rev->sum(fn ($r) => (float) $r->room), 2);
+            $total = round((float) $rev->sum(fn ($r) => (float) $r->total), 2);
+            $fnb = round((float) $rev->sum(fn ($r) => (float) $r->fnb), 2);
+            $stats[$key] = ['rooms_available' => $available, 'rooms_sold' => $soldCount, 'occupancy' => $available ? round($soldCount * 100 / $available, 1) : 0.0,
+                'persons' => (int) $sold->sum(fn ($r) => (int) $r->p), 'adr' => $soldCount ? round($room / $soldCount, 2) : 0.0, 'revpar' => $available ? round($room / $available, 2) : 0.0,
+                'room_revenue' => $room, 'fnb_revenue' => $fnb, 'other_revenue' => round($total - $room - $fnb, 2), 'total_revenue' => $total];
+        }
+        $order = ['day', 'day_ly', 'mtd', 'mtd_ly', 'ytd', 'ytd_ly'];
         $rows = collect(['rooms_available', 'rooms_sold', 'occupancy', 'persons', 'adr', 'revpar', 'room_revenue', 'fnb_revenue', 'other_revenue', 'total_revenue'])
-            ->map(fn ($m) => ['metric' => __('pms.reports.metric.'.$m)] + collect($stats)->map(fn ($s) => $s[$m])->all() + ['type' => in_array($m, ['occupancy'], true) ? 'pct' : (in_array($m, ['rooms_available', 'rooms_sold', 'persons'], true) ? 'int' : 'money')]);
+            ->map(fn ($m) => ['metric' => __('pms.reports.metric.'.$m)] + collect($order)->mapWithKeys(fn ($k) => [$k => $stats[$k][$m]])->all() + ['type' => in_array($m, ['occupancy'], true) ? 'pct' : (in_array($m, ['rooms_available', 'rooms_sold', 'persons'], true) ? 'int' : 'money')]);
 
         return ['columns' => [['metric', 'text'], ['day', 'row'], ['day_ly', 'row'], ['mtd', 'row'], ['mtd_ly', 'row'], ['ytd', 'row'], ['ytd_ly', 'row']], 'rows' => $rows->all(), 'totals' => null];
-    }
-
-    /** @return array<string, float|int> */
-    private function periodStats(CarbonImmutable $from, CarbonImmutable $to): array
-    {
-        $rooms = (int) DB::table('pms_rooms')->where('property_id', $this->property->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->count();
-        $days = $from->diffInDays($to) + 1;
-        // Arıza [başlangıç, bitiş): bitiş günü oda satılabilir (HATA-16)
-        $end = $to->addDay()->toDateString();
-        $ooo = (int) DB::table('pms_room_outages')->where('property_id', $this->property->id)->where('type', 'ooo')->where('date_from', '<=', $to->toDateString())
-            ->where('date_to', '>', $from->toDateString())->get(['date_from', 'date_to'])
-            ->sum(fn ($o) => max(0, (int) CarbonImmutable::parse(max(substr((string) $o->date_from, 0, 10), $from->toDateString()))->diffInDays(CarbonImmutable::parse(min(substr((string) $o->date_to, 0, 10), $end)))));
-        $sold = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('r.property_id', $this->property->id)
-            ->whereBetween('n.stay_date', [$from->toDateString(), $to->toDateString()])->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)
-            ->whereIn('r.status', self::SOLD)->selectRaw('SUM('.self::PRIMARY.') AS c, SUM(n.adults + n.children) AS p')->first();
-        $revenue = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('p.property_id', $this->property->id)
-            ->whereBetween('p.business_date', [$from->toDateString(), $to->toDateString()])->where('t.type', 'revenue')
-            ->selectRaw("SUM(CASE WHEN t.revenue_bucket = 'room' THEN p.net_amount ELSE 0 END) AS room,
-                SUM(CASE WHEN t.revenue_bucket IN ('food', 'beverage', 'breakfast', 'lunch', 'dinner', 'minibar') THEN p.net_amount ELSE 0 END) AS fnb,
-                SUM(p.net_amount) AS total")->first();
-        $available = max(0, $rooms * $days - $ooo);
-        $soldCount = (int) ($sold->c ?? 0);
-        $room = round((float) ($revenue->room ?? 0), 2);
-        $total = round((float) ($revenue->total ?? 0), 2);
-        $fnb = round((float) ($revenue->fnb ?? 0), 2);
-
-        return ['rooms_available' => $available, 'rooms_sold' => $soldCount, 'occupancy' => $available ? round($soldCount * 100 / $available, 1) : 0.0,
-            'persons' => (int) ($sold->p ?? 0), 'adr' => $soldCount ? round($room / $soldCount, 2) : 0.0, 'revpar' => $available ? round($room / $available, 2) : 0.0,
-            'room_revenue' => $room, 'fnb_revenue' => $fnb, 'other_revenue' => round($total - $room - $fnb, 2), 'total_revenue' => $total];
     }
 
     // ------------------------------------------------------------ Finans
