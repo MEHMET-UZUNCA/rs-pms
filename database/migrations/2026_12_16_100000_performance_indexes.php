@@ -35,10 +35,15 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (self::INDEXES as [$table, $name]) {
-            if (Schema::hasIndex($table, $name)) {
-                Schema::table($table, fn (Blueprint $t) => $t->dropIndex($name));
+        foreach (self::INDEXES as [$table, $name, $columns]) {
+            if (! Schema::hasIndex($table, $name)) {
+                continue;
             }
+            // MariaDB / MySQL yabancı anahtarın dizini olarak bunu kullanmış olabilir (kendi dizinini kaldırır): önce tek sütunlu dizin
+            if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) && ! Schema::hasIndex($table, [$columns[0]])) {
+                Schema::table($table, fn (Blueprint $t) => $t->index([$columns[0]]));
+            }
+            Schema::table($table, fn (Blueprint $t) => $t->dropIndex($name));
         }
     }
 };
