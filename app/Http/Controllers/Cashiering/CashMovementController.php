@@ -30,7 +30,7 @@ class CashMovementController extends Controller
             'profile_id' => ['nullable', Rule::exists('pms_profiles', 'id')->where('property_id', $p->id)],
         ], [], ['foreign_amount' => __('pms.cash.foreign_amount'), 'currency' => __('pms.cashier.currency')]);
         try {
-            $id = $this->cash->exchange($this->cashiers->shiftFor($p->id, $request->user()), $data['currency'], (float) $data['foreign_amount'], 'buy',
+            $id = $this->cash->exchange($this->cashiers->shiftFor($p->id, $request->user()), $data['currency'], (float) $data['foreign_amount'],
                 ['profile_id' => $data['profile_id'] ?? null], $request->user()->id);
         } catch (PostingException $e) {
             return back()->withInput()->with('error', $e->getMessage());

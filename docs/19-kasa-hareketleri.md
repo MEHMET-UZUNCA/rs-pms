@@ -14,7 +14,7 @@ Yetki `cashiering.exchange`.
 - Belge numarası `EX000001` biçimindedir. Makbuz (Alt+P) misafire imzalatılır.
 - Kasa kapanışında nakit kodunun (900) döviz satırı artar (900 | EUR +100), TL satırı azalır (900 | TRY −3.861).
   Dövizli nakit ödemelerle aynı satırdır; kasiyer her dövizi tek satırda sayar.
-- Misafire döviz satışı yapılmaz (Suite8 davranışı soruldu).
+- **Otel döviz satmaz, yalnız alır** (SORU-3, otel kararı): ekranda ve serviste yalnız alış yönü vardır; istekte `direction=sell` gönderilse de kayıt alıştır.
 
 ## 2. Kasa devri ve para çekme
 
