@@ -651,7 +651,7 @@ Kaya, Ayşe
             'time' => 'Saat', 'folio' => 'Folyo', 'description' => 'Açıklama', 'amount' => 'Tutar', 'foreign' => 'Döviz', 'source' => 'Kaynak', 'amount_fx' => 'Tutar',
             'amount_base' => 'TL karşılığı', 'base' => 'Matrah', 'reservations' => 'Rezervasyon', 'room_nights' => 'Oda gecesi',
         ],
-        'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'adr' => 'Ortalama oda fiyatı (net)',
+        'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
         'folio_types' => ['guest' => 'Misafir', 'passer_by' => 'Passer-by', 'house_account' => 'Otel hesabı', 'master' => 'Master', 'ar' => 'Cari', 'pseudo_room' => 'Sanal oda', 'event' => 'Etkinlik'],
     ],

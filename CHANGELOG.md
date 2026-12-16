@@ -30,6 +30,8 @@
   - **EKSIK-72:** açık bakiyeyle kesilen faturada "Ödenecek bakiye" satırı (toplam − ödenen; iade faturasında yok). (M.U)
   - **EKSIK-73:** kat hizmetleri / F&B için ikram teslim listesi (`/amenities`, tarih ve bölüm süzgeci, teslim / geri al); yeni yetki
     `reservations.amenity_deliver` (SUP, IT1, FOM, FOS, FOG, HKS, HKT, HKA — otelde ayrı F&B rolü yok, tanımlanınca verilir). (M.U)
+  - **SORU-5:** yönetici raporunda ADR ücretli odalardan (ücretsiz / otel kullanımı hariç), ayrıca "ADR ücretsiz / HU dahil" ve
+    "bunun ücretsiz / otel kullanımı" satırları; doluluk bu odaları dolu sayar (docs/10). (M.U)
 - **Paket B — düzeltmeler (1):**
   - **HATA-76:** `/cashier/exchange` "buy" dışındaki yönü doğrulama hatasıyla reddeder (önceden sessizce alışa çeviriyordu). (M.U)
   - **HATA-77:** LIKE aramalarında `%` / `_` düz karakter (`App\Support\Like::prefix / contains`): rezervasyon kartı profil araması,

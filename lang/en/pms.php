@@ -651,7 +651,7 @@ Müller, Anna
             'time' => 'Time', 'folio' => 'Folio', 'description' => 'Description', 'amount' => 'Amount', 'foreign' => 'Foreign', 'source' => 'Source', 'amount_fx' => 'Amount',
             'amount_base' => 'Base amount', 'base' => 'Taxable', 'reservations' => 'Reservations', 'room_nights' => 'Room nights',
         ],
-        'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'adr' => 'ADR (net)',
+        'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],
         'folio_types' => ['guest' => 'Guest', 'passer_by' => 'Passer-by', 'house_account' => 'House account', 'master' => 'Master', 'ar' => 'AR', 'pseudo_room' => 'Pseudo room', 'event' => 'Event'],
     ],

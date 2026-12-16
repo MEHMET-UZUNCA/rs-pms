@@ -260,10 +260,13 @@ class ReportBuilder
         $rooms = (int) DB::table('pms_rooms')->where('property_id', $this->property->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->count();
         $outages = DB::table('pms_room_outages')->where('property_id', $this->property->id)->where('type', 'ooo')
             ->where('date_from', '<=', $d->toDateString())->where('date_to', '>', $ranges[1][0])->get(['date_from', 'date_to']);
+        // SORU-5: ücretsiz (comp) / otel kullanımı (HU) odalar — gece işareti ya da fiyat kodunun Complimentary tipi; dolulukta sayılır, ADR'de değil
+        $compHu = "(n.is_complimentary = 1 OR n.is_house_use = 1 OR rc.complimentary_type IN ('comp', 'house_use'))";
         $nights = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
             ->where('n.property_id', $this->property->id)->tap(fn ($q) => $inRanges($q, 'n.stay_date'))
             ->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)->whereIn('r.status', self::SOLD)
-            ->groupBy('n.stay_date')->selectRaw('n.stay_date AS d, SUM('.self::PRIMARY.') AS c, SUM(n.adults + n.children) AS p')->get()
+            ->groupBy('n.stay_date')->selectRaw('n.stay_date AS d, SUM('.self::PRIMARY.') AS c, SUM(n.adults + n.children) AS p, SUM(CASE WHEN '.$compHu.' THEN '.self::PRIMARY.' ELSE 0 END) AS comp')->get()
             ->keyBy(fn ($r) => $day($r->d));
         $revenue = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
             ->where('p.property_id', $this->property->id)->tap(fn ($q) => $inRanges($q, 'p.business_date'))->where('t.type', 'revenue')
@@ -285,16 +288,18 @@ class ReportBuilder
                 ->sum(fn ($o) => max(0, (int) CarbonImmutable::parse(max($day($o->date_from), $f))->diffInDays(CarbonImmutable::parse(min($day($o->date_to), $end)))));
             $available = max(0, $rooms * ((int) $from->diffInDays($to) + 1) - $ooo);
             $soldCount = (int) $sold->sum(fn ($r) => (int) $r->c);
+            $paid = $soldCount - (int) $sold->sum(fn ($r) => (int) $r->comp);
             $room = round((float) $rev->sum(fn ($r) => (float) $r->room), 2);
             $total = round((float) $rev->sum(fn ($r) => (float) $r->total), 2);
             $fnb = round((float) $rev->sum(fn ($r) => (float) $r->fnb), 2);
             $stats[$key] = ['rooms_available' => $available, 'rooms_sold' => $soldCount, 'occupancy' => $available ? round($soldCount * 100 / $available, 1) : 0.0,
-                'persons' => (int) $sold->sum(fn ($r) => (int) $r->p), 'adr' => $soldCount ? round($room / $soldCount, 2) : 0.0, 'revpar' => $available ? round($room / $available, 2) : 0.0,
+                'comp_rooms' => $soldCount - $paid, 'persons' => (int) $sold->sum(fn ($r) => (int) $r->p),
+                'adr' => $paid > 0 ? round($room / $paid, 2) : 0.0, 'adr_incl_comp' => $soldCount ? round($room / $soldCount, 2) : 0.0, 'revpar' => $available ? round($room / $available, 2) : 0.0,
                 'room_revenue' => $room, 'fnb_revenue' => $fnb, 'other_revenue' => round($total - $room - $fnb, 2), 'total_revenue' => $total];
         }
         $order = ['day', 'day_ly', 'mtd', 'mtd_ly', 'ytd', 'ytd_ly'];
-        $rows = collect(['rooms_available', 'rooms_sold', 'occupancy', 'persons', 'adr', 'revpar', 'room_revenue', 'fnb_revenue', 'other_revenue', 'total_revenue'])
-            ->map(fn ($m) => ['metric' => __('pms.reports.metric.'.$m)] + collect($order)->mapWithKeys(fn ($k) => [$k => $stats[$k][$m]])->all() + ['type' => in_array($m, ['occupancy'], true) ? 'pct' : (in_array($m, ['rooms_available', 'rooms_sold', 'persons'], true) ? 'int' : 'money')]);
+        $rows = collect(['rooms_available', 'rooms_sold', 'comp_rooms', 'occupancy', 'persons', 'adr', 'adr_incl_comp', 'revpar', 'room_revenue', 'fnb_revenue', 'other_revenue', 'total_revenue'])
+            ->map(fn ($m) => ['metric' => __('pms.reports.metric.'.$m)] + collect($order)->mapWithKeys(fn ($k) => [$k => $stats[$k][$m]])->all() + ['type' => in_array($m, ['occupancy'], true) ? 'pct' : (in_array($m, ['rooms_available', 'rooms_sold', 'comp_rooms', 'persons'], true) ? 'int' : 'money')]);
 
         return ['columns' => [['metric', 'text'], ['day', 'row'], ['day_ly', 'row'], ['mtd', 'row'], ['mtd_ly', 'row'], ['ytd', 'row'], ['ytd_ly', 'row']], 'rows' => $rows->all(), 'totals' => null];
     }

@@ -73,6 +73,43 @@ class ReportTest extends DomainTestCase
         $this->assertSame($now, substr_count(explode('<tbody>', $html)[1] ?? '', '<tr>'));
     }
 
+    /** SORU-5: ADR ücretli odalardan; "ücretsiz / HU dahil" ayrı satır; doluluk comp / HU odaları sayar */
+    public function test_manager_adr_excludes_comp_and_house_use(): void
+    {
+        $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        $answers = NightAuditAnswers::class;
+        $answers::save($this->property, array_fill_keys(array_keys($answers::get($this->property)), 'continue'), null);
+        app(NightAuditService::class)->run($this->property, $this->user->id, array_fill_keys(array_keys($answers::get($this->property)), 'test'));
+        $property = \App\Domain\Core\Models\Property::findOrFail($this->property);
+        $day = \Carbon\CarbonImmutable::parse($bd);
+        $metric = function (string $m) use ($property, $day) {
+            $rows = app(\App\Domain\Reports\ReportBuilder::class)->run('manager', $property, ['from' => $day, 'to' => $day])['rows'];
+
+            return collect($rows)->firstWhere('metric', __('pms.reports.metric.'.$m))['day'];
+        };
+        $sold = (int) $metric('rooms_sold');
+        $room = (float) $metric('room_revenue');
+        $this->assertGreaterThan(1, $sold);
+        $this->assertGreaterThan(0, $room);
+        $occupancy = $metric('occupancy');
+
+        // Bir gece ücretsiz, bir gece fiyat kodu "house use" olan
+        $nights = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('n.stay_date', $bd)
+            ->whereNull('r.share_group_id')->where('n.status', '<>', 'cancelled')->whereIn('r.status', ['confirmed', 'in_house', 'checked_out'])->where('r.is_day_use', false)
+            ->orderBy('n.id')->limit(2)->get(['n.id', 'n.rate_code_id']);
+        DB::table('pms_reservation_nights')->where('id', $nights[0]->id)->update(['is_complimentary' => true]);
+        $hu = DB::table('pms_rate_codes')->insertGetId(['property_id' => $this->property, 'code' => 'HU5', 'name' => 'House use'] + collect((array) DB::table('pms_rate_codes')
+            ->where('id', $nights[1]->rate_code_id)->first())->except(['id', 'code', 'name', 'property_id', 'legacy_id', 'created_at', 'updated_at', 'complimentary_type'])->all()
+            + ['complimentary_type' => 'house_use']);
+        DB::table('pms_reservation_nights')->where('id', $nights[1]->id)->update(['rate_code_id' => $hu]);
+
+        $this->assertSame(2, (int) $metric('comp_rooms'));
+        $this->assertSame($sold, (int) $metric('rooms_sold'));
+        $this->assertSame($occupancy, $metric('occupancy'));
+        $this->assertEqualsWithDelta(round($room / ($sold - 2), 2), (float) $metric('adr'), 0.001);
+        $this->assertEqualsWithDelta(round($room / $sold, 2), (float) $metric('adr_incl_comp'), 0.001);
+    }
+
     public function test_reports_need_group_permission(): void
     {
         $agent = User::create(['username' => 'HK1', 'name' => 'HK', 'email' => 'hk@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
