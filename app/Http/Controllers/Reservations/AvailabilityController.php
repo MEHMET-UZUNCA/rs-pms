@@ -6,6 +6,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -25,7 +26,11 @@ class AvailabilityController extends Controller
         $start = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd;
         $span = in_array((int) $request->query('gun'), self::SPANS, true) ? (int) $request->query('gun') : 14;
         $end = $start->addDays($span - 1);
-        $availability->rebuild($p->id, $start, $end);
+        // EKSIK-47: GET yalnız okur. Müsaitlik her yazmada (rezervasyon, blok, arıza, oda) ve gece kapanışında güncellenir; aralıkta
+        // hiç hesaplanmamış gün varsa (ileri tarih, yeni kurulum) yalnız o zaman hesaplanır. Elle: "Yeniden hesapla" (Alt+R).
+        if (! $availability->complete($p->id, $start, $end)) {
+            $availability->rebuild($p->id, $start, $end);
+        }
 
         $types = DB::table('pms_room_types')->where('property_id', $p->id)->where('is_pseudo', false)->whereNull('deleted_at')->orderBy('sort')->get(['id', 'code', 'name']);
         $rows = DB::table('pms_inventory_daily')->where('property_id', $p->id)->whereBetween('date', [$start->toDateString(), $end->toDateString()])->get()
@@ -42,5 +47,17 @@ class AvailabilityController extends Controller
         }
 
         return view('reservations.availability', ['types' => $types, 'rows' => $rows, 'days' => $days, 'start' => $start, 'span' => $span, 'bd' => $bd]);
+    }
+
+    /** Gösterilen aralığı kaynak tablolardan yeniden hesaplar (EKSIK-47). */
+    public function rebuild(Request $request, AvailabilityService $availability): RedirectResponse
+    {
+        $p = app(Property::class);
+        $bd = $p->current_business_date->toImmutable();
+        $start = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd;
+        $span = in_array((int) $request->query('gun'), self::SPANS, true) ? (int) $request->query('gun') : 14;
+        $availability->rebuild($p->id, $start, $start->addDays($span - 1));
+
+        return redirect()->route('availability.index', ['bas' => $start->format('d.m.Y'), 'gun' => $span])->with('status', __('pms.avail.rebuilt'));
     }
 }

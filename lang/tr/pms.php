@@ -451,7 +451,7 @@ Kaya, Ayşe
         'routed' => ':count rezervasyonun oda ve pansiyon ücreti :folio ana hesabına yazılacak.', 'unrouted' => ':count rezervasyonun yönlendirmesi kaldırıldı.',
         'select_members' => 'En az bir rezervasyon seçin.',
     ],
-    'avail' => [
+    'avail' => ['rebuild' => 'Yeniden hesapla', 'rebuild_hint' => 'Gösterilen tarihlerin müsaitliğini rezervasyon, blok ve arızalı odalardan yeniden hesaplar.', 'rebuilt' => 'Müsaitlik yeniden hesaplandı.', 
         'title' => 'Müsaitlik', 'subtitle' => 'Oda tipine ve güne göre satılabilir oda',
         'rows' => ['avail' => 'Müsait', 'sold' => 'Satılan', 'tentative' => 'Opsiyon', 'blocks' => 'Blokta kalan', 'ooo' => 'Arızalı', 'occupancy' => 'Doluluk %'],
         'cell' => ':physical oda − :ooo arızalı − :sold satılan − :blocks blokta (opsiyon :tentative)',

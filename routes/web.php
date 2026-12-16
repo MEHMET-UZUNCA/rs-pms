@@ -202,6 +202,7 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::get('/overbooking', [OverbookingController::class, 'index'])->middleware('permission:reservations.view')->name('overbooking.index');
     Route::post('/overbooking', [OverbookingController::class, 'save'])->middleware('permission:reservations.overbooking')->name('overbooking.save');
     Route::get('/musaitlik', [AvailabilityController::class, 'index'])->middleware('permission:reservations.view')->name('availability.index');
+    Route::post('/musaitlik/yeniden-hesapla', [AvailabilityController::class, 'rebuild'])->middleware('permission:reservations.view')->name('availability.rebuild');
 
     // Reservation → Block / Group Reservation
     Route::middleware('permission:reservations.view')->prefix('bloklar')->name('blocks.')->group(function () {

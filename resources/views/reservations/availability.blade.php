@@ -55,7 +55,9 @@
     </div>
     <div class="flex items-center gap-3 px-3 py-1.5 border-t border-line text-[12px]">
         <span class="text-muted">{{ __('pms.avail.hint') }}</span>
-        <a href="{{ route('turnaways.index', ['gelis' => $start->format('d.m.Y')]) }}" class="btn ml-auto" data-hotkey="alt+w" data-turnaway-link>{{ __('pms.turnaway.title') }} <span class="kbd">Alt+W</span></a>
+        <form method="POST" action="{{ route('availability.rebuild', ['bas' => $start->format('d.m.Y'), 'gun' => $span]) }}" class="ml-auto" title="{{ __('pms.avail.rebuild_hint') }}">@csrf
+            <button type="submit" class="btn" data-hotkey="alt+r" data-avail-rebuild>{{ __('pms.avail.rebuild') }} <span class="kbd">Alt+R</span></button></form>
+        <a href="{{ route('turnaways.index', ['gelis' => $start->format('d.m.Y')]) }}" class="btn" data-hotkey="alt+w" data-turnaway-link>{{ __('pms.turnaway.title') }} <span class="kbd">Alt+W</span></a>
         <a href="{{ route('home') }}" class="btn" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a>
     </div>
 </div>

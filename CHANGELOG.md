@@ -6,6 +6,10 @@
   - **HATA-50:** canlı eşitleme değişmeyen gelecek rezervasyonları her turda yeniden yazıyordu (2000 rez.: 83 s, 45.777 sorgu,
     8 bin gece sil-ekle). Kaynak özeti (`legacy_hash`) aynıysa atlanır; geceler fark ile yazılır; tur verisi toplu okunur.
     Sonra: 0,3 s, 16 sorgu. Elle değişiklik özeti siler. (M.U)
+  - **EKSIK-47:** müsaitlik ekranı açılışta her gün × oda tipi için 6 sorgu ile yeniden hesaplıyordu (6,9 s, 1349 sorgu).
+    Hesap toplu yapılır (aralık başına ~6 sorgu; 385 gün × 10 tip: 16 s → 0,27 s, sonuç birebir aynı). GET yalnız okur, eksik gün
+    varsa hesaplar; "Yeniden hesapla" (Alt+R) düğmesi; gece kapanışı tüm pencereyi yeniden kurar. Dizin
+    `pms_reservation_nights(room_type_id, stay_date)`. /musaitlik: 0,12 s. (M.U)
 - **HATA-52:** eşitlemede oda takasında (1118↔1117) son taşınan misafirin eski odasına `RE|CS0` gidiyor, içinde misafir olan odanın
   santral hattı kapanıyordu. Oda değişiminde eski odada başka içerideki misafir kaldıysa hat kapatılmaz (HATA-37'nin taşıma karşılığı). (M.U)
 - **SORU-11:** erken çıkış geri alınınca asıl çıkış tarihi (bugünden sonraysa) geri yüklenir; iptal edilen geceler eski fiyat ve

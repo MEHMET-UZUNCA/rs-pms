@@ -451,7 +451,7 @@ Müller, Anna
         'routed' => 'Room and board charges of :count reservations go to master account :folio.', 'unrouted' => 'Routing removed from :count reservations.',
         'select_members' => 'Select at least one reservation.',
     ],
-    'avail' => [
+    'avail' => ['rebuild' => 'Recalculate', 'rebuild_hint' => 'Recalculate availability for the shown dates from reservations, blocks and out-of-order rooms.', 'rebuilt' => 'Availability recalculated.', 
         'title' => 'Availability', 'subtitle' => 'Sellable rooms by room type and day',
         'rows' => ['avail' => 'Available', 'sold' => 'Sold', 'tentative' => 'Tentative', 'blocks' => 'Remaining in blocks', 'ooo' => 'Out of order', 'occupancy' => 'Occupancy %'],
         'cell' => ':physical rooms − :ooo OOO − :sold sold − :blocks in blocks (tentative :tentative)',

@@ -378,7 +378,8 @@ class NightAuditService
         }
         // Fidelio "Availability forecast calculation (days)": müsaitlik penceresi her gün bir gün ileri kayar
         $horizon = CarbonImmutable::parse($next)->addDays(max(1, (int) GlobalSettings::value($property->id, 'night_audit', 'availability_forecast_days')));
-        $this->availability->rebuild($property->id, $horizon->subDay(), $horizon);
+        // EKSIK-47: müsaitlik ekranı GET'te hesaplamaz; tüm pencere her gece yeniden kurulur (toplu hesap, birkaç sorgu)
+        $this->availability->rebuild($property->id, CarbonImmutable::parse($next), $horizon);
 
         // Opsiyon tarihi geçen / bırakma gününe gelen blok odaları genel müsaitliğe döner
         return ['new_business_date' => $next, 'occupied_rooms_status' => $occupied] + app(BlockService::class)->releaseDue($property->id, $next);

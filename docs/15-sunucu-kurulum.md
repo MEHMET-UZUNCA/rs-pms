@@ -190,6 +190,12 @@ sudo supervisorctl restart rs-pms-simphony rs-pms-queue && php artisan up
 
 Gece kapanışı sırasında ya da Simphony yoğunken (yemek saatleri) güncelleme yapılmaz.
 
+**Büyük dizin ekleyen göçler.** `2026_12_16_100000_performance_indexes` iki dizin ekler (müsaitlik: `pms_reservation_nights`
+oda tipi + gün; Manager raporu / gece kapanışı: `pms_postings` kapsayan dizin). MariaDB'de çevrimiçi eklenir
+(`ALGORITHM=INPLACE, LOCK=NONE`): tablolar okunur ve yazılır durumda kalır, kilit beklenmez. Ölçüm: 1 milyon folyo kaydı ve
+240 bin gece satırında toplam ~12 sn. Daha büyük veride süre kayıt sayısıyla doğrusal artar (10 milyon kayıtta birkaç dakika);
+yine de gece kapanışı dışında ve sakin saatte çalıştırın. Dizin ekleme sırasında diskte tablo boyutu kadar geçici alan gerekir.
+
 ## 15.7a Oturum ve giriş güvenliği
 
 - Açık oturum her istekte denetlenir: kullanıcı pasif yapılır, kilitlenir, hiçbir tesise yetkisi kalmaz ya da şifresi (kendisi ya da

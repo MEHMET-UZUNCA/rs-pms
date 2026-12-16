@@ -42,4 +42,30 @@ class AvailabilityScreenTest extends DomainTestCase
         $this->actingAs($this->user)->get('/musaitlik?gun=7&bas=%2B7')->assertOk()->assertSee('<br>08.12', false)->assertDontSee('<br>15.12', false);
         $this->actingAs($this->user)->get('/')->assertSee(route('availability.index'), false);
     }
+
+    /** EKSIK-47: GET hesaplanmış günleri yeniden hesaplamaz (yalnız okur); eksik gün hesaplanır; "Yeniden hesapla" düğmesi kaynağa uydurur. */
+    public function test_get_reads_inventory_and_rebuild_button_recalculates(): void
+    {
+        $this->actingAs($this->user)->get('/musaitlik')->assertOk()->assertSee(route('availability.rebuild', ['bas' => '01.12.2026', 'gun' => 14]));
+        $ymf = (int) DB::table('pms_room_types')->where('property_id', $this->property)->where('code', 'YMF')->value('id');
+        $cell = fn () => (int) DB::table('pms_inventory_daily')->where('room_type_id', $ymf)->where('date', '2026-12-05')->value('available');
+        $real = $cell();
+        DB::table('pms_inventory_daily')->where('room_type_id', $ymf)->where('date', '2026-12-05')->update(['available' => 99]);   // bayat tablo
+
+        $queries = 0;
+        DB::listen(function () use (&$queries) { $queries++; });
+        $this->actingAs($this->user)->get('/musaitlik')->assertOk();
+        $this->assertSame(99, $cell(), 'GET yeniden hesaplamamalı');
+        $this->assertLessThan(200, $queries);
+
+        $this->actingAs($this->user)->post(route('availability.rebuild', ['bas' => '01.12.2026', 'gun' => 14]))
+            ->assertRedirect(route('availability.index', ['bas' => '01.12.2026', 'gun' => 14]))->assertSessionHas('status', __('pms.avail.rebuilt'));
+        $this->assertSame($real, $cell());
+
+        // Hiç hesaplanmamış ileri tarih: açılışta hesaplanır
+        DB::table('pms_inventory_daily')->where('date', '>=', '2027-03-01')->delete();
+        $this->actingAs($this->user)->get('/musaitlik?bas=01.03.2027&gun=7')->assertOk();
+        $types = DB::table('pms_room_types')->where('property_id', $this->property)->where('is_pseudo', false)->whereNull('deleted_at')->count();
+        $this->assertSame($types * 7, DB::table('pms_inventory_daily')->whereBetween('date', ['2027-03-01', '2027-03-07'])->count());
+    }
 }

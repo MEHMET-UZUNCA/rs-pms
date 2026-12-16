@@ -17,59 +17,103 @@ class AvailabilityService
 
     private const TENTATIVE = ['tentative', 'inquiry'];
 
+    /**
+     * Aralığı toplu hesaplar (EKSIK-47): her kaynak tablo için tek gruplu sorgu, sonra tek upsert. Eskiden gün × oda tipi başına
+     * altı sorgu yapılıyordu (14 gün × 10 tip = 840 sorgu).
+     */
     public function rebuild(int $propertyId, CarbonInterface $from, CarbonInterface $to, ?int $roomTypeId = null): void
     {
         $roomTypes = DB::table('pms_room_types')->where('property_id', $propertyId)->where('is_pseudo', false)->whereNull('deleted_at')
-            ->when($roomTypeId, fn ($q) => $q->where('id', $roomTypeId))->pluck('id');
+            ->when($roomTypeId, fn ($q) => $q->where('id', $roomTypeId))->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $from = CarbonImmutable::parse($from)->startOfDay();
+        $to = CarbonImmutable::parse($to)->startOfDay();
+        if (! $roomTypes || $to->lt($from)) {
+            return;
+        }
+        [$f, $t] = [$from->toDateString(), $to->toDateString()];
+        $day = fn ($d) => substr((string) $d, 0, 10);
 
-        DB::transaction(function () use ($propertyId, $from, $to, $roomTypes) {
-            for ($day = CarbonImmutable::parse($from); $day->lte($to); $day = $day->addDay()) {
-                foreach ($roomTypes as $typeId) {
-                    $this->upsertDay($propertyId, (int) $typeId, $day->toDateString());
+        $physical = DB::table('pms_rooms')->whereIn('room_type_id', $roomTypes)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')
+            ->groupBy('room_type_id')->selectRaw('room_type_id, COUNT(*) AS c')->pluck('c', 'room_type_id')->all();
+
+        $outages = DB::table('pms_room_outages as o')->join('pms_rooms as r', 'r.id', '=', 'o.room_id')
+            ->whereIn('r.room_type_id', $roomTypes)->whereNull('o.released_at')->where('o.date_from', '<=', $t)->where('o.date_to', '>', $f)
+            ->get(['r.room_type_id', 'o.type', 'o.date_from', 'o.date_to']);
+
+        // Satış: kesin (düşen tip, kesin durum), opsiyon = düşen tipte opsiyon durumu + düşmeyen tipte her açık durum. Paylaşımlı oda tek oda.
+        $sold = [];
+        $definite = "'".implode("','", self::DEFINITE)."'";
+        $tentative = "'".implode("','", self::TENTATIVE)."'";
+        DB::table('pms_reservation_nights as n')
+            ->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->join('pms_reservation_types as t', 't.id', '=', 'r.reservation_type_id')
+            ->whereIn('n.room_type_id', $roomTypes)->whereBetween('n.stay_date', [$f, $t])
+            ->whereIn('r.status', array_merge(self::DEFINITE, self::TENTATIVE))
+            ->groupBy('n.room_type_id', 'n.stay_date', 'g')
+            ->selectRaw("n.room_type_id, n.stay_date, CASE WHEN t.deducts_inventory = 0 THEN 'tn' WHEN r.status IN ($definite) THEN 'def' WHEN r.status IN ($tentative) THEN 'td' END AS g,
+                COUNT(DISTINCT CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END) AS c")
+            ->get()->each(function ($row) use (&$sold, $day) {
+                $sold[(int) $row->room_type_id][$day($row->stay_date)][$row->g] = (int) $row->c;
+            });
+
+        $blocks = [];
+        DB::table('pms_block_inventory as bi')->join('pms_blocks as b', 'b.id', '=', 'bi.block_id')
+            ->whereIn('bi.room_type_id', $roomTypes)->whereBetween('bi.date', [$f, $t])->whereNull('b.deleted_at')->where('b.status', '<>', 'cancelled')
+            ->groupBy('bi.room_type_id', 'bi.date')
+            ->selectRaw("bi.room_type_id, bi.date,
+                SUM(CASE WHEN b.status = 'definite' AND b.deducts_inventory = 1 THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS def,
+                SUM(CASE WHEN b.status <> 'definite' OR b.deducts_inventory = 0 THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS tent")
+            ->get()->each(function ($row) use (&$blocks, $day) {
+                $blocks[(int) $row->room_type_id][$day($row->date)] = [max(0, (int) $row->def), max(0, (int) $row->tent)];
+            });
+
+        $overbooking = [];
+        DB::table('pms_overbooking_limits')->where('property_id', $propertyId)->whereIn('room_type_id', $roomTypes)->whereBetween('date', [$f, $t])
+            ->get(['room_type_id', 'date', 'limit'])->each(function ($row) use (&$overbooking, $day) {
+                $overbooking[(int) $row->room_type_id][$day($row->date)] = (int) $row->limit;
+            });
+
+        $rows = [];
+        $now = now();
+        for ($d = $from; $d->lte($to); $d = $d->addDay()) {
+            $date = $d->toDateString();
+            foreach ($roomTypes as $typeId) {
+                $ooo = $oos = 0;
+                foreach ($outages as $o) {
+                    if ((int) $o->room_type_id === $typeId && $day($o->date_from) <= $date && $day($o->date_to) > $date) {
+                        $o->type === 'ooo' ? $ooo++ : ($o->type === 'oos' ? $oos++ : null);
+                    }
                 }
+                $s = $sold[$typeId][$date] ?? [];
+                [$blockDefinite, $blockTentative] = $blocks[$typeId][$date] ?? [0, 0];
+                $soldDefinite = $s['def'] ?? 0;
+                $count = (int) ($physical[$typeId] ?? 0);
+                $rows[] = ['property_id' => $propertyId, 'room_type_id' => $typeId, 'date' => $date,
+                    'physical_rooms' => $count, 'out_of_order' => $ooo, 'out_of_service' => $oos,
+                    'sold_definite' => $soldDefinite, 'sold_tentative' => ($s['td'] ?? 0) + ($s['tn'] ?? 0),
+                    'block_remaining_definite' => $blockDefinite, 'block_remaining_tentative' => $blockTentative,
+                    'overbooking_limit' => $overbooking[$typeId][$date] ?? 0,
+                    'available' => $count - $ooo - $soldDefinite - $blockDefinite, 'updated_at' => $now];
+            }
+        }
+        DB::transaction(function () use ($rows) {
+            foreach (array_chunk($rows, 500) as $chunk) {
+                DB::table('pms_inventory_daily')->upsert($chunk, ['property_id', 'room_type_id', 'date'],
+                    ['physical_rooms', 'out_of_order', 'out_of_service', 'sold_definite', 'sold_tentative', 'block_remaining_definite',
+                        'block_remaining_tentative', 'overbooking_limit', 'available', 'updated_at']);
             }
         });
     }
 
-    private function upsertDay(int $propertyId, int $typeId, string $date): void
+    /** Aralıkta her oda tipi × gün için satır var mı (EKSIK-47: GET yalnız okur; eksik gün varsa yalnız o aralık hesaplanır). */
+    public function complete(int $propertyId, CarbonInterface $from, CarbonInterface $to): bool
     {
-        $physical = DB::table('pms_rooms')->where('room_type_id', $typeId)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->count();
+        $types = DB::table('pms_room_types')->where('property_id', $propertyId)->where('is_pseudo', false)->whereNull('deleted_at')->count();
+        $days = (int) CarbonImmutable::parse($from)->startOfDay()->diffInDays(CarbonImmutable::parse($to)->startOfDay()) + 1;
+        $have = DB::table('pms_inventory_daily as i')->join('pms_room_types as t', 't.id', '=', 'i.room_type_id')
+            ->where('i.property_id', $propertyId)->where('t.is_pseudo', false)->whereNull('t.deleted_at')
+            ->whereBetween('i.date', [CarbonImmutable::parse($from)->toDateString(), CarbonImmutable::parse($to)->toDateString()])->count();
 
-        $outages = DB::table('pms_room_outages as o')->join('pms_rooms as r', 'r.id', '=', 'o.room_id')
-            ->where('r.room_type_id', $typeId)->whereNull('o.released_at')
-            ->where('o.date_from', '<=', $date)->where('o.date_to', '>', $date)
-            ->selectRaw("SUM(CASE WHEN o.type = 'ooo' THEN 1 ELSE 0 END) AS ooo, SUM(CASE WHEN o.type = 'oos' THEN 1 ELSE 0 END) AS oos")->first();
-
-        $sold = fn (array $statuses, bool $deducts) => DB::table('pms_reservation_nights as n')
-            ->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
-            ->join('pms_reservation_types as t', 't.id', '=', 'r.reservation_type_id')
-            ->where('n.room_type_id', $typeId)->where('n.stay_date', $date)
-            ->whereIn('r.status', $statuses)->where('t.deducts_inventory', $deducts)
-            ->selectRaw('COUNT(DISTINCT CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END) AS c')->value('c');   // paylaşımlı oda tek oda
-        $soldDefinite = (int) $sold(self::DEFINITE, true);
-        $soldTentative = (int) $sold(self::TENTATIVE, true) + (int) $sold(array_merge(self::DEFINITE, self::TENTATIVE), false);
-
-        $blocks = DB::table('pms_block_inventory as bi')->join('pms_blocks as b', 'b.id', '=', 'bi.block_id')
-            ->where('bi.room_type_id', $typeId)->where('bi.date', $date)->whereNull('b.deleted_at')->where('b.status', '<>', 'cancelled')
-            ->selectRaw("SUM(CASE WHEN b.status = 'definite' AND b.deducts_inventory = 1 THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS def,
-                         SUM(CASE WHEN b.status <> 'definite' OR b.deducts_inventory = 0 THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS tent")
-            ->first();
-        $blockDefinite = max(0, (int) ($blocks->def ?? 0));
-        $blockTentative = max(0, (int) ($blocks->tent ?? 0));
-
-        $overbooking = (int) (DB::table('pms_overbooking_limits')->where('property_id', $propertyId)->where('room_type_id', $typeId)->where('date', $date)->value('limit') ?? 0);
-        $ooo = (int) ($outages->ooo ?? 0);
-
-        DB::table('pms_inventory_daily')->updateOrInsert(
-            ['property_id' => $propertyId, 'room_type_id' => $typeId, 'date' => $date],
-            [
-                'physical_rooms' => $physical, 'out_of_order' => $ooo, 'out_of_service' => (int) ($outages->oos ?? 0),
-                'sold_definite' => $soldDefinite, 'sold_tentative' => $soldTentative,
-                'block_remaining_definite' => $blockDefinite, 'block_remaining_tentative' => $blockTentative,
-                'overbooking_limit' => $overbooking,
-                'available' => $physical - $ooo - $soldDefinite - $blockDefinite,
-                'updated_at' => now(),
-            ]
-        );
+        return $have >= $types * $days;
     }
 }
