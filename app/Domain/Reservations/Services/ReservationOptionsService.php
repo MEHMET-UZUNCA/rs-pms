@@ -194,33 +194,47 @@ class ReservationOptionsService
     /**
      * Gece kapanışı: kapanan güne kadar (dahil) hizmet günü gelmiş, yazılmamış ücretli ikram ve transferler (içerideki misafir).
      *
-     * @return array{amenities_posted: int, transports_posted: int}
+     * Yazılamayan satır (geçersiz kod, kapalı folyo …) gece kapanışını durdurmaz (HATA-56): atlanır, "services_skipped" listesinde
+     * oda / hizmet / neden ile raporlanır ve sonraki kapanış yeniden dener.
+     *
+     * @return array{amenities_posted: int, transports_posted: int, services_skipped?: list<string>}
      */
     public function postServicesForDate(int $propertyId, string $bd, ?int $userId): array
     {
+        $skipped = [];
+        $attempt = function (callable $post, int $reservationId, string $label) use (&$skipped): bool {
+            try {
+                return DB::transaction(fn () => $post()) !== null;   // savepoint: yarım kayıt kalmaz
+            } catch (ReservationException|PostingException $e) {
+                $room = DB::table('pms_reservations as r')->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->where('r.id', $reservationId)->value('rm.number');
+                $skipped[] = trim(($room ? $room.' · ' : '').$label.': '.$e->getMessage());
+
+                return false;
+            }
+        };
         $amenities = 0;
         $rows = DB::table('pms_reservation_amenities as x')->join('pms_reservations as r', 'r.id', '=', 'x.reservation_id')->join('pms_amenities as a', 'a.id', '=', 'x.amenity_id')
             ->where('r.property_id', $propertyId)->where('r.status', 'in_house')->where('x.status', '<>', 'cancelled')
             ->whereNotNull('a.transaction_code_id')->where('a.price', '>', 0)->where('x.deliver_date', '<=', $bd)
-            ->get(['x.id', 'x.cycle', 'x.deliver_date']);
+            ->get(['x.id', 'x.cycle', 'x.deliver_date', 'x.reservation_id', 'a.name']);
         foreach ($rows as $row) {
             $first = substr((string) $row->deliver_date, 0, 10);
             $date = $row->cycle === 'daily' ? $bd : $first;   // her gün: kapanan günün kaydı; bir kez: teslim günü (kaçırıldıysa geriye dönük)
-            $amenities += $this->postAmenity((int) $row->id, $date, $userId) !== null ? 1 : 0;
+            $amenities += $attempt(fn () => $this->postAmenity((int) $row->id, $date, $userId), (int) $row->reservation_id, (string) $row->name) ? 1 : 0;
         }
         $transports = 0;
         $rows = DB::table('pms_reservation_transports as x')->join('pms_reservations as r', 'r.id', '=', 'x.reservation_id')->join('pms_transport_types as t', 't.id', '=', 'x.transport_type_id')
             ->where('r.property_id', $propertyId)->where('r.status', 'in_house')->where('x.status', '<>', 'cancelled')->whereNull('x.posting_id')
             ->whereNotNull('t.transaction_code_id')->where('t.price', '>', 0)
-            ->get(['x.id', 'x.pickup_at', 'x.direction', 'r.arrival_date', 'r.departure_date']);
+            ->get(['x.id', 'x.pickup_at', 'x.direction', 'r.arrival_date', 'r.departure_date', 'x.reservation_id', 't.name']);
         foreach ($rows as $row) {
             $day = $row->pickup_at ? substr((string) $row->pickup_at, 0, 10) : substr((string) ($row->direction === 'arrival' ? $row->arrival_date : $row->departure_date), 0, 10);
             if ($day <= $bd) {
-                $transports += $this->postTransport((int) $row->id, $userId) !== null ? 1 : 0;
+                $transports += $attempt(fn () => $this->postTransport((int) $row->id, $userId), (int) $row->reservation_id, (string) $row->name) ? 1 : 0;
             }
         }
 
-        return ['amenities_posted' => $amenities, 'transports_posted' => $transports];
+        return ['amenities_posted' => $amenities, 'transports_posted' => $transports] + ($skipped ? ['services_skipped' => $skipped] : []);
     }
 
     /** Rezervasyonun 1. penceresine (yönlendirme kurallarıyla) harcama; folyo açık değilse null. */
@@ -234,10 +248,17 @@ class ReservationOptionsService
         if (! $folio) {
             return null;
         }
-        $code = TransactionCode::query()->findOrFail($codeId);
-
-        return (int) app(PostingService::class)->charge($folio, $code, $amount / max(1, $quantity), $quantity, $text,
-            ['posted_by' => $userId, 'idempotency_key' => 'svc:'.$key])->id;
+        // HATA-56: yalnız etkin gelir kodu (eski tanımlarda ödeme / depozito kodu kalmış olabilir) — anlaşılır hata, 500 değil
+        $code = TransactionCode::query()->withTrashed()->find($codeId);
+        if (! $code || $code->trashed() || ! $code->is_active || $code->type !== 'revenue') {
+            throw new ReservationException(__('pms.opt.err_service_code', ['code' => $code->code ?? '#'.$codeId]));
+        }
+        try {
+            return (int) app(PostingService::class)->charge($folio, $code, $amount / max(1, $quantity), $quantity, $text,
+                ['posted_by' => $userId, 'idempotency_key' => 'svc:'.$key])->id;
+        } catch (PostingException $e) {
+            throw new ReservationException($e->getMessage());
+        }
     }
 
     /**

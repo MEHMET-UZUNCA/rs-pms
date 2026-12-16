@@ -176,4 +176,49 @@ class SecurityDepositCashierTest extends DomainTestCase
             ->assertSessionHasNoErrors();
         $this->assertSame([350.5, $this->revenue()], [(float) DB::table('pms_transport_types')->where('code', 'T11B')->value('price'), (int) DB::table('pms_transport_types')->where('code', 'T11B')->value('transaction_code_id')]);
     }
+
+    /** HATA-56: ikram / transfer tipine yalnız etkin gelir kodu; eski tanımdaki ödeme kodu 500 vermez, gece kapanışını durdurmaz */
+    public function test_service_types_take_only_active_revenue_codes_and_bad_lines_are_skipped(): void
+    {
+        $admin = User::create(['username' => 'ADM', 'name' => 'ADM', 'email' => 'adm@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
+        $payment = (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'payment')->orderBy('id')->value('id');
+        $paymentCode = DB::table('pms_transaction_codes')->where('id', $payment)->value('code');
+        $as = $this->actingAs($admin);
+        $as->post('/settings/codes/amenities', ['code' => 'H56A', 'name' => 'Ödeme', 'department' => 'fnb', 'transaction_code_id' => $payment, 'price' => '10', 'is_active' => 1])
+            ->assertSessionHasErrors('transaction_code_id');
+        $as->post('/settings/codes/transport_types', ['code' => 'H56T', 'name' => 'Ödeme', 'transaction_code_id' => $payment, 'price' => '10', 'is_active' => 1])
+            ->assertSessionHasErrors('transaction_code_id');
+        $inactive = (int) DB::table('pms_transaction_codes')->insertGetId(['property_id' => $this->property, 'group_id' => DB::table('pms_transaction_codes')->where('id', $this->revenue())->value('group_id'),
+            'code' => 'H56X', 'name' => 'Pasif gelir', 'type' => 'revenue', 'is_active' => false]);
+        $as->post('/settings/codes/transport_types', ['code' => 'H56T', 'name' => 'Pasif', 'transaction_code_id' => $inactive, 'price' => '10', 'is_active' => 1])
+            ->assertSessionHasErrors('transaction_code_id');
+        $as->get('/settings/codes/amenities')->assertOk()->assertDontSee('value="'.$payment.'"', false)->assertDontSee('H56X Pasif gelir');
+        $this->assertSame(0, DB::table('pms_amenities')->where('code', 'H56A')->count() + DB::table('pms_transport_types')->where('code', 'H56T')->count());
+
+        // Eski veri: ödeme koduyla tanımlı ücretli ikram ve transfer — teslim 500 değil, anlaşılır hata
+        $fo = $this->actingAs($this->fom);
+        $bad = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'H56B', 'name' => 'Bozuk ikram', 'transaction_code_id' => $payment, 'price' => 100]);
+        $good = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'H56G', 'name' => 'Şampanya', 'transaction_code_id' => $this->revenue(), 'price' => 300]);
+        $car = (int) DB::table('pms_transport_types')->insertGetId(['property_id' => $this->property, 'code' => 'H56C', 'name' => 'Bozuk araç', 'transaction_code_id' => $payment, 'price' => 900]);
+        $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        $day = \Illuminate\Support\Carbon::parse($bd)->format('d.m.Y');
+        $fo->post($this->url('amenity'), ['amenity_id' => $bad, 'deliver_date' => $day, 'cycle' => 'once', 'quantity' => 1])->assertSessionHas('status');
+        $fo->post($this->url('amenity'), ['amenity_id' => $good, 'deliver_date' => $day, 'cycle' => 'once', 'quantity' => 1])->assertSessionHas('status');
+        $fo->post($this->url('transport'), ['direction' => 'arrival', 'transport_type_id' => $car, 'persons' => 1])->assertSessionHas('status');
+        $b = DB::table('pms_reservation_amenities')->where('amenity_id', $bad)->value('id');
+        $fo->post($this->url('amenity', $b), ['status' => 'delivered'])->assertSessionHas('error', __('pms.opt.err_service_code', ['code' => $paymentCode]));
+        $this->assertSame('pending', DB::table('pms_reservation_amenities')->where('id', $b)->value('status'));
+        $t = DB::table('pms_reservation_transports')->value('id');
+        $fo->post($this->url('transport', $t), ['status' => 'done'])->assertSessionHas('error');
+        $this->assertNull(DB::table('pms_reservation_transports')->where('id', $t)->value('posting_id'));
+
+        // Gece kapanışı: bozuk satırlar atlanır ve raporlanır, sağlam ikram yazılır
+        $result = app(ReservationOptionsService::class)->postServicesForDate($this->property, substr($bd, 0, 10), null);
+        $this->assertSame([1, 0], [$result['amenities_posted'], $result['transports_posted']]);
+        $this->assertCount(2, $result['services_skipped']);
+        $this->assertStringContainsString('Bozuk ikram', $result['services_skipped'][0]);
+        $this->assertStringContainsString('Bozuk araç', $result['services_skipped'][1]);
+        $this->assertSame(1, DB::table('pms_postings')->where('reservation_id', $this->res->id)->where('description', 'like', 'Şampanya%')->count());
+    }
 }

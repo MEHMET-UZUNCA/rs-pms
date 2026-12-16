@@ -79,9 +79,9 @@ class CodeTableController extends Controller
         'special_requests' => ['table' => 'pms_special_requests', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'category' => 'text:30', 'sort' => 'int', 'is_active' => 'bool'],
             'used' => ['special_request_id']],
         'amenities' => ['table' => 'pms_amenities', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'department' => 'enum:housekeeping|fnb|front_office',
-            'transaction_code_id' => 'select:pms_transaction_codes', 'price' => 'money', 'is_active' => 'bool'],
+            'transaction_code_id' => 'select:pms_transaction_codes:revenue', 'price' => 'money', 'is_active' => 'bool'],
             'used' => ['amenity_id']],
-        'transport_types' => ['table' => 'pms_transport_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'transaction_code_id' => 'select:pms_transaction_codes',
+        'transport_types' => ['table' => 'pms_transport_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'transaction_code_id' => 'select:pms_transaction_codes:revenue',
             'price' => 'money', 'is_active' => 'bool'], 'used' => ['transport_type_id']],
         'cancellation_policies' => ['table' => 'pms_cancellation_policies', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'description' => 'long:1000'], 'used' => ['cancellation_policy_id']],
     ];
@@ -105,9 +105,24 @@ class CodeTableController extends Controller
         return view('setup.codes', [
             'key' => $key, 'def' => $def, 'rows' => $query->get(),
             'options' => collect($def['fields'])->filter(fn ($t) => str_starts_with($t, 'select:'))
-                ->map(fn ($t) => DB::table(substr($t, 7))->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name'])),
+                ->map(fn ($t) => self::selectQuery(substr($t, 7), $p)->orderBy('code')->get(['id', 'code', 'name'])),
             'counts' => collect(self::TABLES)->map(fn ($d) => DB::table($d['table'])->where('property_id', $p)->where($d['scope'] ?? [])->count()),
         ]);
+    }
+
+    /**
+     * Seçim alanının kaynak tablosu. "tablo:revenue" (HATA-56): yalnız etkin, silinmemiş gelir kodları — ikram / transfer
+     * ücreti ödeme ya da depozito koduyla yazılamaz (teslimde 500, gece kapanışında durma).
+     */
+    private static function selectQuery(string $arg, int $propertyId): \Illuminate\Database\Query\Builder
+    {
+        [$table, $filter] = array_pad(explode(':', $arg, 2), 2, null);
+        $query = DB::table($table)->where('property_id', $propertyId);
+        if ($filter === 'revenue') {
+            $query->where('type', 'revenue')->where('is_active', true)->whereNull('deleted_at');
+        }
+
+        return $query;
     }
 
     public function save(Request $request, string $key, ?int $id = null): RedirectResponse
@@ -134,7 +149,12 @@ class CodeTableController extends Controller
                 'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
                 'time' => ['nullable', 'date_format:H:i'],
                 'money' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-                'select' => [$field === 'building_id' ? 'required' : 'nullable', 'integer', Rule::exists($arg, 'id')->where('property_id', $p)],
+                'select' => [$field === 'building_id' ? 'required' : 'nullable', 'integer',
+                    function (string $attribute, mixed $value, \Closure $fail) use ($arg, $p) {
+                        if (! self::selectQuery((string) $arg, $p)->where('id', (int) $value)->exists()) {
+                            $fail(str_ends_with((string) $arg, ':revenue') ? __('pms.codes.err_revenue_code') : __('validation.exists', ['attribute' => $attribute]));
+                        }
+                    }],
                 'enum' => [str_starts_with((string) $arg, '|') ? 'nullable' : 'required', Rule::in(array_filter(explode('|', (string) $arg), fn ($v) => $v !== ''))],
                 default => [],
             };

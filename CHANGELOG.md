@@ -7,6 +7,9 @@
     alacağı (905, ayarlanabilir) da yazılır, folyo net 0; vardiya raporunda mahsup satırı; ters kayıt ikisini çevirip kesintiyi geri
     alır (docs/19). (M.U)
   - **HATA-58:** elde kalan depozito döviz bazında (farklı dövizler toplanmıyordu). (M.U)
+  - **HATA-56:** ikram / transfer tiplerine her işlem kodu seçilebiliyordu; ödeme kodu (900) teslimde 500 veriyor, gece kapanışını
+    durduruyordu. Artık yalnız etkin gelir kodu (liste ve doğrulama); eski hatalı tanım teslimde anlaşılır hata verir, gece kapanışında
+    satır atlanıp ekranda raporlanır (docs/19). (M.U)
 - **Paket B — düzeltmeler (1):**
   - **HATA-76:** `/cashier/exchange` "buy" dışındaki yönü doğrulama hatasıyla reddeder (önceden sessizce alışa çeviriyordu). (M.U)
   - **HATA-77:** LIKE aramalarında `%` / `_` düz karakter (`App\Support\Like::prefix / contains`): rezervasyon kartı profil araması,

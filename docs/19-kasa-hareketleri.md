@@ -58,3 +58,7 @@ Suite8'deki gibi depozito **yükümlülüktür, gelir değildir**: alım / iade 
 Kod tablosunda (İkramlar, Transfer tipleri) isteğe bağlı **işlem kodu + fiyat** girilir (`12,50` yazılabilir). Fiyatlıysa hizmet günü
 folyoya (pencere 1) bir kez yazılır: ikram "teslim edildi" ya da gece kapanışında (her gün ikramı o gün için), transfer "yapıldı" ya da
 hizmet günü gece kapanışında. Tekrar teslim / gece kapanışı ikinci kayıt yapmaz. Fiyat yoksa ikramdır, kayıt yapılmaz.
+
+İşlem kodu yalnız **etkin, silinmemiş gelir kodu** olabilir (HATA-56; seçim listesi de buna göre süzülür). Eski tanımda ödeme /
+depozito / pasif kod kalmışsa teslim "kod geçersiz" iletisiyle reddedilir; gece kapanışında o satır atlanır, kapanış sürer ve oda
+ekranındaki "Oda ücretleri" adımının altında atlanan satırlar (oda · hizmet: neden) listelenir. Kod düzeltilince sonraki kapanış yazar.

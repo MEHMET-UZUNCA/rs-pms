@@ -62,6 +62,8 @@
                         <span class="ml-auto text-[12px] text-muted">{{ __('pms.audit.step_status.'.$status) }}</span>
                     </li>
                     @if ($s?->error)<li class="text-[12px] text-danger ml-8">{{ $step === 'checks' ? collect(explode(', ', $s->error))->map(fn ($c) => \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c) ? __('pms.audit.check.'.$c) : $c)->implode(', ') : $s->error }}</li>@endif
+                    @php $skipped = $s?->result ? (json_decode($s->result, true)['services_skipped'] ?? []) : []; @endphp
+                    @if ($skipped)<li class="text-[12px] text-warning ml-8" data-skipped>{{ __('pms.audit.services_skipped', ['count' => count($skipped)]) }}<ul class="list-disc ml-4">@foreach ($skipped as $line)<li>{{ $line }}</li>@endforeach</ul></li>@endif
                 @endforeach
             </ol>
             @unless ($canClose)
