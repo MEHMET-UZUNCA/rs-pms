@@ -53,6 +53,21 @@ class CashMovementController extends Controller
             'user' => \App\Models\User::query()->whereKey($x->posted_by)->value('username')]);
     }
 
+    /** Güvence depozitosu alma / iade makbuzu (SORU-11b; döviz bozdurma makbuzuyla aynı biçim). */
+    public function depositReceipt(Request $request, int $movement): View
+    {
+        $p = app(Property::class);
+        $x = DB::table('pms_security_deposit_movements as m')->join('pms_reservations as r', 'r.id', '=', 'm.reservation_id')
+            ->leftJoin('pms_profiles as pr', 'pr.id', '=', 'r.profile_id')->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')
+            ->leftJoin('pms_transaction_codes as t', 't.id', '=', 'm.transaction_code_id')
+            ->where('m.id', $movement)->where('m.property_id', $p->id)->whereIn('m.kind', ['security_deposit_in', 'security_deposit_out'])
+            ->first(['m.*', 'pr.display_name', 'r.confirmation_number', 'rm.number as room', 't.name as method']);
+        abort_unless($x, 404);
+
+        return view('cashiering.print.deposit', ['x' => $x, 'property' => $p,
+            'user' => \App\Models\User::query()->whereKey($x->posted_by)->value('username')]);
+    }
+
     public function transfer(Request $request): RedirectResponse
     {
         $p = app(Property::class);

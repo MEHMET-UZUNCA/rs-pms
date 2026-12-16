@@ -34,3 +34,23 @@ Yetki `cashiering.cash_transfer`.
   devir iptal olur; kapanmışsa "gönderene iade" olur ve tutar gönderenin şu an açık vardiyasına girer — açık vardiyası yoksa yeni vardiyasında
   **Teslim al** ile alır (o zamana kadar vardiyasını kapatamaz). Kapanmış vardiyanın raporu değişmez. Teslim alınmış devir geri alınmaz.
 - Kasa kapanış raporunda vardiyanın bozdurmaları ve devirleri ayrıca listelenir.
+
+## 3. Güvence (hasar) depozitosu kasada (SORU-11b)
+
+Suite8'deki gibi depozito **yükümlülüktür, gelir değildir**: alım / iade folyoya gelir olarak yazılmaz, kasadan geçer.
+
+- Nakit / kart / havale ile **al** ve **iade et** açık kasa vardiyası ister; yoksa "Önce kasa vardiyası açın". Hareket
+  `pms_security_deposit_movements` tablosuna `security_deposit_in` / `security_deposit_out` olarak, vardiya ve para birimiyle yazılır.
+- Tutar yöntemin ödeme koduna (nakit 900; kart ve havale için para birimine uyan ilk kart / havale kodu) ve para birimine göre kasa kapanış toplamına girer (döviz nakit
+  `900|EUR` gibi), böylece sayılan kasa tutar. Kasa ekranında ve vardiya raporunda "Güvence depozitoları" ayrı satırlar + para birimi
+  başına giriş / çıkış / net toplamı görünür.
+- Her alım / iade için döviz makbuzu tarzında **makbuz** basılır (belge no `SD000123`; Kasa → depozito makbuzu).
+- **Kesinti** (hasar vb.) kasaya girmez: seçilen gelir koduyla (ödeme / depozito / paid-out / iç kodlar seçilemez) tutarın TL
+  karşılığı folyoya yazılır, depozito aynı tutar azalır. Kalan tutar iade edilir.
+- Kart provizyonu (onay kodu) değişmedi.
+
+### Ücretli ikram ve transfer
+
+Kod tablosunda (İkramlar, Transfer tipleri) isteğe bağlı **işlem kodu + fiyat** girilir (`12,50` yazılabilir). Fiyatlıysa hizmet günü
+folyoya (pencere 1) bir kez yazılır: ikram "teslim edildi" ya da gece kapanışında (her gün ikramı o gün için), transfer "yapıldı" ya da
+hizmet günü gece kapanışında. Tekrar teslim / gece kapanışı ikinci kayıt yapmaz. Fiyat yoksa ikramdır, kayıt yapılmaz.

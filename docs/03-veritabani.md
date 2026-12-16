@@ -1136,6 +1136,8 @@ pms_transport_types:       id, property_id, code, name (Havalimanı transferi, V
 pms_reservation_transports: id, reservation_id FK, direction (arrival/departure), transport_type_id FK,
                            pickup_at, location (Ercan, Larnaka…), flight_no null, persons,
                            status (requested/confirmed/done/cancelled), posting_id FK null    ‹F: Guest Transportation›
+pms_reservation_amenity_postings: id, reservation_amenity_id FK, service_date, posting_id FK
+                           UNIQUE(reservation_amenity_id, service_date) — ücretli ikramın her hizmet günü folyoya bir kez
 pms_items:                 id, property_id, code, name (bebek yatağı, ek yatak, ütü), quantity_total,
                            transaction_code_id FK null, price null                           ‹F: Miscellaneous Items / Inventory›
 pms_reservation_items:     id, reservation_id FK, item_id FK, quantity, date_from, date_to   — Stok kontrollü
@@ -1305,6 +1307,11 @@ pms_security_deposits:    id, property_id, reservation_id FK, profile_id FK null
                           required_amount, collected_amount, withheld_amount, refunded_amount, currency_code,
                           status (required/collected/partially_refunded/refunded/withheld), reason null, evidence_path null,
                           refund_reference null, created_by, timestamps       — Hasar / teminat depozitosu
+pms_security_deposit_movements: id, property_id, security_deposit_id FK, reservation_id FK, business_date,
+                          kind (security_deposit_in/security_deposit_out/withhold), cashier_shift_id FK null,
+                          transaction_code_id FK null, posting_id FK null, currency_code, amount, base_amount,
+                          reference null, document_no (SD000123), posted_by, created_at
+                          — Depozito alım / iadesi kasa vardiyasından geçer (yükümlülük, gelir değil); kesinti folyoya
 pms_tax_withholdings:     id, property_id, ar_account_id FK, ar_payment_id FK null, invoice_id FK null, tax_id FK null,
                           label, rate, amount, withheld_on DATE, certificate_number null, status (pending/received)
                           — Kurumların kestiği stopaj / tevkifat
@@ -1389,10 +1396,10 @@ Hepsi rezervasyon kartındaki tek sekmede, her biri ayrı bir bölüm; listeler 
 | Uyarılar (Alerts) | `pms_alerts` (`property_id`, alan: rezervasyon / giriş / çıkış) | Giriş ve çıkışta o alanın açık uyarıları gösterilir; çıkışta "yine de çık" ile geçilir (ilk isteğin alanları korunur). Kapatılan uyarı görünmez |
 | Notlar | `pms_notes` (rezervasyona bağlı) + `pms_note_categories` (GEN, FO, HK, ACC) | Kategori, iç not, "girişte göster" (giriş uyarısına eklenir) |
 | Özel istekler | `pms_reservation_special_requests` + `pms_special_requests` (HFL, QUI, NSM, BAB, HON, BIR, ALL) | Aynı istek bir kez; profil tercihleri tek düğmeyle kopyalanır |
-| İkramlar (Amenities) | `pms_reservation_amenities` + `pms_amenities` (FRT, WIN, CAK, FLW) | Tarih konaklama içinde; bir kez / her gün; durum: beklemede → teslim / iptal |
-| Transferler | `pms_reservation_transports` + `pms_transport_types` (CAR, VAN, VIP, BUS) | Geliş / gidiş; alış zamanı geliş / çıkış gününün ±1 günü |
+| İkramlar (Amenities) | `pms_reservation_amenities` + `pms_amenities` (FRT, WIN, CAK, FLW) | Tarih konaklama içinde; bir kez / her gün; durum: beklemede → teslim / iptal. Kod tablosunda işlem kodu + fiyat varsa hizmet günü folyoya bir kez (teslimde ya da gece kapanışında); fiyatsız = ikram |
+| Transferler | `pms_reservation_transports` + `pms_transport_types` (CAR, VAN, VIP, BUS) | Geliş / gidiş; alış zamanı geliş / çıkış gününün ±1 günü. Ücretli tip "yapıldı" ya da gece kapanışında folyoya bir kez |
 | Kart ön provizyonu | `pms_billing_authorizations` | Kayıtlı kart (ödeme anahtarı) gerekir; önerilen tutar oda + sabit ücretler. İstendi → onaylandı (onay kodu zorunlu, 7 gün geçerli) / reddedildi; onaylı → bırakıldı. Çıkışta onaylılar bırakılır. İzin `reservations.authorization` |
-| Güvence depozitosu | `pms_security_deposits` (`card_reference`) | Nakit / kart provizyonu / havale. Al, iade et, kes (kesinti gerekçe ister); elde olandan fazlası iade / kesilemez; durum kendiliğinden. Çıkışta elde tutulan tutar uyarı olarak gösterilir. İzin `reservations.security_deposit` |
+| Güvence depozitosu | `pms_security_deposits` (`card_reference`) | Nakit / kart provizyonu / havale. Al, iade et, kes (kesinti gerekçe ister); elde olandan fazlası iade / kesilemez; durum kendiliğinden. Nakit / kart alım ve iade **açık kasa vardiyası** ister (kasa kapanışında ayrı satır, makbuz); kesinti seçilen gelir koduyla folyoya yazılır. Çıkışta elde tutulan tutar uyarı olarak gösterilir. İzin `reservations.security_deposit` |
 
 Depozito ve ikram / transfer şimdilik yalnız takip edilir: folyoya ya da kasaya kayıt atılmaz (karar bekliyor, depozito defteri SORU-6 ile birlikte).
 

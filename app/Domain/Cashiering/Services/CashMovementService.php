@@ -9,7 +9,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Kasadaki para hareketleri — folyoya yazılmayan, yalnız kasiyerin kasasını değiştiren işlemler (Fidelio Currency Exchange, kasa devri).
+ * Kasadaki para hareketleri — folyoya yazılmayan, yalnız kasiyerin kasasını değiştiren işlemler (Fidelio Currency Exchange, kasa devri,
+ * güvence depozitosu alma / iade — SORU-11b).
  *
  *  - Döviz bozdurma (pms_currency_exchanges, Fidelio Currency Exchange): misafirden döviz alınır, karşılığı TL ödenir. Kur otelin günlük
  *    "Cash Rate" kurudur (Ayarlar → Döviz kurları; yoksa posting kuru). Komisyon (Exchange Rate Fee, exchange_fee_pct) misafire ödenen
@@ -228,6 +229,15 @@ class CashMovementService
         foreach (DB::table('pms_cash_transfers')->where('return_shift_id', $shift->id)->where('status', 'returned')->get() as $t) {   // iade: gönderene geri
             $add($t->currency_code, (float) $t->amount, round((float) $t->amount * $rate($t->currency_code), 2));
         }
+        // Güvence depozitosu (SORU-11b): alınan kasaya girer, iade çıkar — kendi ödeme koduyla (nakit / kart / havale), döviz cinsinden
+        foreach (DB::table('pms_security_deposit_movements as m')->join('pms_transaction_codes as t', 't.id', '=', 'm.transaction_code_id')
+            ->where('m.cashier_shift_id', $shift->id)->whereIn('m.kind', ['security_deposit_in', 'security_deposit_out'])
+            ->get(['m.*', 't.code', 't.name', 't.payment_kind']) as $d) {
+            $sign = $d->kind === 'security_deposit_in' ? 1 : -1;
+            $rows->push((object) ['transaction_code_id' => (int) $d->transaction_code_id, 'code' => $d->code, 'name' => $d->name, 'payment_kind' => $d->payment_kind,
+                'foreign_currency' => $d->currency_code === $base ? null : $d->currency_code, 'system_amount' => $sign * (float) $d->amount,
+                'base_amount' => $sign * (float) $d->base_amount, 'cnt' => 1]);
+        }
 
         return $rows;
     }
@@ -243,7 +253,28 @@ class CashMovementService
                 ->leftJoin('pms_cashier_shifts as ts', 'ts.id', '=', 't.to_shift_id')->leftJoin('pms_cashiers as tc', 'tc.id', '=', 'ts.cashier_id')
                 ->where(fn ($q) => $q->where('t.from_shift_id', $shift->id)->orWhere('t.to_shift_id', $shift->id)->orWhere('t.return_shift_id', $shift->id))->orderBy('t.id')
                 ->get(['t.*', 'fc.number as from_number', 'fc.name as from_name', 'tc.number as to_number', 'tc.name as to_name']),
+            'deposits' => $this->depositMovements($shift),
         ];
+    }
+
+    /**
+     * Vardiyanın güvence depozitosu hareketleri (SORU-11b) ve döviz bazında net tutar — kapanışta ve vardiya raporunda ayrı satır.
+     * Yükümlülüktür (misafire geri verilecek para), gelir değildir.
+     *
+     * @return array{rows: Collection<int, object>, totals: array<string, array{in: float, out: float}>}
+     */
+    public function depositMovements(object $shift): array
+    {
+        $rows = DB::table('pms_security_deposit_movements as m')->join('pms_reservations as r', 'r.id', '=', 'm.reservation_id')
+            ->leftJoin('pms_profiles as p', 'p.id', '=', 'r.profile_id')->leftJoin('pms_transaction_codes as t', 't.id', '=', 'm.transaction_code_id')
+            ->where('m.cashier_shift_id', $shift->id)->orderBy('m.id')->get(['m.*', 'r.confirmation_number', 'p.display_name', 't.code', 't.name as code_name']);
+        $totals = [];
+        foreach ($rows as $m) {
+            $totals[$m->currency_code] ??= ['in' => 0.0, 'out' => 0.0];
+            $totals[$m->currency_code][$m->kind === 'security_deposit_in' ? 'in' : 'out'] += (float) $m->amount;
+        }
+
+        return ['rows' => $rows, 'totals' => $totals];
     }
 
     private function assertOpen(object $shift): void

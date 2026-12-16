@@ -36,7 +36,7 @@ class CashierController extends Controller
 
         return view('cashiering.cashier', [
             'shift' => $shift, 'totals' => $shift ? $this->cashiers->totals($shift) : collect(), 'charges' => $shift ? $this->cashiers->charges($shift) : collect(),
-            'movements' => $shift ? $cash->movements($shift) : ['exchanges' => collect(), 'transfers' => collect()],
+            'movements' => $shift ? $cash->movements($shift) : ['exchanges' => collect(), 'transfers' => collect(), 'deposits' => ['rows' => collect(), 'totals' => []]],
             'incoming' => $shift ? $cash->pendingFor($shift) : collect(),
             'outstanding' => $cash->outstanding($p->id, $shift, Gate::allows('permission', 'cashiering.shifts')),
             'openShifts' => DB::table('pms_cashier_shifts as s')->join('pms_cashiers as c', 'c.id', '=', 's.cashier_id')->where('s.property_id', $p->id)->where('s.status', 'open')

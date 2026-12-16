@@ -1,0 +1,130 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Cashiering\Services\CashierService;
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationOptionsService;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/**
+ * SORU-11b (kasa kontrolü): güvence depozitosu kasa vardiyasından geçer (gelir değil, ayrı satır, makbuz); kesinti folyoya;
+ * ücretli ikram / transfer hizmet günü folyoya bir kez, fiyatsız ikram kayıtsız.
+ */
+class SecurityDepositCashierTest extends DomainTestCase
+{
+    private Reservation $res;
+
+    private User $fom;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $this->res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();   // içeride
+        $this->fom = User::create(['username' => 'AMIR', 'name' => 'AMIR', 'email' => 'amir@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $this->fom->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOM')->value('id')]);
+        $bd = DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        DB::table('pms_exchange_rates')->insert(['property_id' => $this->property, 'currency_code' => 'EUR', 'business_date' => $bd, 'rate_type' => 'day',
+            'buy_rate' => 40, 'sell_rate' => 41, 'posting_rate' => 41, 'cash_rate' => 39, 'exchange_fee_pct' => 1, 'source' => 'manual', 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function url(string $kind, ?int $id = null): string
+    {
+        return "/rezervasyon/{$this->res->id}/secenek/{$kind}".($id ? "/{$id}" : '');
+    }
+
+    private function revenue(): int
+    {
+        return (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'revenue')->orderBy('id')->value('id');
+    }
+
+    public function test_deposit_goes_through_cashier_shift_with_receipt_and_withhold_posts_to_folio(): void
+    {
+        $as = $this->actingAs($this->fom);
+        $as->post($this->url('deposit'), ['method' => 'cash', 'amount' => '100', 'currency_code' => 'EUR']);
+        $dep = DB::table('pms_security_deposits')->sole();
+        $folioRevenue = fn () => (float) DB::table('pms_postings')->where('reservation_id', $this->res->id)->sum('amount');
+        $before = $folioRevenue();
+
+        // Açık vardiya yokken alınamaz
+        $as->post($this->url('deposit', $dep->id), ['action' => 'collect', 'amount' => '100'])->assertSessionHas('error', __('pms.opt.err_no_shift'));
+        $this->assertSame(0, DB::table('pms_security_deposit_movements')->count());
+
+        $shift = app(CashierService::class)->shiftFor($this->property, $this->fom);
+        $as->post($this->url('deposit', $dep->id), ['action' => 'collect', 'amount' => '100', 'text' => 'Nakit'])->assertSessionHas('deposit_receipt');
+        $in = DB::table('pms_security_deposit_movements')->sole();
+        $this->assertSame(['security_deposit_in', (int) $shift->id, 'EUR', 4100.0, 'SD'.str_pad((string) $in->id, 6, '0', STR_PAD_LEFT)],
+            [$in->kind, (int) $in->cashier_shift_id, $in->currency_code, (float) $in->base_amount, $in->document_no]);
+        $this->assertSame($before, $folioRevenue(), 'Depozito gelir değil: folyoya yazılmaz');
+
+        // Kasa kapanışı: nakit kodunun EUR satırına girer; ekranda ve vardiya raporunda ayrı satır
+        $totals = app(CashierService::class)->totals($shift)->firstWhere('currency_code', 'EUR');
+        $this->assertSame([100.0, 4100.0], [$totals->system_amount, $totals->base_amount]);
+        $as->get('/kasa')->assertOk()->assertSee('data-deposit-move', false)->assertSee($in->document_no)->assertSee(__('pms.opt.deposits_cash').' EUR');
+        $as->get("/kasa/vardiya/{$shift->id}")->assertOk()->assertSee('data-deposit-total', false);
+        $as->get(route('cashier.deposit.receipt', $in->id))->assertOk()->assertSee('data-deposit-receipt', false)->assertSee('100,00 EUR')->assertSee('4.100,00');
+
+        // Kesinti: folyoya seçilen kodla (TL karşılığı), depozito azalır; kasaya girmez
+        $as->post($this->url('deposit', $dep->id), ['action' => 'withhold', 'amount' => '20', 'text' => 'Kırık bardak'])->assertSessionHas('error', __('pms.opt.err_withhold_code'));
+        $as->post($this->url('deposit', $dep->id), ['action' => 'withhold', 'amount' => '20', 'text' => 'Kırık bardak', 'transaction_code_id' => $this->revenue()])->assertSessionHas('status');
+        $w = DB::table('pms_security_deposit_movements')->where('kind', 'withhold')->sole();
+        $posting = DB::table('pms_postings')->where('id', $w->posting_id)->first();
+        $this->assertSame([820.0, $this->revenue()], [(float) $posting->amount, (int) $posting->transaction_code_id]);
+        $this->assertStringContainsString('Kırık bardak', $posting->description);
+        $this->assertNull($w->cashier_shift_id);
+
+        // İade: kalan 80 EUR kasadan çıkar; fazlası reddedilir
+        $as->post($this->url('deposit', $dep->id), ['action' => 'refund', 'amount' => '90'])->assertSessionHas('error');
+        $as->post($this->url('deposit', $dep->id), ['action' => 'refund', 'amount' => '80'])->assertSessionHas('deposit_receipt');
+        $this->assertSame('withheld', DB::table('pms_security_deposits')->value('status'));
+        $eur = app(CashierService::class)->totals($shift)->firstWhere('currency_code', 'EUR');
+        $this->assertSame(20.0, $eur->system_amount);
+        $this->assertSame(['in' => 100.0, 'out' => 80.0], app(\App\Domain\Cashiering\Services\CashMovementService::class)->depositMovements($shift)['totals']['EUR']);
+    }
+
+    public function test_priced_amenity_and_transport_post_once_and_free_ones_do_not(): void
+    {
+        $as = $this->actingAs($this->fom);
+        $code = $this->revenue();
+        $wine = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'T11W', 'name' => 'Şarap', 'transaction_code_id' => $code, 'price' => 750]);
+        $fruit = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'T11F', 'name' => 'Meyve']);
+        $bd = DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        $svc = app(ReservationOptionsService::class);
+        $as->post($this->url('amenity'), ['amenity_id' => $wine, 'deliver_date' => \Illuminate\Support\Carbon::parse($bd)->format('d.m.Y'), 'cycle' => 'once', 'quantity' => 2])->assertSessionHas('status');
+        $as->post($this->url('amenity'), ['amenity_id' => $fruit, 'deliver_date' => \Illuminate\Support\Carbon::parse($bd)->format('d.m.Y'), 'cycle' => 'daily', 'quantity' => 1])->assertSessionHas('status');
+        $w = DB::table('pms_reservation_amenities')->where('amenity_id', $wine)->value('id');
+        $postings = fn () => DB::table('pms_postings')->where('reservation_id', $this->res->id)->where('transaction_code_id', $code)->where('description', 'like', 'Şarap%');
+
+        $as->post($this->url('amenity', $w), ['status' => 'delivered'])->assertSessionHas('status');
+        $this->assertSame([1, 1500.0], [$postings()->count(), (float) $postings()->sum('amount')]);
+        // Gece kapanışı aynı günü tekrar yazmaz; fiyatsız ikram yazılmaz
+        $this->assertSame(['amenities_posted' => 0, 'transports_posted' => 0], $svc->postServicesForDate($this->property, (string) $bd, null));
+        $this->assertSame(1, $postings()->count());
+        $this->assertSame(0, DB::table('pms_reservation_amenity_postings')->join('pms_reservation_amenities as x', 'x.id', '=', 'reservation_amenity_id')->where('x.amenity_id', $fruit)->count());
+
+        // Transfer: ücretli tip, "yapıldı" ile bir kez; gece kapanışı tekrar yazmaz
+        $car = (int) DB::table('pms_transport_types')->insertGetId(['property_id' => $this->property, 'code' => 'T11V', 'name' => 'VIP araç', 'transaction_code_id' => $code, 'price' => 1200]);
+        $as->post($this->url('transport'), ['direction' => 'departure', 'transport_type_id' => $car, 'persons' => 2])->assertSessionHas('status');
+        $t = DB::table('pms_reservation_transports')->value('id');
+        $as->post($this->url('transport', $t), ['status' => 'done'])->assertSessionHas('status');
+        $tp = DB::table('pms_reservation_transports')->where('id', $t)->value('posting_id');
+        $this->assertSame(1200.0, (float) DB::table('pms_postings')->where('id', $tp)->value('amount'));
+        $svc->postServicesForDate($this->property, (string) $this->res->departure_date->toDateString(), null);
+        $this->assertSame(1, DB::table('pms_postings')->where('reservation_id', $this->res->id)->where('description', 'like', 'VIP araç%')->count());
+    }
+
+    public function test_code_table_takes_transaction_code_and_price(): void
+    {
+        $admin = User::create(['username' => 'ADM', 'name' => 'ADM', 'email' => 'adm@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
+        $this->actingAs($admin)->get('/ayarlar/kodlar/amenities')->assertOk()->assertSee('name="price"', false)->assertSee('name="transaction_code_id"', false);
+        $this->actingAs($admin)->post('/ayarlar/kodlar/transport_types', ['code' => 'T11B', 'name' => 'Otobüs', 'transaction_code_id' => $this->revenue(), 'price' => '350,50', 'is_active' => 1])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([350.5, $this->revenue()], [(float) DB::table('pms_transport_types')->where('code', 'T11B')->value('price'), (int) DB::table('pms_transport_types')->where('code', 'T11B')->value('transaction_code_id')]);
+    }
+}

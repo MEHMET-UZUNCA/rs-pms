@@ -272,7 +272,9 @@ class NightAuditService
         }
 
         // Fixed Charges: o geceye düşen sabit ücretler (otopark, ek yatak …)
-        return ['room_charges_posted' => $count, 'amount_posted' => round($total, 2)] + app(FixedChargeService::class)->postForDate($property->id, $bd, $userId);
+        return ['room_charges_posted' => $count, 'amount_posted' => round($total, 2)] + app(FixedChargeService::class)->postForDate($property->id, $bd, $userId)
+            // SORU-11b: ücretli ikram ve transferler (hizmet günü gelmiş, yazılmamış)
+            + app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->postServicesForDate($property->id, $bd, $userId);
     }
 
     /**

@@ -15,7 +15,7 @@
     <div class="min-w-0 overflow-x-auto">
         <table class="grid-table" data-code-table="{{ $key }}">
             <thead><tr>
-                @foreach ($fields as $f => $type)<th @class(['text-center w-16' => $type === 'bool', 'w-20 text-right' => $type === 'int', 'w-20' => $type === 'color', 'w-28' => $f === 'code'])>{{ $label($f) }}</th>@endforeach
+                @foreach ($fields as $f => $type)<th @class(['text-center w-16' => $type === 'bool', 'w-20 text-right' => $type === 'int' || $type === 'money', 'w-20' => $type === 'color', 'w-28' => $f === 'code'])>{{ $label($f) }}</th>@endforeach
                 <th class="w-36"></th>
             </tr></thead>
             <tbody>
@@ -28,6 +28,7 @@
                             @switch($kind)
                                 @case('bool')<input type="checkbox" form="{{ $form }}" name="{{ $f }}" value="1" @checked($r ? $val : in_array($f, ['is_active', 'deducts_inventory'], true)) aria-label="{{ $label($f) }}">@break
                                 @case('int')<input form="{{ $form }}" name="{{ $f }}" value="{{ $val ?? ($f === 'sort' ? 0 : '') }}" inputmode="numeric" class="input text-right" aria-label="{{ $label($f) }}">@break
+                                @case('money')<input form="{{ $form }}" name="{{ $f }}" value="{{ $val !== null ? number_format((float) $val, 2, ',', '') : '' }}" inputmode="decimal" class="input w-24 text-right" aria-label="{{ $label($f) }}">@break
                                 @case('time')<input form="{{ $form }}" name="{{ $f }}" value="{{ $val ? substr((string) $val, 0, 5) : '' }}" placeholder="18:00" class="input w-20 text-center" aria-label="{{ $label($f) }}">@break
                                 @case('color')<input form="{{ $form }}" name="{{ $f }}" type="color" value="{{ $val ?: '#2563eb' }}" class="h-8 w-12 rounded border border-line" aria-label="{{ $label($f) }}">@break
                                 @case('select')<select form="{{ $form }}" name="{{ $f }}" class="input min-w-36" aria-label="{{ $label($f) }}"><option value="">—</option>@foreach ($options[$f] as $o)<option value="{{ $o->id }}" @selected((int) $val === (int) $o->id)>{{ $o->code }} {{ $o->name }}</option>@endforeach</select>@break

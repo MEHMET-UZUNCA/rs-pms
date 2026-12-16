@@ -2,8 +2,18 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Cashiering\Exceptions\PostingException;
+use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\CashierService;
+use App\Domain\Cashiering\Services\CashMovementService;
+use App\Domain\Cashiering\Services\FolioService;
+use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Core\Models\Property;
+use App\Domain\Core\Services\ExchangeRateService;
+use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +26,11 @@ use Illuminate\Support\Facades\DB;
  *  - İkramlar (amenities): teslim günü, tekrar (bir kez / her gün), adet; teslim edildi / iptal.
  *  - Transferler: geliş / dönüş, araç tipi, saat, yer, uçuş, kişi; onaylandı / yapıldı / iptal.
  *  - Ödeme provizyonu (billing authorization, kart ön provizyonu): istenen tutar, onay kodu, son geçerlilik; çıkışta kendiliğinden bırakılır.
- *  - Güvence depozitosu (security deposit): istenen, alınan, iade, kesinti — yalnız takip (kasa / folyo kaydı yapılmaz).
+ *  - Güvence depozitosu (security deposit): istenen, alınan, iade, kesinti. SORU-11b: alma / iade kasiyerin açık vardiyasından geçer
+ *    (security_deposit_in / out, döviz bazında; yükümlülük, gelir değil — folyoya yazılmaz), kasa kapanışında ve vardiya raporunda ayrı
+ *    satır, makbuz (SD…). Kesinti (hasar vb.) folyoya seçilen harcama koduyla yazılır, depozito aynı tutar azalır.
+ *  - Ücretli ikram / transfer (kod tablosunda gelir kodu + fiyat): hizmet günü folyoya bir kez yazılır (gece kapanışı ya da "teslim edildi" /
+ *    "yapıldı"); fiyat yoksa ikram, kayıt yok.
  */
 class ReservationOptionsService
 {
@@ -29,6 +43,9 @@ class ReservationOptionsService
     public const AUTH_STATUSES = ['requested', 'approved', 'declined', 'released'];
 
     public const DEPOSIT_METHODS = ['cash', 'card_preauth', 'transfer'];
+
+    /** Depozito yöntemi → kasadaki ödeme türü (payment_kind). */
+    private const DEPOSIT_PAYMENT_KIND = ['cash' => 'cash', 'card_preauth' => 'card', 'transfer' => 'bank_transfer'];
 
     /* ---------- uyarılar ---------- */
 
@@ -122,8 +139,102 @@ class ReservationOptionsService
         if ($row->status !== 'pending' && $status !== 'pending') {
             throw new ReservationException(__('pms.opt.err_closed'));
         }
-        DB::table('pms_reservation_amenities')->where('id', $row->id)->update(['status' => $status,
-            'delivered_by' => $status === 'delivered' ? $userId : null, 'delivered_at' => $status === 'delivered' ? now() : null, 'updated_at' => now()]);
+        DB::transaction(function () use ($r, $row, $status, $userId) {
+            DB::table('pms_reservation_amenities')->where('id', $row->id)->update(['status' => $status,
+                'delivered_by' => $status === 'delivered' ? $userId : null, 'delivered_at' => $status === 'delivered' ? now() : null, 'updated_at' => now()]);
+            if ($status === 'delivered') {   // ücretliyse bugünün (bir kezlikte teslim gününün) kaydı
+                $bd = Property::query()->findOrFail($r->property_id)->current_business_date->toDateString();
+                $this->postAmenity($row->id, $row->cycle === 'once' ? substr((string) $row->deliver_date, 0, 10) : $bd, $userId);
+            }
+        });
+    }
+
+    /**
+     * Ücretli ikramın bir hizmet gününün folyo kaydı (fiyat × adet, kod tablosundaki gelir koduyla). Aynı gün için ikinci kez yazılmaz;
+     * fiyat ya da kod yoksa ikramdır, kayıt yok. Folyo açık değilse (misafir içeride değil) yazılmaz, sonraki gece kapanışı dener.
+     */
+    public function postAmenity(int $reservationAmenityId, string $date, ?int $userId): ?int
+    {
+        $row = DB::table('pms_reservation_amenities as x')->join('pms_amenities as a', 'a.id', '=', 'x.amenity_id')->where('x.id', $reservationAmenityId)
+            ->first(['x.*', 'a.transaction_code_id', 'a.price', 'a.name']);
+        if (! $row || $row->status === 'cancelled' || ! $row->transaction_code_id || (float) $row->price <= 0
+            || DB::table('pms_reservation_amenity_postings')->where('reservation_amenity_id', $row->id)->where('service_date', $date)->exists()) {
+            return null;
+        }
+        $posting = $this->serviceCharge((int) $row->reservation_id, (int) $row->transaction_code_id, round((float) $row->price * (int) $row->quantity, 2),
+            (int) $row->quantity, $row->name.' '.CarbonImmutable::parse($date)->format('d.m.Y'), 'amenity:'.$row->id.':'.$date, $userId);
+        if ($posting === null) {
+            return null;
+        }
+        DB::table('pms_reservation_amenity_postings')->insert(['reservation_amenity_id' => $row->id, 'service_date' => $date, 'posting_id' => $posting, 'created_at' => now()]);
+
+        return $posting;
+    }
+
+    /** Ücretli transferin folyo kaydı (bir kez; posting_id). Hizmet günü: alış tarihi, yoksa geliş / çıkış günü. */
+    public function postTransport(int $transportId, ?int $userId): ?int
+    {
+        $row = DB::table('pms_reservation_transports as x')->join('pms_transport_types as t', 't.id', '=', 'x.transport_type_id')->where('x.id', $transportId)
+            ->first(['x.*', 't.transaction_code_id', 't.price', 't.name']);
+        if (! $row || $row->posting_id || $row->status === 'cancelled' || ! $row->transaction_code_id || (float) $row->price <= 0) {
+            return null;
+        }
+        $posting = $this->serviceCharge((int) $row->reservation_id, (int) $row->transaction_code_id, round((float) $row->price, 2), 1,
+            trim($row->name.' '.($row->flight_no ?? '')), 'transport:'.$row->id, $userId);
+        if ($posting !== null) {
+            DB::table('pms_reservation_transports')->where('id', $row->id)->update(['posting_id' => $posting, 'updated_at' => now()]);
+        }
+
+        return $posting;
+    }
+
+    /**
+     * Gece kapanışı: kapanan güne kadar (dahil) hizmet günü gelmiş, yazılmamış ücretli ikram ve transferler (içerideki misafir).
+     *
+     * @return array{amenities_posted: int, transports_posted: int}
+     */
+    public function postServicesForDate(int $propertyId, string $bd, ?int $userId): array
+    {
+        $amenities = 0;
+        $rows = DB::table('pms_reservation_amenities as x')->join('pms_reservations as r', 'r.id', '=', 'x.reservation_id')->join('pms_amenities as a', 'a.id', '=', 'x.amenity_id')
+            ->where('r.property_id', $propertyId)->where('r.status', 'in_house')->where('x.status', '<>', 'cancelled')
+            ->whereNotNull('a.transaction_code_id')->where('a.price', '>', 0)->where('x.deliver_date', '<=', $bd)
+            ->get(['x.id', 'x.cycle', 'x.deliver_date']);
+        foreach ($rows as $row) {
+            $first = substr((string) $row->deliver_date, 0, 10);
+            $date = $row->cycle === 'daily' ? $bd : $first;   // her gün: kapanan günün kaydı; bir kez: teslim günü (kaçırıldıysa geriye dönük)
+            $amenities += $this->postAmenity((int) $row->id, $date, $userId) !== null ? 1 : 0;
+        }
+        $transports = 0;
+        $rows = DB::table('pms_reservation_transports as x')->join('pms_reservations as r', 'r.id', '=', 'x.reservation_id')->join('pms_transport_types as t', 't.id', '=', 'x.transport_type_id')
+            ->where('r.property_id', $propertyId)->where('r.status', 'in_house')->where('x.status', '<>', 'cancelled')->whereNull('x.posting_id')
+            ->whereNotNull('t.transaction_code_id')->where('t.price', '>', 0)
+            ->get(['x.id', 'x.pickup_at', 'x.direction', 'r.arrival_date', 'r.departure_date']);
+        foreach ($rows as $row) {
+            $day = $row->pickup_at ? substr((string) $row->pickup_at, 0, 10) : substr((string) ($row->direction === 'arrival' ? $row->arrival_date : $row->departure_date), 0, 10);
+            if ($day <= $bd) {
+                $transports += $this->postTransport((int) $row->id, $userId) !== null ? 1 : 0;
+            }
+        }
+
+        return ['amenities_posted' => $amenities, 'transports_posted' => $transports];
+    }
+
+    /** Rezervasyonun 1. penceresine (yönlendirme kurallarıyla) harcama; folyo açık değilse null. */
+    private function serviceCharge(int $reservationId, int $codeId, float $amount, int $quantity, string $text, string $key, ?int $userId): ?int
+    {
+        $r = Reservation::query()->find($reservationId);
+        if (! $r || $r->status !== 'in_house') {
+            return null;
+        }
+        $folio = Folio::query()->where('reservation_id', $r->id)->where('window', 1)->where('status', 'open')->first();
+        if (! $folio) {
+            return null;
+        }
+        $code = TransactionCode::query()->findOrFail($codeId);
+
+        return (int) app(PostingService::class)->charge($folio, $code, $amount / max(1, $quantity), $quantity, $text,
+            ['posted_by' => $userId, 'idempotency_key' => 'svc:'.$key])->id;
     }
 
     /**
@@ -158,13 +269,18 @@ class ReservationOptionsService
             'created_at' => now(), 'updated_at' => now()]);
     }
 
-    public function setTransportStatus(Reservation $r, int $id, string $status): void
+    public function setTransportStatus(Reservation $r, int $id, string $status, ?int $userId = null): void
     {
         $row = DB::table('pms_reservation_transports')->where('reservation_id', $r->id)->where('id', $id)->first() ?? throw new ReservationException(__('pms.opt.not_found'));
         if (in_array($row->status, ['done', 'cancelled'], true)) {
             throw new ReservationException(__('pms.opt.err_closed'));
         }
-        DB::table('pms_reservation_transports')->where('id', $row->id)->update(['status' => $status, 'updated_at' => now()]);
+        DB::transaction(function () use ($row, $status, $userId) {
+            DB::table('pms_reservation_transports')->where('id', $row->id)->update(['status' => $status, 'updated_at' => now()]);
+            if ($status === 'done') {
+                $this->postTransport((int) $row->id, $userId);
+            }
+        });
     }
 
     /* ---------- ödeme provizyonu ---------- */
@@ -222,10 +338,19 @@ class ReservationOptionsService
             'created_at' => now(), 'updated_at' => now()]);
     }
 
-    /** collect: alındı · refund: iade (referans) · withhold: kesinti (gerekçe zorunlu). Kalan = alınan − iade − kesinti. */
-    public function moveDeposit(Reservation $r, int $id, string $action, float $amount, ?string $text): void
+    /**
+     * collect: alındı · refund: iade (referans) · withhold: kesinti (gerekçe ve harcama kodu zorunlu). Kalan = alınan − iade − kesinti.
+     * Alma / iade kullanıcının açık kasa vardiyasından geçer (vardiya yoksa yapılmaz); kesinti folyoya yazılır. Dönen: hareket kimliği.
+     */
+    public function moveDeposit(Reservation $r, int $id, string $action, float $amount, ?string $text, User $user, ?int $withholdCodeId = null): int
     {
-        DB::transaction(function () use ($r, $id, $action, $amount, $text) {
+        $shift = null;
+        if ($action !== 'withhold') {
+            $shift = app(CashierService::class)->openShift((int) $r->property_id, $user)
+                ?? throw new ReservationException(__('pms.opt.err_no_shift'));
+        }
+
+        return DB::transaction(function () use ($r, $id, $action, $amount, $text, $user, $shift, $withholdCodeId) {
             $d = DB::table('pms_security_deposits')->where('reservation_id', $r->id)->where('id', $id)->lockForUpdate()->first()
                 ?? throw new ReservationException(__('pms.opt.not_found'));
             $held = round((float) $d->collected_amount - (float) $d->refunded_amount - (float) $d->withheld_amount, 2);
@@ -235,6 +360,33 @@ class ReservationOptionsService
             if ($action === 'withhold' && trim((string) $text) === '') {
                 throw new ReservationException(__('pms.opt.err_withhold_reason'));
             }
+            $property = Property::query()->findOrFail($r->property_id);
+            $baseAmount = $this->baseAmount($property, (string) $d->currency_code, $amount);
+            $movement = ['property_id' => $r->property_id, 'security_deposit_id' => $d->id, 'reservation_id' => $r->id,
+                'business_date' => $property->current_business_date->toDateString(), 'currency_code' => $d->currency_code, 'amount' => round($amount, 2),
+                'base_amount' => $baseAmount, 'reference' => $text !== null && trim($text) !== '' ? trim($text) : null, 'posted_by' => $user->id, 'created_at' => now()];
+            if ($action === 'withhold') {
+                $code = $withholdCodeId ? TransactionCode::query()->where('property_id', $r->property_id)->whereKey($withholdCodeId)->first() : null;
+                if (! $code || in_array($code->type, ['payment', 'deposit', 'paid_out', 'internal'], true)) {
+                    throw new ReservationException(__('pms.opt.err_withhold_code'));
+                }
+                try {
+                    $folio = Folio::query()->where('reservation_id', $r->id)->where('window', 1)->first() ?? app(FolioService::class)->window($r, 1);
+                    $posting = app(PostingService::class)->charge($folio, $code, $baseAmount, 1, __('pms.opt.withhold_text', ['reason' => trim((string) $text)]),
+                        ['posted_by' => $user->id, 'note' => 'security_deposit:'.$d->id]);
+                } catch (PostingException $e) {
+                    throw new ReservationException($e->getMessage());
+                }
+                $movement += ['kind' => 'withhold', 'transaction_code_id' => $code->id, 'posting_id' => $posting->id];
+            } else {
+                $payment = $this->depositPaymentCode((int) $r->property_id, (string) $d->method, (string) $d->currency_code)
+                    ?? throw new ReservationException(__('pms.cash.err_no_code', ['currency' => $d->currency_code]));
+                $movement += ['kind' => $action === 'collect' ? 'security_deposit_in' : 'security_deposit_out', 'cashier_shift_id' => $shift->id,
+                    'transaction_code_id' => $payment->id];
+            }
+            $movementId = (int) DB::table('pms_security_deposit_movements')->insertGetId($movement);
+            DB::table('pms_security_deposit_movements')->where('id', $movementId)->update(['document_no' => 'SD'.str_pad((string) $movementId, 6, '0', STR_PAD_LEFT)]);
+
             $values = match ($action) {
                 'collect' => ['collected_amount' => (float) $d->collected_amount + $amount] + ($text ? ['card_reference' => $text] : []),
                 'refund' => ['refunded_amount' => (float) $d->refunded_amount + $amount] + ($text ? ['refund_reference' => $text] : []),
@@ -250,7 +402,36 @@ class ReservationOptionsService
                 default => 'refunded',
             };
             DB::table('pms_security_deposits')->where('id', $d->id)->update($values + ['updated_at' => now()]);
+
+            return $movementId;
         });
+    }
+
+    /** Depozitonun kasadaki ödeme kodu: nakit → nakit kodu (dövizli nakit aynı kodla döviz cinsinden), kart / havale → o türün dövize uyan kodu. */
+    public function depositPaymentCode(int $propertyId, string $method, string $currency): ?object
+    {
+        $kind = self::DEPOSIT_PAYMENT_KIND[$method] ?? 'cash';
+        if ($kind === 'cash') {
+            return app(CashMovementService::class)->cashCode($propertyId, $currency);
+        }
+        $base = Property::query()->findOrFail($propertyId)->base_currency;
+
+        return DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('type', 'payment')->where('is_active', true)->where('payment_kind', $kind)
+            ->where(fn ($q) => $q->where('currency_code', $currency)->orWhereNull('currency_code')->when($currency === $base, fn ($w) => $w->orWhere('currency_code', $base)))
+            ->orderByRaw('CASE WHEN currency_code = ? THEN 0 ELSE 1 END', [$currency])->orderByRaw('CAST(code AS UNSIGNED)')->first(['id', 'code', 'name', 'payment_kind']);
+    }
+
+    private function baseAmount(Property $property, string $currency, float $amount): float
+    {
+        if ($currency === $property->base_currency) {
+            return round($amount, 2);
+        }
+        $rate = (float) (app(ExchangeRateService::class)->current($property->id, $currency)?->posting_rate ?? 0);
+        if ($rate <= 0) {
+            throw new ReservationException(__('pms.cash.err_no_rate', ['currency' => $currency]));
+        }
+
+        return round($amount * $rate, 2);
     }
 
     /** Elde tutulan güvence (çıkışta uyarı için). */

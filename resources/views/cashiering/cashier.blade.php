@@ -109,11 +109,20 @@
                 @endforeach</tbody></table></div>
             @endif
             <div class="lg:col-span-2"><b>{{ __('pms.cash.movements') }}</b>
-                @if ($movements['exchanges']->isEmpty() && $movements['transfers']->isEmpty())<p class="text-muted text-[12px]">{{ __('pms.cash.none') }}</p>@else
+                @if ($movements['exchanges']->isEmpty() && $movements['transfers']->isEmpty() && $movements['deposits']['rows']->isEmpty())<p class="text-muted text-[12px]">{{ __('pms.cash.none') }}</p>@else
                 <div class="overflow-x-auto"><table class="grid-table mt-1 min-w-[30rem]"><tbody>
                     @foreach ($movements['exchanges'] as $x)
                         <tr><td><a class="text-brand-600 hover:underline" href="{{ route('cashier.exchange.receipt', $x->id) }}">{{ $x->document_no }}</a> {{ __('pms.cash.exchange') }} {{ $x->display_name }}</td>
                             <td class="text-right tabular-nums">+{{ $m($x->foreign_amount) }} {{ $x->currency_code }}</td><td class="text-right tabular-nums">−{{ $m($x->local_amount) }} {{ $base }}</td><td></td></tr>
+                    @endforeach
+                    @foreach ($movements['deposits']['rows'] as $dm)
+                        <tr data-deposit-move><td>@if ($dm->kind !== 'withhold')<a class="text-brand-600 hover:underline" href="{{ route('cashier.deposit.receipt', $dm->id) }}">{{ $dm->document_no }}</a>@else{{ $dm->document_no }}@endif
+                            {{ $dm->kind === 'security_deposit_in' ? __('pms.opt.deposit_in') : __('pms.opt.deposit_out') }} {{ $dm->display_name }} ({{ $dm->confirmation_number }})</td>
+                            <td class="text-right tabular-nums">{{ $dm->kind === 'security_deposit_in' ? '+' : '−' }}{{ $m($dm->amount) }} {{ $dm->currency_code }}</td><td>{{ $dm->code }} {{ $dm->code_name }}</td><td></td></tr>
+                    @endforeach
+                    @foreach ($movements['deposits']['totals'] as $cur => $tot)
+                        <tr class="font-semibold" data-deposit-total><td>{{ __('pms.opt.deposits_cash') }} {{ $cur }}</td><td class="text-right tabular-nums">{{ $m($tot['in'] - $tot['out']) }} {{ $cur }}</td>
+                            <td colspan="2">{{ __('pms.opt.deposit_net', ['in' => $m($tot['in']), 'out' => $m($tot['out'])]) }}</td></tr>
                     @endforeach
                     @foreach ($movements['transfers'] as $t)
                         @php $out = $shift && (int) $t->from_shift_id === (int) $shift->id && (int) $t->return_shift_id !== (int) $shift->id; @endphp

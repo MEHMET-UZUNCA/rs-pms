@@ -96,24 +96,27 @@ class ReservationOptionsController extends Controller
     {
         $this->own($reservation);
         $uid = $request->user()->id;
+        $receipt = null;
         try {
             match ($kind) {
                 'alert' => $this->options->closeAlert($reservation, $id),
                 'note' => $this->options->deleteNote($reservation, $id),
                 'special' => $this->options->removeSpecial($reservation, $id),
                 'amenity' => $this->options->setAmenityStatus($reservation, $id, $request->validate(['status' => ['required', Rule::in(['delivered', 'cancelled', 'pending'])]])['status'], $uid),
-                'transport' => $this->options->setTransportStatus($reservation, $id, $request->validate(['status' => ['required', Rule::in(['confirmed', 'done', 'cancelled'])]])['status']),
+                'transport' => $this->options->setTransportStatus($reservation, $id, $request->validate(['status' => ['required', Rule::in(['confirmed', 'done', 'cancelled'])]])['status'], $uid),
                 'authorization' => (function () use ($request, $reservation, $id, $uid) {
                     abort_unless(Gate::allows('permission', 'reservations.authorization'), 403);
                     $d = $request->validate(['status' => ['required', Rule::in(['approved', 'declined', 'released'])], 'approval_code' => ['nullable', 'string', 'max:60']]);
                     $this->options->setAuthorizationStatus($reservation, $id, $d['status'], $d['approval_code'] ?? null, null, $uid);
                 })(),
-                'deposit' => (function () use ($request, $reservation, $id) {
+                'deposit' => (function () use ($request, $reservation, $id, &$receipt) {
                     abort_unless(Gate::allows('permission', 'reservations.security_deposit'), 403);
                     $request->merge(['amount' => str_replace(',', '.', (string) $request->input('amount'))]);
                     $d = $request->validate(['action' => ['required', Rule::in(['collect', 'refund', 'withhold'])], 'amount' => ['required', 'numeric', 'min:0.01', 'max:99999999'],
-                        'text' => ['nullable', 'string', 'max:500']], [], ['amount' => __('pms.fixed.amount')]);
-                    $this->options->moveDeposit($reservation, $id, $d['action'], (float) $d['amount'], $d['text'] ?? null);
+                        'text' => ['nullable', 'string', 'max:500'], 'transaction_code_id' => ['nullable', 'integer']], [], ['amount' => __('pms.fixed.amount')]);
+                    $movement = $this->options->moveDeposit($reservation, $id, $d['action'], (float) $d['amount'], $d['text'] ?? null, $request->user(),
+                        isset($d['transaction_code_id']) ? (int) $d['transaction_code_id'] : null);
+                    $receipt = $d['action'] === 'withhold' ? null : $movement;
                 })(),
                 default => abort(404),
             };
@@ -121,7 +124,8 @@ class ReservationOptionsController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('status', __('pms.opt.updated'));
+        // Depozito alma / iade: makbuz bağlantısı (döviz bozdurma makbuzu gibi)
+        return back()->with('status', __('pms.opt.updated'))->with('deposit_receipt', $receipt);
     }
 
     private function own(Reservation $reservation): Property

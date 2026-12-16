@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **SORU-11b — güvence depozitosu kasadan, ücretli ikram / transfer folyoya** (docs/19 §3): depozito alım / iadesi açık kasa
+  vardiyası ister, kasa kapanışında ve vardiya raporunda ayrı satırdır (gelir değil), makbuz basılır (SD belge no). Kesinti seçilen
+  gelir koduyla folyoya yazılır. İkram / transfer tiplerine isteğe bağlı işlem kodu + fiyat; fiyatlıysa hizmet günü folyoya bir kez
+  (teslim / yapıldı ya da gece kapanışı), fiyatsızsa ikram. (M.U)
 - **Performans paketi** (testçi; docs/18 §3, docs/15):
   - **HATA-50:** canlı eşitleme değişmeyen gelecek rezervasyonları her turda yeniden yazıyordu (2000 rez.: 83 s, 45.777 sorgu,
     8 bin gece sil-ekle). Kaynak özeti (`legacy_hash`) aynıysa atlanır; geceler fark ile yazılır; tur verisi toplu okunur.

@@ -477,6 +477,8 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/', [CashierController::class, 'index'])->name('index');
         Route::post('/kapat', [CashierController::class, 'close'])->name('close');
         Route::get('/vardiya/{shift}', [CashierController::class, 'report'])->whereNumber('shift')->name('report');
+        Route::get('/depozito/{movement}/makbuz', [CashMovementController::class, 'depositReceipt'])->whereNumber('movement')
+            ->middleware('permission:reservations.security_deposit')->name('deposit.receipt');   // SORU-11b
         // Döviz bozdurma ve kasa devri (docs/19-kasa-hareketleri.md)
         Route::middleware('permission:cashiering.exchange')->group(function () {
             Route::post('/doviz', [CashMovementController::class, 'exchange'])->name('exchange');

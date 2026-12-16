@@ -393,6 +393,10 @@ class ReservationCardController extends Controller
                 ->where('x.reservation_id', $r->id)->orderBy('x.direction')->orderBy('x.pickup_at')->get(['x.*', 't.code', 't.name']),
             'authorizations' => DB::table('pms_billing_authorizations')->where('reservation_id', $r->id)->orderBy('id')->get(),
             'securities' => DB::table('pms_security_deposits')->where('reservation_id', $r->id)->orderBy('id')->get(),
+            // SORU-11b: depozito hareketleri (makbuz) ve kesinti için harcama kodları
+            'depositMoves' => DB::table('pms_security_deposit_movements')->where('reservation_id', $r->id)->orderBy('id')->get()->groupBy('security_deposit_id'),
+            'withholdCodes' => DB::table('pms_transaction_codes')->where('property_id', $p)->where('is_active', true)->where('type', 'revenue')
+                ->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'noteCategories' => $of('pms_note_categories'), 'specialCodes' => DB::table('pms_special_requests')->where('property_id', $p)->where('is_active', true)
                 ->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'amenityCodes' => $of('pms_amenities'), 'transportTypes' => $of('pms_transport_types'),

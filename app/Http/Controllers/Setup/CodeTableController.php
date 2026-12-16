@@ -22,7 +22,7 @@ use Illuminate\View\View;
 class CodeTableController extends Controller
 {
     /**
-     * anahtar => [tablo, alanlar (ad => tür), kullanıldığı kolonlar, sıralama]. Tür: text:N, int, bool, color, time (SS:DD), select:tablo, enum:a|b|c, long:N.
+     * anahtar => [tablo, alanlar (ad => tür), kullanıldığı kolonlar, sıralama]. Tür: text:N, int, money (ondalık), bool, color, time (SS:DD), select:tablo, enum:a|b|c, long:N.
      *
      * @var array<string, array{table: string, fields: array<string, string>, used: list<string>, unique?: list<string>, delete?: bool}>
      */
@@ -75,9 +75,11 @@ class CodeTableController extends Controller
             'area' => 'enum:general|front_office|housekeeping|accounting|sales', 'is_active' => 'bool'], 'used' => ['note_category_id']],
         'special_requests' => ['table' => 'pms_special_requests', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'category' => 'text:30', 'sort' => 'int', 'is_active' => 'bool'],
             'used' => ['special_request_id']],
-        'amenities' => ['table' => 'pms_amenities', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'department' => 'enum:housekeeping|fnb|front_office', 'is_active' => 'bool'],
+        'amenities' => ['table' => 'pms_amenities', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'department' => 'enum:housekeeping|fnb|front_office',
+            'transaction_code_id' => 'select:pms_transaction_codes', 'price' => 'money', 'is_active' => 'bool'],
             'used' => ['amenity_id']],
-        'transport_types' => ['table' => 'pms_transport_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'is_active' => 'bool'], 'used' => ['transport_type_id']],
+        'transport_types' => ['table' => 'pms_transport_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'transaction_code_id' => 'select:pms_transaction_codes',
+            'price' => 'money', 'is_active' => 'bool'], 'used' => ['transport_type_id']],
         'cancellation_policies' => ['table' => 'pms_cancellation_policies', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'description' => 'long:1000'], 'used' => ['cancellation_policy_id']],
     ];
 
@@ -113,6 +115,11 @@ class CodeTableController extends Controller
         $old = $id ? DB::table($def['table'])->where('id', $id)->where('property_id', $p)->where($def['scope'] ?? [])->first() : null;
         $id && abort_unless($old, 404);
         $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
+        foreach ($def['fields'] as $field => $type) {
+            if ($type === 'money' && $request->filled($field)) {
+                $request->merge([$field => str_replace(',', '.', (string) $request->input($field))]);
+            }
+        }
 
         $rules = [];
         foreach ($def['fields'] as $field => $type) {
@@ -123,6 +130,7 @@ class CodeTableController extends Controller
                 'int' => ['nullable', 'integer', 'between:0,99999'],
                 'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
                 'time' => ['nullable', 'date_format:H:i'],
+                'money' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
                 'select' => [$field === 'building_id' ? 'required' : 'nullable', 'integer', Rule::exists($arg, 'id')->where('property_id', $p)],
                 'enum' => [str_starts_with((string) $arg, '|') ? 'nullable' : 'required', Rule::in(array_filter(explode('|', (string) $arg), fn ($v) => $v !== ''))],
                 default => [],
@@ -142,6 +150,8 @@ class CodeTableController extends Controller
                 $data[$field] = $request->boolean($field);
             } elseif ($type === 'int' && $field === 'sort') {
                 $data[$field] = (int) ($data[$field] ?? 0);
+            } elseif ($type === 'money') {
+                $data[$field] = ($data[$field] ?? '') === '' ? null : round((float) $data[$field], 2);
             } elseif (str_starts_with($type, 'enum:|') && ($data[$field] ?? '') === '') {
                 $data[$field] = null;
             }

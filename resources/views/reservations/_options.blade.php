@@ -161,9 +161,15 @@
                     <td class="whitespace-nowrap">@if ($canDep)
                         <input name="amount" form="{{ $row('deposit', $x->id) }}" inputmode="decimal" class="input w-24 !h-6 text-right" aria-label="{{ __('pms.fixed.amount') }}">
                         <input name="text" form="{{ $row('deposit', $x->id) }}" maxlength="500" class="input w-32 !h-6" placeholder="{{ $o['reference'] }}" aria-label="{{ $o['reference'] }}">
+                        <select name="transaction_code_id" form="{{ $row('deposit', $x->id) }}" class="input w-36 !h-6" aria-label="{{ $o['withhold_code'] }}" title="{{ $o['withhold_code'] }}"><option value="">{{ $o['withhold_code'] }}</option>@foreach ($opt['withholdCodes'] as $c)<option value="{{ $c->id }}">{{ $c->code }} {{ $c->name }}</option>@endforeach</select>
                         <button form="{{ $row('deposit', $x->id) }}" name="action" value="collect" class="btn !h-6">{{ $o['collect'] }}</button>
                         <button form="{{ $row('deposit', $x->id) }}" name="action" value="refund" class="btn !h-6">{{ $o['refund'] }}</button>
                         <button form="{{ $row('deposit', $x->id) }}" name="action" value="withhold" class="btn !h-6">{{ $o['withhold'] }}</button>@endif</td></tr>
+                @foreach ($opt['depositMoves'][$x->id] ?? [] as $mv)
+                    <tr class="text-[12px] text-muted" data-deposit-move><td colspan="2">{{ $mv->document_no }} · {{ \Illuminate\Support\Carbon::parse($mv->business_date)->format('d.m.Y') }}</td>
+                        <td colspan="3">{{ $mv->kind === 'security_deposit_in' ? $o['deposit_in'] : ($mv->kind === 'security_deposit_out' ? $o['deposit_out'] : $o['withhold']) }} {{ $money($mv->amount) }} {{ $mv->currency_code }}@if ($mv->reference) · {{ $mv->reference }}@endif</td>
+                        <td colspan="2">@if ($mv->kind !== 'withhold')<a class="text-brand-600 hover:underline" href="{{ route('cashier.deposit.receipt', $mv->id) }}">{{ $o['print_receipt'] }}</a>@endif</td></tr>
+                @endforeach
             @empty<tr><td colspan="7" class="text-muted">{{ $o['none'] }}</td></tr>@endforelse
         </tbody></table>
         @if (! $locked && $canDep)
@@ -174,6 +180,7 @@
                 <button form="opt-deposit" class="btn">{{ $o['require_deposit'] }}</button>
             </div>
         @endif
+        @if (session('deposit_receipt'))<p class="mt-1"><a class="btn" href="{{ route('cashier.deposit.receipt', session('deposit_receipt')) }}" data-deposit-receipt-link>{{ $o['print_receipt'] }}</a></p>@endif
         <p class="text-[12px] text-muted mt-1">{{ $o['deposit_hint'] }}</p>
     </fieldset>
     @endif

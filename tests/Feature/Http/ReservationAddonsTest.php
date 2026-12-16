@@ -83,9 +83,11 @@ class ReservationAddonsTest extends DomainTestCase
         // Güvence depozitosu: iste → al → kısmi kesinti (gerekçe zorunlu) → fazla iade reddedilir
         $as->post($this->url('deposit'), ['method' => 'cash', 'amount' => '500', 'currency_code' => 'TRY'])->assertSessionHas('status');
         $dep = DB::table('pms_security_deposits')->sole();
+        app(\App\Domain\Cashiering\Services\CashierService::class)->shiftFor($this->property, $this->fom);   // SORU-11b: kasadan geçer
         $as->post($this->url('deposit', $dep->id), ['action' => 'collect', 'amount' => '500']);
-        $as->post($this->url('deposit', $dep->id), ['action' => 'withhold', 'amount' => '100'])->assertSessionHas('error');
-        $as->post($this->url('deposit', $dep->id), ['action' => 'withhold', 'amount' => '100', 'text' => 'Kırık bardak']);
+        $damage = (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'revenue')->value('id');
+        $as->post($this->url('deposit', $dep->id), ['action' => 'withhold', 'amount' => '100', 'transaction_code_id' => $damage])->assertSessionHas('error');
+        $as->post($this->url('deposit', $dep->id), ['action' => 'withhold', 'amount' => '100', 'text' => 'Kırık bardak', 'transaction_code_id' => $damage]);
         $as->post($this->url('deposit', $dep->id), ['action' => 'refund', 'amount' => '450'])->assertSessionHas('error');
         $this->assertSame(['partially_refunded', 400.0], [DB::table('pms_security_deposits')->value('status'), round((float) DB::table('pms_security_deposits')->value('collected_amount') - 100, 2)]);
 
