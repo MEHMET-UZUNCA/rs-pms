@@ -114,14 +114,16 @@ class NightAuditEdgeDaysTest extends DomainTestCase
         $this->assertSame('000057', $inv->invoice_number, 'iş günü 31.12 iken numara yeni yıl serisinden alındı');
     }
 
-    public function test_first_invoice_of_new_business_year_restarts_series(): void
+    public function test_first_invoice_of_new_business_year_continues_series(): void
     {
         DB::table('pms_number_sequences')->updateOrInsert(['property_id' => $this->property, 'type' => 'invoice'],
             ['next_number' => 57, 'padding' => 6, 'reset_yearly' => true, 'current_year' => 2026]);
         $this->setBd('2027-01-01');
-        // 01.01 01:30 Lefkoşa = 31.12 23:30 UTC: iş günü 01.01 (kapanış erken yapıldı) — yeni yılın ilk numarası 1 olmalı
+        // SORU-10: fatura numarası yıl başında sıfırlanmaz — yeni iş yılının ilk faturası kaldığı yerden devam eder
         $this->at('2027-01-01 01:30');
-        $this->assertSame('000001', app(NumberSequenceService::class)->next($this->property, 'invoice'), 'yıl UTC saatinden alınıyor, iş gününden değil');
+        $this->assertSame('000057', app(NumberSequenceService::class)->next($this->property, 'invoice'));
+        $this->setBd('2027-01-02');
+        $this->assertSame('000058', app(NumberSequenceService::class)->next($this->property, 'invoice'));
     }
 
     public function test_month_end_30_11_to_01_12_statistics_split_by_month(): void

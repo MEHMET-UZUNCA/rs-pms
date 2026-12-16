@@ -126,6 +126,9 @@ reset_yearly         BOOLEAN
 current_year         SMALLINT      null      UQ(property_id, type)
 ```
 Numara alma: `SELECT … FOR UPDATE` ile, aynı işlem içinde; boşluk bırakmaz.
+**Fatura (`invoice`) ve iade faturası (`credit_note`) serileri hiçbir zaman yıllık sıfırlanmaz** (SORU-10, otel kararı): `reset_yearly`
+bu tiplerde yok sayılır; göç `2026_12_16_120000` işareti kapatır ve sayacı kesilmiş en büyük numaradan devam ettirir. Diğer seriler ayara göre
+sıfırlanabilir (yıl iş gününden, HATA-39).
 
 ### pms_reason_codes — Gerekçe kodları
 ```
