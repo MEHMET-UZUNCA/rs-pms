@@ -458,7 +458,7 @@ Kaya, Ayşe
         'cell' => ':physical oda − :ooo arızalı − :sold satılan − :blocks blokta (opsiyon :tentative)',
         'hint' => 'Müsait = oda − arızalı − satılan − kesin bloklarda kalan. Yeni rezervasyon için sayıya tıklayın.',
     ],
-    'invoice' => [
+    'invoice' => ['balance_due' => 'Ödenecek bakiye', 
         'credit_note' => 'İade faturası', 'credit' => 'Fatura iptali (Credit Bill)', 'credit_reason' => 'Neden', 'credit_reason_label' => 'Neden: :reason', 'credit_confirm' => 'Bu fatura iade faturasıyla iptal edilsin mi? Kayıtları sonra düzeltilebilir ve yeniden faturalanabilir.', 'credited' => ':no numaralı fatura iade faturasıyla iptal edildi.', 'credit_for' => 'İptal ettiği fatura', 'credited_by' => 'İptal eden iade faturası', 'err_credit_status' => 'Yalnız kesilmiş fatura iptal edilebilir.', 'err_credit_ar' => 'Bu fatura cari hesaba aktarılmış; önce cari hesaptan geri alın.',
         'reason_payee' => 'folyonun ödeyeni :name', 'reason_city_ledger' => 'folyo cari hesaba (City Ledger :code) kapatılmış',
         'logo_only' => 'Cari hesap: :reason. Cari hesapların faturası Logo\'dan kesilir.', 'force' => 'Yine de PMS\'te fatura kes',

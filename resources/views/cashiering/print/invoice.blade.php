@@ -51,6 +51,9 @@
     <tr><td>{{ __('pms.invoice.total_vat') }}</td><td class="r">{{ $m($invoice->total_tax) }}</td></tr>
     <tr class="big"><td>{{ __('pms.invoice.total') }} ({{ $invoice->currency_code }})</td><td class="r">{{ $m($invoice->total_gross) }}</td></tr>
     <tr><td class="muted">{{ __('pms.invoice.paid') }}</td><td class="r muted">{{ $m($invoice->total_paid) }}</td></tr>
+    {{-- EKSIK-72: açık bakiyeyle kesilen faturada ödenecek tutar --}}
+    @php $due = round((float) $invoice->total_gross - (float) $invoice->total_paid, 2); @endphp
+    @if ($invoice->type === 'invoice' && $due >= 0.01)<tr class="big" data-balance-due><td>{{ __('pms.invoice.balance_due') }} ({{ $invoice->currency_code }})</td><td class="r">{{ $m($due) }}</td></tr>@endif
 </table>
 <div class="sign"><span>{{ __('pms.invoice.received_by') }}</span><span>{{ __('pms.invoice.issued_by') }}: {{ $issuer }}</span></div>
 @endsection

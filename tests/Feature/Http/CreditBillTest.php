@@ -60,7 +60,7 @@ class CreditBillTest extends DomainTestCase
         $this->assertSame('cancelled', DB::table('pms_invoices')->where('id', $invoice->id)->value('status'));
         $this->assertEqualsWithDelta(-13450.0, (float) DB::table('pms_invoice_lines')->where('invoice_id', $credit->id)->sum('gross_amount'), 0.01);
         $this->assertSame(0, DB::table('pms_postings')->whereNotNull('invoice_id')->count(), 'kayıtlar serbest kalır');
-        $this->actingAs($fom)->get("/invoices/{$credit->id}")->assertOk()->assertSee('CREDIT NOTE')->assertSee('Cancels invoice')->assertSee('-13.450,00')->assertDontSee('data-credit-bill', false)
+        $this->actingAs($fom)->get("/invoices/{$credit->id}")->assertOk()->assertSee('CREDIT NOTE')->assertSee('Cancels invoice')->assertSee('-13.450,00')->assertDontSee('data-credit-bill', false)->assertDontSee('data-balance-due', false)
             ->assertSee('data-credit-reason-shown', false)->assertSee('Wrong invoice');
         $this->assertSame($this->reason(), (int) DB::table('pms_invoices')->where('id', $invoice->id)->value('cancel_reason_code_id'));
         $this->actingAs($fom)->get("/invoices/{$invoice->id}")->assertSee('Wrong invoice')->assertSee('CANCELLED')->assertSee('Cancelled by credit note');

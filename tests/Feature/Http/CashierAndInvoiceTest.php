@@ -110,7 +110,11 @@ class CashierAndInvoiceTest extends DomainTestCase
         $this->assertSame(['000001', 'Yılmaz Ltd.', 13450.0], [$invoice->invoice_number, $invoice->bill_to_name, (float) $invoice->total_gross]);
         $this->assertEqualsWithDelta(13450.0, (float) $invoice->total_net + (float) $invoice->total_tax, 0.01);
         $this->assertSame(0, DB::table('pms_postings')->where('folio_id', $folio->id)->where('amount', '>', 0)->whereNull('invoice_id')->whereNull('reversed_by_id')->count());
-        $this->actingAs($this->user)->get("/invoices/{$invoice->id}")->assertOk()->assertSee('INVOICE')->assertSee('000001')->assertSee('Yılmaz Ltd.')->assertSee('13.450,00');
+        $this->actingAs($this->user)->get("/invoices/{$invoice->id}")->assertOk()->assertSee('INVOICE')->assertSee('000001')->assertSee('Yılmaz Ltd.')->assertSee('13.450,00')
+            ->assertSee('data-balance-due', false)->assertSee('Balance due');   // EKSIK-72: ödenmemiş fatura
+        DB::table('pms_invoices')->where('id', $invoice->id)->update(['total_paid' => 13450]);
+        $this->actingAs($this->user)->get("/invoices/{$invoice->id}")->assertDontSee('data-balance-due', false);
+        DB::table('pms_invoices')->where('id', $invoice->id)->update(['total_paid' => $invoice->total_paid]);
 
         // Tekrar faturalanmaz
         $this->actingAs($this->user)->post("/folios/{$folio->id}/invoice", ['bill_to_name' => 'Yılmaz Ltd.'])->assertSessionHas('error');
