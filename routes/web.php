@@ -90,6 +90,12 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::put('/answers', [NightAuditController::class, 'answers'])->middleware('permission:night_audit.override')->name('answers');
     });
 
+    // EKSIK-73: ikram teslim listesi (kat hizmetleri / F&B)
+    Route::middleware('permission:reservations.amenity_deliver')->prefix('amenities')->name('amenities.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Housekeeping\AmenityDeliveryController::class, 'index'])->name('index');
+        Route::post('/{id}', [\App\Http\Controllers\Housekeeping\AmenityDeliveryController::class, 'update'])->whereNumber('id')->name('update');
+    });
+
     // Kat Hizmetleri (Housekeeping)
     Route::middleware('permission:housekeeping.view')->prefix('housekeeping')->name('housekeeping.')->group(function () {
         Route::get('/', [HousekeepingController::class, 'index'])->name('index');

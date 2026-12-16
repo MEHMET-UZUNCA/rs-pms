@@ -46,7 +46,7 @@ class ReservationCardTest extends DomainTestCase
             $this->assertStringContainsString($tab, $html);
         }
         foreach (range(0, 9) as $key) {
-            $this->assertStringContainsString('data-hotkey="ctrl+'.$key.'"', $html);
+            $this->assertStringContainsString('data-hotkey="alt+'.$key.'"', $html);   // SORU-15
         }
         $this->assertStringContainsString('value="01.12.2026"', $html);   // yeni kartta geliş = iş günü
         $this->actingAs($this->user)->get('/reservations')->assertSee(route('reservations.create'), false)->assertSee('data-hotkey="ctrl+n alt+n"', false);

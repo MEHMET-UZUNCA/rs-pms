@@ -162,6 +162,7 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 | Close Cashier | Kasa Kapanışı | Sayım, fark, kasa raporu |
 | Accounts Receivable | Cari Hesaplar | Açık kalemler, yaşlandırma, tahsilat eşleme, ekstre, ihtar |
 | Housekeeping / Attendants | Kat Hizmetleri | Oda durum panosu, görev dağıtımı, telefon ekranı |
+| Amenities (delivery list) | İkram teslimleri (`/amenities`) | Günün teslim edilecek ikramları (bir kezlik o gün, her gün tekrarlananlar konaklama boyunca), bölüme göre süzülür; "Teslim edildi" kartdakiyle aynı (ücretliyse folyoya). Yetki `reservations.amenity_deliver` (kat hizmetleri, misafir ilişkileri; rezervasyon yetkisi gerekmez) — EKSIK-73 |
 | Discrepant Rooms | Uyuşmazlıklar | Skip / sleep / kişi sayısı |
 | Night Audit | Gece Kapanışı | Kontrol listesi, adım adım ilerleme, raporlar |
 | Room Rack | Oda Planı | Çubuğa tıkla / Enter: menü (kart, folyo B, giriş G, çıkış O); çubuğu sürükle: oda / tarih; sağ kenar: çıkış tarihi; boş hücrelerde sürükle: yeni rezervasyon |

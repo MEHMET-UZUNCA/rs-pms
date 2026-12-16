@@ -221,4 +221,33 @@ class SecurityDepositCashierTest extends DomainTestCase
         $this->assertStringContainsString('Bozuk araç', $result['services_skipped'][1]);
         $this->assertSame(1, DB::table('pms_postings')->where('reservation_id', $this->res->id)->where('description', 'like', 'Şampanya%')->count());
     }
+
+    /** EKSIK-73: kat hizmetleri / F&B ikram teslim listesi (rezervasyon yetkisi olmadan); teslim ücretliyse folyoya yazar */
+    public function test_amenity_delivery_list_for_housekeeping(): void
+    {
+        $code = $this->revenue();
+        $cake = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'E73C', 'name' => 'Doğum günü pastası', 'department' => 'fnb',
+            'transaction_code_id' => $code, 'price' => 400]);
+        $flowers = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'E73F', 'name' => 'Çiçek', 'department' => 'housekeeping']);
+        $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        $day = \Illuminate\Support\Carbon::parse($bd)->format('d.m.Y');
+        foreach ([$cake, $flowers] as $a) {
+            $this->actingAs($this->fom)->post($this->url('amenity'), ['amenity_id' => $a, 'deliver_date' => $day, 'cycle' => 'once', 'quantity' => 1])->assertSessionHas('status');
+        }
+        $hk = User::create(['username' => 'HKT1', 'name' => 'HKT', 'email' => 'hkt@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $hk->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'HKT')->value('id')]);
+        $this->actingAs($hk)->get('/amenities')->assertOk()->assertSee('Doğum günü pastası')->assertSee('Çiçek')->assertSee($this->res->room->number);
+        $this->actingAs($hk)->get('/amenities?bolum=housekeeping')->assertOk()->assertSee('Çiçek')->assertDontSee('Doğum günü pastası');
+        $this->actingAs($hk)->get('/housekeeping')->assertSee('href="'.route('amenities.index').'"', false);   // menüde
+
+        $row = (int) DB::table('pms_reservation_amenities')->where('amenity_id', $cake)->value('id');
+        $this->actingAs($hk)->post("/amenities/{$row}", ['status' => 'delivered'])->assertSessionHas('status');
+        $this->assertSame('delivered', DB::table('pms_reservation_amenities')->where('id', $row)->value('status'));
+        $this->assertSame(400.0, (float) DB::table('pms_postings')->where('reservation_id', $this->res->id)->where('description', 'like', 'Doğum günü pastası%')->sum('amount'));
+
+        // Yetkisiz rol görmez
+        $acc = User::create(['username' => 'ACC1', 'name' => 'ACC', 'email' => 'acc@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $acc->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'ACC')->value('id')]);
+        $this->actingAs($acc)->get('/amenities')->assertForbidden();
+    }
 }
