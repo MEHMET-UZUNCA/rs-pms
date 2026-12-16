@@ -68,6 +68,13 @@ Santral ve TV kuyruğu (`PbxService`), onay mektubu, cari ekstre e-postası ve g
 *Şimdi eşitle* ile de çalıştırılır. `--now` yalnız aralığı atlar: kip veri aktarımı ya da paralel dönem olmalı ve modül açık olmalı.
 Geçiş tamamlandıysa (`done`) ya da kip kapalıysa komut hiçbir tesiste eşitleme yapmaz.
 
+*Değişmeyen kayıt atlanır (HATA-50).* Her aktarılan rezervasyonun kaynak satırlarının özeti (`pms_reservations.legacy_hash`,
+sha1: alanlar ve gece satırları sıralı, korunan alan grupları dahil) saklanır. Sonraki turda özet aynıysa rezervasyon yeniden
+aktarılmaz; değiştiyse geceler fark ile yazılır (değişen gece güncellenir, eksik eklenir, fazla silinir; değişmeyene dokunulmaz).
+RS PMS'te rezervasyon elle değişince özet silinir, sonraki tur yeniden değerlendirir (elle alanlar yine korunur). Rezervasyonlar,
+elle değişiklik bayrakları ve oda numaraları tur başında toplu okunur. Ölçüm (2000 gelecek rezervasyon, 8022 gece, değişiklik yok):
+önce 83 s / 45.777 sorgu (testçinin makinesinde 28 s / 41k), sonra 0,3 s / 16 sorgu.
+
 - **Ne okunur:** içerideki misafirler; gelişi ya da çıkışı dünden N gün sonrasına kadar olan rezervasyonlar; son 30 dakikada değişenler.
   Fidelio'da tarih sınırları sabit `SYSDATE` ile yazılır, indeks kullanılsın diye.
 - **İşlem sırası:** önce çıkış, iptal ve no-show (oda boşalsın), sonra oda değişimi, sonra giriş. Oda takası ilk turda çakışırsa ikinci

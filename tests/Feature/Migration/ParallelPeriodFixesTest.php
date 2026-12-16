@@ -128,6 +128,43 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertStringContainsString(MigrationNote::render($note), $sync[0]['detail']);
     }
 
+    /** HATA-50: kaynağı değişmeyen gelecek rezervasyon yeniden aktarılmaz; değişen gece fark ile yazılır; elle değişiklik özeti siler. */
+    public function test_unchanged_future_reservation_is_skipped_and_nights_are_diffed(): void
+    {
+        $this->source->live = $this->rows('8851', $this->d(2), $this->d(5), 0);
+        $this->sync();
+        $r = $this->res('8851');
+        $this->assertNotNull($r->legacy_hash);
+        $nights = fn () => DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->get(['id', 'stay_date', 'amount', 'updated_at'])
+            ->map(fn ($n) => [(int) $n->id, substr((string) $n->stay_date, 0, 10), (float) $n->amount])->all();
+        $first = $nights();
+        DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->update(['updated_at' => '2000-01-01 00:00:00']);
+
+        $queries = 0;
+        DB::listen(function () use (&$queries) { $queries++; });
+        $this->sync();   // kaynak aynı: dokunulmaz
+        $this->assertSame(0, DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('updated_at', '<>', '2000-01-01 00:00:00')->count());
+        $this->assertLessThan(40, $queries, 'Değişmeyen tur az sorgu yapmalı');
+
+        // Fidelio bir gecenin fiyatını değiştirdi ve bir gece ekledi: yalnız o gece güncellenir, yenisi eklenir, kimlikler korunur
+        $rows = $this->rows('8851', $this->d(2), $this->d(6), 0);
+        $rows[1]['RATECODEAMOUNT'] = '5000';
+        $this->source->live = $rows;
+        $this->sync();
+        $after = $nights();
+        $this->assertSame(array_column($first, 0), array_slice(array_column($after, 0), 0, 3));
+        $this->assertSame([4500.0, 5000.0, 4500.0, 4500.0], array_column($after, 2));
+        $this->assertSame(2, DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('updated_at', '<>', '2000-01-01 00:00:00')->count());
+
+        // RS PMS'te elle değişiklik: özet silinir, sonraki tur yeniden değerlendirir (elle alan korunur)
+        $this->actingAs($this->user);
+        $r->refresh()->update(['adults' => 3]);
+        $this->assertNull($r->fresh()->legacy_hash);
+        $this->sync();
+        $this->assertSame(3, (int) $r->fresh()->adults);
+        $this->assertNotNull($r->fresh()->legacy_hash);
+    }
+
     public function test_manual_pax_is_kept_while_dates_follow_fidelio(): void
     {
         $this->source->live = $this->rows('8801', $this->d(2), $this->d(4), 0);

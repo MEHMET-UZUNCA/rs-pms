@@ -23,6 +23,19 @@ class Reservation extends Model
 
     protected $guarded = ['id'];
 
+    /** @var list<string> */
+    protected array $auditExclude = ['legacy_hash'];
+
+    protected static function booted(): void
+    {
+        // HATA-50: RS PMS'te elle değişen rezervasyonun kaynak özeti silinir; sonraki eşitleme turu onu yeniden değerlendirir.
+        static::saving(function (self $r) {
+            if ($r->exists && $r->legacy_hash !== null && ! $r->isDirty('legacy_hash') && $r->isDirty() && ! \App\Domain\Migration\Center\SyncContext::syncing()) {
+                $r->legacy_hash = null;
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

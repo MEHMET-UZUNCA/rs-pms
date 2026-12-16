@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Performans paketi** (testçi; docs/18 §3, docs/15):
+  - **HATA-50:** canlı eşitleme değişmeyen gelecek rezervasyonları her turda yeniden yazıyordu (2000 rez.: 83 s, 45.777 sorgu,
+    8 bin gece sil-ekle). Kaynak özeti (`legacy_hash`) aynıysa atlanır; geceler fark ile yazılır; tur verisi toplu okunur.
+    Sonra: 0,3 s, 16 sorgu. Elle değişiklik özeti siler. (M.U)
 - **HATA-52:** eşitlemede oda takasında (1118↔1117) son taşınan misafirin eski odasına `RE|CS0` gidiyor, içinde misafir olan odanın
   santral hattı kapanıyordu. Oda değişiminde eski odada başka içerideki misafir kaldıysa hat kapatılmaz (HATA-37'nin taşıma karşılığı). (M.U)
 - **SORU-11:** erken çıkış geri alınınca asıl çıkış tarihi (bugünden sonraysa) geri yüklenir; iptal edilen geceler eski fiyat ve

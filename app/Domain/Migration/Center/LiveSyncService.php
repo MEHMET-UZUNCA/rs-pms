@@ -51,6 +51,12 @@ class LiveSyncService
     /** @var list<int> bu turda odasından çıkan içerideki rezervasyonlar (oda takası) */
     private array $vacating = [];
 
+    /** @var array<int, array<string, bool>> tur içi elle değişiklik bayrakları (HATA-50: toplu okunur) */
+    private array $manualCache = [];
+
+    /** @var array<string, int> oda numarası → id (tur içi) */
+    private array $roomIds = [];
+
     public function runDue(int $propertyId): ?array
     {
         $settings = MigrationSettings::for($propertyId);
@@ -79,10 +85,14 @@ class LiveSyncService
             $existing = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', $adapter->legacySystem())
                 ->whereIn('legacy_id', array_column($records, 'id'))->pluck('id', 'legacy_id')->all();
             $import = [];
-            SyncContext::run($adapter->syncSource(), function () use ($records, $existing, $propertyId, $userId, &$import, $adapter) {
+            // HATA-50: rezervasyonlar, elle değişiklik bayrakları ve oda numaraları tek seferde okunur (kayıt başına sorgu yok)
+            $models = Reservation::query()->whereIn('id', array_values($existing) ?: [0])->get()->keyBy('id');
+            $this->preloadManual($models);
+            $this->roomIds = DB::table('pms_rooms')->where('property_id', $propertyId)->pluck('id', 'number')->map(fn ($id) => (int) $id)->all();
+            SyncContext::run($adapter->syncSource(), function () use ($records, $existing, $propertyId, $userId, &$import, $adapter, $models) {
                 // İki tur: oda takası (A ↔ B) ilk turda çakışırsa ikinci turda yerine oturur
                 $retry = [];
-                $this->vacating = $this->vacating($propertyId, $records, $existing);
+                $this->vacating = $this->vacating($propertyId, $records, $existing, $models);
                 foreach ($records as $rec) {
                     $id = $existing[$rec['id']] ?? null;
                     if (! $id) {
@@ -92,11 +102,12 @@ class LiveSyncService
 
                         continue;
                     }
-                    $rest = $this->apply($propertyId, Reservation::query()->findOrFail($id), $rec, $userId, false);
+                    $r = $models[$id] ?? Reservation::query()->findOrFail($id);
+                    $rest = $this->apply($propertyId, $r, $rec, $userId, false);
                     if ($rest) {
                         $retry[] = [$id, $rec];
                     }
-                    if (($keep = $this->refreshable($id, $rec)) !== null) {
+                    if (($keep = $this->refreshable($r, $rec)) !== null) {
                         $import[] = $rec + ['keep' => $keep];
                     }
                 }
@@ -108,8 +119,10 @@ class LiveSyncService
                     $this->import($propertyId, $adapter, $import, $userId);
                 }
             });
+            $this->manualCache = [];
             MigrationSettings::remember($propertyId, 'live_sync', ['last_ok_at' => now()->toDateTimeString(), 'last_error' => null, 'last_stats' => $this->stats]);
         } catch (Throwable $e) {
+            $this->manualCache = [];
             MigrationSettings::remember($propertyId, 'live_sync', ['last_error' => Str::limit($e->getMessage(), 300, ''), 'last_error_at' => now()->toDateTimeString()]);
             $this->stats['error'] = Str::limit($e->getMessage(), 300, '');
         }
@@ -127,7 +140,7 @@ class LiveSyncService
     {
         $manual = $this->manual($r);
         $target = (string) $rec['status'];
-        $roomId = $rec['room'] ? DB::table('pms_rooms')->where('property_id', $propertyId)->where('number', $rec['room'])->value('id') : null;
+        $roomId = $rec['room'] ? ($this->roomIds[(string) $rec['room']] ?? DB::table('pms_rooms')->where('property_id', $propertyId)->where('number', $rec['room'])->value('id')) : null;
         $retry = false;
 
         if ($target !== $r->status && ! ($target === 'confirmed' && $r->status === 'tentative')) {
@@ -178,6 +191,7 @@ class LiveSyncService
                 $this->attempt($r, (string) $rec['id'], 'departure', $r->departure_date->toDateString(), (string) $rec['departure'],
                     fn () => $this->reservations->changeDates($r, $r->arrival_date->toDateString(), (string) $rec['departure'], $userId,
                         $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure'])), false);
+                $r->refresh();
             }
         }
 
@@ -241,6 +255,9 @@ class LiveSyncService
      */
     public function manual(Reservation $r): array
     {
+        if (isset($this->manualCache[$r->id])) {
+            return ['room' => $this->manualCache[$r->id]['room'] || $r->room_assigned_by !== null] + $this->manualCache[$r->id];
+        }
         $out = [
             'status' => DB::table('pms_reservation_status_logs')->where('reservation_id', $r->id)->where('source', 'manual')->whereNotNull('from_status')->exists(),
             'room' => $r->room_assigned_by !== null
@@ -260,19 +277,87 @@ class LiveSyncService
     }
 
     /**
+     * manual() bayraklarını turdaki tüm rezervasyonlar için üç sorguyla okur. Eşitlemenin kendi işlemleri "manual" kaynaklı
+     * olmadığından bayraklar tur içinde değişmez.
+     *
+     * @param  \Illuminate\Support\Collection<int, Reservation>  $models
+     */
+    private function preloadManual($models): void
+    {
+        $this->manualCache = [];
+        $ids = $models->keys()->all();
+        if (! $ids) {
+            return;
+        }
+        $blank = ['status' => false, 'room' => false] + array_fill_keys(array_keys(self::MANUAL_FIELDS), false);
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach ($chunk as $id) {
+                $this->manualCache[$id] = $blank;
+            }
+            foreach (DB::table('pms_reservation_status_logs')->whereIn('reservation_id', $chunk)->where('source', 'manual')->whereNotNull('from_status')->distinct()->pluck('reservation_id') as $id) {
+                $this->manualCache[(int) $id]['status'] = true;
+            }
+            foreach (DB::table('pms_reservation_room_moves')->whereIn('reservation_id', $chunk)->where('source', 'manual')->distinct()->pluck('reservation_id') as $id) {
+                $this->manualCache[(int) $id]['room'] = true;
+            }
+            $logs = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->whereIn('auditable_id', $chunk)->whereIn('action', ['updated', 'status_changed'])
+                ->where(fn ($q) => $q->where('source', 'manual')->orWhere(fn ($w) => $w->whereNull('source')->whereNotNull('user_id')))
+                ->get(['auditable_id', 'new_values']);
+            foreach ($logs as $log) {
+                $changed = array_keys((array) json_decode((string) $log->new_values, true));
+                foreach (self::MANUAL_FIELDS as $group => $fields) {
+                    $this->manualCache[(int) $log->auditable_id][$group] = $this->manualCache[(int) $log->auditable_id][$group] || array_intersect($fields, $changed) !== [];
+                }
+            }
+        }
+    }
+
+    /**
+     * Kaynak kaydın özeti (HATA-50): alanlar ve ham satırlar sıralı; korunan alan grupları dahil.
+     *
+     * @param  array<string, mixed>  $rec
+     */
+    public static function hash(array $rec): string
+    {
+        $norm = function ($v) use (&$norm) {
+            if (! is_array($v)) {
+                return $v;
+            }
+            $v = array_map($norm, $v);
+            array_is_list($v) ? null : ksort($v);
+
+            return $v;
+        };
+        $rec = $norm($rec);
+        if (isset($rec['raw']) && is_array($rec['raw'])) {
+            $raw = array_values($rec['raw']);
+            usort($raw, fn ($a, $b) => strcmp(json_encode($a), json_encode($b)));
+            $rec['raw'] = $raw;
+        }
+        if (isset($rec['keep']) && is_array($rec['keep'])) {
+            sort($rec['keep']);
+        }
+
+        return sha1((string) json_encode($rec));
+    }
+
+    /**
      * Aktarımla tazelenecek mi: gelecek (içeride / kapanmış değil) ve durumu kaynağınkiyle aynı. Dönen liste aktarımda korunacak
      * (elle değiştirilmiş) alan gruplarıdır; null tazelenmez.
      *
      * @return list<string>|null
      */
-    private function refreshable(int $id, array $rec): ?array
+    private function refreshable(Reservation $r, array $rec): ?array
     {
-        $r = Reservation::query()->find($id);
-        if (! $r || ! in_array($r->status, self::ACTIVE, true) || $r->status !== $rec['status']) {
+        if (! in_array($r->status, self::ACTIVE, true) || $r->status !== $rec['status']) {
             return null;
         }
         $m = $this->manual($r);
         $keep = array_keys(array_filter(['dates' => $m['dates'], 'room' => $m['room'], 'pax' => $m['pax'], 'rate' => $m['rate']]));
+        // HATA-50: kaynak satırı ve korunan alanlar son aktarımdakiyle aynıysa yeniden aktarılmaz (RS PMS'te elle değişiklik özeti siler)
+        if ($r->legacy_hash !== null && hash_equals($r->legacy_hash, self::hash($rec + ['keep' => $keep]))) {
+            return null;
+        }
         if ($m['dates'] && $rec['arrival'] && ($r->arrival_date->toDateString() !== $rec['arrival'] || $r->departure_date->toDateString() !== $rec['departure'])) {
             $this->log($r, (string) $rec['id'], 'dates', $r->arrival_date->toDateString().' – '.$r->departure_date->toDateString(), $rec['arrival'].' – '.$rec['departure'], 'kept_manual');
         }
@@ -319,16 +404,17 @@ class LiveSyncService
      * @param  array<string, int>  $existing
      * @return list<int>
      */
-    private function vacating(int $propertyId, array $records, array $existing): array
+    private function vacating(int $propertyId, array $records, array $existing, $models = null): array
     {
         $out = [];
+        $numbers = array_flip($this->roomIds);
         foreach ($records as $rec) {
             $id = $existing[$rec['id']] ?? null;
             if (! $id || $rec['status'] !== 'in_house' || ! $rec['room']) {
                 continue;
             }
-            $r = Reservation::query()->find($id);
-            $current = $r?->room_id ? DB::table('pms_rooms')->where('id', $r->room_id)->value('number') : null;
+            $r = $models[$id] ?? Reservation::query()->find($id);
+            $current = $r?->room_id ? ($numbers[(int) $r->room_id] ?? DB::table('pms_rooms')->where('id', $r->room_id)->value('number')) : null;
             if ($r && $r->status === 'in_house' && $current !== null && (string) $current !== (string) $rec['room'] && ! $this->manual($r)['room']) {
                 $out[] = (int) $id;
             }
@@ -428,6 +514,20 @@ class LiveSyncService
                     $this->stats['applied']++;
                 }
             }
+        }
+        $failed = [];
+        foreach ((array) ($result['errors'] ?? []) as $key => $message) {
+            $failed[is_string($key) ? $key : trim((string) strstr((string) $message, ':', true))] = true;
+        }
+        // HATA-50: başarıyla aktarılanların kaynak özeti saklanır; sonraki turda değişmemişse atlanır
+        $hashes = [];
+        foreach ($records as $rec) {
+            if (! isset($failed[(string) $rec['id']]) && isset($after[$rec['id']])) {
+                $hashes[self::hash($rec + ['keep' => $rec['keep'] ?? []])][] = $after[$rec['id']]->id;
+            }
+        }
+        foreach ($hashes as $hash => $ids) {
+            DB::table('pms_reservations')->whereIn('id', $ids)->update(['legacy_hash' => $hash]);
         }
         foreach ((array) ($result['errors'] ?? []) as $legacy => $message) {
             $this->stats['failed']++;

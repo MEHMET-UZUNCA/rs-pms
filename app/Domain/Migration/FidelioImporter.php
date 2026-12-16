@@ -641,12 +641,14 @@ class FidelioImporter
                 [$values, $nights] = $this->keepManual($id, $values, $nights, $keep);
                 DB::table('pms_reservations')->where('id', $id)->update($values);
                 if ($nights !== null) {
-                    DB::table('pms_reservation_nights')->where('reservation_id', $id)->delete();
+                    $this->syncNights($id, $nights);
                 }
+                $nights = null;
             } elseif (isset($existing[$key])) {
                 $id = (int) $existing[$key];
                 DB::table('pms_reservations')->where('id', $id)->update($values);
-                DB::table('pms_reservation_nights')->where('reservation_id', $id)->delete();
+                $this->syncNights($id, $nights);
+                $nights = null;
             } else {
                 $id = (int) DB::table('pms_reservations')->insertGetId($values + [
                     'confirmation_number' => $i === 0 ? $legacy : $key,
@@ -676,6 +678,50 @@ class FidelioImporter
         }
 
         return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to)];
+    }
+
+    /**
+     * Var olan rezervasyonun gecelerini kaynağa fark ile uydurur (HATA-50): değişen gece güncellenir, eksik eklenir, fazla silinir.
+     * Değişmeyen geceye dokunulmaz (eskiden her turda hepsi silinip yeniden yazılıyordu).
+     *
+     * @param  list<array<string, mixed>>  $nights
+     */
+    private function syncNights(int $id, array $nights): void
+    {
+        $old = DB::table('pms_reservation_nights')->where('reservation_id', $id)->get()->keyBy(fn ($n) => substr((string) $n->stay_date, 0, 10));
+        $same = function ($a, $b): bool {
+            if ($a === null || $b === null) {
+                return $a === $b || (string) $a === (string) $b;
+            }
+            if (is_bool($b)) {
+                return (bool) $a === $b;
+            }
+            if (is_numeric($a) && is_numeric($b)) {
+                return abs((float) $a - (float) $b) < 0.000001;
+            }
+
+            return (string) $a === (string) $b || substr((string) $a, 0, 10) === (string) $b && strlen((string) $b) === 10;
+        };
+        $seen = [];
+        foreach ($nights as $night) {
+            $date = substr((string) $night['stay_date'], 0, 10);
+            $seen[$date] = true;
+            $was = $old[$date] ?? null;
+            if (! $was) {
+                DB::table('pms_reservation_nights')->insert(array_merge($night, ['reservation_id' => $id, 'property_id' => $this->propertyId,
+                    'created_at' => now(), 'updated_at' => now()]));
+
+                continue;
+            }
+            $changed = array_filter($night, fn ($v, $k) => ! property_exists($was, $k) || ! $same($was->{$k}, $v), ARRAY_FILTER_USE_BOTH);
+            if ($changed) {
+                DB::table('pms_reservation_nights')->where('id', $was->id)->update($changed + ['updated_at' => now()]);
+            }
+        }
+        $gone = $old->filter(fn ($n, $date) => ! isset($seen[$date]))->pluck('id')->all();
+        if ($gone) {
+            DB::table('pms_reservation_nights')->whereIn('id', $gone)->delete();
+        }
     }
 
     /**
