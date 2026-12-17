@@ -671,6 +671,7 @@ Müller, Anna
             'room_rate_check' => 'Room & Rate Check',   // A3
             'pending_movements' => 'Pending Arrivals / Departures',   // A2
             'no_shows' => 'No Show Report',   // A1
+            'credit_limit' => 'Credit Limit Report',   // A4
         ],
         'col' => ['recon_section' => 'Section', 'recon_mark' => '', 'recon_ref' => 'Reservation / room', 'recon_detail' => 'Explanation', 'account' => 'Account', 'current' => 'Not due', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Unallocated', 'credit_limit' => 'Credit limit',
             'kind' => 'Kind', 'revpar' => 'RevPAR', 'ind_rooms' => 'Indiv. rooms', 'ind_adr' => 'Indiv. avg.', 'grp_rooms' => 'Group rooms', 'grp_adr' => 'Group avg.', 'min_rate' => 'Min', 'max_rate' => 'Max',
@@ -688,6 +689,7 @@ Müller, Anna
             'discrepancy' => 'Discrepancy', 'hk_reported' => 'HK status', 'fo_persons' => 'FO persons', 'hk_persons' => 'HK persons',   // Parti 7
             'res_type' => 'Res. type',   // A1
             'check' => 'Check',   // A3
+            'over_limit' => 'Over by',   // A4
         ],
         'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],

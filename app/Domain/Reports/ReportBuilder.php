@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reports;
 
+use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Profiles\Services\ProfileService;
@@ -474,6 +475,21 @@ class ReportBuilder
             $rows->map(fn ($r) => ['user' => $r->username ?? __('pms.audit_log.system'), 'code' => $r->code, 'name' => $r->name, 'currency' => $r->foreign_currency ?: $this->property->base_currency,
                 'count' => (int) $r->cnt, 'amount_fx' => round((float) $r->fx, 2), 'amount_base' => round((float) $r->base, 2)]),
             ['user' => __('pms.reports.total'), 'count' => (int) $rows->sum('cnt'), 'amount_base' => round($rows->sum('base'), 2)]);
+    }
+
+    /**
+     * A4 Credit Limit Report (Suite8 gece denetimi paketi): kredi limitini aşan açık hesaplar, en çok aşan önce. Limit ve bakiye kapsamı
+     * CreditLimitService'ten (folyo → rezervasyon → Genel Ayarlar varsayılanı); gece kapanışında oda ücretleri yazıldıktan sonraki haliyle saklanır.
+     */
+    private function creditLimit(): array
+    {
+        $rows = app(CreditLimitService::class)->overLimit($this->property->id);
+
+        return $this->result([['room', 'text'], ['guest', 'text'], ['confirmation', 'text'], ['folio', 'text'], ['source', 'text'],
+            ['credit_limit', 'money'], ['balance', 'money'], ['over_limit', 'money']],
+            $rows->map(fn ($r) => ['room' => $r->room, 'guest' => $r->guest, 'confirmation' => $r->confirmation_number, 'folio' => $r->folio_number,
+                'source' => __('pms.credit.sources.'.$r->source), 'credit_limit' => $r->limit, 'balance' => $r->balance, 'over_limit' => $r->over]),
+            ['room' => __('pms.reports.total'), 'guest' => $rows->count(), 'balance' => round($rows->sum('balance'), 2), 'over_limit' => round($rows->sum('over'), 2)]);
     }
 
     private function openBalances(): array

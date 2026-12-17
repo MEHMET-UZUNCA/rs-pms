@@ -671,6 +671,7 @@ Kaya, Ayşe
             'room_rate_check' => 'Oda ve fiyat kontrolü (Room & Rate Check)',   // A3
             'pending_movements' => 'Kalan geliş / çıkış',   // A2
             'no_shows' => 'No-show listesi',   // A1
+            'credit_limit' => 'Kredi limiti aşımı (Credit Limit Report)',   // A4
         ],
         'col' => ['recon_section' => 'Bölüm', 'recon_mark' => '', 'recon_ref' => 'Rezervasyon / oda', 'recon_detail' => 'Açıklama', 'account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',
             'kind' => 'Tür', 'revpar' => 'RevPAR', 'ind_rooms' => 'Bireysel oda', 'ind_adr' => 'Bireysel ort.', 'grp_rooms' => 'Grup oda', 'grp_adr' => 'Grup ort.', 'min_rate' => 'En düşük', 'max_rate' => 'En yüksek',
@@ -688,6 +689,7 @@ Kaya, Ayşe
             'discrepancy' => 'Uyuşmazlık', 'hk_reported' => 'Kat durumu', 'fo_persons' => 'Ön büro kişi', 'hk_persons' => 'Kat kişi',   // Parti 7
             'res_type' => 'Rez. tipi',   // A1
             'check' => 'Kontrol',   // A3
+            'over_limit' => 'Aşım',   // A4
         ],
         'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],

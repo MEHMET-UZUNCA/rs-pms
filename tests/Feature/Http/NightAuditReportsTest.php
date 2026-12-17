@@ -130,4 +130,23 @@ class NightAuditReportsTest extends DomainTestCase
             ->assertSee('data-report-date', false)->assertSee('02.12.2026')->assertSee(e($tomorrow[0]), false);
         $this->actingAs($this->manager)->get('/reports?r=room_status&archive=01.12.2026')->assertOk()->assertDontSee('data-report-date', false);
     }
+
+    public function test_credit_limit_report_uses_credit_limit_service(): void
+    {
+        $yilmaz = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Yılmaz')->where('r.status', 'in_house')->value('r.id');
+        DB::table('pms_reservations')->where('id', $yilmaz)->update(['credit_limit' => 1]);   // oda ücreti yazılınca aşar
+
+        $pack = $this->audit();
+        $report = $pack['reports']['credit_limit'];
+        $expected = app(\App\Domain\Cashiering\Services\CreditLimitService::class)->overLimit($this->property);
+        $this->assertSame($expected->pluck('folio_number')->all(), collect($report['rows'])->pluck('folio')->all());
+        $row = collect($report['rows'])->firstWhere('guest', 'Yılmaz, Ahmet');
+        $this->assertNotNull($row);
+        $this->assertSame('Reservation', $row['source']);
+        $this->assertEqualsWithDelta($row['balance'] - 1, $row['over_limit'], 0.01);
+        $this->assertGreaterThan(0, $row['over_limit']);
+
+        $this->actingAs($this->manager)->get('/reports?r=credit_limit&show=1')->assertOk()->assertSee('Yılmaz, Ahmet')->assertSee('Credit Limit Report');
+        $this->actingAs($this->manager)->get('/reports?r=credit_limit&archive=01.12.2026')->assertOk()->assertSee('data-archive-banner', false)->assertSee('Yılmaz, Ahmet');
+    }
 }
