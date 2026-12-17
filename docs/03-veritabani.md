@@ -219,6 +219,16 @@ hk_status            VARCHAR(20)             — clean / dirty / inspected / pic
 service_status       VARCHAR(20)             — in_service / out_of_order / out_of_service
 current_reservation_id FK          null      — Şu an içerideki rezervasyon (önbellek)
 hk_status_changed_at TIMESTAMP     null
+hk_flag              VARCHAR(10)   null      — Fidelio kat işareti (NL / SO / NS / DBL); DND servis işaretine taşındı
+service_flag         VARCHAR(5)    null      — Oda servis işareti (Suite8 MUR / DND): mur / dnd; kat durumundan bağımsız, en çok bir
+service_flag_at      TIMESTAMP     null      — İşaretin son değiştiği an
+service_flag_by      FK pms_users  null      — Değiştiren kullanıcı (API / sistemde boş)
+service_flag_source  VARCHAR(20)   null      — user / api / interface / system
+service_flag_source_name VARCHAR(100) null   — API istemcisinin / arayüzün adı
+hk_reported_status   VARCHAR(10)   null      — Kat hizmetinin gördüğü (Discrepant Rooms): occupied / vacant
+hk_reported_persons  TINYINT       null      — Kat hizmetinin saydığı kişi (dolu odada)
+hk_reported_date     DATE          null      — Bildirimin iş günü (başka günün bildirimi uyuşmazlık üretmez)
+hk_reported_at, hk_reported_by               — Ne zaman / kim girdi
 sort                 SMALLINT
 is_active            BOOLEAN
 timestamps, deleted_at
@@ -978,12 +988,20 @@ pms_hk_assignments:  id, property_id, business_date, attendant_id FK, room_id FK
                      status (pending/in_progress/done/inspected/skipped), credits,
                      started_at, finished_at, inspected_by null, note null, photo_path null, timestamps
                      IX(property_id, business_date, attendant_id)
-pms_room_status_logs: id, property_id, room_id FK, field (hk_status/service_status/fo_status),
+pms_room_status_logs: id, property_id, room_id FK, field (hk_status/service_status/fo_status/hk_flag/hk_reported),
                      from_value, to_value, source (manual/check_out/night_audit/mobile/outage),
                      user_id null, created_at                         IX(room_id, created_at)
 pms_room_discrepancies: id, property_id, business_date, room_id FK,
-                     type (skip/sleep/person_count), fo_status, hk_reported_status,
+                     type (skip/sleep/person), fo_status, hk_reported_status,
                      fo_persons, hk_persons, resolved_by null, resolved_at null, note null
+                     IX(property_id, business_date, room_id)
+                     — Uyuşmazlık listesi canlı hesaplanır (pms_rooms.hk_reported_* ↔ içerideki rezervasyonlar); bu tablo
+                       incelenen uyuşmazlığın kontrol notunu (kim, ne zaman, ne bulundu) iş günüyle saklar.
+                       skip = ön büro dolu / kat boş, sleep = ön büro boş / kat dolu (Suite8 / Opera), person = kişi sayısı farklı
+pms_room_service_flag_logs: id, property_id FK, room_id FK, flag (mur/dnd), state (on/off),
+                     reason (manual/replaced/clean/inspected/check_out/room_move), source (user/api/interface/system),
+                     source_name null, user_id FK null, api_client_id FK null, business_date, created_at
+                     IX(room_id, created_at), IX(property_id, created_at)        — MUR / DND geçmişi (Parti 7)
 pms_lost_found:      id, property_id, room_id null, reservation_id null, profile_id null,
                      found_at, found_by, description, storage_location,
                      status (stored/returned/disposed), returned_at null, returned_to null, note null

@@ -57,6 +57,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | HK2 | Room Status by Floor | Kat kat bütün odalar: tip, FO/HK durumu, işaret, misafir, bugün giriş/çıkış, kişi — kat görevlisi listesi | Blok, kat, durum, tarih (ileri tarih de) |
 | HK3 | Out of Order / Out of Service | Kapalı odalar: dönem, sebep, açıklama, giren kullanıcı | Güncel / geçmiş |
 | HK4 | Room Status History | Odanın durum değişiklikleri (kim, ne zaman) | Oda, tarih aralığı |
+| HK5 | Discrepant Rooms | İş gününün skip / sleep / kişi sayısı uyuşmazlıkları: oda, tip, kat, ön büro ve kat durumu, kişi sayıları, misafir, giren, kontrol notu (EKSIK-20; ekran `/room-discrepancies`) | İş günü |
 
 ### Doluluk (Occupancy)
 | # | Rapor | İçerik | Süzgeç |
