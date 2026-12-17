@@ -88,6 +88,16 @@ class RoomServiceFlagTest extends DomainTestCase
         $this->flag('1102', 'dnd')->assertSessionHas('status', '1 rooms updated.');
         $this->assertSame('dnd', $this->room('1102')->service_flag);
         $this->flag('1102', 'dnd')->assertSessionHas('status', '0 rooms updated.');   // tekrar: değişiklik yok
+
+        // QA (e): mobil kat hizmetlerinde DND sekmesi; QA (d): rozet oda geçmişine götürür, MUR / DND geçmişi orada
+        $mobile = $this->actingAs($this->user)->get('/housekeeping/mobile?f=dnd')->assertOk()->getContent();
+        $this->assertSame(1, substr_count($mobile, 'data-mobile-room="'));
+        $this->assertStringContainsString('f=dnd', $mobile);
+        $this->assertStringContainsString(route('rooms.history', ['room' => '1102']).'#service-flags', $this->actingAs($this->user)->get('/housekeeping')->getContent());
+        $hist = $this->actingAs($this->user)->get('/room-history?room=1102')->assertOk()->getContent();
+        $this->assertStringContainsString('data-section="service-flags"', $hist);
+        $this->assertSame(3, substr_count($hist, 'data-flag-log="'));   // mur kondu, mur kaldırıldı (yerine dnd), dnd kondu
+        $this->assertStringContainsString('data-flag-log="mur:off"', $hist);
         $this->flag('1102', 'mur');
         $this->flag('1102', 'off');
         $this->assertNull($this->room('1102')->service_flag);

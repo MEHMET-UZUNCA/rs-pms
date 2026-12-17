@@ -42,7 +42,7 @@ class RoomServiceFlagApiController extends Controller
             $changed = $flags->set($p->id, (int) $row->id, $data['flag'], $data['state'] === 'on',
                 ['source' => 'api', 'source_name' => $client?->name, 'api_client_id' => $client?->id]);
         } catch (HousekeepingException $e) {
-            return response()->json(['error' => 'invalid', 'message' => $e->getMessage()], 422);
+            return response()->json(['error' => 'validation', 'message' => $e->getMessage()], 422);
         }
 
         return response()->json(['data' => $this->present(DB::table('pms_rooms')->where('id', $row->id)->first()), 'changed' => $changed]);

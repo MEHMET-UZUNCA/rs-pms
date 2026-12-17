@@ -165,7 +165,7 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 | Amenities (delivery list) | İkram teslimleri (`/amenities`) | Günün teslim edilecek ikramları (bir kezlik o gün, her gün tekrarlananlar konaklama boyunca), bölüme göre süzülür; "Teslim edildi" kartdakiyle aynı (ücretliyse folyoya). Yetki `reservations.amenity_deliver` (kat hizmetleri, misafir ilişkileri; rezervasyon yetkisi gerekmez). Sonradan bir F&B rolü tanımlanınca bu yetki ona da verilmeli (ikram teslimi F&B'nin de işi) — EKSIK-73 |
 | Discrepant Rooms | Uyuşmazlıklar | Skip / sleep / kişi sayısı |
 | Amenities (delivery list) | İkram teslimleri (`/amenities`) | Günün teslim edilecek ikramları (bir kezlik o gün, her gün tekrarlananlar konaklama boyunca), bölüme göre süzülür; "Teslim edildi" kartdakiyle aynı (ücretliyse folyoya). Yetki `reservations.amenity_deliver` (kat hizmetleri, misafir ilişkileri; rezervasyon yetkisi gerekmez) — EKSIK-73 |
-| Discrepant Rooms | Uyuşmazlıklar (`/room-discrepancies`) | `Alt+1` uyuşmazlıklar (skip: ön büro dolu / kat boş, sleep: ön büro boş / kat dolu — Suite8 / Opera tanımı, SORU-17; kişi sayısı; tipe göre süzgeç; satırda kontrol notu), `Alt+2` kat durumu girişi (her oda dolu / boş, kişi; kat süzgeci; `F10` kaydet), `Alt+P` yazdır, `Alt+X` CSV (rapor *Discrepant Rooms*). Görmek: kat hizmetleri ya da rezervasyon yetkisi; giriş `housekeeping.hk_occupancy` — EKSIK-20 |
+| Discrepant Rooms | Uyuşmazlıklar (`/room-discrepancies`) | `Alt+1` uyuşmazlıklar (skip: ön büro dolu / kat boş, sleep: ön büro boş / kat dolu — Suite8 / Opera tanımı, SORU-17; kişi sayısı; tipe göre süzgeç; satırda kontrol notu), `Alt+2` kat durumu girişi (her oda dolu / boş, kişi; kat süzgeci; `F10` kaydet), `Alt+P` yazdır, `Alt+X` CSV (rapor *Discrepant Rooms*). Kontrol notu geçmişlidir: son not kutuda, önceki notlar "Geçmiş (n)" altında (değişiklik kaydı, tip `room_discrepancy`). Görmek: kat hizmetleri ya da rezervasyon yetkisi; giriş `housekeeping.hk_occupancy` — EKSIK-20 |
 | Night Audit | Gece Kapanışı | Kontrol listesi, adım adım ilerleme, raporlar |
 | Room Rack | Oda Planı | Çubuğa tıkla / Enter: menü (kart, folyo B, giriş G, çıkış O); çubuğu sürükle: oda / tarih; sağ kenar: çıkış tarihi; boş hücrelerde sürükle: yeni rezervasyon |
 | Availability | Müsaitlik | Oda tipi × gün; Alt+← / Alt+→ dönem; sayıya tıkla: yeni rezervasyon |
@@ -251,8 +251,9 @@ Her değişiklik oda durum geçmişine yazılır.
 en çok bir işaret (DND açılınca MUR kapanır, MUR açılınca DND). Seçili odalara `Alt+M` MUR, `Alt+D` DND, `Alt+K` kaldır (yetki
 `housekeeping.service_flags`: kat hizmetleri ve ön büro rolleri). Fidelio işaret kodu DND de bu işarete yazılır; "Kaldır" kat işaretiyle
 birlikte servis işaretini de kaldırır. Süzgeç `Alt+9` MUR, `Alt+0` DND (sayaçlı); alt durum çubuğunda MUR / DND sayısı. Rozet (turuncu MUR,
-mor DND) Kat Hizmetleri, telefon ekranı (MUR sekmesi), oda planı ve House Status'ta (MUR / DND satırları, ⬇ süzgece gider) aynı renktedir;
-üzerine gelince kim / ne zaman / kaynak. Kat hizmeti Clean / Inspected verince MUR (oda zaten temiz görünse de), check-out ve oda değişiminde
+mor DND) Kat Hizmetleri, telefon ekranı (MUR ve DND sekmeleri), oda planı ve House Status'ta (MUR / DND satırları, ⬇ süzgece gider) aynı renktedir;
+üzerine gelince kim / ne zaman / kaynak; tıklayınca Room History'de odanın MUR / DND geçmişi (son 50 kayıt: işaret, kondu /
+kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi / arayüz, zaman). Kat hizmeti Clean / Inspected verince MUR (oda zaten temiz görünse de), check-out ve oda değişiminde
 (eski oda) ikisi de kendiliğinden kalkar. Oda otomasyonu / KNX: `POST /api/v1/rooms/{oda}/service-flags` (docs/11 §11.6).
 Gece kapanışı dolu odaların kat durumunu değiştirmez (SORU-7; Suite8 parametresi "Room Status after N/A if occupied", Ayarlar →
 Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve oda değişiminde (eski oda) Dirty olur.

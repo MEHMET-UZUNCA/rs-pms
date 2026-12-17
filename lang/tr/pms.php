@@ -972,5 +972,10 @@ Kaya, Ayşe
         'entry_hint' => 'Kat hizmetinin odada gördüğünü girin (dolu / boş, doluysa kişi sayısı). Bakılmayan odalar "—" kalır. F10 kaydeder.',
         'note_saved' => 'Not kaydedildi.', 'err_reported' => 'Kat durumu dolu ya da boş olmalı.', 'err_persons' => ':room odası: kişi sayısı 0 ile 20 arasında olmalı.',
         'err_no_discrepancy' => 'Bu odada şu an uyuşmazlık yok.',
+        'flag_history' => 'MUR / DND geçmişi (son :n)',
+        'flag_states' => ['on' => 'kondu', 'off' => 'kaldırıldı'],
+        'flag_reasons' => ['manual' => 'elle', 'replaced' => 'diğer işaret kondu', 'clean' => 'oda temizlendi', 'inspected' => 'oda kontrol edildi', 'check_out' => 'check-out', 'room_move' => 'oda değişimi'],
+        'flag_history_link' => 'MUR / DND geçmişini göster',
+        'note_history' => 'Geçmiş (:n)',
     ],
 ];

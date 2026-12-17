@@ -972,5 +972,10 @@ Müller, Anna
         'entry_hint' => 'Enter what housekeeping saw in the room (occupied / vacant, persons if occupied). Leave "—" for rooms not checked. F10 saves.',
         'note_saved' => 'Note saved.', 'err_reported' => 'HK status must be occupied or vacant.', 'err_persons' => 'Room :room: persons must be between 0 and 20.',
         'err_no_discrepancy' => 'This room has no discrepancy now.',
+        'flag_history' => 'MUR / DND history (last :n)',
+        'flag_states' => ['on' => 'set', 'off' => 'cleared'],
+        'flag_reasons' => ['manual' => 'manual', 'replaced' => 'replaced by the other flag', 'clean' => 'room cleaned', 'inspected' => 'room inspected', 'check_out' => 'check-out', 'room_move' => 'room move'],
+        'flag_history_link' => 'Show MUR / DND history',
+        'note_history' => 'History (:n)',
     ],
 ];

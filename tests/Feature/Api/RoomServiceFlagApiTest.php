@@ -62,6 +62,11 @@ class RoomServiceFlagApiTest extends DomainTestCase
     public function test_validation_unknown_room_and_scopes(): void
     {
         $this->flag('1102', ['flag' => 'XYZ', 'state' => 'on'])->assertUnprocessable()->assertJsonValidationErrors('flag');
+        // QA (f): bütün API hataları tek biçimde {error, message[, errors]}
+        $this->flag('1102', ['flag' => 'XYZ', 'state' => 'on'])->assertJsonStructure(['error', 'message', 'errors' => ['flag']])->assertJson(['error' => 'validation']);
+        $this->withHeader('Authorization', 'Bearer '.$this->rooms)->getJson('/api/v1/no-such-endpoint')->assertNotFound()
+            ->assertJsonStructure(['error', 'message'])->assertJson(['error' => 'not_found']);
+        $this->withHeader('Authorization', 'Bearer '.$this->rooms)->getJson('/api/v1/rooms/1102/service-flags')->assertStatus(405)->assertJson(['error' => 'method_not_allowed']);
         $this->flag('1102', ['flag' => 'MUR', 'state' => 'maybe'])->assertUnprocessable()->assertJsonValidationErrors('state');
         $this->flag('9999', ['flag' => 'MUR', 'state' => 'on'])->assertNotFound()->assertJson(['error' => 'not_found']);
         $this->flushHeaders()->postJson('/api/v1/rooms/1102/service-flags', ['flag' => 'MUR', 'state' => 'on'])->assertUnauthorized();
