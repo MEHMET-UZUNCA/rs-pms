@@ -42,7 +42,7 @@ class ReservationExtrasService
     public function matchingRooms(int $propertyId, int $roomTypeId, string $arrival, string $departure, array $featureIds, ?int $exceptReservationId = null): Collection
     {
         $busy = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
-            ->whereNotNull('n.room_id')->where('n.stay_date', '>=', $arrival)->where('n.stay_date', '<', $departure)
+            ->whereNotNull('n.room_id')->where('n.stay_date', '>=', $arrival)->where('n.stay_date', '<', $departure)->where('n.status', '<>', 'cancelled')
             ->whereIn('r.status', ['confirmed', 'tentative', 'in_house'])->when($exceptReservationId, fn ($q) => $q->where('r.id', '!=', $exceptReservationId))
             ->distinct()->pluck('n.room_id');
         $ooo = DB::table('pms_room_outages')->where('type', 'ooo')->whereNull('released_at')->where('date_from', '<', $departure)->where('date_to', '>', $arrival)->pluck('room_id');

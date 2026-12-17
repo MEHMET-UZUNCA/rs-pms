@@ -130,7 +130,7 @@ class ReservationService
             $oldDates = $active->map(fn ($n) => $n->stay_date->toDateString())->all();
             $boards = $this->nightBoards($reservation);
             $meta = $this->overrideMeta($reservation);
-            $reservation->nightRows()->where('status', 'expected')->delete();
+            $this->dropNights($reservation, ['expected']);   // HATA-101
             $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to), 'updated_by' => $userId]);
             $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
             $overrides = $kept->map(fn ($n) => (float) $n->amount)->all();
@@ -237,12 +237,13 @@ class ReservationService
                 }
             }
             if ($repricing) {
+                // nights:all — elle fiyatlar tarih bazında korunur (yeniden canlanan gece de)
                 $kept = $manual === null ? $reservation->nightRows()->where('is_overridden', true)->get()
                     ->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all() : [];
                 // Pansiyon gecenin özelliğidir (Suite8 Multiboard): yalnız fiyat kodu değişince fiyat kodunun pansiyonuna döner
                 $boards = $rateChanged ? [] : $this->nightBoards($reservation);
                 $meta = $manual === null ? $this->overrideMeta($reservation) : [];
-                $reservation->nightRows()->where('status', 'expected')->delete();
+                $this->dropNights($reservation, ['expected']);   // HATA-101
                 $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, $manual !== null ? (float) $manual : null, $kept, $boards, $meta, $manualReason);
             }
 
@@ -252,7 +253,7 @@ class ReservationService
                     $reservation = $this->assignRoom($reservation, Room::query()->findOrFail($roomId), $userId, $moveReason);
                 } elseif ($reservation->status !== 'in_house') {
                     $reservation->update(['room_id' => null]);
-                    $reservation->nightRows()->update(['room_id' => null]);
+                    $reservation->nightRows()->update(['room_id' => null /* nights:all — oda bütün satırlardan kalkar */]);
                 } else {
                     throw new ReservationException(__('pms.err.inhouse_room'));
                 }
@@ -307,10 +308,11 @@ class ReservationService
                 ->orderByDesc('id')->value('to_status');
             $status = in_array($previous, ['tentative', 'waitlist', 'inquiry'], true) ? $previous : 'confirmed';
             $from = $reservation->status;
+            // nights:all — iptalden geri alınan rezervasyonun bütün geceleri iptaldir
             $kept = $reservation->nightRows()->where('is_overridden', true)->get()->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
             $boards = $this->nightBoards($reservation, true);
             $meta = $this->overrideMeta($reservation);
-            $reservation->nightRows()->whereIn('status', ['cancelled', 'expected'])->delete();
+            $this->dropNights($reservation, ['cancelled', 'expected']);   // HATA-101
             $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null,
                 'arrival_date' => $arrival->toDateString(), 'nights' => $arrival->diffInDays($reservation->departure_date), 'updated_by' => $userId]);
             $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
@@ -381,7 +383,7 @@ class ReservationService
                 }
             }
 
-            $clash = ReservationNight::query()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
+            $clash = ReservationNight::query()->active()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
                 ->when($vacating, fn ($q) => $q->whereNotIn('reservation_id', $vacating))
                 ->whereBetween('stay_date', [$from, CarbonImmutable::parse($to)->subDay()->toDateString()])
                 ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
@@ -398,7 +400,7 @@ class ReservationService
 
             $previous = $reservation->room_id;
             $reservation->update(['room_id' => $room->id, 'room_assigned_by' => SyncContext::syncing() ? null : $userId, 'room_assigned_at' => now()]);
-            $reservation->nightRows()->where('stay_date', '>=', $from)->update(['room_id' => $room->id]);
+            $reservation->activeNights()->where('stay_date', '>=', $from)->update(['room_id' => $room->id]);
             if ($reservation->status === 'in_house' && $previous && (int) $previous !== (int) $room->id) {
                 DB::table('pms_reservation_room_moves')->insert([
                     'reservation_id' => $reservation->id, 'from_room_id' => $previous, 'to_room_id' => $room->id,
@@ -623,12 +625,28 @@ class ReservationService
     }
 
     /**
+     * HATA-101: geceler yeniden kurulmadan önce kaldırılır. Mali kayıt bağlı gece (ör. ön fatura sonra geri alınmış, kayıtları ters
+     * çevrilmiş) silinemez (pms_postings.reservation_night_id, FinancialRecordGuard): silinmez, iptal edilir; buildNights aynı tarihi
+     * yeniden kullanır. Bağsız geceler eskisi gibi silinir.
+     *
+     * @param  list<string>  $statuses
+     */
+    private function dropNights(Reservation $reservation, array $statuses): void
+    {
+        $linked = fn ($q) => $q->from('pms_postings as p')->whereColumn('p.reservation_night_id', 'pms_reservation_nights.id');
+        $reservation->nightRows()->whereIn('status', $statuses)->whereNotExists($linked)->delete();
+        $reservation->nightRows()->whereIn('status', $statuses)->whereExists($linked)
+            ->update(['status' => 'cancelled', 'room_id' => null, 'posted_posting_id' => null]);
+    }
+
+    /**
      * Geceler yeniden kurulurken elle fiyatın kaynağı ve nedeni (SORU-19/7, HATA-95) korunur: tarih => [kaynak, neden kodu].
      *
      * @return array<string, array{source: ?string, reason: ?int}>
      */
     private function overrideMeta(Reservation $reservation): array
     {
+        // nights:all — tarih bazında elle fiyat bilgisi (gece yeniden canlanırsa korunur)
         return DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('is_overridden', true)
             ->get(['stay_date', 'override_source', 'override_reason_code_id', 'package_included_amount'])
             ->mapWithKeys(fn ($n) => [substr((string) $n->stay_date, 0, 10) => ['source' => $n->override_source,
@@ -758,6 +776,7 @@ class ReservationService
         $lastWeekend = $sorted->filter(fn ($n, $d) => $weekend(CarbonImmutable::parse($d)))->last();
         $fallback = (float) ($lastWeekday ?? $sorted->last())->amount;
         // HATA-92: eski konaklamanın geceleri (silinmeden önce okunur) yeni gece sayılmaz
+        // nights:all — HATA-92: var olan her tarih (iptal gece dahil) yeni gece sayılmaz
         $existing = array_merge($oldDates, $reservation->nightRows()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all());
         $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
         $prices = [];
@@ -870,7 +889,7 @@ class ReservationService
             $values = ['share_group_id' => null, 'updated_by' => $userId];
             if ($reservation->status !== 'in_house' && $reservation->room_id && (clone $others)->where('room_id', $reservation->room_id)->exists()) {
                 $values += ['room_id' => null];
-                $reservation->nightRows()->update(['room_id' => null]);
+                $reservation->nightRows()->update(['room_id' => null /* nights:all */]);
             }
             $reservation->update($values);
             if ((clone $others)->count() === 1) {

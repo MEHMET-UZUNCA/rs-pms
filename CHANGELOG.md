@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **HATA-102, HATA-101 — ön faturadan sonra kısaltma / uzatma (Geliştirici 1):** kısaltmada geri alınan (iptal) geceler artık satılmış
+  sayılmaz, odayı bloke etmez (müsaitlik, oda ataması, raporlar, ceza, onay mektubu, kart); geri alınırken oda boşaltılır, geçiş eski
+  veride odaları boşaltıp envanteri yeniden hesaplar. Gece satırı sorgularını denetleyen statik test. Mali kaydı bağlı gece yeniden
+  kurulurken silinmez, iptal edilir: kısalt → uzat ve çıkış geri alma sonrası kart 500 vermez (docs/20 §9). (M.U)
 - **Paid-out dövizde, paid-out makbuzu, kör kasa kapanışı (Geliştirici 1, docs/24 §3, §5):** paid-out kodunda döviz seçilir (günün
   nakit kuruyla çevrilir, döviz tutarı ve kur saklanır, kasada o dövizin nakit satırından düşer); paid-out makbuzu basılır ("Print petty
   cash receipt" açıkken kayıttan sonra bağlantı). Global ayarlar → Billing "Kör kasa kapanışı" (varsayılan kapalı): kasiyer sistem

@@ -250,7 +250,8 @@
                     <thead><tr><th>{{ __('pms.card.stay_date') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.card.amount') }}</th><th class="text-right">{{ __('pms.card.net') }}</th><th class="text-right">{{ __('pms.card.package') }}</th><th>{{ __('pms.card.overridden') }}</th></tr></thead>
                     <tbody>
                     @php $canNightPrice = Gate::allows('permission', 'reservations.rate_override'); @endphp
-                    @foreach ($r->nightRows->sortBy('stay_date') as $n)
+                    {{-- HATA-102: kısaltmada kalan ön faturalı (iptal) geceler etkin rezervasyonda gösterilmez --}}
+                    @foreach ($r->nightRows->sortBy('stay_date')->filter(fn ($n) => $n->status !== 'cancelled' || in_array($r->status, ['cancelled', 'no_show'], true)) as $n)
                         <tr><td>{{ $n->stay_date->format('d.m.Y') }}</td><td>{{ $roomTypes->firstWhere('id', $n->charge_room_type_id)?->code }}</td><td>{{ $n->rateCode?->code }}</td>
                             <td class="text-right tabular-nums">@if ($canNightPrice && $n->status === 'expected')<input form="night-price-form" name="prices[{{ $n->stay_date->toDateString() }}]" value="{{ old('prices.'.$n->stay_date->toDateString(), number_format((float) $n->amount, 2, ',', '.')) }}" inputmode="decimal" class="input !h-7 w-28 text-right" aria-label="{{ __('pms.card.amount') }} {{ $n->stay_date->format('d.m.Y') }}" data-night-price>@else{{ $money($n->amount) }}@endif</td>
                             <td class="text-right tabular-nums">{{ $money($n->net_amount) }}</td>

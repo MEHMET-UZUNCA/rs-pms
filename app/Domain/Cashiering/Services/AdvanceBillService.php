@@ -117,7 +117,7 @@ class AdvanceBillService
                 }
                 // Mali kayıtlar değişmez ve geceye bağlı kalır: gece silinmez, iptal edilir. Aynı tarih yeniden konaklamaya girerse
                 // ReservationService::buildNights bu satırı yeniden kullanır.
-                $night->update(['status' => 'cancelled', 'posted_posting_id' => null]);
+                $night->update(['status' => 'cancelled', 'posted_posting_id' => null, 'room_id' => null]);   // HATA-102: oda bloke kalmaz
                 $out['nights']++;
             }
             $out['reversed'] = round($out['reversed'], 2);
