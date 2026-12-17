@@ -28,6 +28,8 @@ Kullanıcı yönetici rolünde olmalı (bütün ekranlar). Giriş sınırı daki
 Fareye dokunmadan: giriş (Tab, Enter) → Ctrl+U navigatör → Alt+2 gelecekler → ↓ Enter rezervasyon kartı → Ctrl+5 fiyat sekmesi →
 Esc → Ctrl+L oda planı → Alt+T tipe göre grupla → Ctrl+P profiller → Alt+N tip penceresi, Enter → Esc → Ctrl+H House Status →
 F1 kısayollar → Ctrl+B içeridekiler → ↓ Alt+B folyo → Alt+I fatura penceresi → Esc yalnız pencereyi kapatır.
+Bugün gelen rezervasyon yoksa test girişten sonra kendisi açar ("KLAVYE TEST", bugün → yarın, elle fiyat 1.000 ve ilk neden kodu;
+kullanıcının rezervasyon açma ve elle fiyat yetkisi olmalı). Bu yüzden canlı veride değil, deneme veritabanında çalıştırılır.
 
 | Tarih | Sonuç |
 |---|---|
