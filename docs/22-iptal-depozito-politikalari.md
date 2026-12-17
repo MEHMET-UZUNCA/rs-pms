@@ -78,8 +78,17 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 
 ## No-show cezası
 
-- `CancellationPenaltyService::penalty($reservation, noShow: true)` ve `post($reservation, 'no_show', …)` hazırdır.
-- Gece denetiminden çağrılacak tek giriş `NoShowPenalty::apply()` SORU-19 / 8'de eklenecek. Durum değişikliği gece denetimindedir (Geliştirici 2).
+- Gece denetiminden çağrılacak tek giriş: `NoShowPenalty::apply($reservation, ?$userId): ?Posting` (SORU-19 / 8).
+  Durum değişikliği (no_show) gece denetimindedir (Geliştirici 2); bu sınıf yalnız cezayı yazar.
+- Hesap: `CancellationPenaltyService::penalty($reservation, noShow: true)`, yani yalnız "no-show'da da geçerli" kurallar. Yazma
+  `post($reservation, 'no_show', tutar, tutar)` ile yapılır: hesaplanan tutar, neden gerekmez, 1. pencere, `source = no_show_penalty`.
+  Denetim kaydı `no_show_penalty`.
+- Tekrar çağrı güvenlidir:
+  - Rezervasyonda geçerli no-show cezası varsa yeni kayıt atılmaz. Başka pencereye / hesaba aktarılan ceza aktarım zinciri boyunca
+    izlenir ve geçerli sayılır.
+  - Düzeltmeyle (ters kayıt) kaldırılmış ceza geçersizdir; sonraki çağrı yeniden yazar.
+  - Rezervasyon satırı kilitlenir, aynı anda iki çağrı tek kayıt atar.
+- Politika / kural yoksa, tutar 0 ise ya da rezervasyon içeride, çıkmış veya iptal ise hiçbir şey yazılmaz ve null döner.
 
 ## Varsayılan yetkiler (ModuleDefaultsSeeder)
 

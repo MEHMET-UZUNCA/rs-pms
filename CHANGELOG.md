@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **SORU-19/8 no-show cezası girişi (Geliştirici 1):** gece denetimi için tek çağrı `NoShowPenalty::apply()`.
+  - Yalnız no-show kurallarıyla hesaplanan cezayı 1. pencereye yazar.
+  - Tekrar çağrıda ikinci kayıt atmaz; aktarılan ceza sayılır, düzeltmeyle kaldırılan ceza yeniden yazılır.
+  - İçerideki / çıkmış / iptal rezervasyona yazmaz. Durum değişikliği Geliştirici 2'nin gece denetiminde (docs/22). (M.U)
 - **SORU-19/9 bilgi faturası / proforma (Geliştirici 1):** rezervasyon kartında **Proforma** düğmesi (Suite8 Information Invoice).
   - Yazılmış kayıtlar, alınan depozito, henüz yazılmamış geceler ve gelecek sabit ücretler gösterilir; sonunda tahmini bakiye çıkar.
   - Mali belge değildir, fatura numarası almaz.
