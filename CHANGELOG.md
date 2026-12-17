@@ -43,7 +43,7 @@
     `GET /api/v1/rooms/service-flags`; KNX / Node-RED örneği docs/11 §11.6. API anahtarlarına kapsam (`pms:api-client --scope=web|rooms`):
     web sitesi anahtarı oda işaretine, oda otomasyonu anahtarı rezervasyona erişemez; eski anahtarlar `web`. (M.U)
   - **EKSIK-20 — Discrepant Rooms** (`/room-discrepancies`, Rooms Management menüsü): kat durumu girişi (dolu / boş, kişi; iş gününe bağlı),
-    skip / sleep / kişi sayısı listesi, kontrol notu (`pms_room_discrepancies`), rapor *Discrepant Rooms* (yazdır / CSV). Yeni yetki
+    skip (ön büro dolu / kat boş), sleep (ön büro boş / kat dolu) — Suite8 / Opera tanımı, SORU-17 — ve kişi sayısı listesi, kontrol notu (`pms_room_discrepancies`), rapor *Discrepant Rooms* (yazdır / CSV). Yeni yetki
     `housekeeping.hk_occupancy` (SUP, IT1, FOM, HKS, HKT, HKA). (M.U)
 - **Paket B — düzeltmeler (2):**
   - **HATA-55:** güvence depozitosu kesintisi yalnız gelir yazıyordu, misafir iki kez ödüyordu. Artık aynı tutarda "depozitodan mahsup"

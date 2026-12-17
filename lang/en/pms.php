@@ -968,7 +968,7 @@ Müller, Anna
         'tab_list' => 'Discrepancies', 'tab_entry' => 'HK status entry', 'discrepancy' => 'Discrepancy', 'hk_reported' => 'HK status',
         'fo_persons' => 'FO persons', 'hk_persons' => 'HK persons', 'reported_by' => 'Entered by', 'check_note' => 'Check note',
         'no_discrepancies' => 'No discrepancies for this business date.',
-        'disc_hint' => 'Skip: occupied at the front desk, housekeeping found the room vacant. Sleep: vacant at the front desk, housekeeping found it occupied. Person: the number of persons differs. Only the HK status entered for the current business date counts.',
+        'disc_def' => ['skip' => 'Skip: occupied at the front desk, vacant per housekeeping', 'sleep' => 'Sleep: vacant at the front desk, occupied per housekeeping', 'person' => 'Person: front desk and housekeeping person counts differ'], 'disc_hint' => 'Skip: occupied at the front desk, housekeeping found the room vacant. Sleep: vacant at the front desk, housekeeping found it occupied. Person: the number of persons differs. Only the HK status entered for the current business date counts.',
         'entry_hint' => 'Enter what housekeeping saw in the room (occupied / vacant, persons if occupied). Leave "—" for rooms not checked. F10 saves.',
         'note_saved' => 'Note saved.', 'err_reported' => 'HK status must be occupied or vacant.', 'err_persons' => 'Room :room: persons must be between 0 and 20.',
         'err_no_discrepancy' => 'This room has no discrepancy now.',

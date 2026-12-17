@@ -73,7 +73,7 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
   ikisini de kaldırır. Oda otomasyonu / KNX için API hazır (docs/11 §11.6); otelin KNX adres planı ve ağ geçidi (Node-RED / KNX IP)
   gelince eşleme yapılacak. PMS'ten panele anlık bildirim (webhook) "Bekliyor"da.
 - Uyuşmazlıklar (EKSIK-20): skip = ön büro dolu / kat boş, sleep = ön büro boş / kat dolu (Suite8 / Opera tanımı; görev metninde ters
-  yazılmıştı, SORU-17 ile teyit isteniyor).
+  yazılmıştı, SORU-17 ile teyit edildi). Ekranda açıklama satırı ve süzgeç / rozet ipuçları bu tanımı gösterir.
 - Kat görevlisi görev dağıtımı ekranı.
 
 ## Döviz kurları

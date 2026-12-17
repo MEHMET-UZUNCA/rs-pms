@@ -968,7 +968,7 @@ Kaya, Ayşe
         'tab_list' => 'Uyuşmazlıklar', 'tab_entry' => 'Kat durumu girişi', 'discrepancy' => 'Uyuşmazlık', 'hk_reported' => 'Kat durumu',
         'fo_persons' => 'Ön büro kişi', 'hk_persons' => 'Kat kişi', 'reported_by' => 'Giren', 'check_note' => 'Kontrol notu',
         'no_discrepancies' => 'Bu iş gününde uyuşmazlık yok.',
-        'disc_hint' => 'Skip: ön büroda dolu, kat hizmeti odayı boş buldu. Sleep: ön büroda boş, kat hizmeti odayı dolu buldu. Kişi sayısı: kişi sayıları farklı. Yalnız bugünkü iş günü için girilen kat durumu sayılır.',
+        'disc_def' => ['skip' => 'Skip: ön büroda dolu, kat hizmetine göre boş', 'sleep' => 'Sleep: ön büroda boş, kat hizmetine göre dolu', 'person' => 'Kişi sayısı: ön büro ve kat hizmeti kişi sayıları farklı'], 'disc_hint' => 'Skip: ön büroda dolu, kat hizmeti odayı boş buldu. Sleep: ön büroda boş, kat hizmeti odayı dolu buldu. Kişi sayısı: kişi sayıları farklı. Yalnız bugünkü iş günü için girilen kat durumu sayılır.',
         'entry_hint' => 'Kat hizmetinin odada gördüğünü girin (dolu / boş, doluysa kişi sayısı). Bakılmayan odalar "—" kalır. F10 kaydeder.',
         'note_saved' => 'Not kaydedildi.', 'err_reported' => 'Kat durumu dolu ya da boş olmalı.', 'err_persons' => ':room odası: kişi sayısı 0 ile 20 arasında olmalı.',
         'err_no_discrepancy' => 'Bu odada şu an uyuşmazlık yok.',
