@@ -649,6 +649,7 @@ Müller, Anna
         'footer' => 'Amounts in :currency (net = without tax); nightly rates in the rate code currency.',
         'pending_kind' => ['arrival' => 'Arrival', 'departure' => 'Departure'],   // A2
         'pending_count' => ':arr arr. / :dep dep.',   // A2
+        'rate_check' => ['zero' => 'rate 0', 'no_rate_code' => 'no rate code', 'manual' => 'manual rate', 'comp' => 'complimentary', 'house_use' => 'house use'],   // A3
         'groups' => ['front_office' => 'Front Office', 'housekeeping' => 'Rooms / Housekeeping', 'occupancy' => 'Occupancy', 'finance' => 'Cashiering', 'rates' => 'Rates'],
         'r' => ['migration_reconciliation' => 'Migration reconciliation', 'ar_aging' => 'A/R aging',
             'history_forecast' => 'History & Forecast', 'revenue_by_room' => 'Revenue by Room', 'forecast_segment' => 'Forecast Individual / Group', 'acg_summary' => 'Agent / Company / Group Summary',
@@ -658,6 +659,7 @@ Müller, Anna
             'journal' => 'Posting Journal', 'cashier' => 'Cashier Report (Payments)', 'open_balances' => 'Open Balances (Guest Ledger)', 'tax' => 'Tax Report',
             'by_rate_code' => 'Reservations by Rate Code', 'rate_discrepancy' => 'Rate Discrepancy (manual rates)',
             'discrepant_rooms' => 'Discrepant Rooms',   // Parti 7
+            'room_rate_check' => 'Room & Rate Check',   // A3
             'pending_movements' => 'Pending Arrivals / Departures',   // A2
             'no_shows' => 'No Show Report',   // A1
         ],
@@ -676,6 +678,7 @@ Müller, Anna
             'amount_base' => 'Base amount', 'base' => 'Taxable', 'reservations' => 'Reservations', 'room_nights' => 'Room nights',
             'discrepancy' => 'Discrepancy', 'hk_reported' => 'HK status', 'fo_persons' => 'FO persons', 'hk_persons' => 'HK persons',   // Parti 7
             'res_type' => 'Res. type',   // A1
+            'check' => 'Check',   // A3
         ],
         'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],

@@ -649,6 +649,7 @@ Kaya, Ayşe
         'footer' => 'Tutarlar :currency (net = vergisiz); gece fiyatları fiyat kodunun para biriminde.',
         'pending_kind' => ['arrival' => 'Geliş', 'departure' => 'Çıkış'],   // A2
         'pending_count' => ':arr geliş / :dep çıkış',   // A2
+        'rate_check' => ['zero' => 'fiyat 0', 'no_rate_code' => 'fiyat kodu yok', 'manual' => 'elle fiyat', 'comp' => 'ücretsiz (comp)', 'house_use' => 'otel kullanımı (HU)'],   // A3
         'groups' => ['front_office' => 'Ön Büro', 'housekeeping' => 'Odalar / Kat Hizmetleri', 'occupancy' => 'Doluluk', 'finance' => 'Kasa / Finans', 'rates' => 'Fiyat'],
         'r' => ['migration_reconciliation' => 'Geçiş mutabakatı', 'ar_aging' => 'Cari yaşlandırma',
             'history_forecast' => 'Geçmiş ve tahmin', 'revenue_by_room' => 'Oda bazında gelir', 'forecast_segment' => 'Bireysel / grup tahmini', 'acg_summary' => 'Acente / şirket / grup özeti',
@@ -658,6 +659,7 @@ Kaya, Ayşe
             'journal' => 'Kayıt dökümü (journal)', 'cashier' => 'Kasa raporu (ödemeler)', 'open_balances' => 'Açık bakiyeler', 'tax' => 'Vergi raporu',
             'by_rate_code' => 'Fiyat koduna göre rezervasyonlar', 'rate_discrepancy' => 'Fiyat farkı (elle fiyat)',
             'discrepant_rooms' => 'Uyuşmazlıklar (Discrepant Rooms)',   // Parti 7
+            'room_rate_check' => 'Oda ve fiyat kontrolü (Room & Rate Check)',   // A3
             'pending_movements' => 'Kalan geliş / çıkış',   // A2
             'no_shows' => 'No-show listesi',   // A1
         ],
@@ -676,6 +678,7 @@ Kaya, Ayşe
             'amount_base' => 'TL karşılığı', 'base' => 'Matrah', 'reservations' => 'Rezervasyon', 'room_nights' => 'Oda gecesi',
             'discrepancy' => 'Uyuşmazlık', 'hk_reported' => 'Kat durumu', 'fo_persons' => 'Ön büro kişi', 'hk_persons' => 'Kat kişi',   // Parti 7
             'res_type' => 'Rez. tipi',   // A1
+            'check' => 'Kontrol',   // A3
         ],
         'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],

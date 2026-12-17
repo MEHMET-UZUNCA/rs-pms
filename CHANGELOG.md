@@ -7,6 +7,8 @@
   haliyle açılır. docs/10 FO6. (M.U)
 - **Gece kapanışı raporları (A2):** *Pending Arrivals / Departures* (kalan geliş / çıkış): gelmemiş gelişler ve çıkmamış çıkışlar, bakiyeyle;
   gece kapanışında kontroller geçtiği anki haliyle (no-show adımından önce) pakete alınır, arşivde değişmez. docs/10 FO7. (M.U)
+- **Gece kapanışı raporları (A3):** *Room & Rate Check*: o geceki fiyatı 0, fiyat kodu olmayan, elle fiyatlı, ücretsiz (comp) ve otel
+  kullanımı (HU) geceler (SORU-5 bayrakları); gece kapanışı paketinde. docs/10 FO8. (M.U)
 - **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
   işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
   tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan

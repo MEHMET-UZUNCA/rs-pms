@@ -131,6 +131,41 @@ class ReportBuilder
     }
 
     /**
+     * A3 — Room & Rate Check (Suite8 gece kapanışı kontrol raporu): o gece konaklayan (içeride / çıkmış) rezervasyonların gece satırlarından
+     * dikkat isteyenler: fiyatı 0 (ücretsiz / HU değilken), fiyat kodu yok, elle girilmiş fiyat, ücretsiz (comp) ve otel kullanımı (HU).
+     * Ücretsiz / HU SORU-5 bayraklarıyla: gece işareti ya da fiyat kodunun Complimentary tipi.
+     */
+    private function roomRateCheck(): array
+    {
+        $date = $this->f['from']->toDateString();
+        $rows = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'n.room_id')->leftJoin('pms_room_types as rt', 'rt.id', '=', 'r.room_type_id')
+            ->where('r.property_id', $this->property->id)->where('n.stay_date', $date)->where('n.status', '<>', 'cancelled')
+            ->whereIn('r.status', ['in_house', 'checked_out'])->when($this->f['room_type'], fn ($q, $t) => $q->where('r.room_type_id', $t))
+            ->orderBy('rm.number')
+            ->get(['rm.number as room', 'p.display_name as guest', 'r.confirmation_number', 'rt.code as room_type', 'rc.code as rate_code', 'rc.complimentary_type',
+                'n.rate_code_id', 'n.amount', 'n.currency_code', 'n.is_overridden', 'n.is_complimentary', 'n.is_house_use', 'n.adults', 'n.children'])
+            ->map(function ($r) {
+                $comp = $r->is_complimentary || $r->complimentary_type === 'comp';
+                $hu = $r->is_house_use || $r->complimentary_type === 'house_use';
+                $r->issues = array_keys(array_filter([
+                    'zero' => (float) $r->amount == 0.0 && ! $comp && ! $hu, 'no_rate_code' => ! $r->rate_code_id, 'manual' => (bool) $r->is_overridden,
+                    'comp' => $comp, 'house_use' => $hu,
+                ]));
+
+                return $r;
+            })->filter(fn ($r) => $r->issues)->values();
+
+        return $this->result([['room', 'text'], ['guest', 'text'], ['confirmation', 'text'], ['room_type', 'text'], ['persons', 'text'], ['rate_code', 'text'],
+            ['rate', 'money'], ['currency', 'text'], ['check', 'text']],
+            $rows->map(fn ($r) => ['room' => $r->room, 'guest' => $r->guest, 'confirmation' => $r->confirmation_number, 'room_type' => $r->room_type,
+                'persons' => $r->adults.($r->children ? '+'.$r->children : ''), 'rate_code' => $r->rate_code, 'rate' => round((float) $r->amount, 2),
+                'currency' => $r->currency_code, 'check' => implode(', ', array_map(fn ($i) => __('pms.reports.rate_check.'.$i), $r->issues))]),
+            ['room' => __('pms.reports.total'), 'guest' => $rows->count()]);
+    }
+
+    /**
      * A2 — Kalan geliş / çıkış (gece kapanışı kontrol listesi): o gün gelmesi beklenip gelmemiş (kesin / opsiyon) ve çıkması gerekip hâlâ
      * içeride olan (günübirlik hariç) rezervasyonlar. Kapanışta kontroller geçtiği anki haliyle pakete girer (no-show adımından önce).
      */

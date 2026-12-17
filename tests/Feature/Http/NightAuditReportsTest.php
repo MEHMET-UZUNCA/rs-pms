@@ -78,4 +78,26 @@ class NightAuditReportsTest extends DomainTestCase
         $this->actingAs($this->manager)->get('/reports?r=pending_movements&archive=01.12.2026')->assertOk()
             ->assertSee('data-archive-banner', false)->assertSee('Petrov, Sergei')->assertDontSee('Değişti, Ad');
     }
+
+    public function test_room_and_rate_check_lists_zero_manual_and_comp_nights(): void
+    {
+        $night = fn (string $last) => DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', $last)->where('n.stay_date', '2026-12-01')->value('n.id');
+        DB::table('pms_reservation_nights')->where('stay_date', '2026-12-01')->update(['is_overridden' => false]);   // örnek veride fiyatlar elle girilmiş
+        DB::table('pms_reservation_nights')->where('id', $night('Yılmaz'))->update(['amount' => 0]);
+        DB::table('pms_reservation_nights')->where('id', $night('Müller'))->update(['is_overridden' => true]);
+        DB::table('pms_reservation_nights')->where('id', $night('Demir'))->update(['amount' => 0, 'is_house_use' => true]);
+
+        $html = $this->actingAs($this->manager)->get('/reports?r=room_rate_check&show=1&from=01.12.2026')->assertOk()->getContent();
+        $this->assertStringContainsString('rate 0', $html);
+        $this->assertStringContainsString('manual rate', $html);
+        $this->assertStringContainsString('house use', $html);
+
+        $pack = $this->audit();
+        $rows = collect($pack['reports']['room_rate_check']['rows'])->keyBy('guest');
+        $this->assertSame('rate 0', $rows['Yılmaz, Ahmet']['check']);
+        $this->assertSame('manual rate', $rows['Müller, Thomas']['check']);
+        $this->assertSame('house use', $rows['Demir, Ayşe']['check']);   // HU: fiyat 0 sayılmaz
+        $this->assertSame(['Demir, Ayşe', 'Müller, Thomas', 'Yılmaz, Ahmet'], $rows->keys()->sort()->values()->all());   // sorunsuz geceler listelenmez
+    }
 }
