@@ -150,7 +150,7 @@ class HousekeepingController extends Controller
             // B7: yalnız etkin oda durum sebebi (Kod tabloları → Oda durum sebepleri); "not zorunlu" sebepte not istenir
             'reason_code_id' => ['required', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)->where('category', 'room_status')->where('is_active', true)],
             'note' => ['nullable', 'string', 'max:500'],
-            'return_hk_status' => ['nullable', Rule::in(\App\Domain\Housekeeping\Services\HousekeepingService::RETURN_HK_STATUSES)],
+            'return_hk_status' => ['nullable', Rule::in(HousekeepingService::RETURN_HK_STATUSES)],
         ], ['rooms.required' => __('pms.hkscreen.select_rooms')], ['date_from' => __('pms.hkscreen.from'), 'date_to' => __('pms.hkscreen.to')]);
         if (trim((string) ($data['note'] ?? '')) === '' && DB::table('pms_reason_codes')->where('id', $data['reason_code_id'])->value('requires_note')) {
             throw ValidationException::withMessages(['note' => __('pms.hkscreen.note_required')]);

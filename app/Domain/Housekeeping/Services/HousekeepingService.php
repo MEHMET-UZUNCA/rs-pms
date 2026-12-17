@@ -20,7 +20,7 @@ class HousekeepingService
      * Kat durumu ya da işaret. Fidelio işaret kodu DND, oda servis işaretine (MUR / DND, RoomServiceFlagService) yazılır.
      * Clean / Inspected verilince MUR kapanır (oda zaten temiz görünse de: kat görevlisi odayı yaptı).
      *
-     * @param array<int> $roomIds
+     * @param  array<int>  $roomIds
      * @param  bool  $checklistDone  B5: kontrol listesinden geçerek (InspectionService)
      */
     public function setStatus(int $propertyId, array $roomIds, string $code, ?int $userId, bool $checklistDone = false): int
@@ -62,7 +62,7 @@ class HousekeepingService
     /**
      * İşaretleri kaldır: kat işareti ve ($withService) oda servis işareti (MUR / DND).
      *
-     * @param array<int> $roomIds
+     * @param  array<int>  $roomIds
      */
     public function clearFlag(int $propertyId, array $roomIds, ?int $userId, bool $withService = false): int
     {
