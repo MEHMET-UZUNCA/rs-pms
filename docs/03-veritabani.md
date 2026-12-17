@@ -878,6 +878,7 @@ pms_invoices:
   credit_note_for_id FK self null, replaces_invoice_id FK self null,
   cancelled_at null, cancelled_by null, cancel_reason_code_id null,
   tax_exemptions TEXT null (JSON [{code, name, invoice_note}]), tax_exemption_number null — HATA-81: kesildiği andaki muafiyet notu
+  print_currency_code CHAR(3) null, print_exchange_rate DECIMAL(18,8) null — Suite8 folio currency: basım dövizi ve kesildiği günün kuru (docs/20 §13)
   print_count SMALLINT, pdf_path null, e_document_uuid null (ileride e-fatura için)
 pms_invoice_lines:
   id, invoice_id FK, posting_id FK null, transaction_code_id FK, description,

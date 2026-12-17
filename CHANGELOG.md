@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Döviz folyo / fatura basımı ve kur farkı — Suite8 folio currency / Exchange Difference (Geliştirici 1, docs/24 §1, §4):** döviz
+  fiyatlı gece, gece kapanışında günün fiyat kodu kuruyla çevrilir, döviz tutarı ve kur kayda yazılır (kur yoksa kapanış oda ücretinden
+  önce durur). Dövizle ödeme folyonun döviz bakiyesini kapatıp TL farkı bırakırsa kur farkı (kod 550, `exchange_difference`) otomatik
+  yazılır. Folyo ve fatura dövizde basılır; fatura kesildiği günün kurunu saklar ve basımda yazar (docs/20 §13). (M.U)
 - **A/R: hesaplar arası aktarım, silme (write-off), dağıtımı geri alma, dağıtım tarihi (Geliştirici 1, docs/24 §6):** işaretli
   faturaların açık tutarı başka cari hesaba aktarılır (kaynakta transfer_out, hedefte aynı vadeyle transfer_in); ayrı yetkiyle
   (`cashiering.ar_write_off`) neden kodlu silme; dağıtım geri alınıp yeniden dağıtılır. Dağıtım / geri alma iş günü tutulur, geçmiş

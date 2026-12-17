@@ -145,6 +145,12 @@ class BillingController extends Controller
             if ($code->type === 'deposit' && $folio->reservation_id) {   // depozito isteği ödendi
                 app(DepositService::class)->matchPayment(Reservation::findOrFail($folio->reservation_id), $posting->id);
             }
+            // Suite8 kur farkı: döviz bakiyesi kapandı, otel para birimi farkı kaldıysa kur farkı kodu otomatik yazılır
+            $diff = isset($attributes['foreign_currency']) && $code->type === 'payment'
+                ? $this->postings->exchangeDifference($posting->folio()->firstOrFail(), $currency, $request->user()->id) : null;
+            if ($diff) {
+                return __('pms.billing.paid', ['amount' => $label.' ('.$code->name.')']).' '.__('pms.fx_diff.posted', ['amount' => self::money((float) $diff->amount)]);
+            }
 
             return __('pms.billing.paid', ['amount' => $label.' ('.$code->name.')']);
         });

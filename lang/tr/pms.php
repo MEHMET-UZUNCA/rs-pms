@@ -532,6 +532,10 @@ Kaya, Ayşe
         'received_by' => 'Teslim alan', 'issued_by' => 'Düzenleyen', 'cancelled' => 'İPTAL', 'print_folio' => 'Folyo yazdır', 'issue' => 'Fatura kes',
         'pending' => 'Faturalanmamış :count kalem · :amount', 'nothing' => 'Bu folyoda faturalanmamış harcama yok.',
         'hint' => 'Bu penceredeki faturalanmamış bütün harcamalar faturaya girer; tekrar faturalanamaz. Numara fatura serisinden alınır.',
+        'print_currency' => 'Basım dövizi',
+        'print_in' => 'Dövizde bas',
+        'rate_line' => 'Kur: 1 :currency = :rate :base (:date)',
+        'err_no_rate' => ':currency için kur girilmemiş; bu dövizde basılamaz.',
     ],
     'cash' => [
         'no_rates' => 'Bugün için döviz kuru girilmemiş.', 
@@ -1404,5 +1408,10 @@ Kaya, Ayşe
         'err_note' => 'Bu düzeltme nedeni için not zorunlu.',
         'err_amount' => 'Düzeltme tutarı 0\'dan büyük ve en çok :max olmalı.',
         'err_has_adjustments' => 'Bu kaydın kısmi düzeltmeleri var; önce düzeltmeleri çevirin.',
+    ],
+    'fx_diff' => [
+        'description' => 'Kur farkı :currency',
+        'posted' => 'Kur farkı yazıldı: :amount.',
+        'err_no_rate' => ':currency için kur girilmemiş; bu dövizdeki oda ücretleri yazılamaz.',
     ],
 ];

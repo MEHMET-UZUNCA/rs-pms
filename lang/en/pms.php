@@ -532,6 +532,10 @@ Müller, Anna
         'received_by' => 'Received by', 'issued_by' => 'Issued by', 'cancelled' => 'CANCELLED', 'print_folio' => 'Print folio', 'issue' => 'Invoice',
         'pending' => ':count items not invoiced · :amount', 'nothing' => 'There are no charges on this folio that are not invoiced yet.',
         'hint' => 'All charges of this window that are not invoiced yet go on the invoice; they cannot be invoiced again. The number comes from the invoice series.',
+        'print_currency' => 'Print currency',
+        'print_in' => 'Print in currency',
+        'rate_line' => 'Exchange rate: 1 :currency = :rate :base (:date)',
+        'err_no_rate' => 'No exchange rate has been entered for :currency; it cannot be printed in that currency.',
     ],
     'cash' => [
         'no_rates' => 'No exchange rates entered for today.', 
@@ -1404,5 +1408,10 @@ Müller, Anna
         'err_note' => 'This adjustment reason needs a note.',
         'err_amount' => 'The adjustment amount must be above 0 and at most :max.',
         'err_has_adjustments' => 'This posting has partial adjustments; reverse them first.',
+    ],
+    'fx_diff' => [
+        'description' => 'Exchange difference :currency',
+        'posted' => 'Exchange difference posted: :amount.',
+        'err_no_rate' => 'No exchange rate has been entered for :currency; room charges priced in that currency cannot be posted.',
     ],
 ];
