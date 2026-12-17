@@ -510,6 +510,8 @@ pms_rebate_code_rules:  id, rebate_code_id FK, transaction_code_id FK null, tran
 pms_reservation_rebates: id, reservation_id FK, rebate_code_id FK, apply_from (now/future_only),
                         used_count SMALLINT, created_by, timestamps
 ```
+Uygulama: `RebateService` (parti 5) — harcama yazılınca `PostingService::charge` çağırır; ayrıntı docs/20 §5. `used_count`: ücretsiz adet
+kuralında kullanılan hak (ters kayıtla geri verilir). Şema değişmedi.
 
 ## F. Rezervasyon
 

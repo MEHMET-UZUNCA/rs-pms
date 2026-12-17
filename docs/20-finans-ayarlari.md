@@ -187,3 +187,45 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
   Çekten küçük ödemede kalan tutar yanar (Suite8 gibi).
 - Ödeme kaydı ters kayıtla çevrilirse çek yeniden etkin olur. Bu, başka pencereye aktarılmış kopyanın çevrilmesi için de geçerlidir.
 
+## 5. İndirim kodları (Suite8 Rebate)
+
+Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim kaydını kendiliğinden yazar
+(ör. konaklamada %10, minibarda kayıt başı 30, havuz girişi 3 kez ücretsiz).
+
+### Tanım (Ayarlar → İndirim Kodları, `/settings/rebate-codes`, yetki `setup.rebate`)
+
+- Kod alanları: kod, ad, etkin. Rezervasyona bağlı ya da indirim kaydı olan kod silinmez, pasif yapılır.
+  Pasif kod yeni harcamalara indirim yazmaz.
+- Kural alanları:
+  - Kapsam: **harcama kodu** ya da **kod grubu**, ikisi birlikte seçilemez. Yalnız gelir (revenue) kodları seçilir.
+  - Tür ve değer:
+    - **Yüzde**: 0–100 arası.
+    - **Kayıt başı tutar**: harcamayı geçmez.
+    - **Ücretsiz (adet)**: rezervasyonun ilk N kaydı tamamen indirilir.
+  - **İndirim kodu**: indirimin yazılacağı kod. "Otomatik" seçilirse harcama kodunun düzeltme (Adjustment) kodu kullanılır
+    (ör. 100 → 102 DISC Room), yoksa harcama kodunun kendisi.
+- Bir harcamaya koda özel kural grup kuralından önce uygulanır. Birden çok kod bağlıysa ilk bağlanan eşleşen kod uygulanır.
+  Bir harcamaya tek indirim yazılır.
+
+### Rezervasyona bağlama (kart → Fixed Charges sekmesi → İndirim kodları, yetki `reservations.edit`)
+
+- Kod ve "Uygula" seçilir:
+  - **Açık kayıtlara da**: rezervasyonun faturalanmamış, çevrilmemiş, indirimsiz harcamalarına hemen indirim yazılır
+    (yalnız açık folyolarda).
+  - **Yalnız yeni kayıtlara**: yalnız bağlandıktan sonraki harcamalar indirim alır.
+- Aynı kod bir rezervasyona iki kez bağlanmaz. İptal, no-show ve çıkış yapmış rezervasyona bağlanmaz.
+- Kodu kaldırmak yazılmış indirimleri silmez; gerekirse indirim kaydı kasada düzeltilir.
+
+### Kayıt
+
+- İndirim, harcamanın düştüğü folyoya (routing sonrası pencere) eksi tutarla yazılır:
+  `kind = discount`, `discount_of_id` = harcama, `rebate_code_id` = indirim kodu. İndirim için ayrıca routing uygulanmaz.
+- Vergi indirim kodunun kendi vergi tanımıyla hesaplanır. Muafiyet kapsamındaki kodda vergi yazılmaz.
+- İndirim kodlarının (is_discount) kendisine, ödemelere ve iç kodlara indirim yazılmaz.
+- Harcama ters kayıtla çevrilince faturalanmamış indirimi de çevrilir. Ücretsiz adet indirimi çevrilince hak geri verilir.
+- Bilinen sınır: harcama başka folyoya **aktarılınca** indirimi kendiliğinden gitmez; gerekirse ayrıca aktarılır.
+
+### Varsayılan yetkiler (ModuleDefaultsSeeder)
+
+- `setup.rebate`: SUP, IT1, ACC, FOM.
+- Rezervasyona bağlama mevcut `reservations.edit` yetkisiyle yapılır.

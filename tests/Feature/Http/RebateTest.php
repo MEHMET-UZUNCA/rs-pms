@@ -1,0 +1,121 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Cashiering\Models\Posting;
+use App\Domain\Cashiering\Services\FolioService;
+use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Reservations\Models\Reservation;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/** Parti 5: Suite8 Rebate — indirim kodu tanımı, rezervasyona bağlama, harcamayla kendiliğinden indirim kaydı, ücretsiz adet, ters kayıt. */
+class RebateTest extends DomainTestCase
+{
+    private User $admin;
+
+    private Reservation $res;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $this->admin = User::create(['username' => 'ADMIN', 'name' => 'ADMIN', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $this->admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();   // içeride
+    }
+
+    private function rebateCode(array $rules): int
+    {
+        $this->actingAs($this->admin)->post('/settings/rebate-codes', ['code' => 'vip', 'name' => 'VIP rebate', 'is_active' => '1'])->assertSessionHasNoErrors();
+        $id = (int) DB::table('pms_rebate_codes')->where('code', 'VIP')->value('id');
+        foreach ($rules as $rule) {
+            $this->actingAs($this->admin)->post("/settings/rebate-codes/{$id}/rules", $rule)->assertSessionHasNoErrors();
+        }
+
+        return $id;
+    }
+
+    private function charge(string $code, float $amount): Posting
+    {
+        $folio = app(FolioService::class)->window($this->res, 1);
+
+        return app(PostingService::class)->charge($folio, TransactionCode::query()->findOrFail($this->code($code)), $amount, 1, null, ['no_routing' => true, 'posted_by' => $this->admin->id]);
+    }
+
+    private function discounts(Posting $charge)
+    {
+        return Posting::query()->where('discount_of_id', $charge->id)->get();
+    }
+
+    public function test_setup_screen_and_percent_rule_posts_discount_on_adjustment_code(): void
+    {
+        $id = $this->rebateCode([['transaction_code_id' => $this->code('100'), 'type' => 'percent', 'value' => '10']]);
+        $this->actingAs($this->admin)->get('/settings/rebate-codes?id='.$id)->assertOk()->assertSee('data-rebate-rules', false)->assertSee('VIP rebate');
+        $this->actingAs($this->admin)->post("/settings/rebate-codes/{$id}/rules", ['transaction_code_id' => $this->code('100'), 'type' => 'percent', 'value' => '150'])
+            ->assertSessionHasErrors('value');
+
+        $before = $this->charge('100', 500);   // bağlamadan önceki kayıt
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $id, 'apply_from' => 'future_only'])->assertSessionHasNoErrors();
+        $this->assertCount(0, $this->discounts($before));
+        $this->actingAs($this->admin)->get("/reservations/{$this->res->id}")->assertOk()->assertSee('data-rebates', false)->assertSee('VIP rebate');
+
+        $charge = $this->charge('100', 1000);
+        $d = $this->discounts($charge);
+        $this->assertCount(1, $d);
+        $this->assertSame(['discount', -100.0, $id, (int) DB::table('pms_transaction_codes')->where('id', $this->code('100'))->value('adjustment_transaction_code_id')],
+            [$d[0]->kind, (float) $d[0]->amount, (int) $d[0]->rebate_code_id, (int) $d[0]->transaction_code_id]);
+        $this->assertSame((int) $charge->folio_id, (int) $d[0]->folio_id);
+
+        // Harcama çevrilince indirimi de çevrilir
+        app(PostingService::class)->reverse($charge, null, 'test', $this->admin->id);
+        $this->assertNotNull($d[0]->fresh()->reversed_by_id);
+
+        // Bağlı kod silinemez; kaldırılınca yeni kayıtlara indirim yazılmaz
+        $this->actingAs($this->admin)->delete("/settings/rebate-codes/{$id}")->assertSessionHas('error');
+        $link = (int) DB::table('pms_reservation_rebates')->where('reservation_id', $this->res->id)->value('id');
+        $this->actingAs($this->admin)->delete("/reservations/{$this->res->id}/rebates/{$link}")->assertSessionHasNoErrors();
+        $this->assertCount(0, $this->discounts($this->charge('100', 200)));
+    }
+
+    public function test_attach_now_applies_to_open_charges_and_group_rule_amount_is_capped(): void
+    {
+        $mini = TransactionCode::query()->findOrFail($this->code('350'));
+        $id = $this->rebateCode([['transaction_code_group_id' => $mini->group_id, 'type' => 'amount', 'value' => '30']]);
+        $small = $this->charge('350', 20);
+        $big = $this->charge('350', 80);
+        $open = Posting::query()->where('reservation_id', $this->res->id)->where('kind', 'charge')->where('amount', '>', 0)->whereNull('reversed_by_id')
+            ->whereNull('invoice_id')->whereIn('transaction_code_id', TransactionCode::query()->where('group_id', $mini->group_id)->pluck('id'))->count();   // demo verisindeki minibar kayıtları dahil
+        $this->assertGreaterThanOrEqual(2, $open);
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $id, 'apply_from' => 'now'])
+            ->assertSessionHas('status', __('pms.rbt.attached', ['count' => $open]));
+        $this->assertSame(-20.0, (float) $this->discounts($small)[0]->amount);   // tutar harcamayı geçmez
+        $this->assertSame(-30.0, (float) $this->discounts($big)[0]->amount);
+        // ikinci kez bağlanmaz
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $id, 'apply_from' => 'now'])->assertSessionHas('error');
+        $this->assertCount($open, Posting::query()->where('rebate_code_id', $id)->get());
+    }
+
+    public function test_free_count_limits_and_reversal_gives_the_right_back(): void
+    {
+        $id = $this->rebateCode([['transaction_code_id' => $this->code('350'), 'type' => 'free_count', 'max_count' => '2']]);
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $id, 'apply_from' => 'future_only'])->assertSessionHasNoErrors();
+        $a = $this->charge('350', 15);
+        $b = $this->charge('350', 25);
+        $c = $this->charge('350', 35);
+        $this->assertSame([-15.0, -25.0], [(float) $this->discounts($a)[0]->amount, (float) $this->discounts($b)[0]->amount]);
+        $this->assertCount(0, $this->discounts($c));
+        $this->assertSame(2, (int) DB::table('pms_reservation_rebates')->where('rebate_code_id', $id)->value('used_count'));
+
+        app(PostingService::class)->reverse($b, null, 'test', $this->admin->id);   // hak geri gelir
+        $this->assertSame(1, (int) DB::table('pms_reservation_rebates')->where('rebate_code_id', $id)->value('used_count'));
+        $this->assertSame(-45.0, (float) $this->discounts($this->charge('350', 45))[0]->amount);
+        // indirim kodlu kayda ya da ödemeye indirim yazılmaz; kayıtların toplamı folyo bakiyesine uyar
+        $folio = app(FolioService::class)->window($this->res, 1)->fresh();
+        $this->assertEqualsWithDelta((float) Posting::query()->where('folio_id', $folio->id)->sum('amount'), (float) $folio->balance, 0.001);
+    }
+}

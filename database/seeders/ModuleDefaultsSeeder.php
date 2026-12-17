@@ -40,6 +40,7 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('cashiering.commission', 'Acenta komisyonları (hesap, onay, ödeme)', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
         // Hediye çeki: tür tanımı muhasebe, çek kesme / iptal ön büro amirleri ve muhasebe (kullanım folyoda normal ödeme yetkisiyle)
         $this->permission('setup.voucher', 'Hediye çeki türleri', 'setup', ['SUP', 'IT1', 'ACC']);
+        $this->permission('setup.rebate', 'İndirim kodları (rebate)', 'setup', ['SUP', 'IT1', 'ACC', 'FOM']);
         $this->permission('cashiering.voucher', 'Hediye çeki kesme / iptal', 'cashiering', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC']);
     }
 

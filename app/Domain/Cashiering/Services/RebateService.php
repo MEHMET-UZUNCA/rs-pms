@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Domain\Cashiering\Services;
+
+use App\Domain\Cashiering\Exceptions\PostingException;
+use App\Domain\Cashiering\Models\Posting;
+use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Reservations\Models\Reservation;
+use App\Support\Audit\Audit;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * İndirim kuralı (Suite8 Rebate, Fidelio ZRDF): rezervasyona bağlanan kod, harcama kaydı atılırken kendiliğinden indirim kaydı yazar.
+ *  - Kural: gelir kodu ya da kod grubu; yüzde, kayıt başı tutar ya da ücretsiz adet (rezervasyon + indirim kodu başına en çok N kayıt).
+ *  - Önce koda özel kural, yoksa grup kuralı uygulanır; bir kayda tek indirim (rezervasyona ilk bağlanan kod) yazılır.
+ *  - İndirim kaydı aynı folyoya, kuralın indirim kodu → harcama kodunun düzeltme (adjustment) kodu → harcama kodunun kendisi sırasıyla,
+ *    eksi tutarla yazılır: kind = discount, discount_of_id = harcama, rebate_code_id = kod.
+ *  - Harcama ters kayıtla çevrilince indirimi de çevrilir; ücretsiz adetten düşülen hak geri verilir.
+ *  - "Hemen" bağlanan kod, rezervasyonun faturasız, çevrilmemiş, indirimsiz harcamalarına da uygulanır; "yalnız sonrakiler" uygulanmaz.
+ */
+class RebateService
+{
+    public const TYPES = ['percent', 'amount', 'free_count'];
+
+    public const APPLY_FROM = ['now', 'future_only'];
+
+    private const FREE_NOTE = 'rebate:free';
+
+    public function __construct(private readonly PostingService $postings) {}
+
+    /** Harcama kaydı yazıldıktan sonra (PostingService::charge) çağrılır. */
+    public function apply(Posting $charge, ?int $userId = null): ?Posting
+    {
+        $reservationId = $charge->reservation_id ?? $charge->origin_reservation_id;
+        if (! $reservationId || $charge->kind !== 'charge' || (float) $charge->amount <= 0) {
+            return null;
+        }
+        $links = DB::table('pms_reservation_rebates as rr')->join('pms_rebate_codes as c', 'c.id', '=', 'rr.rebate_code_id')
+            ->where('rr.reservation_id', $reservationId)->where('c.is_active', true)->whereNull('c.deleted_at')
+            ->orderBy('rr.id')->get(['rr.id', 'rr.rebate_code_id', 'rr.used_count', 'c.code']);
+        if ($links->isEmpty() || Posting::query()->where('discount_of_id', $charge->id)->whereNull('reversed_by_id')->exists()) {
+            return null;   // aynı harcamaya ikinci indirim yazılmaz (idempotency ile dönen kayıt)
+        }
+        $code = TransactionCode::query()->findOrFail($charge->transaction_code_id);
+        if ($code->type !== 'revenue' || $code->is_discount) {   // indirim kodunun kendisine indirim yazılmaz
+            return null;
+        }
+        foreach ($links as $link) {
+            $rule = DB::table('pms_rebate_code_rules')->where('rebate_code_id', $link->rebate_code_id)
+                ->where(fn ($q) => $q->where('transaction_code_id', $code->id)->orWhere(fn ($w) => $w->whereNull('transaction_code_id')->where('transaction_code_group_id', $code->group_id)))
+                ->orderByRaw('CASE WHEN transaction_code_id IS NULL THEN 1 ELSE 0 END')->orderBy('id')->first();
+            if (! $rule) {
+                continue;
+            }
+            $gross = (float) $charge->amount;
+            $discount = match ($rule->type) {
+                'percent' => round($gross * min(100, (float) $rule->value) / 100, 2),
+                'amount' => round(min($gross, (float) $rule->value), 2),
+                'free_count' => $this->takeFree($link, (int) ($rule->max_count ?: $rule->value)) ? $gross : 0.0,
+                default => 0.0,
+            };
+            if ($discount < 0.005) {
+                return null;
+            }
+            $target = $rule->discount_transaction_code_id ?: ($code->adjustment_transaction_code_id ?: $code->id);
+
+            return $this->postings->charge($charge->folio, TransactionCode::query()->findOrFail($target), -$discount, 1, 'Rebate '.$link->code.': '.$charge->description, [
+                'kind' => 'discount', 'discount_of_id' => $charge->id, 'rebate_code_id' => $link->rebate_code_id, 'no_routing' => true, 'posted_by' => $userId,
+                'stay_date' => $charge->stay_date, 'outlet_id' => $charge->outlet_id, 'note' => $rule->type === 'free_count' ? self::FREE_NOTE : null,
+                'reservation_night_id' => $charge->reservation_night_id,
+            ]);
+        }
+
+        return null;
+    }
+
+    /** Ters kayıt kancası: çevrilen harcamanın indirimi de çevrilir; çevrilen ücretsiz-adet indirimi hakkı geri verir. */
+    public function onPostingReversed(Posting $original, ?int $userId): void   // PostingService::reverse kilitli aslı verir
+    {
+        if ($original->kind === 'discount' && $original->note === self::FREE_NOTE && $original->rebate_code_id) {
+            DB::table('pms_reservation_rebates')->where('reservation_id', $original->reservation_id ?? $original->origin_reservation_id)
+                ->where('rebate_code_id', $original->rebate_code_id)->where('used_count', '>', 0)->decrement('used_count');
+        }
+        foreach (Posting::query()->where('discount_of_id', $original->id)->whereNull('reversed_by_id')->whereNull('reversal_of_id')->get() as $discount) {
+            if (! $discount->invoice_id) {
+                $this->postings->reverse($discount, null, 'Rebate: '.$original->id, $userId);
+            }
+        }
+    }
+
+    /** Rezervasyona kod bağlar; "hemen" ise var olan harcamalara da uygular. Uygulanan indirim sayısını döner. */
+    public function attach(Reservation $reservation, int $rebateCodeId, string $applyFrom, ?int $userId): int
+    {
+        $code = DB::table('pms_rebate_codes')->where('property_id', $reservation->property_id)->where('id', $rebateCodeId)->where('is_active', true)->whereNull('deleted_at')->first()
+            ?? throw new PostingException(__('pms.rbt.err_code'));
+        if (DB::table('pms_reservation_rebates')->where('reservation_id', $reservation->id)->where('rebate_code_id', $rebateCodeId)->exists()) {
+            throw new PostingException(__('pms.rbt.err_attached', ['code' => $code->code]));
+        }
+
+        return DB::transaction(function () use ($reservation, $code, $applyFrom, $userId) {
+            $id = DB::table('pms_reservation_rebates')->insertGetId(['reservation_id' => $reservation->id, 'rebate_code_id' => $code->id, 'apply_from' => $applyFrom,
+                'used_count' => 0, 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+            Audit::record('reservation', $reservation->id, 'updated', null, ['rebate' => $code->code, 'apply_from' => $applyFrom], null, (int) $reservation->property_id);
+            if ($applyFrom !== 'now') {
+                return 0;
+            }
+            $count = 0;
+            $charges = Posting::query()->where(fn ($q) => $q->where('reservation_id', $reservation->id)->orWhere('origin_reservation_id', $reservation->id))
+                ->where('kind', 'charge')->where('amount', '>', 0)->whereNull('reversed_by_id')->whereNull('invoice_id')
+                ->whereNotExists(fn ($q) => $q->from('pms_postings as d')->whereColumn('d.discount_of_id', 'pms_postings.id')->whereNull('d.reversed_by_id'))
+                ->whereHas('folio', fn ($q) => $q->where('status', 'open'))->orderBy('id')->get();
+            foreach ($charges as $charge) {
+                $count += $this->apply($charge, $userId) ? 1 : 0;
+            }
+
+            return $count;
+        });
+    }
+
+    /** Bağı kaldırır (yazılmış indirimler kalır; geri almak için kayıt düzeltilir). */
+    public function detach(Reservation $reservation, int $linkId, ?int $userId): void
+    {
+        $link = DB::table('pms_reservation_rebates as rr')->join('pms_rebate_codes as c', 'c.id', '=', 'rr.rebate_code_id')
+            ->where('rr.reservation_id', $reservation->id)->where('rr.id', $linkId)->first(['rr.*', 'c.code']) ?? abort(404);
+        DB::table('pms_reservation_rebates')->where('id', $linkId)->delete();
+        Audit::record('reservation', $reservation->id, 'updated', ['rebate' => $link->code], null, null, (int) $reservation->property_id);
+    }
+
+    /** Ücretsiz adet hakkı: kilitli okunur, sınır dolmadıysa bir artırılır. */
+    private function takeFree(object $link, int $max): bool
+    {
+        $row = DB::table('pms_reservation_rebates')->where('id', $link->id)->lockForUpdate()->first();
+        if ($max < 1 || (int) $row->used_count >= $max) {
+            return false;
+        }
+        DB::table('pms_reservation_rebates')->where('id', $link->id)->increment('used_count');
+
+        return true;
+    }
+}

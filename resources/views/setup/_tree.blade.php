@@ -9,6 +9,7 @@
     @else<span class="is-soon">{{ __('pms.setup.department_code_groups') }}</span><span class="is-soon">{{ __('pms.menu.taxes') }}</span>@endcan
     @can('permission', 'setup.commission')<a href="{{ route('setup.commission-codes.index') }}" @class(['is-current' => request()->routeIs('setup.commission-codes.*')])>{{ __('pms.menu.commission_codes') }}</a>@endcan
     @can('permission', 'setup.voucher')<a href="{{ route('setup.voucher-types.index') }}" @class(['is-current' => request()->routeIs('setup.voucher-types.*')])>{{ __('pms.menu.voucher_types') }}</a>@endcan
+    @can('permission', 'setup.rebate')<a href="{{ route('setup.rebate-codes.index') }}" @class(['is-current' => request()->routeIs('setup.rebate-codes.*')])>{{ __('pms.menu.rebate_codes') }}</a>@endcan
     @can('permission', 'setup.tax_exemption')<a href="{{ route('setup.tax-exemptions.index') }}" @class(['is-current' => request()->routeIs('setup.tax-exemptions.*')])>{{ __('pms.menu.tax_exemptions') }}</a>@endcan
     @can('permission', 'setup.exchange_rates')<a href="{{ route('setup.exchange.index') }}" @class(['is-current' => request()->routeIs('setup.exchange.*')])>{{ __('pms.exchange.title') }}</a>@endcan
     @can('permission', 'setup.transaction_codes')<a href="{{ route('setup.payment-types.index') }}" @class(['is-current' => request()->routeIs('setup.payment-types.*')])>{{ __('pms.setup.payment_types') }}</a>@else<span class="is-soon">{{ __('pms.setup.payment_types') }}</span>@endcan

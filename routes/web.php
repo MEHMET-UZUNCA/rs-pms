@@ -545,6 +545,19 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{id}/cancel', [\App\Http\Controllers\Cashiering\VoucherController::class, 'cancel'])->whereNumber('id')->name('cancel');
         Route::get('/{id}/print', [\App\Http\Controllers\Cashiering\VoucherController::class, 'print'])->whereNumber('id')->name('print');
     });
+    // Suite8 Rebate: indirim kodu tanımları ve rezervasyona bağlama (harcama atılırken indirim kaydı kendiliğinden)
+    Route::middleware('permission:setup.rebate')->prefix('settings/rebate-codes')->name('setup.rebate-codes.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\RebateCodeController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\RebateCodeController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::post('/{id}/rules', [\App\Http\Controllers\Setup\RebateCodeController::class, 'addRule'])->whereNumber('id')->name('rules.store');
+        Route::delete('/{id}/rules/{rule}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'deleteRule'])->whereNumber(['id', 'rule'])->name('rules.destroy');
+    });
+    Route::middleware('permission:reservations.edit')->group(function () {
+        Route::post('/reservations/{reservation}/rebates', [\App\Http\Controllers\Reservations\RebateController::class, 'store'])->whereNumber('reservation')->name('reservations.rebates.store');
+        Route::delete('/reservations/{reservation}/rebates/{link}', [\App\Http\Controllers\Reservations\RebateController::class, 'destroy'])->whereNumber(['reservation', 'link'])->name('reservations.rebates.destroy');
+    });
 });
 
 // Eski Türkçe adresler (yer imleri, basılı bağlantılar, e-postalar): yeni İngilizce adrese 301. Tablo: config/legacy_paths.php

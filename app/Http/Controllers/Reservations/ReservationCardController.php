@@ -363,6 +363,9 @@ class ReservationCardController extends Controller
             'history' => $reservation->exists ? DB::table('pms_reservation_status_logs')->where('reservation_id', $reservation->id)->orderBy('id')->get() : collect(),
             'fixedCharges' => $reservation->exists ? DB::table('pms_fixed_charges as f')->join('pms_transaction_codes as t', 't.id', '=', 'f.transaction_code_id')
                 ->where('f.reservation_id', $reservation->id)->orderBy('f.date_from')->orderBy('f.id')->get(['f.*', 't.code', 't.name as code_name']) : collect(),
+            'rebates' => $reservation->exists ? DB::table('pms_reservation_rebates as rr')->join('pms_rebate_codes as c', 'c.id', '=', 'rr.rebate_code_id')
+                ->where('rr.reservation_id', $reservation->id)->orderBy('rr.id')->get(['rr.*', 'c.code', 'c.name', 'c.is_active']) : collect(),   // Suite8 Rebate
+            'rebateCodes' => DB::table('pms_rebate_codes')->where('property_id', $p)->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'chargeCodes' => DB::table('pms_transaction_codes')->where('property_id', $p)->whereNotIn('type', ['payment', 'deposit'])->where('is_discount', false)
                 ->where('is_active', true)->where('manual_post_allowed', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name', 'default_price']),
             'roomFeatures' => DB::table('pms_room_features')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name']),

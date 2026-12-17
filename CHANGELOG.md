@@ -9,6 +9,13 @@
   - Simphony'den geçersiz iş günü tarihi gelince SQL hatası yerine "Invalid date" reddi döner.
   - Tarayıcı kısayol testi yeni rezervasyon adresini (`/reservations/{id}`) arar. (M.U)
 - **Parti 5 — finans (Geliştirici 1):**
+  - **İndirim kodları (Suite8 Rebate):**
+    - Ayarlar → İndirim Kodları: kod ve kurallar. Kapsam harcama kodu ya da kod grubu; tür yüzde, kayıt başı tutar ya da ücretsiz adet;
+      indirim kodu seçilebilir (otomatik: düzeltme kodu).
+    - Rezervasyon kartında (Fixed Charges sekmesi) kod bağlanır: açık kayıtlara da ya da yalnız yeni kayıtlara.
+    - Harcama yazılınca indirim kaydı kendiliğinden aynı folyoya düşer (`kind = discount`, harcamaya bağlı).
+      Harcama çevrilince indirimi de çevrilir; ücretsiz adet hakkı geri gelir.
+    - Yetki `setup.rebate`; bağlama `reservations.edit`. Şema değişmedi (docs/20 §5). (M.U)
   - **HATA-81 (vergi muafiyeti notu):**
     - Muafiyet notu ve belge numarası fatura kesildiği anda faturaya yazılır. İade faturası aslının notunu taşır; aslının yeniden basımında
       da not kaybolmaz. Mevcut faturalar satır kayıtlarından doldurulur.

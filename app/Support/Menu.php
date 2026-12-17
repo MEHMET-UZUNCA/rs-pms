@@ -61,6 +61,7 @@ class Menu
                 ['tax_exemptions', $can('setup.tax_exemption') ? route('setup.tax-exemptions.index') : null],
                 ['commission_codes', $can('setup.commission') ? route('setup.commission-codes.index') : null],
                 ['voucher_types', $can('setup.voucher') ? route('setup.voucher-types.index') : null],
+                ['rebate_codes', $can('setup.rebate') ? route('setup.rebate-codes.index') : null],
                 ['exchange_rates', $can('setup.exchange_rates') ? route('setup.exchange.index') : null],
                 ['rate_codes', $can('setup.rates') ? route('setup.rates.index') : null],
                 ['reservation_options', $can('setup.options') ? route('setup.options.reservation') : null],

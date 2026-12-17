@@ -325,6 +325,33 @@
                         <p class="w-full text-[12px] text-muted">{{ __('pms.fixed.hint') }}</p>
                     </div>
                 @endunless
+                {{-- Suite8 Rebate: bağlı indirim kodları, harcama atılırken indirim kaydını kendisi yazar --}}
+                <fieldset class="border border-line rounded p-2 max-w-5xl" data-rebates>
+                    <legend class="px-1 font-semibold">{{ __('pms.rbt.card_title') }}</legend>
+                    <table class="grid-table">
+                        <thead><tr><th>{{ __('pms.rbt.code') }}</th><th>{{ __('pms.rbt.apply_from') }}</th><th class="text-right">{{ __('pms.rbt.used') }}</th><th></th></tr></thead>
+                        <tbody>
+                        @forelse ($rebates as $rb)
+                            <tr @class(['is-inactive' => ! $rb->is_active])><td class="font-semibold">{{ $rb->code }} {{ $rb->name }}</td><td>{{ __('pms.rbt.from.'.$rb->apply_from) }}</td>
+                                <td class="text-right">{{ $rb->used_count }}</td>
+                                <td>@unless ($locked)<button form="rb-del-{{ $rb->id }}" class="btn !h-6 !px-2" title="{{ __('pms.common.delete') }}">✕</button>@endunless</td></tr>
+                        @empty
+                            <tr><td colspan="4" class="text-center text-muted py-2">{{ __('pms.rbt.none') }}</td></tr>
+                        @endforelse
+                        </tbody>
+                    </table>
+                    @if (! $locked && $rebateCodes->isNotEmpty())
+                        <div class="flex flex-wrap items-end gap-2 mt-2">
+                            <label class="flex flex-col"><span class="field-label">{{ __('pms.rbt.code') }} *</span>
+                                <select name="rebate_code_id" form="rebate-form" class="input w-64" required><option value=""></option>
+                                    @foreach ($rebateCodes as $c)<option value="{{ $c->id }}">{{ $c->code }} {{ $c->name }}</option>@endforeach</select></label>
+                            <label class="flex flex-col"><span class="field-label">{{ __('pms.rbt.apply_from') }}</span>
+                                <select name="apply_from" form="rebate-form" class="input">@foreach (\App\Domain\Cashiering\Services\RebateService::APPLY_FROM as $f)<option value="{{ $f }}">{{ __('pms.rbt.from.'.$f) }}</option>@endforeach</select></label>
+                            <button form="rebate-form" class="btn btn-primary">{{ __('pms.rbt.attach') }}</button>
+                        </div>
+                    @endif
+                    <p class="text-[12px] text-muted mt-1">{{ __('pms.rbt.card_hint') }}</p>
+                </fieldset>
             @endif
         </section>
 
@@ -491,6 +518,10 @@
     @endforeach
     @foreach ($fixedCharges as $fc)
         <form method="POST" action="{{ route('reservations.fixed-charges.destroy', [$r, $fc->id]) }}" id="fc-del-{{ $fc->id }}" hidden data-confirm="{{ __('pms.fixed.confirm_delete') }}">@csrf @method('DELETE')</form>
+    @endforeach
+    <form method="POST" action="{{ route('reservations.rebates.store', $r) }}" id="rebate-form" hidden>@csrf</form>
+    @foreach ($rebates as $rb)
+        <form method="POST" action="{{ route('reservations.rebates.destroy', [$r, $rb->id]) }}" id="rb-del-{{ $rb->id }}" hidden data-confirm="{{ __('pms.rbt.confirm_detach') }}">@csrf @method('DELETE')</form>
     @endforeach
 @endunless
 @if ($r->exists)
