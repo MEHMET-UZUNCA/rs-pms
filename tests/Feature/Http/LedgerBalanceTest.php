@@ -83,4 +83,18 @@ class LedgerBalanceTest extends DomainTestCase
         $this->artisan('pms:ledger-backfill', ['--overwrite' => true])->assertSuccessful();
         $this->assertEqualsWithDelta($sum('guest', '<'), (float) DB::table('pms_ledger_balances')->where('ledger', 'guest')->where('business_date', $guest->last()->business_date)->value('closing'), 0.001);
     }
+
+    /** Canlıya geçişte bir kez: data migration bakiyeleri --overwrite ile yeniden hesaplar (eski, eksik açılışlı misafir satırı düzelir). */
+    public function test_data_migration_recomputes_balances_once(): void
+    {
+        $property = Property::findOrFail($this->property);
+        $last = $property->current_business_date->subDay()->toDateString();
+        DB::table('pms_ledger_balances')->insert(['property_id' => $this->property, 'business_date' => $last, 'ledger' => 'guest', 'opening' => 0, 'debits' => 0,
+            'credits' => 0, 'closing' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $migration = require database_path('migrations/2026_12_21_190000_ledger_balances_backfill.php');
+        $migration->up();
+        $expected = (float) DB::table('pms_postings')->where('property_id', $this->property)->where('ledger', 'guest')->where('business_date', '<=', $last)->sum('amount');
+        $this->assertEqualsWithDelta($expected, (float) DB::table('pms_ledger_balances')->where('ledger', 'guest')->where('business_date', $last)->value('closing'), 0.001);
+        $this->assertTrue(DB::table('pms_ledger_balances')->where('ledger', 'ar')->where('business_date', $last)->exists());
+    }
 }

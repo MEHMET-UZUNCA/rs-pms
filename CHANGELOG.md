@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Defter bakiyeleri bir kez migration ile yeniden hesaplanır (Geliştirici 1, müdür isteği):** `2026_12_21_190000_ledger_balances_backfill`
+  `pms:ledger-backfill --overwrite` çağırır (boş veritabanında hiçbir şey yapmaz, ilerleme log'a yazılır, geri alma yok); canlıda elle
+  çalıştırma adımı gerekmez. (M.U)
 - **Defter bakiyeleri: depozito ve cari (A/R) de, Trial Balance kayıtlı bakiyeyle, geçmiş günler için backfill (Geliştirici 1, docs/24 §12):**
   gece kapanışı misafir, depozito ve cari defterinin gün bakiyesini (açılış, borç, alacak, kapanış) `pms_ledger_balances`'e yazar
   (`LedgerBalanceService`). Trial Balance kapanmış günde açılış / kapanışı oradan alır, kayıtlarla tutmazsa fark satırı gösterir.

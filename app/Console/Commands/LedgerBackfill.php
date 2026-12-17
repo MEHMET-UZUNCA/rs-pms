@@ -6,6 +6,7 @@ use App\Domain\NightAudit\Services\LedgerBalanceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Geçmiş günlerin defter bakiyelerini (misafir, depozito, cari) pms_ledger_balances'e yazar (Suite8 Trial Balance).
@@ -51,9 +52,12 @@ class LedgerBackfill extends Command
                             $row + ['created_at' => now(), 'updated_at' => now()]);
                     }
                 }
-                $written++;
+                if (++$written % 100 === 0) {   // büyük veride ilerleme (migration'dan çağrılınca da görünsün)
+                    Log::info("pms:ledger-backfill {$property->code}: {$written} gün, son {$date}");
+                }
             }
-            $this->info("{$property->code}: {$written} gün yazıldı ({$from->toDateString()} – {$to->toDateString()}).");
+            $this->info($msg = "{$property->code}: {$written} gün yazıldı ({$from->toDateString()} – {$to->toDateString()}).");
+            Log::info('pms:ledger-backfill '.$msg);
         }
 
         return self::SUCCESS;
