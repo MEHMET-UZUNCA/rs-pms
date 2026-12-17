@@ -16,6 +16,12 @@ class MrzParser
     /** @var array<string, array{0: int, 1: int}> biçim => [satır sayısı, satır uzunluğu] */
     private const FORMATS = ['TD3' => [2, 44], 'TD2' => [2, 36], 'TD1' => [3, 30]];
 
+    /** HATA-98: ad satırının sırası (TD3 / TD2 1. satır, TD1 3. satır); kontrol hanesine girmez, OCR'da '<' dolgusu kısa çıkabilir. */
+    private const NAME_LINE = ['TD3' => 0, 'TD2' => 0, 'TD1' => 2];
+
+    /** Ad satırının en kısa hali (tür + ülke + en az birkaç harf). */
+    private const NAME_MIN = 10;
+
     /**
      * OCR metninden MRZ; bulunamazsa null. Birden çok aday varsa kontrol haneleri tutan ilk aday.
      *
@@ -27,7 +33,7 @@ class MrzParser
         foreach (preg_split('/\R/u', $text) ?: [] as $line) {
             $line = strtoupper(str_replace(['«', '‹', ' ', "\t"], ['<', '<', '', ''], $line));
             $line = preg_replace('/[^A-Z0-9<]/', '', $line) ?? '';
-            if (strlen($line) >= 28 && str_contains($line, '<')) {
+            if (strlen($line) >= self::NAME_MIN && str_contains($line, '<')) {
                 $lines[] = $line;
             }
         }
@@ -35,7 +41,10 @@ class MrzParser
         foreach (self::FORMATS as $format => [$count, $length]) {
             for ($i = 0; $i + $count <= count($lines); $i++) {
                 $chunk = array_slice($lines, $i, $count);
-                if (collect($chunk)->contains(fn ($l) => abs(strlen($l) - $length) > 2)) {
+                // Satır sırasını diğer satırların uzunluğu (±2) ve kontrol haneleri belirler; ad satırına yalnız üst sınır uygulanır,
+                // kısa ad satırı '<' ile doldurulur (HATA-98)
+                $name = self::NAME_LINE[$format];
+                if (collect($chunk)->contains(fn ($l, $k) => $k === $name ? strlen($l) > $length + 2 : abs(strlen($l) - $length) > 2)) {
                     continue;
                 }
                 $parsed = $this->parse($format, array_map(fn ($l) => substr(str_pad($l, $length, '<'), 0, $length), $chunk));
@@ -90,6 +99,9 @@ class MrzParser
             'composite' => $this->check($composite) === $compositeCd,
         ];
         [$last, $first] = array_pad(explode('<<', trim($f['names'], '<'), 2), 2, '');
+        // HATA-98: dolgu içindeki OCR çöpü ("ANNA<<KK", "SMITH<<<<<<KK") atılır: verilen adlar '<<' içermez; soyaddan sonra 3+ '<' varsa
+        // ardından gelen dolgudur
+        $first = str_starts_with($first, '<') ? '' : explode('<<', $first, 2)[0];
 
         return [
             'format' => $format,

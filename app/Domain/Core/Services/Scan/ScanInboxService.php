@@ -170,7 +170,8 @@ class ScanInboxService
         $candidates = $ocr['mrz'] ? $this->candidates((int) $row->property_id, $ocr['mrz']) : [];
         $top = $candidates[0]['score'] ?? null;
         DB::table('pms_scan_inbox')->where('id', $id)->update([
-            'ocr_status' => $ocr['status'], 'ocr_error' => $ocr['error'], 'mrz' => $ocr['mrz'] ? json_encode($ocr['mrz'], JSON_UNESCAPED_UNICODE) : null,
+            'ocr_status' => $ocr['status'], 'ocr_error' => $ocr['error'],
+            'ocr_excerpt' => in_array($ocr['status'], ['no_mrz', 'invalid'], true) ? self::excerpt($ocr['text'] ?? null) : null, 'mrz' => $ocr['mrz'] ? json_encode($ocr['mrz'], JSON_UNESCAPED_UNICODE) : null,
             'suggestions' => $candidates ? json_encode(array_slice($candidates, 0, 5)) : null, 'score' => $top, 'updated_at' => now(),
         ]);
         $best = array_values(array_filter($candidates, fn ($c) => $c['score'] === $top));
@@ -184,25 +185,32 @@ class ScanInboxService
     }
 
     /**
-     * Aday profiller (skora göre azalan): belge no 100, soyad + ad + doğum 80, soyad + doğum 60. Her adaya o tesiste en uygun rezervasyon
-     * (içeride → bugün / yarın gelecek → ilk gelecek) eklenir.
+     * Aday profiller (skora göre azalan): belge no + (soyad ya da doğum tarihi) 100; belge no tutup ad / doğum tutmazsa en çok 70 (yalnız
+     * öneri, `unverified`; HATA-99); soyad + ad + doğum 80, soyad + doğum 60. Her adaya o tesiste en uygun rezervasyon (içeride → bugün /
+     * yarın gelecek → ilk gelecek) eklenir.
      *
      * @param  array<string, mixed>  $mrz
-     * @return list<array{profile_id: int, reservation_id: ?int, score: int, name: string}>
+     * @return list<array{profile_id: int, reservation_id: ?int, score: int, name: string, unverified?: bool}>
      */
     public function candidates(int $propertyId, array $mrz): array
     {
         $scores = [];
+        $unverified = [];
+        $norm = fn (?string $s) => preg_replace('/[^A-Z]/', '', strtoupper(Str::ascii((string) $s)));
         $own = fn ($q) => $q->where(fn ($w) => $w->where('p.property_id', $propertyId)->orWhereNull('p.property_id'))->whereNull('p.deleted_at')->whereNull('p.merged_into_id');
         if (($mrz['document_number'] ?? '') !== '') {
-            $ids = DB::table('pms_profile_identities as i')->join('pms_profiles as p', 'p.id', '=', 'i.profile_id')->where($own)
-                ->where('i.document_number_hash', ProfileService::documentHash((string) $mrz['document_number']))->pluck('p.id');
-            foreach ($ids as $pid) {
-                $scores[(int) $pid] = 100;
+            $rows = DB::table('pms_profile_identities as i')->join('pms_profiles as p', 'p.id', '=', 'i.profile_id')->where($own)
+                ->where('i.document_number_hash', ProfileService::documentHash((string) $mrz['document_number']))->get(['p.id', 'p.last_name', 'p.birth_date']);
+            foreach ($rows as $p) {
+                $nameOk = $norm($p->last_name) !== '' && $norm($p->last_name) === $norm($mrz['last_name'] ?? '');
+                $birthOk = $p->birth_date && ! empty($mrz['birth_date']) && substr((string) $p->birth_date, 0, 10) === $mrz['birth_date'];
+                $scores[(int) $p->id] = $nameOk || $birthOk ? 100 : 70;
+                if (! $nameOk && ! $birthOk) {
+                    $unverified[(int) $p->id] = true;
+                }
             }
         }
         if (! empty($mrz['birth_date']) && ($mrz['last_name'] ?? '') !== '') {
-            $norm = fn (?string $s) => preg_replace('/[^A-Z]/', '', strtoupper(Str::ascii((string) $s)));
             $rows = DB::table('pms_profiles as p')->where($own)->where('p.type', 'individual')->whereDate('p.birth_date', $mrz['birth_date'])
                 ->get(['p.id', 'p.first_name', 'p.last_name']);
             foreach ($rows as $p) {
@@ -210,17 +218,37 @@ class ScanInboxService
                     continue;
                 }
                 $score = $norm($p->first_name) !== '' && $norm($p->first_name) === $norm($mrz['first_name'] ?? '') ? 80 : 60;
-                $scores[(int) $p->id] = max($scores[(int) $p->id] ?? 0, $score);
+                if ($score > ($scores[(int) $p->id] ?? 0)) {
+                    $scores[(int) $p->id] = $score;
+                    unset($unverified[(int) $p->id]);
+                }
             }
         }
         arsort($scores);
         $names = DB::table('pms_profiles')->whereIn('id', array_keys($scores) ?: [0])->pluck('display_name', 'id');
         $out = [];
         foreach ($scores as $pid => $score) {
-            $out[] = ['profile_id' => $pid, 'reservation_id' => $this->reservationFor($propertyId, $pid), 'score' => $score, 'name' => (string) ($names[$pid] ?? '')];
+            $out[] = ['profile_id' => $pid, 'reservation_id' => $this->reservationFor($propertyId, $pid), 'score' => $score, 'name' => (string) ($names[$pid] ?? '')]
+                + (isset($unverified[$pid]) ? ['unverified' => true] : []);
         }
 
         return $out;
+    }
+
+    /**
+     * Ham OCR metninin boş olmayan ilk 3 satırı (en çok 120 karakter); en az 4 rakam içeren her harf / rakam dizisinin (belge no, tarih)
+     * yalnız son 3 karakteri görünür. Ekran zaten kimlik belgesi yetkisi (attachments.sensitive) ister.
+     */
+    public static function excerpt(?string $text): ?string
+    {
+        $lines = array_slice(array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $text) ?: []), fn ($l) => $l !== '')), 0, 3);
+        if (! $lines) {
+            return null;
+        }
+        $masked = array_map(fn ($l) => preg_replace_callback('/[A-Z0-9]*\d[A-Z0-9]*/i', fn ($m) => preg_match_all('/\d/', $m[0]) >= 4
+            ? str_repeat('*', max(0, strlen($m[0]) - 3)).substr($m[0], -3) : $m[0], mb_substr($l, 0, 120)), $lines);
+
+        return mb_substr(implode("\n", $masked), 0, 400);
     }
 
     public function reservationFor(int $propertyId, int $profileId): ?int

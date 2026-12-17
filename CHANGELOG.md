@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-97 / 98 / 99 tarama kutusu (Geliştirici 1):** tesseract ve ImageMagick tek iş parçacığıyla (`OMP_THREAD_LIMIT=1`; yük altında
+  60 sn zaman aşımı yerine ~0,3 sn). MRZ ad satırı kısa okunsa da bulunur (yalnız üst sınır, `<` ile tamamlanır), dolgudaki çöp harfler
+  atılır; MRZ eğitim verisi docs/23'te "gerekli", ayarlar sayfası yalnız `eng` varsa uyarır. Öneri skoru: belge no soyad ya da doğumla
+  doğrulanırsa 100, doğrulanmazsa en çok 70 ve "ad / doğum tutmadı" uyarısı. Low: geçersiz MRZ'de kimliğe ekle kutusu yerine bilgi;
+  MRZ bulunamayan / geçersiz taramada ham OCR'ın ilk satırları maskeli saklanır (`ocr_excerpt`). (M.U)
 - **Tester low'ları (Geliştirici 1):** tarama ayarında göreli yol "/ ile başlamalı" iletisini alır (UNC iletisi değil); yol tanımlı
   değilken test / komut `scan_inbox_down` yazmaz (docs/23). Web API'de zaten iptal edilmiş rezervasyon yeniden iptal edilince
   `409 already_cancelled`, ceza tekrar yazılmaz (eşzamanlı istekte de; docs/11). Güvenlik: `/api/*` altında APP_DEBUG açıkken bile

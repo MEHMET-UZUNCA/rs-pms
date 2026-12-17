@@ -31,6 +31,10 @@
                         <li><span @class(['font-semibold', 'text-ok' => $ok, 'text-danger' => ! $ok])>{{ $ok ? '✓' : '✗' }}</span> <code>{{ $tool }}</code></li>
                     @endforeach
                 </ul>
+                @if ($ocrLang !== null)
+                    <p @class(['mt-1', 'text-ok' => $ocrLang !== 'eng', 'text-danger font-semibold' => $ocrLang === 'eng']) data-scan-ocr-lang="{{ $ocrLang }}">
+                        {{ $ocrLang === 'eng' ? __('pms.scan.mrz_lang_missing') : __('pms.scan.mrz_lang_ok', ['lang' => $ocrLang]) }}</p>
+                @endif
                 <p class="text-muted mt-1">{{ __('pms.scan.tools_hint') }}</p>
                 @if ($health['checked_at'])<p class="text-muted">{{ __('pms.scan.last_check', ['at' => \Illuminate\Support\Carbon::parse($health['checked_at'])->format('d.m.Y H:i:s')]) }}</p>@endif
             </section>

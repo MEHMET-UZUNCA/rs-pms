@@ -1261,6 +1261,11 @@ Kaya, Ayşe
         'attachment_note' => 'Tarama kutusundan',
         'identity' => 'Kimlik taraması', 'no_data' => 'Veri yok', 'scan_of' => ':type :number · son geçerlilik :expiry · :date',
         'dashboard_alert' => 'Kimlik tarama klasörü: ağ yolu hatalı / erişilemiyor (:error).',
+        'unverified' => 'Belge no tuttu, ad / doğum tutmadı — kontrol edin',
+        'fill_identity_invalid' => 'Kontrol hanesi tutmadı; belge kimlik bilgilerine eklenmez.',
+        'ocr_excerpt' => 'Okunan metnin ilk satırları (rakamlar maskeli)',
+        'mrz_lang_ok' => 'MRZ eğitim verisi kurulu (:lang).',
+        'mrz_lang_missing' => 'MRZ eğitim verisi (mrz.traineddata ya da ocrb.traineddata) kurulu değil: yalnız "eng" ile ad satırı okunamayabilir. Kurulum: docs/23 §23.2.',
     ],
     'promo' => [
         'title' => 'Promosyonlar',

@@ -1261,6 +1261,11 @@ Müller, Anna
         'attachment_note' => 'From the scan inbox',
         'identity' => 'Identity scan', 'no_data' => 'No data', 'scan_of' => ':type :number · expires :expiry · :date',
         'dashboard_alert' => 'Identity scan folder: network path wrong / unreachable (:error).',
+        'unverified' => 'Document number matched, name / birth date did not — check',
+        'fill_identity_invalid' => 'Check digits failed; the document is not added to the identity details.',
+        'ocr_excerpt' => 'First lines of the recognised text (digits masked)',
+        'mrz_lang_ok' => 'MRZ training data installed (:lang).',
+        'mrz_lang_missing' => 'MRZ training data (mrz.traineddata or ocrb.traineddata) is not installed: with "eng" only, the name line may not be read. Setup: docs/23 §23.2.',
     ],
     'promo' => [
         'title' => 'Promotions',

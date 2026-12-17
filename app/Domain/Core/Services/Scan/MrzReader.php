@@ -21,6 +21,12 @@ class MrzReader
 {
     public const TIMEOUT = 60;
 
+    /**
+     * HATA-97: tesseract / ImageMagick OpenMP ile çekirdek sayısı kadar iş parçacığı açar; yük altında bir sayfa 18–60+ sn sürüp zaman
+     * aşımına düşüyordu. Tek iş parçacığıyla ~0,3 sn.
+     */
+    public const ENV = ['OMP_THREAD_LIMIT' => '1', 'MAGICK_THREAD_LIMIT' => '1'];
+
     public function __construct(private readonly MrzParser $parser) {}
 
     /**
@@ -54,10 +60,10 @@ class MrzReader
             foreach ($images as $i => $image) {
                 if ($this->available('convert')) {
                     $pre = $tmp.'/pre'.$i.'.png';
-                    $c = Process::timeout(self::TIMEOUT)->run(['convert', $image, '-colorspace', 'Gray', '-normalize', '-sharpen', '0x1', $pre]);
+                    $c = Process::timeout(self::TIMEOUT)->env(self::ENV)->run(['convert', $image, '-colorspace', 'Gray', '-normalize', '-sharpen', '0x1', $pre]);
                     $image = $c->successful() && is_file($pre) ? $pre : $image;
                 }
-                $r = Process::timeout(self::TIMEOUT)->run(['tesseract', $image, 'stdout', '-l', $lang, '--psm', '6',
+                $r = Process::timeout(self::TIMEOUT)->env(self::ENV)->run(['tesseract', $image, 'stdout', '-l', $lang, '--psm', '6',
                     '-c', 'tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<']);
                 if (! $r->successful()) {
                     return $this->result('failed', error: 'tesseract: '.Str::limit(trim($r->errorOutput()), 200));
@@ -83,7 +89,7 @@ class MrzReader
     /** Kurulu tesseract dillerinden MRZ'ye en uygunu: mrz → ocrb → eng. */
     public function language(): string
     {
-        $r = Process::timeout(10)->run(['tesseract', '--list-langs']);
+        $r = Process::timeout(10)->env(self::ENV)->run(['tesseract', '--list-langs']);
         $langs = $r->successful() ? array_map('trim', explode("\n", $r->output().$r->errorOutput())) : [];
         foreach (['mrz', 'ocrb', 'eng'] as $lang) {
             if (in_array($lang, $langs, true)) {

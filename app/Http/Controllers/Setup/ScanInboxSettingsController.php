@@ -19,7 +19,9 @@ class ScanInboxSettingsController extends Controller
         $p = app(Property::class)->id;
 
         return view('setup.scan-inbox', ['settings' => ScanInboxSettings::get($p), 'health' => ScanInboxSettings::health($p),
-            'tools' => collect(['tesseract', 'pdftoppm', 'convert'])->mapWithKeys(fn ($t) => [$t => $reader->available($t)])->all()]);
+            'tools' => $tools = collect(['tesseract', 'pdftoppm', 'convert'])->mapWithKeys(fn ($t) => [$t => $reader->available($t)])->all(),
+            // HATA-98: MRZ eğitim verisi (mrz ya da ocrb) gerekli; yalnız "eng" ile ad satırı ve '<' dolgusu güvenilir okunmaz
+            'ocrLang' => $tools['tesseract'] ? $reader->language() : null]);
     }
 
     public function update(Request $request, ScanInboxService $service): RedirectResponse
