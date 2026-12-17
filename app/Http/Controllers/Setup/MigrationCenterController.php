@@ -161,8 +161,8 @@ class MigrationCenterController extends Controller
     public function changes(Request $request): View
     {
         $p = app(Property::class);
-        $result = in_array($request->query('sonuc'), ['applied', 'kept_manual', 'failed'], true) ? $request->query('sonuc') : null;
-        $search = trim((string) $request->query('ara', ''));
+        $result = in_array($request->query('result'), ['applied', 'kept_manual', 'failed'], true) ? $request->query('result') : null;
+        $search = trim((string) $request->query('q', ''));
         $rows = DB::table('pms_migration_changes as c')->leftJoin('pms_reservations as r', 'r.id', '=', 'c.reservation_id')->leftJoin('pms_profiles as pr', 'pr.id', '=', 'r.profile_id')
             ->where('c.property_id', $p->id)->when($result, fn ($q) => $q->where('c.result', $result))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => Like::contains(Like::prefix($w, 'c.legacy_id', $search), 'pr.display_name', $search, 'or')))

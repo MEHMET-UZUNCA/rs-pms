@@ -23,14 +23,14 @@ class QuickReservationController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $arrival = BusinessDateInput::parse((string) $request->query('gelis', ''), $bd) ?? $bd;
+        $arrival = BusinessDateInput::parse((string) $request->query('arrival', ''), $bd) ?? $bd;
         $arrival = $arrival->lt($bd) ? $bd : $arrival;
-        $nights = max(1, min(60, (int) $request->query('gece', 1)));
+        $nights = max(1, min(60, (int) $request->query('nights', 1)));
         $departure = $arrival->addDays($nights);
-        $adults = max(1, min(9, (int) $request->query('yetiskin', 2)));
-        $children = max(0, min(9, (int) $request->query('cocuk', 0)));
+        $adults = max(1, min(9, (int) $request->query('adults', 2)));
+        $children = max(0, min(9, (int) $request->query('children', 0)));
         $rateCodes = RateCode::query()->where('property_id', $p->id)->where('is_active', true)->orderBy('code')->get();
-        $rateCode = $rateCodes->firstWhere('id', (int) $request->query('fiyat')) ?? $rateCodes->first();
+        $rateCode = $rateCodes->firstWhere('id', (int) $request->query('rate')) ?? $rateCodes->first();
 
         $availability->rebuild($p->id, $arrival, $departure->subDay());   // yeni kurulumda / ileri tarihte tablo boş olabilir
 

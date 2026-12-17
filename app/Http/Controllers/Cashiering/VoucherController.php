@@ -29,8 +29,8 @@ class VoucherController extends Controller
     public function index(Request $request): View
     {
         $p = app(Property::class);
-        $q = trim((string) $request->query('ara', ''));
-        $status = in_array($request->query('durum'), self::FILTERS, true) ? $request->query('durum') : null;
+        $q = trim((string) $request->query('q', ''));
+        $status = in_array($request->query('status'), self::FILTERS, true) ? $request->query('status') : null;
         $bd = $p->current_business_date->toDateString();
         $rows = DB::table('pms_vouchers as v')->join('pms_voucher_types as t', 't.id', '=', 'v.voucher_type_id')
             ->leftJoin('pms_postings as po', 'po.id', '=', 'v.used_posting_id')->leftJoin('pms_folios as f', 'f.id', '=', 'po.folio_id')

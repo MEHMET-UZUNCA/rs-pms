@@ -5,9 +5,9 @@
 <div class="win flex-1">
     <div class="win-title"><span>{{ __('pms.meal.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.meal.subtitle') }}</span></div>
     <form method="GET" class="flex flex-wrap items-end gap-3 px-3 py-2 border-b border-line">
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.ooo.from') }}</span><input name="bas" value="{{ $from->format('d.m.Y') }}" class="input w-32" autocomplete="off"></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.ooo.from') }}</span><input name="from" value="{{ $from->format('d.m.Y') }}" class="input w-32" autocomplete="off"></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.meal.days') }}</span>
-            <select name="gun" class="input w-24">@foreach ([1, 3, 7, 14, 31] as $n)<option value="{{ $n }}" @selected($days === $n)>{{ $n }}</option>@endforeach</select></label>
+            <select name="days" class="input w-24">@foreach ([1, 3, 7, 14, 31] as $n)<option value="{{ $n }}" @selected($days === $n)>{{ $n }}</option>@endforeach</select></label>
         <button class="btn btn-primary" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F3</span></button>
         <span class="text-[12px] text-muted">{{ __('pms.meal.rule_hint') }}</span>
     </form>

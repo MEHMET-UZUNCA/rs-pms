@@ -184,7 +184,7 @@
     <div class="flex items-center gap-2 px-3 py-2 border-t border-line">
         <span class="text-[12px] text-muted">{{ __('pms.dc.tax_history_hint') }}</span>
         <button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.common.ok') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>
-        <a href="{{ route('setup.transaction-codes.index', ['secili' => $code->id]) }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
+        <a href="{{ route('setup.transaction-codes.index', ['selected' => $code->id]) }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
     </div>
 </form>
 @endsection

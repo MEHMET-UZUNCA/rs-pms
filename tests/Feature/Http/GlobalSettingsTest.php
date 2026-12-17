@@ -28,7 +28,7 @@ class GlobalSettingsTest extends DomainTestCase
     public function test_every_tab_opens_with_fidelio_defaults_and_saves(): void
     {
         foreach (['generic', 'billing', 'ar', 'night_audit', 'profile'] as $tab) {
-            $this->actingAs($this->user)->get('/settings/general?sekme='.$tab)->assertOk()->assertSee('data-global-settings="'.$tab.'"', false);
+            $this->actingAs($this->user)->get('/settings/general?tab='.$tab)->assertOk()->assertSee('data-global-settings="'.$tab.'"', false);
         }
         $this->assertSame(1000.0, (float) GlobalSettings::value($this->property, 'billing', 'posting_warning_limit'));
         $this->assertSame('COG', GlobalSettings::value($this->property, 'billing', 'fa_default_market'));

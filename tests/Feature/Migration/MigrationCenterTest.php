@@ -177,7 +177,7 @@ class MigrationCenterTest extends DomainTestCase
         unset($otherRoom, $onlyRs);
 
         // Ekran: özet ve satırlar
-        $this->actingAs($this->user)->get(route('migration.reconciliation', ['tarih' => '01.12.2026']))->assertOk()
+        $this->actingAs($this->user)->get(route('migration.reconciliation', ['date' => '01.12.2026']))->assertOk()
             ->assertSee('data-recon-summary', false)->assertSee(__('pms.recon.only_rs'));
     }
 

@@ -10,7 +10,7 @@
             <form method="GET" action="{{ route('setup.rates.index') }}" class="flex flex-wrap items-center gap-3 px-3 py-2 border-b border-line">
                 <label class="flex items-center gap-2">{{ __('pms.rates.code') }}
                     <input name="q" value="{{ $search }}" class="input w-40" data-grid-filter="rate-grid" autocomplete="off" autofocus></label>
-                <label class="flex items-center gap-1.5"><input type="checkbox" name="pasif" value="1" @checked($showInactive) onchange="this.form.submit()"> {{ __('pms.rates.show_inactive') }}</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" name="inactive" value="1" @checked($showInactive) onchange="this.form.submit()"> {{ __('pms.rates.show_inactive') }}</label>
                 <label class="flex items-center gap-1.5"><input type="checkbox" name="web" value="1" @checked($webOnly) onchange="this.form.submit()"> {{ __('pms.rates.show_web') }}</label>
                 <span class="ml-auto text-muted text-[12px]">{{ __('pms.common.records', ['count' => $count]) }}</span>
             </form>

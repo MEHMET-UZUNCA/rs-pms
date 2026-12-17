@@ -50,7 +50,7 @@ class RoomSetupTest extends DomainTestCase
         $ymf = (int) DB::table('pms_room_types')->where('code', 'YMF')->value('id');
         $before = $this->physical($ymf);
         $feature = DB::table('pms_room_features')->where('property_id', $this->property)->orderBy('id')->first();
-        $this->actingAs($this->user)->get('/settings/rooms?tip='.$ymf)->assertOk()->assertSee('room-grid', false);
+        $this->actingAs($this->user)->get('/settings/rooms?room_type='.$ymf)->assertOk()->assertSee('room-grid', false);
         $this->actingAs($this->user)->get('/settings/rooms/new')->assertOk()->assertSee('data-room-form', false);
 
         $this->actingAs($this->user)->post('/settings/rooms', ['_posted' => 1, 'number' => '9001', 'room_type_id' => $ymf, 'is_active' => 1, 'is_accessible' => 1,

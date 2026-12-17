@@ -8,18 +8,18 @@
         <section class="flex-1 min-w-0 flex flex-col">
             <div class="flex flex-wrap items-end gap-0.5 px-3 pt-2 border-b border-line" role="tablist">
                 @foreach ($types as $t)
-                    <a href="{{ route('profiles.index', ['tur' => $t, 'ad' => $name ?: null, 'pasif' => $showInactive ?: null]) }}" role="tab" aria-selected="{{ $type === $t ? 'true' : 'false' }}" data-hotkey="alt+{{ $loop->iteration }}"
+                    <a href="{{ route('profiles.index', ['type' => $t, 'name' => $name ?: null, 'inactive' => $showInactive ?: null]) }}" role="tab" aria-selected="{{ $type === $t ? 'true' : 'false' }}" data-hotkey="alt+{{ $loop->iteration }}"
                        @class(['px-3 h-8 -mb-px inline-flex items-center gap-2 border rounded-t text-[13px]', 'bg-surface border-line border-b-surface font-semibold' => $type === $t, 'border-transparent text-muted' => $type !== $t])>
                         {{ $typeName($t) }} <span class="text-[11px] px-1.5 rounded bg-panel">{{ $counts[$t] ?? 0 }}</span> <span class="kbd">Alt+{{ $loop->iteration }}</span></a>
                 @endforeach
             </div>
             <form method="GET" class="flex flex-wrap items-end gap-3 px-3 py-2 border-b border-line">
-                <input type="hidden" name="tur" value="{{ $type }}">
+                <input type="hidden" name="type" value="{{ $type }}">
                 <label class="flex flex-col"><span class="field-label">{{ $person ? __('pms.prof.name') : __('pms.prof.company_name') }}</span>
-                    <input name="ad" value="{{ $name }}" class="input w-56" autofocus autocomplete="off" placeholder="{{ __('pms.prof.name_hint') }}"></label>
-                <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.city') }}</span><input name="sehir" value="{{ $city }}" class="input w-36" autocomplete="off"></label>
-                <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.phone_email') }}</span><input name="iletisim" value="{{ $contact }}" class="input w-48" autocomplete="off"></label>
-                <label class="flex items-center gap-1.5 pb-2"><input type="checkbox" name="pasif" value="1" @checked($showInactive)> {{ __('pms.common.show_inactive') }}</label>
+                    <input name="name" value="{{ $name }}" class="input w-56" autofocus autocomplete="off" placeholder="{{ __('pms.prof.name_hint') }}"></label>
+                <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.city') }}</span><input name="city" value="{{ $city }}" class="input w-36" autocomplete="off"></label>
+                <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.phone_email') }}</span><input name="contact" value="{{ $contact }}" class="input w-48" autocomplete="off"></label>
+                <label class="flex items-center gap-1.5 pb-2"><input type="checkbox" name="inactive" value="1" @checked($showInactive)> {{ __('pms.common.show_inactive') }}</label>
                 <button class="btn btn-primary" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F3</span></button>
                 <span class="ml-auto text-[12px] text-muted pb-2">{{ __('pms.common.records', ['count' => $rows->count()]) }}@if ($rows->count() >= $limit) · {{ __('pms.res.limit_hint', ['limit' => $limit]) }}@endif</span>
             </form>
@@ -60,7 +60,7 @@
     <form method="GET" action="{{ route('profiles.choose') }}" class="win w-80 max-w-full" role="dialog" aria-modal="true" aria-labelledby="profile-type-title">
         <div class="win-title"><span id="profile-type-title">{{ __('pms.prof.select_type') }}</span></div>
         <div class="p-3 flex gap-3">
-            <select name="tur" size="{{ count($types) }}" class="input !h-auto flex-1" data-submit-on-enter data-autofocus aria-label="{{ __('pms.prof.type') }}">
+            <select name="type" size="{{ count($types) }}" class="input !h-auto flex-1" data-submit-on-enter data-autofocus aria-label="{{ __('pms.prof.type') }}">
                 @foreach ($types as $t)<option value="{{ $t }}" @selected($type === $t)>{{ $typeName($t) }}</option>@endforeach
             </select>
             <div class="flex flex-col gap-1.5 w-24">

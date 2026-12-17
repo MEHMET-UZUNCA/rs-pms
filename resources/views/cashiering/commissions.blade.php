@@ -4,17 +4,17 @@
 @php
     $m = fn ($x) => number_format((float) $x, 2, ',', '.');
     $d = fn ($v) => \Illuminate\Support\Carbon::parse($v)->format('d.m.Y');
-    $q = array_filter(['bas' => $d($from), 'bit' => $d($to), 'acenta' => $agent]);
+    $q = array_filter(['from' => $d($from), 'to' => $d($to), 'agent' => $agent]);
 @endphp
 <div class="win flex-1">
     <div class="win-title"><span>{{ __('pms.comm.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.comm.subtitle') }}</span></div>
     <form method="GET" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line">
-        <div><label class="field-label" for="bas">{{ __('pms.comm.departure_from') }}</label><input id="bas" name="bas" value="{{ $d($from) }}" class="input w-32" autocomplete="off" data-date></div>
-        <div><label class="field-label" for="bit">{{ __('pms.comm.departure_to') }}</label><input id="bit" name="bit" value="{{ $d($to) }}" class="input w-32" autocomplete="off" data-date></div>
-        <div><label class="field-label" for="acenta">{{ __('pms.comm.agent') }}</label>
-            <select id="acenta" name="acenta" class="input w-64"><option value="">{{ __('pms.common.all') }}</option>@foreach ($agents as $a)<option value="{{ $a->id }}" @selected($agent === $a->id)>{{ $a->display_name }}</option>@endforeach</select></div>
-        <div><label class="field-label" for="durum">{{ __('pms.comm.status') }}</label>
-            <select id="durum" name="durum" class="input w-40"><option value="">{{ __('pms.common.all') }}</option>@foreach (\App\Domain\Cashiering\Services\CommissionService::STATUSES as $s)<option value="{{ $s }}" @selected($status === $s)>{{ __('pms.comm.statuses.'.$s) }}</option>@endforeach</select></div>
+        <div><label class="field-label" for="from">{{ __('pms.comm.departure_from') }}</label><input id="from" name="from" value="{{ $d($from) }}" class="input w-32" autocomplete="off" data-date></div>
+        <div><label class="field-label" for="to">{{ __('pms.comm.departure_to') }}</label><input id="to" name="to" value="{{ $d($to) }}" class="input w-32" autocomplete="off" data-date></div>
+        <div><label class="field-label" for="agent">{{ __('pms.comm.agent') }}</label>
+            <select id="agent" name="agent" class="input w-64"><option value="">{{ __('pms.common.all') }}</option>@foreach ($agents as $a)<option value="{{ $a->id }}" @selected($agent === $a->id)>{{ $a->display_name }}</option>@endforeach</select></div>
+        <div><label class="field-label" for="status">{{ __('pms.comm.status') }}</label>
+            <select id="status" name="status" class="input w-40"><option value="">{{ __('pms.common.all') }}</option>@foreach (\App\Domain\Cashiering\Services\CommissionService::STATUSES as $s)<option value="{{ $s }}" @selected($status === $s)>{{ __('pms.comm.statuses.'.$s) }}</option>@endforeach</select></div>
         <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd">F3</span></button>
         <button class="btn btn-primary" formmethod="POST" formaction="{{ route('commissions.calculate') }}" name="_token" value="{{ csrf_token() }}" data-commission-calculate>{{ __('pms.comm.calculate') }}</button>
         @if ($agent)<a class="btn" href="{{ route('commissions.statement', ['agent' => $agent] + $q) }}" data-hotkey="alt+p">{{ __('pms.comm.statement') }} <span class="kbd">Alt+P</span></a>@endif

@@ -57,7 +57,7 @@ class AuditLogTest extends DomainTestCase
         $this->assertNull(DB::table('pms_audit_logs')->where('auditable_type', 'user')->where('new_values', 'like', '%$2y$%')->value('id'));   // şifre özeti yazılmaz
 
         $this->actingAs($this->user)->get('/settings/audit-log')->assertOk()->assertSee('Audit Log')->assertSee('Permissions changed')->assertSee('Password reset');
-        $this->actingAs($this->user)->get('/settings/audit-log?tur=role')->assertSee('Permissions changed')->assertDontSee('Password reset');
+        $this->actingAs($this->user)->get('/settings/audit-log?type=role')->assertSee('Permissions changed')->assertDontSee('Password reset');
         $clerk = User::create(['username' => 'ON', 'name' => 'Ön', 'email' => 'on@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $clerk->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
         $this->actingAs($clerk)->get('/settings/audit-log')->assertForbidden();

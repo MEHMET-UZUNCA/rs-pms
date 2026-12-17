@@ -40,11 +40,11 @@ class FrontOfficeBooksTest extends DomainTestCase
         // Başka kullanıcı: ana sayfada uyarı, okuyunca kaybolur; silemez
         $other = $this->makeUser('FO1', 'FOA');
         $this->actingAs($other)->get('/')->assertSee('important entry(ies) you have not read', false);
-        $this->actingAs($other)->get('/logbook?okunmamis=1')->assertSee('1205 VIP geliyor');
+        $this->actingAs($other)->get('/logbook?unread=1')->assertSee('1205 VIP geliyor');
         $this->actingAs($other)->delete('/logbook/'.$entry->id)->assertSessionHas('error');
         $this->actingAs($other)->post('/logbook/'.$entry->id.'/read')->assertSessionHas('status');
         $this->actingAs($other)->get('/')->assertDontSee('data-logbook-alert', false);
-        $this->actingAs($other)->get('/logbook?okunmamis=1')->assertDontSee('1205 VIP geliyor');
+        $this->actingAs($other)->get('/logbook?unread=1')->assertDontSee('1205 VIP geliyor');
         $this->actingAs($this->user)->get('/logbook')->assertSee('FO1');   // okuyanlar
         $this->actingAs($this->user)->delete('/logbook/'.$entry->id)->assertSessionHas('status');
         $this->assertSame(0, DB::table('pms_logbook_entries')->count());
@@ -55,14 +55,14 @@ class FrontOfficeBooksTest extends DomainTestCase
         $type = DB::table('pms_room_types')->where('property_id', $this->property)->orderBy('id')->first();
         $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'turnaway')->where('code', 'NOAV')->value('id');
         $this->assertNotNull($reason);
-        $this->actingAs($this->user)->get('/turnaway?gelis=24.12.2026&tip='.$type->id)->assertOk()->assertSee('value="24.12.2026"', false);
+        $this->actingAs($this->user)->get('/turnaway?arrival=24.12.2026&room_type='.$type->id)->assertOk()->assertSee('value="24.12.2026"', false);
         $this->actingAs($this->user)->post('/turnaway', ['arrival' => '24.12.2026', 'nights' => 3, 'persons' => 2, 'room_type_id' => $type->id,
             'reason_code_id' => $reason, 'guest_name' => 'Ayşe Demir'])->assertRedirect('/turnaway')->assertSessionHasNoErrors();
         $this->actingAs($this->user)->post('/turnaway', ['arrival' => 'x', 'nights' => 0, 'persons' => 2, 'reason_code_id' => 999])->assertSessionHasErrors(['arrival', 'nights', 'reason_code_id']);
         $row = DB::table('pms_turnaways')->firstOrFail();
         $this->assertSame(['2026-12-24', 3], [$row->arrival_date, (int) $row->nights]);
         $this->actingAs($this->user)->get('/turnaway')->assertSee('Ayşe Demir')->assertSee('No availability')->assertSee('By room type');
-        $this->actingAs($this->user)->get('/turnaway?tarih=gelis&bas=01.01.2027&bit=31.01.2027')->assertDontSee('Ayşe Demir');
+        $this->actingAs($this->user)->get('/turnaway?date=arrival&from=01.01.2027&to=31.01.2027')->assertDontSee('Ayşe Demir');
         $this->actingAs($this->user)->get('/availability')->assertSee('data-turnaway-link', false);
         $this->actingAs($this->user)->get('/settings/codes/turnaway_reasons')->assertOk()->assertSee('NOAV');
         // Kullanılan neden silinemez
@@ -81,13 +81,13 @@ class FrontOfficeBooksTest extends DomainTestCase
         $this->actingAs($this->user)->post('/luggage', ['tag_number' => '2', 'pieces' => 2, 'guest_name' => 'Günübirlik misafir'])->assertSessionHasNoErrors();
         $this->assertSame((int) $res->id, (int) DB::table('pms_luggage')->where('tag_number', '1')->value('reservation_id'));
         $this->actingAs($this->user)->get('/luggage')->assertSee('2 tag(s) in storage · 5 piece(s)')->assertSee('value="3"', false);
-        $this->actingAs($this->user)->get('/luggage?ara='.$res->number)->assertSee('Depo A')->assertDontSee('Günübirlik misafir');
+        $this->actingAs($this->user)->get('/luggage?q='.$res->number)->assertSee('Depo A')->assertDontSee('Günübirlik misafir');
 
         $id = DB::table('pms_luggage')->where('tag_number', '1')->value('id');
         $this->actingAs($this->user)->post('/luggage/'.$id.'/release', ['release_note' => 'Misafirin kendisi'])->assertSessionHas('status');
         $this->actingAs($this->user)->post('/luggage/'.$id.'/release')->assertNotFound();   // iki kez teslim yok
         $this->actingAs($this->user)->get('/luggage')->assertDontSee('Depo A');
-        $this->actingAs($this->user)->get('/luggage?hepsi=1')->assertSee('Misafirin kendisi');
+        $this->actingAs($this->user)->get('/luggage?all=1')->assertSee('Misafirin kendisi');
         // Aynı etiket teslimden sonra yeniden kullanılabilir
         $this->actingAs($this->user)->post('/luggage', ['tag_number' => '1', 'pieces' => 1, 'guest_name' => 'Y'])->assertSessionHasNoErrors();
     }

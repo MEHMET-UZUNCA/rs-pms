@@ -109,7 +109,7 @@
             <div class="flex items-center gap-3 px-3 py-1.5 border-b border-line bg-panel"><b>{{ __('pms.rates.rate_details') }}</b>
                 @unless ($rate->exists)<span class="text-[12px] text-muted">{{ __('pms.rates.save_first') }}</span>@endunless</div>
             <div class="flex-1 min-h-0 overflow-auto">
-                <table class="grid-table" id="detail-grid" data-grid data-selected="{{ request('detay', 0) }}">
+                <table class="grid-table" id="detail-grid" data-grid data-selected="{{ request('detail', 0) }}">
                     <thead><tr><th>{{ __('pms.rates.from_date') }}</th><th>{{ __('pms.rates.to_date') }}</th><th>{{ __('pms.rates.room_types') }}</th><th>{{ __('pms.rates.rooms') }}</th>
                         <th>{{ __('pms.rates.season') }}</th><th class="text-right">Default</th><th class="text-right">1</th><th class="text-right">2</th><th class="text-right">3</th><th class="text-right">4</th><th class="text-right">CA1</th><th class="text-right">CA2</th></tr></thead>
                     <tbody>
@@ -137,7 +137,7 @@
                     <button class="btn btn-side w-full" data-needs-selection="detail-grid" data-action="destroy" data-hotkey="alt+d delete">{{ __('pms.common.delete') }} <span class="kbd ml-auto">Alt+D</span></button></form>
             @endif
             <button form="rate-form" class="btn btn-primary mt-auto justify-center" data-hotkey="f10 ctrl+enter">{{ __('pms.common.ok') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>
-            <a href="{{ route('setup.rates.index', ['secili' => $rate->id]) }}" class="btn btn-side" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>
+            <a href="{{ route('setup.rates.index', ['selected' => $rate->id]) }}" class="btn btn-side" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>
         </aside>
     </div>
 </div>

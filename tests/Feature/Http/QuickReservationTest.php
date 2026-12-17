@@ -23,12 +23,12 @@ class QuickReservationTest extends DomainTestCase
         DB::table('pms_rate_amounts')->insert(['rate_code_id' => $rate, 'room_type_id' => $type, 'date_from' => $bd->toDateString(), 'date_to' => $bd->addDays(30)->toDateString(), 'price_2' => 5000]);
         app(AvailabilityService::class)->rebuild($this->property, $bd, $bd->addDays(5));
 
-        $html = $this->actingAs($user)->get('/quick-reservation?gelis='.$bd->addDay()->format('d.m.Y').'&gece=3&yetiskin=2&fiyat='.$rate)->assertOk()
+        $html = $this->actingAs($user)->get('/quick-reservation?arrival='.$bd->addDay()->format('d.m.Y').'&nights=3&adults=2&rate='.$rate)->assertOk()
             ->assertSee('data-quick-table', false)->getContent();
         $this->assertStringContainsString('15.000,00', $html);   // 3 gece × 5.000
         $this->assertStringContainsString('5.000,00', $html);
 
-        $card = $this->actingAs($user)->get('/reservations/new?gelis='.$bd->addDay()->format('d.m.Y').'&cikis='.$bd->addDays(4)->format('d.m.Y').'&tip='.$type.'&fiyat='.$rate.'&yetiskin=3')->assertOk()->getContent();
+        $card = $this->actingAs($user)->get('/reservations/new?arrival='.$bd->addDay()->format('d.m.Y').'&departure='.$bd->addDays(4)->format('d.m.Y').'&room_type='.$type.'&rate='.$rate.'&adults=3')->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/<option value="'.$rate.'"[^>]*selected/', $card);
         $this->assertMatchesRegularExpression('/name="adults"[^>]*value="3"/', $card);
     }

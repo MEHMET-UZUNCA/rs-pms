@@ -19,12 +19,12 @@ class LuggageController extends Controller
     public function index(Request $request): View
     {
         $p = app(Property::class);
-        $text = trim((string) $request->query('ara'));
+        $text = trim((string) $request->query('q'));
         $rows = DB::table('pms_luggage as l')->leftJoin('pms_reservations as r', 'r.id', '=', 'l.reservation_id')
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_profiles as g', 'g.id', '=', 'r.profile_id')
             ->leftJoin('pms_users as su', 'su.id', '=', 'l.stored_by')->leftJoin('pms_users as ru', 'ru.id', '=', 'l.released_by')
             ->where('l.property_id', $p->id)
-            ->when(! $request->boolean('hepsi'), fn ($q) => $q->whereNull('l.released_at'))
+            ->when(! $request->boolean('all'), fn ($q) => $q->whereNull('l.released_at'))
             ->when($text !== '', fn ($q) => $q->where(fn ($w) => Like::contains(Like::contains(Like::contains($w->where('l.tag_number', $text), 'l.guest_name', $text, 'or'),
                 'g.display_name', $text, 'or')->orWhere('rm.number', $text), 'l.location', $text, 'or')))
             ->orderByRaw('l.released_at IS NULL DESC')->orderByDesc('l.stored_at')->limit(500)

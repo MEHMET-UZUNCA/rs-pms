@@ -20,9 +20,9 @@ class RoomController extends Controller
     public function index(Request $request): View
     {
         $p = app(Property::class)->id;
-        $type = (int) $request->query('tip');
-        $floor = (int) $request->query('kat');
-        $inactive = $request->boolean('pasif');
+        $type = (int) $request->query('room_type');
+        $floor = (int) $request->query('floor');
+        $inactive = $request->boolean('inactive');
         $rooms = DB::table('pms_rooms as r')->join('pms_room_types as t', 't.id', '=', 'r.room_type_id')
             ->leftJoin('pms_floors as f', 'f.id', '=', 'r.floor_id')->leftJoin('pms_buildings as b', 'b.id', '=', 'r.building_id')
             ->where('r.property_id', $p)->whereNull('r.deleted_at')->when(! $inactive, fn ($q) => $q->where('r.is_active', true))
@@ -62,7 +62,7 @@ class RoomController extends Controller
         });
         $this->rebuild($p, [(int) $data['room_type_id']]);
 
-        return redirect()->route('setup.rooms.index', ['tip' => $data['room_type_id']])->with('status', __('pms.common.saved', ['name' => $data['number']]))->with('selected', $id);
+        return redirect()->route('setup.rooms.index', ['room_type' => $data['room_type_id']])->with('status', __('pms.common.saved', ['name' => $data['number']]))->with('selected', $id);
     }
 
     public function update(Request $request, int $room): RedirectResponse
@@ -84,7 +84,7 @@ class RoomController extends Controller
         });
         $this->rebuild($p, array_unique([(int) $old->room_type_id, (int) $data['room_type_id']]));
 
-        return redirect()->route('setup.rooms.index', ['tip' => $data['room_type_id']])->with('status', __('pms.common.saved', ['name' => $data['number']]))->with('selected', $room);
+        return redirect()->route('setup.rooms.index', ['room_type' => $data['room_type_id']])->with('status', __('pms.common.saved', ['name' => $data['number']]))->with('selected', $room);
     }
 
     public function destroy(int $room): RedirectResponse

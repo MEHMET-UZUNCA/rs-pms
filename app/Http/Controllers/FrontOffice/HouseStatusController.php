@@ -16,6 +16,6 @@ class HouseStatusController extends Controller
     {
         abort_unless(Gate::allows('permission', 'reservations.view') || Gate::allows('permission', 'housekeeping.view'), 403);
 
-        return view('front-office.house-status', ['s' => $status->compute(app(Property::class)->id, $request->boolean('cocuk'), $request->boolean('gunubirlik'))]);
+        return view('front-office.house-status', ['s' => $status->compute(app(Property::class)->id, $request->boolean('children'), $request->boolean('day_use'))]);
     }
 }

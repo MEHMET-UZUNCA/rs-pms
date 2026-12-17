@@ -3,7 +3,7 @@
 @php
     $typeClass = ['skip' => 'bg-danger/10 text-danger', 'sleep' => 'bg-amber-100 text-amber-800', 'person' => 'bg-brand-100 text-brand-700'];
     $tabUrl = fn (string $t, array $over = []) => route('rooms.discrepancies', array_filter(array_merge(['tab' => $t === 'list' ? null : $t], $over)));
-    $reportUrl = fn (string $format) => route('reports.index', ['r' => 'discrepant_rooms', 'goster' => 1, 'format' => $format]);
+    $reportUrl = fn (string $format) => route('reports.index', ['r' => 'discrepant_rooms', 'show' => 1, 'format' => $format]);
 @endphp
 @section('content')
 <div class="win flex-1">
@@ -21,7 +21,7 @@
             @if ($tab === 'list')
                 <a href="{{ $tabUrl('list') }}" @class(['btn', 'btn-primary' => ! $type])>{{ __('pms.common.all') }}</a>
                 @foreach ($counts as $t => $n)
-                    <a href="{{ $tabUrl('list', ['type' => $t]) }}" @class(['btn', 'btn-primary' => $type === $t]) data-type-filter="{{ $t }}">{{ __('pms.hk.discrepancy.'.$t) }} <b>{{ $n }}</b></a>
+                    <a href="{{ $tabUrl('list', ['type' => $t]) }}" @class(['btn', 'btn-primary' => $type === $t]) data-type-filter="{{ $t }}" title="{{ __('pms.hk2.disc_def.'.$t) }}">{{ __('pms.hk.discrepancy.'.$t) }} <b>{{ $n }}</b></a>
                 @endforeach
             @else
                 <form method="GET" class="flex gap-2"><input type="hidden" name="tab" value="entry">
@@ -49,7 +49,7 @@
                 @forelse ($rows as $r)
                     <tr data-room="{{ $r->number }}" data-discrepancy="{{ $r->type }}">
                         <td class="font-semibold">{{ $r->number }}</td><td>{{ $r->room_type }}</td><td>{{ $r->floor }}</td>
-                        <td><span class="px-1.5 rounded text-[12px] font-semibold {{ $typeClass[$r->type] }}">{{ __('pms.hk.discrepancy.'.$r->type) }}</span></td>
+                        <td><span class="px-1.5 rounded text-[12px] font-semibold {{ $typeClass[$r->type] }}" title="{{ __('pms.hk2.disc_def.'.$r->type) }}">{{ __('pms.hk.discrepancy.'.$r->type) }}</span></td>
                         <td>{{ __('pms.hk.fo_status.'.($r->fo_occupied ? 'occupied' : 'vacant')) }}</td>
                         <td>{{ __('pms.hk.fo_status.'.$r->hk_reported) }}</td>
                         <td class="text-right tabular-nums">{{ $r->fo_persons }}</td><td class="text-right tabular-nums">{{ $r->hk_persons }}</td>
@@ -95,7 +95,7 @@
                                 @foreach (\App\Domain\Housekeeping\Services\RoomDiscrepancyService::REPORTED as $s)<option value="{{ $s }}" @selected(old('hk.'.$r->id.'.status', $r->hk_reported) === $s)>{{ __('pms.hk.fo_status.'.$s) }}</option>@endforeach
                             </select></td>
                             <td><input name="hk[{{ $r->id }}][persons]" value="{{ old('hk.'.$r->id.'.persons', $r->hk_persons) }}" inputmode="numeric" class="input h-7 w-16" aria-label="{{ __('pms.hk2.hk_persons') }} {{ $r->number }}"></td>
-                            <td>@if ($r->type)<span class="px-1.5 rounded text-[12px] font-semibold {{ $typeClass[$r->type] }}">{{ __('pms.hk.discrepancy.'.$r->type) }}</span>@endif</td>
+                            <td>@if ($r->type)<span class="px-1.5 rounded text-[12px] font-semibold {{ $typeClass[$r->type] }}" title="{{ __('pms.hk2.disc_def.'.$r->type) }}">{{ __('pms.hk.discrepancy.'.$r->type) }}</span>@endif</td>
                             <td class="text-[12px] text-muted">{{ $r->reported_by }} {{ $r->hk_reported_at && $r->hk_reported ? \Illuminate\Support\Carbon::parse($r->hk_reported_at)->format('H:i') : '' }}</td>
                         </tr>
                     @endforeach

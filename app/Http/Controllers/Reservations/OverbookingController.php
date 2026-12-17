@@ -26,8 +26,8 @@ class OverbookingController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $start = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd;
-        $span = in_array((int) $request->query('gun'), self::SPANS, true) ? (int) $request->query('gun') : 14;
+        $start = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd;
+        $span = in_array((int) $request->query('days'), self::SPANS, true) ? (int) $request->query('days') : 14;
         $end = $start->addDays($span - 1);
         $availability->rebuild($p->id, $start, $end);
 

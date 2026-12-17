@@ -36,7 +36,7 @@ class RoleController extends Controller
 
         return view('setup.roles.index', [
             'roles' => $roles, 'search' => $search, 'total' => DB::table('pms_permissions')->count(),
-            'selected' => (int) $request->query('secili', session('selected', 0)),
+            'selected' => (int) $request->query('selected', session('selected', 0)),
         ]);
     }
 

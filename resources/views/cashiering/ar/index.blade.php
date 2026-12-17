@@ -6,11 +6,11 @@
     <div class="win-title"><span>{{ __('pms.ar.title') }}</span>
         <span class="font-normal text-brand-100 text-[12px]">{{ __('pms.ar.summary', ['count' => $accounts->count(), 'total' => $m($total), 'overdue' => $m($overdue)]) }}</span></div>
     <form method="GET" class="flex flex-wrap items-end gap-3 px-3 py-2 border-b border-line">
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.ar.search') }}</span><input name="ara" value="{{ $q }}" class="input w-56" autofocus autocomplete="off"></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.ar.search') }}</span><input name="q" value="{{ $q }}" class="input w-56" autofocus autocomplete="off"></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.ar.type') }}</span>
-            <select name="tip" class="input w-40"><option value=""></option>@foreach ($types as $t)<option value="{{ $t->id }}" @selected(($filters['tip'] ?? '') == $t->id)>{{ $t->code }} {{ $t->name }}</option>@endforeach</select></label>
-        <label class="flex items-center gap-1.5 text-[13px]"><input type="checkbox" name="bakiyeli" value="1" @checked(! empty($filters['bakiyeli']))> {{ __('pms.ar.with_balance') }}</label>
-        <label class="flex items-center gap-1.5 text-[13px]"><input type="checkbox" name="kapali" value="1" @checked(! empty($filters['kapali']))> {{ __('pms.ar.show_closed') }}</label>
+            <select name="type" class="input w-40"><option value=""></option>@foreach ($types as $t)<option value="{{ $t->id }}" @selected(($filters['type'] ?? '') == $t->id)>{{ $t->code }} {{ $t->name }}</option>@endforeach</select></label>
+        <label class="flex items-center gap-1.5 text-[13px]"><input type="checkbox" name="with_balance" value="1" @checked(! empty($filters['with_balance']))> {{ __('pms.ar.with_balance') }}</label>
+        <label class="flex items-center gap-1.5 text-[13px]"><input type="checkbox" name="closed" value="1" @checked(! empty($filters['closed']))> {{ __('pms.ar.show_closed') }}</label>
         <button class="btn btn-primary" data-hotkey="f3">{{ __('pms.common.search') }}</button>
         <a href="{{ route('ar.create') }}" class="btn ml-auto" data-hotkey="f2">{{ __('pms.ar.new') }}</a>
     </form>

@@ -47,7 +47,7 @@
     </div>
     <div class="flex gap-2 px-3 py-2 border-t border-line">
         <button class="btn btn-primary" data-hotkey="f10">{{ __('pms.common.save') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>
-        <a href="{{ route('setup.tasks.index', $task->id ? ['secili' => $task->id] : []) }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }}</a>
+        <a href="{{ route('setup.tasks.index', $task->id ? ['selected' => $task->id] : []) }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }}</a>
     </div>
 </form>
 @endsection

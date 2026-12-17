@@ -188,7 +188,7 @@
             <button form="anonymize-form" class="btn" title="{{ __('pms.kvkk.button_hint') }}">{{ __('pms.kvkk.button') }}</button>
         @endif
         <button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.common.ok') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>
-        <a href="{{ route('profiles.index', ['tur' => $profile->type, 'secili' => $profile->id]) }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
+        <a href="{{ route('profiles.index', ['type' => $profile->type, 'selected' => $profile->id]) }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
     </div>
 </form>
 @if ($extras)

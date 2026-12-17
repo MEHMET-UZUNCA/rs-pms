@@ -25,23 +25,23 @@ class LogbookController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $day = BusinessDateInput::parse((string) $request->query('gun', ''), $bd) ?? $bd;
-        $days = max(1, min(31, (int) $request->query('sure', 1)));
-        $dept = $request->query('bolum');
+        $day = BusinessDateInput::parse((string) $request->query('date', ''), $bd) ?? $bd;
+        $days = max(1, min(31, (int) $request->query('days', 1)));
+        $dept = $request->query('department');
         $uid = (int) $request->user()->id;
         $rows = DB::table('pms_logbook_entries as l')->leftJoin('pms_users as u', 'u.id', '=', 'l.created_by')
             ->where('l.property_id', $p->id)
             ->whereBetween('l.business_date', [$day->subDays($days - 1)->toDateString(), $day->toDateString()])
             ->when(in_array($dept, self::DEPARTMENTS, true), fn ($q) => $q->where('l.department', $dept))
-            ->when($request->boolean('onemli'), fn ($q) => $q->where('l.is_important', true))
-            ->when(($text = trim((string) $request->query('ara'))) !== '', fn ($q) => Like::contains($q, 'l.entry', $text))
+            ->when($request->boolean('important'), fn ($q) => $q->where('l.is_important', true))
+            ->when(($text = trim((string) $request->query('q'))) !== '', fn ($q) => Like::contains($q, 'l.entry', $text))
             ->orderByDesc('l.business_date')->orderByDesc('l.id')->limit(500)
             ->get(['l.*', 'u.username', 'u.name as user_name']);
         $rows->each(function ($r) use ($uid) {
             $r->readers = array_map('intval', json_decode((string) $r->read_by, true) ?: []);
             $r->is_read = in_array($uid, $r->readers, true) || (int) $r->created_by === $uid;
         });
-        if ($request->boolean('okunmamis')) {
+        if ($request->boolean('unread')) {
             $rows = $rows->reject(fn ($r) => $r->is_read)->values();
         }
 
@@ -58,7 +58,7 @@ class LogbookController extends Controller
             'department' => $data['department'], 'category' => $data['category'] ?? null, 'entry' => $data['entry'],
             'is_important' => $request->boolean('is_important'), 'read_by' => json_encode([]), 'created_by' => $request->user()->id, 'created_at' => now()]);
 
-        return redirect()->route('logbook.index', ['bolum' => $request->input('keep_filter') ? $data['department'] : null])->with('status', __('pms.logbook.saved'));
+        return redirect()->route('logbook.index', ['department' => $request->input('keep_filter') ? $data['department'] : null])->with('status', __('pms.logbook.saved'));
     }
 
     /** Okudum: kullanıcı nota (ya da bütün okunmamışlara) işlenir. */

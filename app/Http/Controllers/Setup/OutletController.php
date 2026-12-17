@@ -25,7 +25,7 @@ class OutletController extends Controller
     {
         $property = app(Property::class);
         $search = trim((string) $request->query('q', ''));
-        $showInactive = $request->boolean('pasif');
+        $showInactive = $request->boolean('inactive');
 
         $outlets = Outlet::where('property_id', $property->id)
             ->with('defaultTransactionCode:id,code,name')->withCount('transactionCodes')
@@ -35,7 +35,7 @@ class OutletController extends Controller
 
         return view('setup.outlets.index', [
             'outlets' => $outlets, 'search' => $search, 'showInactive' => $showInactive,
-            'selected' => (int) $request->query('secili', session('selected', 0)),
+            'selected' => (int) $request->query('selected', session('selected', 0)),
         ]);
     }
 
@@ -130,7 +130,7 @@ class OutletController extends Controller
             return back()->withInput()->withErrors(['codes' => $e->getMessage()]);
         }
 
-        return redirect()->route('setup.outlets.index', ['pasif' => $saved->is_active ? null : 1])
+        return redirect()->route('setup.outlets.index', ['inactive' => $saved->is_active ? null : 1])
             ->with('status', __('pms.common.saved', ['name' => $saved->name]))->with('selected', $saved->id);
     }
 

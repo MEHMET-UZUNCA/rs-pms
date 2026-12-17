@@ -69,7 +69,7 @@ class BillingScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post("/folios/postings/{$cafe->id}/transfer", ['window' => 2])->assertSessionHas('status', 'Posting transferred to window 2.');
         $this->assertSame(13450.0 - 850, $this->balance(1));
         $this->assertSame(850.0, $this->balance(2));
-        $this->actingAs($this->user)->get("/folios/reservations/{$this->res->id}?pencere=2")->assertSee('Cafe Rocks (örnek)')->assertSee('850,00');
+        $this->actingAs($this->user)->get("/folios/reservations/{$this->res->id}?window=2")->assertSee('Cafe Rocks (örnek)')->assertSee('850,00');
 
         $moved = DB::table('pms_postings')->where('transfer_from_id', $cafe->id)->value('id');
         $this->actingAs($this->user)->post("/folios/postings/{$moved}/correct", ['note' => 'Yanlış oda'])->assertSessionHas('status');
@@ -77,8 +77,8 @@ class BillingScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post("/folios/postings/{$moved}/correct")->assertSessionHas('error');   // ikinci kez olmaz
 
         // Düzeltmeler varsayılan olarak gizli, istenirse görünür
-        $this->actingAs($this->user)->get("/folios/reservations/{$this->res->id}?pencere=2")->assertSee('No postings in this window.');
-        $this->actingAs($this->user)->get("/folios/reservations/{$this->res->id}?pencere=2&duzeltmeler=1")->assertSee('(reversed)');
+        $this->actingAs($this->user)->get("/folios/reservations/{$this->res->id}?window=2")->assertSee('No postings in this window.');
+        $this->actingAs($this->user)->get("/folios/reservations/{$this->res->id}?window=2&corrections=1")->assertSee('(reversed)');
     }
 
     public function test_check_out_requires_zero_balance(): void
@@ -86,7 +86,7 @@ class BillingScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post("/folios/reservations/{$this->res->id}/check-out")->assertSessionHas('error');
         $cash = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '900')->value('id');
         $this->actingAs($this->user)->post('/folios/payments', ['reservation_id' => $this->res->id, 'payment_code_id' => $cash, 'amount' => '13450']);
-        $this->actingAs($this->user)->post("/folios/reservations/{$this->res->id}/check-out")->assertRedirect(route('reservations.navigator', ['f' => 'cikmis']));
+        $this->actingAs($this->user)->post("/folios/reservations/{$this->res->id}/check-out")->assertRedirect(route('reservations.navigator', ['f' => 'departed']));
         $this->assertSame('checked_out', $this->res->fresh()->status);
         $this->assertSame('dirty', DB::table('pms_rooms')->where('number', '1102')->value('hk_status'));
     }

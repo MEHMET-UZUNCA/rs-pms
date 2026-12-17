@@ -12,14 +12,14 @@
                     <input name="q" value="{{ $search }}" class="input w-48" data-grid-filter="code-grid" placeholder="{{ __('pms.dc.search_hint') }}" autocomplete="off" autofocus>
                 </label>
                 <label class="flex items-center gap-2">{{ __('pms.common.group') }}
-                    <select name="grup" class="input w-52" onchange="this.form.submit()">
+                    <select name="group" class="input w-52" onchange="this.form.submit()">
                         <option value="">{{ __('pms.common.all') }}</option>
                         @foreach ($groups as $group)
                             <option value="{{ $group->id }}" @selected($groupId === (int) $group->id)>{{ $group->code }} {{ $group->name }}</option>
                         @endforeach
                     </select>
                 </label>
-                <label class="flex items-center gap-1.5"><input type="checkbox" name="pasif" value="1" @checked($showInactive) onchange="this.form.submit()"> {{ __('pms.common.show_inactive') }}</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" name="inactive" value="1" @checked($showInactive) onchange="this.form.submit()"> {{ __('pms.common.show_inactive') }}</label>
                 <span class="ml-auto text-muted text-[12px]">{{ __('pms.dc.count', ['count' => $codes->count()]) }}</span>
             </form>
             <div class="flex-1 min-h-0 overflow-auto">

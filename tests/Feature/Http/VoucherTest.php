@@ -119,7 +119,7 @@ class VoucherTest extends DomainTestCase
         $this->actingAs($this->admin)->post('/vouchers', ['voucher_type_id' => $type, 'amount' => '100', 'currency_code' => 'TRY', 'valid_until' => '30.11.2026'])
             ->assertSessionHasErrors('valid_until');
         DB::table('pms_vouchers')->where('number', 'ESKI-1')->update(['valid_until' => '2026-11-30']);
-        $this->actingAs($this->admin)->get('/vouchers?durum=expired')->assertSee('data-voucher="ESKI-1"', false)->assertDontSee('data-voucher="EUR-1"', false);
+        $this->actingAs($this->admin)->get('/vouchers?status=expired')->assertSee('data-voucher="ESKI-1"', false)->assertDontSee('data-voucher="EUR-1"', false);
         $this->pay(['amount' => '50', 'voucher_number' => 'ESKI-1'])->assertSessionHas('error', __('pms.vch.err_status', ['number' => 'ESKI-1', 'status' => __('pms.vch.statuses.expired')]));
         $this->pay(['amount' => '50', 'voucher_number' => 'EUR-1'])->assertSessionHas('error', __('pms.vch.err_currency', ['currency' => 'EUR']));
 

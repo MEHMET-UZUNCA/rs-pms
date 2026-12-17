@@ -22,7 +22,7 @@ class WakeUpController extends Controller
     public function index(Request $request): View
     {
         $p = app(Property::class);
-        $day = BusinessDateInput::parse((string) $request->query('gun', ''), CarbonImmutable::today()) ?? CarbonImmutable::today();
+        $day = BusinessDateInput::parse((string) $request->query('date', ''), CarbonImmutable::today()) ?? CarbonImmutable::today();
 
         return view('front-office.wake-up', [
             'day' => $day,
@@ -58,7 +58,7 @@ class WakeUpController extends Controller
             $pbx->wakeUp($p->id, trim($data['room']), $at, false, $reservation);
         });
 
-        return redirect()->route('wake-up.index', ['gun' => $at->format('d.m.Y')])->with('status', __('pms.wakeup.saved', ['room' => $data['room'], 'time' => $at->format('d.m.Y H:i')]));
+        return redirect()->route('wake-up.index', ['date' => $at->format('d.m.Y')])->with('status', __('pms.wakeup.saved', ['room' => $data['room'], 'time' => $at->format('d.m.Y H:i')]));
     }
 
     public function cancel(PbxService $pbx, int $id): RedirectResponse

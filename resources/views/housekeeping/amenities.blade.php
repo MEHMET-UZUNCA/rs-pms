@@ -5,9 +5,9 @@
 <div class="win flex-1">
     <div class="win-title"><span>{{ $t['title'] }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.common.business_date') }} {{ $businessDate->format('d.m.Y') }}</span></div>
     <form method="GET" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line">
-        <div><label class="field-label" for="tarih">{{ __('pms.common.date') }}</label><input id="tarih" name="tarih" value="{{ $date->format('d.m.Y') }}" class="input w-32" autocomplete="off" data-date></div>
+        <div><label class="field-label" for="tarih">{{ __('pms.common.date') }}</label><input id="tarih" name="date" value="{{ $date->format('d.m.Y') }}" class="input w-32" autocomplete="off" data-date></div>
         <div><label class="field-label" for="bolum">{{ $t['department'] }}</label>
-            <select id="bolum" name="bolum" class="input w-48"><option value="">{{ $t['all'] }}</option>
+            <select id="bolum" name="department" class="input w-48"><option value="">{{ $t['all'] }}</option>
                 @foreach (\App\Http\Controllers\Housekeeping\AmenityDeliveryController::DEPARTMENTS as $d)<option value="{{ $d }}" @selected($department === $d)>{{ __('pms.codes.values.'.$d) }}</option>@endforeach
             </select></div>
         <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd">F3</span></button>

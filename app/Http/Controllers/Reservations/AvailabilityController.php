@@ -23,8 +23,8 @@ class AvailabilityController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $start = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd;
-        $span = in_array((int) $request->query('gun'), self::SPANS, true) ? (int) $request->query('gun') : 14;
+        $start = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd;
+        $span = in_array((int) $request->query('days'), self::SPANS, true) ? (int) $request->query('days') : 14;
         $end = $start->addDays($span - 1);
         // EKSIK-47: GET yalnız okur. Müsaitlik her yazmada (rezervasyon, blok, arıza, oda) ve gece kapanışında güncellenir; aralıkta
         // hiç hesaplanmamış gün varsa (ileri tarih, yeni kurulum) yalnız o zaman hesaplanır. Elle: "Yeniden hesapla" (Alt+R).
@@ -54,10 +54,10 @@ class AvailabilityController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $start = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd;
-        $span = in_array((int) $request->query('gun'), self::SPANS, true) ? (int) $request->query('gun') : 14;
+        $start = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd;
+        $span = in_array((int) $request->query('days'), self::SPANS, true) ? (int) $request->query('days') : 14;
         $availability->rebuild($p->id, $start, $start->addDays($span - 1));
 
-        return redirect()->route('availability.index', ['bas' => $start->format('d.m.Y'), 'gun' => $span])->with('status', __('pms.avail.rebuilt'));
+        return redirect()->route('availability.index', ['from' => $start->format('d.m.Y'), 'days' => $span])->with('status', __('pms.avail.rebuilt'));
     }
 }

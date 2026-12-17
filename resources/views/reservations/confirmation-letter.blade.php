@@ -79,14 +79,14 @@
 <body>
 <nav class="bar" aria-label="{{ __('pms.res.letter') }}">
     @foreach (\App\Domain\Reservations\Services\ConfirmationLetterBuilder::languages() as $code)
-        <a href="{{ route('reservations.letter', [$r, 'dil' => $code]) }}" @class(['on' => $code === $lang])>{{ strtoupper($code) }}</a>
+        <a href="{{ route('reservations.letter', [$r, 'lang' => $code]) }}" @class(['on' => $code === $lang])>{{ strtoupper($code) }}</a>
     @endforeach
     <button type="button" onclick="window.print()">{{ __('pms.res.print') }} <kbd>Ctrl+P</kbd></button>
-    <a href="{{ route('reservations.navigator', ['secili' => $r->id, 'no' => $r->confirmation_number]) }}" data-close>{{ __('pms.common.close') }} <kbd>Esc</kbd></a>
+    <a href="{{ route('reservations.navigator', ['selected' => $r->id, 'no' => $r->confirmation_number]) }}" data-close>{{ __('pms.common.close') }} <kbd>Esc</kbd></a>
     @can('permission', 'reservations.edit')
         <form method="POST" action="{{ route('reservations.letter-send', $r) }}" data-send>
             @csrf
-            <input type="hidden" name="dil" value="{{ $lang }}">
+            <input type="hidden" name="lang" value="{{ $lang }}">
             <input type="email" name="email" value="{{ old('email', $email) }}" placeholder="{{ __('pms.res.letter_email') }}" required>
             <button @disabled(! $mailReady) title="{{ $mailReady ? '' : __('pms.res.letter_no_smtp') }}">{{ __('pms.res.letter_send') }}</button>
         </form>

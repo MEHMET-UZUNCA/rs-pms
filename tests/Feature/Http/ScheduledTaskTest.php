@@ -65,7 +65,7 @@ class ScheduledTaskTest extends DomainTestCase
         $files = json_decode($run->files, true);
         $this->assertCount(2, $files);
         Storage::disk('local')->assertExists($files[0]);
-        $this->actingAs($this->user)->get("/settings/scheduled-tasks?secili={$task->id}")->assertOk()->assertSee(basename($files[0]));
+        $this->actingAs($this->user)->get("/settings/scheduled-tasks?selected={$task->id}")->assertOk()->assertSee(basename($files[0]));
         $this->actingAs($this->user)->get("/settings/scheduled-tasks/{$task->id}/runs/{$run->id}/0")->assertOk();
         $this->assertNull(DB::table('pms_scheduled_tasks')->where('id', $task->id)->value('next_run_at'));   // kapanıştan sonra: saat yok
 

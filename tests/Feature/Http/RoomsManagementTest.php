@@ -47,24 +47,24 @@ class RoomsManagementTest extends DomainTestCase
         $current = $this->actingAs($this->user)->get('/out-of-order-rooms')->assertOk()->getContent();
         $this->assertStringContainsString('AC broken', $current);
         $this->assertStringContainsString('04.12.2026', $current);           // oda açılış tarihi (girişteki gibi)
-        $this->assertStringNotContainsString(route('rooms.history', ['oda' => '1121']), $current);   // planlanan, güncelde yok
-        $this->actingAs($this->user)->get('/out-of-order-rooms?sekme=planned')->assertSee('1121')->assertSee('OOS');
-        $this->actingAs($this->user)->get('/out-of-order-rooms?tur=oos')->assertDontSee('AC broken');
+        $this->assertStringNotContainsString(route('rooms.history', ['room' => '1121']), $current);   // planlanan, güncelde yok
+        $this->actingAs($this->user)->get('/out-of-order-rooms?tab=planned')->assertSee('1121')->assertSee('OOS');
+        $this->actingAs($this->user)->get('/out-of-order-rooms?type=oos')->assertDontSee('AC broken');
 
         $id = DB::table('pms_room_outages')->where('room_id', $this->roomId('1120'))->value('id');
         $this->actingAs($this->user)->post("/housekeeping/outages/{$id}/release")->assertSessionHas('status');
-        $this->actingAs($this->user)->get('/out-of-order-rooms?sekme=past')->assertSee('AC broken');
+        $this->actingAs($this->user)->get('/out-of-order-rooms?tab=past')->assertSee('AC broken');
         $this->actingAs($this->user)->get('/out-of-order-rooms')->assertDontSee('AC broken');
     }
 
     public function test_room_history_shows_guests_status_changes_and_outages(): void
     {
         $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$this->roomId('1102')], 'code' => 'INS'])->assertSessionHas('status');
-        $html = $this->actingAs($this->user)->get('/room-history?oda=1102')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/room-history?room=1102')->assertOk()->getContent();
         $this->assertStringContainsString('Yılmaz, Ahmet', $html);              // 1102'de kalan misafir
         $this->assertStringContainsString('INSPECTED', $html);                  // durum değişikliği
         $this->assertStringContainsString('Room status changes', $html);
-        $this->actingAs($this->user)->get('/room-history?oda=9999')->assertOk()->assertSee('Room 9999 not found.');
+        $this->actingAs($this->user)->get('/room-history?room=9999')->assertOk()->assertSee('Room 9999 not found.');
         $this->actingAs($this->user)->get('/room-history')->assertOk()->assertSee('Enter a room number');
     }
 
@@ -82,7 +82,7 @@ class RoomsManagementTest extends DomainTestCase
         $this->actingAs($this->user)->get('/')->assertSee(route('rooms.out-of-order'), false)->assertSee(route('rooms.history'), false);
         $acc = $this->makeUser('ACC');   // muhasebe: kat hizmetleri yetkisi yok
         $this->actingAs($acc)->get('/out-of-order-rooms')->assertForbidden();
-        $this->actingAs($acc)->get('/room-history?oda=1102')->assertOk();   // rezervasyon görme yetkisi var
+        $this->actingAs($acc)->get('/room-history?room=1102')->assertOk();   // rezervasyon görme yetkisi var
         $this->actingAs($this->makeUser('IFC'))->get('/room-history')->assertForbidden();
     }
 }

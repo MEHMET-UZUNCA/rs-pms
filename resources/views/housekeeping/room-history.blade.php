@@ -6,9 +6,9 @@
     <div class="win-title"><span>{{ __('pms.menu.room_history') }}@if ($room) — {{ $room->number }} {{ $room->type_code }}@endif</span>
         @if ($room)<span class="font-normal text-brand-100 text-[12px]">{{ $room->type_name }} · {{ $room->description }}</span>@endif</div>
     <form method="GET" class="flex flex-wrap items-end gap-3 px-3 py-2 border-b border-line">
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.lf.room') }}</span><input name="oda" value="{{ $number }}" class="input w-28" autofocus autocomplete="off" required></label>
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.ooo.from') }}</span><input name="bas" value="{{ $from->format('d.m.Y') }}" class="input w-32" autocomplete="off"></label>
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.ooo.to') }}</span><input name="bit" value="{{ $to->format('d.m.Y') }}" class="input w-32" autocomplete="off"></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.lf.room') }}</span><input name="room" value="{{ $number }}" class="input w-28" autofocus autocomplete="off" required></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.ooo.from') }}</span><input name="from" value="{{ $from->format('d.m.Y') }}" class="input w-32" autocomplete="off"></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.ooo.to') }}</span><input name="to" value="{{ $to->format('d.m.Y') }}" class="input w-32" autocomplete="off"></label>
         <button class="btn btn-primary" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F3</span></button>
         @if ($number !== '' && ! $room)<span class="text-danger">{{ __('pms.history.not_found', ['room' => $number]) }}</span>@endif
         @if ($room)<span class="ml-auto text-[12px] text-muted">{{ __('pms.history.now') }}: {{ __('pms.history.fo.'.$room->fo_status) }} · {{ strtoupper($room->hk_status) }}</span>@endif

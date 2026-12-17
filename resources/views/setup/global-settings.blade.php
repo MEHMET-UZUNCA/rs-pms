@@ -15,7 +15,7 @@
             @if ($errors->any())<div class="flash flash-error" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
             <div class="flex items-end gap-0.5 border-b border-line" role="tablist">
                 @foreach (\App\Http\Controllers\Setup\GlobalSettingsController::TABS as $t)
-                    <a href="{{ route('setup.global', ['sekme' => $t]) }}" role="tab" aria-selected="{{ $tab === $t ? 'true' : 'false' }}"
+                    <a href="{{ route('setup.global', ['tab' => $t]) }}" role="tab" aria-selected="{{ $tab === $t ? 'true' : 'false' }}"
                        @class(['px-3 h-8 -mb-px inline-flex items-center border rounded-t text-[13px]', 'bg-surface border-line border-b-surface font-semibold' => $tab === $t, 'border-transparent text-muted' => $tab !== $t])>{{ __('pms.global.tabs.'.$t) }}</a>
                 @endforeach
             </div>

@@ -7,14 +7,14 @@
     @if ($errors->any())<div class="flash flash-error m-3 mb-0" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
     <div class="flex flex-wrap items-end gap-6 px-3 py-2 border-b border-line">
         <form method="GET" class="flex flex-wrap items-end gap-2" data-logbook-filter>
-            <label class="flex flex-col"><span class="field-label">{{ __('pms.logbook.day') }}</span><input name="gun" value="{{ $day->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
+            <label class="flex flex-col"><span class="field-label">{{ __('pms.logbook.day') }}</span><input name="date" value="{{ $day->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
             <label class="flex flex-col"><span class="field-label">{{ __('pms.logbook.span') }}</span>
-                <select name="sure" class="input w-24">@foreach ([1, 3, 7, 31] as $n)<option value="{{ $n }}" @selected($days === $n)>{{ __('pms.logbook.days', ['n' => $n]) }}</option>@endforeach</select></label>
+                <select name="days" class="input w-24">@foreach ([1, 3, 7, 31] as $n)<option value="{{ $n }}" @selected($days === $n)>{{ __('pms.logbook.days', ['n' => $n]) }}</option>@endforeach</select></label>
             <label class="flex flex-col"><span class="field-label">{{ __('pms.logbook.department') }}</span>
-                <select name="bolum" class="input w-40"><option value="">{{ __('pms.logbook.all') }}</option>@foreach ($departments as $d)<option value="{{ $d }}" @selected($f('bolum') === $d)>{{ __('pms.logbook.departments.'.$d) }}</option>@endforeach</select></label>
-            <label class="flex flex-col"><span class="field-label">{{ __('pms.logbook.search') }}</span><input name="ara" value="{{ $f('ara') }}" class="input w-40" autocomplete="off"></label>
-            <label class="flex items-center gap-1 h-8 text-[12px]"><input type="checkbox" name="onemli" value="1" @checked($f('onemli'))> {{ __('pms.logbook.only_important') }}</label>
-            <label class="flex items-center gap-1 h-8 text-[12px]"><input type="checkbox" name="okunmamis" value="1" @checked($f('okunmamis'))> {{ __('pms.logbook.only_unread') }}</label>
+                <select name="department" class="input w-40"><option value="">{{ __('pms.logbook.all') }}</option>@foreach ($departments as $d)<option value="{{ $d }}" @selected($f('department') === $d)>{{ __('pms.logbook.departments.'.$d) }}</option>@endforeach</select></label>
+            <label class="flex flex-col"><span class="field-label">{{ __('pms.logbook.search') }}</span><input name="q" value="{{ $f('q') }}" class="input w-40" autocomplete="off"></label>
+            <label class="flex items-center gap-1 h-8 text-[12px]"><input type="checkbox" name="important" value="1" @checked($f('important'))> {{ __('pms.logbook.only_important') }}</label>
+            <label class="flex items-center gap-1 h-8 text-[12px]"><input type="checkbox" name="unread" value="1" @checked($f('unread'))> {{ __('pms.logbook.only_unread') }}</label>
             <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd">F3</span></button>
         </form>
         <form method="POST" action="{{ route('logbook.read-all') }}" class="ml-auto">@csrf<button class="btn" data-hotkey="alt+r">{{ __('pms.logbook.read_all') }} <span class="kbd">Alt+R</span></button></form>
@@ -22,7 +22,7 @@
     <form method="POST" action="{{ route('logbook.store') }}" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line bg-panel" data-logbook-form>
         @csrf
         <label class="flex flex-col"><span class="field-label">{{ __('pms.logbook.department') }} *</span>
-            <select name="department" class="input w-40" required>@foreach ($departments as $d)<option value="{{ $d }}" @selected(old('department', $f('bolum') ?: 'front_office') === $d)>{{ __('pms.logbook.departments.'.$d) }}</option>@endforeach</select></label>
+            <select name="department" class="input w-40" required>@foreach ($departments as $d)<option value="{{ $d }}" @selected(old('department', $f('department') ?: 'front_office') === $d)>{{ __('pms.logbook.departments.'.$d) }}</option>@endforeach</select></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.logbook.category') }}</span><input name="category" value="{{ old('category') }}" maxlength="30" class="input w-32" autocomplete="off"></label>
         <label class="flex flex-col flex-1 min-w-64"><span class="field-label">{{ __('pms.logbook.entry') }} *</span>
             <textarea name="entry" rows="2" maxlength="4000" class="input !h-auto py-1" required>{{ old('entry') }}</textarea></label>

@@ -23,7 +23,7 @@
                 <a href="{{ route('setup.tasks.create') }}" class="btn btn-primary" data-hotkey="f2">{{ __('pms.common.new') }}</a>
                 @if ($selected)
                     <a href="{{ route('setup.tasks.edit', $selected->id) }}" class="btn">{{ __('pms.common.edit') }}</a>
-                    <a href="{{ route('setup.tasks.create', ['kopya' => $selected->id]) }}" class="btn">{{ __('pms.tasks.copy') }}</a>
+                    <a href="{{ route('setup.tasks.create', ['copy' => $selected->id]) }}" class="btn">{{ __('pms.tasks.copy') }}</a>
                     <form method="POST" action="{{ route('setup.tasks.execute', $selected->id) }}">@csrf<button class="btn">{{ __('pms.tasks.execute') }}</button></form>
                     <form method="POST" action="{{ route('setup.tasks.destroy', $selected->id) }}" data-confirm="{{ __('pms.common.delete_confirm') }}">@csrf @method('DELETE')<button class="btn">{{ __('pms.common.delete') }}</button></form>
                 @endif
@@ -37,7 +37,7 @@
                         <th>{{ __('pms.tasks.last_run') }}</th><th>{{ __('pms.tasks.next_run') }}</th><th>{{ __('pms.common.active') }}</th></tr></thead>
                     <tbody>
                     @forelse ($rows as $t)
-                        <tr @class(['bg-row-selected' => $selected && $selected->id === $t->id, 'text-muted' => ! $t->is_active]) onclick="location.href='{{ route('setup.tasks.index', ['secili' => $t->id]) }}'" class="cursor-pointer">
+                        <tr @class(['bg-row-selected' => $selected && $selected->id === $t->id, 'text-muted' => ! $t->is_active]) onclick="location.href='{{ route('setup.tasks.index', ['selected' => $t->id]) }}'" class="cursor-pointer">
                             <td class="font-semibold">{{ $t->name }}</td>
                             <td>{{ __('pms.reports.r.'.$t->report) }}</td>
                             <td>{{ __('pms.tasks.destinations.'.$t->destination) }} · {{ __('pms.tasks.formats.'.$t->format) }}</td>

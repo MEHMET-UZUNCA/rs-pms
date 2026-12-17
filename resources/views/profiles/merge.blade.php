@@ -14,7 +14,7 @@
             <p class="text-[12px] text-muted mt-1">{{ __('pms.merge.hint') }}</p>
         </section>
         <form method="GET" class="flex flex-wrap items-end gap-2">
-            <label class="flex flex-col"><span class="field-label">{{ __('pms.merge.search') }}</span><input name="ara" value="{{ $q }}" class="input w-64" autocomplete="off" autofocus></label>
+            <label class="flex flex-col"><span class="field-label">{{ __('pms.merge.search') }}</span><input name="q" value="{{ $q }}" class="input w-64" autocomplete="off" autofocus></label>
             <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd">F3</span></button>
         </form>
         <section class="win !min-h-fit p-3">
@@ -41,6 +41,6 @@
             </table></div>
         </section>
     </div>
-    <div class="flex px-3 py-2 border-t border-line"><a href="{{ route('profiles.index', ['tur' => $profile->type, 'secili' => $profile->id]) }}" class="btn ml-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a></div>
+    <div class="flex px-3 py-2 border-t border-line"><a href="{{ route('profiles.index', ['type' => $profile->type, 'selected' => $profile->id]) }}" class="btn ml-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a></div>
 </div>
 @endsection

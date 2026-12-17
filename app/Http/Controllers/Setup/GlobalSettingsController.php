@@ -21,7 +21,7 @@ class GlobalSettingsController extends Controller
     public function edit(Request $request): View
     {
         $p = app(Property::class);
-        $tab = in_array($request->query('sekme'), self::TABS, true) ? $request->query('sekme') : 'generic';
+        $tab = in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : 'generic';
         $codes = [];
         foreach (GlobalSettings::GROUPS[$tab] as [$type]) {
             if (str_starts_with($type, 'code:')) {
@@ -78,6 +78,6 @@ class GlobalSettingsController extends Controller
             Audit::record('property', $p->id, 'updated', (array) $old, $prop, null, $p->id);
         }
 
-        return redirect()->route('setup.global', ['sekme' => $tab])->with('status', __('pms.global.saved'));
+        return redirect()->route('setup.global', ['tab' => $tab])->with('status', __('pms.global.saved'));
     }
 }

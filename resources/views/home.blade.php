@@ -13,15 +13,15 @@
     <div class="win-title"><span>{{ $dash ? __('pms.dash.title') : __('pms.common.home') }}</span>
         @if ($dash)<span class="font-normal text-brand-100 text-[12px]">{{ __('pms.common.business_date') }} {{ $dash['business_date']->translatedFormat('d.m.Y l') }}</span>@endif</div>
     @if ($logbookUnread ?? 0)
-        <a href="{{ route('logbook.index', ['okunmamis' => 1, 'sure' => 7]) }}" class="flash flash-error m-3 mb-0 block hover:underline" data-logbook-alert>{{ __('pms.logbook.unread_alert', ['n' => $logbookUnread]) }}</a>
+        <a href="{{ route('logbook.index', ['unread' => 1, 'days' => 7]) }}" class="flash flash-error m-3 mb-0 block hover:underline" data-logbook-alert>{{ __('pms.logbook.unread_alert', ['n' => $logbookUnread]) }}</a>
     @endif
     @if ($dash)
         @php
             $s = $dash['status']; $m = $s['movement']; $hk = $s['housekeeping']; $eod = $s['end_of_day']; $lc = $dash['last_closed'];
             $tiles = [
-                ['arrivals', $m['actual_arrivals']['rooms'].' / '.($m['actual_arrivals']['rooms'] + $m['expected_arrivals']['rooms']), __('pms.dash.pax', ['n' => $m['expected_arrivals']['pax']]).' '.__('pms.dash.still_expected'), $canRes ? route('reservations.navigator', ['f' => 'gelecek']) : null],
-                ['departures', $m['actual_departures']['rooms'].' / '.($m['actual_departures']['rooms'] + $m['expected_departures']['rooms']), __('pms.dash.rooms_left', ['n' => $m['expected_departures']['rooms']]), $canRes ? route('reservations.navigator', ['f' => 'gidecek']) : null],
-                ['in_house', $m['current_occupancy']['rooms'], __('pms.dash.pax', ['n' => $m['current_occupancy']['pax']]), $canRes ? route('reservations.navigator', ['f' => 'iceride']) : null],
+                ['arrivals', $m['actual_arrivals']['rooms'].' / '.($m['actual_arrivals']['rooms'] + $m['expected_arrivals']['rooms']), __('pms.dash.pax', ['n' => $m['expected_arrivals']['pax']]).' '.__('pms.dash.still_expected'), $canRes ? route('reservations.navigator', ['f' => 'upcoming']) : null],
+                ['departures', $m['actual_departures']['rooms'].' / '.($m['actual_departures']['rooms'] + $m['expected_departures']['rooms']), __('pms.dash.rooms_left', ['n' => $m['expected_departures']['rooms']]), $canRes ? route('reservations.navigator', ['f' => 'departing']) : null],
+                ['in_house', $m['current_occupancy']['rooms'], __('pms.dash.pax', ['n' => $m['current_occupancy']['pax']]), $canRes ? route('reservations.navigator', ['f' => 'in-house']) : null],
                 ['occupancy', '%'.number_format($s['total']['to_sell'] > 0 ? $eod['in_house_tonight']['rooms'] / $s['total']['to_sell'] * 100 : 0, 1, ',', '.'), __('pms.dash.tonight_rooms', ['n' => $eod['in_house_tonight']['rooms'], 'total' => $s['total']['to_sell']]), route('front-office.house-status')],
                 ['adr', $money($eod['adr_gross']), __('pms.dash.net', ['amount' => $money($eod['adr_net'])]), route('front-office.house-status')],
                 ['available', $eod['available_tonight'], __('pms.dash.ooo', ['n' => $hk['out_of_order']['total']]), Route::has('front-office.room-rack') && $canRes ? route('front-office.room-rack') : null],
@@ -101,7 +101,7 @@
                                         'folio' => $canBill && $list === 'departures' ? route('billing.reservation', $row->id) : null,
                                         'checkout' => $canCheckOut && $list === 'departures' ? route('billing.reservation', $row->id) : null,
                                         'letter' => $canRes && $list === 'arrivals' ? route('reservations.letter', $row->id) : null,
-                                        'navigator' => $canRes ? route('reservations.navigator', ['secili' => $row->id, 'no' => $row->confirmation_number]) : null,
+                                        'navigator' => $canRes ? route('reservations.navigator', ['selected' => $row->id, 'no' => $row->confirmation_number]) : null,
                                     ]);
                                 @endphp
                                 <tr @if ($actions) data-row-actions='@json($actions)' tabindex="0" class="cursor-pointer focus:outline-none focus:bg-row-selected" @endif>

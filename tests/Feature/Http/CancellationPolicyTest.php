@@ -114,7 +114,7 @@ class CancellationPolicyTest extends DomainTestCase
         $this->assertSame(1000.0, $svc->penalty($r)['amount']);   // 7 gün kuralı: 1 gece
 
         $this->actingAs($this->clerk)->get("/reservations/{$r->id}/cancel-penalty")->assertOk()->assertSee('1.000,00')->assertDontSee('penalty_reason');
-        $this->actingAs($this->admin)->get('/reservations?f=gelecek&arrival=05.12.2026')->assertOk();
+        $this->actingAs($this->admin)->get('/reservations?f=upcoming&arrival=05.12.2026')->assertOk();
         $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
 
         // Yetkisiz kullanıcının girdiği tutar dikkate alınmaz: hesaplanan ceza yazılır

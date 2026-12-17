@@ -36,25 +36,25 @@ class ReportController extends Controller
         $result = null;
         if ($report) {
             $hasRange = in_array('range', $report['filters'], true);
-            $from = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? ($hasRange && in_array($report['group'], ['finance'], true) ? $bd->startOfMonth() : $bd);
-            $to = $hasRange ? (BusinessDateInput::parse((string) $request->query('bit', ''), $bd) ?? ($report['group'] === 'finance' ? $bd : $from->addDays(13))) : $from;
+            $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? ($hasRange && in_array($report['group'], ['finance'], true) ? $bd->startOfMonth() : $bd);
+            $to = $hasRange ? (BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? ($report['group'] === 'finance' ? $bd : $from->addDays(13))) : $from;
             if ($to->lt($from)) {
                 [$from, $to] = [$to, $from];
             }
             if ($from->diffInDays($to) > 366) {
                 $to = $from->addDays(366);
             }
-            $filters = ['from' => $from, 'to' => $to, 'room_type' => (int) $request->query('tip') ?: null, 'user' => (int) $request->query('kullanici') ?: null,
-                'unassigned' => $request->boolean('atanmamis'), 'clean' => $request->boolean('temiz')];
-            if ($request->has('goster') || $request->has('format')) {
+            $filters = ['from' => $from, 'to' => $to, 'room_type' => (int) $request->query('room_type') ?: null, 'user' => (int) $request->query('user') ?: null,
+                'unassigned' => $request->boolean('unassigned'), 'clean' => $request->boolean('clean')];
+            if ($request->has('show') || $request->has('format')) {
                 $result = $builder->run($key, $p, $filters);
             }
         }
 
         // Gece kapanışı arşivi: kapanan günün haliyle saklanmış rapor (değişmez)
         $archive = null;
-        if ($request->filled('arsiv')) {
-            $date = BusinessDateInput::parse((string) $request->query('arsiv'), $bd);
+        if ($request->filled('archive')) {
+            $date = BusinessDateInput::parse((string) $request->query('archive'), $bd);
             $run = $date ? DB::table('pms_night_audit_runs')->where('property_id', $p->id)->where('business_date', $date->toDateString())->where('status', 'completed')->first() : null;
             $pack = $run ? json_decode((string) $run->report_pack, true) : null;
             $archive = ['date' => $date, 'found' => (bool) $pack, 'saved_at' => $pack['saved_at'] ?? $run?->finished_at, 'keys' => array_keys($pack['reports'] ?? [])];

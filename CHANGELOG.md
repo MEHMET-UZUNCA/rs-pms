@@ -43,6 +43,13 @@
   - Web API: kısıtlı fiyat kodu müsaitlikte listelenmez, rezervasyon `409 not_sellable` ile reddedilir.
   - Yetki `setup.rate_restrictions` (SUP, IT1, FOM, SLM). Kullanılmayan `pms_rate_restrictions` tablosu kullanıldı; yalnız tarih indeksi
     eklendi (docs/21). (M.U)
+- **Sorgu parametreleri İngilizce** (adresler gibi): `?tur=` → `?type=`, `?ad=` → `?name=`, `?ara=` → `?q=`, `?bas=` / `?bit=` →
+  `?from=` / `?to=`, `?gun=` → `?days=` (uyandırma ve seyir defterinde `?date=`), `?sekme=` → `?tab=`, `?secili=` → `?selected=`,
+  `?pasif=` → `?inactive=`, `?acenta=` → `?agent=` (komisyonlar), `?goster=` → `?show=`, `?dil=` → `?lang=` … ve navigatör süzgeçleri `?f=iceride` → `?f=in-house`,
+  `gelecek` → `upcoming`, `gidecek` → `departing`, `cikmis` → `departed`, `fa-acilacak` → `fa-opening` …; mobil kat hizmetleri
+  `kirli` / `istek` / `hepsi` → `dirty` / `requests` / `all`. Ekranlar, menü, kısayollar, JavaScript ve testler yeni adları kullanır.
+  Eski adlar bir süre daha okunur (`TranslateLegacyQuery` ara katmanı, tablo `LegacyQuery`); eski yol + eski sorgu yeni yol + yeni sorguya
+  301 ile yönlenir, yer imleri bozulmaz. docs/07 §7.6. (M.U)
 - **Testçi bulguları (Geliştirici 1):**
   - HATA-80: vardiya hareket listesinde ve dökümünde ters çevrilen depozito mahsup satırı "ters kayıt" olarak işaretli ve soluk görünür.
   - Rezervasyon kartı: misafir anlaşmanın sahibiyse "Anlaşmalı fiyat önerildi" ipucunda boş parantez basılmaz.
@@ -116,7 +123,7 @@
     `GET /api/v1/rooms/service-flags`; KNX / Node-RED örneği docs/11 §11.6. API anahtarlarına kapsam (`pms:api-client --scope=web|rooms`):
     web sitesi anahtarı oda işaretine, oda otomasyonu anahtarı rezervasyona erişemez; eski anahtarlar `web`. (M.U)
   - **EKSIK-20 — Discrepant Rooms** (`/room-discrepancies`, Rooms Management menüsü): kat durumu girişi (dolu / boş, kişi; iş gününe bağlı),
-    skip / sleep / kişi sayısı listesi, kontrol notu (`pms_room_discrepancies`), rapor *Discrepant Rooms* (yazdır / CSV). Yeni yetki
+    skip (ön büro dolu / kat boş), sleep (ön büro boş / kat dolu) — Suite8 / Opera tanımı, SORU-17 — ve kişi sayısı listesi, kontrol notu (`pms_room_discrepancies`), rapor *Discrepant Rooms* (yazdır / CSV). Yeni yetki
     `housekeeping.hk_occupancy` (SUP, IT1, FOM, HKS, HKT, HKA). (M.U)
 - **Paket B — düzeltmeler (2):**
   - **HATA-55:** güvence depozitosu kesintisi yalnız gelir yazıyordu, misafir iki kez ödüyordu. Artık aynı tutarda "depozitodan mahsup"

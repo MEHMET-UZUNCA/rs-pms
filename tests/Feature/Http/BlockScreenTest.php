@@ -71,7 +71,7 @@ class BlockScreenTest extends DomainTestCase
 
     public function test_group_block_pick_up_assign_check_in_and_master_routing(): void
     {
-        $this->actingAs($this->user)->get('/blocks/new?tur=group')->assertOk()->assertSee('New group');
+        $this->actingAs($this->user)->get('/blocks/new?type=group')->assertOk()->assertSee('New group');
         $block = $this->createBlock();
         $this->assertNotNull($block->group_profile_id);
         $this->assertSame(8, (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->sum('allotted'));   // 4 oda × 2 gece

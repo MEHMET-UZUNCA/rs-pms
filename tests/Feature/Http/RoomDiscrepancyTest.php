@@ -57,14 +57,17 @@ class RoomDiscrepancyTest extends DomainTestCase
         $this->assertMatchesRegularExpression('/data-room="1104" data-discrepancy="person"/', $html);  // 3 kişi ↔ 2
         $this->assertStringNotContainsString('data-room="1103"', $html);   // uyuşuyor
         $this->assertStringNotContainsString('data-room="1106"', $html);
+        // SORU-17: tanımlar ekranda açıkça yazılı (Suite8 / Opera)
+        $this->assertStringContainsString(e(__('pms.hk2.disc_def.skip')), $html);
+        $this->assertStringContainsString(e(__('pms.hk2.disc_def.sleep')), $html);
         $this->assertSame(1, substr_count($this->actingAs($this->hk)->get('/room-discrepancies?type=sleep')->getContent(), 'data-discrepancy='));
 
         // Rapor: yazdırma ve CSV (Rooms / Housekeeping)
-        $csv = $this->actingAs($this->hk)->get('/reports?r=discrepant_rooms&goster=1&format=csv')->assertOk()->streamedContent();
+        $csv = $this->actingAs($this->hk)->get('/reports?r=discrepant_rooms&show=1&format=csv')->assertOk()->streamedContent();
         $this->assertStringContainsString('1102', $csv);
         $this->assertStringContainsString('Skip', $csv);
         $this->assertStringContainsString('Sleep', $csv);
-        $this->actingAs($this->hk)->get('/reports?r=discrepant_rooms&goster=1&format=print')->assertOk()->assertSee('Discrepant Rooms');
+        $this->actingAs($this->hk)->get('/reports?r=discrepant_rooms&show=1&format=print')->assertOk()->assertSee('Discrepant Rooms');
 
         // Geçmiş: bildirim oda durum geçmişine
         $this->assertSame('occupied:2', DB::table('pms_room_status_logs')->where('room_id', $this->id('1107'))->where('field', 'hk_reported')->value('to_value'));

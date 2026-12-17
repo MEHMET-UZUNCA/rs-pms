@@ -7,16 +7,16 @@
             <thead><tr><th>{{ __('pms.common.code') }}</th><th>{{ __('pms.common.name') }}</th><th class="text-right">{{ __('pms.catalog.rate_codes') }}</th></tr></thead>
             <tbody>
             @foreach ($packages as $pk)
-                <tr @class(['is-selected' => $s && $s->id === $pk->id])><td><a class="font-semibold text-brand-600 hover:underline" href="{{ route('setup.packages.index', ['paket' => $pk->id]) }}">{{ $pk->code }}</a></td>
+                <tr @class(['is-selected' => $s && $s->id === $pk->id])><td><a class="font-semibold text-brand-600 hover:underline" href="{{ route('setup.packages.index', ['package' => $pk->id]) }}">{{ $pk->code }}</a></td>
                     <td>{{ $pk->name }} <span class="text-[11px] text-muted">{{ __('pms.catalog.package_types.'.$pk->type) }}</span></td><td class="text-right">{{ $rates[$pk->id] ?? 0 }}</td></tr>
             @endforeach
             </tbody>
         </table>
-        <a href="{{ route('setup.packages.index', ['paket' => 'yeni']) }}" class="btn mt-2" data-hotkey="alt+n">{{ __('pms.common.new') }} <span class="kbd">Alt+N</span></a>
+        <a href="{{ route('setup.packages.index', ['package' => 'new']) }}" class="btn mt-2" data-hotkey="alt+n">{{ __('pms.common.new') }} <span class="kbd">Alt+N</span></a>
     </div>
 
     <div class="flex flex-col gap-4 min-w-0">
-        @php $isNew = request('paket') === 'yeni' || ! $s; $pkg = $isNew ? null : $s; @endphp
+        @php $isNew = request('package') === 'new' || ! $s; $pkg = $isNew ? null : $s; @endphp
         <form method="POST" action="{{ $pkg ? route('setup.packages.update', $pkg->id) : route('setup.packages.store') }}" class="win !min-h-fit p-3 grid grid-cols-2 md:grid-cols-4 gap-3" data-package-form>
             @csrf @if ($pkg) @method('PUT') @endif
             <b class="col-span-full">{{ $pkg ? $pkg->code.' — '.$pkg->name : __('pms.catalog.new_package') }}</b>

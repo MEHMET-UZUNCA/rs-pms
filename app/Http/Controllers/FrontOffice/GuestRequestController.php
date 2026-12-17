@@ -23,8 +23,8 @@ class GuestRequestController extends Controller
     public function index(Request $request): View
     {
         $p = app(Property::class);
-        $tab = array_key_exists((string) $request->query('sekme'), self::TABS) ? $request->query('sekme') : 'open';
-        $department = in_array($request->query('departman'), GuestRequestService::DEPARTMENTS, true) ? $request->query('departman') : null;
+        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'open';
+        $department = in_array($request->query('department'), GuestRequestService::DEPARTMENTS, true) ? $request->query('department') : null;
         $now = now();
         $overdue = fn ($q) => $q->whereIn('t.status', ['open', 'in_progress'])->where(fn ($w) => $w->where('t.trace_date', '<', $now->toDateString())
             ->orWhere(fn ($x) => $x->where('t.trace_date', $now->toDateString())->where('t.trace_time', '<', $now->format('H:i:s'))));
@@ -74,7 +74,7 @@ class GuestRequestController extends Controller
         }
 
         if ($request->input('return') === 'mobile') {
-            return redirect()->route('housekeeping.mobile', array_filter(['kat' => $request->input('kat')]))->with('status', __('pms.req.created'));
+            return redirect()->route('housekeeping.mobile', array_filter(['floor' => $request->input('floor')]))->with('status', __('pms.req.created'));
         }
 
         return redirect()->route('requests.index')->with('status', __('pms.req.created'))->with('selected', $id);

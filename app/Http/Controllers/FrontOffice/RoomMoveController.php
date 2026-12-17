@@ -18,8 +18,8 @@ class RoomMoveController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $from = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd;
-        $to = BusinessDateInput::parse((string) $request->query('bit', ''), $bd) ?? $from;
+        $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd;
+        $to = BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? $from;
         if ($to->lt($from)) {
             [$from, $to] = [$to, $from];
         }
