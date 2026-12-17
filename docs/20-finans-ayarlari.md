@@ -147,7 +147,8 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
   kaydına yazılır.
 - **İptal:**
   - Nakit tahsilat ters kayıtla iptal edilince bağlı stopaj satırı da ters kaydedilir ve stopaj "iptal" olur. Faturalar yeniden açılır.
-  - Yalnız stopaj satırı iptal edilirse yalnız o geri alınır.
+  - Yalnız stopaj satırı iptal edilirse yalnız o geri alınır. Ters kayıt aslı gibi vardiyasızdır; kasa vardiyasına ve vardiya raporuna
+    girmez (HATA-84). Genel kural: ters kayıt aslı vardiyalıysa kullanıcının vardiyasına, vardiyasızsa vardiyasız yazılır.
   - İptal edilen stopaja belge girilemez.
 - Ekstrede stopaj ayrı bir alacak satırı ("Tax withholding") olarak görünür. Ödeme raporunda 906 koduyla "(A/R)" satırıdır.
 - Yetki: mevcut `cashiering.ar` (yeni yetki yok).

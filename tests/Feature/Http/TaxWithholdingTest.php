@@ -133,4 +133,20 @@ class TaxWithholdingTest extends DomainTestCase
         $this->assertSame(round((float) $charge->net_amount * 0.05, 2), $svc->withholdingSuggestion($this->account));
         $this->assertSame(round((float) $charge->tax_amount * 0.05, 2), $svc->withholdingSuggestion((object) (['withholding_basis' => 'tax'] + (array) $this->account)));
     }
+
+    /** HATA-84: yalnız stopaj (906) satırı çevrilince ters kayıt aslı gibi vardiyasız; nakit tahsilatın tersi vardiyada. */
+    public function test_reversing_only_the_withholding_line_stays_off_the_cashier_shift(): void
+    {
+        $this->pay(['withholding_amount' => '50']);
+        $wh = DB::table('pms_tax_withholdings')->sole();
+        $this->assertNull(DB::table('pms_ar_payments')->where('id', $wh->ar_payment_id)->value('cashier_shift_id'));
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/payments/{$wh->ar_payment_id}/cancel")->assertSessionHas('status');
+        $rev = DB::table('pms_ar_payments')->where('reversal_of_id', $wh->ar_payment_id)->sole();
+        $this->assertNull($rev->cashier_shift_id);
+        $this->assertSame(-50.0, (float) $rev->amount);
+        $this->assertSame('cancelled', DB::table('pms_tax_withholdings')->value('status'));
+
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/payments/{$wh->cash_payment_id}/cancel")->assertSessionHas('status');
+        $this->assertNotNull(DB::table('pms_ar_payments')->where('reversal_of_id', $wh->cash_payment_id)->value('cashier_shift_id'));
+    }
 }

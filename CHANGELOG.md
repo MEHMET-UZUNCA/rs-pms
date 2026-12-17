@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-84 stopaj satırının tersi kasa vardiyasına yazılıyordu (Geliştirici 1):** cari hesapta yalnız 906 stopaj satırı çevrilince ters
+  kayıt kullanıcının vardiyasına düşüyordu (vardiya raporunda "906 … -1.000"). Ters kayıt artık aslı gibi vardiyasız; vardiyasız satırın
+  iptali kasa vardiyası da açtırmaz (docs/20 §3). (M.U)
 - **HATA-83 stopaj esası (Geliştirici 1):** 903 ile şehir carisine aktarılan, faturası Logo'da kesilen folyoda (invoice_id boş) esas elle
   borç gibi hesaplanıyordu (net = brüt, KDV 0; 5.000 / KDV 238,10 için net esas 5.000, KDV esasında öneri yok). Artık oran folyonun
   hizmet kayıtlarının net ve KDV toplamından alınır (docs/20 §3). (M.U)

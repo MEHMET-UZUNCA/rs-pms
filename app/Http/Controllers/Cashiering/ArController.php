@@ -177,7 +177,8 @@ class ArController extends Controller
         $this->account($id);
         $row = DB::table('pms_ar_payments')->where('ar_account_id', $id)->where('id', $payment)->first() ?? abort(404);
         try {
-            $this->ar->reversePayment($row, $request->user()->id, $cashiers->shiftFor((int) $row->property_id, $request->user())->id);
+            // HATA-84: vardiyasız satırın (stopaj 906) tersi de vardiyasız; kasa vardiyası açtırılmaz
+            $this->ar->reversePayment($row, $request->user()->id, $row->cashier_shift_id ? $cashiers->shiftFor((int) $row->property_id, $request->user())->id : null);
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }

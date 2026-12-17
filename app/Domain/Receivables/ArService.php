@@ -279,6 +279,9 @@ class ArService
             throw new RuntimeException(__('pms.ar.err_reversed'));
         }
 
+        // HATA-84: ters kayıt aslı gibi: vardiyasız (stopaj 906, kasasız kod) satırın tersi kasa vardiyasına yazılmaz
+        $shiftId = $payment->cashier_shift_id ? $shiftId : null;
+
         return DB::transaction(function () use ($payment, $userId, $shiftId) {
             if ($shiftId) {
                 CashierService::lockOpen($shiftId);   // HATA-65
