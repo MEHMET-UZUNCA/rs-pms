@@ -35,6 +35,8 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('setup.policies', 'İptal ve depozito politikaları', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
         // İptal / no-show cezasını değiştirme ya da sıfırlama (neden zorunlu); hesaplanan cezayı yazmak rezervasyon düzenleme yetkisiyle
         $this->permission('reservations.cancel_penalty', 'İptal cezasını değiştirme / sıfırlama', 'reservations', ['SUP', 'IT1', 'FOM']);
+        // Kredi limitini aşan kaydı amir onayıyla geçirme (neden zorunlu, denetim kaydı)
+        $this->permission('cashiering.credit_override', 'Kredi limiti aşımını onaylama', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
     }
 
     /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */

@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Kredi limiti — kasa uyarısı, amir onayı, aşım listesi (SORU-19 / 2, Geliştirici 1):**
+  - Folyoda ve toplu kayıtta limiti aşan elle kayıt reddedilir. `cashiering.credit_override` yetkisi (SUP, IT1, FOM, ACC) olan kullanıcı
+    nedenle onaylayıp kaydeder; onay denetim kaydına (`credit_limit_override`) yazılır.
+  - Kasa → Kredi Limiti Aşımları (`/cashier/credit-limits`) listesi eklendi.
+  - `Audit::record` testlerde hatayı yeniden fırlatır; canlıda davranış aynıdır (report, işlem düşmez) (docs/20 §6). (M.U)
 - **İptal cezası denetim kaydı MariaDB'de yazılmıyordu (Geliştirici 1):** eylem adı `cancellation_penalty_not_posted` 31 karakterdi,
   `pms_audit_logs.action` 30 karakter. MariaDB eklemeyi reddediyor, Audit::record hatayı yutuyordu (SQLite uzunluğa bakmaz).
   Ad `cancellation_penalty_skipped` oldu. Testte `app/` altındaki bütün sabit eylem adlarının 30 karakteri geçmediği denetlenir. (M.U)

@@ -1,0 +1,90 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Reservations\Models\Reservation;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/** SORU-19 / 2: kasada kredi limiti — aşan kayıt reddedilir, amir onayı (yetki + neden) ile geçer, aşım listesi. */
+class CreditLimitPostingTest extends DomainTestCase
+{
+    private User $clerk;
+
+    private User $manager;
+
+    private Reservation $res;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $this->clerk = $this->user('KATIP', 'FOA');
+        $this->manager = $this->user('MUDUR', 'FOM');
+        $this->res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();   // içeride
+        $balance = (float) DB::table('pms_folios')->where('reservation_id', $this->res->id)->where('status', 'open')->sum('balance');
+        $this->res->update(['credit_limit' => round($balance + 100, 2)]);
+    }
+
+    private function user(string $name, string $role): User
+    {
+        $u = User::create(['username' => $name, 'name' => $name, 'email' => strtolower($name).'@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', $role)->value('id')]);
+
+        return $u;
+    }
+
+    private function postCharge(User $user, string $amount, array $extra = [])
+    {
+        return $this->actingAs($user)->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '510', 'amount' => $amount] + $extra);
+    }
+
+    private function postings(): int
+    {
+        return DB::table('pms_postings')->where('reservation_id', $this->res->id)->count();
+    }
+
+    public function test_posting_over_limit_needs_supervisor_with_reason(): void
+    {
+        $before = $this->postings();
+        $this->postCharge($this->clerk, '50')->assertSessionHas('status');   // limit içinde
+        $this->assertSame($before + 1, $this->postings());
+        $before = $this->postings();
+
+        // Aşım: reddedilir; yetkisizin onay işareti yok sayılır
+        $this->postCharge($this->clerk, '80')->assertSessionHas('credit_limit', true)->assertSessionHas('error');
+        $this->postCharge($this->clerk, '80', ['credit_override' => 1, 'credit_reason' => 'deneme'])->assertSessionHas('credit_limit', true);
+        $this->assertSame($before, $this->postings());
+        $this->actingAs($this->clerk)->withSession(['credit_limit' => true])->get("/folios/reservations/{$this->res->id}")
+            ->assertSee('data-credit-blocked', false)->assertDontSee('name="credit_override"', false);
+
+        // Amir: neden zorunlu; nedenle geçer ve denetim kaydı yazılır
+        $this->actingAs($this->manager)->withSession(['credit_limit' => true])->get("/folios/reservations/{$this->res->id}")->assertSee('name="credit_override"', false);
+        $this->postCharge($this->manager, '80', ['credit_override' => 1])->assertSessionHasErrors('credit_reason');
+        $this->postCharge($this->manager, '80', ['credit_override' => 1, 'credit_reason' => 'Ön ödeme alınacak'])->assertSessionHas('status');
+        $this->assertSame($before + 1, $this->postings());
+        $log = DB::table('pms_audit_logs')->where('action', 'credit_limit_override')->sole();
+        $this->assertSame(['Ön ödeme alınacak', $this->manager->id, 30.0], [$log->note, (int) $log->user_id, (float) json_decode($log->new_values, true)['over']]);
+
+        // İndirim / iade (eksi tutar) limitle denetlenmez
+        $this->postCharge($this->clerk, '-10')->assertSessionHas('status');
+
+        // Aşım listesi
+        $this->actingAs($this->clerk)->get('/cashier/credit-limits')->assertOk()->assertSee('data-credit-row', false)->assertSee('Yılmaz')->assertSee('20,00');
+    }
+
+    public function test_quick_posting_counts_lines_together(): void
+    {
+        $room = DB::table('pms_rooms')->where('id', $this->res->room_id)->value('number');
+        $before = $this->postings();
+        $lines = ['lines' => [['target' => $room, 'code' => '510', 'amount' => '60'], ['target' => $room, 'code' => '510', 'amount' => '60']]];
+        $this->actingAs($this->clerk)->post('/cashier/postings', $lines)->assertSessionHas('credit_limit', true);
+        $this->assertSame($before, $this->postings());   // tek işlem: hiçbiri yazılmaz
+        $this->actingAs($this->manager)->post('/cashier/postings', $lines + ['credit_override' => 1, 'credit_reason' => 'Grup lideri onayı'])->assertSessionHas('status');
+        $this->assertSame($before + 2, $this->postings());
+        $this->actingAs($this->clerk)->get('/cashier/postings')->assertOk();
+    }
+}

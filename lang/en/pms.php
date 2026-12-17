@@ -34,6 +34,7 @@ return [
         'document_templates' => 'Document Templates',
         'rate_restrictions' => 'Rate Restrictions',
         'policies' => 'Cancellation & Deposit Policies',
+        'credit_limits' => 'Credit Limit Exceeded',
         'coming_soon' => 'Not available yet',
     ],
 
@@ -272,6 +273,7 @@ return [
             'setup_rate_restrictions' => 'Rate restrictions (closed, CTA, CTD, stay limits)',
             'setup_policies' => 'Cancellation and deposit policies',
             'reservations_cancel_penalty' => 'Change / waive cancellation penalty',
+            'cashiering_credit_override' => 'Approve postings over the credit limit',
         ],
     ],
 
@@ -1085,5 +1087,16 @@ Müller, Anna
         'entry_hint' => 'Enter what housekeeping saw in the room (occupied / vacant, persons if occupied). Leave "—" for rooms not checked. F10 saves.',
         'note_saved' => 'Note saved.', 'err_reported' => 'HK status must be occupied or vacant.', 'err_persons' => 'Room :room: persons must be between 0 and 20.',
         'err_no_discrepancy' => 'This room has no discrepancy now.',
+    ],
+    'credit' => [
+        'title' => 'Credit Limit Exceeded', 'subtitle' => 'Open accounts whose balance is over the credit limit (largest first).',
+        'default_is' => 'Default credit limit per reservation: :amount :currency (Global Settings → Billing).',
+        'default_none' => 'No default credit limit; only folio and reservation limits apply.',
+        'folio' => 'Folio', 'source' => 'Limit from', 'limit' => 'Credit limit', 'over' => 'Over by', 'none' => 'No account is over its credit limit.',
+        'sources' => ['folio' => 'Folio', 'reservation' => 'Reservation', 'default' => 'Default'],
+        'exceeded' => 'Credit limit exceeded (:source limit :limit): balance :balance, after this posting :after (:over over the limit).',
+        'override' => 'Supervisor approval: post over the credit limit', 'reason' => 'Reason',
+        'err_reason' => 'Enter a reason to post over the credit limit.',
+        'need_supervisor' => 'A supervisor with the "Approve postings over the credit limit" permission must approve this posting.',
     ],
 ];

@@ -34,6 +34,7 @@ return [
         'document_templates' => 'Belge Şablonları',
         'rate_restrictions' => 'Fiyat Kısıtlamaları',
         'policies' => 'İptal ve Depozito Politikaları',
+        'credit_limits' => 'Kredi Limiti Aşımları',
         'coming_soon' => 'Sırası gelince açılacak',
     ],
 
@@ -272,6 +273,7 @@ return [
             'setup_rate_restrictions' => 'Fiyat kısıtlamaları (kapalı, CTA, CTD, gece sınırı)',
             'setup_policies' => 'İptal ve depozito politikaları',
             'reservations_cancel_penalty' => 'İptal cezasını değiştirme / sıfırlama',
+            'cashiering_credit_override' => 'Kredi limiti aşımını onaylama',
         ],
     ],
 
@@ -1085,5 +1087,16 @@ Kaya, Ayşe
         'entry_hint' => 'Kat hizmetinin odada gördüğünü girin (dolu / boş, doluysa kişi sayısı). Bakılmayan odalar "—" kalır. F10 kaydeder.',
         'note_saved' => 'Not kaydedildi.', 'err_reported' => 'Kat durumu dolu ya da boş olmalı.', 'err_persons' => ':room odası: kişi sayısı 0 ile 20 arasında olmalı.',
         'err_no_discrepancy' => 'Bu odada şu an uyuşmazlık yok.',
+    ],
+    'credit' => [
+        'title' => 'Kredi Limiti Aşımları', 'subtitle' => 'Bakiyesi kredi limitini aşan açık hesaplar (en çok aşan üstte).',
+        'default_is' => 'Rezervasyon başına varsayılan kredi limiti: :amount :currency (Genel Ayarlar → Kasa).',
+        'default_none' => 'Varsayılan kredi limiti yok; yalnız folyo ve rezervasyon limitleri uygulanır.',
+        'folio' => 'Folyo', 'source' => 'Limit kaynağı', 'limit' => 'Kredi limiti', 'over' => 'Aşım', 'none' => 'Kredi limitini aşan hesap yok.',
+        'sources' => ['folio' => 'Folyo', 'reservation' => 'Rezervasyon', 'default' => 'Varsayılan'],
+        'exceeded' => 'Kredi limiti aşılıyor (:source limiti :limit): bakiye :balance, bu kayıttan sonra :after (limitin :over üstünde).',
+        'override' => 'Amir onayı: kredi limitini aşarak kaydet', 'reason' => 'Neden',
+        'err_reason' => 'Kredi limitini aşarak kaydetmek için neden yazın.',
+        'need_supervisor' => 'Bu kaydı "Kredi limiti aşımını onaylama" yetkisi olan bir amir onaylamalı.',
     ],
 ];

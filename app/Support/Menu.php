@@ -43,7 +43,7 @@ class Menu
                 ['luggage', $can('front_office.luggage') ? route('luggage.index') : null],
                 ['registration_cards', $can('reservations.view') ? route('registration-cards.batch') : null],
             ],
-            'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'iceride']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null], ['commissions', $can('cashiering.commission') ? route('commissions.index') : null], ['vouchers', $can('cashiering.voucher') ? route('vouchers.index') : null]],
+            'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'iceride']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null], ['commissions', $can('cashiering.commission') ? route('commissions.index') : null], ['vouchers', $can('cashiering.voucher') ? route('vouchers.index') : null], ['credit_limits', $can('cashiering.billing') ? route('cashiering.credit-limits') : null]],
             'housekeeping' => [
                 ['room_status', $can('housekeeping.view') ? route('housekeeping.index') : null],
                 ['out_of_order', $can('housekeeping.view') ? route('rooms.out-of-order') : null],

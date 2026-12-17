@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Cashiering;
 
+use App\Domain\Cashiering\Exceptions\CreditLimitException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\CashierService;
+use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Cashiering\Services\PostingService;
@@ -62,7 +64,9 @@ class BillingController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:10'], 'amount' => ['required', 'numeric', 'not_in:0', 'min:-99999999', 'max:99999999'],
             'quantity' => ['nullable', 'numeric', 'min:0.01', 'max:9999'], 'description' => ['nullable', 'string', 'max:100'],
-        ], [], ['code' => __('pms.billing.department_code'), 'amount' => __('pms.billing.unit_price'), 'quantity' => __('pms.billing.qty')]);
+            'credit_reason' => ['nullable', 'string', 'max:200'],
+        ], [], ['code' => __('pms.billing.department_code'), 'amount' => __('pms.billing.unit_price'), 'quantity' => __('pms.billing.qty'), 'credit_reason' => __('pms.credit.reason')]);
+        $override = CreditLimitService::overrideReason($request);
 
         $code = TransactionCode::where('property_id', app(Property::class)->id)->where('code', trim($data['code']))->where('is_active', true)->first();
         if (! $code || in_array($code->type, ['payment', 'deposit'], true)) {
@@ -72,7 +76,10 @@ class BillingController extends Controller
             return back()->withInput()->withErrors(['code' => __('pms.billing.not_manual', ['code' => $code->code])]);
         }
 
-        return $this->run($request, function (Folio $folio) use ($code, $data, $request) {
+        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $override) {
+            // Kredi limiti (SORU-19 / 2): yönlendirme varsa kaydın gideceği folyo denetlenir; aşımda amir onayı (yetki + neden) gerekir
+            app(CreditLimitService::class)->assertWithinLimit($this->postings->routedFolio($folio, $code) ?? $folio,
+                round((float) $data['amount'] * (float) ($data['quantity'] ?? 1), 2), $override, $request->user()->id);
             $posting = $this->postings->charge($folio, $code, (float) $data['amount'], (float) ($data['quantity'] ?? 1), ($data['description'] ?? null) ?: null,
                 ['posted_by' => $request->user()->id, 'source' => 'manual', 'cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);
 
@@ -289,7 +296,7 @@ class BillingController extends Controller
                 return $action($folio);
             });
         } catch (PostingException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage())->with('credit_limit', $e instanceof CreditLimitException);
         }
 
         return back()->with('status', $message);

@@ -99,6 +99,7 @@
                         <label class="w-16"><span class="field-label">{{ __('pms.billing.qty') }}</span><input name="quantity" value="{{ old('quantity', 1) }}" inputmode="decimal" class="input"></label>
                         <label class="flex-1 min-w-32"><span class="field-label">{{ __('pms.billing.supplement') }}</span><input name="description" value="{{ old('description') }}" class="input" maxlength="100"></label>
                         <button class="btn btn-primary">{{ __('pms.billing.post_button') }}</button>
+                        @include('cashiering._credit-override')
                     </form>
                     <form method="POST" action="{{ route('billing.payment') }}" class="flex flex-wrap items-end gap-2">
                         @csrf @foreach ($target as $k => $val)<input type="hidden" name="{{ $k }}" value="{{ $val }}">@endforeach

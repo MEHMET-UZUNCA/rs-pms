@@ -2,10 +2,15 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use App\Domain\Cashiering\Exceptions\CreditLimitException;
 use App\Domain\Cashiering\Models\Folio;
+use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Folyo kredi limiti (Suite8 Credit Limit) — tek kaynak: kasada kayıt uyarısı, aşım listesi ve gece denetimi raporu (A4) bunu kullanır.
@@ -62,6 +67,53 @@ class CreditLimitService
         $after = round($balance + $additional, 2);
 
         return $after > $limit['limit'] + 0.005 ? $limit + ['balance' => $balance, 'after' => $after, 'over' => round($after - $limit['limit'], 2)] : null;
+    }
+
+    /**
+     * Elle kayıttan önce denetim (kasa folyosu, hızlı kayıt): kayıt limiti aşıyorsa CreditLimitException. Amir onayı ($override: yetkili
+     * kullanıcının nedeni) varsa kayıt yapılır ve denetim kaydına "credit_limit_override" yazılır. Yalnız borç artıran tutar denetlenir.
+     *
+     * @return array<string, mixed>|null aşım ayrıntısı (onayla geçildiyse) ya da null
+     */
+    public function assertWithinLimit(Folio $folio, float $amount, ?string $overrideReason = null, ?int $userId = null): ?array
+    {
+        if ($amount <= 0) {
+            return null;
+        }
+        $over = $this->exceeds($folio, $amount);
+        if (! $over) {
+            return null;
+        }
+        if (trim((string) $overrideReason) === '') {
+            throw new CreditLimitException(__('pms.credit.exceeded', ['limit' => self::money($over['limit']), 'balance' => self::money($over['balance']),
+                'after' => self::money($over['after']), 'over' => self::money($over['over']), 'source' => __('pms.credit.sources.'.$over['source'])]), $over);
+        }
+        Audit::record('folio', (int) $folio->id, 'credit_limit_override', null, $over + ['amount' => round($amount, 2), 'user_id' => $userId],
+            trim((string) $overrideReason), (int) $folio->property_id);
+
+        return $over;
+    }
+
+    /**
+     * Ekrandan gelen amir onayı: "credit_override" işaretli ve kullanıcının cashiering.credit_override yetkisi varsa neden (zorunlu);
+     * yetkisizin işareti yok sayılır (null → limit aşımı reddedilir).
+     */
+    public static function overrideReason(Request $request): ?string
+    {
+        if (! $request->boolean('credit_override') || ! Gate::allows('permission', 'cashiering.credit_override')) {
+            return null;
+        }
+        $reason = trim((string) $request->input('credit_reason'));
+        if ($reason === '') {
+            throw ValidationException::withMessages(['credit_reason' => __('pms.credit.err_reason')]);
+        }
+
+        return mb_substr($reason, 0, 200);
+    }
+
+    private static function money(float $v): string
+    {
+        return number_format($v, 2, ',', '.');
     }
 
     /**

@@ -250,3 +250,21 @@ Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt 
   göre büyükten küçüğe sıralıdır. Kapsam: içeride ya da onaylı rezervasyonlar ve rezervasyonsuz açık hesaplar.
 - Simphony'nin kendi limit kontrolü (yalnız rezervasyon limiti, ret nedeni `credit_limit`) değiştirilmedi. Varsayılan limit POS
   kayıtlarını reddetmez.
+
+### Kasada uyarı ve amir onayı
+
+- Elle kayıt (Kasa → folyo "Kayıt" ve Kasa → Toplu Kayıt) yazılmadan önce `assertWithinLimit` ile denetlenir:
+  - Yönlendirme (routing) varsa kaydın gideceği folyo denetlenir.
+  - Yalnız borç artıran (artı) tutar denetlenir. İndirim, iade ve ödeme denetlenmez.
+  - Toplu kayıtta satırlar tek işlemdedir. Aynı hesaba giden satırlar birlikte sayılır; biri aşarsa hiçbiri yazılmaz.
+- Aşımda kayıt reddedilir. İleti limiti, limitin kaynağını, bakiyeyi, kayıt sonrası bakiyeyi ve aşımı gösterir.
+- `cashiering.credit_override` yetkisi olan kullanıcıya (SUP, IT1, FOM, ACC) formda "Amir onayı" kutusu ve neden alanı çıkar:
+  - Neden zorunludur.
+  - Onaylanan kayıt yazılır. Denetim kaydı `credit_limit_override` (folyo) aşım ayrıntısını, kullanıcıyı ve nedeni taşır.
+  - Yetkisizin gönderdiği onay işareti yok sayılır. Ekranda bir amirin onaylaması gerektiği yazar.
+- Gece kapanışının oda ücretleri, sabit ücretler ve POS kayıtları bu denetime girmez. Aşan hesaplar listede görünür.
+
+### Kasa → Kredi Limiti Aşımları (`/cashier/credit-limits`, yetki `cashiering.billing`)
+
+- `overLimit` listesi gösterilir: oda, misafir (folyoya bağlantı), onay no, folyo, limit kaynağı, limit, bakiye ve aşım.
+- En çok aşan üstte. Sayfanın üstünde varsayılan limit yazar.
