@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\CashMovementService;
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
+use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,7 @@ class CashierController extends Controller
         $cash = app(CashMovementService::class);
 
         return view('cashiering.cashier', [
-            'shift' => $shift, 'totals' => $shift ? $this->cashiers->totals($shift) : collect(), 'charges' => $shift ? $this->cashiers->charges($shift) : collect(),
+            'shift' => $shift, 'blind' => $this->blind($request), 'totals' => $shift ? $this->cashiers->totals($shift) : collect(), 'charges' => $shift ? $this->cashiers->charges($shift) : collect(),
             'movements' => $shift ? $cash->movements($shift) : ['exchanges' => collect(), 'transfers' => collect(), 'deposits' => ['rows' => collect(), 'totals' => []]],
             'incoming' => $shift ? $cash->pendingFor($shift) : collect(),
             'outstanding' => $cash->outstanding($p->id, $shift, Gate::allows('permission', 'cashiering.shifts')),
@@ -62,6 +63,14 @@ class CashierController extends Controller
         abort_unless($shift, 404);
         $data = $request->validate(['counted' => ['nullable', 'array'], 'counted.*' => ['nullable', 'regex:/^-?\d{1,9}([.,]\d{1,2})?$/'], 'notes' => ['nullable', 'string', 'max:500']],
             [], ['counted.*' => __('pms.cashier.counted')]);
+        // Kör sayım (Suite8 blind count): sistem tutarı görünmediği için nakit satırları boş bırakılamaz (boş = sistem tutarı kuralı yok)
+        if ($this->blind($request)) {
+            $missing = $this->cashiers->totals($shift)->filter(fn ($t) => in_array($t->payment_kind, ['cash', 'foreign_cash'], true)
+                && blank($data['counted'][$t->transaction_code_id.'|'.$t->currency_code] ?? null));
+            if ($missing->isNotEmpty()) {
+                return back()->withInput()->withErrors($missing->mapWithKeys(fn ($t) => ['counted.'.$t->transaction_code_id.'|'.$t->currency_code => __('pms.cashier.blind_required', ['code' => $t->code, 'currency' => $t->currency_code])])->all());
+            }
+        }
         try {
             $this->cashiers->close($shift, $data['counted'] ?? [], $data['notes'] ?? null, $request->user()->id);
         } catch (PostingException $e) {
@@ -77,10 +86,20 @@ class CashierController extends Controller
         abort_unless($row && (int) $row->property_id === (int) app(Property::class)->id, 404);
         $cashier = DB::table('pms_cashiers')->where('id', $row->cashier_id)->first();
         abort_unless((int) $cashier->user_id === (int) $request->user()->id || Gate::allows('permission', 'cashiering.shifts'), 403);
+        abort_if($row->status === 'open' && $this->blind($request), 403);   // kör sayım: açık vardiyanın sistem tutarları kasiyere gösterilmez
 
         return view('cashiering.print.shift', [
             'shift' => $row, 'movements' => app(CashMovementService::class)->movements($row), 'cashier' => $cashier, 'totals' => $this->cashiers->totals($row), 'charges' => $this->cashiers->charges($row),
             'closedTotals' => DB::table('pms_cashier_shift_totals')->where('shift_id', $row->id)->get()->keyBy(fn ($t) => $t->transaction_code_id.'|'.$t->currency_code),
         ]);
+    }
+
+    /**
+     * Kör sayım (Suite8 blind count, Ayarlar → Global ayarlar → Billing): açıkken kasiyer kapanışta sistem tutarlarını görmez, nakdi sayıp
+     * girer; farklar kapanıştan sonra raporda görünür. Vardiya yetkilisi (cashiering.shifts) her zaman görür. Varsayılan (Suite8): kapalı.
+     */
+    private function blind(Request $request): bool
+    {
+        return (bool) GlobalSettings::value(app(Property::class)->id, 'billing', 'blind_cashier_closing') && ! Gate::allows('permission', 'cashiering.shifts');
     }
 }

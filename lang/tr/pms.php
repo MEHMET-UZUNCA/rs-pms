@@ -535,6 +535,10 @@ Kaya, Ayşe
         'received_by' => 'Teslim alan', 'issued_by' => 'Düzenleyen', 'cancelled' => 'İPTAL', 'print_folio' => 'Folyo yazdır', 'issue' => 'Fatura kes',
         'pending' => 'Faturalanmamış :count kalem · :amount', 'nothing' => 'Bu folyoda faturalanmamış harcama yok.',
         'hint' => 'Bu penceredeki faturalanmamış bütün harcamalar faturaya girer; tekrar faturalanamaz. Numara fatura serisinden alınır.',
+        'print_currency' => 'Basım dövizi',
+        'print_in' => 'Dövizde bas',
+        'rate_line' => 'Kur: 1 :currency = :rate :base (:date)',
+        'err_no_rate' => ':currency için kur girilmemiş; bu dövizde basılamaz.',
     ],
     'cash' => [
         'no_rates' => 'Bugün için döviz kuru girilmemiş.', 
@@ -558,6 +562,9 @@ Kaya, Ayşe
         'charges' => 'Bu vardiyada atılan harcamalar', 'notes' => 'Not', 'close' => 'Vardiyayı kapat', 'close_confirm' => 'Vardiya kapatılsın mı? Sonraki kayıtlar yeni vardiya açar.',
         'no_open' => 'Açık vardiyanız yok. Folyoya ilk kayıt ya da ödemeyle vardiya açılır.', 'recent' => 'Son vardiyalarım', 'recent_all' => 'Son vardiyalar (bütün kasiyerler)',
         'statuses' => ['open' => 'Açık', 'closed' => 'Kapalı'], 'closed_ok' => 'Vardiya kapandı.', 'report' => 'Kasa raporu', 'payments' => 'Ödemeler', 'supervisor' => 'Sorumlu',
+        'blind_on' => 'Kör sayım: sistem tutarları gizli',
+        'blind_hint' => 'Nakdi sayın ve her nakit satırını girin; sistem tutarları ve farklar kapanıştan sonra raporda görünür.',
+        'blind_required' => 'Kör sayım: :code :currency için sayılan tutarı girin.',
     ],
     'moves' => [
         'title' => 'Oda Değişimleri', 'reason' => 'Oda değişim nedeni', 'reason_hint' => 'İçerideki misafirin odası değişirken kullanılır', 'from_room' => 'Eski oda', 'to_room' => 'Yeni oda',
@@ -735,7 +742,6 @@ Kaya, Ayşe
             'res_type' => 'Rez. tipi',   // A1
             'check' => 'Kontrol',   // A3
             'over_limit' => 'Aşım',   // A4
-            'penalty' => 'Ceza',   // no-show cezası
             'ledger' => 'Defter',
             'line' => 'Kalem',
             'original' => 'Asıl tutar',
@@ -744,6 +750,7 @@ Kaya, Ayşe
             'today' => 'Günün hareketi',
             'invoice_no' => 'Fatura no',
             'bill_to' => 'Faturalanan',
+            'penalty' => 'Ceza',   // no-show cezası
         ],
         'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
@@ -885,6 +892,7 @@ Kaya, Ayşe
             'default_credit_limit' => 'Rezervasyon başına varsayılan kredi limiti (0 = yok)',
             'penalty_transaction_code' => 'İptal / no-show cezası departman kodu',
             'pos_reject_over_limit' => 'Simphony: kredi limiti aşılırsa çeki reddet',
+            'blind_cashier_closing' => 'Kör kasa kapanışı (sistem tutarları gösterilmez)',
             'night_audit_no_show_penalty' => 'Gece kapanışı iptal politikasının no-show cezasını yazar',
         ],
     ],
@@ -1448,5 +1456,21 @@ Kaya, Ayşe
         'err_note' => 'Bu düzeltme nedeni için not zorunlu.',
         'err_amount' => 'Düzeltme tutarı 0\'dan büyük ve en çok :max olmalı.',
         'err_has_adjustments' => 'Bu kaydın kısmi düzeltmeleri var; önce düzeltmeleri çevirin.',
+    ],
+    'fx_diff' => [
+        'description' => 'Kur farkı :currency',
+        'posted' => 'Kur farkı yazıldı: :amount.',
+        'err_no_rate' => ':currency için kur girilmemiş; bu dövizdeki oda ücretleri yazılamaz.',
+    ],
+    'paid_out' => [
+        'receipt' => 'Paid-out makbuzu',
+        'print' => 'Paid-out makbuzunu yazdır',
+        'amount' => 'Ödenen tutar',
+        'reversed' => 'TERS ÇEVRİLDİ',
+        'note' => 'Yukarıdaki tutar misafire nakit ödenmiş ve folyosuna borç yazılmıştır.',
+        'received_by' => 'Teslim alan (misafir imzası)',
+        'currency' => 'Döviz',
+        'currency_hint' => 'Yalnız paid-out: tutar bu dövizde, günün nakit kuruyla çevrilir',
+        'err_currency_only' => 'Döviz yalnız paid-out koduyla kullanılabilir.',
     ],
 ];

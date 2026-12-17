@@ -2,10 +2,12 @@
 
 namespace App\Domain\NightAudit\Services;
 
+use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
@@ -284,6 +286,14 @@ class NightAuditService
         $total = 0.0;
         $nights = ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'expected')
             ->whereHas('reservation', fn ($q) => $q->where('status', 'in_house'))->with('reservation')->get();
+        // Döviz fiyatlı geceler: kuru olmayan döviz varsa hiçbir oda ücreti yazılmadan durulur (kur girilip kapanış yeniden çalıştırılır)
+        foreach ($nights->where('currency_code', '!=', $property->base_currency)->pluck('currency_code')->unique() as $currency) {
+            try {
+                $this->nightRate($property, new ReservationNight(['currency_code' => $currency]), $bd);
+            } catch (PostingException $e) {
+                throw new NightAuditException($e->getMessage());
+            }
+        }
 
         foreach ($nights as $night) {
             if ($night->is_complimentary || $night->is_house_use) {
@@ -291,9 +301,9 @@ class NightAuditService
 
                 continue;
             }
-            $this->postNight($property, $night, $userId);
+            $posting = $this->postNight($property, $night, $userId);
             $count++;
-            $total += (float) $night->amount;
+            $total += $posting->foreign_currency ? round((float) $night->amount * (float) $posting->exchange_rate, 2) : (float) $night->amount;
         }
 
         // Fixed Charges: o geceye düşen sabit ücretler (otopark, ek yatak …)
@@ -354,18 +364,45 @@ class NightAuditService
                 'Gece fiyatı pansiyon payından düşük; oda 0, pansiyon gece fiyatına oranlandı', $property->id);
             $roomAmount = 0.0;
         }
+        // Döviz fiyatlı gece (Suite8): tutarlar gecenin dövizinde; günün fiyat kodu kuruyla otel para birimine çevrilir, döviz tutarı ve kur kayda yazılır
+        $fx = $this->nightRate($property, $night, $bd);
+        $convert = fn (float $amount) => $fx ? [round($amount * $fx[1], 2), ['foreign_currency' => $fx[0], 'foreign_amount' => $amount,
+            'foreign_unit_price' => $amount, 'exchange_rate' => $fx[1]]] : [$amount, []];
         foreach ($lines as $id => [$element, $amount]) {
             if ($amount <= 0) {
                 continue;
             }
-            $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $amount, 1, null,
-                array_merge($common, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$id]));
+            [$baseAmount, $fxAttributes] = $convert($amount);
+            $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $baseAmount, 1, null,
+                array_merge($common, $fxAttributes, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$id]));
         }
-        $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $roomAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
-            array_merge($common, ['idempotency_key' => $key.':room']));
-        $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id]);
+        [$baseAmount, $fxAttributes] = $convert($roomAmount);
+        $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
+            array_merge($common, $fxAttributes, ['idempotency_key' => $key.':room']));
+        $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id] + ($fx ? ['exchange_rate' => $fx[1]] : []));
 
         return $posting;
+    }
+
+    /**
+     * Döviz fiyatlı gecenin kuru: gecenin dövizi otel para biriminden farklıysa günün (yoksa öncesindeki son) fiyat kodu kuru (Ratecode Rate),
+     * o da yoksa folyo kuru. Kur hiç girilmemişse kayıt yazılmaz (Suite8: kur girilmeden döviz fiyatlı oda ücreti yazılmaz).
+     *
+     * @return array{0: string, 1: float}|null
+     */
+    private function nightRate(Property $property, ReservationNight $night, string $bd): ?array
+    {
+        $currency = (string) $night->currency_code;
+        if ($currency === '' || $currency === $property->base_currency) {
+            return null;
+        }
+        $rate = app(ExchangeRateService::class)->current((int) $property->id, $currency, $bd);
+        $value = (float) ($rate?->ratecode_rate ?: $rate?->posting_rate ?: 0);
+        if ($value <= 0) {
+            throw new PostingException(__('pms.fx_diff.err_no_rate', ['currency' => $currency]));
+        }
+
+        return [$currency, $value];
     }
 
     /**

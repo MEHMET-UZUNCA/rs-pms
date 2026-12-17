@@ -535,6 +535,10 @@ Müller, Anna
         'received_by' => 'Received by', 'issued_by' => 'Issued by', 'cancelled' => 'CANCELLED', 'print_folio' => 'Print folio', 'issue' => 'Invoice',
         'pending' => ':count items not invoiced · :amount', 'nothing' => 'There are no charges on this folio that are not invoiced yet.',
         'hint' => 'All charges of this window that are not invoiced yet go on the invoice; they cannot be invoiced again. The number comes from the invoice series.',
+        'print_currency' => 'Print currency',
+        'print_in' => 'Print in currency',
+        'rate_line' => 'Exchange rate: 1 :currency = :rate :base (:date)',
+        'err_no_rate' => 'No exchange rate has been entered for :currency; it cannot be printed in that currency.',
     ],
     'cash' => [
         'no_rates' => 'No exchange rates entered for today.', 
@@ -558,6 +562,9 @@ Müller, Anna
         'charges' => 'Charges posted in this shift', 'notes' => 'Notes', 'close' => 'Close shift', 'close_confirm' => 'Close the shift? Later postings open a new shift.',
         'no_open' => 'You have no open shift. A shift opens with your first posting or payment on a folio.', 'recent' => 'My recent shifts', 'recent_all' => 'Recent shifts (all cashiers)',
         'statuses' => ['open' => 'Open', 'closed' => 'Closed'], 'closed_ok' => 'Shift closed.', 'report' => 'Cashier report', 'payments' => 'Payments', 'supervisor' => 'Supervisor',
+        'blind_on' => 'Blind count: system amounts are hidden',
+        'blind_hint' => 'Count the cash and enter every cash line; the system amounts and differences appear on the report after closing.',
+        'blind_required' => 'Blind count: enter the counted amount for :code :currency.',
     ],
     'moves' => [
         'title' => 'Room Moves', 'reason' => 'Room change reason', 'reason_hint' => 'Used when the room of an in-house guest changes', 'from_room' => 'From room', 'to_room' => 'To room',
@@ -735,7 +742,6 @@ Müller, Anna
             'res_type' => 'Res. type',   // A1
             'check' => 'Check',   // A3
             'over_limit' => 'Over by',   // A4
-            'penalty' => 'Penalty',   // no-show cezası
             'ledger' => 'Ledger',
             'line' => 'Line',
             'original' => 'Original',
@@ -744,6 +750,7 @@ Müller, Anna
             'today' => 'Today',
             'invoice_no' => 'Invoice no.',
             'bill_to' => 'Bill to',
+            'penalty' => 'Penalty',   // no-show cezası
         ],
         'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],
@@ -885,6 +892,7 @@ Müller, Anna
             'default_credit_limit' => 'Default credit limit per reservation (0 = none)',
             'penalty_transaction_code' => 'Department code for cancellation / no-show penalties',
             'pos_reject_over_limit' => 'Simphony: reject the check when the credit limit is exceeded',
+            'blind_cashier_closing' => 'Blind cashier closing (system amounts are not shown)',
             'night_audit_no_show_penalty' => 'Night audit posts the no-show penalty of the cancellation policy',
         ],
     ],
@@ -1448,5 +1456,21 @@ Müller, Anna
         'err_note' => 'This adjustment reason needs a note.',
         'err_amount' => 'The adjustment amount must be above 0 and at most :max.',
         'err_has_adjustments' => 'This posting has partial adjustments; reverse them first.',
+    ],
+    'fx_diff' => [
+        'description' => 'Exchange difference :currency',
+        'posted' => 'Exchange difference posted: :amount.',
+        'err_no_rate' => 'No exchange rate has been entered for :currency; room charges priced in that currency cannot be posted.',
+    ],
+    'paid_out' => [
+        'receipt' => 'Paid-out receipt',
+        'print' => 'Print paid-out receipt',
+        'amount' => 'Amount paid out',
+        'reversed' => 'REVERSED',
+        'note' => 'The amount above was paid out in cash to the guest and charged to the folio.',
+        'received_by' => 'Received by (guest signature)',
+        'currency' => 'Currency',
+        'currency_hint' => 'Paid-outs only: the amount is in this currency, converted at today\'s cash rate',
+        'err_currency_only' => 'A foreign currency can only be used with a paid-out code.',
     ],
 ];

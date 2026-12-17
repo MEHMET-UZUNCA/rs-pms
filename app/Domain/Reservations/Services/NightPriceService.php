@@ -32,6 +32,7 @@ class NightPriceService
         }
 
         return DB::transaction(function () use ($reservation, $prices, $reasonCodeId, $userId, $guardrailReason) {
+            // nights:all — gece gece durum aşağıda denetlenir
             $nights = $reservation->nightRows()->lockForUpdate()->get()->keyBy(fn ($n) => $n->stay_date->toDateString());
             $rateCode = RateCode::query()->with('roomTransactionCode')->findOrFail($reservation->rate_code_id);
             $changes = [];

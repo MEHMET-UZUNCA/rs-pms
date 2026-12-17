@@ -377,6 +377,14 @@ Varsayılan (Suite8; otel kararı gelene kadar). Kasa → misafir folyosu → **
 - Doğrudan erken check-out: ön faturalı gece varsa ve geri alınca folyo bakiyesi sıfır değilse çıkış durur, "önce kartta çıkış tarihini
   bugüne çekin, folyoyu kapatın (alacak varsa iade), sonra çıkış yapın" der (çıkış ödeme istemeden alacağı kapatamaz).
 - Çıkışın geri alınması (Reinstate Departed Guest) iptal edilen geceleri açar; o geceler gece kapanışıyla yazılır.
+- **İptal (geri alınmış) gece sayılmaz (HATA-102):** etkin rezervasyonda kalan "cancelled" gece doluluk, müsaitlik (envanter), oda
+  ataması, raporlar, panolar, pansiyon tahmini ve ceza hesabına girmez; geri alınırken odası boşaltılır. Gece satırı okuyan her sorgu
+  `status <> 'cancelled'` koşulu (`Reservation::activeNights()`, `ReservationNight::active()`) taşır; `tests/Unit/ActiveNightsGuardTest`
+  koşulsuz yeni sorguyu yakalar (bilinçli istisna `nights:all` notuyla). Eski veride geçiş `2026_12_21_220000_hata102_released_nights_inventory`
+  odaları boşaltır ve envanteri yeniden hesaplar.
+- **Ters kayıtlı gece silinmez (HATA-101):** gece yeniden kurulurken (tarih, kişi, fiyat kodu değişikliği; iptalden geri alma) mali
+  kaydı bağlı gece silinmez, iptal edilir ve aynı tarih yeniden kullanılır (`ReservationService::dropNights`). Kısalt → uzat ve çıkışı
+  geri alma sonrası kart düzenlenebilir.
 
 ## 10. Aktarım (Suite8 Transfer)
 
@@ -420,3 +428,20 @@ işaretliyse zorunlu.
 - Neden kodları: Kod tabloları → Neden kodları, kategori **Düzeltme** (`correction`). Varsayılan (Suite8): PRICE fiyat hatası, POST
   hatalı kayıt, COMP şikâyet telafisi, GOOD jest, OTHER diğer.
 - Denetim kaydı `posting_adjusted`. Rapor: Raporlar → Kasa / Finans → **Düzeltmeler** (docs/10 FI10), gece kapanışı paketinde.
+
+## 13. Döviz folyo, fatura ve kur farkı (Suite8 folio currency / Exchange Difference)
+
+- **Döviz fiyatlı gece:** fiyat kodunun dövizi otel para biriminden farklıysa gecenin tutarı o dövizdedir. Gece kapanışı (ve ön fatura)
+  tutarı günün (yoksa öncesindeki son) **fiyat kodu kuruyla** (Ratecode Rate; boşsa folyo kuru) otel para birimine çevirir; kayıt döviz
+  tutarını ve kuru taşır, gece kullanılan kuru saklar. Kur hiç girilmemişse kapanış oda ücreti adımından önce durur (hiçbir oda ücreti
+  yazılmaz); kur girilip kapanış yeniden çalıştırılır. Pansiyon satırları da aynı kurla çevrilir.
+- **Kur farkı (kod 550):** dövizle ödeme sonrası folyonun bütün açık kayıtları aynı dövizde yazılmışsa, döviz bakiyesi sıfırlandığı hâlde
+  otel para birimi bakiyesi kalıyorsa fark tesisin kur farkı koduyla (`exchange_diff_transaction_code_id`, Rocks: 550, vergisiz)
+  otomatik yazılır (`kind = exchange_difference`, döviz tutarı 0, routing ve rebate uygulanmaz). Kod tanımlı değilse yazılmaz.
+  Varsayılan (Suite8): otomatik.
+- **Folyo dövizde:** Folyo ekranında "Dövizde bas" — tutarların yanında döviz karşılığı (aynı dövizde yazılmış kaydın kendi döviz tutarı,
+  diğerleri günün folyo kuruyla), döviz bakiyesi ve kur satırı. Varsayılan seçim rezervasyonun dövizi.
+- **Fatura dövizde:** fatura penceresinde "Basım dövizi". Tutarlar (KDV, A/R, raporlar) otel para biriminde kalır; fatura basım dövizini
+  ve **kesildiği günün folyo kurunu** saklar (`pms_invoices.print_currency_code`, `print_exchange_rate`), basımda satırların ve toplamın
+  döviz karşılığı ile "Kur: 1 EUR = … TRY (tarih)" yazılır. Kur sonradan değişse de fatura kendi kuruyla basılır; iade faturası aslının
+  dövizini ve kurunu taşır. Varsayılan (Suite8): otel para birimi; döviz fiyatlı rezervasyonda rezervasyonun dövizi önerilir.

@@ -20,9 +20,15 @@ class InvoiceController extends Controller
 {
     public function __construct(private readonly InvoiceService $invoices) {}
 
-    public function folio(Folio $folio): View
+    public function folio(Request $request, Folio $folio): View|RedirectResponse
     {
         $this->own($folio->property_id);
+        // Suite8 folio currency: ?currency=EUR → tutarların yanında günün kuruyla döviz karşılığı ve kur yazılır
+        try {
+            $print = InvoiceService::printRate((int) $folio->property_id, $request->string('currency')->toString() ?: null);
+        } catch (PostingException $e) {
+            return redirect($this->back($folio))->with('error', $e->getMessage());
+        }
         $postings = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
             ->where('p.folio_id', $folio->id)->whereNull('p.reversed_by_id')->whereNull('p.reversal_of_id')->orderBy('p.id')
             ->get(['p.id', 'p.business_date', 't.code', 'p.description', 'p.quantity', 'p.amount', 'p.foreign_currency', 'p.foreign_amount']);
@@ -35,6 +41,8 @@ class InvoiceController extends Controller
             'charges' => $postings->where('amount', '>', 0)->sum('amount'), 'payments' => -$postings->where('amount', '<', 0)->sum('amount'),
             'taxes' => $taxRows->map(fn ($t) => ['rate' => (float) $t->rate, 'base' => round((float) $t->base, 2), 'tax' => round((float) $t->tax, 2)])->all(),
             'currency' => app(Property::class)->base_currency, 'back' => $this->back($folio),
+            'printCurrency' => $print[0] ?? null, 'printRate' => $print[1] ?? null,
+            'rateDate' => app(Property::class)->current_business_date->toDateString(),
         ]);
     }
 
@@ -44,11 +52,12 @@ class InvoiceController extends Controller
         $data = $request->validate([
             'bill_to_name' => ['required', 'string', 'max:250'], 'bill_to_tax_office' => ['nullable', 'string', 'max:100'],
             'bill_to_tax_number' => ['nullable', 'string', 'max:30'], 'bill_to_address' => ['nullable', 'string', 'max:500'],
-        ], [], ['bill_to_name' => __('pms.invoice.bill_to')]);
+            'print_currency' => ['nullable', 'string', 'size:3', 'exists:pms_currencies,code'],
+        ], [], ['bill_to_name' => __('pms.invoice.bill_to'), 'print_currency' => __('pms.invoice.print_currency')]);
         try {
             $id = $this->invoices->issue($folio, ['name' => $data['bill_to_name'], 'tax_office' => $data['bill_to_tax_office'] ?? null,
                 'tax_number' => $data['bill_to_tax_number'] ?? null, 'address' => $data['bill_to_address'] ?? null,
-                'profile_id' => $this->invoices->defaultBillTo($folio)['profile_id']], $request->user()->id, $request->boolean('force'));
+                'profile_id' => $this->invoices->defaultBillTo($folio)['profile_id']], $request->user()->id, $request->boolean('force'), $data['print_currency'] ?? null);
         } catch (PostingException $e) {
             return back()->with('error', $e->getMessage());
         }

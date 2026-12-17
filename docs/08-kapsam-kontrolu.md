@@ -52,7 +52,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Tour Operator Invoice | ✅ | Cari fatura (`pms_ar_invoices`) acente bazında |
 | Voucher Management | ✅➕ | `pms_voucher_types`, `pms_vouchers`; tür tanımı, çek kesme / iptal / yazdırma, folyoda çek numarasıyla ödeme (docs/20) (🔗 RS ONE hediye çekleri) |
 | Article Posting | ✅➕ | `pms_articles` → `pms_postings`: santral MA kodu ve kat hizmetleri minibar girişi (`/housekeeping/minibar`, B4, docs/20 §7) |
-| Kur farkı | ⚠️ | Tasarlandı (`kind = exchange_difference`, kod 550), kodda yok (docs/24 §4) |
+| Kur farkı | ✅ | `kind = exchange_difference`, kod 550, dövizle kapanan folyoda otomatik (docs/20 §13) |
 | Ticketing, Transponder, Yearly Tickets | ⏭ | Kayak/aquapark bilet sistemi — otelde yok |
 
 ## 8.2 Rezervasyon

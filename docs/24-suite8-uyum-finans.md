@@ -17,7 +17,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Bilgi folyosu / proforma, ön fatura (advance bill) | ✅ | docs/22, docs/20 §9 |
 | Çıkışta bakiye: ödeme, cari hesaba aktarım (city ledger) | ✅ | Ödeme kodu `payment_kind = city_ledger` cari fatura açar |
 | Kredi limiti (rezervasyon / folyo / varsayılan, "limit yok" işareti) | ✅ | SORU-21 |
-| Folyo / fatura dövizde basma (Suite8 "folio currency") | ⚠️ | Fatura yalnız otel para biriminde (`InvoiceService` `currency_code = base_currency`) |
+| Folyo / fatura dövizde basma (Suite8 "folio currency") | ✅ | Tutarlar otel para biriminde; fatura basım dövizini ve kesildiği günün kurunu saklar, kur faturada yazılı (docs/20 §13) |
 
 ## 2. Split ve transfer
 
@@ -38,7 +38,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Paid-out kasa kapanışında | 🔧 | Nakit satırından düşer, harcama listesinde görünür (f1a1561, docs/19) |
 | İade (eksi ödeme) | ✅ | Ödeme tutarı eksi girilebilir; kasa kapanışında eksi |
 | Güvence depozitosu iadesi | ✅ | docs/19 |
-| Paid-out dövizde / paid-out makbuzu | ⚠️ küçük | Paid-out yalnız TL; makbuz basılmaz |
+| Paid-out dövizde / paid-out makbuzu | ✅ | Paid-out kodunda döviz seçilir (günün Cash Rate'i, yoksa Posting Rate; kasada o dövizin nakit satırından düşer). Makbuz: satırdaki "Paid-out makbuzu", kayıttan sonra bağlantı (Global ayarlar → Billing "Print petty cash receipt", varsayılan açık) |
 
 ## 4. Döviz
 
@@ -47,8 +47,8 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Kurlar (cash / posting), kur ücreti, kur kaynağı | ✅ | Ayarlar → Döviz kurları |
 | Dövizle ödeme (folyoda döviz tutarı ve kur saklanır) | ✅ | |
 | Döviz bozdurma, makbuz | ✅ | docs/19 |
-| Fiyat kodu dövizi, girişte kur yenileme | ✅ | `refresh_exchange_at_checkin` |
-| **Kur farkı** (kod 550, `kind = exchange_difference`) | ⚠️ | docs/08'de ✅ yazıyordu; kodda yok. Döviz fiyatlı konaklamada kur değişimi farkı yazılmıyor |
+| Fiyat kodu dövizi, girişte kur yenileme | ✅ | `refresh_exchange_at_checkin`. Döviz fiyatlı gece, gece kapanışında günün fiyat kodu kuruyla (Ratecode Rate) çevrilir, döviz tutarı ve kur kayda yazılır; kur yoksa kapanış oda ücretinden önce durur |
+| Kur farkı (kod 550, `kind = exchange_difference`) | ✅ | Dövizle ödeme folyonun döviz bakiyesini kapatıp TL farkı bırakırsa otomatik (docs/20 §13) |
 
 ## 5. Kasa kapanışı
 
@@ -58,7 +58,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Cari tahsilat, döviz bozdurma, kasa devri, güvence depozitosu kapanışta | ✅ | |
 | Paid-out | 🔧 | Yukarıda |
 | Teslim alınmamış devirle kapanmama, kilit (HATA-22, HATA-65) | ✅ | |
-| Kör sayım (sistem tutarını göstermeden sayım) | ℹ️ | Yok; sistem tutarı ekranda görünür. Otel isterse ayarla eklenir |
+| Kör sayım (sistem tutarını göstermeden sayım) | ✅ | Global ayarlar → Billing "Kör kasa kapanışı", Varsayılan (Suite8): kapalı. Açıkken kasiyer (cashiering.shifts yetkisi yoksa) sistem tutarını ve açık vardiya önizlemesini görmez, nakit satırları zorunlu; farklar kapanıştan sonra raporda |
 
 ## 6. Cari hesaplar (A/R): yaşlandırma ve ekstre
 
@@ -137,8 +137,8 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 1. ~~Split posting: kaydı tutar / yüzde / adetle bölme~~ — yapıldı.
 2. ~~Başka odaya / rezervasyona / finansal hesaba aktarma ve çoklu seçimle aktarma~~ — yapıldı.
 3. ~~Kısmi düzeltme (Adjust) ve düzeltme neden kodları, Adjustment raporu~~ — yapıldı.
-4. **Kur farkı:** döviz fiyatlı konaklamada / dövizle ödemede kur farkı kaydı (kod 550). docs/08'de ✅ yazıyordu, düzeltildi.
-5. **Folyo / fatura dövizde basma.**
+4. ~~Kur farkı: döviz fiyatlı konaklamada / dövizle ödemede kur farkı kaydı (kod 550)~~ — yapıldı.
+5. ~~Folyo / fatura dövizde basma~~ — yapıldı.
 6. ~~A/R: hesaplar arası aktarım, silme (write-off), dağıtımı geri alma, dağıtım tarihi~~ — yapıldı.
 7. ~~Raporlar: Deposit Ledger ve Invoice Journal~~ — yapıldı.
 8. ~~Fidelio aktarımı: türetilmiş fiyat kodlarının ana kod ilişkisi~~ — yapıldı.

@@ -301,6 +301,36 @@ class PostingService
         return round((float) Posting::query()->whereIn('adjustment_of_id', $ids)->whereNull('reversed_by_id')->sum('amount'), 2);
     }
 
+    /**
+     * Suite8 kur farkı (Exchange Difference): folyonun bütün açık kayıtları aynı dövizde yazılmışsa (döviz fiyatlı konaklama + dövizle ödeme)
+     * ve döviz bakiyesi sıfırlandığı hâlde otel para birimi bakiyesi kalıyorsa, fark otelin kur farkı koduyla (Ayarlar → tesis, Rocks: 550)
+     * otomatik yazılır (kind exchange_difference; döviz tutarı 0, vergisiz kod). Kod tanımlı değilse yazılmaz. Yazılan kayıt ya da null.
+     */
+    public function exchangeDifference(Folio $folio, string $currency, ?int $userId = null): ?Posting
+    {
+        $codeId = Property::query()->whereKey($folio->property_id)->value('exchange_diff_transaction_code_id');
+        $code = $codeId ? TransactionCode::query()->find($codeId) : null;
+        if (! $code || in_array($code->type, ['payment', 'deposit'], true)) {
+            return null;
+        }
+        $rows = DB::table('pms_postings')->where('folio_id', $folio->id)->whereNull('reversed_by_id')->whereNull('reversal_of_id')->where('amount', '<>', 0)
+            ->get(['amount', 'foreign_currency', 'foreign_amount']);
+        if ($rows->isEmpty() || $rows->contains(fn ($r) => $r->foreign_currency !== $currency || $r->foreign_amount === null)
+            || ! $rows->contains(fn ($r) => (float) $r->amount > 0) || ! $rows->contains(fn ($r) => (float) $r->amount < 0)) {
+            return null;
+        }
+        $foreign = round($rows->sum(fn ($r) => (float) $r->foreign_amount), 2);
+        $base = round($rows->sum(fn ($r) => (float) $r->amount), 2);
+        if (abs($foreign) >= 0.005 || abs($base) < 0.005) {
+            return null;
+        }
+
+        return $this->charge($folio, $code, -$base, 1, __('pms.fx_diff.description', ['currency' => $currency]), [
+            'kind' => 'exchange_difference', 'posted_by' => $userId, 'no_routing' => true, 'no_rebate' => true,
+            'foreign_currency' => $currency, 'foreign_amount' => 0, 'exchange_rate' => null,
+        ]);
+    }
+
     private function assertNotAdjusted(Posting $original): void
     {
         if (in_array($original->kind, ['charge', 'paid_out'], true) && abs($this->adjustedTotal($original)) >= 0.005) {

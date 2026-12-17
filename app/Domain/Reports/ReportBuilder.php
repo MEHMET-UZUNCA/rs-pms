@@ -57,7 +57,7 @@ class ReportBuilder
             ->orderBy('rm.number')->orderBy('p.display_name')
             ->get(['r.confirmation_number', 'rm.number as room', 'p.display_name as guest', 'r.nights', 'rt.code as room_type', 'r.adults', 'r.children',
                 'rc.code as rate_code', 'r.currency_code', 'r.eta', 'r.status', 'r.guest_comments', 'ag.display_name as agent', 'co.display_name as company', 'r.id']);
-        $first = DB::table('pms_reservation_nights')->whereIn('reservation_id', $rows->pluck('id'))->where('stay_date', $date)->pluck('amount', 'reservation_id');
+        $first = DB::table('pms_reservation_nights')->whereIn('reservation_id', $rows->pluck('id'))->where('stay_date', $date)->where('status', '<>', 'cancelled')->pluck('amount', 'reservation_id');
 
         return $this->result([['room', 'text'], ['guest', 'text'], ['confirmation', 'text'], ['eta', 'text'], ['nights', 'int'], ['room_type', 'text'], ['persons', 'text'],
             ['rate_code', 'text'], ['rate', 'money'], ['currency', 'text'], ['agent_company', 'text'], ['status', 'text'], ['comment', 'text']],
@@ -102,7 +102,7 @@ class ReportBuilder
                 'r.departure_date', 'rc.code as rate_code', 'r.currency_code', 'ag.display_name as agent', 'co.display_name as company'],
                 $historical ? ['n.adults', 'n.children', 'n.amount'] : ['r.adults', 'r.children']));
         $today = $historical ? $rows->pluck('amount', 'id')
-            : DB::table('pms_reservation_nights')->whereIn('reservation_id', $rows->pluck('id'))->where('stay_date', $this->property->current_business_date->toDateString())->pluck('amount', 'reservation_id');
+            : DB::table('pms_reservation_nights')->whereIn('reservation_id', $rows->pluck('id'))->where('stay_date', $this->property->current_business_date->toDateString())->where('status', '<>', 'cancelled')->pluck('amount', 'reservation_id');
         $balances = $this->balances($rows->pluck('id'));
 
         return $this->result([['room', 'text'], ['room_type', 'text'], ['guest', 'text'], ['nationality', 'text'], ['persons', 'text'], ['arrival', 'date'], ['departure', 'date'],
@@ -751,7 +751,7 @@ class ReportBuilder
     {
         $rows = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
             ->where('r.property_id', $this->property->id)->where('r.status', 'in_house')->where('n.stay_date', $this->property->current_business_date->toDateString())
-            ->groupBy('rc.code', 'rc.name', 'n.currency_code')
+            ->where('n.status', '<>', 'cancelled')->groupBy('rc.code', 'rc.name', 'n.currency_code')
             ->selectRaw('rc.code, rc.name, n.currency_code, COUNT(*) AS rooms, SUM(n.adults + n.children) AS persons, MIN(n.amount) AS mn, MAX(n.amount) AS mx, AVG(n.amount) AS av, SUM(n.amount) AS total')
             ->orderBy('rc.code')->get();
 

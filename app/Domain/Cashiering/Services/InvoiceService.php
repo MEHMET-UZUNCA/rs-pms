@@ -5,6 +5,7 @@ namespace App\Domain\Cashiering\Services;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Models\Property;
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Services\NumberSequenceService;
 use Illuminate\Support\Facades\DB;
 
@@ -59,14 +60,36 @@ class InvoiceService
             ->get(['p.id', 'p.transaction_code_id', 'p.description', 'p.stay_date', 'p.business_date', 'p.quantity', 'p.unit_price', 'p.amount', 'p.net_amount', 'p.tax_amount']);
     }
 
+    /**
+     * Suite8 "folio currency": basım dövizi ve kuru (1 döviz = kur × otel para birimi). Otel para birimi ya da boş → null. Kur, verilen
+     * günün (yoksa öncesindeki son) folyo kuru (posting rate); kur yoksa hata.
+     *
+     * @return array{0: string, 1: float}|null
+     */
+    public static function printRate(int $propertyId, ?string $currency, ?string $date = null): ?array
+    {
+        $currency = strtoupper(trim((string) $currency));
+        if ($currency === '' || $currency === Property::query()->whereKey($propertyId)->value('base_currency')) {
+            return null;
+        }
+        $rate = (float) (app(ExchangeRateService::class)->current($propertyId, $currency, $date)?->posting_rate ?? 0);
+        if ($rate <= 0) {
+            throw new PostingException(__('pms.invoice.err_no_rate', ['currency' => $currency]));
+        }
+
+        return [$currency, $rate];
+    }
+
     /** @param array{name: string, tax_office?: ?string, tax_number?: ?string, address?: ?string, profile_id?: ?int} $billTo */
-    public function issue(Folio $folio, array $billTo, ?int $userId, bool $force = false): int
+    public function issue(Folio $folio, array $billTo, ?int $userId, bool $force = false, ?string $printCurrency = null): int
     {
         if (! $force && ($reason = $this->accountReason($folio))) {
             throw new PostingException(__('pms.invoice.logo_only', ['reason' => $reason]));
         }
+        // Tutarlar otel para biriminde kalır; fatura basım dövizini ve kesildiği günün kurunu saklar (Suite8 folio currency)
+        $print = self::printRate((int) $folio->property_id, $printCurrency);
 
-        return DB::transaction(function () use ($folio, $billTo, $userId) {
+        return DB::transaction(function () use ($folio, $billTo, $userId, $print) {
             // HATA-64: aynı folyoya eşzamanlı iki fatura isteği sırayla işlenir; ikincisi kilit altında bekleyen kayıtları yeniden okur
             DB::table('pms_folios')->where('id', $folio->id)->lockForUpdate()->first();
             $lines = $this->pending($folio);
@@ -84,6 +107,7 @@ class InvoiceService
                 'business_date' => $property->current_business_date->toDateString(), 'issued_at' => now(), 'issued_by' => $userId, 'currency_code' => $property->base_currency,
                 'total_net' => round($lines->sum('net_amount'), 2), 'total_tax' => round($lines->sum('tax_amount'), 2), 'total_gross' => round($lines->sum('amount'), 2),
                 'total_paid' => round(max(0, $paid), 2), 'created_at' => now(), 'updated_at' => now(),
+                'print_currency_code' => $print[0] ?? null, 'print_exchange_rate' => $print[1] ?? null,
             ] + self::exemptionSnapshot($lines->pluck('id')->all(), $billTo['profile_id'] ?? null));
             $taxes = DB::table('pms_posting_taxes as pt')->join('pms_taxes as x', 'x.id', '=', 'pt.tax_id')->whereIn('pt.posting_id', $lines->pluck('id'))
                 ->get(['pt.posting_id', 'x.code', 'pt.rate', 'pt.base_amount', 'pt.tax_amount'])->groupBy('posting_id');
@@ -152,6 +176,7 @@ class InvoiceService
                 'issued_by' => $userId, 'currency_code' => $inv->currency_code, 'total_net' => -(float) $inv->total_net, 'total_tax' => -(float) $inv->total_tax,
                 'total_gross' => -(float) $inv->total_gross, 'total_paid' => 0, 'credit_note_for_id' => $inv->id, 'created_at' => now(), 'updated_at' => now(),
                 'tax_exemptions' => $inv->tax_exemptions, 'tax_exemption_number' => $inv->tax_exemption_number,   // HATA-81: aslının notu
+                'print_currency_code' => $inv->print_currency_code, 'print_exchange_rate' => $inv->print_exchange_rate,   // aslının dövizi ve kuruyla
             ]);
             foreach (DB::table('pms_invoice_lines')->where('invoice_id', $inv->id)->orderBy('id')->get() as $l) {
                 $breakdown = array_map(fn ($t) => ['code' => $t['code'] ?? null, 'rate' => (float) $t['rate'], 'base' => -(float) $t['base'], 'tax' => -(float) $t['tax']],

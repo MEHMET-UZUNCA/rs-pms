@@ -2,6 +2,18 @@
 
 ## Geliştirme
 
+- **HATA-102, HATA-101 — ön faturadan sonra kısaltma / uzatma (Geliştirici 1):** kısaltmada geri alınan (iptal) geceler artık satılmış
+  sayılmaz, odayı bloke etmez (müsaitlik, oda ataması, raporlar, ceza, onay mektubu, kart); geri alınırken oda boşaltılır, geçiş eski
+  veride odaları boşaltıp envanteri yeniden hesaplar. Gece satırı sorgularını denetleyen statik test. Mali kaydı bağlı gece yeniden
+  kurulurken silinmez, iptal edilir: kısalt → uzat ve çıkış geri alma sonrası kart 500 vermez (docs/20 §9). (M.U)
+- **Paid-out dövizde, paid-out makbuzu, kör kasa kapanışı (Geliştirici 1, docs/24 §3, §5):** paid-out kodunda döviz seçilir (günün
+  nakit kuruyla çevrilir, döviz tutarı ve kur saklanır, kasada o dövizin nakit satırından düşer); paid-out makbuzu basılır ("Print petty
+  cash receipt" açıkken kayıttan sonra bağlantı). Global ayarlar → Billing "Kör kasa kapanışı" (varsayılan kapalı): kasiyer sistem
+  tutarlarını görmez, nakit satırlarını girmek zorunda. (M.U)
+- **Döviz folyo / fatura basımı ve kur farkı — Suite8 folio currency / Exchange Difference (Geliştirici 1, docs/24 §1, §4):** döviz
+  fiyatlı gece, gece kapanışında günün fiyat kodu kuruyla çevrilir, döviz tutarı ve kur kayda yazılır (kur yoksa kapanış oda ücretinden
+  önce durur). Dövizle ödeme folyonun döviz bakiyesini kapatıp TL farkı bırakırsa kur farkı (kod 550, `exchange_difference`) otomatik
+  yazılır. Folyo ve fatura dövizde basılır; fatura kesildiği günün kurunu saklar ve basımda yazar (docs/20 §13). (M.U)
 - **A/R: hesaplar arası aktarım, silme (write-off), dağıtımı geri alma, dağıtım tarihi (Geliştirici 1, docs/24 §6):** işaretli
   faturaların açık tutarı başka cari hesaba aktarılır (kaynakta transfer_out, hedefte aynı vadeyle transfer_in); ayrı yetkiyle
   (`cashiering.ar_write_off`) neden kodlu silme; dağıtım geri alınıp yeniden dağıtılır. Dağıtım / geri alma iş günü tutulur, geçmiş

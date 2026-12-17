@@ -506,6 +506,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/account/{folio}/close', [QuickPostingController::class, 'closeAccount'])->middleware('permission:cashiering.post')->name('close-account');
         Route::post('/reservations/{reservation}/check-out', [BillingController::class, 'checkOut'])->middleware('permission:reservations.checkout')->name('check-out');
         Route::get('/{folio}/print', [InvoiceController::class, 'folio'])->whereNumber('folio')->name('print');
+        Route::get('/postings/{posting}/receipt', [BillingController::class, 'paidOutReceipt'])->name('receipt');   // Geliştirici 1: paid-out makbuzu
         Route::post('/{folio}/invoice', [InvoiceController::class, 'issue'])->whereNumber('folio')->middleware('permission:cashiering.post')->name('invoice');
     });
     Route::post('/invoices/{invoice}/credit', [InvoiceController::class, 'credit'])->whereNumber('invoice')->middleware('permission:cashiering.credit_bill')->name('invoices.credit');

@@ -71,7 +71,8 @@
                             @if ($canPost)<td>@if ($active)<input type="checkbox" name="posting_ids[]" value="{{ $p->id }}" form="transfer-form" aria-label="{{ __('pms.billing.transfer_pick') }}" data-transfer-pick>@endif</td>@endif
                             <td>{{ \Illuminate\Support\Carbon::parse($p->business_date)->format('d.m.Y') }}</td>
                             <td class="font-semibold">{{ $p->code }}</td>
-                            <td>{{ $p->description }} @if ($p->reversed_by_id)<span class="text-[11px]">({{ __('pms.billing.reversed') }})</span>@endif</td>
+                            <td>{{ $p->description }} @if ($p->reversed_by_id)<span class="text-[11px]">({{ __('pms.billing.reversed') }})</span>@endif
+                                @if ($p->type === 'paid_out' && ! $p->reversal_of_id)<a href="{{ route('billing.receipt', $p->id) }}" class="text-[11px] text-brand-600 hover:underline" data-paid-out-link>{{ __('pms.paid_out.receipt') }}</a>@endif</td>
                             <td class="text-right tabular-nums">{{ rtrim(rtrim(number_format((float) $p->quantity, 2, ',', ''), '0'), ',') }}</td>
                             <td class="text-right tabular-nums">{{ $money($p->amount) }}</td>
                             <td class="text-right tabular-nums text-muted">{{ (float) $p->tax_amount ? $money($p->tax_amount) : '' }}</td>
@@ -89,6 +90,9 @@
                 <span class="ml-auto">{{ __('pms.billing.balance') }}: <b class="tabular-nums">{{ $money($folio?->balance ?? 0) }}</b>@if ($closed) · {{ __('pms.billing.closed') }}@endif</span>
             </div>
 
+            @if (session('paid_out_receipt'))
+                <div class="px-3 py-2 border-t border-line"><a href="{{ route('billing.receipt', session('paid_out_receipt')) }}" class="btn" data-paid-out-receipt>{{ __('pms.paid_out.print') }}</a></div>
+            @endif
             @if ($canPost)
                 <div class="grid gap-2 px-3 py-2 border-t border-line bg-surface lg:grid-cols-2">
                     @php $postLimit = (float) \App\Support\GlobalSettings::value($currentProperty->id, 'billing', 'posting_warning_limit'); @endphp
@@ -101,6 +105,13 @@
                         <datalist id="manual-codes">@foreach ($manualCodes as $c)<option value="{{ $c->code }}">{{ $c->name }}</option>@endforeach</datalist>
                         <label class="w-28"><span class="field-label">{{ __('pms.billing.unit_price') }}</span><input name="amount" value="{{ old('amount') }}" inputmode="decimal" class="input" required></label>
                         <label class="w-16"><span class="field-label">{{ __('pms.billing.qty') }}</span><input name="quantity" value="{{ old('quantity', 1) }}" inputmode="decimal" class="input"></label>
+                        @if ($currencies->contains(fn ($c) => $c !== $baseCurrency))
+                            {{-- Suite8: paid-out dövizde verilebilir (günün nakit kuruyla); diğer kodlar yalnız otel para biriminde --}}
+                            <label class="w-20"><span class="field-label">{{ __('pms.paid_out.currency') }}</span>
+                                <select name="currency_code" class="input @error('currency_code') input-error @enderror" title="{{ __('pms.paid_out.currency_hint') }}" data-paid-out-currency>
+                                    <option value="">{{ $baseCurrency }}</option>@foreach ($currencies as $cur)@if ($cur !== $baseCurrency)<option value="{{ $cur }}" @selected(old('currency_code') === $cur)>{{ $cur }}</option>@endif @endforeach
+                                </select></label>
+                        @endif
                         <label class="flex-1 min-w-32"><span class="field-label">{{ __('pms.billing.supplement') }}</span><input name="description" value="{{ old('description') }}" class="input" maxlength="100"></label>
                         <button class="btn btn-primary">{{ __('pms.billing.post_button') }}</button>
                         @include('cashiering._credit-override')
@@ -210,6 +221,15 @@
             @endif
             @if ($folio)
                 <a href="{{ route('billing.print', $folio) }}" class="btn btn-side mt-3" data-hotkey="alt+f">{{ __('pms.invoice.print_folio') }} <span class="kbd ml-auto">Alt+F</span></a>
+                @if ($currencies->contains(fn ($c) => $c !== $baseCurrency))
+                    {{-- Suite8 folio currency: folyo dövizde (günün kuruyla) basılabilir; varsayılan rezervasyonun dövizi --}}
+                    <form method="GET" action="{{ route('billing.print', $folio) }}" class="flex gap-1" data-folio-currency>
+                        <select name="currency" class="input flex-1" aria-label="{{ __('pms.invoice.print_currency') }}" title="{{ __('pms.invoice.print_currency') }}">
+                            <option value="">{{ $baseCurrency }}</option>@foreach ($currencies as $cur)@if ($cur !== $baseCurrency)<option value="{{ $cur }}" @selected($reservation?->currency_code === $cur)>{{ $cur }}</option>@endif @endforeach
+                        </select>
+                        <button class="btn">{{ __('pms.invoice.print_in') }}</button>
+                    </form>
+                @endif
                 @if ($canPost)
                     <button type="button" class="btn btn-side" data-modal-open="invoice-dialog" data-hotkey="alt+i">{{ __('pms.invoice.issue') }} <span class="kbd ml-auto">Alt+I</span></button>
                 @endif
@@ -232,6 +252,12 @@
             <label><span class="field-label">{{ __('pms.prof.tax_office') }}</span><input name="bill_to_tax_office" value="{{ $billTo['tax_office'] }}" maxlength="100" class="input"></label>
             <label><span class="field-label">{{ __('pms.prof.tax_number') }}</span><input name="bill_to_tax_number" value="{{ $billTo['tax_number'] }}" maxlength="30" class="input"></label>
             <label class="col-span-2"><span class="field-label">{{ __('pms.prof.address') }}</span><input name="bill_to_address" value="{{ $billTo['address'] }}" maxlength="500" class="input"></label>
+            @if ($currencies->contains(fn ($c) => $c !== $baseCurrency))
+                <label class="col-span-2"><span class="field-label">{{ __('pms.invoice.print_currency') }}</span>
+                    <select name="print_currency" class="input" data-invoice-currency>
+                        <option value="">{{ $baseCurrency }}</option>@foreach ($currencies as $cur)@if ($cur !== $baseCurrency)<option value="{{ $cur }}" @selected($reservation?->currency_code === $cur)>{{ $cur }}</option>@endif @endforeach
+                    </select></label>
+            @endif
             <p class="col-span-2 text-[12px] text-muted">{{ __('pms.invoice.hint') }}</p>
             @if ($accountReason)
                 <div class="col-span-2 flash flash-error !m-0" role="alert">{{ __('pms.invoice.logo_only', ['reason' => $accountReason]) }}</div>
