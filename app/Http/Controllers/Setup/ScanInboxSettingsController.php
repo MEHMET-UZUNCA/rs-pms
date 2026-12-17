@@ -26,8 +26,9 @@ class ScanInboxSettingsController extends Controller
     {
         $p = app(Property::class)->id;
         $data = $request->validate(['inbox_path' => ['nullable', 'string', 'max:500', function ($attribute, $value, $fail) use ($service) {
-            if (in_array($service->checkPath((string) $value), ['unc', 'not_absolute'], true)) {
-                $fail(__('pms.scan.errors.unc'));
+            // göreli yol "/ ile başlamalı", ağ yolu UNC iletisini alır (test düğmesindeki gibi)
+            if (in_array($error = $service->checkPath((string) $value), ['unc', 'not_absolute'], true)) {
+                $fail(__('pms.scan.errors.'.$error));
             }
         }]], [], ['inbox_path' => __('pms.scan.inbox_path')]);
         $path = trim((string) ($data['inbox_path'] ?? '')) ?: null;

@@ -38,7 +38,8 @@ sudo mkdir -p /mnt/scan-inbox && sudo mount -a && ls /mnt/scan-inbox
 ## 23.2 Ayarlar → Tarama klasörü (`setup.options`)
 
 - **Tarama klasörü yolu** (`scan.inbox_path`): sunucuda bağlı klasör, ör. `/mnt/scan-inbox`. `\\sunucu\paylasim` gibi bir UNC yolu ya da
-  göreli yol kabul edilmez: "sunucuda bağlı (mount) klasör yolu girin".
+  göreli yol kabul edilmez: "sunucuda bağlı (mount) klasör yolu girin" (UNC'de "ağ yolu kullanılamaz", göreli yolda "/ ile başlamalı";
+  kayıtta ve test düğmesinde aynı ileti).
 - **Bağlantıyı test et**: klasör var mı, okunuyor mu, `_rejected` klasörüne yazılabiliyor mu. Kaydedilmemiş yol da denenebilir.
 - **Tarama klasörünü her dakika al**: `pms:scan-inbox` bu tesisi tarar.
 - **Otomatik eşleştir**: Varsayılan KAPALI (otel kararı). Açıkken yalnız MRZ kontrol haneleri tutan, skoru ≥ 95 ve tek adaylı tarama
@@ -49,6 +50,8 @@ sudo mkdir -p /mnt/scan-inbox && sudo mount -a && ls /mnt/scan-inbox
 
 1. Klasör denetlenir. Erişilemezse komut başarısız döner; durum **değişince** log (`storage/logs`) ve denetim kaydı yazılır
    (`scan_inbox_down` / `scan_inbox_up`, her dakika değil).
+   Yol hiç tanımlanmamışsa (boş) özellik yapılandırılmamış sayılır: test düğmesi "yol girilmemiş" der, sağlık durumu ve
+   `scan_inbox_down` yazılmaz.
 2. Son 30 saniyede değişmemiş dosyalar alınır (tarayıcı yazmayı bitirmiş). Gizli dosyalar ve `_rejected` atlanır.
 3. Tür içerikten belirlenir (PDF, JPG, PNG), en çok 10 MB. sha256 aynı olan dosya ikinci kez alınmaz.
 4. Uygun dosya `storage/app/private/scans/<tesis>/<yıl>/<ay>/<uuid>` altına kopyalanır, özet doğrulanır, klasörden kalkar.

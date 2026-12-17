@@ -68,6 +68,9 @@ class ScanInboxService
      */
     public function updateHealth(int $propertyId, ?string $error, ?int $userId = null): ?string
     {
+        if ($error === 'empty') {   // yol tanımlanmamış: yapılandırılmamış özellik "erişilemiyor" sayılmaz (sağlık / denetim kaydı yok)
+            return $error;
+        }
         $old = ScanInboxSettings::health($propertyId);
         $ok = $error === null;
         $changed = $old['ok'] !== $ok || ($old['error'] ?? null) !== $error;

@@ -12,6 +12,22 @@ if [ "$(id -u)" -eq 0 ]; then
     exit 1
 fi
 
+# Güvenlik (tester bulgusu): canlıda APP_DEBUG=true ise hata ekranları ve API cevapları iç ayrıntı gösterebilir
+debug_check() {
+    local state
+    state=$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo config("app.env"), "|", config("app.debug") ? "1" : "0";' 2>/dev/null || echo "?|?")
+    if [ "$state" = "production|1" ]; then
+        echo "" >&2
+        echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
+        echo "!!  UYARI: APP_ENV=production iken APP_DEBUG=true.                     !!" >&2
+        echo "!!  Hata ekranları iç ayrıntı (dosya yolu, sorgu) gösterebilir.         !!" >&2
+        echo "!!  .env'de APP_DEBUG=false yapın, sonra: php artisan optimize          !!" >&2
+        echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
+        echo "" >&2
+    fi
+}
+debug_check
+
 echo "== Yedek"
 php artisan pms:backup || echo "UYARI: yedek alınamadı (BACKUP_PATH ve mysqldump'ı kontrol edin); devam ediliyor."
 
@@ -52,3 +68,4 @@ pkill -u "$(id -u)" -f "queue:work" || true
 
 php artisan up
 echo "== Tamam: $(git log --oneline -1)"
+debug_check

@@ -120,6 +120,11 @@ class ScanInboxTest extends DomainTestCase
         $admin = $this->user('ADMIN', 'admin');
         $this->actingAs($admin)->get('/settings/scan-inbox')->assertOk()->assertSee('data-scan-settings', false)->assertDontSee('data-scan-path-error', false);
         $this->post('/settings/scan-inbox', ['inbox_path' => '\\\\sunucu\\paylasim', 'enabled' => 1])->assertSessionHasErrors(['inbox_path' => __('pms.scan.errors.unc')]);
+        // Tester low'u: göreli yol "/ ile başlamalı" iletisini alır; yol tanımlanmamışken test "down" denetimi yazmaz
+        $this->post('/settings/scan-inbox', ['inbox_path' => 'scan/inbox', 'enabled' => 1])->assertSessionHasErrors(['inbox_path' => __('pms.scan.errors.not_absolute')]);
+        $this->post('/settings/scan-inbox/test', ['inbox_path' => ''])->assertSessionHas('error', __('pms.scan.test_failed', ['error' => __('pms.scan.errors.empty')]));
+        $this->assertSame(0, DB::table('pms_audit_logs')->where('action', 'scan_inbox_down')->count());
+        $this->assertNull(ScanInboxSettings::pathError($this->property));
         $this->post('/settings/scan-inbox/test', ['inbox_path' => $this->dir.'/yok'])->assertSessionHas('error', __('pms.scan.test_failed', ['error' => __('pms.scan.errors.missing')]));
         $this->post('/settings/scan-inbox/test', ['inbox_path' => $this->dir])->assertSessionHas('status', __('pms.scan.test_ok'));
         $this->assertDirectoryExists($this->dir.'/_rejected');

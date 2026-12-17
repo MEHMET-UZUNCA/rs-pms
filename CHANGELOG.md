@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Tester low'ları (Geliştirici 1):** tarama ayarında göreli yol "/ ile başlamalı" iletisini alır (UNC iletisi değil); yol tanımlı
+  değilken test / komut `scan_inbox_down` yazmaz (docs/23). Web API'de zaten iptal edilmiş rezervasyon yeniden iptal edilince
+  `409 already_cancelled`, ceza tekrar yazılmaz (eşzamanlı istekte de; docs/11). Güvenlik: `/api/*` altında APP_DEBUG açıkken bile
+  iz / dosya yolu dönmez, beklenmeyen hata `500 server_error`; `scripts/guncelle.sh` canlıda `APP_DEBUG=true` görürse büyük UYARI
+  basar; docs/15 kontrol listesi. (M.U)
 - **SORU-19 / 3b promosyonlar (Geliştirici 1, varsayılan Suite8):** Ayarlar → Promosyonlar; yüzde / gece başına tutar / son N gece
   ücretsiz, konaklama ve satış aralığı, en az gece, kullanım sınırı, geçerli fiyat kodları. Rezervasyon kartında seçilir; yalnız fiyat
   kodundan gelen geceler indirilir (pansiyon payının altına inmez), gece başına indirim kaydı tutulur, kullanım sayılır (docs/22). (M.U)
