@@ -341,3 +341,26 @@ Varsayılan (Suite8): otelin ayrı kararı yoksa aşağıdaki dört tip açılı
   göre tip bağlanır, ödeyenlerine dokunulmaz. Kurulum verisinde `ModuleDefaultsSeeder` aynı varsayılanları ekler.
 - Kasa: pencere sekmelerinde ve "pencereye aktar" listesinde tip adı görünür. Rezervasyon kartı → Yönlendirme: hedef pencere tip adıyla
   seçilir (ör. "2. pencere · Şirket"); fatura talimatları (ör. HB = 130, 110, 100) bu pencerelere yönlendirilir.
+
+## 9. Ön fatura (Suite8 Advance Bill) — SORU-19 / 4
+
+Varsayılan (Suite8; otel kararı gelene kadar). Kasa → misafir folyosu → **Ön fatura (Advance Bill)** (içerideki misafir; izin
+`cashiering.billing` + `cashiering.post`). `AdvanceBillService`.
+
+- Bugünden çıkışa kadar yazılmamış bütün gecelerin oda + pansiyon ücreti **şimdi** yazılır. Hesap gece kapanışıyla aynıdır
+  (`NightAuditService::postNight`: yönlendirme, Multiboard pansiyonu, HATA-93 oranlaması, promosyonlu gece fiyatı). Kayıtların kaynağı
+  `advance_bill`, iş günü bugündür (gelir bugünün raporuna girer), `stay_date` gecenin tarihidir. Gece "posted" olur; gece kapanışı onu
+  bir daha yazmaz. Ücretsiz / house use geceler ön faturaya girmez (gece kapanışı işler). Denetim `advance_bill` (gece sayısı, tutar,
+  tarih aralığı).
+- Fatura kasa ekranından her zamanki gibi kesilir (ön fatura = bu kayıtların faturası). Proforma (bilgi faturası, docs/22) ayrıdır: mali
+  belge değildir, kayıt yazmaz.
+- **Erken çıkış** (kartta çıkış tarihi öne çekilir): kalınmayacak gecelerin ön fatura kayıtları geri alınır.
+  - Faturalanmamış kayıt ters kayıtla çevrilir (bağlı indirim de, docs/20 §5); aktarılmışsa hedef folyodaki kopyası çevrilir.
+  - Faturalanmış kayıt değiştirilemez: aynı departman koduyla eksi **düzeltme** satırı (`kind = adjustment`, kaynak `advance_bill`) yazılır;
+    kesilmiş fatura değişmez, düzeltme sonraki faturada / iade faturasında (Credit Bill) görünür.
+  - Folyoda oluşan alacak kasadan iade edilir. Denetim `advance_bill_released` (gece, çevrilen, düzeltilen tutar).
+  - Mali kayıtlar değişmez ve geceye bağlı kalır: gece silinmez, **iptal** edilir; aynı tarih yeniden konaklamaya girerse (uzatma) o
+    satır yeniden kullanılır ve gece kapanışı ya da yeni ön fatura onu yazar.
+- Doğrudan erken check-out: ön faturalı gece varsa ve geri alınca folyo bakiyesi sıfır değilse çıkış durur, "önce kartta çıkış tarihini
+  bugüne çekin, folyoyu kapatın (alacak varsa iade), sonra çıkış yapın" der (çıkış ödeme istemeden alacağı kapatamaz).
+- Çıkışın geri alınması (Reinstate Departed Guest) iptal edilen geceleri açar; o geceler gece kapanışıyla yazılır.

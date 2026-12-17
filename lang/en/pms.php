@@ -1297,4 +1297,15 @@ Müller, Anna
         'err_min_nights' => 'Promotion :code requires a stay of at least :n nights.',
         'err_used_up' => 'Promotion :code has reached its usage limit.',
     ],
+    'adv' => [
+        'button' => 'Advance bill',
+        'hint' => 'Posts room and board for every night not yet posted, from today to departure; issue the bill from this screen. On early departure the nights not stayed are taken back.',
+        'confirm' => 'Post the charges for all remaining nights now?',
+        'posted' => 'Charges posted for :n nights (:amount). You can issue the advance bill from this screen.',
+        'err_status' => 'An advance bill is only possible for an in-house guest.',
+        'err_none' => 'No nights to bill in advance (the remaining nights are posted or complimentary).',
+        'release_note' => 'Early departure: night of :date taken back from the advance bill',
+        'correction' => 'Correction: :text',
+        'err_checkout_balance' => 'Early departure: taking back :n advance-billed nights changes the folio balance. First move the departure date to today on the card, settle the folio (refund any credit), then check out.',
+    ],
 ];

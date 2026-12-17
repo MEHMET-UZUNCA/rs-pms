@@ -601,6 +601,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::delete('/{id}', [\App\Http\Controllers\Setup\DayTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
         Route::post('/calendar', [\App\Http\Controllers\Setup\DayTypeController::class, 'calendar'])->name('calendar');
     });
+    Route::middleware(['permission:cashiering.billing', 'permission:cashiering.post'])->post('/folios/reservations/{reservation}/advance-bill', [\App\Http\Controllers\Cashiering\AdvanceBillController::class, 'store'])->whereNumber('reservation')->name('billing.advance-bill');
     Route::middleware('permission:setup.rates')->prefix('settings/promotions')->name('setup.promotions.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Setup\PromotionController::class, 'index'])->name('index');
         Route::post('/', [\App\Http\Controllers\Setup\PromotionController::class, 'save'])->name('store');

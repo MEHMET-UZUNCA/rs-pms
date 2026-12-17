@@ -142,6 +142,11 @@
                     </select>
                 </form>
             @endif
+            @if ($reservation && $reservation->status === 'in_house' && Gate::allows('permission', 'cashiering.post'))
+                {{-- SORU-19 / 4 Advance Bill: kalan gecelerin oda + pansiyon ücreti şimdi yazılır --}}
+                <form method="POST" action="{{ route('billing.advance-bill', $reservation) }}" data-confirm="{{ __('pms.adv.confirm') }}" class="mt-3" data-advance-bill>
+                    @csrf<button class="btn btn-side w-full" title="{{ __('pms.adv.hint') }}">{{ __('pms.adv.button') }}</button></form>
+            @endif
             @if ($reservation && $reservation->status === 'in_house' && Gate::allows('permission', 'reservations.checkout'))
                 @php
                     $openBalance = (float) $reservation->folios()->where('status', 'open')->sum('balance');

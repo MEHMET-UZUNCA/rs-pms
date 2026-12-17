@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **SORU-19 / 4 ön fatura — Advance Bill (Geliştirici 1, varsayılan Suite8):** kasada içerideki misafirin kalan gecelerinin oda +
+  pansiyon ücreti şimdi yazılır (gece kapanışıyla aynı hesap, kaynak `advance_bill`); gece kapanışı bu geceleri tekrar yazmaz. Erken
+  çıkışta kalınmayan gecelerin kaydı ters kayıtla çevrilir, faturalanmışsa eksi düzeltme satırı yazılır; gece iptal edilir, uzatmada
+  yeniden kullanılır (docs/20 §9). Ayrıca docs/23'te MRZ eğitim verisinin tam indirme adresleri. (M.U)
 - **HATA-97 / 98 / 99 tarama kutusu (Geliştirici 1):** tesseract ve ImageMagick tek iş parçacığıyla (`OMP_THREAD_LIMIT=1`; yük altında
   60 sn zaman aşımı yerine ~0,3 sn). MRZ ad satırı kısa okunsa da bulunur (yalnız üst sınır, `<` ile tamamlanır), dolgudaki çöp harfler
   atılır; MRZ eğitim verisi docs/23'te "gerekli", ayarlar sayfası yalnız `eng` varsa uyarır. Öneri skoru: belge no soyad ya da doğumla

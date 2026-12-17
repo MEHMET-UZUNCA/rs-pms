@@ -1297,4 +1297,15 @@ Kaya, Ayşe
         'err_min_nights' => ':code promosyonu en az :n gecelik konaklamada geçerli.',
         'err_used_up' => ':code promosyonunun kullanım sınırı doldu.',
     ],
+    'adv' => [
+        'button' => 'Ön fatura (Advance Bill)',
+        'hint' => 'Bugünden çıkışa kadar yazılmamış gecelerin oda ve pansiyon ücreti şimdi yazılır; fatura bu ekrandan kesilir. Erken çıkışta kalınmayan geceler geri alınır.',
+        'confirm' => 'Kalan bütün gecelerin ücreti şimdi yazılsın mı?',
+        'posted' => ':n gecenin ücreti yazıldı (:amount). Ön faturayı bu ekrandan kesebilirsiniz.',
+        'err_status' => 'Ön fatura yalnız içerideki misafire yapılır.',
+        'err_none' => 'Ön faturalanacak gece yok (kalan geceler yazılmış ya da ücretsiz).',
+        'release_note' => 'Erken çıkış: :date gecesi ön faturadan geri alındı',
+        'correction' => 'Düzeltme: :text',
+        'err_checkout_balance' => 'Erken çıkış: :n ön faturalı gece geri alınınca folyo bakiyesi değişiyor. Önce kartta çıkış tarihini bugüne çekin, folyoyu kapatın (alacak varsa iade edin), sonra çıkış yapın.',
+    ],
 ];

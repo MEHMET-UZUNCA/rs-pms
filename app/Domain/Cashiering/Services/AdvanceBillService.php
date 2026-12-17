@@ -1,0 +1,141 @@
+<?php
+
+namespace App\Domain\Cashiering\Services;
+
+use App\Domain\Cashiering\Models\Posting;
+use App\Domain\Core\Models\Property;
+use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Models\ReservationNight;
+use App\Support\Audit\Audit;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * SORU-19 / 4 — Advance Bill (Suite8; otel kararı gelene kadar Suite8 varsayılanı):
+ *  - İçerideki misafirin bugünden çıkışa kadar yazılmamış bütün gecelerinin oda + pansiyon ücreti şimdi yazılır (gece kapanışıyla aynı
+ *    hesap: yönlendirme, Multiboard, HATA-93). Kayıtların kaynağı `advance_bill`, iş günü bugündür; gece "posted" olur, gece kapanışı o
+ *    geceyi bir daha yazmaz. Fatura kasa ekranından her zamanki gibi kesilir (ön fatura).
+ *  - Ücretsiz / house use geceler ön faturaya girmez (gece kapanışı işler).
+ *  - Erken çıkış (çıkış tarihi öne çekilir ya da erken check-out): kalmayacağı gecelerin ön fatura kayıtları geri alınır. Faturalanmamış
+ *    kayıt ters kayıtla çevrilir (bağlı indirim de); faturalanmışsa aynı departman koduyla eksi "düzeltme" satırı yazılır (fatura
+ *    değişmez; yeni faturada / iade faturasında görünür). Gece iptal edilir (kayıtlar ona bağlı kalır).
+ *    Folyoda oluşan alacak kasadan iade edilir.
+ */
+class AdvanceBillService
+{
+    public const SOURCE = 'advance_bill';
+
+    public function __construct(private readonly PostingService $postings) {}
+
+    /** @return array{nights: int, amount: float} */
+    public function post(Reservation $reservation, ?int $userId = null): array
+    {
+        return DB::transaction(function () use ($reservation, $userId) {
+            $reservation = Reservation::query()->lockForUpdate()->findOrFail($reservation->id);
+            if ($reservation->status !== 'in_house') {
+                throw new ReservationException(__('pms.adv.err_status'));
+            }
+            $property = Property::query()->findOrFail($reservation->property_id);
+            $bd = $property->current_business_date->toDateString();
+            $nights = $reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', $bd)
+                ->where('is_complimentary', false)->where('is_house_use', false)->orderBy('stay_date')->with('reservation')->get();
+            if ($nights->isEmpty()) {
+                throw new ReservationException(__('pms.adv.err_none'));
+            }
+            $audit = app(NightAuditService::class);
+            $total = 0.0;
+            foreach ($nights as $night) {
+                // Aynı gece daha önce ön faturalanıp geri alındıysa yeni anahtar (geri alınan kayıt yeniden kullanılmaz)
+                $round = Posting::query()->where('idempotency_key', 'like', "advance:{$night->id}:%:room")->count() + 1;
+                $audit->postNight($property, $night, $userId, self::SOURCE, "advance:{$night->id}:{$round}");
+                $total += (float) $night->amount;
+            }
+            $summary = ['nights' => $nights->count(), 'amount' => round($total, 2)];
+            Audit::record('reservation', $reservation->id, 'advance_bill', null, $summary + ['from' => $bd,
+                'to' => $nights->last()->stay_date->toDateString()], null, $reservation->property_id);
+
+            return $summary;
+        });
+    }
+
+    /** Ön faturalı ama henüz gece kapanışından geçmemiş gece var mı (kartta / kasada bilgi). */
+    public function advancedNights(Reservation $reservation, string $from): int
+    {
+        return $reservation->nightRows()->where('status', 'posted')->where('stay_date', '>=', $from)
+            ->whereExists(fn ($q) => $q->from('pms_postings as p')->whereColumn('p.reservation_night_id', 'pms_reservation_nights.id')->where('p.source', self::SOURCE))
+            ->count();
+    }
+
+    /**
+     * Erken çıkış: $from (dahil) ve sonrasındaki ön faturalı gecelerin kayıtları geri alınır.
+     *
+     * @return array{nights: int, reversed: float, corrected: float}
+     */
+    public function release(Reservation $reservation, string $from, ?int $userId = null): array
+    {
+        $out = ['nights' => 0, 'reversed' => 0.0, 'corrected' => 0.0];
+        $nights = ReservationNight::query()->where('reservation_id', $reservation->id)->where('status', 'posted')->where('stay_date', '>=', $from)
+            ->whereExists(fn ($q) => $q->from('pms_postings as p')->whereColumn('p.reservation_night_id', 'pms_reservation_nights.id')->where('p.source', self::SOURCE))
+            ->orderBy('stay_date')->get();
+        if ($nights->isEmpty()) {
+            return $out;
+        }
+
+        return DB::transaction(function () use ($reservation, $nights, $userId, $out) {
+            $rebates = app(RebateService::class);
+            foreach ($nights as $night) {
+                $date = $night->stay_date->toDateString();
+                $note = __('pms.adv.release_note', ['date' => $night->stay_date->format('d.m.Y')]);
+                $charges = Posting::query()->where('reservation_night_id', $night->id)->where('source', self::SOURCE)->whereNull('reversal_of_id')
+                    ->where('kind', 'charge')->orderBy('id')->get();
+                foreach ($charges as $charge) {
+                    $live = $this->live($charge);
+                    if (! $live) {
+                        continue;   // elle çevrilmiş
+                    }
+                    if (! $live->invoice_id) {
+                        $this->postings->reverse($live, null, $note, $userId);   // bağlı indirim de çevrilir
+                        $out['reversed'] += (float) $live->amount;
+
+                        continue;
+                    }
+                    $discount = $rebates->discountOf($live);
+                    foreach (array_filter([$live, $discount]) as $p) {
+                        if (! $p->invoice_id && $p !== $live) {
+                            $this->postings->reverse($p, null, $note, $userId);
+                            $out['reversed'] += (float) $p->amount;
+
+                            continue;
+                        }
+                        $this->postings->charge($p->folio, $p->transactionCode, -(float) $p->amount, 1, __('pms.adv.correction', ['text' => $p->description]), [
+                            'kind' => 'adjustment', 'source' => self::SOURCE, 'stay_date' => $date, 'note' => $note, 'posted_by' => $userId,
+                            'market_segment_id' => $p->market_segment_id, 'no_routing' => true, 'no_rebate' => true,
+                        ]);
+                        $out['corrected'] -= (float) $p->amount;
+                    }
+                }
+                // Mali kayıtlar değişmez ve geceye bağlı kalır: gece silinmez, iptal edilir. Aynı tarih yeniden konaklamaya girerse
+                // ReservationService::buildNights bu satırı yeniden kullanır.
+                $night->update(['status' => 'cancelled', 'posted_posting_id' => null]);
+                $out['nights']++;
+            }
+            $out['reversed'] = round($out['reversed'], 2);
+            $out['corrected'] = round(-$out['corrected'], 2);
+            Audit::record('reservation', $reservation->id, 'advance_bill_released', null, $out + ['from' => $nights->first()->stay_date->toDateString()],
+                null, $reservation->property_id);
+
+            return $out;
+        });
+    }
+
+    /** Kaydın bugünkü hali: aktarıldıysa hedefteki kopyası; gerçekten çevrildiyse null. */
+    private function live(Posting $p): ?Posting
+    {
+        for ($n = 0; $p && $p->reversed_by_id && $n < 50; $n++) {
+            $p = Posting::query()->where('transfer_from_id', $p->id)->first();
+        }
+
+        return $p && ! $p->reversed_by_id ? $p : null;
+    }
+}
