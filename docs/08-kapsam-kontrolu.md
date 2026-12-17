@@ -90,7 +90,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Luggage, Luggage Labels | ✅ | `pms_luggage` — ekran: Front Desk → Luggage (`/bagaj`) |
 | Vouchers | ➕ | `pms_vouchers` |
 | Virtual Numbers | ➕ | `pms_virtual_numbers`, `pms_virtual_number_assignments` |
-| Registration Card | ✅ | `pms_document_templates.type = registration_card` |
+| Registration Card | ✅ | `pms_document_templates.type = registration_card`; kart → Kayıt kartı, Ön büro → Kayıt Kartları (günün gelişleri), Ayarlar → Belge Şablonları (EKSIK-68) |
 | Scan Passport & ID Card | ✅ | `pms_profile_identities.file_path` |
 | Correspondence, Confirmation letters | ✅ | `pms_documents` |
 | History & Future, User Log | ✅ | Sorgular + `pms_audit_logs` |

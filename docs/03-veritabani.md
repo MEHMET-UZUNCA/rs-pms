@@ -1106,6 +1106,8 @@ pms_documents:             id, property_id, documentable_type, documentable_id, 
                            type, number null, file_path, sent_to null, channel (print/email/sms),
                            created_by, created_at                                             ‹F: Document History, Correspondence›
 ```
+Kayıt kartı (EKSIK-68): `registration_card` şablonunun gövdesi Blade değil **düz metin + {alan}** yer tutucularıdır (HTML işlenmez,
+kaçışlanır). Her basım `pms_documents` satırı yazar (documentable_type = reservation, channel = print, template_id boş). Ayrıntı docs/eksikler.md.
 
 ### N2. Acente komisyonları (Travel Agent Processing)
 ```

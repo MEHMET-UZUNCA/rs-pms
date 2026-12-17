@@ -554,6 +554,17 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{id}/rules', [\App\Http\Controllers\Setup\RebateCodeController::class, 'addRule'])->whereNumber('id')->name('rules.store');
         Route::delete('/{id}/rules/{rule}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'deleteRule'])->whereNumber(['id', 'rule'])->name('rules.destroy');
     });
+    // EKSIK-68: kayıt kartı (tek rezervasyon / günün gelişleri) ve belge şablonları
+    Route::middleware('permission:reservations.view')->group(function () {
+        Route::get('/reservations/{reservation}/registration-card', [\App\Http\Controllers\Reservations\RegistrationCardController::class, 'show'])->whereNumber('reservation')->name('reservations.registration-card');
+        Route::get('/registration-cards', [\App\Http\Controllers\Reservations\RegistrationCardController::class, 'batch'])->name('registration-cards.batch');
+    });
+    Route::middleware('permission:setup.document_templates')->prefix('settings/document-templates')->name('setup.document-templates.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
     Route::middleware('permission:reservations.edit')->group(function () {
         Route::post('/reservations/{reservation}/rebates', [\App\Http\Controllers\Reservations\RebateController::class, 'store'])->whereNumber('reservation')->name('reservations.rebates.store');
         Route::delete('/reservations/{reservation}/rebates/{link}', [\App\Http\Controllers\Reservations\RebateController::class, 'destroy'])->whereNumber(['reservation', 'link'])->name('reservations.rebates.destroy');

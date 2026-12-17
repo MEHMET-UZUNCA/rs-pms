@@ -8,6 +8,11 @@
   - EKSIK-75: Simphony dinleyicisinde `--max-memory` en az başlangıç belleği + 16 MB olur (uyarıyla); yeniden başlama döngüsü kalktı.
   - Simphony'den geçersiz iş günü tarihi gelince SQL hatası yerine "Invalid date" reddi döner.
   - Tarayıcı kısayol testi yeni rezervasyon adresini (`/reservations/{id}`) arar. (M.U)
+- **EKSIK-68 kayıt kartı (Suite8 Registration Card, Geliştirici 1):**
+  - Rezervasyon kartında "Kayıt kartı" düğmesi; Ön büro → Kayıt Kartları ile günün gelişlerinin toplu basımı (her kart ayrı sayfa).
+  - Kart: konaklama ve misafir bilgileri, kimlik belgesi (numara yalnız son 4 hane), beraberindekiler, imza yerleri.
+  - Alt metin Ayarlar → Belge Şablonları'ndan (dil başına varsayılan, düz metin + {alan} yer tutucuları); şablon yoksa yerleşik metin.
+  - Basımlar belge geçmişine yazılır. Yetki `setup.document_templates`. Şema değişmedi (docs/eksikler.md). (M.U)
 - **Parti 5 — finans (Geliştirici 1):**
   - **İndirim kodları (Suite8 Rebate):**
     - Ayarlar → İndirim Kodları: kod ve kurallar. Kapsam harcama kodu ya da kod grubu; tür yüzde, kayıt başı tutar ya da ücretsiz adet;

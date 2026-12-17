@@ -41,6 +41,7 @@ class ModuleDefaultsSeeder extends Seeder
         // Hediye çeki: tür tanımı muhasebe, çek kesme / iptal ön büro amirleri ve muhasebe (kullanım folyoda normal ödeme yetkisiyle)
         $this->permission('setup.voucher', 'Hediye çeki türleri', 'setup', ['SUP', 'IT1', 'ACC']);
         $this->permission('setup.rebate', 'İndirim kodları (rebate)', 'setup', ['SUP', 'IT1', 'ACC', 'FOM']);
+        $this->permission('setup.document_templates', 'Belge şablonları (kayıt kartı)', 'setup', ['SUP', 'IT1', 'FOM']);
         $this->permission('cashiering.voucher', 'Hediye çeki kesme / iptal', 'cashiering', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC']);
     }
 
