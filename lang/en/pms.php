@@ -203,7 +203,7 @@ return [
         'step' => ['checks' => 'Checks', 'no_shows' => 'No shows', 'accounts' => 'Financial accounts', 'room_charges' => 'Room, package and fixed charges', 'statistics' => 'Statistics and revenue', 'advance_date' => 'Advance business date'],
         'step_status' => ['pending' => 'Waiting', 'running' => 'Running', 'done' => 'Done', 'failed' => 'Stopped'],
         'run' => 'Start Night Audit', 'run_confirm' => 'Close business date :date and open the next day?', 'continue' => 'Continue Night Audit',
-        'held' => 'Night audit stopped:', 'completed' => 'Business date :closed closed. New business date: :next.',
+        'held' => 'Night audit stopped:', 'completed' => 'Business date :closed closed. New business date: :next.', 'completed_skipped' => ':count service charge(s) could not be posted — see the list below.', 'last_run_steps' => 'Last night audit (:date): steps',
         'no_override' => 'You are not allowed to override night audit checks.',
         'last' => 'Last closed day :date', 'occupancy' => 'Occupancy', 'rooms_sold' => 'Rooms sold', 'adr' => 'Average rate (ADR)', 'revpar' => 'RevPAR',
         'room_revenue' => 'Room revenue', 'total_revenue' => 'Total revenue', 'arrivals' => 'Arrivals', 'departures' => 'Departures', 'no_shows' => 'No shows',

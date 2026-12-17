@@ -165,4 +165,27 @@ class NightAuditScreenTest extends DomainTestCase
         $this->actingAs($this->manager)->post('/night-audit', $this->form())->assertSessionHas('error');
         $this->assertSame('2026-12-01', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
     }
+
+    /** HATA-79: atlanan hizmet ücretleri tamamlanma iletisinde ve ekranda; son tamamlanan kapanışın adımları iş günü ilerledikten sonra da görünür. */
+    public function test_skipped_service_charges_are_reported_after_completion(): void
+    {
+        $payment = (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'payment')->value('id');
+        $bad = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'H79B', 'name' => 'Bozuk ikram', 'transaction_code_id' => $payment, 'price' => 100]);
+        $guest = Reservation::query()->where('property_id', $this->property)->where('status', 'in_house')->whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();
+        DB::table('pms_reservation_amenities')->insert(['reservation_id' => $guest->id, 'amenity_id' => $bad, 'deliver_date' => '2026-12-01', 'cycle' => 'once',
+            'quantity' => 1, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($this->manager)->post('/night-audit', $this->form() + ['override' => ['departures_pending' => 'Sabah çıkacaklar', 'arrivals_pending' => 'No-show']])
+            ->assertSessionHas('status', fn ($m) => str_contains($m, '1 service charge(s) could not be posted'))
+            ->assertSessionHas('audit_skipped', fn ($l) => count($l) === 1 && str_contains($l[0], 'Bozuk ikram'));
+        $this->assertSame('2026-12-02', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+
+        // Yönlendirilen ekranda liste; sonraki açılışta son kapanışın adımları ve uyarısı (iş günü 02.12 için çalışma yok)
+        $this->actingAs($this->manager)->withSession(['audit_skipped' => ['1102 · Bozuk ikram: test']])->get('/night-audit')->assertSee('data-audit-skipped', false);
+        $html = $this->actingAs($this->manager)->get('/night-audit')->assertOk()->getContent();
+        $this->assertStringContainsString('Last night audit (01.12.2026): steps', $html);
+        $this->assertStringContainsString('data-last-step="room_charges" data-status="done"', $html);
+        $this->assertStringContainsString('data-last-skipped', $html);
+        $this->assertStringContainsString('Bozuk ikram', $html);
+    }
 }

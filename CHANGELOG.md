@@ -3,6 +3,9 @@
 ## Geliştirme
 
 - **Parti 7 — odalar (1):**
+  - **HATA-79:** gece kapanışında yazılamayıp atlanan hizmet ücretleri (room_charges → services_skipped) yalnız adım kaydında kalıyordu;
+    iş günü ilerleyince ekran göstermiyordu. Tamamlanma iletisi "N hizmet ücreti yazılamadı" der, liste ekranda; gece kapanışı ekranında son
+    tamamlanan kapanışın adımları ve uyarıları da görünür. Test eklendi. (M.U)
   - **SORU-7:** gece kapanışı dolu odaları Dirty yapmaz (kullanıcı kararı). Suite8 parametresi "Room Status after N/A if occupied"
     (Ayarlar → Rezervasyon seçenekleri) zaten vardı, varsayılan No Action; gece kapanışında başka hiçbir şey kat durumunu değiştirmiyor.
     Oda yalnız check-out'ta ve oda değişiminde (eski oda) Dirty olur. Test eklendi. (M.U)

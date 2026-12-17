@@ -203,7 +203,7 @@ return [
         'step' => ['checks' => 'Kontroller', 'no_shows' => 'No-show', 'accounts' => 'Hesaplar (FA)', 'room_charges' => 'Oda, paket ve sabit ücretler', 'statistics' => 'İstatistik ve gelir', 'advance_date' => 'İş gününü ilerlet'],
         'step_status' => ['pending' => 'Bekliyor', 'running' => 'Çalışıyor', 'done' => 'Tamam', 'failed' => 'Durdu'],
         'run' => 'Gece kapanışını başlat', 'run_confirm' => ':date iş günü kapatılıp ertesi gün açılsın mı?', 'continue' => 'Gece kapanışına devam et',
-        'held' => 'Gece kapanışı durdu:', 'completed' => ':closed iş günü kapandı. Yeni iş günü: :next.',
+        'held' => 'Gece kapanışı durdu:', 'completed' => ':closed iş günü kapandı. Yeni iş günü: :next.', 'completed_skipped' => ':count hizmet ücreti yazılamadı — liste aşağıda.', 'last_run_steps' => 'Son gece kapanışı (:date): adımlar',
         'no_override' => 'Gece kapanışı kontrollerini geçme yetkiniz yok.',
         'last' => 'Son kapanan gün :date', 'occupancy' => 'Doluluk', 'rooms_sold' => 'Satılan oda', 'adr' => 'Ortalama fiyat (ADR)', 'revpar' => 'RevPAR',
         'room_revenue' => 'Oda geliri', 'total_revenue' => 'Toplam gelir', 'arrivals' => 'Giriş', 'departures' => 'Çıkış', 'no_shows' => 'No-show',
