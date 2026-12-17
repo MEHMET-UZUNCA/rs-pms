@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Klavye tarayıcı testi kendi gelişini açar (Geliştirici 1):** `tests/browser/keys.cjs` bugün gelen rezervasyon yoksa "↓ + Enter"
+  adımından önce bir rezervasyon açar (docs/13). (M.U)
 - **Aktarımda kredi limiti uyarısı (Geliştirici 1):** pencere aktarımı hedef hesabı limit üstüne çıkarıyorsa (ya da aşımı büyütüyorsa)
   aktarım yapılır, ekranda uyarı gösterilir (docs/20 §6). (M.U)
 - **Aktarımda bağlı indirim harcamayla gider (Geliştirici 1):** pencere / folyo aktarımında harcamanın Rebate indirimi (aynı folyoda,
