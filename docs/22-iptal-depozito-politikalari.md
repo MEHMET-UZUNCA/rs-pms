@@ -110,6 +110,13 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Denetim kaydı `night_price_changed`: eski ve yeni tutar tarih başına, neden kodu ve kullanıcı.
 - Gece kapanışı her gecenin kendi satırındaki tutarı yazar (`NightAuditService`). Değişiklik yalnız o geceye yansır.
 - Tarih değişikliği, oda tipi / fiyat kodu değişikliği ve reinstate gibi yeniden kurulumlarda elle fiyat ve nedeni korunur.
+- HATA-92 (Suite8 davranışı): tarih değişikliğinde (uzatma, kaydırma, kısaltma) yalnız elle değiştirilmiş gece korunur. Diğer ve yeni
+  geceler fiyat kodundan gelir. Örnek: 3 × 2.500, orta gece 1.000; 1 gece uzatma = 2.500 + 1.000 + 2.500 + 2.500 = 8.500.
+  - Sabit fiyat uzatması (SORU-2: yeni geceler son elle fiyatla) yalnız konaklamanın bütün geceleri elle fiyatlıysa ve en az biri nedensizse
+    (kart elle fiyatı ya da eski PMS eşitlemesi) olur. Gece bazlı, neden kodlu değişiklik bunu tetiklemez.
+  - Eski hatanın izi `php artisan pms:check-night-overrides --dry-run` (isteğe bağlı `--property=`) ile listelenir: gelmemiş, elle
+    fiyatlı, nedeni boş ve `night_price_changed` denetiminde yer almayan geceler. Bütün geceleri nedensiz elle fiyatlı rezervasyonlar
+    (olağan sabit fiyat) listelenmez. Komut yalnız rapor verir, kayıt değiştirmez; düzeltme Gece fiyatları sekmesinden yapılır.
 - Depozito politikası talepleri yeni toplama göre yeniden hesaplanır.
 
 ## Gün tipleri ve takvimi (SORU-19 / 3a)

@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-92 tek gecenin elle fiyatı bütün konaklamaya yayılıyordu (Geliştirici 1):** tarih değişikliğinde yalnız elle değiştirilmiş gece
+  korunur; diğer ve yeni geceler fiyat kodundan gelir (3 × 2.500, orta gece 1.000, 1 gece uzatma = 8.500).
+  - Sabit fiyat uzatması (SORU-2) yalnız bütün konaklama elle / sabit fiyatlıysa olur; gece bazlı neden kodlu değişiklik tetiklemez.
+  - Eski konaklama geceleri silinmeden önce okunur; eski geceler "yeni gece" sayılıp sabit fiyat almaz.
+  - Tespit: `pms:check-night-overrides --dry-run` şüpheli geceleri listeler, kayıt değiştirmez (docs/22). (M.U)
 - **B4 minibar girişi (Geliştirici 1):** kat hizmetlerinde (masaüstü ve telefon) oda oda minibar tüketimi.
   - Ürünler Kod tabloları → Ürünler (minibar) ekranından tanımlanır; ücret ürünün departman koduyla, fiyat × adet yazılır.
   - Santral aynı gün aynı ürünü yazdıysa onay istenir. Aynı form iki kez gönderilirse tek kayıt atılır.

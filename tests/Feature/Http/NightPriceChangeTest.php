@@ -6,6 +6,7 @@ use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\NightPriceService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -93,5 +94,34 @@ class NightPriceChangeTest extends DomainTestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-03 03:00:00', 'Europe/Nicosia'));
         app(NightAuditService::class)->run($this->property);
         $this->assertSame(7250.5, (float) $folio->fresh()->balance);
+    }
+
+    /** HATA-92: tek gecenin elle fiyatı tarih değişince bütün konaklamaya yayılmaz (uzatma, kaydırma, kısaltma). */
+    public function test_single_night_override_is_kept_only_for_that_night_on_date_change(): void
+    {
+        $service = app(ReservationService::class);
+        app(NightPriceService::class)->change($this->res, ['2026-12-02' => 1000], $this->reason);
+        $this->assertSame([5000.0, 1000.0, 5000.0], $this->amounts());
+
+        $r = $service->update($this->res->fresh(), ['departure_date' => '2026-12-05']);   // uzatma
+        $this->assertSame([5000.0, 1000.0, 5000.0, 5000.0], $this->amounts());
+        $this->assertSame(16000.0, (float) $r->total_room_amount);
+        $this->assertNull($service->lastFixedExtension);
+        $night = DB::table('pms_reservation_nights')->where('reservation_id', $this->res->id)->where('stay_date', '2026-12-02')->first();
+        $this->assertSame([1, $this->reason], [(int) $night->is_overridden, (int) $night->override_reason_code_id]);
+        $this->assertSame(1, DB::table('pms_reservation_nights')->where('reservation_id', $this->res->id)->where('is_overridden', true)->count());
+
+        $service->update($this->res->fresh(), ['arrival_date' => '2026-12-02', 'departure_date' => '2026-12-06']);   // kaydırma
+        $this->assertSame([1000.0, 5000.0, 5000.0, 5000.0], $this->amounts());
+
+        $r = $service->update($this->res->fresh(), ['departure_date' => '2026-12-04']);   // kısaltma
+        $this->assertSame([1000.0, 5000.0], $this->amounts());
+        $this->assertSame(6000.0, (float) $r->total_room_amount);
+
+        $this->artisan('pms:check-night-overrides', ['--dry-run' => true])->expectsOutputToContain('Şüpheli gece: 0')->assertSuccessful();
+        DB::table('pms_reservation_nights')->where('reservation_id', $this->res->id)->where('stay_date', '2026-12-03')
+            ->update(['is_overridden' => true, 'manual_amount' => 5000]);   // nedensiz ve denetim kaydı olmayan elle gece (HATA-92 izi)
+        $this->artisan('pms:check-night-overrides', ['--dry-run' => true])->expectsOutputToContain('Şüpheli gece: 1 (1 rezervasyon)')
+            ->assertSuccessful();
     }
 }
