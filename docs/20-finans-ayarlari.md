@@ -171,7 +171,8 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
     eski numaralarla çakışmaz. Sayaç tür ekranında **Sıradaki numara** alanından değiştirilir (denetime yazılır); kullanılmış numara atlanır. Elle numara büyük harfe çevrilir ve otelde tekildir.
   - Son geçerlilik boşsa iş günü + türün geçerlilik günü olur. Geçmiş tarih kabul edilmez.
 - Çek kesilince yazdırma bağlantısı çıkar (çek belgesi: tutar, alıcı, son geçerlilik).
-- **Satış (bedeli tahsil et)** — *muhasebe onayı bekliyor; o zamana kadar geçerli varsayılan karar:*
+- **Satış (bedeli tahsil et)** — **Varsayılan (Suite8)** karar; tür bazında **Satış kodu** ayarıyla değiştirilebilir (muhasebe başka bir
+  yükümlülük kodu isterse yeni internal kod açılıp türe seçilir, kod değişmez):
   - Çek kesilirken "Bedeli tahsil et" işaretliyse bir passer-by folyosu açılır. Çek tutarı **gelir olmayan yükümlülük koduna** yazılır,
     seçilen ödeme koduyla (nakit / kart / havale) tahsil edilir, folyo sıfır bakiyeyle kapanır. Ödeme kasa vardiyasına girer.
   - Yükümlülük kodu türün **Satış kodu** alanıdır (Ayarlar → Hediye Çeki Türleri). Boşsa **907 Voucher sold** kullanılır; yoksa açılır.
@@ -182,6 +183,10 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
   - **Ücretsiz (promosyon) çek** işaretlenince tahsilat yapılmaz; ikisi birlikte seçilemez.
   - Yalnız otelin ana para birimindeki çekin bedeli tahsil edilir. Tahsilat başarısız olursa çek de kesilmez.
   - Satılmış çekin iptali parayı kendiliğinden iade etmez; iade kasada ayrıca yapılır.
+  - **907 yükümlülüğünün kapanması:** çekle alınan ödeme (çek ödeme kodu) yükümlülüğü kapatır; muhasebe aktarımında 907 alacak, çek
+    ödeme kodu borç tarafında eşleşir. Süresi dolan, iptal edilen ya da kısmen kullanılıp kalanı yanan çekin karşılığı 907'de kalır;
+    RS PMS bunu kendiliğinden gelire aktarmaz (Suite8 gibi). Muhasebe dönem sonunda Kasa → Hediye Çekleri listesindeki "süresi doldu" /
+    "iptal" / kullanılan − tutar farkına göre elle düzeltir.
 - Liste numara ya da alıcı adıyla aranır, duruma göre süzülür: etkin, kullanıldı, süresi doldu, iptal.
 - **İptal:** yalnız etkin çekte ve nedenle yapılır, denetim kaydına yazılır.
 

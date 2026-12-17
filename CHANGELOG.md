@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Hediye çeki 907 kararı ve reinstate testi (Geliştirici 1):** docs/20 §4: satış yükümlülüğü 907 "Voucher sold" varsayılan (Suite8),
+  tür bazında Satış kodu ile değiştirilebilir; süresi dolan / iptal / yanan çek karşılığı 907'de kalır, otomatik gelire aktarılmaz.
+  İptal edilmiş rezervasyon reinstate edilince gecelerin durumu ve tutarları (elle gece fiyatı dahil) test edildi. (M.U)
 - **SORU-19 / 4 ön fatura — Advance Bill (Geliştirici 1, varsayılan Suite8):** kasada içerideki misafirin kalan gecelerinin oda +
   pansiyon ücreti şimdi yazılır (gece kapanışıyla aynı hesap, kaynak `advance_bill`); gece kapanışı bu geceleri tekrar yazmaz. Erken
   çıkışta kalınmayan gecelerin kaydı ters kayıtla çevrilir, faturalanmışsa eksi düzeltme satırı yazılır; gece iptal edilir, uzatmada

@@ -106,6 +106,28 @@ class AdvanceBillTest extends DomainTestCase
         $this->assertEquals(1000, json_decode(DB::table('pms_audit_logs')->where('action', 'advance_bill_released')->sole()->new_values, true)['corrected']);
     }
 
+    public function test_reinstated_cancelled_reservation_gets_expected_nights_with_amounts(): void
+    {
+        // Müdür isteği: iptal edilmiş gecelerin yeniden kullanımı (revive) reinstate'i bozmasın; geceler expected ve doğru tutarlı gelir
+        $svc = app(ReservationService::class);
+        $other = $svc->create([
+            'property_id' => $this->property, 'profile_id' => $this->res->profile_id, 'room_type_id' => $this->res->room_type_id, 'rate_code_id' => $this->res->rate_code_id,
+            'arrival_date' => '2026-12-10', 'departure_date' => '2026-12-13', 'adults' => 2, 'reservation_type_id' => $this->res->reservation_type_id,
+            'market_segment_id' => $this->res->market_segment_id, 'source_code_id' => $this->res->source_code_id,
+        ]);
+        DB::table('pms_reservation_nights')->where('reservation_id', $other->id)->where('stay_date', '2026-12-11')
+            ->update(['amount' => 800, 'manual_amount' => 800, 'is_overridden' => true, 'override_source' => 'night', 'override_reason_code_id' => $this->rateReason()]);
+        $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+        $svc->cancel($other->fresh(), $reason);
+        $this->assertSame(['cancelled'], DB::table('pms_reservation_nights')->where('reservation_id', $other->id)->distinct()->pluck('status')->all());
+
+        $svc->reinstate($other->fresh());
+        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $other->id)->orderBy('stay_date')->get();
+        $this->assertSame([['2026-12-10', 'expected', 1000.0], ['2026-12-11', 'expected', 800.0], ['2026-12-12', 'expected', 1000.0]],
+            $nights->map(fn ($n) => [substr($n->stay_date, 0, 10), $n->status, (float) $n->amount])->all());   // elle gece fiyatı korunur
+        $this->assertSame(2800.0, (float) $other->fresh()->total_room_amount);
+    }
+
     public function test_only_in_house(): void
     {
         $this->res->update(['status' => 'confirmed']);
