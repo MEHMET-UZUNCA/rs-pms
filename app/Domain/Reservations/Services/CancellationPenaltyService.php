@@ -92,8 +92,9 @@ class CancellationPenaltyService
      * ve denetim kaydına ikisi birlikte yazılır. Tutar 0 ise kayıt atılmaz, yalnız denetim kaydı kalır.
      *
      * @param  'cancellation'|'no_show'  $type
+     * @param  ?string  $via  kayıt nereden geldi (ör. 'api': Web API iptali); denetim kaydına ve kaydın notuna yazılır
      */
-    public function post(Reservation $reservation, string $type, float $amount, ?float $computed, ?int $userId = null, ?string $reason = null): ?Posting
+    public function post(Reservation $reservation, string $type, float $amount, ?float $computed, ?int $userId = null, ?string $reason = null, ?string $via = null): ?Posting
     {
         $amount = round($amount, 2);
         $changed = $computed === null || round($computed, 2) !== $amount;
@@ -112,11 +113,11 @@ class CancellationPenaltyService
             $folio = app(FolioService::class)->window($reservation, 1);
             $text = __('pms.pol.posting_'.$type, ['no' => $reservation->confirmation_number]);
             $posting = app(PostingService::class)->charge($folio, $code, $amount, 1, $text, [
-                'source' => self::SOURCES[$type], 'posted_by' => $userId, 'note' => $changed ? $reason : null, 'no_rebate' => true, 'no_routing' => true,
+                'source' => self::SOURCES[$type], 'posted_by' => $userId, 'note' => $changed ? $reason : ($via ? 'via '.$via : null), 'no_rebate' => true, 'no_routing' => true,
             ]);
         }
         Audit::record('reservation', $reservation->id, $type.'_penalty', $changed ? ['computed' => $computed] : null,
-            ['amount' => $amount, 'posting' => $posting?->id], $changed ? $reason : null, $reservation->property_id);
+            ['amount' => $amount, 'posting' => $posting?->id] + ($via ? ['via' => $via] : []), $changed ? $reason : null, $reservation->property_id);
 
         return $posting;
     }

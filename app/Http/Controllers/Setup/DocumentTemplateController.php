@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Setup;
 
+use App\Domain\Cashiering\Services\ProformaService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Services\RegistrationCardService;
 use App\Http\Controllers\Controller;
@@ -13,11 +14,11 @@ use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * Ayarlar → Belge şablonları (EKSIK-68): şimdilik yalnız kayıt kartı metni. Dil başına bir varsayılan; düz metin + {alan} yer tutucuları.
+ * Ayarlar → Belge şablonları (EKSIK-68): kayıt kartı ve bilgi faturası (SORU-19/9) alt metni. Dil başına bir varsayılan; düz metin + {alan} yer tutucuları.
  */
 class DocumentTemplateController extends Controller
 {
-    public const TYPES = [RegistrationCardService::TYPE];
+    public const TYPES = [RegistrationCardService::TYPE, ProformaService::TYPE];
 
     public function index(Request $request): View
     {

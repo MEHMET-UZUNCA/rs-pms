@@ -15,6 +15,10 @@
     @if ($logbookUnread ?? 0)
         <a href="{{ route('logbook.index', ['unread' => 1, 'days' => 7]) }}" class="flash flash-error m-3 mb-0 block hover:underline" data-logbook-alert>{{ __('pms.logbook.unread_alert', ['n' => $logbookUnread]) }}</a>
     @endif
+    @php $scanError = \App\Domain\Core\Services\Scan\ScanInboxSettings::pathError((int) app(\App\Domain\Core\Models\Property::class)->id); @endphp
+    @if ($scanError)   {{-- tarama kutusu klasörü erişilemiyor (docs/23) --}}
+        <a @can('permission', 'setup.options') href="{{ route('setup.scan-inbox') }}" @endcan class="flash flash-error m-3 mb-0 block hover:underline" data-scan-alert>{{ __('pms.scan.dashboard_alert', ['error' => __('pms.scan.errors.'.$scanError)]) }}</a>
+    @endif
     @if ($dash)
         @php
             $s = $dash['status']; $m = $s['movement']; $hk = $s['housekeeping']; $eod = $s['end_of_day']; $lc = $dash['last_closed'];

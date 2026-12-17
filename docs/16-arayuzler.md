@@ -58,7 +58,7 @@ Fidelio IFC8 santrale FIAS ile bağlanıyor; RS PMS aynı kayıtları aynı sır
 | FIAS | Anlamı | PMS |
 |---|---|---|
 | `PS` | Görüşme ücreti (TA kuruş, DD numara, DU süre, P# sıra) | Misafirin 1. penceresine telefon koduyla yazılır ("Tel 0533… 02:15"); cevap `PA` AS=OK; oda boşsa UR, oda hesabına yazma kapalıysa NG. Aynı P# ikinci kez yazılmaz |
-| `PS` PT=M / MA | Oda telefonundan minibar (MA ürün, M# adet) | Ürün tanımlıysa (pms_articles) kendi kodu ve fiyatı, değilse minibar kodu |
+| `PS` PT=M / MA | Oda telefonundan minibar (MA ürün, M# adet) | Ürün tanımlıysa (pms_articles) kendi kodu ve fiyatı, değilse minibar kodu. Kat hizmetleri minibar girişi aynı gün aynı ürün için bu kaydı görünce onay ister (docs/20 §7) |
 | `PS` (TV) | Ücretli içerik | TV ücret koduyla |
 | `RE` RS | Kat görevlisi telefondan kod tuşladı | 1–2 Dirty, 3–4 Clean, 5–6 Inspected (kat hizmetleri kaydı tutulur) |
 | `RE` DN | Misafir telefondan rahatsız etmeyin | Kat hizmetlerinde DND işareti açılır / kapanır |

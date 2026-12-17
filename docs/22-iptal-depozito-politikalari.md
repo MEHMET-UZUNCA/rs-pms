@@ -51,6 +51,9 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   ve `paid_amount` ödenen kısmı tutar. Rezervasyonun `deposit_required` alanı kalanların toplamıdır. Dövizli talep aynı dövizle alınan
   ödemenin döviz tutarıyla karşılanır. Elle "ödendi" işaretlenen talep (ödeme kaydı yok) dağıtıma girmez. Depozito ödemesi çevrilince
   dağıtım yeniden yapılır. Denetim: `deposit_paid` / `deposit_partly_paid`. Eski hatalı kayıtlar migration'da gerçek ödemelerden yeniden hesaplandı.
+- HATA-96: kapanmış (iptal, no-show, çıkış yapmış) rezervasyonda talep yeniden "bekliyor" olmaz. Yeniden hesaplamada karşılanmayan talep
+  ödenen kısmı varsa o tutarla "ödendi", yoksa `cancelled` olur (iptaldeki kuralla aynı). Bu rezervasyonların `deposit_required` alanı hep
+  0, vadesi boştur. Migration `2026_12_21_110000` eski veriyi düzeltir (ödenmiş talepler değişmez; yeniden çalıştırılabilir).
 
 ## İptal cezası (`CancellationPenaltyService`)
 
@@ -74,12 +77,23 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   - `cancellation_penalty_skipped`: yetkili kullanıcı kutuyu kaldırdıysa. Eski değer hesaplanan tutardır; yeni değerde tutar 0 ve
     kullanıcı adı, notta neden yazılır (kayıt ayrıca user_id taşır). Kutu işaretli kalıp tutar 0 girilirse de kayıt yazılmaz, bu
     denetim kaydı yazılır.
-- Web API iptali (`POST /api/v1/reservations/{confirmation}/cancel`) ceza yazmaz. Kanal cezası kanal sözleşmesine göre ayrıca işlenir.
+- Web API iptali (`POST /api/v1/reservations/{confirmation}/cancel`) cezayı hesaplar ve her zaman yazar (kutu yok, neden yok).
+  Kayıt notu `via api`, denetimde `via: api`. Yanıtta `penalty_amount` döner (docs/11). Kanal (OTA) cezası kanal sözleşmesine göre
+  ayrıca işlenir.
 
 ## No-show cezası
 
-- `CancellationPenaltyService::penalty($reservation, noShow: true)` ve `post($reservation, 'no_show', …)` hazırdır.
-- Gece denetiminden çağrılacak tek giriş `NoShowPenalty::apply()` SORU-19 / 8'de eklenecek. Durum değişikliği gece denetimindedir (Geliştirici 2).
+- Gece denetiminden çağrılacak tek giriş: `NoShowPenalty::apply($reservation, ?$userId): ?Posting` (SORU-19 / 8).
+  Durum değişikliği (no_show) gece denetimindedir (Geliştirici 2); bu sınıf yalnız cezayı yazar.
+- Hesap: `CancellationPenaltyService::penalty($reservation, noShow: true)`, yani yalnız "no-show'da da geçerli" kurallar. Yazma
+  `post($reservation, 'no_show', tutar, tutar)` ile yapılır: hesaplanan tutar, neden gerekmez, 1. pencere, `source = no_show_penalty`.
+  Denetim kaydı `no_show_penalty`.
+- Tekrar çağrı güvenlidir:
+  - Rezervasyonda geçerli no-show cezası varsa yeni kayıt atılmaz. Başka pencereye / hesaba aktarılan ceza aktarım zinciri boyunca
+    izlenir ve geçerli sayılır.
+  - Düzeltmeyle (ters kayıt) kaldırılmış ceza geçersizdir; sonraki çağrı yeniden yazar.
+  - Rezervasyon satırı kilitlenir, aynı anda iki çağrı tek kayıt atar.
+- Politika / kural yoksa, tutar 0 ise ya da rezervasyon içeride, çıkmış veya iptal ise hiçbir şey yazılmaz ve null döner.
 
 ## Varsayılan yetkiler (ModuleDefaultsSeeder)
 
@@ -99,6 +113,21 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Denetim kaydı `night_price_changed`: eski ve yeni tutar tarih başına, neden kodu ve kullanıcı.
 - Gece kapanışı her gecenin kendi satırındaki tutarı yazar (`NightAuditService`). Değişiklik yalnız o geceye yansır.
 - Tarih değişikliği, oda tipi / fiyat kodu değişikliği ve reinstate gibi yeniden kurulumlarda elle fiyat ve nedeni korunur.
+- HATA-92 (Suite8 davranışı): tarih değişikliğinde (uzatma, kaydırma, kısaltma) yalnız elle değiştirilmiş gece korunur. Diğer ve yeni
+  geceler fiyat kodundan gelir. Örnek: 3 × 2.500, orta gece 1.000; 1 gece uzatma = 2.500 + 1.000 + 2.500 + 2.500 = 8.500.
+  - Sabit fiyat uzatması (SORU-2: yeni geceler son elle fiyatla) yalnız konaklamanın bütün geceleri elle fiyatlıysa ve en az birinin
+    kaynağı (`override_source`) kart elle fiyatı (`card`), eski PMS (`legacy`) ya da önceki sabit uzatma (`fixed`) ise olur. Neden koduna
+    bakılmaz (HATA-95'ten beri kart fiyatı da nedenlidir). Gece fiyatı sekmesi (`night`) ve Multiboard farkı (`board`) tetiklemez.
+    Uzayan geceler `fixed` kaynaklıdır ve son kart gecesinin nedenini taşır.
+  - Eski hatanın izi `php artisan pms:check-night-overrides --dry-run` (isteğe bağlı `--property=`) ile listelenir: gelmemiş, elle
+    fiyatlı, kaynağı `legacy` (HATA-95 öncesi nedensiz kayıtlar migration ile `legacy` oldu), nedeni boş ve `night_price_changed`
+    denetiminde yer almayan geceler; rezervasyonun elle fiyatsız ya da `night` / `board` kaynaklı en az bir gecesi olmalı. Bütün geceleri
+    kart / eski PMS fiyatlı rezervasyonlar (olağan sabit fiyat) listelenmez. Komut yalnız rapor verir, kayıt değiştirmez; düzeltme Gece
+    fiyatları sekmesinden yapılır.
+- HATA-95 kart elle fiyatı ("Gece başı elle fiyat"): yalnız `reservations.rate_override` yetkisiyle ve zorunlu neden koduyla (`rate_override`
+  kategorisi) girilir. Yetkisi olmayana alan görünmez; sunucu yetkisiz değeri reddeder (değer gecelerin tutarını değiştirmiyorsa sessizce
+  yok sayar). Bütün gelmemiş geceler kart fiyatı olur (`override_source = card`) ve kart nedeni her geceye yazılır. Denetim kaydı
+  `manual_price_set`: eski gece tutarları, yeni tutar, neden ve yeni geceler. Fiyat sınırı (SORU-19/3d) kart fiyatına da uygulanır.
 - Depozito politikası talepleri yeni toplama göre yeniden hesaplanır.
 
 ## Gün tipleri ve takvimi (SORU-19 / 3a)
@@ -133,3 +162,49 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Amir onayı: `reservations.guardrail_override` yetkisi (SUP, IT1, FOM) olan kullanıcıya formda "Amir onayı" kutusu ve neden alanı çıkar.
   Neden zorunludur. Yetkisizin işareti yok sayılır. Onay rezervasyon denetim kaydına yazılır: `rate_guardrail_override` (sınır dışı
   geceler, tutar, alt / üst sınır, satır; not = neden).
+
+## Ekler / Linked Documents (SORU-19 / 5)
+
+Rezervasyon kartı ve profil formunda **Ekler (N)** düğmesi (`/reservations/{id}/attachments`, `/profiles/{id}/attachments`).
+Kod: `AttachmentService`, `AttachmentController`.
+
+- Saklama:
+  - Dosya yalnız `local` diskte (`storage/app/private/attachments/{tesis}/{yıl}/{ay}/{uuid}.{uzantı}`) durur. Genel klasörden hiç verilmez.
+  - Diskteki ad rastgeledir (uuid). Özgün ad yalnız veritabanında, temizlenmiş olarak (yol, tırnak, denetim karakteri atılır) tutulur.
+- Kabul edilen türler: PDF, JPG / JPEG, PNG, HEIC / HEIF, DOCX, XLSX. En çok 10 MB.
+  - Tür dosya içeriğinden belirlenir (finfo + dosya imzası). İstemcinin bildirdiği MIME dikkate alınmaz.
+  - Uzantı içerikle uyuşmalıdır (ör. PNG içerikli `.pdf` reddedilir).
+  - SVG, HTML ve makrolu Office dosyası (vbaProject, macroEnabled) kabul edilmez.
+- Verme: yalnız denetleyiciden.
+  - **İndir** her zaman `Content-Disposition: attachment`. **Önizleme** yalnız PDF, JPG ve PNG için `inline`, diğerleri yine indirilir.
+  - Her yanıtta `X-Content-Type-Options: nosniff` ve `Cache-Control: private, no-store` vardır. Resimlerde ayrıca kısıtlı CSP gönderilir.
+- Yetkiler (ModuleDefaultsSeeder):
+  - `attachments.view`: listeyi görme ve indirme. SUP, IT1, FOM, FOS, FOA, REA, ACC.
+  - `attachments.manage`: ekleme ve silme. SUP, IT1, FOM, FOS, FOA, REA.
+  - `attachments.sensitive`: **Kimlik / pasaport** türündeki ekleri görme ve ekleme. SUP, IT1, FOM, FOS.
+    - Yetkisiz kullanıcı bu ekleri listede görmez (yalnız "N ek gösterilmiyor" yazar). Doğrudan adresle 403 alır.
+    - Kimlik ekinin her görüntülenmesi denetime yazılır: `attachment_viewed`.
+- Başka tesisin eki ya da rezervasyonu 404 döner. Silinmiş ek de 404 döner.
+- Silme soft delete'tir: `deleted_at` ve `deleted_by` dolar, dosya diskte kalır. Denetim kayıtları `attachment_added` ve `attachment_deleted`.
+- KVKK / saklama: **otel kararı: ekler silinmez.** Hiçbir ek (kimlik / pasaport dahil) otomatik ya da süre dolunca diskten
+  silinmez. Elle silme soft delete'tir, dosya diskte kalır. İlk sürümdeki "Kimlik eki saklama (gün)" ayarı ve `pms:purge-attachments`
+  komutu kaldırıldı; kayıtlı ayar değeri migration `2026_12_20_160000_drop_identity_attachment_retention` ile silinir.
+  `purged_at` sütunu kullanılmıyor.
+
+## Bilgi faturası / proforma (SORU-19 / 9)
+
+Suite8 Information Invoice. Rezervasyon kartında **Proforma** düğmesi (`/reservations/{id}/proforma`, yetki `cashiering.billing`).
+Kod: `ProformaService`, `ProformaController`.
+
+- Mali belge değildir. Fatura serisinden numara almaz, `pms_invoices`'a yazılmaz. Başlıkta "Proforma — mali değeri yoktur" yazar.
+- İçerik:
+  - Yazılmış kayıtlar: rezervasyonun bütün pencerelerindeki misafir defteri kayıtları (çevrilmiş ve ters kayıtlar hariç).
+  - Alınan depozito: depozito defterinde kalan tutar (girişte misafir defterine aktarılmamış olan).
+  - Beklenen: henüz yazılmamış geceler (gecenin tutarı, fiyat kodunun oda kodu) ve gelecek gecelere düşen sabit ücretler
+    (iş günü ≤ tarih < çıkış, son yazılan tarihten sonra). Ücretsiz ve house use geceler yazılmaz. İptal / no-show / çıkış yapmış
+    rezervasyonda beklenen satır yoktur.
+  - Toplamlar: yazılmış harcamalar, beklenen harcamalar, ödemeler ve depozito, tahmini bakiye (temel para birimi).
+- Dil: `?lang=` ya da misafirin dili. Alt metin **Ayarlar → Belge Şablonları** altında "Bilgi faturası (proforma)" türünden gelir
+  (kayıt kartıyla aynı `{alan}` yer tutucuları). Şablon yoksa alt metin boştur.
+- Her basım `pms_documents`'a yazılır (type = information_folio, channel = print).
+- Genel ayar **Faturalama → Proforma fatura** (`proforma_invoice`, varsayılan açık) kapalıysa düğme görünmez ve sayfa 404 döner.

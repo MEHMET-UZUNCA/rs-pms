@@ -42,3 +42,6 @@ Schedule::command('pms:fidelio-sync')->everyMinute()->withoutOverlapping(60)->ru
 
 // Geçiş Merkezi canlı eşitleme (paralel dönem): modül açıksa ayarlanan aralıkla (varsayılan 10 dk) eski PMS'teki hareketleri işler
 Schedule::command('pms:migration-live')->everyMinute()->withoutOverlapping(30)->runInBackground();
+
+// Kimlik / pasaport tarama klasörü (docs/23): ayarı açık tesislerde dakikada bir; OCR uzun sürebilir
+Schedule::command('pms:scan-inbox')->everyMinute()->withoutOverlapping(15)->runInBackground();

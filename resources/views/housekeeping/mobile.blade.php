@@ -86,6 +86,9 @@
                     </form>
                     @if (in_array($r->hk_status, ['clean', 'inspected'], true))<a href="{{ route('housekeeping.inspect', ['room' => $r->number, 'back' => 'mobile']) }}" class="btn h-11 justify-center" data-inspect-link>{{ __('pms.insp.link') }}</a>@endif
                 @endif
+                @can('permission', 'housekeeping.minibar')
+                    <a href="{{ route('housekeeping.minibar', ['room' => $r->number, 'from' => 'mobile']) }}" class="btn h-11 justify-center" data-minibar-link>{{ __('pms.minibar.title') }}</a>
+                @endcan
                 @if ($canReport)
                     <form method="POST" action="{{ route('requests.store') }}" class="flex flex-col gap-2">
                         @csrf

@@ -15,7 +15,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Suite8 işlevi | Durum | RS PMS |
 |---|---|---|
 | Department Codes, Groups, Main Groups | ✅ | `pms_transaction_codes`, `pms_transaction_code_groups` (iki seviye) |
-| Articles, Article Groups | ➕ | `pms_articles`, `pms_article_groups` |
+| Articles, Article Groups | ✅ | `pms_articles`, `pms_article_groups` — Ayarlar → Kod tabloları → Ürünler (minibar) (B4, docs/20 §7) |
 | Arrangement Codes | ✅ | `pms_packages` + `pms_package_elements` |
 | Billing Instruction Codes | ➕ | `pms_billing_instruction_codes` |
 | Billing Window Types | ➕ | `pms_window_types` |
@@ -35,7 +35,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Allowances | ✅ | `pms_package_elements.is_allowance`, `kind = allowance` |
 | Adjustments, Split, Transfers | ✅ | Ters kayıt + `transfer_from_id`, `origin_*` |
 | Posting Daily Charges, Fixed Charges | ✅ | Gece kapanışı + `pms_fixed_charges` |
-| Proforma, Advance Invoice, Information Folio | ✅ | `pms_invoices.type = proforma`, `pms_document_templates` |
+| Proforma, Advance Invoice, Information Folio | ✅ | Rezervasyon kartı → **Proforma** (`/reservations/{id}/proforma`): yazılmış kayıtlar + beklenen geceler / sabit ücretler − ödemeler; mali belge değil, numara almaz; alt metin `pms_document_templates.type = information_folio` (SORU-19/9, docs/22) |
 | Billing History, Invoice Reprint | ✅ | `pms_invoices.print_count`, `pms_documents` |
 | Deposits | ✅ | `pms_deposit_requests`, `ledger = deposit` |
 | Close Cashier, Cashier Status | ✅ | `pms_cashier_shifts`, `pms_cashier_shift_totals` |
@@ -50,7 +50,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Travel Agent Processing (komisyon) | ✅ | `pms_commission_codes`, `pms_commission_rules`, `pms_commissions`; çıkışta hesap, onay / ödeme, ekstre (docs/20) |
 | Tour Operator Invoice | ✅ | Cari fatura (`pms_ar_invoices`) acente bazında |
 | Voucher Management | ✅➕ | `pms_voucher_types`, `pms_vouchers`; tür tanımı, çek kesme / iptal / yazdırma, folyoda çek numarasıyla ödeme (docs/20) (🔗 RS ONE hediye çekleri) |
-| Article Posting | ✅➕ | `pms_articles` → `pms_postings` |
+| Article Posting | ✅➕ | `pms_articles` → `pms_postings`: santral MA kodu ve kat hizmetleri minibar girişi (`/housekeeping/minibar`, B4, docs/20 §7) |
 | Kur farkı | ✅ | `kind = exchange_difference`, kod 550 |
 | Ticketing, Transponder, Yearly Tickets | ⏭ | Kayak/aquapark bilet sistemi — otelde yok |
 
@@ -97,7 +97,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Undo Check In / Check Out | ✅ | Durum geçişi + `pms_reservation_status_logs` |
 | Pre Arrival / Departure Keys, Transponder cards | ✅➕ | `pms_key_cards` |
 | Leisure Bookings, Table Reservation | 🔗 | RS ONE (SPA, restoran) |
-| Linked Documents | ➕ | `pms_attachments` |
+| Linked Documents | ✅ | `pms_attachments`; rezervasyon kartı / profil → Ekler; içerikten tür denetimi, hassas kimlik yetkisi, KVKK silme (SORU-19/5, docs/22) |
 
 ## 8.3 Fiyat yönetimi
 

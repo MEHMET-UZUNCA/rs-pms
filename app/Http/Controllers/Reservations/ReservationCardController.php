@@ -18,6 +18,7 @@ use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
+use App\Support\Audit\Audit;
 use App\Support\BusinessDateInput;
 use App\Support\RecordLock;
 use Carbon\CarbonImmutable;
@@ -28,6 +29,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -80,7 +82,9 @@ class ReservationCardController extends Controller
                     'property_id' => $property->id, 'profile_id' => $profileId,
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'manual_amount' => $data['manual_amount'],
+                    'manual_reason_code_id' => $data['manual_reason_code_id'] ?? null,
                 ]), $request->user()->id);
+                $this->auditManual($reservation, [], $data);
                 if (! empty($data['room_id'])) {
                     $reservation = $service->assignRoom($reservation, Room::findOrFail($data['room_id']), $request->user()->id);
                 }
@@ -112,11 +116,13 @@ class ReservationCardController extends Controller
             $before = $key($reservation);
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
+                $oldNights = $this->expectedAmounts($reservation);
                 $service->update($reservation, array_merge($this->fields($data), [
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,
                     'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
-                ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount']] : [])), $request->user()->id);
+                ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
+                $this->auditManual($reservation, $oldNights, $data);
                 $this->saveExtras($reservation->fresh(), $data);
                 $after = $reservation->fresh();
                 $this->guardrail($after, $data, $request);
@@ -134,6 +140,23 @@ class ReservationCardController extends Controller
 
         return redirect()->route('reservations.edit', $reservation)->with('status', __('pms.card.saved', ['no' => $reservation->confirmation_number])
             .($fixed ? ' '.__('pms.card.fixed_extended', ['nights' => $fixed['nights'], 'total' => number_format($fixed['total'], 2, ',', '.')]) : ''));
+    }
+
+    /** @return array<string, float> gelmemiş gecelerin tutarı (tarih => tutar) */
+    private function expectedAmounts(Reservation $reservation): array
+    {
+        return $reservation->nightRows()->where('status', 'expected')->orderBy('stay_date')->get()
+            ->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
+    }
+
+    /** HATA-95: kart elle fiyatı denetim kaydına (eski gece tutarları → yeni tutar ve neden). */
+    private function auditManual(Reservation $reservation, array $oldNights, array $data): void
+    {
+        if (($data['manual_amount'] ?? null) === null) {
+            return;
+        }
+        Audit::record('reservation', $reservation->id, 'manual_price_set', $oldNights ?: null, ['manual_amount' => round((float) $data['manual_amount'], 2),
+            'reason_code_id' => (int) $data['manual_reason_code_id'], 'nights' => $this->expectedAmounts($reservation->fresh())], null, $reservation->property_id);
     }
 
     /** SORU-19/3d: elle fiyat girildiyse gecelerin tutarı fiyat sınırına göre denetlenir (sınır dışı → amir onayı ve neden). */
@@ -193,7 +216,7 @@ class ReservationCardController extends Controller
         $active = fn (string $table, string $field) => Rule::exists($table, 'id')->where('property_id', $property->id)
             ->where(fn ($q) => $q->where(fn ($w) => $w->where('is_active', true)->whereNull('deleted_at'))->orWhere('id', (int) ($reservation?->{$field} ?? 0)));
 
-        return $request->validate([
+        $data = $request->validate([
             'profile_id' => ['nullable', 'integer', $own('pms_profiles')],
             'last_name' => [Rule::requiredIf(! $reservation && ! $request->input('profile_id')), 'nullable', 'string', 'max:100'],
             'first_name' => ['nullable', 'string', 'max:100'],
@@ -214,6 +237,8 @@ class ReservationCardController extends Controller
             }],
             'rate_code_id' => ['required', 'integer', $active('pms_rate_codes', 'rate_code_id')],
             'manual_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'manual_reason_code_id' => ['nullable', 'integer', Rule::requiredIf(fn () => $request->filled('manual_amount') && Gate::allows('permission', 'reservations.rate_override')),
+                Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)->where('category', 'rate_override')],
             'reservation_type_id' => ['required', 'integer', $active('pms_reservation_types', 'reservation_type_id')],
             'market_segment_id' => ['required', 'integer', $own('pms_market_segments')],
             'source_code_id' => ['required', 'integer', $own('pms_source_codes')],
@@ -238,9 +263,21 @@ class ReservationCardController extends Controller
             'last_name' => __('pms.card.last_name'), 'arrival_date' => __('pms.res.arrival'), 'departure_date' => __('pms.res.departure'),
             'adults' => __('pms.card.adults'), 'room_type_id' => __('pms.res.room_type'), 'rate_code_id' => __('pms.res.rate_code'),
             'reservation_type_id' => __('pms.card.reservation_type'), 'market_segment_id' => __('pms.card.market'), 'source_code_id' => __('pms.card.source'),
-            'tax_exemption_id' => __('pms.tax_ex.field'),
-        ]) + ['manual_amount' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
+            'tax_exemption_id' => __('pms.tax_ex.field'), 'manual_amount' => __('pms.card.manual_amount'), 'manual_reason_code_id' => __('pms.card.manual_reason'),
+        ]) + ['manual_amount' => null, 'manual_reason_code_id' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
             'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
+
+        // HATA-95: elle fiyat yalnız fiyat değiştirme yetkisiyle. Yetkisiz kullanıcıdan gelen değer gecelerin tutarını değiştirmiyorsa
+        // sessizce yok sayılır, değiştiriyorsa reddedilir.
+        if ($data['manual_amount'] !== null && ! Gate::allows('permission', 'reservations.rate_override')) {
+            $amounts = $reservation ? array_unique(array_values($this->expectedAmounts($reservation))) : [];
+            if (count($amounts) !== 1 || round((float) $amounts[0], 2) !== round((float) $data['manual_amount'], 2)) {
+                throw ValidationException::withMessages(['manual_amount' => __('pms.card.manual_forbidden')]);
+            }
+            $data['manual_amount'] = $data['manual_reason_code_id'] = null;
+        }
+
+        return $data;
     }
 
     /** Kartta düzenlenen rezervasyon alanları (tarih, oda ve fiyat servis tarafından işlenir). */

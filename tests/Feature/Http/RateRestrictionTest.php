@@ -22,6 +22,7 @@ class RateRestrictionTest extends DomainTestCase
         parent::setUp();
         $this->withoutVite();
         $this->seed(DemoDataSeeder::class);   // iş günü 01.12.2026
+        $this->flatRate('BAR', 5000);   // HATA-95: kart elle fiyatı yetki ister; fiyat koddan
         $this->admin = $this->user('ADMIN', 'admin');
         $this->clerk = $this->user('KATIP', 'FOA');
     }
@@ -48,7 +49,7 @@ class RateRestrictionTest extends DomainTestCase
     {
         return $this->actingAs($user)->post('/reservations', array_merge([
             'last_name' => 'Kisit', 'first_name' => 'Test', 'arrival_date' => '05.12.2026', 'departure_date' => '07.12.2026', 'adults' => 2, 'children' => 0,
-            'room_type_id' => $this->id('pms_room_types', 'YSU'), 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'manual_amount' => '5000',
+            'room_type_id' => $this->id('pms_room_types', 'YSU'), 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
             'source_code_id' => $this->id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
         ], $extra));

@@ -18,6 +18,12 @@ Otel sunucusunda (iç ağ) RS PMS'in canlıda çalışması için gerekenler. Ö
 sudo apt install nginx mariadb-server redis-server supervisor php8.3-fpm php8.3-{bcmath,curl,gd,intl,mbstring,mysql,opcache,redis,xml,zip} composer nodejs npm
 ```
 
+Kimlik / pasaport tarama kutusu için (MRZ okuma, ağ klasörünün fstab ile bağlanması: docs/23):
+
+```bash
+sudo apt install tesseract-ocr poppler-utils imagemagick
+```
+
 ## 15.2 İlk kurulum
 
 ```bash

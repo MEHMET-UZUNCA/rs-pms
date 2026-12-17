@@ -648,6 +648,7 @@ foreign_net_amount   DECIMAL(14,2) null      ‹F: FOREIGNNETRATECODEAMOUNT›
 is_complimentary, is_house_use BOOLEAN       ‹F: CH›
 is_overridden        BOOLEAN
 override_reason_code_id FK         null
+override_source      VARCHAR(10) null       — HATA-95: card (kart elle fiyatı) / night (gece fiyatı sekmesi) / board (Multiboard farkı) / fixed (sabit fiyat uzatması) / legacy (eski PMS, aktarım, eski nedensiz kayıt)
 market_segment_id    FK
 status               VARCHAR(20)             — expected / posted / cancelled
 posted_posting_id    FK            null      — Gece kapanışında oluşan kayıt
@@ -1228,8 +1229,14 @@ pms_logbook_entries:       id, property_id, business_date, department, category,
                            is_important, created_by, created_at, read_by JSON                ‹F: Logbook› — Vardiya defteri
 pms_marketing_codes:       id, property_id, code, name, group                                ‹F: Marketing Info›
 pms_profile_marketing_codes: profile_id FK, marketing_code_id FK                  PK(profile_id, marketing_code_id)
-pms_attachments:           id, property_id, attachable_type, attachable_id, file_path, file_name,
-                           mime, size, uploaded_by, created_at                               ‹F: Linked Documents›
+pms_attachments:           id, property_id, attachable_type (reservation / profile), attachable_id, category (identity / contract /
+                           payment / correspondence / other), file_path (storage/app/private, uuid ad), file_name (temizlenmiş özgün ad),
+                           mime (içerikten), size, description, uploaded_by, created_at, deleted_at, deleted_by, purged_at (kullanılmıyor: otel kararı, ekler silinmez)
+                                                                                              ‹F: Linked Documents› (SORU-19/5, docs/22)
+pms_scan_inbox:            id, property_id, original_name, file_path (storage/app/private/scans), sha256 (tesis başına tekil), mime, size,
+                           received_at, ocr_status (pending / ok / invalid / no_mrz / failed / unavailable), ocr_error, mrz (JSON),
+                           suggestions (JSON), score, status (pending / linked / ignored), profile_id, reservation_id, attachment_id,
+                           auto_linked, linked_by, linked_at — kimlik / pasaport tarama kutusu (docs/23); silinmez
 ```
 
 ---

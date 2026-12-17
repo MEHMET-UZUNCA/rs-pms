@@ -118,7 +118,7 @@ class ProfileExtrasTest extends DomainTestCase
 
         $payload = fn (array $o = []) => array_merge([
             'last_name' => 'Kara', 'first_name' => 'Deniz', 'arrival_date' => '+3', 'departure_date' => '+6', 'adults' => 2, 'children' => 0,
-            'room_type_id' => $this->id('pms_room_types', 'YMF'), 'rate_code_id' => $bar, 'manual_amount' => '4500',
+            'room_type_id' => $this->id('pms_room_types', 'YMF'), 'rate_code_id' => $bar, 'manual_amount' => '4500', 'manual_reason_code_id' => $this->rateReason(),
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
             'source_code_id' => $this->id('pms_source_codes', 'DIR'), 'guarantee_type' => 'credit_card',
         ], $o);

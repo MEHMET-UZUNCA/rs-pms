@@ -18,6 +18,7 @@ class OverbookingTest extends DomainTestCase
         parent::setUp();
         $this->withoutVite();
         $this->seed(DemoDataSeeder::class);   // iş günü 01.12.2026
+        $this->flatRate('BAR', 5000);   // HATA-95: kart elle fiyatı yetki ister; fiyat koddan
         $this->type = (int) DB::table('pms_room_types')->where('property_id', $this->property)->where('code', 'YSU')->value('id');
     }
 
@@ -51,7 +52,7 @@ class OverbookingTest extends DomainTestCase
     {
         return $this->actingAs($u)->post('/reservations', array_merge([
             'last_name' => 'Fazla', 'first_name' => 'Satış', 'arrival_date' => '05.12.2026', 'departure_date' => '06.12.2026', 'adults' => 2, 'children' => 0,
-            'room_type_id' => $this->type, 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'manual_amount' => '5000',
+            'room_type_id' => $this->type, 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
             'source_code_id' => $this->id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
         ], $extra));

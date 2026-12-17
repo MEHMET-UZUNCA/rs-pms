@@ -23,6 +23,11 @@ trap 'echo "HATA: güncelleme yarıda kaldı; site yeniden açılıyor (çıktı
 echo "== Kod (git pull)"
 git pull --ff-only
 
+echo "== Sunucu araçları (kimlik tarama OCR, docs/23)"
+for tool in tesseract pdftoppm convert; do
+    command -v "$tool" >/dev/null 2>&1 || echo "UYARI: $tool yok; taramalar elle eşleşir. Kurulum: sudo apt install tesseract-ocr poppler-utils imagemagick"
+done
+
 echo "== PHP paketleri"
 composer install --no-dev --optimize-autoloader --no-interaction
 

@@ -108,6 +108,7 @@
             @endif
             <a href="{{ route('rooms.discrepancies') }}" class="btn btn-side mt-auto">{{ __('pms.menu.discrepant_rooms') }}</a>
             <a href="{{ route('housekeeping.mobile') }}" class="btn btn-side">{{ __('pms.menu.hk_mobile') }}</a>
+            @can('permission', 'housekeeping.minibar')<a href="{{ route('housekeeping.minibar') }}" class="btn btn-side" data-minibar-link>{{ __('pms.minibar.title') }}</a>@endcan
             <a href="{{ route('home') }}" class="btn btn-side" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>
         </aside>
     </form>

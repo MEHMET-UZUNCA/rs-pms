@@ -42,13 +42,13 @@ class RegistrationCardService
         ];
     }
 
-    /** Şablon metni (yoksa yerleşik metin). */
-    public function template(int $propertyId, string $lang): string
+    /** Şablon metni (yoksa yerleşik metin). Bilgi faturası (information_folio) da aynı şablon düzenini kullanır. */
+    public function template(int $propertyId, string $lang, string $type = self::TYPE): string
     {
-        $q = fn (string $l) => DB::table('pms_document_templates')->where('property_id', $propertyId)->where('type', self::TYPE)->where('language_code', $l)
+        $q = fn (string $l) => DB::table('pms_document_templates')->where('property_id', $propertyId)->where('type', $type)->where('language_code', $l)
             ->orderByDesc('is_default')->orderBy('id')->value('body');
 
-        return $q($lang) ?? $q('tr') ?? (string) __('pms.regc.default_body', [], $lang);
+        return $q($lang) ?? $q('tr') ?? (string) __($type === self::TYPE ? 'pms.regc.default_body' : 'pms.proforma.default_body', [], $lang);
     }
 
     /** Yer tutucuları doldurur; metin ve değerler kaçışlanır, satır sonları <br> olur (şablonda HTML çalışmaz). Bilinmeyen {alan} boş basılır. */

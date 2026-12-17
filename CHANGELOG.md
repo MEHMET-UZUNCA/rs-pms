@@ -28,6 +28,59 @@
   tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan
   hataları `{"error": "validation", "message", "errors"}`; MUR / DND ucu da `validation` döner (önceden `invalid`); docs/11 §11.4.
   (g) Uyuşmazlık kontrol notu üstüne yazılmaz: her not değişiklik kaydına düşer, ekranda son not ve "Geçmiş (n)". (M.U)
+- **Kimlik / pasaport tarama kutusu (Geliştirici 1):** tarayıcının ağ klasörüne bıraktığı taramalar dakikada bir alınır (`pms:scan-inbox`).
+  - MRZ sunucuda okunur (tesseract, pdftoppm, ImageMagick; kontrol haneleri denetlenir). OCR yoksa tarama "okunamadı" olarak elle
+    eşleştirmeye düşer.
+  - Ayarlar → Tarama klasörü: sunucuda bağlı klasör yolu, "Bağlantıyı test et", otomatik eşleştirme (varsayılan kapalı; MRZ geçerli,
+    skor ≥ 95, tek aday). SMB kimlik bilgisi uygulamada tutulmaz.
+  - Ön büro → Eşleşmeyen taramalar: öneri, bağla (kimlik eki), yoksay, yeniden oku. sha256 ile tekrar, yazımı bitmemiş dosya, uygun
+    olmayan dosya `_rejected` klasörüne. Hiçbir tarama silinmez.
+  - Klasör erişilemezse ekranlarda, profil kimlik alanında ve ana sayfada "Ağ yolu hatalı"; log ve denetim durum değişince.
+    Profil kimlik alanında "Veri yok" ayrı görünür (docs/23, docs/15). (M.U)
+- **HATA-96 iptal edilmiş rezervasyonun depozito talebi yeniden açılıyordu (Geliştirici 1):** iptal / no-show / çıkış yapmış
+  rezervasyonların bekleyen talepleri migration ile kapatıldı (ödenen kısmı olan o tutarla "ödendi", olmayan iptal). Rezervasyonun kalanı
+  0, vadesi boş. `DepositService` yeniden hesaplaması da bu rezervasyonlarda talebi yeniden açmaz (docs/22). (M.U)
+- **Ekler migration'ı MariaDB'de geri alınamıyordu (Geliştirici 1):** `2026_12_20_150000_attachments_security` down() önce ayrı
+  `property_id` dizini ekler, sonra (property_id, category) dizinini düşürür; MariaDB'de bu dizin yabancı anahtarın tek dizini olmuştu
+  (SQLSTATE 1553). MariaDB'de geri alma testi geçti. (M.U)
+- **HATA-95 kart elle fiyatında yetki ve neden (Geliştirici 1):** "Gece başı elle fiyat" yalnız `reservations.rate_override` yetkisiyle ve
+  zorunlu neden koduyla girilir.
+  - Yetkisi olmayana alan görünmez. Sunucu yetkisiz değeri reddeder; değer tutarı değiştirmiyorsa sessizce yok sayar.
+  - Geceler kart kaynaklı olur ve kart nedeni her geceye yazılır. Denetim kaydı `manual_price_set` (eski / yeni). Fiyat sınırı geçerli.
+  - Gecelerde yeni `override_source` sütunu (card / night / board / fixed / legacy). Sabit fiyat uzatması nedene değil kaynağa bakar.
+    Eski nedenli kayıtlar `night`, nedensiz kayıtlar `legacy` olarak doldurulur (docs/03, docs/22). (M.U)
+- **HATA-92 tek gecenin elle fiyatı bütün konaklamaya yayılıyordu (Geliştirici 1):** tarih değişikliğinde yalnız elle değiştirilmiş gece
+  korunur; diğer ve yeni geceler fiyat kodundan gelir (3 × 2.500, orta gece 1.000, 1 gece uzatma = 8.500).
+  - Sabit fiyat uzatması (SORU-2) yalnız bütün konaklama elle / sabit fiyatlıysa olur; gece bazlı neden kodlu değişiklik tetiklemez.
+  - Eski konaklama geceleri silinmeden önce okunur; eski geceler "yeni gece" sayılıp sabit fiyat almaz.
+  - Tespit: `pms:check-night-overrides --dry-run` şüpheli geceleri listeler, kayıt değiştirmez (docs/22). (M.U)
+- **B4 minibar girişi (Geliştirici 1):** kat hizmetlerinde (masaüstü ve telefon) oda oda minibar tüketimi.
+  - Ürünler Kod tabloları → Ürünler (minibar) ekranından tanımlanır; ücret ürünün departman koduyla, fiyat × adet yazılır.
+  - Santral aynı gün aynı ürünü yazdıysa onay istenir. Aynı form iki kez gönderilirse tek kayıt atılır.
+  - Bugün çıkış yapmış odada ücret misafir adına açılan geç ücret (passer-by) hesabına gider; rezervasyon yeniden açılmaz.
+  - Yetki `housekeeping.minibar` (docs/20 §7). (M.U)
+- **Web API iptalinde politika cezası (Geliştirici 1):** `POST /api/v1/reservations/{onay no}/cancel` iptal politikası cezasını
+  hesaplar ve her zaman 1. pencereye yazar (kayıt notu "via api", denetimde `via: api`). Yanıtta `penalty_amount` ve `penalty_currency`
+  döner. Ceza yazılamazsa iptal de geri alınır (docs/11, docs/22). (M.U)
+- **Ekler hiçbir zaman otomatik silinmez (otel kararı, Geliştirici 1):** `pms:purge-attachments` komutu, gece planı ve "Kimlik eki
+  saklama (gün)" ayarı kaldırıldı; kayıtlı ayar migration ile silinir. `purged_at` sütunu kalır, kullanılmıyor (docs/22). (M.U)
+- **SORU-19/8 no-show cezası girişi (Geliştirici 1):** gece denetimi için tek çağrı `NoShowPenalty::apply()`.
+  - Yalnız no-show kurallarıyla hesaplanan cezayı 1. pencereye yazar.
+  - Tekrar çağrıda ikinci kayıt atmaz; aktarılan ceza sayılır, düzeltmeyle kaldırılan ceza yeniden yazılır.
+  - İçerideki / çıkmış / iptal rezervasyona yazmaz. Durum değişikliği Geliştirici 2'nin gece denetiminde (docs/22). (M.U)
+- **SORU-19/9 bilgi faturası / proforma (Geliştirici 1):** rezervasyon kartında **Proforma** düğmesi (Suite8 Information Invoice).
+  - Yazılmış kayıtlar, alınan depozito, henüz yazılmamış geceler ve gelecek sabit ücretler gösterilir; sonunda tahmini bakiye çıkar.
+  - Mali belge değildir, fatura numarası almaz.
+  - Alt metin Belge Şablonları'nda "Bilgi faturası" türünden gelir. Basım pms_documents'a yazılır.
+  - "Proforma fatura" genel ayarı kapalıysa düğme görünmez (docs/22). (M.U)
+- **SORU-19/5 ekler / Linked Documents (Geliştirici 1):** rezervasyon kartı ve profilde **Ekler (N)** ekranı geldi.
+  - Dosyalar yalnız storage/app/private altında, uuid adla durur. Yalnız denetleyiciden verilir: indirme `attachment`, PDF / resim önizlemesi
+    `inline`, her yanıtta `nosniff`.
+  - Tür içerikten belirlenir: PDF, JPG, PNG, HEIC, DOCX, XLSX; en çok 10 MB. SVG, HTML ve makrolu Office reddedilir, uzantı içerikle
+    uyuşmalı.
+  - Yetkiler: `attachments.view`, `attachments.manage` ve kimlik / pasaport için `attachments.sensitive` (görüntüleme denetime yazılır).
+  - Başka tesisin eki 404 döner. Silme soft delete'tir ve denetime yazılır.
+  - KVKK kimlik eki saklama süresi (gün) varsayılan kapalı, otel karar verecek; gece `pms:purge-attachments` siler (docs/22). (M.U)
 - **Hediye çeki numarası tür başına (Geliştirici 1):** numaralar tek ortak sayaçtan veriliyordu. Suite8'deki gibi her türün kendi
   sayacı var (önek + sayaç). Yeni sayaç eski ortak sayacın kaldığı yerden başlar; tür ekranında "Sıradaki numara" ile değiştirilir ve
   denetime yazılır; kullanılmış numara atlanır (docs/20). (M.U)

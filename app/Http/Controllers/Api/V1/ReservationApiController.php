@@ -8,6 +8,7 @@ use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
@@ -106,7 +107,11 @@ class ReservationApiController extends Controller
         return $reservation ? response()->json(['data' => $this->present($reservation)]) : response()->json(['error' => 'not_found', 'message' => 'Unknown reservation.'], 404);
     }
 
-    public function cancel(Request $request, string $confirmation, ReservationService $service): JsonResponse
+    /**
+     * Misafirin web'den iptali. İptal politikası cezası her zaman hesaplanır ve (tutar > 0 ise) 1. pencereye yazılır; ön büro penceresindeki
+     * "cezayı yaz" kutusu burada yoktur. Ceza yazılamazsa (ceza kodu yok) iptal de geri alınır.
+     */
+    public function cancel(Request $request, string $confirmation, ReservationService $service, CancellationPenaltyService $penalties): JsonResponse
     {
         $reservation = $this->find($request, $confirmation);
         if (! $reservation) {
@@ -116,13 +121,23 @@ class ReservationApiController extends Controller
             return response()->json(['error' => 'too_late', 'message' => 'Cancellation on or after the arrival day must be made by the hotel.'], 409);
         }
         $reason = DB::table('pms_reason_codes')->where('property_id', $reservation->property_id)->where('category', 'cancellation')->orderByRaw("CASE code WHEN 'WCC' THEN 0 ELSE 1 END")->value('id');
+        $penalty = $penalties->penalty($reservation);
+        $amount = (float) ($penalty['amount'] ?? 0);
         try {
-            $reservation = $service->cancel($reservation, (int) $reason, null);
+            $reservation = DB::transaction(function () use ($service, $penalties, $reservation, $reason, $amount) {
+                $cancelled = $service->cancel($reservation, (int) $reason, null);
+                if ($amount > 0) {
+                    $penalties->post($cancelled, 'cancellation', $amount, $amount, null, null, 'api');
+                }
+
+                return $cancelled;
+            });
         } catch (ReservationException $e) {
             return response()->json(['error' => 'rejected', 'message' => $e->getMessage()], 409);
         }
 
-        return response()->json(['data' => $this->present($reservation)]);
+        return response()->json(['data' => $this->present($reservation) + ['penalty_amount' => round($amount, 2),
+            'penalty_currency' => $amount > 0 ? $penalty['currency'] : null]]);
     }
 
     /** Onay no + soyad (büyük / küçük harf farkı yok); yalnız web'den gelen rezervasyonlar. */

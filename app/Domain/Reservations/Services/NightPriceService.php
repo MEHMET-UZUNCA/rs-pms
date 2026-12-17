@@ -54,7 +54,7 @@ class NightPriceService
                 $code = $night->rate_code_id === $rateCode->id ? $rateCode : RateCode::query()->with('roomTransactionCode')->findOrFail($night->rate_code_id);
                 $night->update([
                     'amount' => $amount, 'net_amount' => $this->taxes->split($code->roomTransactionCode, $amount, CarbonImmutable::parse($date))['net'],
-                    'manual_amount' => $amount, 'is_overridden' => true, 'override_reason_code_id' => $reasonCodeId,
+                    'manual_amount' => $amount, 'is_overridden' => true, 'override_reason_code_id' => $reasonCodeId, 'override_source' => 'night',
                 ]);
                 $changes[$date] = ['old' => $old, 'new' => $amount];
             }

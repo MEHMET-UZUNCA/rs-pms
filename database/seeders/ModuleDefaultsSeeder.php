@@ -43,6 +43,12 @@ class ModuleDefaultsSeeder extends Seeder
         // Fiyat sınırı (3d): tanım fiyat kodu yetkisi olanlar gibi; sınır dışı elle fiyatı onaylama amirler
         $this->permission('setup.rate_guardrails', 'Fiyat sınırları (elle fiyat alt / üst sınırı)', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
         $this->permission('reservations.guardrail_override', 'Fiyat sınırı dışındaki elle fiyatı onaylama', 'reservations', ['SUP', 'IT1', 'FOM']);
+        // Ekler (5): görme ön büro, ekleme / silme ön büro amirleri ve resepsiyon; kimlik / pasaport ekleri ayrıca hassas yetkiyle
+        $this->permission('attachments.view', 'Ekleri görme (rezervasyon / profil)', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'REA', 'ACC']);
+        $this->permission('attachments.manage', 'Ek ekleme / silme', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'REA']);
+        // B4: kat hizmetlerinde minibar girişi (folyoya yazar; santral kaydıyla çakışırsa onay)
+        $this->permission('housekeeping.minibar', 'Minibar girişi', 'housekeeping', ['SUP', 'IT1', 'FOM', 'HKS', 'HKT', 'HKA']);
+        $this->permission('attachments.sensitive', 'Kimlik / pasaport eklerini görme ve ekleme', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS']);
     }
 
     /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */

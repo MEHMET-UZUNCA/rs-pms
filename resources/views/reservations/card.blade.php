@@ -121,8 +121,16 @@
                         @foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" data-code="{{ $rc->code }}" @selected((int) $v('rate_code_id') === (int) $rc->id)>{{ $rc->code }} — {{ $rc->name }}</option>@endforeach
                     </select>
                     <p class="text-[12px] text-brand-700 font-semibold hidden" data-negotiated-hint aria-live="polite"></p></div>
-                <div class="col-span-2"><label class="field-label" for="manual_amount">{{ __('pms.card.manual_amount') }}</label>
-                    <input id="manual_amount" name="manual_amount" value="{{ old('manual_amount') }}" inputmode="decimal" class="input" placeholder="{{ __('pms.card.manual_hint') }}"></div>
+                @if (Gate::allows('permission', 'reservations.rate_override'))
+                {{-- HATA-95: elle fiyat yalnız fiyat değiştirme yetkisiyle ve zorunlu nedenle; her geceye bu neden yazılır --}}
+                <div class="col-span-2 grid grid-cols-2 gap-2" data-manual-amount>
+                    <div><label class="field-label" for="manual_amount">{{ __('pms.card.manual_amount') }}</label>
+                        <input id="manual_amount" name="manual_amount" value="{{ old('manual_amount') }}" inputmode="decimal" class="input" placeholder="{{ __('pms.card.manual_hint') }}"></div>
+                    <div><label class="field-label" for="manual_reason_code_id">{{ __('pms.card.manual_reason') }}</label>
+                        <select id="manual_reason_code_id" name="manual_reason_code_id" class="input"><option value=""></option>
+                            @foreach ($rateReasons as $rr)<option value="{{ $rr->id }}" @selected((string) old('manual_reason_code_id') === (string) $rr->id)>{{ $rr->code }} {{ $rr->name }}</option>@endforeach</select></div>
+                </div>
+                @endif
                 @include('reservations._guardrail-override', ['where' => 'card'])
             </fieldset>
 
@@ -520,6 +528,8 @@
         <span class="text-[12px] text-muted">{{ $r->confirmation_number }}</span>
         @unless ($new)<a href="{{ route('reservations.letter', $r) }}" class="btn" data-hotkey="alt+l">{{ __('pms.res.letter') }} <span class="kbd">Alt+L</span></a>@endunless
         @unless ($new)<a href="{{ route('reservations.registration-card', $r) }}" class="btn" data-registration-card-link>{{ __('pms.regc.button') }}</a>@endunless
+        @if (! $new && \Illuminate\Support\Facades\Gate::allows('permission', 'cashiering.billing') && \App\Support\GlobalSettings::value((int) $r->property_id, 'billing', 'proforma_invoice'))<a href="{{ route('reservations.proforma', $r) }}" class="btn" data-proforma-link>{{ __('pms.proforma.button') }}</a>@endif
+        @if (! $new && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))<a href="{{ route('attachments.index', ['reservations', $r->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) $r->property_id, 'reservation', (int) $r->id)]) }}</a>@endif
         @unless ($locked)<button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.card.save') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>@endunless
         <a href="{{ route('reservations.navigator', $new ? [] : ['selected' => $r->id, 'no' => $r->confirmation_number]) }}" @class(['btn', 'ml-auto' => $locked]) data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a>
     </div>

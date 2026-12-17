@@ -159,4 +159,41 @@ class DepositTest extends DomainTestCase
         $this->assertSame(['paid', 300.0], [DB::table('pms_deposit_requests')->where('id', $manual)->value('status'), (float) DB::table('pms_deposit_requests')->where('id', $manual)->value('paid_amount')]);
         $this->assertSame(9500.0, (float) $r->fresh()->deposit_required);
     }
+
+    /** HATA-96: kapanmış rezervasyonun bekleyen talebi kapatılır (ödenen kısım kalır); yeniden hesaplama talebi yeniden açmaz. */
+    public function test_closed_reservation_requests_are_not_reopened(): void
+    {
+        $this->seed(DemoDataSeeder::class);
+        $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();
+        $folio = app(FolioService::class)->window($r, 1);
+        $code = TransactionCode::where('property_id', $this->property)->where('code', '992')->firstOrFail();
+        $p = app(PostingService::class)->payment($folio, $code, 1000);
+        $row = fn (array $x) => DB::table('pms_deposit_requests')->insertGetId($x + ['reservation_id' => $r->id, 'currency_code' => 'TRY',
+            'created_at' => now(), 'updated_at' => now()]);
+        $part = $row(['due_date' => '2026-12-01', 'amount' => 3000, 'status' => 'pending', 'paid_amount' => 1000, 'paid_posting_id' => $p->id]);
+        $open = $row(['due_date' => '2027-01-18', 'amount' => 9500, 'status' => 'pending', 'paid_amount' => 0]);
+        $paid = $row(['due_date' => '2026-11-20', 'amount' => 300, 'status' => 'paid', 'paid_amount' => 0]);
+        DB::table('pms_reservations')->where('id', $r->id)->update(['status' => 'cancelled', 'deposit_required' => 11500, 'deposit_due_date' => '2026-12-01']);
+        $other = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();   // içeride: dokunulmaz
+        $live = DB::table('pms_deposit_requests')->insertGetId(['reservation_id' => $other->id, 'currency_code' => 'TRY', 'due_date' => '2026-12-05',
+            'amount' => 500, 'status' => 'pending', 'paid_amount' => 0, 'created_at' => now(), 'updated_at' => now()]);
+
+        $migration = require database_path('migrations/2026_12_21_110000_close_deposit_requests_of_closed_reservations.php');
+        $migration->up();
+        $migration->up();   // yeniden çalıştırılabilir
+        $get = fn (int $id) => DB::table('pms_deposit_requests')->where('id', $id)->first();
+        $this->assertSame(['paid', 1000.0, 1000.0], [$get($part)->status, (float) $get($part)->amount, (float) $get($part)->paid_amount]);
+        $this->assertSame('cancelled', $get($open)->status);
+        $this->assertSame(['paid', 300.0], [$get($paid)->status, (float) $get($paid)->amount]);
+        $this->assertSame('pending', $get($live)->status);
+        $this->assertSame([0.0, null], [(float) $r->fresh()->deposit_required, $r->fresh()->deposit_due_date]);
+
+        // Ödeme iade edilip yeniden hesaplanınca talep "pending" olmaz; kapanmış rezervasyonda kalan hep 0
+        DB::table('pms_deposit_requests')->where('id', $open)->update(['status' => 'paid', 'paid_amount' => 9500, 'paid_posting_id' => $p->id]);
+        app(DepositService::class)->recompute($r->fresh());
+        $this->assertSame('paid', $get($part)->status);
+        $this->assertNotSame('pending', $get($open)->status);
+        $this->assertSame(0, DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->where('status', 'pending')->count());
+        $this->assertSame(0.0, (float) $r->fresh()->deposit_required);
+    }
 }

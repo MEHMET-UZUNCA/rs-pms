@@ -104,7 +104,7 @@ Gösterim: ✅ tasarımda zaten var · ➕ bu karşılaştırmada eklendi · �
 | `pos_outlet_waiter` | 🔗 | Simphony (restoran POS) / RS ONE stok |
 | `pos_table_reservation` | 🔗 | Simphony (restoran POS) / RS ONE stok |
 | `print_job` | 🔗 | Simphony (restoran POS) / RS ONE stok |
-| `proforma_folio` | ✅ | pms_invoices.type = proforma |
+| `proforma_folio` | ✅ | Bilgi faturası: `ProformaService`, `/reservations/{id}/proforma`, pms_documents.type = information_folio (SORU-19/9) |
 | `property` | ✅ | pms_properties + pms_settings |
 | `property_faq` | ✅ | pms_settings |
 | `property_photo` | ✅ | pms_media |
