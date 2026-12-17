@@ -4,10 +4,13 @@ namespace Tests\Feature\Http;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\CreditLimitService;
+use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use App\Support\GlobalSettings;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -111,9 +114,11 @@ class FinancialAccountTest extends DomainTestCase
         $this->actingAs($clerk)->put(route('accounts.update', $fa), ['name' => 'Limitli', 'credit_limit' => '99.999,00'])->assertSessionHasNoErrors();
         $this->assertSame('5000.00', (string) $fa->fresh()->credit_limit);
         $this->actingAs($fom)->put(route('accounts.update', $fa), ['name' => 'Limitli', 'credit_limit' => '0'])->assertSessionHasNoErrors();
-        $this->assertNull($fa->fresh()->credit_limit);
+        $this->assertSame([null, true], [$fa->fresh()->credit_limit, $fa->fresh()->credit_limit_unlimited]);   // SORU-21: 0 = "limit yok" işareti
         $log = DB::table('pms_audit_logs')->where('auditable_type', 'folio')->where('auditable_id', $fa->id)->where('action', 'credit_limit_changed')->orderByDesc('id')->first();
-        $this->assertSame([['credit_limit' => 5000], ['credit_limit' => null]], [json_decode($log->old_values, true), json_decode($log->new_values, true)]);
+        $this->assertSame([['credit_limit' => 5000, 'unlimited' => false], ['credit_limit' => null, 'unlimited' => true]], [json_decode($log->old_values, true), json_decode($log->new_values, true)]);
+        $this->actingAs($fom)->put(route('accounts.update', $fa), ['name' => 'Limitli', 'credit_limit' => '2.000,00'])->assertSessionHasNoErrors();
+        $this->assertSame(['2000.00', false], [(string) $fa->fresh()->credit_limit, $fa->fresh()->credit_limit_unlimited]);
 
         // Rezervasyon kartı
         $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();
@@ -130,7 +135,20 @@ class FinancialAccountTest extends DomainTestCase
         $put(['credit_limit' => '7.000,00'])->assertSessionHasNoErrors();
         $this->assertSame(7000.0, (float) $r->fresh()->credit_limit);
         $put(['credit_limit' => '0'])->assertSessionHasNoErrors();
-        $this->assertNull($r->fresh()->credit_limit);
-        $this->assertSame(2, DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->where('action', 'credit_limit_changed')->count());
+        $this->assertSame([null, true], [$r->fresh()->credit_limit, $r->fresh()->credit_limit_unlimited]);
+        $this->get("/reservations/{$r->id}")->assertSee('data-credit-unlimited', false);
+        // SORU-21: boş = varsayılan limit; işaret = varsayılandan muaf
+        $put(['credit_limit' => '', 'credit_limit_unlimited' => '0'])->assertSessionHasNoErrors();
+        $this->assertSame([null, false], [$r->fresh()->credit_limit, $r->fresh()->credit_limit_unlimited]);
+        GlobalSettings::save($this->property, 'billing', ['default_credit_limit' => 100], null);
+        $folio = app(FolioService::class)->window($r->fresh(), 1);
+        $limits = app(CreditLimitService::class);
+        $this->assertSame(['limit' => 100.0, 'source' => 'default'], $limits->limit($folio->fresh()));
+        $put(['credit_limit' => '', 'credit_limit_unlimited' => '1'])->assertSessionHasNoErrors();
+        $this->assertNull($limits->limit($folio->fresh()));
+        $this->actingAs($clerk);
+        $put(['credit_limit' => '', 'credit_limit_unlimited' => '0'])->assertSessionHasNoErrors();   // yetkisiz: işaret değişmez
+        $this->assertTrue($r->fresh()->credit_limit_unlimited);
+        $this->assertSame(4, DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->where('action', 'credit_limit_changed')->count());
     }
 }

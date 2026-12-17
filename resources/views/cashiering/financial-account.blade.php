@@ -53,7 +53,9 @@
             </select>
 
             <label class="field-label !mb-0" for="credit_limit">{{ __('pms.fa.credit_limit') }}</label>
+            <div class="flex items-center gap-3">
             <input id="credit_limit" name="credit_limit" value="{{ old('credit_limit', $folio->credit_limit !== null ? number_format((float) $folio->credit_limit, 2, ',', '.') : '') }}" class="input w-40 text-right @error('credit_limit') input-error @enderror" inputmode="decimal" @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit')) data-credit-limit>
+            <label class="text-[12px] flex items-center gap-1"><input type="checkbox" name="credit_limit_unlimited" value="1" @checked(old('credit_limit_unlimited', $folio->credit_limit_unlimited)) @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit')) data-credit-unlimited> {{ __('pms.credit.unlimited') }}</label></div>
 
             <label class="field-label !mb-0" for="source_code_id">{{ __('pms.fa.source') }}</label>
             <select id="source_code_id" name="source_code_id" class="input">

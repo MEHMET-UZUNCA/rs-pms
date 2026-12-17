@@ -257,11 +257,14 @@ Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim k
 Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt uyarısı, aşım listesi ve gece denetimi A4 raporu
 (Geliştirici 2) bu servisi kullanır.
 
-- **Limit çözümü** (`limit(Folio)`), sırayla:
+- **Limit çözümü** (`limit(Folio)`), sırayla (SORU-21, Suite8):
+  0. Folyoda ya da rezervasyonda **"Kredi limiti yok"** işareti (`credit_limit_unlimited`) varsa limit yoktur (ör. VIP rezervasyonu
+     varsayılan limitten muaf). İşaret yalnız `cashiering.credit_limit_edit` yetkisiyle konur.
   1. Folyonun kendi limiti (PM / FA hesabında hesap ekranından girilir).
   2. Rezervasyonun limiti (`pms_reservations.credit_limit`).
-  3. **Genel Ayarlar → Fatura → "Varsayılan kredi limiti"** (`billing.default_credit_limit`, 0 = yok). Yalnız rezervasyona bağlı
-     folyolara uygulanır.
+  3. **Genel Ayarlar → Fatura → "Varsayılan kredi limiti"** (`billing.default_credit_limit`; ayarda 0 = otelde varsayılan limit yok). Yalnız
+     rezervasyona bağlı folyolara uygulanır.
+  - Rezervasyonda / hesapta limit alanı **boş = varsayılan limit**; **0 girilirse "Kredi limiti yok" işareti** konur (limit boşalır).
 - **Bakiye kapsamı** (`balance`):
   - Folyo limiti yalnız o folyonun bakiyesine bakar.
   - Rezervasyon limiti ve varsayılan limit, rezervasyonun açık bütün pencerelerinin toplamına bakar (Suite8 gibi rezervasyon bazında).
@@ -269,15 +272,16 @@ Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt 
 - `overLimit(tesis)`: limiti aşan açık hesaplar. Rezervasyon kapsamlı limitte rezervasyon başına bir satır döner; satırlar aşım tutarına
   göre büyükten küçüğe sıralıdır. Kapsam: içeride ya da onaylı rezervasyonlar ve rezervasyonsuz açık hesaplar.
 - **Simphony çekleri (SORU-20 / HATA-90):** oda hesabına gelen çek limiti aşıyorsa **reddedilir**; ayrıntı docs/04 §4.3 "Kredi limiti".
-  Aynı servis kullanılır (folyo → rezervasyon → varsayılan limit; 0 / boş = limit yok). Ayar: Genel Ayarlar → Billing → "Simphony: kredi
+  Aynı servis kullanılır (işaret → folyo → rezervasyon → varsayılan limit). Ayar: Genel Ayarlar → Billing → "Simphony: kredi
   limiti aşılırsa çeki reddet" (`billing.pos_reject_over_limit`, varsayılan açık).
 
 ### Limiti kim değiştirir (HATA-91)
 
 - Rezervasyon kartındaki ve finansal hesaptaki (PM / FA) kredi limiti yalnız `cashiering.credit_limit_edit` yetkisiyle değişir
   (varsayılan SUP, IT1, FOM, ACC). Yetkisi olmayan kullanıcıya alan salt okunur görünür; sunucu gönderilen değeri yok sayar.
-- 0 girilirse limit boşaltılır (0 = limit yok; varsayılan limit uygulanır).
-- Her değişiklik denetim kaydına yazılır: `credit_limit_changed` (eski / yeni; rezervasyon ya da folyo).
+- Boş bırakılırsa varsayılan limit uygulanır; 0 girilirse ya da "Kredi limiti yok" işaretlenirse rezervasyon / hesap limitsiz olur
+  (SORU-21). Pozitif tutar girilince işaret kalkar.
+- Her değişiklik denetim kaydına yazılır: `credit_limit_changed` (eski / yeni limit ve işaret; rezervasyon ya da folyo).
 
 ### Kasada uyarı ve amir onayı
 

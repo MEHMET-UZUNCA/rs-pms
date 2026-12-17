@@ -14,7 +14,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Folyo kredi limiti (Suite8 Credit Limit) — tek kaynak: kasada kayıt uyarısı, aşım listesi ve gece denetimi raporu (A4) bunu kullanır.
- *  - Limit çözümü: folyonun kendi limiti → rezervasyonun limiti → Genel Ayarlar → Fatura → "Varsayılan kredi limiti" (0 / boş = limit yok).
+ *  - Limit çözümü (SORU-21, Suite8): folyoda ya da rezervasyonda "Kredi limiti yok" işareti varsa limitsiz; yoksa folyonun kendi limiti →
+ *    rezervasyonun limiti → Genel Ayarlar → Fatura → "Varsayılan kredi limiti" (varsayılan 0 = otelde limit denetimi yok). Folyo /
+ *    rezervasyonda boş limit = varsayılan limit; 0 girilirse "limit yok" işareti olur.
  *  - Bakiye kapsamı limitin kaynağına göre: folyo limiti yalnız o folyonun bakiyesine; rezervasyon limiti ve varsayılan limit rezervasyonun
  *    açık bütün pencerelerinin toplamına (Suite8: rezervasyon bazında) uygulanır. Rezervasyonsuz hesapta (PM / FA) yalnız folyonun kendi limiti.
  *  - Bakiye: folyonun misafir defteri dahil bütün kayıtları (depozito aktarılmış ödemeler alacak olarak düşer).
@@ -24,6 +26,10 @@ class CreditLimitService
     /** @return array{limit: float, source: string}|null source: folio / reservation / default */
     public function limit(Folio $folio): ?array
     {
+        if ($folio->credit_limit_unlimited || ($folio->reservation_id
+            && DB::table('pms_reservations')->where('id', $folio->reservation_id)->value('credit_limit_unlimited'))) {
+            return null;   // SORU-21: bu hesap / rezervasyon varsayılan limitten muaf
+        }
         if ($folio->credit_limit !== null && (float) $folio->credit_limit > 0) {
             return ['limit' => (float) $folio->credit_limit, 'source' => 'folio'];
         }
@@ -39,6 +45,22 @@ class CreditLimitService
         $default = (float) GlobalSettings::value((int) $folio->property_id, 'billing', 'default_credit_limit');
 
         return $default > 0 ? ['limit' => $default, 'source' => 'default'] : null;
+    }
+
+    /**
+     * SORU-21: ekrandan gelen limit + "limit yok" işareti → [limit, işaret]. Boş = varsayılan (null, false); 0 ya da işaret = limitsiz
+     * (null, true); pozitif tutar = o limit (işaret kalkar).
+     *
+     * @return array{0: float|null, 1: bool}
+     */
+    public static function normalizeInput(mixed $limit, bool $unlimited): array
+    {
+        $amount = $limit !== null && $limit !== '' ? round((float) $limit, 2) : null;
+        if ($unlimited || ($amount !== null && $amount <= 0)) {
+            return [null, true];
+        }
+
+        return [$amount, false];
     }
 
     /** Limitin uygulandığı bakiye (folyo limiti → folyo; diğerleri → rezervasyonun açık folyoları). */

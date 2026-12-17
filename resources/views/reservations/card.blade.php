@@ -148,7 +148,10 @@
                         @foreach (\App\Http\Controllers\Reservations\ReservationCardController::GUARANTEES as $g)<option value="{{ $g }}" @selected($v('guarantee_type', 'none') === $g)>{{ __('pms.card.guarantees.'.$g) }}</option>@endforeach
                     </select></div>
                 <div><label class="field-label" for="credit_limit">{{ __('pms.card.credit_limit') }}</label>
-                    <input id="credit_limit" name="credit_limit" value="{{ $v('credit_limit') }}" inputmode="decimal" class="input" @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit')) data-credit-limit></div>
+                    <input id="credit_limit" name="credit_limit" value="{{ $v('credit_limit') }}" inputmode="decimal" class="input" @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit')) data-credit-limit placeholder="{{ __('pms.credit.empty_default') }}">
+                    {{-- SORU-21: varsayılan limitten muaf (VIP); 0 girmek de aynı --}}
+                    <input type="hidden" name="credit_limit_unlimited" value="0" @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit'))>
+                    <label class="text-[12px] flex items-center gap-1 mt-1"><input type="checkbox" name="credit_limit_unlimited" value="1" @checked(old('credit_limit_unlimited', $r->credit_limit_unlimited)) @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit')) data-credit-unlimited> {{ __('pms.credit.unlimited') }}</label></div>
                 <div><label class="field-label" for="pos_discount_code">{{ __('pms.card.pos_discount') }}</label>
                     <select id="pos_discount_code" name="pos_discount_code" class="input"><option value="">{{ __('pms.common.none') }}</option>
                         @foreach ($discounts as $d)<option value="{{ $d->code }}" @selected($v('pos_discount_code') === $d->code)>{{ $d->code }} {{ $d->name }}</option>@endforeach

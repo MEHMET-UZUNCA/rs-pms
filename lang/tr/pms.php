@@ -1164,6 +1164,8 @@ Kaya, Ayşe
         'err_reason' => 'Kredi limitini aşarak kaydetmek için neden yazın.',
         'need_supervisor' => 'Bu kaydı "Kredi limiti aşımını onaylama" yetkisi olan bir amir onaylamalı.',
         'transfer_warning' => 'Aktarıldı; ancak :folio hesabı kredi limitini aşıyor (:source limiti :limit, bakiye :balance, aşım :over).',
+        'unlimited' => 'Kredi limiti yok',
+        'empty_default' => 'Boş = varsayılan limit',
     ],
     'nprice' => [
         'reason' => 'Fiyat değişikliği nedeni', 'save' => 'Gece fiyatlarını kaydet',

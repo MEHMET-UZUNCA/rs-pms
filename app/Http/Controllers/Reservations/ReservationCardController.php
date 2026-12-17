@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Reservations;
 
+use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
@@ -117,7 +118,7 @@ class ReservationCardController extends Controller
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $oldNights = $this->expectedAmounts($reservation);
-                $oldLimit = $reservation->credit_limit;
+                $oldLimit = [$reservation->credit_limit, (bool) $reservation->credit_limit_unlimited];
                 $service->update($reservation, array_merge($this->fields($data), [
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,
@@ -152,13 +153,13 @@ class ReservationCardController extends Controller
     }
 
     /** HATA-91: kredi limiti değişikliği denetim kaydına. */
-    private function auditCreditLimit(Reservation $reservation, mixed $old, array $data): void
+    private function auditCreditLimit(Reservation $reservation, ?array $old, array $data): void
     {
-        $old = $old !== null ? round((float) $old, 2) : null;
-        $new = $reservation->fresh()->credit_limit;
-        $new = $new !== null ? round((float) $new, 2) : null;
-        if (array_key_exists('credit_limit', $data) && $old !== $new) {
-            Audit::record('reservation', $reservation->id, 'credit_limit_changed', ['credit_limit' => $old], ['credit_limit' => $new], null, $reservation->property_id);
+        $old = ['credit_limit' => ($old[0] ?? null) !== null ? round((float) $old[0], 2) : null, 'unlimited' => (bool) ($old[1] ?? false)];
+        $fresh = $reservation->fresh();
+        $new = ['credit_limit' => $fresh->credit_limit !== null ? round((float) $fresh->credit_limit, 2) : null, 'unlimited' => (bool) $fresh->credit_limit_unlimited];
+        if ((array_key_exists('credit_limit', $data) || array_key_exists('credit_limit_unlimited', $data)) && $old !== $new) {
+            Audit::record('reservation', $reservation->id, 'credit_limit_changed', $old, $new, null, $reservation->property_id);
         }
     }
 
@@ -259,7 +260,7 @@ class ReservationCardController extends Controller
             'company_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
             'agent_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
             'guarantee_type' => ['required', Rule::in(self::GUARANTEES)],
-            'credit_limit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'credit_limit' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'credit_limit_unlimited' => ['boolean'],
             'pos_discount_code' => ['nullable', 'string', Rule::exists('pms_pos_discounts', 'code')->where('property_id', $property->id)],
             'pbx_cos' => ['nullable', 'string', Rule::exists('pms_pbx_rights', 'code')->where('property_id', $property->id)->where('kind', 'cos')],
             'room_charges_allowed' => ['boolean'], 'is_walk_in' => ['boolean'],
@@ -281,11 +282,12 @@ class ReservationCardController extends Controller
         ]) + ['manual_amount' => null, 'manual_reason_code_id' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
             'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
 
-        // HATA-91: kredi limiti yalnız yetkiyle (yetkisizden gelen değer yok sayılır); 0 = limit yok
+        // HATA-91: kredi limiti yalnız yetkiyle (yetkisizden gelen değer yok sayılır). SORU-21: boş = varsayılan limit; "Kredi limiti yok"
+        // işareti ya da 0 = bu rezervasyon limitsiz (varsayılandan muaf)
         if (! Gate::allows('permission', 'cashiering.credit_limit_edit')) {
-            unset($data['credit_limit']);
-        } elseif (array_key_exists('credit_limit', $data)) {
-            $data['credit_limit'] = $data['credit_limit'] !== null && round((float) $data['credit_limit'], 2) > 0 ? round((float) $data['credit_limit'], 2) : null;
+            unset($data['credit_limit'], $data['credit_limit_unlimited']);
+        } elseif (array_key_exists('credit_limit', $data) || array_key_exists('credit_limit_unlimited', $data)) {
+            [$data['credit_limit'], $data['credit_limit_unlimited']] = CreditLimitService::normalizeInput($data['credit_limit'] ?? null, (bool) ($data['credit_limit_unlimited'] ?? false));
         }
 
         // HATA-95: elle fiyat yalnız fiyat değiştirme yetkisiyle. Yetkisiz kullanıcıdan gelen değer gecelerin tutarını değiştirmiyorsa
@@ -305,7 +307,7 @@ class ReservationCardController extends Controller
     private function fields(array $data): array
     {
         return array_intersect_key($data, array_flip(['room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
-            'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'eta', 'etd',
+            'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'credit_limit_unlimited', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'eta', 'etd',
             'guest_comments', 'internal_notes', 'tax_exemption_id', 'promotion_id']));
     }
 

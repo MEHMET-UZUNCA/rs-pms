@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **SORU-21 kredi limiti yok işareti (Geliştirici 1):** rezervasyon ve finansal hesapta `credit_limit_unlimited` işareti (yalnız
+  `credit_limit_edit` yetkisiyle); boş limit = varsayılan limit, 0 girilirse "limit yok" işareti sayılır. CreditLimitService sırası:
+  işaret varsa limitsiz, yoksa folyo → rezervasyon → varsayılan; Simphony ve rapor aynı kuralı kullanır. Denetim kaydı limit ve
+  işareti birlikte yazar. docs/20 §6 ve docs/04'teki "0 = yok" ifadeleri düzeltildi. (M.U)
 - **HATA-100 pansiyon payı elle gece fiyatını aşamaz (Geliştirici 1):** kişi / çocuk / oda tipi değişikliği ya da fiyat ayarsız
   Multiboard pansiyon değişikliği elle fiyatlı (gece / sabit / eski PMS) gecede yeni payı gece fiyatının üstüne çıkarıyorsa işlem durur,
   ileti tarih / gece fiyatı / yeni payı listeler; eşitleme etkilenmez (docs/22). (M.U)

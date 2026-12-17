@@ -1164,6 +1164,8 @@ Müller, Anna
         'err_reason' => 'Enter a reason to post over the credit limit.',
         'need_supervisor' => 'A supervisor with the "Approve postings over the credit limit" permission must approve this posting.',
         'transfer_warning' => 'Transferred; but account :folio is over its credit limit (:source limit :limit, balance :balance, over by :over).',
+        'unlimited' => 'No credit limit',
+        'empty_default' => 'Empty = default limit',
     ],
     'nprice' => [
         'reason' => 'Rate change reason', 'save' => 'Save night prices',
