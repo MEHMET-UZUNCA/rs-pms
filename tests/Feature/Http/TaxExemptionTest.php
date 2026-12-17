@@ -116,6 +116,44 @@ class TaxExemptionTest extends DomainTestCase
         $this->assertGreaterThan(0, (float) $this->charge('510', 116)->tax_amount);
     }
 
+    /** HATA-81: muafiyet notu faturaya kesildiği an yazılır; iade faturası ve aslının yeniden basımı da notu taşır, tanım değişse de. */
+    public function test_exemption_note_survives_credit_bill_and_reprint(): void
+    {
+        $this->enable();
+        $id = $this->exemption(['510']);
+        $this->res->update(['tax_exemption_id' => $id]);
+        DB::table('pms_profiles')->where('id', $this->res->profile_id)->update(['tax_exemption_number' => 'MB-778']);
+        $this->charge('510', 116);
+        $folio = Folio::query()->where('reservation_id', $this->res->id)->where('window', 1)->firstOrFail();
+        $this->actingAs($this->admin)->post("/folios/{$folio->id}/invoice", ['bill_to_name' => 'Yılmaz', 'bill_to_profile_id' => $this->res->profile_id])->assertRedirect();
+        $invoice = DB::table('pms_invoices')->sole();
+        $this->assertSame(['DIP', 'MB-778'], [json_decode($invoice->tax_exemptions, true)[0]['code'], $invoice->tax_exemption_number]);
+        $this->actingAs($this->admin)->get("/invoices/{$invoice->id}")->assertSee('data-tax-exemption-note', false)->assertSee('KDV Kanunu md. 15');
+        // Alanlardan önce kesilmiş fatura: migration satır kayıtlarından doldurur
+        DB::table('pms_invoices')->where('id', $invoice->id)->update(['tax_exemptions' => null, 'tax_exemption_number' => null]);
+        (require base_path('database/migrations/2026_12_18_140000_invoice_tax_exemption_snapshot.php'))->up();
+        $this->assertSame($invoice->tax_exemptions, DB::table('pms_invoices')->where('id', $invoice->id)->value('tax_exemptions'));
+
+        $reason = DB::table('pms_reason_codes')->insertGetId(['property_id' => $this->property, 'category' => 'credit_bill', 'code' => 'HT', 'name' => 'Hata', 'is_active' => true]);
+        $this->actingAs($this->admin)->post("/invoices/{$invoice->id}/credit", ['reason_code_id' => $reason])->assertSessionHas('status');
+        // Tanım sonradan değişse de kesilmiş belgeler değişmez
+        DB::table('pms_tax_exemptions')->where('id', $id)->update(['invoice_note' => 'Değişti']);
+        $credit = DB::table('pms_invoices')->where('type', 'credit_note')->sole();
+        foreach ([$invoice->id, $credit->id] as $doc) {
+            $this->actingAs($this->admin)->get("/invoices/{$doc}")->assertOk()->assertSee('data-tax-exemption-note', false)->assertSee('KDV Kanunu md. 15')->assertDontSee('Değişti');
+        }
+    }
+
+    /** Karar: ayar kapalıyken açılan rezervasyon da profilin muafiyetini devralır (ayar yalnız uygulamayı açar / kapatır). */
+    public function test_reservation_inherits_even_when_setting_is_off(): void
+    {
+        $id = $this->exemption();
+        DB::table('pms_profiles')->where('id', $this->res->profile_id)->update(['tax_exemption_id' => $id]);
+        $base = $this->res->only(['property_id', 'room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id', 'source_code_id']);
+        $r = app(ReservationService::class)->create($base + ['profile_id' => $this->res->profile_id, 'arrival_date' => '2026-12-10', 'departure_date' => '2026-12-12', 'manual_amount' => 3000]);
+        $this->assertSame($id, (int) $r->tax_exemption_id);
+    }
+
     public function test_reservation_inherits_from_guest_company_or_agent_profile(): void
     {
         $this->enable();

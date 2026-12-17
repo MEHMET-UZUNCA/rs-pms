@@ -84,7 +84,7 @@ class InvoiceService
                 'business_date' => $property->current_business_date->toDateString(), 'issued_at' => now(), 'issued_by' => $userId, 'currency_code' => $property->base_currency,
                 'total_net' => round($lines->sum('net_amount'), 2), 'total_tax' => round($lines->sum('tax_amount'), 2), 'total_gross' => round($lines->sum('amount'), 2),
                 'total_paid' => round(max(0, $paid), 2), 'created_at' => now(), 'updated_at' => now(),
-            ]);
+            ] + self::exemptionSnapshot($lines->pluck('id')->all(), $billTo['profile_id'] ?? null));
             $taxes = DB::table('pms_posting_taxes as pt')->join('pms_taxes as x', 'x.id', '=', 'pt.tax_id')->whereIn('pt.posting_id', $lines->pluck('id'))
                 ->get(['pt.posting_id', 'x.code', 'pt.rate', 'pt.base_amount', 'pt.tax_amount'])->groupBy('posting_id');
             foreach ($lines as $l) {
@@ -110,6 +110,24 @@ class InvoiceService
      * orijinalin eksisidir ve orijinale bağlıdır (credit_note_for_id); orijinal "iptal" olur, kayıtları serbest kalır — yeniden düzeltilebilir,
      * aktarılabilir ve yeniden faturalanabilir. Cari hesaba (A/R) aktarılmış fatura önce oradan geri alınmalıdır.
      */
+    /**
+     * HATA-81: faturanın muafiyet notu, kesildiği andaki hâliyle: kayıtların muafiyetleri (kod, ad, fatura notu) ve alıcının belge numarası.
+     *
+     * @param  list<int>  $postingIds
+     * @return array{tax_exemptions: ?string, tax_exemption_number: ?string}
+     */
+    public static function exemptionSnapshot(array $postingIds, ?int $billToProfileId): array
+    {
+        $rows = $postingIds ? DB::table('pms_postings as p')->join('pms_tax_exemptions as e', 'e.id', '=', 'p.tax_exemption_id')->whereIn('p.id', $postingIds)
+            ->distinct()->orderBy('e.code')->get(['e.code', 'e.name', 'e.invoice_note']) : collect();
+        if ($rows->isEmpty()) {
+            return ['tax_exemptions' => null, 'tax_exemption_number' => null];
+        }
+
+        return ['tax_exemptions' => json_encode($rows->map(fn ($r) => (array) $r)->values()->all(), JSON_UNESCAPED_UNICODE),
+            'tax_exemption_number' => $billToProfileId ? DB::table('pms_profiles')->where('id', $billToProfileId)->value('tax_exemption_number') : null];
+    }
+
     public function credit(int $invoiceId, ?int $userId, ?int $reasonCodeId = null): int
     {
         return DB::transaction(function () use ($invoiceId, $userId, $reasonCodeId) {
@@ -133,6 +151,7 @@ class InvoiceService
                 'bill_to_address' => $inv->bill_to_address, 'business_date' => $property->current_business_date->toDateString(), 'issued_at' => now(),
                 'issued_by' => $userId, 'currency_code' => $inv->currency_code, 'total_net' => -(float) $inv->total_net, 'total_tax' => -(float) $inv->total_tax,
                 'total_gross' => -(float) $inv->total_gross, 'total_paid' => 0, 'credit_note_for_id' => $inv->id, 'created_at' => now(), 'updated_at' => now(),
+                'tax_exemptions' => $inv->tax_exemptions, 'tax_exemption_number' => $inv->tax_exemption_number,   // HATA-81: aslının notu
             ]);
             foreach (DB::table('pms_invoice_lines')->where('invoice_id', $inv->id)->orderBy('id')->get() as $l) {
                 $breakdown = array_map(fn ($t) => ['code' => $t['code'] ?? null, 'rate' => (float) $t['rate'], 'base' => -(float) $t['base'], 'tax' => -(float) $t['tax']],

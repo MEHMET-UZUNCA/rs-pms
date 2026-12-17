@@ -11,8 +11,10 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 
 - **Genel Ayarlar → Fatura → "Vergi muafiyeti uygulansın"** (`billing.tax_exemption_handling`, varsayılan kapalı).
   - Kapalıyken muafiyet kayıtlara uygulanmaz.
-  - Kart, profil ve folyo ekranlarında muafiyet alanı görünmez.
+  - Kart, profil ve folyo ekranlarında muafiyet alanı değer yoksa görünmez. Değer varsa pasif (değiştirilemez) olarak görünür.
   - Tanımlar ve bağlar silinmez.
+  - **Karar:** ayar kapalıyken açılan rezervasyon da profilin muafiyetini devralır. Suite8'de bağ ayardan bağımsızdır; ayar yalnız
+    uygulamayı açar ya da kapatır. Ayar sonradan açılınca bu rezervasyonun bundan sonraki kayıtları muaf olur.
 - **Ayarlar → Vergi Muafiyetleri** (`/settings/tax-exemptions`, yetki `setup.tax_exemption`).
   - Alanlar: kod, ad, fatura notu (ör. yasal dayanak), etkin.
   - Muaf gelir kodları seçilir; yalnız etkin gelir kodları eklenebilir.
@@ -44,7 +46,10 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 - **Fatura:**
   - Muaf kayıt içeren faturaya muafiyet kodu, adı ve fatura notu basılır.
   - Fatura alıcısı profilinde belge numarası varsa o da basılır.
-  - İade faturası asıl faturanınkini basar.
+  - HATA-81: not ve belge numarası fatura kesildiği anda faturaya yazılır (`pms_invoices.tax_exemptions`, `tax_exemption_number`).
+    Kesilmiş belge sonradan değişmez: muafiyet tanımı ya da profil değişse de, fatura iade edilse de yeniden basımda aynı not çıkar.
+  - İade faturası asıl faturanın notunu taşır.
+  - Bu alanlardan önce kesilmiş faturalar migration'da satırların kayıtlarından doldurulur.
 
 ### Varsayılan yetkiler (ModuleDefaultsSeeder)
 

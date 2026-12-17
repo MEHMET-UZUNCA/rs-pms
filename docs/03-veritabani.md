@@ -860,6 +860,7 @@ pms_invoices:
   currency_code, total_net, total_tax, total_gross, total_paid,
   credit_note_for_id FK self null, replaces_invoice_id FK self null,
   cancelled_at null, cancelled_by null, cancel_reason_code_id null,
+  tax_exemptions TEXT null (JSON [{code, name, invoice_note}]), tax_exemption_number null — HATA-81: kesildiği andaki muafiyet notu
   print_count SMALLINT, pdf_path null, e_document_uuid null (ileride e-fatura için)
 pms_invoice_lines:
   id, invoice_id FK, posting_id FK null, transaction_code_id FK, description,

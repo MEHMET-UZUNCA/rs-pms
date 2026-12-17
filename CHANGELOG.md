@@ -9,6 +9,11 @@
   - Simphony'den geçersiz iş günü tarihi gelince SQL hatası yerine "Invalid date" reddi döner.
   - Tarayıcı kısayol testi yeni rezervasyon adresini (`/reservations/{id}`) arar. (M.U)
 - **Parti 5 — finans (Geliştirici 1):**
+  - **HATA-81 (vergi muafiyeti notu):**
+    - Muafiyet notu ve belge numarası fatura kesildiği anda faturaya yazılır. İade faturası aslının notunu taşır; aslının yeniden basımında
+      da not kaybolmaz. Mevcut faturalar satır kayıtlarından doldurulur.
+    - Doğrulama mesajında "tax exemption id" yerine alanın adı çıkar.
+    - docs/20: ayar kapalıyken alan değer varsa pasif görünür; rezervasyon profilin muafiyetini ayardan bağımsız devralır. (M.U)
   - **SORU-13 vergi muafiyeti (Suite8 Tax Exemption):**
     - Muafiyet bir gelir kodu kümesidir (Ayarlar → Vergi Muafiyetleri).
     - Profilde tanımlanır; rezervasyona misafir → firma → acenta sırasıyla geçer. Rezervasyonda ve folyoda yetkiyle değişir.

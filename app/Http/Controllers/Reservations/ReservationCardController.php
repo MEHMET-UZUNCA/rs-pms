@@ -218,6 +218,7 @@ class ReservationCardController extends Controller
             'last_name' => __('pms.card.last_name'), 'arrival_date' => __('pms.res.arrival'), 'departure_date' => __('pms.res.departure'),
             'adults' => __('pms.card.adults'), 'room_type_id' => __('pms.res.room_type'), 'rate_code_id' => __('pms.res.rate_code'),
             'reservation_type_id' => __('pms.card.reservation_type'), 'market_segment_id' => __('pms.card.market'), 'source_code_id' => __('pms.card.source'),
+            'tax_exemption_id' => __('pms.tax_ex.field'),
         ]) + ['manual_amount' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
             'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
     }

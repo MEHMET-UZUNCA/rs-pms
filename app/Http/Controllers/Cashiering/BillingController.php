@@ -258,7 +258,7 @@ class BillingController extends Controller
         abort_unless(TaxExemptionService::enabled($p), 403);
         $current = app(TaxExemptionService::class)->forFolio($folio);
         $id = $request->validate(['tax_exemption_id' => ['nullable', 'integer', Rule::exists('pms_tax_exemptions', 'id')->where('property_id', $p)
-            ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) $current))]])['tax_exemption_id'] ?? null;
+            ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) $current))]], [], ['tax_exemption_id' => __('pms.tax_ex.field')])['tax_exemption_id'] ?? null;
         $id = $id ? (int) $id : null;
         if ($folio->reservation_id) {
             $reservation = Reservation::query()->findOrFail($folio->reservation_id);
