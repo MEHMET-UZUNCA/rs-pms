@@ -7,6 +7,7 @@ use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Domain\DomainTestCase;
@@ -118,33 +119,21 @@ class AttachmentTest extends DomainTestCase
         $this->actingAs($this->admin)->get('/reservations/999999/attachments')->assertNotFound();
     }
 
-    public function test_profile_attachment_and_identity_retention_purge(): void
+    public function test_profile_attachment_and_attachments_are_never_purged(): void
     {
         $profile = (int) $this->res->profile_id;
-        $this->upload($this->admin, UploadedFile::fake()->createWithContent('kimlik.png', self::PNG), 'identity')->assertSessionHas('status');
         $this->upload($this->admin, UploadedFile::fake()->createWithContent('profil-kimlik.png', self::PNG), 'identity', 'profiles', $profile)->assertSessionHas('status');
-        $this->upload($this->admin, UploadedFile::fake()->createWithContent('diger.png', self::PNG), 'other')->assertSessionHas('status');
         $this->actingAs($this->admin)->get("/profiles/{$profile}/attachments")->assertOk()->assertSee('profil-kimlik.png');
-        [$resId, $profId, $otherId] = DB::table('pms_attachments')->orderBy('id')->pluck('id')->all();
+        $this->actingAs($this->admin)->get("/profiles/{$profile}/edit")->assertOk()->assertSee('data-attachments-link', false);
 
-        // Ayar kapalı (varsayılan): hiçbir şey silinmez
-        $this->artisan('pms:purge-attachments')->assertSuccessful();
-        $this->assertSame(0, DB::table('pms_attachments')->whereNotNull('purged_at')->count());
-
-        // Ayar 30 gün; rezervasyon kapanmış ve çıkış 30 günden eski
-        $this->actingAs($this->admin)->put('/settings/reservation-options', array_filter(array_merge(ReservationOptions::get($this->property),
-            ['identity_attachment_retention_days' => '30']), fn ($v) => $v !== null && $v !== false))->assertSessionHasNoErrors();
-        $this->assertSame(30, (int) ReservationOptions::get($this->property)['identity_attachment_retention_days']);
-        DB::table('pms_reservations')->where('profile_id', $profile)->update(['status' => 'checked_out', 'departure_date' => '2026-10-01']);
-        $this->artisan('pms:purge-attachments', ['--dry-run' => true])->assertSuccessful();
-        $this->assertSame(0, DB::table('pms_attachments')->whereNotNull('purged_at')->count());
-        $paths = DB::table('pms_attachments')->pluck('file_path', 'id');
-        $this->artisan('pms:purge-attachments')->assertSuccessful();
-
-        $this->assertEqualsCanonicalizing([$resId, $profId], DB::table('pms_attachments')->whereNotNull('purged_at')->pluck('id')->all());
-        Storage::disk('local')->assertMissing($paths[$resId]);
-        Storage::disk('local')->assertMissing($paths[$profId]);
-        Storage::disk('local')->assertExists($paths[$otherId]);
-        $this->assertSame(2, DB::table('pms_audit_logs')->where('action', 'attachment_purged')->count());
+        // Otel kararı: otomatik silme yok — komut ve ayar kaldırıldı, eski kayıtlı ayar migration ile temizlenir
+        $this->assertArrayNotHasKey('pms:purge-attachments', Artisan::all());
+        $this->assertArrayNotHasKey('identity_attachment_retention_days', ReservationOptions::DEFAULTS);
+        $this->actingAs($this->admin)->get('/settings/reservation-options')->assertOk()->assertDontSee('identity_attachment_retention_days', false);
+        DB::table('pms_settings')->updateOrInsert(['property_id' => $this->property, 'key' => ReservationOptions::KEY],
+            ['value' => json_encode(['identity_attachment_retention_days' => 30, 'queue_rooms' => true]), 'updated_at' => now(), 'created_at' => now()]);
+        (require database_path('migrations/2026_12_20_160000_drop_identity_attachment_retention.php'))->up();
+        $this->assertSame(['queue_rooms' => true], json_decode((string) DB::table('pms_settings')->where('property_id', $this->property)
+            ->where('key', ReservationOptions::KEY)->value('value'), true));
     }
 }

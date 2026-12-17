@@ -32,7 +32,6 @@ class ReservationOptions
         'dirty_room_check_in' => 'warn',             // kirli odaya giriş (Elektraweb parametresi): allow / warn / block
         // Web sitesinden gelen rezervasyonlar (Web API POST /reservations): kodlar boşsa web rezervasyonu kapalıdır
         'privacy_retention_years' => 0,              // KVKK: son konaklaması bu kadar yıldan eski misafir profili her ay anonimleştirilir (0 = kapalı)
-        'identity_attachment_retention_days' => 0,   // KVKK (SORU-19/5): kimlik / pasaport ekleri çıkıştan bu kadar gün sonra fiziksel silinir (0 = kapalı; otel karar verecek)
         'web_reservation_type' => null, 'web_market' => null, 'web_source' => null, 'web_status' => 'confirmed',
         'market_code_mandatory' => true,
         'deposit_applied_code' => '905',             // HATA-55: güvence depozitosu kesintisinde folyoya yazılan "depozitodan mahsup" ödeme kodu

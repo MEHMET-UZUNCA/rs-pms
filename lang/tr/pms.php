@@ -1153,8 +1153,6 @@ Kaya, Ayşe
         'delete_confirm' => ':name silinsin mi?', 'added' => 'Ek eklendi.', 'deleted' => 'Ek silindi.',
         'err_size' => 'Dosya en çok :mb MB olabilir.', 'err_type' => 'Bu dosya türü kabul edilmez (PDF, JPG, PNG, HEIC, DOCX, XLSX).',
         'err_mismatch' => 'Dosya uzantısı içerikle uyuşmuyor; içerik :kind.',
-        'retention' => 'Kimlik eki saklama (gün)',
-        'retention_hint' => 'KVKK: kimlik / pasaport ekleri rezervasyon kapandıktan (profilde son çıkıştan) bu kadar gün sonra diskten silinir. 0 = kapalı (varsayılan). Süreyi otel belirler.',
     ],
     'proforma' => [
         'title' => 'Bilgi Faturası', 'button' => 'Proforma', 'not_fiscal' => 'Proforma — mali değeri yoktur', 'conf_no' => 'Rez. no',

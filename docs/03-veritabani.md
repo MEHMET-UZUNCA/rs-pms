@@ -1229,7 +1229,7 @@ pms_marketing_codes:       id, property_id, code, name, group                   
 pms_profile_marketing_codes: profile_id FK, marketing_code_id FK                  PK(profile_id, marketing_code_id)
 pms_attachments:           id, property_id, attachable_type (reservation / profile), attachable_id, category (identity / contract /
                            payment / correspondence / other), file_path (storage/app/private, uuid ad), file_name (temizlenmiş özgün ad),
-                           mime (içerikten), size, description, uploaded_by, created_at, deleted_at, deleted_by, purged_at
+                           mime (içerikten), size, description, uploaded_by, created_at, deleted_at, deleted_by, purged_at (kullanılmıyor: otel kararı, ekler silinmez)
                                                                                               ‹F: Linked Documents› (SORU-19/5, docs/22)
 ```
 

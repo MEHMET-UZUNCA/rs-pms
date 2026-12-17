@@ -146,7 +146,7 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 ## Ekler / Linked Documents (SORU-19 / 5)
 
 Rezervasyon kartı ve profil formunda **Ekler (N)** düğmesi (`/reservations/{id}/attachments`, `/profiles/{id}/attachments`).
-Kod: `AttachmentService`, `AttachmentController`, komut `pms:purge-attachments`.
+Kod: `AttachmentService`, `AttachmentController`.
 
 - Saklama:
   - Dosya yalnız `local` diskte (`storage/app/private/attachments/{tesis}/{yıl}/{ay}/{uuid}.{uzantı}`) durur. Genel klasörden hiç verilmez.
@@ -166,13 +166,10 @@ Kod: `AttachmentService`, `AttachmentController`, komut `pms:purge-attachments`.
     - Kimlik ekinin her görüntülenmesi denetime yazılır: `attachment_viewed`.
 - Başka tesisin eki ya da rezervasyonu 404 döner. Silinmiş ek de 404 döner.
 - Silme soft delete'tir: `deleted_at` ve `deleted_by` dolar, dosya diskte kalır. Denetim kayıtları `attachment_added` ve `attachment_deleted`.
-- KVKK saklama süresi (Ayarlar → Rezervasyon Seçenekleri → **Kimlik eki saklama (gün)**):
-  - Varsayılan 0, yani kapalı. **Süreyi otel karar verecek.**
-  - Girilirse `pms:purge-attachments` her gece 04:40'ta çalışır ve kimlik / pasaport eklerini diskten siler.
-  - Rezervasyon eki: rezervasyon kapanmış (çıkış, iptal, no-show) ve çıkış tarihinden bu yana N gün geçmiş olmalı.
-  - Profil eki: profilin açık rezervasyonu olmamalı ve son çıkıştan bu yana N gün geçmiş olmalı.
-  - Satır kalır (`purged_at`), denetime `attachment_purged` yazılır.
-  - `--dry-run` yalnız sayar, `--days=` süreyi tek sefer için değiştirir.
+- KVKK / saklama: **otel kararı: ekler silinmez.** Hiçbir ek (kimlik / pasaport dahil) otomatik ya da süre dolunca diskten
+  silinmez. Elle silme soft delete'tir, dosya diskte kalır. İlk sürümdeki "Kimlik eki saklama (gün)" ayarı ve `pms:purge-attachments`
+  komutu kaldırıldı; kayıtlı ayar değeri migration `2026_12_20_160000_drop_identity_attachment_retention` ile silinir.
+  `purged_at` sütunu kullanılmıyor.
 
 ## Bilgi faturası / proforma (SORU-19 / 9)
 

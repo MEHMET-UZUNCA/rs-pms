@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Ekler hiçbir zaman otomatik silinmez (otel kararı, Geliştirici 1):** `pms:purge-attachments` komutu, gece planı ve "Kimlik eki
+  saklama (gün)" ayarı kaldırıldı; kayıtlı ayar migration ile silinir. `purged_at` sütunu kalır, kullanılmıyor (docs/22). (M.U)
 - **SORU-19/8 no-show cezası girişi (Geliştirici 1):** gece denetimi için tek çağrı `NoShowPenalty::apply()`.
   - Yalnız no-show kurallarıyla hesaplanan cezayı 1. pencereye yazar.
   - Tekrar çağrıda ikinci kayıt atmaz; aktarılan ceza sayılır, düzeltmeyle kaldırılan ceza yeniden yazılır.

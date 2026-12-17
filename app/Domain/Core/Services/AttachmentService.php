@@ -3,7 +3,6 @@
 namespace App\Domain\Core\Services;
 
 use App\Support\Audit\Audit;
-use Carbon\CarbonImmutable;
 use finfo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +17,7 @@ use ZipArchive;
  *  - Tür dosya içeriğinden belirlenir (finfo + imza); izinli türler pdf, jpg, png, heic, docx, xlsx. Uzantı içerikle uyuşmalı. SVG, HTML,
  *    makrolu Office dosyası kabul edilmez. En çok 10 MB.
  *  - Kimlik / pasaport (category = identity) ayrı hassas yetkiyle (attachments.sensitive) görülür ve eklenir; görüntülemesi denetime yazılır.
- *  - Silme soft delete + denetim kaydı. KVKK: kimlik türündeki ekler çıkıştan N gün sonra fiziksel silinir (ayar, varsayılan kapalı).
+ *  - Silme soft delete + denetim kaydı. Otel kararı: ekler hiçbir zaman otomatik silinmez (KVKK saklama süresi uygulanmaz).
  */
 class AttachmentService
 {
@@ -168,43 +167,5 @@ class AttachmentService
         DB::table('pms_attachments')->where('id', $row->id)->whereNull('deleted_at')->update(['deleted_at' => now(), 'deleted_by' => $userId]);
         Audit::record('attachment', (int) $row->id, 'attachment_deleted', ['on' => $row->attachable_type.' #'.$row->attachable_id, 'category' => $row->category,
             'file_name' => $row->file_name], null, null, (int) $row->property_id);
-    }
-
-    /** Fiziksel silme: dosya diskten kalkar, satır soft delete + purged_at (kim, ne zaman denetimde kalır). */
-    public function purge(object $row, string $reason): void
-    {
-        Storage::disk('local')->delete($row->file_path);
-        DB::table('pms_attachments')->where('id', $row->id)->update(['purged_at' => now(), 'deleted_at' => $row->deleted_at ?? now()]);
-        Audit::record('attachment', (int) $row->id, 'attachment_purged', ['on' => $row->attachable_type.' #'.$row->attachable_id, 'category' => $row->category,
-            'file_name' => $row->file_name], null, $reason, (int) $row->property_id);
-    }
-
-    /**
-     * KVKK: saklama süresi dolan kimlik / pasaport ekleri (silinmişler dahil, fiziksel silinmemişler). Rezervasyon eki: rezervasyon
-     * kapanmış (çıkış, iptal, no-show) ve çıkış tarihi + N gün geçmiş. Profil eki: profilin açık rezervasyonu yok ve son çıkıştan N gün geçmiş
-     * (hiç rezervasyonu yoksa eklenme tarihinden).
-     *
-     * @return list<object>
-     */
-    public function retentionCandidates(int $propertyId, int $days, CarbonImmutable $businessDate): array
-    {
-        $limit = $businessDate->subDays($days)->toDateString();
-        $closed = ['checked_out', 'cancelled', 'no_show'];
-        $rows = DB::table('pms_attachments')->where('property_id', $propertyId)->whereIn('category', self::SENSITIVE)->whereNull('purged_at')->get();
-
-        return $rows->filter(function ($a) use ($limit, $closed) {
-            if ($a->attachable_type === 'reservation') {
-                $r = DB::table('pms_reservations')->where('id', $a->attachable_id)->first(['status', 'departure_date']);
-
-                return ! $r || (in_array($r->status, $closed, true) && substr((string) $r->departure_date, 0, 10) <= $limit);
-            }
-            $res = DB::table('pms_reservations')->where('profile_id', $a->attachable_id);
-            if ((clone $res)->whereNotIn('status', $closed)->exists()) {
-                return false;
-            }
-            $last = (clone $res)->max('departure_date');
-
-            return substr((string) ($last ?? $a->created_at), 0, 10) <= $limit;
-        })->values()->all();
     }
 }

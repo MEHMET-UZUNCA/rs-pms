@@ -1153,8 +1153,6 @@ Müller, Anna
         'delete_confirm' => 'Delete :name?', 'added' => 'Attachment added.', 'deleted' => 'Attachment deleted.',
         'err_size' => 'The file can be at most :mb MB.', 'err_type' => 'This file type is not accepted (PDF, JPG, PNG, HEIC, DOCX, XLSX).',
         'err_mismatch' => 'The file extension does not match the content; the content is :kind.',
-        'retention' => 'ID attachment retention (days)',
-        'retention_hint' => 'KVKK: ID / passport attachments are deleted from disk this many days after the reservation closes (for a profile, after the last departure). 0 = off (default). The hotel decides the period.',
     ],
     'proforma' => [
         'title' => 'Information Invoice', 'button' => 'Proforma', 'not_fiscal' => 'Proforma — not a fiscal document', 'conf_no' => 'Conf. no',
