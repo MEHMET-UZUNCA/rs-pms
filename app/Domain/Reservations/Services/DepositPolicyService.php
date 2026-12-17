@@ -68,17 +68,25 @@ class DepositPolicyService
         $changes = [];
         $keep = [];
         foreach ($this->required($reservation) as $need) {
-            $paid = round((float) $existing->where('deposit_rule_id', $need['rule_id'])->where('status', 'paid')->sum('amount'), 2);
+            // HATA-87: ödenen = istenen kuralın bütün ödenmiş ve kısmi ödenmiş tutarı (paid_amount); bekleyen istek "ödenen kısmı + kalan" olur
+            $paid = round((float) $existing->where('deposit_rule_id', $need['rule_id'])->whereIn('status', ['paid', 'pending'])->sum('paid_amount'), 2);
             $open = round($need['amount'] - $paid, 2);
             $row = $pending->get($need['rule_id']);
             if ($open <= 0) {
+                if ($row && (float) $row->paid_amount > 0) {   // kısmi ödenmiş istek gereken düşünce ödenmiş olarak kapanır
+                    DB::table('pms_deposit_requests')->where('id', $row->id)->update(['status' => 'paid', 'amount' => $row->paid_amount, 'updated_at' => now()]);
+                    $keep[] = $need['rule_id'];
+                    $changes[] = ['rule' => $need['rule_id'], 'closed' => (float) $row->paid_amount];
+                }
+
                 continue;
             }
             $keep[] = $need['rule_id'];
-            if ($row && $row->due_date === $need['due_date'] && round((float) $row->amount, 2) === $open && $row->currency_code === $currency) {
+            $target = round($open + (float) ($row->paid_amount ?? 0), 2);
+            if ($row && $row->due_date === $need['due_date'] && round((float) $row->amount, 2) === $target && $row->currency_code === $currency) {
                 continue;
             }
-            $values = ['due_date' => $need['due_date'], 'amount' => $open, 'currency_code' => $currency, 'updated_at' => now()];
+            $values = ['due_date' => $need['due_date'], 'amount' => $target, 'currency_code' => $currency, 'updated_at' => now()];
             if ($row) {
                 DB::table('pms_deposit_requests')->where('id', $row->id)->update($values);
             } else {
@@ -88,6 +96,11 @@ class DepositPolicyService
             $changes[] = ['rule' => $need['rule_id'], 'due' => $need['due_date'], 'amount' => $open];
         }
         $stale = $pending->reject(fn ($r) => in_array((int) $r->deposit_rule_id, $keep, true));
+        foreach ($stale->filter(fn ($r) => (float) $r->paid_amount > 0) as $r) {   // ödemesi olan istek silinmez, ödenen kadarıyla kapanır
+            DB::table('pms_deposit_requests')->where('id', $r->id)->update(['status' => 'paid', 'amount' => $r->paid_amount, 'updated_at' => now()]);
+            $changes[] = ['rule' => (int) $r->deposit_rule_id, 'closed' => (float) $r->paid_amount];
+        }
+        $stale = $stale->reject(fn ($r) => (float) $r->paid_amount > 0);
         if ($stale->isNotEmpty()) {
             DB::table('pms_deposit_requests')->whereIn('id', $stale->pluck('id'))->delete();
             $changes[] = ['removed' => $stale->pluck('id')->all()];
@@ -95,17 +108,18 @@ class DepositPolicyService
         if ($changes === []) {
             return false;
         }
-        app(DepositService::class)->refresh($reservation);
+        app(DepositService::class)->recompute($reservation);
         Audit::record('reservation', $reservation->id, 'deposit_policy_applied', null, $changes, null, $reservation->property_id);
 
         return true;
     }
 
-    /** İptalde politikadan gelen bekleyen talepler iptal olur (ödenmiş ve elle açılmış talep kalır). */
+    /** İptalde politikadan gelen bekleyen talepler iptal olur (ödenmiş ve elle açılmış talep kalır; kısmi ödenmiş talep ödenen kadarıyla kapanır). */
     public function cancelPending(Reservation $reservation): void
     {
-        $n = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->whereNotNull('deposit_rule_id')->where('status', 'pending')
-            ->update(['status' => 'cancelled', 'updated_at' => now()]);
+        $q = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->whereNotNull('deposit_rule_id')->where('status', 'pending');
+        $n = (clone $q)->where('paid_amount', '>', 0)->update(['status' => 'paid', 'amount' => DB::raw('paid_amount'), 'updated_at' => now()]);   // HATA-87: ödenen kısım kalır
+        $n += (clone $q)->update(['status' => 'cancelled', 'updated_at' => now()]);
         if ($n) {
             app(DepositService::class)->refresh($reservation);
         }

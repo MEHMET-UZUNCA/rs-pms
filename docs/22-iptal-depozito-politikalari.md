@@ -38,13 +38,19 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - `sync()` rezervasyon açılınca ve düzenlenince çağrılır: kart, hızlı rezervasyon, web API, tarih değişikliği ve reinstate.
 - Her kural için bir talep açılır (`pms_deposit_requests.deposit_rule_id`).
 - Yeniden hesapta yalnız politikadan gelen bekleyen talepler düzeltilir:
-  - Ödenmiş talebe dokunulmaz. Kuralın gerektirdiği tutardan ödenmiş kısım düşülür, kalan için bekleyen talep açılır ya da güncellenir.
+  - Ödenmiş talebe dokunulmaz. Kuralın gerektirdiği tutardan ödenmiş kısım (ödenmiş ve kısmi ödenmiş taleplerin `paid_amount` toplamı)
+    düşülür, kalan için bekleyen talep açılır ya da güncellenir. Kısmi ödenmiş bekleyen talebin tutarı "ödenen + kalan" olur.
+  - Gereken tutar ödenenin altına iner ya da kural kalkarsa kısmi ödenmiş talep silinmez, ödenen kadarıyla "ödendi" kapanır.
   - Elle açılan talebe (kuralı boş) dokunulmaz.
   - Artık gerekmeyen bekleyen talep silinir.
 - Değişiklik varsa denetim kaydı `deposit_policy_applied` yazılır. Değişiklik yoksa hiçbir şey yazılmaz.
-- İptalde politikadan gelen bekleyen talepler `cancelled` olur.
+- İptalde politikadan gelen bekleyen talepler `cancelled` olur; kısmi ödenmiş olan ödenen kadarıyla "ödendi" kapanır.
 - Eski PMS aktarımı ve eşitleme (`BookingRules::exempted()`) politika uygulamaz; talepler kaynaktan gelir.
-- Ödeme eşleştirmesi değişmedi: depozito koduyla ödeme en eski bekleyen talebi "ödendi" yapar (docs/17, DepositService).
+- Ödeme eşleştirmesi (HATA-87, `DepositService::recompute`): rezervasyon folyolarındaki çevrilmemiş depozito ödemelerinin toplamı
+  bekleyen / ödenmiş taleplere en erken son tarihten başlayarak dağıtılır. Talep tutarı kadar ödenmişse "ödendi", azsa "bekliyor" kalır
+  ve `paid_amount` ödenen kısmı tutar. Rezervasyonun `deposit_required` alanı kalanların toplamıdır. Dövizli talep aynı dövizle alınan
+  ödemenin döviz tutarıyla karşılanır. Elle "ödendi" işaretlenen talep (ödeme kaydı yok) dağıtıma girmez. Depozito ödemesi çevrilince
+  dağıtım yeniden yapılır. Denetim: `deposit_paid` / `deposit_partly_paid`. Eski hatalı kayıtlar migration'da gerçek ödemelerden yeniden hesaplandı.
 
 ## İptal cezası (`CancellationPenaltyService`)
 

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **HATA-87 kısmi depozito ödemesi (Geliştirici 1):** depozito ödemesi talebin tamamını "ödendi" yapıyordu (10.500 talep, 1.000 ödeme →
+  ödendi, `deposit_required` 0). Artık ödenen tutar taleplere en erken son tarihten başlayarak dağıtılır. Kısmi ödenen talep bekler ve
+  `pms_deposit_requests.paid_amount` ödenen kısmı tutar; kartta "Kısmi ödendi · Kalan" görünür. Politika senkronu kalanı görür. Depozito
+  ödemesi çevrilince talepler yeniden hesaplanır. Mevcut hatalı kayıtlar migration'da gerçek ödemelerden düzeltilir (docs/22). (M.U)
 - **Fiyat sınırı / guardrail (SORU-19 / 3d, Geliştirici 1):**
   - Ayarlar → Fiyat Sınırları (`/settings/rate-guardrails`, yetki `setup.rate_guardrails`): fiyat kodu ve / veya oda tipi için elle
     fiyatın alt / üst sınırı, hafta günleri, etkin. En belirgin satır geçerlidir.

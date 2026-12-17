@@ -141,6 +141,9 @@ class PostingService
             app(ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
             app(VoucherService::class)->onPostingReversed((int) $original->id, $userId);   // çekle alınan ödeme çevrilince çek yeniden etkin
             app(RebateService::class)->onPostingReversed($original, $userId);   // harcama çevrilince indirimi de çevrilir
+            if ($original->kind === 'deposit' && $original->folio->reservation_id) {   // HATA-87: depozito ödemesi çevrilince istekler yeniden hesaplanır
+                app(\App\Domain\Reservations\Services\DepositService::class)->recompute(\App\Domain\Reservations\Models\Reservation::query()->findOrFail($original->folio->reservation_id));
+            }
 
             return $reversal;
         });

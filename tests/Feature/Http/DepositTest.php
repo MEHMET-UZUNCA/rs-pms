@@ -2,7 +2,14 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Models\Posting;
+use App\Domain\Cashiering\Services\FolioService;
+use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\DepositPolicyService;
+use App\Domain\Reservations\Services\DepositService;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -66,7 +73,7 @@ class DepositTest extends DomainTestCase
         $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_id', $r->id)->where('action', 'deposit_transferred')->exists());
 
         // Tekrar çağrı etkisiz (idempotent)
-        $this->assertSame(0.0, app(\App\Domain\Reservations\Services\DepositService::class)->transferToGuestLedger($r->fresh()));
+        $this->assertSame(0.0, app(DepositService::class)->transferToGuestLedger($r->fresh()));
         $this->assertSame(2, DB::table('pms_postings')->where('reservation_id', $r->id)->where('kind', 'deposit_transfer')->count());
 
         // Girişi geri al: aktarım ters kayıtla kapanır, depozito defteri −3000'e döner
@@ -81,9 +88,75 @@ class DepositTest extends DomainTestCase
         $this->assertSame(2, DB::table('pms_postings')->where('reservation_id', $r->id)->where('kind', 'deposit_transfer')->whereNull('reversed_by_id')->whereNull('reversal_of_id')->count());
 
         // Folyoda gerçek harcama varsa giriş geri alınmaz
-        $folioModel = \App\Domain\Cashiering\Models\Folio::where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
-        app(\App\Domain\Cashiering\Services\PostingService::class)->charge($folioModel, \App\Domain\Rates\Models\TransactionCode::where('property_id', $this->property)->where('code', '100')->firstOrFail(), 100);
+        $folioModel = Folio::where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
+        app(PostingService::class)->charge($folioModel, TransactionCode::where('property_id', $this->property)->where('code', '100')->firstOrFail(), 100);
         $this->actingAs($user)->post("/reservations/{$r->id}/undo-check-in")->assertSessionHas('error');
         $this->assertSame('in_house', $r->fresh()->status);
+    }
+
+    /** HATA-87: kısmi ödeme isteği kapatmaz; kalan bekler, politika senkronu kalanı görür, ödeme çevrilince istek yeniden açılır. */
+    public function test_partial_deposit_payment_keeps_the_rest_pending(): void
+    {
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);   // iş günü 01.12.2026
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'a@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();
+        $policy = DB::table('pms_deposit_policies')->insertGetId(['property_id' => $this->property, 'code' => 'FIX', 'name' => 'Sabit']);
+        DB::table('pms_deposit_policy_rules')->insert(['policy_id' => $policy, 'due_type' => 'on_booking', 'amount_type' => 'amount', 'amount_value' => 10500]);
+        DB::table('pms_rate_codes')->where('id', $r->rate_code_id)->update(['deposit_policy_id' => $policy]);
+        $sync = fn () => app(DepositPolicyService::class)->sync($r->fresh());
+        $sync();
+        $req = fn () => DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->whereIn('status', ['pending', 'paid'])->get(['status', 'amount', 'paid_amount'])
+            ->map(fn ($x) => [$x->status, (float) $x->amount, (float) $x->paid_amount])->all();
+        $this->assertSame([['pending', 10500.0, 0.0]], $req());
+
+        $code = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '992')->value('id');
+        $pay = fn (string $amount) => $this->actingAs($user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $code, 'amount' => $amount])->assertSessionHas('status');
+        $pay('1.000');
+        $this->assertSame([['pending', 10500.0, 1000.0]], $req());
+        $this->assertSame(9500.0, (float) $r->fresh()->deposit_required);
+        $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_id', $r->id)->where('action', 'deposit_partly_paid')->exists());
+        $this->actingAs($user)->get("/reservations/{$r->id}")->assertSee('Partly paid')->assertSee('9.500,00');
+        $this->assertFalse($sync());   // senkron kalanı doğru görür, isteği değiştirmez
+        $this->assertSame([['pending', 10500.0, 1000.0]], $req());
+
+        $pay('9.500');
+        $this->assertSame([['paid', 10500.0, 10500.0]], $req());
+        $this->assertSame(0.0, (float) $r->fresh()->deposit_required);
+
+        // ikinci ödeme çevrilince istek yeniden kısmi ödenmiş olur
+        $second = Posting::where('reservation_id', $r->id)->where('kind', 'deposit')->orderByDesc('id')->firstOrFail();
+        app(PostingService::class)->reverse($second, null, 'test', $user->id);
+        $this->assertSame([['pending', 10500.0, 1000.0]], $req());
+        $this->assertSame(9500.0, (float) $r->fresh()->deposit_required);
+
+        // gereken tutar ödenenin altına inerse istek ödenen kadarıyla kapanır
+        DB::table('pms_deposit_policy_rules')->where('policy_id', $policy)->update(['amount_value' => 800]);
+        $this->assertTrue($sync());
+        $this->assertSame([['paid', 1000.0, 1000.0]], $req());
+        $this->assertSame(0.0, (float) $r->fresh()->deposit_required);
+    }
+
+    /** HATA-87 veri düzeltmesi: eski kodun kısmi ödemeyle "ödendi" yaptığı istek gerçek ödemelerden yeniden hesaplanır. */
+    public function test_migration_recomputes_wrongly_paid_requests_from_real_payments(): void
+    {
+        $this->seed(DemoDataSeeder::class);
+        $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();
+        $folio = app(FolioService::class)->window($r, 1);
+        $code = TransactionCode::where('property_id', $this->property)->where('code', '992')->firstOrFail();
+        $p = app(PostingService::class)->payment($folio, $code, 1000);
+        $wrong = DB::table('pms_deposit_requests')->insertGetId(['reservation_id' => $r->id, 'due_date' => '2026-12-01', 'amount' => 10500, 'currency_code' => 'TRY',
+            'status' => 'paid', 'paid_posting_id' => $p->id, 'paid_amount' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $manual = DB::table('pms_deposit_requests')->insertGetId(['reservation_id' => $r->id, 'due_date' => '2026-11-20', 'amount' => 300, 'currency_code' => 'TRY',
+            'status' => 'paid', 'paid_amount' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $r->update(['deposit_required' => 0]);
+
+        (require database_path('migrations/2026_12_20_130000_deposit_request_paid_amount.php'))->up();
+
+        $row = DB::table('pms_deposit_requests')->where('id', $wrong)->first();
+        $this->assertSame(['pending', 1000.0], [$row->status, (float) $row->paid_amount]);
+        $this->assertSame(['paid', 300.0], [DB::table('pms_deposit_requests')->where('id', $manual)->value('status'), (float) DB::table('pms_deposit_requests')->where('id', $manual)->value('paid_amount')]);
+        $this->assertSame(9500.0, (float) $r->fresh()->deposit_required);
     }
 }

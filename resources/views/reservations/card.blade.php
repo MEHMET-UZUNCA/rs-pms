@@ -425,12 +425,12 @@
                     <p class="text-muted">{{ __('pms.meal.save_first') }}</p>
                 @else
                     <table class="grid-table">
-                        <thead><tr><th>{{ __('pms.deposit.due') }}</th><th class="text-right">{{ __('pms.fixed.amount') }}</th><th>{{ __('pms.cashier.currency') }}</th><th>{{ __('pms.res.status') }}</th><th></th></tr></thead>
+                        <thead><tr><th>{{ __('pms.deposit.due') }}</th><th class="text-right">{{ __('pms.fixed.amount') }}</th><th class="text-right">{{ __('pms.deposit.paid_amount') }}</th><th>{{ __('pms.cashier.currency') }}</th><th>{{ __('pms.res.status') }}</th><th></th></tr></thead>
                         <tbody>
                         @forelse ($deposits as $d)
                             @php $late = $d->status === 'pending' && $d->due_date < app(\App\Domain\Core\Models\Property::class)->current_business_date->toDateString(); @endphp
-                            <tr><td @class(['text-danger font-semibold' => $late])>{{ $date($d->due_date) }}</td><td class="text-right">{{ $money($d->amount) }}</td><td>{{ $d->currency_code }}</td>
-                                <td>{{ __('pms.deposit.statuses.'.$d->status) }}@if ($late) · {{ __('pms.deposit.overdue') }}@endif</td>
+                            <tr><td @class(['text-danger font-semibold' => $late])>{{ $date($d->due_date) }}</td><td class="text-right">{{ $money($d->amount) }}</td><td class="text-right" data-deposit-paid>{{ (float) $d->paid_amount > 0 ? $money($d->paid_amount) : '' }}</td><td>{{ $d->currency_code }}</td>
+                                <td>{{ $d->status === 'pending' && (float) $d->paid_amount > 0 ? __('pms.deposit.partly_paid').' · '.__('pms.deposit.open_amount').' '.$money((float) $d->amount - (float) $d->paid_amount) : __('pms.deposit.statuses.'.$d->status) }}@if ($late) · {{ __('pms.deposit.overdue') }}@endif</td>
                                 <td class="whitespace-nowrap">@unless ($locked)
                                     @if ($d->status === 'pending')
                                         <button form="dep-{{ $d->id }}" name="status" value="paid" class="btn !h-6">{{ __('pms.deposit.mark_paid') }}</button>
@@ -438,7 +438,7 @@
                                     @endif
                                 @endunless</td></tr>
                         @empty
-                            <tr><td colspan="5" class="text-center text-muted py-3">{{ __('pms.deposit.none') }}</td></tr>
+                            <tr><td colspan="6" class="text-center text-muted py-3">{{ __('pms.deposit.none') }}</td></tr>
                         @endforelse
                         </tbody>
                     </table>
