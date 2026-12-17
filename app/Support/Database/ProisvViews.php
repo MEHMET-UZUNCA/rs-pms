@@ -14,6 +14,13 @@ class ProisvViews
 {
     private string $driver;
 
+    /**
+     * HATA-102: kısaltmada geri alınan ön faturalı geceler etkin rezervasyonda "cancelled" kalır. Suite8 bu geceleri detay satırı olarak
+     * vermez; pro_isv_reservationinfo'nun gece durumu sütunu olmadığından (tüketiciler RESERVATIONSTATUS'a bakar) bu geceler görünümden
+     * çıkarılır. false: eski tanım (2026_12_21_230000 geçişinin down()'u).
+     */
+    public static bool $excludeReleasedNights = true;
+
     /** Kullanıcı tablosu: eski geçişler sırasında henüz "users", yeniden adlandırmadan sonra "pms_users". */
     private string $users;
 
@@ -114,6 +121,12 @@ class ProisvViews
     private function internalCategory(string $p): string
     {
         return "CASE {$p}.type WHEN 'company' THEN 1 WHEN 'travel_agent' THEN 2 WHEN 'source' THEN 3 WHEN 'individual' THEN 4 WHEN 'vendor' THEN 5 WHEN 'meeting_planner' THEN 6 WHEN 'group' THEN 1 ELSE 4 END";
+    }
+
+    /** Görünümde sayılacak gece: iptal edilmemiş ya da rezervasyonun kendisi iptal / no-show (Fidelio'da iptal rezervasyonun detayları durur). */
+    private function liveNight(string $n, string $r): string
+    {
+        return self::$excludeReleasedNights ? "({$n}.status <> 'cancelled' OR {$r}.status IN ('cancelled', 'no_show'))" : '1 = 1';
     }
 
     private function reservationStatus(string $r): string
@@ -271,8 +284,8 @@ class ProisvViews
             n.package_included_amount AS PACKAGEAMOUNT_INCLUDED, n.package_included_foreign_amount AS PACKAGEFOREIGNAMOUNT_INCLUDED,
             r.credit_limit AS CREDITLIMIT, rdr.name AS RATEDIFFREASON, '.$this->ch('n').' AS CH, rcd.package_id AS RATECODE_BOARDTYPE,
             COALESCE(n.legacy_id, n.id) AS DETAIL_ID, '.$this->profileType('g').' AS PROFILE_TYPE, COALESCE(g.legacy_id, g.id) AS PROFILE_ID,
-            (SELECT COALESCE(cn.legacy_id, cn.id) FROM pms_reservation_nights cn WHERE cn.reservation_id = r.id AND cn.stay_date <= '.$bd.' ORDER BY cn.stay_date DESC LIMIT 1) AS CURRENT_DETAIL_ID,
-            (SELECT COALESCE(ln.legacy_id, ln.id) FROM pms_reservation_nights ln WHERE ln.reservation_id = r.id ORDER BY ln.stay_date DESC LIMIT 1) AS LAST_DETAIL_ID,
+            (SELECT COALESCE(cn.legacy_id, cn.id) FROM pms_reservation_nights cn WHERE cn.reservation_id = r.id AND cn.stay_date <= '.$bd.' AND '.$this->liveNight('cn', 'r').' ORDER BY cn.stay_date DESC LIMIT 1) AS CURRENT_DETAIL_ID,
+            (SELECT COALESCE(ln.legacy_id, ln.id) FROM pms_reservation_nights ln WHERE ln.reservation_id = r.id AND '.$this->liveNight('ln', 'r').' ORDER BY ln.stay_date DESC LIMIT 1) AS LAST_DETAIL_ID,
             r.share_group_id AS SHARENUMBER,
             '.$this->concat('g.first_name', "' '", 'g.last_name').' AS GUESTNAME_BYFIRST,
             '.$this->fmt('r.arrival_date', 'julian').' AS JULIANARRIVALDATE, SUBSTR(r.eta, 1, 8) AS JULIANARRIVALTIME,
@@ -287,11 +300,11 @@ class ProisvViews
             COALESCE(r.legacy_created_by, cu.name) AS CREATED_USERNAME, r.updated_at AS LASTUPDATETIME,
             r.updated_by AS LASTUPDATE_USER, COALESCE(r.legacy_updated_by, uu.name) AS LASTUPDATE_USERNAME,
             '.$this->profileName('ag').' AS DISPAGENTNAME, '.$this->profileName('co').' AS DISPCOMPANYNAME,
-            COALESCE(bl.name, '.$this->profileName('gp').') AS DISPGROUPNAME, '.$this->profileName('so')." AS DISPSOURCENAME,
+            COALESCE(bl.name, '.$this->profileName('gp').') AS DISPGROUPNAME, '.$this->profileName('so').' AS DISPSOURCENAME,
             CASE WHEN n.stay_date = r.arrival_date THEN 1 ELSE 0 END AS ROOMARRIVAL,
             CASE WHEN n.stay_date = r.arrival_date THEN n.adults ELSE 0 END AS ADULTARRIVAL,
-            CASE WHEN (SELECT MAX(z.stay_date) FROM pms_reservation_nights z WHERE z.reservation_id = r.id) = n.stay_date THEN 1 ELSE 0 END AS ROOMDEPARTURE,
-            CASE WHEN (SELECT MAX(z.stay_date) FROM pms_reservation_nights z WHERE z.reservation_id = r.id) = n.stay_date THEN n.adults ELSE 0 END AS ADULTDEPARTURE,
+            CASE WHEN (SELECT MAX(z.stay_date) FROM pms_reservation_nights z WHERE z.reservation_id = r.id AND '.$this->liveNight('z', 'r').') = n.stay_date THEN 1 ELSE 0 END AS ROOMDEPARTURE,
+            CASE WHEN (SELECT MAX(z.stay_date) FROM pms_reservation_nights z WHERE z.reservation_id = r.id AND '.$this->liveNight('z', 'r').") = n.stay_date THEN n.adults ELSE 0 END AS ADULTDEPARTURE,
             crm.number AS CURRENTROOM, crt2.code AS CURRENTROOMTYPE,
             CASE g.gender WHEN 'male' THEN 'Male' WHEN 'female' THEN 'Female' END AS GENDER, g.birth_date AS BIRTHDAY
         FROM pms_reservation_nights n
@@ -323,7 +336,8 @@ class ProisvViews
         ".$this->primaryAddressJoin('ad', 'g.id').'
         LEFT JOIN pms_countries adc ON adc.code = ad.country_code
         LEFT JOIN '.$this->users.' cu ON cu.id = r.created_by
-        LEFT JOIN '.$this->users.' uu ON uu.id = r.updated_by';
+        LEFT JOIN '.$this->users.' uu ON uu.id = r.updated_by
+        WHERE '.$this->liveNight('n', 'r');
     }
 
     private function reservationRevenue(): string

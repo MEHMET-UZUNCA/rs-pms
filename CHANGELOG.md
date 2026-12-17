@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio uyumlu görünüm geri alınan geceleri vermez (Geliştirici 1, HATA-102 devamı):** `pro_isv_reservationinfo` etkin
+  rezervasyonun kısaltmayla geri alınan (cancelled) gecelerini dışlar; iptal / no-show rezervasyon değişmez (docs/03 §3.3). (M.U)
 - **HATA-103 — Multiboard pansiyon değişikliği fiyata dahil payı yeniler (Geliştirici 1):** yazılmamış gecede pansiyon değeri ve fiyata
   dahil pay yeni pansiyonla hesaplanır; gece fiyatı yeni payın altına inemez (docs/22). (M.U)
 - **HATA-102, HATA-101 — ön faturadan sonra kısaltma / uzatma (Geliştirici 1):** kısaltmada geri alınan (iptal) geceler artık satılmış
