@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Aktarılan indirim kodunu korur (Geliştirici 1, test turu 2 L1):** indirim (rebate) kaydı aktarılınca hedefteki kopya
+  `rebate_code_id` ve notu (ücretsiz adet) taşır (docs/20 §5). (M.U)
 - **Kasa kapanış iletisi rapor sayfasında (Geliştirici 1, test turu 1 düşük b):** vardiya kapanınca açılan kasa raporunun araç
   çubuğunda "Vardiya kapandı." görünür; yazdırmaya girmez (docs/24 §5). (M.U)
 - **Ön faturadan sonra kişi / fiyat değişikliği uyarısı (Geliştirici 1, test turu 1 düşük a):** ön faturalı gece varken kartta kişi

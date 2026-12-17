@@ -245,6 +245,7 @@ Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim k
   aynı folyodaysa, çevrilmemiş ve faturalanmamışsa. İndirim ayrıca başka yere aktarılabilir. Bakiyeli çıkışta hesaba aktarımda
   harcamayla taşınan indirim ikinci kez aktarılmaz. Taşınan indirimin kopyası (`discount_of_id`) yeni harcama kopyasına bağlanır;
   indirim sonradan ayrıca aktarılsa da bağ korunur, harcama kopyası ters kayıtla çevrilince indirimi de çevrilir.
+  Kopya indirim kodunu (`rebate_code_id`) ve notunu (ücretsiz adet) taşır; raporlar ve "zaten indirimli" iletisi kodu kopyadan okur.
 - Bir harcamaya tek indirim (HATA-86): "zaten indirimli" denetimi aktarım zincirini izler. Aktarılan kopya için aslının (ve ara
   kopyaların) indirimi aranır; indirim de aktarıldıysa aktarılan kopyası sayılır. Ters kayıtla çevrilmiş indirim sayılmaz.
   "Hemen" bağlanan kodda atlanan kayıtlar iletide, indirimi gerçekten yazan kodla gösterilir.
