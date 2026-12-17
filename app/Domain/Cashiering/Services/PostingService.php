@@ -198,6 +198,88 @@ class PostingService
         });
     }
 
+    /**
+     * Suite8 Split: kaydı aynı folyoda ikiye böler — tutar (işaretiyle), yüzde ya da adet. Asıl ters kayıtla çevrilir (kind = split), iki parça
+     * aynı departman koduyla yazılır; tutar, net, vergi ve döviz tutarı toplamı asla eşittir (ikinci parça kalan). Vergi oranları asıldan.
+     * Faturalanmış, çevrilmiş ya da ödeme kaydı bölünmez. Bağlı indirim (Rebate) aynı oranla bölünür, parçalar yeni harcama parçalarına bağlanır.
+     *
+     * @return array{0: Posting, 1: Posting}
+     */
+    public function split(Posting $posting, string $mode, float $value, ?int $userId = null): array
+    {
+        return DB::transaction(function () use ($posting, $mode, $value, $userId) {
+            $original = Posting::query()->whereKey($posting->id)->lockForUpdate()->firstOrFail();
+            if ($original->reversed_by_id || $original->reversal_of_id) {
+                throw new PostingException(__('pms.split.err_reversed'));
+            }
+            if ($original->invoice_id) {
+                throw new PostingException(__('pms.err.invoiced'));
+            }
+            if (! in_array($original->kind, ['charge', 'paid_out'], true) || abs((float) $original->amount) < 0.02) {
+                throw new PostingException(__('pms.split.err_kind'));
+            }
+            $total = (float) $original->amount;
+            $qty = (float) $original->quantity;
+            [$first, $q1, $q2] = match ($mode) {
+                'amount' => [round(abs($value), 2) * ($total < 0 ? -1 : 1), $qty, $qty],
+                'percent' => $value > 0 && $value < 100 ? [round($total * $value / 100, 2), $qty, $qty] : throw new PostingException(__('pms.split.err_value')),
+                'quantity' => $qty > 1 && $value >= 1 && $value < $qty && floor($value) == $value
+                    ? [round($total * $value / $qty, 2), $value, $qty - $value] : throw new PostingException(__('pms.split.err_quantity')),
+                default => throw new PostingException(__('pms.split.err_value')),
+            };
+            if (abs($first) < 0.005 || abs($first) >= abs($total) - 0.005) {
+                throw new PostingException(__('pms.split.err_value'));
+            }
+            $discount = $original->kind === 'charge' ? app(RebateService::class)->discountOf($original) : null;
+            [$a, $b] = $this->splitRow($original, $first, $q1, $q2, $userId, [[], []]);
+            if ($discount && (int) $discount->folio_id === (int) $original->folio_id && ! $discount->invoice_id) {
+                $d = Posting::query()->whereKey($discount->id)->lockForUpdate()->firstOrFail();
+                $this->splitRow($d, round((float) $d->amount * $first / $total, 2), (float) $d->quantity, (float) $d->quantity, $userId,
+                    [['discount_of_id' => $a->id], ['discount_of_id' => $b->id]]);
+            }
+
+            return [$a, $b];
+        });
+    }
+
+    /** @param  array{0: array<string, mixed>, 1: array<string, mixed>}  $extra  parçalara eklenecek alanlar */
+    private function splitRow(Posting $original, float $first, float $q1, float $q2, ?int $userId, array $extra): array
+    {
+        $code = $original->transactionCode;
+        $out = $this->write($original->folio, $code, -(float) $original->amount, (float) $original->quantity, 'Bölündü: '.$original->description, [
+            'kind' => 'split', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'posted_by' => $userId, 'stay_date' => $original->stay_date,
+            'skip_tax' => true, 'tax_from' => $original,
+        ]);
+        $original->update(['reversed_by_id' => $out->id]);
+
+        $total = (float) $original->amount;
+        $amounts = [$first, round($total - $first, 2)];
+        [$net1, $tax1, $lines1] = $this->taxParts($code, $first, $original, null);
+        $lines2 = $original->taxes->map(function ($t) use ($lines1) {
+            $l1 = collect($lines1)->firstWhere('tax_id', (int) $t->tax_id);
+
+            return ['tax_id' => (int) $t->tax_id, 'rate' => (float) $t->rate, 'base' => round((float) $t->base_amount - ($l1['base'] ?? 0), 2),
+                'amount' => round((float) $t->tax_amount - ($l1['amount'] ?? 0), 2)];
+        })->all();
+        $taxes = [[$net1, $tax1, $lines1], [round((float) $original->net_amount - $net1, 2), round((float) $original->tax_amount - $tax1, 2), $lines2]];
+        $foreign = $original->foreign_amount !== null ? round((float) $original->foreign_amount * $first / $total, 2) : null;
+        $parts = [];
+        foreach ([0, 1] as $i) {
+            $parts[] = $this->write($original->folio, $code, $amounts[$i], $i === 0 ? $q1 : $q2, $original->description, $extra[$i] + [
+                'kind' => $original->kind, 'ledger' => $original->ledger, 'posted_by' => $userId, 'source' => $original->source, 'reference' => $original->reference,
+                'stay_date' => $original->stay_date, 'reservation_night_id' => $original->reservation_night_id, 'outlet_id' => $original->outlet_id,
+                'market_segment_id' => $original->market_segment_id, 'package_id' => $original->package_id, 'note' => $original->note,
+                'rebate_code_id' => $original->rebate_code_id, 'discount_of_id' => $original->discount_of_id,
+                'origin_reservation_id' => $original->origin_reservation_id, 'origin_folio_id' => $original->origin_folio_id, 'origin_profile_id' => $original->origin_profile_id,
+                'tax_exemption_id' => $original->tax_exemption_id, 'tax_parts' => $taxes[$i],
+                'foreign_currency' => $original->foreign_currency, 'exchange_rate' => $original->exchange_rate,
+                'foreign_amount' => $foreign === null ? null : ($i === 0 ? $foreign : round((float) $original->foreign_amount - $foreign, 2)),
+            ]);
+        }
+
+        return $parts;
+    }
+
     private function write(Folio $folio, TransactionCode $code, float $amount, float $quantity, ?string $description, array $attributes): Posting
     {
         return DB::transaction(function () use ($folio, $code, $amount, $quantity, $description, $attributes) {
@@ -226,8 +308,8 @@ class PostingService
             $mirror = $attributes['tax_from'] ?? null;
             // SORU-13: muafiyet kapsamındaki koda vergi atılmaz; ters kayıt / aktarım aslının vergisini ve muafiyetini aynen taşır
             $exemption = $mirror ? $mirror->tax_exemption_id : app(TaxExemptionService::class)->applicable($locked, $code);
-            [$net, $tax, $lines] = $exemption && ! $mirror ? [$amount, 0.0, []] : $this->taxParts($code, $amount, $mirror, $businessDate);
-            unset($attributes['skip_tax'], $attributes['tax_from']);
+            [$net, $tax, $lines] = $attributes['tax_parts'] ?? ($exemption && ! $mirror ? [$amount, 0.0, []] : $this->taxParts($code, $amount, $mirror, $businessDate));
+            unset($attributes['skip_tax'], $attributes['tax_from'], $attributes['tax_parts']);   // tax_parts: bölmede hesaplanmış [net, vergi, satırlar]
 
             $posting = Posting::create(array_merge([
                 'property_id' => $property->id,

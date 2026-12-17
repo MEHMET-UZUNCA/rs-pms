@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Kayıt bölme — Suite8 Split (Geliştirici 1, docs/24 §2):** kasada seçili harcama / paid-out kaydı tutar, yüzde ya da adetle ikiye
+  bölünür; aynı kod ve vergi oranı, tutar / net / vergi satırları toplamı aslına eşit, bağlı indirim de oranla bölünür. Faturalı kayıt
+  bölünmez; denetim kaydı `posting_split` (docs/20 §11). (M.U)
 - **Aktarım: başka oda / onay no / finansal hesap, FA'dan aktarım, çoklu seçim (Geliştirici 1, docs/24 §2):** kasada Transfer seçili satırla
   birlikte işaretlenen kayıtları aynı rezervasyonun penceresine ya da oda no, onay no veya FA no ile başka hesaba aktarır; FA ekranından da
   aktarılır. İndirim taşıma ve kredi limiti uyarısı korunur; denetim kaydı `postings_transferred` (docs/20 §10). (M.U)

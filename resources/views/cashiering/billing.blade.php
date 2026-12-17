@@ -65,7 +65,8 @@
                         @php $active = ! $p->reversed_by_id && ! $p->reversal_of_id; @endphp
                         <tr data-id="{{ $p->id }}" @class(['is-inactive' => ! $active])
                             @if ($active && Gate::allows('permission', 'cashiering.reverse')) data-url-correct="{{ route('billing.correct', $p->id) }}" @endif
-                            @if ($active && $canPost) data-url-transfer="{{ route('billing.transfer', $p->id) }}" @endif>
+                            @if ($active && $canPost) data-url-transfer="{{ route('billing.transfer', $p->id) }}" @endif
+                            @if ($active && $canPost && ! $p->invoice_id && in_array($p->kind, ['charge', 'paid_out'], true)) data-url-split="{{ route('billing.split', $p->id) }}" @endif>
                             @if ($canPost)<td>@if ($active)<input type="checkbox" name="posting_ids[]" value="{{ $p->id }}" form="transfer-form" aria-label="{{ __('pms.billing.transfer_pick') }}" data-transfer-pick>@endif</td>@endif
                             <td>{{ \Illuminate\Support\Carbon::parse($p->business_date)->format('d.m.Y') }}</td>
                             <td class="font-semibold">{{ $p->code }}</td>
@@ -149,6 +150,17 @@
                         @foreach (['room', 'confirmation', 'account'] as $t)<option value="{{ $t }}">{{ __('pms.billing.target_types.'.$t) }}</option>@endforeach
                     </select>
                     <input name="target" class="input" maxlength="30" placeholder="{{ __('pms.billing.target_hint') }}" aria-label="{{ __('pms.billing.target_hint') }}" autocomplete="off">
+                </form>
+                {{-- Suite8 Split: seçili kaydı tutar / yüzde / adetle ikiye böler --}}
+                <form method="POST" class="flex flex-col gap-1 mt-2" data-split-form>
+                    @csrf
+                    <button class="btn btn-side" data-needs-selection="post-grid" data-action="split" data-hotkey="alt+b">{{ __('pms.split.button') }} <span class="kbd ml-auto">Alt+B</span></button>
+                    <div class="flex gap-1">
+                        <select name="split_mode" class="input !w-20" aria-label="{{ __('pms.split.mode') }}">
+                            @foreach (['amount', 'percent', 'quantity'] as $m)<option value="{{ $m }}">{{ __('pms.split.modes.'.$m) }}</option>@endforeach
+                        </select>
+                        <input name="split_value" class="input" inputmode="decimal" maxlength="15" aria-label="{{ __('pms.split.value') }}" placeholder="{{ __('pms.split.value') }}">
+                    </div>
                 </form>
             @endif
             @if ($reservation && $reservation->status === 'in_house' && Gate::allows('permission', 'cashiering.post'))

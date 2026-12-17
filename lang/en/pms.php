@@ -1338,4 +1338,13 @@ Müller, Anna
         'correction' => 'Correction: :text',
         'err_checkout_balance' => 'Early departure: taking back :n advance-billed nights changes the folio balance. First move the departure date to today on the card, settle the folio (refund any credit), then check out.',
     ],
+    'split' => [
+        'button' => 'Split', 'mode' => 'Split by', 'value' => 'Value',
+        'modes' => ['amount' => 'Amount', 'percent' => '%', 'quantity' => 'Qty'],
+        'done' => 'Posting split: :a + :b.',
+        'err_reversed' => 'A reversed posting or a reversal cannot be split.',
+        'err_kind' => 'Only charges and paid-outs can be split.',
+        'err_value' => 'The split value must be non-zero and smaller than the posting amount (percent between 0 and 100).',
+        'err_quantity' => 'To split by quantity the posting quantity must be above 1 and the split quantity a whole number below it.',
+    ],
 ];

@@ -391,3 +391,16 @@ Finansal hesabın ekranından da aynı şekilde aktarılır (pencere seçimi yok
 yazılır; bağlı indirim harcamayla taşınır (§5). Hedef kredi limitini aşarsa aktarım yapılır, uyarı gösterilir. Her aktarım kaynağın
 denetim kaydına yazılır (`postings_transferred`: hedef folyo, kayıtlar, adet, tutar). Faturalanmış ya da çevrilmiş kayıt aktarılmaz.
 
+## 11. Bölme (Suite8 Split)
+
+Kasa ekranında **Böl** (Alt+B, yetki `cashiering.post`): seçili harcama ya da paid-out kaydı ikiye bölünür.
+
+- **Tutar:** ilk parçanın tutarı yazılır (virgüllü girilebilir); kalan ikinci parça olur.
+- **Yüzde:** ilk parça tutarın yüzdesi (0–100 arası, uçlar hariç).
+- **Adet:** adedi 1'den büyük kayıtta ilk parçanın adedi (tam sayı, adetten küçük); tutar adetle orantılıdır.
+
+Asıl kayıt `split` türünde ters kayıtla kapanır, aynı kod ve aynı pencereye iki parça yazılır. Vergi oranı korunur: ilk parçanın vergisi
+aslının vergi satırlarından oranla hesaplanır, ikinci parça kalanı alır; böylece tutar, net, vergi ve vergi satırları toplamı aslına
+kuruşu kuruşuna eşittir. Döviz tutarı, kaynak, açıklama, gece, satış noktası, segment, paket, ilk sahip bilgileri parçalara geçer. Bağlı
+indirim (§5) aynı oranla bölünür ve her parçası kendi harcama parçasına bağlanır. Faturalanmış, çevrilmiş ya da ters kayıt bölünmez.
+Bölünen parçalar Transfer (§10) ile başka pencereye / hesaba aktarılabilir. Denetim kaydı `posting_split` (tür, değer, parçalar, tutarlar).

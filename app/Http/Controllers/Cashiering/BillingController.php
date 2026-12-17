@@ -23,6 +23,7 @@ use App\Domain\Reservations\Services\DepositService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Http\Controllers\Controller;
+use App\Support\AmountInput;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
@@ -228,6 +229,25 @@ class BillingController extends Controller
         return $back;
     }
 
+    /** Suite8 Split: kaydı tutar, yüzde ya da adetle ikiye böler (PostingService::split); denetim kaydı yazılır. */
+    public function split(Request $request, Posting $posting): RedirectResponse
+    {
+        $this->own($posting->property_id);
+        $request->merge(['split_value' => AmountInput::normalize(trim((string) $request->input('split_value')))]);
+        $data = $request->validate(['split_mode' => ['required', Rule::in(['amount', 'percent', 'quantity'])], 'split_value' => ['required', 'numeric', 'not_in:0']],
+            [], ['split_value' => __('pms.split.value')]);
+        try {
+            [$a, $b] = $this->postings->split($posting, $data['split_mode'], (float) $data['split_value'], $request->user()->id);
+        } catch (PostingException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        Audit::record('folio', (int) $posting->folio_id, 'posting_split', ['posting_id' => (int) $posting->id, 'amount' => (float) $posting->amount],
+            ['mode' => $data['split_mode'], 'value' => (float) $data['split_value'], 'parts' => [(int) $a->id, (int) $b->id], 'amounts' => [(float) $a->amount, (float) $b->amount]],
+            null, (int) $posting->property_id);
+
+        return back()->with('status', __('pms.split.done', ['a' => self::money($a->amount), 'b' => self::money($b->amount)]));
+    }
+
     /** Aktarım hedefi: oda no → odadaki içerideki tek rezervasyonun 1. penceresi; onay no → içerideki rezervasyon; FA no → açık finansal hesap. */
     private function transferTarget(int $propertyId, string $type, string $value): Folio
     {
@@ -385,7 +405,7 @@ class BillingController extends Controller
             ->when(! GlobalSettings::value(app(Property::class)->id, 'billing', 'show_zero_postings'), fn ($q) => $q->where('p.amount', '!=', 0))   // Fidelio "Show 0 postings"
             ->orderBy('p.id')
             ->get(['p.id', 'p.business_date', 'tc.code', 'tc.type', 'p.description', 'p.quantity', 'p.amount', 'p.net_amount', 'p.tax_amount',
-                'p.reference', 'p.reversed_by_id', 'p.reversal_of_id', 'p.source', 'u.username', 'p.created_at']) : collect();
+                'p.reference', 'p.kind', 'p.invoice_id', 'p.reversed_by_id', 'p.reversal_of_id', 'p.source', 'u.username', 'p.created_at']) : collect();
         $p = app(Property::class)->id;
 
         return view('cashiering.billing', [

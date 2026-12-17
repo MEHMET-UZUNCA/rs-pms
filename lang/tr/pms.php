@@ -1338,4 +1338,13 @@ Kaya, Ayşe
         'correction' => 'Düzeltme: :text',
         'err_checkout_balance' => 'Erken çıkış: :n ön faturalı gece geri alınınca folyo bakiyesi değişiyor. Önce kartta çıkış tarihini bugüne çekin, folyoyu kapatın (alacak varsa iade edin), sonra çıkış yapın.',
     ],
+    'split' => [
+        'button' => 'Böl (Split)', 'mode' => 'Bölme türü', 'value' => 'Değer',
+        'modes' => ['amount' => 'Tutar', 'percent' => '%', 'quantity' => 'Adet'],
+        'done' => 'Kayıt bölündü: :a + :b.',
+        'err_reversed' => 'Çevrilmiş ya da ters kayıt bölünemez.',
+        'err_kind' => 'Yalnız harcama ve paid-out kaydı bölünür.',
+        'err_value' => 'Bölme değeri kaydın tutarından küçük ve sıfırdan farklı olmalı (yüzde 0–100 arası).',
+        'err_quantity' => 'Adetle bölmede kaydın adedi 1\'den büyük olmalı ve bölünen adet tam sayı, adetten küçük olmalı.',
+    ],
 ];
