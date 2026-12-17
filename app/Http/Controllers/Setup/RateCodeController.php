@@ -178,6 +178,8 @@ class RateCodeController extends Controller
             'package_id' => ['nullable', 'integer', $own('pms_packages')],
             'currency_code' => ['required', Rule::exists('pms_currencies', 'code')],
             'min_advance_days' => ['nullable', 'integer', 'min:0', 'max:999'], 'max_advance_days' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'cancellation_policy_id' => ['nullable', 'integer', $own('pms_cancellation_policies')->whereNull('deleted_at')],   // SORU-19
+            'deposit_policy_id' => ['nullable', 'integer', $own('pms_deposit_policies')->whereNull('deleted_at')],
             'weekend' => ['array'], 'weekend.*' => ['integer', 'between:0,6'],
         ], [], [
             'code' => __('pms.rates.code'), 'name' => __('pms.common.description'), 'valid_from' => __('pms.rates.startsell'), 'valid_to' => __('pms.rates.endsell'),
@@ -248,6 +250,8 @@ class RateCodeController extends Controller
             'codes' => DB::table('pms_transaction_codes')->where('property_id', $p)->where('type', 'revenue')->where('is_active', true)
                 ->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
+            'cancellationPolicies' => DB::table('pms_cancellation_policies')->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
+            'depositPolicies' => DB::table('pms_deposit_policies')->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
         ]);
     }
 

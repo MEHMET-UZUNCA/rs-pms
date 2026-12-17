@@ -1,0 +1,77 @@
+# 22. İptal ve depozito politikaları (Suite8 Cancellation Policy / Deposit Rules) — SORU-19 / 1
+
+Suite8'de fiyat koduna bir iptal politikası ve bir depozito politikası bağlanır. Rezervasyon kaydedilince depozito talepleri açılır;
+iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya yazılır. RS PMS aynı akışı izler.
+
+## Tanım (Ayarlar → İptal ve Depozito Politikaları, `/settings/policies`, yetki `setup.policies`)
+
+- İki sekme vardır: `?type=cancellation` ve `?type=deposit`. Her politikanın kodu ve adı olur; iptal politikasına açıklama da yazılabilir.
+- Kurallar politika ekranında eklenir ve silinir. Fiyat koduna, etkinliğe ya da rezervasyona bağlı politika silinmez.
+- Fiyat kodu formunda "İptal politikası" ve "Depozito politikası" seçilir (`pms_rate_codes.cancellation_policy_id` / `deposit_policy_id`).
+- Rezervasyonun kendi `cancellation_policy_id` alanı doluysa o kullanılır, boşsa fiyat kodununki.
+- Tablolar ilk şemadan beri vardı (`pms_cancellation_policies`/`_rules`, `pms_deposit_policies`/`_rules`). Kod tablolarındaki "İptal
+  politikaları" girişi yalnız kod ve adı düzenler; kurallar bu ekrandadır.
+
+### İptal kuralı
+
+| Alan | Anlamı |
+|---|---|
+| Gelişten önce (gün), saat | Son an = geliş − N gün, o saatte. Saat boşsa o günün başıdır (00:00). |
+| Ceza | `nights`: ilk N gecenin tutarı. `percent`: konaklama tutarının yüzdesi (en çok 100). `amount`: sabit tutar. |
+| No-show da | İşaretliyse kural no-show cezasında da kullanılır. |
+
+- İptal anı = iş günü ve saat. Son anı geçmiş kurallar geçerlidir; birden çok kural geçerliyse son anı en geç olan uygulanır
+  (gelişe en yakın kural, genelde en ağırı).
+- No-show yalnız "No-show da" işaretli kurallara bakar; onlardan da gelişe en yakın olanı alır.
+- Gece tutarı `pms_reservation_nights.amount` değeridir (oda + dahil pansiyon). Bu tutar otel para birimindedir, gece kapanışının
+  yazdığı tutarla aynıdır.
+
+### Depozito kuralı
+
+| Alan | Anlamı |
+|---|---|
+| Son tarih | `on_booking`: iş günü. `days_before_arrival`: geliş − N gün. Geçmişe düşen tarih iş gününe çekilir. |
+| Tutar | `nights`: ilk N gecenin tutarı. `percent`: konaklamanın yüzdesi. `amount`: sabit tutar. Para birimi otelinkidir. |
+
+## Depozito talepleri (`DepositPolicyService`)
+
+- `sync()` rezervasyon açılınca ve düzenlenince çağrılır: kart, hızlı rezervasyon, web API, tarih değişikliği ve reinstate.
+- Her kural için bir talep açılır (`pms_deposit_requests.deposit_rule_id`).
+- Yeniden hesapta yalnız politikadan gelen bekleyen talepler düzeltilir:
+  - Ödenmiş talebe dokunulmaz. Kuralın gerektirdiği tutardan ödenmiş kısım düşülür, kalan için bekleyen talep açılır ya da güncellenir.
+  - Elle açılan talebe (kuralı boş) dokunulmaz.
+  - Artık gerekmeyen bekleyen talep silinir.
+- Değişiklik varsa denetim kaydı `deposit_policy_applied` yazılır. Değişiklik yoksa hiçbir şey yazılmaz.
+- İptalde politikadan gelen bekleyen talepler `cancelled` olur.
+- Eski PMS aktarımı ve eşitleme (`BookingRules::exempted()`) politika uygulamaz; talepler kaynaktan gelir.
+- Ödeme eşleştirmesi değişmedi: depozito koduyla ödeme en eski bekleyen talebi "ödendi" yapar (docs/17, DepositService).
+
+## İptal cezası (`CancellationPenaltyService`)
+
+- Navigatörde iptal penceresi açılınca seçili rezervasyonun cezası yüklenir (`GET /reservations/{id}/cancel-penalty`). Pencerede şunlar görünür:
+  - politika ve geçerli kural,
+  - ceza tutarı,
+  - "Cezayı folyoya yaz" kutusu (varsayılan işaretli).
+- `reservations.cancel_penalty` yetkisi olan kullanıcı tutarı değiştirebilir ya da 0 yapabilir; bu durumda neden zorunludur.
+  Yetkisiz kullanıcının gönderdiği tutar yok sayılır.
+- Ceza iptal anında sunucuda yeniden hesaplanır; istemciden gelen hesaba güvenilmez.
+- İptal ve ceza kaydı tek işlemde yapılır: kayıt atılamazsa (kod yok, folyo kapalı) rezervasyon da iptal edilmez.
+- Kayıt 1. pencereye gider:
+  - Departman kodu Genel Ayarlar → Kasa → "İptal / no-show cezası departman kodu" (`billing.penalty_transaction_code`, varsayılan 105).
+    Kod yoksa ilk etkin no-show kodu kullanılır.
+  - Kayıt kaynağı `cancellation_penalty` olur. Routing ve indirim kodu uygulanmaz.
+- Denetim kayıtları:
+  - `cancellation_penalty`: tutar ve kayıt no. Değiştirildiyse hesaplanan tutar ve neden de yazılır.
+  - `cancellation_penalty_not_posted`: kutu kaldırıldıysa, hesaplanan tutarla.
+- Web API iptali (`POST /api/v1/reservations/{confirmation}/cancel`) ceza yazmaz. Kanal cezası kanal sözleşmesine göre ayrıca işlenir.
+
+## No-show cezası
+
+- `CancellationPenaltyService::penalty($reservation, noShow: true)` ve `post($reservation, 'no_show', …)` hazırdır.
+- Gece denetiminden çağrılacak tek giriş `NoShowPenalty::apply()` SORU-19 / 8'de eklenecek. Durum değişikliği gece denetimindedir (Geliştirici 2).
+
+## Varsayılan yetkiler (ModuleDefaultsSeeder)
+
+- `setup.policies`: SUP, IT1, FOM, SLM.
+- `reservations.cancel_penalty`: SUP, IT1, FOM.
+- Hesaplanan cezayı yazmak `reservations.edit` ile olur (iptal yetkisi).

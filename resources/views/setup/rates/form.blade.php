@@ -74,6 +74,14 @@
                 <div><label class="field-label" for="min_advance_days">{{ __('pms.rates.adv_min') }}</label><input id="min_advance_days" name="min_advance_days" value="{{ $v('min_advance_days') }}" class="input" inputmode="numeric"></div>
                 <div><label class="field-label" for="max_advance_days">{{ __('pms.rates.adv_max') }}</label><input id="max_advance_days" name="max_advance_days" value="{{ $v('max_advance_days') }}" class="input" inputmode="numeric"></div>
             </div>
+            <div class="col-span-2 grid grid-cols-2 gap-2">
+                <div><label class="field-label" for="cancellation_policy_id">{{ __('pms.pol.cancellation_policy') }}</label>
+                    <select id="cancellation_policy_id" name="cancellation_policy_id" class="input"><option value=""></option>
+                        @foreach ($cancellationPolicies as $cp)<option value="{{ $cp->id }}" @selected($sel('cancellation_policy_id', $cp->id))>{{ $cp->code }} - {{ $cp->name }}</option>@endforeach</select></div>
+                <div><label class="field-label" for="deposit_policy_id">{{ __('pms.pol.deposit_policy') }}</label>
+                    <select id="deposit_policy_id" name="deposit_policy_id" class="input"><option value=""></option>
+                        @foreach ($depositPolicies as $dp)<option value="{{ $dp->id }}" @selected($sel('deposit_policy_id', $dp->id))>{{ $dp->code }} - {{ $dp->name }}</option>@endforeach</select></div>
+            </div>
         </div>
 
         <div class="flex flex-col gap-3">

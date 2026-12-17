@@ -1,0 +1,152 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\CancellationPenaltyService;
+use App\Domain\Reservations\Services\DepositService;
+use App\Domain\Reservations\Services\ReservationService;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\Feature\Domain\DomainTestCase;
+
+/** SORU-19/1: iptal ve depozito politikaları — tanım ekranı, kayıtta depozito talebi, iptal penceresinde ceza (folyoya yazma, değiştirme). */
+class CancellationPolicyTest extends DomainTestCase
+{
+    private User $admin;
+
+    private User $clerk;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);   // iş günü 01.12.2026
+        $this->admin = $this->user('ADMIN', 'admin');
+        $this->clerk = $this->user('KATIP', 'FOA');
+    }
+
+    private function user(string $name, string $role): User
+    {
+        $u = User::create(['username' => $name, 'name' => $name, 'email' => strtolower($name).'@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', $role)->value('id')]);
+
+        return $u;
+    }
+
+    private function id(string $table, string $code): int
+    {
+        return (int) DB::table($table)->where('property_id', $this->property)->where('code', $code)->value('id');
+    }
+
+    /** Ekrandan politika + kurallar; BAR fiyat koduna bağlanır. */
+    private function policies(): void
+    {
+        $this->actingAs($this->admin)->post('/settings/policies/cancellation', ['code' => 'cx7', 'name' => '7 gün'])->assertSessionHas('status');
+        $cx = $this->id('pms_cancellation_policies', 'CX7');
+        $this->actingAs($this->admin)->post("/settings/policies/cancellation/{$cx}/rules", ['days_before_arrival' => 7, 'penalty_type' => 'nights', 'penalty_value' => '1'])->assertSessionHas('status');
+        $this->actingAs($this->admin)->post("/settings/policies/cancellation/{$cx}/rules", ['days_before_arrival' => 1, 'hour' => '18:00', 'penalty_type' => 'percent', 'penalty_value' => '100', 'applies_to_no_show' => 1])->assertSessionHas('status');
+        $this->actingAs($this->admin)->post("/settings/policies/cancellation/{$cx}/rules", ['days_before_arrival' => 1, 'penalty_type' => 'percent', 'penalty_value' => '150'])->assertSessionHasErrors('penalty_value');
+        $this->actingAs($this->admin)->post('/settings/policies/deposit', ['code' => 'dp', 'name' => 'Ön ödeme'])->assertSessionHas('status');
+        $dp = $this->id('pms_deposit_policies', 'DP');
+        $this->actingAs($this->admin)->post("/settings/policies/deposit/{$dp}/rules", ['due_type' => 'on_booking', 'amount_type' => 'nights', 'amount_value' => '1'])->assertSessionHas('status');
+        $this->actingAs($this->admin)->post("/settings/policies/deposit/{$dp}/rules", ['due_type' => 'days_before_arrival', 'due_days' => 3, 'amount_type' => 'percent', 'amount_value' => '50'])->assertSessionHas('status');
+        DB::table('pms_rate_codes')->where('id', $this->id('pms_rate_codes', 'BAR'))->update(['cancellation_policy_id' => $cx, 'deposit_policy_id' => $dp]);
+
+        $this->actingAs($this->admin)->get('/settings/policies?type=deposit')->assertOk()->assertSee('DP')->assertSee('BAR');
+        $this->actingAs($this->clerk)->get('/settings/policies')->assertForbidden();
+        $this->actingAs($this->admin)->delete("/settings/policies/cancellation/{$cx}")->assertSessionHas('error');   // fiyat kodunda kullanılıyor
+    }
+
+    private function book(): Reservation
+    {
+        $this->actingAs($this->admin)->post('/reservations', [
+            'last_name' => 'Politika', 'first_name' => 'Test', 'arrival_date' => '10.12.2026', 'departure_date' => '13.12.2026', 'adults' => 2, 'children' => 0,
+            'room_type_id' => $this->id('pms_room_types', 'YSU'), 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'manual_amount' => '1000',
+            'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
+            'source_code_id' => $this->id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
+        ])->assertSessionHasNoErrors();
+
+        return Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Politika'))->firstOrFail();
+    }
+
+    private function requests(Reservation $r): array
+    {
+        return DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->orderBy('id')->get()
+            ->map(fn ($d) => [$d->due_date, (float) $d->amount, $d->status])->all();
+    }
+
+    public function test_deposit_requests_follow_policy_and_keep_paid(): void
+    {
+        $this->assertTrue(Schema::hasColumn('pms_deposit_requests', 'deposit_rule_id'));
+        $this->policies();
+        $r = $this->book();   // 3 gece × 1000
+        $this->assertSame([['2026-12-01', 1000.0, 'pending'], ['2026-12-07', 1500.0, 'pending']], $this->requests($r));
+        $this->assertSame(2500.0, (float) $r->fresh()->deposit_required);
+
+        // Elle açılan talep politikadan bağımsız kalır; ilk talep ödenir
+        app(DepositService::class)->request($r, '2026-12-05', 200, 'TRY');
+        $first = DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->orderBy('id')->value('id');
+        app(DepositService::class)->setStatus($r, $first, 'paid');
+
+        // Tarih değişikliği (4 gece, geliş 08.12): ödenmiş talebe dokunulmaz, bekleyen yeniden hesaplanır
+        app(ReservationService::class)->changeDates($r->fresh(), '2026-12-08', '2026-12-12', $this->admin->id);
+        $this->assertSame([['2026-12-01', 1000.0, 'paid'], ['2026-12-05', 2000.0, 'pending'], ['2026-12-05', 200.0, 'pending']], $this->requests($r));
+        $this->assertSame(2200.0, (float) $r->fresh()->deposit_required);
+
+        // Aynı veriyle yeniden kayıt: değişiklik yok (denetim kaydı yazılmaz)
+        $audits = DB::table('pms_audit_logs')->where('action', 'deposit_policy_applied')->count();
+        app(ReservationService::class)->update($r->fresh(), ['adults' => 2], $this->admin->id);
+        $this->assertSame($audits, DB::table('pms_audit_logs')->where('action', 'deposit_policy_applied')->count());
+    }
+
+    public function test_cancel_penalty_shown_posted_and_overridden(): void
+    {
+        $this->policies();
+        $r = $this->book();   // geliş 10.12, iş günü 01.12: 7 gün kuralı (son an 03.12) henüz geçmedi
+        $svc = app(CancellationPenaltyService::class);
+        $this->assertNull($svc->penalty($r));
+        $this->assertSame(3000.0, $svc->penalty($r, true)['amount']);   // no-show: %100
+        DB::table('pms_reservations')->where('id', $r->id)->update(['arrival_date' => '2026-12-05', 'departure_date' => '2026-12-08']);
+        $r->refresh();
+        $this->assertSame(1000.0, $svc->penalty($r)['amount']);   // 7 gün kuralı: 1 gece
+
+        $this->actingAs($this->clerk)->get("/reservations/{$r->id}/cancel-penalty")->assertOk()->assertSee('1.000,00')->assertDontSee('penalty_reason');
+        $this->actingAs($this->admin)->get('/reservations?f=gelecek&arrival=05.12.2026')->assertOk();
+        $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+
+        // Yetkisiz kullanıcının girdiği tutar dikkate alınmaz: hesaplanan ceza yazılır
+        $this->actingAs($this->clerk)->post("/reservations/{$r->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1, 'penalty_amount' => '0'])
+            ->assertSessionHas('status');
+        $posting = DB::table('pms_postings')->where('reservation_id', $r->id)->where('source', 'cancellation_penalty')->first();
+        $this->assertSame([1000.0, '105'], [(float) $posting->amount, DB::table('pms_transaction_codes')->where('id', $posting->transaction_code_id)->value('code')]);
+        $this->assertSame('cancelled', $r->fresh()->status);
+        $this->assertSame([], DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->where('status', 'pending')->pluck('id')->all());
+    }
+
+    public function test_override_requires_reason_and_unchecked_is_logged(): void
+    {
+        $this->policies();
+        $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+        $a = $this->book();
+        DB::table('pms_reservations')->where('id', $a->id)->update(['arrival_date' => '2026-12-05', 'departure_date' => '2026-12-08']);
+
+        $this->actingAs($this->admin)->get("/reservations/{$a->id}/cancel-penalty")->assertSee('penalty_reason');
+        $this->actingAs($this->admin)->post("/reservations/{$a->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1, 'penalty_amount' => '0'])
+            ->assertSessionHasErrors('penalty_reason');
+        $this->assertNotSame('cancelled', $a->fresh()->status);
+        $this->actingAs($this->admin)->post("/reservations/{$a->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1,
+            'penalty_amount' => '0', 'penalty_reason' => 'Müdür onayı'])->assertSessionHas('status');
+        $this->assertFalse(DB::table('pms_postings')->where('reservation_id', $a->id)->exists());
+        $log = DB::table('pms_audit_logs')->where('auditable_id', $a->id)->where('action', 'cancellation_penalty')->first();
+        $this->assertSame('Müdür onayı', $log->note);
+
+        // "Folyoya yaz" kaldırılınca kayıt atılmaz ama hesaplanan ceza denetim kaydında kalır
+        $b = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // geliş 03.12
+        $this->actingAs($this->admin)->post("/reservations/{$b->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1])->assertSessionHas('status');
+        $this->assertFalse(DB::table('pms_postings')->where('reservation_id', $b->id)->where('source', 'cancellation_penalty')->exists());
+        $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_id', $b->id)->where('action', 'cancellation_penalty_not_posted')->exists());
+    }
+}

@@ -26,6 +26,15 @@ class ModuleDefaultsSeeder extends Seeder
         $this->packageB();
         $this->batch5();
         $this->batch6();
+        $this->soru19();
+    }
+
+    /** SORU-19 yetkileri — Geliştirici 1. */
+    private function soru19(): void
+    {
+        $this->permission('setup.policies', 'İptal ve depozito politikaları', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
+        // İptal / no-show cezasını değiştirme ya da sıfırlama (neden zorunlu); hesaplanan cezayı yazmak rezervasyon düzenleme yetkisiyle
+        $this->permission('reservations.cancel_penalty', 'İptal cezasını değiştirme / sıfırlama', 'reservations', ['SUP', 'IT1', 'FOM']);
     }
 
     /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */

@@ -658,8 +658,9 @@ pms_reservation_room_moves: id, reservation_id FK, from_room_id, to_room_id, bus
 pms_fixed_charges:          id, reservation_id FK, transaction_code_id FK, description, quantity, amount,
                             frequency (once/daily/weekly/arrival/departure), date_from, date_to,
                             folio_window TINYINT, last_posted_date null
-pms_deposit_requests:       id, reservation_id FK, due_date, amount, currency_code,
-                            status (pending/paid/cancelled), paid_posting_id FK null
+pms_deposit_requests:       id, reservation_id FK, deposit_rule_id FK null (pms_deposit_policy_rules, SET NULL),
+                            due_date, amount, currency_code, status (pending/paid/cancelled), paid_posting_id FK null
+                            — deposit_rule_id dolu = depozito politikasından açıldı (SORU-19, docs/22); boş = elle
 pms_payment_tokens:         id, profile_id FK null, reservation_id FK null, provider, token (şifreli),
                             brand, last4 CHAR(4), expiry_month, expiry_year, holder_name
                             — Kart numarası ve CVV ASLA saklanmaz

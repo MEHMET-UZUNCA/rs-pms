@@ -114,8 +114,8 @@ class DepositService
             ?? TransactionCode::query()->where('property_id', $propertyId)->where('type', 'deposit')->where('is_active', true)->orderBy('code')->first();
     }
 
-    /** Rezervasyondaki özet: bekleyen toplam ve en yakın son tarih. */
-    private function refresh(Reservation $reservation): void
+    /** Rezervasyondaki özet: bekleyen toplam ve en yakın son tarih (DepositPolicyService de çağırır). */
+    public function refresh(Reservation $reservation): void
     {
         $pending = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('status', 'pending');
         $reservation->update(['deposit_required' => round((float) (clone $pending)->sum('amount'), 2), 'deposit_due_date' => (clone $pending)->min('due_date')]);

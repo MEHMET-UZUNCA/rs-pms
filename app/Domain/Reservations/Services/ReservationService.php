@@ -80,6 +80,7 @@ class ReservationService
             $this->log($reservation, null, $reservation->status, $userId);
             $this->refreshAvailability($reservation, $arrival, $departure);
             app(BookingRules::class)->assertCapacity($reservation->fresh());   // HATA-26: her yol aynı sınır
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);   // SORU-19: depozito politikası talepleri
 
             return $reservation->fresh(['nightRows']);
         }, 3);   // HATA-53: oda tipi kilidinde kilitlenme döngüsü olursa (en dış işlemde) yeniden denenir
@@ -131,6 +132,7 @@ class ReservationService
             $rules = app(BookingRules::class);
             $rules->assertCapacity($reservation->fresh(), $from, CarbonImmutable::parse($oldFrom));
             $rules->assertCapacity($reservation->fresh(), CarbonImmutable::parse($oldTo), $to);
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
 
             return $reservation->fresh(['nightRows']);
         });
@@ -227,6 +229,7 @@ class ReservationService
             if ($oldRoomType !== (int) $reservation->room_type_id || $oldResType !== (int) $reservation->reservation_type_id) {
                 app(BookingRules::class)->assertCapacity($reservation->fresh());
             }
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);   // fiyat kodu / tarih / fiyat değişince
 
             return $reservation->fresh(['nightRows']);
         });
@@ -245,6 +248,7 @@ class ReservationService
             ]);
             $reservation->nightRows()->where('status', 'expected')->update(['status' => 'cancelled', 'room_id' => null]);
             $this->log($reservation, $from, 'cancelled', $userId, $reasonCodeId);
+            app(DepositPolicyService::class)->cancelPending($reservation);
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
 
             return $reservation->fresh();
@@ -280,6 +284,7 @@ class ReservationService
             $this->log($reservation, $from, $status, $userId);
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
             app(BookingRules::class)->assertCapacity($reservation->fresh());
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
 
             return $reservation->fresh(['nightRows']);
         });

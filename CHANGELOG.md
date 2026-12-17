@@ -2,6 +2,16 @@
 
 ## Geliştirme
 
+- **İptal ve depozito politikaları (SORU-19 / 1, Geliştirici 1):**
+  - Ayarlar → İptal ve Depozito Politikaları: politika ve kurallar. İptal kuralı: gelişten N gün önce, saat, ceza (gece / yüzde / tutar),
+    no-show'da da geçerli mi. Depozito kuralı: son tarih (rezervasyonda / gelişten N gün önce) ve tutar. Fiyat kodu formunda seçilir.
+  - Depozito talepleri rezervasyon kaydında açılır. Tarih ya da fiyat kodu değişince yeniden hesaplanır; ödenmiş ve elle açılmış talebe
+    dokunulmaz. İptalde politikadan gelen bekleyen talepler iptal olur.
+  - İptal penceresi cezayı gösterir. "Folyoya yaz" varsayılan işaretli; ceza 1. pencereye ceza departman koduyla yazılır (yeni Genel Ayar,
+    varsayılan 105).
+  - `reservations.cancel_penalty` yetkisiyle tutar değiştirilir ya da sıfırlanır; neden zorunlu, denetim kaydına yazılır.
+  - Yetkiler `setup.policies` (SUP, IT1, FOM, SLM) ve `reservations.cancel_penalty` (SUP, IT1, FOM).
+  - Şema: `pms_deposit_requests.deposit_rule_id` (docs/22). (M.U)
 - **Kredi limiti servisi (SORU-19 / 2, Geliştirici 1):** `CreditLimitService` — limit çözümü (folyo → rezervasyon → yeni Genel Ayar
   "Varsayılan kredi limiti"), bakiye kapsamı ve aşım listesi. Gece denetimi A4 raporu bunu kullanacak. Kasadaki uyarı ayrı commit'te (docs/20 §6). (M.U)
 - **Parti 6 — fiyat kısıtlamaları (Suite8 Rate Restrictions, Geliştirici 1):**

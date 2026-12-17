@@ -89,7 +89,7 @@
                                 @if ($canCancel && in_array($r->status, ['cancelled', 'no_show'], true)) data-url-reinstate="{{ route('reservations.reinstate', $r) }}" @endif
                                 @if ($r->status === 'in_house' && $r->check_in_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'reservations.checkin')) data-url-undo="{{ route('reservations.undo-check-in', $r) }}" @endif
                                 @if ($r->status === 'checked_out' && $r->check_out_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'front_office.undo_checkout')) data-url-undo-checkout="{{ route('reservations.undo-check-out', $r) }}" @endif
-                                @if ($canCancel && in_array($r->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) data-url-cancel="{{ route('reservations.cancel', $r) }}" @endif
+                                @if ($canCancel && in_array($r->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) data-url-cancel="{{ route('reservations.cancel', $r) }}" data-url-penalty="{{ route('reservations.cancel-penalty', $r) }}" @endif
                                 @if (in_array($r->status, ['confirmed', 'tentative'], true) && $r->arrival_date?->isSameDay($businessDate) && ! $r->queued_at) data-url-queue="{{ route('queue.add', $r) }}" @endif
                                 @class(['is-inactive' => in_array($r->status, ['cancelled', 'no_show'], true)])>
                                 @foreach ($columns as $col)
@@ -201,7 +201,7 @@
 @if ($canCancel)
 {{-- Rezervasyon iptali: neden zorunlu --}}
 <div id="cancel-dialog" data-modal hidden class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
-    <form method="POST" id="cancel-form" class="win w-[28rem] max-w-full" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+    <form method="POST" id="cancel-form" class="win w-[32rem] max-w-full" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
         @csrf
         <div class="win-title"><span id="cancel-title">{{ __('pms.res.cancel_title') }}</span></div>
         <div class="p-3 flex flex-col gap-2">
@@ -209,6 +209,7 @@
                 <select name="reason_code_id" class="input" required data-autofocus><option value=""></option>
                     @foreach ($cancelReasons as $cr)<option value="{{ $cr->id }}">{{ $cr->code }} {{ $cr->name }}</option>@endforeach</select></label>
             <p class="text-[12px] text-muted">{{ __('pms.res.cancel_hint') }}</p>
+            <div data-remote="penalty" data-remote-grid="res-grid" aria-live="polite"></div>
         </div>
         <div class="flex gap-2 px-3 py-2 border-t border-line">
             <button class="btn btn-primary ml-auto">{{ __('pms.res.cancel') }}</button>

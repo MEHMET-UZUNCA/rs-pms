@@ -574,6 +574,16 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/reservations/{reservation}/rebates', [\App\Http\Controllers\Reservations\RebateController::class, 'store'])->whereNumber('reservation')->name('reservations.rebates.store');
         Route::delete('/reservations/{reservation}/rebates/{link}', [\App\Http\Controllers\Reservations\RebateController::class, 'destroy'])->whereNumber(['reservation', 'link'])->name('reservations.rebates.destroy');
     });
+    // --- Geliştirici 1, SORU-19 (iptal / depozito politikaları, kredi limiti) ---
+    Route::middleware('permission:setup.policies')->prefix('settings/policies')->name('setup.policies.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\PolicyController::class, 'index'])->name('index');
+        Route::post('/{type}', [\App\Http\Controllers\Setup\PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->name('store');
+        Route::put('/{type}/{id}', [\App\Http\Controllers\Setup\PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('update');
+        Route::delete('/{type}/{id}', [\App\Http\Controllers\Setup\PolicyController::class, 'destroy'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('destroy');
+        Route::post('/{type}/{id}/rules', [\App\Http\Controllers\Setup\PolicyController::class, 'addRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('rules.store');
+        Route::delete('/{type}/{id}/rules/{rule}', [\App\Http\Controllers\Setup\PolicyController::class, 'deleteRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber(['id', 'rule'])->name('rules.destroy');
+    });
+    Route::middleware('permission:reservations.edit')->get('/reservations/{reservation}/cancel-penalty', [NavigatorController::class, 'penalty'])->whereNumber('reservation')->name('reservations.cancel-penalty');
 });
 
 // Eski Türkçe adresler (yer imleri, basılı bağlantılar, e-postalar): yeni İngilizce adrese 301. Tablo: config/legacy_paths.php

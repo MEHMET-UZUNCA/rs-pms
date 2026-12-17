@@ -51,10 +51,25 @@ document.addEventListener('click', (e) => {
         const modal = document.getElementById(open.dataset.modalOpen);
         modal.hidden = false;
         modal.querySelector('[data-autofocus]')?.focus();
+        loadRemote(modal);
     }
     const close = e.target.closest('[data-modal-close]');
     if (close) close.closest('[data-modal]').hidden = true;
 });
+// Pencere içindeki [data-remote="x"]: açılınca gridde seçili satırın data-url-x adresinden HTML bölümü yüklenir (ör. iptal cezası).
+async function loadRemote(modal) {
+    for (const box of modal.querySelectorAll('[data-remote]')) {
+        box.innerHTML = '';
+        const key = box.dataset.remote;
+        const row = document.getElementById(box.dataset.remoteGrid)?.querySelector('tr.is-selected');
+        const url = row?.dataset[`url${key[0].toUpperCase()}${key.slice(1)}`];
+        if (!url) continue;
+        try {
+            const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            if (res.ok) box.innerHTML = await res.text();
+        } catch { /* bölüm yüklenmezse pencere bölümsüz çalışır */ }
+    }
+}
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches?.('select[data-submit-on-enter]')) { e.preventDefault(); e.target.form.requestSubmit(); }
 });

@@ -67,6 +67,7 @@ class Menu
                 ['exchange_rates', $can('setup.exchange_rates') ? route('setup.exchange.index') : null],
                 ['rate_codes', $can('setup.rates') ? route('setup.rates.index') : null],
                 ['rate_restrictions', $can('setup.rate_restrictions') ? route('setup.rate-restrictions.index') : null],
+                ['policies', $can('setup.policies') ? route('setup.policies.index') : null],
                 ['reservation_options', $can('setup.options') ? route('setup.options.reservation') : null],
                 ['items', $can('setup.options') ? route('setup.items.index') : null],
                 ['code_tables', $can('setup.options') ? route('setup.codes') : null],
