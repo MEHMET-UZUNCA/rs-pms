@@ -81,4 +81,31 @@ class LegacyQueryTest extends DomainTestCase
         }
         $this->assertSame([], $bad);
     }
+    /** Eski değerler de (['f' => 'gelecek'], ?f=iceride) bağlantı kurulurken kullanılmaz; LegacyQuery::VALUES'tan türetilir. */
+    public function test_screens_no_longer_build_turkish_query_values(): void
+    {
+        $patterns = [];
+        foreach (LegacyQuery::VALUES as $params) {
+            foreach ($params as $param => $map) {
+                $old = implode('|', array_map(fn ($v) => preg_quote($v, '/'), array_keys($map)));
+                $patterns[] = "/'".preg_quote($param, '/')."' => '($old)'|[?&'\"]".preg_quote($param, '/')."=($old)(?![\\w-])/";
+            }
+        }
+        $bad = [];
+        foreach ([app_path('Http/Controllers'), app_path('Support'), resource_path('views'), resource_path('js'), base_path('tests/browser')] as $dir) {
+            foreach (File::allFiles($dir) as $file) {
+                if ($file->getFilename() === 'LegacyQuery.php') {
+                    continue;
+                }
+                foreach (file($file->getPathname()) as $n => $line) {
+                    foreach ($patterns as $pattern) {
+                        if (preg_match($pattern, $line)) {
+                            $bad[] = $file->getRelativePathname().':'.($n + 1);
+                        }
+                    }
+                }
+            }
+        }
+        $this->assertSame([], $bad);
+    }
 }

@@ -46,7 +46,7 @@ class RegistrationCardController extends Controller
 
         return view('reservations.registration-card', [
             'cards' => $rows->map(fn ($r) => $this->cards->card($r, $lang))->all(), 'date' => $date, 'lang' => $lang,
-            'back' => route('reservations.navigator', ['f' => 'gelecek']),
+            'back' => route('reservations.navigator', ['f' => 'upcoming']),
         ]);
     }
 

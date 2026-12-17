@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Kalan Türkçe sorgu değerleri (Geliştirici 1):** kayıt kartı toplu baskısının dönüş bağlantısı `f=gelecek` yerine `f=upcoming`;
+  tarayıcı kısayol testi `f=upcoming` / `f=in-house` bekler. Statik test artık eski değerleri de (`'f' => 'gelecek'`, `?f=iceride`)
+  `LegacyQuery::VALUES`'tan türeterek arar. (M.U)
 - **Gece bazlı fiyat değişikliği (SORU-19 / 7, Geliştirici 1):**
   - Rezervasyon kartının Gece fiyatları sekmesinde, `reservations.rate_override` yetkisiyle henüz yazılmamış gecelerin tutarı değişir.
   - Neden kodu zorunlu (`rate_override` kategorisi; varsayılan NEG / UPG / COMP / MGR / OTH). Denetim kaydı `night_price_changed`.
