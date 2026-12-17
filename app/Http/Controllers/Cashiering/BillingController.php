@@ -66,24 +66,49 @@ class BillingController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:10'], 'amount' => ['required', 'numeric', 'not_in:0', 'min:-99999999', 'max:99999999'],
             'quantity' => ['nullable', 'numeric', 'min:0.01', 'max:9999'], 'description' => ['nullable', 'string', 'max:100'],
-            'credit_reason' => ['nullable', 'string', 'max:200'],
+            'credit_reason' => ['nullable', 'string', 'max:200'], 'currency_code' => ['nullable', 'string', 'size:3', 'exists:pms_currencies,code'],
         ], [], ['code' => __('pms.billing.department_code'), 'amount' => __('pms.billing.unit_price'), 'quantity' => __('pms.billing.qty'), 'credit_reason' => __('pms.credit.reason')]);
         $override = CreditLimitService::overrideReason($request);
+        $property = app(Property::class);
 
-        $code = TransactionCode::where('property_id', app(Property::class)->id)->where('code', trim($data['code']))->where('is_active', true)->first();
+        $code = TransactionCode::where('property_id', $property->id)->where('code', trim($data['code']))->where('is_active', true)->first();
         if (! $code || in_array($code->type, ['payment', 'deposit'], true)) {
             return back()->withInput()->withErrors(['code' => __('pms.billing.unknown_code', ['code' => $data['code']])]);
         }
         if (! $code->manual_post_allowed || $code->disabled_in_billing) {
             return back()->withInput()->withErrors(['code' => __('pms.billing.not_manual', ['code' => $code->code])]);
         }
+        // Suite8 paid-out dövizde: misafire döviz nakit verilir; tutar o dövizde, günün Cash Rate'iyle (yoksa Posting Rate) TL'ye çevrilir,
+        // döviz tutarı ve kur saklanır (kasa kapanışında o dövizin nakit satırından düşer). Döviz yalnız paid-out kodunda.
+        $currency = strtoupper($data['currency_code'] ?? '');
+        $amount = (float) $data['amount'];
+        $quantity = (float) ($data['quantity'] ?? 1);
+        $attributes = [];
+        if ($currency !== '' && $currency !== $property->base_currency) {
+            if ($code->type !== 'paid_out') {
+                return back()->withInput()->withErrors(['currency_code' => __('pms.paid_out.err_currency_only')]);
+            }
+            $rate = app(ExchangeRateService::class)->current($property->id, $currency);
+            $value = (float) ($rate?->cash_rate ?: $rate?->posting_rate ?: 0);
+            if ($value <= 0) {
+                return back()->withInput()->withErrors(['currency_code' => __('pms.billing.no_rate', ['currency' => $currency])]);
+            }
+            $foreign = round($amount * $quantity, 2);
+            $attributes = ['foreign_currency' => $currency, 'foreign_amount' => $foreign, 'foreign_unit_price' => round($amount, 2), 'exchange_rate' => $value];
+            $data['description'] = ($data['description'] ?? null) ?: $code->name.' '.$currency.' '.self::money($foreign).' × '.number_format($value, 4, ',', '.');
+            [$amount, $quantity] = [round($foreign * $value, 2), 1.0];
+        }
 
-        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $override) {
+        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $override, $amount, $quantity, $attributes, $property) {
             // Kredi limiti (SORU-19 / 2): yönlendirme varsa kaydın gideceği folyo denetlenir; aşımda amir onayı (yetki + neden) gerekir
             app(CreditLimitService::class)->assertWithinLimit($this->postings->routedFolio($folio, $code, open: false) ?? $folio,
-                round((float) $data['amount'] * (float) ($data['quantity'] ?? 1), 2), $override, $request->user()->id);
-            $posting = $this->postings->charge($folio, $code, (float) $data['amount'], (float) ($data['quantity'] ?? 1), ($data['description'] ?? null) ?: null,
-                ['posted_by' => $request->user()->id, 'source' => 'manual', 'cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);
+                round($amount * $quantity, 2), $override, $request->user()->id);
+            $posting = $this->postings->charge($folio, $code, $amount, $quantity, ($data['description'] ?? null) ?: null,
+                $attributes + ['posted_by' => $request->user()->id, 'source' => 'manual', 'cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);
+            // Paid-out makbuzu (Suite8 "Print petty cash receipt by default"): ayar açıksa makbuz bağlantısı gösterilir
+            if ($code->type === 'paid_out' && GlobalSettings::value($property->id, 'billing', 'petty_cash_receipt')) {
+                session()->flash('paid_out_receipt', $posting->id);
+            }
 
             return __('pms.billing.posted', ['code' => $code->code, 'name' => $code->name, 'amount' => self::money($posting->amount)]);
         });
@@ -154,6 +179,20 @@ class BillingController extends Controller
 
             return __('pms.billing.paid', ['amount' => $label.' ('.$code->name.')']);
         });
+    }
+
+    /** Paid-out makbuzu (Suite8 petty cash receipt): misafire verilen tutar, döviz ve kur, imza alanları. Yeniden basılabilir. */
+    public function paidOutReceipt(Posting $posting): View
+    {
+        $this->own($posting->property_id);
+        $code = TransactionCode::query()->findOrFail($posting->transaction_code_id);
+        abort_unless($code->type === 'paid_out' && ! $posting->reversal_of_id, 404);
+        $folio = Folio::query()->findOrFail($posting->folio_id);
+        $reservation = $folio->reservation_id ? Reservation::with(['room', 'profile'])->find($folio->reservation_id) : null;
+
+        return view('cashiering.print.paid-out', ['p' => $posting, 'code' => $code, 'folio' => $folio, 'reservation' => $reservation,
+            'property' => app(Property::class), 'user' => DB::table('pms_users')->where('id', $posting->posted_by)->value('username'),
+            'back' => $reservation ? route('billing.reservation', [$reservation->id, 'window' => $folio->window]) : route('billing.account', $folio)]);
     }
 
     public function correct(Request $request, Posting $posting): RedirectResponse

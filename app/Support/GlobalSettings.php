@@ -38,6 +38,7 @@ class GlobalSettings
             'default_credit_limit' => ['money', 0.0],   // kredi limiti: folyo / rezervasyonda limit yoksa (0 = yok), CreditLimitService
             'penalty_transaction_code' => ['code:pms_transaction_codes', '105'],   // SORU-19: iptal / no-show cezası kodu (CancellationPenaltyService)
             'pos_reject_over_limit' => ['bool', true],   // SORU-20 / HATA-90: Simphony oda hesabı kredi limitini aşarsa çek reddedilir (MessageHandler)
+            'blind_cashier_closing' => ['bool', false],   // Geliştirici 1: kör sayım — kapanışta sistem tutarı gösterilmez (CashierController), Varsayılan (Suite8): kapalı
         ],
         'ar' => [
             'account_number_mandatory' => ['bool', false], 'account_auto_creation' => ['bool', true], 'ar_account_mandatory' => ['bool', false],

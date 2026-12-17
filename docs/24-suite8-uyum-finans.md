@@ -38,7 +38,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Paid-out kasa kapanışında | 🔧 | Nakit satırından düşer, harcama listesinde görünür (f1a1561, docs/19) |
 | İade (eksi ödeme) | ✅ | Ödeme tutarı eksi girilebilir; kasa kapanışında eksi |
 | Güvence depozitosu iadesi | ✅ | docs/19 |
-| Paid-out dövizde / paid-out makbuzu | ⚠️ küçük | Paid-out yalnız TL; makbuz basılmaz |
+| Paid-out dövizde / paid-out makbuzu | ✅ | Paid-out kodunda döviz seçilir (günün Cash Rate'i, yoksa Posting Rate; kasada o dövizin nakit satırından düşer). Makbuz: satırdaki "Paid-out makbuzu", kayıttan sonra bağlantı (Global ayarlar → Billing "Print petty cash receipt", varsayılan açık) |
 
 ## 4. Döviz
 
@@ -58,7 +58,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Cari tahsilat, döviz bozdurma, kasa devri, güvence depozitosu kapanışta | ✅ | |
 | Paid-out | 🔧 | Yukarıda |
 | Teslim alınmamış devirle kapanmama, kilit (HATA-22, HATA-65) | ✅ | |
-| Kör sayım (sistem tutarını göstermeden sayım) | ℹ️ | Yok; sistem tutarı ekranda görünür. Otel isterse ayarla eklenir |
+| Kör sayım (sistem tutarını göstermeden sayım) | ✅ | Global ayarlar → Billing "Kör kasa kapanışı", Varsayılan (Suite8): kapalı. Açıkken kasiyer (cashiering.shifts yetkisi yoksa) sistem tutarını ve açık vardiya önizlemesini görmez, nakit satırları zorunlu; farklar kapanıştan sonra raporda |
 
 ## 6. Cari hesaplar (A/R): yaşlandırma ve ekstre
 

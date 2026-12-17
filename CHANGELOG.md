@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Paid-out dövizde, paid-out makbuzu, kör kasa kapanışı (Geliştirici 1, docs/24 §3, §5):** paid-out kodunda döviz seçilir (günün
+  nakit kuruyla çevrilir, döviz tutarı ve kur saklanır, kasada o dövizin nakit satırından düşer); paid-out makbuzu basılır ("Print petty
+  cash receipt" açıkken kayıttan sonra bağlantı). Global ayarlar → Billing "Kör kasa kapanışı" (varsayılan kapalı): kasiyer sistem
+  tutarlarını görmez, nakit satırlarını girmek zorunda. (M.U)
 - **Döviz folyo / fatura basımı ve kur farkı — Suite8 folio currency / Exchange Difference (Geliştirici 1, docs/24 §1, §4):** döviz
   fiyatlı gece, gece kapanışında günün fiyat kodu kuruyla çevrilir, döviz tutarı ve kur kayda yazılır (kur yoksa kapanış oda ücretinden
   önce durur). Dövizle ödeme folyonun döviz bakiyesini kapatıp TL farkı bırakırsa kur farkı (kod 550, `exchange_difference`) otomatik

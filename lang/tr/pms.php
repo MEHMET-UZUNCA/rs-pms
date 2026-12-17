@@ -559,6 +559,9 @@ Kaya, Ayşe
         'charges' => 'Bu vardiyada atılan harcamalar', 'notes' => 'Not', 'close' => 'Vardiyayı kapat', 'close_confirm' => 'Vardiya kapatılsın mı? Sonraki kayıtlar yeni vardiya açar.',
         'no_open' => 'Açık vardiyanız yok. Folyoya ilk kayıt ya da ödemeyle vardiya açılır.', 'recent' => 'Son vardiyalarım', 'recent_all' => 'Son vardiyalar (bütün kasiyerler)',
         'statuses' => ['open' => 'Açık', 'closed' => 'Kapalı'], 'closed_ok' => 'Vardiya kapandı.', 'report' => 'Kasa raporu', 'payments' => 'Ödemeler', 'supervisor' => 'Sorumlu',
+        'blind_on' => 'Kör sayım: sistem tutarları gizli',
+        'blind_hint' => 'Nakdi sayın ve her nakit satırını girin; sistem tutarları ve farklar kapanıştan sonra raporda görünür.',
+        'blind_required' => 'Kör sayım: :code :currency için sayılan tutarı girin.',
     ],
     'moves' => [
         'title' => 'Oda Değişimleri', 'reason' => 'Oda değişim nedeni', 'reason_hint' => 'İçerideki misafirin odası değişirken kullanılır', 'from_room' => 'Eski oda', 'to_room' => 'Yeni oda',
@@ -879,6 +882,7 @@ Kaya, Ayşe
             'default_credit_limit' => 'Rezervasyon başına varsayılan kredi limiti (0 = yok)',
             'penalty_transaction_code' => 'İptal / no-show cezası departman kodu',
             'pos_reject_over_limit' => 'Simphony: kredi limiti aşılırsa çeki reddet',
+            'blind_cashier_closing' => 'Kör kasa kapanışı (sistem tutarları gösterilmez)',
         ],
     ],
 
@@ -1413,5 +1417,16 @@ Kaya, Ayşe
         'description' => 'Kur farkı :currency',
         'posted' => 'Kur farkı yazıldı: :amount.',
         'err_no_rate' => ':currency için kur girilmemiş; bu dövizdeki oda ücretleri yazılamaz.',
+    ],
+    'paid_out' => [
+        'receipt' => 'Paid-out makbuzu',
+        'print' => 'Paid-out makbuzunu yazdır',
+        'amount' => 'Ödenen tutar',
+        'reversed' => 'TERS ÇEVRİLDİ',
+        'note' => 'Yukarıdaki tutar misafire nakit ödenmiş ve folyosuna borç yazılmıştır.',
+        'received_by' => 'Teslim alan (misafir imzası)',
+        'currency' => 'Döviz',
+        'currency_hint' => 'Yalnız paid-out: tutar bu dövizde, günün nakit kuruyla çevrilir',
+        'err_currency_only' => 'Döviz yalnız paid-out koduyla kullanılabilir.',
     ],
 ];

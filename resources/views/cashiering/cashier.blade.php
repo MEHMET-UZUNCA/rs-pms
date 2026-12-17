@@ -12,25 +12,26 @@
                     @csrf
                     <div class="flex flex-wrap items-center gap-2 mb-2"><b>{{ __('pms.cashier.open_shift') }}</b>
                         <span class="text-muted text-[12px]">{{ __('pms.cashier.opened') }} {{ $d($shift->opened_at) }} · {{ __('pms.common.business_date') }} {{ \Illuminate\Support\Carbon::parse($shift->business_date)->format('d.m.Y') }}</span>
-                        <a href="{{ route('cashier.report', $shift->id) }}" class="btn ml-auto" data-hotkey="alt+r">{{ __('pms.cashier.preview') }} <span class="kbd">Alt+R</span></a></div>
+                        @if ($blind)<span class="ml-auto text-[12px] font-semibold" data-blind-count>{{ __('pms.cashier.blind_on') }}</span>
+                        @else<a href="{{ route('cashier.report', $shift->id) }}" class="btn ml-auto" data-hotkey="alt+r">{{ __('pms.cashier.preview') }} <span class="kbd">Alt+R</span></a>@endif</div>
                     <div class="overflow-x-auto"><table class="grid-table min-w-[36rem]" data-shift-totals>
                         <thead><tr><th>{{ __('pms.billing.payment_code') }}</th><th>{{ __('pms.cashier.currency') }}</th><th class="text-right">{{ __('pms.cashier.count') }}</th>
-                            <th class="text-right">{{ __('pms.cashier.system') }}</th><th class="text-right w-36">{{ __('pms.cashier.counted') }}</th><th class="text-right">{{ __('pms.cashier.base_amount') }}</th></tr></thead>
+                            @unless ($blind)<th class="text-right">{{ __('pms.cashier.system') }}</th>@endunless<th class="text-right w-36">{{ __('pms.cashier.counted') }}</th>@unless ($blind)<th class="text-right">{{ __('pms.cashier.base_amount') }}</th>@endunless</tr></thead>
                         <tbody>
                         @forelse ($totals as $t)
                             @php $key = $t->transaction_code_id.'|'.$t->currency_code; @endphp
                             <tr><td class="font-semibold">{{ $t->code }} {{ $t->name }}</td><td>{{ $t->currency_code }}</td><td class="text-right">{{ $t->count }}</td>
-                                <td class="text-right tabular-nums" data-system="{{ $t->code }}-{{ $t->currency_code }}">{{ $m($t->system_amount) }}</td>
+                                @unless ($blind)<td class="text-right tabular-nums" data-system="{{ $t->code }}-{{ $t->currency_code }}">{{ $m($t->system_amount) }}</td>@endunless
                                 <td><input name="counted[{{ $key }}]" value="{{ old('counted.'.$key) }}" inputmode="decimal" class="input text-right @error('counted.'.$key) input-error @enderror"
-                                    placeholder="{{ number_format($t->system_amount, 2, ',', '') }}" aria-label="{{ __('pms.cashier.counted') }} {{ $t->code }} {{ $t->currency_code }}" @if ($t->payment_kind !== 'cash' && $t->payment_kind !== 'foreign_cash') tabindex="-1" @endif></td>
-                                <td class="text-right tabular-nums text-muted">{{ $m($t->base_amount) }}</td></tr>
+                                    placeholder="{{ $blind ? '' : number_format($t->system_amount, 2, ',', '') }}" aria-label="{{ __('pms.cashier.counted') }} {{ $t->code }} {{ $t->currency_code }}" @if ($t->payment_kind !== 'cash' && $t->payment_kind !== 'foreign_cash') tabindex="-1" @endif></td>
+                                @unless ($blind)<td class="text-right tabular-nums text-muted">{{ $m($t->base_amount) }}</td>@endunless</tr>
                         @empty
                             <tr><td colspan="6" class="text-center text-muted py-4">{{ __('pms.cashier.no_payments') }}</td></tr>
                         @endforelse
                         </tbody>
                     </table></div>
-                    <p class="text-[12px] text-muted mt-1">{{ __('pms.cashier.count_hint') }}</p>
-                    @if ($charges->isNotEmpty())
+                    <p class="text-[12px] text-muted mt-1">{{ $blind ? __('pms.cashier.blind_hint') : __('pms.cashier.count_hint') }}</p>
+                    @if ($charges->isNotEmpty() && ! $blind)
                         <b class="block mt-3">{{ __('pms.cashier.charges') }}</b>
                         <table class="grid-table mt-1"><tbody>@foreach ($charges as $c)<tr><td>{{ $c->code }} {{ $c->name }}</td><td class="text-right">{{ $c->cnt }}</td><td class="text-right tabular-nums">{{ $m($c->amount) }}</td></tr>@endforeach</tbody></table>
                     @endif
