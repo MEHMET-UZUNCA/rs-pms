@@ -125,6 +125,7 @@ Bütün hatalar tek biçimdedir: `{"error": "<kod>", "message": "..."}`; alan ha
 
 | Kod | Ne zaman | Gövde |
 |---|---|---|
+| 400 | `Content-Type: application/json` ama gövde çözülemiyor ya da JSON nesnesi değil (alan kontrolünden önce; GET etkilenmez) | `{"error": "invalid_json", "message": "Request body is not valid JSON: ..."}` |
 | 401 | Anahtar yok / yanlış / kapatılmış | `{"error": "unauthorized", "message": "..."}` |
 | 403 | Anahtarın bu uca kapsamı yok (§11.6) | `{"error": "forbidden", "message": "..."}` |
 | 404 | Bilinmeyen uç, oda ya da rezervasyon | `{"error": "not_found", "message": "..."}` |
