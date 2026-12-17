@@ -100,4 +100,34 @@ class NightAuditReportsTest extends DomainTestCase
         $this->assertSame('house use', $rows['Demir, Ayşe']['check']);   // HU: fiyat 0 sayılmaz
         $this->assertSame(['Demir, Ayşe', 'Müller, Thomas', 'Yılmaz, Ahmet'], $rows->keys()->sort()->values()->all());   // sorunsuz geceler listelenmez
     }
+
+    public function test_pack_holds_next_day_arrivals_departures_cancellations_and_room_snapshots(): void
+    {
+        $future = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'confirmed')->where('arrival_date', '>', '2026-12-01')->orderBy('arrival_date')->orderBy('id')->get();
+        $this->assertGreaterThanOrEqual(2, $future->count());
+        DB::table('pms_reservations')->where('id', $future[0]->id)->update(['arrival_date' => '2026-12-02']);   // yarın gelecek biri olsun
+        $tomorrow = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('r.property_id', $this->property)
+            ->whereIn('r.status', ['confirmed', 'tentative', 'waitlist'])->where('r.arrival_date', '2026-12-02')->pluck('p.display_name')->sort()->values()->all();
+        $this->assertNotEmpty($tomorrow);
+        $cancelled = $future[1];
+        DB::table('pms_reservations')->where('id', $cancelled->id)->update(['status' => 'cancelled', 'cancelled_at' => '2026-12-01 15:00:00']);
+        $free = DB::table('pms_rooms')->where('property_id', $this->property)->where('fo_status', 'vacant')->whereNull('current_reservation_id')->orderBy('number')->first();
+        DB::table('pms_reservations')->whereIn('profile_id', DB::table('pms_profiles')->where('last_name', 'Petrov')->pluck('id'))->update(['room_id' => $free->id]);
+
+        $pack = $this->audit();
+        foreach (['arrivals', 'departures', 'cancellations', 'discrepant_rooms', 'room_status'] as $key) {
+            $this->assertArrayHasKey($key, $pack['reports']);
+        }
+        // yarının geliş listesi (Suite8 kapanış paketi), rapor tarihi ertesi gün
+        $this->assertSame('2026-12-02', $pack['reports']['arrivals']['report_date']);
+        $this->assertSame($tomorrow, collect($pack['reports']['arrivals']['rows'])->pluck('guest')->sort()->values()->all());
+        $this->assertArrayNotHasKey('report_date', $pack['reports']['departures']);
+        $this->assertContains($cancelled->confirmation_number, collect($pack['reports']['cancellations']['rows'])->pluck('confirmation')->all());
+        // oda durumu kontroller anındaki haliyle: no-show adımından önce Petrov'un odası hâlâ "geliş"
+        $this->assertStringContainsString('Arrival', collect($pack['reports']['room_status']['rows'])->firstWhere('room', $free->number)['movement']);
+
+        $this->actingAs($this->manager)->get('/reports?r=arrivals&archive=01.12.2026')->assertOk()
+            ->assertSee('data-report-date', false)->assertSee('02.12.2026')->assertSee(e($tomorrow[0]), false);
+        $this->actingAs($this->manager)->get('/reports?r=room_status&archive=01.12.2026')->assertOk()->assertDontSee('data-report-date', false);
+    }
 }

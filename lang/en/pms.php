@@ -650,6 +650,7 @@ Müller, Anna
         'pending_kind' => ['arrival' => 'Arrival', 'departure' => 'Departure'],   // A2
         'pending_count' => ':arr arr. / :dep dep.',   // A2
         'rate_check' => ['zero' => 'rate 0', 'no_rate_code' => 'no rate code', 'manual' => 'manual rate', 'comp' => 'complimentary', 'house_use' => 'house use'],   // A3
+        'archive_report_date' => 'Report date :date (the next day\'s list printed at the close).',   // A5
         'groups' => ['front_office' => 'Front Office', 'housekeeping' => 'Rooms / Housekeeping', 'occupancy' => 'Occupancy', 'finance' => 'Cashiering', 'rates' => 'Rates'],
         'r' => ['migration_reconciliation' => 'Migration reconciliation', 'ar_aging' => 'A/R aging',
             'history_forecast' => 'History & Forecast', 'revenue_by_room' => 'Revenue by Room', 'forecast_segment' => 'Forecast Individual / Group', 'acg_summary' => 'Agent / Company / Group Summary',

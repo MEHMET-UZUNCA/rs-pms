@@ -171,9 +171,12 @@ class NightAuditService
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)
                 ->update(['status' => 'done', 'finished_at' => now(), 'result' => json_encode($result)]);
             if ($step === 'checks') {
-                // A2: kalan geliş / çıkış listesi kontroller geçtiği andaki haliyle (no-show adımı gelişleri değiştirmeden önce); pakete girer, sonra değişmez
-                DB::table('pms_night_audit_runs')->where('id', $runId)->update(['report_pack' => json_encode(['snapshots' => [
-                    'pending_movements' => $this->report($propertyId, $bd, 'pending_movements')]])]);
+                // A2/A5: kalan geliş-çıkış ve oda durumu raporları kontroller geçtiği andaki haliyle (no-show / oda ücreti adımlarından önce); pakete girer, sonra değişmez
+                $snapshots = [];
+                foreach (ReportCatalog::NIGHT_AUDIT_SNAPSHOT as $key) {
+                    $snapshots[$key] = $this->report($propertyId, $bd, $key);
+                }
+                DB::table('pms_night_audit_runs')->where('id', $runId)->update(['report_pack' => json_encode(['snapshots' => $snapshots])]);
             }
         }
 
@@ -456,7 +459,11 @@ class NightAuditService
         $property = Property::query()->findOrFail($propertyId);
         $property->current_business_date = CarbonImmutable::parse($bd);   // kaydedilmez: raporlar kapanan güne göre
         $day = CarbonImmutable::parse($bd);
+        if (in_array($key, ReportCatalog::NIGHT_AUDIT_NEXT_DAY, true)) {
+            $day = $day->addDay();   // A5: yarının gelişleri
+        }
+        $result = app(ReportBuilder::class)->run($key, $property, ['from' => $day, 'to' => $day]);
 
-        return app(ReportBuilder::class)->run($key, $property, ['from' => $day, 'to' => $day]);
+        return $day->toDateString() === $bd ? $result : $result + ['report_date' => $day->toDateString()];
     }
 }

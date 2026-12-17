@@ -650,6 +650,7 @@ Kaya, Ayşe
         'pending_kind' => ['arrival' => 'Geliş', 'departure' => 'Çıkış'],   // A2
         'pending_count' => ':arr geliş / :dep çıkış',   // A2
         'rate_check' => ['zero' => 'fiyat 0', 'no_rate_code' => 'fiyat kodu yok', 'manual' => 'elle fiyat', 'comp' => 'ücretsiz (comp)', 'house_use' => 'otel kullanımı (HU)'],   // A3
+        'archive_report_date' => 'Rapor tarihi :date (kapanışta basılan ertesi günün listesi).',   // A5
         'groups' => ['front_office' => 'Ön Büro', 'housekeeping' => 'Odalar / Kat Hizmetleri', 'occupancy' => 'Doluluk', 'finance' => 'Kasa / Finans', 'rates' => 'Fiyat'],
         'r' => ['migration_reconciliation' => 'Geçiş mutabakatı', 'ar_aging' => 'Cari yaşlandırma',
             'history_forecast' => 'Geçmiş ve tahmin', 'revenue_by_room' => 'Oda bazında gelir', 'forecast_segment' => 'Bireysel / grup tahmini', 'acg_summary' => 'Acente / şirket / grup özeti',

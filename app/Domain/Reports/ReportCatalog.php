@@ -49,7 +49,14 @@ class ReportCatalog
     ];
 
     /** Gece kapanışında kapanan günün haliyle saklanan raporlar (rapor ekranında "Gece kapanışı arşivi"). */
-    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'tax', 'no_shows', 'pending_movements', 'room_rate_check'];
+    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'tax', 'no_shows', 'pending_movements', 'room_rate_check',
+        'arrivals', 'departures', 'cancellations', 'discrepant_rooms', 'room_status'];
+
+    /** A5: pakette ertesi günün tarihiyle saklanan raporlar (Suite8: kapanışta yarının geliş listesi basılır). */
+    public const NIGHT_AUDIT_NEXT_DAY = ['arrivals'];
+
+    /** A5: kontroller geçtiği anda (oda durumları kapanış adımlarıyla değişmeden önce) alınıp sabitlenen raporlar. */
+    public const NIGHT_AUDIT_SNAPSHOT = ['pending_movements', 'discrepant_rooms', 'room_status'];
 
     /** Rapor grubunun yetkisi; fiyat raporları ön büro yetkisiyle görülür. */
     public static function permission(string $group): string

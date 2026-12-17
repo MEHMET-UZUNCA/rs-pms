@@ -31,6 +31,7 @@
         @if ($archive)
             <div class="px-3 py-2 border-b border-line bg-amber-50 text-[13px]" data-archive-banner>
                 @if ($archive['found']){{ __('pms.reports.archive_banner', ['date' => $archive['date']->format('d.m.Y'), 'time' => \Illuminate\Support\Carbon::parse($archive['saved_at'])->format('d.m.Y H:i')]) }}
+                    @if (isset($result['report_date']))<span class="font-semibold" data-report-date>{{ __('pms.reports.archive_report_date', ['date' => \Illuminate\Support\Carbon::parse($result['report_date'])->format('d.m.Y')]) }}</span>@endif
                 @else<span class="text-danger">{{ __('pms.reports.archive_missing', ['date' => $archive['date']?->format('d.m.Y') ?? request('archive')]) }}</span>@endif
             </div>
         @endif

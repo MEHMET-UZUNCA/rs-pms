@@ -32,6 +32,9 @@ yatay), `Alt+X` Excel için CSV (UTF-8, `;` ayraçlı, virgüllü ondalık). Yet
 **Gece kapanışı arşivi:** kapanışta yönetim raporu, departman kodu toplamları, günlük gelir, kayıt dökümü, kasa raporu, içerideki misafirler,
 açık bakiyeler, vergi raporu, no-show listesi, Room & Rate Check ve kalan geliş / çıkış (kontroller geçtiği anki hali) kapanan günün haliyle saklanır (`pms_night_audit_runs.report_pack`). Rapor ekranında solda "Gece kapanışı arşivi"
 kutusuna iş günü yazılınca (son 14 gün listeden seçilir) o günün raporları açılır, yazdırılır, CSV alınır; sonradan yapılan düzeltmeler bunları değiştirmez.
+A5 ile pakete ayrıca çıkışlar, iptaller / no-show'lar, ertesi günün gelişleri (Suite8 kapanış paketindeki gibi; arşivde "Rapor tarihi" ertesi gün
+olarak görünür), oda durumu (kata göre) ve uyumsuz odalar girer. Kalan geliş / çıkış, oda durumu ve uyumsuz odalar kontroller geçtiği anda
+(no-show, oda ücreti ve gün ilerletme adımlarından önce) alınıp sabitlenir; ötekiler kapanış bitince kapanan günün tarihiyle üretilir.
 
 Ek olarak yapıldı (28.11.2026): OC2 Geçmiş ve tahmin (geçmiş günler folyo kayıtlarından, gelecek rezervasyondan; doluluk, ADR, RevPAR), FI3 Oda bazında
 gelir, RT2 Bireysel / grup tahmini, RT3 Acente / şirket / grup özeti, RT6 Rezervasyon fiyat değişiklikleri (değişiklik kaydından), RT7 İçeridekilerin fiyat dağılımı,

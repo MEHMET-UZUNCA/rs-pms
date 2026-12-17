@@ -60,7 +60,8 @@ class ReportController extends Controller
             $archive = ['date' => $date, 'found' => (bool) $pack, 'saved_at' => $pack['saved_at'] ?? $run?->finished_at, 'keys' => array_keys($pack['reports'] ?? [])];
             $result = $report ? ($pack['reports'][$key] ?? null) : null;
             if ($report && $date) {
-                $filters = array_merge($filters ?? [], ['from' => $date, 'to' => $date]);
+                $day = isset($result['report_date']) ? $date->parse($result['report_date']) : $date;   // A5: ertesi günün gelişleri
+                $filters = array_merge($filters ?? [], ['from' => $day, 'to' => $day]);
             }
         }
 
