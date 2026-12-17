@@ -1024,7 +1024,9 @@ Kaya, Ayşe
         'card_hint' => 'Rezervasyonun her yeni harcamasına indirim kaydı kendiliğinden yazılır; harcama çevrilince indirimi de çevrilir.',
         'confirm_detach' => 'İndirim kodu kaldırılsın mı? Yazılmış indirimler kalır.', 'attached' => 'İndirim kodu bağlandı; :count indirim kaydı yazıldı.',
         'detached' => 'İndirim kodu kaldırıldı.', 'err_code' => 'Etkin bir indirim kodu seçin.', 'err_attached' => ':code indirim kodu zaten bağlı.',
-        'err_status' => 'İptal edilmiş ya da çıkış yapmış rezervasyona indirim kodu bağlanamaz.'],
+        'err_status' => 'İptal edilmiş ya da çıkış yapmış rezervasyona indirim kodu bağlanamaz.',
+        'skipped' => ':count kayıt zaten :codes ile indirimli; ikinci indirim yazılmadı.',
+    ],
     'regc' => [
         'title' => 'Kayıt Kartı', 'date' => 'Geliş tarihi', 'show' => 'Göster', 'count' => '{1} :count kart|[2,*] :count kart',
         'none' => 'Bu tarihte beklenen geliş yok.', 'confirmation' => 'Onay no', 'arrival' => 'Geliş', 'departure' => 'Ayrılış',

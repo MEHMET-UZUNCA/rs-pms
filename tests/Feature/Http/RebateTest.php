@@ -5,6 +5,7 @@ namespace Tests\Feature\Http;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Cashiering\Services\RebateService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
@@ -117,5 +118,33 @@ class RebateTest extends DomainTestCase
         // indirim kodlu kayda ya da ödemeye indirim yazılmaz; kayıtların toplamı folyo bakiyesine uyar
         $folio = app(FolioService::class)->window($this->res, 1)->fresh();
         $this->assertEqualsWithDelta((float) Posting::query()->where('folio_id', $folio->id)->sum('amount'), (float) $folio->balance, 0.001);
+    }
+
+    /** HATA-86: aktarılan kopyaya ikinci indirim yazılmaz; ileti indirimi gerçekten yazan kodu gösterir. */
+    public function test_transferred_copy_is_not_discounted_twice(): void
+    {
+        $vip = $this->rebateCode([['transaction_code_id' => $this->code('100'), 'type' => 'percent', 'value' => '10']]);
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $vip, 'apply_from' => 'future_only'])->assertSessionHasNoErrors();
+        $charge = $this->charge('100', 1000);
+        $this->assertCount(1, $this->discounts($charge));
+
+        // harcama ikinci pencereye, indirimi de ayrıca üçüncü pencereye aktarılır
+        $postings = app(PostingService::class);
+        $copy = $postings->transfer($charge, app(FolioService::class)->window($this->res, 2), $this->admin->id);
+        $postings->transfer($this->discounts($charge)[0], app(FolioService::class)->window($this->res, 3), $this->admin->id);
+        $this->assertNotNull(app(RebateService::class)->discountOf($copy->fresh()));
+
+        $this->actingAs($this->admin)->post('/settings/rebate-codes', ['code' => 'gold', 'name' => 'Gold', 'is_active' => '1'])->assertSessionHasNoErrors();
+        $gold = (int) DB::table('pms_rebate_codes')->where('code', 'GOLD')->value('id');
+        $this->actingAs($this->admin)->post("/settings/rebate-codes/{$gold}/rules", ['transaction_code_id' => $this->code('100'), 'type' => 'percent', 'value' => '50'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $gold, 'apply_from' => 'now'])
+            ->assertSessionHas('status', fn ($m) => str_ends_with($m, __('pms.rbt.skipped', ['count' => 1, 'codes' => 'VIP'])));
+        $this->assertSame(0, Posting::query()->where('kind', 'discount')->where('rebate_code_id', $gold)->whereIn('discount_of_id', [$charge->id, $copy->id])->count());
+        $this->assertNull(app(RebateService::class)->apply($copy->fresh(), $this->admin->id));
+
+        // indirim gerçekten çevrilirse kopya yeniden indirim alabilir
+        $live = Posting::query()->where('kind', 'discount')->whereNull('reversed_by_id')->whereNotNull('transfer_from_id')->sole();
+        $postings->reverse($live, null, 'test', $this->admin->id);
+        $this->assertNull(app(RebateService::class)->discountOf($copy->fresh()));
     }
 }

@@ -33,7 +33,13 @@ class RebateController extends Controller
             return back()->with('error', $e->getMessage())->with('tab', 'fixed_charges');
         }
 
-        return back()->with('status', __('pms.rbt.attached', ['count' => $count]))->with('tab', 'fixed_charges');
+        $message = __('pms.rbt.attached', ['count' => $count]);
+        if ($this->rebates->skipped) {   // HATA-86: zaten indirimli harcamalar, indirimi gerçekten yazan kodla
+            $codes = \Illuminate\Support\Facades\DB::table('pms_rebate_codes')->whereIn('id', array_unique($this->rebates->skipped))->orderBy('code')->pluck('code')->implode(', ');
+            $message .= ' '.__('pms.rbt.skipped', ['count' => count($this->rebates->skipped), 'codes' => $codes]);
+        }
+
+        return back()->with('status', $message)->with('tab', 'fixed_charges');
     }
 
     public function destroy(Request $request, Reservation $reservation, int $link): RedirectResponse

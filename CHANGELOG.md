@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-86 aktarılan kopyaya ikinci indirim (Geliştirici 1):** "zaten indirimli" denetimi yalnız kaydın kendisine bakıyordu; başka
+  pencereye aktarılan harcama ikinci kod "hemen" bağlanınca yeniden indirim alıyordu. Denetim artık aktarım zincirini aslına kadar izler
+  (`RebateService::discountOf`). Atlanan kayıtlar iletide, indirimi yazan kodla gösterilir (docs/20). (M.U)
 - **HATA-85 hediye çeki kodu cari tahsilatta (Geliştirici 1):** ödeme türü hediye çeki olan kod (930) A/R tahsilat listesinde çıkıyor ve
   numarasız kabul ediliyordu. Listeden çıkarıldı, sunucu doğrulaması da reddeder. Ödeme türü boş kodlar listede kalır (docs/17). (M.U)
 - **HATA-84 stopaj satırının tersi kasa vardiyasına yazılıyordu (Geliştirici 1):** cari hesapta yalnız 906 stopaj satırı çevrilince ters

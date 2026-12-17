@@ -1024,7 +1024,9 @@ Müller, Anna
         'card_hint' => 'Each new charge of the reservation receives its discount posting automatically; reversing the charge reverses its discount.',
         'confirm_detach' => 'Remove the rebate code? Discounts already posted stay.', 'attached' => 'Rebate code attached; :count discount posting(s) written.',
         'detached' => 'Rebate code removed.', 'err_code' => 'Choose an active rebate code.', 'err_attached' => 'Rebate code :code is already attached.',
-        'err_status' => 'A rebate code cannot be attached to a cancelled or departed reservation.'],
+        'err_status' => 'A rebate code cannot be attached to a cancelled or departed reservation.',
+        'skipped' => ':count posting(s) already discounted by :codes; no second discount.',
+    ],
     'regc' => [
         'title' => 'Registration Card', 'date' => 'Arrival date', 'show' => 'Show', 'count' => '{1} :count card|[2,*] :count cards',
         'none' => 'No expected arrivals on this date.', 'confirmation' => 'Conf. no', 'arrival' => 'Arrival', 'departure' => 'Departure',
