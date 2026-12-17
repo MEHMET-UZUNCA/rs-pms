@@ -66,6 +66,6 @@ class RoomMoveAndDirtyCheckInTest extends DomainTestCase
         $maint = DB::table('pms_reason_codes')->where('category', 'room_move')->where('code', 'MAINT')->value('id');
         $this->actingAs($this->user)->post("/room-moves/{$move->id}/reason", ['reason_code_id' => $maint])->assertSessionHas('status');
         $this->assertSame((int) $maint, (int) DB::table('pms_reservation_room_moves')->where('id', $move->id)->value('reason_code_id'));
-        $this->actingAs($this->user)->get('/room-moves?bas=10.12.2026')->assertSee('No room moves in this period.');
+        $this->actingAs($this->user)->get('/room-moves?from=10.12.2026')->assertSee('No room moves in this period.');
     }
 }

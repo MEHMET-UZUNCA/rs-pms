@@ -27,7 +27,7 @@ class ConfirmationLetterController extends Controller
     public function show(Request $request, Reservation $reservation): View
     {
         $this->authorizeProperty($reservation);
-        $lang = $this->letters->language($reservation, $request->query('dil'));
+        $lang = $this->letters->language($reservation, $request->query('lang'));
 
         return view('reservations.confirmation-letter', $this->letters->build($reservation, $lang) + [
             'email' => $this->letters->guestEmail($reservation),
@@ -41,8 +41,8 @@ class ConfirmationLetterController extends Controller
     public function send(Request $request, Reservation $reservation): RedirectResponse
     {
         $this->authorizeProperty($reservation);
-        $data = $request->validate(['email' => ['required', 'email:rfc', 'max:150'], 'dil' => ['required', 'in:'.implode(',', ConfirmationLetterBuilder::languages())]]);
-        $back = redirect()->route('reservations.letter', [$reservation, 'dil' => $data['dil']]);
+        $data = $request->validate(['email' => ['required', 'email:rfc', 'max:150'], 'lang' => ['required', 'in:'.implode(',', ConfirmationLetterBuilder::languages())]]);
+        $back = redirect()->route('reservations.letter', [$reservation, 'lang' => $data['lang']]);
 
         if (MigrationSettings::for((int) $reservation->property_id)->silenced('email')) {
             return $back->with('error', __('pms.migration.email_silenced'));
@@ -52,7 +52,7 @@ class ConfirmationLetterController extends Controller
         }
 
         try {
-            Mail::to($data['email'])->send(new ConfirmationLetterMail($this->letters->build($reservation, $data['dil'])));
+            Mail::to($data['email'])->send(new ConfirmationLetterMail($this->letters->build($reservation, $data['lang'])));
         } catch (Throwable $e) {
             Log::warning('Onay mektubu gönderilemedi', ['reservation' => $reservation->id, 'error' => $e->getMessage()]);
 
@@ -60,7 +60,7 @@ class ConfirmationLetterController extends Controller
         }
 
         DB::table('pms_reservation_letters')->insert([
-            'reservation_id' => $reservation->id, 'type' => 'confirmation', 'language' => $data['dil'], 'email' => $data['email'],
+            'reservation_id' => $reservation->id, 'type' => 'confirmation', 'language' => $data['lang'], 'email' => $data['email'],
             'sent_by' => $request->user()->id, 'sent_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 

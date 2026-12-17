@@ -3,7 +3,7 @@
 @php
     $hkClass = ['clean' => 'bg-ok/15 text-ok', 'inspected' => 'bg-brand-100 text-brand-700', 'dirty' => 'bg-danger/10 text-danger', 'pickup' => 'bg-amber-100 text-amber-800'];
     $codeOf = $codes->where('kind', 'status')->keyBy('maps_to');
-    $q = fn (array $over) => route('housekeeping.index', array_filter(array_merge(['f' => $filter, 'kat' => $floor ?: null, 'blok' => $block ?: null], $over)));
+    $q = fn (array $over) => route('housekeeping.index', array_filter(array_merge(['f' => $filter, 'floor' => $floor ?: null, 'block' => $block ?: null], $over)));
     $canStatus = Gate::allows('permission', 'housekeeping.status');
     $canOutage = Gate::allows('permission', 'housekeeping.outage');
     $canFlags = Gate::allows('permission', 'housekeeping.service_flags');
@@ -22,8 +22,8 @@
         @endforeach
         <form method="GET" class="ml-auto flex gap-2">
             <input type="hidden" name="f" value="{{ $filter }}">
-            <select name="blok" class="input w-32" onchange="this.form.submit()"><option value="">{{ __('pms.hkscreen.all_blocks') }}</option>@foreach ($blocks as $b)<option value="{{ $b->id }}" @selected($block === (int) $b->id)>{{ $b->name }}</option>@endforeach</select>
-            <select name="kat" class="input w-28" onchange="this.form.submit()"><option value="">{{ __('pms.rack.all_floors') }}</option>@foreach ($floors as $f)<option value="{{ $f->id }}" @selected($floor === (int) $f->id)>{{ $f->name }}</option>@endforeach</select>
+            <select name="block" class="input w-32" onchange="this.form.submit()"><option value="">{{ __('pms.hkscreen.all_blocks') }}</option>@foreach ($blocks as $b)<option value="{{ $b->id }}" @selected($block === (int) $b->id)>{{ $b->name }}</option>@endforeach</select>
+            <select name="floor" class="input w-28" onchange="this.form.submit()"><option value="">{{ __('pms.rack.all_floors') }}</option>@foreach ($floors as $f)<option value="{{ $f->id }}" @selected($floor === (int) $f->id)>{{ $f->name }}</option>@endforeach</select>
         </form>
     </nav>
 

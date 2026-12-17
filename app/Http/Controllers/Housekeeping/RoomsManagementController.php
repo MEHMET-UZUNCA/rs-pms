@@ -22,9 +22,9 @@ class RoomsManagementController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toDateString();
-        $tab = in_array($request->query('sekme'), self::TABS, true) ? $request->query('sekme') : 'current';
-        $type = in_array($request->query('tur'), ['ooo', 'oos'], true) ? $request->query('tur') : null;
-        $room = trim((string) $request->query('oda', ''));
+        $tab = in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : 'current';
+        $type = in_array($request->query('type'), ['ooo', 'oos'], true) ? $request->query('type') : null;
+        $room = trim((string) $request->query('room', ''));
 
         $base = fn () => DB::table('pms_room_outages as o')->join('pms_rooms as r', 'r.id', '=', 'o.room_id')
             ->where('o.property_id', $p->id)
@@ -49,7 +49,7 @@ class RoomsManagementController extends Controller
             'counts' => collect(self::TABS)->mapWithKeys(fn ($t) => [$t => $scopes[$t]($base())->count()]),
             'reasons' => DB::table('pms_reason_codes')->where('property_id', $p->id)->where('category', 'room_status')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'rooms' => DB::table('pms_rooms')->where('property_id', $p->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->orderBy('number')->get(['id', 'number', 'fo_status']),
-            'selected' => (int) $request->query('secili', 0),
+            'selected' => (int) $request->query('selected', 0),
         ]);
     }
 
@@ -58,9 +58,9 @@ class RoomsManagementController extends Controller
         abort_unless(Gate::allows('permission', 'housekeeping.view') || Gate::allows('permission', 'reservations.view'), 403);
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $from = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd->subMonths(6);
-        $to = BusinessDateInput::parse((string) $request->query('bit', ''), $bd) ?? $bd->addMonths(3);
-        $number = trim((string) $request->query('oda', ''));
+        $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd->subMonths(6);
+        $to = BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? $bd->addMonths(3);
+        $number = trim((string) $request->query('room', ''));
         $room = $number !== '' ? DB::table('pms_rooms as r')->leftJoin('pms_room_types as t', 't.id', '=', 'r.room_type_id')
             ->where('r.property_id', $p->id)->where('r.number', $number)->first(['r.*', 't.code as type_code', 't.name as type_name']) : null;
 

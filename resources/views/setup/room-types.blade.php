@@ -33,7 +33,7 @@
                         @foreach (['is_pseudo' => false, 'is_bookable_online' => true, 'is_active' => true] as $field => $default)
                             <td class="text-center"><input type="checkbox" form="{{ $f }}" name="{{ $field }}" value="1" @checked($chk($t, $field, $default)) aria-label="{{ $field }}"></td>
                         @endforeach
-                        <td class="text-right tabular-nums">@if ($t)<a class="text-brand-600 hover:underline" href="{{ route('setup.rooms.index', ['tip' => $t->id]) }}">{{ $rooms[$t->id] ?? 0 }}</a>@endif</td>
+                        <td class="text-right tabular-nums">@if ($t)<a class="text-brand-600 hover:underline" href="{{ route('setup.rooms.index', ['room_type' => $t->id]) }}">{{ $rooms[$t->id] ?? 0 }}</a>@endif</td>
                         <td class="whitespace-nowrap">
                             @if ($t)
                                 <form method="POST" action="{{ route('setup.room-types.update', $t->id) }}" id="{{ $f }}" class="inline">@csrf @method('PUT')<button class="btn !h-7">{{ __('pms.common.ok') }}</button></form>

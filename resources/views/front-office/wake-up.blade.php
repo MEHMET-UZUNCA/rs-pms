@@ -8,7 +8,7 @@
     @if ($errors->any())<div class="flash flash-error m-3 mb-0" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
     <div class="flex flex-wrap items-end gap-6 px-3 py-2 border-b border-line">
         <form method="GET" class="flex items-end gap-2">
-            <label class="flex flex-col"><span class="field-label">{{ __('pms.wakeup.day') }}</span><input name="gun" value="{{ $day->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
+            <label class="flex flex-col"><span class="field-label">{{ __('pms.wakeup.day') }}</span><input name="date" value="{{ $day->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
             <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }}</button>
         </form>
         @if ($canEdit)

@@ -25,7 +25,7 @@ class UserController extends Controller
     {
         $property = app(Property::class);
         $search = trim((string) $request->query('q', ''));
-        $showInactive = $request->boolean('pasif');
+        $showInactive = $request->boolean('inactive');
 
         $users = DB::table('pms_users as u')
             ->join('pms_user_properties as up', fn ($j) => $j->on('up.user_id', '=', 'u.id')->where('up.property_id', $property->id))
@@ -38,7 +38,7 @@ class UserController extends Controller
 
         return view('setup.users.index', [
             'users' => $users, 'search' => $search, 'showInactive' => $showInactive,
-            'selected' => (int) $request->query('secili', session('selected', 0)),
+            'selected' => (int) $request->query('selected', session('selected', 0)),
         ]);
     }
 
@@ -111,7 +111,7 @@ class UserController extends Controller
             return back()->withInput()->withErrors(['is_active' => $e->getMessage()]);
         }
 
-        $redirect = redirect()->route('setup.users.index', ['pasif' => $saved->is_active ? null : 1])
+        $redirect = redirect()->route('setup.users.index', ['inactive' => $saved->is_active ? null : 1])
             ->with('status', __('pms.common.saved', ['name' => $saved->username]))->with('selected', $saved->id);
 
         return $password ? $redirect->with('temp_password', ['username' => $saved->username, 'password' => $password]) : $redirect;

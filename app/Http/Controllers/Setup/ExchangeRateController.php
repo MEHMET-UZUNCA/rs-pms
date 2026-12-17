@@ -32,7 +32,7 @@ class ExchangeRateController extends Controller
 
         return view('setup.exchange.index', [
             'rows' => $rows, 'source' => ExchangeRateService::source($p->id), 'businessDate' => $p->current_business_date,
-            'selected' => (int) $request->query('secili', session('selected', 0)),
+            'selected' => (int) $request->query('selected', session('selected', 0)),
         ]);
     }
 

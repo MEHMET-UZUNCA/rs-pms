@@ -112,7 +112,7 @@ class InvoiceController extends Controller
 
     private function back(Folio $folio): string
     {
-        return $folio->reservation_id ? route('billing.reservation', [$folio->reservation_id, 'pencere' => $folio->window]) : route('billing.account', $folio);
+        return $folio->reservation_id ? route('billing.reservation', [$folio->reservation_id, 'window' => $folio->window]) : route('billing.account', $folio);
     }
 
     private function own(int|string|null $propertyId): void

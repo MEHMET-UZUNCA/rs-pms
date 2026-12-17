@@ -243,7 +243,7 @@ class SecurityDepositCashierTest extends DomainTestCase
         $hk = User::create(['username' => 'HKT1', 'name' => 'HKT', 'email' => 'hkt@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $hk->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'HKT')->value('id')]);
         $this->actingAs($hk)->get('/amenities')->assertOk()->assertSee('Doğum günü pastası')->assertSee('Çiçek')->assertSee($this->res->room->number);
-        $this->actingAs($hk)->get('/amenities?bolum=housekeeping')->assertOk()->assertSee('Çiçek')->assertDontSee('Doğum günü pastası');
+        $this->actingAs($hk)->get('/amenities?department=housekeeping')->assertOk()->assertSee('Çiçek')->assertDontSee('Doğum günü pastası');
         $this->actingAs($hk)->get('/housekeeping')->assertSee('href="'.route('amenities.index').'"', false);   // menüde
 
         $row = (int) DB::table('pms_reservation_amenities')->where('amenity_id', $cake)->value('id');

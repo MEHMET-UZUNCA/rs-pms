@@ -242,8 +242,8 @@ class InterfaceScenarioTest extends DomainTestCase
         };
         $foa = $user('QFOA', 'FOA');
         $fom = $user('QFOM', 'FOM');
-        $this->actingAs($foa)->get('/reservations?f=cikmis')->assertOk()->assertDontSee('data-url-undo-checkout', false);
-        $this->actingAs($fom)->get('/reservations?f=cikmis')->assertOk()->assertSee(route('reservations.undo-check-out', $r))->assertSee(__('pms.res.undo_check_out_short'));
+        $this->actingAs($foa)->get('/reservations?f=departed')->assertOk()->assertDontSee('data-url-undo-checkout', false);
+        $this->actingAs($fom)->get('/reservations?f=departed')->assertOk()->assertSee(route('reservations.undo-check-out', $r))->assertSee(__('pms.res.undo_check_out_short'));
         $this->actingAs($foa)->post("/reservations/{$r->id}/undo-check-out")->assertForbidden();
 
         $this->actingAs($fom)->post("/reservations/{$r->id}/undo-check-out")->assertSessionHas('status');

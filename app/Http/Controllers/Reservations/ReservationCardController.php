@@ -39,20 +39,20 @@ class ReservationCardController extends Controller
     {
         $property = app(Property::class);
         $bd = CarbonImmutable::parse($property->current_business_date);
-        // Oda planından: ?oda=&gelis=&cikis= (boş hücrelerde sürükleyerek)
-        $arrival = BusinessDateInput::parse((string) $request->query('gelis', ''), $bd);
+        // Oda planından: ?room=&arrival=&departure= (boş hücrelerde sürükleyerek)
+        $arrival = BusinessDateInput::parse((string) $request->query('arrival', ''), $bd);
         $arrival = $arrival && $arrival->gte($bd) ? $arrival : $bd;
-        $departure = BusinessDateInput::parse((string) $request->query('cikis', ''), $bd);
+        $departure = BusinessDateInput::parse((string) $request->query('departure', ''), $bd);
         $departure = $departure && $departure->gt($arrival) ? $departure : $arrival->addDay();
-        $room = $request->query('oda') ? Room::query()->where('property_id', $property->id)->whereKey((int) $request->query('oda'))->first() : null;
+        $room = $request->query('room') ? Room::query()->where('property_id', $property->id)->whereKey((int) $request->query('room'))->first() : null;
 
         return $this->card(new Reservation(array_filter([
             'arrival_date' => $arrival, 'departure_date' => $departure, 'nights' => $arrival->diffInDays($departure),
-            'adults' => max(1, min(9, (int) $request->query('yetiskin', 2))), 'children' => max(0, min(9, (int) $request->query('cocuk', 0))),
-            'rate_code_id' => DB::table('pms_rate_codes')->where('property_id', $property->id)->where('id', (int) $request->query('fiyat'))->value('id'),
+            'adults' => max(1, min(9, (int) $request->query('adults', 2))), 'children' => max(0, min(9, (int) $request->query('children', 0))),
+            'rate_code_id' => DB::table('pms_rate_codes')->where('property_id', $property->id)->where('id', (int) $request->query('rate'))->value('id'),
             'room_charges_allowed' => true, 'guarantee_type' => 'none', 'status' => 'confirmed', 'is_walk_in' => $request->boolean('walkin'),
             'room_id' => $room?->id,
-            'room_type_id' => $room?->room_type_id ?? DB::table('pms_room_types')->where('property_id', $property->id)->where('id', (int) $request->query('tip'))->value('id'),
+            'room_type_id' => $room?->room_type_id ?? DB::table('pms_room_types')->where('property_id', $property->id)->where('id', (int) $request->query('room_type'))->value('id'),
         ], fn ($v) => $v !== null)));
     }
 
@@ -150,7 +150,7 @@ class ReservationCardController extends Controller
     public function profiles(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q'));
-        $types = $request->query('tur') === 'firma' ? ['company', 'travel_agent', 'agent', 'source'] : ['individual'];
+        $types = $request->query('type') === 'company' ? ['company', 'travel_agent', 'agent', 'source'] : ['individual'];
         if (mb_strlen($q) < 2) {
             return response()->json([]);
         }

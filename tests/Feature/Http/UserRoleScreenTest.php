@@ -69,7 +69,7 @@ class UserRoleScreenTest extends DomainTestCase
         $this->assertSame(1, DB::table('pms_user_properties')->where('user_id', $user->id)->count());
         $this->assertSame($this->role('HKS'), (int) DB::table('pms_user_properties')->where('user_id', $user->id)->value('role_id'));
         $this->actingAs($this->admin)->get('/settings/users')->assertDontSee('Ayşe Demir');
-        $this->actingAs($this->admin)->get('/settings/users?pasif=1')->assertSee('Ayşe Demir');
+        $this->actingAs($this->admin)->get('/settings/users?inactive=1')->assertSee('Ayşe Demir');
     }
 
     public function test_reset_password(): void

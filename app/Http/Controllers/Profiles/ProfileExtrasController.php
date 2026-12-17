@@ -103,7 +103,7 @@ class ProfileExtrasController extends Controller
 
     private function back(Profile $profile, string $kind): RedirectResponse
     {
-        return redirect()->route('profiles.edit', ['profile' => $profile, 'sekme' => $kind === 'negotiated_sort' ? 'negotiated' : $kind]);
+        return redirect()->route('profiles.edit', ['profile' => $profile, 'tab' => $kind === 'negotiated_sort' ? 'negotiated' : $kind]);
     }
 
     private function own(Profile $profile): Property

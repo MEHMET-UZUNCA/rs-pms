@@ -17,8 +17,8 @@
         <button class="btn btn-primary" data-hotkey="f10 ctrl+enter">{{ __('pms.luggage.store') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>
     </form>
     <form method="GET" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line">
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.luggage.search') }}</span><input name="ara" value="{{ $f('ara') }}" class="input w-56" autocomplete="off"></label>
-        <label class="flex items-center gap-1 h-8 text-[12px]"><input type="checkbox" name="hepsi" value="1" @checked($f('hepsi'))> {{ __('pms.luggage.include_released') }}</label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.luggage.search') }}</span><input name="q" value="{{ $f('q') }}" class="input w-56" autocomplete="off"></label>
+        <label class="flex items-center gap-1 h-8 text-[12px]"><input type="checkbox" name="all" value="1" @checked($f('all'))> {{ __('pms.luggage.include_released') }}</label>
         <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd">F3</span></button>
     </form>
     <div class="flex-1 min-h-0 overflow-auto">

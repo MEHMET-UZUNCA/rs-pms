@@ -42,8 +42,8 @@ class TransactionCodeController extends Controller
     {
         $property = app(Property::class);
         $search = trim((string) $request->query('q', ''));
-        $showInactive = $request->boolean('pasif');
-        $groupId = (int) $request->query('grup', 0);
+        $showInactive = $request->boolean('inactive');
+        $groupId = (int) $request->query('group', 0);
         $today = $property->current_business_date?->toDateString() ?? now()->toDateString();
 
         $codes = TransactionCode::where('pms_transaction_codes.property_id', $property->id)
@@ -64,7 +64,7 @@ class TransactionCodeController extends Controller
         return view('setup.transaction-codes.index', [
             'codes' => $codes, 'taxes' => $taxes, 'search' => $search, 'showInactive' => $showInactive, 'groupId' => $groupId,
             'groups' => DB::table('pms_transaction_code_groups')->where('property_id', $property->id)->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
-            'selected' => (int) $request->query('secili', session('selected', 0)),
+            'selected' => (int) $request->query('selected', session('selected', 0)),
         ]);
     }
 
@@ -179,7 +179,7 @@ class TransactionCodeController extends Controller
             return back()->withInput()->withErrors(['taxes' => $e->getMessage()]);
         }
 
-        return redirect()->route('setup.transaction-codes.index', ['pasif' => $saved->is_active ? null : 1])
+        return redirect()->route('setup.transaction-codes.index', ['inactive' => $saved->is_active ? null : 1])
             ->with('status', __('pms.common.saved', ['name' => $saved->code.' '.$saved->name]))->with('selected', $saved->id);
     }
 

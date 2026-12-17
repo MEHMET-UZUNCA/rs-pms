@@ -10,9 +10,9 @@
     @if ($errors->any())<div class="flash flash-error mx-3 mt-2" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
     @if (session('voucher_print'))<div class="flash mx-3 mt-2" role="status"><a class="text-brand-600 hover:underline" href="{{ route('vouchers.print', session('voucher_print')) }}" target="_blank" data-voucher-print>{{ __('pms.vch.print') }}</a></div>@endif
     <form method="GET" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line">
-        <div><label class="field-label" for="ara">{{ __('pms.vch.search') }}</label><input id="ara" name="ara" value="{{ $q }}" class="input w-56" autocomplete="off"></div>
-        <div><label class="field-label" for="durum">{{ __('pms.res.status') }}</label>
-            <select id="durum" name="durum" class="input w-40"><option value="">{{ __('pms.common.all') }}</option>@foreach (\App\Http\Controllers\Cashiering\VoucherController::FILTERS as $s)<option value="{{ $s }}" @selected($status === $s)>{{ __('pms.vch.statuses.'.$s) }}</option>@endforeach</select></div>
+        <div><label class="field-label" for="q">{{ __('pms.vch.search') }}</label><input id="q" name="q" value="{{ $q }}" class="input w-56" autocomplete="off"></div>
+        <div><label class="field-label" for="status">{{ __('pms.res.status') }}</label>
+            <select id="status" name="status" class="input w-40"><option value="">{{ __('pms.common.all') }}</option>@foreach (\App\Http\Controllers\Cashiering\VoucherController::FILTERS as $s)<option value="{{ $s }}" @selected($status === $s)>{{ __('pms.vch.statuses.'.$s) }}</option>@endforeach</select></div>
         <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd">F3</span></button>
     </form>
     @if ($types->isEmpty())

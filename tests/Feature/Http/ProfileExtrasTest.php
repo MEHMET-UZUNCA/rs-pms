@@ -57,10 +57,10 @@ class ProfileExtrasTest extends DomainTestCase
 
         // Tercih: özel istek kodu + not; aynısı tekrar eklenince güncellenir; rezervasyona "Profilden al" ile gelir
         $special = (int) DB::table('pms_special_requests')->where('property_id', $this->property)->where('is_active', true)->orderBy('id')->value('id');
-        $as->post($this->ext($this->guest, 'preference'), ['special_request_id' => $special, 'note' => 'Yüksek kat'])->assertRedirect("/profiles/{$this->guest->id}/edit?sekme=preference");
+        $as->post($this->ext($this->guest, 'preference'), ['special_request_id' => $special, 'note' => 'Yüksek kat'])->assertRedirect("/profiles/{$this->guest->id}/edit?tab=preference");
         $as->post($this->ext($this->guest, 'preference'), ['special_request_id' => $special, 'note' => 'En üst kat']);
         $this->assertSame(['En üst kat'], DB::table('pms_profile_preferences')->where('profile_id', $this->guest->id)->pluck('note')->all());
-        $as->get("/profiles/{$this->guest->id}/edit?sekme=preference")->assertSee('data-tabs-initial="preference"', false)->assertSee('En üst kat');
+        $as->get("/profiles/{$this->guest->id}/edit?tab=preference")->assertSee('data-tabs-initial="preference"', false)->assertSee('En üst kat');
         $r = Reservation::where('profile_id', $this->guest->id)->firstOrFail();
         $as->post("/reservations/{$r->id}/options/special", ['from_profile' => 1]);
         $this->assertTrue(DB::table('pms_reservation_special_requests')->where('reservation_id', $r->id)->where('special_request_id', $special)->exists());
@@ -90,7 +90,7 @@ class ProfileExtrasTest extends DomainTestCase
         $as->post($this->ext($this->guest, 'marketing'), ['marketing_code_ids' => [$golf, $news]]);
         $as->post($this->ext($this->guest, 'marketing'), ['marketing_code_ids' => [$golf]]);
         $this->assertSame([$golf], DB::table('pms_profile_marketing_codes')->where('profile_id', $this->guest->id)->pluck('marketing_code_id')->map(fn ($v) => (int) $v)->all());
-        $as->get("/profiles/{$this->guest->id}/edit?sekme=marketing")->assertSee('Golf')->assertSee('İlgi alanları');
+        $as->get("/profiles/{$this->guest->id}/edit?tab=marketing")->assertSee('Golf')->assertSee('İlgi alanları');
 
         // Silme: yalnız kendi satırı
         $pref = (int) DB::table('pms_profile_preferences')->where('profile_id', $this->guest->id)->value('id');
@@ -140,7 +140,7 @@ class ProfileExtrasTest extends DomainTestCase
         $this->assertStringContainsString('data-negotiated-group="Negotiated rates"', $html);
 
         // Profil sekmesi ve özet
-        $as->get("/profiles/{$this->company->id}/edit?sekme=negotiated")->assertSee('BAR')->assertSee('Current');
+        $as->get("/profiles/{$this->company->id}/edit?tab=negotiated")->assertSee('BAR')->assertSee('Current');
         $as->get("/profiles/{$this->company->id}/summary")->assertSee('data-summary-negotiated', false);
         $this->assertNotNull($bd);
     }

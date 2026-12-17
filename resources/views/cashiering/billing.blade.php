@@ -5,7 +5,7 @@
     $target = $reservation ? ['reservation_id' => $reservation->id, 'window' => $current] : ['folio_id' => $folio?->id];
     $closed = $folio && $folio->status === 'closed';
     $canPost = Gate::allows('permission', 'cashiering.post') && ! $closed && (! $reservation || in_array($reservation->status, ['in_house', 'confirmed', 'tentative'], true));
-    $url = fn (int $n) => $reservation ? route('billing.reservation', [$reservation, 'pencere' => $n] + ($showReversed ? ['duzeltmeler' => 1] : [])) : '#';
+    $url = fn (int $n) => $reservation ? route('billing.reservation', [$reservation, 'window' => $n] + ($showReversed ? ['corrections' => 1] : [])) : '#';
 @endphp
 @section('title', $title)
 @section('content')
@@ -81,7 +81,7 @@
             </div>
             <div class="flex items-center gap-4 px-3 py-1.5 border-t border-line text-[13px]">
                 <label class="flex items-center gap-1.5 text-[12px] text-muted"><input type="checkbox" @checked($showReversed)
-                    onchange="location.href = '{{ $reservation ? route('billing.reservation', [$reservation, 'pencere' => $current]) : ($folio ? route('billing.account', $folio) : '#') }}' + (this.checked ? '{{ $reservation ? '&' : '?' }}duzeltmeler=1' : '')"> {{ __('pms.billing.show_reversed') }}</label>
+                    onchange="location.href = '{{ $reservation ? route('billing.reservation', [$reservation, 'window' => $current]) : ($folio ? route('billing.account', $folio) : '#') }}' + (this.checked ? '{{ $reservation ? '&' : '?' }}corrections=1' : '')"> {{ __('pms.billing.show_reversed') }}</label>
                 <span class="ml-auto">{{ __('pms.billing.balance') }}: <b class="tabular-nums">{{ $money($folio?->balance ?? 0) }}</b>@if ($closed) · {{ __('pms.billing.closed') }}@endif</span>
             </div>
 
@@ -170,7 +170,7 @@
                     <a href="{{ route('invoices.show', $inv->id) }}" class="text-[12px] text-brand-600 hover:underline px-1">{{ $inv->type === 'credit_note' ? __('pms.invoice.credit_note') : __('pms.invoice.title') }} {{ $inv->invoice_number }} · {{ number_format((float) $inv->total_gross, 2, ',', '.') }}@if ($inv->status === 'cancelled') · {{ __('pms.invoice.cancelled') }}@endif</a>
                 @endforeach
             @endif
-            <a href="{{ route('reservations.navigator', $reservation ? ['secili' => $reservation->id] : ['f' => 'fa']) }}" class="btn btn-side mt-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>
+            <a href="{{ route('reservations.navigator', $reservation ? ['selected' => $reservation->id] : ['f' => 'fa']) }}" class="btn btn-side mt-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>
         </aside>
     </div>
 </div>

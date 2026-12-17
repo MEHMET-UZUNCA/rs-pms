@@ -165,7 +165,7 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 | Amenities (delivery list) | İkram teslimleri (`/amenities`) | Günün teslim edilecek ikramları (bir kezlik o gün, her gün tekrarlananlar konaklama boyunca), bölüme göre süzülür; "Teslim edildi" kartdakiyle aynı (ücretliyse folyoya). Yetki `reservations.amenity_deliver` (kat hizmetleri, misafir ilişkileri; rezervasyon yetkisi gerekmez). Sonradan bir F&B rolü tanımlanınca bu yetki ona da verilmeli (ikram teslimi F&B'nin de işi) — EKSIK-73 |
 | Discrepant Rooms | Uyuşmazlıklar | Skip / sleep / kişi sayısı |
 | Amenities (delivery list) | İkram teslimleri (`/amenities`) | Günün teslim edilecek ikramları (bir kezlik o gün, her gün tekrarlananlar konaklama boyunca), bölüme göre süzülür; "Teslim edildi" kartdakiyle aynı (ücretliyse folyoya). Yetki `reservations.amenity_deliver` (kat hizmetleri, misafir ilişkileri; rezervasyon yetkisi gerekmez) — EKSIK-73 |
-| Discrepant Rooms | Uyuşmazlıklar (`/room-discrepancies`) | `Alt+1` uyuşmazlıklar (skip: ön büro dolu / kat boş, sleep: ön büro boş / kat dolu, kişi sayısı; tipe göre süzgeç; satırda kontrol notu), `Alt+2` kat durumu girişi (her oda dolu / boş, kişi; kat süzgeci; `F10` kaydet), `Alt+P` yazdır, `Alt+X` CSV (rapor *Discrepant Rooms*). Görmek: kat hizmetleri ya da rezervasyon yetkisi; giriş `housekeeping.hk_occupancy` — EKSIK-20 |
+| Discrepant Rooms | Uyuşmazlıklar (`/room-discrepancies`) | `Alt+1` uyuşmazlıklar (skip: ön büro dolu / kat boş, sleep: ön büro boş / kat dolu — Suite8 / Opera tanımı, SORU-17; kişi sayısı; tipe göre süzgeç; satırda kontrol notu), `Alt+2` kat durumu girişi (her oda dolu / boş, kişi; kat süzgeci; `F10` kaydet), `Alt+P` yazdır, `Alt+X` CSV (rapor *Discrepant Rooms*). Görmek: kat hizmetleri ya da rezervasyon yetkisi; giriş `housekeeping.hk_occupancy` — EKSIK-20 |
 | Night Audit | Gece Kapanışı | Kontrol listesi, adım adım ilerleme, raporlar |
 | Room Rack | Oda Planı | Çubuğa tıkla / Enter: menü (kart, folyo B, giriş G, çıkış O); çubuğu sürükle: oda / tarih; sağ kenar: çıkış tarihi; boş hücrelerde sürükle: yeni rezervasyon |
 | Availability | Müsaitlik | Oda tipi × gün; Alt+← / Alt+→ dönem; sayıya tıkla: yeni rezervasyon |
@@ -299,6 +299,17 @@ yeni adrese **301** ile yönlenir, parametreler ve sorgu dizesi korunur (`/rezer
 Tablo `config/legacy_paths.php` (eski adres → rota adı); yönlendirmeler bu tablodan üretilir (`routes/web.php` sonu,
 `LegacyRedirectController`). Eski adrese POST / PUT gönderilmez (formlar yeni adresi kullanır). Dış sistemlerin çağırdığı adresler
 değişmedi: Web API `/api/v1/…` zaten İngilizce; Simphony ve santral TCP üzerinden bağlanır.
+
+**Sorgu parametreleri de İngilizcedir**: `?type=`, `?name=`, `?city=`, `?q=` (arama), `?department=`, `?date=`, `?from=` / `?to=`
+(dönem), `?days=` (gün sayısı), `?window=`, `?corrections=`, `?tab=`, `?floor=`, `?block=`, `?room_type=`, `?room=`, `?selected=`,
+`?inactive=`, `?show=`, `?archive=`, `?lang=` …; navigatör hızlı süzgeçleri `?f=in-house`, `upcoming`, `departing`, `departed`,
+`future`, `tentative`, `cancelled`, `no-show`, `deposit`, `web`, `fa`, `fa-opening`, `fa-closing`, `fa-closed`, `fa-future`; mobil kat
+hizmetleri sekmeleri `?f=dirty`, `requests`, `all`. **Eski Türkçe adlar** (`?tur=`, `?bas=`, `?gun=`, `?sekme=`, `?f=iceride` …) bir süre
+okunmaya devam eder: her GET isteğinde `TranslateLegacyQuery` ara katmanı eski adı ve değeri yenisine çevirir (yeni ad varsa eski ad yok
+sayılır); eski yoldan gelen istek de yeni yola yeni sorguyla 301 ile yönlenir (`/rezervasyon?f=iceride&ad=Smith` →
+`/reservations?f=in-house&name=Smith`). Tablo `App\Support\Http\LegacyQuery`: genel eşleme, ekrana göre farklı olanlar
+(uyandırma ve seyir defterinde `gun` → `date`, cari hesaplarda `tip` → `type`, mutabakatta `bolum` → `section`) ve değer çevirileri.
+Formların POST alanları da yeni adları kullanır (ör. onay mektubu `lang`, cari ekstre `from` / `to`).
 
 **Dil eklemek** (klasörü koymak yeterli):
 

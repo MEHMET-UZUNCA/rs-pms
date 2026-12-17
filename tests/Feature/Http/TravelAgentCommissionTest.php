@@ -77,7 +77,7 @@ class TravelAgentCommissionTest extends DomainTestCase
         // Fiyat koduna özel kural genel kuraldan önce gelir; yeniden hesapla
         DB::table('pms_commission_rules')->insert(['commission_code_id' => $code, 'basis' => 'room_gross', 'percent' => 5, 'amount_per_night' => 100, 'rate_code_id' => $this->res->rate_code_id]);
         $gross = app(CommissionService::class)->base($this->res->id, 'room_gross');
-        $range = ['bas' => $this->res->departure_date->format('d.m.Y'), 'bit' => $this->res->departure_date->format('d.m.Y')];
+        $range = ['from' => $this->res->departure_date->format('d.m.Y'), 'to' => $this->res->departure_date->format('d.m.Y')];
         $this->actingAs($this->admin)->post('/commissions/calculate', $range)->assertSessionHas('status');
         $row = DB::table('pms_commissions')->where('reservation_id', $this->res->id)->sole();
         $this->assertSame(round($gross * 0.05 + 100 * (int) $this->res->fresh()->nights, 2), (float) $row->commission_amount);
@@ -113,7 +113,7 @@ class TravelAgentCommissionTest extends DomainTestCase
         $row = DB::table('pms_commissions')->where('reservation_id', $this->res->id)->sole();
         $this->assertSame([8.0, 'PCT'], [(float) $row->percent, DB::table('pms_commission_codes')->where('id', $row->commission_code_id)->value('code')]);
 
-        $range = ['bas' => $this->res->departure_date->format('d.m.Y'), 'bit' => $this->res->departure_date->format('d.m.Y')];
+        $range = ['from' => $this->res->departure_date->format('d.m.Y'), 'to' => $this->res->departure_date->format('d.m.Y')];
         $this->actingAs($this->admin)->get('/commissions?'.http_build_query($range))->assertOk()->assertSee('data-commission="'.$row->id.'"', false)->assertSee('KT-778');
 
         // Elle tutar: not zorunlu, yeniden hesap korur

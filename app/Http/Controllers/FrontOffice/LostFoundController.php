@@ -52,8 +52,8 @@ class LostFoundController extends Controller
 
         return view('front-office.lost-found.index', $this->lookups() + [
             'lists' => $lists, 'filters' => $request->query(),
-            'selectedLost' => (int) ($request->query('l_secili') ?? session('selected_lost', 0)),
-            'selectedFound' => (int) ($request->query('f_secili') ?? session('selected_found', 0)),
+            'selectedLost' => (int) ($request->query('lost') ?? session('selected_lost', 0)),
+            'selectedFound' => (int) ($request->query('found') ?? session('selected_found', 0)),
         ]);
     }
 

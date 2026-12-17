@@ -36,7 +36,7 @@ class QueueRoomsTest extends DomainTestCase
     public function test_queue_flow_ready_badge_and_check_in(): void
     {
         $r = $this->arrival();
-        $nav = $this->actingAs($this->user)->get('/reservations?f=gelecek')->getContent();
+        $nav = $this->actingAs($this->user)->get('/reservations?f=upcoming')->getContent();
         $this->assertStringContainsString('data-url-queue="'.route('queue.add', $r).'"', $nav);
 
         $this->actingAs($this->user)->post("/reservations/{$r->id}/queue")->assertSessionHas('status');

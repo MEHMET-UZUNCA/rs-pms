@@ -3,7 +3,7 @@
 @php
     $colors = ['in_house' => 'bg-ok', 'confirmed' => 'bg-brand-500', 'tentative' => 'bg-amber-600', 'ooo' => 'bg-slate-500', 'oos' => 'bg-slate-400'];
     $hk = ['clean' => 'bg-ok/15 text-ok', 'dirty' => 'bg-danger/10 text-danger', 'inspected' => 'bg-brand-100 text-brand-700', 'pickup' => 'bg-amber-100 text-amber-800'];
-    $q = fn (array $over) => route('front-office.room-rack', array_filter(array_merge(['bas' => $start->format('d.m.Y'), 'gun' => $span, 'tip' => $typeId ?: null, 'kat' => $floorId ?: null, 'grup' => $grouped ? 1 : null], $over)));
+    $q = fn (array $over) => route('front-office.room-rack', array_filter(array_merge(['from' => $start->format('d.m.Y'), 'days' => $span, 'room_type' => $typeId ?: null, 'floor' => $floorId ?: null, 'group' => $grouped ? 1 : null], $over)));
     $canPost = Gate::allows('permission', 'cashiering.post');
     $cols = 'grid-template-columns: 9rem repeat('.$span.', minmax('.($span > 14 ? '2.2rem' : '4.5rem').', 1fr))';
     $canEdit = Gate::allows('permission', 'reservations.edit');
@@ -15,20 +15,20 @@
     <div class="win-title"><span>{{ __('pms.rack.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.rack.rooms_count', ['count' => $rooms->count()]) }}</span></div>
 
     <form method="GET" class="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-line">
-        <a href="{{ $q(['bas' => $start->subDays($span)->format('d.m.Y')]) }}" class="btn" data-hotkey="alt+arrowleft">← {{ __('pms.rack.prev') }}</a>
-        <a href="{{ $q(['bas' => 't']) }}" class="btn" data-hotkey="alt+home">{{ __('pms.rack.today') }}</a>
-        <a href="{{ $q(['bas' => $start->addDays($span)->format('d.m.Y')]) }}" class="btn" data-hotkey="alt+arrowright">{{ __('pms.rack.next') }} →</a>
-        <label class="flex items-center gap-1.5 ml-2">{{ __('pms.rack.start') }} <input name="bas" value="{{ $start->format('d.m.Y') }}" class="input w-28"></label>
-        <input type="hidden" name="gun" value="{{ $span }}">
-        <select name="tip" class="input w-40" onchange="this.form.submit()"><option value="">{{ __('pms.rack.all_types') }}</option>
+        <a href="{{ $q(['from' => $start->subDays($span)->format('d.m.Y')]) }}" class="btn" data-hotkey="alt+arrowleft">← {{ __('pms.rack.prev') }}</a>
+        <a href="{{ $q(['from' => 't']) }}" class="btn" data-hotkey="alt+home">{{ __('pms.rack.today') }}</a>
+        <a href="{{ $q(['from' => $start->addDays($span)->format('d.m.Y')]) }}" class="btn" data-hotkey="alt+arrowright">{{ __('pms.rack.next') }} →</a>
+        <label class="flex items-center gap-1.5 ml-2">{{ __('pms.rack.start') }} <input name="from" value="{{ $start->format('d.m.Y') }}" class="input w-28"></label>
+        <input type="hidden" name="days" value="{{ $span }}">
+        <select name="room_type" class="input w-40" onchange="this.form.submit()"><option value="">{{ __('pms.rack.all_types') }}</option>
             @foreach ($types as $t)<option value="{{ $t->id }}" @selected($typeId === (int) $t->id)>{{ $t->code }}</option>@endforeach</select>
-        <select name="kat" class="input w-36" onchange="this.form.submit()"><option value="">{{ __('pms.rack.all_floors') }}</option>
+        <select name="floor" class="input w-36" onchange="this.form.submit()"><option value="">{{ __('pms.rack.all_floors') }}</option>
             @foreach ($floors as $f)<option value="{{ $f->id }}" @selected($floorId === (int) $f->id)>{{ $f->name }}</option>@endforeach</select>
-        <input type="hidden" name="grup" value="{{ $grouped ? 1 : '' }}">
-        <a href="{{ $q(['grup' => $grouped ? null : 1]) }}" @class(['btn', 'btn-primary' => $grouped]) data-hotkey="alt+t">{{ __('pms.rack.group_by_type') }} <span class="kbd">Alt+T</span></a>
+        <input type="hidden" name="group" value="{{ $grouped ? 1 : '' }}">
+        <a href="{{ $q(['group' => $grouped ? null : 1]) }}" @class(['btn', 'btn-primary' => $grouped]) data-hotkey="alt+t">{{ __('pms.rack.group_by_type') }} <span class="kbd">Alt+T</span></a>
         <div class="ml-auto flex gap-1">
             @foreach (\App\Http\Controllers\FrontOffice\RoomRackController::SPANS as $n)
-                <a href="{{ $q(['gun' => $n]) }}" @class(['btn', 'btn-primary' => $n === $span])>{{ __('pms.rack.days', ['n' => $n]) }}</a>
+                <a href="{{ $q(['days' => $n]) }}" @class(['btn', 'btn-primary' => $n === $span])>{{ __('pms.rack.days', ['n' => $n]) }}</a>
             @endforeach
         </div>
     </form>

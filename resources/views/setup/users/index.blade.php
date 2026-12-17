@@ -17,7 +17,7 @@
                 <label class="flex items-center gap-2">{{ __('pms.common.quick_search') }}
                     <input name="q" value="{{ $search }}" class="input w-56" data-grid-filter="user-grid" placeholder="{{ __('pms.users.username') }} / {{ __('pms.common.name') }} / {{ __('pms.users.role') }}" autocomplete="off" autofocus>
                 </label>
-                <label class="flex items-center gap-1.5"><input type="checkbox" name="pasif" value="1" @checked($showInactive) onchange="this.form.submit()"> {{ __('pms.common.show_inactive') }}</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" name="inactive" value="1" @checked($showInactive) onchange="this.form.submit()"> {{ __('pms.common.show_inactive') }}</label>
                 <span class="ml-auto text-muted text-[12px]">{{ __('pms.common.records', ['count' => $users->count()]) }}</span>
             </form>
             <div class="flex-1 min-h-0 overflow-auto">

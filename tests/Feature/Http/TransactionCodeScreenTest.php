@@ -54,7 +54,7 @@ class TransactionCodeScreenTest extends DomainTestCase
         $this->assertStringNotContainsString('Room Supplement', $html);
 
         $group = DB::table('pms_transaction_code_groups')->where('property_id', $this->property)->where('code', '95')->value('id');
-        $this->actingAs($this->admin)->get("/settings/transaction-codes?grup={$group}")->assertSee('Swiss Franc')->assertDontSee('Room Supplement');
+        $this->actingAs($this->admin)->get("/settings/transaction-codes?group={$group}")->assertSee('Swiss Franc')->assertDontSee('Room Supplement');
     }
 
     public function test_edit_form_shows_fidelio_fields_with_dated_tax(): void

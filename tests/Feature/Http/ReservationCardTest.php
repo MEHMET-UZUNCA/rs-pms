@@ -72,7 +72,7 @@ class ReservationCardTest extends DomainTestCase
     public function test_existing_profile_is_found_and_reused(): void
     {
         $this->actingAs($this->user)->getJson('/reservations/profiles?q=yıl')->assertOk()->assertJsonFragment(['display_name' => 'Yılmaz, Ahmet']);
-        $this->actingAs($this->user)->getJson('/reservations/profiles?q=Örnek&tur=firma')->assertJsonFragment(['display_name' => 'Örnek Holding A.Ş.']);
+        $this->actingAs($this->user)->getJson('/reservations/profiles?q=Örnek&type=company')->assertJsonFragment(['display_name' => 'Örnek Holding A.Ş.']);
 
         $profile = DB::table('pms_profiles')->where('display_name', 'Yılmaz, Ahmet')->value('id');
         $before = DB::table('pms_profiles')->count();

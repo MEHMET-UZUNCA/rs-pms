@@ -8,9 +8,9 @@
             @foreach (['applied', 'kept_manual', 'failed'] as $r){{ $m['results'][$r] }} {{ $counts[$r] ?? 0 }}@if (! $loop->last) · @endif @endforeach</span></div>
     <form method="GET" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line">
         <label class="flex flex-col"><span class="field-label">{{ $m['result'] }}</span>
-            <select name="sonuc" class="input w-48"><option value="">{{ __('pms.common.all') }}</option>
+            <select name="result" class="input w-48"><option value="">{{ __('pms.common.all') }}</option>
                 @foreach (['applied', 'kept_manual', 'failed'] as $r)<option value="{{ $r }}" @selected($result === $r)>{{ $m['results'][$r] }}</option>@endforeach</select></label>
-        <label class="flex flex-col"><span class="field-label">{{ $m['search'] }}</span><input name="ara" value="{{ $search }}" class="input w-56" autocomplete="off"></label>
+        <label class="flex flex-col"><span class="field-label">{{ $m['search'] }}</span><input name="q" value="{{ $search }}" class="input w-56" autocomplete="off"></label>
         <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd">F3</span></button>
     </form>
     <div class="flex-1 min-h-0 overflow-auto">

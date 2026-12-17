@@ -58,7 +58,7 @@ class SetupCatalogTest extends DomainTestCase
         $this->actingAs($this->user)->post("/settings/packages/{$pkg->id}/elements", ['transaction_code_id' => $code, 'calc' => 'per_person', 'amount_adult' => '17,50', 'amount_child' => '8'])
             ->assertSessionHas('status');
         $this->assertEquals(17.5, (float) DB::table('pms_package_elements')->where('package_id', $pkg->id)->value('amount_adult'));
-        $this->actingAs($this->user)->get("/settings/packages?paket={$pkg->id}")->assertSee('data-package-elements', false)->assertSee('110 ');
+        $this->actingAs($this->user)->get("/settings/packages?package={$pkg->id}")->assertSee('data-package-elements', false)->assertSee('110 ');
         $payment = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'payment')->value('id');
         $this->actingAs($this->user)->post("/settings/packages/{$pkg->id}/elements", ['transaction_code_id' => $payment, 'calc' => 'per_room', 'amount_adult' => 1, 'amount_child' => 0])
             ->assertSessionHasErrors('transaction_code_id');   // ödeme kodu paket elemanı olamaz

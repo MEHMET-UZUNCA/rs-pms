@@ -39,11 +39,11 @@ class RoomRackTest extends DomainTestCase
 
     public function test_span_navigation_and_filters(): void
     {
-        $this->actingAs($this->user)->get('/room-rack?gun=7')->assertSee('<br>07.12', false)->assertDontSee('<br>08.12', false);
-        $this->actingAs($this->user)->get('/room-rack?gun=30&bas=%2B7')->assertSee('<br>08.12', false)->assertSee('<br>06.01', false)->assertDontSee('<br>07.12', false);
+        $this->actingAs($this->user)->get('/room-rack?days=7')->assertSee('<br>07.12', false)->assertDontSee('<br>08.12', false);
+        $this->actingAs($this->user)->get('/room-rack?days=30&from=%2B7')->assertSee('<br>08.12', false)->assertSee('<br>06.01', false)->assertDontSee('<br>07.12', false);
 
         $suite = DB::table('pms_room_types')->where('code', 'YSU')->value('id');
-        $html = $this->actingAs($this->user)->get("/room-rack?tip={$suite}")->getContent();
+        $html = $this->actingAs($this->user)->get("/room-rack?room_type={$suite}")->getContent();
         $this->assertSame(9, substr_count($html, 'data-room="'));
         $this->assertStringContainsString('Johnson, Mark', $html);   // 1121, bugün geliyor (1112 Cohen bugün çıkıyor: çıkış günü planda yok)
         $this->assertStringNotContainsString('Yılmaz, Ahmet', $html);
@@ -108,7 +108,7 @@ class RoomRackTest extends DomainTestCase
     public function test_new_reservation_from_empty_cells(): void
     {
         $room = DB::table('pms_rooms')->where('number', '1109')->first();
-        $html = $this->actingAs($this->user)->get("/reservations/new?oda={$room->id}&gelis=03.12.2026&cikis=06.12.2026")->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get("/reservations/new?room={$room->id}&arrival=03.12.2026&departure=06.12.2026")->assertOk()->getContent();
         $this->assertStringContainsString('value="03.12.2026"', $html);
         $this->assertStringContainsString('value="06.12.2026"', $html);
         $this->assertMatchesRegularExpression('/<option value="'.$room->id.'"[^>]*selected/', $html);
@@ -116,15 +116,15 @@ class RoomRackTest extends DomainTestCase
 
     public function test_group_by_type_and_quick_posting(): void
     {
-        $html = $this->actingAs($this->user)->get('/room-rack?grup=1')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/room-rack?group=1')->assertOk()->getContent();
         $this->assertGreaterThan(5, substr_count($html, 'data-type-group="'));
         $this->assertStringContainsString('id="rack-post-dialog"', $html);
         $yilmaz = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Yılmaz')->value('r.id');
         $this->assertMatchesRegularExpression('/data-bar="'.$yilmaz.'"[^>]*data-actions=\'[^\']*post/', $html);
 
         $before = (float) DB::table('pms_folios')->where('reservation_id', $yilmaz)->where('window', 1)->value('balance');
-        $this->actingAs($this->user)->from('/room-rack?grup=1')->post('/folios/postings', ['reservation_id' => $yilmaz, 'window' => 1, 'code' => '510', 'amount' => '100', 'quantity' => '1'])
-            ->assertRedirect('/room-rack?grup=1')->assertSessionHas('status');
+        $this->actingAs($this->user)->from('/room-rack?group=1')->post('/folios/postings', ['reservation_id' => $yilmaz, 'window' => 1, 'code' => '510', 'amount' => '100', 'quantity' => '1'])
+            ->assertRedirect('/room-rack?group=1')->assertSessionHas('status');
         $this->assertSame($before + 100, (float) DB::table('pms_folios')->where('reservation_id', $yilmaz)->where('window', 1)->value('balance'));
 
         // Türkçe yazılan tutar: 1.250,50 ve 1.000 (bin) — ekranlar tutarı böyle gösterir

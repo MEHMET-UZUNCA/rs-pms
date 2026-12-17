@@ -54,7 +54,7 @@ class CodeTableTest extends DomainTestCase
         $this->seed(RocksHotelReferenceSeeder::class);
         ProfileService::forgetTypeNames();
         DB::table('pms_profile_types')->where('code', 'V')->update(['name' => 'Tedarikçi firma']);
-        $this->actingAs($this->user)->get('/profiles?tur=vendor')->assertOk()->assertSee('Tedarikçi firma')->assertSee('Meeting Planner');
+        $this->actingAs($this->user)->get('/profiles?type=vendor')->assertOk()->assertSee('Tedarikçi firma')->assertSee('Meeting Planner');
         $this->actingAs($this->user)->get('/profiles/new/contact')->assertOk()->assertSee('name="last_name"', false);
         $this->actingAs($this->user)->get('/profiles/new/vendor')->assertOk()->assertSee('name="company_name"', false);
     }
