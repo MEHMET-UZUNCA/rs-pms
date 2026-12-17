@@ -31,6 +31,9 @@ Authorization: Bearer rspms_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 Accept: application/json
 ```
 
+Anahtarın kapsamı `--scope` ile verilir: `web` (varsayılan: oda tipi, fiyat, müsaitlik, rezervasyon) ya da `rooms` (oda otomasyonu, §11.6);
+biri diğerinin uçlarına erişemez (`403`). `--list` kapsamı da gösterir.
+
 Anahtar web sitesinin **sunucu tarafında** (ör. `.env`) tutulur; tarayıcıya ya da JavaScript'e konmaz.
 Anahtar yoksa ya da kapatılmışsa cevap `401 {"error": "unauthorized"}`.
 
@@ -180,7 +183,87 @@ Giriş günü ve sonrasında `409 {"error": "too_late"}` — otel iptal eder.
 
 Hız sınırı: rezervasyon açma ve iptal için dakikada 30 istek.
 
-## 11.6 Sırada
+## 11.6 Oda servis işaretleri — oda otomasyonu / KNX (Parti 7)
+
+Suite8'deki **Make Up Room (MUR)** ve **Do Not Disturb (DND)** oda servis işaretleri. Kat durumundan (Clean / Dirty / Inspected,
+OOO / OOS) bağımsızdır; odada en çok bir işaret olur (DND açılınca MUR kapanır, MUR açılınca DND kapanır — oda panelindeki gibi son
+basılan geçerli). Kat hizmeti odayı Clean / Inspected yapınca MUR, check-out ve oda değişiminde (eski oda) ikisi de kendiliğinden kalkar.
+İşaret Kat Hizmetleri ekranında (Alt+M / Alt+D / Alt+K, süzgeç Alt+9 / Alt+0), oda planında, telefon ekranında ve House Status'ta görünür.
+
+**Anahtar ayrı ve kapsamlıdır.** Oda otomasyonu için yalnız `rooms` kapsamlı anahtar açılır; bu anahtar rezervasyon / fiyat uçlarına
+erişemez, web sitesi anahtarı da oda işaretlerine erişemez (`403 {"error": "forbidden"}`). Kapsamdan önce açılmış anahtarlar `web` sayılır.
+
+```bash
+php artisan pms:api-client "KNX gateway" --scope=rooms
+```
+
+Okuma dakikada 120, yazma dakikada 30 istek (istemciye özel sınır `pms_api_clients.read_per_minute` / `write_per_minute`).
+Oda başına bir anahtar basımı bir istek olduğundan bu yeter; toplu ilk eşitleme gerekiyorsa istemcinin yazma sınırı yükseltilir.
+
+### POST /api/v1/rooms/{oda no}/service-flags
+
+```json
+{ "flag": "MUR", "state": "on" }
+```
+
+`flag`: `MUR` | `DND`, `state`: `on` | `off` (büyük / küçük harf fark etmez). Cevap `200`:
+
+```json
+{ "data": { "room": "1102", "flag": "MUR", "set_at": "2026-12-17T10:42:05+02:00", "source": "api", "source_name": "KNX gateway" }, "changed": true }
+```
+
+- **İdempotent:** aynı istek tekrar gelirse bir şey değişmez, `"changed": false` döner (ağ geçidi güvenle yeniden dener).
+- `state: off` yalnız o işareti kapatır: oda DND iken `MUR off` gelirse DND kalır (`changed: false`).
+- `data.flag` odanın işlemden sonraki işaretidir (`null` = işaret yok).
+- Her değişiklik oda servis işareti geçmişine (`pms_room_service_flag_logs`: kaynak `api`, istemci adı) ve değişiklik kaydına
+  (kaynak `api`) yazılır.
+- Hatalar: `404 {"error": "not_found"}` bilinmeyen oda; `422` geçersiz `flag` / `state`; `401` anahtar yok; `403` anahtarın `rooms` kapsamı yok.
+
+### GET /api/v1/rooms/service-flags
+
+İşaretli odalar (işaretsiz odalar listelenmez):
+
+```json
+{ "data": [ { "room": "1102", "flag": "DND", "set_at": "2026-12-17T10:45:00+02:00", "source": "user", "source_name": null } ],
+  "as_of": "2026-12-17T10:50:00+02:00" }
+```
+
+`source`: `user` (PMS ekranı), `api`, `interface`, `system` (otomatik kaldırma). Ağ geçidi açılışta bunu okuyup panel ışıklarını eşitleyebilir.
+
+### Örnek: KNX ağ geçidi / Node-RED
+
+Oda panelindeki MUR / DND düğmesi KNX grup adresine yazar; KNX IP ağ geçidini dinleyen Node-RED akışı PMS'e iletir:
+
+```
+[knx-ultimate in: 1/1/102 "1102 MUR"] → [function] → [http request POST] → [debug]
+```
+
+`function` düğümü (grup adresinden oda ve işarete; değer 1 = açık, 0 = kapalı):
+
+```js
+// msg.knx.destination "1/1/102" → oda 1102, MUR; "1/2/102" → oda 1102, DND (otelin KNX adres planına göre uyarlanır)
+const [main, middle, sub] = msg.knx.destination.split('/').map(Number);
+const room = String(1000 + sub);                 // örnek eşleme
+msg.url = `https://pms.rockshotel.local/api/v1/rooms/${room}/service-flags`;
+msg.method = 'POST';
+msg.headers = { 'Authorization': 'Bearer ' + env.get('RSPMS_ROOMS_KEY'), 'Accept': 'application/json', 'Content-Type': 'application/json' };
+msg.payload = { flag: middle === 1 ? 'MUR' : 'DND', state: msg.payload ? 'on' : 'off' };
+return msg;
+```
+
+Aynı istek komut satırından:
+
+```bash
+curl -sS -X POST https://pms.rockshotel.local/api/v1/rooms/1102/service-flags \
+  -H "Authorization: Bearer $RSPMS_ROOMS_KEY" -H "Accept: application/json" -H "Content-Type: application/json" \
+  -d '{"flag":"DND","state":"on"}'
+```
+
+Anahtar Node-RED'in ortam değişkeninde / kimlik bilgisi düğümünde tutulur, akış dosyasına yazılmaz. PMS'ten panele geri bildirim
+(ör. kat hizmeti MUR'u kapatınca panel ışığının sönmesi) için ağ geçidi `GET /rooms/service-flags`'i aralıkla okur; PMS'in
+olay göndermesi (webhook) "Bekliyor" listesinde.
+
+## 11.7 Sırada
 
 | Uç | Ne yapacak | Not |
 |---|---|---|

@@ -40,7 +40,7 @@ class RoomRackController extends Controller
             ->when($typeId, fn ($q) => $q->where('r.room_type_id', $typeId))
             ->when($floorId, fn ($q) => $q->where('r.floor_id', $floorId))
             ->when($grouped, fn ($q) => $q->orderBy('t.sort')->orderBy('t.code'))->orderBy('r.number')
-            ->get(['r.id', 'r.number', 'r.fo_status', 'r.hk_status', 'r.service_status', 't.code as type_code', 't.name as type_name', 'f.code as floor_code']);
+            ->get(['r.id', 'r.number', 'r.fo_status', 'r.hk_status', 'r.service_status', 'r.service_flag', 't.code as type_code', 't.name as type_name', 'f.code as floor_code']);
 
         $day = fn ($date) => (int) $start->diffInDays(CarbonImmutable::parse($date), false);
         $bar = function ($from, $to) use ($day, $span) {

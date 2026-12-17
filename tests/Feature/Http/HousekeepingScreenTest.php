@@ -48,10 +48,12 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->assertSame('clean', $this->room('1106')->hk_status);
         $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$ids[0]], 'code' => 'INS']);
         $this->assertSame('inspected', $this->room('1106')->hk_status);
+        // Fidelio işaret kodu DND oda servis işaretine yazılır (Parti 7: MUR / DND kat durumundan ayrı); "kaldır" ikisini de kaldırır
         $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$this->room('1102')->id], 'code' => 'DND']);
-        $this->assertSame('DND', $this->room('1102')->hk_flag);
+        $this->assertSame([null, 'dnd'], [$this->room('1102')->hk_flag, $this->room('1102')->service_flag]);
+        $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$this->room('1102')->id], 'code' => 'SO']);
         $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$this->room('1102')->id], 'code' => 'CLEAR']);
-        $this->assertNull($this->room('1102')->hk_flag);
+        $this->assertSame([null, null], [$this->room('1102')->hk_flag, $this->room('1102')->service_flag]);
 
         $this->assertSame(['dirty', 'clean'], [DB::table('pms_room_status_logs')->where('room_id', $ids[0])->where('field', 'hk_status')->orderBy('id')->value('from_value'),
             DB::table('pms_room_status_logs')->where('room_id', $ids[0])->where('field', 'hk_status')->orderBy('id')->value('to_value')]);

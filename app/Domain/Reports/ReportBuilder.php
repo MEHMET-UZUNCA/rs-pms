@@ -197,6 +197,19 @@ class ReportBuilder
             ['room' => __('pms.reports.total'), 'type' => $rows->count()]);
     }
 
+    /** Discrepant Rooms (EKSIK-20): iş günündeki skip / sleep / kişi sayısı uyuşmazlıkları (RoomDiscrepancyService). */
+    private function discrepantRooms(): array
+    {
+        $rows = app(\App\Domain\Housekeeping\Services\RoomDiscrepancyService::class)->discrepancies($this->property->id);
+
+        return $this->result([['room', 'text'], ['room_type', 'text'], ['floor', 'text'], ['discrepancy', 'text'], ['fo_status', 'text'], ['hk_reported', 'text'],
+            ['fo_persons', 'int'], ['hk_persons', 'int'], ['guest', 'text'], ['user', 'text'], ['note', 'text']],
+            $rows->map(fn ($r) => ['room' => $r->number, 'room_type' => $r->room_type, 'floor' => $r->floor, 'discrepancy' => __('pms.hk.discrepancy.'.$r->type),
+                'fo_status' => __('pms.hk.fo_status.'.($r->fo_occupied ? 'occupied' : 'vacant')), 'hk_reported' => __('pms.hk.fo_status.'.$r->hk_reported),
+                'fo_persons' => $r->fo_persons, 'hk_persons' => $r->hk_persons, 'guest' => $r->guest, 'user' => $r->reported_by, 'note' => $r->note]),
+            ['room' => __('pms.reports.total'), 'room_type' => $rows->count()]);
+    }
+
     // ------------------------------------------------------------ Doluluk
 
     private function forecast(): array

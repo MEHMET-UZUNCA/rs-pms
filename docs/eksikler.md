@@ -69,6 +69,11 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 
 - Fidelio "Room Status Reason" listesi (OOO/OOS sebepleri) — şimdilik yalnız "OOO" ve "OOS" genel sebepleri var.
 - Oda durumu (otel teyidi): oda yalnız **check-out'ta** ve **oda değişiminde (eski oda)** Dirty olur. Girişte, gece kapanışında ve no-show'da kat durumu değişmez; onu housekeeping / resepsiyon değiştirir. Varsayılanlar buna göre; Ayarlar → Rezervasyon seçeneklerinden değiştirilebilir.
+- Oda servis işaretleri MUR / DND (Parti 7): kat durumundan bağımsız, geçmişli; Clean / Inspected MUR'u, check-out ve oda değişimi
+  ikisini de kaldırır. Oda otomasyonu / KNX için API hazır (docs/11 §11.6); otelin KNX adres planı ve ağ geçidi (Node-RED / KNX IP)
+  gelince eşleme yapılacak. PMS'ten panele anlık bildirim (webhook) "Bekliyor"da.
+- Uyuşmazlıklar (EKSIK-20): skip = ön büro dolu / kat boş, sleep = ön büro boş / kat dolu (Suite8 / Opera tanımı; görev metninde ters
+  yazılmıştı, SORU-17 ile teyit isteniyor).
 - Kat görevlisi görev dağıtımı ekranı.
 
 ## Döviz kurları
@@ -135,7 +140,7 @@ Kullanıcı kararı: hepsi yapılacak, gerekmeyecek olanlar bekletilecek.
 | 4 | Profil ekleri: tercihler, ilişkiler, üyelikler, anlaşmalı fiyatlar, pazarlama kodları — docs/07 §7.3 | ✅ |
 | 5 | Finans ayarları: acenta komisyonu, vergi muafiyeti / stopaj, depozito ve iptal kuralları, voucher, rebate kodları | sırada |
 | 6 | Fiyat ekleri: promosyonlar, doluluğa göre fiyat, guardrail, gün tipleri ve takvim, kısıtlar | sırada |
-| 7 | Odalar ve yönetim: bağlantılı odalar, oda uyuşmazlıkları, çamaşırhane, kontrol listeleri, bütçe, elle istatistik, kayıtlı raporlar, onay istekleri | sırada |
+| 7 | Odalar ve yönetim: bağlantılı odalar, oda uyuşmazlıkları, çamaşırhane, kontrol listeleri, bütçe, elle istatistik, kayıtlı raporlar, onay istekleri | kısmen: SORU-7, MUR / DND (+ API), uyuşmazlıklar (EKSIK-20) ✅ |
 
 **Bekliyor** (şimdilik yapılmayacak):
 

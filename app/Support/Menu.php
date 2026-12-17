@@ -49,6 +49,7 @@ class Menu
                 ['out_of_order', $can('housekeeping.view') ? route('rooms.out-of-order') : null],
                 ['room_history', $can('housekeeping.view') || $can('reservations.view') ? route('rooms.history') : null],
                 ['hk_mobile', $can('housekeeping.view') ? route('housekeeping.mobile') : null],
+                ['discrepant_rooms', $can('housekeeping.view') || $can('reservations.view') ? route('rooms.discrepancies') : null],
                 ['amenity_list', $can('reservations.amenity_deliver') ? route('amenities.index') : null],
                 ['house_status', $can('reservations.view') || $can('housekeeping.view') ? route('front-office.house-status') : null],
             ],

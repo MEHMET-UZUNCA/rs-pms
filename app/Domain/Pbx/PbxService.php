@@ -372,13 +372,13 @@ class PbxService
 
     /**
      * RE (santralden): kat görevlisi oda telefonundan kod tuşladı → RS oda durumu (temiz / kirli / kontrol edildi);
-     * misafir telefondan rahatsız etmeyin açtı / kapattı → DN (kat hizmetleri DND işareti).
+     * misafir telefondan rahatsız etmeyin açtı / kapattı → DN (oda servis işareti DND, kaynak "interface" — Parti 7).
      *
      * @return list<FiasRecord>
      */
     private function roomFromInterface(object $interface, FiasRecord $in): array
     {
-        $room = DB::table('pms_rooms')->where('property_id', $interface->property_id)->where('number', trim($in->get('RN')))->first(['id', 'hk_flag']);
+        $room = DB::table('pms_rooms')->where('property_id', $interface->property_id)->where('number', trim($in->get('RN')))->first(['id', 'hk_flag', 'service_flag']);
         if (! $room) {
             return [];
         }
@@ -394,12 +394,9 @@ class PbxService
             }
         }
         if (isset($in->fields['DN'])) {
-            $on = in_array($in->get('DN'), ['1', 'Y'], true);
-            if ($on && $room->hk_flag !== 'DND') {
-                $this->housekeeping->setStatus((int) $interface->property_id, [(int) $room->id], 'DND', null);
-            } elseif (! $on && $room->hk_flag === 'DND') {
-                DB::table('pms_rooms')->where('id', $room->id)->update(['hk_flag' => null, 'updated_at' => now()]);
-            }
+            // İdempotent: aynı durum tekrar gelirse değişmez; DND açılınca MUR kapanır
+            app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->set((int) $interface->property_id, (int) $room->id, 'dnd',
+                in_array($in->get('DN'), ['1', 'Y'], true), ['source' => 'interface', 'source_name' => (string) ($interface->name ?? 'PBX')]);
         }
 
         return [];

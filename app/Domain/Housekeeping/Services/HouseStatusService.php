@@ -67,6 +67,11 @@ class HouseStatusService
             $housekeeping[$key] = ['total' => (clone $outages($type))->count(),
                 'occupied' => (clone $outages($type))->where('r.fo_status', 'occupied')->count(), 'vacant' => (clone $outages($type))->where('r.fo_status', 'vacant')->count()];
         }
+        // Oda servis işaretleri (Suite8 MUR / DND; kat durumundan bağımsız)
+        foreach (['mur' => 'make_up_room', 'dnd' => 'do_not_disturb'] as $flag => $key) {
+            $flagged = fn (?string $fo) => (clone $rooms)->where('service_flag', $flag)->when($fo, fn ($q) => $q->where('fo_status', $fo))->count();
+            $housekeeping[$key] = ['total' => $flagged(null), 'occupied' => $flagged('occupied'), 'vacant' => $flagged('vacant')];
+        }
         $housekeeping['queue'] = $res()->whereNotNull('queued_at')->whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', $bd)->count();
 
         // Bu gece: bu iş gününün gece satırları (iptal edilmemiş, rezervasyon içeride ya da gelecek)
