@@ -14,18 +14,30 @@ use Illuminate\Support\Facades\DB;
  */
 class HousekeepingService
 {
-    public function __construct(private readonly AvailabilityService $availability) {}
+    public function __construct(private readonly AvailabilityService $availability, private readonly RoomServiceFlagService $serviceFlags) {}
 
-    /** @param array<int> $roomIds */
+    /**
+     * Kat durumu ya da işaret. Fidelio işaret kodu DND, oda servis işaretine (MUR / DND, RoomServiceFlagService) yazılır.
+     * Clean / Inspected verilince MUR kapanır (oda zaten temiz görünse de: kat görevlisi odayı yaptı).
+     *
+     * @param array<int> $roomIds
+     */
     public function setStatus(int $propertyId, array $roomIds, string $code, ?int $userId): int
     {
         $status = DB::table('pms_hk_status_codes')->where('property_id', $propertyId)->where('code', $code)->where('is_active', true)->first()
             ?? throw new HousekeepingException(__('pms.err.hk_code', ['code' => $code]));
+        if ($status->kind === 'flag' && strtoupper($status->code) === 'DND') {
+            return DB::transaction(fn () => collect($roomIds)->filter(fn ($id) => $this->serviceFlags->set($propertyId, (int) $id, 'dnd', true, ['user_id' => $userId]))->count());
+        }
 
         return DB::transaction(function () use ($propertyId, $roomIds, $status, $userId) {
             $count = 0;
             foreach (DB::table('pms_rooms')->where('property_id', $propertyId)->whereIn('id', $roomIds)->lockForUpdate()->get() as $room) {
                 [$field, $value] = $status->kind === 'flag' ? ['hk_flag', $status->code] : ['hk_status', $status->maps_to];
+                if ($field === 'hk_status' && in_array($value, ['clean', 'inspected'], true)) {
+                    $cleared = $this->serviceFlags->clear($propertyId, (int) $room->id, $value, $userId, 'mur');
+                    $count += $room->{$field} === $value ? $cleared : 0;   // durum aynı kaldıysa da MUR kapandı: değişiklik sayılır
+                }
                 if ($room->{$field} === $value) {
                     continue;
                 }
@@ -38,10 +50,19 @@ class HousekeepingService
         });
     }
 
-    /** @param array<int> $roomIds */
-    public function clearFlag(int $propertyId, array $roomIds, ?int $userId): int
+    /**
+     * İşaretleri kaldır: kat işareti ve ($withService) oda servis işareti (MUR / DND).
+     *
+     * @param array<int> $roomIds
+     */
+    public function clearFlag(int $propertyId, array $roomIds, ?int $userId, bool $withService = false): int
     {
         $count = 0;
+        if ($withService) {
+            foreach (DB::table('pms_rooms')->where('property_id', $propertyId)->whereIn('id', $roomIds)->whereNotNull('service_flag')->get(['id', 'service_flag']) as $room) {
+                $count += (int) $this->serviceFlags->set($propertyId, (int) $room->id, $room->service_flag, false, ['user_id' => $userId]);
+            }
+        }
         foreach (DB::table('pms_rooms')->where('property_id', $propertyId)->whereIn('id', $roomIds)->whereNotNull('hk_flag')->get() as $room) {
             DB::table('pms_rooms')->where('id', $room->id)->update(['hk_flag' => null, 'updated_at' => now()]);
             $this->log($propertyId, $room->id, 'hk_flag', $room->hk_flag, '', $userId);

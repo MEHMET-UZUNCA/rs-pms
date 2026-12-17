@@ -189,6 +189,14 @@ Route::middleware(['auth', 'property'])->group(function () {
     // Rooms Management → House Status (Ctrl+H)
     Route::get('/house-status', HouseStatusController::class)->name('front-office.house-status');
 
+    // Parti 7 (odalar): oda servis işaretleri MUR / DND, Discrepant Rooms (EKSIK-20)
+    Route::post('/housekeeping/service-flags', [\App\Http\Controllers\Housekeeping\RoomServiceFlagController::class, 'update'])
+        ->middleware(['permission:housekeeping.view', 'permission:housekeeping.service_flags'])->name('housekeeping.service-flags');
+    Route::get('/room-discrepancies', [\App\Http\Controllers\Housekeeping\RoomDiscrepancyController::class, 'index'])->name('rooms.discrepancies');
+    Route::post('/room-discrepancies/hk-status', [\App\Http\Controllers\Housekeeping\RoomDiscrepancyController::class, 'report'])
+        ->middleware('permission:housekeeping.hk_occupancy')->name('rooms.discrepancies.report');
+    Route::post('/room-discrepancies/note', [\App\Http\Controllers\Housekeeping\RoomDiscrepancyController::class, 'note'])->name('rooms.discrepancies.note');
+
     // Customer Relation → Profiles (Profil Navigatörü)
     Route::middleware('permission:profiles.view')->prefix('profiles')->name('profiles.')->group(function () {
         Route::get('/', [ProfileController::class, 'index'])->name('index');

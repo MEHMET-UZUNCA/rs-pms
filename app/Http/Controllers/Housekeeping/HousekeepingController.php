@@ -12,6 +12,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -22,7 +23,7 @@ use Illuminate\View\View;
 class HousekeepingController extends Controller
 {
     public const FILTERS = ['vd' => 'vacant_dirty', 'vc' => 'vacant_clean', 'od' => 'occupied_dirty', 'oc' => 'occupied_clean', 'ins' => 'inspected',
-        'arr' => 'arrivals', 'dep' => 'departures', 'ooo' => 'out_of_order'];
+        'arr' => 'arrivals', 'dep' => 'departures', 'ooo' => 'out_of_order', 'mur' => 'make_up_room', 'dnd' => 'do_not_disturb'];
 
     public function __construct(private readonly HousekeepingService $hk) {}
 
@@ -41,7 +42,8 @@ class HousekeepingController extends Controller
             ->where('r.property_id', $property->id)->where('r.is_active', true)->where('r.is_pseudo', false)
             ->when($floor, fn ($q) => $q->where('r.floor_id', $floor))->when($block, fn ($q) => $q->where('r.building_id', $block))
             ->orderBy('r.number')
-            ->get(['r.id', 'r.number', 'r.fo_status', 'r.hk_status', 'r.hk_flag', 'r.service_status', 'r.hk_status_changed_at', 't.code as type',
+            ->leftJoin('pms_users as sfu', 'sfu.id', '=', 'r.service_flag_by')
+            ->get(['r.id', 'r.number', 'r.fo_status', 'r.hk_status', 'r.hk_flag', 'r.service_status', 'r.service_flag', 'r.service_flag_at', 'r.service_flag_source', 'r.service_flag_source_name', 'sfu.username as service_flag_user', 'r.hk_status_changed_at', 't.code as type',
                 'f.code as floor', 'b.code as block', 'ihp.display_name as guest', 'ih.departure_date', 'ih.adults', 'ih.children']);
 
         $arrivals = DB::table('pms_reservations as a')->join('pms_profiles as p', 'p.id', '=', 'a.profile_id')
@@ -67,6 +69,8 @@ class HousekeepingController extends Controller
             'arrivals' => $rooms->whereNotNull('arrival')->count(),
             'departures' => $rooms->where('departing', true)->count(),
             'out_of_order' => $rooms->where('service_status', '!=', 'in_service')->count(),
+            'make_up_room' => $rooms->where('service_flag', 'mur')->count(),
+            'do_not_disturb' => $rooms->where('service_flag', 'dnd')->count(),
         ];
         $rooms = $rooms->filter(fn ($r) => match ($filter) {
             'vd' => $r->fo_status === 'vacant' && in_array($r->hk_status, ['dirty', 'pickup'], true),
@@ -74,7 +78,7 @@ class HousekeepingController extends Controller
             'od' => $r->fo_status === 'occupied' && in_array($r->hk_status, ['dirty', 'pickup'], true),
             'oc' => $r->fo_status === 'occupied' && in_array($r->hk_status, ['clean', 'inspected'], true),
             'ins' => $r->hk_status === 'inspected', 'arr' => (bool) $r->arrival, 'dep' => $r->departing,
-            'ooo' => $r->service_status !== 'in_service' || $r->outage, default => true,
+            'ooo' => $r->service_status !== 'in_service' || $r->outage, 'mur' => $r->service_flag === 'mur', 'dnd' => $r->service_flag === 'dnd', default => true,
         })->values();
 
         return view('housekeeping.index', [
@@ -94,7 +98,7 @@ class HousekeepingController extends Controller
     public function mobile(Request $request): View
     {
         $tab = (string) $request->query('f', 'kirli');   // sekme, istek değiştirilmeden önce okunur
-        $data = $this->index($request->merge(['f' => in_array($tab, ['vd', 'od', 'dep', 'arr', 'ins'], true) ? $tab : null]))->getData();
+        $data = $this->index($request->merge(['f' => in_array($tab, ['vd', 'od', 'dep', 'arr', 'ins', 'mur'], true) ? $tab : null]))->getData();
         $dirty = $tab === 'kirli';
         if ($dirty) {
             $data['rooms'] = $data['rooms']->filter(fn ($r) => in_array($r->hk_status, ['dirty', 'pickup'], true))->values();
@@ -116,9 +120,14 @@ class HousekeepingController extends Controller
         $property = app(Property::class);
         $data = $request->validate(['rooms' => ['required', 'array', 'min:1'], 'rooms.*' => ['integer'], 'code' => ['required', 'string', 'max:10']],
             ['rooms.required' => __('pms.hkscreen.select_rooms')]);
+        // DND kodu oda servis işaretine yazılır: ayrı yetki (housekeeping.service_flags); "kaldır" servis işaretini de yetkiliyse kaldırır
+        $canFlags = Gate::allows('permission', 'housekeeping.service_flags');
+        if (strtoupper($data['code']) === 'DND' && ! $canFlags) {
+            return back()->with('error', __('pms.hk2.no_flag_permission'));
+        }
         try {
             $count = $data['code'] === 'CLEAR'
-                ? $this->hk->clearFlag($property->id, $data['rooms'], $request->user()->id)
+                ? $this->hk->clearFlag($property->id, $data['rooms'], $request->user()->id, $canFlags)
                 : $this->hk->setStatus($property->id, $data['rooms'], $data['code'], $request->user()->id);
         } catch (HousekeepingException $e) {
             return back()->with('error', $e->getMessage());

@@ -22,13 +22,13 @@ class Audit
      * @param  array<string, mixed>|null  $old
      * @param  array<string, mixed>|null  $new
      */
-    public static function record(string $type, int $id, string $action, ?array $old = null, ?array $new = null, ?string $note = null, ?int $propertyId = null): void
+    public static function record(string $type, int $id, string $action, ?array $old = null, ?array $new = null, ?string $note = null, ?int $propertyId = null, ?string $source = null): void
     {
         try {
             $property = $propertyId ?? (app()->bound(Property::class) ? app(Property::class)->id : null);
             $request = app()->runningInConsole() ? null : request();
             DB::table('pms_audit_logs')->insert([
-                'property_id' => $property, 'user_id' => auth()->id(), 'auditable_type' => $type, 'auditable_id' => $id, 'action' => $action, 'source' => SyncContext::source(),
+                'property_id' => $property, 'user_id' => auth()->id(), 'auditable_type' => $type, 'auditable_id' => $id, 'action' => $action, 'source' => $source ?? SyncContext::source(),
                 'old_values' => $old ? json_encode($old, JSON_UNESCAPED_UNICODE) : null, 'new_values' => $new ? json_encode($new, JSON_UNESCAPED_UNICODE) : null,
                 'note' => $note ? mb_substr($note, 0, 500) : null,
                 'business_date' => $property ? DB::table('pms_properties')->where('id', $property)->value('current_business_date') : null,

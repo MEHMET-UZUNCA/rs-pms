@@ -5,7 +5,7 @@
     $hk = ['clean' => 'bg-ok/15 text-ok', 'dirty' => 'bg-danger/10 text-danger', 'inspected' => 'bg-brand-100 text-brand-700', 'pickup' => 'bg-amber-100 text-amber-800'];
     $q = fn (array $over) => route('front-office.room-rack', array_filter(array_merge(['bas' => $start->format('d.m.Y'), 'gun' => $span, 'tip' => $typeId ?: null, 'kat' => $floorId ?: null, 'grup' => $grouped ? 1 : null], $over)));
     $canPost = Gate::allows('permission', 'cashiering.post');
-    $cols = 'grid-template-columns: 7.5rem repeat('.$span.', minmax('.($span > 14 ? '2.2rem' : '4.5rem').', 1fr))';
+    $cols = 'grid-template-columns: 9rem repeat('.$span.', minmax('.($span > 14 ? '2.2rem' : '4.5rem').', 1fr))';
     $canEdit = Gate::allows('permission', 'reservations.edit');
     $canBill = Gate::allows('permission', 'cashiering.billing');
     $canCheckIn = Gate::allows('permission', 'reservations.checkin');
@@ -53,6 +53,7 @@
                 <div class="sticky left-0 z-10 bg-panel px-2 py-1 flex items-center gap-1.5" style="grid-row: 1">
                     <b class="w-9">{{ $room->number }}</b><span class="text-muted w-8">{{ $room->type_code }}</span>
                     <span class="px-1 rounded text-[10px] {{ $hk[$room->hk_status] ?? '' }}" title="{{ __('pms.hk.fo_status.'.$room->fo_status) }} / {{ __('pms.hk.hk_status.'.$room->hk_status) }}">{{ __('pms.hk.short.'.$room->fo_status.'_'.($room->hk_status === 'dirty' ? 'dirty' : 'clean')) }}</span>
+                    @if ($room->service_flag)<span class="sf sf-{{ $room->service_flag }} !px-1 !text-[10px]" data-service-flag="{{ $room->service_flag }}" title="{{ __('pms.hk2.flags.'.$room->service_flag) }}">{{ strtoupper($room->service_flag) }}</span>@endif
                 </div>
                 @foreach ($days as $i => $d)
                     <div class="border-l border-line/50 min-h-7 {{ $canEdit ? 'cursor-cell' : '' }}" style="grid-row: 1; grid-column: {{ $i + 2 }}" data-cell="{{ $i }}"></div>
@@ -118,6 +119,8 @@
         @foreach (['in_house', 'confirmed', 'tentative', 'ooo', 'oos'] as $k)
             <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded {{ $colors[$k] }}"></span>{{ __('pms.rack.legend.'.$k) }}</span>
         @endforeach
+        <span class="flex items-center gap-1"><span class="sf sf-mur">MUR</span>{{ __('pms.hk2.flags.mur') }}</span>
+        <span class="flex items-center gap-1"><span class="sf sf-dnd">DND</span>{{ __('pms.hk2.flags.dnd') }}</span>
         <span class="ml-auto text-muted">{{ $canEdit ? __('pms.rack.drag_hint').' · ' : '' }}Alt+← / Alt+→ · Ctrl+L</span>
         <a href="{{ route('reservations.navigator') }}" class="btn" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a>
     </div>

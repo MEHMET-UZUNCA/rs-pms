@@ -74,6 +74,11 @@
     .flash-ok { @apply border-ok/30 bg-ok/10 text-ok; }
     .flash-error { @apply border-danger/30 bg-danger/10 text-danger; }
     .kbd { @apply inline-block px-1 rounded border border-line bg-surface text-[11px] leading-4 text-muted font-mono font-normal; }
+    /* Oda servis işareti (Suite8 MUR / DND): kat durumundan ayrı renk; bütün ekranlarda aynı */
+    .sf { @apply inline-flex items-center gap-1 px-1.5 rounded text-[11px] font-semibold leading-4 whitespace-nowrap; }
+    .sf::before { content: ''; @apply inline-block w-1.5 h-1.5 rounded-full bg-current; }
+    .sf-mur { background: #ffedd5; color: #9a3412; }
+    .sf-dnd { background: #f3e8ff; color: #6b21a8; }
 }
 
 /* Pencere başlığındaki ikinci bilgi (eskiden koyu zemin için text-brand-100): beyaz başlıkta gri. Katmansız: utility'lerin önüne geçer. */
