@@ -109,3 +109,20 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   rezervasyon yeniden fiyatlandığında (tarih, oda tipi, fiyat kodu değişikliği) kullanılır.
 - Fiyat satırında kullanılan gün tipi silinmez. Kullanılmayan gün tipi takvim günleriyle birlikte silinir.
 - Denetim kaydı (`property` üzerinde): `day_type_calendar` (aralık, hafta günleri, gün tipi, gün sayısı) ve `day_type_deleted`.
+
+## Fiyat sınırı / guardrail (SORU-19 / 3d)
+
+- Ayarlar → Fiyat yönetimi → Fiyat Sınırları (`/settings/rate-guardrails`, yetki `setup.rate_guardrails`: SUP, IT1, FOM, SLM).
+  Kamra `rate_guardrail` karşılığıdır. Satır: fiyat kodu (boş = otel para birimindeki bütün fiyat kodları), oda tipi (boş = hepsi),
+  alt sınır, üst sınır (en az biri; üst ≥ alt), hafta günleri, etkin. Ekle / değiştir / sil denetim kaydına yazılır (`rate_guardrail`).
+- Yalnız elle fiyat denetlenir:
+  - Rezervasyon kartında "elle fiyat" girildiğinde (yeni ve değişiklik); yazılmamış bütün gecelerin tutarı.
+  - Gece bazlı fiyat değişikliğinde değişen geceler (SORU-19 / 7).
+  - Fiyat kodundan hesaplanan fiyat, içe aktarma, senkron ve web API denetlenmez.
+- Satır seçimi (`RateGuardrailService::rule`): o tarihin hafta gününü tutan etkin satırlardan en belirgini. Sıra: fiyat kodu + oda tipi >
+  fiyat kodu > oda tipi > genel; eşitlikte son eklenen. Fiyat kodlu satırın tutarları o fiyat kodunun para birimindedir. Genel satır
+  yabancı para birimli fiyat koduna uygulanmaz.
+- Sınır dışı gece varsa kayıt reddedilir ve işlem geri alınır. İleti ilk sınır dışı geceyi ve sınır dışı gece sayısını söyler.
+- Amir onayı: `reservations.guardrail_override` yetkisi (SUP, IT1, FOM) olan kullanıcıya formda "Amir onayı" kutusu ve neden alanı çıkar.
+  Neden zorunludur. Yetkisizin işareti yok sayılır. Onay rezervasyon denetim kaydına yazılır: `rate_guardrail_override` (sınır dışı
+  geceler, tutar, alt / üst sınır, satır; not = neden).

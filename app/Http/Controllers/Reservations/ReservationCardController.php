@@ -8,6 +8,8 @@ use App\Domain\Inventory\Models\Room;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Rates\Services\RateGuardrailService;
+use App\Domain\Reservations\Exceptions\RateGuardrailException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BookingRules;
@@ -83,12 +85,13 @@ class ReservationCardController extends Controller
                 }
                 $this->saveExtras($reservation, $data);
                 app(BookingRules::class)->assertRate($reservation->fresh(), $property->current_business_date->toImmutable());   // EKSIK-29
+                $this->guardrail($reservation, $data, $request);
 
                 return $reservation;
             });
         } catch (ReservationException $e) {
             return back()->withInput()->withErrors(['reservation' => $e->getMessage()])->with('overbooking', str_starts_with($e->getMessage(), self::OVERBOOK_MARK))
-                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK));
+                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK))->with('guardrail', $e instanceof RateGuardrailException ? 'card' : null);
         }
 
         return redirect()->route('reservations.edit', $reservation)
@@ -115,6 +118,7 @@ class ReservationCardController extends Controller
                 ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount']] : [])), $request->user()->id);
                 $this->saveExtras($reservation->fresh(), $data);
                 $after = $reservation->fresh();
+                $this->guardrail($after, $data, $request);
                 // Kapasite ReservationService'te (HATA-26). Fiyat kodu kuralları yalnız fiyat kodu, tarih ya da firma / acenta değiştiyse (EKSIK-29; anlaşmalı fiyat)
                 if ($before !== $key($after)) {
                     app(BookingRules::class)->assertRate($after, app(Property::class)->current_business_date->toImmutable());
@@ -122,13 +126,27 @@ class ReservationCardController extends Controller
             });
         } catch (ReservationException $e) {
             return back()->withInput()->withErrors(['reservation' => $e->getMessage()])->with('overbooking', str_starts_with($e->getMessage(), self::OVERBOOK_MARK))
-                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK));
+                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK))->with('guardrail', $e instanceof RateGuardrailException ? 'card' : null);
         }
 
         $fixed = $service->lastFixedExtension;
 
         return redirect()->route('reservations.edit', $reservation)->with('status', __('pms.card.saved', ['no' => $reservation->confirmation_number])
             .($fixed ? ' '.__('pms.card.fixed_extended', ['nights' => $fixed['nights'], 'total' => number_format($fixed['total'], 2, ',', '.')]) : ''));
+    }
+
+    /** SORU-19/3d: elle fiyat girildiyse gecelerin tutarı fiyat sınırına göre denetlenir (sınır dışı → amir onayı ve neden). */
+    private function guardrail(Reservation $reservation, array $data, Request $request): void
+    {
+        if (($data['manual_amount'] ?? null) === null) {
+            return;
+        }
+        $nights = $reservation->nightRows()->where('status', 'expected')->get()->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
+        $guard = app(RateGuardrailService::class);
+        if ($guard->violations((int) $reservation->property_id, $reservation->room_type_id, $reservation->rate_code_id, $nights) !== []) {
+            $guard->assert((int) $reservation->property_id, $reservation->room_type_id, $reservation->rate_code_id, $nights,
+                (int) $reservation->id, RateGuardrailService::overrideReason($request), $request->user()->id);
+        }
     }
 
     /** Profil arama (misafir, şirket, acente) — kartın misafir kutusu için; en çok 15 sonuç. */

@@ -601,6 +601,12 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::delete('/{id}', [\App\Http\Controllers\Setup\DayTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
         Route::post('/calendar', [\App\Http\Controllers\Setup\DayTypeController::class, 'calendar'])->name('calendar');
     });
+    Route::middleware('permission:setup.rate_guardrails')->prefix('settings/rate-guardrails')->name('setup.rate-guardrails.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
 });
 
 // Eski Türkçe adresler (yer imleri, basılı bağlantılar, e-postalar): yeni İngilizce adrese 301. Tablo: config/legacy_paths.php

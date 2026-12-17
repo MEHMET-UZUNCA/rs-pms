@@ -36,6 +36,7 @@ return [
         'policies' => 'Cancellation & Deposit Policies',
         'credit_limits' => 'Credit Limit Exceeded',
         'day_types' => 'Day Types',
+        'rate_guardrails' => 'Rate Guardrails',
         'coming_soon' => 'Not available yet',
     ],
 
@@ -275,6 +276,8 @@ return [
             'setup_policies' => 'Cancellation and deposit policies',
             'reservations_cancel_penalty' => 'Change / waive cancellation penalty',
             'cashiering_credit_override' => 'Approve postings over the credit limit',
+            'setup_rate_guardrails' => 'Rate guardrails (floor / ceiling for manual rates)',
+            'reservations_guardrail_override' => 'Approve manual rates outside the guardrail',
         ],
     ],
 
@@ -1117,5 +1120,17 @@ Müller, Anna
         'calendar_set' => 'Day type set on :count day(s).', 'calendar_cleared' => 'Day type cleared on :count day(s).',
         'err_range' => 'The date range can be at most :days days.',
         'in_use' => 'Day type :code is used by rate detail rows; it cannot be deleted.',
+    ],
+    'guardrail' => [
+        'title' => 'Rate Guardrails', 'subtitle' => 'Floor and ceiling for manually entered room rates',
+        'rate_code' => 'Rate code', 'room_type' => 'Room type', 'floor' => 'Floor', 'ceiling' => 'Ceiling', 'active' => 'Active',
+        'all_rates' => '— all rate codes in :currency —', 'all_types' => '— all room types —',
+        'hint' => 'Checked only for manual rates (manual rate on the reservation card, per-night price change); rates calculated from the rate code, imports and sync are not checked. The most specific active row wins: rate code + room type, rate code, room type, general. Amounts of a row with a rate code are in that rate code\'s currency; a general row applies only to rate codes in the hotel currency.',
+        'saved' => 'Rate guardrail saved.', 'deleted' => 'Rate guardrail deleted.', 'confirm_delete' => 'Delete this rate guardrail?',
+        'err_no_limit' => 'Enter a floor or a ceiling.',
+        'violated' => 'Rate outside the guardrail on :date: :amount (floor :floor, ceiling :ceiling); :count night(s) outside the limits.',
+        'override' => 'Supervisor approval: save the rate outside the guardrail', 'reason' => 'Reason',
+        'err_reason' => 'Enter a reason to save a rate outside the guardrail.',
+        'need_supervisor' => 'A supervisor with the "Approve manual rates outside the guardrail" permission must approve this rate.',
     ],
 ];

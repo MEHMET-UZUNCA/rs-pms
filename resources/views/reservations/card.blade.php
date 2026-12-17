@@ -112,6 +112,7 @@
                     <p class="text-[12px] text-brand-700 font-semibold hidden" data-negotiated-hint aria-live="polite"></p></div>
                 <div class="col-span-2"><label class="field-label" for="manual_amount">{{ __('pms.card.manual_amount') }}</label>
                     <input id="manual_amount" name="manual_amount" value="{{ old('manual_amount') }}" inputmode="decimal" class="input" placeholder="{{ __('pms.card.manual_hint') }}"></div>
+                @include('reservations._guardrail-override', ['where' => 'card'])
             </fieldset>
 
             <fieldset class="border border-line rounded px-3 pb-3 grid grid-cols-2 gap-2 lg:col-span-2" @disabled($locked)>
@@ -238,6 +239,7 @@
                         <button form="night-price-form" class="btn btn-primary">{{ __('pms.nprice.save') }}</button>
                         <span class="text-[12px] text-muted">{{ __('pms.nprice.hint') }}</span>
                     </div>
+                    @include('reservations._guardrail-override', ['where' => 'nights', 'form' => 'night-price-form'])
                 @endif
             @endif
         </section>

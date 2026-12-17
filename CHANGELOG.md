@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Fiyat sınırı / guardrail (SORU-19 / 3d, Geliştirici 1):**
+  - Ayarlar → Fiyat Sınırları (`/settings/rate-guardrails`, yetki `setup.rate_guardrails`): fiyat kodu ve / veya oda tipi için elle
+    fiyatın alt / üst sınırı, hafta günleri, etkin. En belirgin satır geçerlidir.
+  - Rezervasyon kartında elle fiyat ve gece bazlı fiyat değişikliği sınır dışındaysa reddedilir. `reservations.guardrail_override`
+    yetkisi (SUP, IT1, FOM) olan amir nedenle onaylar; denetim kaydı `rate_guardrail_override` (docs/22). (M.U)
 - **Gün tipleri ve takvimi (SORU-19 / 3a, Geliştirici 1):**
   - Ayarlar → Gün Tipleri (`/settings/day-types`): gün tipi tanımı (kod, ad, renk) ve yıllık takvim. Tarih aralığının seçili hafta
     günlerine gün tipi verilir ya da temizlenir; denetim kaydı `day_type_calendar`.

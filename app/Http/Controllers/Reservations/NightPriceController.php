@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Rates\Services\RateGuardrailService;
+use App\Domain\Reservations\Exceptions\RateGuardrailException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\NightPriceService;
@@ -25,9 +27,10 @@ class NightPriceController extends Controller
         ], [], ['reason_code_id' => __('pms.nprice.reason'), 'prices.*' => __('pms.card.amount')]);
         $valid = array_filter($data['prices'], fn ($k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $k) === 1, ARRAY_FILTER_USE_KEY);
         try {
-            $count = $prices->change($reservation, array_map('floatval', $valid), (int) $data['reason_code_id'], $request->user()->id);
+            $count = $prices->change($reservation, array_map('floatval', $valid), (int) $data['reason_code_id'], $request->user()->id,
+                RateGuardrailService::overrideReason($request));
         } catch (ReservationException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage())->with('guardrail', $e instanceof RateGuardrailException ? 'nights' : null);
         }
 
         return back()->with('status', __('pms.nprice.saved', ['count' => $count]));

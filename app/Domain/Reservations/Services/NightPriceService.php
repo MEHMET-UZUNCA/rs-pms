@@ -4,6 +4,7 @@ namespace App\Domain\Reservations\Services;
 
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Services\RateGuardrailService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
@@ -24,13 +25,13 @@ class NightPriceService
      * @param  array<string, float>  $prices  tarih (Y-m-d) => yeni brüt tutar
      * @return int değişen gece sayısı
      */
-    public function change(Reservation $reservation, array $prices, int $reasonCodeId, ?int $userId = null): int
+    public function change(Reservation $reservation, array $prices, int $reasonCodeId, ?int $userId = null, ?string $guardrailReason = null): int
     {
         if (! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'waitlist', 'in_house'], true)) {
             throw new ReservationException(__('pms.err.closed_reservation', ['status' => __('pms.res.statuses.'.$reservation->status)]));
         }
 
-        return DB::transaction(function () use ($reservation, $prices, $reasonCodeId, $userId) {
+        return DB::transaction(function () use ($reservation, $prices, $reasonCodeId, $userId, $guardrailReason) {
             $nights = $reservation->nightRows()->lockForUpdate()->get()->keyBy(fn ($n) => $n->stay_date->toDateString());
             $rateCode = RateCode::query()->with('roomTransactionCode')->findOrFail($reservation->rate_code_id);
             $changes = [];
@@ -60,6 +61,9 @@ class NightPriceService
             if ($changes === []) {
                 return 0;
             }
+            // SORU-19/3d: fiyat sınırı (sınır dışı gece amir onayı olmadan reddedilir; işlem geri alınır)
+            app(RateGuardrailService::class)->assert((int) $reservation->property_id, $reservation->room_type_id, $reservation->rate_code_id,
+                array_map(fn ($c) => $c['new'], $changes), (int) $reservation->id, $guardrailReason, $userId);
             $active = $reservation->nightRows()->where('status', '<>', 'cancelled');
             $reservation->update(['total_room_amount' => (float) (clone $active)->sum('amount'), 'is_rate_overridden' => true, 'updated_by' => $userId]);
             ksort($changes);

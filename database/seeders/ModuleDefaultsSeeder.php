@@ -40,6 +40,9 @@ class ModuleDefaultsSeeder extends Seeder
         // Gece bazlı fiyat değişikliği nedenleri (Suite8 Rate Change Reasons); yetki reservations.rate_override
         $this->codes('rate_override', [['NEG', 'Pazarlık / Negotiated'], ['UPG', 'Ücretsiz upgrade / Free upgrade'], ['COMP', 'Şikâyet telafisi / Complaint'],
             ['MGR', 'Müdür kararı / Manager decision'], ['OTH', 'Diğer / Other']]);
+        // Fiyat sınırı (3d): tanım fiyat kodu yetkisi olanlar gibi; sınır dışı elle fiyatı onaylama amirler
+        $this->permission('setup.rate_guardrails', 'Fiyat sınırları (elle fiyat alt / üst sınırı)', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
+        $this->permission('reservations.guardrail_override', 'Fiyat sınırı dışındaki elle fiyatı onaylama', 'reservations', ['SUP', 'IT1', 'FOM']);
     }
 
     /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */

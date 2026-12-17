@@ -36,6 +36,7 @@ return [
         'policies' => 'İptal ve Depozito Politikaları',
         'credit_limits' => 'Kredi Limiti Aşımları',
         'day_types' => 'Gün Tipleri',
+        'rate_guardrails' => 'Fiyat Sınırları',
         'coming_soon' => 'Sırası gelince açılacak',
     ],
 
@@ -275,6 +276,8 @@ return [
             'setup_policies' => 'İptal ve depozito politikaları',
             'reservations_cancel_penalty' => 'İptal cezasını değiştirme / sıfırlama',
             'cashiering_credit_override' => 'Kredi limiti aşımını onaylama',
+            'setup_rate_guardrails' => 'Fiyat sınırları (elle fiyat alt / üst sınırı)',
+            'reservations_guardrail_override' => 'Fiyat sınırı dışındaki elle fiyatı onaylama',
         ],
     ],
 
@@ -1117,5 +1120,17 @@ Kaya, Ayşe
         'calendar_set' => ':count güne gün tipi verildi.', 'calendar_cleared' => ':count günün gün tipi temizlendi.',
         'err_range' => 'Tarih aralığı en çok :days gün olabilir.',
         'in_use' => ':code gün tipi fiyat detay satırlarında kullanılıyor; silinemez.',
+    ],
+    'guardrail' => [
+        'title' => 'Fiyat Sınırları', 'subtitle' => 'Elle girilen oda fiyatı için alt ve üst sınır',
+        'rate_code' => 'Fiyat kodu', 'room_type' => 'Oda tipi', 'floor' => 'Alt sınır', 'ceiling' => 'Üst sınır', 'active' => 'Etkin',
+        'all_rates' => '— :currency ile bütün fiyat kodları —', 'all_types' => '— bütün oda tipleri —',
+        'hint' => 'Yalnız elle fiyatta denetlenir (rezervasyon kartında elle fiyat, gece bazlı fiyat değişikliği); fiyat kodundan hesaplanan fiyat, içe aktarma ve senkron denetlenmez. Etkin satırlardan en belirgini geçerlidir: fiyat kodu + oda tipi, fiyat kodu, oda tipi, genel. Fiyat kodlu satırın tutarları o fiyat kodunun para birimindedir; genel satır yalnız otel para birimindeki fiyat kodlarına uygulanır.',
+        'saved' => 'Fiyat sınırı kaydedildi.', 'deleted' => 'Fiyat sınırı silindi.', 'confirm_delete' => 'Bu fiyat sınırı silinsin mi?',
+        'err_no_limit' => 'Alt ya da üst sınır girin.',
+        'violated' => ':date gecesinin fiyatı sınır dışında: :amount (alt sınır :floor, üst sınır :ceiling); sınır dışı gece sayısı :count.',
+        'override' => 'Amir onayı: sınır dışındaki fiyatla kaydet', 'reason' => 'Neden',
+        'err_reason' => 'Sınır dışındaki fiyatı kaydetmek için neden yazın.',
+        'need_supervisor' => 'Bu fiyatı "Fiyat sınırı dışındaki elle fiyatı onaylama" yetkisi olan bir amir onaylamalı.',
     ],
 ];

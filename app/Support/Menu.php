@@ -69,6 +69,7 @@ class Menu
                 ['rate_codes', $can('setup.rates') ? route('setup.rates.index') : null],
                 ['rate_restrictions', $can('setup.rate_restrictions') ? route('setup.rate-restrictions.index') : null],
                 ['day_types', $can('setup.rates') ? route('setup.day-types.index') : null],
+                ['rate_guardrails', $can('setup.rate_guardrails') ? route('setup.rate-guardrails.index') : null],
                 ['policies', $can('setup.policies') ? route('setup.policies.index') : null],
                 ['reservation_options', $can('setup.options') ? route('setup.options.reservation') : null],
                 ['items', $can('setup.options') ? route('setup.items.index') : null],
