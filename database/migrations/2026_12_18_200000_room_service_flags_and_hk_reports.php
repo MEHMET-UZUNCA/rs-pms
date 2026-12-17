@@ -28,7 +28,7 @@ return new class extends Migration
             $table->date('hk_reported_date')->nullable()->after('hk_reported_persons');       // iş günü (başka günün bildirimi sayılmaz)
             $table->timestamp('hk_reported_at')->nullable()->after('hk_reported_date');
             $table->unsignedBigInteger('hk_reported_by')->nullable()->after('hk_reported_at');
-            $table->index(['property_id', 'service_flag']);
+            $table->index(['service_flag', 'property_id'], 'pms_rooms_service_flag');   // property_id ile başlamaz: MySQL yabancı anahtar dizinini yutmasın
         });
 
         Schema::create('pms_room_service_flag_logs', function (Blueprint $table) {
@@ -49,7 +49,7 @@ return new class extends Migration
         });
 
         Schema::table('pms_room_discrepancies', function (Blueprint $table) {
-            $table->index(['property_id', 'business_date', 'room_id'], 'pms_room_discrepancies_day');
+            $table->index(['business_date', 'property_id', 'room_id'], 'pms_room_discrepancies_day');
         });
 
         Schema::table('pms_api_clients', function (Blueprint $table) {
@@ -67,7 +67,7 @@ return new class extends Migration
         Schema::table('pms_room_discrepancies', fn (Blueprint $table) => $table->dropIndex('pms_room_discrepancies_day'));
         Schema::dropIfExists('pms_room_service_flag_logs');
         Schema::table('pms_rooms', function (Blueprint $table) {
-            $table->dropIndex(['property_id', 'service_flag']);
+            $table->dropIndex('pms_rooms_service_flag');
             $table->dropColumn(['service_flag', 'service_flag_at', 'service_flag_by', 'service_flag_source', 'service_flag_source_name',
                 'hk_reported_status', 'hk_reported_persons', 'hk_reported_date', 'hk_reported_at', 'hk_reported_by']);
         });

@@ -994,7 +994,7 @@ pms_room_status_logs: id, property_id, room_id FK, field (hk_status/service_stat
 pms_room_discrepancies: id, property_id, business_date, room_id FK,
                      type (skip/sleep/person), fo_status, hk_reported_status,
                      fo_persons, hk_persons, resolved_by null, resolved_at null, note null
-                     IX(property_id, business_date, room_id)
+                     IX(business_date, property_id, room_id)
                      — Uyuşmazlık listesi canlı hesaplanır (pms_rooms.hk_reported_* ↔ içerideki rezervasyonlar); bu tablo
                        incelenen uyuşmazlığın kontrol notunu (kim, ne zaman, ne bulundu) iş günüyle saklar.
                        skip = ön büro dolu / kat boş, sleep = ön büro boş / kat dolu (Suite8 / Opera), person = kişi sayısı farklı
