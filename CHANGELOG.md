@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **Gün tipi silme (Geliştirici 1):** silinen gün tipinin takvim günleri yalnız o tesiste silinir ve sayılır (denetimdeki gün sayısı). (M.U)
 - **HATA-94 kirli odaya giriş onayı (Geliştirici 1):** "uyar" kipinde kirli (dirty / pickup) odaya giriş artık giriş yapıldıktan sonra
   uyarılmaz, önce sorulur. Onay yalnız yeni `reservations.dirty_check_in` yetkisiyle (SUP, IT1, FOM, FOS) olur, yetkisize engellenir.
   Onaylı giriş `dirty_room_check_in` denetimine yazılır. Grup toplu girişi aynı kural: kirli odalı üyeler listelenir ve onayla girilir;

@@ -64,7 +64,7 @@ class DayTypeController extends Controller
             return back()->with('error', __('pms.daytype.in_use', ['code' => $row->code]));
         }
         DB::transaction(function () use ($id, $p, $row) {
-            $days = DB::table('pms_day_type_calendar')->where('day_type_id', $id)->delete();
+            $days = DB::table('pms_day_type_calendar')->where('property_id', $p)->where('day_type_id', $id)->delete();   // sayı yalnız bu tesisin günleri
             DB::table('pms_day_types')->where('id', $id)->delete();
             Audit::record('property', $p, 'day_type_deleted', ['code' => $row->code, 'name' => $row->name, 'days' => $days], null, null, $p);
         });
