@@ -64,7 +64,10 @@
                     <label><span class="field-label">{{ __('pms.billing.amount') }}</span><input name="amount" form="pay-form" value="{{ $bal > 0 ? number_format($bal, 2, ',', '.') : '' }}" inputmode="decimal" class="input text-right" required></label>
                     <label><span class="field-label">{{ __('pms.common.date') }}</span><input name="payment_date" form="pay-form" value="{{ $bd->format('d.m.Y') }}" class="input" autocomplete="off"></label>
                     <label class="col-span-2"><span class="field-label">{{ __('pms.ar.reference') }}</span><input name="reference" form="pay-form" maxlength="100" class="input" placeholder="{{ __('pms.ar.reference_hint') }}"></label>
-                    <p class="col-span-2 text-[12px] text-muted">{{ __('pms.ar.allocation_hint') }}</p>
+                    <label><span class="field-label">{{ __('pms.arwh.amount') }}</span><input name="withholding_amount" form="pay-form" value="{{ old('withholding_amount', $suggestedWithholding ? number_format($suggestedWithholding, 2, ',', '.') : '') }}" inputmode="decimal" class="input text-right" data-withholding-amount
+                        @if ($a->withholding_rate !== null) title="{{ __('pms.arwh.suggest_hint', ['rate' => number_format((float) $a->withholding_rate, 2, ',', '.'), 'basis' => __('pms.arwh.bases.'.$a->withholding_basis)]) }}" @endif></label>
+                    <label><span class="field-label">{{ __('pms.arwh.certificate') }}</span><input name="certificate_number" form="pay-form" maxlength="60" class="input" value="{{ old('certificate_number') }}"></label>
+                    <p class="col-span-2 text-[12px] text-muted">{{ __('pms.ar.allocation_hint') }} {{ __('pms.arwh.payment_hint') }}</p>
                     <button form="pay-form" class="btn btn-primary col-span-2 justify-center">{{ __('pms.ar.post_payment') }}</button>
                 </section>
                 <form method="POST" action="{{ route('ar.charge', $a->id) }}" class="win !min-h-fit p-3 grid grid-cols-2 gap-2 content-start">
@@ -77,6 +80,32 @@
                 </form>
             </div>
         </div>
+
+        @if ($withholdings->isNotEmpty())
+        <section class="win !min-h-fit min-w-0">
+            <div class="px-3 py-2 font-semibold text-[13px] border-b border-line">{{ __('pms.arwh.title') }}</div>
+            <div class="overflow-x-auto"><table class="grid-table text-[13px] min-w-[40rem]" data-ar-withholdings>
+                <thead><tr><th>{{ __('pms.common.date') }}</th><th class="text-right">{{ __('pms.arwh.base') }}</th><th class="text-right">%</th><th class="text-right">{{ __('pms.billing.amount') }}</th>
+                    <th>{{ __('pms.res.status') }}</th><th>{{ __('pms.arwh.certificate') }}</th><th></th></tr></thead>
+                <tbody>
+                @foreach ($withholdings as $w)
+                    <tr @class(['text-muted' => $w->status === 'cancelled']) data-withholding="{{ $w->status }}">
+                        <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($w->withheld_on)->format('d.m.Y') }}</td>
+                        <td class="text-right tabular-nums">{{ $w->base_amount !== null ? $m($w->base_amount) : '' }} @if ($w->basis)<span class="text-muted">{{ __('pms.arwh.bases.'.$w->basis) }}</span>@endif</td>
+                        <td class="text-right tabular-nums">{{ rtrim(rtrim(number_format((float) $w->rate, 2, ',', '.'), '0'), ',') }}</td><td class="text-right tabular-nums">{{ $m($w->amount) }}</td>
+                        <td @class(['text-danger' => $w->status === 'pending'])>{{ __('pms.arwh.statuses.'.$w->status) }}</td>
+                        <td>{{ $w->certificate_number }}@if ($w->certificate_date) · {{ \Illuminate\Support\Carbon::parse($w->certificate_date)->format('d.m.Y') }}@endif @if ($w->received_username)<span class="text-muted">({{ $w->received_username }})</span>@endif</td>
+                        <td>@if ($w->status === 'pending')
+                            <form method="POST" action="{{ route('ar.withholding.certificate', [$a->id, $w->id]) }}" class="flex gap-1">@csrf
+                                <input name="certificate_number" maxlength="60" class="input !h-7 w-28" required placeholder="{{ __('pms.arwh.certificate') }}" aria-label="{{ __('pms.arwh.certificate') }}">
+                                <input name="certificate_date" value="{{ $bd->format('d.m.Y') }}" class="input !h-7 w-24" aria-label="{{ __('pms.arwh.certificate_date') }}">
+                                <button class="btn !h-7">{{ __('pms.arwh.receive') }}</button></form>@endif</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table></div>
+        </section>
+        @endif
 
         <section class="win !min-h-fit min-w-0">
             <div class="px-3 py-2 font-semibold text-[13px] border-b border-line">{{ __('pms.ar.payments') }}</div>

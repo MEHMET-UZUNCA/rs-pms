@@ -74,6 +74,14 @@
                 <div><label class="field-label" for="min_advance_days">{{ __('pms.rates.adv_min') }}</label><input id="min_advance_days" name="min_advance_days" value="{{ $v('min_advance_days') }}" class="input" inputmode="numeric"></div>
                 <div><label class="field-label" for="max_advance_days">{{ __('pms.rates.adv_max') }}</label><input id="max_advance_days" name="max_advance_days" value="{{ $v('max_advance_days') }}" class="input" inputmode="numeric"></div>
             </div>
+            <div class="col-span-2 grid grid-cols-2 gap-2">
+                <div><label class="field-label" for="cancellation_policy_id">{{ __('pms.pol.cancellation_policy') }}</label>
+                    <select id="cancellation_policy_id" name="cancellation_policy_id" class="input"><option value=""></option>
+                        @foreach ($cancellationPolicies as $cp)<option value="{{ $cp->id }}" @selected($sel('cancellation_policy_id', $cp->id))>{{ $cp->code }} - {{ $cp->name }}</option>@endforeach</select></div>
+                <div><label class="field-label" for="deposit_policy_id">{{ __('pms.pol.deposit_policy') }}</label>
+                    <select id="deposit_policy_id" name="deposit_policy_id" class="input"><option value=""></option>
+                        @foreach ($depositPolicies as $dp)<option value="{{ $dp->id }}" @selected($sel('deposit_policy_id', $dp->id))>{{ $dp->code }} - {{ $dp->name }}</option>@endforeach</select></div>
+            </div>
         </div>
 
         <div class="flex flex-col gap-3">
@@ -109,7 +117,7 @@
                         <tr data-id="{{ $d->id }}" data-url-edit="{{ route('setup.rates.details.edit', [$rate, $d]) }}" data-url-copy="{{ route('setup.rates.details.copy', [$rate, $d]) }}"
                             data-url-destroy="{{ route('setup.rates.details.destroy', [$rate, $d]) }}">
                             <td>{{ $d->date_from->format('d.m.Y') }}</td><td>{{ $d->date_to->format('d.m.Y') }}</td>
-                            <td>{{ $d->roomTypes->pluck('code')->implode(', ') }}</td><td>{{ $d->room_numbers }}</td><td>{{ $d->season?->code }}</td>
+                            <td>{{ $d->roomTypes->pluck('code')->implode(', ') }}</td><td>{{ $d->room_numbers }}</td><td>{{ $d->season?->code }}@if ($d->dayType) <span class="text-muted">· {{ $d->dayType->code }}</span>@endif</td>
                             @foreach (['price_default', 'price_1', 'price_2', 'price_3', 'price_4', 'child_band_1', 'child_band_2'] as $f)
                                 <td class="text-right tabular-nums">{{ $money($d->{$f}) }}</td>
                             @endforeach

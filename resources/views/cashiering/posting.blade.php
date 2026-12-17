@@ -29,6 +29,7 @@
                 @endfor
                 </tbody>
             </table>
+            <div class="mt-2">@include('cashiering._credit-override')</div>
             <div class="flex items-center gap-2 mt-2">
                 <span class="text-[12.5px] text-muted">{{ __('pms.qpost.hint') }}</span>
                 <button class="btn btn-primary ml-auto" data-hotkey="f10">{{ __('pms.qpost.post') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>

@@ -42,7 +42,17 @@ class PostingService
             throw new PostingException(__('pms.fa.err_no_post', ['number' => $folio->folio_number]));
         }
 
-        return $this->write($folio, $code, round($amount * $quantity, 2), $quantity, $description, array_merge(['kind' => 'charge'], $attributes));
+        $noRebate = ! empty($attributes['no_rebate']);
+        unset($attributes['no_rebate']);
+
+        return DB::transaction(function () use ($folio, $code, $amount, $quantity, $description, $attributes, $noRebate) {
+            $posting = $this->write($folio, $code, round($amount * $quantity, 2), $quantity, $description, array_merge(['kind' => 'charge'], $attributes));
+            if (! $noRebate && $posting->wasRecentlyCreated && $posting->kind === 'charge' && (float) $posting->amount > 0) {
+                app(RebateService::class)->apply($posting, $attributes['posted_by'] ?? null);   // Suite8 Rebate: bağlı indirim kodu kendi kaydını yazar
+            }
+
+            return $posting;
+        });
     }
 
     /**
@@ -129,6 +139,11 @@ class PostingService
             $original->update(['reversed_by_id' => $reversal->id]);
             // HATA-55: güvence depozitosu kesintisinin gelir / mahsup çifti birlikte çevrilir, kesinti geri alınır
             app(ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
+            app(VoucherService::class)->onPostingReversed((int) $original->id, $userId);   // çekle alınan ödeme çevrilince çek yeniden etkin
+            app(RebateService::class)->onPostingReversed($original, $userId);   // harcama çevrilince indirimi de çevrilir
+            if ($original->kind === 'deposit' && $original->folio->reservation_id) {   // HATA-87: depozito ödemesi çevrilince istekler yeniden hesaplanır
+                app(\App\Domain\Reservations\Services\DepositService::class)->recompute(\App\Domain\Reservations\Models\Reservation::query()->findOrFail($original->folio->reservation_id));
+            }
 
             return $reversal;
         });

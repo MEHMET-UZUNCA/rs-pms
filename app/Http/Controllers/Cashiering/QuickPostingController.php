@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Cashiering;
 
+use App\Domain\Cashiering\Exceptions\CreditLimitException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\CashierService;
+use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
@@ -86,11 +88,15 @@ class QuickPostingController extends Controller
                 ->with('error', __('pms.qpost.has_errors', ['lines' => implode(', ', array_keys($errors))]));
         }
 
+        $override = CreditLimitService::overrideReason($request);
         try {
-            $total = DB::transaction(function () use ($resolved, $request, $p) {
+            $total = DB::transaction(function () use ($resolved, $request, $p, $override) {
                 $shift = $this->cashiers->shiftFor($p->id, $request->user())->id;
                 $sum = 0.0;
                 foreach ($resolved as [$folio, $code, $amount, $qty, $description, $reference]) {
+                    // Kredi limiti (SORU-19 / 2): önceki satırlar bakiyeye yazıldığı için aynı hesaba giden satırlar birlikte sayılır
+                    app(CreditLimitService::class)->assertWithinLimit($this->postings->routedFolio($folio, $code) ?? $folio, round($amount * $qty, 2),
+                        $override, $request->user()->id);
                     $sum += (float) $this->postings->charge($folio, $code, $amount, $qty, $description,
                         ['posted_by' => $request->user()->id, 'source' => 'quick_post', 'cashier_shift_id' => $shift, 'reference' => $reference])->amount;
                 }
@@ -98,7 +104,7 @@ class QuickPostingController extends Controller
                 return $sum;
             });
         } catch (PostingException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage())->with('credit_limit', $e instanceof CreditLimitException);
         }
 
         return redirect()->route('cashiering.posting')->with('status', __('pms.qpost.done', ['count' => count($resolved), 'total' => number_format($total, 2, ',', '.')]));

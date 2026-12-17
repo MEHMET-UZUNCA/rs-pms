@@ -35,7 +35,10 @@ class Audit
                 'ip' => $request?->ip(), 'user_agent' => $request ? mb_substr((string) $request->userAgent(), 0, 255) : null, 'created_at' => now(),
             ]);
         } catch (Throwable $e) {
-            report($e);
+            report($e);   // canlıda işlem düşmez
+            if (app()->runningUnitTests()) {
+                throw $e;   // testte gizli kalmasın (ör. MariaDB'de action VARCHAR(30) taşması)
+            }
         }
     }
 

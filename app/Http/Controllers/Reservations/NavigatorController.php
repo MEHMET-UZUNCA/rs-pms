@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers\Reservations;
 
+use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Support\Like;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\AmountInput;
+use App\Support\Audit\Audit;
 use App\Support\BusinessDateInput;
 use App\Support\UserPreferences;
 use Carbon\CarbonImmutable;
@@ -220,14 +224,62 @@ class NavigatorController extends Controller
     }
 
     /** Rezervasyon iptali (Fidelio Cancel): neden zorunlu; iptal numarası verilir, oda ve geceler boşalır, durum geçmişine yazılır. */
-    public function cancel(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
+    /**
+     * İptal penceresine gelen ceza bölümü (SORU-19/1): politikadan hesaplanan ceza, "folyoya yaz" (varsayılan işaretli); yetkisi olan
+     * tutarı değiştirebilir ya da sıfırlayabilir (neden zorunlu).
+     */
+    public function penalty(Reservation $reservation, CancellationPenaltyService $penalties): View
     {
         $this->authorizeProperty($reservation->property_id);
+
+        return view('reservations._cancel-penalty', [
+            'penalty' => $penalties->penalty($reservation), 'canOverride' => Gate::allows('permission', 'reservations.cancel_penalty'),
+            'currency' => Property::query()->findOrFail($reservation->property_id)->base_currency,
+        ]);
+    }
+
+    public function cancel(Request $request, Reservation $reservation, ReservationService $service, CancellationPenaltyService $penalties): RedirectResponse
+    {
+        $this->authorizeProperty($reservation->property_id);
+        $request->merge(['penalty_amount' => AmountInput::normalize(trim((string) $request->input('penalty_amount')))]);
         $data = $request->validate(['reason_code_id' => ['required', 'integer', Rule::exists('pms_reason_codes', 'id')
-            ->where('property_id', $reservation->property_id)->where('category', 'cancellation')]], [], ['reason_code_id' => __('pms.res.cancel_reason')]);
+            ->where('property_id', $reservation->property_id)->where('category', 'cancellation')],
+            'penalty_amount' => ['nullable', 'numeric', 'gte:0', 'max:9999999'], 'penalty_reason' => ['nullable', 'string', 'max:200'],
+        ], [], ['reason_code_id' => __('pms.res.cancel_reason'), 'penalty_amount' => __('pms.pol.penalty_amount'), 'penalty_reason' => __('pms.pol.penalty_reason')]);
+        // Ceza iptal anında sunucuda yeniden hesaplanır; istemciden gelen tutara güvenilmez. Yetkisiz kullanıcıda "folyoya yaz" kilitlidir:
+        // gelen tutar ve kutu yok sayılır, hesaplanan ceza yazılır. Yetkili kullanıcı tutarı değiştirir ya da kutuyu kaldırır (ikisinde de neden
+        // zorunlu). Ceza bölümü pencerede yüklenmediyse (penalty_shown yok) hesaplanan ceza yazılır.
+        $computed = $penalties->penalty($reservation);
+        $computedAmount = round((float) ($computed['amount'] ?? 0), 2);
+        $shown = $request->boolean('penalty_shown');
+        $override = $shown && Gate::allows('permission', 'reservations.cancel_penalty');
+        $reason = trim((string) ($data['penalty_reason'] ?? ''));
+        $amount = $computedAmount;
+        $post = $computedAmount > 0;
+        $skipped = false;
+        if ($override) {
+            if (($data['penalty_amount'] ?? '') !== '' && ($computedAmount <= 0 || $request->boolean('post_penalty'))) {
+                $amount = round((float) $data['penalty_amount'], 2);
+            }
+            $post = ($computedAmount > 0 ? $request->boolean('post_penalty') : true) && $amount > 0;   // kutu işaretli ama tutar 0 = sıfırlama
+            $skipped = $computedAmount > 0 && ! $post;
+            if (($skipped || ($post && $amount !== $computedAmount)) && $reason === '') {
+                return back()->withErrors(['penalty_reason' => __('pms.pol.err_reason')])->withInput()->with('selected', $reservation->id);
+            }
+        }
         try {
-            $reservation = $service->cancel($reservation, (int) $data['reason_code_id'], $request->user()->id);
-        } catch (ReservationException $e) {
+            $reservation = DB::transaction(function () use ($service, $penalties, $reservation, $data, $request, $post, $amount, $computed, $computedAmount, $reason, $skipped) {
+                $cancelled = $service->cancel($reservation, (int) $data['reason_code_id'], $request->user()->id);
+                if ($post) {
+                    $penalties->post($cancelled, 'cancellation', $amount, $computed ? $computedAmount : null, $request->user()->id, $reason ?: null);
+                } elseif ($skipped) {   // yetkili kullanıcı "folyoya yaz"ı kaldırdı = cezayı sıfırladı: neden ve kullanıcı denetim kaydında
+                    Audit::record('reservation', $cancelled->id, 'cancellation_penalty_skipped', ['computed' => $computedAmount],
+                        ['amount' => 0, 'user' => $request->user()->username], $reason, $cancelled->property_id);
+                }
+
+                return $cancelled;
+            });
+        } catch (ReservationException|PostingException $e) {
             return back()->with('error', $e->getMessage())->with('selected', $reservation->id);
         }
 

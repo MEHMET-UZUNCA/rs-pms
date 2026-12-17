@@ -7,6 +7,89 @@
   tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan
   hataları `{"error": "validation", "message", "errors"}`; MUR / DND ucu da `validation` döner (önceden `invalid`); docs/11 §11.4.
   (g) Uyuşmazlık kontrol notu üstüne yazılmaz: her not değişiklik kaydına düşer, ekranda son not ve "Geçmiş (n)". (M.U)
+- **Hediye çeki numarası tür başına (Geliştirici 1):** numaralar tek ortak sayaçtan veriliyordu. Suite8'deki gibi her türün kendi
+  sayacı var (önek + sayaç). Yeni sayaç eski ortak sayacın kaldığı yerden başlar; tür ekranında "Sıradaki numara" ile değiştirilir ve
+  denetime yazılır; kullanılmış numara atlanır (docs/20). (M.U)
+- **QA düşük öncelikli düzeltmeler (Geliştirici 1):**
+  - Fiyat kodu / kısıtlama kuralı "Yine de kaydet" ile aşılınca denetim kaydı `rate_rules_override` yazılır (docs/21).
+  - Kısıtlama **Temizle** iletisi silinen satır sayısını verir (gün sayısını değil).
+  - İptal cezası: kutu işaretli, tutar 0 ve neden girilirse kayıt yazılmaz, `cancellation_penalty_skipped` denetimi yazılır (docs/22).
+  - İndirim kodu kuralı: indirim kodunun kendisi kapsam seçilemez; aynı kodda aynı harcama kodu / grubu için ikinci kural reddedilir (docs/20).
+  - Hediye çeki satış kodu listesi: yalnız etkin internal kodlar zaten listeleniyordu; sistemin ayırdığı A/R iç ödeme (993) ve Fidelio
+    bakiye devri (879) kodları da çıkarıldı, sunucu da reddeder (docs/20).
+  - Kayıt kartı: belge başlığı kartın dilinde (tek dil basımda); tanımsız `{alan}` boş basılır (docs/03).
+  - Komisyon listesi: "koşul yok" işaretli satırda eski esas, % ve gecelik tutar gizlenir. (M.U)
+- **HATA-88 / HATA-89 tarayıcı testinde Türkçe parametre adı (Geliştirici 1):** `keys.cjs` oda rafı gruplamasında `grup=1` bekliyordu →
+  `group=1`. Ad denetimi de artık `tests/browser` altını tarar ve tırnakla başlayan adres parçasını (`'grup=`) yakalar. (M.U)
+- **HATA-86 aktarılan kopyaya ikinci indirim (Geliştirici 1):** "zaten indirimli" denetimi yalnız kaydın kendisine bakıyordu; başka
+  pencereye aktarılan harcama ikinci kod "hemen" bağlanınca yeniden indirim alıyordu. Denetim artık aktarım zincirini aslına kadar izler
+  (`RebateService::discountOf`). Atlanan kayıtlar iletide, indirimi yazan kodla gösterilir (docs/20). (M.U)
+- **HATA-85 hediye çeki kodu cari tahsilatta (Geliştirici 1):** ödeme türü hediye çeki olan kod (930) A/R tahsilat listesinde çıkıyor ve
+  numarasız kabul ediliyordu. Listeden çıkarıldı, sunucu doğrulaması da reddeder. Ödeme türü boş kodlar listede kalır (docs/17). (M.U)
+- **HATA-84 stopaj satırının tersi kasa vardiyasına yazılıyordu (Geliştirici 1):** cari hesapta yalnız 906 stopaj satırı çevrilince ters
+  kayıt kullanıcının vardiyasına düşüyordu (vardiya raporunda "906 … -1.000"). Ters kayıt artık aslı gibi vardiyasız; vardiyasız satırın
+  iptali kasa vardiyası da açtırmaz (docs/20 §3). (M.U)
+- **HATA-83 stopaj esası (Geliştirici 1):** 903 ile şehir carisine aktarılan, faturası Logo'da kesilen folyoda (invoice_id boş) esas elle
+  borç gibi hesaplanıyordu (net = brüt, KDV 0; 5.000 / KDV 238,10 için net esas 5.000, KDV esasında öneri yok). Artık oran folyonun
+  hizmet kayıtlarının net ve KDV toplamından alınır (docs/20 §3). (M.U)
+- **HATA-87 kısmi depozito ödemesi (Geliştirici 1):** depozito ödemesi talebin tamamını "ödendi" yapıyordu (10.500 talep, 1.000 ödeme →
+  ödendi, `deposit_required` 0). Artık ödenen tutar taleplere en erken son tarihten başlayarak dağıtılır. Kısmi ödenen talep bekler ve
+  `pms_deposit_requests.paid_amount` ödenen kısmı tutar; kartta "Kısmi ödendi · Kalan" görünür. Politika senkronu kalanı görür. Depozito
+  ödemesi çevrilince talepler yeniden hesaplanır. Mevcut hatalı kayıtlar migration'da gerçek ödemelerden düzeltilir (docs/22). (M.U)
+- **Fiyat sınırı / guardrail (SORU-19 / 3d, Geliştirici 1):**
+  - Ayarlar → Fiyat Sınırları (`/settings/rate-guardrails`, yetki `setup.rate_guardrails`): fiyat kodu ve / veya oda tipi için elle
+    fiyatın alt / üst sınırı, hafta günleri, etkin. En belirgin satır geçerlidir.
+  - Rezervasyon kartında elle fiyat ve gece bazlı fiyat değişikliği sınır dışındaysa reddedilir. `reservations.guardrail_override`
+    yetkisi (SUP, IT1, FOM) olan amir nedenle onaylar; denetim kaydı `rate_guardrail_override` (docs/22). (M.U)
+- **Gün tipleri ve takvimi (SORU-19 / 3a, Geliştirici 1):**
+  - Ayarlar → Gün Tipleri (`/settings/day-types`): gün tipi tanımı (kod, ad, renk) ve yıllık takvim. Tarih aralığının seçili hafta
+    günlerine gün tipi verilir ya da temizlenir; denetim kaydı `day_type_calendar`.
+  - Fiyat kodu detay satırına "Gün tipi" eklendi. Satır yalnız takvimde o tipteki günlerde geçerli ve gün tipsiz satırdan önce gelir.
+  - Takvim değişikliği mevcut rezervasyonları yeniden fiyatlamaz (docs/22). (M.U)
+- **Kalan Türkçe sorgu değerleri (Geliştirici 1):** kayıt kartı toplu baskısının dönüş bağlantısı `f=gelecek` yerine `f=upcoming`;
+  tarayıcı kısayol testi `f=upcoming` / `f=in-house` bekler. Statik test artık eski değerleri de (`'f' => 'gelecek'`, `?f=iceride`)
+  `LegacyQuery::VALUES`'tan türeterek arar. (M.U)
+- **Gece bazlı fiyat değişikliği (SORU-19 / 7, Geliştirici 1):**
+  - Rezervasyon kartının Gece fiyatları sekmesinde, `reservations.rate_override` yetkisiyle henüz yazılmamış gecelerin tutarı değişir.
+  - Neden kodu zorunlu (`rate_override` kategorisi; varsayılan NEG / UPG / COMP / MGR / OTH). Denetim kaydı `night_price_changed`.
+  - Gece kapanışı o gecenin tutarını yazar. Yeniden kurulumda elle fiyat ve nedeni korunur (docs/22). (M.U)
+- **Kredi limiti — kasa uyarısı, amir onayı, aşım listesi (SORU-19 / 2, Geliştirici 1):**
+  - Folyoda ve toplu kayıtta limiti aşan elle kayıt reddedilir. `cashiering.credit_override` yetkisi (SUP, IT1, FOM, ACC) olan kullanıcı
+    nedenle onaylayıp kaydeder; onay denetim kaydına (`credit_limit_override`) yazılır.
+  - Kasa → Kredi Limiti Aşımları (`/cashier/credit-limits`) listesi eklendi.
+  - `Audit::record` testlerde hatayı yeniden fırlatır; canlıda davranış aynıdır (report, işlem düşmez) (docs/20 §6). (M.U)
+- **İptal cezası denetim kaydı MariaDB'de yazılmıyordu (Geliştirici 1):** eylem adı `cancellation_penalty_not_posted` 31 karakterdi,
+  `pms_audit_logs.action` 30 karakter. MariaDB eklemeyi reddediyor, Audit::record hatayı yutuyordu (SQLite uzunluğa bakmaz).
+  Ad `cancellation_penalty_skipped` oldu. Testte `app/` altındaki bütün sabit eylem adlarının 30 karakteri geçmediği denetlenir. (M.U)
+- **HATA-82 komisyon yeniden hesabı (Geliştirici 1):**
+  - Koşul kalmayınca (kod pasif, kural silinmiş, acenta değişmiş) elle değiştirilmiş satır artık silinmez. Tutarı ve notu kalır, hesap
+    tutarı 0 olur, "koşul yok" diye işaretlenir (`pms_commissions.terms_missing`). Elle olmayan satır silinir ve denetim kaydına `deleted` yazılır.
+  - Yeniden hesap iletisi "N hesaplandı / M değişti / K silindi" der.
+  - Aynı kod için tarihleri çakışan genel kural ve aynı kod + fiyat kodunda çakışan kural reddedilir (docs/20 §2). (M.U)
+- **İptal cezası kutusu (SORU-19 / 1 düzeltmesi, Geliştirici 1):** "Cezayı folyoya yaz" kutusunu kaldırmak sıfırlamakla aynı kurala bağlandı.
+  - Yetkisi olmayan kullanıcıda kutu kilitli ve işaretli; sunucu yetkisizin isteğini yok sayıp hesaplanan cezayı yazar.
+  - `reservations.cancel_penalty` yetkili kullanıcı kutuyu kaldırırsa neden zorunlu; neden ve kullanıcı denetim kaydına yazılır.
+  - Ceza 0 ise kutu gösterilmez (docs/22). (M.U)
+- **İptal ve depozito politikaları (SORU-19 / 1, Geliştirici 1):**
+  - Ayarlar → İptal ve Depozito Politikaları: politika ve kurallar. İptal kuralı: gelişten N gün önce, saat, ceza (gece / yüzde / tutar),
+    no-show'da da geçerli mi. Depozito kuralı: son tarih (rezervasyonda / gelişten N gün önce) ve tutar. Fiyat kodu formunda seçilir.
+  - Depozito talepleri rezervasyon kaydında açılır. Tarih ya da fiyat kodu değişince yeniden hesaplanır; ödenmiş ve elle açılmış talebe
+    dokunulmaz. İptalde politikadan gelen bekleyen talepler iptal olur.
+  - İptal penceresi cezayı gösterir. "Folyoya yaz" varsayılan işaretli; ceza 1. pencereye ceza departman koduyla yazılır (yeni Genel Ayar,
+    varsayılan 105).
+  - `reservations.cancel_penalty` yetkisiyle tutar değiştirilir ya da sıfırlanır; neden zorunlu, denetim kaydına yazılır.
+  - Yetkiler `setup.policies` (SUP, IT1, FOM, SLM) ve `reservations.cancel_penalty` (SUP, IT1, FOM).
+  - Şema: `pms_deposit_requests.deposit_rule_id` (docs/22). (M.U)
+- **Kredi limiti servisi (SORU-19 / 2, Geliştirici 1):** `CreditLimitService` — limit çözümü (folyo → rezervasyon → yeni Genel Ayar
+  "Varsayılan kredi limiti"), bakiye kapsamı ve aşım listesi. Gece denetimi A4 raporu bunu kullanacak. Kasadaki uyarı ayrı commit'te (docs/20 §6). (M.U)
+- **Parti 6 — fiyat kısıtlamaları (Suite8 Rate Restrictions, Geliştirici 1):**
+  - Ayarlar → Fiyat Kısıtlamaları: fiyat kodu ve oda tipi bazında günlük satışa kapalı, girişe / çıkışa kapalı, en az / en çok gece,
+    en az / en çok gün önceden. Oda tipi × gün takvimi; tarih aralığı ve haftanın günleriyle toplu giriş / temizleme.
+  - Rezervasyon kartında denetlenir: uyarı verilir, `reservations.rate_override` yetkisiyle "Yine de kaydet".
+    Hızlı rezervasyonda kısıtlama nedeni gösterilir.
+  - Web API: kısıtlı fiyat kodu müsaitlikte listelenmez, rezervasyon `409 not_sellable` ile reddedilir.
+  - Yetki `setup.rate_restrictions` (SUP, IT1, FOM, SLM). Kullanılmayan `pms_rate_restrictions` tablosu kullanıldı; yalnız tarih indeksi
+    eklendi (docs/21). (M.U)
 - **Sorgu parametreleri İngilizce** (adresler gibi): `?tur=` → `?type=`, `?ad=` → `?name=`, `?ara=` → `?q=`, `?bas=` / `?bit=` →
   `?from=` / `?to=`, `?gun=` → `?days=` (uyandırma ve seyir defterinde `?date=`), `?sekme=` → `?tab=`, `?secili=` → `?selected=`,
   `?pasif=` → `?inactive=`, `?acenta=` → `?agent=` (komisyonlar), `?goster=` → `?show=`, `?dil=` → `?lang=` … ve navigatör süzgeçleri `?f=iceride` → `?f=in-house`,
@@ -20,7 +103,25 @@
   - EKSIK-75: Simphony dinleyicisinde `--max-memory` en az başlangıç belleği + 16 MB olur (uyarıyla); yeniden başlama döngüsü kalktı.
   - Simphony'den geçersiz iş günü tarihi gelince SQL hatası yerine "Invalid date" reddi döner.
   - Tarayıcı kısayol testi yeni rezervasyon adresini (`/reservations/{id}`) arar. (M.U)
+- **EKSIK-68 kayıt kartı (Suite8 Registration Card, Geliştirici 1):**
+  - Rezervasyon kartında "Kayıt kartı" düğmesi; Ön büro → Kayıt Kartları ile günün gelişlerinin toplu basımı (her kart ayrı sayfa).
+  - Kart: konaklama ve misafir bilgileri, kimlik belgesi (numara yalnız son 4 hane), beraberindekiler, imza yerleri.
+  - Alt metin Ayarlar → Belge Şablonları'ndan (dil başına varsayılan, düz metin + {alan} yer tutucuları); şablon yoksa yerleşik metin.
+  - Basımlar belge geçmişine yazılır. Yetki `setup.document_templates`. Şema değişmedi (docs/eksikler.md). (M.U)
+  - Dil parametresi `?lang=en` (Türkçe `?dil=` yerine). (M.U)
 - **Parti 5 — finans (Geliştirici 1):**
+  - **İndirim kodları (Suite8 Rebate):**
+    - Ayarlar → İndirim Kodları: kod ve kurallar. Kapsam harcama kodu ya da kod grubu; tür yüzde, kayıt başı tutar ya da ücretsiz adet;
+      indirim kodu seçilebilir (otomatik: düzeltme kodu).
+    - Rezervasyon kartında (Fixed Charges sekmesi) kod bağlanır: açık kayıtlara da ya da yalnız yeni kayıtlara.
+    - Harcama yazılınca indirim kaydı kendiliğinden aynı folyoya düşer (`kind = discount`, harcamaya bağlı).
+      Harcama çevrilince indirimi de çevrilir; ücretsiz adet hakkı geri gelir.
+    - Yetki `setup.rebate`; bağlama `reservations.edit`. Şema değişmedi (docs/20 §5). (M.U)
+  - **HATA-81 (vergi muafiyeti notu):**
+    - Muafiyet notu ve belge numarası fatura kesildiği anda faturaya yazılır. İade faturası aslının notunu taşır; aslının yeniden basımında
+      da not kaybolmaz. Mevcut faturalar satır kayıtlarından doldurulur.
+    - Doğrulama mesajında "tax exemption id" yerine alanın adı çıkar.
+    - docs/20: ayar kapalıyken alan değer varsa pasif görünür; rezervasyon profilin muafiyetini ayardan bağımsız devralır. (M.U)
   - **SORU-13 vergi muafiyeti (Suite8 Tax Exemption):**
     - Muafiyet bir gelir kodu kümesidir (Ayarlar → Vergi Muafiyetleri).
     - Profilde tanımlanır; rezervasyona misafir → firma → acenta sırasıyla geçer. Rezervasyonda ve folyoda yetkiyle değişir.
@@ -37,6 +138,20 @@
     - Kasa → Acenta Komisyonları ekranı: dönem hesabı, elle tutar (nedenli), onay, ödeme (referanslı), iptal / yeniden açma, acenta ekstresi.
     - Yetkiler: `setup.commission`, `cashiering.commission` (docs/20). (M.U)
     - Eşzamanlı hesap: çıkış ile dönem hesabı yarışırsa ikinci ekleme tekil indekse takılıp hata vermez; var olan satır okunup güncellenir. (M.U)
+  - **Stopaj (vergi kesintisi):**
+    - Cari hesapta stopaj oranı ve esası (net / KDV / brüt).
+    - Tahsilat formunda önerilen stopaj tutarı ve belge no.
+    - Stopaj, aynı faturalara kasasız ayrı bir tahsilat satırı olarak yazılır (kod 906, kendiliğinden açılır).
+    - Stopajlar listesinde belge takibi (bekliyor / alındı); belge alındı adımı denetim kaydına yazılır.
+    - Tahsilat iptali bağlı stopajı da çevirir ve iptal eder (docs/20). (M.U)
+  - **Hediye çeki (Suite8 Voucher Management):**
+    - Ayarlar → Hediye Çeki Türleri: önek, ödeme kodu (ödeme türü "Voucher"), varsayılan tutar, geçerlilik günü.
+    - Kasa → Hediye Çekleri: çek kesme (otomatik numara), arama ve durum süzgeci, nedenli iptal, çek yazdırma.
+    - Folyoda çek numarasıyla ödeme: tür, durum, süre, para birimi ve tutar denetlenir; çek tek kullanımlık.
+    - Ödemenin (ya da aktarılmış kopyasının) ters kaydı çeki yeniden etkin yapar.
+    - Yetkiler: `setup.voucher`, `cashiering.voucher` (docs/20). (M.U)
+    - Satış: "Bedeli tahsil et" ile passer-by folyosuna gelir olmayan yükümlülük kodu (türün satış kodu, yoksa 907 Voucher sold) ve ödeme;
+      folyo kapanır. Ücretsiz çekte tahsilat yok. Muhasebe onayı bekleyen varsayılan karar (docs/20). (M.U)
   - `reservations.amenity_deliver`: sonradan tanımlanacak F&B rolüne de verilmeli (docs/07). (M.U)
 
 - **Parti 7 — odalar (1):**

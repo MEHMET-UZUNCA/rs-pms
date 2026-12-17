@@ -29,7 +29,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Financial Account Numbers, Number Cycles | ✅ | `pms_number_sequences` |
 | Folio Styles, Text Templates | ➕ | `pms_document_templates` |
 | Petty Cash, Paid Outs | ✅ | `pms_postings.kind = paid_out` |
-| Rebate Configuration, Rebate Accounts | ✅ | `pms_rebate_codes`, `pms_rebate_code_rules`, `pms_reservation_rebates` |
+| Rebate Configuration, Rebate Accounts | ✅ | `pms_rebate_codes`, `pms_rebate_code_rules`, `pms_reservation_rebates`; Ayarlar → İndirim Kodları, kart → Fixed Charges → Rebates, `RebateService` (docs/20 §5) |
 | Tax Definition, Tax Details | ✅ | `pms_taxes`, `pms_transaction_code_taxes`, `pms_posting_taxes` |
 | Tax Exemption | ✅ | `pms_tax_exemptions`, `pms_tax_exemption_codes`; profil → rezervasyon, kasada uygulama (docs/20) |
 | Allowances | ✅ | `pms_package_elements.is_allowance`, `kind = allowance` |
@@ -46,9 +46,10 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | A/R Transactions, Payments, Adjust, Transfer, Aging | ✅ | `pms_ar_invoices`, `pms_ar_payments`, `pms_ar_allocations` |
 | Reminder Letters & Statements | ✅➕ | `pms_ar_statements`, `pms_ar_reminders` |
 | Document History | ➕ | `pms_documents` |
+| Tax Withholding (stopaj) | ✅ | Cari tahsilatta stopaj tutarı ayrı kasasız satır (kod 906), belge takibi `pms_tax_withholdings` (docs/20) |
 | Travel Agent Processing (komisyon) | ✅ | `pms_commission_codes`, `pms_commission_rules`, `pms_commissions`; çıkışta hesap, onay / ödeme, ekstre (docs/20) |
 | Tour Operator Invoice | ✅ | Cari fatura (`pms_ar_invoices`) acente bazında |
-| Voucher Management | ➕ | `pms_voucher_types`, `pms_vouchers` (🔗 RS ONE hediye çekleri) |
+| Voucher Management | ✅➕ | `pms_voucher_types`, `pms_vouchers`; tür tanımı, çek kesme / iptal / yazdırma, folyoda çek numarasıyla ödeme (docs/20) (🔗 RS ONE hediye çekleri) |
 | Article Posting | ✅➕ | `pms_articles` → `pms_postings` |
 | Kur farkı | ✅ | `kind = exchange_difference`, kod 550 |
 | Ticketing, Transponder, Yearly Tickets | ⏭ | Kayak/aquapark bilet sistemi — otelde yok |
@@ -89,7 +90,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Luggage, Luggage Labels | ✅ | `pms_luggage` — ekran: Front Desk → Luggage (`/bagaj`) |
 | Vouchers | ➕ | `pms_vouchers` |
 | Virtual Numbers | ➕ | `pms_virtual_numbers`, `pms_virtual_number_assignments` |
-| Registration Card | ✅ | `pms_document_templates.type = registration_card` |
+| Registration Card | ✅ | `pms_document_templates.type = registration_card`; kart → Kayıt kartı, Ön büro → Kayıt Kartları (günün gelişleri), Ayarlar → Belge Şablonları (EKSIK-68) |
 | Scan Passport & ID Card | ✅ | `pms_profile_identities.file_path` |
 | Correspondence, Confirmation letters | ✅ | `pms_documents` |
 | History & Future, User Log | ✅ | Sorgular + `pms_audit_logs` |
@@ -103,10 +104,10 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Suite8 işlevi | Durum | RS PMS |
 |---|---|---|
 | Rate Codes, Rates, Rate Seasons | ✅ | `pms_rate_codes`, `pms_rate_amounts`, `pms_seasons` |
-| Day Types, Day Types Calendar, Day Type Schema | ➕ | `pms_day_types`, `pms_day_type_calendar`, `pms_rate_amounts.day_type_id` |
+| Day Types, Day Types Calendar, Day Type Schema | ✅➕ | `pms_day_types`, `pms_day_type_calendar`, `pms_rate_amounts.day_type_id` — ekran: Ayarlar → Gün Tipleri (`/settings/day-types`, SORU-19/3a, docs/22) |
 | Frequencies | ✅ | `pms_rate_amounts.weekdays`, `pms_fixed_charges.frequency` |
 | Packages, Master/Sub Packages, Package Report Groups | ✅ | `pms_packages`, `pms_package_elements` |
-| BAR Availability, Rate Availability (Level) | ✅ | `pms_rate_restrictions` |
+| BAR Availability, Rate Availability (Level) | ✅ | `pms_rate_restrictions`; Ayarlar → Fiyat Kısıtlamaları (closed, CTA, CTD, LOS, erken rezervasyon), kart / hızlı sorgu / web API denetimi (docs/21) |
 | Rate Difference Reasons | ✅ | `pms_reason_codes.category = rate_override` |
 | Turnaway Reasons | ✅ | `pms_turnaways` — ekran: Reservation → Turnaways (`/turnaway`), nedenler Kod tabloları → Turnaway nedenleri |
 | Policies (iptal, depozito) | ✅ | `pms_cancellation_policies`, `pms_deposit_policies` |

@@ -109,7 +109,7 @@ Gösterim: ✅ tasarımda zaten var · ➕ bu karşılaştırmada eklendi · �
 | `property_faq` | ✅ | pms_settings |
 | `property_photo` | ✅ | pms_media |
 | `property_setting` | ✅ | pms_settings |
-| `rate_guardrail` | ➕ | pms_rate_guardrails |
+| `rate_guardrail` | ✅ | pms_rate_guardrails — Ayarlar → Fiyat Sınırları, elle fiyatta denetim (SORU-19/3d, docs/22) |
 | `rate_plan` | ✅ | pms_rate_codes |
 | `rate_restriction` | ✅ | pms_rate_restrictions |
 | `reason_code` | ✅ | pms_reason_codes |

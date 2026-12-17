@@ -116,6 +116,7 @@ Anahtar yoksa ya da kapatılmışsa cevap `401 {"error": "unauthorized"}`.
 - Bir fiyat kodu, gecelerden birinde fiyatı yoksa o oda tipi için listelenmez. Hiç fiyatı olmayan oda tipi listede yer almaz.
 - `total_base_currency`: fiyat kodu döviz ise, PMS'teki günün **Ratecode Rate** kuruyla TL karşılığı (Ayarlar → Döviz kurları).
 - `nightly.amount` pansiyon (kahvaltı / akşam yemeği) dahil gece fiyatıdır.
+- Günlük fiyat kısıtlamasına (kapalı, girişe / çıkışa kapalı, gece ve erken rezervasyon sınırı; docs/21) uymayan fiyat kodu o oda tipi için listelenmez.
 
 ## 11.4 Hatalar
 
@@ -183,6 +184,7 @@ Giriş günü ve sonrasında `409 {"error": "too_late"}` — otel iptal eder.
 |---|---|
 | 409 `not_available` | Oda tipi o tarihlerde dolu |
 | 409 `no_rate` | Gecelerden birinde fiyat yok |
+| 409 `not_sellable` | Fiyat kodu kuralı ya da günlük fiyat kısıtlaması (docs/21) bu tarihlere izin vermiyor |
 | 409 `too_late` | İptal giriş günü ya da sonrasında |
 | 422 | Alan hatası, bilinmeyen oda tipi / fiyat kodu, geçmiş tarih, kapasite |
 | 503 `not_configured` | Web rezervasyon kodları ayarlanmamış |

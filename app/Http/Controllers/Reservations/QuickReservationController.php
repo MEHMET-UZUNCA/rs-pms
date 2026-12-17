@@ -39,7 +39,8 @@ class QuickReservationController extends Controller
         $avail = DB::table('pms_inventory_daily')->where('property_id', $p->id)->where('date', '>=', $arrival->toDateString())->where('date', '<', $departure->toDateString())
             ->groupBy('room_type_id')->selectRaw('room_type_id, MIN(available) AS a, COUNT(*) AS days')->get()->keyBy('room_type_id');
 
-        $rows = $types->map(function ($t) use ($avail, $nights, $rateCode, $rates, $arrival, $adults, $children) {
+        $rules = app(\App\Domain\Reservations\Services\BookingRules::class);
+        $rows = $types->map(function ($t) use ($avail, $nights, $rateCode, $rates, $arrival, $adults, $children, $rules, $bd) {
             $a = $avail[$t->id] ?? null;
             $total = null;
             if ($rateCode) {
@@ -57,7 +58,8 @@ class QuickReservationController extends Controller
             return (object) ['id' => $t->id, 'code' => $t->code, 'name' => $t->name,
                 'available' => $a && (int) $a->days === $nights ? (int) $a->a : null,
                 'fits' => $adults <= (int) $t->max_adults && $adults + $children <= (int) $t->max_occupancy,
-                'total' => $total !== null ? round($total, 2) : null, 'average' => $total !== null ? round($total / $nights, 2) : null];
+                'total' => $total !== null ? round($total, 2) : null, 'average' => $total !== null ? round($total / $nights, 2) : null,
+                'restricted' => $rateCode ? implode('; ', $rules->rateIssues($rateCode, $bd, $arrival, $nights, (int) $t->id)) : ''];   // parti 6: fiyat kısıtlaması
         });
 
         return view('reservations.quick', [

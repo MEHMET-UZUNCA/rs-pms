@@ -1,0 +1,135 @@
+# 22. İptal ve depozito politikaları (Suite8 Cancellation Policy / Deposit Rules) — SORU-19 / 1
+
+Suite8'de fiyat koduna bir iptal politikası ve bir depozito politikası bağlanır. Rezervasyon kaydedilince depozito talepleri açılır;
+iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya yazılır. RS PMS aynı akışı izler.
+
+## Tanım (Ayarlar → İptal ve Depozito Politikaları, `/settings/policies`, yetki `setup.policies`)
+
+- İki sekme vardır: `?type=cancellation` ve `?type=deposit`. Her politikanın kodu ve adı olur; iptal politikasına açıklama da yazılabilir.
+- Kurallar politika ekranında eklenir ve silinir. Fiyat koduna, etkinliğe ya da rezervasyona bağlı politika silinmez.
+- Fiyat kodu formunda "İptal politikası" ve "Depozito politikası" seçilir (`pms_rate_codes.cancellation_policy_id` / `deposit_policy_id`).
+- Rezervasyonun kendi `cancellation_policy_id` alanı doluysa o kullanılır, boşsa fiyat kodununki.
+- Tablolar ilk şemadan beri vardı (`pms_cancellation_policies`/`_rules`, `pms_deposit_policies`/`_rules`). Kod tablolarındaki "İptal
+  politikaları" girişi yalnız kod ve adı düzenler; kurallar bu ekrandadır.
+
+### İptal kuralı
+
+| Alan | Anlamı |
+|---|---|
+| Gelişten önce (gün), saat | Son an = geliş − N gün, o saatte. Saat boşsa o günün başıdır (00:00). |
+| Ceza | `nights`: ilk N gecenin tutarı. `percent`: konaklama tutarının yüzdesi (en çok 100). `amount`: sabit tutar. |
+| No-show da | İşaretliyse kural no-show cezasında da kullanılır. |
+
+- İptal anı = iş günü ve saat. Son anı geçmiş kurallar geçerlidir; birden çok kural geçerliyse son anı en geç olan uygulanır
+  (gelişe en yakın kural, genelde en ağırı).
+- No-show yalnız "No-show da" işaretli kurallara bakar; onlardan da gelişe en yakın olanı alır.
+- Gece tutarı `pms_reservation_nights.amount` değeridir (oda + dahil pansiyon). Bu tutar otel para birimindedir, gece kapanışının
+  yazdığı tutarla aynıdır.
+
+### Depozito kuralı
+
+| Alan | Anlamı |
+|---|---|
+| Son tarih | `on_booking`: iş günü. `days_before_arrival`: geliş − N gün. Geçmişe düşen tarih iş gününe çekilir. |
+| Tutar | `nights`: ilk N gecenin tutarı. `percent`: konaklamanın yüzdesi. `amount`: sabit tutar. Para birimi otelinkidir. |
+
+## Depozito talepleri (`DepositPolicyService`)
+
+- `sync()` rezervasyon açılınca ve düzenlenince çağrılır: kart, hızlı rezervasyon, web API, tarih değişikliği ve reinstate.
+- Her kural için bir talep açılır (`pms_deposit_requests.deposit_rule_id`).
+- Yeniden hesapta yalnız politikadan gelen bekleyen talepler düzeltilir:
+  - Ödenmiş talebe dokunulmaz. Kuralın gerektirdiği tutardan ödenmiş kısım (ödenmiş ve kısmi ödenmiş taleplerin `paid_amount` toplamı)
+    düşülür, kalan için bekleyen talep açılır ya da güncellenir. Kısmi ödenmiş bekleyen talebin tutarı "ödenen + kalan" olur.
+  - Gereken tutar ödenenin altına iner ya da kural kalkarsa kısmi ödenmiş talep silinmez, ödenen kadarıyla "ödendi" kapanır.
+  - Elle açılan talebe (kuralı boş) dokunulmaz.
+  - Artık gerekmeyen bekleyen talep silinir.
+- Değişiklik varsa denetim kaydı `deposit_policy_applied` yazılır. Değişiklik yoksa hiçbir şey yazılmaz.
+- İptalde politikadan gelen bekleyen talepler `cancelled` olur; kısmi ödenmiş olan ödenen kadarıyla "ödendi" kapanır.
+- Eski PMS aktarımı ve eşitleme (`BookingRules::exempted()`) politika uygulamaz; talepler kaynaktan gelir.
+- Ödeme eşleştirmesi (HATA-87, `DepositService::recompute`): rezervasyon folyolarındaki çevrilmemiş depozito ödemelerinin toplamı
+  bekleyen / ödenmiş taleplere en erken son tarihten başlayarak dağıtılır. Talep tutarı kadar ödenmişse "ödendi", azsa "bekliyor" kalır
+  ve `paid_amount` ödenen kısmı tutar. Rezervasyonun `deposit_required` alanı kalanların toplamıdır. Dövizli talep aynı dövizle alınan
+  ödemenin döviz tutarıyla karşılanır. Elle "ödendi" işaretlenen talep (ödeme kaydı yok) dağıtıma girmez. Depozito ödemesi çevrilince
+  dağıtım yeniden yapılır. Denetim: `deposit_paid` / `deposit_partly_paid`. Eski hatalı kayıtlar migration'da gerçek ödemelerden yeniden hesaplandı.
+
+## İptal cezası (`CancellationPenaltyService`)
+
+- Navigatörde iptal penceresi açılınca seçili rezervasyonun cezası yüklenir (`GET /reservations/{id}/cancel-penalty`). Pencerede şunlar görünür:
+  - politika ve geçerli kural,
+  - ceza tutarı,
+  - "Cezayı folyoya yaz" kutusu (varsayılan işaretli).
+- Ceza 0 ise (politika yok ya da kural geçerli değil) kutu gösterilmez.
+- Kutuyu kaldırmak cezayı sıfırlamakla aynı kurala bağlıdır:
+  - Yetkisi olmayan kullanıcıda kutu kilitli ve işaretlidir. Sunucu yetkisizden gelen tutarı ve kutu durumunu yok sayar, hesaplanan cezayı yazar.
+  - `reservations.cancel_penalty` yetkisi olan kullanıcı tutarı değiştirebilir, 0 yapabilir ya da kutuyu kaldırabilir. Üçünde de neden zorunludur.
+  - Ceza bölümü pencerede yüklenmediyse (`penalty_shown` gelmedi) hesaplanan ceza yazılır.
+- Ceza iptal anında sunucuda yeniden hesaplanır; istemciden gelen hesaba güvenilmez.
+- İptal ve ceza kaydı tek işlemde yapılır: kayıt atılamazsa (kod yok, folyo kapalı) rezervasyon da iptal edilmez.
+- Kayıt 1. pencereye gider:
+  - Departman kodu Genel Ayarlar → Kasa → "İptal / no-show cezası departman kodu" (`billing.penalty_transaction_code`, varsayılan 105).
+    Kod yoksa ilk etkin no-show kodu kullanılır.
+  - Kayıt kaynağı `cancellation_penalty` olur. Routing ve indirim kodu uygulanmaz.
+- Denetim kayıtları:
+  - `cancellation_penalty`: tutar ve kayıt no. Değiştirildiyse hesaplanan tutar ve neden de yazılır.
+  - `cancellation_penalty_skipped`: yetkili kullanıcı kutuyu kaldırdıysa. Eski değer hesaplanan tutardır; yeni değerde tutar 0 ve
+    kullanıcı adı, notta neden yazılır (kayıt ayrıca user_id taşır). Kutu işaretli kalıp tutar 0 girilirse de kayıt yazılmaz, bu
+    denetim kaydı yazılır.
+- Web API iptali (`POST /api/v1/reservations/{confirmation}/cancel`) ceza yazmaz. Kanal cezası kanal sözleşmesine göre ayrıca işlenir.
+
+## No-show cezası
+
+- `CancellationPenaltyService::penalty($reservation, noShow: true)` ve `post($reservation, 'no_show', …)` hazırdır.
+- Gece denetiminden çağrılacak tek giriş `NoShowPenalty::apply()` SORU-19 / 8'de eklenecek. Durum değişikliği gece denetimindedir (Geliştirici 2).
+
+## Varsayılan yetkiler (ModuleDefaultsSeeder)
+
+- `setup.policies`: SUP, IT1, FOM, SLM.
+- `reservations.cancel_penalty`: SUP, IT1, FOM.
+- Hesaplanan cezayı yazmak `reservations.edit` ile olur (iptal yetkisi).
+
+## Gece bazlı fiyat değişikliği (SORU-19 / 7)
+
+- Rezervasyon kartı → Gece fiyatları sekmesi (Alt+5). `reservations.rate_override` yetkisi olan kullanıcıya (varsayılan SUP, FOM, FOS,
+  REA) henüz yazılmamış (expected) gecelerin tutarı düzenlenebilir görünür.
+- Kayıt `POST /reservations/{id}/night-prices`. Neden kodu zorunludur (`rate_override` kategorisi). Varsayılan kodlar NEG, UPG, COMP,
+  MGR ve OTH'dir; Kod tablolarından değiştirilir.
+- Değişen gece elle fiyat olur (`is_overridden`, `manual_amount`). Neden `override_reason_code_id` alanında saklanır. Net tutar gecenin
+  departman kodunun vergisiyle yeniden hesaplanır. Pansiyon payı değişmez. Rezervasyonun `total_room_amount` toplamı güncellenir.
+- Yazılmış (posted) gece değiştirilemez. Tutarı değişmeyen gece atlanır.
+- Denetim kaydı `night_price_changed`: eski ve yeni tutar tarih başına, neden kodu ve kullanıcı.
+- Gece kapanışı her gecenin kendi satırındaki tutarı yazar (`NightAuditService`). Değişiklik yalnız o geceye yansır.
+- Tarih değişikliği, oda tipi / fiyat kodu değişikliği ve reinstate gibi yeniden kurulumlarda elle fiyat ve nedeni korunur.
+- Depozito politikası talepleri yeni toplama göre yeniden hesaplanır.
+
+## Gün tipleri ve takvimi (SORU-19 / 3a)
+
+- Ayarlar → Fiyat yönetimi → Gün Tipleri (`/settings/day-types?year=2027`, yetki `setup.rates`). Suite8 Day Types / Day Types Calendar karşılığıdır.
+- Gün tipi: kod (en çok 10), ad, renk. Tablo `pms_day_types`. Takvimde bir tarihe en çok bir gün tipi düşer (`pms_day_type_calendar`,
+  UQ property_id + date).
+- Takvime yazma: başlangıç / bitiş tarihi, hafta günleri ve gün tipi (`POST /settings/day-types/calendar`). Aralıktaki seçili günlerde
+  eski gün tipinin yerine yazılır. Gün tipi boş bırakılırsa o günler temizlenir. Tek seferde en çok 731 gün yazılır.
+  Yıl görünümünde güne tıklamak başlangıç, ikinci tıklama bitiş tarihini doldurur (Shift+tıklama yalnız bitiş).
+- Fiyat kodu detay satırında "Gün tipi" seçilebilir (`pms_rate_amounts.day_type_id`). Satır yalnız takvimde o gün tipine düşen
+  tarihlerde geçerlidir ve aynı tarihte gün tipsiz satırdan önce gelir (`RateCalculator::findRow`: belirli oda > gün tipi > oda tipi >
+  dar aralık > son eklenen).
+- Takvim ya da gün tipi değişikliği mevcut rezervasyonların gecelerini yeniden fiyatlamaz. Yeni fiyat, yeni rezervasyonda ya da
+  rezervasyon yeniden fiyatlandığında (tarih, oda tipi, fiyat kodu değişikliği) kullanılır.
+- Fiyat satırında kullanılan gün tipi silinmez. Kullanılmayan gün tipi takvim günleriyle birlikte silinir.
+- Denetim kaydı (`property` üzerinde): `day_type_calendar` (aralık, hafta günleri, gün tipi, gün sayısı) ve `day_type_deleted`.
+
+## Fiyat sınırı / guardrail (SORU-19 / 3d)
+
+- Ayarlar → Fiyat yönetimi → Fiyat Sınırları (`/settings/rate-guardrails`, yetki `setup.rate_guardrails`: SUP, IT1, FOM, SLM).
+  Kamra `rate_guardrail` karşılığıdır. Satır: fiyat kodu (boş = otel para birimindeki bütün fiyat kodları), oda tipi (boş = hepsi),
+  alt sınır, üst sınır (en az biri; üst ≥ alt), hafta günleri, etkin. Ekle / değiştir / sil denetim kaydına yazılır (`rate_guardrail`).
+- Yalnız elle fiyat denetlenir:
+  - Rezervasyon kartında "elle fiyat" girildiğinde (yeni ve değişiklik); yazılmamış bütün gecelerin tutarı.
+  - Gece bazlı fiyat değişikliğinde değişen geceler (SORU-19 / 7).
+  - Fiyat kodundan hesaplanan fiyat, içe aktarma, senkron ve web API denetlenmez.
+- Satır seçimi (`RateGuardrailService::rule`): o tarihin hafta gününü tutan etkin satırlardan en belirgini. Sıra: fiyat kodu + oda tipi >
+  fiyat kodu > oda tipi > genel; eşitlikte son eklenen. Fiyat kodlu satırın tutarları o fiyat kodunun para birimindedir. Genel satır
+  yabancı para birimli fiyat koduna uygulanmaz.
+- Sınır dışı gece varsa kayıt reddedilir ve işlem geri alınır. İleti ilk sınır dışı geceyi ve sınır dışı gece sayısını söyler.
+- Amir onayı: `reservations.guardrail_override` yetkisi (SUP, IT1, FOM) olan kullanıcıya formda "Amir onayı" kutusu ve neden alanı çıkar.
+  Neden zorunludur. Yetkisizin işareti yok sayılır. Onay rezervasyon denetim kaydına yazılır: `rate_guardrail_override` (sınır dışı
+  geceler, tutar, alt / üst sınır, satır; not = neden).

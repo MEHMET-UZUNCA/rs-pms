@@ -24,6 +24,9 @@
             <div class="col-span-2"><label class="field-label" for="season_id">{{ __('pms.rates.season') }}</label>
                 <select id="season_id" name="season_id" class="input"><option value=""></option>
                     @foreach ($seasons as $s)<option value="{{ $s->id }}" @selected($sel('season_id', $s->id))>{{ $s->code }} {{ $s->name }}</option>@endforeach</select></div>
+            <div class="col-span-2"><label class="field-label" for="day_type_id">{{ __('pms.daytype.type') }} <span class="text-muted">({{ __('pms.daytype.rate_hint') }})</span></label>
+                <select id="day_type_id" name="day_type_id" class="input"><option value=""></option>
+                    @foreach ($dayTypes as $t)<option value="{{ $t->id }}" @selected($sel('day_type_id', $t->id))>{{ $t->code }} {{ $t->name }}</option>@endforeach</select></div>
             <div><label class="field-label" for="date_from">{{ __('pms.rates.start_date') }} *</label>
                 <input id="date_from" name="date_from" value="{{ old('date_from', $date($detail->date_from)) }}" class="input @error('date_from') input-error @enderror" required autofocus autocomplete="off"></div>
             <div><label class="field-label" for="date_to">{{ __('pms.rates.end_date') }} *</label>

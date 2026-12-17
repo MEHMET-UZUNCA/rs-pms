@@ -80,6 +80,7 @@ class ReservationService
             $this->log($reservation, null, $reservation->status, $userId);
             $this->refreshAvailability($reservation, $arrival, $departure);
             app(BookingRules::class)->assertCapacity($reservation->fresh());   // HATA-26: her yol aynı sınır
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);   // SORU-19: depozito politikası talepleri
 
             return $reservation->fresh(['nightRows']);
         }, 3);   // HATA-53: oda tipi kilidinde kilitlenme döngüsü olursa (en dış işlemde) yeniden denenir
@@ -107,6 +108,7 @@ class ReservationService
 
             $kept = $reservation->nightRows()->where('is_overridden', true)->get()->keyBy(fn ($n) => $n->stay_date->toDateString());
             $boards = $this->nightBoards($reservation);
+            $reasons = $this->overrideReasons($reservation);
             $reservation->nightRows()->where('status', 'expected')->delete();
             $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to), 'updated_by' => $userId]);
             $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
@@ -122,6 +124,7 @@ class ReservationService
                 $overrides = $nightPrices + $overrides;
             }
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $overrides, $boards);
+            $this->restoreOverrideReasons($reservation, $reasons);
             if (isset($extra) && $extra !== []) {
                 $this->lastFixedExtension = ['nights' => count($extra), 'total' => round((float) $reservation->fresh()->total_room_amount, 2)];
             }
@@ -131,6 +134,7 @@ class ReservationService
             $rules = app(BookingRules::class);
             $rules->assertCapacity($reservation->fresh(), $from, CarbonImmutable::parse($oldFrom));
             $rules->assertCapacity($reservation->fresh(), CarbonImmutable::parse($oldTo), $to);
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
 
             return $reservation->fresh(['nightRows']);
         });
@@ -207,8 +211,10 @@ class ReservationService
                     ->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all() : [];
                 // Pansiyon gecenin özelliğidir (Suite8 Multiboard): yalnız fiyat kodu değişince fiyat kodunun pansiyonuna döner
                 $boards = $rateChanged ? [] : $this->nightBoards($reservation);
+                $reasons = $manual === null ? $this->overrideReasons($reservation) : [];
                 $reservation->nightRows()->where('status', 'expected')->delete();
                 $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, $manual !== null ? (float) $manual : null, $kept, $boards);
+                $this->restoreOverrideReasons($reservation, $reasons);
             }
 
             $reservation = $reservation->fresh();
@@ -227,6 +233,7 @@ class ReservationService
             if ($oldRoomType !== (int) $reservation->room_type_id || $oldResType !== (int) $reservation->reservation_type_id) {
                 app(BookingRules::class)->assertCapacity($reservation->fresh());
             }
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);   // fiyat kodu / tarih / fiyat değişince
 
             return $reservation->fresh(['nightRows']);
         });
@@ -245,6 +252,7 @@ class ReservationService
             ]);
             $reservation->nightRows()->where('status', 'expected')->update(['status' => 'cancelled', 'room_id' => null]);
             $this->log($reservation, $from, 'cancelled', $userId, $reasonCodeId);
+            app(DepositPolicyService::class)->cancelPending($reservation);
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
 
             return $reservation->fresh();
@@ -272,14 +280,17 @@ class ReservationService
             $from = $reservation->status;
             $kept = $reservation->nightRows()->where('is_overridden', true)->get()->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
             $boards = $this->nightBoards($reservation, true);
+            $reasons = $this->overrideReasons($reservation);
             $reservation->nightRows()->whereIn('status', ['cancelled', 'expected'])->delete();
             $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null,
                 'arrival_date' => $arrival->toDateString(), 'nights' => $arrival->diffInDays($reservation->departure_date), 'updated_by' => $userId]);
             $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards);
+            $this->restoreOverrideReasons($reservation, $reasons);
             $this->log($reservation, $from, $status, $userId);
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
             app(BookingRules::class)->assertCapacity($reservation->fresh());
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
 
             return $reservation->fresh(['nightRows']);
         });
@@ -547,6 +558,27 @@ class ReservationService
 
             return $reservation->fresh();
         });
+    }
+
+    /**
+     * Geceler yeniden kurulurken elle fiyatın nedeni (SORU-19 / 7) korunur: tarih => neden kodu.
+     *
+     * @return array<string, int>
+     */
+    private function overrideReasons(Reservation $reservation): array
+    {
+        return DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('is_overridden', true)
+            ->whereNotNull('override_reason_code_id')->get(['stay_date', 'override_reason_code_id'])
+            ->mapWithKeys(fn ($n) => [substr((string) $n->stay_date, 0, 10) => (int) $n->override_reason_code_id])->all();
+    }
+
+    /** @param array<string, int> $reasons */
+    private function restoreOverrideReasons(Reservation $reservation, array $reasons): void
+    {
+        foreach ($reasons as $date => $reason) {
+            DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('stay_date', $date)->where('is_overridden', true)
+                ->whereNull('override_reason_code_id')->update(['override_reason_code_id' => $reason]);
+        }
     }
 
     /**

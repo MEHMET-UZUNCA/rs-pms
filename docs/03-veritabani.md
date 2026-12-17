@@ -466,6 +466,8 @@ is_closed, closed_to_arrival, closed_to_departure BOOLEAN,
 min_los, max_los, min_advance_days, max_advance_days SMALLINT null, updated_by, timestamps
 UQ(property_id, rate_code_id, room_type_id, date)
 ```
+Parti 6'da kullanılmaya başlandı (`RateRestrictionService`, docs/21). Ek indeks: `(property_id, date)`. Boş kapsamlı (NULL) satırlar benzersiz
+indeksle engellenmediği için toplu giriş aynı kapsamda tek satır bırakır.
 
 ### pms_inventory_daily — Günlük müsaitlik (önbellek tablosu)
 ```
@@ -520,6 +522,8 @@ pms_rebate_code_rules:  id, rebate_code_id FK, transaction_code_id FK null, tran
 pms_reservation_rebates: id, reservation_id FK, rebate_code_id FK, apply_from (now/future_only),
                         used_count SMALLINT, created_by, timestamps
 ```
+Uygulama: `RebateService` (parti 5) — harcama yazılınca `PostingService::charge` çağırır; ayrıntı docs/20 §5. `used_count`: ücretsiz adet
+kuralında kullanılan hak (ters kayıtla geri verilir). Şema değişmedi.
 
 ## F. Rezervasyon
 
@@ -664,8 +668,10 @@ pms_reservation_room_moves: id, reservation_id FK, from_room_id, to_room_id, bus
 pms_fixed_charges:          id, reservation_id FK, transaction_code_id FK, description, quantity, amount,
                             frequency (once/daily/weekly/arrival/departure), date_from, date_to,
                             folio_window TINYINT, last_posted_date null
-pms_deposit_requests:       id, reservation_id FK, due_date, amount, currency_code,
-                            status (pending/paid/cancelled), paid_posting_id FK null
+pms_deposit_requests:       id, reservation_id FK, deposit_rule_id FK null (pms_deposit_policy_rules, SET NULL),
+                            due_date, amount, paid_amount (HATA-87: ödenen kısım; ödendi = paid_amount ≥ amount),
+                            currency_code, status (pending/paid/cancelled), paid_posting_id FK null (son ödeme)
+                            — deposit_rule_id dolu = depozito politikasından açıldı (SORU-19, docs/22); boş = elle
 pms_payment_tokens:         id, profile_id FK null, reservation_id FK null, provider, token (şifreli),
                             brand, last4 CHAR(4), expiry_month, expiry_year, holder_name
                             — Kart numarası ve CVV ASLA saklanmaz
@@ -870,6 +876,7 @@ pms_invoices:
   currency_code, total_net, total_tax, total_gross, total_paid,
   credit_note_for_id FK self null, replaces_invoice_id FK self null,
   cancelled_at null, cancelled_by null, cancel_reason_code_id null,
+  tax_exemptions TEXT null (JSON [{code, name, invoice_note}]), tax_exemption_number null — HATA-81: kesildiği andaki muafiyet notu
   print_count SMALLINT, pdf_path null, e_document_uuid null (ileride e-fatura için)
 pms_invoice_lines:
   id, invoice_id FK, posting_id FK null, transaction_code_id FK, description,
@@ -910,7 +917,8 @@ pms_cashier_shift_totals: id, shift_id FK, transaction_code_id FK (ödeme kodu),
 pms_ar_accounts:    id, property_id, account_number UQ, profile_id FK (şirket/acente), name,
                     status (active/on_hold/closed), restricted_reason null, credit_limit, payment_terms_days,
                     currency_code, statement_email null, logo_cari_code VARCHAR(30) — Logo cari kodu,
-                    contact_name, contact_phone, notes, timestamps, deleted_at
+                    contact_name, contact_phone, notes, withholding_rate DECIMAL(5,2) null,
+                    withholding_basis (net/tax/gross, varsayılan net) — stopaj önerisi (docs/20), timestamps, deleted_at
 pms_ar_invoices:    id, property_id, ar_account_id FK, invoice_id FK null, folio_id FK null,
                     business_date, document_date, due_date, amount, open_amount (önbellek), currency_code,
                     status (open/partially_paid/paid/disputed/written_off), reference null,
@@ -1120,6 +1128,8 @@ pms_documents:             id, property_id, documentable_type, documentable_id, 
                            type, number null, file_path, sent_to null, channel (print/email/sms),
                            created_by, created_at                                             ‹F: Document History, Correspondence›
 ```
+Kayıt kartı (EKSIK-68): `registration_card` şablonunun gövdesi Blade değil **düz metin + {alan}** yer tutucularıdır (HTML işlenmez,
+kaçışlanır). Tanımsız {alan} boş basılır. Kart başlığı ve etiketleri kartın dilindedir (?lang= ya da misafirin dili). Her basım `pms_documents` satırı yazar (documentable_type = reservation, channel = print, template_id boş). Ayrıntı docs/eksikler.md.
 
 ### N2. Acente komisyonları (Travel Agent Processing)
 ```
@@ -1129,7 +1139,8 @@ pms_commission_rules:      id, commission_code_id FK, basis (room_net/room_gross
                            rate_code_id FK null, valid_from, valid_to                         ‹F: Commission Rules›
 pms_commissions:           id, property_id, reservation_id FK, agent_profile_id FK, commission_code_id FK,
                            basis null, percent null, amount_per_night null, nights,
-                           base_amount, commission_amount, calculated_amount, is_manual, currency_code,
+                           base_amount, commission_amount, calculated_amount, is_manual,
+                           terms_missing (HATA-82: koşul kalmadı, elle satır korundu), currency_code,
                            status (calculated/approved/paid/cancelled), approved_by/at null,
                            paid_at null, paid_by null, paid_reference null,
                            ar_payment_id FK null, note null, created_by, timestamps           ‹F: Commission Details›
@@ -1145,11 +1156,16 @@ pms_ar_reminders:          id, ar_account_id FK, level TINYINT, sent_at, documen
 
 ### N4. Hediye çeki ve kuponlar
 ```
-pms_voucher_types:         id, property_id, code, name, barcode_prefix null, transaction_code_id FK ‹F: Voucher Types›
+pms_voucher_types:         id, property_id, code, name, barcode_prefix null, transaction_code_id FK (ödeme türü voucher),
+                           is_active, default_amount null, valid_days null,
+                           sale_transaction_code_id FK null (satış yükümlülük kodu; boşsa 907) ‹F: Voucher Types›
 pms_vouchers:              id, property_id, voucher_type_id FK, number UQ, amount, currency_code,
-                           issued_to_profile_id null, issued_at, valid_until null,
-                           status (active/used/expired/cancelled), used_posting_id FK null,
-                           rsone_gift_voucher_id null                                        ‹F: Voucher Management›
+                           issued_to_profile_id null, issued_to_name null, note null, issued_at, issued_by FK null,
+                           valid_until null, status (active/used/cancelled; süresi geçen etkin çek "expired" görünür),
+                           used_posting_id FK null, used_amount null, used_at null, used_by FK null,
+                           cancelled_at null, cancelled_by FK null, cancel_reason null, is_complimentary,
+                           sale_folio_id FK null, sale_posting_id FK null (satışın passer-by folyosu / kaydı),
+                           rsone_gift_voucher_id null                                        ‹F: Voucher Management› (docs/20)
 ```
 
 ### N5. Rezervasyon hizmetleri
@@ -1339,8 +1355,10 @@ pms_security_deposit_movements: id, property_id, security_deposit_id FK, reserva
                           reference null, document_no (SD000123), posted_by, created_at
                           — Depozito alım / iadesi kasa vardiyasından geçer (yükümlülük, gelir değil); kesinti folyoya
 pms_tax_withholdings:     id, property_id, ar_account_id FK, ar_payment_id FK null, invoice_id FK null, tax_id FK null,
-                          label, rate, amount, withheld_on DATE, certificate_number null, status (pending/received)
-                          — Kurumların kestiği stopaj / tevkifat
+                          label, rate, amount, withheld_on DATE, certificate_number null, certificate_date null,
+                          status (pending/received/cancelled), cash_payment_id FK null (birlikte alınan tahsilat),
+                          basis (net/tax/gross), base_amount, received_at, received_by FK null, created_by FK null
+                          — Kurumların kestiği stopaj / tevkifat; ar_payment_id = stopajın kasasız tahsilat satırı (kod 906)
 pms_payment_links:        id, property_id, folio_id FK null, reservation_id FK null, provider, amount, currency_code,
                           url, external_id, status (created/paid/expired/cancelled), paid_posting_id FK null,
                           expires_at, created_by, timestamps                  — Ön ödeme / depozito için ödeme bağlantısı

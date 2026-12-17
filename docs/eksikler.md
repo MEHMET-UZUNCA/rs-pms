@@ -88,6 +88,25 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 - Yazı tipleri şablondaki gibi (Century Gothic, Century, Calibri, Times New Roman); Windows'ta birebir görünür, bu yazı tipleri olmayan bilgisayarda en yakın yazı tipi kullanılır.
 - E-postayla gönderme yapıldı; SMTP bilgilerini otel sunucudaki .env'e girecek (MAIL_HOST, MAIL_PORT, MAIL_SCHEME, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS). Girilene kadar "Send by e-mail" kapalı.
 
+## Kayıt kartı (EKSIK-68, Suite8 Registration Card)
+
+- Rezervasyon kartında **Kayıt kartı** düğmesi tek kartı basar. **Ön büro → Kayıt Kartları** (`/registration-cards`) bir günün
+  (varsayılan iş günü) beklenen gelişlerini (durum confirmed) oda numarası, sonra ada göre sırayla, her kart ayrı A4 sayfada basar.
+  Yetki `reservations.view`.
+- Kartın üst kısmı sabittir:
+  - Konaklama: onay no, geliş / ayrılış ve gece sayısı, oda ve tip, kişi, fiyat kodu, firma / acenta.
+  - Misafir: soyadı, adı, doğum tarihi / yeri, uyruk, ilk kimlik belgesi, adres, telefon, e-posta, beraberindekiler.
+  - İmza yerleri: misafir ve resepsiyon.
+- Kimlik belge numarası yalnız son 4 hanesiyle basılır (KVKK); tam numara karta çıkmaz.
+- Alt metin **Ayarlar → Belge Şablonları** (yetki `setup.document_templates`: SUP, IT1, FOM) altındaki kayıt kartı şablonundan gelir:
+  - Düz metindir, satır sonları korunur, HTML işlenmez.
+  - Yer tutucular: `{guest_name}`, `{room}`, `{arrival_date}`, `{departure_date}`, `{hotel}` … (tam liste ekranda).
+  - Dil seçimi: misafir dilinin varsayılan şablonu → o dilin ilk şablonu → Türkçe şablon → yerleşik metin.
+    Adreste `?lang=en` verilirse bütün kartlar o dilde basılır.
+  - Dil başına tek varsayılan şablon olur.
+- Her basım belge geçmişine (`pms_documents`) yazılır.
+- Otelin kendi kayıt kartı metni gelince şablona girilecek; şimdilik yerleşik metin kullanılıyor.
+
 ## Menü kapsamı (otelin kullandıkları, 26.11.2026)
 
 - Reservation / Front Desk: New Financial Account (yapıldı), Lost & Found (yapıldı), Queue Rooms (yapıldı), Traces, Room Blocking; Group / Block / Waitlist / Quick Reservation kullanımı sorulacak. **Messages + Locator kullanılmayacak** (otel kararı); Simphony kasası mesaj sorduğunda "mesaj yok" cevabı alır.

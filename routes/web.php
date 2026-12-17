@@ -396,6 +396,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{id}/payments', [ArController::class, 'payment'])->whereNumber('id')->name('payment');
         Route::post('/{id}/payments/{payment}/cancel', [ArController::class, 'reversePayment'])->whereNumber(['id', 'payment'])->name('payment.reverse');
         Route::post('/{id}/charges', [ArController::class, 'charge'])->whereNumber('id')->name('charge');
+        Route::post('/{id}/withholdings/{withholding}/certificate', [ArController::class, 'withholdingCertificate'])->whereNumber(['id', 'withholding'])->name('withholding.certificate');   // Geliştirici 1, parti 5: stopaj
         Route::get('/{id}/statement', [ArController::class, 'statement'])->whereNumber('id')->name('statement');
         Route::post('/{id}/statement/send', [ArController::class, 'mailStatement'])->whereNumber('id')->name('statement.mail');
         Route::get('/{id}/reminder', [ArController::class, 'reminder'])->whereNumber('id')->name('reminder');
@@ -538,6 +539,73 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/action', [\App\Http\Controllers\Cashiering\CommissionController::class, 'action'])->name('action');
         Route::post('/{id}/adjust', [\App\Http\Controllers\Cashiering\CommissionController::class, 'adjust'])->whereNumber('id')->name('adjust');
         Route::get('/statement/{agent}', [\App\Http\Controllers\Cashiering\CommissionController::class, 'statement'])->whereNumber('agent')->name('statement');
+    });
+    // Hediye çeki (voucher): tür tanımları ve kasada çek kesme / iptal / yazdırma (kullanım folyoda ödeme koduyla)
+    Route::middleware('permission:setup.voucher')->prefix('settings/voucher-types')->name('setup.voucher-types.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
+    Route::middleware('permission:cashiering.voucher')->prefix('vouchers')->name('vouchers.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Cashiering\VoucherController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Cashiering\VoucherController::class, 'store'])->name('store');
+        Route::post('/{id}/cancel', [\App\Http\Controllers\Cashiering\VoucherController::class, 'cancel'])->whereNumber('id')->name('cancel');
+        Route::get('/{id}/print', [\App\Http\Controllers\Cashiering\VoucherController::class, 'print'])->whereNumber('id')->name('print');
+    });
+    // Suite8 Rebate: indirim kodu tanımları ve rezervasyona bağlama (harcama atılırken indirim kaydı kendiliğinden)
+    Route::middleware('permission:setup.rebate')->prefix('settings/rebate-codes')->name('setup.rebate-codes.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\RebateCodeController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\RebateCodeController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::post('/{id}/rules', [\App\Http\Controllers\Setup\RebateCodeController::class, 'addRule'])->whereNumber('id')->name('rules.store');
+        Route::delete('/{id}/rules/{rule}', [\App\Http\Controllers\Setup\RebateCodeController::class, 'deleteRule'])->whereNumber(['id', 'rule'])->name('rules.destroy');
+    });
+    // EKSIK-68: kayıt kartı (tek rezervasyon / günün gelişleri) ve belge şablonları
+    Route::middleware('permission:reservations.view')->group(function () {
+        Route::get('/reservations/{reservation}/registration-card', [\App\Http\Controllers\Reservations\RegistrationCardController::class, 'show'])->whereNumber('reservation')->name('reservations.registration-card');
+        Route::get('/registration-cards', [\App\Http\Controllers\Reservations\RegistrationCardController::class, 'batch'])->name('registration-cards.batch');
+    });
+    Route::middleware('permission:setup.document_templates')->prefix('settings/document-templates')->name('setup.document-templates.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
+    // --- Geliştirici 1, parti 6 (fiyat kısıtlamaları) ---
+    Route::middleware('permission:setup.rate_restrictions')->prefix('settings/rate-restrictions')->name('setup.rate-restrictions.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\RateRestrictionController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\RateRestrictionController::class, 'apply'])->name('apply');
+    });
+    Route::middleware('permission:reservations.edit')->group(function () {
+        Route::post('/reservations/{reservation}/rebates', [\App\Http\Controllers\Reservations\RebateController::class, 'store'])->whereNumber('reservation')->name('reservations.rebates.store');
+        Route::delete('/reservations/{reservation}/rebates/{link}', [\App\Http\Controllers\Reservations\RebateController::class, 'destroy'])->whereNumber(['reservation', 'link'])->name('reservations.rebates.destroy');
+    });
+    // --- Geliştirici 1, SORU-19 (iptal / depozito politikaları, kredi limiti) ---
+    Route::middleware('permission:setup.policies')->prefix('settings/policies')->name('setup.policies.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\PolicyController::class, 'index'])->name('index');
+        Route::post('/{type}', [\App\Http\Controllers\Setup\PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->name('store');
+        Route::put('/{type}/{id}', [\App\Http\Controllers\Setup\PolicyController::class, 'save'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('update');
+        Route::delete('/{type}/{id}', [\App\Http\Controllers\Setup\PolicyController::class, 'destroy'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('destroy');
+        Route::post('/{type}/{id}/rules', [\App\Http\Controllers\Setup\PolicyController::class, 'addRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber('id')->name('rules.store');
+        Route::delete('/{type}/{id}/rules/{rule}', [\App\Http\Controllers\Setup\PolicyController::class, 'deleteRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber(['id', 'rule'])->name('rules.destroy');
+    });
+    Route::middleware('permission:reservations.edit')->get('/reservations/{reservation}/cancel-penalty', [NavigatorController::class, 'penalty'])->whereNumber('reservation')->name('reservations.cancel-penalty');
+    Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/night-prices', [\App\Http\Controllers\Reservations\NightPriceController::class, 'update'])->whereNumber('reservation')->name('reservations.night-prices');
+    Route::middleware('permission:cashiering.billing')->get('/cashier/credit-limits', [\App\Http\Controllers\Cashiering\CreditLimitController::class, 'index'])->name('cashiering.credit-limits');
+    Route::middleware('permission:setup.rates')->prefix('settings/day-types')->name('setup.day-types.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\DayTypeController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\DayTypeController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\DayTypeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\DayTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::post('/calendar', [\App\Http\Controllers\Setup\DayTypeController::class, 'calendar'])->name('calendar');
+    });
+    Route::middleware('permission:setup.rate_guardrails')->prefix('settings/rate-guardrails')->name('setup.rate-guardrails.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
 });
 

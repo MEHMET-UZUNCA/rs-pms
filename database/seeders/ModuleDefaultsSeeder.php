@@ -25,6 +25,30 @@ class ModuleDefaultsSeeder extends Seeder
         $this->cashMovements();
         $this->packageB();
         $this->batch5();
+        $this->batch6();
+        $this->soru19();
+    }
+
+    /** SORU-19 yetkileri — Geliştirici 1. */
+    private function soru19(): void
+    {
+        $this->permission('setup.policies', 'İptal ve depozito politikaları', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
+        // İptal / no-show cezasını değiştirme ya da sıfırlama (neden zorunlu); hesaplanan cezayı yazmak rezervasyon düzenleme yetkisiyle
+        $this->permission('reservations.cancel_penalty', 'İptal cezasını değiştirme / sıfırlama', 'reservations', ['SUP', 'IT1', 'FOM']);
+        // Kredi limitini aşan kaydı amir onayıyla geçirme (neden zorunlu, denetim kaydı)
+        $this->permission('cashiering.credit_override', 'Kredi limiti aşımını onaylama', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
+        // Gece bazlı fiyat değişikliği nedenleri (Suite8 Rate Change Reasons); yetki reservations.rate_override
+        $this->codes('rate_override', [['NEG', 'Pazarlık / Negotiated'], ['UPG', 'Ücretsiz upgrade / Free upgrade'], ['COMP', 'Şikâyet telafisi / Complaint'],
+            ['MGR', 'Müdür kararı / Manager decision'], ['OTH', 'Diğer / Other']]);
+        // Fiyat sınırı (3d): tanım fiyat kodu yetkisi olanlar gibi; sınır dışı elle fiyatı onaylama amirler
+        $this->permission('setup.rate_guardrails', 'Fiyat sınırları (elle fiyat alt / üst sınırı)', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
+        $this->permission('reservations.guardrail_override', 'Fiyat sınırı dışındaki elle fiyatı onaylama', 'reservations', ['SUP', 'IT1', 'FOM']);
+    }
+
+    /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */
+    private function batch6(): void
+    {
+        $this->permission('setup.rate_restrictions', 'Fiyat kısıtlamaları (kapalı, CTA, CTD, gece sınırı)', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
     }
 
     /** Parti 5 (finans) yetkileri — Geliştirici 1. */
@@ -38,6 +62,11 @@ class ModuleDefaultsSeeder extends Seeder
         // Acenta komisyonu: kod tanımı muhasebe, komisyon işlemleri (hesap, onay, ödeme) muhasebe ve ön büro müdürü
         $this->permission('setup.commission', 'Komisyon kodları', 'setup', ['SUP', 'IT1', 'ACC']);
         $this->permission('cashiering.commission', 'Acenta komisyonları (hesap, onay, ödeme)', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
+        // Hediye çeki: tür tanımı muhasebe, çek kesme / iptal ön büro amirleri ve muhasebe (kullanım folyoda normal ödeme yetkisiyle)
+        $this->permission('setup.voucher', 'Hediye çeki türleri', 'setup', ['SUP', 'IT1', 'ACC']);
+        $this->permission('setup.rebate', 'İndirim kodları (rebate)', 'setup', ['SUP', 'IT1', 'ACC', 'FOM']);
+        $this->permission('setup.document_templates', 'Belge şablonları (kayıt kartı)', 'setup', ['SUP', 'IT1', 'FOM']);
+        $this->permission('cashiering.voucher', 'Hediye çeki kesme / iptal', 'cashiering', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC']);
         $this->roomsBatch7();
     }
 

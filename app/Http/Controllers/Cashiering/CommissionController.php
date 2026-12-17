@@ -39,9 +39,9 @@ class CommissionController extends Controller
     {
         [$p, $from, $to] = $this->period($request);
         $agent = (int) $request->input('agent') ?: null;
-        $count = $this->commissions->calculatePeriod($p, $from, $to, $agent, $request->user()->id);
+        $counts = $this->commissions->calculatePeriod($p, $from, $to, $agent, $request->user()->id);
 
-        return redirect()->route('commissions.index', $this->query($from, $to, $agent))->with('status', __('pms.comm.calculated', ['count' => $count]));
+        return redirect()->route('commissions.index', $this->query($from, $to, $agent))->with('status', __('pms.comm.recalculated', $counts));
     }
 
     public function adjust(Request $request, int $id): RedirectResponse

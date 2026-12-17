@@ -91,6 +91,9 @@ class WebController extends Controller
                 ->whereBetween('date', [$arrival->toDateString(), $lastNight->toDateString()])->min('available');
             $offers = [];
             foreach ($rates as $rate) {
+                if (! app(\App\Domain\Reservations\Services\BookingRules::class)->sellable($rate, $today, $arrival, $nights, (int) $type->id)) {
+                    continue;   // parti 6: oda tipine konan günlük kısıtlama
+                }
                 $nightly = [];
                 for ($day = $arrival; $day->lt($departure); $day = $day->addDay()) {
                     $quote = $calculator->quote($rate, (int) $type->id, $day, $adults, $bands);

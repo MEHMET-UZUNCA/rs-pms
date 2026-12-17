@@ -8,6 +8,8 @@ use App\Domain\Inventory\Models\Room;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Rates\Services\RateGuardrailService;
+use App\Domain\Reservations\Exceptions\RateGuardrailException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BookingRules;
@@ -83,12 +85,13 @@ class ReservationCardController extends Controller
                 }
                 $this->saveExtras($reservation, $data);
                 app(BookingRules::class)->assertRate($reservation->fresh(), $property->current_business_date->toImmutable());   // EKSIK-29
+                $this->guardrail($reservation, $data, $request);
 
                 return $reservation;
             });
         } catch (ReservationException $e) {
             return back()->withInput()->withErrors(['reservation' => $e->getMessage()])->with('overbooking', str_starts_with($e->getMessage(), self::OVERBOOK_MARK))
-                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK));
+                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK))->with('guardrail', $e instanceof RateGuardrailException ? 'card' : null);
         }
 
         return redirect()->route('reservations.edit', $reservation)
@@ -103,7 +106,8 @@ class ReservationCardController extends Controller
             unset($data['tax_exemption_id']);   // değişmediyse yeni bağlanan profilin muafiyeti geçebilir
         }
         try {
-            $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->company_profile_id, (int) $x->agent_profile_id];
+            $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->company_profile_id, (int) $x->agent_profile_id,
+                (int) $x->room_type_id];   // parti 6: günlük kısıtlama oda tipine bağlı olabilir
             $before = $key($reservation);
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
@@ -114,6 +118,7 @@ class ReservationCardController extends Controller
                 ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount']] : [])), $request->user()->id);
                 $this->saveExtras($reservation->fresh(), $data);
                 $after = $reservation->fresh();
+                $this->guardrail($after, $data, $request);
                 // Kapasite ReservationService'te (HATA-26). Fiyat kodu kuralları yalnız fiyat kodu, tarih ya da firma / acenta değiştiyse (EKSIK-29; anlaşmalı fiyat)
                 if ($before !== $key($after)) {
                     app(BookingRules::class)->assertRate($after, app(Property::class)->current_business_date->toImmutable());
@@ -121,13 +126,27 @@ class ReservationCardController extends Controller
             });
         } catch (ReservationException $e) {
             return back()->withInput()->withErrors(['reservation' => $e->getMessage()])->with('overbooking', str_starts_with($e->getMessage(), self::OVERBOOK_MARK))
-                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK));
+                ->with('rate_rule', str_starts_with($e->getMessage(), BookingRules::RATE_MARK))->with('guardrail', $e instanceof RateGuardrailException ? 'card' : null);
         }
 
         $fixed = $service->lastFixedExtension;
 
         return redirect()->route('reservations.edit', $reservation)->with('status', __('pms.card.saved', ['no' => $reservation->confirmation_number])
             .($fixed ? ' '.__('pms.card.fixed_extended', ['nights' => $fixed['nights'], 'total' => number_format($fixed['total'], 2, ',', '.')]) : ''));
+    }
+
+    /** SORU-19/3d: elle fiyat girildiyse gecelerin tutarı fiyat sınırına göre denetlenir (sınır dışı → amir onayı ve neden). */
+    private function guardrail(Reservation $reservation, array $data, Request $request): void
+    {
+        if (($data['manual_amount'] ?? null) === null) {
+            return;
+        }
+        $nights = $reservation->nightRows()->where('status', 'expected')->get()->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
+        $guard = app(RateGuardrailService::class);
+        if ($guard->violations((int) $reservation->property_id, $reservation->room_type_id, $reservation->rate_code_id, $nights) !== []) {
+            $guard->assert((int) $reservation->property_id, $reservation->room_type_id, $reservation->rate_code_id, $nights,
+                (int) $reservation->id, RateGuardrailService::overrideReason($request), $request->user()->id);
+        }
     }
 
     /** Profil arama (misafir, şirket, acente) — kartın misafir kutusu için; en çok 15 sonuç. */
@@ -218,6 +237,7 @@ class ReservationCardController extends Controller
             'last_name' => __('pms.card.last_name'), 'arrival_date' => __('pms.res.arrival'), 'departure_date' => __('pms.res.departure'),
             'adults' => __('pms.card.adults'), 'room_type_id' => __('pms.res.room_type'), 'rate_code_id' => __('pms.res.rate_code'),
             'reservation_type_id' => __('pms.card.reservation_type'), 'market_segment_id' => __('pms.card.market'), 'source_code_id' => __('pms.card.source'),
+            'tax_exemption_id' => __('pms.tax_ex.field'),
         ]) + ['manual_amount' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
             'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
     }
@@ -362,6 +382,9 @@ class ReservationCardController extends Controller
             'history' => $reservation->exists ? DB::table('pms_reservation_status_logs')->where('reservation_id', $reservation->id)->orderBy('id')->get() : collect(),
             'fixedCharges' => $reservation->exists ? DB::table('pms_fixed_charges as f')->join('pms_transaction_codes as t', 't.id', '=', 'f.transaction_code_id')
                 ->where('f.reservation_id', $reservation->id)->orderBy('f.date_from')->orderBy('f.id')->get(['f.*', 't.code', 't.name as code_name']) : collect(),
+            'rebates' => $reservation->exists ? DB::table('pms_reservation_rebates as rr')->join('pms_rebate_codes as c', 'c.id', '=', 'rr.rebate_code_id')
+                ->where('rr.reservation_id', $reservation->id)->orderBy('rr.id')->get(['rr.*', 'c.code', 'c.name', 'c.is_active']) : collect(),   // Suite8 Rebate
+            'rebateCodes' => DB::table('pms_rebate_codes')->where('property_id', $p)->where('is_active', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'chargeCodes' => DB::table('pms_transaction_codes')->where('property_id', $p)->whereNotIn('type', ['payment', 'deposit'])->where('is_discount', false)
                 ->where('is_active', true)->where('manual_post_allowed', true)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name', 'default_price']),
             'roomFeatures' => DB::table('pms_room_features')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name']),
@@ -389,6 +412,7 @@ class ReservationCardController extends Controller
                 ->where('ri.reservation_id', $reservation->id)->orderBy('ri.date_from')->get(['ri.*', 'i.code', 'i.name']) : collect(),
             'boardElements' => $reservation->exists && $reservation->rateCode?->package_id ? DB::table('pms_package_elements as e')->join('pms_transaction_codes as t', 't.id', '=', 'e.transaction_code_id')
                 ->where('e.package_id', $reservation->rateCode->package_id)->get(['e.calc', 'e.amount_adult', 'e.amount_child', 't.code', 't.name']) : collect(),
+            'rateReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'rate_override')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'moveReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'room_move')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'checkOutTime' => ReservationOptions::get($p)['check_out_time'],
             'exemptions' => self::exemptionEditable() || $reservation->tax_exemption_id

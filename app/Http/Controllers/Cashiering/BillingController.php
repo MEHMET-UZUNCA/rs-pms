@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers\Cashiering;
 
+use App\Domain\Cashiering\Exceptions\CreditLimitException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\CashierService;
+use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
+use App\Domain\Cashiering\Services\VoucherService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\TransactionCode;
@@ -61,7 +64,9 @@ class BillingController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:10'], 'amount' => ['required', 'numeric', 'not_in:0', 'min:-99999999', 'max:99999999'],
             'quantity' => ['nullable', 'numeric', 'min:0.01', 'max:9999'], 'description' => ['nullable', 'string', 'max:100'],
-        ], [], ['code' => __('pms.billing.department_code'), 'amount' => __('pms.billing.unit_price'), 'quantity' => __('pms.billing.qty')]);
+            'credit_reason' => ['nullable', 'string', 'max:200'],
+        ], [], ['code' => __('pms.billing.department_code'), 'amount' => __('pms.billing.unit_price'), 'quantity' => __('pms.billing.qty'), 'credit_reason' => __('pms.credit.reason')]);
+        $override = CreditLimitService::overrideReason($request);
 
         $code = TransactionCode::where('property_id', app(Property::class)->id)->where('code', trim($data['code']))->where('is_active', true)->first();
         if (! $code || in_array($code->type, ['payment', 'deposit'], true)) {
@@ -71,7 +76,10 @@ class BillingController extends Controller
             return back()->withInput()->withErrors(['code' => __('pms.billing.not_manual', ['code' => $code->code])]);
         }
 
-        return $this->run($request, function (Folio $folio) use ($code, $data, $request) {
+        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $override) {
+            // Kredi limiti (SORU-19 / 2): yönlendirme varsa kaydın gideceği folyo denetlenir; aşımda amir onayı (yetki + neden) gerekir
+            app(CreditLimitService::class)->assertWithinLimit($this->postings->routedFolio($folio, $code) ?? $folio,
+                round((float) $data['amount'] * (float) ($data['quantity'] ?? 1), 2), $override, $request->user()->id);
             $posting = $this->postings->charge($folio, $code, (float) $data['amount'], (float) ($data['quantity'] ?? 1), ($data['description'] ?? null) ?: null,
                 ['posted_by' => $request->user()->id, 'source' => 'manual', 'cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);
 
@@ -89,10 +97,14 @@ class BillingController extends Controller
         $data = $request->validate([
             'payment_code_id' => ['required', 'integer'], 'amount' => ['required', 'numeric', 'not_in:0', 'min:-99999999', 'max:99999999'],
             'currency_code' => ['nullable', 'string', 'size:3', 'exists:pms_currencies,code'], 'description' => ['nullable', 'string', 'max:100'],
-            'ar_account_id' => ['nullable', 'integer'],
-        ], [], ['payment_code_id' => __('pms.billing.payment_code'), 'amount' => __('pms.billing.amount')]);
+            'ar_account_id' => ['nullable', 'integer'], 'voucher_number' => ['nullable', 'string', 'max:40'],
+        ], [], ['payment_code_id' => __('pms.billing.payment_code'), 'amount' => __('pms.billing.amount'), 'voucher_number' => __('pms.vch.number')]);
         $code = TransactionCode::where('property_id', $property->id)->whereKey($data['payment_code_id'])->whereIn('type', ['payment', 'deposit'])->where('is_active', true)->firstOrFail();
         $currency = strtoupper($data['currency_code'] ?? '') ?: ($code->currency_code ?: $property->base_currency);
+        if ($code->payment_kind === 'voucher' && blank($data['voucher_number'] ?? null)) {   // hediye çeki: numara zorunlu
+            return back()->withInput()->withErrors(['voucher_number' => __('pms.vch.err_number_required')]);
+        }
+        $voucherAmount = (float) $data['amount'];
         $attributes = ['posted_by' => $request->user()->id];
         $amount = (float) $data['amount'];
         $label = self::money($amount);
@@ -108,7 +120,12 @@ class BillingController extends Controller
             $amount = round($amount * $value, 2);
         }
 
-        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label) {
+        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label, $currency, $voucherAmount) {
+            $voucher = $code->payment_kind === 'voucher'
+                ? app(VoucherService::class)->forPayment($folio->property_id, (int) $code->id, (string) $data['voucher_number'], $voucherAmount, $currency) : null;
+            if ($voucher) {
+                $data['description'] = ($data['description'] ?? null) ?: $code->name.' '.$voucher->number;
+            }
             // Şehir hesabı (City Ledger): tutar cari hesaba fatura olarak düşer (Cashiering → Cari hesaplar)
             $account = $code->payment_kind === 'city_ledger' ? $this->arAccount($folio, $data['ar_account_id'] ?? null, $request->user()->id) : null;
             $posting = $this->postings->payment($folio, $code, $amount, ($data['description'] ?? null) ?: ($account ? $code->name.' '.$account->account_number.' '.$account->name : null),
@@ -119,6 +136,9 @@ class BillingController extends Controller
                 } catch (\RuntimeException $e) {
                     throw new PostingException($e->getMessage());
                 }
+            }
+            if ($voucher) {
+                app(VoucherService::class)->markUsed($voucher, (int) $posting->id, $voucherAmount, $request->user()->id);
             }
             if ($code->type === 'deposit' && $folio->reservation_id) {   // depozito isteği ödendi
                 app(DepositService::class)->matchPayment(Reservation::findOrFail($folio->reservation_id), $posting->id);
@@ -245,7 +265,7 @@ class BillingController extends Controller
         abort_unless(TaxExemptionService::enabled($p), 403);
         $current = app(TaxExemptionService::class)->forFolio($folio);
         $id = $request->validate(['tax_exemption_id' => ['nullable', 'integer', Rule::exists('pms_tax_exemptions', 'id')->where('property_id', $p)
-            ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) $current))]])['tax_exemption_id'] ?? null;
+            ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) $current))]], [], ['tax_exemption_id' => __('pms.tax_ex.field')])['tax_exemption_id'] ?? null;
         $id = $id ? (int) $id : null;
         if ($folio->reservation_id) {
             $reservation = Reservation::query()->findOrFail($folio->reservation_id);
@@ -276,7 +296,7 @@ class BillingController extends Controller
                 return $action($folio);
             });
         } catch (PostingException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage())->with('credit_limit', $e instanceof CreditLimitException);
         }
 
         return back()->with('status', $message);
@@ -309,6 +329,7 @@ class BillingController extends Controller
             'pendingCount' => ($pending = $folio ? app(InvoiceService::class)->pending($folio) : collect())->count(), 'pendingAmount' => (float) $pending->sum('amount'),
             'arAccounts' => DB::table('pms_ar_accounts')->where('property_id', $p)->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['id', 'account_number', 'name']),
             'cityLedgerCodes' => TransactionCode::where('property_id', $p)->where('payment_kind', 'city_ledger')->pluck('id'),
+            'voucherCodes' => TransactionCode::where('property_id', $p)->where('payment_kind', 'voucher')->pluck('id'),
             // SORU-13: geçerli muafiyet ve (yetkiyle) değiştirme listesi
             'exemption' => $folio && TaxExemptionService::enabled($p) && ($exId = app(TaxExemptionService::class)->forFolio($folio))
                 ? DB::table('pms_tax_exemptions')->where('id', $exId)->first(['id', 'code', 'name']) : null,

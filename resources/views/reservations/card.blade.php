@@ -112,6 +112,7 @@
                     <p class="text-[12px] text-brand-700 font-semibold hidden" data-negotiated-hint aria-live="polite"></p></div>
                 <div class="col-span-2"><label class="field-label" for="manual_amount">{{ __('pms.card.manual_amount') }}</label>
                     <input id="manual_amount" name="manual_amount" value="{{ old('manual_amount') }}" inputmode="decimal" class="input" placeholder="{{ __('pms.card.manual_hint') }}"></div>
+                @include('reservations._guardrail-override', ['where' => 'card'])
             </fieldset>
 
             <fieldset class="border border-line rounded px-3 pb-3 grid grid-cols-2 gap-2 lg:col-span-2" @disabled($locked)>
@@ -219,14 +220,27 @@
                 <table class="grid-table">
                     <thead><tr><th>{{ __('pms.card.stay_date') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.card.amount') }}</th><th class="text-right">{{ __('pms.card.net') }}</th><th class="text-right">{{ __('pms.card.package') }}</th><th>{{ __('pms.card.overridden') }}</th></tr></thead>
                     <tbody>
+                    @php $canNightPrice = Gate::allows('permission', 'reservations.rate_override'); @endphp
                     @foreach ($r->nightRows->sortBy('stay_date') as $n)
                         <tr><td>{{ $n->stay_date->format('d.m.Y') }}</td><td>{{ $roomTypes->firstWhere('id', $n->charge_room_type_id)?->code }}</td><td>{{ $n->rateCode?->code }}</td>
-                            <td class="text-right tabular-nums">{{ $money($n->amount) }}</td><td class="text-right tabular-nums">{{ $money($n->net_amount) }}</td>
-                            <td class="text-right tabular-nums">{{ $money($n->package_amount) }}</td><td>{{ $n->is_overridden ? '✓' : '' }}</td></tr>
+                            <td class="text-right tabular-nums">@if ($canNightPrice && $n->status === 'expected')<input form="night-price-form" name="prices[{{ $n->stay_date->toDateString() }}]" value="{{ old('prices.'.$n->stay_date->toDateString(), number_format((float) $n->amount, 2, ',', '.')) }}" inputmode="decimal" class="input !h-7 w-28 text-right" aria-label="{{ __('pms.card.amount') }} {{ $n->stay_date->format('d.m.Y') }}" data-night-price>@else{{ $money($n->amount) }}@endif</td>
+                            <td class="text-right tabular-nums">{{ $money($n->net_amount) }}</td>
+                            <td class="text-right tabular-nums">{{ $money($n->package_amount) }}</td>
+                            <td title="{{ $n->override_reason_code_id ? $rateReasons->firstWhere('id', $n->override_reason_code_id)?->name : '' }}">{{ $n->is_overridden ? '✓' : '' }} {{ $n->override_reason_code_id ? $rateReasons->firstWhere('id', $n->override_reason_code_id)?->code : '' }}</td></tr>
                     @endforeach
                     <tr class="font-semibold"><td colspan="3">{{ __('pms.card.total') }}</td><td class="text-right tabular-nums">{{ $money($r->nightRows->sum('amount')) }}</td><td colspan="3"></td></tr>
                     </tbody>
                 </table>
+                @if ($canNightPrice && $r->nightRows->contains('status', 'expected'))
+                    <div class="flex flex-wrap items-end gap-2 mt-2" data-night-price-bar>
+                        <label><span class="field-label">{{ __('pms.nprice.reason') }} *</span>
+                            <select form="night-price-form" name="reason_code_id" class="input" required><option value=""></option>
+                                @foreach ($rateReasons as $rr)<option value="{{ $rr->id }}" @selected((string) old('reason_code_id') === (string) $rr->id)>{{ $rr->code }} {{ $rr->name }}</option>@endforeach</select></label>
+                        <button form="night-price-form" class="btn btn-primary">{{ __('pms.nprice.save') }}</button>
+                        <span class="text-[12px] text-muted">{{ __('pms.nprice.hint') }}</span>
+                    </div>
+                    @include('reservations._guardrail-override', ['where' => 'nights', 'form' => 'night-price-form'])
+                @endif
             @endif
         </section>
 
@@ -325,6 +339,33 @@
                         <p class="w-full text-[12px] text-muted">{{ __('pms.fixed.hint') }}</p>
                     </div>
                 @endunless
+                {{-- Suite8 Rebate: bağlı indirim kodları, harcama atılırken indirim kaydını kendisi yazar --}}
+                <fieldset class="border border-line rounded p-2 max-w-5xl" data-rebates>
+                    <legend class="px-1 font-semibold">{{ __('pms.rbt.card_title') }}</legend>
+                    <table class="grid-table">
+                        <thead><tr><th>{{ __('pms.rbt.code') }}</th><th>{{ __('pms.rbt.apply_from') }}</th><th class="text-right">{{ __('pms.rbt.used') }}</th><th></th></tr></thead>
+                        <tbody>
+                        @forelse ($rebates as $rb)
+                            <tr @class(['is-inactive' => ! $rb->is_active])><td class="font-semibold">{{ $rb->code }} {{ $rb->name }}</td><td>{{ __('pms.rbt.from.'.$rb->apply_from) }}</td>
+                                <td class="text-right">{{ $rb->used_count }}</td>
+                                <td>@unless ($locked)<button form="rb-del-{{ $rb->id }}" class="btn !h-6 !px-2" title="{{ __('pms.common.delete') }}">✕</button>@endunless</td></tr>
+                        @empty
+                            <tr><td colspan="4" class="text-center text-muted py-2">{{ __('pms.rbt.none') }}</td></tr>
+                        @endforelse
+                        </tbody>
+                    </table>
+                    @if (! $locked && $rebateCodes->isNotEmpty())
+                        <div class="flex flex-wrap items-end gap-2 mt-2">
+                            <label class="flex flex-col"><span class="field-label">{{ __('pms.rbt.code') }} *</span>
+                                <select name="rebate_code_id" form="rebate-form" class="input w-64" required><option value=""></option>
+                                    @foreach ($rebateCodes as $c)<option value="{{ $c->id }}">{{ $c->code }} {{ $c->name }}</option>@endforeach</select></label>
+                            <label class="flex flex-col"><span class="field-label">{{ __('pms.rbt.apply_from') }}</span>
+                                <select name="apply_from" form="rebate-form" class="input">@foreach (\App\Domain\Cashiering\Services\RebateService::APPLY_FROM as $f)<option value="{{ $f }}">{{ __('pms.rbt.from.'.$f) }}</option>@endforeach</select></label>
+                            <button form="rebate-form" class="btn btn-primary">{{ __('pms.rbt.attach') }}</button>
+                        </div>
+                    @endif
+                    <p class="text-[12px] text-muted mt-1">{{ __('pms.rbt.card_hint') }}</p>
+                </fieldset>
             @endif
         </section>
 
@@ -384,12 +425,12 @@
                     <p class="text-muted">{{ __('pms.meal.save_first') }}</p>
                 @else
                     <table class="grid-table">
-                        <thead><tr><th>{{ __('pms.deposit.due') }}</th><th class="text-right">{{ __('pms.fixed.amount') }}</th><th>{{ __('pms.cashier.currency') }}</th><th>{{ __('pms.res.status') }}</th><th></th></tr></thead>
+                        <thead><tr><th>{{ __('pms.deposit.due') }}</th><th class="text-right">{{ __('pms.fixed.amount') }}</th><th class="text-right">{{ __('pms.deposit.paid_amount') }}</th><th>{{ __('pms.cashier.currency') }}</th><th>{{ __('pms.res.status') }}</th><th></th></tr></thead>
                         <tbody>
                         @forelse ($deposits as $d)
                             @php $late = $d->status === 'pending' && $d->due_date < app(\App\Domain\Core\Models\Property::class)->current_business_date->toDateString(); @endphp
-                            <tr><td @class(['text-danger font-semibold' => $late])>{{ $date($d->due_date) }}</td><td class="text-right">{{ $money($d->amount) }}</td><td>{{ $d->currency_code }}</td>
-                                <td>{{ __('pms.deposit.statuses.'.$d->status) }}@if ($late) · {{ __('pms.deposit.overdue') }}@endif</td>
+                            <tr><td @class(['text-danger font-semibold' => $late])>{{ $date($d->due_date) }}</td><td class="text-right">{{ $money($d->amount) }}</td><td class="text-right" data-deposit-paid>{{ (float) $d->paid_amount > 0 ? $money($d->paid_amount) : '' }}</td><td>{{ $d->currency_code }}</td>
+                                <td>{{ $d->status === 'pending' && (float) $d->paid_amount > 0 ? __('pms.deposit.partly_paid').' · '.__('pms.deposit.open_amount').' '.$money((float) $d->amount - (float) $d->paid_amount) : __('pms.deposit.statuses.'.$d->status) }}@if ($late) · {{ __('pms.deposit.overdue') }}@endif</td>
                                 <td class="whitespace-nowrap">@unless ($locked)
                                     @if ($d->status === 'pending')
                                         <button form="dep-{{ $d->id }}" name="status" value="paid" class="btn !h-6">{{ __('pms.deposit.mark_paid') }}</button>
@@ -397,7 +438,7 @@
                                     @endif
                                 @endunless</td></tr>
                         @empty
-                            <tr><td colspan="5" class="text-center text-muted py-3">{{ __('pms.deposit.none') }}</td></tr>
+                            <tr><td colspan="6" class="text-center text-muted py-3">{{ __('pms.deposit.none') }}</td></tr>
                         @endforelse
                         </tbody>
                     </table>
@@ -467,6 +508,7 @@
     <div class="flex items-center gap-2 px-3 py-2 border-t border-line">
         <span class="text-[12px] text-muted">{{ $r->confirmation_number }}</span>
         @unless ($new)<a href="{{ route('reservations.letter', $r) }}" class="btn" data-hotkey="alt+l">{{ __('pms.res.letter') }} <span class="kbd">Alt+L</span></a>@endunless
+        @unless ($new)<a href="{{ route('reservations.registration-card', $r) }}" class="btn" data-registration-card-link>{{ __('pms.regc.button') }}</a>@endunless
         @unless ($locked)<button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.card.save') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>@endunless
         <a href="{{ route('reservations.navigator', $new ? [] : ['selected' => $r->id, 'no' => $r->confirmation_number]) }}" @class(['btn', 'ml-auto' => $locked]) data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a>
     </div>
@@ -476,6 +518,7 @@
     <form method="POST" action="{{ route('reservations.fixed-charges.store', $r) }}" id="fixed-charge-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.items.store', $r) }}" id="item-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.deposits.store', $r) }}" id="deposit-form" hidden>@csrf</form>
+    <form method="POST" action="{{ route('reservations.night-prices', $r) }}" id="night-price-form" hidden>@csrf</form>
     @foreach ($deposits as $d)
         <form method="POST" action="{{ route('reservations.deposits.status', [$r, $d->id]) }}" id="dep-{{ $d->id }}" hidden>@csrf</form>
     @endforeach
@@ -491,6 +534,10 @@
     @endforeach
     @foreach ($fixedCharges as $fc)
         <form method="POST" action="{{ route('reservations.fixed-charges.destroy', [$r, $fc->id]) }}" id="fc-del-{{ $fc->id }}" hidden data-confirm="{{ __('pms.fixed.confirm_delete') }}">@csrf @method('DELETE')</form>
+    @endforeach
+    <form method="POST" action="{{ route('reservations.rebates.store', $r) }}" id="rebate-form" hidden>@csrf</form>
+    @foreach ($rebates as $rb)
+        <form method="POST" action="{{ route('reservations.rebates.destroy', [$r, $rb->id]) }}" id="rb-del-{{ $rb->id }}" hidden data-confirm="{{ __('pms.rbt.confirm_detach') }}">@csrf @method('DELETE')</form>
     @endforeach
 @endunless
 @if ($r->exists)

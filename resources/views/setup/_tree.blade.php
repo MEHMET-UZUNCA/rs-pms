@@ -8,6 +8,10 @@
         <a href="{{ route('setup.taxes.index') }}" @class(['is-current' => request()->routeIs('setup.taxes.*')])>{{ __('pms.menu.taxes') }}</a>
     @else<span class="is-soon">{{ __('pms.setup.department_code_groups') }}</span><span class="is-soon">{{ __('pms.menu.taxes') }}</span>@endcan
     @can('permission', 'setup.commission')<a href="{{ route('setup.commission-codes.index') }}" @class(['is-current' => request()->routeIs('setup.commission-codes.*')])>{{ __('pms.menu.commission_codes') }}</a>@endcan
+    @can('permission', 'setup.voucher')<a href="{{ route('setup.voucher-types.index') }}" @class(['is-current' => request()->routeIs('setup.voucher-types.*')])>{{ __('pms.menu.voucher_types') }}</a>@endcan
+    @can('permission', 'setup.rebate')<a href="{{ route('setup.rebate-codes.index') }}" @class(['is-current' => request()->routeIs('setup.rebate-codes.*')])>{{ __('pms.menu.rebate_codes') }}</a>@endcan
+    @can('permission', 'setup.document_templates')<a href="{{ route('setup.document-templates.index') }}" @class(['is-current' => request()->routeIs('setup.document-templates.*')])>{{ __('pms.menu.document_templates') }}</a>@endcan
+    @can('permission', 'setup.rate_restrictions')<a href="{{ route('setup.rate-restrictions.index') }}" @class(['is-current' => request()->routeIs('setup.rate-restrictions.*')])>{{ __('pms.menu.rate_restrictions') }}</a>@endcan
     @can('permission', 'setup.tax_exemption')<a href="{{ route('setup.tax-exemptions.index') }}" @class(['is-current' => request()->routeIs('setup.tax-exemptions.*')])>{{ __('pms.menu.tax_exemptions') }}</a>@endcan
     @can('permission', 'setup.exchange_rates')<a href="{{ route('setup.exchange.index') }}" @class(['is-current' => request()->routeIs('setup.exchange.*')])>{{ __('pms.exchange.title') }}</a>@endcan
     @can('permission', 'setup.transaction_codes')<a href="{{ route('setup.payment-types.index') }}" @class(['is-current' => request()->routeIs('setup.payment-types.*')])>{{ __('pms.setup.payment_types') }}</a>@else<span class="is-soon">{{ __('pms.setup.payment_types') }}</span>@endcan
@@ -24,6 +28,12 @@
     @can('permission', 'setup.rates')
         <a href="{{ route('setup.categories.index') }}" @class(['is-current' => request()->routeIs('setup.categories.*')])>{{ __('pms.setup.rate_categories') }}</a>
         <a href="{{ route('setup.seasons.index') }}" @class(['is-current' => request()->routeIs('setup.seasons.*')])>{{ __('pms.setup.seasons') }}</a>
+        <a href="{{ route('setup.day-types.index') }}" @class(['is-current' => request()->routeIs('setup.day-types.*')])>{{ __('pms.daytype.title') }}</a>
+    @endcan
+    @can('permission', 'setup.rate_guardrails')
+        <a href="{{ route('setup.rate-guardrails.index') }}" @class(['is-current' => request()->routeIs('setup.rate-guardrails.*')])>{{ __('pms.guardrail.title') }}</a>
+    @endcan
+    @can('permission', 'setup.rates')
         <a href="{{ route('setup.packages.index') }}" @class(['is-current' => request()->routeIs('setup.packages.*')])>{{ __('pms.setup.packages') }}</a>
     @else<span class="is-soon">{{ __('pms.setup.rate_categories') }}</span><span class="is-soon">{{ __('pms.setup.seasons') }}</span><span class="is-soon">{{ __('pms.setup.packages') }}</span>@endcan
     <div class="px-2 pt-2 pb-0.5 text-[11px] uppercase tracking-wide text-muted">{{ __('pms.setup.system') }}</div>

@@ -60,7 +60,7 @@ class ReservationApiController extends Controller
             return $this->fail('Unknown room type or rate code.');
         }
         // HATA-27: fiyat kodu satış kuralları (satış dönemi, en az / en çok gece, erken rezervasyon) web müsaitliğiyle aynı
-        if (! app(\App\Domain\Reservations\Services\BookingRules::class)->sellable($rate, $today, $arrival, (int) $arrival->diffInDays($departure))) {
+        if (! app(\App\Domain\Reservations\Services\BookingRules::class)->sellable($rate, $today, $arrival, (int) $arrival->diffInDays($departure), (int) $type->id)) {
             return response()->json(['error' => 'not_sellable', 'message' => 'The rate code cannot be sold for these dates.'], 409);
         }
         $ages = array_map('intval', $data['children'] ?? []);

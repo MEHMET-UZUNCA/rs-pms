@@ -19,9 +19,10 @@
                 <th class="text-right">{{ __('pms.quickres.average') }}</th><th class="text-right">{{ __('pms.quickres.total') }}</th><th class="w-40"></th></tr></thead>
             <tbody>
             @foreach ($rows as $r)
-                @php $ok = $r->fits && ($r->available ?? 0) > 0; @endphp
+                @php $ok = $r->fits && ($r->available ?? 0) > 0 && $r->restricted === ''; @endphp
                 <tr @class(['is-inactive' => ! $ok])>
-                    <td><b>{{ $r->code }}</b> {{ $r->name }}@unless ($r->fits) <span class="text-[11px] text-danger">{{ __('pms.quickres.too_many') }}</span>@endunless</td>
+                    <td><b>{{ $r->code }}</b> {{ $r->name }}@unless ($r->fits) <span class="text-[11px] text-danger">{{ __('pms.quickres.too_many') }}</span>@endunless
+                        @if ($r->restricted !== '')<div class="text-[11px] text-danger" data-quick-restricted>{{ $r->restricted }}</div>@endif</td>
                     <td @class(['text-right tabular-nums font-semibold', 'text-danger' => ($r->available ?? 0) <= 0])>{{ $r->available ?? '—' }}</td>
                     <td class="text-right tabular-nums">{{ $money($r->average) }}</td>
                     <td class="text-right tabular-nums font-semibold">{{ $money($r->total) }} @if ($r->total !== null)<span class="text-muted font-normal text-[12px]">{{ $rateCode?->currency_code }}</span>@endif</td>

@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Depozito / ön ödeme takibi (Fidelio Deposit Requests): rezervasyona son tarih ve tutarla istek açılır; folyoya depozito kodu (992 / 904)
- * ile ödeme atılınca en eski bekleyen istek "ödendi" olur. Son tarihi geçen bekleyen istekler navigatörde "Depozito" görünümünde listelenir.
+ * ile ödeme atılınca ödenen tutar en erken son tarihli isteklerden başlayarak dağıtılır (kısmi ödemede istek bekler, paid_amount artar). Son tarihi geçen bekleyen istekler navigatörde "Depozito" görünümünde listelenir.
  */
 class DepositService
 {
@@ -30,23 +30,76 @@ class DepositService
         return $id;
     }
 
+    /**
+     * Elle durum: "ödendi" işaretlenen istek ödeme kaydı olmadan tam ödenmiş sayılır (paid_amount = amount, posting yok); "bekliyor"a
+     * dönen istek yeniden ödemelerden hesaplanır.
+     */
     public function setStatus(Reservation $reservation, int $requestId, string $status, ?int $postingId = null): void
     {
-        DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('id', $requestId)
-            ->update(['status' => $status, 'paid_posting_id' => $postingId, 'updated_at' => now()]);
-        $this->refresh($reservation);
+        $row = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('id', $requestId)->first();
+        if (! $row) {
+            return;
+        }
+        DB::table('pms_deposit_requests')->where('id', $requestId)->update(['status' => $status, 'paid_posting_id' => $postingId,
+            'paid_amount' => $status === 'paid' ? $row->amount : 0, 'updated_at' => now()]);
+        $this->recompute($reservation);
         Audit::record('reservation', $reservation->id, 'deposit_'.$status, null, ['request' => $requestId, 'posting' => $postingId], null, $reservation->property_id);
     }
 
-    /** Depozito ödemesi atılınca: en eski bekleyen istek ödendi sayılır. */
+    /**
+     * Depozito ödemesi atılınca (HATA-87): ödenen tutar kadar istek kapanır; kısmi ödemede istek "bekliyor" kalır, paid_amount artar,
+     * kalan bekler. Döndürür: ödemenin ilk uygulandığı istek.
+     */
     public function matchPayment(Reservation $reservation, int $postingId): ?int
     {
-        $pending = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('status', 'pending')->orderBy('due_date')->value('id');
-        if ($pending) {
-            $this->setStatus($reservation, (int) $pending, 'paid', $postingId);
+        $before = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->pluck('paid_amount', 'id')->map(fn ($v) => (float) $v);
+        $this->recompute($reservation, $postingId);
+        $after = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->orderBy('due_date')->orderBy('id')->get();
+        $hit = $after->first(fn ($r) => (float) $r->paid_amount > ($before[$r->id] ?? 0.0) + 0.004);
+        if ($hit) {
+            Audit::record('reservation', $reservation->id, $hit->status === 'paid' ? 'deposit_paid' : 'deposit_partly_paid', null,
+                ['request' => (int) $hit->id, 'posting' => $postingId, 'paid' => (float) $hit->paid_amount, 'amount' => (float) $hit->amount], null, $reservation->property_id);
         }
 
-        return $pending ? (int) $pending : null;
+        return $hit ? (int) $hit->id : null;
+    }
+
+    /**
+     * Gerçek depozito ödemelerinden (folyolardaki çevrilmemiş "deposit" kayıtları) bekleyen / ödenmiş isteklere dağıtım: en erken son
+     * tarihten başlayarak her isteğe tutarı kadar. Para birimi: ana para birimindeki istek ana para birimindeki ödemelerle, dövizli istek aynı
+     * dövizle alınan ödemenin döviz tutarıyla karşılanır. Elle "ödendi" işaretlenen (ödeme kaydı olmayan) istek dağıtıma girmez.
+     * Ödeme çevrildiğinde de çağrılır; istek yeniden "bekliyor" olur.
+     */
+    public function recompute(Reservation $reservation, ?int $postingId = null): void
+    {
+        $base = (string) DB::table('pms_properties')->where('id', $reservation->property_id)->value('base_currency');
+        $payments = DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $reservation->id)
+            ->where('p.kind', 'deposit')->whereNull('p.reversed_by_id')->whereNull('p.reversal_of_id')->orderBy('p.id')
+            ->get(['p.id', 'p.amount', 'p.foreign_currency', 'p.foreign_amount']);
+        $pool = [];
+        foreach ($payments as $p) {
+            $foreign = $p->foreign_currency && $p->foreign_currency !== $base && $p->foreign_amount !== null;
+            $cur = $foreign ? $p->foreign_currency : $base;
+            $pool[$cur] = ($pool[$cur] ?? 0.0) + ($foreign ? abs((float) $p->foreign_amount) * ((float) $p->amount <= 0 ? 1 : -1) : -(float) $p->amount);
+        }
+        $last = $postingId ?? ($payments->last()->id ?? null);
+        $rows = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->whereIn('status', ['pending', 'paid'])
+            ->orderBy('due_date')->orderBy('id')->get();
+        foreach ($rows as $row) {
+            if ($row->status === 'paid' && ! $row->paid_posting_id) {
+                continue;   // elle ödendi
+            }
+            $amount = round((float) $row->amount, 2);
+            $apply = round(max(0.0, min($pool[$row->currency_code] ?? 0.0, $amount)), 2);
+            $pool[$row->currency_code] = ($pool[$row->currency_code] ?? 0.0) - $apply;
+            $status = $apply >= $amount - 0.004 ? 'paid' : 'pending';
+            $same = $row->paid_posting_id && round((float) $row->paid_amount, 2) === $apply;
+            $posting = $apply > 0 ? ($same ? $row->paid_posting_id : $last) : null;
+            if ($status !== $row->status || round((float) $row->paid_amount, 2) !== $apply || (int) $row->paid_posting_id !== (int) $posting) {
+                DB::table('pms_deposit_requests')->where('id', $row->id)->update(['status' => $status, 'paid_amount' => $apply, 'paid_posting_id' => $posting, 'updated_at' => now()]);
+            }
+        }
+        $this->refresh($reservation);
     }
 
     /** Depozito aktarım kodu (Fidelio 904 Deposit transfer); yoksa ilk depozito tipli kod. */
@@ -114,10 +167,11 @@ class DepositService
             ?? TransactionCode::query()->where('property_id', $propertyId)->where('type', 'deposit')->where('is_active', true)->orderBy('code')->first();
     }
 
-    /** Rezervasyondaki özet: bekleyen toplam ve en yakın son tarih. */
-    private function refresh(Reservation $reservation): void
+    /** Rezervasyondaki özet: bekleyen toplam ve en yakın son tarih (DepositPolicyService de çağırır). */
+    public function refresh(Reservation $reservation): void
     {
         $pending = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('status', 'pending');
-        $reservation->update(['deposit_required' => round((float) (clone $pending)->sum('amount'), 2), 'deposit_due_date' => (clone $pending)->min('due_date')]);
+        $open = (clone $pending)->get(['amount', 'paid_amount'])->sum(fn ($r) => max(0.0, (float) $r->amount - (float) $r->paid_amount));   // HATA-87: kalan
+        $reservation->update(['deposit_required' => round($open, 2), 'deposit_due_date' => (clone $pending)->min('due_date')]);
     }
 }

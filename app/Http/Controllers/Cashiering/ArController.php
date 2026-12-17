@@ -3,14 +3,15 @@
 namespace App\Http\Controllers\Cashiering;
 
 use App\Domain\Cashiering\Services\CashierService;
-use App\Support\Like;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Receivables\ArService;
 use App\Http\Controllers\Controller;
 use App\Mail\StatementMail;
+use App\Support\AmountInput;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,12 @@ use RuntimeException;
  */
 class ArController extends Controller
 {
+    /**
+     * Cari tahsilatta kullanılamayan ödeme türleri: şehir hesabı (borcu cariye atar), stopaj (906, tahsilatla birlikte kendiliğinden),
+     * hediye çeki (HATA-85: çek numarasıyla folyoda kullanılır; cari tahsilatta numarasız kabul ediliyordu).
+     */
+    private const EXCLUDED_PAYMENT_KINDS = ['city_ledger', 'withholding', 'voucher'];
+
     public function __construct(private readonly ArService $ar) {}
 
     public function index(Request $request): View
@@ -58,7 +65,7 @@ class ArController extends Controller
         $type = DB::table('pms_ar_account_types')->where('property_id', $p->id)->where('code', GlobalSettings::value($p->id, 'ar', 'default_account_type'))->first();
 
         return $this->form((object) ['id' => null, 'account_number' => '', 'ar_account_type_id' => $type?->id, 'profile_id' => (int) $request->query('profile') ?: null,
-            'name' => '', 'status' => 'active', 'credit_limit' => $type?->credit_limit_default, 'payment_terms_days' => $type->payment_terms_days ?? 30,
+            'name' => '', 'status' => 'active', 'credit_limit' => $type?->credit_limit_default, 'payment_terms_days' => $type->payment_terms_days ?? 30, 'withholding_rate' => null, 'withholding_basis' => 'net',
             'currency_code' => $p->base_currency, 'statement_email' => '', 'logo_cari_code' => '', 'contact_name' => '', 'contact_phone' => '', 'notes' => '', 'restricted_reason' => '']);
     }
 
@@ -99,8 +106,12 @@ class ArController extends Controller
             'type' => DB::table('pms_ar_account_types')->where('id', $a->ar_account_type_id)->first(),
             'profile' => DB::table('pms_profiles')->where('id', $a->profile_id)->first(['id', 'display_name', 'type']),
             'paymentCodes' => DB::table('pms_transaction_codes')->where('property_id', $p->id)->where('type', 'payment')->where('is_active', true)
-                ->where('payment_kind', '!=', 'city_ledger')->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
+                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'reminders' => DB::table('pms_ar_reminders')->where('ar_account_id', $id)->orderByDesc('id')->limit(5)->get(),
+            'withholdings' => DB::table('pms_tax_withholdings as w')->leftJoin('pms_users as u', 'u.id', '=', 'w.received_by')->where('w.ar_account_id', $id)
+                ->when(! $all, fn ($q) => $q->where(fn ($x) => $x->where('w.status', 'pending')->orWhere('w.updated_at', '>=', now()->subDays(max(0, $days)))))
+                ->orderByDesc('w.id')->get(['w.*', 'u.username as received_username']),
+            'suggestedWithholding' => $this->ar->withholdingSuggestion($a),
         ]);
     }
 
@@ -109,20 +120,51 @@ class ArController extends Controller
         $p = app(Property::class);
         $a = $this->account($id);
         $data = $request->validate([
-            'transaction_code_id' => ['required', 'integer', Rule::exists('pms_transaction_codes', 'id')->where('property_id', $p->id)->where('type', 'payment')],
+            'transaction_code_id' => ['required', 'integer', Rule::exists('pms_transaction_codes', 'id')->where('property_id', $p->id)->where('type', 'payment')
+                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))],   // HATA-85
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999'], 'payment_date' => ['nullable', 'string'], 'reference' => ['nullable', 'string', 'max:100'],
             'invoices' => ['nullable', 'array'], 'invoices.*' => ['integer'],
-        ], [], ['amount' => __('pms.billing.amount'), 'transaction_code_id' => __('pms.billing.payment_code')]);
-        $date = BusinessDateInput::parse((string) ($data['payment_date'] ?? ''), $p->current_business_date->toImmutable()) ?? $p->current_business_date->toImmutable();
+            'withholding_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'certificate_number' => ['nullable', 'string', 'max:60'],
+            'certificate_date' => ['nullable', 'string', 'max:20'],
+        ], [], ['amount' => __('pms.billing.amount'), 'transaction_code_id' => __('pms.billing.payment_code'), 'withholding_amount' => __('pms.arwh.amount')]);
+        $bd = $p->current_business_date->toImmutable();
+        $date = BusinessDateInput::parse((string) ($data['payment_date'] ?? ''), $bd) ?? $bd;
+        $certDate = filled($data['certificate_date'] ?? null) ? BusinessDateInput::parse((string) $data['certificate_date'], $bd) : null;
+        if (filled($data['certificate_date'] ?? null) && ! $certDate) {
+            return back()->withInput()->withErrors(['certificate_date' => __('pms.arwh.err_date')]);
+        }
         try {
             $shift = $cashiers->shiftFor($p->id, $request->user())->id;
             $this->ar->payment($a, (int) $data['transaction_code_id'], (float) $data['amount'], $date->toDateString(), $data['reference'] ?? null, $request->user()->id,
-                array_map('intval', $data['invoices'] ?? []), $shift);
+                array_map('intval', $data['invoices'] ?? []), $shift,
+                ['amount' => (float) ($data['withholding_amount'] ?? 0), 'certificate_number' => $data['certificate_number'] ?? null, 'certificate_date' => $certDate?->toDateString()]);
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
         return back()->with('status', __('pms.ar.paid', ['amount' => number_format((float) $data['amount'], 2, ',', '.')]));
+    }
+
+    /** Stopaj belgesi alındı (numara, tarih). */
+    public function withholdingCertificate(Request $request, int $id, int $withholding): RedirectResponse
+    {
+        $p = app(Property::class);
+        $this->account($id);
+        $row = DB::table('pms_tax_withholdings')->where('ar_account_id', $id)->where('id', $withholding)->first() ?? abort(404);
+        $data = $request->validate(['certificate_number' => ['required', 'string', 'max:60'], 'certificate_date' => ['nullable', 'string', 'max:20']],
+            [], ['certificate_number' => __('pms.arwh.certificate')]);
+        $bd = $p->current_business_date->toImmutable();
+        $date = filled($data['certificate_date'] ?? null) ? BusinessDateInput::parse((string) $data['certificate_date'], $bd) : $bd;
+        if (! $date) {
+            return back()->withErrors(['certificate_date' => __('pms.arwh.err_date')]);
+        }
+        try {
+            $this->ar->receiveCertificate($row, trim($data['certificate_number']), $date->toDateString(), $request->user()->id);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.arwh.received'));
     }
 
     public function charge(Request $request, int $id): RedirectResponse
@@ -142,7 +184,8 @@ class ArController extends Controller
         $this->account($id);
         $row = DB::table('pms_ar_payments')->where('ar_account_id', $id)->where('id', $payment)->first() ?? abort(404);
         try {
-            $this->ar->reversePayment($row, $request->user()->id, $cashiers->shiftFor((int) $row->property_id, $request->user())->id);
+            // HATA-84: vardiyasız satırın (stopaj 906) tersi de vardiyasız; kasa vardiyası açtırılmaz
+            $this->ar->reversePayment($row, $request->user()->id, $row->cashier_shift_id ? $cashiers->shiftFor((int) $row->property_id, $request->user())->id : null);
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -228,7 +271,9 @@ class ArController extends Controller
     {
         $p = app(Property::class);
         $ar = GlobalSettings::get($p->id, 'ar');
-        $request->merge(['credit_limit' => $request->input('credit_limit') ?: null]);   // tutar biçimi: NormalizeAmountInput
+        $request->merge(['credit_limit' => $request->input('credit_limit') ?: null,   // tutar biçimi: NormalizeAmountInput
+            'withholding_rate' => filled($request->input('withholding_rate')) ? AmountInput::normalize($request->input('withholding_rate')) : null,
+            'withholding_basis' => $request->input('withholding_basis') ?: ($account->withholding_basis ?? 'net')]);
         $data = $request->validate([
             'account_number' => [$ar['account_number_mandatory'] && ! $ar['account_auto_creation'] ? 'required' : 'nullable', 'string', 'max:30',
                 Rule::unique('pms_ar_accounts', 'account_number')->where('property_id', $p->id)->ignore($account?->id)],
@@ -238,8 +283,9 @@ class ArController extends Controller
             'restricted_reason' => ['nullable', 'string', 'max:500'], 'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'payment_terms_days' => ['required', 'integer', 'between:0,365'], 'currency_code' => ['required', Rule::exists('pms_currencies', 'code')],
             'statement_email' => ['nullable', 'email', 'max:190'], 'logo_cari_code' => ['nullable', 'string', 'max:30'],
+            'withholding_rate' => ['nullable', 'numeric', 'min:0', 'max:100'], 'withholding_basis' => ['required', Rule::in(ArService::WITHHOLDING_BASES)],
             'contact_name' => ['nullable', 'string', 'max:150'], 'contact_phone' => ['nullable', 'string', 'max:40'], 'notes' => ['nullable', 'string', 'max:2000'],
-        ], [], ['account_number' => __('pms.ar.number'), 'profile_id' => __('pms.ar.profile'), 'name' => __('pms.common.name')]);
+        ], [], ['account_number' => __('pms.ar.number'), 'profile_id' => __('pms.ar.profile'), 'name' => __('pms.common.name'), 'withholding_rate' => __('pms.arwh.rate')]);
         try {
             $id = $this->ar->saveAccount($p->id, $data, $account, $request->user()->id);
         } catch (RuntimeException $e) {

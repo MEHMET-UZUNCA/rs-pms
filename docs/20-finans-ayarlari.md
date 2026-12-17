@@ -11,8 +11,10 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 
 - **Genel Ayarlar → Fatura → "Vergi muafiyeti uygulansın"** (`billing.tax_exemption_handling`, varsayılan kapalı).
   - Kapalıyken muafiyet kayıtlara uygulanmaz.
-  - Kart, profil ve folyo ekranlarında muafiyet alanı görünmez.
+  - Kart, profil ve folyo ekranlarında muafiyet alanı değer yoksa görünmez. Değer varsa pasif (değiştirilemez) olarak görünür.
   - Tanımlar ve bağlar silinmez.
+  - **Karar:** ayar kapalıyken açılan rezervasyon da profilin muafiyetini devralır. Suite8'de bağ ayardan bağımsızdır; ayar yalnız
+    uygulamayı açar ya da kapatır. Ayar sonradan açılınca bu rezervasyonun bundan sonraki kayıtları muaf olur.
 - **Ayarlar → Vergi Muafiyetleri** (`/settings/tax-exemptions`, yetki `setup.tax_exemption`).
   - Alanlar: kod, ad, fatura notu (ör. yasal dayanak), etkin.
   - Muaf gelir kodları seçilir; yalnız etkin gelir kodları eklenebilir.
@@ -44,7 +46,10 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 - **Fatura:**
   - Muaf kayıt içeren faturaya muafiyet kodu, adı ve fatura notu basılır.
   - Fatura alıcısı profilinde belge numarası varsa o da basılır.
-  - İade faturası asıl faturanınkini basar.
+  - HATA-81: not ve belge numarası fatura kesildiği anda faturaya yazılır (`pms_invoices.tax_exemptions`, `tax_exemption_number`).
+    Kesilmiş belge sonradan değişmez: muafiyet tanımı ya da profil değişse de, fatura iade edilse de yeniden basımda aynı not çıkar.
+  - İade faturası asıl faturanın notunu taşır.
+  - Bu alanlardan önce kesilmiş faturalar migration'da satırların kayıtlarından doldurulur.
 
 ### Varsayılan yetkiler (ModuleDefaultsSeeder)
 
@@ -67,6 +72,8 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
   - Kural seçimi:
     - Rezervasyonun fiyat koduna özel kural, genel kuraldan önce gelir.
     - Çıkış tarihinde geçerli kural uygulanır.
+    - Aynı kod için tarihleri çakışan iki genel kural (fiyat kodu boş) eklenemez. Aynı kod + aynı fiyat kodu için de çakışma reddedilir.
+      Fiyat koduna özel kural genel kuralla çakışabilir (özel olan önce gelir). Boş başlangıç / bitiş açık uç sayılır (HATA-82).
   - Acenta profiline ya da komisyon satırına bağlı kod silinmez; pasif yapılır.
 - **Acenta profili** (firma / acenta formu): "Komisyon kodu" alanı.
   - Kod yoksa ya da kodun uyan kuralı yoksa profildeki **komisyon %** oda net geliri üzerinden uygulanır.
@@ -89,7 +96,7 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 
 | İşlem | Kural |
 |---|---|
-| Hesapla | Çıkış tarihi dönemindeki (isteğe bağlı acenta) çıkış yapmış acentalı rezervasyonları yeniden hesaplar. Yalnız "hesaplandı" satırlar değişir; acenta değiştiyse eski acentanın onaysız satırı düşer |
+| Hesapla | Çıkış tarihi dönemindeki (isteğe bağlı acenta) çıkış yapmış acentalı rezervasyonları yeniden hesaplar. Yalnız "hesaplandı" satırlar değişir. İleti "N hesaplandı / M değişti / K silindi" der. Koşul kalmazsa (kod pasif, kural silinmiş, acenta değişmiş): elle değiştirilmiş satır silinmez, hesap tutarı 0 olur ve "koşul yok" diye işaretlenir (koşul geri gelince işaret kalkar; işaretli satırda eski esas, % ve gecelik tutar gösterilmez, "–" yazılır); elle değiştirilmemiş satır silinir ve denetim kaydına `deleted` yazılır (HATA-82) |
 | Elle tutar | Yalnız "hesaplandı" satırda, neden zorunlu; yeniden hesap elle tutarı korur (hesap tutarı ayrıca görünür), denetim kaydına yazılır |
 | Onayla | hesaplandı → onaylandı |
 | Ödendi işaretle | onaylandı → ödendi; ödeme referansı (EFT / çek no) zorunlu |
@@ -106,3 +113,171 @@ Varsayılan yetkiler:
 |---|---|
 | `setup.commission` | SUP, IT1, ACC |
 | `cashiering.commission` | SUP, IT1, FOM, ACC |
+
+## 3. Stopaj (vergi kesintisi)
+
+Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat) olarak keser ve vergi dairesine kendisi yatırır. Belgeyi
+(stopaj makbuzu) sonra otele gönderir. Suite8'de bu, cari tahsilatta ayrı bir ödeme koduyla kapatılır; burada da öyle.
+
+### Tanım
+
+- **Cari hesap kartı** (`/accounts-receivable/{id}/edit`):
+  - **Stopaj oranı %:** boşsa öneri yapılmaz.
+  - **Stopaj esası:** net / KDV / brüt.
+- Esas, açık faturanın açık tutarının faturadaki payıdır. Örneğin net esasta 1.200'lük faturanın (net 1.000 + KDV 200) esası 1.000'dir.
+  Faturası olmayan borçta (elle borç) net = brüt, KDV 0 sayılır.
+- Ödeme kodu **906 Tax withholding** ilk stopajda kendiliğinden açılır.
+  - Tipi ödeme, elle kayıt yok.
+  - A/R tahsilat kodu listesinde görünmez, kasa vardiyasına girmez.
+
+### Tahsilat
+
+- Cari hesap ekranındaki tahsilat formunda **Stopaj** ve **Belge no** alanları var.
+  - Stopaj alanı hesabın oranıyla önerilir: açık faturaların esası × oran.
+  - Esas: PMS faturası olan borçta faturanın net / KDV / brüt oranı. Faturası Logo'da kesilen şehir cari aktarımında (903 ile kapatma,
+    `pms_ar_invoices.invoice_id` boş) oran folyonun hizmet kayıtlarının net / KDV toplamından alınır (HATA-83). Folyosuz elle borçta
+    net = brüt, KDV 0.
+  - Kullanıcı tutarı değiştirebilir ya da silebilir.
+- Kayıt:
+  - Nakit / banka tahsilatı kasa vardiyasına yazılır.
+  - Stopaj tutarı ayrı, kasasız bir tahsilat satırıdır (kod 906). İkisi de aynı faturalara dağıtılır.
+  - Stopaj kaydı `pms_tax_withholdings` tablosuna yazılır: oran, esas, tutar, iki tahsilata bağ.
+  - Belge no girildiyse durum "belge alındı", girilmediyse "belge bekleniyor" olur.
+- **Belge gelince:** hesap ekranının **Stopajlar** listesinde bekleyen satıra belge no ve tarihi girilip "Alındı" denir. Bu adım denetim
+  kaydına yazılır.
+- **İptal:**
+  - Nakit tahsilat ters kayıtla iptal edilince bağlı stopaj satırı da ters kaydedilir ve stopaj "iptal" olur. Faturalar yeniden açılır.
+  - Yalnız stopaj satırı iptal edilirse yalnız o geri alınır. Ters kayıt aslı gibi vardiyasızdır; kasa vardiyasına ve vardiya raporuna
+    girmez (HATA-84). Genel kural: ters kayıt aslı vardiyalıysa kullanıcının vardiyasına, vardiyasızsa vardiyasız yazılır.
+  - İptal edilen stopaja belge girilemez.
+- Ekstrede stopaj ayrı bir alacak satırı ("Tax withholding") olarak görünür. Ödeme raporunda 906 koduyla "(A/R)" satırıdır.
+- Yetki: mevcut `cashiering.ar` (yeni yetki yok).
+
+## 4. Hediye çeki (Suite8 Voucher Management)
+
+### Tanım
+
+- Önce **Ayarlar → Departman kodları** altında ödeme türü **Voucher** olan bir ödeme kodu tanımlanır (ör. 930 Gift voucher).
+- **Ayarlar → Hediye Çeki Türleri** (`/settings/voucher-types`, yetki `setup.voucher`):
+  - Alanlar: kod, ad, numara öneki, sıradaki numara, ödeme kodu, varsayılan tutar, geçerlilik (gün), etkin.
+  - Ödeme kodu yalnız ödeme türü "Voucher" olan etkin kodlardan seçilir.
+  - Çeki olan tür silinmez, pasif yapılır.
+
+### Çek kesme (Kasa → Hediye Çekleri, `/vouchers`, yetki `cashiering.voucher`)
+
+- Alanlar: tür, numara, tutar, para birimi, alıcı adı, son geçerlilik, not.
+  - Numara boşsa önek + türün kendi sayacı verilir (ör. GV000001, SP000001). Suite8'deki gibi her türün ayrı sayacı vardır
+    (`pms_number_sequences.type = voucher_type:{id}`); ilk kullanımda eski ortak `voucher` sayacının kaldığı yerden başlar, böylece
+    eski numaralarla çakışmaz. Sayaç tür ekranında **Sıradaki numara** alanından değiştirilir (denetime yazılır); kullanılmış numara atlanır. Elle numara büyük harfe çevrilir ve otelde tekildir.
+  - Son geçerlilik boşsa iş günü + türün geçerlilik günü olur. Geçmiş tarih kabul edilmez.
+- Çek kesilince yazdırma bağlantısı çıkar (çek belgesi: tutar, alıcı, son geçerlilik).
+- **Satış (bedeli tahsil et)** — *muhasebe onayı bekliyor; o zamana kadar geçerli varsayılan karar:*
+  - Çek kesilirken "Bedeli tahsil et" işaretliyse bir passer-by folyosu açılır. Çek tutarı **gelir olmayan yükümlülük koduna** yazılır,
+    seçilen ödeme koduyla (nakit / kart / havale) tahsil edilir, folyo sıfır bakiyeyle kapanır. Ödeme kasa vardiyasına girer.
+  - Yükümlülük kodu türün **Satış kodu** alanıdır (Ayarlar → Hediye Çeki Türleri). Boşsa **907 Voucher sold** kullanılır; yoksa açılır.
+    Listede yalnız etkin internal kodlar çıkar. Sistemin aktarım için ayırdığı kodlar (A/R iç ödeme kodu, varsayılan 993; Fidelio bakiye
+    devri kodu, varsayılan 879) listelenmez ve sunucu da reddeder.
+    Bu kodun tipi internal'dır: gelir kovası yok, KDV yok, paid-out değil.
+  - Gelir, çek konaklamada kullanılınca asıl hizmet koduyla (oda, F&B …) oluşur; çekle alınan ödeme yükümlülüğü kapatır.
+  - **Ücretsiz (promosyon) çek** işaretlenince tahsilat yapılmaz; ikisi birlikte seçilemez.
+  - Yalnız otelin ana para birimindeki çekin bedeli tahsil edilir. Tahsilat başarısız olursa çek de kesilmez.
+  - Satılmış çekin iptali parayı kendiliğinden iade etmez; iade kasada ayrıca yapılır.
+- Liste numara ya da alıcı adıyla aranır, duruma göre süzülür: etkin, kullanıldı, süresi doldu, iptal.
+- **İptal:** yalnız etkin çekte ve nedenle yapılır, denetim kaydına yazılır.
+
+### Kullanım (folyo ödemesi)
+
+- Folyoda çek türünün ödeme kodu seçilince **Çek no** alanı açılır; numara zorunludur.
+- Kontroller:
+  - Çek bulunmalı ve seçilen ödeme koduna ait olmalı.
+  - Etkin olmalı; son geçerlilik iş gününden önce olmamalı.
+  - Ödemenin para birimi çekinkiyle aynı olmalı.
+  - Tutar çek tutarını aşmamalı.
+- Çek tek kullanımlıktır: ödeme kaydıyla birlikte "kullanıldı" olur; kullanılan tutar, zaman ve kullanıcı saklanır.
+  Çekten küçük ödemede kalan tutar yanar (Suite8 gibi).
+- Ödeme kaydı ters kayıtla çevrilirse çek yeniden etkin olur. Bu, başka pencereye aktarılmış kopyanın çevrilmesi için de geçerlidir.
+
+## 5. İndirim kodları (Suite8 Rebate)
+
+Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim kaydını kendiliğinden yazar
+(ör. konaklamada %10, minibarda kayıt başı 30, havuz girişi 3 kez ücretsiz).
+
+### Tanım (Ayarlar → İndirim Kodları, `/settings/rebate-codes`, yetki `setup.rebate`)
+
+- Kod alanları: kod, ad, etkin. Rezervasyona bağlı ya da indirim kaydı olan kod silinmez, pasif yapılır.
+  Pasif kod yeni harcamalara indirim yazmaz.
+- Kural alanları:
+  - Kapsam: **harcama kodu** ya da **kod grubu**, ikisi birlikte seçilemez. Yalnız gelir (revenue) kodları seçilir.
+  - Tür ve değer:
+    - **Yüzde**: 0–100 arası.
+    - **Kayıt başı tutar**: harcamayı geçmez.
+    - **Ücretsiz (adet)**: rezervasyonun ilk N kaydı tamamen indirilir.
+  - **İndirim kodu**: indirimin yazılacağı kod. "Otomatik" seçilirse harcama kodunun düzeltme (Adjustment) kodu kullanılır
+    (ör. 100 → 102 DISC Room), yoksa harcama kodunun kendisi.
+  - Kapsam olarak indirim kodunun kendisi (ya da kuralın indirim kodu) seçilemez. Aynı indirim kodunda aynı harcama kodu / grubu
+    için ikinci kural reddedilir.
+- Bir harcamaya koda özel kural grup kuralından önce uygulanır. Birden çok kod bağlıysa ilk bağlanan eşleşen kod uygulanır.
+  Bir harcamaya tek indirim yazılır.
+
+### Rezervasyona bağlama (kart → Fixed Charges sekmesi → İndirim kodları, yetki `reservations.edit`)
+
+- Kod ve "Uygula" seçilir:
+  - **Açık kayıtlara da**: rezervasyonun faturalanmamış, çevrilmemiş, indirimsiz harcamalarına hemen indirim yazılır
+    (yalnız açık folyolarda).
+  - **Yalnız yeni kayıtlara**: yalnız bağlandıktan sonraki harcamalar indirim alır.
+- Aynı kod bir rezervasyona iki kez bağlanmaz. İptal, no-show ve çıkış yapmış rezervasyona bağlanmaz.
+- Kodu kaldırmak yazılmış indirimleri silmez; gerekirse indirim kaydı kasada düzeltilir.
+
+### Kayıt
+
+- İndirim, harcamanın düştüğü folyoya (routing sonrası pencere) eksi tutarla yazılır:
+  `kind = discount`, `discount_of_id` = harcama, `rebate_code_id` = indirim kodu. İndirim için ayrıca routing uygulanmaz.
+- Vergi indirim kodunun kendi vergi tanımıyla hesaplanır. Muafiyet kapsamındaki kodda vergi yazılmaz.
+- İndirim kodlarının (is_discount) kendisine, ödemelere ve iç kodlara indirim yazılmaz.
+- Harcama ters kayıtla çevrilince faturalanmamış indirimi de çevrilir. Ücretsiz adet indirimi çevrilince hak geri verilir.
+- Bilinen sınır: harcama başka folyoya **aktarılınca** indirimi kendiliğinden gitmez; gerekirse ayrıca aktarılır.
+- Bir harcamaya tek indirim (HATA-86): "zaten indirimli" denetimi aktarım zincirini izler. Aktarılan kopya için aslının (ve ara
+  kopyaların) indirimi aranır; indirim de aktarıldıysa aktarılan kopyası sayılır. Ters kayıtla çevrilmiş indirim sayılmaz.
+  "Hemen" bağlanan kodda atlanan kayıtlar iletide, indirimi gerçekten yazan kodla gösterilir.
+
+### Varsayılan yetkiler (ModuleDefaultsSeeder)
+
+- `setup.rebate`: SUP, IT1, ACC, FOM.
+- Rezervasyona bağlama mevcut `reservations.edit` yetkisiyle yapılır.
+
+## 6. Kredi limiti (Suite8 Credit Limit) — SORU-19 / 2
+
+Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt uyarısı, aşım listesi ve gece denetimi A4 raporu
+(Geliştirici 2) bu servisi kullanır.
+
+- **Limit çözümü** (`limit(Folio)`), sırayla:
+  1. Folyonun kendi limiti (PM / FA hesabında hesap ekranından girilir).
+  2. Rezervasyonun limiti (`pms_reservations.credit_limit`).
+  3. **Genel Ayarlar → Fatura → "Varsayılan kredi limiti"** (`billing.default_credit_limit`, 0 = yok). Yalnız rezervasyona bağlı
+     folyolara uygulanır.
+- **Bakiye kapsamı** (`balance`):
+  - Folyo limiti yalnız o folyonun bakiyesine bakar.
+  - Rezervasyon limiti ve varsayılan limit, rezervasyonun açık bütün pencerelerinin toplamına bakar (Suite8 gibi rezervasyon bazında).
+- `exceeds(Folio, ek tutar)`: kayıt limiti aşıyorsa limit, kaynak, bakiye, kayıt sonrası bakiye ve aşım tutarını döner; aşmıyorsa null.
+- `overLimit(tesis)`: limiti aşan açık hesaplar. Rezervasyon kapsamlı limitte rezervasyon başına bir satır döner; satırlar aşım tutarına
+  göre büyükten küçüğe sıralıdır. Kapsam: içeride ya da onaylı rezervasyonlar ve rezervasyonsuz açık hesaplar.
+- Simphony'nin kendi limit kontrolü (yalnız rezervasyon limiti, ret nedeni `credit_limit`) değiştirilmedi. Varsayılan limit POS
+  kayıtlarını reddetmez.
+
+### Kasada uyarı ve amir onayı
+
+- Elle kayıt (Kasa → folyo "Kayıt" ve Kasa → Toplu Kayıt) yazılmadan önce `assertWithinLimit` ile denetlenir:
+  - Yönlendirme (routing) varsa kaydın gideceği folyo denetlenir.
+  - Yalnız borç artıran (artı) tutar denetlenir. İndirim, iade ve ödeme denetlenmez.
+  - Toplu kayıtta satırlar tek işlemdedir. Aynı hesaba giden satırlar birlikte sayılır; biri aşarsa hiçbiri yazılmaz.
+- Aşımda kayıt reddedilir. İleti limiti, limitin kaynağını, bakiyeyi, kayıt sonrası bakiyeyi ve aşımı gösterir.
+- `cashiering.credit_override` yetkisi olan kullanıcıya (SUP, IT1, FOM, ACC) formda "Amir onayı" kutusu ve neden alanı çıkar:
+  - Neden zorunludur.
+  - Onaylanan kayıt yazılır. Denetim kaydı `credit_limit_override` (folyo) aşım ayrıntısını, kullanıcıyı ve nedeni taşır.
+  - Yetkisizin gönderdiği onay işareti yok sayılır. Ekranda bir amirin onaylaması gerektiği yazar.
+- Gece kapanışının oda ücretleri, sabit ücretler ve POS kayıtları bu denetime girmez. Aşan hesaplar listede görünür.
+
+### Kasa → Kredi Limiti Aşımları (`/cashier/credit-limits`, yetki `cashiering.billing`)
+
+- `overLimit` listesi gösterilir: oda, misafir (folyoya bağlantı), onay no, folyo, limit kaynağı, limit, bakiye ve aşım.
+- En çok aşan üstte. Sayfanın üstünde varsayılan limit yazar.
