@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **SORU-19 / 3b promosyonlar (Geliştirici 1, varsayılan Suite8):** Ayarlar → Promosyonlar; yüzde / gece başına tutar / son N gece
+  ücretsiz, konaklama ve satış aralığı, en az gece, kullanım sınırı, geçerli fiyat kodları. Rezervasyon kartında seçilir; yalnız fiyat
+  kodundan gelen geceler indirilir (pansiyon payının altına inmez), gece başına indirim kaydı tutulur, kullanım sayılır (docs/22). (M.U)
 - **SORU-19 / 6 folyo pencere tipleri (Geliştirici 1, varsayılan Suite8):** `pms_window_types` pencere numarası ve ödeyen alır;
   varsayılan 1 Misafir, 2 Şirket, 3 Ekstra, 4 Acente (migration + kurulum verisi). Pencere açılınca tipi bağlanır, ödeyeni tipten gelir
   (şirket / acente yoksa misafir). Ayarlar → Kod tabloları → Pencere tipleri; kasa sekmeleri ve kartta yönlendirme hedefi tip adıyla

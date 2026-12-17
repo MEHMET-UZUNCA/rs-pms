@@ -249,6 +249,7 @@ class ReservationCardController extends Controller
                 }
             }],
             'rate_code_id' => ['required', 'integer', $active('pms_rate_codes', 'rate_code_id')],
+            'promotion_id' => ['nullable', 'integer', $active('pms_promotions', 'promotion_id')],   // SORU-19 / 3b
             'manual_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'manual_reason_code_id' => ['nullable', 'integer', Rule::requiredIf(fn () => $request->filled('manual_amount') && Gate::allows('permission', 'reservations.rate_override')),
                 Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)->where('category', 'rate_override')],
@@ -305,7 +306,7 @@ class ReservationCardController extends Controller
     {
         return array_intersect_key($data, array_flip(['room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
             'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'eta', 'etd',
-            'guest_comments', 'internal_notes', 'tax_exemption_id']));
+            'guest_comments', 'internal_notes', 'tax_exemption_id', 'promotion_id']));
     }
 
     /** SORU-13: kartta muafiyet alanı (genel ayar açık ve reservations.tax_exemption yetkisi). */
@@ -420,7 +421,8 @@ class ReservationCardController extends Controller
 
         return view('reservations.card', [
             'r' => $reservation,
-            'roomTypes' => $list('pms_room_types', 'sort', 'room_type_id'), 'rateCodes' => $list('pms_rate_codes', 'code', 'rate_code_id'), 'types' => $list('pms_reservation_types', 'code', 'reservation_type_id'),
+            'roomTypes' => $list('pms_room_types', 'sort', 'room_type_id'), 'rateCodes' => $list('pms_rate_codes', 'code', 'rate_code_id'),
+            'promotions' => $list('pms_promotions', 'code', 'promotion_id'), 'types' => $list('pms_reservation_types', 'code', 'reservation_type_id'),
             'segments' => $list('pms_market_segments'), 'sources' => $list('pms_source_codes'),
             'pbxRights' => DB::table('pms_pbx_rights')->where('property_id', $p)->where('kind', 'cos')->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
             'pbxDefault' => ($pbx = DB::table('pms_pbx_interfaces')->where('property_id', $p)->where('is_active', true)->first(['checkin_right'])) ? (string) $pbx->checkin_right : null,

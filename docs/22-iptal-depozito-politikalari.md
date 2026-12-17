@@ -170,6 +170,32 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   Neden zorunludur. Yetkisizin işareti yok sayılır. Onay rezervasyon denetim kaydına yazılır: `rate_guardrail_override` (sınır dışı
   geceler, tutar, alt / üst sınır, satır; not = neden).
 
+## Promosyonlar (SORU-19 / 3b)
+
+Varsayılan (Suite8 Promotions; otel kararı gelene kadar). Ayarlar → Promosyonlar (`/settings/promotions`, yetki `setup.rates`).
+Tanım `pms_promotions` (Fidelio PROMOTIONS göçüyle de dolar); geçerli fiyat kodları `pms_promotion_rate_codes` (boş = bütün fiyat kodları).
+
+| Alan | Anlam |
+|---|---|
+| Kod / ad / promosyon kodu | 3 harfli kod (büyük harfe çevrilir), açıklama, dış kanalda kullanılan kod (bilgi) |
+| Tür | `percent` gece fiyatının yüzdesi (en çok 100), `amount` gece başına tutar, `free_nights` konaklamanın son N gecesi ücretsiz |
+| Konaklama aralığı | Yalnız bu aralıktaki geceler indirilir (boş = sınırsız) |
+| Satış aralığı | Promosyon rezervasyona bağlanırken iş günü bu aralıkta olmalı |
+| En az gece | Konaklama daha kısaysa bağlanamaz; sonradan kısalırsa indirim uygulanmaz |
+| En çok kullanım | Bağlanınca `times_used` artar, kaldırılınca / değişince azalır; sınır dolunca bağlanamaz |
+
+Uygulama (`PromotionService`, `ReservationService::buildNights`):
+
+- Rezervasyon kartında "Promosyon" seçilir (`pms_reservations.promotion_id`). Değişince gelmemiş geceler yeniden fiyatlanır
+  (fiyat kodu / oda tipi / kişi sayısı gibi). Denetim kaydı `promotion_changed`.
+- İndirim yalnız fiyat kodundan gelen gecelere uygulanır: kart elle fiyatı, gece bazlı fiyat değişikliği ya da sabit fiyatlı gece indirilmez.
+- Gece fiyatı fiyata dahil pansiyon payının altına inmez (oda payı en az 0, HATA-93); bu yüzden ücretsiz gecede pansiyonlu fiyat
+  kodunda pansiyon payı ücretlenir.
+- Gece başına indirim `pms_reservation_night_promotions`'a yazılır (gece silinince silinir); gecenin `amount`'u indirimli tutardır,
+  gece kapanışı bunu yazar.
+- Fiyat kodu değişip promosyon yeni fiyat kodunda geçerli değilse promosyon bağlı kalır, indirim uygulanmaz.
+- Silme yumuşak silmedir (etkinlik kapanır); önceden indirilmiş geceler değişmez.
+
 ## Ekler / Linked Documents (SORU-19 / 5)
 
 Rezervasyon kartı ve profil formunda **Ekler (N)** düğmesi (`/reservations/{id}/attachments`, `/profiles/{id}/attachments`).

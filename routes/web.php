@@ -601,6 +601,12 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::delete('/{id}', [\App\Http\Controllers\Setup\DayTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
         Route::post('/calendar', [\App\Http\Controllers\Setup\DayTypeController::class, 'calendar'])->name('calendar');
     });
+    Route::middleware('permission:setup.rates')->prefix('settings/promotions')->name('setup.promotions.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\PromotionController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\PromotionController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\PromotionController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\PromotionController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
     Route::middleware('permission:setup.rate_guardrails')->prefix('settings/rate-guardrails')->name('setup.rate-guardrails.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'index'])->name('index');
         Route::post('/', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->name('store');

@@ -110,6 +110,12 @@
                         @foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" data-code="{{ $rc->code }}" @selected((int) $v('rate_code_id') === (int) $rc->id)>{{ $rc->code }} — {{ $rc->name }}</option>@endforeach
                     </select>
                     <p class="text-[12px] text-brand-700 font-semibold hidden" data-negotiated-hint aria-live="polite"></p></div>
+                @if ($promotions->isNotEmpty() || $r->promotion_id)
+                {{-- SORU-19 / 3b: promosyon (fiyat kodundan gelen gecelere indirim) --}}
+                <div class="col-span-2"><label class="field-label" for="promotion_id">{{ __('pms.promo.field') }}</label>
+                    <select id="promotion_id" name="promotion_id" class="input" title="{{ __('pms.promo.field_hint') }}"><option value=""></option>
+                        @foreach ($promotions as $pr)<option value="{{ $pr->id }}" @selected((int) $v('promotion_id') === (int) $pr->id)>{{ $pr->code }} — {{ $pr->name }}</option>@endforeach</select></div>
+                @endif
                 @if (Gate::allows('permission', 'reservations.rate_override'))
                 {{-- HATA-95: elle fiyat yalnız fiyat değiştirme yetkisiyle ve zorunlu nedenle; her geceye bu neden yazılır --}}
                 <div class="col-span-2 grid grid-cols-2 gap-2" data-manual-amount>

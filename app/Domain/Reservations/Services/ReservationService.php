@@ -14,6 +14,7 @@ use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
+use App\Domain\Rates\Services\PromotionService;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
@@ -81,6 +82,9 @@ class ReservationService
                 'sale_date' => Property::query()->find($data['property_id'])->current_business_date,
                 'created_by' => $userId, 'updated_by' => $userId,
             ], $data));
+            if (! empty($data['promotion_id'])) {   // SORU-19 / 3b: denetim + kullanım sayısı
+                app(PromotionService::class)->change($reservation, null, (int) $data['promotion_id'], $userId);
+            }
 
             $this->buildNights($reservation, $bands, (int) ($data['extra_beds'] ?? 0), $manual, manualReason: $manualReason);
             $this->log($reservation, null, $reservation->status, $userId);
@@ -176,7 +180,8 @@ class ReservationService
             $moveReason = isset($data['room_move_reason_id']) ? (int) $data['room_move_reason_id'] : null;
             unset($data['child_bands'], $data['manual_amount'], $data['room_id'], $data['arrival_date'], $data['departure_date'], $data['room_move_reason_id']);
 
-            $pricing = ['room_type_id', 'rate_code_id', 'adults'];
+            $pricing = ['room_type_id', 'rate_code_id', 'adults', 'promotion_id'];
+            $oldPromotion = $reservation->promotion_id ? (int) $reservation->promotion_id : null;
             $repricing = $manual !== null || collect($pricing)->contains(fn ($f) => array_key_exists($f, $data) && (string) $data[$f] !== (string) $reservation->{$f})
                 || (int) array_sum($bands) !== (int) $reservation->children;
 
@@ -201,6 +206,9 @@ class ReservationService
                 'children' => (int) array_sum($bands), 'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0),
                 'child_band_3' => (int) ($bands[3] ?? 0), 'updated_by' => $userId,
             ]));
+            if (array_key_exists('promotion_id', $data)) {   // SORU-19 / 3b
+                app(PromotionService::class)->change($reservation, $oldPromotion, $data['promotion_id'] ? (int) $data['promotion_id'] : null, $userId);
+            }
 
             [$oldFrom, $oldTo] = [$reservation->arrival_date, $reservation->departure_date];
             $from = CarbonImmutable::parse($arrival ?? $oldFrom);
@@ -634,6 +642,9 @@ class ReservationService
         $existing = $reservation->nightRows()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
         $children = (int) array_sum($bands);
         $last = $reservation->is_day_use ? $reservation->arrival_date : CarbonImmutable::parse($reservation->departure_date)->subDay();
+        // SORU-19 / 3b: promosyon yalnız fiyat kodundan gelen gecelere uygulanır (elle / gece fiyatı değiştirilmiş geceye değil)
+        $promoPlan = $manual === null ? app(PromotionService::class)->plan($reservation, array_keys($overrides)) : null;
+        $promoRows = [];
 
         for ($day = CarbonImmutable::parse($reservation->arrival_date); $day->lte($last); $day = $day->addDay()) {
             if (in_array($day->toDateString(), $existing, true)) {
@@ -670,7 +681,12 @@ class ReservationService
             if ($source === 'card' && (float) $amount < (float) $included - 0.005) {
                 throw new ReservationException(__('pms.nprice.err_below_package', ['date' => $day->format('d.m.Y'), 'amount' => number_format((float) $included, 2, ',', '.')]));
             }
-            ReservationNight::create([
+            $promoDiscount = $promoPlan && $source === null ? app(PromotionService::class)->discount($promoPlan, $date, (float) $amount, (float) $included) : 0.0;
+            if ($promoDiscount > 0) {
+                $amount = round((float) $amount - $promoDiscount, 2);
+                $net = $this->taxes->split($rateCode->roomTransactionCode, (float) $amount, $day)['net'];
+            }
+            $night = ReservationNight::create([
                 'reservation_id' => $reservation->id, 'property_id' => $reservation->property_id, 'stay_date' => $day->toDateString(),
                 'room_type_id' => $reservation->room_type_id, 'charge_room_type_id' => $reservation->charge_room_type_id, 'room_id' => $reservation->room_id,
                 'rate_code_id' => $rateCode->id, 'package_id' => $packageId, 'adults' => $reservation->adults, 'children' => $children,
@@ -680,6 +696,12 @@ class ReservationService
                 'currency_code' => $reservation->currency_code, 'market_segment_id' => $reservation->market_segment_id,
                 'is_complimentary' => (bool) $reservation->is_complimentary, 'is_house_use' => (bool) $reservation->is_house_use,
             ]);
+            if ($promoDiscount > 0) {
+                $promoRows[] = ['reservation_night_id' => $night->id, 'promotion_id' => $promoPlan['promo']->id, 'amount' => $promoDiscount];
+            }
+        }
+        if ($promoRows) {
+            DB::table('pms_reservation_night_promotions')->insert($promoRows);
         }
 
         $totals = $reservation->nightRows()->where('status', '<>', 'cancelled');
