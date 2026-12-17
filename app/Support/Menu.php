@@ -42,7 +42,7 @@ class Menu
                 ['logbook', $can('front_office.logbook') ? route('logbook.index') : null],
                 ['luggage', $can('front_office.luggage') ? route('luggage.index') : null],
             ],
-            'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'iceride']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null], ['commissions', $can('cashiering.commission') ? route('commissions.index') : null]],
+            'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'iceride']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null], ['commissions', $can('cashiering.commission') ? route('commissions.index') : null], ['vouchers', $can('cashiering.voucher') ? route('vouchers.index') : null]],
             'housekeeping' => [
                 ['room_status', $can('housekeeping.view') ? route('housekeeping.index') : null],
                 ['out_of_order', $can('housekeeping.view') ? route('rooms.out-of-order') : null],
@@ -60,6 +60,7 @@ class Menu
                 ['taxes', $can('setup.transaction_codes') ? route('setup.taxes.index') : null],
                 ['tax_exemptions', $can('setup.tax_exemption') ? route('setup.tax-exemptions.index') : null],
                 ['commission_codes', $can('setup.commission') ? route('setup.commission-codes.index') : null],
+                ['voucher_types', $can('setup.voucher') ? route('setup.voucher-types.index') : null],
                 ['exchange_rates', $can('setup.exchange_rates') ? route('setup.exchange.index') : null],
                 ['rate_codes', $can('setup.rates') ? route('setup.rates.index') : null],
                 ['reservation_options', $can('setup.options') ? route('setup.options.reservation') : null],

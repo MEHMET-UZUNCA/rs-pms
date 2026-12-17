@@ -142,3 +142,36 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
 - Ekstrede stopaj ayrı bir alacak satırı ("Tax withholding") olarak görünür. Ödeme raporunda 906 koduyla "(A/R)" satırıdır.
 - Yetki: mevcut `cashiering.ar` (yeni yetki yok).
 
+## 4. Hediye çeki (Suite8 Voucher Management)
+
+### Tanım
+
+- Önce **Ayarlar → Departman kodları** altında ödeme türü **Voucher** olan bir ödeme kodu tanımlanır (ör. 930 Gift voucher).
+- **Ayarlar → Hediye Çeki Türleri** (`/settings/voucher-types`, yetki `setup.voucher`):
+  - Alanlar: kod, ad, numara öneki, ödeme kodu, varsayılan tutar, geçerlilik (gün), etkin.
+  - Ödeme kodu yalnız ödeme türü "Voucher" olan etkin kodlardan seçilir.
+  - Çeki olan tür silinmez, pasif yapılır.
+
+### Çek kesme (Kasa → Hediye Çekleri, `/vouchers`, yetki `cashiering.voucher`)
+
+- Alanlar: tür, numara, tutar, para birimi, alıcı adı, son geçerlilik, not.
+  - Numara boşsa önek + sıra numarası verilir (ör. GV000001). Elle numara büyük harfe çevrilir ve otelde tekildir.
+  - Son geçerlilik boşsa iş günü + türün geçerlilik günü olur. Geçmiş tarih kabul edilmez.
+- Çek kesilince yazdırma bağlantısı çıkar (çek belgesi: tutar, alıcı, son geçerlilik).
+- Çek kesmek ödeme almaz. Satılan çekin bedeli gerekiyorsa passer-by folyosuna ayrıca kaydedilir; hangi kodla kaydedileceği açık soru
+  (muhasebe).
+- Liste numara ya da alıcı adıyla aranır, duruma göre süzülür: etkin, kullanıldı, süresi doldu, iptal.
+- **İptal:** yalnız etkin çekte ve nedenle yapılır, denetim kaydına yazılır.
+
+### Kullanım (folyo ödemesi)
+
+- Folyoda çek türünün ödeme kodu seçilince **Çek no** alanı açılır; numara zorunludur.
+- Kontroller:
+  - Çek bulunmalı ve seçilen ödeme koduna ait olmalı.
+  - Etkin olmalı; son geçerlilik iş gününden önce olmamalı.
+  - Ödemenin para birimi çekinkiyle aynı olmalı.
+  - Tutar çek tutarını aşmamalı.
+- Çek tek kullanımlıktır: ödeme kaydıyla birlikte "kullanıldı" olur; kullanılan tutar, zaman ve kullanıcı saklanır.
+  Çekten küçük ödemede kalan tutar yanar (Suite8 gibi).
+- Ödeme kaydı ters kayıtla çevrilirse çek yeniden etkin olur. Bu, başka pencereye aktarılmış kopyanın çevrilmesi için de geçerlidir.
+

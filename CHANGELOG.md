@@ -31,6 +31,12 @@
     - Stopaj, aynı faturalara kasasız ayrı bir tahsilat satırı olarak yazılır (kod 906, kendiliğinden açılır).
     - Stopajlar listesinde belge takibi (bekliyor / alındı); belge alındı adımı denetim kaydına yazılır.
     - Tahsilat iptali bağlı stopajı da çevirir ve iptal eder (docs/20). (M.U)
+  - **Hediye çeki (Suite8 Voucher Management):**
+    - Ayarlar → Hediye Çeki Türleri: önek, ödeme kodu (ödeme türü "Voucher"), varsayılan tutar, geçerlilik günü.
+    - Kasa → Hediye Çekleri: çek kesme (otomatik numara), arama ve durum süzgeci, nedenli iptal, çek yazdırma.
+    - Folyoda çek numarasıyla ödeme: tür, durum, süre, para birimi ve tutar denetlenir; çek tek kullanımlık.
+    - Ödemenin (ya da aktarılmış kopyasının) ters kaydı çeki yeniden etkin yapar.
+    - Yetkiler: `setup.voucher`, `cashiering.voucher` (docs/20). (M.U)
   - `reservations.amenity_deliver`: sonradan tanımlanacak F&B rolüne de verilmeli (docs/07). (M.U)
 
 - **Paket B — düzeltmeler (2):**

@@ -532,6 +532,19 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{id}/adjust', [\App\Http\Controllers\Cashiering\CommissionController::class, 'adjust'])->whereNumber('id')->name('adjust');
         Route::get('/statement/{agent}', [\App\Http\Controllers\Cashiering\CommissionController::class, 'statement'])->whereNumber('agent')->name('statement');
     });
+    // Hediye çeki (voucher): tür tanımları ve kasada çek kesme / iptal / yazdırma (kullanım folyoda ödeme koduyla)
+    Route::middleware('permission:setup.voucher')->prefix('settings/voucher-types')->name('setup.voucher-types.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
+    Route::middleware('permission:cashiering.voucher')->prefix('vouchers')->name('vouchers.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Cashiering\VoucherController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Cashiering\VoucherController::class, 'store'])->name('store');
+        Route::post('/{id}/cancel', [\App\Http\Controllers\Cashiering\VoucherController::class, 'cancel'])->whereNumber('id')->name('cancel');
+        Route::get('/{id}/print', [\App\Http\Controllers\Cashiering\VoucherController::class, 'print'])->whereNumber('id')->name('print');
+    });
 });
 
 // Eski Türkçe adresler (yer imleri, basılı bağlantılar, e-postalar): yeni İngilizce adrese 301. Tablo: config/legacy_paths.php

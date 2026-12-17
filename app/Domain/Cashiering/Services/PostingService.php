@@ -129,6 +129,7 @@ class PostingService
             $original->update(['reversed_by_id' => $reversal->id]);
             // HATA-55: güvence depozitosu kesintisinin gelir / mahsup çifti birlikte çevrilir, kesinti geri alınır
             app(ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
+            app(VoucherService::class)->onPostingReversed((int) $original->id, $userId);   // çekle alınan ödeme çevrilince çek yeniden etkin
 
             return $reversal;
         });

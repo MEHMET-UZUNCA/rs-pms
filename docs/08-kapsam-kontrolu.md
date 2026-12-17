@@ -49,7 +49,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Tax Withholding (stopaj) | ✅ | Cari tahsilatta stopaj tutarı ayrı kasasız satır (kod 906), belge takibi `pms_tax_withholdings` (docs/20) |
 | Travel Agent Processing (komisyon) | ✅ | `pms_commission_codes`, `pms_commission_rules`, `pms_commissions`; çıkışta hesap, onay / ödeme, ekstre (docs/20) |
 | Tour Operator Invoice | ✅ | Cari fatura (`pms_ar_invoices`) acente bazında |
-| Voucher Management | ➕ | `pms_voucher_types`, `pms_vouchers` (🔗 RS ONE hediye çekleri) |
+| Voucher Management | ✅➕ | `pms_voucher_types`, `pms_vouchers`; tür tanımı, çek kesme / iptal / yazdırma, folyoda çek numarasıyla ödeme (docs/20) (🔗 RS ONE hediye çekleri) |
 | Article Posting | ✅➕ | `pms_articles` → `pms_postings` |
 | Kur farkı | ✅ | `kind = exchange_difference`, kod 550 |
 | Ticketing, Transponder, Yearly Tickets | ⏭ | Kayak/aquapark bilet sistemi — otelde yok |

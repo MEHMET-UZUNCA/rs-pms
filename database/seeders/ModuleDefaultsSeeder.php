@@ -38,6 +38,9 @@ class ModuleDefaultsSeeder extends Seeder
         // Acenta komisyonu: kod tanımı muhasebe, komisyon işlemleri (hesap, onay, ödeme) muhasebe ve ön büro müdürü
         $this->permission('setup.commission', 'Komisyon kodları', 'setup', ['SUP', 'IT1', 'ACC']);
         $this->permission('cashiering.commission', 'Acenta komisyonları (hesap, onay, ödeme)', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
+        // Hediye çeki: tür tanımı muhasebe, çek kesme / iptal ön büro amirleri ve muhasebe (kullanım folyoda normal ödeme yetkisiyle)
+        $this->permission('setup.voucher', 'Hediye çeki türleri', 'setup', ['SUP', 'IT1', 'ACC']);
+        $this->permission('cashiering.voucher', 'Hediye çeki kesme / iptal', 'cashiering', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC']);
     }
 
     /** Paket B yetkileri. */
