@@ -97,7 +97,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Undo Check In / Check Out | ✅ | Durum geçişi + `pms_reservation_status_logs` |
 | Pre Arrival / Departure Keys, Transponder cards | ✅➕ | `pms_key_cards` |
 | Leisure Bookings, Table Reservation | 🔗 | RS ONE (SPA, restoran) |
-| Linked Documents | ➕ | `pms_attachments` |
+| Linked Documents | ✅ | `pms_attachments`; rezervasyon kartı / profil → Ekler; içerikten tür denetimi, hassas kimlik yetkisi, KVKK silme (SORU-19/5, docs/22) |
 
 ## 8.3 Fiyat yönetimi
 

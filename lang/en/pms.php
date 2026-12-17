@@ -278,6 +278,9 @@ return [
             'cashiering_credit_override' => 'Approve postings over the credit limit',
             'setup_rate_guardrails' => 'Rate guardrails (floor / ceiling for manual rates)',
             'reservations_guardrail_override' => 'Approve manual rates outside the guardrail',
+            'attachments_view' => 'View attachments (reservation / profile)',
+            'attachments_manage' => 'Add / delete attachments',
+            'attachments_sensitive' => 'View and add ID / passport attachments',
         ],
     ],
 
@@ -1140,5 +1143,17 @@ Müller, Anna
         'override' => 'Supervisor approval: save the rate outside the guardrail', 'reason' => 'Reason',
         'err_reason' => 'Enter a reason to save a rate outside the guardrail.',
         'need_supervisor' => 'A supervisor with the "Approve manual rates outside the guardrail" permission must approve this rate.',
+    ],
+    'attach' => [
+        'title' => 'Attachments', 'back' => 'Back', 'button' => 'Attachments (:count)', 'file' => 'File', 'category' => 'Type', 'description' => 'Description',
+        'upload' => 'Add', 'size' => 'Size', 'uploaded' => 'Added', 'download' => 'Download', 'none' => 'No attachments.',
+        'categories' => ['identity' => 'ID / passport', 'contract' => 'Contract', 'payment' => 'Payment document', 'correspondence' => 'Correspondence', 'other' => 'Other'],
+        'hint' => 'PDF, JPG, PNG, HEIC, DOCX, XLSX; at most :mb MB. The type is detected from the file content; SVG, HTML and macro-enabled Office files are refused.',
+        'hidden' => ':count ID / passport attachment(s) hidden: you do not have the permission.',
+        'delete_confirm' => 'Delete :name?', 'added' => 'Attachment added.', 'deleted' => 'Attachment deleted.',
+        'err_size' => 'The file can be at most :mb MB.', 'err_type' => 'This file type is not accepted (PDF, JPG, PNG, HEIC, DOCX, XLSX).',
+        'err_mismatch' => 'The file extension does not match the content; the content is :kind.',
+        'retention' => 'ID attachment retention (days)',
+        'retention_hint' => 'KVKK: ID / passport attachments are deleted from disk this many days after the reservation closes (for a profile, after the last departure). 0 = off (default). The hotel decides the period.',
     ],
 ];

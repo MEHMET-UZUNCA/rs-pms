@@ -184,6 +184,9 @@
         @if ($profile->exists)
             <span>{{ __('pms.prof.created_at') }}: {{ $profile->created_at?->format('d.m.Y H:i') }}</span>
         @endif
+        @if ($profile->exists && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))
+            <a href="{{ route('attachments.index', ['profiles', $profile->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) app(\App\Domain\Core\Models\Property::class)->id, 'profile', (int) $profile->id)]) }}</a>
+        @endif
         @if ($profile->exists && $individual && $profile->last_name !== 'Anonim')
             <button form="anonymize-form" class="btn" title="{{ __('pms.kvkk.button_hint') }}">{{ __('pms.kvkk.button') }}</button>
         @endif

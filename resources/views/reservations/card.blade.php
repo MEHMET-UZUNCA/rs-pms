@@ -509,6 +509,7 @@
         <span class="text-[12px] text-muted">{{ $r->confirmation_number }}</span>
         @unless ($new)<a href="{{ route('reservations.letter', $r) }}" class="btn" data-hotkey="alt+l">{{ __('pms.res.letter') }} <span class="kbd">Alt+L</span></a>@endunless
         @unless ($new)<a href="{{ route('reservations.registration-card', $r) }}" class="btn" data-registration-card-link>{{ __('pms.regc.button') }}</a>@endunless
+        @if (! $new && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))<a href="{{ route('attachments.index', ['reservations', $r->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) $r->property_id, 'reservation', (int) $r->id)]) }}</a>@endif
         @unless ($locked)<button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.card.save') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>@endunless
         <a href="{{ route('reservations.navigator', $new ? [] : ['selected' => $r->id, 'no' => $r->confirmation_number]) }}" @class(['btn', 'ml-auto' => $locked]) data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a>
     </div>

@@ -278,6 +278,9 @@ return [
             'cashiering_credit_override' => 'Kredi limiti aşımını onaylama',
             'setup_rate_guardrails' => 'Fiyat sınırları (elle fiyat alt / üst sınırı)',
             'reservations_guardrail_override' => 'Fiyat sınırı dışındaki elle fiyatı onaylama',
+            'attachments_view' => 'Ekleri görme (rezervasyon / profil)',
+            'attachments_manage' => 'Ek ekleme / silme',
+            'attachments_sensitive' => 'Kimlik / pasaport eklerini görme ve ekleme',
         ],
     ],
 
@@ -1140,5 +1143,17 @@ Kaya, Ayşe
         'override' => 'Amir onayı: sınır dışındaki fiyatla kaydet', 'reason' => 'Neden',
         'err_reason' => 'Sınır dışındaki fiyatı kaydetmek için neden yazın.',
         'need_supervisor' => 'Bu fiyatı "Fiyat sınırı dışındaki elle fiyatı onaylama" yetkisi olan bir amir onaylamalı.',
+    ],
+    'attach' => [
+        'title' => 'Ekler', 'back' => 'Geri', 'button' => 'Ekler (:count)', 'file' => 'Dosya', 'category' => 'Tür', 'description' => 'Açıklama',
+        'upload' => 'Ekle', 'size' => 'Boyut', 'uploaded' => 'Eklendi', 'download' => 'İndir', 'none' => 'Ek yok.',
+        'categories' => ['identity' => 'Kimlik / pasaport', 'contract' => 'Sözleşme', 'payment' => 'Ödeme belgesi', 'correspondence' => 'Yazışma', 'other' => 'Diğer'],
+        'hint' => 'PDF, JPG, PNG, HEIC, DOCX, XLSX; en çok :mb MB. Tür dosya içeriğinden belirlenir; SVG, HTML ve makrolu Office dosyası kabul edilmez.',
+        'hidden' => ':count kimlik / pasaport eki yetkiniz olmadığı için gösterilmiyor.',
+        'delete_confirm' => ':name silinsin mi?', 'added' => 'Ek eklendi.', 'deleted' => 'Ek silindi.',
+        'err_size' => 'Dosya en çok :mb MB olabilir.', 'err_type' => 'Bu dosya türü kabul edilmez (PDF, JPG, PNG, HEIC, DOCX, XLSX).',
+        'err_mismatch' => 'Dosya uzantısı içerikle uyuşmuyor; içerik :kind.',
+        'retention' => 'Kimlik eki saklama (gün)',
+        'retention_hint' => 'KVKK: kimlik / pasaport ekleri rezervasyon kapandıktan (profilde son çıkıştan) bu kadar gün sonra diskten silinir. 0 = kapalı (varsayılan). Süreyi otel belirler.',
     ],
 ];

@@ -607,6 +607,16 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::put('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->whereNumber('id')->name('update');
         Route::delete('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
+    // SORU-19/5 ekler (Suite8 Linked Documents): dosya yalnız bu yollardan verilir (storage/app/private)
+    Route::middleware('permission:attachments.view')->group(function () {
+        Route::get('/{type}/{id}/attachments', [\App\Http\Controllers\AttachmentController::class, 'index'])->whereIn('type', ['reservations', 'profiles'])->whereNumber('id')->name('attachments.index');
+        Route::get('/attachments/{attachment}/download', [\App\Http\Controllers\AttachmentController::class, 'download'])->whereNumber('attachment')->name('attachments.download');
+        Route::get('/attachments/{attachment}/preview', [\App\Http\Controllers\AttachmentController::class, 'preview'])->whereNumber('attachment')->name('attachments.preview');
+    });
+    Route::middleware('permission:attachments.manage')->group(function () {
+        Route::post('/{type}/{id}/attachments', [\App\Http\Controllers\AttachmentController::class, 'store'])->whereIn('type', ['reservations', 'profiles'])->whereNumber('id')->name('attachments.store');
+        Route::delete('/attachments/{attachment}', [\App\Http\Controllers\AttachmentController::class, 'destroy'])->whereNumber('attachment')->name('attachments.destroy');
+    });
 });
 
 // Eski Türkçe adresler (yer imleri, basılı bağlantılar, e-postalar): yeni İngilizce adrese 301. Tablo: config/legacy_paths.php

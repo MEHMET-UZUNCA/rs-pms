@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **SORU-19/5 ekler / Linked Documents (Geliştirici 1):** rezervasyon kartı ve profilde **Ekler (N)** ekranı geldi.
+  - Dosyalar yalnız storage/app/private altında, uuid adla durur. Yalnız denetleyiciden verilir: indirme `attachment`, PDF / resim önizlemesi
+    `inline`, her yanıtta `nosniff`.
+  - Tür içerikten belirlenir: PDF, JPG, PNG, HEIC, DOCX, XLSX; en çok 10 MB. SVG, HTML ve makrolu Office reddedilir, uzantı içerikle
+    uyuşmalı.
+  - Yetkiler: `attachments.view`, `attachments.manage` ve kimlik / pasaport için `attachments.sensitive` (görüntüleme denetime yazılır).
+  - Başka tesisin eki 404 döner. Silme soft delete'tir ve denetime yazılır.
+  - KVKK kimlik eki saklama süresi (gün) varsayılan kapalı, otel karar verecek; gece `pms:purge-attachments` siler (docs/22). (M.U)
 - **Hediye çeki numarası tür başına (Geliştirici 1):** numaralar tek ortak sayaçtan veriliyordu. Suite8'deki gibi her türün kendi
   sayacı var (önek + sayaç). Yeni sayaç eski ortak sayacın kaldığı yerden başlar; tür ekranında "Sıradaki numara" ile değiştirilir ve
   denetime yazılır; kullanılmış numara atlanır (docs/20). (M.U)

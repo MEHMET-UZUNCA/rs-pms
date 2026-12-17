@@ -133,3 +133,34 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Amir onayı: `reservations.guardrail_override` yetkisi (SUP, IT1, FOM) olan kullanıcıya formda "Amir onayı" kutusu ve neden alanı çıkar.
   Neden zorunludur. Yetkisizin işareti yok sayılır. Onay rezervasyon denetim kaydına yazılır: `rate_guardrail_override` (sınır dışı
   geceler, tutar, alt / üst sınır, satır; not = neden).
+
+## Ekler / Linked Documents (SORU-19 / 5)
+
+Rezervasyon kartı ve profil formunda **Ekler (N)** düğmesi (`/reservations/{id}/attachments`, `/profiles/{id}/attachments`).
+Kod: `AttachmentService`, `AttachmentController`, komut `pms:purge-attachments`.
+
+- Saklama:
+  - Dosya yalnız `local` diskte (`storage/app/private/attachments/{tesis}/{yıl}/{ay}/{uuid}.{uzantı}`) durur. Genel klasörden hiç verilmez.
+  - Diskteki ad rastgeledir (uuid). Özgün ad yalnız veritabanında, temizlenmiş olarak (yol, tırnak, denetim karakteri atılır) tutulur.
+- Kabul edilen türler: PDF, JPG / JPEG, PNG, HEIC / HEIF, DOCX, XLSX. En çok 10 MB.
+  - Tür dosya içeriğinden belirlenir (finfo + dosya imzası). İstemcinin bildirdiği MIME dikkate alınmaz.
+  - Uzantı içerikle uyuşmalıdır (ör. PNG içerikli `.pdf` reddedilir).
+  - SVG, HTML ve makrolu Office dosyası (vbaProject, macroEnabled) kabul edilmez.
+- Verme: yalnız denetleyiciden.
+  - **İndir** her zaman `Content-Disposition: attachment`. **Önizleme** yalnız PDF, JPG ve PNG için `inline`, diğerleri yine indirilir.
+  - Her yanıtta `X-Content-Type-Options: nosniff` ve `Cache-Control: private, no-store` vardır. Resimlerde ayrıca kısıtlı CSP gönderilir.
+- Yetkiler (ModuleDefaultsSeeder):
+  - `attachments.view`: listeyi görme ve indirme. SUP, IT1, FOM, FOS, FOA, REA, ACC.
+  - `attachments.manage`: ekleme ve silme. SUP, IT1, FOM, FOS, FOA, REA.
+  - `attachments.sensitive`: **Kimlik / pasaport** türündeki ekleri görme ve ekleme. SUP, IT1, FOM, FOS.
+    - Yetkisiz kullanıcı bu ekleri listede görmez (yalnız "N ek gösterilmiyor" yazar). Doğrudan adresle 403 alır.
+    - Kimlik ekinin her görüntülenmesi denetime yazılır: `attachment_viewed`.
+- Başka tesisin eki ya da rezervasyonu 404 döner. Silinmiş ek de 404 döner.
+- Silme soft delete'tir: `deleted_at` ve `deleted_by` dolar, dosya diskte kalır. Denetim kayıtları `attachment_added` ve `attachment_deleted`.
+- KVKK saklama süresi (Ayarlar → Rezervasyon Seçenekleri → **Kimlik eki saklama (gün)**):
+  - Varsayılan 0, yani kapalı. **Süreyi otel karar verecek.**
+  - Girilirse `pms:purge-attachments` her gece 04:40'ta çalışır ve kimlik / pasaport eklerini diskten siler.
+  - Rezervasyon eki: rezervasyon kapanmış (çıkış, iptal, no-show) ve çıkış tarihinden bu yana N gün geçmiş olmalı.
+  - Profil eki: profilin açık rezervasyonu olmamalı ve son çıkıştan bu yana N gün geçmiş olmalı.
+  - Satır kalır (`purged_at`), denetime `attachment_purged` yazılır.
+  - `--dry-run` yalnız sayar, `--days=` süreyi tek sefer için değiştirir.
