@@ -1054,7 +1054,7 @@ Müller, Anna
         'cancellation_policy' => 'Cancellation policy', 'deposit_policy' => 'Deposit policy',
         'penalty' => 'Cancellation penalty', 'no_penalty' => 'No penalty under the policy.', 'post_to_folio' => 'Post penalty to folio',
         'penalty_amount' => 'Penalty amount', 'penalty_reason' => 'Reason for change',
-        'override_hint' => 'Changing or zeroing the calculated penalty requires a reason; it is written to the audit log.',
+        'override_hint' => 'Changing the calculated penalty, zeroing it or not posting it requires a reason; it is written to the audit log with your user name.',
         'rule_text' => ':days days before arrival, :hour: :penalty', 'penalty_nights' => ':n night(s)',
         'posting_cancellation' => 'Cancellation penalty :no', 'posting_no_show' => 'No-show penalty :no',
         'err_reason' => 'Enter a reason for changing the calculated penalty.', 'err_negative' => 'The penalty cannot be negative.',

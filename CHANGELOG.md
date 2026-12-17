@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **İptal cezası kutusu (SORU-19 / 1 düzeltmesi, Geliştirici 1):** "Cezayı folyoya yaz" kutusunu kaldırmak sıfırlamakla aynı kurala bağlandı.
+  - Yetkisi olmayan kullanıcıda kutu kilitli ve işaretli; sunucu yetkisizin isteğini yok sayıp hesaplanan cezayı yazar.
+  - `reservations.cancel_penalty` yetkili kullanıcı kutuyu kaldırırsa neden zorunlu; neden ve kullanıcı denetim kaydına yazılır.
+  - Ceza 0 ise kutu gösterilmez (docs/22). (M.U)
 - **İptal ve depozito politikaları (SORU-19 / 1, Geliştirici 1):**
   - Ayarlar → İptal ve Depozito Politikaları: politika ve kurallar. İptal kuralı: gelişten N gün önce, saat, ceza (gece / yüzde / tutar),
     no-show'da da geçerli mi. Depozito kuralı: son tarih (rezervasyonda / gelişten N gün önce) ve tutar. Fiyat kodu formunda seçilir.

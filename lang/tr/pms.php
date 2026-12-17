@@ -1054,7 +1054,7 @@ Kaya, Ayşe
         'cancellation_policy' => 'İptal politikası', 'deposit_policy' => 'Depozito politikası',
         'penalty' => 'İptal cezası', 'no_penalty' => 'Politikaya göre ceza yok.', 'post_to_folio' => 'Cezayı folyoya yaz',
         'penalty_amount' => 'Ceza tutarı', 'penalty_reason' => 'Değişiklik nedeni',
-        'override_hint' => 'Hesaplanan cezayı değiştirmek ya da sıfırlamak için neden zorunludur; denetim kaydına yazılır.',
+        'override_hint' => 'Hesaplanan cezayı değiştirmek, sıfırlamak ya da folyoya yazmamak için neden zorunludur; kullanıcı adınızla denetim kaydına yazılır.',
         'rule_text' => 'gelişten :days gün önce, :hour: :penalty', 'penalty_nights' => ':n gece',
         'posting_cancellation' => 'İptal cezası :no', 'posting_no_show' => 'No-show cezası :no',
         'err_reason' => 'Hesaplanan cezayı değiştirmek için neden yazın.', 'err_negative' => 'Ceza eksi olamaz.',

@@ -143,10 +143,36 @@ class CancellationPolicyTest extends DomainTestCase
         $log = DB::table('pms_audit_logs')->where('auditable_id', $a->id)->where('action', 'cancellation_penalty')->first();
         $this->assertSame('Müdür onayı', $log->note);
 
-        // "Folyoya yaz" kaldırılınca kayıt atılmaz ama hesaplanan ceza denetim kaydında kalır
-        $b = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // geliş 03.12
-        $this->actingAs($this->admin)->post("/reservations/{$b->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1])->assertSessionHas('status');
+        // Yetkili kullanıcı "folyoya yaz"ı kaldırırsa = cezayı sıfırlar: neden zorunlu, neden ve kullanıcı denetim kaydında
+        $b = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // geliş 03.12, 7 gün kuralı
+        $this->actingAs($this->admin)->post("/reservations/{$b->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1])->assertSessionHasErrors('penalty_reason');
+        $this->assertNotSame('cancelled', $b->fresh()->status);
+        $this->actingAs($this->admin)->post("/reservations/{$b->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'penalty_reason' => 'Sadık misafir'])
+            ->assertSessionHas('status');
         $this->assertFalse(DB::table('pms_postings')->where('reservation_id', $b->id)->where('source', 'cancellation_penalty')->exists());
-        $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_id', $b->id)->where('action', 'cancellation_penalty_not_posted')->exists());
+        $log = DB::table('pms_audit_logs')->where('auditable_id', $b->id)->where('action', 'cancellation_penalty_not_posted')->first();
+        $this->assertSame(['Sadık misafir', $this->admin->id, 'ADMIN'], [$log->note, (int) $log->user_id, json_decode($log->new_values, true)['user']]);
+    }
+
+    public function test_clerk_cannot_skip_penalty_and_zero_penalty_hides_box(): void
+    {
+        $this->policies();
+        $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+        $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // geliş 03.12, 7 gün kuralı
+
+        // Yetkisizde kutu kilitli ve işaretli
+        $this->actingAs($this->clerk)->get("/reservations/{$r->id}/cancel-penalty")->assertSee('data-post-penalty', false)->assertSee('disabled', false);
+        $this->actingAs($this->admin)->get("/reservations/{$r->id}/cancel-penalty")->assertSee('data-post-penalty', false)->assertDontSee('disabled', false);
+        // Kutu gönderilmese de (kaldırılmış gibi) ceza yazılır; neden istenmez
+        $this->actingAs($this->clerk)->post("/reservations/{$r->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1])->assertSessionHas('status');
+        $night = (float) DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->value('amount');
+        $this->assertSame($night, (float) DB::table('pms_postings')->where('reservation_id', $r->id)->where('source', 'cancellation_penalty')->value('amount'));
+
+        // Ceza 0: kutu gösterilmez, kayıt atılmaz
+        $z = $this->book();   // geliş 10.12: henüz kural geçerli değil
+        $this->actingAs($this->clerk)->get("/reservations/{$z->id}/cancel-penalty")->assertDontSee('data-post-penalty', false)->assertSee(__('pms.pol.no_penalty'));
+        $this->actingAs($this->admin)->get("/reservations/{$z->id}/cancel-penalty")->assertDontSee('data-post-penalty', false);
+        $this->actingAs($this->clerk)->post("/reservations/{$z->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1])->assertSessionHas('status');
+        $this->assertFalse(DB::table('pms_postings')->where('reservation_id', $z->id)->exists());
     }
 }

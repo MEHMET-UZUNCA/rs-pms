@@ -9,8 +9,9 @@
     @else
         <p class="text-[12.5px] text-muted">{{ __('pms.pol.no_penalty') }}</p>
     @endif
-    @if ($penalty || $canOverride)
-        <label class="flex items-center gap-2"><input type="checkbox" name="post_penalty" value="1" checked> {{ __('pms.pol.post_to_folio') }}</label>
+    @if (($penalty['amount'] ?? 0) > 0)
+        {{-- Kutuyu kaldırmak cezayı sıfırlamaktır: yalnız reservations.cancel_penalty yetkisiyle (neden zorunlu); yetkisizde kilitli --}}
+        <label class="flex items-center gap-2"><input type="checkbox" name="post_penalty" value="1" checked @disabled(! $canOverride) data-post-penalty> {{ __('pms.pol.post_to_folio') }}</label>
     @endif
     @if ($canOverride)
         <div class="grid grid-cols-[9rem_1fr] gap-x-2 gap-y-1.5 items-center">

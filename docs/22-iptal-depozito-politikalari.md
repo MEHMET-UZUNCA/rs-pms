@@ -52,8 +52,11 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   - politika ve geçerli kural,
   - ceza tutarı,
   - "Cezayı folyoya yaz" kutusu (varsayılan işaretli).
-- `reservations.cancel_penalty` yetkisi olan kullanıcı tutarı değiştirebilir ya da 0 yapabilir; bu durumda neden zorunludur.
-  Yetkisiz kullanıcının gönderdiği tutar yok sayılır.
+- Ceza 0 ise (politika yok ya da kural geçerli değil) kutu gösterilmez.
+- Kutuyu kaldırmak cezayı sıfırlamakla aynı kurala bağlıdır:
+  - Yetkisi olmayan kullanıcıda kutu kilitli ve işaretlidir. Sunucu yetkisizden gelen tutarı ve kutu durumunu yok sayar, hesaplanan cezayı yazar.
+  - `reservations.cancel_penalty` yetkisi olan kullanıcı tutarı değiştirebilir, 0 yapabilir ya da kutuyu kaldırabilir. Üçünde de neden zorunludur.
+  - Ceza bölümü pencerede yüklenmediyse (`penalty_shown` gelmedi) hesaplanan ceza yazılır.
 - Ceza iptal anında sunucuda yeniden hesaplanır; istemciden gelen hesaba güvenilmez.
 - İptal ve ceza kaydı tek işlemde yapılır: kayıt atılamazsa (kod yok, folyo kapalı) rezervasyon da iptal edilmez.
 - Kayıt 1. pencereye gider:
@@ -62,7 +65,8 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   - Kayıt kaynağı `cancellation_penalty` olur. Routing ve indirim kodu uygulanmaz.
 - Denetim kayıtları:
   - `cancellation_penalty`: tutar ve kayıt no. Değiştirildiyse hesaplanan tutar ve neden de yazılır.
-  - `cancellation_penalty_not_posted`: kutu kaldırıldıysa, hesaplanan tutarla.
+  - `cancellation_penalty_not_posted`: yetkili kullanıcı kutuyu kaldırdıysa. Eski değer hesaplanan tutardır; yeni değerde tutar 0 ve
+    kullanıcı adı, notta neden yazılır (kayıt ayrıca user_id taşır).
 - Web API iptali (`POST /api/v1/reservations/{confirmation}/cancel`) ceza yazmaz. Kanal cezası kanal sözleşmesine göre ayrıca işlenir.
 
 ## No-show cezası

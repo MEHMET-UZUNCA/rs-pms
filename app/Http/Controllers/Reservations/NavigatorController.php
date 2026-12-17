@@ -246,23 +246,35 @@ class NavigatorController extends Controller
             ->where('property_id', $reservation->property_id)->where('category', 'cancellation')],
             'penalty_amount' => ['nullable', 'numeric', 'gte:0', 'max:9999999'], 'penalty_reason' => ['nullable', 'string', 'max:200'],
         ], [], ['reason_code_id' => __('pms.res.cancel_reason'), 'penalty_amount' => __('pms.pol.penalty_amount'), 'penalty_reason' => __('pms.pol.penalty_reason')]);
-        // Ceza bölümü pencerede gösterildiyse (penalty_shown) işlenir; hesap iptal anında yeniden yapılır, istemciden gelen tutara güvenilmez
-        $computed = $request->boolean('penalty_shown') ? $penalties->penalty($reservation) : null;
-        $amount = $computed['amount'] ?? null;
-        if ($request->boolean('penalty_shown') && Gate::allows('permission', 'reservations.cancel_penalty') && ($data['penalty_amount'] ?? '') !== '') {
-            $amount = (float) $data['penalty_amount'];
-        }
-        $post = $request->boolean('penalty_shown') && $request->boolean('post_penalty') && $amount !== null;
-        if ($post && round($amount, 2) !== round((float) ($computed['amount'] ?? -1), 2) && trim((string) ($data['penalty_reason'] ?? '')) === '') {
-            return back()->withErrors(['penalty_reason' => __('pms.pol.err_reason')])->with('selected', $reservation->id);
+        // Ceza iptal anında sunucuda yeniden hesaplanır; istemciden gelen tutara güvenilmez. Yetkisiz kullanıcıda "folyoya yaz" kilitlidir:
+        // gelen tutar ve kutu yok sayılır, hesaplanan ceza yazılır. Yetkili kullanıcı tutarı değiştirir ya da kutuyu kaldırır (ikisinde de neden
+        // zorunlu). Ceza bölümü pencerede yüklenmediyse (penalty_shown yok) hesaplanan ceza yazılır.
+        $computed = $penalties->penalty($reservation);
+        $computedAmount = round((float) ($computed['amount'] ?? 0), 2);
+        $shown = $request->boolean('penalty_shown');
+        $override = $shown && Gate::allows('permission', 'reservations.cancel_penalty');
+        $reason = trim((string) ($data['penalty_reason'] ?? ''));
+        $amount = $computedAmount;
+        $post = $computedAmount > 0;
+        $skipped = false;
+        if ($override) {
+            if (($data['penalty_amount'] ?? '') !== '' && ($computedAmount <= 0 || $request->boolean('post_penalty'))) {
+                $amount = round((float) $data['penalty_amount'], 2);
+            }
+            $post = $computedAmount > 0 ? $request->boolean('post_penalty') : $amount > 0;
+            $skipped = $computedAmount > 0 && ! $post;
+            if (($skipped || ($post && $amount !== $computedAmount)) && $reason === '') {
+                return back()->withErrors(['penalty_reason' => __('pms.pol.err_reason')])->withInput()->with('selected', $reservation->id);
+            }
         }
         try {
-            $reservation = DB::transaction(function () use ($service, $penalties, $reservation, $data, $request, $post, $amount, $computed) {
+            $reservation = DB::transaction(function () use ($service, $penalties, $reservation, $data, $request, $post, $amount, $computed, $computedAmount, $reason, $skipped) {
                 $cancelled = $service->cancel($reservation, (int) $data['reason_code_id'], $request->user()->id);
                 if ($post) {
-                    $penalties->post($cancelled, 'cancellation', (float) $amount, $computed['amount'] ?? null, $request->user()->id, $data['penalty_reason'] ?? null);
-                } elseif (($computed['amount'] ?? 0) > 0) {   // kullanıcı "folyoya yaz"ı kaldırdı: hesaplanan ceza iz olarak kalır
-                    Audit::record('reservation', $cancelled->id, 'cancellation_penalty_not_posted', null, ['computed' => $computed['amount']], null, $cancelled->property_id);
+                    $penalties->post($cancelled, 'cancellation', $amount, $computed ? $computedAmount : null, $request->user()->id, $reason ?: null);
+                } elseif ($skipped) {   // yetkili kullanıcı "folyoya yaz"ı kaldırdı = cezayı sıfırladı: neden ve kullanıcı denetim kaydında
+                    Audit::record('reservation', $cancelled->id, 'cancellation_penalty_not_posted', ['computed' => $computedAmount],
+                        ['amount' => 0, 'user' => $request->user()->username], $reason, $cancelled->property_id);
                 }
 
                 return $cancelled;
