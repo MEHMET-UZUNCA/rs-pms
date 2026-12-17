@@ -22,6 +22,7 @@ class ReportCatalog
         'free_rooms' => ['group' => 'housekeeping', 'filters' => ['range', 'room_type', 'clean'], 'method' => 'freeRooms'],
         'room_status' => ['group' => 'housekeeping', 'filters' => ['room_type'], 'method' => 'roomStatus'],
         'out_of_order' => ['group' => 'housekeeping', 'filters' => ['date'], 'method' => 'outOfOrder'],
+        'discrepant_rooms' => ['group' => 'housekeeping', 'filters' => [], 'method' => 'discrepantRooms', 'landscape' => true],   // EKSIK-20
         'forecast' => ['group' => 'occupancy', 'filters' => ['range'], 'method' => 'forecast', 'landscape' => true],
         'manager' => ['group' => 'occupancy', 'filters' => ['date'], 'method' => 'manager'],
         'department_totals' => ['group' => 'finance', 'filters' => ['range'], 'method' => 'departmentTotals'],

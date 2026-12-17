@@ -6,7 +6,7 @@
         'dirty' => 'border-l-danger bg-danger/5', 'pickup' => 'border-l-amber-500 bg-amber-50',
         'inspected' => 'border-l-brand-600 bg-brand-50', default => 'border-l-ok bg-ok/5',
     };
-    $tabs = ['istek' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'kirli' => __('pms.hkm.tabs.dirty'), 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'hepsi' => __('pms.hkm.tabs.all')];
+    $tabs = ['istek' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'kirli' => __('pms.hkm.tabs.dirty'), 'mur' => 'MUR ('.$counts['make_up_room'].')', 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'hepsi' => __('pms.hkm.tabs.all')];
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
@@ -62,6 +62,7 @@
                     @if ($r->departing)<span class="rounded bg-danger text-white px-2">{{ __('pms.hkm.due_out') }}</span>@endif
                     @if ($r->arrival)<span class="rounded bg-brand-600 text-white px-2">{{ __('pms.hkm.arrival') }}</span>@endif
                     @if ($r->outage)<span class="rounded bg-ink text-white px-2">{{ strtoupper($r->outage->type) }}</span>@endif
+                    @if ($r->service_flag)<span class="sf sf-{{ $r->service_flag }} !text-[12px] !px-2" data-service-flag="{{ $r->service_flag }}">{{ strtoupper($r->service_flag) }}</span>@endif
                     @if (isset($requests[$r->id]))<span class="rounded bg-amber-500 text-white px-2" data-room-request>{{ __('pms.hkm.request_badge', ['count' => $requests[$r->id]->count()]) }}</span>@endif
                 </span>
             </summary>
@@ -81,7 +82,7 @@
                         @foreach ($codes as $c)
                             <button name="code" value="{{ $c->code }}" @class(['btn h-11 justify-center text-[15px]', 'btn-primary' => in_array($c->code, ['CL', 'INS'], true)])>{{ $c->name }}</button>
                         @endforeach
-                        @if ($r->hk_flag)<button name="code" value="CLEAR" class="btn h-11 justify-center">{{ __('pms.hkscreen.clear_flag') }}</button>@endif
+                        @if ($r->hk_flag || $r->service_flag)<button name="code" value="CLEAR" class="btn h-11 justify-center">{{ __('pms.hkscreen.clear_flag') }}</button>@endif
                     </form>
                 @endif
                 @if ($canReport)

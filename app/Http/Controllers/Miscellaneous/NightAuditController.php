@@ -38,6 +38,8 @@ class NightAuditController extends Controller
             'steps' => $current ? DB::table('pms_night_audit_steps')->where('run_id', $current->id)->orderBy('sequence')->get()->keyBy('code') : collect(),
             'current' => $current,
             'last' => $last,
+            // HATA-79: son tamamlanan kapanışın adımları ve uyarıları (atlanan hizmet ücretleri) iş günü ilerledikten sonra da görünür
+            'lastSteps' => $last ? DB::table('pms_night_audit_steps')->where('run_id', $last->id)->orderBy('sequence')->get() : collect(),
             'stats' => $last ? DB::table('pms_daily_statistics')->where('property_id', $property->id)->where('business_date', $last->business_date)->where('dimension', 'total')->first() : null,
             'revenue' => $last ? DB::table('pms_daily_revenue as r')->join('pms_transaction_codes as t', 't.id', '=', 'r.transaction_code_id')
                 ->where('r.property_id', $property->id)->where('r.business_date', $last->business_date)
@@ -62,14 +64,33 @@ class NightAuditController extends Controller
         }
 
         try {
-            $this->audit->run($property->id, $request->user()->id, $acknowledged, $expected);
+            $runId = $this->audit->run($property->id, $request->user()->id, $acknowledged, $expected);
         } catch (NightAuditException $e) {
             return back()->with('error', __('pms.audit.held').' '.$e->getMessage());
         }
+        // HATA-79: yazılamayıp atlanan hizmet ücretleri tamamlanma iletisinde (sayı) ve ekranda (liste)
+        $skipped = self::skipped(DB::table('pms_night_audit_steps')->where('run_id', $runId)->get());
+        $message = __('pms.audit.completed', ['closed' => $closing, 'next' => $property->fresh()->current_business_date->format('d.m.Y')])
+            .($skipped ? ' '.__('pms.audit.completed_skipped', ['count' => count($skipped)]) : '');
 
-        return redirect()->route('night-audit.index')->with('status', __('pms.audit.completed', [
-            'closed' => $closing, 'next' => $property->fresh()->current_business_date->format('d.m.Y'),
-        ]));
+        return redirect()->route('night-audit.index')->with('status', $message)->with('audit_skipped', $skipped);
+    }
+
+    /**
+     * Adım sonuçlarındaki atlanan hizmet ücretleri (room_charges → services_skipped).
+     *
+     * @param  iterable<object>  $steps
+     * @return list<string>
+     */
+    public static function skipped(iterable $steps): array
+    {
+        $lines = [];
+        foreach ($steps as $s) {
+            $result = $s->result ? (array) json_decode((string) $s->result, true) : [];
+            array_push($lines, ...array_map('strval', (array) ($result['services_skipped'] ?? [])));
+        }
+
+        return $lines;
     }
 
     /** Fidelio "Answers for Automatic Night Audit": değiştirilebilen kontrollerin Stop / Continue cevabı. */

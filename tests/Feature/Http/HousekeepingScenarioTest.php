@@ -79,7 +79,7 @@ class HousekeepingScenarioTest extends DomainTestCase
         $this->assertSame($rooms, $avail($from->addDays(2)), 'bitiş günü OOO değil');
     }
 
-    /** Arıza tipi tek biçimde (ooo) yazılır; müsaitlik SQLite'ta da sayar; eski büyük harfli kayıtlar göçle düzelir (HATA-17). SORU-7 testi kullanıcı kararını bekliyor. */
+    /** Arıza tipi tek biçimde (ooo) yazılır; müsaitlik SQLite'ta da sayar; eski büyük harfli kayıtlar göçle düzelir (HATA-17). */
     public function test_outage_type_is_lowercase_and_counted_in_availability(): void
     {
         $room = $this->freeRoom();
@@ -91,5 +91,24 @@ class HousekeepingScenarioTest extends DomainTestCase
         DB::table('pms_room_outages')->where('id', $id)->update(['type' => 'OOS']);
         (require base_path('database/migrations/2026_12_15_120000_normalize_outage_types.php'))->up();
         $this->assertSame('oos', DB::table('pms_room_outages')->where('id', $id)->value('type'));
+    }
+
+    /**
+     * SORU-7 (kullanıcı kararı): gece kapanışı dolu odaları Dirty yapmaz, MUR / DND'ye de dokunmaz; oda yalnız check-out'ta Dirty olur.
+     * Suite8'deki parametre ("Room Status after N/A if occupied", Ayarlar → Rezervasyon seçenekleri) varsayılan No Action.
+     */
+    public function test_night_audit_leaves_occupied_room_status_alone(): void
+    {
+        $occupied = DB::table('pms_rooms')->where('property_id', $this->property)->where('fo_status', 'occupied')->orderBy('number')->get(['id', 'number']);
+        $this->assertGreaterThan(0, $occupied->count());
+        DB::table('pms_rooms')->whereIn('id', $occupied->pluck('id'))->update(['hk_status' => 'inspected']);
+        app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->set($this->property, (int) $occupied->first()->id, 'mur', true, ['user_id' => $this->user->id]);
+        $this->assertNull(\App\Domain\Reservations\Support\ReservationOptions::roomStatus($this->property, 'status_after_audit_occupied'));
+
+        $this->audit();
+
+        $this->assertSame(['inspected'], DB::table('pms_rooms')->whereIn('id', $occupied->pluck('id'))->pluck('hk_status')->unique()->values()->all());
+        $this->assertSame('mur', DB::table('pms_rooms')->where('id', $occupied->first()->id)->value('service_flag'));
+        $this->assertFalse(DB::table('pms_room_status_logs')->whereIn('room_id', $occupied->pluck('id'))->where('field', 'hk_status')->exists());
     }
 }

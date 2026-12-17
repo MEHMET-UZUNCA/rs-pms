@@ -371,6 +371,7 @@ class ReservationService
                 $stays = Reservation::query()->where('room_id', $previous)->where('status', 'in_house')->where('id', '<>', $reservation->id)->orderBy('id')->pluck('id');
                 if ($stays->isEmpty()) {
                     $old?->update(['fo_status' => 'vacant', 'hk_status' => 'dirty', 'hk_status_changed_at' => now(), 'current_reservation_id' => null]);   // oda değişimi: eski oda Dirty
+                    app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->clear($reservation->property_id, (int) $previous, 'room_move', $userId);   // MUR / DND kalkar
                 } elseif ($old) {
                     $old->update(['fo_status' => 'occupied', 'current_reservation_id' => $stays->contains((int) $old->current_reservation_id) ? $old->current_reservation_id : $stays->first()]);
                 }
@@ -470,6 +471,7 @@ class ReservationService
                     $status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_out');
                     Room::query()->whereKey($reservation->room_id)->update(['fo_status' => 'vacant', 'current_reservation_id' => null]
                         + ($status ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
+                    app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->clear($reservation->property_id, (int) $reservation->room_id, 'check_out', $userId);   // MUR / DND kalkar
                 }
             }
             $this->log($reservation, 'in_house', 'checked_out', $userId);

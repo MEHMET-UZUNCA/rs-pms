@@ -57,6 +57,11 @@
                             @foreach (['total', 'occupied', 'vacant'] as $c)<td class="px-0.5 pt-3"><div class="{{ $cell }}">{{ $hk[$key][$c] }}</div></td>@endforeach
                             <td class="pl-1 pt-3">@if ($hkLink('ooo'))<a href="{{ $hkLink('ooo') }}" class="text-brand-600" title="{{ __('pms.hs.drill') }}">⬇</a>@endif</td></tr>
                     @endforeach
+                    @foreach (['make_up_room' => 'mur', 'do_not_disturb' => 'dnd'] as $key => $f)
+                        <tr data-row="{{ $key }}"><td class="pr-4 py-0.5"><span class="sf sf-{{ $f }}">{{ strtoupper($f) }}</span> {{ __('pms.hk2.flags.'.$f) }}</td>
+                            @foreach (['total', 'occupied', 'vacant'] as $c)<td class="px-0.5"><div class="{{ $cell }}">{{ $hk[$key][$c] }}</div></td>@endforeach
+                            <td class="pl-1">@if ($hkLink($f))<a href="{{ $hkLink($f) }}" class="text-brand-600" title="{{ __('pms.hs.drill') }}">⬇</a>@endif</td></tr>
+                    @endforeach
                     <tr data-row="queue"><td class="pr-4 py-0.5">{{ __('pms.hs.rooms_in_queue') }}</td><td></td><td></td><td class="px-0.5"><div class="{{ $cell }}">{{ $hk['queue'] }}</div></td><td></td></tr>
                 </tbody></table>
             </section>

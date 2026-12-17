@@ -6,6 +6,7 @@
     $q = fn (array $over) => route('housekeeping.index', array_filter(array_merge(['f' => $filter, 'kat' => $floor ?: null, 'blok' => $block ?: null], $over)));
     $canStatus = Gate::allows('permission', 'housekeeping.status');
     $canOutage = Gate::allows('permission', 'housekeeping.outage');
+    $canFlags = Gate::allows('permission', 'housekeeping.service_flags');
 @endphp
 @section('content')
 <div class="win flex-1">
@@ -14,9 +15,9 @@
     <nav class="flex flex-wrap gap-1.5 px-3 py-2 border-b border-line" aria-label="Filters">
         <a href="{{ $q(['f' => null]) }}" @class(['inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-[13px]', 'bg-brand-600 border-brand-600 text-white' => ! $filter, 'bg-white border-line hover:bg-brand-50' => $filter])>{{ __('pms.common.all') }}</a>
         @foreach (\App\Http\Controllers\Housekeeping\HousekeepingController::FILTERS as $key => $countKey)
-            <a href="{{ $q(['f' => $key]) }}" data-hotkey="alt+{{ $loop->iteration }}" @class(['inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-[13px] whitespace-nowrap',
+            <a href="{{ $q(['f' => $key]) }}" data-hotkey="alt+{{ $loop->iteration % 10 }}" @class(['inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-[13px] whitespace-nowrap',
                 'bg-brand-600 border-brand-600 text-white' => $filter === $key, 'bg-white border-line hover:bg-brand-50' => $filter !== $key])>
-                {{ __('pms.hkscreen.filters.'.$key) }} <b data-count="{{ $countKey }}">{{ $counts[$countKey] }}</b> <span class="text-[11px] opacity-70">Alt+{{ $loop->iteration }}</span>
+                @if (in_array($key, ['mur', 'dnd'], true))<span class="sf sf-{{ $key }}">{{ strtoupper($key) }}</span> {{ __('pms.hk2.filters.'.$key) }}@else{{ __('pms.hkscreen.filters.'.$key) }}@endif <b data-count="{{ $countKey }}">{{ $counts[$countKey] }}</b> <span class="text-[11px] opacity-70">Alt+{{ $loop->iteration % 10 }}</span>
             </a>
         @endforeach
         <form method="GET" class="ml-auto flex gap-2">
@@ -44,7 +45,8 @@
                             <td class="font-semibold">{{ $r->number }}</td><td>{{ $r->type }}</td><td>{{ $r->block }}{{ $r->floor }}</td>
                             <td>{{ __('pms.hk.fo_status.'.$r->fo_status) }}</td>
                             <td><span class="px-1.5 rounded text-[12px] {{ $hkClass[$r->hk_status] ?? '' }}" data-hk="{{ $r->hk_status }}">{{ $codeOf[$r->hk_status]->code ?? '' }} · {{ __('pms.hk.hk_status.'.$r->hk_status) }}</span></td>
-                            <td>@if ($r->hk_flag)<span class="px-1.5 rounded text-[12px] bg-slate-200">{{ $r->hk_flag }} · {{ $codes->firstWhere('code', $r->hk_flag)?->name }}</span>@endif</td>
+                            <td>@if ($r->service_flag)<span class="sf sf-{{ $r->service_flag }}" data-service-flag="{{ $r->service_flag }}" title="{{ __('pms.hk2.flags.'.$r->service_flag) }} · {{ \Illuminate\Support\Carbon::parse($r->service_flag_at)->format('d.m H:i') }} · {{ $r->service_flag_user ?? $r->service_flag_source_name ?? __('pms.hk2.sources.'.$r->service_flag_source) }}">{{ strtoupper($r->service_flag) }}</span> @endif
+                                @if ($r->hk_flag)<span class="px-1.5 rounded text-[12px] bg-slate-200">{{ $r->hk_flag }} · {{ $codes->firstWhere('code', $r->hk_flag)?->name }}</span>@endif</td>
                             <td>
                                 @if ($r->outage)
                                     <span class="text-danger font-semibold">{{ strtoupper($r->outage->type) }}</span>
@@ -84,6 +86,13 @@
                     <button name="code" value="CLEAR" formaction="{{ route('housekeeping.status') }}" class="btn !px-2">{{ __('pms.hkscreen.clear_flag') }}</button>
                 </div>
             @endif
+            @if ($canFlags)
+                {{-- Oda servis işareti (Suite8 MUR / DND): kat durumundan bağımsız; Clean / Inspected ve check-out MUR'u kaldırır --}}
+                <div class="text-[12px] text-muted mt-2">{{ __('pms.hk2.service_title') }}</div>
+                <button name="service_flag" value="mur" formaction="{{ route('housekeeping.service-flags') }}" class="btn btn-side" data-hotkey="alt+m"><span class="sf sf-mur">MUR</span> {{ __('pms.hk2.flags.mur') }} <span class="kbd ml-auto">Alt+M</span></button>
+                <button name="service_flag" value="dnd" formaction="{{ route('housekeeping.service-flags') }}" class="btn btn-side" data-hotkey="alt+d"><span class="sf sf-dnd">DND</span> {{ __('pms.hk2.flags.dnd') }} <span class="kbd ml-auto">Alt+D</span></button>
+                <button name="service_flag" value="off" formaction="{{ route('housekeeping.service-flags') }}" class="btn btn-side" data-hotkey="alt+k">{{ __('pms.hk2.flag_off') }} <span class="kbd ml-auto">Alt+K</span></button>
+            @endif
             @if ($canOutage)
                 <fieldset class="border border-line rounded p-2 mt-2 flex flex-col gap-1.5">
                     <legend class="px-1 text-[12px] text-muted">OOO / OOS</legend>
@@ -97,7 +106,8 @@
                     <button formaction="{{ route('housekeeping.outage') }}" class="btn btn-primary justify-center">{{ __('pms.hkscreen.save_outage') }}</button>
                 </fieldset>
             @endif
-            <a href="{{ route('housekeeping.mobile') }}" class="btn btn-side mt-auto">{{ __('pms.menu.hk_mobile') }}</a>
+            <a href="{{ route('rooms.discrepancies') }}" class="btn btn-side mt-auto">{{ __('pms.menu.discrepant_rooms') }}</a>
+            <a href="{{ route('housekeeping.mobile') }}" class="btn btn-side">{{ __('pms.menu.hk_mobile') }}</a>
             <a href="{{ route('home') }}" class="btn btn-side" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>
         </aside>
     </form>
@@ -109,6 +119,8 @@
             ['avl_ton', $he['available_tonight']], ['inh_ton', $he['in_house_tonight']['rooms']]] as [$key, $value])
             <span class="px-2 py-0.5 rounded border border-line bg-surface">{{ __('pms.hkscreen.bar.'.$key) }}: <b class="tabular-nums" data-bar="{{ $key }}">{{ $value }}</b></span>
         @endforeach
+        <span class="px-2 py-0.5 rounded border border-line bg-surface"><span class="sf sf-mur">MUR</span> <b class="tabular-nums" data-bar="mur">{{ $house['housekeeping']['make_up_room']['total'] }}</b></span>
+        <span class="px-2 py-0.5 rounded border border-line bg-surface"><span class="sf sf-dnd">DND</span> <b class="tabular-nums" data-bar="dnd">{{ $house['housekeeping']['do_not_disturb']['total'] }}</b></span>
         <a href="{{ route('front-office.house-status') }}" class="px-2 py-0.5 text-brand-600 hover:underline">{{ __('pms.hs.title') }} <span class="kbd">Ctrl+H</span></a>
     </div>
 </div>

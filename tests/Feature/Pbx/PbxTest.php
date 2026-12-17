@@ -171,9 +171,10 @@ class PbxTest extends DomainTestCase
         $pbx->handle($this->interface, new FiasRecord('RE', ['RN' => '1102', 'RS' => '6']));
         $this->assertSame('inspected', $room()->hk_status);
         $pbx->handle($this->interface, new FiasRecord('RE', ['RN' => '1102', 'DN' => '1']));
-        $this->assertSame('DND', $room()->hk_flag);
+        $this->assertSame(['dnd', 'interface', null], [$room()->service_flag, $room()->service_flag_source, $room()->hk_flag]);   // Parti 7: oda servis işareti
         $pbx->handle($this->interface, new FiasRecord('RE', ['RN' => '1102', 'DN' => '0']));
-        $this->assertNull($room()->hk_flag);
+        $this->assertNull($room()->service_flag);
+        $this->assertSame(['on', 'off'], DB::table('pms_room_service_flag_logs')->where('room_id', $room()->id)->orderBy('id')->pluck('state')->all());
     }
 
     public function test_minibar_from_room_phone_posts_to_minibar_code(): void

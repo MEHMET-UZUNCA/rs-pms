@@ -38,6 +38,16 @@ class ModuleDefaultsSeeder extends Seeder
         // Acenta komisyonu: kod tanımı muhasebe, komisyon işlemleri (hesap, onay, ödeme) muhasebe ve ön büro müdürü
         $this->permission('setup.commission', 'Komisyon kodları', 'setup', ['SUP', 'IT1', 'ACC']);
         $this->permission('cashiering.commission', 'Acenta komisyonları (hesap, onay, ödeme)', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
+        $this->roomsBatch7();
+    }
+
+    /** Parti 7 — odalar (Developer 2): oda servis işaretleri MUR / DND, Discrepant Rooms için kat durumu girişi. */
+    private function roomsBatch7(): void
+    {
+        // MUR / DND: kat hizmetleri ve ön büro (Suite8'de iki taraf da işaretler)
+        $this->permission('housekeeping.service_flags', 'Oda servis işaretleri (MUR / DND)', 'housekeeping', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'AUD', 'HKS', 'HKT', 'HKA']);
+        // Kat hizmetinin gördüğü doluluk (dolu / boş, kişi) — uyuşmazlık listesinin girdisi
+        $this->permission('housekeeping.hk_occupancy', 'Kat durumu girişi (uyuşmazlıklar)', 'housekeeping', ['SUP', 'IT1', 'FOM', 'HKS', 'HKT', 'HKA']);
     }
 
     /** Paket B yetkileri. */

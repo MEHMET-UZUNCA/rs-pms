@@ -98,6 +98,29 @@
         </section>
       </div>
 
+        @php $flashSkipped = (array) session('audit_skipped', []); $lastSkipped = \App\Http\Controllers\Miscellaneous\NightAuditController::skipped($lastSteps); @endphp
+        @if ($flashSkipped)
+            {{-- HATA-79: kapanış bitti ama bazı hizmet ücretleri yazılamadı --}}
+            <section class="win !min-h-fit p-3 shrink-0 border-amber-300 bg-amber-50" role="alert" data-audit-skipped>
+                <b class="text-amber-800">{{ __('pms.audit.services_skipped', ['count' => count($flashSkipped)]) }}</b>
+                <ul class="list-disc ml-5 text-[13px] mt-1">@foreach ($flashSkipped as $line)<li>{{ $line }}</li>@endforeach</ul>
+            </section>
+        @endif
+        @if ($last && ! ($current && $current->id === $last->id) && $lastSteps->isNotEmpty())
+            {{-- HATA-79: son tamamlanan kapanışın adımları ve uyarıları (iş günü ilerledikten sonra da) --}}
+            <section class="win !min-h-fit p-3 shrink-0" data-last-run="{{ $last->id }}">
+                <b>{{ __('pms.audit.last_run_steps', ['date' => \Illuminate\Support\Carbon::parse($last->business_date)->format('d.m.Y')]) }}</b>
+                <ol class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-[13px]">
+                    @foreach ($lastSteps as $s)
+                        <li data-last-step="{{ $s->code }}" data-status="{{ $s->status }}">{{ $stepIcon[$s->status] ?? '○' }} {{ \Illuminate\Support\Facades\Lang::has('pms.audit.step.'.$s->code) ? __('pms.audit.step.'.$s->code) : $s->code }}</li>
+                    @endforeach
+                </ol>
+                @if ($lastSkipped)
+                    <div class="text-[12px] text-amber-800 mt-2" data-last-skipped>{{ __('pms.audit.services_skipped', ['count' => count($lastSkipped)]) }}
+                        <ul class="list-disc ml-5">@foreach ($lastSkipped as $line)<li>{{ $line }}</li>@endforeach</ul></div>
+                @endif
+            </section>
+        @endif
         @if ($last && $stats)
             <section class="win !min-h-fit p-3 shrink-0">
                 <b>{{ __('pms.audit.last', ['date' => \Illuminate\Support\Carbon::parse($last->business_date)->format('d.m.Y')]) }}</b>

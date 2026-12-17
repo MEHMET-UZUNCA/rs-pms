@@ -27,6 +27,24 @@
     - Eşzamanlı hesap: çıkış ile dönem hesabı yarışırsa ikinci ekleme tekil indekse takılıp hata vermez; var olan satır okunup güncellenir. (M.U)
   - `reservations.amenity_deliver`: sonradan tanımlanacak F&B rolüne de verilmeli (docs/07). (M.U)
 
+- **Parti 7 — odalar (1):**
+  - **HATA-79:** gece kapanışında yazılamayıp atlanan hizmet ücretleri (room_charges → services_skipped) yalnız adım kaydında kalıyordu;
+    iş günü ilerleyince ekran göstermiyordu. Tamamlanma iletisi "N hizmet ücreti yazılamadı" der, liste ekranda; gece kapanışı ekranında son
+    tamamlanan kapanışın adımları ve uyarıları da görünür. Test eklendi. (M.U)
+  - **SORU-7:** gece kapanışı dolu odaları Dirty yapmaz (kullanıcı kararı). Suite8 parametresi "Room Status after N/A if occupied"
+    (Ayarlar → Rezervasyon seçenekleri) zaten vardı, varsayılan No Action; gece kapanışında başka hiçbir şey kat durumunu değiştirmiyor.
+    Oda yalnız check-out'ta ve oda değişiminde (eski oda) Dirty olur. Test eklendi. (M.U)
+  - **Oda servis işaretleri MUR / DND** (Suite8 Make Up Room / Do Not Disturb): kat durumundan bağımsız, odada en çok bir işaret (DND MUR'u
+    kapatır, MUR DND'yi). Kim / ne zaman / kaynak (user, api, interface, system) odada, geçmiş `pms_room_service_flag_logs`'ta, değişiklik
+    kaydında. Kat Hizmetleri `Alt+M` / `Alt+D` / `Alt+K`, süzgeç `Alt+9` / `Alt+0`, alt çubukta sayı; oda planı, telefon ekranı (MUR sekmesi)
+    ve House Status'ta rozet. Clean / Inspected MUR'u, check-out ve oda değişimi ikisini kaldırır. Fidelio kat işareti DND servis işaretine
+    taşındı; santralden (oda telefonu, FIAS RE DN) gelen DND de servis işaretine yazılır (kaynak interface). Yeni yetki `housekeeping.service_flags` (SUP, IT1, FOM, FOS, FOA, FOG, AUD, HKS, HKT, HKA). (M.U)
+  - **Oda otomasyonu API'si:** `POST /api/v1/rooms/{oda}/service-flags` (idempotent, kaynak api + istemci adı) ve
+    `GET /api/v1/rooms/service-flags`; KNX / Node-RED örneği docs/11 §11.6. API anahtarlarına kapsam (`pms:api-client --scope=web|rooms`):
+    web sitesi anahtarı oda işaretine, oda otomasyonu anahtarı rezervasyona erişemez; eski anahtarlar `web`. (M.U)
+  - **EKSIK-20 — Discrepant Rooms** (`/room-discrepancies`, Rooms Management menüsü): kat durumu girişi (dolu / boş, kişi; iş gününe bağlı),
+    skip / sleep / kişi sayısı listesi, kontrol notu (`pms_room_discrepancies`), rapor *Discrepant Rooms* (yazdır / CSV). Yeni yetki
+    `housekeeping.hk_occupancy` (SUP, IT1, FOM, HKS, HKT, HKA). (M.U)
 - **Paket B — düzeltmeler (2):**
   - **HATA-55:** güvence depozitosu kesintisi yalnız gelir yazıyordu, misafir iki kez ödüyordu. Artık aynı tutarda "depozitodan mahsup"
     alacağı (905, ayarlanabilir) da yazılır, folyo net 0; vardiya raporunda mahsup satırı; ters kayıt ikisini çevirip kesintiyi geri
