@@ -1044,7 +1044,7 @@ Kaya, Ayşe
         'companion' => 'Beraberindeki', 'guest_sig' => 'Misafir imzası', 'reception_sig' => 'Resepsiyon',
         'button' => 'Kayıt kartı',
         'templates_title' => 'Belge Şablonları', 'templates_subtitle' => 'Kayıt kartının altına basılan metin, dil başına.',
-        'no_templates' => 'Henüz şablon yok; yerleşik metin kullanılır.', 'type' => 'Belge', 'types' => ['registration_card' => 'Kayıt kartı'],
+        'no_templates' => 'Henüz şablon yok; yerleşik metin kullanılır.', 'type' => 'Belge', 'types' => ['registration_card' => 'Kayıt kartı', 'information_folio' => 'Bilgi faturası (proforma)'],
         'language' => 'Dil', 'default' => 'Varsayılan', 'body' => 'Metin',
         'fields_hint' => 'Düz metin; satır sonları korunur, HTML işlenmez. Alanlar:',
         'default_body' => "Yukarıdaki bilgilerin doğru olduğunu beyan ederim. Otel kurallarını kabul eder, ayrılışta hesabımı ödemeyi taahhüt ederim; firma ya da acenta ödemezse sorumluluk bana aittir.\nKasaya bırakılmayan değerli eşyadan otel sorumlu değildir. Çıkış saati 12:00'dir.\nKişisel verilerim konaklama ve yasal bildirim amacıyla işlenir.",
@@ -1155,5 +1155,14 @@ Kaya, Ayşe
         'err_mismatch' => 'Dosya uzantısı içerikle uyuşmuyor; içerik :kind.',
         'retention' => 'Kimlik eki saklama (gün)',
         'retention_hint' => 'KVKK: kimlik / pasaport ekleri rezervasyon kapandıktan (profilde son çıkıştan) bu kadar gün sonra diskten silinir. 0 = kapalı (varsayılan). Süreyi otel belirler.',
+    ],
+    'proforma' => [
+        'title' => 'Bilgi Faturası', 'button' => 'Proforma', 'not_fiscal' => 'Proforma — mali değeri yoktur', 'conf_no' => 'Rez. no',
+        'guest' => 'Misafir', 'room' => 'Oda', 'stay' => 'Konaklama', 'rate_code' => 'Fiyat kodu', 'address' => 'Adres',
+        'date' => 'Tarih', 'code' => 'Kod', 'description' => 'Açıklama', 'qty' => 'Adet', 'charges' => 'Borç', 'payments' => 'Alacak',
+        'deposit' => 'Alınan depozito', 'expected' => 'Beklenen (henüz yazılmamış)', 'posted_charges' => 'Yazılmış harcamalar',
+        'expected_charges' => 'Beklenen harcamalar', 'total_payments' => 'Ödemeler ve depozito', 'balance' => 'Tahmini bakiye',
+        'note' => 'Bu belge bilgi amaçlıdır, fatura yerine geçmez. Beklenen tutarlar bugünkü fiyatlarla hesaplanmıştır; ek harcamalar dahil değildir.',
+        'default_body' => '',
     ],
 ];

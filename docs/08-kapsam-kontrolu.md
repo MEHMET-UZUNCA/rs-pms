@@ -35,7 +35,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Allowances | ✅ | `pms_package_elements.is_allowance`, `kind = allowance` |
 | Adjustments, Split, Transfers | ✅ | Ters kayıt + `transfer_from_id`, `origin_*` |
 | Posting Daily Charges, Fixed Charges | ✅ | Gece kapanışı + `pms_fixed_charges` |
-| Proforma, Advance Invoice, Information Folio | ✅ | `pms_invoices.type = proforma`, `pms_document_templates` |
+| Proforma, Advance Invoice, Information Folio | ✅ | Rezervasyon kartı → **Proforma** (`/reservations/{id}/proforma`): yazılmış kayıtlar + beklenen geceler / sabit ücretler − ödemeler; mali belge değil, numara almaz; alt metin `pms_document_templates.type = information_folio` (SORU-19/9, docs/22) |
 | Billing History, Invoice Reprint | ✅ | `pms_invoices.print_count`, `pms_documents` |
 | Deposits | ✅ | `pms_deposit_requests`, `ledger = deposit` |
 | Close Cashier, Cashier Status | ✅ | `pms_cashier_shifts`, `pms_cashier_shift_totals` |

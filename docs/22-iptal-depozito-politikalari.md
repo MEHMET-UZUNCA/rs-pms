@@ -164,3 +164,21 @@ Kod: `AttachmentService`, `AttachmentController`, komut `pms:purge-attachments`.
   - Profil eki: profilin açık rezervasyonu olmamalı ve son çıkıştan bu yana N gün geçmiş olmalı.
   - Satır kalır (`purged_at`), denetime `attachment_purged` yazılır.
   - `--dry-run` yalnız sayar, `--days=` süreyi tek sefer için değiştirir.
+
+## Bilgi faturası / proforma (SORU-19 / 9)
+
+Suite8 Information Invoice. Rezervasyon kartında **Proforma** düğmesi (`/reservations/{id}/proforma`, yetki `cashiering.billing`).
+Kod: `ProformaService`, `ProformaController`.
+
+- Mali belge değildir. Fatura serisinden numara almaz, `pms_invoices`'a yazılmaz. Başlıkta "Proforma — mali değeri yoktur" yazar.
+- İçerik:
+  - Yazılmış kayıtlar: rezervasyonun bütün pencerelerindeki misafir defteri kayıtları (çevrilmiş ve ters kayıtlar hariç).
+  - Alınan depozito: depozito defterinde kalan tutar (girişte misafir defterine aktarılmamış olan).
+  - Beklenen: henüz yazılmamış geceler (gecenin tutarı, fiyat kodunun oda kodu) ve gelecek gecelere düşen sabit ücretler
+    (iş günü ≤ tarih < çıkış, son yazılan tarihten sonra). Ücretsiz ve house use geceler yazılmaz. İptal / no-show / çıkış yapmış
+    rezervasyonda beklenen satır yoktur.
+  - Toplamlar: yazılmış harcamalar, beklenen harcamalar, ödemeler ve depozito, tahmini bakiye (temel para birimi).
+- Dil: `?lang=` ya da misafirin dili. Alt metin **Ayarlar → Belge Şablonları** altında "Bilgi faturası (proforma)" türünden gelir
+  (kayıt kartıyla aynı `{alan}` yer tutucuları). Şablon yoksa alt metin boştur.
+- Her basım `pms_documents`'a yazılır (type = information_folio, channel = print).
+- Genel ayar **Faturalama → Proforma fatura** (`proforma_invoice`, varsayılan açık) kapalıysa düğme görünmez ve sayfa 404 döner.

@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **SORU-19/9 bilgi faturası / proforma (Geliştirici 1):** rezervasyon kartında **Proforma** düğmesi (Suite8 Information Invoice).
+  - Yazılmış kayıtlar, alınan depozito, henüz yazılmamış geceler ve gelecek sabit ücretler gösterilir; sonunda tahmini bakiye çıkar.
+  - Mali belge değildir, fatura numarası almaz.
+  - Alt metin Belge Şablonları'nda "Bilgi faturası" türünden gelir. Basım pms_documents'a yazılır.
+  - "Proforma fatura" genel ayarı kapalıysa düğme görünmez (docs/22). (M.U)
 - **SORU-19/5 ekler / Linked Documents (Geliştirici 1):** rezervasyon kartı ve profilde **Ekler (N)** ekranı geldi.
   - Dosyalar yalnız storage/app/private altında, uuid adla durur. Yalnız denetleyiciden verilir: indirme `attachment`, PDF / resim önizlemesi
     `inline`, her yanıtta `nosniff`.

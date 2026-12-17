@@ -607,6 +607,8 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::put('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->whereNumber('id')->name('update');
         Route::delete('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
+    // SORU-19/9 bilgi faturası / proforma (mali belge değil)
+    Route::middleware('permission:cashiering.billing')->get('/reservations/{reservation}/proforma', [\App\Http\Controllers\Reservations\ProformaController::class, 'show'])->whereNumber('reservation')->name('reservations.proforma');
     // SORU-19/5 ekler (Suite8 Linked Documents): dosya yalnız bu yollardan verilir (storage/app/private)
     Route::middleware('permission:attachments.view')->group(function () {
         Route::get('/{type}/{id}/attachments', [\App\Http\Controllers\AttachmentController::class, 'index'])->whereIn('type', ['reservations', 'profiles'])->whereNumber('id')->name('attachments.index');

@@ -1044,7 +1044,7 @@ Müller, Anna
         'companion' => 'Accompanying', 'guest_sig' => 'Guest signature', 'reception_sig' => 'Reception',
         'button' => 'Reg. card',
         'templates_title' => 'Document Templates', 'templates_subtitle' => 'Text printed under the registration card, per language.',
-        'no_templates' => 'No templates yet; the built-in text is used.', 'type' => 'Document', 'types' => ['registration_card' => 'Registration card'],
+        'no_templates' => 'No templates yet; the built-in text is used.', 'type' => 'Document', 'types' => ['registration_card' => 'Registration card', 'information_folio' => 'Information invoice (proforma)'],
         'language' => 'Language', 'default' => 'Default', 'body' => 'Text',
         'fields_hint' => 'Plain text; line breaks are kept, HTML is not interpreted. Fields:',
         'default_body' => "I confirm that the details above are correct. I accept the hotel rules and agree to settle my account on departure; if a company or agent does not pay, I remain liable.\nThe hotel is not responsible for valuables not left in the safe. Check-out time is 12:00.\nMy personal data are processed for accommodation and legal registration purposes.",
@@ -1155,5 +1155,14 @@ Müller, Anna
         'err_mismatch' => 'The file extension does not match the content; the content is :kind.',
         'retention' => 'ID attachment retention (days)',
         'retention_hint' => 'KVKK: ID / passport attachments are deleted from disk this many days after the reservation closes (for a profile, after the last departure). 0 = off (default). The hotel decides the period.',
+    ],
+    'proforma' => [
+        'title' => 'Information Invoice', 'button' => 'Proforma', 'not_fiscal' => 'Proforma — not a fiscal document', 'conf_no' => 'Conf. no',
+        'guest' => 'Guest', 'room' => 'Room', 'stay' => 'Stay', 'rate_code' => 'Rate code', 'address' => 'Address',
+        'date' => 'Date', 'code' => 'Code', 'description' => 'Description', 'qty' => 'Qty', 'charges' => 'Charges', 'payments' => 'Payments',
+        'deposit' => 'Deposit received', 'expected' => 'Expected (not yet posted)', 'posted_charges' => 'Posted charges',
+        'expected_charges' => 'Expected charges', 'total_payments' => 'Payments and deposit', 'balance' => 'Estimated balance',
+        'note' => 'This document is for information only and is not an invoice. Expected amounts use today\'s rates; extra charges are not included.',
+        'default_body' => '',
     ],
 ];
