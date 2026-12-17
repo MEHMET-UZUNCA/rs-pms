@@ -28,12 +28,12 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Financial Accounts, FA Groups, Permanent Staff Accounts | ✅➕ | `pms_folios` (`passer_by` / `house_account` / `master`), `pms_folio_groups` |
 | Financial Account Numbers, Number Cycles | ✅ | `pms_number_sequences` |
 | Folio Styles, Text Templates | ➕ | `pms_document_templates` |
-| Petty Cash, Paid Outs | ✅ | `pms_postings.kind = paid_out` |
+| Petty Cash, Paid Outs | ✅ | Paid-out tipli kod (800); kasa kapanışında nakitten düşer (docs/19, docs/24 §3) |
 | Rebate Configuration, Rebate Accounts | ✅ | `pms_rebate_codes`, `pms_rebate_code_rules`, `pms_reservation_rebates`; Ayarlar → İndirim Kodları, kart → Fixed Charges → Rebates, `RebateService` (docs/20 §5) |
 | Tax Definition, Tax Details | ✅ | `pms_taxes`, `pms_transaction_code_taxes`, `pms_posting_taxes` |
 | Tax Exemption | ✅ | `pms_tax_exemptions`, `pms_tax_exemption_codes`; profil → rezervasyon, kasada uygulama (docs/20) |
 | Allowances | ✅ | `pms_package_elements.is_allowance`, `kind = allowance` |
-| Adjustments, Split, Transfers | ✅ | Ters kayıt + `transfer_from_id`, `origin_*` |
+| Adjustments, Split, Transfers | ✅ | Ters kayıt + pencereler arası aktarım (`transfer_from_id`, `origin_*`); split (tutar / yüzde / adet), başka oda / hesaba aktarım ve neden kodlu kısmi düzeltme (Adjust) var (docs/24 §2) |
 | Posting Daily Charges, Fixed Charges | ✅ | Gece kapanışı + `pms_fixed_charges` |
 | Proforma, Advance Invoice, Information Folio | ✅ | Rezervasyon kartı → **Proforma** (`/reservations/{id}/proforma`): yazılmış kayıtlar + beklenen geceler / sabit ücretler − ödemeler; mali belge değil, numara almaz; alt metin `pms_document_templates.type = information_folio` (SORU-19/9, docs/22) |
 | Advance Bill (kalan gecelerin şimdi yazılması, erken çıkışta geri alma / düzeltme) | ✅ | Kasa → **Ön fatura** (SORU-19/4, docs/20 §9) |
@@ -52,7 +52,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Tour Operator Invoice | ✅ | Cari fatura (`pms_ar_invoices`) acente bazında |
 | Voucher Management | ✅➕ | `pms_voucher_types`, `pms_vouchers`; tür tanımı, çek kesme / iptal / yazdırma, folyoda çek numarasıyla ödeme (docs/20) (🔗 RS ONE hediye çekleri) |
 | Article Posting | ✅➕ | `pms_articles` → `pms_postings`: santral MA kodu ve kat hizmetleri minibar girişi (`/housekeeping/minibar`, B4, docs/20 §7) |
-| Kur farkı | ✅ | `kind = exchange_difference`, kod 550 |
+| Kur farkı | ⚠️ | Tasarlandı (`kind = exchange_difference`, kod 550), kodda yok (docs/24 §4) |
 | Ticketing, Transponder, Yearly Tickets | ⏭ | Kayak/aquapark bilet sistemi — otelde yok |
 
 ## 8.2 Rezervasyon

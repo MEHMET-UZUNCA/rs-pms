@@ -127,6 +127,7 @@ class ReservationAndNightAuditTest extends DomainTestCase
         $this->assertSame(155 + 3, (int) $stats->rooms_available);   // Rocks Hotel'in 155 aktif odası + testin 3 odası
         $this->assertSame(0.63, (float) $stats->occupancy_pct);
         $this->assertNotNull(DB::table('pms_night_audit_runs')->where('business_date', '2026-12-01')->value('report_pack'));
+        $this->assertSame(['ar', 'deposit', 'guest'], DB::table('pms_ledger_balances')->where('business_date', '2026-12-01')->orderBy('ledger')->pluck('ledger')->all());   // defter bakiyeleri
 
         // 2. gece de kapanır (iş günü 02.12 → 03.12); aynı gece ikinci kez yazılmaz
         $this->travel(1)->days();

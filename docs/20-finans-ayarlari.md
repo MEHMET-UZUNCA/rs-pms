@@ -377,3 +377,46 @@ Varsayılan (Suite8; otel kararı gelene kadar). Kasa → misafir folyosu → **
 - Doğrudan erken check-out: ön faturalı gece varsa ve geri alınca folyo bakiyesi sıfır değilse çıkış durur, "önce kartta çıkış tarihini
   bugüne çekin, folyoyu kapatın (alacak varsa iade), sonra çıkış yapın" der (çıkış ödeme istemeden alacağı kapatamaz).
 - Çıkışın geri alınması (Reinstate Departed Guest) iptal edilen geceleri açar; o geceler gece kapanışıyla yazılır.
+
+## 10. Aktarım (Suite8 Transfer)
+
+Kasa ekranında **Transfer** (Alt+T, yetki `cashiering.post`): seçili satır ve işaret kutusuyla işaretlenen kayıtlar aynı anda aktarılır.
+Hedef: aynı rezervasyonun penceresi ya da "Aktarım hedefi" ile başka hesap:
+
+- **Oda no:** odadaki içerideki rezervasyonun 1. penceresi. Odada birden çok içerideki rezervasyon varsa onay no istenir.
+- **Onay no:** içerideki rezervasyonun 1. penceresi.
+- **FA no:** açık finansal hesap (PM / passer-by / grup ana hesabı); "no post" işaretli hesaba aktarılmaz.
+
+Finansal hesabın ekranından da aynı şekilde aktarılır (pencere seçimi yok). Kaynakta ters kayıt, hedefte ilk sahip bilgisiyle yeni kayıt
+yazılır; bağlı indirim harcamayla taşınır (§5). Hedef kredi limitini aşarsa aktarım yapılır, uyarı gösterilir. Her aktarım kaynağın
+denetim kaydına yazılır (`postings_transferred`: hedef folyo, kayıtlar, adet, tutar). Faturalanmış ya da çevrilmiş kayıt aktarılmaz.
+
+## 11. Bölme (Suite8 Split)
+
+Kasa ekranında **Böl** (Alt+B, yetki `cashiering.post`): seçili harcama ya da paid-out kaydı ikiye bölünür.
+
+- **Tutar:** ilk parçanın tutarı yazılır (virgüllü girilebilir); kalan ikinci parça olur.
+- **Yüzde:** ilk parça tutarın yüzdesi (0–100 arası, uçlar hariç).
+- **Adet:** adedi 1'den büyük kayıtta ilk parçanın adedi (tam sayı, adetten küçük); tutar adetle orantılıdır.
+
+Asıl kayıt `split` türünde ters kayıtla kapanır, aynı kod ve aynı pencereye iki parça yazılır. Vergi oranı korunur: ilk parçanın vergisi
+aslının vergi satırlarından oranla hesaplanır, ikinci parça kalanı alır; böylece tutar, net, vergi ve vergi satırları toplamı aslına
+kuruşu kuruşuna eşittir. Döviz tutarı, kaynak, açıklama, gece, satış noktası, segment, paket, ilk sahip bilgileri parçalara geçer. Bağlı
+indirim (§5) aynı oranla bölünür ve her parçası kendi harcama parçasına bağlanır. Faturalanmış, çevrilmiş ya da ters kayıt bölünmez.
+Bölünen parçalar Transfer (§10) ile başka pencereye / hesaba aktarılabilir. Denetim kaydı `posting_split` (tür, değer, parçalar, tutarlar).
+
+## 12. Kısmi düzeltme (Suite8 Adjust)
+
+Kasa ekranında **Kısmi düzelt** (Alt+J, ayrı yetki `cashiering.adjust`; varsayılan SUP, IT1, FOM, FOS, ACC, AUD): seçili harcama ya da
+paid-out kaydının bir kısmı düzeltilir. Düzeltme tutarı ve **düzeltme nedeni zorunludur**; not isteğe bağlı, nedende "not zorunlu"
+işaretliyse zorunlu.
+
+- Aynı kod ve aynı pencereye eksi kayıt (`kind adjustment`) yazılır, düzelttiği kayda `adjustment_of_id` ile bağlanır; asıl kayıt
+  çevrilmez. Vergi aslının vergi satırlarından oranla hesaplanır (oran korunur).
+- Düzeltmeler toplamı kaydın tutarını aşamaz; kayıt başka pencereye / hesaba aktarıldıysa sınır aktarım zinciri boyunca sayılır.
+- Kısmi düzeltmesi olan kayıt ters çevrilmez ve bölünmez: önce düzeltmeler çevrilir (düzeltme kaydı Düzeltme ile çevrilebilir).
+- Faturalı, çevrilmiş ya da ters kayıt düzeltilmez; bağlı indirim (§5) değişmez.
+- Ters kayıtta (Düzeltme, Alt+R) da neden seçilebilir (isteğe bağlı).
+- Neden kodları: Kod tabloları → Neden kodları, kategori **Düzeltme** (`correction`). Varsayılan (Suite8): PRICE fiyat hatası, POST
+  hatalı kayıt, COMP şikâyet telafisi, GOOD jest, OTHER diğer.
+- Denetim kaydı `posting_adjusted`. Rapor: Raporlar → Kasa / Finans → **Düzeltmeler** (docs/10 FI10), gece kapanışı paketinde.

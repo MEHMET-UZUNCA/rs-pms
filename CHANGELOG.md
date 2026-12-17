@@ -2,8 +2,50 @@
 
 ## Geliştirme
 
-- **Paid-out kasa kapanışında nakitten düşer (Geliştirici 1, uyum kontrolü):** paid-out kodu (800) kapanışta ayrı "sayılacak" satır
-  açmıyordu ama nakit satırını da azaltmıyordu; artık tutar nakit ödeme kodunun TL satırından düşer, vardiyanın harcama listesinde
+- **A/R: hesaplar arası aktarım, silme (write-off), dağıtımı geri alma, dağıtım tarihi (Geliştirici 1, docs/24 §6):** işaretli
+  faturaların açık tutarı başka cari hesaba aktarılır (kaynakta transfer_out, hedefte aynı vadeyle transfer_in); ayrı yetkiyle
+  (`cashiering.ar_write_off`) neden kodlu silme; dağıtım geri alınıp yeniden dağıtılır. Dağıtım / geri alma iş günü tutulur, geçmiş
+  tarihli yaşlandırma tam (eski dağıtımlar göçle). Trial Balance'ta silinen ayrı satır (docs/17 §6–9). (M.U)
+- **Depozito defteri ve Fatura listesi raporları — Suite8 Deposit Ledger / Invoice Journal (Geliştirici 1, docs/24 §11):** Raporlar →
+  Kasa / Finans: rezervasyon bazında alınan / aktarılan / bakiye depozito listesi (toplamı Trial Balance ile aynı) ve dönemde kesilen
+  faturalar ile iade faturaları; ikisi de gece kapanışı paketinde (docs/10 FI11, FI12). (M.U)
+- **Defter bakiyeleri bir kez migration ile yeniden hesaplanır (Geliştirici 1, müdür isteği):** `2026_12_21_190000_ledger_balances_backfill`
+  `pms:ledger-backfill --overwrite` çağırır (boş veritabanında hiçbir şey yapmaz, ilerleme log'a yazılır, geri alma yok); canlıda elle
+  çalıştırma adımı gerekmez. (M.U)
+- **Defter bakiyeleri: depozito ve cari (A/R) de, Trial Balance kayıtlı bakiyeyle, geçmiş günler için backfill (Geliştirici 1, docs/24 §12):**
+  gece kapanışı misafir, depozito ve cari defterinin gün bakiyesini (açılış, borç, alacak, kapanış) `pms_ledger_balances`'e yazar
+  (`LedgerBalanceService`). Trial Balance kapanmış günde açılış / kapanışı oradan alır, kayıtlarla tutmazsa fark satırı gösterir.
+  `php artisan pms:ledger-backfill` eksik günleri doldurur, `--overwrite` yeniden hesaplar (docs/10 FI9). (M.U)
+- **Fidelio fiyat aktarımı türetilmiş kodları bağlar (Geliştirici 1, docs/24 §7):** `pms:import-fidelio-rates` gece fiyatlarından
+  türetilmiş kod önerir (`--suggest-derived`: sabit yüzde / tutar farkı), elle (`--derive=27NRF:27BAR:-10%`) ya da önerilerle
+  (`--derive-suggested`) türetilen koda üst kod, yüzde / tutar ve yuvarlamayı yazar; türetilen kodun kendi tutarı yazılmaz, döngü ve
+  farklı para birimi reddedilir (docs/06 §6.5). (M.U)
+- **Kısmi düzeltme — Suite8 Adjust ve Düzeltmeler raporu (Geliştirici 1, docs/24 §2):** kasada seçili harcama / paid-out kaydının bir
+  kısmı aynı kod ve vergi oranıyla düzeltilir; neden kodu zorunlu (kod tablosu kategori Düzeltme, varsayılan kodlar açılır), ayrı yetki
+  `cashiering.adjust`, toplam aslını aşamaz, denetim kaydı `posting_adjusted`. Ters kayda da neden seçilebilir. Yeni rapor Düzeltmeler
+  (Adjustment Report), gece kapanışı paketinde (docs/20 §12, docs/10 FI10). (M.U)
+- **Kayıt bölme — Suite8 Split (Geliştirici 1, docs/24 §2):** kasada seçili harcama / paid-out kaydı tutar, yüzde ya da adetle ikiye
+  bölünür; aynı kod ve vergi oranı, tutar / net / vergi satırları toplamı aslına eşit, bağlı indirim de oranla bölünür. Faturalı kayıt
+  bölünmez; denetim kaydı `posting_split` (docs/20 §11). (M.U)
+- **Aktarım: başka oda / onay no / finansal hesap, FA'dan aktarım, çoklu seçim (Geliştirici 1, docs/24 §2):** kasada Transfer seçili satırla
+  birlikte işaretlenen kayıtları aynı rezervasyonun penceresine ya da oda no, onay no veya FA no ile başka hesaba aktarır; FA ekranından da
+  aktarılır. İndirim taşıma ve kredi limiti uyarısı korunur; denetim kaydı `postings_transferred` (docs/20 §10). (M.U)
+- **Tarama tanı metni MRZ satırlarını gösterir (Geliştirici 1, tester low):** "MRZ bulunamadı" / "kontrol hanesi tutmuyor" taramada
+  saklanan OCR alıntısı belgenin başlığı yerine `<` içeren satırları (MRZ adayları) öncelikli alır, yoksa ilk 3 satır; maskeleme aynı (docs/23). (M.U)
+- **Suite8 uyum kontrolü (finans/rezervasyon) — docs/24 (Geliştirici 1):** folyo / fatura, split / transfer, paid-out / iade, döviz,
+  kasa kapanışı, A/R yaşlandırma / ekstre, türetilmiş fiyat, grup ana hesabı, city ledger ve Suite8 standart rapor listesi karşılaştırıldı;
+  küçük eksikler ayrı commit'lerle düzeltildi, büyükler listelendi. docs/08'de kodda olmayan split ve kur farkı ✅ işaretleri düzeltildi. (M.U)
+- **Pazar segmenti / kaynak istatistiği raporu — Suite8 Statistics by Market / Source (Geliştirici 1, uyum kontrolü):** Raporlar →
+  Fiyat: segment ve kaynak koduna göre rezervasyon, oda gecesi, pay, kişi, gelir, ortalama fiyat (docs/10 RT10). (M.U)
+- **Defter dengesi raporu — Suite8 Trial Balance (Geliştirici 1, uyum kontrolü):** Raporlar → Kasa / Finans: günün misafir, depozito
+  ve cari defteri (açılış + hareketler = kapanış, kalemleriyle); iş gününde folyo bakiyeleriyle kontrol satırı. Gece kapanışı paketine
+  girer (docs/10 FI9). (M.U)
+- **Cari yaşlandırma geçmiş tarihe göre; eksi elle borç bakiyede (Geliştirici 1, uyum kontrolü):** Raporlar → Cari yaşlandırma'da iş
+  gününden önceki tarih o güne kadarki faturalar ve tahsilatlarla hesaplanır (önce bugünkü açık tutarları gösteriyordu). Eksi elle borç
+  (alacak düzeltmesi) "ödendi" yazıldığı için bakiye ve yaşlandırmaya girmiyor, ekstreye giriyordu; artık açık kalır, eski satırlar göçle
+  düzeltilir (docs/17). (M.U)
+- **Paid-out kasa kapanışında nakitten düşer (Geliştirici 1, uyum kontrolü):** paid-out kodu (800) kapanışta kendi eksi satırını
+  açıyor, nakit satırını azaltmıyordu; artık tutar nakit ödeme kodunun TL satırından düşer, vardiyanın harcama listesinde
   görünür (Suite8 Paid Outs, docs/19). (M.U)
 - **Türetilmiş fiyat kodu ayarı — Suite8 Derived Rates (Geliştirici 1, uyum kontrolü):** fiyat kodu ekranında ana fiyat kodu, türetme
   (yüzde / tutar), değer ve yuvarlama (yok / 1 / 5 / 10). Hesaplayıcı bunu zaten kullanıyordu ama ekrandan girilemiyordu. Döngü (kod kendinden

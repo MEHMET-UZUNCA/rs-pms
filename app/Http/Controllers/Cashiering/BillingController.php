@@ -23,6 +23,8 @@ use App\Domain\Reservations\Services\DepositService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Http\Controllers\Controller;
+use App\Support\AmountInput;
+use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -151,9 +153,10 @@ class BillingController extends Controller
     public function correct(Request $request, Posting $posting): RedirectResponse
     {
         $this->own($posting->property_id);
-        $note = $request->validate(['note' => ['nullable', 'string', 'max:200']])['note'] ?? null;
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:200'], 'reason_code_id' => ['nullable', 'integer',   // Suite8: düzeltme nedeni (isteğe bağlı)
+            Rule::exists('pms_reason_codes', 'id')->where('property_id', $posting->property_id)->where('category', 'correction')]]);
         try {
-            $this->postings->reverse($posting, null, $note, $request->user()->id);
+            $this->postings->reverse($posting, isset($data['reason_code_id']) ? (int) $data['reason_code_id'] : null, $data['note'] ?? null, $request->user()->id);
         } catch (PostingException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -161,23 +164,62 @@ class BillingController extends Controller
         return back()->with('status', __('pms.billing.reversed_ok'));
     }
 
+    /**
+     * Aktarım (Suite8 Transfer): seçili kayıt ve işaretlenen kayıtlar (posting_ids) aynı folyodan hedefe gider. Hedef: aynı rezervasyonun
+     * penceresi ya da başka oda (içerideki tek rezervasyon), onay no (içerideki rezervasyon) veya açık finansal hesap (FA no); FA'dan da
+     * aktarılır. Bağlı indirim harcamayla taşınır (PostingService::transfer); kredi limiti engellemez, artarsa uyarır. Denetim kaydı yazılır.
+     */
     public function transfer(Request $request, Posting $posting): RedirectResponse
     {
         $this->own($posting->property_id);
-        $window = (int) $request->validate(['window' => ['required', 'integer', 'min:1', 'max:8']])['window'];
-        $reservation = $posting->folio?->reservation;
-        if (! $reservation) {
-            return back()->with('error', __('pms.billing.transfer').': —');
-        }
+        $data = $request->validate([
+            'window' => ['nullable', 'integer', 'min:1', 'max:8'],
+            'target_type' => ['nullable', Rule::in(['room', 'confirmation', 'account'])], 'target' => ['nullable', 'string', 'max:30'],
+            'posting_ids' => ['nullable', 'array', 'max:500'], 'posting_ids.*' => ['integer'],
+        ]);
+        $source = $posting->folio;
         $limits = app(CreditLimitService::class);
         try {
-            $target = $this->folios->window($reservation, $window);
+            $target = trim((string) ($data['target'] ?? '')) !== ''
+                ? $this->transferTarget((int) $posting->property_id, (string) ($data['target_type'] ?? 'room'), trim((string) $data['target']))
+                : ($source->reservation && ! empty($data['window']) ? $this->folios->window($source->reservation, (int) $data['window'])
+                    : throw new PostingException(__('pms.billing.err_transfer_target')));
+            if ((int) $target->id === (int) $source->id) {
+                throw new PostingException(__('pms.err.same_folio'));
+            }
+            if ($target->no_post) {
+                throw new PostingException(__('pms.fa.err_no_post', ['number' => $target->folio_number]));
+            }
+            $ids = collect($data['posting_ids'] ?? [])->map(fn ($id) => (int) $id)->push((int) $posting->id)->unique()->sort()->values();
             $before = $limits->exceeds($target);
-            $this->postings->transfer($posting, $target, $request->user()->id);
+            [$count, $amount] = DB::transaction(function () use ($ids, $source, $target, $request) {
+                $rows = Posting::query()->whereIn('id', $ids)->where('folio_id', $source->id)->whereNull('reversal_of_id')->orderBy('id')->get();
+                if ($rows->count() !== $ids->count()) {
+                    throw new PostingException(__('pms.billing.err_transfer_rows'));
+                }
+                $count = 0;
+                $amount = 0.0;
+                foreach ($rows as $row) {
+                    if ($row->fresh()->reversed_by_id && $row->kind === 'discount') {
+                        continue;   // harcamasıyla birlikte zaten taşındı
+                    }
+                    $moved = $this->postings->transfer($row, $target, $request->user()->id);
+                    $count++;
+                    $amount += (float) $moved->amount;
+                }
+                Audit::record('folio', (int) $source->id, 'postings_transferred', null, ['to_folio_id' => (int) $target->id, 'to_folio' => $target->folio_number,
+                    'posting_ids' => $ids->all(), 'count' => $count, 'amount' => round($amount, 2)], null, (int) $source->property_id);
+
+                return [$count, $amount];
+            });
         } catch (PostingException $e) {
             return back()->with('error', $e->getMessage());
         }
-        $back = back()->with('status', __('pms.billing.transferred', ['n' => $window]));
+        $sameReservation = $target->reservation_id && (int) $target->reservation_id === (int) $source->reservation_id;
+        $label = $sameReservation ? __('pms.billing.window', ['n' => $target->window])
+            : trim($target->folio_number.' '.($target->name ?: $target->reservation?->profile?->display_name));
+        $back = back()->with('status', $sameReservation && $count === 1 ? __('pms.billing.transferred', ['n' => $target->window])
+            : __('pms.billing.transferred_many', ['count' => $count, 'target' => $label, 'amount' => self::money($amount)]));
         // Aktarım engellenmez; hedef hesap kredi limitini (yeniden / daha çok) aşıyorsa uyarı gösterilir
         $after = $limits->exceeds($target->fresh());
         if ($after && (! $before || $after['over'] > $before['over'] + 0.005)) {
@@ -186,6 +228,63 @@ class BillingController extends Controller
         }
 
         return $back;
+    }
+
+    /** Suite8 Split: kaydı tutar, yüzde ya da adetle ikiye böler (PostingService::split); denetim kaydı yazılır. */
+    public function split(Request $request, Posting $posting): RedirectResponse
+    {
+        $this->own($posting->property_id);
+        $request->merge(['split_value' => AmountInput::normalize(trim((string) $request->input('split_value')))]);
+        $data = $request->validate(['split_mode' => ['required', Rule::in(['amount', 'percent', 'quantity'])], 'split_value' => ['required', 'numeric', 'not_in:0']],
+            [], ['split_value' => __('pms.split.value')]);
+        try {
+            [$a, $b] = $this->postings->split($posting, $data['split_mode'], (float) $data['split_value'], $request->user()->id);
+        } catch (PostingException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        Audit::record('folio', (int) $posting->folio_id, 'posting_split', ['posting_id' => (int) $posting->id, 'amount' => (float) $posting->amount],
+            ['mode' => $data['split_mode'], 'value' => (float) $data['split_value'], 'parts' => [(int) $a->id, (int) $b->id], 'amounts' => [(float) $a->amount, (float) $b->amount]],
+            null, (int) $posting->property_id);
+
+        return back()->with('status', __('pms.split.done', ['a' => self::money($a->amount), 'b' => self::money($b->amount)]));
+    }
+
+    /** Suite8 Adjust: seçili kaydın bir kısmını neden koduyla düzeltir (yetki cashiering.adjust); denetim kaydı yazılır. */
+    public function adjust(Request $request, Posting $posting): RedirectResponse
+    {
+        $this->own($posting->property_id);
+        $request->merge(['adjust_amount' => AmountInput::normalize(trim((string) $request->input('adjust_amount')))]);
+        $data = $request->validate(['adjust_amount' => ['required', 'numeric', 'gt:0'], 'reason_code_id' => ['required', 'integer'],
+            'note' => ['nullable', 'string', 'max:200']], [], ['adjust_amount' => __('pms.adjust.amount'), 'reason_code_id' => __('pms.adjust.reason')]);
+        try {
+            $row = $this->postings->adjust($posting, (float) $data['adjust_amount'], (int) $data['reason_code_id'], $data['note'] ?? null, $request->user()->id);
+        } catch (PostingException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        Audit::record('folio', (int) $posting->folio_id, 'posting_adjusted', ['posting_id' => (int) $posting->id, 'amount' => (float) $posting->amount],
+            ['adjustment_id' => (int) $row->id, 'amount' => (float) $row->amount, 'reason_code_id' => (int) $data['reason_code_id'], 'note' => $data['note'] ?? null],
+            null, (int) $posting->property_id);
+
+        return back()->with('status', __('pms.adjust.done', ['amount' => self::money($row->amount)]));
+    }
+
+    /** Aktarım hedefi: oda no → odadaki içerideki tek rezervasyonun 1. penceresi; onay no → içerideki rezervasyon; FA no → açık finansal hesap. */
+    private function transferTarget(int $propertyId, string $type, string $value): Folio
+    {
+        $inHouse = fn () => Reservation::query()->where('property_id', $propertyId)->where('status', 'in_house');
+        if ($type === 'account') {
+            return Folio::query()->where('property_id', $propertyId)->whereNull('reservation_id')->where('folio_number', $value)->where('status', 'open')->first()
+                ?? throw new PostingException(__('pms.billing.err_target_not_found', ['target' => $value]));
+        }
+        $found = $type === 'confirmation'
+            ? $inHouse()->where('confirmation_number', $value)->get()
+            : $inHouse()->whereHas('room', fn ($q) => $q->where('number', $value))->get();
+        if ($found->count() > 1) {
+            throw new PostingException(__('pms.billing.err_room_shared', ['room' => $value]));
+        }
+
+        return $found->isEmpty() ? throw new PostingException(__('pms.billing.err_target_not_found', ['target' => $value]))
+            : $this->folios->window($found->first(), 1);
     }
 
     public function checkOut(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
@@ -326,7 +425,7 @@ class BillingController extends Controller
             ->when(! GlobalSettings::value(app(Property::class)->id, 'billing', 'show_zero_postings'), fn ($q) => $q->where('p.amount', '!=', 0))   // Fidelio "Show 0 postings"
             ->orderBy('p.id')
             ->get(['p.id', 'p.business_date', 'tc.code', 'tc.type', 'p.description', 'p.quantity', 'p.amount', 'p.net_amount', 'p.tax_amount',
-                'p.reference', 'p.reversed_by_id', 'p.reversal_of_id', 'p.source', 'u.username', 'p.created_at']) : collect();
+                'p.reference', 'p.kind', 'p.invoice_id', 'p.reversed_by_id', 'p.reversal_of_id', 'p.source', 'u.username', 'p.created_at']) : collect();
         $p = app(Property::class)->id;
 
         return view('cashiering.billing', [
@@ -334,6 +433,9 @@ class BillingController extends Controller
             'windowTypes' => DB::table('pms_window_types')->where('property_id', $p)->whereNotNull('window')->orderBy('id')->get(['window', 'name'])
                 ->unique('window')->pluck('name', 'window'),   // SORU-19 / 6
             'showReversed' => $showReversed,
+            'canAdjust' => Gate::allows('permission', 'cashiering.adjust'),
+            'adjustReasons' => Gate::allows('permission', 'cashiering.adjust') || Gate::allows('permission', 'cashiering.reverse') ? DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'correction')
+                ->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']) : collect(),   // Suite8 Adjust
             'paymentCodes' => TransactionCode::where('property_id', $p)->whereIn('type', ['payment', 'deposit'])->where('is_active', true)
                 ->where('disabled_in_payments', false)->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'currencies' => DB::table('pms_exchange_rates as e')->where('e.property_id', $p)->where('e.rate_type', 'day')->distinct()->orderBy('e.currency_code')->pluck('e.currency_code'),

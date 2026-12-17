@@ -20,6 +20,9 @@ use RuntimeException;
  *  - Genel ayarlar → A/R: hesap no zorunlu / otomatik, varsayılan hesap tipi, check-out'ta kredi limiti, kapanmış hareketleri gösterme süresi.
  *  - Stopaj (vergi kesintisi): müşteri faturanın bir kısmını keser, belgesini sonra gönderir. Tahsilatla birlikte stopaj tutarı ayrı bir
  *    tahsilat satırı (kod 906, kasasız) olarak aynı faturalara dağıtılır; belge takibi pms_tax_withholdings'te (bekliyor / alındı / iptal).
+ *  - Suite8 Write-off: açık tutar neden koduyla silinir (eksi satır kind write_off, ayrı yetki). Hesaplar arası aktarım: açık tutar
+ *    kaynakta eksi satırla (transfer_out) kapanır, hedefte aynı vadeyle açılır (transfer_in). Dağıtım geri alınabilir (un-allocation);
+ *    dağıtım / geri alma iş günü tutulur, geçmiş tarihli yaşlandırma bununla tam hesaplanır.
  */
 class ArService
 {
@@ -108,7 +111,8 @@ class ArService
 
         return DB::table('pms_ar_invoices')->insertGetId(['property_id' => $account->property_id, 'ar_account_id' => $account->id, 'business_date' => CarbonImmutable::parse($bd)->toDateString(),
             'document_date' => $date->toDateString(), 'due_date' => $date->addDays((int) $account->payment_terms_days)->toDateString(), 'amount' => round($amount, 2),
-            'open_amount' => round($amount, 2), 'currency_code' => $account->currency_code, 'status' => $amount < 0 ? 'paid' : 'open', 'reference' => $reference,
+            // eksi tutar (alacak düzeltmesi) açık kalır: bakiye ve yaşlandırma ekstreyle aynı sonucu verir (şehir hesabı eksi aktarımı gibi)
+            'open_amount' => round($amount, 2), 'currency_code' => $account->currency_code, 'status' => 'open', 'reference' => $reference,
             'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
     }
 
@@ -258,13 +262,15 @@ class ArService
         $payment = DB::table('pms_ar_payments')->lockForUpdate()->find($paymentId);
         $left = (float) $payment->unallocated_amount;
         $invoices = DB::table('pms_ar_invoices')->where('ar_account_id', $payment->ar_account_id)->whereIn('status', ['open', 'partially_paid'])->where('open_amount', '>', 0)
+            ->whereIn('kind', ['invoice', 'transfer_in'])
             ->when($invoiceIds, fn ($q) => $q->whereIn('id', $invoiceIds))->orderBy('due_date')->orderBy('id')->lockForUpdate()->get();
         foreach ($invoices as $inv) {
             if ($left < 0.005) {
                 break;
             }
             $part = round(min($left, (float) $inv->open_amount), 2);
-            DB::table('pms_ar_allocations')->insert(['ar_payment_id' => $paymentId, 'ar_invoice_id' => $inv->id, 'amount' => $part, 'allocated_by' => $userId, 'created_at' => now()]);
+            DB::table('pms_ar_allocations')->insert(['ar_payment_id' => $paymentId, 'ar_invoice_id' => $inv->id, 'amount' => $part, 'allocated_by' => $userId, 'created_at' => now(),
+                'allocated_on' => self::businessDate((int) $payment->property_id)]);
             $open = round((float) $inv->open_amount - $part, 2);
             DB::table('pms_ar_invoices')->where('id', $inv->id)->update(['open_amount' => $open, 'status' => $open < 0.005 ? 'paid' : 'partially_paid', 'updated_at' => now()]);
             $left = round($left - $part, 2);
@@ -300,7 +306,8 @@ class ArService
                 $open = round((float) $inv->open_amount + (float) $a->amount, 2);
                 DB::table('pms_ar_invoices')->where('id', $inv->id)->update(['open_amount' => $open,
                     'status' => $open + 0.005 >= (float) $inv->amount ? 'open' : 'partially_paid', 'updated_at' => now()]);
-                DB::table('pms_ar_allocations')->where('id', $a->id)->update(['reversed_at' => now(), 'reversed_by' => $userId]);
+                DB::table('pms_ar_allocations')->where('id', $a->id)->update(['reversed_at' => now(), 'reversed_by' => $userId,
+                    'reversed_on' => self::businessDate((int) $payment->property_id)]);
             }
             DB::table('pms_ar_payments')->where('id', $payment->id)->update(['unallocated_amount' => 0]);
             $bd = Property::query()->whereKey($payment->property_id)->value('current_business_date');
@@ -310,6 +317,107 @@ class ArService
                 'transaction_code_id' => $payment->transaction_code_id, 'amount' => -(float) $payment->amount, 'unallocated_amount' => 0,
                 'currency_code' => $payment->currency_code, 'reference' => 'İptal / Reversal #'.$payment->id, 'posted_by' => $userId, 'cashier_shift_id' => $shiftId,
                 'reversal_of_id' => $payment->id, 'created_at' => now()]);
+        });
+    }
+
+    private static function businessDate(int $propertyId): string
+    {
+        return CarbonImmutable::parse(Property::query()->whereKey($propertyId)->value('current_business_date'))->toDateString();
+    }
+
+    /** Dağıtımı geri alma (Suite8 un-allocation): fatura yeniden açılır, tutar tahsilatta dağıtılmamış kalır; başka faturaya dağıtılabilir. */
+    public function unallocate(int $allocationId, ?int $userId): void
+    {
+        DB::transaction(function () use ($allocationId, $userId) {
+            $a = DB::table('pms_ar_allocations')->lockForUpdate()->find($allocationId);
+            if (! $a || $a->reversed_at) {
+                throw new RuntimeException(__('pms.ar.err_unallocated'));
+            }
+            $payment = DB::table('pms_ar_payments')->lockForUpdate()->find($a->ar_payment_id);
+            if ($payment->reversal_of_id || DB::table('pms_ar_payments')->where('reversal_of_id', $payment->id)->exists()) {
+                throw new RuntimeException(__('pms.ar.err_reversed'));
+            }
+            $inv = DB::table('pms_ar_invoices')->lockForUpdate()->find($a->ar_invoice_id);
+            $open = round((float) $inv->open_amount + (float) $a->amount, 2);
+            DB::table('pms_ar_invoices')->where('id', $inv->id)->update(['open_amount' => $open,
+                'status' => $inv->status === 'disputed' ? 'disputed' : ($open + 0.005 >= (float) $inv->amount ? 'open' : 'partially_paid'), 'updated_at' => now()]);
+            DB::table('pms_ar_allocations')->where('id', $a->id)->update(['reversed_at' => now(), 'reversed_by' => $userId, 'reversed_on' => self::businessDate((int) $payment->property_id)]);
+            DB::table('pms_ar_payments')->where('id', $payment->id)->update(['unallocated_amount' => round((float) $payment->unallocated_amount + (float) $a->amount, 2)]);
+            Audit::record('ar_payment', (int) $payment->id, 'unallocated', ['invoice_id' => (int) $inv->id, 'amount' => (float) $a->amount], null, null, (int) $payment->property_id);
+        });
+    }
+
+    /**
+     * Suite8 Write-off: faturanın açık tutarı (ya da bir kısmı) neden koduyla silinir. Eksi satır (kind write_off) faturaya bağlanır,
+     * fatura açık tutarı düşer; tamamı silinince durumu "silindi". Neden kodu kategorisi ar_write_off; kodda not zorunluysa not da.
+     */
+    public function writeOff(object $invoice, ?float $amount, int $reasonCodeId, ?string $note, ?int $userId): int
+    {
+        return DB::transaction(function () use ($invoice, $amount, $reasonCodeId, $note, $userId) {
+            $inv = DB::table('pms_ar_invoices')->lockForUpdate()->find($invoice->id);
+            if (! in_array($inv->kind, ['invoice', 'transfer_in'], true) || ! in_array($inv->status, ['open', 'partially_paid', 'disputed'], true) || (float) $inv->open_amount < 0.005) {
+                throw new RuntimeException(__('pms.ar.err_not_open'));
+            }
+            $reason = DB::table('pms_reason_codes')->where('id', $reasonCodeId)->where('property_id', $inv->property_id)->where('category', 'ar_write_off')
+                ->where('is_active', true)->first(['id', 'requires_note']);
+            if (! $reason) {
+                throw new RuntimeException(__('pms.ar.err_write_off_reason'));
+            }
+            if ($reason->requires_note && trim((string) $note) === '') {
+                throw new RuntimeException(__('pms.ar.err_write_off_note'));
+            }
+            $amount = round($amount ?? (float) $inv->open_amount, 2);
+            if ($amount < 0.01 || $amount > (float) $inv->open_amount + 0.001) {
+                throw new RuntimeException(__('pms.ar.err_write_off_amount', ['max' => number_format((float) $inv->open_amount, 2, ',', '.')]));
+            }
+            $bd = self::businessDate((int) $inv->property_id);
+            $id = DB::table('pms_ar_invoices')->insertGetId(['property_id' => $inv->property_id, 'ar_account_id' => $inv->ar_account_id, 'business_date' => $bd,
+                'document_date' => $bd, 'due_date' => $bd, 'amount' => -$amount, 'open_amount' => 0, 'currency_code' => $inv->currency_code, 'status' => 'paid',
+                'kind' => 'write_off', 'adjusts_invoice_id' => $inv->id, 'reason_code_id' => $reasonCodeId, 'note' => $note ? mb_substr($note, 0, 200) : null,
+                'reference' => __('pms.ar.write_off'), 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+            $open = round((float) $inv->open_amount - $amount, 2);
+            DB::table('pms_ar_invoices')->where('id', $inv->id)->update(['open_amount' => $open, 'status' => $open < 0.005 ? 'written_off' : 'partially_paid', 'updated_at' => now()]);
+            Audit::record('ar_invoice', (int) $inv->id, 'written_off', ['open_amount' => (float) $inv->open_amount],
+                ['amount' => $amount, 'reason_code_id' => $reasonCodeId, 'note' => $note], null, (int) $inv->property_id);
+
+            return $id;
+        });
+    }
+
+    /**
+     * Hesaplar arası aktarım (Suite8 A/R Transfer): faturanın açık tutarı hedef hesaba geçer — kaynakta eksi satır (transfer_out) faturayı
+     * kapatır, hedefte aynı vade ve belgeyle yeni satır (transfer_in) açılır. Hedef etkin, aynı tesis ve para biriminde olmalı.
+     */
+    public function transferInvoice(object $invoice, object $target, ?int $userId): int
+    {
+        return DB::transaction(function () use ($invoice, $target, $userId) {
+            $inv = DB::table('pms_ar_invoices')->lockForUpdate()->find($invoice->id);
+            if (! in_array($inv->kind, ['invoice', 'transfer_in'], true) || ! in_array($inv->status, ['open', 'partially_paid', 'disputed'], true) || (float) $inv->open_amount < 0.005) {
+                throw new RuntimeException(__('pms.ar.err_not_open'));
+            }
+            if ((int) $target->id === (int) $inv->ar_account_id || (int) $target->property_id !== (int) $inv->property_id) {
+                throw new RuntimeException(__('pms.ar.err_transfer_same'));
+            }
+            if ($target->status !== 'active') {
+                throw new RuntimeException(__('pms.ar.err_status', ['number' => $target->account_number]));
+            }
+            if ($target->currency_code !== $inv->currency_code) {
+                throw new RuntimeException(__('pms.ar.err_transfer_currency', ['number' => $target->account_number]));
+            }
+            $source = DB::table('pms_ar_accounts')->find($inv->ar_account_id);
+            $bd = self::businessDate((int) $inv->property_id);
+            $open = (float) $inv->open_amount;
+            $base = ['property_id' => $inv->property_id, 'business_date' => $bd, 'document_date' => $bd, 'currency_code' => $inv->currency_code, 'invoice_id' => $inv->invoice_id,
+                'folio_id' => $inv->folio_id, 'adjusts_invoice_id' => $inv->id, 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()];
+            DB::table('pms_ar_invoices')->insert($base + ['ar_account_id' => $inv->ar_account_id, 'due_date' => $bd, 'amount' => -$open, 'open_amount' => 0, 'status' => 'paid',
+                'kind' => 'transfer_out', 'reference' => mb_substr(__('pms.ar.transfer_to', ['number' => $target->account_number]), 0, 100)]);
+            $id = DB::table('pms_ar_invoices')->insertGetId($base + ['ar_account_id' => $target->id, 'due_date' => $inv->due_date, 'amount' => $open, 'open_amount' => $open,
+                'status' => 'open', 'kind' => 'transfer_in', 'reference' => mb_substr(__('pms.ar.transfer_from', ['number' => $source->account_number]).($inv->reference ? ' · '.$inv->reference : ''), 0, 100)]);
+            DB::table('pms_ar_invoices')->where('id', $inv->id)->update(['open_amount' => 0, 'status' => 'transferred', 'updated_at' => now()]);
+            Audit::record('ar_invoice', (int) $inv->id, 'transferred', ['account' => $source->account_number, 'open_amount' => $open],
+                ['account' => $target->account_number, 'ar_invoice_id' => $id], null, (int) $inv->property_id);
+
+            return $id;
         });
     }
 
@@ -329,6 +437,10 @@ class ArService
      */
     public function aging(int $accountId, CarbonImmutable $asOf): array
     {
+        $bd = DB::table('pms_ar_accounts as a')->join('pms_properties as p', 'p.id', '=', 'a.property_id')->where('a.id', $accountId)->value('p.current_business_date');
+        if ($bd && $asOf->toDateString() < CarbonImmutable::parse($bd)->toDateString()) {
+            return $this->agingAsOf($accountId, $asOf);
+        }
         $buckets = array_fill_keys(array_keys(self::AGING), 0.0);
         foreach (DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->whereIn('status', ['open', 'partially_paid', 'disputed'])->get(['due_date', 'open_amount']) as $inv) {
             $late = (int) CarbonImmutable::parse($inv->due_date)->diffInDays($asOf, false);
@@ -346,6 +458,53 @@ class ArService
     }
 
     /**
+     * Geçmiş tarihli yaşlandırma (Suite8 A/R Aging "as of" tarih): o güne kadar yazılmış faturalar ve tahsilatlar; o güne kadar çevrilmiş
+     * tahsilat sayılmaz. Tarihler ekstredeki gibi belge / tahsilat tarihidir. Dağıtım ve geri alma iş günüyle sayılır (allocated_on /
+     * reversed_on); silme ve hesaplar arası aktarım ait olduğu faturanın açığını o günden itibaren düşürür.
+     *
+     * @return array<string, float>
+     */
+    private function agingAsOf(int $accountId, CarbonImmutable $asOf): array
+    {
+        $day = $asOf->toDateString();
+        $payments = DB::table('pms_ar_payments as p')->where('p.ar_account_id', $accountId)->whereNull('p.reversal_of_id')->where('p.payment_date', '<=', $day)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pms_ar_payments as r')->whereColumn('r.reversal_of_id', 'p.id')->where('r.payment_date', '<=', $day))
+            ->get(['p.id', 'p.amount']);
+        // Dağıtım o gün geçerliyse: dağıtım günü ≤ tarih ve geri alınmamış ya da tarihten sonra geri alınmış (gün bilinmeyen eski kayıt sayılır)
+        $allocations = DB::table('pms_ar_allocations')->whereIn('ar_payment_id', $payments->pluck('id'))
+            ->where(fn ($q) => $q->whereNull('allocated_on')->orWhere('allocated_on', '<=', $day))
+            ->where(fn ($q) => $q->whereNull('reversed_at')->orWhere('reversed_on', '>', $day)->orWhere(fn ($w) => $w->whereNull('reversed_on')))
+            ->get(['ar_payment_id', 'ar_invoice_id', 'amount']);
+        $paid = $allocations->groupBy('ar_invoice_id')->map(fn ($g) => (float) $g->sum('amount'));
+        // Silme ve dışarı aktarım: kendi kovası yok, ait olduğu faturanın açığını düşürür
+        foreach (DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->whereIn('kind', ['write_off', 'transfer_out'])->where('document_date', '<=', $day)
+            ->get(['adjusts_invoice_id', 'amount']) as $adj) {
+            $paid[$adj->adjusts_invoice_id] = ($paid[$adj->adjusts_invoice_id] ?? 0.0) - (float) $adj->amount;
+        }
+        $used = $allocations->groupBy('ar_payment_id')->map(fn ($g) => (float) $g->sum('amount'));
+
+        $buckets = array_fill_keys(array_keys(self::AGING), 0.0);
+        foreach (DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->where('document_date', '<=', $day)->whereIn('kind', ['invoice', 'transfer_in'])
+            ->get(['id', 'due_date', 'amount']) as $inv) {
+            $open = round((float) $inv->amount - ($paid[$inv->id] ?? 0.0), 2);
+            if (abs($open) < 0.005) {
+                continue;
+            }
+            $late = (int) CarbonImmutable::parse($inv->due_date)->diffInDays($asOf, false);
+            foreach (self::AGING as $key => [$from, $to]) {
+                if (($from === null || $late >= $from) && ($to === null || $late <= $to)) {
+                    $buckets[$key] += $open;
+                    break;
+                }
+            }
+        }
+        $buckets['unallocated'] = -round($payments->sum(fn ($p) => (float) $p->amount - ($used[$p->id] ?? 0.0)), 2);
+        $buckets['total'] = round(array_sum($buckets), 2);
+
+        return array_map(fn ($v) => round($v, 2), $buckets);
+    }
+
+    /**
      * Ekstre: açılış bakiyesi, dönemdeki faturalar ve tahsilatlar (tarih sırasıyla, yürüyen bakiye), kapanış bakiyesi.
      *
      * @return array{opening: float, closing: float, lines: Collection<int, object>}
@@ -357,9 +516,12 @@ class ArService
         $opening = round($before(), 2);
         $invoices = DB::table('pms_ar_invoices as i')->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->leftJoin('pms_folios as f', 'f.id', '=', 'i.folio_id')
             ->where('i.ar_account_id', $accountId)->whereBetween('i.document_date', [$from->toDateString(), $to->toDateString()])
-            ->get(['i.id', 'i.document_date as date', 'i.due_date', 'i.amount', 'i.reference', 'inv.invoice_number', 'f.folio_number'])
-            ->map(fn ($r) => (object) ['date' => $r->date, 'kind' => 'invoice', 'document' => $r->invoice_number ?: $r->folio_number, 'reference' => $r->reference,
-                'due_date' => $r->due_date, 'debit' => (float) $r->amount, 'credit' => 0.0]);
+            ->get(['i.id', 'i.kind', 'i.document_date as date', 'i.due_date', 'i.amount', 'i.reference', 'inv.invoice_number', 'f.folio_number'])
+            ->map(fn ($r) => in_array($r->kind, ['write_off', 'transfer_out'], true)
+                ? (object) ['date' => $r->date, 'kind' => 'invoice', 'document' => __('pms.ar.kinds.'.$r->kind), 'reference' => $r->reference, 'due_date' => null,
+                    'debit' => 0.0, 'credit' => -(float) $r->amount]
+                : (object) ['date' => $r->date, 'kind' => 'invoice', 'document' => $r->invoice_number ?: $r->folio_number, 'reference' => $r->reference,
+                    'due_date' => $r->due_date, 'debit' => (float) $r->amount, 'credit' => 0.0]);
         $payments = DB::table('pms_ar_payments as p')->join('pms_transaction_codes as tc', 'tc.id', '=', 'p.transaction_code_id')
             ->where('p.ar_account_id', $accountId)->whereBetween('p.payment_date', [$from->toDateString(), $to->toDateString()])
             ->get(['p.id', 'p.payment_date as date', 'p.amount', 'p.reference', 'tc.name'])

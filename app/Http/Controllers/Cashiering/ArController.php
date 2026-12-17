@@ -17,6 +17,7 @@ use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -121,6 +122,13 @@ class ArController extends Controller
                 ->when(! $all, fn ($q) => $q->where(fn ($x) => $x->where('w.status', 'pending')->orWhere('w.updated_at', '>=', now()->subDays(max(0, $days)))))
                 ->orderByDesc('w.id')->get(['w.*', 'u.username as received_username']),
             'suggestedWithholding' => $this->ar->withholdingSuggestion($a),
+            // Suite8: dağıtımlar (geri alınabilir), silme neden kodları
+            'allocations' => DB::table('pms_ar_allocations as x')->join('pms_ar_payments as p', 'p.id', '=', 'x.ar_payment_id')->join('pms_ar_invoices as i', 'i.id', '=', 'x.ar_invoice_id')
+                ->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->where('p.ar_account_id', $id)->whereNull('x.reversed_at')
+                ->whereNull('p.reversal_of_id')->whereNotIn('p.id', $reversed->keys())->orderByDesc('x.id')->limit($all ? 500 : 50)
+                ->get(['x.id', 'x.amount', 'x.allocated_on', 'p.payment_date', 'p.reference as payment_reference', 'i.reference as invoice_reference', 'inv.invoice_number', 'i.document_date']),
+            'writeOffReasons' => Gate::allows('permission', 'cashiering.ar_write_off') ? DB::table('pms_reason_codes')->where('property_id', $p->id)->where('category', 'ar_write_off')
+                ->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']) : collect(),
         ]);
     }
 
@@ -201,6 +209,83 @@ class ArController extends Controller
         }
 
         return back()->with('status', __('pms.ar.reversed'));
+    }
+
+    /** Dağıtılmamış tahsilatı işaretli faturalara (yoksa en eski açık faturadan) dağıtır. */
+    public function allocate(Request $request, int $id, int $payment): RedirectResponse
+    {
+        $this->account($id);
+        $row = DB::table('pms_ar_payments')->where('ar_account_id', $id)->where('id', $payment)->whereNull('reversal_of_id')->first() ?? abort(404);
+        if (DB::table('pms_ar_payments')->where('reversal_of_id', $row->id)->exists() || (float) $row->unallocated_amount < 0.005) {
+            return back()->with('error', __('pms.ar.err_nothing_to_allocate'));
+        }
+        $ids = array_map('intval', (array) $request->input('invoices', []));
+        DB::transaction(fn () => $this->ar->allocate((int) $row->id, $ids, $request->user()->id));
+
+        return back()->with('status', __('pms.ar.allocated'));
+    }
+
+    /** Suite8 un-allocation: dağıtım geri alınır, fatura yeniden açılır. */
+    public function unallocate(Request $request, int $id, int $allocation): RedirectResponse
+    {
+        $this->account($id);
+        DB::table('pms_ar_allocations as a')->join('pms_ar_payments as p', 'p.id', '=', 'a.ar_payment_id')->where('p.ar_account_id', $id)->where('a.id', $allocation)->exists() || abort(404);
+        try {
+            $this->ar->unallocate($allocation, $request->user()->id);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.ar.unallocated_ok'));
+    }
+
+    /** Suite8 Write-off (yetki cashiering.ar_write_off): işaretli faturanın açık tutarı (ya da tek faturada girilen tutar) neden koduyla silinir. */
+    public function writeOff(Request $request, int $id): RedirectResponse
+    {
+        $this->account($id);
+        $request->merge(['write_off_amount' => ($v = trim((string) $request->input('write_off_amount'))) === '' ? null : AmountInput::normalize($v)]);
+        $data = $request->validate(['invoices' => ['required', 'array', 'min:1'], 'invoices.*' => ['integer'], 'write_off_amount' => ['nullable', 'numeric', 'gt:0'],
+            'reason_code_id' => ['required', 'integer'], 'note' => ['nullable', 'string', 'max:200']], [],
+            ['invoices' => __('pms.ar.invoices'), 'write_off_amount' => __('pms.billing.amount'), 'reason_code_id' => __('pms.ar.write_off_reason')]);
+        if (count($data['invoices']) > 1 && isset($data['write_off_amount'])) {
+            return back()->with('error', __('pms.ar.err_write_off_one'));
+        }
+        try {
+            DB::transaction(function () use ($data, $id, $request) {
+                foreach ($data['invoices'] as $invoiceId) {
+                    $inv = DB::table('pms_ar_invoices')->where('ar_account_id', $id)->where('id', $invoiceId)->first() ?? abort(404);
+                    $this->ar->writeOff($inv, isset($data['write_off_amount']) ? (float) $data['write_off_amount'] : null, (int) $data['reason_code_id'], $data['note'] ?? null, $request->user()->id);
+                }
+            });
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.ar.written_off'));
+    }
+
+    /** Hesaplar arası aktarım: işaretli faturaların açık tutarı hedef hesaba (hesap no ile). */
+    public function transfer(Request $request, int $id): RedirectResponse
+    {
+        $this->account($id);
+        $data = $request->validate(['invoices' => ['required', 'array', 'min:1'], 'invoices.*' => ['integer'], 'target_account' => ['required', 'string', 'max:30']], [],
+            ['invoices' => __('pms.ar.invoices'), 'target_account' => __('pms.ar.transfer_target')]);
+        $target = DB::table('pms_ar_accounts')->where('property_id', app(Property::class)->id)->where('account_number', trim($data['target_account']))->whereNull('deleted_at')->first();
+        if (! $target) {
+            return back()->with('error', __('pms.ar.err_transfer_target', ['number' => $data['target_account']]));
+        }
+        try {
+            DB::transaction(function () use ($data, $id, $target, $request) {
+                foreach ($data['invoices'] as $invoiceId) {
+                    $inv = DB::table('pms_ar_invoices')->where('ar_account_id', $id)->where('id', $invoiceId)->first() ?? abort(404);
+                    $this->ar->transferInvoice($inv, $target, $request->user()->id);
+                }
+            });
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.ar.transferred', ['number' => $target->account_number]));
     }
 
     /** Ekstre (yazdır): dönem başı bakiye, hareketler, dönem sonu bakiye; kaydedilir. */

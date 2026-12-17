@@ -132,8 +132,10 @@ class ScanInboxTest extends DomainTestCase
         $this->assertSame(['TD1', true, 'ERIKSSON', 'ANNA'], [$td1['format'], $td1['valid'], $td1['last_name'], $td1['first_name']]);
         // Uzun ad satırına üst sınır (+2) uygulanır
         $this->assertNull($p->find(str_repeat('P<UTOERIKSSON<<ANNA<', 3)."\n".'hiç'));
-        // Tanı metni: rakam dizileri maskeli, ilk 3 satır
-        $this->assertSame("P<UTOERIKSSON<<ANNA<MARIA<<<\n".str_repeat('*', 34)."26B<<<<<10\nüçüncü", ScanInboxService::excerpt("\nP<UTOERIKSSON<<ANNA<MARIA<<<\n".$data."\nüçüncü\ndördüncü"));
+        // Tanı metni: rakam dizileri maskeli; '<' içeren (MRZ adayı) satırlar başlık satırlarından önce, yoksa ilk 3 satır
+        $this->assertSame("P<UTOERIKSSON<<ANNA<MARIA<<<\n".str_repeat('*', 34).'26B<<<<<10',
+            ScanInboxService::excerpt("REPUBLIC OF UTOPIA\nPASSPORT\nP<UTOERIKSSON<<ANNA<MARIA<<<\nNationality\n".$data."\nüçüncü"));
+        $this->assertSame("REPUBLIC OF UTOPIA\nPASSPORT\nNo *******789", ScanInboxService::excerpt("\nREPUBLIC OF UTOPIA\nPASSPORT\nNo L898902789\ndördüncü"));
     }
 
     public function test_document_number_alone_is_only_a_suggestion_and_tesseract_runs_single_threaded(): void

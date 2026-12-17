@@ -528,6 +528,72 @@ class ReportBuilder
                 'over90' => $sum('over90'), 'unallocated' => $sum('unallocated'), 'total' => $sum('total')]);
     }
 
+    /**
+     * Suite8 Trial Balance: günün defter hareketleri — misafir defteri (açılış + borç − alacak = kapanış, kalemleriyle), depozito defteri,
+     * cari (A/R) defteri. Açılış o güne kadarki bütün kayıtların toplamıdır (gece kapanışı defter tablosundan bağımsız, geçmiş gün de alınır).
+     * İş günü ya da sonrası seçilirse misafir + depozito kapanışı açık folyo bakiyeleriyle karşılaştırılır (kontrol satırı).
+     */
+    private function trialBalance(): array
+    {
+        $day = $this->f['from']->toDateString();
+        $p = $this->property->id;
+        $rows = collect();
+        $line = function (string $ledger, string $key, float $amount, bool $strong = false) use (&$rows) {
+            $rows->push(['ledger' => __('pms.reports.tb.ledgers.'.$ledger), 'line' => ($strong ? '' : '  ').__('pms.reports.tb.lines.'.$key), 'amount' => round($amount, 2)]);
+        };
+        // Gece kapanışında yazılmış gün bakiyesi varsa açılış / kapanış ondan (pms_ledger_balances); hareket satırları kayıtlardan
+        $ledgers = app(\App\Domain\NightAudit\Services\LedgerBalanceService::class);
+        $close = function (string $ledger, float $opening, float $moves) use ($ledgers, $p, $day, $line, &$rows) {
+            $stored = $ledgers->stored($p, $day, $ledger);
+            if ($stored && abs((float) $stored->closing - ((float) $stored->opening + $moves)) >= 0.005) {
+                $rows->push(['ledger' => __('pms.reports.tb.ledgers.'.$ledger), 'line' => '  '.__('pms.reports.tb_snapshot_difference'),
+                    'amount' => round((float) $stored->closing - ((float) $stored->opening + $moves), 2)]);
+            }
+            $line($ledger, 'closing', $stored ? (float) $stored->closing : $opening + $moves, true);
+        };
+        foreach (['guest', 'deposit'] as $ledger) {
+            $opening = (float) ($ledgers->stored($p, $day, $ledger)->opening
+                ?? DB::table('pms_postings')->where('property_id', $p)->where('ledger', $ledger)->where('business_date', '<', $day)->sum('amount'));
+            $moves = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('p.property_id', $p)
+                ->where('p.ledger', $ledger)->where('p.business_date', $day)->get(['p.amount', 'p.kind', 't.type', 't.payment_kind'])
+                ->groupBy(fn ($r) => match (true) {
+                    $r->kind === 'deposit_transfer' => 'deposit_transfer',
+                    $r->type === 'revenue' => 'revenue',
+                    $r->type === 'paid_out' => 'paid_out',
+                    $r->type === 'deposit' => 'deposits',
+                    $r->type === 'payment' && $r->payment_kind === 'city_ledger' => 'city_ledger',
+                    $r->type === 'payment' => 'payments',
+                    default => 'other',
+                })->map(fn ($g) => (float) $g->sum('amount'));
+            $line($ledger, 'opening', $opening, true);
+            foreach (['revenue', 'paid_out', 'other', 'deposits', 'deposit_transfer', 'payments', 'city_ledger'] as $key) {
+                if (isset($moves[$key])) {
+                    $line($ledger, $key, $moves[$key]);
+                }
+            }
+            $close($ledger, $opening, (float) $moves->sum());
+        }
+        $ar = fn (string $op) => (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $op, $day)->sum('amount')
+            - (float) DB::table('pms_ar_payments')->where('property_id', $p)->where('business_date', $op, $day)->sum('amount');
+        $arOpening = (float) ($ledgers->stored($p, $day, 'ar')->opening ?? $ar('<'));
+        $line('ar', 'opening', $arOpening, true);
+        $line('ar', 'ar_invoices', (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $day)->where('kind', '!=', 'write_off')->sum('amount'));
+        $writeOffs = (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $day)->where('kind', 'write_off')->sum('amount');
+        if (abs($writeOffs) >= 0.005) {   // Suite8 A/R write-off
+            $rows->push(['ledger' => __('pms.reports.tb.ledgers.ar'), 'line' => '  '.__('pms.reports.tb_ar_write_offs'), 'amount' => round($writeOffs, 2)]);
+        }
+        $line('ar', 'ar_payments', -(float) DB::table('pms_ar_payments')->where('property_id', $p)->where('business_date', $day)->sum('amount'));
+        $close('ar', $arOpening, $ar('='));
+        if ($day >= $this->property->current_business_date->toDateString()) {
+            $closing = (float) DB::table('pms_postings')->where('property_id', $p)->whereIn('ledger', ['guest', 'deposit'])->where('business_date', '<=', $day)->sum('amount');
+            $folios = (float) DB::table('pms_folios')->where('property_id', $p)->sum('balance');
+            $line('control', 'folio_balances', $folios, true);
+            $line('control', 'difference', $folios - $closing, true);
+        }
+
+        return $this->result([['ledger', 'text'], ['line', 'text'], ['amount', 'money']], $rows, null);
+    }
+
     private function tax(): array
     {
         $rows = DB::table('pms_posting_taxes as pt')->join('pms_postings as p', 'p.id', '=', 'pt.posting_id')->join('pms_taxes as x', 'x.id', '=', 'pt.tax_id')
@@ -543,6 +609,28 @@ class ReportBuilder
     }
 
     // ------------------------------------------------------------ Fiyat
+
+    /**
+     * Suite8 Statistics by Market / Source: satılan gece satırları rezervasyonun pazar segmenti ve kaynak koduna göre — rezervasyon, oda gecesi,
+     * kişi, gelir (gece fiyatı, rezervasyon dövizinde), ortalama fiyat ve oda gecesi payı. Kapsam fiyat koduna göre raporla aynı (iptal geceler yok, opsiyonlar dahil).
+     */
+    private function segmentStatistics(): array
+    {
+        $rows = collect();
+        foreach (['segment' => ['pms_market_segments', 'market_segment_id'], 'source' => ['pms_source_codes', 'source_code_id']] as $kind => [$table, $column]) {
+            $data = $this->nights()->leftJoin($table.' as x', 'x.id', '=', 'r.'.$column)->groupBy('x.code', 'x.name', 'n.currency_code')->orderBy('x.code')
+                ->selectRaw('x.code, x.name, n.currency_code, COUNT(DISTINCT n.reservation_id) AS res, COUNT(*) AS nights, SUM(n.adults + n.children) AS persons, SUM(n.amount) AS revenue')->get();
+            $total = max(1, (int) $data->sum('nights'));
+            foreach ($data as $r) {
+                $rows->push(['kind' => __('pms.reports.seg.'.$kind), 'code' => (string) $r->code, 'name' => (string) $r->name, 'currency' => $r->currency_code,
+                    'reservations' => (int) $r->res, 'room_nights' => (int) $r->nights, 'share' => round((int) $r->nights / $total * 100, 2), 'persons' => (int) $r->persons,
+                    'revenue' => round((float) $r->revenue, 2), 'adr' => $r->nights ? round((float) $r->revenue / $r->nights, 2) : 0.0]);
+            }
+        }
+
+        return $this->result([['kind', 'text'], ['code', 'text'], ['name', 'text'], ['currency', 'text'], ['reservations', 'int'], ['room_nights', 'int'], ['share', 'pct'],
+            ['persons', 'int'], ['revenue', 'money'], ['adr', 'money']], $rows, null);
+    }
 
     private function byRateCode(): array
     {
@@ -783,6 +871,85 @@ class ReportBuilder
 
         return $this->result([['recon_section', 'text'], ['recon_mark', 'text'], ['recon_ref', 'text'], ['recon_detail', 'text']], $rows,
             ['recon_section' => __('pms.reports.total'), 'recon_detail' => collect($r['summary'])->sum('diff').' '.__('pms.recon.differences')]);
+    }
+
+    /**
+     * Suite8 Adjustment Report: aralıktaki düzeltmeler — kısmi düzeltme (Adjust) ve ters kayıt (Correction), düzeltilen kaydın tutarı,
+     * neden kodu, not ve kullanıcıyla. Aktarımla taşınan düzeltme kopyası sayılmaz.
+     */
+    private function adjustments(): array
+    {
+        [$from, $to] = [$this->f['from']->toDateString(), $this->f['to']->toDateString()];
+        $rows = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')
+            ->leftJoin('pms_postings as o', 'o.id', '=', DB::raw('COALESCE(p.adjustment_of_id, p.reversal_of_id)'))
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'p.room_id')->leftJoin('pms_users as u', 'u.id', '=', 'p.posted_by')
+            ->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'p.reason_code_id')
+            ->where('p.property_id', $this->property->id)->where('p.kind', 'adjustment')->whereNull('p.transfer_from_id')
+            ->whereBetween('p.business_date', [$from, $to])->when($this->f['user'], fn ($q, $u) => $q->where('p.posted_by', $u))
+            ->orderBy('p.business_date')->orderBy('p.id')
+            ->get(['p.business_date', 'rm.number as room', 'f.folio_number', 'f.name as account', 't.code', 'p.description', 'o.amount as original', 'p.amount',
+                'p.adjustment_of_id', 'rs.code as reason_code', 'rs.name as reason', 'p.note', 'u.username']);
+
+        return $this->result([['date', 'date'], ['room', 'text'], ['folio', 'text'], ['code', 'text'], ['description', 'text'], ['kind', 'text'], ['original', 'money'],
+            ['amount', 'money'], ['reason', 'text'], ['note', 'text'], ['user', 'text']],
+            $rows->map(fn ($r) => ['date' => $r->business_date, 'room' => $r->room ?? $r->account, 'folio' => $r->folio_number, 'code' => $r->code,
+                'description' => $r->description, 'kind' => __($r->adjustment_of_id ? 'pms.adjust.kind_partial' : 'pms.adjust.kind_reversal'),
+                'original' => $r->original !== null ? round((float) $r->original, 2) : null, 'amount' => round((float) $r->amount, 2),
+                'reason' => $r->reason_code ? $r->reason_code.' · '.$r->reason : '', 'note' => $r->note, 'user' => $r->username]),
+            ['date' => __('pms.reports.total'), 'room' => $rows->count(), 'amount' => round((float) $rows->sum('amount'), 2)]);
+    }
+
+    /**
+     * Suite8 Deposit Ledger: seçilen gün sonunda depozito defterinde bakiyesi olan ya da o gün hareketi olan hesaplar — alınan
+     * depozito, girişte misafir defterine aktarılan, bakiye (gün sonu), günün hareketi. Toplam bakiye Trial Balance depozito kapanışıyla aynı.
+     */
+    private function depositLedger(): array
+    {
+        $day = $this->f['from']->toDateString();
+        $rows = DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->leftJoin('pms_reservations as r', 'r.id', '=', 'f.reservation_id')
+            ->leftJoin('pms_profiles as pr', 'pr.id', '=', 'r.profile_id')->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')
+            ->where('p.property_id', $this->property->id)->where('p.ledger', 'deposit')->where('p.business_date', '<=', $day)
+            ->groupBy('f.id', 'f.folio_number', 'f.name', 'r.confirmation_number', 'r.status', 'r.arrival_date', 'pr.display_name', 'rm.number')
+            ->orderBy('r.arrival_date')->orderBy('f.id')
+            ->selectRaw("f.folio_number, f.name AS account, r.confirmation_number, r.status, r.arrival_date, pr.display_name AS guest, rm.number AS room,
+                -SUM(CASE WHEN p.kind <> 'deposit_transfer' THEN p.amount ELSE 0 END) AS received,
+                SUM(CASE WHEN p.kind = 'deposit_transfer' THEN p.amount ELSE 0 END) AS transferred,
+                -SUM(p.amount) AS balance, -SUM(CASE WHEN p.business_date = ? THEN p.amount ELSE 0 END) AS today", [$day])
+            ->get()->filter(fn ($r) => abs((float) $r->balance) >= 0.005 || abs((float) $r->today) >= 0.005)->values();
+
+        return $this->result([['confirmation', 'text'], ['guest', 'text'], ['room', 'text'], ['arrival', 'date'], ['status', 'text'], ['folio', 'text'],
+            ['received', 'money'], ['transferred', 'money'], ['today', 'money'], ['balance', 'money']],
+            $rows->map(fn ($r) => ['confirmation' => $r->confirmation_number, 'guest' => $r->guest ?? $r->account, 'room' => $r->room, 'arrival' => $r->arrival_date,
+                'status' => $r->status ? __('pms.res.statuses.'.$r->status) : '', 'folio' => $r->folio_number, 'received' => round((float) $r->received, 2),
+                'transferred' => round((float) $r->transferred, 2), 'today' => round((float) $r->today, 2), 'balance' => round((float) $r->balance, 2)]),
+            ['confirmation' => __('pms.reports.total'), 'guest' => $rows->count(), 'received' => round((float) $rows->sum('received'), 2),
+                'transferred' => round((float) $rows->sum('transferred'), 2), 'today' => round((float) $rows->sum('today'), 2), 'balance' => round((float) $rows->sum('balance'), 2)]);
+    }
+
+    /**
+     * Suite8 Invoice Journal: aralıkta kesilen faturalar ve iade faturaları (credit note) — numara, tür, durum, oda / hesap, faturalanan,
+     * net, vergi, toplam, para birimi, kesen. İade faturası eksi tutarla; iptal edilen fatura "iptal" durumuyla listelenir.
+     */
+    private function invoiceJournal(): array
+    {
+        [$from, $to] = [$this->f['from']->toDateString(), $this->f['to']->toDateString()];
+        $rows = DB::table('pms_invoices as i')->join('pms_folios as f', 'f.id', '=', 'i.folio_id')->leftJoin('pms_reservations as r', 'r.id', '=', 'i.reservation_id')
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_users as u', 'u.id', '=', 'i.issued_by')
+            ->leftJoin('pms_invoices as o', 'o.id', '=', 'i.credit_note_for_id')
+            ->where('i.property_id', $this->property->id)->where('i.type', '!=', 'proforma')->whereBetween('i.business_date', [$from, $to])
+            ->when($this->f['user'], fn ($q, $u) => $q->where('i.issued_by', $u))
+            ->orderBy('i.business_date')->orderBy('i.id')
+            ->get(['i.business_date', 'i.invoice_number', 'i.type', 'i.status', 'rm.number as room', 'f.folio_number', 'f.name as account', 'i.bill_to_name',
+                'i.total_net', 'i.total_tax', 'i.total_gross', 'i.currency_code', 'u.username', 'o.invoice_number as original']);
+        $sum = fn (string $col) => round((float) $rows->sum($col), 2);
+
+        return $this->result([['date', 'date'], ['invoice_no', 'text'], ['type', 'text'], ['status', 'text'], ['room', 'text'], ['folio', 'text'], ['bill_to', 'text'],
+            ['net', 'money'], ['tax_amount', 'money'], ['gross', 'money'], ['currency', 'text'], ['user', 'text']],
+            $rows->map(fn ($r) => ['date' => $r->business_date, 'invoice_no' => $r->invoice_number.($r->original ? ' ← '.$r->original : ''),
+                'type' => __('pms.reports.inv.types.'.$r->type), 'status' => __('pms.reports.inv.statuses.'.$r->status), 'room' => $r->room ?? $r->account,
+                'folio' => $r->folio_number, 'bill_to' => $r->bill_to_name, 'net' => round((float) $r->total_net, 2), 'tax_amount' => round((float) $r->total_tax, 2),
+                'gross' => round((float) $r->total_gross, 2), 'currency' => $r->currency_code, 'user' => $r->username]),
+            ['date' => __('pms.reports.total'), 'invoice_no' => $rows->count(), 'net' => $sum('total_net'), 'tax_amount' => $sum('total_tax'), 'gross' => $sum('total_gross')]);
     }
 
     private function result(array $columns, iterable $rows, ?array $totals): array

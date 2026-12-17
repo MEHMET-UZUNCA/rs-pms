@@ -82,6 +82,10 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FI5 | Cashier Report | Ödemeler: ödeme şekli ve para birimi bazında toplam, kullanıcı bazında kasa | Tarih, kullanıcı |
 | FI6 | Guest Ledger / Open Balances | İçerideki misafirlerin ve hesapların (FA) bakiyeleri | Tarih |
 | FI7 | Tax Report | KDV oranına göre matrah ve vergi | Tarih aralığı |
+| FI9 | Trial Balance (defter dengesi) | Suite8 Trial Balance: seçilen gün için misafir defteri (açılış, gelir, paid-out, diğer, depozito aktarımı, ödemeler, cari hesaba aktarım, kapanış), depozito defteri (açılış, alınan, girişte aktarılan, kapanış), cari (A/R) defteri (açılış, faturalar / borçlar, tahsilatlar, kapanış). Açılış o güne kadarki bütün kayıtların toplamı. İş günü seçilirse misafir + depozito kapanışı folyo bakiyeleri toplamıyla karşılaştırılır (fark 0 olmalı). Gece kapanışı her defterin gün bakiyesini (açılış, borç, alacak, kapanış) `pms_ledger_balances`'e yazar; kayıtlı günde açılış / kapanış oradan alınır, hareketler kayıtlardan — tutmazsa "gece kapanışı bakiyesiyle fark" satırı çıkar. Geçmiş günler: `php artisan pms:ledger-backfill [--from= --to= --property= --overwrite]`; geçişte bir kez migration (2026_12_21_190000) `--overwrite` ile çalıştırır, ilerleme log'a yazılır. Gece kapanışı paketinde | Tarih |
+| FI10 | Düzeltmeler (Adjustment Report) | Suite8 Adjustment Report: aralıktaki kısmi düzeltmeler (Adjust) ve ters kayıtlar — tarih, oda / hesap, folyo, kod, açıklama, tür, düzeltilen kaydın tutarı, düzeltme tutarı, neden kodu, not, kullanıcı. Aktarımla taşınan düzeltme kopyası sayılmaz. Gece kapanışı paketinde | Tarih aralığı, kullanıcı |
+| FI11 | Depozito defteri (Deposit Ledger) | Suite8 Deposit Ledger: gün sonunda depozito defterinde bakiyesi olan ya da o gün hareketi olan rezervasyonlar / hesaplar — onay no, misafir, oda, geliş, durum, folyo, alınan, girişte aktarılan, günün hareketi, bakiye. Toplam bakiye Trial Balance depozito kapanışının eksisiyle aynı (defter alacak tutar). Gece kapanışı paketinde | Tarih |
+| FI12 | Fatura listesi (Invoice Journal) | Suite8 Invoice Journal: aralıkta kesilen faturalar ve iade faturaları (proforma hariç) — tarih, numara (iade faturasında ← asıl fatura no), tür, durum (kesildi / iptal), oda / hesap, folyo, faturalanan, net, vergi, toplam, para birimi, kesen. Gece kapanışı paketinde | Tarih aralığı, kullanıcı |
 | FI8 | Credit Limit Report | Kredi limitini aşan açık hesaplar, en çok aşan önce: oda, ad, rez. no, folyo, limitin kaynağı (folyo / rezervasyon / Genel Ayarlar varsayılanı), limit, bakiye, aşım. Limit ve bakiye kapsamı `CreditLimitService`'ten (kasadaki uyarı ve aşım listesiyle aynı). Gece kapanışı paketinde, oda ücretleri yazıldıktan sonraki haliyle (A4) | — |
 
 ### Fiyat (Rates) — Fidelio'da kullanılan raporlardan (26.11.2026)
@@ -96,6 +100,8 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | RT7 | P4039 Guest in House (date period) Rate Distribution | İçerideki misafirlerin fiyat kodu / fiyat dağılımı | Gece satırları |
 | RT8 | P4326 Discount Report for A/C/S (date period) | Acenta / şirket / kaynak bazında indirimler | İndirim kayıtları |
 | RT9 | P4375 Blocks by Room Type and Rate Room Type | Blokların oda tipi ve fiyat oda tipi kırılımı | Bloklar (blok ekranı gelince) |
+
+| RT10 | Statistics by Market / Source | Pazar segmenti ve kaynak koduna göre: rezervasyon, oda gecesi, pay %, kişi, gelir (gece fiyatı, rezervasyon dövizinde), ortalama fiyat. Kapsam RT1 ile aynı | Gece satırları + rezervasyonun segmenti / kaynağı |
 
 Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / kaynak demektir.
 

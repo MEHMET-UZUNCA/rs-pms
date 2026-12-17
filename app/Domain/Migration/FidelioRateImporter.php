@@ -16,6 +16,9 @@ use RuntimeException;
  *  - Geceler hafta içi (Paz–Per gecesi) ve hafta sonu (Cuma, Cumartesi gecesi) diye ayrılır; aynı fiyatın sürdüğü günler bir aralık olur,
  *    gözlem olmayan günler bir sonraki gözleme kadar önceki fiyatla doldurulur.
  *  - Seçenekle: hedef yıla taşıma (tarihler aynı gün / ay), kod eşleme (26IND → 27IND), yüzde artış, yuvarlama.
+ *  - Türetilmiş kodlar (Suite8 "derived rate"): fiyat tabloları okunamadığı için ilişki gece fiyatlarından önerilir (derivations():
+ *    kod, başka kodun fiyatlarının sabit yüzdesi ya da sabit fazlası / eksiğiyse) ya da elle verilir; apply() türetilmiş koda üst kod,
+ *    yüzde / tutar ve yuvarlamayı yazar, kendi tutar satırlarını yazmaz (fiyat üst koddan hesaplanır).
  */
 class FidelioRateImporter
 {
@@ -187,29 +190,144 @@ class FidelioRateImporter
     }
 
     /**
-     * Planı yazar: eksik fiyat kodu başlığı açılır (TRY, 100 Room), oda tipi bağlantısı eklenir; --replace ile kodun o tarih aralığındaki eski tutarları silinir.
+     * Türetilmiş kod önerileri: aynı para birimindeki iki kodun aynı oda tipi / gün tipi / kişi sayısı ve çakışan tarihlerdeki fiyatları
+     * karşılaştırılır; oran (yüzde) ya da fark (tutar) her karşılaştırmada tolerans içinde sabitse öneri olur. En az 3 karşılaştırma ve
+     * türetilen kodun satırlarının en az %80'i kapsanmalı. Yön: satırı (gözlemi) çok olan üst koddur; eşitse alfabetik önce gelen.
      *
      * @param  list<array<string, mixed>>  $plan
-     * @return array{rates: int, amounts: int, created_codes: list<string>, skipped: list<string>}
+     * @return list<array{child: string, parent: string, type: string, value: float, checked: int}>
      */
-    public function apply(int $propertyId, array $plan, bool $replace, ?int $userId): array
+    public function derivations(array $plan, float $tolerance = 1.0): array
     {
-        return DB::transaction(function () use ($propertyId, $plan, $replace, $userId) {
+        $byRate = collect($plan)->groupBy('rate');
+        $out = [];
+        foreach ($byRate as $child => $rows) {
+            $best = null;
+            foreach ($byRate as $parent => $parentRows) {
+                if ($parent === $child || ($this->currencies[$parent] ?? 'TRY') !== ($this->currencies[$child] ?? 'TRY')
+                    || [count($parentRows), strcmp($child, $parent)] <= [count($rows), 0]) {
+                    continue;
+                }
+                $pairs = [];
+                $covered = 0;
+                foreach ($rows as $r) {
+                    $hit = false;
+                    foreach ($parentRows as $q) {
+                        if ($q['room_type'] !== $r['room_type'] || $q['weekdays'] !== $r['weekdays'] || $q['from'] > $r['to'] || $q['to'] < $r['from']) {
+                            continue;
+                        }
+                        foreach ($r['prices'] as $a => $price) {
+                            if (isset($q['prices'][$a]) && $q['prices'][$a] > 0) {
+                                $pairs[] = [(float) $price, (float) $q['prices'][$a]];
+                                $hit = true;
+                            }
+                        }
+                    }
+                    $covered += $hit ? 1 : 0;
+                }
+                if (count($pairs) < 3 || $covered < 0.8 * count($rows)) {
+                    continue;
+                }
+                $median = function (array $v) {
+                    sort($v);
+
+                    return $v[intdiv(count($v), 2)];
+                };
+                $ratio = $median(array_map(fn ($p) => $p[0] / $p[1], $pairs));
+                $diff = $median(array_map(fn ($p) => $p[0] - $p[1], $pairs));
+                $candidate = null;
+                if (abs($diff) >= 0.01 && collect($pairs)->every(fn ($p) => abs($p[0] - $p[1] - $diff) <= $tolerance)) {
+                    $candidate = ['type' => 'amount', 'value' => round($diff, 2)];
+                } elseif (abs($ratio - 1) >= 0.0001) {
+                    $percent = round(($ratio - 1) * 100, 2);
+                    if (collect($pairs)->every(fn ($p) => abs($p[0] - $p[1] * (1 + $percent / 100)) <= $tolerance)) {
+                        $candidate = ['type' => 'percent', 'value' => $percent];
+                    }
+                }
+                if ($candidate && (! $best || count($pairs) > $best['checked'])) {
+                    $best = ['child' => (string) $child, 'parent' => (string) $parent] + $candidate + ['checked' => count($pairs)];
+                }
+            }
+            if ($best) {
+                $out[] = $best;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Planı yazar: eksik fiyat kodu başlığı açılır (TRY, 100 Room), oda tipi bağlantısı eklenir; --replace ile kodun o tarih aralığındaki eski tutarları silinir.
+     *
+     * Türetme kuralı (elle ya da derivations() önerisi): {child, parent, type percent|amount, value, rounding?: 1|5|10}. Türetilen kodun
+     * plan satırları yazılmaz (replace ile o aralıktaki eski tutarları silinir); üst kod yoksa ve planda da yoksa kural atlanır.
+     *
+     * @param  list<array<string, mixed>>  $plan
+     * @param  list<array{child: string, parent: string, type: string, value: float, rounding?: ?string}>  $derive
+     * @return array{rates: int, amounts: int, created_codes: list<string>, skipped: list<string>, derived: list<string>}
+     */
+    public function apply(int $propertyId, array $plan, bool $replace, ?int $userId, array $derive = []): array
+    {
+        return DB::transaction(function () use ($propertyId, $plan, $replace, $userId, $derive) {
             $created = [];
             $skipped = [];
+            $derived = [];
+            $links = [];
             $count = 0;
             $types = DB::table('pms_room_types')->where('property_id', $propertyId)->pluck('id', 'code');
             $room = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', '100')->value('id');
             $byRate = collect($plan)->groupBy('rate');
-            foreach ($byRate as $code => $rows) {
-                $rateId = DB::table('pms_rate_codes')->where('property_id', $propertyId)->where('code', $code)->value('id');
-                if (! $rateId) {
-                    $rateId = DB::table('pms_rate_codes')->insertGetId(['property_id' => $propertyId, 'code' => $code, 'name' => $code.' (Fidelio)', 'currency_code' => $this->currencies[$code] ?? 'TRY',
-                        'room_transaction_code_id' => $room, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            $rules = collect($derive)->keyBy(fn ($d) => strtoupper($d['child']));
+            $header = function (string $code, ?string $currency = null) use ($propertyId, $room, &$created) {
+                $id = DB::table('pms_rate_codes')->where('property_id', $propertyId)->where('code', $code)->value('id');
+                if (! $id) {
+                    $id = DB::table('pms_rate_codes')->insertGetId(['property_id' => $propertyId, 'code' => $code, 'name' => $code.' (Fidelio)',
+                        'currency_code' => $currency ?? $this->currencies[$code] ?? 'TRY', 'room_transaction_code_id' => $room, 'is_active' => true,
+                        'created_at' => now(), 'updated_at' => now()]);
                     $created[] = $code;
                 }
+
+                return (int) $id;
+            };
+            foreach ($byRate->keys() as $code) {   // başlıklar önce: türetme kuralı plandaki üst koda bağlanabilsin
+                $header((string) $code);
+            }
+            foreach ($rules as $child => $rule) {
+                $parent = strtoupper($rule['parent']);
+                $parentId = DB::table('pms_rate_codes')->where('property_id', $propertyId)->where('code', $parent)->value('id');
+                if (! $parentId) {
+                    $this->warnings[] = "{$child}: üst kod {$parent} yok, türetme atlandı.";
+
+                    continue;
+                }
+                $parentRow = DB::table('pms_rate_codes')->where('id', $parentId)->first(['currency_code']);
+                $childId = $header($child, $parentRow->currency_code);
+                if (DB::table('pms_rate_codes')->where('id', $childId)->value('currency_code') !== $parentRow->currency_code) {
+                    $this->warnings[] = "{$child}: para birimi {$parent} ile aynı değil, türetme atlandı.";
+
+                    continue;
+                }
+                for ($id = (int) $parentId, $n = 0; $id && $n < 10; $n++) {   // döngü olmasın
+                    if ($id === $childId) {
+                        $this->warnings[] = "{$child}: {$parent} zaten {$child}'dan türetilmiş (döngü), türetme atlandı.";
+
+                        continue 2;
+                    }
+                    $id = (int) DB::table('pms_rate_codes')->where('id', $id)->value('parent_rate_code_id');
+                }
+                DB::table('pms_rate_codes')->where('id', $childId)->update(['parent_rate_code_id' => $parentId, 'derive_type' => $rule['type'],
+                    'derive_value' => round((float) $rule['value'], 2), 'rounding' => in_array($rule['rounding'] ?? null, ['1', '5', '10'], true) ? $rule['rounding'] : null,
+                    'updated_at' => now()]);
+                $links[$childId] = (int) $parentId;
+                $derived[] = (string) $child;
+            }
+            foreach ($byRate as $code => $rows) {
+                $rateId = $header((string) $code);
                 if ($replace) {
                     DB::table('pms_rate_amounts')->where('rate_code_id', $rateId)->where('date_to', '>=', $rows->min('from'))->where('date_from', '<=', $rows->max('to'))->delete();
+                }
+                if (in_array((string) $code, $derived, true)) {
+                    continue;   // türetilmiş: fiyat üst koddan
                 }
                 foreach ($rows as $row) {
                     $typeId = $types[$row['room_type']] ?? null;
@@ -228,11 +346,17 @@ class FidelioRateImporter
                     $count++;
                 }
             }
+            foreach ($links as $childId => $parentId) {   // türetilen kod üst kodun oda tiplerinde satılır
+                DB::table('pms_rate_code_room_types')->insertUsing(['rate_code_id', 'room_type_id'],
+                    DB::table('pms_rate_code_room_types as t')->where('t.rate_code_id', $parentId)
+                        ->whereNotExists(fn ($e) => $e->selectRaw('1')->from('pms_rate_code_room_types as x')->where('x.rate_code_id', $childId)->whereColumn('x.room_type_id', 't.room_type_id'))
+                        ->selectRaw('?, t.room_type_id', [$childId]));
+            }
             if ($plan) {
                 app(AvailabilityService::class)->rebuild($propertyId, CarbonImmutable::parse(collect($plan)->min('from')), CarbonImmutable::parse(collect($plan)->max('to')));
             }
 
-            return ['rates' => $byRate->count(), 'amounts' => $count, 'created_codes' => $created, 'skipped' => array_values(array_unique($skipped))];
+            return ['rates' => $byRate->count(), 'amounts' => $count, 'created_codes' => $created, 'skipped' => array_values(array_unique($skipped)), 'derived' => $derived];
         });
     }
 

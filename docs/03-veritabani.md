@@ -964,7 +964,7 @@ pms_daily_statistics:   id, property_id, business_date,
                         occupancy_pct, adr, revpar                    UQ(property_id, business_date, dimension, dimension_key)
 pms_daily_revenue:      id, property_id, business_date, transaction_code_id FK, outlet_id FK null,
                         postings_count, net_amount, tax_amount, gross_amount     — Logo'ya kaynak
-pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar/package),
+pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar/package; gece kapanışı guest, deposit, ar yazar — LedgerBalanceService),
                         opening, debits, credits, closing                — Günlük defter dengesi
 ```
 
