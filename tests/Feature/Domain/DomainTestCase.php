@@ -73,4 +73,22 @@ abstract class DomainTestCase extends TestCase
 
         return $res;
     }
+
+    /** HATA-95: kart elle fiyatının zorunlu nedeni (rate_override kategorisi; yoksa oluşturulur). */
+    protected function rateReason(): int
+    {
+        $id = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'rate_override')->orderBy('id')->value('id');
+
+        return $id ?: (int) DB::table('pms_reason_codes')->insertGetId(['property_id' => $this->property, 'category' => 'rate_override', 'code' => 'NEG', 'name' => 'Pazarlık']);
+    }
+
+    /** Fiyat kodunun bütün oda tiplerine düz fiyat (HATA-95 sonrası testler kart elle fiyatı yerine fiyat koduyla kayıt açar). */
+    protected function flatRate(string $rateCode, float $price, string $from = '2026-11-01', string $to = '2027-03-31'): void
+    {
+        $rate = (int) DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', $rateCode)->value('id');
+        foreach (DB::table('pms_room_types')->where('property_id', $this->property)->pluck('id') as $type) {
+            DB::table('pms_rate_amounts')->insert(['rate_code_id' => $rate, 'room_type_id' => $type, 'date_from' => $from, 'date_to' => $to,
+                'price_1' => $price, 'price_2' => $price, 'price_3' => $price, 'price_4' => $price]);
+        }
+    }
 }

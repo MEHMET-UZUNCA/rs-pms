@@ -167,6 +167,8 @@ return [
         'not_yet' => 'This tab is not available yet.', 'save' => 'Save', 'new_reservation' => 'New Reservation',
         'guarantees' => ['none' => 'No guarantee', 'credit_card' => 'Credit card', 'deposit' => 'Deposit', 'company' => 'Company guarantee', 'agent' => 'Agent guarantee'],
         'no_profiles' => 'No linked company / agent profile.', 'prices_after_save' => 'Nightly rates are calculated when the reservation is saved.',
+        'manual_reason' => 'Manual rate reason',
+        'manual_forbidden' => 'A manual rate needs the rate override permission.',
     ],
 
     'billing' => [

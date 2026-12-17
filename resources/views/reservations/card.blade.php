@@ -110,8 +110,16 @@
                         @foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" data-code="{{ $rc->code }}" @selected((int) $v('rate_code_id') === (int) $rc->id)>{{ $rc->code }} — {{ $rc->name }}</option>@endforeach
                     </select>
                     <p class="text-[12px] text-brand-700 font-semibold hidden" data-negotiated-hint aria-live="polite"></p></div>
-                <div class="col-span-2"><label class="field-label" for="manual_amount">{{ __('pms.card.manual_amount') }}</label>
-                    <input id="manual_amount" name="manual_amount" value="{{ old('manual_amount') }}" inputmode="decimal" class="input" placeholder="{{ __('pms.card.manual_hint') }}"></div>
+                @if (Gate::allows('permission', 'reservations.rate_override'))
+                {{-- HATA-95: elle fiyat yalnız fiyat değiştirme yetkisiyle ve zorunlu nedenle; her geceye bu neden yazılır --}}
+                <div class="col-span-2 grid grid-cols-2 gap-2" data-manual-amount>
+                    <div><label class="field-label" for="manual_amount">{{ __('pms.card.manual_amount') }}</label>
+                        <input id="manual_amount" name="manual_amount" value="{{ old('manual_amount') }}" inputmode="decimal" class="input" placeholder="{{ __('pms.card.manual_hint') }}"></div>
+                    <div><label class="field-label" for="manual_reason_code_id">{{ __('pms.card.manual_reason') }}</label>
+                        <select id="manual_reason_code_id" name="manual_reason_code_id" class="input"><option value=""></option>
+                            @foreach ($rateReasons as $rr)<option value="{{ $rr->id }}" @selected((string) old('manual_reason_code_id') === (string) $rr->id)>{{ $rr->code }} {{ $rr->name }}</option>@endforeach</select></div>
+                </div>
+                @endif
                 @include('reservations._guardrail-override', ['where' => 'card'])
             </fieldset>
 

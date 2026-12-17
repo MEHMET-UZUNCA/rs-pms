@@ -92,7 +92,7 @@ class FidelioImporter
     ];
 
     /** Gece satırında fiyat grubunun alanları. */
-    private const KEEP_NIGHT_RATE = ['rate_code_id', 'package_id', 'amount', 'net_amount', 'package_amount', 'package_included_amount', 'manual_amount', 'is_overridden',
+    private const KEEP_NIGHT_RATE = ['rate_code_id', 'package_id', 'amount', 'net_amount', 'package_amount', 'package_included_amount', 'manual_amount', 'is_overridden', 'override_source',
         'currency_code', 'exchange_rate', 'foreign_amount', 'is_complimentary', 'is_house_use', 'charge_room_type_id'];
 
     public function __construct(
@@ -555,7 +555,7 @@ class FidelioImporter
                 'net_amount' => round(self::number($this->s($r, $foreign ? 'FOREIGNNETRATECODEAMOUNT' : 'NETRATECODEAMOUNT')) ?? $amount, 2),
                 'package_amount' => self::number($this->s($r, $foreign ? 'PACKAGEFOREIGNAMOUNT' : 'PACKAGEAMOUNT')) ?? 0,
                 'package_included_amount' => self::number($this->s($r, $foreign ? 'PACKAGEFOREIGNAMOUNT_INCLUDED' : 'PACKAGEAMOUNT_INCLUDED')) ?? 0,
-                'manual_amount' => $manual, 'is_overridden' => $manual !== null,
+                'manual_amount' => $manual, 'is_overridden' => $manual !== null, 'override_source' => $manual !== null ? 'legacy' : null,
                 'currency_code' => $currency,
                 'exchange_rate' => self::number($this->s($r, 'EXCHANGERATE')),
                 'foreign_amount' => $foreign ? round($amount, 2) : null,

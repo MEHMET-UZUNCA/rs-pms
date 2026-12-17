@@ -167,6 +167,8 @@ return [
         'not_yet' => 'Bu sekme sırası gelince açılacak.', 'save' => 'Kaydet', 'new_reservation' => 'Yeni rezervasyon',
         'guarantees' => ['none' => 'Garantisiz', 'credit_card' => 'Kredi kartı', 'deposit' => 'Depozito', 'company' => 'Şirket garantisi', 'agent' => 'Acente garantisi'],
         'no_profiles' => 'Bağlı şirket / acente profili yok.', 'prices_after_save' => 'Gece fiyatları rezervasyon kaydedilince hesaplanır.',
+        'manual_reason' => 'Elle fiyat nedeni',
+        'manual_forbidden' => 'Elle fiyat için fiyat değiştirme yetkisi gerekir.',
     ],
 
     'billing' => [

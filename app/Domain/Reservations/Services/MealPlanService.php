@@ -58,7 +58,7 @@ class MealPlanService
                     $diff = round($new - $old, 2);
                     if ($diff != 0.0) {
                         $amount = round((float) $night->amount + $diff, 2);
-                        $values += ['amount' => $amount, 'manual_amount' => $amount, 'is_overridden' => true, 'package_amount' => $new,
+                        $values += ['amount' => $amount, 'manual_amount' => $amount, 'is_overridden' => true, 'override_source' => $night->is_overridden ? $night->override_source : 'board', 'package_amount' => $new,
                             'net_amount' => round((float) $night->net_amount * ((float) $night->amount != 0.0 ? $amount / (float) $night->amount : 1), 2)];
                         $difference += $diff;
                     }

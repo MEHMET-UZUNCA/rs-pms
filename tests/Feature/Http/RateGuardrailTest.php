@@ -84,6 +84,7 @@ class RateGuardrailTest extends DomainTestCase
             'arrival_date' => $r->arrival_date->format('d.m.Y'), 'departure_date' => $r->departure_date->format('d.m.Y'), 'adults' => $r->adults, 'children' => $r->children,
             'room_type_id' => $r->room_type_id, 'rate_code_id' => $r->rate_code_id, 'reservation_type_id' => $r->reservation_type_id,
             'market_segment_id' => $r->market_segment_id, 'source_code_id' => $r->source_code_id, 'guarantee_type' => 'none',
+            'manual_reason_code_id' => $this->rateReason(),
         ] + $extra);
         $before = $this->amounts($r);
         $this->actingAs($fom);

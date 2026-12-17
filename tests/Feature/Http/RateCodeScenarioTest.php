@@ -17,6 +17,7 @@ class RateCodeScenarioTest extends DomainTestCase
         parent::setUp();
         $this->withoutVite();
         $this->seed(DemoDataSeeder::class);   // business date 01.12.2026
+        $this->flatRate('BAR', 5000);   // HATA-95: kart elle fiyatı yetki ister; fiyat koddan
         $this->clerk = User::create(['username' => 'KATIP', 'name' => 'KATIP', 'email' => 'katip@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $this->clerk->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
     }
@@ -30,7 +31,7 @@ class RateCodeScenarioTest extends DomainTestCase
     {
         return $this->actingAs($this->clerk)->post('/reservations', array_merge([
             'last_name' => 'Fiyat', 'first_name' => 'Kural', 'arrival_date' => '05.12.2026', 'departure_date' => '06.12.2026', 'adults' => 2, 'children' => 0,
-            'room_type_id' => $this->id('pms_room_types', 'YSU'), 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'manual_amount' => '5000',
+            'room_type_id' => $this->id('pms_room_types', 'YSU'), 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
             'source_code_id' => $this->id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
         ], $extra));

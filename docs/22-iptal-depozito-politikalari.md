@@ -112,11 +112,19 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Tarih değişikliği, oda tipi / fiyat kodu değişikliği ve reinstate gibi yeniden kurulumlarda elle fiyat ve nedeni korunur.
 - HATA-92 (Suite8 davranışı): tarih değişikliğinde (uzatma, kaydırma, kısaltma) yalnız elle değiştirilmiş gece korunur. Diğer ve yeni
   geceler fiyat kodundan gelir. Örnek: 3 × 2.500, orta gece 1.000; 1 gece uzatma = 2.500 + 1.000 + 2.500 + 2.500 = 8.500.
-  - Sabit fiyat uzatması (SORU-2: yeni geceler son elle fiyatla) yalnız konaklamanın bütün geceleri elle fiyatlıysa ve en az biri nedensizse
-    (kart elle fiyatı ya da eski PMS eşitlemesi) olur. Gece bazlı, neden kodlu değişiklik bunu tetiklemez.
+  - Sabit fiyat uzatması (SORU-2: yeni geceler son elle fiyatla) yalnız konaklamanın bütün geceleri elle fiyatlıysa ve en az birinin
+    kaynağı (`override_source`) kart elle fiyatı (`card`), eski PMS (`legacy`) ya da önceki sabit uzatma (`fixed`) ise olur. Neden koduna
+    bakılmaz (HATA-95'ten beri kart fiyatı da nedenlidir). Gece fiyatı sekmesi (`night`) ve Multiboard farkı (`board`) tetiklemez.
+    Uzayan geceler `fixed` kaynaklıdır ve son kart gecesinin nedenini taşır.
   - Eski hatanın izi `php artisan pms:check-night-overrides --dry-run` (isteğe bağlı `--property=`) ile listelenir: gelmemiş, elle
-    fiyatlı, nedeni boş ve `night_price_changed` denetiminde yer almayan geceler. Bütün geceleri nedensiz elle fiyatlı rezervasyonlar
-    (olağan sabit fiyat) listelenmez. Komut yalnız rapor verir, kayıt değiştirmez; düzeltme Gece fiyatları sekmesinden yapılır.
+    fiyatlı, kaynağı `legacy` (HATA-95 öncesi nedensiz kayıtlar migration ile `legacy` oldu), nedeni boş ve `night_price_changed`
+    denetiminde yer almayan geceler; rezervasyonun elle fiyatsız ya da `night` / `board` kaynaklı en az bir gecesi olmalı. Bütün geceleri
+    kart / eski PMS fiyatlı rezervasyonlar (olağan sabit fiyat) listelenmez. Komut yalnız rapor verir, kayıt değiştirmez; düzeltme Gece
+    fiyatları sekmesinden yapılır.
+- HATA-95 kart elle fiyatı ("Gece başı elle fiyat"): yalnız `reservations.rate_override` yetkisiyle ve zorunlu neden koduyla (`rate_override`
+  kategorisi) girilir. Yetkisi olmayana alan görünmez; sunucu yetkisiz değeri reddeder (değer gecelerin tutarını değiştirmiyorsa sessizce
+  yok sayar). Bütün gelmemiş geceler kart fiyatı olur (`override_source = card`) ve kart nedeni her geceye yazılır. Denetim kaydı
+  `manual_price_set`: eski gece tutarları, yeni tutar, neden ve yeni geceler. Fiyat sınırı (SORU-19/3d) kart fiyatına da uygulanır.
 - Depozito politikası talepleri yeni toplama göre yeniden hesaplanır.
 
 ## Gün tipleri ve takvimi (SORU-19 / 3a)

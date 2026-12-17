@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **HATA-95 kart elle fiyatında yetki ve neden (Geliştirici 1):** "Gece başı elle fiyat" yalnız `reservations.rate_override` yetkisiyle ve
+  zorunlu neden koduyla girilir.
+  - Yetkisi olmayana alan görünmez. Sunucu yetkisiz değeri reddeder; değer tutarı değiştirmiyorsa sessizce yok sayar.
+  - Geceler kart kaynaklı olur ve kart nedeni her geceye yazılır. Denetim kaydı `manual_price_set` (eski / yeni). Fiyat sınırı geçerli.
+  - Gecelerde yeni `override_source` sütunu (card / night / board / fixed / legacy). Sabit fiyat uzatması nedene değil kaynağa bakar.
+    Eski nedenli kayıtlar `night`, nedensiz kayıtlar `legacy` olarak doldurulur (docs/03, docs/22). (M.U)
 - **HATA-92 tek gecenin elle fiyatı bütün konaklamaya yayılıyordu (Geliştirici 1):** tarih değişikliğinde yalnız elle değiştirilmiş gece
   korunur; diğer ve yeni geceler fiyat kodundan gelir (3 × 2.500, orta gece 1.000, 1 gece uzatma = 8.500).
   - Sabit fiyat uzatması (SORU-2) yalnız bütün konaklama elle / sabit fiyatlıysa olur; gece bazlı neden kodlu değişiklik tetiklemez.

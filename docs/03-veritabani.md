@@ -647,6 +647,7 @@ foreign_net_amount   DECIMAL(14,2) null      ‹F: FOREIGNNETRATECODEAMOUNT›
 is_complimentary, is_house_use BOOLEAN       ‹F: CH›
 is_overridden        BOOLEAN
 override_reason_code_id FK         null
+override_source      VARCHAR(10) null       — HATA-95: card (kart elle fiyatı) / night (gece fiyatı sekmesi) / board (Multiboard farkı) / fixed (sabit fiyat uzatması) / legacy (eski PMS, aktarım, eski nedensiz kayıt)
 market_segment_id    FK
 status               VARCHAR(20)             — expected / posted / cancelled
 posted_posting_id    FK            null      — Gece kapanışında oluşan kayıt
