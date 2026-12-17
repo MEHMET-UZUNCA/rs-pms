@@ -3,7 +3,6 @@
 namespace App\Domain\Pos\Simphony;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
-use App\Support\Like;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
@@ -12,8 +11,9 @@ use App\Domain\Pos\Models\Outlet;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
-use Illuminate\Support\Collection;
+use App\Support\Like;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -257,18 +257,27 @@ class MessageHandler
                 self::money($req->amount), (string) ($existing->reservation_id ?? 0)]);
         }
 
+        // Simphony'nin gönderdiği iş günü (YYYYMMDD) geçersizse veritabanına yazmadan önce reddedilir (MariaDB 1292).
+        $posDate = self::posDate($req->date);
         $outlet = Outlet::where('property_id', $propertyId)->where('simphony_rvc_number', $req->rvc)->first();
         $property = Property::findOrFail($propertyId);
         $base = [
             'property_id' => $propertyId, 'interface_id' => $interfaceId, 'outlet_id' => $outlet?->id, 'rvc_number' => $req->rvc,
             'check_number' => $req->check, 'workstation' => $frame->workstation(), 'employee_number' => $req->employee, 'covers' => $req->guests,
-            'pos_business_date' => $req->date ? substr($req->date, 0, 4).'-'.substr($req->date, 4, 2).'-'.substr($req->date, 6, 2) : null,
+            'pos_business_date' => $posDate ?: null,
             'business_date' => $property->current_business_date->toDateString(), 'total_amount' => $req->amount,
             'subtotals' => json_encode(['tender' => $req->tender, 'sales' => array_filter($req->sales), 'discounts' => array_filter($req->discounts),
                 'services' => array_filter($req->services), 'taxes' => array_filter($req->taxes), 'serving_period' => $req->period,
                 'time' => $req->time, 'previous_payment' => $req->previousPayment]),
             'idempotency_key' => $req->idempotencyKey(), 'created_at' => now(),
         ];
+
+        if ($posDate === false) {
+            Log::warning('Simphony: geçersiz iş günü tarihi', ['ws' => $frame->workstation(), 'date' => $req->date, 'check' => $req->check]);
+            DB::table('pms_pos_postings')->insert($base + ['room_number' => '-', 'status' => 'rejected', 'reject_reason' => 'invalid_date']);
+
+            return $decline('Invalid date');
+        }
 
         if ($req->kind === 'non_front_office') {
             return $this->nonFrontOffice($propertyId, $frame, $req, $outlet, $base, $decline);
@@ -562,6 +571,20 @@ class MessageHandler
     }
 
     // ---------------------------------------------------------------- yardımcılar
+
+    /** Simphony iş günü (YYYYMMDD) → Y-m-d; boşsa null, geçersizse false. */
+    public static function posDate(string $raw): string|false|null
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+        if (! preg_match('/^(\d{4})(\d{2})(\d{2})$/', $raw, $m) || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return false;
+        }
+
+        return "{$m[1]}-{$m[2]}-{$m[3]}";
+    }
 
     /** İçerideki rezervasyonlar: giriş rakamsa oda numarası, değilse soyad. */
     private function inHouse(int $propertyId, string $input): Collection

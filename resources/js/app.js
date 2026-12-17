@@ -339,7 +339,7 @@ if (rateSelect) {
             const [id, owner] = owners.find(([, name]) => name) ?? owners[0];
             rateSelect.value = id;
             rateSelect.dispatchEvent(new Event('change', { bubbles: true }));
-            hint.textContent = rateSelect.dataset.negotiatedOffer.replace(':code', rateSelect.selectedOptions[0]?.dataset.code ?? '').replace(':profile', owner);
+            hint.textContent = rateSelect.dataset.negotiatedOffer.replace(':code', rateSelect.selectedOptions[0]?.dataset.code ?? '').replace(owner ? ':profile' : / ?\(:profile\)/, owner || '');   // misafirin kendi anlaşması: boş parantez basılmaz
             hint.classList.remove('hidden');
         } else if (!ids.has(rateSelect.value)) {
             hint.classList.add('hidden');

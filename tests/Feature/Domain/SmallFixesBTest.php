@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domain;
 
+use App\Console\Commands\SimphonyListen;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schema;
 
@@ -30,5 +31,13 @@ class SmallFixesBTest extends DomainTestCase
         $this->assertSame('0', $definition->getOption('max-messages')->getDefault());
         $this->assertSame('128', $definition->getOption('max-memory')->getDefault());
         $this->assertStringContainsString('Restart=always', file_get_contents(base_path('scripts/rs-pms-simphony.service')));
+    }
+
+    public function test_simphony_memory_limit_has_a_floor(): void   // EKSIK-75: başlangıçtan küçük sınır yeniden başlama döngüsü yapıyordu
+    {
+        $mb = 1024 * 1024;
+        $this->assertSame(0, SimphonyListen::memoryLimit(0, 60 * $mb));
+        $this->assertSame(128 * $mb, SimphonyListen::memoryLimit(128, 60 * $mb));
+        $this->assertSame(76 * $mb, SimphonyListen::memoryLimit(32, 60 * $mb));
     }
 }

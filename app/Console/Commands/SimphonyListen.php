@@ -21,12 +21,30 @@ class SimphonyListen extends Command
 
     protected $description = 'Simphony PMS arayüzü (MF_ENH) için TCP dinleyici';
 
+    /** --max-memory alt sınırı için başlangıç belleğinin üstüne bırakılan pay. */
+    public const MEMORY_HEADROOM = 16 * 1024 * 1024;
+
+    /**
+     * Bellek sınırı (bayt, 0 = sınırsız). Başlangıç belleğinin altındaki sınırda süreç ilk mesajdan önce çıkar ve systemd altında
+     * yeniden başlama döngüsü olur: en az başlangıç + 16 MB.
+     */
+    public static function memoryLimit(int $megabytes, int $startBytes): int
+    {
+        $limit = max(0, $megabytes) * 1024 * 1024;
+
+        return $limit ? max($limit, $startBytes + self::MEMORY_HEADROOM) : 0;
+    }
+
     public function handle(MessageHandler $handler): int
     {
         // EKSIK-75: uzun ömürlü süreçte sorgu günlüğü her mesajda büyüyordu (~2 KB / mesaj)
         DB::disableQueryLog();
         $maxMessages = max(0, (int) $this->option('max-messages'));
-        $maxMemory = max(0, (int) $this->option('max-memory')) * 1024 * 1024;
+        $maxMemory = self::memoryLimit((int) $this->option('max-memory'), memory_get_usage(true));
+        if ($maxMemory > max(0, (int) $this->option('max-memory')) * 1024 * 1024) {
+            $this->warn('--max-memory='.$this->option('max-memory').' MB başlangıç belleğinden ('.round(memory_get_usage(true) / 1048576)
+                .' MB) az; sınır '.(int) ceil($maxMemory / 1048576).' MB yapıldı.');
+        }
         $handled = 0;
         $interface = DB::table('pms_pos_interfaces')->where('system', 'simphony')->where('is_active', true)->where('source', 'direct')
             ->when($this->option('interface'), fn ($q, $id) => $q->where('id', $id))->orderBy('id')->first();

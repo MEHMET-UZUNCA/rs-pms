@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Testçi bulguları (Geliştirici 1):**
+  - HATA-80: vardiya hareket listesinde ve dökümünde ters çevrilen depozito mahsup satırı "ters kayıt" olarak işaretli ve soluk görünür.
+  - Rezervasyon kartı: misafir anlaşmanın sahibiyse "Anlaşmalı fiyat önerildi" ipucunda boş parantez basılmaz.
+  - EKSIK-75: Simphony dinleyicisinde `--max-memory` en az başlangıç belleği + 16 MB olur (uyarıyla); yeniden başlama döngüsü kalktı.
+  - Simphony'den geçersiz iş günü tarihi gelince SQL hatası yerine "Invalid date" reddi döner.
+  - Tarayıcı kısayol testi yeni rezervasyon adresini (`/reservations/{id}`) arar. (M.U)
 - **Parti 5 — finans (Geliştirici 1):**
   - **SORU-13 vergi muafiyeti (Suite8 Tax Exemption):**
     - Muafiyet bir gelir kodu kümesidir (Ayarlar → Vergi Muafiyetleri).

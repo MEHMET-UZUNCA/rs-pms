@@ -139,7 +139,8 @@ sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl sta
 
 Dinleyici `--max-messages` mesajdan ya da `--max-memory` MB bellekten sonra iki mesaj arasında temiz çıkar (EKSIK-75); `autorestart=true`
 onu hemen yeniden başlatır, Simphony bağlantıyı kendisi yeniden kurar. Supervisor yoksa systemd birimi: `scripts/rs-pms-simphony.service`
-(`Restart=always`; kurulum dosyanın başında).
+(`Restart=always`; kurulum dosyanın başında). `--max-memory` başlangıç belleğinden düşük verilirse dinleyici ilk mesajdan önce çıkıp
+sürekli yeniden başlardı: sınır en az başlangıç + 16 MB'a yükseltilir ve bir uyarı yazılır.
 
 Güvenlik duvarı: 5010 numaralı port yalnız Simphony sunucusuna (192.168.200.x) açılır; 443 yalnız otel ağına.
 

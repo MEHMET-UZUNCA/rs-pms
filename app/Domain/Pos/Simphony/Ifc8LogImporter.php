@@ -134,7 +134,7 @@ class Ifc8LogImporter
         $row = [
             'property_id' => $p->id, 'interface_id' => $interface->id, 'outlet_id' => $outletId, 'rvc_number' => $rvc, 'check_number' => (string) ($req['CheckNum'] ?? ''),
             'workstation' => ltrim((string) ($req['WSNum'] ?? ''), '0') ?: null, 'employee_number' => $req['UserID'] ?? null, 'covers' => (int) ($req['Covers'] ?? 0),
-            'pos_business_date' => strlen($date) === 6 ? '20'.substr($date, 0, 2).'-'.substr($date, 2, 2).'-'.substr($date, 4, 2) : null,
+            'pos_business_date' => strlen($date) === 6 ? (MessageHandler::posDate('20'.$date) ?: null) : null,
             'business_date' => $p->current_business_date->toDateString(), 'room_number' => $room !== '' ? $room : ($answerRoom !== '' ? $answerRoom : 'POS'), 'total_amount' => $amount('TotalAmount'),
             'subtotals' => json_encode(['source' => 'ifc8', 'tender' => (int) ($req['PaymentMethod'] ?? 0), 'sales' => $series('Subtotal'), 'discounts' => $series('Discount'),
                 'services' => $series('ServiceCharge') ?: $series('Service'), 'taxes' => $series('Tax'), 'serving_period' => $req['ServingTime'] ?? null,

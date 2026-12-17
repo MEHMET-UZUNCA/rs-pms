@@ -38,7 +38,7 @@
         <tr><td>{{ $x->document_no }} {{ __('pms.cash.exchange') }} {{ $x->display_name }}</td><td class="r">+{{ $m($x->foreign_amount) }} {{ $x->currency_code }}</td><td class="r">−{{ $m($x->local_amount) }}</td></tr>
     @endforeach
     @foreach ($movements['deposits']['rows'] as $dm)
-        <tr data-deposit-move><td>{{ $dm->document_no }} {{ $dm->kind === 'withhold' ? __('pms.opt.deposit_applied_row') : ($dm->kind === 'security_deposit_in' ? __('pms.opt.deposit_in') : __('pms.opt.deposit_out')) }} {{ $dm->display_name }} ({{ $dm->confirmation_number }})</td>
+        <tr data-deposit-move @if ($dm->kind === 'withhold' && $dm->reversed_at) style="opacity:.6" @endif><td>{{ $dm->document_no }} {{ $dm->kind === 'withhold' ? __('pms.opt.deposit_applied_row') : ($dm->kind === 'security_deposit_in' ? __('pms.opt.deposit_in') : __('pms.opt.deposit_out')) }} {{ $dm->display_name }} ({{ $dm->confirmation_number }})@if ($dm->kind === 'withhold' && $dm->reversed_at) <span data-deposit-reversed>({{ __('pms.billing.reversed') }})</span>@endif</td>
             <td class="r">{{ $dm->kind === 'withhold' ? '·' : ($dm->kind === 'security_deposit_in' ? '+' : '−') }}{{ $m($dm->amount) }} {{ $dm->currency_code }}</td><td>{{ $dm->code }} {{ $dm->code_name }}</td></tr>
     @endforeach
     @foreach ($movements['deposits']['totals'] as $cur => $tot)

@@ -205,6 +205,19 @@ class SimphonyProtocolTest extends DomainTestCase
         $this->assertSame(0, DB::table('pms_postings')->where('source', 'simphony')->count());
     }
 
+    public function test_invalid_pos_date_is_declined_without_sql_error(): void
+    {
+        $body = self::body([1 => 100], [], '5003', 3, '100.00');
+        $body[array_search('20261201', $body, true)] = '20261399';
+        $post = $this->send('01', 'IFC_CHG_PST', ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...$body]);
+
+        $this->assertSame(['N', 'D', str_pad('Invalid date', 30)], $post->fields);
+        $row = DB::table('pms_pos_postings')->sole();
+        $this->assertSame(['rejected', 'invalid_date', null], [$row->status, $row->reject_reason, $row->pos_business_date]);
+        $this->assertSame(0, DB::table('pms_postings')->where('source', 'simphony')->count());
+        $this->assertSame([null, false, '2026-02-28'], [MessageHandler::posDate(''), MessageHandler::posDate('2026-12-01'), MessageHandler::posDate('20260228')]);
+    }
+
     public function test_non_front_office_tender_posts_sale_and_payment_to_pseudo_room_like_fidelio(): void
     {
         // Fidelio 24.11.2026: CHK 15151781 Rocks Patisserie, 170 TL Visa → 9902 POS: 820 Rocks Pattiserie Food 170 + 910 Visa Card 170

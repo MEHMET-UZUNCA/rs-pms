@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\CashierService;
+use App\Domain\Cashiering\Services\CashMovementService;
+use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -86,7 +90,7 @@ class SecurityDepositCashierTest extends DomainTestCase
         $this->assertSame('withheld', DB::table('pms_security_deposits')->value('status'));
         $eur = app(CashierService::class)->totals($shift)->firstWhere('currency_code', 'EUR');
         $this->assertSame(20.0, $eur->system_amount);
-        $this->assertSame(['in' => 100.0, 'out' => 80.0, 'applied' => 20.0], app(\App\Domain\Cashiering\Services\CashMovementService::class)->depositMovements($shift)['totals']['EUR']);
+        $this->assertSame(['in' => 100.0, 'out' => 80.0, 'applied' => 20.0], app(CashMovementService::class)->depositMovements($shift)['totals']['EUR']);
     }
 
     /** HATA-55: 500 alınır, 100 kesilir, 400 iade → misafir iki kez ödemez (folyo net 0), vardiya: alınan 500 / iade 400 / mahsup 100. */
@@ -106,19 +110,21 @@ class SecurityDepositCashierTest extends DomainTestCase
 
         $this->assertSame($before, $balance(), 'Kesinti depozitodan karşılandı: folyo bakiyesi değişmez');
         $this->assertSame(0.0, (float) DB::table('pms_postings')->where('folio_id', $folio->id)->where('note', 'security_deposit:'.$dep->id)->sum('amount'));
-        $this->assertSame(['in' => 500.0, 'out' => 400.0, 'applied' => 100.0], app(\App\Domain\Cashiering\Services\CashMovementService::class)->depositMovements($shift)['totals']['TRY']);
+        $this->assertSame(['in' => 500.0, 'out' => 400.0, 'applied' => 100.0], app(CashMovementService::class)->depositMovements($shift)['totals']['TRY']);
         $this->assertSame(100.0, app(CashierService::class)->totals($shift)->firstWhere('code', '900')->system_amount);   // kasada kalan nakit: 500 − 400
         $this->assertSame([], app(ReservationOptionsService::class)->depositHeld($this->res));
         $as->get('/cashier')->assertOk()->assertSee(__('pms.opt.deposit_applied_row'));
 
         // Gelir kaydının ters kaydı mahsubu da çevirir; kesinti geri alınır, depozito yeniden elde
         $w = DB::table('pms_security_deposit_movements')->where('kind', 'withhold')->sole();
-        app(\App\Domain\Cashiering\Services\PostingService::class)->reverse(\App\Domain\Cashiering\Models\Posting::findOrFail($w->posting_id), null, 'Yanlış', $this->fom->id);
+        app(PostingService::class)->reverse(Posting::findOrFail($w->posting_id), null, 'Yanlış', $this->fom->id);
         $this->assertNotNull(DB::table('pms_postings')->where('id', $w->applied_posting_id)->value('reversed_by_id'));
         $this->assertSame($before, $balance());
         $this->assertNotNull(DB::table('pms_security_deposit_movements')->where('id', $w->id)->value('reversed_at'));
         $this->assertSame(['TRY' => 100.0], app(ReservationOptionsService::class)->depositHeld($this->res));
-        $this->assertSame(['in' => 500.0, 'out' => 400.0], app(\App\Domain\Cashiering\Services\CashMovementService::class)->depositMovements($shift)['totals']['TRY']);
+        $this->assertSame(['in' => 500.0, 'out' => 400.0], app(CashMovementService::class)->depositMovements($shift)['totals']['TRY']);
+        // HATA-80: ters çevrilen mahsup satırı vardiya listesinde işaretli görünür
+        $as->get("/cashier/shifts/{$shift->id}")->assertOk()->assertSee('data-deposit-reversed', false);
     }
 
     /** HATA-58: elde kalan depozito döviz bazında (toplanmaz) */
@@ -144,8 +150,8 @@ class SecurityDepositCashierTest extends DomainTestCase
         $fruit = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'T11F', 'name' => 'Meyve']);
         $bd = DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
         $svc = app(ReservationOptionsService::class);
-        $as->post($this->url('amenity'), ['amenity_id' => $wine, 'deliver_date' => \Illuminate\Support\Carbon::parse($bd)->format('d.m.Y'), 'cycle' => 'once', 'quantity' => 2])->assertSessionHas('status');
-        $as->post($this->url('amenity'), ['amenity_id' => $fruit, 'deliver_date' => \Illuminate\Support\Carbon::parse($bd)->format('d.m.Y'), 'cycle' => 'daily', 'quantity' => 1])->assertSessionHas('status');
+        $as->post($this->url('amenity'), ['amenity_id' => $wine, 'deliver_date' => Carbon::parse($bd)->format('d.m.Y'), 'cycle' => 'once', 'quantity' => 2])->assertSessionHas('status');
+        $as->post($this->url('amenity'), ['amenity_id' => $fruit, 'deliver_date' => Carbon::parse($bd)->format('d.m.Y'), 'cycle' => 'daily', 'quantity' => 1])->assertSessionHas('status');
         $w = DB::table('pms_reservation_amenities')->where('amenity_id', $wine)->value('id');
         $postings = fn () => DB::table('pms_postings')->where('reservation_id', $this->res->id)->where('transaction_code_id', $code)->where('description', 'like', 'Şarap%');
 
@@ -202,7 +208,7 @@ class SecurityDepositCashierTest extends DomainTestCase
         $good = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'H56G', 'name' => 'Şampanya', 'transaction_code_id' => $this->revenue(), 'price' => 300]);
         $car = (int) DB::table('pms_transport_types')->insertGetId(['property_id' => $this->property, 'code' => 'H56C', 'name' => 'Bozuk araç', 'transaction_code_id' => $payment, 'price' => 900]);
         $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
-        $day = \Illuminate\Support\Carbon::parse($bd)->format('d.m.Y');
+        $day = Carbon::parse($bd)->format('d.m.Y');
         $fo->post($this->url('amenity'), ['amenity_id' => $bad, 'deliver_date' => $day, 'cycle' => 'once', 'quantity' => 1])->assertSessionHas('status');
         $fo->post($this->url('amenity'), ['amenity_id' => $good, 'deliver_date' => $day, 'cycle' => 'once', 'quantity' => 1])->assertSessionHas('status');
         $fo->post($this->url('transport'), ['direction' => 'arrival', 'transport_type_id' => $car, 'persons' => 1])->assertSessionHas('status');
@@ -230,7 +236,7 @@ class SecurityDepositCashierTest extends DomainTestCase
             'transaction_code_id' => $code, 'price' => 400]);
         $flowers = (int) DB::table('pms_amenities')->insertGetId(['property_id' => $this->property, 'code' => 'E73F', 'name' => 'Çiçek', 'department' => 'housekeeping']);
         $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
-        $day = \Illuminate\Support\Carbon::parse($bd)->format('d.m.Y');
+        $day = Carbon::parse($bd)->format('d.m.Y');
         foreach ([$cake, $flowers] as $a) {
             $this->actingAs($this->fom)->post($this->url('amenity'), ['amenity_id' => $a, 'deliver_date' => $day, 'cycle' => 'once', 'quantity' => 1])->assertSessionHas('status');
         }
