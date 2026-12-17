@@ -251,6 +251,7 @@ return [
         'updated' => ':count oda güncellendi.', 'outage_saved' => ':count oda arızalı / hizmet dışı yapıldı.', 'released' => 'Oda hizmete açıldı.',
         'filters' => ['vd' => 'Boş kirli', 'vc' => 'Boş temiz', 'od' => 'Dolu kirli', 'oc' => 'Dolu temiz', 'ins' => 'Kontrol edildi',
             'arr' => 'Girişler', 'dep' => 'Çıkışlar', 'ooo' => 'OOO / OOS'],
+        'note_required' => 'Bu sebep için not yazılmalı.',   // B7
     ],
 
     'validation' => [
@@ -331,6 +332,8 @@ return [
         'meals_first_day' => 'Giriş günü', 'meals_departure_day' => 'Çıkış günü', 'meals_day_use' => 'Günübirlik rezervasyon',
         'meals' => ['breakfast' => 'Kahvaltı', 'lunch' => 'Öğle', 'dinner' => 'Akşam'],
         'meal_hint' => 'Günlük öğün sayılarında (mutfak tahmini) kullanılır: pansiyonun hangi öğünleri giriş günü, çıkış günü ve günübirlikte sayılır.',
+        'inspection_checklist' => 'Inspected öncesi kontrol listesi',   // B5
+        'checklist' => ['optional' => 'İsteğe bağlı — Varsayılan (Suite8)', 'required' => 'Zorunlu'],   // B5
     ],
 
     'exchange' => [
@@ -705,6 +708,7 @@ Kaya, Ayşe
             'res_type' => 'Rez. tipi',   // A1
             'check' => 'Kontrol',   // A3
             'over_limit' => 'Aşım',   // A4
+            'penalty' => 'Ceza',   // no-show cezası
         ],
         'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
@@ -735,6 +739,12 @@ Kaya, Ayşe
         'hint' => 'Pasif oda satılmaz, müsaitlikte sayılmaz. Geçmişi olan oda (rezervasyon, folyo kaydı, arıza) silinmez — pasif yapın. Odaya atanmış rezervasyon varken oda tipi değiştirilemez ve oda pasif yapılamaz.',
         'has_reservations' => 'Bu odaya atanmış rezervasyonlar var (:list); önce taşıyın.', 'in_use' => ':room odasının geçmişi var, silinemez; pasif yapın.',
         'deleted' => ':room odası silindi.', 'confirm_delete' => ':room odası silinsin mi?',
+        'connected' => 'Bağlantılı odalar',   // B6
+        'connected_short' => 'Bağlantılı',   // B6
+        'connected_hint' => 'Ara kapıyla birbirine açılan odalar (Suite8 Connecting Rooms): oda numaraları virgülle. İki yönlü kaydedilir (1104 ↔ 1105); oda planında (⇄) ve rezervasyon kartında görünür.',   // B6
+        'connected_unknown' => 'Bilinmeyen oda numarası: :rooms',   // B6
+        'connected_self' => 'Oda kendisine bağlanamaz.',   // B6
+        'connected_free' => 'boş',   // B6
     ],
 
     'loginscreen' => [
@@ -835,6 +845,7 @@ Kaya, Ayşe
             'default_credit_limit' => 'Rezervasyon başına varsayılan kredi limiti (0 = yok)',
             'penalty_transaction_code' => 'İptal / no-show cezası departman kodu',
             'pos_reject_over_limit' => 'Simphony: kredi limiti aşılırsa çeki reddet',
+            'night_audit_no_show_penalty' => 'Gece kapanışı iptal politikasının no-show cezasını yazar',
         ],
     ],
 
@@ -927,6 +938,7 @@ Kaya, Ayşe
             'reservation_types' => 'Rezervasyon tipleri', 'vip_levels' => 'VIP seviyeleri', 'reason_codes' => 'Sebep kodları', 'room_features' => 'Oda özellikleri',
             'room_classes' => 'Oda sınıfları', 'buildings' => 'Bloklar', 'floors' => 'Katlar', 'hk_sections' => 'Kat hizmetleri bölümleri', 'hk_status_codes' => 'Kat hizmetleri kodları',
             'folio_groups' => 'Hesap grupları', 'billing_instructions' => 'Fatura talimatları', 'cancellation_policies' => 'İptal kuralları',
+            'room_status_reasons' => 'Oda durum sebepleri (OOO / OOS)',   // B7
             'articles' => 'Ürünler (minibar)',
             'window_types' => 'Pencere tipleri',
         ],
@@ -962,6 +974,7 @@ Kaya, Ayşe
             'room_classes' => 'Oda tiplerinin otel segmenti (Fidelio YCAD).', 'buildings' => 'Otelin blokları / binaları.', 'floors' => 'Bloklara göre katlar.',
             'hk_sections' => 'Oda listeleri için kat hizmetleri bölümleri.', 'hk_status_codes' => 'Kat hizmetleri ekranındaki kodlar; "Oda durumu" kodun verdiği durum (boş = yalnız işaret). Kodlar silinemez.',
             'folio_groups' => 'Rezervasyonsuz hesap grupları (ör. PM Accounts).', 'billing_instructions' => 'Standart fatura talimatları; departman kodları virgülle (* = hepsi), ör. HB = 130, 110, 100.', 'cancellation_policies' => 'Fiyat kodları ve onay mektupları için iptal kuralı metinleri.',
+            'room_status_reasons' => 'Arızalı (OOO) / servis dışı (OOS) oda sebepleri (Suite8 Room Status Reasons); OOO ve OOS için tek liste — Varsayılan (Suite8). Not zorunlu = sebep seçilince not yazılmalı. Pasif sebepler listede çıkmaz.',   // B7
             'articles' => 'Satılan ürünler (Fidelio Articles): kat hizmetlerinde minibar girişi ve santralden gelen minibar (MA kodu) bu listeyi kullanır. Minibar listesinde ürün grubu MIN olanlar ya da departman kodu minibar gelir türünde olanlar çıkar; ücret ürünün departman koduyla yazılır.',
             'window_types' => 'Folyo pencere tipleri (Suite8 Billing Window Types). Pencere açılınca numarasına göre tipi bağlanır ve ödeyeni gelir: şirket tipinde rezervasyonun şirketi, acente tipinde acentesi (yoksa misafir). Varsayılan: 1 misafir, 2 şirket, 3 ekstra, 4 acente. Yönlendirme talimatları pencereleri bu adlarla gösterir.',
         ],
@@ -1195,6 +1208,37 @@ Kaya, Ayşe
         'override' => 'Amir onayı: sınır dışındaki fiyatla kaydet', 'reason' => 'Neden',
         'err_reason' => 'Sınır dışındaki fiyatı kaydetmek için neden yazın.',
         'need_supervisor' => 'Bu fiyatı "Fiyat sınırı dışındaki elle fiyatı onaylama" yetkisi olan bir amir onaylamalı.',
+    ],
+    // B5: Inspected kontrol listesi
+    'insp' => [
+        'title' => 'Oda kontrolü — :room',
+        'setup_title' => 'Kontrol listeleri',
+        'setup_subtitle' => 'Odayı Inspected yapmadan önceki kontrol listeleri',
+        'room_type' => 'Oda tipi',
+        'all_types' => '— bütün oda tipleri —',
+        'none' => 'Henüz kontrol listesi yok.',
+        'sort' => 'Sıra',
+        'steps' => 'Adımlar',
+        'steps_hint' => 'Her satıra bir adım, sırasıyla. Zorunlu adımın başına * yazın.',
+        'used' => 'Bu listeyle yapılmış kontrol: :count',
+        'setup_hint' => 'Odanın tipine ait liste, yoksa genel liste (oda tipi boş) kullanılır. Inspected\'tan önce kontrol listesinin gerekip gerekmediği Rezervasyon seçeneklerinde (Varsayılan (Suite8): isteğe bağlı).',
+        'saved' => 'Kontrol listesi kaydedildi.',
+        'deleted' => 'Kontrol listesi silindi.',
+        'err_steps' => 'En az bir adım yazın.',
+        'err_room' => 'Oda bulunamadı.',
+        'required' => 'Inspected için kontrol listesi gerekli: :rooms nolu oda(lar) (Kat Hizmetleri → ✓ Kontrol).',
+        'failed' => 'Kontrol geçmedi; oda olduğu gibi kaldı. İşaretlenmeyen zorunlu adımlar: :steps',
+        'passed' => ':room nolu oda kontrol edildi (Inspected).',
+        'required_step' => 'Zorunlu',
+        'form_hint' => 'Zorunlu adımların (*) hepsi işaretlenince oda Inspected olur; olmazsa kontrol kaydedilir, oda olduğu gibi kalır.',
+        'no_template' => 'Bu oda tipi için kontrol listesi tanımlı değil; kaydedince oda Inspected olur.',
+        'note' => 'Not',
+        'submit' => 'Kontrolü kaydet',
+        'history' => 'Son kontroller',
+        'ok' => 'Geçti',
+        'not_ok' => 'Geçmedi',
+        'unchecked' => 'İşaretlenmeyen',
+        'link' => 'Kontrol (liste)',
     ],
     'attach' => [
         'title' => 'Ekler', 'back' => 'Geri', 'button' => 'Ekler (:count)', 'file' => 'Dosya', 'category' => 'Tür', 'description' => 'Açıklama',

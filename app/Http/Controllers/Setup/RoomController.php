@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Inventory\Support\RoomConnections;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Http\Controllers\Controller;
+use App\Support\Audit\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -32,12 +35,13 @@ class RoomController extends Controller
         $features = DB::table('pms_room_feature_room as x')->join('pms_room_features as f', 'f.id', '=', 'x.room_feature_id')
             ->whereIn('x.room_id', $rooms->pluck('id'))->orderBy('f.code')->get(['x.room_id', 'f.code'])->groupBy('room_id');
 
-        return view('setup.rooms.index', $this->lists($p) + ['rooms' => $rooms, 'features' => $features, 'type' => $type, 'floor' => $floor, 'inactive' => $inactive]);
+        return view('setup.rooms.index', $this->lists($p) + ['rooms' => $rooms, 'features' => $features, 'type' => $type, 'floor' => $floor, 'inactive' => $inactive,
+            'connections' => RoomConnections::map($p, $rooms->pluck('id'))]);
     }
 
     public function create(): View
     {
-        return view('setup.rooms.form', $this->lists(app(Property::class)->id) + ['room' => null, 'selected' => []]);
+        return view('setup.rooms.form', $this->lists(app(Property::class)->id) + ['room' => null, 'selected' => [], 'connected' => '']);
     }
 
     public function edit(int $room): View
@@ -47,16 +51,21 @@ class RoomController extends Controller
         abort_unless($row, 404);
 
         return view('setup.rooms.form', $this->lists($p) + ['room' => $row,
-            'selected' => DB::table('pms_room_feature_room')->where('room_id', $room)->pluck('room_feature_id')->map(fn ($i) => (int) $i)->all()]);
+            'selected' => DB::table('pms_room_feature_room')->where('room_id', $room)->pluck('room_feature_id')->map(fn ($i) => (int) $i)->all(),
+            'connected' => RoomConnections::of($p, $room)->pluck('number')->implode(', ')]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $p = app(Property::class)->id;
         [$data, $features] = $this->validated($request, $p, null);
-        $id = DB::transaction(function () use ($data, $features, $p) {
+        $connected = $this->connected($request, $p, null);
+        $id = DB::transaction(function () use ($data, $features, $p, $connected) {
             $id = DB::table('pms_rooms')->insertGetId($data + ['property_id' => $p, 'created_at' => now(), 'updated_at' => now()]);
             $this->syncFeatures($id, $features);
+            if ($connected !== null) {
+                RoomConnections::sync($id, $connected);
+            }
 
             return $id;
         });
@@ -71,6 +80,7 @@ class RoomController extends Controller
         $old = DB::table('pms_rooms')->where('id', $room)->where('property_id', $p)->whereNull('deleted_at')->first();
         abort_unless($old, 404);
         [$data, $features] = $this->validated($request, $p, $room);
+        $connected = $this->connected($request, $p, $room);
         if ((int) $old->room_type_id !== (int) $data['room_type_id'] || ! $data['is_active']) {
             // Gelecekte bu odaya atanmış rezervasyon varken tip değiştirilemez / pasif yapılamaz
             $future = DB::table('pms_reservations')->where('room_id', $room)->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'in_house'])->pluck('confirmation_number');
@@ -78,9 +88,17 @@ class RoomController extends Controller
                 return back()->withInput()->with('error', __('pms.rooms_setup.has_reservations', ['list' => $future->take(5)->implode(', ')]));
             }
         }
-        DB::transaction(function () use ($room, $data, $features) {
+        DB::transaction(function () use ($room, $data, $features, $connected, $p) {
             DB::table('pms_rooms')->where('id', $room)->update($data + ['updated_at' => now()]);
             $this->syncFeatures($room, $features);
+            if ($connected !== null) {
+                $before = RoomConnections::of($p, $room)->pluck('number')->all();
+                RoomConnections::sync($room, $connected);
+                $after = RoomConnections::of($p, $room)->pluck('number')->all();
+                if ($before !== $after) {
+                    Audit::record('room', $room, 'connections', ['connected' => $before], ['connected' => $after], null, $p);
+                }
+            }
         });
         $this->rebuild($p, array_unique([(int) $old->room_type_id, (int) $data['room_type_id']]));
 
@@ -98,6 +116,7 @@ class RoomController extends Controller
             return back()->with('error', __('pms.rooms_setup.in_use', ['room' => $row->number]));
         }
         DB::table('pms_room_feature_room')->where('room_id', $room)->delete();
+        RoomConnections::sync($room, []);
         DB::table('pms_rooms')->where('id', $room)->delete();
         $this->rebuild($p, [(int) $row->room_type_id]);
 
@@ -123,6 +142,29 @@ class RoomController extends Controller
         foreach ($typeIds as $typeId) {
             app(AvailabilityService::class)->rebuild($propertyId, $bd, $bd->addDays(365), $typeId);
         }
+    }
+
+    /**
+     * B6: "Bağlantılı odalar" alanı (oda numaraları, virgül / boşlukla). Alan gönderilmediyse null (dokunulmaz).
+     *
+     * @return list<int>|null
+     */
+    private function connected(Request $request, int $p, ?int $id): ?array
+    {
+        if (! $request->has('connected')) {
+            return null;
+        }
+        $numbers = collect(preg_split('/[\s,;]+/', mb_strtoupper((string) $request->input('connected'))))->filter()->unique()->values();
+        $rooms = DB::table('pms_rooms')->where('property_id', $p)->whereNull('deleted_at')->where('is_pseudo', false)->whereIn('number', $numbers)->pluck('id', 'number');
+        $unknown = $numbers->reject(fn ($n) => isset($rooms[$n]));
+        if ($unknown->isNotEmpty()) {
+            throw ValidationException::withMessages(['connected' => __('pms.rooms_setup.connected_unknown', ['rooms' => $unknown->implode(', ')])]);
+        }
+        if ($id !== null && $rooms->contains($id)) {
+            throw ValidationException::withMessages(['connected' => __('pms.rooms_setup.connected_self')]);
+        }
+
+        return $rooms->values()->map(fn ($v) => (int) $v)->all();
     }
 
     /** @param list<int> $features */

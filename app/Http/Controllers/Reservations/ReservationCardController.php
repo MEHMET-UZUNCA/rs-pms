@@ -24,6 +24,7 @@ use App\Support\RecordLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use App\Domain\Inventory\Support\RoomConnections;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -411,6 +412,24 @@ class ReservationCardController extends Controller
         return back()->with('status', __('pms.share.removed'));
     }
 
+    /**
+     * B6: rezervasyonun odasına bağlı odalar ve konaklama tarihlerinde o odalardaki rezervasyonlar (aile / grup bağlantılı oda isteği).
+     *
+     * @return list<array{number: string, stays: \Illuminate\Support\Collection<int, object>}>
+     */
+    private function connectedStays(int $p, Reservation $reservation): array
+    {
+        if (! $reservation->exists || ! $reservation->room_id) {
+            return [];
+        }
+
+        return RoomConnections::of($p, (int) $reservation->room_id)->map(fn ($room) => ['number' => $room->number,
+            'stays' => DB::table('pms_reservations as r')->leftJoin('pms_profiles as g', 'g.id', '=', 'r.profile_id')->where('r.room_id', $room->id)
+                ->whereIn('r.status', ['confirmed', 'tentative', 'in_house'])->where('r.arrival_date', '<', $reservation->departure_date->toDateString())
+                ->where('r.departure_date', '>', $reservation->arrival_date->toDateString())->orderBy('r.arrival_date')
+                ->get(['r.id', 'r.confirmation_number', 'r.status', 'r.arrival_date', 'r.departure_date', 'g.display_name'])])->values()->all();
+    }
+
     private function card(Reservation $reservation): View
     {
         $p = app(Property::class)->id;
@@ -428,6 +447,8 @@ class ReservationCardController extends Controller
             'pbxDefault' => ($pbx = DB::table('pms_pbx_interfaces')->where('property_id', $p)->where('is_active', true)->first(['checkin_right'])) ? (string) $pbx->checkin_right : null,
             'discounts' => DB::table('pms_pos_discounts')->where('property_id', $p)->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
             'rooms' => DB::table('pms_rooms')->where('property_id', $p)->where('is_active', true)->orderBy('number')->get(['id', 'number', 'room_type_id', 'fo_status', 'hk_status']),
+            'connections' => RoomConnections::map($p),   // B6: bağlantılı odalar
+            'connectedStays' => $this->connectedStays($p, $reservation),
             'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr']),
             'firms' => Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->orderBy('display_name')->get(['id', 'display_name', 'type']),
             // Anlaşmalı fiyatlar: firma / acenta / misafir seçilince fiyat kodu listesinin başında önerilir (Suite8 Negotiated Rates)

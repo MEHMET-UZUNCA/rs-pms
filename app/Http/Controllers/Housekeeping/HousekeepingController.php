@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -86,7 +87,7 @@ class HousekeepingController extends Controller
             'codes' => DB::table('pms_hk_status_codes')->where('property_id', $property->id)->where('is_active', true)->orderBy('sort')->get(),
             'floors' => DB::table('pms_floors')->where('property_id', $property->id)->orderBy('sort')->get(['id', 'name']),
             'blocks' => DB::table('pms_buildings')->where('property_id', $property->id)->orderBy('code')->get(['id', 'name']),
-            'reasons' => DB::table('pms_reason_codes')->where('property_id', $property->id)->where('category', 'room_status')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
+            'reasons' => DB::table('pms_reason_codes')->where('property_id', $property->id)->where('category', 'room_status')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'requires_note']),
             'house' => app(HouseStatusService::class)->compute($property->id),   // alt durum çubuğu (Fidelio)
         ]);
     }
@@ -146,9 +147,13 @@ class HousekeepingController extends Controller
         $data = $request->validate([
             'rooms' => ['required', 'array', 'min:1'], 'rooms.*' => ['integer'], 'type' => ['required', Rule::in(['ooo', 'oos', 'OOO', 'OOS'])],
             'date_from' => ['required', 'date'], 'date_to' => ['required', 'date', 'after:date_from'],
-            'reason_code_id' => ['required', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)],
+            // B7: yalnız etkin oda durum sebebi (Kod tabloları → Oda durum sebepleri); "not zorunlu" sebepte not istenir
+            'reason_code_id' => ['required', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)->where('category', 'room_status')->where('is_active', true)],
             'note' => ['nullable', 'string', 'max:500'],
         ], ['rooms.required' => __('pms.hkscreen.select_rooms')], ['date_from' => __('pms.hkscreen.from'), 'date_to' => __('pms.hkscreen.to')]);
+        if (trim((string) ($data['note'] ?? '')) === '' && DB::table('pms_reason_codes')->where('id', $data['reason_code_id'])->value('requires_note')) {
+            throw ValidationException::withMessages(['note' => __('pms.hkscreen.note_required')]);
+        }
         try {
             DB::transaction(function () use ($data, $property, $request) {
                 foreach ($data['rooms'] as $roomId) {

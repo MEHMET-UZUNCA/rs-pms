@@ -94,6 +94,11 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   - Düzeltmeyle (ters kayıt) kaldırılmış ceza geçersizdir; sonraki çağrı yeniden yazar.
   - Rezervasyon satırı kilitlenir, aynı anda iki çağrı tek kayıt atar.
 - Politika / kural yoksa, tutar 0 ise ya da rezervasyon içeride, çıkmış veya iptal ise hiçbir şey yazılmaz ve null döner.
+- Gece kapanışı (Geliştirici 2): no-show adımı rezervasyonları no_show'a çevirdikten sonra o günün **bütün** no-show'ları için
+  `apply($r, kapanışı yapan kullanıcı)` çağırır (yarıda kalıp devam eden kapanışta önceden çevrilenler de kapsanır; çift ceza yazılmaz).
+  Adım sonucu `penalties`, `penalty_total`. Genel Ayarlar → Kasa → "Gece kapanışı iptal politikasının no-show cezasını yazar"
+  (`billing.night_audit_no_show_penalty`) — **Varsayılan (Suite8): açık** (politika varsa ceza yazılır). Yazılan ceza No Show Report'ta
+  (FO6) "Ceza" sütununda.
 
 ## Varsayılan yetkiler (ModuleDefaultsSeeder)
 

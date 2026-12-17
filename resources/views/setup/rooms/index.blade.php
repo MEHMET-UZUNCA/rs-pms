@@ -17,17 +17,18 @@
             <div class="flex-1 min-h-0 overflow-auto">
                 <table class="grid-table min-w-[48rem]" id="room-grid" data-grid data-selected="{{ session('selected', 0) }}">
                     <thead><tr><th>{{ __('pms.rooms_setup.number') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.rooms_setup.building') }}</th><th>{{ __('pms.hkscreen.floor') }}</th>
-                        <th class="text-right">{{ __('pms.rtypes.max_occupancy_short') }}</th><th>{{ __('pms.rooms_setup.features') }}</th><th>{{ __('pms.rooms_setup.flags') }}</th></tr></thead>
+                        <th class="text-right">{{ __('pms.rtypes.max_occupancy_short') }}</th><th>{{ __('pms.rooms_setup.features') }}</th><th>{{ __('pms.rooms_setup.connected_short') }}</th><th>{{ __('pms.rooms_setup.flags') }}</th></tr></thead>
                     <tbody>
                     @foreach ($rooms as $r)
                         <tr data-id="{{ $r->id }}" data-url-edit="{{ route('setup.rooms.edit', $r->id) }}" @class(['is-inactive' => ! $r->is_active])>
                             <td class="font-semibold">{{ $r->number }}@if ($r->name) <span class="font-normal text-muted">{{ $r->name }}</span>@endif</td>
                             <td>{{ $r->type_code }}</td><td>{{ $r->building_name }}</td><td>{{ $r->floor_name }}</td><td class="text-right">{{ $r->max_occupancy }}</td>
                             <td class="text-[12px]">{{ ($features[$r->id] ?? collect())->pluck('code')->implode(', ') }}</td>
+                            <td class="text-[12px]" data-connected="{{ ($connections[$r->id] ?? collect())->pluck('number')->implode(',') }}">{{ ($connections[$r->id] ?? collect())->pluck('number')->implode(', ') }}</td>
                             <td class="text-[12px]">{{ collect(['is_smoking' => 'smoking', 'is_accessible' => 'accessible', 'is_pseudo' => 'pseudo'])->filter(fn ($l, $f) => $r->{$f})->map(fn ($l) => __('pms.rooms_setup.'.$l))->implode(', ') }}</td>
                         </tr>
                     @endforeach
-                    <tr data-grid-empty @if ($rooms->isNotEmpty()) hidden @endif><td colspan="7" class="text-center text-muted py-6">{{ __('pms.common.no_records') }}</td></tr>
+                    <tr data-grid-empty @if ($rooms->isNotEmpty()) hidden @endif><td colspan="8" class="text-center text-muted py-6">{{ __('pms.common.no_records') }}</td></tr>
                     </tbody>
                 </table>
             </div>

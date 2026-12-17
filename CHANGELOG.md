@@ -47,6 +47,35 @@
 - **HATA-91 kredi limitini yalnız yetkili değiştirir (Geliştirici 1):** rezervasyon kartı ve finansal hesapta kredi limiti yeni
   `cashiering.credit_limit_edit` yetkisiyle (SUP, IT1, FOM, ACC) değişir. Yetkisize alan salt okunur, sunucu değeri yok sayar. 0 = limit
   yok (boşaltılır). Değişiklik `credit_limit_changed` denetim kaydına yazılır (docs/20 §6). (M.U)
+- **Gece kapanışı raporları (SORU-18 A1):** *No Show Report* (Ön Büro, tarih süzgeci): gelişi o gün olup no-show olan rezervasyonlar
+  (rezervasyon tipi / garanti, acenta / şirket, folyo bakiyesi, oda geliri); gece kapanışı paketinde de saklanır, arşivden kapanan günün
+  haliyle açılır. docs/10 FO6. (M.U)
+- **Gece kapanışı raporları (A2):** *Pending Arrivals / Departures* (kalan geliş / çıkış): gelmemiş gelişler ve çıkmamış çıkışlar, bakiyeyle;
+  gece kapanışında kontroller geçtiği anki haliyle (no-show adımından önce) pakete alınır, arşivde değişmez. docs/10 FO7. (M.U)
+- **Gece kapanışı raporları (A3):** *Room & Rate Check*: o geceki fiyatı 0, fiyat kodu olmayan, elle fiyatlı, ücretsiz (comp) ve otel
+  kullanımı (HU) geceler (SORU-5 bayrakları); gece kapanışı paketinde. docs/10 FO8. (M.U)
+- **Gece kapanışı paketi (A5):** pakete çıkışlar, iptaller / no-show'lar, ertesi günün gelişleri (arşivde rapor tarihi ertesi gün),
+  oda durumu ve uyumsuz odalar eklendi; oda durumu ve uyumsuz odalar kontroller geçtiği anki haliyle sabitlenir. docs/10. (M.U)
+- **Gece kapanışı ekranı (A6):** önceki bir kapanış tarihle seçilir (geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu):
+  adımları, hataları, atlanan hizmet ücretleri, kontrol uyarıları ve amir gerekçeleri, kapanan günün özeti. docs/07. (M.U)
+- **Gece kapanışı raporları (A4):** *Credit Limit Report* (Kasa): kredi limitini aşan açık hesaplar (limitin kaynağı, limit, bakiye, aşım);
+  hesap Yazılımcı 1'in `CreditLimitService`'iyle; gece kapanışı paketinde oda ücretleri yazıldıktan sonraki haliyle. docs/10 FI8. (M.U)
+- **Oda durum sebepleri (B7):** Ayarlar → Kod tabloları → Oda durum sebepleri (Suite8 Room Status Reasons; OOO / OOS için tek liste,
+  Varsayılan (Suite8)). OOO / OOS yalnız etkin oda durum sebebiyle girilir (önce her sebep kodu kabul ediliyordu); "not zorunlu" sebepte not istenir. docs/07. (M.U)
+- **Inspected kontrol listesi (B5):** Ayarlar → Kontrol listeleri (oda tipine özel ya da genel; `*` zorunlu adım; P6 tabloları
+  `key = inspection`), Kat Hizmetleri → ✓ Kontrol / telefonda "Kontrol (liste)": zorunlu adımlar tamamsa oda Inspected, değilse kayıt
+  yazılır oda kalır; son kontroller (`pms_room_inspections`). Rezervasyon seçeneği "Inspected öncesi kontrol listesi": isteğe bağlı
+  (Varsayılan (Suite8)) / zorunlu (toplu INS geçen kontrol ister). docs/03 P6, docs/07. (M.U)
+- **Bağlantılı odalar (B6):** Ayarlar → Odalar → oda kartında tanım (iki yönlü, `pms_room_connections`); oda listesinde sütun, oda
+  planında `⇄`, rezervasyon kartında bağlantılı odalar ve o tarihlerdeki rezervasyonları. docs/07. (M.U)
+- **Gece kapanışında no-show cezası:** no-show adımı o günün no-show'ları için `NoShowPenalty::apply` çağırır (kapanışı yapan
+  kullanıcıyla; tekrar çalışmada çift ceza yok). Genel Ayarlar → Kasa → `billing.night_audit_no_show_penalty` (Varsayılan (Suite8): açık).
+  No Show Report'ta "Ceza" sütunu ve toplamı. docs/22, docs/10 FO6. (M.U)
+- **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
+  işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
+  tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan
+  hataları `{"error": "validation", "message", "errors"}`; MUR / DND ucu da `validation` döner (önceden `invalid`); docs/11 §11.4.
+  (g) Uyuşmazlık kontrol notu üstüne yazılmaz: her not değişiklik kaydına düşer, ekranda son not ve "Geçmiş (n)". (M.U)
 - **Kimlik / pasaport tarama kutusu (Geliştirici 1):** tarayıcının ağ klasörüne bıraktığı taramalar dakikada bir alınır (`pms:scan-inbox`).
   - MRZ sunucuda okunur (tesseract, pdftoppm, ImageMagick; kontrol haneleri denetlenir). OCR yoksa tarama "okunamadı" olarak elle
     eşleştirmeye düşer.
@@ -100,24 +129,6 @@
   - Yetkiler: `attachments.view`, `attachments.manage` ve kimlik / pasaport için `attachments.sensitive` (görüntüleme denetime yazılır).
   - Başka tesisin eki 404 döner. Silme soft delete'tir ve denetime yazılır.
   - KVKK kimlik eki saklama süresi (gün) varsayılan kapalı, otel karar verecek; gece `pms:purge-attachments` siler (docs/22). (M.U)
-- **Gece kapanışı raporları (SORU-18 A1):** *No Show Report* (Ön Büro, tarih süzgeci): gelişi o gün olup no-show olan rezervasyonlar
-  (rezervasyon tipi / garanti, acenta / şirket, folyo bakiyesi, oda geliri); gece kapanışı paketinde de saklanır, arşivden kapanan günün
-  haliyle açılır. docs/10 FO6. (M.U)
-- **Gece kapanışı raporları (A2):** *Pending Arrivals / Departures* (kalan geliş / çıkış): gelmemiş gelişler ve çıkmamış çıkışlar, bakiyeyle;
-  gece kapanışında kontroller geçtiği anki haliyle (no-show adımından önce) pakete alınır, arşivde değişmez. docs/10 FO7. (M.U)
-- **Gece kapanışı raporları (A3):** *Room & Rate Check*: o geceki fiyatı 0, fiyat kodu olmayan, elle fiyatlı, ücretsiz (comp) ve otel
-  kullanımı (HU) geceler (SORU-5 bayrakları); gece kapanışı paketinde. docs/10 FO8. (M.U)
-- **Gece kapanışı paketi (A5):** pakete çıkışlar, iptaller / no-show'lar, ertesi günün gelişleri (arşivde rapor tarihi ertesi gün),
-  oda durumu ve uyumsuz odalar eklendi; oda durumu ve uyumsuz odalar kontroller geçtiği anki haliyle sabitlenir. docs/10. (M.U)
-- **Gece kapanışı ekranı (A6):** önceki bir kapanış tarihle seçilir (geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu):
-  adımları, hataları, atlanan hizmet ücretleri, kontrol uyarıları ve amir gerekçeleri, kapanan günün özeti. docs/07. (M.U)
-- **Gece kapanışı raporları (A4):** *Credit Limit Report* (Kasa): kredi limitini aşan açık hesaplar (limitin kaynağı, limit, bakiye, aşım);
-  hesap Yazılımcı 1'in `CreditLimitService`'iyle; gece kapanışı paketinde oda ücretleri yazıldıktan sonraki haliyle. docs/10 FI8. (M.U)
-- **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
-  işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
-  tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan
-  hataları `{"error": "validation", "message", "errors"}`; MUR / DND ucu da `validation` döner (önceden `invalid`); docs/11 §11.4.
-  (g) Uyuşmazlık kontrol notu üstüne yazılmaz: her not değişiklik kaydına düşer, ekranda son not ve "Geçmiş (n)". (M.U)
 - **Hediye çeki numarası tür başına (Geliştirici 1):** numaralar tek ortak sayaçtan veriliyordu. Suite8'deki gibi her türün kendi
   sayacı var (önek + sayaç). Yeni sayaç eski ortak sayacın kaldığı yerden başlar; tür ekranında "Sıradaki numara" ile değiştirilir ve
   denetime yazılır; kullanılmış numara atlanır (docs/20). (M.U)

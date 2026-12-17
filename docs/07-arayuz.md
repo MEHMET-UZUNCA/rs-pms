@@ -230,6 +230,11 @@ arızalı (OOO) ve hizmet dışı (OOS) dönemler gri; dönem başından önce b
 (VC, VD, OC, OD). Altta her gün dolu oda / doluluk yüzdesi ve odası atanmamış rezervasyon sayısı. 7 / 14 / 30 gün, `Alt+←` / `Alt+→`
 önceki/sonraki dönem, iş gününe dön, oda tipi ve kat süzgeci. Çubuğa tıklama rezervasyon kartını açar. (Sürükle-bırakla oda değiştirme sonra.)
 
+**Bağlantılı odalar (B6, Suite8 Connecting Rooms):** Ayarlar → Odalar → oda kartında "Bağlantılı odalar" (oda numaraları virgülle; iki yönlü
+kaydedilir, kendisi ve bilinmeyen numara reddedilir, değişiklik denetim kaydına yazılır). Oda listesinde "Bağlantılı" sütunu, oda planında oda
+satırında `⇄1105`, rezervasyon kartında oda seçiminde `⇄` ve odanın altında bağlantılı odalar ile konaklama tarihlerindeki rezervasyonlar
+(misafir, tarih, karta bağlantı; yoksa "boş").
+
 ### Gece Kapanışı — Night Audit (yapıldı)
 
 Çeşitli → Gece Kapanışı. Kapanış öncesi kontrol listesi: çıkışı yapılmamış misafirler ve açık kasa vardiyaları **engeller**, gelmeyen
@@ -248,6 +253,17 @@ SO Sleep Out, NS No Service, DBL Double Lock (işaret). Oda listesi: blok+kat, �
 OOO/OOS, içerideki misafir, bugün giriş/çıkış. Sayaçlı süzgeçler `Alt+1 … Alt+8` (Vacant Dirty, Vacant Clean, Occupied Dirty, Occupied Clean,
 Inspected, Arrivals, Departures, OOO/OOS), blok ve kat süzgeci. Odalar işaretlenip sağdaki düğmeyle toplu durum verilir. OOO/OOS: tarih
 aralığı, sebep, not; içeride misafiri ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez; kaldırınca oda kirli döner.
+Sebepler Ayarlar → Kod tabloları → **Oda durum sebepleri** (Suite8 Room Status Reasons, B7): kod, ad, not zorunlu, etkin; OOO ve OOS için
+tek liste — Varsayılan (Suite8). Yalnız etkin sebep seçilir; "not zorunlu" sebepte (listede `*`) not yazılmadan kayıt yapılmaz; kullanılan sebep silinmez, pasif yapılır.
+
+**Kontrol listesi — Inspected (B5):** Ayarlar → Kontrol listeleri: kod, ad, oda tipi (boş = bütün tipler), sıra, etkin ve adımlar (her
+satır bir adım, `*` ile başlayan zorunlu). Kat Hizmetleri'nde temiz / kontrollü odanın numarasının yanındaki ✓ (telefon ekranında
+"Kontrol (liste)") odanın listesini açar: oda tipine ait etkin liste, yoksa genel liste. Zorunlu adımların hepsi işaretlenince oda Inspected
+olur; olmazsa kontrol yine kaydedilir, oda olduğu gibi kalır ve işaretlenmeyen zorunlu adımlar söylenir. Liste tanımlı değilse kaydetmek
+doğrudan Inspected verir. Aynı ekranda odanın son 10 kontrolü (kim, ne zaman, işaretlenmeyen adımlar, not); kontrol adımlarıyla birlikte
+saklandığından liste sonradan değişse de geçmiş okunur. Ayarlar → Rezervasyon seçenekleri → "Inspected öncesi kontrol listesi":
+**isteğe bağlı — Varsayılan (Suite8)** (toplu `INS` her zaman çalışır) ya da **zorunlu** (listesi olan oda, son kat durumu değişikliğinden
+sonra geçen bir kontrol olmadan toplu `INS` ile Inspected yapılamaz).
 Her değişiklik oda durum geçmişine yazılır.
 
 **Oda servis işaretleri MUR / DND (Parti 7, Suite8 Make Up Room / Do Not Disturb):** kat durumundan ve OOO / OOS'tan bağımsız; odada

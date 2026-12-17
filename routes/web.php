@@ -103,6 +103,9 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/status', [HousekeepingController::class, 'status'])->middleware('permission:housekeeping.status')->name('status');
         Route::post('/outages', [HousekeepingController::class, 'outage'])->middleware('permission:housekeeping.outage')->name('outage');
         Route::post('/outages/{outage}/release', [HousekeepingController::class, 'release'])->whereNumber('outage')->middleware('permission:housekeeping.outage')->name('release');
+        // B5: Inspected kontrol listesi
+        Route::get('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'show'])->middleware('permission:housekeeping.status')->name('inspect');
+        Route::post('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'store'])->middleware('permission:housekeeping.status')->name('inspect.store');
     });
 
     Route::get('/quick-reservation', [QuickReservationController::class, 'index'])->middleware('permission:reservations.view')->name('reservations.quick');
@@ -319,6 +322,13 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/packages/{id}/elements', [PackageController::class, 'saveElement'])->whereNumber('id')->name('packages.elements.store');
         Route::put('/packages/{id}/elements/{element}', [PackageController::class, 'saveElement'])->whereNumber(['id', 'element'])->name('packages.elements.update');
         Route::delete('/packages/{id}/elements/{element}', [PackageController::class, 'deleteElement'])->whereNumber(['id', 'element'])->name('packages.elements.destroy');
+    });
+    // B5: Inspected kontrol listesi şablonları
+    Route::middleware('permission:setup.rooms')->prefix('settings/inspection-checklists')->name('setup.inspection-checklists.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\InspectionChecklistController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\InspectionChecklistController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\InspectionChecklistController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\InspectionChecklistController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
     Route::middleware('permission:setup.options')->prefix('settings/codes')->name('setup.')->group(function () {
         Route::get('/{key?}', [CodeTableController::class, 'index'])->where('key', '[a-z_]+')->name('codes');

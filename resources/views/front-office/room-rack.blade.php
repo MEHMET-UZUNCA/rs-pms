@@ -54,6 +54,7 @@
                     <b class="w-9">{{ $room->number }}</b><span class="text-muted w-8">{{ $room->type_code }}</span>
                     <span class="px-1 rounded text-[10px] {{ $hk[$room->hk_status] ?? '' }}" title="{{ __('pms.hk.fo_status.'.$room->fo_status) }} / {{ __('pms.hk.hk_status.'.$room->hk_status) }}">{{ __('pms.hk.short.'.$room->fo_status.'_'.($room->hk_status === 'dirty' ? 'dirty' : 'clean')) }}</span>
                     @if ($room->service_flag)<span class="sf sf-{{ $room->service_flag }} !px-1 !text-[10px]" data-service-flag="{{ $room->service_flag }}" title="{{ __('pms.hk2.flags.'.$room->service_flag) }}">{{ strtoupper($room->service_flag) }}</span>@endif
+                    @if (isset($connections[$room->id]))<span class="text-[10px] text-brand-700" data-connected="{{ $connections[$room->id]->pluck('number')->implode(',') }}" title="{{ __('pms.rooms_setup.connected') }}: {{ $connections[$room->id]->pluck('number')->implode(', ') }}">⇄{{ $connections[$room->id]->pluck('number')->implode(',') }}</span>@endif
                 </div>
                 @foreach ($days as $i => $d)
                     <div class="border-l border-line/50 min-h-7 {{ $canEdit ? 'cursor-cell' : '' }}" style="grid-row: 1; grid-column: {{ $i + 2 }}" data-cell="{{ $i }}"></div>

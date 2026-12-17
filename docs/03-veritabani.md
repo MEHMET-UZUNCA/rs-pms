@@ -244,6 +244,7 @@ pms_room_feature_room: room_id FK, room_feature_id FK      PK(room_id, room_feat
 ### pms_room_connections — Bağlantılı odalar (QloApps)
 ```
 id, room_id FK, connected_room_id FK, created_at          UQ(room_id, connected_room_id)  — iki yönlü kaydedilir
+                                                          — B6: Ayarlar → Odalar oda kartında tanımlanır (RoomConnections)
 ```
 
 ### pms_room_outages — Arızalı / kullanım dışı odalar
@@ -1415,10 +1416,13 @@ pms_service_request_events: id, service_request_id FK, kind (created/assigned/st
 
 ### P6. Kontrol listeleri (SOP)
 ```
-pms_checklist_templates:  id, property_id, key (check_in/check_out/night_audit/vip_arrival/event_beo), name,
-                          department null, event_type_id FK null, is_active
+pms_checklist_templates:  id, property_id, key (check_in/check_out/night_audit/vip_arrival/event_beo/inspection), code null,
+                          name, department null, room_type_id FK null (inspection: boş = bütün tipler), event_type_id FK null,
+                          is_active, sort
 pms_checklist_steps:      id, checklist_template_id FK, sequence, title, instruction TEXT null,
-                          is_blocking BOOLEAN, due_offset_days SMALLINT null
+                          is_blocking BOOLEAN (inspection: zorunlu adım), due_offset_days SMALLINT null
+pms_room_inspections:     id, property_id, room_id FK, template_id FK null, business_date, results JSON [{text, required, ok}],
+                          passed, note null, inspected_by FK null, timestamps   — B5 oda kontrolü (Inspected); adımlar metniyle saklanır
 pms_event_open_items:     id, event_booking_id FK, title, detail null, owner_side (hotel/client), due_date null,
                           price_impact DECIMAL(14,2) null, status (open/closed)   — Banket açık konular
 ```
