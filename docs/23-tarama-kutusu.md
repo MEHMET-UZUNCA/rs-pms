@@ -79,7 +79,8 @@ sudo mkdir -p /mnt/scan-inbox && sudo mount -a && ls /mnt/scan-inbox
    belirler. Dolgu içindeki OCR çöpü atılır (ör. `ANNA<<KK` → ad "ANNA"; soyaddan sonra 3+ `<` varsa ardından gelen harfler) (HATA-98).
    - Okuma durumları: MRZ okundu, kontrol hanesi tutmuyor, MRZ bulunamadı, okunamadı (OCR hatası), okunamadı (OCR kurulu değil).
    - OCR yoksa ya da hata verirse sistem çökmez; tarama "okunamadı" olarak elle eşleştirme kuyruğuna düşer.
-   - "MRZ bulunamadı" / "kontrol hanesi tutmuyor" taramada ham OCR metninin ilk 3 satırı saklanır (`ocr_excerpt`, en az 4 rakamlı her
+   - "MRZ bulunamadı" / "kontrol hanesi tutmuyor" taramada ham OCR metninden 3 satır saklanır: `<` içeren satırlar (MRZ adayları)
+     öncelikli, yoksa ilk 3 satır (`ocr_excerpt`, en az 4 rakamlı her
      dizinin yalnız son 3 karakteri görünür); okuma hatasında hata metni (`ocr_error`). Yalnız tarama ekranında (hassas yetki) görünür.
 6. Öneri (HATA-99): belge numarası profildeki kimlik belgesiyle aynı (özet) **ve** soyad ya da doğum tarihi tutuyor → 100; belge no tutup
    ad ve doğum tutmuyorsa en çok 70, yalnız öneri ve ekranda "Belge no tuttu, ad / doğum tutmadı" uyarısı; soyad + ad + doğum tarihi →

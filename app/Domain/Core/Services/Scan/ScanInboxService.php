@@ -236,12 +236,15 @@ class ScanInboxService
     }
 
     /**
-     * Ham OCR metninin boş olmayan ilk 3 satırı (en çok 120 karakter); en az 4 rakam içeren her harf / rakam dizisinin (belge no, tarih)
+     * Ham OCR metninden 3 satır (en çok 120 karakter): '<' içeren satırlar (MRZ adayları) öncelikli, yoksa boş olmayan ilk 3 satır
+     * (belgenin başlığı yerine MRZ'nin neden okunamadığı görünsün). En az 4 rakam içeren her harf / rakam dizisinin (belge no, tarih)
      * yalnız son 3 karakteri görünür. Ekran zaten kimlik belgesi yetkisi (attachments.sensitive) ister.
      */
     public static function excerpt(?string $text): ?string
     {
-        $lines = array_slice(array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $text) ?: []), fn ($l) => $l !== '')), 0, 3);
+        $all = array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $text) ?: []), fn ($l) => $l !== ''));
+        $mrz = array_values(array_filter($all, fn ($l) => str_contains($l, '<')));
+        $lines = array_slice($mrz ?: $all, 0, 3);
         if (! $lines) {
             return null;
         }

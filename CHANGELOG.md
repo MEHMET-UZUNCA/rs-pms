@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Tarama tanı metni MRZ satırlarını gösterir (Geliştirici 1, tester low):** "MRZ bulunamadı" / "kontrol hanesi tutmuyor" taramada
+  saklanan OCR alıntısı belgenin başlığı yerine `<` içeren satırları (MRZ adayları) öncelikli alır, yoksa ilk 3 satır; maskeleme aynı (docs/23). (M.U)
 - **Suite8 uyum kontrolü (finans/rezervasyon) — docs/24 (Geliştirici 1):** folyo / fatura, split / transfer, paid-out / iade, döviz,
   kasa kapanışı, A/R yaşlandırma / ekstre, türetilmiş fiyat, grup ana hesabı, city ledger ve Suite8 standart rapor listesi karşılaştırıldı;
   küçük eksikler ayrı commit'lerle düzeltildi, büyükler listelendi. docs/08'de kodda olmayan split ve kur farkı ✅ işaretleri düzeltildi. (M.U)
