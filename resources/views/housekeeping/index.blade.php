@@ -102,6 +102,8 @@
                     <input name="date_to" value="{{ old('date_to', $businessDate->addDay()->format('d.m.Y')) }}" class="input" aria-label="{{ __('pms.hkscreen.to') }}" placeholder="{{ __('pms.hkscreen.to') }}">
                     <label class="text-[12px] text-muted" for="ooo-reason">{{ __('pms.hkscreen.outage_reason') }}</label>
                     <select id="ooo-reason" name="reason_code_id" class="input">@foreach ($reasons as $rc)<option value="{{ $rc->id }}" @if ($rc->requires_note) data-requires-note @endif>{{ $rc->name }}{{ $rc->requires_note ? ' *' : '' }}</option>@endforeach</select>
+                    <label class="text-[12px] text-muted" for="ooo-return">{{ __('pms.ooo.return_status') }}</label>
+                    <select id="ooo-return" name="return_hk_status" class="input" data-return-status>@foreach (\App\Domain\Housekeeping\Services\HousekeepingService::RETURN_HK_STATUSES as $st)<option value="{{ $st }}" @selected(old('return_hk_status', 'dirty') === $st)>{{ __('pms.ooo.hk.'.$st) }}</option>@endforeach</select>
                     <input name="note" value="{{ old('note') }}" class="input" maxlength="500" placeholder="{{ __('pms.hkscreen.note') }}">
                     <button formaction="{{ route('housekeeping.outage') }}" class="btn btn-primary justify-center">{{ __('pms.hkscreen.save_outage') }}</button>
                 </fieldset>

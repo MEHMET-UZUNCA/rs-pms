@@ -79,6 +79,17 @@ class NightAuditReportsTest extends DomainTestCase
             ->assertSee('data-archive-banner', false)->assertSee('Petrov, Sergei')->assertDontSee('Değişti, Ad');
     }
 
+    public function test_in_house_day_use_is_a_pending_departure_and_blocks_audit_check(): void
+    {
+        // Suite8 "Departures not checked out": günübirlik misafir de çıkış yapmadan gün kapanmaz
+        $id = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Yılmaz')->value('r.id');
+        DB::table('pms_reservations')->where('id', $id)->update(['is_day_use' => true, 'arrival_date' => '2026-12-01', 'departure_date' => '2026-12-01']);
+
+        $check = app(NightAuditService::class)->preview($this->property)['departures_pending'];
+        $this->assertContains($id, $check['items']->pluck('id')->all());
+        $this->actingAs($this->manager)->get('/reports?r=pending_movements&show=1&from=01.12.2026')->assertOk()->assertSee('Yılmaz, Ahmet');
+    }
+
     public function test_room_and_rate_check_lists_zero_manual_and_comp_nights(): void
     {
         $night = fn (string $last) => DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')

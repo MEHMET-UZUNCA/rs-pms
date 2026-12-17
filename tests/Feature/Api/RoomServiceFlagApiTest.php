@@ -81,4 +81,23 @@ class RoomServiceFlagApiTest extends DomainTestCase
         $this->assertSame('rooms', DB::table('pms_api_clients')->where('name', 'KNX gateway')->value('scopes'));
         $this->assertSame(1, Artisan::call('pms:api-client', ['name' => 'X', '--scope' => 'admin']));   // bilinmeyen kapsam
     }
+
+    /** QA low (1): bozuk JSON gövde alan hatası (422) değil 400 invalid_json alır; geçerli JSON ve GET etkilenmez. */
+    public function test_malformed_json_body_gets_400_invalid_json(): void
+    {
+        $raw = fn (string $method, string $uri, string $body, string $token, string $type = 'application/json') => $this->call($method, $uri, [], [], [],
+            ['CONTENT_TYPE' => $type, 'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token], $body);
+
+        $raw('POST', '/api/v1/rooms/1102/service-flags', '{"flag": "MUR", "state": ', $this->rooms)->assertStatus(400)
+            ->assertExactJson(['error' => 'invalid_json', 'message' => 'Request body is not valid JSON: Syntax error']);
+        $raw('POST', '/api/v1/rooms/1102/service-flags', '"MUR"', $this->rooms)->assertStatus(400)->assertJson(['error' => 'invalid_json']);   // nesne değil
+        $raw('POST', '/api/v1/reservations', "{'arrival': '2027-03-10'}", $this->web)->assertStatus(400)->assertJson(['error' => 'invalid_json']);
+        $this->assertNull(DB::table('pms_rooms')->where('number', '1102')->value('service_flag'));
+
+        // geçerli gövde ve JSON olmayan içerik türü eskisi gibi
+        $raw('POST', '/api/v1/rooms/1102/service-flags', '{"flag": "MUR", "state": "on"}', $this->rooms)->assertOk();
+        $raw('POST', '/api/v1/rooms/1102/service-flags', '{}', $this->rooms)->assertUnprocessable()->assertJson(['error' => 'validation']);
+        $raw('GET', '/api/v1/rooms/service-flags', '{bozuk', $this->rooms)->assertOk();
+        $this->withHeaders(['Authorization' => 'Bearer '.$this->rooms, 'Accept' => 'application/json'])->post('/api/v1/rooms/1102/service-flags', ['flag' => 'MUR', 'state' => 'off'])->assertOk();   // form gövdesi
+    }
 }

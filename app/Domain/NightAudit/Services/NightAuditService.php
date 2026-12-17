@@ -84,7 +84,8 @@ class NightAuditService
         $accounts = fn () => Folio::query()->where('property_id', $propertyId)->whereNull('reservation_id')->where('status', 'open');
 
         return [
-            'departures_pending' => $res()->where('status', 'in_house')->where('departure_date', '<=', $bd)->where('is_day_use', false),
+            // Suite8 "Departures not checked out": günübirlik (day use) misafir de çıkış yapılmadan gün kapanmaz
+            'departures_pending' => $res()->where('status', 'in_house')->where('departure_date', '<=', $bd),
             'arrivals_pending' => $arrivals()->whereDoesntHave('folios', $withBalance),
             'no_show_balance' => $arrivals()->whereHas('folios', $withBalance),
             'due_out_accounts' => $accounts()->whereNotNull('valid_until')->where('valid_until', '<=', $bd),
