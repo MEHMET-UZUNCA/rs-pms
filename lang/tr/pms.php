@@ -1099,4 +1099,10 @@ Kaya, Ayşe
         'err_reason' => 'Kredi limitini aşarak kaydetmek için neden yazın.',
         'need_supervisor' => 'Bu kaydı "Kredi limiti aşımını onaylama" yetkisi olan bir amir onaylamalı.',
     ],
+    'nprice' => [
+        'reason' => 'Fiyat değişikliği nedeni', 'save' => 'Gece fiyatlarını kaydet',
+        'hint' => 'Yalnız henüz yazılmamış geceler değişir. Değişen gece elle fiyat olur; gece kapanışı o gecenin tutarını yazar.',
+        'saved' => ':count gecenin fiyatı değişti.', 'err_no_night' => 'Rezervasyonun :date gecesi yok.',
+        'err_posted' => ':date gecesi folyoya yazılmış; değiştirilemez.', 'err_negative' => 'Gece fiyatı eksi olamaz.',
+    ],
 ];

@@ -592,6 +592,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::delete('/{type}/{id}/rules/{rule}', [\App\Http\Controllers\Setup\PolicyController::class, 'deleteRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber(['id', 'rule'])->name('rules.destroy');
     });
     Route::middleware('permission:reservations.edit')->get('/reservations/{reservation}/cancel-penalty', [NavigatorController::class, 'penalty'])->whereNumber('reservation')->name('reservations.cancel-penalty');
+    Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/night-prices', [\App\Http\Controllers\Reservations\NightPriceController::class, 'update'])->whereNumber('reservation')->name('reservations.night-prices');
     Route::middleware('permission:cashiering.billing')->get('/cashier/credit-limits', [\App\Http\Controllers\Cashiering\CreditLimitController::class, 'index'])->name('cashiering.credit-limits');
 });
 

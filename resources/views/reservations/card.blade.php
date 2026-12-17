@@ -219,14 +219,26 @@
                 <table class="grid-table">
                     <thead><tr><th>{{ __('pms.card.stay_date') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.card.amount') }}</th><th class="text-right">{{ __('pms.card.net') }}</th><th class="text-right">{{ __('pms.card.package') }}</th><th>{{ __('pms.card.overridden') }}</th></tr></thead>
                     <tbody>
+                    @php $canNightPrice = Gate::allows('permission', 'reservations.rate_override'); @endphp
                     @foreach ($r->nightRows->sortBy('stay_date') as $n)
                         <tr><td>{{ $n->stay_date->format('d.m.Y') }}</td><td>{{ $roomTypes->firstWhere('id', $n->charge_room_type_id)?->code }}</td><td>{{ $n->rateCode?->code }}</td>
-                            <td class="text-right tabular-nums">{{ $money($n->amount) }}</td><td class="text-right tabular-nums">{{ $money($n->net_amount) }}</td>
-                            <td class="text-right tabular-nums">{{ $money($n->package_amount) }}</td><td>{{ $n->is_overridden ? '✓' : '' }}</td></tr>
+                            <td class="text-right tabular-nums">@if ($canNightPrice && $n->status === 'expected')<input form="night-price-form" name="prices[{{ $n->stay_date->toDateString() }}]" value="{{ old('prices.'.$n->stay_date->toDateString(), number_format((float) $n->amount, 2, ',', '.')) }}" inputmode="decimal" class="input !h-7 w-28 text-right" aria-label="{{ __('pms.card.amount') }} {{ $n->stay_date->format('d.m.Y') }}" data-night-price>@else{{ $money($n->amount) }}@endif</td>
+                            <td class="text-right tabular-nums">{{ $money($n->net_amount) }}</td>
+                            <td class="text-right tabular-nums">{{ $money($n->package_amount) }}</td>
+                            <td title="{{ $n->override_reason_code_id ? $rateReasons->firstWhere('id', $n->override_reason_code_id)?->name : '' }}">{{ $n->is_overridden ? '✓' : '' }} {{ $n->override_reason_code_id ? $rateReasons->firstWhere('id', $n->override_reason_code_id)?->code : '' }}</td></tr>
                     @endforeach
                     <tr class="font-semibold"><td colspan="3">{{ __('pms.card.total') }}</td><td class="text-right tabular-nums">{{ $money($r->nightRows->sum('amount')) }}</td><td colspan="3"></td></tr>
                     </tbody>
                 </table>
+                @if ($canNightPrice && $r->nightRows->contains('status', 'expected'))
+                    <div class="flex flex-wrap items-end gap-2 mt-2" data-night-price-bar>
+                        <label><span class="field-label">{{ __('pms.nprice.reason') }} *</span>
+                            <select form="night-price-form" name="reason_code_id" class="input" required><option value=""></option>
+                                @foreach ($rateReasons as $rr)<option value="{{ $rr->id }}" @selected((string) old('reason_code_id') === (string) $rr->id)>{{ $rr->code }} {{ $rr->name }}</option>@endforeach</select></label>
+                        <button form="night-price-form" class="btn btn-primary">{{ __('pms.nprice.save') }}</button>
+                        <span class="text-[12px] text-muted">{{ __('pms.nprice.hint') }}</span>
+                    </div>
+                @endif
             @endif
         </section>
 
@@ -504,6 +516,7 @@
     <form method="POST" action="{{ route('reservations.fixed-charges.store', $r) }}" id="fixed-charge-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.items.store', $r) }}" id="item-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.deposits.store', $r) }}" id="deposit-form" hidden>@csrf</form>
+    <form method="POST" action="{{ route('reservations.night-prices', $r) }}" id="night-price-form" hidden>@csrf</form>
     @foreach ($deposits as $d)
         <form method="POST" action="{{ route('reservations.deposits.status', [$r, $d->id]) }}" id="dep-{{ $d->id }}" hidden>@csrf</form>
     @endforeach

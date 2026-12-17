@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Gece bazlı fiyat değişikliği (SORU-19 / 7, Geliştirici 1):**
+  - Rezervasyon kartının Gece fiyatları sekmesinde, `reservations.rate_override` yetkisiyle henüz yazılmamış gecelerin tutarı değişir.
+  - Neden kodu zorunlu (`rate_override` kategorisi; varsayılan NEG / UPG / COMP / MGR / OTH). Denetim kaydı `night_price_changed`.
+  - Gece kapanışı o gecenin tutarını yazar. Yeniden kurulumda elle fiyat ve nedeni korunur (docs/22). (M.U)
 - **Kredi limiti — kasa uyarısı, amir onayı, aşım listesi (SORU-19 / 2, Geliştirici 1):**
   - Folyoda ve toplu kayıtta limiti aşan elle kayıt reddedilir. `cashiering.credit_override` yetkisi (SUP, IT1, FOM, ACC) olan kullanıcı
     nedenle onaylayıp kaydeder; onay denetim kaydına (`credit_limit_override`) yazılır.

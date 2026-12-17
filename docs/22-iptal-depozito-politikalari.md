@@ -79,3 +79,18 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - `setup.policies`: SUP, IT1, FOM, SLM.
 - `reservations.cancel_penalty`: SUP, IT1, FOM.
 - Hesaplanan cezayı yazmak `reservations.edit` ile olur (iptal yetkisi).
+
+## Gece bazlı fiyat değişikliği (SORU-19 / 7)
+
+- Rezervasyon kartı → Gece fiyatları sekmesi (Alt+5). `reservations.rate_override` yetkisi olan kullanıcıya (varsayılan SUP, FOM, FOS,
+  REA) henüz yazılmamış (expected) gecelerin tutarı düzenlenebilir görünür.
+- Kayıt `POST /reservations/{id}/night-prices`. Neden kodu zorunludur (`rate_override` kategorisi). Varsayılan kodlar NEG, UPG, COMP,
+  MGR ve OTH'dir; Kod tablolarından değiştirilir.
+- Değişen gece elle fiyat olur (`is_overridden`, `manual_amount`). Neden `override_reason_code_id` alanında saklanır. Net tutar gecenin
+  departman kodunun vergisiyle yeniden hesaplanır. Pansiyon payı değişmez. Rezervasyonun `total_room_amount` toplamı güncellenir.
+- Yazılmış (posted) gece değiştirilemez. Tutarı değişmeyen gece atlanır.
+- Denetim kaydı `night_price_changed`: eski ve yeni tutar tarih başına, neden kodu ve kullanıcı.
+- Gece kapanışı her gecenin kendi satırındaki tutarı yazar (`NightAuditService`). Değişiklik yalnız o geceye yansır.
+- Tarih değişikliği, oda tipi / fiyat kodu değişikliği ve reinstate gibi yeniden kurulumlarda elle fiyat ve nedeni korunur.
+- Depozito politikası talepleri yeni toplama göre yeniden hesaplanır.
+

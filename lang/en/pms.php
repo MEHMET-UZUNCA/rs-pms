@@ -1099,4 +1099,10 @@ Müller, Anna
         'err_reason' => 'Enter a reason to post over the credit limit.',
         'need_supervisor' => 'A supervisor with the "Approve postings over the credit limit" permission must approve this posting.',
     ],
+    'nprice' => [
+        'reason' => 'Rate change reason', 'save' => 'Save night prices',
+        'hint' => 'Only nights not yet posted can be changed. A changed night becomes a manual price; the night audit posts that night\'s amount.',
+        'saved' => ':count night price(s) changed.', 'err_no_night' => 'The reservation has no night on :date.',
+        'err_posted' => 'The night of :date is already posted; it cannot be changed.', 'err_negative' => 'A night price cannot be negative.',
+    ],
 ];
