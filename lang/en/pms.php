@@ -1440,6 +1440,7 @@ Müller, Anna
         'release_note' => 'Early departure: night of :date taken back from the advance bill',
         'correction' => 'Correction: :text',
         'err_checkout_balance' => 'Early departure: taking back :n advance-billed nights changes the folio balance. First move the departure date to today on the card, settle the folio (refund any credit), then check out.',
+        'price_unchanged' => ':n night(s) are advance billed; their amount did not change, post a correction if needed.',
     ],
     'split' => [
         'button' => 'Split', 'mode' => 'Split by', 'value' => 'Value',

@@ -377,6 +377,9 @@ Varsayılan (Suite8; otel kararı gelene kadar). Kasa → misafir folyosu → **
 - Doğrudan erken check-out: ön faturalı gece varsa ve geri alınca folyo bakiyesi sıfır değilse çıkış durur, "önce kartta çıkış tarihini
   bugüne çekin, folyoyu kapatın (alacak varsa iade), sonra çıkış yapın" der (çıkış ödeme istemeden alacağı kapatamaz).
 - Çıkışın geri alınması (Reinstate Departed Guest) iptal edilen geceleri açar; o geceler gece kapanışıyla yazılır.
+- **Ön faturadan sonra fiyat değişikliği:** kartta kişi sayısı, fiyat kodu, oda tipi ya da elle fiyat değişirse yazılmış (ön faturalı)
+  gecelerin tutarı değişmez (mali kayıt); yalnız yazılmamış geceler yeniden fiyatlanır. Kayıt iletisi "N gece ön faturalı; tutar
+  değişmedi, gerekirse düzeltme yapın" uyarısını ekler; fark kasadan düzeltme (Adjust) ya da ek kayıtla işlenir.
 - **İptal (geri alınmış) gece sayılmaz (HATA-102):** etkin rezervasyonda kalan "cancelled" gece doluluk, müsaitlik (envanter), oda
   ataması, raporlar, panolar, pansiyon tahmini ve ceza hesabına girmez; geri alınırken odası boşaltılır. Gece satırı okuyan her sorgu
   `status <> 'cancelled'` koşulu (`Reservation::activeNights()`, `ReservationNight::active()`) taşır; `tests/Unit/ActiveNightsGuardTest`

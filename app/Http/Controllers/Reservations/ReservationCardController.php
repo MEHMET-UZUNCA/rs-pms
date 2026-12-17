@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Reservations;
 
+use App\Domain\Cashiering\Services\AdvanceBillService;
 use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
@@ -116,6 +117,10 @@ class ReservationCardController extends Controller
             $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->company_profile_id, (int) $x->agent_profile_id,
                 (int) $x->room_type_id];   // parti 6: günlük kısıtlama oda tipine bağlı olabilir
             $before = $key($reservation);
+            // Düşük (a): ön faturalı (yazılmış) gecelere dokunulmaz; fiyatı etkileyen alan değişirse kullanıcı uyarılır
+            $priceKey = fn (Reservation $x) => [(int) $x->adults, (int) $x->children, (int) $x->child_band_1, (int) $x->rate_code_id, (int) $x->room_type_id];
+            $priceBefore = $priceKey($reservation);
+            $advanced = app(AdvanceBillService::class)->advancedNights($reservation, app(Property::class)->current_business_date->toDateString());
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $oldNights = $this->expectedAmounts($reservation);
@@ -141,9 +146,11 @@ class ReservationCardController extends Controller
         }
 
         $fixed = $service->lastFixedExtension;
+        $advWarn = $advanced > 0 && ($priceBefore !== $priceKey($reservation->fresh()) || $data['manual_amount'] !== null);
 
         return redirect()->route('reservations.edit', $reservation)->with('status', __('pms.card.saved', ['no' => $reservation->confirmation_number])
-            .($fixed ? ' '.__('pms.card.fixed_extended', ['nights' => $fixed['nights'], 'total' => number_format($fixed['total'], 2, ',', '.')]) : ''));
+            .($fixed ? ' '.__('pms.card.fixed_extended', ['nights' => $fixed['nights'], 'total' => number_format($fixed['total'], 2, ',', '.')]) : '')
+            .($advWarn ? ' '.__('pms.adv.price_unchanged', ['n' => $advanced]) : ''));
     }
 
     /** @return array<string, float> gelmemiş gecelerin tutarı (tarih => tutar) */

@@ -1440,6 +1440,7 @@ Kaya, Ayşe
         'release_note' => 'Erken çıkış: :date gecesi ön faturadan geri alındı',
         'correction' => 'Düzeltme: :text',
         'err_checkout_balance' => 'Erken çıkış: :n ön faturalı gece geri alınınca folyo bakiyesi değişiyor. Önce kartta çıkış tarihini bugüne çekin, folyoyu kapatın (alacak varsa iade edin), sonra çıkış yapın.',
+        'price_unchanged' => ':n gece ön faturalı; tutar değişmedi, gerekirse düzeltme yapın.',
     ],
     'split' => [
         'button' => 'Böl (Split)', 'mode' => 'Bölme türü', 'value' => 'Değer',

@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Ön faturadan sonra kişi / fiyat değişikliği uyarısı (Geliştirici 1, test turu 1 düşük a):** ön faturalı gece varken kartta kişi
+  sayısı, fiyat kodu, oda tipi ya da elle fiyat değişirse yazılmış geceler değişmez; kayıt iletisi "N gece ön faturalı; tutar
+  değişmedi, gerekirse düzeltme yapın" der (docs/20 §9). (M.U)
 - **EKSIK-105 — günübirlik rezervasyon ekrandan (Geliştirici 1):** rezervasyon kartında ve yeni rezervasyonda "Günübirlik" (Suite8 day
   use): çıkış = giriş, 0 gece, tek günlük fiyat fiyat kodundan ya da elle; tarih / fiyat değişikliği kartta. İşaretsiz aynı gün çıkış
   anlaşılır iletiyle reddedilir. Günübirlik oda gece envanterinden düşmez (raporlardaki gibi) (docs/08). (M.U)
