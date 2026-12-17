@@ -130,6 +130,30 @@ class ReportBuilder
             ['status' => __('pms.reports.total'), 'guest' => $rows->count(), 'nights' => $rows->sum('nights'), 'revenue' => round($rows->sum('total_room_amount'), 2)]);
     }
 
+    /**
+     * A1 — No-show listesi (Suite8 "No Show Report"): seçili gelişi tarihinde no-show olan rezervasyonlar. Gece kapanışı no_shows adımı
+     * gelmeyen kesin / opsiyon rezervasyonları no-show yapar; liste kapanış paketinde de saklanır. Bakiye: folyolardaki tutar (depozito
+     * alındıysa eksi, ceza yazıldıysa artı).
+     */
+    private function noShows(): array
+    {
+        $date = $this->f['from']->toDateString();
+        $rows = $this->reservations()->leftJoin('pms_reservation_types as ty', 'ty.id', '=', 'r.reservation_type_id')
+            ->where('r.status', 'no_show')->where('r.arrival_date', $date)
+            ->orderBy('p.display_name')->get(['r.id', 'r.confirmation_number', 'p.display_name as guest', 'r.arrival_date', 'r.departure_date', 'r.nights',
+                'rt.code as room_type', 'rc.code as rate_code', 'ty.code as res_type', 'ag.display_name as agent', 'co.display_name as company', 'r.adults', 'r.children',
+                'r.total_room_amount']);
+        $balances = $this->balances($rows->pluck('id'));
+
+        return $this->result([['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['nights', 'int'], ['room_type', 'text'],
+            ['persons', 'text'], ['rate_code', 'text'], ['res_type', 'text'], ['agent_company', 'text'], ['balance', 'money'], ['revenue', 'money']],
+            $rows->map(fn ($r) => ['confirmation' => $r->confirmation_number, 'guest' => $r->guest, 'arrival' => $r->arrival_date, 'departure' => $r->departure_date,
+                'nights' => (int) $r->nights, 'room_type' => $r->room_type, 'persons' => $r->adults.($r->children ? '+'.$r->children : ''), 'rate_code' => $r->rate_code,
+                'res_type' => $r->res_type, 'agent_company' => $r->agent ?? $r->company, 'balance' => $balances[$r->id] ?? 0.0, 'revenue' => (float) $r->total_room_amount]),
+            ['confirmation' => __('pms.reports.total'), 'guest' => $rows->count(), 'nights' => (int) $rows->sum('nights'), 'balance' => round($balances->sum(), 2),
+                'revenue' => round((float) $rows->sum('total_room_amount'), 2)]);
+    }
+
     private function nationality(): array
     {
         $rows = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->leftJoin('pms_countries as c', 'c.code', '=', 'p.nationality_code')

@@ -656,6 +656,7 @@ Müller, Anna
             'journal' => 'Posting Journal', 'cashier' => 'Cashier Report (Payments)', 'open_balances' => 'Open Balances (Guest Ledger)', 'tax' => 'Tax Report',
             'by_rate_code' => 'Reservations by Rate Code', 'rate_discrepancy' => 'Rate Discrepancy (manual rates)',
             'discrepant_rooms' => 'Discrepant Rooms',   // Parti 7
+            'no_shows' => 'No Show Report',   // A1
         ],
         'col' => ['recon_section' => 'Section', 'recon_mark' => '', 'recon_ref' => 'Reservation / room', 'recon_detail' => 'Explanation', 'account' => 'Account', 'current' => 'Not due', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Unallocated', 'credit_limit' => 'Credit limit',
             'kind' => 'Kind', 'revpar' => 'RevPAR', 'ind_rooms' => 'Indiv. rooms', 'ind_adr' => 'Indiv. avg.', 'grp_rooms' => 'Group rooms', 'grp_adr' => 'Group avg.', 'min_rate' => 'Min', 'max_rate' => 'Max',
@@ -671,6 +672,7 @@ Müller, Anna
             'time' => 'Time', 'folio' => 'Folio', 'description' => 'Description', 'amount' => 'Amount', 'foreign' => 'Foreign', 'source' => 'Source', 'amount_fx' => 'Amount',
             'amount_base' => 'Base amount', 'base' => 'Taxable', 'reservations' => 'Reservations', 'room_nights' => 'Room nights',
             'discrepancy' => 'Discrepancy', 'hk_reported' => 'HK status', 'fo_persons' => 'FO persons', 'hk_persons' => 'HK persons',   // Parti 7
+            'res_type' => 'Res. type',   // A1
         ],
         'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],

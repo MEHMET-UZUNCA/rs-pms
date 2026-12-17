@@ -656,6 +656,7 @@ Kaya, Ayşe
             'journal' => 'Kayıt dökümü (journal)', 'cashier' => 'Kasa raporu (ödemeler)', 'open_balances' => 'Açık bakiyeler', 'tax' => 'Vergi raporu',
             'by_rate_code' => 'Fiyat koduna göre rezervasyonlar', 'rate_discrepancy' => 'Fiyat farkı (elle fiyat)',
             'discrepant_rooms' => 'Uyuşmazlıklar (Discrepant Rooms)',   // Parti 7
+            'no_shows' => 'No-show listesi',   // A1
         ],
         'col' => ['recon_section' => 'Bölüm', 'recon_mark' => '', 'recon_ref' => 'Rezervasyon / oda', 'recon_detail' => 'Açıklama', 'account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',
             'kind' => 'Tür', 'revpar' => 'RevPAR', 'ind_rooms' => 'Bireysel oda', 'ind_adr' => 'Bireysel ort.', 'grp_rooms' => 'Grup oda', 'grp_adr' => 'Grup ort.', 'min_rate' => 'En düşük', 'max_rate' => 'En yüksek',
@@ -671,6 +672,7 @@ Kaya, Ayşe
             'time' => 'Saat', 'folio' => 'Folyo', 'description' => 'Açıklama', 'amount' => 'Tutar', 'foreign' => 'Döviz', 'source' => 'Kaynak', 'amount_fx' => 'Tutar',
             'amount_base' => 'TL karşılığı', 'base' => 'Matrah', 'reservations' => 'Rezervasyon', 'room_nights' => 'Oda gecesi',
             'discrepancy' => 'Uyuşmazlık', 'hk_reported' => 'Kat durumu', 'fo_persons' => 'Ön büro kişi', 'hk_persons' => 'Kat kişi',   // Parti 7
+            'res_type' => 'Rez. tipi',   // A1
         ],
         'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
