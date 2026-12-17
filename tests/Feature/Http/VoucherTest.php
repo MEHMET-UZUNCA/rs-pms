@@ -110,6 +110,32 @@ class VoucherTest extends DomainTestCase
         $this->assertFalse(DB::table('pms_vouchers')->where('number', 'EUR-9')->exists());
     }
 
+    public function test_each_type_has_its_own_counter(): void
+    {
+        $gv = $this->type();
+        $this->actingAs($this->admin)->post('/settings/voucher-types', ['code' => 'sp', 'name' => 'Spa', 'barcode_prefix' => 'sp', 'transaction_code_id' => $this->code,
+            'next_number' => '500', 'is_active' => '1'])->assertSessionHasNoErrors();
+        $sp = (int) DB::table('pms_voucher_types')->where('code', 'SP')->value('id');
+        $issue = fn (int $type, array $extra = []) => $this->actingAs($this->admin)->post('/vouchers', ['voucher_type_id' => $type, 'amount' => '10', 'currency_code' => 'TRY'] + $extra)
+            ->assertSessionHasNoErrors();
+        $issue($gv);
+        $issue($sp);
+        $issue($gv);
+        $this->assertSame(['GV000001', 'SP000500', 'GV000002'], DB::table('pms_vouchers')->orderBy('id')->pluck('number')->all());
+
+        // Elle kesilmiş numara atlanır; sayaç ekrandan değiştirilir ve denetime yazılır
+        $issue($gv, ['number' => 'GV000003']);
+        $issue($gv);
+        $this->assertTrue(DB::table('pms_vouchers')->where('number', 'GV000004')->exists());
+        $this->actingAs($this->admin)->get("/settings/voucher-types?id={$sp}")->assertOk()->assertSee('value="501"', false);
+        $this->actingAs($this->admin)->put("/settings/voucher-types/{$sp}", ['code' => 'sp', 'name' => 'Spa', 'barcode_prefix' => 'sp', 'transaction_code_id' => $this->code,
+            'next_number' => '900', 'is_active' => '1'])->assertSessionHasNoErrors();
+        $issue($sp);
+        $this->assertTrue(DB::table('pms_vouchers')->where('number', 'SP000900')->exists());
+        $audit = DB::table('pms_audit_logs')->where('auditable_type', 'voucher_type')->where('auditable_id', $sp)->where('action', 'updated')->latest('id')->first();
+        $this->assertSame([501, 900], [json_decode($audit->old_values, true)['next_number'], json_decode($audit->new_values, true)['next_number']]);
+    }
+
     public function test_sale_code_list_excludes_system_transfer_codes(): void
     {
         $base = (array) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '900')->first();

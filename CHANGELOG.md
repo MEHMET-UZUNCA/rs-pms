@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Hediye çeki numarası tür başına (Geliştirici 1):** numaralar tek ortak sayaçtan veriliyordu. Suite8'deki gibi her türün kendi
+  sayacı var (önek + sayaç). Yeni sayaç eski ortak sayacın kaldığı yerden başlar; tür ekranında "Sıradaki numara" ile değiştirilir ve
+  denetime yazılır; kullanılmış numara atlanır (docs/20). (M.U)
 - **QA düşük öncelikli düzeltmeler (Geliştirici 1):**
   - Fiyat kodu / kısıtlama kuralı "Yine de kaydet" ile aşılınca denetim kaydı `rate_rules_override` yazılır (docs/21).
   - Kısıtlama **Temizle** iletisi silinen satır sayısını verir (gün sayısını değil).

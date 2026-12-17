@@ -16,7 +16,7 @@ use RuntimeException;
 /**
  * Hediye çeki / voucher (Suite8 Voucher Management).
  *  - Tür: kod, ad, numara öneki, ödeme kodu (payment_kind voucher), varsayılan tutar, geçerlilik günü.
- *  - Çek kesilir (numara: önek + sıra ya da elle), alıcı profil / ad, tutar, para birimi, son geçerlilik.
+ *  - Çek kesilir (numara: türün öneki + türün kendi sayacı ya da elle; Suite8'deki gibi her türün ayrı sırası vardır), alıcı profil / ad, tutar, para birimi, son geçerlilik.
  *  - Folyoda türün ödeme koduyla ödeme alınırken çek numarası istenir: etkin, süresi geçmemiş, aynı tür ve para birimi, tutar çekten
  *    büyük değil. Çek tek kullanımlıktır ("kullanıldı"); ödeme kaydı çevrilince çek yeniden etkin olur.
  *  - Süresi geçen çek "süresi doldu" görünür (iş gününe göre), kullanılamaz. İptal nedenle, yalnız etkin çekte.
@@ -43,7 +43,7 @@ class VoucherService
         return DB::transaction(function () use ($propertyId, $data, $type, $userId) {
             $number = strtoupper(trim((string) ($data['number'] ?? '')));
             if ($number === '') {
-                $number = $type->barcode_prefix.$this->numbers->next($propertyId, 'voucher');
+                $number = $this->nextNumber($propertyId, $type);
             }
             if (DB::table('pms_vouchers')->where('property_id', $propertyId)->where('number', $number)->exists()) {
                 throw new RuntimeException(__('pms.vch.err_number', ['number' => $number]));
@@ -99,6 +99,52 @@ class VoucherService
 
             return $folio;
         });
+    }
+
+    /** Türün sayaç anahtarı (pms_number_sequences.type). */
+    public static function sequenceType(int $typeId): string
+    {
+        return 'voucher_type:'.$typeId;
+    }
+
+    /**
+     * Türün sıradaki numarası (önek + sayaç). Sayaç ilk kullanımda eski ortak 'voucher' sayacının kaldığı yerden başlar, böylece
+     * önceden kesilmiş numaralarla çakışmaz; elle kesilmiş ya da sayaç geri alınmış numara atlanır.
+     */
+    public function nextNumber(int $propertyId, object $type): string
+    {
+        self::ensureSequence($propertyId, (int) $type->id);
+        for ($i = 0; $i < 1000; $i++) {
+            $number = strtoupper((string) $type->barcode_prefix).$this->numbers->next($propertyId, self::sequenceType((int) $type->id));
+            if (! DB::table('pms_vouchers')->where('property_id', $propertyId)->where('number', $number)->exists()) {
+                return $number;
+            }
+        }
+        throw new RuntimeException(__('pms.vch.err_number', ['number' => $number]));
+    }
+
+    /** Türün sıradaki sayaç değeri (ekranda gösterilir). */
+    public static function nextCounter(int $propertyId, int $typeId): int
+    {
+        return (int) (DB::table('pms_number_sequences')->where('property_id', $propertyId)->where('type', self::sequenceType($typeId))->value('next_number')
+            ?? DB::table('pms_number_sequences')->where('property_id', $propertyId)->where('type', 'voucher')->value('next_number') ?? 1);
+    }
+
+    /** Türün sayacını ayarlar (Ayarlar → Hediye Çeki Türleri). */
+    public static function setCounter(int $propertyId, int $typeId, int $next): void
+    {
+        self::ensureSequence($propertyId, $typeId);
+        DB::table('pms_number_sequences')->where('property_id', $propertyId)->where('type', self::sequenceType($typeId))
+            ->update(['next_number' => max(1, $next), 'updated_at' => now()]);
+    }
+
+    private static function ensureSequence(int $propertyId, int $typeId): void
+    {
+        $global = DB::table('pms_number_sequences')->where('property_id', $propertyId)->where('type', 'voucher')->first(['next_number', 'padding']);
+        DB::table('pms_number_sequences')->insertOrIgnore(['property_id' => $propertyId, 'type' => self::sequenceType($typeId),
+            'next_number' => (int) ($global->next_number ?? 1), 'padding' => (int) ($global->padding ?? 6), 'reset_yearly' => false,
+            'current_year' => (int) substr((string) (DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date') ?? now()->toDateString()), 0, 4),
+            'created_at' => now(), 'updated_at' => now()]);
     }
 
     /** Satış (yükümlülük) kodu yoksa açılır: internal, gelir kovası yok, vergisiz, elle kayıt yok. */

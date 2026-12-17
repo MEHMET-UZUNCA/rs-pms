@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Setup;
 
+use App\Domain\Cashiering\Services\VoucherService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Http\Controllers\Controller;
@@ -47,15 +48,23 @@ class VoucherTypeController extends Controller
             'transaction_code_id' => ['required', 'integer', Rule::in($this->paymentCodes($p, $old?->transaction_code_id)->pluck('id')->all())],
             'default_amount' => ['nullable', 'numeric', 'min:0.01', 'max:99999999'], 'valid_days' => ['nullable', 'integer', 'between:1,3650'],
             'sale_transaction_code_id' => ['nullable', 'integer', Rule::in($this->saleCodes($p)->pluck('id')->all())],
+            'next_number' => ['nullable', 'integer', 'between:1,999999999'],
         ], ['transaction_code_id.in' => __('pms.vch.err_payment_code')], ['code' => __('pms.common.code'), 'name' => __('pms.common.name'),
-            'transaction_code_id' => __('pms.vch.payment_code'), 'barcode_prefix' => __('pms.vch.prefix')]);
+            'transaction_code_id' => __('pms.vch.payment_code'), 'barcode_prefix' => __('pms.vch.prefix'), 'next_number' => __('pms.vch.next_number')]);
+        $next = $data['next_number'] ?? null;
+        unset($data['next_number']);
         $data['is_active'] = $request->boolean('is_active');
         if ($id) {
             DB::table('pms_voucher_types')->where('id', $id)->update($data + ['updated_at' => now()]);
         } else {
             $id = DB::table('pms_voucher_types')->insertGetId($data + ['property_id' => $p, 'created_at' => now(), 'updated_at' => now()]);
         }
-        Audit::record('voucher_type', $id, $old ? 'updated' : 'created', $old ? array_intersect_key((array) $old, $data) : null, $data, null, $p);
+        $oldNext = $old ? VoucherService::nextCounter($p, $id) : null;
+        if ($next !== null && (int) $next !== $oldNext) {
+            VoucherService::setCounter($p, $id, (int) $next);
+        }
+        Audit::record('voucher_type', $id, $old ? 'updated' : 'created', $old ? array_intersect_key((array) $old, $data) + ['next_number' => $oldNext] : null,
+            $data + ['next_number' => VoucherService::nextCounter($p, $id)], null, $p);
 
         return redirect()->route('setup.voucher-types.index', ['id' => $id])->with('status', __('pms.common.saved', ['name' => $data['code']]));
     }

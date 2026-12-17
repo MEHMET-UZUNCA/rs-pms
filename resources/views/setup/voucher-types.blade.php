@@ -28,6 +28,9 @@
             <label for="code">{{ __('pms.common.code') }} *</label><input id="code" name="code" value="{{ old('code', $row?->code) }}" maxlength="10" class="input uppercase w-32" required>
             <label for="name">{{ __('pms.common.name') }} *</label><input id="name" name="name" value="{{ old('name', $row?->name) }}" maxlength="100" class="input" required>
             <label for="barcode_prefix">{{ __('pms.vch.prefix') }}</label><input id="barcode_prefix" name="barcode_prefix" value="{{ old('barcode_prefix', $row?->barcode_prefix) }}" maxlength="20" class="input uppercase w-32" placeholder="GV">
+            <label for="next_number">{{ __('pms.vch.next_number') }}</label>
+            <span class="flex items-center gap-2"><input id="next_number" name="next_number" value="{{ old('next_number', $row ? \App\Domain\Cashiering\Services\VoucherService::nextCounter((int) $row->property_id, (int) $row->id) : '') }}" inputmode="numeric" class="input text-right w-32" data-voucher-next-number>
+                <span class="text-[12px] text-muted">{{ __('pms.vch.next_number_hint') }}</span></span>
             <label for="transaction_code_id">{{ __('pms.vch.payment_code') }} *</label>
             <select id="transaction_code_id" name="transaction_code_id" class="input" required>
                 @foreach ($codes as $c)<option value="{{ $c->id }}" @selected((int) old('transaction_code_id', $row?->transaction_code_id) === (int) $c->id)>{{ $c->code }} {{ $c->name }}{{ $c->currency_code ? ' ('.$c->currency_code.')' : '' }}</option>@endforeach

@@ -159,14 +159,16 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
 
 - Önce **Ayarlar → Departman kodları** altında ödeme türü **Voucher** olan bir ödeme kodu tanımlanır (ör. 930 Gift voucher).
 - **Ayarlar → Hediye Çeki Türleri** (`/settings/voucher-types`, yetki `setup.voucher`):
-  - Alanlar: kod, ad, numara öneki, ödeme kodu, varsayılan tutar, geçerlilik (gün), etkin.
+  - Alanlar: kod, ad, numara öneki, sıradaki numara, ödeme kodu, varsayılan tutar, geçerlilik (gün), etkin.
   - Ödeme kodu yalnız ödeme türü "Voucher" olan etkin kodlardan seçilir.
   - Çeki olan tür silinmez, pasif yapılır.
 
 ### Çek kesme (Kasa → Hediye Çekleri, `/vouchers`, yetki `cashiering.voucher`)
 
 - Alanlar: tür, numara, tutar, para birimi, alıcı adı, son geçerlilik, not.
-  - Numara boşsa önek + sıra numarası verilir (ör. GV000001). Elle numara büyük harfe çevrilir ve otelde tekildir.
+  - Numara boşsa önek + türün kendi sayacı verilir (ör. GV000001, SP000001). Suite8'deki gibi her türün ayrı sayacı vardır
+    (`pms_number_sequences.type = voucher_type:{id}`); ilk kullanımda eski ortak `voucher` sayacının kaldığı yerden başlar, böylece
+    eski numaralarla çakışmaz. Sayaç tür ekranında **Sıradaki numara** alanından değiştirilir (denetime yazılır); kullanılmış numara atlanır. Elle numara büyük harfe çevrilir ve otelde tekildir.
   - Son geçerlilik boşsa iş günü + türün geçerlilik günü olur. Geçmiş tarih kabul edilmez.
 - Çek kesilince yazdırma bağlantısı çıkar (çek belgesi: tutar, alıcı, son geçerlilik).
 - **Satış (bedeli tahsil et)** — *muhasebe onayı bekliyor; o zamana kadar geçerli varsayılan karar:*
