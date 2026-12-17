@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-100 pansiyon payı elle gece fiyatını aşamaz (Geliştirici 1):** kişi / çocuk / oda tipi değişikliği ya da fiyat ayarsız
+  Multiboard pansiyon değişikliği elle fiyatlı (gece / sabit / eski PMS) gecede yeni payı gece fiyatının üstüne çıkarıyorsa işlem durur,
+  ileti tarih / gece fiyatı / yeni payı listeler; eşitleme etkilenmez (docs/22). (M.U)
 - **Hediye çeki 907 kararı ve reinstate testi (Geliştirici 1):** docs/20 §4: satış yükümlülüğü 907 "Voucher sold" varsayılan (Suite8),
   tür bazında Satış kodu ile değiştirilebilir; süresi dolan / iptal / yanan çek karşılığı 907'de kalır, otomatik gelire aktarılmaz.
   İptal edilmiş rezervasyon reinstate edilince gecelerin durumu ve tutarları (elle gece fiyatı dahil) test edildi. (M.U)

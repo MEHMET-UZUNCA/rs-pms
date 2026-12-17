@@ -1171,6 +1171,8 @@ Müller, Anna
         'saved' => ':count night price(s) changed.', 'err_no_night' => 'The reservation has no night on :date.',
         'err_posted' => 'The night of :date is already posted; it cannot be changed.', 'err_negative' => 'A night price cannot be negative.',
         'err_below_package' => 'The price of :date cannot be lower than the board share included in the rate (:amount).',
+        'err_package_over' => 'The included board share exceeds the price of a manually priced night; correct the night price first: :list',
+        'below_package_item' => ':date night :amount, new share :package',
     ],
     'daytype' => [
         'title' => 'Day Types', 'subtitle' => 'Day types and the day type calendar (Suite8 Day Types / Day Types Calendar)',

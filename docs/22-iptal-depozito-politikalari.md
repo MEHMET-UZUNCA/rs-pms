@@ -131,6 +131,11 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - HATA-93 (otel kararı: engellenir): gece fiyatı sekmesinde ve kart elle fiyatında tutar, gecenin fiyata dahil pansiyon payının
   (`package_included_amount`, ör. HB 2 kişi 2 × (400 + 900) = 2.600) altına inemez. İleti: "… gecesinin fiyatı fiyata dahil pansiyon
   payından (2.600,00) düşük olamaz." Tam pay kadar fiyat olur (oda payı 0). Fiyata dahil olmayan pansiyon denetlenmez.
+  - HATA-100: pansiyon payını sonradan büyüten her işlem (kişi sayısı, çocuk, oda tipi / fiyat kodu değişikliğiyle yeniden fiyatlama,
+    fiyat ayarlanmadan Multiboard pansiyon değişikliği) elle fiyatlı gecede (gece sekmesi, sabit fiyat, eski PMS fiyatı) yeni pay gece
+    fiyatını aşıyorsa durur. İleti tarih, gece fiyatı ve yeni payı listeler: "… önce gece fiyatını düzeltin: 01.12.2026 gece 3.000,00,
+    yeni pay 3.900,00". Pay artmıyorsa (ör. eski veride zaten pay altı gece, tarih değişikliği) engellenmez. Eşitleme (eski PMS ana
+    kaynak) yolu etkilenmez.
   - Eski veriden gelen ya da sonradan pansiyonu büyütülen (Multiboard) pay altı gecede misafirin borcu gece fiyatını geçmez: gece
     kapanışı oda kodunu 0 yazar, pansiyon kalemlerini gece fiyatına sığacak oranda küçültür (oran = gece fiyatı / pansiyon payı; kuruş
     farkı son kaleme). Yazılan toplam = gece fiyatı. Örnek: gece 2.000, HB payı 2.600 (800 + 1.800) → 0 + 615,38 + 1.384,62.

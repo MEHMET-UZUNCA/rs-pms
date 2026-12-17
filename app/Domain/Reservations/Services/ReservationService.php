@@ -630,9 +630,10 @@ class ReservationService
     private function overrideMeta(Reservation $reservation): array
     {
         return DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('is_overridden', true)
-            ->get(['stay_date', 'override_source', 'override_reason_code_id'])
+            ->get(['stay_date', 'override_source', 'override_reason_code_id', 'package_included_amount'])
             ->mapWithKeys(fn ($n) => [substr((string) $n->stay_date, 0, 10) => ['source' => $n->override_source,
-                'reason' => $n->override_reason_code_id !== null ? (int) $n->override_reason_code_id : null]])->all();
+                'reason' => $n->override_reason_code_id !== null ? (int) $n->override_reason_code_id : null,
+                'included' => (float) $n->package_included_amount]])->all();
     }
 
     /**
@@ -657,6 +658,7 @@ class ReservationService
         // SORU-19 / 3b: promosyon yalnız fiyat kodundan gelen gecelere uygulanır (elle / gece fiyatı değiştirilmiş geceye değil)
         $promoPlan = $manual === null ? app(PromotionService::class)->plan($reservation, array_keys($overrides)) : null;
         $promoRows = [];
+        $belowPackage = [];   // HATA-100
 
         for ($day = CarbonImmutable::parse($reservation->arrival_date); $day->lte($last); $day = $day->addDay()) {
             if (in_array($day->toDateString(), $existing, true)) {
@@ -693,6 +695,13 @@ class ReservationService
             if ($source === 'card' && (float) $amount < (float) $included - 0.005) {
                 throw new ReservationException(__('pms.nprice.err_below_package', ['date' => $day->format('d.m.Y'), 'amount' => number_format((float) $included, 2, ',', '.')]));
             }
+            // HATA-100: elle fiyatlı gecede (gece / sabit / eski PMS fiyatı) pansiyon payı artıp gece fiyatını aşarsa işlem durur; kullanıcı önce
+            // gece fiyatını düzeltir. Eşitleme (eski PMS ana kaynak) etkilenmez.
+            if ($source !== null && $source !== 'card' && isset($meta[$date]['included']) && ! SyncContext::syncing()
+                && (float) $amount < (float) $included - 0.005 && (float) $included > (float) $meta[$date]['included'] + 0.005) {
+                $belowPackage[] = __('pms.nprice.below_package_item', ['date' => $day->format('d.m.Y'), 'amount' => number_format((float) $amount, 2, ',', '.'),
+                    'package' => number_format((float) $included, 2, ',', '.')]);
+            }
             $promoDiscount = $promoPlan && $source === null ? app(PromotionService::class)->discount($promoPlan, $date, (float) $amount, (float) $included) : 0.0;
             if ($promoDiscount > 0) {
                 $amount = round((float) $amount - $promoDiscount, 2);
@@ -718,6 +727,9 @@ class ReservationService
             if ($promoDiscount > 0) {
                 $promoRows[] = ['reservation_night_id' => $night->id, 'promotion_id' => $promoPlan['promo']->id, 'amount' => $promoDiscount];
             }
+        }
+        if ($belowPackage) {
+            throw new ReservationException(__('pms.nprice.err_package_over', ['list' => implode('; ', $belowPackage)]));
         }
         if ($promoRows) {
             DB::table('pms_reservation_night_promotions')->insert($promoRows);
