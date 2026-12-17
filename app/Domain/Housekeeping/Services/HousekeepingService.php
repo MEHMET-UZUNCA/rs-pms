@@ -81,9 +81,17 @@ class HousekeepingService
         return $count;
     }
 
-    /** OOO / OOS: [from, to) dönemi. OOO müsaitlikten düşer; içerideki misafirli ya da o dönemde odası atanmış rezervasyonlu odaya girilmez. */
-    public function putOutOfOrder(int $propertyId, int $roomId, string $type, string $from, string $to, int $reasonCodeId, ?string $note, ?int $userId): int
+    public const RETURN_HK_STATUSES = ['dirty', 'clean', 'inspected', 'pickup'];
+
+    /**
+     * OOO / OOS: [from, to) dönemi. OOO müsaitlikten düşer; içerideki misafirli ya da o dönemde odası atanmış rezervasyonlu odaya girilmez.
+     * $returnHkStatus: kayıt kaldırılınca odanın alacağı HK durumu (Suite8 "Return status"; Varsayılan (Suite8): Dirty, kayıtta değiştirilebilir).
+     */
+    public function putOutOfOrder(int $propertyId, int $roomId, string $type, string $from, string $to, int $reasonCodeId, ?string $note, ?int $userId, ?string $returnHkStatus = 'dirty'): int
     {
+        if ($returnHkStatus !== null && ! in_array($returnHkStatus, self::RETURN_HK_STATUSES, true)) {
+            throw new HousekeepingException(__('pms.err.outage_type'));
+        }
         $type = strtolower($type);   // kayıtta tek biçim: ooo / oos (müsaitlik ve raporlar bunu arar — HATA-17)
         if (! in_array($type, ['ooo', 'oos'], true)) {
             throw new HousekeepingException(__('pms.err.outage_type'));
@@ -93,7 +101,7 @@ class HousekeepingService
             throw new HousekeepingException(__('pms.err.end_after_start'));
         }
 
-        return DB::transaction(function () use ($propertyId, $roomId, $type, $f, $t, $reasonCodeId, $note, $userId) {
+        return DB::transaction(function () use ($propertyId, $roomId, $type, $f, $t, $reasonCodeId, $note, $userId, $returnHkStatus) {
             $room = DB::table('pms_rooms')->where('property_id', $propertyId)->where('id', $roomId)->lockForUpdate()->first()
                 ?? throw new HousekeepingException(__('pms.err.room_not_found'));
             if ($type === 'ooo') {
@@ -110,7 +118,7 @@ class HousekeepingService
             }
             $id = DB::table('pms_room_outages')->insertGetId([
                 'property_id' => $propertyId, 'room_id' => $roomId, 'type' => $type, 'date_from' => $f->toDateString(), 'date_to' => $t->toDateString(),
-                'reason_code_id' => $reasonCodeId, 'note' => $note, 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now(),
+                'reason_code_id' => $reasonCodeId, 'note' => $note, 'return_hk_status' => $returnHkStatus, 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now(),
             ]);
             $this->syncServiceStatus($propertyId, $roomId, $userId);
             $this->availability->rebuild($propertyId, $f, $t->subDay(), (int) $room->room_type_id);
@@ -127,7 +135,7 @@ class HousekeepingService
             DB::table('pms_room_outages')->where('id', $outageId)->update(['released_at' => now(), 'released_by' => $userId, 'updated_at' => now()]);
             $room = DB::table('pms_rooms')->find($outage->room_id);
             if ($outage->return_hk_status && $room->hk_status !== $outage->return_hk_status) {
-                DB::table('pms_rooms')->where('id', $room->id)->update(['hk_status' => $outage->return_hk_status]);
+                DB::table('pms_rooms')->where('id', $room->id)->update(['hk_status' => $outage->return_hk_status, 'hk_status_changed_at' => now(), 'updated_at' => now()]);
                 $this->log($propertyId, $room->id, 'hk_status', $room->hk_status, $outage->return_hk_status, $userId);
             }
             $this->syncServiceStatus($propertyId, (int) $outage->room_id, $userId);

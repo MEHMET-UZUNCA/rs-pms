@@ -28,6 +28,9 @@
   No Show Report'ta "Ceza" sütunu ve toplamı. docs/22, docs/10 FO6. (M.U)
 - **Web API bozuk JSON (QA low):** `Content-Type: application/json` ile gelen ve çözülemeyen (ya da nesne olmayan) gövde artık alan
   hataları (422) yerine `400 {"error": "invalid_json"}` alır (`RejectInvalidJson`, api grubu). docs/11 §11.4. (M.U)
+- **OOO / OOS dönüş durumu (Suite8 uyum):** OOO / OOS girişinde "Sonraki durum" (Dirty / Clean / Inspected / Pick Up) seçilir;
+  kayıt kaldırılınca oda bu HK durumuna geçer. Varsayılan (Suite8): Dirty. Daha önce alan hiç doldurulmuyordu. Kaldırmada
+  `hk_status_changed_at` da yenilenir (pano süresi, denetim kontrol listesi). docs/07. (M.U)
 - **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
   işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
   tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan
