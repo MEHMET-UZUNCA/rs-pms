@@ -131,9 +131,10 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - HATA-93 (otel kararı: engellenir): gece fiyatı sekmesinde ve kart elle fiyatında tutar, gecenin fiyata dahil pansiyon payının
   (`package_included_amount`, ör. HB 2 kişi 2 × (400 + 900) = 2.600) altına inemez. İleti: "… gecesinin fiyatı fiyata dahil pansiyon
   payından (2.600,00) düşük olamaz." Tam pay kadar fiyat olur (oda payı 0). Fiyata dahil olmayan pansiyon denetlenmez.
-  - Eski veriden gelen ya da sonradan pansiyonu büyütülen (Multiboard) pay altı gecede gece kapanışı oda payını eksi yazmaz: oda kodu 0
-    yazılır, pansiyon kalemleri tam yazılır. Uyarı loglanır ve rezervasyona `room_charge_clamped` denetimi düşer (gece tutarı, pansiyon
-    payı, hesaplanan oda payı).
+  - Eski veriden gelen ya da sonradan pansiyonu büyütülen (Multiboard) pay altı gecede misafirin borcu gece fiyatını geçmez: gece
+    kapanışı oda kodunu 0 yazar, pansiyon kalemlerini gece fiyatına sığacak oranda küçültür (oran = gece fiyatı / pansiyon payı; kuruş
+    farkı son kaleme). Yazılan toplam = gece fiyatı. Örnek: gece 2.000, HB payı 2.600 (800 + 1.800) → 0 + 615,38 + 1.384,62.
+    Uyarı loglanır ve rezervasyona `room_charge_clamped` denetimi düşer (gece fiyatı, pansiyon payı, oran, küçültülen kalemler).
 - Depozito politikası talepleri yeni toplama göre yeniden hesaplanır.
 
 ## Gün tipleri ve takvimi (SORU-19 / 3a)

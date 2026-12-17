@@ -273,7 +273,7 @@ class NightAuditService
 
             // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
             $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
-            $packagePart = 0.0;
+            $lines = [];   // element id => [element, tutar]
             if ($package && $package->is_included_in_rate) {
                 $children = (int) $night->children;
                 foreach ($package->elements as $element) {
@@ -283,23 +283,38 @@ class NightAuditService
                         'per_child' => $children * (float) $element->amount_child,
                         default => $night->adults * (float) $element->amount_adult + $children * (float) $element->amount_child,
                     };
-                    if ($amount <= 0) {
-                        continue;
+                    if ($amount > 0) {
+                        $lines[$element->id] = [$element, round($amount, 2)];
                     }
-                    $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $amount, 1, null,
-                        array_merge($common, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$element->id]));
-                    $packagePart += $amount;
                 }
             }
-
-            $roomAmount = round((float) $night->amount - $packagePart, 2);
+            $packagePart = round(array_sum(array_column($lines, 1)), 2);
+            $nightAmount = round((float) $night->amount, 2);
+            $roomAmount = round($nightAmount - $packagePart, 2);
             if ($roomAmount < 0) {
-                // HATA-93: gece fiyatı pansiyon payının altındaysa oda payı eksi yazılmaz; 0 yazılır, uyarı ve denetim kaydı
-                Log::warning('Gece kapanışı: oda payı eksi, 0 yazıldı', ['reservation' => $reservation->id, 'night' => $night->id, 'amount' => (float) $night->amount, 'package' => $packagePart]);
-                Audit::record('reservation', $reservation->id, 'room_charge_clamped', ['room_amount' => $roomAmount],
-                    ['stay_date' => $bd, 'night_amount' => (float) $night->amount, 'package_amount' => round($packagePart, 2), 'room_amount' => 0.0],
-                    'Gece fiyatı pansiyon payından düşük; oda payı 0 yazıldı', $property->id);
+                // HATA-93: gece fiyatı pansiyon payının altındaysa misafirin borcu gece fiyatını geçmez: oda 0, pansiyon satırları
+                // gece fiyatına sığacak oranda küçültülür (kuruş farkı son satıra), toplam = gece fiyatı. Uyarı ve denetim kaydı.
+                $ratio = $packagePart > 0 ? $nightAmount / $packagePart : 0.0;
+                $done = 0.0;
+                $lastId = array_key_last($lines);
+                foreach ($lines as $id => [$element, $amount]) {
+                    $lines[$id][1] = $id === $lastId ? round($nightAmount - $done, 2) : round($amount * $ratio, 2);
+                    $done = round($done + $lines[$id][1], 2);
+                }
+                Log::warning('Gece kapanışı: gece fiyatı pansiyon payından düşük, pansiyon oranlandı', ['reservation' => $reservation->id, 'night' => $night->id,
+                    'amount' => $nightAmount, 'package' => $packagePart, 'ratio' => round($ratio, 6)]);
+                Audit::record('reservation', $reservation->id, 'room_charge_clamped', ['room_amount' => $roomAmount, 'package_amount' => $packagePart],
+                    ['stay_date' => $bd, 'night_amount' => $nightAmount, 'package_amount' => $packagePart, 'ratio' => round($ratio, 6), 'room_amount' => 0.0,
+                        'package_lines' => array_map(fn ($l) => $l[1], $lines)],
+                    'Gece fiyatı pansiyon payından düşük; oda 0, pansiyon gece fiyatına oranlandı', $property->id);
                 $roomAmount = 0.0;
+            }
+            foreach ($lines as $id => [$element, $amount]) {
+                if ($amount <= 0) {
+                    continue;
+                }
+                $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $amount, 1, null,
+                    array_merge($common, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$id]));
             }
             $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $roomAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
                 array_merge($common, ['idempotency_key' => $key.':room']));

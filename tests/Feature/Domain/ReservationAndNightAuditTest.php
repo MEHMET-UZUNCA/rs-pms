@@ -173,8 +173,13 @@ class ReservationAndNightAuditTest extends DomainTestCase
         $folio = Folio::query()->where('reservation_id', $res->id)->where('window', 1)->firstOrFail();
         $codes = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
             ->where('p.folio_id', $folio->id)->pluck('p.amount', 't.code')->map(fn ($a) => (float) $a)->sortKeys()->all();
-        $this->assertSame(['100' => 0.0, '110' => 800.0, '130' => 1800.0], $codes);
-        $this->assertSame(1, DB::table('pms_audit_logs')->where('action', 'room_charge_clamped')->where('auditable_id', $res->id)->count());
+        // 2000 / 2600 oranı: 800 → 615,38; 1800 → 1384,62 (kuruş farkı son satırda); toplam = gece fiyatı
+        $this->assertSame(['100' => 0.0, '110' => 615.38, '130' => 1384.62], $codes);
+        $this->assertSame(2000.0, round(array_sum($codes), 2));
+        $this->assertTrue(min($codes) >= 0);
+        $this->assertSame('2000.00', (string) $folio->fresh()->balance);
+        $audit = json_decode(DB::table('pms_audit_logs')->where('action', 'room_charge_clamped')->where('auditable_id', $res->id)->value('new_values'), true);
+        $this->assertSame([2000, 2600, 0.769231], [$audit['night_amount'], $audit['package_amount'], $audit['ratio']]);
     }
 
     public function test_night_audit_posts_fixed_charges(): void

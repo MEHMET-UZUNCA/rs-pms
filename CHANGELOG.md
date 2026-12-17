@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **HATA-93 düzeltme: gece kapanışında borç gece fiyatını geçmez (Geliştirici 1):** pay altı gecede oda 0 yazılır ve pansiyon kalemleri
+  gece fiyatına oranla küçültülür (kuruş farkı son kaleme); toplam = gece fiyatı. `room_charge_clamped` oranı da yazar (docs/22). (M.U)
 - **HATA-93 fiyat pansiyon payının altına inemez (Geliştirici 1):** gece fiyatı sekmesi ve kart elle fiyatı fiyata dahil pansiyon
   payından düşükse kayıt engellenir ("… pansiyon payından (X) düşük olamaz"). Gece kapanışı eksi oda payını 0'a çeker, uyarı loglar ve
   `room_charge_clamped` denetimi yazar (docs/22). (M.U)
