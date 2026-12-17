@@ -264,7 +264,7 @@ class ReservationCardController extends Controller
             'credit_limit' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'credit_limit_unlimited' => ['boolean'],
             'pos_discount_code' => ['nullable', 'string', Rule::exists('pms_pos_discounts', 'code')->where('property_id', $property->id)],
             'pbx_cos' => ['nullable', 'string', Rule::exists('pms_pbx_rights', 'code')->where('property_id', $property->id)->where('kind', 'cos')],
-            'room_charges_allowed' => ['boolean'], 'is_walk_in' => ['boolean'],
+            'room_charges_allowed' => ['boolean'], 'is_walk_in' => ['boolean'], 'is_day_use' => ['boolean'],
             'eta' => ['nullable', 'date_format:H:i'], 'etd' => ['nullable', 'date_format:H:i'],
             'features' => ['nullable', 'array'], 'features.*' => ['integer', Rule::exists('pms_room_features', 'id')->where('property_id', $property->id)],
             'card_holder' => ['nullable', 'string', 'max:150'], 'card_brand' => ['nullable', Rule::in(ReservationExtrasService::CARD_BRANDS)],
@@ -281,7 +281,14 @@ class ReservationCardController extends Controller
             'reservation_type_id' => __('pms.card.reservation_type'), 'market_segment_id' => __('pms.card.market'), 'source_code_id' => __('pms.card.source'),
             'tax_exemption_id' => __('pms.tax_ex.field'), 'manual_amount' => __('pms.card.manual_amount'), 'manual_reason_code_id' => __('pms.card.manual_reason'),
         ]) + ['manual_amount' => null, 'manual_reason_code_id' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
-            'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
+            'is_day_use' => $request->boolean('is_day_use'), 'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
+
+        // EKSIK-105: günübirlik (Suite8 day use) rezervasyonda çıkış = giriş (tek "gece" fiyatı); günübirlik değilse çıkış girişten sonra
+        if ($data['is_day_use']) {
+            $data['departure_date'] = $data['arrival_date'];
+        } elseif ($data['departure_date'] === $data['arrival_date']) {
+            throw ValidationException::withMessages(['departure_date' => __('pms.card.err_same_day')]);
+        }
 
         // HATA-91: kredi limiti yalnız yetkiyle (yetkisizden gelen değer yok sayılır). SORU-21: boş = varsayılan limit; "Kredi limiti yok"
         // işareti ya da 0 = bu rezervasyon limitsiz (varsayılandan muaf)
@@ -308,7 +315,7 @@ class ReservationCardController extends Controller
     private function fields(array $data): array
     {
         return array_intersect_key($data, array_flip(['room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
-            'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'credit_limit_unlimited', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'eta', 'etd',
+            'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'credit_limit_unlimited', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'is_day_use', 'eta', 'etd',
             'guest_comments', 'internal_notes', 'tax_exemption_id', 'promotion_id']));
     }
 

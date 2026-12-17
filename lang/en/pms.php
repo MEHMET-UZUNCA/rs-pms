@@ -175,6 +175,9 @@ return [
         'no_profiles' => 'No linked company / agent profile.', 'prices_after_save' => 'Nightly rates are calculated when the reservation is saved.',
         'manual_reason' => 'Manual rate reason',
         'manual_forbidden' => 'A manual rate needs the rate override permission.',
+        'day_use' => 'Day use',
+        'day_use_hint' => 'Day use (no overnight stay): departure = arrival, one day rate from the rate code or a manual rate',
+        'err_same_day' => 'Departure must be after arrival; tick "Day use" for a same-day stay.',
     ],
 
     'billing' => [
@@ -680,6 +683,7 @@ Müller, Anna
         'checkout_balance' => 'There are folios with an open balance: :folios',
         'no_rate' => 'Rate code :rate has no price for :date.',
         'closed_reservation' => 'A closed reservation cannot be changed (status: :status).',
+        'day_use_same_day' => 'A day-use reservation departs on its arrival day.',
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',

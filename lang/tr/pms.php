@@ -175,6 +175,9 @@ return [
         'no_profiles' => 'Bağlı şirket / acente profili yok.', 'prices_after_save' => 'Gece fiyatları rezervasyon kaydedilince hesaplanır.',
         'manual_reason' => 'Elle fiyat nedeni',
         'manual_forbidden' => 'Elle fiyat için fiyat değiştirme yetkisi gerekir.',
+        'day_use' => 'Günübirlik',
+        'day_use_hint' => 'Günübirlik (gecelemesiz): çıkış = giriş, fiyat kodundan ya da elle tek günlük fiyat',
+        'err_same_day' => 'Çıkış girişten sonra olmalı; aynı gün için "Günübirlik"i işaretleyin.',
     ],
 
     'billing' => [
@@ -680,6 +683,7 @@ Kaya, Ayşe
         'checkout_balance' => 'Bakiyesi kapanmamış folyo var: :folios',
         'no_rate' => ':rate fiyat kodunda :date için fiyat yok.',
         'closed_reservation' => 'Kapanmış rezervasyon değiştirilemez (durum: :status).',
+        'day_use_same_day' => 'Günübirlik rezervasyonda çıkış giriş günüdür.',
     ],
     'deposit' => [
         'title' => 'Depozito istekleri', 'due' => 'Son tarih', 'none' => 'Depozito istenmedi.', 'added' => 'Depozito isteği eklendi.', 'status_saved' => 'Depozito: :status.',

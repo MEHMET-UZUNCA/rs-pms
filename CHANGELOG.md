@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **EKSIK-105 — günübirlik rezervasyon ekrandan (Geliştirici 1):** rezervasyon kartında ve yeni rezervasyonda "Günübirlik" (Suite8 day
+  use): çıkış = giriş, 0 gece, tek günlük fiyat fiyat kodundan ya da elle; tarih / fiyat değişikliği kartta. İşaretsiz aynı gün çıkış
+  anlaşılır iletiyle reddedilir. Günübirlik oda gece envanterinden düşmez (raporlardaki gibi) (docs/08). (M.U)
 - **Fidelio uyumlu görünüm geri alınan geceleri vermez (Geliştirici 1, HATA-102 devamı):** `pro_isv_reservationinfo` etkin
   rezervasyonun kısaltmayla geri alınan (cancelled) gecelerini dışlar; iptal / no-show rezervasyon değişmez (docs/03 §3.3). (M.U)
 - **HATA-103 — Multiboard pansiyon değişikliği fiyata dahil payı yeniler (Geliştirici 1):** yazılmamış gecede pansiyon değeri ve fiyata
