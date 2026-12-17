@@ -589,6 +589,28 @@ class ReportBuilder
 
     // ------------------------------------------------------------ Fiyat
 
+    /**
+     * Suite8 Statistics by Market / Source: satılan gece satırları rezervasyonun pazar segmenti ve kaynak koduna göre — rezervasyon, oda gecesi,
+     * kişi, gelir (gece fiyatı, rezervasyon dövizinde), ortalama fiyat ve oda gecesi payı. Kapsam fiyat koduna göre raporla aynı (iptal geceler yok, opsiyonlar dahil).
+     */
+    private function segmentStatistics(): array
+    {
+        $rows = collect();
+        foreach (['segment' => ['pms_market_segments', 'market_segment_id'], 'source' => ['pms_source_codes', 'source_code_id']] as $kind => [$table, $column]) {
+            $data = $this->nights()->leftJoin($table.' as x', 'x.id', '=', 'r.'.$column)->groupBy('x.code', 'x.name', 'n.currency_code')->orderBy('x.code')
+                ->selectRaw('x.code, x.name, n.currency_code, COUNT(DISTINCT n.reservation_id) AS res, COUNT(*) AS nights, SUM(n.adults + n.children) AS persons, SUM(n.amount) AS revenue')->get();
+            $total = max(1, (int) $data->sum('nights'));
+            foreach ($data as $r) {
+                $rows->push(['kind' => __('pms.reports.seg.'.$kind), 'code' => (string) $r->code, 'name' => (string) $r->name, 'currency' => $r->currency_code,
+                    'reservations' => (int) $r->res, 'room_nights' => (int) $r->nights, 'share' => round((int) $r->nights / $total * 100, 2), 'persons' => (int) $r->persons,
+                    'revenue' => round((float) $r->revenue, 2), 'adr' => $r->nights ? round((float) $r->revenue / $r->nights, 2) : 0.0]);
+            }
+        }
+
+        return $this->result([['kind', 'text'], ['code', 'text'], ['name', 'text'], ['currency', 'text'], ['reservations', 'int'], ['room_nights', 'int'], ['share', 'pct'],
+            ['persons', 'int'], ['revenue', 'money'], ['adr', 'money']], $rows, null);
+    }
+
     private function byRateCode(): array
     {
         $rows = $this->nights()->join('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')->groupBy('rc.code', 'rc.name', 'n.currency_code')->orderBy('rc.code')

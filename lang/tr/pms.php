@@ -699,6 +699,7 @@ Kaya, Ayşe
             'no_shows' => 'No-show listesi',   // A1
             'credit_limit' => 'Kredi limiti aşımı (Credit Limit Report)',   // A4
             'trial_balance' => 'Defter dengesi (Trial Balance)',
+            'segment_statistics' => 'Pazar segmenti / kaynak istatistiği',
         ],
         'col' => ['recon_section' => 'Bölüm', 'recon_mark' => '', 'recon_ref' => 'Rezervasyon / oda', 'recon_detail' => 'Açıklama', 'account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',
             'kind' => 'Tür', 'revpar' => 'RevPAR', 'ind_rooms' => 'Bireysel oda', 'ind_adr' => 'Bireysel ort.', 'grp_rooms' => 'Grup oda', 'grp_adr' => 'Grup ort.', 'min_rate' => 'En düşük', 'max_rate' => 'En yüksek',
@@ -724,6 +725,7 @@ Kaya, Ayşe
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
         'folio_types' => ['guest' => 'Misafir', 'passer_by' => 'Passer-by', 'house_account' => 'Otel hesabı', 'master' => 'Master', 'ar' => 'Cari', 'pseudo_room' => 'Sanal oda', 'event' => 'Etkinlik'],
         'tb' => ['ledgers' => ['guest' => 'Misafir defteri', 'deposit' => 'Depozito defteri', 'ar' => 'Cari (A/R) defteri', 'control' => 'Kontrol'], 'lines' => ['opening' => 'Açılış bakiyesi', 'revenue' => 'Gelir (departman kodları)', 'paid_out' => 'Paid-out', 'other' => 'Diğer kayıtlar', 'deposits' => 'Alınan depozito', 'deposit_transfer' => 'Depozito aktarımı (giriş)', 'payments' => 'Ödemeler', 'city_ledger' => 'Cari hesaba aktarım (City Ledger)', 'closing' => 'Kapanış bakiyesi', 'ar_invoices' => 'Cari faturalar / borçlar', 'ar_payments' => 'Cari tahsilatlar', 'folio_balances' => 'Folyo bakiyeleri toplamı', 'difference' => 'Fark (folyo − misafir + depozito)']],
+        'seg' => ['segment' => 'Pazar segmenti', 'source' => 'Kaynak'],
     ],
 
     'hkm' => [

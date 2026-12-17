@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Pazar segmenti / kaynak istatistiği raporu — Suite8 Statistics by Market / Source (Geliştirici 1, uyum kontrolü):** Raporlar →
+  Fiyat: segment ve kaynak koduna göre rezervasyon, oda gecesi, pay, kişi, gelir, ortalama fiyat (docs/10 RT10). (M.U)
 - **Defter dengesi raporu — Suite8 Trial Balance (Geliştirici 1, uyum kontrolü):** Raporlar → Kasa / Finans: günün misafir, depozito
   ve cari defteri (açılış + hareketler = kapanış, kalemleriyle); iş gününde folyo bakiyeleriyle kontrol satırı. Gece kapanışı paketine
   girer (docs/10 FI9). (M.U)

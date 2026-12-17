@@ -47,6 +47,7 @@ class ReportCatalog
         'rate_changes' => ['group' => 'rates', 'filters' => ['range', 'user'], 'method' => 'rateChanges', 'landscape' => true],
         'migration_reconciliation' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'migrationReconciliation'],
         'by_rate_code' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'byRateCode'],
+        'segment_statistics' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'segmentStatistics', 'landscape' => true],   // Suite8 Statistics by Market / Source
         'rate_discrepancy' => ['group' => 'rates', 'filters' => ['range'], 'method' => 'rateDiscrepancy', 'landscape' => true],
     ];
 

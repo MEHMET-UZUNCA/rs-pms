@@ -98,6 +98,8 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | RT8 | P4326 Discount Report for A/C/S (date period) | Acenta / şirket / kaynak bazında indirimler | İndirim kayıtları |
 | RT9 | P4375 Blocks by Room Type and Rate Room Type | Blokların oda tipi ve fiyat oda tipi kırılımı | Bloklar (blok ekranı gelince) |
 
+| RT10 | Statistics by Market / Source | Pazar segmenti ve kaynak koduna göre: rezervasyon, oda gecesi, pay %, kişi, gelir (gece fiyatı, rezervasyon dövizinde), ortalama fiyat. Kapsam RT1 ile aynı | Gece satırları + rezervasyonun segmenti / kaynağı |
+
 Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / kaynak demektir.
 
 ## 10.3 Ekran

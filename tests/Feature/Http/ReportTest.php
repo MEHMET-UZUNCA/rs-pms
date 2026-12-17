@@ -186,4 +186,16 @@ class ReportTest extends DomainTestCase
         $this->assertEqualsWithDelta(0.0, $value($after, 'control', 'difference'), 0.001);
         $this->assertNotNull($value($after, 'ar', 'closing'));
     }
+
+    /** Suite8 Statistics by Market / Source: segment ve kaynak bölümlerinin oda gecesi toplamı fiyat koduna göre raporla aynı. */
+    public function test_segment_statistics_match_rate_code_totals(): void
+    {
+        $property = Property::findOrFail($this->property);
+        $filters = ['from' => Carbon::parse('2026-11-01'), 'to' => Carbon::parse('2026-12-15')];
+        $rows = collect(app(ReportBuilder::class)->run('segment_statistics', $property, $filters)['rows']);
+        $nights = (int) collect(app(ReportBuilder::class)->run('by_rate_code', $property, $filters)['rows'])->sum('room_nights');
+        $this->assertGreaterThan(0, $nights);
+        $this->assertSame($nights, (int) $rows->where('kind', __('pms.reports.seg.segment'))->sum('room_nights'));
+        $this->assertSame($nights, (int) $rows->where('kind', __('pms.reports.seg.source'))->sum('room_nights'));
+    }
 }
