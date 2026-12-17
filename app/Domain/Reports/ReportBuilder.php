@@ -177,7 +177,7 @@ class ReportBuilder
             'rc.code as rate_code', 'r.adults', 'r.children', 'ag.display_name as agent', 'co.display_name as company'];
         $arrivals = $this->reservations()->whereIn('r.status', ['confirmed', 'tentative'])->where('r.arrival_date', $date)->orderBy('p.display_name')->get($cols)
             ->each(fn ($r) => $r->kind = 'arrival');
-        $departures = $this->reservations()->where('r.status', 'in_house')->where('r.departure_date', '<=', $date)->where('r.is_day_use', false)
+        $departures = $this->reservations()->where('r.status', 'in_house')->where('r.departure_date', '<=', $date)   // day use dahil (gece kapanışı kontrolüyle aynı)
             ->orderBy('rm.number')->get($cols)->each(fn ($r) => $r->kind = 'departure');
         $rows = $arrivals->concat($departures);
         $balances = $this->balances($rows->pluck('id'));
