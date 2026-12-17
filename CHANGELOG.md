@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Aktarımda bağlı indirim harcamayla gider (Geliştirici 1):** pencere / folyo aktarımında harcamanın Rebate indirimi (aynı folyoda,
+  çevrilmemiş, faturasız) de hedefe aktarılır; bakiyeli çıkışta hesaba aktarım bu indirimi ikinci kez denemez (docs/20 §5). (M.U)
 - **Cari tahsilatta 905 yok (Geliştirici 1):** güvence depozitosundan mahsup kodu (Rezervasyon seçenekleri, varsayılan 905; tür
   `deposit_applied`) cari hesap tahsilat listesinde çıkmaz, gönderilirse sunucu reddeder (docs/17). (M.U)
 - **Gün tipi silme (Geliştirici 1):** silinen gün tipinin takvim günleri yalnız o tesiste silinir ve sayılır (denetimdeki gün sayısı). (M.U)

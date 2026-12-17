@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
@@ -128,10 +129,15 @@ class RebateTest extends DomainTestCase
         $charge = $this->charge('100', 1000);
         $this->assertCount(1, $this->discounts($charge));
 
-        // harcama ikinci pencereye, indirimi de ayrıca üçüncü pencereye aktarılır
+        // harcama ikinci pencereye aktarılınca bağlı indirimi de onunla gider; sonra indirim ayrıca üçüncü pencereye aktarılır
         $postings = app(PostingService::class);
-        $copy = $postings->transfer($charge, app(FolioService::class)->window($this->res, 2), $this->admin->id);
-        $postings->transfer($this->discounts($charge)[0], app(FolioService::class)->window($this->res, 3), $this->admin->id);
+        $window2 = app(FolioService::class)->window($this->res, 2);
+        $copy = $postings->transfer($charge, $window2, $this->admin->id);
+        $moved = app(RebateService::class)->discountOf($copy->fresh());
+        $this->assertSame([(int) $window2->id, -100.0], [(int) $moved->folio_id, (float) $moved->amount]);
+        $ids = [$charge->id, $this->discounts($charge)[0]->id];   // 1. pencerede harcama, indirim ve ikisinin aktarım ters kaydı = 0
+        $this->assertSame(0.0, round((float) Posting::query()->where('folio_id', $charge->folio_id)->where(fn ($q) => $q->whereIn('id', $ids)->orWhereIn('reversal_of_id', $ids))->sum('amount'), 2));
+        $postings->transfer($moved, app(FolioService::class)->window($this->res, 3), $this->admin->id);
         $this->assertNotNull(app(RebateService::class)->discountOf($copy->fresh()));
 
         $this->actingAs($this->admin)->post('/settings/rebate-codes', ['code' => 'gold', 'name' => 'Gold', 'is_active' => '1'])->assertSessionHasNoErrors();
@@ -146,6 +152,22 @@ class RebateTest extends DomainTestCase
         $live = Posting::query()->where('kind', 'discount')->whereNull('reversed_by_id')->whereNotNull('transfer_from_id')->sole();
         $postings->reverse($live, null, 'test', $this->admin->id);
         $this->assertNull(app(RebateService::class)->discountOf($copy->fresh()));
+    }
+
+    /** Bakiyeli çıkışta bütün kayıtlar hesaba aktarılırken harcamayla taşınan indirim ikinci kez aktarılmaz (çıkış hata vermez). */
+    public function test_check_out_to_account_moves_charge_and_its_discount_once(): void
+    {
+        $vip = $this->rebateCode([['transaction_code_id' => $this->code('100'), 'type' => 'percent', 'value' => '10']]);
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $vip, 'apply_from' => 'future_only'])->assertSessionHasNoErrors();
+        $charge = $this->charge('100', 1000);
+        $balance = (float) $this->res->folios()->where('status', 'open')->sum('balance');
+
+        $this->actingAs($this->admin)->post("/folios/reservations/{$this->res->id}/check-out", ['to_account' => 1, 'alerts_seen' => 1])->assertSessionHas('status');
+        $this->assertSame('checked_out', $this->res->fresh()->status);
+        $discount = $this->discounts($charge)[0];
+        $this->assertSame(1, Posting::query()->where('transfer_from_id', $discount->id)->count());
+        $account = Folio::whereNull('reservation_id')->where('payee_profile_id', $this->res->profile_id)->latest('id')->firstOrFail();
+        $this->assertEqualsWithDelta($balance, (float) $account->balance, 0.001);
     }
 
     /** İndirim kodunun kendisine kural kurulmaz; aynı kodda aynı kapsamda ikinci kural reddedilir. */

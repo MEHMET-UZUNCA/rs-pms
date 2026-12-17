@@ -247,6 +247,9 @@ class BillingController extends Controller
         foreach ($folios as $folio) {
             $postings = Posting::query()->where('folio_id', $folio->id)->whereNull('reversed_by_id')->whereNull('reversal_of_id')->orderBy('id')->get();
             foreach ($postings as $posting) {
+                if (Posting::query()->whereKey($posting->id)->value('reversed_by_id')) {
+                    continue;   // bağlı indirim harcamasıyla birlikte zaten aktarıldı
+                }
                 $this->postings->transfer($posting, $account, $userId);
             }
         }

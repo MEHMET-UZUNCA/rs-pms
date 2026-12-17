@@ -235,7 +235,9 @@ Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim k
 - Vergi indirim kodunun kendi vergi tanımıyla hesaplanır. Muafiyet kapsamındaki kodda vergi yazılmaz.
 - İndirim kodlarının (is_discount) kendisine, ödemelere ve iç kodlara indirim yazılmaz.
 - Harcama ters kayıtla çevrilince faturalanmamış indirimi de çevrilir. Ücretsiz adet indirimi çevrilince hak geri verilir.
-- Bilinen sınır: harcama başka folyoya **aktarılınca** indirimi kendiliğinden gitmez; gerekirse ayrıca aktarılır.
+- Harcama başka pencereye / folyoya **aktarılınca** bağlı indirimi de onunla gider (`PostingService::transfer`): indirim harcamayla
+  aynı folyodaysa, çevrilmemiş ve faturalanmamışsa. İndirim ayrıca başka yere aktarılabilir. Bakiyeli çıkışta hesaba aktarımda
+  harcamayla taşınan indirim ikinci kez aktarılmaz.
 - Bir harcamaya tek indirim (HATA-86): "zaten indirimli" denetimi aktarım zincirini izler. Aktarılan kopya için aslının (ve ara
   kopyaların) indirimi aranır; indirim de aktarıldıysa aktarılan kopyası sayılır. Ters kayıtla çevrilmiş indirim sayılmaz.
   "Hemen" bağlanan kodda atlanan kayıtlar iletide, indirimi gerçekten yazan kodla gösterilir.

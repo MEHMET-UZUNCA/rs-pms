@@ -164,6 +164,8 @@ class PostingService
                 throw new PostingException(__('pms.err.invoiced'));
             }
 
+            // Bağlı indirim (Rebate) harcamayla birlikte taşınır: aynı folyoda kalan, çevrilmemiş ve faturalanmamış indirim
+            $discount = $original->kind === 'discount' ? null : app(RebateService::class)->discountOf($original);
             $out = $this->write($original->folio, $original->transactionCode, -(float) $original->amount, (float) $original->quantity,
                 'Aktarıldı: '.$original->description, [
                     'kind' => 'transfer', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'posted_by' => $userId,
@@ -171,7 +173,7 @@ class PostingService
                 ]);
             $original->update(['reversed_by_id' => $out->id]);
 
-            return $this->write($target, $original->transactionCode, (float) $original->amount, (float) $original->quantity, $original->description, [
+            $moved = $this->write($target, $original->transactionCode, (float) $original->amount, (float) $original->quantity, $original->description, [
                 'kind' => $original->kind, 'ledger' => $original->ledger, 'transfer_from_id' => $original->id, 'posted_by' => $userId,
                 'stay_date' => $original->stay_date, 'outlet_id' => $original->outlet_id, 'market_segment_id' => $original->market_segment_id,
                 'origin_reservation_id' => $original->origin_reservation_id ?? $original->reservation_id,
@@ -179,6 +181,11 @@ class PostingService
                 'origin_profile_id' => $original->origin_profile_id ?? $original->folio->payee_profile_id,
                 'skip_tax' => true, 'tax_from' => $original,
             ]);
+            if ($discount && (int) $discount->folio_id === (int) $original->folio_id && ! $discount->invoice_id) {
+                $this->transfer($discount, $target, $userId);
+            }
+
+            return $moved;
         });
     }
 
