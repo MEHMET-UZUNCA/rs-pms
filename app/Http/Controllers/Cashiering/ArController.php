@@ -6,6 +6,8 @@ use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Receivables\ArService;
+use App\Domain\Reservations\Services\ReservationOptionsService;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Mail\StatementMail;
 use App\Support\AmountInput;
@@ -31,7 +33,13 @@ class ArController extends Controller
      * Cari tahsilatta kullanılamayan ödeme türleri: şehir hesabı (borcu cariye atar), stopaj (906, tahsilatla birlikte kendiliğinden),
      * hediye çeki (HATA-85: çek numarasıyla folyoda kullanılır; cari tahsilatta numarasız kabul ediliyordu).
      */
-    private const EXCLUDED_PAYMENT_KINDS = ['city_ledger', 'withholding', 'voucher'];
+    private const EXCLUDED_PAYMENT_KINDS = ['city_ledger', 'withholding', 'voucher', 'deposit_applied'];
+
+    /** Güvence depozitosundan mahsup kodu (ayar, varsayılan 905) cari tahsilatta kullanılmaz: listede yok, sunucu reddeder. */
+    private static function depositAppliedCode(int $propertyId): string
+    {
+        return (string) (ReservationOptions::get($propertyId)['deposit_applied_code'] ?: ReservationOptionsService::DEPOSIT_APPLIED_CODE);
+    }
 
     public function __construct(private readonly ArService $ar) {}
 
@@ -106,7 +114,8 @@ class ArController extends Controller
             'type' => DB::table('pms_ar_account_types')->where('id', $a->ar_account_type_id)->first(),
             'profile' => DB::table('pms_profiles')->where('id', $a->profile_id)->first(['id', 'display_name', 'type']),
             'paymentCodes' => DB::table('pms_transaction_codes')->where('property_id', $p->id)->where('type', 'payment')->where('is_active', true)
-                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
+                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))
+                ->where('code', '<>', self::depositAppliedCode($p->id))->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'reminders' => DB::table('pms_ar_reminders')->where('ar_account_id', $id)->orderByDesc('id')->limit(5)->get(),
             'withholdings' => DB::table('pms_tax_withholdings as w')->leftJoin('pms_users as u', 'u.id', '=', 'w.received_by')->where('w.ar_account_id', $id)
                 ->when(! $all, fn ($q) => $q->where(fn ($x) => $x->where('w.status', 'pending')->orWhere('w.updated_at', '>=', now()->subDays(max(0, $days)))))
@@ -121,7 +130,8 @@ class ArController extends Controller
         $a = $this->account($id);
         $data = $request->validate([
             'transaction_code_id' => ['required', 'integer', Rule::exists('pms_transaction_codes', 'id')->where('property_id', $p->id)->where('type', 'payment')
-                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))],   // HATA-85
+                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))
+                ->whereNot('code', self::depositAppliedCode($p->id))],   // HATA-85; 905 güvence depozitosu mahsubu cari tahsilat değildir
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999'], 'payment_date' => ['nullable', 'string'], 'reference' => ['nullable', 'string', 'max:100'],
             'invoices' => ['nullable', 'array'], 'invoices.*' => ['integer'],
             'withholding_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'certificate_number' => ['nullable', 'string', 'max:60'],
