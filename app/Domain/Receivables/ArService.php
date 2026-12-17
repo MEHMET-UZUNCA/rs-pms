@@ -108,7 +108,8 @@ class ArService
 
         return DB::table('pms_ar_invoices')->insertGetId(['property_id' => $account->property_id, 'ar_account_id' => $account->id, 'business_date' => CarbonImmutable::parse($bd)->toDateString(),
             'document_date' => $date->toDateString(), 'due_date' => $date->addDays((int) $account->payment_terms_days)->toDateString(), 'amount' => round($amount, 2),
-            'open_amount' => round($amount, 2), 'currency_code' => $account->currency_code, 'status' => $amount < 0 ? 'paid' : 'open', 'reference' => $reference,
+            // eksi tutar (alacak düzeltmesi) açık kalır: bakiye ve yaşlandırma ekstreyle aynı sonucu verir (şehir hesabı eksi aktarımı gibi)
+            'open_amount' => round($amount, 2), 'currency_code' => $account->currency_code, 'status' => 'open', 'reference' => $reference,
             'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
     }
 
@@ -329,6 +330,10 @@ class ArService
      */
     public function aging(int $accountId, CarbonImmutable $asOf): array
     {
+        $bd = DB::table('pms_ar_accounts as a')->join('pms_properties as p', 'p.id', '=', 'a.property_id')->where('a.id', $accountId)->value('p.current_business_date');
+        if ($bd && $asOf->toDateString() < CarbonImmutable::parse($bd)->toDateString()) {
+            return $this->agingAsOf($accountId, $asOf);
+        }
         $buckets = array_fill_keys(array_keys(self::AGING), 0.0);
         foreach (DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->whereIn('status', ['open', 'partially_paid', 'disputed'])->get(['due_date', 'open_amount']) as $inv) {
             $late = (int) CarbonImmutable::parse($inv->due_date)->diffInDays($asOf, false);
@@ -340,6 +345,44 @@ class ArService
             }
         }
         $buckets['unallocated'] = -(float) DB::table('pms_ar_payments')->where('ar_account_id', $accountId)->whereNull('reversal_of_id')->sum('unallocated_amount');
+        $buckets['total'] = round(array_sum($buckets), 2);
+
+        return array_map(fn ($v) => round($v, 2), $buckets);
+    }
+
+    /**
+     * Geçmiş tarihli yaşlandırma (Suite8 A/R Aging "as of" tarih): o güne kadar yazılmış faturalar ve tahsilatlar; o güne kadar çevrilmiş
+     * tahsilat sayılmaz. Tarihler ekstredeki gibi belge / tahsilat tarihidir. Dağıtım zamanı tutulmadığından, tarihte var olan tahsilatın sonradan yapılan
+     * dağıtımı da sayılır: toplam doğrudur, kovalar arası dağılım yaklaşıktır.
+     *
+     * @return array<string, float>
+     */
+    private function agingAsOf(int $accountId, CarbonImmutable $asOf): array
+    {
+        $day = $asOf->toDateString();
+        $payments = DB::table('pms_ar_payments as p')->where('p.ar_account_id', $accountId)->whereNull('p.reversal_of_id')->where('p.payment_date', '<=', $day)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pms_ar_payments as r')->whereColumn('r.reversal_of_id', 'p.id')->where('r.payment_date', '<=', $day))
+            ->get(['p.id', 'p.amount']);
+        $allocations = DB::table('pms_ar_allocations')->whereIn('ar_payment_id', $payments->pluck('id'))->get(['ar_payment_id', 'ar_invoice_id', 'amount']);
+        $paid = $allocations->groupBy('ar_invoice_id')->map(fn ($g) => (float) $g->sum('amount'));
+        $used = $allocations->groupBy('ar_payment_id')->map(fn ($g) => (float) $g->sum('amount'));
+
+        $buckets = array_fill_keys(array_keys(self::AGING), 0.0);
+        foreach (DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->where('document_date', '<=', $day)->where('status', '!=', 'written')
+            ->get(['id', 'due_date', 'amount']) as $inv) {
+            $open = round((float) $inv->amount - ($paid[$inv->id] ?? 0.0), 2);
+            if (abs($open) < 0.005) {
+                continue;
+            }
+            $late = (int) CarbonImmutable::parse($inv->due_date)->diffInDays($asOf, false);
+            foreach (self::AGING as $key => [$from, $to]) {
+                if (($from === null || $late >= $from) && ($to === null || $late <= $to)) {
+                    $buckets[$key] += $open;
+                    break;
+                }
+            }
+        }
+        $buckets['unallocated'] = -round($payments->sum(fn ($p) => (float) $p->amount - ($used[$p->id] ?? 0.0)), 2);
         $buckets['total'] = round(array_sum($buckets), 2);
 
         return array_map(fn ($v) => round($v, 2), $buckets);

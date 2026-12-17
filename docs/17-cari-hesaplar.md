@@ -14,12 +14,15 @@ Fidelio Accounts Receivable karşılığı. Menü: **Cashiering → Cari hesapla
    Ödeme kodu listesinde şehir hesabı, stopaj (906) ve hediye çeki türündeki kodlar yoktur; sunucu da reddeder (HATA-85: hediye çeki
    numarasıyla folyoda kullanılır). Güvence depozitosundan mahsup kodu (Rezervasyon seçenekleri → mahsup kodu, varsayılan 905) da yoktur ve
    reddedilir: bu kod yalnız folyoda depozito kesintisinde yazılır.
-3. **Elle borç:** Açılış bakiyesi (Fidelio'dan devir) ya da düzeltme; folyosuz fatura. Eksi tutar alacak düzeltmesidir.
+3. **Elle borç:** Açılış bakiyesi (Fidelio'dan devir) ya da düzeltme; folyosuz fatura. Eksi tutar alacak düzeltmesidir: açık kalır,
+   bakiye, yaşlandırma (vade kovası) ve ekstre aynı sonucu verir; tahsilat dağıtımı yalnız artı tutarlı faturalara yapılır.
 4. **Ekstre:** Dönem başı bakiye, faturalar ve tahsilatlar (yürüyen bakiye), dönem sonu; yaşlandırma özeti. Her basım kaydedilir
    (`pms_ar_statements`). "Print 0 balance transactions" kapalıysa sıfır tutarlı satırlar basılmaz.
 5. **Hatırlatma mektubu:** Vadesi geçmiş faturalar; seviye 1 → 2 → 3 (metin sertleşir), her basım kaydedilir (`pms_ar_reminders`).
 6. **Yaşlandırma:** Hesap ekranında ve Raporlar → Finans → **Cari yaşlandırma** (vadesi gelmemiş, 1–30, 31–60, 61–90, 90+ gün, dağıtılmamış);
-   gece kapanışı arşivinde de saklanır.
+   gece kapanışı arşivinde de saklanır. Rapordaki tarih iş gününden önceyse yaşlandırma o güne göre hesaplanır (Suite8 "as of"):
+   belge tarihi o güne kadar olan faturalar, tahsilat tarihi o güne kadar olan ve o güne kadar iptal edilmemiş tahsilatlar. Dağıtımın
+   tarihi tutulmadığından toplam doğrudur, kovalar arası dağılım yaklaşıktır.
 
 Hesap listesi: bakiye, vadesi geçmiş tutar, kredi limiti (aşılmışsa kırmızı); yalnız bakiyeli / kapalılar süzgeci.
 Ekranda kapanmış hareketler "Show closed transactions days" (90) gün gösterilir; "Hepsini göster" ile tamamı.

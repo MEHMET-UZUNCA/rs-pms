@@ -2,8 +2,12 @@
 
 ## Geliştirme
 
-- **Paid-out kasa kapanışında nakitten düşer (Geliştirici 1, uyum kontrolü):** paid-out kodu (800) kapanışta ayrı "sayılacak" satır
-  açmıyordu ama nakit satırını da azaltmıyordu; artık tutar nakit ödeme kodunun TL satırından düşer, vardiyanın harcama listesinde
+- **Cari yaşlandırma geçmiş tarihe göre; eksi elle borç bakiyede (Geliştirici 1, uyum kontrolü):** Raporlar → Cari yaşlandırma'da iş
+  gününden önceki tarih o güne kadarki faturalar ve tahsilatlarla hesaplanır (önce bugünkü açık tutarları gösteriyordu). Eksi elle borç
+  (alacak düzeltmesi) "ödendi" yazıldığı için bakiye ve yaşlandırmaya girmiyor, ekstreye giriyordu; artık açık kalır, eski satırlar göçle
+  düzeltilir (docs/17). (M.U)
+- **Paid-out kasa kapanışında nakitten düşer (Geliştirici 1, uyum kontrolü):** paid-out kodu (800) kapanışta kendi eksi satırını
+  açıyor, nakit satırını azaltmıyordu; artık tutar nakit ödeme kodunun TL satırından düşer, vardiyanın harcama listesinde
   görünür (Suite8 Paid Outs, docs/19). (M.U)
 - **Türetilmiş fiyat kodu ayarı — Suite8 Derived Rates (Geliştirici 1, uyum kontrolü):** fiyat kodu ekranında ana fiyat kodu, türetme
   (yüzde / tutar), değer ve yuvarlama (yok / 1 / 5 / 10). Hesaplayıcı bunu zaten kullanıyordu ama ekrandan girilemiyordu. Döngü (kod kendinden
