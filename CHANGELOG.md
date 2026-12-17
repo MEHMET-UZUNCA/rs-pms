@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Ekler migration'ı MariaDB'de geri alınamıyordu (Geliştirici 1):** `2026_12_20_150000_attachments_security` down() önce ayrı
+  `property_id` dizini ekler, sonra (property_id, category) dizinini düşürür; MariaDB'de bu dizin yabancı anahtarın tek dizini olmuştu
+  (SQLSTATE 1553). MariaDB'de geri alma testi geçti. (M.U)
 - **HATA-95 kart elle fiyatında yetki ve neden (Geliştirici 1):** "Gece başı elle fiyat" yalnız `reservations.rate_override` yetkisiyle ve
   zorunlu neden koduyla girilir.
   - Yetkisi olmayana alan görünmez. Sunucu yetkisiz değeri reddeder; değer tutarı değiştirmiyorsa sessizce yok sayar.

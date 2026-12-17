@@ -27,6 +27,10 @@ return new class extends Migration
     public function down(): void
     {
         if (Schema::hasColumn('pms_attachments', 'category')) {
+            // MariaDB / MySQL: (property_id, category) dizini property_id yabancı anahtarının tek dizini olmuş olabilir; önce ayrı dizin
+            if (! Schema::hasIndex('pms_attachments', 'pms_attachments_property_id_index')) {
+                Schema::table('pms_attachments', fn (Blueprint $table) => $table->index('property_id', 'pms_attachments_property_id_index'));
+            }
             Schema::table('pms_attachments', function (Blueprint $table) {
                 $table->dropIndex(['property_id', 'category']);
                 $table->dropConstrainedForeignId('deleted_by');
