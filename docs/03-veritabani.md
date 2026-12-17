@@ -1232,6 +1232,10 @@ pms_attachments:           id, property_id, attachable_type (reservation / profi
                            payment / correspondence / other), file_path (storage/app/private, uuid ad), file_name (temizlenmiş özgün ad),
                            mime (içerikten), size, description, uploaded_by, created_at, deleted_at, deleted_by, purged_at (kullanılmıyor: otel kararı, ekler silinmez)
                                                                                               ‹F: Linked Documents› (SORU-19/5, docs/22)
+pms_scan_inbox:            id, property_id, original_name, file_path (storage/app/private/scans), sha256 (tesis başına tekil), mime, size,
+                           received_at, ocr_status (pending / ok / invalid / no_mrz / failed / unavailable), ocr_error, mrz (JSON),
+                           suggestions (JSON), score, status (pending / linked / ignored), profile_id, reservation_id, attachment_id,
+                           auto_linked, linked_by, linked_at — kimlik / pasaport tarama kutusu (docs/23); silinmez
 ```
 
 ---

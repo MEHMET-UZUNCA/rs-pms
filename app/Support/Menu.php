@@ -42,6 +42,7 @@ class Menu
                 ['logbook', $can('front_office.logbook') ? route('logbook.index') : null],
                 ['luggage', $can('front_office.luggage') ? route('luggage.index') : null],
                 ['registration_cards', $can('reservations.view') ? route('registration-cards.batch') : null],
+                ['scan_inbox', $can('attachments.manage') && $can('attachments.sensitive') ? route('scan-inbox.index') : null],
             ],
             'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'in-house']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null], ['commissions', $can('cashiering.commission') ? route('commissions.index') : null], ['vouchers', $can('cashiering.voucher') ? route('vouchers.index') : null], ['credit_limits', $can('cashiering.billing') ? route('cashiering.credit-limits') : null]],
             'housekeeping' => [
@@ -81,6 +82,7 @@ class Menu
                 ['audit_log', $can('setup.audit') ? route('setup.audit') : null],
                 ['login_screen', $can('setup.options') ? route('setup.login-screen') : null],
                 ['pbx', $can('setup.interfaces') ? route('setup.pbx') : null],
+                ['scan_folder', $can('setup.options') ? route('setup.scan-inbox') : null],
                 ['scheduled_tasks', $can('setup.options') ? route('setup.tasks.index') : null],
                 ['global_settings', $can('setup.options') ? route('setup.global') : null],
                 ['services', $can('setup.options') ? route('setup.services') : null],

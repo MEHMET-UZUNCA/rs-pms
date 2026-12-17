@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Taranmış belgeden sunucu tarafı MRZ okuma (tarayıcı MRZ vermiyor, yalnız görüntü / PDF üretiyor). Araçlar (docs/27):
+ * Taranmış belgeden sunucu tarafı MRZ okuma (tarayıcı MRZ vermiyor, yalnız görüntü / PDF üretiyor). Araçlar (docs/23):
  *  - pdftoppm (poppler-utils): PDF'nin ilk iki sayfası 300 dpi görüntüye;
  *  - convert (ImageMagick, isteğe bağlı): gri ton + kontrast ön işleme;
  *  - tesseract: "mrz" (yoksa "ocrb", o da yoksa "eng") eğitim verisiyle, yalnız MRZ karakterleri.
@@ -26,7 +26,7 @@ class MrzReader
     /**
      * @param  string  $kind  pdf / jpg / png (AttachmentService::detect)
      * @return array{status: string, mrz: array<string, mixed>|null, text: string|null, error: string|null}
-     *                                                                                                       status: ok (MRZ, kontrol haneleri tutuyor) / invalid (MRZ var, kontrol hanesi tutmuyor) / no_mrz / failed / unavailable
+     *                                                                                                      status: ok (MRZ, kontrol haneleri tutuyor) / invalid (MRZ var, kontrol hanesi tutmuyor) / no_mrz / failed / unavailable
      */
     public function read(string $path, string $kind): array
     {

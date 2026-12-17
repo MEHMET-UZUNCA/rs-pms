@@ -172,6 +172,26 @@
                     </template>
                 </table>
                 <input type="hidden" name="documents_sent" value="1">
+                @if ($profile->exists)
+                    {{-- Tarama kutusu (docs/23): eşleşmiş kimlik taraması; yoksa "Veri yok", ağ yolu sorunu varsa "Ağ yolu hatalı" --}}
+                    @php
+                        $scanState = \App\Domain\Core\Services\Scan\ScanInboxService::profileState((int) app(\App\Domain\Core\Models\Property::class)->id, (int) $profile->id);
+                        $scanMrz = $scanState['scan'] ? json_decode((string) $scanState['scan']->mrz, true) : null;
+                        $canSensitive = \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.sensitive');
+                    @endphp
+                    <div class="mt-2 text-[12.5px] flex flex-wrap gap-x-2 items-baseline" data-scan-identity="{{ $scanState['state'] }}">
+                        <b>{{ __('pms.scan.identity') }}:</b>
+                        @if ($scanState['state'] === 'data')
+                            <span>@if ($scanMrz && $canSensitive){{ __('pms.scan.scan_of', ['type' => __('pms.prof.doc_types.'.($scanMrz['document_type'] ?? 'passport')), 'number' => $scanMrz['document_number'] ?? '', 'expiry' => ($scanMrz['expiry_date'] ?? null) ? \Illuminate\Support\Carbon::parse($scanMrz['expiry_date'])->format('d.m.Y') : '—', 'date' => \Illuminate\Support\Carbon::parse($scanState['scan']->linked_at)->format('d.m.Y')]) }}@else ✓ {{ \Illuminate\Support\Carbon::parse($scanState['scan']->linked_at)->format('d.m.Y') }}@endif</span>
+                            @if ($canSensitive && $scanState['scan']->attachment_id)<a class="text-brand-600 hover:underline" href="{{ route('attachments.preview', $scanState['scan']->attachment_id) }}" target="_blank" rel="noopener noreferrer">{{ __('pms.attach.download') }}</a>@endif
+                            @if ($scanState['path_error'])<span class="text-danger font-semibold" data-scan-path-error>{{ __('pms.scan.path_error') }}</span>@endif
+                        @elseif ($scanState['state'] === 'path_error')
+                            <span class="text-danger font-semibold" data-scan-path-error>{{ __('pms.scan.path_error') }}</span>
+                        @else
+                            <span class="text-muted">{{ __('pms.scan.no_data') }}</span>
+                        @endif
+                    </div>
+                @endif
             </section>
         @endif
         </div>

@@ -139,6 +139,12 @@ class AttachmentService
         return $base.'.'.self::KINDS[$kind][1][0];
     }
 
+    /** İçerik türünün MIME'ı (tarama kutusu). */
+    public static function mimeOf(string $kind): string
+    {
+        return self::KINDS[$kind][0];
+    }
+
     public static function kindOf(object $row): ?string
     {
         foreach (self::KINDS as $kind => [$mime]) {

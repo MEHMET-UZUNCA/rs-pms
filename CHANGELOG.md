@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Kimlik / pasaport tarama kutusu (Geliştirici 1):** tarayıcının ağ klasörüne bıraktığı taramalar dakikada bir alınır (`pms:scan-inbox`).
+  - MRZ sunucuda okunur (tesseract, pdftoppm, ImageMagick; kontrol haneleri denetlenir). OCR yoksa tarama "okunamadı" olarak elle
+    eşleştirmeye düşer.
+  - Ayarlar → Tarama klasörü: sunucuda bağlı klasör yolu, "Bağlantıyı test et", otomatik eşleştirme (varsayılan kapalı; MRZ geçerli,
+    skor ≥ 95, tek aday). SMB kimlik bilgisi uygulamada tutulmaz.
+  - Ön büro → Eşleşmeyen taramalar: öneri, bağla (kimlik eki), yoksay, yeniden oku. sha256 ile tekrar, yazımı bitmemiş dosya, uygun
+    olmayan dosya `_rejected` klasörüne. Hiçbir tarama silinmez.
+  - Klasör erişilemezse ekranlarda, profil kimlik alanında ve ana sayfada "Ağ yolu hatalı"; log ve denetim durum değişince.
+    Profil kimlik alanında "Veri yok" ayrı görünür (docs/23, docs/15). (M.U)
 - **HATA-96 iptal edilmiş rezervasyonun depozito talebi yeniden açılıyordu (Geliştirici 1):** iptal / no-show / çıkış yapmış
   rezervasyonların bekleyen talepleri migration ile kapatıldı (ödenen kısmı olan o tutarla "ödendi", olmayan iptal). Rezervasyonun kalanı
   0, vadesi boş. `DepositService` yeniden hesaplaması da bu rezervasyonlarda talebi yeniden açmaz (docs/22). (M.U)

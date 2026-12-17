@@ -620,6 +620,19 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/attachments/{attachment}/download', [\App\Http\Controllers\AttachmentController::class, 'download'])->whereNumber('attachment')->name('attachments.download');
         Route::get('/attachments/{attachment}/preview', [\App\Http\Controllers\AttachmentController::class, 'preview'])->whereNumber('attachment')->name('attachments.preview');
     });
+    // Tarama kutusu (kimlik / pasaport tarayıcısı, docs/23)
+    Route::middleware('permission:setup.options')->prefix('settings/scan-inbox')->name('setup.scan-inbox')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\ScanInboxSettingsController::class, 'edit']);
+        Route::post('/', [\App\Http\Controllers\Setup\ScanInboxSettingsController::class, 'update'])->name('.update');
+        Route::post('/test', [\App\Http\Controllers\Setup\ScanInboxSettingsController::class, 'test'])->name('.test');
+    });
+    Route::middleware(['permission:attachments.manage', 'permission:attachments.sensitive'])->prefix('front-office/scan-inbox')->name('scan-inbox.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'index'])->name('index');
+        Route::get('/{id}/preview', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'preview'])->whereNumber('id')->name('preview');
+        Route::post('/{id}/link', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'link'])->whereNumber('id')->name('link');
+        Route::post('/{id}/ignore', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'ignore'])->whereNumber('id')->name('ignore');
+        Route::post('/{id}/retry', [\App\Http\Controllers\FrontOffice\ScanInboxController::class, 'retry'])->whereNumber('id')->name('retry');
+    });
     Route::middleware('permission:attachments.manage')->group(function () {
         Route::post('/{type}/{id}/attachments', [\App\Http\Controllers\AttachmentController::class, 'store'])->whereIn('type', ['reservations', 'profiles'])->whereNumber('id')->name('attachments.store');
         Route::delete('/attachments/{attachment}', [\App\Http\Controllers\AttachmentController::class, 'destroy'])->whereNumber('attachment')->name('attachments.destroy');
