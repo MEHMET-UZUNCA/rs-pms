@@ -87,6 +87,10 @@ class BlockService
                 $changed = ! isset($before[$typeId]) || (int) $before[$typeId] !== (int) $count;
                 for ($d = $from; $d->lt($to); $d = $d->addDay()) {
                     $key = ['block_id' => $block->id, 'room_type_id' => $typeId, 'date' => $d->toDateString()];
+                    $picked = $changed ? (int) DB::table('pms_block_inventory')->where($key)->value('picked_up') : 0;
+                    if ($picked > (int) $count) {   // HATA-107: kota alınanın altına inemez (gece gece kota ekranıyla aynı kural)
+                        throw new ReservationException(__('pms.err.block_below_pickup', ['date' => $d->format('d.m.Y'), 'picked' => $picked]));
+                    }
                     if ($changed || ! DB::table('pms_block_inventory')->where($key)->exists()) {
                         DB::table('pms_block_inventory')->updateOrInsert($key, ['allotted' => (int) $count]);
                     }
@@ -130,6 +134,12 @@ class BlockService
             ->keyBy(fn ($r) => $r->room_type_id.'|'.substr((string) $r->stay_date, 0, 10));
         foreach (DB::table('pms_block_inventory')->where('block_id', $blockId)->get() as $row) {
             $p = (int) ($picked[$row->room_type_id.'|'.substr((string) $row->date, 0, 10)]->c ?? 0);
+            // HATA-107: alınan kota üstüne çıkamaz (Varsayılan (Suite8): reddedilir). Kota düşürme, iptal geri alma, oda tipi değişikliği
+            // hepsi buradan geçer; çağıran işlem (transaction) geri alınır. Zaten fazla olan eski veri azaltılırken engellenmez.
+            if ($p > (int) $row->allotted && $p > (int) $row->picked_up) {
+                throw new ReservationException(__('pms.err.block_over_allotment', ['date' => CarbonImmutable::parse($row->date)->format('d.m.Y'),
+                    'type' => (string) DB::table('pms_room_types')->where('id', $row->room_type_id)->value('code'), 'allotted' => (int) $row->allotted, 'picked' => $p]));
+            }
             DB::table('pms_block_inventory')->where('id', $row->id)->update(['picked_up' => $p, 'released' => max(0, min((int) $row->released, (int) $row->allotted - $p))]);
         }
     }
@@ -143,7 +153,7 @@ class BlockService
     {
         return DB::table('pms_block_inventory as bi')->join('pms_room_types as t', 't.id', '=', 'bi.room_type_id')->where('bi.block_id', $block->id)
             ->groupBy('bi.room_type_id', 't.code', 't.name', 't.sort')->orderBy('t.sort')
-            ->selectRaw('bi.room_type_id, t.code, t.name, MAX(bi.allotted) AS allotted, MAX(bi.picked_up) AS picked_up, MAX(bi.released) AS released, MIN(bi.allotted - bi.picked_up - bi.released) AS remaining')
+            ->selectRaw('bi.room_type_id, t.code, t.name, MAX(bi.allotted) AS allotted, MAX(bi.picked_up) AS picked_up, MAX(bi.released) AS released, MIN(CASE WHEN bi.allotted > bi.picked_up + bi.released THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS remaining')
             ->get();
     }
 
@@ -178,7 +188,7 @@ class BlockService
             Block::query()->whereKey($block->id)->lockForUpdate()->first();
             $this->recountPickup($block);
             $remaining = (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $roomTypeId)
-                ->whereBetween('date', [$arrival->toDateString(), $departure->subDay()->toDateString()])->selectRaw('MIN(allotted - picked_up - released) AS r')->value('r');
+                ->whereBetween('date', [$arrival->toDateString(), $departure->subDay()->toDateString()])->selectRaw('MIN(CASE WHEN allotted > picked_up + released THEN allotted - picked_up - released ELSE 0 END) AS r')->value('r');
             if ($remaining < $count) {
                 throw new ReservationException(__('pms.err.block_short', ['left' => $remaining]));
             }
@@ -288,10 +298,10 @@ class BlockService
             $this->recountPickup($block);
             $until = $block->cutoff_date && $block->cutoff_date->toImmutable()->lt($bd) ? $block->end_date->toImmutable() : $bd->addDays((int) $block->release_days);
             $released = (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', '>=', $businessDate)->where('date', '<=', $until->toDateString())
-                ->whereRaw('allotted - picked_up - released > 0')->sum(DB::raw('allotted - picked_up - released'));
+                ->whereRaw('allotted > picked_up + released')->sum(DB::raw('allotted - picked_up - released'));
             if ($released > 0) {
                 DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', '>=', $businessDate)->where('date', '<=', $until->toDateString())
-                    ->update(['released' => DB::raw('allotted - picked_up')]);
+                    ->whereRaw('allotted > picked_up + released')->update(['released' => DB::raw('allotted - picked_up')]);
                 $this->availability->rebuild($propertyId, $bd, $block->end_date->toImmutable());
                 $count++;
                 $rooms += $released;

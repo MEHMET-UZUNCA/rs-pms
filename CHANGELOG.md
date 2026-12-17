@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-107 — blok kotasını aşan değişiklik 500 vermez (Geliştirici 1):** kotayı alınanın altına indirmek, kota doluyken iptal
+  edilmiş üyeyi geri almak ve üyenin oda tipini dolu tipe değiştirmek iletiyle reddedilir (Varsayılan (Suite8)). Müsaitlik ve blok
+  hesapları alınan > kota olan eski veride MariaDB'de taşmaz (docs/03 blok kuralları). (M.U)
 - **Aktarılan indirim kodunu korur (Geliştirici 1, test turu 2 L1):** indirim (rebate) kaydı aktarılınca hedefteki kopya
   `rebate_code_id` ve notu (ücretsiz adet) taşır (docs/20 §5). (M.U)
 - **Kasa kapanış iletisi rapor sayfasında (Geliştirici 1, test turu 1 düşük b):** vardiya kapanınca açılan kasa raporunun araç

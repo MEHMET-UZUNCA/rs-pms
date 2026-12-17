@@ -713,6 +713,9 @@ Kurallar (Suite8 davranışı):
 - **Alınan (picked_up)** üyenin her değişikliğinde hemen yeniden sayılır: iptal, no-show, tarih değişikliği / kısaltma, oda tipi değişikliği,
   geri alma (reinstate), erken çıkış. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
 - **Kotadan alım** blok satırı kilitlenerek yapılır; kalan kilit altında sayılır, eşzamanlı iki alım kotayı aşamaz.
+- **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
+  kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini ya da tarihini dolu kotaya taşımak iletiyle reddedilir; işlem geri
+  alınır. Kalan hesapları (müsaitlik, blok özeti, bırakma) eski veride alınan > kota olsa da eksiye düşmez (MariaDB unsigned).
 - **Opsiyon (cutoff_date)** geçince gece kapanışı alınmamış odaları bırakır (released) ve otelin müsaitliğine döndürür.
 - **Açık üyesi olan blok iptal edilemez** ("Blokta açık N rezervasyon var; önce onları iptal edin ya da bloktan çıkarın"). Üyelerin blokla
   birlikte toplu iptali kullanıcı kararını bekliyor.

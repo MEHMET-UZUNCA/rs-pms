@@ -684,6 +684,7 @@ Müller, Anna
         'no_rate' => 'Rate code :rate has no price for :date.',
         'closed_reservation' => 'A closed reservation cannot be changed (status: :status).',
         'day_use_same_day' => 'A day-use reservation departs on its arrival day.',
+        'block_over_allotment' => ':date, :type: rooms picked up (:picked) would exceed the block allotment (:allotted); increase the allotment first.',
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',
