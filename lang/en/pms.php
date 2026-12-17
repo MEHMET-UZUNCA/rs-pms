@@ -373,6 +373,17 @@ return [
         'header_info' => 'Rate header information', 'detail_info' => 'Rate detail information', 'package_link' => 'Package link header', 'period' => 'Period',
         'all_room_types' => 'All room types', 'currency_label' => 'Currency',
         'days' => ['mon' => 'Mo', 'tue' => 'Tu', 'wed' => 'We', 'thu' => 'Th', 'fri' => 'Fr', 'sat' => 'Sa', 'sun' => 'Su'], 'days_long' => ['mon' => 'Monday', 'tue' => 'Tuesday', 'wed' => 'Wednesday', 'thu' => 'Thursday', 'fri' => 'Friday', 'sat' => 'Saturday', 'sun' => 'Sunday'],
+        'derived' => 'Derived rate',
+        'parent' => 'Base rate code',
+        'derive_type' => 'Derivation',
+        'derive_percent' => 'Percent (%)',
+        'derive_amount' => 'Amount (+/-)',
+        'derive_value' => 'Value',
+        'rounding' => 'Rounding',
+        'rounding_none' => 'None',
+        'derived_hint' => 'Where this code has no rate detail for the date and room type, the price is calculated from the base code (e.g. -10% or -5). The base code must use the same currency.',
+        'err_parent_cycle' => 'The base rate code cannot be this code or a code derived from it.',
+        'err_parent_currency' => 'The base rate code must use the same currency as this code.',
     ],
 
     'lf' => [

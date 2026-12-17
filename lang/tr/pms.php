@@ -373,6 +373,17 @@ return [
         'header_info' => 'Fiyat kodu bilgileri', 'detail_info' => 'Fiyat detayları', 'package_link' => 'Paket içeriği', 'period' => 'Dönem',
         'all_room_types' => 'Bütün oda tipleri', 'currency_label' => 'Para birimi',
         'days' => ['mon' => 'Pt', 'tue' => 'Sa', 'wed' => 'Ça', 'thu' => 'Pe', 'fri' => 'Cu', 'sat' => 'Ct', 'sun' => 'Pz'], 'days_long' => ['mon' => 'Pazartesi', 'tue' => 'Salı', 'wed' => 'Çarşamba', 'thu' => 'Perşembe', 'fri' => 'Cuma', 'sat' => 'Cumartesi', 'sun' => 'Pazar'],
+        'derived' => 'Türetilmiş fiyat (Derived)',
+        'parent' => 'Ana fiyat kodu',
+        'derive_type' => 'Türetme',
+        'derive_percent' => 'Yüzde (%)',
+        'derive_amount' => 'Tutar (+/-)',
+        'derive_value' => 'Değer',
+        'rounding' => 'Yuvarlama',
+        'rounding_none' => 'Yok',
+        'derived_hint' => 'Bu kodda o tarih ve oda tipi için fiyat detayı yoksa fiyat ana koddan hesaplanır (ör. %-10 ya da -5). Ana kodun para birimi aynı olmalı.',
+        'err_parent_cycle' => 'Ana fiyat kodu bu kodun kendisi ya da bu koddan türeyen bir kod olamaz.',
+        'err_parent_currency' => 'Ana fiyat kodunun para birimi bu kodunkiyle aynı olmalı.',
     ],
 
     'lf' => [

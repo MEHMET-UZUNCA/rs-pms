@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Türetilmiş fiyat kodu ayarı — Suite8 Derived Rates (Geliştirici 1, uyum kontrolü):** fiyat kodu ekranında ana fiyat kodu, türetme
+  (yüzde / tutar), değer ve yuvarlama (yok / 1 / 5 / 10). Hesaplayıcı bunu zaten kullanıyordu ama ekrandan girilemiyordu. Döngü (kod kendinden
+  türeyen koda bağlanamaz) ve farklı para birimli ana kod reddedilir. (M.U)
 - **Kayıt kartı standart metni TR / EN (Geliştirici 1):** ödeme sorumluluğu (firma / acenta ödemezse misafir, kart provizyonu),
   otel kuralları ve kişisel veriler bölümleriyle standart alt metin; her otel için TR "Standart" / EN "Standard" varsayılan şablon
   olarak açılır (Ayarlar → Belge Şablonları'ndan düzenlenir, var olan şablona dokunulmaz); imza yerleri kartta (docs/eksikler). (M.U)
