@@ -55,5 +55,8 @@
     @php $due = round((float) $invoice->total_gross - (float) $invoice->total_paid, 2); @endphp
     @if ($invoice->type === 'invoice' && $due >= 0.01)<tr class="big" data-balance-due><td>{{ __('pms.invoice.balance_due') }} ({{ $invoice->currency_code }})</td><td class="r">{{ $m($due) }}</td></tr>@endif
 </table>
+@foreach ($exemptions ?? [] as $ex)
+    <p data-tax-exemption-note><b>{{ __('pms.tax_ex.invoice_label') }}:</b> {{ $ex->code }} {{ $ex->name }}@if ($ex->invoice_note) — {{ $ex->invoice_note }}@endif @if ($exemptionNumber) ({{ __('pms.tax_ex.number') }}: {{ $exemptionNumber }})@endif</p>
+@endforeach
 <div class="sign"><span>{{ __('pms.invoice.received_by') }}</span><span>{{ __('pms.invoice.issued_by') }}: {{ $issuer }}</span></div>
 @endsection

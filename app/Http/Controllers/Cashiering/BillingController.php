@@ -9,6 +9,7 @@ use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\TransactionCode;
@@ -23,6 +24,8 @@ use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -231,6 +234,30 @@ class BillingController extends Controller
         return $account->fresh();
     }
 
+    /**
+     * SORU-13: kasada vergi muafiyeti uygula / kaldır (cashiering.tax_exemption_apply). Rezervasyon folyosunda rezervasyonun, hesapta (FA)
+     * hesabın muafiyeti değişir; yalnız bundan sonraki kayıtları etkiler (atılmış kayıt düzeltilip yeniden atılır).
+     */
+    public function taxExemption(Request $request, Folio $folio): RedirectResponse
+    {
+        $this->own($folio->property_id);
+        $p = (int) $folio->property_id;
+        abort_unless(TaxExemptionService::enabled($p), 403);
+        $current = app(TaxExemptionService::class)->forFolio($folio);
+        $id = $request->validate(['tax_exemption_id' => ['nullable', 'integer', Rule::exists('pms_tax_exemptions', 'id')->where('property_id', $p)
+            ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) $current))]])['tax_exemption_id'] ?? null;
+        $id = $id ? (int) $id : null;
+        if ($folio->reservation_id) {
+            $reservation = Reservation::query()->findOrFail($folio->reservation_id);
+            $reservation->update(['tax_exemption_id' => $id, 'updated_by' => $request->user()->id]);   // denetim kaydı modelden
+        } else {
+            $folio->update(['tax_exemption_id' => $id]);   // denetim kaydı modelden
+        }
+        $code = $id ? DB::table('pms_tax_exemptions')->where('id', $id)->value('code') : null;
+
+        return back()->with('status', $code ? __('pms.tax_ex.applied', ['code' => $code]) : __('pms.tax_ex.removed'));
+    }
+
     /** Hedef folyo: FA ise folio_id, rezervasyonsa rezervasyon + pencere (pencere yoksa açılır). */
     private function run(Request $request, \Closure $action): RedirectResponse
     {
@@ -282,6 +309,11 @@ class BillingController extends Controller
             'pendingCount' => ($pending = $folio ? app(InvoiceService::class)->pending($folio) : collect())->count(), 'pendingAmount' => (float) $pending->sum('amount'),
             'arAccounts' => DB::table('pms_ar_accounts')->where('property_id', $p)->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['id', 'account_number', 'name']),
             'cityLedgerCodes' => TransactionCode::where('property_id', $p)->where('payment_kind', 'city_ledger')->pluck('id'),
+            // SORU-13: geçerli muafiyet ve (yetkiyle) değiştirme listesi
+            'exemption' => $folio && TaxExemptionService::enabled($p) && ($exId = app(TaxExemptionService::class)->forFolio($folio))
+                ? DB::table('pms_tax_exemptions')->where('id', $exId)->first(['id', 'code', 'name']) : null,
+            'exemptions' => $folio && TaxExemptionService::enabled($p) && Gate::allows('permission', 'cashiering.tax_exemption_apply')
+                ? TaxExemptionService::options($p, app(TaxExemptionService::class)->forFolio($folio)) : collect(),
             'manualCodes' => TransactionCode::where('property_id', $p)->whereNotIn('type', ['payment', 'deposit'])->where('is_active', true)
                 ->where('manual_post_allowed', true)->where('disabled_in_billing', false)->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']),
         ]);

@@ -31,7 +31,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Petty Cash, Paid Outs | ✅ | `pms_postings.kind = paid_out` |
 | Rebate Configuration, Rebate Accounts | ✅ | `pms_rebate_codes`, `pms_rebate_code_rules`, `pms_reservation_rebates` |
 | Tax Definition, Tax Details | ✅ | `pms_taxes`, `pms_transaction_code_taxes`, `pms_posting_taxes` |
-| Tax Exemption | ➕ | `pms_tax_exemptions` |
+| Tax Exemption | ✅ | `pms_tax_exemptions`, `pms_tax_exemption_codes`; profil → rezervasyon, kasada uygulama (docs/20) |
 | Allowances | ✅ | `pms_package_elements.is_allowance`, `kind = allowance` |
 | Adjustments, Split, Transfers | ✅ | Ters kayıt + `transfer_from_id`, `origin_*` |
 | Posting Daily Charges, Fixed Charges | ✅ | Gece kapanışı + `pms_fixed_charges` |

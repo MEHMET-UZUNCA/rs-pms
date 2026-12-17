@@ -504,6 +504,17 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::post('/transfers/{transfer}/cancel', [CashMovementController::class, 'cancel'])->whereNumber('transfer')->name('transfer.cancel');
         });
     });
+
+    // --- Geliştirici 1, parti 5 (finans) ---
+    // SORU-13: vergi muafiyeti tanımları ve kasada folyoya uygulama
+    Route::middleware('permission:setup.tax_exemption')->prefix('settings/tax-exemptions')->name('setup.tax-exemptions.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\TaxExemptionController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\TaxExemptionController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\TaxExemptionController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\TaxExemptionController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
+    Route::post('/folios/{folio}/tax-exemption', [BillingController::class, 'taxExemption'])->whereNumber('folio')
+        ->middleware(['permission:cashiering.billing', 'permission:cashiering.tax_exemption_apply'])->name('billing.tax-exemption');
 });
 
 // Eski Türkçe adresler (yer imleri, basılı bağlantılar, e-postalar): yeni İngilizce adrese 301. Tablo: config/legacy_paths.php

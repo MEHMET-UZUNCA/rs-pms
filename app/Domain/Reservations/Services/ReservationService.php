@@ -3,6 +3,7 @@
 namespace App\Domain\Reservations\Services;
 
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Core\Services\TaxCalculator;
@@ -16,8 +17,8 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ReservationOptions;
-use Carbon\CarbonImmutable;
 use App\Support\Audit\Audit;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -57,6 +58,10 @@ class ReservationService
 
             $rateCode = RateCode::query()->findOrFail($data['rate_code_id']);
             $nights = max(1, $arrival->diffInDays($departure));
+            if (! array_key_exists('tax_exemption_id', $data)) {   // SORU-13: misafir → firma → acenta profilinin muafiyeti
+                $data['tax_exemption_id'] = app(TaxExemptionService::class)
+                    ->inherited([$data['profile_id'] ?? null, $data['company_profile_id'] ?? null, $data['agent_profile_id'] ?? null]);
+            }
             $reservation = Reservation::create(array_merge([
                 'confirmation_number' => $this->numbers->next((int) $data['property_id'], 'confirmation'),
                 'status' => 'confirmed',
@@ -158,6 +163,16 @@ class ReservationService
             }
             if (isset($data['room_type_id']) && $reservation->status !== 'in_house') {
                 $data['charge_room_type_id'] = $data['room_type_id'];
+            }
+            // SORU-13: muafiyeti olmayan rezervasyona yeni bağlanan misafir / firma / acentanın muafiyeti geçer (alan elle verilmediyse)
+            $profiles = ['profile_id', 'company_profile_id', 'agent_profile_id'];
+            if (! array_key_exists('tax_exemption_id', $data) && ! $reservation->tax_exemption_id
+                && collect($profiles)->contains(fn ($f) => array_key_exists($f, $data) && (int) $data[$f] !== (int) $reservation->{$f})) {
+                $inherited = app(TaxExemptionService::class)
+                    ->inherited(array_map(fn ($f) => array_key_exists($f, $data) ? $data[$f] : $reservation->{$f}, $profiles));
+                if ($inherited) {
+                    $data['tax_exemption_id'] = $inherited;
+                }
             }
             $reservation->update(array_merge($data, [
                 'children' => (int) array_sum($bands), 'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0),
@@ -528,7 +543,7 @@ class ReservationService
      * @param  array<int,int>  $bands
      * @param  array<string,float>  $overrides  tarih => elle fiyat
      * @param  array<string,int>  $boards  tarih => gecenin pansiyonu (Multiboard). Listede olmayan gece fiyat kodunun pansiyonunu alır;
-     *                                      uzatmada (son geceden sonraki geceler) son gecenin pansiyonu sürer.
+     *                                     uzatmada (son geceden sonraki geceler) son gecenin pansiyonu sürer.
      */
     private function buildNights(Reservation $reservation, array $bands, int $extraBeds, ?float $manual, array $overrides = [], array $boards = []): void
     {
@@ -589,7 +604,7 @@ class ReservationService
      * olmasa da uzatma yapılır.
      *
      * @param  Collection<string, ReservationNight>  $kept  tarih => elle fiyatlı gece
-     * @return array<string, float>  yeni tarih => fiyat
+     * @return array<string, float> yeni tarih => fiyat
      */
     private function fixedPriceForNewNights(Reservation $reservation, $kept, CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -628,7 +643,7 @@ class ReservationService
     /**
      * Gecelerin pansiyonu (tarih => package_id), geceler yeniden kurulmadan önce — Multiboard'da elle değiştirilmiş pansiyon korunur.
      *
-     * @return array<string, int>  pansiyonsuz (NULL) geceler listede yoktur, fiyat kodunun pansiyonunu alır
+     * @return array<string, int> pansiyonsuz (NULL) geceler listede yoktur, fiyat kodunun pansiyonunu alır
      */
     private function nightBoards(Reservation $reservation, bool $withCancelled = false): array
     {

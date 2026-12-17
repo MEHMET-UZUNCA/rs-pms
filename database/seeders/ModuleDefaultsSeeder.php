@@ -24,6 +24,17 @@ class ModuleDefaultsSeeder extends Seeder
         $this->migrationCenter();
         $this->cashMovements();
         $this->packageB();
+        $this->batch5();
+    }
+
+    /** Parti 5 (finans) yetkileri — Geliştirici 1. */
+    private function batch5(): void
+    {
+        // SORU-13: vergi muafiyeti — tanım muhasebe / amir, uygulama kasada amir ve muhasebe, profil ve rezervasyonda ön büro amirleri
+        $this->permission('setup.tax_exemption', 'Vergi muafiyeti tanımları', 'setup', ['SUP', 'IT1', 'ACC']);
+        $this->permission('cashiering.tax_exemption_apply', 'Kasada vergi muafiyeti uygulama', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
+        $this->permission('profiles.tax_exemption', 'Profilde vergi muafiyeti', 'profiles', ['SUP', 'IT1', 'FOM', 'ACC', 'SLM']);
+        $this->permission('reservations.tax_exemption', 'Rezervasyonda vergi muafiyeti', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC']);
     }
 
     /** Paket B yetkileri. */

@@ -1087,8 +1087,10 @@ pms_articles:              id, property_id, article_group_id FK, transaction_cod
 pms_billing_instruction_codes: id, property_id, code, name, text                              ‹F: Billing Instruction Codes›
 pms_window_types:          id, property_id, code, name (Misafir, Şirket, Acente, Ekstralar)   ‹F: Billing Window Types›
 pms_folio_groups:          id, property_id, code, name (Casino, Personel, Ev hesabı)          ‹F: Financial Account Groups›
-pms_tax_exemptions:        id, property_id, code, name, tax_id FK, exemptable_type, exemptable_id
-                           (profil / rezervasyon), valid_from, valid_to, document_no null     ‹F: Tax Exemption›
+pms_tax_exemptions:        id, property_id, code, name, invoice_note null, is_active          ‹F: Tax Exemption› (SORU-13)
+pms_tax_exemption_codes:   id, tax_exemption_id FK, transaction_code_id FK (muaf gelir kodları; tekil çift)
+                           Bağ: pms_profiles.tax_exemption_id + tax_exemption_number, pms_reservations.tax_exemption_id,
+                           pms_folios.tax_exemption_id (rezervasyonsuz hesap), pms_postings.tax_exemption_id (bilgi, FK yok)
 pms_billing_authorizations: id, reservation_id FK, type (card_preauth/city_ledger/advance_billing),
                            payment_token_id FK null, ar_account_id FK null, amount, currency_code,
                            approval_code null, status (requested/approved/declined/released),

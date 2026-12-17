@@ -93,6 +93,10 @@ class InvoiceController extends Controller
             // Neden asıl faturada tutulur; iade faturasında da (aslından) gösterilir
             'cancelReason' => ($reasonId = $row->cancel_reason_code_id ?? ($row->credit_note_for_id ? DB::table('pms_invoices')->where('id', $row->credit_note_for_id)->value('cancel_reason_code_id') : null))
                 ? DB::table('pms_reason_codes')->where('id', $reasonId)->value('name') : null,
+            // SORU-13: faturadaki muaf kayıtların muafiyeti (iade faturasında aslınınki) ve fatura alıcısının belge numarası
+            'exemptions' => DB::table('pms_postings as p')->join('pms_tax_exemptions as e', 'e.id', '=', 'p.tax_exemption_id')
+                ->where('p.invoice_id', $row->credit_note_for_id ?? $row->id)->distinct()->orderBy('e.code')->get(['e.id', 'e.code', 'e.name', 'e.invoice_note']),
+            'exemptionNumber' => $row->bill_to_profile_id ? DB::table('pms_profiles')->where('id', $row->bill_to_profile_id)->value('tax_exemption_number') : null,
         ]);
     }
 

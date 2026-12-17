@@ -2,21 +2,24 @@
 
 namespace App\Http\Controllers\Profiles;
 
+use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
-use App\Support\Like;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileAnonymizer;
+use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileMergeService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
+use App\Support\Like;
+use App\Support\RecordLock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use App\Support\RecordLock;
 
 /**
  * Customer Relation → Profiles (Fidelio Profile Navigator): tür sekmeleri, ad / şehir / telefon / e-posta ile arama, seçili profilin
@@ -79,7 +82,7 @@ class ProfileController extends Controller
                 ->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'r.rate_code_id')->where('r.'.$column, $profile->id)
                 ->orderByDesc('r.arrival_date')->limit(30)
                 ->get(['r.id', 'r.confirmation_number', 'r.arrival_date', 'r.departure_date', 'r.nights', 'r.status', 'r.total_room_amount', 'g.display_name', 'rm.number as room', 'rc.code as rate_code']),
-            'extras' => app(\App\Domain\Profiles\Services\ProfileExtrasService::class)->data($profile),
+            'extras' => app(ProfileExtrasService::class)->data($profile),
             'country' => fn (?string $code) => $code ? DB::table('pms_countries')->where('code', $code)->value(app()->getLocale() === 'tr' ? 'name_tr' : 'name_en') : null,
         ]);
     }
@@ -165,6 +168,16 @@ class ProfileController extends Controller
         foreach (['no_mailing', 'no_emailing', 'store_private_data'] as $flag) {
             $data[$flag] = $request->boolean($flag);
         }
+        if (self::exemptionEditable() && $request->has('tax_exemption_id')) {   // SORU-13: profilin vergi muafiyeti (profiles.tax_exemption)
+            $data += $request->validate([
+                'tax_exemption_id' => ['nullable', 'integer', Rule::exists('pms_tax_exemptions', 'id')->where('property_id', $p->id)
+                    ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) ($profile?->tax_exemption_id ?? 0)))],
+                'tax_exemption_number' => ['nullable', 'string', 'max:50'],
+            ], [], ['tax_exemption_id' => __('pms.tax_ex.field'), 'tax_exemption_number' => __('pms.tax_ex.number')]);
+            if (empty($data['tax_exemption_id'])) {
+                $data['tax_exemption_number'] = null;
+            }
+        }
         if (! empty($data['address']['postal_code']) && GlobalSettings::value($p->id, 'profile', 'zip_upper_case')) {
             $data['address']['postal_code'] = mb_strtoupper($data['address']['postal_code']);
         }
@@ -185,6 +198,13 @@ class ProfileController extends Controller
         return redirect()->route('profiles.index', ['tur' => $type, 'ad' => $saved->display_name])->with('status', __('pms.common.saved', ['name' => $saved->display_name]))->with('selected', $saved->id);
     }
 
+    /** SORU-13: profil kartında muafiyet alanı (genel ayar açık ve profiles.tax_exemption yetkisi). */
+    public static function exemptionEditable(): bool
+    {
+        return TaxExemptionService::enabled((int) app(Property::class)->id)
+            && Gate::allows('permission', 'profiles.tax_exemption');
+    }
+
     private function form(Profile $profile): View
     {
         $p = app(Property::class)->id;
@@ -198,8 +218,10 @@ class ProfileController extends Controller
             'vips' => DB::table('pms_vip_levels')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name']),
             'segments' => $list('pms_market_segments', 'sort'), 'sources' => $list('pms_source_codes', 'sort'), 'rates' => $list('pms_rate_codes'),
             // Profil ekleri sekmeleri (kayıtlı profilde)
-            'extras' => $profile->exists ? app(\App\Domain\Profiles\Services\ProfileExtrasService::class)->data($profile) : null,
+            'extras' => $profile->exists ? app(ProfileExtrasService::class)->data($profile) : null,
             'tab' => (string) request()->query('sekme', ''),
+            'exemptions' => self::exemptionEditable() || $profile->tax_exemption_id
+                ? TaxExemptionService::options($p, $profile->tax_exemption_id) : collect(),
         ]);
     }
 

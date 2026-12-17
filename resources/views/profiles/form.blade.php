@@ -131,6 +131,16 @@
                 <label for="wedding_date">{{ __('pms.prof.wedding_date') }}</label>
                 <input id="wedding_date" name="wedding_date" value="{{ old('wedding_date', $profile->wedding_date?->format('d.m.Y')) }}" class="input w-36 @error('wedding_date') input-error @enderror" autocomplete="off" placeholder="gg.aa.yyyy">
             @endif
+            @if ($exemptions->isNotEmpty() || $profile->tax_exemption_id)
+                {{-- SORU-13: vergi muafiyeti — profilin rezervasyonlarına geçer --}}
+                @php $exEditable = \App\Http\Controllers\Profiles\ProfileController::exemptionEditable(); @endphp
+                <label for="tax_exemption_id">{{ __('pms.tax_ex.field') }}</label>
+                <div class="grid grid-cols-[1fr_9rem] gap-2">
+                    <select id="tax_exemption_id" @if ($exEditable) name="tax_exemption_id" @else disabled @endif class="input" data-tax-exemption><option value="">{{ __('pms.common.none') }}</option>
+                        @foreach ($exemptions as $x)<option value="{{ $x->id }}" @selected($sel('tax_exemption_id', $x->id))>{{ $x->code }} {{ $x->name }}</option>@endforeach</select>
+                    <input @if ($exEditable) name="tax_exemption_number" @else disabled @endif value="{{ $v('tax_exemption_number') }}" maxlength="50" class="input" placeholder="{{ __('pms.tax_ex.number') }}" aria-label="{{ __('pms.tax_ex.number') }}">
+                </div>
+            @endif
         </section>
 
         @if ($individual)

@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\Reservations;
 
+use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
-use App\Domain\Profiles\Services\ProfileService;
-use App\Support\Like;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Profiles\Models\Profile;
+use App\Domain\Profiles\Services\ProfileExtrasService;
+use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\BookingRules;
@@ -22,6 +23,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -68,6 +70,9 @@ class ReservationCardController extends Controller
         try {
             $reservation = DB::transaction(function () use ($service, $data, $property, $request) {
                 $profileId = ($data['profile_id'] ?? null) ?: $this->newGuest($property->id, $data, $request->user()->id);
+                if (empty($data['tax_exemption_id'])) {
+                    unset($data['tax_exemption_id']);   // SORU-13: boşsa profilden gelir
+                }
                 $reservation = $service->create(array_merge($this->fields($data), [
                     'property_id' => $property->id, 'profile_id' => $profileId,
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
@@ -94,6 +99,9 @@ class ReservationCardController extends Controller
     {
         $this->authorizeProperty($reservation);
         $data = $this->validated($request, $reservation);
+        if (array_key_exists('tax_exemption_id', $data) && (int) $data['tax_exemption_id'] === (int) $reservation->tax_exemption_id) {
+            unset($data['tax_exemption_id']);   // değişmediyse yeni bağlanan profilin muafiyeti geçebilir
+        }
         try {
             $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->company_profile_id, (int) $x->agent_profile_id];
             $before = $key($reservation);
@@ -131,11 +139,11 @@ class ReservationCardController extends Controller
     {
         $p = app(Property::class);
         $d = $request->validate(['profiles' => ['nullable', 'array', 'max:10'], 'profiles.*' => ['nullable', 'integer'], 'arrival' => ['nullable', 'string', 'max:10']]);
-        $arrival = \App\Support\BusinessDateInput::parse((string) ($d['arrival'] ?? ''), $p->current_business_date->toImmutable())?->toDateString()
+        $arrival = BusinessDateInput::parse((string) ($d['arrival'] ?? ''), $p->current_business_date->toImmutable())?->toDateString()
             ?? $p->current_business_date->toDateString();
         $ids = Profile::where('property_id', $p->id)->whereIn('id', array_map('intval', array_filter($d['profiles'] ?? [])))->pluck('id')->all();
 
-        return response()->json((object) app(\App\Domain\Profiles\Services\ProfileExtrasService::class)->negotiatedFor($p->id, $ids, $arrival));
+        return response()->json((object) app(ProfileExtrasService::class)->negotiatedFor($p->id, $ids, $arrival));
     }
 
     public function profiles(Request $request): JsonResponse
@@ -203,6 +211,9 @@ class ReservationCardController extends Controller
             'room_move_reason_id' => ['nullable', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)->where('category', 'room_move')],
             'guest_comments' => ['nullable', 'string', 'max:2000'],
             'internal_notes' => ['nullable', 'string', 'max:2000'],
+            // SORU-13: muafiyet yalnız yetkiyle ve ayar açıkken değişir; yeni rezervasyonda boş = profilden gelir
+            'tax_exemption_id' => self::exemptionEditable($request) ? ['nullable', 'integer', Rule::exists('pms_tax_exemptions', 'id')->where('property_id', $property->id)
+                ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) ($reservation?->tax_exemption_id ?? 0)))] : ['prohibited'],
         ], ['card_last4.regex' => __('pms.card.cc_last4_only')], [
             'last_name' => __('pms.card.last_name'), 'arrival_date' => __('pms.res.arrival'), 'departure_date' => __('pms.res.departure'),
             'adults' => __('pms.card.adults'), 'room_type_id' => __('pms.res.room_type'), 'rate_code_id' => __('pms.res.rate_code'),
@@ -216,7 +227,14 @@ class ReservationCardController extends Controller
     {
         return array_intersect_key($data, array_flip(['room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
             'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'eta', 'etd',
-            'guest_comments', 'internal_notes']));
+            'guest_comments', 'internal_notes', 'tax_exemption_id']));
+    }
+
+    /** SORU-13: kartta muafiyet alanı (genel ayar açık ve reservations.tax_exemption yetkisi). */
+    public static function exemptionEditable(?Request $request = null): bool
+    {
+        return TaxExemptionService::enabled((int) app(Property::class)->id)
+            && Gate::forUser(($request ?? request())->user())->allows('permission', 'reservations.tax_exemption');
     }
 
     private function newGuest(int $propertyId, array $data, int $userId): int
@@ -333,7 +351,7 @@ class ReservationCardController extends Controller
             'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr']),
             'firms' => Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->orderBy('display_name')->get(['id', 'display_name', 'type']),
             // Anlaşmalı fiyatlar: firma / acenta / misafir seçilince fiyat kodu listesinin başında önerilir (Suite8 Negotiated Rates)
-            'negotiated' => app(\App\Domain\Profiles\Services\ProfileExtrasService::class)->negotiatedFor($p,
+            'negotiated' => app(ProfileExtrasService::class)->negotiatedFor($p,
                 Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->pluck('id')->push($reservation->profile_id)->all(),
                 ($reservation->arrival_date ?? app(Property::class)->current_business_date)->toDateString()),
             'linked' => Profile::whereIn('id', array_filter([$reservation->company_profile_id, $reservation->agent_profile_id,
@@ -373,6 +391,8 @@ class ReservationCardController extends Controller
                 ->where('e.package_id', $reservation->rateCode->package_id)->get(['e.calc', 'e.amount_adult', 'e.amount_child', 't.code', 't.name']) : collect(),
             'moveReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'room_move')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'checkOutTime' => ReservationOptions::get($p)['check_out_time'],
+            'exemptions' => self::exemptionEditable() || $reservation->tax_exemption_id
+                ? TaxExemptionService::options($p, $reservation->tax_exemption_id) : collect(),
         ]);
     }
 

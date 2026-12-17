@@ -2,6 +2,17 @@
 
 ## Geliştirme
 
+- **Parti 5 — finans (Geliştirici 1):**
+  - **SORU-13 vergi muafiyeti (Suite8 Tax Exemption):**
+    - Muafiyet bir gelir kodu kümesidir (Ayarlar → Vergi Muafiyetleri).
+    - Profilde tanımlanır; rezervasyona misafir → firma → acenta sırasıyla geçer. Rezervasyonda ve folyoda yetkiyle değişir.
+    - Muaf koda vergi atılmaz; fiyata dahil kodda brüt aynı kalır.
+    - Genel ayar "Vergi muafiyeti uygulansın" ile açılır.
+    - Faturaya muafiyet notu ve belge numarası basılır.
+    - Yetkiler: `setup.tax_exemption`, `cashiering.tax_exemption_apply`, `profiles.tax_exemption`, `reservations.tax_exemption`.
+    - İlk şemadaki kullanılmayan yer tutucu tablo bu tasarımla değişti (docs/20). (M.U)
+  - `reservations.amenity_deliver`: sonradan tanımlanacak F&B rolüne de verilmeli (docs/07). (M.U)
+
 - **Paket B — düzeltmeler (2):**
   - **HATA-55:** güvence depozitosu kesintisi yalnız gelir yazıyordu, misafir iki kez ödüyordu. Artık aynı tutarda "depozitodan mahsup"
     alacağı (905, ayarlanabilir) da yazılır, folyo net 0; vardiya raporunda mahsup satırı; ters kayıt ikisini çevirip kesintiyi geri

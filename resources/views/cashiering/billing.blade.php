@@ -34,6 +34,22 @@
         </nav>
     @endif
 
+    @if ($folio && ($exemption || $exemptions->isNotEmpty()))
+        {{-- SORU-13: vergi muafiyeti (yalnız bundan sonraki kayıtlar) --}}
+        <div class="flex flex-wrap items-center gap-2 px-3 py-1.5 border-b border-line text-[13px]" data-tax-exemption-bar>
+            <span class="text-muted">{{ __('pms.tax_ex.field') }}:</span>
+            <b data-tax-exemption-current>{{ $exemption ? $exemption->code.' '.$exemption->name : __('pms.common.none') }}</b>
+            @if ($exemptions->isNotEmpty() && ! $closed)
+                <form method="POST" action="{{ route('billing.tax-exemption', $folio->id) }}" class="flex items-center gap-2 ml-2">@csrf
+                    <select name="tax_exemption_id" class="input !h-7 !w-56" aria-label="{{ __('pms.tax_ex.field') }}"><option value="">{{ __('pms.common.none') }}</option>
+                        @foreach ($exemptions as $x)<option value="{{ $x->id }}" @selected($exemption && $exemption->id === $x->id)>{{ $x->code }} {{ $x->name }}</option>@endforeach</select>
+                    <button class="btn !h-7">{{ __('pms.tax_ex.apply') }}</button>
+                    <span class="text-[11.5px] text-muted">{{ __('pms.tax_ex.future_only') }}</span>
+                </form>
+            @endif
+        </div>
+    @endif
+
     <div class="flex flex-1 min-h-0">
         <section class="flex-1 min-w-0 flex flex-col">
             <div class="flex-1 min-h-0 overflow-auto">

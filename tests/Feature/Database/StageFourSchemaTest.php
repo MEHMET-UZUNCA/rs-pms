@@ -45,7 +45,7 @@ class StageFourSchemaTest extends TestCase
         'pms_posting_taxes' => ['id', 'posting_id', 'tax_id', 'rate', 'base_amount', 'tax_amount'],
         'pms_invoice_lines' => ['id', 'invoice_id', 'posting_id', 'transaction_code_id', 'description', 'stay_date', 'quantity',
             'unit_price', 'net_amount', 'tax_amount', 'gross_amount', 'tax_breakdown'],
-        'pms_tax_exemptions' => ['id', 'property_id', 'code', 'name', 'tax_id', 'exemptable_type', 'exemptable_id', 'valid_from', 'valid_to', 'document_no'],
+        'pms_tax_exemptions' => ['id', 'property_id', 'code', 'name', 'invoice_note', 'is_active'],   // SORU-13 tasarımı
         'pms_billing_authorizations' => ['id', 'reservation_id', 'type', 'payment_token_id', 'ar_account_id', 'amount', 'currency_code',
             'approval_code', 'status', 'approved_by', 'approved_at', 'expires_at'],
         'pms_approval_requests' => ['id', 'property_id', 'type', 'approvable_type', 'approvable_id', 'amount', 'currency_code',

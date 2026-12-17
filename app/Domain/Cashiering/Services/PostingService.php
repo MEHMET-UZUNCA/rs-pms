@@ -9,6 +9,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationOptionsService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -127,7 +128,7 @@ class PostingService
                 ]);
             $original->update(['reversed_by_id' => $reversal->id]);
             // HATA-55: güvence depozitosu kesintisinin gelir / mahsup çifti birlikte çevrilir, kesinti geri alınır
-            app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
+            app(ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
 
             return $reversal;
         });
@@ -191,7 +192,10 @@ class PostingService
                 throw new PostingException(__('pms.err.day_closed'));
             }
 
-            [$net, $tax, $lines] = $this->taxParts($code, $amount, $attributes['tax_from'] ?? null, $businessDate);
+            $mirror = $attributes['tax_from'] ?? null;
+            // SORU-13: muafiyet kapsamındaki koda vergi atılmaz; ters kayıt / aktarım aslının vergisini ve muafiyetini aynen taşır
+            $exemption = $mirror ? $mirror->tax_exemption_id : app(TaxExemptionService::class)->applicable($locked, $code);
+            [$net, $tax, $lines] = $exemption && ! $mirror ? [$amount, 0.0, []] : $this->taxParts($code, $amount, $mirror, $businessDate);
             unset($attributes['skip_tax'], $attributes['tax_from']);
 
             $posting = Posting::create(array_merge([
@@ -209,6 +213,7 @@ class PostingService
                 'amount' => $amount,
                 'net_amount' => $net,
                 'tax_amount' => $tax,
+                'tax_exemption_id' => $exemption,
                 'source' => 'manual',
             ], $attributes));
 

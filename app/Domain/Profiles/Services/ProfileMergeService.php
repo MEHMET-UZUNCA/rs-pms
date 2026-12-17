@@ -21,7 +21,7 @@ class ProfileMergeService
     /** Profil alanları: kalan profilde boşsa diğerinden alınır. */
     private const FILL = ['title', 'salutation', 'letter_greeting', 'first_name', 'middle_name', 'gender', 'birth_date', 'birth_place', 'occupation', 'position',
         'department', 'wedding_date', 'nationality_code', 'language_code', 'vip_level_id', 'tax_office', 'tax_number', 'iata_code', 'commission_pct',
-        'default_rate_code_id', 'default_market_segment_id', 'default_source_code_id', 'rsone_client_id'];
+        'default_rate_code_id', 'default_market_segment_id', 'default_source_code_id', 'rsone_client_id', 'tax_exemption_id'];
 
     /** Özel işlenen tablolar (genel taşımaya girmez). */
     private const SPECIAL = ['pms_profiles', 'pms_profile_communications', 'pms_profile_addresses', 'pms_profile_identities'];
@@ -82,6 +82,9 @@ class ProfileMergeService
                 if (($keep->{$field} === null || $keep->{$field} === '') && $drop->{$field} !== null && $drop->{$field} !== '') {
                     $fill[$field] = $drop->getRawOriginal($field);
                 }
+            }
+            if (isset($fill['tax_exemption_id'])) {
+                $fill['tax_exemption_number'] = $drop->tax_exemption_number;   // SORU-13: muafiyet belge numarasıyla birlikte geçer
             }
             if ($drop->status === 'blacklisted' && $keep->status !== 'blacklisted') {
                 $fill += ['status' => 'blacklisted', 'blacklist_reason' => $drop->blacklist_reason];

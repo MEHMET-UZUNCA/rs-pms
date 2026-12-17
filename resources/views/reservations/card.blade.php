@@ -144,6 +144,15 @@
                             @foreach ($pbxRights as $pr)<option value="{{ $pr->code }}" @selected($v('pbx_cos') === $pr->code)>{{ $pr->code }} {{ $pr->name }}</option>@endforeach
                         </select></div>
                 @endif
+                @if ($exemptions->isNotEmpty() || $r->tax_exemption_id)
+                    {{-- SORU-13: vergi muafiyeti (profilden gelir; yetkiyle değişir) --}}
+                    @php $exEditable = \App\Http\Controllers\Reservations\ReservationCardController::exemptionEditable(); @endphp
+                    <div><label class="field-label" for="tax_exemption_id">{{ __('pms.tax_ex.field') }}</label>
+                        <select id="tax_exemption_id" @if ($exEditable) name="tax_exemption_id" @else disabled @endif class="input" data-tax-exemption>
+                            <option value="">{{ $new ? __('pms.tax_ex.from_profile') : __('pms.common.none') }}</option>
+                            @foreach ($exemptions as $x)<option value="{{ $x->id }}" @selected((int) $v('tax_exemption_id') === (int) $x->id)>{{ $x->code }} {{ $x->name }}</option>@endforeach
+                        </select></div>
+                @endif
                 <label class="flex items-center gap-2"><input type="hidden" name="room_charges_allowed" value="0"><input type="checkbox" name="room_charges_allowed" value="1" @checked($v('room_charges_allowed', true))> {{ __('pms.card.room_charges') }}</label>
                 <label class="flex items-center gap-2" title="{{ __('pms.card.walk_in_hint') }}"><input type="hidden" name="is_walk_in" value="0"><input type="checkbox" name="is_walk_in" value="1" @checked($v('is_walk_in', false))> {{ __('pms.card.walk_in') }}</label>
                 @unless ($new)
