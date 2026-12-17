@@ -175,6 +175,9 @@ return [
         'no_profiles' => 'No linked company / agent profile.', 'prices_after_save' => 'Nightly rates are calculated when the reservation is saved.',
         'manual_reason' => 'Manual rate reason',
         'manual_forbidden' => 'A manual rate needs the rate override permission.',
+        'day_use' => 'Day use',
+        'day_use_hint' => 'Day use (no overnight stay): departure = arrival, one day rate from the rate code or a manual rate',
+        'err_same_day' => 'Departure must be after arrival; tick "Day use" for a same-day stay.',
     ],
 
     'billing' => [
@@ -680,6 +683,7 @@ Müller, Anna
         'checkout_balance' => 'There are folios with an open balance: :folios',
         'no_rate' => 'Rate code :rate has no price for :date.',
         'closed_reservation' => 'A closed reservation cannot be changed (status: :status).',
+        'day_use_same_day' => 'A day-use reservation departs on its arrival day.',
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',
@@ -1436,6 +1440,7 @@ Müller, Anna
         'release_note' => 'Early departure: night of :date taken back from the advance bill',
         'correction' => 'Correction: :text',
         'err_checkout_balance' => 'Early departure: taking back :n advance-billed nights changes the folio balance. First move the departure date to today on the card, settle the folio (refund any credit), then check out.',
+        'price_unchanged' => ':n night(s) are advance billed; their amount did not change, post a correction if needed.',
     ],
     'split' => [
         'button' => 'Split', 'mode' => 'Split by', 'value' => 'Value',

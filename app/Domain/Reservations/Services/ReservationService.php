@@ -60,13 +60,16 @@ class ReservationService
             if ($departure->lte($arrival) && empty($data['is_day_use'])) {
                 throw new ReservationException(__('pms.err.departure_after'));
             }
+            if (! empty($data['is_day_use']) && ! $departure->isSameDay($arrival)) {   // EKSIK-105: günübirlikte çıkış = giriş
+                throw new ReservationException(__('pms.err.day_use_same_day'));
+            }
             $bands = $data['child_bands'] ?? [];
             $manual = $data['manual_amount'] ?? null;
             $manualReason = isset($data['manual_reason_code_id']) ? (int) $data['manual_reason_code_id'] : null;
             unset($data['child_bands'], $data['manual_amount'], $data['manual_reason_code_id']);
 
             $rateCode = RateCode::query()->findOrFail($data['rate_code_id']);
-            $nights = max(1, $arrival->diffInDays($departure));
+            $nights = empty($data['is_day_use']) ? max(1, $arrival->diffInDays($departure)) : 0;   // günübirlik: 0 gece (Fidelio)
             if (! array_key_exists('tax_exemption_id', $data)) {   // SORU-13: misafir → firma → acenta profilinin muafiyeti
                 $data['tax_exemption_id'] = app(TaxExemptionService::class)
                     ->inherited([$data['profile_id'] ?? null, $data['company_profile_id'] ?? null, $data['agent_profile_id'] ?? null]);
@@ -113,8 +116,11 @@ class ReservationService
             if ($reservation->status === 'in_house' && ! $from->isSameDay($reservation->arrival_date)) {
                 throw new ReservationException(__('pms.err.inhouse_arrival'));
             }
-            if ($to->lte($from)) {
+            if ($to->lte($from) && ! ($reservation->is_day_use && $to->isSameDay($from))) {   // EKSIK-105: günübirlikte çıkış = giriş
                 throw new ReservationException(__('pms.err.departure_after'));
+            }
+            if ($reservation->is_day_use && ! $to->isSameDay($from)) {
+                throw new ReservationException(__('pms.err.day_use_same_day'));
             }
 
             if ($reservation->status === 'in_house') {   // SORU-19 / 4: kısalınca kalmayacağı gecelerin ön fatura kayıtları geri alınır
@@ -225,12 +231,16 @@ class ReservationService
                     if ($reservation->status === 'in_house' && ! $from->isSameDay($oldFrom)) {
                         throw new ReservationException(__('pms.err.inhouse_arrival'));
                     }
-                    if ($to->lte($from)) {
+                    if ($to->lte($from) && ! ($reservation->is_day_use && $to->isSameDay($from))) {   // EKSIK-105: günübirlikte çıkış = giriş
                         throw new ReservationException(__('pms.err.departure_after'));
                     }
+                    if ($reservation->is_day_use && ! $to->isSameDay($from)) {
+                        throw new ReservationException(__('pms.err.day_use_same_day'));
+                    }
                     $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to)]);
+                    $end = $reservation->is_day_use ? $to->addDay() : $to;   // günübirlik: tek gece giriş günü
                     $reservation->nightRows()->where('status', 'expected')->where(fn ($q) => $q->where('stay_date', '<', $from->toDateString())
-                        ->orWhere('stay_date', '>=', $to->toDateString()))->delete();
+                        ->orWhere('stay_date', '>=', $end->toDateString()))->delete();
                     $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
                     app(BookingRules::class)->assertCapacity($reservation->fresh(), $from, CarbonImmutable::parse($oldFrom));
                     app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($oldTo), $to);

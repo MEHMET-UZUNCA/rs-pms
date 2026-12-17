@@ -59,6 +59,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Paid-out | 🔧 | Yukarıda |
 | Teslim alınmamış devirle kapanmama, kilit (HATA-22, HATA-65) | ✅ | |
 | Kör sayım (sistem tutarını göstermeden sayım) | ✅ | Global ayarlar → Billing "Kör kasa kapanışı", Varsayılan (Suite8): kapalı. Açıkken kasiyer (cashiering.shifts yetkisi yoksa) sistem tutarını ve açık vardiya önizlemesini görmez, nakit satırları zorunlu; farklar kapanıştan sonra raporda |
+| Kapanış iletisi | ✅ | Kapanıştan sonra açılan kasa raporu sayfasının araç çubuğunda "Vardiya kapandı" görünür; yazdırılan rapora girmez |
 
 ## 6. Cari hesaplar (A/R): yaşlandırma ve ekstre
 

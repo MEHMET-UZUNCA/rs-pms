@@ -62,8 +62,14 @@ class MealPlanService
                 }
             }
             $difference = 0.0;
+            $includedIn = fn (?int $id) => $id && DB::table('pms_packages')->where('id', $id)->value('is_included_in_rate');
             foreach ($nights as $night) {
                 $values = ['package_id' => $packageId];
+                // HATA-103: yazılmamış gecenin pansiyon payı yeni pansiyonla yeniden hesaplanır (HATA-93 / HATA-100 kuralları yeni payla işler)
+                if ($night->status === 'expected' && (int) $night->package_id !== (int) $packageId) {
+                    $share = $value($packageId, (int) $night->adults, (int) $night->children);
+                    $values += ['package_amount' => $share, 'package_included_amount' => $includedIn($packageId) ? $share : 0];
+                }
                 if ($adjustRate && $night->status === 'expected' && (int) $night->package_id !== (int) $packageId) {
                     $pax = [(int) $night->adults, (int) $night->children];
                     $old = $value($night->package_id ? (int) $night->package_id : null, ...$pax);

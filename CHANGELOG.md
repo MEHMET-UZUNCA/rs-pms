@@ -2,6 +2,20 @@
 
 ## Geliştirme
 
+- **Aktarılan indirim kodunu korur (Geliştirici 1, test turu 2 L1):** indirim (rebate) kaydı aktarılınca hedefteki kopya
+  `rebate_code_id` ve notu (ücretsiz adet) taşır (docs/20 §5). (M.U)
+- **Kasa kapanış iletisi rapor sayfasında (Geliştirici 1, test turu 1 düşük b):** vardiya kapanınca açılan kasa raporunun araç
+  çubuğunda "Vardiya kapandı." görünür; yazdırmaya girmez (docs/24 §5). (M.U)
+- **Ön faturadan sonra kişi / fiyat değişikliği uyarısı (Geliştirici 1, test turu 1 düşük a):** ön faturalı gece varken kartta kişi
+  sayısı, fiyat kodu, oda tipi ya da elle fiyat değişirse yazılmış geceler değişmez; kayıt iletisi "N gece ön faturalı; tutar
+  değişmedi, gerekirse düzeltme yapın" der (docs/20 §9). (M.U)
+- **EKSIK-105 — günübirlik rezervasyon ekrandan (Geliştirici 1):** rezervasyon kartında ve yeni rezervasyonda "Günübirlik" (Suite8 day
+  use): çıkış = giriş, 0 gece, tek günlük fiyat fiyat kodundan ya da elle; tarih / fiyat değişikliği kartta. İşaretsiz aynı gün çıkış
+  anlaşılır iletiyle reddedilir. Günübirlik oda gece envanterinden düşmez (raporlardaki gibi) (docs/08). (M.U)
+- **Fidelio uyumlu görünüm geri alınan geceleri vermez (Geliştirici 1, HATA-102 devamı):** `pro_isv_reservationinfo` etkin
+  rezervasyonun kısaltmayla geri alınan (cancelled) gecelerini dışlar; iptal / no-show rezervasyon değişmez (docs/03 §3.3). (M.U)
+- **HATA-103 — Multiboard pansiyon değişikliği fiyata dahil payı yeniler (Geliştirici 1):** yazılmamış gecede pansiyon değeri ve fiyata
+  dahil pay yeni pansiyonla hesaplanır; gece fiyatı yeni payın altına inemez (docs/22). (M.U)
 - **HATA-102, HATA-101 — ön faturadan sonra kısaltma / uzatma (Geliştirici 1):** kısaltmada geri alınan (iptal) geceler artık satılmış
   sayılmaz, odayı bloke etmez (müsaitlik, oda ataması, raporlar, ceza, onay mektubu, kart); geri alınırken oda boşaltılır, geçiş eski
   veride odaları boşaltıp envanteri yeniden hesaplar. Gece satırı sorgularını denetleyen statik test. Mali kaydı bağlı gece yeniden

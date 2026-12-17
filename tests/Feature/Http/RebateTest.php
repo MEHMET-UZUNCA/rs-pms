@@ -130,6 +130,8 @@ class RebateTest extends DomainTestCase
         $this->assertSame(1, (int) DB::table('pms_reservation_rebates')->where('rebate_code_id', $id)->value('used_count'));
         $copy = app(PostingService::class)->transfer($charge, app(FolioService::class)->window($this->res, 2), $this->admin->id);
         $moved = Posting::query()->where('kind', 'discount')->where('discount_of_id', $copy->id)->sole();
+        $root = Posting::query()->where('kind', 'discount')->where('discount_of_id', $charge->id)->sole();
+        $this->assertSame([$id, $root->note], [(int) $moved->rebate_code_id, $moved->note]);   // L1: kod ve ücretsiz adet notu kopyada
 
         app(PostingService::class)->reverse($moved, null, 'test', $this->admin->id);
         $this->assertSame(0, (int) DB::table('pms_reservation_rebates')->where('rebate_code_id', $id)->value('used_count'));
@@ -182,6 +184,8 @@ class RebateTest extends DomainTestCase
         // indirim ayrıca başka pencereye aktarılsa da bağ korunur
         $again = $postings->transfer($moved, app(FolioService::class)->window($this->res, 3), $this->admin->id);
         $this->assertSame((int) $copy->id, (int) $again->discount_of_id);
+        // L1: indirim kodu kopyalarda veritabanına yazılır (raporlar ve indirim listesi kodu görür)
+        $this->assertSame([$vip, $vip], [(int) $moved->fresh()->rebate_code_id, (int) $again->fresh()->rebate_code_id]);
 
         $postings->reverse($copy->fresh(), null, 'test', $this->admin->id);
         $this->assertNotNull($again->fresh()->reversed_by_id);

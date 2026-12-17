@@ -85,7 +85,8 @@ class CashierAndInvoiceTest extends DomainTestCase
         $totals = DB::table('pms_cashier_shift_totals')->where('shift_id', $shift->id)->get()->keyBy(fn ($t) => $t->transaction_code_id.'|'.$t->currency_code);
         $this->assertSame([1000.0, 990.0, -10.0], [(float) $totals[$this->tc('900').'|TRY']->system_amount, (float) $totals[$this->tc('900').'|TRY']->counted_amount, (float) $totals[$this->tc('900').'|TRY']->difference]);
         $this->assertSame(0.0, (float) $totals[$this->tc('910').'|TRY']->difference);   // boş: sistem tutarı
-        $this->actingAs($this->user)->get("/cashier/shifts/{$shift->id}")->assertOk()->assertSee('Cashier report')->assertSee('Eksik 10 TL')->assertSee('-10,00');
+        $this->actingAs($this->user)->get("/cashier/shifts/{$shift->id}")->assertOk()->assertSee('Cashier report')->assertSee('Eksik 10 TL')->assertSee('-10,00')
+            ->assertSee('data-flash-status', false)->assertSee(__('pms.cashier.closed_ok'));   // kapanış iletisi rapor sayfasında (yazdırılmaz)
 
         // Sonraki ödeme yeni vardiya açar
         $this->actingAs($this->user)->post('/folios/payments', ['reservation_id' => $this->res->id, 'window' => 1, 'payment_code_id' => $this->tc('900'), 'amount' => '5']);
