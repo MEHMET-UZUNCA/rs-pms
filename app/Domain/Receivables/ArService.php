@@ -173,8 +173,9 @@ class ArService
     }
 
     /**
-     * Stopaj tabanı: açık faturaların (seçilen, yoksa hepsi) açık tutarı, faturanın net / KDV / brüt oranıyla. Faturası olmayan borç (elle,
-     * folyo faturasız) net = brüt, KDV 0 sayılır.
+     * Stopaj tabanı: açık faturaların (seçilen, yoksa hepsi) açık tutarı, faturanın net / KDV / brüt oranıyla. PMS faturası olmayan şehir
+     * cari aktarımında (903, fatura Logo'da; invoice_id boş) oran folyonun hizmet kayıtlarından alınır (HATA-83). Folyosuz elle borç
+     * net = brüt, KDV 0 sayılır.
      *
      * @param  list<int>  $invoiceIds
      */
@@ -182,9 +183,12 @@ class ArService
     {
         $rows = DB::table('pms_ar_invoices as i')->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->where('i.ar_account_id', $accountId)
             ->whereIn('i.status', ['open', 'partially_paid'])->where('i.open_amount', '>', 0)->when($invoiceIds, fn ($q) => $q->whereIn('i.id', $invoiceIds))
-            ->get(['i.open_amount', 'inv.total_net', 'inv.total_tax', 'inv.total_gross']);
+            ->get(['i.open_amount', 'i.invoice_id', 'i.folio_id', 'inv.total_net', 'inv.total_tax', 'inv.total_gross']);
         $sum = 0.0;
         foreach ($rows as $r) {
+            if ($r->invoice_id === null && $r->folio_id !== null) {   // HATA-83: faturası PMS'te olmayan (Logo) şehir cari aktarımı → folyo kayıtları
+                [$r->total_net, $r->total_tax, $r->total_gross] = $this->folioTotals((int) $r->folio_id);
+            }
             $gross = (float) $r->total_gross;
             $share = match ($basis) {
                 'gross' => 1.0,
@@ -195,6 +199,19 @@ class ArService
         }
 
         return round($sum, 2);
+    }
+
+    /**
+     * Folyonun hizmet kayıtlarının net / KDV / brüt toplamı (ödeme, depozito ve defter aktarımı hariç; ters kayıtlar kendiliğinden düşer).
+     *
+     * @return array{0: float, 1: float, 2: float}
+     */
+    private function folioTotals(int $folioId): array
+    {
+        $t = DB::table('pms_postings')->where('folio_id', $folioId)->whereNotIn('kind', ['payment', 'deposit', 'deposit_transfer'])
+            ->selectRaw('COALESCE(SUM(net_amount), 0) AS net, COALESCE(SUM(tax_amount), 0) AS tax, COALESCE(SUM(amount), 0) AS gross')->first();
+
+        return [round((float) $t->net, 2), round((float) $t->tax, 2), round((float) $t->gross, 2)];
     }
 
     /** Hesabın oranıyla önerilen stopaj (oran yoksa null). */

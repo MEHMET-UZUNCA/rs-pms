@@ -3,7 +3,11 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Cashiering\Services\CashierService;
+use App\Domain\Cashiering\Services\FolioService;
+use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Receivables\ArService;
+use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -104,5 +108,29 @@ class TaxWithholdingTest extends DomainTestCase
         $this->actingAs($this->user)->put("/accounts-receivable/{$this->account->id}", ['profile_id' => $this->account->profile_id, 'name' => 'Belediye', 'status' => 'active',
             'payment_terms_days' => 30, 'currency_code' => 'TRY', 'withholding_rate' => '150', 'withholding_basis' => 'net'])->assertSessionHasErrors('withholding_rate');
         $this->assertSame(0, DB::table('pms_ar_payments')->count());
+    }
+
+    /** HATA-83: 903 ile şehir carisine aktarılan folyo (fatura Logo'da, invoice_id boş) — esas folyonun net / KDV tutarlarından. */
+    public function test_city_ledger_without_pms_invoice_uses_folio_net_and_tax(): void
+    {
+        DB::table('pms_ar_invoices')->where('id', $this->arInvoice)->delete();
+        $r = Reservation::where('status', 'in_house')->firstOrFail();
+        $folio = app(FolioService::class)->window($r, 2);
+        $code = TransactionCode::where('property_id', $this->property)->where('code', '100')->firstOrFail();
+        $charge = app(PostingService::class)->charge($folio, $code, 5000);
+        $this->assertGreaterThan(0, (float) $charge->tax_amount);
+        $cl = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('payment_kind', 'city_ledger')->value('id');
+        $this->actingAs($this->user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 2, 'payment_code_id' => $cl, 'amount' => '5.000,00',
+            'ar_account_id' => $this->account->id])->assertSessionHas('status');
+        $ar = DB::table('pms_ar_invoices')->where('ar_account_id', $this->account->id)->sole();
+        $this->assertNull($ar->invoice_id);
+        $this->assertSame((int) $folio->id, (int) $ar->folio_id);
+
+        $svc = app(ArService::class);
+        $this->assertSame(round((float) $charge->net_amount, 2), $svc->withholdingBase($this->account->id, 'net'));
+        $this->assertSame(round((float) $charge->tax_amount, 2), $svc->withholdingBase($this->account->id, 'tax'));
+        $this->assertSame(5000.0, $svc->withholdingBase($this->account->id, 'gross'));
+        $this->assertSame(round((float) $charge->net_amount * 0.05, 2), $svc->withholdingSuggestion($this->account));
+        $this->assertSame(round((float) $charge->tax_amount * 0.05, 2), $svc->withholdingSuggestion((object) (['withholding_basis' => 'tax'] + (array) $this->account)));
     }
 }

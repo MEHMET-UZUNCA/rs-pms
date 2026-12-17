@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-83 stopaj esası (Geliştirici 1):** 903 ile şehir carisine aktarılan, faturası Logo'da kesilen folyoda (invoice_id boş) esas elle
+  borç gibi hesaplanıyordu (net = brüt, KDV 0; 5.000 / KDV 238,10 için net esas 5.000, KDV esasında öneri yok). Artık oran folyonun
+  hizmet kayıtlarının net ve KDV toplamından alınır (docs/20 §3). (M.U)
 - **HATA-87 kısmi depozito ödemesi (Geliştirici 1):** depozito ödemesi talebin tamamını "ödendi" yapıyordu (10.500 talep, 1.000 ödeme →
   ödendi, `deposit_required` 0). Artık ödenen tutar taleplere en erken son tarihten başlayarak dağıtılır. Kısmi ödenen talep bekler ve
   `pms_deposit_requests.paid_amount` ödenen kısmı tutar; kartta "Kısmi ödendi · Kalan" görünür. Politika senkronu kalanı görür. Depozito

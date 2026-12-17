@@ -134,6 +134,9 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
 
 - Cari hesap ekranındaki tahsilat formunda **Stopaj** ve **Belge no** alanları var.
   - Stopaj alanı hesabın oranıyla önerilir: açık faturaların esası × oran.
+  - Esas: PMS faturası olan borçta faturanın net / KDV / brüt oranı. Faturası Logo'da kesilen şehir cari aktarımında (903 ile kapatma,
+    `pms_ar_invoices.invoice_id` boş) oran folyonun hizmet kayıtlarının net / KDV toplamından alınır (HATA-83). Folyosuz elle borçta
+    net = brüt, KDV 0.
   - Kullanıcı tutarı değiştirebilir ya da silebilir.
 - Kayıt:
   - Nakit / banka tahsilatı kasa vardiyasına yazılır.
