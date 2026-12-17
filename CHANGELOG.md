@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Defter dengesi raporu — Suite8 Trial Balance (Geliştirici 1, uyum kontrolü):** Raporlar → Kasa / Finans: günün misafir, depozito
+  ve cari defteri (açılış + hareketler = kapanış, kalemleriyle); iş gününde folyo bakiyeleriyle kontrol satırı. Gece kapanışı paketine
+  girer (docs/10 FI9). (M.U)
 - **Cari yaşlandırma geçmiş tarihe göre; eksi elle borç bakiyede (Geliştirici 1, uyum kontrolü):** Raporlar → Cari yaşlandırma'da iş
   gününden önceki tarih o güne kadarki faturalar ve tahsilatlarla hesaplanır (önce bugünkü açık tutarları gösteriyordu). Eksi elle borç
   (alacak düzeltmesi) "ödendi" yazıldığı için bakiye ve yaşlandırmaya girmiyor, ekstreye giriyordu; artık açık kalır, eski satırlar göçle

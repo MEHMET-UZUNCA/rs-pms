@@ -522,6 +522,57 @@ class ReportBuilder
                 'over90' => $sum('over90'), 'unallocated' => $sum('unallocated'), 'total' => $sum('total')]);
     }
 
+    /**
+     * Suite8 Trial Balance: günün defter hareketleri — misafir defteri (açılış + borç − alacak = kapanış, kalemleriyle), depozito defteri,
+     * cari (A/R) defteri. Açılış o güne kadarki bütün kayıtların toplamıdır (gece kapanışı defter tablosundan bağımsız, geçmiş gün de alınır).
+     * İş günü ya da sonrası seçilirse misafir + depozito kapanışı açık folyo bakiyeleriyle karşılaştırılır (kontrol satırı).
+     */
+    private function trialBalance(): array
+    {
+        $day = $this->f['from']->toDateString();
+        $p = $this->property->id;
+        $rows = collect();
+        $line = function (string $ledger, string $key, float $amount, bool $strong = false) use (&$rows) {
+            $rows->push(['ledger' => __('pms.reports.tb.ledgers.'.$ledger), 'line' => ($strong ? '' : '  ').__('pms.reports.tb.lines.'.$key), 'amount' => round($amount, 2)]);
+        };
+        foreach (['guest', 'deposit'] as $ledger) {
+            $opening = (float) DB::table('pms_postings')->where('property_id', $p)->where('ledger', $ledger)->where('business_date', '<', $day)->sum('amount');
+            $moves = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('p.property_id', $p)
+                ->where('p.ledger', $ledger)->where('p.business_date', $day)->get(['p.amount', 'p.kind', 't.type', 't.payment_kind'])
+                ->groupBy(fn ($r) => match (true) {
+                    $r->kind === 'deposit_transfer' => 'deposit_transfer',
+                    $r->type === 'revenue' => 'revenue',
+                    $r->type === 'paid_out' => 'paid_out',
+                    $r->type === 'deposit' => 'deposits',
+                    $r->type === 'payment' && $r->payment_kind === 'city_ledger' => 'city_ledger',
+                    $r->type === 'payment' => 'payments',
+                    default => 'other',
+                })->map(fn ($g) => (float) $g->sum('amount'));
+            $line($ledger, 'opening', $opening, true);
+            foreach (['revenue', 'paid_out', 'other', 'deposits', 'deposit_transfer', 'payments', 'city_ledger'] as $key) {
+                if (isset($moves[$key])) {
+                    $line($ledger, $key, $moves[$key]);
+                }
+            }
+            $line($ledger, 'closing', $opening + $moves->sum(), true);
+        }
+        $ar = fn (string $op) => (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $op, $day)->sum('amount')
+            - (float) DB::table('pms_ar_payments')->where('property_id', $p)->where('business_date', $op, $day)->sum('amount');
+        $arOpening = $ar('<');
+        $line('ar', 'opening', $arOpening, true);
+        $line('ar', 'ar_invoices', (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $day)->sum('amount'));
+        $line('ar', 'ar_payments', -(float) DB::table('pms_ar_payments')->where('property_id', $p)->where('business_date', $day)->sum('amount'));
+        $line('ar', 'closing', $arOpening + $ar('='), true);
+        if ($day >= $this->property->current_business_date->toDateString()) {
+            $closing = (float) DB::table('pms_postings')->where('property_id', $p)->whereIn('ledger', ['guest', 'deposit'])->where('business_date', '<=', $day)->sum('amount');
+            $folios = (float) DB::table('pms_folios')->where('property_id', $p)->sum('balance');
+            $line('control', 'folio_balances', $folios, true);
+            $line('control', 'difference', $folios - $closing, true);
+        }
+
+        return $this->result([['ledger', 'text'], ['line', 'text'], ['amount', 'money']], $rows, null);
+    }
+
     private function tax(): array
     {
         $rows = DB::table('pms_posting_taxes as pt')->join('pms_postings as p', 'p.id', '=', 'pt.posting_id')->join('pms_taxes as x', 'x.id', '=', 'pt.tax_id')

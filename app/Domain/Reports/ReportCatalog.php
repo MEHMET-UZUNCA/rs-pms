@@ -35,6 +35,7 @@ class ReportCatalog
         'open_balances' => ['group' => 'finance', 'filters' => [], 'method' => 'openBalances'],
         'credit_limit' => ['group' => 'finance', 'filters' => [], 'method' => 'creditLimit'],   // A4
         'ar_aging' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'arAging', 'landscape' => true],
+        'trial_balance' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'trialBalance'],   // Suite8 Trial Balance
         'tax' => ['group' => 'finance', 'filters' => ['range'], 'method' => 'tax'],
         'history_forecast' => ['group' => 'occupancy', 'filters' => ['range'], 'method' => 'historyForecast', 'landscape' => true],
         'revenue_by_room' => ['group' => 'finance', 'filters' => ['range', 'room_type'], 'method' => 'revenueByRoom'],
@@ -50,7 +51,7 @@ class ReportCatalog
     ];
 
     /** Gece kapanışında kapanan günün haliyle saklanan raporlar (rapor ekranında "Gece kapanışı arşivi"). */
-    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'tax', 'no_shows', 'pending_movements', 'room_rate_check',
+    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'trial_balance', 'tax', 'no_shows', 'pending_movements', 'room_rate_check',
         'arrivals', 'departures', 'cancellations', 'discrepant_rooms', 'room_status', 'credit_limit'];
 
     /** A5: pakette ertesi günün tarihiyle saklanan raporlar (Suite8: kapanışta yarının geliş listesi basılır). */
