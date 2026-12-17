@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\TaxCalculator;
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationOptionsService;
@@ -393,8 +394,10 @@ class PostingService
             if ($locked->status !== 'open') {
                 throw new PostingException(__('pms.err.folio_closed', ['folio' => $locked->folio_number]));
             }
-            $property = Property::query()->findOrFail($locked->property_id);
+            // HATA-106: otel satırı paylaşımlı kilitle; gece kapanışı başlarken bu kaydın bitmesini bekler, başladıysa kayıt reddedilir
+            $property = Property::query()->whereKey($locked->property_id)->sharedLock()->firstOrFail();
             $businessDate = $property->current_business_date;
+            NightAuditGate::assertPostingAllowed($property->id, $businessDate->toDateString());
             $closed = DB::table('pms_business_dates')->where('property_id', $property->id)
                 ->where('business_date', $businessDate->toDateString())->where('status', 'closed')->exists();
             if ($closed) {

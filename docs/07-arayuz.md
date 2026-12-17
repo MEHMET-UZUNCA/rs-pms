@@ -246,6 +246,15 @@ Geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu (`?date=gg.a
 adımları, hata iletileri, atlanan hizmet ücretleri, kontrol uyarıları (sayı, rezervasyon / folyo numaraları, amir gerekçesi) ve kapanan günün özeti.
 Kapanış formu her zaman güncel iş gününündür.
 
+**Kapanış sırasında folyo kaydı (HATA-106):** bir iş günü için kapanış çalışırken ("running") o güne folyo kaydı alınmaz: kasa, ön büro,
+Simphony ve santral kaydı geri çevrilir ("… gece kapanışı çalışıyor: bitene kadar folyoya kayıt alınmaz"), böylece gelir ve istatistik
+hesaplandıktan sonra kapanan güne kayıt düşmez. Kapanış "running" olurken otel satırını yazma kilidiyle kilitler; her folyo kaydı aynı
+satırı paylaşımlı kilitle okur — kapanış, o an yazılmakta olan kayıtların bitmesini bekler, sonra gelen kayıt reddedilir (arada kayıt
+kaçmaz). Kapanışın kendi kayıtları (oda / paket ücretleri, no-show cezası, hizmetler) geçer. Kontrolde duran kapanış `held`, adımda hata
+alan kapanış `failed` olur (adımın hatası yazılır); ikisinde de kayıt yeniden açılır, kapanış tekrar çalıştırılınca bitmemiş adımdan sürer.
+Arayüzler geçici hatayı ayrı kodla alır ve aynı isteği sonra yeniden gönderir: Simphony `N D "Gece kapanisi, tekrar deneyin"`
+(`reject_reason = night_audit_running`; tekrarı yeniden değerlendirilir), santral FIAS `PA AS=NA` (aynı P# tekrarında yazılır).
+
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 
 Kat Hizmetleri → Oda Durumu. Fidelio kodlarıyla: INS Inspected, CL Clean, DI Dirty, TU T.U (temizlik durumu) ve DND, NL No Luggage,

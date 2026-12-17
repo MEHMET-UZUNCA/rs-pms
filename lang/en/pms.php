@@ -681,6 +681,7 @@ Müller, Anna
         'checkout_balance' => 'There are folios with an open balance: :folios',
         'no_rate' => 'Rate code :rate has no price for :date.',
         'closed_reservation' => 'A closed reservation cannot be changed (status: :status).',
+        'audit_posting_blocked' => 'Night audit for :date is running: postings are not accepted until it finishes. Try again in a few minutes.',
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',

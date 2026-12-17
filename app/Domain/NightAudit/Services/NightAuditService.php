@@ -11,6 +11,7 @@ use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\TransactionCode;
@@ -28,11 +29,12 @@ use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Gece kapanışı (Fidelio Night Audit sırası):
@@ -124,9 +126,15 @@ class NightAuditService
             throw new NightAuditException(__('pms.err.audit_running'));
         }
         try {
-            return $this->runLocked($propertyId, $userId, $acknowledged, $expectedDate);
+            return NightAuditGate::during($propertyId, fn () => $this->runLocked($propertyId, $userId, $acknowledged, $expectedDate));
         } catch (UniqueConstraintViolationException) {
             throw new NightAuditException(__('pms.err.audit_running'));   // kilit paylaşılmayan önbellekte (ayrı sunucu) yine de ikinci kayıt
+        } catch (\Throwable $e) {
+            // HATA-106: yarıda kalan kapanış "running" kalmaz (kayıtlar yeniden açılır); tekrar çalıştırılınca bitmemiş adımlardan sürer
+            $ids = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('status', 'running')->pluck('id');
+            DB::table('pms_night_audit_steps')->whereIn('run_id', $ids)->where('status', 'running')->update(['status' => 'failed', 'error' => Str::limit($e->getMessage(), 250)]);
+            DB::table('pms_night_audit_runs')->whereIn('id', $ids)->update(['status' => 'failed', 'updated_at' => now()]);
+            throw $e;
         } finally {
             $lock->release();
         }
@@ -153,11 +161,18 @@ class NightAuditService
         if ($run && $run->status === 'completed') {
             throw new NightAuditException(__('pms.err.audit_closed', ['date' => $bd]));
         }
-        $runId = $run->id ?? DB::table('pms_night_audit_runs')->insertGetId([
-            'property_id' => $propertyId, 'business_date' => $bd, 'status' => 'running', 'trigger' => 'manual', 'run_by' => $userId,
-            'started_at' => now(), 'created_at' => now(), 'updated_at' => now(),
-        ]);
-        DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'running', 'updated_at' => now()]);
+        // HATA-106: otel satırı yazma kilidiyle "running" yapılır; o an yazılmakta olan folyo kayıtları (paylaşımlı kilit) önce biter,
+        // sonrakiler NightAuditGate'te reddedilir — gelir hesaplandıktan sonra kapanan güne kayıt düşmez
+        $runId = DB::transaction(function () use ($run, $propertyId, $bd, $userId) {
+            Property::query()->whereKey($propertyId)->lockForUpdate()->first();
+            $runId = $run->id ?? DB::table('pms_night_audit_runs')->insertGetId([
+                'property_id' => $propertyId, 'business_date' => $bd, 'status' => 'running', 'trigger' => 'manual', 'run_by' => $userId,
+                'started_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'running', 'updated_at' => now()]);
+
+            return $runId;
+        });
 
         foreach (self::STEPS as $i => $step) {
             $done = DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)->where('status', 'done')->exists();

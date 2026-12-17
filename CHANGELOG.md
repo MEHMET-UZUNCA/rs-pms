@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **HATA-106 — gece kapanışı sırasında kayıt:** o gün için kapanış çalışırken folyo kaydı geri çevrilir (`NightAuditRunningException`,
+  ekranda "gece kapanışı çalışıyor" iletisi); kapanış otel satırını yazma kilidiyle "running" yapar, kayıtlar paylaşımlı kilitle okur:
+  arada kayıt kaçıp gelir hesaplandıktan sonra eski tarihe düşmez. Simphony `N D "Gece kapanisi, tekrar deneyin"`, santral FIAS `AS=NA`;
+  tekrarı yeniden değerlendirilir. Hata alan kapanış artık "running" kalmaz (`failed`, adım hatasıyla). docs/07, docs/04, docs/16. (M.U)
 - **HATA-102, HATA-101 — ön faturadan sonra kısaltma / uzatma (Geliştirici 1):** kısaltmada geri alınan (iptal) geceler artık satılmış
   sayılmaz, odayı bloke etmez (müsaitlik, oda ataması, raporlar, ceza, onay mektubu, kart); geri alınırken oda boşaltılır, geçiş eski
   veride odaları boşaltıp envanteri yeniden hesaplar. Gece satırı sorgularını denetleyen statik test. Mali kaydı bağlı gece yeniden

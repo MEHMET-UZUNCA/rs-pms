@@ -681,6 +681,7 @@ Kaya, Ayşe
         'checkout_balance' => 'Bakiyesi kapanmamış folyo var: :folios',
         'no_rate' => ':rate fiyat kodunda :date için fiyat yok.',
         'closed_reservation' => 'Kapanmış rezervasyon değiştirilemez (durum: :status).',
+        'audit_posting_blocked' => ':date gece kapanışı çalışıyor: bitene kadar folyoya kayıt alınmaz. Birkaç dakika sonra yeniden deneyin.',
     ],
     'deposit' => [
         'title' => 'Depozito istekleri', 'due' => 'Son tarih', 'none' => 'Depozito istenmedi.', 'added' => 'Depozito isteği eklendi.', 'status_saved' => 'Depozito: :status.',
