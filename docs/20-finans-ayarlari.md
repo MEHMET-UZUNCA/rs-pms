@@ -239,7 +239,8 @@ Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim k
   `kind = discount`, `discount_of_id` = harcama, `rebate_code_id` = indirim kodu. İndirim için ayrıca routing uygulanmaz.
 - Vergi indirim kodunun kendi vergi tanımıyla hesaplanır. Muafiyet kapsamındaki kodda vergi yazılmaz.
 - İndirim kodlarının (is_discount) kendisine, ödemelere ve iç kodlara indirim yazılmaz.
-- Harcama ters kayıtla çevrilince faturalanmamış indirimi de çevrilir. Ücretsiz adet indirimi çevrilince hak geri verilir.
+- Harcama ters kayıtla çevrilince faturalanmamış indirimi de çevrilir. Ücretsiz adet indirimi çevrilince hak geri verilir
+  (indirim başka pencereye aktarılmış olsa da: hak aktarım zincirinin aslından bulunur).
 - Harcama başka pencereye / folyoya **aktarılınca** bağlı indirimi de onunla gider (`PostingService::transfer`): indirim harcamayla
   aynı folyodaysa, çevrilmemiş ve faturalanmamışsa. İndirim ayrıca başka yere aktarılabilir. Bakiyeli çıkışta hesaba aktarımda
   harcamayla taşınan indirim ikinci kez aktarılmaz. Taşınan indirimin kopyası (`discount_of_id`) yeni harcama kopyasına bağlanır;
@@ -294,6 +295,8 @@ Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt 
 - `cashiering.credit_override` yetkisi olan kullanıcıya (SUP, IT1, FOM, ACC) formda "Amir onayı" kutusu ve neden alanı çıkar:
   - Neden zorunludur.
   - Onaylanan kayıt yazılır. Denetim kaydı `credit_limit_override` (folyo) aşım ayrıntısını, kullanıcıyı ve nedeni taşır.
+    Yönlendirme hedefi pencere henüz açılmamışsa denetim pencereyi açmaz (red boş pencere bırakmaz); onay kaydı rezervasyona
+    (`window` ile) yazılır, pencereyi onaylanan kayıt açar.
   - Yetkisizin gönderdiği onay işareti yok sayılır. Ekranda bir amirin onaylaması gerektiği yazar.
 - Gece kapanışının oda ücretleri ve sabit ücretler bu denetime girmez (POS çekleri için yukarıdaki Simphony kuralı). Aşan hesaplar listede görünür.
 

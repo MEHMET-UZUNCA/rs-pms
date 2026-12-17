@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Kasada limit reddi boş pencere açmaz; aktarılan ücretsiz indirimde hak geri gelir (Geliştirici 1):** kasa ve hızlı kayıt kredi
+  limiti denetimi de yönlendirme penceresini açmadan hesaplar (`routedFolio(..., open: false)`); açılmamış pencere için amir onayı
+  rezervasyona yazılır. Ücretsiz adet indirimi aktarıldıktan sonra çevrilirse hak aktarım zincirinin aslından bulunup geri verilir (docs/20). (M.U)
 - **Simphony reddedilen çek boş pencere açmaz (Geliştirici 1, tester düşük b):** kredi limiti denetimi yönlendirme hedefi pencereyi
   açmadan hesaplar (`PostingService::routedFolio(..., open: false)`); limit yüzünden reddedilen ya da dryRun'daki çek pencere 2'yi
   açmaz, yalnız kabul edilen çekin kaydı açar. Red denetim kaydında açılmamış pencerenin folio_id'si boş (docs/04). (M.U)

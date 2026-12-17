@@ -110,7 +110,9 @@ class CreditLimitService
             throw new CreditLimitException(__('pms.credit.exceeded', ['limit' => self::money($over['limit']), 'balance' => self::money($over['balance']),
                 'after' => self::money($over['after']), 'over' => self::money($over['over']), 'source' => __('pms.credit.sources.'.$over['source'])]), $over);
         }
-        Audit::record('folio', (int) $folio->id, 'credit_limit_override', null, $over + ['amount' => round($amount, 2), 'user_id' => $userId],
+        // açılmamış yönlendirme penceresi (routedFolio open: false) kaydedilmemiştir: onay rezervasyona yazılır
+        Audit::record($folio->exists ? 'folio' : 'reservation', (int) ($folio->exists ? $folio->id : $folio->reservation_id), 'credit_limit_override', null,
+            $over + ['amount' => round($amount, 2), 'user_id' => $userId] + ($folio->exists ? [] : ['window' => (int) $folio->window]),
             trim((string) $overrideReason), (int) $folio->property_id);
 
         return $over;

@@ -121,6 +121,20 @@ class RebateTest extends DomainTestCase
         $this->assertEqualsWithDelta((float) Posting::query()->where('folio_id', $folio->id)->sum('amount'), (float) $folio->balance, 0.001);
     }
 
+    /** Ücretsiz adet indirimi harcamayla aktarıldıktan sonra çevrilirse hak yine geri gelir. */
+    public function test_free_count_right_comes_back_after_transfer(): void
+    {
+        $id = $this->rebateCode([['transaction_code_id' => $this->code('350'), 'type' => 'free_count', 'max_count' => '1']]);
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $id, 'apply_from' => 'future_only'])->assertSessionHasNoErrors();
+        $charge = $this->charge('350', 15);
+        $this->assertSame(1, (int) DB::table('pms_reservation_rebates')->where('rebate_code_id', $id)->value('used_count'));
+        $copy = app(PostingService::class)->transfer($charge, app(FolioService::class)->window($this->res, 2), $this->admin->id);
+        $moved = Posting::query()->where('kind', 'discount')->where('discount_of_id', $copy->id)->sole();
+
+        app(PostingService::class)->reverse($moved, null, 'test', $this->admin->id);
+        $this->assertSame(0, (int) DB::table('pms_reservation_rebates')->where('rebate_code_id', $id)->value('used_count'));
+    }
+
     /** HATA-86: aktarılan kopyaya ikinci indirim yazılmaz; ileti indirimi gerçekten yazan kodu gösterir. */
     public function test_transferred_copy_is_not_discounted_twice(): void
     {
