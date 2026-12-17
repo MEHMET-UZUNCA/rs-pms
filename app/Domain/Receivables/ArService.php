@@ -18,6 +18,8 @@ use RuntimeException;
  *  - Tahsilat en eski açık faturadan başlayarak dağıtılır; dağıtılamayan kısım hesapta "dağıtılmamış" kalır.
  *  - Tahsilat silinmez, ters kayıtla iptal edilir (dağıtımlar geri alınır). Elle borç: açılış bakiyesi ya da düzeltme.
  *  - Genel ayarlar → A/R: hesap no zorunlu / otomatik, varsayılan hesap tipi, check-out'ta kredi limiti, kapanmış hareketleri gösterme süresi.
+ *  - Stopaj (vergi kesintisi): müşteri faturanın bir kısmını keser, belgesini sonra gönderir. Tahsilatla birlikte stopaj tutarı ayrı bir
+ *    tahsilat satırı (kod 906, kasasız) olarak aynı faturalara dağıtılır; belge takibi pms_tax_withholdings'te (bekliyor / alındı / iptal).
  */
 class ArService
 {
@@ -25,6 +27,11 @@ class ArService
 
     /** Profil türü → Fidelio hesap tipi (Accounts Types: CMP, AGT, IND) */
     public const TYPE_BY_PROFILE = ['company' => 'CMP', 'travel_agent' => 'AGT', 'source' => 'AGT', 'individual' => 'IND'];
+
+    /** Stopaj tahsilat kodu: kasaya girmez, A/R tahsilat kodu listesinde görünmez. */
+    public const WITHHOLDING_CODE = '906';
+
+    public const WITHHOLDING_BASES = ['net', 'tax', 'gross'];
 
     public function __construct(private readonly NumberSequenceService $numbers) {}
 
@@ -110,13 +117,22 @@ class ArService
      *
      * @param  list<int>  $invoiceIds
      */
-    public function payment(object $account, int $codeId, float $amount, string $paymentDate, ?string $reference, ?int $userId, array $invoiceIds = [], ?int $shiftId = null): int
+    /**
+     * @param  list<int>  $invoiceIds
+     * @param  array{amount?: float, certificate_number?: ?string, certificate_date?: ?string}  $withholding  tahsilatla birlikte kesilen stopaj
+     */
+    public function payment(object $account, int $codeId, float $amount, string $paymentDate, ?string $reference, ?int $userId, array $invoiceIds = [], ?int $shiftId = null,
+        array $withholding = []): int
     {
         if ($amount <= 0) {
             throw new RuntimeException(__('pms.ar.err_amount'));
         }
+        $withheld = round((float) ($withholding['amount'] ?? 0), 2);
+        if ($withheld < 0) {
+            throw new RuntimeException(__('pms.ar.err_amount'));
+        }
 
-        return DB::transaction(function () use ($account, $codeId, $amount, $paymentDate, $reference, $userId, $invoiceIds, $shiftId) {
+        return DB::transaction(function () use ($account, $codeId, $amount, $paymentDate, $reference, $userId, $invoiceIds, $shiftId, $withheld, $withholding) {
             if ($shiftId) {
                 CashierService::lockOpen($shiftId);   // HATA-65
             }
@@ -125,11 +141,98 @@ class ArService
                 'business_date' => CarbonImmutable::parse($bd)->toDateString(), 'payment_date' => $paymentDate, 'transaction_code_id' => $codeId,
                 'amount' => round($amount, 2), 'unallocated_amount' => round($amount, 2), 'currency_code' => $account->currency_code, 'reference' => $reference,
                 'cashier_shift_id' => $shiftId, 'posted_by' => $userId, 'created_at' => now()]);
+            // Stopaj tabanı, tahsilat faturaları kapatmadan önceki açık tutarlardan
+            $base = $withheld > 0 ? $this->withholdingBase((int) $account->id, (string) ($account->withholding_basis ?? 'net'), $invoiceIds) : 0.0;
             $this->allocate($id, $invoiceIds, $userId);
             Audit::record('ar_payment', $id, 'created', null, ['account' => $account->account_number, 'amount' => $amount, 'reference' => $reference], null, (int) $account->property_id);
+            if ($withheld > 0) {
+                $this->withhold($account, $id, $withheld, $base, CarbonImmutable::parse($bd)->toDateString(), $paymentDate, $userId, $invoiceIds, $withholding);
+            }
 
             return $id;
         });
+    }
+
+    /** Stopaj: kasasız tahsilat satırı (aynı faturalara) + belge takibi. */
+    private function withhold(object $account, int $cashId, float $amount, float $base, string $businessDate, string $paymentDate, ?int $userId, array $invoiceIds, array $data): void
+    {
+        $pid = (int) $account->property_id;
+        $number = trim((string) ($data['certificate_number'] ?? '')) ?: null;
+        $whPayment = DB::table('pms_ar_payments')->insertGetId(['property_id' => $pid, 'ar_account_id' => $account->id, 'business_date' => $businessDate,
+            'payment_date' => $paymentDate, 'transaction_code_id' => self::ensureWithholdingCode($pid), 'amount' => $amount, 'unallocated_amount' => $amount,
+            'currency_code' => $account->currency_code, 'reference' => mb_substr('Stopaj / Withholding #'.$cashId.($number ? ' '.$number : ''), 0, 100),
+            'cashier_shift_id' => null, 'posted_by' => $userId, 'created_at' => now()]);
+        $this->allocate($whPayment, $invoiceIds, $userId);
+        $rate = $account->withholding_rate !== null ? (float) $account->withholding_rate : ($base > 0 ? round($amount / $base * 100, 4) : 0);
+        $id = DB::table('pms_tax_withholdings')->insertGetId(['property_id' => $pid, 'ar_account_id' => $account->id, 'ar_payment_id' => $whPayment,
+            'cash_payment_id' => $cashId, 'label' => 'Stopaj', 'rate' => $rate, 'amount' => $amount, 'basis' => $account->withholding_basis ?? 'net',
+            'base_amount' => $base, 'withheld_on' => $paymentDate, 'certificate_number' => $number, 'certificate_date' => $number ? ($data['certificate_date'] ?? null) : null,
+            'status' => $number ? 'received' : 'pending', 'received_at' => $number ? now() : null, 'received_by' => $number ? $userId : null,
+            'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+        Audit::record('tax_withholding', $id, 'created', null, ['account' => $account->account_number, 'amount' => $amount, 'certificate' => $number], null, $pid);
+    }
+
+    /**
+     * Stopaj tabanı: açık faturaların (seçilen, yoksa hepsi) açık tutarı, faturanın net / KDV / brüt oranıyla. Faturası olmayan borç (elle,
+     * folyo faturasız) net = brüt, KDV 0 sayılır.
+     *
+     * @param  list<int>  $invoiceIds
+     */
+    public function withholdingBase(int $accountId, string $basis, array $invoiceIds = []): float
+    {
+        $rows = DB::table('pms_ar_invoices as i')->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->where('i.ar_account_id', $accountId)
+            ->whereIn('i.status', ['open', 'partially_paid'])->where('i.open_amount', '>', 0)->when($invoiceIds, fn ($q) => $q->whereIn('i.id', $invoiceIds))
+            ->get(['i.open_amount', 'inv.total_net', 'inv.total_tax', 'inv.total_gross']);
+        $sum = 0.0;
+        foreach ($rows as $r) {
+            $gross = (float) $r->total_gross;
+            $share = match ($basis) {
+                'gross' => 1.0,
+                'tax' => $gross > 0 ? (float) $r->total_tax / $gross : 0.0,
+                default => $gross > 0 ? (float) $r->total_net / $gross : 1.0,
+            };
+            $sum += (float) $r->open_amount * $share;
+        }
+
+        return round($sum, 2);
+    }
+
+    /** Hesabın oranıyla önerilen stopaj (oran yoksa null). */
+    public function withholdingSuggestion(object $account, array $invoiceIds = []): ?float
+    {
+        if ($account->withholding_rate === null || (float) $account->withholding_rate <= 0) {
+            return null;
+        }
+
+        return round($this->withholdingBase((int) $account->id, (string) $account->withholding_basis, $invoiceIds) * (float) $account->withholding_rate / 100, 2);
+    }
+
+    /** Stopaj belgesi alındı: numara ve tarih. */
+    public function receiveCertificate(object $withholding, string $number, ?string $date, ?int $userId): void
+    {
+        if ($withholding->status === 'cancelled') {
+            throw new RuntimeException(__('pms.arwh.err_cancelled'));
+        }
+        $values = ['certificate_number' => mb_substr($number, 0, 60), 'certificate_date' => $date, 'status' => 'received', 'received_at' => now(),
+            'received_by' => $userId, 'updated_at' => now()];
+        DB::table('pms_tax_withholdings')->where('id', $withholding->id)->update($values);
+        Audit::record('tax_withholding', (int) $withholding->id, 'status_changed', ['status' => $withholding->status, 'certificate_number' => $withholding->certificate_number],
+            $values, null, (int) $withholding->property_id);
+    }
+
+    /** Stopaj kodu yoksa açılır (ödeme tipi, elle kayıt yok, kasaya girmez). */
+    public static function ensureWithholdingCode(int $propertyId): int
+    {
+        $id = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', self::WITHHOLDING_CODE)->value('id');
+        if ($id) {
+            return (int) $id;
+        }
+        $group = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereIn('code', ['905', '904', '900'])->orderByDesc('code')->value('group_id')
+            ?? DB::table('pms_transaction_code_groups')->where('property_id', $propertyId)->orderByDesc('code')->value('id');
+
+        return (int) DB::table('pms_transaction_codes')->insertGetId(['property_id' => $propertyId, 'group_id' => $group, 'code' => self::WITHHOLDING_CODE,
+            'name' => 'Tax withholding', 'type' => 'payment', 'payment_kind' => 'withholding', 'manual_post_allowed' => false,
+            'is_tax_inclusive' => true, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     /** @param list<int> $invoiceIds */
@@ -162,6 +265,15 @@ class ArService
         return DB::transaction(function () use ($payment, $userId, $shiftId) {
             if ($shiftId) {
                 CashierService::lockOpen($shiftId);   // HATA-65
+            }
+            // Stopaj tahsilatla birlikte iptal olur; stopaj satırı tek başına çevrilirse kaydı iptal edilir
+            foreach (DB::table('pms_tax_withholdings')->where(fn ($q) => $q->where('cash_payment_id', $payment->id)->orWhere('ar_payment_id', $payment->id))
+                ->where('status', '!=', 'cancelled')->lockForUpdate()->get() as $wh) {
+                DB::table('pms_tax_withholdings')->where('id', $wh->id)->update(['status' => 'cancelled', 'updated_at' => now()]);
+                Audit::record('tax_withholding', (int) $wh->id, 'status_changed', ['status' => $wh->status], ['status' => 'cancelled'], null, (int) $wh->property_id);
+                if ((int) $wh->ar_payment_id !== (int) $payment->id && ! DB::table('pms_ar_payments')->where('reversal_of_id', $wh->ar_payment_id)->exists()) {
+                    $this->reversePayment(DB::table('pms_ar_payments')->find($wh->ar_payment_id), $userId);
+                }
             }
             foreach (DB::table('pms_ar_allocations')->where('ar_payment_id', $payment->id)->whereNull('reversed_at')->get() as $a) {
                 $inv = DB::table('pms_ar_invoices')->lockForUpdate()->find($a->ar_invoice_id);

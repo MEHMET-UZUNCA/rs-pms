@@ -1,0 +1,108 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Cashiering\Services\CashierService;
+use App\Domain\Receivables\ArService;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/** Parti 5: stopaj (vergi kesintisi) — cari tahsilatla birlikte kesilen tutar, belge takibi, iptal. */
+class TaxWithholdingTest extends DomainTestCase
+{
+    private User $user;
+
+    private object $account;
+
+    private int $arInvoice;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+
+        $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'company', 'company_name' => 'Belediye',
+            'display_name' => 'Belediye', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->user)->post('/accounts-receivable', ['account_number' => 'BEL1', 'profile_id' => $profile, 'name' => 'Belediye', 'status' => 'active',
+            'payment_terms_days' => 30, 'currency_code' => 'TRY', 'withholding_rate' => '5,00', 'withholding_basis' => 'net'])->assertSessionHasNoErrors();
+        $this->account = DB::table('pms_ar_accounts')->where('account_number', 'BEL1')->sole();
+
+        // Fatura: net 1.000 + KDV 200 = 1.200, cari hesaba düşmüş
+        $folio = (int) DB::table('pms_folios')->value('id');
+        $invoice = DB::table('pms_invoices')->insertGetId(['property_id' => $this->property, 'invoice_number' => 'WH-1', 'folio_id' => $folio, 'bill_to_name' => 'Belediye',
+            'business_date' => '2026-12-01', 'currency_code' => 'TRY', 'total_net' => 1000, 'total_tax' => 200, 'total_gross' => 1200, 'created_at' => now(), 'updated_at' => now()]);
+        $this->arInvoice = DB::table('pms_ar_invoices')->insertGetId(['property_id' => $this->property, 'ar_account_id' => $this->account->id, 'invoice_id' => $invoice,
+            'business_date' => '2026-12-01', 'document_date' => '2026-12-01', 'due_date' => '2026-12-31', 'amount' => 1200, 'open_amount' => 1200,
+            'currency_code' => 'TRY', 'status' => 'open', 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function cash(): int
+    {
+        return (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '900')->value('id');
+    }
+
+    private function pay(array $extra = []): void
+    {
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/payments", ['transaction_code_id' => $this->cash(), 'amount' => '1.150,00',
+            'invoices' => [$this->arInvoice]] + $extra)->assertSessionHas('status');
+    }
+
+    public function test_account_rate_suggests_withholding_and_payment_closes_invoice(): void
+    {
+        $this->assertSame([5.0, 'net'], [(float) $this->account->withholding_rate, $this->account->withholding_basis]);
+        $this->assertSame(1000.0, app(ArService::class)->withholdingBase($this->account->id, 'net'));
+        $this->assertSame(200.0, app(ArService::class)->withholdingBase($this->account->id, 'tax'));
+        $this->actingAs($this->user)->get("/accounts-receivable/{$this->account->id}")->assertOk()
+            ->assertSee('value="50,00"', false)->assertDontSee('>'.ArService::WITHHOLDING_CODE.' Tax withholding<', false);
+
+        $this->pay(['withholding_amount' => '50,00']);
+
+        $this->assertSame(['paid', 0.0], [DB::table('pms_ar_invoices')->where('id', $this->arInvoice)->value('status'), (float) DB::table('pms_ar_invoices')->where('id', $this->arInvoice)->value('open_amount')]);
+        $wh = DB::table('pms_tax_withholdings')->sole();
+        $this->assertSame(['pending', 50.0, 1000.0, 5.0, 'net'], [$wh->status, (float) $wh->amount, (float) $wh->base_amount, (float) $wh->rate, $wh->basis]);
+        $whPayment = DB::table('pms_ar_payments')->find($wh->ar_payment_id);
+        $this->assertNull($whPayment->cashier_shift_id);   // kasaya girmez
+        $this->assertSame(ArService::WITHHOLDING_CODE, DB::table('pms_transaction_codes')->where('id', $whPayment->transaction_code_id)->value('code'));
+        $shift = app(CashierService::class)->shiftFor($this->property, $this->user);
+        $this->assertNull(app(CashierService::class)->totals($shift)->firstWhere('code', ArService::WITHHOLDING_CODE));
+        $this->assertSame(0.0, app(ArService::class)->balance($this->account->id));
+
+        // Belge gelince
+        $this->actingAs($this->user)->get("/accounts-receivable/{$this->account->id}")->assertSee('data-withholding="pending"', false);
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/withholdings/{$wh->id}/certificate", ['certificate_number' => 'SB-2026-77', 'certificate_date' => '15.12.2026'])
+            ->assertSessionHas('status');
+        $wh = DB::table('pms_tax_withholdings')->sole();
+        $this->assertSame(['received', 'SB-2026-77', '2026-12-15', $this->user->id], [$wh->status, $wh->certificate_number, (string) $wh->certificate_date, (int) $wh->received_by]);
+    }
+
+    public function test_reversing_the_payment_cancels_the_withholding(): void
+    {
+        $this->pay(['withholding_amount' => '50', 'certificate_number' => 'SB-1', 'certificate_date' => '01.12.2026']);
+        $wh = DB::table('pms_tax_withholdings')->sole();
+        $this->assertSame(['received', '2026-12-01'], [$wh->status, (string) $wh->certificate_date]);
+
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/payments/{$wh->cash_payment_id}/cancel")->assertSessionHas('status');
+
+        $this->assertSame('cancelled', DB::table('pms_tax_withholdings')->value('status'));
+        $this->assertTrue(DB::table('pms_ar_payments')->where('reversal_of_id', $wh->ar_payment_id)->exists());
+        $this->assertSame(['open', 1200.0], [DB::table('pms_ar_invoices')->where('id', $this->arInvoice)->value('status'), (float) DB::table('pms_ar_invoices')->where('id', $this->arInvoice)->value('open_amount')]);
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/withholdings/{$wh->id}/certificate", ['certificate_number' => 'X'])
+            ->assertSessionHas('error', __('pms.arwh.err_cancelled'));
+    }
+
+    public function test_validation(): void
+    {
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/payments", ['transaction_code_id' => $this->cash(), 'amount' => '100', 'withholding_amount' => '-5'])
+            ->assertSessionHasErrors('withholding_amount');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/payments", ['transaction_code_id' => $this->cash(), 'amount' => '100', 'withholding_amount' => '5',
+            'certificate_number' => 'A', 'certificate_date' => '31.02.2026'])->assertSessionHasErrors('certificate_date');
+        $this->actingAs($this->user)->put("/accounts-receivable/{$this->account->id}", ['profile_id' => $this->account->profile_id, 'name' => 'Belediye', 'status' => 'active',
+            'payment_terms_days' => 30, 'currency_code' => 'TRY', 'withholding_rate' => '150', 'withholding_basis' => 'net'])->assertSessionHasErrors('withholding_rate');
+        $this->assertSame(0, DB::table('pms_ar_payments')->count());
+    }
+}

@@ -900,7 +900,8 @@ pms_cashier_shift_totals: id, shift_id FK, transaction_code_id FK (ödeme kodu),
 pms_ar_accounts:    id, property_id, account_number UQ, profile_id FK (şirket/acente), name,
                     status (active/on_hold/closed), restricted_reason null, credit_limit, payment_terms_days,
                     currency_code, statement_email null, logo_cari_code VARCHAR(30) — Logo cari kodu,
-                    contact_name, contact_phone, notes, timestamps, deleted_at
+                    contact_name, contact_phone, notes, withholding_rate DECIMAL(5,2) null,
+                    withholding_basis (net/tax/gross, varsayılan net) — stopaj önerisi (docs/20), timestamps, deleted_at
 pms_ar_invoices:    id, property_id, ar_account_id FK, invoice_id FK null, folio_id FK null,
                     business_date, document_date, due_date, amount, open_amount (önbellek), currency_code,
                     status (open/partially_paid/paid/disputed/written_off), reference null,
@@ -1321,8 +1322,10 @@ pms_security_deposit_movements: id, property_id, security_deposit_id FK, reserva
                           reference null, document_no (SD000123), posted_by, created_at
                           — Depozito alım / iadesi kasa vardiyasından geçer (yükümlülük, gelir değil); kesinti folyoya
 pms_tax_withholdings:     id, property_id, ar_account_id FK, ar_payment_id FK null, invoice_id FK null, tax_id FK null,
-                          label, rate, amount, withheld_on DATE, certificate_number null, status (pending/received)
-                          — Kurumların kestiği stopaj / tevkifat
+                          label, rate, amount, withheld_on DATE, certificate_number null, certificate_date null,
+                          status (pending/received/cancelled), cash_payment_id FK null (birlikte alınan tahsilat),
+                          basis (net/tax/gross), base_amount, received_at, received_by FK null, created_by FK null
+                          — Kurumların kestiği stopaj / tevkifat; ar_payment_id = stopajın kasasız tahsilat satırı (kod 906)
 pms_payment_links:        id, property_id, folio_id FK null, reservation_id FK null, provider, amount, currency_code,
                           url, external_id, status (created/paid/expired/cancelled), paid_posting_id FK null,
                           expires_at, created_by, timestamps                  — Ön ödeme / depozito için ödeme bağlantısı

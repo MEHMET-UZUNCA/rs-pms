@@ -388,6 +388,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{id}/payments', [ArController::class, 'payment'])->whereNumber('id')->name('payment');
         Route::post('/{id}/payments/{payment}/cancel', [ArController::class, 'reversePayment'])->whereNumber(['id', 'payment'])->name('payment.reverse');
         Route::post('/{id}/charges', [ArController::class, 'charge'])->whereNumber('id')->name('charge');
+        Route::post('/{id}/withholdings/{withholding}/certificate', [ArController::class, 'withholdingCertificate'])->whereNumber(['id', 'withholding'])->name('withholding.certificate');   // Geliştirici 1, parti 5: stopaj
         Route::get('/{id}/statement', [ArController::class, 'statement'])->whereNumber('id')->name('statement');
         Route::post('/{id}/statement/send', [ArController::class, 'mailStatement'])->whereNumber('id')->name('statement.mail');
         Route::get('/{id}/reminder', [ArController::class, 'reminder'])->whereNumber('id')->name('reminder');

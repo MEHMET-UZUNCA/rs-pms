@@ -955,4 +955,9 @@ Müller, Anna
         'done' => ['approve' => ':count approved.', 'pay' => ':count marked paid.', 'cancel' => ':count cancelled.', 'reopen' => ':count reopened.'],
         'err_select' => 'Select at least one commission.', 'err_none_changed' => 'No selected commission can take this step.', 'err_not_open' => 'Only a calculated (not approved) commission can be changed.',
         'hint' => 'Calculated automatically at check-out from the agent\'s commission code (or profile percent) on the posted revenue; "Calculate" recalculates the period. Approved and paid lines do not change; a manual amount is kept.'],
+    'arwh' => ['title' => 'Tax withholdings', 'rate' => 'Withholding rate %', 'basis' => 'Withholding basis', 'bases' => ['net' => 'net', 'tax' => 'VAT', 'gross' => 'gross'],
+        'amount' => 'Withholding', 'certificate' => 'Certificate no', 'certificate_date' => 'Certificate date', 'receive' => 'Received', 'received' => 'Withholding certificate recorded.',
+        'base' => 'Base', 'statuses' => ['pending' => 'Certificate pending', 'received' => 'Certificate received', 'cancelled' => 'Cancelled'],
+        'suggest_hint' => 'Suggested: :rate % of the :basis amount of the open invoices.', 'payment_hint' => 'Withholding is booked as a separate non-cash line on the same invoices; enter the certificate number now or when it arrives.',
+        'err_cancelled' => 'This withholding was cancelled.', 'err_date' => 'Enter a valid date (dd.mm.yyyy).'],
 ];

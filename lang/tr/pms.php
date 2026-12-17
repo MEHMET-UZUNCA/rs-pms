@@ -955,4 +955,9 @@ Kaya, Ayşe
         'done' => ['approve' => ':count onaylandı.', 'pay' => ':count ödendi işaretlendi.', 'cancel' => ':count iptal edildi.', 'reopen' => ':count yeniden açıldı.'],
         'err_select' => 'En az bir komisyon seçin.', 'err_none_changed' => 'Seçilen komisyonlardan hiçbiri bu adıma geçemez.', 'err_not_open' => 'Yalnız hesaplanmış (onaylanmamış) komisyon değiştirilebilir.',
         'hint' => 'Çıkışta acentanın komisyon kodundan (yoksa profil yüzdesinden) gerçekleşen gelir üzerinden kendiliğinden hesaplanır; "Hesapla" dönemi yeniden hesaplar. Onaylanan ve ödenen satır değişmez; elle girilen tutar korunur.'],
+    'arwh' => ['title' => 'Stopajlar', 'rate' => 'Stopaj oranı %', 'basis' => 'Stopaj esası', 'bases' => ['net' => 'net', 'tax' => 'KDV', 'gross' => 'brüt'],
+        'amount' => 'Stopaj', 'certificate' => 'Belge no', 'certificate_date' => 'Belge tarihi', 'receive' => 'Alındı', 'received' => 'Stopaj belgesi kaydedildi.',
+        'base' => 'Esas', 'statuses' => ['pending' => 'Belge bekleniyor', 'received' => 'Belge alındı', 'cancelled' => 'İptal'],
+        'suggest_hint' => 'Öneri: açık faturaların :basis tutarının %:rate oranı.', 'payment_hint' => 'Stopaj aynı faturalara kasaya girmeyen ayrı bir satır olarak yazılır; belge numarasını şimdi ya da belge gelince girin.',
+        'err_cancelled' => 'Bu stopaj iptal edilmiş.', 'err_date' => 'Geçerli bir tarih girin (gg.aa.yyyy).'],
 ];

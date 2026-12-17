@@ -106,3 +106,39 @@ Varsayılan yetkiler:
 |---|---|
 | `setup.commission` | SUP, IT1, ACC |
 | `cashiering.commission` | SUP, IT1, FOM, ACC |
+
+## 3. Stopaj (vergi kesintisi)
+
+Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat) olarak keser ve vergi dairesine kendisi yatırır. Belgeyi
+(stopaj makbuzu) sonra otele gönderir. Suite8'de bu, cari tahsilatta ayrı bir ödeme koduyla kapatılır; burada da öyle.
+
+### Tanım
+
+- **Cari hesap kartı** (`/accounts-receivable/{id}/edit`):
+  - **Stopaj oranı %:** boşsa öneri yapılmaz.
+  - **Stopaj esası:** net / KDV / brüt.
+- Esas, açık faturanın açık tutarının faturadaki payıdır. Örneğin net esasta 1.200'lük faturanın (net 1.000 + KDV 200) esası 1.000'dir.
+  Faturası olmayan borçta (elle borç) net = brüt, KDV 0 sayılır.
+- Ödeme kodu **906 Tax withholding** ilk stopajda kendiliğinden açılır.
+  - Tipi ödeme, elle kayıt yok.
+  - A/R tahsilat kodu listesinde görünmez, kasa vardiyasına girmez.
+
+### Tahsilat
+
+- Cari hesap ekranındaki tahsilat formunda **Stopaj** ve **Belge no** alanları var.
+  - Stopaj alanı hesabın oranıyla önerilir: açık faturaların esası × oran.
+  - Kullanıcı tutarı değiştirebilir ya da silebilir.
+- Kayıt:
+  - Nakit / banka tahsilatı kasa vardiyasına yazılır.
+  - Stopaj tutarı ayrı, kasasız bir tahsilat satırıdır (kod 906). İkisi de aynı faturalara dağıtılır.
+  - Stopaj kaydı `pms_tax_withholdings` tablosuna yazılır: oran, esas, tutar, iki tahsilata bağ.
+  - Belge no girildiyse durum "belge alındı", girilmediyse "belge bekleniyor" olur.
+- **Belge gelince:** hesap ekranının **Stopajlar** listesinde bekleyen satıra belge no ve tarihi girilip "Alındı" denir. Bu adım denetim
+  kaydına yazılır.
+- **İptal:**
+  - Nakit tahsilat ters kayıtla iptal edilince bağlı stopaj satırı da ters kaydedilir ve stopaj "iptal" olur. Faturalar yeniden açılır.
+  - Yalnız stopaj satırı iptal edilirse yalnız o geri alınır.
+  - İptal edilen stopaja belge girilemez.
+- Ekstrede stopaj ayrı bir alacak satırı ("Tax withholding") olarak görünür. Ödeme raporunda 906 koduyla "(A/R)" satırıdır.
+- Yetki: mevcut `cashiering.ar` (yeni yetki yok).
+
