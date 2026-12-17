@@ -1105,13 +1105,15 @@ pms_documents:             id, property_id, documentable_type, documentable_id, 
 
 ### N2. Acente komisyonları (Travel Agent Processing)
 ```
-pms_commission_codes:      id, property_id, code, name, currency_code                         ‹F: Commission Codes›
+pms_commission_codes:      id, property_id, code, name, currency_code, is_active              ‹F: Commission Codes›
 pms_commission_rules:      id, commission_code_id FK, basis (room_net/room_gross/total_net),
                            percent DECIMAL(5,2) null, amount_per_night DECIMAL(14,2) null,
                            rate_code_id FK null, valid_from, valid_to                         ‹F: Commission Rules›
 pms_commissions:           id, property_id, reservation_id FK, agent_profile_id FK, commission_code_id FK,
-                           base_amount, commission_amount, currency_code,
-                           status (calculated/approved/paid/cancelled), paid_at null,
+                           basis null, percent null, amount_per_night null, nights,
+                           base_amount, commission_amount, calculated_amount, is_manual, currency_code,
+                           status (calculated/approved/paid/cancelled), approved_by/at null,
+                           paid_at null, paid_by null, paid_reference null,
                            ar_payment_id FK null, note null, created_by, timestamps           ‹F: Commission Details›
 ```
 `pms_profiles` (acente): `commission_code_id FK null` eklenir.

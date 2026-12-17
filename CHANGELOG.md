@@ -11,6 +11,13 @@
     - Faturaya muafiyet notu ve belge numarası basılır.
     - Yetkiler: `setup.tax_exemption`, `cashiering.tax_exemption_apply`, `profiles.tax_exemption`, `reservations.tax_exemption`.
     - İlk şemadaki kullanılmayan yer tutucu tablo bu tasarımla değişti (docs/20). (M.U)
+  - **Acenta komisyonu (Suite8 Travel Agent Commission):**
+    - Komisyon kodları ve kuralları: oda net / brüt ya da toplam net üzerinden yüzde ve / veya gece başı tutar; fiyat koduna özel kural ve
+      geçerlilik.
+    - Acenta profilinde komisyon kodu; kod yoksa profil yüzdesi kullanılır.
+    - Çıkışta gerçekleşen gelir üzerinden kendiliğinden hesaplanır.
+    - Kasa → Acenta Komisyonları ekranı: dönem hesabı, elle tutar (nedenli), onay, ödeme (referanslı), iptal / yeniden açma, acenta ekstresi.
+    - Yetkiler: `setup.commission`, `cashiering.commission` (docs/20). (M.U)
   - `reservations.amenity_deliver`: sonradan tanımlanacak F&B rolüne de verilmeli (docs/07). (M.U)
 
 - **Paket B — düzeltmeler (2):**

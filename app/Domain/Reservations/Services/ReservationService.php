@@ -3,6 +3,7 @@
 namespace App\Domain\Reservations\Services;
 
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\CommissionService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
@@ -473,6 +474,13 @@ class ReservationService
             }
             $this->log($reservation, 'in_house', 'checked_out', $userId);
             $this->refreshAvailability($reservation, CarbonImmutable::parse($today), $oldDeparture);
+            if ($reservation->agent_profile_id) {   // acenta komisyonu çıkışta hesaplanır; hata çıkışı durdurmaz (ekrandan yeniden hesaplanır)
+                try {
+                    app(CommissionService::class)->calculate($reservation->fresh(), $userId);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
 
             return $reservation->fresh();
         });

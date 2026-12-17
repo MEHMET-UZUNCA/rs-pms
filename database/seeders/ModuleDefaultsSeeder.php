@@ -35,6 +35,9 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('cashiering.tax_exemption_apply', 'Kasada vergi muafiyeti uygulama', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
         $this->permission('profiles.tax_exemption', 'Profilde vergi muafiyeti', 'profiles', ['SUP', 'IT1', 'FOM', 'ACC', 'SLM']);
         $this->permission('reservations.tax_exemption', 'Rezervasyonda vergi muafiyeti', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC']);
+        // Acenta komisyonu: kod tanımı muhasebe, komisyon işlemleri (hesap, onay, ödeme) muhasebe ve ön büro müdürü
+        $this->permission('setup.commission', 'Komisyon kodları', 'setup', ['SUP', 'IT1', 'ACC']);
+        $this->permission('cashiering.commission', 'Acenta komisyonları (hesap, onay, ödeme)', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
     }
 
     /** Paket B yetkileri. */

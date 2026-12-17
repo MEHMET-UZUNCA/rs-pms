@@ -1,0 +1,140 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\CommissionService;
+use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationService;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/** Parti 5: acenta komisyonu (Suite8 Travel Agent Commission). */
+class TravelAgentCommissionTest extends DomainTestCase
+{
+    private User $admin;
+
+    private Reservation $res;
+
+    private int $agent;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $this->admin = $this->user('ADMIN', 'admin');
+        $this->res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();   // içeride
+        $this->agent = (int) DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'travel_agent', 'company_name' => 'Kıbrıs Tur',
+            'display_name' => 'Kıbrıs Tur', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $this->res->update(['agent_profile_id' => $this->agent, 'external_reference' => 'KT-778']);
+    }
+
+    private function user(string $name, string $role): User
+    {
+        $u = User::create(['username' => $name, 'name' => $name, 'email' => strtolower($name).'@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', $role)->value('id')]);
+
+        return $u;
+    }
+
+    /** Komisyon kodu (yönetim ekranından) + kural. */
+    private function commissionCode(string $basis = 'room_net', string $percent = '10', string $perNight = ''): int
+    {
+        $this->actingAs($this->admin)->post('/settings/commission-codes', ['code' => 'ta10', 'name' => 'Acenta %10', 'currency_code' => 'TRY', 'is_active' => '1'])
+            ->assertSessionHasNoErrors();
+        $id = (int) DB::table('pms_commission_codes')->where('code', 'TA10')->value('id');
+        $this->actingAs($this->admin)->post("/settings/commission-codes/{$id}/rules", ['basis' => $basis, 'percent' => $percent, 'amount_per_night' => $perNight])
+            ->assertSessionHasNoErrors();
+
+        return $id;
+    }
+
+    private function settleAndCheckOut(): void
+    {
+        $folio = Folio::query()->where('reservation_id', $this->res->id)->where('window', 1)->firstOrFail();
+        $cash = TransactionCode::query()->where('property_id', $this->property)->where('code', '900')->firstOrFail();
+        app(PostingService::class)->payment($folio, $cash, (float) $folio->balance);
+        $this->res = app(ReservationService::class)->checkOut($this->res->fresh(), $this->admin->id);   // erken çıkış: çıkış tarihi bugün
+    }
+
+    public function test_commission_is_calculated_at_check_out_from_the_agent_code(): void
+    {
+        $code = $this->commissionCode();
+        DB::table('pms_profiles')->where('id', $this->agent)->update(['commission_code_id' => $code]);
+        $roomNet = app(CommissionService::class)->base($this->res->id, 'room_net');
+        $this->assertGreaterThan(0, $roomNet);
+
+        $this->settleAndCheckOut();
+        $row = DB::table('pms_commissions')->where('reservation_id', $this->res->id)->sole();
+        $this->assertSame([$this->agent, $code, 'room_net', $roomNet, round($roomNet * 0.10, 2), 'calculated', 'TRY'],
+            [(int) $row->agent_profile_id, (int) $row->commission_code_id, $row->basis, (float) $row->base_amount, (float) $row->commission_amount, $row->status, $row->currency_code]);
+
+        // Fiyat koduna özel kural genel kuraldan önce gelir; yeniden hesapla
+        DB::table('pms_commission_rules')->insert(['commission_code_id' => $code, 'basis' => 'room_gross', 'percent' => 5, 'amount_per_night' => 100, 'rate_code_id' => $this->res->rate_code_id]);
+        $gross = app(CommissionService::class)->base($this->res->id, 'room_gross');
+        $range = ['bas' => $this->res->departure_date->format('d.m.Y'), 'bit' => $this->res->departure_date->format('d.m.Y')];
+        $this->actingAs($this->admin)->post('/commissions/calculate', $range)->assertSessionHas('status');
+        $row = DB::table('pms_commissions')->where('reservation_id', $this->res->id)->sole();
+        $this->assertSame(round($gross * 0.05 + 100 * (int) $this->res->fresh()->nights, 2), (float) $row->commission_amount);
+    }
+
+    public function test_manual_change_approve_pay_and_statement(): void
+    {
+        DB::table('pms_profiles')->where('id', $this->agent)->update(['commission_pct' => 8]);   // kod yok: profil yüzdesi
+        $this->settleAndCheckOut();
+        $row = DB::table('pms_commissions')->where('reservation_id', $this->res->id)->sole();
+        $this->assertSame([8.0, 'PCT'], [(float) $row->percent, DB::table('pms_commission_codes')->where('id', $row->commission_code_id)->value('code')]);
+
+        $range = ['bas' => $this->res->departure_date->format('d.m.Y'), 'bit' => $this->res->departure_date->format('d.m.Y')];
+        $this->actingAs($this->admin)->get('/commissions?'.http_build_query($range))->assertOk()->assertSee('data-commission="'.$row->id.'"', false)->assertSee('KT-778');
+
+        // Elle tutar: not zorunlu, yeniden hesap korur
+        $this->actingAs($this->admin)->post("/commissions/{$row->id}/adjust", ['amount' => '500,00'])->assertSessionHasErrors('note');
+        $this->actingAs($this->admin)->post("/commissions/{$row->id}/adjust", ['amount' => '500,00', 'note' => 'Sözleşme farkı'])->assertSessionHas('status');
+        $this->actingAs($this->admin)->post('/commissions/calculate', $range);
+        $row = DB::table('pms_commissions')->where('id', $row->id)->first();
+        $this->assertSame([500.0, true], [(float) $row->commission_amount, (bool) $row->is_manual]);
+        $this->assertGreaterThan(0, (float) $row->calculated_amount);
+
+        // Ödeme onaydan önce olmaz; onay → ödeme (referans zorunlu)
+        $this->actingAs($this->admin)->post('/commissions/action', ['action' => 'pay', 'ids' => [$row->id], 'reference' => 'EFT-1'])->assertSessionHas('error');
+        $this->actingAs($this->admin)->post('/commissions/action', ['action' => 'approve', 'ids' => [$row->id]])->assertSessionHas('status');
+        $this->actingAs($this->admin)->post('/commissions/action', ['action' => 'pay', 'ids' => [$row->id]])->assertSessionHasErrors('reference');
+        $this->actingAs($this->admin)->post('/commissions/action', ['action' => 'pay', 'ids' => [$row->id], 'reference' => 'EFT-1'])->assertSessionHas('status');
+        $row = DB::table('pms_commissions')->where('id', $row->id)->first();
+        $this->assertSame(['paid', 'EFT-1'], [$row->status, $row->paid_reference]);
+        // Ödenen satır yeniden hesapta ve elle değişmez
+        DB::table('pms_profiles')->where('id', $this->agent)->update(['commission_pct' => 20]);
+        $this->actingAs($this->admin)->post('/commissions/calculate', $range);
+        $this->assertSame(500.0, (float) DB::table('pms_commissions')->where('id', $row->id)->value('commission_amount'));
+        $this->actingAs($this->admin)->post("/commissions/{$row->id}/adjust", ['amount' => '1', 'note' => 'x'])->assertSessionHasErrors('amount');
+
+        $this->actingAs($this->admin)->get("/commissions/statement/{$this->agent}?".http_build_query($range))->assertOk()
+            ->assertSee('data-commission-statement', false)->assertSee('Kıbrıs Tur')->assertSee('500,00')->assertSee('EFT-1');
+    }
+
+    public function test_permissions_and_profile_code(): void
+    {
+        $foa = $this->user('ONBURO', 'FOA');
+        $this->actingAs($foa)->get('/commissions')->assertForbidden();
+        $this->actingAs($foa)->get('/settings/commission-codes')->assertForbidden();
+        $acc = $this->user('MUHASEBE', 'ACC');
+        $this->actingAs($acc)->get('/commissions')->assertOk();
+
+        $code = $this->commissionCode();
+        $this->actingAs($this->admin)->get("/profiles/{$this->agent}/edit")->assertOk()->assertSee('name="commission_code_id"', false);
+        $this->actingAs($this->admin)->put("/profiles/{$this->agent}", ['company_name' => 'Kıbrıs Tur', 'active' => '1', 'commission_code_id' => $code])->assertSessionHasNoErrors();
+        $this->assertSame($code, (int) DB::table('pms_profiles')->where('id', $this->agent)->value('commission_code_id'));
+        // Bağlı kod silinmez
+        $this->actingAs($this->admin)->delete("/settings/commission-codes/{$code}")->assertSessionHas('error');
+        // Acentasız ya da komisyonsuz rezervasyonda satır yok
+        DB::table('pms_profiles')->where('id', $this->agent)->update(['commission_code_id' => null]);
+        $this->settleAndCheckOut();
+        $this->assertSame(0, DB::table('pms_commissions')->count());
+    }
+}

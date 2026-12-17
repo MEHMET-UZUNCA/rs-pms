@@ -65,6 +65,8 @@
                     <label for="tax_number" class="pl-2">{{ __('pms.prof.tax_number') }}</label><input id="tax_number" name="tax_number" value="{{ $v('tax_number') }}" maxlength="30" class="input">
                     <label for="iata_code">IATA</label><input id="iata_code" name="iata_code" value="{{ $v('iata_code') }}" maxlength="20" class="input">
                     <label for="commission_pct" class="pl-2">{{ __('pms.prof.commission') }} %</label><input id="commission_pct" name="commission_pct" value="{{ old('commission_pct', $profile->commission_pct !== null ? (float) $profile->commission_pct : '') }}" class="input text-right" inputmode="decimal">
+                    <label for="commission_code_id">{{ __('pms.comm.code') }}</label>
+                    <select id="commission_code_id" name="commission_code_id" class="input col-span-3"><option value="">{{ __('pms.common.none') }}</option>@foreach ($commissionCodes as $x)<option value="{{ $x->id }}" @selected($sel('commission_code_id', $x->id))>{{ $x->code }} {{ $x->name }}</option>@endforeach</select>
                 @endif
             </section>
 

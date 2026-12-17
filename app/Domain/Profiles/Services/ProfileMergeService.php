@@ -21,7 +21,7 @@ class ProfileMergeService
     /** Profil alanları: kalan profilde boşsa diğerinden alınır. */
     private const FILL = ['title', 'salutation', 'letter_greeting', 'first_name', 'middle_name', 'gender', 'birth_date', 'birth_place', 'occupation', 'position',
         'department', 'wedding_date', 'nationality_code', 'language_code', 'vip_level_id', 'tax_office', 'tax_number', 'iata_code', 'commission_pct',
-        'default_rate_code_id', 'default_market_segment_id', 'default_source_code_id', 'rsone_client_id', 'tax_exemption_id'];
+        'default_rate_code_id', 'default_market_segment_id', 'default_source_code_id', 'rsone_client_id', 'tax_exemption_id', 'commission_code_id'];
 
     /** Özel işlenen tablolar (genel taşımaya girmez). */
     private const SPECIAL = ['pms_profiles', 'pms_profile_communications', 'pms_profile_addresses', 'pms_profile_identities'];

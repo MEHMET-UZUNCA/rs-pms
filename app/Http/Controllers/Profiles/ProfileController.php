@@ -152,6 +152,8 @@ class ProfileController extends Controller
             'vip_level_id' => ['nullable', 'integer', $own('pms_vip_levels')],
             'tax_office' => ['nullable', 'string', 'max:100'], 'tax_number' => ['nullable', 'string', 'max:30'], 'iata_code' => ['nullable', 'string', 'max:20'],
             'commission_pct' => ['nullable', 'numeric', 'between:0,100'],
+            'commission_code_id' => ['nullable', 'integer', Rule::exists('pms_commission_codes', 'id')->where('property_id', $p->id)
+                ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) ($profile?->commission_code_id ?? 0)))],
             'default_market_segment_id' => ['nullable', 'integer', $own('pms_market_segments')], 'default_source_code_id' => ['nullable', 'integer', $own('pms_source_codes')],
             'default_rate_code_id' => ['nullable', 'integer', $own('pms_rate_codes')],
             'phone' => ['nullable', 'string', 'max:40'], 'mobile' => ['nullable', 'string', 'max:40'], 'email' => ['nullable', 'email', 'max:190'],
@@ -220,6 +222,8 @@ class ProfileController extends Controller
             // Profil ekleri sekmeleri (kayıtlı profilde)
             'extras' => $profile->exists ? app(ProfileExtrasService::class)->data($profile) : null,
             'tab' => (string) request()->query('sekme', ''),
+            'commissionCodes' => DB::table('pms_commission_codes')->where('property_id', $p)
+                ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) $profile->commission_code_id))->orderBy('code')->get(['id', 'code', 'name']),
             'exemptions' => self::exemptionEditable() || $profile->tax_exemption_id
                 ? TaxExemptionService::options($p, $profile->tax_exemption_id) : collect(),
         ]);

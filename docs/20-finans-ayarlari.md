@@ -54,3 +54,53 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 | `cashiering.tax_exemption_apply` | SUP, IT1, FOM, ACC |
 | `profiles.tax_exemption` | SUP, IT1, FOM, ACC, SLM |
 | `reservations.tax_exemption` | SUP, IT1, FOM, FOS, ACC |
+
+## 2. Acenta komisyonu (Suite8 Travel Agent Commission)
+
+### Tanım
+
+- **Ayarlar → Komisyon Kodları** (`/settings/commission-codes`, yetki `setup.commission`).
+  - Kod alanları: kod, ad, para birimi, etkin.
+  - Kural alanları: esas, yüzde ve / veya gece başı tutar, isteğe bağlı fiyat kodu, geçerlilik.
+    - Esas: oda geliri net, oda geliri brüt ya da toplam gelir net.
+    - Yüzde ve gece başı tutar birlikte verilirse toplanır.
+  - Kural seçimi:
+    - Rezervasyonun fiyat koduna özel kural, genel kuraldan önce gelir.
+    - Çıkış tarihinde geçerli kural uygulanır.
+  - Acenta profiline ya da komisyon satırına bağlı kod silinmez; pasif yapılır.
+- **Acenta profili** (firma / acenta formu): "Komisyon kodu" alanı.
+  - Kod yoksa ya da kodun uyan kuralı yoksa profildeki **komisyon %** oda net geliri üzerinden uygulanır.
+  - Bu satırlar tesisin `PCT` koduyla kaydedilir; kod yoksa açılır.
+  - Profil birleştirmede kod boşsa birleşen profilinki geçer.
+
+### Hesap
+
+- Acentalı rezervasyonun komisyonu **çıkışta kendiliğinden** hesaplanır. Hesap hatası çıkışı durdurmaz; ekrandan yeniden hesaplanır.
+- **Esas tutar:** rezervasyonun gerçekleşen kayıtlarıdır.
+  - Yönlendirilen / aktarılan kayıtlar aslının rezervasyonunda sayılır (`origin_reservation_id`).
+  - Düzeltmeler (ters kayıt) düşer.
+  - Oda geliri, işlem kodunun gelir kovası `room` olan gelir kodlarıdır (indirim kodları dahil).
+- **Gece başı tutar:** çıkıştaki gece sayısıyla çarpılır. Erken çıkışta gece sayısı kısalır.
+- **Para birimi:** tutar otelin ana para birimindedir.
+
+### Kasa → Acenta Komisyonları (`/commissions`, yetki `cashiering.commission`)
+
+| İşlem | Kural |
+|---|---|
+| Hesapla | Çıkış tarihi dönemindeki (isteğe bağlı acenta) çıkış yapmış acentalı rezervasyonları yeniden hesaplar. Yalnız "hesaplandı" satırlar değişir; acenta değiştiyse eski acentanın onaysız satırı düşer |
+| Elle tutar | Yalnız "hesaplandı" satırda, neden zorunlu; yeniden hesap elle tutarı korur (hesap tutarı ayrıca görünür), denetim kaydına yazılır |
+| Onayla | hesaplandı → onaylandı |
+| Ödendi işaretle | onaylandı → ödendi; ödeme referansı (EFT / çek no) zorunlu |
+| İptal et | hesaplandı / onaylandı → iptal |
+| Yeniden aç | onaylandı / iptal → hesaplandı |
+| Komisyon ekstresi (Alt+P) | Acenta seçiliyken dönemdeki iptal olmayan satırlar; voucher (dış referans), esas, yüzde, tutar, durum ve ödeme referansı |
+
+- Ödenen satır değişmez.
+- Durum geçişleri denetim kaydına yazılır.
+
+Varsayılan yetkiler:
+
+| Yetki | Roller |
+|---|---|
+| `setup.commission` | SUP, IT1, ACC |
+| `cashiering.commission` | SUP, IT1, FOM, ACC |

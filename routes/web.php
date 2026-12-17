@@ -515,6 +515,22 @@ Route::middleware(['auth', 'property'])->group(function () {
     });
     Route::post('/folios/{folio}/tax-exemption', [BillingController::class, 'taxExemption'])->whereNumber('folio')
         ->middleware(['permission:cashiering.billing', 'permission:cashiering.tax_exemption_apply'])->name('billing.tax-exemption');
+    // Acenta komisyonu: kod tanımları ve komisyon işlemleri
+    Route::middleware('permission:setup.commission')->prefix('settings/commission-codes')->name('setup.commission-codes.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::post('/{id}/rules', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'addRule'])->whereNumber('id')->name('rules.store');
+        Route::delete('/{id}/rules/{rule}', [\App\Http\Controllers\Setup\CommissionCodeController::class, 'deleteRule'])->whereNumber(['id', 'rule'])->name('rules.destroy');
+    });
+    Route::middleware('permission:cashiering.commission')->prefix('commissions')->name('commissions.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Cashiering\CommissionController::class, 'index'])->name('index');
+        Route::post('/calculate', [\App\Http\Controllers\Cashiering\CommissionController::class, 'calculate'])->name('calculate');
+        Route::post('/action', [\App\Http\Controllers\Cashiering\CommissionController::class, 'action'])->name('action');
+        Route::post('/{id}/adjust', [\App\Http\Controllers\Cashiering\CommissionController::class, 'adjust'])->whereNumber('id')->name('adjust');
+        Route::get('/statement/{agent}', [\App\Http\Controllers\Cashiering\CommissionController::class, 'statement'])->whereNumber('agent')->name('statement');
+    });
 });
 
 // Eski Türkçe adresler (yer imleri, basılı bağlantılar, e-postalar): yeni İngilizce adrese 301. Tablo: config/legacy_paths.php

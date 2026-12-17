@@ -46,7 +46,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | A/R Transactions, Payments, Adjust, Transfer, Aging | ✅ | `pms_ar_invoices`, `pms_ar_payments`, `pms_ar_allocations` |
 | Reminder Letters & Statements | ✅➕ | `pms_ar_statements`, `pms_ar_reminders` |
 | Document History | ➕ | `pms_documents` |
-| Travel Agent Processing (komisyon) | ➕ | `pms_commission_codes`, `pms_commission_rules`, `pms_commissions` |
+| Travel Agent Processing (komisyon) | ✅ | `pms_commission_codes`, `pms_commission_rules`, `pms_commissions`; çıkışta hesap, onay / ödeme, ekstre (docs/20) |
 | Tour Operator Invoice | ✅ | Cari fatura (`pms_ar_invoices`) acente bazında |
 | Voucher Management | ➕ | `pms_voucher_types`, `pms_vouchers` (🔗 RS ONE hediye çekleri) |
 | Article Posting | ✅➕ | `pms_articles` → `pms_postings` |
