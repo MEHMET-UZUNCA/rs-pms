@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-91 kredi limitini yalnız yetkili değiştirir (Geliştirici 1):** rezervasyon kartı ve finansal hesapta kredi limiti yeni
+  `cashiering.credit_limit_edit` yetkisiyle (SUP, IT1, FOM, ACC) değişir. Yetkisize alan salt okunur, sunucu değeri yok sayar. 0 = limit
+  yok (boşaltılır). Değişiklik `credit_limit_changed` denetim kaydına yazılır (docs/20 §6). (M.U)
 - **Kimlik / pasaport tarama kutusu (Geliştirici 1):** tarayıcının ağ klasörüne bıraktığı taramalar dakikada bir alınır (`pms:scan-inbox`).
   - MRZ sunucuda okunur (tesseract, pdftoppm, ImageMagick; kontrol haneleri denetlenir). OCR yoksa tarama "okunamadı" olarak elle
     eşleştirmeye düşer.

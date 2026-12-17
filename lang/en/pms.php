@@ -286,6 +286,7 @@ return [
             'attachments_manage' => 'Add / delete attachments',
             'attachments_sensitive' => 'View and add ID / passport attachments',
             'housekeeping_minibar' => 'Minibar entry',
+            'cashiering_credit_limit_edit' => 'Change credit limit (reservation / financial account)',
         ],
     ],
 

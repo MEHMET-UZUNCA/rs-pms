@@ -9,6 +9,8 @@ use App\Domain\Profiles\Models\Profile;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
+use App\Support\Audit\Audit;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -87,8 +89,19 @@ class FinancialAccountController extends Controller
             'credit_limit' => __('pms.fa.credit_limit'), 'billing_info' => __('pms.fa.billing_info'), 'notes' => __('pms.fa.remarks'),
         ]);
         $data['no_post'] = $request->boolean('no_post');
+        // HATA-91: kredi limiti yalnız yetkiyle değişir (yetkisizden gelen değer yok sayılır); 0 = limit yok
+        $oldLimit = $folio?->credit_limit !== null ? round((float) $folio->credit_limit, 2) : null;
+        if (Gate::allows('permission', 'cashiering.credit_limit_edit')) {
+            $data['credit_limit'] = ($data['credit_limit'] ?? null) !== null && round((float) $data['credit_limit'], 2) > 0 ? round((float) $data['credit_limit'], 2) : null;
+        } else {
+            unset($data['credit_limit']);
+        }
 
         $saved = $this->folios->saveAccount($property->id, $data, $folio, $request->user()->id);
+        $newLimit = $saved->credit_limit !== null ? round((float) $saved->credit_limit, 2) : null;
+        if (array_key_exists('credit_limit', $data) && $oldLimit !== $newLimit && ($folio || $newLimit !== null)) {
+            Audit::record('folio', $saved->id, 'credit_limit_changed', ['credit_limit' => $oldLimit], ['credit_limit' => $newLimit], null, $property->id);
+        }
 
         return redirect()->route('billing.account', $saved)->with('status', __('pms.common.saved', ['name' => $saved->folio_number.' '.$saved->name]));
     }

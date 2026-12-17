@@ -84,6 +84,7 @@ class ReservationCardController extends Controller
                     'manual_reason_code_id' => $data['manual_reason_code_id'] ?? null,
                 ]), $request->user()->id);
                 $this->auditManual($reservation, [], $data);
+                $this->auditCreditLimit($reservation, null, $data);
                 if (! empty($data['room_id'])) {
                     $reservation = $service->assignRoom($reservation, Room::findOrFail($data['room_id']), $request->user()->id);
                 }
@@ -116,12 +117,14 @@ class ReservationCardController extends Controller
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $oldNights = $this->expectedAmounts($reservation);
+                $oldLimit = $reservation->credit_limit;
                 $service->update($reservation, array_merge($this->fields($data), [
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,
                     'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
                 ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
                 $this->auditManual($reservation, $oldNights, $data);
+                $this->auditCreditLimit($reservation, $oldLimit, $data);
                 $this->saveExtras($reservation->fresh(), $data);
                 $after = $reservation->fresh();
                 $this->guardrail($after, $data, $request);
@@ -146,6 +149,17 @@ class ReservationCardController extends Controller
     {
         return $reservation->nightRows()->where('status', 'expected')->orderBy('stay_date')->get()
             ->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
+    }
+
+    /** HATA-91: kredi limiti değişikliği denetim kaydına. */
+    private function auditCreditLimit(Reservation $reservation, mixed $old, array $data): void
+    {
+        $old = $old !== null ? round((float) $old, 2) : null;
+        $new = $reservation->fresh()->credit_limit;
+        $new = $new !== null ? round((float) $new, 2) : null;
+        if (array_key_exists('credit_limit', $data) && $old !== $new) {
+            Audit::record('reservation', $reservation->id, 'credit_limit_changed', ['credit_limit' => $old], ['credit_limit' => $new], null, $reservation->property_id);
+        }
     }
 
     /** HATA-95: kart elle fiyatı denetim kaydına (eski gece tutarları → yeni tutar ve neden). */
@@ -265,6 +279,13 @@ class ReservationCardController extends Controller
             'tax_exemption_id' => __('pms.tax_ex.field'), 'manual_amount' => __('pms.card.manual_amount'), 'manual_reason_code_id' => __('pms.card.manual_reason'),
         ]) + ['manual_amount' => null, 'manual_reason_code_id' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
             'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
+
+        // HATA-91: kredi limiti yalnız yetkiyle (yetkisizden gelen değer yok sayılır); 0 = limit yok
+        if (! Gate::allows('permission', 'cashiering.credit_limit_edit')) {
+            unset($data['credit_limit']);
+        } elseif (array_key_exists('credit_limit', $data)) {
+            $data['credit_limit'] = $data['credit_limit'] !== null && round((float) $data['credit_limit'], 2) > 0 ? round((float) $data['credit_limit'], 2) : null;
+        }
 
         // HATA-95: elle fiyat yalnız fiyat değiştirme yetkisiyle. Yetkisiz kullanıcıdan gelen değer gecelerin tutarını değiştirmiyorsa
         // sessizce yok sayılır, değiştiriyorsa reddedilir.

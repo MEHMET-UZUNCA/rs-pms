@@ -264,6 +264,13 @@ Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt 
 - Simphony'nin kendi limit kontrolü (yalnız rezervasyon limiti, ret nedeni `credit_limit`) değiştirilmedi. Varsayılan limit POS
   kayıtlarını reddetmez.
 
+### Limiti kim değiştirir (HATA-91)
+
+- Rezervasyon kartındaki ve finansal hesaptaki (PM / FA) kredi limiti yalnız `cashiering.credit_limit_edit` yetkisiyle değişir
+  (varsayılan SUP, IT1, FOM, ACC). Yetkisi olmayan kullanıcıya alan salt okunur görünür; sunucu gönderilen değeri yok sayar.
+- 0 girilirse limit boşaltılır (0 = limit yok; varsayılan limit uygulanır).
+- Her değişiklik denetim kaydına yazılır: `credit_limit_changed` (eski / yeni; rezervasyon ya da folyo).
+
 ### Kasada uyarı ve amir onayı
 
 - Elle kayıt (Kasa → folyo "Kayıt" ve Kasa → Toplu Kayıt) yazılmadan önce `assertWithinLimit` ile denetlenir:

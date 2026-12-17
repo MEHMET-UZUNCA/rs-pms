@@ -49,6 +49,8 @@ class ModuleDefaultsSeeder extends Seeder
         // B4: kat hizmetlerinde minibar girişi (folyoya yazar; santral kaydıyla çakışırsa onay)
         $this->permission('housekeeping.minibar', 'Minibar girişi', 'housekeeping', ['SUP', 'IT1', 'FOM', 'HKS', 'HKT', 'HKA']);
         $this->permission('attachments.sensitive', 'Kimlik / pasaport eklerini görme ve ekleme', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS']);
+        // HATA-91: rezervasyon kartı ve finansal hesapta kredi limitini değiştirme
+        $this->permission('cashiering.credit_limit_edit', 'Kredi limitini değiştirme (rezervasyon / finansal hesap)', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
     }
 
     /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */

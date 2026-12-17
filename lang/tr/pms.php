@@ -286,6 +286,7 @@ return [
             'attachments_manage' => 'Ek ekleme / silme',
             'attachments_sensitive' => 'Kimlik / pasaport eklerini görme ve ekleme',
             'housekeeping_minibar' => 'Minibar girişi',
+            'cashiering_credit_limit_edit' => 'Kredi limitini değiştirme (rezervasyon / finansal hesap)',
         ],
     ],
 

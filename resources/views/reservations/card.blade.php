@@ -142,7 +142,7 @@
                         @foreach (\App\Http\Controllers\Reservations\ReservationCardController::GUARANTEES as $g)<option value="{{ $g }}" @selected($v('guarantee_type', 'none') === $g)>{{ __('pms.card.guarantees.'.$g) }}</option>@endforeach
                     </select></div>
                 <div><label class="field-label" for="credit_limit">{{ __('pms.card.credit_limit') }}</label>
-                    <input id="credit_limit" name="credit_limit" value="{{ $v('credit_limit') }}" inputmode="decimal" class="input"></div>
+                    <input id="credit_limit" name="credit_limit" value="{{ $v('credit_limit') }}" inputmode="decimal" class="input" @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit')) data-credit-limit></div>
                 <div><label class="field-label" for="pos_discount_code">{{ __('pms.card.pos_discount') }}</label>
                     <select id="pos_discount_code" name="pos_discount_code" class="input"><option value="">{{ __('pms.common.none') }}</option>
                         @foreach ($discounts as $d)<option value="{{ $d->code }}" @selected($v('pos_discount_code') === $d->code)>{{ $d->code }} {{ $d->name }}</option>@endforeach
