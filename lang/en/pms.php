@@ -977,5 +977,9 @@ Müller, Anna
         'err_valid_until' => 'Valid until must be a date from today on (dd.mm.yyyy).', 'err_number_required' => 'Enter the voucher number for this payment code.',
         'err_not_found' => 'Voucher :number not found.', 'err_code' => 'This voucher belongs to another voucher type / payment code.',
         'err_status' => 'Voucher :number cannot be used: :status.', 'err_currency' => 'This voucher is in :currency; post the payment in :currency.',
-        'err_over' => 'The payment exceeds the voucher amount (:amount).'],
+        'err_over' => 'The payment exceeds the voucher amount (:amount).',
+        'complimentary' => 'Complimentary', 'collect' => 'Collect the price', 'sold_on' => 'Sold on passer-by account :folio',
+        'sale_code' => 'Sale code', 'sale_code_default' => 'default', 'sale_code_hint' => 'Non-revenue (liability) code the sold voucher is posted to; revenue arises when the voucher is used.',
+        'err_sell_free' => 'A complimentary voucher is not charged.', 'err_sold' => 'This voucher has already been sold.',
+        'err_sell_currency' => 'Only a voucher in :currency can be charged here.', 'err_sell_payment' => 'Choose a cash, card or transfer payment code.'],
 ];

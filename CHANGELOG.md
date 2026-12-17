@@ -37,6 +37,8 @@
     - Folyoda çek numarasıyla ödeme: tür, durum, süre, para birimi ve tutar denetlenir; çek tek kullanımlık.
     - Ödemenin (ya da aktarılmış kopyasının) ters kaydı çeki yeniden etkin yapar.
     - Yetkiler: `setup.voucher`, `cashiering.voucher` (docs/20). (M.U)
+    - Satış: "Bedeli tahsil et" ile passer-by folyosuna gelir olmayan yükümlülük kodu (türün satış kodu, yoksa 907 Voucher sold) ve ödeme;
+      folyo kapanır. Ücretsiz çekte tahsilat yok. Muhasebe onayı bekleyen varsayılan karar (docs/20). (M.U)
   - `reservations.amenity_deliver`: sonradan tanımlanacak F&B rolüne de verilmeli (docs/07). (M.U)
 
 - **Paket B — düzeltmeler (2):**

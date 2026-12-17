@@ -1129,12 +1129,14 @@ pms_ar_reminders:          id, ar_account_id FK, level TINYINT, sent_at, documen
 ### N4. Hediye çeki ve kuponlar
 ```
 pms_voucher_types:         id, property_id, code, name, barcode_prefix null, transaction_code_id FK (ödeme türü voucher),
-                           is_active, default_amount null, valid_days null                   ‹F: Voucher Types›
+                           is_active, default_amount null, valid_days null,
+                           sale_transaction_code_id FK null (satış yükümlülük kodu; boşsa 907) ‹F: Voucher Types›
 pms_vouchers:              id, property_id, voucher_type_id FK, number UQ, amount, currency_code,
                            issued_to_profile_id null, issued_to_name null, note null, issued_at, issued_by FK null,
                            valid_until null, status (active/used/cancelled; süresi geçen etkin çek "expired" görünür),
                            used_posting_id FK null, used_amount null, used_at null, used_by FK null,
-                           cancelled_at null, cancelled_by FK null, cancel_reason null,
+                           cancelled_at null, cancelled_by FK null, cancel_reason null, is_complimentary,
+                           sale_folio_id FK null, sale_posting_id FK null (satışın passer-by folyosu / kaydı),
                            rsone_gift_voucher_id null                                        ‹F: Voucher Management› (docs/20)
 ```
 

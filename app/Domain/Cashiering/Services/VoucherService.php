@@ -3,9 +3,11 @@
 namespace App\Domain\Cashiering\Services;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
+use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
+use App\Domain\Rates\Models\TransactionCode;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -18,10 +20,16 @@ use RuntimeException;
  *  - Folyoda türün ödeme koduyla ödeme alınırken çek numarası istenir: etkin, süresi geçmemiş, aynı tür ve para birimi, tutar çekten
  *    büyük değil. Çek tek kullanımlıktır ("kullanıldı"); ödeme kaydı çevrilince çek yeniden etkin olur.
  *  - Süresi geçen çek "süresi doldu" görünür (iş gününe göre), kullanılamaz. İptal nedenle, yalnız etkin çekte.
+ *  - Satış (muhasebe onayı bekleyen varsayılan): bedel passer-by folyosuna gelir olmayan yükümlülük koduyla (türün satış kodu, yoksa
+ *    907 Voucher sold: internal, KDV'siz) ve ödemeyle kaydedilir, folyo kapanır. Gelir çek kullanılınca asıl hizmet kodunda oluşur.
+ *    Ücretsiz (promosyon) çekte tahsilat yapılmaz.
  */
 class VoucherService
 {
-    public function __construct(private readonly NumberSequenceService $numbers) {}
+    /** Varsayılan satış (yükümlülük) kodu. */
+    public const SALE_CODE = '907';
+
+    public function __construct(private readonly NumberSequenceService $numbers, private readonly PostingService $postings) {}
 
     /** @param array{voucher_type_id: int, number?: ?string, amount: float, currency_code: string, issued_to_profile_id?: ?int, issued_to_name?: ?string, valid_until?: ?string, note?: ?string} $data */
     public function issue(int $propertyId, array $data, ?int $userId): int
@@ -45,12 +53,67 @@ class VoucherService
             $values = ['property_id' => $propertyId, 'voucher_type_id' => $type->id, 'number' => $number, 'amount' => round((float) $data['amount'], 2),
                 'currency_code' => $data['currency_code'], 'issued_to_profile_id' => $data['issued_to_profile_id'] ?? null,
                 'issued_to_name' => $data['issued_to_name'] ?? null, 'note' => $data['note'] ?? null, 'issued_at' => now(), 'valid_until' => $until,
-                'status' => 'active', 'issued_by' => $userId, 'created_at' => now(), 'updated_at' => now()];
+                'status' => 'active', 'is_complimentary' => ! empty($data['is_complimentary']), 'issued_by' => $userId, 'created_at' => now(), 'updated_at' => now()];
             $id = DB::table('pms_vouchers')->insertGetId($values);
             Audit::record('voucher', $id, 'created', null, $values, null, $propertyId);
 
             return $id;
         });
+    }
+
+    /**
+     * Çekin bedelini tahsil eder: passer-by folyosu açılır, satış kodu (yükümlülük) ve ödeme yazılır, folyo kapanır. Kasa vardiyası zorunlu.
+     * Ücretsiz çekte ve otelin ana para birimi dışındaki çekte yapılmaz.
+     */
+    public function sell(int $voucherId, TransactionCode $paymentCode, int $userId, int $shiftId): Folio
+    {
+        return DB::transaction(function () use ($voucherId, $paymentCode, $userId, $shiftId) {
+            $v = DB::table('pms_vouchers')->lockForUpdate()->find($voucherId);
+            $property = Property::query()->findOrFail($v->property_id);
+            if ($v->is_complimentary) {
+                throw new RuntimeException(__('pms.vch.err_sell_free'));
+            }
+            if ($v->sale_posting_id) {
+                throw new RuntimeException(__('pms.vch.err_sold'));
+            }
+            if ($v->currency_code !== $property->base_currency) {
+                throw new RuntimeException(__('pms.vch.err_sell_currency', ['currency' => $property->base_currency]));
+            }
+            if ($paymentCode->type !== 'payment' || in_array($paymentCode->payment_kind, ['voucher', 'city_ledger'], true)) {
+                throw new RuntimeException(__('pms.vch.err_sell_payment'));
+            }
+            $saleCodeId = DB::table('pms_voucher_types')->where('id', $v->voucher_type_id)->value('sale_transaction_code_id') ?: self::ensureSaleCode($property->id);
+            $bd = $property->current_business_date->toDateString();
+            $folio = Folio::create([
+                'property_id' => $property->id, 'folio_number' => $this->numbers->next($property->id, 'folio'), 'type' => 'passer_by', 'window' => 1, 'status' => 'open',
+                'name' => mb_substr(__('pms.vch.document').' '.$v->number.($v->issued_to_name ? ' — '.$v->issued_to_name : ''), 0, 100),
+                'valid_from' => $bd, 'valid_until' => $bd, 'actual_from' => $bd, 'opened_business_date' => $bd, 'opened_by' => $userId,
+            ]);
+            $sale = $this->postings->charge($folio, TransactionCode::query()->findOrFail($saleCodeId), (float) $v->amount, 1, 'Voucher '.$v->number,
+                ['posted_by' => $userId, 'no_routing' => true, 'reference' => $v->number]);
+            $this->postings->payment($folio, $paymentCode, (float) $v->amount, $paymentCode->name.' — Voucher '.$v->number,
+                ['posted_by' => $userId, 'cashier_shift_id' => $shiftId, 'reference' => $v->number]);
+            $folio->refresh()->update(['status' => 'closed', 'closed_business_date' => $bd, 'closed_by' => $userId, 'actual_until' => $bd]);
+            DB::table('pms_vouchers')->where('id', $v->id)->update(['sale_folio_id' => $folio->id, 'sale_posting_id' => $sale->id, 'updated_at' => now()]);
+            Audit::record('voucher', (int) $v->id, 'updated', null, ['sale_folio' => $folio->folio_number, 'payment_code' => $paymentCode->code], 'sold', (int) $v->property_id);
+
+            return $folio;
+        });
+    }
+
+    /** Satış (yükümlülük) kodu yoksa açılır: internal, gelir kovası yok, vergisiz, elle kayıt yok. */
+    public static function ensureSaleCode(int $propertyId): int
+    {
+        $id = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', self::SALE_CODE)->value('id');
+        if ($id) {
+            return (int) $id;
+        }
+        $group = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereIn('code', ['993', '990', '980'])->orderByDesc('code')->value('group_id')
+            ?? DB::table('pms_transaction_code_groups')->where('property_id', $propertyId)->orderByDesc('code')->value('id');
+
+        return (int) DB::table('pms_transaction_codes')->insertGetId(['property_id' => $propertyId, 'group_id' => $group, 'code' => self::SALE_CODE,
+            'name' => 'Voucher sold', 'type' => 'internal', 'revenue_bucket' => null, 'manual_post_allowed' => false,
+            'is_tax_inclusive' => true, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     /**

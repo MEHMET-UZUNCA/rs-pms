@@ -32,6 +32,10 @@
             <select id="transaction_code_id" name="transaction_code_id" class="input" required>
                 @foreach ($codes as $c)<option value="{{ $c->id }}" @selected((int) old('transaction_code_id', $row?->transaction_code_id) === (int) $c->id)>{{ $c->code }} {{ $c->name }}{{ $c->currency_code ? ' ('.$c->currency_code.')' : '' }}</option>@endforeach
             </select>
+            <label for="sale_transaction_code_id">{{ __('pms.vch.sale_code') }}</label>
+            <select id="sale_transaction_code_id" name="sale_transaction_code_id" class="input" title="{{ __('pms.vch.sale_code_hint') }}"><option value="">{{ \App\Domain\Cashiering\Services\VoucherService::SALE_CODE }} Voucher sold ({{ __('pms.vch.sale_code_default') }})</option>
+                @foreach ($saleCodes as $c)@if ($c->code !== \App\Domain\Cashiering\Services\VoucherService::SALE_CODE)<option value="{{ $c->id }}" @selected((int) old('sale_transaction_code_id', $row?->sale_transaction_code_id) === (int) $c->id)>{{ $c->code }} {{ $c->name }}</option>@endif @endforeach
+            </select>
             <label for="default_amount">{{ __('pms.vch.default_amount') }}</label><input id="default_amount" name="default_amount" value="{{ old('default_amount', $row?->default_amount !== null && $row ? number_format((float) $row->default_amount, 2, ',', '.') : '') }}" inputmode="decimal" class="input text-right w-32">
             <label for="valid_days">{{ __('pms.vch.valid_days') }}</label><input id="valid_days" name="valid_days" value="{{ old('valid_days', $row?->valid_days) }}" inputmode="numeric" class="input text-right w-32">
             <label for="is_active">{{ __('pms.common.active') }}</label><label class="flex items-center gap-2"><input type="checkbox" id="is_active" name="is_active" value="1" @checked(old('is_active', $row?->is_active ?? true))></label>

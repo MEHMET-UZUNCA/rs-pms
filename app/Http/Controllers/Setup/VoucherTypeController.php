@@ -26,7 +26,7 @@ class VoucherTypeController extends Controller
 
         return view('setup.voucher-types', [
             'rows' => $rows, 'current' => $current, 'new' => $request->query('id') === 'new' || ! $current,
-            'codes' => $this->paymentCodes($p, $current?->transaction_code_id),
+            'codes' => $this->paymentCodes($p, $current?->transaction_code_id), 'saleCodes' => $this->saleCodes($p),
             'counts' => DB::table('pms_vouchers')->whereIn('voucher_type_id', $rows->pluck('id'))->groupBy('voucher_type_id')
                 ->selectRaw('voucher_type_id, COUNT(*) AS n')->pluck('n', 'voucher_type_id'),
         ]);
@@ -44,6 +44,7 @@ class VoucherTypeController extends Controller
             'name' => ['required', 'string', 'max:100'], 'barcode_prefix' => ['nullable', 'string', 'max:20', 'regex:/^[A-Z0-9\-]+$/'],
             'transaction_code_id' => ['required', 'integer', Rule::in($this->paymentCodes($p, $old?->transaction_code_id)->pluck('id')->all())],
             'default_amount' => ['nullable', 'numeric', 'min:0.01', 'max:99999999'], 'valid_days' => ['nullable', 'integer', 'between:1,3650'],
+            'sale_transaction_code_id' => ['nullable', 'integer', Rule::in($this->saleCodes($p)->pluck('id')->all())],
         ], ['transaction_code_id.in' => __('pms.vch.err_payment_code')], ['code' => __('pms.common.code'), 'name' => __('pms.common.name'),
             'transaction_code_id' => __('pms.vch.payment_code'), 'barcode_prefix' => __('pms.vch.prefix')]);
         $data['is_active'] = $request->boolean('is_active');
@@ -77,6 +78,13 @@ class VoucherTypeController extends Controller
         return DB::table('pms_transaction_codes')->where('property_id', $p)->where('type', 'payment')->where('payment_kind', 'voucher')
             ->where(fn ($q) => $q->where(fn ($w) => $w->where('is_active', true)->whereNull('deleted_at'))->when($keep, fn ($w) => $w->orWhere('id', $keep)))
             ->orderBy('code')->get(['id', 'code', 'name', 'currency_code']);
+    }
+
+    /** Satış (yükümlülük) kodu adayları: gelir olmayan, ödeme olmayan etkin kodlar (internal). */
+    private function saleCodes(int $p)
+    {
+        return DB::table('pms_transaction_codes')->where('property_id', $p)->where('type', 'internal')->where('is_active', true)->whereNull('deleted_at')
+            ->orderBy('code')->get(['id', 'code', 'name']);
     }
 
     private function p(): int

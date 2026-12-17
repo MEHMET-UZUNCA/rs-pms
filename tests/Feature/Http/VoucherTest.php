@@ -81,6 +81,35 @@ class VoucherTest extends DomainTestCase
         $this->assertSame(['active', null], [DB::table('pms_vouchers')->value('status'), DB::table('pms_vouchers')->value('used_posting_id')]);
     }
 
+    /** Satış: passer-by folyosuna yükümlülük kodu (907, gelir değil, KDV'siz) + ödeme; ücretsiz çekte tahsilat yok. */
+    public function test_sale_collects_on_passer_by_with_liability_code(): void
+    {
+        $type = $this->type();
+        $cash = (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '900')->value('id');
+        $this->actingAs($this->admin)->get('/vouchers')->assertOk()->assertSee('name="collect"', false);
+        $this->actingAs($this->admin)->post('/vouchers', ['voucher_type_id' => $type, 'amount' => '750', 'currency_code' => 'TRY', 'collect' => '1', 'payment_code_id' => $cash])
+            ->assertSessionHas('status');
+        $v = DB::table('pms_vouchers')->sole();
+        $folio = DB::table('pms_folios')->find($v->sale_folio_id);
+        $this->assertSame(['passer_by', 'closed', 0.0], [$folio->type, $folio->status, (float) $folio->balance]);
+        $sale = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('p.id', $v->sale_posting_id)
+            ->first(['t.code', 't.type', 't.revenue_bucket', 'p.amount', 'p.tax_amount']);
+        $this->assertSame(['907', 'internal', null, 750.0, 0.0], [$sale->code, $sale->type, $sale->revenue_bucket, (float) $sale->amount, (float) $sale->tax_amount]);
+        $this->assertSame(-750.0, (float) DB::table('pms_postings')->where('folio_id', $folio->id)->where('transaction_code_id', $cash)->value('amount'));
+        $this->assertNotNull(DB::table('pms_postings')->where('folio_id', $folio->id)->where('transaction_code_id', $cash)->value('cashier_shift_id'));
+
+        // Ücretsiz çekte tahsilat yapılmaz
+        $this->actingAs($this->admin)->post('/vouchers', ['voucher_type_id' => $type, 'amount' => '100', 'currency_code' => 'TRY', 'is_complimentary' => '1', 'collect' => '1',
+            'payment_code_id' => $cash])->assertSessionHasErrors('collect');
+        $this->actingAs($this->admin)->post('/vouchers', ['voucher_type_id' => $type, 'amount' => '100', 'currency_code' => 'TRY', 'is_complimentary' => '1'])->assertSessionHas('status');
+        $free = DB::table('pms_vouchers')->where('is_complimentary', true)->sole();
+        $this->assertNull($free->sale_folio_id);
+        // Döviz çekte tahsilat yok, çek de kesilmez
+        $this->actingAs($this->admin)->post('/vouchers', ['voucher_type_id' => $type, 'number' => 'EUR-9', 'amount' => '50', 'currency_code' => 'EUR', 'collect' => '1', 'payment_code_id' => $cash])
+            ->assertSessionHas('error');
+        $this->assertFalse(DB::table('pms_vouchers')->where('number', 'EUR-9')->exists());
+    }
+
     public function test_expired_cancelled_currency_and_permissions(): void
     {
         $type = $this->type();

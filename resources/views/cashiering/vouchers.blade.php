@@ -30,6 +30,11 @@
             <div><label class="field-label" for="issued_to_name">{{ __('pms.vch.issued_to') }}</label><input id="issued_to_name" name="issued_to_name" value="{{ old('issued_to_name') }}" maxlength="150" class="input w-48"></div>
             <div><label class="field-label" for="valid_until">{{ __('pms.vch.valid_until') }}</label><input id="valid_until" name="valid_until" value="{{ old('valid_until') }}" class="input w-28" autocomplete="off" placeholder="{{ __('pms.vch.valid_auto') }}" data-date></div>
             <div class="flex-1 min-w-40"><label class="field-label" for="note">{{ __('pms.vch.note') }}</label><input id="note" name="note" value="{{ old('note') }}" maxlength="500" class="input"></div>
+            <label class="flex items-center gap-1 text-[13px] h-8"><input type="checkbox" name="is_complimentary" value="1" @checked(old('is_complimentary'))
+                onchange="if (this.checked) { this.form.collect.checked = false; } this.form.collect.disabled = this.checked;"> {{ __('pms.vch.complimentary') }}</label>
+            <label class="flex items-center gap-1 text-[13px] h-8"><input type="checkbox" name="collect" value="1" @checked(old('collect', true)) @disabled(old('is_complimentary'))> {{ __('pms.vch.collect') }}</label>
+            <div><label class="field-label" for="payment_code_id">{{ __('pms.billing.payment_code') }}</label>
+                <select id="payment_code_id" name="payment_code_id" class="input w-44">@foreach ($paymentCodes as $c)<option value="{{ $c->id }}" @selected((int) old('payment_code_id') === (int) $c->id)>{{ $c->code }} {{ $c->name }}</option>@endforeach</select></div>
             <button class="btn btn-primary">{{ __('pms.vch.issue_button') }}</button>
         </form>
     @endif
@@ -41,8 +46,8 @@
             @forelse ($rows as $r)
                 <tr data-voucher="{{ $r->number }}" data-voucher-status="{{ $r->shown_status }}" @class(['is-inactive' => in_array($r->shown_status, ['cancelled', 'expired'], true)])>
                     <td class="font-semibold"><a class="text-brand-600 hover:underline" href="{{ route('vouchers.print', $r->id) }}" target="_blank">{{ $r->number }}</a></td>
-                    <td>{{ $r->type_code }}</td><td>{{ $r->issued_to_name }}</td><td>{{ $d($r->issued_at) }}</td><td>{{ $d($r->valid_until) }}</td>
-                    <td class="text-right tabular-nums">{{ $m($r->amount) }} {{ $r->currency_code }}</td>
+                    <td>{{ $r->type_code }}@if ($r->is_complimentary) <span class="text-[11px] text-muted">({{ __('pms.vch.complimentary') }})</span>@endif</td><td>{{ $r->issued_to_name }}</td><td>{{ $d($r->issued_at) }}</td><td>{{ $d($r->valid_until) }}</td>
+                    <td class="text-right tabular-nums" @if ($r->sale_folio_number) title="{{ __('pms.vch.sold_on', ['folio' => $r->sale_folio_number]) }}" @endif>{{ $m($r->amount) }} {{ $r->currency_code }}</td>
                     <td @class(['text-danger' => $r->shown_status === 'expired'])>{{ __('pms.vch.statuses.'.$r->shown_status) }}</td>
                     <td class="text-[12.5px]">@if ($r->status === 'used'){{ $m($r->used_amount) }} · {{ $d($r->used_at) }}@if ($r->folio_number) · {{ __('pms.ar.folio_short') }} {{ $r->folio_number }}@endif
                         @elseif ($r->status === 'cancelled'){{ $r->cancel_reason }}@endif</td>

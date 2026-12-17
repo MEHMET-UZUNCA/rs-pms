@@ -158,8 +158,15 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
   - Numara boşsa önek + sıra numarası verilir (ör. GV000001). Elle numara büyük harfe çevrilir ve otelde tekildir.
   - Son geçerlilik boşsa iş günü + türün geçerlilik günü olur. Geçmiş tarih kabul edilmez.
 - Çek kesilince yazdırma bağlantısı çıkar (çek belgesi: tutar, alıcı, son geçerlilik).
-- Çek kesmek ödeme almaz. Satılan çekin bedeli gerekiyorsa passer-by folyosuna ayrıca kaydedilir; hangi kodla kaydedileceği açık soru
-  (muhasebe).
+- **Satış (bedeli tahsil et)** — *muhasebe onayı bekliyor; o zamana kadar geçerli varsayılan karar:*
+  - Çek kesilirken "Bedeli tahsil et" işaretliyse bir passer-by folyosu açılır. Çek tutarı **gelir olmayan yükümlülük koduna** yazılır,
+    seçilen ödeme koduyla (nakit / kart / havale) tahsil edilir, folyo sıfır bakiyeyle kapanır. Ödeme kasa vardiyasına girer.
+  - Yükümlülük kodu türün **Satış kodu** alanıdır (Ayarlar → Hediye Çeki Türleri). Boşsa **907 Voucher sold** kullanılır; yoksa açılır.
+    Bu kodun tipi internal'dır: gelir kovası yok, KDV yok, paid-out değil.
+  - Gelir, çek konaklamada kullanılınca asıl hizmet koduyla (oda, F&B …) oluşur; çekle alınan ödeme yükümlülüğü kapatır.
+  - **Ücretsiz (promosyon) çek** işaretlenince tahsilat yapılmaz; ikisi birlikte seçilemez.
+  - Yalnız otelin ana para birimindeki çekin bedeli tahsil edilir. Tahsilat başarısız olursa çek de kesilmez.
+  - Satılmış çekin iptali parayı kendiliğinden iade etmez; iade kasada ayrıca yapılır.
 - Liste numara ya da alıcı adıyla aranır, duruma göre süzülür: etkin, kullanıldı, süresi doldu, iptal.
 - **İptal:** yalnız etkin çekte ve nedenle yapılır, denetim kaydına yazılır.
 

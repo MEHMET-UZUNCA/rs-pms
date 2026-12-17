@@ -977,5 +977,9 @@ Kaya, Ayşe
         'err_valid_until' => 'Son geçerlilik bugün ya da sonrası bir tarih olmalı (gg.aa.yyyy).', 'err_number_required' => 'Bu ödeme kodu için çek numarasını girin.',
         'err_not_found' => ':number numaralı çek bulunamadı.', 'err_code' => 'Bu çek başka bir çek türüne / ödeme koduna ait.',
         'err_status' => ':number numaralı çek kullanılamaz: :status.', 'err_currency' => 'Bu çek :currency cinsinden; ödemeyi :currency olarak girin.',
-        'err_over' => 'Ödeme çek tutarını (:amount) aşıyor.'],
+        'err_over' => 'Ödeme çek tutarını (:amount) aşıyor.',
+        'complimentary' => 'Ücretsiz', 'collect' => 'Bedeli tahsil et', 'sold_on' => ':folio numaralı passer-by hesabında satıldı',
+        'sale_code' => 'Satış kodu', 'sale_code_default' => 'varsayılan', 'sale_code_hint' => 'Satılan çekin yazıldığı gelir olmayan (yükümlülük) kod; gelir çek kullanılınca oluşur.',
+        'err_sell_free' => 'Ücretsiz çekin bedeli tahsil edilmez.', 'err_sold' => 'Bu çek zaten satılmış.',
+        'err_sell_currency' => 'Burada yalnız :currency cinsinden çekin bedeli tahsil edilir.', 'err_sell_payment' => 'Nakit, kart ya da havale ödeme kodu seçin.'],
 ];
