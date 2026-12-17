@@ -135,6 +135,9 @@ return [
             'fa' => 'FA In House', 'fa-opening' => 'FA Arrivals', 'fa-closing' => 'FA Departures', 'fa-closed' => 'FA Checked Out', 'fa-future' => 'FA Future'],
         'statuses' => ['inquiry' => 'Inquiry', 'confirmed' => 'Expected', 'tentative' => 'Tentative', 'waitlist' => 'Waitlist', 'in_house' => 'In House',
             'checked_out' => 'Checked Out', 'cancelled' => 'Cancelled', 'no_show' => 'No Show'],
+        'dirty_confirm' => 'Room :room is dirty. Check in anyway?',
+        'dirty_no_permission' => 'Room :room is dirty; a supervisor with the dirty room check-in permission must approve.',
+        'dirty_check_in_anyway' => 'Check in to dirty room',
     ],
 
     // Housekeeping / room status — Suite8 terms
@@ -287,6 +290,7 @@ return [
             'attachments_sensitive' => 'View and add ID / passport attachments',
             'housekeeping_minibar' => 'Minibar entry',
             'cashiering_credit_limit_edit' => 'Change credit limit (reservation / financial account)',
+            'reservations_dirty_check_in' => 'Approve check-in to a dirty room',
         ],
     ],
 
@@ -478,6 +482,7 @@ Müller, Anna
         'released' => 'Released', 'release_days' => 'Release (days)', 'release_hint' => 'Unpicked rooms of a night are released to general availability this many days before the night (0 = only at the cutoff date).', 'grid' => 'Rooms night by night', 'grid_hint' => 'Allotment per night; small figures: picked up · released.', 'grid_saved' => 'Allotment saved (:count nights changed).', 'checked_out' => ':count guests checked out.', 'picked' => ':count reservations created.', 'assigned' => ':count rooms assigned.', 'check_in_anyway' => 'Check in anyway', 'no_room_for' => 'No free room for: :list', 'checked_in' => ':count reservations checked in.',
         'routed' => 'Room and board charges of :count reservations go to master account :folio.', 'unrouted' => 'Routing removed from :count reservations.',
         'select_members' => 'Select at least one reservation.',
+        'dirty_skipped' => 'Members with dirty rooms were not checked in (no permission): :list',
     ],
     'avail' => ['rebuild' => 'Recalculate', 'rebuild_hint' => 'Recalculate availability for the shown dates from reservations, blocks and out-of-order rooms.', 'rebuilt' => 'Availability recalculated.', 
         'title' => 'Availability', 'subtitle' => 'Sellable rooms by room type and day',

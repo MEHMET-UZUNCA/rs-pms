@@ -51,6 +51,8 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('attachments.sensitive', 'Kimlik / pasaport eklerini görme ve ekleme', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS']);
         // HATA-91: rezervasyon kartı ve finansal hesapta kredi limitini değiştirme
         $this->permission('cashiering.credit_limit_edit', 'Kredi limitini değiştirme (rezervasyon / finansal hesap)', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
+        // HATA-94: kirli (dirty / pickup) odaya girişi onaylama ("uyar" kipinde; yetkisiz kullanıcı giremez)
+        $this->permission('reservations.dirty_check_in', 'Kirli odaya girişi onaylama', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS']);
     }
 
     /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */

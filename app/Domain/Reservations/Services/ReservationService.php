@@ -14,6 +14,7 @@ use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\RateCalculator;
+use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
@@ -407,19 +408,36 @@ class ReservationService
         });
     }
 
-    public function checkIn(Reservation $reservation, ?int $userId = null): Reservation
+    /**
+     * @param  bool  $dirtyApproved  HATA-94: "uyar" kipinde kirli odaya giriş onaylandı (çağıran reservations.dirty_check_in yetkisini denetler)
+     */
+    public function checkIn(Reservation $reservation, ?int $userId = null, bool $dirtyApproved = false): Reservation
     {
         try {
-            return $this->checkInLocked($reservation, $userId);
+            return $this->checkInLocked($reservation, $userId, $dirtyApproved);
         } catch (UniqueConstraintViolationException) {
             // HATA-67: aynı rezervasyona / odaya eşzamanlı ikinci giriş isteği 500 yerine anlaşılır ileti alır
             throw new ReservationException(__('pms.err.checkin_concurrent'));
         }
     }
 
-    private function checkInLocked(Reservation $reservation, ?int $userId): Reservation
+    /**
+     * HATA-94: rezervasyonun odası "uyar" kipinde kirli mi (dirty / pickup)? Kirliyse oda numarası. "Engelle" kipinde girişi zaten
+     * checkIn reddeder; "izin ver" kipinde ve eşitlemede (eski PMS) null.
+     */
+    public function dirtyRoomToConfirm(Reservation $reservation): ?string
     {
-        return DB::transaction(function () use ($reservation, $userId) {
+        if (SyncContext::syncing() || ! $reservation->room_id || ReservationOptions::get($reservation->property_id)['dirty_room_check_in'] !== 'warn') {
+            return null;
+        }
+        $room = Room::query()->whereKey($reservation->room_id)->first(['number', 'hk_status']);
+
+        return $room && in_array($room->hk_status, ['dirty', 'pickup'], true) ? (string) $room->number : null;
+    }
+
+    private function checkInLocked(Reservation $reservation, ?int $userId, bool $dirtyApproved = false): Reservation
+    {
+        return DB::transaction(function () use ($reservation, $userId, $dirtyApproved) {
             // Satır kilitlenir ve durum kilit altında yeniden okunur: ikinci eşzamanlı giriş "zaten içeride" iletisini alır
             $reservation->setRawAttributes(Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
             $property = Property::query()->findOrFail($reservation->property_id);
@@ -440,8 +458,18 @@ class ReservationService
             if ($room->fo_status === 'occupied' && (int) $room->current_reservation_id !== (int) $reservation->id && ! $partnerInRoom) {
                 throw new ReservationException(__('pms.err.room_occupied', ['room' => $room->number]));
             }
-            if (! $sync && in_array($room->hk_status, ['dirty', 'pickup'], true) && ReservationOptions::get($reservation->property_id)['dirty_room_check_in'] === 'block') {
+            $dirtyMode = ReservationOptions::get($reservation->property_id)['dirty_room_check_in'];
+            $dirty = ! $sync && in_array($room->hk_status, ['dirty', 'pickup'], true);
+            if ($dirty && $dirtyMode === 'block') {
                 throw new ReservationException(__('pms.res.dirty_blocked', ['room' => $room->number]));
+            }
+            // HATA-94: "uyar" kipinde kirli odaya giriş önce sorulur; yalnız reservations.dirty_check_in yetkisiyle onaylanır
+            if ($dirty && $dirtyMode === 'warn') {
+                if (! $dirtyApproved) {
+                    throw new DirtyRoomException((string) $room->number, __('pms.res.dirty_confirm', ['room' => $room->number]));
+                }
+                Audit::record('reservation', $reservation->id, 'dirty_room_check_in', null, ['room' => $room->number, 'hk_status' => $room->hk_status],
+                    null, $reservation->property_id);
             }
 
             $reservation->update(['status' => 'in_house', 'checked_in_at' => now(), 'checked_in_by' => $userId, 'queued_at' => null,

@@ -36,9 +36,28 @@ class RoomMoveAndDirtyCheckInTest extends DomainTestCase
         $this->actingAs($this->user)->post("/reservations/{$ozturk->id}/check-in")->assertSessionHas('error');
         $this->assertSame('confirmed', $ozturk->fresh()->status);
 
+        // HATA-94: "uyar" kipinde giriş önce sorulur; onay yalnız reservations.dirty_check_in yetkisiyle
         ReservationOptions::save($this->property, ['dirty_room_check_in' => 'warn'], null);
-        $this->actingAs($this->user)->post("/reservations/{$ozturk->id}/check-in")->assertSessionHas('status')->assertSessionHas('error');
+        $this->actingAs($this->user)->post("/reservations/{$ozturk->id}/check-in")->assertSessionMissing('status')
+            ->assertSessionHas('alerts', fn ($a) => str_contains($a[0], '1108'))->assertSessionHas('alerts_fields', ['dirty_ok' => '1'])
+            ->assertSessionHas('alerts_confirm', route('reservations.check-in', $ozturk))->assertSessionHas('alerts_button', 'Check in to dirty room');
+        $this->assertSame('confirmed', $ozturk->fresh()->status);
+
+        // Yetkisiz: onay işareti gönderse de giremez
+        $perm = DB::table('pms_permissions')->where('code', 'reservations.dirty_check_in')->value('id');
+        $admin = DB::table('pms_roles')->where('code', 'admin')->value('id');
+        DB::table('pms_role_permissions')->where('role_id', $admin)->where('permission_id', $perm)->delete();
+        $this->actingAs($this->user)->post("/reservations/{$ozturk->id}/check-in", ['dirty_ok' => 1])
+            ->assertSessionHas('error', fn ($e) => str_contains($e, '1108') && str_contains($e, 'supervisor'))->assertSessionMissing('alerts');
+        $this->assertSame('confirmed', $ozturk->fresh()->status);
+
+        DB::table('pms_role_permissions')->insert(['role_id' => $admin, 'permission_id' => $perm]);
+        $this->actingAs($this->user)->post("/reservations/{$ozturk->id}/check-in", ['dirty_ok' => 1, 'alerts_seen' => 1])->assertSessionHas('status');
         $this->assertSame('in_house', $ozturk->fresh()->status);
+        $this->assertSame(1, DB::table('pms_audit_logs')->where('action', 'dirty_room_check_in')->where('auditable_id', $ozturk->id)->count());
+        $this->assertSame(['SUP', 'IT1', 'FOM', 'FOS'], DB::table('pms_role_permissions as rp')->join('pms_roles as r', 'r.id', '=', 'rp.role_id')
+            ->where('rp.permission_id', $perm)->whereIn('r.code', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'REA', 'HKS'])->pluck('r.code')
+            ->sortBy(fn ($c) => array_search($c, ['SUP', 'IT1', 'FOM', 'FOS']))->values()->all());
 
         $this->actingAs($this->user)->get('/settings/reservation-options')->assertSee('Check in to a dirty room')->assertSee('Do not allow');
     }

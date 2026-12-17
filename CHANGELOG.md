@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **HATA-94 kirli odaya giriş onayı (Geliştirici 1):** "uyar" kipinde kirli (dirty / pickup) odaya giriş artık giriş yapıldıktan sonra
+  uyarılmaz, önce sorulur. Onay yalnız yeni `reservations.dirty_check_in` yetkisiyle (SUP, IT1, FOM, FOS) olur, yetkisize engellenir.
+  Onaylı giriş `dirty_room_check_in` denetimine yazılır. Grup toplu girişi aynı kural: kirli odalı üyeler listelenir ve onayla girilir;
+  yetkisizde atlanır ve raporlanır. Eski PMS eşitlemesi etkilenmez (docs/07, docs/12). (M.U)
 - **HATA-93 düzeltme: gece kapanışında borç gece fiyatını geçmez (Geliştirici 1):** pay altı gecede oda 0 yazılır ve pansiyon kalemleri
   gece fiyatına oranla küçültülür (kuruş farkı son kaleme); toplam = gece fiyatı. `room_charge_clamped` oranı da yazar (docs/22). (M.U)
 - **HATA-93 fiyat pansiyon payının altına inemez (Geliştirici 1):** gece fiyatı sekmesi ve kart elle fiyatı fiyata dahil pansiyon

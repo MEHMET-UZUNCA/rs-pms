@@ -57,6 +57,7 @@ class MultiboardScenarioTest extends DomainTestCase
     private function freeRoom(): Room
     {
         return Room::query()->where('property_id', $this->property)->where('room_type_id', $this->id('pms_room_types', 'YMF'))->where('fo_status', 'vacant')
+            ->whereNotIn('hk_status', ['dirty', 'pickup'])   // HATA-94: kirli odaya giriş onay ister
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pms_reservations as r')->whereColumn('r.room_id', 'pms_rooms.id')->whereIn('r.status', ['confirmed', 'in_house']))
             ->orderBy('number')->firstOrFail();
     }

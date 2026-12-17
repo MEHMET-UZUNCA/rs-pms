@@ -136,6 +136,9 @@ return [
             'fa-closed' => 'Kapanmış FA', 'fa-future' => 'İleri tarihli FA'],
         'statuses' => ['inquiry' => 'Talep', 'confirmed' => 'Kesin', 'tentative' => 'Opsiyon', 'waitlist' => 'Bekleme listesi', 'in_house' => 'İçeride',
             'checked_out' => 'Çıkış yaptı', 'cancelled' => 'İptal', 'no_show' => 'No-show'],
+        'dirty_confirm' => ':room numaralı oda kirli. Giriş yine de yapılsın mı?',
+        'dirty_no_permission' => ':room numaralı oda kirli; kirli odaya giriş için yetkili bir amir onaylamalı (Kirli odaya giriş yetkisi).',
+        'dirty_check_in_anyway' => 'Kirli odaya giriş yap',
     ],
 
     'hk' => [
@@ -287,6 +290,7 @@ return [
             'attachments_sensitive' => 'Kimlik / pasaport eklerini görme ve ekleme',
             'housekeeping_minibar' => 'Minibar girişi',
             'cashiering_credit_limit_edit' => 'Kredi limitini değiştirme (rezervasyon / finansal hesap)',
+            'reservations_dirty_check_in' => 'Kirli odaya girişi onaylama',
         ],
     ],
 
@@ -478,6 +482,7 @@ Kaya, Ayşe
         'released' => 'Bırakılan', 'release_days' => 'Bırakma (gün)', 'release_hint' => 'Bir gecenin alınmamış odaları, geceden bu kadar gün önce genel müsaitliğe bırakılır (0 = yalnız opsiyon tarihinde).', 'grid' => 'Gece gece oda', 'grid_hint' => 'Gece başına kota; küçük rakamlar: alınan · bırakılan.', 'grid_saved' => 'Kota kaydedildi (:count gece değişti).', 'checked_out' => ':count misafirin çıkışı yapıldı.', 'picked' => ':count rezervasyon açıldı.', 'assigned' => ':count odaya atama yapıldı.', 'check_in_anyway' => 'Yine de giriş yap', 'no_room_for' => 'Boş oda bulunamadı: :list', 'checked_in' => ':count rezervasyona giriş yapıldı.',
         'routed' => ':count rezervasyonun oda ve pansiyon ücreti :folio ana hesabına yazılacak.', 'unrouted' => ':count rezervasyonun yönlendirmesi kaldırıldı.',
         'select_members' => 'En az bir rezervasyon seçin.',
+        'dirty_skipped' => 'Kirli odalı üyeler girilmedi (yetki yok): :list',
     ],
     'avail' => ['rebuild' => 'Yeniden hesapla', 'rebuild_hint' => 'Gösterilen tarihlerin müsaitliğini rezervasyon, blok ve arızalı odalardan yeniden hesaplar.', 'rebuilt' => 'Müsaitlik yeniden hesaplandı.', 
         'title' => 'Müsaitlik', 'subtitle' => 'Oda tipine ve güne göre satılabilir oda',

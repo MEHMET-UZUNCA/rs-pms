@@ -348,31 +348,44 @@ class BlockService
     /**
      * Toplu giriş: bugün gelen, odası atanmış seçili rezervasyonlar. Giriş uyarısı / girişte gösterilecek notu olan üye onaylanmadan
      * ($confirmed) girilmez, "held" listesinde iletileriyle döner (HATA-57: tekli girişte bu iletiler ekranda gösterilir).
+     * HATA-94: kirli odalı üyeler ($canDirty = reservations.dirty_check_in) "held" listesinde onaya düşer, yetkisizde "dirty_skipped".
      *
      * @param  list<int>  $ids
-     * @return array{checked_in: int, errors: list<string>, held: array<int, string>}
+     * @return array{checked_in: int, errors: list<string>, held: array<int, string>, dirty_skipped: list<string>}
      */
-    public function checkInMany(Block $block, array $ids, ?int $userId, bool $confirmed = false): array
+    public function checkInMany(Block $block, array $ids, ?int $userId, bool $confirmed = false, bool $canDirty = false): array
     {
         $options = app(ReservationOptionsService::class);
         $count = 0;
         $errors = [];
         $held = [];
+        $dirtySkipped = [];
         foreach ($this->members($block, $ids)->whereIn('status', ['confirmed', 'tentative']) as $reservation) {
-            if (! $confirmed && ($messages = $options->messagesFor($reservation, 'check_in'))) {
+            // HATA-94: "uyar" kipinde kirli odalı üye — yetkili kullanıcıya listelenir ve onayla girilir; yetkisizde atlanır ve raporlanır
+            $dirtyRoom = $this->reservations->dirtyRoomToConfirm($reservation);
+            if ($dirtyRoom !== null && ! $canDirty) {
+                $dirtySkipped[] = $this->memberLabel($reservation);
+
+                continue;
+            }
+            $messages = $confirmed ? [] : $options->messagesFor($reservation, 'check_in');
+            if (! $confirmed && $dirtyRoom !== null) {
+                $messages[] = __('pms.res.dirty_confirm', ['room' => $dirtyRoom]);
+            }
+            if ($messages) {
                 $held[$reservation->id] = $this->memberLabel($reservation).': '.implode(' · ', $messages);
 
                 continue;
             }
             try {
-                $this->reservations->checkIn($reservation, $userId);
+                $this->reservations->checkIn($reservation, $userId, $confirmed && $canDirty);
                 $count++;
             } catch (ReservationException $e) {
                 $errors[] = $reservation->confirmation_number.': '.$e->getMessage();
             }
         }
 
-        return ['checked_in' => $count, 'errors' => $errors, 'held' => $held];
+        return ['checked_in' => $count, 'errors' => $errors, 'held' => $held, 'dirty_skipped' => $dirtySkipped];
     }
 
     private function memberLabel(Reservation $reservation): string
