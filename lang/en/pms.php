@@ -243,6 +243,7 @@ return [
         'updated' => ':count rooms updated.', 'outage_saved' => ':count rooms out of order / service.', 'released' => 'Room released.',
         'filters' => ['vd' => 'Vacant Dirty', 'vc' => 'Vacant Clean', 'od' => 'Occupied Dirty', 'oc' => 'Occupied Clean', 'ins' => 'Inspected',
             'arr' => 'Arrivals', 'dep' => 'Departures', 'ooo' => 'OOO / OOS'],
+        'note_required' => 'This reason requires a note.',   // B7
     ],
 
     'validation' => [
@@ -910,7 +911,9 @@ Müller, Anna
         'tables' => ['membership_types' => 'Membership card types', 'marketing_codes' => 'Marketing codes', 'note_categories' => 'Note Categories', 'special_requests' => 'Specials', 'amenities' => 'Amenities', 'transport_types' => 'Transport Types', 'turnaway_reasons' => 'Turnaway reasons', 'block_statuses' => 'Block Status', 'child_age_bands' => 'Child Age Categories', 'trace_types' => 'Trace Types', 'lost_found_groups' => 'Lost & Found Groups', 'lost_found_categories' => 'Lost & Found Action Categories', 'pbx_rights' => 'Interface Rights', 'profile_types' => 'Profile Types', 'petty_cash_codes' => 'Petty Cash', 'pos_discounts' => 'Oracle Discounts', 'ar_account_types' => 'A/R Account Types', 'arrangement_codes' => 'Arrangement Codes', 'article_groups' => 'Article Groups', 'market_groups' => 'Market Groups', 'market_segments' => 'Market Segments', 'source_codes' => 'Source Codes', 'channel_codes' => 'Channels',
             'reservation_types' => 'Reservation Types', 'vip_levels' => 'VIP Levels', 'reason_codes' => 'Reason Codes', 'room_features' => 'Room Features',
             'room_classes' => 'Room Classes', 'buildings' => 'Buildings', 'floors' => 'Floors', 'hk_sections' => 'HK Sections', 'hk_status_codes' => 'HK Status Codes',
-            'folio_groups' => 'Financial Account Groups', 'billing_instructions' => 'Billing Instructions', 'cancellation_policies' => 'Cancellation Policies'],
+            'folio_groups' => 'Financial Account Groups', 'billing_instructions' => 'Billing Instructions', 'cancellation_policies' => 'Cancellation Policies',
+            'room_status_reasons' => 'Room Status Reasons',   // B7
+        ],
         'fields' => ['role' => 'Role', 'group' => 'Group', 'transaction_code_id' => 'Transaction code', 'price' => 'Price', 'area' => 'Area', 'reservation_status' => 'Reservation status', 'can_start' => 'Can start', 'open_for_pickup' => 'Open for pickup', 'band' => 'Band', 'age_from' => 'Age from', 'age_to' => 'Age to', 'free_of_charge' => 'Free of charge', 'department' => 'Department', 'keep_days' => 'Days to keep', 'for_lost' => 'Lost', 'for_found' => 'Found', 'for_both' => 'Lost & Found', 'ifc_value' => 'IFC value', 'payment_terms_days' => 'Payment days', 'department_codes' => 'Department codes', 'code' => 'Code', 'name' => 'Name', 'sort' => 'Order', 'is_active' => 'Active', 'market_group_id' => 'Market group', 'type' => 'Type',
             'deducts_inventory' => 'Deducts', 'is_guaranteed' => 'Guaranteed', 'requires_deposit' => 'Deposit', 'release_hour' => 'Release h', 'color' => 'Colour',
             'category' => 'Category', 'requires_note' => 'Note req.', 'building_id' => 'Building', 'kind' => 'Kind', 'maps_to' => 'Room status', 'text' => 'Text', 'description' => 'Description'],
@@ -935,7 +938,9 @@ Müller, Anna
             'room_features' => 'Features on rooms and reservation preferences (sea view, non-smoking …).',
             'room_classes' => 'Hotel segment of room types (Fidelio YCAD).', 'buildings' => 'Blocks / buildings of the hotel.', 'floors' => 'Floors per building.',
             'hk_sections' => 'Housekeeping sections for room lists.', 'hk_status_codes' => 'Codes on the housekeeping screen; "Room status" is the status the code sets (empty = flag only). Codes cannot be deleted.',
-            'folio_groups' => 'Groups of financial accounts (e.g. PM Accounts).', 'billing_instructions' => 'Standard billing instructions; department codes are comma separated (* = all), e.g. HB = 130, 110, 100.', 'cancellation_policies' => 'Cancellation policy texts for rate codes and confirmations.'],
+            'folio_groups' => 'Groups of financial accounts (e.g. PM Accounts).', 'billing_instructions' => 'Standard billing instructions; department codes are comma separated (* = all), e.g. HB = 130, 110, 100.', 'cancellation_policies' => 'Cancellation policy texts for rate codes and confirmations.',
+            'room_status_reasons' => 'Reasons for Out of Order / Out of Service rooms (Suite8 Room Status Reasons); one list for OOO and OOS — Default (Suite8). Note req. = a note must be written when the reason is chosen. Inactive reasons are not offered.',   // B7
+        ],
     ],
 
     'quickres' => ['available' => 'Free', 'average' => 'Avg. / night', 'total' => 'Stay total', 'book' => 'Reservation', 'too_many' => 'too many persons',

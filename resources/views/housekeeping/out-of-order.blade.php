@@ -51,7 +51,7 @@
                     <div><label class="field-label" for="ooo-from">{{ __('pms.ooo.from') }} *</label><input id="ooo-from" name="date_from" class="input" value="t" required autocomplete="off"></div>
                     <div><label class="field-label" for="ooo-to">{{ __('pms.ooo.to_exclusive') }} *</label><input id="ooo-to" name="date_to" class="input" value="+1" required autocomplete="off"></div>
                     <div><label class="field-label" for="ooo-reason">{{ __('pms.ooo.reason') }} *</label>
-                        <select id="ooo-reason" name="reason_code_id" class="input" required>@foreach ($reasons as $r)<option value="{{ $r->id }}">{{ $r->code }} {{ $r->name }}</option>@endforeach</select></div>
+                        <select id="ooo-reason" name="reason_code_id" class="input" required>@foreach ($reasons as $r)<option value="{{ $r->id }}" @if ($r->requires_note) data-requires-note @endif>{{ $r->code }} {{ $r->name }}{{ $r->requires_note ? ' *' : '' }}</option>@endforeach</select></div>
                     <div><label class="field-label" for="ooo-note">{{ __('pms.lf.note') }}</label><input id="ooo-note" name="note" class="input" maxlength="500"></div>
                     <button class="btn btn-primary" data-hotkey="alt+n">{{ __('pms.ooo.add') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">Alt+N</span></button>
                 </form>

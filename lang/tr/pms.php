@@ -243,6 +243,7 @@ return [
         'updated' => ':count oda güncellendi.', 'outage_saved' => ':count oda arızalı / hizmet dışı yapıldı.', 'released' => 'Oda hizmete açıldı.',
         'filters' => ['vd' => 'Boş kirli', 'vc' => 'Boş temiz', 'od' => 'Dolu kirli', 'oc' => 'Dolu temiz', 'ins' => 'Kontrol edildi',
             'arr' => 'Girişler', 'dep' => 'Çıkışlar', 'ooo' => 'OOO / OOS'],
+        'note_required' => 'Bu sebep için not yazılmalı.',   // B7
     ],
 
     'validation' => [
@@ -910,7 +911,9 @@ Kaya, Ayşe
         'tables' => ['membership_types' => 'Üyelik kartı tipleri', 'marketing_codes' => 'Pazarlama kodları', 'note_categories' => 'Not Kategorileri', 'special_requests' => 'Özel İstekler', 'amenities' => 'İkramlar', 'transport_types' => 'Transfer Araçları', 'turnaway_reasons' => 'Turnaway nedenleri', 'block_statuses' => 'Blok durumları', 'child_age_bands' => 'Çocuk yaş kategorileri', 'trace_types' => 'Trace tipleri', 'lost_found_groups' => 'Kayıp eşya grupları', 'lost_found_categories' => 'Kayıp eşya hareket kategorileri', 'pbx_rights' => 'Arayüz yetkileri', 'profile_types' => 'Profil tipleri', 'petty_cash_codes' => 'Petty Cash (küçük kasa)', 'pos_discounts' => 'Oracle indirimleri', 'ar_account_types' => 'Cari hesap tipleri', 'arrangement_codes' => 'Arrangement kodları', 'article_groups' => 'Ürün grupları', 'market_groups' => 'Pazar grupları', 'market_segments' => 'Pazar segmentleri', 'source_codes' => 'Kaynak kodları', 'channel_codes' => 'Kanallar',
             'reservation_types' => 'Rezervasyon tipleri', 'vip_levels' => 'VIP seviyeleri', 'reason_codes' => 'Sebep kodları', 'room_features' => 'Oda özellikleri',
             'room_classes' => 'Oda sınıfları', 'buildings' => 'Bloklar', 'floors' => 'Katlar', 'hk_sections' => 'Kat hizmetleri bölümleri', 'hk_status_codes' => 'Kat hizmetleri kodları',
-            'folio_groups' => 'Hesap grupları', 'billing_instructions' => 'Fatura talimatları', 'cancellation_policies' => 'İptal kuralları'],
+            'folio_groups' => 'Hesap grupları', 'billing_instructions' => 'Fatura talimatları', 'cancellation_policies' => 'İptal kuralları',
+            'room_status_reasons' => 'Oda durum sebepleri (OOO / OOS)',   // B7
+        ],
         'fields' => ['role' => 'Rol', 'group' => 'Grup', 'transaction_code_id' => 'Departman kodu', 'price' => 'Fiyat', 'area' => 'Alan', 'reservation_status' => 'Rezervasyon durumu', 'can_start' => 'Başlangıç olabilir', 'open_for_pickup' => 'Pickup açık', 'band' => 'Bant', 'age_from' => 'Yaş (en az)', 'age_to' => 'Yaş (en çok)', 'free_of_charge' => 'Ücretsiz', 'department' => 'Bölüm', 'keep_days' => 'Saklama günü', 'for_lost' => 'Kayıp', 'for_found' => 'Bulunan', 'for_both' => 'Eşleşmiş', 'ifc_value' => 'IFC değeri', 'payment_terms_days' => 'Vade (gün)', 'department_codes' => 'Departman kodları', 'code' => 'Kod', 'name' => 'Ad', 'sort' => 'Sıra', 'is_active' => 'Etkin', 'market_group_id' => 'Pazar grubu', 'type' => 'Tür',
             'deducts_inventory' => 'Düşer', 'is_guaranteed' => 'Garantili', 'requires_deposit' => 'Depozito', 'release_hour' => 'Bırakma saati', 'color' => 'Renk',
             'category' => 'Kategori', 'requires_note' => 'Not zorunlu', 'building_id' => 'Blok', 'kind' => 'Tür', 'maps_to' => 'Oda durumu', 'text' => 'Metin', 'description' => 'Açıklama'],
@@ -935,7 +938,9 @@ Kaya, Ayşe
             'room_features' => 'Oda özellikleri ve rezervasyon tercihleri (deniz manzarası, sigara içilmeyen …).',
             'room_classes' => 'Oda tiplerinin otel segmenti (Fidelio YCAD).', 'buildings' => 'Otelin blokları / binaları.', 'floors' => 'Bloklara göre katlar.',
             'hk_sections' => 'Oda listeleri için kat hizmetleri bölümleri.', 'hk_status_codes' => 'Kat hizmetleri ekranındaki kodlar; "Oda durumu" kodun verdiği durum (boş = yalnız işaret). Kodlar silinemez.',
-            'folio_groups' => 'Rezervasyonsuz hesap grupları (ör. PM Accounts).', 'billing_instructions' => 'Standart fatura talimatları; departman kodları virgülle (* = hepsi), ör. HB = 130, 110, 100.', 'cancellation_policies' => 'Fiyat kodları ve onay mektupları için iptal kuralı metinleri.'],
+            'folio_groups' => 'Rezervasyonsuz hesap grupları (ör. PM Accounts).', 'billing_instructions' => 'Standart fatura talimatları; departman kodları virgülle (* = hepsi), ör. HB = 130, 110, 100.', 'cancellation_policies' => 'Fiyat kodları ve onay mektupları için iptal kuralı metinleri.',
+            'room_status_reasons' => 'Arızalı (OOO) / servis dışı (OOS) oda sebepleri (Suite8 Room Status Reasons); OOO ve OOS için tek liste — Varsayılan (Suite8). Not zorunlu = sebep seçilince not yazılmalı. Pasif sebepler listede çıkmaz.',   // B7
+        ],
     ],
 
     'quickres' => ['available' => 'Boş', 'average' => 'Gece ort.', 'total' => 'Konaklama', 'book' => 'Rezervasyon', 'too_many' => 'kişi sayısı fazla',

@@ -47,6 +47,9 @@ class CodeTableController extends Controller
         'hk_sections' => ['table' => 'pms_hk_sections', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'sort' => 'int'], 'used' => ['hk_section_id']],
         'hk_status_codes' => ['table' => 'pms_hk_status_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:60', 'kind' => 'enum:status|flag',
             'maps_to' => 'enum:|clean|dirty|inspected|pickup', 'sort' => 'int', 'is_active' => 'bool'], 'used' => [], 'delete' => false],
+        // B7: Suite8 Room Status Reasons — OOO / OOS sebepleri (sebep kodlarının room_status kategorisi; OOO ve OOS için tek liste)
+        'room_status_reasons' => ['table' => 'pms_reason_codes', 'scope' => ['category' => 'room_status'], 'unique' => ['category'],
+            'fields' => ['code' => 'text:10', 'name' => 'text:100', 'requires_note' => 'bool', 'is_active' => 'bool'], 'used' => ['reason_code_id']],
         'folio_groups' => ['table' => 'pms_folio_groups', 'fields' => ['code' => 'text:10', 'name' => 'text:100'], 'used' => ['folio_group_id']],
         'arrangement_codes' => ['table' => 'pms_arrangement_codes', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'sort' => 'int'], 'used' => []],
         'article_groups' => ['table' => 'pms_article_groups', 'fields' => ['code' => 'text:10', 'name' => 'text:100'], 'used' => ['article_group_id']],

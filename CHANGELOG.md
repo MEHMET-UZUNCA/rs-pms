@@ -15,6 +15,8 @@
   adımları, hataları, atlanan hizmet ücretleri, kontrol uyarıları ve amir gerekçeleri, kapanan günün özeti. docs/07. (M.U)
 - **Gece kapanışı raporları (A4):** *Credit Limit Report* (Kasa): kredi limitini aşan açık hesaplar (limitin kaynağı, limit, bakiye, aşım);
   hesap Yazılımcı 1'in `CreditLimitService`'iyle; gece kapanışı paketinde oda ücretleri yazıldıktan sonraki haliyle. docs/10 FI8. (M.U)
+- **Oda durum sebepleri (B7):** Ayarlar → Kod tabloları → Oda durum sebepleri (Suite8 Room Status Reasons; OOO / OOS için tek liste,
+  Varsayılan (Suite8)). OOO / OOS yalnız etkin oda durum sebebiyle girilir (önce her sebep kodu kabul ediliyordu); "not zorunlu" sebepte not istenir. docs/07. (M.U)
 - **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
   işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
   tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan

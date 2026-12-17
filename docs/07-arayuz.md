@@ -248,6 +248,8 @@ SO Sleep Out, NS No Service, DBL Double Lock (işaret). Oda listesi: blok+kat, �
 OOO/OOS, içerideki misafir, bugün giriş/çıkış. Sayaçlı süzgeçler `Alt+1 … Alt+8` (Vacant Dirty, Vacant Clean, Occupied Dirty, Occupied Clean,
 Inspected, Arrivals, Departures, OOO/OOS), blok ve kat süzgeci. Odalar işaretlenip sağdaki düğmeyle toplu durum verilir. OOO/OOS: tarih
 aralığı, sebep, not; içeride misafiri ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez; kaldırınca oda kirli döner.
+Sebepler Ayarlar → Kod tabloları → **Oda durum sebepleri** (Suite8 Room Status Reasons, B7): kod, ad, not zorunlu, etkin; OOO ve OOS için
+tek liste — Varsayılan (Suite8). Yalnız etkin sebep seçilir; "not zorunlu" sebepte (listede `*`) not yazılmadan kayıt yapılmaz; kullanılan sebep silinmez, pasif yapılır.
 Her değişiklik oda durum geçmişine yazılır.
 
 **Oda servis işaretleri MUR / DND (Parti 7, Suite8 Make Up Room / Do Not Disturb):** kat durumundan ve OOO / OOS'tan bağımsız; odada

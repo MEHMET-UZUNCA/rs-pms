@@ -132,4 +132,31 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->actingAs($attendant)->post('/housekeeping/outages', ['rooms' => [$room->id], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+1',
             'reason_code_id' => DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'KLI')->value('id')])->assertForbidden();   // OOO yetkisi kat şefinde
     }
+
+    /** B7: Suite8 Room Status Reasons kod tablosunda; OOO / OOS yalnız etkin oda durum sebebiyle girilir, "not zorunlu" sebepte not istenir. */
+    public function test_room_status_reasons_code_table_drives_out_of_order(): void
+    {
+        $admin = User::create(['username' => 'ADM', 'name' => 'ADM', 'email' => 'adm@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($admin)->get('/settings/codes/room_status_reasons')->assertOk()->assertSee('Room Status Reasons')->assertSee('KLI')->assertSee('Isitma/Klima problemi')
+            ->assertDontSee('WCC');   // iptal sebepleri bu listede değil
+        $this->actingAs($admin)->post('/settings/codes/room_status_reasons', ['code' => 'wtr', 'name' => 'Su baskını', 'requires_note' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
+        $wtr = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('code', 'WTR')->first();
+        $this->assertSame('room_status', $wtr->category);
+
+        $free = $this->room('1111')->id;
+        $this->actingAs($this->user)->get('/housekeeping')->assertSee('Su baskını *')->assertSee('data-requires-note', false);
+        $post = fn (array $extra) => $this->actingAs($this->user)->post('/housekeeping/outages', ['rooms' => [$free], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+1'] + $extra);
+        $post(['reason_code_id' => $wtr->id])->assertSessionHasErrors('note');   // not zorunlu
+        $cancel = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+        $post(['reason_code_id' => $cancel])->assertSessionHasErrors('reason_code_id');   // başka kategorinin sebebi
+        DB::table('pms_reason_codes')->where('id', $wtr->id)->update(['is_active' => false]);
+        $post(['reason_code_id' => $wtr->id, 'note' => 'Banyo'])->assertSessionHasErrors('reason_code_id');   // pasif sebep
+        $this->actingAs($this->user)->get('/housekeeping')->assertDontSee('Su baskını');
+        DB::table('pms_reason_codes')->where('id', $wtr->id)->update(['is_active' => true]);
+        $post(['reason_code_id' => $wtr->id, 'note' => 'Banyo'])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertSame($wtr->id, (int) DB::table('pms_room_outages')->where('room_id', $free)->value('reason_code_id'));
+        // kullanılan sebep silinmez
+        $this->actingAs($admin)->delete('/settings/codes/room_status_reasons/'.$wtr->id)->assertSessionHas('error');
+    }
 }
