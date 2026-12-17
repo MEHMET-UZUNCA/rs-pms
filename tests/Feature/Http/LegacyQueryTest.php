@@ -67,13 +67,14 @@ class LegacyQueryTest extends DomainTestCase
     {
         $old = implode('|', array_keys(LegacyQuery::KEYS));
         $bad = [];
-        foreach ([app_path('Http/Controllers'), app_path('Support'), resource_path('views'), resource_path('js')] as $dir) {
+        foreach ([app_path('Http/Controllers'), app_path('Support'), resource_path('views'), resource_path('js'), base_path('tests/browser')] as $dir) {
             foreach (File::allFiles($dir) as $file) {
                 if ($file->getFilename() === 'LegacyQuery.php') {
                     continue;
                 }
                 foreach (file($file->getPathname()) as $n => $line) {
-                    if (preg_match("/(query|boolean|filled)\\('($old)'|name=\"($old)\"|[?&]($old)=|searchParams\\.set\\('($old)'|'($old)' =>/", $line)) {
+                    // HATA-89: tarayıcı testlerinde adres parçası tırnakla başlar (includes('grup=1'))
+                    if (preg_match("/(query|boolean|filled)\\('($old)'|name=\"($old)\"|[?&'\"]($old)=|searchParams\\.set\\('($old)'|'($old)' =>/", $line)) {
                         $bad[] = $file->getRelativePathname().':'.($n + 1);
                     }
                 }

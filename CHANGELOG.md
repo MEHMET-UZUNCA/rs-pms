@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **HATA-88 / HATA-89 tarayıcı testinde Türkçe parametre adı (Geliştirici 1):** `keys.cjs` oda rafı gruplamasında `grup=1` bekliyordu →
+  `group=1`. Ad denetimi de artık `tests/browser` altını tarar ve tırnakla başlayan adres parçasını (`'grup=`) yakalar. (M.U)
 - **HATA-86 aktarılan kopyaya ikinci indirim (Geliştirici 1):** "zaten indirimli" denetimi yalnız kaydın kendisine bakıyordu; başka
   pencereye aktarılan harcama ikinci kod "hemen" bağlanınca yeniden indirim alıyordu. Denetim artık aktarım zincirini aslına kadar izler
   (`RebateService::discountOf`). Atlanan kayıtlar iletide, indirimi yazan kodla gösterilir (docs/20). (M.U)

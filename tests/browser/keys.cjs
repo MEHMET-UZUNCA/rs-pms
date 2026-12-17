@@ -18,7 +18,7 @@ const { chromium } = require('playwright');
   await step('Alt+5 rates tab', () => p.keyboard.press('Alt+5'), async () => p.locator('[data-tab-panel=rates]').isVisible());
   await step('Esc back', () => p.keyboard.press('Escape'), async () => !/reservations\/\d+$/.test(p.url()));
   await step('Ctrl+L room rack', () => p.keyboard.press('Control+l'), async () => p.url().includes('/room-rack'));
-  await step('Alt+T group by type', () => p.keyboard.press('Alt+t'), async () => p.url().includes('grup=1'));
+  await step('Alt+T group by type', () => p.keyboard.press('Alt+t'), async () => p.url().includes('group=1'));
   await step('Ctrl+P profiles', () => p.keyboard.press('Control+p'), async () => p.url().includes('/profiles'));
   await step('Alt+N type dialog + Enter', async () => { await p.keyboard.press('Alt+n'); await p.waitForTimeout(100); await p.keyboard.press('Enter'); }, async () => p.url().includes('/profiles/new/individual'));
   await step('Esc closes form', () => p.keyboard.press('Escape'), async () => p.url().includes('/profiles') && !p.url().includes('yeni'));
