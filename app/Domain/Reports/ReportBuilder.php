@@ -571,7 +571,11 @@ class ReportBuilder
             - (float) DB::table('pms_ar_payments')->where('property_id', $p)->where('business_date', $op, $day)->sum('amount');
         $arOpening = (float) ($ledgers->stored($p, $day, 'ar')->opening ?? $ar('<'));
         $line('ar', 'opening', $arOpening, true);
-        $line('ar', 'ar_invoices', (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $day)->sum('amount'));
+        $line('ar', 'ar_invoices', (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $day)->where('kind', '!=', 'write_off')->sum('amount'));
+        $writeOffs = (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $day)->where('kind', 'write_off')->sum('amount');
+        if (abs($writeOffs) >= 0.005) {   // Suite8 A/R write-off
+            $rows->push(['ledger' => __('pms.reports.tb.ledgers.ar'), 'line' => '  '.__('pms.reports.tb_ar_write_offs'), 'amount' => round($writeOffs, 2)]);
+        }
         $line('ar', 'ar_payments', -(float) DB::table('pms_ar_payments')->where('property_id', $p)->where('business_date', $day)->sum('amount'));
         $close('ar', $arOpening, $ar('='));
         if ($day >= $this->property->current_business_date->toDateString()) {

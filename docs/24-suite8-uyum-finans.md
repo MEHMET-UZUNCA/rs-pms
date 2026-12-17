@@ -69,10 +69,10 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Ekstre (açılış, yürüyen bakiye), e-posta, hatırlatma mektubu | ✅ | |
 | Yaşlandırma (vadeye göre 0 / 30 / 60 / 90 / 90+, dağıtılmamış) | ✅🔧 | Geçmiş tarih seçilince o güne göre hesaplanır (3119c5e) |
 | Eksi elle borç (alacak düzeltmesi) | 🔧 | Bakiye ve yaşlandırmaya girmiyordu, ekstreye giriyordu; düzeltildi, eski satırlar göçle (3119c5e) |
-| Hesaplar arası aktarım (A/R transfer), silme (write-off) | ⚠️ | Yok; `status = written` tanımlı ama kullanılmıyor |
-| Dağıtımı geri alıp başka faturaya dağıtma (unallocate) | ⚠️ | Yalnız tahsilatın tamamı iptal edilebilir |
+| Hesaplar arası aktarım (A/R transfer), silme (write-off) | 🔧 | Aktarım: transfer_out / transfer_in satırları; silme: ayrı yetki + neden kodu (docs/17 §8–9) |
+| Dağıtımı geri alıp başka faturaya dağıtma (unallocate) | 🔧 | Dağıtımlar listesinde Geri al, tahsilatta Dağıt (docs/17 §7) |
 | Yaşlandırma esası (vade / fatura tarihi) ayarı | ℹ️ | Vade tarihi (Varsayılan (Suite8)) |
-| Dağıtım tarihi | ℹ️ | Tutulmuyor; geçmiş tarihli yaşlandırmada kova dağılımı yaklaşık, toplam doğru |
+| Dağıtım tarihi | 🔧 | `allocated_on` / `reversed_on` (eskiler tahsilat / iptal iş gününden); geçmiş tarihli yaşlandırma tam |
 
 ## 7. Fiyat kodu türetme (derived)
 
@@ -139,7 +139,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 3. ~~Kısmi düzeltme (Adjust) ve düzeltme neden kodları, Adjustment raporu~~ — yapıldı.
 4. **Kur farkı:** döviz fiyatlı konaklamada / dövizle ödemede kur farkı kaydı (kod 550). docs/08'de ✅ yazıyordu, düzeltildi.
 5. **Folyo / fatura dövizde basma.**
-6. **A/R:** hesaplar arası aktarım, silme (write-off), dağıtımı geri alma; tam geçmiş yaşlandırma için dağıtım tarihi.
+6. ~~A/R: hesaplar arası aktarım, silme (write-off), dağıtımı geri alma, dağıtım tarihi~~ — yapıldı.
 7. ~~Raporlar: Deposit Ledger ve Invoice Journal~~ — yapıldı.
 8. ~~Fidelio aktarımı: türetilmiş fiyat kodlarının ana kod ilişkisi~~ — yapıldı.
 9. ~~Defter bakiyeleri: gece kapanışı depozito ve cari defterini de yazsın, Trial Balance kullansın, geçmiş günler için backfill~~ — yapıldı (`LedgerBalanceService`, `pms:ledger-backfill`).

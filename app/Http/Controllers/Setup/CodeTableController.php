@@ -36,7 +36,7 @@ class CodeTableController extends Controller
         'reservation_types' => ['table' => 'pms_reservation_types', 'fields' => ['code' => 'text:30', 'name' => 'text:100', 'deducts_inventory' => 'bool', 'is_guaranteed' => 'bool',
             'requires_deposit' => 'bool', 'release_hour' => 'time', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['reservation_type_id']],
         'vip_levels' => ['table' => 'pms_vip_levels', 'fields' => ['code' => 'text:3', 'name' => 'text:100', 'color' => 'color', 'sort' => 'int', 'is_active' => 'bool'], 'used' => ['vip_level_id']],
-        'reason_codes' => ['table' => 'pms_reason_codes', 'fields' => ['category' => 'enum:cancellation|room_move|room_status|outage|rate_override|correction|lost_found_group|public_place|no_show|turnaway|credit_bill',
+        'reason_codes' => ['table' => 'pms_reason_codes', 'fields' => ['category' => 'enum:cancellation|room_move|room_status|outage|rate_override|correction|lost_found_group|public_place|no_show|turnaway|credit_bill|ar_write_off',
             'code' => 'text:10', 'name' => 'text:100', 'requires_note' => 'bool', 'is_active' => 'bool'], 'unique' => ['category', 'code'],
             'used' => ['reason_code_id', 'cancel_reason_code_id', 'override_reason_code_id', 'lost_reason_code_id', 'move_reason_id']],
         'room_features' => ['table' => 'pms_room_features', 'fields' => ['code' => 'text:10', 'name' => 'text:100'], 'used' => ['room_feature_id']],

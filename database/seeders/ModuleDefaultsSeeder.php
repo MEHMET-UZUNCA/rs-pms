@@ -57,6 +57,9 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('cashiering.adjust', 'Kısmi düzeltme (Adjust)', 'cashiering', ['SUP', 'IT1', 'FOM', 'FOS', 'ACC', 'AUD']);
         $this->codes('correction', [['PRICE', 'Fiyat hatası / Price error'], ['POST', 'Hatalı kayıt / Posting error'], ['COMP', 'Şikâyet telafisi / Complaint'],
             ['GOOD', 'Jest / Goodwill'], ['OTHER', 'Diğer / Other']]);
+        // Suite8 A/R write-off: ayrı yetki (muhasebe) ve silme neden kodları
+        $this->permission('cashiering.ar_write_off', 'Cari hesapta silme (write-off)', 'cashiering', ['SUP', 'IT1', 'ACC']);
+        $this->codes('ar_write_off', [['BAD', 'Tahsil edilemeyen / Bad debt'], ['SMALL', 'Küçük bakiye / Small balance'], ['DISC', 'İndirim / Discount'], ['OTHER', 'Diğer / Other']]);
         // SORU-19 / 6: pencere tipleri (Suite8 varsayılanı): 1 misafir, 2 şirket, 3 ekstra, 4 acente — yalnız eksikler
         if (! DB::table('pms_window_types')->where('property_id', $this->propertyId)->whereNotNull('window')->exists()) {
             $this->rows('pms_window_types', [['GST', 'Misafir', 1, 'guest'], ['CMP', 'Şirket', 2, 'company'], ['EXT', 'Ekstra', 3, 'guest'],

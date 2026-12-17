@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **A/R: hesaplar arası aktarım, silme (write-off), dağıtımı geri alma, dağıtım tarihi (Geliştirici 1, docs/24 §6):** işaretli
+  faturaların açık tutarı başka cari hesaba aktarılır (kaynakta transfer_out, hedefte aynı vadeyle transfer_in); ayrı yetkiyle
+  (`cashiering.ar_write_off`) neden kodlu silme; dağıtım geri alınıp yeniden dağıtılır. Dağıtım / geri alma iş günü tutulur, geçmiş
+  tarihli yaşlandırma tam (eski dağıtımlar göçle). Trial Balance'ta silinen ayrı satır (docs/17 §6–9). (M.U)
 - **Depozito defteri ve Fatura listesi raporları — Suite8 Deposit Ledger / Invoice Journal (Geliştirici 1, docs/24 §11):** Raporlar →
   Kasa / Finans: rezervasyon bazında alınan / aktarılan / bakiye depozito listesi (toplamı Trial Balance ile aynı) ve dönemde kesilen
   faturalar ile iade faturaları; ikisi de gece kapanışı paketinde (docs/10 FI11, FI12). (M.U)

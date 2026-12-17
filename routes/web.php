@@ -398,6 +398,11 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{id}/charges', [ArController::class, 'charge'])->whereNumber('id')->name('charge');
         Route::post('/{id}/withholdings/{withholding}/certificate', [ArController::class, 'withholdingCertificate'])->whereNumber(['id', 'withholding'])->name('withholding.certificate');   // Geliştirici 1, parti 5: stopaj
         Route::get('/{id}/statement', [ArController::class, 'statement'])->whereNumber('id')->name('statement');
+        // Geliştirici 1: Suite8 A/R — dağıtım / geri alma, hesaplar arası aktarım, silme (write-off, ayrı yetki)
+        Route::post('/{id}/payments/{payment}/allocate', [ArController::class, 'allocate'])->whereNumber(['id', 'payment'])->name('payment.allocate');
+        Route::post('/{id}/allocations/{allocation}/cancel', [ArController::class, 'unallocate'])->whereNumber(['id', 'allocation'])->name('allocation.cancel');
+        Route::post('/{id}/invoices/transfer', [ArController::class, 'transfer'])->whereNumber('id')->name('invoices.transfer');
+        Route::post('/{id}/invoices/write-off', [ArController::class, 'writeOff'])->whereNumber('id')->middleware('permission:cashiering.ar_write_off')->name('invoices.write_off');
         Route::post('/{id}/statement/send', [ArController::class, 'mailStatement'])->whereNumber('id')->name('statement.mail');
         Route::get('/{id}/reminder', [ArController::class, 'reminder'])->whereNumber('id')->name('reminder');
     });
