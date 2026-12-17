@@ -13,6 +13,7 @@
   - Kart: konaklama ve misafir bilgileri, kimlik belgesi (numara yalnız son 4 hane), beraberindekiler, imza yerleri.
   - Alt metin Ayarlar → Belge Şablonları'ndan (dil başına varsayılan, düz metin + {alan} yer tutucuları); şablon yoksa yerleşik metin.
   - Basımlar belge geçmişine yazılır. Yetki `setup.document_templates`. Şema değişmedi (docs/eksikler.md). (M.U)
+  - Dil parametresi `?lang=en` (Türkçe `?dil=` yerine). (M.U)
 - **Parti 5 — finans (Geliştirici 1):**
   - **İndirim kodları (Suite8 Rebate):**
     - Ayarlar → İndirim Kodları: kod ve kurallar. Kapsam harcama kodu ya da kod grubu; tür yüzde, kayıt başı tutar ya da ücretsiz adet;

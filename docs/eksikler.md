@@ -97,7 +97,7 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
   - Düz metindir, satır sonları korunur, HTML işlenmez.
   - Yer tutucular: `{guest_name}`, `{room}`, `{arrival_date}`, `{departure_date}`, `{hotel}` … (tam liste ekranda).
   - Dil seçimi: misafir dilinin varsayılan şablonu → o dilin ilk şablonu → Türkçe şablon → yerleşik metin.
-    Adreste `?dil=en` verilirse bütün kartlar o dilde basılır.
+    Adreste `?lang=en` verilirse bütün kartlar o dilde basılır.
   - Dil başına tek varsayılan şablon olur.
 - Her basım belge geçmişine (`pms_documents`) yazılır.
 - Otelin kendi kayıt kartı metni gelince şablona girilecek; şimdilik yerleşik metin kullanılıyor.

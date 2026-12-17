@@ -47,9 +47,9 @@ class RegistrationCardTest extends DomainTestCase
         $this->assertSame(1, DB::table('pms_documents')->where('documentable_id', $this->res->id)->where('type', 'registration_card')->count());
 
         // istenen dilde şablon yoksa Türkçe şablon, o da yoksa yerleşik metin
-        $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card?dil=en")->assertOk()->assertSee('Sayın', false)->assertSee('Guest signature');
+        $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card?lang=en")->assertOk()->assertSee('Sayın', false)->assertSee('Guest signature');
         DB::table('pms_document_templates')->delete();
-        $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card?dil=en")->assertOk()->assertSee('I confirm that the details above are correct.');
+        $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card?lang=en")->assertOk()->assertSee('I confirm that the details above are correct.');
         $this->actingAs($this->admin)->get('/reservations/'.$this->res->id)->assertOk()->assertSee('data-registration-card-link', false);
     }
 

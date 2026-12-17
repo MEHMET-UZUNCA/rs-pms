@@ -50,10 +50,10 @@ class RegistrationCardController extends Controller
         ]);
     }
 
-    /** ?dil= verilirse bütün kartlar o dilde; verilmezse her kart misafirin dilinde. */
+    /** ?lang= verilirse bütün kartlar o dilde; verilmezse her kart misafirin dilinde. */
     private function lang(Request $request): ?string
     {
-        $lang = (string) $request->query('dil');
+        $lang = (string) $request->query('lang');
 
         return in_array($lang, array_keys(config('app.locales')), true) ? $lang : null;
     }
