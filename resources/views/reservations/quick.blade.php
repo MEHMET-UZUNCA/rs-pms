@@ -5,12 +5,12 @@
 <div class="win flex-1">
     <div class="win-title"><span>{{ __('pms.menu.quick_reservation') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ $arrival->format('d.m.Y') }} – {{ $departure->format('d.m.Y') }}</span></div>
     <form method="GET" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line" data-quick-res>
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.res.arrival') }}</span><input name="gelis" value="{{ $arrival->format('d.m.Y') }}" class="input w-28" autocomplete="off" autofocus></label>
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.res.cols.nights') }}</span><input name="gece" value="{{ $nights }}" inputmode="numeric" class="input w-16 text-right"></label>
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.adults') }}</span><input name="yetiskin" value="{{ $adults }}" inputmode="numeric" class="input w-16 text-right"></label>
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.children') }}</span><input name="cocuk" value="{{ $children }}" inputmode="numeric" class="input w-16 text-right"></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.res.arrival') }}</span><input name="arrival" value="{{ $arrival->format('d.m.Y') }}" class="input w-28" autocomplete="off" autofocus></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.res.cols.nights') }}</span><input name="nights" value="{{ $nights }}" inputmode="numeric" class="input w-16 text-right"></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.adults') }}</span><input name="adults" value="{{ $adults }}" inputmode="numeric" class="input w-16 text-right"></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.children') }}</span><input name="children" value="{{ $children }}" inputmode="numeric" class="input w-16 text-right"></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.res.rate_code') }}</span>
-            <select name="fiyat" class="input w-56">@foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" @selected($rateCode?->id === $rc->id)>{{ $rc->code }} — {{ $rc->name }} ({{ $rc->currency_code }})</option>@endforeach</select></label>
+            <select name="rate" class="input w-56">@foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" @selected($rateCode?->id === $rc->id)>{{ $rc->code }} — {{ $rc->name }} ({{ $rc->currency_code }})</option>@endforeach</select></label>
         <button class="btn btn-primary" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F3</span></button>
     </form>
     <div class="flex-1 min-h-0 overflow-auto p-3">
@@ -26,7 +26,7 @@
                     <td class="text-right tabular-nums">{{ $money($r->average) }}</td>
                     <td class="text-right tabular-nums font-semibold">{{ $money($r->total) }} @if ($r->total !== null)<span class="text-muted font-normal text-[12px]">{{ $rateCode?->currency_code }}</span>@endif</td>
                     <td>@can('permission', 'reservations.edit')
-                        <a href="{{ route('reservations.create', ['gelis' => $arrival->format('d.m.Y'), 'cikis' => $departure->format('d.m.Y'), 'tip' => $r->id, 'fiyat' => $rateCode?->id, 'yetiskin' => $adults, 'cocuk' => $children]) }}"
+                        <a href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $r->id, 'rate' => $rateCode?->id, 'adults' => $adults, 'children' => $children]) }}"
                            @class(['btn !h-7', 'btn-primary' => $ok]) data-quick-book="{{ $r->code }}">{{ __('pms.quickres.book') }}</a>@endcan</td>
                 </tr>
             @endforeach

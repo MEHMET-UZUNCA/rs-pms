@@ -3,7 +3,7 @@
 @php
     $typeClass = ['skip' => 'bg-danger/10 text-danger', 'sleep' => 'bg-amber-100 text-amber-800', 'person' => 'bg-brand-100 text-brand-700'];
     $tabUrl = fn (string $t, array $over = []) => route('rooms.discrepancies', array_filter(array_merge(['tab' => $t === 'list' ? null : $t], $over)));
-    $reportUrl = fn (string $format) => route('reports.index', ['r' => 'discrepant_rooms', 'goster' => 1, 'format' => $format]);
+    $reportUrl = fn (string $format) => route('reports.index', ['r' => 'discrepant_rooms', 'show' => 1, 'format' => $format]);
 @endphp
 @section('content')
 <div class="win flex-1">

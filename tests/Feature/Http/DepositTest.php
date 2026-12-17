@@ -23,7 +23,7 @@ class DepositTest extends DomainTestCase
         $r->refresh();
         $this->assertSame([7500.0, '2026-11-30'], [(float) $r->deposit_required, $r->deposit_due_date->toDateString()]);
         $this->actingAs($user)->get("/reservations/{$r->id}")->assertSee('Deposit requests')->assertSee('overdue');
-        $this->actingAs($user)->get('/reservations?f=depozito')->assertSee('Arslan, Can');
+        $this->actingAs($user)->get('/reservations?f=deposit')->assertSee('Arslan, Can');
 
         // Depozito koduyla ödeme: en eski istek ödendi
         $code = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '992')->value('id');
@@ -32,7 +32,7 @@ class DepositTest extends DomainTestCase
         $this->assertNotNull(DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->where('status', 'paid')->value('paid_posting_id'));
         $r->refresh();
         $this->assertSame([2500.0, '2026-12-10'], [(float) $r->deposit_required, $r->deposit_due_date->toDateString()]);
-        $this->actingAs($user)->get('/reservations?f=depozito')->assertDontSee('Arslan, Can');
+        $this->actingAs($user)->get('/reservations?f=deposit')->assertDontSee('Arslan, Can');
 
         // Elle iptal
         $second = DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->where('status', 'pending')->value('id');

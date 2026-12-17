@@ -6,7 +6,7 @@
         'dirty' => 'border-l-danger bg-danger/5', 'pickup' => 'border-l-amber-500 bg-amber-50',
         'inspected' => 'border-l-brand-600 bg-brand-50', default => 'border-l-ok bg-ok/5',
     };
-    $tabs = ['istek' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'kirli' => __('pms.hkm.tabs.dirty'), 'mur' => 'MUR ('.$counts['make_up_room'].')', 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'hepsi' => __('pms.hkm.tabs.all')];
+    $tabs = ['requests' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'dirty' => __('pms.hkm.tabs.dirty'), 'mur' => 'MUR ('.$counts['make_up_room'].')', 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'all' => __('pms.hkm.tabs.all')];
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
@@ -29,7 +29,7 @@
     </div>
     <nav class="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="Filters">
         @foreach ($tabs as $key => $label)
-            <a href="{{ route('housekeeping.mobile', array_filter(['f' => $key, 'kat' => $floor ?: null])) }}"
+            <a href="{{ route('housekeeping.mobile', array_filter(['f' => $key, 'floor' => $floor ?: null])) }}"
                @class(['shrink-0 rounded-full px-3 h-8 inline-flex items-center text-[14px]', 'bg-white text-brand-900 font-semibold' => $tab === $key, 'bg-brand-700 text-white' => $tab !== $key])>{{ $label }}</a>
         @endforeach
     </nav>
@@ -42,7 +42,7 @@
     <form method="GET" class="flex gap-2 items-center max-w-xl">
         <input type="hidden" name="f" value="{{ $tab }}">
         <label for="m-floor" class="text-muted text-[13px]">{{ __('pms.hkscreen.floor') }}</label>
-        <select id="m-floor" name="kat" class="input h-10 flex-1" onchange="this.form.submit()">
+        <select id="m-floor" name="floor" class="input h-10 flex-1" onchange="this.form.submit()">
             <option value="">{{ __('pms.hkm.all_floors') }}</option>
             @foreach ($floors as $f)<option value="{{ $f->id }}" @selected($floor === (int) $f->id)>{{ $f->name }}</option>@endforeach
         </select>
@@ -90,7 +90,7 @@
                         @csrf
                         <input type="hidden" name="room" value="{{ $r->number }}"><input type="hidden" name="kind" value="request"><input type="hidden" name="department" value="technical">
                         <input type="hidden" name="priority" value="normal"><input type="hidden" name="due_time" value="{{ now()->addHours(2)->format('H:i') }}">
-                        <input type="hidden" name="return" value="mobile"><input type="hidden" name="kat" value="{{ $floor ?: '' }}">
+                        <input type="hidden" name="return" value="mobile"><input type="hidden" name="floor" value="{{ $floor ?: '' }}">
                         <label class="text-[13px] text-muted" for="issue-{{ $r->id }}">{{ __('pms.hkm.report') }}</label>
                         <textarea id="issue-{{ $r->id }}" name="message" rows="2" class="input !h-auto py-2" placeholder="{{ __('pms.hkm.report_hint') }}" required maxlength="1000"></textarea>
                         <button class="btn h-11 justify-center">{{ __('pms.hkm.send') }}</button>

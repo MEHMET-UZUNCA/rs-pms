@@ -498,9 +498,9 @@ if (rack) {
             const from = Math.min(d.grab, i);
             const to = Math.max(d.grab, i);
             const url = new URL(rack.dataset.newUrl, location.href);
-            url.searchParams.set('oda', d.row.dataset.roomId);
-            url.searchParams.set('gelis', dmy(iso(from)));
-            url.searchParams.set('cikis', dmy(iso(to + 1)));
+            url.searchParams.set('room', d.row.dataset.roomId);
+            url.searchParams.set('arrival', dmy(iso(from)));
+            url.searchParams.set('departure', dmy(iso(to + 1)));
             location.href = url;
             return;
         }

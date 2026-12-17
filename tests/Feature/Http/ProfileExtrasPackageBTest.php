@@ -68,9 +68,9 @@ class ProfileExtrasPackageBTest extends DomainTestCase
         // İş günü takvimin önünde/gerisinde olabilir: süre iş gününe göre
         $bd = \Illuminate\Support\Carbon::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
         DB::table('pms_profile_memberships')->where('profile_id', $this->guest->id)->update(['valid_until' => $bd->copy()->subDay()->toDateString()]);
-        $as->get("/profiles/{$this->guest->id}/edit?sekme=membership")->assertSee('title="'.__('pms.pext.expired').'"', false);
+        $as->get("/profiles/{$this->guest->id}/edit?tab=membership")->assertSee('title="'.__('pms.pext.expired').'"', false);
         DB::table('pms_profile_memberships')->where('profile_id', $this->guest->id)->update(['valid_until' => $bd->toDateString()]);
-        $as->get("/profiles/{$this->guest->id}/edit?sekme=membership")->assertDontSee('title="'.__('pms.pext.expired').'"', false);
+        $as->get("/profiles/{$this->guest->id}/edit?tab=membership")->assertDontSee('title="'.__('pms.pext.expired').'"', false);
     }
 
     /** HATA-60: birleştirmede tercih / üyelik yinelenmez; kalan profilin çakışan anlaşmalı fiyatı korunur, düşeninki denetime yazılır */
@@ -145,7 +145,7 @@ class ProfileExtrasPackageBTest extends DomainTestCase
         DB::table('pms_role_permissions')->where('role_id', DB::table('pms_roles')->where('code', 'FOM')->value('id'))
             ->where('permission_id', DB::table('pms_permissions')->where('code', 'profiles.negotiated_rates')->value('id'))->delete();
         $this->actingAs($fom)->post($this->ext($this->company, 'negotiated'), ['rate_code_id' => $this->id('pms_rate_codes', 'BAR')])->assertForbidden();
-        $this->actingAs($fom)->get("/profiles/{$this->company->id}/edit?sekme=negotiated")->assertOk()->assertSee(__('pms.pext.negotiated_no_permission'));
+        $this->actingAs($fom)->get("/profiles/{$this->company->id}/edit?tab=negotiated")->assertOk()->assertSee(__('pms.pext.negotiated_no_permission'));
     }
 
     /** SORU-15: sekme kısayolları Alt+1..n */

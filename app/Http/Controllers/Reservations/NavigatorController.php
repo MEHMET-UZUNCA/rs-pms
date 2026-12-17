@@ -29,11 +29,11 @@ use Illuminate\View\View;
 class NavigatorController extends Controller
 {
     public const FILTERS = [
-        'iceride' => ['İçeridekiler', 'alt+1'], 'gelecek' => ['Bugün gelecekler', 'alt+2'], 'gidecek' => ['Bugün gidecekler', 'alt+3'],
-        'cikmis' => ['Çıkış yapmış', 'alt+4'], 'ileri' => ['İleri tarihli', 'alt+5'],
-        'bekleyen' => ['Opsiyon / bekleme', ''], 'iptal' => ['İptal', ''], 'noshow' => ['No-show', ''], 'web' => ['Web', ''], 'depozito' => ['Depozito', ''],   // kısayolsuz (Alt+Shift Windows'ta dil değiştirir)
-        'fa' => ['İçerideki FA', 'alt+6'], 'fa-acilacak' => ['Bugün açılacak FA', 'alt+7'], 'fa-kapanacak' => ['Bugün kapanacak FA', 'alt+8'],
-        'fa-kapali' => ['Kapanmış FA', 'alt+9'], 'fa-ileri' => ['İleri tarihli FA', 'alt+0'],
+        'in-house' => ['İçeridekiler', 'alt+1'], 'upcoming' => ['Bugün gelecekler', 'alt+2'], 'departing' => ['Bugün gidecekler', 'alt+3'],
+        'departed' => ['Çıkış yapmış', 'alt+4'], 'future' => ['İleri tarihli', 'alt+5'],
+        'tentative' => ['Opsiyon / bekleme', ''], 'cancelled' => ['İptal', ''], 'no-show' => ['No-show', ''], 'web' => ['Web', ''], 'deposit' => ['Depozito', ''],   // kısayolsuz (Alt+Shift Windows'ta dil değiştirir)
+        'fa' => ['İçerideki FA', 'alt+6'], 'fa-opening' => ['Bugün açılacak FA', 'alt+7'], 'fa-closing' => ['Bugün kapanacak FA', 'alt+8'],
+        'fa-closed' => ['Kapanmış FA', 'alt+9'], 'fa-future' => ['İleri tarihli FA', 'alt+0'],
     ];
 
     public const STATUSES = [
@@ -67,16 +67,16 @@ class NavigatorController extends Controller
         $property = app(Property::class);
         $bd = CarbonImmutable::parse($property->current_business_date);
         $filter = $request->query('f');
-        $hasQuery = collect(['ad', 'oda', 'no', 'firma', 'gelis', 'cikis', 'durum'])->contains(fn ($k) => filled($request->query($k)));
-        $filter = array_key_exists((string) $filter, self::FILTERS) ? $filter : ($hasQuery ? null : 'iceride');
-        $arrival = BusinessDateInput::parse($request->query('gelis'), $bd);
-        $departure = BusinessDateInput::parse($request->query('cikis'), $bd);
+        $hasQuery = collect(['name', 'room', 'no', 'company', 'arrival', 'departure', 'status'])->contains(fn ($k) => filled($request->query($k)));
+        $filter = array_key_exists((string) $filter, self::FILTERS) ? $filter : ($hasQuery ? null : 'in-house');
+        $arrival = BusinessDateInput::parse($request->query('arrival'), $bd);
+        $departure = BusinessDateInput::parse($request->query('departure'), $bd);
 
         $isFa = $filter && str_starts_with($filter, 'fa');
         $rows = $isFa ? $this->financialAccounts($property->id, $filter, $bd, $request) : $this->reservations($property->id, $filter, $bd, $request, $arrival, $departure);
 
-        if ($request->filled('grup') && in_array($request->query('grup'), self::GROUPS, true)) {
-            UserPreferences::set($request->user(), 'navigator.group', $request->query('grup') === 'none' ? null : $request->query('grup'));
+        if ($request->filled('group') && in_array($request->query('group'), self::GROUPS, true)) {
+            UserPreferences::set($request->user(), 'navigator.group', $request->query('group') === 'none' ? null : $request->query('group'));
         }
         $group = $isFa ? 'none' : (string) UserPreferences::get($request->user(), 'navigator.group', 'none');
         $groups = [];
@@ -102,11 +102,11 @@ class NavigatorController extends Controller
         return view('reservations.navigator', [
             'rows' => $rows, 'isFa' => $isFa, 'filter' => $filter, 'group' => $group, 'groups' => $groups, 'businessDate' => $bd, 'limit' => self::LIMIT,
             'query' => [
-                'ad' => (string) $request->query('ad'), 'oda' => (string) $request->query('oda'), 'no' => (string) $request->query('no'),
-                'firma' => (string) $request->query('firma'), 'durum' => (string) $request->query('durum'),
-                'gelis' => $arrival?->format('d.m.Y') ?? (string) $request->query('gelis'), 'cikis' => $departure?->format('d.m.Y') ?? (string) $request->query('cikis'),
+                'name' => (string) $request->query('name'), 'room' => (string) $request->query('room'), 'no' => (string) $request->query('no'),
+                'company' => (string) $request->query('company'), 'status' => (string) $request->query('status'),
+                'arrival' => $arrival?->format('d.m.Y') ?? (string) $request->query('arrival'), 'departure' => $departure?->format('d.m.Y') ?? (string) $request->query('departure'),
             ],
-            'selected' => (int) $request->query('secili', session('selected', 0)),
+            'selected' => (int) $request->query('selected', session('selected', 0)),
             'columns' => self::columns($request->user()), 'panel' => UserPreferences::get($request->user(), 'navigator.panel', 'm'),
             'cancelReasons' => DB::table('pms_reason_codes')->where('property_id', $property->id)->where('category', 'cancellation')
                 ->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
@@ -247,31 +247,31 @@ class NavigatorController extends Controller
             ->selectSub(DB::table('pms_folios')->selectRaw('COALESCE(SUM(balance), 0)')->whereColumn('reservation_id', 'pms_reservations.id'), 'balance')
             ->selectSub(DB::table('pms_profiles')->select('display_name')->whereColumn('id', 'pms_reservations.agent_profile_id'), 'agent_name')
             ->selectSub(DB::table('pms_profiles')->select('display_name')->whereColumn('id', 'pms_reservations.company_profile_id'), 'company_name')
-            ->when($filter === 'iceride', fn (Builder $q) => $q->where('status', 'in_house'))
-            ->when($filter === 'gelecek', fn (Builder $q) => $q->whereIn('status', $active)->where('arrival_date', $day))
-            ->when($filter === 'gidecek', fn (Builder $q) => $q->where('status', 'in_house')->where('departure_date', '<=', $day))
-            ->when($filter === 'cikmis', fn (Builder $q) => $q->where('status', 'checked_out')
+            ->when($filter === 'in-house', fn (Builder $q) => $q->where('status', 'in_house'))
+            ->when($filter === 'upcoming', fn (Builder $q) => $q->whereIn('status', $active)->where('arrival_date', $day))
+            ->when($filter === 'departing', fn (Builder $q) => $q->where('status', 'in_house')->where('departure_date', '<=', $day))
+            ->when($filter === 'departed', fn (Builder $q) => $q->where('status', 'checked_out')
                 ->when(! $arrival && ! $departure, fn ($w) => $w->where('check_out_business_date', $day)))
-            ->when($filter === 'ileri', fn (Builder $q) => $q->whereIn('status', $active)->where('arrival_date', '>', $day))
+            ->when($filter === 'future', fn (Builder $q) => $q->whereIn('status', $active)->where('arrival_date', '>', $day))
             // Operasyon görünümleri: opsiyon / bekleme listesi (bugün ve sonrası), iptaller (bugün iptal edilen ya da gelişi bugün ve sonrası), son 7 günün no-show'ları
-            ->when($filter === 'bekleyen', fn (Builder $q) => $q->whereIn('status', ['tentative', 'waitlist', 'inquiry'])->where('arrival_date', '>=', $day))
-            ->when($filter === 'iptal', fn (Builder $q) => $q->where('status', 'cancelled')->where(fn ($w) => $w->where('arrival_date', '>=', $day)->orWhereDate('cancelled_at', now()->toDateString())))
-            ->when($filter === 'depozito', fn (Builder $q) => $q->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'in_house'])
+            ->when($filter === 'tentative', fn (Builder $q) => $q->whereIn('status', ['tentative', 'waitlist', 'inquiry'])->where('arrival_date', '>=', $day))
+            ->when($filter === 'cancelled', fn (Builder $q) => $q->where('status', 'cancelled')->where(fn ($w) => $w->where('arrival_date', '>=', $day)->orWhereDate('cancelled_at', now()->toDateString())))
+            ->when($filter === 'deposit', fn (Builder $q) => $q->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'in_house'])
                 ->whereExists(fn ($e) => $e->selectRaw('1')->from('pms_deposit_requests as d')->whereColumn('d.reservation_id', 'pms_reservations.id')
                     ->where('d.status', 'pending')->where('d.due_date', '<=', $day)))
             ->when($filter === 'web', fn (Builder $q) => $q->where('external_reference', 'like', 'WEB:%')->where('pms_reservations.created_at', '>=', now()->subDays(7)))
-            ->when($filter === 'noshow', fn (Builder $q) => $q->where('status', 'no_show')->where('arrival_date', '>=', $bd->subDays(7)->toDateString()))
-            ->when(filled($request->query('ad')), fn (Builder $q) => $q->whereHas('profile', fn ($p) => $p->where(fn ($w) => $w
-                ->where('display_name', 'like', $like($request->query('ad')))->orWhere('last_name', 'like', $like($request->query('ad')))
-                ->orWhere('first_name', 'like', $like($request->query('ad'))))))
-            ->when(filled($request->query('oda')), fn (Builder $q) => $q->whereHas('room', fn ($r) => $r->where('number', trim($request->query('oda')))))
+            ->when($filter === 'no-show', fn (Builder $q) => $q->where('status', 'no_show')->where('arrival_date', '>=', $bd->subDays(7)->toDateString()))
+            ->when(filled($request->query('name')), fn (Builder $q) => $q->whereHas('profile', fn ($p) => $p->where(fn ($w) => $w
+                ->where('display_name', 'like', $like($request->query('name')))->orWhere('last_name', 'like', $like($request->query('name')))
+                ->orWhere('first_name', 'like', $like($request->query('name'))))))
+            ->when(filled($request->query('room')), fn (Builder $q) => $q->whereHas('room', fn ($r) => $r->where('number', trim($request->query('room')))))
             ->when(filled($request->query('no')), fn (Builder $q) => Like::prefix($q, 'confirmation_number', trim((string) $request->query('no'))))
-            ->when(filled($request->query('firma')), fn (Builder $q) => $q->where(fn ($w) => $w
-                ->whereIn('agent_profile_id', DB::table('pms_profiles')->select('id')->where('display_name', 'like', $like($request->query('firma'))))
-                ->orWhereIn('company_profile_id', DB::table('pms_profiles')->select('id')->where('display_name', 'like', $like($request->query('firma'))))))
+            ->when(filled($request->query('company')), fn (Builder $q) => $q->where(fn ($w) => $w
+                ->whereIn('agent_profile_id', DB::table('pms_profiles')->select('id')->where('display_name', 'like', $like($request->query('company'))))
+                ->orWhereIn('company_profile_id', DB::table('pms_profiles')->select('id')->where('display_name', 'like', $like($request->query('company'))))))
             ->when($arrival, fn (Builder $q) => $q->where('arrival_date', $arrival->toDateString()))
             ->when($departure, fn (Builder $q) => $q->where('departure_date', $departure->toDateString()))
-            ->when(array_key_exists((string) $request->query('durum'), self::STATUSES), fn (Builder $q) => $q->where('status', $request->query('durum')));
+            ->when(array_key_exists((string) $request->query('status'), self::STATUSES), fn (Builder $q) => $q->where('status', $request->query('status')));
 
         return $query->orderByRaw("CASE status WHEN 'in_house' THEN 0 WHEN 'confirmed' THEN 1 WHEN 'tentative' THEN 1 ELSE 2 END")
             ->orderBy('arrival_date')->orderBy('id')->limit(self::LIMIT)->get();
@@ -283,11 +283,11 @@ class NavigatorController extends Controller
 
         return Folio::query()->where('property_id', $propertyId)->whereNull('reservation_id')
             ->when($filter === 'fa', fn ($q) => $q->where('status', 'open')->where(fn ($w) => $w->whereNull('valid_from')->orWhere('valid_from', '<=', $day)))
-            ->when($filter === 'fa-acilacak', fn ($q) => $q->where('status', 'open')->where('valid_from', $day))
-            ->when($filter === 'fa-kapanacak', fn ($q) => $q->where('status', 'open')->where('valid_until', $day))
-            ->when($filter === 'fa-kapali', fn ($q) => $q->where('status', 'closed'))
-            ->when($filter === 'fa-ileri', fn ($q) => $q->where('status', 'open')->where('valid_from', '>', $day))
-            ->when(filled($request->query('ad')), fn ($q) => Like::contains($q, 'name', trim((string) $request->query('ad'))))
+            ->when($filter === 'fa-opening', fn ($q) => $q->where('status', 'open')->where('valid_from', $day))
+            ->when($filter === 'fa-closing', fn ($q) => $q->where('status', 'open')->where('valid_until', $day))
+            ->when($filter === 'fa-closed', fn ($q) => $q->where('status', 'closed'))
+            ->when($filter === 'fa-future', fn ($q) => $q->where('status', 'open')->where('valid_from', '>', $day))
+            ->when(filled($request->query('name')), fn ($q) => Like::contains($q, 'name', trim((string) $request->query('name'))))
             ->when(filled($request->query('no')), fn ($q) => $q->where('folio_number', 'like', trim($request->query('no')).'%'))
             ->orderBy('valid_from')->orderBy('id')->limit(self::LIMIT)->get();
     }

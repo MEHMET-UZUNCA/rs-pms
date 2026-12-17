@@ -90,7 +90,7 @@ class MultiboardTest extends DomainTestCase
     public function test_forecast_screen_and_options(): void
     {
         $this->stay();
-        $html = $this->actingAs($this->user)->get('/meal-counts?bas=10.12.2026&gun=7')->assertOk()->getContent();
+        $html = $this->actingAs($this->user)->get('/meal-counts?from=10.12.2026&days=7')->assertOk()->getContent();
         $this->assertStringContainsString('Meal Plan Forecast', $html);
         $this->assertMatchesRegularExpression('/data-date="2026-12-11".*?data-meal="breakfast">3</s', $html);
         $this->assertStringContainsString('HBD', $html);

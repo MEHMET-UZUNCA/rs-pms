@@ -23,9 +23,9 @@
             <section class="win !min-h-fit p-3" data-hs="movement">
                 <b>{{ __('pms.hs.movement') }}</b>
                 <table class="mt-1"><thead><tr><th></th>@foreach (['rooms', 'pax', 'children'] as $h)<th class="text-right text-[12px] font-normal text-muted px-1">{{ __('pms.hs.'.$h) }}</th>@endforeach<th></th></tr></thead><tbody>
-                    @foreach (['expected_arrivals' => $nav('gelecek'), 'actual_arrivals' => $nav('iceride'), 'arrival_rooms_assigned' => $nav('gelecek'),
-                        'expected_departures' => $nav('gidecek'), 'actual_departures' => $nav('cikmis'), 'day_rooms' => null, 'walk_ins' => null,
-                        'same_day_reservations' => null, 'room_moves' => null, 'early_departures' => $nav('cikmis')] as $key => $link)
+                    @foreach (['expected_arrivals' => $nav('upcoming'), 'actual_arrivals' => $nav('in-house'), 'arrival_rooms_assigned' => $nav('upcoming'),
+                        'expected_departures' => $nav('departing'), 'actual_departures' => $nav('departed'), 'day_rooms' => null, 'walk_ins' => null,
+                        'same_day_reservations' => null, 'room_moves' => null, 'early_departures' => $nav('departed')] as $key => $link)
                         <tr data-row="{{ $key }}"><td class="pr-4 py-0.5">{{ __('pms.hs.'.$key) }}</td>
                             @foreach (['rooms', 'pax', 'children'] as $c)<td class="px-0.5"><div class="{{ $cell }}">{{ $m[$key][$c] }}</div></td>@endforeach
                             <td class="pl-1">@if ($link)<a href="{{ $link }}" class="text-brand-600" title="{{ __('pms.hs.drill') }}">⬇</a>@endif</td></tr>
@@ -36,8 +36,8 @@
                 </tbody></table>
             </section>
             <form method="GET" class="flex flex-col gap-1 px-1">
-                <label class="flex items-center gap-2"><input type="checkbox" name="cocuk" value="1" @checked($s['options']['children_in_pax']) onchange="this.form.submit()"> {{ __('pms.hs.add_children') }}</label>
-                <label class="flex items-center gap-2"><input type="checkbox" name="gunubirlik" value="1" @checked($s['options']['include_day_use']) onchange="this.form.submit()"> {{ __('pms.hs.include_day_use') }}</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="children" value="1" @checked($s['options']['children_in_pax']) onchange="this.form.submit()"> {{ __('pms.hs.add_children') }}</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="day_use" value="1" @checked($s['options']['include_day_use']) onchange="this.form.submit()"> {{ __('pms.hs.include_day_use') }}</label>
             </form>
         </div>
 

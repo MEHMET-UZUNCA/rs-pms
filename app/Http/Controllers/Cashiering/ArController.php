@@ -31,20 +31,20 @@ class ArController extends Controller
     public function index(Request $request): View
     {
         $p = app(Property::class);
-        $q = trim((string) $request->query('ara', ''));
+        $q = trim((string) $request->query('q', ''));
         $bd = $p->current_business_date->toImmutable();
         $accounts = DB::table('pms_ar_accounts as a')->leftJoin('pms_ar_account_types as t', 't.id', '=', 'a.ar_account_type_id')
             ->where('a.property_id', $p->id)->whereNull('a.deleted_at')
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => Like::contains($x, 'a.name', $q)->orWhere('a.account_number', $q)))
-            ->when($request->query('tip'), fn ($w, $t) => $w->where('a.ar_account_type_id', $t))
-            ->when(! $request->boolean('kapali'), fn ($w) => $w->where('a.status', '!=', 'closed'))
+            ->when($request->query('type'), fn ($w, $t) => $w->where('a.ar_account_type_id', $t))
+            ->when(! $request->boolean('closed'), fn ($w) => $w->where('a.status', '!=', 'closed'))
             ->orderBy('a.name')->limit(500)->get(['a.*', 't.code as type_code']);
         $accounts->each(function ($a) use ($bd) {
             $aging = $this->ar->aging((int) $a->id, $bd);
             $a->balance = $aging['total'];
             $a->overdue = round($aging['d30'] + $aging['d60'] + $aging['d90'] + $aging['over90'], 2);
         });
-        if ($request->boolean('bakiyeli')) {
+        if ($request->boolean('with_balance')) {
             $accounts = $accounts->filter(fn ($a) => abs($a->balance) >= 0.005)->values();
         }
 
@@ -57,7 +57,7 @@ class ArController extends Controller
         $p = app(Property::class);
         $type = DB::table('pms_ar_account_types')->where('property_id', $p->id)->where('code', GlobalSettings::value($p->id, 'ar', 'default_account_type'))->first();
 
-        return $this->form((object) ['id' => null, 'account_number' => '', 'ar_account_type_id' => $type?->id, 'profile_id' => (int) $request->query('profil') ?: null,
+        return $this->form((object) ['id' => null, 'account_number' => '', 'ar_account_type_id' => $type?->id, 'profile_id' => (int) $request->query('profile') ?: null,
             'name' => '', 'status' => 'active', 'credit_limit' => $type?->credit_limit_default, 'payment_terms_days' => $type->payment_terms_days ?? 30,
             'currency_code' => $p->base_currency, 'statement_email' => '', 'logo_cari_code' => '', 'contact_name' => '', 'contact_phone' => '', 'notes' => '', 'restricted_reason' => '']);
     }
@@ -83,7 +83,7 @@ class ArController extends Controller
         $a = $this->account($id);
         $bd = $p->current_business_date->toImmutable();
         $days = (int) GlobalSettings::value($p->id, 'ar', 'closed_transactions_days');
-        $all = $request->boolean('hepsi');
+        $all = $request->boolean('all');
         $invoices = DB::table('pms_ar_invoices as i')->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->leftJoin('pms_folios as f', 'f.id', '=', 'i.folio_id')
             ->where('i.ar_account_id', $id)
             ->when(! $all, fn ($q) => $q->where(fn ($w) => $w->whereIn('i.status', ['open', 'partially_paid', 'disputed'])->orWhere('i.updated_at', '>=', now()->subDays(max(0, $days)))))
@@ -156,8 +156,8 @@ class ArController extends Controller
         $p = app(Property::class);
         $a = $this->account($id);
         $bd = $p->current_business_date->toImmutable();
-        $from = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd->startOfMonth();
-        $to = BusinessDateInput::parse((string) $request->query('bit', ''), $bd) ?? $bd;
+        $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd->startOfMonth();
+        $to = BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? $bd;
         $st = $this->ar->statement($id, $from, $to);
         if (! GlobalSettings::value($p->id, 'ar', 'print_zero_balance')) {
             $st['lines'] = $st['lines']->filter(fn ($l) => abs($l->debit - $l->credit) >= 0.005)->values();
@@ -181,8 +181,8 @@ class ArController extends Controller
             return back()->with('error', __('pms.ar.err_no_email'));
         }
         $bd = $p->current_business_date->toImmutable();
-        $from = BusinessDateInput::parse((string) $request->input('bas', ''), $bd) ?? $bd->startOfMonth();
-        $to = BusinessDateInput::parse((string) $request->input('bit', ''), $bd) ?? $bd;
+        $from = BusinessDateInput::parse((string) $request->input('from', ''), $bd) ?? $bd->startOfMonth();
+        $to = BusinessDateInput::parse((string) $request->input('to', ''), $bd) ?? $bd;
         $st = $this->ar->statement($id, $from, $to);
         if (! GlobalSettings::value($p->id, 'ar', 'print_zero_balance')) {   // yazdırılan ekstreyle aynı satırlar
             $st['lines'] = $st['lines']->filter(fn ($l) => abs($l->debit - $l->credit) >= 0.005)->values();

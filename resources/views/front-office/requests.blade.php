@@ -8,14 +8,14 @@
         <section class="flex-1 min-w-0 flex flex-col">
             <form method="GET" class="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-line">
                 @foreach (\App\Http\Controllers\FrontOffice\GuestRequestController::TABS as $key => $hotkey)
-                    <a href="{{ route('requests.index', ['sekme' => $key, 'departman' => $department]) }}" data-hotkey="{{ $hotkey }}"
+                    <a href="{{ route('requests.index', ['tab' => $key, 'department' => $department]) }}" data-hotkey="{{ $hotkey }}"
                        @class(['inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[13px] whitespace-nowrap',
                            'bg-brand-600 border-brand-600 text-white' => $tab === $key, 'bg-white border-line hover:bg-brand-50' => $tab !== $key,
                            '!border-danger !text-danger' => $key === 'overdue' && $counts['overdue'] > 0 && $tab !== $key])>
                         {{ __('pms.req.tabs.'.$key) }}@if (isset($counts[$key])) <b>{{ $counts[$key] }}</b>@endif <span class="text-[11px] opacity-70">{{ str_replace('alt+', 'Alt+', $hotkey) }}</span></a>
                 @endforeach
-                <input type="hidden" name="sekme" value="{{ $tab }}">
-                <select name="departman" class="input !w-48 ml-auto" onchange="this.form.submit()" aria-label="{{ __('pms.req.department') }}">
+                <input type="hidden" name="tab" value="{{ $tab }}">
+                <select name="department" class="input !w-48 ml-auto" onchange="this.form.submit()" aria-label="{{ __('pms.req.department') }}">
                     <option value="">{{ __('pms.req.all_departments') }}</option>
                     @foreach ($Svc::DEPARTMENTS as $d)<option value="{{ $d }}" @selected($department === $d)>{{ __('pms.req.departments.'.$d) }}</option>@endforeach
                 </select>

@@ -44,7 +44,7 @@ class GuestRequestTest extends DomainTestCase
         $this->actingAs($this->user)->post('/requests', ['kind' => 'complaint', 'department' => 'technical', 'priority' => 'normal', 'guest_name' => 'Lobi',
             'due_date' => now()->subDay()->format('d.m.Y'), 'due_time' => '10:00', 'message' => 'Klima çalışmıyor'])->assertSessionHas('status');
         $this->actingAs($this->user)->get('/')->assertSee('data-requests-badge', false)->assertSee('1 late requests');
-        $this->actingAs($this->user)->get('/requests?sekme=overdue')->assertSee('Klima çalışmıyor')->assertDontSee('Ekstra yastık');
+        $this->actingAs($this->user)->get('/requests?tab=overdue')->assertSee('Klima çalışmıyor')->assertDontSee('Ekstra yastık');
 
         $this->actingAs($this->user)->post('/requests', ['room' => '9999', 'kind' => 'request', 'department' => 'fnb', 'priority' => 'normal', 'due_time' => '10:00', 'message' => 'x'])->assertSessionHas('error');
         $this->actingAs($this->user)->post('/requests', ['kind' => 'request', 'department' => 'fnb', 'priority' => 'normal', 'due_time' => '10:00'])->assertSessionHasErrors('message');

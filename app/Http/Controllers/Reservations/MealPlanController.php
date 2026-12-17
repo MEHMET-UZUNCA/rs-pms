@@ -22,8 +22,8 @@ class MealPlanController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $from = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd;
-        $days = max(1, min(31, (int) $request->query('gun', 7)));
+        $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd;
+        $days = max(1, min(31, (int) $request->query('days', 7)));
 
         return view('reservations.meal-forecast', [
             'rows' => $this->meals->forecast($p->id, $from, $from->addDays($days - 1)), 'from' => $from, 'days' => $days,

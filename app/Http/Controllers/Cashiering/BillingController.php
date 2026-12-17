@@ -41,7 +41,7 @@ class BillingController extends Controller
         $this->own($reservation->property_id);
         $reservation->load(['profile', 'room', 'roomType', 'rateCode']);
         $windows = Folio::where('reservation_id', $reservation->id)->get()->keyBy('window');
-        $current = max(1, min(8, (int) $request->query('pencere', 1)));
+        $current = max(1, min(8, (int) $request->query('window', 1)));
 
         return $this->page($request, $reservation, $windows, $current, $windows->get($current));
     }
@@ -191,7 +191,7 @@ class BillingController extends Controller
             return redirect()->route('billing.account', $account)->with('status', __('pms.billing.checked_out_to_account', ['name' => $reservation->profile?->display_name, 'number' => $account->folio_number]));
         }
 
-        return redirect()->route('reservations.navigator', ['f' => 'cikmis'])
+        return redirect()->route('reservations.navigator', ['f' => 'departed'])
             ->with('status', __('pms.billing.checked_out', ['name' => $reservation->profile?->display_name]));
     }
 
@@ -284,7 +284,7 @@ class BillingController extends Controller
 
     private function page(Request $request, ?Reservation $reservation, $windows, int $current, ?Folio $folio): View
     {
-        $showReversed = $request->boolean('duzeltmeler');
+        $showReversed = $request->boolean('corrections');
         $postings = $folio ? DB::table('pms_postings as p')
             ->join('pms_transaction_codes as tc', 'tc.id', '=', 'p.transaction_code_id')
             ->leftJoin('pms_users as u', 'u.id', '=', 'p.posted_by')

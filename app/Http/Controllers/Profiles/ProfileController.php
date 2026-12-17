@@ -34,11 +34,11 @@ class ProfileController extends Controller
     public function index(Request $request): View
     {
         $p = app(Property::class);
-        $type = in_array($request->query('tur'), ProfileService::TYPES, true) ? $request->query('tur') : 'individual';
-        $name = trim((string) $request->query('ad', ''));
-        $city = trim((string) $request->query('sehir', ''));
-        $contact = trim((string) $request->query('iletisim', ''));
-        $showInactive = $request->boolean('pasif');
+        $type = in_array($request->query('type'), ProfileService::TYPES, true) ? $request->query('type') : 'individual';
+        $name = trim((string) $request->query('name', ''));
+        $city = trim((string) $request->query('city', ''));
+        $contact = trim((string) $request->query('contact', ''));
+        $showInactive = $request->boolean('inactive');
 
         $rows = Profile::query()->where('property_id', $p->id)->where('type', $type)->whereNull('merged_into_id')
             ->when(! $showInactive, fn ($q) => $q->whereIn('status', ['active', 'blacklisted']))
@@ -64,7 +64,7 @@ class ProfileController extends Controller
         return view('profiles.index', [
             'rows' => $rows, 'stays' => $stays, 'type' => $type, 'name' => $name, 'city' => $city, 'contact' => $contact, 'showInactive' => $showInactive,
             'counts' => $counts, 'types' => ProfileService::visibleTypes($p->id, $counts),
-            'selected' => (int) $request->query('secili', session('selected', 0)), 'limit' => self::LIMIT,
+            'selected' => (int) $request->query('selected', session('selected', 0)), 'limit' => self::LIMIT,
         ]);
     }
 
@@ -90,7 +90,7 @@ class ProfileController extends Controller
     /** Select Profile Type penceresinden: seçilen tipte yeni profil. */
     public function choose(Request $request): RedirectResponse
     {
-        $type = (string) $request->query('tur');
+        $type = (string) $request->query('type');
         abort_unless(in_array($type, ProfileService::TYPES, true), 404);
 
         return redirect()->route('profiles.create', $type);
@@ -197,7 +197,7 @@ class ProfileController extends Controller
 
         $saved = $this->profiles->save($p->id, $data, $profile, $request->user()->id);
 
-        return redirect()->route('profiles.index', ['tur' => $type, 'ad' => $saved->display_name])->with('status', __('pms.common.saved', ['name' => $saved->display_name]))->with('selected', $saved->id);
+        return redirect()->route('profiles.index', ['type' => $type, 'name' => $saved->display_name])->with('status', __('pms.common.saved', ['name' => $saved->display_name]))->with('selected', $saved->id);
     }
 
     /** SORU-13: profil kartında muafiyet alanı (genel ayar açık ve profiles.tax_exemption yetkisi). */
@@ -221,7 +221,7 @@ class ProfileController extends Controller
             'segments' => $list('pms_market_segments', 'sort'), 'sources' => $list('pms_source_codes', 'sort'), 'rates' => $list('pms_rate_codes'),
             // Profil ekleri sekmeleri (kayıtlı profilde)
             'extras' => $profile->exists ? app(ProfileExtrasService::class)->data($profile) : null,
-            'tab' => (string) request()->query('sekme', ''),
+            'tab' => (string) request()->query('tab', ''),
             'commissionCodes' => DB::table('pms_commission_codes')->where('property_id', $p)
                 ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) $profile->commission_code_id))->orderBy('code')->get(['id', 'code', 'name']),
             'exemptions' => self::exemptionEditable() || $profile->tax_exemption_id
@@ -234,7 +234,7 @@ class ProfileController extends Controller
     {
         $this->own($profile);
         abort_if((bool) $profile->merged_into_id, 404);
-        $q = trim((string) $request->query('ara', ''));
+        $q = trim((string) $request->query('q', ''));
 
         return view('profiles.merge', [
             'profile' => $profile->load(['addresses', 'communications']), 'candidates' => $merge->candidates($profile), 'q' => $q,
@@ -256,7 +256,7 @@ class ProfileController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('profiles.index', ['tur' => $keep->type, 'ad' => $keep->display_name])->with('selected', $keep->id)
+        return redirect()->route('profiles.index', ['type' => $keep->type, 'name' => $keep->display_name])->with('selected', $keep->id)
             ->with('status', __('pms.merge.done', ['drop' => $drop->display_name, 'keep' => $keep->display_name]));
     }
 
@@ -270,7 +270,7 @@ class ProfileController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('profiles.index', ['tur' => 'individual'])->with('status', __('pms.kvkk.done'));
+        return redirect()->route('profiles.index', ['type' => 'individual'])->with('status', __('pms.kvkk.done'));
     }
 
     private function own(Profile $profile): void

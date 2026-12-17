@@ -97,7 +97,7 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->assertStringContainsString('width=device-width', $html);
         $this->assertStringNotContainsString('data-mobile-room="1102"', $html);   // dolu ve temiz oda kirli listesinde yok
         $guest = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('r.status', 'in_house')->value('p.last_name');
-        $this->assertStringNotContainsString((string) $guest, $this->actingAs($this->user)->get('/housekeeping/mobile?f=hepsi')->getContent());   // misafir adı yok
+        $this->assertStringNotContainsString((string) $guest, $this->actingAs($this->user)->get('/housekeeping/mobile?f=all')->getContent());   // misafir adı yok
 
         $this->actingAs($this->user)->from('/housekeeping/mobile')->post('/housekeeping/status', ['rooms' => [$this->room('1107')->id], 'code' => 'CL'])
             ->assertRedirect('/housekeeping/mobile');
@@ -119,7 +119,7 @@ class HousekeepingScreenTest extends DomainTestCase
         DB::table('pms_user_properties')->insert(['user_id' => $attendant->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'HKA')->value('id')]);
 
         $this->actingAs($attendant)->get('/')->assertRedirect(route('housekeeping.mobile'));
-        $page = $this->actingAs($attendant)->get('/housekeeping/mobile?f=hepsi')->assertOk();
+        $page = $this->actingAs($attendant)->get('/housekeeping/mobile?f=all')->assertOk();
         $page->assertSee('data-room-cards', false)->assertSee(route('logout'), false)->assertDontSee(__('pms.hkm.desktop'));
         $page->assertSee('data-mobile-room="1102"', false);   // "Hepsi": dolu ve temiz oda da listede
         $this->actingAs($attendant)->get('/reservations')->assertForbidden();

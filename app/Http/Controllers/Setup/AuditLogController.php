@@ -16,11 +16,11 @@ class AuditLogController extends Controller
     {
         $p = app(Property::class);
         $today = now()->toImmutable();
-        $from = BusinessDateInput::parse((string) $request->query('bas', ''), $today) ?? $today->subDays(7);
-        $to = BusinessDateInput::parse((string) $request->query('bit', ''), $today) ?? $today;
-        $type = (string) $request->query('tur', '');
-        $user = (int) $request->query('kullanici');
-        $id = (int) $request->query('kayit');
+        $from = BusinessDateInput::parse((string) $request->query('from', ''), $today) ?? $today->subDays(7);
+        $to = BusinessDateInput::parse((string) $request->query('to', ''), $today) ?? $today;
+        $type = (string) $request->query('type', '');
+        $user = (int) $request->query('user');
+        $id = (int) $request->query('record');
 
         return view('setup.audit', [
             'rows' => DB::table('pms_audit_logs as a')->leftJoin('pms_users as u', 'u.id', '=', 'a.user_id')

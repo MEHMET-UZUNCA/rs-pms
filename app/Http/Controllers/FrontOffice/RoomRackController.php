@@ -27,12 +27,12 @@ class RoomRackController extends Controller
     {
         $property = app(Property::class);
         $bd = CarbonImmutable::parse($property->current_business_date);
-        $start = BusinessDateInput::parse($request->query('bas'), $bd) ?? $bd;
-        $span = in_array((int) $request->query('gun'), self::SPANS, true) ? (int) $request->query('gun') : 14;
+        $start = BusinessDateInput::parse($request->query('from'), $bd) ?? $bd;
+        $span = in_array((int) $request->query('days'), self::SPANS, true) ? (int) $request->query('days') : 14;
         $end = $start->addDays($span);   // hariç
-        $typeId = (int) $request->query('tip');
-        $floorId = (int) $request->query('kat');
-        $grouped = $request->boolean('grup');   // oda tipine göre gruplu
+        $typeId = (int) $request->query('room_type');
+        $floorId = (int) $request->query('floor');
+        $grouped = $request->boolean('group');   // oda tipine göre gruplu
 
         $rooms = DB::table('pms_rooms as r')->join('pms_room_types as t', 't.id', '=', 'r.room_type_id')
             ->leftJoin('pms_floors as f', 'f.id', '=', 'r.floor_id')

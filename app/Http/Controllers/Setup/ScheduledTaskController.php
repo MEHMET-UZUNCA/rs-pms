@@ -25,7 +25,7 @@ class ScheduledTaskController extends Controller
     {
         $p = app(Property::class);
         $rows = DB::table('pms_scheduled_tasks')->where('property_id', $p->id)->orderBy('name')->get();
-        $selected = $rows->firstWhere('id', (int) $request->query('secili')) ?? null;
+        $selected = $rows->firstWhere('id', (int) $request->query('selected')) ?? null;
 
         return view('setup.scheduled-tasks.index', [
             'rows' => $rows, 'selected' => $selected, 'tz' => $p->timezone ?: config('app.timezone'),
@@ -36,7 +36,7 @@ class ScheduledTaskController extends Controller
 
     public function create(Request $request): View
     {
-        $copy = $request->query('kopya') ? DB::table('pms_scheduled_tasks')->where('property_id', app(Property::class)->id)->where('id', (int) $request->query('kopya'))->first() : null;
+        $copy = $request->query('copy') ? DB::table('pms_scheduled_tasks')->where('property_id', app(Property::class)->id)->where('id', (int) $request->query('copy'))->first() : null;
         $task = $copy ? (object) (['id' => null, 'name' => $copy->name.' (2)'] + (array) $copy) : (object) ['id' => null, 'name' => '', 'report' => 'free_rooms', 'date_mode' => 'business_date',
             'range_days' => null, 'format' => 'excel', 'destination' => 'email', 'recipients' => '', 'subject' => '', 'body' => '', 'file_name' => '{date}-{time}',
             'rhythm' => 'daily', 'run_time' => '08:00', 'weekdays' => null, 'month_day' => null, 'is_active' => true];
@@ -73,7 +73,7 @@ class ScheduledTaskController extends Controller
     {
         $result = $this->tasks->run($this->find($id), $request->user()->id);
 
-        return redirect()->route('setup.tasks.index', ['secili' => $id])
+        return redirect()->route('setup.tasks.index', ['selected' => $id])
             ->with($result->status === 'ok' ? 'status' : 'error', $result->status === 'ok' ? __('pms.tasks.ran', ['rows' => $result->rows]).' '.$result->message : $result->message);
     }
 
@@ -118,7 +118,7 @@ class ScheduledTaskController extends Controller
             Audit::record('scheduled_task', $id, 'created', null, $values, null, $p->id);
         }
 
-        return redirect()->route('setup.tasks.index', ['secili' => $id])->with('status', __('pms.common.saved', ['name' => $data['name']]));
+        return redirect()->route('setup.tasks.index', ['selected' => $id])->with('status', __('pms.common.saved', ['name' => $data['name']]));
     }
 
     private function form(object $task): View

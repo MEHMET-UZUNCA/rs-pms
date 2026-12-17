@@ -32,8 +32,8 @@ class HousekeepingController extends Controller
         $property = app(Property::class);
         $bd = $property->current_business_date->toDateString();
         $filter = array_key_exists((string) $request->query('f'), self::FILTERS) ? $request->query('f') : null;
-        $floor = (int) $request->query('kat');
-        $block = (int) $request->query('blok');
+        $floor = (int) $request->query('floor');
+        $block = (int) $request->query('block');
 
         $rooms = DB::table('pms_rooms as r')->join('pms_room_types as t', 't.id', '=', 'r.room_type_id')
             ->leftJoin('pms_floors as f', 'f.id', '=', 'r.floor_id')->leftJoin('pms_buildings as b', 'b.id', '=', 'r.building_id')
@@ -97,9 +97,9 @@ class HousekeepingController extends Controller
      */
     public function mobile(Request $request): View
     {
-        $tab = (string) $request->query('f', 'kirli');   // sekme, istek değiştirilmeden önce okunur
+        $tab = (string) $request->query('f', 'dirty');   // sekme, istek değiştirilmeden önce okunur
         $data = $this->index($request->merge(['f' => in_array($tab, ['vd', 'od', 'dep', 'arr', 'ins', 'mur'], true) ? $tab : null]))->getData();
-        $dirty = $tab === 'kirli';
+        $dirty = $tab === 'dirty';
         if ($dirty) {
             $data['rooms'] = $data['rooms']->filter(fn ($r) => in_array($r->hk_status, ['dirty', 'pickup'], true))->values();
         }
@@ -108,11 +108,11 @@ class HousekeepingController extends Controller
         $requests = DB::table('pms_traces')->where('property_id', app(Property::class)->id)->where('department', 'housekeeping')
             ->whereIn('status', ['open', 'in_progress'])->whereNotNull('room_id')->orderBy('trace_date')->orderBy('trace_time')->get(['id', 'room_id', 'message', 'priority', 'trace_time', 'status'])
             ->groupBy('room_id');
-        if ($tab === 'istek') {
+        if ($tab === 'requests') {
             $data['rooms'] = $data['rooms']->filter(fn ($r) => isset($requests[$r->id]))->values();
         }
 
-        return view('housekeeping.mobile', $data + ['tab' => $tab === 'istek' ? 'istek' : ($dirty ? 'kirli' : ($data['filter'] ?? 'hepsi')), 'requests' => $requests]);
+        return view('housekeeping.mobile', $data + ['tab' => $tab === 'requests' ? 'requests' : ($dirty ? 'dirty' : ($data['filter'] ?? 'all')), 'requests' => $requests]);
     }
 
     public function status(Request $request): RedirectResponse

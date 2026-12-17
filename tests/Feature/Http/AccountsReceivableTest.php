@@ -114,18 +114,18 @@ class AccountsReceivableTest extends DomainTestCase
         $aging = $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-12-01'));
         $this->assertSame([600.0, 1000.0], [$aging['current'], $aging['d90']]);   // Kasım vadesi gelmemiş; Eylül faturasının vadesi (01.10) 61 gün geçmiş
 
-        $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/statement?bas=01.08.2026&bit=01.12.2026")->assertOk()->assertSee('data-statement', false)->assertSee('1.600,00');
+        $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/statement?from=01.08.2026&to=01.12.2026")->assertOk()->assertSee('data-statement', false)->assertSee('1.600,00');
         $this->assertSame(1, DB::table('pms_ar_statements')->where('ar_account_id', $acc->id)->count());
         $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/reminder")->assertOk()->assertSee('data-reminder', false)->assertSee('1.000,00');
         $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/reminder");
         $this->assertSame(2, (int) DB::table('pms_ar_reminders')->where('ar_account_id', $acc->id)->max('level'));
-        $this->actingAs($this->user)->get('/reports?r=ar_aging&goster=1')->assertOk()->assertSee('Kıbrıs Tur Ltd');
+        $this->actingAs($this->user)->get('/reports?r=ar_aging&show=1')->assertOk()->assertSee('Kıbrıs Tur Ltd');
 
         // Ekstre e-postası
         Mail::fake();
         $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/statement/send")->assertSessionHas('error');   // adres yok
         DB::table('pms_ar_accounts')->where('id', $acc->id)->update(['statement_email' => 'muhasebe@kibristur.test']);
-        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/statement/send", ['bas' => '01.08.2026', 'bit' => '01.12.2026'])->assertSessionHas('status');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/statement/send", ['from' => '01.08.2026', 'to' => '01.12.2026'])->assertSessionHas('status');
         // HATA-69: ek kendi başına açılan ekstre (araç çubuğu / betik / iç adres yok); metin müşteriye ve döneme göre
         Mail::assertSent(StatementMail::class, function ($m) {
             $this->assertStringContainsString('data-statement', $m->document);
@@ -156,6 +156,6 @@ class AccountsReceivableTest extends DomainTestCase
         $pay = DB::table('pms_ar_payments')->where('ar_account_id', $acc->id)->first();
         $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments/{$pay->id}/cancel")->assertSessionHas('status');
         $this->assertSame(0.0, $cashiers->totals($shift)->firstWhere('transaction_code_id', $cash)->system_amount);   // iptal aynı vardiyada eksi
-        $this->actingAs($this->user)->get('/reports?r=cashier&goster=1')->assertOk()->assertSee('(A/R)');
+        $this->actingAs($this->user)->get('/reports?r=cashier&show=1')->assertOk()->assertSee('(A/R)');
     }
 }

@@ -31,7 +31,7 @@ class QuickKeysTest extends DomainTestCase
         foreach (['Ctrl+A', 'Ctrl+B', 'Ctrl+I', 'Ctrl+L', 'Ctrl+N', 'Ctrl+U', 'Ctrl+Shift+R', 'F1'] as $key) {
             $this->assertStringContainsString($key, $html);
         }
-        $this->assertStringContainsString('href="'.route('reservations.navigator', ['f' => 'gelecek']).'" data-hotkey="ctrl+a" data-hotkey-global', $html);
+        $this->assertStringContainsString('href="'.route('reservations.navigator', ['f' => 'upcoming']).'" data-hotkey="ctrl+a" data-hotkey-global', $html);
         $this->assertStringContainsString('data-hotkey="ctrl+n alt+shift+n" data-hotkey-global', $html);
         $this->assertStringContainsString('href="'.route('shortcuts').'" data-hotkey="f1" data-hotkey-global', $html);
         $this->assertStringContainsString('href="'.route('front-office.house-status').'" data-hotkey="ctrl+h" data-hotkey-global', $html);

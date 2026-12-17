@@ -16,9 +16,9 @@ class ReconciliationController extends Controller
     {
         $p = app(Property::class);
         $today = now($p->timezone ?: config('app.timezone'))->toImmutable()->startOfDay();
-        $date = BusinessDateInput::parse((string) $request->query('tarih', ''), $today) ?? $today;
-        $section = in_array($request->query('bolum'), ReconciliationService::SECTIONS, true) ? $request->query('bolum') : null;
-        $onlyDiff = $request->boolean('fark');
+        $date = BusinessDateInput::parse((string) $request->query('date', ''), $today) ?? $today;
+        $section = in_array($request->query('section'), ReconciliationService::SECTIONS, true) ? $request->query('section') : null;
+        $onlyDiff = $request->boolean('diff');
         $result = $service->run($p->id, $date->toDateString());
         $lines = collect($result['lines'])->when($section, fn ($c) => $c->where('section', $section))->when($onlyDiff, fn ($c) => $c->where('kind', 'diff'))->values();
 

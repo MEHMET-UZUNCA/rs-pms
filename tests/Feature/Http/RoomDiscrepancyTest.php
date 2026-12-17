@@ -63,11 +63,11 @@ class RoomDiscrepancyTest extends DomainTestCase
         $this->assertSame(1, substr_count($this->actingAs($this->hk)->get('/room-discrepancies?type=sleep')->getContent(), 'data-discrepancy='));
 
         // Rapor: yazdırma ve CSV (Rooms / Housekeeping)
-        $csv = $this->actingAs($this->hk)->get('/reports?r=discrepant_rooms&goster=1&format=csv')->assertOk()->streamedContent();
+        $csv = $this->actingAs($this->hk)->get('/reports?r=discrepant_rooms&show=1&format=csv')->assertOk()->streamedContent();
         $this->assertStringContainsString('1102', $csv);
         $this->assertStringContainsString('Skip', $csv);
         $this->assertStringContainsString('Sleep', $csv);
-        $this->actingAs($this->hk)->get('/reports?r=discrepant_rooms&goster=1&format=print')->assertOk()->assertSee('Discrepant Rooms');
+        $this->actingAs($this->hk)->get('/reports?r=discrepant_rooms&show=1&format=print')->assertOk()->assertSee('Discrepant Rooms');
 
         // Geçmiş: bildirim oda durum geçmişine
         $this->assertSame('occupied:2', DB::table('pms_room_status_logs')->where('room_id', $this->id('1107'))->where('field', 'hk_reported')->value('to_value'));

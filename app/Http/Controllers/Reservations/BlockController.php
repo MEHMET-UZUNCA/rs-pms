@@ -23,8 +23,8 @@ class BlockController extends Controller
     public function index(Request $request): View
     {
         $p = app(Property::class);
-        $status = in_array($request->query('durum'), ['active', 'cancelled', 'past'], true) ? $request->query('durum') : 'active';
-        $q = trim((string) $request->query('ara', ''));
+        $status = in_array($request->query('status'), ['active', 'cancelled', 'past'], true) ? $request->query('status') : 'active';
+        $q = trim((string) $request->query('q', ''));
         $bd = $p->current_business_date->toDateString();
 
         $rows = DB::table('pms_blocks as b')->leftJoin('pms_profiles as a', 'a.id', '=', 'b.profile_id')->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'b.rate_code_id')
@@ -44,7 +44,7 @@ class BlockController extends Controller
 
     public function create(Request $request): View
     {
-        $type = $request->query('tur') === 'allotment' ? 'allotment' : 'group';
+        $type = $request->query('type') === 'allotment' ? 'allotment' : 'group';
         $bd = app(Property::class)->current_business_date;
 
         return $this->form(new Block(['type' => $type, 'status' => 'tentative', 'block_status' => 'INI', 'start_date' => $bd, 'end_date' => $bd->copy()->addDays(3)]), []);

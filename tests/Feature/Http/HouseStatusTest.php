@@ -62,7 +62,7 @@ class HouseStatusTest extends DomainTestCase
         foreach (['House Status', 'Total to sell', 'Expected Arrivals', 'Arrival Rooms assigned', 'Clean Rooms', 'Rooms in Queue', 'Average Room Rate gross', 'In House Tonight', 'Add Children to Pax'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
-        $this->assertStringContainsString(route('reservations.navigator', ['f' => 'gelecek']), $html);   // aşağı ok: listeye git
+        $this->assertStringContainsString(route('reservations.navigator', ['f' => 'upcoming']), $html);   // aşağı ok: listeye git
         $this->actingAs($this->user('HKS'))->get('/house-status')->assertOk();                          // kat hizmetleri de görür
         $this->actingAs($this->user('IFC'))->get('/house-status')->assertForbidden();
     }

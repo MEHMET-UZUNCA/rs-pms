@@ -28,8 +28,8 @@ class AmenityDeliveryController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $date = BusinessDateInput::parse((string) $request->query('tarih', ''), $bd) ?? $bd;
-        $department = in_array($request->query('bolum'), self::DEPARTMENTS, true) ? (string) $request->query('bolum') : null;
+        $date = BusinessDateInput::parse((string) $request->query('date', ''), $bd) ?? $bd;
+        $department = in_array($request->query('department'), self::DEPARTMENTS, true) ? (string) $request->query('department') : null;
         $rows = $this->options->amenitiesDue($p->id, $date->toDateString())->when($department, fn ($c) => $c->where('department', $department)->values());
 
         return view('housekeeping.amenities', ['rows' => $rows, 'date' => $date, 'department' => $department, 'businessDate' => $bd,

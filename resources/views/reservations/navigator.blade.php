@@ -14,17 +14,17 @@
 
     <form method="GET" action="{{ route('reservations.navigator') }}" class="grid gap-2 px-3 py-2 border-b border-line grid-cols-2 md:grid-cols-4 xl:grid-cols-8 items-end" data-navigator-query>
         <label><span class="field-label">{{ __('pms.res.name') }} <span class="kbd">Alt+A</span></span>
-            <input name="ad" value="{{ $query['ad'] }}" class="input" autocomplete="off" data-hotkey="alt+a" @if (! $filter) autofocus @endif></label>
-        <label><span class="field-label">{{ __('pms.res.room') }}</span><input name="oda" value="{{ $query['oda'] }}" class="input" autocomplete="off"></label>
+            <input name="name" value="{{ $query['name'] }}" class="input" autocomplete="off" data-hotkey="alt+a" @if (! $filter) autofocus @endif></label>
+        <label><span class="field-label">{{ __('pms.res.room') }}</span><input name="room" value="{{ $query['room'] }}" class="input" autocomplete="off"></label>
         <label><span class="field-label">{{ __('pms.res.conf_no') }}</span><input name="no" value="{{ $query['no'] }}" class="input" autocomplete="off"></label>
-        <label><span class="field-label">{{ __('pms.res.company_agent') }}</span><input name="firma" value="{{ $query['firma'] }}" class="input" autocomplete="off"></label>
-        <label><span class="field-label">{{ __('pms.res.arrival') }} <span class="text-muted">{{ __('pms.res.date_hint') }}</span></span><input name="gelis" value="{{ $query['gelis'] }}" class="input" autocomplete="off"></label>
-        <label><span class="field-label">{{ __('pms.res.departure') }}</span><input name="cikis" value="{{ $query['cikis'] }}" class="input" autocomplete="off"></label>
+        <label><span class="field-label">{{ __('pms.res.company_agent') }}</span><input name="company" value="{{ $query['company'] }}" class="input" autocomplete="off"></label>
+        <label><span class="field-label">{{ __('pms.res.arrival') }} <span class="text-muted">{{ __('pms.res.date_hint') }}</span></span><input name="arrival" value="{{ $query['arrival'] }}" class="input" autocomplete="off"></label>
+        <label><span class="field-label">{{ __('pms.res.departure') }}</span><input name="departure" value="{{ $query['departure'] }}" class="input" autocomplete="off"></label>
         <div class="flex gap-2 md:col-span-2 xl:col-span-2">
-            <select name="durum" class="input min-w-36" aria-label="{{ __('pms.res.status') }}">
+            <select name="status" class="input min-w-36" aria-label="{{ __('pms.res.status') }}">
                 <option value="">{{ __('pms.res.all_statuses') }}</option>
                 @foreach (array_keys(\App\Http\Controllers\Reservations\NavigatorController::STATUSES) as $value)
-                    <option value="{{ $value }}" @selected($query['durum'] === $value)>{{ __('pms.res.statuses.'.$value) }}</option>
+                    <option value="{{ $value }}" @selected($query['status'] === $value)>{{ __('pms.res.statuses.'.$value) }}</option>
                 @endforeach
             </select>
             <button class="btn btn-primary" data-hotkey="f3" data-search-button>{{ __('pms.common.search') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F3</span></button>
@@ -44,7 +44,7 @@
                 @if ($filter)<input type="hidden" name="f" value="{{ $filter }}">@endif
                 @foreach ($query as $k => $v)@if ($v !== '')<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endif @endforeach
                 <label for="nav-group" class="text-muted">{{ __('pms.res.group_by') }}</label>
-                <select id="nav-group" name="grup" class="input h-7 py-0 w-40" onchange="this.form.submit()">
+                <select id="nav-group" name="group" class="input h-7 py-0 w-40" onchange="this.form.submit()">
                     @foreach (\App\Http\Controllers\Reservations\NavigatorController::GROUPS as $g)<option value="{{ $g }}" @selected($group === $g)>{{ __('pms.res.groups.'.$g) }}</option>@endforeach
                 </select>
             </form>

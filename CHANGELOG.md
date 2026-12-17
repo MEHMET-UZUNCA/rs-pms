@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Sorgu parametreleri İngilizce** (adresler gibi): `?tur=` → `?type=`, `?ad=` → `?name=`, `?ara=` → `?q=`, `?bas=` / `?bit=` →
+  `?from=` / `?to=`, `?gun=` → `?days=` (uyandırma ve seyir defterinde `?date=`), `?sekme=` → `?tab=`, `?secili=` → `?selected=`,
+  `?pasif=` → `?inactive=`, `?acenta=` → `?agent=` (komisyonlar), `?goster=` → `?show=`, `?dil=` → `?lang=` … ve navigatör süzgeçleri `?f=iceride` → `?f=in-house`,
+  `gelecek` → `upcoming`, `gidecek` → `departing`, `cikmis` → `departed`, `fa-acilacak` → `fa-opening` …; mobil kat hizmetleri
+  `kirli` / `istek` / `hepsi` → `dirty` / `requests` / `all`. Ekranlar, menü, kısayollar, JavaScript ve testler yeni adları kullanır.
+  Eski adlar bir süre daha okunur (`TranslateLegacyQuery` ara katmanı, tablo `LegacyQuery`); eski yol + eski sorgu yeni yol + yeni sorguya
+  301 ile yönlenir, yer imleri bozulmaz. docs/07 §7.6. (M.U)
 - **Testçi bulguları (Geliştirici 1):**
   - HATA-80: vardiya hareket listesinde ve dökümünde ters çevrilen depozito mahsup satırı "ters kayıt" olarak işaretli ve soluk görünür.
   - Rezervasyon kartı: misafir anlaşmanın sahibiyse "Anlaşmalı fiyat önerildi" ipucunda boş parantez basılmaz.

@@ -27,7 +27,7 @@ class PackageController extends Controller
     {
         $p = app(Property::class)->id;
         $packages = DB::table('pms_packages')->where('property_id', $p)->whereNull('deleted_at')->orderBy('type')->orderBy('code')->get();
-        $selected = $packages->firstWhere('id', (int) $request->query('paket', session('package', 0))) ?? $packages->first();
+        $selected = $packages->firstWhere('id', (int) $request->query('package', session('package', 0))) ?? $packages->first();
 
         return view('setup.catalog.packages', [
             'packages' => $packages, 'selected' => $selected,
@@ -57,7 +57,7 @@ class PackageController extends Controller
             $id = DB::table('pms_packages')->insertGetId($data + ['property_id' => $p, 'created_at' => now()]);
         }
 
-        return redirect()->route('setup.packages.index', ['paket' => $id])->with('status', __('pms.common.saved', ['name' => $data['code']]));
+        return redirect()->route('setup.packages.index', ['package' => $id])->with('status', __('pms.common.saved', ['name' => $data['code']]));
     }
 
     public function destroy(int $id): RedirectResponse
@@ -90,7 +90,7 @@ class PackageController extends Controller
         $element ? DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id)->update($data)
             : DB::table('pms_package_elements')->insert($data + ['package_id' => $id]);
 
-        return redirect()->route('setup.packages.index', ['paket' => $id])->with('status', __('pms.catalog.element_saved'));
+        return redirect()->route('setup.packages.index', ['package' => $id])->with('status', __('pms.catalog.element_saved'));
     }
 
     public function deleteElement(int $id, int $element): RedirectResponse
@@ -98,6 +98,6 @@ class PackageController extends Controller
         abort_unless(DB::table('pms_packages')->where('id', $id)->where('property_id', app(Property::class)->id)->exists(), 404);
         DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id)->delete();
 
-        return redirect()->route('setup.packages.index', ['paket' => $id])->with('status', __('pms.catalog.element_deleted'));
+        return redirect()->route('setup.packages.index', ['package' => $id])->with('status', __('pms.catalog.element_deleted'));
     }
 }

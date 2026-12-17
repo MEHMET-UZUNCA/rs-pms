@@ -75,7 +75,7 @@ class OverbookingTest extends DomainTestCase
         $this->assertSame(1, $count());
 
         // Overbooking sınırı: 1 oda daha uyarısız
-        $this->actingAs($sup)->get('/overbooking?bas=05.12.2026')->assertOk()->assertSee('Overbooking')->assertSee('name="limit['.$this->type.'][2026-12-05]"', false);
+        $this->actingAs($sup)->get('/overbooking?from=05.12.2026')->assertOk()->assertSee('Overbooking')->assertSee('name="limit['.$this->type.'][2026-12-05]"', false);
         $this->actingAs($sup)->post('/overbooking', ['limit' => [$this->type => ['2026-12-05' => '2']]])->assertSessionHas('status');
         $this->assertSame(2, (int) DB::table('pms_overbooking_limits')->where('room_type_id', $this->type)->where('date', '2026-12-05')->value('limit'));
         $this->book($clerk)->assertSessionHasNoErrors();   // -2 ≥ -2

@@ -22,14 +22,14 @@ class TurnawayController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        $from = BusinessDateInput::parse((string) $request->query('bas', ''), $bd) ?? $bd->subDays(30);
-        $to = BusinessDateInput::parse((string) $request->query('bit', ''), $bd) ?? $bd;
-        $by = $request->query('tarih') === 'gelis' ? 't.arrival_date' : 't.business_date';
+        $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd->subDays(30);
+        $to = BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? $bd;
+        $by = $request->query('date') === 'arrival' ? 't.arrival_date' : 't.business_date';
         $rows = DB::table('pms_turnaways as t')->leftJoin('pms_room_types as rt', 'rt.id', '=', 't.room_type_id')
             ->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 't.rate_code_id')->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 't.reason_code_id')
             ->leftJoin('pms_source_codes as sc', 'sc.id', '=', 't.source_code_id')->leftJoin('pms_users as u', 'u.id', '=', 't.created_by')
             ->where('t.property_id', $p->id)->whereBetween($by, [$from->toDateString(), $to->toDateString()])
-            ->when($request->query('neden'), fn ($q, $r) => $q->where('t.reason_code_id', $r))
+            ->when($request->query('reason'), fn ($q, $r) => $q->where('t.reason_code_id', $r))
             ->orderByDesc('t.business_date')->orderByDesc('t.id')->limit(1000)
             ->get(['t.*', 'rt.code as room_type', 'rc.code as rate_code', 'rs.code as reason_code', 'rs.name as reason_name', 'sc.code as source', 'u.username']);
         $sum = fn (string $key) => $rows->groupBy($key)->map(fn ($g) => ['count' => $g->count(), 'nights' => $g->sum('nights'), 'persons' => $g->sum('persons')])->sortByDesc('count');
@@ -37,7 +37,7 @@ class TurnawayController extends Controller
         return view('reservations.turnaways', $this->lookups($p->id) + [
             'rows' => $rows, 'from' => $from, 'to' => $to, 'filters' => $request->query(),
             'byReason' => $sum('reason_name'), 'byType' => $sum('room_type'),
-            'prefill' => ['arrival' => $request->query('gelis'), 'room_type_id' => $request->query('tip')],
+            'prefill' => ['arrival' => $request->query('arrival'), 'room_type_id' => $request->query('room_type')],
         ]);
     }
 

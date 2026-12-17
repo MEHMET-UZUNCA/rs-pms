@@ -8,11 +8,11 @@
         <section class="flex-1 min-w-0 flex flex-col">
             <form method="GET" class="flex flex-wrap items-center gap-3 px-3 py-2 border-b border-line">
                 <input type="search" class="input w-32" placeholder="{{ __('pms.rooms_setup.number') }}" data-grid-filter="room-grid" aria-label="{{ __('pms.rooms_setup.number') }}" autofocus>
-                <select name="tip" class="input w-44" onchange="this.form.submit()" aria-label="{{ __('pms.res.room_type') }}"><option value="">{{ __('pms.rooms_setup.all_types') }}</option>
+                <select name="room_type" class="input w-44" onchange="this.form.submit()" aria-label="{{ __('pms.res.room_type') }}"><option value="">{{ __('pms.rooms_setup.all_types') }}</option>
                     @foreach ($types as $t)<option value="{{ $t->id }}" @selected($type === (int) $t->id)>{{ $t->code }} — {{ $t->name }}</option>@endforeach</select>
-                <select name="kat" class="input w-36" onchange="this.form.submit()" aria-label="{{ __('pms.hkscreen.floor') }}"><option value="">{{ __('pms.hkm.all_floors') }}</option>
+                <select name="floor" class="input w-36" onchange="this.form.submit()" aria-label="{{ __('pms.hkscreen.floor') }}"><option value="">{{ __('pms.hkm.all_floors') }}</option>
                     @foreach ($floors as $f)<option value="{{ $f->id }}" @selected($floor === (int) $f->id)>{{ $f->name }}</option>@endforeach</select>
-                <label class="flex items-center gap-1.5"><input type="checkbox" name="pasif" value="1" @checked($inactive) onchange="this.form.submit()"> {{ __('pms.rooms_setup.show_inactive') }}</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" name="inactive" value="1" @checked($inactive) onchange="this.form.submit()"> {{ __('pms.rooms_setup.show_inactive') }}</label>
             </form>
             <div class="flex-1 min-h-0 overflow-auto">
                 <table class="grid-table min-w-[48rem]" id="room-grid" data-grid data-selected="{{ session('selected', 0) }}">

@@ -9,13 +9,13 @@
             <form method="GET" class="flex flex-wrap items-end gap-3 px-3 py-2 border-b border-line">
                 <div class="flex gap-0.5" role="tablist">
                     @foreach (['active', 'past', 'cancelled'] as $i => $s)
-                        <a href="{{ route('blocks.index', ['durum' => $s, 'ara' => $q ?: null]) }}" role="tab" aria-selected="{{ $status === $s ? 'true' : 'false' }}" data-hotkey="alt+{{ $i + 1 }}"
+                        <a href="{{ route('blocks.index', ['status' => $s, 'q' => $q ?: null]) }}" role="tab" aria-selected="{{ $status === $s ? 'true' : 'false' }}" data-hotkey="alt+{{ $i + 1 }}"
                            @class(['px-3 h-8 inline-flex items-center gap-2 border rounded text-[13px]', 'bg-brand-50 border-brand-200 font-semibold' => $status === $s, 'border-line text-muted' => $status !== $s])>
                             {{ __('pms.block.filters.'.$s) }} <span class="kbd">Alt+{{ $i + 1 }}</span></a>
                     @endforeach
                 </div>
-                <input type="hidden" name="durum" value="{{ $status }}">
-                <label class="flex flex-col"><span class="field-label">{{ __('pms.common.search') }}</span><input name="ara" value="{{ $q }}" class="input w-56" autofocus autocomplete="off" placeholder="{{ __('pms.block.search_hint') }}"></label>
+                <input type="hidden" name="status" value="{{ $status }}">
+                <label class="flex flex-col"><span class="field-label">{{ __('pms.common.search') }}</span><input name="q" value="{{ $q }}" class="input w-56" autofocus autocomplete="off" placeholder="{{ __('pms.block.search_hint') }}"></label>
                 <button class="btn btn-primary" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F3</span></button>
             </form>
             <div class="flex-1 min-h-0 overflow-auto">
@@ -40,8 +40,8 @@
         </section>
         <aside class="w-44 shrink-0 border-l border-line p-2 flex flex-col gap-1.5">
             @if ($canEdit)
-                <a href="{{ route('blocks.create', ['tur' => 'group']) }}" class="btn btn-side" data-hotkey="alt+n insert">{{ __('pms.block.new_group') }} <span class="kbd ml-auto">Alt+N</span></a>
-                <a href="{{ route('blocks.create', ['tur' => 'allotment']) }}" class="btn btn-side" data-hotkey="alt+k">{{ __('pms.block.new_allotment') }} <span class="kbd ml-auto">Alt+K</span></a>
+                <a href="{{ route('blocks.create', ['type' => 'group']) }}" class="btn btn-side" data-hotkey="alt+n insert">{{ __('pms.block.new_group') }} <span class="kbd ml-auto">Alt+N</span></a>
+                <a href="{{ route('blocks.create', ['type' => 'allotment']) }}" class="btn btn-side" data-hotkey="alt+k">{{ __('pms.block.new_allotment') }} <span class="kbd ml-auto">Alt+K</span></a>
             @endif
             <a class="btn btn-side" data-needs-selection="block-grid" data-action="edit" data-hotkey="alt+e">{{ __('pms.block.open') }} <span class="kbd ml-auto">Enter</span></a>
             <a href="{{ route('home') }}" class="btn btn-side mt-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>

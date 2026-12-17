@@ -24,7 +24,7 @@
             @endif
         @endif
         @if ($can('front_office.requests') && ($lateRequests = app(\App\Domain\FrontOffice\Services\GuestRequestService::class)->overdueCount($currentProperty->id)) > 0)
-            <a href="{{ route('requests.index', ['sekme' => 'overdue']) }}" data-requests-badge class="px-2 rounded text-[12px] bg-danger text-white">{{ __('pms.req.badge', ['count' => $lateRequests]) }}</a>
+            <a href="{{ route('requests.index', ['tab' => 'overdue']) }}" data-requests-badge class="px-2 rounded text-[12px] bg-danger text-white">{{ __('pms.req.badge', ['count' => $lateRequests]) }}</a>
         @endif
         @php $migrationMode = \App\Domain\Migration\Center\MigrationSettings::for($currentProperty->id)->mode(); @endphp
         @if (in_array($migrationMode, \App\Domain\Migration\Center\MigrationSettings::SHADOW_MODES, true))

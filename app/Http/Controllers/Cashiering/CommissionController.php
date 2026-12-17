@@ -24,8 +24,8 @@ class CommissionController extends Controller
     public function index(Request $request): View
     {
         [$p, $from, $to] = $this->period($request);
-        $agent = (int) $request->query('acenta') ?: null;
-        $status = in_array($request->query('durum'), CommissionService::STATUSES, true) ? $request->query('durum') : null;
+        $agent = (int) $request->query('agent') ?: null;
+        $status = in_array($request->query('status'), CommissionService::STATUSES, true) ? $request->query('status') : null;
 
         return view('cashiering.commissions', [
             'rows' => $this->rows($p, $from, $to, $agent, $status),
@@ -38,7 +38,7 @@ class CommissionController extends Controller
     public function calculate(Request $request): RedirectResponse
     {
         [$p, $from, $to] = $this->period($request);
-        $agent = (int) $request->input('acenta') ?: null;
+        $agent = (int) $request->input('agent') ?: null;
         $count = $this->commissions->calculatePeriod($p, $from, $to, $agent, $request->user()->id);
 
         return redirect()->route('commissions.index', $this->query($from, $to, $agent))->with('status', __('pms.comm.calculated', ['count' => $count]));
@@ -97,8 +97,8 @@ class CommissionController extends Controller
     {
         $property = app(Property::class);
         $bd = CarbonImmutable::parse($property->current_business_date);
-        $from = BusinessDateInput::parse((string) $request->input('bas', ''), $bd) ?? $bd->subMonthNoOverflow()->startOfMonth();
-        $to = BusinessDateInput::parse((string) $request->input('bit', ''), $bd) ?? $bd;
+        $from = BusinessDateInput::parse((string) $request->input('from', ''), $bd) ?? $bd->subMonthNoOverflow()->startOfMonth();
+        $to = BusinessDateInput::parse((string) $request->input('to', ''), $bd) ?? $bd;
         if ($to->lt($from)) {
             [$from, $to] = [$to, $from];
         }
@@ -108,7 +108,7 @@ class CommissionController extends Controller
 
     private function query(string $from, string $to, ?int $agent): array
     {
-        return array_filter(['bas' => CarbonImmutable::parse($from)->format('d.m.Y'), 'bit' => CarbonImmutable::parse($to)->format('d.m.Y'), 'acenta' => $agent]);
+        return array_filter(['from' => CarbonImmutable::parse($from)->format('d.m.Y'), 'to' => CarbonImmutable::parse($to)->format('d.m.Y'), 'agent' => $agent]);
     }
 
     private function own(int $id): void

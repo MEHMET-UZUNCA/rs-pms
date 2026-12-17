@@ -23,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['property' => SetCurrentProperty::class, 'permission' => RequirePermission::class]);
         $middleware->redirectGuestsTo('/login');
         $middleware->append(SecurityHeaders::class);
-        $middleware->web(append: [EnsureActiveSession::class, SetLocale::class, RequirePasswordChange::class, NormalizeAmountInput::class]);
+        $middleware->web(append: [\App\Http\Middleware\TranslateLegacyQuery::class, EnsureActiveSession::class, SetLocale::class, RequirePasswordChange::class, NormalizeAmountInput::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

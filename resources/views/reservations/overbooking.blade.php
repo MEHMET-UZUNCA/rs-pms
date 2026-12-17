@@ -1,14 +1,14 @@
 @extends('layouts.app')
 @section('title', __('pms.ob.title'))
-@php $q = fn (array $over) => route('overbooking.index', array_merge(['bas' => $start->format('d.m.Y'), 'gun' => $span], $over)); @endphp
+@php $q = fn (array $over) => route('overbooking.index', array_merge(['from' => $start->format('d.m.Y'), 'days' => $span], $over)); @endphp
 @section('content')
 <div class="win flex-1">
     <div class="win-title"><span>{{ __('pms.ob.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.ob.subtitle') }}</span></div>
     <div class="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-line">
-        <a href="{{ $q(['bas' => $start->subDays($span)->format('d.m.Y')]) }}" class="btn" data-hotkey="alt+arrowleft">← {{ __('pms.rack.prev') }}</a>
-        <a href="{{ $q(['bas' => 't']) }}" class="btn" data-hotkey="alt+home">{{ __('pms.rack.today') }}</a>
-        <a href="{{ $q(['bas' => $start->addDays($span)->format('d.m.Y')]) }}" class="btn" data-hotkey="alt+arrowright">{{ __('pms.rack.next') }} →</a>
-        <div class="ml-auto flex gap-1">@foreach (\App\Http\Controllers\Reservations\OverbookingController::SPANS as $n)<a href="{{ $q(['gun' => $n]) }}" @class(['btn', 'btn-primary' => $n === $span])>{{ __('pms.rack.days', ['n' => $n]) }}</a>@endforeach</div>
+        <a href="{{ $q(['from' => $start->subDays($span)->format('d.m.Y')]) }}" class="btn" data-hotkey="alt+arrowleft">← {{ __('pms.rack.prev') }}</a>
+        <a href="{{ $q(['from' => 't']) }}" class="btn" data-hotkey="alt+home">{{ __('pms.rack.today') }}</a>
+        <a href="{{ $q(['from' => $start->addDays($span)->format('d.m.Y')]) }}" class="btn" data-hotkey="alt+arrowright">{{ __('pms.rack.next') }} →</a>
+        <div class="ml-auto flex gap-1">@foreach (\App\Http\Controllers\Reservations\OverbookingController::SPANS as $n)<a href="{{ $q(['days' => $n]) }}" @class(['btn', 'btn-primary' => $n === $span])>{{ __('pms.rack.days', ['n' => $n]) }}</a>@endforeach</div>
     </div>
     <form method="POST" action="{{ route('overbooking.save') }}" class="flex-1 min-h-0 flex flex-col">
         @csrf

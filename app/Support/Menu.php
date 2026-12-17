@@ -21,7 +21,7 @@ class Menu
                 ['new_reservation', $can('reservations.edit') ? route('reservations.create') : null],
                 ['update_reservation', $can('reservations.view') ? route('reservations.navigator') : null],
                 ['block_reservation', $can('reservations.view') ? route('blocks.index') : null],
-                ['group_reservation', $can('reservations.edit') ? route('blocks.create', ['tur' => 'group']) : null],
+                ['group_reservation', $can('reservations.edit') ? route('blocks.create', ['type' => 'group']) : null],
                 ['financial_accounts', $can('reservations.view') ? route('reservations.navigator', ['f' => 'fa']) : null],
                 ['availability', $can('reservations.view') ? route('availability.index') : null],
                 ['overbooking', $can('reservations.view') ? route('overbooking.index') : null],
@@ -30,8 +30,8 @@ class Menu
                 ['turnaways', $can('reservations.view') ? route('turnaways.index') : null],
             ],
             'front_office' => [
-                ['arrivals', $can('reservations.view') ? route('reservations.navigator', ['f' => 'gelecek']) : null],
-                ['in_house', $can('reservations.view') ? route('reservations.navigator', ['f' => 'iceride']) : null],
+                ['arrivals', $can('reservations.view') ? route('reservations.navigator', ['f' => 'upcoming']) : null],
+                ['in_house', $can('reservations.view') ? route('reservations.navigator', ['f' => 'in-house']) : null],
                 ['new_financial_account', $can('cashiering.accounts') ? route('accounts.create') : null],
                 ['queue_rooms', $can('reservations.view') ? route('queue.index') : null],
                 ['lost_found', $can('front_office.lost_found') ? route('lost-found.index') : null],
@@ -42,7 +42,7 @@ class Menu
                 ['logbook', $can('front_office.logbook') ? route('logbook.index') : null],
                 ['luggage', $can('front_office.luggage') ? route('luggage.index') : null],
             ],
-            'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'iceride']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null], ['commissions', $can('cashiering.commission') ? route('commissions.index') : null]],
+            'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'in-house']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null], ['commissions', $can('cashiering.commission') ? route('commissions.index') : null]],
             'housekeeping' => [
                 ['room_status', $can('housekeeping.view') ? route('housekeeping.index') : null],
                 ['out_of_order', $can('housekeeping.view') ? route('rooms.out-of-order') : null],

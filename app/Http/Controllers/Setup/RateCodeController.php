@@ -31,7 +31,7 @@ class RateCodeController extends Controller
     {
         $p = app(Property::class)->id;
         $search = trim((string) $request->query('q', ''));
-        $showInactive = $request->boolean('pasif');
+        $showInactive = $request->boolean('inactive');
         $webOnly = $request->boolean('web');
         $codes = RateCode::where('property_id', $p)
             ->when($webOnly, fn ($q) => $q->where('is_public', true))
@@ -46,7 +46,7 @@ class RateCodeController extends Controller
                 ->push(['category' => null, 'codes' => $codes->whereNull('rate_category_id')->values()])
                 ->filter(fn ($g) => $g['codes']->isNotEmpty() || ($g['category'] && $search === '')),
             'search' => $search, 'showInactive' => $showInactive, 'webOnly' => $webOnly, 'count' => $codes->count(),
-            'selected' => (int) $request->query('secili', session('selected', 0)),
+            'selected' => (int) $request->query('selected', session('selected', 0)),
         ]);
     }
 
@@ -233,7 +233,7 @@ class RateCodeController extends Controller
 
         $saved = $this->rates->saveDetail($rate, $values, $roomTypes, $detail, $request->user()->id);
 
-        return redirect()->route('setup.rates.edit', ['rate' => $rate, 'detay' => $saved->id])->with('status', __('pms.rates.detail_saved'));
+        return redirect()->route('setup.rates.edit', ['rate' => $rate, 'detail' => $saved->id])->with('status', __('pms.rates.detail_saved'));
     }
 
     private function form(RateCode $rate): View

@@ -300,6 +300,17 @@ Tablo `config/legacy_paths.php` (eski adres → rota adı); yönlendirmeler bu t
 `LegacyRedirectController`). Eski adrese POST / PUT gönderilmez (formlar yeni adresi kullanır). Dış sistemlerin çağırdığı adresler
 değişmedi: Web API `/api/v1/…` zaten İngilizce; Simphony ve santral TCP üzerinden bağlanır.
 
+**Sorgu parametreleri de İngilizcedir**: `?type=`, `?name=`, `?city=`, `?q=` (arama), `?department=`, `?date=`, `?from=` / `?to=`
+(dönem), `?days=` (gün sayısı), `?window=`, `?corrections=`, `?tab=`, `?floor=`, `?block=`, `?room_type=`, `?room=`, `?selected=`,
+`?inactive=`, `?show=`, `?archive=`, `?lang=` …; navigatör hızlı süzgeçleri `?f=in-house`, `upcoming`, `departing`, `departed`,
+`future`, `tentative`, `cancelled`, `no-show`, `deposit`, `web`, `fa`, `fa-opening`, `fa-closing`, `fa-closed`, `fa-future`; mobil kat
+hizmetleri sekmeleri `?f=dirty`, `requests`, `all`. **Eski Türkçe adlar** (`?tur=`, `?bas=`, `?gun=`, `?sekme=`, `?f=iceride` …) bir süre
+okunmaya devam eder: her GET isteğinde `TranslateLegacyQuery` ara katmanı eski adı ve değeri yenisine çevirir (yeni ad varsa eski ad yok
+sayılır); eski yoldan gelen istek de yeni yola yeni sorguyla 301 ile yönlenir (`/rezervasyon?f=iceride&ad=Smith` →
+`/reservations?f=in-house&name=Smith`). Tablo `App\Support\Http\LegacyQuery`: genel eşleme, ekrana göre farklı olanlar
+(uyandırma ve seyir defterinde `gun` → `date`, cari hesaplarda `tip` → `type`, mutabakatta `bolum` → `section`) ve değer çevirileri.
+Formların POST alanları da yeni adları kullanır (ör. onay mektubu `lang`, cari ekstre `from` / `to`).
+
 **Dil eklemek** (klasörü koymak yeterli):
 
 1. `lang/en/` klasörünü `lang/<kod>/` olarak kopyalayın (kod: `de`, `ru`, `pt_BR` …).

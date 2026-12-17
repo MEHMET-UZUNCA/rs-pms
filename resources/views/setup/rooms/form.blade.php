@@ -11,7 +11,7 @@
             <div><label class="field-label" for="number">{{ __('pms.rooms_setup.number') }}</label><input id="number" name="number" value="{{ $v('number') }}" maxlength="10" class="input uppercase" required data-autofocus autofocus></div>
             <div class="col-span-1 md:col-span-3"><label class="field-label" for="name">{{ __('pms.common.name') }}</label><input id="name" name="name" value="{{ $v('name') }}" maxlength="100" class="input"></div>
             <div><label class="field-label" for="room_type_id">{{ __('pms.res.room_type') }}</label>
-                <select id="room_type_id" name="room_type_id" class="input" required>@foreach ($types as $t)<option value="{{ $t->id }}" @selected((int) $v('room_type_id', request('tip')) === (int) $t->id)>{{ $t->code }} — {{ $t->name }}</option>@endforeach</select></div>
+                <select id="room_type_id" name="room_type_id" class="input" required>@foreach ($types as $t)<option value="{{ $t->id }}" @selected((int) $v('room_type_id', request('room_type')) === (int) $t->id)>{{ $t->code }} — {{ $t->name }}</option>@endforeach</select></div>
             <div><label class="field-label" for="building_id">{{ __('pms.rooms_setup.building') }}</label>
                 <select id="building_id" name="building_id" class="input"><option value="">—</option>@foreach ($buildings as $b)<option value="{{ $b->id }}" @selected((int) $v('building_id') === (int) $b->id)>{{ $b->name }}</option>@endforeach</select></div>
             <div><label class="field-label" for="floor_id">{{ __('pms.hkscreen.floor') }}</label>

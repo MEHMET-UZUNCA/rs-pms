@@ -25,12 +25,12 @@
         </form>
     @endif
     <form method="GET" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line">
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.turnaway.from') }}</span><input name="bas" value="{{ $from->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.turnaway.to') }}</span><input name="bit" value="{{ $to->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.turnaway.from') }}</span><input name="from" value="{{ $from->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
+        <label class="flex flex-col"><span class="field-label">{{ __('pms.turnaway.to') }}</span><input name="to" value="{{ $to->format('d.m.Y') }}" class="input w-28" autocomplete="off"></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.turnaway.date_by') }}</span>
-            <select name="tarih" class="input w-40"><option value="">{{ __('pms.turnaway.by_entered') }}</option><option value="gelis" @selected($f('tarih') === 'gelis')>{{ __('pms.turnaway.by_arrival') }}</option></select></label>
+            <select name="date" class="input w-40"><option value="">{{ __('pms.turnaway.by_entered') }}</option><option value="arrival" @selected($f('date') === 'arrival')>{{ __('pms.turnaway.by_arrival') }}</option></select></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.turnaway.reason') }}</span>
-            <select name="neden" class="input w-48"><option value=""></option>@foreach ($reasons as $x)<option value="{{ $x->id }}" @selected((string) $f('neden') === (string) $x->id)>{{ $x->code }} – {{ $x->name }}</option>@endforeach</select></label>
+            <select name="reason" class="input w-48"><option value=""></option>@foreach ($reasons as $x)<option value="{{ $x->id }}" @selected((string) $f('reason') === (string) $x->id)>{{ $x->code }} – {{ $x->name }}</option>@endforeach</select></label>
         <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd">F3</span></button>
     </form>
     <div class="flex flex-1 min-h-0 max-lg:flex-col">

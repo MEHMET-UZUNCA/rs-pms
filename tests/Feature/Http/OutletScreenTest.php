@@ -120,7 +120,7 @@ class OutletScreenTest extends DomainTestCase
         $this->assertSame(2, $cafe->transactionCodes()->count());
         $this->assertNull(DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '322')->value('outlet_id'));
         $this->actingAs($this->admin)->get('/settings/outlets')->assertDontSee('<td>Cafe Rocks</td>', false);
-        $this->actingAs($this->admin)->get('/settings/outlets?pasif=1')->assertSee('Cafe Rocks');
+        $this->actingAs($this->admin)->get('/settings/outlets?inactive=1')->assertSee('Cafe Rocks');
     }
 
     public function test_used_outlet_cannot_be_deleted_unused_one_can(): void

@@ -8,17 +8,17 @@
         <section class="flex-1 min-w-0 flex flex-col">
             <div class="flex items-end gap-0.5 px-3 pt-2 border-b border-line" role="tablist">
                 @foreach ($counts as $t => $n)
-                    <a href="{{ route('rooms.out-of-order', ['sekme' => $t, 'tur' => $type, 'oda' => $room]) }}" role="tab" aria-selected="{{ $tab === $t ? 'true' : 'false' }}"
+                    <a href="{{ route('rooms.out-of-order', ['tab' => $t, 'type' => $type, 'room' => $room]) }}" role="tab" aria-selected="{{ $tab === $t ? 'true' : 'false' }}"
                        data-hotkey="alt+{{ $loop->iteration }}" @class(['px-3 h-8 -mb-px inline-flex items-center gap-2 border rounded-t text-[13px]', 'bg-surface border-line border-b-surface font-semibold' => $tab === $t, 'border-transparent text-muted' => $tab !== $t])>
                         {{ __('pms.ooo.tabs.'.$t) }} <span class="text-[11px] px-1.5 rounded bg-panel">{{ $n }}</span> <span class="kbd">Alt+{{ $loop->iteration }}</span></a>
                 @endforeach
                 <form method="GET" class="ml-auto flex items-center gap-2 pb-1.5">
-                    <input type="hidden" name="sekme" value="{{ $tab }}">
-                    <select name="tur" class="input w-40" onchange="this.form.submit()" aria-label="{{ __('pms.common.type') }}">
+                    <input type="hidden" name="tab" value="{{ $tab }}">
+                    <select name="type" class="input w-40" onchange="this.form.submit()" aria-label="{{ __('pms.common.type') }}">
                         <option value="">{{ __('pms.ooo.all_types') }}</option>
                         <option value="ooo" @selected($type === 'ooo')>OOO · Out of Order</option><option value="oos" @selected($type === 'oos')>OOS · Out of Service</option>
                     </select>
-                    <input name="oda" value="{{ $room }}" class="input w-24" placeholder="{{ __('pms.lf.room') }}" autocomplete="off">
+                    <input name="room" value="{{ $room }}" class="input w-24" placeholder="{{ __('pms.lf.room') }}" autocomplete="off">
                     <button class="btn" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd">F3</span></button>
                 </form>
             </div>
@@ -28,7 +28,7 @@
                         <th>{{ __('pms.ooo.reason') }}</th><th>{{ __('pms.lf.note') }}</th><th>{{ __('pms.ooo.return_status') }}</th><th>{{ __('pms.ooo.entered_by') }}</th><th>{{ __('pms.ooo.released') }}</th></tr></thead>
                     <tbody>
                     @foreach ($outages as $o)
-                        <tr data-id="{{ $o->id }}" @if (! $o->released_at && $canEdit) data-url-release="{{ route('housekeeping.release', $o->id) }}" @endif data-url-history="{{ route('rooms.history', ['oda' => $o->number]) }}">
+                        <tr data-id="{{ $o->id }}" @if (! $o->released_at && $canEdit) data-url-release="{{ route('housekeeping.release', $o->id) }}" @endif data-url-history="{{ route('rooms.history', ['room' => $o->number]) }}">
                             <td class="font-semibold">{{ $o->number }}</td><td>{{ $o->room_type }}</td>
                             <td><span @class(['font-semibold', 'text-danger' => $o->type === 'ooo', 'text-amber-600' => $o->type === 'oos'])>{{ strtoupper($o->type) }}</span></td>
                             <td>{{ $d($o->date_from) }}</td><td>{{ $d($o->date_to) }}</td>

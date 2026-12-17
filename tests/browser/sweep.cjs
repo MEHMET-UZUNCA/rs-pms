@@ -1,9 +1,9 @@
 const { chromium } = require('playwright');
-const urls = ['/', '/reservations', '/reservations?f=gelecek', '/reservations/new', '/reservations/1', '/folios/reservations/1', '/room-rack', '/availability', '/blocks',
+const urls = ['/', '/reservations', '/reservations?f=upcoming', '/reservations/new', '/reservations/1', '/folios/reservations/1', '/room-rack', '/availability', '/blocks',
   '/profiles', '/profiles/new/individual', '/housekeeping', '/house-status', '/out-of-order-rooms', '/room-history', '/queue-rooms', '/lost-found',
   '/requests', '/room-moves', '/cashier', '/meal-counts', '/night-audit', '/shortcuts', '/settings/rate-codes', '/settings/exchange-rates',
   '/settings/transaction-codes', '/settings/outlets', '/settings/users', '/settings/roles', '/settings/reservation-options',
-  '/reservations?f=ileri&grup=room_type', '/housekeeping/mobile', '/reports', '/reports?r=forecast&goster=1', '/reports?r=in_house&goster=1', '/reports?r=journal&goster=1'];
+  '/reservations?f=future&group=room_type', '/housekeeping/mobile', '/reports', '/reports?r=forecast&show=1', '/reports?r=in_house&show=1', '/reports?r=journal&show=1'];
 (async () => {
   const b = await chromium.launch();
   for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {

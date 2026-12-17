@@ -20,10 +20,10 @@ class QuickKeys
     {
         $can = fn (string $permission) => Gate::allows('permission', $permission);
         $keys = [
-            ['arrivals', 'ctrl+a', 'Ctrl+A', $can('reservations.view') ? route('reservations.navigator', ['f' => 'gelecek']) : null],
-            ['billing', 'ctrl+b', 'Ctrl+B', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'iceride']) : null],
+            ['arrivals', 'ctrl+a', 'Ctrl+A', $can('reservations.view') ? route('reservations.navigator', ['f' => 'upcoming']) : null],
+            ['billing', 'ctrl+b', 'Ctrl+B', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'in-house']) : null],
             ['house_status', 'ctrl+h', 'Ctrl+H', $can('reservations.view') || $can('housekeeping.view') ? route('front-office.house-status') : null],
-            ['in_house', 'ctrl+i', 'Ctrl+I', $can('reservations.view') ? route('reservations.navigator', ['f' => 'iceride']) : null],
+            ['in_house', 'ctrl+i', 'Ctrl+I', $can('reservations.view') ? route('reservations.navigator', ['f' => 'in-house']) : null],
             ['new_reservation', 'ctrl+n alt+shift+n', 'Ctrl+N', $can('reservations.edit') ? route('reservations.create') : null],
             ['profiles', 'ctrl+p', 'Ctrl+P', $can('profiles.view') ? route('profiles.index') : null],
             ['reports', 'ctrl+shift+r alt+shift+r', 'Ctrl+Shift+R', ReportController::canSee() ? route('reports.index') : null],
