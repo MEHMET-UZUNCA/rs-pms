@@ -242,7 +242,8 @@ Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim k
 - Harcama ters kayıtla çevrilince faturalanmamış indirimi de çevrilir. Ücretsiz adet indirimi çevrilince hak geri verilir.
 - Harcama başka pencereye / folyoya **aktarılınca** bağlı indirimi de onunla gider (`PostingService::transfer`): indirim harcamayla
   aynı folyodaysa, çevrilmemiş ve faturalanmamışsa. İndirim ayrıca başka yere aktarılabilir. Bakiyeli çıkışta hesaba aktarımda
-  harcamayla taşınan indirim ikinci kez aktarılmaz.
+  harcamayla taşınan indirim ikinci kez aktarılmaz. Taşınan indirimin kopyası (`discount_of_id`) yeni harcama kopyasına bağlanır;
+  indirim sonradan ayrıca aktarılsa da bağ korunur, harcama kopyası ters kayıtla çevrilince indirimi de çevrilir.
 - Bir harcamaya tek indirim (HATA-86): "zaten indirimli" denetimi aktarım zincirini izler. Aktarılan kopya için aslının (ve ara
   kopyaların) indirimi aranır; indirim de aktarıldıysa aktarılan kopyası sayılır. Ters kayıtla çevrilmiş indirim sayılmaz.
   "Hemen" bağlanan kodda atlanan kayıtlar iletide, indirimi gerçekten yazan kodla gösterilir.

@@ -150,9 +150,9 @@ class PostingService
     }
 
     /** Kaydı başka folyoya aktarır; kaynakta ters kayıt, hedefte yeni kayıt (ilk sahip bilgisiyle). */
-    public function transfer(Posting $posting, Folio $target, ?int $userId = null): Posting
+    public function transfer(Posting $posting, Folio $target, ?int $userId = null, ?int $discountOfId = null): Posting
     {
-        return DB::transaction(function () use ($posting, $target, $userId) {
+        return DB::transaction(function () use ($posting, $target, $userId, $discountOfId) {
             $original = Posting::query()->whereKey($posting->id)->lockForUpdate()->firstOrFail();
             if ($original->reversed_by_id) {
                 throw new PostingException(__('pms.err.transfer_reversed'));
@@ -180,9 +180,9 @@ class PostingService
                 'origin_folio_id' => $original->origin_folio_id ?? $original->folio_id,
                 'origin_profile_id' => $original->origin_profile_id ?? $original->folio->payee_profile_id,
                 'skip_tax' => true, 'tax_from' => $original,
-            ]);
+            ] + ($original->kind === 'discount' ? ['discount_of_id' => $discountOfId ?? $original->discount_of_id] : []));
             if ($discount && (int) $discount->folio_id === (int) $original->folio_id && ! $discount->invoice_id) {
-                $this->transfer($discount, $target, $userId);
+                $this->transfer($discount, $target, $userId, (int) $moved->id);   // aktarılan indirim yeni harcama kopyasına bağlanır
             }
 
             return $moved;

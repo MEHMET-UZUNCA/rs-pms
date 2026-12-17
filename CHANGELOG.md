@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Aktarılan indirim bağı (Geliştirici 1, tester düşük a):** harcamayla birlikte taşınan indirimin kopyası `discount_of_id` ile yeni
+  harcama kopyasına bağlanır (ayrıca aktarılsa da korunur); kopya çevrilince indirimi de çevrilir (docs/20 §5). (M.U)
 - **SORU-21 kredi limiti yok işareti (Geliştirici 1):** rezervasyon ve finansal hesapta `credit_limit_unlimited` işareti (yalnız
   `credit_limit_edit` yetkisiyle); boş limit = varsayılan limit, 0 girilirse "limit yok" işareti sayılır. CreditLimitService sırası:
   işaret varsa limitsiz, yoksa folyo → rezervasyon → varsayılan; Simphony ve rapor aynı kuralı kullanır. Denetim kaydı limit ve
