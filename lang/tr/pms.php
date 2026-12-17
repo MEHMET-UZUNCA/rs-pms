@@ -711,6 +711,8 @@ Kaya, Ayşe
             'trial_balance' => 'Defter dengesi (Trial Balance)',
             'segment_statistics' => 'Pazar segmenti / kaynak istatistiği',
             'adjustments' => 'Düzeltmeler (Adjustment)',
+            'deposit_ledger' => 'Depozito defteri (Deposit Ledger)',
+            'invoice_journal' => 'Fatura listesi (Invoice Journal)',
         ],
         'col' => ['recon_section' => 'Bölüm', 'recon_mark' => '', 'recon_ref' => 'Rezervasyon / oda', 'recon_detail' => 'Açıklama', 'account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',
             'kind' => 'Tür', 'revpar' => 'RevPAR', 'ind_rooms' => 'Bireysel oda', 'ind_adr' => 'Bireysel ort.', 'grp_rooms' => 'Grup oda', 'grp_adr' => 'Grup ort.', 'min_rate' => 'En düşük', 'max_rate' => 'En yüksek',
@@ -732,6 +734,11 @@ Kaya, Ayşe
             'ledger' => 'Defter',
             'line' => 'Kalem',
             'original' => 'Asıl tutar',
+            'received' => 'Alınan',
+            'transferred' => 'Aktarılan',
+            'today' => 'Günün hareketi',
+            'invoice_no' => 'Fatura no',
+            'bill_to' => 'Faturalanan',
         ],
         'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
@@ -739,6 +746,7 @@ Kaya, Ayşe
         'tb' => ['ledgers' => ['guest' => 'Misafir defteri', 'deposit' => 'Depozito defteri', 'ar' => 'Cari (A/R) defteri', 'control' => 'Kontrol'], 'lines' => ['opening' => 'Açılış bakiyesi', 'revenue' => 'Gelir (departman kodları)', 'paid_out' => 'Paid-out', 'other' => 'Diğer kayıtlar', 'deposits' => 'Alınan depozito', 'deposit_transfer' => 'Depozito aktarımı (giriş)', 'payments' => 'Ödemeler', 'city_ledger' => 'Cari hesaba aktarım (City Ledger)', 'closing' => 'Kapanış bakiyesi', 'ar_invoices' => 'Cari faturalar / borçlar', 'ar_payments' => 'Cari tahsilatlar', 'folio_balances' => 'Folyo bakiyeleri toplamı', 'difference' => 'Fark (folyo − misafir + depozito)']],
         'seg' => ['segment' => 'Pazar segmenti', 'source' => 'Kaynak'],
         'tb_snapshot_difference' => 'Gece kapanışı bakiyesiyle fark (kapanıştan sonra değişen kayıt)',
+        'inv' => ['types' => ['invoice' => 'Fatura', 'credit_note' => 'İade faturası', 'proforma' => 'Proforma'], 'statuses' => ['issued' => 'Kesildi', 'cancelled' => 'İptal']],
     ],
 
     'hkm' => [

@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Depozito defteri ve Fatura listesi raporları — Suite8 Deposit Ledger / Invoice Journal (Geliştirici 1, docs/24 §11):** Raporlar →
+  Kasa / Finans: rezervasyon bazında alınan / aktarılan / bakiye depozito listesi (toplamı Trial Balance ile aynı) ve dönemde kesilen
+  faturalar ile iade faturaları; ikisi de gece kapanışı paketinde (docs/10 FI11, FI12). (M.U)
 - **Defter bakiyeleri bir kez migration ile yeniden hesaplanır (Geliştirici 1, müdür isteği):** `2026_12_21_190000_ledger_balances_backfill`
   `pms:ledger-backfill --overwrite` çağırır (boş veritabanında hiçbir şey yapmaz, ilerleme log'a yazılır, geri alma yok); canlıda elle
   çalıştırma adımı gerekmez. (M.U)

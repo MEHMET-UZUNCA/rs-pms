@@ -889,6 +889,59 @@ class ReportBuilder
             ['date' => __('pms.reports.total'), 'room' => $rows->count(), 'amount' => round((float) $rows->sum('amount'), 2)]);
     }
 
+    /**
+     * Suite8 Deposit Ledger: seçilen gün sonunda depozito defterinde bakiyesi olan ya da o gün hareketi olan hesaplar — alınan
+     * depozito, girişte misafir defterine aktarılan, bakiye (gün sonu), günün hareketi. Toplam bakiye Trial Balance depozito kapanışıyla aynı.
+     */
+    private function depositLedger(): array
+    {
+        $day = $this->f['from']->toDateString();
+        $rows = DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->leftJoin('pms_reservations as r', 'r.id', '=', 'f.reservation_id')
+            ->leftJoin('pms_profiles as pr', 'pr.id', '=', 'r.profile_id')->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')
+            ->where('p.property_id', $this->property->id)->where('p.ledger', 'deposit')->where('p.business_date', '<=', $day)
+            ->groupBy('f.id', 'f.folio_number', 'f.name', 'r.confirmation_number', 'r.status', 'r.arrival_date', 'pr.display_name', 'rm.number')
+            ->orderBy('r.arrival_date')->orderBy('f.id')
+            ->selectRaw("f.folio_number, f.name AS account, r.confirmation_number, r.status, r.arrival_date, pr.display_name AS guest, rm.number AS room,
+                -SUM(CASE WHEN p.kind <> 'deposit_transfer' THEN p.amount ELSE 0 END) AS received,
+                SUM(CASE WHEN p.kind = 'deposit_transfer' THEN p.amount ELSE 0 END) AS transferred,
+                -SUM(p.amount) AS balance, -SUM(CASE WHEN p.business_date = ? THEN p.amount ELSE 0 END) AS today", [$day])
+            ->get()->filter(fn ($r) => abs((float) $r->balance) >= 0.005 || abs((float) $r->today) >= 0.005)->values();
+
+        return $this->result([['confirmation', 'text'], ['guest', 'text'], ['room', 'text'], ['arrival', 'date'], ['status', 'text'], ['folio', 'text'],
+            ['received', 'money'], ['transferred', 'money'], ['today', 'money'], ['balance', 'money']],
+            $rows->map(fn ($r) => ['confirmation' => $r->confirmation_number, 'guest' => $r->guest ?? $r->account, 'room' => $r->room, 'arrival' => $r->arrival_date,
+                'status' => $r->status ? __('pms.res.statuses.'.$r->status) : '', 'folio' => $r->folio_number, 'received' => round((float) $r->received, 2),
+                'transferred' => round((float) $r->transferred, 2), 'today' => round((float) $r->today, 2), 'balance' => round((float) $r->balance, 2)]),
+            ['confirmation' => __('pms.reports.total'), 'guest' => $rows->count(), 'received' => round((float) $rows->sum('received'), 2),
+                'transferred' => round((float) $rows->sum('transferred'), 2), 'today' => round((float) $rows->sum('today'), 2), 'balance' => round((float) $rows->sum('balance'), 2)]);
+    }
+
+    /**
+     * Suite8 Invoice Journal: aralıkta kesilen faturalar ve iade faturaları (credit note) — numara, tür, durum, oda / hesap, faturalanan,
+     * net, vergi, toplam, para birimi, kesen. İade faturası eksi tutarla; iptal edilen fatura "iptal" durumuyla listelenir.
+     */
+    private function invoiceJournal(): array
+    {
+        [$from, $to] = [$this->f['from']->toDateString(), $this->f['to']->toDateString()];
+        $rows = DB::table('pms_invoices as i')->join('pms_folios as f', 'f.id', '=', 'i.folio_id')->leftJoin('pms_reservations as r', 'r.id', '=', 'i.reservation_id')
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_users as u', 'u.id', '=', 'i.issued_by')
+            ->leftJoin('pms_invoices as o', 'o.id', '=', 'i.credit_note_for_id')
+            ->where('i.property_id', $this->property->id)->where('i.type', '!=', 'proforma')->whereBetween('i.business_date', [$from, $to])
+            ->when($this->f['user'], fn ($q, $u) => $q->where('i.issued_by', $u))
+            ->orderBy('i.business_date')->orderBy('i.id')
+            ->get(['i.business_date', 'i.invoice_number', 'i.type', 'i.status', 'rm.number as room', 'f.folio_number', 'f.name as account', 'i.bill_to_name',
+                'i.total_net', 'i.total_tax', 'i.total_gross', 'i.currency_code', 'u.username', 'o.invoice_number as original']);
+        $sum = fn (string $col) => round((float) $rows->sum($col), 2);
+
+        return $this->result([['date', 'date'], ['invoice_no', 'text'], ['type', 'text'], ['status', 'text'], ['room', 'text'], ['folio', 'text'], ['bill_to', 'text'],
+            ['net', 'money'], ['tax_amount', 'money'], ['gross', 'money'], ['currency', 'text'], ['user', 'text']],
+            $rows->map(fn ($r) => ['date' => $r->business_date, 'invoice_no' => $r->invoice_number.($r->original ? ' ← '.$r->original : ''),
+                'type' => __('pms.reports.inv.types.'.$r->type), 'status' => __('pms.reports.inv.statuses.'.$r->status), 'room' => $r->room ?? $r->account,
+                'folio' => $r->folio_number, 'bill_to' => $r->bill_to_name, 'net' => round((float) $r->total_net, 2), 'tax_amount' => round((float) $r->total_tax, 2),
+                'gross' => round((float) $r->total_gross, 2), 'currency' => $r->currency_code, 'user' => $r->username]),
+            ['date' => __('pms.reports.total'), 'invoice_no' => $rows->count(), 'net' => $sum('total_net'), 'tax_amount' => $sum('total_tax'), 'gross' => $sum('total_gross')]);
+    }
+
     private function result(array $columns, iterable $rows, ?array $totals): array
     {
         return ['columns' => $columns, 'rows' => collect($rows)->values()->all(), 'totals' => $totals];

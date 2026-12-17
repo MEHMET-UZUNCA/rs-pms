@@ -127,8 +127,8 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Statistics by Market / Source | 🔧 | RT10, yeni (0be5260) |
 | Arrivals / Departures / In House / No Show / Cancellations | ✅ | FO1–FO8 |
 | Rate code / rate discrepancy / rate changes | ✅ | RT1–RT9 |
-| Deposit Ledger (rezervasyon bazında depozito listesi) | ⚠️ | Yok; Trial Balance'ta yalnız toplam |
-| Invoice Journal (dönemde kesilen faturalar listesi) | ⚠️ | Yok; faturalar folyodan / belge geçmişinden açılıyor |
+| Deposit Ledger (rezervasyon bazında depozito listesi) | 🔧 | Raporlar → Kasa / Finans → Depozito defteri; gece kapanışı paketinde (docs/10 FI11) |
+| Invoice Journal (dönemde kesilen faturalar listesi) | 🔧 | Raporlar → Kasa / Finans → Fatura listesi; gece kapanışı paketinde (docs/10 FI12) |
 | Adjustment / Allowance Report (düzeltmeler, nedenleriyle) | 🔧 | Raporlar → Kasa / Finans → Düzeltmeler; gece kapanışı paketinde (docs/10 FI10) |
 | Currency Exchange Report | ℹ️ | Kasa ekranında vardiya hareketleri; ayrı rapor yok |
 
@@ -140,6 +140,6 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 4. **Kur farkı:** döviz fiyatlı konaklamada / dövizle ödemede kur farkı kaydı (kod 550). docs/08'de ✅ yazıyordu, düzeltildi.
 5. **Folyo / fatura dövizde basma.**
 6. **A/R:** hesaplar arası aktarım, silme (write-off), dağıtımı geri alma; tam geçmiş yaşlandırma için dağıtım tarihi.
-7. **Raporlar:** Deposit Ledger ve Invoice Journal.
+7. ~~Raporlar: Deposit Ledger ve Invoice Journal~~ — yapıldı.
 8. ~~Fidelio aktarımı: türetilmiş fiyat kodlarının ana kod ilişkisi~~ — yapıldı.
 9. ~~Defter bakiyeleri: gece kapanışı depozito ve cari defterini de yazsın, Trial Balance kullansın, geçmiş günler için backfill~~ — yapıldı (`LedgerBalanceService`, `pms:ledger-backfill`).

@@ -711,6 +711,8 @@ Müller, Anna
             'trial_balance' => 'Trial balance',
             'segment_statistics' => 'Statistics by market segment / source',
             'adjustments' => 'Adjustments',
+            'deposit_ledger' => 'Deposit ledger',
+            'invoice_journal' => 'Invoice journal',
         ],
         'col' => ['recon_section' => 'Section', 'recon_mark' => '', 'recon_ref' => 'Reservation / room', 'recon_detail' => 'Explanation', 'account' => 'Account', 'current' => 'Not due', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Unallocated', 'credit_limit' => 'Credit limit',
             'kind' => 'Kind', 'revpar' => 'RevPAR', 'ind_rooms' => 'Indiv. rooms', 'ind_adr' => 'Indiv. avg.', 'grp_rooms' => 'Group rooms', 'grp_adr' => 'Group avg.', 'min_rate' => 'Min', 'max_rate' => 'Max',
@@ -732,6 +734,11 @@ Müller, Anna
             'ledger' => 'Ledger',
             'line' => 'Line',
             'original' => 'Original',
+            'received' => 'Received',
+            'transferred' => 'Transferred',
+            'today' => 'Today',
+            'invoice_no' => 'Invoice no.',
+            'bill_to' => 'Bill to',
         ],
         'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],
@@ -739,6 +746,7 @@ Müller, Anna
         'tb' => ['ledgers' => ['guest' => 'Guest ledger', 'deposit' => 'Deposit ledger', 'ar' => 'A/R ledger', 'control' => 'Control'], 'lines' => ['opening' => 'Opening balance', 'revenue' => 'Revenue (department codes)', 'paid_out' => 'Paid-outs', 'other' => 'Other postings', 'deposits' => 'Deposits received', 'deposit_transfer' => 'Deposit transfer (check-in)', 'payments' => 'Payments', 'city_ledger' => 'Transfer to city ledger', 'closing' => 'Closing balance', 'ar_invoices' => 'A/R invoices / charges', 'ar_payments' => 'A/R payments', 'folio_balances' => 'Sum of folio balances', 'difference' => 'Difference (folios − guest + deposit)']],
         'seg' => ['segment' => 'Market segment', 'source' => 'Source'],
         'tb_snapshot_difference' => 'Difference to night audit balance (changed after the audit)',
+        'inv' => ['types' => ['invoice' => 'Invoice', 'credit_note' => 'Credit note', 'proforma' => 'Pro forma'], 'statuses' => ['issued' => 'Issued', 'cancelled' => 'Cancelled']],
     ],
 
     'hkm' => [
