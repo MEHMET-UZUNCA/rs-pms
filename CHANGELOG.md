@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Kredi limiti servisi (SORU-19 / 2, Geliştirici 1):** `CreditLimitService` — limit çözümü (folyo → rezervasyon → yeni Genel Ayar
+  "Varsayılan kredi limiti"), bakiye kapsamı ve aşım listesi. Gece denetimi A4 raporu bunu kullanacak. Kasadaki uyarı ayrı commit'te (docs/20 §6). (M.U)
 - **Parti 6 — fiyat kısıtlamaları (Suite8 Rate Restrictions, Geliştirici 1):**
   - Ayarlar → Fiyat Kısıtlamaları: fiyat kodu ve oda tipi bazında günlük satışa kapalı, girişe / çıkışa kapalı, en az / en çok gece,
     en az / en çok gün önceden. Oda tipi × gün takvimi; tarih aralığı ve haftanın günleriyle toplu giriş / temizleme.

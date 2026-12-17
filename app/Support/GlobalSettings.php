@@ -35,6 +35,7 @@ class GlobalSettings
             'fa_market_mandatory' => ['bool', false], 'fa_source_mandatory' => ['bool', false], 'proforma_invoice' => ['bool', true],
             'store_unprinted_folios' => ['bool', true], 'new_invoice_number_after_reinstate' => ['bool', true],
             'tax_exemption_handling' => ['bool', false],   // SORU-13
+            'default_credit_limit' => ['money', 0.0],   // kredi limiti: folyo / rezervasyonda limit yoksa (0 = yok), CreditLimitService
         ],
         'ar' => [
             'account_number_mandatory' => ['bool', false], 'account_auto_creation' => ['bool', true], 'ar_account_mandatory' => ['bool', false],

@@ -229,3 +229,22 @@ Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim k
 
 - `setup.rebate`: SUP, IT1, ACC, FOM.
 - Rezervasyona bağlama mevcut `reservations.edit` yetkisiyle yapılır.
+
+## 6. Kredi limiti (Suite8 Credit Limit) — SORU-19 / 2
+
+Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt uyarısı, aşım listesi ve gece denetimi A4 raporu
+(Geliştirici 2) bu servisi kullanır.
+
+- **Limit çözümü** (`limit(Folio)`), sırayla:
+  1. Folyonun kendi limiti (PM / FA hesabında hesap ekranından girilir).
+  2. Rezervasyonun limiti (`pms_reservations.credit_limit`).
+  3. **Genel Ayarlar → Fatura → "Varsayılan kredi limiti"** (`billing.default_credit_limit`, 0 = yok). Yalnız rezervasyona bağlı
+     folyolara uygulanır.
+- **Bakiye kapsamı** (`balance`):
+  - Folyo limiti yalnız o folyonun bakiyesine bakar.
+  - Rezervasyon limiti ve varsayılan limit, rezervasyonun açık bütün pencerelerinin toplamına bakar (Suite8 gibi rezervasyon bazında).
+- `exceeds(Folio, ek tutar)`: kayıt limiti aşıyorsa limit, kaynak, bakiye, kayıt sonrası bakiye ve aşım tutarını döner; aşmıyorsa null.
+- `overLimit(tesis)`: limiti aşan açık hesaplar. Rezervasyon kapsamlı limitte rezervasyon başına bir satır döner; satırlar aşım tutarına
+  göre büyükten küçüğe sıralıdır. Kapsam: içeride ya da onaylı rezervasyonlar ve rezervasyonsuz açık hesaplar.
+- Simphony'nin kendi limit kontrolü (yalnız rezervasyon limiti, ret nedeni `credit_limit`) değiştirilmedi. Varsayılan limit POS
+  kayıtlarını reddetmez.
