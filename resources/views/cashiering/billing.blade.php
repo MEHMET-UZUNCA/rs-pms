@@ -66,7 +66,8 @@
                         <tr data-id="{{ $p->id }}" @class(['is-inactive' => ! $active])
                             @if ($active && Gate::allows('permission', 'cashiering.reverse')) data-url-correct="{{ route('billing.correct', $p->id) }}" @endif
                             @if ($active && $canPost) data-url-transfer="{{ route('billing.transfer', $p->id) }}" @endif
-                            @if ($active && $canPost && ! $p->invoice_id && in_array($p->kind, ['charge', 'paid_out'], true)) data-url-split="{{ route('billing.split', $p->id) }}" @endif>
+                            @if ($active && $canPost && ! $p->invoice_id && in_array($p->kind, ['charge', 'paid_out'], true)) data-url-split="{{ route('billing.split', $p->id) }}" @endif
+                            @if ($active && $canAdjust && $adjustReasons->isNotEmpty() && ! $p->invoice_id && in_array($p->kind, ['charge', 'paid_out'], true)) data-url-adjust="{{ route('billing.adjust', $p->id) }}" @endif>
                             @if ($canPost)<td>@if ($active)<input type="checkbox" name="posting_ids[]" value="{{ $p->id }}" form="transfer-form" aria-label="{{ __('pms.billing.transfer_pick') }}" data-transfer-pick>@endif</td>@endif
                             <td>{{ \Illuminate\Support\Carbon::parse($p->business_date)->format('d.m.Y') }}</td>
                             <td class="font-semibold">{{ $p->code }}</td>
@@ -134,8 +135,27 @@
                 <form method="POST" data-confirm="{{ __('pms.billing.correction_confirm') }}">
                     @csrf
                     <button class="btn btn-side" data-needs-selection="post-grid" data-action="correct" data-hotkey="alt+r">{{ __('pms.billing.correction') }} <span class="kbd ml-auto">Alt+R</span></button>
+                    @if ($adjustReasons->isNotEmpty())
+                        <select name="reason_code_id" class="input mt-1" aria-label="{{ __('pms.adjust.reason') }}">
+                            <option value="">{{ __('pms.adjust.reason') }}</option>
+                            @foreach ($adjustReasons as $r)<option value="{{ $r->id }}">{{ $r->code }} · {{ $r->name }}</option>@endforeach
+                        </select>
+                    @endif
                 </form>
             @endcan
+            @if ($canAdjust && $adjustReasons->isNotEmpty())
+                {{-- Suite8 Adjust: seçili kaydın bir kısmı neden koduyla düzeltilir --}}
+                <form method="POST" class="flex flex-col gap-1 mb-2" data-adjust-form>
+                    @csrf
+                    <button class="btn btn-side" data-needs-selection="post-grid" data-action="adjust" data-hotkey="alt+j">{{ __('pms.adjust.button') }} <span class="kbd ml-auto">Alt+J</span></button>
+                    <input name="adjust_amount" class="input" inputmode="decimal" maxlength="15" aria-label="{{ __('pms.adjust.amount') }}" placeholder="{{ __('pms.adjust.amount') }}">
+                    <select name="reason_code_id" class="input" aria-label="{{ __('pms.adjust.reason') }}">
+                        <option value="">{{ __('pms.adjust.reason') }}</option>
+                        @foreach ($adjustReasons as $r)<option value="{{ $r->id }}">{{ $r->code }} · {{ $r->name }}</option>@endforeach
+                    </select>
+                    <input name="note" class="input" maxlength="200" aria-label="{{ __('pms.adjust.note') }}" placeholder="{{ __('pms.adjust.note') }}" autocomplete="off">
+                </form>
+            @endif
             @if ($canPost)
                 {{-- Aktarım: seçili satır + işaretlenenler; hedef pencere ya da oda / onay / FA no (yazılırsa pencere yerine) --}}
                 <form method="POST" class="flex flex-col gap-1" id="transfer-form" data-transfer-form>

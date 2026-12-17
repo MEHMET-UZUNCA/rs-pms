@@ -487,6 +487,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/postings/{posting}/correct', [BillingController::class, 'correct'])->middleware('permission:cashiering.reverse')->name('correct');
         Route::post('/postings/{posting}/transfer', [BillingController::class, 'transfer'])->middleware('permission:cashiering.post')->name('transfer');
         Route::post('/postings/{posting}/split', [BillingController::class, 'split'])->middleware('permission:cashiering.post')->name('split');   // Geliştirici 1: Suite8 Split
+        Route::post('/postings/{posting}/adjust', [BillingController::class, 'adjust'])->middleware('permission:cashiering.adjust')->name('adjust');   // Geliştirici 1: Suite8 Adjust
         Route::post('/account/{folio}/close', [QuickPostingController::class, 'closeAccount'])->middleware('permission:cashiering.post')->name('close-account');
         Route::post('/reservations/{reservation}/check-out', [BillingController::class, 'checkOut'])->middleware('permission:reservations.checkout')->name('check-out');
         Route::get('/{folio}/print', [InvoiceController::class, 'folio'])->whereNumber('folio')->name('print');

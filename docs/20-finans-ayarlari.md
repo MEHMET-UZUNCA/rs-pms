@@ -404,3 +404,19 @@ aslının vergi satırlarından oranla hesaplanır, ikinci parça kalanı alır;
 kuruşu kuruşuna eşittir. Döviz tutarı, kaynak, açıklama, gece, satış noktası, segment, paket, ilk sahip bilgileri parçalara geçer. Bağlı
 indirim (§5) aynı oranla bölünür ve her parçası kendi harcama parçasına bağlanır. Faturalanmış, çevrilmiş ya da ters kayıt bölünmez.
 Bölünen parçalar Transfer (§10) ile başka pencereye / hesaba aktarılabilir. Denetim kaydı `posting_split` (tür, değer, parçalar, tutarlar).
+
+## 12. Kısmi düzeltme (Suite8 Adjust)
+
+Kasa ekranında **Kısmi düzelt** (Alt+J, ayrı yetki `cashiering.adjust`; varsayılan SUP, IT1, FOM, FOS, ACC, AUD): seçili harcama ya da
+paid-out kaydının bir kısmı düzeltilir. Düzeltme tutarı ve **düzeltme nedeni zorunludur**; not isteğe bağlı, nedende "not zorunlu"
+işaretliyse zorunlu.
+
+- Aynı kod ve aynı pencereye eksi kayıt (`kind adjustment`) yazılır, düzelttiği kayda `adjustment_of_id` ile bağlanır; asıl kayıt
+  çevrilmez. Vergi aslının vergi satırlarından oranla hesaplanır (oran korunur).
+- Düzeltmeler toplamı kaydın tutarını aşamaz; kayıt başka pencereye / hesaba aktarıldıysa sınır aktarım zinciri boyunca sayılır.
+- Kısmi düzeltmesi olan kayıt ters çevrilmez ve bölünmez: önce düzeltmeler çevrilir (düzeltme kaydı Düzeltme ile çevrilebilir).
+- Faturalı, çevrilmiş ya da ters kayıt düzeltilmez; bağlı indirim (§5) değişmez.
+- Ters kayıtta (Düzeltme, Alt+R) da neden seçilebilir (isteğe bağlı).
+- Neden kodları: Kod tabloları → Neden kodları, kategori **Düzeltme** (`correction`). Varsayılan (Suite8): PRICE fiyat hatası, POST
+  hatalı kayıt, COMP şikâyet telafisi, GOOD jest, OTHER diğer.
+- Denetim kaydı `posting_adjusted`. Rapor: Raporlar → Kasa / Finans → **Düzeltmeler** (docs/10 FI10), gece kapanışı paketinde.

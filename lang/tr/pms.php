@@ -309,6 +309,7 @@ return [
             'housekeeping_minibar' => 'Minibar girişi',
             'cashiering_credit_limit_edit' => 'Kredi limitini değiştirme (rezervasyon / finansal hesap)',
             'reservations_dirty_check_in' => 'Kirli odaya girişi onaylama',
+            'cashiering_adjust' => 'Kısmi düzeltme (Adjust, neden kodlu)',
         ],
     ],
 
@@ -709,6 +710,7 @@ Kaya, Ayşe
             'credit_limit' => 'Kredi limiti aşımı (Credit Limit Report)',   // A4
             'trial_balance' => 'Defter dengesi (Trial Balance)',
             'segment_statistics' => 'Pazar segmenti / kaynak istatistiği',
+            'adjustments' => 'Düzeltmeler (Adjustment)',
         ],
         'col' => ['recon_section' => 'Bölüm', 'recon_mark' => '', 'recon_ref' => 'Rezervasyon / oda', 'recon_detail' => 'Açıklama', 'account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',
             'kind' => 'Tür', 'revpar' => 'RevPAR', 'ind_rooms' => 'Bireysel oda', 'ind_adr' => 'Bireysel ort.', 'grp_rooms' => 'Grup oda', 'grp_adr' => 'Grup ort.', 'min_rate' => 'En düşük', 'max_rate' => 'En yüksek',
@@ -729,6 +731,7 @@ Kaya, Ayşe
             'over_limit' => 'Aşım',   // A4
             'ledger' => 'Defter',
             'line' => 'Kalem',
+            'original' => 'Asıl tutar',
         ],
         'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
@@ -1346,5 +1349,16 @@ Kaya, Ayşe
         'err_kind' => 'Yalnız harcama ve paid-out kaydı bölünür.',
         'err_value' => 'Bölme değeri kaydın tutarından küçük ve sıfırdan farklı olmalı (yüzde 0–100 arası).',
         'err_quantity' => 'Adetle bölmede kaydın adedi 1\'den büyük olmalı ve bölünen adet tam sayı, adetten küçük olmalı.',
+    ],
+    'adjust' => [
+        'button' => 'Kısmi düzelt (Adjust)', 'amount' => 'Düzeltme tutarı', 'reason' => 'Düzeltme nedeni', 'note' => 'Not',
+        'done' => 'Düzeltme kaydı yazıldı: :amount.',
+        'kind_partial' => 'Kısmi düzeltme', 'kind_reversal' => 'Ters kayıt',
+        'err_reversed' => 'Çevrilmiş ya da ters kayıt düzeltilemez.',
+        'err_kind' => 'Yalnız harcama ve paid-out kaydı kısmen düzeltilir.',
+        'err_reason' => 'Geçerli bir düzeltme nedeni seçin (Kod tabloları → Neden kodları, kategori Düzeltme).',
+        'err_note' => 'Bu düzeltme nedeni için not zorunlu.',
+        'err_amount' => 'Düzeltme tutarı 0\'dan büyük ve en çok :max olmalı.',
+        'err_has_adjustments' => 'Bu kaydın kısmi düzeltmeleri var; önce düzeltmeleri çevirin.',
     ],
 ];

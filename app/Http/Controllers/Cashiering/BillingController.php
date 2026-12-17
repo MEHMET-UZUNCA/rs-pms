@@ -153,9 +153,10 @@ class BillingController extends Controller
     public function correct(Request $request, Posting $posting): RedirectResponse
     {
         $this->own($posting->property_id);
-        $note = $request->validate(['note' => ['nullable', 'string', 'max:200']])['note'] ?? null;
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:200'], 'reason_code_id' => ['nullable', 'integer',   // Suite8: düzeltme nedeni (isteğe bağlı)
+            Rule::exists('pms_reason_codes', 'id')->where('property_id', $posting->property_id)->where('category', 'correction')]]);
         try {
-            $this->postings->reverse($posting, null, $note, $request->user()->id);
+            $this->postings->reverse($posting, isset($data['reason_code_id']) ? (int) $data['reason_code_id'] : null, $data['note'] ?? null, $request->user()->id);
         } catch (PostingException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -246,6 +247,25 @@ class BillingController extends Controller
             null, (int) $posting->property_id);
 
         return back()->with('status', __('pms.split.done', ['a' => self::money($a->amount), 'b' => self::money($b->amount)]));
+    }
+
+    /** Suite8 Adjust: seçili kaydın bir kısmını neden koduyla düzeltir (yetki cashiering.adjust); denetim kaydı yazılır. */
+    public function adjust(Request $request, Posting $posting): RedirectResponse
+    {
+        $this->own($posting->property_id);
+        $request->merge(['adjust_amount' => AmountInput::normalize(trim((string) $request->input('adjust_amount')))]);
+        $data = $request->validate(['adjust_amount' => ['required', 'numeric', 'gt:0'], 'reason_code_id' => ['required', 'integer'],
+            'note' => ['nullable', 'string', 'max:200']], [], ['adjust_amount' => __('pms.adjust.amount'), 'reason_code_id' => __('pms.adjust.reason')]);
+        try {
+            $row = $this->postings->adjust($posting, (float) $data['adjust_amount'], (int) $data['reason_code_id'], $data['note'] ?? null, $request->user()->id);
+        } catch (PostingException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        Audit::record('folio', (int) $posting->folio_id, 'posting_adjusted', ['posting_id' => (int) $posting->id, 'amount' => (float) $posting->amount],
+            ['adjustment_id' => (int) $row->id, 'amount' => (float) $row->amount, 'reason_code_id' => (int) $data['reason_code_id'], 'note' => $data['note'] ?? null],
+            null, (int) $posting->property_id);
+
+        return back()->with('status', __('pms.adjust.done', ['amount' => self::money($row->amount)]));
     }
 
     /** Aktarım hedefi: oda no → odadaki içerideki tek rezervasyonun 1. penceresi; onay no → içerideki rezervasyon; FA no → açık finansal hesap. */
@@ -413,6 +433,9 @@ class BillingController extends Controller
             'windowTypes' => DB::table('pms_window_types')->where('property_id', $p)->whereNotNull('window')->orderBy('id')->get(['window', 'name'])
                 ->unique('window')->pluck('name', 'window'),   // SORU-19 / 6
             'showReversed' => $showReversed,
+            'canAdjust' => Gate::allows('permission', 'cashiering.adjust'),
+            'adjustReasons' => Gate::allows('permission', 'cashiering.adjust') || Gate::allows('permission', 'cashiering.reverse') ? DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'correction')
+                ->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']) : collect(),   // Suite8 Adjust
             'paymentCodes' => TransactionCode::where('property_id', $p)->whereIn('type', ['payment', 'deposit'])->where('is_active', true)
                 ->where('disabled_in_payments', false)->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'currencies' => DB::table('pms_exchange_rates as e')->where('e.property_id', $p)->where('e.rate_type', 'day')->distinct()->orderBy('e.currency_code')->pluck('e.currency_code'),

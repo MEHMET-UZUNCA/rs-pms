@@ -309,6 +309,7 @@ return [
             'housekeeping_minibar' => 'Minibar entry',
             'cashiering_credit_limit_edit' => 'Change credit limit (reservation / financial account)',
             'reservations_dirty_check_in' => 'Approve check-in to a dirty room',
+            'cashiering_adjust' => 'Partial adjustments (with reason code)',
         ],
     ],
 
@@ -709,6 +710,7 @@ Müller, Anna
             'credit_limit' => 'Credit Limit Report',   // A4
             'trial_balance' => 'Trial balance',
             'segment_statistics' => 'Statistics by market segment / source',
+            'adjustments' => 'Adjustments',
         ],
         'col' => ['recon_section' => 'Section', 'recon_mark' => '', 'recon_ref' => 'Reservation / room', 'recon_detail' => 'Explanation', 'account' => 'Account', 'current' => 'Not due', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Unallocated', 'credit_limit' => 'Credit limit',
             'kind' => 'Kind', 'revpar' => 'RevPAR', 'ind_rooms' => 'Indiv. rooms', 'ind_adr' => 'Indiv. avg.', 'grp_rooms' => 'Group rooms', 'grp_adr' => 'Group avg.', 'min_rate' => 'Min', 'max_rate' => 'Max',
@@ -729,6 +731,7 @@ Müller, Anna
             'over_limit' => 'Over by',   // A4
             'ledger' => 'Ledger',
             'line' => 'Line',
+            'original' => 'Original',
         ],
         'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],
@@ -1346,5 +1349,16 @@ Müller, Anna
         'err_kind' => 'Only charges and paid-outs can be split.',
         'err_value' => 'The split value must be non-zero and smaller than the posting amount (percent between 0 and 100).',
         'err_quantity' => 'To split by quantity the posting quantity must be above 1 and the split quantity a whole number below it.',
+    ],
+    'adjust' => [
+        'button' => 'Adjust', 'amount' => 'Adjustment amount', 'reason' => 'Adjustment reason', 'note' => 'Note',
+        'done' => 'Adjustment posted: :amount.',
+        'kind_partial' => 'Partial adjustment', 'kind_reversal' => 'Reversal',
+        'err_reversed' => 'A reversed posting or a reversal cannot be adjusted.',
+        'err_kind' => 'Only charges and paid-outs can be partly adjusted.',
+        'err_reason' => 'Choose a valid adjustment reason (Code tables → Reason codes, category Correction).',
+        'err_note' => 'This adjustment reason needs a note.',
+        'err_amount' => 'The adjustment amount must be above 0 and at most :max.',
+        'err_has_adjustments' => 'This posting has partial adjustments; reverse them first.',
     ],
 ];

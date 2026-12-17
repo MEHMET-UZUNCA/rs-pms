@@ -852,6 +852,32 @@ class ReportBuilder
             ['recon_section' => __('pms.reports.total'), 'recon_detail' => collect($r['summary'])->sum('diff').' '.__('pms.recon.differences')]);
     }
 
+    /**
+     * Suite8 Adjustment Report: aralıktaki düzeltmeler — kısmi düzeltme (Adjust) ve ters kayıt (Correction), düzeltilen kaydın tutarı,
+     * neden kodu, not ve kullanıcıyla. Aktarımla taşınan düzeltme kopyası sayılmaz.
+     */
+    private function adjustments(): array
+    {
+        [$from, $to] = [$this->f['from']->toDateString(), $this->f['to']->toDateString()];
+        $rows = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')
+            ->leftJoin('pms_postings as o', 'o.id', '=', DB::raw('COALESCE(p.adjustment_of_id, p.reversal_of_id)'))
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'p.room_id')->leftJoin('pms_users as u', 'u.id', '=', 'p.posted_by')
+            ->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'p.reason_code_id')
+            ->where('p.property_id', $this->property->id)->where('p.kind', 'adjustment')->whereNull('p.transfer_from_id')
+            ->whereBetween('p.business_date', [$from, $to])->when($this->f['user'], fn ($q, $u) => $q->where('p.posted_by', $u))
+            ->orderBy('p.business_date')->orderBy('p.id')
+            ->get(['p.business_date', 'rm.number as room', 'f.folio_number', 'f.name as account', 't.code', 'p.description', 'o.amount as original', 'p.amount',
+                'p.adjustment_of_id', 'rs.code as reason_code', 'rs.name as reason', 'p.note', 'u.username']);
+
+        return $this->result([['date', 'date'], ['room', 'text'], ['folio', 'text'], ['code', 'text'], ['description', 'text'], ['kind', 'text'], ['original', 'money'],
+            ['amount', 'money'], ['reason', 'text'], ['note', 'text'], ['user', 'text']],
+            $rows->map(fn ($r) => ['date' => $r->business_date, 'room' => $r->room ?? $r->account, 'folio' => $r->folio_number, 'code' => $r->code,
+                'description' => $r->description, 'kind' => __($r->adjustment_of_id ? 'pms.adjust.kind_partial' : 'pms.adjust.kind_reversal'),
+                'original' => $r->original !== null ? round((float) $r->original, 2) : null, 'amount' => round((float) $r->amount, 2),
+                'reason' => $r->reason_code ? $r->reason_code.' · '.$r->reason : '', 'note' => $r->note, 'user' => $r->username]),
+            ['date' => __('pms.reports.total'), 'room' => $rows->count(), 'amount' => round((float) $rows->sum('amount'), 2)]);
+    }
+
     private function result(array $columns, iterable $rows, ?array $totals): array
     {
         return ['columns' => $columns, 'rows' => collect($rows)->values()->all(), 'totals' => $totals];

@@ -83,6 +83,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FI6 | Guest Ledger / Open Balances | İçerideki misafirlerin ve hesapların (FA) bakiyeleri | Tarih |
 | FI7 | Tax Report | KDV oranına göre matrah ve vergi | Tarih aralığı |
 | FI9 | Trial Balance (defter dengesi) | Suite8 Trial Balance: seçilen gün için misafir defteri (açılış, gelir, paid-out, diğer, depozito aktarımı, ödemeler, cari hesaba aktarım, kapanış), depozito defteri (açılış, alınan, girişte aktarılan, kapanış), cari (A/R) defteri (açılış, faturalar / borçlar, tahsilatlar, kapanış). Açılış o güne kadarki bütün kayıtların toplamı. İş günü seçilirse misafir + depozito kapanışı folyo bakiyeleri toplamıyla karşılaştırılır (fark 0 olmalı). Gece kapanışı paketinde | Tarih |
+| FI10 | Düzeltmeler (Adjustment Report) | Suite8 Adjustment Report: aralıktaki kısmi düzeltmeler (Adjust) ve ters kayıtlar — tarih, oda / hesap, folyo, kod, açıklama, tür, düzeltilen kaydın tutarı, düzeltme tutarı, neden kodu, not, kullanıcı. Aktarımla taşınan düzeltme kopyası sayılmaz. Gece kapanışı paketinde | Tarih aralığı, kullanıcı |
 | FI8 | Credit Limit Report | Kredi limitini aşan açık hesaplar, en çok aşan önce: oda, ad, rez. no, folyo, limitin kaynağı (folyo / rezervasyon / Genel Ayarlar varsayılanı), limit, bakiye, aşım. Limit ve bakiye kapsamı `CreditLimitService`'ten (kasadaki uyarı ve aşım listesiyle aynı). Gece kapanışı paketinde, oda ücretleri yazıldıktan sonraki haliyle (A4) | — |
 
 ### Fiyat (Rates) — Fidelio'da kullanılan raporlardan (26.11.2026)

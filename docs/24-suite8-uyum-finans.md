@@ -28,7 +28,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | **Split posting** (bir kaydı tutar / yüzde / adetle bölme) | 🔧 | Kasa → Böl: tutar / yüzde / adet; aynı kod ve vergi oranı, toplam aslına eşit, bağlı indirim de bölünür (docs/20 §11) |
 | Başka odaya / rezervasyona / finansal hesaba (FA, PM) aktarma | 🔧 | Kasa → Transfer: hedef pencere ya da oda no / onay no / FA no; FA'dan da aktarılır, denetim kaydı `postings_transferred` |
 | Çoklu seçimle aktarma | 🔧 | Satırlardaki işaret kutuları + seçili satır |
-| Düzeltme (Adjust): kısmi tutar + zorunlu düzeltme nedeni | ⚠️ | Yalnız tam ters kayıt; neden kodu boş, serbest not |
+| Düzeltme (Adjust): kısmi tutar + zorunlu düzeltme nedeni | 🔧 | Kasa → Kısmi düzelt: tutar + neden kodu (Düzeltme kategorisi) zorunlu, yetki `cashiering.adjust`; ters kayda da neden seçilebilir (docs/20 §12) |
 
 ## 3. Paid-out ve iade
 
@@ -129,14 +129,14 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Rate code / rate discrepancy / rate changes | ✅ | RT1–RT9 |
 | Deposit Ledger (rezervasyon bazında depozito listesi) | ⚠️ | Yok; Trial Balance'ta yalnız toplam |
 | Invoice Journal (dönemde kesilen faturalar listesi) | ⚠️ | Yok; faturalar folyodan / belge geçmişinden açılıyor |
-| Adjustment / Allowance Report (düzeltmeler, nedenleriyle) | ⚠️ küçük | Journal'da ↺ işaretiyle görünüyor; ayrı rapor yok, neden kodu tutulmuyor |
+| Adjustment / Allowance Report (düzeltmeler, nedenleriyle) | 🔧 | Raporlar → Kasa / Finans → Düzeltmeler; gece kapanışı paketinde (docs/10 FI10) |
 | Currency Exchange Report | ℹ️ | Kasa ekranında vardiya hareketleri; ayrı rapor yok |
 
 ## 12. Müdüre listelenen büyük eksikler
 
 1. ~~Split posting: kaydı tutar / yüzde / adetle bölme~~ — yapıldı.
 2. ~~Başka odaya / rezervasyona / finansal hesaba aktarma ve çoklu seçimle aktarma~~ — yapıldı.
-3. **Kısmi düzeltme (Adjust) ve düzeltme neden kodları:** tutar girilir, neden zorunlu; Adjustment raporu neden kodlarıyla.
+3. ~~Kısmi düzeltme (Adjust) ve düzeltme neden kodları, Adjustment raporu~~ — yapıldı.
 4. **Kur farkı:** döviz fiyatlı konaklamada / dövizle ödemede kur farkı kaydı (kod 550). docs/08'de ✅ yazıyordu, düzeltildi.
 5. **Folyo / fatura dövizde basma.**
 6. **A/R:** hesaplar arası aktarım, silme (write-off), dağıtımı geri alma; tam geçmiş yaşlandırma için dağıtım tarihi.

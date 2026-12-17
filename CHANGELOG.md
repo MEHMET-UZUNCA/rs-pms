@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Kısmi düzeltme — Suite8 Adjust ve Düzeltmeler raporu (Geliştirici 1, docs/24 §2):** kasada seçili harcama / paid-out kaydının bir
+  kısmı aynı kod ve vergi oranıyla düzeltilir; neden kodu zorunlu (kod tablosu kategori Düzeltme, varsayılan kodlar açılır), ayrı yetki
+  `cashiering.adjust`, toplam aslını aşamaz, denetim kaydı `posting_adjusted`. Ters kayda da neden seçilebilir. Yeni rapor Düzeltmeler
+  (Adjustment Report), gece kapanışı paketinde (docs/20 §12, docs/10 FI10). (M.U)
 - **Kayıt bölme — Suite8 Split (Geliştirici 1, docs/24 §2):** kasada seçili harcama / paid-out kaydı tutar, yüzde ya da adetle ikiye
   bölünür; aynı kod ve vergi oranı, tutar / net / vergi satırları toplamı aslına eşit, bağlı indirim de oranla bölünür. Faturalı kayıt
   bölünmez; denetim kaydı `posting_split` (docs/20 §11). (M.U)
