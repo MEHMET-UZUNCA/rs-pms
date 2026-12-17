@@ -1,0 +1,145 @@
+# 24. Suite8 uyum kontrolü (finans/rezervasyon)
+
+Rezervasyon, kasa / billing, cari hesaplar (A/R), fiyat ve rapor modülleri Suite8 V8.9 davranışıyla karşılaştırıldı (Geliştirici 1, 17.12.2026).
+Oda / kat hizmetleri tarafını Geliştirici 2 ayrıca kontrol ediyor. Kaynak: Suite8 kılavuzları (Cashiering, A/R, Rates, Reports), otelin
+Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri yalnız veritabanı alanına dayanıyordu; aşağıda kodda gerçekten
+çalışan davranışa bakıldı.
+
+İşaretler: ✅ Suite8 ile uyumlu · 🔧 bu kontrolde düzeltildi · ⚠️ eksik / farklı, küçük değil (müdüre listelendi) · ℹ️ bilinçli fark.
+
+## 1. Folyo / fatura iş akışı
+
+| Konu | Durum | Not |
+|---|---|---|
+| Pencereler (1–8), pencere tipi ve ödeyen | ✅ | docs/20 §8 |
+| Yönlendirme (routing), fatura talimatları | ✅ | Reddedilen kayıt artık boş pencere açmaz (ac33277, 8017b2d) |
+| Fatura kesme, kredi fatura (credit bill), yeniden basım | ✅ | `InvoiceService::issue / credit`, `print_count` |
+| Bilgi folyosu / proforma, ön fatura (advance bill) | ✅ | docs/22, docs/20 §9 |
+| Çıkışta bakiye: ödeme, cari hesaba aktarım (city ledger) | ✅ | Ödeme kodu `payment_kind = city_ledger` cari fatura açar |
+| Kredi limiti (rezervasyon / folyo / varsayılan, "limit yok" işareti) | ✅ | SORU-21 |
+| Folyo / fatura dövizde basma (Suite8 "folio currency") | ⚠️ | Fatura yalnız otel para biriminde (`InvoiceService` `currency_code = base_currency`) |
+
+## 2. Split ve transfer
+
+| Konu | Durum | Not |
+|---|---|---|
+| Kaydı başka pencereye aktarma, bağlı indirimle birlikte | ✅🔧 | İndirim kopyası yeni harcama kopyasına bağlanır (315f750) |
+| Bakiyeli çıkışta bütün kayıtları hesaba aktarma | ✅ | |
+| **Split posting** (bir kaydı tutar / yüzde / adetle bölme) | ⚠️ | Yok. docs/08'de ✅ yazıyordu; yalnız ters kayıt + aktarım var |
+| Başka odaya / rezervasyona / finansal hesaba (FA, PM) aktarma | ⚠️ | Kasa ekranı yalnız aynı rezervasyonun pencerelerine aktarır; finansal hesaptaki kayıt hiç aktarılamaz (`BillingController::transfer` rezervasyon ister) |
+| Çoklu seçimle aktarma | ⚠️ | Tek tek kayıt |
+| Düzeltme (Adjust): kısmi tutar + zorunlu düzeltme nedeni | ⚠️ | Yalnız tam ters kayıt; neden kodu boş, serbest not |
+
+## 3. Paid-out ve iade
+
+| Konu | Durum | Not |
+|---|---|---|
+| Paid-out kodu (800) ile folyoya borç, vergisiz | ✅ | Kayıt `kind = charge` (docs/08'deki `kind = paid_out` alanı kullanılmıyor) |
+| Paid-out kasa kapanışında | 🔧 | Nakit satırından düşer, harcama listesinde görünür (f1a1561, docs/19) |
+| İade (eksi ödeme) | ✅ | Ödeme tutarı eksi girilebilir; kasa kapanışında eksi |
+| Güvence depozitosu iadesi | ✅ | docs/19 |
+| Paid-out dövizde / paid-out makbuzu | ⚠️ küçük | Paid-out yalnız TL; makbuz basılmaz |
+
+## 4. Döviz
+
+| Konu | Durum | Not |
+|---|---|---|
+| Kurlar (cash / posting), kur ücreti, kur kaynağı | ✅ | Ayarlar → Döviz kurları |
+| Dövizle ödeme (folyoda döviz tutarı ve kur saklanır) | ✅ | |
+| Döviz bozdurma, makbuz | ✅ | docs/19 |
+| Fiyat kodu dövizi, girişte kur yenileme | ✅ | `refresh_exchange_at_checkin` |
+| **Kur farkı** (kod 550, `kind = exchange_difference`) | ⚠️ | docs/08'de ✅ yazıyordu; kodda yok. Döviz fiyatlı konaklamada kur değişimi farkı yazılmıyor |
+
+## 5. Kasa kapanışı
+
+| Konu | Durum | Not |
+|---|---|---|
+| Vardiya, ödeme kodu × döviz bazında sistem / sayılan / fark | ✅ | |
+| Cari tahsilat, döviz bozdurma, kasa devri, güvence depozitosu kapanışta | ✅ | |
+| Paid-out | 🔧 | Yukarıda |
+| Teslim alınmamış devirle kapanmama, kilit (HATA-22, HATA-65) | ✅ | |
+| Kör sayım (sistem tutarını göstermeden sayım) | ℹ️ | Yok; sistem tutarı ekranda görünür. Otel isterse ayarla eklenir |
+
+## 6. Cari hesaplar (A/R): yaşlandırma ve ekstre
+
+| Konu | Durum | Not |
+|---|---|---|
+| Hesap, tip, kredi limiti, vade günü | ✅ | docs/17 |
+| Tahsilat, dağıtım, iptal, stopaj | ✅ | |
+| Ekstre (açılış, yürüyen bakiye), e-posta, hatırlatma mektubu | ✅ | |
+| Yaşlandırma (vadeye göre 0 / 30 / 60 / 90 / 90+, dağıtılmamış) | ✅🔧 | Geçmiş tarih seçilince o güne göre hesaplanır (3119c5e) |
+| Eksi elle borç (alacak düzeltmesi) | 🔧 | Bakiye ve yaşlandırmaya girmiyordu, ekstreye giriyordu; düzeltildi, eski satırlar göçle (3119c5e) |
+| Hesaplar arası aktarım (A/R transfer), silme (write-off) | ⚠️ | Yok; `status = written` tanımlı ama kullanılmıyor |
+| Dağıtımı geri alıp başka faturaya dağıtma (unallocate) | ⚠️ | Yalnız tahsilatın tamamı iptal edilebilir |
+| Yaşlandırma esası (vade / fatura tarihi) ayarı | ℹ️ | Vade tarihi (Varsayılan (Suite8)) |
+| Dağıtım tarihi | ℹ️ | Tutulmuyor; geçmiş tarihli yaşlandırmada kova dağılımı yaklaşık, toplam doğru |
+
+## 7. Fiyat kodu türetme (derived)
+
+| Konu | Durum | Not |
+|---|---|---|
+| Türetilmiş fiyat hesabı (ana koddan % / tutar, yuvarlama, 5 seviye) | ✅ | `RateCalculator` |
+| Ekrandan ana kod / türetme / yuvarlama girme | 🔧 | Önce yoktu; eklendi, döngü ve para birimi denetimi (d205978) |
+| Fidelio'dan türetilmiş kodları aktarma | ⚠️ | `FidelioRateImporter` ana kod ilişkisini almıyor |
+| Farklı dövizli ana koddan türetme | ℹ️ | Reddedilir (çevrilmeden türetilir) |
+| Kısıtlamaların / paketin ana koddan alınması | ℹ️ | Türetilmiş kod kendi kısıtlaması ve pansiyonuyla çalışır |
+
+## 8. Grup ana hesabı (master folio)
+
+| Konu | Durum | Not |
+|---|---|---|
+| Blok ana hesabı, üyelerin oda + pansiyonunu ana hesaba yönlendirme | ✅ | `BlockService::routeToMaster` |
+| Üye bazında başka kodları ana hesaba yönlendirme | ✅ | Rezervasyonun yönlendirme kuralları (fatura talimatı) |
+| Toplu giriş / çıkış | ✅ | `checkInMany / checkOutMany` |
+
+## 9. City ledger
+
+| Konu | Durum | Not |
+|---|---|---|
+| Çıkışta cari hesaba aktarım, otomatik hesap açma | ✅ | docs/17 |
+| Cari faturanın folyo / fatura bağlantısı, ekstrede gösterimi | ✅ | |
+| Cari hesabın kredi limiti denetimi (aktarımda) | ✅ | Genel ayarlar → A/R "check_credit_limit_on_checkout" açıksa aşan aktarım reddedilir |
+
+## 10. Rezervasyon
+
+| Konu | Durum | Not |
+|---|---|---|
+| Durumlar (opsiyon, kesin, waitlist, inquiry), iptal / reinstate, no-show | ✅ | |
+| Depozito, iptal politikası, ceza | ✅ | docs/22 |
+| Promosyon, gece fiyatı, fiyat sınırı, paylaşım, sabit ücret, indirim kodu | ✅ | |
+| Bloklar (allotment), pickup, bırakma | ✅ | |
+| Çok odalı rezervasyonu bölme (reservation split) | ⚠️ küçük | Blok pickup var; tek rezervasyon kaydında oda sayısı yok, böyle bir bölme gerekmez |
+
+## 11. Raporlar: Suite8 standart listesi
+
+| Suite8 raporu | Durum | RS PMS |
+|---|---|---|
+| Manager Report | ✅ | OC3 |
+| Trial Balance | 🔧 | FI9, yeni (7109a0f): misafir / depozito / cari defteri, folyo bakiyeleriyle kontrol, gece kapanışı paketinde |
+| Journal (Posting Journal) | ✅ | FI4 |
+| Revenue by Department (department code totals) | ✅ | FI1 |
+| Daily Revenue | ✅ | FI2 |
+| Cashier Report, Paid-outs | ✅ | FI5 (paid-out ayrı satırda) |
+| Guest Ledger / Open Balances | ✅ | FI6 |
+| A/R Aging | ✅🔧 | Geçmiş tarih (yukarıda) |
+| Tax Report | ✅ | FI7 |
+| Credit Limit Report | ✅ | FI8 |
+| Statistics by Market / Source | 🔧 | RT10, yeni (0be5260) |
+| Arrivals / Departures / In House / No Show / Cancellations | ✅ | FO1–FO8 |
+| Rate code / rate discrepancy / rate changes | ✅ | RT1–RT9 |
+| Deposit Ledger (rezervasyon bazında depozito listesi) | ⚠️ | Yok; Trial Balance'ta yalnız toplam |
+| Invoice Journal (dönemde kesilen faturalar listesi) | ⚠️ | Yok; faturalar folyodan / belge geçmişinden açılıyor |
+| Adjustment / Allowance Report (düzeltmeler, nedenleriyle) | ⚠️ küçük | Journal'da ↺ işaretiyle görünüyor; ayrı rapor yok, neden kodu tutulmuyor |
+| Currency Exchange Report | ℹ️ | Kasa ekranında vardiya hareketleri; ayrı rapor yok |
+
+## 12. Müdüre listelenen büyük eksikler
+
+1. **Split posting:** kaydı tutar / yüzde / adetle bölme (Suite8 Split), bölümü başka pencereye aktarma.
+2. **Başka odaya / rezervasyona / finansal hesaba aktarma** ve çoklu seçimle aktarma; finansal hesaptaki kayıtların aktarımı.
+3. **Kısmi düzeltme (Adjust) ve düzeltme neden kodları:** tutar girilir, neden zorunlu; Adjustment raporu neden kodlarıyla.
+4. **Kur farkı:** döviz fiyatlı konaklamada / dövizle ödemede kur farkı kaydı (kod 550). docs/08'de ✅ yazıyordu, düzeltildi.
+5. **Folyo / fatura dövizde basma.**
+6. **A/R:** hesaplar arası aktarım, silme (write-off), dağıtımı geri alma; tam geçmiş yaşlandırma için dağıtım tarihi.
+7. **Raporlar:** Deposit Ledger ve Invoice Journal.
+8. **Fidelio aktarımı:** türetilmiş fiyat kodlarının ana kod ilişkisi.
+9. **Defter bakiyeleri:** gece kapanışı `pms_ledger_balances`'e yalnız misafir defterini yazıyor; depozito ve cari defteri de yazılmalı (Trial Balance şimdilik canlı hesaplıyor).

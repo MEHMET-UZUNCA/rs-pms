@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Suite8 uyum kontrolü (finans/rezervasyon) — docs/24 (Geliştirici 1):** folyo / fatura, split / transfer, paid-out / iade, döviz,
+  kasa kapanışı, A/R yaşlandırma / ekstre, türetilmiş fiyat, grup ana hesabı, city ledger ve Suite8 standart rapor listesi karşılaştırıldı;
+  küçük eksikler ayrı commit'lerle düzeltildi, büyükler listelendi. docs/08'de kodda olmayan split ve kur farkı ✅ işaretleri düzeltildi. (M.U)
 - **Pazar segmenti / kaynak istatistiği raporu — Suite8 Statistics by Market / Source (Geliştirici 1, uyum kontrolü):** Raporlar →
   Fiyat: segment ve kaynak koduna göre rezervasyon, oda gecesi, pay, kişi, gelir, ortalama fiyat (docs/10 RT10). (M.U)
 - **Defter dengesi raporu — Suite8 Trial Balance (Geliştirici 1, uyum kontrolü):** Raporlar → Kasa / Finans: günün misafir, depozito
