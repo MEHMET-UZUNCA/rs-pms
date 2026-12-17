@@ -200,6 +200,7 @@ return [
         'all_types' => 'All room types', 'all_floors' => 'All floors', 'room' => 'Room', 'occupancy' => 'Occupied', 'unassigned' => 'Unassigned',
         'legend' => ['in_house' => 'In House', 'confirmed' => 'Expected', 'tentative' => 'Tentative', 'ooo' => 'Out of Order', 'oos' => 'Out of Service'],
         'weekdays' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], 'rooms_count' => ':count rooms',
+        'day_use' => 'Day use',
     ],
 
     'audit' => [

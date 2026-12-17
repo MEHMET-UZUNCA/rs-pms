@@ -200,6 +200,7 @@ return [
         'all_types' => 'Tüm oda tipleri', 'all_floors' => 'Tüm katlar', 'room' => 'Oda', 'occupancy' => 'Dolu', 'unassigned' => 'Odasız',
         'legend' => ['in_house' => 'İçeride', 'confirmed' => 'Kesin', 'tentative' => 'Opsiyon', 'ooo' => 'Arızalı (OOO)', 'oos' => 'Hizmet dışı (OOS)'],
         'weekdays' => ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'], 'rooms_count' => ':count oda',
+        'day_use' => 'Günübirlik',
     ],
 
     'audit' => [

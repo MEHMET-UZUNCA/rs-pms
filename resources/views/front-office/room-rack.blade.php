@@ -70,10 +70,10 @@
                             'post' => $canPost && $b['status'] === 'in_house' ? (string) $b['id'] : null,
                         ]) : [];
                     @endphp
-                    <div title="{{ $b['title'] }}" data-kind="{{ $b['kind'] }}" @if ($isRes) data-bar="{{ $b['id'] }}" data-status="{{ $b['status'] }}" data-arrival="{{ $b['arrival'] }}" data-departure="{{ $b['departure'] }}"
+                    <div title="{{ $b['title'] }}" data-kind="{{ $b['kind'] }}" @if ($isRes) data-bar="{{ $b['id'] }}" data-status="{{ $b['status'] }}" data-arrival="{{ $b['arrival'] }}" data-departure="{{ $b['departure'] }}" @if (! empty($b['day_use'])) data-day-use @endif
                         data-actions='@json($actions)' data-move-url="{{ route('front-office.room-rack.move', $b['id']) }}" tabindex="0" role="button" @endif
                         class="relative {{ $colors[$b['kind']] }} text-white font-semibold rounded px-1.5 my-1 mx-0.5 truncate min-w-0 leading-5 hover:brightness-110 {{ $isRes ? 'cursor-pointer' : '' }} {{ $isRes && $canEdit ? 'cursor-grab' : '' }} {{ $b['cont_left'] ? 'rounded-l-none' : '' }} {{ $b['cont_right'] ? 'rounded-r-none' : '' }}"
-                        style="grid-row: 1; grid-column: {{ $b['col'] + 2 }} / span {{ $b['len'] }}; contain: inline-size">{{ $b['cont_left'] ? '‹ ' : '' }}{{ $b['label'] }}@if ($isRes && $canEdit && ! $b['cont_right'])<span data-resize class="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize bg-white/30 rounded-r" title="{{ __('pms.rack.resize_hint') }}"></span>@endif</div>
+                        style="grid-row: 1; grid-column: {{ $b['col'] + 2 }} / span {{ $b['len'] }}; contain: inline-size">{{ $b['cont_left'] ? '‹ ' : '' }}{{ $b['label'] }}@if ($isRes && $canEdit && ! $b['cont_right'] && empty($b['day_use']))<span data-resize class="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize bg-white/30 rounded-r" title="{{ __('pms.rack.resize_hint') }}"></span>@endif</div>
                 @endforeach
             </div>
         @endforeach
