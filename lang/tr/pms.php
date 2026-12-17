@@ -224,6 +224,14 @@ return [
         'revenue_by_code' => 'Departman kodu bazında gelir', 'postings' => 'Kayıt', 'net' => 'Net', 'tax' => 'Vergi', 'gross' => 'Brüt',
         'history' => 'Geçmiş', 'date' => 'İş günü', 'status' => 'Durum', 'started' => 'Başladı', 'finished' => 'Bitti', 'user' => 'Kullanıcı',
         'run_status' => ['running' => 'Çalışıyor', 'held' => 'Durdu', 'completed' => 'Tamamlandı', 'failed' => 'Hata'], 'items' => ':count kayıt',
+        'run_steps' => ':date gece kapanışı: adımlar ve uyarılar',   // A6
+        'warnings' => 'Kontrol uyarıları (cevapla ya da amir onayıyla geçilen)',   // A6
+        'acknowledged' => 'Onay',   // A6
+        'pick_date' => 'Önceki gece kapanışı',   // A6
+        'pick_show' => 'Göster',   // A6
+        'pick_missing' => ':date için gece kapanışı çalıştırılmamış.',   // A6
+        'closed_day' => 'Kapanan gün :date',   // A6
+        'back_to_last' => 'Son kapanışa dön',   // A6
     ],
 
     'password' => [
@@ -661,6 +669,10 @@ Kaya, Ayşe
         'hint' => 'Süzgeçleri girip F10\'a basın. Tarih: t = iş günü, +1, 25.11.', 'show' => 'Göster', 'total' => 'Toplam', 'revenue_total' => 'Gelir toplamı',
         'archive' => 'Gece kapanışı arşivi', 'archive_hint' => 'İş günü', 'open' => 'Aç', 'live' => 'Güncel raporlara dön', 'archive_short' => 'Gece kapanışında saklanan', 'archive_banner' => 'Gece kapanışı arşivi :date — :time\'da gün kapanırken saklandı; sonradan yapılan düzeltmeler değiştirmez.', 'archive_missing' => ':date için tamamlanmış gece kapanışı yok.', 'archive_no_report' => 'Bu rapor o gün için saklanmadı.', 'unassigned' => 'Yalnız odası atanmamış', 'clean_only' => 'Yalnız temiz / kontrollü', 'due_out' => 'Çıkacak', 'arrival_today' => 'Gelecek',
         'footer' => 'Tutarlar :currency (net = vergisiz); gece fiyatları fiyat kodunun para biriminde.',
+        'pending_kind' => ['arrival' => 'Geliş', 'departure' => 'Çıkış'],   // A2
+        'pending_count' => ':arr geliş / :dep çıkış',   // A2
+        'rate_check' => ['zero' => 'fiyat 0', 'no_rate_code' => 'fiyat kodu yok', 'manual' => 'elle fiyat', 'comp' => 'ücretsiz (comp)', 'house_use' => 'otel kullanımı (HU)'],   // A3
+        'archive_report_date' => 'Rapor tarihi :date (kapanışta basılan ertesi günün listesi).',   // A5
         'groups' => ['front_office' => 'Ön Büro', 'housekeeping' => 'Odalar / Kat Hizmetleri', 'occupancy' => 'Doluluk', 'finance' => 'Kasa / Finans', 'rates' => 'Fiyat'],
         'r' => ['migration_reconciliation' => 'Geçiş mutabakatı', 'ar_aging' => 'Cari yaşlandırma',
             'history_forecast' => 'Geçmiş ve tahmin', 'revenue_by_room' => 'Oda bazında gelir', 'forecast_segment' => 'Bireysel / grup tahmini', 'acg_summary' => 'Acente / şirket / grup özeti',
@@ -670,6 +682,10 @@ Kaya, Ayşe
             'journal' => 'Kayıt dökümü (journal)', 'cashier' => 'Kasa raporu (ödemeler)', 'open_balances' => 'Açık bakiyeler', 'tax' => 'Vergi raporu',
             'by_rate_code' => 'Fiyat koduna göre rezervasyonlar', 'rate_discrepancy' => 'Fiyat farkı (elle fiyat)',
             'discrepant_rooms' => 'Uyuşmazlıklar (Discrepant Rooms)',   // Parti 7
+            'room_rate_check' => 'Oda ve fiyat kontrolü (Room & Rate Check)',   // A3
+            'pending_movements' => 'Kalan geliş / çıkış',   // A2
+            'no_shows' => 'No-show listesi',   // A1
+            'credit_limit' => 'Kredi limiti aşımı (Credit Limit Report)',   // A4
         ],
         'col' => ['recon_section' => 'Bölüm', 'recon_mark' => '', 'recon_ref' => 'Rezervasyon / oda', 'recon_detail' => 'Açıklama', 'account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',
             'kind' => 'Tür', 'revpar' => 'RevPAR', 'ind_rooms' => 'Bireysel oda', 'ind_adr' => 'Bireysel ort.', 'grp_rooms' => 'Grup oda', 'grp_adr' => 'Grup ort.', 'min_rate' => 'En düşük', 'max_rate' => 'En yüksek',
@@ -685,6 +701,9 @@ Kaya, Ayşe
             'time' => 'Saat', 'folio' => 'Folyo', 'description' => 'Açıklama', 'amount' => 'Tutar', 'foreign' => 'Döviz', 'source' => 'Kaynak', 'amount_fx' => 'Tutar',
             'amount_base' => 'TL karşılığı', 'base' => 'Matrah', 'reservations' => 'Rezervasyon', 'room_nights' => 'Oda gecesi',
             'discrepancy' => 'Uyuşmazlık', 'hk_reported' => 'Kat durumu', 'fo_persons' => 'Ön büro kişi', 'hk_persons' => 'Kat kişi',   // Parti 7
+            'res_type' => 'Rez. tipi',   // A1
+            'check' => 'Kontrol',   // A3
+            'over_limit' => 'Aşım',   // A4
         ],
         'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
@@ -1127,6 +1146,11 @@ Kaya, Ayşe
         'entry_hint' => 'Kat hizmetinin odada gördüğünü girin (dolu / boş, doluysa kişi sayısı). Bakılmayan odalar "—" kalır. F10 kaydeder.',
         'note_saved' => 'Not kaydedildi.', 'err_reported' => 'Kat durumu dolu ya da boş olmalı.', 'err_persons' => ':room odası: kişi sayısı 0 ile 20 arasında olmalı.',
         'err_no_discrepancy' => 'Bu odada şu an uyuşmazlık yok.',
+        'flag_history' => 'MUR / DND geçmişi (son :n)',
+        'flag_states' => ['on' => 'kondu', 'off' => 'kaldırıldı'],
+        'flag_reasons' => ['manual' => 'elle', 'replaced' => 'diğer işaret kondu', 'clean' => 'oda temizlendi', 'inspected' => 'oda kontrol edildi', 'check_out' => 'check-out', 'room_move' => 'oda değişimi'],
+        'flag_history_link' => 'MUR / DND geçmişini göster',
+        'note_history' => 'Geçmiş (:n)',
     ],
     'credit' => [
         'title' => 'Kredi Limiti Aşımları', 'subtitle' => 'Bakiyesi kredi limitini aşan açık hesaplar (en çok aşan üstte).',

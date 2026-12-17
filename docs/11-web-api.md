@@ -120,11 +120,19 @@ Anahtar yoksa ya da kapatılmışsa cevap `401 {"error": "unauthorized"}`.
 
 ## 11.4 Hatalar
 
+Bütün hatalar tek biçimdedir: `{"error": "<kod>", "message": "..."}`; alan hatalarında ek olarak `"errors"` (alan adı → iletiler).
+İstemci `error` koduna bakar, `message` insan içindir (İngilizce).
+
 | Kod | Ne zaman | Gövde |
 |---|---|---|
 | 401 | Anahtar yok / yanlış / kapatılmış | `{"error": "unauthorized", "message": "..."}` |
-| 422 | Parametre hatalı (tarih, kişi sayısı, 30 geceden uzun, geçmiş tarih) | `{"message": "...", "errors": {...}}` ya da `{"error": "validation", "message": "..."}` |
-| 429 | Hız sınırı aşıldı | Laravel standart cevabı |
+| 403 | Anahtarın bu uca kapsamı yok (§11.6) | `{"error": "forbidden", "message": "..."}` |
+| 404 | Bilinmeyen uç, oda ya da rezervasyon | `{"error": "not_found", "message": "..."}` |
+| 405 | Uç bu yöntemi kabul etmiyor | `{"error": "method_not_allowed", "message": "..."}` |
+| 409 | Satılamıyor / dolu / fiyat yok / reddedildi (§11.5) | `{"error": "not_sellable" \| "not_available" \| "no_rate" \| "rejected" \| "too_late", "message": "..."}` |
+| 422 | Parametre hatalı (alan hatası, tarih, kişi sayısı, 30 geceden uzun, geçmiş tarih) | `{"error": "validation", "message": "...", "errors": {"alan": ["..."]}}` (`errors` yalnız alan hatalarında) |
+| 429 | Hız sınırı aşıldı | `{"error": "too_many_requests", "message": "..."}` + `Retry-After` başlığı |
+| 503 | Web rezervasyonu ayarlanmamış (§11.5) | `{"error": "not_configured", "message": "..."}` |
 
 ## 11.5 Rezervasyon (v1.1)
 
@@ -230,7 +238,7 @@ Oda başına bir anahtar basımı bir istek olduğundan bu yeter; toplu ilk eşi
 - `data.flag` odanın işlemden sonraki işaretidir (`null` = işaret yok).
 - Her değişiklik oda servis işareti geçmişine (`pms_room_service_flag_logs`: kaynak `api`, istemci adı) ve değişiklik kaydına
   (kaynak `api`) yazılır.
-- Hatalar: `404 {"error": "not_found"}` bilinmeyen oda; `422` geçersiz `flag` / `state`; `401` anahtar yok; `403` anahtarın `rooms` kapsamı yok.
+- Hatalar: `404 {"error": "not_found"}` bilinmeyen oda; `422 {"error": "validation", "errors": {...}}` geçersiz `flag` / `state`; `401` anahtar yok; `403` anahtarın `rooms` kapsamı yok.
 
 ### GET /api/v1/rooms/service-flags
 

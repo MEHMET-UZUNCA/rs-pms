@@ -30,8 +30,11 @@ yatay), `Alt+X` Excel için CSV (UTF-8, `;` ayraçlı, virgüllü ondalık). Yet
 | RT1, RT4 | Fiyat koduna göre rezervasyonlar (oda gecesi, gelir, ortalama), fiyat farkı (elle girilen gece fiyatları) |
 
 **Gece kapanışı arşivi:** kapanışta yönetim raporu, departman kodu toplamları, günlük gelir, kayıt dökümü, kasa raporu, içerideki misafirler,
-açık bakiyeler ve vergi raporu kapanan günün haliyle saklanır (`pms_night_audit_runs.report_pack`). Rapor ekranında solda "Gece kapanışı arşivi"
+açık bakiyeler, vergi raporu, no-show listesi, Room & Rate Check ve kalan geliş / çıkış (kontroller geçtiği anki hali) kapanan günün haliyle saklanır (`pms_night_audit_runs.report_pack`). Rapor ekranında solda "Gece kapanışı arşivi"
 kutusuna iş günü yazılınca (son 14 gün listeden seçilir) o günün raporları açılır, yazdırılır, CSV alınır; sonradan yapılan düzeltmeler bunları değiştirmez.
+A5 ile pakete ayrıca çıkışlar, iptaller / no-show'lar, ertesi günün gelişleri (Suite8 kapanış paketindeki gibi; arşivde "Rapor tarihi" ertesi gün
+olarak görünür), oda durumu (kata göre), uyumsuz odalar ve kredi limiti aşımı (A4) girer. Kalan geliş / çıkış, oda durumu ve uyumsuz odalar kontroller geçtiği anda
+(no-show, oda ücreti ve gün ilerletme adımlarından önce) alınıp sabitlenir; ötekiler kapanış bitince kapanan günün tarihiyle üretilir.
 
 Ek olarak yapıldı (28.11.2026): OC2 Geçmiş ve tahmin (geçmiş günler folyo kayıtlarından, gelecek rezervasyondan; doluluk, ADR, RevPAR), FI3 Oda bazında
 gelir, RT2 Bireysel / grup tahmini, RT3 Acente / şirket / grup özeti, RT6 Rezervasyon fiyat değişiklikleri (değişiklik kaydından), RT7 İçeridekilerin fiyat dağılımı,
@@ -48,6 +51,9 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FO2 | Departures | Çıkacak misafirler ve folyo bakiyesi | Tarih |
 | FO3 | In House Guests | İçerideki misafirler oda sırasıyla: ad, uyruk, kişi, giriş-çıkış, fiyat, bakiye. Geçmiş tarih girilirse o gecenin kaydından (çıkmış misafir dahil; oda, kişi, fiyat gecenin) — HATA-71 | Tarih, blok, kat, uyruk |
 | FO4 | No Show / Cancellations | Günün no-show ve iptalleri, sebep, kullanıcı | Tarih aralığı |
+| FO6 | No Show Report | Gelişi seçili günde olup no-show olanlar: rez. no, ad, geliş-çıkış, gece, oda tipi, kişi, fiyat kodu, rezervasyon tipi (garanti), acenta / şirket, folyo bakiyesi (depozito eksi, ceza artı), oda geliri. Gece kapanışı paketinde saklanır (A1) | Tarih |
+| FO7 | Pending Arrivals / Departures | Kalan geliş / çıkış: o gün gelmesi beklenip gelmemiş (kesin / opsiyon) ve çıkması gerekip hâlâ içeride olan rezervasyonlar; tür, oda, ad, tarihler, oda tipi, kişi, fiyat kodu, acenta / şirket, durum, bakiye. Gece kapanışında kontroller geçtiği anki haliyle (no-show adımından önce) pakete girer, sonra değişmez (A2) | Tarih |
+| FO8 | Room & Rate Check | O gece konaklayan (içeride / çıkmış) rezervasyonların gece satırlarından dikkat isteyenler: fiyat 0 (ücretsiz / HU değilken), fiyat kodu yok, elle fiyat, ücretsiz (comp), otel kullanımı (HU). Ücretsiz / HU SORU-5 bayraklarıyla (gece işareti ya da fiyat kodunun Complimentary tipi). Sorunsuz geceler listelenmez. Gece kapanışı paketinde (A3) | Tarih, oda tipi |
 | FO5 | Guest list by nationality | Uyruğa göre içerideki misafir ve kişi sayısı | Tarih |
 
 ### Odalar ve Kat Hizmetleri (Rooms / Housekeeping)
@@ -76,6 +82,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FI5 | Cashier Report | Ödemeler: ödeme şekli ve para birimi bazında toplam, kullanıcı bazında kasa | Tarih, kullanıcı |
 | FI6 | Guest Ledger / Open Balances | İçerideki misafirlerin ve hesapların (FA) bakiyeleri | Tarih |
 | FI7 | Tax Report | KDV oranına göre matrah ve vergi | Tarih aralığı |
+| FI8 | Credit Limit Report | Kredi limitini aşan açık hesaplar, en çok aşan önce: oda, ad, rez. no, folyo, limitin kaynağı (folyo / rezervasyon / Genel Ayarlar varsayılanı), limit, bakiye, aşım. Limit ve bakiye kapsamı `CreditLimitService`'ten (kasadaki uyarı ve aşım listesiyle aynı). Gece kapanışı paketinde, oda ücretleri yazıldıktan sonraki haliyle (A4) | — |
 
 ### Fiyat (Rates) — Fidelio'da kullanılan raporlardan (26.11.2026)
 | # | Fidelio raporu | RS PMS karşılığı | Veri |

@@ -106,10 +106,14 @@
                 <ul class="list-disc ml-5 text-[13px] mt-1">@foreach ($flashSkipped as $line)<li>{{ $line }}</li>@endforeach</ul>
             </section>
         @endif
-        @if ($last && ! ($current && $current->id === $last->id) && $lastSteps->isNotEmpty())
-            {{-- HATA-79: son tamamlanan kapanışın adımları ve uyarıları (iş günü ilerledikten sonra da) --}}
-            <section class="win !min-h-fit p-3 shrink-0" data-last-run="{{ $last->id }}">
-                <b>{{ __('pms.audit.last_run_steps', ['date' => \Illuminate\Support\Carbon::parse($last->business_date)->format('d.m.Y')]) }}</b>
+        @if ($picked === false)
+            <p class="rounded bg-amber-50 text-amber-800 text-[13px] px-3 py-2 shrink-0" role="status" data-pick-missing>{{ __('pms.audit.pick_missing', ['date' => $pickedInput]) }}</p>
+        @endif
+        @if ($last && ($picked || ! ($current && $current->id === $last->id)) && ($lastSteps->isNotEmpty() || $picked))
+            {{-- HATA-79: son tamamlanan kapanışın adımları ve uyarıları (iş günü ilerledikten sonra da); A6: tarih seçilince o kapanışınki --}}
+            <section class="win !min-h-fit p-3 shrink-0" data-last-run="{{ $last->id }}" @if ($picked) data-picked-run="{{ \Illuminate\Support\Carbon::parse($last->business_date)->toDateString() }}" @endif>
+                <b>{{ __($picked ? 'pms.audit.run_steps' : 'pms.audit.last_run_steps', ['date' => \Illuminate\Support\Carbon::parse($last->business_date)->format('d.m.Y')]) }}</b>
+                @if ($picked)<span class="ml-2 text-[12px] text-muted">{{ __('pms.audit.run_status.'.$last->status) }} · {{ $last->username }}</span>@endif
                 <ol class="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-[13px]">
                     @foreach ($lastSteps as $s)
                         <li data-last-step="{{ $s->code }}" data-status="{{ $s->status }}">{{ $stepIcon[$s->status] ?? '○' }} {{ \Illuminate\Support\Facades\Lang::has('pms.audit.step.'.$s->code) ? __('pms.audit.step.'.$s->code) : $s->code }}</li>
@@ -119,11 +123,28 @@
                     <div class="text-[12px] text-amber-800 mt-2" data-last-skipped>{{ __('pms.audit.services_skipped', ['count' => count($lastSkipped)]) }}
                         <ul class="list-disc ml-5">@foreach ($lastSkipped as $line)<li>{{ $line }}</li>@endforeach</ul></div>
                 @endif
+                @if ($lastSteps->firstWhere('error'))
+                    <ul class="text-[12px] text-danger mt-2" data-last-errors>@foreach ($lastSteps->whereNotNull('error') as $s)<li>{{ \Illuminate\Support\Facades\Lang::has('pms.audit.step.'.$s->code) ? __('pms.audit.step.'.$s->code) : $s->code }}: {{ $s->code === 'checks' ? collect(explode(', ', $s->error))->map(fn ($c) => \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c) ? __('pms.audit.check.'.$c) : $c)->implode(', ') : $s->error }}</li>@endforeach</ul>
+                @endif
+                @if ($lastChecks->isNotEmpty())
+                    {{-- A6: o kapanıştaki kontrol uyarıları ve amir onayıyla geçilenler --}}
+                    <div class="mt-2 text-[12px] text-muted">{{ __('pms.audit.warnings') }}</div>
+                    <table class="grid-table mt-1 text-[12px]" data-last-checks><tbody>
+                        @foreach ($lastChecks as $c)
+                            @php $items = (array) json_decode((string) $c->items, true); @endphp
+                            <tr data-last-check="{{ $c->code }}"><td class="w-16">{{ __('pms.audit.severity.'.$c->severity) }}</td>
+                                <td>{{ \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c->code) ? __('pms.audit.check.'.$c->code) : $c->code }}</td>
+                                <td class="text-right">{{ __('pms.audit.items', ['count' => $c->items_count]) }}</td>
+                                <td class="text-muted">{{ implode(', ', array_slice($items, 0, 20)) }}{{ count($items) > 20 ? ' …' : '' }}</td>
+                                <td>@if ($c->acknowledged_reason){{ __('pms.audit.acknowledged') }}: {{ $c->acknowledged_reason }}@endif</td></tr>
+                        @endforeach
+                    </tbody></table>
+                @endif
             </section>
         @endif
         @if ($last && $stats)
             <section class="win !min-h-fit p-3 shrink-0">
-                <b>{{ __('pms.audit.last', ['date' => \Illuminate\Support\Carbon::parse($last->business_date)->format('d.m.Y')]) }}</b>
+                <b>{{ __($picked ? 'pms.audit.closed_day' : 'pms.audit.last', ['date' => \Illuminate\Support\Carbon::parse($last->business_date)->format('d.m.Y')]) }}</b>
                 <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 mt-2">
                     @foreach ([['occupancy', number_format((float) $stats->occupancy_pct, 1, ',', '.').' %'], ['rooms_sold', $stats->rooms_sold.' / '.$stats->rooms_available],
                         ['adr', $money($stats->adr)], ['revpar', $money($stats->revpar)], ['room_revenue', $money($stats->room_revenue)], ['total_revenue', $money($stats->total_revenue)],
@@ -148,12 +169,20 @@
         @endif
 
         <section class="win !min-h-fit p-3 shrink-0">
-            <b>{{ __('pms.audit.history') }}</b>
+            <div class="flex items-end gap-2 flex-wrap">
+                <b class="mr-auto">{{ __('pms.audit.history') }}</b>
+                {{-- A6: önceki kapanışı tarihle aç --}}
+                <label class="flex flex-col"><span class="field-label">{{ __('pms.audit.pick_date') }}</span>
+                    <input name="date" form="na-pick" value="{{ $pickedInput }}" list="na-run-dates" class="input w-32" placeholder="{{ __('pms.reports.archive_hint') }}" autocomplete="off" data-pick-date></label>
+                <datalist id="na-run-dates">@foreach ($runDates as $d)<option value="{{ \Illuminate\Support\Carbon::parse($d)->format('d.m.Y') }}"></option>@endforeach</datalist>
+                <button class="btn" form="na-pick">{{ __('pms.audit.pick_show') }}</button>
+                @if ($picked !== null)<a class="btn" href="{{ route('night-audit.index') }}">{{ __('pms.audit.back_to_last') }}</a>@endif
+            </div>
             <table class="grid-table mt-1">
                 <thead><tr><th>{{ __('pms.audit.date') }}</th><th>{{ __('pms.audit.status') }}</th><th>{{ __('pms.audit.started') }}</th><th>{{ __('pms.audit.finished') }}</th><th>{{ __('pms.audit.user') }}</th></tr></thead>
                 <tbody>
                 @forelse ($runs as $run)
-                    <tr><td class="font-semibold">{{ \Illuminate\Support\Carbon::parse($run->business_date)->format('d.m.Y') }}</td><td>{{ __('pms.audit.run_status.'.$run->status) }}</td>
+                    <tr @class(['bg-brand-100' => $picked && $picked->id === $run->id])><td class="font-semibold"><a class="text-brand-600 hover:underline" href="{{ route('night-audit.index', ['date' => \Illuminate\Support\Carbon::parse($run->business_date)->format('d.m.Y')]) }}" data-run-link>{{ \Illuminate\Support\Carbon::parse($run->business_date)->format('d.m.Y') }}</a></td><td>{{ __('pms.audit.run_status.'.$run->status) }}</td>
                         <td>{{ $run->started_at ? \Illuminate\Support\Carbon::parse($run->started_at)->format('d.m H:i') : '' }}</td>
                         <td>{{ $run->finished_at ? \Illuminate\Support\Carbon::parse($run->finished_at)->format('d.m H:i') : '' }}</td><td>{{ $run->username }}</td></tr>
                 @empty
@@ -168,6 +197,7 @@
         <a href="{{ route('home') }}" class="btn ml-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a>
     </div>
 </form>
+<form id="na-pick" method="GET" action="{{ route('night-audit.index') }}" hidden></form>
 @if ($canOverride)
     <form id="na-answers" method="POST" action="{{ route('night-audit.answers') }}" hidden>@csrf @method('PUT')</form>
 @endif

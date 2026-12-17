@@ -42,6 +42,21 @@
                     @endforelse
                     </tbody></table>
             </section>
+            <section class="win !min-h-fit p-3" id="service-flags" data-section="service-flags">
+                <b>{{ __('pms.hk2.flag_history', ['n' => \App\Http\Controllers\Housekeeping\RoomsManagementController::FLAG_HISTORY]) }}</b>
+                <table class="grid-table mt-1"><thead><tr><th>{{ __('pms.common.date') }}</th><th>{{ __('pms.history.change') }}</th><th>{{ __('pms.ooo.reason') }}</th><th>{{ __('pms.history.source') }}</th><th>{{ __('pms.common.user') }}</th></tr></thead>
+                    <tbody>
+                    @forelse ($flags as $f)
+                        <tr data-flag-log="{{ $f->flag }}:{{ $f->state }}"><td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($f->created_at)->format('d.m.Y H:i') }}</td>
+                            <td><span class="sf sf-{{ $f->flag }}">{{ strtoupper($f->flag) }}</span> {{ __('pms.hk2.flag_states.'.$f->state) }}</td>
+                            <td>{{ __('pms.hk2.flag_reasons.'.$f->reason) }}</td>
+                            <td>{{ __('pms.hk2.sources.'.$f->source) }}</td>
+                            <td>{{ $f->username ?? $f->client ?? $f->source_name }}</td></tr>
+                    @empty
+                        <tr><td colspan="5" class="text-muted">{{ __('pms.common.no_records') }}</td></tr>
+                    @endforelse
+                    </tbody></table>
+            </section>
             <div class="flex flex-col gap-3">
                 <section class="win !min-h-fit p-3" data-section="outages">
                     <b>{{ __('pms.ooo.title') }}</b>

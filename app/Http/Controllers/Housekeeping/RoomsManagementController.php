@@ -18,6 +18,9 @@ class RoomsManagementController extends Controller
 {
     public const TABS = ['current', 'planned', 'past'];
 
+    /** Oda geçmişinde gösterilen son MUR / DND kaydı sayısı. */
+    public const FLAG_HISTORY = 50;
+
     public function outOfOrder(Request $request): View
     {
         $p = app(Property::class);
@@ -64,7 +67,7 @@ class RoomsManagementController extends Controller
         $room = $number !== '' ? DB::table('pms_rooms as r')->leftJoin('pms_room_types as t', 't.id', '=', 'r.room_type_id')
             ->where('r.property_id', $p->id)->where('r.number', $number)->first(['r.*', 't.code as type_code', 't.name as type_name']) : null;
 
-        $data = ['room' => $room, 'number' => $number, 'from' => $from, 'to' => $to, 'guests' => collect(), 'statuses' => collect(), 'outages' => collect(), 'moves' => collect()];
+        $data = ['room' => $room, 'number' => $number, 'from' => $from, 'to' => $to, 'guests' => collect(), 'statuses' => collect(), 'outages' => collect(), 'moves' => collect(), 'flags' => collect()];
         if ($room) {
             $data['guests'] = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
                 ->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'r.rate_code_id')
@@ -76,6 +79,11 @@ class RoomsManagementController extends Controller
             $data['statuses'] = DB::table('pms_room_status_logs as l')->leftJoin('pms_users as u', 'u.id', '=', 'l.user_id')->where('l.room_id', $room->id)
                 ->whereBetween('l.created_at', [$from->startOfDay(), $to->endOfDay()])->orderByDesc('l.id')->limit(300)
                 ->get(['l.field', 'l.from_value', 'l.to_value', 'l.source', 'l.created_at', 'u.username']);
+            // QA (d): odanın MUR / DND geçmişi — kim (kullanıcı ya da API istemcisi / arayüz), ne zaman, neden
+            $data['flags'] = DB::table('pms_room_service_flag_logs as l')->leftJoin('pms_users as u', 'u.id', '=', 'l.user_id')
+                ->leftJoin('pms_api_clients as c', 'c.id', '=', 'l.api_client_id')->where('l.room_id', $room->id)
+                ->whereBetween('l.created_at', [$from->startOfDay(), $to->endOfDay()])->orderByDesc('l.id')->limit(self::FLAG_HISTORY)
+                ->get(['l.flag', 'l.state', 'l.reason', 'l.source', 'l.source_name', 'l.created_at', 'u.username', 'c.name as client']);
             $data['outages'] = DB::table('pms_room_outages as o')->leftJoin('pms_reason_codes as rc', 'rc.id', '=', 'o.reason_code_id')
                 ->where('o.room_id', $room->id)->where('o.date_to', '>=', $from->toDateString())->where('o.date_from', '<=', $to->toDateString())
                 ->orderByDesc('o.date_from')->get(['o.type', 'o.date_from', 'o.date_to', 'o.released_at', 'o.note', 'rc.name as reason']);

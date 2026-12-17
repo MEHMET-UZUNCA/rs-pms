@@ -224,6 +224,14 @@ return [
         'revenue_by_code' => 'Revenue by department code', 'postings' => 'Postings', 'net' => 'Net', 'tax' => 'Tax', 'gross' => 'Gross',
         'history' => 'History', 'date' => 'Business date', 'status' => 'Status', 'started' => 'Started', 'finished' => 'Finished', 'user' => 'User',
         'run_status' => ['running' => 'Running', 'held' => 'Held', 'completed' => 'Completed', 'failed' => 'Failed'], 'items' => ':count items',
+        'run_steps' => 'Night audit :date: steps and warnings',   // A6
+        'warnings' => 'Check warnings (passed with an answer or supervisor approval)',   // A6
+        'acknowledged' => 'Approved',   // A6
+        'pick_date' => 'Earlier night audit',   // A6
+        'pick_show' => 'Show',   // A6
+        'pick_missing' => 'No night audit run for :date.',   // A6
+        'closed_day' => 'Closed day :date',   // A6
+        'back_to_last' => 'Back to last night audit',   // A6
     ],
 
     'password' => [
@@ -661,6 +669,10 @@ Müller, Anna
         'hint' => 'Set the filters and press F10. Dates: t = business date, +1, 25.11.', 'show' => 'Show', 'total' => 'Total', 'revenue_total' => 'Revenue total',
         'archive' => 'Night audit archive', 'archive_hint' => 'Business date', 'open' => 'Open', 'live' => 'Back to live reports', 'archive_short' => 'Saved at night audit', 'archive_banner' => 'Night audit archive :date — saved :time, as at the close of the day; later corrections do not change it.', 'archive_missing' => 'No completed night audit for :date.', 'archive_no_report' => 'This report was not saved for that day.', 'unassigned' => 'Without room only', 'clean_only' => 'Clean / inspected only', 'due_out' => 'Due out', 'arrival_today' => 'Arrival',
         'footer' => 'Amounts in :currency (net = without tax); nightly rates in the rate code currency.',
+        'pending_kind' => ['arrival' => 'Arrival', 'departure' => 'Departure'],   // A2
+        'pending_count' => ':arr arr. / :dep dep.',   // A2
+        'rate_check' => ['zero' => 'rate 0', 'no_rate_code' => 'no rate code', 'manual' => 'manual rate', 'comp' => 'complimentary', 'house_use' => 'house use'],   // A3
+        'archive_report_date' => 'Report date :date (the next day\'s list printed at the close).',   // A5
         'groups' => ['front_office' => 'Front Office', 'housekeeping' => 'Rooms / Housekeeping', 'occupancy' => 'Occupancy', 'finance' => 'Cashiering', 'rates' => 'Rates'],
         'r' => ['migration_reconciliation' => 'Migration reconciliation', 'ar_aging' => 'A/R aging',
             'history_forecast' => 'History & Forecast', 'revenue_by_room' => 'Revenue by Room', 'forecast_segment' => 'Forecast Individual / Group', 'acg_summary' => 'Agent / Company / Group Summary',
@@ -670,6 +682,10 @@ Müller, Anna
             'journal' => 'Posting Journal', 'cashier' => 'Cashier Report (Payments)', 'open_balances' => 'Open Balances (Guest Ledger)', 'tax' => 'Tax Report',
             'by_rate_code' => 'Reservations by Rate Code', 'rate_discrepancy' => 'Rate Discrepancy (manual rates)',
             'discrepant_rooms' => 'Discrepant Rooms',   // Parti 7
+            'room_rate_check' => 'Room & Rate Check',   // A3
+            'pending_movements' => 'Pending Arrivals / Departures',   // A2
+            'no_shows' => 'No Show Report',   // A1
+            'credit_limit' => 'Credit Limit Report',   // A4
         ],
         'col' => ['recon_section' => 'Section', 'recon_mark' => '', 'recon_ref' => 'Reservation / room', 'recon_detail' => 'Explanation', 'account' => 'Account', 'current' => 'Not due', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Unallocated', 'credit_limit' => 'Credit limit',
             'kind' => 'Kind', 'revpar' => 'RevPAR', 'ind_rooms' => 'Indiv. rooms', 'ind_adr' => 'Indiv. avg.', 'grp_rooms' => 'Group rooms', 'grp_adr' => 'Group avg.', 'min_rate' => 'Min', 'max_rate' => 'Max',
@@ -685,6 +701,9 @@ Müller, Anna
             'time' => 'Time', 'folio' => 'Folio', 'description' => 'Description', 'amount' => 'Amount', 'foreign' => 'Foreign', 'source' => 'Source', 'amount_fx' => 'Amount',
             'amount_base' => 'Base amount', 'base' => 'Taxable', 'reservations' => 'Reservations', 'room_nights' => 'Room nights',
             'discrepancy' => 'Discrepancy', 'hk_reported' => 'HK status', 'fo_persons' => 'FO persons', 'hk_persons' => 'HK persons',   // Parti 7
+            'res_type' => 'Res. type',   // A1
+            'check' => 'Check',   // A3
+            'over_limit' => 'Over by',   // A4
         ],
         'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],
@@ -1127,6 +1146,11 @@ Müller, Anna
         'entry_hint' => 'Enter what housekeeping saw in the room (occupied / vacant, persons if occupied). Leave "—" for rooms not checked. F10 saves.',
         'note_saved' => 'Note saved.', 'err_reported' => 'HK status must be occupied or vacant.', 'err_persons' => 'Room :room: persons must be between 0 and 20.',
         'err_no_discrepancy' => 'This room has no discrepancy now.',
+        'flag_history' => 'MUR / DND history (last :n)',
+        'flag_states' => ['on' => 'set', 'off' => 'cleared'],
+        'flag_reasons' => ['manual' => 'manual', 'replaced' => 'replaced by the other flag', 'clean' => 'room cleaned', 'inspected' => 'room inspected', 'check_out' => 'check-out', 'room_move' => 'room move'],
+        'flag_history_link' => 'Show MUR / DND history',
+        'note_history' => 'History (:n)',
     ],
     'credit' => [
         'title' => 'Credit Limit Exceeded', 'subtitle' => 'Open accounts whose balance is over the credit limit (largest first).',

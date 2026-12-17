@@ -188,4 +188,34 @@ class NightAuditScreenTest extends DomainTestCase
         $this->assertStringContainsString('data-last-skipped', $html);
         $this->assertStringContainsString('Bozuk ikram', $html);
     }
+
+    /** A6: önceki kapanışın adımları, kontrol uyarıları (amir onayıyla geçilenler) ve özeti tarih seçilerek açılır. */
+    public function test_earlier_run_steps_and_warnings_by_date(): void
+    {
+        $this->actingAs($this->manager)->post('/night-audit', $this->form() + ['override' => ['departures_pending' => 'Misafirler sabah çıkacak', 'arrivals_pending' => 'Gelmeyenler no-show']])
+            ->assertSessionHas('status');
+        $codes = array_keys(NightAuditAnswers::get($this->property));
+        NightAuditAnswers::save($this->property, array_fill_keys($codes, 'continue'), null);
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 03:00:00', 'Asia/Nicosia'));   // 02.12 kapanabilsin
+        $this->actingAs($this->manager)->post('/night-audit', $this->form() + ['override' => array_fill_keys($codes, 'Devam')])->assertSessionHas('status');
+        $this->assertSame('2026-12-03', substr((string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'), 0, 10));
+
+        // varsayılan: son kapanış (02.12)
+        $html = $this->actingAs($this->manager)->get('/night-audit')->assertOk()->getContent();
+        $this->assertStringContainsString('Last night audit (02.12.2026): steps', $html);
+        $this->assertStringContainsString('href="'.route('night-audit.index', ['date' => '01.12.2026']).'"', $html);
+        $this->assertStringNotContainsString('data-picked-run', $html);
+
+        // 01.12 seçilince o kapanışın adımları, uyarıları ve amir gerekçesi
+        $html = $this->actingAs($this->manager)->get('/night-audit?date=01.12.2026')->assertOk()->getContent();
+        $this->assertStringContainsString('data-picked-run="2026-12-01"', $html);
+        $this->assertStringContainsString('Night audit 01.12.2026: steps and warnings', $html);
+        $this->assertStringContainsString('data-last-step="advance_date" data-status="done"', $html);
+        $this->assertStringContainsString('data-last-check="departures_pending"', $html);
+        $this->assertStringContainsString('Misafirler sabah çıkacak — MUDUR', $html);
+        $this->assertStringContainsString('Closed day 01.12.2026', $html);
+        $this->assertStringContainsString('Closing business date 03.12.2026', $html);   // kapanış formu yine bugünün
+
+        $this->actingAs($this->manager)->get('/night-audit?date=15.11.2026')->assertOk()->assertSee('data-pick-missing', false)->assertDontSee('data-picked-run', false);
+    }
 }

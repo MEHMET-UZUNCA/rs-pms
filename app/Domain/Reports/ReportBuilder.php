@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reports;
 
+use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Profiles\Services\ProfileService;
@@ -128,6 +129,90 @@ class ReportBuilder
                 'cancelled_at' => $r->cancelled_at ? CarbonImmutable::parse($r->cancelled_at)->format('d.m.Y H:i') : '', 'reason' => $r->reason, 'user' => $r->username,
                 'revenue' => (float) $r->total_room_amount]),
             ['status' => __('pms.reports.total'), 'guest' => $rows->count(), 'nights' => $rows->sum('nights'), 'revenue' => round($rows->sum('total_room_amount'), 2)]);
+    }
+
+    /**
+     * A3 — Room & Rate Check (Suite8 gece kapanışı kontrol raporu): o gece konaklayan (içeride / çıkmış) rezervasyonların gece satırlarından
+     * dikkat isteyenler: fiyatı 0 (ücretsiz / HU değilken), fiyat kodu yok, elle girilmiş fiyat, ücretsiz (comp) ve otel kullanımı (HU).
+     * Ücretsiz / HU SORU-5 bayraklarıyla: gece işareti ya da fiyat kodunun Complimentary tipi.
+     */
+    private function roomRateCheck(): array
+    {
+        $date = $this->f['from']->toDateString();
+        $rows = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
+            ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'n.room_id')->leftJoin('pms_room_types as rt', 'rt.id', '=', 'r.room_type_id')
+            ->where('r.property_id', $this->property->id)->where('n.stay_date', $date)->where('n.status', '<>', 'cancelled')
+            ->whereIn('r.status', ['in_house', 'checked_out'])->when($this->f['room_type'], fn ($q, $t) => $q->where('r.room_type_id', $t))
+            ->orderBy('rm.number')
+            ->get(['rm.number as room', 'p.display_name as guest', 'r.confirmation_number', 'rt.code as room_type', 'rc.code as rate_code', 'rc.complimentary_type',
+                'n.rate_code_id', 'n.amount', 'n.currency_code', 'n.is_overridden', 'n.is_complimentary', 'n.is_house_use', 'n.adults', 'n.children'])
+            ->map(function ($r) {
+                $comp = $r->is_complimentary || $r->complimentary_type === 'comp';
+                $hu = $r->is_house_use || $r->complimentary_type === 'house_use';
+                $r->issues = array_keys(array_filter([
+                    'zero' => (float) $r->amount == 0.0 && ! $comp && ! $hu, 'no_rate_code' => ! $r->rate_code_id, 'manual' => (bool) $r->is_overridden,
+                    'comp' => $comp, 'house_use' => $hu,
+                ]));
+
+                return $r;
+            })->filter(fn ($r) => $r->issues)->values();
+
+        return $this->result([['room', 'text'], ['guest', 'text'], ['confirmation', 'text'], ['room_type', 'text'], ['persons', 'text'], ['rate_code', 'text'],
+            ['rate', 'money'], ['currency', 'text'], ['check', 'text']],
+            $rows->map(fn ($r) => ['room' => $r->room, 'guest' => $r->guest, 'confirmation' => $r->confirmation_number, 'room_type' => $r->room_type,
+                'persons' => $r->adults.($r->children ? '+'.$r->children : ''), 'rate_code' => $r->rate_code, 'rate' => round((float) $r->amount, 2),
+                'currency' => $r->currency_code, 'check' => implode(', ', array_map(fn ($i) => __('pms.reports.rate_check.'.$i), $r->issues))]),
+            ['room' => __('pms.reports.total'), 'guest' => $rows->count()]);
+    }
+
+    /**
+     * A2 — Kalan geliş / çıkış (gece kapanışı kontrol listesi): o gün gelmesi beklenip gelmemiş (kesin / opsiyon) ve çıkması gerekip hâlâ
+     * içeride olan (günübirlik hariç) rezervasyonlar. Kapanışta kontroller geçtiği anki haliyle pakete girer (no-show adımından önce).
+     */
+    private function pendingMovements(): array
+    {
+        $date = $this->f['from']->toDateString();
+        $cols = ['r.id', 'r.status', 'rm.number as room', 'p.display_name as guest', 'r.arrival_date', 'r.departure_date', 'rt.code as room_type',
+            'rc.code as rate_code', 'r.adults', 'r.children', 'ag.display_name as agent', 'co.display_name as company'];
+        $arrivals = $this->reservations()->whereIn('r.status', ['confirmed', 'tentative'])->where('r.arrival_date', $date)->orderBy('p.display_name')->get($cols)
+            ->each(fn ($r) => $r->kind = 'arrival');
+        $departures = $this->reservations()->where('r.status', 'in_house')->where('r.departure_date', '<=', $date)->where('r.is_day_use', false)
+            ->orderBy('rm.number')->get($cols)->each(fn ($r) => $r->kind = 'departure');
+        $rows = $arrivals->concat($departures);
+        $balances = $this->balances($rows->pluck('id'));
+
+        return $this->result([['kind', 'text'], ['room', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['room_type', 'text'],
+            ['persons', 'text'], ['rate_code', 'text'], ['agent_company', 'text'], ['status', 'text'], ['balance', 'money']],
+            $rows->map(fn ($r) => ['kind' => __('pms.reports.pending_kind.'.$r->kind), 'room' => $r->room, 'guest' => $r->guest, 'arrival' => $r->arrival_date,
+                'departure' => $r->departure_date, 'room_type' => $r->room_type, 'persons' => $r->adults.($r->children ? '+'.$r->children : ''), 'rate_code' => $r->rate_code,
+                'agent_company' => $r->agent ?? $r->company, 'status' => __('pms.res.statuses.'.$r->status), 'balance' => $balances[$r->id] ?? 0.0]),
+            ['kind' => __('pms.reports.total'), 'guest' => $rows->count(), 'room' => __('pms.reports.pending_count', ['arr' => $arrivals->count(), 'dep' => $departures->count()]),
+                'balance' => round($balances->sum(), 2)]);
+    }
+
+    /**
+     * A1 — No-show listesi (Suite8 "No Show Report"): seçili gelişi tarihinde no-show olan rezervasyonlar. Gece kapanışı no_shows adımı
+     * gelmeyen kesin / opsiyon rezervasyonları no-show yapar; liste kapanış paketinde de saklanır. Bakiye: folyolardaki tutar (depozito
+     * alındıysa eksi, ceza yazıldıysa artı).
+     */
+    private function noShows(): array
+    {
+        $date = $this->f['from']->toDateString();
+        $rows = $this->reservations()->leftJoin('pms_reservation_types as ty', 'ty.id', '=', 'r.reservation_type_id')
+            ->where('r.status', 'no_show')->where('r.arrival_date', $date)
+            ->orderBy('p.display_name')->get(['r.id', 'r.confirmation_number', 'p.display_name as guest', 'r.arrival_date', 'r.departure_date', 'r.nights',
+                'rt.code as room_type', 'rc.code as rate_code', 'ty.code as res_type', 'ag.display_name as agent', 'co.display_name as company', 'r.adults', 'r.children',
+                'r.total_room_amount']);
+        $balances = $this->balances($rows->pluck('id'));
+
+        return $this->result([['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['nights', 'int'], ['room_type', 'text'],
+            ['persons', 'text'], ['rate_code', 'text'], ['res_type', 'text'], ['agent_company', 'text'], ['balance', 'money'], ['revenue', 'money']],
+            $rows->map(fn ($r) => ['confirmation' => $r->confirmation_number, 'guest' => $r->guest, 'arrival' => $r->arrival_date, 'departure' => $r->departure_date,
+                'nights' => (int) $r->nights, 'room_type' => $r->room_type, 'persons' => $r->adults.($r->children ? '+'.$r->children : ''), 'rate_code' => $r->rate_code,
+                'res_type' => $r->res_type, 'agent_company' => $r->agent ?? $r->company, 'balance' => $balances[$r->id] ?? 0.0, 'revenue' => (float) $r->total_room_amount]),
+            ['confirmation' => __('pms.reports.total'), 'guest' => $rows->count(), 'nights' => (int) $rows->sum('nights'), 'balance' => round($balances->sum(), 2),
+                'revenue' => round((float) $rows->sum('total_room_amount'), 2)]);
     }
 
     private function nationality(): array
@@ -390,6 +475,21 @@ class ReportBuilder
             $rows->map(fn ($r) => ['user' => $r->username ?? __('pms.audit_log.system'), 'code' => $r->code, 'name' => $r->name, 'currency' => $r->foreign_currency ?: $this->property->base_currency,
                 'count' => (int) $r->cnt, 'amount_fx' => round((float) $r->fx, 2), 'amount_base' => round((float) $r->base, 2)]),
             ['user' => __('pms.reports.total'), 'count' => (int) $rows->sum('cnt'), 'amount_base' => round($rows->sum('base'), 2)]);
+    }
+
+    /**
+     * A4 Credit Limit Report (Suite8 gece denetimi paketi): kredi limitini aşan açık hesaplar, en çok aşan önce. Limit ve bakiye kapsamı
+     * CreditLimitService'ten (folyo → rezervasyon → Genel Ayarlar varsayılanı); gece kapanışında oda ücretleri yazıldıktan sonraki haliyle saklanır.
+     */
+    private function creditLimit(): array
+    {
+        $rows = app(CreditLimitService::class)->overLimit($this->property->id);
+
+        return $this->result([['room', 'text'], ['guest', 'text'], ['confirmation', 'text'], ['folio', 'text'], ['source', 'text'],
+            ['credit_limit', 'money'], ['balance', 'money'], ['over_limit', 'money']],
+            $rows->map(fn ($r) => ['room' => $r->room, 'guest' => $r->guest, 'confirmation' => $r->confirmation_number, 'folio' => $r->folio_number,
+                'source' => __('pms.credit.sources.'.$r->source), 'credit_limit' => $r->limit, 'balance' => $r->balance, 'over_limit' => $r->over]),
+            ['room' => __('pms.reports.total'), 'guest' => $rows->count(), 'balance' => round($rows->sum('balance'), 2), 'over_limit' => round($rows->sum('over'), 2)]);
     }
 
     private function openBalances(): array

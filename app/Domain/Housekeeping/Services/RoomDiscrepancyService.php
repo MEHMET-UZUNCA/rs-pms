@@ -4,6 +4,7 @@ namespace App\Domain\Housekeeping\Services;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Housekeeping\Exceptions\HousekeepingException;
+use App\Support\Audit\Audit;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +14,8 @@ use Illuminate\Support\Facades\DB;
  *  - skip:   ön büroda dolu, kat hizmeti boş gördü (misafir ödemeden gitmiş olabilir; çıkışı unutulmuş oda);
  *  - sleep:  ön büroda boş, kat hizmeti dolu gördü (odada kalan / girişi yapılmamış misafir);
  *  - person: ikisi de dolu, kat hizmetinin saydığı kişi sayısı rezervasyondakinden farklı.
- * Kat hizmeti bildirimi iş gününe bağlıdır (dünkü bildirim bugün uyuşmazlık üretmez). Kontrol notu pms_room_discrepancies'e yazılır.
+ * Kat hizmeti bildirimi iş gününe bağlıdır (dünkü bildirim bugün uyuşmazlık üretmez). Kontrol notu pms_room_discrepancies'e yazılır (son not);
+ * her not ayrıca değişiklik kaydına (pms_audit_logs, tip room_discrepancy) düşer, ekranda geçmiş olarak görünür (QA g).
  */
 class RoomDiscrepancyService
 {
@@ -75,6 +77,14 @@ class RoomDiscrepancyService
         $notes = DB::table('pms_room_discrepancies as d')->leftJoin('pms_users as u', 'u.id', '=', 'd.resolved_by')
             ->where('d.property_id', $propertyId)->where('d.business_date', $bd)->orderBy('d.id')->get(['d.room_id', 'd.type', 'd.note', 'd.resolved_at', 'u.username'])
             ->keyBy(fn ($n) => $n->room_id.':'.$n->type);
+        $history = DB::table('pms_audit_logs as a')->leftJoin('pms_users as u', 'u.id', '=', 'a.user_id')
+            ->where('a.property_id', $propertyId)->where('a.auditable_type', 'room_discrepancy')->where('a.business_date', $bd)
+            ->orderByDesc('a.id')->get(['a.auditable_id', 'a.new_values', 'a.note', 'a.created_at', 'u.username'])
+            ->map(function ($h) {
+                $h->type = json_decode((string) $h->new_values, true)['type'] ?? null;
+
+                return $h;
+            })->groupBy(fn ($h) => $h->auditable_id.':'.$h->type);
 
         return DB::table('pms_rooms as rm')->join('pms_room_types as rt', 'rt.id', '=', 'rm.room_type_id')->leftJoin('pms_floors as fl', 'fl.id', '=', 'rm.floor_id')
             ->leftJoin('pms_users as u', 'u.id', '=', 'rm.hk_reported_by')
@@ -82,7 +92,7 @@ class RoomDiscrepancyService
             ->orderBy('fl.sort')->orderBy('rm.sort')->orderBy('rm.number')
             ->get(['rm.id', 'rm.number', 'rt.code as room_type', 'fl.name as floor', 'fl.id as floor_id', 'rm.fo_status', 'rm.hk_status',
                 'rm.hk_reported_status', 'rm.hk_reported_persons', 'rm.hk_reported_date', 'rm.hk_reported_at', 'u.username as reported_by'])
-            ->map(function ($r) use ($inHouse, $bd, $notes) {
+            ->map(function ($r) use ($inHouse, $bd, $notes, $history) {
                 $guests = $inHouse[$r->id] ?? collect();
                 $r->fo_occupied = $guests->isNotEmpty() || $r->fo_status === 'occupied';
                 $r->fo_persons = $guests->isNotEmpty() ? (int) $guests->sum(fn ($g) => (int) $g->adults + (int) $g->children) : null;
@@ -101,6 +111,7 @@ class RoomDiscrepancyService
                 $r->note = $note?->note;
                 $r->checked_by = $note?->username;
                 $r->checked_at = $note?->resolved_at;
+                $r->note_history = $r->type ? ($history[$r->id.':'.$r->type] ?? collect())->values() : collect();
 
                 return $r;
             });
@@ -120,10 +131,14 @@ class RoomDiscrepancyService
             throw new HousekeepingException(__('pms.hk2.err_no_discrepancy'));
         }
         $bd = $this->businessDate($propertyId);
+        $note = mb_substr($note, 0, 500);
+        $previous = DB::table('pms_room_discrepancies')->where(['property_id' => $propertyId, 'business_date' => $bd, 'room_id' => $roomId, 'type' => $row->type])->value('note');
+        Audit::record('room_discrepancy', $roomId, 'note', $previous !== null ? ['note' => $previous] : null,
+            ['type' => $row->type, 'room' => $row->number, 'note' => $note], $note, $propertyId);
         DB::table('pms_room_discrepancies')->updateOrInsert(
             ['property_id' => $propertyId, 'business_date' => $bd, 'room_id' => $roomId, 'type' => $row->type],
             ['fo_status' => $row->fo_occupied ? 'occupied' : 'vacant', 'hk_reported_status' => $row->hk_reported, 'fo_persons' => $row->fo_persons,
-                'hk_persons' => $row->hk_persons, 'note' => mb_substr($note, 0, 500), 'resolved_by' => $userId, 'resolved_at' => now(), 'updated_at' => now(), 'created_at' => now()]);
+                'hk_persons' => $row->hk_persons, 'note' => $note, 'resolved_by' => $userId, 'resolved_at' => now(), 'updated_at' => now(), 'created_at' => now()]);
     }
 
     private function businessDate(int $propertyId): string

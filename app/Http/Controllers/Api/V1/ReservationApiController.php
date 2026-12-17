@@ -104,7 +104,7 @@ class ReservationApiController extends Controller
     {
         $reservation = $this->find($request, $confirmation);
 
-        return $reservation ? response()->json(['data' => $this->present($reservation)]) : response()->json(['error' => 'not_found'], 404);
+        return $reservation ? response()->json(['data' => $this->present($reservation)]) : response()->json(['error' => 'not_found', 'message' => 'Unknown reservation.'], 404);
     }
 
     /**
@@ -115,7 +115,7 @@ class ReservationApiController extends Controller
     {
         $reservation = $this->find($request, $confirmation);
         if (! $reservation) {
-            return response()->json(['error' => 'not_found'], 404);
+            return response()->json(['error' => 'not_found', 'message' => 'Unknown reservation.'], 404);
         }
         if (! $reservation->arrival_date->gt(app(Property::class)->current_business_date)) {
             return response()->json(['error' => 'too_late', 'message' => 'Cancellation on or after the arrival day must be made by the hotel.'], 409);
