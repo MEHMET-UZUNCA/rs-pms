@@ -535,8 +535,19 @@ class ReportBuilder
         $line = function (string $ledger, string $key, float $amount, bool $strong = false) use (&$rows) {
             $rows->push(['ledger' => __('pms.reports.tb.ledgers.'.$ledger), 'line' => ($strong ? '' : '  ').__('pms.reports.tb.lines.'.$key), 'amount' => round($amount, 2)]);
         };
+        // Gece kapanışında yazılmış gün bakiyesi varsa açılış / kapanış ondan (pms_ledger_balances); hareket satırları kayıtlardan
+        $ledgers = app(\App\Domain\NightAudit\Services\LedgerBalanceService::class);
+        $close = function (string $ledger, float $opening, float $moves) use ($ledgers, $p, $day, $line, &$rows) {
+            $stored = $ledgers->stored($p, $day, $ledger);
+            if ($stored && abs((float) $stored->closing - ((float) $stored->opening + $moves)) >= 0.005) {
+                $rows->push(['ledger' => __('pms.reports.tb.ledgers.'.$ledger), 'line' => '  '.__('pms.reports.tb_snapshot_difference'),
+                    'amount' => round((float) $stored->closing - ((float) $stored->opening + $moves), 2)]);
+            }
+            $line($ledger, 'closing', $stored ? (float) $stored->closing : $opening + $moves, true);
+        };
         foreach (['guest', 'deposit'] as $ledger) {
-            $opening = (float) DB::table('pms_postings')->where('property_id', $p)->where('ledger', $ledger)->where('business_date', '<', $day)->sum('amount');
+            $opening = (float) ($ledgers->stored($p, $day, $ledger)->opening
+                ?? DB::table('pms_postings')->where('property_id', $p)->where('ledger', $ledger)->where('business_date', '<', $day)->sum('amount'));
             $moves = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('p.property_id', $p)
                 ->where('p.ledger', $ledger)->where('p.business_date', $day)->get(['p.amount', 'p.kind', 't.type', 't.payment_kind'])
                 ->groupBy(fn ($r) => match (true) {
@@ -554,15 +565,15 @@ class ReportBuilder
                     $line($ledger, $key, $moves[$key]);
                 }
             }
-            $line($ledger, 'closing', $opening + $moves->sum(), true);
+            $close($ledger, $opening, (float) $moves->sum());
         }
         $ar = fn (string $op) => (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $op, $day)->sum('amount')
             - (float) DB::table('pms_ar_payments')->where('property_id', $p)->where('business_date', $op, $day)->sum('amount');
-        $arOpening = $ar('<');
+        $arOpening = (float) ($ledgers->stored($p, $day, 'ar')->opening ?? $ar('<'));
         $line('ar', 'opening', $arOpening, true);
         $line('ar', 'ar_invoices', (float) DB::table('pms_ar_invoices')->where('property_id', $p)->where('business_date', $day)->sum('amount'));
         $line('ar', 'ar_payments', -(float) DB::table('pms_ar_payments')->where('property_id', $p)->where('business_date', $day)->sum('amount'));
-        $line('ar', 'closing', $arOpening + $ar('='), true);
+        $close('ar', $arOpening, $ar('='));
         if ($day >= $this->property->current_business_date->toDateString()) {
             $closing = (float) DB::table('pms_postings')->where('property_id', $p)->whereIn('ledger', ['guest', 'deposit'])->where('business_date', '<=', $day)->sum('amount');
             $folios = (float) DB::table('pms_folios')->where('property_id', $p)->sum('balance');

@@ -115,7 +115,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Suite8 raporu | Durum | RS PMS |
 |---|---|---|
 | Manager Report | ✅ | OC3 |
-| Trial Balance | 🔧 | FI9, yeni (7109a0f): misafir / depozito / cari defteri, folyo bakiyeleriyle kontrol, gece kapanışı paketinde |
+| Trial Balance | 🔧 | FI9, yeni (7109a0f): misafir / depozito / cari defteri, folyo bakiyeleriyle kontrol, gece kapanışı paketinde; kapanmış günde açılış / kapanış gece kapanışında yazılan `pms_ledger_balances`'ten |
 | Journal (Posting Journal) | ✅ | FI4 |
 | Revenue by Department (department code totals) | ✅ | FI1 |
 | Daily Revenue | ✅ | FI2 |
@@ -142,4 +142,4 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 6. **A/R:** hesaplar arası aktarım, silme (write-off), dağıtımı geri alma; tam geçmiş yaşlandırma için dağıtım tarihi.
 7. **Raporlar:** Deposit Ledger ve Invoice Journal.
 8. ~~Fidelio aktarımı: türetilmiş fiyat kodlarının ana kod ilişkisi~~ — yapıldı.
-9. **Defter bakiyeleri:** gece kapanışı `pms_ledger_balances`'e yalnız misafir defterini yazıyor; depozito ve cari defteri de yazılmalı (Trial Balance şimdilik canlı hesaplıyor).
+9. ~~Defter bakiyeleri: gece kapanışı depozito ve cari defterini de yazsın, Trial Balance kullansın, geçmiş günler için backfill~~ — yapıldı (`LedgerBalanceService`, `pms:ledger-backfill`).

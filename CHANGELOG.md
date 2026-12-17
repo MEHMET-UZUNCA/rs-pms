@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Defter bakiyeleri: depozito ve cari (A/R) de, Trial Balance kayıtlı bakiyeyle, geçmiş günler için backfill (Geliştirici 1, docs/24 §12):**
+  gece kapanışı misafir, depozito ve cari defterinin gün bakiyesini (açılış, borç, alacak, kapanış) `pms_ledger_balances`'e yazar
+  (`LedgerBalanceService`). Trial Balance kapanmış günde açılış / kapanışı oradan alır, kayıtlarla tutmazsa fark satırı gösterir.
+  `php artisan pms:ledger-backfill` eksik günleri doldurur, `--overwrite` yeniden hesaplar (docs/10 FI9). (M.U)
 - **Fidelio fiyat aktarımı türetilmiş kodları bağlar (Geliştirici 1, docs/24 §7):** `pms:import-fidelio-rates` gece fiyatlarından
   türetilmiş kod önerir (`--suggest-derived`: sabit yüzde / tutar farkı), elle (`--derive=27NRF:27BAR:-10%`) ya da önerilerle
   (`--derive-suggested`) türetilen koda üst kod, yüzde / tutar ve yuvarlamayı yazar; türetilen kodun kendi tutarı yazılmaz, döngü ve

@@ -738,6 +738,7 @@ Müller, Anna
         'folio_types' => ['guest' => 'Guest', 'passer_by' => 'Passer-by', 'house_account' => 'House account', 'master' => 'Master', 'ar' => 'AR', 'pseudo_room' => 'Pseudo room', 'event' => 'Event'],
         'tb' => ['ledgers' => ['guest' => 'Guest ledger', 'deposit' => 'Deposit ledger', 'ar' => 'A/R ledger', 'control' => 'Control'], 'lines' => ['opening' => 'Opening balance', 'revenue' => 'Revenue (department codes)', 'paid_out' => 'Paid-outs', 'other' => 'Other postings', 'deposits' => 'Deposits received', 'deposit_transfer' => 'Deposit transfer (check-in)', 'payments' => 'Payments', 'city_ledger' => 'Transfer to city ledger', 'closing' => 'Closing balance', 'ar_invoices' => 'A/R invoices / charges', 'ar_payments' => 'A/R payments', 'folio_balances' => 'Sum of folio balances', 'difference' => 'Difference (folios − guest + deposit)']],
         'seg' => ['segment' => 'Market segment', 'source' => 'Source'],
+        'tb_snapshot_difference' => 'Difference to night audit balance (changed after the audit)',
     ],
 
     'hkm' => [

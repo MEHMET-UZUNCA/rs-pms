@@ -738,6 +738,7 @@ Kaya, Ayşe
         'folio_types' => ['guest' => 'Misafir', 'passer_by' => 'Passer-by', 'house_account' => 'Otel hesabı', 'master' => 'Master', 'ar' => 'Cari', 'pseudo_room' => 'Sanal oda', 'event' => 'Etkinlik'],
         'tb' => ['ledgers' => ['guest' => 'Misafir defteri', 'deposit' => 'Depozito defteri', 'ar' => 'Cari (A/R) defteri', 'control' => 'Kontrol'], 'lines' => ['opening' => 'Açılış bakiyesi', 'revenue' => 'Gelir (departman kodları)', 'paid_out' => 'Paid-out', 'other' => 'Diğer kayıtlar', 'deposits' => 'Alınan depozito', 'deposit_transfer' => 'Depozito aktarımı (giriş)', 'payments' => 'Ödemeler', 'city_ledger' => 'Cari hesaba aktarım (City Ledger)', 'closing' => 'Kapanış bakiyesi', 'ar_invoices' => 'Cari faturalar / borçlar', 'ar_payments' => 'Cari tahsilatlar', 'folio_balances' => 'Folyo bakiyeleri toplamı', 'difference' => 'Fark (folyo − misafir + depozito)']],
         'seg' => ['segment' => 'Pazar segmenti', 'source' => 'Kaynak'],
+        'tb_snapshot_difference' => 'Gece kapanışı bakiyesiyle fark (kapanıştan sonra değişen kayıt)',
     ],
 
     'hkm' => [

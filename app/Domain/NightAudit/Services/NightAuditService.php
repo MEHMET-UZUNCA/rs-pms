@@ -421,14 +421,8 @@ class NightAuditService
             $insert('room_type', $row->code, collect([$row]), (int) $row->room_type_id);
         }
 
-        $guest = (float) DB::table('pms_postings')->where('property_id', $property->id)->where('business_date', $bd)->where('ledger', 'guest')->sum('amount');
-        $opening = (float) (DB::table('pms_ledger_balances')->where('property_id', $property->id)->where('ledger', 'guest')->where('business_date', '<', $bd)->orderByDesc('business_date')->value('closing') ?? 0);
-        DB::table('pms_ledger_balances')->updateOrInsert(['property_id' => $property->id, 'business_date' => $bd, 'ledger' => 'guest'], [
-            'opening' => $opening,
-            'debits' => (float) DB::table('pms_postings')->where('property_id', $property->id)->where('business_date', $bd)->where('ledger', 'guest')->where('amount', '>', 0)->sum('amount'),
-            'credits' => -(float) DB::table('pms_postings')->where('property_id', $property->id)->where('business_date', $bd)->where('ledger', 'guest')->where('amount', '<', 0)->sum('amount'),
-            'closing' => round($opening + $guest, 2), 'updated_at' => now(),
-        ]);
+        // Defter bakiyeleri (Suite8 Trial Balance): misafir, depozito ve cari (A/R) — Geliştirici 1
+        app(LedgerBalanceService::class)->record((int) $property->id, $bd);
 
         return ['room_types' => $rows->count()];
     }
