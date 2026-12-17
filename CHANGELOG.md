@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **SORU-19 / 6 folyo pencere tipleri (Geliştirici 1, varsayılan Suite8):** `pms_window_types` pencere numarası ve ödeyen alır;
+  varsayılan 1 Misafir, 2 Şirket, 3 Ekstra, 4 Acente (migration + kurulum verisi). Pencere açılınca tipi bağlanır, ödeyeni tipten gelir
+  (şirket / acente yoksa misafir). Ayarlar → Kod tabloları → Pencere tipleri; kasa sekmeleri ve kartta yönlendirme hedefi tip adıyla
+  (docs/20 §8). (M.U)
 - **Klavye tarayıcı testi kendi gelişini açar (Geliştirici 1):** `tests/browser/keys.cjs` bugün gelen rezervasyon yoksa "↓ + Enter"
   adımından önce bir rezervasyon açar (docs/13). (M.U)
 - **Aktarımda kredi limiti uyarısı (Geliştirici 1):** pencere aktarımı hedef hesabı limit üstüne çıkarıyorsa (ya da aşımı büyütüyorsa)

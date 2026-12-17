@@ -4,6 +4,7 @@ namespace App\Domain\Reservations\Services;
 
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\CommissionService;
+use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
@@ -480,6 +481,7 @@ class ReservationService
                 Folio::create([
                     'property_id' => $reservation->property_id, 'folio_number' => $this->numbers->next($reservation->property_id, 'folio'),
                     'type' => 'guest', 'reservation_id' => $reservation->id, 'window' => 1, 'payee_profile_id' => $reservation->profile_id,
+                    'window_type_id' => FolioService::windowType((int) $reservation->property_id, 1)?->id,   // SORU-19 / 6
                     'opened_business_date' => $today->toDateString(),
                 ]);
             }

@@ -87,6 +87,9 @@ class CodeTableController extends Controller
         'articles' => ['table' => 'pms_articles', 'fields' => ['code' => 'text:20', 'name' => 'text:100', 'article_group_id' => 'select:pms_article_groups',
             'transaction_code_id' => 'select:pms_transaction_codes:revenue', 'price' => 'money', 'barcode' => 'text:50', 'is_active' => 'bool'],
             'required' => ['transaction_code_id', 'price'], 'used' => []],
+        // SORU-19 / 6: folyo pencere tipleri (Suite8 Billing Window Types) — pencere numarası ve ödeyen; pencere açılınca uygulanır
+        'window_types' => ['table' => 'pms_window_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'window' => 'int', 'payee' => 'enum:guest|company|travel_agent'],
+            'used' => ['window_type_id']],
         'cancellation_policies' => ['table' => 'pms_cancellation_policies', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'description' => 'long:1000'], 'used' => ['cancellation_policy_id']],
     ];
 

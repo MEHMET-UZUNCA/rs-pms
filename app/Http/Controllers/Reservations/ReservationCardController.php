@@ -459,6 +459,8 @@ class ReservationCardController extends Controller
                 ->get(['r.id', 'r.target_type', 'r.target_window', 'r.date_from', 'r.date_to', 'b.code as instruction', 'b.name as instruction_name', 'b.department_codes',
                     'tc.code as dept_code', 'tr.confirmation_number as target_reservation', 'tf.folio_number as target_folio', 'tf.name as target_folio_name']) : collect(),
             'instructions' => DB::table('pms_billing_instruction_codes')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name', 'department_codes']),
+            'windowTypes' => DB::table('pms_window_types')->where('property_id', $p)->whereNotNull('window')->orderBy('id')->get(['window', 'name'])
+                ->unique('window')->pluck('name', 'window'),   // SORU-19 / 6
             'sharePartners' => $reservation->exists && $reservation->share_group_id ? DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
                 ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
                 ->get(['r.id', 'r.confirmation_number', 'r.status', 'g.display_name']) : collect(),

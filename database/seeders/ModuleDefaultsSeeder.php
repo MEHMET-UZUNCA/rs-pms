@@ -53,6 +53,11 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('cashiering.credit_limit_edit', 'Kredi limitini değiştirme (rezervasyon / finansal hesap)', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
         // HATA-94: kirli (dirty / pickup) odaya girişi onaylama ("uyar" kipinde; yetkisiz kullanıcı giremez)
         $this->permission('reservations.dirty_check_in', 'Kirli odaya girişi onaylama', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS']);
+        // SORU-19 / 6: pencere tipleri (Suite8 varsayılanı): 1 misafir, 2 şirket, 3 ekstra, 4 acente — yalnız eksikler
+        if (! DB::table('pms_window_types')->where('property_id', $this->propertyId)->whereNotNull('window')->exists()) {
+            $this->rows('pms_window_types', [['GST', 'Misafir', 1, 'guest'], ['CMP', 'Şirket', 2, 'company'], ['EXT', 'Ekstra', 3, 'guest'],
+                ['AGT', 'Acente', 4, 'travel_agent']], ['code', 'name', 'window', 'payee']);
+        }
     }
 
     /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */

@@ -28,7 +28,7 @@
                 @php $w = $windows->get($n); @endphp
                 <a href="{{ $url($n) }}" data-hotkey="alt+{{ $n }}" @class(['px-3 h-8 -mb-px inline-flex items-center gap-2 border rounded-t text-[13px] whitespace-nowrap',
                     'bg-panel border-line border-b-panel font-semibold' => $n === $current, 'border-transparent hover:bg-brand-50' => $n !== $current, 'text-muted' => ! $w])>
-                    {{ __('pms.billing.window', ['n' => $n]) }} @if ($w)<span class="tabular-nums">{{ $money($w->balance) }}</span>@endif <span class="text-[11px] text-muted">Alt+{{ $n }}</span>
+                    {{ __('pms.billing.window', ['n' => $n]) }}@if ($windowTypes[$n] ?? null)<span class="text-[12px] text-muted" data-window-type>{{ $windowTypes[$n] }}</span>@endif @if ($w)<span class="tabular-nums">{{ $money($w->balance) }}</span>@endif <span class="text-[11px] text-muted">Alt+{{ $n }}</span>
                 </a>
             @endforeach
         </nav>
@@ -138,7 +138,7 @@
                     @csrf
                     <button class="btn btn-side" data-needs-selection="post-grid" data-action="transfer" data-hotkey="alt+t">{{ __('pms.billing.transfer') }} <span class="kbd ml-auto">Alt+T</span></button>
                     <select name="window" class="input" aria-label="{{ __('pms.billing.to_window') }}">
-                        @foreach (range(1, 8) as $n)@if ($n !== $current)<option value="{{ $n }}">→ {{ __('pms.billing.window', ['n' => $n]) }}</option>@endif @endforeach
+                        @foreach (range(1, 8) as $n)@if ($n !== $current)<option value="{{ $n }}">→ {{ __('pms.billing.window', ['n' => $n]) }}{{ ($windowTypes[$n] ?? null) ? ' · '.$windowTypes[$n] : '' }}</option>@endif @endforeach
                     </select>
                 </form>
             @endif

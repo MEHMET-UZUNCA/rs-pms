@@ -18,7 +18,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Articles, Article Groups | ✅ | `pms_articles`, `pms_article_groups` — Ayarlar → Kod tabloları → Ürünler (minibar) (B4, docs/20 §7) |
 | Arrangement Codes | ✅ | `pms_packages` + `pms_package_elements` |
 | Billing Instruction Codes | ➕ | `pms_billing_instruction_codes` |
-| Billing Window Types | ➕ | `pms_window_types` |
+| Billing Window Types | ✅ | `pms_window_types` (pencere no, ödeyen); Ayarlar → Kod tabloları → Pencere tipleri; pencere açılınca tip ve ödeyen; kasa sekmeleri ve yönlendirme hedefi tip adıyla (SORU-19/6, docs/20 §8) |
 | Cashier Setup, interface cashiers | ✅➕ | `pms_cashiers` (`is_interface`) |
 | Credit Card Types / Schemas / Checks | ✅ | Ödeme işlem kodları + `pms_payment_tokens.brand` |
 | Credit Card / City Ledger / Advanced Billing Authorization | ➕ | `pms_billing_authorizations` |

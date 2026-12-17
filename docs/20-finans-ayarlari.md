@@ -322,3 +322,22 @@ Kod: `MinibarService`, `MinibarController`.
   Ekranda santral kayıtları listelenir; kullanıcı "Kontrol ettim, ayrı tüketim" kutusunu işaretlerse yazılır. Santralde olmayan ürünler
   onay gerektirmez.
 - Çift gönderim: form belirteci + ürün kaydın idempotency anahtarıdır. Aynı form ikinci kez gönderilirse yeni kayıt atılmaz.
+
+## 8. Folyo pencere tipleri (Suite8 Billing Window Types) — SORU-19 / 6
+
+Varsayılan (Suite8): otelin ayrı kararı yoksa aşağıdaki dört tip açılır; Ayarlar → Kod tabloları → **Pencere tipleri**'nden değiştirilir.
+
+| Kod | Ad | Pencere | Ödeyen |
+|---|---|---|---|
+| GST | Misafir | 1 | Misafir |
+| CMP | Şirket | 2 | Rezervasyonun şirketi (yoksa misafir) |
+| EXT | Ekstra | 3 | Misafir |
+| AGT | Acente | 4 | Rezervasyonun acentesi (yoksa misafir) |
+
+- Tablo `pms_window_types`: kod, ad, `window` (varsayılan pencere numarası), `payee` (guest / company / travel_agent).
+- Rezervasyon penceresi açılınca (`FolioService::window`, girişte 1. pencere) numarasına göre tipi `pms_folios.window_type_id`'ye bağlanır;
+  ödeyen tipten gelir. Açılmış pencerenin ödeyeni sonradan değişmez (tip değişikliği yalnız yeni pencereleri etkiler).
+- Migration: tipler her tesise eklenir (aynı kod ya da aynı pencere numarası varsa eklenmez); açık rezervasyon pencerelerine numarasına
+  göre tip bağlanır, ödeyenlerine dokunulmaz. Kurulum verisinde `ModuleDefaultsSeeder` aynı varsayılanları ekler.
+- Kasa: pencere sekmelerinde ve "pencereye aktar" listesinde tip adı görünür. Rezervasyon kartı → Yönlendirme: hedef pencere tip adıyla
+  seçilir (ör. "2. pencere · Şirket"); fatura talimatları (ör. HB = 130, 110, 100) bu pencerelere yönlendirilir.

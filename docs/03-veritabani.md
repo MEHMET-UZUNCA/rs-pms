@@ -1112,7 +1112,7 @@ pms_article_groups:        id, property_id, code, name                          
 pms_articles:              id, property_id, article_group_id FK, transaction_code_id FK, code, name,
                            price DECIMAL(14,2), barcode null, is_active                       ‹F: Articles› — Minibar ürünleri gibi
 pms_billing_instruction_codes: id, property_id, code, name, text                              ‹F: Billing Instruction Codes›
-pms_window_types:          id, property_id, code, name (Misafir, Şirket, Acente, Ekstralar)   ‹F: Billing Window Types›
+pms_window_types:          id, property_id, code, name, window (varsayılan pencere no), payee (guest/company/travel_agent)   ‹F: Billing Window Types› (SORU-19/6, docs/20 §8)
 pms_folio_groups:          id, property_id, code, name (Casino, Personel, Ev hesabı)          ‹F: Financial Account Groups›
 pms_tax_exemptions:        id, property_id, code, name, invoice_note null, is_active          ‹F: Tax Exemption› (SORU-13)
 pms_tax_exemption_codes:   id, tax_exemption_id FK, transaction_code_id FK (muaf gelir kodları; tekil çift)

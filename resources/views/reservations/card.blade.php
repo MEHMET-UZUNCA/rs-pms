@@ -186,7 +186,7 @@
                             <div class="flex items-center gap-2">
                                 <span>{{ $rt->instruction ? $rt->instruction.' '.$rt->instruction_name.' ('.$rt->department_codes.')' : __('pms.billing.department_code').' '.$rt->dept_code }}</span>
                                 <span class="text-muted">→</span>
-                                <b>{{ match ($rt->target_type) { 'window' => __('pms.routing.window_n', ['n' => $rt->target_window]), 'reservation' => $rt->target_reservation, default => $rt->target_folio.' '.$rt->target_folio_name } }}</b>
+                                <b>{{ match ($rt->target_type) { 'window' => __('pms.routing.window_n', ['n' => $rt->target_window]).(($windowTypes[$rt->target_window] ?? null) ? ' · '.$windowTypes[$rt->target_window] : ''), 'reservation' => $rt->target_reservation, default => $rt->target_folio.' '.$rt->target_folio_name } }}</b>
                                 @if ($rt->date_from || $rt->date_to)<span class="text-muted text-[12px]">{{ $rt->date_from ? \Illuminate\Support\Carbon::parse($rt->date_from)->format('d.m') : '' }}–{{ $rt->date_to ? \Illuminate\Support\Carbon::parse($rt->date_to)->format('d.m') : '' }}</span>@endif
                                 @can('permission', 'reservations.edit')<button form="routing-del-{{ $rt->id }}" class="btn !h-6 !px-2 text-[12px]">{{ __('pms.common.delete') }}</button>@endcan
                             </div>
@@ -199,7 +199,8 @@
                                     <input name="code" form="routing-form" class="input !h-7 w-20" placeholder="{{ __('pms.routing.or_code') }}" aria-label="{{ __('pms.billing.department_code') }}">
                                     <select name="target_type" form="routing-form" class="input !h-7 w-32" aria-label="{{ __('pms.routing.target') }}">
                                         @foreach (['window', 'reservation', 'folio'] as $tt)<option value="{{ $tt }}">{{ __('pms.routing.types.'.$tt) }}</option>@endforeach</select>
-                                    <input name="target_window" form="routing-form" value="2" class="input !h-7 w-12" aria-label="{{ __('pms.routing.window') }}">
+                                    <select name="target_window" form="routing-form" class="input !h-7 w-36" aria-label="{{ __('pms.routing.window') }}">
+                                        @foreach (range(2, 8) as $wn)<option value="{{ $wn }}">{{ __('pms.routing.window_n', ['n' => $wn]) }}{{ ($windowTypes[$wn] ?? null) ? ' · '.$windowTypes[$wn] : '' }}</option>@endforeach</select>
                                     <input name="target" form="routing-form" class="input !h-7 w-28" placeholder="{{ __('pms.routing.target_hint') }}" aria-label="{{ __('pms.routing.target') }}">
                                     <button form="routing-form" class="btn !h-7">{{ __('pms.routing.add') }}</button>
                                 </div>

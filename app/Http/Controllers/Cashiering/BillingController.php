@@ -331,6 +331,8 @@ class BillingController extends Controller
 
         return view('cashiering.billing', [
             'reservation' => $reservation, 'windows' => $windows, 'current' => $current, 'folio' => $folio, 'postings' => $postings,
+            'windowTypes' => DB::table('pms_window_types')->where('property_id', $p)->whereNotNull('window')->orderBy('id')->get(['window', 'name'])
+                ->unique('window')->pluck('name', 'window'),   // SORU-19 / 6
             'showReversed' => $showReversed,
             'paymentCodes' => TransactionCode::where('property_id', $p)->whereIn('type', ['payment', 'deposit'])->where('is_active', true)
                 ->where('disabled_in_payments', false)->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),

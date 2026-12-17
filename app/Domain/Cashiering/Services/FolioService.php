@@ -26,13 +26,30 @@ class FolioService
                 return $existing;
             }
             $property = Property::query()->findOrFail($reservation->property_id);
+            $type = self::windowType((int) $reservation->property_id, $window);
 
             return Folio::create([
                 'property_id' => $reservation->property_id, 'folio_number' => $this->numbers->next($reservation->property_id, 'folio'),
-                'type' => 'guest', 'reservation_id' => $reservation->id, 'window' => $window, 'payee_profile_id' => $reservation->profile_id,
-                'opened_business_date' => $property->current_business_date->toDateString(),
+                'type' => 'guest', 'reservation_id' => $reservation->id, 'window' => $window, 'payee_profile_id' => self::payeeFor($reservation, $type),
+                'window_type_id' => $type?->id, 'opened_business_date' => $property->current_business_date->toDateString(),
             ]);
         });
+    }
+
+    /** SORU-19 / 6: pencere numarasının tipi (Suite8 Billing Window Types; varsayılan 1 misafir, 2 şirket, 3 ekstra, 4 acente). */
+    public static function windowType(int $propertyId, int $window): ?object
+    {
+        return DB::table('pms_window_types')->where('property_id', $propertyId)->where('window', $window)->orderBy('id')->first(['id', 'code', 'name', 'payee']);
+    }
+
+    /** Pencerenin ödeyeni tipten: şirket / acente tipinde rezervasyonun şirketi / acentesi (yoksa misafir). */
+    public static function payeeFor(Reservation $reservation, ?object $type): ?int
+    {
+        return match ($type?->payee) {
+            'company' => $reservation->company_profile_id ?: $reservation->profile_id,
+            'travel_agent' => $reservation->agent_profile_id ?: $reservation->profile_id,
+            default => $reservation->profile_id,
+        };
     }
 
     /**
