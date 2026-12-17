@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Cashiering;
 
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
@@ -65,7 +66,7 @@ class FinancialAccountController extends Controller
             $parsed = $raw === '' ? null : BusinessDateInput::parse($raw, $bd);
             $request->merge([$field => $parsed?->toDateString() ?? ($raw === '' ? null : 'x')]);
         }
-        $request->merge(['credit_limit' => $request->input('credit_limit') ?: null]);   // tutar biçimi: NormalizeAmountInput
+        $request->merge(['credit_limit' => trim((string) $request->input('credit_limit')) === '' ? null : $request->input('credit_limit')]);   // tutar biçimi: NormalizeAmountInput; 0 = limit yok (SORU-21)
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $property->id);
 
         $data = $request->validate([
@@ -78,7 +79,7 @@ class FinancialAccountController extends Controller
             'market_segment_id' => [GlobalSettings::value($property->id, 'billing', 'fa_market_mandatory') ? 'required' : 'nullable', 'integer', $own('pms_market_segments')],
             'source_code_id' => [GlobalSettings::value($property->id, 'billing', 'fa_source_mandatory') ? 'required' : 'nullable', 'integer', $own('pms_source_codes')],
             'currency_code' => ['nullable', Rule::exists('pms_currencies', 'code')],
-            'credit_limit' => ['nullable', 'numeric', 'min:0'],
+            'credit_limit' => ['nullable', 'numeric', 'min:0'], 'credit_limit_unlimited' => ['boolean'],
             'billing_info' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:500'],
             'no_post' => ['boolean'],
@@ -89,18 +90,20 @@ class FinancialAccountController extends Controller
             'credit_limit' => __('pms.fa.credit_limit'), 'billing_info' => __('pms.fa.billing_info'), 'notes' => __('pms.fa.remarks'),
         ]);
         $data['no_post'] = $request->boolean('no_post');
-        // HATA-91: kredi limiti yalnız yetkiyle değişir (yetkisizden gelen değer yok sayılır); 0 = limit yok
-        $oldLimit = $folio?->credit_limit !== null ? round((float) $folio->credit_limit, 2) : null;
+        // HATA-91: kredi limiti yalnız yetkiyle değişir (yetkisizden gelen değer yok sayılır). SORU-21: 0 ya da "Kredi limiti yok" işareti =
+        // limitsiz; boş = limit yok (rezervasyonsuz hesapta varsayılan limit uygulanmaz)
+        $limitOf = fn (?Folio $f) => ['credit_limit' => $f?->credit_limit !== null ? round((float) $f->credit_limit, 2) : null, 'unlimited' => (bool) $f?->credit_limit_unlimited];
+        $oldLimit = $limitOf($folio);
         if (Gate::allows('permission', 'cashiering.credit_limit_edit')) {
-            $data['credit_limit'] = ($data['credit_limit'] ?? null) !== null && round((float) $data['credit_limit'], 2) > 0 ? round((float) $data['credit_limit'], 2) : null;
+            [$data['credit_limit'], $data['credit_limit_unlimited']] = CreditLimitService::normalizeInput($data['credit_limit'] ?? null, $request->boolean('credit_limit_unlimited'));
         } else {
-            unset($data['credit_limit']);
+            unset($data['credit_limit'], $data['credit_limit_unlimited']);
         }
 
         $saved = $this->folios->saveAccount($property->id, $data, $folio, $request->user()->id);
-        $newLimit = $saved->credit_limit !== null ? round((float) $saved->credit_limit, 2) : null;
-        if (array_key_exists('credit_limit', $data) && $oldLimit !== $newLimit && ($folio || $newLimit !== null)) {
-            Audit::record('folio', $saved->id, 'credit_limit_changed', ['credit_limit' => $oldLimit], ['credit_limit' => $newLimit], null, $property->id);
+        $newLimit = $limitOf($saved);
+        if (array_key_exists('credit_limit', $data) && $oldLimit !== $newLimit && ($folio || $newLimit['credit_limit'] !== null || $newLimit['unlimited'])) {
+            Audit::record('folio', $saved->id, 'credit_limit_changed', $oldLimit, $newLimit, null, $property->id);
         }
 
         return redirect()->route('billing.account', $saved)->with('status', __('pms.common.saved', ['name' => $saved->folio_number.' '.$saved->name]));

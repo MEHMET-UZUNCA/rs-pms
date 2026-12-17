@@ -78,7 +78,7 @@ class BillingController extends Controller
 
         return $this->run($request, function (Folio $folio) use ($code, $data, $request, $override) {
             // Kredi limiti (SORU-19 / 2): yönlendirme varsa kaydın gideceği folyo denetlenir; aşımda amir onayı (yetki + neden) gerekir
-            app(CreditLimitService::class)->assertWithinLimit($this->postings->routedFolio($folio, $code) ?? $folio,
+            app(CreditLimitService::class)->assertWithinLimit($this->postings->routedFolio($folio, $code, open: false) ?? $folio,
                 round((float) $data['amount'] * (float) ($data['quantity'] ?? 1), 2), $override, $request->user()->id);
             $posting = $this->postings->charge($folio, $code, (float) $data['amount'], (float) ($data['quantity'] ?? 1), ($data['description'] ?? null) ?: null,
                 ['posted_by' => $request->user()->id, 'source' => 'manual', 'cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);

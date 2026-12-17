@@ -142,8 +142,11 @@ Simphony ──(3) Kayıt: RVC 3, çek 1045, 1.250 TL
 
 ### Kredi limiti (SORU-20 / HATA-90)
 - Oda hesabına gelen çek, kasadaki limitle aynı kuralla denetlenir (`CreditLimitService`, docs/20 §6): folyonun limiti → rezervasyonun
-  limiti → Genel Ayarlar → Billing → varsayılan kredi limiti. **0 ya da boş = limit yok, çek kabul edilir.**
+  limiti → Genel Ayarlar → Billing → varsayılan kredi limiti. Rezervasyonda / hesapta "Kredi limiti yok" işareti (SORU-21) varsa ya da
+  hiçbir limit yoksa çek kabul edilir; rezervasyonda boş limit = varsayılan limit.
 - Her satır yönlendirme (routing) hedefine göre denetlenir: ör. çamaşırhane başka bir hesaba yönlendirilmişse o hesabın limiti geçerlidir.
+  Hedef pencere (ör. pencere 2) henüz açılmamışsa denetim onu açmaz; çek reddedilirse ya da tekrar oynatmada (dryRun) boş pencere
+  oluşmaz, pencereyi yalnız kabul edilen çekin kaydı açar.
   Aynı limit kapsamına düşen satırlar toplanır; yalnız borç artıran toplam denetlenir (iade / indirim çeki reddedilmez).
 - Limit aşılırsa çek **reddedilir**: Simphony'ye `N D "Kredi limiti asildi"` döner (IFC alanı ASCII, Türkçe harfsiz). Ret kaydı
   `pms_pos_postings` (`status = rejected`, `reject_reason = credit_limit`); aynı çekin tekrarı aynı metni alır.

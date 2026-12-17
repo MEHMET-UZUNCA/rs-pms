@@ -3,6 +3,7 @@
 namespace App\Domain\Reservations\Services;
 
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\AdvanceBillService;
 use App\Domain\Cashiering\Services\CommissionService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
@@ -116,6 +117,9 @@ class ReservationService
                 throw new ReservationException(__('pms.err.departure_after'));
             }
 
+            if ($reservation->status === 'in_house') {   // SORU-19 / 4: kısalınca kalmayacağı gecelerin ön fatura kayıtları geri alınır
+                app(AdvanceBillService::class)->release($reservation, $to->toDateString(), $userId);
+            }
             $active = $reservation->nightRows()->where('status', '<>', 'cancelled')->get();
             $kept = $active->where('is_overridden', true)->keyBy(fn ($n) => $n->stay_date->toDateString());
             // HATA-92: yalnız bütün konaklama elle / sabit fiyatlıysa (SORU-2: kart elle fiyatı ya da eski PMS eşitlemesi, nedensiz) yeni
@@ -508,6 +512,12 @@ class ReservationService
                 throw new ReservationException(__('pms.err.checkout_status'));
             }
             $sync = SyncContext::syncing();   // eski PMS'te çıkış yapıldı: ödeme istenmez, bakiye olduğu gibi kalır
+            // SORU-19 / 4: erken çıkışta kalmayacağı gecelerin ön fatura kayıtları geri alınır; alacak oluşursa önce iade edilmeli
+            $bdNow = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
+            $released = $sync ? ['nights' => 0] : app(AdvanceBillService::class)->release($reservation, $bdNow, $userId);
+            if ($released['nights'] > 0 && $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->exists()) {
+                throw new ReservationException(__('pms.adv.err_checkout_balance', ['n' => $released['nights']]));
+            }
             $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->pluck('folio_number');
             if (! $sync && $open->isNotEmpty()) {
                 throw new ReservationException(__('pms.err.checkout_balance', ['folios' => $open->implode(', ')]));
@@ -620,9 +630,10 @@ class ReservationService
     private function overrideMeta(Reservation $reservation): array
     {
         return DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('is_overridden', true)
-            ->get(['stay_date', 'override_source', 'override_reason_code_id'])
+            ->get(['stay_date', 'override_source', 'override_reason_code_id', 'package_included_amount'])
             ->mapWithKeys(fn ($n) => [substr((string) $n->stay_date, 0, 10) => ['source' => $n->override_source,
-                'reason' => $n->override_reason_code_id !== null ? (int) $n->override_reason_code_id : null]])->all();
+                'reason' => $n->override_reason_code_id !== null ? (int) $n->override_reason_code_id : null,
+                'included' => (float) $n->package_included_amount]])->all();
     }
 
     /**
@@ -639,12 +650,15 @@ class ReservationService
         ksort($boards);
         $lastBoardDate = array_key_last($boards);
         $packages = Package::query()->with('elements')->whereIn('id', array_filter(array_values($boards)) ?: [0])->get()->keyBy('id');
-        $existing = $reservation->nightRows()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
+        // SORU-19 / 4: ön faturası geri alınmış (iptal, mali kayıtları bağlı) gece aynı tarih yeniden konaklamaya girince yeniden kullanılır
+        $revive = $reservation->nightRows()->where('status', 'cancelled')->get()->keyBy(fn ($n) => $n->stay_date->toDateString());
+        $existing = $reservation->nightRows()->where('status', '<>', 'cancelled')->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
         $children = (int) array_sum($bands);
         $last = $reservation->is_day_use ? $reservation->arrival_date : CarbonImmutable::parse($reservation->departure_date)->subDay();
         // SORU-19 / 3b: promosyon yalnız fiyat kodundan gelen gecelere uygulanır (elle / gece fiyatı değiştirilmiş geceye değil)
         $promoPlan = $manual === null ? app(PromotionService::class)->plan($reservation, array_keys($overrides)) : null;
         $promoRows = [];
+        $belowPackage = [];   // HATA-100
 
         for ($day = CarbonImmutable::parse($reservation->arrival_date); $day->lte($last); $day = $day->addDay()) {
             if (in_array($day->toDateString(), $existing, true)) {
@@ -681,12 +695,19 @@ class ReservationService
             if ($source === 'card' && (float) $amount < (float) $included - 0.005) {
                 throw new ReservationException(__('pms.nprice.err_below_package', ['date' => $day->format('d.m.Y'), 'amount' => number_format((float) $included, 2, ',', '.')]));
             }
+            // HATA-100: elle fiyatlı gecede (gece / sabit / eski PMS fiyatı) pansiyon payı artıp gece fiyatını aşarsa işlem durur; kullanıcı önce
+            // gece fiyatını düzeltir. Eşitleme (eski PMS ana kaynak) etkilenmez.
+            if ($source !== null && $source !== 'card' && isset($meta[$date]['included']) && ! SyncContext::syncing()
+                && (float) $amount < (float) $included - 0.005 && (float) $included > (float) $meta[$date]['included'] + 0.005) {
+                $belowPackage[] = __('pms.nprice.below_package_item', ['date' => $day->format('d.m.Y'), 'amount' => number_format((float) $amount, 2, ',', '.'),
+                    'package' => number_format((float) $included, 2, ',', '.')]);
+            }
             $promoDiscount = $promoPlan && $source === null ? app(PromotionService::class)->discount($promoPlan, $date, (float) $amount, (float) $included) : 0.0;
             if ($promoDiscount > 0) {
                 $amount = round((float) $amount - $promoDiscount, 2);
                 $net = $this->taxes->split($rateCode->roomTransactionCode, (float) $amount, $day)['net'];
             }
-            $night = ReservationNight::create([
+            $attributes = [
                 'reservation_id' => $reservation->id, 'property_id' => $reservation->property_id, 'stay_date' => $day->toDateString(),
                 'room_type_id' => $reservation->room_type_id, 'charge_room_type_id' => $reservation->charge_room_type_id, 'room_id' => $reservation->room_id,
                 'rate_code_id' => $rateCode->id, 'package_id' => $packageId, 'adults' => $reservation->adults, 'children' => $children,
@@ -695,10 +716,20 @@ class ReservationService
                 'manual_amount' => $override, 'is_overridden' => $override !== null, 'override_source' => $source, 'override_reason_code_id' => $reason,
                 'currency_code' => $reservation->currency_code, 'market_segment_id' => $reservation->market_segment_id,
                 'is_complimentary' => (bool) $reservation->is_complimentary, 'is_house_use' => (bool) $reservation->is_house_use,
-            ]);
+            ];
+            if ($old = $revive[$date] ?? null) {
+                DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $old->id)->delete();
+                $old->update($attributes + ['status' => 'expected', 'posted_posting_id' => null]);
+                $night = $old;
+            } else {
+                $night = ReservationNight::create($attributes);
+            }
             if ($promoDiscount > 0) {
                 $promoRows[] = ['reservation_night_id' => $night->id, 'promotion_id' => $promoPlan['promo']->id, 'amount' => $promoDiscount];
             }
+        }
+        if ($belowPackage) {
+            throw new ReservationException(__('pms.nprice.err_package_over', ['list' => implode('; ', $belowPackage)]));
         }
         if ($promoRows) {
             DB::table('pms_reservation_night_promotions')->insert($promoRows);

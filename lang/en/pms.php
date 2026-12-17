@@ -376,6 +376,17 @@ return [
         'header_info' => 'Rate header information', 'detail_info' => 'Rate detail information', 'package_link' => 'Package link header', 'period' => 'Period',
         'all_room_types' => 'All room types', 'currency_label' => 'Currency',
         'days' => ['mon' => 'Mo', 'tue' => 'Tu', 'wed' => 'We', 'thu' => 'Th', 'fri' => 'Fr', 'sat' => 'Sa', 'sun' => 'Su'], 'days_long' => ['mon' => 'Monday', 'tue' => 'Tuesday', 'wed' => 'Wednesday', 'thu' => 'Thursday', 'fri' => 'Friday', 'sat' => 'Saturday', 'sun' => 'Sunday'],
+        'derived' => 'Derived rate',
+        'parent' => 'Base rate code',
+        'derive_type' => 'Derivation',
+        'derive_percent' => 'Percent (%)',
+        'derive_amount' => 'Amount (+/-)',
+        'derive_value' => 'Value',
+        'rounding' => 'Rounding',
+        'rounding_none' => 'None',
+        'derived_hint' => 'Where this code has no rate detail for the date and room type, the price is calculated from the base code (e.g. -10% or -5). The base code must use the same currency.',
+        'err_parent_cycle' => 'The base rate code cannot be this code or a code derived from it.',
+        'err_parent_currency' => 'The base rate code must use the same currency as this code.',
     ],
 
     'lf' => [
@@ -1105,7 +1116,7 @@ Müller, Anna
         'no_templates' => 'No templates yet; the built-in text is used.', 'type' => 'Document', 'types' => ['registration_card' => 'Registration card', 'information_folio' => 'Information invoice (proforma)'],
         'language' => 'Language', 'default' => 'Default', 'body' => 'Text',
         'fields_hint' => 'Plain text; line breaks are kept, HTML is not interpreted. Fields:',
-        'default_body' => "I confirm that the details above are correct. I accept the hotel rules and agree to settle my account on departure; if a company or agent does not pay, I remain liable.\nThe hotel is not responsible for valuables not left in the safe. Check-out time is 12:00.\nMy personal data are processed for accommodation and legal registration purposes.",
+        'default_body' => "I confirm that the details above are correct.\n\nPAYMENT: I agree to settle the accommodation and all charges incurred at the hotel on departure. Even if my account is to be paid by a company or travel agent, I remain liable for any amount left unpaid. I authorise a pre-authorisation and charges on the credit card I have provided for accommodation, extra charges and any damage.\n\nHOTEL RULES: I accept the hotel rules. Check-out time is 12:00; late check-out is chargeable. The hotel is not responsible for valuables not left in the safe. I am liable for any damage I cause in the room or hotel areas.\n\nPERSONAL DATA: My identity, contact, stay and payment details are processed by {hotel} to provide accommodation, for the legal guest registration and for accounting obligations, in line with the applicable personal data protection legislation; they are kept for the legal retention period and shared only with authorised public bodies. I may exercise my rights to information, correction and deletion by applying to the hotel management.",
     ],
     'rr' => [
         'title' => 'Rate Restrictions', 'subtitle' => 'Suite8 Rate Restrictions: daily closed, closed to arrival / departure, stay and booking-window limits per rate code and room type.',
@@ -1177,6 +1188,8 @@ Müller, Anna
         'err_reason' => 'Enter a reason to post over the credit limit.',
         'need_supervisor' => 'A supervisor with the "Approve postings over the credit limit" permission must approve this posting.',
         'transfer_warning' => 'Transferred; but account :folio is over its credit limit (:source limit :limit, balance :balance, over by :over).',
+        'unlimited' => 'No credit limit',
+        'empty_default' => 'Empty = default limit',
     ],
     'nprice' => [
         'reason' => 'Rate change reason', 'save' => 'Save night prices',
@@ -1184,6 +1197,8 @@ Müller, Anna
         'saved' => ':count night price(s) changed.', 'err_no_night' => 'The reservation has no night on :date.',
         'err_posted' => 'The night of :date is already posted; it cannot be changed.', 'err_negative' => 'A night price cannot be negative.',
         'err_below_package' => 'The price of :date cannot be lower than the board share included in the rate (:amount).',
+        'err_package_over' => 'The included board share exceeds the price of a manually priced night; correct the night price first: :list',
+        'below_package_item' => ':date night :amount, new share :package',
     ],
     'daytype' => [
         'title' => 'Day Types', 'subtitle' => 'Day types and the day type calendar (Suite8 Day Types / Day Types Calendar)',
@@ -1340,5 +1355,16 @@ Müller, Anna
         'err_rate' => 'Promotion :code is not valid for this rate code.',
         'err_min_nights' => 'Promotion :code requires a stay of at least :n nights.',
         'err_used_up' => 'Promotion :code has reached its usage limit.',
+    ],
+    'adv' => [
+        'button' => 'Advance bill',
+        'hint' => 'Posts room and board for every night not yet posted, from today to departure; issue the bill from this screen. On early departure the nights not stayed are taken back.',
+        'confirm' => 'Post the charges for all remaining nights now?',
+        'posted' => 'Charges posted for :n nights (:amount). You can issue the advance bill from this screen.',
+        'err_status' => 'An advance bill is only possible for an in-house guest.',
+        'err_none' => 'No nights to bill in advance (the remaining nights are posted or complimentary).',
+        'release_note' => 'Early departure: night of :date taken back from the advance bill',
+        'correction' => 'Correction: :text',
+        'err_checkout_balance' => 'Early departure: taking back :n advance-billed nights changes the folio balance. First move the departure date to today on the card, settle the folio (refund any credit), then check out.',
     ],
 ];

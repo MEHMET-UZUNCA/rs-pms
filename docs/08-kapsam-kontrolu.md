@@ -36,6 +36,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Adjustments, Split, Transfers | ✅ | Ters kayıt + `transfer_from_id`, `origin_*` |
 | Posting Daily Charges, Fixed Charges | ✅ | Gece kapanışı + `pms_fixed_charges` |
 | Proforma, Advance Invoice, Information Folio | ✅ | Rezervasyon kartı → **Proforma** (`/reservations/{id}/proforma`): yazılmış kayıtlar + beklenen geceler / sabit ücretler − ödemeler; mali belge değil, numara almaz; alt metin `pms_document_templates.type = information_folio` (SORU-19/9, docs/22) |
+| Advance Bill (kalan gecelerin şimdi yazılması, erken çıkışta geri alma / düzeltme) | ✅ | Kasa → **Ön fatura** (SORU-19/4, docs/20 §9) |
 | Billing History, Invoice Reprint | ✅ | `pms_invoices.print_count`, `pms_documents` |
 | Deposits | ✅ | `pms_deposit_requests`, `ledger = deposit` |
 | Close Cashier, Cashier Status | ✅ | `pms_cashier_shifts`, `pms_cashier_shift_totals` |

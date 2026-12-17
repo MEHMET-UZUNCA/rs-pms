@@ -77,6 +77,22 @@ class CreditLimitPostingTest extends DomainTestCase
         $this->actingAs($this->clerk)->get('/cashier/credit-limits')->assertOk()->assertSee('data-credit-row', false)->assertSee('Yılmaz')->assertSee('20,00');
     }
 
+    /** Pencere 2'ye yönlendirilmiş kayıt limit yüzünden reddedilince boş pencere açılmaz; amir onayı rezervasyona yazılır, kayıt pencereyi açar. */
+    public function test_rejected_routed_posting_does_not_open_window_two(): void
+    {
+        DB::table('pms_routing_rules')->insert(['property_id' => $this->property, 'source_reservation_id' => $this->res->id, 'target_type' => 'window',
+            'target_window' => 2, 'transaction_code_id' => $this->code('510'), 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_folios')->where('reservation_id', $this->res->id)->where('window', 2)->delete();
+        $window2 = fn () => DB::table('pms_folios')->where('reservation_id', $this->res->id)->where('window', 2)->count();
+
+        $this->postCharge($this->clerk, '150')->assertSessionHas('credit_limit', true);
+        $this->assertSame(0, $window2());
+        $this->postCharge($this->manager, '150', ['credit_override' => 1, 'credit_reason' => 'Ön ödeme alınacak'])->assertSessionHas('status');
+        $this->assertSame(1, $window2());
+        $log = DB::table('pms_audit_logs')->where('action', 'credit_limit_override')->sole();
+        $this->assertSame(['reservation', $this->res->id, 2], [$log->auditable_type, (int) $log->auditable_id, json_decode($log->new_values, true)['window']]);
+    }
+
     public function test_quick_posting_counts_lines_together(): void
     {
         $room = DB::table('pms_rooms')->where('id', $this->res->room_id)->value('number');

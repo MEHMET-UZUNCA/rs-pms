@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Support\ReservationOptions;
 use Carbon\CarbonImmutable;
@@ -48,6 +49,18 @@ class MealPlanService
                 default => $adults * (float) $e->amount_adult + $children * (float) $e->amount_child,
             }), 2) : 0.0;
 
+            // HATA-100: fiyat ayarlanmadan pansiyon değişince elle fiyatlı gecenin fiyata dahil pansiyon payı gece fiyatını aşamaz
+            if (! $adjustRate && ! SyncContext::syncing()) {
+                $included = $packageId && DB::table('pms_packages')->where('id', $packageId)->value('is_included_in_rate');
+                $over = $nights->filter(fn ($n) => $n->status === 'expected' && $n->is_overridden && $included
+                    && $value($packageId, (int) $n->adults, (int) $n->children) > (float) $n->amount + 0.005
+                    && $value($packageId, (int) $n->adults, (int) $n->children) > (float) $n->package_included_amount + 0.005);
+                if ($over->isNotEmpty()) {
+                    throw new RuntimeException(__('pms.nprice.err_package_over', ['list' => $over->map(fn ($n) => __('pms.nprice.below_package_item', [
+                        'date' => $n->stay_date->format('d.m.Y'), 'amount' => number_format((float) $n->amount, 2, ',', '.'),
+                        'package' => number_format($value($packageId, (int) $n->adults, (int) $n->children), 2, ',', '.')]))->implode('; ')]));
+                }
+            }
             $difference = 0.0;
             foreach ($nights as $night) {
                 $values = ['package_id' => $packageId];

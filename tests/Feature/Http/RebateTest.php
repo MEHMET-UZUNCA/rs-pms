@@ -121,6 +121,20 @@ class RebateTest extends DomainTestCase
         $this->assertEqualsWithDelta((float) Posting::query()->where('folio_id', $folio->id)->sum('amount'), (float) $folio->balance, 0.001);
     }
 
+    /** Ücretsiz adet indirimi harcamayla aktarıldıktan sonra çevrilirse hak yine geri gelir. */
+    public function test_free_count_right_comes_back_after_transfer(): void
+    {
+        $id = $this->rebateCode([['transaction_code_id' => $this->code('350'), 'type' => 'free_count', 'max_count' => '1']]);
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $id, 'apply_from' => 'future_only'])->assertSessionHasNoErrors();
+        $charge = $this->charge('350', 15);
+        $this->assertSame(1, (int) DB::table('pms_reservation_rebates')->where('rebate_code_id', $id)->value('used_count'));
+        $copy = app(PostingService::class)->transfer($charge, app(FolioService::class)->window($this->res, 2), $this->admin->id);
+        $moved = Posting::query()->where('kind', 'discount')->where('discount_of_id', $copy->id)->sole();
+
+        app(PostingService::class)->reverse($moved, null, 'test', $this->admin->id);
+        $this->assertSame(0, (int) DB::table('pms_reservation_rebates')->where('rebate_code_id', $id)->value('used_count'));
+    }
+
     /** HATA-86: aktarılan kopyaya ikinci indirim yazılmaz; ileti indirimi gerçekten yazan kodu gösterir. */
     public function test_transferred_copy_is_not_discounted_twice(): void
     {
@@ -152,6 +166,25 @@ class RebateTest extends DomainTestCase
         $live = Posting::query()->where('kind', 'discount')->whereNull('reversed_by_id')->whereNotNull('transfer_from_id')->sole();
         $postings->reverse($live, null, 'test', $this->admin->id);
         $this->assertNull(app(RebateService::class)->discountOf($copy->fresh()));
+    }
+
+    /** Harcamayla taşınan indirimin kopyası yeni harcama kopyasına bağlanır; kopya çevrilince indirimi de çevrilir. */
+    public function test_moved_discount_links_to_the_charge_copy(): void
+    {
+        $vip = $this->rebateCode([['transaction_code_id' => $this->code('100'), 'type' => 'percent', 'value' => '10']]);
+        $this->actingAs($this->admin)->post("/reservations/{$this->res->id}/rebates", ['rebate_code_id' => $vip, 'apply_from' => 'future_only'])->assertSessionHasNoErrors();
+        $charge = $this->charge('100', 1000);
+        $postings = app(PostingService::class);
+        $copy = $postings->transfer($charge, app(FolioService::class)->window($this->res, 2), $this->admin->id);
+        $moved = Posting::query()->where('kind', 'discount')->where('folio_id', $copy->folio_id)->sole();
+        $this->assertSame((int) $copy->id, (int) $moved->discount_of_id);
+
+        // indirim ayrıca başka pencereye aktarılsa da bağ korunur
+        $again = $postings->transfer($moved, app(FolioService::class)->window($this->res, 3), $this->admin->id);
+        $this->assertSame((int) $copy->id, (int) $again->discount_of_id);
+
+        $postings->reverse($copy->fresh(), null, 'test', $this->admin->id);
+        $this->assertNotNull($again->fresh()->reversed_by_id);
     }
 
     /** Bakiyeli çıkışta bütün kayıtlar hesaba aktarılırken harcamayla taşınan indirim ikinci kez aktarılmaz (çıkış hata vermez). */

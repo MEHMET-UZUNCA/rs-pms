@@ -5,6 +5,7 @@ namespace Tests\Feature\Http;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
+use Database\Seeders\ModuleDefaultsSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +48,7 @@ class RegistrationCardTest extends DomainTestCase
         $this->assertSame(1, DB::table('pms_documents')->where('documentable_id', $this->res->id)->where('type', 'registration_card')->count());
 
         // istenen dilde şablon yoksa Türkçe şablon, o da yoksa yerleşik metin
+        DB::table('pms_document_templates')->where('language_code', 'en')->delete();   // ModuleDefaultsSeeder'in standart EN şablonu
         $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card?lang=en")->assertOk()->assertSee('Sayın', false)->assertSee('Guest signature');
         DB::table('pms_document_templates')->delete();
         $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card?lang=en")->assertOk()->assertSee('I confirm that the details above are correct.');
@@ -63,6 +65,24 @@ class RegistrationCardTest extends DomainTestCase
         $this->assertStringContainsString('REGISTRATION CARD', $html);
         $this->assertStringNotContainsString('{unknown_field}', $html);
         $this->assertStringContainsString(e($this->res->profile->display_name).'  end', $html);
+    }
+
+    /** Standart metin (ödeme sorumluluğu, kurallar, kişisel veriler) TR / EN şablon olarak açılır; düzenlenmiş şablona dokunulmaz. */
+    public function test_module_defaults_seed_standard_templates_once(): void
+    {
+        $this->seed(ModuleDefaultsSeeder::class);
+        $this->seed(ModuleDefaultsSeeder::class);
+        $rows = DB::table('pms_document_templates')->where('property_id', $this->property)->where('type', 'registration_card')->orderBy('language_code')->get();
+        $this->assertSame(['en', 'tr'], $rows->pluck('language_code')->all());
+
+        $hotel = (string) DB::table('pms_properties')->where('id', $this->property)->value('name');
+        $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card?lang=tr")->assertOk()
+            ->assertSee('KİŞİSEL VERİLER')->assertSee('ÖDEME')->assertSee($hotel.' tarafından işlenir', false)->assertDontSee('{hotel}', false);
+        $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card?lang=en")->assertOk()->assertSee('PERSONAL DATA')->assertSee('Guest signature');
+
+        DB::table('pms_document_templates')->where('language_code', 'tr')->update(['body' => 'Otelin kendi metni']);
+        $this->seed(ModuleDefaultsSeeder::class);
+        $this->assertSame('Otelin kendi metni', DB::table('pms_document_templates')->where('type', 'registration_card')->where('language_code', 'tr')->sole()->body);
     }
 
     public function test_batch_prints_confirmed_arrivals_of_the_date(): void

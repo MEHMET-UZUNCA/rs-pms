@@ -60,7 +60,11 @@ class PostingService
      * departman kodunu, grubunu ya da fatura talimatının kodlarını (HB = 130, 110, 100; A = *) kapsayan en son kural. Kapsamı boş kurallar
      * (grup ana hesabı) yalnız oda ücretinde gece kapanışınca uygulanır, burada değil.
      */
-    public function routedFolio(Folio $folio, TransactionCode $code): ?Folio
+    /**
+     * $open = false: hedef pencere henüz açılmamışsa açılmaz, kaydedilmemiş (bakiyesi 0) bir pencere döner. Yalnız denetim içindir
+     * (kredi limiti, Simphony dryRun); reddedilen işlem boş pencere bırakmaz. Pencereyi gerçek kayıt (charge) açar.
+     */
+    public function routedFolio(Folio $folio, TransactionCode $code, bool $open = true): ?Folio
     {
         if (! $folio->reservation_id || (int) $folio->window !== 1) {
             return null;
@@ -77,6 +81,11 @@ class PostingService
                 || ($rule->billing_instruction_code_id && (in_array('*', $codes, true) || in_array((string) $code->code, $codes, true)));
             if (! $match) {
                 continue;
+            }
+            if (! $open && $rule->target_type === 'window' && $rule->target_window && (int) $rule->target_window !== 1
+                && ! Folio::query()->where('reservation_id', $folio->reservation_id)->where('window', (int) $rule->target_window)->exists()) {
+                return new Folio(['property_id' => $folio->property_id, 'reservation_id' => $folio->reservation_id,
+                    'window' => (int) $rule->target_window, 'status' => 'open', 'balance' => 0]);
             }
             $target = match ($rule->target_type) {
                 'window' => $rule->target_window && (int) $rule->target_window !== 1
@@ -150,9 +159,9 @@ class PostingService
     }
 
     /** Kaydı başka folyoya aktarır; kaynakta ters kayıt, hedefte yeni kayıt (ilk sahip bilgisiyle). */
-    public function transfer(Posting $posting, Folio $target, ?int $userId = null): Posting
+    public function transfer(Posting $posting, Folio $target, ?int $userId = null, ?int $discountOfId = null): Posting
     {
-        return DB::transaction(function () use ($posting, $target, $userId) {
+        return DB::transaction(function () use ($posting, $target, $userId, $discountOfId) {
             $original = Posting::query()->whereKey($posting->id)->lockForUpdate()->firstOrFail();
             if ($original->reversed_by_id) {
                 throw new PostingException(__('pms.err.transfer_reversed'));
@@ -180,9 +189,9 @@ class PostingService
                 'origin_folio_id' => $original->origin_folio_id ?? $original->folio_id,
                 'origin_profile_id' => $original->origin_profile_id ?? $original->folio->payee_profile_id,
                 'skip_tax' => true, 'tax_from' => $original,
-            ]);
+            ] + ($original->kind === 'discount' ? ['discount_of_id' => $discountOfId ?? $original->discount_of_id] : []));
             if ($discount && (int) $discount->folio_id === (int) $original->folio_id && ! $discount->invoice_id) {
-                $this->transfer($discount, $target, $userId);
+                $this->transfer($discount, $target, $userId, (int) $moved->id);   // aktarılan indirim yeni harcama kopyasına bağlanır
             }
 
             return $moved;

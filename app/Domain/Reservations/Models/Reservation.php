@@ -42,7 +42,7 @@ class Reservation extends Model
             'total_room_amount' => 'decimal:2',
             'total_package_amount' => 'decimal:2',
             'deposit_required' => 'decimal:2',
-            'credit_limit' => 'decimal:2',
+            'credit_limit' => 'decimal:2', 'credit_limit_unlimited' => 'boolean',
             'arrival_date' => DateOnly::class,
             'departure_date' => DateOnly::class,
             'original_departure_date' => DateOnly::class,

@@ -2,6 +2,37 @@
 
 ## Geliştirme
 
+- **Paid-out kasa kapanışında nakitten düşer (Geliştirici 1, uyum kontrolü):** paid-out kodu (800) kapanışta ayrı "sayılacak" satır
+  açmıyordu ama nakit satırını da azaltmıyordu; artık tutar nakit ödeme kodunun TL satırından düşer, vardiyanın harcama listesinde
+  görünür (Suite8 Paid Outs, docs/19). (M.U)
+- **Türetilmiş fiyat kodu ayarı — Suite8 Derived Rates (Geliştirici 1, uyum kontrolü):** fiyat kodu ekranında ana fiyat kodu, türetme
+  (yüzde / tutar), değer ve yuvarlama (yok / 1 / 5 / 10). Hesaplayıcı bunu zaten kullanıyordu ama ekrandan girilemiyordu. Döngü (kod kendinden
+  türeyen koda bağlanamaz) ve farklı para birimli ana kod reddedilir. (M.U)
+- **Kayıt kartı standart metni TR / EN (Geliştirici 1):** ödeme sorumluluğu (firma / acenta ödemezse misafir, kart provizyonu),
+  otel kuralları ve kişisel veriler bölümleriyle standart alt metin; her otel için TR "Standart" / EN "Standard" varsayılan şablon
+  olarak açılır (Ayarlar → Belge Şablonları'ndan düzenlenir, var olan şablona dokunulmaz); imza yerleri kartta (docs/eksikler). (M.U)
+- **Kasada limit reddi boş pencere açmaz; aktarılan ücretsiz indirimde hak geri gelir (Geliştirici 1):** kasa ve hızlı kayıt kredi
+  limiti denetimi de yönlendirme penceresini açmadan hesaplar (`routedFolio(..., open: false)`); açılmamış pencere için amir onayı
+  rezervasyona yazılır. Ücretsiz adet indirimi aktarıldıktan sonra çevrilirse hak aktarım zincirinin aslından bulunup geri verilir (docs/20). (M.U)
+- **Simphony reddedilen çek boş pencere açmaz (Geliştirici 1, tester düşük b):** kredi limiti denetimi yönlendirme hedefi pencereyi
+  açmadan hesaplar (`PostingService::routedFolio(..., open: false)`); limit yüzünden reddedilen ya da dryRun'daki çek pencere 2'yi
+  açmaz, yalnız kabul edilen çekin kaydı açar. Red denetim kaydında açılmamış pencerenin folio_id'si boş (docs/04). (M.U)
+- **Aktarılan indirim bağı (Geliştirici 1, tester düşük a):** harcamayla birlikte taşınan indirimin kopyası `discount_of_id` ile yeni
+  harcama kopyasına bağlanır (ayrıca aktarılsa da korunur); kopya çevrilince indirimi de çevrilir (docs/20 §5). (M.U)
+- **SORU-21 kredi limiti yok işareti (Geliştirici 1):** rezervasyon ve finansal hesapta `credit_limit_unlimited` işareti (yalnız
+  `credit_limit_edit` yetkisiyle); boş limit = varsayılan limit, 0 girilirse "limit yok" işareti sayılır. CreditLimitService sırası:
+  işaret varsa limitsiz, yoksa folyo → rezervasyon → varsayılan; Simphony ve rapor aynı kuralı kullanır. Denetim kaydı limit ve
+  işareti birlikte yazar. docs/20 §6 ve docs/04'teki "0 = yok" ifadeleri düzeltildi. (M.U)
+- **HATA-100 pansiyon payı elle gece fiyatını aşamaz (Geliştirici 1):** kişi / çocuk / oda tipi değişikliği ya da fiyat ayarsız
+  Multiboard pansiyon değişikliği elle fiyatlı (gece / sabit / eski PMS) gecede yeni payı gece fiyatının üstüne çıkarıyorsa işlem durur,
+  ileti tarih / gece fiyatı / yeni payı listeler; eşitleme etkilenmez (docs/22). (M.U)
+- **Hediye çeki 907 kararı ve reinstate testi (Geliştirici 1):** docs/20 §4: satış yükümlülüğü 907 "Voucher sold" varsayılan (Suite8),
+  tür bazında Satış kodu ile değiştirilebilir; süresi dolan / iptal / yanan çek karşılığı 907'de kalır, otomatik gelire aktarılmaz.
+  İptal edilmiş rezervasyon reinstate edilince gecelerin durumu ve tutarları (elle gece fiyatı dahil) test edildi. (M.U)
+- **SORU-19 / 4 ön fatura — Advance Bill (Geliştirici 1, varsayılan Suite8):** kasada içerideki misafirin kalan gecelerinin oda +
+  pansiyon ücreti şimdi yazılır (gece kapanışıyla aynı hesap, kaynak `advance_bill`); gece kapanışı bu geceleri tekrar yazmaz. Erken
+  çıkışta kalınmayan gecelerin kaydı ters kayıtla çevrilir, faturalanmışsa eksi düzeltme satırı yazılır; gece iptal edilir, uzatmada
+  yeniden kullanılır (docs/20 §9). Ayrıca docs/23'te MRZ eğitim verisinin tam indirme adresleri. (M.U)
 - **HATA-97 / 98 / 99 tarama kutusu (Geliştirici 1):** tesseract ve ImageMagick tek iş parçacığıyla (`OMP_THREAD_LIMIT=1`; yük altında
   60 sn zaman aşımı yerine ~0,3 sn). MRZ ad satırı kısa okunsa da bulunur (yalnız üst sınır, `<` ile tamamlanır), dolgudaki çöp harfler
   atılır; MRZ eğitim verisi docs/23'te "gerekli", ayarlar sayfası yalnız `eng` varsa uyarır. Öneri skoru: belge no soyad ya da doğumla

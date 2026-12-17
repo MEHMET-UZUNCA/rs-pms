@@ -58,6 +58,14 @@ class ModuleDefaultsSeeder extends Seeder
             $this->rows('pms_window_types', [['GST', 'Misafir', 1, 'guest'], ['CMP', 'Şirket', 2, 'company'], ['EXT', 'Ekstra', 3, 'guest'],
                 ['AGT', 'Acente', 4, 'travel_agent']], ['code', 'name', 'window', 'payee']);
         }
+        // Kayıt kartı standart metni (ödeme sorumluluğu, otel kuralları, kişisel veriler) TR / EN — Ayarlar → Belge şablonlarından
+        // düzenlenir; o dilde kayıt kartı şablonu varsa dokunulmaz
+        foreach (['tr' => 'Standart', 'en' => 'Standard'] as $lang => $name) {
+            if (! DB::table('pms_document_templates')->where('property_id', $this->propertyId)->where('type', 'registration_card')->where('language_code', $lang)->exists()) {
+                DB::table('pms_document_templates')->insert(['property_id' => $this->propertyId, 'type' => 'registration_card', 'language_code' => $lang,
+                    'name' => $name, 'body' => (string) __('pms.regc.default_body', [], $lang), 'is_default' => true, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
     }
 
     /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */

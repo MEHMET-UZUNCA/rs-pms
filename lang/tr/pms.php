@@ -376,6 +376,17 @@ return [
         'header_info' => 'Fiyat kodu bilgileri', 'detail_info' => 'Fiyat detayları', 'package_link' => 'Paket içeriği', 'period' => 'Dönem',
         'all_room_types' => 'Bütün oda tipleri', 'currency_label' => 'Para birimi',
         'days' => ['mon' => 'Pt', 'tue' => 'Sa', 'wed' => 'Ça', 'thu' => 'Pe', 'fri' => 'Cu', 'sat' => 'Ct', 'sun' => 'Pz'], 'days_long' => ['mon' => 'Pazartesi', 'tue' => 'Salı', 'wed' => 'Çarşamba', 'thu' => 'Perşembe', 'fri' => 'Cuma', 'sat' => 'Cumartesi', 'sun' => 'Pazar'],
+        'derived' => 'Türetilmiş fiyat (Derived)',
+        'parent' => 'Ana fiyat kodu',
+        'derive_type' => 'Türetme',
+        'derive_percent' => 'Yüzde (%)',
+        'derive_amount' => 'Tutar (+/-)',
+        'derive_value' => 'Değer',
+        'rounding' => 'Yuvarlama',
+        'rounding_none' => 'Yok',
+        'derived_hint' => 'Bu kodda o tarih ve oda tipi için fiyat detayı yoksa fiyat ana koddan hesaplanır (ör. %-10 ya da -5). Ana kodun para birimi aynı olmalı.',
+        'err_parent_cycle' => 'Ana fiyat kodu bu kodun kendisi ya da bu koddan türeyen bir kod olamaz.',
+        'err_parent_currency' => 'Ana fiyat kodunun para birimi bu kodunkiyle aynı olmalı.',
     ],
 
     'lf' => [
@@ -1105,7 +1116,7 @@ Kaya, Ayşe
         'no_templates' => 'Henüz şablon yok; yerleşik metin kullanılır.', 'type' => 'Belge', 'types' => ['registration_card' => 'Kayıt kartı', 'information_folio' => 'Bilgi faturası (proforma)'],
         'language' => 'Dil', 'default' => 'Varsayılan', 'body' => 'Metin',
         'fields_hint' => 'Düz metin; satır sonları korunur, HTML işlenmez. Alanlar:',
-        'default_body' => "Yukarıdaki bilgilerin doğru olduğunu beyan ederim. Otel kurallarını kabul eder, ayrılışta hesabımı ödemeyi taahhüt ederim; firma ya da acenta ödemezse sorumluluk bana aittir.\nKasaya bırakılmayan değerli eşyadan otel sorumlu değildir. Çıkış saati 12:00'dir.\nKişisel verilerim konaklama ve yasal bildirim amacıyla işlenir.",
+        'default_body' => "Yukarıdaki bilgilerin doğru olduğunu beyan ederim.\n\nÖDEME: Konaklama ve otelde yaptığım tüm harcamaları ayrılışta ödemeyi kabul ederim. Hesabımın firma ya da acenta tarafından ödenmesi kararlaştırılmış olsa da ödenmeyen tutardan ben sorumluyum. Verdiğim kredi kartından konaklama, ek harcama ve verilen hasar için ön provizyon alınmasına ve tahsilat yapılmasına izin veririm.\n\nOTEL KURALLARI: Otel kurallarını kabul ederim. Çıkış saati 12:00'dir; geç çıkış ücrete tabidir. Kasaya bırakılmayan değerli eşyadan otel sorumlu değildir. Odada ve otel alanlarında verdiğim hasardan sorumluyum.\n\nKİŞİSEL VERİLER: Kimlik, iletişim, konaklama ve ödeme bilgilerim konaklama hizmetinin sunulması, yasal konaklama bildirimi ve muhasebe yükümlülükleri amacıyla yürürlükteki kişisel verilerin korunması mevzuatına uygun olarak {hotel} tarafından işlenir, yasal süre boyunca saklanır ve yalnız yetkili kamu kurumlarıyla paylaşılır. Bilgi alma, düzeltme ve silme haklarımı otel yönetimine başvurarak kullanabilirim.",
     ],
     'rr' => [
         'title' => 'Fiyat Kısıtlamaları', 'subtitle' => 'Suite8 Rate Restrictions: fiyat kodu ve oda tipi bazında günlük kapalı, girişe / çıkışa kapalı, gece ve erken rezervasyon sınırları.',
@@ -1177,6 +1188,8 @@ Kaya, Ayşe
         'err_reason' => 'Kredi limitini aşarak kaydetmek için neden yazın.',
         'need_supervisor' => 'Bu kaydı "Kredi limiti aşımını onaylama" yetkisi olan bir amir onaylamalı.',
         'transfer_warning' => 'Aktarıldı; ancak :folio hesabı kredi limitini aşıyor (:source limiti :limit, bakiye :balance, aşım :over).',
+        'unlimited' => 'Kredi limiti yok',
+        'empty_default' => 'Boş = varsayılan limit',
     ],
     'nprice' => [
         'reason' => 'Fiyat değişikliği nedeni', 'save' => 'Gece fiyatlarını kaydet',
@@ -1184,6 +1197,8 @@ Kaya, Ayşe
         'saved' => ':count gecenin fiyatı değişti.', 'err_no_night' => 'Rezervasyonun :date gecesi yok.',
         'err_posted' => ':date gecesi folyoya yazılmış; değiştirilemez.', 'err_negative' => 'Gece fiyatı eksi olamaz.',
         'err_below_package' => ':date gecesinin fiyatı fiyata dahil pansiyon payından (:amount) düşük olamaz.',
+        'err_package_over' => 'Fiyata dahil pansiyon payı elle fiyatlı gecenin fiyatını aşıyor; önce gece fiyatını düzeltin: :list',
+        'below_package_item' => ':date gece :amount, yeni pay :package',
     ],
     'daytype' => [
         'title' => 'Gün Tipleri', 'subtitle' => 'Gün tipleri ve gün tipi takvimi (Suite8 Day Types / Day Types Calendar)',
@@ -1340,5 +1355,16 @@ Kaya, Ayşe
         'err_rate' => ':code promosyonu bu fiyat kodu için geçerli değil.',
         'err_min_nights' => ':code promosyonu en az :n gecelik konaklamada geçerli.',
         'err_used_up' => ':code promosyonunun kullanım sınırı doldu.',
+    ],
+    'adv' => [
+        'button' => 'Ön fatura (Advance Bill)',
+        'hint' => 'Bugünden çıkışa kadar yazılmamış gecelerin oda ve pansiyon ücreti şimdi yazılır; fatura bu ekrandan kesilir. Erken çıkışta kalınmayan geceler geri alınır.',
+        'confirm' => 'Kalan bütün gecelerin ücreti şimdi yazılsın mı?',
+        'posted' => ':n gecenin ücreti yazıldı (:amount). Ön faturayı bu ekrandan kesebilirsiniz.',
+        'err_status' => 'Ön fatura yalnız içerideki misafire yapılır.',
+        'err_none' => 'Ön faturalanacak gece yok (kalan geceler yazılmış ya da ücretsiz).',
+        'release_note' => 'Erken çıkış: :date gecesi ön faturadan geri alındı',
+        'correction' => 'Düzeltme: :text',
+        'err_checkout_balance' => 'Erken çıkış: :n ön faturalı gece geri alınınca folyo bakiyesi değişiyor. Önce kartta çıkış tarihini bugüne çekin, folyoyu kapatın (alacak varsa iade edin), sonra çıkış yapın.',
     ],
 ];

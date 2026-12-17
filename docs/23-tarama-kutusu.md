@@ -13,14 +13,17 @@ sudo apt install tesseract-ocr poppler-utils imagemagick
 
 2. **MRZ eğitim verisi — gerekli** (HATA-98; OCR-B yazı tipi). Yalnız `eng` ile ad satırı ve `<` dolgusu güvenilir okunmaz, tarama
    çoğunlukla "MRZ bulunamadı" kalır. Biri kurulur (öncelik sırası `mrz` → `ocrb` → `eng`):
-   - `mrz.traineddata`: DoubangoTelecom / tesseractMRZ (GitHub) deposundaki MRZ eğitim verisi;
-   - `ocrb.traineddata`: Shreeshrii / tessdata_ocrb (GitHub) deposundaki OCR-B eğitim verisi.
+   - `mrz.traineddata`: https://raw.githubusercontent.com/DoubangoTelecom/tesseractMRZ/master/tessdata_best/mrz.traineddata
+   - `ocrb.traineddata`: https://raw.githubusercontent.com/Shreeshrii/tessdata_ocrb/master/ocrb.traineddata
 
-   Adımlar: dosyayı indirin (sunucuda internet yoksa başka bir bilgisayarda indirip kopyalayın), dil klasörüne koyun, okunur yapın ve
-   listede görün. Klasör `tesseract --list-langs` çıktısının ilk satırında yazar (Ubuntu 24.04: `/usr/share/tesseract-ocr/5/tessdata`).
+   Hedef klasör `tesseract --list-langs` çıktısının ilk satırında yazar (Ubuntu'da genelde `/usr/share/tesseract-ocr/5/tessdata/`).
+   Sunucuda internet yoksa dosyayı başka bir bilgisayarda indirip aynı klasöre kopyalayın.
 
 ```bash
-sudo cp mrz.traineddata /usr/share/tesseract-ocr/5/tessdata/ && sudo chmod 644 /usr/share/tesseract-ocr/5/tessdata/mrz.traineddata
+cd /tmp && wget https://raw.githubusercontent.com/DoubangoTelecom/tesseractMRZ/master/tessdata_best/mrz.traineddata
+```
+```bash
+sudo cp /tmp/mrz.traineddata /usr/share/tesseract-ocr/5/tessdata/ && sudo chmod 644 /usr/share/tesseract-ocr/5/tessdata/mrz.traineddata
 ```
 ```bash
 tesseract --list-langs
