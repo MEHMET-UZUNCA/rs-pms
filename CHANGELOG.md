@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Kasa kapanış iletisi rapor sayfasında (Geliştirici 1, test turu 1 düşük b):** vardiya kapanınca açılan kasa raporunun araç
+  çubuğunda "Vardiya kapandı." görünür; yazdırmaya girmez (docs/24 §5). (M.U)
 - **Ön faturadan sonra kişi / fiyat değişikliği uyarısı (Geliştirici 1, test turu 1 düşük a):** ön faturalı gece varken kartta kişi
   sayısı, fiyat kodu, oda tipi ya da elle fiyat değişirse yazılmış geceler değişmez; kayıt iletisi "N gece ön faturalı; tutar
   değişmedi, gerekirse düzeltme yapın" der (docs/20 §9). (M.U)

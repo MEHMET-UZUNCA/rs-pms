@@ -2,6 +2,7 @@
 @php $m = fn ($x) => number_format((float) $x, 2, ',', '.'); @endphp
 @section('title', __('pms.cashier.report'))
 @section('back', route('cashier.index'))
+@section('actions')@if (session('status'))<span role="status" data-flash-status style="color:#15803d;font-weight:600">{{ session('status') }}</span>@endif @endsection
 @section('doc-title')<b>{{ \App\Support\Text::upper(__('pms.cashier.report')) }}</b>#{{ $cashier->number }} {{ $cashier->name }}<br>{{ \Illuminate\Support\Carbon::parse($shift->business_date)->format('d.m.Y') }} · {{ __('pms.cashier.statuses.'.$shift->status) }}@endsection
 @section('content')
 <dl class="meta">
