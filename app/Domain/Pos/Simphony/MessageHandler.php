@@ -4,6 +4,7 @@ namespace App\Domain\Pos\Simphony;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
@@ -11,6 +12,8 @@ use App\Domain\Pos\Models\Outlet;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
+use App\Support\Audit\Audit;
+use App\Support\GlobalSettings;
 use App\Support\Like;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -30,6 +33,9 @@ use Throwable;
  */
 class MessageHandler
 {
+    /** SORU-20: kredi limiti aşılınca POS'a dönen ret metni (IFC alanı ASCII, en çok 30 karakter). */
+    public const CREDIT_LIMIT_TEXT = 'Kredi limiti asildi';
+
     /** @var array<string, array{seq:string, reply:string}> kasa → son cevap */
     private array $lastReply = [];
 
@@ -249,7 +255,7 @@ class MessageHandler
         }
         if ($existing) {
             if ($existing->status !== 'accepted') {
-                return $decline((string) $existing->reject_reason);
+                return $decline($existing->reject_reason === 'credit_limit' ? self::CREDIT_LIMIT_TEXT : (string) $existing->reject_reason);
             }
             $previous = $existing->reservation_id ? Reservation::with(['room:id,number', 'profile:id,display_name,last_name'])->find($existing->reservation_id) : null;
 
@@ -306,8 +312,13 @@ class MessageHandler
         } catch (PostingException $e) {
             return $reject('posting_error', Str::limit($e->getMessage(), 30, ''));
         }
-        if ($reservation->credit_limit !== null && (float) $folio->balance + array_sum(array_column($lines, 1)) > (float) $reservation->credit_limit) {
-            return $reject('credit_limit', 'Credit limit exceeded');
+        if ($over = $this->overLimit($folio, $lines)) {
+            Audit::record('reservation', $reservation->id, 'pos_rejected_credit_limit', null, [
+                'rvc' => $req->rvc, 'outlet' => $outlet?->code, 'check' => $req->check, 'amount' => $req->amount,
+                'folio_id' => $over['folio_id'], 'limit' => $over['limit'], 'source' => $over['source'], 'balance' => $over['balance'], 'after' => $over['after'], 'over' => $over['over'],
+            ], 'Simphony çeki kredi limiti nedeniyle reddedildi', $propertyId);
+
+            return $reject('credit_limit', self::CREDIT_LIMIT_TEXT);
         }
 
         try {
@@ -474,11 +485,45 @@ class MessageHandler
         if (! $folio) {
             return $no('No open folio');
         }
-        if ($reservation->credit_limit !== null && (float) $folio->balance + array_sum(array_column($lines, 1)) > (float) $reservation->credit_limit) {
-            return $no('Credit limit exceeded');
+        if ($this->overLimit($folio, $lines)) {
+            return $no(self::CREDIT_LIMIT_TEXT);
         }
 
         return ['ok' => true, 'reason' => null, 'label' => $this->label($reservation, 30), 'account' => (string) $reservation->room?->number];
+    }
+
+    /**
+     * SORU-20 / HATA-90: Simphony oda hesabı kredi limitini aşıyorsa reddedilir (Genel Ayarlar → Billing → "pos_reject_over_limit", varsayılan açık).
+     * Limit kasadakiyle aynı kaynaktan (CreditLimitService: limit yok işareti; yoksa folyo → rezervasyon → varsayılan). Her satır yönlendirme
+     * (routing) hedefine göre hesaplanır; aynı limit kapsamına (folyo ya da rezervasyon) düşen satırlar toplanır. Yalnız borç artıran toplam denetlenir.
+     *
+     * @param  list<array{0:TransactionCode,1:float}>  $lines
+     * @return array{folio_id:?int, limit: float, source: string, balance: float, after: float, over: float}|null
+     */
+    private function overLimit(Folio $folio, array $lines): ?array
+    {
+        if (! GlobalSettings::value((int) $folio->property_id, 'billing', 'pos_reject_over_limit')) {
+            return null;
+        }
+        $limits = app(CreditLimitService::class);
+        $scopes = [];
+        foreach ($lines as [$code, $amount]) {
+            $target = $this->postings->routedFolio($folio, $code, open: false) ?? $folio;   // reddedilen / dryRun çeki boş pencere açmaz
+            $limit = $limits->limit($target);
+            if (! $limit) {
+                continue;
+            }
+            $key = $limit['source'] === 'folio' || ! $target->reservation_id ? 'f'.($target->id ?? 'w'.$target->window) : 'r'.$target->reservation_id;
+            $scopes[$key] ??= [$target, 0.0];
+            $scopes[$key][1] += (float) $amount;
+        }
+        foreach ($scopes as [$target, $sum]) {
+            if ($sum > 0.005 && ($over = $limits->exceeds($target, round($sum, 2)))) {
+                return ['folio_id' => $target->id ? (int) $target->id : null] + $over;   // açılmamış pencere: null
+            }
+        }
+
+        return null;
     }
 
     /**

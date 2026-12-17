@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reports\ReportCatalog;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
@@ -157,5 +159,43 @@ class ReportTest extends DomainTestCase
         $csv = $this->actingAs($this->user)->get('/reports?r=rate_changes&format=csv&from='.now()->format('d.m.Y').'&to='.now()->format('d.m.Y'))->streamedContent();
         $this->assertStringContainsString($r->confirmation_number, $csv);
         $this->assertStringContainsString((string) DB::table('pms_rate_codes')->where('id', $other)->value('code'), $csv);
+    }
+
+    /** Suite8 Trial Balance: misafir / depozito / cari defterinde açılış + günün hareketleri = kapanış; folyo bakiyeleriyle fark yok. */
+    public function test_trial_balance_rolls_ledgers_and_matches_folios(): void
+    {
+        $property = Property::findOrFail($this->property);
+        $day = $property->current_business_date->toImmutable();
+        $run = fn () => collect(app(ReportBuilder::class)->run('trial_balance', $property, ['from' => $day, 'to' => $day])['rows']);
+        $value = fn ($rows, string $ledger, string $line) => $rows->first(fn ($r) => $r['ledger'] === __('pms.reports.tb.ledgers.'.$ledger)
+            && trim($r['line']) === __('pms.reports.tb.lines.'.$line))['amount'] ?? null;
+
+        $before = $run();
+        $res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();
+        $this->actingAs($this->user)->post('/folios/postings', ['reservation_id' => $res->id, 'window' => 1, 'code' => '510', 'amount' => '50'])->assertSessionHas('status');
+        $cash = (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '900')->value('id');
+        $this->actingAs($this->user)->post('/folios/payments', ['reservation_id' => $res->id, 'window' => 1, 'payment_code_id' => $cash, 'amount' => '30'])->assertSessionHas('status');
+        $after = $run();
+
+        $opening = $value($after, 'guest', 'opening');
+        $this->assertEqualsWithDelta($opening + ($value($after, 'guest', 'revenue') ?? 0) + ($value($after, 'guest', 'other') ?? 0) + ($value($after, 'guest', 'payments') ?? 0)
+            + ($value($after, 'guest', 'paid_out') ?? 0) + ($value($after, 'guest', 'city_ledger') ?? 0) + ($value($after, 'guest', 'deposit_transfer') ?? 0)
+            + ($value($after, 'guest', 'deposits') ?? 0), $value($after, 'guest', 'closing'), 0.001);
+        $this->assertEqualsWithDelta(($value($before, 'guest', 'closing') ?? 0) + 20, $value($after, 'guest', 'closing'), 0.001);
+        $this->assertEqualsWithDelta(-30.0 + ($value($before, 'guest', 'payments') ?? 0), $value($after, 'guest', 'payments'), 0.001);
+        $this->assertEqualsWithDelta(0.0, $value($after, 'control', 'difference'), 0.001);
+        $this->assertNotNull($value($after, 'ar', 'closing'));
+    }
+
+    /** Suite8 Statistics by Market / Source: segment ve kaynak bölümlerinin oda gecesi toplamı fiyat koduna göre raporla aynı. */
+    public function test_segment_statistics_match_rate_code_totals(): void
+    {
+        $property = Property::findOrFail($this->property);
+        $filters = ['from' => Carbon::parse('2026-11-01'), 'to' => Carbon::parse('2026-12-15')];
+        $rows = collect(app(ReportBuilder::class)->run('segment_statistics', $property, $filters)['rows']);
+        $nights = (int) collect(app(ReportBuilder::class)->run('by_rate_code', $property, $filters)['rows'])->sum('room_nights');
+        $this->assertGreaterThan(0, $nights);
+        $this->assertSame($nights, (int) $rows->where('kind', __('pms.reports.seg.segment'))->sum('room_nights'));
+        $this->assertSame($nights, (int) $rows->where('kind', __('pms.reports.seg.source'))->sum('room_nights'));
     }
 }

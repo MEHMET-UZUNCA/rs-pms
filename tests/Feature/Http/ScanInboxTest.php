@@ -115,11 +115,77 @@ class ScanInboxTest extends DomainTestCase
         $this->assertNull($p->find('hiç MRZ yok'));
     }
 
+    public function test_short_and_noisy_name_line_is_read(): void
+    {
+        $p = new MrzParser;
+        [$names, $data] = explode("\n", self::TD3);
+        // HATA-98: OCR ad satırının '<' dolgusunu kısa okur (32 karakter); satır yine bulunur ve geçerlidir
+        $short = $p->find('P<UTOERIKSSON<<ANNA<MARIA<<<<<<<'."\n".$data);
+        $this->assertSame(['TD3', true, 'ERIKSSON', 'ANNA MARIA'], [$short['format'], $short['valid'], $short['last_name'], $short['first_name']]);
+        $this->assertSame(44, strlen(explode("\n", $short['raw'])[0]));
+        // Dolgu içindeki çöp harfler atılır
+        $this->assertSame('ANNA MARIA', $p->find('P<UTOERIKSSON<<ANNA<MARIA<<<<<<KK<<<<<<<<<'."\n".$data)['first_name']);
+        $this->assertSame('BEN', $p->find('P<UTOSMITH<<BEN<<KK<<<<<<<<<<<'."\n".$data)['first_name']);
+        $this->assertSame(['SMITH', ''], [($x = $p->find('P<UTOSMITH<<<<<<K<<<<<<<<<<<<<'."\n".$data))['last_name'], $x['first_name']]);
+        // TD1: kısa 3. satır
+        $td1 = $p->find("I<UTOD231458907<<<<<<<<<<<<<<<\n7408122F1204159UTO<<<<<<<<<<<6\nERIKSSON<<ANNA<<B");
+        $this->assertSame(['TD1', true, 'ERIKSSON', 'ANNA'], [$td1['format'], $td1['valid'], $td1['last_name'], $td1['first_name']]);
+        // Uzun ad satırına üst sınır (+2) uygulanır
+        $this->assertNull($p->find(str_repeat('P<UTOERIKSSON<<ANNA<', 3)."\n".'hiç'));
+        // Tanı metni: rakam dizileri maskeli; '<' içeren (MRZ adayı) satırlar başlık satırlarından önce, yoksa ilk 3 satır
+        $this->assertSame("P<UTOERIKSSON<<ANNA<MARIA<<<\n".str_repeat('*', 34).'26B<<<<<10',
+            ScanInboxService::excerpt("REPUBLIC OF UTOPIA\nPASSPORT\nP<UTOERIKSSON<<ANNA<MARIA<<<\nNationality\n".$data."\nüçüncü"));
+        $this->assertSame("REPUBLIC OF UTOPIA\nPASSPORT\nNo *******789", ScanInboxService::excerpt("\nREPUBLIC OF UTOPIA\nPASSPORT\nNo L898902789\ndördüncü"));
+    }
+
+    public function test_document_number_alone_is_only_a_suggestion_and_tesseract_runs_single_threaded(): void
+    {
+        $r = $this->guest();
+        DB::table('pms_profiles')->where('id', $r->profile_id)->update(['birth_date' => '1980-01-01']);   // ad ve doğum tutmuyor
+        $this->settings(['auto_link' => true]);
+        $this->fakeOcr(self::TD3);
+        $this->drop('a.png');
+        app(ScanInboxService::class)->poll($this->property);
+        $row = DB::table('pms_scan_inbox')->first();
+        $this->assertSame(['pending', 70], [$row->status, (int) $row->score]);   // HATA-99: otomatik bağlanmaz
+        $this->assertTrue(json_decode($row->suggestions, true)[0]['unverified']);
+        Process::assertRan(fn ($process) => is_array($process->command) && $process->command[0] === 'tesseract' && in_array('stdout', $process->command, true)
+            && ($process->environment['OMP_THREAD_LIMIT'] ?? null) === '1');   // HATA-97
+
+        $fom = $this->user('MUDUR', 'FOM');
+        $this->actingAs($fom)->get('/front-office/scan-inbox')->assertOk()->assertSee('data-suggestion-unverified', false)->assertSee(__('pms.scan.unverified'));
+
+        // Soyad tutuyorsa (doğum tutmasa da) 100
+        DB::table('pms_profiles')->where('id', $r->profile_id)->update(['last_name' => 'Eriksson']);
+        app(ScanInboxService::class)->recognize((int) $row->id);
+        $this->assertSame(100, (int) DB::table('pms_scan_inbox')->where('id', $row->id)->value('score'));
+
+        // Kontrol hanesi tutmayan MRZ: kimliğe ekle kutusu yok, tanı metni maskeli görünür
+        $this->fakeOcr(str_replace('7408122', '7408125', self::TD3));
+        $this->drop('b.png');
+        app(ScanInboxService::class)->poll($this->property);
+        $b = DB::table('pms_scan_inbox')->orderByDesc('id')->first();
+        $this->assertSame('invalid', $b->ocr_status);
+        $this->assertStringNotContainsString('L898902C3', (string) $b->ocr_excerpt);
+        $this->get('/front-office/scan-inbox')->assertSee('data-no-fill-identity', false)->assertSee('data-ocr-excerpt', false);
+        $this->post("/front-office/scan-inbox/{$b->id}/link", ['target' => $r->confirmation_number, 'fill_identity' => 1])
+            ->assertSessionHas('status', __('pms.scan.linked').' '.__('pms.scan.fill_identity_invalid'));
+
+        // Ayarlar: MRZ eğitim verisi kurulu (sahte listede mrz var)
+        $admin = $this->user('ADMIN', 'admin');
+        $this->actingAs($admin)->get('/settings/scan-inbox')->assertOk()->assertSee('data-scan-ocr-lang="mrz"', false);
+    }
+
     public function test_path_check_settings_screen_and_state_change_audit(): void
     {
         $admin = $this->user('ADMIN', 'admin');
         $this->actingAs($admin)->get('/settings/scan-inbox')->assertOk()->assertSee('data-scan-settings', false)->assertDontSee('data-scan-path-error', false);
         $this->post('/settings/scan-inbox', ['inbox_path' => '\\\\sunucu\\paylasim', 'enabled' => 1])->assertSessionHasErrors(['inbox_path' => __('pms.scan.errors.unc')]);
+        // Tester low'u: göreli yol "/ ile başlamalı" iletisini alır; yol tanımlanmamışken test "down" denetimi yazmaz
+        $this->post('/settings/scan-inbox', ['inbox_path' => 'scan/inbox', 'enabled' => 1])->assertSessionHasErrors(['inbox_path' => __('pms.scan.errors.not_absolute')]);
+        $this->post('/settings/scan-inbox/test', ['inbox_path' => ''])->assertSessionHas('error', __('pms.scan.test_failed', ['error' => __('pms.scan.errors.empty')]));
+        $this->assertSame(0, DB::table('pms_audit_logs')->where('action', 'scan_inbox_down')->count());
+        $this->assertNull(ScanInboxSettings::pathError($this->property));
         $this->post('/settings/scan-inbox/test', ['inbox_path' => $this->dir.'/yok'])->assertSessionHas('error', __('pms.scan.test_failed', ['error' => __('pms.scan.errors.missing')]));
         $this->post('/settings/scan-inbox/test', ['inbox_path' => $this->dir])->assertSessionHas('status', __('pms.scan.test_ok'));
         $this->assertDirectoryExists($this->dir.'/_rejected');

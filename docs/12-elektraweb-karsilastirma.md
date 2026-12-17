@@ -30,7 +30,7 @@ Durum: **Var** = RS PMS'te çalışıyor · **Kısmen** = temeli var, eksik par�
 | 18 | Oda değişimi: boş oda listesi + değişim nedeni, Oda Değişim Listesi | Oda değişim nedeni (kart), Room Moves listesi (neden sonradan da girilir) | Var | |
 | 19 | Grup rezervasyonu, çoklu seçimle toplu check-in, grup folyo yönlendirme | Bloklar ve Gruplar ekranı: kota, isim listesiyle rezervasyon, otomatik oda atama, toplu giriş, ana hesaba yönlendirme | Var | **Grup / blok rezervasyon**: bir grup altında çok oda, toplu oda atama, toplu check-in / check-out, ana folyoya yönlendirme (routing) |
 | 20 | Geç çıkış (Late C/Out) saati | ETA / ETD kartta, Late C/O işareti kartta ve navigatörde | Var | Ücret kasadan kayıtla ya da Fixed Charge ile |
-| 21 | Kirli odaya check-in yapılamaz (parametre) | Rezervasyon seçenekleri: kirli odaya giriş izin ver / uyar / engelle | Var | |
+| 21 | Kirli odaya check-in yapılamaz (parametre) | Rezervasyon seçenekleri: kirli odaya giriş izin ver / uyar / engelle. HATA-94: "uyar" kipinde giriş öncesi sorulur ("Kirli odaya giriş yap"); onay yalnız `reservations.dirty_check_in` yetkisiyle (SUP, IT1, FOM, FOS), yetkisize engel; onaylı giriş `dirty_room_check_in` denetimine yazılır. Toplu (grup) giriş aynı kural | Var | |
 | 22 | Rezervasyon kartı sekmeleri (Misafirler, Fiyatlandır, Folyo, Diğer) | Kartın 10 sekmesinin hepsi çalışıyor (Inventory, Packages, Features, Credit Card dahil); Folyo Alt+B | Var | |
 
 ## Önerilen sıra

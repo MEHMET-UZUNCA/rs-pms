@@ -12,13 +12,28 @@ Fidelio Accounts Receivable karşılığı. Menü: **Cashiering → Cari hesapla
 2. **Tahsilat:** Hesap ekranında ödeme kodu (nakit, kart, banka …), tutar, tarih, açıklama. İşaretlenen faturalar, işaret yoksa en eski açık
    faturalar kapanır; artan "dağıtılmamış" kalır. Tahsilat silinmez, **İptal** ters kayıt yazar ve faturaları yeniden açar.
    Ödeme kodu listesinde şehir hesabı, stopaj (906) ve hediye çeki türündeki kodlar yoktur; sunucu da reddeder (HATA-85: hediye çeki
-   numarasıyla folyoda kullanılır).
-3. **Elle borç:** Açılış bakiyesi (Fidelio'dan devir) ya da düzeltme; folyosuz fatura. Eksi tutar alacak düzeltmesidir.
+   numarasıyla folyoda kullanılır). Güvence depozitosundan mahsup kodu (Rezervasyon seçenekleri → mahsup kodu, varsayılan 905) da yoktur ve
+   reddedilir: bu kod yalnız folyoda depozito kesintisinde yazılır.
+3. **Elle borç:** Açılış bakiyesi (Fidelio'dan devir) ya da düzeltme; folyosuz fatura. Eksi tutar alacak düzeltmesidir: açık kalır,
+   bakiye, yaşlandırma (vade kovası) ve ekstre aynı sonucu verir; tahsilat dağıtımı yalnız artı tutarlı faturalara yapılır.
 4. **Ekstre:** Dönem başı bakiye, faturalar ve tahsilatlar (yürüyen bakiye), dönem sonu; yaşlandırma özeti. Her basım kaydedilir
    (`pms_ar_statements`). "Print 0 balance transactions" kapalıysa sıfır tutarlı satırlar basılmaz.
 5. **Hatırlatma mektubu:** Vadesi geçmiş faturalar; seviye 1 → 2 → 3 (metin sertleşir), her basım kaydedilir (`pms_ar_reminders`).
 6. **Yaşlandırma:** Hesap ekranında ve Raporlar → Finans → **Cari yaşlandırma** (vadesi gelmemiş, 1–30, 31–60, 61–90, 90+ gün, dağıtılmamış);
-   gece kapanışı arşivinde de saklanır.
+   gece kapanışı arşivinde de saklanır. Rapordaki tarih iş gününden önceyse yaşlandırma o güne göre hesaplanır (Suite8 "as of"):
+   belge tarihi o güne kadar olan faturalar, tahsilat tarihi o güne kadar olan ve o güne kadar iptal edilmemiş tahsilatlar. Dağıtım ve
+   geri alma iş günü tutulur (`allocated_on` / `reversed_on`): her fatura o gün geçerli dağıtımlarla, silme ve aktarım o günden itibaren düşer.
+7. **Dağıtımı geri alma (Suite8 un-allocation):** hesap ekranında **Dağıtımlar** listesinde **Geri al**: fatura yeniden açılır, tutar
+   tahsilatta dağıtılmamış kalır. Tahsilat satırındaki **Dağıt** dağıtılmamış tutarı işaretli faturalara (işaret yoksa en eski açık
+   faturadan) dağıtır. Yetki `cashiering.ar`.
+8. **Hesaplar arası aktarım (Suite8 A/R transfer):** faturalar işaretlenir, hedef hesap no yazılır, **Hesaba aktar**: açık tutar kaynakta
+   eksi satırla (`kind transfer_out`) kapanır, fatura "aktarıldı" olur; hedefte aynı vade ve belgeyle açık satır açılır (`transfer_in`).
+   Hedef etkin ve aynı para biriminde olmalı. Kısmen ödenmiş faturada yalnız açık tutar geçer.
+9. **Silme (Suite8 write-off):** ayrı yetki `cashiering.ar_write_off` (varsayılan SUP, IT1, ACC). İşaretli faturaların açık tutarı ya da
+   (tek faturada) girilen tutar silinir; **neden kodu zorunlu** (Kod tabloları → Neden kodları, kategori Cari silme; varsayılan (Suite8)
+   BAD tahsil edilemeyen, SMALL küçük bakiye, DISC indirim, OTHER diğer; kodda not zorunluysa not da). Eksi satır (`kind write_off`)
+   faturaya bağlanır, tamamı silinen fatura "silindi" olur; ekstrede alacak, defter bakiyesinde ve Trial Balance'ta ayrı satırda görünür.
+   Geri alınmaz. Silme, aktarım ve dağıtım geri alma değişiklik kaydına yazılır.
 
 Hesap listesi: bakiye, vadesi geçmiş tutar, kredi limiti (aşılmışsa kırmızı); yalnız bakiyeli / kapalılar süzgeci.
 Ekranda kapanmış hareketler "Show closed transactions days" (90) gün gösterilir; "Hepsini göster" ile tamamı.

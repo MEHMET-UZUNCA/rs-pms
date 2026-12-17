@@ -171,7 +171,8 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
     eski numaralarla çakışmaz. Sayaç tür ekranında **Sıradaki numara** alanından değiştirilir (denetime yazılır); kullanılmış numara atlanır. Elle numara büyük harfe çevrilir ve otelde tekildir.
   - Son geçerlilik boşsa iş günü + türün geçerlilik günü olur. Geçmiş tarih kabul edilmez.
 - Çek kesilince yazdırma bağlantısı çıkar (çek belgesi: tutar, alıcı, son geçerlilik).
-- **Satış (bedeli tahsil et)** — *muhasebe onayı bekliyor; o zamana kadar geçerli varsayılan karar:*
+- **Satış (bedeli tahsil et)** — **Varsayılan (Suite8)** karar; tür bazında **Satış kodu** ayarıyla değiştirilebilir (muhasebe başka bir
+  yükümlülük kodu isterse yeni internal kod açılıp türe seçilir, kod değişmez):
   - Çek kesilirken "Bedeli tahsil et" işaretliyse bir passer-by folyosu açılır. Çek tutarı **gelir olmayan yükümlülük koduna** yazılır,
     seçilen ödeme koduyla (nakit / kart / havale) tahsil edilir, folyo sıfır bakiyeyle kapanır. Ödeme kasa vardiyasına girer.
   - Yükümlülük kodu türün **Satış kodu** alanıdır (Ayarlar → Hediye Çeki Türleri). Boşsa **907 Voucher sold** kullanılır; yoksa açılır.
@@ -182,6 +183,10 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
   - **Ücretsiz (promosyon) çek** işaretlenince tahsilat yapılmaz; ikisi birlikte seçilemez.
   - Yalnız otelin ana para birimindeki çekin bedeli tahsil edilir. Tahsilat başarısız olursa çek de kesilmez.
   - Satılmış çekin iptali parayı kendiliğinden iade etmez; iade kasada ayrıca yapılır.
+  - **907 yükümlülüğünün kapanması:** çekle alınan ödeme (çek ödeme kodu) yükümlülüğü kapatır; muhasebe aktarımında 907 alacak, çek
+    ödeme kodu borç tarafında eşleşir. Süresi dolan, iptal edilen ya da kısmen kullanılıp kalanı yanan çekin karşılığı 907'de kalır;
+    RS PMS bunu kendiliğinden gelire aktarmaz (Suite8 gibi). Muhasebe dönem sonunda Kasa → Hediye Çekleri listesindeki "süresi doldu" /
+    "iptal" / kullanılan − tutar farkına göre elle düzeltir.
 - Liste numara ya da alıcı adıyla aranır, duruma göre süzülür: etkin, kullanıldı, süresi doldu, iptal.
 - **İptal:** yalnız etkin çekte ve nedenle yapılır, denetim kaydına yazılır.
 
@@ -234,8 +239,12 @@ Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim k
   `kind = discount`, `discount_of_id` = harcama, `rebate_code_id` = indirim kodu. İndirim için ayrıca routing uygulanmaz.
 - Vergi indirim kodunun kendi vergi tanımıyla hesaplanır. Muafiyet kapsamındaki kodda vergi yazılmaz.
 - İndirim kodlarının (is_discount) kendisine, ödemelere ve iç kodlara indirim yazılmaz.
-- Harcama ters kayıtla çevrilince faturalanmamış indirimi de çevrilir. Ücretsiz adet indirimi çevrilince hak geri verilir.
-- Bilinen sınır: harcama başka folyoya **aktarılınca** indirimi kendiliğinden gitmez; gerekirse ayrıca aktarılır.
+- Harcama ters kayıtla çevrilince faturalanmamış indirimi de çevrilir. Ücretsiz adet indirimi çevrilince hak geri verilir
+  (indirim başka pencereye aktarılmış olsa da: hak aktarım zincirinin aslından bulunur).
+- Harcama başka pencereye / folyoya **aktarılınca** bağlı indirimi de onunla gider (`PostingService::transfer`): indirim harcamayla
+  aynı folyodaysa, çevrilmemiş ve faturalanmamışsa. İndirim ayrıca başka yere aktarılabilir. Bakiyeli çıkışta hesaba aktarımda
+  harcamayla taşınan indirim ikinci kez aktarılmaz. Taşınan indirimin kopyası (`discount_of_id`) yeni harcama kopyasına bağlanır;
+  indirim sonradan ayrıca aktarılsa da bağ korunur, harcama kopyası ters kayıtla çevrilince indirimi de çevrilir.
 - Bir harcamaya tek indirim (HATA-86): "zaten indirimli" denetimi aktarım zincirini izler. Aktarılan kopya için aslının (ve ara
   kopyaların) indirimi aranır; indirim de aktarıldıysa aktarılan kopyası sayılır. Ters kayıtla çevrilmiş indirim sayılmaz.
   "Hemen" bağlanan kodda atlanan kayıtlar iletide, indirimi gerçekten yazan kodla gösterilir.
@@ -250,19 +259,31 @@ Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim k
 Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt uyarısı, aşım listesi ve gece denetimi A4 raporu
 (Geliştirici 2) bu servisi kullanır.
 
-- **Limit çözümü** (`limit(Folio)`), sırayla:
+- **Limit çözümü** (`limit(Folio)`), sırayla (SORU-21, Suite8):
+  0. Folyoda ya da rezervasyonda **"Kredi limiti yok"** işareti (`credit_limit_unlimited`) varsa limit yoktur (ör. VIP rezervasyonu
+     varsayılan limitten muaf). İşaret yalnız `cashiering.credit_limit_edit` yetkisiyle konur.
   1. Folyonun kendi limiti (PM / FA hesabında hesap ekranından girilir).
   2. Rezervasyonun limiti (`pms_reservations.credit_limit`).
-  3. **Genel Ayarlar → Fatura → "Varsayılan kredi limiti"** (`billing.default_credit_limit`, 0 = yok). Yalnız rezervasyona bağlı
-     folyolara uygulanır.
+  3. **Genel Ayarlar → Fatura → "Varsayılan kredi limiti"** (`billing.default_credit_limit`; ayarda 0 = otelde varsayılan limit yok). Yalnız
+     rezervasyona bağlı folyolara uygulanır.
+  - Rezervasyonda / hesapta limit alanı **boş = varsayılan limit**; **0 girilirse "Kredi limiti yok" işareti** konur (limit boşalır).
 - **Bakiye kapsamı** (`balance`):
   - Folyo limiti yalnız o folyonun bakiyesine bakar.
   - Rezervasyon limiti ve varsayılan limit, rezervasyonun açık bütün pencerelerinin toplamına bakar (Suite8 gibi rezervasyon bazında).
 - `exceeds(Folio, ek tutar)`: kayıt limiti aşıyorsa limit, kaynak, bakiye, kayıt sonrası bakiye ve aşım tutarını döner; aşmıyorsa null.
 - `overLimit(tesis)`: limiti aşan açık hesaplar. Rezervasyon kapsamlı limitte rezervasyon başına bir satır döner; satırlar aşım tutarına
   göre büyükten küçüğe sıralıdır. Kapsam: içeride ya da onaylı rezervasyonlar ve rezervasyonsuz açık hesaplar.
-- Simphony'nin kendi limit kontrolü (yalnız rezervasyon limiti, ret nedeni `credit_limit`) değiştirilmedi. Varsayılan limit POS
-  kayıtlarını reddetmez.
+- **Simphony çekleri (SORU-20 / HATA-90):** oda hesabına gelen çek limiti aşıyorsa **reddedilir**; ayrıntı docs/04 §4.3 "Kredi limiti".
+  Aynı servis kullanılır (işaret → folyo → rezervasyon → varsayılan limit). Ayar: Genel Ayarlar → Billing → "Simphony: kredi
+  limiti aşılırsa çeki reddet" (`billing.pos_reject_over_limit`, varsayılan açık).
+
+### Limiti kim değiştirir (HATA-91)
+
+- Rezervasyon kartındaki ve finansal hesaptaki (PM / FA) kredi limiti yalnız `cashiering.credit_limit_edit` yetkisiyle değişir
+  (varsayılan SUP, IT1, FOM, ACC). Yetkisi olmayan kullanıcıya alan salt okunur görünür; sunucu gönderilen değeri yok sayar.
+- Boş bırakılırsa varsayılan limit uygulanır; 0 girilirse ya da "Kredi limiti yok" işaretlenirse rezervasyon / hesap limitsiz olur
+  (SORU-21). Pozitif tutar girilince işaret kalkar.
+- Her değişiklik denetim kaydına yazılır: `credit_limit_changed` (eski / yeni limit ve işaret; rezervasyon ya da folyo).
 
 ### Kasada uyarı ve amir onayı
 
@@ -274,8 +295,16 @@ Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt 
 - `cashiering.credit_override` yetkisi olan kullanıcıya (SUP, IT1, FOM, ACC) formda "Amir onayı" kutusu ve neden alanı çıkar:
   - Neden zorunludur.
   - Onaylanan kayıt yazılır. Denetim kaydı `credit_limit_override` (folyo) aşım ayrıntısını, kullanıcıyı ve nedeni taşır.
+    Yönlendirme hedefi pencere henüz açılmamışsa denetim pencereyi açmaz (red boş pencere bırakmaz); onay kaydı rezervasyona
+    (`window` ile) yazılır, pencereyi onaylanan kayıt açar.
   - Yetkisizin gönderdiği onay işareti yok sayılır. Ekranda bir amirin onaylaması gerektiği yazar.
-- Gece kapanışının oda ücretleri, sabit ücretler ve POS kayıtları bu denetime girmez. Aşan hesaplar listede görünür.
+- Gece kapanışının oda ücretleri ve sabit ücretler bu denetime girmez (POS çekleri için yukarıdaki Simphony kuralı). Aşan hesaplar listede görünür.
+
+### Pencere aktarımında uyarı
+
+- Kayıt başka pencereye aktarılırken limit denetimi engellemez. Hedef hesap aktarımdan sonra limiti aşıyorsa (ya da aşımı büyüyorsa)
+  ekranda uyarı çıkar: hesap, limit kaynağı, limit, bakiye, aşım. Aynı rezervasyon limiti içindeki aktarım toplamı değiştirmediği için
+  yalnız folyo limiti olan pencerede ya da başka hesapta uyarı görülür.
 
 ### Kasa → Kredi Limiti Aşımları (`/cashier/credit-limits`, yetki `cashiering.billing`)
 
@@ -306,3 +335,113 @@ Kod: `MinibarService`, `MinibarController`.
   Ekranda santral kayıtları listelenir; kullanıcı "Kontrol ettim, ayrı tüketim" kutusunu işaretlerse yazılır. Santralde olmayan ürünler
   onay gerektirmez.
 - Çift gönderim: form belirteci + ürün kaydın idempotency anahtarıdır. Aynı form ikinci kez gönderilirse yeni kayıt atılmaz.
+
+## 8. Folyo pencere tipleri (Suite8 Billing Window Types) — SORU-19 / 6
+
+Varsayılan (Suite8): otelin ayrı kararı yoksa aşağıdaki dört tip açılır; Ayarlar → Kod tabloları → **Pencere tipleri**'nden değiştirilir.
+
+| Kod | Ad | Pencere | Ödeyen |
+|---|---|---|---|
+| GST | Misafir | 1 | Misafir |
+| CMP | Şirket | 2 | Rezervasyonun şirketi (yoksa misafir) |
+| EXT | Ekstra | 3 | Misafir |
+| AGT | Acente | 4 | Rezervasyonun acentesi (yoksa misafir) |
+
+- Tablo `pms_window_types`: kod, ad, `window` (varsayılan pencere numarası), `payee` (guest / company / travel_agent).
+- Rezervasyon penceresi açılınca (`FolioService::window`, girişte 1. pencere) numarasına göre tipi `pms_folios.window_type_id`'ye bağlanır;
+  ödeyen tipten gelir. Açılmış pencerenin ödeyeni sonradan değişmez (tip değişikliği yalnız yeni pencereleri etkiler).
+- Migration: tipler her tesise eklenir (aynı kod ya da aynı pencere numarası varsa eklenmez); açık rezervasyon pencerelerine numarasına
+  göre tip bağlanır, ödeyenlerine dokunulmaz. Kurulum verisinde `ModuleDefaultsSeeder` aynı varsayılanları ekler.
+- Kasa: pencere sekmelerinde ve "pencereye aktar" listesinde tip adı görünür. Rezervasyon kartı → Yönlendirme: hedef pencere tip adıyla
+  seçilir (ör. "2. pencere · Şirket"); fatura talimatları (ör. HB = 130, 110, 100) bu pencerelere yönlendirilir.
+
+## 9. Ön fatura (Suite8 Advance Bill) — SORU-19 / 4
+
+Varsayılan (Suite8; otel kararı gelene kadar). Kasa → misafir folyosu → **Ön fatura (Advance Bill)** (içerideki misafir; izin
+`cashiering.billing` + `cashiering.post`). `AdvanceBillService`.
+
+- Bugünden çıkışa kadar yazılmamış bütün gecelerin oda + pansiyon ücreti **şimdi** yazılır. Hesap gece kapanışıyla aynıdır
+  (`NightAuditService::postNight`: yönlendirme, Multiboard pansiyonu, HATA-93 oranlaması, promosyonlu gece fiyatı). Kayıtların kaynağı
+  `advance_bill`, iş günü bugündür (gelir bugünün raporuna girer), `stay_date` gecenin tarihidir. Gece "posted" olur; gece kapanışı onu
+  bir daha yazmaz. Ücretsiz / house use geceler ön faturaya girmez (gece kapanışı işler). Denetim `advance_bill` (gece sayısı, tutar,
+  tarih aralığı).
+- Fatura kasa ekranından her zamanki gibi kesilir (ön fatura = bu kayıtların faturası). Proforma (bilgi faturası, docs/22) ayrıdır: mali
+  belge değildir, kayıt yazmaz.
+- **Erken çıkış** (kartta çıkış tarihi öne çekilir): kalınmayacak gecelerin ön fatura kayıtları geri alınır.
+  - Faturalanmamış kayıt ters kayıtla çevrilir (bağlı indirim de, docs/20 §5); aktarılmışsa hedef folyodaki kopyası çevrilir.
+  - Faturalanmış kayıt değiştirilemez: aynı departman koduyla eksi **düzeltme** satırı (`kind = adjustment`, kaynak `advance_bill`) yazılır;
+    kesilmiş fatura değişmez, düzeltme sonraki faturada / iade faturasında (Credit Bill) görünür.
+  - Folyoda oluşan alacak kasadan iade edilir. Denetim `advance_bill_released` (gece, çevrilen, düzeltilen tutar).
+  - Mali kayıtlar değişmez ve geceye bağlı kalır: gece silinmez, **iptal** edilir; aynı tarih yeniden konaklamaya girerse (uzatma) o
+    satır yeniden kullanılır ve gece kapanışı ya da yeni ön fatura onu yazar.
+- Doğrudan erken check-out: ön faturalı gece varsa ve geri alınca folyo bakiyesi sıfır değilse çıkış durur, "önce kartta çıkış tarihini
+  bugüne çekin, folyoyu kapatın (alacak varsa iade), sonra çıkış yapın" der (çıkış ödeme istemeden alacağı kapatamaz).
+- Çıkışın geri alınması (Reinstate Departed Guest) iptal edilen geceleri açar; o geceler gece kapanışıyla yazılır.
+- **İptal (geri alınmış) gece sayılmaz (HATA-102):** etkin rezervasyonda kalan "cancelled" gece doluluk, müsaitlik (envanter), oda
+  ataması, raporlar, panolar, pansiyon tahmini ve ceza hesabına girmez; geri alınırken odası boşaltılır. Gece satırı okuyan her sorgu
+  `status <> 'cancelled'` koşulu (`Reservation::activeNights()`, `ReservationNight::active()`) taşır; `tests/Unit/ActiveNightsGuardTest`
+  koşulsuz yeni sorguyu yakalar (bilinçli istisna `nights:all` notuyla). Eski veride geçiş `2026_12_21_220000_hata102_released_nights_inventory`
+  odaları boşaltır ve envanteri yeniden hesaplar.
+- **Ters kayıtlı gece silinmez (HATA-101):** gece yeniden kurulurken (tarih, kişi, fiyat kodu değişikliği; iptalden geri alma) mali
+  kaydı bağlı gece silinmez, iptal edilir ve aynı tarih yeniden kullanılır (`ReservationService::dropNights`). Kısalt → uzat ve çıkışı
+  geri alma sonrası kart düzenlenebilir.
+
+## 10. Aktarım (Suite8 Transfer)
+
+Kasa ekranında **Transfer** (Alt+T, yetki `cashiering.post`): seçili satır ve işaret kutusuyla işaretlenen kayıtlar aynı anda aktarılır.
+Hedef: aynı rezervasyonun penceresi ya da "Aktarım hedefi" ile başka hesap:
+
+- **Oda no:** odadaki içerideki rezervasyonun 1. penceresi. Odada birden çok içerideki rezervasyon varsa onay no istenir.
+- **Onay no:** içerideki rezervasyonun 1. penceresi.
+- **FA no:** açık finansal hesap (PM / passer-by / grup ana hesabı); "no post" işaretli hesaba aktarılmaz.
+
+Finansal hesabın ekranından da aynı şekilde aktarılır (pencere seçimi yok). Kaynakta ters kayıt, hedefte ilk sahip bilgisiyle yeni kayıt
+yazılır; bağlı indirim harcamayla taşınır (§5). Hedef kredi limitini aşarsa aktarım yapılır, uyarı gösterilir. Her aktarım kaynağın
+denetim kaydına yazılır (`postings_transferred`: hedef folyo, kayıtlar, adet, tutar). Faturalanmış ya da çevrilmiş kayıt aktarılmaz.
+
+## 11. Bölme (Suite8 Split)
+
+Kasa ekranında **Böl** (Alt+B, yetki `cashiering.post`): seçili harcama ya da paid-out kaydı ikiye bölünür.
+
+- **Tutar:** ilk parçanın tutarı yazılır (virgüllü girilebilir); kalan ikinci parça olur.
+- **Yüzde:** ilk parça tutarın yüzdesi (0–100 arası, uçlar hariç).
+- **Adet:** adedi 1'den büyük kayıtta ilk parçanın adedi (tam sayı, adetten küçük); tutar adetle orantılıdır.
+
+Asıl kayıt `split` türünde ters kayıtla kapanır, aynı kod ve aynı pencereye iki parça yazılır. Vergi oranı korunur: ilk parçanın vergisi
+aslının vergi satırlarından oranla hesaplanır, ikinci parça kalanı alır; böylece tutar, net, vergi ve vergi satırları toplamı aslına
+kuruşu kuruşuna eşittir. Döviz tutarı, kaynak, açıklama, gece, satış noktası, segment, paket, ilk sahip bilgileri parçalara geçer. Bağlı
+indirim (§5) aynı oranla bölünür ve her parçası kendi harcama parçasına bağlanır. Faturalanmış, çevrilmiş ya da ters kayıt bölünmez.
+Bölünen parçalar Transfer (§10) ile başka pencereye / hesaba aktarılabilir. Denetim kaydı `posting_split` (tür, değer, parçalar, tutarlar).
+
+## 12. Kısmi düzeltme (Suite8 Adjust)
+
+Kasa ekranında **Kısmi düzelt** (Alt+J, ayrı yetki `cashiering.adjust`; varsayılan SUP, IT1, FOM, FOS, ACC, AUD): seçili harcama ya da
+paid-out kaydının bir kısmı düzeltilir. Düzeltme tutarı ve **düzeltme nedeni zorunludur**; not isteğe bağlı, nedende "not zorunlu"
+işaretliyse zorunlu.
+
+- Aynı kod ve aynı pencereye eksi kayıt (`kind adjustment`) yazılır, düzelttiği kayda `adjustment_of_id` ile bağlanır; asıl kayıt
+  çevrilmez. Vergi aslının vergi satırlarından oranla hesaplanır (oran korunur).
+- Düzeltmeler toplamı kaydın tutarını aşamaz; kayıt başka pencereye / hesaba aktarıldıysa sınır aktarım zinciri boyunca sayılır.
+- Kısmi düzeltmesi olan kayıt ters çevrilmez ve bölünmez: önce düzeltmeler çevrilir (düzeltme kaydı Düzeltme ile çevrilebilir).
+- Faturalı, çevrilmiş ya da ters kayıt düzeltilmez; bağlı indirim (§5) değişmez.
+- Ters kayıtta (Düzeltme, Alt+R) da neden seçilebilir (isteğe bağlı).
+- Neden kodları: Kod tabloları → Neden kodları, kategori **Düzeltme** (`correction`). Varsayılan (Suite8): PRICE fiyat hatası, POST
+  hatalı kayıt, COMP şikâyet telafisi, GOOD jest, OTHER diğer.
+- Denetim kaydı `posting_adjusted`. Rapor: Raporlar → Kasa / Finans → **Düzeltmeler** (docs/10 FI10), gece kapanışı paketinde.
+
+## 13. Döviz folyo, fatura ve kur farkı (Suite8 folio currency / Exchange Difference)
+
+- **Döviz fiyatlı gece:** fiyat kodunun dövizi otel para biriminden farklıysa gecenin tutarı o dövizdedir. Gece kapanışı (ve ön fatura)
+  tutarı günün (yoksa öncesindeki son) **fiyat kodu kuruyla** (Ratecode Rate; boşsa folyo kuru) otel para birimine çevirir; kayıt döviz
+  tutarını ve kuru taşır, gece kullanılan kuru saklar. Kur hiç girilmemişse kapanış oda ücreti adımından önce durur (hiçbir oda ücreti
+  yazılmaz); kur girilip kapanış yeniden çalıştırılır. Pansiyon satırları da aynı kurla çevrilir.
+- **Kur farkı (kod 550):** dövizle ödeme sonrası folyonun bütün açık kayıtları aynı dövizde yazılmışsa, döviz bakiyesi sıfırlandığı hâlde
+  otel para birimi bakiyesi kalıyorsa fark tesisin kur farkı koduyla (`exchange_diff_transaction_code_id`, Rocks: 550, vergisiz)
+  otomatik yazılır (`kind = exchange_difference`, döviz tutarı 0, routing ve rebate uygulanmaz). Kod tanımlı değilse yazılmaz.
+  Varsayılan (Suite8): otomatik.
+- **Folyo dövizde:** Folyo ekranında "Dövizde bas" — tutarların yanında döviz karşılığı (aynı dövizde yazılmış kaydın kendi döviz tutarı,
+  diğerleri günün folyo kuruyla), döviz bakiyesi ve kur satırı. Varsayılan seçim rezervasyonun dövizi.
+- **Fatura dövizde:** fatura penceresinde "Basım dövizi". Tutarlar (KDV, A/R, raporlar) otel para biriminde kalır; fatura basım dövizini
+  ve **kesildiği günün folyo kurunu** saklar (`pms_invoices.print_currency_code`, `print_exchange_rate`), basımda satırların ve toplamın
+  döviz karşılığı ile "Kur: 1 EUR = … TRY (tarih)" yazılır. Kur sonradan değişse de fatura kendi kuruyla basılır; iade faturası aslının
+  dövizini ve kurunu taşır. Varsayılan (Suite8): otel para birimi; döviz fiyatlı rezervasyonda rezervasyonun dövizi önerilir.

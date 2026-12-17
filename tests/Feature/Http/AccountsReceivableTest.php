@@ -81,6 +81,29 @@ class AccountsReceivableTest extends DomainTestCase
             ->assertSessionHas('error');
     }
 
+    /** Geçmiş tarihli yaşlandırma o güne kadarki faturalar / tahsilatlarla; eksi elle borç (alacak düzeltmesi) bakiye, yaşlandırma ve ekstrede aynı. */
+    public function test_aging_as_of_past_date_and_negative_adjustment(): void
+    {
+        $acc = DB::table('pms_ar_accounts')->find(app(ArService::class)->saveAccount($this->property, ['profile_id' => $this->company(), 'name' => 'Geçmiş Ltd',
+            'status' => 'active', 'payment_terms_days' => 30, 'currency_code' => 'TRY'], null, null));
+        $ar = app(ArService::class);
+        $ar->manualCharge($acc, 1000, '2026-09-01', 'Eylül', null);
+        $ar->manualCharge($acc, 500, '2026-11-25', 'Kasım', null);
+        $ar->manualCharge($acc, -200, '2026-11-26', 'Düzeltme', null);
+        $code = (int) TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'bank_transfer')->value('id');
+        $ar->payment($acc, $code, 300, '2026-11-30', 'EFT', null);
+
+        $this->assertSame(1000.0, $ar->balance((int) $acc->id));
+        $st = $ar->statement((int) $acc->id, CarbonImmutable::parse('2026-08-01'), CarbonImmutable::parse('2026-12-01'));
+        $this->assertSame(1000.0, $st['closing']);
+        $this->assertSame(1000.0, $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-12-01'))['total']);
+
+        // 20.11: yalnız Eylül faturası (vadesi 01.10, 50 gün geçmiş); 27.11: Kasım faturası ve düzeltme de var, tahsilat yok
+        $this->assertSame([1000.0, 1000.0], [$ar->aging((int) $acc->id, CarbonImmutable::parse('2026-11-20'))['d60'], $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-11-20'))['total']]);
+        $nov27 = $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-11-27'));
+        $this->assertSame([300.0, 1000.0, 0.0, 1300.0], [$nov27['current'], $nov27['d60'], $nov27['unallocated'], $nov27['total']]);
+    }
+
     public function test_screens_payment_allocation_reverse_statement_reminder_and_aging(): void
     {
         $company = $this->company();

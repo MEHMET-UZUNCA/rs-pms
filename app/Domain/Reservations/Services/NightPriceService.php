@@ -32,6 +32,7 @@ class NightPriceService
         }
 
         return DB::transaction(function () use ($reservation, $prices, $reasonCodeId, $userId, $guardrailReason) {
+            // nights:all — gece gece durum aşağıda denetlenir
             $nights = $reservation->nightRows()->lockForUpdate()->get()->keyBy(fn ($n) => $n->stay_date->toDateString());
             $rateCode = RateCode::query()->with('roomTransactionCode')->findOrFail($reservation->rate_code_id);
             $changes = [];
@@ -49,6 +50,11 @@ class NightPriceService
                 }
                 if ($night->status !== 'expected') {
                     throw new ReservationException(__('pms.nprice.err_posted', ['date' => $night->stay_date->format('d.m.Y')]));
+                }
+                // HATA-93: fiyata dahil pansiyon payının altına inilemez (gece kapanışında oda payı eksi olurdu)
+                if ($amount < (float) $night->package_included_amount - 0.005) {
+                    throw new ReservationException(__('pms.nprice.err_below_package', ['date' => $night->stay_date->format('d.m.Y'),
+                        'amount' => number_format((float) $night->package_included_amount, 2, ',', '.')]));
                 }
                 $old = round((float) $night->amount, 2);
                 $code = $night->rate_code_id === $rateCode->id ? $rateCode : RateCode::query()->with('roomTransactionCode')->findOrFail($night->rate_code_id);

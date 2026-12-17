@@ -158,6 +158,10 @@ class WebApiTest extends DomainTestCase
         $this->assertSame([$first, 'via api', 1], [(float) $posting->amount, $posting->note, (int) $posting->window]);
         $audit = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->where('action', 'cancellation_penalty')->sole();
         $this->assertSame('api', json_decode($audit->new_values, true)['via']);
+        // Tekrar iptal: 409 already_cancelled, ceza yeniden yazılmaz
+        $cancel($no)->assertStatus(409)->assertJson(['error' => 'already_cancelled', 'cancellation_number' => $r->fresh()->cancellation_number]);
+        $this->assertSame(1, DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $r->id)
+            ->where('p.source', 'cancellation_penalty')->count());
 
         // Politika kuralı geçerli değilse ceza 0 ve kayıt yok
         DB::table('pms_cancellation_policy_rules')->where('policy_id', $policy)->update(['days_before_arrival' => 1]);

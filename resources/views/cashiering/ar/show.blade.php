@@ -44,7 +44,7 @@
                         @php $late = \Carbon\CarbonImmutable::parse($i->due_date)->lt($bd) && (float) $i->open_amount > 0; @endphp
                         <tr>
                             <td>@if ((float) $i->open_amount > 0)<input type="checkbox" name="invoices[]" value="{{ $i->id }}" form="pay-form" aria-label="{{ __('pms.ar.select') }}">@endif</td>
-                            <td>{{ $i->invoice_number ?: ($i->folio_number ? __('pms.ar.folio_short').' '.$i->folio_number : __('pms.ar.manual')) }}</td>
+                            <td>@if (in_array($i->kind, ['write_off', 'transfer_out'], true)){{ __('pms.ar.kinds.'.$i->kind) }}@else{{ $i->invoice_number ?: ($i->folio_number ? __('pms.ar.folio_short').' '.$i->folio_number : __('pms.ar.manual')) }}@endif</td>
                             <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($i->document_date)->format('d.m.Y') }}</td>
                             <td @class(['whitespace-nowrap', 'text-danger font-semibold' => $late])>{{ \Illuminate\Support\Carbon::parse($i->due_date)->format('d.m.Y') }}</td>
                             <td class="max-w-0 w-1/3 truncate" title="{{ $i->reference }}">{{ $i->reference }}</td>
@@ -54,6 +54,23 @@
                     @empty<tr><td colspan="8" class="text-muted">{{ __('pms.common.no_records') }}</td></tr>@endforelse
                     </tbody>
                 </table></div>
+                {{-- Suite8 A/R: işaretli faturalar başka hesaba aktarılır ya da (yetkiyle) neden koduyla silinir --}}
+                <div class="flex flex-wrap gap-2 items-end p-2 border-t border-line text-[13px]" data-ar-invoice-actions>
+                    <label><span class="field-label">{{ __('pms.ar.transfer_target') }}</span>
+                        <input name="target_account" form="pay-form" maxlength="30" class="input !h-8 w-28" autocomplete="off"></label>
+                    <button form="pay-form" formaction="{{ route('ar.invoices.transfer', $a->id) }}" formnovalidate class="btn !h-8"
+                        data-confirm="{{ __('pms.ar.transfer_confirm') }}">{{ __('pms.ar.transfer') }}</button>
+                    @if ($writeOffReasons->isNotEmpty())
+                        <span class="w-px self-stretch bg-line mx-1"></span>
+                        <label><span class="field-label">{{ __('pms.ar.write_off_amount') }}</span>
+                            <input name="write_off_amount" form="pay-form" inputmode="decimal" class="input !h-8 w-24 text-right" placeholder="{{ __('pms.ar.open') }}"></label>
+                        <label><span class="field-label">{{ __('pms.ar.write_off_reason') }}</span>
+                            <select name="reason_code_id" form="pay-form" class="input !h-8">@foreach ($writeOffReasons as $r)<option value="{{ $r->id }}">{{ $r->code }} · {{ $r->name }}</option>@endforeach</select></label>
+                        <label><span class="field-label">{{ __('pms.adjust.note') }}</span><input name="note" form="pay-form" maxlength="200" class="input !h-8 w-40"></label>
+                        <button form="pay-form" formaction="{{ route('ar.invoices.write_off', $a->id) }}" formnovalidate class="btn !h-8"
+                            data-confirm="{{ __('pms.ar.write_off_confirm') }}" data-ar-write-off>{{ __('pms.ar.write_off') }}</button>
+                    @endif
+                </div>
             </section>
 
             <div class="flex flex-col gap-3 min-w-0">
@@ -118,13 +135,33 @@
                         <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($p->payment_date)->format('d.m.Y') }}</td><td>{{ $p->code }} {{ $p->code_name }}</td>
                         <td>{{ $p->reference }}</td><td class="text-right tabular-nums">{{ $m($p->amount) }}</td><td class="text-right tabular-nums">{{ (float) $p->unallocated_amount ? $m($p->unallocated_amount) : '' }}</td>
                         <td>{{ $p->username }}</td>
-                        <td>@if (! $p->reversal_of_id && ! isset($reversed[$p->id]))
-                            <form method="POST" action="{{ route('ar.payment.reverse', [$a->id, $p->id]) }}" data-confirm="{{ __('pms.ar.reverse_confirm') }}">@csrf<button class="btn !h-7">{{ __('pms.ar.reverse') }}</button></form>@endif</td>
+                        <td class="whitespace-nowrap">@if (! $p->reversal_of_id && ! isset($reversed[$p->id]))
+                            @if ((float) $p->unallocated_amount >= 0.005)<button form="pay-form" formaction="{{ route('ar.payment.allocate', [$a->id, $p->id]) }}" formnovalidate class="btn !h-7"
+                                title="{{ __('pms.ar.allocate_hint') }}">{{ __('pms.ar.allocate') }}</button>@endif
+                            <form method="POST" action="{{ route('ar.payment.reverse', [$a->id, $p->id]) }}" data-confirm="{{ __('pms.ar.reverse_confirm') }}" class="inline">@csrf<button class="btn !h-7">{{ __('pms.ar.reverse') }}</button></form>@endif</td>
                     </tr>
                 @empty<tr><td colspan="7" class="text-muted">{{ __('pms.common.no_records') }}</td></tr>@endforelse
                 </tbody>
             </table></div>
         </section>
+
+        @if ($allocations->isNotEmpty())
+        <section class="win !min-h-fit min-w-0">
+            <div class="px-3 py-2 font-semibold text-[13px] border-b border-line">{{ __('pms.ar.allocations') }}</div>
+            <div class="overflow-x-auto"><table class="grid-table text-[13px] min-w-[40rem]" data-ar-allocations>
+                <thead><tr><th>{{ __('pms.common.date') }}</th><th>{{ __('pms.ar.payments') }}</th><th>{{ __('pms.ar.document') }}</th><th class="text-right">{{ __('pms.billing.amount') }}</th><th></th></tr></thead>
+                <tbody>
+                @foreach ($allocations as $x)
+                    <tr><td class="whitespace-nowrap">{{ $x->allocated_on ? \Illuminate\Support\Carbon::parse($x->allocated_on)->format('d.m.Y') : '' }}</td>
+                        <td>{{ \Illuminate\Support\Carbon::parse($x->payment_date)->format('d.m.Y') }} {{ $x->payment_reference }}</td>
+                        <td>{{ $x->invoice_number ?: $x->invoice_reference }}</td><td class="text-right tabular-nums">{{ $m($x->amount) }}</td>
+                        <td><form method="POST" action="{{ route('ar.allocation.cancel', [$a->id, $x->id]) }}" data-confirm="{{ __('pms.ar.unallocate_confirm') }}">@csrf
+                            <button class="btn !h-7">{{ __('pms.ar.unallocate') }}</button></form></td></tr>
+                @endforeach
+                </tbody>
+            </table></div>
+        </section>
+        @endif
     </div>
 </div>
 @endsection

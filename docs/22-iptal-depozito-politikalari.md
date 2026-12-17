@@ -133,6 +133,18 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   kategorisi) girilir. Yetkisi olmayana alan görünmez; sunucu yetkisiz değeri reddeder (değer gecelerin tutarını değiştirmiyorsa sessizce
   yok sayar). Bütün gelmemiş geceler kart fiyatı olur (`override_source = card`) ve kart nedeni her geceye yazılır. Denetim kaydı
   `manual_price_set`: eski gece tutarları, yeni tutar, neden ve yeni geceler. Fiyat sınırı (SORU-19/3d) kart fiyatına da uygulanır.
+- HATA-93 (otel kararı: engellenir): gece fiyatı sekmesinde ve kart elle fiyatında tutar, gecenin fiyata dahil pansiyon payının
+  (`package_included_amount`, ör. HB 2 kişi 2 × (400 + 900) = 2.600) altına inemez. İleti: "… gecesinin fiyatı fiyata dahil pansiyon
+  payından (2.600,00) düşük olamaz." Tam pay kadar fiyat olur (oda payı 0). Fiyata dahil olmayan pansiyon denetlenmez.
+  - HATA-100: pansiyon payını sonradan büyüten her işlem (kişi sayısı, çocuk, oda tipi / fiyat kodu değişikliğiyle yeniden fiyatlama,
+    fiyat ayarlanmadan Multiboard pansiyon değişikliği) elle fiyatlı gecede (gece sekmesi, sabit fiyat, eski PMS fiyatı) yeni pay gece
+    fiyatını aşıyorsa durur. İleti tarih, gece fiyatı ve yeni payı listeler: "… önce gece fiyatını düzeltin: 01.12.2026 gece 3.000,00,
+    yeni pay 3.900,00". Pay artmıyorsa (ör. eski veride zaten pay altı gece, tarih değişikliği) engellenmez. Eşitleme (eski PMS ana
+    kaynak) yolu etkilenmez.
+  - Eski veriden gelen ya da sonradan pansiyonu büyütülen (Multiboard) pay altı gecede misafirin borcu gece fiyatını geçmez: gece
+    kapanışı oda kodunu 0 yazar, pansiyon kalemlerini gece fiyatına sığacak oranda küçültür (oran = gece fiyatı / pansiyon payı; kuruş
+    farkı son kaleme). Yazılan toplam = gece fiyatı. Örnek: gece 2.000, HB payı 2.600 (800 + 1.800) → 0 + 615,38 + 1.384,62.
+    Uyarı loglanır ve rezervasyona `room_charge_clamped` denetimi düşer (gece fiyatı, pansiyon payı, oran, küçültülen kalemler).
 - Depozito politikası talepleri yeni toplama göre yeniden hesaplanır.
 
 ## Gün tipleri ve takvimi (SORU-19 / 3a)
@@ -167,6 +179,32 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Amir onayı: `reservations.guardrail_override` yetkisi (SUP, IT1, FOM) olan kullanıcıya formda "Amir onayı" kutusu ve neden alanı çıkar.
   Neden zorunludur. Yetkisizin işareti yok sayılır. Onay rezervasyon denetim kaydına yazılır: `rate_guardrail_override` (sınır dışı
   geceler, tutar, alt / üst sınır, satır; not = neden).
+
+## Promosyonlar (SORU-19 / 3b)
+
+Varsayılan (Suite8 Promotions; otel kararı gelene kadar). Ayarlar → Promosyonlar (`/settings/promotions`, yetki `setup.rates`).
+Tanım `pms_promotions` (Fidelio PROMOTIONS göçüyle de dolar); geçerli fiyat kodları `pms_promotion_rate_codes` (boş = bütün fiyat kodları).
+
+| Alan | Anlam |
+|---|---|
+| Kod / ad / promosyon kodu | 3 harfli kod (büyük harfe çevrilir), açıklama, dış kanalda kullanılan kod (bilgi) |
+| Tür | `percent` gece fiyatının yüzdesi (en çok 100), `amount` gece başına tutar, `free_nights` konaklamanın son N gecesi ücretsiz |
+| Konaklama aralığı | Yalnız bu aralıktaki geceler indirilir (boş = sınırsız) |
+| Satış aralığı | Promosyon rezervasyona bağlanırken iş günü bu aralıkta olmalı |
+| En az gece | Konaklama daha kısaysa bağlanamaz; sonradan kısalırsa indirim uygulanmaz |
+| En çok kullanım | Bağlanınca `times_used` artar, kaldırılınca / değişince azalır; sınır dolunca bağlanamaz |
+
+Uygulama (`PromotionService`, `ReservationService::buildNights`):
+
+- Rezervasyon kartında "Promosyon" seçilir (`pms_reservations.promotion_id`). Değişince gelmemiş geceler yeniden fiyatlanır
+  (fiyat kodu / oda tipi / kişi sayısı gibi). Denetim kaydı `promotion_changed`.
+- İndirim yalnız fiyat kodundan gelen gecelere uygulanır: kart elle fiyatı, gece bazlı fiyat değişikliği ya da sabit fiyatlı gece indirilmez.
+- Gece fiyatı fiyata dahil pansiyon payının altına inmez (oda payı en az 0, HATA-93); bu yüzden ücretsiz gecede pansiyonlu fiyat
+  kodunda pansiyon payı ücretlenir.
+- Gece başına indirim `pms_reservation_night_promotions`'a yazılır (gece silinince silinir); gecenin `amount`'u indirimli tutardır,
+  gece kapanışı bunu yazar.
+- Fiyat kodu değişip promosyon yeni fiyat kodunda geçerli değilse promosyon bağlı kalır, indirim uygulanmaz.
+- Silme yumuşak silmedir (etkinlik kapanır); önceden indirilmiş geceler değişmez.
 
 ## Ekler / Linked Documents (SORU-19 / 5)
 

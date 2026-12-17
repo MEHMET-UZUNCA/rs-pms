@@ -62,7 +62,10 @@ class CancellationPenaltyService
         if (! $rule) {
             return null;
         }
-        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->orderBy('stay_date')->pluck('amount')->map(fn ($a) => (float) $a);
+        // HATA-102: etkin rezervasyonda kısaltmada kalan ön faturalı (iptal) geceler sayılmaz; iptal / no-show rezervasyonun bütün geceleri iptaldir
+        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)
+            ->when(! in_array($reservation->status, ['cancelled', 'no_show'], true), fn ($q) => $q->where('status', '<>', 'cancelled'))
+            ->orderBy('stay_date')->pluck('amount')->map(fn ($a) => (float) $a);
         $amount = match ($rule->penalty_type) {
             'nights' => $nights->take(max(0, (int) round((float) $rule->penalty_value)))->sum(),
             'percent' => $nights->sum() * (float) $rule->penalty_value / 100,

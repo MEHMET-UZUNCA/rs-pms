@@ -2,9 +2,12 @@
 
 namespace App\Domain\NightAudit\Services;
 
+use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
@@ -21,6 +24,7 @@ use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\NoShowPenalty;
 use App\Domain\Reservations\Support\ReservationOptions;
+use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,6 +32,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Gece kapanışı (Fidelio Night Audit sırası):
@@ -281,53 +286,123 @@ class NightAuditService
         $total = 0.0;
         $nights = ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'expected')
             ->whereHas('reservation', fn ($q) => $q->where('status', 'in_house'))->with('reservation')->get();
+        // Döviz fiyatlı geceler: kuru olmayan döviz varsa hiçbir oda ücreti yazılmadan durulur (kur girilip kapanış yeniden çalıştırılır)
+        foreach ($nights->where('currency_code', '!=', $property->base_currency)->pluck('currency_code')->unique() as $currency) {
+            try {
+                $this->nightRate($property, new ReservationNight(['currency_code' => $currency]), $bd);
+            } catch (PostingException $e) {
+                throw new NightAuditException($e->getMessage());
+            }
+        }
 
         foreach ($nights as $night) {
-            $reservation = $night->reservation;
             if ($night->is_complimentary || $night->is_house_use) {
                 $night->update(['status' => 'posted']);
 
                 continue;
             }
-            $folio = $this->routedFolio($reservation->id, $bd)
-                ?? Folio::query()->where('reservation_id', $reservation->id)->where('window', 1)->where('status', 'open')->firstOrFail();
-            $rateCode = RateCode::query()->with('package.elements', 'roomTransactionCode')->findOrFail($night->rate_code_id);
-            $key = "audit:{$bd}:{$night->id}";
-            $common = ['source' => 'night_audit', 'posted_by' => $userId, 'stay_date' => $bd, 'reservation_night_id' => $night->id, 'market_segment_id' => $night->market_segment_id];
-
-            // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
-            $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
-            $packagePart = 0.0;
-            if ($package && $package->is_included_in_rate) {
-                $children = (int) $night->children;
-                foreach ($package->elements as $element) {
-                    $amount = match ($element->calc) {
-                        'per_room' => (float) $element->amount_adult,
-                        'per_adult' => $night->adults * (float) $element->amount_adult,
-                        'per_child' => $children * (float) $element->amount_child,
-                        default => $night->adults * (float) $element->amount_adult + $children * (float) $element->amount_child,
-                    };
-                    if ($amount <= 0) {
-                        continue;
-                    }
-                    $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $amount, 1, null,
-                        array_merge($common, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$element->id]));
-                    $packagePart += $amount;
-                }
-            }
-
-            $roomAmount = round((float) $night->amount - $packagePart, 2);
-            $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $roomAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
-                array_merge($common, ['idempotency_key' => $key.':room']));
-            $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id]);
+            $posting = $this->postNight($property, $night, $userId);
             $count++;
-            $total += (float) $night->amount;
+            $total += $posting->foreign_currency ? round((float) $night->amount * (float) $posting->exchange_rate, 2) : (float) $night->amount;
         }
 
         // Fixed Charges: o geceye düşen sabit ücretler (otopark, ek yatak …)
         return ['room_charges_posted' => $count, 'amount_posted' => round($total, 2)] + app(FixedChargeService::class)->postForDate($property->id, $bd, $userId)
             // SORU-11b: ücretli ikram ve transferler (hizmet günü gelmiş, yazılmamış)
             + app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->postServicesForDate($property->id, $bd, $userId);
+    }
+
+    /**
+     * Bir gecenin oda ve pansiyon ücretini yazar (gece kapanışı; SORU-19 / 4 ön faturada aynı hesap, kaynak `advance_bill`).
+     * Yönlendirme ve HATA-93 oranlaması gecenin tarihine göre. Gece "posted" olur.
+     */
+    public function postNight(Property $property, ReservationNight $night, ?int $userId, string $source = 'night_audit', ?string $keyPrefix = null): Posting
+    {
+        $bd = $night->stay_date->toDateString();
+        $reservation = $night->reservation;
+        $folio = $this->routedFolio($reservation->id, $bd)
+            ?? Folio::query()->where('reservation_id', $reservation->id)->where('window', 1)->where('status', 'open')->firstOrFail();
+        $rateCode = RateCode::query()->with('package.elements', 'roomTransactionCode')->findOrFail($night->rate_code_id);
+        $key = $keyPrefix ?? "audit:{$bd}:{$night->id}";
+        $common = ['source' => $source, 'posted_by' => $userId, 'stay_date' => $bd, 'reservation_night_id' => $night->id, 'market_segment_id' => $night->market_segment_id];
+
+        // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
+        $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
+        $lines = [];   // element id => [element, tutar]
+        if ($package && $package->is_included_in_rate) {
+            $children = (int) $night->children;
+            foreach ($package->elements as $element) {
+                $amount = match ($element->calc) {
+                    'per_room' => (float) $element->amount_adult,
+                    'per_adult' => $night->adults * (float) $element->amount_adult,
+                    'per_child' => $children * (float) $element->amount_child,
+                    default => $night->adults * (float) $element->amount_adult + $children * (float) $element->amount_child,
+                };
+                if ($amount > 0) {
+                    $lines[$element->id] = [$element, round($amount, 2)];
+                }
+            }
+        }
+        $packagePart = round(array_sum(array_column($lines, 1)), 2);
+        $nightAmount = round((float) $night->amount, 2);
+        $roomAmount = round($nightAmount - $packagePart, 2);
+        if ($roomAmount < 0) {
+            // HATA-93: gece fiyatı pansiyon payının altındaysa misafirin borcu gece fiyatını geçmez: oda 0, pansiyon satırları
+            // gece fiyatına sığacak oranda küçültülür (kuruş farkı son satıra), toplam = gece fiyatı. Uyarı ve denetim kaydı.
+            $ratio = $packagePart > 0 ? $nightAmount / $packagePart : 0.0;
+            $done = 0.0;
+            $lastId = array_key_last($lines);
+            foreach ($lines as $id => [$element, $amount]) {
+                $lines[$id][1] = $id === $lastId ? round($nightAmount - $done, 2) : round($amount * $ratio, 2);
+                $done = round($done + $lines[$id][1], 2);
+            }
+            Log::warning('Gece kapanışı: gece fiyatı pansiyon payından düşük, pansiyon oranlandı', ['reservation' => $reservation->id, 'night' => $night->id,
+                'amount' => $nightAmount, 'package' => $packagePart, 'ratio' => round($ratio, 6)]);
+            Audit::record('reservation', $reservation->id, 'room_charge_clamped', ['room_amount' => $roomAmount, 'package_amount' => $packagePart],
+                ['stay_date' => $bd, 'night_amount' => $nightAmount, 'package_amount' => $packagePart, 'ratio' => round($ratio, 6), 'room_amount' => 0.0,
+                    'package_lines' => array_map(fn ($l) => $l[1], $lines)],
+                'Gece fiyatı pansiyon payından düşük; oda 0, pansiyon gece fiyatına oranlandı', $property->id);
+            $roomAmount = 0.0;
+        }
+        // Döviz fiyatlı gece (Suite8): tutarlar gecenin dövizinde; günün fiyat kodu kuruyla otel para birimine çevrilir, döviz tutarı ve kur kayda yazılır
+        $fx = $this->nightRate($property, $night, $bd);
+        $convert = fn (float $amount) => $fx ? [round($amount * $fx[1], 2), ['foreign_currency' => $fx[0], 'foreign_amount' => $amount,
+            'foreign_unit_price' => $amount, 'exchange_rate' => $fx[1]]] : [$amount, []];
+        foreach ($lines as $id => [$element, $amount]) {
+            if ($amount <= 0) {
+                continue;
+            }
+            [$baseAmount, $fxAttributes] = $convert($amount);
+            $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $baseAmount, 1, null,
+                array_merge($common, $fxAttributes, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$id]));
+        }
+        [$baseAmount, $fxAttributes] = $convert($roomAmount);
+        $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
+            array_merge($common, $fxAttributes, ['idempotency_key' => $key.':room']));
+        $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id] + ($fx ? ['exchange_rate' => $fx[1]] : []));
+
+        return $posting;
+    }
+
+    /**
+     * Döviz fiyatlı gecenin kuru: gecenin dövizi otel para biriminden farklıysa günün (yoksa öncesindeki son) fiyat kodu kuru (Ratecode Rate),
+     * o da yoksa folyo kuru. Kur hiç girilmemişse kayıt yazılmaz (Suite8: kur girilmeden döviz fiyatlı oda ücreti yazılmaz).
+     *
+     * @return array{0: string, 1: float}|null
+     */
+    private function nightRate(Property $property, ReservationNight $night, string $bd): ?array
+    {
+        $currency = (string) $night->currency_code;
+        if ($currency === '' || $currency === $property->base_currency) {
+            return null;
+        }
+        $rate = app(ExchangeRateService::class)->current((int) $property->id, $currency, $bd);
+        $value = (float) ($rate?->ratecode_rate ?: $rate?->posting_rate ?: 0);
+        if ($value <= 0) {
+            throw new PostingException(__('pms.fx_diff.err_no_rate', ['currency' => $currency]));
+        }
+
+        return [$currency, $value];
     }
 
     /**
@@ -400,14 +475,8 @@ class NightAuditService
             $insert('room_type', $row->code, collect([$row]), (int) $row->room_type_id);
         }
 
-        $guest = (float) DB::table('pms_postings')->where('property_id', $property->id)->where('business_date', $bd)->where('ledger', 'guest')->sum('amount');
-        $opening = (float) (DB::table('pms_ledger_balances')->where('property_id', $property->id)->where('ledger', 'guest')->where('business_date', '<', $bd)->orderByDesc('business_date')->value('closing') ?? 0);
-        DB::table('pms_ledger_balances')->updateOrInsert(['property_id' => $property->id, 'business_date' => $bd, 'ledger' => 'guest'], [
-            'opening' => $opening,
-            'debits' => (float) DB::table('pms_postings')->where('property_id', $property->id)->where('business_date', $bd)->where('ledger', 'guest')->where('amount', '>', 0)->sum('amount'),
-            'credits' => -(float) DB::table('pms_postings')->where('property_id', $property->id)->where('business_date', $bd)->where('ledger', 'guest')->where('amount', '<', 0)->sum('amount'),
-            'closing' => round($opening + $guest, 2), 'updated_at' => now(),
-        ]);
+        // Defter bakiyeleri (Suite8 Trial Balance): misafir, depozito ve cari (A/R) — Geliştirici 1
+        app(LedgerBalanceService::class)->record((int) $property->id, $bd);
 
         return ['room_types' => $rows->count()];
     }

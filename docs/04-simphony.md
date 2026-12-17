@@ -136,9 +136,25 @@ Simphony ──(3) Kayıt: RVC 3, çek 1045, 1.250 TL
 1. Mesaj daha önce işlendi mi? (`idempotency_key = rvc + çek no + tutar + zaman`) → işlendiyse ilk cevabı tekrar gönder.
 2. Oda var mı, içeride (in_house) rezervasyon var mı?
 3. Rezervasyonda `room_charges_allowed = true` mu?
-4. Kredi limiti aşılıyor mu? (`credit_limit`, yönlendirme kuralı limiti)
+4. Kredi limiti aşılıyor mu? (aşağıda "Kredi limiti")
 5. İş günü açık mı?
 6. Paylaşan rezervasyon varsa: hangi misafire yazılacağı Simphony'den gelen seçime göre.
+
+### Kredi limiti (SORU-20 / HATA-90)
+- Oda hesabına gelen çek, kasadaki limitle aynı kuralla denetlenir (`CreditLimitService`, docs/20 §6): folyonun limiti → rezervasyonun
+  limiti → Genel Ayarlar → Billing → varsayılan kredi limiti. Rezervasyonda / hesapta "Kredi limiti yok" işareti (SORU-21) varsa ya da
+  hiçbir limit yoksa çek kabul edilir; rezervasyonda boş limit = varsayılan limit.
+- Her satır yönlendirme (routing) hedefine göre denetlenir: ör. çamaşırhane başka bir hesaba yönlendirilmişse o hesabın limiti geçerlidir.
+  Hedef pencere (ör. pencere 2) henüz açılmamışsa denetim onu açmaz; çek reddedilirse ya da tekrar oynatmada (dryRun) boş pencere
+  oluşmaz, pencereyi yalnız kabul edilen çekin kaydı açar.
+  Aynı limit kapsamına düşen satırlar toplanır; yalnız borç artıran toplam denetlenir (iade / indirim çeki reddedilmez).
+- Limit aşılırsa çek **reddedilir**: Simphony'ye `N D "Kredi limiti asildi"` döner (IFC alanı ASCII, Türkçe harfsiz). Ret kaydı
+  `pms_pos_postings` (`status = rejected`, `reject_reason = credit_limit`); aynı çekin tekrarı aynı metni alır.
+- Denetim kaydı: rezervasyona `pos_rejected_credit_limit` (RVC, outlet, çek no, tutar, hedef folyo, limit, kaynak, bakiye, sonrası, aşım).
+- Ayar: **Genel Ayarlar → Billing → "Simphony: kredi limiti aşılırsa çeki reddet"** (`billing.pos_reject_over_limit`, varsayılan açık).
+  Kapatılırsa limit POS çeklerinde denetlenmez; aşan hesaplar Kasa → Kredi Limiti Aşımları listesinde görünür.
+- IFC8 log karşılaştırması (`dryRun`) aynı kuralı uygular.
+- Yönlendirme kuralının kendi limit sütunu (`pms_routing_rules.credit_limit`) henüz kullanılmıyor.
 
 ### Eşleme
 - Simphony çekteki tutarı **alt toplamlara** (yiyecek, içecek, servis ücreti, vergi, bahşiş, indirim) bölerek gönderir.
@@ -215,7 +231,7 @@ Simphony 18 ──► R&A (Reporting & Analytics) ──(BI API, REST)──► 
   | 6 | ROOM SERVICE | RSVC | 340–348 |
   | 7 | BANQUET | BANQ | 370–378 |
   | 8 | SPA CENTER | SPA | 513–515, 526–528, 547–549 |
-  | 9 | LAUNDRY | LAUN | 510–512 |
+  | 9 | LAUNDRY | LAUN | 510–512 (çamaşırhane: aşağıya bakın) |
   | 10 | CASINO | CASI | 670–692 |
   | 11 | KUAFOR | KUAF | 640–642 |
   | 12 | CATCH SEAFOOD | CTCH | 650–661 |
@@ -228,6 +244,14 @@ Simphony 18 ──► R&A (Reporting & Analytics) ──(BI API, REST)──► 
 
   > Doğrulanacak: PMS mesajındaki "Revenue Center Number" Oracle belgesine göre RVC numarasıdır ("#"). IFC8 ayarındaki RVC → departman
   > kodu eşlemesiyle teyit edilecek; farklıysa outlet ekranından düzeltilir.
+- **Çamaşırhane (HATA-90):** ayrı gelir merkezi; girişler Simphony'den gelir (B3 çamaşırhane ekranı iptal).
+  - RVC 9 → outlet `LAUN`. Satış kalemi 7 "LAUNDRY" (her outlet'te) → `510 Laundry`; diğer kalemler outlet'in varsayılan kodu 510'a.
+    İndirim → `511 DISC Laundry` (Adjustment Dept), iade düzeltmesi `512 REBATE Laundry`. KDV %16 (Fidelio P4556), kodun vergisinden.
+  - Varsayılan ürünler (Suite8 Articles, `pms_articles`, ürün grubu `LAU`): `5101 Laundry`, `5102 Dry cleaning`, `5103 Pressing (Ütü)`.
+    Hepsi 510 kodunda, fiyat 0 (tutar girilir). Kodlar departman kodundan türetildi (510 + sıra); Fidelio'da kuru temizleme / ütü için
+    ayrı departman kodu yok (510–519 dolu). Ayrı kod istenirse boş aralık 503–509 ya da 535–542'dir.
+  - Raporlar: Departman toplamları raporunda 510–512 ayrı satır; kayıtlar `outlet_id = LAUN` taşır. Kredi limiti kuralı çamaşırhane
+    çeklerine de uygulanır. Billing Instruction `LA Laundry` (510, 511, 512) ile çamaşırhane başka hesaba yönlendirilebilir.
 - İlk kurulumda Simphony'deki RVC listesi içe aktarılır, sonra PMS'te işlem kodlarına eşlenir.
 - RS ONE'daki SPA ve restoran departmanları da outlet olarak tanımlanır (`source_system = rsone`), böylece tüm harcamalar aynı raporda görünür.
 

@@ -879,6 +879,7 @@ pms_invoices:
   credit_note_for_id FK self null, replaces_invoice_id FK self null,
   cancelled_at null, cancelled_by null, cancel_reason_code_id null,
   tax_exemptions TEXT null (JSON [{code, name, invoice_note}]), tax_exemption_number null — HATA-81: kesildiği andaki muafiyet notu
+  print_currency_code CHAR(3) null, print_exchange_rate DECIMAL(18,8) null — Suite8 folio currency: basım dövizi ve kesildiği günün kuru (docs/20 §13)
   print_count SMALLINT, pdf_path null, e_document_uuid null (ileride e-fatura için)
 pms_invoice_lines:
   id, invoice_id FK, posting_id FK null, transaction_code_id FK, description,
@@ -964,7 +965,7 @@ pms_daily_statistics:   id, property_id, business_date,
                         occupancy_pct, adr, revpar                    UQ(property_id, business_date, dimension, dimension_key)
 pms_daily_revenue:      id, property_id, business_date, transaction_code_id FK, outlet_id FK null,
                         postings_count, net_amount, tax_amount, gross_amount     — Logo'ya kaynak
-pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar/package),
+pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar/package; gece kapanışı guest, deposit, ar yazar — LedgerBalanceService),
                         opening, debits, credits, closing                — Günlük defter dengesi
 ```
 
@@ -1113,7 +1114,7 @@ pms_article_groups:        id, property_id, code, name                          
 pms_articles:              id, property_id, article_group_id FK, transaction_code_id FK, code, name,
                            price DECIMAL(14,2), barcode null, is_active                       ‹F: Articles› — Minibar ürünleri gibi
 pms_billing_instruction_codes: id, property_id, code, name, text                              ‹F: Billing Instruction Codes›
-pms_window_types:          id, property_id, code, name (Misafir, Şirket, Acente, Ekstralar)   ‹F: Billing Window Types›
+pms_window_types:          id, property_id, code, name, window (varsayılan pencere no), payee (guest/company/travel_agent)   ‹F: Billing Window Types› (SORU-19/6, docs/20 §8)
 pms_folio_groups:          id, property_id, code, name (Casino, Personel, Ev hesabı)          ‹F: Financial Account Groups›
 pms_tax_exemptions:        id, property_id, code, name, invoice_note null, is_active          ‹F: Tax Exemption› (SORU-13)
 pms_tax_exemption_codes:   id, tax_exemption_id FK, transaction_code_id FK (muaf gelir kodları; tekil çift)

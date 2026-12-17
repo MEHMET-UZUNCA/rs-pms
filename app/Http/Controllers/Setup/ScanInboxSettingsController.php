@@ -19,15 +19,18 @@ class ScanInboxSettingsController extends Controller
         $p = app(Property::class)->id;
 
         return view('setup.scan-inbox', ['settings' => ScanInboxSettings::get($p), 'health' => ScanInboxSettings::health($p),
-            'tools' => collect(['tesseract', 'pdftoppm', 'convert'])->mapWithKeys(fn ($t) => [$t => $reader->available($t)])->all()]);
+            'tools' => $tools = collect(['tesseract', 'pdftoppm', 'convert'])->mapWithKeys(fn ($t) => [$t => $reader->available($t)])->all(),
+            // HATA-98: MRZ eğitim verisi (mrz ya da ocrb) gerekli; yalnız "eng" ile ad satırı ve '<' dolgusu güvenilir okunmaz
+            'ocrLang' => $tools['tesseract'] ? $reader->language() : null]);
     }
 
     public function update(Request $request, ScanInboxService $service): RedirectResponse
     {
         $p = app(Property::class)->id;
         $data = $request->validate(['inbox_path' => ['nullable', 'string', 'max:500', function ($attribute, $value, $fail) use ($service) {
-            if (in_array($service->checkPath((string) $value), ['unc', 'not_absolute'], true)) {
-                $fail(__('pms.scan.errors.unc'));
+            // göreli yol "/ ile başlamalı", ağ yolu UNC iletisini alır (test düğmesindeki gibi)
+            if (in_array($error = $service->checkPath((string) $value), ['unc', 'not_absolute'], true)) {
+                $fail(__('pms.scan.errors.'.$error));
             }
         }]], [], ['inbox_path' => __('pms.scan.inbox_path')]);
         $path = trim((string) ($data['inbox_path'] ?? '')) ?: null;

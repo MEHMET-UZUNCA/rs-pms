@@ -228,4 +228,39 @@ class BlockScreenTest extends DomainTestCase
             ->assertSessionHas('status', '1 guests checked out.');
         $this->assertSame('checked_out', $members[1]->fresh()->status);
     }
+
+    public function test_mass_check_in_asks_for_dirty_rooms_and_skips_them_without_permission(): void
+    {
+        // HATA-94: kirli odalı üye listelenir, onayla girilir; yetkisiz kullanıcıda atlanır ve raporlanır
+        $ymf = $this->id('pms_room_types', 'YMF');
+        $block = $this->createBlock();
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/reservations", ['room_type_id' => $ymf, 'count' => 3, 'adults' => 2,
+            'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'arrival_date' => $this->bd->format('d.m.Y'), 'departure_date' => $this->bd->copy()->addDay()->format('d.m.Y')]);
+        $members = Reservation::where('block_id', $block->id)->orderBy('id')->get();
+        $ids = $members->pluck('id')->all();
+        DB::table('pms_rooms')->whereIn('id', DB::table('pms_rooms')->where('room_type_id', $ymf)->whereNull('current_reservation_id')->limit(3)->pluck('id'))->update(['hk_status' => 'inspected']);
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'assign', 'ids' => $ids]);
+        $members = $members->map->fresh();
+        DB::table('pms_rooms')->whereIn('id', [$members[0]->room_id, $members[2]->room_id])->update(['hk_status' => 'dirty']);
+        $room0 = DB::table('pms_rooms')->where('id', $members[0]->room_id)->value('number');
+
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'check_in', 'ids' => $ids])
+            ->assertSessionHas('status', '1 reservations checked in.')
+            ->assertSessionHas('alerts', fn ($a) => count($a) === 2 && str_contains($a[0], (string) $room0) && str_contains($a[0], 'dirty'))
+            ->assertSessionHas('alerts_fields', ['action' => 'check_in', 'ids' => [$members[0]->id, $members[2]->id]]);
+        $this->assertSame(['confirmed', 'in_house', 'confirmed'], $members->map(fn ($m) => $m->fresh()->status)->all());
+
+        // Onay: yetkili kullanıcı kirli odalı üyeyi girer
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'check_in', 'ids' => [$members[0]->id], 'alerts_seen' => 1])
+            ->assertSessionHas('status', '1 reservations checked in.')->assertSessionMissing('error');
+        $this->assertSame('in_house', $members[0]->fresh()->status);
+        $this->assertSame(1, DB::table('pms_audit_logs')->where('action', 'dirty_room_check_in')->where('auditable_id', $members[0]->id)->count());
+
+        // Yetkisiz: onaylasa da kirli odalı üye atlanır, hatada listelenir
+        DB::table('pms_role_permissions')->where('role_id', DB::table('pms_roles')->where('code', 'admin')->value('id'))
+            ->where('permission_id', DB::table('pms_permissions')->where('code', 'reservations.dirty_check_in')->value('id'))->delete();
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'check_in', 'ids' => [$members[2]->id], 'alerts_seen' => 1])
+            ->assertSessionHas('status', '0 reservations checked in.')->assertSessionHas('error', fn ($e) => str_contains($e, 'dirty rooms') && str_contains($e, $members[2]->confirmation_number));
+        $this->assertSame('confirmed', $members[2]->fresh()->status);
+    }
 }

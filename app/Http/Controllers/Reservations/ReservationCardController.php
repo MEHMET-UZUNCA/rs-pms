@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Reservations;
 
+use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
@@ -85,6 +86,7 @@ class ReservationCardController extends Controller
                     'manual_reason_code_id' => $data['manual_reason_code_id'] ?? null,
                 ]), $request->user()->id);
                 $this->auditManual($reservation, [], $data);
+                $this->auditCreditLimit($reservation, null, $data);
                 if (! empty($data['room_id'])) {
                     $reservation = $service->assignRoom($reservation, Room::findOrFail($data['room_id']), $request->user()->id);
                 }
@@ -117,12 +119,14 @@ class ReservationCardController extends Controller
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $oldNights = $this->expectedAmounts($reservation);
+                $oldLimit = [$reservation->credit_limit, (bool) $reservation->credit_limit_unlimited];
                 $service->update($reservation, array_merge($this->fields($data), [
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,
                     'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
                 ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
                 $this->auditManual($reservation, $oldNights, $data);
+                $this->auditCreditLimit($reservation, $oldLimit, $data);
                 $this->saveExtras($reservation->fresh(), $data);
                 $after = $reservation->fresh();
                 $this->guardrail($after, $data, $request);
@@ -147,6 +151,17 @@ class ReservationCardController extends Controller
     {
         return $reservation->nightRows()->where('status', 'expected')->orderBy('stay_date')->get()
             ->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
+    }
+
+    /** HATA-91: kredi limiti değişikliği denetim kaydına. */
+    private function auditCreditLimit(Reservation $reservation, ?array $old, array $data): void
+    {
+        $old = ['credit_limit' => ($old[0] ?? null) !== null ? round((float) $old[0], 2) : null, 'unlimited' => (bool) ($old[1] ?? false)];
+        $fresh = $reservation->fresh();
+        $new = ['credit_limit' => $fresh->credit_limit !== null ? round((float) $fresh->credit_limit, 2) : null, 'unlimited' => (bool) $fresh->credit_limit_unlimited];
+        if ((array_key_exists('credit_limit', $data) || array_key_exists('credit_limit_unlimited', $data)) && $old !== $new) {
+            Audit::record('reservation', $reservation->id, 'credit_limit_changed', $old, $new, null, $reservation->property_id);
+        }
     }
 
     /** HATA-95: kart elle fiyatı denetim kaydına (eski gece tutarları → yeni tutar ve neden). */
@@ -236,6 +251,7 @@ class ReservationCardController extends Controller
                 }
             }],
             'rate_code_id' => ['required', 'integer', $active('pms_rate_codes', 'rate_code_id')],
+            'promotion_id' => ['nullable', 'integer', $active('pms_promotions', 'promotion_id')],   // SORU-19 / 3b
             'manual_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'manual_reason_code_id' => ['nullable', 'integer', Rule::requiredIf(fn () => $request->filled('manual_amount') && Gate::allows('permission', 'reservations.rate_override')),
                 Rule::exists('pms_reason_codes', 'id')->where('property_id', $property->id)->where('category', 'rate_override')],
@@ -245,7 +261,7 @@ class ReservationCardController extends Controller
             'company_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
             'agent_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
             'guarantee_type' => ['required', Rule::in(self::GUARANTEES)],
-            'credit_limit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'credit_limit' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'credit_limit_unlimited' => ['boolean'],
             'pos_discount_code' => ['nullable', 'string', Rule::exists('pms_pos_discounts', 'code')->where('property_id', $property->id)],
             'pbx_cos' => ['nullable', 'string', Rule::exists('pms_pbx_rights', 'code')->where('property_id', $property->id)->where('kind', 'cos')],
             'room_charges_allowed' => ['boolean'], 'is_walk_in' => ['boolean'],
@@ -267,6 +283,14 @@ class ReservationCardController extends Controller
         ]) + ['manual_amount' => null, 'manual_reason_code_id' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
             'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
 
+        // HATA-91: kredi limiti yalnız yetkiyle (yetkisizden gelen değer yok sayılır). SORU-21: boş = varsayılan limit; "Kredi limiti yok"
+        // işareti ya da 0 = bu rezervasyon limitsiz (varsayılandan muaf)
+        if (! Gate::allows('permission', 'cashiering.credit_limit_edit')) {
+            unset($data['credit_limit'], $data['credit_limit_unlimited']);
+        } elseif (array_key_exists('credit_limit', $data) || array_key_exists('credit_limit_unlimited', $data)) {
+            [$data['credit_limit'], $data['credit_limit_unlimited']] = CreditLimitService::normalizeInput($data['credit_limit'] ?? null, (bool) ($data['credit_limit_unlimited'] ?? false));
+        }
+
         // HATA-95: elle fiyat yalnız fiyat değiştirme yetkisiyle. Yetkisiz kullanıcıdan gelen değer gecelerin tutarını değiştirmiyorsa
         // sessizce yok sayılır, değiştiriyorsa reddedilir.
         if ($data['manual_amount'] !== null && ! Gate::allows('permission', 'reservations.rate_override')) {
@@ -284,8 +308,8 @@ class ReservationCardController extends Controller
     private function fields(array $data): array
     {
         return array_intersect_key($data, array_flip(['room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
-            'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'eta', 'etd',
-            'guest_comments', 'internal_notes', 'tax_exemption_id']));
+            'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type', 'credit_limit', 'credit_limit_unlimited', 'pos_discount_code', 'pbx_cos', 'room_charges_allowed', 'is_walk_in', 'eta', 'etd',
+            'guest_comments', 'internal_notes', 'tax_exemption_id', 'promotion_id']));
     }
 
     /** SORU-13: kartta muafiyet alanı (genel ayar açık ve reservations.tax_exemption yetkisi). */
@@ -418,7 +442,8 @@ class ReservationCardController extends Controller
 
         return view('reservations.card', [
             'r' => $reservation,
-            'roomTypes' => $list('pms_room_types', 'sort', 'room_type_id'), 'rateCodes' => $list('pms_rate_codes', 'code', 'rate_code_id'), 'types' => $list('pms_reservation_types', 'code', 'reservation_type_id'),
+            'roomTypes' => $list('pms_room_types', 'sort', 'room_type_id'), 'rateCodes' => $list('pms_rate_codes', 'code', 'rate_code_id'),
+            'promotions' => $list('pms_promotions', 'code', 'promotion_id'), 'types' => $list('pms_reservation_types', 'code', 'reservation_type_id'),
             'segments' => $list('pms_market_segments'), 'sources' => $list('pms_source_codes'),
             'pbxRights' => DB::table('pms_pbx_rights')->where('property_id', $p)->where('kind', 'cos')->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
             'pbxDefault' => ($pbx = DB::table('pms_pbx_interfaces')->where('property_id', $p)->where('is_active', true)->first(['checkin_right'])) ? (string) $pbx->checkin_right : null,
@@ -459,6 +484,8 @@ class ReservationCardController extends Controller
                 ->get(['r.id', 'r.target_type', 'r.target_window', 'r.date_from', 'r.date_to', 'b.code as instruction', 'b.name as instruction_name', 'b.department_codes',
                     'tc.code as dept_code', 'tr.confirmation_number as target_reservation', 'tf.folio_number as target_folio', 'tf.name as target_folio_name']) : collect(),
             'instructions' => DB::table('pms_billing_instruction_codes')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name', 'department_codes']),
+            'windowTypes' => DB::table('pms_window_types')->where('property_id', $p)->whereNotNull('window')->orderBy('id')->get(['window', 'name'])
+                ->unique('window')->pluck('name', 'window'),   // SORU-19 / 6
             'sharePartners' => $reservation->exists && $reservation->share_group_id ? DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
                 ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
                 ->get(['r.id', 'r.confirmation_number', 'r.status', 'g.display_name']) : collect(),

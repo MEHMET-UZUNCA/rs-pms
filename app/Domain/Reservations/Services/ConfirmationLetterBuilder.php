@@ -68,7 +68,8 @@ class ConfirmationLetterBuilder
     /** Gecelik fiyat: bütün geceler aynıysa tek tutar, değilse en düşük – en yüksek. */
     private function rate(Reservation $r): string
     {
-        $amounts = $r->nightRows->pluck('amount')->map(fn ($a) => (float) $a)->unique()->sort()->values();
+        $active = $r->nightRows->where('status', '<>', 'cancelled');   // HATA-102; iptal rezervasyonda bütün geceler
+        $amounts = ($active->isEmpty() ? $r->nightRows : $active)->pluck('amount')->map(fn ($a) => (float) $a)->unique()->sort()->values();
         if ($amounts->isEmpty()) {
             return '';
         }

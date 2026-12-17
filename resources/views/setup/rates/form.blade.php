@@ -85,6 +85,22 @@
         </div>
 
         <div class="flex flex-col gap-3">
+            <fieldset class="rounded border border-line p-2" data-derived-rate><legend class="px-1 text-[12px] text-muted">{{ __('pms.rates.derived') }}</legend>
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="col-span-2"><label class="field-label" for="parent_rate_code_id">{{ __('pms.rates.parent') }}</label>
+                        <select id="parent_rate_code_id" name="parent_rate_code_id" class="input"><option value=""></option>
+                            @foreach ($parents as $pr)<option value="{{ $pr->id }}" @selected($sel('parent_rate_code_id', $pr->id))>{{ $pr->code }} - {{ $pr->name }} ({{ $pr->currency_code }})</option>@endforeach</select></div>
+                    <div><label class="field-label" for="derive_type">{{ __('pms.rates.derive_type') }}</label>
+                        <select id="derive_type" name="derive_type" class="input"><option value=""></option>
+                            @foreach (['percent', 'amount'] as $t)<option value="{{ $t }}" @selected($v('derive_type') === $t)>{{ __('pms.rates.derive_'.$t) }}</option>@endforeach</select></div>
+                    <div><label class="field-label" for="derive_value">{{ __('pms.rates.derive_value') }}</label>
+                        <input id="derive_value" name="derive_value" value="{{ $v('derive_value') }}" class="input text-right" inputmode="decimal"></div>
+                    <div class="col-span-2"><label class="field-label" for="rounding">{{ __('pms.rates.rounding') }}</label>
+                        <select id="rounding" name="rounding" class="input"><option value="">{{ __('pms.rates.rounding_none') }}</option>
+                            @foreach (['1', '5', '10'] as $r)<option value="{{ $r }}" @selected((string) $v('rounding') === $r)>{{ $r }}</option>@endforeach</select></div>
+                </div>
+                <p class="text-[12px] text-muted mt-1">{{ __('pms.rates.derived_hint') }}</p>
+            </fieldset>
             <fieldset class="rounded border border-line p-2"><legend class="px-1 text-[12px] text-muted">{{ __('pms.rates.exchange') }}</legend>
                 <label class="flex items-center gap-2"><input type="hidden" name="refresh_exchange_at_checkin" value="0"><input type="checkbox" name="refresh_exchange_at_checkin" value="1" @checked($v('refresh_exchange_at_checkin'))> {{ __('pms.rates.refresh_at_checkin') }}</label>
             </fieldset>

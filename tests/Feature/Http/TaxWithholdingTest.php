@@ -163,4 +163,17 @@ class TaxWithholdingTest extends DomainTestCase
             'invoices' => [$this->arInvoice]])->assertSessionHasErrors('transaction_code_id');
         $this->assertSame(0, DB::table('pms_ar_payments')->where('ar_account_id', $this->account->id)->count());
     }
+
+    /** 905 güvence depozitosundan mahsup (payment_kind boş olsa da kodla) cari tahsilat listesinde yok, sunucu reddeder. */
+    public function test_security_deposit_applied_code_is_not_an_ar_payment(): void
+    {
+        $cash = (array) DB::table('pms_transaction_codes')->find($this->cash());
+        DB::table('pms_transaction_codes')->where('property_id', $cash['property_id'])->where('code', '905')->delete();
+        $id = DB::table('pms_transaction_codes')->insertGetId(['code' => '905', 'name' => 'Security deposit', 'payment_kind' => null] + array_diff_key($cash, ['id' => 1, 'code' => 1, 'name' => 1, 'payment_kind' => 1]));
+        $html = $this->actingAs($this->user)->get("/accounts-receivable/{$this->account->id}")->assertOk()->getContent();
+        $this->assertStringNotContainsString('value="'.$id.'"', $html);
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/payments", ['transaction_code_id' => $id, 'amount' => '100',
+            'invoices' => [$this->arInvoice]])->assertSessionHasErrors('transaction_code_id');
+        $this->assertSame(0, DB::table('pms_ar_payments')->where('ar_account_id', $this->account->id)->count());
+    }
 }

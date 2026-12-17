@@ -101,10 +101,18 @@ class CashierService
 
         $folio = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
             ->where('p.cashier_shift_id', $shift->id)->whereIn('t.type', ['payment', 'deposit', 'paid_out'])
-            ->groupBy('p.transaction_code_id', 't.code', 't.name', 't.payment_kind', 'p.foreign_currency')
-            ->selectRaw('p.transaction_code_id, t.code, t.name, t.payment_kind, p.foreign_currency,
+            ->groupBy('p.transaction_code_id', 't.code', 't.name', 't.payment_kind', 'p.foreign_currency', 't.type')
+            ->selectRaw('p.transaction_code_id, t.code, t.name, t.payment_kind, p.foreign_currency, t.type,
                 SUM(-p.amount) AS base_amount, SUM(-COALESCE(p.foreign_amount, p.amount)) AS system_amount, COUNT(*) AS cnt')
-            ->get();
+            ->get()->map(function ($r) use ($shift, $base) {
+                // Paid-out (Suite8): misafire verilen nakit kasadan çıkar — o dövizin nakit satırından düşülür, ayrı sayılacak satır açılmaz
+                $cash = $r->type === 'paid_out' ? app(CashMovementService::class)->cashCode((int) $shift->property_id, $base) : null;
+                if ($cash) {
+                    [$r->transaction_code_id, $r->code, $r->name, $r->payment_kind] = [(int) $cash->id, $cash->code, $cash->name, $cash->payment_kind];
+                }
+
+                return $r;
+            });
         // Cari hesap (A/R) tahsilatları da kasaya girer; iptal eksi tutarla
         $ar = DB::table('pms_ar_payments as a')->join('pms_transaction_codes as t', 't.id', '=', 'a.transaction_code_id')->where('a.cashier_shift_id', $shift->id)
             ->groupBy('a.transaction_code_id', 't.code', 't.name', 't.payment_kind', 'a.currency_code')
@@ -129,7 +137,7 @@ class CashierService
     public function charges(object $shift): Collection
     {
         return DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
-            ->where('p.cashier_shift_id', $shift->id)->whereNotIn('t.type', ['payment', 'deposit', 'paid_out'])
+            ->where('p.cashier_shift_id', $shift->id)->whereNotIn('t.type', ['payment', 'deposit'])   // paid-out da listelenir (nakit satırından düşer)
             ->groupBy('t.code', 't.name')->orderByRaw('CAST(t.code AS UNSIGNED)')
             ->selectRaw('t.code, t.name, SUM(p.amount) AS amount, COUNT(*) AS cnt')->get();
     }

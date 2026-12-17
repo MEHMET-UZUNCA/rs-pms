@@ -225,7 +225,8 @@ yine de gece kapanışı dışında ve sakin saatte çalıştırın. Dizin eklem
 
 ## 15.8 Kontrol listesi (canlıya geçmeden)
 
-- [ ] `APP_DEBUG=false`, `APP_ENV=production`, HTTPS çalışıyor
+- [ ] `APP_DEBUG=false` (açıkken hata ekranları dosya yolu / sorgu gösterir; `scripts/guncelle.sh` `APP_ENV=production` ile
+      `APP_DEBUG=true` görürse büyük UYARI basar), `APP_ENV=production`, HTTPS çalışıyor
 - [ ] Cron çalışıyor (`php artisan schedule:list`)
 - [ ] Supervisor: Simphony dinleyicisi ve kuyruk `RUNNING`; Simphony'den oda sorgusu deneniyor
 - [ ] İlk yedek alındı, ikinci yere kopyalandı, deneme veritabanına geri yüklendi

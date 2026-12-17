@@ -10,8 +10,31 @@ const { chromium } = require('playwright');
     await p.waitForLoadState('load'); await p.waitForLoadState('networkidle');
     console.log(ok ? 'OK  ' : 'FAIL', name, '→', p.url().replace(process.env.PMS_URL || 'http://127.0.0.1:8000', ''));
   };
-  await p.goto((process.env.PMS_URL || 'http://127.0.0.1:8000') + '/login');
+  const BASE = (process.env.PMS_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+  const ensureArrival = async () => {
+    await p.goto(BASE + '/reservations?f=upcoming');
+    if (await p.locator('tbody tr[data-id]').count() > 0) { return; }
+    await p.goto(BASE + '/reservations/new');
+    await p.fill('[name=last_name]', 'KLAVYE TEST');
+    await p.fill('[name=arrival_date]', 't');
+    await p.fill('[name=departure_date]', '+1');
+    if (await p.locator('[name=manual_amount]').count()) { await p.fill('[name=manual_amount]', '1000'); }
+    await p.evaluate(() => {
+      for (const n of ['room_type_id', 'rate_code_id', 'reservation_type_id', 'market_segment_id', 'source_code_id', 'guarantee_type', 'manual_reason_code_id']) {
+        const s = document.querySelector(`select[name=${n}]`);
+        if (s && !s.value) { const o = [...s.options].find((x) => x.value); if (o) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); } }
+      }
+    });
+    await Promise.all([p.waitForNavigation(), p.evaluate(() => document.querySelector('form[data-tabs]').requestSubmit())]);
+    await p.goto(BASE + '/reservations?f=upcoming');
+    const n = await p.locator('tbody tr[data-id]').count();
+    console.log(n > 0 ? 'OK  ' : 'FAIL', 'test arrival created', '→', n);
+    await p.goto(BASE + '/');
+  };
+  await p.goto(BASE + '/login');
   await step('login (Tab/Enter)', async () => { await p.keyboard.type(process.env.PMS_USER); await p.keyboard.press('Tab'); await p.keyboard.type(process.env.PMS_PASS); await p.keyboard.press('Enter'); }, async () => p.url().endsWith('/'));
+  // "↓ + Enter" için bugün gelen en az bir rezervasyon gerekir: yoksa test kendisi açar (ad KLAVYE TEST, bugün → yarın, elle fiyat + neden)
+  await ensureArrival();
   await step('Ctrl+U navigator', () => p.keyboard.press('Control+u'), async () => p.url().includes('/reservations'));
   await step('Alt+2 arrivals', () => p.keyboard.press('Alt+2'), async () => p.url().includes('f=upcoming'));
   await step('↓ + Enter opens card', async () => { await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); }, async () => /reservations\/\d+$/.test(p.url()));

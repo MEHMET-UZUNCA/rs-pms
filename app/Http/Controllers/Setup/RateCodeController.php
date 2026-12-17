@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RuntimeException;
 use App\Support\RecordLock;
@@ -162,6 +163,8 @@ class RateCodeController extends Controller
         $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
         $this->dates($request, ['valid_from', 'valid_to'], $p);
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $p->id);
+        $dv = trim((string) $request->input('derive_value'));
+        $request->merge(['derive_value' => $dv === '' ? null : AmountInput::normalize($dv)]);   // -12,5 → -12.5
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20', Rule::unique('pms_rate_codes', 'code')->where('property_id', $p->id)->whereNull('deleted_at')->ignore($rate?->id)],
             'name' => ['required', 'string', 'max:100'],
@@ -181,10 +184,16 @@ class RateCodeController extends Controller
             'cancellation_policy_id' => ['nullable', 'integer', $own('pms_cancellation_policies')->whereNull('deleted_at')],   // SORU-19
             'deposit_policy_id' => ['nullable', 'integer', $own('pms_deposit_policies')->whereNull('deleted_at')],
             'weekend' => ['array'], 'weekend.*' => ['integer', 'between:0,6'],
+            // Suite8 Derived Rates: kendi fiyat detayı olmayan tarih / oda tipinde fiyat ana koddan yüzde ya da tutarla türetilir
+            'parent_rate_code_id' => ['nullable', 'integer', $own('pms_rate_codes')->whereNull('deleted_at')],
+            'derive_type' => ['nullable', 'required_with:parent_rate_code_id', Rule::in(['percent', 'amount'])],
+            'derive_value' => ['nullable', 'required_with:parent_rate_code_id', 'numeric', 'between:-99999999,99999999'],
+            'rounding' => ['nullable', Rule::in(['1', '5', '10'])],
         ], [], [
             'code' => __('pms.rates.code'), 'name' => __('pms.common.description'), 'valid_from' => __('pms.rates.startsell'), 'valid_to' => __('pms.rates.endsell'),
             'room_transaction_code_id' => __('pms.rates.department_code'), 'currency_code' => __('pms.rates.currency'),
         ]);
+        $this->checkParent($data, $rate);
         $data['weekend_days'] = array_sum(array_map(fn ($d) => 1 << (int) $d, array_unique($data['weekend'] ?? [])));
         unset($data['weekend']);
         foreach (['refresh_exchange_at_checkin', 'is_fixed_rate', 'is_flat_rate', 'print_rate', 'is_public', 'is_negotiated', 'is_active'] as $flag) {
@@ -239,6 +248,26 @@ class RateCodeController extends Controller
         return redirect()->route('setup.rates.edit', ['rate' => $rate, 'detail' => $saved->id])->with('status', __('pms.rates.detail_saved'));
     }
 
+    /** Ana kod kendisi ya da kendinden türeyen bir kod olamaz; para birimi aynı olmalı (fiyat çevrilmeden türetilir). */
+    private function checkParent(array &$data, ?RateCode $rate): void
+    {
+        if (empty($data['parent_rate_code_id'])) {
+            $data['parent_rate_code_id'] = $data['derive_type'] = $data['derive_value'] = null;
+
+            return;
+        }
+        $id = (int) $data['parent_rate_code_id'];
+        for ($n = 0; $id && $n < 10; $n++) {
+            if ($rate && $id === (int) $rate->id) {
+                throw ValidationException::withMessages(['parent_rate_code_id' => __('pms.rates.err_parent_cycle')]);
+            }
+            $id = (int) RateCode::query()->whereKey($id)->value('parent_rate_code_id');
+        }
+        if (RateCode::query()->whereKey($data['parent_rate_code_id'])->value('currency_code') !== $data['currency_code']) {
+            throw ValidationException::withMessages(['parent_rate_code_id' => __('pms.rates.err_parent_currency')]);
+        }
+    }
+
     private function form(RateCode $rate): View
     {
         $p = app(Property::class)->id;
@@ -251,6 +280,7 @@ class RateCodeController extends Controller
             'codes' => DB::table('pms_transaction_codes')->where('property_id', $p)->where('type', 'revenue')->where('is_active', true)
                 ->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
+            'parents' => RateCode::query()->where('property_id', $p)->when($rate->exists, fn ($q) => $q->whereKeyNot($rate->id))->orderBy('code')->get(['id', 'code', 'name', 'currency_code']),
             'cancellationPolicies' => DB::table('pms_cancellation_policies')->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'depositPolicies' => DB::table('pms_deposit_policies')->where('property_id', $p)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
         ]);

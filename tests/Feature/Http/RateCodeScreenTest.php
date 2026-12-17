@@ -127,4 +127,30 @@ class RateCodeScreenTest extends DomainTestCase
         DB::table('pms_user_properties')->insert(['user_id' => $clerk->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
         $this->actingAs($clerk)->get('/settings/rate-codes')->assertForbidden();
     }
+
+    /** Suite8 Derived Rates: kendi detayı olmayan kod fiyatı ana koddan yüzde / tutarla ve yuvarlamayla alır; döngü ve farklı para birimi reddedilir. */
+    public function test_derived_rate_is_set_on_screen_and_used_by_calculator(): void
+    {
+        $base = $this->rate('27IND');
+        $this->actingAs($this->user)->post("/settings/rate-codes/{$base->id}/details", [
+            'date_from' => '01.01.2027', 'date_to' => '31.12.2027', 'days' => range(0, 6), 'price_default' => '1.000,00', 'price_2' => '1.000,00',
+        ])->assertSessionHasNoErrors();
+        $fields = ['name' => 'DERIVED', 'room_transaction_code_id' => $this->id('pms_transaction_codes', '100'), 'currency_code' => $base->currency_code, 'is_active' => '1'];
+        $this->actingAs($this->user)->post('/settings/rate-codes', $fields + ['code' => 'DRV', 'parent_rate_code_id' => $base->id, 'derive_type' => 'percent',
+            'derive_value' => '-12,5', 'rounding' => '5'])->assertSessionHasNoErrors();
+        $drv = $this->rate('DRV');
+        $this->assertSame(['percent', -12.5, '5'], [$drv->derive_type, (float) $drv->derive_value, $drv->rounding]);
+        $this->actingAs($this->user)->get("/settings/rate-codes/{$drv->id}/edit")->assertOk()->assertSee('data-derived-rate', false);
+
+        $quote = app(RateCalculator::class)->quote($drv, $this->id('pms_room_types', 'YMF'), CarbonImmutable::parse('2027-03-10'), 2);
+        $this->assertSame([875.0, 'derived'], [$quote->amount, $quote->source]);
+
+        // döngü: ana kod kendinden türeyen koda bağlanamaz; para birimi farklı ana kod reddedilir
+        $this->actingAs($this->user)->put("/settings/rate-codes/{$base->id}", ['code' => $base->code, 'name' => $base->name,
+            'parent_rate_code_id' => $drv->id, 'derive_type' => 'amount', 'derive_value' => '5'] + $fields)->assertSessionHasErrors('parent_rate_code_id');
+        $other = $base->currency_code === 'EUR' ? 'USD' : 'EUR';
+        $this->actingAs($this->user)->post('/settings/rate-codes', ['code' => 'DRV2', 'currency_code' => $other, 'parent_rate_code_id' => $base->id,
+            'derive_type' => 'amount', 'derive_value' => '5'] + $fields)->assertSessionHasErrors('parent_rate_code_id');
+        $this->actingAs($this->user)->post('/settings/rate-codes', $fields + ['code' => 'DRV3', 'parent_rate_code_id' => $base->id])->assertSessionHasErrors(['derive_type', 'derive_value']);
+    }
 }

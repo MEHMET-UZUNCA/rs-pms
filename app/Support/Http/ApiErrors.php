@@ -3,6 +3,7 @@
 namespace App\Support\Http;
 
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -10,7 +11,9 @@ use Throwable;
 
 /**
  * Web API hata gövdesi tek biçimde: {"error": "<kod>", "message": "..."}; alan hatalarında ek olarak "errors" (alan → iletiler).
- * Laravel'in varsayılan 422 / 404 / 429 gövdeleri /api/* altında bu biçime çevrilir (docs/11 §11.4). Sunucu hataları (500) Laravel'e kalır.
+ * Laravel'in varsayılan 422 / 404 / 429 gövdeleri /api/* altında bu biçime çevrilir (docs/11 §11.4).
+ * Güvenlik (tester bulgusu): APP_DEBUG açık olsa bile /api/* altında iz (trace), dosya yolu ya da istisna sınıfı dönmez; beklenmeyen
+ * hata genel bir 500 iletisiyle döner, ayrıntı yalnız log'a gider (Laravel render'dan önce report eder).
  */
 final class ApiErrors
 {
@@ -31,7 +34,15 @@ final class ApiErrors
 
             return response()->json(['error' => self::CODES[$status], 'message' => $message], $status, $e->getHeaders());
         }
+        if ($e instanceof HttpResponseException) {   // hazır cevap (ör. denetleyicinin kendi JSON'u) olduğu gibi döner
+            return null;
+        }
+        if ($e instanceof HttpExceptionInterface) {
+            $status = $e->getStatusCode();
 
-        return null;
+            return response()->json(['error' => $status >= 500 ? 'server_error' : 'error', 'message' => JsonResponse::$statusTexts[$status] ?? 'Error'], $status, $e->getHeaders());
+        }
+
+        return response()->json(['error' => 'server_error', 'message' => 'Server error.'], 500);
     }
 }

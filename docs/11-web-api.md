@@ -130,10 +130,14 @@ Bütün hatalar tek biçimdedir: `{"error": "<kod>", "message": "..."}`; alan ha
 | 403 | Anahtarın bu uca kapsamı yok (§11.6) | `{"error": "forbidden", "message": "..."}` |
 | 404 | Bilinmeyen uç, oda ya da rezervasyon | `{"error": "not_found", "message": "..."}` |
 | 405 | Uç bu yöntemi kabul etmiyor | `{"error": "method_not_allowed", "message": "..."}` |
-| 409 | Satılamıyor / dolu / fiyat yok / reddedildi (§11.5) | `{"error": "not_sellable" \| "not_available" \| "no_rate" \| "rejected" \| "too_late", "message": "..."}` |
+| 409 | Satılamıyor / dolu / fiyat yok / reddedildi (§11.5) | `{"error": "not_sellable" \| "not_available" \| "no_rate" \| "rejected" \| "too_late" \| "already_cancelled", "message": "..."}` |
 | 422 | Parametre hatalı (alan hatası, tarih, kişi sayısı, 30 geceden uzun, geçmiş tarih) | `{"error": "validation", "message": "...", "errors": {"alan": ["..."]}}` (`errors` yalnız alan hatalarında) |
 | 429 | Hız sınırı aşıldı | `{"error": "too_many_requests", "message": "..."}` + `Retry-After` başlığı |
 | 503 | Web rezervasyonu ayarlanmamış (§11.5) | `{"error": "not_configured", "message": "..."}` |
+| 500 | Beklenmeyen sunucu hatası | `{"error": "server_error", "message": "Server error."}` |
+
+Güvenlik: `APP_DEBUG=true` olsa bile `/api/*` cevaplarında iz (trace), dosya yolu ya da istisna sınıfı bulunmaz; ayrıntı yalnız
+`storage/logs`'a yazılır. Canlıda yine de `APP_DEBUG=false` olmalıdır (docs/15 §15.8; `scripts/guncelle.sh` aksi halde uyarır).
 
 ## 11.5 Rezervasyon (v1.1)
 
@@ -178,6 +182,8 @@ Rezervasyonun güncel durumu (aynı biçim). Soyad eşleşmezse ya da rezervasyo
 
 Gövde: `{"last_name": "Weber"}`. Giriş gününden önce iptal edilir (iptal nedeni "Misafir iptal etti", iptal numarası verilir).
 Giriş günü ve sonrasında `409 {"error": "too_late"}` — otel iptal eder.
+Zaten iptal edilmiş rezervasyon yeniden iptal edilirse `409 {"error": "already_cancelled", "message": "...", "cancellation_number": "..."}`
+döner; ceza / ödeme yeniden yazılmaz (aynı anda gelen iki istekte de ikincisi bu cevabı alır).
 
 - İptal politikası cezası (docs/22) ön büro iptalindeki gibi hesaplanır ve **her zaman yazılır**: ön büro penceresindeki "cezayı yaz"
   kutusu yoktur.

@@ -6,6 +6,8 @@ use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Receivables\ArService;
+use App\Domain\Reservations\Services\ReservationOptionsService;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Mail\StatementMail;
 use App\Support\AmountInput;
@@ -15,6 +17,7 @@ use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -31,7 +34,13 @@ class ArController extends Controller
      * Cari tahsilatta kullanılamayan ödeme türleri: şehir hesabı (borcu cariye atar), stopaj (906, tahsilatla birlikte kendiliğinden),
      * hediye çeki (HATA-85: çek numarasıyla folyoda kullanılır; cari tahsilatta numarasız kabul ediliyordu).
      */
-    private const EXCLUDED_PAYMENT_KINDS = ['city_ledger', 'withholding', 'voucher'];
+    private const EXCLUDED_PAYMENT_KINDS = ['city_ledger', 'withholding', 'voucher', 'deposit_applied'];
+
+    /** Güvence depozitosundan mahsup kodu (ayar, varsayılan 905) cari tahsilatta kullanılmaz: listede yok, sunucu reddeder. */
+    private static function depositAppliedCode(int $propertyId): string
+    {
+        return (string) (ReservationOptions::get($propertyId)['deposit_applied_code'] ?: ReservationOptionsService::DEPOSIT_APPLIED_CODE);
+    }
 
     public function __construct(private readonly ArService $ar) {}
 
@@ -106,12 +115,20 @@ class ArController extends Controller
             'type' => DB::table('pms_ar_account_types')->where('id', $a->ar_account_type_id)->first(),
             'profile' => DB::table('pms_profiles')->where('id', $a->profile_id)->first(['id', 'display_name', 'type']),
             'paymentCodes' => DB::table('pms_transaction_codes')->where('property_id', $p->id)->where('type', 'payment')->where('is_active', true)
-                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
+                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))
+                ->where('code', '<>', self::depositAppliedCode($p->id))->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'reminders' => DB::table('pms_ar_reminders')->where('ar_account_id', $id)->orderByDesc('id')->limit(5)->get(),
             'withholdings' => DB::table('pms_tax_withholdings as w')->leftJoin('pms_users as u', 'u.id', '=', 'w.received_by')->where('w.ar_account_id', $id)
                 ->when(! $all, fn ($q) => $q->where(fn ($x) => $x->where('w.status', 'pending')->orWhere('w.updated_at', '>=', now()->subDays(max(0, $days)))))
                 ->orderByDesc('w.id')->get(['w.*', 'u.username as received_username']),
             'suggestedWithholding' => $this->ar->withholdingSuggestion($a),
+            // Suite8: dağıtımlar (geri alınabilir), silme neden kodları
+            'allocations' => DB::table('pms_ar_allocations as x')->join('pms_ar_payments as p', 'p.id', '=', 'x.ar_payment_id')->join('pms_ar_invoices as i', 'i.id', '=', 'x.ar_invoice_id')
+                ->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->where('p.ar_account_id', $id)->whereNull('x.reversed_at')
+                ->whereNull('p.reversal_of_id')->whereNotIn('p.id', $reversed->keys())->orderByDesc('x.id')->limit($all ? 500 : 50)
+                ->get(['x.id', 'x.amount', 'x.allocated_on', 'p.payment_date', 'p.reference as payment_reference', 'i.reference as invoice_reference', 'inv.invoice_number', 'i.document_date']),
+            'writeOffReasons' => Gate::allows('permission', 'cashiering.ar_write_off') ? DB::table('pms_reason_codes')->where('property_id', $p->id)->where('category', 'ar_write_off')
+                ->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']) : collect(),
         ]);
     }
 
@@ -121,7 +138,8 @@ class ArController extends Controller
         $a = $this->account($id);
         $data = $request->validate([
             'transaction_code_id' => ['required', 'integer', Rule::exists('pms_transaction_codes', 'id')->where('property_id', $p->id)->where('type', 'payment')
-                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))],   // HATA-85
+                ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))
+                ->whereNot('code', self::depositAppliedCode($p->id))],   // HATA-85; 905 güvence depozitosu mahsubu cari tahsilat değildir
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999'], 'payment_date' => ['nullable', 'string'], 'reference' => ['nullable', 'string', 'max:100'],
             'invoices' => ['nullable', 'array'], 'invoices.*' => ['integer'],
             'withholding_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'certificate_number' => ['nullable', 'string', 'max:60'],
@@ -191,6 +209,83 @@ class ArController extends Controller
         }
 
         return back()->with('status', __('pms.ar.reversed'));
+    }
+
+    /** Dağıtılmamış tahsilatı işaretli faturalara (yoksa en eski açık faturadan) dağıtır. */
+    public function allocate(Request $request, int $id, int $payment): RedirectResponse
+    {
+        $this->account($id);
+        $row = DB::table('pms_ar_payments')->where('ar_account_id', $id)->where('id', $payment)->whereNull('reversal_of_id')->first() ?? abort(404);
+        if (DB::table('pms_ar_payments')->where('reversal_of_id', $row->id)->exists() || (float) $row->unallocated_amount < 0.005) {
+            return back()->with('error', __('pms.ar.err_nothing_to_allocate'));
+        }
+        $ids = array_map('intval', (array) $request->input('invoices', []));
+        DB::transaction(fn () => $this->ar->allocate((int) $row->id, $ids, $request->user()->id));
+
+        return back()->with('status', __('pms.ar.allocated'));
+    }
+
+    /** Suite8 un-allocation: dağıtım geri alınır, fatura yeniden açılır. */
+    public function unallocate(Request $request, int $id, int $allocation): RedirectResponse
+    {
+        $this->account($id);
+        DB::table('pms_ar_allocations as a')->join('pms_ar_payments as p', 'p.id', '=', 'a.ar_payment_id')->where('p.ar_account_id', $id)->where('a.id', $allocation)->exists() || abort(404);
+        try {
+            $this->ar->unallocate($allocation, $request->user()->id);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.ar.unallocated_ok'));
+    }
+
+    /** Suite8 Write-off (yetki cashiering.ar_write_off): işaretli faturanın açık tutarı (ya da tek faturada girilen tutar) neden koduyla silinir. */
+    public function writeOff(Request $request, int $id): RedirectResponse
+    {
+        $this->account($id);
+        $request->merge(['write_off_amount' => ($v = trim((string) $request->input('write_off_amount'))) === '' ? null : AmountInput::normalize($v)]);
+        $data = $request->validate(['invoices' => ['required', 'array', 'min:1'], 'invoices.*' => ['integer'], 'write_off_amount' => ['nullable', 'numeric', 'gt:0'],
+            'reason_code_id' => ['required', 'integer'], 'note' => ['nullable', 'string', 'max:200']], [],
+            ['invoices' => __('pms.ar.invoices'), 'write_off_amount' => __('pms.billing.amount'), 'reason_code_id' => __('pms.ar.write_off_reason')]);
+        if (count($data['invoices']) > 1 && isset($data['write_off_amount'])) {
+            return back()->with('error', __('pms.ar.err_write_off_one'));
+        }
+        try {
+            DB::transaction(function () use ($data, $id, $request) {
+                foreach ($data['invoices'] as $invoiceId) {
+                    $inv = DB::table('pms_ar_invoices')->where('ar_account_id', $id)->where('id', $invoiceId)->first() ?? abort(404);
+                    $this->ar->writeOff($inv, isset($data['write_off_amount']) ? (float) $data['write_off_amount'] : null, (int) $data['reason_code_id'], $data['note'] ?? null, $request->user()->id);
+                }
+            });
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.ar.written_off'));
+    }
+
+    /** Hesaplar arası aktarım: işaretli faturaların açık tutarı hedef hesaba (hesap no ile). */
+    public function transfer(Request $request, int $id): RedirectResponse
+    {
+        $this->account($id);
+        $data = $request->validate(['invoices' => ['required', 'array', 'min:1'], 'invoices.*' => ['integer'], 'target_account' => ['required', 'string', 'max:30']], [],
+            ['invoices' => __('pms.ar.invoices'), 'target_account' => __('pms.ar.transfer_target')]);
+        $target = DB::table('pms_ar_accounts')->where('property_id', app(Property::class)->id)->where('account_number', trim($data['target_account']))->whereNull('deleted_at')->first();
+        if (! $target) {
+            return back()->with('error', __('pms.ar.err_transfer_target', ['number' => $data['target_account']]));
+        }
+        try {
+            DB::transaction(function () use ($data, $id, $target, $request) {
+                foreach ($data['invoices'] as $invoiceId) {
+                    $inv = DB::table('pms_ar_invoices')->where('ar_account_id', $id)->where('id', $invoiceId)->first() ?? abort(404);
+                    $this->ar->transferInvoice($inv, $target, $request->user()->id);
+                }
+            });
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.ar.transferred', ['number' => $target->account_number]));
     }
 
     /** Ekstre (yazdır): dönem başı bakiye, hareketler, dönem sonu bakiye; kaydedilir. */

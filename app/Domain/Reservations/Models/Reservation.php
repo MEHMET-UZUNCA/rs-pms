@@ -42,7 +42,7 @@ class Reservation extends Model
             'total_room_amount' => 'decimal:2',
             'total_package_amount' => 'decimal:2',
             'deposit_required' => 'decimal:2',
-            'credit_limit' => 'decimal:2',
+            'credit_limit' => 'decimal:2', 'credit_limit_unlimited' => 'boolean',
             'arrival_date' => DateOnly::class,
             'departure_date' => DateOnly::class,
             'original_departure_date' => DateOnly::class,
@@ -76,6 +76,15 @@ class Reservation extends Model
     public function nightRows(): HasMany
     {
         return $this->hasMany(ReservationNight::class, 'reservation_id');
+    }
+
+    /**
+     * HATA-102: konaklamaya ait (iptal edilmemiş) geceler. Kısaltma / erken çıkışta ön faturalı geceler silinmez, "cancelled" kalır
+     * (mali kayıtlar ona bağlı); doluluk, müsaitlik, fiyat ve rapor hesapları yalnız bunları saymalı (bkz. ReservationNight::scopeActive).
+     */
+    public function activeNights(): HasMany
+    {
+        return $this->nightRows()->where('status', '<>', 'cancelled');
     }
 
     public function roomType(): BelongsTo

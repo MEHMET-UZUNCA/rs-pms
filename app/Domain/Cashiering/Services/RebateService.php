@@ -109,9 +109,14 @@ class RebateService
     /** Ters kayıt kancası: çevrilen harcamanın indirimi de çevrilir; çevrilen ücretsiz-adet indirimi hakkı geri verir. */
     public function onPostingReversed(Posting $original, ?int $userId): void   // PostingService::reverse kilitli aslı verir
     {
-        if ($original->kind === 'discount' && $original->note === self::FREE_NOTE && $original->rebate_code_id) {
-            DB::table('pms_reservation_rebates')->where('reservation_id', $original->reservation_id ?? $original->origin_reservation_id)
-                ->where('rebate_code_id', $original->rebate_code_id)->where('used_count', '>', 0)->decrement('used_count');
+        // aktarılan indirim kopyasında not / kod yok: ücretsiz adet hakkı aktarım zincirinin aslından bulunur
+        $root = $original;
+        for ($n = 0; $original->kind === 'discount' && $root->transfer_from_id && $n < 50; $n++) {
+            $root = Posting::query()->find($root->transfer_from_id) ?? $root;
+        }
+        if ($original->kind === 'discount' && $root->note === self::FREE_NOTE && $root->rebate_code_id) {
+            DB::table('pms_reservation_rebates')->where('reservation_id', $root->reservation_id ?? $root->origin_reservation_id)
+                ->where('rebate_code_id', $root->rebate_code_id)->where('used_count', '>', 0)->decrement('used_count');
         }
         foreach (Posting::query()->where('discount_of_id', $original->id)->whereNull('reversed_by_id')->whereNull('reversal_of_id')->get() as $discount) {
             if (! $discount->invoice_id) {

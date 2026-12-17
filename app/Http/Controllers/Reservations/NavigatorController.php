@@ -6,11 +6,11 @@ use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Support\Like;
 use App\Domain\Core\Models\Property;
+use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ReservationService;
-use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\AmountInput;
@@ -145,8 +145,17 @@ class NavigatorController extends Controller
     public function checkIn(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
         $this->authorizeProperty($reservation->property_id);
+        $canDirty = Gate::allows('permission', 'reservations.dirty_check_in');
         try {
-            $service->checkIn($reservation, $request->user()->id);
+            $service->checkIn($reservation, $request->user()->id, $canDirty && $request->boolean('dirty_ok'));
+        } catch (DirtyRoomException $e) {
+            // HATA-94: kirli oda — yetkiliye "yine de giriş" onayı, yetkisize engel
+            if (! $canDirty) {
+                return back()->with('error', __('pms.res.dirty_no_permission', ['room' => $e->room]))->with('selected', $reservation->id);
+            }
+
+            return back()->with('alerts', [$e->getMessage()])->with('alerts_confirm', route('reservations.check-in', $reservation))
+                ->with('alerts_fields', ['dirty_ok' => '1'])->with('alerts_button', __('pms.res.dirty_check_in_anyway'))->with('selected', $reservation->id);
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage())->with('selected', $reservation->id);
         }
@@ -156,11 +165,6 @@ class NavigatorController extends Controller
         if ($messages = app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->messagesFor($reservation, 'check_in')) {
             $back->with('alerts', $messages);
         }
-        $room = $reservation->room()->first();
-        if ($room && in_array($room->hk_status, ['dirty', 'pickup'], true) && ReservationOptions::get($reservation->property_id)['dirty_room_check_in'] === 'warn') {
-            $back->with('error', __('pms.res.dirty_warning', ['room' => $room->number]));
-        }
-
         return $back;
     }
 

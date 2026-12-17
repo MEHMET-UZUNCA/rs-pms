@@ -111,6 +111,19 @@ Dövize bağlı kodlar (para birimi USP / EUP: TL tutarı her gün kurla değiş
 Başlık satırı olmadan yapıştırılmış (sekmeli) Oracle çıktısı da okunur (kolonlar sorgudaki sırayla).
 `--dry-run` tabloyu gösterir; `--replace` kodun o tarihlerdeki eski tutarlarını siler. Yeni kod başlıkları açılır (Ayarlar → Fiyat kodları'ndan tamamlanır).
 
+**Türetilmiş kodlar (Suite8 derived rate).** Suite8'in fiyat tabloları açık olmadığı için ana kod ilişkisi doğrudan okunamaz:
+
+- `--suggest-derived`: aynı para birimindeki kodların aynı oda tipi / gün tipi / kişi sayısı ve çakışan tarihlerdeki fiyatları
+  karşılaştırılır. Bir kod diğerinin sabit yüzdesi ya da sabit fazlası / eksiğiyse öneri listelenir (en az 3 karşılaştırma, kodun
+  satırlarının %80'i kapsanmalı; tolerans 1 TL ya da `--round` adımı). Üst kod gözlemi çok olandır; eşitse alfabetik önce gelen.
+- `--derive=ALT:ÜST:DEĞER[%][:YUVARLAMA]` elle verir (ör. `--derive=27NRF:27BAR:-10%`, `--derive=27HB:27BB:+500`,
+  `--derive=27NRF:27BAR:-10%:10`). Değerler Suite8'teki fiyat kodu ekranından kontrol edilmelidir.
+- `--derive-suggested` önerileri de uygular; aynı kod için elle verilen kural önce gelir.
+
+Türetilen koda üst kod, yüzde / tutar ve yuvarlama (1 / 5 / 10) yazılır, üst kodun oda tipleri bağlanır; kendi tutar satırları
+yazılmaz (`--replace` ile o aralıktaki eskileri silinir), fiyat `RateCalculator`'da üst koddan hesaplanır. Üst kod yoksa, para birimi
+farklıysa ya da döngü kurulacaksa kural atlanır, uyarı verilir.
+
 
 ## 6.6 Veritabanından aktarım (Ayarlar → Fidelio aktarımı)
 

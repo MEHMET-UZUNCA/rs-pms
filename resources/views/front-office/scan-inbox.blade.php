@@ -33,7 +33,13 @@
                     <td><a class="text-brand-600 hover:underline font-semibold" href="{{ route('scan-inbox.preview', $row->id) }}" target="_blank" rel="noopener noreferrer">{{ $row->original_name }}</a>
                         <div class="text-[11px] text-muted">{{ $kb($row->size) }}</div></td>
                     <td data-ocr-status="{{ $row->ocr_status }}" @class(['text-danger font-semibold' => in_array($row->ocr_status, ['failed', 'unavailable', 'no_mrz', 'invalid'], true)])>
-                        {{ __('pms.scan.ocr_statuses.'.$row->ocr_status) }}</td>
+                        {{ __('pms.scan.ocr_statuses.'.$row->ocr_status) }}
+                        @if ($row->ocr_excerpt)
+                            {{-- tanı: ham OCR'ın ilk satırları (rakam dizileri maskeli); sayfa kimlik belgesi yetkisi ister --}}
+                            <pre class="text-[11px] text-muted font-normal whitespace-pre-wrap mt-1 max-w-56" data-ocr-excerpt title="{{ __('pms.scan.ocr_excerpt') }}">{{ $row->ocr_excerpt }}</pre>
+                        @elseif ($row->ocr_error)
+                            <div class="text-[11px] text-muted font-normal mt-1" data-ocr-error>{{ $row->ocr_error }}</div>
+                        @endif</td>
                     <td class="text-[12px]">
                         @if ($mrz)
                             <div><b>{{ $mrz['last_name'] }}</b>, {{ $mrz['first_name'] }}</div>
@@ -45,7 +51,8 @@
                         @if ($status === 'pending')
                             @forelse ($sugg as $c)
                                 <div data-suggestion="{{ $c['profile_id'] }}"><span class="font-semibold tabular-nums">{{ $c['score'] }}</span> {{ $c['name'] }}
-                                    @if ($c['reservation_id']) · {{ $confirmations[$c['reservation_id']] ?? '' }}@endif</div>
+                                    @if ($c['reservation_id']) · {{ $confirmations[$c['reservation_id']] ?? '' }}@endif
+                                    @if ($c['unverified'] ?? false)<div class="text-danger font-semibold" data-suggestion-unverified>{{ __('pms.scan.unverified') }}</div>@endif</div>
                             @empty <span class="text-muted">{{ __('pms.scan.no_suggestion') }}</span>
                             @endforelse
                         @else
@@ -63,7 +70,11 @@
                                     <option value="">{{ __('pms.scan.manual_target') }}</option>
                                 </select>
                                 <input name="target" class="input !h-7" placeholder="{{ __('pms.scan.target_hint') }}" maxlength="30" @if ($sugg) disabled @endif data-scan-target-text>
-                                <label class="text-[12px] flex items-center gap-1"><input type="checkbox" name="fill_identity" value="1" @disabled(! ($mrz['valid'] ?? false))> {{ __('pms.scan.fill_identity') }}</label>
+                                @if ($mrz['valid'] ?? false)
+                                    <label class="text-[12px] flex items-center gap-1"><input type="checkbox" name="fill_identity" value="1"> {{ __('pms.scan.fill_identity') }}</label>
+                                @elseif ($mrz)
+                                    <div class="text-[12px] text-muted" data-no-fill-identity>{{ __('pms.scan.fill_identity_invalid') }}</div>
+                                @endif
                                 <div class="flex gap-1"><button class="btn btn-primary !h-7">{{ __('pms.scan.link') }}</button></div>
                             </form>
                             <div class="flex gap-1 mt-1">

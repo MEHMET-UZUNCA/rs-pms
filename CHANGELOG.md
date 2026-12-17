@@ -2,6 +2,136 @@
 
 ## Geliştirme
 
+- **HATA-102, HATA-101 — ön faturadan sonra kısaltma / uzatma (Geliştirici 1):** kısaltmada geri alınan (iptal) geceler artık satılmış
+  sayılmaz, odayı bloke etmez (müsaitlik, oda ataması, raporlar, ceza, onay mektubu, kart); geri alınırken oda boşaltılır, geçiş eski
+  veride odaları boşaltıp envanteri yeniden hesaplar. Gece satırı sorgularını denetleyen statik test. Mali kaydı bağlı gece yeniden
+  kurulurken silinmez, iptal edilir: kısalt → uzat ve çıkış geri alma sonrası kart 500 vermez (docs/20 §9). (M.U)
+- **Paid-out dövizde, paid-out makbuzu, kör kasa kapanışı (Geliştirici 1, docs/24 §3, §5):** paid-out kodunda döviz seçilir (günün
+  nakit kuruyla çevrilir, döviz tutarı ve kur saklanır, kasada o dövizin nakit satırından düşer); paid-out makbuzu basılır ("Print petty
+  cash receipt" açıkken kayıttan sonra bağlantı). Global ayarlar → Billing "Kör kasa kapanışı" (varsayılan kapalı): kasiyer sistem
+  tutarlarını görmez, nakit satırlarını girmek zorunda. (M.U)
+- **Döviz folyo / fatura basımı ve kur farkı — Suite8 folio currency / Exchange Difference (Geliştirici 1, docs/24 §1, §4):** döviz
+  fiyatlı gece, gece kapanışında günün fiyat kodu kuruyla çevrilir, döviz tutarı ve kur kayda yazılır (kur yoksa kapanış oda ücretinden
+  önce durur). Dövizle ödeme folyonun döviz bakiyesini kapatıp TL farkı bırakırsa kur farkı (kod 550, `exchange_difference`) otomatik
+  yazılır. Folyo ve fatura dövizde basılır; fatura kesildiği günün kurunu saklar ve basımda yazar (docs/20 §13). (M.U)
+- **A/R: hesaplar arası aktarım, silme (write-off), dağıtımı geri alma, dağıtım tarihi (Geliştirici 1, docs/24 §6):** işaretli
+  faturaların açık tutarı başka cari hesaba aktarılır (kaynakta transfer_out, hedefte aynı vadeyle transfer_in); ayrı yetkiyle
+  (`cashiering.ar_write_off`) neden kodlu silme; dağıtım geri alınıp yeniden dağıtılır. Dağıtım / geri alma iş günü tutulur, geçmiş
+  tarihli yaşlandırma tam (eski dağıtımlar göçle). Trial Balance'ta silinen ayrı satır (docs/17 §6–9). (M.U)
+- **Depozito defteri ve Fatura listesi raporları — Suite8 Deposit Ledger / Invoice Journal (Geliştirici 1, docs/24 §11):** Raporlar →
+  Kasa / Finans: rezervasyon bazında alınan / aktarılan / bakiye depozito listesi (toplamı Trial Balance ile aynı) ve dönemde kesilen
+  faturalar ile iade faturaları; ikisi de gece kapanışı paketinde (docs/10 FI11, FI12). (M.U)
+- **Defter bakiyeleri bir kez migration ile yeniden hesaplanır (Geliştirici 1, müdür isteği):** `2026_12_21_190000_ledger_balances_backfill`
+  `pms:ledger-backfill --overwrite` çağırır (boş veritabanında hiçbir şey yapmaz, ilerleme log'a yazılır, geri alma yok); canlıda elle
+  çalıştırma adımı gerekmez. (M.U)
+- **Defter bakiyeleri: depozito ve cari (A/R) de, Trial Balance kayıtlı bakiyeyle, geçmiş günler için backfill (Geliştirici 1, docs/24 §12):**
+  gece kapanışı misafir, depozito ve cari defterinin gün bakiyesini (açılış, borç, alacak, kapanış) `pms_ledger_balances`'e yazar
+  (`LedgerBalanceService`). Trial Balance kapanmış günde açılış / kapanışı oradan alır, kayıtlarla tutmazsa fark satırı gösterir.
+  `php artisan pms:ledger-backfill` eksik günleri doldurur, `--overwrite` yeniden hesaplar (docs/10 FI9). (M.U)
+- **Fidelio fiyat aktarımı türetilmiş kodları bağlar (Geliştirici 1, docs/24 §7):** `pms:import-fidelio-rates` gece fiyatlarından
+  türetilmiş kod önerir (`--suggest-derived`: sabit yüzde / tutar farkı), elle (`--derive=27NRF:27BAR:-10%`) ya da önerilerle
+  (`--derive-suggested`) türetilen koda üst kod, yüzde / tutar ve yuvarlamayı yazar; türetilen kodun kendi tutarı yazılmaz, döngü ve
+  farklı para birimi reddedilir (docs/06 §6.5). (M.U)
+- **Kısmi düzeltme — Suite8 Adjust ve Düzeltmeler raporu (Geliştirici 1, docs/24 §2):** kasada seçili harcama / paid-out kaydının bir
+  kısmı aynı kod ve vergi oranıyla düzeltilir; neden kodu zorunlu (kod tablosu kategori Düzeltme, varsayılan kodlar açılır), ayrı yetki
+  `cashiering.adjust`, toplam aslını aşamaz, denetim kaydı `posting_adjusted`. Ters kayda da neden seçilebilir. Yeni rapor Düzeltmeler
+  (Adjustment Report), gece kapanışı paketinde (docs/20 §12, docs/10 FI10). (M.U)
+- **Kayıt bölme — Suite8 Split (Geliştirici 1, docs/24 §2):** kasada seçili harcama / paid-out kaydı tutar, yüzde ya da adetle ikiye
+  bölünür; aynı kod ve vergi oranı, tutar / net / vergi satırları toplamı aslına eşit, bağlı indirim de oranla bölünür. Faturalı kayıt
+  bölünmez; denetim kaydı `posting_split` (docs/20 §11). (M.U)
+- **Aktarım: başka oda / onay no / finansal hesap, FA'dan aktarım, çoklu seçim (Geliştirici 1, docs/24 §2):** kasada Transfer seçili satırla
+  birlikte işaretlenen kayıtları aynı rezervasyonun penceresine ya da oda no, onay no veya FA no ile başka hesaba aktarır; FA ekranından da
+  aktarılır. İndirim taşıma ve kredi limiti uyarısı korunur; denetim kaydı `postings_transferred` (docs/20 §10). (M.U)
+- **Tarama tanı metni MRZ satırlarını gösterir (Geliştirici 1, tester low):** "MRZ bulunamadı" / "kontrol hanesi tutmuyor" taramada
+  saklanan OCR alıntısı belgenin başlığı yerine `<` içeren satırları (MRZ adayları) öncelikli alır, yoksa ilk 3 satır; maskeleme aynı (docs/23). (M.U)
+- **Suite8 uyum kontrolü (finans/rezervasyon) — docs/24 (Geliştirici 1):** folyo / fatura, split / transfer, paid-out / iade, döviz,
+  kasa kapanışı, A/R yaşlandırma / ekstre, türetilmiş fiyat, grup ana hesabı, city ledger ve Suite8 standart rapor listesi karşılaştırıldı;
+  küçük eksikler ayrı commit'lerle düzeltildi, büyükler listelendi. docs/08'de kodda olmayan split ve kur farkı ✅ işaretleri düzeltildi. (M.U)
+- **Pazar segmenti / kaynak istatistiği raporu — Suite8 Statistics by Market / Source (Geliştirici 1, uyum kontrolü):** Raporlar →
+  Fiyat: segment ve kaynak koduna göre rezervasyon, oda gecesi, pay, kişi, gelir, ortalama fiyat (docs/10 RT10). (M.U)
+- **Defter dengesi raporu — Suite8 Trial Balance (Geliştirici 1, uyum kontrolü):** Raporlar → Kasa / Finans: günün misafir, depozito
+  ve cari defteri (açılış + hareketler = kapanış, kalemleriyle); iş gününde folyo bakiyeleriyle kontrol satırı. Gece kapanışı paketine
+  girer (docs/10 FI9). (M.U)
+- **Cari yaşlandırma geçmiş tarihe göre; eksi elle borç bakiyede (Geliştirici 1, uyum kontrolü):** Raporlar → Cari yaşlandırma'da iş
+  gününden önceki tarih o güne kadarki faturalar ve tahsilatlarla hesaplanır (önce bugünkü açık tutarları gösteriyordu). Eksi elle borç
+  (alacak düzeltmesi) "ödendi" yazıldığı için bakiye ve yaşlandırmaya girmiyor, ekstreye giriyordu; artık açık kalır, eski satırlar göçle
+  düzeltilir (docs/17). (M.U)
+- **Paid-out kasa kapanışında nakitten düşer (Geliştirici 1, uyum kontrolü):** paid-out kodu (800) kapanışta kendi eksi satırını
+  açıyor, nakit satırını azaltmıyordu; artık tutar nakit ödeme kodunun TL satırından düşer, vardiyanın harcama listesinde
+  görünür (Suite8 Paid Outs, docs/19). (M.U)
+- **Türetilmiş fiyat kodu ayarı — Suite8 Derived Rates (Geliştirici 1, uyum kontrolü):** fiyat kodu ekranında ana fiyat kodu, türetme
+  (yüzde / tutar), değer ve yuvarlama (yok / 1 / 5 / 10). Hesaplayıcı bunu zaten kullanıyordu ama ekrandan girilemiyordu. Döngü (kod kendinden
+  türeyen koda bağlanamaz) ve farklı para birimli ana kod reddedilir. (M.U)
+- **Kayıt kartı standart metni TR / EN (Geliştirici 1):** ödeme sorumluluğu (firma / acenta ödemezse misafir, kart provizyonu),
+  otel kuralları ve kişisel veriler bölümleriyle standart alt metin; her otel için TR "Standart" / EN "Standard" varsayılan şablon
+  olarak açılır (Ayarlar → Belge Şablonları'ndan düzenlenir, var olan şablona dokunulmaz); imza yerleri kartta (docs/eksikler). (M.U)
+- **Kasada limit reddi boş pencere açmaz; aktarılan ücretsiz indirimde hak geri gelir (Geliştirici 1):** kasa ve hızlı kayıt kredi
+  limiti denetimi de yönlendirme penceresini açmadan hesaplar (`routedFolio(..., open: false)`); açılmamış pencere için amir onayı
+  rezervasyona yazılır. Ücretsiz adet indirimi aktarıldıktan sonra çevrilirse hak aktarım zincirinin aslından bulunup geri verilir (docs/20). (M.U)
+- **Simphony reddedilen çek boş pencere açmaz (Geliştirici 1, tester düşük b):** kredi limiti denetimi yönlendirme hedefi pencereyi
+  açmadan hesaplar (`PostingService::routedFolio(..., open: false)`); limit yüzünden reddedilen ya da dryRun'daki çek pencere 2'yi
+  açmaz, yalnız kabul edilen çekin kaydı açar. Red denetim kaydında açılmamış pencerenin folio_id'si boş (docs/04). (M.U)
+- **Aktarılan indirim bağı (Geliştirici 1, tester düşük a):** harcamayla birlikte taşınan indirimin kopyası `discount_of_id` ile yeni
+  harcama kopyasına bağlanır (ayrıca aktarılsa da korunur); kopya çevrilince indirimi de çevrilir (docs/20 §5). (M.U)
+- **SORU-21 kredi limiti yok işareti (Geliştirici 1):** rezervasyon ve finansal hesapta `credit_limit_unlimited` işareti (yalnız
+  `credit_limit_edit` yetkisiyle); boş limit = varsayılan limit, 0 girilirse "limit yok" işareti sayılır. CreditLimitService sırası:
+  işaret varsa limitsiz, yoksa folyo → rezervasyon → varsayılan; Simphony ve rapor aynı kuralı kullanır. Denetim kaydı limit ve
+  işareti birlikte yazar. docs/20 §6 ve docs/04'teki "0 = yok" ifadeleri düzeltildi. (M.U)
+- **HATA-100 pansiyon payı elle gece fiyatını aşamaz (Geliştirici 1):** kişi / çocuk / oda tipi değişikliği ya da fiyat ayarsız
+  Multiboard pansiyon değişikliği elle fiyatlı (gece / sabit / eski PMS) gecede yeni payı gece fiyatının üstüne çıkarıyorsa işlem durur,
+  ileti tarih / gece fiyatı / yeni payı listeler; eşitleme etkilenmez (docs/22). (M.U)
+- **Hediye çeki 907 kararı ve reinstate testi (Geliştirici 1):** docs/20 §4: satış yükümlülüğü 907 "Voucher sold" varsayılan (Suite8),
+  tür bazında Satış kodu ile değiştirilebilir; süresi dolan / iptal / yanan çek karşılığı 907'de kalır, otomatik gelire aktarılmaz.
+  İptal edilmiş rezervasyon reinstate edilince gecelerin durumu ve tutarları (elle gece fiyatı dahil) test edildi. (M.U)
+- **SORU-19 / 4 ön fatura — Advance Bill (Geliştirici 1, varsayılan Suite8):** kasada içerideki misafirin kalan gecelerinin oda +
+  pansiyon ücreti şimdi yazılır (gece kapanışıyla aynı hesap, kaynak `advance_bill`); gece kapanışı bu geceleri tekrar yazmaz. Erken
+  çıkışta kalınmayan gecelerin kaydı ters kayıtla çevrilir, faturalanmışsa eksi düzeltme satırı yazılır; gece iptal edilir, uzatmada
+  yeniden kullanılır (docs/20 §9). Ayrıca docs/23'te MRZ eğitim verisinin tam indirme adresleri. (M.U)
+- **HATA-97 / 98 / 99 tarama kutusu (Geliştirici 1):** tesseract ve ImageMagick tek iş parçacığıyla (`OMP_THREAD_LIMIT=1`; yük altında
+  60 sn zaman aşımı yerine ~0,3 sn). MRZ ad satırı kısa okunsa da bulunur (yalnız üst sınır, `<` ile tamamlanır), dolgudaki çöp harfler
+  atılır; MRZ eğitim verisi docs/23'te "gerekli", ayarlar sayfası yalnız `eng` varsa uyarır. Öneri skoru: belge no soyad ya da doğumla
+  doğrulanırsa 100, doğrulanmazsa en çok 70 ve "ad / doğum tutmadı" uyarısı. Low: geçersiz MRZ'de kimliğe ekle kutusu yerine bilgi;
+  MRZ bulunamayan / geçersiz taramada ham OCR'ın ilk satırları maskeli saklanır (`ocr_excerpt`). (M.U)
+- **Tester low'ları (Geliştirici 1):** tarama ayarında göreli yol "/ ile başlamalı" iletisini alır (UNC iletisi değil); yol tanımlı
+  değilken test / komut `scan_inbox_down` yazmaz (docs/23). Web API'de zaten iptal edilmiş rezervasyon yeniden iptal edilince
+  `409 already_cancelled`, ceza tekrar yazılmaz (eşzamanlı istekte de; docs/11). Güvenlik: `/api/*` altında APP_DEBUG açıkken bile
+  iz / dosya yolu dönmez, beklenmeyen hata `500 server_error`; `scripts/guncelle.sh` canlıda `APP_DEBUG=true` görürse büyük UYARI
+  basar; docs/15 kontrol listesi. (M.U)
+- **SORU-19 / 3b promosyonlar (Geliştirici 1, varsayılan Suite8):** Ayarlar → Promosyonlar; yüzde / gece başına tutar / son N gece
+  ücretsiz, konaklama ve satış aralığı, en az gece, kullanım sınırı, geçerli fiyat kodları. Rezervasyon kartında seçilir; yalnız fiyat
+  kodundan gelen geceler indirilir (pansiyon payının altına inmez), gece başına indirim kaydı tutulur, kullanım sayılır (docs/22). (M.U)
+- **SORU-19 / 6 folyo pencere tipleri (Geliştirici 1, varsayılan Suite8):** `pms_window_types` pencere numarası ve ödeyen alır;
+  varsayılan 1 Misafir, 2 Şirket, 3 Ekstra, 4 Acente (migration + kurulum verisi). Pencere açılınca tipi bağlanır, ödeyeni tipten gelir
+  (şirket / acente yoksa misafir). Ayarlar → Kod tabloları → Pencere tipleri; kasa sekmeleri ve kartta yönlendirme hedefi tip adıyla
+  (docs/20 §8). (M.U)
+- **Klavye tarayıcı testi kendi gelişini açar (Geliştirici 1):** `tests/browser/keys.cjs` bugün gelen rezervasyon yoksa "↓ + Enter"
+  adımından önce bir rezervasyon açar (docs/13). (M.U)
+- **Aktarımda kredi limiti uyarısı (Geliştirici 1):** pencere aktarımı hedef hesabı limit üstüne çıkarıyorsa (ya da aşımı büyütüyorsa)
+  aktarım yapılır, ekranda uyarı gösterilir (docs/20 §6). (M.U)
+- **Aktarımda bağlı indirim harcamayla gider (Geliştirici 1):** pencere / folyo aktarımında harcamanın Rebate indirimi (aynı folyoda,
+  çevrilmemiş, faturasız) de hedefe aktarılır; bakiyeli çıkışta hesaba aktarım bu indirimi ikinci kez denemez (docs/20 §5). (M.U)
+- **Cari tahsilatta 905 yok (Geliştirici 1):** güvence depozitosundan mahsup kodu (Rezervasyon seçenekleri, varsayılan 905; tür
+  `deposit_applied`) cari hesap tahsilat listesinde çıkmaz, gönderilirse sunucu reddeder (docs/17). (M.U)
+- **Gün tipi silme (Geliştirici 1):** silinen gün tipinin takvim günleri yalnız o tesiste silinir ve sayılır (denetimdeki gün sayısı). (M.U)
+- **HATA-94 kirli odaya giriş onayı (Geliştirici 1):** "uyar" kipinde kirli (dirty / pickup) odaya giriş artık giriş yapıldıktan sonra
+  uyarılmaz, önce sorulur. Onay yalnız yeni `reservations.dirty_check_in` yetkisiyle (SUP, IT1, FOM, FOS) olur, yetkisize engellenir.
+  Onaylı giriş `dirty_room_check_in` denetimine yazılır. Grup toplu girişi aynı kural: kirli odalı üyeler listelenir ve onayla girilir;
+  yetkisizde atlanır ve raporlanır. Eski PMS eşitlemesi etkilenmez (docs/07, docs/12). (M.U)
+- **HATA-93 düzeltme: gece kapanışında borç gece fiyatını geçmez (Geliştirici 1):** pay altı gecede oda 0 yazılır ve pansiyon kalemleri
+  gece fiyatına oranla küçültülür (kuruş farkı son kaleme); toplam = gece fiyatı. `room_charge_clamped` oranı da yazar (docs/22). (M.U)
+- **HATA-93 fiyat pansiyon payının altına inemez (Geliştirici 1):** gece fiyatı sekmesi ve kart elle fiyatı fiyata dahil pansiyon
+  payından düşükse kayıt engellenir ("… pansiyon payından (X) düşük olamaz"). Gece kapanışı eksi oda payını 0'a çeker, uyarı loglar ve
+  `room_charge_clamped` denetimi yazar (docs/22). (M.U)
+- **HATA-90 / SORU-20 Simphony çeki kredi limitini aşarsa reddedilir; çamaşırhane RVC'si (Geliştirici 1):**
+  - POS denetimi kasadaki `CreditLimitService` ile aynı: folyo → rezervasyon → varsayılan limit, 0 / boş = limit yok. Satırlar yönlendirme
+    hedefine göre denetlenir. Eskiden yalnız rezervasyon limitine bakılıyor, limit 0 her çeki reddediyordu.
+  - Ret metni "Kredi limiti asildi", ret kaydı `credit_limit`, denetim `pos_rejected_credit_limit`. Ayar `billing.pos_reject_over_limit`
+    (varsayılan açık). IFC8 log karşılaştırması aynı kuralı uygular.
+  - Çamaşırhane: RVC 9 / outlet LAUN / 510 (KDV %16) eşlemesi zaten vardı; varsayılan ürünler 5101 Laundry, 5102 Dry cleaning,
+    5103 Pressing (Ütü) eklendi (docs/04 §4.4, docs/20 §6). (M.U)
+- **HATA-91 kredi limitini yalnız yetkili değiştirir (Geliştirici 1):** rezervasyon kartı ve finansal hesapta kredi limiti yeni
+  `cashiering.credit_limit_edit` yetkisiyle (SUP, IT1, FOM, ACC) değişir. Yetkisize alan salt okunur, sunucu değeri yok sayar. 0 = limit
+  yok (boşaltılır). Değişiklik `credit_limit_changed` denetim kaydına yazılır (docs/20 §6). (M.U)
 - **Gece kapanışı raporları (SORU-18 A1):** *No Show Report* (Ön Büro, tarih süzgeci): gelişi o gün olup no-show olan rezervasyonlar
   (rezervasyon tipi / garanti, acenta / şirket, folyo bakiyesi, oda geliri); gece kapanışı paketinde de saklanır, arşivden kapanan günün
   haliyle açılır. docs/10 FO6. (M.U)

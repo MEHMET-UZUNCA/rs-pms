@@ -121,6 +121,12 @@
                         @foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" data-code="{{ $rc->code }}" @selected((int) $v('rate_code_id') === (int) $rc->id)>{{ $rc->code }} — {{ $rc->name }}</option>@endforeach
                     </select>
                     <p class="text-[12px] text-brand-700 font-semibold hidden" data-negotiated-hint aria-live="polite"></p></div>
+                @if ($promotions->isNotEmpty() || $r->promotion_id)
+                {{-- SORU-19 / 3b: promosyon (fiyat kodundan gelen gecelere indirim) --}}
+                <div class="col-span-2"><label class="field-label" for="promotion_id">{{ __('pms.promo.field') }}</label>
+                    <select id="promotion_id" name="promotion_id" class="input" title="{{ __('pms.promo.field_hint') }}"><option value=""></option>
+                        @foreach ($promotions as $pr)<option value="{{ $pr->id }}" @selected((int) $v('promotion_id') === (int) $pr->id)>{{ $pr->code }} — {{ $pr->name }}</option>@endforeach</select></div>
+                @endif
                 @if (Gate::allows('permission', 'reservations.rate_override'))
                 {{-- HATA-95: elle fiyat yalnız fiyat değiştirme yetkisiyle ve zorunlu nedenle; her geceye bu neden yazılır --}}
                 <div class="col-span-2 grid grid-cols-2 gap-2" data-manual-amount>
@@ -153,7 +159,10 @@
                         @foreach (\App\Http\Controllers\Reservations\ReservationCardController::GUARANTEES as $g)<option value="{{ $g }}" @selected($v('guarantee_type', 'none') === $g)>{{ __('pms.card.guarantees.'.$g) }}</option>@endforeach
                     </select></div>
                 <div><label class="field-label" for="credit_limit">{{ __('pms.card.credit_limit') }}</label>
-                    <input id="credit_limit" name="credit_limit" value="{{ $v('credit_limit') }}" inputmode="decimal" class="input"></div>
+                    <input id="credit_limit" name="credit_limit" value="{{ $v('credit_limit') }}" inputmode="decimal" class="input" @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit')) data-credit-limit placeholder="{{ __('pms.credit.empty_default') }}">
+                    {{-- SORU-21: varsayılan limitten muaf (VIP); 0 girmek de aynı --}}
+                    <input type="hidden" name="credit_limit_unlimited" value="0" @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit'))>
+                    <label class="text-[12px] flex items-center gap-1 mt-1"><input type="checkbox" name="credit_limit_unlimited" value="1" @checked(old('credit_limit_unlimited', $r->credit_limit_unlimited)) @disabled(! Gate::allows('permission', 'cashiering.credit_limit_edit')) data-credit-unlimited> {{ __('pms.credit.unlimited') }}</label></div>
                 <div><label class="field-label" for="pos_discount_code">{{ __('pms.card.pos_discount') }}</label>
                     <select id="pos_discount_code" name="pos_discount_code" class="input"><option value="">{{ __('pms.common.none') }}</option>
                         @foreach ($discounts as $d)<option value="{{ $d->code }}" @selected($v('pos_discount_code') === $d->code)>{{ $d->code }} {{ $d->name }}</option>@endforeach
@@ -197,7 +206,7 @@
                             <div class="flex items-center gap-2">
                                 <span>{{ $rt->instruction ? $rt->instruction.' '.$rt->instruction_name.' ('.$rt->department_codes.')' : __('pms.billing.department_code').' '.$rt->dept_code }}</span>
                                 <span class="text-muted">→</span>
-                                <b>{{ match ($rt->target_type) { 'window' => __('pms.routing.window_n', ['n' => $rt->target_window]), 'reservation' => $rt->target_reservation, default => $rt->target_folio.' '.$rt->target_folio_name } }}</b>
+                                <b>{{ match ($rt->target_type) { 'window' => __('pms.routing.window_n', ['n' => $rt->target_window]).(($windowTypes[$rt->target_window] ?? null) ? ' · '.$windowTypes[$rt->target_window] : ''), 'reservation' => $rt->target_reservation, default => $rt->target_folio.' '.$rt->target_folio_name } }}</b>
                                 @if ($rt->date_from || $rt->date_to)<span class="text-muted text-[12px]">{{ $rt->date_from ? \Illuminate\Support\Carbon::parse($rt->date_from)->format('d.m') : '' }}–{{ $rt->date_to ? \Illuminate\Support\Carbon::parse($rt->date_to)->format('d.m') : '' }}</span>@endif
                                 @can('permission', 'reservations.edit')<button form="routing-del-{{ $rt->id }}" class="btn !h-6 !px-2 text-[12px]">{{ __('pms.common.delete') }}</button>@endcan
                             </div>
@@ -210,7 +219,8 @@
                                     <input name="code" form="routing-form" class="input !h-7 w-20" placeholder="{{ __('pms.routing.or_code') }}" aria-label="{{ __('pms.billing.department_code') }}">
                                     <select name="target_type" form="routing-form" class="input !h-7 w-32" aria-label="{{ __('pms.routing.target') }}">
                                         @foreach (['window', 'reservation', 'folio'] as $tt)<option value="{{ $tt }}">{{ __('pms.routing.types.'.$tt) }}</option>@endforeach</select>
-                                    <input name="target_window" form="routing-form" value="2" class="input !h-7 w-12" aria-label="{{ __('pms.routing.window') }}">
+                                    <select name="target_window" form="routing-form" class="input !h-7 w-36" aria-label="{{ __('pms.routing.window') }}">
+                                        @foreach (range(2, 8) as $wn)<option value="{{ $wn }}">{{ __('pms.routing.window_n', ['n' => $wn]) }}{{ ($windowTypes[$wn] ?? null) ? ' · '.$windowTypes[$wn] : '' }}</option>@endforeach</select>
                                     <input name="target" form="routing-form" class="input !h-7 w-28" placeholder="{{ __('pms.routing.target_hint') }}" aria-label="{{ __('pms.routing.target') }}">
                                     <button form="routing-form" class="btn !h-7">{{ __('pms.routing.add') }}</button>
                                 </div>
@@ -240,7 +250,8 @@
                     <thead><tr><th>{{ __('pms.card.stay_date') }}</th><th>{{ __('pms.res.room_type') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.card.amount') }}</th><th class="text-right">{{ __('pms.card.net') }}</th><th class="text-right">{{ __('pms.card.package') }}</th><th>{{ __('pms.card.overridden') }}</th></tr></thead>
                     <tbody>
                     @php $canNightPrice = Gate::allows('permission', 'reservations.rate_override'); @endphp
-                    @foreach ($r->nightRows->sortBy('stay_date') as $n)
+                    {{-- HATA-102: kısaltmada kalan ön faturalı (iptal) geceler etkin rezervasyonda gösterilmez --}}
+                    @foreach ($r->nightRows->sortBy('stay_date')->filter(fn ($n) => $n->status !== 'cancelled' || in_array($r->status, ['cancelled', 'no_show'], true)) as $n)
                         <tr><td>{{ $n->stay_date->format('d.m.Y') }}</td><td>{{ $roomTypes->firstWhere('id', $n->charge_room_type_id)?->code }}</td><td>{{ $n->rateCode?->code }}</td>
                             <td class="text-right tabular-nums">@if ($canNightPrice && $n->status === 'expected')<input form="night-price-form" name="prices[{{ $n->stay_date->toDateString() }}]" value="{{ old('prices.'.$n->stay_date->toDateString(), number_format((float) $n->amount, 2, ',', '.')) }}" inputmode="decimal" class="input !h-7 w-28 text-right" aria-label="{{ __('pms.card.amount') }} {{ $n->stay_date->format('d.m.Y') }}" data-night-price>@else{{ $money($n->amount) }}@endif</td>
                             <td class="text-right tabular-nums">{{ $money($n->net_amount) }}</td>

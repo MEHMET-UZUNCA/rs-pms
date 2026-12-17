@@ -117,6 +117,11 @@ class ReservationApiController extends Controller
         if (! $reservation) {
             return response()->json(['error' => 'not_found', 'message' => 'Unknown reservation.'], 404);
         }
+        $alreadyCancelled = fn (Reservation $r) => response()->json(['error' => 'already_cancelled', 'message' => 'The reservation is already cancelled.',
+            'cancellation_number' => $r->cancellation_number], 409);
+        if ($reservation->status === 'cancelled') {   // tekrar iptal: ceza / ödeme yeniden yazılmaz
+            return $alreadyCancelled($reservation);
+        }
         if (! $reservation->arrival_date->gt(app(Property::class)->current_business_date)) {
             return response()->json(['error' => 'too_late', 'message' => 'Cancellation on or after the arrival day must be made by the hotel.'], 409);
         }
@@ -124,7 +129,13 @@ class ReservationApiController extends Controller
         $penalty = $penalties->penalty($reservation);
         $amount = (float) ($penalty['amount'] ?? 0);
         try {
-            $reservation = DB::transaction(function () use ($service, $penalties, $reservation, $reason, $amount) {
+            $id = $reservation->id;
+            $reservation = DB::transaction(function () use ($service, $penalties, $id, $reason, $amount) {
+                // aynı anda iki istek: ikincisi kilitten sonra iptal edilmiş kaydı görür, ceza yeniden yazılmaz
+                $reservation = Reservation::query()->lockForUpdate()->findOrFail($id);
+                if ($reservation->status === 'cancelled') {
+                    return null;
+                }
                 $cancelled = $service->cancel($reservation, (int) $reason, null);
                 if ($amount > 0) {
                     $penalties->post($cancelled, 'cancellation', $amount, $amount, null, null, 'api');
@@ -134,6 +145,9 @@ class ReservationApiController extends Controller
             });
         } catch (ReservationException $e) {
             return response()->json(['error' => 'rejected', 'message' => $e->getMessage()], 409);
+        }
+        if ($reservation === null) {
+            return $alreadyCancelled(Reservation::query()->findOrFail($id));
         }
 
         return response()->json(['data' => $this->present($reservation) + ['penalty_amount' => round($amount, 2),
