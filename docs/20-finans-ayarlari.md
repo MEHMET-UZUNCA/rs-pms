@@ -72,6 +72,8 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
   - Kural seçimi:
     - Rezervasyonun fiyat koduna özel kural, genel kuraldan önce gelir.
     - Çıkış tarihinde geçerli kural uygulanır.
+    - Aynı kod için tarihleri çakışan iki genel kural (fiyat kodu boş) eklenemez. Aynı kod + aynı fiyat kodu için de çakışma reddedilir.
+      Fiyat koduna özel kural genel kuralla çakışabilir (özel olan önce gelir). Boş başlangıç / bitiş açık uç sayılır (HATA-82).
   - Acenta profiline ya da komisyon satırına bağlı kod silinmez; pasif yapılır.
 - **Acenta profili** (firma / acenta formu): "Komisyon kodu" alanı.
   - Kod yoksa ya da kodun uyan kuralı yoksa profildeki **komisyon %** oda net geliri üzerinden uygulanır.
@@ -94,7 +96,7 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 
 | İşlem | Kural |
 |---|---|
-| Hesapla | Çıkış tarihi dönemindeki (isteğe bağlı acenta) çıkış yapmış acentalı rezervasyonları yeniden hesaplar. Yalnız "hesaplandı" satırlar değişir; acenta değiştiyse eski acentanın onaysız satırı düşer |
+| Hesapla | Çıkış tarihi dönemindeki (isteğe bağlı acenta) çıkış yapmış acentalı rezervasyonları yeniden hesaplar. Yalnız "hesaplandı" satırlar değişir. İleti "N hesaplandı / M değişti / K silindi" der. Koşul kalmazsa (kod pasif, kural silinmiş, acenta değişmiş): elle değiştirilmiş satır silinmez, hesap tutarı 0 olur ve "koşul yok" diye işaretlenir (koşul geri gelince işaret kalkar); elle değiştirilmemiş satır silinir ve denetim kaydına `deleted` yazılır (HATA-82) |
 | Elle tutar | Yalnız "hesaplandı" satırda, neden zorunlu; yeniden hesap elle tutarı korur (hesap tutarı ayrıca görünür), denetim kaydına yazılır |
 | Onayla | hesaplandı → onaylandı |
 | Ödendi işaretle | onaylandı → ödendi; ödeme referansı (EFT / çek no) zorunlu |

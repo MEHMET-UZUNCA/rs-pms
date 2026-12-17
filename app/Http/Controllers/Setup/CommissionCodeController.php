@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -96,6 +97,15 @@ class CommissionCodeController extends Controller
             'rate_code_id' => ['nullable', 'integer', Rule::exists('pms_rate_codes', 'id')->where('property_id', $p)],
             'valid_from' => ['nullable', 'date'], 'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],
         ], [], ['percent' => __('pms.comm.percent'), 'amount_per_night' => __('pms.comm.per_night'), 'valid_from' => __('pms.ooo.from'), 'valid_to' => __('pms.ooo.to')]);
+        // Aynı kod + aynı fiyat kodu (ya da ikisi de genel) için tarihleri çakışan kural reddedilir: hangisinin geçerli olacağı belirsiz kalır
+        $overlap = DB::table('pms_commission_rules')->where('commission_code_id', $id)
+            ->when($data['rate_code_id'] ?? null, fn ($q, $rate) => $q->where('rate_code_id', $rate), fn ($q) => $q->whereNull('rate_code_id'))
+            ->when($data['valid_to'] ?? null, fn ($q, $to) => $q->where(fn ($w) => $w->whereNull('valid_from')->orWhere('valid_from', '<=', $to)))
+            ->when($data['valid_from'] ?? null, fn ($q, $from) => $q->where(fn ($w) => $w->whereNull('valid_to')->orWhere('valid_to', '>=', $from)))
+            ->exists();
+        if ($overlap) {
+            throw ValidationException::withMessages(['valid_from' => __('pms.comm.err_rule_overlap')]);
+        }
         $ruleId = DB::table('pms_commission_rules')->insertGetId($data + ['commission_code_id' => $id]);
         Audit::record('commission_code', $id, 'updated', null, ['rule' => $ruleId] + $data, null, $p);
 

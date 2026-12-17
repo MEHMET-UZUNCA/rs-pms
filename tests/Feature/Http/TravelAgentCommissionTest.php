@@ -160,4 +160,55 @@ class TravelAgentCommissionTest extends DomainTestCase
         $this->settleAndCheckOut();
         $this->assertSame(0, DB::table('pms_commissions')->count());
     }
+
+    /** HATA-82: koşul kalmayınca elle değiştirilmiş satır silinmez (hesap 0, "koşul yok"); elle olmayan satır denetim kaydıyla silinir. */
+    public function test_terms_removed_keeps_manual_row_and_audits_deletion(): void
+    {
+        $code = $this->commissionCode();
+        DB::table('pms_profiles')->where('id', $this->agent)->update(['commission_code_id' => $code]);
+        $this->settleAndCheckOut();
+        $row = DB::table('pms_commissions')->where('reservation_id', $this->res->id)->sole();
+        $range = ['bas' => $this->res->departure_date->format('d.m.Y'), 'bit' => $this->res->departure_date->format('d.m.Y')];
+        $this->actingAs($this->admin)->post("/commissions/{$row->id}/adjust", ['amount' => '750', 'note' => 'Sözleşme'])->assertSessionHas('status');
+
+        // Kod pasif: elle satır kalır, hesap 0 ve "koşul yok"
+        DB::table('pms_commission_codes')->where('id', $code)->update(['is_active' => false]);
+        $this->actingAs($this->admin)->post('/commissions/calculate', $range)->assertSessionHas('status', __('pms.comm.recalculated', ['calculated' => 1, 'changed' => 1, 'deleted' => 0]));
+        $kept = DB::table('pms_commissions')->where('id', $row->id)->first();
+        $this->assertSame([750.0, 0.0, true, true, 'Sözleşme'], [(float) $kept->commission_amount, (float) $kept->calculated_amount, (bool) $kept->terms_missing, (bool) $kept->is_manual, $kept->note]);
+        $this->actingAs($this->admin)->get('/commissions?'.http_build_query($range))->assertSee('data-terms-missing', false);
+        // İkinci hesap değişiklik saymaz
+        $this->actingAs($this->admin)->post('/commissions/calculate', $range)->assertSessionHas('status', __('pms.comm.recalculated', ['calculated' => 1, 'changed' => 0, 'deleted' => 0]));
+        // Kod yeniden etkin: işaret kalkar, elle tutar korunur
+        DB::table('pms_commission_codes')->where('id', $code)->update(['is_active' => true]);
+        app(CommissionService::class)->calculate($this->res->fresh());
+        $kept = DB::table('pms_commissions')->where('id', $row->id)->first();
+        $this->assertSame([750.0, false], [(float) $kept->commission_amount, (bool) $kept->terms_missing]);
+        $this->assertGreaterThan(0, (float) $kept->calculated_amount);
+
+        // Elle olmayan satır: kural silinince silinir, denetim kaydı "deleted"
+        DB::table('pms_commissions')->where('id', $row->id)->update(['is_manual' => false, 'note' => null]);
+        DB::table('pms_commission_rules')->where('commission_code_id', $code)->delete();
+        $this->actingAs($this->admin)->post('/commissions/calculate', $range)->assertSessionHas('status', __('pms.comm.recalculated', ['calculated' => 0, 'changed' => 0, 'deleted' => 1]));
+        $this->assertFalse(DB::table('pms_commissions')->where('id', $row->id)->exists());
+        $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_type', 'commission')->where('auditable_id', $row->id)->where('action', 'deleted')->exists());
+    }
+
+    /** Aynı kod + aynı fiyat kodu (ya da genel) için tarihleri çakışan kural reddedilir. */
+    public function test_overlapping_rules_are_rejected(): void
+    {
+        $code = $this->commissionCode();   // genel, süresiz kural
+        $url = "/settings/commission-codes/{$code}/rules";
+        $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '5', 'valid_from' => '01.01.2027', 'valid_to' => '31.01.2027'])
+            ->assertSessionHasErrors('valid_from');
+        DB::table('pms_commission_rules')->where('commission_code_id', $code)->update(['valid_from' => '2026-01-01', 'valid_to' => '2026-12-31']);
+        $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '5', 'valid_from' => '01.01.2027', 'valid_to' => '31.12.2027'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '6', 'valid_from' => '01.06.2027'])->assertSessionHasErrors('valid_from');
+        // Fiyat koduna özel kural genel kuralla çakışabilir; aynı fiyat kodunda çakışamaz
+        $rate = $this->res->rate_code_id;
+        $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '7', 'rate_code_id' => $rate, 'valid_from' => '01.03.2027', 'valid_to' => '31.03.2027'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '7', 'rate_code_id' => $rate, 'valid_from' => '31.03.2027'])->assertSessionHasErrors('valid_from');
+        $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '7', 'rate_code_id' => $rate, 'valid_from' => '01.04.2027'])->assertSessionHasNoErrors();
+        $this->assertSame(4, DB::table('pms_commission_rules')->where('commission_code_id', $code)->count());
+    }
 }

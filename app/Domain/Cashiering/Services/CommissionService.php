@@ -25,7 +25,15 @@ class CommissionService
 
     public const STATUSES = ['calculated', 'approved', 'paid', 'cancelled'];
 
-    /** @return object|null hesaplanan satır (komisyonsuz rezervasyonda null) */
+    /** Son hesapların sayacı (calculatePeriod iletisi): değişen ve silinen satır. */
+    private array $tally = ['changed' => 0, 'deleted' => 0];
+
+    /**
+     * Koşul kalmadığında (kod pasif, kural silinmiş, acenta değişmiş — HATA-82): elle değiştirilmiş satır silinmez, hesap tutarı 0 ve
+     * "koşul yok" işaretiyle kalır; elle değiştirilmemiş satır silinir ve denetim kaydına "deleted" yazılır.
+     *
+     * @return object|null hesaplanan satır (komisyonsuz rezervasyonda null; koşulsuz kalan elle satırda o satır)
+     */
     public function calculate(Reservation $reservation, ?int $userId = null): ?object
     {
         if ($reservation->status !== 'checked_out' || ! $reservation->agent_profile_id) {
@@ -33,9 +41,9 @@ class CommissionService
         }
 
         return DB::transaction(function () use ($reservation, $userId) {
-            // Acenta değiştiyse eski acentanın hesaplanmış (onaysız) satırı düşer
+            // Acenta değiştiyse eski acentanın hesaplanmış (onaysız) satırı koşulsuz kalır
             DB::table('pms_commissions')->where('reservation_id', $reservation->id)->where('agent_profile_id', '!=', $reservation->agent_profile_id)
-                ->where('status', 'calculated')->delete();
+                ->where('status', 'calculated')->lockForUpdate()->get()->each(fn ($row) => $this->withoutTerms($row));
             $existing = DB::table('pms_commissions')->where('reservation_id', $reservation->id)->where('agent_profile_id', $reservation->agent_profile_id)
                 ->lockForUpdate()->first();
             if ($existing && $existing->status !== 'calculated') {
@@ -43,11 +51,7 @@ class CommissionService
             }
             $terms = $this->terms($reservation);
             if (! $terms) {
-                if ($existing) {
-                    DB::table('pms_commissions')->where('id', $existing->id)->delete();
-                }
-
-                return null;
+                return $existing ? $this->withoutTerms($existing) : null;
             }
             $nights = (int) $reservation->nights;
             $base = $terms['basis'] ? $this->base($reservation->id, $terms['basis']) : 0.0;
@@ -55,26 +59,58 @@ class CommissionService
             $values = [
                 'commission_code_id' => $terms['code_id'], 'basis' => $terms['basis'], 'percent' => $terms['percent'],
                 'amount_per_night' => $terms['amount_per_night'], 'nights' => $nights, 'base_amount' => $base, 'calculated_amount' => $amount,
+                'terms_missing' => false,
                 'currency_code' => Property::query()->whereKey($reservation->property_id)->value('base_currency'), 'updated_at' => now(),
             ];
             // Çıkıştaki hesap ile dönem hesabı aynı anda çalışırsa kilit henüz olmayan satırı tutmaz: tekil indeks (reservation_id,
             // agent_profile_id) ikinci eklemeyi yok sayar, o zaman diğer sürecin yazdığı satır okunup güncellenir.
-            if (! $existing && DB::table('pms_commissions')->insertOrIgnore($values + [
-                'property_id' => $reservation->property_id, 'reservation_id' => $reservation->id, 'agent_profile_id' => $reservation->agent_profile_id,
-                'commission_amount' => $amount, 'status' => 'calculated', 'created_by' => $userId, 'created_at' => now(),
-            ]) === 0) {
-                $existing = DB::table('pms_commissions')->where('reservation_id', $reservation->id)->where('agent_profile_id', $reservation->agent_profile_id)
-                    ->lockForUpdate()->first();
-                if ($existing && $existing->status !== 'calculated') {
-                    return $existing;
+            if (! $existing) {
+                $inserted = DB::table('pms_commissions')->insertOrIgnore($values + [
+                    'property_id' => $reservation->property_id, 'reservation_id' => $reservation->id, 'agent_profile_id' => $reservation->agent_profile_id,
+                    'commission_amount' => $amount, 'status' => 'calculated', 'created_by' => $userId, 'created_at' => now(),
+                ]);
+                if ($inserted > 0) {
+                    $this->tally['changed']++;
+                } else {
+                    $existing = DB::table('pms_commissions')->where('reservation_id', $reservation->id)->where('agent_profile_id', $reservation->agent_profile_id)
+                        ->lockForUpdate()->first();
+                    if ($existing && $existing->status !== 'calculated') {
+                        return $existing;
+                    }
                 }
             }
             if ($existing) {
-                DB::table('pms_commissions')->where('id', $existing->id)->update($values + ($existing->is_manual ? [] : ['commission_amount' => $amount]));
+                $update = $values + ($existing->is_manual ? [] : ['commission_amount' => $amount]);
+                $changed = round((float) $existing->calculated_amount, 2) !== $amount || (bool) $existing->terms_missing
+                    || (! $existing->is_manual && round((float) $existing->commission_amount, 2) !== $amount);
+                DB::table('pms_commissions')->where('id', $existing->id)->update($update);
+                if ($changed) {
+                    $this->tally['changed']++;
+                }
             }
 
             return DB::table('pms_commissions')->where('reservation_id', $reservation->id)->where('agent_profile_id', $reservation->agent_profile_id)->first();
         });
+    }
+
+    /** Koşulu kalmayan hesaplanmış satır: elle değiştirilmişse işaretlenir (döner), değilse silinir (null). */
+    private function withoutTerms(object $row): ?object
+    {
+        if ($row->is_manual) {
+            if (! $row->terms_missing || (float) $row->calculated_amount != 0.0) {
+                DB::table('pms_commissions')->where('id', $row->id)->update(['calculated_amount' => 0, 'terms_missing' => true, 'updated_at' => now()]);
+                Audit::record('commission', (int) $row->id, 'updated', ['calculated_amount' => (float) $row->calculated_amount, 'terms_missing' => (bool) $row->terms_missing],
+                    ['calculated_amount' => 0, 'terms_missing' => true], null, (int) $row->property_id);
+                $this->tally['changed']++;
+            }
+
+            return DB::table('pms_commissions')->where('id', $row->id)->first();
+        }
+        DB::table('pms_commissions')->where('id', $row->id)->delete();
+        Audit::record('commission', (int) $row->id, 'deleted', (array) $row, null, null, (int) $row->property_id);
+        $this->tally['deleted']++;
+
+        return null;
     }
 
     /**
@@ -135,10 +171,15 @@ class CommissionService
             'currency_code' => $currency, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    /** Dönemde çıkış yapmış acentalı rezervasyonlar için hesap. @return int hesaplanan satır sayısı */
-    public function calculatePeriod(int $propertyId, string $from, string $to, ?int $agentId, ?int $userId): int
+    /**
+     * Dönemde çıkış yapmış acentalı rezervasyonlar için hesap.
+     *
+     * @return array{calculated: int, changed: int, deleted: int} hesaplanan (satırı olan), değişen ve silinen satır sayısı
+     */
+    public function calculatePeriod(int $propertyId, string $from, string $to, ?int $agentId, ?int $userId): array
     {
         $count = 0;
+        $this->tally = ['changed' => 0, 'deleted' => 0];
         Reservation::query()->where('property_id', $propertyId)->where('status', 'checked_out')->whereNotNull('agent_profile_id')
             ->when($agentId, fn ($q) => $q->where('agent_profile_id', $agentId))
             ->whereBetween('departure_date', [$from, $to])->orderBy('id')
@@ -148,7 +189,7 @@ class CommissionService
                 }
             });
 
-        return $count;
+        return ['calculated' => $count] + $this->tally;
     }
 
     /** Elle tutar: yalnız hesaplanmış satırda; not zorunlu. */

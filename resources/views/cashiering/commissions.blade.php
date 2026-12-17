@@ -41,7 +41,7 @@
                     <td class="text-right tabular-nums" title="{{ $r->basis ? __('pms.comm.bases.'.$r->basis) : '' }}">{{ $m($r->base_amount) }}</td>
                     <td class="text-right">{{ $r->percent !== null ? rtrim(rtrim(number_format((float) $r->percent, 2, ',', ''), '0'), ',') : '' }}</td>
                     <td class="text-right">{{ $r->amount_per_night !== null ? $m($r->amount_per_night).' × '.$r->nights : '' }}</td>
-                    <td class="text-right tabular-nums font-semibold" @if ($r->is_manual) title="{{ __('pms.comm.manual', ['amount' => $m($r->calculated_amount)]) }}: {{ $r->note }}" @endif>{{ $m($r->commission_amount) }} {{ $r->currency_code }}@if ($r->is_manual) <span class="text-[11px] text-muted">({{ __('pms.comm.manual_short') }})</span>@endif</td>
+                    <td class="text-right tabular-nums font-semibold" @if ($r->is_manual) title="{{ __('pms.comm.manual', ['amount' => $m($r->calculated_amount)]) }}: {{ $r->note }}" @endif>{{ $m($r->commission_amount) }} {{ $r->currency_code }}@if ($r->is_manual) <span class="text-[11px] text-muted">({{ __('pms.comm.manual_short') }})</span>@endif @if ($r->terms_missing) <span class="text-[11px] text-danger" title="{{ __('pms.comm.terms_missing') }}" data-terms-missing>({{ __('pms.comm.terms_missing_short') }})</span>@endif</td>
                     <td>{{ __('pms.comm.statuses.'.$r->status) }}@if ($r->paid_reference) <span class="text-muted">({{ $r->paid_reference }})</span>@endif</td>
                     <td>@if ($r->status === 'calculated')
                             <form method="POST" action="{{ route('commissions.adjust', $r->id) }}" class="flex gap-1">@csrf

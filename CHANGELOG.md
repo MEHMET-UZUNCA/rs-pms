@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-82 komisyon yeniden hesabı (Geliştirici 1):**
+  - Koşul kalmayınca (kod pasif, kural silinmiş, acenta değişmiş) elle değiştirilmiş satır artık silinmez. Tutarı ve notu kalır, hesap
+    tutarı 0 olur, "koşul yok" diye işaretlenir (`pms_commissions.terms_missing`). Elle olmayan satır silinir ve denetim kaydına `deleted` yazılır.
+  - Yeniden hesap iletisi "N hesaplandı / M değişti / K silindi" der.
+  - Aynı kod için tarihleri çakışan genel kural ve aynı kod + fiyat kodunda çakışan kural reddedilir (docs/20 §2). (M.U)
 - **İptal cezası kutusu (SORU-19 / 1 düzeltmesi, Geliştirici 1):** "Cezayı folyoya yaz" kutusunu kaldırmak sıfırlamakla aynı kurala bağlandı.
   - Yetkisi olmayan kullanıcıda kutu kilitli ve işaretli; sunucu yetkisizin isteğini yok sayıp hesaplanan cezayı yazar.
   - `reservations.cancel_penalty` yetkili kullanıcı kutuyu kaldırırsa neden zorunlu; neden ve kullanıcı denetim kaydına yazılır.

@@ -1138,7 +1138,8 @@ pms_commission_rules:      id, commission_code_id FK, basis (room_net/room_gross
                            rate_code_id FK null, valid_from, valid_to                         ‹F: Commission Rules›
 pms_commissions:           id, property_id, reservation_id FK, agent_profile_id FK, commission_code_id FK,
                            basis null, percent null, amount_per_night null, nights,
-                           base_amount, commission_amount, calculated_amount, is_manual, currency_code,
+                           base_amount, commission_amount, calculated_amount, is_manual,
+                           terms_missing (HATA-82: koşul kalmadı, elle satır korundu), currency_code,
                            status (calculated/approved/paid/cancelled), approved_by/at null,
                            paid_at null, paid_by null, paid_reference null,
                            ar_payment_id FK null, note null, created_by, timestamps           ‹F: Commission Details›
