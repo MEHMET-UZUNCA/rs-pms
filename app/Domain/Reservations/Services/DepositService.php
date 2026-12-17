@@ -17,6 +17,9 @@ use Illuminate\Support\Facades\DB;
  */
 class DepositService
 {
+    /** HATA-96: bu durumlardaki rezervasyonun bekleyen depozito talebi olmaz. */
+    public const CLOSED = ['cancelled', 'no_show', 'checked_out'];
+
     public function request(Reservation $reservation, string $dueDate, float $amount, string $currency): int
     {
         if (in_array($reservation->status, ['cancelled', 'no_show', 'checked_out'], true)) {
@@ -83,6 +86,7 @@ class DepositService
             $pool[$cur] = ($pool[$cur] ?? 0.0) + ($foreign ? abs((float) $p->foreign_amount) * ((float) $p->amount <= 0 ? 1 : -1) : -(float) $p->amount);
         }
         $last = $postingId ?? ($payments->last()->id ?? null);
+        $closed = in_array($reservation->status, self::CLOSED, true);
         $rows = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->whereIn('status', ['pending', 'paid'])
             ->orderBy('due_date')->orderBy('id')->get();
         foreach ($rows as $row) {
@@ -93,6 +97,14 @@ class DepositService
             $apply = round(max(0.0, min($pool[$row->currency_code] ?? 0.0, $amount)), 2);
             $pool[$row->currency_code] = ($pool[$row->currency_code] ?? 0.0) - $apply;
             $status = $apply >= $amount - 0.004 ? 'paid' : 'pending';
+            if ($closed && $status === 'pending') {
+                // HATA-96: kapanmış (iptal / no-show / çıkış) rezervasyonda talep yeniden açılmaz (cancelPending ile aynı sonuç)
+                DB::table('pms_deposit_requests')->where('id', $row->id)->update($apply > 0
+                    ? ['status' => 'paid', 'amount' => $apply, 'paid_amount' => $apply, 'paid_posting_id' => $row->paid_posting_id ?? $last, 'updated_at' => now()]
+                    : ['status' => 'cancelled', 'paid_amount' => 0, 'paid_posting_id' => null, 'updated_at' => now()]);
+
+                continue;
+            }
             $same = $row->paid_posting_id && round((float) $row->paid_amount, 2) === $apply;
             $posting = $apply > 0 ? ($same ? $row->paid_posting_id : $last) : null;
             if ($status !== $row->status || round((float) $row->paid_amount, 2) !== $apply || (int) $row->paid_posting_id !== (int) $posting) {
@@ -170,6 +182,11 @@ class DepositService
     /** Rezervasyondaki özet: bekleyen toplam ve en yakın son tarih (DepositPolicyService de çağırır). */
     public function refresh(Reservation $reservation): void
     {
+        if (in_array($reservation->status, self::CLOSED, true)) {
+            $reservation->update(['deposit_required' => 0, 'deposit_due_date' => null]);   // HATA-96
+
+            return;
+        }
         $pending = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('status', 'pending');
         $open = (clone $pending)->get(['amount', 'paid_amount'])->sum(fn ($r) => max(0.0, (float) $r->amount - (float) $r->paid_amount));   // HATA-87: kalan
         $reservation->update(['deposit_required' => round($open, 2), 'deposit_due_date' => (clone $pending)->min('due_date')]);

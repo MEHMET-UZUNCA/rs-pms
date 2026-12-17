@@ -51,6 +51,9 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   ve `paid_amount` ödenen kısmı tutar. Rezervasyonun `deposit_required` alanı kalanların toplamıdır. Dövizli talep aynı dövizle alınan
   ödemenin döviz tutarıyla karşılanır. Elle "ödendi" işaretlenen talep (ödeme kaydı yok) dağıtıma girmez. Depozito ödemesi çevrilince
   dağıtım yeniden yapılır. Denetim: `deposit_paid` / `deposit_partly_paid`. Eski hatalı kayıtlar migration'da gerçek ödemelerden yeniden hesaplandı.
+- HATA-96: kapanmış (iptal, no-show, çıkış yapmış) rezervasyonda talep yeniden "bekliyor" olmaz. Yeniden hesaplamada karşılanmayan talep
+  ödenen kısmı varsa o tutarla "ödendi", yoksa `cancelled` olur (iptaldeki kuralla aynı). Bu rezervasyonların `deposit_required` alanı hep
+  0, vadesi boştur. Migration `2026_12_21_110000` eski veriyi düzeltir (ödenmiş talepler değişmez; yeniden çalıştırılabilir).
 
 ## İptal cezası (`CancellationPenaltyService`)
 

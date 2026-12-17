@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-96 iptal edilmiş rezervasyonun depozito talebi yeniden açılıyordu (Geliştirici 1):** iptal / no-show / çıkış yapmış
+  rezervasyonların bekleyen talepleri migration ile kapatıldı (ödenen kısmı olan o tutarla "ödendi", olmayan iptal). Rezervasyonun kalanı
+  0, vadesi boş. `DepositService` yeniden hesaplaması da bu rezervasyonlarda talebi yeniden açmaz (docs/22). (M.U)
 - **Ekler migration'ı MariaDB'de geri alınamıyordu (Geliştirici 1):** `2026_12_20_150000_attachments_security` down() önce ayrı
   `property_id` dizini ekler, sonra (property_id, category) dizinini düşürür; MariaDB'de bu dizin yabancı anahtarın tek dizini olmuştu
   (SQLSTATE 1553). MariaDB'de geri alma testi geçti. (M.U)
