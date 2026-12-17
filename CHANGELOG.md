@@ -13,7 +13,7 @@
     kapatır, MUR DND'yi). Kim / ne zaman / kaynak (user, api, interface, system) odada, geçmiş `pms_room_service_flag_logs`'ta, değişiklik
     kaydında. Kat Hizmetleri `Alt+M` / `Alt+D` / `Alt+K`, süzgeç `Alt+9` / `Alt+0`, alt çubukta sayı; oda planı, telefon ekranı (MUR sekmesi)
     ve House Status'ta rozet. Clean / Inspected MUR'u, check-out ve oda değişimi ikisini kaldırır. Fidelio kat işareti DND servis işaretine
-    taşındı. Yeni yetki `housekeeping.service_flags` (SUP, IT1, FOM, FOS, FOA, FOG, AUD, HKS, HKT, HKA). (M.U)
+    taşındı; santralden (oda telefonu, FIAS RE DN) gelen DND de servis işaretine yazılır (kaynak interface). Yeni yetki `housekeeping.service_flags` (SUP, IT1, FOM, FOS, FOA, FOG, AUD, HKS, HKT, HKA). (M.U)
   - **Oda otomasyonu API'si:** `POST /api/v1/rooms/{oda}/service-flags` (idempotent, kaynak api + istemci adı) ve
     `GET /api/v1/rooms/service-flags`; KNX / Node-RED örneği docs/11 §11.6. API anahtarlarına kapsam (`pms:api-client --scope=web|rooms`):
     web sitesi anahtarı oda işaretine, oda otomasyonu anahtarı rezervasyona erişemez; eski anahtarlar `web`. (M.U)
