@@ -1133,6 +1133,7 @@ Müller, Anna
         'hint' => 'Only nights not yet posted can be changed. A changed night becomes a manual price; the night audit posts that night\'s amount.',
         'saved' => ':count night price(s) changed.', 'err_no_night' => 'The reservation has no night on :date.',
         'err_posted' => 'The night of :date is already posted; it cannot be changed.', 'err_negative' => 'A night price cannot be negative.',
+        'err_below_package' => 'The price of :date cannot be lower than the board share included in the rate (:amount).',
     ],
     'daytype' => [
         'title' => 'Day Types', 'subtitle' => 'Day types and the day type calendar (Suite8 Day Types / Day Types Calendar)',

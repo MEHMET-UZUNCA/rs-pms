@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-93 fiyat pansiyon payının altına inemez (Geliştirici 1):** gece fiyatı sekmesi ve kart elle fiyatı fiyata dahil pansiyon
+  payından düşükse kayıt engellenir ("… pansiyon payından (X) düşük olamaz"). Gece kapanışı eksi oda payını 0'a çeker, uyarı loglar ve
+  `room_charge_clamped` denetimi yazar (docs/22). (M.U)
 - **HATA-90 / SORU-20 Simphony çeki kredi limitini aşarsa reddedilir; çamaşırhane RVC'si (Geliştirici 1):**
   - POS denetimi kasadaki `CreditLimitService` ile aynı: folyo → rezervasyon → varsayılan limit, 0 / boş = limit yok. Satırlar yönlendirme
     hedefine göre denetlenir. Eskiden yalnız rezervasyon limitine bakılıyor, limit 0 her çeki reddediyordu.

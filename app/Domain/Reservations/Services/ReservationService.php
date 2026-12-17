@@ -636,6 +636,10 @@ class ReservationService
                 }), 2) : 0.0;
                 $included = $package?->is_included_in_rate ? $packageAmount : 0;
             }
+            // HATA-93: kartta girilen elle fiyat fiyata dahil pansiyon payının altına inemez (oda payı eksi olurdu)
+            if ($source === 'card' && (float) $amount < (float) $included - 0.005) {
+                throw new ReservationException(__('pms.nprice.err_below_package', ['date' => $day->format('d.m.Y'), 'amount' => number_format((float) $included, 2, ',', '.')]));
+            }
             ReservationNight::create([
                 'reservation_id' => $reservation->id, 'property_id' => $reservation->property_id, 'stay_date' => $day->toDateString(),
                 'room_type_id' => $reservation->room_type_id, 'charge_room_type_id' => $reservation->charge_room_type_id, 'room_id' => $reservation->room_id,

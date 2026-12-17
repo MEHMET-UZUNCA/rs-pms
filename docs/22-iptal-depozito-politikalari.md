@@ -128,6 +128,12 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   kategorisi) girilir. Yetkisi olmayana alan görünmez; sunucu yetkisiz değeri reddeder (değer gecelerin tutarını değiştirmiyorsa sessizce
   yok sayar). Bütün gelmemiş geceler kart fiyatı olur (`override_source = card`) ve kart nedeni her geceye yazılır. Denetim kaydı
   `manual_price_set`: eski gece tutarları, yeni tutar, neden ve yeni geceler. Fiyat sınırı (SORU-19/3d) kart fiyatına da uygulanır.
+- HATA-93 (otel kararı: engellenir): gece fiyatı sekmesinde ve kart elle fiyatında tutar, gecenin fiyata dahil pansiyon payının
+  (`package_included_amount`, ör. HB 2 kişi 2 × (400 + 900) = 2.600) altına inemez. İleti: "… gecesinin fiyatı fiyata dahil pansiyon
+  payından (2.600,00) düşük olamaz." Tam pay kadar fiyat olur (oda payı 0). Fiyata dahil olmayan pansiyon denetlenmez.
+  - Eski veriden gelen ya da sonradan pansiyonu büyütülen (Multiboard) pay altı gecede gece kapanışı oda payını eksi yazmaz: oda kodu 0
+    yazılır, pansiyon kalemleri tam yazılır. Uyarı loglanır ve rezervasyona `room_charge_clamped` denetimi düşer (gece tutarı, pansiyon
+    payı, hesaplanan oda payı).
 - Depozito politikası talepleri yeni toplama göre yeniden hesaplanır.
 
 ## Gün tipleri ve takvimi (SORU-19 / 3a)

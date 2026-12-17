@@ -1133,6 +1133,7 @@ Kaya, Ayşe
         'hint' => 'Yalnız henüz yazılmamış geceler değişir. Değişen gece elle fiyat olur; gece kapanışı o gecenin tutarını yazar.',
         'saved' => ':count gecenin fiyatı değişti.', 'err_no_night' => 'Rezervasyonun :date gecesi yok.',
         'err_posted' => ':date gecesi folyoya yazılmış; değiştirilemez.', 'err_negative' => 'Gece fiyatı eksi olamaz.',
+        'err_below_package' => ':date gecesinin fiyatı fiyata dahil pansiyon payından (:amount) düşük olamaz.',
     ],
     'daytype' => [
         'title' => 'Gün Tipleri', 'subtitle' => 'Gün tipleri ve gün tipi takvimi (Suite8 Day Types / Day Types Calendar)',

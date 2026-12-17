@@ -20,6 +20,7 @@ use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Support\ReservationOptions;
+use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,6 +28,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Gece kapanışı (Fidelio Night Audit sırası):
@@ -291,6 +293,14 @@ class NightAuditService
             }
 
             $roomAmount = round((float) $night->amount - $packagePart, 2);
+            if ($roomAmount < 0) {
+                // HATA-93: gece fiyatı pansiyon payının altındaysa oda payı eksi yazılmaz; 0 yazılır, uyarı ve denetim kaydı
+                Log::warning('Gece kapanışı: oda payı eksi, 0 yazıldı', ['reservation' => $reservation->id, 'night' => $night->id, 'amount' => (float) $night->amount, 'package' => $packagePart]);
+                Audit::record('reservation', $reservation->id, 'room_charge_clamped', ['room_amount' => $roomAmount],
+                    ['stay_date' => $bd, 'night_amount' => (float) $night->amount, 'package_amount' => round($packagePart, 2), 'room_amount' => 0.0],
+                    'Gece fiyatı pansiyon payından düşük; oda payı 0 yazıldı', $property->id);
+                $roomAmount = 0.0;
+            }
             $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $roomAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
                 array_merge($common, ['idempotency_key' => $key.':room']));
             $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id]);
