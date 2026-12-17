@@ -24,6 +24,7 @@
     - Çıkışta gerçekleşen gelir üzerinden kendiliğinden hesaplanır.
     - Kasa → Acenta Komisyonları ekranı: dönem hesabı, elle tutar (nedenli), onay, ödeme (referanslı), iptal / yeniden açma, acenta ekstresi.
     - Yetkiler: `setup.commission`, `cashiering.commission` (docs/20). (M.U)
+    - Eşzamanlı hesap: çıkış ile dönem hesabı yarışırsa ikinci ekleme tekil indekse takılıp hata vermez; var olan satır okunup güncellenir. (M.U)
   - `reservations.amenity_deliver`: sonradan tanımlanacak F&B rolüne de verilmeli (docs/07). (M.U)
 
 - **Paket B — düzeltmeler (2):**

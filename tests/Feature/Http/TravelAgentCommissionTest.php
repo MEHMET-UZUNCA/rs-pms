@@ -83,6 +83,29 @@ class TravelAgentCommissionTest extends DomainTestCase
         $this->assertSame(round($gross * 0.05 + 100 * (int) $this->res->fresh()->nights, 2), (float) $row->commission_amount);
     }
 
+    /** Çıkıştaki hesap ile dönem hesabı yarışırsa tek satır kalır; ikinci ekleme hata vermez, diğer sürecin satırı güncellenir. */
+    public function test_concurrent_calculation_keeps_one_row(): void
+    {
+        DB::table('pms_profiles')->where('id', $this->agent)->update(['commission_pct' => 8]);
+        $this->settleAndCheckOut();
+        $first = DB::table('pms_commissions')->where('reservation_id', $this->res->id)->sole();
+        DB::table('pms_commissions')->delete();
+
+        // Diğer süreç: bu sürecin okumasından sonra, eklemesinden önce aynı satırı yazar (manuel tutarla, onaylanmamış)
+        $raced = false;
+        DB::connection()->beforeExecuting(function (string $sql) use (&$raced, $first) {
+            if (! $raced && str_starts_with(strtolower($sql), 'insert') && str_contains($sql, 'pms_commissions')) {
+                $raced = true;
+                DB::table('pms_commissions')->insert(collect((array) $first)->except('id')->merge(['commission_amount' => 1, 'is_manual' => true])->all());
+            }
+        });
+        $row = app(CommissionService::class)->calculate($this->res->fresh());
+
+        $this->assertTrue($raced);
+        $this->assertSame(1, DB::table('pms_commissions')->where('reservation_id', $this->res->id)->count());
+        $this->assertSame([1.0, (float) $first->calculated_amount], [(float) $row->commission_amount, (float) $row->calculated_amount]);   // elle tutar korunur
+    }
+
     public function test_manual_change_approve_pay_and_statement(): void
     {
         DB::table('pms_profiles')->where('id', $this->agent)->update(['commission_pct' => 8]);   // kod yok: profil yüzdesi

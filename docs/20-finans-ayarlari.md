@@ -76,6 +76,8 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 ### Hesap
 
 - Acentalı rezervasyonun komisyonu **çıkışta kendiliğinden** hesaplanır. Hesap hatası çıkışı durdurmaz; ekrandan yeniden hesaplanır.
+- Rezervasyon + acenta başına tek komisyon satırı olur (tekil indeks). Çıkıştaki hesap ile dönem hesabı aynı anda çalışırsa ikinci ekleme
+  yok sayılır, var olan satır güncellenir (elle tutar ve onaylı satır korunur).
 - **Esas tutar:** rezervasyonun gerçekleşen kayıtlarıdır.
   - Yönlendirilen / aktarılan kayıtlar aslının rezervasyonunda sayılır (`origin_reservation_id`).
   - Düzeltmeler (ters kayıt) düşer.

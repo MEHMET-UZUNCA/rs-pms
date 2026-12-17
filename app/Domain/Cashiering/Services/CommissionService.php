@@ -57,13 +57,20 @@ class CommissionService
                 'amount_per_night' => $terms['amount_per_night'], 'nights' => $nights, 'base_amount' => $base, 'calculated_amount' => $amount,
                 'currency_code' => Property::query()->whereKey($reservation->property_id)->value('base_currency'), 'updated_at' => now(),
             ];
+            // Çıkıştaki hesap ile dönem hesabı aynı anda çalışırsa kilit henüz olmayan satırı tutmaz: tekil indeks (reservation_id,
+            // agent_profile_id) ikinci eklemeyi yok sayar, o zaman diğer sürecin yazdığı satır okunup güncellenir.
+            if (! $existing && DB::table('pms_commissions')->insertOrIgnore($values + [
+                'property_id' => $reservation->property_id, 'reservation_id' => $reservation->id, 'agent_profile_id' => $reservation->agent_profile_id,
+                'commission_amount' => $amount, 'status' => 'calculated', 'created_by' => $userId, 'created_at' => now(),
+            ]) === 0) {
+                $existing = DB::table('pms_commissions')->where('reservation_id', $reservation->id)->where('agent_profile_id', $reservation->agent_profile_id)
+                    ->lockForUpdate()->first();
+                if ($existing && $existing->status !== 'calculated') {
+                    return $existing;
+                }
+            }
             if ($existing) {
                 DB::table('pms_commissions')->where('id', $existing->id)->update($values + ($existing->is_manual ? [] : ['commission_amount' => $amount]));
-            } else {
-                DB::table('pms_commissions')->insert($values + [
-                    'property_id' => $reservation->property_id, 'reservation_id' => $reservation->id, 'agent_profile_id' => $reservation->agent_profile_id,
-                    'commission_amount' => $amount, 'status' => 'calculated', 'created_by' => $userId, 'created_at' => now(),
-                ]);
             }
 
             return DB::table('pms_commissions')->where('reservation_id', $reservation->id)->where('agent_profile_id', $reservation->agent_profile_id)->first();
