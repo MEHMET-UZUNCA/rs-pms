@@ -217,6 +217,14 @@ return [
         'revenue_by_code' => 'Departman kodu bazında gelir', 'postings' => 'Kayıt', 'net' => 'Net', 'tax' => 'Vergi', 'gross' => 'Brüt',
         'history' => 'Geçmiş', 'date' => 'İş günü', 'status' => 'Durum', 'started' => 'Başladı', 'finished' => 'Bitti', 'user' => 'Kullanıcı',
         'run_status' => ['running' => 'Çalışıyor', 'held' => 'Durdu', 'completed' => 'Tamamlandı', 'failed' => 'Hata'], 'items' => ':count kayıt',
+        'run_steps' => ':date gece kapanışı: adımlar ve uyarılar',   // A6
+        'warnings' => 'Kontrol uyarıları (cevapla ya da amir onayıyla geçilen)',   // A6
+        'acknowledged' => 'Onay',   // A6
+        'pick_date' => 'Önceki gece kapanışı',   // A6
+        'pick_show' => 'Göster',   // A6
+        'pick_missing' => ':date için gece kapanışı çalıştırılmamış.',   // A6
+        'closed_day' => 'Kapanan gün :date',   // A6
+        'back_to_last' => 'Son kapanışa dön',   // A6
     ],
 
     'password' => [

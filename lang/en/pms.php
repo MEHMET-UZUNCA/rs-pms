@@ -217,6 +217,14 @@ return [
         'revenue_by_code' => 'Revenue by department code', 'postings' => 'Postings', 'net' => 'Net', 'tax' => 'Tax', 'gross' => 'Gross',
         'history' => 'History', 'date' => 'Business date', 'status' => 'Status', 'started' => 'Started', 'finished' => 'Finished', 'user' => 'User',
         'run_status' => ['running' => 'Running', 'held' => 'Held', 'completed' => 'Completed', 'failed' => 'Failed'], 'items' => ':count items',
+        'run_steps' => 'Night audit :date: steps and warnings',   // A6
+        'warnings' => 'Check warnings (passed with an answer or supervisor approval)',   // A6
+        'acknowledged' => 'Approved',   // A6
+        'pick_date' => 'Earlier night audit',   // A6
+        'pick_show' => 'Show',   // A6
+        'pick_missing' => 'No night audit run for :date.',   // A6
+        'closed_day' => 'Closed day :date',   // A6
+        'back_to_last' => 'Back to last night audit',   // A6
     ],
 
     'password' => [

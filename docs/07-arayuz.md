@@ -237,6 +237,9 @@ misafirler **uyarıdır** (kapanışta No Show olur); her kontrolde ilgili rezer
 `night_audit.override` yetkisi olan kullanıcı gerekçe yazarak geçer (gerekçe kullanıcı adıyla kaydedilir). `F10` başlatır; adımlar:
 kontroller → no-show → oda ve paket ücretleri → istatistik ve gelir → iş gününü ilerlet. Yarıda kalan kapanış "devam et" ile kaldığı yerden
 sürer, çift kayıt üretmez. Son kapanan günün doluluk, satılan oda, ADR, RevPAR, oda ve toplam gelir özeti ve departman kodu bazında gelir; geçmiş.
+Geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu (`?date=gg.aa.yyyy`, son 60 kapanış listeden seçilir) o kapanışı açar (A6):
+adımları, hata iletileri, atlanan hizmet ücretleri, kontrol uyarıları (sayı, rezervasyon / folyo numaraları, amir gerekçesi) ve kapanan günün özeti.
+Kapanış formu her zaman güncel iş gününündür.
 
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 

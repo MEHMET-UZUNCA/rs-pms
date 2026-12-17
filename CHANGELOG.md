@@ -11,6 +11,8 @@
   kullanımı (HU) geceler (SORU-5 bayrakları); gece kapanışı paketinde. docs/10 FO8. (M.U)
 - **Gece kapanışı paketi (A5):** pakete çıkışlar, iptaller / no-show'lar, ertesi günün gelişleri (arşivde rapor tarihi ertesi gün),
   oda durumu ve uyumsuz odalar eklendi; oda durumu ve uyumsuz odalar kontroller geçtiği anki haliyle sabitlenir. docs/10. (M.U)
+- **Gece kapanışı ekranı (A6):** önceki bir kapanış tarihle seçilir (geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu):
+  adımları, hataları, atlanan hizmet ücretleri, kontrol uyarıları ve amir gerekçeleri, kapanan günün özeti. docs/07. (M.U)
 - **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
   işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
   tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan

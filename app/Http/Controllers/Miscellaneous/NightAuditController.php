@@ -7,6 +7,7 @@ use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Http\Controllers\Controller;
+use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,13 +21,22 @@ class NightAuditController extends Controller
 {
     public function __construct(private readonly NightAuditService $audit) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
         $property = app(Property::class);
-        $runs = DB::table('pms_night_audit_runs as r')->leftJoin('pms_users as u', 'u.id', '=', 'r.run_by')
-            ->where('r.property_id', $property->id)->orderByDesc('r.business_date')->limit(10)
-            ->get(['r.id', 'r.business_date', 'r.status', 'r.started_at', 'r.finished_at', 'r.exceptions_count', 'r.current_step', 'u.username']);
+        $columns = ['r.id', 'r.business_date', 'r.status', 'r.started_at', 'r.finished_at', 'r.exceptions_count', 'r.current_step', 'u.username'];
+        $runQuery = fn () => DB::table('pms_night_audit_runs as r')->leftJoin('pms_users as u', 'u.id', '=', 'r.run_by')->where('r.property_id', $property->id);
+        $runs = $runQuery()->orderByDesc('r.business_date')->limit(10)->get($columns);
         $last = $runs->firstWhere('status', 'completed');
+        // A6: önceki bir kapanışın adımları, uyarıları ve özeti tarih seçilerek görülür (?date=gg.aa.yyyy)
+        $picked = null;
+        if ($request->filled('date')) {
+            $day = BusinessDateInput::parse((string) $request->query('date'), $property->current_business_date);
+            $picked = $day ? ($runQuery()->where('r.business_date', $day->toDateString())->first($columns) ?? false) : false;
+            if ($picked) {
+                $last = $picked;
+            }
+        }
         $current = $runs->first(fn ($r) => $r->business_date === $property->current_business_date->toDateString() || str_starts_with((string) $r->business_date, $property->current_business_date->toDateString()));
 
         return view('miscellaneous.night-audit', [
@@ -40,6 +50,10 @@ class NightAuditController extends Controller
             'last' => $last,
             // HATA-79: son tamamlanan kapanışın adımları ve uyarıları (atlanan hizmet ücretleri) iş günü ilerledikten sonra da görünür
             'lastSteps' => $last ? DB::table('pms_night_audit_steps')->where('run_id', $last->id)->orderBy('sequence')->get() : collect(),
+            'lastChecks' => $last ? DB::table('pms_night_audit_checks')->where('run_id', $last->id)
+                ->where(fn ($q) => $q->where('items_count', '>', 0)->orWhereNotNull('acknowledged_reason'))->orderBy('id')->get() : collect(),
+            'picked' => $picked, 'pickedInput' => (string) $request->query('date', ''),
+            'runDates' => $runQuery()->orderByDesc('r.business_date')->limit(60)->pluck('r.business_date'),
             'stats' => $last ? DB::table('pms_daily_statistics')->where('property_id', $property->id)->where('business_date', $last->business_date)->where('dimension', 'total')->first() : null,
             'revenue' => $last ? DB::table('pms_daily_revenue as r')->join('pms_transaction_codes as t', 't.id', '=', 'r.transaction_code_id')
                 ->where('r.property_id', $property->id)->where('r.business_date', $last->business_date)
