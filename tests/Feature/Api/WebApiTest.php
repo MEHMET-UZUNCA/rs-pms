@@ -134,4 +134,36 @@ class WebApiTest extends DomainTestCase
         $this->withoutVite();
         $this->actingAs($user)->get('/reservations?f=web')->assertOk()->assertSee('Weber, Anna');
     }
+
+    public function test_web_cancel_posts_policy_penalty(): void
+    {
+        ReservationOptions::save($this->property, ['web_reservation_type' => 'GTD', 'web_market' => 'IND', 'web_source' => 'DIR'], null);
+        $policy = DB::table('pms_cancellation_policies')->insertGetId(['property_id' => $this->property, 'code' => 'WEB1', 'name' => '1 gece', 'created_at' => now(), 'updated_at' => now()]);
+        // Gelişten 200 gün önceye kadar ücretsiz değil: her iptalde ilk gece
+        DB::table('pms_cancellation_policy_rules')->insert(['policy_id' => $policy, 'days_before_arrival' => 200, 'penalty_type' => 'nights', 'penalty_value' => 1, 'applies_to_no_show' => false]);
+        DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', '27IND')->update(['cancellation_policy_id' => $policy]);
+        $cancel = fn (string $no) => $this->withHeader('Authorization', 'Bearer '.$this->token)->postJson("/api/v1/reservations/{$no}/cancel", ['last_name' => 'Weber']);
+        $book = fn (string $ref, string $from, string $to) => $this->withHeader('Authorization', 'Bearer '.$this->token)->postJson('/api/v1/reservations', ['external_reference' => $ref,
+            'arrival' => $from, 'departure' => $to, 'adults' => 2, 'room_type' => 'YMF', 'rate_code' => '27IND', 'guest' => ['last_name' => 'Weber', 'first_name' => 'Anna', 'email' => 'anna@example.com', 'phone' => '+49 151 000 000', 'nationality' => 'DE']])
+            ->assertCreated()->json('data.confirmation_number');
+
+        $no = $book('W-2001', '2027-03-10', '2027-03-13');
+        $r = Reservation::where('confirmation_number', $no)->firstOrFail();
+        $first = (float) DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->value('amount');
+        $json = $cancel($no)->assertOk()->assertJsonPath('data.status', 'cancelled')
+            ->assertJsonPath('data.penalty_currency', DB::table('pms_properties')->where('id', $this->property)->value('base_currency'))->json('data');
+        $this->assertEquals($first, $json['penalty_amount']);
+        $posting = DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $r->id)
+            ->where('p.source', 'cancellation_penalty')->sole(['p.amount', 'p.note', 'f.window']);
+        $this->assertSame([$first, 'via api', 1], [(float) $posting->amount, $posting->note, (int) $posting->window]);
+        $audit = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->where('action', 'cancellation_penalty')->sole();
+        $this->assertSame('api', json_decode($audit->new_values, true)['via']);
+
+        // Politika kuralı geçerli değilse ceza 0 ve kayıt yok
+        DB::table('pms_cancellation_policy_rules')->where('policy_id', $policy)->update(['days_before_arrival' => 1]);
+        $no2 = $book('W-2002', '2027-04-01', '2027-04-03');
+        $cancel($no2)->assertOk()->assertJsonPath('data.penalty_amount', 0)->assertJsonPath('data.penalty_currency', null);
+        $r2 = Reservation::where('confirmation_number', $no2)->firstOrFail();
+        $this->assertFalse(DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $r2->id)->exists());
+    }
 }

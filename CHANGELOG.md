@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Web API iptalinde politika cezası (Geliştirici 1):** `POST /api/v1/reservations/{onay no}/cancel` iptal politikası cezasını
+  hesaplar ve her zaman 1. pencereye yazar (kayıt notu "via api", denetimde `via: api`). Yanıtta `penalty_amount` ve `penalty_currency`
+  döner. Ceza yazılamazsa iptal de geri alınır (docs/11, docs/22). (M.U)
 - **Ekler hiçbir zaman otomatik silinmez (otel kararı, Geliştirici 1):** `pms:purge-attachments` komutu, gece planı ve "Kimlik eki
   saklama (gün)" ayarı kaldırıldı; kayıtlı ayar migration ile silinir. `purged_at` sütunu kalır, kullanılmıyor (docs/22). (M.U)
 - **SORU-19/8 no-show cezası girişi (Geliştirici 1):** gece denetimi için tek çağrı `NoShowPenalty::apply()`.

@@ -170,6 +170,19 @@ Rezervasyonun güncel durumu (aynı biçim). Soyad eşleşmezse ya da rezervasyo
 Gövde: `{"last_name": "Weber"}`. Giriş gününden önce iptal edilir (iptal nedeni "Misafir iptal etti", iptal numarası verilir).
 Giriş günü ve sonrasında `409 {"error": "too_late"}` — otel iptal eder.
 
+- İptal politikası cezası (docs/22) ön büro iptalindeki gibi hesaplanır ve **her zaman yazılır**: ön büro penceresindeki "cezayı yaz"
+  kutusu yoktur.
+  - Ceza 1. pencereye ceza departman koduyla yazılır (`source = cancellation_penalty`, kayıt notu `via api`). Denetim kaydı
+    `cancellation_penalty` içinde `via: api` bulunur.
+- Cevap rezervasyon biçimindedir; ek olarak `penalty_amount` (ceza yoksa 0) ve `penalty_currency` (otel para birimi, ceza yoksa `null`)
+  döner:
+
+```json
+{ "data": { "confirmation_number": "000123", "status": "cancelled", "...": "...", "penalty_amount": 640.00, "penalty_currency": "EUR" } }
+```
+
+- Ceza yazılamazsa (ceza departman kodu tanımlı değil) iptal de geri alınır ve `409 {"error": "rejected"}` döner.
+
 ### Hatalar (rezervasyon)
 
 | Kod | Ne zaman |
