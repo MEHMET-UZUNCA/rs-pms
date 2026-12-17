@@ -565,6 +565,11 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::put('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'save'])->whereNumber('id')->name('update');
         Route::delete('/{id}', [\App\Http\Controllers\Setup\DocumentTemplateController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
+    // --- Geliştirici 1, parti 6 (fiyat kısıtlamaları) ---
+    Route::middleware('permission:setup.rate_restrictions')->prefix('settings/rate-restrictions')->name('setup.rate-restrictions.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\RateRestrictionController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\RateRestrictionController::class, 'apply'])->name('apply');
+    });
     Route::middleware('permission:reservations.edit')->group(function () {
         Route::post('/reservations/{reservation}/rebates', [\App\Http\Controllers\Reservations\RebateController::class, 'store'])->whereNumber('reservation')->name('reservations.rebates.store');
         Route::delete('/reservations/{reservation}/rebates/{link}', [\App\Http\Controllers\Reservations\RebateController::class, 'destroy'])->whereNumber(['reservation', 'link'])->name('reservations.rebates.destroy');

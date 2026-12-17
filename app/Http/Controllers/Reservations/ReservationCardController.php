@@ -103,7 +103,8 @@ class ReservationCardController extends Controller
             unset($data['tax_exemption_id']);   // değişmediyse yeni bağlanan profilin muafiyeti geçebilir
         }
         try {
-            $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->company_profile_id, (int) $x->agent_profile_id];
+            $key = fn (Reservation $x) => [$x->arrival_date->toDateString(), $x->departure_date->toDateString(), (int) $x->rate_code_id, (int) $x->company_profile_id, (int) $x->agent_profile_id,
+                (int) $x->room_type_id];   // parti 6: günlük kısıtlama oda tipine bağlı olabilir
             $before = $key($reservation);
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme

@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Parti 6 — fiyat kısıtlamaları (Suite8 Rate Restrictions, Geliştirici 1):**
+  - Ayarlar → Fiyat Kısıtlamaları: fiyat kodu ve oda tipi bazında günlük satışa kapalı, girişe / çıkışa kapalı, en az / en çok gece,
+    en az / en çok gün önceden. Oda tipi × gün takvimi; tarih aralığı ve haftanın günleriyle toplu giriş / temizleme.
+  - Rezervasyon kartında denetlenir: uyarı verilir, `reservations.rate_override` yetkisiyle "Yine de kaydet".
+    Hızlı rezervasyonda kısıtlama nedeni gösterilir.
+  - Web API: kısıtlı fiyat kodu müsaitlikte listelenmez, rezervasyon `409 not_sellable` ile reddedilir.
+  - Yetki `setup.rate_restrictions` (SUP, IT1, FOM, SLM). Kullanılmayan `pms_rate_restrictions` tablosu kullanıldı; yalnız tarih indeksi
+    eklendi (docs/21). (M.U)
 - **Testçi bulguları (Geliştirici 1):**
   - HATA-80: vardiya hareket listesinde ve dökümünde ters çevrilen depozito mahsup satırı "ters kayıt" olarak işaretli ve soluk görünür.
   - Rezervasyon kartı: misafir anlaşmanın sahibiyse "Anlaşmalı fiyat önerildi" ipucunda boş parantez basılmaz.

@@ -25,6 +25,13 @@ class ModuleDefaultsSeeder extends Seeder
         $this->cashMovements();
         $this->packageB();
         $this->batch5();
+        $this->batch6();
+    }
+
+    /** Parti 6 (fiyat kısıtlamaları) yetkileri — Geliştirici 1. Gelir / satış rolü (RSM) yok; fiyat kodu yetkisi gibi SLM. */
+    private function batch6(): void
+    {
+        $this->permission('setup.rate_restrictions', 'Fiyat kısıtlamaları (kapalı, CTA, CTD, gece sınırı)', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
     }
 
     /** Parti 5 (finans) yetkileri — Geliştirici 1. */

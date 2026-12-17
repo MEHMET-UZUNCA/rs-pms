@@ -107,7 +107,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Day Types, Day Types Calendar, Day Type Schema | ➕ | `pms_day_types`, `pms_day_type_calendar`, `pms_rate_amounts.day_type_id` |
 | Frequencies | ✅ | `pms_rate_amounts.weekdays`, `pms_fixed_charges.frequency` |
 | Packages, Master/Sub Packages, Package Report Groups | ✅ | `pms_packages`, `pms_package_elements` |
-| BAR Availability, Rate Availability (Level) | ✅ | `pms_rate_restrictions` |
+| BAR Availability, Rate Availability (Level) | ✅ | `pms_rate_restrictions`; Ayarlar → Fiyat Kısıtlamaları (closed, CTA, CTD, LOS, erken rezervasyon), kart / hızlı sorgu / web API denetimi (docs/21) |
 | Rate Difference Reasons | ✅ | `pms_reason_codes.category = rate_override` |
 | Turnaway Reasons | ✅ | `pms_turnaways` — ekran: Reservation → Turnaways (`/turnaway`), nedenler Kod tabloları → Turnaway nedenleri |
 | Policies (iptal, depozito) | ✅ | `pms_cancellation_policies`, `pms_deposit_policies` |

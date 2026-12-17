@@ -4,6 +4,7 @@ namespace App\Domain\Reservations\Services;
 
 use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Services\RateRestrictionService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use Carbon\CarbonImmutable;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Gate;
  *  - Kapasite: oda tipinde müsaitlik + overbooking sınırı aşılamaz; "yine de kaydet" yalnız reservations.overbooking yetkisiyle (istekte overbook=1).
  *  - Fiyat kodu satış kuralları (Fidelio): satış dönemi, en az / en çok gece, erken rezervasyon günleri; "yine de kaydet"
  *    reservations.rate_override yetkisiyle (istekte rate_override=1). Web API'de geçersiz kod reddedilir.
+ *  - Parti 6: günlük fiyat kısıtlamaları (kapalı, CTA, CTD, gece ve erken rezervasyon sınırları; RateRestrictionService) aynı yoldan denetlenir.
  * Fidelio eşitlemesi (Geçiş Merkezi) ve aktarım muaftır: eski PMS'te kaydedilmiş olan kayıt aynen gelir.
  */
 class BookingRules
@@ -47,7 +49,7 @@ class BookingRules
      *
      * @return list<string>
      */
-    public function rateIssues(RateCode $rate, CarbonImmutable $today, CarbonImmutable $arrival, int $nights): array
+    public function rateIssues(RateCode $rate, CarbonImmutable $today, CarbonImmutable $arrival, int $nights, ?int $roomTypeId = null): array
     {
         $lead = (int) $today->diffInDays($arrival, false);
         $d = fn ($x) => Carbon::parse($x)->format('d.m.Y');
@@ -70,6 +72,8 @@ class BookingRules
         if ($rate->max_advance_days && $lead > $rate->max_advance_days) {
             $issues[] = __('pms.rules.max_advance', ['n' => $rate->max_advance_days]);
         }
+        // Parti 6: günlük kısıtlamalar (oda tipi verilmezse yalnız bütün tiplere konan kısıtlamalar)
+        array_push($issues, ...app(RateRestrictionService::class)->issues((int) $rate->property_id, (int) $rate->id, $roomTypeId, $today, $arrival, $arrival->addDays($nights)));
 
         return $issues;
     }
@@ -83,9 +87,9 @@ class BookingRules
         return collect($found)->flatten()->contains($rateCodeId);
     }
 
-    public function sellable(RateCode $rate, CarbonImmutable $today, CarbonImmutable $arrival, int $nights): bool
+    public function sellable(RateCode $rate, CarbonImmutable $today, CarbonImmutable $arrival, int $nights, ?int $roomTypeId = null): bool
     {
-        return $this->rateIssues($rate, $today, $arrival, $nights) === [];
+        return $this->rateIssues($rate, $today, $arrival, $nights, $roomTypeId) === [];
     }
 
     /** Kartta fiyat kodu kuralları: uyarı + yetkiliye "yine de kaydet". */
@@ -95,7 +99,8 @@ class BookingRules
             return;
         }
         $rate = RateCode::query()->find($reservation->rate_code_id);
-        $issues = $rate ? $this->rateIssues($rate, $today, $reservation->arrival_date->toImmutable(), (int) $reservation->arrival_date->diffInDays($reservation->departure_date)) : [];
+        $issues = $rate ? $this->rateIssues($rate, $today, $reservation->arrival_date->toImmutable(), (int) $reservation->arrival_date->diffInDays($reservation->departure_date),
+            (int) $reservation->room_type_id ?: null) : [];
         if ($rate?->is_negotiated && ! $this->hasAgreement($reservation, (int) $rate->id)) {
             $issues[] = __('pms.rules.negotiated');   // Suite8: anlaşmalı fiyat yalnız anlaşması olan misafir / firma / acentaya
         }

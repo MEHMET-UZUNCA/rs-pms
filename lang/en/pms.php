@@ -32,6 +32,7 @@ return [
         'reports' => 'Reports', 'outlets' => 'Outlets', 'department_codes' => 'Department Codes', 'taxes' => 'Taxes', 'tax_exemptions' => 'Tax Exemptions', 'commission_codes' => 'Commission Codes', 'commissions' => 'Travel Agent Commissions', 'voucher_types' => 'Voucher Types', 'rebate_codes' => 'Rebate Codes', 'vouchers' => 'Gift Vouchers', 'users' => 'Users',
         'registration_cards' => 'Registration Cards',
         'document_templates' => 'Document Templates',
+        'rate_restrictions' => 'Rate Restrictions',
         'coming_soon' => 'Not available yet',
     ],
 
@@ -264,6 +265,7 @@ return [
         'groups' => ['profiles' => 'Profiles', 'front_office' => 'Front Desk', 'setup' => 'Setup', 'reservations' => 'Reservations', 'cashiering' => 'Cashiering', 'night_audit' => 'Night Audit', 'housekeeping' => 'Housekeeping', 'reports' => 'Reports'],
         'perm' => ['setup_commission' => 'Commission codes', 'cashiering_commission' => 'Travel agent commissions (calculate, approve, pay)', 'setup_voucher' => 'Voucher types', 'setup_rebate' => 'Rebate codes', 'cashiering_voucher' => 'Issue / cancel gift vouchers', 'setup_tax_exemption' => 'Tax exemption setup', 'cashiering_tax_exemption_apply' => 'Apply tax exemption in billing', 'profiles_tax_exemption' => 'Tax exemption on profiles', 'reservations_tax_exemption' => 'Tax exemption on reservations', 'profiles_negotiated_rates' => 'Negotiated rates on profiles (add / remove / order)', 'reservations_amenity_deliver' => 'Amenity delivery list (housekeeping / F&B)', 'reservations_authorization' => 'Request / approve card pre-authorizations', 'reservations_security_deposit' => 'Security deposit (collect, refund, withhold)', 'front_office_undo_checkout' => 'Undo check-out (reinstate departed guest)', 'setup_users_unlock' => 'Unlock locked users', 'reservations_rate_override' => 'Save despite rate code rules', 'cashiering_credit_bill' => 'Cancel invoices (credit note)', 'cashiering_exchange' => 'Currency exchange', 'cashiering_cash_transfer' => 'Cash transfers and drops', 'setup_migration' => 'Migration Center (legacy PMS, parallel period)', 'migration_reconcile' => 'Reconciliation with the legacy PMS', 'front_office_logbook' => 'Logbook', 'front_office_luggage' => 'Luggage storage', 'cashiering_ar' => 'Accounts receivable (A/R)', 'setup_rooms' => 'Room types and rooms', 'setup_interfaces' => 'Interfaces (telephone exchange, TV)', 'setup_audit' => 'Audit log', 'reports_front_office' => 'Reports: front office and rates', 'reports_housekeeping' => 'Reports: rooms and housekeeping', 'reports_occupancy' => 'Reports: occupancy and manager', 'reports_finance' => 'Reports: cashiering', 'reservations_overbooking' => 'Overbooking limits and booking over the limit', 'front_office_requests' => 'Guest requests and complaints', 'cashiering_shifts' => 'Shifts of all cashiers', 'cashiering_accounts' => 'New financial account (PM)', 'setup_options' => 'Reservation options', 'setup_exchange_rates' => 'Exchange rates', 'setup_rates' => 'Rates', 'front_office_lost_found' => 'Lost & Found', 'profiles_view' => 'View profiles', 'profiles_edit' => 'New / edit profiles', 'setup_outlets' => 'Outlets', 'setup_transaction_codes' => 'Department Codes', 'setup_users' => 'Users and Roles', 'reservations_view' => 'Reservation Navigator', 'reservations_edit' => 'New / Edit Reservation', 'reservations_checkin' => 'Check In', 'reservations_checkout' => 'Check Out', 'cashiering_billing' => 'Billing (view folios)', 'cashiering_post' => 'Postings, payments and transfers', 'cashiering_reverse' => 'Corrections (reverse postings)', 'night_audit_view' => 'Night Audit screen', 'night_audit_run' => 'Run Night Audit', 'night_audit_override' => 'Supervisor override of night audit checks', 'housekeeping_view' => 'Housekeeping screen', 'housekeeping_status' => 'Change room status', 'housekeeping_outage' => 'Out of Order / Out of Service',
             'setup_document_templates' => 'Document templates (registration card)',
+            'setup_rate_restrictions' => 'Rate restrictions (closed, CTA, CTD, stay limits)',
         ],
     ],
 
@@ -1012,5 +1014,21 @@ Müller, Anna
         'language' => 'Language', 'default' => 'Default', 'body' => 'Text',
         'fields_hint' => 'Plain text; line breaks are kept, HTML is not interpreted. Fields:',
         'default_body' => "I confirm that the details above are correct. I accept the hotel rules and agree to settle my account on departure; if a company or agent does not pay, I remain liable.\nThe hotel is not responsible for valuables not left in the safe. Check-out time is 12:00.\nMy personal data are processed for accommodation and legal registration purposes.",
+    ],
+    'rr' => [
+        'title' => 'Rate Restrictions', 'subtitle' => 'Suite8 Rate Restrictions: daily closed, closed to arrival / departure, stay and booking-window limits per rate code and room type.',
+        'start' => 'From', 'days' => 'Days', 'rate_code' => 'Rate code', 'room_type' => 'Room type', 'all_rates' => 'All rate codes', 'all_types' => 'All types',
+        'show' => 'Show', 'bulk' => 'Set restriction for a date range', 'from' => 'From', 'to' => 'To', 'weekdays' => 'Days of week',
+        'weekday_names' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], 'flags' => 'Restriction',
+        'is_closed' => 'Closed', 'closed_to_arrival' => 'Closed to arrival', 'closed_to_departure' => 'Closed to departure',
+        'min_los' => 'Min. nights', 'max_los' => 'Max. nights', 'min_advance_days' => 'Min. days in advance', 'max_advance_days' => 'Max. days in advance',
+        'apply' => 'Apply', 'clear' => 'Clear', 'clear_confirm' => 'Remove the restrictions of this scope on the selected days?',
+        'applied' => 'Restriction written for :count day(s).', 'cleared' => 'Restrictions removed for :count day(s).',
+        'legend' => 'X closed · CTA closed to arrival · CTD closed to departure · 2-7 min-max nights · A3-90 min-max days in advance. The grid shows the selected rate code scope; "All rate codes" rows apply to every rate code.',
+        'hint' => 'Applying replaces the restriction of the chosen scope on the selected days; empty values remove it. Blank rate code or room type = all. The strictest of all matching rows applies. Saving a reservation that breaks a restriction needs the rate override permission ("Save anyway"); the web API refuses it.',
+        'err_past' => 'The range cannot start before the business date.', 'err_range' => 'At most :n days at once.', 'err_min_max' => 'The maximum is smaller than the minimum.',
+        'err_closed' => 'closed on :dates', 'err_cta' => 'closed to arrival on :date', 'err_ctd' => 'closed to departure on :date',
+        'err_min_los' => 'min. :n nights (restriction :date)', 'err_max_los' => 'max. :n nights (restriction :date)',
+        'err_min_advance_days' => 'book at least :n days ahead (restriction :date)', 'err_max_advance_days' => 'book at most :n days ahead (restriction :date)',
     ],
 ];

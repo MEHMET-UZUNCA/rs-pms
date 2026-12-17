@@ -32,6 +32,7 @@ return [
         'reports' => 'Raporlar', 'outlets' => "Outlet'ler", 'department_codes' => 'Departman Kodları', 'taxes' => 'Vergiler', 'tax_exemptions' => 'Vergi Muafiyetleri', 'commission_codes' => 'Komisyon Kodları', 'commissions' => 'Acenta Komisyonları', 'voucher_types' => 'Hediye Çeki Türleri', 'rebate_codes' => 'İndirim Kodları', 'vouchers' => 'Hediye Çekleri', 'users' => 'Kullanıcılar',
         'registration_cards' => 'Kayıt Kartları',
         'document_templates' => 'Belge Şablonları',
+        'rate_restrictions' => 'Fiyat Kısıtlamaları',
         'coming_soon' => 'Sırası gelince açılacak',
     ],
 
@@ -264,6 +265,7 @@ return [
         'groups' => ['profiles' => 'Profiller', 'front_office' => 'Ön büro', 'setup' => 'Ayarlar', 'reservations' => 'Rezervasyon', 'cashiering' => 'Kasa', 'night_audit' => 'Gece kapanışı', 'housekeeping' => 'Kat hizmetleri', 'reports' => 'Raporlar'],
         'perm' => ['setup_commission' => 'Komisyon kodları', 'cashiering_commission' => 'Acenta komisyonları (hesap, onay, ödeme)', 'setup_voucher' => 'Hediye çeki türleri', 'setup_rebate' => 'İndirim kodları (rebate)', 'cashiering_voucher' => 'Hediye çeki kesme / iptal', 'setup_tax_exemption' => 'Vergi muafiyeti tanımları', 'cashiering_tax_exemption_apply' => 'Kasada vergi muafiyeti uygulama', 'profiles_tax_exemption' => 'Profilde vergi muafiyeti', 'reservations_tax_exemption' => 'Rezervasyonda vergi muafiyeti', 'profiles_negotiated_rates' => 'Profil anlaşmalı fiyatları (ekle / sil / sırala)', 'reservations_amenity_deliver' => 'İkram teslim listesi (kat hizmetleri / F&B)', 'reservations_authorization' => 'Kart ön provizyonu isteme / onaylama', 'reservations_security_deposit' => 'Güvence depozitosu (alma, iade, kesinti)', 'front_office_undo_checkout' => 'Çıkışı geri al', 'setup_users_unlock' => 'Kilitli kullanıcıyı açma', 'reservations_rate_override' => 'Fiyat kodu kurallarını geçerek kaydetme', 'cashiering_credit_bill' => 'Fatura iptali (iade faturası)', 'cashiering_exchange' => 'Döviz bozdurma', 'cashiering_cash_transfer' => 'Kasa devri ve para çekme', 'setup_migration' => 'Geçiş Merkezi (eski PMS, paralel dönem)', 'migration_reconcile' => 'Eski PMS ile mutabakat', 'front_office_logbook' => 'Logbook (devir defteri)', 'front_office_luggage' => 'Bagaj emanet', 'cashiering_ar' => 'Cari hesaplar (A/R)', 'setup_rooms' => 'Oda tipleri ve odalar', 'setup_interfaces' => 'Arayüzler (santral, TV)', 'setup_audit' => 'Değişiklik kaydı', 'reports_front_office' => 'Raporlar: ön büro ve fiyat', 'reports_housekeeping' => 'Raporlar: odalar ve kat hizmetleri', 'reports_occupancy' => 'Raporlar: doluluk ve yönetim', 'reports_finance' => 'Raporlar: kasa / finans', 'reservations_overbooking' => 'Overbooking sınırı ve sınır üstü kayıt', 'front_office_requests' => 'Misafir istekleri ve şikâyetler', 'cashiering_shifts' => 'Bütün kasiyerlerin vardiyaları', 'cashiering_accounts' => 'Rezervasyonsuz hesap (PM) açma', 'setup_options' => 'Rezervasyon seçenekleri', 'setup_exchange_rates' => 'Döviz kurları', 'setup_rates' => 'Fiyat kodları', 'front_office_lost_found' => 'Kayıp eşya (Lost & Found)', 'profiles_view' => 'Profil görüntüleme', 'profiles_edit' => 'Profil açma ve düzenleme', 'setup_outlets' => 'Outlet tanımları', 'setup_transaction_codes' => 'Departman kodları', 'setup_users' => 'Kullanıcılar ve roller', 'reservations_view' => 'Rezervasyon Navigatörü', 'reservations_edit' => 'Rezervasyon açma ve düzenleme', 'reservations_checkin' => 'Giriş (check-in)', 'reservations_checkout' => 'Çıkış (check-out)', 'cashiering_billing' => 'Folyo görüntüleme', 'cashiering_post' => 'Kayıt, ödeme ve transfer', 'cashiering_reverse' => 'Düzeltme (ters kayıt)', 'night_audit_view' => 'Gece kapanışı ekranı', 'night_audit_run' => 'Gece kapanışını çalıştırma', 'night_audit_override' => 'Gece kapanışı kontrollerini amir onayıyla geçme', 'housekeeping_view' => 'Kat hizmetleri ekranı', 'housekeeping_status' => 'Oda durumu değiştirme', 'housekeeping_outage' => 'Arızalı / hizmet dışı oda (OOO/OOS)',
             'setup_document_templates' => 'Belge şablonları (kayıt kartı)',
+            'setup_rate_restrictions' => 'Fiyat kısıtlamaları (kapalı, CTA, CTD, gece sınırı)',
         ],
     ],
 
@@ -1012,5 +1014,21 @@ Kaya, Ayşe
         'language' => 'Dil', 'default' => 'Varsayılan', 'body' => 'Metin',
         'fields_hint' => 'Düz metin; satır sonları korunur, HTML işlenmez. Alanlar:',
         'default_body' => "Yukarıdaki bilgilerin doğru olduğunu beyan ederim. Otel kurallarını kabul eder, ayrılışta hesabımı ödemeyi taahhüt ederim; firma ya da acenta ödemezse sorumluluk bana aittir.\nKasaya bırakılmayan değerli eşyadan otel sorumlu değildir. Çıkış saati 12:00'dir.\nKişisel verilerim konaklama ve yasal bildirim amacıyla işlenir.",
+    ],
+    'rr' => [
+        'title' => 'Fiyat Kısıtlamaları', 'subtitle' => 'Suite8 Rate Restrictions: fiyat kodu ve oda tipi bazında günlük kapalı, girişe / çıkışa kapalı, gece ve erken rezervasyon sınırları.',
+        'start' => 'Başlangıç', 'days' => 'Gün', 'rate_code' => 'Fiyat kodu', 'room_type' => 'Oda tipi', 'all_rates' => 'Bütün fiyat kodları', 'all_types' => 'Bütün tipler',
+        'show' => 'Göster', 'bulk' => 'Tarih aralığına kısıtlama', 'from' => 'Başlangıç', 'to' => 'Bitiş', 'weekdays' => 'Haftanın günleri',
+        'weekday_names' => ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'], 'flags' => 'Kısıtlama',
+        'is_closed' => 'Satışa kapalı', 'closed_to_arrival' => 'Girişe kapalı', 'closed_to_departure' => 'Çıkışa kapalı',
+        'min_los' => 'En az gece', 'max_los' => 'En çok gece', 'min_advance_days' => 'En az gün önceden', 'max_advance_days' => 'En çok gün önceden',
+        'apply' => 'Uygula', 'clear' => 'Temizle', 'clear_confirm' => 'Seçilen günlerde bu kapsamın kısıtlamaları silinsin mi?',
+        'applied' => ':count güne kısıtlama yazıldı.', 'cleared' => ':count günün kısıtlaması silindi.',
+        'legend' => 'X kapalı · CTA girişe kapalı · CTD çıkışa kapalı · 2-7 en az-en çok gece · A3-90 en az-en çok gün önceden. Tablo seçilen fiyat kodu kapsamını gösterir; "Bütün fiyat kodları" satırları her koda uygulanır.',
+        'hint' => 'Uygula, seçilen günlerde seçilen kapsamın kısıtlamasını değiştirir; boş değerler kısıtlamayı kaldırır. Fiyat kodu ya da oda tipi boşsa hepsi. Uyan bütün satırların en sıkısı geçerlidir. Kısıtlamaya uymayan rezervasyon yalnız fiyat kuralı yetkisiyle ("Yine de kaydet") kaydedilir; web API reddeder.',
+        'err_past' => 'Aralık iş gününden önce başlayamaz.', 'err_range' => 'Bir seferde en çok :n gün.', 'err_min_max' => 'En çok değeri en az değerinden küçük.',
+        'err_closed' => ':dates satışa kapalı', 'err_cta' => ':date girişe kapalı', 'err_ctd' => ':date çıkışa kapalı',
+        'err_min_los' => 'en az :n gece (:date kısıtlaması)', 'err_max_los' => 'en çok :n gece (:date kısıtlaması)',
+        'err_min_advance_days' => 'en az :n gün önceden (:date kısıtlaması)', 'err_max_advance_days' => 'en çok :n gün önceden (:date kısıtlaması)',
     ],
 ];

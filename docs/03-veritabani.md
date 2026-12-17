@@ -456,6 +456,8 @@ is_closed, closed_to_arrival, closed_to_departure BOOLEAN,
 min_los, max_los, min_advance_days, max_advance_days SMALLINT null, updated_by, timestamps
 UQ(property_id, rate_code_id, room_type_id, date)
 ```
+Parti 6'da kullanılmaya başlandı (`RateRestrictionService`, docs/21). Ek indeks: `(property_id, date)`. Boş kapsamlı (NULL) satırlar benzersiz
+indeksle engellenmediği için toplu giriş aynı kapsamda tek satır bırakır.
 
 ### pms_inventory_daily — Günlük müsaitlik (önbellek tablosu)
 ```
