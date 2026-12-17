@@ -17,6 +17,10 @@
   hesap Yazılımcı 1'in `CreditLimitService`'iyle; gece kapanışı paketinde oda ücretleri yazıldıktan sonraki haliyle. docs/10 FI8. (M.U)
 - **Oda durum sebepleri (B7):** Ayarlar → Kod tabloları → Oda durum sebepleri (Suite8 Room Status Reasons; OOO / OOS için tek liste,
   Varsayılan (Suite8)). OOO / OOS yalnız etkin oda durum sebebiyle girilir (önce her sebep kodu kabul ediliyordu); "not zorunlu" sebepte not istenir. docs/07. (M.U)
+- **Inspected kontrol listesi (B5):** Ayarlar → Kontrol listeleri (oda tipine özel ya da genel; `*` zorunlu adım; P6 tabloları
+  `key = inspection`), Kat Hizmetleri → ✓ Kontrol / telefonda "Kontrol (liste)": zorunlu adımlar tamamsa oda Inspected, değilse kayıt
+  yazılır oda kalır; son kontroller (`pms_room_inspections`). Rezervasyon seçeneği "Inspected öncesi kontrol listesi": isteğe bağlı
+  (Varsayılan (Suite8)) / zorunlu (toplu INS geçen kontrol ister). docs/03 P6, docs/07. (M.U)
 - **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
   işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
   tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan

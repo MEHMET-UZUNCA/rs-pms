@@ -318,6 +318,8 @@ return [
         'meals_first_day' => 'First day', 'meals_departure_day' => 'Departure day', 'meals_day_use' => 'Day use reservations',
         'meals' => ['breakfast' => 'Breakfast', 'lunch' => 'Lunch', 'dinner' => 'Dinner'],
         'meal_hint' => 'Used for the daily meal counts (kitchen forecast): which meals of a board are counted on the arrival day, the departure day and for day use.',
+        'inspection_checklist' => 'Checklist before Inspected',   // B5
+        'checklist' => ['optional' => 'Optional — Default (Suite8)', 'required' => 'Required'],   // B5
     ],
 
     'exchange' => [
@@ -1169,5 +1171,36 @@ Müller, Anna
         'override' => 'Supervisor approval: save the rate outside the guardrail', 'reason' => 'Reason',
         'err_reason' => 'Enter a reason to save a rate outside the guardrail.',
         'need_supervisor' => 'A supervisor with the "Approve manual rates outside the guardrail" permission must approve this rate.',
+    ],
+    // B5: Inspected kontrol listesi
+    'insp' => [
+        'title' => 'Inspection — room :room',
+        'setup_title' => 'Inspection Checklists',
+        'setup_subtitle' => 'Checklists for setting rooms to Inspected',
+        'room_type' => 'Room type',
+        'all_types' => '— all room types —',
+        'none' => 'No checklist yet.',
+        'sort' => 'Order',
+        'steps' => 'Steps',
+        'steps_hint' => 'One step per line, in order. Start a line with * to make the step required.',
+        'used' => 'Inspections recorded with this checklist: :count',
+        'setup_hint' => 'The checklist of the room type is used, otherwise the general one (no room type). Whether a checklist is needed before Inspected is set in Reservation Options (default (Suite8): optional).',
+        'saved' => 'Checklist saved.',
+        'deleted' => 'Checklist deleted.',
+        'err_steps' => 'Enter at least one step.',
+        'err_room' => 'Room not found.',
+        'required' => 'An inspection checklist is required before Inspected: room(s) :rooms (Housekeeping → ✓ Inspect).',
+        'failed' => 'Inspection not passed; the room stays as it is. Required steps not checked: :steps',
+        'passed' => 'Room :room inspected.',
+        'required_step' => 'Required',
+        'form_hint' => 'When all required steps (*) are checked the room becomes Inspected; otherwise the inspection is saved and the room stays as it is.',
+        'no_template' => 'No checklist is defined for this room type; saving sets the room to Inspected.',
+        'note' => 'Note',
+        'submit' => 'Save inspection',
+        'history' => 'Last inspections',
+        'ok' => 'Passed',
+        'not_ok' => 'Not passed',
+        'unchecked' => 'Not checked',
+        'link' => 'Inspect (checklist)',
     ],
 ];

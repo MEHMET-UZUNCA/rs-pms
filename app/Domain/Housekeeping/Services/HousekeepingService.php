@@ -21,8 +21,9 @@ class HousekeepingService
      * Clean / Inspected verilince MUR kapanır (oda zaten temiz görünse de: kat görevlisi odayı yaptı).
      *
      * @param array<int> $roomIds
+     * @param  bool  $checklistDone  B5: kontrol listesinden geçerek (InspectionService)
      */
-    public function setStatus(int $propertyId, array $roomIds, string $code, ?int $userId): int
+    public function setStatus(int $propertyId, array $roomIds, string $code, ?int $userId, bool $checklistDone = false): int
     {
         $status = DB::table('pms_hk_status_codes')->where('property_id', $propertyId)->where('code', $code)->where('is_active', true)->first()
             ?? throw new HousekeepingException(__('pms.err.hk_code', ['code' => $code]));
@@ -30,9 +31,17 @@ class HousekeepingService
             return DB::transaction(fn () => collect($roomIds)->filter(fn ($id) => $this->serviceFlags->set($propertyId, (int) $id, 'dnd', true, ['user_id' => $userId]))->count());
         }
 
-        return DB::transaction(function () use ($propertyId, $roomIds, $status, $userId) {
+        return DB::transaction(function () use ($propertyId, $roomIds, $status, $userId, $checklistDone) {
             $count = 0;
-            foreach (DB::table('pms_rooms')->where('property_id', $propertyId)->whereIn('id', $roomIds)->lockForUpdate()->get() as $room) {
+            $rooms = DB::table('pms_rooms')->where('property_id', $propertyId)->whereIn('id', $roomIds)->lockForUpdate()->get();
+            if ($status->kind !== 'flag' && $status->maps_to === 'inspected' && ! $checklistDone) {
+                // B5: kontrol listesi zorunluysa Inspected yalnız geçen kontrolle (Kat Hizmetleri → Kontrol)
+                $missing = InspectionService::missing($propertyId, $rooms->where('hk_status', '!=', 'inspected'));
+                if ($missing) {
+                    throw new HousekeepingException(__('pms.insp.required', ['rooms' => implode(', ', $missing)]));
+                }
+            }
+            foreach ($rooms as $room) {
                 [$field, $value] = $status->kind === 'flag' ? ['hk_flag', $status->code] : ['hk_status', $status->maps_to];
                 if ($field === 'hk_status' && in_array($value, ['clean', 'inspected'], true)) {
                     $cleared = $this->serviceFlags->clear($propertyId, (int) $room->id, $value, $userId, 'mur');

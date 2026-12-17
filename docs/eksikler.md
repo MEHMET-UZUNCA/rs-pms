@@ -140,7 +140,7 @@ Kullanıcı kararı: hepsi yapılacak, gerekmeyecek olanlar bekletilecek.
 | 4 | Profil ekleri: tercihler, ilişkiler, üyelikler, anlaşmalı fiyatlar, pazarlama kodları — docs/07 §7.3 | ✅ |
 | 5 | Finans ayarları: acenta komisyonu, vergi muafiyeti / stopaj, depozito ve iptal kuralları, voucher, rebate kodları | sırada |
 | 6 | Fiyat ekleri: promosyonlar, doluluğa göre fiyat, guardrail, gün tipleri ve takvim, kısıtlar | sırada |
-| 7 | Odalar ve yönetim: bağlantılı odalar, oda uyuşmazlıkları, çamaşırhane, kontrol listeleri, bütçe, elle istatistik, kayıtlı raporlar, onay istekleri | kısmen: SORU-7, MUR / DND (+ API), uyuşmazlıklar (EKSIK-20) ✅ |
+| 7 | Odalar ve yönetim: bağlantılı odalar, oda uyuşmazlıkları, çamaşırhane, kontrol listeleri, bütçe, elle istatistik, kayıtlı raporlar, onay istekleri | kısmen: SORU-7, MUR / DND (+ API), uyuşmazlıklar (EKSIK-20) ✅; OOO / OOS sebepleri (B7), Inspected kontrol listesi (B5; zorunluluk ayarı, Varsayılan (Suite8): isteğe bağlı) ✅ |
 
 **Bekliyor** (şimdilik yapılmayacak):
 

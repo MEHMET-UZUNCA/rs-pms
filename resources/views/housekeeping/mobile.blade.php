@@ -84,6 +84,7 @@
                         @endforeach
                         @if ($r->hk_flag || $r->service_flag)<button name="code" value="CLEAR" class="btn h-11 justify-center">{{ __('pms.hkscreen.clear_flag') }}</button>@endif
                     </form>
+                    @if (in_array($r->hk_status, ['clean', 'inspected'], true))<a href="{{ route('housekeeping.inspect', ['room' => $r->number, 'back' => 'mobile']) }}" class="btn h-11 justify-center" data-inspect-link>{{ __('pms.insp.link') }}</a>@endif
                 @endif
                 @if ($canReport)
                     <form method="POST" action="{{ route('requests.store') }}" class="flex flex-col gap-2">

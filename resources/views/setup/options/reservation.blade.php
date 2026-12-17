@@ -26,6 +26,10 @@
                 <select id="dirty_room_check_in" name="dirty_room_check_in" class="input">
                     @foreach (\App\Domain\Reservations\Support\ReservationOptions::DIRTY_CHECK_IN as $o)<option value="{{ $o }}" @selected($v('dirty_room_check_in') === $o)>{{ __('pms.options.dirty.'.$o) }}</option>@endforeach
                 </select>
+                <label class="field-label !mb-0" for="inspection_checklist">{{ __('pms.options.inspection_checklist') }}</label>
+                <select id="inspection_checklist" name="inspection_checklist" class="input">
+                    @foreach (\App\Domain\Reservations\Support\ReservationOptions::INSPECTION_CHECKLIST as $o)<option value="{{ $o }}" @selected($v('inspection_checklist') === $o)>{{ __('pms.options.checklist.'.$o) }}</option>@endforeach
+                </select>
             </section>
             <section class="win !min-h-fit p-3 grid grid-cols-[minmax(0,1fr)_14rem] items-center gap-x-3 gap-y-2 content-start">
                 <b class="col-span-2">{{ __('pms.options.web_title') }}</b>

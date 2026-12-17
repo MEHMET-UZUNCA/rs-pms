@@ -318,6 +318,8 @@ return [
         'meals_first_day' => 'Giriş günü', 'meals_departure_day' => 'Çıkış günü', 'meals_day_use' => 'Günübirlik rezervasyon',
         'meals' => ['breakfast' => 'Kahvaltı', 'lunch' => 'Öğle', 'dinner' => 'Akşam'],
         'meal_hint' => 'Günlük öğün sayılarında (mutfak tahmini) kullanılır: pansiyonun hangi öğünleri giriş günü, çıkış günü ve günübirlikte sayılır.',
+        'inspection_checklist' => 'Inspected öncesi kontrol listesi',   // B5
+        'checklist' => ['optional' => 'İsteğe bağlı — Varsayılan (Suite8)', 'required' => 'Zorunlu'],   // B5
     ],
 
     'exchange' => [
@@ -1169,5 +1171,36 @@ Kaya, Ayşe
         'override' => 'Amir onayı: sınır dışındaki fiyatla kaydet', 'reason' => 'Neden',
         'err_reason' => 'Sınır dışındaki fiyatı kaydetmek için neden yazın.',
         'need_supervisor' => 'Bu fiyatı "Fiyat sınırı dışındaki elle fiyatı onaylama" yetkisi olan bir amir onaylamalı.',
+    ],
+    // B5: Inspected kontrol listesi
+    'insp' => [
+        'title' => 'Oda kontrolü — :room',
+        'setup_title' => 'Kontrol listeleri',
+        'setup_subtitle' => 'Odayı Inspected yapmadan önceki kontrol listeleri',
+        'room_type' => 'Oda tipi',
+        'all_types' => '— bütün oda tipleri —',
+        'none' => 'Henüz kontrol listesi yok.',
+        'sort' => 'Sıra',
+        'steps' => 'Adımlar',
+        'steps_hint' => 'Her satıra bir adım, sırasıyla. Zorunlu adımın başına * yazın.',
+        'used' => 'Bu listeyle yapılmış kontrol: :count',
+        'setup_hint' => 'Odanın tipine ait liste, yoksa genel liste (oda tipi boş) kullanılır. Inspected\'tan önce kontrol listesinin gerekip gerekmediği Rezervasyon seçeneklerinde (Varsayılan (Suite8): isteğe bağlı).',
+        'saved' => 'Kontrol listesi kaydedildi.',
+        'deleted' => 'Kontrol listesi silindi.',
+        'err_steps' => 'En az bir adım yazın.',
+        'err_room' => 'Oda bulunamadı.',
+        'required' => 'Inspected için kontrol listesi gerekli: :rooms nolu oda(lar) (Kat Hizmetleri → ✓ Kontrol).',
+        'failed' => 'Kontrol geçmedi; oda olduğu gibi kaldı. İşaretlenmeyen zorunlu adımlar: :steps',
+        'passed' => ':room nolu oda kontrol edildi (Inspected).',
+        'required_step' => 'Zorunlu',
+        'form_hint' => 'Zorunlu adımların (*) hepsi işaretlenince oda Inspected olur; olmazsa kontrol kaydedilir, oda olduğu gibi kalır.',
+        'no_template' => 'Bu oda tipi için kontrol listesi tanımlı değil; kaydedince oda Inspected olur.',
+        'note' => 'Not',
+        'submit' => 'Kontrolü kaydet',
+        'history' => 'Son kontroller',
+        'ok' => 'Geçti',
+        'not_ok' => 'Geçmedi',
+        'unchecked' => 'İşaretlenmeyen',
+        'link' => 'Kontrol (liste)',
     ],
 ];

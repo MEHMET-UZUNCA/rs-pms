@@ -42,7 +42,7 @@
                     @forelse ($rooms as $r)
                         <tr data-room="{{ $r->number }}" @class(['is-selected-row'])>
                             <td><input type="checkbox" name="rooms[]" value="{{ $r->id }}" aria-label="{{ $r->number }}"></td>
-                            <td class="font-semibold">{{ $r->number }}</td><td>{{ $r->type }}</td><td>{{ $r->block }}{{ $r->floor }}</td>
+                            <td class="font-semibold">{{ $r->number }}@if ($canStatus && in_array($r->hk_status, ['clean', 'inspected'], true)) <a href="{{ route('housekeeping.inspect', ['room' => $r->number]) }}" class="text-brand-600 hover:underline text-[12px] font-normal" title="{{ __('pms.insp.link') }}" data-inspect-link>✓</a>@endif</td><td>{{ $r->type }}</td><td>{{ $r->block }}{{ $r->floor }}</td>
                             <td>{{ __('pms.hk.fo_status.'.$r->fo_status) }}</td>
                             <td><span class="px-1.5 rounded text-[12px] {{ $hkClass[$r->hk_status] ?? '' }}" data-hk="{{ $r->hk_status }}">{{ $codeOf[$r->hk_status]->code ?? '' }} · {{ __('pms.hk.hk_status.'.$r->hk_status) }}</span></td>
                             <td>@if ($r->service_flag)<a href="{{ route('rooms.history', ['room' => $r->number]) }}#service-flags" class="sf sf-{{ $r->service_flag }}" data-service-flag="{{ $r->service_flag }}" title="{{ __('pms.hk2.flags.'.$r->service_flag) }} · {{ \Illuminate\Support\Carbon::parse($r->service_flag_at)->format('d.m H:i') }} · {{ $r->service_flag_user ?? $r->service_flag_source_name ?? __('pms.hk2.sources.'.$r->service_flag_source) }}">{{ strtoupper($r->service_flag) }}</a> @endif
