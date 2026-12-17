@@ -117,7 +117,7 @@
                         <tr data-id="{{ $d->id }}" data-url-edit="{{ route('setup.rates.details.edit', [$rate, $d]) }}" data-url-copy="{{ route('setup.rates.details.copy', [$rate, $d]) }}"
                             data-url-destroy="{{ route('setup.rates.details.destroy', [$rate, $d]) }}">
                             <td>{{ $d->date_from->format('d.m.Y') }}</td><td>{{ $d->date_to->format('d.m.Y') }}</td>
-                            <td>{{ $d->roomTypes->pluck('code')->implode(', ') }}</td><td>{{ $d->room_numbers }}</td><td>{{ $d->season?->code }}</td>
+                            <td>{{ $d->roomTypes->pluck('code')->implode(', ') }}</td><td>{{ $d->room_numbers }}</td><td>{{ $d->season?->code }}@if ($d->dayType) <span class="text-muted">· {{ $d->dayType->code }}</span>@endif</td>
                             @foreach (['price_default', 'price_1', 'price_2', 'price_3', 'price_4', 'child_band_1', 'child_band_2'] as $f)
                                 <td class="text-right tabular-nums">{{ $money($d->{$f}) }}</td>
                             @endforeach

@@ -207,6 +207,7 @@ class RateCodeController extends Controller
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $p->id);
         $data = $request->validate([
             'season_id' => ['nullable', 'integer', $own('pms_seasons')],
+            'day_type_id' => ['nullable', 'integer', $own('pms_day_types')],
             'date_from' => ['required', 'date'], 'date_to' => ['required', 'date', 'after_or_equal:date_from'],
             'market_segment_id' => ['nullable', 'integer', $own('pms_market_segments')],
             'source_code_id' => ['nullable', 'integer', $own('pms_source_codes')],
@@ -229,7 +230,7 @@ class RateCodeController extends Controller
             }
         }
         $roomTypes = array_map('intval', $data['room_types'] ?? []);
-        $values = array_intersect_key($data, array_flip(array_merge(RateCodeService::PRICE_FIELDS, ['season_id', 'date_from', 'date_to', 'market_segment_id', 'source_code_id'])));
+        $values = array_intersect_key($data, array_flip(array_merge(RateCodeService::PRICE_FIELDS, ['season_id', 'day_type_id', 'date_from', 'date_to', 'market_segment_id', 'source_code_id'])));
         $values['room_numbers'] = $rooms;
         $values['weekdays'] = array_sum(array_map(fn ($d) => 1 << (int) $d, array_unique($data['days'])));
 
@@ -265,6 +266,7 @@ class RateCodeController extends Controller
             'rate' => $rate, 'detail' => $detail, 'roomTypeIds' => $roomTypes, 'copy' => $copy,
             'roomTypes' => DB::table('pms_room_types')->where('property_id', $p)->orderBy('sort')->get(['id', 'code', 'name']),
             'seasons' => DB::table('pms_seasons')->where('property_id', $p)->whereNull('deleted_at')->orderBy('sort')->get(['id', 'code', 'name']),
+            'dayTypes' => DB::table('pms_day_types')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name']),
             'segments' => $list('pms_market_segments', 'sort'), 'sources' => $list('pms_source_codes', 'sort'),
             'bands' => DB::table('pms_child_age_bands')->where('property_id', $p)->orderBy('band')->get(),
         ]);
@@ -273,7 +275,7 @@ class RateCodeController extends Controller
     /** @return array{details: Collection} */
     private function details(RateCode $rate): array
     {
-        return ['details' => $rate->amounts()->with(['roomTypes:id,code', 'season:id,code,name'])->orderBy('date_from')->orderBy('id')->get()];
+        return ['details' => $rate->amounts()->with(['roomTypes:id,code', 'season:id,code,name', 'dayType:id,code,name'])->orderBy('date_from')->orderBy('id')->get()];
     }
 
     /** @param list<string> $fields */

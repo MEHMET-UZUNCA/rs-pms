@@ -35,6 +35,7 @@ return [
         'rate_restrictions' => 'Fiyat Kısıtlamaları',
         'policies' => 'İptal ve Depozito Politikaları',
         'credit_limits' => 'Kredi Limiti Aşımları',
+        'day_types' => 'Gün Tipleri',
         'coming_soon' => 'Sırası gelince açılacak',
     ],
 
@@ -1104,5 +1105,17 @@ Kaya, Ayşe
         'hint' => 'Yalnız henüz yazılmamış geceler değişir. Değişen gece elle fiyat olur; gece kapanışı o gecenin tutarını yazar.',
         'saved' => ':count gecenin fiyatı değişti.', 'err_no_night' => 'Rezervasyonun :date gecesi yok.',
         'err_posted' => ':date gecesi folyoya yazılmış; değiştirilemez.', 'err_negative' => 'Gece fiyatı eksi olamaz.',
+    ],
+    'daytype' => [
+        'title' => 'Gün Tipleri', 'subtitle' => 'Gün tipleri ve gün tipi takvimi (Suite8 Day Types / Day Types Calendar)',
+        'calendar_days' => 'Takvim günü', 'type' => 'Gün tipi', 'clear' => '— temizle (gün tipi yok) —', 'apply' => 'Takvime uygula',
+        'assign' => 'Gün tipi takvimi: tarih aralığının seçili hafta günlerine gün tipi ver',
+        'pick_hint' => 'Takvimde bir güne tıklayınca başlangıç, ikinci güne tıklayınca bitiş tarihi dolar (Shift+tıklama yalnız bitişi değiştirir). O günlerdeki eski gün tipinin yerine yazılır.',
+        'hint' => 'Gün tipine bağlı fiyat detay satırı yalnız takvimde o gün tipine düşen günlerde geçerlidir ve gün tipsiz satırdan önce gelir. Takvim değişikliği mevcut rezervasyonları yeniden fiyatlamaz.',
+        'rate_hint' => 'satır yalnız takvimde bu tipteki günlerde geçerli',
+        'prev_year' => 'Önceki yıl', 'next_year' => 'Sonraki yıl',
+        'calendar_set' => ':count güne gün tipi verildi.', 'calendar_cleared' => ':count günün gün tipi temizlendi.',
+        'err_range' => 'Tarih aralığı en çok :days gün olabilir.',
+        'in_use' => ':code gün tipi fiyat detay satırlarında kullanılıyor; silinemez.',
     ],
 ];

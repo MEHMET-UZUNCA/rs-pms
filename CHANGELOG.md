@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Gün tipleri ve takvimi (SORU-19 / 3a, Geliştirici 1):**
+  - Ayarlar → Gün Tipleri (`/settings/day-types`): gün tipi tanımı (kod, ad, renk) ve yıllık takvim. Tarih aralığının seçili hafta
+    günlerine gün tipi verilir ya da temizlenir; denetim kaydı `day_type_calendar`.
+  - Fiyat kodu detay satırına "Gün tipi" eklendi. Satır yalnız takvimde o tipteki günlerde geçerli ve gün tipsiz satırdan önce gelir.
+  - Takvim değişikliği mevcut rezervasyonları yeniden fiyatlamaz (docs/22). (M.U)
 - **Kalan Türkçe sorgu değerleri (Geliştirici 1):** kayıt kartı toplu baskısının dönüş bağlantısı `f=gelecek` yerine `f=upcoming`;
   tarayıcı kısayol testi `f=upcoming` / `f=in-house` bekler. Statik test artık eski değerleri de (`'f' => 'gelecek'`, `?f=iceride`)
   `LegacyQuery::VALUES`'tan türeterek arar. (M.U)

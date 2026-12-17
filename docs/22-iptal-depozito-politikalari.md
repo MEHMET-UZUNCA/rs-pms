@@ -94,3 +94,18 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Tarih değişikliği, oda tipi / fiyat kodu değişikliği ve reinstate gibi yeniden kurulumlarda elle fiyat ve nedeni korunur.
 - Depozito politikası talepleri yeni toplama göre yeniden hesaplanır.
 
+## Gün tipleri ve takvimi (SORU-19 / 3a)
+
+- Ayarlar → Fiyat yönetimi → Gün Tipleri (`/settings/day-types?year=2027`, yetki `setup.rates`). Suite8 Day Types / Day Types Calendar karşılığıdır.
+- Gün tipi: kod (en çok 10), ad, renk. Tablo `pms_day_types`. Takvimde bir tarihe en çok bir gün tipi düşer (`pms_day_type_calendar`,
+  UQ property_id + date).
+- Takvime yazma: başlangıç / bitiş tarihi, hafta günleri ve gün tipi (`POST /settings/day-types/calendar`). Aralıktaki seçili günlerde
+  eski gün tipinin yerine yazılır. Gün tipi boş bırakılırsa o günler temizlenir. Tek seferde en çok 731 gün yazılır.
+  Yıl görünümünde güne tıklamak başlangıç, ikinci tıklama bitiş tarihini doldurur (Shift+tıklama yalnız bitiş).
+- Fiyat kodu detay satırında "Gün tipi" seçilebilir (`pms_rate_amounts.day_type_id`). Satır yalnız takvimde o gün tipine düşen
+  tarihlerde geçerlidir ve aynı tarihte gün tipsiz satırdan önce gelir (`RateCalculator::findRow`: belirli oda > gün tipi > oda tipi >
+  dar aralık > son eklenen).
+- Takvim ya da gün tipi değişikliği mevcut rezervasyonların gecelerini yeniden fiyatlamaz. Yeni fiyat, yeni rezervasyonda ya da
+  rezervasyon yeniden fiyatlandığında (tarih, oda tipi, fiyat kodu değişikliği) kullanılır.
+- Fiyat satırında kullanılan gün tipi silinmez. Kullanılmayan gün tipi takvim günleriyle birlikte silinir.
+- Denetim kaydı (`property` üzerinde): `day_type_calendar` (aralık, hafta günleri, gün tipi, gün sayısı) ve `day_type_deleted`.

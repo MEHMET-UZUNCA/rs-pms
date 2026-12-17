@@ -27,6 +27,7 @@
             <div class="flex flex-wrap gap-x-6 px-2 py-1 bg-panel">
                 <span><b>{{ __('pms.rates.period') }}</b> {{ $date($d->date_from) }} – {{ $date($d->date_to) }}</span>
                 @if ($d->season)<span>{{ $d->season->name }}</span>@endif
+                @if ($d->dayType)<span>{{ __('pms.daytype.type') }} {{ $d->dayType->code }}</span>@endif
                 <span>{{ $d->roomTypes->pluck('code')->implode(', ') ?: __('pms.rates.all_room_types') }}</span>
                 @if ($d->room_numbers)<span>{{ __('pms.rates.rooms') }} {{ $d->room_numbers }}</span>@endif
                 @if ($d->weekdays !== 127)<span>{{ collect($days)->filter(fn ($k, $i) => $d->weekdays & (1 << $i))->map(fn ($k) => __('pms.rates.days.'.$k))->implode(' ') }}</span>@endif

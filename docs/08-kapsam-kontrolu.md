@@ -104,7 +104,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Suite8 işlevi | Durum | RS PMS |
 |---|---|---|
 | Rate Codes, Rates, Rate Seasons | ✅ | `pms_rate_codes`, `pms_rate_amounts`, `pms_seasons` |
-| Day Types, Day Types Calendar, Day Type Schema | ➕ | `pms_day_types`, `pms_day_type_calendar`, `pms_rate_amounts.day_type_id` |
+| Day Types, Day Types Calendar, Day Type Schema | ✅➕ | `pms_day_types`, `pms_day_type_calendar`, `pms_rate_amounts.day_type_id` — ekran: Ayarlar → Gün Tipleri (`/settings/day-types`, SORU-19/3a, docs/22) |
 | Frequencies | ✅ | `pms_rate_amounts.weekdays`, `pms_fixed_charges.frequency` |
 | Packages, Master/Sub Packages, Package Report Groups | ✅ | `pms_packages`, `pms_package_elements` |
 | BAR Availability, Rate Availability (Level) | ✅ | `pms_rate_restrictions`; Ayarlar → Fiyat Kısıtlamaları (closed, CTA, CTD, LOS, erken rezervasyon), kart / hızlı sorgu / web API denetimi (docs/21) |

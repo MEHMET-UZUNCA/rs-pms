@@ -35,6 +35,7 @@ return [
         'rate_restrictions' => 'Rate Restrictions',
         'policies' => 'Cancellation & Deposit Policies',
         'credit_limits' => 'Credit Limit Exceeded',
+        'day_types' => 'Day Types',
         'coming_soon' => 'Not available yet',
     ],
 
@@ -1104,5 +1105,17 @@ Müller, Anna
         'hint' => 'Only nights not yet posted can be changed. A changed night becomes a manual price; the night audit posts that night\'s amount.',
         'saved' => ':count night price(s) changed.', 'err_no_night' => 'The reservation has no night on :date.',
         'err_posted' => 'The night of :date is already posted; it cannot be changed.', 'err_negative' => 'A night price cannot be negative.',
+    ],
+    'daytype' => [
+        'title' => 'Day Types', 'subtitle' => 'Day types and the day type calendar (Suite8 Day Types / Day Types Calendar)',
+        'calendar_days' => 'Calendar days', 'type' => 'Day type', 'clear' => '— clear (no day type) —', 'apply' => 'Apply to calendar',
+        'assign' => 'Day type calendar: set a day type on the selected weekdays of a date range',
+        'pick_hint' => 'Click a day in the calendar for the start date and another for the end date (Shift+click sets only the end date). Existing day types on those days are replaced.',
+        'hint' => 'A rate detail row linked to a day type applies only on the calendar days of that day type and takes priority over a row without a day type. Changing the calendar does not reprice existing reservations.',
+        'rate_hint' => 'row applies only on calendar days of this type',
+        'prev_year' => 'Previous year', 'next_year' => 'Next year',
+        'calendar_set' => 'Day type set on :count day(s).', 'calendar_cleared' => 'Day type cleared on :count day(s).',
+        'err_range' => 'The date range can be at most :days days.',
+        'in_use' => 'Day type :code is used by rate detail rows; it cannot be deleted.',
     ],
 ];

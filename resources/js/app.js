@@ -630,3 +630,14 @@ document.addEventListener('click', (e) => {
 document.querySelectorAll('[data-check-all]').forEach((all) => all.addEventListener('change', () => {
     all.closest('table').querySelectorAll('tbody input[type=checkbox]').forEach((box) => { box.checked = all.checked; });
 }));
+
+// Gün tipi takvimi: güne ilk tıklama başlangıç, ikinci tıklama bitiş tarihini doldurur (Shift ile yalnız bitiş)
+document.addEventListener('click', (e) => {
+    const cell = e.target.closest('[data-day-calendar] [data-date]');
+    const form = document.querySelector('[data-day-calendar-form]');
+    if (!cell || !form) return;
+    const from = form.querySelector('[data-day-from]');
+    const to = form.querySelector('[data-day-to]');
+    if (e.shiftKey || (from.value && !to.value)) { to.value = cell.dataset.date; } else { from.value = cell.dataset.date; to.value = ''; }
+    (to.value ? form.querySelector('select') : to).focus();
+});

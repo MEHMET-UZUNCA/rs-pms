@@ -594,6 +594,13 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::middleware('permission:reservations.edit')->get('/reservations/{reservation}/cancel-penalty', [NavigatorController::class, 'penalty'])->whereNumber('reservation')->name('reservations.cancel-penalty');
     Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/night-prices', [\App\Http\Controllers\Reservations\NightPriceController::class, 'update'])->whereNumber('reservation')->name('reservations.night-prices');
     Route::middleware('permission:cashiering.billing')->get('/cashier/credit-limits', [\App\Http\Controllers\Cashiering\CreditLimitController::class, 'index'])->name('cashiering.credit-limits');
+    Route::middleware('permission:setup.rates')->prefix('settings/day-types')->name('setup.day-types.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\DayTypeController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\DayTypeController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\DayTypeController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\DayTypeController::class, 'destroy'])->whereNumber('id')->name('destroy');
+        Route::post('/calendar', [\App\Http\Controllers\Setup\DayTypeController::class, 'calendar'])->name('calendar');
+    });
 });
 
 // Eski Türkçe adresler (yer imleri, basılı bağlantılar, e-postalar): yeni İngilizce adrese 301. Tablo: config/legacy_paths.php

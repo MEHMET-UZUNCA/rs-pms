@@ -41,4 +41,10 @@ class RateAmount extends Model
     {
         return $this->belongsTo(Season::class, 'season_id');
     }
+
+    /** Gün tipine özel satır (SORU-19/3a): yalnız takvimde o gün tipine düşen tarihlerde geçerlidir. */
+    public function dayType(): BelongsTo
+    {
+        return $this->belongsTo(DayType::class, 'day_type_id');
+    }
 }

@@ -28,6 +28,7 @@
     @can('permission', 'setup.rates')
         <a href="{{ route('setup.categories.index') }}" @class(['is-current' => request()->routeIs('setup.categories.*')])>{{ __('pms.setup.rate_categories') }}</a>
         <a href="{{ route('setup.seasons.index') }}" @class(['is-current' => request()->routeIs('setup.seasons.*')])>{{ __('pms.setup.seasons') }}</a>
+        <a href="{{ route('setup.day-types.index') }}" @class(['is-current' => request()->routeIs('setup.day-types.*')])>{{ __('pms.daytype.title') }}</a>
         <a href="{{ route('setup.packages.index') }}" @class(['is-current' => request()->routeIs('setup.packages.*')])>{{ __('pms.setup.packages') }}</a>
     @else<span class="is-soon">{{ __('pms.setup.rate_categories') }}</span><span class="is-soon">{{ __('pms.setup.seasons') }}</span><span class="is-soon">{{ __('pms.setup.packages') }}</span>@endcan
     <div class="px-2 pt-2 pb-0.5 text-[11px] uppercase tracking-wide text-muted">{{ __('pms.setup.system') }}</div>
