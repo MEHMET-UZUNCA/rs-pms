@@ -261,8 +261,9 @@ Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt 
 - `exceeds(Folio, ek tutar)`: kayıt limiti aşıyorsa limit, kaynak, bakiye, kayıt sonrası bakiye ve aşım tutarını döner; aşmıyorsa null.
 - `overLimit(tesis)`: limiti aşan açık hesaplar. Rezervasyon kapsamlı limitte rezervasyon başına bir satır döner; satırlar aşım tutarına
   göre büyükten küçüğe sıralıdır. Kapsam: içeride ya da onaylı rezervasyonlar ve rezervasyonsuz açık hesaplar.
-- Simphony'nin kendi limit kontrolü (yalnız rezervasyon limiti, ret nedeni `credit_limit`) değiştirilmedi. Varsayılan limit POS
-  kayıtlarını reddetmez.
+- **Simphony çekleri (SORU-20 / HATA-90):** oda hesabına gelen çek limiti aşıyorsa **reddedilir**; ayrıntı docs/04 §4.3 "Kredi limiti".
+  Aynı servis kullanılır (folyo → rezervasyon → varsayılan limit; 0 / boş = limit yok). Ayar: Genel Ayarlar → Billing → "Simphony: kredi
+  limiti aşılırsa çeki reddet" (`billing.pos_reject_over_limit`, varsayılan açık).
 
 ### Limiti kim değiştirir (HATA-91)
 
@@ -282,7 +283,7 @@ Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt 
   - Neden zorunludur.
   - Onaylanan kayıt yazılır. Denetim kaydı `credit_limit_override` (folyo) aşım ayrıntısını, kullanıcıyı ve nedeni taşır.
   - Yetkisizin gönderdiği onay işareti yok sayılır. Ekranda bir amirin onaylaması gerektiği yazar.
-- Gece kapanışının oda ücretleri, sabit ücretler ve POS kayıtları bu denetime girmez. Aşan hesaplar listede görünür.
+- Gece kapanışının oda ücretleri ve sabit ücretler bu denetime girmez (POS çekleri için yukarıdaki Simphony kuralı). Aşan hesaplar listede görünür.
 
 ### Kasa → Kredi Limiti Aşımları (`/cashier/credit-limits`, yetki `cashiering.billing`)
 

@@ -350,6 +350,20 @@ class RocksHotelReferenceSeeder extends Seeder
                 DB::table('pms_article_groups')->insert(['property_id' => $propertyId, 'code' => $code, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
             }
         }
+        // HATA-90: çamaşırhane ürünleri (Suite8 Articles). Simphony çamaşırhane RVC 9 (outlet LAUN) çeki satış kalemi 7 "LAUNDRY" ile 510'a
+        // yazılır; bu ürünler elle kayıt ve raporda ayrım içindir. Hepsi 510 Laundry departman kodunda (KDV %16 kodun vergisinden), fiyat 0 = tutar
+        // girilir. Kodlar departman kodundan türetilir (510 + sıra); yalnız eksikler eklenir.
+        if ($missing('pms_article_groups', 'LAU')) {
+            DB::table('pms_article_groups')->insert(['property_id' => $propertyId, 'code' => 'LAU', 'name' => 'Laundry', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $laundryCode = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', '510')->value('id');
+        $laundryGroup = DB::table('pms_article_groups')->where('property_id', $propertyId)->where('code', 'LAU')->value('id');
+        foreach ([['5101', 'Laundry'], ['5102', 'Dry cleaning'], ['5103', 'Pressing (Ütü)']] as [$code, $name]) {
+            if ($laundryCode && $missing('pms_articles', $code)) {
+                DB::table('pms_articles')->insert(['property_id' => $propertyId, 'article_group_id' => $laundryGroup, 'transaction_code_id' => $laundryCode,
+                    'code' => $code, 'name' => $name, 'price' => 0, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
         foreach ([['A', 'All', '*'], ['TE', 'Telephone', '402, 401, 400'], ['FP', 'FULL BOARD PLUS', '140, 130, 120, 110, 100'], ['HB', 'Half Board', '130, 110, 100'],
             ['RB', 'Rocks BB', '210, 200'], ['FB', 'FULL BOARD', '130, 120, 110, 100'], ['BB', 'Bed and Breakfast', '110, 100'], ['LA', 'Laundry', '512, 511, 510']] as [$code, $name, $departments]) {
             if ($missing('pms_billing_instruction_codes', $code)) {

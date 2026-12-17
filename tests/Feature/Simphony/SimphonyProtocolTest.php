@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Simphony;
 
+use App\Domain\Core\Models\Property;
 use App\Domain\Pos\Simphony\ChargeRequest;
 use App\Domain\Pos\Simphony\Frame;
 use App\Domain\Pos\Simphony\FrameBuffer;
 use App\Domain\Pos\Simphony\MessageHandler;
+use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reservations\Models\Reservation;
+use App\Support\GlobalSettings;
+use Carbon\Carbon;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -259,6 +263,78 @@ class SimphonyProtocolTest extends DomainTestCase
 
         $this->send('03', 'IFC_CHG_PST', [' ', ' ', '131', ...self::body([4 => 40], [], '7003', 12, '40.00')]);                              // Catch: "Other" kodu yok
         $this->assertSame(['650' => 40.0], $codes('7003'));
+    }
+
+    public function test_laundry_rvc_posts_to_laundry_code_and_has_default_articles(): void
+    {
+        // HATA-90: çamaşırhane Simphony'de ayrı RVC (9, outlet LAUN); satış kalemi 7 LAUNDRY → 510 (KDV %16), outlet çamaşırhane
+        $res = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->firstOrFail();
+        $post = $this->send('01', 'IFC_CHG_PST', ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...self::body([7 => 116], [], '8001', 9, '116.00')]);
+        $this->assertSame(['N', 'P'], array_slice($post->fields, 0, 2));
+        $row = DB::table('pms_postings as p')->join('pms_transaction_codes as tc', 'tc.id', '=', 'p.transaction_code_id')
+            ->join('pms_outlets as o', 'o.id', '=', 'p.outlet_id')->where('p.source', 'simphony')->first(['tc.code', 'o.code as outlet', 'p.amount', 'p.tax_amount', 'p.folio_id']);
+        $this->assertSame(['510', 'LAUN', 116.0, 16.0], [$row->code, $row->outlet, (float) $row->amount, (float) $row->tax_amount]);
+        $this->assertSame((int) $res->id, (int) DB::table('pms_folios')->where('id', $row->folio_id)->value('reservation_id'));
+        // Gelir raporunda (Departman toplamları) çamaşırhane ayrı satır
+        $day = Carbon::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+        $report = app(ReportBuilder::class)->run('department_totals', Property::findOrFail($this->property), ['from' => $day, 'to' => $day]);
+        $this->assertSame(116.0, (float) collect($report['rows'])->firstWhere('code', '510')['gross']);
+
+        // Varsayılan çamaşırhane ürünleri (Suite8 Articles) 510 kodunda
+        $articles = DB::table('pms_articles as a')->join('pms_transaction_codes as tc', 'tc.id', '=', 'a.transaction_code_id')
+            ->where('a.property_id', $this->property)->where('tc.code', '510')->orderBy('a.code')->pluck('a.name', 'a.code')->all();
+        $this->assertSame(['5101' => 'Laundry', '5102' => 'Dry cleaning', '5103' => 'Pressing (Ütü)'], $articles);
+    }
+
+    public function test_check_over_credit_limit_is_rejected_with_reason_and_audit(): void
+    {
+        // SORU-20 / HATA-90: limit aşılırsa çek reddedilir ("Kredi limiti asildi"), ret kaydı ve denetim yazılır; çamaşırhane çeki de dahil
+        $res = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->firstOrFail();
+        $balance = (float) DB::table('pms_folios')->where('reservation_id', $res->id)->where('status', 'open')->sum('balance');
+        $res->update(['credit_limit' => $balance + 100]);
+        $args = fn (string $check, float $amount) => ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...self::body([7 => $amount], [], $check, 9, number_format($amount, 2, '.', ''))];
+
+        $this->assertSame(['N', 'D', str_pad('Kredi limiti asildi', 30)], $this->send('01', 'IFC_CHG_PST', $args('8101', 150))->fields);
+        $this->assertSame('credit_limit', DB::table('pms_pos_postings')->where('check_number', '8101')->value('reject_reason'));
+        $this->assertSame(0, DB::table('pms_postings')->where('source', 'simphony')->count());
+        $audit = DB::table('pms_audit_logs')->where('action', 'pos_rejected_credit_limit')->where('auditable_id', $res->id)->first();
+        $this->assertNotNull($audit);
+        $this->assertSame(['8101', 9, 50.0], [(string) json_decode($audit->new_values, true)['check'], (int) json_decode($audit->new_values, true)['rvc'], (float) json_decode($audit->new_values, true)['over']]);
+        // Tekrar gelen aynı çek aynı metinle döner
+        $this->assertSame(str_pad('Kredi limiti asildi', 30), $this->send('02', 'IFC_CHG_PST', $args('8101', 150))->fields[2]);
+
+        // Limit içinde kalan çek kabul
+        $this->assertSame('P', $this->send('03', 'IFC_CHG_PST', $args('8102', 80))->fields[1]);
+
+        // Dry run (IFC8 log karşılaştırması) aynı kuralı uygular
+        $dry = $this->handler->dryRun($this->property, ChargeRequest::fromFrame(new Frame(self::SRC, '04', false, 'IFC_CHG_PST', $args('8103', 50))));
+        $this->assertSame([false, 'Kredi limiti asildi'], [$dry['ok'], $dry['reason']]);
+
+        // Ayar kapalıysa reddedilmez
+        GlobalSettings::save($this->property, 'billing', ['pos_reject_over_limit' => false], null);
+        $this->assertSame('P', $this->send('05', 'IFC_CHG_PST', $args('8104', 50))->fields[1]);
+
+        // Limit 0 = limit yok: kabul
+        GlobalSettings::save($this->property, 'billing', ['pos_reject_over_limit' => true], null);
+        $res->update(['credit_limit' => 0]);
+        $this->assertSame('P', $this->send('06', 'IFC_CHG_PST', $args('8105', 5000))->fields[1]);
+    }
+
+    public function test_credit_limit_is_checked_on_the_routing_target(): void
+    {
+        // Çamaşırhane (510) Müller'in hesabına yönlendirilmiş: limit hedef rezervasyonun limitine göre denetlenir
+        $res = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->firstOrFail();
+        $target = Reservation::whereHas('room', fn ($q) => $q->where('number', '2410'))->firstOrFail();
+        $res->update(['credit_limit' => 1]);   // kendi limiti zaten aşık
+        DB::table('pms_routing_rules')->insert(['property_id' => $this->property, 'source_reservation_id' => $res->id, 'target_type' => 'reservation',
+            'target_reservation_id' => $target->id, 'transaction_code_id' => DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '510')->value('id'),
+            'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $args = fn (string $check) => ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...self::body([7 => 100], [], $check, 9, '100.00')];
+
+        $this->assertSame('P', $this->send('01', 'IFC_CHG_PST', $args('8201'))->fields[1]);   // hedefte limit yok
+        $balance = (float) DB::table('pms_folios')->where('reservation_id', $target->id)->where('status', 'open')->sum('balance');
+        $target->update(['credit_limit' => $balance + 50]);
+        $this->assertSame(['N', 'D', str_pad('Kredi limiti asildi', 30)], $this->send('02', 'IFC_CHG_PST', $args('8202'))->fields);
     }
 
     public function test_split_payment_is_prorated_and_messages_are_logged(): void

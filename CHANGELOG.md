@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **HATA-90 / SORU-20 Simphony çeki kredi limitini aşarsa reddedilir; çamaşırhane RVC'si (Geliştirici 1):**
+  - POS denetimi kasadaki `CreditLimitService` ile aynı: folyo → rezervasyon → varsayılan limit, 0 / boş = limit yok. Satırlar yönlendirme
+    hedefine göre denetlenir. Eskiden yalnız rezervasyon limitine bakılıyor, limit 0 her çeki reddediyordu.
+  - Ret metni "Kredi limiti asildi", ret kaydı `credit_limit`, denetim `pos_rejected_credit_limit`. Ayar `billing.pos_reject_over_limit`
+    (varsayılan açık). IFC8 log karşılaştırması aynı kuralı uygular.
+  - Çamaşırhane: RVC 9 / outlet LAUN / 510 (KDV %16) eşlemesi zaten vardı; varsayılan ürünler 5101 Laundry, 5102 Dry cleaning,
+    5103 Pressing (Ütü) eklendi (docs/04 §4.4, docs/20 §6). (M.U)
 - **HATA-91 kredi limitini yalnız yetkili değiştirir (Geliştirici 1):** rezervasyon kartı ve finansal hesapta kredi limiti yeni
   `cashiering.credit_limit_edit` yetkisiyle (SUP, IT1, FOM, ACC) değişir. Yetkisize alan salt okunur, sunucu değeri yok sayar. 0 = limit
   yok (boşaltılır). Değişiklik `credit_limit_changed` denetim kaydına yazılır (docs/20 §6). (M.U)

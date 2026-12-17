@@ -6,6 +6,7 @@ use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -115,7 +116,7 @@ class FinancialAccountTest extends DomainTestCase
         $this->assertSame([['credit_limit' => 5000], ['credit_limit' => null]], [json_decode($log->old_values, true), json_decode($log->new_values, true)]);
 
         // Rezervasyon kartı
-        $r = \App\Domain\Reservations\Models\Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();
+        $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();
         $put = fn (array $extra) => $this->put("/reservations/{$r->id}", [
             'arrival_date' => $r->arrival_date->format('d.m.Y'), 'departure_date' => $r->departure_date->format('d.m.Y'), 'adults' => $r->adults, 'children' => $r->children,
             'room_type_id' => $r->room_type_id, 'rate_code_id' => $r->rate_code_id, 'reservation_type_id' => $r->reservation_type_id,
