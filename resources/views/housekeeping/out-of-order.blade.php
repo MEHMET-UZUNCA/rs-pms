@@ -42,7 +42,7 @@
                 </table>
             </div>
             @if ($canEdit)
-                <form method="POST" action="{{ route('housekeeping.outage') }}" class="border-t border-line p-3 grid gap-2 md:grid-cols-[8rem_9rem_9rem_9rem_minmax(0,1fr)_minmax(0,1.5fr)_auto] items-end" data-new-outage>
+                <form method="POST" action="{{ route('housekeeping.outage') }}" class="border-t border-line p-3 grid gap-2 md:grid-cols-[8rem_9rem_9rem_9rem_minmax(0,1fr)_8rem_minmax(0,1.5fr)_auto] items-end" data-new-outage>
                     @csrf
                     <div><label class="field-label" for="ooo-room">{{ __('pms.lf.room') }} *</label>
                         <select id="ooo-room" name="rooms[]" class="input" required><option value=""></option>@foreach ($rooms as $r)<option value="{{ $r->id }}">{{ $r->number }}{{ $r->fo_status === 'occupied' ? ' ●' : '' }}</option>@endforeach</select></div>
@@ -51,7 +51,9 @@
                     <div><label class="field-label" for="ooo-from">{{ __('pms.ooo.from') }} *</label><input id="ooo-from" name="date_from" class="input" value="t" required autocomplete="off"></div>
                     <div><label class="field-label" for="ooo-to">{{ __('pms.ooo.to_exclusive') }} *</label><input id="ooo-to" name="date_to" class="input" value="+1" required autocomplete="off"></div>
                     <div><label class="field-label" for="ooo-reason">{{ __('pms.ooo.reason') }} *</label>
-                        <select id="ooo-reason" name="reason_code_id" class="input" required>@foreach ($reasons as $r)<option value="{{ $r->id }}">{{ $r->code }} {{ $r->name }}</option>@endforeach</select></div>
+                        <select id="ooo-reason" name="reason_code_id" class="input" required>@foreach ($reasons as $r)<option value="{{ $r->id }}" @if ($r->requires_note) data-requires-note @endif>{{ $r->code }} {{ $r->name }}{{ $r->requires_note ? ' *' : '' }}</option>@endforeach</select></div>
+                    <div><label class="field-label" for="ooo-return">{{ __('pms.ooo.return_status') }}</label>
+                        <select id="ooo-return" name="return_hk_status" class="input" data-return-status>@foreach (\App\Domain\Housekeeping\Services\HousekeepingService::RETURN_HK_STATUSES as $st)<option value="{{ $st }}" @selected(old('return_hk_status', 'dirty') === $st)>{{ __('pms.ooo.hk.'.$st) }}</option>@endforeach</select></div>
                     <div><label class="field-label" for="ooo-note">{{ __('pms.lf.note') }}</label><input id="ooo-note" name="note" class="input" maxlength="500"></div>
                     <button class="btn btn-primary" data-hotkey="alt+n">{{ __('pms.ooo.add') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">Alt+N</span></button>
                 </form>

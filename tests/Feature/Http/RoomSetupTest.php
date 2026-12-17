@@ -82,4 +82,42 @@ class RoomSetupTest extends DomainTestCase
         $this->actingAs($agent)->get('/settings/rooms')->assertForbidden();
         $this->actingAs($agent)->get('/settings/room-types')->assertForbidden();
     }
+
+    /** B6: bağlantılı odalar oda kartında tanımlanır (iki yönlü), oda listesinde, oda planında ve rezervasyon kartında görünür. */
+    public function test_connected_rooms_definition_rack_and_reservation_card(): void
+    {
+        $room = fn (string $no) => DB::table('pms_rooms')->where('property_id', $this->property)->where('number', $no)->first();
+        $r1104 = $room('1104');
+        $form = fn (object $r, string $connected) => ['_posted' => 1, 'number' => $r->number, 'room_type_id' => $r->room_type_id, 'is_active' => 1, 'connected' => $connected];
+
+        $this->actingAs($this->user)->put('/settings/rooms/'.$r1104->id, $form($r1104, '1105 , 1106'))->assertSessionHasNoErrors();
+        $pairs = DB::table('pms_room_connections as c')->join('pms_rooms as a', 'a.id', '=', 'c.room_id')->join('pms_rooms as b', 'b.id', '=', 'c.connected_room_id')
+            ->orderBy('a.number')->orderBy('b.number')->get(['a.number as a', 'b.number as b'])->map(fn ($x) => $x->a.'-'.$x->b)->all();
+        $this->assertSame(['1104-1105', '1104-1106', '1105-1104', '1106-1104'], $pairs);   // iki yönlü
+        $this->actingAs($this->user)->get('/settings/rooms/'.$room('1105')->id)->assertSee('value="1104"', false);
+        $this->actingAs($this->user)->get('/settings/rooms')->assertSee('data-connected="1105,1106"', false);
+        $this->assertDatabaseHas('pms_audit_logs', ['auditable_type' => 'room', 'auditable_id' => $r1104->id, 'action' => 'connections']);
+
+        // hatalı girişler
+        $this->actingAs($this->user)->put('/settings/rooms/'.$r1104->id, $form($r1104, '1104'))->assertSessionHasErrors('connected');
+        $this->actingAs($this->user)->put('/settings/rooms/'.$r1104->id, $form($r1104, '1105, 9999'))->assertSessionHasErrors('connected');
+        $this->assertSame(4, DB::table('pms_room_connections')->count());   // değişmedi
+
+        // oda planı ve rezervasyon kartı: 1104'teki misafirin kartında 1105 ve 1106'daki konaklamalar
+        $this->actingAs($this->user)->get('/room-rack')->assertOk()->assertSee('data-connected="1105,1106"', false);
+        $res = DB::table('pms_reservations')->where('room_id', $r1104->id)->where('status', 'in_house')->first();
+        $html = $this->actingAs($this->user)->get('/reservations/'.$res->id)->assertOk()->getContent();
+        $this->assertStringContainsString('data-connected-stays', $html);
+        $this->assertStringContainsString('data-connected-room="1105"', $html);
+        $demir = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('r.room_id', $room('1105')->id)->where('r.status', 'in_house')->value('p.display_name');
+        $this->assertNotNull($demir);
+        $this->assertStringContainsString(e($demir), $html);
+        $this->assertStringContainsString('1104 · ', $html);
+
+        // bağlantı kaldırılınca iki yön de silinir
+        $this->actingAs($this->user)->put('/settings/rooms/'.$r1104->id, $form($r1104, '1105'))->assertSessionHasNoErrors();
+        $this->assertSame(2, DB::table('pms_room_connections')->count());
+        $this->actingAs($this->user)->put('/settings/rooms/'.$r1104->id, $form($r1104, ''))->assertSessionHasNoErrors();
+        $this->assertSame(0, DB::table('pms_room_connections')->count());
+    }
 }

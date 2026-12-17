@@ -39,6 +39,7 @@ class GlobalSettings
             'penalty_transaction_code' => ['code:pms_transaction_codes', '105'],   // SORU-19: iptal / no-show cezası kodu (CancellationPenaltyService)
             'pos_reject_over_limit' => ['bool', true],   // SORU-20 / HATA-90: Simphony oda hesabı kredi limitini aşarsa çek reddedilir (MessageHandler)
             'blind_cashier_closing' => ['bool', false],   // Geliştirici 1: kör sayım — kapanışta sistem tutarı gösterilmez (CashierController), Varsayılan (Suite8): kapalı
+            'night_audit_no_show_penalty' => ['bool', true],   // gece kapanışı no-show adımında politika cezası (NoShowPenalty); Varsayılan (Suite8): açık
         ],
         'ar' => [
             'account_number_mandatory' => ['bool', false], 'account_auto_creation' => ['bool', true], 'ar_account_mandatory' => ['bool', false],

@@ -20,6 +20,9 @@ class ReservationOptions
     /** Kirli (Dirty / Pick Up) odaya giriş: izin ver / uyar / engelle. */
     public const DIRTY_CHECK_IN = ['allow', 'warn', 'block'];
 
+    /** B5: kontrol listesi isteğe bağlı (Varsayılan (Suite8)) / zorunlu. */
+    public const INSPECTION_CHECKLIST = ['optional', 'required'];
+
     public const DEFAULTS = [
         'check_in_time' => '14:00', 'check_out_time' => '12:00',
         'day_use_check_in_time' => '14:00', 'day_use_check_out_time' => '18:00',
@@ -30,6 +33,7 @@ class ReservationOptions
         'status_after_audit_occupied' => 'none',     // Room Status after N/A if occupied
         'status_after_no_show' => 'none',            // Room Status after No Show
         'dirty_room_check_in' => 'warn',             // kirli odaya giriş (Elektraweb parametresi): allow / warn / block
+        'inspection_checklist' => 'optional',        // B5: Inspected için kontrol listesi: optional (Varsayılan (Suite8)) / required
         // Web sitesinden gelen rezervasyonlar (Web API POST /reservations): kodlar boşsa web rezervasyonu kapalıdır
         'privacy_retention_years' => 0,              // KVKK: son konaklaması bu kadar yıldan eski misafir profili her ay anonimleştirilir (0 = kapalı)
         'web_reservation_type' => null, 'web_market' => null, 'web_source' => null, 'web_status' => 'confirmed',

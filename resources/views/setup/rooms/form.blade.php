@@ -27,6 +27,9 @@
                 @endforeach
             </div>
             <div class="col-span-full"><label class="field-label" for="description">{{ __('pms.common.description') }}</label><textarea id="description" name="description" rows="2" class="input !h-auto py-1" maxlength="500">{{ $v('description') }}</textarea></div>
+            <div class="col-span-full"><label class="field-label" for="connected">{{ __('pms.rooms_setup.connected') }}</label>
+                <input id="connected" name="connected" value="{{ old('connected', $connected) }}" class="input max-w-md uppercase" maxlength="200" placeholder="1104, 1106" data-connected-rooms>
+                <p class="text-[12px] text-muted mt-0.5">{{ __('pms.rooms_setup.connected_hint') }}</p></div>
             <fieldset class="col-span-full"><legend class="field-label">{{ __('pms.rooms_setup.features') }}</legend>
                 <div class="flex flex-wrap gap-x-4 gap-y-1">@foreach ($allFeatures as $feat)
                     <label class="flex items-center gap-1.5"><input type="checkbox" name="features[]" value="{{ $feat->id }}" @checked(in_array($feat->id, array_map('intval', old('features', $selected)), true))> <b>{{ $feat->code }}</b> {{ $feat->name }}</label>

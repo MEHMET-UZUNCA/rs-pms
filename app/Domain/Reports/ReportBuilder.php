@@ -177,7 +177,7 @@ class ReportBuilder
             'rc.code as rate_code', 'r.adults', 'r.children', 'ag.display_name as agent', 'co.display_name as company'];
         $arrivals = $this->reservations()->whereIn('r.status', ['confirmed', 'tentative'])->where('r.arrival_date', $date)->orderBy('p.display_name')->get($cols)
             ->each(fn ($r) => $r->kind = 'arrival');
-        $departures = $this->reservations()->where('r.status', 'in_house')->where('r.departure_date', '<=', $date)->where('r.is_day_use', false)
+        $departures = $this->reservations()->where('r.status', 'in_house')->where('r.departure_date', '<=', $date)   // day use dahil (gece kapanışı kontrolüyle aynı)
             ->orderBy('rm.number')->get($cols)->each(fn ($r) => $r->kind = 'departure');
         $rows = $arrivals->concat($departures);
         $balances = $this->balances($rows->pluck('id'));
@@ -205,13 +205,19 @@ class ReportBuilder
                 'rt.code as room_type', 'rc.code as rate_code', 'ty.code as res_type', 'ag.display_name as agent', 'co.display_name as company', 'r.adults', 'r.children',
                 'r.total_room_amount']);
         $balances = $this->balances($rows->pluck('id'));
+        // Gece kapanışının yazdığı no-show cezası (NoShowPenalty; çevrilmemiş kayıtlar)
+        $penalties = DB::table('pms_postings as po')->join('pms_folios as f', 'f.id', '=', 'po.folio_id')->whereIn('f.reservation_id', $rows->pluck('id'))
+            ->where('po.source', \App\Domain\Reservations\Services\CancellationPenaltyService::SOURCES['no_show'])->whereNull('po.reversal_of_id')->whereNull('po.reversed_by_id')
+            ->groupBy('f.reservation_id')->selectRaw('f.reservation_id, SUM(po.amount) AS amount')->pluck('amount', 'reservation_id');
 
         return $this->result([['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['nights', 'int'], ['room_type', 'text'],
-            ['persons', 'text'], ['rate_code', 'text'], ['res_type', 'text'], ['agent_company', 'text'], ['balance', 'money'], ['revenue', 'money']],
+            ['persons', 'text'], ['rate_code', 'text'], ['res_type', 'text'], ['agent_company', 'text'], ['penalty', 'money'], ['balance', 'money'], ['revenue', 'money']],
             $rows->map(fn ($r) => ['confirmation' => $r->confirmation_number, 'guest' => $r->guest, 'arrival' => $r->arrival_date, 'departure' => $r->departure_date,
                 'nights' => (int) $r->nights, 'room_type' => $r->room_type, 'persons' => $r->adults.($r->children ? '+'.$r->children : ''), 'rate_code' => $r->rate_code,
-                'res_type' => $r->res_type, 'agent_company' => $r->agent ?? $r->company, 'balance' => $balances[$r->id] ?? 0.0, 'revenue' => (float) $r->total_room_amount]),
-            ['confirmation' => __('pms.reports.total'), 'guest' => $rows->count(), 'nights' => (int) $rows->sum('nights'), 'balance' => round($balances->sum(), 2),
+                'res_type' => $r->res_type, 'agent_company' => $r->agent ?? $r->company, 'penalty' => round((float) ($penalties[$r->id] ?? 0), 2),
+                'balance' => $balances[$r->id] ?? 0.0, 'revenue' => (float) $r->total_room_amount]),
+            ['confirmation' => __('pms.reports.total'), 'guest' => $rows->count(), 'nights' => (int) $rows->sum('nights'), 'penalty' => round((float) $penalties->sum(), 2),
+                'balance' => round($balances->sum(), 2),
                 'revenue' => round((float) $rows->sum('total_room_amount'), 2)]);
     }
 

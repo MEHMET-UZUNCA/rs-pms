@@ -50,7 +50,7 @@ class RoomsManagementController extends Controller
         return view('housekeeping.out-of-order', [
             'outages' => $outages, 'tab' => $tab, 'type' => $type, 'room' => $room, 'businessDate' => $p->current_business_date,
             'counts' => collect(self::TABS)->mapWithKeys(fn ($t) => [$t => $scopes[$t]($base())->count()]),
-            'reasons' => DB::table('pms_reason_codes')->where('property_id', $p->id)->where('category', 'room_status')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
+            'reasons' => DB::table('pms_reason_codes')->where('property_id', $p->id)->where('category', 'room_status')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'requires_note']),
             'rooms' => DB::table('pms_rooms')->where('property_id', $p->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->orderBy('number')->get(['id', 'number', 'fo_status']),
             'selected' => (int) $request->query('selected', 0),
         ]);

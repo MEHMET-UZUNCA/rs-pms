@@ -57,6 +57,28 @@ class RoomsManagementTest extends DomainTestCase
         $this->actingAs($this->user)->get('/out-of-order-rooms')->assertDontSee('AC broken');
     }
 
+    public function test_outage_return_status_defaults_to_dirty_and_release_stamps_time(): void
+    {
+        $this->actingAs($this->user)->get('/out-of-order-rooms')->assertSee('data-return-status', false);
+        $this->actingAs($this->user)->post('/housekeeping/outages', ['rooms' => [$this->roomId('1120')], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+3',
+            'reason_code_id' => $this->reason()])->assertSessionHas('status');
+        $this->actingAs($this->user)->post('/housekeeping/outages', ['rooms' => [$this->roomId('1121')], 'type' => 'OOS', 'date_from' => 't', 'date_to' => '+2',
+            'reason_code_id' => $this->reason(), 'return_hk_status' => 'inspected'])->assertSessionHas('status');
+        $this->actingAs($this->user)->post('/housekeeping/outages', ['rooms' => [$this->roomId('1122')], 'type' => 'OOS', 'date_from' => 't', 'date_to' => '+2',
+            'reason_code_id' => $this->reason(), 'return_hk_status' => 'bogus'])->assertSessionHasErrors('return_hk_status');
+
+        $o = DB::table('pms_room_outages')->where('room_id', $this->roomId('1120'))->first();
+        $this->assertSame('dirty', $o->return_hk_status);   // Varsayılan (Suite8): Dirty
+        $this->assertSame('inspected', DB::table('pms_room_outages')->where('room_id', $this->roomId('1121'))->value('return_hk_status'));
+
+        DB::table('pms_rooms')->where('id', $this->roomId('1120'))->update(['hk_status' => 'clean', 'hk_status_changed_at' => now()->subDays(2)]);
+        $this->actingAs($this->user)->post("/housekeeping/outages/{$o->id}/release")->assertSessionHas('status');
+        $room = DB::table('pms_rooms')->find($this->roomId('1120'));
+        $this->assertSame('dirty', $room->hk_status);
+        $this->assertTrue(now()->subMinute()->lte($room->hk_status_changed_at));   // pano süresi ve denetim kontrolü için durum zamanı yenilenir
+        $this->actingAs($this->user)->get('/out-of-order-rooms?tab=past')->assertSee('Dirty');
+    }
+
     public function test_room_history_shows_guests_status_changes_and_outages(): void
     {
         $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$this->roomId('1102')], 'code' => 'INS'])->assertSessionHas('status');

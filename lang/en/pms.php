@@ -260,6 +260,7 @@ return [
         'updated' => ':count rooms updated.', 'outage_saved' => ':count rooms out of order / service.', 'released' => 'Room released.',
         'filters' => ['vd' => 'Vacant Dirty', 'vc' => 'Vacant Clean', 'od' => 'Occupied Dirty', 'oc' => 'Occupied Clean', 'ins' => 'Inspected',
             'arr' => 'Arrivals', 'dep' => 'Departures', 'ooo' => 'OOO / OOS'],
+        'note_required' => 'This reason requires a note.',   // B7
     ],
 
     'validation' => [
@@ -342,6 +343,8 @@ return [
         'meals_first_day' => 'First day', 'meals_departure_day' => 'Departure day', 'meals_day_use' => 'Day use reservations',
         'meals' => ['breakfast' => 'Breakfast', 'lunch' => 'Lunch', 'dinner' => 'Dinner'],
         'meal_hint' => 'Used for the daily meal counts (kitchen forecast): which meals of a board are counted on the arrival day, the departure day and for day use.',
+        'inspection_checklist' => 'Checklist before Inspected',   // B5
+        'checklist' => ['optional' => 'Optional — Default (Suite8)', 'required' => 'Required'],   // B5
     ],
 
     'exchange' => [
@@ -747,6 +750,7 @@ Müller, Anna
             'today' => 'Today',
             'invoice_no' => 'Invoice no.',
             'bill_to' => 'Bill to',
+            'penalty' => 'Penalty',   // no-show cezası
         ],
         'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],
@@ -782,6 +786,12 @@ Müller, Anna
         'hint' => 'An inactive room is not sold and not counted in availability. A room with history (reservations, postings, out of order) cannot be deleted — make it inactive. The room type cannot be changed and the room cannot be made inactive while reservations are assigned to it.',
         'has_reservations' => 'Reservations are assigned to this room (:list); move them first.', 'in_use' => 'Room :room has history and cannot be deleted; make it inactive.',
         'deleted' => 'Room :room deleted.', 'confirm_delete' => 'Delete room :room?',
+        'connected' => 'Connected rooms',   // B6
+        'connected_short' => 'Connected',   // B6
+        'connected_hint' => 'Rooms with a connecting door (Suite8 Connecting Rooms): room numbers separated by commas. Saved both ways (1104 ↔ 1105); shown on the room rack (⇄) and on the reservation card.',   // B6
+        'connected_unknown' => 'Unknown room number(s): :rooms',   // B6
+        'connected_self' => 'A room cannot be connected to itself.',   // B6
+        'connected_free' => 'free',   // B6
     ],
 
     'loginscreen' => [
@@ -883,6 +893,7 @@ Müller, Anna
             'penalty_transaction_code' => 'Department code for cancellation / no-show penalties',
             'pos_reject_over_limit' => 'Simphony: reject the check when the credit limit is exceeded',
             'blind_cashier_closing' => 'Blind cashier closing (system amounts are not shown)',
+            'night_audit_no_show_penalty' => 'Night audit posts the no-show penalty of the cancellation policy',
         ],
     ],
 
@@ -1007,6 +1018,7 @@ Müller, Anna
             'reservation_types' => 'Reservation Types', 'vip_levels' => 'VIP Levels', 'reason_codes' => 'Reason Codes', 'room_features' => 'Room Features',
             'room_classes' => 'Room Classes', 'buildings' => 'Buildings', 'floors' => 'Floors', 'hk_sections' => 'HK Sections', 'hk_status_codes' => 'HK Status Codes',
             'folio_groups' => 'Financial Account Groups', 'billing_instructions' => 'Billing Instructions', 'cancellation_policies' => 'Cancellation Policies',
+            'room_status_reasons' => 'Room Status Reasons',   // B7
             'articles' => 'Articles (minibar)',
             'window_types' => 'Window types',
         ],
@@ -1043,6 +1055,7 @@ Müller, Anna
             'room_classes' => 'Hotel segment of room types (Fidelio YCAD).', 'buildings' => 'Blocks / buildings of the hotel.', 'floors' => 'Floors per building.',
             'hk_sections' => 'Housekeeping sections for room lists.', 'hk_status_codes' => 'Codes on the housekeeping screen; "Room status" is the status the code sets (empty = flag only). Codes cannot be deleted.',
             'folio_groups' => 'Groups of financial accounts (e.g. PM Accounts).', 'billing_instructions' => 'Standard billing instructions; department codes are comma separated (* = all), e.g. HB = 130, 110, 100.', 'cancellation_policies' => 'Cancellation policy texts for rate codes and confirmations.',
+            'room_status_reasons' => 'Reasons for Out of Order / Out of Service rooms (Suite8 Room Status Reasons); one list for OOO and OOS — Default (Suite8). Note req. = a note must be written when the reason is chosen. Inactive reasons are not offered.',   // B7
             'articles' => 'Articles sold (Fidelio Articles): the housekeeping minibar entry and minibar charges from the PBX (MA code) use this list. The minibar list shows articles of group MIN or whose department code has the minibar revenue type; the charge is posted with the article\'s department code.',
             'window_types' => 'Folio window types (Suite8 Billing Window Types). When a window opens, its type is linked by number and the payee follows the type: company type takes the reservation company, agent type the travel agent (else the guest). Default: 1 guest, 2 company, 3 extra, 4 agent. Routing instructions show windows by these names.',
         ],
@@ -1280,6 +1293,37 @@ Müller, Anna
         'override' => 'Supervisor approval: save the rate outside the guardrail', 'reason' => 'Reason',
         'err_reason' => 'Enter a reason to save a rate outside the guardrail.',
         'need_supervisor' => 'A supervisor with the "Approve manual rates outside the guardrail" permission must approve this rate.',
+    ],
+    // B5: Inspected kontrol listesi
+    'insp' => [
+        'title' => 'Inspection — room :room',
+        'setup_title' => 'Inspection Checklists',
+        'setup_subtitle' => 'Checklists for setting rooms to Inspected',
+        'room_type' => 'Room type',
+        'all_types' => '— all room types —',
+        'none' => 'No checklist yet.',
+        'sort' => 'Order',
+        'steps' => 'Steps',
+        'steps_hint' => 'One step per line, in order. Start a line with * to make the step required.',
+        'used' => 'Inspections recorded with this checklist: :count',
+        'setup_hint' => 'The checklist of the room type is used, otherwise the general one (no room type). Whether a checklist is needed before Inspected is set in Reservation Options (default (Suite8): optional).',
+        'saved' => 'Checklist saved.',
+        'deleted' => 'Checklist deleted.',
+        'err_steps' => 'Enter at least one step.',
+        'err_room' => 'Room not found.',
+        'required' => 'An inspection checklist is required before Inspected: room(s) :rooms (Housekeeping → ✓ Inspect).',
+        'failed' => 'Inspection not passed; the room stays as it is. Required steps not checked: :steps',
+        'passed' => 'Room :room inspected.',
+        'required_step' => 'Required',
+        'form_hint' => 'When all required steps (*) are checked the room becomes Inspected; otherwise the inspection is saved and the room stays as it is.',
+        'no_template' => 'No checklist is defined for this room type; saving sets the room to Inspected.',
+        'note' => 'Note',
+        'submit' => 'Save inspection',
+        'history' => 'Last inspections',
+        'ok' => 'Passed',
+        'not_ok' => 'Not passed',
+        'unchecked' => 'Not checked',
+        'link' => 'Inspect (checklist)',
     ],
     'attach' => [
         'title' => 'Attachments', 'back' => 'Back', 'button' => 'Attachments (:count)', 'file' => 'File', 'category' => 'Type', 'description' => 'Description',

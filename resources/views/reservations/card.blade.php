@@ -96,9 +96,20 @@
                     <select id="room_id" name="room_id" class="input" data-room-select>
                         <option value="">{{ __('pms.card.no_room') }}</option>
                         @foreach ($rooms as $room)
-                            <option value="{{ $room->id }}" data-type="{{ $room->room_type_id }}" @selected((int) $v('room_id') === (int) $room->id)>{{ $room->number }} · {{ __('pms.hk.fo_status.'.$room->fo_status) }} / {{ __('pms.hk.hk_status.'.$room->hk_status) }}</option>
+                            <option value="{{ $room->id }}" data-type="{{ $room->room_type_id }}" @selected((int) $v('room_id') === (int) $room->id)>{{ $room->number }} · {{ __('pms.hk.fo_status.'.$room->fo_status) }} / {{ __('pms.hk.hk_status.'.$room->hk_status) }}@if (isset($connections[$room->id])) · ⇄{{ $connections[$room->id]->pluck('number')->implode(',') }}@endif</option>
                         @endforeach
-                    </select></div>
+                    </select>
+                    @if ($connectedStays)
+                        {{-- B6: bağlantılı odalar ve konaklama tarihlerinde içlerindeki rezervasyonlar --}}
+                        <div class="text-[12px] mt-0.5" data-connected-stays>{{ __('pms.rooms_setup.connected') }}:
+                            @foreach ($connectedStays as $c)
+                                <span class="ml-1" data-connected-room="{{ $c['number'] }}"><b>{{ $c['number'] }}</b>
+                                    @forelse ($c['stays'] as $st)<a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $st->id) }}">{{ $st->display_name }} ({{ \Illuminate\Support\Carbon::parse($st->arrival_date)->format('d.m') }}–{{ \Illuminate\Support\Carbon::parse($st->departure_date)->format('d.m') }})</a>@if (! $loop->last), @endif
+                                    @empty<span class="text-ok">{{ __('pms.rooms_setup.connected_free') }}</span>@endforelse</span>@if (! $loop->last) ·@endif
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
                 @if ($r->status === 'in_house')
                     <div class="col-span-2"><label class="field-label" for="room_move_reason_id">{{ __('pms.moves.reason') }}</label>
                         <select id="room_move_reason_id" name="room_move_reason_id" class="input" title="{{ __('pms.moves.reason_hint') }}"><option value=""></option>
