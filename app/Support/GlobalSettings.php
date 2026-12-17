@@ -37,6 +37,7 @@ class GlobalSettings
             'tax_exemption_handling' => ['bool', false],   // SORU-13
             'default_credit_limit' => ['money', 0.0],   // kredi limiti: folyo / rezervasyonda limit yoksa (0 = yok), CreditLimitService
             'penalty_transaction_code' => ['code:pms_transaction_codes', '105'],   // SORU-19: iptal / no-show cezası kodu (CancellationPenaltyService)
+            'night_audit_no_show_penalty' => ['bool', true],   // gece kapanışı no-show adımında politika cezası (NoShowPenalty); Varsayılan (Suite8): açık
         ],
         'ar' => [
             'account_number_mandatory' => ['bool', false], 'account_auto_creation' => ['bool', true], 'ar_account_mandatory' => ['bool', false],

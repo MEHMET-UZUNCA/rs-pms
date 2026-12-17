@@ -19,6 +19,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FixedChargeService;
+use App\Domain\Reservations\Services\NoShowPenalty;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
@@ -45,7 +46,8 @@ class NightAuditService
 {
     public const STEPS = ['checks', 'no_shows', 'accounts', 'room_charges', 'statistics', 'advance_date'];
 
-    public function __construct(private readonly PostingService $postings, private readonly AvailabilityService $availability) {}
+    public function __construct(private readonly PostingService $postings, private readonly AvailabilityService $availability,
+        private readonly NoShowPenalty $noShowPenalty) {}
 
     /**
      * Kapanış öncesi kontrol listesi (çalıştırmadan): ekranda gösterilir. Her kontrol: önem (block/warn) ve ilgili rezervasyonlar.
@@ -244,7 +246,21 @@ class NightAuditService
             $this->availability->rebuild($property->id, $reservation->arrival_date, $reservation->departure_date, (int) $reservation->room_type_id);
         }
 
-        return ['no_shows' => $reservations->count()];
+        // No-show cezası (SORU-19/8; Varsayılan (Suite8): politika varsa yazılır, Genel ayarlar → Billing ile kapatılır). O günün bütün
+        // no-show'ları için çağrılır: yarıda kalıp yeniden çalışan adımda önce çevrilenler de kapsanır; NoShowPenalty çift ceza yazmaz.
+        $penalties = 0;
+        $penaltyTotal = 0.0;
+        if (GlobalSettings::value($property->id, 'billing', 'night_audit_no_show_penalty')) {
+            $noShows = Reservation::query()->where('property_id', $property->id)->where('status', 'no_show')->where('arrival_date', $bd)->get();
+            foreach ($noShows as $reservation) {
+                if ($posting = $this->noShowPenalty->apply($reservation, $userId)) {
+                    $penalties++;
+                    $penaltyTotal += (float) $posting->amount;
+                }
+            }
+        }
+
+        return ['no_shows' => $reservations->count(), 'penalties' => $penalties, 'penalty_total' => round($penaltyTotal, 2)];
     }
 
     /** Rezervasyonsuz hesaplar (FA): "continue" cevabında süresi dolan uzatılır, açılması beklenen açılır. */

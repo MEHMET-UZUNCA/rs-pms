@@ -23,6 +23,9 @@
   (Varsayılan (Suite8)) / zorunlu (toplu INS geçen kontrol ister). docs/03 P6, docs/07. (M.U)
 - **Bağlantılı odalar (B6):** Ayarlar → Odalar → oda kartında tanım (iki yönlü, `pms_room_connections`); oda listesinde sütun, oda
   planında `⇄`, rezervasyon kartında bağlantılı odalar ve o tarihlerdeki rezervasyonları. docs/07. (M.U)
+- **Gece kapanışında no-show cezası:** no-show adımı o günün no-show'ları için `NoShowPenalty::apply` çağırır (kapanışı yapan
+  kullanıcıyla; tekrar çalışmada çift ceza yok). Genel Ayarlar → Kasa → `billing.night_audit_no_show_penalty` (Varsayılan (Suite8): açık).
+  No Show Report'ta "Ceza" sütunu ve toplamı. docs/22, docs/10 FO6. (M.U)
 - **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
   işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
   tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan
