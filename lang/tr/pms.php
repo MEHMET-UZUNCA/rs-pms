@@ -647,6 +647,8 @@ Kaya, Ayşe
         'hint' => 'Süzgeçleri girip F10\'a basın. Tarih: t = iş günü, +1, 25.11.', 'show' => 'Göster', 'total' => 'Toplam', 'revenue_total' => 'Gelir toplamı',
         'archive' => 'Gece kapanışı arşivi', 'archive_hint' => 'İş günü', 'open' => 'Aç', 'live' => 'Güncel raporlara dön', 'archive_short' => 'Gece kapanışında saklanan', 'archive_banner' => 'Gece kapanışı arşivi :date — :time\'da gün kapanırken saklandı; sonradan yapılan düzeltmeler değiştirmez.', 'archive_missing' => ':date için tamamlanmış gece kapanışı yok.', 'archive_no_report' => 'Bu rapor o gün için saklanmadı.', 'unassigned' => 'Yalnız odası atanmamış', 'clean_only' => 'Yalnız temiz / kontrollü', 'due_out' => 'Çıkacak', 'arrival_today' => 'Gelecek',
         'footer' => 'Tutarlar :currency (net = vergisiz); gece fiyatları fiyat kodunun para biriminde.',
+        'pending_kind' => ['arrival' => 'Geliş', 'departure' => 'Çıkış'],   // A2
+        'pending_count' => ':arr geliş / :dep çıkış',   // A2
         'groups' => ['front_office' => 'Ön Büro', 'housekeeping' => 'Odalar / Kat Hizmetleri', 'occupancy' => 'Doluluk', 'finance' => 'Kasa / Finans', 'rates' => 'Fiyat'],
         'r' => ['migration_reconciliation' => 'Geçiş mutabakatı', 'ar_aging' => 'Cari yaşlandırma',
             'history_forecast' => 'Geçmiş ve tahmin', 'revenue_by_room' => 'Oda bazında gelir', 'forecast_segment' => 'Bireysel / grup tahmini', 'acg_summary' => 'Acente / şirket / grup özeti',
@@ -656,6 +658,7 @@ Kaya, Ayşe
             'journal' => 'Kayıt dökümü (journal)', 'cashier' => 'Kasa raporu (ödemeler)', 'open_balances' => 'Açık bakiyeler', 'tax' => 'Vergi raporu',
             'by_rate_code' => 'Fiyat koduna göre rezervasyonlar', 'rate_discrepancy' => 'Fiyat farkı (elle fiyat)',
             'discrepant_rooms' => 'Uyuşmazlıklar (Discrepant Rooms)',   // Parti 7
+            'pending_movements' => 'Kalan geliş / çıkış',   // A2
             'no_shows' => 'No-show listesi',   // A1
         ],
         'col' => ['recon_section' => 'Bölüm', 'recon_mark' => '', 'recon_ref' => 'Rezervasyon / oda', 'recon_detail' => 'Açıklama', 'account' => 'Hesap', 'current' => 'Vadesi gelmemiş', 'd30' => '1–30', 'd60' => '31–60', 'd90' => '61–90', 'over90' => '90+', 'unallocated' => 'Dağıtılmamış', 'credit_limit' => 'Kredi limiti',

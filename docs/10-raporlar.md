@@ -30,7 +30,7 @@ yatay), `Alt+X` Excel için CSV (UTF-8, `;` ayraçlı, virgüllü ondalık). Yet
 | RT1, RT4 | Fiyat koduna göre rezervasyonlar (oda gecesi, gelir, ortalama), fiyat farkı (elle girilen gece fiyatları) |
 
 **Gece kapanışı arşivi:** kapanışta yönetim raporu, departman kodu toplamları, günlük gelir, kayıt dökümü, kasa raporu, içerideki misafirler,
-açık bakiyeler, vergi raporu ve no-show listesi kapanan günün haliyle saklanır (`pms_night_audit_runs.report_pack`). Rapor ekranında solda "Gece kapanışı arşivi"
+açık bakiyeler, vergi raporu, no-show listesi ve kalan geliş / çıkış (kontroller geçtiği anki hali) kapanan günün haliyle saklanır (`pms_night_audit_runs.report_pack`). Rapor ekranında solda "Gece kapanışı arşivi"
 kutusuna iş günü yazılınca (son 14 gün listeden seçilir) o günün raporları açılır, yazdırılır, CSV alınır; sonradan yapılan düzeltmeler bunları değiştirmez.
 
 Ek olarak yapıldı (28.11.2026): OC2 Geçmiş ve tahmin (geçmiş günler folyo kayıtlarından, gelecek rezervasyondan; doluluk, ADR, RevPAR), FI3 Oda bazında
@@ -49,6 +49,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FO3 | In House Guests | İçerideki misafirler oda sırasıyla: ad, uyruk, kişi, giriş-çıkış, fiyat, bakiye. Geçmiş tarih girilirse o gecenin kaydından (çıkmış misafir dahil; oda, kişi, fiyat gecenin) — HATA-71 | Tarih, blok, kat, uyruk |
 | FO4 | No Show / Cancellations | Günün no-show ve iptalleri, sebep, kullanıcı | Tarih aralığı |
 | FO6 | No Show Report | Gelişi seçili günde olup no-show olanlar: rez. no, ad, geliş-çıkış, gece, oda tipi, kişi, fiyat kodu, rezervasyon tipi (garanti), acenta / şirket, folyo bakiyesi (depozito eksi, ceza artı), oda geliri. Gece kapanışı paketinde saklanır (A1) | Tarih |
+| FO7 | Pending Arrivals / Departures | Kalan geliş / çıkış: o gün gelmesi beklenip gelmemiş (kesin / opsiyon) ve çıkması gerekip hâlâ içeride olan rezervasyonlar; tür, oda, ad, tarihler, oda tipi, kişi, fiyat kodu, acenta / şirket, durum, bakiye. Gece kapanışında kontroller geçtiği anki haliyle (no-show adımından önce) pakete girer, sonra değişmez (A2) | Tarih |
 | FO5 | Guest list by nationality | Uyruğa göre içerideki misafir ve kişi sayısı | Tarih |
 
 ### Odalar ve Kat Hizmetleri (Rooms / Housekeeping)

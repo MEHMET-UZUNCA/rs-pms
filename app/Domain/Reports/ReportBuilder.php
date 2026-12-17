@@ -131,6 +131,31 @@ class ReportBuilder
     }
 
     /**
+     * A2 — Kalan geliş / çıkış (gece kapanışı kontrol listesi): o gün gelmesi beklenip gelmemiş (kesin / opsiyon) ve çıkması gerekip hâlâ
+     * içeride olan (günübirlik hariç) rezervasyonlar. Kapanışta kontroller geçtiği anki haliyle pakete girer (no-show adımından önce).
+     */
+    private function pendingMovements(): array
+    {
+        $date = $this->f['from']->toDateString();
+        $cols = ['r.id', 'r.status', 'rm.number as room', 'p.display_name as guest', 'r.arrival_date', 'r.departure_date', 'rt.code as room_type',
+            'rc.code as rate_code', 'r.adults', 'r.children', 'ag.display_name as agent', 'co.display_name as company'];
+        $arrivals = $this->reservations()->whereIn('r.status', ['confirmed', 'tentative'])->where('r.arrival_date', $date)->orderBy('p.display_name')->get($cols)
+            ->each(fn ($r) => $r->kind = 'arrival');
+        $departures = $this->reservations()->where('r.status', 'in_house')->where('r.departure_date', '<=', $date)->where('r.is_day_use', false)
+            ->orderBy('rm.number')->get($cols)->each(fn ($r) => $r->kind = 'departure');
+        $rows = $arrivals->concat($departures);
+        $balances = $this->balances($rows->pluck('id'));
+
+        return $this->result([['kind', 'text'], ['room', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['room_type', 'text'],
+            ['persons', 'text'], ['rate_code', 'text'], ['agent_company', 'text'], ['status', 'text'], ['balance', 'money']],
+            $rows->map(fn ($r) => ['kind' => __('pms.reports.pending_kind.'.$r->kind), 'room' => $r->room, 'guest' => $r->guest, 'arrival' => $r->arrival_date,
+                'departure' => $r->departure_date, 'room_type' => $r->room_type, 'persons' => $r->adults.($r->children ? '+'.$r->children : ''), 'rate_code' => $r->rate_code,
+                'agent_company' => $r->agent ?? $r->company, 'status' => __('pms.res.statuses.'.$r->status), 'balance' => $balances[$r->id] ?? 0.0]),
+            ['kind' => __('pms.reports.total'), 'guest' => $rows->count(), 'room' => __('pms.reports.pending_count', ['arr' => $arrivals->count(), 'dep' => $departures->count()]),
+                'balance' => round($balances->sum(), 2)]);
+    }
+
+    /**
      * A1 — No-show listesi (Suite8 "No Show Report"): seçili gelişi tarihinde no-show olan rezervasyonlar. Gece kapanışı no_shows adımı
      * gelmeyen kesin / opsiyon rezervasyonları no-show yapar; liste kapanış paketinde de saklanır. Bakiye: folyolardaki tutar (depozito
      * alındıysa eksi, ceza yazıldıysa artı).

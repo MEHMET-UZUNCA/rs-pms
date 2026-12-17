@@ -18,6 +18,7 @@ class ReportCatalog
         'departures' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'departures'],
         'in_house' => ['group' => 'front_office', 'filters' => ['date', 'room_type'], 'method' => 'inHouse', 'landscape' => true],
         'cancellations' => ['group' => 'front_office', 'filters' => ['range'], 'method' => 'cancellations'],
+        'pending_movements' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'pendingMovements', 'landscape' => true],   // A2
         'no_shows' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'noShows', 'landscape' => true],   // A1: Suite8 No Show Report
         'nationality' => ['group' => 'front_office', 'filters' => [], 'method' => 'nationality'],
         'free_rooms' => ['group' => 'housekeeping', 'filters' => ['range', 'room_type', 'clean'], 'method' => 'freeRooms'],
@@ -47,7 +48,7 @@ class ReportCatalog
     ];
 
     /** Gece kapanışında kapanan günün haliyle saklanan raporlar (rapor ekranında "Gece kapanışı arşivi"). */
-    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'tax', 'no_shows'];
+    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'tax', 'no_shows', 'pending_movements'];
 
     /** Rapor grubunun yetkisi; fiyat raporları ön büro yetkisiyle görülür. */
     public static function permission(string $group): string
