@@ -85,6 +85,9 @@
                         @if ($r->hk_flag || $r->service_flag)<button name="code" value="CLEAR" class="btn h-11 justify-center">{{ __('pms.hkscreen.clear_flag') }}</button>@endif
                     </form>
                 @endif
+                @can('permission', 'housekeeping.minibar')
+                    <a href="{{ route('housekeeping.minibar', ['room' => $r->number, 'from' => 'mobile']) }}" class="btn h-11 justify-center" data-minibar-link>{{ __('pms.minibar.title') }}</a>
+                @endcan
                 @if ($canReport)
                     <form method="POST" action="{{ route('requests.store') }}" class="flex flex-col gap-2">
                         @csrf

@@ -83,6 +83,10 @@ class CodeTableController extends Controller
             'used' => ['amenity_id']],
         'transport_types' => ['table' => 'pms_transport_types', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'transaction_code_id' => 'select:pms_transaction_codes:revenue',
             'price' => 'money', 'is_active' => 'bool'], 'used' => ['transport_type_id']],
+        // B4: minibar ürünleri (Fidelio Articles) — kat hizmetleri minibar girişi ve santral MA kodu; departman kodu ve fiyat zorunlu
+        'articles' => ['table' => 'pms_articles', 'fields' => ['code' => 'text:20', 'name' => 'text:100', 'article_group_id' => 'select:pms_article_groups',
+            'transaction_code_id' => 'select:pms_transaction_codes:revenue', 'price' => 'money', 'barcode' => 'text:50', 'is_active' => 'bool'],
+            'required' => ['transaction_code_id', 'price'], 'used' => []],
         'cancellation_policies' => ['table' => 'pms_cancellation_policies', 'fields' => ['code' => 'text:10', 'name' => 'text:100', 'description' => 'long:1000'], 'used' => ['cancellation_policy_id']],
     ];
 
@@ -160,6 +164,8 @@ class CodeTableController extends Controller
             };
             if ($kind === 'bool') {
                 unset($rules[$field]);
+            } elseif (in_array($field, $def['required'] ?? [], true)) {
+                $rules[$field] = array_map(fn ($r) => $r === 'nullable' ? 'required' : $r, $rules[$field]);
             }
         }
         $unique = Rule::unique($def['table'], 'code')->where('property_id', $p)->ignore($id);

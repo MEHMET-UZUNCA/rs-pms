@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **B4 minibar girişi (Geliştirici 1):** kat hizmetlerinde (masaüstü ve telefon) oda oda minibar tüketimi.
+  - Ürünler Kod tabloları → Ürünler (minibar) ekranından tanımlanır; ücret ürünün departman koduyla, fiyat × adet yazılır.
+  - Santral aynı gün aynı ürünü yazdıysa onay istenir. Aynı form iki kez gönderilirse tek kayıt atılır.
+  - Bugün çıkış yapmış odada ücret misafir adına açılan geç ücret (passer-by) hesabına gider; rezervasyon yeniden açılmaz.
+  - Yetki `housekeeping.minibar` (docs/20 §7). (M.U)
 - **Web API iptalinde politika cezası (Geliştirici 1):** `POST /api/v1/reservations/{onay no}/cancel` iptal politikası cezasını
   hesaplar ve her zaman 1. pencereye yazar (kayıt notu "via api", denetimde `via: api`). Yanıtta `penalty_amount` ve `penalty_currency`
   döner. Ceza yazılamazsa iptal de geri alınır (docs/11, docs/22). (M.U)

@@ -15,7 +15,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Suite8 işlevi | Durum | RS PMS |
 |---|---|---|
 | Department Codes, Groups, Main Groups | ✅ | `pms_transaction_codes`, `pms_transaction_code_groups` (iki seviye) |
-| Articles, Article Groups | ➕ | `pms_articles`, `pms_article_groups` |
+| Articles, Article Groups | ✅ | `pms_articles`, `pms_article_groups` — Ayarlar → Kod tabloları → Ürünler (minibar) (B4, docs/20 §7) |
 | Arrangement Codes | ✅ | `pms_packages` + `pms_package_elements` |
 | Billing Instruction Codes | ➕ | `pms_billing_instruction_codes` |
 | Billing Window Types | ➕ | `pms_window_types` |
@@ -50,7 +50,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Travel Agent Processing (komisyon) | ✅ | `pms_commission_codes`, `pms_commission_rules`, `pms_commissions`; çıkışta hesap, onay / ödeme, ekstre (docs/20) |
 | Tour Operator Invoice | ✅ | Cari fatura (`pms_ar_invoices`) acente bazında |
 | Voucher Management | ✅➕ | `pms_voucher_types`, `pms_vouchers`; tür tanımı, çek kesme / iptal / yazdırma, folyoda çek numarasıyla ödeme (docs/20) (🔗 RS ONE hediye çekleri) |
-| Article Posting | ✅➕ | `pms_articles` → `pms_postings` |
+| Article Posting | ✅➕ | `pms_articles` → `pms_postings`: santral MA kodu ve kat hizmetleri minibar girişi (`/housekeeping/minibar`, B4, docs/20 §7) |
 | Kur farkı | ✅ | `kind = exchange_difference`, kod 550 |
 | Ticketing, Transponder, Yearly Tickets | ⏭ | Kayak/aquapark bilet sistemi — otelde yok |
 

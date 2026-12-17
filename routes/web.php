@@ -607,6 +607,11 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::put('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->whereNumber('id')->name('update');
         Route::delete('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
+    // B4 minibar girişi (kat hizmetleri, masaüstü ve telefon)
+    Route::middleware('permission:housekeeping.minibar')->prefix('housekeeping/minibar')->name('housekeeping.minibar')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Housekeeping\MinibarController::class, 'index']);
+        Route::post('/', [\App\Http\Controllers\Housekeeping\MinibarController::class, 'store'])->name('.store');
+    });
     // SORU-19/9 bilgi faturası / proforma (mali belge değil)
     Route::middleware('permission:cashiering.billing')->get('/reservations/{reservation}/proforma', [\App\Http\Controllers\Reservations\ProformaController::class, 'show'])->whereNumber('reservation')->name('reservations.proforma');
     // SORU-19/5 ekler (Suite8 Linked Documents): dosya yalnız bu yollardan verilir (storage/app/private)

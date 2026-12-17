@@ -281,3 +281,28 @@ Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt 
 
 - `overLimit` listesi gösterilir: oda, misafir (folyoya bağlantı), onay no, folyo, limit kaynağı, limit, bakiye ve aşım.
 - En çok aşan üstte. Sayfanın üstünde varsayılan limit yazar.
+
+## 7. Minibar girişi (B4, Suite8 Minibar / Article Posting)
+
+Kat hizmetlerinde oda oda minibar tüketimi. Masaüstü kat hizmetleri ekranında **Minibar** düğmesi; telefon ekranında her oda kartında
+**Minibar** düğmesi (`/housekeeping/minibar?room=…`). Yetki `housekeeping.minibar`: SUP, IT1, FOM, HKS, HKT, HKA.
+Kod: `MinibarService`, `MinibarController`.
+
+- Ürünler: **Ayarlar → Kod tabloları → Ürünler (minibar)** (`pms_articles`). Kod, ad, ürün grubu, departman kodu (gelir), fiyat, barkod.
+  Departman kodu ve fiyat zorunludur.
+  - Minibar listesinde etkin ürünlerden ürün grubu **MIN** olanlar ya da departman kodunun gelir türü minibar olanlar çıkar.
+  - Aynı liste santralin minibar kaydında (FIAS `PS` / `MA` ürün kodu) kullanılır (docs/16).
+- Kayıt: ürünün departman koduyla, fiyat × adet. Açıklama "Minibar <ürün>", `source = minibar`, referans "MB <oda> <ürün>".
+  Rezervasyon denetimine `minibar_posted` yazılır (oda, folyo, tutar, kalemler).
+- Hedef:
+  - **Dolu oda:** içerideki misafirin 1. penceresi. Rezervasyonda oda ücreti izni kapalıysa yazılmaz (santraldeki gibi).
+  - **Bugün çıkış yapmış oda (geç ücret / late charge):** Suite8'deki gibi rezervasyon yeniden açılmaz.
+    - Ücret misafir adına açılan bir passer-by hesabına yazılır: ad "Geç ücret <oda> — <misafir>", ödeyen profil misafir.
+    - Aynı gün aynı misafir için açık geç ücret hesabı varsa ona eklenir. Ön büro hesabı tahsil edip kapatır.
+    - Denetim kaydı `minibar_late_charge`.
+    - Çıkışı geri almak (`front_office.undo_checkout`) ayrı bir ön büro işlemidir; minibar girişi bunu yapmaz.
+  - **Boş oda** (ya da çıkışı önceki günlerde yapılmış): yazılmaz.
+- Santral kaydıyla çakışma: aynı oda, aynı iş günü ve aynı ürün için santralden yazılmış (çevrilmemiş) kayıt varsa giriş durur.
+  Ekranda santral kayıtları listelenir; kullanıcı "Kontrol ettim, ayrı tüketim" kutusunu işaretlerse yazılır. Santralde olmayan ürünler
+  onay gerektirmez.
+- Çift gönderim: form belirteci + ürün kaydın idempotency anahtarıdır. Aynı form ikinci kez gönderilirse yeni kayıt atılmaz.

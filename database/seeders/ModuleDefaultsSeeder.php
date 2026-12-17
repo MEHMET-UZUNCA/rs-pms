@@ -46,6 +46,8 @@ class ModuleDefaultsSeeder extends Seeder
         // Ekler (5): görme ön büro, ekleme / silme ön büro amirleri ve resepsiyon; kimlik / pasaport ekleri ayrıca hassas yetkiyle
         $this->permission('attachments.view', 'Ekleri görme (rezervasyon / profil)', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'REA', 'ACC']);
         $this->permission('attachments.manage', 'Ek ekleme / silme', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'REA']);
+        // B4: kat hizmetlerinde minibar girişi (folyoya yazar; santral kaydıyla çakışırsa onay)
+        $this->permission('housekeeping.minibar', 'Minibar girişi', 'housekeeping', ['SUP', 'IT1', 'FOM', 'HKS', 'HKT', 'HKA']);
         $this->permission('attachments.sensitive', 'Kimlik / pasaport eklerini görme ve ekleme', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS']);
     }
 
