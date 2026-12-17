@@ -80,6 +80,14 @@ class RoomDiscrepancyTest extends DomainTestCase
         $this->assertSame(['type' => 'skip', 'note' => 'Misafir bagajı odada, dışarıda', 'fo_status' => 'occupied', 'hk_reported_status' => 'vacant'], (array) DB::table('pms_room_discrepancies')
             ->select('type', 'note', 'fo_status', 'hk_reported_status')->first());
         $this->actingAs($this->hk)->get('/room-discrepancies')->assertSee('Misafir bagajı odada, dışarıda');
+
+        // QA (g): ikinci not birincinin üstüne yazmaz, geçmişte ikisi de görünür
+        $this->actingAs($this->hk)->post('/room-discrepancies/note', ['room_id' => $this->id('1102'), 'note' => 'Misafir 14:00 döndü'])->assertSessionHas('status');
+        $html = $this->actingAs($this->hk)->get('/room-discrepancies')->getContent();
+        $this->assertStringContainsString('value="Misafir 14:00 döndü"', $html);
+        $this->assertStringContainsString('data-note-history="1102"', $html);
+        $this->assertStringContainsString('Misafir bagajı odada, dışarıda', $html);
+        $this->assertSame(2, DB::table('pms_audit_logs')->where('auditable_type', 'room_discrepancy')->where('auditable_id', $this->id('1102'))->count());
         $this->actingAs($this->hk)->post('/room-discrepancies/note', ['room_id' => $this->id('1103'), 'note' => 'x'])->assertSessionHas('error');
 
         // Ertesi iş günü: dünkü bildirim uyuşmazlık üretmez

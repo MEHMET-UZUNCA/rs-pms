@@ -18,6 +18,9 @@ class ReportCatalog
         'departures' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'departures'],
         'in_house' => ['group' => 'front_office', 'filters' => ['date', 'room_type'], 'method' => 'inHouse', 'landscape' => true],
         'cancellations' => ['group' => 'front_office', 'filters' => ['range'], 'method' => 'cancellations'],
+        'room_rate_check' => ['group' => 'front_office', 'filters' => ['date', 'room_type'], 'method' => 'roomRateCheck', 'landscape' => true],   // A3
+        'pending_movements' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'pendingMovements', 'landscape' => true],   // A2
+        'no_shows' => ['group' => 'front_office', 'filters' => ['date'], 'method' => 'noShows', 'landscape' => true],   // A1: Suite8 No Show Report
         'nationality' => ['group' => 'front_office', 'filters' => [], 'method' => 'nationality'],
         'free_rooms' => ['group' => 'housekeeping', 'filters' => ['range', 'room_type', 'clean'], 'method' => 'freeRooms'],
         'room_status' => ['group' => 'housekeeping', 'filters' => ['room_type'], 'method' => 'roomStatus'],
@@ -30,6 +33,7 @@ class ReportCatalog
         'journal' => ['group' => 'finance', 'filters' => ['date', 'user'], 'method' => 'journal', 'landscape' => true],
         'cashier' => ['group' => 'finance', 'filters' => ['range', 'user'], 'method' => 'cashier'],
         'open_balances' => ['group' => 'finance', 'filters' => [], 'method' => 'openBalances'],
+        'credit_limit' => ['group' => 'finance', 'filters' => [], 'method' => 'creditLimit'],   // A4
         'ar_aging' => ['group' => 'finance', 'filters' => ['date'], 'method' => 'arAging', 'landscape' => true],
         'tax' => ['group' => 'finance', 'filters' => ['range'], 'method' => 'tax'],
         'history_forecast' => ['group' => 'occupancy', 'filters' => ['range'], 'method' => 'historyForecast', 'landscape' => true],
@@ -46,7 +50,14 @@ class ReportCatalog
     ];
 
     /** Gece kapanışında kapanan günün haliyle saklanan raporlar (rapor ekranında "Gece kapanışı arşivi"). */
-    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'tax'];
+    public const NIGHT_AUDIT_PACK = ['manager', 'department_totals', 'daily_revenue', 'journal', 'cashier', 'in_house', 'open_balances', 'ar_aging', 'tax', 'no_shows', 'pending_movements', 'room_rate_check',
+        'arrivals', 'departures', 'cancellations', 'discrepant_rooms', 'room_status', 'credit_limit'];
+
+    /** A5: pakette ertesi günün tarihiyle saklanan raporlar (Suite8: kapanışta yarının geliş listesi basılır). */
+    public const NIGHT_AUDIT_NEXT_DAY = ['arrivals'];
+
+    /** A5: kontroller geçtiği anda (oda durumları kapanış adımlarıyla değişmeden önce) alınıp sabitlenen raporlar. */
+    public const NIGHT_AUDIT_SNAPSHOT = ['pending_movements', 'discrepant_rooms', 'room_status'];
 
     /** Rapor grubunun yetkisi; fiyat raporları ön büro yetkisiyle görülür. */
     public static function permission(string $group): string

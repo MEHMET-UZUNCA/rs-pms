@@ -6,7 +6,7 @@
         'dirty' => 'border-l-danger bg-danger/5', 'pickup' => 'border-l-amber-500 bg-amber-50',
         'inspected' => 'border-l-brand-600 bg-brand-50', default => 'border-l-ok bg-ok/5',
     };
-    $tabs = ['requests' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'dirty' => __('pms.hkm.tabs.dirty'), 'mur' => 'MUR ('.$counts['make_up_room'].')', 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'all' => __('pms.hkm.tabs.all')];
+    $tabs = ['requests' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'dirty' => __('pms.hkm.tabs.dirty'), 'mur' => 'MUR ('.$counts['make_up_room'].')', 'dnd' => 'DND ('.$counts['do_not_disturb'].')', 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'all' => __('pms.hkm.tabs.all')];
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">

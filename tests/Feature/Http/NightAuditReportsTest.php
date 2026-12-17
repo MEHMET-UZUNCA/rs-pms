@@ -1,0 +1,152 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/** Gece kapanışı raporları (SORU-18 A serisi): no-show listesi, kalan geliş / çıkış, Room & Rate Check, kapanış paketi. */
+class NightAuditReportsTest extends DomainTestCase
+{
+    private User $manager;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);   // iş günü 01.12.2026; bugün gelmesi gereken 4 rezervasyon henüz gelmedi
+        $this->manager = User::create(['username' => 'MUDUR', 'name' => 'Müdür', 'email' => 'mudur@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $this->manager->id, 'property_id' => $this->property,
+            'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+    }
+
+    /** Bütün kontroller "devam" cevabıyla gece kapanışı; kapanan günün paketi döner. */
+    private function audit(): array
+    {
+        $bd = substr((string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'), 0, 10);
+        $codes = array_keys(NightAuditAnswers::get($this->property));
+        NightAuditAnswers::save($this->property, array_fill_keys($codes, 'continue'), null);
+        app(NightAuditService::class)->run($this->property, $this->manager->id, array_fill_keys($codes, 'test'));
+
+        return json_decode((string) DB::table('pms_night_audit_runs')->where('business_date', $bd)->value('report_pack'), true);
+    }
+
+    public function test_no_show_report_live_and_in_night_audit_pack(): void
+    {
+        $expected = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('r.property_id', $this->property)
+            ->whereIn('r.status', ['confirmed', 'tentative'])->where('r.arrival_date', '2026-12-01')->pluck('p.display_name')->sort()->values()->all();
+        $this->assertNotEmpty($expected);
+
+        $pack = $this->audit();
+        $rows = $pack['reports']['no_shows']['rows'];
+        $this->assertSame($expected, collect($rows)->pluck('guest')->sort()->values()->all());
+        $this->assertSame(count($expected), $pack['reports']['no_shows']['totals']['guest']);
+        $this->assertNotEmpty($rows[0]['res_type']);
+
+        // canlı rapor: tarih süzgeciyle aynı liste; başka günde boş
+        $html = $this->actingAs($this->manager)->get('/reports?r=no_shows&show=1&from=01.12.2026')->assertOk()->getContent();
+        foreach ($expected as $guest) {
+            $this->assertStringContainsString(e($guest), $html);
+        }
+        $csv = $this->actingAs($this->manager)->get('/reports?r=no_shows&format=csv&from=30.11.2026')->assertOk()->streamedContent();
+        $this->assertStringNotContainsString($expected[0], $csv);
+        // arşivden kapanan günün haliyle açılır
+        $this->actingAs($this->manager)->get('/reports?r=no_shows&archive=01.12.2026')->assertOk()->assertSee('data-archive-banner', false)->assertSee(e($expected[0]), false);
+    }
+
+    public function test_pending_arrivals_and_departures_are_frozen_at_close(): void
+    {
+        $live = $this->actingAs($this->manager)->get('/reports?r=pending_movements&show=1&from=01.12.2026')->assertOk()->getContent();
+        foreach (['Cohen, David', 'Smith, John', 'Petrov, Sergei'] as $guest) {
+            $this->assertStringContainsString($guest, $live);
+        }
+
+        $pack = $this->audit();
+        $rows = collect($pack['reports']['pending_movements']['rows']);
+        // kontroller geçtiği anki hali: gelmeyenler hâlâ "geliş" (no-show adımından önce), çıkmayanlar "çıkış"
+        $this->assertContains('Petrov, Sergei', $rows->where('kind', 'Arrival')->pluck('guest')->all());
+        $this->assertEqualsCanonicalizing(['Cohen, David', 'Smith, John'], $rows->where('kind', 'Departure')->pluck('guest')->all());
+        $this->assertNotSame(__('pms.res.statuses.no_show'), $rows->firstWhere('guest', 'Petrov, Sergei')['status']);
+        $this->assertSame('no_show', DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Petrov')->value('r.status'));
+
+        // sonradan yapılan değişiklik arşivi değiştirmez
+        DB::table('pms_profiles')->where('last_name', 'Petrov')->update(['display_name' => 'Değişti, Ad']);
+        $this->actingAs($this->manager)->get('/reports?r=pending_movements&archive=01.12.2026')->assertOk()
+            ->assertSee('data-archive-banner', false)->assertSee('Petrov, Sergei')->assertDontSee('Değişti, Ad');
+    }
+
+    public function test_room_and_rate_check_lists_zero_manual_and_comp_nights(): void
+    {
+        $night = fn (string $last) => DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', $last)->where('n.stay_date', '2026-12-01')->value('n.id');
+        DB::table('pms_reservation_nights')->where('stay_date', '2026-12-01')->update(['is_overridden' => false]);   // örnek veride fiyatlar elle girilmiş
+        DB::table('pms_reservation_nights')->where('id', $night('Yılmaz'))->update(['amount' => 0]);
+        DB::table('pms_reservation_nights')->where('id', $night('Müller'))->update(['is_overridden' => true]);
+        DB::table('pms_reservation_nights')->where('id', $night('Demir'))->update(['amount' => 0, 'is_house_use' => true]);
+
+        $html = $this->actingAs($this->manager)->get('/reports?r=room_rate_check&show=1&from=01.12.2026')->assertOk()->getContent();
+        $this->assertStringContainsString('rate 0', $html);
+        $this->assertStringContainsString('manual rate', $html);
+        $this->assertStringContainsString('house use', $html);
+
+        $pack = $this->audit();
+        $rows = collect($pack['reports']['room_rate_check']['rows'])->keyBy('guest');
+        $this->assertSame('rate 0', $rows['Yılmaz, Ahmet']['check']);
+        $this->assertSame('manual rate', $rows['Müller, Thomas']['check']);
+        $this->assertSame('house use', $rows['Demir, Ayşe']['check']);   // HU: fiyat 0 sayılmaz
+        $this->assertSame(['Demir, Ayşe', 'Müller, Thomas', 'Yılmaz, Ahmet'], $rows->keys()->sort()->values()->all());   // sorunsuz geceler listelenmez
+    }
+
+    public function test_pack_holds_next_day_arrivals_departures_cancellations_and_room_snapshots(): void
+    {
+        $future = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'confirmed')->where('arrival_date', '>', '2026-12-01')->orderBy('arrival_date')->orderBy('id')->get();
+        $this->assertGreaterThanOrEqual(2, $future->count());
+        DB::table('pms_reservations')->where('id', $future[0]->id)->update(['arrival_date' => '2026-12-02']);   // yarın gelecek biri olsun
+        $tomorrow = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('r.property_id', $this->property)
+            ->whereIn('r.status', ['confirmed', 'tentative', 'waitlist'])->where('r.arrival_date', '2026-12-02')->pluck('p.display_name')->sort()->values()->all();
+        $this->assertNotEmpty($tomorrow);
+        $cancelled = $future[1];
+        DB::table('pms_reservations')->where('id', $cancelled->id)->update(['status' => 'cancelled', 'cancelled_at' => '2026-12-01 15:00:00']);
+        $free = DB::table('pms_rooms')->where('property_id', $this->property)->where('fo_status', 'vacant')->whereNull('current_reservation_id')->orderBy('number')->first();
+        DB::table('pms_reservations')->whereIn('profile_id', DB::table('pms_profiles')->where('last_name', 'Petrov')->pluck('id'))->update(['room_id' => $free->id]);
+
+        $pack = $this->audit();
+        foreach (['arrivals', 'departures', 'cancellations', 'discrepant_rooms', 'room_status'] as $key) {
+            $this->assertArrayHasKey($key, $pack['reports']);
+        }
+        // yarının geliş listesi (Suite8 kapanış paketi), rapor tarihi ertesi gün
+        $this->assertSame('2026-12-02', $pack['reports']['arrivals']['report_date']);
+        $this->assertSame($tomorrow, collect($pack['reports']['arrivals']['rows'])->pluck('guest')->sort()->values()->all());
+        $this->assertArrayNotHasKey('report_date', $pack['reports']['departures']);
+        $this->assertContains($cancelled->confirmation_number, collect($pack['reports']['cancellations']['rows'])->pluck('confirmation')->all());
+        // oda durumu kontroller anındaki haliyle: no-show adımından önce Petrov'un odası hâlâ "geliş"
+        $this->assertStringContainsString('Arrival', collect($pack['reports']['room_status']['rows'])->firstWhere('room', $free->number)['movement']);
+
+        $this->actingAs($this->manager)->get('/reports?r=arrivals&archive=01.12.2026')->assertOk()
+            ->assertSee('data-report-date', false)->assertSee('02.12.2026')->assertSee(e($tomorrow[0]), false);
+        $this->actingAs($this->manager)->get('/reports?r=room_status&archive=01.12.2026')->assertOk()->assertDontSee('data-report-date', false);
+    }
+
+    public function test_credit_limit_report_uses_credit_limit_service(): void
+    {
+        $yilmaz = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Yılmaz')->where('r.status', 'in_house')->value('r.id');
+        DB::table('pms_reservations')->where('id', $yilmaz)->update(['credit_limit' => 1]);   // oda ücreti yazılınca aşar
+
+        $pack = $this->audit();
+        $report = $pack['reports']['credit_limit'];
+        $expected = app(\App\Domain\Cashiering\Services\CreditLimitService::class)->overLimit($this->property);
+        $this->assertSame($expected->pluck('folio_number')->all(), collect($report['rows'])->pluck('folio')->all());
+        $row = collect($report['rows'])->firstWhere('guest', 'Yılmaz, Ahmet');
+        $this->assertNotNull($row);
+        $this->assertSame('Reservation', $row['source']);
+        $this->assertEqualsWithDelta($row['balance'] - 1, $row['over_limit'], 0.01);
+        $this->assertGreaterThan(0, $row['over_limit']);
+
+        $this->actingAs($this->manager)->get('/reports?r=credit_limit&show=1')->assertOk()->assertSee('Yılmaz, Ahmet')->assertSee('Credit Limit Report');
+        $this->actingAs($this->manager)->get('/reports?r=credit_limit&archive=01.12.2026')->assertOk()->assertSee('data-archive-banner', false)->assertSee('Yılmaz, Ahmet');
+    }
+}

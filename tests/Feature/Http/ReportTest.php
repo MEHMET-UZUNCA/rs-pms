@@ -136,7 +136,7 @@ class ReportTest extends DomainTestCase
 
         $date = Carbon::parse($bd)->format('d.m.Y');
         $page = $this->actingAs($this->user)->get('/reports?r=department_totals&archive='.$date)->assertOk();
-        $page->assertSee('data-archive-banner', false)->assertSee('data-report-table', false)->assertDontSee('Cancellations');   // ağaçta yalnız saklananlar
+        $page->assertSee('data-archive-banner', false)->assertSee('data-report-table', false)->assertDontSee('In House by Nationality');   // ağaçta yalnız saklananlar
 
         // Sonradan yapılan düzeltme arşivi değiştirmez
         $any = DB::table('pms_postings')->where('business_date', $bd)->where('transaction_code_id', $this->code('100'))->first();

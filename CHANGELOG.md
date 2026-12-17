@@ -79,6 +79,24 @@
   - Yetkiler: `attachments.view`, `attachments.manage` ve kimlik / pasaport için `attachments.sensitive` (görüntüleme denetime yazılır).
   - Başka tesisin eki 404 döner. Silme soft delete'tir ve denetime yazılır.
   - KVKK kimlik eki saklama süresi (gün) varsayılan kapalı, otel karar verecek; gece `pms:purge-attachments` siler (docs/22). (M.U)
+- **Gece kapanışı raporları (SORU-18 A1):** *No Show Report* (Ön Büro, tarih süzgeci): gelişi o gün olup no-show olan rezervasyonlar
+  (rezervasyon tipi / garanti, acenta / şirket, folyo bakiyesi, oda geliri); gece kapanışı paketinde de saklanır, arşivden kapanan günün
+  haliyle açılır. docs/10 FO6. (M.U)
+- **Gece kapanışı raporları (A2):** *Pending Arrivals / Departures* (kalan geliş / çıkış): gelmemiş gelişler ve çıkmamış çıkışlar, bakiyeyle;
+  gece kapanışında kontroller geçtiği anki haliyle (no-show adımından önce) pakete alınır, arşivde değişmez. docs/10 FO7. (M.U)
+- **Gece kapanışı raporları (A3):** *Room & Rate Check*: o geceki fiyatı 0, fiyat kodu olmayan, elle fiyatlı, ücretsiz (comp) ve otel
+  kullanımı (HU) geceler (SORU-5 bayrakları); gece kapanışı paketinde. docs/10 FO8. (M.U)
+- **Gece kapanışı paketi (A5):** pakete çıkışlar, iptaller / no-show'lar, ertesi günün gelişleri (arşivde rapor tarihi ertesi gün),
+  oda durumu ve uyumsuz odalar eklendi; oda durumu ve uyumsuz odalar kontroller geçtiği anki haliyle sabitlenir. docs/10. (M.U)
+- **Gece kapanışı ekranı (A6):** önceki bir kapanış tarihle seçilir (geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu):
+  adımları, hataları, atlanan hizmet ücretleri, kontrol uyarıları ve amir gerekçeleri, kapanan günün özeti. docs/07. (M.U)
+- **Gece kapanışı raporları (A4):** *Credit Limit Report* (Kasa): kredi limitini aşan açık hesaplar (limitin kaynağı, limit, bakiye, aşım);
+  hesap Yazılımcı 1'in `CreditLimitService`'iyle; gece kapanışı paketinde oda ücretleri yazıldıktan sonraki haliyle. docs/10 FI8. (M.U)
+- **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
+  işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
+  tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan
+  hataları `{"error": "validation", "message", "errors"}`; MUR / DND ucu da `validation` döner (önceden `invalid`); docs/11 §11.4.
+  (g) Uyuşmazlık kontrol notu üstüne yazılmaz: her not değişiklik kaydına düşer, ekranda son not ve "Geçmiş (n)". (M.U)
 - **Hediye çeki numarası tür başına (Geliştirici 1):** numaralar tek ortak sayaçtan veriliyordu. Suite8'deki gibi her türün kendi
   sayacı var (önek + sayaç). Yeni sayaç eski ortak sayacın kaldığı yerden başlar; tür ekranında "Sıradaki numara" ile değiştirilir ve
   denetime yazılır; kullanılmış numara atlanır (docs/20). (M.U)

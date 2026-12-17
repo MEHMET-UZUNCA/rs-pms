@@ -29,4 +29,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // Web API hataları tek biçimde: {error, message[, errors]} (docs/11 §11.4)
+        $exceptions->render(fn (\Throwable $e, Request $request) => $request->is('api/*') ? \App\Support\Http\ApiErrors::render($e) : null);
     })->create();

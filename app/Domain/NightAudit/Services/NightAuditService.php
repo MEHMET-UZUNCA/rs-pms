@@ -172,11 +172,20 @@ class NightAuditService
 
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)
                 ->update(['status' => 'done', 'finished_at' => now(), 'result' => json_encode($result)]);
+            if ($step === 'checks') {
+                // A2/A5: kalan geliş-çıkış ve oda durumu raporları kontroller geçtiği andaki haliyle (no-show / oda ücreti adımlarından önce); pakete girer, sonra değişmez
+                $snapshots = [];
+                foreach (ReportCatalog::NIGHT_AUDIT_SNAPSHOT as $key) {
+                    $snapshots[$key] = $this->report($propertyId, $bd, $key);
+                }
+                DB::table('pms_night_audit_runs')->where('id', $runId)->update(['report_pack' => json_encode(['snapshots' => $snapshots])]);
+            }
         }
 
         DB::table('pms_night_audit_runs')->where('id', $runId)->update([
             'status' => 'completed', 'finished_at' => now(), 'current_step' => null, 'updated_at' => now(),
-            'report_pack' => json_encode($this->reportPack($propertyId, $bd)),
+            'report_pack' => json_encode($this->reportPack($propertyId, $bd,
+                json_decode((string) DB::table('pms_night_audit_runs')->where('id', $runId)->value('report_pack'), true)['snapshots'] ?? [])),
         ]);
         try {   // "kapanıştan sonra" zamanlanmış görevler (kapanan günle); e-posta hatası kapanışı bozmaz
             app(ScheduledTaskService::class)->runAfterAudit($propertyId, $bd);
@@ -439,7 +448,8 @@ class NightAuditService
         return ['new_business_date' => $next, 'occupied_rooms_status' => $occupied] + app(BlockService::class)->releaseDue($property->id, $next);
     }
 
-    private function reportPack(int $propertyId, string $bd): array
+    /** @param  array<string, array<string, mixed>>  $snapshots  kapanış sırasında önceden alınmış raporlar (A2) */
+    private function reportPack(int $propertyId, string $bd, array $snapshots = []): array
     {
         return [
             'business_date' => $bd,
@@ -447,7 +457,7 @@ class NightAuditService
             'revenue' => DB::table('pms_daily_revenue as r')->join('pms_transaction_codes as t', 't.id', '=', 'r.transaction_code_id')
                 ->where('r.property_id', $propertyId)->where('r.business_date', $bd)->select('t.code', 't.name', 'r.net_amount', 'r.tax_amount', 'r.gross_amount')->get()->toArray(),
             'ledger' => DB::table('pms_ledger_balances')->where('property_id', $propertyId)->where('business_date', $bd)->get()->toArray(),
-            'reports' => $this->savedReports($propertyId, $bd),
+            'reports' => $this->savedReports($propertyId, $bd, $snapshots),
             'saved_at' => now()->toDateTimeString(),
         ];
     }
@@ -458,16 +468,27 @@ class NightAuditService
      *
      * @return array<string, array<string, mixed>>
      */
-    private function savedReports(int $propertyId, string $bd): array
+    private function savedReports(int $propertyId, string $bd, array $snapshots = []): array
+    {
+        $reports = [];
+        foreach (ReportCatalog::NIGHT_AUDIT_PACK as $key) {
+            $reports[$key] = $snapshots[$key] ?? $this->report($propertyId, $bd, $key);
+        }
+
+        return $reports;
+    }
+
+    /** Kapanan günün haliyle tek rapor. */
+    private function report(int $propertyId, string $bd, string $key): array
     {
         $property = Property::query()->findOrFail($propertyId);
         $property->current_business_date = CarbonImmutable::parse($bd);   // kaydedilmez: raporlar kapanan güne göre
         $day = CarbonImmutable::parse($bd);
-        $reports = [];
-        foreach (ReportCatalog::NIGHT_AUDIT_PACK as $key) {
-            $reports[$key] = app(ReportBuilder::class)->run($key, $property, ['from' => $day, 'to' => $day]);
+        if (in_array($key, ReportCatalog::NIGHT_AUDIT_NEXT_DAY, true)) {
+            $day = $day->addDay();   // A5: yarının gelişleri
         }
+        $result = app(ReportBuilder::class)->run($key, $property, ['from' => $day, 'to' => $day]);
 
-        return $reports;
+        return $day->toDateString() === $bd ? $result : $result + ['report_date' => $day->toDateString()];
     }
 }

@@ -45,7 +45,7 @@
                             <td class="font-semibold">{{ $r->number }}</td><td>{{ $r->type }}</td><td>{{ $r->block }}{{ $r->floor }}</td>
                             <td>{{ __('pms.hk.fo_status.'.$r->fo_status) }}</td>
                             <td><span class="px-1.5 rounded text-[12px] {{ $hkClass[$r->hk_status] ?? '' }}" data-hk="{{ $r->hk_status }}">{{ $codeOf[$r->hk_status]->code ?? '' }} · {{ __('pms.hk.hk_status.'.$r->hk_status) }}</span></td>
-                            <td>@if ($r->service_flag)<span class="sf sf-{{ $r->service_flag }}" data-service-flag="{{ $r->service_flag }}" title="{{ __('pms.hk2.flags.'.$r->service_flag) }} · {{ \Illuminate\Support\Carbon::parse($r->service_flag_at)->format('d.m H:i') }} · {{ $r->service_flag_user ?? $r->service_flag_source_name ?? __('pms.hk2.sources.'.$r->service_flag_source) }}">{{ strtoupper($r->service_flag) }}</span> @endif
+                            <td>@if ($r->service_flag)<a href="{{ route('rooms.history', ['room' => $r->number]) }}#service-flags" class="sf sf-{{ $r->service_flag }}" data-service-flag="{{ $r->service_flag }}" title="{{ __('pms.hk2.flags.'.$r->service_flag) }} · {{ \Illuminate\Support\Carbon::parse($r->service_flag_at)->format('d.m H:i') }} · {{ $r->service_flag_user ?? $r->service_flag_source_name ?? __('pms.hk2.sources.'.$r->service_flag_source) }}">{{ strtoupper($r->service_flag) }}</a> @endif
                                 @if ($r->hk_flag)<span class="px-1.5 rounded text-[12px] bg-slate-200">{{ $r->hk_flag }} · {{ $codes->firstWhere('code', $r->hk_flag)?->name }}</span>@endif</td>
                             <td>
                                 @if ($r->outage)

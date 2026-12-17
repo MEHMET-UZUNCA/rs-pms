@@ -66,6 +66,11 @@
                                 {{ $r->note }}
                             @endif
                             @if ($r->checked_by)<span class="text-[11px] text-muted">{{ $r->checked_by }} {{ \Illuminate\Support\Carbon::parse($r->checked_at)->format('d.m H:i') }}</span>@endif
+                            @if ($r->note_history->count() > 1)
+                                <details class="text-[12px]" data-note-history="{{ $r->number }}"><summary class="cursor-pointer text-muted">{{ __('pms.hk2.note_history', ['n' => $r->note_history->count()]) }}</summary>
+                                    <ul class="mt-1">@foreach ($r->note_history as $h)<li><span class="text-muted">{{ \Illuminate\Support\Carbon::parse($h->created_at)->format('H:i') }} {{ $h->username }}</span> {{ $h->note }}</li>@endforeach</ul>
+                                </details>
+                            @endif
                         </td>
                     </tr>
                 @empty
