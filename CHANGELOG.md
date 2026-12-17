@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Aktarım: başka oda / onay no / finansal hesap, FA'dan aktarım, çoklu seçim (Geliştirici 1, docs/24 §2):** kasada Transfer seçili satırla
+  birlikte işaretlenen kayıtları aynı rezervasyonun penceresine ya da oda no, onay no veya FA no ile başka hesaba aktarır; FA ekranından da
+  aktarılır. İndirim taşıma ve kredi limiti uyarısı korunur; denetim kaydı `postings_transferred` (docs/20 §10). (M.U)
 - **Tarama tanı metni MRZ satırlarını gösterir (Geliştirici 1, tester low):** "MRZ bulunamadı" / "kontrol hanesi tutmuyor" taramada
   saklanan OCR alıntısı belgenin başlığı yerine `<` içeren satırları (MRZ adayları) öncelikli alır, yoksa ilk 3 satır; maskeleme aynı (docs/23). (M.U)
 - **Suite8 uyum kontrolü (finans/rezervasyon) — docs/24 (Geliştirici 1):** folyo / fatura, split / transfer, paid-out / iade, döviz,

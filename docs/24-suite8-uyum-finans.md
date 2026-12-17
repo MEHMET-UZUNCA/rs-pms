@@ -26,8 +26,8 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Kaydı başka pencereye aktarma, bağlı indirimle birlikte | ✅🔧 | İndirim kopyası yeni harcama kopyasına bağlanır (315f750) |
 | Bakiyeli çıkışta bütün kayıtları hesaba aktarma | ✅ | |
 | **Split posting** (bir kaydı tutar / yüzde / adetle bölme) | ⚠️ | Yok. docs/08'de ✅ yazıyordu; yalnız ters kayıt + aktarım var |
-| Başka odaya / rezervasyona / finansal hesaba (FA, PM) aktarma | ⚠️ | Kasa ekranı yalnız aynı rezervasyonun pencerelerine aktarır; finansal hesaptaki kayıt hiç aktarılamaz (`BillingController::transfer` rezervasyon ister) |
-| Çoklu seçimle aktarma | ⚠️ | Tek tek kayıt |
+| Başka odaya / rezervasyona / finansal hesaba (FA, PM) aktarma | 🔧 | Kasa → Transfer: hedef pencere ya da oda no / onay no / FA no; FA'dan da aktarılır, denetim kaydı `postings_transferred` |
+| Çoklu seçimle aktarma | 🔧 | Satırlardaki işaret kutuları + seçili satır |
 | Düzeltme (Adjust): kısmi tutar + zorunlu düzeltme nedeni | ⚠️ | Yalnız tam ters kayıt; neden kodu boş, serbest not |
 
 ## 3. Paid-out ve iade
@@ -135,7 +135,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 ## 12. Müdüre listelenen büyük eksikler
 
 1. **Split posting:** kaydı tutar / yüzde / adetle bölme (Suite8 Split), bölümü başka pencereye aktarma.
-2. **Başka odaya / rezervasyona / finansal hesaba aktarma** ve çoklu seçimle aktarma; finansal hesaptaki kayıtların aktarımı.
+2. ~~Başka odaya / rezervasyona / finansal hesaba aktarma ve çoklu seçimle aktarma~~ — yapıldı.
 3. **Kısmi düzeltme (Adjust) ve düzeltme neden kodları:** tutar girilir, neden zorunlu; Adjustment raporu neden kodlarıyla.
 4. **Kur farkı:** döviz fiyatlı konaklamada / dövizle ödemede kur farkı kaydı (kod 550). docs/08'de ✅ yazıyordu, düzeltildi.
 5. **Folyo / fatura dövizde basma.**

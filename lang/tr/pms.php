@@ -192,6 +192,15 @@ return [
         'transferred' => 'Kayıt :n. pencereye aktarıldı.', 'checked_out' => ':name çıkış yaptı.', 'unknown_code' => ':code departman kodu bulunamadı.',
         'not_manual' => ':code departman koduna elle kayıt atılamaz.', 'guest' => 'Misafir', 'room' => 'Oda', 'stay' => 'Konaklama',
         'rate' => 'Fiyat', 'closed' => 'Kapalı', 'net' => 'Net', 'tax' => 'Vergi',
+        'transfer_pick' => 'Aktarılacak kayıtları işaretleyin (seçili satır da aktarılır)',
+        'target_type' => 'Aktarım hedefi',
+        'target_types' => ['room' => 'Oda no', 'confirmation' => 'Onay no', 'account' => 'Finansal hesap (FA) no'],
+        'target_hint' => 'Başka hesap: oda / onay / FA no',
+        'transferred_many' => ':count kayıt (:amount) :target hesabına aktarıldı.',
+        'err_transfer_target' => 'Aktarım hedefi seçin: pencere ya da oda / onay / FA no.',
+        'err_transfer_rows' => 'İşaretlenen kayıtlardan biri bu folyoda değil ya da ters kayıt.',
+        'err_target_not_found' => ':target için içerideki misafir ya da açık hesap bulunamadı.',
+        'err_room_shared' => ':room odasında birden çok içerideki rezervasyon var; onay no ile seçin.',
     ],
 
     'rack' => [

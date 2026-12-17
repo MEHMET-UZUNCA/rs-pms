@@ -377,3 +377,17 @@ Varsayılan (Suite8; otel kararı gelene kadar). Kasa → misafir folyosu → **
 - Doğrudan erken check-out: ön faturalı gece varsa ve geri alınca folyo bakiyesi sıfır değilse çıkış durur, "önce kartta çıkış tarihini
   bugüne çekin, folyoyu kapatın (alacak varsa iade), sonra çıkış yapın" der (çıkış ödeme istemeden alacağı kapatamaz).
 - Çıkışın geri alınması (Reinstate Departed Guest) iptal edilen geceleri açar; o geceler gece kapanışıyla yazılır.
+
+## 10. Aktarım (Suite8 Transfer)
+
+Kasa ekranında **Transfer** (Alt+T, yetki `cashiering.post`): seçili satır ve işaret kutusuyla işaretlenen kayıtlar aynı anda aktarılır.
+Hedef: aynı rezervasyonun penceresi ya da "Aktarım hedefi" ile başka hesap:
+
+- **Oda no:** odadaki içerideki rezervasyonun 1. penceresi. Odada birden çok içerideki rezervasyon varsa onay no istenir.
+- **Onay no:** içerideki rezervasyonun 1. penceresi.
+- **FA no:** açık finansal hesap (PM / passer-by / grup ana hesabı); "no post" işaretli hesaba aktarılmaz.
+
+Finansal hesabın ekranından da aynı şekilde aktarılır (pencere seçimi yok). Kaynakta ters kayıt, hedefte ilk sahip bilgisiyle yeni kayıt
+yazılır; bağlı indirim harcamayla taşınır (§5). Hedef kredi limitini aşarsa aktarım yapılır, uyarı gösterilir. Her aktarım kaynağın
+denetim kaydına yazılır (`postings_transferred`: hedef folyo, kayıtlar, adet, tutar). Faturalanmış ya da çevrilmiş kayıt aktarılmaz.
+

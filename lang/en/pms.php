@@ -192,6 +192,15 @@ return [
         'transferred' => 'Posting transferred to window :n.', 'checked_out' => ':name checked out.', 'unknown_code' => 'Department code :code not found.',
         'not_manual' => 'Department code :code is not allowed for manual posting.', 'guest' => 'Guest', 'room' => 'Room', 'stay' => 'Stay',
         'rate' => 'Rate', 'closed' => 'Closed', 'net' => 'Net', 'tax' => 'Tax',
+        'transfer_pick' => 'Tick the postings to transfer (the selected row is transferred too)',
+        'target_type' => 'Transfer target',
+        'target_types' => ['room' => 'Room no', 'confirmation' => 'Confirmation no', 'account' => 'Financial account (FA) no'],
+        'target_hint' => 'Other account: room / conf. / FA no',
+        'transferred_many' => ':count posting(s) (:amount) transferred to :target.',
+        'err_transfer_target' => 'Choose a transfer target: a window or a room / confirmation / FA number.',
+        'err_transfer_rows' => 'One of the ticked postings is not on this folio or is a reversal.',
+        'err_target_not_found' => 'No in-house guest or open account found for :target.',
+        'err_room_shared' => 'Room :room has more than one in-house reservation; choose by confirmation number.',
     ],
 
     'rack' => [

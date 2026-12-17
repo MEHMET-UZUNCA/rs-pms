@@ -55,6 +55,7 @@
             <div class="flex-1 min-h-0 overflow-auto">
                 <table class="grid-table" id="post-grid" data-grid>
                     <thead><tr>
+                        @if ($canPost)<th class="w-6" title="{{ __('pms.billing.transfer_pick') }}"></th>@endif
                         <th>{{ __('pms.billing.date') }}</th><th>{{ __('pms.billing.code') }}</th><th>{{ __('pms.billing.description') }}</th>
                         <th class="text-right">{{ __('pms.billing.qty') }}</th><th class="text-right">{{ __('pms.billing.amount') }}</th>
                         <th class="text-right">{{ __('pms.billing.tax') }}</th><th>{{ __('pms.billing.reference') }}</th><th>{{ __('pms.billing.user') }}</th>
@@ -64,7 +65,8 @@
                         @php $active = ! $p->reversed_by_id && ! $p->reversal_of_id; @endphp
                         <tr data-id="{{ $p->id }}" @class(['is-inactive' => ! $active])
                             @if ($active && Gate::allows('permission', 'cashiering.reverse')) data-url-correct="{{ route('billing.correct', $p->id) }}" @endif
-                            @if ($active && $reservation && Gate::allows('permission', 'cashiering.post')) data-url-transfer="{{ route('billing.transfer', $p->id) }}" @endif>
+                            @if ($active && $canPost) data-url-transfer="{{ route('billing.transfer', $p->id) }}" @endif>
+                            @if ($canPost)<td>@if ($active)<input type="checkbox" name="posting_ids[]" value="{{ $p->id }}" form="transfer-form" aria-label="{{ __('pms.billing.transfer_pick') }}" data-transfer-pick>@endif</td>@endif
                             <td>{{ \Illuminate\Support\Carbon::parse($p->business_date)->format('d.m.Y') }}</td>
                             <td class="font-semibold">{{ $p->code }}</td>
                             <td>{{ $p->description }} @if ($p->reversed_by_id)<span class="text-[11px]">({{ __('pms.billing.reversed') }})</span>@endif</td>
@@ -75,7 +77,7 @@
                             <td class="text-muted">{{ $p->username ?? $p->source }}</td>
                         </tr>
                     @endforeach
-                    <tr data-grid-empty @if ($postings->isNotEmpty()) hidden @endif><td colspan="8" class="text-center text-muted py-6">{{ __('pms.billing.empty_window') }}</td></tr>
+                    <tr data-grid-empty @if ($postings->isNotEmpty()) hidden @endif><td colspan="{{ $canPost ? 9 : 8 }}" class="text-center text-muted py-6">{{ __('pms.billing.empty_window') }}</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -133,13 +135,20 @@
                     <button class="btn btn-side" data-needs-selection="post-grid" data-action="correct" data-hotkey="alt+r">{{ __('pms.billing.correction') }} <span class="kbd ml-auto">Alt+R</span></button>
                 </form>
             @endcan
-            @if ($reservation && $canPost)
-                <form method="POST" class="flex flex-col gap-1">
+            @if ($canPost)
+                {{-- Aktarım: seçili satır + işaretlenenler; hedef pencere ya da oda / onay / FA no (yazılırsa pencere yerine) --}}
+                <form method="POST" class="flex flex-col gap-1" id="transfer-form" data-transfer-form>
                     @csrf
                     <button class="btn btn-side" data-needs-selection="post-grid" data-action="transfer" data-hotkey="alt+t">{{ __('pms.billing.transfer') }} <span class="kbd ml-auto">Alt+T</span></button>
-                    <select name="window" class="input" aria-label="{{ __('pms.billing.to_window') }}">
-                        @foreach (range(1, 8) as $n)@if ($n !== $current)<option value="{{ $n }}">→ {{ __('pms.billing.window', ['n' => $n]) }}{{ ($windowTypes[$n] ?? null) ? ' · '.$windowTypes[$n] : '' }}</option>@endif @endforeach
+                    @if ($reservation)
+                        <select name="window" class="input" aria-label="{{ __('pms.billing.to_window') }}">
+                            @foreach (range(1, 8) as $n)@if ($n !== $current)<option value="{{ $n }}">→ {{ __('pms.billing.window', ['n' => $n]) }}{{ ($windowTypes[$n] ?? null) ? ' · '.$windowTypes[$n] : '' }}</option>@endif @endforeach
+                        </select>
+                    @endif
+                    <select name="target_type" class="input" aria-label="{{ __('pms.billing.target_type') }}">
+                        @foreach (['room', 'confirmation', 'account'] as $t)<option value="{{ $t }}">{{ __('pms.billing.target_types.'.$t) }}</option>@endforeach
                     </select>
+                    <input name="target" class="input" maxlength="30" placeholder="{{ __('pms.billing.target_hint') }}" aria-label="{{ __('pms.billing.target_hint') }}" autocomplete="off">
                 </form>
             @endif
             @if ($reservation && $reservation->status === 'in_house' && Gate::allows('permission', 'cashiering.post'))
