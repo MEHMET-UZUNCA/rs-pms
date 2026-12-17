@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio fiyat aktarımı türetilmiş kodları bağlar (Geliştirici 1, docs/24 §7):** `pms:import-fidelio-rates` gece fiyatlarından
+  türetilmiş kod önerir (`--suggest-derived`: sabit yüzde / tutar farkı), elle (`--derive=27NRF:27BAR:-10%`) ya da önerilerle
+  (`--derive-suggested`) türetilen koda üst kod, yüzde / tutar ve yuvarlamayı yazar; türetilen kodun kendi tutarı yazılmaz, döngü ve
+  farklı para birimi reddedilir (docs/06 §6.5). (M.U)
 - **Kısmi düzeltme — Suite8 Adjust ve Düzeltmeler raporu (Geliştirici 1, docs/24 §2):** kasada seçili harcama / paid-out kaydının bir
   kısmı aynı kod ve vergi oranıyla düzeltilir; neden kodu zorunlu (kod tablosu kategori Düzeltme, varsayılan kodlar açılır), ayrı yetki
   `cashiering.adjust`, toplam aslını aşamaz, denetim kaydı `posting_adjusted`. Ters kayda da neden seçilebilir. Yeni rapor Düzeltmeler

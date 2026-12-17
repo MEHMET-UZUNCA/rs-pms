@@ -80,7 +80,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 |---|---|---|
 | Türetilmiş fiyat hesabı (ana koddan % / tutar, yuvarlama, 5 seviye) | ✅ | `RateCalculator` |
 | Ekrandan ana kod / türetme / yuvarlama girme | 🔧 | Önce yoktu; eklendi, döngü ve para birimi denetimi (d205978) |
-| Fidelio'dan türetilmiş kodları aktarma | ⚠️ | `FidelioRateImporter` ana kod ilişkisini almıyor |
+| Fidelio'dan türetilmiş kodları aktarma | 🔧 | Suite8 fiyat tabloları okunamıyor: ilişki gece fiyatlarından önerilir (`--suggest-derived`) ya da elle verilir (`--derive`); docs/06 §6.5 |
 | Farklı dövizli ana koddan türetme | ℹ️ | Reddedilir (çevrilmeden türetilir) |
 | Kısıtlamaların / paketin ana koddan alınması | ℹ️ | Türetilmiş kod kendi kısıtlaması ve pansiyonuyla çalışır |
 
@@ -141,5 +141,5 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 5. **Folyo / fatura dövizde basma.**
 6. **A/R:** hesaplar arası aktarım, silme (write-off), dağıtımı geri alma; tam geçmiş yaşlandırma için dağıtım tarihi.
 7. **Raporlar:** Deposit Ledger ve Invoice Journal.
-8. **Fidelio aktarımı:** türetilmiş fiyat kodlarının ana kod ilişkisi.
+8. ~~Fidelio aktarımı: türetilmiş fiyat kodlarının ana kod ilişkisi~~ — yapıldı.
 9. **Defter bakiyeleri:** gece kapanışı `pms_ledger_balances`'e yalnız misafir defterini yazıyor; depozito ve cari defteri de yazılmalı (Trial Balance şimdilik canlı hesaplıyor).

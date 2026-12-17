@@ -3,6 +3,9 @@
 namespace Tests\Feature\Domain;
 
 use App\Domain\Migration\FidelioRateImporter;
+use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Services\RateCalculator;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /** Fidelio rezervasyon gecelerinden fiyat çıkarma (§6.5): en çok kullanılan tutar, hafta içi / Cuma–Cmt, aralık birleştirme, yıl taşıma, eşleme. */
@@ -75,5 +78,46 @@ class FidelioRateImportTest extends DomainTestCase
         $result = $importer->apply($this->property, $plan, true, null);
         $this->assertContains('BRIANKATZ', $result['created_codes']);
         $this->assertSame('USD', DB::table('pms_rate_codes')->where('code', 'BRIANKATZ')->value('currency_code'));
+    }
+
+    /** Türetilmiş kodlar: gece fiyatlarından öneri (yüzde / tutar), uygulanınca üst kod bağlanır, kendi tutarı yazılmaz, hesap üst koddan. */
+    public function test_derived_codes_are_suggested_and_linked_to_parent(): void
+    {
+        $rows = ['RATECODE;ROOMTYPE;NOOFADULTS;CHILDREN;CURRENCY;GECE;TUTAR;ADET'];
+        foreach (['2026-01-05' => 20000, '2026-01-09' => 22000, '2026-01-19' => 21000] as $date => $bar) {
+            foreach ([1 => $bar * 0.75, 2 => $bar] as $adults => $price) {
+                $rows[] = "27BAR;YMT;{$adults};0;TRL;{$date};{$price}.00;3";
+                $rows[] = "27NRF;YMT;{$adults};0;TRL;{$date};".($price * 0.9).'.00;2';
+                $rows[] = "27HB;YMT;{$adults};0;TRL;{$date};".($price + 500).'.00;2';
+            }
+        }
+        $file = storage_path('framework/testing-turetilmis.csv');
+        file_put_contents($file, implode("\n", $rows));
+        $importer = new FidelioRateImporter;
+        $plan = $importer->plan((string) file_get_contents($file));
+        $s = collect($importer->derivations($plan))->keyBy('child');
+        $this->assertSame(['27BAR', 'percent', -10.0], [$s['27NRF']['parent'], $s['27NRF']['type'], $s['27NRF']['value']]);
+        $this->assertSame(['27BAR', 'amount', 500.0], [$s['27HB']['parent'], $s['27HB']['type'], $s['27HB']['value']]);
+        $this->assertArrayNotHasKey('27BAR', $s->all());
+
+        $this->artisan('pms:import-fidelio-rates', ['file' => $file, '--suggest-derived' => true, '--dry-run' => true])->assertSuccessful();
+        $this->artisan('pms:import-fidelio-rates', ['file' => $file, '--derive-suggested' => true, '--derive' => ['27HB:27BAR:+450:10'], '--replace' => true])->assertSuccessful();
+        $rate = fn (string $code) => RateCode::query()->where('property_id', $this->property)->where('code', $code)->firstOrFail();
+        $bar = $rate('27BAR');
+        $nrf = $rate('27NRF');
+        $hb = $rate('27HB');
+        $this->assertSame([(int) $bar->id, 'percent', -10.0], [(int) $nrf->parent_rate_code_id, $nrf->derive_type, (float) $nrf->derive_value]);
+        $this->assertSame([(int) $bar->id, 'amount', 450.0, '10'], [(int) $hb->parent_rate_code_id, $hb->derive_type, (float) $hb->derive_value, $hb->rounding]);   // elle verilen kural öneriden önce
+        $this->assertSame(0, DB::table('pms_rate_amounts')->whereIn('rate_code_id', [$nrf->id, $hb->id])->count());
+        $this->assertGreaterThan(0, DB::table('pms_rate_amounts')->where('rate_code_id', $bar->id)->count());
+        $type = (int) DB::table('pms_room_types')->where('property_id', $this->property)->where('code', 'YMT')->value('id');
+        $this->assertTrue(DB::table('pms_rate_code_room_types')->where('rate_code_id', $nrf->id)->where('room_type_id', $type)->exists());
+        $quote = app(RateCalculator::class)->quote($nrf, $type, CarbonImmutable::parse('2026-01-05'), 2);
+        $this->assertSame([18000.0, 'derived'], [$quote->amount, $quote->source]);
+
+        // döngü kurulmaz: üst kod alt koddan türetilemez
+        $this->artisan('pms:import-fidelio-rates', ['file' => $file, '--derive' => ['27BAR:27NRF:+10%']])->assertSuccessful();
+        $this->assertNull($bar->fresh()->parent_rate_code_id);
+        @unlink($file);
     }
 }
