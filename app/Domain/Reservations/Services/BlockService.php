@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Block;
@@ -64,7 +65,11 @@ class BlockService
                 }
                 $oldFrom = $block->start_date->toImmutable();
                 $oldTo = $block->end_date->toImmutable();
+                $wasDefinite = $block->status === 'definite';
                 $block->update($data);
+                if (! $wasDefinite && $block->status === 'definite') {
+                    self::confirmMembers($block, $userId);   // HATA-109
+                }
             } else {
                 $oldFrom = $from;
                 $oldTo = $to;
@@ -101,6 +106,26 @@ class BlockService
 
             return $block->fresh();
         });
+    }
+
+    /**
+     * HATA-109 (Suite8): blok kesinleşince (tentative → definite) önceden alınmış kesin olmayan (tentative) üyeler kesin (confirmed) olur;
+     * durum geçmişine yazılır. Envanteri çağıran yeniler (save sonunda blok aralığı; veri göçünde ayrıca).
+     *
+     * @return int kesinleşen üye sayısı
+     */
+    public static function confirmMembers(Block $block, ?int $userId, ?string $source = null): int
+    {
+        $ids = Reservation::query()->where('block_id', $block->id)->where('status', 'tentative')->pluck('id')->all();
+        if (! $ids) {
+            return 0;
+        }
+        Reservation::query()->whereIn('id', $ids)->update(['status' => 'confirmed', 'updated_at' => now()]);
+        $bd = Property::query()->find($block->property_id)->current_business_date->toDateString();
+        DB::table('pms_reservation_status_logs')->insert(array_map(fn ($id) => ['reservation_id' => $id, 'from_status' => 'tentative', 'to_status' => 'confirmed',
+            'business_date' => $bd, 'user_id' => $userId, 'source' => $source ?? SyncContext::source(), 'created_at' => now()], $ids));
+
+        return count($ids);
     }
 
     /**

@@ -223,4 +223,36 @@ class BlockScenarioTest extends DomainTestCase
         $this->assertSame([$ymf, 4], [(int) $m->fresh()->room_type_id, (int) $this->inv($block, 1)->picked_up]);
         $this->actingAs($this->user)->get("/blocks/{$block->id}/edit")->assertOk();
     }
+
+    /** HATA-109: blok kesinleşince önceden alınmış kesin olmayan üyeler kesinleşir ve müsaitlikten kesin düşülür; veri göçü eski satırları düzeltir. */
+    public function test_definite_block_confirms_tentative_members(): void
+    {
+        $agent = DB::table('pms_profiles')->where('property_id', $this->property)->where('type', 'travel_agent')->value('id');
+        $payload = ['code' => 'QAB', 'name' => 'QA Grup', 'type' => 'group', 'block_status' => 'TEN', 'profile_id' => $agent,
+            'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(3)->format('d.m.Y'), 'cutoff_date' => '',
+            'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'), 'source_code_id' => $this->id('pms_source_codes', 'DIR'),
+            'rooms' => [$this->id('pms_room_types', 'YMF') => 4]];
+        $this->actingAs($this->user)->post('/blocks', $payload)->assertSessionHasNoErrors();
+        $block = Block::where('code', 'QAB')->firstOrFail();
+        $this->pick($block, 2);
+        $sold = fn () => (int) DB::table('pms_inventory_daily')->where('property_id', $this->property)->where('room_type_id', $this->id('pms_room_types', 'YMF'))
+            ->where('date', $this->bd->copy()->addDay()->toDateString())->value('sold_definite');
+        $this->assertSame(['tentative', 'tentative'], Reservation::where('block_id', $block->id)->pluck('status')->all());
+        $before = $sold();
+
+        $this->actingAs($this->user)->put("/blocks/{$block->id}", ['block_status' => 'DEF'] + $payload)->assertSessionHasNoErrors();
+        $this->assertSame(['confirmed', 'confirmed'], Reservation::where('block_id', $block->id)->pluck('status')->all());
+        $this->assertSame($before + 2, $sold());
+        $this->assertSame(2, DB::table('pms_reservation_status_logs')->whereIn('reservation_id', Reservation::where('block_id', $block->id)->pluck('id'))
+            ->where('from_status', 'tentative')->where('to_status', 'confirmed')->count());
+
+        // Veri göçü: eski kesin blokta kalmış kesin olmayan üye düzeltilir
+        $r = Reservation::where('block_id', $block->id)->firstOrFail();
+        DB::table('pms_reservations')->where('id', $r->id)->update(['status' => 'tentative']);
+        app(\App\Domain\Rates\Services\AvailabilityService::class)->rebuild($this->property, $this->bd->toImmutable(), $this->bd->copy()->addDays(3)->toImmutable());
+        $this->assertSame($before + 1, $sold());
+        (require base_path('database/migrations/2026_12_22_100000_hata109_definite_block_members.php'))->up();
+        $this->assertSame('confirmed', $r->fresh()->status);
+        $this->assertSame($before + 2, $sold());
+    }
 }

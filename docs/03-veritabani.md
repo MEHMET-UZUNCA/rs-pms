@@ -716,6 +716,9 @@ Kurallar (Suite8 davranışı):
 - **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
   kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini ya da tarihini dolu kotaya taşımak iletiyle reddedilir; işlem geri
   alınır. Kalan hesapları (müsaitlik, blok özeti, bırakma) eski veride alınan > kota olsa da eksiye düşmez (MariaDB unsigned).
+- **Blok kesinleşince (HATA-109):** durum kodu tentative'den definite'e geçince önceden alınmış kesin olmayan (tentative) üyeler kesin
+  (confirmed) olur, durum geçmişine yazılır ve müsaitlikten kesin olarak düşülür. Eski veri `2026_12_22_100000_hata109_definite_block_members`
+  göçüyle düzeltilir (kaynak `migration`).
 - **Opsiyon (cutoff_date)** geçince gece kapanışı alınmamış odaları bırakır (released) ve otelin müsaitliğine döndürür.
 - **Açık üyesi olan blok iptal edilemez** ("Blokta açık N rezervasyon var; önce onları iptal edin ya da bloktan çıkarın"). Üyelerin blokla
   birlikte toplu iptali kullanıcı kararını bekliyor.

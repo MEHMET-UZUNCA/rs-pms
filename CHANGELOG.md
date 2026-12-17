@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-109 — blok kesinleşince üyeler de kesinleşir (Geliştirici 1):** blok tentative → definite olunca önceden alınmış kesin
+  olmayan üyeler confirmed olur (durum geçmişiyle), envanter yenilenir; mevcut kesin blokların üyeleri veri göçüyle düzeltilir
+  (docs/03 blok kuralları). (M.U)
 - **HATA-107 — blok kotasını aşan değişiklik 500 vermez (Geliştirici 1):** kotayı alınanın altına indirmek, kota doluyken iptal
   edilmiş üyeyi geri almak ve üyenin oda tipini dolu tipe değiştirmek iletiyle reddedilir (Varsayılan (Suite8)). Müsaitlik ve blok
   hesapları alınan > kota olan eski veride MariaDB'de taşmaz (docs/03 blok kuralları). (M.U)
