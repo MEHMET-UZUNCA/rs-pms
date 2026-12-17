@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Simphony reddedilen çek boş pencere açmaz (Geliştirici 1, tester düşük b):** kredi limiti denetimi yönlendirme hedefi pencereyi
+  açmadan hesaplar (`PostingService::routedFolio(..., open: false)`); limit yüzünden reddedilen ya da dryRun'daki çek pencere 2'yi
+  açmaz, yalnız kabul edilen çekin kaydı açar. Red denetim kaydında açılmamış pencerenin folio_id'si boş (docs/04). (M.U)
 - **Aktarılan indirim bağı (Geliştirici 1, tester düşük a):** harcamayla birlikte taşınan indirimin kopyası `discount_of_id` ile yeni
   harcama kopyasına bağlanır (ayrıca aktarılsa da korunur); kopya çevrilince indirimi de çevrilir (docs/20 §5). (M.U)
 - **SORU-21 kredi limiti yok işareti (Geliştirici 1):** rezervasyon ve finansal hesapta `credit_limit_unlimited` işareti (yalnız

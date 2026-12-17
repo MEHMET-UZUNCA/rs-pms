@@ -60,7 +60,11 @@ class PostingService
      * departman kodunu, grubunu ya da fatura talimatının kodlarını (HB = 130, 110, 100; A = *) kapsayan en son kural. Kapsamı boş kurallar
      * (grup ana hesabı) yalnız oda ücretinde gece kapanışınca uygulanır, burada değil.
      */
-    public function routedFolio(Folio $folio, TransactionCode $code): ?Folio
+    /**
+     * $open = false: hedef pencere henüz açılmamışsa açılmaz, kaydedilmemiş (bakiyesi 0) bir pencere döner. Yalnız denetim içindir
+     * (kredi limiti, Simphony dryRun); reddedilen işlem boş pencere bırakmaz. Pencereyi gerçek kayıt (charge) açar.
+     */
+    public function routedFolio(Folio $folio, TransactionCode $code, bool $open = true): ?Folio
     {
         if (! $folio->reservation_id || (int) $folio->window !== 1) {
             return null;
@@ -77,6 +81,11 @@ class PostingService
                 || ($rule->billing_instruction_code_id && (in_array('*', $codes, true) || in_array((string) $code->code, $codes, true)));
             if (! $match) {
                 continue;
+            }
+            if (! $open && $rule->target_type === 'window' && $rule->target_window && (int) $rule->target_window !== 1
+                && ! Folio::query()->where('reservation_id', $folio->reservation_id)->where('window', (int) $rule->target_window)->exists()) {
+                return new Folio(['property_id' => $folio->property_id, 'reservation_id' => $folio->reservation_id,
+                    'window' => (int) $rule->target_window, 'status' => 'open', 'balance' => 0]);
             }
             $target = match ($rule->target_type) {
                 'window' => $rule->target_window && (int) $rule->target_window !== 1

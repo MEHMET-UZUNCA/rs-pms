@@ -337,6 +337,31 @@ class SimphonyProtocolTest extends DomainTestCase
         $this->assertSame(['N', 'D', str_pad('Kredi limiti asildi', 30)], $this->send('02', 'IFC_CHG_PST', $args('8202'))->fields);
     }
 
+    /** Pencere 2'ye yönlendirilmiş çek limit yüzünden reddedilirse ya da dryRun'da pencere 2 açılmaz; kabul edilen çek açar. */
+    public function test_rejected_routed_check_does_not_open_window_two(): void
+    {
+        $res = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->firstOrFail();
+        DB::table('pms_routing_rules')->insert(['property_id' => $this->property, 'source_reservation_id' => $res->id, 'target_type' => 'window',
+            'target_window' => 2, 'transaction_code_id' => DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '510')->value('id'),
+            'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_folios')->where('reservation_id', $res->id)->where('window', 2)->delete();
+        GlobalSettings::save($this->property, 'billing', ['pos_reject_over_limit' => true], null);
+        $balance = (float) DB::table('pms_folios')->where('reservation_id', $res->id)->where('status', 'open')->sum('balance');
+        $res->update(['credit_limit' => $balance + 50]);
+        $args = fn (string $check, int $amount) => ['1102', str_pad('1102/YILMAZ', 40), 'S1', '601', ...self::body([7 => $amount], [], $check, 9, $amount.'.00')];
+        $window2 = fn () => DB::table('pms_folios')->where('reservation_id', $res->id)->where('window', 2)->count();
+
+        $dry = $this->handler->dryRun($this->property, ChargeRequest::fromFrame(new Frame(self::SRC, '01', false, 'IFC_CHG_PST', $args('8301', 100))));
+        $this->assertFalse($dry['ok']);
+        $this->assertSame('N', $this->send('02', 'IFC_CHG_PST', $args('8302', 100))->fields[0]);
+        $this->assertSame(0, $window2());
+        $audit = json_decode((string) DB::table('pms_audit_logs')->where('action', 'pos_rejected_credit_limit')->latest('id')->value('new_values'), true);
+        $this->assertSame([null, 'reservation'], [$audit['folio_id'], $audit['source']]);
+
+        $this->assertSame('P', $this->send('03', 'IFC_CHG_PST', $args('8303', 20))->fields[1]);   // limit içinde: kabul, pencere 2 açılır
+        $this->assertSame(1, $window2());
+    }
+
     public function test_split_payment_is_prorated_and_messages_are_logged(): void
     {
         // 1.000 TL'lik çekin 400 TL'si oda hesabına (bölünmüş ödeme)

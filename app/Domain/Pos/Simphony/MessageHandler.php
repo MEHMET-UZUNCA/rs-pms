@@ -494,11 +494,11 @@ class MessageHandler
 
     /**
      * SORU-20 / HATA-90: Simphony oda hesabı kredi limitini aşıyorsa reddedilir (Genel Ayarlar → Billing → "pos_reject_over_limit", varsayılan açık).
-     * Limit kasadakiyle aynı kaynaktan (CreditLimitService: folyo → rezervasyon → varsayılan; 0 / boş = limit yok). Her satır yönlendirme
+     * Limit kasadakiyle aynı kaynaktan (CreditLimitService: limit yok işareti; yoksa folyo → rezervasyon → varsayılan). Her satır yönlendirme
      * (routing) hedefine göre hesaplanır; aynı limit kapsamına (folyo ya da rezervasyon) düşen satırlar toplanır. Yalnız borç artıran toplam denetlenir.
      *
      * @param  list<array{0:TransactionCode,1:float}>  $lines
-     * @return array{folio_id:int, limit: float, source: string, balance: float, after: float, over: float}|null
+     * @return array{folio_id:?int, limit: float, source: string, balance: float, after: float, over: float}|null
      */
     private function overLimit(Folio $folio, array $lines): ?array
     {
@@ -508,18 +508,18 @@ class MessageHandler
         $limits = app(CreditLimitService::class);
         $scopes = [];
         foreach ($lines as [$code, $amount]) {
-            $target = $this->postings->routedFolio($folio, $code) ?? $folio;
+            $target = $this->postings->routedFolio($folio, $code, open: false) ?? $folio;   // reddedilen / dryRun çeki boş pencere açmaz
             $limit = $limits->limit($target);
             if (! $limit) {
                 continue;
             }
-            $key = $limit['source'] === 'folio' || ! $target->reservation_id ? 'f'.$target->id : 'r'.$target->reservation_id;
+            $key = $limit['source'] === 'folio' || ! $target->reservation_id ? 'f'.($target->id ?? 'w'.$target->window) : 'r'.$target->reservation_id;
             $scopes[$key] ??= [$target, 0.0];
             $scopes[$key][1] += (float) $amount;
         }
         foreach ($scopes as [$target, $sum]) {
             if ($sum > 0.005 && ($over = $limits->exceeds($target, round($sum, 2)))) {
-                return ['folio_id' => (int) $target->id] + $over;
+                return ['folio_id' => $target->id ? (int) $target->id : null] + $over;   // açılmamış pencere: null
             }
         }
 
