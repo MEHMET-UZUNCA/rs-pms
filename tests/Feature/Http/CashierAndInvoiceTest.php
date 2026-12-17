@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
@@ -94,6 +95,20 @@ class CashierAndInvoiceTest extends DomainTestCase
         $other = User::create(['username' => 'DIGER', 'name' => 'Diğer', 'email' => 'd@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $other->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
         $this->actingAs($other)->get("/cashier/shifts/{$shift->id}")->assertForbidden();
+    }
+
+    /** Suite8 Paid-out: misafire verilen nakit folyoya borç yazılır, kasada nakit satırından düşer (ayrı sayılacak satır yok), harcamalarda görünür. */
+    public function test_paid_out_reduces_the_cash_line(): void
+    {
+        DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '800')->update(['manual_post_allowed' => true, 'disabled_in_billing' => false, 'is_active' => true]);
+        $this->actingAs($this->user)->post('/folios/payments', ['reservation_id' => $this->res->id, 'window' => 1, 'payment_code_id' => $this->tc('900'), 'amount' => '1000'])->assertSessionHas('status');
+        $this->actingAs($this->user)->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '800', 'amount' => '100'])->assertSessionHas('status');
+
+        $shift = DB::table('pms_cashier_shifts')->sole();
+        $totals = app(CashierService::class)->totals($shift)->keyBy(fn ($t) => $t->code.'|'.$t->currency_code);
+        $this->assertSame(['900|TRY'], $totals->keys()->all());
+        $this->assertSame(900.0, $totals['900|TRY']->system_amount);
+        $this->assertSame(['800'], app(CashierService::class)->charges($shift)->pluck('code')->all());
     }
 
     public function test_folio_print_and_invoice(): void

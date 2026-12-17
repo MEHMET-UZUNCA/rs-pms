@@ -62,3 +62,9 @@ hizmet günü gece kapanışında. Tekrar teslim / gece kapanışı ikinci kayı
 İşlem kodu yalnız **etkin, silinmemiş gelir kodu** olabilir (HATA-56; seçim listesi de buna göre süzülür). Eski tanımda ödeme /
 depozito / pasif kod kalmışsa teslim "kod geçersiz" iletisiyle reddedilir; gece kapanışında o satır atlanır, kapanış sürer ve oda
 gece kapanışı ekranındaki "Oda ücretleri" adımının altında atlanan satırlar (oda · hizmet: neden) listelenir. Kod düzeltilince sonraki kapanış yazar.
+
+## Paid-out (Suite8 Paid Outs)
+
+Misafir adına kasadan verilen nakit (ör. taksi, kargo) paid-out tipindeki departman koduyla (Fidelio 800) folyoya borç yazılır
+(Kasa → Harcama; vergisiz). Kasa kapanışında ayrı sayılacak satır açılmaz: tutar nakit ödeme kodunun (900) TL satırından düşer
+ve vardiyanın harcama listesinde görünür. Kasiyer raporu (Raporlar → Kasa) paid-out kodunu ayrı satırda gösterir.

@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Paid-out kasa kapanışında nakitten düşer (Geliştirici 1, uyum kontrolü):** paid-out kodu (800) kapanışta ayrı "sayılacak" satır
+  açmıyordu ama nakit satırını da azaltmıyordu; artık tutar nakit ödeme kodunun TL satırından düşer, vardiyanın harcama listesinde
+  görünür (Suite8 Paid Outs, docs/19). (M.U)
 - **Türetilmiş fiyat kodu ayarı — Suite8 Derived Rates (Geliştirici 1, uyum kontrolü):** fiyat kodu ekranında ana fiyat kodu, türetme
   (yüzde / tutar), değer ve yuvarlama (yok / 1 / 5 / 10). Hesaplayıcı bunu zaten kullanıyordu ama ekrandan girilemiyordu. Döngü (kod kendinden
   türeyen koda bağlanamaz) ve farklı para birimli ana kod reddedilir. (M.U)
