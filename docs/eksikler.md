@@ -103,6 +103,12 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
   - Yer tutucular: `{guest_name}`, `{room}`, `{arrival_date}`, `{departure_date}`, `{hotel}` … (tam liste ekranda).
   - Dil seçimi: misafir dilinin varsayılan şablonu → o dilin ilk şablonu → Türkçe şablon → yerleşik metin.
     Adreste `?lang=en` verilirse bütün kartlar o dilde basılır.
+  - Standart metin (varsayılan, otel değiştirebilir): beyan; **ödeme sorumluluğu** (ayrılışta ödeme, firma / acenta ödemezse misafir
+    sorumlu, kredi kartından provizyon ve tahsilat izni); **otel kuralları** (çıkış 12:00, geç çıkış ücretli, kasaya bırakılmayan
+    değerli eşya, hasar sorumluluğu); **kişisel veriler** (işleme amacı, saklama, yalnız yetkili kurumlarla paylaşım, başvuru hakları).
+    `ModuleDefaultsSeeder::soru19` her otel için TR "Standart" ve EN "Standard" varsayılan şablonunu açar; o dilde kayıt kartı şablonu
+    varsa dokunmaz (otelin düzenlediği metin korunur). Şablon silinirse aynı metin yerleşik metin olarak (`pms.regc.default_body`) basılır.
+    Metin KKTC mevzuatına göre otel / hukuk tarafından gözden geçirilmelidir.
   - Dil başına tek varsayılan şablon olur.
 - Her basım belge geçmişine (`pms_documents`) yazılır.
 - Otelin kendi kayıt kartı metni gelince şablona girilecek; şimdilik yerleşik metin kullanılıyor.

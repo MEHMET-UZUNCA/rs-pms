@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Kayıt kartı standart metni TR / EN (Geliştirici 1):** ödeme sorumluluğu (firma / acenta ödemezse misafir, kart provizyonu),
+  otel kuralları ve kişisel veriler bölümleriyle standart alt metin; her otel için TR "Standart" / EN "Standard" varsayılan şablon
+  olarak açılır (Ayarlar → Belge Şablonları'ndan düzenlenir, var olan şablona dokunulmaz); imza yerleri kartta (docs/eksikler). (M.U)
 - **Kasada limit reddi boş pencere açmaz; aktarılan ücretsiz indirimde hak geri gelir (Geliştirici 1):** kasa ve hızlı kayıt kredi
   limiti denetimi de yönlendirme penceresini açmadan hesaplar (`routedFolio(..., open: false)`); açılmamış pencere için amir onayı
   rezervasyona yazılır. Ücretsiz adet indirimi aktarıldıktan sonra çevrilirse hak aktarım zincirinin aslından bulunup geri verilir (docs/20). (M.U)
