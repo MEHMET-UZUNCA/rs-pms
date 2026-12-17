@@ -64,7 +64,7 @@ class CancellationPolicyTest extends DomainTestCase
     {
         $this->actingAs($this->admin)->post('/reservations', [
             'last_name' => 'Politika', 'first_name' => 'Test', 'arrival_date' => '10.12.2026', 'departure_date' => '13.12.2026', 'adults' => 2, 'children' => 0,
-            'room_type_id' => $this->id('pms_room_types', 'YSU'), 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'manual_amount' => '1000',
+            'room_type_id' => $this->id('pms_room_types', 'YSU'), 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'manual_amount' => '1000', 'manual_reason_code_id' => $this->rateReason(),
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
             'source_code_id' => $this->id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
         ])->assertSessionHasNoErrors();
