@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **İptal cezası denetim kaydı MariaDB'de yazılmıyordu (Geliştirici 1):** eylem adı `cancellation_penalty_not_posted` 31 karakterdi,
+  `pms_audit_logs.action` 30 karakter. MariaDB eklemeyi reddediyor, Audit::record hatayı yutuyordu (SQLite uzunluğa bakmaz).
+  Ad `cancellation_penalty_skipped` oldu. Testte `app/` altındaki bütün sabit eylem adlarının 30 karakteri geçmediği denetlenir. (M.U)
 - **HATA-82 komisyon yeniden hesabı (Geliştirici 1):**
   - Koşul kalmayınca (kod pasif, kural silinmiş, acenta değişmiş) elle değiştirilmiş satır artık silinmez. Tutarı ve notu kalır, hesap
     tutarı 0 olur, "koşul yok" diye işaretlenir (`pms_commissions.terms_missing`). Elle olmayan satır silinir ve denetim kaydına `deleted` yazılır.

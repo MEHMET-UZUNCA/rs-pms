@@ -150,7 +150,7 @@ class CancellationPolicyTest extends DomainTestCase
         $this->actingAs($this->admin)->post("/reservations/{$b->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'penalty_reason' => 'Sadık misafir'])
             ->assertSessionHas('status');
         $this->assertFalse(DB::table('pms_postings')->where('reservation_id', $b->id)->where('source', 'cancellation_penalty')->exists());
-        $log = DB::table('pms_audit_logs')->where('auditable_id', $b->id)->where('action', 'cancellation_penalty_not_posted')->first();
+        $log = DB::table('pms_audit_logs')->where('auditable_id', $b->id)->where('action', 'cancellation_penalty_skipped')->first();
         $this->assertSame(['Sadık misafir', $this->admin->id, 'ADMIN'], [$log->note, (int) $log->user_id, json_decode($log->new_values, true)['user']]);
     }
 
@@ -174,5 +174,17 @@ class CancellationPolicyTest extends DomainTestCase
         $this->actingAs($this->admin)->get("/reservations/{$z->id}/cancel-penalty")->assertDontSee('data-post-penalty', false);
         $this->actingAs($this->clerk)->post("/reservations/{$z->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1])->assertSessionHas('status');
         $this->assertFalse(DB::table('pms_postings')->where('reservation_id', $z->id)->exists());
+    }
+
+    /** pms_audit_logs.action VARCHAR(30): MariaDB'de uzun eylem adı eklemeyi bozar ve Audit::record hatayı yutar (SQLite uzunluğa bakmaz). */
+    public function test_audit_action_names_fit_the_column(): void
+    {
+        $long = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path())) as $file) {
+            if ($file->getExtension() === 'php' && preg_match_all("/Audit::record\\([^;]*?,[^;]*?,\\s*'([a-z_]+)'/s", file_get_contents($file->getPathname()), $m)) {
+                $long = array_merge($long, array_filter($m[1], fn ($a) => strlen($a) > 30));
+            }
+        }
+        $this->assertSame([], $long);
     }
 }

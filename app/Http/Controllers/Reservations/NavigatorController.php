@@ -273,7 +273,7 @@ class NavigatorController extends Controller
                 if ($post) {
                     $penalties->post($cancelled, 'cancellation', $amount, $computed ? $computedAmount : null, $request->user()->id, $reason ?: null);
                 } elseif ($skipped) {   // yetkili kullanıcı "folyoya yaz"ı kaldırdı = cezayı sıfırladı: neden ve kullanıcı denetim kaydında
-                    Audit::record('reservation', $cancelled->id, 'cancellation_penalty_not_posted', ['computed' => $computedAmount],
+                    Audit::record('reservation', $cancelled->id, 'cancellation_penalty_skipped', ['computed' => $computedAmount],
                         ['amount' => 0, 'user' => $request->user()->username], $reason, $cancelled->property_id);
                 }
 
