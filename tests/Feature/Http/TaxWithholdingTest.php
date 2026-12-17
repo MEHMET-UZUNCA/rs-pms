@@ -149,4 +149,18 @@ class TaxWithholdingTest extends DomainTestCase
         $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/payments/{$wh->cash_payment_id}/cancel")->assertSessionHas('status');
         $this->assertNotNull(DB::table('pms_ar_payments')->where('reversal_of_id', $wh->cash_payment_id)->value('cashier_shift_id'));
     }
+
+    /** HATA-85: hediye çeki (voucher) ödeme türü cari tahsilat listesinde yok ve sunucu da reddeder. */
+    public function test_voucher_payment_code_is_not_an_ar_payment(): void
+    {
+        $cash = (array) DB::table('pms_transaction_codes')->find($this->cash());
+        $id = DB::table('pms_transaction_codes')->insertGetId(['code' => '930', 'name' => 'Hediye çeki', 'payment_kind' => 'voucher'] + array_diff_key($cash, ['id' => 1, 'code' => 1, 'name' => 1, 'payment_kind' => 1]));
+        $voucher = DB::table('pms_transaction_codes')->find($id);
+        $html = $this->actingAs($this->user)->get("/accounts-receivable/{$this->account->id}")->assertOk()->getContent();
+        $this->assertStringNotContainsString('value="'.$voucher->id.'"', $html);
+        $this->assertStringContainsString('value="'.$this->cash().'"', $html);
+        $this->actingAs($this->user)->post("/accounts-receivable/{$this->account->id}/payments", ['transaction_code_id' => $voucher->id, 'amount' => '100',
+            'invoices' => [$this->arInvoice]])->assertSessionHasErrors('transaction_code_id');
+        $this->assertSame(0, DB::table('pms_ar_payments')->where('ar_account_id', $this->account->id)->count());
+    }
 }

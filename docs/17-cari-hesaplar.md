@@ -11,6 +11,8 @@ Fidelio Accounts Receivable karşılığı. Menü: **Cashiering → Cari hesapla
    aşacak tutara aktarılmaz (ödeme de yazılmaz).
 2. **Tahsilat:** Hesap ekranında ödeme kodu (nakit, kart, banka …), tutar, tarih, açıklama. İşaretlenen faturalar, işaret yoksa en eski açık
    faturalar kapanır; artan "dağıtılmamış" kalır. Tahsilat silinmez, **İptal** ters kayıt yazar ve faturaları yeniden açar.
+   Ödeme kodu listesinde şehir hesabı, stopaj (906) ve hediye çeki türündeki kodlar yoktur; sunucu da reddeder (HATA-85: hediye çeki
+   numarasıyla folyoda kullanılır).
 3. **Elle borç:** Açılış bakiyesi (Fidelio'dan devir) ya da düzeltme; folyosuz fatura. Eksi tutar alacak düzeltmesidir.
 4. **Ekstre:** Dönem başı bakiye, faturalar ve tahsilatlar (yürüyen bakiye), dönem sonu; yaşlandırma özeti. Her basım kaydedilir
    (`pms_ar_statements`). "Print 0 balance transactions" kapalıysa sıfır tutarlı satırlar basılmaz.
