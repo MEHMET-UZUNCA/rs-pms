@@ -11,7 +11,8 @@
         </form>
     @endif
 @endsection
-@section('doc-title')<b>{{ \App\Support\Text::upper(__('pms.regc.title')) }}</b>@if ($date){{ $date->format('d.m.Y') }} · {{ trans_choice('pms.regc.count', count($cards), ['count' => count($cards)]) }}@endif @endsection
+@php $docLang = $lang ?? (collect($cards)->pluck('lang')->unique()->count() === 1 ? $cards[0]['lang'] : null); @endphp
+@section('doc-title')<b>{{ \App\Support\Text::upper(__('pms.regc.title', [], $docLang), $docLang) }}</b>@if ($date){{ $date->format('d.m.Y') }} · {{ trans_choice('pms.regc.count', count($cards), ['count' => count($cards)]) }}@endif @endsection
 @section('content')
 <style>
     .regc + .regc { break-before: page; page-break-before: always; margin-top: 18mm; }
@@ -21,6 +22,7 @@
 @forelse ($cards as $c)
     @php $t = fn (string $k) => __('pms.regc.'.$k, [], $c['lang']); $r = $c['r']; $p = $c['p']; $a = $c['address']; $doc = $c['document']; @endphp
     <section class="regc" data-registration-card="{{ $r->id }}">
+        @if (count($cards) > 1 && ! $docLang)<div class="muted small" data-registration-title>{{ \App\Support\Text::upper($t('title'), $c['lang']) }}</div>@endif
         <h2>{{ $p?->display_name }} <span class="muted small">· {{ $t('confirmation') }} {{ $r->confirmation_number }}</span></h2>
         <table class="grid">
             <tbody>

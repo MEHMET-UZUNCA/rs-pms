@@ -1026,6 +1026,8 @@ Kaya, Ayşe
         'detached' => 'İndirim kodu kaldırıldı.', 'err_code' => 'Etkin bir indirim kodu seçin.', 'err_attached' => ':code indirim kodu zaten bağlı.',
         'err_status' => 'İptal edilmiş ya da çıkış yapmış rezervasyona indirim kodu bağlanamaz.',
         'skipped' => ':count kayıt zaten :codes ile indirimli; ikinci indirim yazılmadı.',
+        'err_self' => 'İndirim kodunun kendisine (ya da indirimin yazıldığı koda) kural kurulamaz.',
+        'err_overlap' => 'Bu indirim kodunda aynı departman kodu / grup için zaten bir kural var.',
     ],
     'regc' => [
         'title' => 'Kayıt Kartı', 'date' => 'Geliş tarihi', 'show' => 'Göster', 'count' => '{1} :count kart|[2,*] :count kart',
@@ -1049,7 +1051,7 @@ Kaya, Ayşe
         'is_closed' => 'Satışa kapalı', 'closed_to_arrival' => 'Girişe kapalı', 'closed_to_departure' => 'Çıkışa kapalı',
         'min_los' => 'En az gece', 'max_los' => 'En çok gece', 'min_advance_days' => 'En az gün önceden', 'max_advance_days' => 'En çok gün önceden',
         'apply' => 'Uygula', 'clear' => 'Temizle', 'clear_confirm' => 'Seçilen günlerde bu kapsamın kısıtlamaları silinsin mi?',
-        'applied' => ':count güne kısıtlama yazıldı.', 'cleared' => ':count günün kısıtlaması silindi.',
+        'applied' => ':count güne kısıtlama yazıldı.', 'cleared' => ':count kısıtlama satırı silindi.',
         'legend' => 'X kapalı · CTA girişe kapalı · CTD çıkışa kapalı · 2-7 en az-en çok gece · A3-90 en az-en çok gün önceden. Tablo seçilen fiyat kodu kapsamını gösterir; "Bütün fiyat kodları" satırları her koda uygulanır.',
         'hint' => 'Uygula, seçilen günlerde seçilen kapsamın kısıtlamasını değiştirir; boş değerler kısıtlamayı kaldırır. Fiyat kodu ya da oda tipi boşsa hepsi. Uyan bütün satırların en sıkısı geçerlidir. Kısıtlamaya uymayan rezervasyon yalnız fiyat kuralı yetkisiyle ("Yine de kaydet") kaydedilir; web API reddeder.',
         'err_past' => 'Aralık iş gününden önce başlayamaz.', 'err_range' => 'Bir seferde en çok :n gün.', 'err_min_max' => 'En çok değeri en az değerinden küçük.',

@@ -140,8 +140,10 @@ class CancellationPolicyTest extends DomainTestCase
         $this->actingAs($this->admin)->post("/reservations/{$a->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1,
             'penalty_amount' => '0', 'penalty_reason' => 'Müdür onayı'])->assertSessionHas('status');
         $this->assertFalse(DB::table('pms_postings')->where('reservation_id', $a->id)->exists());
-        $log = DB::table('pms_audit_logs')->where('auditable_id', $a->id)->where('action', 'cancellation_penalty')->first();
+        // kutu işaretli + tutar 0 + neden = sıfırlama: eylem _skipped (ceza kaydı ve "cancellation_penalty" eylemi yok)
+        $log = DB::table('pms_audit_logs')->where('auditable_id', $a->id)->where('action', 'cancellation_penalty_skipped')->first();
         $this->assertSame('Müdür onayı', $log->note);
+        $this->assertFalse(DB::table('pms_audit_logs')->where('auditable_id', $a->id)->where('action', 'cancellation_penalty')->exists());
 
         // Yetkili kullanıcı "folyoya yaz"ı kaldırırsa = cezayı sıfırlar: neden zorunlu, neden ve kullanıcı denetim kaydında
         $b = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // geliş 03.12, 7 gün kuralı

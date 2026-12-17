@@ -80,7 +80,10 @@ class RateRestrictionTest extends DomainTestCase
         $this->restrict(['from' => '10.12.2026', 'to' => '11.12.2026', 'min_los' => '5', 'max_los' => '3'])->assertSessionHasErrors('max_los');
         $this->actingAs($this->clerk)->get('/settings/rate-restrictions')->assertForbidden();
 
-        $this->restrict(['from' => '07.12.2026', 'to' => '13.12.2026', 'rate_code_id' => $bar, 'action' => 'clear'])->assertSessionHas('status', __('pms.rr.cleared', ['count' => 7]));
+        // ileti silinen satır sayısını verir (kısıtlaması olmayan gün sayılmaz)
+        $rows = DB::table('pms_rate_restrictions')->where('rate_code_id', $bar)->whereBetween('date', ['2026-12-07', '2026-12-13'])->count();
+        $this->assertLessThan(7, $rows);
+        $this->restrict(['from' => '07.12.2026', 'to' => '13.12.2026', 'rate_code_id' => $bar, 'action' => 'clear'])->assertSessionHas('status', __('pms.rr.cleared', ['count' => $rows]));
         $this->assertSame(0, DB::table('pms_rate_restrictions')->count());
     }
 
@@ -102,6 +105,8 @@ class RateRestrictionTest extends DomainTestCase
         $this->book($fom)->assertSessionHasErrors(['reservation' => '⚑ '.__('pms.rules.not_sellable', ['code' => 'BAR', 'reasons' => $issues])])->assertSessionHas('rate_rule', true);
         $this->book($fom, ['rate_override' => '1'])->assertSessionHasNoErrors();
         $this->assertTrue($this->saved());
+        $log = DB::table('pms_audit_logs')->where('action', 'rate_rules_override')->sole();   // Suite8 gibi yetkili geçiş denetimde
+        $this->assertSame([(int) $fom->id, 'BAR', 3], [(int) $log->user_id, json_decode($log->new_values, true)['rate_code'], count(json_decode($log->new_values, true)['issues'])]);
 
         // hızlı rezervasyon (fiyat sorgusu) kısıtlamayı gösterir
         $this->actingAs($this->clerk)->get('/quick-reservation?gelis=05.12.2026&gece=2&fiyat='.$this->id('pms_rate_codes', 'BAR'))->assertOk()->assertSee('data-quick-restricted', false);

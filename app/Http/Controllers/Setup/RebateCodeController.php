@@ -101,6 +101,18 @@ class RebateCodeController extends Controller
         if ($data['type'] === 'percent' && (float) $data['value'] > 100) {
             throw ValidationException::withMessages(['value' => __('pms.rbt.err_percent')]);
         }
+        // İndirim kodunun kendisine kural kurulmaz (indirim kaydına indirim); aynı kod içinde aynı kapsamda ikinci kural olmaz
+        $charge = $data['transaction_code_id'] ?? null;
+        if ($charge && ((int) $charge === (int) ($data['discount_transaction_code_id'] ?? 0)
+            || DB::table('pms_transaction_codes')->where('id', $charge)->value('is_discount'))) {
+            throw ValidationException::withMessages(['transaction_code_id' => __('pms.rbt.err_self')]);
+        }
+        $clash = DB::table('pms_rebate_code_rules')->where('rebate_code_id', $id)
+            ->when($charge, fn ($q) => $q->where('transaction_code_id', $charge), fn ($q) => $q->whereNull('transaction_code_id')->where('transaction_code_group_id', $data['transaction_code_group_id']))
+            ->exists();
+        if ($clash) {
+            throw ValidationException::withMessages([$charge ? 'transaction_code_id' : 'transaction_code_group_id' => __('pms.rbt.err_overlap')]);
+        }
         $data['value'] ??= 0;
         $data['max_count'] = $data['type'] === 'free_count' ? $data['max_count'] : null;
         $ruleId = DB::table('pms_rebate_code_rules')->insertGetId($data + ['rebate_code_id' => $id]);

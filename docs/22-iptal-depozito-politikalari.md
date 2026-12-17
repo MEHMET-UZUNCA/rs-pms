@@ -72,7 +72,8 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Denetim kayıtları:
   - `cancellation_penalty`: tutar ve kayıt no. Değiştirildiyse hesaplanan tutar ve neden de yazılır.
   - `cancellation_penalty_skipped`: yetkili kullanıcı kutuyu kaldırdıysa. Eski değer hesaplanan tutardır; yeni değerde tutar 0 ve
-    kullanıcı adı, notta neden yazılır (kayıt ayrıca user_id taşır).
+    kullanıcı adı, notta neden yazılır (kayıt ayrıca user_id taşır). Kutu işaretli kalıp tutar 0 girilirse de kayıt yazılmaz, bu
+    denetim kaydı yazılır.
 - Web API iptali (`POST /api/v1/reservations/{confirmation}/cancel`) ceza yazmaz. Kanal cezası kanal sözleşmesine göre ayrıca işlenir.
 
 ## No-show cezası

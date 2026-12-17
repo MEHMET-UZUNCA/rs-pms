@@ -176,7 +176,8 @@ class TravelAgentCommissionTest extends DomainTestCase
         $this->actingAs($this->admin)->post('/commissions/calculate', $range)->assertSessionHas('status', __('pms.comm.recalculated', ['calculated' => 1, 'changed' => 1, 'deleted' => 0]));
         $kept = DB::table('pms_commissions')->where('id', $row->id)->first();
         $this->assertSame([750.0, 0.0, true, true, 'Sözleşme'], [(float) $kept->commission_amount, (float) $kept->calculated_amount, (bool) $kept->terms_missing, (bool) $kept->is_manual, $kept->note]);
-        $this->actingAs($this->admin)->get('/commissions?'.http_build_query($range))->assertSee('data-terms-missing', false);
+        $this->actingAs($this->admin)->get('/commissions?'.http_build_query($range))->assertSee('data-terms-missing', false)->assertSee('data-terms-missing-cols', false)
+            ->assertDontSee(number_format((float) $kept->base_amount, 2, ',', '.'));
         // İkinci hesap değişiklik saymaz
         $this->actingAs($this->admin)->post('/commissions/calculate', $range)->assertSessionHas('status', __('pms.comm.recalculated', ['calculated' => 1, 'changed' => 0, 'deleted' => 0]));
         // Kod yeniden etkin: işaret kalkar, elle tutar korunur

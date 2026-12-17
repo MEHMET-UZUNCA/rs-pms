@@ -7,6 +7,7 @@ use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\RateRestrictionService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -108,7 +109,9 @@ class BookingRules
             return;
         }
         $may = Gate::allows('permission', 'reservations.rate_override');
-        if ($may && request()->boolean('rate_override')) {
+        if ($may && request()->boolean('rate_override')) {   // Suite8 gibi yetkili geçiş denetim kaydına yazılır
+            Audit::record('reservation', (int) $reservation->id, 'rate_rules_override', null, ['rate_code' => $rate->code, 'issues' => $issues], null, (int) $reservation->property_id);
+
             return;
         }
         throw new ReservationException(self::RATE_MARK.' '.__($may ? 'pms.rules.not_sellable' : 'pms.rules.not_sellable_denied', ['code' => $rate->code, 'reasons' => implode('; ', $issues)]));

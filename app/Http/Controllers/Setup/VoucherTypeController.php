@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -81,10 +83,15 @@ class VoucherTypeController extends Controller
     }
 
     /** Satış (yükümlülük) kodu adayları: gelir olmayan, ödeme olmayan etkin kodlar (internal). */
+    /** Satış (yükümlülük) kodu adayları: etkin internal kodlar; sistemin aktarım için ayırdığı kodlar (A/R iç ödeme, Fidelio bakiye devri) hariç. */
     private function saleCodes(int $p)
     {
+        $sync = (array) json_decode((string) DB::table('pms_settings')->where('property_id', $p)->where('key', FidelioSyncService::KEY)->value('value'), true);
+        $reserved = array_filter([(string) GlobalSettings::value($p, 'ar', 'internal_payment_department'),
+            (string) ($sync['balance_code'] ?? FidelioSyncService::DEFAULTS['balance_code'])]);
+
         return DB::table('pms_transaction_codes')->where('property_id', $p)->where('type', 'internal')->where('is_active', true)->whereNull('deleted_at')
-            ->orderBy('code')->get(['id', 'code', 'name']);
+            ->whereNotIn('code', $reserved)->orderBy('code')->get(['id', 'code', 'name']);
     }
 
     private function p(): int

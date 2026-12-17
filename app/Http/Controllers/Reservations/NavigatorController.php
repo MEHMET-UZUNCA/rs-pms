@@ -261,7 +261,7 @@ class NavigatorController extends Controller
             if (($data['penalty_amount'] ?? '') !== '' && ($computedAmount <= 0 || $request->boolean('post_penalty'))) {
                 $amount = round((float) $data['penalty_amount'], 2);
             }
-            $post = $computedAmount > 0 ? $request->boolean('post_penalty') : $amount > 0;
+            $post = ($computedAmount > 0 ? $request->boolean('post_penalty') : true) && $amount > 0;   // kutu işaretli ama tutar 0 = sıfırlama
             $skipped = $computedAmount > 0 && ! $post;
             if (($skipped || ($post && $amount !== $computedAmount)) && $reason === '') {
                 return back()->withErrors(['penalty_reason' => __('pms.pol.err_reason')])->withInput()->with('selected', $reservation->id);

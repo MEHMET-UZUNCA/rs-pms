@@ -38,9 +38,13 @@
                     <td><input type="checkbox" form="comm-action" name="ids[]" value="{{ $r->id }}" aria-label="{{ $r->confirmation_number }}"></td>
                     <td>{{ $r->agent }}</td><td class="font-semibold"><a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $r->reservation_id) }}">{{ $r->confirmation_number }}</a></td>
                     <td>{{ $r->external_reference }}</td><td>{{ $r->guest }}</td><td>{{ $d($r->arrival_date) }}</td><td>{{ $d($r->departure_date) }}</td><td>{{ $r->code }}</td>
+                    @if ($r->terms_missing){{-- koşul kalktı: eski esas / % / gecelik tutar yanıltmasın --}}
+                        <td class="text-right text-muted" data-terms-missing-cols>–</td><td class="text-right text-muted">–</td><td class="text-right text-muted">–</td>
+                    @else
                     <td class="text-right tabular-nums" title="{{ $r->basis ? __('pms.comm.bases.'.$r->basis) : '' }}">{{ $m($r->base_amount) }}</td>
                     <td class="text-right">{{ $r->percent !== null ? rtrim(rtrim(number_format((float) $r->percent, 2, ',', ''), '0'), ',') : '' }}</td>
                     <td class="text-right">{{ $r->amount_per_night !== null ? $m($r->amount_per_night).' × '.$r->nights : '' }}</td>
+                    @endif
                     <td class="text-right tabular-nums font-semibold" @if ($r->is_manual) title="{{ __('pms.comm.manual', ['amount' => $m($r->calculated_amount)]) }}: {{ $r->note }}" @endif>{{ $m($r->commission_amount) }} {{ $r->currency_code }}@if ($r->is_manual) <span class="text-[11px] text-muted">({{ __('pms.comm.manual_short') }})</span>@endif @if ($r->terms_missing) <span class="text-[11px] text-danger" title="{{ __('pms.comm.terms_missing') }}" data-terms-missing>({{ __('pms.comm.terms_missing_short') }})</span>@endif</td>
                     <td>{{ __('pms.comm.statuses.'.$r->status) }}@if ($r->paid_reference) <span class="text-muted">({{ $r->paid_reference }})</span>@endif</td>
                     <td>@if ($r->status === 'calculated')

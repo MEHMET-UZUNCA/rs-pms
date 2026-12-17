@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **QA düşük öncelikli düzeltmeler (Geliştirici 1):**
+  - Fiyat kodu / kısıtlama kuralı "Yine de kaydet" ile aşılınca denetim kaydı `rate_rules_override` yazılır (docs/21).
+  - Kısıtlama **Temizle** iletisi silinen satır sayısını verir (gün sayısını değil).
+  - İptal cezası: kutu işaretli, tutar 0 ve neden girilirse kayıt yazılmaz, `cancellation_penalty_skipped` denetimi yazılır (docs/22).
+  - İndirim kodu kuralı: indirim kodunun kendisi kapsam seçilemez; aynı kodda aynı harcama kodu / grubu için ikinci kural reddedilir (docs/20).
+  - Hediye çeki satış kodu listesi: yalnız etkin internal kodlar zaten listeleniyordu; sistemin ayırdığı A/R iç ödeme (993) ve Fidelio
+    bakiye devri (879) kodları da çıkarıldı, sunucu da reddeder (docs/20).
+  - Kayıt kartı: belge başlığı kartın dilinde (tek dil basımda); tanımsız `{alan}` boş basılır (docs/03).
+  - Komisyon listesi: "koşul yok" işaretli satırda eski esas, % ve gecelik tutar gizlenir. (M.U)
 - **HATA-88 / HATA-89 tarayıcı testinde Türkçe parametre adı (Geliştirici 1):** `keys.cjs` oda rafı gruplamasında `grup=1` bekliyordu →
   `group=1`. Ad denetimi de artık `tests/browser` altını tarar ve tırnakla başlayan adres parçasını (`'grup=`) yakalar. (M.U)
 - **HATA-86 aktarılan kopyaya ikinci indirim (Geliştirici 1):** "zaten indirimli" denetimi yalnız kaydın kendisine bakıyordu; başka

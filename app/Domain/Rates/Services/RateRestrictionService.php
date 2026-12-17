@@ -86,7 +86,7 @@ class RateRestrictionService
 
     /**
      * Toplu giriş: [from, to] arasında seçilen haftanın günlerine (ISO 1 = Pazartesi … 7 = Pazar) kısıtlamayı yazar. Değerler o kapsamın
-     * satırını tamamen değiştirir; hepsi boşsa satır silinir. Yazılan gün sayısını döner.
+     * satırını tamamen değiştirir; hepsi boşsa satır silinir. Yazılan gün sayısını, silmede silinen satır sayısını döner.
      *
      * @param  list<int>  $weekdays
      * @param  array<string, mixed>  $values  FLAGS (bool) + NUMBERS (int|null)
@@ -113,7 +113,9 @@ class RateRestrictionService
                     ->when($roomTypeId, fn ($q) => $q->where('room_type_id', $roomTypeId), fn ($q) => $q->whereNull('room_type_id'));
                 $existing = (clone $scope)->lockForUpdate()->orderBy('id')->pluck('id');
                 if ($empty) {
-                    (clone $scope)->delete();
+                    $count += (clone $scope)->delete();   // silmede sayı silinen satır (kısıtlaması olmayan gün sayılmaz)
+
+                    continue;
                 } elseif ($existing->isNotEmpty()) {
                     DB::table('pms_rate_restrictions')->where('id', $existing->first())->update($row + ['updated_by' => $userId, 'updated_at' => now()]);
                     DB::table('pms_rate_restrictions')->whereIn('id', $existing->slice(1)->all())->delete();   // boş kapsamlı (NULL) yinelenen satır kalmaz

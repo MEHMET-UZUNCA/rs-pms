@@ -96,7 +96,7 @@ Vergi hariç kodda tutar vergisiz kaydedilir. Değiştirilebilir "dahil vergi" s
 
 | İşlem | Kural |
 |---|---|
-| Hesapla | Çıkış tarihi dönemindeki (isteğe bağlı acenta) çıkış yapmış acentalı rezervasyonları yeniden hesaplar. Yalnız "hesaplandı" satırlar değişir. İleti "N hesaplandı / M değişti / K silindi" der. Koşul kalmazsa (kod pasif, kural silinmiş, acenta değişmiş): elle değiştirilmiş satır silinmez, hesap tutarı 0 olur ve "koşul yok" diye işaretlenir (koşul geri gelince işaret kalkar); elle değiştirilmemiş satır silinir ve denetim kaydına `deleted` yazılır (HATA-82) |
+| Hesapla | Çıkış tarihi dönemindeki (isteğe bağlı acenta) çıkış yapmış acentalı rezervasyonları yeniden hesaplar. Yalnız "hesaplandı" satırlar değişir. İleti "N hesaplandı / M değişti / K silindi" der. Koşul kalmazsa (kod pasif, kural silinmiş, acenta değişmiş): elle değiştirilmiş satır silinmez, hesap tutarı 0 olur ve "koşul yok" diye işaretlenir (koşul geri gelince işaret kalkar; işaretli satırda eski esas, % ve gecelik tutar gösterilmez, "–" yazılır); elle değiştirilmemiş satır silinir ve denetim kaydına `deleted` yazılır (HATA-82) |
 | Elle tutar | Yalnız "hesaplandı" satırda, neden zorunlu; yeniden hesap elle tutarı korur (hesap tutarı ayrıca görünür), denetim kaydına yazılır |
 | Onayla | hesaplandı → onaylandı |
 | Ödendi işaretle | onaylandı → ödendi; ödeme referansı (EFT / çek no) zorunlu |
@@ -173,6 +173,8 @@ Kamu kurumu ya da firma cari faturayı öderken bir kısmını stopaj (tevkifat)
   - Çek kesilirken "Bedeli tahsil et" işaretliyse bir passer-by folyosu açılır. Çek tutarı **gelir olmayan yükümlülük koduna** yazılır,
     seçilen ödeme koduyla (nakit / kart / havale) tahsil edilir, folyo sıfır bakiyeyle kapanır. Ödeme kasa vardiyasına girer.
   - Yükümlülük kodu türün **Satış kodu** alanıdır (Ayarlar → Hediye Çeki Türleri). Boşsa **907 Voucher sold** kullanılır; yoksa açılır.
+    Listede yalnız etkin internal kodlar çıkar. Sistemin aktarım için ayırdığı kodlar (A/R iç ödeme kodu, varsayılan 993; Fidelio bakiye
+    devri kodu, varsayılan 879) listelenmez ve sunucu da reddeder.
     Bu kodun tipi internal'dır: gelir kovası yok, KDV yok, paid-out değil.
   - Gelir, çek konaklamada kullanılınca asıl hizmet koduyla (oda, F&B …) oluşur; çekle alınan ödeme yükümlülüğü kapatır.
   - **Ücretsiz (promosyon) çek** işaretlenince tahsilat yapılmaz; ikisi birlikte seçilemez.
@@ -210,6 +212,8 @@ Rezervasyona bağlanan indirim kodu, rezervasyona harcama yazılırken indirim k
     - **Ücretsiz (adet)**: rezervasyonun ilk N kaydı tamamen indirilir.
   - **İndirim kodu**: indirimin yazılacağı kod. "Otomatik" seçilirse harcama kodunun düzeltme (Adjustment) kodu kullanılır
     (ör. 100 → 102 DISC Room), yoksa harcama kodunun kendisi.
+  - Kapsam olarak indirim kodunun kendisi (ya da kuralın indirim kodu) seçilemez. Aynı indirim kodunda aynı harcama kodu / grubu
+    için ikinci kural reddedilir.
 - Bir harcamaya koda özel kural grup kuralından önce uygulanır. Birden çok kod bağlıysa ilk bağlanan eşleşen kod uygulanır.
   Bir harcamaya tek indirim yazılır.
 

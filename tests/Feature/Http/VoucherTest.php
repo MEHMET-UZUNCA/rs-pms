@@ -110,6 +110,23 @@ class VoucherTest extends DomainTestCase
         $this->assertFalse(DB::table('pms_vouchers')->where('number', 'EUR-9')->exists());
     }
 
+    public function test_sale_code_list_excludes_system_transfer_codes(): void
+    {
+        $base = (array) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '900')->first();
+        unset($base['id']);
+        $ids = [];
+        foreach (['993', '879', '981'] as $code) {
+            DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', $code)->delete();
+            $ids[$code] = DB::table('pms_transaction_codes')->insertGetId(['code' => $code, 'name' => 'Internal '.$code, 'type' => 'internal', 'revenue_bucket' => null] + $base);
+        }
+        $html = $this->actingAs($this->admin)->get('/settings/voucher-types')->assertOk()->getContent();
+        $this->assertStringContainsString('value="'.$ids['981'].'"', $html);
+        $this->assertStringNotContainsString('Internal 993', $html);
+        $this->assertStringNotContainsString('Internal 879', $html);
+        $this->actingAs($this->admin)->post('/settings/voucher-types', ['code' => 'gx', 'name' => 'X', 'barcode_prefix' => 'gx', 'transaction_code_id' => $this->code,
+            'sale_transaction_code_id' => $ids['993'], 'is_active' => '1'])->assertSessionHasErrors('sale_transaction_code_id');
+    }
+
     public function test_expired_cancelled_currency_and_permissions(): void
     {
         $type = $this->type();

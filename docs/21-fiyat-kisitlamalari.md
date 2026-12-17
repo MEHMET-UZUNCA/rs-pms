@@ -30,7 +30,8 @@ Ayarlar → Fiyat kodları) yerinde kalır. Günlük kısıtlamalar bunlara **ek
 - Kısıtlamalar `BookingRules::rateIssues` içinde denetlenir; fiyat kodu kurallarıyla aynı yoldan geçer:
   - **Rezervasyon kartı** (yeni ya da değişen tarih, fiyat kodu, oda tipi, firma / acenta):
     - Kısıtlamaya uymayan kayıt uyarıyla durur.
-    - `reservations.rate_override` yetkisi olan kullanıcı "Yine de kaydet" ile kaydedebilir.
+    - `reservations.rate_override` yetkisi olan kullanıcı "Yine de kaydet" ile kaydedebilir. Bu durumda denetim kaydına
+      `rate_rules_override` yazılır (fiyat kodu ve aşılan kurallar).
   - **Hızlı rezervasyon** (fiyat / müsaitlik sorgusu): oda tipi satırında kısıtlama nedeni kırmızı yazılır ve satır soluk görünür.
   - **Web API:**
     - `GET /availability` kısıtlı fiyat kodunu ilgili oda tipi için listelemez.
@@ -47,7 +48,7 @@ Ayarlar → Fiyat kodları) yerinde kalır. Günlük kısıtlamalar bunlara **ek
 - **Toplu giriş:**
   - Başlangıç ve bitiş tarihi, haftanın günleri, fiyat kodu (boş = hepsi) ve oda tipi (boş = hepsi) seçilir.
   - **Uygula** seçilen günlerde o kapsamın satırını verilen değerlerle değiştirir. Bütün değerler boşsa satır silinir.
-  - **Temizle** seçilen günlerde o kapsamın satırlarını siler.
+  - **Temizle** seçilen günlerde o kapsamın satırlarını siler. İleti silinen satır sayısını verir (gün sayısını değil).
   - Sınırlar: aralık iş gününden önce başlayamaz, bir seferde en çok 400 gün girilir, en çok değeri en az değerinden küçük olamaz.
   - Her toplu giriş denetim kaydına yazılır.
 - Varsayılan yetki: SUP, IT1, FOM, SLM. Otelde ayrı bir gelir / satış müdürü rolü (RSM) yoktur; fiyat kodu yetkisi gibi SLM'ye verildi.

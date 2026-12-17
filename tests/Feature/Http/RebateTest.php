@@ -147,4 +147,24 @@ class RebateTest extends DomainTestCase
         $postings->reverse($live, null, 'test', $this->admin->id);
         $this->assertNull(app(RebateService::class)->discountOf($copy->fresh()));
     }
+
+    /** İndirim kodunun kendisine kural kurulmaz; aynı kodda aynı kapsamda ikinci kural reddedilir. */
+    public function test_rule_on_discount_code_and_overlapping_rule_are_rejected(): void
+    {
+        $id = $this->rebateCode([['transaction_code_id' => $this->code('100'), 'type' => 'percent', 'value' => '10']]);
+        $url = "/settings/rebate-codes/{$id}/rules";
+        $this->actingAs($this->admin)->post($url, ['transaction_code_id' => $this->code('100'), 'type' => 'amount', 'value' => '50'])
+            ->assertSessionHasErrors(['transaction_code_id' => __('pms.rbt.err_overlap')]);
+        $other = (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'revenue')->where('id', '!=', $this->code('100'))->value('id');
+        $this->actingAs($this->admin)->post($url, ['transaction_code_id' => $other, 'discount_transaction_code_id' => $other, 'type' => 'percent', 'value' => '5'])
+            ->assertSessionHasErrors(['transaction_code_id' => __('pms.rbt.err_self')]);
+        DB::table('pms_transaction_codes')->where('id', $other)->update(['is_discount' => true]);
+        $this->actingAs($this->admin)->post($url, ['transaction_code_id' => $other, 'type' => 'percent', 'value' => '5'])
+            ->assertSessionHasErrors(['transaction_code_id' => __('pms.rbt.err_self')]);
+        $group = (int) DB::table('pms_transaction_codes')->where('id', $this->code('100'))->value('group_id');
+        $this->actingAs($this->admin)->post($url, ['transaction_code_group_id' => $group, 'type' => 'percent', 'value' => '5'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post($url, ['transaction_code_group_id' => $group, 'type' => 'percent', 'value' => '7'])
+            ->assertSessionHasErrors(['transaction_code_group_id' => __('pms.rbt.err_overlap')]);
+        $this->assertSame(2, DB::table('pms_rebate_code_rules')->where('rebate_code_id', $id)->count());
+    }
 }

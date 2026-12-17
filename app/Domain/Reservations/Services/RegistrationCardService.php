@@ -51,13 +51,14 @@ class RegistrationCardService
         return $q($lang) ?? $q('tr') ?? (string) __('pms.regc.default_body', [], $lang);
     }
 
-    /** Yer tutucuları doldurur; metin ve değerler kaçışlanır, satır sonları <br> olur (şablonda HTML çalışmaz). */
+    /** Yer tutucuları doldurur; metin ve değerler kaçışlanır, satır sonları <br> olur (şablonda HTML çalışmaz). Bilinmeyen {alan} boş basılır. */
     public function render(string $body, array $vars): HtmlString
     {
         $html = e($body);
         foreach ($vars as $key => $value) {
             $html = str_replace('{'.$key.'}', e((string) $value), $html);
         }
+        $html = (string) preg_replace('/\{[A-Za-z0-9_]+\}/', '', $html);
 
         return new HtmlString(nl2br($html, false));
     }

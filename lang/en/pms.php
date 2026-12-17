@@ -1026,6 +1026,8 @@ Müller, Anna
         'detached' => 'Rebate code removed.', 'err_code' => 'Choose an active rebate code.', 'err_attached' => 'Rebate code :code is already attached.',
         'err_status' => 'A rebate code cannot be attached to a cancelled or departed reservation.',
         'skipped' => ':count posting(s) already discounted by :codes; no second discount.',
+        'err_self' => 'A rule cannot be set on a discount code itself (or on the code the discount is posted to).',
+        'err_overlap' => 'This rebate code already has a rule for this department code / group.',
     ],
     'regc' => [
         'title' => 'Registration Card', 'date' => 'Arrival date', 'show' => 'Show', 'count' => '{1} :count card|[2,*] :count cards',
@@ -1049,7 +1051,7 @@ Müller, Anna
         'is_closed' => 'Closed', 'closed_to_arrival' => 'Closed to arrival', 'closed_to_departure' => 'Closed to departure',
         'min_los' => 'Min. nights', 'max_los' => 'Max. nights', 'min_advance_days' => 'Min. days in advance', 'max_advance_days' => 'Max. days in advance',
         'apply' => 'Apply', 'clear' => 'Clear', 'clear_confirm' => 'Remove the restrictions of this scope on the selected days?',
-        'applied' => 'Restriction written for :count day(s).', 'cleared' => 'Restrictions removed for :count day(s).',
+        'applied' => 'Restriction written for :count day(s).', 'cleared' => ':count restriction row(s) removed.',
         'legend' => 'X closed · CTA closed to arrival · CTD closed to departure · 2-7 min-max nights · A3-90 min-max days in advance. The grid shows the selected rate code scope; "All rate codes" rows apply to every rate code.',
         'hint' => 'Applying replaces the restriction of the chosen scope on the selected days; empty values remove it. Blank rate code or room type = all. The strictest of all matching rows applies. Saving a reservation that breaks a restriction needs the rate override permission ("Save anyway"); the web API refuses it.',
         'err_past' => 'The range cannot start before the business date.', 'err_range' => 'At most :n days at once.', 'err_min_max' => 'The maximum is smaller than the minimum.',

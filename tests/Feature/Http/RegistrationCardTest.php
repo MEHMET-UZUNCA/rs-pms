@@ -53,6 +53,18 @@ class RegistrationCardTest extends DomainTestCase
         $this->actingAs($this->admin)->get('/reservations/'.$this->res->id)->assertOk()->assertSee('data-registration-card-link', false);
     }
 
+    public function test_title_follows_card_language_and_unknown_placeholders_print_empty(): void
+    {
+        DB::table('pms_profiles')->where('id', $this->res->profile_id)->update(['language_code' => 'en']);
+        $this->actingAs($this->admin)->post('/settings/document-templates', ['type' => 'registration_card', 'language_code' => 'en', 'name' => 'Std',
+            'is_default' => '1', 'body' => 'Dear {guest_name} {unknown_field} end'])->assertSessionHasNoErrors();
+
+        $html = $this->actingAs($this->admin)->withSession(['locale' => 'tr'])->get("/reservations/{$this->res->id}/registration-card")->assertOk()->getContent();
+        $this->assertStringContainsString('REGISTRATION CARD', $html);
+        $this->assertStringNotContainsString('{unknown_field}', $html);
+        $this->assertStringContainsString(e($this->res->profile->display_name).'  end', $html);
+    }
+
     public function test_batch_prints_confirmed_arrivals_of_the_date(): void
     {
         $date = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'confirmed')->orderBy('arrival_date')->value('arrival_date');
