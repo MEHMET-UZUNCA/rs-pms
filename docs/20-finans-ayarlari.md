@@ -287,6 +287,12 @@ Tek kaynak `App\Domain\Cashiering\Services\CreditLimitService`. Kasadaki kayıt 
   - Yetkisizin gönderdiği onay işareti yok sayılır. Ekranda bir amirin onaylaması gerektiği yazar.
 - Gece kapanışının oda ücretleri ve sabit ücretler bu denetime girmez (POS çekleri için yukarıdaki Simphony kuralı). Aşan hesaplar listede görünür.
 
+### Pencere aktarımında uyarı
+
+- Kayıt başka pencereye aktarılırken limit denetimi engellemez. Hedef hesap aktarımdan sonra limiti aşıyorsa (ya da aşımı büyüyorsa)
+  ekranda uyarı çıkar: hesap, limit kaynağı, limit, bakiye, aşım. Aynı rezervasyon limiti içindeki aktarım toplamı değiştirmediği için
+  yalnız folyo limiti olan pencerede ya da başka hesapta uyarı görülür.
+
 ### Kasa → Kredi Limiti Aşımları (`/cashier/credit-limits`, yetki `cashiering.billing`)
 
 - `overLimit` listesi gösterilir: oda, misafir (folyoya bağlantı), onay no, folyo, limit kaynağı, limit, bakiye ve aşım.

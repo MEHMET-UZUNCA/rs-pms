@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
@@ -86,5 +87,22 @@ class CreditLimitPostingTest extends DomainTestCase
         $this->actingAs($this->manager)->post('/cashier/postings', $lines + ['credit_override' => 1, 'credit_reason' => 'Grup lideri onayı'])->assertSessionHas('status');
         $this->assertSame($before + 2, $this->postings());
         $this->actingAs($this->clerk)->get('/cashier/postings')->assertOk();
+    }
+
+    /** Folyolar arası aktarım limiti aşan hesaba engellenmez, yalnız uyarı gösterilir. */
+    public function test_transfer_to_account_over_limit_only_warns(): void
+    {
+        $this->postCharge($this->manager, '80')->assertSessionHas('status');
+        $charge = DB::table('pms_postings')->where('reservation_id', $this->res->id)->orderByDesc('id')->first();
+        $w2 = app(FolioService::class)->window($this->res, 2);
+        $w2->update(['credit_limit' => 50]);
+
+        $this->actingAs($this->manager)->post("/folios/postings/{$charge->id}/transfer", ['window' => 2])
+            ->assertSessionHas('status')->assertSessionHas('alerts', fn ($a) => count($a) === 1 && str_contains($a[0], $w2->folio_number) && str_contains($a[0], '30,00'));
+        $this->assertSame(80.0, (float) $w2->fresh()->balance);
+
+        // Limitsiz hesaba aktarımda uyarı yok
+        $moved = DB::table('pms_postings')->where('folio_id', $w2->id)->where('transfer_from_id', $charge->id)->value('id');
+        $this->actingAs($this->manager)->post("/folios/postings/{$moved}/transfer", ['window' => 3])->assertSessionHas('status')->assertSessionMissing('alerts');
     }
 }

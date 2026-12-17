@@ -169,13 +169,23 @@ class BillingController extends Controller
         if (! $reservation) {
             return back()->with('error', __('pms.billing.transfer').': —');
         }
+        $limits = app(CreditLimitService::class);
         try {
-            $this->postings->transfer($posting, $this->folios->window($reservation, $window), $request->user()->id);
+            $target = $this->folios->window($reservation, $window);
+            $before = $limits->exceeds($target);
+            $this->postings->transfer($posting, $target, $request->user()->id);
         } catch (PostingException $e) {
             return back()->with('error', $e->getMessage());
         }
+        $back = back()->with('status', __('pms.billing.transferred', ['n' => $window]));
+        // Aktarım engellenmez; hedef hesap kredi limitini (yeniden / daha çok) aşıyorsa uyarı gösterilir
+        $after = $limits->exceeds($target->fresh());
+        if ($after && (! $before || $after['over'] > $before['over'] + 0.005)) {
+            $back->with('alerts', [__('pms.credit.transfer_warning', ['folio' => $target->folio_number, 'source' => __('pms.credit.sources.'.$after['source']),
+                'limit' => number_format($after['limit'], 2, ',', '.'), 'balance' => number_format($after['balance'], 2, ',', '.'), 'over' => number_format($after['over'], 2, ',', '.')])]);
+        }
 
-        return back()->with('status', __('pms.billing.transferred', ['n' => $window]));
+        return $back;
     }
 
     public function checkOut(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
