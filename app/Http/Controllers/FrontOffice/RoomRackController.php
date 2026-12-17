@@ -90,6 +90,7 @@ class RoomRackController extends Controller
 
         return view('front-office.room-rack', [
             'rooms' => $rooms, 'bars' => $bars, 'days' => $days, 'start' => $start, 'span' => $span, 'businessDate' => $bd,
+            'connections' => \App\Domain\Inventory\Support\RoomConnections::map($property->id, $rooms->pluck('id')),   // B6
             'typeId' => $typeId, 'floorId' => $floorId, 'grouped' => $grouped,
             'manualCodes' => DB::table('pms_transaction_codes')->where('property_id', $property->id)->whereNotIn('type', ['payment', 'deposit'])->where('is_active', true)
                 ->where('manual_post_allowed', true)->where('disabled_in_billing', false)->whereNull('deleted_at')->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']),

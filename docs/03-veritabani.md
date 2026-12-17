@@ -244,6 +244,7 @@ pms_room_feature_room: room_id FK, room_feature_id FK      PK(room_id, room_feat
 ### pms_room_connections — Bağlantılı odalar (QloApps)
 ```
 id, room_id FK, connected_room_id FK, created_at          UQ(room_id, connected_room_id)  — iki yönlü kaydedilir
+                                                          — B6: Ayarlar → Odalar oda kartında tanımlanır (RoomConnections)
 ```
 
 ### pms_room_outages — Arızalı / kullanım dışı odalar

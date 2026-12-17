@@ -230,6 +230,11 @@ arızalı (OOO) ve hizmet dışı (OOS) dönemler gri; dönem başından önce b
 (VC, VD, OC, OD). Altta her gün dolu oda / doluluk yüzdesi ve odası atanmamış rezervasyon sayısı. 7 / 14 / 30 gün, `Alt+←` / `Alt+→`
 önceki/sonraki dönem, iş gününe dön, oda tipi ve kat süzgeci. Çubuğa tıklama rezervasyon kartını açar. (Sürükle-bırakla oda değiştirme sonra.)
 
+**Bağlantılı odalar (B6, Suite8 Connecting Rooms):** Ayarlar → Odalar → oda kartında "Bağlantılı odalar" (oda numaraları virgülle; iki yönlü
+kaydedilir, kendisi ve bilinmeyen numara reddedilir, değişiklik denetim kaydına yazılır). Oda listesinde "Bağlantılı" sütunu, oda planında oda
+satırında `⇄1105`, rezervasyon kartında oda seçiminde `⇄` ve odanın altında bağlantılı odalar ile konaklama tarihlerindeki rezervasyonlar
+(misafir, tarih, karta bağlantı; yoksa "boş").
+
 ### Gece Kapanışı — Night Audit (yapıldı)
 
 Çeşitli → Gece Kapanışı. Kapanış öncesi kontrol listesi: çıkışı yapılmamış misafirler ve açık kasa vardiyaları **engeller**, gelmeyen

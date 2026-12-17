@@ -723,6 +723,12 @@ Müller, Anna
         'hint' => 'An inactive room is not sold and not counted in availability. A room with history (reservations, postings, out of order) cannot be deleted — make it inactive. The room type cannot be changed and the room cannot be made inactive while reservations are assigned to it.',
         'has_reservations' => 'Reservations are assigned to this room (:list); move them first.', 'in_use' => 'Room :room has history and cannot be deleted; make it inactive.',
         'deleted' => 'Room :room deleted.', 'confirm_delete' => 'Delete room :room?',
+        'connected' => 'Connected rooms',   // B6
+        'connected_short' => 'Connected',   // B6
+        'connected_hint' => 'Rooms with a connecting door (Suite8 Connecting Rooms): room numbers separated by commas. Saved both ways (1104 ↔ 1105); shown on the room rack (⇄) and on the reservation card.',   // B6
+        'connected_unknown' => 'Unknown room number(s): :rooms',   // B6
+        'connected_self' => 'A room cannot be connected to itself.',   // B6
+        'connected_free' => 'free',   // B6
     ],
 
     'loginscreen' => [

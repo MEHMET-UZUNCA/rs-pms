@@ -723,6 +723,12 @@ Kaya, Ayşe
         'hint' => 'Pasif oda satılmaz, müsaitlikte sayılmaz. Geçmişi olan oda (rezervasyon, folyo kaydı, arıza) silinmez — pasif yapın. Odaya atanmış rezervasyon varken oda tipi değiştirilemez ve oda pasif yapılamaz.',
         'has_reservations' => 'Bu odaya atanmış rezervasyonlar var (:list); önce taşıyın.', 'in_use' => ':room odasının geçmişi var, silinemez; pasif yapın.',
         'deleted' => ':room odası silindi.', 'confirm_delete' => ':room odası silinsin mi?',
+        'connected' => 'Bağlantılı odalar',   // B6
+        'connected_short' => 'Bağlantılı',   // B6
+        'connected_hint' => 'Ara kapıyla birbirine açılan odalar (Suite8 Connecting Rooms): oda numaraları virgülle. İki yönlü kaydedilir (1104 ↔ 1105); oda planında (⇄) ve rezervasyon kartında görünür.',   // B6
+        'connected_unknown' => 'Bilinmeyen oda numarası: :rooms',   // B6
+        'connected_self' => 'Oda kendisine bağlanamaz.',   // B6
+        'connected_free' => 'boş',   // B6
     ],
 
     'loginscreen' => [
