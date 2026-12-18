@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük p: kat tableti ekranında kullanıcı menüsü:** HKA / HKT'nin açılış ekranı `/housekeeping/mobile` başlığında kullanıcı menüsü (☰):
+  dil (TR / EN), Masaüstü görünümü (kat hizmetleri masaüstü ekranı, `housekeeping.view`; önce yalnız rezervasyon yetkisiyle görünüyordu),
+  Şifre değiştir, Çıkış. Etiket "Tam ekran" → "Masaüstü görünümü". Test: HousekeepingScreenTest. docs/25. (M.U)
 - **SORU-34, Varsayılan (Suite8): kat hizmetleri kullanıcıları HK raporlarını görür:** HKT (kat amiri tablet) ve HKA (oda görevlisi)
   rollerine `reports.housekeeping` verildi (HKS'de vardı); rapor ekranında yalnız Odalar / Kat Hizmetleri grubu (boş odalar, oda durumu,
   OOO / OOS, uyuşmazlıklar). Geliş / ayrılış (ön büro grubu) ve finans raporları kapalı; yetkisi olmayan raporun adresi artık 403.

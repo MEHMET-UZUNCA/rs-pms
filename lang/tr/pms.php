@@ -857,8 +857,8 @@ Kaya, Ayşe
         'progress' => ':total odadan :done işaretlendi', 'empty' => 'Bu akşam turndown isteyen oda yok.',
         'not_on_list' => 'Bu rezervasyon bu akşamın turndown listesinde değil.',
     ],
-    'hkm' => [
-        'logout' => 'Çıkış', 'request_badge' => ':count istek', 'request_done' => 'Tamamlandı', 'title' => 'Kat hizmetleri', 'desktop' => 'Tam ekran', 'all_floors' => 'Bütün katlar', 'rooms' => ':count oda', 'pax' => 'kişi',
+    'hkm' => ['menu' => 'Menü', 
+        'logout' => 'Çıkış', 'request_badge' => ':count istek', 'request_done' => 'Tamamlandı', 'title' => 'Kat hizmetleri', 'desktop' => 'Masaüstü görünümü', 'all_floors' => 'Bütün katlar', 'rooms' => ':count oda', 'pax' => 'kişi',
         'due_out' => 'Çıkacak', 'arrival' => 'Gelecek', 'report' => 'Arıza bildir (teknik servise)', 'report_hint' => 'Ör. klima damlatıyor, banyo lambası yanmıyor',
         'send' => 'Gönder', 'empty' => 'Bu listede oda yok.',
         'tabs' => ['requests' => 'İstekler', 'dirty' => 'Kirli', 'dep' => 'Çıkacak', 'arr' => 'Gelecek', 'ins' => 'Kontrollü', 'all' => 'Hepsi'],

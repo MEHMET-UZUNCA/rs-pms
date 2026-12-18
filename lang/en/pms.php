@@ -857,8 +857,8 @@ Müller, Anna
         'progress' => ':done of :total marked', 'empty' => 'No room wants turndown tonight.',
         'not_on_list' => 'This reservation is not on tonight\'s turndown list.',
     ],
-    'hkm' => [
-        'logout' => 'Log out', 'request_badge' => ':count request', 'request_done' => 'Done', 'title' => 'Housekeeping', 'desktop' => 'Full screen', 'all_floors' => 'All floors', 'rooms' => ':count rooms', 'pax' => 'pax',
+    'hkm' => ['menu' => 'Menu', 
+        'logout' => 'Log out', 'request_badge' => ':count request', 'request_done' => 'Done', 'title' => 'Housekeeping', 'desktop' => 'Desktop view', 'all_floors' => 'All floors', 'rooms' => ':count rooms', 'pax' => 'pax',
         'due_out' => 'Due out', 'arrival' => 'Arrival', 'report' => 'Report a problem (to Technical)', 'report_hint' => 'e.g. Air conditioning drips, bathroom lamp broken',
         'send' => 'Send', 'empty' => 'No rooms in this list.',
         'tabs' => ['requests' => 'Requests', 'dirty' => 'Dirty', 'dep' => 'Due out', 'arr' => 'Arrivals', 'ins' => 'Inspected', 'all' => 'All'],

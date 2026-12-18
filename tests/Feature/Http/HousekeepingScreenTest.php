@@ -120,7 +120,14 @@ class HousekeepingScreenTest extends DomainTestCase
 
         $this->actingAs($attendant)->get('/')->assertRedirect(route('housekeeping.mobile'));
         $page = $this->actingAs($attendant)->get('/housekeeping/mobile?f=all')->assertOk();
-        $page->assertSee('data-room-cards', false)->assertSee(route('logout'), false)->assertDontSee(__('pms.hkm.desktop'));
+        $page->assertSee('data-room-cards', false)->assertSee(route('logout'), false);
+        // Düşük p: kullanıcı menüsü — dil, masaüstü görünümü, şifre değiştir, çıkış; hepsi açılır
+        $page->assertSee('data-hkm-user-menu', false)->assertSee(__('pms.hkm.desktop'))->assertSee(route('password.edit'), false)
+            ->assertSee(route('locale', 'tr'), false)->assertSee(route('locale', 'en'), false)->assertSee(route('housekeeping.index'), false);
+        $this->actingAs($attendant)->get('/housekeeping')->assertOk();
+        $this->actingAs($attendant)->get(route('password.edit'))->assertOk();
+        $this->actingAs($attendant)->from('/housekeeping/mobile')->post(route('locale', 'tr'))->assertRedirect('/housekeeping/mobile');
+        $this->actingAs($attendant)->get('/housekeeping/mobile')->assertSee('Masaüstü görünümü');
         $page->assertSee('data-mobile-room="1102"', false);   // "Hepsi": dolu ve temiz oda da listede
         $this->actingAs($attendant)->get('/reservations')->assertForbidden();
 
