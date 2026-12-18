@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (d) — SORU-26: aynı dövizle ödeme önce kendi talebine (Geliştirici 1):** TRY ve EUR talebi olan rezervasyonda (1764) EUR
+  ödeme son tarihi önce gelen TRY talebine çevrilip EUR talebi açık kalıyordu. Dağıtım iki geçişli: önce her talep kendi dövizindeki
+  ödemeyle, sonra eksik kalan artan başka döviz depozitosuyla (docs/22). (M.U)
 - **Düşük (c) — cari ekstre yaşlandırması kapanışla tutar (Geliştirici 1):** ekstredeki yaşlandırma özeti eşlenmemiş tahsilatı
   göstermiyor ve iş gününe göre hesaplanıyordu. Artık dönem sonuna göre, eşlenmemiş tahsilat ayrı kova ve toplam satırıyla; toplam
   kapanış bakiyesine eşit (basılan ve e-postayla giden ekstre) (docs/17). (M.U)

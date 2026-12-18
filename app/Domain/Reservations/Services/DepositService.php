@@ -96,10 +96,10 @@ class DepositService
         $closed = in_array($reservation->status, self::CLOSED, true);
         $rows = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->whereIn('status', ['pending', 'paid'])
             ->orderBy('due_date')->orderBy('id')->get();
+        $rows = $rows->reject(fn ($row) => $row->status === 'paid' && ! $row->paid_posting_id)->values();   // elle ödendi
+        // 1. geçiş: her istek önce kendi dövizindeki ödemeyle (SORU-26 / 1764: TRY ve EUR istekte EUR ödeme önce EUR isteğine)
+        $applied = [];
         foreach ($rows as $row) {
-            if ($row->status === 'paid' && ! $row->paid_posting_id) {
-                continue;   // elle ödendi
-            }
             $amount = round((float) $row->amount, 2);
             $apply = round(max(0.0, min($pool[$row->currency_code] ?? 0.0, $amount)), 2);
             if ($apply > 0) {
@@ -107,6 +107,12 @@ class DepositService
                 $poolBase[$row->currency_code] -= $poolBase[$row->currency_code] * $share;
             }
             $pool[$row->currency_code] = ($pool[$row->currency_code] ?? 0.0) - $apply;
+            $applied[$row->id] = $apply;
+        }
+        foreach ($rows as $row) {
+            $amount = round((float) $row->amount, 2);
+            $apply = $applied[$row->id];
+            // 2. geçiş: eksik kalan, kendi dövizindeki isteklere dağıtıldıktan sonra artan başka döviz ödemesiyle
             if ($crossCurrency && $apply < $amount - 0.004) {
                 $apply = round($apply + $this->applyOtherCurrencies($pool, $poolBase, $row->currency_code, $base, $amount - $apply, (int) $reservation->property_id), 2);
             }
