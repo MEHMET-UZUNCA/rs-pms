@@ -52,4 +52,5 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 2. ~~**Room Rack süzgeçleri.**~~ Yapıldı: HK durumu, yalnız boş odalar ve oda özelliği süzgeçleri (docs/07 Oda Planı).
 3. ~~**İstatistiğin diğer boyutları.**~~ Yapıldı: market, kaynak, fiyat kodu, uyruk, acenta, şirket; geçmiş günler `pms:statistics-backfill` (docs/03).
 4. **Kapı kilidi (key card) arayüzü (SORU-25).** Arayüz belgesinde geçiyor ama üründe yok (`pms_key_cards` tablosu boş duruyor). Suite8'deki
-   encode / duplicate / delete akışı ve PMS tarafında gerekenler koordinatöre not olarak iletildi; otelin kilit sistemi öğrenilince yapılacak.
+   encode / duplicate / delete akışı ve PMS tarafında gerekenler koordinatöre not olarak iletildi. **Kapı kilidi arayüzü şimdilik yapılmayacak
+   (otel kararı)**: canlıya bu arayüz olmadan geçilir, kartlar kilit üreticisinin kendi yazılımında basılır (docs/28 §28.4, docs/eksikler.md).

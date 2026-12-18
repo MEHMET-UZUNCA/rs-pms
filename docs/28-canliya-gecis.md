@@ -121,6 +121,7 @@ Bugün bilinen araçlar:
 | **TV — Playroom (FIAS)** | Aynı biçimde Playroom'un PMS adresi | Bir odada TV ekranında misafir adı | docs/16 |
 | **Dolu odaları yeniden gönder** | Kontrol listesinde "Arayüzler canlı" işaretlenince çıkan düğme | Santral / TV'de bütün dolu odalar açık | docs/18 §6 |
 | **Kimlik tarayıcı** | Tarayıcının kayıt klasörü değişmez; Ayarlar → Tarama klasörü açık | Bir kimlik tarayın → Eşleşmeyen taramalar ya da profil | docs/23 |
+| **Kapı kilidi** | Yok: **kapı kilidi arayüzü şimdilik yapılmayacak (otel kararı, SORU-25)**. Kartlar bugünkü gibi kilit üreticisinin kendi yazılımında basılır | — (`pms:golive-check` bu arayüzü sormaz) | docs/eksikler.md |
 
 ## 28.5 Geri dönüş planı
 

@@ -63,6 +63,21 @@ class ValidationAttributeLabelsTest extends TestCase
         $this->assertSame([], $missing, "Etiketsiz doğrulama alanı: denetleyicideki öznitelik dizisine ya da lang/*/validation.php 'attributes' içine ekleyin.");
     }
 
+    /** Düşük j: genel etiketler ekrandaki alan adları gibi büyük harfle başlar ve kısadır (açıklama cümlesi değil). */
+    public function test_shared_labels_are_short_screen_style_names(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $bad = [];
+        foreach (['tr', 'en'] as $lang) {
+            foreach ((include $root."/lang/$lang/validation.php")['attributes'] as $field => $label) {
+                if (mb_strlen($label) > 45 || mb_strtoupper(mb_substr($label, 0, 1)) !== mb_substr($label, 0, 1) || str_ends_with($label, '.')) {
+                    $bad[] = "$lang $field: $label";
+                }
+            }
+        }
+        $this->assertSame([], $bad);
+    }
+
     /** @return list<list<mixed>> çağrının argümanları (ilk düzey virgüllerden bölünmüş belirteçler) */
     private function arguments(array $tokens, int $open): array
     {

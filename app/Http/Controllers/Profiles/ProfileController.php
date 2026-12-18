@@ -173,6 +173,15 @@ class ProfileController extends Controller
         ], [], [
             'last_name' => __('pms.prof.last_name'), 'company_name' => __('pms.prof.company_name'), 'birth_date' => __('pms.prof.birth_date'), 'email' => __('pms.users.email'),
             'wedding_date' => __('pms.prof.wedding_date'), 'blacklist_reason' => __('pms.prof.blacklist_reason'), 'documents.*.type' => __('pms.prof.doc_type'),
+            // düşük j: iletideki alan adı formdaki etiketle aynı
+            'first_name' => __('pms.prof.first_name'), 'position' => __('pms.prof.position'), 'department' => __('pms.prof.department'),
+            'language_code' => __('pms.prof.language'), 'title' => __('pms.prof.title_field'), 'salutation' => __('pms.prof.salutation'),
+            'letter_greeting' => __('pms.prof.letter_greeting'), 'tax_office' => __('pms.prof.tax_office'), 'tax_number' => __('pms.prof.tax_number'), 'iata_code' => 'IATA',
+            'commission_pct' => __('pms.prof.commission'), 'commission_code_id' => __('pms.comm.code'), 'mobile' => __('pms.prof.mobile'), 'phone' => __('pms.prof.phone'),
+            'nationality_code' => __('pms.prof.nationality'), 'birth_place' => __('pms.prof.birth_place'), 'default_market_segment_id' => __('pms.rates.market'),
+            'default_source_code_id' => __('pms.rates.source'), 'default_rate_code_id' => __('pms.prof.default_rate'), 'vip_level_id' => __('pms.prof.vip_code'),
+            'address.line1' => __('pms.prof.address'), 'address.line2' => __('pms.prof.address').' 2', 'address.postal_code' => __('pms.prof.zip'),
+            'address.city' => __('pms.prof.city'), 'address.state' => __('pms.prof.state'), 'address.country_code' => __('pms.prof.country'),
         ]);
         foreach (['no_mailing', 'no_emailing'] as $flag) {   // store_private_data formda yok (SORU-27); sütun Fidelio aktarımı için kalır
             $data[$flag] = $request->boolean($flag);

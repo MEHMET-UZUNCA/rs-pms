@@ -49,7 +49,7 @@ class PackageController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20', Rule::unique('pms_packages', 'code')->where('property_id', $p)->ignore($id)],
             'name' => ['required', 'string', 'max:100'], 'type' => ['required', Rule::in(self::TYPES)], 'posting_rhythm' => ['required', Rule::in(self::RHYTHMS)],
-        ]);
+        ], [], ['code' => __('pms.common.code'), 'name' => __('pms.common.name'), 'type' => __('pms.catalog.type'), 'posting_rhythm' => __('pms.catalog.rhythm')]);
         $data += ['is_included_in_rate' => $request->boolean('is_included_in_rate'), 'includes_breakfast' => $request->boolean('includes_breakfast'),
             'includes_lunch' => $request->boolean('includes_lunch'), 'includes_dinner' => $request->boolean('includes_dinner'), 'updated_at' => now()];
         if ($id) {

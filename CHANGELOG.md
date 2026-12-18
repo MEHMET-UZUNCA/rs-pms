@@ -2,6 +2,17 @@
 
 ## Geliştirme
 
+- **Kapı kilidi arayüzü şimdilik yapılmayacak (otel kararı, SORU-25) (Geliştirici 1):** docs/eksikler.md (Bekliyor ve menü kapsamı,
+  Messages / Locator gibi), docs/28 §28.4 (canlıya arayüzsüz geçilir; kartlar kilit üreticisinin kendi yazılımında basılır) ve docs/25
+  güncellendi. `pms:golive-check` bu arayüzü sormaz; GoLiveCheckTest bunu da denetler.
+- **Düşük (j): doğrulama iletilerinde alan adı ekrandaki gibi (Geliştirici 1):** (1) Genel etiketler (lang/{tr,en}/validation.php
+  'attributes', 361 alan) ekrandaki alan adından alındı (yazım ve büyük harf; örn. Nationality, Phone, E-mail, Statement e-mail, Pieces);
+  ekranda adı olmayanlar elle yazıldı. Cari hesap, profil, departman kodu, paket ve bagaj formlarında denetleyici formun dil anahtarlarını
+  verir (Payment days, Contracted Curr., Statistic Type, Posting…). (2) Yıldızlı alan adıyla: "The Room field must be an integer."
+  (3) Gece kapanışı ayarlarında iletide kısa ad (pms.global.short: "Stuck after (minutes)", "Health due hour", "Interface signal"; tr
+  karşılıkları). (4) `date_format` iletisinde biçim okunur: "SS:DD (örn. 07:30)" / "HH:MM (e.g. 07:30)"; Y-m-d ve Y-m de
+  (validation.date_formats, AppServiceProvider). (5) İngilizce yazım birliği: E-mail, Last name / First name, Start sell / End sell.
+  Testler: ValidationWordingTest (yeni), ValidationAttributeLabelsTest (genel etiket büyük harfle başlar, kısa), AccompanyingGuestTest.
 - **Düşük (h): doğrulama iletilerinde etiketsiz alan adı kalmadı (Geliştirici 1):** Uyandırma formu boş gönderilince "date zorunlu"
   çıkıyordu; denetleyiciye "Tarih" etiketi eklendi. Tarama: denetleyicilerde etiketi verilmemiş 354 doğrulanan alan (ör. note, code,
   currency_code, room_type_id, rooms.*) lang/tr ve lang/en validation.php 'attributes' içine Türkçe / İngilizce etiketle eklendi
