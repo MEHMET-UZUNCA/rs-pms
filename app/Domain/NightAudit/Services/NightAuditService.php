@@ -316,8 +316,16 @@ class NightAuditService
         // no-show'ları için çağrılır: yarıda kalıp yeniden çalışan adımda önce çevrilenler de kapsanır; NoShowPenalty çift ceza yazmaz.
         $penalties = 0;
         $penaltyTotal = 0.0;
+        $notGuaranteed = 0;
         if (GlobalSettings::value($property->id, 'billing', 'night_audit_no_show_penalty')) {
             $noShows = Reservation::query()->where('property_id', $property->id)->where('status', 'no_show')->where('arrival_date', $bd)->get();
+            // SORU-22: ceza yalnız garantili rezervasyon tipine (Suite8 guaranteed); garantisizlere Billing → "garantisiz no-show'a da ceza" ile
+            if (! GlobalSettings::value($property->id, 'billing', 'no_show_penalty_non_guaranteed')) {
+                $guaranteed = DB::table('pms_reservation_types')->whereIn('id', $noShows->pluck('reservation_type_id')->unique())->where('is_guaranteed', true)->pluck('id')->all();
+                $notGuaranteed = $noShows->count();
+                $noShows = $noShows->filter(fn ($r) => in_array($r->reservation_type_id, $guaranteed));
+                $notGuaranteed -= $noShows->count();
+            }
             foreach ($noShows as $reservation) {
                 if ($posting = $this->noShowPenalty->apply($reservation, $userId)) {
                     $penalties++;
@@ -326,7 +334,7 @@ class NightAuditService
             }
         }
 
-        return ['no_shows' => $reservations->count(), 'penalties' => $penalties, 'penalty_total' => round($penaltyTotal, 2)];
+        return ['no_shows' => $reservations->count(), 'penalties' => $penalties, 'penalty_total' => round($penaltyTotal, 2), 'penalty_not_guaranteed' => $notGuaranteed];
     }
 
     /** Rezervasyonsuz hesaplar (FA): "continue" cevabında süresi dolan uzatılır, açılması beklenen açılır. */

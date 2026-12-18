@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **SORU-22 — no-show cezası yalnız garantiliye:** gece kapanışı politika cezasını yalnız garantili rezervasyon tipine yazar
+  (Varsayılan (Suite8)); `billing.no_show_penalty_non_guaranteed` açılırsa garantisizlere de. Adım sonucunda `penalty_not_guaranteed`. docs/22. (M.U)
 - **SORU-23 — gece kapanışında MUR / DND:** Genel Ayarlar'a Kat Hizmetleri sekmesi; "Gece kapanışı MUR / DND işaretlerini kaldırır"
   (`housekeeping.night_audit_reset_dnd_mur`). Varsayılan (Suite8): kapalı, işaretler kalır; açıkken iş günü ilerlerken kalkar (neden
   `night_audit`, adım sonucunda `service_flags_reset`). docs/07. (M.U)

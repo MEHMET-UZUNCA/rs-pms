@@ -903,6 +903,7 @@ Kaya, Ayşe
             'blind_cashier_closing' => 'Kör kasa kapanışı (sistem tutarları gösterilmez)',
             'night_audit_no_show_penalty' => 'Gece kapanışı iptal politikasının no-show cezasını yazar',
             'night_audit_reset_dnd_mur' => 'Gece kapanışı MUR / DND işaretlerini kaldırır',
+            'no_show_penalty_non_guaranteed' => 'No-show cezası garantisiz rezervasyon tiplerine de yazılır',
             'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
         ],
     ],

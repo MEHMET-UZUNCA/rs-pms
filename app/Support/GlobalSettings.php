@@ -40,6 +40,7 @@ class GlobalSettings
             'pos_reject_over_limit' => ['bool', true],   // SORU-20 / HATA-90: Simphony oda hesabı kredi limitini aşarsa çek reddedilir (MessageHandler)
             'blind_cashier_closing' => ['bool', false],   // Geliştirici 1: kör sayım — kapanışta sistem tutarı gösterilmez (CashierController), Varsayılan (Suite8): kapalı
             'night_audit_no_show_penalty' => ['bool', true],   // gece kapanışı no-show adımında politika cezası (NoShowPenalty); Varsayılan (Suite8): açık
+            'no_show_penalty_non_guaranteed' => ['bool', false],   // SORU-22: Varsayılan (Suite8): yalnız garantili rezervasyona no-show cezası
         ],
         'ar' => [
             'account_number_mandatory' => ['bool', false], 'account_auto_creation' => ['bool', true], 'ar_account_mandatory' => ['bool', false],

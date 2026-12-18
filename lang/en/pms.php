@@ -903,6 +903,7 @@ Müller, Anna
             'blind_cashier_closing' => 'Blind cashier closing (system amounts are not shown)',
             'night_audit_no_show_penalty' => 'Night audit posts the no-show penalty of the cancellation policy',
             'night_audit_reset_dnd_mur' => 'Night audit removes MUR / DND flags',
+            'no_show_penalty_non_guaranteed' => 'No-show penalty also for non-guaranteed reservation types',
             'stale_minutes' => 'Night audit counts as stuck after this many minutes without a signal',
         ],
     ],

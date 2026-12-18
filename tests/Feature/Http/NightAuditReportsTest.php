@@ -207,6 +207,27 @@ class NightAuditReportsTest extends DomainTestCase
         $this->assertCount(1, $this->penalties($petrov));
     }
 
+    public function test_no_show_penalty_only_for_guaranteed_types_unless_setting_on(): void
+    {
+        // SORU-22 Varsayılan (Suite8): ceza yalnız garantili rezervasyon tipine
+        $petrov = $this->noShowPolicy();
+        $type = DB::table('pms_reservation_types')->where('property_id', $this->property)->where('is_guaranteed', false)->value('id')
+            ?? DB::table('pms_reservation_types')->insertGetId(['property_id' => $this->property, 'code' => 'NG', 'name' => 'Garantisiz', 'is_guaranteed' => false]);
+        DB::table('pms_reservations')->where('id', $petrov)->update(['reservation_type_id' => $type]);
+        $this->assertFalse((bool) \App\Support\GlobalSettings::value($this->property, 'billing', 'no_show_penalty_non_guaranteed'));
+        $service = app(NightAuditService::class);
+        $noShows = fn () => (new \ReflectionMethod($service, 'noShows'))->invoke($service, \App\Domain\Core\Models\Property::query()->find($this->property), '2026-12-01', $this->manager->id);
+
+        $step = $noShows();
+        $this->assertSame(0, $step['penalties']);
+        $this->assertGreaterThanOrEqual(1, $step['penalty_not_guaranteed']);
+        $this->assertCount(0, $this->penalties($petrov));
+
+        \App\Support\GlobalSettings::save($this->property, 'billing', ['no_show_penalty_non_guaranteed' => true], null);
+        $this->assertSame(1, $noShows()['penalties']);
+        $this->assertCount(1, $this->penalties($petrov));
+    }
+
     public function test_no_show_penalty_setting_off_and_earlier_no_show_is_covered(): void
     {
         $petrov = $this->noShowPolicy();
