@@ -132,7 +132,7 @@ class BlockScenarioTest extends DomainTestCase
         $this->pick($block, 1, 4, 1);   // yarın gelir — bugün gelen girişsiz üye kapanışta no-show olur ve odası da bırakılır
         NightAuditAnswers::save($this->property, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'continue'), null);
         $runId = app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
-        $result = json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'advance_date')->value('result'), true);
+        $result = json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'new_day')->value('result'), true);
         $this->assertGreaterThan(0, $result['rooms_released'] ?? 0);
         $row = $this->inv($block, 2);
         $this->assertSame([1, 3], [(int) $row->picked_up, (int) $row->released]);

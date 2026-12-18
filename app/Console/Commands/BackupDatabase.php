@@ -11,10 +11,13 @@ use Symfony\Component\Process\Process;
  * Veritabanı yedeği: MySQL / MariaDB'de mysqldump (--single-transaction, tutarlı ve kilitsiz), SQLite'ta dosya kopyası; gzip'lenir,
  * BACKUP_PATH'e (varsayılan storage/app/backups) yazılır, BACKUP_COPY_PATH verilmişse (ör. ağ paylaşımı / ikinci disk) oraya da kopyalanır,
  * BACKUP_KEEP_DAYS'ten eski yedekler silinir (config/backup.php; canlıda yapılandırma önbellekli olduğundan env() kullanılmaz). Parola komut satırına değil geçici seçenek dosyasına yazılır.
+ * --files: storage/app/private (ekler, kimlik taramaları, aktarım dosyaları; geçici "tmp" hariç) da aynı zaman damgasıyla
+ * rs-pms_files_{zaman}.tar.gz olarak yedeklenir (gece 04:15 yedeği; geri yükleme scripts/geri-yukle.sh, docs/15 §15.6).
  */
 class BackupDatabase extends Command
 {
-    protected $signature = 'pms:backup {--connection= : Veritabanı bağlantısı (boşsa varsayılan)} {--keep= : Kaç günlük yedek kalsın}';
+    protected $signature = 'pms:backup {--connection= : Veritabanı bağlantısı (boşsa varsayılan)} {--keep= : Kaç günlük yedek kalsın}
+        {--files : storage/app/private klasörünü de yedekle}';
 
     protected $description = 'Veritabanı yedeği al (gzip), ikinci yere kopyala, eskileri sil';
 
@@ -56,9 +59,20 @@ class BackupDatabase extends Command
         chmod($file, 0640);
         $this->info('Yedek: '.$file.' ('.number_format(filesize($file) / 1024, 0, ',', '.').' KB)');
 
+        $files = [$file];
+        if ($this->option('files')) {
+            $archive = $this->archiveFiles($dir, $stamp);
+            if ($archive === null) {
+                return self::FAILURE;
+            }
+            $files[] = $archive;
+        }
+
         if ($copy = config('backup.copy_path')) {
             File::ensureDirectoryExists($copy);
-            File::copy($file, rtrim($copy, '/').'/'.basename($file)) ? $this->info('Kopya: '.$copy) : $this->warn('Kopyalanamadı: '.$copy);
+            foreach ($files as $f) {
+                File::copy($f, rtrim($copy, '/').'/'.basename($f)) ? $this->info('Kopya: '.$copy.'/'.basename($f)) : $this->warn('Kopyalanamadı: '.$copy);
+            }
         }
 
         $keep = (int) ($this->option('keep') ?: config('backup.keep_days', 30));
@@ -71,5 +85,23 @@ class BackupDatabase extends Command
         $deleted && $this->line("{$deleted} eski yedek silindi ({$keep} günden eski).");
 
         return self::SUCCESS;
+    }
+
+    /** storage/app/private → rs-pms_files_{zaman}.tar.gz (göreli yollar "private/…"; geçici klasör hariç). */
+    private function archiveFiles(string $dir, string $stamp): ?string
+    {
+        $out = "{$dir}/rs-pms_files_{$stamp}.tar.gz";
+        $process = new Process(['tar', '-czf', $out, '--exclude=private/tmp', '-C', storage_path('app'), 'private']);
+        $process->setTimeout(3600)->run();
+        if (! $process->isSuccessful() || ! is_file($out)) {
+            @unlink($out);
+            $this->error('Dosya yedeği alınamadı: '.trim($process->getErrorOutput()));
+
+            return null;
+        }
+        chmod($out, 0640);
+        $this->info('Dosya yedeği: '.$out.' ('.number_format(filesize($out) / 1024, 0, ',', '.').' KB)');
+
+        return $out;
     }
 }

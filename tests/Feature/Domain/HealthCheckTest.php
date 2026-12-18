@@ -1,0 +1,121 @@
+<?php
+
+namespace Tests\Feature\Domain;
+
+use App\Console\Commands\HealthCheck;
+use App\Domain\Core\Services\Scan\ScanInboxSettings;
+use App\Support\Heartbeat;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+
+/** Ops: pms:health — servis sinyalleri, gece kapanışı, yedek, disk ve tarama paylaşımı; HATA varsa çıkış kodu 1. */
+class HealthCheckTest extends DomainTestCase
+{
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->dir = sys_get_temp_dir().'/rspms-health-'.uniqid();
+        mkdir("{$this->dir}/backups", 0777, true);
+        mkdir("{$this->dir}/scan", 0777, true);
+        putenv("BACKUP_PATH={$this->dir}/backups");
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('BACKUP_PATH');
+        HealthCheck::$mountsFile = '/proc/mounts';
+        exec('rm -rf '.escapeshellarg($this->dir));
+        parent::tearDown();
+    }
+
+    /** @return array{0: int, 1: array<string, array{status: string, detail: string}>} */
+    private function health(): array
+    {
+        $code = Artisan::call('pms:health', ['--json' => true, '--min-free-gb' => 0.1]);
+        $out = json_decode(Artisan::output(), true);
+
+        return [$code, collect($out['checks'])->keyBy('check')->all()];
+    }
+
+    private function healthyServicesAndBackups(): void
+    {
+        Heartbeat::beat('scheduler', 0);
+        Heartbeat::beat('queue', 0);
+        touch("{$this->dir}/backups/rs-pms_mysql_x.sql.gz");
+        touch("{$this->dir}/backups/rs-pms_files_x.tar.gz");
+    }
+
+    public function test_healthy_system_exits_zero(): void
+    {
+        $this->healthyServicesAndBackups();
+        [$code, $checks] = $this->health();
+
+        $this->assertSame(0, $code);
+        $this->assertSame('ok', $checks['Servis: scheduler']['status']);
+        $this->assertSame('ok', $checks['Servis: queue']['status']);
+        $this->assertSame('ok', $checks['Gece kapanışı (RCK)']['status']);
+        $this->assertSame('ok', $checks['Yedek: veritabanı']['status']);
+        $this->assertSame('ok', $checks['Disk: storage']['status']);
+        $this->assertArrayNotHasKey('Servis: interface-pbx', $checks);   // arayüz kapalı: denetlenmez
+        $this->assertArrayNotHasKey('Tarama klasörü (RCK)', $checks);
+    }
+
+    public function test_stopped_services_missing_backup_and_overdue_audit_fail(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 07:30:00', 'Asia/Nicosia'));
+        [$code, $checks] = $this->health();
+
+        $this->assertSame(1, $code);
+        $this->assertSame('fail', $checks['Servis: scheduler']['status']);
+        $this->assertSame('fail', $checks['Servis: queue']['status']);
+        $this->assertSame('fail', $checks['Yedek: veritabanı']['status']);
+        $this->assertSame('fail', $checks['Gece kapanışı (RCK)']['status']);
+        $this->assertStringContainsString('2026-12-01 hâlâ açık', $checks['Gece kapanışı (RCK)']['detail']);
+
+        // Varsayılan 06:00; otel 08:00 derse 07:30'da henüz gecikmiş sayılmaz
+        DB::table('pms_settings')->updateOrInsert(['property_id' => $this->property, 'key' => 'global.night_audit'],
+            ['value' => json_encode(['health_due_hour' => 8]), 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame('ok', $this->health()[1]['Gece kapanışı (RCK)']['status']);
+    }
+
+    public function test_stuck_and_interrupted_night_audit_fail(): void
+    {
+        $this->healthyServicesAndBackups();
+        $run = DB::table('pms_night_audit_runs')->insertGetId(['property_id' => $this->property, 'business_date' => '2026-12-01', 'status' => 'running',
+            'current_step' => 'room_charges', 'started_at' => now()->subHour(), 'created_at' => now()->subHour(), 'updated_at' => now()->subHour()]);
+        [$code, $checks] = $this->health();
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('takılı', $checks['Gece kapanışı (RCK)']['detail']);
+
+        // iş günü ilerledi, new_day yarıda kaldı (HATA-128)
+        DB::table('pms_night_audit_steps')->insert(['run_id' => $run, 'code' => 'advance_date', 'sequence' => 6, 'status' => 'done', 'started_at' => now(), 'finished_at' => now()]);
+        DB::table('pms_night_audit_runs')->where('id', $run)->update(['status' => 'failed', 'current_step' => 'new_day']);
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-02']);
+        [$code, $checks] = $this->health();
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('yarıda kaldı', $checks['Gece kapanışı (RCK)']['detail']);
+    }
+
+    public function test_scan_share_must_be_a_mounted_network_share(): void
+    {
+        $this->healthyServicesAndBackups();
+        ScanInboxSettings::save($this->property, ['inbox_path' => "{$this->dir}/scan", 'enabled' => true], null);
+        file_put_contents("{$this->dir}/mounts", "/dev/sda1 / ext4 rw 0 0\n");
+        HealthCheck::$mountsFile = "{$this->dir}/mounts";
+
+        [$code, $checks] = $this->health();
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('bağlı değil', $checks['Tarama klasörü (RCK)']['detail']);
+
+        file_put_contents("{$this->dir}/mounts", "/dev/sda1 / ext4 rw 0 0\n//tarayici-pc/scan ".realpath("{$this->dir}/scan")." cifs rw 0 0\n");
+        [$code, $checks] = $this->health();
+        $this->assertSame(0, $code, json_encode($checks, JSON_UNESCAPED_UNICODE));
+        $this->assertSame('ok', $checks['Tarama klasörü (RCK)']['status']);
+
+        exec('rm -rf '.escapeshellarg("{$this->dir}/scan"));
+        $this->assertStringContainsString('okunamıyor', $this->health()[1]['Tarama klasörü (RCK)']['detail']);
+    }
+}

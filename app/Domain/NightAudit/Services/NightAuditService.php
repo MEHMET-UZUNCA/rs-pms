@@ -8,6 +8,8 @@ use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
+use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Housekeeping\Services\RoomServiceFlagService;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Exceptions\NightAuditStaleException;
@@ -17,6 +19,7 @@ use App\Domain\Pbx\PbxService;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reports\ReportBuilder;
@@ -27,6 +30,7 @@ use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\NoShowPenalty;
+use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
@@ -58,7 +62,11 @@ class NightAuditService
     /** HATA-123: gelişi geçen bekleme listesi rezervasyonunun iptal sebebi kodu. */
     public const WAITLIST_REASON = 'WLX';
 
-    public const STEPS = ['checks', 'no_shows', 'accounts', 'room_charges', 'statistics', 'advance_date'];
+    /**
+     * HATA-128: advance_date iş gününü tek işlemde ilerletir (kapanan gün "closed", yeni gün "open", otelin tarihi); ilerledikten sonraki işler
+     * (biten OOO / OOS, hizmet durumu, MUR / DND, müsaitlik penceresi, blok bırakma) ayrı ve tekrar çalıştırılabilir "new_day" adımıdır.
+     */
+    public const STEPS = ['checks', 'no_shows', 'accounts', 'room_charges', 'statistics', 'advance_date', 'new_day'];
 
     /** Bu çalıştırmada arayüzlere NS (gece kapanışı başladı) gönderildi mi: çıkışta NE gönderilir. */
     private bool $interfacesSignalled = false;
@@ -126,7 +134,7 @@ class NightAuditService
 
     /**
      * @param  string|null  $expectedDate  kapatılmak istenen iş günü (Y-m-d): ekranın gösterdiği / zamanlanmış görevin okuduğu tarih. Verilirse
-     *                                      kilit altında otelin iş günüyle karşılaştırılır; farklıysa (o gün az önce kapandı) çalışmaz (HATA-67).
+     *                                     kilit altında otelin iş günüyle karşılaştırılır; farklıysa (o gün az önce kapandı) çalışmaz (HATA-67).
      */
     public function run(int $propertyId, ?int $userId = null, array $acknowledged = [], ?string $expectedDate = null, ?string $takeoverReason = null): int
     {
@@ -149,7 +157,8 @@ class NightAuditService
             }
         }
         try {
-            return NightAuditGate::during($propertyId, fn () => $this->runLocked($propertyId, $userId, $acknowledged, $expectedDate));
+            // performans: kapanış süresince Genel Ayarlar grupları bir kez okunur (oda / kayıt başına sorgu yok)
+            return NightAuditGate::during($propertyId, fn () => GlobalSettings::remember(fn () => $this->runLocked($propertyId, $userId, $acknowledged, $expectedDate)));
         } catch (UniqueConstraintViolationException) {
             throw new NightAuditException(__('pms.err.audit_running'));   // kilit paylaşılmayan önbellekte (ayrı sunucu) yine de ikinci kayıt
         } catch (\Throwable $e) {
@@ -207,9 +216,20 @@ class NightAuditService
     {
         $property = Property::query()->findOrFail($propertyId);   // kilit alındıktan sonra okunur: önceki kapanışın ilerlettiği tarih görünür
         $bd = $property->current_business_date->toDateString();
+        // HATA-128: iş günü ilerledikten sonra yarıda kalan kapanış (Suite8): yeni günü kapatmaz, kesilen günün kalan adımlarını sürdürür.
+        // Ekran kesilen günü gönderir; eski sekmeden gelen yeni gün tarihi de sürdürmeye yol açar (yeni gün kapanmaz).
+        if ($interrupted = self::interrupted($propertyId)) {
+            $resumeDate = CarbonImmutable::parse($interrupted->business_date)->toDateString();
+            if ($expectedDate !== null && ! in_array($expectedDate, [$resumeDate, $bd], true)) {
+                throw new NightAuditException(__('pms.err.audit_date_changed', ['date' => CarbonImmutable::parse($expectedDate)->format('d.m.Y'),
+                    'current' => CarbonImmutable::parse($resumeDate)->format('d.m.Y')]));
+            }
+
+            return $this->steps($property, $resumeDate, $interrupted, $userId, $acknowledged);
+        }
         if ($expectedDate !== null && $expectedDate !== $bd) {
             // HATA-67: ikinci istek ilki bittikten hemen sonra gelirse iş günü iki kez ilerlemez (Suite8: ekrandaki tarih gönderilir)
-            throw new NightAuditException(__('pms.err.audit_date_changed', ['date' => \Carbon\CarbonImmutable::parse($expectedDate)->format('d.m.Y'),
+            throw new NightAuditException(__('pms.err.audit_date_changed', ['date' => CarbonImmutable::parse($expectedDate)->format('d.m.Y'),
                 'current' => $property->current_business_date->format('d.m.Y')]));
         }
         if (! MigrationSettings::for($propertyId)->nightAuditAllowed()) {
@@ -224,6 +244,31 @@ class NightAuditService
         if ($run && $run->status === 'completed') {
             throw new NightAuditException(__('pms.err.audit_closed', ['date' => $bd]));
         }
+
+        return $this->steps($property, $bd, $run, $userId, $acknowledged);
+    }
+
+    /**
+     * HATA-128: iş günü ilerlemiş ama adımları bitmemiş kapanış (çalışıyor / hata / devralındı): advance_date adımına girmiş, günü otelin
+     * şimdiki iş gününden önce. Varsa gece kapanışı yeni günü değil bu çalışmayı sürdürür; ekran bunu gösterir.
+     */
+    public static function interrupted(int $propertyId): ?object
+    {
+        $current = Property::query()->whereKey($propertyId)->value('current_business_date');
+        if (! $current) {
+            return null;
+        }
+
+        return DB::table('pms_night_audit_runs as r')->where('r.property_id', $propertyId)->whereIn('r.status', ['running', 'failed'])
+            ->where('r.business_date', '<', CarbonImmutable::parse($current)->toDateString())
+            ->whereExists(fn ($q) => $q->from('pms_night_audit_steps as s')->whereColumn('s.run_id', 'r.id')->where('s.code', 'advance_date'))
+            ->orderByDesc('r.business_date')->first(['r.*']);
+    }
+
+    /** Kapanışın adımları ($run: sürdürülen çalışma; yoksa yeni). */
+    private function steps(Property $property, string $bd, ?object $run, ?int $userId, array $acknowledged): int
+    {
+        $propertyId = (int) $property->id;
         // HATA-106: otel satırı yazma kilidiyle "running" yapılır; o an yazılmakta olan folyo kayıtları (paylaşımlı kilit) önce biter,
         // sonrakiler NightAuditGate'te reddedilir — gelir hesaplandıktan sonra kapanan güne kayıt düşmez
         $signalled = 0;
@@ -258,6 +303,7 @@ class NightAuditService
                 'room_charges' => $this->roomCharges($property, $bd, $userId),
                 'statistics' => $this->statistics($property, $bd),
                 'advance_date' => $this->advance($property, $bd, $runId, $userId),
+                'new_day' => $this->newDay($property, $bd, $userId),
             };
 
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)
@@ -431,7 +477,7 @@ class NightAuditService
         }
 
         // Paket harcama hakkı: önceki gecelerin kullanılmayan hakkı kapatılır (forfeit / credit) — AllowanceService
-        app(\App\Domain\Rates\Services\AllowanceService::class)->settle($bd, null, $property->id, $userId);
+        app(AllowanceService::class)->settle($bd, null, $property->id, $userId);
 
         foreach ($nights as $night) {
             if ($night->is_complimentary || $night->is_house_use) {
@@ -449,7 +495,7 @@ class NightAuditService
         // Fixed Charges: o geceye düşen sabit ücretler (otopark, ek yatak …)
         return ['room_charges_posted' => $count, 'amount_posted' => round($total, 2)] + app(FixedChargeService::class)->postForDate($property->id, $bd, $userId)
             // SORU-11b: ücretli ikram ve transferler (hizmet günü gelmiş, yazılmamış)
-            + app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->postServicesForDate($property->id, $bd, $userId);
+            + app(ReservationOptionsService::class)->postServicesForDate($property->id, $bd, $userId);
     }
 
     /**
@@ -503,7 +549,7 @@ class NightAuditService
             [$baseAmount, $fxAttributes] = $convert($amount);
             $line = $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $baseAmount, 1, null,
                 array_merge($common, $fxAttributes, ['package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
-            app(\App\Domain\Rates\Services\AllowanceService::class)->grant($line, $element, $packageId);   // harcama hakkı elemanı
+            app(AllowanceService::class)->grant($line, $element, $packageId);   // harcama hakkı elemanı
         }
         [$baseAmount, $fxAttributes] = $convert($roomAmount);
         // Düşük 2: tutarı 0 olan oda satırı (0 fiyat, ya da gece fiyatının tamamı pansiyon payı) yazılmaz — Varsayılan (Suite8);
@@ -627,28 +673,55 @@ class NightAuditService
             $insert('room_type', $row->code, collect([$row]), (int) $row->room_type_id);
         }
 
+        // Suite8 Statistics by Market / Source / Rate Code / Nationality / Agent / Company (docs/03)
+        $dimensions = app(DimensionStatistics::class)->write((int) $property->id, $bd);
+
         // Defter bakiyeleri (Suite8 Trial Balance): misafir, depozito ve cari (A/R) — Geliştirici 1
         app(LedgerBalanceService::class)->record((int) $property->id, $bd);
 
-        return ['room_types' => $rows->count()];
+        return ['room_types' => $rows->count(), 'dimensions' => $dimensions];
     }
 
+    /**
+     * HATA-128: iş gününü ilerletme tek işlemdedir (dolu odaların kat durumu, kapanan gün "closed", yeni gün "open", otelin tarihi): yarıda
+     * kesilirse ya hiçbiri ya hepsi olur. Tekrar çalışırsa (tarih zaten ilerlemişse) ikinci kez ilerletmez.
+     */
     private function advance(Property $property, string $bd, int $runId, ?int $userId): array
     {
         $next = CarbonImmutable::parse($bd)->addDay()->toDateString();
-        // Fidelio "Room Status after N/A if occupied": dolu odalar (Rocks: Dirty)
-        $occupied = 0;
-        if ($status = ReservationOptions::roomStatus($property->id, 'status_after_audit_occupied')) {
-            $occupied = DB::table('pms_rooms')->where('property_id', $property->id)->where('fo_status', 'occupied')
-                ->update(['hk_status' => $status, 'hk_status_changed_at' => now()]);
-        }
-        DB::table('pms_business_dates')->updateOrInsert(['property_id' => $property->id, 'business_date' => $bd],
-            ['status' => 'closed', 'closed_at' => now(), 'closed_by' => $userId, 'night_audit_run_id' => $runId, 'updated_at' => now()]);
-        DB::table('pms_business_dates')->updateOrInsert(['property_id' => $property->id, 'business_date' => $next],
-            ['status' => 'open', 'opened_at' => now(), 'updated_at' => now()]);
-        $property->update(['current_business_date' => $next]);
+
+        return DB::transaction(function () use ($property, $bd, $next, $runId, $userId) {
+            $current = Property::query()->whereKey($property->id)->lockForUpdate()->value('current_business_date');
+            if (CarbonImmutable::parse($current)->toDateString() !== $bd) {
+                $property->current_business_date = CarbonImmutable::parse($current);
+
+                return ['new_business_date' => $next, 'already_advanced' => true];
+            }
+            // Fidelio "Room Status after N/A if occupied": dolu odalar (Rocks: Dirty)
+            $occupied = 0;
+            if ($status = ReservationOptions::roomStatus($property->id, 'status_after_audit_occupied')) {
+                $occupied = DB::table('pms_rooms')->where('property_id', $property->id)->where('fo_status', 'occupied')
+                    ->update(['hk_status' => $status, 'hk_status_changed_at' => now()]);
+            }
+            DB::table('pms_business_dates')->updateOrInsert(['property_id' => $property->id, 'business_date' => $bd],
+                ['status' => 'closed', 'closed_at' => now(), 'closed_by' => $userId, 'night_audit_run_id' => $runId, 'updated_at' => now()]);
+            DB::table('pms_business_dates')->updateOrInsert(['property_id' => $property->id, 'business_date' => $next],
+                ['status' => 'open', 'opened_at' => now(), 'updated_at' => now()]);
+            $property->update(['current_business_date' => $next]);
+
+            return ['new_business_date' => $next, 'occupied_rooms_status' => $occupied];
+        });
+    }
+
+    /**
+     * HATA-128: iş günü ilerledikten sonraki işler; yarıda kesilirse devralma / yeniden çalıştırma yalnız bu adımı sürdürür (hepsi tekrar
+     * çalıştırılabilir: biten arıza bir kez uygulanır, hizmet durumu ve müsaitlik yeniden hesaplanır).
+     */
+    private function newDay(Property $property, string $bd, ?int $userId): array
+    {
+        $next = CarbonImmutable::parse($bd)->addDay()->toDateString();
         // Yeni günde başlayan / biten OOO-OOS: odanın hizmet durumu güncellenir (Room Rack, kat hizmetleri — HATA-15)
-        $hk = app(\App\Domain\Housekeeping\Services\HousekeepingService::class);
+        $hk = app(HousekeepingService::class);
         $expired = $hk->expireOutages($property->id, $next, $userId, 'night_audit');   // HATA-104: biten OOO / OOS dönüş durumunu uygular
         foreach (DB::table('pms_rooms')->where('property_id', $property->id)->where('is_pseudo', false)->whereNull('deleted_at')->pluck('id') as $roomId) {
             $hk->syncServiceStatus($property->id, (int) $roomId, $userId, 'night_audit');
@@ -656,7 +729,7 @@ class NightAuditService
         // SORU-23: Genel Ayarlar → Housekeeping → "gece kapanışı MUR / DND işaretlerini kaldırır" (varsayılan kapalı, Suite8: işaretler kalır)
         $flagsReset = 0;
         if (GlobalSettings::value($property->id, 'housekeeping', 'night_audit_reset_dnd_mur')) {
-            $flags = app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class);
+            $flags = app(RoomServiceFlagService::class);
             foreach (DB::table('pms_rooms')->where('property_id', $property->id)->whereNotNull('service_flag')->pluck('id') as $roomId) {
                 $flagsReset += $flags->clear($property->id, (int) $roomId, 'night_audit', $userId);
             }
@@ -667,7 +740,7 @@ class NightAuditService
         $this->availability->rebuild($property->id, CarbonImmutable::parse($next), $horizon);
 
         // Opsiyon tarihi geçen / bırakma gününe gelen blok odaları genel müsaitliğe döner
-        return ['new_business_date' => $next, 'occupied_rooms_status' => $occupied, 'outages_expired' => $expired, 'service_flags_reset' => $flagsReset] + app(BlockService::class)->releaseDue($property->id, $next);
+        return ['outages_expired' => $expired, 'service_flags_reset' => $flagsReset] + app(BlockService::class)->releaseDue($property->id, $next);
     }
 
     /** @param  array<string, array<string, mixed>>  $snapshots  kapanış sırasında önceden alınmış raporlar (A2) */

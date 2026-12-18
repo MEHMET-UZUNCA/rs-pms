@@ -239,6 +239,7 @@ return [
     ],
 
     'rack' => [
+        'hk_filter' => 'Kat hizmeti durumu', 'all_hk' => 'Tüm temizlik durumları', 'feature_filter' => 'Oda özelliği', 'all_features' => 'Tüm özellikler', 'vacant_only' => 'Yalnız boş', 'vacant_hint' => 'Görünen dönemde rezervasyonu ve OOO / OOS kaydı olmayan odalar',
         'group_by_type' => 'Tipe göre grupla', 'quick_post' => 'Hızlı kayıt',
         'actions' => ['post' => 'Hızlı kayıt', 'card' => 'Rezervasyon kartı', 'folio' => 'Folyo / ödeme', 'checkin' => 'Giriş yap', 'checkout' => 'Çıkış yap'],
         'moved' => ':name — :room numaralı oda, :from–:to.', 'in_house_arrival' => 'İçerideki misafirin giriş tarihi değişmez; yalnız oda ya da çıkış tarihi değişir.',
@@ -261,7 +262,7 @@ return [
         'answer_fixed' => 'Her zaman Dur', 'save_answers' => 'Cevapları kaydet',
         'severity' => ['block' => 'Engeller', 'warn' => 'Uyarı'], 'none' => 'Yok', 'override' => 'Amir onayı — gerekçe',
         'override_hint' => 'Bu kontrol engellerken devam etmek için zorunlu. Kullanıcı adınızla kaydedilir.',
-        'step' => ['checks' => 'Kontroller', 'no_shows' => 'No-show', 'accounts' => 'Hesaplar (FA)', 'room_charges' => 'Oda, paket ve sabit ücretler', 'statistics' => 'İstatistik ve gelir', 'advance_date' => 'İş gününü ilerlet'],
+        'step' => ['checks' => 'Kontroller', 'no_shows' => 'No-show', 'accounts' => 'Hesaplar (FA)', 'room_charges' => 'Oda, paket ve sabit ücretler', 'statistics' => 'İstatistik ve gelir', 'advance_date' => 'İş gününü ilerlet', 'new_day' => 'Yeni gün: oda durumu ve müsaitlik'],
         'step_status' => ['pending' => 'Bekliyor', 'running' => 'Çalışıyor', 'done' => 'Tamam', 'failed' => 'Durdu'],
         'run' => 'Gece kapanışını başlat', 'run_confirm' => ':date iş günü kapatılıp ertesi gün açılsın mı?', 'continue' => 'Gece kapanışına devam et',
         'held' => 'Gece kapanışı durdu:', 'completed' => ':closed iş günü kapandı. Yeni iş günü: :next.', 'completed_skipped' => ':count hizmet ücreti yazılamadı — liste aşağıda.', 'last_run_steps' => 'Son gece kapanışı (:date): adımlar',
@@ -280,6 +281,7 @@ return [
         'closed_day' => 'Kapanan gün :date',   // A6
         'back_to_last' => 'Son kapanışa dön',   // A6
         'stale_locked' => 'Çalışan gece kapanışı takılı görünüyor: :why. Folyo kayıtları kapanış bitene kadar kapalı; devralınca bitmemiş adımdan sürer (gelir ve istatistik yeniden hesaplanır).',
+        'interrupted' => ':date gece kapanışı iş günü :next tarihine ilerledikten sonra yarıda kaldı (adım: :step). Çalıştırınca :date gününün kalan adımları sürer; :next kapatılmaz.',
         'stale' => 'Çalışan gece kapanışı takılı görünüyor: :why. Folyo kayıtları yeniden açıldı; devralınca bitmemiş adımdan sürer.',
         'takeover' => 'Devral ve sürdür', 'takeover_reason' => 'Gerekçe (zorunlu, kaydedilir)', 'takeover_reason_required' => 'Gece kapanışını devralmak için gerekçe yazın.',
         'takeover_needs_override' => 'Devralmak için gece kapanışı onay yetkisi gerekir.',
@@ -827,6 +829,7 @@ Kaya, Ayşe
         'posting_sources' => ['manual' => 'Elle', 'night_audit' => 'Gece kapanışı', 'fixed_charge' => 'Sabit ücret', 'simphony' => 'Simphony', 'rsone' => 'RS ONE',
             'transfer' => 'Aktarım', 'import' => 'Veri aktarımı', 'check_in' => 'Giriş', 'advance_bill' => 'Ön fatura', 'cancellation_penalty' => 'İptal cezası',
             'no_show_penalty' => 'No-show cezası', 'pbx' => 'Santral', 'tv' => 'TV', 'minibar' => 'Minibar', 'quick_post' => 'Hızlı kayıt', 'api' => 'API',
+            'check_out' => 'Çıkış', 'allowance' => 'Paket harcama hakkı', 
             'fidelio' => 'Fidelio', 'legacy' => 'Eski PMS', 'interface' => 'Arayüz', 'system' => 'Sistem'],
         'metric' => ['day_use_rooms' => 'Günübirlik oda (satılan oda / ADR dışı)', 'day_use_revenue' => 'bunun günübirlik oda geliri (ADR dışı)', 'rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
@@ -838,6 +841,14 @@ Kaya, Ayşe
         'tb_ar_write_offs' => 'Silinen (write-off)',
     ],
 
+    'turndown' => [
+        'title' => 'Turndown (akşam yatak hazırlığı)', 'tab' => 'Turndown', 'wants' => 'Turndown istiyor', 'from_profile' => '(profilden)',
+        'profile_hint' => 'Bu misafirin yeni rezervasyonlarına geçen varsayılan (Suite8 turndown).',
+        'status' => 'Turndown', 'statuses' => ['open' => 'Yapılacak', 'done' => 'Yapıldı', 'refused' => 'Misafir istemedi'],
+        'mark_done' => 'Yapıldı', 'mark_refused' => 'İstemedi', 'undo' => 'Geri al', 'saved' => 'Turndown kaydedildi.',
+        'progress' => ':total odadan :done işaretlendi', 'empty' => 'Bu akşam turndown isteyen oda yok.',
+        'not_on_list' => 'Bu rezervasyon bu akşamın turndown listesinde değil.',
+    ],
     'hkm' => [
         'logout' => 'Çıkış', 'request_badge' => ':count istek', 'request_done' => 'Tamamlandı', 'title' => 'Kat hizmetleri', 'desktop' => 'Tam ekran', 'all_floors' => 'Bütün katlar', 'rooms' => ':count oda', 'pax' => 'kişi',
         'due_out' => 'Çıkacak', 'arrival' => 'Gelecek', 'report' => 'Arıza bildir (teknik servise)', 'report_hint' => 'Ör. klima damlatıyor, banyo lambası yanmıyor',
@@ -967,7 +978,7 @@ Kaya, Ayşe
         ],
         'hints' => ['generic' => 'Fatura, folyo, onay mektubu ve raporlarda kullanılan otel bilgileri.', 'billing' => 'Fidelio Global Settings → Billing 1–4. Kayıt tutarı sınırı aşılınca kayıttan önce onay sorulur; hesap (FA) varsayılanları yeni rezervasyonsuz hesaba gelir.',
             'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Ülke zorunlu" seçiliyse uyruğu boş içerideki misafir varken gece kapanışı durur. Arayüzlere gece kapanışı başında ve sonunda FIAS NS / NE gider; Varsayılan (Suite8): yalnız bağlantıda bu kayıtları isteyen (LR) arayüze.',
-            'housekeeping' => 'Suite8 kat hizmetleri parametreleri. Varsayılan (Suite8): gece kapanışı MUR / DND işaretlerine dokunmaz; işaretler check-out, oda değişimi ya da temizlikle kalkar.',
+            'housekeeping' => 'Suite8 kat hizmetleri parametreleri. Varsayılan (Suite8): gece kapanışı MUR / DND işaretlerine dokunmaz; işaretler check-out, oda değişimi ya da temizlikle kalkar. Turndown varsayılan olarak kapalıdır (otel açar): misafir profili ve rezervasyonda "turndown istiyor" işareti olur, kat hizmetleri akşam listesini yapıldı / istemedi olarak işaretler.',
             'profile' => 'Fidelio Global Settings → Profile. Varsayılan dil ve ülke yeni profile gelir.',
             'logo' => 'Logo Tiger 3 aktarımı (docs/05). Otel Logo bilgilerini verene kadar varsayılanlar: partiler gece kapanışından sonra üretilir, eksik eşleme gece kapanışını durdurmaz, aktarım XML dosyasıyla. Firma, dönem, fiş tipi, iş yeri ve bölüm Logo\'da doğrulanacak. Logo kullanıcısı ve şifresi burada tutulmaz.',
             'registration_card' => 'Basılı kayıt kartı / polis formu. Varsayılan (Suite8): ana misafirin ve refakatçilerin kimlik / pasaport numarası tam basılır. Ekrandaki rezervasyon kartında numaranın yalnız son 4 hanesi görünür.',
@@ -982,9 +993,11 @@ Kaya, Ayşe
             'blind_cashier_closing' => 'Kör kasa kapanışı (sistem tutarları gösterilmez)',
             'night_audit_no_show_penalty' => 'Gece kapanışı iptal politikasının no-show cezasını yazar',
             'night_audit_reset_dnd_mur' => 'Gece kapanışı MUR / DND işaretlerini kaldırır',
+            'turndown_enabled' => 'Turndown (akşam yatak hazırlığı) listesi',
             'no_show_penalty_non_guaranteed' => 'No-show cezası garantisiz rezervasyon tiplerine de yazılır',
             'stale_allows_postings' => 'Takılı gece kapanışında folyo kaydı alınsın (kapalıyken iş günü kapanış bitene kadar kilitli)',
             'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
+            'health_due_hour' => 'pms:health: iş günü bu saatte (otel saati) hâlâ açıksa gece kapanışı yapılmadı sayılır',
             'deposit_request_same_currency_only' => 'Depozito isteği yalnız kendi dövizindeki ödemeyle karşılanır',
             'cancel_expired_waitlist' => 'Gece kapanışı gelişi geçen bekleme listesi rezervasyonlarını iptal eder (sebep: bekleme süresi doldu)',
             'interface_signal' => 'Gece kapanışı başı / sonu arayüzlere bildirilir (FIAS NS / NE)',

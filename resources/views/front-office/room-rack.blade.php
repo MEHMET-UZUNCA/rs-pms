@@ -3,7 +3,7 @@
 @php
     $colors = ['in_house' => 'bg-ok', 'confirmed' => 'bg-brand-500', 'tentative' => 'bg-amber-600', 'ooo' => 'bg-slate-500', 'oos' => 'bg-slate-400'];
     $hk = ['clean' => 'bg-ok/15 text-ok', 'dirty' => 'bg-danger/10 text-danger', 'inspected' => 'bg-brand-100 text-brand-700', 'pickup' => 'bg-amber-100 text-amber-800'];
-    $q = fn (array $over) => route('front-office.room-rack', array_filter(array_merge(['from' => $start->format('d.m.Y'), 'days' => $span, 'room_type' => $typeId ?: null, 'floor' => $floorId ?: null, 'group' => $grouped ? 1 : null], $over)));
+    $q = fn (array $over) => route('front-office.room-rack', array_filter(array_merge(['from' => $start->format('d.m.Y'), 'days' => $span, 'room_type' => $typeId ?: null, 'floor' => $floorId ?: null, 'group' => $grouped ? 1 : null, 'hk' => $hkStatus ?: null, 'vacant' => $vacantOnly ? 1 : null, 'feature' => $featureId ?: null], $over)));
     $canPost = Gate::allows('permission', 'cashiering.post');
     $cols = 'grid-template-columns: 9rem repeat('.$span.', minmax('.($span > 14 ? '2.2rem' : '4.5rem').', 1fr))';
     $canEdit = Gate::allows('permission', 'reservations.edit');
@@ -24,6 +24,13 @@
             @foreach ($types as $t)<option value="{{ $t->id }}" @selected($typeId === (int) $t->id)>{{ $t->code }}</option>@endforeach</select>
         <select name="floor" class="input w-36" onchange="this.form.submit()"><option value="">{{ __('pms.rack.all_floors') }}</option>
             @foreach ($floors as $f)<option value="{{ $f->id }}" @selected($floorId === (int) $f->id)>{{ $f->name }}</option>@endforeach</select>
+        <select name="hk" class="input w-36" onchange="this.form.submit()" aria-label="{{ __('pms.rack.hk_filter') }}"><option value="">{{ __('pms.rack.all_hk') }}</option>
+            @foreach (\App\Http\Controllers\FrontOffice\RoomRackController::HK_FILTERS as $s)<option value="{{ $s }}" @selected($hkStatus === $s)>{{ __('pms.hk.hk_status.'.$s) }}</option>@endforeach</select>
+        @if ($features->isNotEmpty())
+            <select name="feature" class="input w-40" onchange="this.form.submit()" aria-label="{{ __('pms.rack.feature_filter') }}"><option value="">{{ __('pms.rack.all_features') }}</option>
+                @foreach ($features as $ft)<option value="{{ $ft->id }}" @selected($featureId === (int) $ft->id)>{{ $ft->name }}</option>@endforeach</select>
+        @endif
+        <label class="flex items-center gap-1.5" title="{{ __('pms.rack.vacant_hint') }}"><input type="checkbox" name="vacant" value="1" @checked($vacantOnly) onchange="this.form.submit()"> {{ __('pms.rack.vacant_only') }}</label>
         <input type="hidden" name="group" value="{{ $grouped ? 1 : '' }}">
         <a href="{{ $q(['group' => $grouped ? null : 1]) }}" @class(['btn', 'btn-primary' => $grouped]) data-hotkey="alt+t">{{ __('pms.rack.group_by_type') }} <span class="kbd">Alt+T</span></a>
         <div class="ml-auto flex gap-1">

@@ -86,6 +86,9 @@ class ReservationService
                 $data['tax_exemption_id'] = app(TaxExemptionService::class)
                     ->inherited([$data['profile_id'] ?? null, $data['company_profile_id'] ?? null, $data['agent_profile_id'] ?? null]);
             }
+            if (! isset($data['wants_turndown'])) {   // Turndown: verilmediyse misafir profilinden (Suite8)
+                $data['wants_turndown'] = (bool) DB::table('pms_profiles')->where('id', $data['profile_id'] ?? 0)->value('wants_turndown');
+            }
             $reservation = Reservation::create(array_merge([
                 'confirmation_number' => $this->numbers->next((int) $data['property_id'], 'confirmation'),
                 'status' => 'confirmed',

@@ -176,6 +176,21 @@ class Ifc8LogImportTest extends DomainTestCase
         $this->assertSame(2, DB::table('pms_postings')->where('source', 'simphony')->count());
     }
 
+    /** HATA-128: iş günü ilerledikten sonra kesilen kapanış ("running" kalan eski gün) bekleyen çeki sonsuza dek tutmaz. */
+    public function test_held_check_is_posted_when_the_stuck_audit_belongs_to_the_previous_day(): void
+    {
+        DB::table('pms_pos_interfaces')->where('id', $this->interface->id)->update(['log_post_to_folio' => true]);
+        DB::table('pms_night_audit_runs')->insert(['property_id' => $this->property, 'business_date' => '2026-12-01', 'status' => 'running',
+            'started_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->write(self::roomCharge().self::TICK);
+        $this->assertSame(0, $this->import()['posted']);
+        $this->assertSame(Ifc8LogImporter::AUDIT_HELD, DB::table('pms_pos_postings')->where('check_number', '3013')->value('reject_reason'));
+
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-02']);   // advance_date bitti, new_day kesildi
+        $this->assertSame(1, $this->import()['posted']);
+        $this->assertSame('2026-12-02', substr((string) DB::table('pms_postings')->where('source', 'simphony')->orderByDesc('id')->value('business_date'), 0, 10));
+    }
+
     public function test_settings_screen_switches_source_and_reads_folder(): void
     {
         $this->write(self::roomCharge().self::TICK);

@@ -20,6 +20,9 @@
                 @if (in_array($key, ['mur', 'dnd'], true))<span class="sf sf-{{ $key }}">{{ strtoupper($key) }}</span> {{ __('pms.hk2.filters.'.$key) }}@else{{ __('pms.hkscreen.filters.'.$key) }}@endif <b data-count="{{ $countKey }}">{{ $counts[$countKey] }}</b> <span class="text-[11px] opacity-70">Alt+{{ $loop->iteration % 10 }}</span>
             </a>
         @endforeach
+        @if (\App\Domain\Housekeeping\Services\TurndownService::enabled($currentProperty->id))
+            <a href="{{ route('housekeeping.turndown') }}" class="inline-flex items-center h-7 px-3 rounded-full border border-line bg-white hover:bg-brand-50 text-[13px]" data-turndown-link>{{ __('pms.turndown.title') }}</a>
+        @endif
         <form method="GET" class="ml-auto flex gap-2">
             <input type="hidden" name="f" value="{{ $filter }}">
             <select name="block" class="input w-32" onchange="this.form.submit()"><option value="">{{ __('pms.hkscreen.all_blocks') }}</option>@foreach ($blocks as $b)<option value="{{ $b->id }}" @selected($block === (int) $b->id)>{{ $b->name }}</option>@endforeach</select>

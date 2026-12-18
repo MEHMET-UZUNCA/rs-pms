@@ -235,6 +235,11 @@ arızalı (OOO) ve hizmet dışı (OOS) dönemler gri; dönem başından önce b
 (VC, VD, OC, OD). Altta her gün dolu oda / doluluk yüzdesi ve odası atanmamış rezervasyon sayısı. 7 / 14 / 30 gün, `Alt+←` / `Alt+→`
 önceki/sonraki dönem, iş gününe dön, oda tipi ve kat süzgeci. Çubuğa tıklama rezervasyon kartını açar. (Sürükle-bırakla oda değiştirme sonra.)
 
+**Süzgeçler (Suite8 Room Plan):** oda tipi, kat, kat hizmeti durumu (Clean / Dirty / Inspected / Pick Up; odanın bugünkü durumu), oda
+özelliği (Ayarlar → oda özellikleri; tanım yoksa kutu görünmez) ve **Yalnız boş**: görünen dönemin (7 / 14 / 30 gün) tamamında rezervasyon
+çubuğu ve OOO / OOS dönemi olmayan odalar. Süzgeçler birlikte çalışır, dönem / gün sayısı değişince korunur; altta günlük doluluk her zaman
+bütün otelin. Adres parametreleri `hk`, `feature`, `vacant=1`.
+
 **Bağlantılı odalar (B6, Suite8 Connecting Rooms):** Ayarlar → Odalar → oda kartında "Bağlantılı odalar" (oda numaraları virgülle; iki yönlü
 kaydedilir, kendisi ve bilinmeyen numara reddedilir, değişiklik denetim kaydına yazılır). Oda listesinde "Bağlantılı" sütunu, oda planında oda
 satırında `⇄1105`, rezervasyon kartında oda seçiminde `⇄` ve odanın altında bağlantılı odalar ile konaklama tarihlerindeki rezervasyonlar
@@ -293,6 +298,14 @@ alınır (eski HATA-112 davranışı). Sürdürülen her kapanışta (devralma, 
 istatistik adımı** bitmiş olsa da yeniden hesaplanır (günün satırları silinip yeniden yazılır, defter bakiyesi de): arada kapanan güne
 düşmüş kayıt istatistiğe ve gelire girer; diğer bitmiş adımlar tekrarlanmaz.
 
+**İş günü ilerledikten sonra kesilen kapanış (HATA-128, Suite8):** "İş gününü ilerlet" (`advance_date`) tek veritabanı işlemidir: dolu
+odaların kat durumu, kapanan günün "closed", yeni günün "open" kaydı ve otelin iş günü birlikte yazılır ya da hiçbiri yazılmaz; tekrar
+çalışırsa tarih zaten ilerlemişse ikinci kez ilerletmez. İlerledikten sonraki işler ayrı, tekrar çalıştırılabilir "Yeni gün: oda durumu ve
+müsaitlik" (`new_day`) adımıdır (biten OOO / OOS, oda hizmet durumu, MUR / DND kaldırma ayarı, müsaitlik penceresi, blok bırakma). Kapanış bu
+noktada kesilirse (hata ya da süreç öldü) ekran kesilen günü gösterir (kırmızı uyarı, takılıysa devralma formu da), F10 / devralma **kesilen
+günün** kalan adımlarını sürdürür ve yeni günü kapatmaz (eski sekmeden yeni günün tarihi gelse de). Yeni günün folyo kayıtları bu sırada
+kapalı değildir (kesilen kapanış eski güne aittir); IFC8 log yolunda bekletilen çekler de bu durumda beklemez, yeni güne yazılır.
+
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 
 Kat Hizmetleri → Oda Durumu. Fidelio kodlarıyla: INS Inspected, CL Clean, DI Dirty, TU T.U (temizlik durumu) ve DND, NL No Luggage,
@@ -325,6 +338,14 @@ kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi / arayüz, zaman).
 (eski oda) ikisi de kendiliğinden kalkar. Gece kapanışı işaretlere dokunmaz — Varsayılan (Suite8); Genel Ayarlar →
 Kat Hizmetleri → "Gece kapanışı MUR / DND işaretlerini kaldırır" (`housekeeping.night_audit_reset_dnd_mur`, SORU-23) açılırsa iş günü
 ilerlerken bütün işaretler kalkar (geçmişte neden "gece kapanışı"). Oda otomasyonu / KNX: `POST /api/v1/rooms/{oda}/service-flags` (docs/11 §11.6).
+**Turndown (Suite8 Housekeeping → Turndown, akşam yatak hazırlığı):** Varsayılan: kapalı; otel Genel Ayarlar → Kat Hizmetleri →
+"Turndown (akşam yatak hazırlığı) listesi" (`housekeeping.turndown_enabled`) ile açar. Açıkken misafir profilinin More Fields bölümünde ve
+rezervasyon kartında "Turndown istiyor" işareti görünür; yeni rezervasyonda alan boş bırakılırsa (ya da rezervasyon kart dışından — hızlı
+rezervasyon, grup, kanal — açılırsa) profilin işareti geçer. Kat Hizmetleri ekranındaki "Turndown" düğmesi (`/housekeeping/turndown`) ve telefon
+ekranındaki "Turndown (kalan/toplam)" sekmesi bu akşamın listesini verir: bu gece otelde kalacak (içeride ve çıkışı bugünden sonra, ya da bugün
+gelecek ve odası atanmış; günübirlik hariç), işareti açık rezervasyonların odaları; kata göre süzülür, DND rozeti görünür. Kat görevlisi her oda
+için "Yapıldı" ya da "İstemedi" (misafir reddetti) işaretler, "Geri al" işareti kaldırır (yetki `housekeeping.status`); kim / saat listede görünür.
+Kayıt iş gününe bağlıdır (`pms_turndowns`), ertesi akşam liste yeniden başlar. Ayar kapalıyken sayfa ve işaretleme 404 döner.
 Gece kapanışı dolu odaların kat durumunu değiştirmez (SORU-7; Suite8 parametresi "Room Status after N/A if occupied", Ayarlar →
 Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve oda değişiminde (eski oda) Dirty olur.
 

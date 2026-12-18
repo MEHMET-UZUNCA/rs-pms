@@ -111,6 +111,9 @@ Route::middleware(['auth', 'property'])->group(function () {
         // B5: Inspected kontrol listesi
         Route::get('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'show'])->middleware('permission:housekeeping.status')->name('inspect');
         Route::post('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'store'])->middleware('permission:housekeeping.status')->name('inspect.store');
+        // Turndown (akşam yatak hazırlığı; housekeeping.turndown_enabled)
+        Route::get('/turndown', [\App\Http\Controllers\Housekeeping\TurndownController::class, 'index'])->name('turndown');
+        Route::post('/turndown/{reservation}', [\App\Http\Controllers\Housekeeping\TurndownController::class, 'mark'])->whereNumber('reservation')->middleware('permission:housekeeping.status')->name('turndown.mark');
     });
 
     Route::get('/quick-reservation', [QuickReservationController::class, 'index'])->middleware('permission:reservations.view')->name('reservations.quick');

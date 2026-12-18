@@ -239,6 +239,7 @@ return [
     ],
 
     'rack' => [
+        'hk_filter' => 'Housekeeping status', 'all_hk' => 'All HK statuses', 'feature_filter' => 'Room feature', 'all_features' => 'All features', 'vacant_only' => 'Vacant only', 'vacant_hint' => 'Only rooms with no reservation and no OOO / OOS in the displayed period',
         'group_by_type' => 'Group by type', 'quick_post' => 'Quick posting',
         'actions' => ['post' => 'Quick posting', 'card' => 'Reservation card', 'folio' => 'Folio / payment', 'checkin' => 'Check in', 'checkout' => 'Check out'],
         'moved' => ':name — room :room, :from–:to.', 'in_house_arrival' => 'The arrival date of an in-house guest cannot change; only the room or the departure date.',
@@ -261,7 +262,7 @@ return [
         'answer_fixed' => 'Always Stop', 'save_answers' => 'Save answers',
         'severity' => ['block' => 'Blocks', 'warn' => 'Warning'], 'none' => 'None', 'override' => 'Supervisor override — reason',
         'override_hint' => 'Required to continue while this check blocks. Recorded with your user name.',
-        'step' => ['checks' => 'Checks', 'no_shows' => 'No shows', 'accounts' => 'Financial accounts', 'room_charges' => 'Room, package and fixed charges', 'statistics' => 'Statistics and revenue', 'advance_date' => 'Advance business date'],
+        'step' => ['checks' => 'Checks', 'no_shows' => 'No shows', 'accounts' => 'Financial accounts', 'room_charges' => 'Room, package and fixed charges', 'statistics' => 'Statistics and revenue', 'advance_date' => 'Advance business date', 'new_day' => 'New day: room status and availability'],
         'step_status' => ['pending' => 'Waiting', 'running' => 'Running', 'done' => 'Done', 'failed' => 'Stopped'],
         'run' => 'Start Night Audit', 'run_confirm' => 'Close business date :date and open the next day?', 'continue' => 'Continue Night Audit',
         'held' => 'Night audit stopped:', 'completed' => 'Business date :closed closed. New business date: :next.', 'completed_skipped' => ':count service charge(s) could not be posted — see the list below.', 'last_run_steps' => 'Last night audit (:date): steps',
@@ -280,6 +281,7 @@ return [
         'closed_day' => 'Closed day :date',   // A6
         'back_to_last' => 'Back to last night audit',   // A6
         'stale_locked' => 'The running night audit looks stuck: :why. Postings stay closed until the audit finishes; take it over to resume from the unfinished step (revenue and statistics are recalculated).',
+        'interrupted' => 'The night audit of :date was interrupted after the business date moved to :next (step: :step). Running it resumes the remaining steps of :date; it does not close :next.',
         'stale' => 'The running night audit looks stuck: :why. Postings are accepted again; take it over to resume from the unfinished step.',
         'takeover' => 'Take over and resume', 'takeover_reason' => 'Reason (required, logged)', 'takeover_reason_required' => 'Write a reason to take over the night audit.',
         'takeover_needs_override' => 'Taking it over needs the night audit override permission.',
@@ -827,6 +829,7 @@ Müller, Anna
         'posting_sources' => ['manual' => 'Manual', 'night_audit' => 'Night audit', 'fixed_charge' => 'Fixed charge', 'simphony' => 'Simphony', 'rsone' => 'RS ONE',
             'transfer' => 'Transfer', 'import' => 'Import', 'check_in' => 'Check-in', 'advance_bill' => 'Advance bill', 'cancellation_penalty' => 'Cancellation penalty',
             'no_show_penalty' => 'No-show penalty', 'pbx' => 'Telephone exchange', 'tv' => 'TV', 'minibar' => 'Minibar', 'quick_post' => 'Quick posting', 'api' => 'API',
+            'check_out' => 'Check-out', 'allowance' => 'Package allowance', 
             'fidelio' => 'Fidelio', 'legacy' => 'Legacy PMS', 'interface' => 'Interface', 'system' => 'System'],
         'metric' => ['day_use_rooms' => 'Day use rooms (not in rooms sold / ADR)', 'day_use_revenue' => 'of which day use room revenue (not in ADR)', 'rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],
@@ -838,6 +841,14 @@ Müller, Anna
         'tb_ar_write_offs' => 'Write-offs',
     ],
 
+    'turndown' => [
+        'title' => 'Turndown', 'tab' => 'Turndown', 'wants' => 'Turndown service', 'from_profile' => '(from profile)',
+        'profile_hint' => 'Default for new reservations of this guest (Suite8 turndown).',
+        'status' => 'Turndown', 'statuses' => ['open' => 'To do', 'done' => 'Done', 'refused' => 'Refused by guest'],
+        'mark_done' => 'Done', 'mark_refused' => 'Refused', 'undo' => 'Undo', 'saved' => 'Turndown saved.',
+        'progress' => ':done of :total marked', 'empty' => 'No room wants turndown tonight.',
+        'not_on_list' => 'This reservation is not on tonight\'s turndown list.',
+    ],
     'hkm' => [
         'logout' => 'Log out', 'request_badge' => ':count request', 'request_done' => 'Done', 'title' => 'Housekeeping', 'desktop' => 'Full screen', 'all_floors' => 'All floors', 'rooms' => ':count rooms', 'pax' => 'pax',
         'due_out' => 'Due out', 'arrival' => 'Arrival', 'report' => 'Report a problem (to Technical)', 'report_hint' => 'e.g. Air conditioning drips, bathroom lamp broken',
@@ -967,7 +978,7 @@ Müller, Anna
         ],
         'hints' => ['generic' => 'Hotel details used on invoices, folios, confirmation letters and reports.', 'billing' => 'Fidelio Global Settings → Billing 1–4. The posting limit asks for confirmation before a larger posting; the FA defaults fill new financial accounts.',
             'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Country code mandatory" stops the night audit while an in-house guest has no nationality. Interfaces get FIAS NS / NE at night audit start and end; by default (Suite8) only those that requested the records at link start (LR).',
-            'housekeeping' => 'Suite8 housekeeping parameters. By default (Suite8) the night audit keeps the MUR / DND flags; they end at check-out, room move or when the room is cleaned.',
+            'housekeeping' => 'Suite8 housekeeping parameters. By default (Suite8) the night audit keeps the MUR / DND flags; they end at check-out, room move or when the room is cleaned. Turndown is off by default (the hotel enables it): the guest profile and the reservation get a "wants turndown" flag and housekeeping marks the evening list done / refused.',
             'profile' => 'Fidelio Global Settings → Profile. The default language and country fill new profiles.',
             'logo' => 'Logo Tiger 3 export (docs/05). Defaults until the hotel provides its Logo details: batches are generated after the night audit, missing mappings do not stop the night audit, export as XML file. Firm, period, slip type, division and department are to be verified in Logo. No Logo user or password is stored here.',
             'registration_card' => 'Printed registration card / police form. Suite8 default: the full ID / passport number of the main guest and accompanying guests is printed. The reservation card on screen always shows only the last 4 digits.',
@@ -982,9 +993,11 @@ Müller, Anna
             'blind_cashier_closing' => 'Blind cashier closing (system amounts are not shown)',
             'night_audit_no_show_penalty' => 'Night audit posts the no-show penalty of the cancellation policy',
             'night_audit_reset_dnd_mur' => 'Night audit removes MUR / DND flags',
+            'turndown_enabled' => 'Turndown (evening service) list',
             'no_show_penalty_non_guaranteed' => 'No-show penalty also for non-guaranteed reservation types',
             'stale_allows_postings' => 'Accept postings while a night audit is stuck (otherwise the business date stays locked until it finishes)',
             'stale_minutes' => 'Night audit counts as stuck after this many minutes without a signal',
+            'health_due_hour' => 'pms:health: night audit counts as missed if the business day is still open at this hour (hotel time)',
             'deposit_request_same_currency_only' => 'Deposit request is met only by payments in its own currency',
             'cancel_expired_waitlist' => 'Night audit cancels waitlist reservations whose arrival has passed (reason: waitlist expired)',
             'interface_signal' => 'Signal night audit start / end to interfaces (FIAS NS / NE)',

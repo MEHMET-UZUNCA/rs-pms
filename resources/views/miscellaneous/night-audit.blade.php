@@ -9,7 +9,7 @@
 @section('content')
 <form method="POST" action="{{ route('night-audit.run') }}" class="win flex-1" data-confirm="{{ __('pms.audit.run_confirm', ['date' => $businessDate->format('d.m.Y')]) }}">
     @csrf
-    <input type="hidden" name="business_date" value="{{ $businessDate->toDateString() }}">
+    <input type="hidden" name="business_date" value="{{ $auditDate->toDateString() }}">
     <div class="win-title"><span>{{ __('pms.audit.title') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.audit.closing', ['date' => $businessDate->format('d.m.Y')]) }}</span></div>
 
     <div class="flex-1 min-h-0 overflow-auto p-3 flex flex-col gap-3">
@@ -68,6 +68,10 @@
                     @if ($skipped)<li class="text-[12px] text-warning ml-8" data-skipped>{{ __('pms.audit.services_skipped', ['count' => count($skipped)]) }}<ul class="list-disc ml-4">@foreach ($skipped as $line)<li>{{ $line }}</li>@endforeach</ul></li>@endif
                 @endforeach
             </ol>
+            @if ($interrupted)
+                {{-- HATA-128: iş günü ilerledikten sonra kesilen kapanış; çalıştır / devral o günün kalan adımlarını sürdürür, yeni günü kapatmaz --}}
+                <p class="rounded border border-danger/40 bg-danger/5 text-[13px] px-3 py-2 mt-2" role="alert" data-audit-interrupted="{{ \Illuminate\Support\Carbon::parse($interrupted->business_date)->toDateString() }}">{{ __('pms.audit.interrupted', ['date' => \Illuminate\Support\Carbon::parse($interrupted->business_date)->format('d.m.Y'), 'next' => $businessDate->format('d.m.Y'), 'step' => __('pms.audit.step.'.($interrupted->current_step ?: 'advance_date'))]) }}</p>
+            @endif
             @unless ($canClose)
                 <p class="rounded bg-amber-50 text-amber-800 text-[13px] px-3 py-2 mt-2" role="status" data-audit-future>{{ __('pms.err.audit_future', ['date' => $businessDate->format('d.m.Y'), 'today' => \Illuminate\Support\Carbon::parse($today)->format('d.m.Y')]) }}</p>
             @endunless
@@ -77,7 +81,7 @@
                 </button>
                 @if ($stale)
                     <div class="rounded border border-danger/40 bg-danger/5 text-[13px] px-3 py-2 mt-2 flex flex-col gap-1.5" data-audit-stale="{{ $stale }}">
-                        <span>{{ __(\App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_allows_postings') ? 'pms.audit.stale' : 'pms.audit.stale_locked', ['why' => __('pms.err.audit_stale_why.'.$stale, ['min' => \App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_minutes')])]) }}</span>
+                        <span>{{ __($interrupted || \App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_allows_postings') ? 'pms.audit.stale' : 'pms.audit.stale_locked', ['why' => __('pms.err.audit_stale_why.'.$stale, ['min' => \App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_minutes')])]) }}</span>
                         @if ($canOverride)
                             <input name="takeover" class="input" maxlength="200" placeholder="{{ __('pms.audit.takeover_reason') }}" aria-label="{{ __('pms.audit.takeover_reason') }}">
                             <button class="btn justify-center" name="do_takeover" value="1" data-takeover>{{ __('pms.audit.takeover') }}</button>
