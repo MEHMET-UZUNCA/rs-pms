@@ -78,7 +78,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FI1 | Department Code Totals | Departman kodu bazında adet, net, vergi, brüt (Fidelio P4556 benzeri), grup ara toplamları | Tarih aralığı, kod grubu |
 | FI2 | Daily Revenue | Gün gün gelir (oda, yiyecek, içecek, diğer), toplam | Tarih aralığı |
 | FI3 | Revenue by Room | Oda bazında: her oda için gün gün oda geliri ve ekstra harcamalar | Tarih aralığı, oda tipi, kat |
-| FI4 | Posting Journal | Günün bütün kayıtları: saat, oda/hesap, kod, tutar, kullanıcı, düzeltmeler | Tarih, kullanıcı, kod |
+| FI4 | Posting Journal | Günün bütün kayıtları: saat, oda/hesap, kod, tutar, kaynak (dil dosyasından: Gece kapanışı, İptal cezası, Ön fatura, Giriş … — `pms.reports.posting_sources`; tanımsız kaynak ham yazılır), kullanıcı, düzeltmeler | Tarih, kullanıcı, kod |
 | FI5 | Cashier Report | Ödemeler: ödeme şekli ve para birimi bazında toplam, kullanıcı bazında kasa | Tarih, kullanıcı |
 | FI6 | Guest Ledger / Open Balances | İçerideki misafirlerin ve hesapların (FA) bakiyeleri | Tarih |
 | FI7 | Tax Report | KDV oranına göre matrah ve vergi | Tarih aralığı |

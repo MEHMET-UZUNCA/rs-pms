@@ -12,6 +12,7 @@ use Carbon\CarbonPeriod;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * Raporların verisi. Her yöntem ['columns' => [[kolon, tür]], 'rows' => list<array>, 'totals' => ?array] döner.
@@ -453,6 +454,14 @@ class ReportBuilder
             ['date' => __('pms.reports.total'), 'total' => round($rows->sum('total'), 2)] + collect($buckets)->mapWithKeys(fn ($b) => ['rev_'.$b => round($rows->sum($b), 2)])->all());
     }
 
+    /** Low f: kaydın kaynağı dil dosyasından (pms.reports.posting_sources); tanımsız anahtar olduğu gibi. */
+    public static function postingSource(?string $source): string
+    {
+        $source = (string) $source;
+
+        return $source !== '' && Lang::has('pms.reports.posting_sources.'.$source) ? __('pms.reports.posting_sources.'.$source) : $source;
+    }
+
     private function journal(): array
     {
         $date = $this->f['from']->toDateString();
@@ -466,7 +475,7 @@ class ReportBuilder
             ['foreign', 'text'], ['source', 'text'], ['user', 'text']],
             $rows->map(fn ($r) => ['time' => substr((string) $r->created_at, 11, 5), 'room' => $r->room ?? $r->account, 'folio' => $r->folio_number, 'code' => $r->code,
                 'description' => ($r->reversal_of_id ? '↺ ' : '').$r->description, 'quantity' => (int) round((float) $r->quantity), 'amount' => round((float) $r->amount, 2),
-                'foreign' => $r->foreign_currency ? number_format((float) $r->foreign_amount, 2, ',', '.').' '.$r->foreign_currency : '', 'source' => $r->source, 'user' => $r->username]),
+                'foreign' => $r->foreign_currency ? number_format((float) $r->foreign_amount, 2, ',', '.').' '.$r->foreign_currency : '', 'source' => self::postingSource($r->source), 'user' => $r->username]),
             ['time' => __('pms.reports.total'), 'description' => $rows->count(), 'amount' => round($rows->sum('amount'), 2)]);
     }
 

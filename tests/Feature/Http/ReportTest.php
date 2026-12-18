@@ -112,6 +112,21 @@ class ReportTest extends DomainTestCase
         $this->assertEqualsWithDelta(round($room / $sold, 2), (float) $metric('adr_incl_comp'), 0.001);
     }
 
+    /** Low f: yevmiye "Kaynak" sütunu dil dosyasından (ham anahtar değil). */
+    public function test_journal_source_is_translated(): void
+    {
+        $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        app(NightAuditService::class)->run($this->property, $this->user->id, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        app()->setLocale('tr');
+        $rows = app(\App\Domain\Reports\ReportBuilder::class)->run('journal', \App\Domain\Core\Models\Property::findOrFail($this->property),
+            ['from' => \Carbon\CarbonImmutable::parse($bd), 'to' => \Carbon\CarbonImmutable::parse($bd)])['rows'];
+        $sources = collect($rows)->pluck('source')->unique()->values()->all();
+        $this->assertContains('Gece kapanışı', $sources);
+        $this->assertNotContains('night_audit', $sources);
+        $this->assertSame('İptal cezası', \App\Domain\Reports\ReportBuilder::postingSource('cancellation_penalty'));
+        $this->assertSame('bilinmeyen', \App\Domain\Reports\ReportBuilder::postingSource('bilinmeyen'));
+    }
+
     /** Low e: günübirlik oda ayrı satır; geliri oda gelirinde kalır ama ADR'ye girmez (Suite8). */
     public function test_manager_day_use_line_and_adr_without_day_use(): void
     {

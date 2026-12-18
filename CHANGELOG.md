@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Yevmiye "Kaynak" sütunu çevrilir (test turu düşük f):** Posting Journal ve gece kapanışı paketinde kaynak ham anahtar (`cancellation_penalty`,
+  `check_in`, `advance_bill`, `night_audit` …) yerine dil dosyasından yazılır (tr / en `pms.reports.posting_sources`). docs/10. (M.U)
 - **Manager Report günübirlik satırı (test turu düşük e):** "Günübirlik oda" ve "bunun günübirlik oda geliri" satırları; günübirlik geliri oda
   gelirinde ve RevPAR'da kalır, ADR'den çıkarılır (Suite8: day use ayrı, ADR odasına girmez) — önceden ADR şişiyordu. docs/10. (M.U)
 - **HATA-123 — gelişi geçen bekleme listesi (gece kapanışı):** no-show adımı gelişi geçmiş `waitlist` rezervasyonlarını "Waitlist expired"
