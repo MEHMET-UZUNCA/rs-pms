@@ -26,6 +26,7 @@ class Menu
                 ['availability', $can('reservations.view') ? route('availability.index') : null],
                 ['overbooking', $can('reservations.view') ? route('overbooking.index') : null],
                 ['quick_reservation', $can('reservations.view') ? route('reservations.quick') : null],
+                ['rate_query', $can('reservations.view') ? route('reservations.rate-query') : null],
                 ['meal_plan', $can('reservations.view') ? route('meal-plan.forecast') : null],
                 ['turnaways', $can('reservations.view') ? route('turnaways.index') : null],
             ],

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fiyat Sorgulama (Suite8 Rate Query) (Geliştirici 1):** Rezervasyon → Fiyat Sorgulama: geliş, gece, yetişkin, çocuk ve fiyat kategorisi için
+  fiyat kodu × oda tipi ızgarası. Hücrede konaklama toplamı (ipucunda gece ortalaması ve kısıtlar), başlıkta tip başına konaklama boyunca en az
+  boş oda; kısıtlı hücre kırmızı, boş oda yok ya da kişi fazla ise soluk; fiyatı olmayan kod listelenmez. Hücreye tıklayınca kart tip, kod,
+  tarih ve kişilerle dolu açılır. docs/26: misafir mesajları otel kararıyla yapılmayacak, Simphony Akış 2 açılış kapsamı dışında. (M.U)
 - **docs/26 — Suite8 uyum kontrolü, ön büro / finans (Geliştirici 1):** rezervasyon, profil, fiyat / paket, kasa, cari ve arayüzlerin
   Suite8 karşılaştırması: düzeltilenler, uyumlu bulunanlar, bilinçli farklar ve koordinatöre büyük işler (fiyat sorgusu, beraberindeki misafirler,
   misafir mesajları, Simphony satış aktarımı, Logo gönderimi). (M.U)

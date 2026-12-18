@@ -34,6 +34,7 @@ use App\Http\Controllers\Reservations\MealPlanController;
 use App\Http\Controllers\Reservations\NavigatorController;
 use App\Http\Controllers\Reservations\OverbookingController;
 use App\Http\Controllers\Reservations\QuickReservationController;
+use App\Http\Controllers\Reservations\RateQueryController;
 use App\Http\Controllers\Reservations\ReservationCardController;
 use App\Http\Controllers\Reservations\ReservationItemController;
 use App\Http\Controllers\Reservations\TurnawayController;
@@ -109,6 +110,7 @@ Route::middleware(['auth', 'property'])->group(function () {
     });
 
     Route::get('/quick-reservation', [QuickReservationController::class, 'index'])->middleware('permission:reservations.view')->name('reservations.quick');
+    Route::get('/rate-query', [RateQueryController::class, 'index'])->middleware('permission:reservations.view')->name('reservations.rate-query');
     // Ön Büro → Oda Planı (Room Rack)
     Route::get('/room-rack', [RoomRackController::class, 'index'])->middleware('permission:reservations.view')->name('front-office.room-rack');
     // Front Desk → Guest Requests (istek / şikâyet)

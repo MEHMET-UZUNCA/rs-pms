@@ -1173,6 +1173,7 @@ Kaya, Ayşe
     'quickres' => ['available' => 'Boş', 'average' => 'Gece ort.', 'total' => 'Konaklama', 'book' => 'Rezervasyon', 'too_many' => 'kişi sayısı fazla',
         'hint' => 'Boş = konaklama boyunca en az boş oda sayısı. Fiyatlar fiyat kodundan (kişi ve çocuk dahil). Rezervasyon düğmesi kartı dolu açar; misafiri girip kaydedin.'],
 
+    'ratequery' => ['category' => 'Fiyat kategorisi', 'all_categories' => 'Bütün kategoriler', 'none' => 'Bu konaklama için fiyatı olan fiyat kodu yok.', 'hint' => 'Hücre: konaklama toplamı (gece ortalaması ve kısıtlamalar ipucunda). Kırmızı: fiyat kısıtlaması; soluk: boş oda yok ya da kişi sayısı fazla. Hücreye tıklayınca kart dolu açılır.'],
     'share' => ['title' => 'Paylaşımlı oda', 'partner' => 'Odayı paylaşacak rezervasyon', 'add' => 'Paylaş', 'remove' => 'Paylaşımdan çık', 'remove_confirm' => 'Bu rezervasyon paylaşımlı odadan çıkarılsın mı?',
         'done' => 'Oda :no rezervasyonuyla paylaşıldı.', 'removed' => 'Rezervasyon paylaşımlı odadan çıkarıldı.', 'not_found' => ':no rezervasyonu bulunamadı.',
         'err_status' => ':no rezervasyonu kapalı; oda paylaşamaz.', 'err_self' => 'Başka bir rezervasyon seçin.', 'err_dates' => 'Konaklama tarihleri çakışmıyor.',

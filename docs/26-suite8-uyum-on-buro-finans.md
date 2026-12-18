@@ -58,13 +58,14 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
 
 ## Büyük işler (koordinatöre)
 
-1. **Fiyat sorgusu (Rate Query).** Suite8'in ana rezervasyon ekranlarından biri: tarih aralığı ve kişi sayısı için fiyat kodu × oda tipi ızgarası
-   (fiyat, müsaitlik, kısıtlar), seçilen hücreden rezervasyon. RS PMS'te müsaitlik ekranı fiyat göstermiyor; fiyat kartta seçilen koda göre
-   hesaplanıyor. Gereken: fiyat hesabını (RateCodeService, kısıtlar, türetilmiş kodlar, promosyon) ızgara için toplu çağırmak ve ekran.
+1. **Fiyat sorgusu (Rate Query) — yapıldı.** Rezervasyon → Fiyat Sorgulama (`/rate-query`): geliş, gece ve kişi için fiyat kodu × oda tipi
+   ızgarası; konaklama toplamı, tip başına en az boş oda, kısıtlar (satış dönemi, en az / en çok gece, günlük kapalı / CTA / CTD); hücreden
+   dolu rezervasyon kartı. Fiyat hesabı kartla aynı (`RateCalculator`, türetilmiş kodlar dahil). docs/07 §7.3.
 2. **Beraberindeki misafirler (accompanying guests).** `pms_reservation_guests` tablosu var, Fidelio'dan aktarılıyor, sicil kartında ve Simphony ad
    sorgusunda kullanılıyor; ama kartta ekleme / çıkarma ekranı yok. Gereken: kartta "Misafirler" listesi (profil arama / yeni profil), sicil kartı
    ve emniyet bildirimi için kişi bazında kimlik bilgileri.
-3. **Misafir mesajları (Messages).** `pms_guest_messages` tablosu var ama ekranı yok. Suite8'de rezervasyona mesaj bırakılır, mesaj varken
-   santrale mesaj lambası (ML) otomatik yanar, teslim edilince söner; mesaj basılır. Bugün mesaj lambası yalnız elle (hat yetkileri).
-4. **Simphony satış aktarımı (Akış 2).** Bütün çeklerin aktarımı için Reporting & Analytics API erişimi bekleniyor (eksikler 7). docs/04 §4.3.
-5. **Logo gönderimi.** PMS tarafı hazır; REST / LObjects köprüsü, test şirketi ve hesap planı otelden bekleniyor (eksikler 8). docs/05.
+3. **Misafir mesajları (Messages) — yapılmayacak.** Otel kararı: kullanılmayacak (docs/eksikler, Messages + Locator). Simphony mesaj / yer
+   sorgusuna "bulunamadı" cevabı verilir; mesaj lambası yalnız elle (hat yetkileri).
+4. **Simphony satış aktarımı (Akış 2) — açılış kapsamı dışında.** Simphony yalnız oda hesabına yazar (Akış 1); bütün çeklerin aktarımı
+   Reporting & Analytics API erişimi gelince ele alınır (eksikler 7). docs/04 §4.3.
+5. **Logo gönderimi — otel bilgisi bekleniyor.** PMS tarafı hazır (gönderim taslak); REST / LObjects köprüsü, test şirketi ve hesap planı otelden bekleniyor (eksikler 8). docs/05.

@@ -152,7 +152,7 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 | New / Edit Reservation | Rezervasyon Kartı | `Alt+1..0` sekmeleri; profil bağlama, gece gece fiyat, paylaşım, iz, uyarı |
 | Quick Reservation | Hızlı Rezervasyon | Tek ekranda ad, tarih, tip, fiyat |
 | Availability / Room Type Availability | Müsaitlik | Oda tipi × gün; blok, opsiyon, OOO; kaçan talep kaydı |
-| Rate Query | Fiyat Sorgulama | Tarih + kişi → fiyat kodları × oda tipleri; paket ve gün tipi takvimi |
+| Rate Query | Fiyat Sorgulama | Geliş, gece, yetişkin, çocuk, fiyat kategorisi → fiyat kodu × oda tipi: konaklama toplamı (ipucunda gece ortalaması ve kısıtlar), tip başına konaklama boyunca en az boş oda; kısıtlı hücre kırmızı, boş oda yok / kişi fazla soluk; fiyatı olmayan kod listelenmez; hücre kartı dolu açar (`/rate-query`) |
 | Billing | Folyo | Alt+F folyo yazdır, Alt+I fatura kes; ödemede döviz seçimi |
 | Close Cashier | Kasa Kapanışı | Açık vardiyanın ödeme toplamları, sayılan tutar, F10 kapat, Alt+R rapor |
 | Guest Requests | Misafir İstekleri | Alt+1–5 sekmeler, Alt+N yeni (F10 kaydet), alt panelde durum ve not |
