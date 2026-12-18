@@ -80,6 +80,54 @@ class DimensionStatisticsTest extends DomainTestCase
     }
 
     /** HATA-131 senaryosu: içerideki bir rezervasyon günübirlik, misafire ve rezervasyonsuz hesaba (FA) oda ve oda dışı gelir. @return int günübirlik rezervasyon */
+    /**
+     * HATA-139 (Suite8): paylaşımlı oda bir satılan oda; kişiler ayrı ayrı. Oda birincil paylaşanın (küçük numaralı rezervasyon) boyutuna
+     * yazılır. Gece kapanışı, oda tipi / boyut satırları, Manager ve Bütçe / Gerçekleşen raporları aynı sayıyı verir; boyutlar toplamı tutar.
+     */
+    public function test_shared_room_counts_once_everywhere_and_dimensions_still_add_up(): void
+    {
+        $pair = DB::table('pms_reservations as r')->join('pms_reservation_nights as n', 'n.reservation_id', '=', 'r.id')
+            ->where('r.property_id', $this->property)->where('r.status', 'in_house')->where('r.is_day_use', false)->whereNull('r.share_group_id')
+            ->where('n.stay_date', '2026-12-01')->where('n.status', '<>', 'cancelled')->orderBy('r.id')->limit(2)->pluck('r.id')->all();
+        $this->assertCount(2, $pair);
+        [$first, $second] = $pair;
+        DB::table('pms_reservations')->whereIn('id', $pair)->update(['share_group_id' => $first]);
+        DB::table('pms_reservations')->where('id', $second)->update(['room_id' => DB::table('pms_reservations')->where('id', $first)->value('room_id')]);
+        $profile = DB::table('pms_reservations')->where('id', $second)->value('profile_id');
+        DB::table('pms_profiles')->where('id', $profile)->update(['nationality_code' => 'ZW']);   // ikinci paylaşanın kendi uyruk satırı
+
+        app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        $nights = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('n.property_id', $this->property)
+            ->where('n.stay_date', '2026-12-01')->where('n.status', 'posted')->whereIn('r.status', ['in_house', 'checked_out'])->where('r.is_day_use', false);
+        $posted = (clone $nights)->count();
+        $total = $this->rows('total')->first();
+        $this->assertSame($posted - 1, (int) $total->rooms_sold, 'paylaşılan oda bir kez');
+        $this->assertSame((int) (clone $nights)->sum('n.adults'), (int) $total->adults, 'kişiler ayrı ayrı');
+        $this->assertEqualsWithDelta(round(((int) $total->rooms_sold) / (int) $total->rooms_available * 100, 2), (float) $total->occupancy_pct, 0.001);
+
+        foreach (['room_type', ...DimensionStatistics::DIMENSIONS] as $dimension) {
+            $rows = $this->rows($dimension);
+            foreach (self::SUMMED as $column) {
+                $this->assertEqualsWithDelta((float) $total->{$column}, (float) $rows->sum($column), 0.011, "{$dimension}.{$column} toplam satırını vermeli");
+            }
+        }
+        $zw = $this->rows('nationality')->firstWhere('dimension_key', 'ZW');
+        $this->assertSame([0, true], [(int) $zw->rooms_sold, (int) $zw->adults > 0], 'ikinci paylaşan: oda yok, kişi var');
+
+        // Raporlar gece kapanışıyla aynı
+        $property = \App\Domain\Core\Models\Property::findOrFail($this->property);
+        $day = \Carbon\CarbonImmutable::parse('2026-12-01');
+        $manager = collect(app(\App\Domain\Reports\ReportBuilder::class)->run('manager', $property, ['from' => $day, 'to' => $day])['rows']);
+        $this->assertSame((int) $total->rooms_sold, $manager->firstWhere('metric', __('pms.reports.metric.rooms_sold'))['day']);
+        $ba = collect(app(\App\Domain\Reports\ReportBuilder::class)->run('budget_actual', $property, ['from' => $day, 'to' => $day])['rows']);
+        $this->assertSame((int) $total->rooms_sold, $ba->firstWhere('metric', __('pms.reports.metric.rooms_sold'))['actual_value']);
+
+        // Geri doldurma (backfill) aynı sayıyı yazar
+        $this->artisan('pms:statistics-backfill', ['--from' => '2026-12-01', '--to' => '2026-12-01', '--overwrite' => true, '--totals' => true])->assertSuccessful();
+        $this->assertSame((int) $total->rooms_sold, (int) $this->rows('total')->first()->rooms_sold);
+        $this->assertSame(0, (int) $this->rows('nationality')->firstWhere('dimension_key', 'ZW')->rooms_sold);
+    }
+
     private function dayUseAndAccountRevenue(): int
     {
         $dayUse = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->orderBy('id')->value('id');

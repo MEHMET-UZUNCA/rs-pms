@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **HATA-139: paylaşımlı oda istatistikte bir oda:** 12.04'te 2023 / 2024 aynı odayı paylaşıyordu; gece kapanışı 22 oda / %14,19 yazdı,
+  Manager ve Bütçe / Gerçekleşen 21 / %13,5 gösterdi. Gece kapanışı istatistiği her geceyi oda sayıyordu, raporlar paylaşımı biliyordu.
+  Artık kural tek yerde (ShareRoom): DailyStatistics (total, oda tipi) ve DimensionStatistics (bütün boyutlar) da paylaşılan odayı bir
+  kez sayar; comp / HU da. Varsayılan (Suite8): oda birincil paylaşanın (grubun en küçük numaralı rezervasyonu) boyutuna yazılır, kişi ve
+  gelir herkesin kendi satırında; boyut toplamları total satırını tutmaya devam eder (HATA-131). pms:statistics-backfill aynı kodu
+  kullanır. Test: DimensionStatisticsTest. docs/03. (M.U)
 - **Düşük (q): açılamayan ekrana bağlantı yok (Geliştirici 1):** Muhasebe kullanıcısı ana ekranda ve değişiklik kaydında rezervasyon
   kartına (403), finans ayarlarında outlet ekranına (403) bağlantı görüyordu. Yeni `<x-route-link>` bileşeni hedef rotanın izinlerini
   (pms:route-permissions tablosu, `App\Support\RouteAccess`) denetler; izin yoksa metin bağlantısız yazılır. Ana ekran, değişiklik kaydı,
