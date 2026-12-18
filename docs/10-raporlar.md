@@ -154,3 +154,19 @@ Diğer → **Bütçe** (`/statistics/budget`, yetki `statistics.budget`: SUP, IT
   fark, fark %, geçen yıl ve geçen yıla göre %. Varsayılan aralık ay başından iş gününe. Gerçekleşen Manager raporuyla aynı hesaptır
   (`ReportBuilder::periodStats`): bütçe ekranı, Manager raporu ve bu rapor aynı rakamı gösterir.
 
+## 10.6 Manuel istatistikler (Suite8 Manual Statistics)
+
+Diğer → **Manuel İstatistikler** (`/statistics/manual`, yetki `statistics.manual`: SUP, IT1, FOM, FOS, AUD, GMH, ACC). Veri
+`pms_manual_statistics` (iş günü, kod, ad, değer, giren); yeni tablo gerekmedi.
+
+- **Sayaç kodları:** Ayarlar → Kod tabloları → **Manuel istatistik kodları** (`pms_reason_codes`, kategori `manual_statistic`). Varsayılan:
+  BFC kahvaltı kuver, LUC öğle kuver, DIC akşam kuver, SPA spa misafiri; otel ekler / değiştirir. Kullanılmış kod silinmez, pasif yapılır;
+  pasif koda o gün değer girilmişse o günün ekranında yine görünür. Değer kod ve adıyla saklanır.
+- **Ekran:** iş günü seçilir (varsayılan bugünün iş günü); her sayaç için değer, geçen yıl aynı gün ve ay başından toplam. Boş alan değeri
+  siler. Ondalık girilebilir (1.250,5 / 7,5).
+- **Kilit, Varsayılan (Suite8):** açık iş gününe `statistics.manual` ile girilir. Gece kapanışı günü kapatınca (tarih < iş günü) değişiklik
+  yalnız `statistics.manual_closed` yetkisiyle (SUP, IT1, FOM, ACC); diğer kullanıcılar değerleri görür ama değiştiremez. Gelecek güne
+  giriş yapılmaz. Her ekleme / değişiklik / silme değişiklik kaydına (`manual_statistic`) yazılır.
+- **Manager raporu:** değer girilmiş sayaçlar raporun sonunda "Manuel istatistikler" başlığı altında gün / ay / yıl ve geçen yıl
+  toplamlarıyla. Tam sayı olan sayaç (kuver) tam sayı, ondalıklı olan iki haneli gösterilir.
+

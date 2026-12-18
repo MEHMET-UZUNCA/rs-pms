@@ -1317,6 +1317,7 @@ pms_budgets:               id, property_id, date, metric (rooms_sold/occupancy/a
                            — Ekran: Diğer → Bütçe (docs/10 §10.5); girilen satırlar dimension total, metric rooms_sold / room_revenue /
                              fnb_revenue / other_revenue (doluluk, ADR, toplam hesaplanır)
 pms_manual_statistics:     id, property_id, business_date, code, name, value, created_by     ‹F: Manual Statistics›
+                           — Ekran: Diğer → Manuel İstatistikler (docs/10 §10.6); kodlar pms_reason_codes kategori manual_statistic
 pms_logbook_entries:       id, property_id, business_date, department, category, entry TEXT,
                            is_important, created_by, created_at, read_by JSON                ‹F: Logbook› — Vardiya defteri
 pms_marketing_codes:       id, property_id, code, name, group                                ‹F: Marketing Info›

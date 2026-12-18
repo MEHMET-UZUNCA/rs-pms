@@ -35,6 +35,12 @@ class ModuleDefaultsSeeder extends Seeder
     {
         // Bütçe girişi: yönetim ve muhasebe (bütçe / gerçekleşen raporu reports.occupancy ile görülür)
         $this->permission('statistics.budget', 'Bütçe girişi', 'reports', ['SUP', 'IT1', 'FOM', 'GMH', 'ACC']);
+        // Manuel istatistik: iş gününe ön büro amirleri, gece müdürü, muhasebe; kapanmış güne yalnız yönetim / muhasebe
+        $this->permission('statistics.manual', 'Manuel istatistik girişi (iş günü)', 'reports', ['SUP', 'IT1', 'FOM', 'FOS', 'AUD', 'GMH', 'ACC']);
+        $this->permission('statistics.manual_closed', 'Kapanmış güne manuel istatistik girişi', 'reports', ['SUP', 'IT1', 'FOM', 'ACC']);
+        // Varsayılan sayaçlar (otel Kod tablolarından değiştirir)
+        $this->codes('manual_statistic', [['BFC', 'Kahvaltı kuver / Breakfast covers'], ['LUC', 'Öğle kuver / Lunch covers'], ['DIC', 'Akşam kuver / Dinner covers'],
+            ['SPA', 'Spa misafiri / Spa guests']]);
     }
 
     /** SORU-19 yetkileri — Geliştirici 1. */

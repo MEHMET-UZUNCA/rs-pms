@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Parti 7: manuel istatistikler (pms_manual_statistics):** Diğer → Manuel İstatistikler; sayaç kodları Kod tabloları → Manuel istatistik
+  kodları (varsayılan BFC / LUC / DIC kuver, SPA). İş gününe `statistics.manual`; Varsayılan (Suite8): kapanmış güne yalnız
+  `statistics.manual_closed`, gelecek güne giriş yok, her değişiklik değişiklik kaydında. Manager raporunun sonunda gün / ay / yıl ve geçen
+  yıl toplamlarıyla. Test: StatisticsModulesTest, e2e 08-statistics. docs/10 §10.6. (M.U)
 - **Parti 7: bütçe (pms_budgets):** Diğer → Bütçe (`statistics.budget`): yıl görünümü (12 ay bütçe / gerçekleşen / geçen yıl) ve ay
   görünümü (ay toplamı günlere dağıtılır, günler tek tek). Girilen: satılan oda, oda / yiyecek-içecek / diğer gelir; doluluk, ADR, RevPAR,
   toplam hesaplanır. Varsayılan (Suite8): eşit günlük dağıtım, doluluk bütçesi fiziksel oda sayısına göre. Manager raporuna gün / ay / yıl

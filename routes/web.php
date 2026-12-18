@@ -271,6 +271,10 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/month', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'month'])->name('.month');
         Route::post('/days', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'days'])->name('.days');
     });
+    Route::middleware('permission:statistics.manual')->prefix('statistics/manual')->name('statistics.manual')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Miscellaneous\ManualStatisticsController::class, 'index'])->name('');
+        Route::post('/', [\App\Http\Controllers\Miscellaneous\ManualStatisticsController::class, 'store'])->name('.store');
+    });
     Route::get('/settings/audit-log', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
     Route::middleware('permission:setup.options')->prefix('settings/fidelio-import')->name('setup.fidelio-sync')->group(function () {
         Route::get('/', [FidelioSyncController::class, 'index'])->name('');

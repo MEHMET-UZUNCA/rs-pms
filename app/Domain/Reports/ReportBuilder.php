@@ -373,6 +373,15 @@ class ReportBuilder
         $value = fn (string $k, string $m) => str_ends_with($k, '_budget') ? ($budgets[$k][$m] ?? null) : $stats[$k][$m];
         $rows = collect(self::MANAGER_METRICS)
             ->map(fn ($m) => ['metric' => __('pms.reports.metric.'.$m)] + collect($order)->mapWithKeys(fn ($k) => [$k => $value($k, $m)])->all() + ['type' => in_array($m, ['occupancy'], true) ? 'pct' : (in_array($m, ['rooms_available', 'rooms_sold', 'comp_rooms', 'day_use_rooms', 'persons'], true) ? 'int' : 'money')]);
+        // Manuel istatistikler (pms_manual_statistics; Suite8 Manual Statistics): girilen sayaçlar aynı dönemlerle
+        $manual = app(ManualStatistics::class)->periodSums((int) $this->property->id, array_intersect_key($periods, array_flip(['day', 'day_ly', 'mtd', 'mtd_ly', 'ytd', 'ytd_ly'])));
+        if ($manual !== []) {
+            $rows->push(['metric' => __('pms.reports.metric.manual_statistics'), 'type' => 'text']);
+            foreach ($manual as $code) {
+                $whole = collect($code['sums'])->every(fn ($v) => floor($v) == $v);
+                $rows->push(['metric' => $code['code'].' — '.$code['name']] + $code['sums'] + ['type' => $whole ? 'int' : 'money']);
+            }
+        }
 
         return ['columns' => array_merge([['metric', 'text']], array_map(fn ($k) => [$k, 'row'], $order)), 'rows' => $rows->all(), 'totals' => null];
     }

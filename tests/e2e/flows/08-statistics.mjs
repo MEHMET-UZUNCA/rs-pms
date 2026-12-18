@@ -15,9 +15,20 @@ export default {
         await t.submit('form[data-budget-days-form]');
         await t.ok();
     },
+    async 'manuel istatistikler'(t) {
+        const p = t.page;
+        await t.goto('/statistics/manual');
+        t.assert(await p.locator('[data-mstat-table] input[name="v[BFC]"]').count() === 1, 'BFC sayacı yok');
+        await p.fill('[name="v[BFC]"]', '42');
+        await t.submit('form[data-mstat-form]');
+        await t.ok();
+        t.assert(await p.inputValue('[name="v[BFC]"]') === '42', 'manuel istatistik kaydedilmedi');
+    },
     async 'Bütçe / Gerçekleşen ve Manager raporu'(t) {
         const p = t.page;
         await t.goto('/reports?r=budget_actual&show=1');
         t.assert(await p.locator('[data-report-table] tbody tr').count() >= 9, 'Bütçe / Gerçekleşen satırları yok');
+        await t.goto('/reports?r=manager&show=1');
+        t.assert(await p.locator('[data-report-table] tbody tr', { hasText: 'BFC' }).count() === 1, 'Manager raporunda manuel istatistik yok');
     },
 };

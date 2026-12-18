@@ -108,4 +108,42 @@ class StatisticsModulesTest extends DomainTestCase
         $this->assertTrue(DB::table('pms_role_permissions as rp')->join('pms_roles as r', 'r.id', '=', 'rp.role_id')->join('pms_permissions as p', 'p.id', '=', 'rp.permission_id')
             ->where('r.code', 'ACC')->where('p.code', 'statistics.budget')->exists());
     }
+
+    public function test_manual_statistics_entry_closed_day_permission_and_manager_rows(): void
+    {
+        $this->assertSame(['BFC', 'DIC', 'LUC', 'SPA'], DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'manual_statistic')->orderBy('code')->pluck('code')->all());
+        $this->actingAs($this->admin)->get('/settings/codes/manual_statistic_codes')->assertOk()->assertSee('BFC');
+        $fos = $this->makeUser('FOS1', 'FOS');
+        $fom = $this->makeUser('FOM1', 'FOM');
+        $this->actingAs($fos)->get('/statistics/manual')->assertOk()->assertSee('value="01.12.2026"', false)->assertSee('name="v[BFC]"', false);
+        $this->actingAs($fos)->post('/statistics/manual', ['date' => '01.12.2026', 'v' => ['BFC' => '120', 'SPA' => '7,5', 'LUC' => '', 'XXX' => '9']])
+            ->assertRedirect('/statistics/manual?date=01.12.2026')->assertSessionHasNoErrors();
+        $this->assertSame(['BFC' => 120.0, 'SPA' => 7.5], DB::table('pms_manual_statistics')->orderBy('code')->pluck('value', 'code')->map(fn ($v) => (float) $v)->all());
+        $this->actingAs($fos)->post('/statistics/manual', ['date' => '02.12.2026', 'v' => ['BFC' => '1']])->assertSessionHasErrors('date');
+        $this->actingAs($fos)->post('/statistics/manual', ['date' => '01.12.2026', 'v' => ['BFC' => 'on iki']])->assertSessionHasErrors('v.BFC');
+
+        // Manager raporu: başlık satırı ve sayaçlar (kuver tam sayı, spa ondalıklı)
+        $manager = collect($this->report('manager', '2026-12-01')['rows']);
+        $this->assertNotNull($manager->firstWhere('metric', __('pms.reports.metric.manual_statistics')));
+        $bfc = $manager->first(fn ($r) => str_starts_with($r['metric'], 'BFC — '));
+        $this->assertSame([120.0, 120.0, 0.0, 'int'], [$bfc['day'], $bfc['mtd'], $bfc['day_ly'], $bfc['type']]);
+        $this->assertSame('money', $manager->first(fn ($r) => str_starts_with($r['metric'], 'SPA — '))['type']);
+
+        // Gün kapanınca (iş günü ilerledi): FOS değiştiremez, FOM (kapanmış gün yetkisi) değiştirir ve kayda geçer
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-02']);
+        $this->actingAs($fos)->get('/statistics/manual?date=01.12.2026')->assertOk();   // önceki hatalı girişin eski değeri (old input) düşer
+        $this->actingAs($fos)->get('/statistics/manual?date=01.12.2026')->assertOk()->assertSee('data-mstat-closed', false)->assertSee(__('pms.mstat.closed_locked'))
+            ->assertSee('name="v[BFC]" value="120"', false);
+        $this->actingAs($fos)->post('/statistics/manual', ['date' => '01.12.2026', 'v' => ['BFC' => '999']])->assertSessionHas('error');
+        $this->assertSame(120.0, (float) DB::table('pms_manual_statistics')->where('code', 'BFC')->value('value'));
+        $this->actingAs($fom)->post('/statistics/manual', ['date' => '01.12.2026', 'v' => ['BFC' => '125', 'SPA' => '']])->assertSessionHas('status');
+        $this->assertSame([125.0], DB::table('pms_manual_statistics')->pluck('value')->map(fn ($v) => (float) $v)->all());
+        $this->assertSame(['created', 'created', 'updated', 'deleted'], DB::table('pms_audit_logs')->where('auditable_type', 'manual_statistic')->orderBy('id')->pluck('action')->all());
+
+        // Pasif yapılan koda girilmiş değer o günün ekranında kalır; yetkisiz rol ekranı açamaz
+        DB::table('pms_reason_codes')->where('category', 'manual_statistic')->where('code', 'BFC')->update(['is_active' => false]);
+        $this->actingAs($fom)->get('/statistics/manual?date=01.12.2026')->assertSee('data-code="BFC"', false);
+        $this->actingAs($fom)->get('/statistics/manual?date=02.12.2026')->assertDontSee('data-code="BFC"', false);
+        $this->actingAs($this->makeUser('HKA1', 'HKA'))->get('/statistics/manual')->assertForbidden();
+    }
 }
