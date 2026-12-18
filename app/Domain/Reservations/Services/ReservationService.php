@@ -26,6 +26,7 @@ use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -218,6 +219,14 @@ class ReservationService
             if (isset($data['room_type_id']) && $reservation->status !== 'in_house') {
                 $data['charge_room_type_id'] = $data['room_type_id'];
             }
+            // HATA-136 (Suite8): paylaşımlı odada oda tipi bütün paylaşımcılarda aynı kalır (oda / atama aşağıda grupça değişir). Paylaşımcının
+            // fiyat oda tipi (charge) ve fiyatı değişmez.
+            $typeSharers = isset($data['room_type_id']) && (int) $data['room_type_id'] !== $oldRoomType && ! SyncContext::syncing() ? $this->roomSharers($reservation) : collect();
+            foreach ($typeSharers as $m) {
+                $this->assertSharerNotLocked($m);
+                $m->update(['room_type_id' => (int) $data['room_type_id'], 'updated_by' => $userId]);
+                $m->nightRows()->where('status', 'expected')->update(['room_type_id' => (int) $data['room_type_id']]);
+            }
             // SORU-13: muafiyeti olmayan rezervasyona yeni bağlanan misafir / firma / acentanın muafiyeti geçer (alan elle verilmediyse)
             $profiles = ['profile_id', 'company_profile_id', 'agent_profile_id'];
             if (! array_key_exists('tax_exemption_id', $data) && ! $reservation->tax_exemption_id
@@ -283,13 +292,26 @@ class ReservationService
                     $reservation = $this->assignRoom($reservation, Room::query()->findOrFail($roomId), $userId, $moveReason);
                 } elseif ($reservation->status !== 'in_house') {
                     $this->assertRoomNotLocked($reservation, null);
-                    $reservation->update(['room_id' => null]);
-                    $reservation->nightRows()->update(['room_id' => null /* nights:all — oda bütün satırlardan kalkar */]);
+                    // HATA-136 (Suite8): paylaşımlı odanın ataması bütün paylaşımcılardan kalkar; içerideki ya da "Oda değiştirilmez" paylaşımcı varsa kalkmaz
+                    $sharers = SyncContext::syncing() ? collect() : $this->roomSharers($reservation);
+                    foreach ($sharers as $m) {
+                        if ($m->status === 'in_house') {
+                            throw new ReservationException(__('pms.res.err_share_inhouse', ['no' => $m->confirmation_number ?: '#'.$m->id]));
+                        }
+                        $this->assertSharerNotLocked($m);
+                    }
+                    foreach ($sharers->push($reservation) as $m) {
+                        $m->update(['room_id' => null]);
+                        $m->nightRows()->update(['room_id' => null /* nights:all — oda bütün satırlardan kalkar */]);
+                    }
                 } else {
                     throw new ReservationException(__('pms.err.inhouse_room'));
                 }
             }
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date, $oldRoomType, $oldBlock);
+            foreach ($typeSharers as $m) {
+                $this->refreshAvailability($m->fresh(), $m->arrival_date, $m->departure_date, $oldRoomType);
+            }
             // Oda tipi ya da rezervasyon tipi (ör. opsiyon → garantili, müsaitlikten düşmeye başlar) değişince bütün konaklama denetlenir
             if ($oldRoomType !== (int) $reservation->room_type_id || $oldResType !== (int) $reservation->reservation_type_id) {
                 app(BookingRules::class)->assertCapacity($reservation->fresh());
@@ -428,7 +450,53 @@ class ReservationService
         }
     }
 
+    /**
+     * Odaya atama / oda değişikliği. HATA-136 (Suite8): paylaşımlı odada (share) oda değişikliği bütün paylaşım grubuna uygulanır — aynı
+     * odadaki (ya da hep birlikte odasız) açık paylaşımcılar da yeni odaya geçer; herhangi birinde "Oda değiştirilmez" varsa taşıma reddedilir.
+     * Eski PMS eşitlemesi her rezervasyonu ayrı gönderir; orada grup uygulanmaz.
+     */
     public function assignRoom(Reservation $reservation, Room $room, ?int $userId = null, ?int $moveReasonId = null, array $vacating = []): Reservation
+    {
+        return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating) {
+            $sharers = SyncContext::syncing() ? collect() : $this->roomSharers($reservation)->filter(fn (Reservation $m) => (int) $m->room_id !== (int) $room->id);
+            foreach ($sharers as $m) {
+                $this->assertSharerNotLocked($m);
+            }
+            $result = $this->assignSingle($reservation, $room, $userId, $moveReasonId, $vacating);
+            foreach ($sharers as $m) {
+                $this->assignSingle($m->fresh(), $room, $userId, $moveReasonId, $vacating);
+            }
+
+            return $result->fresh();
+        });
+    }
+
+    /**
+     * HATA-136: rezervasyonla aynı odayı paylaşan (odası yoksa onunla birlikte odasız) açık paylaşımcılar.
+     *
+     * @return Collection<int, Reservation>
+     */
+    private function roomSharers(Reservation $reservation): Collection
+    {
+        if (! $reservation->share_group_id) {
+            return collect();
+        }
+
+        return Reservation::query()->where('share_group_id', $reservation->share_group_id)->where('id', '<>', $reservation->id)
+            ->whereIn('status', ['confirmed', 'tentative', 'in_house'])
+            ->when($reservation->room_id, fn ($q) => $q->where('room_id', $reservation->room_id), fn ($q) => $q->whereNull('room_id'))
+            ->orderBy('id')->get();
+    }
+
+    /** HATA-136 (Suite8): paylaşımcılardan birinde "Oda değiştirilmez" varsa paylaşımlı oda değişmez / kaldırılamaz. */
+    private function assertSharerNotLocked(Reservation $sharer): void
+    {
+        if ($sharer->is_room_locked && $sharer->room_id && ! SyncContext::syncing()) {
+            throw new ReservationException(__('pms.res.err_share_room_locked', ['no' => $sharer->confirmation_number ?: '#'.$sharer->id, 'room' => $sharer->room?->number ?? '']));
+        }
+    }
+
+    private function assignSingle(Reservation $reservation, Room $room, ?int $userId, ?int $moveReasonId, array $vacating): Reservation
     {
         return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating) {
             $this->assertActive($reservation);

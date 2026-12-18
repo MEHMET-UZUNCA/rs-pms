@@ -154,6 +154,8 @@ return [
         'err_waitlist_past' => 'A waitlisted reservation whose arrival date has passed cannot be confirmed; change the dates.',
         'err_waitlist_room' => 'A waitlisted reservation cannot have a room; confirm it first.',
         'err_room_locked' => 'Room :room is marked "Do not move" on this reservation. Clear the mark on the card first.',
+        'err_share_room_locked' => 'The room is shared: room :room is marked "Do not move" on sharer :no. All sharers move together; clear the mark on that card first.',
+        'err_share_inhouse' => 'The room is shared: sharer :no is in house, so the room cannot be removed. Move the room or take the reservation out of the share first.',
     ],
 
     // Housekeeping / room status — Suite8 terms

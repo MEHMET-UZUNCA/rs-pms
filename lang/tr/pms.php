@@ -155,6 +155,8 @@ return [
         'err_waitlist_past' => 'Geliş tarihi geçmiş bekleme listesi rezervasyonu kesinleştirilemez; tarihleri değiştirin.',
         'err_waitlist_room' => 'Bekleme listesindeki rezervasyona oda verilmez; önce kesinleştirin.',
         'err_room_locked' => 'Bu rezervasyonda :room odası "Oda değiştirilmez" işaretli. Önce karttaki işareti kaldırın.',
+        'err_share_room_locked' => 'Oda paylaşımlı: paylaşımdaki :no rezervasyonunda :room odası "Oda değiştirilmez" işaretli. Paylaşımdaki bütün misafirler birlikte taşınır; önce o karttaki işareti kaldırın.',
+        'err_share_inhouse' => 'Oda paylaşımlı: paylaşımdaki :no rezervasyonu içeride; odanın ataması kaldırılamaz. Oda değiştirin ya da önce paylaşımdan çıkarın.',
     ],
 
     'hk' => [

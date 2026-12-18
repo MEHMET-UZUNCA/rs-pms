@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-136: paylaşımlı odada oda değişikliği bütün gruba (Suite8) (Geliştirici 1):** Room Rack'te paylaşımcılardan biri taşınınca
+  yalnız o rezervasyon taşınıyor, paylaşım bölünüyor ve ortağın "Oda değiştirilmez" işareti aşılıyordu. Artık oda değişikliği (Room Rack,
+  kartta oda değişikliği, içerideki misafirin oda değişimi, oda tipi değişikliği) aynı odadaki açık paylaşımcıları da taşır; oda ataması
+  kaldırılınca hepsinden kalkar (içeride paylaşımcı varsa kaldırılmaz). Paylaşımcılardan birinde "Oda değiştirilmez" varsa hiçbiri
+  taşınmaz, ileti işaretli rezervasyonu söyler. Belge: docs/07. Test: ShareRoomMoveTest.
 - **docs/eksikler.md: parti 5 ve 6 tamam, parti 7'de kalanlar (Geliştirici 1):** Parti 5 (komisyon, komisyon kodları, vergi muafiyeti,
   stopaj, iptal / depozito politikaları, voucher ve tipleri, rebate kodları) ve parti 6 (promosyonlar, doluluğa göre fiyat, fiyat
   sınırları, gün tipleri ve takvim, fiyat kısıtlamaları) ekranlarıyla doğrulandı, ✅. Parti 7'de çamaşırhane ve onay istekleri karar
