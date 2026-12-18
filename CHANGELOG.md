@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **IFC8 log yolu: gece kapanışında bekleyen çek sonra yazılır:** "Folyoya da yaz" açıkken kapanış sürerken gelen çek
+  (`not_posted:night_audit_running`) isteğiyle saklanır, kapanış bitince sonraki okumada folyoya bir kez yazılır (önceden elle işlenmesi
+  gerekiyordu). docs/04 §4.7, docs/25. (M.U)
 - **Gece kapanışı arayüzlere NS / NE gönderir (Suite8 / IFC8):** kapanış "running" olurken santral / TV kuyruğuna FIAS `NS` (Night Audit
   Start), "running"den çıkınca (tamamlandı, kontrolde durdu ya da hata) `NE` yazılır; arada gelen ücret yine `AS=NA` ile geri çevrilir
   (HATA-106). Genel Ayarlar → Gece kapanışı → `interface_signal`: Varsayılan (Suite8) `declared` — yalnız LR ile NS / NE isteyen arayüze;

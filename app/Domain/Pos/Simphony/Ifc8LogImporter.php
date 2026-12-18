@@ -2,6 +2,7 @@
 
 namespace App\Domain\Pos\Simphony;
 
+use App\Domain\Cashiering\Exceptions\NightAuditRunningException;
 use App\Domain\Core\Models\Property;
 use App\Support\Heartbeat;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -16,10 +17,15 @@ use Illuminate\Support\Str;
  *    Cevabı henüz gelmemiş istek bir sonraki tura saklanır. GuestCheckdetail (fiş) çeke eklenir.
  *  - Her istek bir kez kaydedilir (idempotency: çek tarihi/saati + kasa + sıra + çek no + ödeme tipi + tutar + log zamanı) — pms_pos_postings, kaynak "ifc8".
  *  - "Folyoya da yaz" açıksa kabul edilen oda hesabı (601) kayıtları misafirin folyosuna Simphony doğrudan bağlantısındaki kurallarla yazılır.
+ *  - Gece kapanışı sırasında folyoya yazılamayan çek (not_posted:night_audit_running, HATA-106) isteğiyle saklanır; kapanış bitince
+ *    sonraki okumada kendiliğinden yeniden yazılır (Suite8 IFC: NE'den sonra bekleyen kayıtlar gönderilir).
  */
 class Ifc8LogImporter
 {
     public const STATE = 'simphony.ifc8.state';
+
+    /** Gece kapanışı sürerken folyoya yazılamadı (MessageHandler::postFromLog notu; 30 karaktere sığar). */
+    public const AUDIT_HELD = 'not_posted:'.NightAuditRunningException::CODE;
 
     private int $posted = 0;
 
@@ -38,6 +44,7 @@ class Ifc8LogImporter
         $offsets = $state['offsets'] ?? [];
         $pending = $state['pending'] ?? [];
         $recent = $state['recent'] ?? [];   // çek no → bu okumalarda yeni kaydedilen istek (fiş ona eklenir)
+        $this->retryAuditHeld($interface);
         $files = glob($dir.'/'.($interface->log_pattern ?: 'M87POS_SPH_IFC*.RTF')) ?: [];
         usort($files, fn ($a, $b) => filemtime($a) <=> filemtime($b));
         $offsets = array_intersect_key($offsets, array_flip(array_map('basename', $files)));   // silinen dosyalar unutulur
@@ -149,10 +156,42 @@ class Ifc8LogImporter
         }
         if ($ok && $interface->log_post_to_folio) {
             $r = self::chargeRequest($req, $answer);
-            $this->posted += $this->handler->postFromLog((int) $p->id, $id, $r, $key) ? 1 : 0;
+            if ($this->handler->postFromLog((int) $p->id, $id, $r, $key)) {
+                $this->posted++;
+            } elseif (DB::table('pms_pos_postings')->where('id', $id)->value('reject_reason') === self::AUDIT_HELD) {
+                // Gece kapanışı sürüyor: istek saklanır, kapanış bitince retryAuditHeld yeniden yazar
+                DB::table('pms_pos_postings')->where('id', $id)->update(['subtotals' => json_encode(json_decode($row['subtotals'], true)
+                    + ['ifc8_retry' => ['req' => $req, 'answer' => $answer]])]);
+            }
         }
 
         return [$ok ? 'accepted' : 'rejected', $id];
+    }
+
+    /**
+     * Gece kapanışı sırasında folyoya yazılamayan (AUDIT_HELD) çekler: kapanış bitince saklanan istekle yeniden yazılır. İdempotency anahtarı
+     * aynı olduğundan iki kez yazılmaz; kapanış hâlâ sürüyorsa beklenir.
+     */
+    private function retryAuditHeld(object $interface): void
+    {
+        if (! $interface->log_post_to_folio) {
+            return;
+        }
+        $rows = DB::table('pms_pos_postings')->where('interface_id', $interface->id)->where('status', 'accepted')->where('reject_reason', self::AUDIT_HELD)
+            ->orderBy('id')->limit(200)->get(['id', 'property_id', 'subtotals', 'idempotency_key']);
+        if ($rows->isEmpty() || DB::table('pms_night_audit_runs')->where('property_id', $interface->property_id)->where('status', 'running')->exists()) {
+            return;
+        }
+        foreach ($rows as $row) {
+            $retry = json_decode((string) $row->subtotals, true)['ifc8_retry'] ?? null;
+            if (! is_array($retry)) {
+                continue;   // bu sürümden önceki kayıt: istek saklanmamış
+            }
+            DB::table('pms_pos_postings')->where('id', $row->id)->update(['reject_reason' => null]);   // yazılamazsa postFromLog nedeni yeniden yazar
+            if ($this->handler->postFromLog((int) $row->property_id, (int) $row->id, self::chargeRequest($retry['req'] ?? [], $retry['answer'] ?? []), (string) $row->idempotency_key)) {
+                $this->posted++;
+            }
+        }
     }
 
     /**

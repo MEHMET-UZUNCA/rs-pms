@@ -18,6 +18,8 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 | MUR / DND gece kapanışında | İşaretler kalır | İşaretler kalıyordu | Ayar eklendi. Varsayılan (Suite8): işaretler kalır (SORU-23) |
 | No-show cezası | Yalnız garantili rezervasyonlara | Bütün no-show'lara yazılıyordu | Varsayılan (Suite8): yalnız garantili; ayarla garantisizlere de (SORU-22) |
 | Günlük istatistik | Walk-in, iptal, day use, brüt gelir ve blok sayıları | Bu sütunlar hep 0'dı | Dolduruluyor (L2) |
+| Gece kapanışı arayüz bildirimi | IFC'ye FIAS NS (başladı) / NE (bitti) | Gönderilmiyordu | NS / NE kuyruğa yazılır. Varsayılan (Suite8): yalnız LR ile isteyen arayüze; `night_audit.interface_signal` (docs/16) |
+| IFC8 log yolunda kapanış sırasındaki çek | IFC bekleyen kayıtları NE'den sonra gönderir | `not_posted:night_audit_running` kalıyordu, elle işlenmesi gerekiyordu | İstek saklanır, kapanış bitince sonraki okumada yazılır |
 
 ## Uyumlu bulunanlar
 
@@ -45,5 +47,5 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
    süzgeçleri var. Renkler (In House, Expected, Tentative, OOO, OOS) uyumlu.
 3. **İstatistiğin diğer boyutları.** `pms_daily_statistics` tablosuna yalnız toplam ve oda tipi satırları yazılıyor. Market segment, kaynak, fiyat kodu,
    uyruk, acenta ve şirket boyutları yazılmıyor.
-4. **IFC8 log yolu.** Gece kapanışı sırasında gelen ve `not_posted:night_audit_running` olarak işaretlenen çek kendiliğinden yeniden denenmiyor.
-   Kapanıştan sonra yeniden işlenmesi için bir görev gerekir.
+4. **Kapı kilidi (key card) arayüzü (SORU-25).** Arayüz belgesinde geçiyor ama üründe yok (`pms_key_cards` tablosu boş duruyor). Suite8'deki
+   encode / duplicate / delete akışı ve PMS tarafında gerekenler koordinatöre not olarak iletildi; otelin kilit sistemi öğrenilince yapılacak.
