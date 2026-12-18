@@ -116,7 +116,7 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 
 ## Menü kapsamı (otelin kullandıkları, 26.11.2026)
 
-- Reservation / Front Desk: New Financial Account (yapıldı), Lost & Found (yapıldı), Queue Rooms (yapıldı), Traces, Room Blocking; Group / Block / Waitlist / Quick Reservation kullanımı sorulacak. **Messages + Locator kullanılmayacak** (otel kararı); Simphony kasası mesaj sorduğunda "mesaj yok" cevabı alır.
+- Reservation / Front Desk: New Financial Account (yapıldı), Lost & Found (yapıldı), Queue Rooms (yapıldı), Traces, Room Blocking; Group / Block / Waitlist / Quick Reservation kullanımı sorulacak. **Messages + Locator kullanılmayacak** (otel kararı); Simphony kasası mesaj sorduğunda "mesaj yok" cevabı alır. **Kapı kilidi arayüzü şimdilik yapılmayacak** (otel kararı, SORU-25); kartlar kilit üreticisinin yazılımında basılır.
 - Lost & Found eşya grupları ve ortak alanlar başlangıç listesi; otelin kendi listesi gelirse değiştirilecek (şimdilik pms_reason_codes: lost_found_group, public_place).
 - Rooms Management: House Status, Out of Order listesi, Room History, Housekeeping alt durum çubuğu (yapıldı). Fidelio'daki kullanıcı tanımlı kayıtlı aramalar yerine sabit süzgeçler (Alt+1–8) var; gerekirse eklenecek. **Attendants ve Maintenance alınmayacak.**
 - Diğer Financial Account grupları (PM Accounts dışında) otelden bekleniyor.
@@ -155,7 +155,8 @@ Kullanıcı kararı: hepsi yapılacak, gerekmeyecek olanlar bekletilecek.
 - Kanal yöneticisi.
 - Logo.
 - Webhook / outbox / external_refs.
-- Kapı kilidi (key_cards).
+- Kapı kilidi (key_cards): **Kapı kilidi arayüzü şimdilik yapılmayacak (otel kararı, SORU-25).** Canlıya bu arayüz olmadan geçilir;
+  kartlar bugünkü gibi kilit üreticisinin kendi yazılımında basılır.
 - Simphony BI satış satırları.
 - Görevli atamaları ve servis istekleri: otel "alınmayacak" dedi.
 - Medya, bildirimler, ön check-in, ödeme bağlantıları.

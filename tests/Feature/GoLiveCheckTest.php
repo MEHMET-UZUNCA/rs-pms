@@ -59,6 +59,7 @@ class GoLiveCheckTest extends DomainTestCase
             $out = Artisan::output();
             $this->assertSame(0, $code, $out);
             $this->assertStringContainsString('Hata yok', $out);
+            $this->assertStringNotContainsStringIgnoringCase('kilit', $out);   // kapı kilidi arayüzü şimdilik yok (otel kararı, SORU-25): sorulmaz
         } finally {
             app()['env'] = $env;
             array_map('unlink', glob("{$dir}/*/*"));

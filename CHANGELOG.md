@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Kapı kilidi arayüzü şimdilik yapılmayacak (otel kararı, SORU-25) (Geliştirici 1):** docs/eksikler.md (Bekliyor ve menü kapsamı,
+  Messages / Locator gibi), docs/28 §28.4 (canlıya arayüzsüz geçilir; kartlar kilit üreticisinin kendi yazılımında basılır) ve docs/25
+  güncellendi. `pms:golive-check` bu arayüzü sormaz; GoLiveCheckTest bunu da denetler.
 - **Düşük (j): doğrulama iletilerinde alan adı ekrandaki gibi (Geliştirici 1):** (1) Genel etiketler (lang/{tr,en}/validation.php
   'attributes', 361 alan) ekrandaki alan adından alındı (yazım ve büyük harf; örn. Nationality, Phone, E-mail, Statement e-mail, Pieces);
   ekranda adı olmayanlar elle yazıldı. Cari hesap, profil, departman kodu, paket ve bagaj formlarında denetleyici formun dil anahtarlarını
