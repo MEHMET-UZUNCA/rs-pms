@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-126 — depozito isteği olan rezervasyon kartı 500 veriyordu (Geliştirici 1):** HATA-122'de kopya aday listesi için
+  `$d['id']` yapılan satırlar depozito isteği döngüsündeydi (satırlar nesne). Depozito döngüsü yine `$d->id`, kopya listesi `$dup`
+  kullanır. Testler kartı `assertOk` ile denetler (hata sayfası şablon metnini içerdiği için `assertSee` yanlış geçiyordu) (docs/03). (M.U)
 - **SORU-29 test uyumu (Geliştirici 1):** OverbookingTest aynı adla art arda rezervasyon açtığından artık çıkan kopya aday listesini
   "yine de kaydet" ile geçer; davranış değişmedi. (M.U)
 - **Düşük (c) — telefon biçimleri eşleşir (Geliştirici 1):** "0555 111 22 33" ile "+905551112233" kopya aramasında, profil
