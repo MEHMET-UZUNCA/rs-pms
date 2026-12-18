@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **docs/26 — Suite8 uyum kontrolü, ön büro / finans (Geliştirici 1):** rezervasyon, profil, fiyat / paket, kasa, cari ve arayüzlerin
+  Suite8 karşılaştırması: düzeltilenler, uyumlu bulunanlar, bilinçli farklar ve koordinatöre büyük işler (fiyat sorgusu, beraberindeki misafirler,
+  misafir mesajları, Simphony satış aktarımı, Logo gönderimi). (M.U)
 - **Suite8 uyum — rezervasyon kopyalama (Geliştirici 1):** kartta "Kopyala" aynı misafir, oda tipi, fiyat kodu, kişi sayısı, kodlar, firma /
   acenta ve garantiyle yeni kart açar (`/reservations/new?copy={id}`); yeni kartta seçili misafir adıyla görünür (docs/07, docs/26). (M.U)
 - **Suite8 uyum — profil istatistiği (Geliştirici 1):** `pms_profile_stats` hiç doldurulmuyordu. Profil özetinde konaklama, gece, oda /
