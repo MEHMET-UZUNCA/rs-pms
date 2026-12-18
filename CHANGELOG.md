@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Performans — kart ve ana sayfa (Geliştirici 1):** kartın uygun oda listesi bütün gece tablosunu tarıyordu (oda tipinin odalarına
+  süzülür, yeni oda + gün dizini); ana sayfa doğum günleri profilleri DATE_FORMAT ile tarıyordu (sanal `birth_mmdd` sütunu + dizin).
+  Göç `2026_12_24_100000` (çevrimiçi, 1553 kuralına uygun geri alma). QA boyutunda tek istek: ana sayfa ~150 → 57 ms, kart ~115 → 52 ms;
+  10 kullanıcıda p95 ana sayfa 1.117 → 873, kart 850 → 759, folyo 884 → 778 ms (docs/15). (M.U)
 - **Düşük (e) — pansiyon değişikliği tarih iletisi çevrildi (Geliştirici 1):** `/reservations/{id}/board` ISO dışı ya da ters tarih
   aralığında çerçevenin İngilizce "must match the format Y-m-d" iletisi yerine kullanıcı dilinde ileti verir (alan adı dahil) (docs/14). (M.U)
 - **Düşük (d) — SORU-26: aynı dövizle ödeme önce kendi talebine (Geliştirici 1):** TRY ve EUR talebi olan rezervasyonda (1764) EUR
