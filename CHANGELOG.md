@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Düşük (q): açılamayan ekrana bağlantı yok (Geliştirici 1):** Muhasebe kullanıcısı ana ekranda ve değişiklik kaydında rezervasyon
+  kartına (403), finans ayarlarında outlet ekranına (403) bağlantı görüyordu. Yeni `<x-route-link>` bileşeni hedef rotanın izinlerini
+  (pms:route-permissions tablosu, `App\Support\RouteAccess`) denetler; izin yoksa metin bağlantısız yazılır. Ana ekran, değişiklik kaydı,
+  Simphony ayarı bileşeni kullanır; ayar ağacında Outlets izinle. Kat hizmetleri görünümleri (ör. /queue-rooms) için bileşen Geliştirici 2'ye
+  hazır. Belge: docs/27. Test: LinkPermissionTest (ACC kullanıcısı ana ekranı, değişiklik kaydını ve açabildiği bütün ayar ekranlarını gezer).
 - **Düşük (o): günübirlik çıkış iletisinde iade sözcükleri (Geliştirici 1):** Ön ödeme fazla olunca ileti "ödenecek tutar -5.100,00 TRY.
   Tahsil edip…" diyordu. Bakiye eksiyse (misafirin alacağı) "misafire iade edilecek tutar 5.100,00 TRY. İadeyi yapıp yeniden çıkış
   yapın." (HATA-127 iletisi gibi). Belge: docs/08, docs/26. Test: DayUseCheckoutTest.

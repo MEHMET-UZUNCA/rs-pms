@@ -20,7 +20,7 @@
             @forelse ($rows as $log)
                 <tr class="align-top"><td class="tabular-nums">{{ \Illuminate\Support\Carbon::parse($log->created_at)->format('d.m.Y H:i') }}</td><td>{{ $log->username ?? __('pms.audit_log.system') }}</td>
                     <td>{{ __('pms.audit_log.types.'.$log->auditable_type) === 'pms.audit_log.types.'.$log->auditable_type ? $log->auditable_type : __('pms.audit_log.types.'.$log->auditable_type) }}</td>
-                    <td>@if ($log->auditable_type === 'reservation')<a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $log->auditable_id) }}">#{{ $log->auditable_id }}</a>@else #{{ $log->auditable_id }}@endif</td>
+                    <td>@if ($log->auditable_type === 'reservation')<x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $log->auditable_id)">#{{ $log->auditable_id }}</x-route-link>@else #{{ $log->auditable_id }}@endif</td>
                     <td>{{ __('pms.audit_log.actions.'.$log->action) === 'pms.audit_log.actions.'.$log->action ? $log->action : __('pms.audit_log.actions.'.$log->action) }}</td>
                     <td class="text-[12.5px]">@include('partials.audit-changes', ['log' => $log])</td></tr>
             @empty

@@ -465,6 +465,11 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/{type}/{id}/attachments` | attachments.index | attachments.view |
 | POST | `/{type}/{id}/attachments` | attachments.store | attachments.manage |
 
+Bağlantılar (düşük q): kullanıcının açamayacağı ekrana bağlantı verilmez. `<x-route-link :href="…">` hedef adresin rotasındaki `permission:`
+ara katmanlarını (bu tablo) oturumdaki kullanıcı için denetler (`App\Support\RouteAccess`); geçmezse metin bağlantısız (`data-no-access`)
+yazılır. Ana ekran, değişiklik kaydı ve ayar ağacı bunu kullanır; LinkPermissionTest muhasebe kullanıcısıyla (ACC) ana ekranı, değişiklik
+kaydını ve açabildiği bütün ayar ekranlarını gezip 403 veren bağlantı olmadığını denetler.
+
 ## 27.3 Nesne erişimi (IDOR)
 
 - Tesis kapsamı: global sorgu kapsamı yok; adreste kimlik alan (`{reservation}`, `{profile}`, `{folio}` …) her denetçi kaydın
