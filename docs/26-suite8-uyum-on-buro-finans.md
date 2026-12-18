@@ -64,6 +64,9 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
 2. **Beraberindeki misafirler (accompanying guests) — yapıldı.** Kart → Profiller: var olan kişi profili ya da yeni profil (ad, uyruk, doğum
    tarihi, kimlik; numara şifreli), rol (beraberinde / çocuk ve yaş), çıkarma. Sicil kartında kimlikle, içerideki misafirler raporunda ana
    misafirin yanında, Simphony ad sorgusunda ve PROISV kimlik bildirimi listesinde görünür; giriş / çıkış zamanları kişilere de yazılır. docs/03.
+   SORU-30, Varsayılan (Suite8): basılı kayıt kartı / polis formunda ana misafirin ve refakatçilerin belge numarası tam basılır
+   (Genel ayarlar → Kayıt kartı `registration_card.mask_document_no`, varsayılan kapalı; açılırsa yalnız son 4 hane); ekrandaki rezervasyon
+   kartında numara her zaman maskeli.
 3. **Misafir mesajları (Messages) — yapılmayacak.** Otel kararı: kullanılmayacak (docs/eksikler, Messages + Locator). Simphony mesaj / yer
    sorgusuna "bulunamadı" cevabı verilir; mesaj lambası yalnız elle (hat yetkileri).
 4. **Simphony satış aktarımı (Akış 2) — açılış kapsamı dışında.** Simphony yalnız oda hesabına yazar (Akış 1); bütün çeklerin aktarımı

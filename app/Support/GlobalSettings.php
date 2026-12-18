@@ -77,6 +77,11 @@ class GlobalSettings
             'zip_upper_case' => ['bool', true], 'duplicate_search' => ['bool', true], 'check_duplicates_after_edit' => ['bool', true], 'duplicate_search_name_only' => ['bool', true], 'phone_country_code' => ['text:5', '90'],
             'show_more_fields' => ['bool', true], 'no_mailing_on_new_profile' => ['bool', false],
         ],
+        // SORU-30: basılı kayıt kartı / polis formunda belge numarası. Varsayılan (Suite8): tam numara (ana misafir ve refakatçiler);
+        // açılırsa yalnız son 4 hane. Ekrandaki rezervasyon kartında numara her zaman maskeli.
+        'registration_card' => [
+            'mask_document_no' => ['bool', false],
+        ],
     ];
 
     public const LANGUAGES = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский', 'he' => 'עברית', 'ar' => 'العربية'];

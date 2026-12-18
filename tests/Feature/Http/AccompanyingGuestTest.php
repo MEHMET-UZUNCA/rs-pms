@@ -63,7 +63,7 @@ class AccompanyingGuestTest extends DomainTestCase
 
         $reg = $this->actingAs($this->user)->get("/reservations/{$r->id}/registration-card")->assertOk()->getContent();
         $this->assertStringContainsString('Yıldız, Ece', $reg);
-        $this->assertStringContainsString('•••••5678', $reg);
+        $this->assertStringContainsString('U12345678', $reg);   // SORU-30: basılı kartta refakatçinin numarası da tam (Varsayılan (Suite8))
 
         $report = $this->actingAs($this->user)->get('/reports?r=in_house&show=1')->assertOk()->getContent();
         $this->assertStringContainsString(e('+ Yıldız, Ece (TR), '.$other->display_name), $report);

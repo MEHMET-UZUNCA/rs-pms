@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **SORU-30 (1): kayıt kartında belge numarası (Geliştirici 1):** Varsayılan (Suite8): basılı kayıt kartı / polis formunda ana
+  misafirin ve beraberindekilerin kimlik / pasaport numarası tam basılır (önceden ikisi de yalnız son 4 haneydi). Yeni ayar Genel ayarlar →
+  **Kayıt kartı** sekmesi `registration_card.mask_document_no` (varsayılan kapalı; açılırsa yalnız son 4 hane). Ekrandaki rezervasyon
+  kartında refakatçi numarası her zaman maskeli. Test: RegistrationCardTest, AccompanyingGuestTest. Belge: docs/26, docs/eksikler.
 - **HATA-132: refakatçi profili anonimleştirilmiyor (Geliştirici 1):** KVKK anonimleştirmesi yalnız `pms_reservations.profile_id`'ye
   bakıyordu; konaklayan rezervasyonda refakatçi (`pms_reservation_guests`) olan profil anonimleştirilebiliyordu. Artık profil etkin
   (confirmed / tentative / waitlist / inquiry / in_house — bekleyen geliş dahil) bir rezervasyonda ana misafir ya da refakatçiyse elle

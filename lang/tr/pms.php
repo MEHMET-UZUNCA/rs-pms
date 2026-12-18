@@ -963,13 +963,14 @@ Kaya, Ayşe
 
     'global' => ['title' => 'Genel ayarlar', 'saved' => 'Ayarlar kaydedildi.',
         'tabs' => ['generic' => 'Otel bilgileri', 'billing' => 'Billing', 'ar' => 'Cari hesaplar (A/R)', 'night_audit' => 'Gece kapanışı', 'housekeeping' => 'Kat Hizmetleri', 'profile' => 'Profil',
-            'logo' => 'Logo',
+            'logo' => 'Logo', 'registration_card' => 'Kayıt kartı',
         ],
         'hints' => ['generic' => 'Fatura, folyo, onay mektubu ve raporlarda kullanılan otel bilgileri.', 'billing' => 'Fidelio Global Settings → Billing 1–4. Kayıt tutarı sınırı aşılınca kayıttan önce onay sorulur; hesap (FA) varsayılanları yeni rezervasyonsuz hesaba gelir.',
             'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Ülke zorunlu" seçiliyse uyruğu boş içerideki misafir varken gece kapanışı durur. Arayüzlere gece kapanışı başında ve sonunda FIAS NS / NE gider; Varsayılan (Suite8): yalnız bağlantıda bu kayıtları isteyen (LR) arayüze.',
             'housekeeping' => 'Suite8 kat hizmetleri parametreleri. Varsayılan (Suite8): gece kapanışı MUR / DND işaretlerine dokunmaz; işaretler check-out, oda değişimi ya da temizlikle kalkar.',
             'profile' => 'Fidelio Global Settings → Profile. Varsayılan dil ve ülke yeni profile gelir.',
             'logo' => 'Logo Tiger 3 aktarımı (docs/05). Otel Logo bilgilerini verene kadar varsayılanlar: partiler gece kapanışından sonra üretilir, eksik eşleme gece kapanışını durdurmaz, aktarım XML dosyasıyla. Firma, dönem, fiş tipi, iş yeri ve bölüm Logo\'da doğrulanacak. Logo kullanıcısı ve şifresi burada tutulmaz.',
+            'registration_card' => 'Basılı kayıt kartı / polis formu. Varsayılan (Suite8): ana misafirin ve refakatçilerin kimlik / pasaport numarası tam basılır. Ekrandaki rezervasyon kartında numaranın yalnız son 4 hanesi görünür.',
         ],
         'o' => ['first_day_of_week' => ['1' => 'Pazartesi', '7' => 'Pazar'], 'interface_signal' => ['declared' => 'Yalnız NS / NE isteyen arayüze (Varsayılan, Suite8)', 'always' => 'Her etkin arayüze', 'off' => 'Kapalı'], 'folio_style' => ['detailed' => 'Ayrıntılı', 'summary' => 'Özet'],
             'transport' => ['xml' => 'XML dosyası (Logo\'da elle içe aktarma)', 'rest' => 'Logo REST servisi (henüz yapılandırılmadı)', 'lobjects' => 'LObjects köprüsü (henüz yapılandırılmadı)'],
@@ -997,6 +998,7 @@ Kaya, Ayşe
             'department' => 'Logo bölüm',
             'duplicate_search_name_only' => 'Rezervasyonda yeni misafir: aynı soyad ve adlı profilleri göster (büyük / küçük harf ve aksan duyarsız)',
             'phone_country_code' => 'Eşleştirmede yerel telefon numarasına eklenen ülke kodu (ör. 0555… → +90555…)',
+            'mask_document_no' => 'Kayıt kartında belge numarasının yalnız son 4 hanesini bas',
         ],
     ],
 
