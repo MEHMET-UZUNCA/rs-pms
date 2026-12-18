@@ -70,7 +70,7 @@ class NightAuditDueOutTest extends DomainTestCase
             app(NightAuditService::class)->run($this->property);
             $this->fail('Çıkışı yapılmamış günübirlik kapanışı durdurmadı');
         } catch (NightAuditException $e) {
-            $this->assertStringContainsString('departures_pending', $e->getMessage());
+            $this->assertStringContainsString(__('pms.audit.check.departures_pending'), $e->getMessage());
         }
         $this->assertSame(['2026-12-01', true], [$r->fresh()->departure_date->toDateString(), (bool) $r->fresh()->is_day_use]);
         $this->assertSame([], $this->roomCharges($r));

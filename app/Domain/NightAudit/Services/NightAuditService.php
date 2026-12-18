@@ -400,7 +400,8 @@ class NightAuditService
         if ($blocking) {
             DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'held']);
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'checks')->update(['status' => 'failed', 'error' => implode(', ', $blocking)]);
-            throw new NightAuditException(__('pms.err.audit_blocked', ['checks' => implode(', ', $blocking)]));
+            // ekrandaki adlarla (iç kodlar değil)
+            throw new NightAuditException(__('pms.err.audit_blocked', ['checks' => implode(', ', array_map(fn ($c) => __('pms.audit.check.'.$c), $blocking))]));
         }
 
         // A2/A5: kalan geliş-çıkış ve oda durumu raporları kontroller geçtiği andaki haliyle (uzatma, no-show ve oda ücreti adımlarından önce);

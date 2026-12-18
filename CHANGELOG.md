@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (d): gece kapanışını engelleyen kontroller iletide adlarıyla:** "Gece kapanışını engelleyen kontroller: departures_pending,
+  arrivals_pending" gibi iç kodlar yazılıyordu; artık ekrandaki adlar (ör. "Çıkışı yapılmamış misafirler (Due out)"). Test:
+  NightAuditScreenTest. (M.U)
 - **Düşük (a): SORU-31 amir onayı hepsi ya da hiçbiri:** çıkışı yapılmamış misafirler tek tek uzatılıyordu; birinin odası çakışınca kapanış
   duruyor ama öncekiler (ör. 1897) uzatılmış kalıyordu. Artık önce bütün uzatılacakların yeni gecelerinde oda çakışması denetlenir (çakışanlar
   iletide birlikte); biri uzatılamazsa hiçbiri uzatılmaz, uzatmalar tek işlemde. Varsayılan (Suite8). Test: NightAuditDueOutTest. docs/07. (M.U)

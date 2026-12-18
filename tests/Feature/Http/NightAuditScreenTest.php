@@ -63,7 +63,9 @@ class NightAuditScreenTest extends DomainTestCase
 
     public function test_blocked_without_override_then_completes_with_supervisor_reason(): void
     {
-        $this->actingAs($this->manager)->post('/night-audit', $this->form())->assertSessionHas('error');
+        // Düşük d: engelleyen kontroller ekrandaki adlarıyla, iç kodlar değil
+        $this->actingAs($this->manager)->post('/night-audit', $this->form())
+            ->assertSessionHas('error', fn ($e) => str_contains($e, 'Due out reservations') && ! str_contains($e, 'departures_pending') && ! str_contains($e, 'arrivals_pending'));
         $this->assertSame('2026-12-01', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
         $this->actingAs($this->manager)->get('/night-audit')->assertSee('Continue Night Audit')->assertSee('data-status="failed"', false);
 

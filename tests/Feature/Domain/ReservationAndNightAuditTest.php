@@ -319,7 +319,7 @@ class ReservationAndNightAuditTest extends DomainTestCase
             app(NightAuditService::class)->run($this->property);
             $this->fail('Çıkışı geçmiş misafir varken kapanış yapıldı');
         } catch (NightAuditException $e) {
-            $this->assertStringContainsString('departures_pending', $e->getMessage());
+            $this->assertStringContainsString(__('pms.audit.check.departures_pending'), $e->getMessage());
         }
         $this->assertSame('held', DB::table('pms_night_audit_runs')->where('business_date', '2026-12-02')->value('status'));
 
