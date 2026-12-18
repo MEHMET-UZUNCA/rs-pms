@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Suite8 uyum — profil istatistiği (Geliştirici 1):** `pms_profile_stats` hiç doldurulmuyordu. Profil özetinde konaklama, gece, oda /
+  toplam gelir, iptal, no-show ve ilk / son konaklama rezervasyon ve folyo kayıtlarından anlık hesaplanır (`ProfileStatistics`) (docs/07, docs/26). (M.U)
 - **Suite8 uyum — "Oda değiştirilmez" (Do Not Move) (Geliştirici 1):** `is_room_locked` alanı vardı ama kullanılmıyordu. Kartta
   işaretlenir; işaretliyken oda Room Rack'ten, oda değişiminden ya da karttan değiştirilemez / kaldırılamaz (docs/07, docs/26). (M.U)
 - **Logo düşük (c) — aktarılmış partiyi yeniden üretme gerekçeli (Geliştirici 1):** Logo'ya aktarılmış parti için ekran "önce Logo'da

@@ -529,6 +529,7 @@ return [
         'dup_title' => 'Similar profiles found. Use an existing profile or save as a new profile anyway.',
         'dup_use' => 'Use existing',
         'dup_save_anyway' => 'Save anyway',
+        'stats' => ['stays' => 'Stays', 'nights' => 'Nights', 'room_revenue' => 'Room revenue', 'total_revenue' => 'Total revenue', 'cancellations' => 'Cancellations', 'no_shows' => 'No-shows', 'first_last' => 'First / last stay'],
     ],
     'fixed' => [
         'code' => 'Transaction code', 'description' => 'Description', 'quantity' => 'Qty', 'amount' => 'Amount', 'total' => 'Total', 'frequency' => 'Frequency',

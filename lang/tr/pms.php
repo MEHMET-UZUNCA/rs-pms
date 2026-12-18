@@ -529,6 +529,7 @@ return [
         'dup_title' => 'Benzer profil bulundu. Var olan profili kullanın ya da yine de yeni profil olarak kaydedin.',
         'dup_use' => 'Var olanı kullan',
         'dup_save_anyway' => 'Yine de kaydet',
+        'stats' => ['stays' => 'Konaklama', 'nights' => 'Gece', 'room_revenue' => 'Oda geliri', 'total_revenue' => 'Toplam gelir', 'cancellations' => 'İptal', 'no_shows' => 'Gelmedi', 'first_last' => 'İlk / son konaklama'],
     ],
     'fixed' => [
         'code' => 'Departman kodu', 'description' => 'Açıklama', 'quantity' => 'Adet', 'amount' => 'Tutar', 'total' => 'Toplam', 'frequency' => 'Sıklık',
