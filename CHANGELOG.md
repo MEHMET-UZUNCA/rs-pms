@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **SORU-26 — dövizle alınan depozito isteğe sayılır (Geliştirici 1):** TL depozito isteği EUR ödemeyle (ödeme kuruyla), EUR isteği TL
+  ödemeyle (günün folyo kuruyla) karşılanabilir; önce aynı dövizdeki ödeme kullanılır. Genel ayarlar → Billing
+  `deposit_request_same_currency_only` (Varsayılan (Suite8) kapalı) açılırsa yalnız aynı döviz (docs/22). (M.U)
 - **HATA-119 — iptal edilen günübirlik geri alınabilir (Geliştirici 1):** Reinstate çıkış = giriş olan günübirliği "tarih geçmiş"
   sayıp reddediyordu; artık giriş günü geçmemiş günübirlik geri alınır, geçmişse reddedilir (docs/08). (M.U)
 - **HATA-121 — döviz faturada satırlar kendi döviz tutarıyla (Geliştirici 1):** EUR basılan faturada EUR yazılmış kayıt (ör. 100 EUR gece)

@@ -947,6 +947,7 @@ Kaya, Ayşe
             'night_audit_reset_dnd_mur' => 'Gece kapanışı MUR / DND işaretlerini kaldırır',
             'no_show_penalty_non_guaranteed' => 'No-show cezası garantisiz rezervasyon tiplerine de yazılır',
             'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
+            'deposit_request_same_currency_only' => 'Depozito isteği yalnız kendi dövizindeki ödemeyle karşılanır',
         ],
     ],
 
