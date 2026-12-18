@@ -39,7 +39,8 @@ class MealPlanController extends Controller
     public function change(Request $request, Reservation $reservation): RedirectResponse
     {
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
-        $data = $request->validate(['from' => ['required', 'date'], 'to' => ['required', 'date', 'after_or_equal:from'], 'package_id' => ['nullable', 'integer'], 'adjust_rate' => ['nullable', 'boolean']]);
+        // low g: yalnız ISO tarih (Y-m-d); "12/11/2026" gibi biçimler gün / ay karışıklığıyla yanlış geceye gitmesin
+        $data = $request->validate(['from' => ['required', 'date_format:Y-m-d'], 'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'], 'package_id' => ['nullable', 'integer'], 'adjust_rate' => ['nullable', 'boolean']]);
         try {
             $result = $this->meals->changeBoard($reservation, $data['from'], $data['to'], $data['package_id'] ? (int) $data['package_id'] : null, $request->boolean('adjust_rate'));
         } catch (RuntimeException $e) {
