@@ -158,6 +158,8 @@ return [
     'url' => ':attribute geçerli bir adres olmalı.',
     'ulid' => ':attribute geçerli bir ULID olmalı.',
     'uuid' => ':attribute geçerli bir UUID olmalı.',
+    // Düşük (a): before:today gibi kurallardaki tarih sözcükleri (AppServiceProvider replacer)
+    'date_words' => ['today' => 'bugün', 'tomorrow' => 'yarın', 'yesterday' => 'dün', 'now' => 'şimdi'],
     // Düşük (b): alan adı ekranda tanımlanmadıysa (ör. JSON uç noktaları) ham sütun adı yerine
     'attributes' => ['nationality_code' => 'uyruk', 'country_code' => 'ülke', 'language_code' => 'dil', 'document_number' => 'belge numarası',
         'profile_id' => 'profil'],

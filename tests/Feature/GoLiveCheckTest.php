@@ -24,6 +24,9 @@ class GoLiveCheckTest extends DomainTestCase
         $this->assertStringContainsString('Servis: scheduler', $out);
         $this->assertSame(GoLiveCheck::FAIL, $status()['APP_ENV']);
         $this->assertSame(GoLiveCheck::FAIL, $status()['Simphony arayüzü']);
+        $detail = fn () => collect(GoLiveCheck::checks($this->property))->pluck('detail', 'check');
+        $this->assertSame('etkin kayıt yok (docs/04)', $detail()['Simphony arayüzü']);   // Düşük (c)
+        $this->assertSame('etkin kayıt yok (docs/16)', $detail()['Santral arayüzü (FIAS)']);
         $this->assertSame(GoLiveCheck::OK, $status()['Rota izin matrisi']);
         $this->assertArrayNotHasKey('Yedek: veritabanı', $status()->all());   // sağlık satırları tek yerde
         $this->assertSame(GoLiveCheck::WARN, $status()['CSP']);   // Report-Only uyarı, geçişi durdurmaz
@@ -49,6 +52,7 @@ class GoLiveCheckTest extends DomainTestCase
             DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
         }
         try {
+            $this->assertSame('etkin kayıt var (docs/04)', $detail()['Simphony arayüzü']);
             $failed = $status()->filter(fn ($s) => $s === GoLiveCheck::FAIL);
             $this->assertSame([], $failed->all());
             $code = Artisan::call('pms:golive-check', ['--min-free-gb' => 0.1]);

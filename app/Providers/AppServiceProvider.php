@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -30,6 +31,17 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Düşük (a): "before:today" gibi kurallarda tarih sözcüğü kullanıcı dilinde ("bugün"); diğer değerler çerçevenin kuralıyla
+        foreach (['before', 'before_or_equal', 'after', 'after_or_equal', 'date_equals'] as $rule) {
+            Validator::replacer($rule, function (string $message, string $attribute, string $rule, array $parameters, $validator) {
+                $value = (string) ($parameters[0] ?? '');
+                $word = 'validation.date_words.'.strtolower($value);
+                $date = trans()->has($word) ? __($word)
+                    : (strtotime($value) ? $validator->getDisplayableValue($attribute, $value) : $validator->getDisplayableAttribute($value));
+
+                return str_replace(':date', (string) $date, $message);
+            });
+        }
         // Web API: sayaç istemci anahtarına bağlı (otelin web sunucusu tek IP); okuma ve yazma ayrı (HATA-44)
         // (throttle, ara katman önceliği yüzünden AuthenticateApiClient'tan önce çalışır: istemci anahtardan okunur)
         $apiKey = fn (Request $r, string $kind) => $kind.':'.(($c = AuthenticateApiClient::client($r)) ? 'client:'.$c->id : 'ip:'.$r->ip());

@@ -64,6 +64,12 @@ class AccompanyingGuestTest extends DomainTestCase
         // Düşük (a): kural iletileri de Türkçe (between, required_without)
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['first_name' => 'X', 'age' => 20])
             ->assertSessionHasErrors(['last_name' => 'Var olan profil seçilmediyse Soyad zorunlu.', 'age' => 'Yaş 0 ile 17 arasında olmalı.']);
+        // Düşük (a): "today" sözcüğü de Türkçe
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'X', 'birth_date' => '01.01.2030'])
+            ->assertSessionHasErrors(['birth_date' => __('pms.prof.birth_date', [], 'tr').' bugün tarihinden önce olmalı.']);
+        app()->setLocale('tr');
+        $this->assertSame('Bitiş yarın tarihi ya da sonrası olmalı.', validator(['end' => '2000-01-01'], ['end' => 'after_or_equal:tomorrow'], [], ['end' => 'Bitiş'])->errors()->first('end'));
+        $this->assertSame('Bitiş Başlangıç tarihi ya da sonrası olmalı.', validator(['start' => '2026-01-02', 'end' => '2026-01-01'], ['end' => 'after_or_equal:start'], [], ['start' => 'Başlangıç', 'end' => 'Bitiş'])->errors()->first('end'));
         $this->user->update(['locale' => 'en']);
         app()->setLocale('en');
         $this->assertSame('The selected nationality is invalid.', validator(['nationality_code' => 'QQ'], ['nationality_code' => 'in:TR'])->errors()->first('nationality_code'));

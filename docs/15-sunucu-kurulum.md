@@ -182,6 +182,13 @@ sudo ufw allow from 192.168.200.11 to any port 5010 proto tcp && sudo ufw allow 
 yazar ve `BACKUP_COPY_PATH`'e kopyalar. `BACKUP_KEEP_DAYS`'ten eski yedekleri siler. Değerler `config/backup.php`
 üzerinden okunur; `.env` değişince `php artisan optimize` (yapılandırma önbelleği) yeniden çalıştırılır.
 
+Yedek dosyaları ve ikinci kopyaları `0640` izinle yazılır (yalnız sahip ve grup okur; tam veritabanı dökümü ve kimlik taramaları), yedek
+klasörleri `0750`. Bu düzeltmeden önce alınmış kopyalar `0644` olabilir; bir kez düzeltin:
+
+```bash
+sudo chmod 0640 /mnt/yedek/rs-pms/rs-pms_* && sudo chmod 0750 /mnt/yedek/rs-pms   # BACKUP_COPY_PATH
+```
+
 `--files` ile `storage/app/private` da aynı zaman damgasıyla `rs-pms_files_{zaman}.tar.gz` olarak yedeklenir. Bu klasörde misafir
 ekleri, kimlik / pasaport taramaları ve aktarım dosyaları durur; geçici `tmp` klasörü yedeğe girmez.
 
