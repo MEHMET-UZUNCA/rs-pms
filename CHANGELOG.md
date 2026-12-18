@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Güvenlik: rota → izin matrisi (Geliştirici 1):** Yeni `php artisan pms:route-permissions` (`--markdown`) her rotanın yetki denetimini
+  listeler (permission ara katmanı, API anahtarı + kapsam ya da nedeni yazılı izin listesi); denetimsiz rota varsa hata verir.
+  `RoutePermissionMatrixTest`: denetimsiz rota yok, izin listesindeki rotalar var, giriş / dil / CSP bildirimi dışında her web rotasında
+  `auth` + `property`, veri değiştiren rotalardan yalnız ikisi (`availability.rebuild`, `reservations.preferences`) bilerek `*.view` ile.
+  docs/27: §27.2 tam tablo, §27.3–27.7 IDOR, girdiler, oturum, gizli bilgiler, başlıklar incelemesi; açık soru: anonimleştirmede kimlik
+  taraması ekleri silinmiyor (otel kararı bekleniyor).
 - **Güvenlik G-7 devamı: CSP önce yalnız rapor (Geliştirici 1):** Content-Security-Policy artık varsayılan olarak
   `Content-Security-Policy-Report-Only` gönderilir — tarayıcı satır içi betik / düğme / yazdırma ekranlarında hiçbir şeyi engellemez,
   ihlali `POST /csp-report`'a bildirir; uygulama bunu `laravel.log`'a `CSP ihlali` olarak yazar (sayfa, kural, engellenen adres, satır;
