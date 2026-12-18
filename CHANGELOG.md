@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **E2E-2 — Kasa kapatma düğmesi örtülüyordu:** 1366×768'de açık vardiyada "Döviz bozma / kasa aktarımı" bölümü "Vardiyayı kapat"
+  düğmesinin üstüne biniyordu. Düğmeye fareyle basılamıyordu, yalnız F10 çalışıyordu. Izgara satırları artık içerik kadar uzar
+  (`auto-rows-max`). Tarayıcı duman testi buldu. (M.U)
 - **E2E-1 — harcama hakkı alacağıyla çıkış yapılamıyordu:** kullanılmayan paket harcama hakkı "misafire alacak" (`credit`) ise alacak
   çıkış işleminin içinde yazılıyordu ve "açık bakiye" iletisiyle birlikte geri alınıyordu. Alacak hiç görünmüyordu; bakiye sıfırken bile çıkış
   yapılamıyordu. Alacak artık çıkıştan önce ve ayrı yazılır (HATA-124 günübirlik ücreti gibi). İleti alacağı ve kalan bakiyeyi söyler;
