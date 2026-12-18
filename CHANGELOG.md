@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Tarayıcı duman testi (`npm run e2e`):** `tests/e2e/` altında Playwright (önceden kurulu chromium) ile giriş, fiyat sorgusu →
+  rezervasyon, check-in, kayıt / ödeme, folyo yazdırma, çıkış (günübirlik ve harcama hakkı alacağı dahil), Room Rack süzgeçleri, HK durumu,
+  Turndown, kasa kapatma, gece kapanışı, rapor paketi ve Logo partisi indirme akışları. Her çalıştırma geçici SQLite veritabanı ve
+  `E2eSeeder` ile; gerçek kimlik bilgisi yok. Her sayfada 200 / 5xx yok / konsol hatası yok denetlenir; ~30 sn. Bulunanlar: kasa
+  kapatma düğmesi örtülüyordu (E2E-2, düzeltildi), harcama hakkı alacaklı çıkış (main'de HATA-127 ile düzeltildi). docs/15 §15.13. (M.U)
 - **SORU-31 — çıkışı yapılmamış misafir gece kapanışında (Varsayılan (Suite8)):** çıkışı kapanan gün ya da daha önce olup çıkışı
   yapılmamış içerideki misafir (günübirlik dahil) kapanışı durdurur. Amir onayı artık yalnız gerekçe yazıp geçmez: misafiri bir gece uzatır
   (günübirlik konaklamaya çevrilir) ve geceyi normal yoldan (oda ücreti adımı) yazar; daha önce ücretsiz kalan geceler de yazılır. Oda aynı

@@ -525,3 +525,32 @@ echo '*/15 * * * * www-data cd /var/www/rs-pms && php artisan pms:health > /tmp/
 
 Zabbix / Nagios kullanılıyorsa aynı komut `--json` ile çağrılır ve çıkış kodu izlenir.
 
+
+## 15.13 Tarayıcı duman testi (`npm run e2e`)
+
+Her sürüm adayından önce ve büyük birleştirmeden sonra çalıştırılır. Uygulamayı gerçek bir tarayıcıda (Playwright, sunucuda önceden kurulu
+chromium; kurulum adımı yok) baştan sona dolaşır. Süre yaklaşık 30 saniye, sınır 5 dakika.
+
+```bash
+npm run e2e                      # bütün akışlar
+E2E_ONLY=night npm run e2e       # yalnız adında "night" geçen akış (giriş her zaman çalışır)
+E2E_HEADED=1 npm run e2e         # pencere açık (masaüstünde)
+```
+
+- **Veri:** her çalıştırmada geçici klasörde yeni bir SQLite veritabanı açılır, `migrate:fresh` ve `Database\Seeders\E2eSeeder` ile
+  doldurulur (Rocks Hotel tanımları, örnek rezervasyonlar, iş günü dün; BAR fiyatı, günübirlik misafir, harcama hakkı paketi, Turndown
+  açık, Logo eşlemeleri). E2eSeeder canlı ortamda (`APP_ENV=production`) çalışmaz.
+- **Gerçek kimlik bilgisi yok:** test kullanıcısı `E2E`, şifresi `E2E_PASSWORD`'den, yoksa her çalıştırmada rastgele. Canlı `.env`,
+  canlı veritabanı ve config önbelleği kullanılmaz (APP_CONFIG_CACHE geçici klasöre yönlenir). Uygulama PHP'nin yerleşik sunucusuyla
+  `127.0.0.1:8765`'te başlar (`E2E_PORT`); port doluysa test başlamaz. Ekran dosyaları eskiyse önce `npm run build` çalışır.
+- **Akışlar** (`tests/e2e/flows/`, sırayla): giriş (yanlış şifre reddi); fiyat sorgusu → rezervasyon kartı → kaydet; check-in; kayıt ve
+  ödeme; folyo yazdırma; çıkış; günübirlik çıkış (oda ücreti çıkışta yazılır); harcama hakkı alacaklı çıkış; Room Rack süzgeçleri (oda
+  tipi, HK durumu, yalnız boş, dönem değişince süzgeç korunur); kat hizmeti durumu Dirty → Clean; Turndown listesi; kasa kapatma; gece
+  kapanışı (amir onaylarıyla; SORU-31 uzatması dahil); kapanış rapor paketinin bütün raporları; Logo partisi indirme.
+- **Her sayfada denetlenen:** belge yanıtı 200 (ya da yönlendirme), hiçbir istek 5xx değil, tarayıcı konsolunda hata ve sayfa
+  (JavaScript) hatası yok, ekranda hata iletisi yok.
+- **Sonuç:** her adım `OK` / `HATA` satırı; sonunda adım ve sayfa sayısı. Hata olursa çıkış kodu 1, ekran görüntüsü
+  `storage/logs/e2e/` altına, sunucunun son satırları ekrana yazılır. `E2E_KEEP=1` geçici klasörü (veritabanı) silmez, `E2E_VERBOSE=1`
+  Playwright ayrıntısını yazar.
+- **Yeni akış:** `tests/e2e/flows/NN-ad.mjs` dosyası `export default { async 'adım adı'(t) { … } }` verir (adımlar yazıldığı sırayla
+  çalışır); `t.goto`, `t.clickNav`, `t.submit`, `t.see`, `t.ok`, `t.assert` yardımcıları `tests/e2e/lib/smoke.mjs`'tedir.
