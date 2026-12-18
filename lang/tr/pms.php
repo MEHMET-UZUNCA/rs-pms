@@ -240,6 +240,7 @@ return [
         'allowance_credited' => 'Kullanılmayan paket hakkı :amount :currency folyoya alacak yazıldı; ödenecek tutar :balance :currency.',
         'allowance_credited_refund' => 'Kullanılmayan paket hakkı :amount :currency folyoya alacak yazıldı; misafire iade edilecek tutar :balance :currency. İadeyi yapıp yeniden çıkış yapın.',
         'err_zero_amount' => ':attribute sıfır olamaz.',
+        'err_negative_right' => 'Eksi tutarlı harcama kaydı için "Eksi tutarlı harcama kaydı" hakkı gerekir. Yanlış kaydı düzeltme (Adjust) ya da ters kayıtla düzeltin veya yetkili bir kullanıcıya yazdırın.',
     ],
 
     'rack' => [
@@ -372,6 +373,7 @@ return [
             'cashiering_logo' => 'Logo aktarımı (üretme, indirme, gönderme)',
             'cashiering_logo_regenerate' => 'Geçmiş günün Logo partisini yeniden üretme',
             'setup_occupancy_rates' => 'Doluluğa göre fiyat kuralları',
+            'cashiering_post_negative' => 'Eksi tutarlı harcama kaydı',
         ],
     ],
 
@@ -1029,6 +1031,7 @@ Kaya, Ayşe
             'phone_country_code' => 'Eşleştirmede yerel telefon numarasına eklenen ülke kodu (ör. 0555… → +90555…)',
             'mask_document_no' => 'Kayıt kartında belge numarasının yalnız son 4 hanesini bas',
             'occupancy_rate_mode' => 'Doluluğa göre fiyat kuralları',
+            'negative_post_requires_permission' => 'Eksi tutarlı harcama kaydı ayrı hak ister',
         ],
         'short' => ['stale_minutes' => 'Takılı sayılma süresi (dakika)', 'health_due_hour' => 'Kapanış son saati', 'interface_signal' => 'Arayüz bildirimi', 'default_credit_limit' => 'Varsayılan kredi limiti', 'penalty_transaction_code' => 'Ceza departman kodu', 'phone_country_code' => 'Telefon ülke kodu'],
     ],

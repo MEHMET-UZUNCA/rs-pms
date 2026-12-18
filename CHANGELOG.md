@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **SORU-33: eksi tutarlı harcama kaydı ayrı hak ister — Varsayılan (Suite8) (Geliştirici 1):** Folyoda elle kayıt ve hızlı kayıtta eksi
+  tutar yeni `cashiering.post_negative` hakkını ister (SUP, ACC, admin; FOA'da yok). Hakkı olmayana "Eksi tutarlı harcama kaydı hakkı
+  gerekir" iletisi; düzeltme (adjust), ters kayıt, transfer ve cari hesap kayıtları kendi haklarıyla yürür. Ayar Genel ayarlar → Billing
+  "Eksi tutarlı harcama kaydı ayrı hak ister" (`negative_post_requires_permission`, varsayılan açık). Belge: docs/24. Test:
+  NegativePostingTest (CreditLimitPostingTest'te eksi satır ayar kapalıyken).
 - **HATA-136: paylaşımlı odada oda değişikliği bütün gruba (Suite8) (Geliştirici 1):** Room Rack'te paylaşımcılardan biri taşınınca
   yalnız o rezervasyon taşınıyor, paylaşım bölünüyor ve ortağın "Oda değiştirilmez" işareti aşılıyordu. Artık oda değişikliği (Room Rack,
   kartta oda değişikliği, içerideki misafirin oda değişimi, oda tipi değişikliği) aynı odadaki açık paylaşımcıları da taşır; oda ataması

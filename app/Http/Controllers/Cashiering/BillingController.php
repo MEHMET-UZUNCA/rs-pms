@@ -10,6 +10,7 @@ use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\InvoiceService;
+use App\Domain\Cashiering\Services\NegativePostingPolicy;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Cashiering\Services\VoucherService;
@@ -84,6 +85,9 @@ class BillingController extends Controller
         $currency = strtoupper($data['currency_code'] ?? '');
         $amount = (float) $data['amount'];
         $quantity = (float) ($data['quantity'] ?? 1);
+        if ($amount * $quantity < 0 && ! NegativePostingPolicy::allowed($property->id)) {   // SORU-33, Varsayılan (Suite8)
+            return back()->withInput()->withErrors(['amount' => __('pms.billing.err_negative_right')]);
+        }
         $attributes = [];
         if ($currency !== '' && $currency !== $property->base_currency) {
             if ($code->type !== 'paid_out') {

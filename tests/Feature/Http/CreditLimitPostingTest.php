@@ -70,7 +70,8 @@ class CreditLimitPostingTest extends DomainTestCase
         $log = DB::table('pms_audit_logs')->where('action', 'credit_limit_override')->sole();
         $this->assertSame(['Ön ödeme alınacak', $this->manager->id, 30.0], [$log->note, (int) $log->user_id, (float) json_decode($log->new_values, true)['over']]);
 
-        // İndirim / iade (eksi tutar) limitle denetlenmez
+        // İndirim / iade (eksi tutar) limitle denetlenmez (SORU-33: eksi kayıt ayrı hak ister; burada yalnız limit denetleniyor)
+        \App\Support\GlobalSettings::save($this->property, 'billing', ['negative_post_requires_permission' => false], null);
         $this->postCharge($this->clerk, '-10')->assertSessionHas('status');
 
         // Aşım listesi

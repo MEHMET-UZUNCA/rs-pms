@@ -18,6 +18,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 | Bilgi folyosu / proforma, ön fatura (advance bill) | ✅ | docs/22, docs/20 §9 |
 | Çıkışta bakiye: ödeme, cari hesaba aktarım (city ledger) | ✅ | Ödeme kodu `payment_kind = city_ledger` cari fatura açar |
 | Kredi limiti (rezervasyon / folyo / varsayılan, "limit yok" işareti) | ✅ | SORU-21 |
+| Eksi tutarlı harcama kaydı | ✅ | SORU-33, Varsayılan (Suite8): folyoda elle kayıt ve hızlı kayıtta eksi tutar ayrı hak ister (`cashiering.post_negative`: SUP, ACC, admin; ön büro FOA'da yok). Haksız kullanıcıya "Eksi tutarlı harcama kaydı hakkı gerekir" iletisi. Ayar Genel ayarlar → Billing "Eksi tutarlı harcama kaydı ayrı hak ister" (varsayılan açık; kapatılırsa elle kayıt hakkı yeter). Düzeltme (adjust), ters kayıt, transfer ve cari hesap (A/R) kayıtları kendi haklarıyla yürür |
 | Folyo / fatura dövizde basma (Suite8 "folio currency") | ✅ | Tutarlar otel para biriminde; fatura basım dövizini ve kesildiği günün kurunu saklar, kur faturada yazılı (docs/20 §13) |
 
 ## 2. Split ve transfer

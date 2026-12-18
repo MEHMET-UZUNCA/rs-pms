@@ -240,6 +240,7 @@ return [
         'allowance_credited' => 'Unused package allowance :amount :currency credited to the folio; amount due :balance :currency.',
         'allowance_credited_refund' => 'Unused package allowance :amount :currency credited to the folio; refund due to the guest :balance :currency. Refund it, then check out again.',
         'err_zero_amount' => 'The :attribute cannot be zero.',
+        'err_negative_right' => 'Posting a negative charge needs the "Post negative charges" right. Correct the wrong posting with Adjust or a reversal, or ask an authorised user to post it.',
     ],
 
     'rack' => [
@@ -372,6 +373,7 @@ return [
             'cashiering_logo' => 'Logo export (generate, download, send)',
             'cashiering_logo_regenerate' => 'Regenerate a Logo batch for a past day',
             'setup_occupancy_rates' => 'Occupancy based rate rules',
+            'cashiering_post_negative' => 'Post negative charges',
         ],
     ],
 
@@ -1029,6 +1031,7 @@ Müller, Anna
             'phone_country_code' => 'Country code added to local phone numbers when matching (e.g. 0555… → +90555…)',
             'mask_document_no' => 'Print only the last 4 digits of the document number on the registration card',
             'occupancy_rate_mode' => 'Occupancy based rate rules',
+            'negative_post_requires_permission' => 'Negative charges need a separate right',
         ],
         'short' => ['stale_minutes' => 'Stuck after (minutes)', 'health_due_hour' => 'Health due hour', 'interface_signal' => 'Interface signal', 'default_credit_limit' => 'Default credit limit', 'penalty_transaction_code' => 'Penalty department code', 'phone_country_code' => 'Phone country code'],
     ],
