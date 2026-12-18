@@ -15,7 +15,7 @@
                 @php $url = $r->reservation_id ? route('billing.reservation', $r->reservation_id) : route('billing.account', $r->folio_id); @endphp
                 <tr data-credit-row="{{ $r->folio_id }}">
                     <td>{{ $r->room }}</td>
-                    <td><a class="text-brand-600 hover:underline font-semibold" href="{{ $url }}">{{ $r->guest ?? $r->folio_number }}</a></td>
+                    <td><x-route-link class="text-brand-600 hover:underline font-semibold" :href="$url">{{ $r->guest ?? $r->folio_number }}</x-route-link></td>
                     <td>{{ $r->confirmation_number }}</td><td>{{ $r->folio_number }}</td><td>{{ __('pms.credit.sources.'.$r->source) }}</td>
                     <td class="text-right tabular-nums">{{ $m($r->limit) }}</td><td class="text-right tabular-nums">{{ $m($r->balance) }}</td>
                     <td class="text-right tabular-nums font-semibold text-danger">{{ $m($r->over) }} {{ $currency }}</td>

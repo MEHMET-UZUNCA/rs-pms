@@ -467,8 +467,11 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 
 Bağlantılar (düşük q): kullanıcının açamayacağı ekrana bağlantı verilmez. `<x-route-link :href="…">` hedef adresin rotasındaki `permission:`
 ara katmanlarını (bu tablo) oturumdaki kullanıcı için denetler (`App\Support\RouteAccess`); geçmezse metin bağlantısız (`data-no-access`)
-yazılır. Ana ekran, değişiklik kaydı ve ayar ağacı bunu kullanır; LinkPermissionTest muhasebe kullanıcısıyla (ACC) ana ekranı, değişiklik
-kaydını ve açabildiği bütün ayar ekranlarını gezip 403 veren bağlantı olmadığını denetler.
+yazılır. Ana ekran, değişiklik kaydı, ayar ağacı ve karta / folyoya bağlantı veren listeler (uyandırma, blok üyeleri ve ana folyo, oda
+değişiklikleri, emanet bagaj, komisyonlar, kredi limitleri, yoldan geçen hesaplar, Fidelio aktarım değişiklikleri) bunu kullanır; oda planı
+sağ tık menüsünde "Kart" yalnız `reservations.edit` izniyle çıkar. LinkPermissionTest muhasebe kullanıcısıyla (ACC) ana ekranı, değişiklik
+kaydını, açabildiği bütün ayar ekranlarını, uyandırma, blok, oda değişikliği, kredi limiti ve oda planı ekranlarını gezip 403 veren
+bağlantı olmadığını denetler.
 
 ## 27.3 Nesne erişimi (IDOR)
 

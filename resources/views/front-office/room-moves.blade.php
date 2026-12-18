@@ -17,7 +17,7 @@
             @forelse ($rows as $m)
                 <tr>
                     <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($m->business_date)->format('d.m.Y') }} <span class="text-muted text-[11px]">{{ \Illuminate\Support\Carbon::parse($m->created_at)->format('H:i') }}</span></td>
-                    <td><a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $m->reservation_id) }}">{{ $m->confirmation_number }}</a></td>
+                    <td><x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $m->reservation_id)">{{ $m->confirmation_number }}</x-route-link></td>
                     <td class="font-semibold">{{ $m->display_name }}</td>
                     <td>{{ $m->from_room ?? '—' }} <span class="text-muted text-[11px]">{{ $m->from_type }}</span></td>
                     <td>{{ $m->to_room }} <span class="text-muted text-[11px]">{{ $m->to_type }}</span>@if ($m->from_type && $m->from_type !== $m->to_type) <span class="text-[11px] text-brand-700">{{ __('pms.moves.type_changed') }}</span>@endif</td>

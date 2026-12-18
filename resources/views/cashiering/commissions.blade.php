@@ -36,7 +36,7 @@
             @forelse ($rows as $r)
                 <tr data-commission="{{ $r->id }}" @class(['is-inactive' => $r->status === 'cancelled'])>
                     <td><input type="checkbox" form="comm-action" name="ids[]" value="{{ $r->id }}" aria-label="{{ $r->confirmation_number }}"></td>
-                    <td>{{ $r->agent }}</td><td class="font-semibold"><a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $r->reservation_id) }}">{{ $r->confirmation_number }}</a></td>
+                    <td>{{ $r->agent }}</td><td class="font-semibold"><x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $r->reservation_id)">{{ $r->confirmation_number }}</x-route-link></td>
                     <td>{{ $r->external_reference }}</td><td>{{ $r->guest }}</td><td>{{ $d($r->arrival_date) }}</td><td>{{ $d($r->departure_date) }}</td><td>{{ $r->code }}</td>
                     @if ($r->terms_missing){{-- koşul kalktı: eski esas / % / gecelik tutar yanıltmasın --}}
                         <td class="text-right text-muted" data-terms-missing-cols>–</td><td class="text-right text-muted">–</td><td class="text-right text-muted">–</td>

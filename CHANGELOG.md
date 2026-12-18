@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Düşük (q), kalanlar: liste ekranlarında yetkisiz kart / folyo bağlantısı yok (Geliştirici 1):** Muhasebe kullanıcısı uyandırma
+  listesinde ve blok üye listesinde rezervasyon kartına (403) giden bağlantı görüyordu. Karta, folyoya ya da hesaba bağlantı veren bütün
+  listeler `<x-route-link>` kullanır: uyandırma, blok (üyeler, ana folyo), oda değişiklikleri, emanet bagaj, komisyonlar, kredi limitleri,
+  yoldan geçen hesaplar, Fidelio aktarım değişiklikleri. Oda planı menüsündeki "Kart" yalnız kartı açabilene çıkar. Belge: docs/27.
+  Test: LinkPermissionTest (ACC uyandırma, blok, oda değişikliği, kredi limiti ve oda planı ekranlarını da gezer).
 - **HATA-138: yalnız üst sınırlı fiyat sınırı kaydedilir (Geliştirici 1):** `/settings/rate-guardrails` ekranında alt sınır boşken
   `gte:floor_price` yine çalışıyordu, bu yüzden yalnız üst sınır girilen satır kaydedilemiyordu. Karşılaştırma artık yalnız iki alan da doluysa
   yapılır. Aynı düzeltme benzer çiftlere de uygulandı (başlangıç boşken bitiş kabul edilir): promosyon konaklama ve rezervasyon tarihleri,

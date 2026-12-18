@@ -70,7 +70,7 @@
                     @php
                         $isRes = (bool) $b['id'];
                         $actions = $isRes ? array_filter([
-                            'card' => route('reservations.edit', $b['id']),
+                            'card' => \App\Support\RouteAccess::allows('reservations.edit') ? route('reservations.edit', $b['id']) : null,   // Düşük q
                             'folio' => $canBill && $b['status'] === 'in_house' ? route('billing.reservation', $b['id']) : null,
                             'checkin' => $canCheckIn && in_array($b['status'], ['confirmed', 'tentative'], true) && $b['arrival'] === $businessDate->toDateString() ? route('reservations.check-in', $b['id']) : null,
                             'checkout' => $canBill && $b['status'] === 'in_house' && $b['departure'] <= $businessDate->toDateString() ? route('billing.reservation', $b['id']) : null,

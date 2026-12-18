@@ -41,6 +41,14 @@ class LinkPermissionTest extends DomainTestCase
             }
         }
         $this->assertContains('/settings/commission-codes', $pages);   // finans ayarları
+        // Rezervasyona bağlantı veren ön büro / blok / kasa listeleri (HATA: uyandırma ve blok üye listesi 403 veren karta gidiyordu)
+        $stay = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->whereNotNull('room_id')->first();
+        DB::table('pms_wakeup_calls')->insert(['property_id' => $this->property, 'reservation_id' => $stay->id, 'room_id' => $stay->room_id,
+            'call_at' => '2026-12-02 07:00:00', 'status' => 'pending', 'source' => 'manual', 'created_at' => now(), 'updated_at' => now()]);
+        $block = DB::table('pms_blocks')->insertGetId(['property_id' => $this->property, 'code' => 'QBLK', 'name' => 'QA blok', 'profile_id' => $stay->profile_id,
+            'start_date' => '2026-12-01', 'end_date' => '2026-12-05', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_reservations')->where('id', $stay->id)->update(['block_id' => $block]);
+        $pages = array_merge($pages, ['/wake-up?date=02.12.2026', "/blocks/{$block}", '/room-moves', '/cashier/credit-limits', '/room-rack']);
         $bad = [];
         foreach ($pages as $page) {
             $res = $this->get($page);
@@ -54,6 +62,9 @@ class LinkPermissionTest extends DomainTestCase
             }
         }
         $this->assertSame([], $bad);
+        $this->get('/wake-up?date=02.12.2026')->assertOk()->assertSee('data-no-access', false);
+        $this->get("/blocks/{$block}")->assertOk()->assertSee($stay->confirmation_number)->assertSee('data-no-access', false);
+        $this->assertStringNotContainsString('"card":', $this->get('/room-rack')->assertOk()->assertSee('data-actions', false)->getContent());   // oda planı menüsünde "Kart" yok
         // Bağlantı düz metne döner; yetkili kullanıcıda bağlantı kalır
         $this->get('/settings/audit-log')->assertSee('data-no-access', false);
         $admin = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);

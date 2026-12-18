@@ -30,7 +30,7 @@
                 <tr>
                     <td class="font-semibold tabular-nums">{{ \Illuminate\Support\Carbon::parse($w->call_at)->format('H:i') }}</td>
                     <td>{{ $w->room }}</td>
-                    <td><a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $w->reservation_id) }}">{{ $w->display_name }}</a></td>
+                    <td><x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $w->reservation_id)">{{ $w->display_name }}</x-route-link></td>
                     <td class="max-w-0 w-1/3 truncate" title="{{ $w->note }}" data-wakeup-note>{{ $w->note }}</td>
                     <td>{{ __('pms.wakeup.sources.'.$w->source) }}@if ($w->username) <span class="text-muted text-[11px]">{{ $w->username }}</span>@endif</td>
                     <td @class(['text-ok' => $w->status === 'done', 'text-danger' => $w->status === 'failed', 'text-muted' => $w->status === 'cancelled'])>{{ __('pms.wakeup.statuses.'.$w->status) }}
