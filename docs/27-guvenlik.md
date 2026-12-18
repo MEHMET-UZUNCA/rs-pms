@@ -20,10 +20,10 @@ düzeltildi. Sunucu tarafı başlık önerileri docs/15 §15.3'te.
 | G-8 | Düşük | Özel disk (`storage/app/private`: ekler, kimlik taramaları) için Laravel’in imzalı `/storage/{path}` indirme ve yükleme rotası açıktı (kullanılmıyordu; yalnız APP_KEY ile imzalanan adresle erişilir) | Rota kapalı (`serve => false`); dosyalar yalnız yetki ve tesis denetleyen ekranlardan |
 | G-9 | **Yüksek** | Kullanıcı yönetimi izni olan kişi (ör. IT1) kendisinden yetkili kullanıcının (admin / SUP) şifresini sıfırlayıp geçici şifreyle onun adıyla girebiliyor, onu düzenleyip pasif yapabiliyor ya da kilidini açabiliyordu (yalnız rol *atama* sınırlıydı) | Hedef kullanıcının rol izinleri kişininkilerin alt kümesi değilse düzenleme (403), şifre sıfırlama ve kilit açma reddedilir; listede düğmeler o kullanıcıda kapalı. admin / SUP sınırsız |
 
-**Açık soru (otel kararı):** KVKK anonimleştirmesi profilin kimlik / pasaport numarasını, tarama kutusundaki MRZ ve OCR metnini siler
-(G-3), ama profile eklenmiş kimlik **taraması dosyalarını** (ekler) silmez — otel kararı "ekler kendiliğinden silinmez". Anonimleştirilen
-profilde kimlik fotokopisi ekte kalırsa kişisel veri durur; ya anonimleştirmede kimlik türündeki ekler de silinmeli ya da ekler elle
-silinmeli (Ayarlar → KVKK). Karar bekleniyor.
+**Otel kararı — kimlik taraması ekleri:** KVKK anonimleştirmesi profilin kimlik / pasaport numarasını, tarama kutusundaki MRZ ve
+OCR metnini siler (G-3), ama profile eklenmiş kimlik **taraması dosyalarını** (ekler) silmez. Otel kararı: taramalar silinmez
+("kvkk yok bizde silinmeyecek veriler"); otel bir taramanın kaldırılmasını isterse personel eki elle, mevcut ek silme yetkisiyle siler.
+Kod değişikliği yok.
 
 ## 27.2 Rota → izin matrisi
 

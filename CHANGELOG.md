@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **docs/27: kimlik taraması ekleri otel kararı (Geliştirici 1):** Açık soru kapandı — otel kararı: KVKK anonimleştirmesi kimlik
+  taraması eklerini silmez; kaldırılması istenen tarama personelce elle, mevcut ek silme yetkisiyle silinir. Kod değişikliği yok.
 - **Düşük (c): Do Not Move kaldırılıp aynı kayıtta oda değişimi (Geliştirici 1):** Kartta "Oda değiştirilmez" işareti kaldırılıp aynı
   kaydetmede oda değiştirilince eski (işaretli) değerle denetlendiği için reddediliyordu. Artık işaret kaldırılıyorsa oda değişikliğinden
   önce kaldırılır; işaretleme yine oda değişikliğinden sonra uygulanır. İşaret dururken kartta oda değişimi reddedilir. Test: RoomRackTest.
