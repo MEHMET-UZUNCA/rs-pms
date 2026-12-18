@@ -50,7 +50,7 @@ class DimensionStatistics
 
         $postings = DB::table('pms_postings as x')->join('pms_transaction_codes as t', 't.id', '=', 'x.transaction_code_id')
             ->join('pms_reservations as r', 'r.id', '=', 'x.reservation_id')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')
-            ->leftJoin('pms_reservation_nights as n', 'n.id', '=', 'x.reservation_night_id')
+            ->leftJoin('pms_reservation_nights as n', 'n.id', '=', 'x.reservation_night_id')   // nights:all — kaydın bağlı olduğu gece (fiyat kodu için)
             ->leftJoin('pms_market_segments as ms', 'ms.id', '=', DB::raw('COALESCE(x.market_segment_id, r.market_segment_id)'))
             ->leftJoin('pms_source_codes as sc', 'sc.id', '=', 'r.source_code_id')
             ->leftJoin('pms_rate_codes as rc', 'rc.id', '=', DB::raw('COALESCE(n.rate_code_id, r.rate_code_id)'))
