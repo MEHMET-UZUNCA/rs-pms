@@ -123,7 +123,7 @@ class ProfileAnonymizer
         $changed = 0;
         foreach (DB::table('pms_reservations')->whereIn('id', $resIds)->get(['id', 'room_id', 'arrival_date', 'departure_date']) as $r) {
             $checks = DB::table('pms_pos_postings')->where('reservation_id', $r->id)->get(['room_number', 'created_at']);
-            $roomIds = DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->whereNotNull('room_id')->distinct()->pluck('room_id')->push($r->room_id)->filter();
+            $roomIds = DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('status', '!=', 'cancelled')->whereNotNull('room_id')->distinct()->pluck('room_id')->push($r->room_id)->filter();
             $rooms = DB::table('pms_rooms')->whereIn('id', $roomIds)->pluck('number')->merge($checks->pluck('room_number'))->map(fn ($n) => trim((string) $n))
                 ->filter()->unique()->values();
             if ($rooms->isEmpty()) {

@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük (a) düzeltme (Geliştirici 1):** anonimleştirmenin oda listesi iptal edilmiş geceleri saymaz (HATA-102 gece sorgusu
+  denetimi). (M.U)
 - **Düşük (a) — anonimleştirmede Simphony "oda/SOYAD" (Geliştirici 1):** çek mesajlarındaki "1102/YILMAZ" biçimi tam ad aramasına
   girmediği için kalıyordu. Soyad artık yalnız misafirin kendi rezervasyonlarının odası ve tarih aralığındaki Simphony mesajlarında
   (tam sözcük, ASCII biçimi dahil) maskelenir; başka oda / dönemdeki aynı soyada dokunulmaz (docs/07). (M.U)
