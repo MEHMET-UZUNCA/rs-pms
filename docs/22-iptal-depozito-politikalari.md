@@ -86,6 +86,9 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   (navigatörde sarı bant): "Cezayı geri al" varsayılan işaretli; düzeltme nedeni ya da açıklama zorunlu; yetki `cashiering.reverse`.
   Yetkisi olmayan kullanıcıya seçenek gösterilmez, ceza folyoda kalır. Geri alma, düzeltme (ters) kaydıdır; denetim kaydı
   `penalty_reversed_on_reinstate`. Ceza bırakıldıysa sonraki iptal yeni ceza yazmaz.
+- **Geri almada iptal numarası:** rezervasyonun iptal numarası temizlenir (yeniden iptalde yeni numara alır); eski numara durum
+  geçmişinde geri alma satırının notunda kalır, kartta "Durum geçmişi"nde "(iptal no …)" görünür. Yer yoksa overbooking yetkilisine
+  "Yine de kaydet" çıkar.
   Kayıt notu `via api`, denetimde `via: api`. Yanıtta `penalty_amount` döner (docs/11). Kanal (OTA) cezası kanal sözleşmesine göre
   ayrıca işlenir.
 

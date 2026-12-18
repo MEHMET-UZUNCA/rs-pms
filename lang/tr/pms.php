@@ -199,6 +199,7 @@ return [
         'addon_hint' => 'Ek paket, paketin yazma ritmine göre (her gece / geliş / son gece / bir kez) gece kapanışında yazılır: fiyata dahilse oda ücretinden düşülür, değilse ayrıca ücretlendirilir. Elle tutar girilirse adet × tutar, paketin ilk elemanının departman koduna yazılır.',
         'waitlist' => 'Bekleme listesi',
         'waitlist_hint' => 'Yer yokken alınan talep: envanter düşmez, oda verilmez; yer açılınca navigatörden kesinleştirilir (Alt+W).',
+        'cancellation_no_was' => 'iptal no :no',
     ],
 
     'billing' => [

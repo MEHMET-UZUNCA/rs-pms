@@ -171,9 +171,14 @@ class ReservationNavigatorTest extends DomainTestCase
         $this->actingAs($this->user)->post("/reservations/{$res->id}/cancel", ['reason_code_id' => $reason])->assertSessionHas('status');
         $this->assertStringContainsString('data-url-reinstate="'.route('reservations.reinstate', $res).'"', $this->actingAs($this->user)->get('/reservations?f=cancelled')->getContent());
 
+        $cxl = $res->fresh()->cancellation_number;
+        $this->assertNotNull($cxl);
         $this->actingAs($this->user)->post("/reservations/{$res->id}/reinstate")->assertSessionHas('status');
         $res->refresh();
-        $this->assertSame(['confirmed', null, $nights], [$res->status, $res->cancelled_at, $res->nightRows()->where('status', 'expected')->count()]);
+        $this->assertSame(['confirmed', null, $nights, null], [$res->status, $res->cancelled_at, $res->nightRows()->where('status', 'expected')->count(), $res->cancellation_number]);
+        // low d: eski iptal numarası durum geçmişinde kalır
+        $this->assertSame($cxl, DB::table('pms_reservation_status_logs')->where('reservation_id', $res->id)->orderByDesc('id')->value('note'));
+        $this->actingAs($this->user)->get("/reservations/{$res->id}")->assertOk()->assertSee('data-history-cancellation-no', false)->assertSee('cancellation no. '.$cxl);
         $this->assertSame(['cancelled', 'confirmed'], DB::table('pms_reservation_status_logs')->where('reservation_id', $res->id)->orderByDesc('id')->limit(2)->pluck('to_status')->reverse()->values()->all());
         $this->actingAs($this->user)->post("/reservations/{$res->id}/reinstate")->assertSessionHas('error');   // zaten kesin
 

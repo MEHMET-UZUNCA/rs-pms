@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük (d) — geri alınan rezervasyonun iptal numarası (Geliştirici 1):** geri almada `cancellation_number` temizlenir; eski numara
+  durum geçmişinde kalır ve kartta gösterilir (docs/22). (M.U)
 - **Düşük (c) — geri almada overbooking "yine de" düğmesi (Geliştirici 1):** iptal / no-show geri almada yer yoksa ileti "aşağıdan
   onaylayın" diyordu ama düğme yoktu; artık `reservations.overbooking` yetkilisine "Yine de kaydet" çıkar (ceza kararı korunur),
   yetkisiz kullanıcıya çıkmaz. (M.U)

@@ -199,6 +199,7 @@ return [
         'addon_hint' => 'Add-on packages are posted by night audit according to the package posting rhythm (every night / arrival / last night / once): included packages are deducted from the room charge, others are charged in addition. With a manual amount, quantity × amount is posted to the department code of the first package element.',
         'waitlist' => 'Waitlist',
         'waitlist_hint' => 'Request taken while full: no inventory, no room; confirm it from the navigator when space opens up (Alt+W).',
+        'cancellation_no_was' => 'cancellation no. :no',
     ],
 
     'billing' => [
