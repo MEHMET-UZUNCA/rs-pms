@@ -243,6 +243,9 @@ return [
         'pick_missing' => ':date için gece kapanışı çalıştırılmamış.',   // A6
         'closed_day' => 'Kapanan gün :date',   // A6
         'back_to_last' => 'Son kapanışa dön',   // A6
+        'stale' => 'Çalışan gece kapanışı takılı görünüyor: :why. Folyo kayıtları yeniden açıldı; devralınca bitmemiş adımdan sürer.',
+        'takeover' => 'Devral ve sürdür', 'takeover_reason' => 'Gerekçe (zorunlu, kaydedilir)', 'takeover_reason_required' => 'Gece kapanışını devralmak için gerekçe yazın.',
+        'takeover_needs_override' => 'Devralmak için gece kapanışı onay yetkisi gerekir.',
     ],
 
     'password' => [
@@ -682,6 +685,8 @@ Kaya, Ayşe
         'no_rate' => ':rate fiyat kodunda :date için fiyat yok.',
         'closed_reservation' => 'Kapanmış rezervasyon değiştirilemez (durum: :status).',
         'audit_posting_blocked' => ':date gece kapanışı çalışıyor: bitene kadar folyoya kayıt alınmaz. Birkaç dakika sonra yeniden deneyin.',
+        'audit_stale' => ':date gece kapanışı takılı görünüyor (:why; adım :step, son sinyal :at). Gece kapanışı onay yetkisi olan kullanıcı gerekçe yazarak devralıp sürdürebilir.',
+        'audit_stale_why' => ['process_gone' => 'süreci sona ermiş', 'no_heartbeat' => ':min dakikadır sinyal yok'],
     ],
     'deposit' => [
         'title' => 'Depozito istekleri', 'due' => 'Son tarih', 'none' => 'Depozito istenmedi.', 'added' => 'Depozito isteği eklendi.', 'status_saved' => 'Depozito: :status.',
@@ -896,6 +901,7 @@ Kaya, Ayşe
             'pos_reject_over_limit' => 'Simphony: kredi limiti aşılırsa çeki reddet',
             'blind_cashier_closing' => 'Kör kasa kapanışı (sistem tutarları gösterilmez)',
             'night_audit_no_show_penalty' => 'Gece kapanışı iptal politikasının no-show cezasını yazar',
+            'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
         ],
     ],
 

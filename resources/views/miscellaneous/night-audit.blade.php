@@ -71,8 +71,19 @@
             @endunless
             @can('permission', 'night_audit.run')
                 <button class="btn btn-primary justify-center mt-2" data-hotkey="f10" @disabled(! $canClose || ($blocking->isNotEmpty() && ! $canOverride))>
-                    {{ $current && $current->status === 'held' ? __('pms.audit.continue') : __('pms.audit.run') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span>
+                    {{ $current && in_array($current->status, ['held', 'failed'], true) ? __('pms.audit.continue') : __('pms.audit.run') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span>
                 </button>
+                @if ($stale)
+                    <div class="rounded border border-danger/40 bg-danger/5 text-[13px] px-3 py-2 mt-2 flex flex-col gap-1.5" data-audit-stale="{{ $stale }}">
+                        <span>{{ __('pms.audit.stale', ['why' => __('pms.err.audit_stale_why.'.$stale, ['min' => \App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_minutes')])]) }}</span>
+                        @if ($canOverride)
+                            <input name="takeover" class="input" maxlength="200" placeholder="{{ __('pms.audit.takeover_reason') }}" aria-label="{{ __('pms.audit.takeover_reason') }}">
+                            <button class="btn justify-center" name="do_takeover" value="1" data-takeover>{{ __('pms.audit.takeover') }}</button>
+                        @else
+                            <span class="text-muted">{{ __('pms.audit.takeover_needs_override') }}</span>
+                        @endif
+                    </div>
+                @endif
             @endcan
 
             <div class="border-t border-line mt-2 pt-2 flex flex-col gap-1.5" data-answers>

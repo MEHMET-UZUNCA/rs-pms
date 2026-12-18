@@ -243,6 +243,9 @@ return [
         'pick_missing' => 'No night audit run for :date.',   // A6
         'closed_day' => 'Closed day :date',   // A6
         'back_to_last' => 'Back to last night audit',   // A6
+        'stale' => 'The running night audit looks stuck: :why. Postings are accepted again; take it over to resume from the unfinished step.',
+        'takeover' => 'Take over and resume', 'takeover_reason' => 'Reason (required, logged)', 'takeover_reason_required' => 'Write a reason to take over the night audit.',
+        'takeover_needs_override' => 'Taking it over needs the night audit override permission.',
     ],
 
     'password' => [
@@ -682,6 +685,8 @@ Müller, Anna
         'no_rate' => 'Rate code :rate has no price for :date.',
         'closed_reservation' => 'A closed reservation cannot be changed (status: :status).',
         'audit_posting_blocked' => 'Night audit for :date is running: postings are not accepted until it finishes. Try again in a few minutes.',
+        'audit_stale' => 'The night audit for :date looks stuck (:why; step :step, last signal :at). A user with the night audit override permission can take it over and resume it with a reason.',
+        'audit_stale_why' => ['process_gone' => 'its process has ended', 'no_heartbeat' => 'no signal for :min minutes'],
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',
@@ -896,6 +901,7 @@ Müller, Anna
             'pos_reject_over_limit' => 'Simphony: reject the check when the credit limit is exceeded',
             'blind_cashier_closing' => 'Blind cashier closing (system amounts are not shown)',
             'night_audit_no_show_penalty' => 'Night audit posts the no-show penalty of the cancellation policy',
+            'stale_minutes' => 'Night audit counts as stuck after this many minutes without a signal',
         ],
     ],
 

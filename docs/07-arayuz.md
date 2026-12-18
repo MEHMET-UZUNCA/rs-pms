@@ -255,6 +255,14 @@ alan kapanış `failed` olur (adımın hatası yazılır); ikisinde de kayıt ye
 Arayüzler geçici hatayı ayrı kodla alır ve aynı isteği sonra yeniden gönderir: Simphony `N D "Gece kapanisi, tekrar deneyin"`
 (`reject_reason = night_audit_running`; tekrarı yeniden değerlendirilir), santral FIAS `PA AS=NA` (aynı P# tekrarında yazılır).
 
+**Takılı kalan kapanış (HATA-112):** çalışan kapanış sunucu adını, PID'ini ve son sinyalini (`heartbeat_at`: başlarken, her adım başında,
+oda ücreti yazarken en çok 30 saniyede bir) kaydeder. Süreç çöker ya da öldürülürse kayıt "running", önbellek kilidi bir saate kadar
+tutulu kalır. Aynı sunucuda süreci yoksa ya da Genel Ayarlar → Night Audit → "takılı sayılma süresi" (varsayılan 10 dakika) boyunca sinyal
+gelmezse kapanış **takılı** sayılır: folyo kayıtları yeniden açılır (HATA-106 kilidi kalkar), ekranda uyarı ve `night_audit.override`
+yetkisi olan kullanıcıya gerekçe kutusuyla **Devral ve sürdür** düğmesi çıkar. Devralma eski kilidi kaldırır, eski süreci (sunucu, PID, son
+sinyal, adım) ve gerekçeyi kullanıcı adıyla denetim kaydına yazar (`night_audit_takeover`) ve kapanışı bitmemiş adımdan sürdürür (biten
+adımlar tekrarlanmaz, çift kayıt olmaz). Takılı olmayan (sinyali taze, başka sunucuda çalışan) kapanış devralınamaz: "zaten çalışıyor".
+
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 
 Kat Hizmetleri → Oda Durumu. Fidelio kodlarıyla: INS Inspected, CL Clean, DI Dirty, TU T.U (temizlik durumu) ve DND, NL No Luggage,

@@ -944,6 +944,7 @@ Folyodan cariye aktarım: folyoda `payment_kind = city_ledger` ödeme kaydı (`l
 pms_night_audit_runs:   id, property_id, business_date, status (running/completed/failed/held),
                         trigger (manual/scheduled), run_by FK null, started_at, finished_at null,
                         current_step VARCHAR(40) null, exceptions_count SMALLINT,
+                        host VARCHAR(100) null, pid null, heartbeat_at null  — HATA-112: yürüten süreç ve son sinyali
                         report_pack LONGTEXT (JSON)  — Günün raporları, sonradan değişmez
                         notes TEXT null                                    UQ(property_id, business_date)
 pms_night_audit_steps:  id, run_id FK, code, sequence, status (pending/running/done/failed/skipped),

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **HATA-112 — takılı gece kapanışı:** kapanış sunucu / PID / son sinyal (`heartbeat_at`) kaydeder; süreci ölmüş ya da
+  `night_audit.stale_minutes` (varsayılan 10) dakikadır sinyalsiz "running" kapanış takılı sayılır: kayıtlar açılır, ekranda
+  `night_audit.override` yetkisine gerekçeli **Devral ve sürdür** (eski kilit kaldırılır, denetim kaydı `night_audit_takeover`, bitmemiş
+  adımdan sürer). Bir saatlik kilit beklemesi ve "zaten çalışıyor" kilitlenmesi biter. docs/07, docs/03. (M.U)
 - **HATA-106 — gece kapanışı sırasında kayıt:** o gün için kapanış çalışırken folyo kaydı geri çevrilir (`NightAuditRunningException`,
   ekranda "gece kapanışı çalışıyor" iletisi); kapanış otel satırını yazma kilidiyle "running" yapar, kayıtlar paylaşımlı kilitle okur:
   arada kayıt kaçıp gelir hesaplandıktan sonra eski tarihe düşmez. Simphony `N D "Gece kapanisi, tekrar deneyin"`, santral FIAS `AS=NA`;
