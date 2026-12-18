@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (a): "today" sözcüğü Türkçe (Geliştirici 1):** `before:today` iletisi "Doğum tarihi today tarihinden önce olmalı." diye
+  çıkıyordu. Tarih kurallarında (before, before_or_equal, after, after_or_equal, date_equals) today / tomorrow / yesterday / now
+  kullanıcı dilinde basılır (`validation.date_words`; AppServiceProvider'da tek replacer, başka değerler çerçevenin kuralıyla: alan adı ya
+  da tarih). "Doğum tarihi bugün tarihinden önce olmalı." Test: AccompanyingGuestTest.
 - **Düşük (b) güvenlik: yedeğin ikinci kopyası 0640 (Geliştirici 1):** `BACKUP_COPY_PATH`'e kopyalanan veritabanı dökümü ve dosya
   yedeği (kimlik taramaları) `0644` ile herkesçe okunabiliyordu (ana dosya `0640`). Kopyalar artık `umask 0027` altında yazılıp `0640`
   yapılır, kopya klasörü `0750` açılır; `pms:backup --files` ve onu çağıran `scripts/yedek.sh` dahil. Eski kopyalar için tek seferlik
