@@ -59,6 +59,7 @@ class ReservationGuestController extends Controller
     public function destroy(Request $request, Reservation $reservation, int $guest, ReservationGuestService $guests): RedirectResponse
     {
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
+        abort_unless(DB::table('pms_reservation_guests')->where('reservation_id', $reservation->id)->where('id', $guest)->where('role', '!=', 'primary')->exists(), 404);   // Düşük (b)
         try {
             $guests->remove($reservation, $guest);
         } catch (ReservationException $e) {

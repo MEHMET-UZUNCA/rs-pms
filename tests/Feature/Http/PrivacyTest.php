@@ -126,6 +126,10 @@ class PrivacyTest extends DomainTestCase
         $guestRow = DB::table('pms_reservation_guests')->insertGetId(['reservation_id' => $inHouse, 'profile_id' => $companion->id, 'role' => 'accompanying', 'created_at' => now(), 'updated_at' => now()]);
 
         $this->actingAs($this->user)->post("/profiles/{$companion->id}/anonymize")->assertSessionHas('error', __('pms.kvkk.has_active'));
+        // QA: ret iletisi yönlendirilen sayfada görünür (profil ekranından da, Referer olmadan da)
+        $this->actingAs($this->user)->from("/profiles/{$companion->id}/edit")->followingRedirects()->post("/profiles/{$companion->id}/anonymize")
+            ->assertOk()->assertSee(__('pms.kvkk.has_active'));
+        $this->actingAs($this->user)->followingRedirects()->post("/profiles/{$companion->id}/anonymize")->assertOk()->assertSee(__('pms.kvkk.has_active'));
         ReservationOptions::save($this->property, ['privacy_retention_years' => 5], null);
         Artisan::call('pms:anonymize-profiles');
         $this->assertSame('Refakat', $companion->fresh()->last_name);

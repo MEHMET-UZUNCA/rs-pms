@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (b): başka üst kaydın alt kaydı 404 (Geliştirici 1):** Rezervasyon paketi, yönlendirme kuralı, sabit ücret, depozito isteği
+  durumu, refakatçi ve paket elemanı adreste başka rezervasyonun / paketin kaydıyla çağrılınca hiçbir şey yapmadan boş iletili 302
+  dönüyordu. Artık kayıt adresteki üst kayda ait değilse 404 (diğer ekranlar gibi). HATA-132 ret iletisi: flash ayarlı ve yönlendirilen
+  sayfada görünüyor (profil ekranından ve Referer olmadan; PrivacyTest'e eklendi). Test: WrongParentTest.
 - **Düşük (a): Türkçe doğrulama iletileri tamam (Geliştirici 1):** `lang/tr/validation.php` yalnız 16 kuralı içeriyordu; eksik kurallar
   İngilizce'ye düşüyordu (ör. refakatçide "The Yaş field must be between 0 and 17.", "The Soyad field is required when profile id is not
   present."). Laravel'in bütün kuralları Türkçe eklendi (between, required_without, after, date_format, mimes, password.* …). Refakatçi
