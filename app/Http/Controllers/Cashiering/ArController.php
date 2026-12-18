@@ -10,6 +10,7 @@ use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Mail\StatementMail;
+use App\Rules\NonZeroAmount;
 use App\Support\AmountInput;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
@@ -193,7 +194,7 @@ class ArController extends Controller
     {
         $p = app(Property::class);
         $a = $this->account($id);
-        $data = $request->validate(['amount' => ['required', 'numeric', 'not_in:0', 'min:-999999999', 'max:999999999'], 'document_date' => ['nullable', 'string'],
+        $data = $request->validate(['amount' => ['required', 'numeric', new NonZeroAmount, 'min:-999999999', 'max:999999999'], 'document_date' => ['nullable', 'string'],
             'reference' => ['required', 'string', 'max:100']], [], ['amount' => __('pms.billing.amount'), 'reference' => __('pms.ar.reference')]);
         $date = BusinessDateInput::parse((string) ($data['document_date'] ?? ''), $p->current_business_date->toImmutable()) ?? $p->current_business_date->toImmutable();
         $this->ar->manualCharge($a, (float) $data['amount'], $date->toDateString(), $data['reference'], $request->user()->id);

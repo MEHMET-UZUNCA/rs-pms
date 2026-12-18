@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Düşük (b): sıfır tutarlı kayıt reddedilir (Geliştirici 1):** `not_in:0` metin karşılaştırdığı için "0.00", "0,00", "-0" ve kuruşa
+  yuvarlanınca 0 olan tutarlar geçiyor, folyoya 0 tutarlı ödeme / borç yazılıyordu. Yeni `App\Rules\NonZeroAmount` (kuruşa yuvarlanmış
+  değer 0 ise "Tutar sıfır olamaz."): folyo ödemesi (depozito ödemesi dahil), elle borç (paid-out dahil; birim fiyat × adet ya da dövizden
+  çevrilen tutar 0'a yuvarlanırsa da), bölme (split) ve cari hesap elle borç. Diğer giriş noktaları zaten sıfırdan büyük istiyordu
+  (kasa hareketi, cari tahsilat, hediye çeki, sabit ücret, depozito isteği, düzeltme). Komisyon düzeltmesi tutarı değiştirir, 0 (komisyon
+  yok) geçerli kalır. Testler: BillingScreenTest, AccountsReceivableTest.
 - **Düşük (a): cari hesap "Ekstreyi gönder" JS hatası (Geliştirici 1):** Satır içi onclick `f.bas` / `f.bit` alanlarını arıyordu, alanlar
   `from` / `to` (İngilizce sorgu parametresi geçişinden kalma); e-posta adresi olan hesapta düğme hata verip tarihsiz gönderiyordu.
   onclick kaldırıldı (CSP): genel `data-copy-fields="from,to"` işleyicisi (resources/js/app.js) düğmenin içinde durduğu formdaki alanları

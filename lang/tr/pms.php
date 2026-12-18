@@ -236,6 +236,7 @@ return [
         'day_use_posted' => 'Günübirlik oda ücreti :amount :currency yazıldı; ödenecek tutar :balance :currency. Tahsil edip yeniden çıkış yapın.',
         'allowance_credited' => 'Kullanılmayan paket hakkı :amount :currency folyoya alacak yazıldı; ödenecek tutar :balance :currency.',
         'allowance_credited_refund' => 'Kullanılmayan paket hakkı :amount :currency folyoya alacak yazıldı; misafire iade edilecek tutar :balance :currency. İadeyi yapıp yeniden çıkış yapın.',
+        'err_zero_amount' => ':attribute sıfır olamaz.',
     ],
 
     'rack' => [

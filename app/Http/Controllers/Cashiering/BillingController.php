@@ -23,6 +23,7 @@ use App\Domain\Reservations\Services\DepositService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Http\Controllers\Controller;
+use App\Rules\NonZeroAmount;
 use App\Support\AmountInput;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
@@ -64,7 +65,7 @@ class BillingController extends Controller
     public function post(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:10'], 'amount' => ['required', 'numeric', 'not_in:0', 'min:-99999999', 'max:99999999'],
+            'code' => ['required', 'string', 'max:10'], 'amount' => ['required', 'numeric', new NonZeroAmount, 'min:-99999999', 'max:99999999'],
             'quantity' => ['nullable', 'numeric', 'min:0.01', 'max:9999'], 'description' => ['nullable', 'string', 'max:100'],
             'credit_reason' => ['nullable', 'string', 'max:200'], 'currency_code' => ['nullable', 'string', 'size:3', 'exists:pms_currencies,code'],
         ], [], ['code' => __('pms.billing.department_code'), 'amount' => __('pms.billing.unit_price'), 'quantity' => __('pms.billing.qty'), 'credit_reason' => __('pms.credit.reason')]);
@@ -99,6 +100,10 @@ class BillingController extends Controller
             [$amount, $quantity] = [round($foreign * $value, 2), 1.0];
         }
 
+        if (NonZeroAmount::isZero($amount * $quantity)) {   // birim fiyat × adet (ya da dövizden çevrilen tutar) kuruşa yuvarlanınca 0
+            return back()->withInput()->withErrors(['amount' => __('pms.billing.err_zero_amount', ['attribute' => __('pms.billing.unit_price')])]);
+        }
+
         return $this->run($request, function (Folio $folio) use ($code, $data, $request, $override, $amount, $quantity, $attributes, $property) {
             // Kredi limiti (SORU-19 / 2): yönlendirme varsa kaydın gideceği folyo denetlenir; aşımda amir onayı (yetki + neden) gerekir
             app(CreditLimitService::class)->assertWithinLimit($this->postings->routedFolio($folio, $code, open: false) ?? $folio,
@@ -122,7 +127,7 @@ class BillingController extends Controller
     {
         $property = app(Property::class);
         $data = $request->validate([
-            'payment_code_id' => ['required', 'integer'], 'amount' => ['required', 'numeric', 'not_in:0', 'min:-99999999', 'max:99999999'],
+            'payment_code_id' => ['required', 'integer'], 'amount' => ['required', 'numeric', new NonZeroAmount, 'min:-99999999', 'max:99999999'],
             'currency_code' => ['nullable', 'string', 'size:3', 'exists:pms_currencies,code'], 'description' => ['nullable', 'string', 'max:100'],
             'ar_account_id' => ['nullable', 'integer'], 'voucher_number' => ['nullable', 'string', 'max:40'],
         ], [], ['payment_code_id' => __('pms.billing.payment_code'), 'amount' => __('pms.billing.amount'), 'voucher_number' => __('pms.vch.number')]);
@@ -145,6 +150,10 @@ class BillingController extends Controller
             $label = $currency.' '.self::money($amount).' × '.number_format($value, 4, ',', '.');
             $data['description'] = ($data['description'] ?? null) ?: $code->name.' '.$label;
             $amount = round($amount * $value, 2);
+        }
+
+        if (NonZeroAmount::isZero($amount)) {   // dövizden çevrilen tutar kuruşa yuvarlanınca 0
+            return back()->withInput()->withErrors(['amount' => __('pms.billing.err_zero_amount', ['attribute' => __('pms.billing.amount')])]);
         }
 
         return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label, $currency, $voucherAmount) {
@@ -280,7 +289,7 @@ class BillingController extends Controller
     {
         $this->own($posting->property_id);
         $request->merge(['split_value' => AmountInput::normalize(trim((string) $request->input('split_value')))]);
-        $data = $request->validate(['split_mode' => ['required', Rule::in(['amount', 'percent', 'quantity'])], 'split_value' => ['required', 'numeric', 'not_in:0']],
+        $data = $request->validate(['split_mode' => ['required', Rule::in(['amount', 'percent', 'quantity'])], 'split_value' => ['required', 'numeric', new NonZeroAmount]],
             [], ['split_value' => __('pms.split.value')]);
         try {
             [$a, $b] = $this->postings->split($posting, $data['split_mode'], (float) $data['split_value'], $request->user()->id);

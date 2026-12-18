@@ -112,6 +112,11 @@ class AccountsReceivableTest extends DomainTestCase
         $ar = app(ArService::class);
         $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/charges", ['amount' => '-200,00', 'reference' => 'Alacak düzeltmesi', 'document_date' => '01.11.2026'])
             ->assertSessionHasNoErrors();
+        // sıfır tutar ("0,00" / "-0") elle borç olarak yazılmaz
+        foreach (['0,00', '-0'] as $zero) {
+            $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/charges", ['amount' => $zero, 'reference' => 'Sıfır'])->assertSessionHasErrors('amount');
+        }
+        $this->assertSame(0, DB::table('pms_ar_invoices')->where('ar_account_id', $acc->id)->where('reference', 'Sıfır')->count());
         $code = (int) TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'bank_transfer')->value('id');
         $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments", ['transaction_code_id' => $code, 'amount' => '50,00', 'reference' => 'EFT'])
             ->assertSessionHasNoErrors();
