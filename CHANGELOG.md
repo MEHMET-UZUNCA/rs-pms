@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Düşük (e): hızlı rezervasyonda fiyatsız satır müsait değil (Geliştirici 1):** Tarihler için tutarı olmayan oda tipi ("—") yine
+  "Rezervasyon" düğmesi gösteriyor, kart da reddediyordu. Suite8 gibi satır "Müsait değil (bu tarihlerde fiyat yok)" yazar, düğme yok
+  — Varsayılan (Suite8). Fiyat sorgusu tablosunda fiyatsız hücre zaten bağlantısızdı. docs/21. Test: QuickReservationTest.
+- **HATA-135: doğrulama iletisi her ekranda görünür (Geliştirici 1):** Folyo ekranında "0,00", "-0", "abc" tutarı ya da bilinmeyen kod
+  ileti olmadan geri dönüyordu (yalnız kırmızı çerçeve; ödeme tutarı bakiyeyle eziliyordu). Ana şablon (layouts/app) artık `$errors`
+  iletilerini Suite8 ileti kutusu gibi gösterir; ekran iletiyi kendi kutusunda zaten gösteriyorsa yinelemez (cari hesap, kart, ayar
+  ekranları). Folyo: borç ve ödeme formu gizli `_form` alanıyla ayrılır, eski girdi ve hata çerçevesi yalnız gönderilen forma döner,
+  imleç ilk hatalı alanda (autofocus), seçilen ödeme kodu korunur. Testler: BillingScreenTest (followingRedirects ile ileti, girdi,
+  odak), AccountsReceivableTest (ileti bir kez).
 - **Düşük (f): `pms:statistics-backfill --overwrite --totals`:** geri doldurma eski toplam satırlarına dokunmuyordu; 14 eski günde gelir
   6,67 / 13,34, 3 günde satılan oda 1 farklıydı (HATA-116 öncesi günübirlik sayılmış). `--totals` toplam satırını da oda tipi satırlarıyla
   aynı kodla gelir kayıtlarından / gecelerden yeniden yazar; varsayılan kapalı (yalnız `--overwrite` ile, geçmiş sessizce değişmez). Fidelio

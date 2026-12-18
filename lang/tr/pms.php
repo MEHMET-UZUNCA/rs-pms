@@ -1196,7 +1196,9 @@ Kaya, Ayşe
     ],
 
     'quickres' => ['available' => 'Boş', 'average' => 'Gece ort.', 'total' => 'Konaklama', 'book' => 'Rezervasyon', 'too_many' => 'kişi sayısı fazla',
-        'hint' => 'Boş = konaklama boyunca en az boş oda sayısı. Fiyatlar fiyat kodundan (kişi ve çocuk dahil). Rezervasyon düğmesi kartı dolu açar; misafiri girip kaydedin.'],
+        'hint' => 'Boş = konaklama boyunca en az boş oda sayısı. Fiyatlar fiyat kodundan (kişi ve çocuk dahil). Rezervasyon düğmesi kartı dolu açar; misafiri girip kaydedin.',
+        'no_price' => 'Müsait değil (bu tarihlerde fiyat yok)',
+    ],
 
     'ratequery' => ['category' => 'Fiyat kategorisi', 'all_categories' => 'Bütün kategoriler', 'none' => 'Bu konaklama için fiyatı olan fiyat kodu yok.', 'hint' => 'Hücre: konaklama toplamı (gece ortalaması ve kısıtlamalar ipucunda). Kırmızı: fiyat kısıtlaması; soluk: boş oda yok ya da kişi sayısı fazla. Hücreye tıklayınca kart dolu açılır.'],
     'companion' => ['title' => 'Beraberindeki misafirler', 'name' => 'Ad', 'document' => 'Kimlik', 'role' => 'Tür', 'stay' => 'Konaklama', 'none' => 'Beraberinde misafir yok.',
