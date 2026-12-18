@@ -2,10 +2,16 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Cashiering\Services\CreditLimitService;
+use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
+use App\Support\GlobalSettings;
 use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -96,10 +102,10 @@ class NightAuditReportsTest extends DomainTestCase
         $byName = fn (string $last) => DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', $last)->value('r.id');
         DB::table('pms_reservations')->where('id', $byName('Ivanova'))->update(['is_walk_in' => true, 'check_in_business_date' => '2026-12-01']);
         DB::table('pms_reservations')->where('id', $byName('Müller'))->update(['is_day_use' => true, 'check_in_business_date' => '2026-12-01']);
-        $future = \App\Domain\Reservations\Models\Reservation::query()->where('property_id', $this->property)->where('status', 'confirmed')->where('arrival_date', '>', '2026-12-01')->firstOrFail();
+        $future = Reservation::query()->where('property_id', $this->property)->where('status', 'confirmed')->where('arrival_date', '>', '2026-12-01')->firstOrFail();
         $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id')
             ?? DB::table('pms_reason_codes')->insertGetId(['property_id' => $this->property, 'category' => 'cancellation', 'code' => 'CX', 'name' => 'İptal']);
-        app(\App\Domain\Reservations\Services\ReservationService::class)->cancel($future, (int) $reason, $this->manager->id);
+        app(ReservationService::class)->cancel($future, (int) $reason, $this->manager->id);
 
         $this->audit();
         $s = DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'total')->first();
@@ -134,7 +140,10 @@ class NightAuditReportsTest extends DomainTestCase
         $this->assertSame('rate 0', $rows['Yılmaz, Ahmet']['check']);
         $this->assertSame('manual rate', $rows['Müller, Thomas']['check']);
         $this->assertSame('house use', $rows['Demir, Ayşe']['check']);   // HU: fiyat 0 sayılmaz
-        $this->assertSame(['Demir, Ayşe', 'Müller, Thomas', 'Yılmaz, Ahmet'], $rows->keys()->sort()->values()->all());   // sorunsuz geceler listelenmez
+        // sorunsuz geceler listelenmez; SORU-31: amir onayıyla bir gece uzatılan çıkışı yapılmamış misafirlerin (Cohen, Smith) yeni gecesi
+        // sabit (elle) fiyatla uzadığından listelenir
+        $this->assertSame('manual rate', $rows['Smith, John']['check']);
+        $this->assertSame(['Cohen, David', 'Demir, Ayşe', 'Müller, Thomas', 'Smith, John', 'Yılmaz, Ahmet'], $rows->keys()->sort()->values()->all());
     }
 
     public function test_pack_holds_next_day_arrivals_departures_cancellations_and_room_snapshots(): void
@@ -174,7 +183,7 @@ class NightAuditReportsTest extends DomainTestCase
 
         $pack = $this->audit();
         $report = $pack['reports']['credit_limit'];
-        $expected = app(\App\Domain\Cashiering\Services\CreditLimitService::class)->overLimit($this->property);
+        $expected = app(CreditLimitService::class)->overLimit($this->property);
         $this->assertSame($expected->pluck('folio_number')->all(), collect($report['rows'])->pluck('folio')->all());
         $row = collect($report['rows'])->firstWhere('guest', 'Yılmaz, Ahmet');
         $this->assertNotNull($row);
@@ -199,7 +208,7 @@ class NightAuditReportsTest extends DomainTestCase
         return $res;
     }
 
-    private function penalties(int $reservationId): \Illuminate\Support\Collection
+    private function penalties(int $reservationId): Collection
     {
         return DB::table('pms_postings as po')->join('pms_folios as f', 'f.id', '=', 'po.folio_id')->where('f.reservation_id', $reservationId)
             ->where('po.source', 'no_show_penalty')->get(['po.amount', 'po.posted_by']);
@@ -207,7 +216,7 @@ class NightAuditReportsTest extends DomainTestCase
 
     public function test_night_audit_posts_no_show_penalty_once_and_report_shows_it(): void
     {
-        $this->assertTrue((bool) \App\Support\GlobalSettings::value($this->property, 'billing', 'night_audit_no_show_penalty'));   // Varsayılan (Suite8): açık
+        $this->assertTrue((bool) GlobalSettings::value($this->property, 'billing', 'night_audit_no_show_penalty'));   // Varsayılan (Suite8): açık
         $petrov = $this->noShowPolicy();
         $first = (float) DB::table('pms_reservation_nights')->where('reservation_id', $petrov)->orderBy('stay_date')->value('amount');
         $this->assertGreaterThan(0, $first);
@@ -227,7 +236,7 @@ class NightAuditReportsTest extends DomainTestCase
 
         // no-show adımı yeniden çalışırsa (yarıda kalıp devam eden kapanış) çift ceza yazılmaz
         $service = app(NightAuditService::class);
-        $step = (new \ReflectionMethod($service, 'noShows'))->invoke($service, \App\Domain\Core\Models\Property::query()->find($this->property), '2026-12-01', $this->manager->id);
+        $step = (new \ReflectionMethod($service, 'noShows'))->invoke($service, Property::query()->find($this->property), '2026-12-01', $this->manager->id);
         $this->assertSame(0, $step['penalties']);
         $this->assertCount(1, $this->penalties($petrov));
     }
@@ -239,16 +248,16 @@ class NightAuditReportsTest extends DomainTestCase
         $type = DB::table('pms_reservation_types')->where('property_id', $this->property)->where('is_guaranteed', false)->value('id')
             ?? DB::table('pms_reservation_types')->insertGetId(['property_id' => $this->property, 'code' => 'NG', 'name' => 'Garantisiz', 'is_guaranteed' => false]);
         DB::table('pms_reservations')->where('id', $petrov)->update(['reservation_type_id' => $type]);
-        $this->assertFalse((bool) \App\Support\GlobalSettings::value($this->property, 'billing', 'no_show_penalty_non_guaranteed'));
+        $this->assertFalse((bool) GlobalSettings::value($this->property, 'billing', 'no_show_penalty_non_guaranteed'));
         $service = app(NightAuditService::class);
-        $noShows = fn () => (new \ReflectionMethod($service, 'noShows'))->invoke($service, \App\Domain\Core\Models\Property::query()->find($this->property), '2026-12-01', $this->manager->id);
+        $noShows = fn () => (new \ReflectionMethod($service, 'noShows'))->invoke($service, Property::query()->find($this->property), '2026-12-01', $this->manager->id);
 
         $step = $noShows();
         $this->assertSame(0, $step['penalties']);
         $this->assertGreaterThanOrEqual(1, $step['penalty_not_guaranteed']);
         $this->assertCount(0, $this->penalties($petrov));
 
-        \App\Support\GlobalSettings::save($this->property, 'billing', ['no_show_penalty_non_guaranteed' => true], null);
+        GlobalSettings::save($this->property, 'billing', ['no_show_penalty_non_guaranteed' => true], null);
         $this->assertSame(1, $noShows()['penalties']);
         $this->assertCount(1, $this->penalties($petrov));
     }
@@ -257,15 +266,15 @@ class NightAuditReportsTest extends DomainTestCase
     {
         $petrov = $this->noShowPolicy();
         $service = app(NightAuditService::class);
-        $noShows = fn () => (new \ReflectionMethod($service, 'noShows'))->invoke($service, \App\Domain\Core\Models\Property::query()->find($this->property), '2026-12-01', $this->manager->id);
+        $noShows = fn () => (new \ReflectionMethod($service, 'noShows'))->invoke($service, Property::query()->find($this->property), '2026-12-01', $this->manager->id);
 
-        \App\Support\GlobalSettings::save($this->property, 'billing', ['night_audit_no_show_penalty' => false], null);
+        GlobalSettings::save($this->property, 'billing', ['night_audit_no_show_penalty' => false], null);
         $this->assertSame(0, $noShows()['penalties']);
         $this->assertSame('no_show', DB::table('pms_reservations')->where('id', $petrov)->value('status'));
         $this->assertCount(0, $this->penalties($petrov));
 
         // ayar açılınca: önceki çalışmada no-show'a çevrilmiş ama cezası yazılmamış rezervasyon da kapsanır
-        \App\Support\GlobalSettings::save($this->property, 'billing', ['night_audit_no_show_penalty' => true], null);
+        GlobalSettings::save($this->property, 'billing', ['night_audit_no_show_penalty' => true], null);
         $this->assertSame(1, $noShows()['penalties']);
         $this->assertCount(1, $this->penalties($petrov));
     }

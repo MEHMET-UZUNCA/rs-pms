@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Domain;
 
+use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\NightAudit\Services\DimensionStatistics;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\Rates\Models\TransactionCode;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 
@@ -29,7 +32,7 @@ class DimensionStatisticsTest extends DomainTestCase
         $this->assertGreaterThan(0, (int) $total->rooms_sold);
         $roomRevenue = (float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
             ->where('p.property_id', $this->property)->where('p.business_date', '2026-12-01')->where('t.type', 'revenue')->where('t.revenue_bucket', 'room')
-            ->whereNotNull('p.reservation_id')->sum('p.net_amount');
+            ->sum('p.net_amount');
         foreach (DimensionStatistics::DIMENSIONS as $dimension) {
             $rows = $this->rows($dimension);
             $this->assertNotEmpty($rows, $dimension);
@@ -44,6 +47,47 @@ class DimensionStatisticsTest extends DomainTestCase
         $yilmaz = DB::table('pms_reservations as r')->join('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')
             ->where('rm.number', '1102')->where('r.status', 'in_house')->first(['p.nationality_code']);
         $this->assertGreaterThanOrEqual(1, (int) $this->rows('nationality')->firstWhere('dimension_key', (string) $yilmaz->nationality_code)?->rooms_sold);
+    }
+
+    /**
+     * HATA-131: günübirlik gece boyut satırlarında da satılan odaya / kişiye sayılmaz; oda tipi satırının geliri gelir kayıtlarından gelir
+     * (gece tutarından değil) ve oda dışı geliri de içerir; rezervasyonsuz hesap (FA) gelirleri '' anahtarına. Her boyut toplam satırını verir.
+     */
+    public function test_every_dimension_adds_up_to_total_with_day_use_and_account_revenue(): void
+    {
+        $dayUse = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->orderBy('id')->value('id');
+        DB::table('pms_reservations')->where('id', $dayUse)->update(['is_day_use' => true]);
+        $postings = app(PostingService::class);
+        $guest = Folio::query()->where('reservation_id', DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')
+            ->where('id', '!=', $dayUse)->orderBy('id')->value('id'))->where('window', 1)->firstOrFail();
+        $postings->charge($guest, TransactionCode::find($this->code('320')), 250);
+        $postings->charge($guest, TransactionCode::find($this->code('100')), 1000, 1, 'Oda düzeltme');   // gecesiz oda geliri
+        $account = Folio::create(['property_id' => $this->property, 'folio_number' => '9077', 'name' => 'Kapı Önü', 'type' => 'house_account',
+            'window' => 1, 'status' => 'open', 'opened_business_date' => '2026-12-01']);
+        $postings->charge($account, TransactionCode::find($this->code('320')), 120);
+        $postings->charge($account, TransactionCode::find($this->code('100')), 300);
+
+        app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        $total = $this->rows('total')->first();
+        $this->assertGreaterThan(0, (int) $total->rooms_sold);
+        $this->assertGreaterThan((float) $total->room_revenue, (float) $total->total_revenue);
+        $dayUseAdults = (int) DB::table('pms_reservation_nights')->where('reservation_id', $dayUse)->where('stay_date', '2026-12-01')->where('status', 'posted')->sum('adults');
+        $this->assertGreaterThan(0, $dayUseAdults, 'günübirlik gecesi yazılmış olmalı');
+
+        $columns = ['rooms_sold', 'rooms_comp', 'rooms_house_use', 'adults', 'children', 'room_revenue', 'room_revenue_gross', 'total_revenue', 'total_revenue_gross',
+            'breakfast_revenue', 'fnb_revenue', 'minibar_revenue', 'other_revenue'];
+        foreach (['room_type', ...DimensionStatistics::DIMENSIONS] as $dimension) {
+            $rows = $this->rows($dimension);
+            foreach ($columns as $column) {
+                $this->assertEqualsWithDelta((float) $total->{$column}, (float) $rows->sum($column), 0.011, "{$dimension}.{$column} toplam satırını vermeli");
+            }
+        }
+        $types = $this->rows('room_type');
+        $this->assertGreaterThan((float) $types->sum('room_revenue'), (float) $types->sum('total_revenue'), 'oda tipi toplam geliri oda gelirine eşit kalmamalı');
+        $accountRevenue = (float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('t.type', 'revenue')
+            ->where('p.property_id', $this->property)->where('p.business_date', '2026-12-01')->whereNull('p.reservation_id')->sum('p.net_amount');
+        $this->assertGreaterThan(0, $accountRevenue);
+        $this->assertEqualsWithDelta($accountRevenue, (float) $types->firstWhere('dimension_key', '')?->total_revenue, 0.011, 'FA gelirleri oda tipi dışı satırda');
     }
 
     public function test_backfill_fills_past_days_with_data_only_and_is_idempotent(): void

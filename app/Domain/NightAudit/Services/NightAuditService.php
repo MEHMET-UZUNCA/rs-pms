@@ -10,6 +10,8 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\Housekeeping\Services\RoomServiceFlagService;
+use App\Domain\Logo\LogoExportService;
+use App\Domain\Logo\LogoMappings;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Exceptions\NightAuditStaleException;
@@ -25,6 +27,7 @@ use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reports\ReportCatalog;
 use App\Domain\Reports\ScheduledTaskService;
+use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
@@ -187,6 +190,7 @@ class NightAuditService
      */
     private function guardRunning(int $propertyId, ?int $userId, ?string $takeoverReason, bool $locked): void
     {
+        self::supersedeStale($propertyId);   // HATA-130: eski günlerin kırık çalışmaları devralma istemez
         $run = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('status', 'running')->orderByDesc('id')->first();
         if (! $run) {
             if (! $locked) {
@@ -259,10 +263,39 @@ class NightAuditService
             return null;
         }
 
+        // HATA-130: yalnız şimdiki iş gününden bir önceki günün kapanışı (iş gününü bu kapanış ilerletti). Daha eski kırık çalışmalar
+        // (sonraki günler kapandıysa) sürdürülmez; yeni kapanış onları "yerine geçildi" diye kapatır (supersedeStale).
+        $previous = CarbonImmutable::parse($current)->subDay()->toDateString();
+
         return DB::table('pms_night_audit_runs as r')->where('r.property_id', $propertyId)->whereIn('r.status', ['running', 'failed'])
-            ->where('r.business_date', '<', CarbonImmutable::parse($current)->toDateString())
+            ->where('r.business_date', $previous)
             ->whereExists(fn ($q) => $q->from('pms_night_audit_steps as s')->whereColumn('s.run_id', 'r.id')->where('s.code', 'advance_date'))
-            ->orderByDesc('r.business_date')->first(['r.*']);
+            ->whereNotExists(fn ($q) => $q->from('pms_night_audit_runs as c')->whereColumn('c.property_id', 'r.property_id')
+                ->where('c.status', 'completed')->whereColumn('c.business_date', '>=', 'r.business_date'))
+            ->first(['r.*']);
+    }
+
+    /**
+     * HATA-130: şimdiki iş gününden bir önceki günden daha eski "running" / "failed" çalışmalar (sonraki günler kapanmış) sürdürülemez ve
+     * devralma istemez: yeni kapanış başlarken "superseded" olur, notuna ve denetim kaydına yazılır.
+     */
+    private static function supersedeStale(int $propertyId): void
+    {
+        $current = Property::query()->whereKey($propertyId)->value('current_business_date');
+        if (! $current) {
+            return;
+        }
+        $current = CarbonImmutable::parse($current);
+        $stale = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->whereIn('status', ['running', 'failed'])
+            ->where('business_date', '<', $current->subDay()->toDateString())->get(['id', 'business_date', 'status', 'current_step', 'notes']);
+        foreach ($stale as $run) {
+            $note = __('pms.audit.superseded_note', ['date' => $current->format('d.m.Y')]);
+            DB::table('pms_night_audit_steps')->where('run_id', $run->id)->where('status', 'running')->update(['status' => 'failed', 'error' => 'superseded']);
+            DB::table('pms_night_audit_runs')->where('id', $run->id)->whereIn('status', ['running', 'failed'])
+                ->update(['status' => 'superseded', 'notes' => trim(($run->notes ? $run->notes."\n" : '').$note), 'updated_at' => now()]);
+            Audit::record('night_audit_run', (int) $run->id, 'superseded', ['status' => $run->status, 'step' => $run->current_step],
+                ['status' => 'superseded', 'business_date' => $current->toDateString()], $note, $propertyId);
+        }
     }
 
     /** Kapanışın adımları ($run: sürdürülen çalışma; yoksa yeni). */
@@ -297,7 +330,7 @@ class NightAuditService
             DB::table('pms_night_audit_runs')->where('id', $runId)->update(['current_step' => $step, 'heartbeat_at' => now()]);   // HATA-112: adım başında sinyal
 
             $result = match ($step) {
-                'checks' => $this->checks($runId, $property, $bd, $acknowledged),
+                'checks' => $this->checks($runId, $property, $bd, $acknowledged, $userId),
                 'no_shows' => $this->noShows($property, $bd, $userId),
                 'accounts' => $this->accounts($property, $bd),
                 'room_charges' => $this->roomCharges($property, $bd, $userId),
@@ -308,14 +341,6 @@ class NightAuditService
 
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)
                 ->update(['status' => 'done', 'finished_at' => now(), 'result' => json_encode($result)]);
-            if ($step === 'checks') {
-                // A2/A5: kalan geliş-çıkış ve oda durumu raporları kontroller geçtiği andaki haliyle (no-show / oda ücreti adımlarından önce); pakete girer, sonra değişmez
-                $snapshots = [];
-                foreach (ReportCatalog::NIGHT_AUDIT_SNAPSHOT as $key) {
-                    $snapshots[$key] = $this->report($propertyId, $bd, $key);
-                }
-                DB::table('pms_night_audit_runs')->where('id', $runId)->update(['report_pack' => json_encode(['snapshots' => $snapshots])]);
-            }
         }
 
         DB::table('pms_night_audit_runs')->where('id', $runId)->update([
@@ -329,7 +354,7 @@ class NightAuditService
             report($e);
         }
         try {   // Logo günlük partileri (docs/05; Genel Ayarlar → Logo, Varsayılan açık); hata kapanışı bozmaz, parti ekranından yeniden üretilir
-            app(\App\Domain\Logo\LogoExportService::class)->afterAudit($propertyId, $bd, $userId);
+            app(LogoExportService::class)->afterAudit($propertyId, $bd, $userId);
         } catch (\Throwable $e) {
             report($e);
         }
@@ -337,7 +362,7 @@ class NightAuditService
         return $runId;
     }
 
-    private function checks(int $runId, Property $property, string $bd, array $acknowledged): array
+    private function checks(int $runId, Property $property, string $bd, array $acknowledged, ?int $userId = null): array
     {
         DB::table('pms_night_audit_checks')->where('run_id', $runId)->delete();
         $answers = NightAuditAnswers::get($property->id);
@@ -364,8 +389,8 @@ class NightAuditService
             }
         }
         // Logo (docs/05): ayar açıksa (Varsayılan kapalı) son 90 günde kullanılan kalemin hesap eşlemesi eksikken kapanış durur
-        $logoMissing = \App\Support\GlobalSettings::value($property->id, 'logo', 'block_audit_on_missing_mapping')
-            ? \App\Domain\Logo\LogoMappings::missing($property->id)->where('used', true)->count() : 0;
+        $logoMissing = GlobalSettings::value($property->id, 'logo', 'block_audit_on_missing_mapping')
+            ? LogoMappings::missing($property->id)->where('used', true)->count() : 0;
         if ($logoMissing && ! $blocking) {
             DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'held', 'exceptions_count' => 1]);
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'checks')->update(['status' => 'failed', 'error' => 'logo_mapping']);
@@ -378,7 +403,72 @@ class NightAuditService
             throw new NightAuditException(__('pms.err.audit_blocked', ['checks' => implode(', ', $blocking)]));
         }
 
-        return array_map(fn ($c) => count($c[1]), $checks);
+        // A2/A5: kalan geliş-çıkış ve oda durumu raporları kontroller geçtiği andaki haliyle (uzatma, no-show ve oda ücreti adımlarından önce);
+        // pakete girer, sonra değişmez
+        $snapshots = [];
+        foreach (ReportCatalog::NIGHT_AUDIT_SNAPSHOT as $key) {
+            $snapshots[$key] = $this->report($property->id, $bd, $key);
+        }
+        DB::table('pms_night_audit_runs')->where('id', $runId)->update(['report_pack' => json_encode(['snapshots' => $snapshots])]);
+
+        // SORU-31: çıkışı yapılmamış misafir (günübirlik dahil) amir onayıyla ya da auto_extend_due_outs açıkken bir gece uzatılır
+        $extended = ($checks['departures_pending'][1] ?? []) ? $this->extendDueOuts($property, $bd, $userId, $acknowledged['departures_pending'] ?? null) : [];
+
+        return array_map(fn ($c) => count($c[1]), $checks) + ($extended ? ['due_outs_extended' => $extended] : []);
+    }
+
+    /**
+     * SORU-31 (Varsayılan (Suite8)): çıkış günü kapanan gün ya da daha önce olup çıkışı yapılmamış içerideki misafir bir gece uzatılır
+     * (çıkış = kapanan gün + 1); günübirlik konaklamaya çevrilir. Kapanan günün gecesini room_charges adımı normal yoldan yazar; daha önceki
+     * yazılmamış geceler (çıkışı geçmiş, günübirliğin giriş günü) burada aynı yoldan (postNight) yazılır. Oda ertesi gün başka rezervasyona
+     * verilmişse ya da kapasite yoksa kapanış durur: misafir çıkarılır ya da diğer rezervasyon taşınır.
+     *
+     * @return list<string> uzatılan rezervasyon numaraları
+     */
+    private function extendDueOuts(Property $property, string $bd, ?int $userId, ?string $reason): array
+    {
+        $next = CarbonImmutable::parse($bd)->addDay()->toDateString();
+        $extended = [];
+        $reservations = Reservation::query()->where('property_id', $property->id)->where('status', 'in_house')->where('departure_date', '<=', $bd)->orderBy('id')->get();
+        foreach ($reservations as $reservation) {
+            try {
+                DB::transaction(function () use ($property, $reservation, $bd, $next, $userId, $reason) {
+                    $old = ['departure_date' => $reservation->departure_date->toDateString(), 'is_day_use' => (bool) $reservation->is_day_use];
+                    if ($reservation->is_day_use) {
+                        // günübirliğin gecesi artık gerçek gece: aynı gün o odaya gelecek misafir (HATA-117 ile uyarıyla verilmiş) varsa uzatılmaz
+                        $clash = ReservationNight::query()->active()->where('room_id', $reservation->room_id)->where('reservation_id', '<>', $reservation->id)
+                            ->whereBetween('stay_date', [$reservation->arrival_date->toDateString(), $bd])
+                            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative']))
+                            ->with('reservation:id,confirmation_number')->orderBy('stay_date')->first();
+                        if ($clash) {
+                            throw new ReservationException(__('pms.err.room_taken_extend', ['room' => $reservation->room?->number,
+                                'date' => $clash->stay_date->format('d.m.Y'), 'res' => $clash->reservation?->confirmation_number ?: '#'.$clash->reservation_id]));
+                        }
+                        $reservation->update(['is_day_use' => false, 'updated_by' => $userId]);
+                    }
+                    $fresh = app(ReservationService::class)->changeDates($reservation->fresh(), $reservation->arrival_date->toDateString(), $next, $userId);
+                    foreach ($fresh->nightRows()->where('status', 'expected')->where('stay_date', '<', $bd)->orderBy('stay_date')->get() as $night) {
+                        $night->setRelation('reservation', $fresh);
+                        if ($night->is_complimentary || $night->is_house_use) {
+                            $night->update(['status' => 'posted']);
+
+                            continue;
+                        }
+                        $this->postNight($property, $night, $userId);
+                    }
+                    Audit::record('reservation', (int) $reservation->id, 'night_audit_extended', $old, ['departure_date' => $next, 'is_day_use' => false],
+                        $reason ?: __('pms.audit.due_out_auto_extended'), (int) $property->id);
+                });
+            } catch (ReservationException|PostingException $e) {
+                DB::table('pms_night_audit_steps')->where('code', 'checks')->whereIn('run_id', DB::table('pms_night_audit_runs')->where('property_id', $property->id)
+                    ->where('business_date', $bd)->select('id'))->update(['status' => 'failed', 'error' => 'departures_pending']);
+                DB::table('pms_night_audit_runs')->where('property_id', $property->id)->where('business_date', $bd)->where('status', 'running')->update(['status' => 'held']);
+                throw new NightAuditException(__('pms.audit.err_extend', ['confirmation' => $reservation->confirmation_number, 'error' => $e->getMessage()]));
+            }
+            $extended[] = (string) $reservation->confirmation_number;
+        }
+
+        return $extended;
     }
 
     private function noShows(Property $property, string $bd, ?int $userId): array
@@ -618,21 +708,38 @@ class NightAuditService
                 'created_at' => now(), 'updated_at' => now()]);
         }
 
-        $bucket = fn (array $buckets, string $col = 'net_amount') => (float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
-            ->where('p.property_id', $property->id)->where('p.business_date', $bd)->where('t.type', 'revenue')->whereIn('t.revenue_bucket', $buckets)->sum("p.{$col}");
-
         $rows = DB::table('pms_inventory_daily as i')->join('pms_room_types as rt', 'rt.id', '=', 'i.room_type_id')
             ->where('i.property_id', $property->id)->where('i.date', $bd)->select('i.*', 'rt.code', 'rt.beds')->get();
+
+        // HATA-131: oda tipi satırının geliri de toplam satırı gibi o günün gelir kayıtlarından — kaydın gecesinin (yoksa rezervasyonun) oda
+        // tipine. Oda tipine bağlanamayan kayıtlar (rezervasyonsuz hesap / FA, envanterde olmayan tip) '' anahtarlı oda tipi satırına; böylece
+        // oda tipi satırları toplanınca toplam satırını verir.
+        $typeIds = $rows->pluck('room_type_id')->map(fn ($id) => (string) $id)->all();
+        $byType = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+            ->leftJoin('pms_reservation_nights as n', 'n.id', '=', 'p.reservation_night_id')->leftJoin('pms_reservations as r', 'r.id', '=', 'p.reservation_id')   // nights:all — kaydın bağlı olduğu gece (oda tipi için)
+            ->where('p.property_id', $property->id)->where('p.business_date', $bd)->where('t.type', 'revenue')
+            ->groupBy(DB::raw('COALESCE(n.room_type_id, r.room_type_id)'), 't.revenue_bucket')
+            ->selectRaw('COALESCE(n.room_type_id, r.room_type_id) AS type_id, t.revenue_bucket AS bucket, SUM(p.net_amount) AS net_amount, SUM(p.amount) AS amount')->get()
+            ->each(function ($row) use ($typeIds) {
+                $row->type_key = in_array((string) $row->type_id, $typeIds, true) ? (string) $row->type_id : '';
+            });
+        // $type null: otelin bütün kayıtları (toplam satırı); dolu: o oda tipi anahtarının kayıtları
+        $bucket = fn (array $buckets, string $col = 'net_amount', ?string $type = null) => $type === null
+            ? (float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+                ->where('p.property_id', $property->id)->where('p.business_date', $bd)->where('t.type', 'revenue')->whereIn('t.revenue_bucket', $buckets)->sum("p.{$col}")
+            : round((float) $byType->where('type_key', $type)->whereIn('bucket', $buckets)->sum($col), 2);
+        $all = ['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other'];
         // HATA-116: günübirlik oda satılan odaya (doluluk) sayılmaz, rooms_day_use'a sayılır; geliri oda gelirindedir (Suite8)
         $sold = fn (?int $typeId, bool $dayUse = false) => ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'posted')
             ->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))
             ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['in_house', 'checked_out'])->where('is_day_use', $dayUse));
 
-        $insert = function (string $dimension, string $key, $inventory, ?int $typeId) use ($property, $bd, $sold, $bucket) {
+        $insert = function (string $dimension, string $key, $inventory, ?int $typeId) use ($property, $bd, $sold, $bucket, $all) {
+            $rev = $typeId === null ? null : ($typeId > 0 ? (string) $typeId : '');   // -1: oda tipine bağlanamayan gelir satırı
             $available = (int) $inventory->sum('physical_rooms');
             $roomsSold = (clone $sold($typeId))->count();
-            $roomRevenue = $typeId ? (float) (clone $sold($typeId))->sum('net_amount') + (float) $sold($typeId, true)->sum('net_amount') : $bucket(['room']);
-            $total = $typeId ? $roomRevenue : $bucket(['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other']);
+            $roomRevenue = $bucket(['room'], 'net_amount', $rev);
+            $total = $bucket($all, 'net_amount', $rev);
             DB::table('pms_daily_statistics')->insert([
                 'property_id' => $property->id, 'business_date' => $bd, 'dimension' => $dimension, 'dimension_key' => $key,
                 'rooms_available' => $available, 'rooms_ooo' => (int) $inventory->sum('out_of_order'), 'rooms_oos' => (int) $inventory->sum('out_of_service'),
@@ -652,15 +759,14 @@ class NightAuditService
                     ->when($typeId, fn ($q) => $q->where('r.room_type_id', $typeId))->distinct()->count('l.reservation_id'),
                 'rooms_sold_tentative' => (int) $inventory->sum('sold_tentative'),
                 'blocks_definite' => (int) $inventory->sum('block_remaining_definite'), 'blocks_tentative' => (int) $inventory->sum('block_remaining_tentative'),
-                'room_revenue_gross' => $typeId ? (float) (clone $sold($typeId))->sum('amount') : $bucket(['room'], 'amount'),
-                'total_revenue_gross' => $typeId ? (float) (clone $sold($typeId))->sum('amount')
-                    : $bucket(['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other'], 'amount'),
-                'telephone_revenue' => $typeId ? 0 : $bucket(['telephone']),
-                'allinc_food_revenue' => $typeId ? 0 : $bucket(['allinc_food']), 'allinc_beverage_revenue' => $typeId ? 0 : $bucket(['allinc_beverage']),
+                'room_revenue_gross' => $bucket(['room'], 'amount', $rev), 'total_revenue_gross' => $bucket($all, 'amount', $rev),
+                'telephone_revenue' => $bucket(['telephone'], 'net_amount', $rev),
+                'allinc_food_revenue' => $bucket(['allinc_food'], 'net_amount', $rev), 'allinc_beverage_revenue' => $bucket(['allinc_beverage'], 'net_amount', $rev),
                 'room_revenue' => $roomRevenue,
-                'breakfast_revenue' => $typeId ? 0 : $bucket(['breakfast']), 'lunch_revenue' => $typeId ? 0 : $bucket(['lunch']), 'dinner_revenue' => $typeId ? 0 : $bucket(['dinner']),
-                'fnb_revenue' => $typeId ? 0 : $bucket(['food', 'beverage']), 'minibar_revenue' => $typeId ? 0 : $bucket(['minibar']),
-                'other_revenue' => $typeId ? 0 : $bucket(['spa', 'laundry', 'other']), 'total_revenue' => $total,
+                'breakfast_revenue' => $bucket(['breakfast'], 'net_amount', $rev), 'lunch_revenue' => $bucket(['lunch'], 'net_amount', $rev),
+                'dinner_revenue' => $bucket(['dinner'], 'net_amount', $rev),
+                'fnb_revenue' => $bucket(['food', 'beverage'], 'net_amount', $rev), 'minibar_revenue' => $bucket(['minibar'], 'net_amount', $rev),
+                'other_revenue' => $bucket(['spa', 'laundry', 'other'], 'net_amount', $rev), 'total_revenue' => $total,
                 'occupancy_pct' => $available > 0 ? round($roomsSold / $available * 100, 2) : 0,
                 'adr' => $roomsSold > 0 ? round($roomRevenue / $roomsSold, 2) : 0,
                 'revpar' => $available > 0 ? round($roomRevenue / $available, 2) : 0,
@@ -671,6 +777,9 @@ class NightAuditService
         $insert('total', '', $rows, null);
         foreach ($rows as $row) {
             $insert('room_type', $row->code, collect([$row]), (int) $row->room_type_id);
+        }
+        if ($byType->where('type_key', '')->contains(fn ($r) => (float) $r->net_amount != 0.0 || (float) $r->amount != 0.0)) {
+            $insert('room_type', '', collect(), -1);   // envanteri / gecesi yok; yalnız gelir
         }
 
         // Suite8 Statistics by Market / Source / Rate Code / Nationality / Agent / Company (docs/03)

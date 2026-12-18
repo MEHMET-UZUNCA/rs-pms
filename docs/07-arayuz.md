@@ -237,7 +237,8 @@ arızalı (OOO) ve hizmet dışı (OOS) dönemler gri; dönem başından önce b
 
 **Süzgeçler (Suite8 Room Plan):** oda tipi, kat, kat hizmeti durumu (Clean / Dirty / Inspected / Pick Up; odanın bugünkü durumu), oda
 özelliği (Ayarlar → oda özellikleri; tanım yoksa kutu görünmez) ve **Yalnız boş**: görünen dönemin (7 / 14 / 30 gün) tamamında rezervasyon
-çubuğu ve OOO / OOS dönemi olmayan odalar. Süzgeçler birlikte çalışır, dönem / gün sayısı değişince korunur; altta günlük doluluk her zaman
+çubuğu ve OOO / OOS dönemi olmayan odalar; içeride misafiri olan oda (bugün çıkacak ya da çıkışı geçmiş olsa da, çıkış günü
+çubukta çizilmez) çıkış yapılana dek boş sayılmaz (HATA-133; dönem ileride başlıyorsa çubuklar yeter). Süzgeçler birlikte çalışır, dönem / gün sayısı değişince korunur; altta günlük doluluk her zaman
 bütün otelin. Adres parametreleri `hk`, `feature`, `vacant=1`.
 
 **Bağlantılı odalar (B6, Suite8 Connecting Rooms):** Ayarlar → Odalar → oda kartında "Bağlantılı odalar" (oda numaraları virgülle; iki yönlü
@@ -255,6 +256,17 @@ sürer, çift kayıt üretmez. Son kapanan günün doluluk, satılan oda, ADR, R
 Geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu (`?date=gg.aa.yyyy`, son 60 kapanış listeden seçilir) o kapanışı açar (A6):
 adımları, hata iletileri, atlanan hizmet ücretleri, kontrol uyarıları (sayı, rezervasyon / folyo numaraları, amir gerekçesi) ve kapanan günün özeti.
 Kapanış formu her zaman güncel iş gününündür.
+
+**Çıkışı yapılmamış misafir (SORU-31, Varsayılan (Suite8)):** çıkışı kapanan gün ya da daha önce olup çıkışı yapılmamış içerideki misafir
+(günübirlik dahil) "Departures not checked out" kontrolünde listelenir ve kapanışı durdurur. Amir onayı (gerekçe; `night_audit.override`
+yetkisi) misafiri bir gece uzatır: çıkış = kapanan gün + 1, günübirlik konaklamaya çevrilir; kapanan günün gecesini oda ücreti adımı normal
+yoldan yazar, daha önceki yazılmamış geceler (çıkışı geçmiş, günübirliğin giriş günü) de aynı yoldan yazılır. Uzatma değişiklik kaydına
+(`night_audit_extended`, amir gerekçesiyle) ve kontrol adımı sonucuna (`due_outs_extended`; ekranda adımın altında) yazılır. Günübirliğin
+odası aynı gün başka misafire (HATA-117 uyarısıyla) verilmişse ya da oda başka nedenle uzatılamıyorsa kapanış durur ("held"), iletide
+rezervasyon ve çakışan rezervasyon; misafirin çıkışı yapılır ya da diğer rezervasyon taşınır. Genel Ayarlar → Gece kapanışı →
+`auto_extend_due_outs` açıkken (varsayılan kapalı) kontrol uyarıya döner ve kapanış amir onayı beklemeden uzatır (not: "gece kapanışı
+uzattı"). Olay: günübirlik 1820, 1102'de ücretsiz iki gece kaldı ve gelecek 1817'yi odaya sokmadı — önceden onay yalnız gerekçe yazıp geçiyordu.
+Kontrol anındaki kalan geliş / çıkış raporu (pending_movements) uzatmadan önce alınır.
 
 **Bekleme listesinin süresi (HATA-123):** no-show adımı önce gelişi geçmiş (geliş ≤ kapanan gün) bekleme listesi (`waitlist`) rezervasyonlarını
 iptal eder: iptal sebebi `WLX` "Waitlist expired" (iptal sebeplerinde yoksa kapanış oluşturur), iptal numarası verilir, ceza yazılmaz, durum
@@ -305,6 +317,9 @@ müsaitlik" (`new_day`) adımıdır (biten OOO / OOS, oda hizmet durumu, MUR / D
 noktada kesilirse (hata ya da süreç öldü) ekran kesilen günü gösterir (kırmızı uyarı, takılıysa devralma formu da), F10 / devralma **kesilen
 günün** kalan adımlarını sürdürür ve yeni günü kapatmaz (eski sekmeden yeni günün tarihi gelse de). Yeni günün folyo kayıtları bu sırada
 kapalı değildir (kesilen kapanış eski güne aittir); IFC8 log yolunda bekletilen çekler de bu durumda beklemez, yeni güne yazılır.
+Yalnız **şimdiki iş gününden bir önceki günün** kapanışı "yarıda kaldı" sayılır (HATA-130). Daha eski bir kırık çalışma (sonraki günler
+kapanmışsa) sürdürülmez ve devralma istemez: sonraki kapanış başlarken "Yerine geçildi" (`superseded`) olur, notuna ve değişiklik kaydına
+yazılır. Kapanış hatası iletisi hiçbir zaman boş kalmaz.
 
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 
