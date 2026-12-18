@@ -54,14 +54,17 @@ class RoomRackController extends Controller
         DB::table('pms_reservations as res')->join('pms_profiles as p', 'p.id', '=', 'res.profile_id')
             ->where('res.property_id', $property->id)->whereIn('res.room_id', $rooms->pluck('id'))
             ->whereIn('res.status', ['confirmed', 'tentative', 'waitlist', 'in_house'])
-            ->where('res.arrival_date', '<', $end->toDateString())->where('res.departure_date', '>', $start->toDateString())
-            ->get(['res.id', 'res.room_id', 'res.status', 'res.arrival_date', 'res.departure_date', 'res.adults', 'res.children', 'p.display_name'])
+            ->where('res.arrival_date', '<', $end->toDateString())
+            ->where(fn ($q) => $q->where('res.departure_date', '>', $start->toDateString())->orWhere(fn ($d) => $d->where('res.is_day_use', true)->where('res.arrival_date', '>=', $start->toDateString())))
+            ->get(['res.id', 'res.room_id', 'res.status', 'res.arrival_date', 'res.departure_date', 'res.is_day_use', 'res.adults', 'res.children', 'p.display_name'])
             ->each(function ($r) use (&$bars, $bar) {
-                if ($b = $bar($r->arrival_date, $r->departure_date)) {
+                // günübirlik (geliş = çıkış): Suite8 Room Plan'daki gibi o günün hücresinde görünür
+                $to = $r->is_day_use && $r->departure_date <= $r->arrival_date ? CarbonImmutable::parse($r->arrival_date)->addDay()->toDateString() : $r->departure_date;
+                if ($b = $bar($r->arrival_date, $to)) {
                     $bars[$r->room_id][] = $b + ['kind' => $r->status === 'in_house' ? 'in_house' : ($r->status === 'confirmed' ? 'confirmed' : 'tentative'),
-                        'label' => $r->display_name, 'id' => $r->id, 'status' => $r->status, 'arrival' => substr((string) $r->arrival_date, 0, 10),
+                        'label' => $r->display_name, 'id' => $r->id, 'status' => $r->status, 'day_use' => (bool) $r->is_day_use, 'arrival' => substr((string) $r->arrival_date, 0, 10),
                         'departure' => substr((string) $r->departure_date, 0, 10), 'title' => $r->display_name.' · '.CarbonImmutable::parse($r->arrival_date)->format('d.m').
-                        '–'.CarbonImmutable::parse($r->departure_date)->format('d.m').' · '.$r->adults.($r->children ? '+'.$r->children : '')];
+                        '–'.CarbonImmutable::parse($r->departure_date)->format('d.m').' · '.$r->adults.($r->children ? '+'.$r->children : '').($r->is_day_use ? ' · '.__('pms.rack.day_use') : '')];
                 }
             });
         DB::table('pms_room_outages')->whereIn('room_id', $rooms->pluck('id'))->whereNull('released_at')

@@ -1,0 +1,49 @@
+# 25. Suite8 uyum kontrolü (oda/HK)
+
+Bu bölüm Odalar, Kat Hizmetleri (HK), Room Rack ve Gece Kapanışı modüllerinin Suite8 davranışıyla karşılaştırmasıdır (Geliştirici 2, 12.2026).
+Her satırda Suite8'deki davranış, RS PMS'teki durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayılanı uygulandı ve ayarla
+değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir.
+
+## Düzeltilenler
+
+| Konu | Suite8 | Önceki durum | Şimdi |
+|---|---|---|---|
+| OOO / OOS dönüş durumu | OOO girişinde "Return Status"; kayıt bitince oda bu duruma geçer | Alan vardı ama hiç doldurulmuyordu | Girişte "Sonraki durum" seçilir. Varsayılan (Suite8): Dirty |
+| OOO / OOS süresinin dolması | Süresi biten kayıt kapanır, oda dönüş durumunu alır | Yalnız hizmet durumu düzeliyordu | Gece kapanışı kaydı kapatır ve dönüş durumunu uygular (HATA-104) |
+| OOO kaldırma zamanı | Durum değişikliği zamanı güncellenir | `hk_status_changed_at` güncellenmiyordu (pano süresi ve kontrol listesi kuralı bozuluyordu) | Güncelleniyor |
+| Günübirlik (day use) çıkış | "Departures not checked out" kontrolüne girer | Kontrolden ve Pending Departures raporundan atlanıyordu; misafir kapanıştan sonra içeride kalıyordu | Kontrolde ve raporda yer alıyor |
+| Room Rack günübirlik | Room Plan'da o günün hücresinde görünür | Geliş = çıkış olduğu için hiç çizilmiyordu | O günün hücresinde çubuk; ipucunda "Day use"; çıkış sürüklenemez |
+| Gece kapanışı sırasında kayıt | Kapanış çalışırken kayıt kilitlidir | Kayıt eski tarihe düşüp gelir hesabını bozuyordu | Kayıt geri çevrilir; arayüzler sonra yeniden dener (HATA-106) |
+| Takılı gece kapanışı | Yetkili kullanıcı yeniden başlatır | Bir saatlik kilit; "zaten çalışıyor" | Takılı kapanış tanınır; gerekçeyle devralınıp sürdürülür (HATA-112) |
+| MUR / DND gece kapanışında | İşaretler kalır | İşaretler kalıyordu | Ayar eklendi. Varsayılan (Suite8): işaretler kalır (SORU-23) |
+| No-show cezası | Yalnız garantili rezervasyonlara | Bütün no-show'lara yazılıyordu | Varsayılan (Suite8): yalnız garantili; ayarla garantisizlere de (SORU-22) |
+| Günlük istatistik | Walk-in, iptal, day use, brüt gelir ve blok sayıları | Bu sütunlar hep 0'dı | Dolduruluyor (L2) |
+
+## Uyumlu bulunanlar
+
+- **Oda durum geçişleri.** Dirty → Clean → Inspected ve Pick Up (TU) var. Clean ya da Inspected verilince MUR kapanır. Inspected için kontrol listesi
+  kullanılabilir (B5). Varsayılan (Suite8): kontrol listesi isteğe bağlıdır.
+- **OOO ve OOS.** İçeride misafiri olan ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez. OOS girilebilir ve müsaitlikten düşmez.
+  Sebepler Oda durum sebeplerinden seçilir (B7).
+- **Oda değişimi.** Eski oda Vacant ve Dirty olur, MUR / DND kalkar. Yeni odanın HK durumu değişmez (SORU-7).
+- **HK panosu süzgeçleri.** VD, VC, OD, OC, INS, Arrivals, Departures, OOO/OOS, MUR ve DND var. Pick Up odaları kirli sayılır.
+- **Gece kapanışı adım sırası.** Kontroller → no-show → hesaplar → oda / paket ücretleri → istatistik → iş gününü ilerletme. Bu sıra Suite8 ile aynıdır.
+  Zorunlu kontroller şunlardır: çıkışı yapılmamışlar, gelmeyenler, bakiyeli no-show'lar, açık kasa vardiyaları, süresi dolan ve beklenen hesaplar, uyruk.
+  Her kontrolün cevabı (Stop / Continue) ayarlanabilir.
+- **Dolu odanın gece kapanışında kirli yapılması.** Suite8'deki "Room Status after N/A if occupied" parametresiyle aynıdır. Varsayılan: No Action.
+- **Bağlantılı odalar (B6) ve kat raporları.** Room Status, Out of Order, Discrepant Rooms ve Free Rooms raporları var.
+
+## Otel kararıyla dışarıda bırakılanlar
+
+- **HK görevlisi ataması (attendant / section assignment) ve görevli bazlı kat raporu.** Otel kararıyla yapılmayacak.
+
+## Büyük işler (koordinatöre)
+
+1. **Turndown.** Suite8'de turndown listesi ve durumu (gerekli / yapıldı) var; RS PMS'te yalnız görev tipi tanımlı (`task_type = turndown`).
+   Gereken işler: rezervasyon ve profilde "turndown istiyor" işareti, akşam listesi ve telefon ekranında işaretleme.
+2. **Room Rack süzgeçleri.** Room Rack'te yalnız oda tipi ve kat süzgeci var. Suite8 Room Plan'da ayrıca HK durumu, yalnız boş odalar ve oda özellikleri
+   süzgeçleri var. Renkler (In House, Expected, Tentative, OOO, OOS) uyumlu.
+3. **İstatistiğin diğer boyutları.** `pms_daily_statistics` tablosuna yalnız toplam ve oda tipi satırları yazılıyor. Market segment, kaynak, fiyat kodu,
+   uyruk, acenta ve şirket boyutları yazılmıyor.
+4. **IFC8 log yolu.** Gece kapanışı sırasında gelen ve `not_posted:night_audit_running` olarak işaretlenen çek kendiliğinden yeniden denenmiyor.
+   Kapanıştan sonra yeniden işlenmesi için bir görev gerekir.

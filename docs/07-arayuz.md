@@ -246,13 +246,32 @@ Geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu (`?date=gg.a
 adımları, hata iletileri, atlanan hizmet ücretleri, kontrol uyarıları (sayı, rezervasyon / folyo numaraları, amir gerekçesi) ve kapanan günün özeti.
 Kapanış formu her zaman güncel iş gününündür.
 
+**Kapanış sırasında folyo kaydı (HATA-106):** bir iş günü için kapanış çalışırken ("running") o güne folyo kaydı alınmaz: kasa, ön büro,
+Simphony ve santral kaydı geri çevrilir ("… gece kapanışı çalışıyor: bitene kadar folyoya kayıt alınmaz"), böylece gelir ve istatistik
+hesaplandıktan sonra kapanan güne kayıt düşmez. Kapanış "running" olurken otel satırını yazma kilidiyle kilitler; her folyo kaydı aynı
+satırı paylaşımlı kilitle okur — kapanış, o an yazılmakta olan kayıtların bitmesini bekler, sonra gelen kayıt reddedilir (arada kayıt
+kaçmaz). Kapanışın kendi kayıtları (oda / paket ücretleri, no-show cezası, hizmetler) geçer. Kontrolde duran kapanış `held`, adımda hata
+alan kapanış `failed` olur (adımın hatası yazılır); ikisinde de kayıt yeniden açılır, kapanış tekrar çalıştırılınca bitmemiş adımdan sürer.
+Arayüzler geçici hatayı ayrı kodla alır ve aynı isteği sonra yeniden gönderir: Simphony `N D "Gece kapanisi, tekrar deneyin"`
+(`reject_reason = night_audit_running`; tekrarı yeniden değerlendirilir), santral FIAS `PA AS=NA` (aynı P# tekrarında yazılır).
+
+**Takılı kalan kapanış (HATA-112):** çalışan kapanış sunucu adını, PID'ini ve son sinyalini (`heartbeat_at`: başlarken, her adım başında,
+oda ücreti yazarken en çok 30 saniyede bir) kaydeder. Süreç çöker ya da öldürülürse kayıt "running", önbellek kilidi bir saate kadar
+tutulu kalır. Aynı sunucuda süreci yoksa ya da Genel Ayarlar → Night Audit → "takılı sayılma süresi" (varsayılan 10 dakika) boyunca sinyal
+gelmezse kapanış **takılı** sayılır: folyo kayıtları yeniden açılır (HATA-106 kilidi kalkar), ekranda uyarı ve `night_audit.override`
+yetkisi olan kullanıcıya gerekçe kutusuyla **Devral ve sürdür** düğmesi çıkar. Devralma eski kilidi kaldırır, eski süreci (sunucu, PID, son
+sinyal, adım) ve gerekçeyi kullanıcı adıyla denetim kaydına yazar (`night_audit_takeover`) ve kapanışı bitmemiş adımdan sürdürür (biten
+adımlar tekrarlanmaz, çift kayıt olmaz). Takılı olmayan (sinyali taze, başka sunucuda çalışan) kapanış devralınamaz: "zaten çalışıyor".
+
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 
 Kat Hizmetleri → Oda Durumu. Fidelio kodlarıyla: INS Inspected, CL Clean, DI Dirty, TU T.U (temizlik durumu) ve DND, NL No Luggage,
 SO Sleep Out, NS No Service, DBL Double Lock (işaret). Oda listesi: blok+kat, ön büro durumu (Vacant/Occupied), temizlik durumu, işaret,
 OOO/OOS, içerideki misafir, bugün giriş/çıkış. Sayaçlı süzgeçler `Alt+1 … Alt+8` (Vacant Dirty, Vacant Clean, Occupied Dirty, Occupied Clean,
 Inspected, Arrivals, Departures, OOO/OOS), blok ve kat süzgeci. Odalar işaretlenip sağdaki düğmeyle toplu durum verilir. OOO/OOS: tarih
-aralığı, sebep, not; içeride misafiri ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez; kaldırınca oda kirli döner.
+aralığı, sebep, not; içeride misafiri ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez. Girişte "Sonraki durum" (Suite8 Return Status:
+Dirty / Clean / Inspected / Pick Up; Varsayılan (Suite8): Dirty) seçilir; elle kaldırınca da süresi bitince de oda bu duruma geçer — süresi
+biten kayıt gece kapanışında iş günü ilerlerken kapanır (kaldıran boş = sistem, HATA-104).
 Sebepler Ayarlar → Kod tabloları → **Oda durum sebepleri** (Suite8 Room Status Reasons, B7): kod, ad, not zorunlu, etkin; OOO ve OOS için
 tek liste — Varsayılan (Suite8). Yalnız etkin sebep seçilir; "not zorunlu" sebepte (listede `*`) not yazılmadan kayıt yapılmaz; kullanılan sebep silinmez, pasif yapılır.
 
@@ -273,7 +292,9 @@ birlikte servis işaretini de kaldırır. Süzgeç `Alt+9` MUR, `Alt+0` DND (say
 mor DND) Kat Hizmetleri, telefon ekranı (MUR ve DND sekmeleri), oda planı ve House Status'ta (MUR / DND satırları, ⬇ süzgece gider) aynı renktedir;
 üzerine gelince kim / ne zaman / kaynak; tıklayınca Room History'de odanın MUR / DND geçmişi (son 50 kayıt: işaret, kondu /
 kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi / arayüz, zaman). Kat hizmeti Clean / Inspected verince MUR (oda zaten temiz görünse de), check-out ve oda değişiminde
-(eski oda) ikisi de kendiliğinden kalkar. Oda otomasyonu / KNX: `POST /api/v1/rooms/{oda}/service-flags` (docs/11 §11.6).
+(eski oda) ikisi de kendiliğinden kalkar. Gece kapanışı işaretlere dokunmaz — Varsayılan (Suite8); Genel Ayarlar →
+Kat Hizmetleri → "Gece kapanışı MUR / DND işaretlerini kaldırır" (`housekeeping.night_audit_reset_dnd_mur`, SORU-23) açılırsa iş günü
+ilerlerken bütün işaretler kalkar (geçmişte neden "gece kapanışı"). Oda otomasyonu / KNX: `POST /api/v1/rooms/{oda}/service-flags` (docs/11 §11.6).
 Gece kapanışı dolu odaların kat durumunu değiştirmez (SORU-7; Suite8 parametresi "Room Status after N/A if occupied", Ayarlar →
 Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve oda değişiminde (eski oda) Dirty olur.
 

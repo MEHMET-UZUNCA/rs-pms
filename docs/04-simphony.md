@@ -137,7 +137,8 @@ Simphony ──(3) Kayıt: RVC 3, çek 1045, 1.250 TL
 2. Oda var mı, içeride (in_house) rezervasyon var mı?
 3. Rezervasyonda `room_charges_allowed = true` mu?
 4. Kredi limiti aşılıyor mu? (aşağıda "Kredi limiti")
-5. İş günü açık mı?
+5. İş günü açık mı? O gün için gece kapanışı çalışıyorsa (HATA-106) çek geçici olarak reddedilir: `N D "Gece kapanisi, tekrar deneyin"`,
+   `reject_reason = night_audit_running`; aynı çekin tekrarı (kapanış bitince) yeniden değerlendirilir ve yazılır (docs/07).
 6. Paylaşan rezervasyon varsa: hangi misafire yazılacağı Simphony'den gelen seçime göre.
 
 ### Kredi limiti (SORU-20 / HATA-90)

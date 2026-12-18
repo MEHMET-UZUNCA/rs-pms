@@ -41,6 +41,27 @@
   rezervasyonun kısaltmayla geri alınan (cancelled) gecelerini dışlar; iptal / no-show rezervasyon değişmez (docs/03 §3.3). (M.U)
 - **HATA-103 — Multiboard pansiyon değişikliği fiyata dahil payı yeniler (Geliştirici 1):** yazılmamış gecede pansiyon değeri ve fiyata
   dahil pay yeni pansiyonla hesaplanır; gece fiyatı yeni payın altına inemez (docs/22). (M.U)
+- **Kat Hizmetleri MUR / DND düğmeleri (QA low):** yan paneldeki MUR, DND ve kaldır düğmelerinde uzun metin (ör. "Rahatsız etmeyin (DND)")
+  kesilmiyor; satır kaydırır, kısayol (Alt+M / D / K) görünür kalır, üzerine gelince tam ad. (M.U)
+- **L2 — günlük istatistik sütunları:** gece kapanışı `walk_ins`, `cancellations`, `rooms_day_use`, `rooms_sold_tentative`,
+  `blocks_definite` / `blocks_tentative`, `room_revenue_gross` / `total_revenue_gross`, telefon ve all-inclusive gelirlerini de doldurur
+  (önceden hep 0). docs/03. (M.U)
+- **SORU-22 — no-show cezası yalnız garantiliye:** gece kapanışı politika cezasını yalnız garantili rezervasyon tipine yazar
+  (Varsayılan (Suite8)); `billing.no_show_penalty_non_guaranteed` açılırsa garantisizlere de. Adım sonucunda `penalty_not_guaranteed`. docs/22. (M.U)
+- **SORU-23 — gece kapanışında MUR / DND:** Genel Ayarlar'a Kat Hizmetleri sekmesi; "Gece kapanışı MUR / DND işaretlerini kaldırır"
+  (`housekeeping.night_audit_reset_dnd_mur`). Varsayılan (Suite8): kapalı, işaretler kalır; açıkken iş günü ilerlerken kalkar (neden
+  `night_audit`, adım sonucunda `service_flags_reset`). docs/07. (M.U)
+- **HATA-104 — OOO / OOS süresi bitince dönüş durumu:** bitiş tarihine gelen, elle kaldırılmamış OOO / OOS gece kapanışında
+  (iş günü ilerlerken) kapanır ve oda kayıttaki "Sonraki durum"u alır (oda durum geçmişine yazılır); önceden yalnız hizmet durumu
+  düzeliyordu. Kapanış adım sonucunda `outages_expired`. docs/07. (M.U)
+- **HATA-112 — takılı gece kapanışı:** kapanış sunucu / PID / son sinyal (`heartbeat_at`) kaydeder; süreci ölmüş ya da
+  `night_audit.stale_minutes` (varsayılan 10) dakikadır sinyalsiz "running" kapanış takılı sayılır: kayıtlar açılır, ekranda
+  `night_audit.override` yetkisine gerekçeli **Devral ve sürdür** (eski kilit kaldırılır, denetim kaydı `night_audit_takeover`, bitmemiş
+  adımdan sürer). Bir saatlik kilit beklemesi ve "zaten çalışıyor" kilitlenmesi biter. docs/07, docs/03. (M.U)
+- **HATA-106 — gece kapanışı sırasında kayıt:** o gün için kapanış çalışırken folyo kaydı geri çevrilir (`NightAuditRunningException`,
+  ekranda "gece kapanışı çalışıyor" iletisi); kapanış otel satırını yazma kilidiyle "running" yapar, kayıtlar paylaşımlı kilitle okur:
+  arada kayıt kaçıp gelir hesaplandıktan sonra eski tarihe düşmez. Simphony `N D "Gece kapanisi, tekrar deneyin"`, santral FIAS `AS=NA`;
+  tekrarı yeniden değerlendirilir. Hata alan kapanış artık "running" kalmaz (`failed`, adım hatasıyla). docs/07, docs/04, docs/16. (M.U)
 - **HATA-102, HATA-101 — ön faturadan sonra kısaltma / uzatma (Geliştirici 1):** kısaltmada geri alınan (iptal) geceler artık satılmış
   sayılmaz, odayı bloke etmez (müsaitlik, oda ataması, raporlar, ceza, onay mektubu, kart); geri alınırken oda boşaltılır, geçiş eski
   veride odaları boşaltıp envanteri yeniden hesaplar. Gece satırı sorgularını denetleyen statik test. Mali kaydı bağlı gece yeniden
@@ -202,6 +223,8 @@
   `hk_status_changed_at` da yenilenir (pano süresi, denetim kontrol listesi). docs/07. (M.U)
 - **Gece kapanışı — günübirlik çıkış (Suite8 uyum):** içerideki günübirlik (day use) misafir "Çıkışı yapılmamış" kontrolüne ve
   Pending Arrivals / Departures raporuna girer; önceden atlanıyor, kapanıştan sonra da içeride kalıyordu. docs/07. (M.U)
+- **Room Rack günübirlik (Suite8 uyum):** geliş = çıkış olan günübirlik rezervasyon o günün hücresinde çubuk olarak görünür
+  (önceden hiç çizilmiyordu); ipucunda "Day use", sağ kenardan çıkış sürükleme yok. docs/07. (M.U)
 - **Parti 7 — QA notları:** (d) Kat Hizmetleri'nde MUR / DND rozeti Room History'ye götürür; orada odanın MUR / DND geçmişi (son 50:
   işaret, kondu / kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi, zaman). (e) Telefon ekranında DND sekmesi. (f) Web API hataları
   tek biçimde `{error, message[, errors]}`: Laravel'in 422 / 404 / 405 / 429 gövdeleri `/api/*` altında çevrilir (`ApiErrors`), alan

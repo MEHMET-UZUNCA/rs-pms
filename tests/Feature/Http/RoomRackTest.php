@@ -49,6 +49,20 @@ class RoomRackTest extends DomainTestCase
         $this->assertStringNotContainsString('Yılmaz, Ahmet', $html);
     }
 
+    public function test_day_use_reservation_shows_on_its_day_without_resize(): void
+    {
+        $id = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Petrov')->value('r.id');
+        DB::table('pms_reservations')->where('id', $id)->update(['is_day_use' => true, 'departure_date' => '2026-12-01',
+            'room_id' => DB::table('pms_rooms')->where('number', '1111')->value('id')]);
+
+        $html = $this->actingAs($this->user)->get('/room-rack')->getContent();
+        $this->assertMatchesRegularExpression('/data-bar="'.$id.'"[^>]*data-day-use[^>]*grid-column: 2 \/ span 1/', preg_replace('/\s+/', ' ', $html));
+        $this->assertStringContainsString('Petrov, Sergei · 01.12–01.12 · ', $html);
+        $bar = strstr((string) strstr($html, 'data-bar="'.$id.'"'), '</div>', true);
+        $this->assertNotSame('', $bar);
+        $this->assertStringNotContainsString('data-resize', $bar);   // günübirlikte çıkış sürüklenmez
+    }
+
     public function test_outage_and_daily_summary(): void
     {
         $room = DB::table('pms_rooms')->where('number', '1111')->value('id');

@@ -89,9 +89,9 @@
             @if ($canFlags)
                 {{-- Oda servis işareti (Suite8 MUR / DND): kat durumundan bağımsız; Clean / Inspected ve check-out MUR'u kaldırır --}}
                 <div class="text-[12px] text-muted mt-2">{{ __('pms.hk2.service_title') }}</div>
-                <button name="service_flag" value="mur" formaction="{{ route('housekeeping.service-flags') }}" class="btn btn-side" data-hotkey="alt+m"><span class="sf sf-mur">MUR</span> {{ __('pms.hk2.flags.mur') }} <span class="kbd ml-auto">Alt+M</span></button>
-                <button name="service_flag" value="dnd" formaction="{{ route('housekeeping.service-flags') }}" class="btn btn-side" data-hotkey="alt+d"><span class="sf sf-dnd">DND</span> {{ __('pms.hk2.flags.dnd') }} <span class="kbd ml-auto">Alt+D</span></button>
-                <button name="service_flag" value="off" formaction="{{ route('housekeeping.service-flags') }}" class="btn btn-side" data-hotkey="alt+k">{{ __('pms.hk2.flag_off') }} <span class="kbd ml-auto">Alt+K</span></button>
+                <button name="service_flag" value="mur" formaction="{{ route('housekeeping.service-flags') }}" class="btn btn-side !h-auto min-h-8 py-1" data-hotkey="alt+m" data-flag-btn title="{{ __('pms.hk2.flags.mur') }}"><span class="sf sf-mur shrink-0">MUR</span> <span class="min-w-0 whitespace-normal leading-tight text-left">{{ __('pms.hk2.flags.mur') }}</span> <span class="kbd ml-auto">Alt+M</span></button>
+                <button name="service_flag" value="dnd" formaction="{{ route('housekeeping.service-flags') }}" class="btn btn-side !h-auto min-h-8 py-1" data-hotkey="alt+d" data-flag-btn title="{{ __('pms.hk2.flags.dnd') }}"><span class="sf sf-dnd shrink-0">DND</span> <span class="min-w-0 whitespace-normal leading-tight text-left">{{ __('pms.hk2.flags.dnd') }}</span> <span class="kbd ml-auto">Alt+D</span></button>
+                <button name="service_flag" value="off" formaction="{{ route('housekeeping.service-flags') }}" class="btn btn-side !h-auto min-h-8 py-1" data-hotkey="alt+k" data-flag-btn title="{{ __('pms.hk2.flag_off') }}"><span class="min-w-0 whitespace-normal leading-tight text-left">{{ __('pms.hk2.flag_off') }}</span> <span class="kbd ml-auto">Alt+K</span></button>
             @endif
             @if ($canOutage)
                 <fieldset class="border border-line rounded p-2 mt-2 flex flex-col gap-1.5">

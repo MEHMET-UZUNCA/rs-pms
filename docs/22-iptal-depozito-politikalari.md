@@ -99,6 +99,9 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   Adım sonucu `penalties`, `penalty_total`. Genel Ayarlar → Kasa → "Gece kapanışı iptal politikasının no-show cezasını yazar"
   (`billing.night_audit_no_show_penalty`) — **Varsayılan (Suite8): açık** (politika varsa ceza yazılır). Yazılan ceza No Show Report'ta
   (FO6) "Ceza" sütununda.
+- SORU-22: gece kapanışı cezayı yalnız **garantili** rezervasyon tipine (`pms_reservation_types.is_guaranteed`, Suite8 guaranteed) yazar —
+  Varsayılan (Suite8). Garantisizlere de yazılması için Genel Ayarlar → Kasa → "No-show cezası garantisiz rezervasyon tiplerine de yazılır"
+  (`billing.no_show_penalty_non_guaranteed`, varsayılan kapalı). Atlananlar adım sonucunda `penalty_not_guaranteed`.
 
 ## Varsayılan yetkiler (ModuleDefaultsSeeder)
 

@@ -6,6 +6,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
@@ -47,6 +48,8 @@ class NightAuditController extends Controller
             'runs' => $runs,
             'steps' => $current ? DB::table('pms_night_audit_steps')->where('run_id', $current->id)->orderBy('sequence')->get()->keyBy('code') : collect(),
             'current' => $current,
+            // HATA-112: takılı kalan kapanış (süreci yok / sinyal kesik): yetkili kullanıcıya devral ve sürdür formu
+            'stale' => $current && $current->status === 'running' ? NightAuditGate::staleReason(DB::table('pms_night_audit_runs')->find($current->id)) : null,
             'last' => $last,
             // HATA-79: son tamamlanan kapanışın adımları ve uyarıları (atlanan hizmet ücretleri) iş günü ilerledikten sonra da görünür
             'lastSteps' => $last ? DB::table('pms_night_audit_steps')->where('run_id', $last->id)->orderBy('sequence')->get() : collect(),
@@ -77,8 +80,21 @@ class NightAuditController extends Controller
             return back()->with('error', __('pms.audit.held').' '.__('pms.err.audit_refresh'));
         }
 
+        // HATA-112: takılı kapanışı devralma yalnız night_audit.override yetkisiyle ve gerekçeyle (denetim kaydına yazılır)
+        $takeover = null;
+        if ($request->boolean('do_takeover')) {
+            if (! Gate::allows('permission', 'night_audit.override')) {
+                abort(403, __('pms.audit.no_override'));
+            }
+            $takeover = trim((string) $request->input('takeover'));
+            if ($takeover === '') {
+                return back()->with('error', __('pms.audit.takeover_reason_required'));
+            }
+            $takeover = mb_substr($takeover, 0, 200).' — '.$request->user()->username;
+        }
+
         try {
-            $runId = $this->audit->run($property->id, $request->user()->id, $acknowledged, $expected);
+            $runId = $this->audit->run($property->id, $request->user()->id, $acknowledged, $expected, $takeover);
         } catch (NightAuditException $e) {
             return back()->with('error', __('pms.audit.held').' '.$e->getMessage());
         }
