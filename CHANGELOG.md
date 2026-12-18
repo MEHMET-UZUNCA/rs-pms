@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **0 tutarlı oda satırı yazılmaz (test turu düşük 2):** gece kapanışı 0 fiyatlı ya da tamamı pansiyon payı olan gecede 0,00 oda satırı
+  yazmaz (pansiyon satırları yazılır). Varsayılan (Suite8): yazılmaz; Genel Ayarlar → Gece kapanışı → "0 tutarlı oda ücretleri de
+  yazılsın" (`post_zero_room_charges`, önceden kullanılmıyordu) açıksa yazılır. docs/07, docs/25. (M.U)
 - **Yevmiye "Kaynak" sütunu çevrilir (test turu düşük f):** Posting Journal ve gece kapanışı paketinde kaynak ham anahtar (`cancellation_penalty`,
   `check_in`, `advance_bill`, `night_audit` …) yerine dil dosyasından yazılır (tr / en `pms.reports.posting_sources`). docs/10. (M.U)
 - **Manager Report günübirlik satırı (test turu düşük e):** "Günübirlik oda" ve "bunun günübirlik oda geliri" satırları; günübirlik geliri oda

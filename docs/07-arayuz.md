@@ -252,6 +252,12 @@ geçmişinde `waitlist → cancelled`. İptal edilenler adım sonucunda (`waitli
 iptal sayısına girer. Varsayılan (Suite8): açık — Genel Ayarlar → Gece kapanışı → `cancel_expired_waitlist` ile kapatılır (kapalıyken bekleme
 listesi olduğu gibi kalır).
 
+**0 tutarlı oda satırı (düşük 2):** oda ücreti adımı tutarı 0 olan oda satırını (0 fiyatlı gece, ya da gece fiyatının tamamı fiyata dahil
+pansiyon payı — pansiyon satırları yine yazılır) folyoya yazmaz; gece "posted" olur, `posted_posting_id` boş kalır. Ücretsiz / otel kullanımı
+geceleri zaten yazılmaz. Varsayılan (Suite8): yazılmaz — Genel Ayarlar → Gece kapanışı → "0 tutarlı oda ücretleri de yazılsın"
+(`post_zero_room_charges`, Fidelio Night Audit parametresi; önceden ekranda vardı ama kullanılmıyordu) açılırsa 0,00 satırı yazılır.
+Ön fatura (advance bill) yolu satırı her zaman yazar (geri alma / yeniden faturalama turunu oda satırıyla sayar).
+
 **Kapanış sırasında folyo kaydı (HATA-106):** bir iş günü için kapanış çalışırken ("running") o güne folyo kaydı alınmaz: kasa, ön büro,
 Simphony ve santral kaydı geri çevrilir ("… gece kapanışı çalışıyor: bitene kadar folyoya kayıt alınmaz"), böylece gelir ve istatistik
 hesaplandıktan sonra kapanan güne kayıt düşmez. Kapanış "running" olurken otel satırını yazma kilidiyle kilitler; her folyo kaydı aynı

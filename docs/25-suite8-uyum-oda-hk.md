@@ -20,6 +20,7 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 | Günlük istatistik | Walk-in, iptal, day use, brüt gelir ve blok sayıları | Bu sütunlar hep 0'dı | Dolduruluyor (L2) |
 | Gece kapanışı arayüz bildirimi | IFC'ye FIAS NS (başladı) / NE (bitti) | Gönderilmiyordu | NS / NE kuyruğa yazılır. Varsayılan (Suite8): yalnız LR ile isteyen arayüze; `night_audit.interface_signal` (docs/16) |
 | Gelişi geçen bekleme listesi | Gece kapanışı "waitlist expired" sebebiyle iptal eder | Bekleme listesinde sonsuza dek kalıyordu | İptal edilir, adım sonucunda listelenir. Varsayılan (Suite8): açık; `night_audit.cancel_expired_waitlist` (HATA-123) |
+| 0 tutarlı oda satırı | Yazılmaz (Night Audit parametresiyle yazılır) | 0,00 oda satırı yazılıyordu; parametre ekranda vardı ama kullanılmıyordu | Yazılmaz. Varsayılan (Suite8); `night_audit.post_zero_room_charges` ile yazılır (düşük 2) |
 | IFC8 log yolunda kapanış sırasındaki çek | IFC bekleyen kayıtları NE'den sonra gönderir | `not_posted:night_audit_running` kalıyordu, elle işlenmesi gerekiyordu | İstek saklanır, kapanış bitince sonraki okumada yazılır |
 
 ## Uyumlu bulunanlar

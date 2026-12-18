@@ -422,7 +422,9 @@ class NightAuditService
             }
             $posting = $this->postNight($property, $night, $userId);
             $count++;
-            $total += $posting->foreign_currency ? round((float) $night->amount * (float) $posting->exchange_rate, 2) : (float) $night->amount;
+            $fxRate = $posting ? ($posting->foreign_currency ? (float) $posting->exchange_rate : null)
+                : ($night->currency_code && $night->currency_code !== $property->base_currency ? (float) $night->exchange_rate : null);   // 0 oda satırı yazılmadı
+            $total += $fxRate ? round((float) $night->amount * $fxRate, 2) : (float) $night->amount;
         }
 
         // Fixed Charges: o geceye düşen sabit ücretler (otopark, ek yatak …)
@@ -435,7 +437,7 @@ class NightAuditService
      * Bir gecenin oda ve pansiyon ücretini yazar (gece kapanışı; SORU-19 / 4 ön faturada aynı hesap, kaynak `advance_bill`).
      * Yönlendirme ve HATA-93 oranlaması gecenin tarihine göre. Gece "posted" olur.
      */
-    public function postNight(Property $property, ReservationNight $night, ?int $userId, string $source = 'night_audit', ?string $keyPrefix = null): Posting
+    public function postNight(Property $property, ReservationNight $night, ?int $userId, string $source = 'night_audit', ?string $keyPrefix = null): ?Posting
     {
         $bd = $night->stay_date->toDateString();
         $reservation = $night->reservation;
@@ -496,6 +498,14 @@ class NightAuditService
                 array_merge($common, $fxAttributes, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$id]));
         }
         [$baseAmount, $fxAttributes] = $convert($roomAmount);
+        // Düşük 2: tutarı 0 olan oda satırı (0 fiyat, ya da gece fiyatının tamamı pansiyon payı) yazılmaz — Varsayılan (Suite8);
+        // Genel Ayarlar → Night Audit → "0 tutarlı oda ücretleri de yazılsın" (post_zero_room_charges) açıksa yazılır. Ön fatura (advance_bill)
+        // geri alma / yeniden faturalama turunu oda satırıyla saydığı için o yolda satır her zaman yazılır.
+        if (abs($baseAmount) < 0.005 && $source === 'night_audit' && ! GlobalSettings::value($property->id, 'night_audit', 'post_zero_room_charges')) {
+            $night->update(['status' => 'posted', 'posted_posting_id' => null] + ($fx ? ['exchange_rate' => $fx[1]] : []));
+
+            return null;
+        }
         $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
             array_merge($common, $fxAttributes, ['idempotency_key' => $key.':room']));
         $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id] + ($fx ? ['exchange_rate' => $fx[1]] : []));
