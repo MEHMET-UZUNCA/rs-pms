@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (g): birden çok çakışmada yol gösterici cümle bir kez:** SORU-31 uzatması durunca "Misafirin çıkışını yapın ya da diğer
+  rezervasyonu taşıyın…" her rezervasyondan sonra tekrarlanıyordu; artık rezervasyonlar sırayla, cümle bir kez sonda. Test:
+  NightAuditDueOutTest. (M.U)
 - **Düşük (b): sıfır tutarlı kayıt reddedilir (Geliştirici 1):** `not_in:0` metin karşılaştırdığı için "0.00", "0,00", "-0" ve kuruşa
   yuvarlanınca 0 olan tutarlar geçiyor, folyoya 0 tutarlı ödeme / borç yazılıyordu. Yeni `App\Rules\NonZeroAmount` (kuruşa yuvarlanmış
   değer 0 ise "Tutar sıfır olamaz."): folyo ödemesi (depozito ödemesi dahil), elle borç (paid-out dahil; birim fiyat × adet ya da dövizden
