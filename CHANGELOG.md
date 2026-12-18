@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Manager Report günübirlik satırı (test turu düşük e):** "Günübirlik oda" ve "bunun günübirlik oda geliri" satırları; günübirlik geliri oda
+  gelirinde ve RevPAR'da kalır, ADR'den çıkarılır (Suite8: day use ayrı, ADR odasına girmez) — önceden ADR şişiyordu. docs/10. (M.U)
 - **HATA-123 — gelişi geçen bekleme listesi (gece kapanışı):** no-show adımı gelişi geçmiş `waitlist` rezervasyonlarını "Waitlist expired"
   (iptal sebebi `WLX`, yoksa oluşturulur) ile cezasız iptal eder ve adım sonucunda / ekranda listeler. Varsayılan (Suite8): açık;
   Genel Ayarlar → Gece kapanışı → `cancel_expired_waitlist`. docs/07, docs/25. (M.U)
