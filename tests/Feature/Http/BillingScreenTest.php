@@ -61,6 +61,35 @@ class BillingScreenTest extends DomainTestCase
             ->assertSessionHasErrors(['code' => 'Department code 510 is not allowed for manual posting.']);
     }
 
+    /** Sıfır tutar: "not_in:0" metin karşılaştırdığı için "0.00" geçiyor ve 0 tutarlı kayıt yazılıyordu; ödeme, borç (paid-out dahil) ve bölme reddedilir. */
+    public function test_zero_amounts_are_rejected_and_nothing_is_posted(): void
+    {
+        $this->app->setLocale('tr');
+        $count = DB::table('pms_postings')->count();
+        $visa = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '910')->value('id');
+        foreach (['0', '0.00', '-0', '0,00', '0.004'] as $zero) {
+            $this->actingAs($this->user)->post('/folios/payments', ['reservation_id' => $this->res->id, 'window' => 1, 'payment_code_id' => $visa, 'amount' => $zero])
+                ->assertSessionHasErrors(['amount' => 'Tutar sıfır olamaz.']);
+            $this->actingAs($this->user)->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '510', 'amount' => $zero])
+                ->assertSessionHasErrors('amount');
+        }
+        // birim fiyat × adet kuruşa yuvarlanınca 0
+        $this->actingAs($this->user)->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '510', 'amount' => '0.01', 'quantity' => '0.4'])
+            ->assertSessionHasErrors('amount');
+        $paidOut = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'paid_out')->value('code');
+        $this->assertNotNull($paidOut);
+        DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', $paidOut)->update(['manual_post_allowed' => true, 'disabled_in_billing' => false]);
+        $this->actingAs($this->user)->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => $paidOut, 'amount' => '0.00'])
+            ->assertSessionHasErrors('amount');
+        $this->assertSame($count, DB::table('pms_postings')->count());
+        $this->assertSame(13450.0, $this->balance());
+
+        $this->actingAs($this->user)->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '510', 'amount' => '10', 'description' => 'Bölünecek'])
+            ->assertSessionHas('status');
+        $p = DB::table('pms_postings')->where('description', 'Bölünecek')->value('id');
+        $this->actingAs($this->user)->post("/folios/postings/{$p}/split", ['split_mode' => 'amount', 'split_value' => '0,00'])->assertSessionHasErrors('split_value');
+    }
+
     public function test_correction_and_transfer_to_other_window(): void
     {
         $cafe = DB::table('pms_postings')->where('folio_id', DB::table('pms_folios')->where('reservation_id', $this->res->id)->value('id'))

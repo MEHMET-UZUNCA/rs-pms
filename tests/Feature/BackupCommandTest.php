@@ -24,7 +24,10 @@ class BackupCommandTest extends TestCase
         $files = glob("{$base}/out/rs-pms_backup_test_*.sqlite.gz");
         $this->assertCount(1, $files);
         $this->assertStringContainsString('rocks', gzdecode(file_get_contents($files[0])));
-        $this->assertCount(1, glob("{$base}/copy/rs-pms_backup_test_*.sqlite.gz"));
+        $this->assertCount(1, $copies = glob("{$base}/copy/rs-pms_backup_test_*.sqlite.gz"));
+        // Düşük (b) güvenlik: ana dosya ve ikinci kopya yalnız sahip ve grup okur (0640)
+        $this->assertSame('0640', substr(sprintf('%o', fileperms($files[0])), -4));
+        $this->assertSame('0640', substr(sprintf('%o', fileperms($copies[0])), -4));
         $this->assertFileDoesNotExist("{$base}/out/rs-pms_old.sql.gz");   // 30 günden eski silindi
 
         array_map('unlink', array_merge(glob("{$base}/*/*"), [$db]));
@@ -48,7 +51,8 @@ class BackupCommandTest extends TestCase
             $this->assertSame(0, Artisan::call('pms:backup', ['--connection' => 'backup_test', '--files' => true]));
             $archives = glob("{$base}/out/rs-pms_files_*.tar.gz");
             $this->assertCount(1, $archives);
-            $this->assertCount(1, glob("{$base}/copy/rs-pms_files_*.tar.gz"));
+            $this->assertCount(1, $copies = glob("{$base}/copy/rs-pms_files_*.tar.gz"));
+            $this->assertSame('0640', substr(sprintf('%o', fileperms($copies[0])), -4));   // kimlik taramaları: kopya da 0640
             exec('tar -tzf '.escapeshellarg($archives[0]), $list);
             $this->assertContains('private/attachments/1/pasaport.pdf', $list);
             $this->assertEmpty(array_filter($list, fn ($f) => str_starts_with($f, 'private/tmp')));

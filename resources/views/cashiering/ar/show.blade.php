@@ -13,8 +13,8 @@
                 <input name="from" value="{{ $bd->startOfMonth()->format('d.m.Y') }}" class="input w-24 !h-8" aria-label="{{ __('pms.ooo.from') }}">
                 <input name="to" value="{{ $bd->format('d.m.Y') }}" class="input w-24 !h-8" aria-label="{{ __('pms.ooo.to') }}">
                 <button class="btn">{{ __('pms.ar.statement') }}</button>
-                @if ($a->statement_email)<button type="submit" form="mail-statement" class="btn" title="{{ $a->statement_email }}"
-                    onclick="const f = document.getElementById('mail-statement'), g = this.closest('[data-statement-form]'); f.bas.value = g.bas.value; f.bit.value = g.bit.value;">{{ __('pms.ar.statement_send') }}</button>@endif
+                {{-- Düşük (a): tarih alanlarını e-posta formuna resources/js/app.js kopyalar (data-copy-fields; satır içi onclick yok) --}}
+                @if ($a->statement_email)<button type="submit" form="mail-statement" class="btn" title="{{ $a->statement_email }}" data-copy-fields="from,to">{{ __('pms.ar.statement_send') }}</button>@endif
             </form>
             <form method="POST" action="{{ route('ar.statement.mail', $a->id) }}" id="mail-statement" hidden>@csrf<input type="hidden" name="from"><input type="hidden" name="to"></form>
             <a href="{{ route('ar.reminder', $a->id) }}" class="btn" target="_blank" data-confirm="{{ __('pms.ar.reminder_confirm') }}">{{ __('pms.ar.reminder') }}</a>

@@ -2,6 +2,26 @@
 
 ## Geliştirme
 
+- **Düşük (b): sıfır tutarlı kayıt reddedilir (Geliştirici 1):** `not_in:0` metin karşılaştırdığı için "0.00", "0,00", "-0" ve kuruşa
+  yuvarlanınca 0 olan tutarlar geçiyor, folyoya 0 tutarlı ödeme / borç yazılıyordu. Yeni `App\Rules\NonZeroAmount` (kuruşa yuvarlanmış
+  değer 0 ise "Tutar sıfır olamaz."): folyo ödemesi (depozito ödemesi dahil), elle borç (paid-out dahil; birim fiyat × adet ya da dövizden
+  çevrilen tutar 0'a yuvarlanırsa da), bölme (split) ve cari hesap elle borç. Diğer giriş noktaları zaten sıfırdan büyük istiyordu
+  (kasa hareketi, cari tahsilat, hediye çeki, sabit ücret, depozito isteği, düzeltme). Komisyon düzeltmesi tutarı değiştirir, 0 (komisyon
+  yok) geçerli kalır. Testler: BillingScreenTest, AccountsReceivableTest.
+- **Düşük (a): cari hesap "Ekstreyi gönder" JS hatası (Geliştirici 1):** Satır içi onclick `f.bas` / `f.bit` alanlarını arıyordu, alanlar
+  `from` / `to` (İngilizce sorgu parametresi geçişinden kalma); e-posta adresi olan hesapta düğme hata verip tarihsiz gönderiyordu.
+  onclick kaldırıldı (CSP): genel `data-copy-fields="from,to"` işleyicisi (resources/js/app.js) düğmenin içinde durduğu formdaki alanları
+  `form="…"` hedef formuna kopyalar. Test: AccountsReceivableTest — düğmenin kopyaladığı her alan iki formda da aynı adla var, onclick yok.
+- **Düşük (c): pms:golive-check arayüz satırları (Geliştirici 1):** Simphony / santral / TV satırı geçse de kalsa da "etkin kayıt (docs/16)"
+  yazıyordu. Artık "etkin kayıt var" ya da "etkin kayıt yok"; tarama klasörü satırı "açık" / "kapalı". Test: GoLiveCheckTest.
+- **Düşük (a): "today" sözcüğü Türkçe (Geliştirici 1):** `before:today` iletisi "Doğum tarihi today tarihinden önce olmalı." diye
+  çıkıyordu. Tarih kurallarında (before, before_or_equal, after, after_or_equal, date_equals) today / tomorrow / yesterday / now
+  kullanıcı dilinde basılır (`validation.date_words`; AppServiceProvider'da tek replacer, başka değerler çerçevenin kuralıyla: alan adı ya
+  da tarih). "Doğum tarihi bugün tarihinden önce olmalı." Test: AccompanyingGuestTest.
+- **Düşük (b) güvenlik: yedeğin ikinci kopyası 0640 (Geliştirici 1):** `BACKUP_COPY_PATH`'e kopyalanan veritabanı dökümü ve dosya
+  yedeği (kimlik taramaları) `0644` ile herkesçe okunabiliyordu (ana dosya `0640`). Kopyalar artık `umask 0027` altında yazılıp `0640`
+  yapılır, kopya klasörü `0750` açılır; `pms:backup --files` ve onu çağıran `scripts/yedek.sh` dahil. Eski kopyalar için tek seferlik
+  `chmod` docs/15 §15.6'da. Test: BackupCommandTest (ana dosya ve iki kopyanın izni).
 - **Düşük (b): uzatılanlar tamamlanan gece kapanışında görünür:** SORU-31 "Bir gece uzatıldı" listesi yalnız kapanış sürerken adımın
   altında çıkıyordu; artık tamamlanma iletisinde ve son kapanış / `?date=` görünümünde de. Test: NightAuditScreenTest. docs/07. (M.U)
 - **Düşük (c): tamamlanan gece kapanışında eski kontrol hatası:** durdurulan denemenin hatası (ör. departures_pending) adımda kalıyor,
