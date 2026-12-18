@@ -809,6 +809,7 @@ Kaya, Ayşe
         'posting_sources' => ['manual' => 'Elle', 'night_audit' => 'Gece kapanışı', 'fixed_charge' => 'Sabit ücret', 'simphony' => 'Simphony', 'rsone' => 'RS ONE',
             'transfer' => 'Aktarım', 'import' => 'Veri aktarımı', 'check_in' => 'Giriş', 'advance_bill' => 'Ön fatura', 'cancellation_penalty' => 'İptal cezası',
             'no_show_penalty' => 'No-show cezası', 'pbx' => 'Santral', 'tv' => 'TV', 'minibar' => 'Minibar', 'quick_post' => 'Hızlı kayıt', 'api' => 'API',
+            'check_out' => 'Çıkış', 'allowance' => 'Paket harcama hakkı', 
             'fidelio' => 'Fidelio', 'legacy' => 'Eski PMS', 'interface' => 'Arayüz', 'system' => 'Sistem'],
         'metric' => ['day_use_rooms' => 'Günübirlik oda (satılan oda / ADR dışı)', 'day_use_revenue' => 'bunun günübirlik oda geliri (ADR dışı)', 'rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],

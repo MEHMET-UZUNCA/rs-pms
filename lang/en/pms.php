@@ -809,6 +809,7 @@ Müller, Anna
         'posting_sources' => ['manual' => 'Manual', 'night_audit' => 'Night audit', 'fixed_charge' => 'Fixed charge', 'simphony' => 'Simphony', 'rsone' => 'RS ONE',
             'transfer' => 'Transfer', 'import' => 'Import', 'check_in' => 'Check-in', 'advance_bill' => 'Advance bill', 'cancellation_penalty' => 'Cancellation penalty',
             'no_show_penalty' => 'No-show penalty', 'pbx' => 'Telephone exchange', 'tv' => 'TV', 'minibar' => 'Minibar', 'quick_post' => 'Quick posting', 'api' => 'API',
+            'check_out' => 'Check-out', 'allowance' => 'Package allowance', 
             'fidelio' => 'Fidelio', 'legacy' => 'Legacy PMS', 'interface' => 'Interface', 'system' => 'System'],
         'metric' => ['day_use_rooms' => 'Day use rooms (not in rooms sold / ADR)', 'day_use_revenue' => 'of which day use room revenue (not in ADR)', 'rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],

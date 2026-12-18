@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük b — yevmiye Kaynak sütunu:** çıkışta yazılan (`check_out`) ve paket harcama hakkı (`allowance`) kayıtları da çevrilir
+  (Çıkış / Paket harcama hakkı); ham anahtar görünmez. docs/10. (M.U)
 - **Turndown (Suite8 akşam yatak hazırlığı):** profil ve rezervasyonda "Turndown istiyor" işareti (yeni rezervasyona profilden gelir); Kat
   Hizmetleri ekranında ve telefon ekranında bu akşamın listesi, oda başına "Yapıldı" / "İstemedi" / "Geri al" (iş gününe bağlı, `pms_turndowns`).
   Varsayılan: kapalı; otel `housekeeping.turndown_enabled` ile açar. docs/03, docs/07, docs/25. (M.U)
