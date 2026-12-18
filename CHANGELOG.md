@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Performans — Room Rack (Geliştirici 1):** yük testinin en yavaş ekranı (p95 1,5 sn) işçileri tutup bütün sayfaların p95'ini
+  büyütüyordu. Etkin rezervasyon sorgusu için dizin (göç `2026_12_24_110000`, çevrimiçi, 1553 uyumlu geri alma) ve çubuk döngüsünde tarih
+  başına tek ayrıştırma: tek istek ~375 → ~100 ms. 10 kullanıcı / 60 sn p95: ana sayfa 384, kart 367, folyo 360, Room Rack 479 ms
+  (önce 1.117 / 850 / 884 / 1.519) (docs/15). (M.U)
 - **Performans — kart ve ana sayfa (Geliştirici 1):** kartın uygun oda listesi bütün gece tablosunu tarıyordu (oda tipinin odalarına
   süzülür, yeni oda + gün dizini); ana sayfa doğum günleri profilleri DATE_FORMAT ile tarıyordu (sanal `birth_mmdd` sütunu + dizin).
   Göç `2026_12_24_100000` (çevrimiçi, 1553 kuralına uygun geri alma). QA boyutunda tek istek: ana sayfa ~150 → 57 ms, kart ~115 → 52 ms;
