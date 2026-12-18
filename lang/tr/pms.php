@@ -175,6 +175,9 @@ return [
         'no_profiles' => 'Bağlı şirket / acente profili yok.', 'prices_after_save' => 'Gece fiyatları rezervasyon kaydedilince hesaplanır.',
         'manual_reason' => 'Elle fiyat nedeni',
         'manual_forbidden' => 'Elle fiyat için fiyat değiştirme yetkisi gerekir.',
+        'day_use' => 'Günübirlik',
+        'day_use_hint' => 'Günübirlik (gecelemesiz): çıkış = giriş, fiyat kodundan ya da elle tek günlük fiyat',
+        'err_same_day' => 'Çıkış girişten sonra olmalı; aynı gün için "Günübirlik"i işaretleyin.',
     ],
 
     'billing' => [
@@ -687,6 +690,7 @@ Kaya, Ayşe
         'audit_posting_blocked' => ':date gece kapanışı çalışıyor: bitene kadar folyoya kayıt alınmaz. Birkaç dakika sonra yeniden deneyin.',
         'audit_stale' => ':date gece kapanışı takılı görünüyor (:why; adım :step, son sinyal :at). Gece kapanışı onay yetkisi olan kullanıcı gerekçe yazarak devralıp sürdürebilir.',
         'audit_stale_why' => ['process_gone' => 'süreci sona ermiş', 'no_heartbeat' => ':min dakikadır sinyal yok'],
+        'day_use_same_day' => 'Günübirlik rezervasyonda çıkış giriş günüdür.',
     ],
     'deposit' => [
         'title' => 'Depozito istekleri', 'due' => 'Son tarih', 'none' => 'Depozito istenmedi.', 'added' => 'Depozito isteği eklendi.', 'status_saved' => 'Depozito: :status.',
@@ -1447,6 +1451,7 @@ Kaya, Ayşe
         'release_note' => 'Erken çıkış: :date gecesi ön faturadan geri alındı',
         'correction' => 'Düzeltme: :text',
         'err_checkout_balance' => 'Erken çıkış: :n ön faturalı gece geri alınınca folyo bakiyesi değişiyor. Önce kartta çıkış tarihini bugüne çekin, folyoyu kapatın (alacak varsa iade edin), sonra çıkış yapın.',
+        'price_unchanged' => ':n gece ön faturalı; tutar değişmedi, gerekirse düzeltme yapın.',
     ],
     'split' => [
         'button' => 'Böl (Split)', 'mode' => 'Bölme türü', 'value' => 'Değer',

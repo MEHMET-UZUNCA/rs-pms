@@ -1548,6 +1548,11 @@ Kurallar:
 - **Uygulama:** View'lar ana veritabanında `pro_isv_*` adlarıyla migration ile oluşturulur
   (`app/Support/Database/ProisvViews.php`). Her test çalışmasında 13 view'ın kolonlarının Fidelio'daki 391 kolonla
   ad ve sıra olarak birebir aynı olduğu doğrulanır (`tests/Fixtures/proisv_columns.php`).
+- **Geri alınan geceler (HATA-102, Varsayılan (Suite8)):** `pro_isv_reservationinfo`'da gece durumu sütunu yoktur (tüketiciler
+  `RESERVATIONSTATUS`'a bakar); etkin rezervasyonda kısaltmayla geri alınan ön faturalı ("cancelled") geceler görünümden çıkarılır,
+  iptal / no-show rezervasyonun geceleri Fidelio'daki gibi durur (`ProisvViews::$excludeReleasedNights`, geçiş
+  `2026_12_21_230000_proisv_views_exclude_released_nights`, down() eski tanımı kurar). Diğer view'lar değişmedi:
+  `pro_isv_reservationrevenue` kayıtlardan (posting) üretilir, `pro_isv_promotions` canlanan gecede yeniden yazılır.
 - **Sunucu:** `database/sql/proisv-schema.sql` bir kez çalıştırılarak Fidelio'daki gibi ayrı bir `proisv` şeması
   (büyük harfli `PRO_ISV_*` adlarıyla) ve yalnız okuma yetkili `proisv_okuma` kullanıcısı açılır.
 - **Kişisel veri:** Kimlik numarası şifreli saklandığı için `TCKIMLIKNO`, `TCIDNO`, `PERSONAL_DOC_NUMBER` kolonları view'da boş döner;

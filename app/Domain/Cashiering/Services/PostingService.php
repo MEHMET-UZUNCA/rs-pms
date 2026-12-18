@@ -191,7 +191,8 @@ class PostingService
                 'origin_folio_id' => $original->origin_folio_id ?? $original->folio_id,
                 'origin_profile_id' => $original->origin_profile_id ?? $original->folio->payee_profile_id,
                 'skip_tax' => true, 'tax_from' => $original,
-            ] + ($original->kind === 'discount' ? ['discount_of_id' => $discountOfId ?? $original->discount_of_id] : [])
+            ] + ($original->kind === 'discount' ? ['discount_of_id' => $discountOfId ?? $original->discount_of_id,   // L1: indirim kodu ve notu (ücretsiz adet) kopyada kalır
+                'rebate_code_id' => $original->rebate_code_id, 'note' => $original->note] : [])
               + ($original->adjustment_of_id ? ['adjustment_of_id' => $original->adjustment_of_id, 'reason_code_id' => $original->reason_code_id, 'note' => $original->note] : []));
             if ($discount && (int) $discount->folio_id === (int) $original->folio_id && ! $discount->invoice_id) {
                 $this->transfer($discount, $target, $userId, (int) $moved->id);   // aktarılan indirim yeni harcama kopyasına bağlanır

@@ -66,6 +66,7 @@ class AvailabilityService
             ->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
             ->join('pms_reservation_types as t', 't.id', '=', 'r.reservation_type_id')
             ->whereIn('n.room_type_id', $roomTypes)->whereBetween('n.stay_date', [$f, $t])->where('n.status', '<>', 'cancelled')   // HATA-102
+            ->where('r.is_day_use', false)   // EKSIK-105: günübirlik oda gece satışından düşmez (raporlardaki gibi)
             ->whereIn('r.status', array_merge(self::DEFINITE, self::TENTATIVE))
             ->groupBy('n.room_type_id', 'n.stay_date', 'g')
             ->selectRaw("n.room_type_id, n.stay_date, CASE WHEN t.deducts_inventory = 0 THEN 'tn' WHEN r.status IN ($definite) THEN 'def' WHEN r.status IN ($tentative) THEN 'td' END AS g,

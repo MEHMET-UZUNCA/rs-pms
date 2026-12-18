@@ -221,6 +221,27 @@ class ReservationAndNightAuditTest extends DomainTestCase
         $this->assertStringContainsString('4.000,00', (string) $msg);
     }
 
+    /** HATA-103: Multiboard pansiyon değişikliği fiyata dahil payı yeniler; gece fiyatı yeni payın altına inemez. */
+    public function test_board_change_updates_included_share(): void
+    {
+        $bb = DB::table('pms_packages')->insertGetId(['property_id' => $this->property, 'code' => 'BBX', 'name' => 'Oda kahvaltı', 'type' => 'board', 'is_included_in_rate' => true]);
+        DB::table('pms_package_elements')->insert(['package_id' => $bb, 'transaction_code_id' => $this->code('130'), 'calc' => 'per_person', 'amount_adult' => 450, 'amount_child' => 0]);
+        $hb = DB::table('pms_packages')->insertGetId(['property_id' => $this->property, 'code' => 'HBX', 'name' => 'Yarım', 'type' => 'board', 'is_included_in_rate' => true]);
+        DB::table('pms_package_elements')->insert(['package_id' => $hb, 'transaction_code_id' => $this->code('130'), 'calc' => 'per_person', 'amount_adult' => 600, 'amount_child' => 0]);
+        $res = $this->book('2026-12-07', '2026-12-08');
+        app(NightPriceService::class)->change($res->fresh(), ['2026-12-07' => 5000], $this->rateReason());
+        app(MealPlanService::class)->changeBoard($res->fresh(), '2026-12-07', '2026-12-07', $bb);
+        $night = fn () => $res->nightRows()->where('stay_date', '2026-12-07')->first();
+        $this->assertSame([900.0, 900.0], [(float) $night()->package_amount, (float) $night()->package_included_amount]);
+        app(MealPlanService::class)->changeBoard($res->fresh(), '2026-12-07', '2026-12-07', $hb);
+        $this->assertSame(1200.0, (float) $night()->package_included_amount);
+
+        $msg = rescue(fn () => app(NightPriceService::class)->change($res->fresh(), ['2026-12-07' => 1000], $this->rateReason()), fn ($e) => $e->getMessage(), false);
+        $this->assertStringContainsString('1.200,00', (string) $msg);
+        app(NightPriceService::class)->change($res->fresh(), ['2026-12-07' => 1300], $this->rateReason());
+        $this->assertSame(1300.0, (float) $night()->amount);
+    }
+
     public function test_night_audit_posts_fixed_charges(): void
     {
         $res = $this->book('2026-12-01', '2026-12-04');

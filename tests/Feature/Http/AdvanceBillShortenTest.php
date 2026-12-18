@@ -62,6 +62,10 @@ class AdvanceBillShortenTest extends DomainTestCase
         $this->assertSame(2, DB::table('pms_reservation_nights')->where('reservation_id', $this->res->id)->where('status', 'cancelled')->count());
         $this->assertSame(0, DB::table('pms_reservation_nights')->where('reservation_id', $this->res->id)->where('status', 'cancelled')->whereNotNull('room_id')->count());
 
+        // Fidelio uyumlu görünüm (pro_isv_reservationinfo) geri alınan geceleri vermez
+        $this->assertSame(['2026-12-01', '2026-12-02'], DB::table('pro_isv_reservationinfo')->where('RESERVATION_ID', $this->res->id)->orderBy('DETAIL_DATE')
+            ->pluck('DETAIL_DATE')->map(fn ($d) => substr((string) $d, 0, 10))->all());
+
         // Envanter: 03 ve 04 boş; 02 dolu
         $this->assertSame([1, 0, 0], [$this->sold('2026-12-02'), $this->sold('2026-12-03'), $this->sold('2026-12-04')]);
         // Oda: yeni rezervasyon 03–05 için DBL1 seçilebilir ve atanabilir

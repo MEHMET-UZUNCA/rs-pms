@@ -144,6 +144,9 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
     fiyatını aşıyorsa durur. İleti tarih, gece fiyatı ve yeni payı listeler: "… önce gece fiyatını düzeltin: 01.12.2026 gece 3.000,00,
     yeni pay 3.900,00". Pay artmıyorsa (ör. eski veride zaten pay altı gece, tarih değişikliği) engellenmez. Eşitleme (eski PMS ana
     kaynak) yolu etkilenmez.
+  - HATA-103: Multiboard pansiyon değişikliği yazılmamış gecenin pansiyon değerini ve fiyata dahil payını (`package_amount`,
+    `package_included_amount`) yeni pansiyonla yeniden hesaplar; gece fiyatı denetimi (HATA-93) ve sonraki işlemler yeni payla çalışır
+    (ör. BB 900 → HB 1.200 sonrası gece fiyatı 1.200'ün altına girilemez).
   - Eski veriden gelen ya da sonradan pansiyonu büyütülen (Multiboard) pay altı gecede misafirin borcu gece fiyatını geçmez: gece
     kapanışı oda kodunu 0 yazar, pansiyon kalemlerini gece fiyatına sığacak oranda küçültür (oran = gece fiyatı / pansiyon payı; kuruş
     farkı son kaleme). Yazılan toplam = gece fiyatı. Örnek: gece 2.000, HB payı 2.600 (800 + 1.800) → 0 + 615,38 + 1.384,62.
