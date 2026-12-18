@@ -1474,8 +1474,9 @@ pms_precheckins:          id, reservation_id FK, token CHAR(64) UQ, status (sent
 ```
 pms_rate_guardrails:      id, property_id, room_type_id FK null, rate_code_id FK null, floor_price, ceiling_price,
                           weekdays TINYINT, is_active          — Elle fiyat girişinde alt/üst sınır (Kamra rate_guardrail)
-pms_occupancy_rate_rules: id, property_id, room_type_id FK null, occupancy_from_pct, premium_pct, min_rate null,
-                          is_active                             — Dolulukla artan fiyat (Kamra hurdle_rate, Suite8 Hurdles)
+pms_occupancy_rate_rules: id, property_id, rate_code_id FK, room_type_id FK null, basis (house/room_type), occupancy_from_pct,
+                          action (amount/percent/rate_code), value null, target_rate_code_id FK null, is_active
+                                                                — Doluluğa göre fiyat (Kamra hurdle_rate, Suite8 occupancy based rates; docs/22)
 ```
 
 ### P4. Kanal yöneticisi (sonraki aşama için şimdiden)

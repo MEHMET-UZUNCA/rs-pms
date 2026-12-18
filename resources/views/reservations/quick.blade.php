@@ -25,7 +25,8 @@
                         @if ($r->restricted !== '')<div class="text-[11px] text-danger" data-quick-restricted>{{ $r->restricted }}</div>@endif</td>
                     <td @class(['text-right tabular-nums font-semibold', 'text-danger' => ($r->available ?? 0) <= 0])>{{ $r->available ?? '—' }}</td>
                     <td class="text-right tabular-nums">{{ $money($r->average) }}</td>
-                    <td class="text-right tabular-nums font-semibold">{{ $money($r->total) }} @if ($r->total !== null)<span class="text-muted font-normal text-[12px]">{{ $rateCode?->currency_code }}</span>@endif</td>
+                    <td class="text-right tabular-nums font-semibold">{{ $money($r->total) }} @if ($r->total !== null)<span class="text-muted font-normal text-[12px]">{{ $rateCode?->currency_code }}</span>@endif
+                        @if ($r->occupancy)<div class="text-[11px] font-normal text-muted" data-quick-occupancy="{{ $r->code }}">{{ __('pms.occrate.applied') }}</div>@endif</td>
                     {{-- Suite8: tarih için fiyatı olmayan fiyat kodu satırı "müsait değil", rezervasyon düğmesi yok (kart zaten reddeder) --}}
                     <td>@if (! $priced)<span class="text-[12px] text-danger" data-quick-unpriced="{{ $r->code }}">{{ __('pms.quickres.no_price') }}</span>@else @can('permission', 'reservations.edit')
                         <a href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $r->id, 'rate' => $rateCode?->id, 'adults' => $adults, 'children' => $children]) }}"

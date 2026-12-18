@@ -42,6 +42,7 @@ return [
         'promotions' => 'Promosyonlar',
         'logo_export' => 'Logo Aktarımı',
         'logo_mappings' => 'Logo Hesap Eşlemesi',
+        'occupancy_rates' => 'Doluluğa Göre Fiyat',
     ],
 
     'common' => [
@@ -368,6 +369,7 @@ return [
             'setup_logo' => 'Logo hesap eşlemesi',
             'cashiering_logo' => 'Logo aktarımı (üretme, indirme, gönderme)',
             'cashiering_logo_regenerate' => 'Geçmiş günün Logo partisini yeniden üretme',
+            'setup_occupancy_rates' => 'Doluluğa göre fiyat kuralları',
         ],
     ],
 
@@ -983,6 +985,7 @@ Kaya, Ayşe
     'global' => ['title' => 'Genel ayarlar', 'saved' => 'Ayarlar kaydedildi.',
         'tabs' => ['generic' => 'Otel bilgileri', 'billing' => 'Billing', 'ar' => 'Cari hesaplar (A/R)', 'night_audit' => 'Gece kapanışı', 'housekeeping' => 'Kat Hizmetleri', 'profile' => 'Profil',
             'logo' => 'Logo', 'registration_card' => 'Kayıt kartı',
+            'rates' => 'Fiyat',
         ],
         'hints' => ['generic' => 'Fatura, folyo, onay mektubu ve raporlarda kullanılan otel bilgileri.', 'billing' => 'Fidelio Global Settings → Billing 1–4. Kayıt tutarı sınırı aşılınca kayıttan önce onay sorulur; hesap (FA) varsayılanları yeni rezervasyonsuz hesaba gelir.',
             'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Ülke zorunlu" seçiliyse uyruğu boş içerideki misafir varken gece kapanışı durur. Arayüzlere gece kapanışı başında ve sonunda FIAS NS / NE gider; Varsayılan (Suite8): yalnız bağlantıda bu kayıtları isteyen (LR) arayüze.',
@@ -990,9 +993,11 @@ Kaya, Ayşe
             'profile' => 'Fidelio Global Settings → Profile. Varsayılan dil ve ülke yeni profile gelir.',
             'logo' => 'Logo Tiger 3 aktarımı (docs/05). Otel Logo bilgilerini verene kadar varsayılanlar: partiler gece kapanışından sonra üretilir, eksik eşleme gece kapanışını durdurmaz, aktarım XML dosyasıyla. Firma, dönem, fiş tipi, iş yeri ve bölüm Logo\'da doğrulanacak. Logo kullanıcısı ve şifresi burada tutulmaz.',
             'registration_card' => 'Basılı kayıt kartı / polis formu. Varsayılan (Suite8): ana misafirin ve refakatçilerin kimlik / pasaport numarası tam basılır. Ekrandaki rezervasyon kartında numaranın yalnız son 4 hanesi görünür.',
+            'rates' => 'Doluluğa göre fiyat kuralları (Ayarlar → Doluluğa göre fiyat). Varsayılan (Suite8): kural fiyat hesaplanırken (rezervasyon, fiyat sorgulama, hızlı rezervasyon) uygulanır ve rezervasyonun gecelerinde sabit kalır; doluluk sonradan değişse de fiyat, yeniden hesaplanmadıkça değişmez.',
         ],
         'o' => ['first_day_of_week' => ['1' => 'Pazartesi', '7' => 'Pazar'], 'interface_signal' => ['declared' => 'Yalnız NS / NE isteyen arayüze (Varsayılan, Suite8)', 'always' => 'Her etkin arayüze', 'off' => 'Kapalı'], 'folio_style' => ['detailed' => 'Ayrıntılı', 'summary' => 'Özet'],
             'transport' => ['xml' => 'XML dosyası (Logo\'da elle içe aktarma)', 'rest' => 'Logo REST servisi (henüz yapılandırılmadı)', 'lobjects' => 'LObjects köprüsü (henüz yapılandırılmadı)'],
+            'occupancy_rate_mode' => ['booking' => 'Fiyat hesaplanırken uygula, rezervasyonda sabit kalsın (Varsayılan, Suite8)', 'off' => 'Kapalı'],
         ],
         'f' => ['login_lockout_attempts' => 'Hatalı girişte kullanıcı kilidi (0 = kapalı)', 'name' => 'Otel adı', 'address' => 'Otel adresi', 'city' => 'Şehir', 'country_code' => 'Ülke', 'phone' => 'Telefon', 'email' => 'E-posta', 'website' => 'Web sayfası', 'tax_office' => 'Vergi dairesi', 'tax_number' => 'Vergi numarası', 'zip' => 'Posta kodu', 'mobile' => 'Cep telefonu', 'fax' => 'Faks', 'bank_name' => 'Banka adı', 'bank_account' => 'Banka hesap no', 'bank_clearing' => 'Banka şube kodu', 'bank_iban' => 'IBAN', 'bank_bic' => 'BIC / SWIFT', 'startup_language' => 'Açılış dili', 'first_day_of_week' => 'Haftanın ilk günü', 'max_open_windows' => 'En çok açık fatura penceresi', 'fiscal_year_start_month' => 'Mali yıl başlangıç ayı', 'fiscal_year_start_day' => 'Mali yıl başlangıç günü', 'posting_warning_limit' => 'Bu tutarın üstündeki kayıtta uyar', 'checkout_without_closing_folio' => 'Folyo kapanmadan check-out yapılabilir', 'auto_fa_on_checkout' => 'Check-out’ta otomatik hesap (FA) açılsın', 'notify_messages_before_checkout' => 'Check-out’tan önce misafir mesajlarını hatırlat', 'payment_receipts' => 'Ödeme makbuzu', 'foreign_currency_cards' => 'Dövizli kredi kartı', 'show_zero_postings' => '0 tutarlı kayıtları göster', 'telephone_details_on_invoice' => 'Faturada telefon ayrıntısı', 'petty_cash_receipt' => 'Petty cash makbuzu varsayılan', 'fa_default_market' => 'Hesaplar (FA) için varsayılan pazar', 'fa_default_source' => 'Hesaplar (FA) için varsayılan kaynak', 'fa_market_mandatory' => 'Hesaplarda pazar zorunlu', 'fa_source_mandatory' => 'Hesaplarda kaynak zorunlu', 'proforma_invoice' => 'Proforma fatura', 'store_unprinted_folios' => 'Gece kapanışında yazdırılmamış folyoları sakla', 'tax_exemption_handling' => 'Vergi muafiyeti uygulansın', 'new_invoice_number_after_reinstate' => 'Geri almadan sonra yeni fatura numarası', 'account_number_mandatory' => 'Hesap numarası zorunlu', 'account_auto_creation' => 'Cari hesap otomatik açılsın', 'ar_account_mandatory' => 'Cari hesap zorunlu', 'default_account_type' => 'Varsayılan hesap tipi', 'credit_card_account_type' => 'Kredi kartı hesap tipi', 'internal_payment_department' => 'Cari tahsilat departman kodu', 'check_credit_limit_on_checkout' => 'Check-out’ta kredi limitini denetle', 'folio_style' => 'Kayıtlarda folyo biçimi', 'create_new_invoice' => 'Kayıtlara yeni fatura', 'print_payment_receipt' => 'Cari ödeme makbuzu yazdır', 'closed_transactions_days' => 'Kapanmış hareketleri göster (gün)', 'separate_reminder_letters' => 'Ayrı hatırlatma mektupları', 'print_zero_balance' => 'Ekstrede sıfır bakiyeli hareketleri yazdır', 'country_mandatory' => 'İçerideki misafirde ülke (uyruk) zorunlu', 'nationality_mandatory' => 'İçerideki misafirde uyruk zorunlu', 'post_zero_room_charges' => '0 tutarlı oda ücretini de yaz', 'delete_logs_after_days' => 'Kayıt günlüğünü sil (gün sonra)', 'availability_forecast_days' => 'Müsaitlik hesabı (gün ileri)', 'check_imbalance' => 'Dengesiz hesapları denetle', 'automatic_start' => 'Otomatik başlat', 'default_language' => 'Profillerde varsayılan dil', 'default_country' => 'Adreste varsayılan ülke', 'inactive_after_days' => 'Misafiri pasif yap (gün sonra)', 'zip_upper_case' => 'Posta kodu büyük harf', 'duplicate_search' => 'Mükerrer profil araması', 'check_duplicates_after_edit' => 'Profil düzenlenince mükerrer denetle', 'show_more_fields' => 'Profil ekranında ek alanlar', 'no_mailing_on_new_profile' => 'Yeni profilde posta gönderme',
             'default_credit_limit' => 'Rezervasyon başına varsayılan kredi limiti (0 = yok)',
@@ -1021,6 +1026,7 @@ Kaya, Ayşe
             'duplicate_search_name_only' => 'Rezervasyonda yeni misafir: aynı soyad ve adlı profilleri göster (büyük / küçük harf ve aksan duyarsız)',
             'phone_country_code' => 'Eşleştirmede yerel telefon numarasına eklenen ülke kodu (ör. 0555… → +90555…)',
             'mask_document_no' => 'Kayıt kartında belge numarasının yalnız son 4 hanesini bas',
+            'occupancy_rate_mode' => 'Doluluğa göre fiyat kuralları',
         ],
         'short' => ['stale_minutes' => 'Takılı sayılma süresi (dakika)', 'health_due_hour' => 'Kapanış son saati', 'interface_signal' => 'Arayüz bildirimi', 'default_credit_limit' => 'Varsayılan kredi limiti', 'penalty_transaction_code' => 'Ceza departman kodu', 'phone_country_code' => 'Telefon ülke kodu'],
     ],
@@ -1439,6 +1445,21 @@ Kaya, Ayşe
         'override' => 'Amir onayı: sınır dışındaki fiyatla kaydet', 'reason' => 'Neden',
         'err_reason' => 'Sınır dışındaki fiyatı kaydetmek için neden yazın.',
         'need_supervisor' => 'Bu fiyatı "Fiyat sınırı dışındaki elle fiyatı onaylama" yetkisi olan bir amir onaylamalı.',
+    ],
+    // Parti 6: doluluğa göre fiyat (Suite8 occupancy based rates)
+    'occrate' => [
+        'title' => 'Doluluğa Göre Fiyat', 'subtitle' => 'Otel ya da oda tipi doluluğu eşiğe ulaşınca fiyat kodunun fiyatı',
+        'rate_code' => 'Fiyat kodu', 'room_type' => 'Oda tipi', 'all_types' => '— bütün oda tipleri —', 'basis' => 'Doluluk', 'threshold' => 'Eşik %',
+        'action' => 'Eylem', 'value' => 'Tutar / yüzde', 'target' => 'Hedef fiyat kodu', 'active' => 'Etkin',
+        'bases' => ['house' => 'Otel', 'room_type' => 'Oda tipi'],
+        'actions' => ['amount' => 'Tutar ekle', 'percent' => 'Yüzde ekle', 'rate_code' => 'Fiyat koduna geç'],
+        'hint' => 'Gecenin doluluğu (kesin satılan + kesin blok kalanı / satılabilir oda; otel ya da kuralın oda tipi) eşiğe ulaşınca fiyat kodundan hesaplanan gece fiyatına tutar ya da yüzde eklenir veya hedef fiyat kodunun fiyatı alınır. Eksi değer indirimdir. Birden çok kural tutarsa en yüksek eşik, sonra oda tipine özel olan geçerlidir. Fiyat sınırları (guardrail) gözetilir: kural fiyatı sınırın dışına taşımaz. Varsayılan (Suite8): kural rezervasyon yapılırken uygulanır ve gecelerde sabit kalır; fiyat yeniden hesaplanmadıkça değişmez.',
+        'applied' => 'Doluluğa göre fiyat uygulandı',
+        'mode_off' => 'Doluluğa göre fiyat Genel ayarlar → Fiyat sekmesinde kapalı; kurallar uygulanmıyor.',
+        'mode_link' => 'Uygulama ayarı: Genel ayarlar → Fiyat',
+        'saved' => 'Doluluk kuralı kaydedildi.', 'deleted' => 'Doluluk kuralı silindi.', 'confirm_delete' => 'Bu doluluk kuralı silinsin mi?',
+        'err_value' => 'Tutar ya da yüzde girin.', 'err_target' => 'Hedef fiyat kodunu seçin.',
+        'err_currency' => 'Hedef fiyat kodu aynı para biriminde olmalı.',
     ],
     // B5: Inspected kontrol listesi
     'insp' => [

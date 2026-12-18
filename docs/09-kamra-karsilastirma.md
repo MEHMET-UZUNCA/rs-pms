@@ -69,7 +69,7 @@ Gösterim: ✅ tasarımda zaten var · ➕ bu karşılaştırmada eklendi · �
 | `holiday_package` | ✅ | pms_rate_codes (+ package_nights) |
 | `hosting_enquiry` | ⏭ | Yapay zekâ / MCP / Kamra platformu — kapsam dışı |
 | `housekeeping_task` | ✅ | pms_hk_assignments (+ priority, due_by, escalation_level, reject_reason) |
-| `hurdle_rate` | ➕ | pms_occupancy_rate_rules |
+| `hurdle_rate` | ➕ | pms_occupancy_rate_rules (Ayarlar → Doluluğa Göre Fiyat, docs/22) |
 | `ingredient` | 🔗 | Simphony (restoran POS) / RS ONE stok |
 | `ingredient_ledger_entry` | 🔗 | Simphony (restoran POS) / RS ONE stok |
 | `ingredient_stock` | 🔗 | Simphony (restoran POS) / RS ONE stok |

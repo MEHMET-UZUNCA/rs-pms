@@ -372,6 +372,10 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/settings/rate-guardrails` | setup.rate-guardrails.store | setup.rate_guardrails |
 | DELETE | `/settings/rate-guardrails/{id}` | setup.rate-guardrails.destroy | setup.rate_guardrails |
 | PUT | `/settings/rate-guardrails/{id}` | setup.rate-guardrails.update | setup.rate_guardrails |
+| GET | `/settings/occupancy-rates` | setup.occupancy-rates.index | setup.occupancy_rates |
+| POST | `/settings/occupancy-rates` | setup.occupancy-rates.store | setup.occupancy_rates |
+| DELETE | `/settings/occupancy-rates/{id}` | setup.occupancy-rates.destroy | setup.occupancy_rates |
+| PUT | `/settings/occupancy-rates/{id}` | setup.occupancy-rates.update | setup.occupancy_rates |
 | GET | `/settings/rate-restrictions` | setup.rate-restrictions.index | setup.rate_restrictions |
 | POST | `/settings/rate-restrictions` | setup.rate-restrictions.apply | setup.rate_restrictions |
 | GET | `/settings/rebate-codes` | setup.rebate-codes.index | setup.rebate |

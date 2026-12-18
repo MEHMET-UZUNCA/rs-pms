@@ -43,6 +43,7 @@ class QuickReservationController extends Controller
         $rows = $types->map(function ($t) use ($avail, $nights, $rateCode, $rates, $arrival, $adults, $children, $rules, $bd) {
             $a = $avail[$t->id] ?? null;
             $total = null;
+            $occupancy = false;   // doluluğa göre fiyat kuralı uygulanan gece var mı
             if ($rateCode) {
                 $total = 0.0;
                 for ($i = 0; $i < $nights; $i++) {
@@ -52,13 +53,14 @@ class QuickReservationController extends Controller
                         break;
                     }
                     $total += $quote->amount;
+                    $occupancy = $occupancy || $quote->occupancyRuleId !== null;
                 }
             }
 
             return (object) ['id' => $t->id, 'code' => $t->code, 'name' => $t->name,
                 'available' => $a && (int) $a->days === $nights ? (int) $a->a : null,
                 'fits' => $adults <= (int) $t->max_adults && $adults + $children <= (int) $t->max_occupancy,
-                'total' => $total !== null ? round($total, 2) : null, 'average' => $total !== null ? round($total / $nights, 2) : null,
+                'total' => $total !== null ? round($total, 2) : null, 'average' => $total !== null ? round($total / $nights, 2) : null, 'occupancy' => $occupancy,
                 'restricted' => $rateCode ? implode('; ', $rules->rateIssues($rateCode, $bd, $arrival, $nights, (int) $t->id)) : ''];   // parti 6: fiyat kısıtlaması
         });
 

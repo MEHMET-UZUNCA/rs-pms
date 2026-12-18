@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Doluluğa göre fiyat (parti 6, Suite8 occupancy based rates) (Geliştirici 1):** Yeni ekran Ayarlar → Doluluğa Göre Fiyat
+  (`/settings/occupancy-rates`, yetki `setup.occupancy_rates`: SUP, IT1, FOM, SLM). Kural fiyat koduna bağlı: otel ya da oda tipi
+  doluluğu eşiğe ulaşınca gece fiyatına tutar / yüzde eklenir ya da başka fiyat koduna (fiyat seviyesi, aynı para birimi) geçilir; en
+  yüksek eşik, sonra oda tipine özel kural geçerli. `RateCalculator` uygular (fiyat sorgulama hücresinde `*`, hızlı rezervasyonda
+  "Doluluğa göre fiyat uygulandı"); fiyat sınırı gözetilir. Ayar Genel ayarlar → Fiyat: Varsayılan (Suite8) kural rezervasyon
+  yapılırken uygulanır, gecelerde sabit kalır (yeniden hesaplanmadıkça); "Kapalı" seçilebilir. Göç: `pms_occupancy_rate_rules`
+  (rate_code_id, basis, action, value, target_rate_code_id; premium_pct / min_rate kalktı). Belge: docs/22, docs/03, docs/27.
+  Test: OccupancyRateTest.
 - **Düşük (k): "Sebep" ve "Folio text" (Geliştirici 1):** Arızalı oda ekranında etiket "Sebep", ileti "Seçilen Neden geçersiz" diyordu;
   genel etiket ekranın sözcüğü "Sebep" (fatura düzeltme, OOO / OOS ekranları da "Sebep"). "Neden" diyen ekranlar (turnaway, iptal, fiyat
   değişikliği) kendi etiketini zaten verir; oda değişikliği nedeni de ekrandaki "Oda değişim nedeni" etiketini verir. İngilizce fiyat kodu

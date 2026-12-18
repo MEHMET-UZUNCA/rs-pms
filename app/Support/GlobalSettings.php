@@ -88,6 +88,11 @@ class GlobalSettings
         'registration_card' => [
             'mask_document_no' => ['bool', false],
         ],
+        // Doluluğa göre fiyat (OccupancyRateService). Varsayılan (Suite8): kural fiyat hesaplanırken uygulanır, rezervasyonda sabit kalır
+        // (fiyat yeniden hesaplanmadıkça); "off" kuralları kapatır.
+        'rates' => [
+            'occupancy_rate_mode' => ['select:booking|off', 'booking'],
+        ],
     ];
 
     public const LANGUAGES = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский', 'he' => 'עברית', 'ar' => 'العربية'];

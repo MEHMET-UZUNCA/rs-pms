@@ -51,7 +51,7 @@ class StageTwoSchemaTest extends TestCase
         'pms_rebate_code_rules' => ['id', 'rebate_code_id', 'transaction_code_id', 'transaction_code_group_id', 'type', 'value',
             'max_count', 'discount_transaction_code_id'],
         'pms_rate_guardrails' => ['id', 'property_id', 'room_type_id', 'rate_code_id', 'floor_price', 'ceiling_price', 'weekdays'],
-        'pms_occupancy_rate_rules' => ['id', 'property_id', 'room_type_id', 'occupancy_from_pct', 'premium_pct', 'min_rate'],
+        'pms_occupancy_rate_rules' => ['id', 'property_id', 'rate_code_id', 'room_type_id', 'basis', 'occupancy_from_pct', 'action', 'value', 'target_rate_code_id'],
         'pms_turnaways' => ['id', 'property_id', 'business_date', 'arrival_date', 'nights', 'room_type_id', 'rate_code_id',
             'persons', 'reason_code_id', 'profile_id', 'source_code_id'],
     ];

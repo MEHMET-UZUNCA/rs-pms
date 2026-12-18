@@ -35,6 +35,9 @@
     @can('permission', 'setup.rate_guardrails')
         <a href="{{ route('setup.rate-guardrails.index') }}" @class(['is-current' => request()->routeIs('setup.rate-guardrails.*')])>{{ __('pms.guardrail.title') }}</a>
     @endcan
+    @can('permission', 'setup.occupancy_rates')
+        <a href="{{ route('setup.occupancy-rates.index') }}" @class(['is-current' => request()->routeIs('setup.occupancy-rates.*')])>{{ __('pms.occrate.title') }}</a>
+    @endcan
     @can('permission', 'setup.rates')
         <a href="{{ route('setup.packages.index') }}" @class(['is-current' => request()->routeIs('setup.packages.*')])>{{ __('pms.setup.packages') }}</a>
     @else<span class="is-soon">{{ __('pms.setup.rate_categories') }}</span><span class="is-soon">{{ __('pms.setup.seasons') }}</span><span class="is-soon">{{ __('pms.setup.packages') }}</span>@endcan
