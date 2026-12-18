@@ -43,7 +43,7 @@ class RateGuardrailController extends Controller
             'room_type_id' => ['nullable', 'integer', Rule::exists('pms_room_types', 'id')->where('property_id', $p)],
             'rate_code_id' => ['nullable', 'integer', Rule::exists('pms_rate_codes', 'id')->where('property_id', $p)],
             'floor_price' => ['nullable', 'numeric', 'min:0', 'max:99999999', 'required_without:ceiling_price'],
-            'ceiling_price' => ['nullable', 'numeric', 'min:0', 'max:99999999', 'gte:floor_price'],
+            'ceiling_price' => ['nullable', 'numeric', 'min:0', 'max:99999999', Rule::when($request->filled('floor_price'), ['gte:floor_price'])],   // HATA-138: yalnız üst sınır da olur
             'days' => ['required', 'array', 'min:1'], 'days.*' => ['integer', 'between:0,6'],
         ], ['days.required' => __('pms.rates.err_days'), 'floor_price.required_without' => __('pms.guardrail.err_no_limit')],
             ['floor_price' => __('pms.guardrail.floor'), 'ceiling_price' => __('pms.guardrail.ceiling')]);

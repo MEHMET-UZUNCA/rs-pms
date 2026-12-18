@@ -185,7 +185,7 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 
 - Ayarlar → Fiyat yönetimi → Fiyat Sınırları (`/settings/rate-guardrails`, yetki `setup.rate_guardrails`: SUP, IT1, FOM, SLM).
   Kamra `rate_guardrail` karşılığıdır. Satır: fiyat kodu (boş = otel para birimindeki bütün fiyat kodları), oda tipi (boş = hepsi),
-  alt sınır, üst sınır (en az biri; üst ≥ alt), hafta günleri, etkin. Ekle / değiştir / sil denetim kaydına yazılır (`rate_guardrail`).
+  alt sınır, üst sınır (en az biri; ikisi de doluysa üst ≥ alt; yalnız üst sınır da olur, HATA-138), hafta günleri, etkin. Ekle / değiştir / sil denetim kaydına yazılır (`rate_guardrail`).
 - Yalnız elle fiyat denetlenir:
   - Rezervasyon kartında "elle fiyat" girildiğinde (yeni ve değişiklik); yazılmamış bütün gecelerin tutarı.
   - Gece bazlı fiyat değişikliğinde değişen geceler (SORU-19 / 7).

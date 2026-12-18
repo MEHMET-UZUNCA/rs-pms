@@ -47,8 +47,8 @@ class PromotionController extends Controller
             'rule_type' => ['required', Rule::in(PromotionService::TYPES)],
             'value' => ['required', 'numeric', 'gt:0', 'max:99999999', Rule::when($request->input('rule_type') === 'percent', ['max:100']),
                 Rule::when($request->input('rule_type') === 'free_nights', ['integer', 'max:365'])],
-            'stay_from' => ['nullable', 'date'], 'stay_to' => ['nullable', 'date', 'after_or_equal:stay_from'],
-            'booking_from' => ['nullable', 'date'], 'booking_to' => ['nullable', 'date', 'after_or_equal:booking_from'],
+            'stay_from' => ['nullable', 'date'], 'stay_to' => ['nullable', 'date', Rule::when($request->filled('stay_from'), ['after_or_equal:stay_from'])],   // HATA-138
+            'booking_from' => ['nullable', 'date'], 'booking_to' => ['nullable', 'date', Rule::when($request->filled('booking_from'), ['after_or_equal:booking_from'])],
             'min_nights' => ['nullable', 'integer', 'min:1', 'max:365'],
             'max_uses' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'rate_codes' => ['nullable', 'array'], 'rate_codes.*' => ['integer', Rule::exists('pms_rate_codes', 'id')->where('property_id', $p)],

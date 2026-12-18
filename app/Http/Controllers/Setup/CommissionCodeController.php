@@ -95,7 +95,7 @@ class CommissionCodeController extends Controller
             'percent' => ['nullable', 'numeric', 'between:0,100', 'required_without:amount_per_night'],
             'amount_per_night' => ['nullable', 'numeric', 'between:0,999999', 'required_without:percent'],
             'rate_code_id' => ['nullable', 'integer', Rule::exists('pms_rate_codes', 'id')->where('property_id', $p)],
-            'valid_from' => ['nullable', 'date'], 'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],
+            'valid_from' => ['nullable', 'date'], 'valid_to' => ['nullable', 'date', Rule::when($request->filled('valid_from'), ['after_or_equal:valid_from'])],   // HATA-138
         ], [], ['percent' => __('pms.comm.percent'), 'amount_per_night' => __('pms.comm.per_night'), 'valid_from' => __('pms.ooo.from'), 'valid_to' => __('pms.ooo.to')]);
         // Aynı kod + aynı fiyat kodu (ya da ikisi de genel) için tarihleri çakışan kural reddedilir: hangisinin geçerli olacağı belirsiz kalır
         $overlap = DB::table('pms_commission_rules')->where('commission_code_id', $id)
