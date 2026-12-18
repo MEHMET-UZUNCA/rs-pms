@@ -106,6 +106,32 @@ class PackageAllowanceTest extends DomainTestCase
         $this->assertSame(round($before + 50, 2), $this->balance());
     }
 
+    /** HATA-129 (Suite8 çek bazında): kısmi iptal önce o çekte misafirin ödediği kısmı azaltır, kalanı hakka döner. */
+    public function test_void_reduces_guest_paid_part_of_the_check_before_returning_allowance(): void
+    {
+        $allowance = $this->grant('forfeit');
+        $before = $this->balance();
+        $used = fn () => (float) DB::table('pms_reservation_allowances')->where('id', $allowance->id)->value('used');
+
+        // 400 çek: 300 hak + 100 misafir
+        $this->check([1 => 400], [], '7300002', 400);
+        $this->assertSame([300.0, round($before + 100, 2)], [$used(), $this->balance()]);
+
+        // 150 iptal: 100 misafirin payından, 50 hakka
+        $this->check([1 => -150], [], '7300002', -150);
+        $this->assertSame([250.0, $before], [$used(), $this->balance()]);
+
+        // Kalan 250 iptal: çekte misafir payı kalmadı, tümü hakka döner
+        $this->check([1 => -250], [], '7300002', -250);
+        $this->assertSame([0.0, $before], [$used(), $this->balance()]);
+        $this->assertSame(0.0, round((float) DB::table('pms_postings')->where('kind', 'allowance')->sum('amount'), 2));
+
+        // Hak içinde kalan çekin iptali (misafir payı yok) hakkı aynen geri verir
+        $this->check([1 => 120], [], '7300003', 120);
+        $this->check([1 => -120], [], '7300003', -120);
+        $this->assertSame([0.0, $before], [$used(), $this->balance()]);
+    }
+
     public function test_unused_allowance_credited_to_guest_when_element_says_so(): void
     {
         $allowance = $this->grant('credit');

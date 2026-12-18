@@ -476,8 +476,9 @@ Kaldırılan ek paketin yazılmış geceleri folyoda kalır.
 elemanın koduna) yazılır ve rezervasyona bir hak açılır (`pms_reservation_allowances`). Hak gecenin ertesi iş gününde kullanılır:
 Simphony'den odaya yazılan çekin eşleşen satırları (eleman bir outlet'e bağlıysa o outlet'in bütün satırları, değilse elemanın
 koduyla aynı kodlu satırlar) **netiyle** haktan düşer; karşılanan kısım aynı folyoya, çekin kodlarından biriyle eksi `kind = allowance`
-kaydı olarak yazılır, aşan kısım misafire normal kalır. İndirim satırı çekin netini azaltır; çek iptali (eksi net) kullanılmış hakkı geri
-verir. Birden çok açık hak varsa en eski gece önce kullanılır, taşan kısım sonrakine geçer. Kullanılmayan kısım sonraki gece kapanışında
+kaydı olarak yazılır, aşan kısım misafire normal kalır. İndirim satırı çekin netini azaltır; çek iptali (eksi net) önce o çekte misafirin ödediği
+kısmı azaltır, kalanı kullanılmış hakka geri verir (HATA-129, Suite8 çek bazında netleştirme; misafir payı = çekin önceki eşleşen satırları +
+o çekteki hak kayıtları). Birden çok açık hak varsa en eski gece önce kullanılır, taşan kısım sonrakine geçer. Kullanılmayan kısım sonraki gece kapanışında
 (oda ücretlerinden önce) ve çıkışta kapanır: `forfeit` kayıt yazmaz (gelir zaten yazılı; denetim `allowance_forfeited`), `credit`
 misafire aynı kodla eksi kayıt (denetim `allowance_credited`). HATA-127: çıkışta alacak, kasa ve blok çıkışında çıkış işleminden önce ve
 ayrı yazılır (`ReservationService::settleAllowances`); bakiye yüzünden reddedilen çıkış alacağı geri almaz, iletide misafire iade

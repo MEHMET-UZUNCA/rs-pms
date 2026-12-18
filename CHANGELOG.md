@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-129 — Simphony iptali önce misafir payını azaltır (Geliştirici 1):** iptal, hakkı misafirin ödediği kısımdan önce geri
+  veriyordu. Suite8 gibi çek bazında: iptal önce aynı çekte misafirin ödediği kısmı azaltır, kalanı hakka döner (400 çek = 300 hak +
+  100 misafir; 150 iptal → 100 misafirden, 50 hakka) (docs/03, docs/04). (M.U)
 - **HATA-127 — "credit" paket hakkı olan misafir çıkamıyordu (Geliştirici 1):** kullanılmayan hakkın alacağı çıkışın dış işleminde
   yazıldığından bakiye iletisiyle birlikte geri alınıyor, iade edilecek tutar hiç görünmüyordu. Alacak artık (HATA-124 gibi) kasa ve
   blok çıkışında çıkış işleminden önce ve ayrı yazılır; iletide iade tutarı görünür, yeniden deneme çift yazmaz (docs/03). (M.U)
