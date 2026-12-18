@@ -3,6 +3,7 @@
 namespace App\Domain\Profiles\Services;
 
 use App\Support\GlobalSettings;
+use App\Support\Phone;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -76,7 +77,7 @@ class ProfileDuplicateService
             $add($rows->filter(fn ($r) => self::fold($r->last_name) === self::fold($last) && self::fold($r->first_name) === self::fold($first))->take(20), 'name');
         }
         $contacts = collect([Str::lower(trim((string) ($data['email'] ?? '')))])
-            ->merge(collect([$data['phone'] ?? null, $data['mobile'] ?? null])->map(fn ($v) => preg_replace('/[^\d+]/', '', (string) $v))->filter(fn ($v) => strlen($v) >= 6))
+            ->merge(collect([$data['phone'] ?? null, $data['mobile'] ?? null])->map(fn ($v) => Phone::normalize((string) $v, $propertyId))->filter(fn ($v) => strlen($v) >= 6))   // Düşük (c)
             ->filter()->unique()->values();
         if ($contacts->isNotEmpty()) {
             $add($base()->whereIn('id', DB::table('pms_profile_communications')->whereIn('value_normalized', $contacts)->select('profile_id'))->limit(20)->get($cols), 'contact');

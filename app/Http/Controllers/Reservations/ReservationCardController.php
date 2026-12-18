@@ -360,7 +360,7 @@ class ReservationCardController extends Controller
         foreach (['phone' => 'phone', 'email' => 'email'] as $field => $type) {
             if (! empty($data[$field])) {
                 $profile->communications()->create(['type' => $type, 'value' => $data[$field], 'is_primary' => true,   // HATA-122: kopya aramasında bulunur
-                    'value_normalized' => $type === 'email' ? mb_strtolower(trim($data[$field])) : preg_replace('/[^\d+]/', '', $data[$field])]);
+                    'value_normalized' => $type === 'email' ? mb_strtolower(trim($data[$field])) : \App\Support\Phone::normalize($data[$field], $propertyId)]);   // Düşük (c)
             }
         }
 

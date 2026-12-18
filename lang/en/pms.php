@@ -974,6 +974,7 @@ Müller, Anna
             'division' => 'Logo division (iş yeri)',
             'department' => 'Logo department',
             'duplicate_search_name_only' => 'New guest on a reservation: show profiles with the same last and first name (ignores case and accents)',
+            'phone_country_code' => 'Country code added to local phone numbers when matching (e.g. 0555… → +90555…)',
         ],
     ],
 

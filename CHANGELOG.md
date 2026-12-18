@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (c) — telefon biçimleri eşleşir (Geliştirici 1):** "0555 111 22 33" ile "+905551112233" kopya aramasında, profil
+  aramasında ve birleştirmede aynı numara sayılır; yerel numaraya ülke kodu Genel ayarlar → Profil `phone_country_code`'dan
+  (Varsayılan 90). Kayıtlı numaraların karşılaştırma biçimi göçle yeniden hesaplanır (`2026_12_23_120000`) (docs/07). (M.U)
 - **Düşük (b) — depozito iade sınırı döviz bazında (Geliştirici 1):** TRY iadesi EUR depozitosunu kullanamaz; dövizli iade aynı
   dövizdeki depozito tutarıyla sınırlı. İleti dövizi de gösterir (docs/03). (M.U)
 - **Düşük (a) — ön fatura iletisinde yazılan toplam (Geliştirici 1):** "N gece yazıldı (tutar)" iletisi yalnız fiyat toplamını

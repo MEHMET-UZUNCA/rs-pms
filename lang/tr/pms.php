@@ -974,6 +974,7 @@ Kaya, Ayşe
             'division' => 'Logo iş yeri',
             'department' => 'Logo bölüm',
             'duplicate_search_name_only' => 'Rezervasyonda yeni misafir: aynı soyad ve adlı profilleri göster (büyük / küçük harf ve aksan duyarsız)',
+            'phone_country_code' => 'Eşleştirmede yerel telefon numarasına eklenen ülke kodu (ör. 0555… → +90555…)',
         ],
     ],
 

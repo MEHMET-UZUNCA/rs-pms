@@ -143,7 +143,7 @@ class ProfileService
 
                     continue;
                 }
-                $values = ['value' => $value, 'value_normalized' => $type === 'email' ? Str::lower($value) : preg_replace('/[^\d+]/', '', $value), 'is_primary' => true];
+                $values = ['value' => $value, 'value_normalized' => $type === 'email' ? Str::lower($value) : \App\Support\Phone::normalize($value, $profile->property_id), 'is_primary' => true];
                 $row ? $row->update($values) : $profile->communications()->create($values + ['type' => $type]);
             }
 
