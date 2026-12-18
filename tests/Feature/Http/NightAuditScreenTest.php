@@ -73,6 +73,9 @@ class NightAuditScreenTest extends DomainTestCase
             ->assertSessionHas('status', 'Business date 01.12.2026 closed. New business date: 02.12.2026.');
 
         $this->assertSame('2026-12-02', substr(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'), 0, 10));
+        // Düşük c: durdurulan denemenin kontrol hatası tamamlanan çalışmada kalmaz
+        $this->assertNull(DB::table('pms_night_audit_steps')->where('code', 'checks')->value('error'));
+        $this->actingAs($this->manager)->get('/night-audit?date=01.12.2026')->assertOk()->assertDontSee('data-last-errors', false);
         $this->assertSame(4, Reservation::where('status', 'no_show')->count());
         $this->assertStringContainsString('Misafirler sabah çıkacak — MUDUR', DB::table('pms_night_audit_checks')->where('code', 'departures_pending')->value('acknowledged_reason'));
 
@@ -81,6 +84,15 @@ class NightAuditScreenTest extends DomainTestCase
         $this->assertStringContainsString('Revenue by department code', $html);
         $this->assertStringContainsString('Completed', $html);
         $this->assertStringContainsString('Closing business date 02.12.2026', $html);
+    }
+
+    /** Düşük c: eski çalışmalarda kalmış hata (status completed, adım done) gösterilmez. */
+    public function test_completed_run_ignores_stale_step_error(): void
+    {
+        app(NightAuditService::class)->run($this->property, $this->manager->id, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        DB::table('pms_night_audit_steps')->where('code', 'checks')->update(['error' => 'departures_pending']);   // düzeltme öncesi kayıt
+        $html = $this->actingAs($this->manager)->get('/night-audit?date=01.12.2026')->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-last-errors', $html);
     }
 
     public function test_permissions(): void

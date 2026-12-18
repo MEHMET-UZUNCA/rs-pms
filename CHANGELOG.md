@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (c): tamamlanan gece kapanışında eski kontrol hatası:** durdurulan denemenin hatası (ör. departures_pending) adımda kalıyor,
+  tamamlanan çalışmada kırmızı kontroller satırı görünüyordu. Adım bitince hatası silinir; eski kayıtlarda tamamlanan adımın hatası
+  ekranda (son kapanış ve ?date=) gösterilmez. Test: NightAuditScreenTest. (M.U)
 - **Düşük (d): gece kapanışını engelleyen kontroller iletide adlarıyla:** "Gece kapanışını engelleyen kontroller: departures_pending,
   arrivals_pending" gibi iç kodlar yazılıyordu; artık ekrandaki adlar (ör. "Çıkışı yapılmamış misafirler (Due out)"). Test:
   NightAuditScreenTest. (M.U)

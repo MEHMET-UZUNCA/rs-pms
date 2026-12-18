@@ -340,7 +340,7 @@ class NightAuditService
             };
 
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)
-                ->update(['status' => 'done', 'finished_at' => now(), 'result' => json_encode($result)]);
+                ->update(['status' => 'done', 'finished_at' => now(), 'result' => json_encode($result), 'error' => null]);   // önceki durdurulmuş denemenin hatası kalmaz
         }
 
         DB::table('pms_night_audit_runs')->where('id', $runId)->update([

@@ -61,7 +61,7 @@
                         <span>{{ __('pms.audit.step.'.$step) }}</span>
                         <span class="ml-auto text-[12px] text-muted">{{ __('pms.audit.step_status.'.$status) }}</span>
                     </li>
-                    @if ($s?->error)<li class="text-[12px] text-danger ml-8">{{ $step === 'checks' ? collect(explode(', ', $s->error))->map(fn ($c) => \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c) ? __('pms.audit.check.'.$c) : $c)->implode(', ') : $s->error }}</li>@endif
+                    @if ($s?->error && $s->status !== 'done')<li class="text-[12px] text-danger ml-8">{{ $step === 'checks' ? collect(explode(', ', $s->error))->map(fn ($c) => \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c) ? __('pms.audit.check.'.$c) : $c)->implode(', ') : $s->error }}</li>@endif
                     @php $skipped = $s?->result ? (json_decode($s->result, true)['services_skipped'] ?? []) : []; @endphp
                     @php $waitlist = $s?->result ? (json_decode($s->result, true)['waitlist_cancelled'] ?? []) : []; @endphp
                     @php $dueOuts = $s?->result ? (json_decode($s->result, true)['due_outs_extended'] ?? []) : []; @endphp
@@ -142,8 +142,10 @@
                     <div class="text-[12px] text-amber-800 mt-2" data-last-skipped>{{ __('pms.audit.services_skipped', ['count' => count($lastSkipped)]) }}
                         <ul class="list-disc ml-5">@foreach ($lastSkipped as $line)<li>{{ $line }}</li>@endforeach</ul></div>
                 @endif
-                @if ($lastSteps->firstWhere('error'))
-                    <ul class="text-[12px] text-danger mt-2" data-last-errors>@foreach ($lastSteps->whereNotNull('error') as $s)<li>{{ \Illuminate\Support\Facades\Lang::has('pms.audit.step.'.$s->code) ? __('pms.audit.step.'.$s->code) : $s->code }}: {{ $s->code === 'checks' ? collect(explode(', ', $s->error))->map(fn ($c) => \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c) ? __('pms.audit.check.'.$c) : $c)->implode(', ') : $s->error }}</li>@endforeach</ul>
+                {{-- tamamlanan adımda önceki (durdurulmuş) denemenin hatası gösterilmez --}}
+                @php $lastErrors = $lastSteps->filter(fn ($s) => $s->error && $s->status !== 'done'); @endphp
+                @if ($lastErrors->isNotEmpty())
+                    <ul class="text-[12px] text-danger mt-2" data-last-errors>@foreach ($lastErrors as $s)<li>{{ \Illuminate\Support\Facades\Lang::has('pms.audit.step.'.$s->code) ? __('pms.audit.step.'.$s->code) : $s->code }}: {{ $s->code === 'checks' ? collect(explode(', ', $s->error))->map(fn ($c) => \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c) ? __('pms.audit.check.'.$c) : $c)->implode(', ') : $s->error }}</li>@endforeach</ul>
                 @endif
                 @if ($lastChecks->isNotEmpty())
                     {{-- A6: o kapanıştaki kontrol uyarıları ve amir onayıyla geçilenler --}}
