@@ -10,6 +10,7 @@ use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
@@ -143,5 +144,18 @@ class AdvanceBillTest extends DomainTestCase
         } catch (ReservationException $e) {
             $this->assertSame($message, $e->getMessage());
         }
+    }
+
+    /** Düşük (a): iletideki tutar yazılan toplamdır (oda fiyatı + fiyata ek paket), yalnız oda fiyatı değil. */
+    public function test_advance_bill_message_shows_posted_total_with_add_ons(): void
+    {
+        $spa = DB::table('pms_packages')->insertGetId(['property_id' => $this->property, 'code' => 'SPA', 'name' => 'SPA', 'type' => 'addon', 'posting_rhythm' => 'every_night', 'is_included_in_rate' => false]);
+        DB::table('pms_package_elements')->insert(['package_id' => $spa, 'transaction_code_id' => $this->code('130'), 'calc' => 'per_room', 'amount_adult' => 250, 'amount_child' => 0]);
+        PackagePosting::attach($this->res, ['package_id' => $spa, 'quantity' => 1, 'date_from' => '2026-12-01', 'date_to' => '2026-12-04']);
+        $fom = User::create(['username' => 'MUDUR', 'name' => 'M', 'email' => 'm@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $fom->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOM')->value('id')]);
+
+        $this->actingAs($fom)->post("/folios/reservations/{$this->res->id}/advance-bill")->assertSessionHas('status', __('pms.adv.posted', ['n' => 4, 'amount' => '5.000,00']));
+        $this->assertSame(5000.0, (float) $this->folio()->fresh()->balance);
     }
 }

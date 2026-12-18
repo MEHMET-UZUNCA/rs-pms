@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük (a) — ön fatura iletisinde yazılan toplam (Geliştirici 1):** "N gece yazıldı (tutar)" iletisi yalnız fiyat toplamını
+  gösteriyordu; artık fiyata ek pansiyon ve ek paketler dahil yazılan toplamı gösterir (docs/20 §9). (M.U)
 - **SORU-29 — rezervasyonda adla kopya profil adayı (Geliştirici 1):** Varsayılan (Suite8): rezervasyondan soyad + ad yazılan yeni
   misafirde aynı adlı profiller (harf ve Türkçe aksan duyarsız: "OZTURK isil" = "Öztürk Işıl") aday listesinde görünür; engellemez
   ("Yine de kaydet"). Ayar Genel ayarlar → Profil `duplicate_search_name_only` (varsayılan açık) (docs/07). (M.U)

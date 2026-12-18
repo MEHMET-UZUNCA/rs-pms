@@ -365,7 +365,7 @@ Varsayılan (Suite8; otel kararı gelene kadar). Kasa → misafir folyosu → **
   (`NightAuditService::postNight`: yönlendirme, Multiboard pansiyonu, HATA-93 oranlaması, promosyonlu gece fiyatı). Kayıtların kaynağı
   `advance_bill`, iş günü bugündür (gelir bugünün raporuna girer), `stay_date` gecenin tarihidir. Gece "posted" olur; gece kapanışı onu
   bir daha yazmaz. Ücretsiz / house use geceler ön faturaya girmez (gece kapanışı işler). Denetim `advance_bill` (gece sayısı, tutar,
-  tarih aralığı).
+  tarih aralığı). İletideki ve denetimdeki tutar yazılan toplamdır: oda fiyatı + fiyata dahil olmayan pansiyon ve ek paketler (Düşük a).
 - Fatura kasa ekranından her zamanki gibi kesilir (ön fatura = bu kayıtların faturası). Proforma (bilgi faturası, docs/22) ayrıdır: mali
   belge değildir, kayıt yazmaz.
 - **Erken çıkış** (kartta çıkış tarihi öne çekilir): kalınmayacak gecelerin ön fatura kayıtları geri alınır.
