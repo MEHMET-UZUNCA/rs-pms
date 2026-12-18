@@ -49,7 +49,8 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Ödeme eşleştirmesi (HATA-87, `DepositService::recompute`): rezervasyon folyolarındaki çevrilmemiş depozito ödemelerinin toplamı
   bekleyen / ödenmiş taleplere en erken son tarihten başlayarak dağıtılır. Talep tutarı kadar ödenmişse "ödendi", azsa "bekliyor" kalır
   ve `paid_amount` ödenen kısmı tutar. Rezervasyonun `deposit_required` alanı kalanların toplamıdır. Talep önce aynı dövizle alınan
-  ödemeyle (dövizde döviz tutarıyla) karşılanır; kalan kısım başka dövizle alınan depozitoyla karşılanır (SORU-26, Varsayılan (Suite8)):
+  ödemeyle (dövizde döviz tutarıyla) karşılanır — önce bütün talepler kendi dövizindeki ödemeyle (TRY ve EUR talebinde EUR ödeme önce EUR
+  talebine, son tarihi daha erken TRY talebi olsa da; 1764) —; kalan kısım, kendi dövizindeki taleplerden artan başka döviz depozitosuyla karşılanır (SORU-26, Varsayılan (Suite8)):
   ödemenin otel para birimi karşılığı (kendi kaydının kuru), talep dövizliyse günün folyo kuruyla talebin dövizine çevrilir. Genel ayarlar →
   Billing → `deposit_request_same_currency_only` (varsayılan kapalı) açılırsa yalnız aynı dövizle ödeme sayılır. Elle "ödendi" işaretlenen talep (ödeme kaydı yok) dağıtıma girmez. Depozito ödemesi çevrilince
   dağıtım yeniden yapılır. Denetim: `deposit_paid` / `deposit_partly_paid`. Eski hatalı kayıtlar migration'da gerçek ödemelerden yeniden hesaplandı.

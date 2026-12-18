@@ -16,5 +16,6 @@ return [
     'required_if' => ':other :value olduğunda :attribute zorunlu.',
     'string' => ':attribute metin olmalı.',
     'unique' => 'Bu :attribute zaten kullanılıyor.',
-    'attributes' => [],
+    // Düşük (b): alan adı ekranda tanımlanmadıysa (ör. JSON uç noktaları) ham sütun adı yerine
+    'attributes' => ['nationality_code' => 'uyruk', 'country_code' => 'ülke', 'language_code' => 'dil', 'document_number' => 'belge numarası'],
 ];

@@ -2,13 +2,17 @@
 
 namespace Tests\Feature\Simphony;
 
+use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Pos\Simphony\Frame;
 use App\Domain\Pos\Simphony\MessageHandler;
+use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
+use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -102,6 +106,32 @@ class PackageAllowanceTest extends DomainTestCase
         $this->assertSame(round($before + 50, 2), $this->balance());
     }
 
+    /** HATA-129 (Suite8 çek bazında): kısmi iptal önce o çekte misafirin ödediği kısmı azaltır, kalanı hakka döner. */
+    public function test_void_reduces_guest_paid_part_of_the_check_before_returning_allowance(): void
+    {
+        $allowance = $this->grant('forfeit');
+        $before = $this->balance();
+        $used = fn () => (float) DB::table('pms_reservation_allowances')->where('id', $allowance->id)->value('used');
+
+        // 400 çek: 300 hak + 100 misafir
+        $this->check([1 => 400], [], '7300002', 400);
+        $this->assertSame([300.0, round($before + 100, 2)], [$used(), $this->balance()]);
+
+        // 150 iptal: 100 misafirin payından, 50 hakka
+        $this->check([1 => -150], [], '7300002', -150);
+        $this->assertSame([250.0, $before], [$used(), $this->balance()]);
+
+        // Kalan 250 iptal: çekte misafir payı kalmadı, tümü hakka döner
+        $this->check([1 => -250], [], '7300002', -250);
+        $this->assertSame([0.0, $before], [$used(), $this->balance()]);
+        $this->assertSame(0.0, round((float) DB::table('pms_postings')->where('kind', 'allowance')->sum('amount'), 2));
+
+        // Hak içinde kalan çekin iptali (misafir payı yok) hakkı aynen geri verir
+        $this->check([1 => 120], [], '7300003', 120);
+        $this->check([1 => -120], [], '7300003', -120);
+        $this->assertSame([0.0, $before], [$used(), $this->balance()]);
+    }
+
     public function test_unused_allowance_credited_to_guest_when_element_says_so(): void
     {
         $allowance = $this->grant('credit');
@@ -118,5 +148,36 @@ class PackageAllowanceTest extends DomainTestCase
         // Yeniden kapatma çift alacak yazmaz
         app(AllowanceService::class)->settle(null, $this->guest()->id);
         $this->assertSame(round($before - 180, 2), $this->balance());
+    }
+
+    /** HATA-127: "credit" hakkı olan misafir kasadan çıkabilir — alacak çıkıştan önce ayrı yazılır, reddedilen çıkışta kalır, iade tutarı iletide. */
+    public function test_billing_check_out_with_credit_allowance_shows_refund_and_succeeds_after_refund(): void
+    {
+        $this->withoutVite();
+        $user = User::create(['username' => 'FOM1', 'name' => 'FOM', 'email' => 'fom@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
+        $allowance = $this->grant('credit');
+        $this->check([1 => 120], [], '9202', 120);
+        $cash = TransactionCode::query()->findOrFail($this->code('910'));
+        foreach ($this->guest()->folios()->where('status', 'open')->get() as $folio) {
+            if (abs((float) $folio->balance) >= 0.005) {
+                app(PostingService::class)->payment($folio, $cash, (float) $folio->balance);
+            }
+        }
+        $this->assertSame(0.0, $this->balance());
+        $r = $this->guest();
+        $checkOut = fn () => $this->actingAs($user)->post("/folios/reservations/{$r->id}/check-out", ['alerts_seen' => '1']);
+
+        $checkOut()->assertSessionHas('error', fn ($e) => str_contains($e, __('pms.billing.allowance_credited_refund', ['amount' => '180,00', 'currency' => 'TRY', 'balance' => '180,00'])));
+        $this->assertSame(['in_house', -180.0], [$r->fresh()->status, $this->balance()]);
+        $this->assertSame('settled', DB::table('pms_reservation_allowances')->where('id', $allowance->id)->value('status'));
+
+        // Yeniden deneme ikinci alacak yazmaz; iade sonrası çıkış
+        $checkOut()->assertSessionHas('error');
+        $this->assertSame(-180.0, $this->balance());
+        $folio = Folio::query()->whereKey(DB::table('pms_reservation_allowances')->where('id', $allowance->id)->value('folio_id'))->firstOrFail();
+        app(PostingService::class)->payment($folio, $cash, -180);
+        $checkOut()->assertRedirect(route('reservations.navigator', ['f' => 'departed']));
+        $this->assertSame('checked_out', $r->fresh()->status);
     }
 }

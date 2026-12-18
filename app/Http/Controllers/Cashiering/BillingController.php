@@ -16,7 +16,6 @@ use App\Domain\Cashiering\Services\VoucherService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\TransactionCode;
-use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
@@ -353,17 +352,10 @@ class BillingController extends Controller
         // de folyoda kalır, kasiyer tahsil edip yeniden çıkış yapar
         try {
             $dayUse = $service->postDayUse($reservation, $request->user()->id);
+            // HATA-127: kullanılmayan "credit" hakkı da çıkıştan önce ve ayrı yazılır; reddedilen çıkışta iade edilecek tutar görünür
+            $credit = $service->settleAllowances($reservation, $request->user()->id);
         } catch (ReservationException|PostingException $e) {
             return back()->with('error', $e->getMessage());
-        }
-        // E2E-1: paket harcama hakkının kullanılmayan kısmı da çıkış işleminden önce ve ayrı kapatılır ("credit": misafire alacak). Çıkış
-        // işleminin içinde kalınca bakiye iletisiyle birlikte geri alınıyordu: alacak hiç görünmüyor, bakiye sıfırken bile çıkış olmuyordu.
-        $credit = 0.0;
-        if ($reservation->status === 'in_house') {
-            $open = fn () => (float) $reservation->folios()->where('status', 'open')->sum('balance');
-            $before = $open();
-            DB::transaction(fn () => app(AllowanceService::class)->settle(null, $reservation->id, null, $request->user()->id));
-            $credit = round($before - $open(), 2);
         }
         try {
             DB::transaction(function () use ($request, $reservation, $service, $opt, $options, &$account) {
@@ -376,11 +368,13 @@ class BillingController extends Controller
                 $options->releaseAuthorizations($reservation);   // kart ön provizyonları çıkışta bırakılır
             });
         } catch (ReservationException|PostingException $e) {
-            $balance = self::money((float) $reservation->folios()->where('status', 'open')->sum('balance'));
+            $balance = (float) $reservation->folios()->where('status', 'open')->sum('balance');
             $due = $dayUse != 0 ? __('pms.billing.day_use_posted', ['amount' => self::money($dayUse), 'currency' => $reservation->currency_code,
-                'balance' => $balance]).' ' : '';
-            $due .= $credit >= 0.005 ? __('pms.billing.allowance_credited', ['amount' => self::money($credit), 'currency' => $reservation->currency_code,
-                'balance' => $balance]).' ' : '';
+                'balance' => self::money($balance)]).' ' : '';
+            if ($credit != 0) {
+                $due .= __($balance < 0 ? 'pms.billing.allowance_credited_refund' : 'pms.billing.allowance_credited', ['amount' => self::money(-$credit),
+                    'currency' => $reservation->currency_code, 'balance' => self::money(abs($balance))]).' ';
+            }
 
             return back()->with('error', $due.$e->getMessage());
         }

@@ -3,6 +3,7 @@
 @section('content')
 @php
     $canCancel = Gate::allows('permission', 'reservations.edit');
+    $canQueue = Gate::allows('permission', 'reservations.checkin');   // kuyruğa alma girişe hazırlık
     $badge = fn (string $s) => match ($s) {
         'in_house' => 'bg-ok/15 text-ok', 'confirmed' => 'bg-brand-100 text-brand-700', 'tentative', 'waitlist' => 'bg-amber-100 text-amber-800',
         'cancelled', 'no_show' => 'bg-danger/10 text-danger', default => 'bg-surface text-muted',
@@ -109,7 +110,7 @@
                                 @if ($r->status === 'in_house' && $r->check_in_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'reservations.checkin')) data-url-undo="{{ route('reservations.undo-check-in', $r) }}" @endif
                                 @if ($r->status === 'checked_out' && $r->check_out_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'front_office.undo_checkout')) data-url-undo-checkout="{{ route('reservations.undo-check-out', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) data-url-cancel="{{ route('reservations.cancel', $r) }}" data-url-penalty="{{ route('reservations.cancel-penalty', $r) }}" @endif
-                                @if (in_array($r->status, ['confirmed', 'tentative'], true) && $r->arrival_date?->isSameDay($businessDate) && ! $r->queued_at) data-url-queue="{{ route('queue.add', $r) }}" @endif
+                                @if ($canQueue && in_array($r->status, ['confirmed', 'tentative'], true) && $r->arrival_date?->isSameDay($businessDate) && ! $r->queued_at) data-url-queue="{{ route('queue.add', $r) }}" @endif
                                 @class(['is-inactive' => in_array($r->status, ['cancelled', 'no_show'], true)])>
                                 @foreach ($columns as $col)
                                     @switch($col)
@@ -160,10 +161,12 @@
                     <button class="btn btn-side" data-needs-selection="res-grid" data-action="checkin" data-hotkey="alt+g">{{ __('pms.res.check_in') }} <span class="kbd ml-auto">Alt+G</span></button>
                 </form>
             @endcan
+            @if ($canQueue)
             <form method="POST">
                 @csrf
                 <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="queue" data-hotkey="alt+q">{{ __('pms.queue.add') }} <span class="kbd ml-auto">Alt+Q</span></button>
             </form>
+            @endif
             @can('permission', 'cashiering.billing')
                 <a class="btn btn-side" data-needs-selection="res-grid" data-action="billing" data-hotkey="alt+b">{{ __('pms.res.folio') }} <span class="kbd ml-auto">Alt+B</span></a>
             @endcan

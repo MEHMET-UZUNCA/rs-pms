@@ -153,6 +153,7 @@ return [
         'err_waitlist_status' => 'Yalnız bekleme listesindeki rezervasyon kesinleştirilir.',
         'err_waitlist_past' => 'Geliş tarihi geçmiş bekleme listesi rezervasyonu kesinleştirilemez; tarihleri değiştirin.',
         'err_waitlist_room' => 'Bekleme listesindeki rezervasyona oda verilmez; önce kesinleştirin.',
+        'err_room_locked' => 'Bu rezervasyonda :room odası "Oda değiştirilmez" işaretli. Önce karttaki işareti kaldırın.',
     ],
 
     'hk' => [
@@ -202,6 +203,10 @@ return [
         'waitlist' => 'Bekleme listesi',
         'waitlist_hint' => 'Yer yokken alınan talep: envanter düşmez, oda verilmez; yer açılınca navigatörden kesinleştirilir (Alt+W).',
         'cancellation_no_was' => 'iptal no :no',
+        'room_locked' => 'Oda değiştirilmez',
+        'room_locked_hint' => 'Suite8 Do Not Move: işaret kaldırılana kadar atanmış oda değiştirilemez ve kaldırılamaz (Room Rack, oda değişimi, kart)',
+        'copy' => 'Kopyala',
+        'copy_hint' => 'Aynı misafir, oda tipi, fiyat kodu, kişi sayısı, kodlar, firma / acenta ve garantiyle yeni rezervasyon (Suite8 Copy Reservation); oda, notlar ve ödemeler kopyalanmaz',
     ],
 
     'billing' => [
@@ -229,7 +234,8 @@ return [
         'err_target_not_found' => ':target için içerideki misafir ya da açık hesap bulunamadı.',
         'err_room_shared' => ':room odasında birden çok içerideki rezervasyon var; onay no ile seçin.',
         'day_use_posted' => 'Günübirlik oda ücreti :amount :currency yazıldı; ödenecek tutar :balance :currency. Tahsil edip yeniden çıkış yapın.',
-        'allowance_credited' => 'Kullanılmayan paket harcama hakkı :amount :currency misafire alacak yazıldı; bakiye :balance :currency. İade edip / kapatıp yeniden çıkış yapın.',
+        'allowance_credited' => 'Kullanılmayan paket hakkı :amount :currency folyoya alacak yazıldı; ödenecek tutar :balance :currency.',
+        'allowance_credited_refund' => 'Kullanılmayan paket hakkı :amount :currency folyoya alacak yazıldı; misafire iade edilecek tutar :balance :currency. İadeyi yapıp yeniden çıkış yapın.',
     ],
 
     'rack' => [
@@ -320,6 +326,7 @@ return [
         'new_hint' => 'Kaydedince geçici şifre üretilir ve bir kez gösterilir. Kullanıcı ilk girişte değiştirmek zorunda.',
         'err_username' => 'Kullanıcı adında yalnız harf, rakam, nokta, tire ve alt çizgi olabilir.',
         'err_self_inactive' => 'Kendi hesabınızı pasif yapamazsınız.', 'err_self_role' => 'Kendinize Kullanıcılar ve Roller yetkisi olmayan bir rol veremezsiniz.',
+        'err_target_exceeds' => 'Bu kullanıcının rolünde sizde olmayan izinler var (:codes); düzenleyemez, şifresini sıfırlayamaz ya da kilidini açamazsınız.',
     ],
 
     'roles' => [
@@ -500,6 +507,10 @@ return [
         'adjust_rate' => 'Pansiyon farkını fiyata yansıt', 'rate_adjusted' => 'Fiyat farkı: :amount :currency.', 'price_hint' => 'Seçili gecelerin pansiyonu değişir (öğün sayıları buna göre). “Fiyata yansıt” işaretliyse eski ve yeni pansiyon değeri arasındaki fark (paket elemanları × kişi) kaydı atılmamış her gecenin fiyatına eklenir; gece elle fiyat olur.',
         'rule_hint' => 'Giriş günü, çıkış günü ve günübirlik öğünleri Ayarlar → Rezervasyon seçenekleri (yemek planı varsayılanları) ile belirlenir.',
         'err_status' => 'İptal, no-show ya da çıkış yapmış rezervasyonun pansiyonu değiştirilemez.', 'err_board' => 'Bilinmeyen pansiyon tipi.',
+        'from_date' => 'Başlangıç tarihi',
+        'to_date' => 'Bitiş tarihi',
+        'err_date' => ':attribute YYYY-AA-GG biçiminde bir tarih olmalı (ör. 2026-12-10).',
+        'err_range' => 'Bitiş tarihi başlangıç tarihinden önce olamaz.',
     ],
 
     'prof' => [
@@ -523,6 +534,7 @@ return [
         'dup_title' => 'Benzer profil bulundu. Var olan profili kullanın ya da yine de yeni profil olarak kaydedin.',
         'dup_use' => 'Var olanı kullan',
         'dup_save_anyway' => 'Yine de kaydet',
+        'stats' => ['stays' => 'Konaklama', 'nights' => 'Gece', 'room_revenue' => 'Oda geliri', 'total_revenue' => 'Toplam gelir', 'cancellations' => 'İptal', 'no_shows' => 'Gelmedi', 'first_last' => 'İlk / son konaklama'],
     ],
     'fixed' => [
         'code' => 'Departman kodu', 'description' => 'Açıklama', 'quantity' => 'Adet', 'amount' => 'Tutar', 'total' => 'Toplam', 'frequency' => 'Sıklık',
@@ -756,7 +768,7 @@ Kaya, Ayşe
         'button' => 'Anonimleştir (KVKK)', 'button_hint' => 'Misafirin talebiyle kişisel bilgilerini siler; konaklama ve faturalar kalır.',
         'confirm' => ':name kişisel bilgileri kalıcı olarak silinsin mi? Ad, iletişim, adres, belgeler ve kart silinir; geri alınamaz.',
         'done' => 'Kişisel bilgiler silindi; profil "Anonim" olarak kaldı.', 'only_individual' => 'Yalnız misafir (bireysel) profili anonimleştirilir.',
-        'has_active' => 'Misafirin güncel ya da ileri tarihli rezervasyonu var; çıkıştan sonra anonimleştirin.',
+        'has_active' => 'Misafirin (ana misafir ya da refakatçi olarak) güncel ya da ileri tarihli rezervasyonu var; çıkıştan sonra anonimleştirin.',
     ],
 
     'reports' => [
@@ -962,13 +974,14 @@ Kaya, Ayşe
 
     'global' => ['title' => 'Genel ayarlar', 'saved' => 'Ayarlar kaydedildi.',
         'tabs' => ['generic' => 'Otel bilgileri', 'billing' => 'Billing', 'ar' => 'Cari hesaplar (A/R)', 'night_audit' => 'Gece kapanışı', 'housekeeping' => 'Kat Hizmetleri', 'profile' => 'Profil',
-            'logo' => 'Logo',
+            'logo' => 'Logo', 'registration_card' => 'Kayıt kartı',
         ],
         'hints' => ['generic' => 'Fatura, folyo, onay mektubu ve raporlarda kullanılan otel bilgileri.', 'billing' => 'Fidelio Global Settings → Billing 1–4. Kayıt tutarı sınırı aşılınca kayıttan önce onay sorulur; hesap (FA) varsayılanları yeni rezervasyonsuz hesaba gelir.',
             'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Ülke zorunlu" seçiliyse uyruğu boş içerideki misafir varken gece kapanışı durur. Arayüzlere gece kapanışı başında ve sonunda FIAS NS / NE gider; Varsayılan (Suite8): yalnız bağlantıda bu kayıtları isteyen (LR) arayüze.',
             'housekeeping' => 'Suite8 kat hizmetleri parametreleri. Varsayılan (Suite8): gece kapanışı MUR / DND işaretlerine dokunmaz; işaretler check-out, oda değişimi ya da temizlikle kalkar. Turndown varsayılan olarak kapalıdır (otel açar): misafir profili ve rezervasyonda "turndown istiyor" işareti olur, kat hizmetleri akşam listesini yapıldı / istemedi olarak işaretler.',
             'profile' => 'Fidelio Global Settings → Profile. Varsayılan dil ve ülke yeni profile gelir.',
             'logo' => 'Logo Tiger 3 aktarımı (docs/05). Otel Logo bilgilerini verene kadar varsayılanlar: partiler gece kapanışından sonra üretilir, eksik eşleme gece kapanışını durdurmaz, aktarım XML dosyasıyla. Firma, dönem, fiş tipi, iş yeri ve bölüm Logo\'da doğrulanacak. Logo kullanıcısı ve şifresi burada tutulmaz.',
+            'registration_card' => 'Basılı kayıt kartı / polis formu. Varsayılan (Suite8): ana misafirin ve refakatçilerin kimlik / pasaport numarası tam basılır. Ekrandaki rezervasyon kartında numaranın yalnız son 4 hanesi görünür.',
         ],
         'o' => ['first_day_of_week' => ['1' => 'Pazartesi', '7' => 'Pazar'], 'interface_signal' => ['declared' => 'Yalnız NS / NE isteyen arayüze (Varsayılan, Suite8)', 'always' => 'Her etkin arayüze', 'off' => 'Kapalı'], 'folio_style' => ['detailed' => 'Ayrıntılı', 'summary' => 'Özet'],
             'transport' => ['xml' => 'XML dosyası (Logo\'da elle içe aktarma)', 'rest' => 'Logo REST servisi (henüz yapılandırılmadı)', 'lobjects' => 'LObjects köprüsü (henüz yapılandırılmadı)'],
@@ -998,6 +1011,7 @@ Kaya, Ayşe
             'department' => 'Logo bölüm',
             'duplicate_search_name_only' => 'Rezervasyonda yeni misafir: aynı soyad ve adlı profilleri göster (büyük / küçük harf ve aksan duyarsız)',
             'phone_country_code' => 'Eşleştirmede yerel telefon numarasına eklenen ülke kodu (ör. 0555… → +90555…)',
+            'mask_document_no' => 'Kayıt kartında belge numarasının yalnız son 4 hanesini bas',
         ],
     ],
 
@@ -1175,6 +1189,13 @@ Kaya, Ayşe
     'quickres' => ['available' => 'Boş', 'average' => 'Gece ort.', 'total' => 'Konaklama', 'book' => 'Rezervasyon', 'too_many' => 'kişi sayısı fazla',
         'hint' => 'Boş = konaklama boyunca en az boş oda sayısı. Fiyatlar fiyat kodundan (kişi ve çocuk dahil). Rezervasyon düğmesi kartı dolu açar; misafiri girip kaydedin.'],
 
+    'ratequery' => ['category' => 'Fiyat kategorisi', 'all_categories' => 'Bütün kategoriler', 'none' => 'Bu konaklama için fiyatı olan fiyat kodu yok.', 'hint' => 'Hücre: konaklama toplamı (gece ortalaması ve kısıtlamalar ipucunda). Kırmızı: fiyat kısıtlaması; soluk: boş oda yok ya da kişi sayısı fazla. Hücreye tıklayınca kart dolu açılır.'],
+    'companion' => ['title' => 'Beraberindeki misafirler', 'name' => 'Ad', 'document' => 'Kimlik', 'role' => 'Tür', 'stay' => 'Konaklama', 'none' => 'Beraberinde misafir yok.',
+        'existing' => 'Var olan profil', 'or_new' => 'ya da yeni:', 'age' => 'Yaş', 'add' => 'Ekle', 'roles' => ['accompanying' => 'Beraberinde', 'child' => 'Çocuk'],
+        'in' => 'içeride', 'out' => 'çıktı', 'remove_confirm' => 'Bu kişi rezervasyondan çıkarılsın mı?', 'added' => 'Beraberindeki misafir eklendi.', 'removed' => 'Beraberindeki misafir çıkarıldı.',
+        'hint' => 'Var olan profili arayıp seçin ya da soyadıyla yeni profil açın. Kişiler sicil kartında, içerideki misafirler raporunda ve Simphony ad sorgusunda görünür; kimlik no profilde şifreli tutulur.',
+        'err_closed' => 'İptal, gelmedi ya da çıkmış rezervasyona misafir eklenmez.', 'err_profile' => 'Profil bulunamadı (yalnız kişi profilleri).',
+        'err_primary' => 'Bu kişi rezervasyonun ana misafiri.', 'err_duplicate' => ':name zaten bu rezervasyonda.', 'err_registered' => 'Bu kişinin emniyet bildirimi var; rezervasyondan çıkarılamaz.'],
     'share' => ['title' => 'Paylaşımlı oda', 'partner' => 'Odayı paylaşacak rezervasyon', 'add' => 'Paylaş', 'remove' => 'Paylaşımdan çık', 'remove_confirm' => 'Bu rezervasyon paylaşımlı odadan çıkarılsın mı?',
         'done' => 'Oda :no rezervasyonuyla paylaşıldı.', 'removed' => 'Rezervasyon paylaşımlı odadan çıkarıldı.', 'not_found' => ':no rezervasyonu bulunamadı.',
         'err_status' => ':no rezervasyonu kapalı; oda paylaşamaz.', 'err_self' => 'Başka bir rezervasyon seçin.', 'err_dates' => 'Konaklama tarihleri çakışmıyor.',
@@ -1658,5 +1679,8 @@ Kaya, Ayşe
         'err_regenerate' => 'Yeniden üretmek için "Logo partisini yeniden üretme" yetkisi gerekir.',
         'err_audit_missing' => 'Logo hesap eşlemesi eksik (:count kalem); Ayarlar → Logo Hesap Eşlemesi\'nden tamamlayın ya da kontrolü Genel Ayarlar → Logo\'dan kapatın.',
         'err_open_day' => 'Partiler yalnız kapanmış iş günleri için üretilir (gece kapanışından sonra).',
+        'regenerate_exported_notice' => 'Bu parti Logo\'ya aktarıldı. Önce Logo\'da fişi ters kayıtla kapatın; yeniden üretilen parti burada eskisinin yerine geçer. Gerekçe zorunlu.',
+        'regenerate_reason' => 'Gerekçe (zorunlu)',
+        'err_regenerate_reason' => 'Bu parti Logo\'ya aktarıldı: önce fişi orada ters kayıtla kapatın ve yeniden üretmek için gerekçe girin.',
     ],
 ];

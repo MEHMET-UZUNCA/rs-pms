@@ -20,7 +20,7 @@ Fidelio Accounts Receivable karşılığı. Menü: **Cashiering → Cari hesapla
    durum alanına bakmaz). Liste, kredi limiti denetimi bunu kullanır; yaşlandırma açık tutarı olan her satırı (eski "paid" durumlu eksi
    elle borç dahil) kovasına koyar, toplamı bakiyeye eşittir.
 4. **Ekstre:** Dönem başı bakiye, faturalar ve tahsilatlar (yürüyen bakiye), dönem sonu. Suite8 gibi eksi tutarlı satır (alacak
-   düzeltmesi, kredi notu) Alacak sütununda pozitif, eksi tahsilat (iade) Borç sütununda görünür; bakiye değişmez; yaşlandırma özeti. Her basım kaydedilir
+   düzeltmesi, kredi notu) Alacak sütununda pozitif, eksi tahsilat (iade) Borç sütununda görünür; bakiye değişmez; yaşlandırma özeti (dönem sonuna göre; eşlenmemiş tahsilat ayrı kova, toplamı kapanış bakiyesine eşit). Her basım kaydedilir
    (`pms_ar_statements`). "Print 0 balance transactions" kapalıysa sıfır tutarlı satırlar basılmaz.
 5. **Hatırlatma mektubu:** Vadesi geçmiş faturalar (alacaklar ve net tutar ayrıca, madde 10); seviye 1 → 2 → 3 (metin sertleşir), her basım kaydedilir (`pms_ar_reminders`).
 6. **Yaşlandırma:** Hesap ekranında ve Raporlar → Finans → **Cari yaşlandırma** (vadesi gelmemiş, 1–30, 31–60, 61–90, 90+ gün, dağıtılmamış);

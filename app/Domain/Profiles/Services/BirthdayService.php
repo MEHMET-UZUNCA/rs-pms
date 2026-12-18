@@ -30,10 +30,9 @@ class BirthdayService
     {
         $today = $this->today($propertyId);
         $days = collect(range(0, self::DAYS))->mapWithKeys(fn ($i) => [$today->addDays($i)->format('m-d') => $today->addDays($i)]);
-        $monthDay = DB::connection()->getDriverName() === 'sqlite' ? "strftime('%m-%d', p.birth_date)" : "DATE_FORMAT(p.birth_date, '%m-%d')";
-        $rows = DB::table('pms_profiles as p')->where('p.property_id', $propertyId)->where('p.type', 'individual')->where('p.status', 'active')
-            ->whereNull('p.merged_into_id')->whereNull('p.deleted_at')->whereNotNull('p.birth_date')
-            ->whereIn(DB::raw($monthDay), $days->keys()->all())
+        // Performans: sanal sütun birth_mmdd (ay * 100 + gün) dizinli — bütün profiller taranmaz
+        $rows = DB::table('pms_profiles as p')->where('p.property_id', $propertyId)->whereIn('p.birth_mmdd', $days->keys()->map(fn ($md) => (int) str_replace('-', '', $md))->all())
+            ->where('p.type', 'individual')->where('p.status', 'active')->whereNull('p.merged_into_id')->whereNull('p.deleted_at')
             ->get(['p.id', 'p.display_name', 'p.birth_date', 'p.vip_level_id']);
         if ($rows->isEmpty()) {
             return collect();

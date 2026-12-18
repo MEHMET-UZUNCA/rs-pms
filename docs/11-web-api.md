@@ -12,7 +12,8 @@ doğrudan bağlanmaz: veritabanı iç ağda kalır, fiyat kuralları tek yerde (
 ## 11.1 Kimlik doğrulama
 
 Her istemcinin (web sitesi, ileride kanal yöneticisi) kendi anahtarı vardır. Anahtar sunucuda açılır, **yalnız bir kez gösterilir**;
-veritabanında yalnız özeti (SHA-256) saklanır.
+veritabanında yalnız özeti (SHA-256) saklanır. Güvenlik G-5: anahtar varsayılan **365 gün** geçerlidir (`--days=N`, `--days=0` süresiz);
+süresi dolan anahtar `401` alır, `--list` bitiş tarihini gösterir. Süre dolmadan yeni anahtar açılıp web sitesine yazılır, eskisi `--revoke` ile kapatılır.
 
 ```bash
 php artisan pms:api-client "Web sitesi"

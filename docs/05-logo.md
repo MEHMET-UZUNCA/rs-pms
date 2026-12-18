@@ -19,13 +19,13 @@ Kamra'nın ERPNext köprüsündeki model örnek alınmıştır: **iş günü ba�
 `pms_logo_account_mappings`: her işlem kodu, vergi, cari hesap, outlet ve defter (guest / deposit / ar) için Logo hesap kodu,
 masraf merkezi ve departman. Eşlemesi eksik kalem varsa o günün partisi **hatalı** (`failed`) üretilir ve eksik kalemleri yazar
 (fiş dengesiz ya da eksik gitmez). Gece kapanışını da durdurmak isteğe bağlıdır: Genel Ayarlar → Logo "Logo hesap eşlemesi eksikken
-gece kapanışını durdur" — **Varsayılan kapalı** (otel kararı bekleniyor; açılırsa son 90 günde kullanılmış bir kalemin eşlemesi
+gece kapanışını durdur" — **Varsayılan kapalı** (otel kararı bekleniyor; açılırsa iş gününden önceki 90 günde kullanılmış bir kalemin eşlemesi
 eksikken kapanış "held" olur).
 
 Ekran: **Ayarlar → Logo Hesap Eşlemesi** (`setup.logo`). Departman kodları (gelir, ödeme, depozito, paid-out; City Ledger kodu hariç —
 cariye giden tutar cari fişiyle gider), vergiler, cari hesaplar (eşleme yoksa kartın Logo cari kodu kullanılır) ve defterler:
 misafir (`guest`), depozito (`deposit`), elle cari borcun karşı hesabı (`ar_manual`), cari silme gideri (`ar_write_off`). Üstte eksik
-eşleme raporu (son 90 günde kullanılanlar kırmızı ve önde). Hesap planı otelden gelince doldurulur.
+eşleme raporu (iş gününden önceki 90 günde kullanılanlar kırmızı ve önde). Hesap planı otelden gelince doldurulur.
 
 ## 5.3 Kurallar
 
@@ -86,6 +86,8 @@ Otel Logo test firmasını, REST erişimini, Logo kullanıcısını ve hesap pla
 - **Durumlar:** `draft` (hazır) / `exported` (dosyası indirildi ya da gönderildi) / `failed` (eksik eşleme ya da dengesiz fiş; satırsız,
   hata metniyle) / `cancelled` (yeniden üretilen partinin eskisi). Eski `pending` kayıtlar `draft` oldu.
 - **Yeniden üretim:** eski parti `cancelled`, yenisi `replaces_batch_id` ile bağlanır, denetim kaydı (`logo_batch` / `regenerated`) yazılır.
+  Logo'ya aktarılmış (`exported`) partide ekran "önce Logo'da fişi ters kayıtla kapatın" uyarısı gösterir ve gerekçe ister (en az 3 karakter);
+  gerekçe denetim kaydının yeni değerlerine ve notuna yazılır, gerekçesiz istek (servis dahil) reddedilir.
   Hatalı parti (eşleme tamamlandıktan sonra) aktarım yetkisiyle (`cashiering.logo`); hazır ya da aktarılmış parti yalnız
   `cashiering.logo_regenerate` ile (**Varsayılan** SUP / IT1). Logo'ya aktarılmış fişin düzeltmesi Logo'da ters kayıtla yapılır.
 - **Ekran:** Kasa → Logo Aktarımı (`cashiering.logo`, Varsayılan SUP / IT1 / ACC): iş günü seçimi (varsayılan son kapanan gün),
@@ -105,7 +107,8 @@ Logo Tiger 3 "Dışarıdan veri aktarımı → XML" mahsup fişi biçimi varsay�
 - Kök `GL_VOUCHERS`, fiş `GL_VOUCHER DBOP="INS"`; `TYPE` fiş tipi, `NUMBER` `~` (numarayı Logo verir), `DATE` gg.aa.yyyy,
   `DIVISION`, `DEPARTMENT`, `NOTES1` (RS PMS tür tarih #parti), `DOC_NUMBER` `PMS-<parti>`, `TOTAL_DEBIT` / `TOTAL_CREDIT`.
 - Satır `TRANSACTIONS/TRANSACTION`: `GL_CODE` hesap, `OHP_CODE` masraf merkezi, `SIGN` 0 borç / 1 alacak, `DEBIT` / `CREDIT`,
-  `LINENO`, `DESCRIPTION` (50 karakter); dövizli satırda `CURR_TRANS`, `TC_XRATE`, `TC_AMOUNT`.
+  `LINENO`, `DESCRIPTION` (50 karakter; yalnız satırın adı — defter satırının mutabakat anahtarı fişe yazılmaz, `pms_logo_export_lines.source_key`'de
+  tutulur); dövizli satırda `CURR_TRANS`, `TC_XRATE`, `TC_AMOUNT`.
 - Ondalık ayırıcı nokta, UTF-8. Dosya adı `logo_<firma>_<yyyymmdd>_<tür>_<parti>.xml` (firma içe aktarımda Logo'da seçilir).
 
 ## 5.7 Mutabakat

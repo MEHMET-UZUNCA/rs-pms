@@ -39,6 +39,8 @@ class UserController extends Controller
         return view('setup.users.index', [
             'users' => $users, 'search' => $search, 'showInactive' => $showInactive,
             'selected' => (int) $request->query('selected', session('selected', 0)),
+            // G-9: kendisinden yetkili kullanıcıda düzenle / şifre / kilit açma yok
+            'manageable' => $users->pluck('id')->filter(fn ($id) => $this->users->canManage((int) $id, $request->user()->id, $property->id))->values()->all(),
         ]);
     }
 
@@ -47,8 +49,10 @@ class UserController extends Controller
         return $this->form(new User(['is_active' => true, 'locale' => 'en']), null);
     }
 
-    public function edit(User $user): View
+    public function edit(Request $request, User $user): View
     {
+        abort_unless($this->users->canManage((int) $user->id, $request->user()->id, app(Property::class)->id), 403);   // G-9
+
         return $this->form($user, $this->roleOf($user));
     }
 
@@ -67,21 +71,29 @@ class UserController extends Controller
     public function resetPassword(Request $request, User $user): RedirectResponse
     {
         $this->roleOf($user) ?? abort(404);
-        $password = $this->users->resetPassword($user);
+        try {
+            $password = $this->users->resetPassword($user, $request->user()->id, app(Property::class)->id);
+        } catch (UserAdminException $e) {
+            return redirect()->route('setup.users.index')->with('selected', $user->id)->with('error', $e->getMessage());
+        }
 
         return redirect()->route('setup.users.index')->with('selected', $user->id)
             ->with('temp_password', ['username' => $user->username, 'password' => $password]);
     }
 
     /** Hatalı girişle kilitlenen kullanıcının kilidi açılır (EKSIK-43). */
-    public function unlock(User $user): RedirectResponse
+    public function unlock(Request $request, User $user): RedirectResponse
     {
         $this->roleOf($user) ?? abort(404);
         $back = redirect()->route('setup.users.index')->with('selected', $user->id);
         if ($user->locked_at === null) {
             return $back->with('error', __('pms.users.not_locked'));
         }
-        $this->users->unlock($user);
+        try {
+            $this->users->unlock($user, $request->user()->id, app(Property::class)->id);
+        } catch (UserAdminException $e) {
+            return $back->with('error', $e->getMessage());
+        }
 
         return $back->with('status', __('pms.users.unlocked', ['name' => $user->username]));
     }

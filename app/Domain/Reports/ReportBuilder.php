@@ -108,10 +108,15 @@ class ReportBuilder
         $today = $historical ? $rows->pluck('amount', 'id')
             : DB::table('pms_reservation_nights')->whereIn('reservation_id', $rows->pluck('id'))->where('stay_date', $this->property->current_business_date->toDateString())->where('status', '<>', 'cancelled')->pluck('amount', 'reservation_id');
         $balances = $this->balances($rows->pluck('id'));
+        // Beraberindeki misafirler ana misafirin yanında (Suite8 Accompanying Guests)
+        $companions = DB::table('pms_reservation_guests as g')->join('pms_profiles as gp', 'gp.id', '=', 'g.profile_id')->join('pms_reservations as gr', 'gr.id', '=', 'g.reservation_id')
+            ->whereIn('g.reservation_id', $rows->pluck('id'))->where('g.role', '!=', 'primary')->whereColumn('g.profile_id', '!=', 'gr.profile_id')->orderBy('g.id')
+            ->get(['g.reservation_id', 'gp.display_name', 'gp.nationality_code'])->groupBy('reservation_id');
+        $guest = fn ($r) => isset($companions[$r->id]) ? $r->guest.' + '.$companions[$r->id]->map(fn ($c) => $c->display_name.($c->nationality_code ? ' ('.$c->nationality_code.')' : ''))->implode(', ') : $r->guest;
 
         return $this->result([['room', 'text'], ['room_type', 'text'], ['guest', 'text'], ['nationality', 'text'], ['persons', 'text'], ['arrival', 'date'], ['departure', 'date'],
             ['rate_code', 'text'], ['rate', 'money'], ['currency', 'text'], ['agent_company', 'text'], ['balance', 'money']],
-            $rows->map(fn ($r) => ['room' => $r->room, 'room_type' => $r->room_type, 'guest' => $r->guest, 'nationality' => $r->nationality_code, 'persons' => $r->adults.($r->children ? '+'.$r->children : ''),
+            $rows->map(fn ($r) => ['room' => $r->room, 'room_type' => $r->room_type, 'guest' => $guest($r), 'nationality' => $r->nationality_code, 'persons' => $r->adults.($r->children ? '+'.$r->children : ''),
                 'arrival' => $r->arrival_date, 'departure' => $r->departure_date, 'rate_code' => $r->rate_code, 'rate' => (float) ($today[$r->id] ?? 0), 'currency' => $r->currency_code,
                 'agent_company' => $r->agent ?? $r->company, 'balance' => $balances[$r->id] ?? 0.0]),
             ['room' => __('pms.reports.total'), 'guest' => $rows->count(), 'persons' => $rows->sum('adults').'+'.$rows->sum('children'), 'balance' => round($balances->sum(), 2)]);

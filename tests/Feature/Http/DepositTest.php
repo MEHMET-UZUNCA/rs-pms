@@ -168,12 +168,15 @@ class DepositTest extends DomainTestCase
         $code = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '992')->value('id');
         $this->actingAs($user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $code, 'amount' => '300', 'currency_code' => 'EUR'])
             ->assertSessionHas('status');
-        // 300 EUR × 41 = 12.300 TL: TL isteği (10.500) kapanır, kalan 1.800 TL = 43,90 EUR ikinci isteğe
-        $this->assertSame([['paid', 10500.0], ['pending', 43.9]], $req());
+        // Düşük (d) / SORU-26 (1764): EUR ödeme önce kendi dövizindeki EUR isteğini (50) kapatır; artan 250 EUR × 41 = 10.250 TL TL isteğine
+        $this->assertSame([['pending', 10250.0], ['paid', 50.0]], $req());
+        // Aynı dövizle (TL) ödeme TL isteğini tamamlar; EUR isteği EUR'da kalır
+        $this->actingAs($user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $code, 'amount' => '250'])->assertSessionHas('status');
+        $this->assertSame([['paid', 10500.0], ['paid', 50.0]], $req());
 
         GlobalSettings::save($this->property, 'billing', ['deposit_request_same_currency_only' => true], null);
         $deposits->recompute($r->fresh());
-        $this->assertSame([['pending', 0.0], ['paid', 50.0]], $req());
+        $this->assertSame([['pending', 250.0], ['paid', 50.0]], $req());
     }
 
     /** HATA-87 veri düzeltmesi: eski kodun kısmi ödemeyle "ödendi" yaptığı istek gerçek ödemelerden yeniden hesaplanır. */

@@ -53,6 +53,9 @@ DB_USERNAME=rs_pms
 DB_PASSWORD=...
 SESSION_DRIVER=redis
 SESSION_LIFETIME=30          # ortak ön büro bilgisayarları: 30 dk boşta kalan oturum kapanır (otel karar verir)
+SESSION_SECURE_COOKIE=true   # oturum çerezi yalnız HTTPS (APP_URL https ise zaten varsayılan; G-6)
+AUTH_REMEMBER_MINUTES=720    # "Beni hatırla" süresi, dk (varsayılan 12 saat; G-6)
+CSP_ENFORCE=false            # CSP önce yalnız raporlanır (Report-Only); ekranlar denenip ihlal logu temizse true (G-7)
 QUEUE_CONNECTION=redis
 CACHE_STORE=redis
 LOG_CHANNEL=daily            # günlük log dosyası, 14 gün saklanır (LOG_DAILY_DAYS)
@@ -88,14 +91,31 @@ server {
     root /var/www/rs-pms/public;
     index index.php;
     client_max_body_size 20m;
-    add_header X-Frame-Options SAMEORIGIN;
-    add_header X-Content-Type-Options nosniff;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Strict-Transport-Security "max-age=31536000" always;   # statik dosyalar için de (uygulama PHP cevaplarına kendisi koyar)
+    server_tokens off;                                               # nginx sürümü gizli
     location / { try_files $uri $uri/ /index.php?$query_string; }
     location ~ \.php$ { include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php8.3-fpm.sock; }
     location ~ /\.(?!well-known) { deny all; }
 }
 server { listen 80; server_name pms.rocks.local; return 301 https://$host$request_uri; }
 ```
+
+Güvenlik başlıkları (docs/27 G-7). Uygulama PHP cevaplarına kendisi koyar (`App\Http\Middleware\SecurityHeaders`); nginx'te yalnız yukarıdaki
+satırlar (statik dosyalar için) gerekir, CSP nginx'e **eklenmez** (iki CSP başlığı birlikte en sıkısını uygular, PDF önizleme bozulur).
+
+| Başlık | Değer | Not |
+|---|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'` | Yalnız HTML sayfalarında. Ekranlarda satır içi betik (onsubmit / onclick) olduğu için `'unsafe-inline'`; dış kaynak (CDN, font) yok. Ek önizlemesi kendi sıkı CSP'sini koyar, PDF'e CSP konmaz. **Varsayılan `Content-Security-Policy-Report-Only`** (+ `report-uri /csp-report`): tarayıcı hiçbir şeyi engellemez, ihlali bildirir, uygulama `laravel.log`'a `CSP ihlali` (sayfa, kural, engellenen adres; sorgu dizesi atılır) yazar. Canlıda bir süre log izlenir, ihlal yoksa `.env` `CSP_ENFORCE=true` + `php artisan config:cache` ile uygulanır |
+| `Strict-Transport-Security` | `max-age=31536000` | Yalnız HTTPS isteğinde. İç alan adı (`.local`) olduğu için `includeSubDomains` / `preload` yok |
+| `X-Frame-Options` | `SAMEORIGIN` | CSP `frame-ancestors 'self'` ile aynı |
+| `X-Content-Type-Options` | `nosniff` | |
+| `Referrer-Policy` | `same-origin` | |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | Tarayıcıdan kamera / mikrofon kullanılmaz (kimlik tarama ağ klasöründen, docs/23) |
+
+Çerezler: oturum çerezi `HttpOnly`, `SameSite=Lax`, `APP_URL` https ise `Secure` (G-6). TLS: yalnız TLS 1.2 / 1.3
+(`ssl_protocols TLSv1.2 TLSv1.3;`, Ubuntu 24.04 nginx varsayılanı).
 
 ## 15.4 Zamanlanmış işler (cron)
 
@@ -240,6 +260,15 @@ oda tipi + gün; Manager raporu / gece kapanışı: `pms_postings` kapsayan dizi
 (`ALGORITHM=INPLACE, LOCK=NONE`): tablolar okunur ve yazılır durumda kalır, kilit beklenmez. Ölçüm: 1 milyon folyo kaydı ve
 240 bin gece satırında toplam ~12 sn. Daha büyük veride süre kayıt sayısıyla doğrusal artar (10 milyon kayıtta birkaç dakika);
 yine de gece kapanışı dışında ve sakin saatte çalıştırın. Dizin ekleme sırasında diskte tablo boyutu kadar geçici alan gerekir.
+`2026_12_24_100000_card_and_home_performance` iki dizin daha ekler: `pms_reservation_nights` oda + gün (rezervasyon kartındaki
+uygun oda listesi) ve `pms_profiles` için sanal `birth_mmdd` sütunu (ay·100+gün, saklanmaz) + otel + `birth_mmdd` dizini (ana sayfa
+doğum günleri). Gece dizini çevrimiçi; sanal sütun MariaDB'de anlık eklenir, dizini 150 bin profilde <1 sn. Ölçüm (QA boyutu: 60 bin
+rezervasyon, 150 bin profil, 1 milyon folyo kaydı; 10 eşzamanlı kullanıcı, 60 sn): p95 ana sayfa 1.117 → 873 ms, kart 850 → 759 ms,
+folyo 884 → 778 ms; tek istekte ana sayfa ~150 → 57 ms, kart ~115 → 52 ms. Geri alma MariaDB 1553 kuralına uygun.
+`2026_12_24_110000_room_rack_index` Room Rack için `pms_reservations` (property_id, status, departure_date, arrival_date, room_id)
+dizinini çevrimiçi ekler (60 bin rezervasyonda ~0,2 sn); Room Rack çubuk döngüsü de tarihi bir kez ayrıştırır. Room Rack tek istekte
+~375 → ~100 ms. İki değişiklikle aynı yük testinde p95: ana sayfa 1.117 → 384, kart 850 → 367, folyo 884 → 360, Room Rack 1.519 → 479,
+bütün istekler 1.030 → 381 ms (4 çekirdek, 4 PHP işçisi; yük altındaki gecikmenin çoğu kuyruk: Room Rack işçileri tutuyordu).
 
 ## 15.7a Oturum ve giriş güvenliği
 
@@ -255,7 +284,10 @@ yine de gece kapanışı dışında ve sakin saatte çalıştırın. Dizin eklem
   Ayarlar → Kullanıcılar → *Kilidi aç* (Alt+K, izin `setup.users.unlock`) açar; kilitlenme ve açılma değişiklik kaydına yazılır.
 - Rol atama / rol izinleri: kişi yalnız kendi rolündeki izinlerin alt kümesini atayabilir, kendinde olmayan izni ekleyip kaldıramaz
   (admin ve SUP hariç). Roller bütün tesislerde ortaktır.
-- Bütün cevaplarda `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`. CSP ayrıca gelecek.
+- Kişi rolünde kendisinde olmayan izin bulunan kullanıcıyı düzenleyemez, şifresini sıfırlayamaz, kilidini açamaz (G-9; admin ve SUP hariç);
+  listede o kullanıcıda bu düğmeler çalışmaz.
+- Bütün cevaplarda `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`;
+  HTML sayfalarında CSP (varsayılan yalnız rapor, `CSP_ENFORCE=true` ile uygulanır), HTTPS'te HSTS (§15.3, docs/27).
 
 ## 15.8 Kontrol listesi (canlıya geçmeden)
 

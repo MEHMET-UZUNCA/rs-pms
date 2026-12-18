@@ -6,6 +6,7 @@ use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
 use App\Support\Like;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,8 +28,7 @@ class ProfileAnonymizer
         if ($profile->type !== 'individual') {
             throw new RuntimeException(__('pms.kvkk.only_individual'));
         }
-        $active = DB::table('pms_reservations')->where('profile_id', $profile->id)->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'inquiry', 'in_house'])->exists();
-        if ($active) {
+        if ($this->onActiveReservation($profile->id)) {
             throw new RuntimeException(__('pms.kvkk.has_active'));
         }
         DB::transaction(function () use ($profile, $userId, $reason) {
@@ -38,6 +38,8 @@ class ProfileAnonymizer
             DB::table('pms_profile_communications')->where('profile_id', $profile->id)->delete();
             DB::table('pms_profile_addresses')->where('profile_id', $profile->id)->delete();
             DB::table('pms_profile_identities')->where('profile_id', $profile->id)->delete();
+            // Güvenlik G-3: profile bağlı taramaların okunan MRZ'si, tanı metni ve önerileri (belge no, ad, doğum tarihi) silinir
+            DB::table('pms_scan_inbox')->where('profile_id', $profile->id)->update(['mrz' => null, 'ocr_excerpt' => null, 'suggestions' => null, 'updated_at' => now()]);
             DB::table('pms_payment_tokens')->where('profile_id', $profile->id)->delete();
             DB::table('pms_reservations')->where('profile_id', $profile->id)->update(['booker_name' => null]);
             DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profile->id)->update(['old_values' => null, 'new_values' => null]);
@@ -54,6 +56,17 @@ class ProfileAnonymizer
      * pms_webhook_deliveries) ve eski PMS aktarım hataları (pms_legacy_import_errors). Yanlışlıkla başka misafirin kaydına dokunmamak için
      * yalnız tam ad biçimleri aranır (soyad + ad; tek başına soyad değil).
      */
+    /** Etkin durumlar: gelecek / bekleyen geliş ve konaklayan (HATA-132). */
+    public const ACTIVE_STATUSES = ['confirmed', 'tentative', 'waitlist', 'inquiry', 'in_house'];
+
+    /** HATA-132: profil etkin bir rezervasyonda ana misafir ya da refakatçi (pms_reservation_guests) mi. */
+    public function onActiveReservation(int $profileId): bool
+    {
+        return DB::table('pms_reservations')->where('profile_id', $profileId)->whereIn('status', self::ACTIVE_STATUSES)->exists()
+            || DB::table('pms_reservation_guests as g')->join('pms_reservations as r', 'r.id', '=', 'g.reservation_id')
+                ->where('g.profile_id', $profileId)->whereIn('r.status', self::ACTIVE_STATUSES)->exists();
+    }
+
     public function scrubInterfaceLogs(Profile $profile): int
     {
         $names = $this->nameVariants($profile);
@@ -98,9 +111,59 @@ class ProfileAnonymizer
             });
         $scrub('pms_pbx_messages', 'id', ['payload'], DB::table('pms_pbx_messages')->whereIn('pbx_interface_id', $interfaces));
         $scrub('pms_pos_messages', 'id', ['raw', 'parsed'], DB::table('pms_pos_messages')->where('property_id', $profile->property_id));
+        $changed += $this->scrubPosChecks($profile, $resIds);
         $scrub('pms_outbox', 'id', ['payload'], DB::table('pms_outbox'));
         $scrub('pms_webhook_deliveries', 'id', ['payload'], DB::table('pms_webhook_deliveries'));
         $scrub('pms_legacy_import_errors', 'id', ['payload'], DB::table('pms_legacy_import_errors'));
+
+        return $changed;
+    }
+
+    /**
+     * Simphony çeklerindeki "oda/SOYAD" biçimi (tam ad aramasına girmez): yalnız misafirin kendi rezervasyonlarının odalarında ve
+     * tarih aralığında (konaklama ± 1 gün, o rezervasyona yazılan Simphony çeklerinin zamanı dahil) oda numarasını içeren mesajlarda
+     * soyad (tam sözcük, harf duyarsız, ASCII biçimi dahil) maskelenir. Başka oda ya da tarihteki aynı soyada dokunulmaz.
+     */
+    private function scrubPosChecks(Profile $profile, Collection $resIds): int
+    {
+        $last = trim((string) $profile->last_name);
+        if (mb_strlen($last) < 2 || $last === self::MASK || $resIds->isEmpty()) {
+            return 0;
+        }
+        $variants = array_unique(array_filter([$last, Str::ascii($last, 'tr'), substr((string) json_encode($last), 1, -1)]));
+        $pattern = '/(?<![\p{L}\p{N}])('.implode('|', array_map(fn ($v) => preg_quote($v, '/'), $variants)).')(?![\p{L}\p{N}])/iu';
+        $changed = 0;
+        foreach (DB::table('pms_reservations')->whereIn('id', $resIds)->get(['id', 'room_id', 'arrival_date', 'departure_date']) as $r) {
+            $checks = DB::table('pms_pos_postings')->where('reservation_id', $r->id)->get(['room_number', 'created_at']);
+            $roomIds = DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('status', '!=', 'cancelled')->whereNotNull('room_id')->distinct()->pluck('room_id')->push($r->room_id)->filter();
+            $rooms = DB::table('pms_rooms')->whereIn('id', $roomIds)->pluck('number')->merge($checks->pluck('room_number'))->map(fn ($n) => trim((string) $n))
+                ->filter()->unique()->values();
+            if ($rooms->isEmpty()) {
+                continue;
+            }
+            $dates = $checks->pluck('created_at')->map(fn ($d) => substr((string) $d, 0, 10))->push((string) $r->arrival_date, (string) $r->departure_date)->filter()->sort()->values();
+            $from = Carbon::parse($dates->first())->subDay()->startOfDay();
+            $to = Carbon::parse($dates->last())->addDays(2)->startOfDay();
+            DB::table('pms_pos_messages')->where('property_id', $profile->property_id)->whereBetween('created_at', [$from, $to])
+                ->where(function ($w) use ($rooms) {
+                    foreach ($rooms as $room) {
+                        Like::contains($w, 'raw', $room.'/', 'or');
+                    }
+                })->orderBy('id')->chunkById(200, function ($rows) use ($pattern, &$changed) {
+                    foreach ($rows as $row) {
+                        $update = [];
+                        foreach (['raw', 'parsed'] as $c) {
+                            $clean = $row->{$c} === null ? null : (string) preg_replace($pattern, self::MASK, (string) $row->{$c});
+                            if ($clean !== $row->{$c}) {
+                                $update[$c] = $clean;
+                            }
+                        }
+                        if ($update) {
+                            $changed += DB::table('pms_pos_messages')->where('id', $row->id)->update($update);
+                        }
+                    }
+                });
+        }
 
         return $changed;
     }
@@ -138,7 +201,10 @@ class ProfileAnonymizer
         return DB::table('pms_profiles as p')->where('p.property_id', $propertyId)->where('p.type', 'individual')->whereNull('p.merged_into_id')
             ->where('p.last_name', '!=', 'Anonim')->where('p.created_at', '<', $limit)
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pms_reservations as r')->whereColumn('r.profile_id', 'p.id')
-                ->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', ['confirmed', 'tentative', 'waitlist', 'inquiry', 'in_house'])))
+                ->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', self::ACTIVE_STATUSES)))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pms_reservation_guests as g')->join('pms_reservations as r', 'r.id', '=', 'g.reservation_id')
+                ->whereColumn('g.profile_id', 'p.id')
+                ->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', self::ACTIVE_STATUSES)))
             ->orderBy('p.id')->pluck('p.id');
     }
 }

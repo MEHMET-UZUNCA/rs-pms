@@ -5,10 +5,127 @@
 - **E2E-2 — Kasa kapatma düğmesi örtülüyordu:** 1366×768'de açık vardiyada "Döviz bozma / kasa aktarımı" bölümü "Vardiyayı kapat"
   düğmesinin üstüne biniyordu. Düğmeye fareyle basılamıyordu, yalnız F10 çalışıyordu. Izgara satırları artık içerik kadar uzar
   (`auto-rows-max`). Tarayıcı duman testi buldu. (M.U)
-- **E2E-1 — harcama hakkı alacağıyla çıkış yapılamıyordu:** kullanılmayan paket harcama hakkı "misafire alacak" (`credit`) ise alacak
-  çıkış işleminin içinde yazılıyordu ve "açık bakiye" iletisiyle birlikte geri alınıyordu. Alacak hiç görünmüyordu; bakiye sıfırken bile çıkış
-  yapılamıyordu. Alacak artık çıkıştan önce ve ayrı yazılır (HATA-124 günübirlik ücreti gibi). İleti alacağı ve kalan bakiyeyi söyler;
-  kasiyer kapatıp yeniden çıkış yapar. Tarayıcı duman testi buldu. docs/03. (M.U)
+- **Düşük (c): Do Not Move kaldırılıp aynı kayıtta oda değişimi (Geliştirici 1):** Kartta "Oda değiştirilmez" işareti kaldırılıp aynı
+  kaydetmede oda değiştirilince eski (işaretli) değerle denetlendiği için reddediliyordu. Artık işaret kaldırılıyorsa oda değişikliğinden
+  önce kaldırılır; işaretleme yine oda değişikliğinden sonra uygulanır. İşaret dururken kartta oda değişimi reddedilir. Test: RoomRackTest.
+  Belge: docs/26.
+- **Düşük (b): refakatçi formunda alan adları (Geliştirici 1):** Uyruk hatası "The selected nationality code is invalid." diye ham sütun
+  adıyla çıkıyordu. Refakatçi ekleme doğrulaması bütün alanlarda ekrandaki adı kullanır (Uyruk, Ad, Belge türü / numarası, Tür); ayrıca
+  `lang/tr/validation.php` ve yeni `lang/en/validation.php` `attributes`: nationality_code, country_code, language_code, document_number
+  (ekranda ad verilmeyen yerler için). Test: AccompanyingGuestTest.
+- **Düşük (a): JSON doğrulama özeti Türkçe (Geliştirici 1):** Pansiyon değişikliği (`/reservations/{id}/board`) gibi JSON 422 cevaplarında
+  ilk iletiye eklenen çerçeve metni "(and 2 more errors)" İngilizce kalıyordu. Yeni `lang/tr.json`: "(ve :count hata daha)" ve
+  "Girilen bilgiler geçersiz." — bütün JSON doğrulama cevaplarında geçerli. Test: MultiboardTest.
+- **SORU-30 (2): refakatçide kopya profil araması (Geliştirici 1):** Varsayılan (Suite8): rezervasyon kartında adla yeni refakatçi
+  eklenirken yeni profil ve rezervasyondaki kopya araması (HATA-122) çalışır — belge no özeti, soyad + ad + doğum tarihi ve
+  `profile.duplicate_search_name_only` açıksa soyad + ad (harf / aksan duyarsız). Aday varsa kayıt yapılmaz, adaylar Profiller sekmesinde
+  listelenir, girilenler formda kalır: *Var olanı kullan* o profili ekler, *Yine de kaydet* yeni profil açar. `profile.duplicate_search`
+  kapalıysa aranmaz. Test: AccompanyingGuestTest. Belge: docs/26.
+- **SORU-30 (1): kayıt kartında belge numarası (Geliştirici 1):** Varsayılan (Suite8): basılı kayıt kartı / polis formunda ana
+  misafirin ve beraberindekilerin kimlik / pasaport numarası tam basılır (önceden ikisi de yalnız son 4 haneydi). Yeni ayar Genel ayarlar →
+  **Kayıt kartı** sekmesi `registration_card.mask_document_no` (varsayılan kapalı; açılırsa yalnız son 4 hane). Ekrandaki rezervasyon
+  kartında refakatçi numarası her zaman maskeli. Test: RegistrationCardTest, AccompanyingGuestTest. Belge: docs/26, docs/eksikler.
+- **HATA-132: refakatçi profili anonimleştirilmiyor (Geliştirici 1):** KVKK anonimleştirmesi yalnız `pms_reservations.profile_id`'ye
+  bakıyordu; konaklayan rezervasyonda refakatçi (`pms_reservation_guests`) olan profil anonimleştirilebiliyordu. Artık profil etkin
+  (confirmed / tentative / waitlist / inquiry / in_house — bekleyen geliş dahil) bir rezervasyonda ana misafir ya da refakatçiyse elle
+  anonimleştirme reddedilir, saklama süresi komutu (`pms:anonymize-profiles`) da atlar (`ProfileAnonymizer::onActiveReservation`).
+  Test: PrivacyTest. Belge: docs/07.
+- **Güvenlik: rota → izin matrisi (Geliştirici 1):** Yeni `php artisan pms:route-permissions` (`--markdown`) her rotanın yetki denetimini
+  listeler (permission ara katmanı, API anahtarı + kapsam ya da nedeni yazılı izin listesi); denetimsiz rota varsa hata verir.
+  `RoutePermissionMatrixTest`: denetimsiz rota yok, izin listesindeki rotalar var, giriş / dil / CSP bildirimi dışında her web rotasında
+  `auth` + `property`, veri değiştiren rotalardan yalnız ikisi (`availability.rebuild`, `reservations.preferences`) bilerek `*.view` ile.
+  docs/27: §27.2 tam tablo, §27.3–27.7 IDOR, girdiler, oturum, gizli bilgiler, başlıklar incelemesi; açık soru: anonimleştirmede kimlik
+  taraması ekleri silinmiyor (otel kararı bekleniyor).
+- **Güvenlik G-7 devamı: CSP önce yalnız rapor (Geliştirici 1):** Content-Security-Policy artık varsayılan olarak
+  `Content-Security-Policy-Report-Only` gönderilir — tarayıcı satır içi betik / düğme / yazdırma ekranlarında hiçbir şeyi engellemez,
+  ihlali `POST /csp-report`'a bildirir; uygulama bunu `laravel.log`'a `CSP ihlali` olarak yazar (sayfa, kural, engellenen adres, satır;
+  sorgu dizesi atılır). Rota oturumsuz ve CSRF'siz (tarayıcı kendisi gönderir), IP başına dakikada 30. Ekranlar CSP açıkken denendikten
+  sonra `config/security.php` `csp_enforce` (`.env` `CSP_ENFORCE=true`) ile uygulanır; varsayılan kapalı. HSTS yalnız HTTPS isteğinde
+  (yerel http sabitlenmez). Test: SecurityHardeningTest. Belge: docs/15 §15.3, docs/27.
+- **Güvenlik G-9 (Yüksek): kendisinden yetkili kullanıcı yönetilemez (Geliştirici 1):** kullanıcı yönetimi izni olan kişi, rolünde kendisinde
+  olmayan izin bulunan kullanıcıyı düzenleyemez, şifresini sıfırlayamaz, kilidini açamaz (admin / SUP hariç); önceden IT yetkilisi
+  yöneticinin şifresini sıfırlayıp onun adıyla girebiliyordu. Listede o kullanıcıda Düzenle / Şifre / Kilidi aç çalışmaz. docs/27, docs/15. (M.U)
+- **Güvenlik G-8: özel disk rotası kapalı (Geliştirici 1):** `storage/app/private` için Laravel'in imzalı `/storage/{path}` indirme / yükleme
+  rotası kullanılmıyordu, kapatıldı; ekler ve taramalar yalnız yetki denetleyen ekranlardan verilir. docs/27. (M.U)
+- **Güvenlik G-7: CSP, HSTS, Permissions-Policy (Geliştirici 1):** HTML sayfalarına Content-Security-Policy (kaynaklar yalnız bu sunucudan,
+  eklenti yok, form yalnız bu siteye, çerçeve yalnız aynı site; satır içi betik nedeniyle `'unsafe-inline'`), HTTPS isteğine
+  Strict-Transport-Security (1 yıl), her cevaba Permissions-Policy (kamera, mikrofon, konum kapalı). Vite geliştirme sunucusunda ve
+  PDF / dosya cevaplarında CSP yok. docs/15 §15.3 başlık tablosu ve nginx önerisi, docs/27. (M.U)
+- **Güvenlik G-6: güvenli oturum çerezi ve kısa "Beni hatırla" (Geliştirici 1):** `APP_URL` https ise oturum çerezi varsayılan olarak `Secure`
+  (`SESSION_SECURE_COOKIE` ile değiştirilebilir); "Beni hatırla" çerezi ~400 gün yerine 12 saat (`AUTH_REMEMBER_MINUTES`, bir vardiya).
+  docs/27, docs/15. (M.U)
+- **Güvenlik G-5: web API anahtarının süresi (Geliştirici 1):** `pms_api_clients.expires_at`; `pms:api-client` yeni anahtarı varsayılan 365 gün
+  geçerli açar (`--days=N`, `--days=0` süresiz), süresi dolan anahtar 401 alır, `--list` bitişi gösterir. Var olan anahtarlar süresiz kalır.
+  docs/27, docs/11. (M.U)
+- **Güvenlik G-4: belge numarası özeti anahtarlı (Geliştirici 1):** kimlik / pasaport numarası arama özeti düz SHA-256 yerine APP_KEY'e bağlı
+  HMAC-SHA-256; göç var olan özetleri şifreli numaradan yeniden hesaplar. APP_KEY değişirse `php artisan pms:rehash-documents`. docs/27,
+  docs/03. (M.U)
+- **Güvenlik G-3: tarama kutusunda MRZ şifreli (Geliştirici 1):** okunan MRZ (belge no, ad, doğum tarihi) `pms_scan_inbox.mrz`'de APP_KEY ile
+  şifreli tutulur; göç sütunu metne çevirip eski kayıtları şifreler. KVKK anonimleştirmesi profile bağlı taramaların MRZ, tanı metni ve
+  önerilerini de siler. docs/27, docs/23. (M.U)
+- **Güvenlik G-2: girişte cevap süresi hesabı açığa çıkarmaz (Geliştirici 1):** bilinmeyen, pasif ya da kilitli kullanıcıda da şifre bcrypt ile
+  denetlenir (bilinmeyen kullanıcıda sahte özet); yanlış şifreyle aynı sürede aynı mesaj. docs/27. (M.U)
+- **Güvenlik G-1: kuyruğa alma giriş izni ister (Geliştirici 1):** Queue Rooms'a alma / çıkarma `reservations.view` yerine
+  `reservations.checkin` ister; navigatördeki "Kuyruğa al" ve kuyruk ekranındaki "Çıkar" düğmeleri yetkisize görünmez. docs/27 (güvenlik
+  incelemesi) açıldı. (M.U)
+- **Testlerde APP_DEBUG=false (Geliştirici 1):** `phpunit.xml` (ve yerel MariaDB test ayarı) hata ayıklama kapalı çalışır; 500 hatasında Laravel
+  hata sayfası Blade kaynağını içerdiğinden `assertSee` yanlışlıkla geçebiliyordu. Kapalıyken SQLite ve MariaDB tam takımında hata ayıklamaya
+  bağlı kırmızı test çıkmadı; yanlış geçen testler (DepositTest, ProfileDuplicateTest) önceden `assertOk` ile düzeltildi (HATA-126). (M.U)
+- **Beraberindeki misafirler (Suite8 Accompanying Guests) (Geliştirici 1):** rezervasyon kartı → Profiller'de beraberindeki misafir listesi;
+  var olan kişi profili aranıp eklenir ya da ad, uyruk, doğum tarihi ve kimlikle (numara şifreli) yeni profil açılır; rol beraberinde / çocuk
+  ve yaş; çıkarma (emniyet bildirimi varsa engellenir), denetim kaydı. Kimlik ekranda maskeli. Sicil kartında kişinin kimliği, içerideki
+  misafirler raporunda ana misafirin yanında görünür; içerideki rezervasyona eklenen kişi girişli sayılır, giriş / çıkış ve geri alınmaları
+  kişilerin zamanlarını da günceller. (M.U)
+- **Fiyat Sorgulama (Suite8 Rate Query) (Geliştirici 1):** Rezervasyon → Fiyat Sorgulama: geliş, gece, yetişkin, çocuk ve fiyat kategorisi için
+  fiyat kodu × oda tipi ızgarası. Hücrede konaklama toplamı (ipucunda gece ortalaması ve kısıtlar), başlıkta tip başına konaklama boyunca en az
+  boş oda; kısıtlı hücre kırmızı, boş oda yok ya da kişi fazla ise soluk; fiyatı olmayan kod listelenmez. Hücreye tıklayınca kart tip, kod,
+  tarih ve kişilerle dolu açılır. docs/26: misafir mesajları otel kararıyla yapılmayacak, Simphony Akış 2 açılış kapsamı dışında. (M.U)
+- **docs/26 — Suite8 uyum kontrolü, ön büro / finans (Geliştirici 1):** rezervasyon, profil, fiyat / paket, kasa, cari ve arayüzlerin
+  Suite8 karşılaştırması: düzeltilenler, uyumlu bulunanlar, bilinçli farklar ve koordinatöre büyük işler (fiyat sorgusu, beraberindeki misafirler,
+  misafir mesajları, Simphony satış aktarımı, Logo gönderimi). (M.U)
+- **Suite8 uyum — rezervasyon kopyalama (Geliştirici 1):** kartta "Kopyala" aynı misafir, oda tipi, fiyat kodu, kişi sayısı, kodlar, firma /
+  acenta ve garantiyle yeni kart açar (`/reservations/new?copy={id}`); yeni kartta seçili misafir adıyla görünür (docs/07, docs/26). (M.U)
+- **Suite8 uyum — profil istatistiği (Geliştirici 1):** `pms_profile_stats` hiç doldurulmuyordu. Profil özetinde konaklama, gece, oda /
+  toplam gelir, iptal, no-show ve ilk / son konaklama rezervasyon ve folyo kayıtlarından anlık hesaplanır (`ProfileStatistics`) (docs/07, docs/26). İzleyen
+  commit yalnız içe aktarma sırasını düzeltir (pint). (M.U)
+- **Suite8 uyum — "Oda değiştirilmez" (Do Not Move) (Geliştirici 1):** `is_room_locked` alanı vardı ama kullanılmıyordu. Kartta
+  işaretlenir; işaretliyken oda Room Rack'ten, oda değişiminden ya da karttan değiştirilemez / kaldırılamaz (docs/07, docs/26). (M.U)
+- **Logo düşük (c) — aktarılmış partiyi yeniden üretme gerekçeli (Geliştirici 1):** Logo'ya aktarılmış parti için ekran "önce Logo'da
+  fişi ters kayıtla kapatın" uyarısı gösterir, gerekçe zorunlu; gerekçe denetim kaydına yazılır, gerekçesiz istek reddedilir (docs/05). (M.U)
+- **Logo düşük (b) — "son 90 gün" iş gününe göre (Geliştirici 1):** eşleme ekranı, eksik eşleme raporu ve
+  `block_audit_on_missing_mapping` "son 90 günde kullanılan" kalemleri sunucu saatine göre seçiyordu; artık otelin iş gününe göre (docs/05). (M.U)
+- **Logo düşük (a) — fiş açıklaması temiz (Geliştirici 1):** defter satırının açıklamasındaki iç mutabakat anahtarı ("[deposit] …")
+  Logo fişine gidiyordu. Anahtar artık satır tablosunda ayrı sütunda (`source_key`, göç `2026_12_24_120000`); mutabakat oradan okur,
+  eski partilerde açıklamadaki öneki (docs/05). (M.U)
+- **Room Rack dizini test uyumu (Geliştirici 1):** ReservationExtrasTest sırasız "ilk içerideki misafiri" alıyordu; yeni dizinle bugün
+  çıkan misafir geliyor ve kalem ücreti yazılmıyordu. Test bu gece kalan misafiri açık sırayla seçer; davranış değişmedi. (M.U)
+- **Performans — Room Rack (Geliştirici 1):** yük testinin en yavaş ekranı (p95 1,5 sn) işçileri tutup bütün sayfaların p95'ini
+  büyütüyordu. Etkin rezervasyon sorgusu için dizin (göç `2026_12_24_110000`, çevrimiçi, 1553 uyumlu geri alma) ve çubuk döngüsünde tarih
+  başına tek ayrıştırma: tek istek ~375 → ~100 ms. 10 kullanıcı / 60 sn p95: ana sayfa 384, kart 367, folyo 360, Room Rack 479 ms
+  (önce 1.117 / 850 / 884 / 1.519) (docs/15). (M.U)
+- **Performans — kart ve ana sayfa (Geliştirici 1):** kartın uygun oda listesi bütün gece tablosunu tarıyordu (oda tipinin odalarına
+  süzülür, yeni oda + gün dizini); ana sayfa doğum günleri profilleri DATE_FORMAT ile tarıyordu (sanal `birth_mmdd` sütunu + dizin).
+  Göç `2026_12_24_100000` (çevrimiçi, 1553 kuralına uygun geri alma). QA boyutunda tek istek: ana sayfa ~150 → 57 ms, kart ~115 → 52 ms;
+  10 kullanıcıda p95 ana sayfa 1.117 → 873, kart 850 → 759, folyo 884 → 778 ms (docs/15). (M.U)
+- **Düşük (e) — pansiyon değişikliği tarih iletisi çevrildi (Geliştirici 1):** `/reservations/{id}/board` ISO dışı ya da ters tarih
+  aralığında çerçevenin İngilizce "must match the format Y-m-d" iletisi yerine kullanıcı dilinde ileti verir (alan adı dahil) (docs/14). (M.U)
+- **Düşük (d) — SORU-26: aynı dövizle ödeme önce kendi talebine (Geliştirici 1):** TRY ve EUR talebi olan rezervasyonda (1764) EUR
+  ödeme son tarihi önce gelen TRY talebine çevrilip EUR talebi açık kalıyordu. Dağıtım iki geçişli: önce her talep kendi dövizindeki
+  ödemeyle, sonra eksik kalan artan başka döviz depozitosuyla (docs/22). (M.U)
+- **Düşük (c) — cari ekstre yaşlandırması kapanışla tutar (Geliştirici 1):** ekstredeki yaşlandırma özeti eşlenmemiş tahsilatı
+  göstermiyor ve iş gününe göre hesaplanıyordu. Artık dönem sonuna göre, eşlenmemiş tahsilat ayrı kova ve toplam satırıyla; toplam
+  kapanış bakiyesine eşit (basılan ve e-postayla giden ekstre) (docs/17). (M.U)
+- **Düşük (a) düzeltme (Geliştirici 1):** anonimleştirmenin oda listesi iptal edilmiş geceleri saymaz (HATA-102 gece sorgusu
+  denetimi). (M.U)
+- **Düşük (a) — anonimleştirmede Simphony "oda/SOYAD" (Geliştirici 1):** çek mesajlarındaki "1102/YILMAZ" biçimi tam ad aramasına
+  girmediği için kalıyordu. Soyad artık yalnız misafirin kendi rezervasyonlarının odası ve tarih aralığındaki Simphony mesajlarında
+  (tam sözcük, ASCII biçimi dahil) maskelenir; başka oda / dönemdeki aynı soyada dokunulmaz (docs/07). (M.U)
+- **HATA-129 — Simphony iptali önce misafir payını azaltır (Geliştirici 1):** iptal, hakkı misafirin ödediği kısımdan önce geri
+  veriyordu. Suite8 gibi çek bazında: iptal önce aynı çekte misafirin ödediği kısmı azaltır, kalanı hakka döner (400 çek = 300 hak +
+  100 misafir; 150 iptal → 100 misafirden, 50 hakka) (docs/03, docs/04). (M.U)
+- **HATA-127 — "credit" paket hakkı olan misafir çıkamıyordu (Geliştirici 1):** kullanılmayan hakkın alacağı çıkışın dış işleminde
+  yazıldığından bakiye iletisiyle birlikte geri alınıyor, iade edilecek tutar hiç görünmüyordu. Alacak artık (HATA-124 gibi) kasa ve
+  blok çıkışında çıkış işleminden önce ve ayrı yazılır; iletide iade tutarı görünür, yeniden deneme çift yazmaz (docs/03). (M.U)
 - **Canlıya hazırlık (ops):**
   - Tam yedek: `pms:backup --files`, `storage/app/private`'ı (ekler, kimlik taramaları) da `rs-pms_files_{zaman}.tar.gz` olarak alır.
     Gece 04:15 yedeği artık böyle alınır. Elle almak için `scripts/yedek.sh`.

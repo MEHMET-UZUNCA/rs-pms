@@ -19,6 +19,16 @@
         @if ($extras['relations']->isNotEmpty())<span class="text-muted">{{ __('pms.pext.tabs.relation') }}</span><span>{{ $extras['relations']->map(fn ($x) => __('pms.pext.'.($x->incoming ? 'relations_in' : 'relations').'.'.$x->relation).': '.$x->display_name)->implode(' · ') }}</span>@endif
     </div>
     <div>
+        @php $sm = fn ($v) => number_format((float) $v, 2, ',', '.'); $sd = fn ($d) => $d ? \Illuminate\Support\Carbon::parse($d)->format('d.m.Y') : '—'; @endphp
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-[12px] mb-2" data-profile-stats>
+            <span><span class="text-muted">{{ __('pms.prof.stats.stays') }}</span> <b>{{ $stats['stays'] }}</b></span>
+            <span><span class="text-muted">{{ __('pms.prof.stats.nights') }}</span> <b>{{ $stats['nights'] }}</b></span>
+            <span><span class="text-muted">{{ __('pms.prof.stats.room_revenue') }}</span> <b>{{ $sm($stats['room_revenue']) }}</b></span>
+            <span><span class="text-muted">{{ __('pms.prof.stats.total_revenue') }}</span> <b>{{ $sm($stats['total_revenue']) }}</b></span>
+            <span><span class="text-muted">{{ __('pms.prof.stats.cancellations') }}</span> <b>{{ $stats['cancellations'] }}</b></span>
+            <span><span class="text-muted">{{ __('pms.prof.stats.no_shows') }}</span> <b>{{ $stats['no_shows'] }}</b></span>
+            <span><span class="text-muted">{{ __('pms.prof.stats.first_last') }}</span> <b>{{ $sd($stats['first_stay']) }} – {{ $sd($stats['last_stay']) }}</b></span>
+        </div>
         <b>{{ __('pms.prof.history') }}</b> <span class="text-muted text-[12px]">{{ $history->count() }}</span>
         <table class="grid-table mt-1"><thead><tr><th>{{ __('pms.res.conf_no') }}</th>@if ($profile->type !== 'individual')<th>{{ __('pms.res.guest') }}</th>@endif<th>{{ __('pms.res.arrival') }}</th><th>{{ __('pms.res.departure') }}</th>
             <th class="text-right">{{ __('pms.res.nights') }}</th><th>{{ __('pms.res.room') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.history.revenue') }}</th><th>{{ __('pms.res.status') }}</th></tr></thead>

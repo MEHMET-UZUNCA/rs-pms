@@ -3,9 +3,11 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Migration\Center\MigrationCenter;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Feature\Domain\DomainTestCase;
 
 /** HATA-49 (izin kümesi istek başına bir kez), HATA-44 (API sayaçları), HATA-45 (rol yükseltme), güvenlik başlıkları, ortak önbellek ön koşulu. */
@@ -69,12 +71,56 @@ class SecurityHardeningTest extends DomainTestCase
         $admin = User::create(['username' => 'QSUP', 'name' => 'QA', 'email' => 'qsup2@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => $sup]);
         $this->actingAs($admin)->post('/settings/users', ['username' => 'QNEW2'] + $form($sup))->assertSessionHasNoErrors();
+
+        // Güvenlik G-9: kendisinden yetkili kullanıcının (SUP) şifresini sıfırlayamaz, düzenleyemez, kilidini açamaz; düğmeler görünmez
+        $hash = DB::table('pms_users')->where('id', $admin->id)->value('password');
+        $this->actingAs($actor)->post("/settings/users/{$admin->id}/password")->assertSessionHas('error');
+        $this->assertSame($hash, DB::table('pms_users')->where('id', $admin->id)->value('password'));
+        $this->assertNull(session('temp_password'));
+        $this->actingAs($actor)->get("/settings/users/{$admin->id}/edit")->assertForbidden();
+        $this->actingAs($actor)->put("/settings/users/{$admin->id}", ['username' => 'QSUP', 'name' => 'Ele geçirildi', 'locale' => 'en', 'role_id' => $sup, 'is_active' => 1])
+            ->assertSessionHasErrors('is_active');
+        $this->assertSame('QA', DB::table('pms_users')->where('id', $admin->id)->value('name'));
+        DB::table('pms_users')->where('id', $admin->id)->update(['locked_at' => now()]);
+        DB::table('pms_role_permissions')->insert(['role_id' => $mgr, 'permission_id' => $perm('setup.users.unlock')]);
+        $this->actingAs($actor)->post("/settings/users/{$admin->id}/unlock")->assertSessionHas('error');
+        $list = $this->actingAs($actor)->get('/settings/users')->assertOk()->getContent();
+        $this->assertStringNotContainsString(route('setup.users.password', $admin->id).'"', $list);
+        $qnew = DB::table('pms_users')->where('username', 'QNEW')->value('id');
+        $this->assertStringContainsString(route('setup.users.password', $qnew).'"', $list);   // kendi alt kümesindeki kullanıcı
+        $this->actingAs($actor)->post("/settings/users/{$qnew}/password")->assertSessionHas('temp_password');
+    }
+
+    public function test_csp_report_is_logged_without_session_or_query_string(): void
+    {
+        // Güvenlik G-7: tarayıcı ihlali oturumsuz ve CSRF belirteçsiz gönderir; sorgu dizesi (kişisel veri olabilir) loga yazılmaz
+        Log::spy();
+        $report = ['csp-report' => ['document-uri' => 'https://pms.test/reservations/5?guest=Ali', 'violated-directive' => 'script-src-elem',
+            'blocked-uri' => 'https://evil.test/x.js?token=abc', 'source-file' => 'https://pms.test/reservations/5', 'line-number' => 12]];
+        $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], json_encode($report))->assertNoContent();
+        Log::shouldHaveReceived('warning')->once()->withArgs(fn ($msg, $ctx) => $msg === 'CSP ihlali'
+            && $ctx['page'] === 'https://pms.test/reservations/5' && $ctx['blocked'] === 'https://evil.test/x.js'
+            && $ctx['directive'] === 'script-src-elem' && $ctx['line'] === 12);
+        // Bozuk gövde hata vermez
+        $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], 'not json')->assertNoContent();
     }
 
     public function test_security_headers_and_shared_cache_check(): void
     {
         $this->get('/login')->assertOk()->assertHeader('X-Frame-Options', 'SAMEORIGIN')
             ->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Referrer-Policy', 'same-origin');
+        // Güvenlik G-7: HTML sayfasında CSP (varsayılan Report-Only, ayarla uygulanır) ve tarayıcı izinleri; HSTS yalnız HTTPS isteğinde; JSON'da CSP yok
+        $this->get('/login')->assertHeader('Content-Security-Policy-Report-Only', SecurityHeaders::CSP.'; report-uri /csp-report')
+            ->assertHeaderMissing('Content-Security-Policy')->assertHeader('Permissions-Policy')->assertHeaderMissing('Strict-Transport-Security');
+        config(['security.csp_enforce' => true]);
+        $this->get('/login')->assertHeader('Content-Security-Policy', SecurityHeaders::CSP)->assertHeaderMissing('Content-Security-Policy-Report-Only');
+        config(['security.csp_enforce' => false]);
+        $this->get('https://localhost/login')->assertHeader('Strict-Transport-Security', SecurityHeaders::HSTS);
+        // Güvenlik G-8: özel disk /storage/{path} rotasıyla verilmez (imzalı olsa da); dosyalar yalnız yetki denetleyen ekranlardan
+        $this->assertFalse(app('router')->has('storage.local'));
+        $this->assertFalse(collect(app('router')->getRoutes()->getRoutes())->contains(fn ($r) => str_starts_with($r->uri(), 'storage/')));
+        $this->getJson('/api/v1/room-types')->assertStatus(401)->assertHeaderMissing('Content-Security-Policy')
+            ->assertHeaderMissing('Content-Security-Policy-Report-Only')->assertHeader('X-Content-Type-Options', 'nosniff');
 
         config(['cache.default' => 'array']);
         $check = collect(app(MigrationCenter::class)->prerequisites($this->property, false))->firstWhere('key', 'shared_cache');

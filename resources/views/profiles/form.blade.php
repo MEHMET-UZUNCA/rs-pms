@@ -192,7 +192,7 @@
                     {{-- Tarama kutusu (docs/23): eşleşmiş kimlik taraması; yoksa "Veri yok", ağ yolu sorunu varsa "Ağ yolu hatalı" --}}
                     @php
                         $scanState = \App\Domain\Core\Services\Scan\ScanInboxService::profileState((int) app(\App\Domain\Core\Models\Property::class)->id, (int) $profile->id);
-                        $scanMrz = $scanState['scan'] ? json_decode((string) $scanState['scan']->mrz, true) : null;
+                        $scanMrz = \App\Domain\Core\Services\Scan\ScanInboxService::mrzOf($scanState['scan']);
                         $canSensitive = \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.sensitive');
                     @endphp
                     <div class="mt-2 text-[12.5px] flex flex-wrap gap-x-2 items-baseline" data-scan-identity="{{ $scanState['state'] }}">

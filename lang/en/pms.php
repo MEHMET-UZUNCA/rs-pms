@@ -152,6 +152,7 @@ return [
         'err_waitlist_status' => 'Only a waitlisted reservation can be confirmed from the waitlist.',
         'err_waitlist_past' => 'A waitlisted reservation whose arrival date has passed cannot be confirmed; change the dates.',
         'err_waitlist_room' => 'A waitlisted reservation cannot have a room; confirm it first.',
+        'err_room_locked' => 'Room :room is marked "Do not move" on this reservation. Clear the mark on the card first.',
     ],
 
     // Housekeeping / room status — Suite8 terms
@@ -202,6 +203,10 @@ return [
         'waitlist' => 'Waitlist',
         'waitlist_hint' => 'Request taken while full: no inventory, no room; confirm it from the navigator when space opens up (Alt+W).',
         'cancellation_no_was' => 'cancellation no. :no',
+        'room_locked' => 'Do not move',
+        'room_locked_hint' => 'Suite8 Do Not Move: the assigned room cannot be changed or released (room rack, room move, card) until this is cleared',
+        'copy' => 'Copy',
+        'copy_hint' => 'New reservation with the same guest, room type, rate code, persons, codes, company / agent and guarantee (Suite8 Copy Reservation); room, notes and payments are not copied',
     ],
 
     'billing' => [
@@ -229,7 +234,8 @@ return [
         'err_target_not_found' => 'No in-house guest or open account found for :target.',
         'err_room_shared' => 'Room :room has more than one in-house reservation; choose by confirmation number.',
         'day_use_posted' => 'Day-use room charge :amount :currency posted; amount due :balance :currency. Settle it, then check out again.',
-        'allowance_credited' => 'Unused package allowance :amount :currency credited to the guest; balance :balance :currency. Refund or settle it, then check out again.',
+        'allowance_credited' => 'Unused package allowance :amount :currency credited to the folio; amount due :balance :currency.',
+        'allowance_credited_refund' => 'Unused package allowance :amount :currency credited to the folio; refund due to the guest :balance :currency. Refund it, then check out again.',
     ],
 
     'rack' => [
@@ -320,6 +326,7 @@ return [
         'new_hint' => 'A temporary password is created and shown once after saving. The user must change it at first login.',
         'err_username' => 'Login may contain letters, digits, dot, dash and underscore only.',
         'err_self_inactive' => 'You cannot set your own account inactive.', 'err_self_role' => 'You cannot give yourself a role without the Users and Roles permission.',
+        'err_target_exceeds' => 'This user\'s role has permissions you do not hold (:codes); you cannot edit them, reset their password or unlock them.',
     ],
 
     'roles' => [
@@ -500,6 +507,10 @@ return [
         'adjust_rate' => 'Adjust rate by board difference', 'rate_adjusted' => 'Rate difference: :amount :currency.', 'price_hint' => 'The board of the selected nights changes (meal counts follow). With “Adjust rate” the difference between the old and new board value (package elements × persons) is added to each night not yet posted; the night becomes a manual rate.',
         'rule_hint' => 'Arrival day, departure day and day use meals follow Setup → Reservation Options (Meal Plan defaults).',
         'err_status' => 'The board of a cancelled, no-show or checked-out reservation cannot be changed.', 'err_board' => 'Unknown board type.',
+        'from_date' => 'From date',
+        'to_date' => 'To date',
+        'err_date' => ':attribute must be a date in YYYY-MM-DD form (e.g. 2026-12-10).',
+        'err_range' => 'The to date cannot be before the from date.',
     ],
 
     'prof' => [
@@ -523,6 +534,7 @@ return [
         'dup_title' => 'Similar profiles found. Use an existing profile or save as a new profile anyway.',
         'dup_use' => 'Use existing',
         'dup_save_anyway' => 'Save anyway',
+        'stats' => ['stays' => 'Stays', 'nights' => 'Nights', 'room_revenue' => 'Room revenue', 'total_revenue' => 'Total revenue', 'cancellations' => 'Cancellations', 'no_shows' => 'No-shows', 'first_last' => 'First / last stay'],
     ],
     'fixed' => [
         'code' => 'Transaction code', 'description' => 'Description', 'quantity' => 'Qty', 'amount' => 'Amount', 'total' => 'Total', 'frequency' => 'Frequency',
@@ -756,7 +768,7 @@ Müller, Anna
         'button' => 'Anonymise (KVKK)', 'button_hint' => 'Delete the personal data of this guest on request; stays and invoices are kept.',
         'confirm' => 'Delete the personal data of :name permanently? Name, contact, address, documents and card are removed; this cannot be undone.',
         'done' => 'The personal data was deleted; the profile remains as "Anonymous".', 'only_individual' => 'Only guest (individual) profiles can be anonymised.',
-        'has_active' => 'The guest has a current or future reservation; anonymise after check-out.',
+        'has_active' => 'The guest has a current or future reservation (as main guest or accompanying guest); anonymise after check-out.',
     ],
 
     'reports' => [
@@ -962,13 +974,14 @@ Müller, Anna
 
     'global' => ['title' => 'Global Settings', 'saved' => 'Settings saved.',
         'tabs' => ['generic' => 'Hotel', 'billing' => 'Billing', 'ar' => 'Accounts Receivable', 'night_audit' => 'Night Audit', 'housekeeping' => 'Housekeeping', 'profile' => 'Profile',
-            'logo' => 'Logo',
+            'logo' => 'Logo', 'registration_card' => 'Registration card',
         ],
         'hints' => ['generic' => 'Hotel details used on invoices, folios, confirmation letters and reports.', 'billing' => 'Fidelio Global Settings → Billing 1–4. The posting limit asks for confirmation before a larger posting; the FA defaults fill new financial accounts.',
             'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Country code mandatory" stops the night audit while an in-house guest has no nationality. Interfaces get FIAS NS / NE at night audit start and end; by default (Suite8) only those that requested the records at link start (LR).',
             'housekeeping' => 'Suite8 housekeeping parameters. By default (Suite8) the night audit keeps the MUR / DND flags; they end at check-out, room move or when the room is cleaned. Turndown is off by default (the hotel enables it): the guest profile and the reservation get a "wants turndown" flag and housekeeping marks the evening list done / refused.',
             'profile' => 'Fidelio Global Settings → Profile. The default language and country fill new profiles.',
             'logo' => 'Logo Tiger 3 export (docs/05). Defaults until the hotel provides its Logo details: batches are generated after the night audit, missing mappings do not stop the night audit, export as XML file. Firm, period, slip type, division and department are to be verified in Logo. No Logo user or password is stored here.',
+            'registration_card' => 'Printed registration card / police form. Suite8 default: the full ID / passport number of the main guest and accompanying guests is printed. The reservation card on screen always shows only the last 4 digits.',
         ],
         'o' => ['first_day_of_week' => ['1' => 'Monday', '7' => 'Sunday'], 'interface_signal' => ['declared' => 'Only to interfaces that requested NS / NE (Suite8 default)', 'always' => 'To every active interface', 'off' => 'Off'], 'folio_style' => ['detailed' => 'Detailed', 'summary' => 'Summary'],
             'transport' => ['xml' => 'XML file (manual import in Logo)', 'rest' => 'Logo REST service (not configured yet)', 'lobjects' => 'LObjects bridge (not configured yet)'],
@@ -998,6 +1011,7 @@ Müller, Anna
             'department' => 'Logo department',
             'duplicate_search_name_only' => 'New guest on a reservation: show profiles with the same last and first name (ignores case and accents)',
             'phone_country_code' => 'Country code added to local phone numbers when matching (e.g. 0555… → +90555…)',
+            'mask_document_no' => 'Print only the last 4 digits of the document number on the registration card',
         ],
     ],
 
@@ -1175,6 +1189,13 @@ Müller, Anna
     'quickres' => ['available' => 'Free', 'average' => 'Avg. / night', 'total' => 'Stay total', 'book' => 'Reservation', 'too_many' => 'too many persons',
         'hint' => 'Free = the lowest number of free rooms over the stay. Prices come from the rate code (persons and children included). Reservation opens the card filled in; enter the guest and save.'],
 
+    'ratequery' => ['category' => 'Rate category', 'all_categories' => 'All categories', 'none' => 'No rate code has a price for this stay.', 'hint' => 'Cell: stay total (nightly average and restrictions in the tooltip). Red: rate restriction; dimmed: no free room or too many persons. Click a cell to open a prefilled card.'],
+    'companion' => ['title' => 'Accompanying guests', 'name' => 'Name', 'document' => 'ID', 'role' => 'Type', 'stay' => 'Stay', 'none' => 'No accompanying guests.',
+        'existing' => 'Existing profile', 'or_new' => 'or new:', 'age' => 'Age', 'add' => 'Add', 'roles' => ['accompanying' => 'Accompanying', 'child' => 'Child'],
+        'in' => 'in house', 'out' => 'checked out', 'remove_confirm' => 'Remove this person from the reservation?', 'added' => 'Accompanying guest added.', 'removed' => 'Accompanying guest removed.',
+        'hint' => 'Search and pick an existing profile, or create a new one by last name. They appear on the registration card, the in-house report and the Simphony name lookup; the ID number is stored encrypted on the profile.',
+        'err_closed' => 'Guests cannot be added to a cancelled, no-show or checked-out reservation.', 'err_profile' => 'Profile not found (person profiles only).',
+        'err_primary' => 'This person is the main guest of the reservation.', 'err_duplicate' => ':name is already on this reservation.', 'err_registered' => 'This person has a police registration; they cannot be removed.'],
     'share' => ['title' => 'Share', 'partner' => 'Share with reservation', 'add' => 'Share', 'remove' => 'Leave share', 'remove_confirm' => 'Remove this reservation from the shared room?',
         'done' => 'The room is shared with reservation :no.', 'removed' => 'The reservation left the shared room.', 'not_found' => 'Reservation :no not found.',
         'err_status' => 'Reservation :no is closed and cannot share a room.', 'err_self' => 'Choose another reservation.', 'err_dates' => 'The stays do not overlap.',
@@ -1658,5 +1679,8 @@ Müller, Anna
         'err_regenerate' => 'Regenerating needs the "Regenerate a Logo batch" permission.',
         'err_audit_missing' => 'Logo account mapping is missing (:count item(s)); complete it under Setup → Logo Account Mapping or turn the check off in Global Settings → Logo.',
         'err_open_day' => 'Batches are generated for closed business days only (after the night audit).',
+        'regenerate_exported_notice' => 'This batch is already in Logo. Reverse the voucher in Logo first; the regenerated batch replaces it here. A reason is required.',
+        'regenerate_reason' => 'Reason (required)',
+        'err_regenerate_reason' => 'This batch is already in Logo: reverse the voucher there first and enter a reason to regenerate it.',
     ],
 ];

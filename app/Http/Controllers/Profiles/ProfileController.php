@@ -10,6 +10,7 @@ use App\Domain\Profiles\Services\ProfileDuplicateService;
 use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileMergeService;
 use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Profiles\Services\ProfileStatistics;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
@@ -88,6 +89,7 @@ class ProfileController extends Controller
                 ->orderByDesc('r.arrival_date')->limit(30)
                 ->get(['r.id', 'r.confirmation_number', 'r.arrival_date', 'r.departure_date', 'r.nights', 'r.status', 'r.total_room_amount', 'g.display_name', 'rm.number as room', 'rc.code as rate_code']),
             'extras' => app(ProfileExtrasService::class)->data($profile),
+            'stats' => ProfileStatistics::for($profile->id, $column),   // Suite8 profil istatistiği
             'country' => fn (?string $code) => $code ? DB::table('pms_countries')->where('code', $code)->value(app()->getLocale() === 'tr' ? 'name_tr' : 'name_en') : null,
         ]);
     }

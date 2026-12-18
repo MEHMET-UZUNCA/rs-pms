@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use App\Support\GlobalSettings;
 use Database\Seeders\DemoDataSeeder;
 use Database\Seeders\ModuleDefaultsSeeder;
 use Illuminate\Support\Carbon;
@@ -28,11 +30,11 @@ class RegistrationCardTest extends DomainTestCase
         $this->res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();
     }
 
-    public function test_single_card_uses_template_with_fields_and_masks_document(): void
+    public function test_single_card_uses_template_with_fields_and_document_number_setting(): void
     {
         DB::table('pms_profiles')->where('id', $this->res->profile_id)->update(['language_code' => 'tr']);
         DB::table('pms_profile_identities')->insert(['profile_id' => $this->res->profile_id, 'document_type' => 'passport', 'document_number' => Crypt::encryptString('U12345678'),
-            'document_number_hash' => hash('sha256', 'U12345678'), 'created_at' => now(), 'updated_at' => now()]);
+            'document_number_hash' => ProfileService::documentHash('U12345678'), 'created_at' => now(), 'updated_at' => now()]);
         // varsayılan şablon kaydı: HTML işlenmez, yer tutucu dolar
         $this->actingAs($this->admin)->post('/settings/document-templates', ['type' => 'registration_card', 'language_code' => 'tr', 'name' => 'Standart',
             'is_default' => '1', 'body' => "Sayın {guest_name}, oda {room} <script>x</script>\nİkinci satır"])->assertSessionHasNoErrors();
@@ -43,9 +45,13 @@ class RegistrationCardTest extends DomainTestCase
         $this->assertStringContainsString('Sayın '.e($this->res->profile->display_name), $html);
         $this->assertStringContainsString('&lt;script&gt;x&lt;/script&gt;<br>', $html);
         $this->assertStringNotContainsString('<script>x</script>', $html);
-        $this->assertStringContainsString('•••••5678', $html);
-        $this->assertStringNotContainsString('U12345678', $html);
+        // SORU-30, Varsayılan (Suite8): basılı kartta belge numarası tam; ayarla yalnız son 4 hane
+        $this->assertStringContainsString('U12345678', $html);
         $this->assertSame(1, DB::table('pms_documents')->where('documentable_id', $this->res->id)->where('type', 'registration_card')->count());
+        GlobalSettings::save($this->property, 'registration_card', ['mask_document_no' => true], null);
+        $masked = $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card")->assertOk()->getContent();
+        $this->assertStringContainsString('•••••5678', $masked);
+        $this->assertStringNotContainsString('U12345678', $masked);
 
         // istenen dilde şablon yoksa Türkçe şablon, o da yoksa yerleşik metin
         DB::table('pms_document_templates')->where('language_code', 'en')->delete();   // ModuleDefaultsSeeder'in standart EN şablonu

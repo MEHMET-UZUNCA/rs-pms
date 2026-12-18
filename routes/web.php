@@ -34,6 +34,7 @@ use App\Http\Controllers\Reservations\MealPlanController;
 use App\Http\Controllers\Reservations\NavigatorController;
 use App\Http\Controllers\Reservations\OverbookingController;
 use App\Http\Controllers\Reservations\QuickReservationController;
+use App\Http\Controllers\Reservations\RateQueryController;
 use App\Http\Controllers\Reservations\ReservationCardController;
 use App\Http\Controllers\Reservations\ReservationItemController;
 use App\Http\Controllers\Reservations\TurnawayController;
@@ -77,6 +78,10 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:20,1');
 });
 
+// Güvenlik G-7: tarayıcının CSP ihlal bildirimi (Report-Only) — oturumsuz, CSRF'siz, IP başına sınırlı; yalnız loga yazar.
+Route::post('/csp-report', \App\Http\Controllers\CspReportController::class)->name('csp-report')
+    ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)->middleware('throttle:30,1');
+
 Route::middleware(['auth', 'property'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
     Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
@@ -112,6 +117,7 @@ Route::middleware(['auth', 'property'])->group(function () {
     });
 
     Route::get('/quick-reservation', [QuickReservationController::class, 'index'])->middleware('permission:reservations.view')->name('reservations.quick');
+    Route::get('/rate-query', [RateQueryController::class, 'index'])->middleware('permission:reservations.view')->name('reservations.rate-query');
     // Ön Büro → Oda Planı (Room Rack)
     Route::get('/room-rack', [RoomRackController::class, 'index'])->middleware('permission:reservations.view')->name('front-office.room-rack');
     // Front Desk → Guest Requests (istek / şikâyet)
@@ -254,6 +260,8 @@ Route::middleware(['auth', 'property'])->group(function () {
         ->whereIn('kind', ['alert', 'note', 'special', 'amenity', 'transport', 'authorization', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.options.update');
     Route::post('/reservations/{reservation}/deposits', [DepositController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.deposits.store');
     Route::post('/reservations/{reservation}/deposits/{deposit}', [DepositController::class, 'status'])->whereNumber(['reservation', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.deposits.status');
+    Route::post('/reservations/{reservation}/guests', [\App\Http\Controllers\Reservations\ReservationGuestController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.guests.store');
+    Route::delete('/reservations/{reservation}/guests/{guest}', [\App\Http\Controllers\Reservations\ReservationGuestController::class, 'destroy'])->whereNumber(['reservation', 'guest'])->middleware('permission:reservations.edit')->name('reservations.guests.destroy');
     Route::post('/reservations/{reservation}/items', [ReservationItemController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.items.store');
     Route::delete('/reservations/{reservation}/items/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide
@@ -383,8 +391,9 @@ Route::middleware(['auth', 'property'])->group(function () {
     // Front Desk → Queue Rooms
     Route::middleware('permission:reservations.view')->group(function () {
         Route::get('/queue-rooms', [QueueController::class, 'index'])->name('queue.index');
-        Route::post('/reservations/{reservation}/queue', [QueueController::class, 'add'])->whereNumber('reservation')->name('queue.add');
-        Route::delete('/reservations/{reservation}/queue', [QueueController::class, 'remove'])->whereNumber('reservation')->name('queue.remove');
+        // Güvenlik: kuyruğa alma / çıkarma rezervasyonu değiştirir (girişe hazırlık) — görüntüleme izni yetmez
+        Route::post('/reservations/{reservation}/queue', [QueueController::class, 'add'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('queue.add');
+        Route::delete('/reservations/{reservation}/queue', [QueueController::class, 'remove'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('queue.remove');
     });
 
     // Front Desk → Lost & Found

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
 /**
- * E2E-1: kullanılmayan paket harcama hakkı "credit" ise çıkışta misafire alacak yazılır. Alacak çıkış işleminin içinde yazılınca bakiye
+ * HATA-127 (tarayıcı duman testi de buldu): kullanılmayan paket harcama hakkı "credit" ise çıkışta misafire alacak yazılır. Alacak çıkış işleminin içinde yazılınca bakiye
  * iletisiyle birlikte geri alınıyordu (alacak görünmüyor, bakiye sıfırken bile "açık bakiye"). Artık çıkıştan önce ve ayrı yazılır.
  */
 class AllowanceCheckoutTest extends DomainTestCase

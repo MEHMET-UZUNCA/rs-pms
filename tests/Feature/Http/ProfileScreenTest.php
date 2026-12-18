@@ -2,11 +2,16 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Cashiering\Services\FolioService;
+use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Profiles\Services\ProfileStatistics;
+use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -44,6 +49,30 @@ class ProfileScreenTest extends DomainTestCase
         $this->actingAs($this->user)->get("/profiles/{$yilmaz->id}/summary")->assertOk()->assertSee('Stay history')->assertSee('In House');
         $company = Profile::where('display_name', 'Örnek Holding A.Ş.')->firstOrFail();
         $this->actingAs($this->user)->get("/profiles/{$company->id}/summary")->assertOk()->assertSee('Stay history');
+    }
+
+    /** Suite8 profil istatistiği: konaklama, gece, oda / toplam gelir, iptal ve no-show; firma kendi rezervasyonlarıyla. */
+    public function test_profile_statistics_on_summary(): void
+    {
+        $yilmaz = Profile::where('last_name', 'Yılmaz')->firstOrFail();
+        $r = Reservation::where('profile_id', $yilmaz->id)->where('status', 'in_house')->firstOrFail();
+        $before = ProfileStatistics::for($yilmaz->id);
+        $this->assertSame([1, (int) $r->nights], [$before['stays'], $before['nights']]);
+
+        $folio = app(FolioService::class)->window($r, 1);
+        $code = fn (string $c) => TransactionCode::where('property_id', $this->property)->where('code', $c)->firstOrFail();
+        app(PostingService::class)->charge($folio, $code('100'), 1000, 1, 'Room');
+        $other = TransactionCode::where('property_id', $this->property)->where('type', 'revenue')->where(fn ($q) => $q->whereNull('revenue_bucket')->orWhere('revenue_bucket', '<>', 'room'))->firstOrFail();
+        app(PostingService::class)->charge($folio, $other, 50, 1, 'Other');
+        $cancelled = Reservation::where('status', 'confirmed')->where('profile_id', '<>', $yilmaz->id)->firstOrFail();
+        $cancelled->update(['profile_id' => $yilmaz->id, 'status' => 'cancelled']);
+
+        $after = ProfileStatistics::for($yilmaz->id);
+        $this->assertSame([round($before['room_revenue'] + 1000, 2), round($before['total_revenue'] + 1050, 2), $before['cancellations'] + 1, 1],
+            [$after['room_revenue'], $after['total_revenue'], $after['cancellations'], $after['stays']]);
+        $this->assertSame($r->arrival_date->toDateString(), $after['first_stay']);
+        $this->actingAs($this->user)->get("/profiles/{$yilmaz->id}/summary")->assertOk()->assertSee('data-profile-stats', false)
+            ->assertSee(number_format($after['total_revenue'], 2, ',', '.'))->assertSee('Cancellations');
     }
 
     /** EKSIK-51: TC kimlik / pasaport no ile tam eşleşme (özet üzerinden); kısmi numara bulmaz. */
@@ -102,6 +131,7 @@ class ProfileScreenTest extends DomainTestCase
         $this->assertSame('passport', $doc->document_type);
         $this->assertStringNotContainsString('1234567', $doc->document_number);   // şifreli
         $this->assertSame(ProfileService::documentHash('u1234567'), $doc->document_number_hash);
+        $this->assertNotSame(hash('sha256', 'U1234567'), $doc->document_number_hash);   // Güvenlik G-4: anahtarlı özet (HMAC)
         $this->actingAs($this->user)->get("/profiles/{$p->id}/edit")->assertOk()->assertSee('U 1234567')->assertSee('Lefkoşa');
 
         // Düzenle: pasif, belge numarası değişir, e-posta ve adres silinir; belge tipi zorunlu
@@ -186,5 +216,16 @@ class ProfileScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post("/profiles/{$yilmaz->id}/merge", ['other_id' => $dup->id, 'keep' => 'this'])->assertSessionHas('error');
         $company = Profile::where('type', 'company')->firstOrFail();
         $this->actingAs($this->user)->post("/profiles/{$yilmaz->id}/merge", ['other_id' => $company->id, 'keep' => 'this'])->assertSessionHas('error');
+    }
+
+    /** Güvenlik G-4: APP_KEY değişince pms:rehash-documents özetleri yeniden hesaplar; belge numarasıyla arama yine bulur. */
+    public function test_rehash_documents_after_key_change(): void
+    {
+        $p = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Anahtar', 'display_name' => 'Anahtar', 'status' => 'active']);
+        DB::table('pms_profile_identities')->insert(['profile_id' => $p->id, 'document_type' => 'passport', 'document_number' => Crypt::encryptString('K7654321'),
+            'document_number_hash' => hash('sha256', 'K7654321'), 'created_at' => now(), 'updated_at' => now()]);   // göç öncesi düz özet
+        $this->artisan('pms:rehash-documents')->assertSuccessful();
+        $this->assertSame(ProfileService::documentHash('K7654321'), DB::table('pms_profile_identities')->where('profile_id', $p->id)->value('document_number_hash'));
+        $this->actingAs($this->user)->getJson('/reservations/profiles?q=K7654321')->assertOk()->assertJsonFragment(['id' => $p->id]);
     }
 }
