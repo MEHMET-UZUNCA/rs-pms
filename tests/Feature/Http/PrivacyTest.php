@@ -45,6 +45,44 @@ class PrivacyTest extends DomainTestCase
         $this->assertSame(0, DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $past->id)->where('new_values', 'like', '%Eski%')->count());
     }
 
+    /** SORU-27: anonimleştirme ayrı yetki (SUP / IT1); santral, Simphony ve giden olay kayıtlarındaki ad da silinir. */
+    public function test_anonymize_needs_permission_and_cleans_interface_logs(): void
+    {
+        $past = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Öztürk', 'first_name' => 'Gülşen',
+            'display_name' => 'Öztürk, Gülşen', 'status' => 'active']);
+        $other = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Öztürk', 'first_name' => 'Ali',
+            'display_name' => 'Öztürk, Ali', 'status' => 'active']);
+        $resId = DB::table('pms_reservations')->where('status', 'checked_out')->value('id');
+        DB::table('pms_reservations')->where('id', $resId)->update(['profile_id' => $past->id]);
+        $pbx = DB::table('pms_pbx_interfaces')->insertGetId(['property_id' => $this->property, 'name' => 'PBX', 'created_at' => now(), 'updated_at' => now()]);
+        $msg = fn (string $payload, ?int $res) => DB::table('pms_pbx_messages')->insertGetId(['pbx_interface_id' => $pbx, 'record_type' => 'GI',
+            'payload' => $payload, 'room_number' => '101', 'reservation_id' => $res, 'status' => 'sent', 'created_at' => now(), 'updated_at' => now()]);
+        $mine = $msg('GI|RN101|G#7|GNOZTURK...GULSEN|GLEA|', $resId);
+        $theirs = $msg('GI|RN102|G#8|GNOZTURK...ALI|GLEA|', null);
+        $pos = DB::table('pms_pos_interfaces')->insertGetId(['property_id' => $this->property, 'name' => 'SIM', 'listen_port' => 5011, 'created_at' => now(), 'updated_at' => now()]);
+        $posMsg = DB::table('pms_pos_messages')->insertGetId(['property_id' => $this->property, 'interface_id' => $pos, 'direction' => 'out', 'message_type' => 'answer',
+            'raw' => 'ROOM 101 Öztürk, Gülşen / ROOM 102 Öztürk, Ali', 'parsed' => json_encode(['guest' => 'Öztürk, Gülşen'])]);
+        $outbox = DB::table('pms_outbox')->insertGetId(['event' => 'reservation.checked_in', 'payload' => json_encode(['name' => 'Gülşen Öztürk']), 'created_at' => now(), 'updated_at' => now()]);
+
+        $fom = User::create(['username' => 'FOM1', 'name' => 'Fom', 'email' => 'f@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $fom->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOM')->value('id')]);
+        $this->actingAs($fom)->get("/profiles/{$past->id}/edit")->assertOk()->assertDontSee('anonymize-form" class', false)->assertDontSee('Anonymise (KVKK)');
+        $this->actingAs($fom)->post("/profiles/{$past->id}/anonymize")->assertForbidden();
+        $this->assertSame('Öztürk', $past->fresh()->last_name);
+        $this->assertSame(['SUP', 'IT1'], array_values(array_intersect(['SUP', 'IT1', 'FOM', 'FOS'], DB::table('pms_role_permissions as rp')
+            ->join('pms_permissions as p', 'p.id', '=', 'rp.permission_id')->join('pms_roles as r', 'r.id', '=', 'rp.role_id')
+            ->where('p.code', 'profiles.anonymize')->pluck('r.code')->all())));
+
+        $this->actingAs($this->user)->post("/profiles/{$past->id}/anonymize")->assertSessionHas('status');
+        $this->assertSame('GI|RN101|G#7|GN|GLEA|', DB::table('pms_pbx_messages')->where('id', $mine)->value('payload'));
+        $this->assertSame('GI|RN102|G#8|GNOZTURK...ALI|GLEA|', DB::table('pms_pbx_messages')->where('id', $theirs)->value('payload'));   // başka misafir
+        $row = DB::table('pms_pos_messages')->where('id', $posMsg)->first();
+        $this->assertSame('ROOM 101 Anonim / ROOM 102 Öztürk, Ali', $row->raw);
+        $this->assertStringNotContainsString('G\u00fcl', (string) $row->parsed);
+        $this->assertStringNotContainsString('lşen', (string) json_decode((string) DB::table('pms_outbox')->where('id', $outbox)->value('payload'), true)['name']);
+        $this->assertSame('Öztürk', $other->fresh()->last_name);
+    }
+
     public function test_retention_command(): void
     {
         $old = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Çokeski', 'display_name' => 'Çokeski', 'status' => 'active']);

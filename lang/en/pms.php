@@ -340,6 +340,7 @@ return [
             'reservations_dirty_check_in' => 'Approve check-in to a dirty room',
             'cashiering_adjust' => 'Partial adjustments (with reason code)',
             'cashiering_ar_write_off' => 'A/R write-off',
+            'profiles_anonymize' => 'Anonymise guest profile (KVKK)',
         ],
     ],
 

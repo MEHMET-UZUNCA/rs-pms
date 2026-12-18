@@ -340,6 +340,7 @@ return [
             'reservations_dirty_check_in' => 'Kirli odaya girişi onaylama',
             'cashiering_adjust' => 'Kısmi düzeltme (Adjust, neden kodlu)',
             'cashiering_ar_write_off' => 'Cari hesapta silme (write-off)',
+            'profiles_anonymize' => 'Misafir profilini anonimleştirme (KVKK)',
         ],
     ],
 

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **SORU-27 — KVKK anonimleştirme yetkisi ve arayüz kayıtları (Geliştirici 1):** yeni yetki `profiles.anonymize` (SUP, IT1); düğme ve
+  istek yalnız bu yetkiyle. Anonimleştirme santral mesajlarındaki (FIAS GN), Simphony mesajlarındaki, giden olay / webhook ve aktarım
+  hatası kayıtlarındaki misafir adını da siler. Etkisiz "Store private data" işareti formdan kaldırıldı (otel kararı: otomatik silme yok;
+  saklama süresi varsayılan kapalı) (docs/07). (M.U)
 - **SORU-26 — dövizle alınan depozito isteğe sayılır (Geliştirici 1):** TL depozito isteği EUR ödemeyle (ödeme kuruyla), EUR isteği TL
   ödemeyle (günün folyo kuruyla) karşılanabilir; önce aynı dövizdeki ödeme kullanılır. Genel ayarlar → Billing
   `deposit_request_same_currency_only` (Varsayılan (Suite8) kapalı) açılırsa yalnız aynı döviz (docs/22). (M.U)
