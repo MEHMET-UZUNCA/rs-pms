@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Kat Hizmetleri MUR / DND düğmeleri (QA low):** yan paneldeki MUR, DND ve kaldır düğmelerinde uzun metin (ör. "Rahatsız etmeyin (DND)")
+  kesilmiyor; satır kaydırır, kısayol (Alt+M / D / K) görünür kalır, üzerine gelince tam ad. (M.U)
 - **L2 — günlük istatistik sütunları:** gece kapanışı `walk_ins`, `cancellations`, `rooms_day_use`, `rooms_sold_tentative`,
   `blocks_definite` / `blocks_tentative`, `room_revenue_gross` / `total_revenue_gross`, telefon ve all-inclusive gelirlerini de doldurur
   (önceden hep 0). docs/03. (M.U)
