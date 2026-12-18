@@ -75,6 +75,7 @@ class DimensionStatistics
         ];
 
         $written = [];
+        $rows = [];   // performans: günün bütün boyut satırları toplu eklenir
         foreach (self::DIMENSIONS as $dimension) {
             $key = fn ($row) => (string) ($row->{$dimension} ?? '');
             $byNight = $nights->groupBy($key);
@@ -87,7 +88,7 @@ class DimensionStatistics
                 $sum = fn (array $buckets, string $col = 'net_amount') => round((float) $x->whereIn('revenue_bucket', $buckets)->sum($col), 2);
                 $sold = $n->count();
                 $room = $sum(['room']);
-                DB::table('pms_daily_statistics')->insert([
+                $rows[] = [
                     'property_id' => $propertyId, 'business_date' => $bd, 'dimension' => $dimension, 'dimension_key' => mb_substr((string) $k, 0, 50),
                     'rooms_sold' => $sold, 'rooms_comp' => $n->where('is_complimentary', true)->count(), 'rooms_house_use' => $n->where('is_house_use', true)->count(),
                     'adults' => (int) $n->sum('adults'), 'children' => (int) $n->sum('children'),
@@ -97,9 +98,12 @@ class DimensionStatistics
                     'occupancy_pct' => $available > 0 ? round($sold / $available * 100, 2) : 0,
                     'created_at' => now(), 'updated_at' => now(),
                 ] + array_map(fn ($buckets) => $sum($buckets), self::BUCKETS)
-                  + array_map(fn ($groups) => $groups->get($k, collect())->count(), $byMovement));
+                  + array_map(fn ($groups) => $groups->get($k, collect())->count(), $byMovement);
             }
             $written[$dimension] = $keys->count();
+        }
+        foreach (array_chunk($rows, 200) as $chunk) {
+            DB::table('pms_daily_statistics')->insert($chunk);
         }
 
         return $written;

@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Gece kapanışı otel ölçeğinde (performans):** yeni geliştirme aracı `php artisan pms:seed-volume`: 300 oda, 250 konaklayan misafir
+  ve bir yıllık geçmiş yazar (folyo kayıtları, istatistik, A/R); canlıda (`APP_ENV=production`) çalışmaz. Ölçüm (MariaDB, 219 bin folyo
+  kaydı): gece kapanışı 11,5 → 6,9 sn (sorgu 12.435 → 6.856), rapor paketi 3,5 → 1,4 sn, Kredi limiti raporu 0,90 → 0,06 sn,
+  `pms:statistics-backfill` (365 gün) 30,7 → 17,7 sn. Düzeltmeler: kapanış boyunca ayarlar bir kez okunur, kredi limiti tek sorguda,
+  Manager gelir sorgusu sadeleşti, boyut istatistiği paketle yazılır, iki yeni çevrimiçi dizin (`pms_postings` defter, durum geçmişi
+  gün). Folyo kilidi yalnız checks → advance_date arasında (~3 sn). docs/15 §15.10. (M.U)
 - **HATA-128 — iş günü ilerledikten sonra kesilen gece kapanışı:** "İş gününü ilerlet" tek işlem (kat durumu, kapanan / açılan gün, otelin
   tarihi); sonraki işler (biten OOO / OOS, hizmet durumu, MUR / DND, müsaitlik, blok bırakma) yeni, tekrar çalıştırılabilir `new_day` adımı.
   Kesilirse ekran kesilen günü gösterir (takılıysa devralma formu da), çalıştırma / devralma o günün kalan adımlarını sürdürür, yeni günü

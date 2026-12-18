@@ -4,9 +4,12 @@ namespace App\Domain\Reports;
 
 use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Core\Models\Property;
+use App\Domain\Housekeeping\Services\RoomDiscrepancyService;
 use App\Domain\Migration\Center\ReconciliationService;
+use App\Domain\NightAudit\Services\LedgerBalanceService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Receivables\ArService;
+use App\Domain\Reservations\Services\CancellationPenaltyService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Database\Query\Builder;
@@ -208,7 +211,7 @@ class ReportBuilder
         $balances = $this->balances($rows->pluck('id'));
         // Gece kapanışının yazdığı no-show cezası (NoShowPenalty; çevrilmemiş kayıtlar)
         $penalties = DB::table('pms_postings as po')->join('pms_folios as f', 'f.id', '=', 'po.folio_id')->whereIn('f.reservation_id', $rows->pluck('id'))
-            ->where('po.source', \App\Domain\Reservations\Services\CancellationPenaltyService::SOURCES['no_show'])->whereNull('po.reversal_of_id')->whereNull('po.reversed_by_id')
+            ->where('po.source', CancellationPenaltyService::SOURCES['no_show'])->whereNull('po.reversal_of_id')->whereNull('po.reversed_by_id')
             ->groupBy('f.reservation_id')->selectRaw('f.reservation_id, SUM(po.amount) AS amount')->pluck('amount', 'reservation_id');
 
         return $this->result([['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['departure', 'date'], ['nights', 'int'], ['room_type', 'text'],
@@ -292,7 +295,7 @@ class ReportBuilder
     /** Discrepant Rooms (EKSIK-20): iş günündeki skip / sleep / kişi sayısı uyuşmazlıkları (RoomDiscrepancyService). */
     private function discrepantRooms(): array
     {
-        $rows = app(\App\Domain\Housekeeping\Services\RoomDiscrepancyService::class)->discrepancies($this->property->id);
+        $rows = app(RoomDiscrepancyService::class)->discrepancies($this->property->id);
 
         return $this->result([['room', 'text'], ['room_type', 'text'], ['floor', 'text'], ['discrepancy', 'text'], ['fo_status', 'text'], ['hk_reported', 'text'],
             ['fo_persons', 'int'], ['hk_persons', 'int'], ['guest', 'text'], ['user', 'text'], ['note', 'text']],
@@ -377,15 +380,24 @@ class ReportBuilder
         $dayUse = DB::table('pms_reservations')->where('property_id', $this->property->id)->where('is_day_use', true)->whereIn('status', self::SOLD)
             ->tap(fn ($q) => $inRanges($q, 'arrival_date'))->groupBy('arrival_date')->selectRaw('arrival_date AS d, COUNT(*) AS c')->get()
             ->keyBy(fn ($r) => $day($r->d));
+        // performans: günlük gelir kapsayan dizinden (folyo / rezervasyon birleşimi yok); günübirlik oda geliri ayrı, yalnız günübirlik
+        // rezervasyonların folyolarından
         $revenue = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
-            ->leftJoin('pms_folios as df', 'df.id', '=', 'p.folio_id')->leftJoin('pms_reservations as dr', 'dr.id', '=', 'df.reservation_id')
             ->where('p.property_id', $this->property->id)->tap(fn ($q) => $inRanges($q, 'p.business_date'))->where('t.type', 'revenue')
             ->groupBy('p.business_date')
             ->selectRaw("p.business_date AS d, SUM(CASE WHEN t.revenue_bucket = 'room' THEN p.net_amount ELSE 0 END) AS room,
-                SUM(CASE WHEN t.revenue_bucket = 'room' AND dr.is_day_use = 1 THEN p.net_amount ELSE 0 END) AS day_use,
                 SUM(CASE WHEN t.revenue_bucket IN ('food', 'beverage', 'breakfast', 'lunch', 'dinner', 'minibar') THEN p.net_amount ELSE 0 END) AS fnb,
                 SUM(p.net_amount) AS total")->get()
             ->keyBy(fn ($r) => $day($r->d));
+        $dayUseRevenue = DB::table('pms_reservations as dr')->join('pms_folios as df', 'df.reservation_id', '=', 'dr.id')
+            ->join('pms_postings as p', 'p.folio_id', '=', 'df.id')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+            ->where('dr.property_id', $this->property->id)->where('dr.is_day_use', true)->tap(fn ($q) => $inRanges($q, 'p.business_date'))
+            ->where('t.type', 'revenue')->where('t.revenue_bucket', 'room')
+            ->groupBy('p.business_date')->selectRaw('p.business_date AS d, SUM(p.net_amount) AS day_use')->pluck('day_use', 'd')
+            ->mapWithKeys(fn ($v, $d) => [$day($d) => (float) $v]);
+        foreach ($revenue as $d => $r) {
+            $r->day_use = $dayUseRevenue[$d] ?? 0.0;
+        }
 
         $stats = [];
         foreach ($periods as $key => [$from, $to]) {
@@ -559,7 +571,7 @@ class ReportBuilder
             $rows->push(['ledger' => __('pms.reports.tb.ledgers.'.$ledger), 'line' => ($strong ? '' : '  ').__('pms.reports.tb.lines.'.$key), 'amount' => round($amount, 2)]);
         };
         // Gece kapanışında yazılmış gün bakiyesi varsa açılış / kapanış ondan (pms_ledger_balances); hareket satırları kayıtlardan
-        $ledgers = app(\App\Domain\NightAudit\Services\LedgerBalanceService::class);
+        $ledgers = app(LedgerBalanceService::class);
         $close = function (string $ledger, float $opening, float $moves) use ($ledgers, $p, $day, $line, &$rows) {
             $stored = $ledgers->stored($p, $day, $ledger);
             if ($stored && abs((float) $stored->closing - ((float) $stored->opening + $moves)) >= 0.005) {

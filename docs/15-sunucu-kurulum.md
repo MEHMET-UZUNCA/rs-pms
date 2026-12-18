@@ -327,3 +327,68 @@ php artisan migrate --force && php artisan db:seed --class=RocksHotelReferenceSe
 pkill -f "pms:simphony-listen"; pkill -f "pms:interface-listen"; pkill -f "queue:work"
 ```
 (son satır: cron bir dakika içinde yeni kodla yeniden başlatır)
+
+## 15.10 Otel ölçeğinde hacim ölçümü (`pms:seed-volume`)
+
+Gece kapanışı ve rapor süreleri otel ölçeğinde bir veriyle ölçülür. `pms:seed-volume` yalnız geliştirme / deneme içindir:
+`APP_ENV=production` iken hiçbir şey yazmadan çıkar. Ayrıca bir kez hacim verisi yazılmış veritabanına ikinci kez yazmaz.
+**Ayrı bir veritabanında** çalıştırın, canlı ya da ortak geliştirme veritabanında değil.
+
+```bash
+mysql -u root -e "CREATE DATABASE rs_pms_hacim CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+```
+```bash
+DB_DATABASE=rs_pms_hacim php artisan migrate:fresh --seed && DB_DATABASE=rs_pms_hacim php artisan pms:seed-volume
+```
+
+Varsayılanlar (seçeneklerle değişir):
+
+- `--rooms=300`: oda sayısı; eksik odalar `V001…` olarak eklenir.
+- `--in-house=250`: konaklayan misafir sayısı.
+- `--days=365`: geçmiş gün sayısı. Bu günler için folyo kayıtları, gece satırları, kapanmış günler, günlük ve oda tipi istatistikleri ile
+  A/R faturaları ve ödemeleri yazılır.
+- `--future=1500`: gelecek rezervasyon sayısı.
+- `--arrivals=20`: bugün gelecek misafir sayısı.
+
+Komut iş gününü dün yapar. Böylece ilk gece kapanışı hemen çalıştırılabilir. Komut sonunda `pms:ledger-backfill` ve müsaitlik yeniden
+hesabını da çalıştırır. Yazma süresi yaklaşık 47 sn'dir.
+
+Ölçüm Aralık 2026'da MariaDB 10.11 üzerinde, tek bir geliştirme makinesinde yapıldı. Veri:
+
+- 306 oda, 250 konaklayan misafir
+- 33,6 bin rezervasyon, 103 bin gece satırı
+- 219 bin folyo kaydı
+- 8,3 bin A/R faturası, 7,2 bin A/R ödemesi
+
+| İş | Önce | Sonra |
+|---|---|---|
+| Gece kapanışı (tamamı) | 11,5 sn, 12.435 sorgu | 6,9 sn, 6.856 sorgu |
+| Folyo kilidinin açık kaldığı süre (checks → advance_date) | ~3 sn | ~3 sn |
+| Gece kapanışı rapor paketi | 3,5 sn | 1,4 sn |
+| — Manager raporu | 1,43 sn | 0,58 sn |
+| — Kredi limiti raporu | 0,90 sn, 5.251 sorgu | 0,06 sn, 2 sorgu |
+| — Trial Balance | 0,34 sn | 0,11 sn |
+| İstatistik geçmişi (`pms:statistics-backfill`, 365 gün) | 30,7 sn | 17,7 sn |
+
+Hedef iki dakikanın altıydı; tam gece kapanışı bu hedefin çok altında kalıyor.
+
+Folyo kilidi yalnız kapanan günün çalışan kapanışı boyunca tutulur: checks adımından advance_date adımına kadar. En uzun adım oda
+ücretleridir (~2 sn). İş günü ilerledikten sonra (new_day adımı, rapor paketi) yeni günün kayıtları açıktır.
+
+Yapılan düzeltmeler:
+
+- **Ayarların okunması:** Gece kapanışı boyunca genel ayarlar grup başına bir kez okunur (`GlobalSettings::remember`). Kapanış içinde
+  ayar kaydedilirse bellek tazelenir.
+- **Kredi limiti:** Kredi limiti raporu ve gece kapanışı denetimi, rezervasyonun limitini folyo sorgusuyla birlikte alır. Eskiden folyo
+  başına ayrı bir sorgu atılıyordu.
+- **Manager raporu:** Gelir sorgusu artık folyo / rezervasyon birleştirmesi yapmaz. Günübirlik (day use) oda geliri ayrı ve küçük bir
+  sorguyla alınır.
+- **Boyut istatistikleri:** Satırlar 200'lük paketlerle yazılır.
+- **Yeni dizinler** (`2026_12_23_110000_posting_ledger_index`):
+  - `pms_postings (property_id, ledger, business_date, amount)`: defter bakiyeleri içindir. Bu sorgu 0,39 sn'den 0,10 sn'ye indi.
+  - `pms_reservation_status_logs (business_date, to_status)`: günün iptalleri içindir.
+  - MariaDB'de çevrimiçi eklenir (`ALGORITHM=INPLACE, LOCK=NONE`).
+  - Geri alma (down) MariaDB'de güvenlidir: dizin bir yabancı anahtarın tek dizini ise önce yerine tek sütunlu bir dizin eklenir.
+
+A/R yaşlandırma raporu hesap başına sorgu atar (0,46 sn, 361 sorgu). Bu ölçekte kabul edilebilir; hesap sayısı binleri bulursa
+toplu sorguya çevrilir.

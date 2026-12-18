@@ -8,6 +8,8 @@ use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
+use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Housekeeping\Services\RoomServiceFlagService;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Exceptions\NightAuditStaleException;
@@ -17,6 +19,7 @@ use App\Domain\Pbx\PbxService;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reports\ReportBuilder;
@@ -27,6 +30,7 @@ use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\NoShowPenalty;
+use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
@@ -130,7 +134,7 @@ class NightAuditService
 
     /**
      * @param  string|null  $expectedDate  kapatılmak istenen iş günü (Y-m-d): ekranın gösterdiği / zamanlanmış görevin okuduğu tarih. Verilirse
-     *                                      kilit altında otelin iş günüyle karşılaştırılır; farklıysa (o gün az önce kapandı) çalışmaz (HATA-67).
+     *                                     kilit altında otelin iş günüyle karşılaştırılır; farklıysa (o gün az önce kapandı) çalışmaz (HATA-67).
      */
     public function run(int $propertyId, ?int $userId = null, array $acknowledged = [], ?string $expectedDate = null, ?string $takeoverReason = null): int
     {
@@ -153,7 +157,8 @@ class NightAuditService
             }
         }
         try {
-            return NightAuditGate::during($propertyId, fn () => $this->runLocked($propertyId, $userId, $acknowledged, $expectedDate));
+            // performans: kapanış süresince Genel Ayarlar grupları bir kez okunur (oda / kayıt başına sorgu yok)
+            return NightAuditGate::during($propertyId, fn () => GlobalSettings::remember(fn () => $this->runLocked($propertyId, $userId, $acknowledged, $expectedDate)));
         } catch (UniqueConstraintViolationException) {
             throw new NightAuditException(__('pms.err.audit_running'));   // kilit paylaşılmayan önbellekte (ayrı sunucu) yine de ikinci kayıt
         } catch (\Throwable $e) {
@@ -224,7 +229,7 @@ class NightAuditService
         }
         if ($expectedDate !== null && $expectedDate !== $bd) {
             // HATA-67: ikinci istek ilki bittikten hemen sonra gelirse iş günü iki kez ilerlemez (Suite8: ekrandaki tarih gönderilir)
-            throw new NightAuditException(__('pms.err.audit_date_changed', ['date' => \Carbon\CarbonImmutable::parse($expectedDate)->format('d.m.Y'),
+            throw new NightAuditException(__('pms.err.audit_date_changed', ['date' => CarbonImmutable::parse($expectedDate)->format('d.m.Y'),
                 'current' => $property->current_business_date->format('d.m.Y')]));
         }
         if (! MigrationSettings::for($propertyId)->nightAuditAllowed()) {
@@ -459,7 +464,7 @@ class NightAuditService
         }
 
         // Paket harcama hakkı: önceki gecelerin kullanılmayan hakkı kapatılır (forfeit / credit) — AllowanceService
-        app(\App\Domain\Rates\Services\AllowanceService::class)->settle($bd, null, $property->id, $userId);
+        app(AllowanceService::class)->settle($bd, null, $property->id, $userId);
 
         foreach ($nights as $night) {
             if ($night->is_complimentary || $night->is_house_use) {
@@ -477,7 +482,7 @@ class NightAuditService
         // Fixed Charges: o geceye düşen sabit ücretler (otopark, ek yatak …)
         return ['room_charges_posted' => $count, 'amount_posted' => round($total, 2)] + app(FixedChargeService::class)->postForDate($property->id, $bd, $userId)
             // SORU-11b: ücretli ikram ve transferler (hizmet günü gelmiş, yazılmamış)
-            + app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->postServicesForDate($property->id, $bd, $userId);
+            + app(ReservationOptionsService::class)->postServicesForDate($property->id, $bd, $userId);
     }
 
     /**
@@ -531,7 +536,7 @@ class NightAuditService
             [$baseAmount, $fxAttributes] = $convert($amount);
             $line = $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $baseAmount, 1, null,
                 array_merge($common, $fxAttributes, ['package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
-            app(\App\Domain\Rates\Services\AllowanceService::class)->grant($line, $element, $packageId);   // harcama hakkı elemanı
+            app(AllowanceService::class)->grant($line, $element, $packageId);   // harcama hakkı elemanı
         }
         [$baseAmount, $fxAttributes] = $convert($roomAmount);
         // Düşük 2: tutarı 0 olan oda satırı (0 fiyat, ya da gece fiyatının tamamı pansiyon payı) yazılmaz — Varsayılan (Suite8);
@@ -703,7 +708,7 @@ class NightAuditService
     {
         $next = CarbonImmutable::parse($bd)->addDay()->toDateString();
         // Yeni günde başlayan / biten OOO-OOS: odanın hizmet durumu güncellenir (Room Rack, kat hizmetleri — HATA-15)
-        $hk = app(\App\Domain\Housekeeping\Services\HousekeepingService::class);
+        $hk = app(HousekeepingService::class);
         $expired = $hk->expireOutages($property->id, $next, $userId, 'night_audit');   // HATA-104: biten OOO / OOS dönüş durumunu uygular
         foreach (DB::table('pms_rooms')->where('property_id', $property->id)->where('is_pseudo', false)->whereNull('deleted_at')->pluck('id') as $roomId) {
             $hk->syncServiceStatus($property->id, (int) $roomId, $userId, 'night_audit');
@@ -711,7 +716,7 @@ class NightAuditService
         // SORU-23: Genel Ayarlar → Housekeeping → "gece kapanışı MUR / DND işaretlerini kaldırır" (varsayılan kapalı, Suite8: işaretler kalır)
         $flagsReset = 0;
         if (GlobalSettings::value($property->id, 'housekeeping', 'night_audit_reset_dnd_mur')) {
-            $flags = app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class);
+            $flags = app(RoomServiceFlagService::class);
             foreach (DB::table('pms_rooms')->where('property_id', $property->id)->whereNotNull('service_flag')->pluck('id') as $roomId) {
                 $flagsReset += $flags->clear($property->id, (int) $roomId, 'night_audit', $userId);
             }

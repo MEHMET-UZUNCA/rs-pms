@@ -74,8 +74,38 @@ class GlobalSettings
 
     public const LANGUAGES = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский', 'he' => 'עברית', 'ar' => 'العربية'];
 
+    /** @var array<string, array<string, mixed>>|null kapsam içinde okunan gruplar (remember) */
+    private static ?array $memo = null;
+
+    /**
+     * Performans: $fn süresince her grup bir kez okunur (gece kapanışı yüzlerce oda / kayıt için aynı ayarı sorar). Kapsam içinde save()
+     * belleği tazeler; kapsam dışında her okuma veritabanından.
+     */
+    public static function remember(callable $fn): mixed
+    {
+        if (self::$memo !== null) {
+            return $fn();
+        }
+        self::$memo = [];
+        try {
+            return $fn();
+        } finally {
+            self::$memo = null;
+        }
+    }
+
     /** @return array<string, mixed> */
     public static function get(int $propertyId, string $group): array
+    {
+        if (self::$memo !== null) {
+            return self::$memo[$propertyId.'.'.$group] ??= self::read($propertyId, $group);
+        }
+
+        return self::read($propertyId, $group);
+    }
+
+    /** @return array<string, mixed> */
+    private static function read(int $propertyId, string $group): array
     {
         $stored = DB::table('pms_settings')->where('property_id', $propertyId)->where('key', 'global.'.$group)->value('value');
         $stored = is_string($stored) ? (array) json_decode($stored, true) : [];
@@ -100,5 +130,8 @@ class GlobalSettings
         }
         DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => 'global.'.$group],
             ['value' => json_encode($new), 'updated_by' => $userId, 'updated_at' => now(), 'created_at' => now()]);
+        if (self::$memo !== null) {
+            unset(self::$memo[$propertyId.'.'.$group]);
+        }
     }
 }
