@@ -53,6 +53,8 @@ class GlobalSettings
             'country_mandatory' => ['bool', true], 'nationality_mandatory' => ['bool', false], 'post_zero_room_charges' => ['bool', false],
             'delete_logs_after_days' => ['int', 999], 'availability_forecast_days' => ['int', 365], 'check_imbalance' => ['bool', true], 'automatic_start' => ['bool', false],
             'stale_minutes' => ['int', 10],   // HATA-112: sinyali bu kadar dakika gelmeyen "running" kapanış takılı sayılır
+            // Arayüzlere FIAS NS / NE (gece kapanışı başı / sonu). Varsayılan (Suite8): yalnız LR'de NS / NE bildiren arayüze (PbxService::nightAudit)
+            'interface_signal' => ['select:declared|always|off', 'declared'],
         ],
         // SORU-23: gece kapanışı MUR / DND işaretlerini silsin mi — Varsayılan (Suite8): hayır, işaretler kalır
         'housekeeping' => [

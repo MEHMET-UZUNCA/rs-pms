@@ -13,6 +13,7 @@ use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Exceptions\NightAuditStaleException;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\NightAudit\Support\NightAuditGate;
+use App\Domain\Pbx\PbxService;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\TransactionCode;
@@ -53,6 +54,9 @@ use Illuminate\Support\Str;
 class NightAuditService
 {
     public const STEPS = ['checks', 'no_shows', 'accounts', 'room_charges', 'statistics', 'advance_date'];
+
+    /** Bu çalıştırmada arayüzlere NS (gece kapanışı başladı) gönderildi mi: çıkışta NE gönderilir. */
+    private bool $interfacesSignalled = false;
 
     public function __construct(private readonly PostingService $postings, private readonly AvailabilityService $availability,
         private readonly NoShowPenalty $noShowPenalty) {}
@@ -150,6 +154,15 @@ class NightAuditService
             DB::table('pms_night_audit_runs')->whereIn('id', $ids)->update(['status' => 'failed', 'updated_at' => now()]);
             throw $e;
         } finally {
+            // Arayüzlere NE: kapanış "running"den çıktı (tamamlandı, kontrolde durdu ya da hata) — NS gönderildiyse
+            if ($this->interfacesSignalled) {
+                $this->interfacesSignalled = false;
+                try {
+                    app(PbxService::class)->nightAudit($propertyId, false);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
             $lock->release();
         }
     }
@@ -208,16 +221,20 @@ class NightAuditService
         }
         // HATA-106: otel satırı yazma kilidiyle "running" yapılır; o an yazılmakta olan folyo kayıtları (paylaşımlı kilit) önce biter,
         // sonrakiler NightAuditGate'te reddedilir — gelir hesaplandıktan sonra kapanan güne kayıt düşmez
-        $runId = DB::transaction(function () use ($run, $propertyId, $bd, $userId) {
+        $signalled = 0;
+        $runId = DB::transaction(function () use ($run, $propertyId, $bd, $userId, &$signalled) {
             Property::query()->whereKey($propertyId)->lockForUpdate()->first();
             $runId = $run->id ?? DB::table('pms_night_audit_runs')->insertGetId([
                 'property_id' => $propertyId, 'business_date' => $bd, 'status' => 'running', 'trigger' => 'manual', 'run_by' => $userId,
                 'started_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
             DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'running', 'heartbeat_at' => now(), 'updated_at' => now()] + NightAuditGate::process());
+            // Suite8 / IFC8: arayüzlere FIAS NS (Night Audit Start), "running" ile aynı işlemde; çıkışta NE (run())
+            $signalled = app(PbxService::class)->nightAudit($propertyId, true);
 
             return $runId;
         });
+        $this->interfacesSignalled = $signalled > 0;
 
         foreach (self::STEPS as $i => $step) {
             $done = DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)->where('status', 'done')->exists();

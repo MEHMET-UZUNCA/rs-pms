@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Gece kapanışı arayüzlere NS / NE gönderir (Suite8 / IFC8):** kapanış "running" olurken santral / TV kuyruğuna FIAS `NS` (Night Audit
+  Start), "running"den çıkınca (tamamlandı, kontrolde durdu ya da hata) `NE` yazılır; arada gelen ücret yine `AS=NA` ile geri çevrilir
+  (HATA-106). Genel Ayarlar → Gece kapanışı → `interface_signal`: Varsayılan (Suite8) `declared` — yalnız LR ile NS / NE isteyen arayüze;
+  `always` her etkin arayüze, `off` kapalı. docs/16, docs/07. (M.U)
 - **Kat Hizmetleri MUR / DND düğmeleri (QA low):** yan paneldeki MUR, DND ve kaldır düğmelerinde uzun metin (ör. "Rahatsız etmeyin (DND)")
   kesilmiyor; satır kaydırır, kısayol (Alt+M / D / K) görünür kalır, üzerine gelince tam ad. (M.U)
 - **L2 — günlük istatistik sütunları:** gece kapanışı `walk_ins`, `cancellations`, `rooms_day_use`, `rooms_sold_tentative`,

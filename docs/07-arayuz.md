@@ -254,6 +254,8 @@ kaçmaz). Kapanışın kendi kayıtları (oda / paket ücretleri, no-show cezas�
 alan kapanış `failed` olur (adımın hatası yazılır); ikisinde de kayıt yeniden açılır, kapanış tekrar çalıştırılınca bitmemiş adımdan sürer.
 Arayüzler geçici hatayı ayrı kodla alır ve aynı isteği sonra yeniden gönderir: Simphony `N D "Gece kapanisi, tekrar deneyin"`
 (`reject_reason = night_audit_running`; tekrarı yeniden değerlendirilir), santral FIAS `PA AS=NA` (aynı P# tekrarında yazılır).
+Santral / TV'ye kapanış başında FIAS `NS`, sonunda (tamamlandı, `held` ya da `failed`) `NE` gider — Varsayılan (Suite8): yalnız bu kayıtları
+LR ile isteyen arayüze; Genel Ayarlar → Gece kapanışı → `interface_signal` (declared / always / off). Ayrıntı docs/16.
 
 **Takılı kalan kapanış (HATA-112):** çalışan kapanış sunucu adını, PID'ini ve son sinyalini (`heartbeat_at`: başlarken, her adım başında,
 oda ücreti yazarken en çok 30 saniyede bir) kaydeder. Süreç çöker ya da öldürülürse kayıt "running", önbellek kilidi bir saate kadar
