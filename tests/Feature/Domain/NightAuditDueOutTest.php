@@ -132,4 +132,27 @@ class NightAuditDueOutTest extends DomainTestCase
         $this->assertSame('held', DB::table('pms_night_audit_runs')->where('business_date', '2026-12-01')->value('status'));
         $this->assertSame('2026-12-01', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
     }
+
+    /** Düşük a: amir onayı hepsi ya da hiçbiri — biri uzatılamıyorsa (oda çakışması) önce denetlenir, hiçbiri uzatılmaz. */
+    public function test_override_is_all_or_nothing_when_one_reservation_clashes(): void
+    {
+        $free = $this->inHouse('2026-12-01', '2026-12-01', true, 'DUS2');
+        $blocked = $this->inHouse('2026-12-01', '2026-12-01', true, 'DUS1');
+        $next = $this->book('2026-12-01', '2026-12-03', false);   // aynı gün DUS1'e gelecek
+        $this->service->assignRoom($next, Room::query()->where('number', 'DUS1')->firstOrFail());
+
+        try {
+            app(NightAuditService::class)->run($this->property, null, ['departures_pending' => 'Kalıyorlar', 'arrivals_pending' => 'Gelmedi']);
+            $this->fail('Çakışmaya rağmen kapanış geçti');
+        } catch (NightAuditException $e) {
+            $this->assertStringContainsString((string) $blocked->confirmation_number, $e->getMessage());
+            $this->assertStringNotContainsString((string) $free->confirmation_number, $e->getMessage());
+        }
+        foreach ([$free, $blocked] as $r) {
+            $this->assertSame(['2026-12-01', true], [$r->fresh()->departure_date->toDateString(), (bool) $r->fresh()->is_day_use], 'kimse uzatılmamalı');
+            $this->assertSame([], $this->roomCharges($r));
+        }
+        $this->assertSame(0, DB::table('pms_audit_logs')->where('action', 'night_audit_extended')->count());
+        $this->assertSame('held', DB::table('pms_night_audit_runs')->where('business_date', '2026-12-01')->value('status'));
+    }
 }

@@ -263,7 +263,9 @@ yetkisi) misafiri bir gece uzatır: çıkış = kapanan gün + 1, günübirlik k
 yoldan yazar, daha önceki yazılmamış geceler (çıkışı geçmiş, günübirliğin giriş günü) de aynı yoldan yazılır. Uzatma değişiklik kaydına
 (`night_audit_extended`, amir gerekçesiyle) ve kontrol adımı sonucuna (`due_outs_extended`; ekranda adımın altında) yazılır. Günübirliğin
 odası aynı gün başka misafire (HATA-117 uyarısıyla) verilmişse ya da oda başka nedenle uzatılamıyorsa kapanış durur ("held"), iletide
-rezervasyon ve çakışan rezervasyon; misafirin çıkışı yapılır ya da diğer rezervasyon taşınır. Genel Ayarlar → Gece kapanışı →
+rezervasyon ve çakışan rezervasyon; misafirin çıkışı yapılır ya da diğer rezervasyon taşınır. Varsayılan (Suite8): hepsi ya da hiçbiri — önce bütün
+uzayacak misafirlerin yeni gecelerinde oda çakışması denetlenir (çakışanların hepsi iletide); biri uzatılamazsa hiçbiri uzatılmaz, uzatmalar
+tek işlemde yapılır (sonradan bir hata çıkarsa öncekiler de geri alınır). Genel Ayarlar → Gece kapanışı →
 `auto_extend_due_outs` açıkken (varsayılan kapalı) kontrol uyarıya döner ve kapanış amir onayı beklemeden uzatır (not: "gece kapanışı
 uzattı"). Olay: günübirlik 1820, 1102'de ücretsiz iki gece kaldı ve gelecek 1817'yi odaya sokmadı — önceden onay yalnız gerekçe yazıp geçiyordu.
 Kontrol anındaki kalan geliş / çıkış raporu (pending_movements) uzatmadan önce alınır.

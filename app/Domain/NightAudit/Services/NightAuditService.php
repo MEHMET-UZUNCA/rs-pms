@@ -428,22 +428,44 @@ class NightAuditService
     private function extendDueOuts(Property $property, string $bd, ?int $userId, ?string $reason): array
     {
         $next = CarbonImmutable::parse($bd)->addDay()->toDateString();
-        $extended = [];
-        $reservations = Reservation::query()->where('property_id', $property->id)->where('status', 'in_house')->where('departure_date', '<=', $bd)->orderBy('id')->get();
+        $reservations = Reservation::query()->where('property_id', $property->id)->where('status', 'in_house')->where('departure_date', '<=', $bd)
+            ->with('room:id,number')->orderBy('id')->get();
+        $hold = function (array $errors) use ($property, $bd): never {
+            DB::table('pms_night_audit_steps')->where('code', 'checks')->whereIn('run_id', DB::table('pms_night_audit_runs')->where('property_id', $property->id)
+                ->where('business_date', $bd)->select('id'))->update(['status' => 'failed', 'error' => 'departures_pending']);
+            DB::table('pms_night_audit_runs')->where('property_id', $property->id)->where('business_date', $bd)->where('status', 'running')->update(['status' => 'held']);
+            throw new NightAuditException(implode(' ', $errors));
+        };
+
+        // Önce hepsi denetlenir (hepsi ya da hiçbiri): uzayacak bir misafirin odası yeni gecelerinden birinde başka rezervasyondaysa kimse uzatılmaz.
+        // Yeni geceler: günübirlikte giriş gününden (gecesi artık gerçek gece; aynı gün o odaya HATA-117 uyarısıyla gelen misafir), diğerlerinde
+        // eski çıkış gününden kapanan güne.
+        $errors = [];
         foreach ($reservations as $reservation) {
-            try {
-                DB::transaction(function () use ($property, $reservation, $bd, $next, $userId, $reason) {
+            $from = $reservation->is_day_use ? $reservation->arrival_date->toDateString() : max($reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString());
+            $clash = $reservation->room_id ? ReservationNight::query()->active()->where('room_id', $reservation->room_id)->where('reservation_id', '<>', $reservation->id)
+                ->whereBetween('stay_date', [$from, $bd])
+                ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
+                    ->when($reservation->share_group_id, fn ($w) => $w->where(fn ($x) => $x->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id))))
+                ->with('reservation:id,confirmation_number')->orderBy('stay_date')->first() : null;
+            if ($clash) {
+                $errors[] = __('pms.audit.err_extend', ['confirmation' => $reservation->confirmation_number, 'error' => __('pms.err.room_taken_extend', [
+                    'room' => $reservation->room?->number, 'date' => $clash->stay_date->format('d.m.Y'),
+                    'res' => $clash->reservation?->confirmation_number ?: '#'.$clash->reservation_id])]);
+            }
+        }
+        if ($errors) {
+            $hold($errors);
+        }
+
+        $extended = [];
+        $current = null;
+        try {
+            DB::transaction(function () use ($property, $reservations, $bd, $next, $userId, $reason, &$extended, &$current) {
+                foreach ($reservations as $reservation) {
+                    $current = $reservation;
                     $old = ['departure_date' => $reservation->departure_date->toDateString(), 'is_day_use' => (bool) $reservation->is_day_use];
                     if ($reservation->is_day_use) {
-                        // günübirliğin gecesi artık gerçek gece: aynı gün o odaya gelecek misafir (HATA-117 ile uyarıyla verilmiş) varsa uzatılmaz
-                        $clash = ReservationNight::query()->active()->where('room_id', $reservation->room_id)->where('reservation_id', '<>', $reservation->id)
-                            ->whereBetween('stay_date', [$reservation->arrival_date->toDateString(), $bd])
-                            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative']))
-                            ->with('reservation:id,confirmation_number')->orderBy('stay_date')->first();
-                        if ($clash) {
-                            throw new ReservationException(__('pms.err.room_taken_extend', ['room' => $reservation->room?->number,
-                                'date' => $clash->stay_date->format('d.m.Y'), 'res' => $clash->reservation?->confirmation_number ?: '#'.$clash->reservation_id]));
-                        }
                         $reservation->update(['is_day_use' => false, 'updated_by' => $userId]);
                     }
                     $fresh = app(ReservationService::class)->changeDates($reservation->fresh(), $reservation->arrival_date->toDateString(), $next, $userId);
@@ -458,14 +480,12 @@ class NightAuditService
                     }
                     Audit::record('reservation', (int) $reservation->id, 'night_audit_extended', $old, ['departure_date' => $next, 'is_day_use' => false],
                         $reason ?: __('pms.audit.due_out_auto_extended'), (int) $property->id);
-                });
-            } catch (ReservationException|PostingException $e) {
-                DB::table('pms_night_audit_steps')->where('code', 'checks')->whereIn('run_id', DB::table('pms_night_audit_runs')->where('property_id', $property->id)
-                    ->where('business_date', $bd)->select('id'))->update(['status' => 'failed', 'error' => 'departures_pending']);
-                DB::table('pms_night_audit_runs')->where('property_id', $property->id)->where('business_date', $bd)->where('status', 'running')->update(['status' => 'held']);
-                throw new NightAuditException(__('pms.audit.err_extend', ['confirmation' => $reservation->confirmation_number, 'error' => $e->getMessage()]));
-            }
-            $extended[] = (string) $reservation->confirmation_number;
+                    $extended[] = (string) $reservation->confirmation_number;
+                }
+            });
+        } catch (ReservationException|PostingException $e) {
+            // tek işlem: biri uzatılamazsa önceki uzatmalar da geri alınır
+            $hold([__('pms.audit.err_extend', ['confirmation' => $current?->confirmation_number, 'error' => $e->getMessage()])]);
         }
 
         return $extended;

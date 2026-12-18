@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (a): SORU-31 amir onayı hepsi ya da hiçbiri:** çıkışı yapılmamış misafirler tek tek uzatılıyordu; birinin odası çakışınca kapanış
+  duruyor ama öncekiler (ör. 1897) uzatılmış kalıyordu. Artık önce bütün uzatılacakların yeni gecelerinde oda çakışması denetlenir (çakışanlar
+  iletide birlikte); biri uzatılamazsa hiçbiri uzatılmaz, uzatmalar tek işlemde. Varsayılan (Suite8). Test: NightAuditDueOutTest. docs/07. (M.U)
 - **`pms:statistics-backfill` oda tipi satırlarını da yazar (HATA-131 devamı):** oda tipi satırları gece kapanışıyla aynı kodla (yeni
   `DailyStatistics`; kapanış da onu kullanır) yazılır: `--overwrite` HATA-131 öncesi günlerin oda tipi satırlarını düzeltir (günübirlik
   satılan odadan çıkar, gelir kayıtlardan, oda dışı gelir ve FA '' satırı), satırı olmayan gün `--overwrite` olmadan doldurulur. Envanteri
