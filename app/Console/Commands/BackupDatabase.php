@@ -69,9 +69,16 @@ class BackupDatabase extends Command
         }
 
         if ($copy = config('backup.copy_path')) {
-            File::ensureDirectoryExists($copy);
-            foreach ($files as $f) {
-                File::copy($f, rtrim($copy, '/').'/'.basename($f)) ? $this->info('Kopya: '.$copy.'/'.basename($f)) : $this->warn('Kopyalanamadı: '.$copy);
+            // Düşük (b) güvenlik: kopya da 0640 (tam döküm ve kimlik taramaları); umask kopyalama anında da başkasına açmaz
+            File::ensureDirectoryExists($copy, 0750);
+            $umask = umask(0027);
+            try {
+                foreach ($files as $f) {
+                    $target = rtrim($copy, '/').'/'.basename($f);
+                    File::copy($f, $target) && chmod($target, 0640) ? $this->info('Kopya: '.$target) : $this->warn('Kopyalanamadı: '.$copy);
+                }
+            } finally {
+                umask($umask);
             }
         }
 

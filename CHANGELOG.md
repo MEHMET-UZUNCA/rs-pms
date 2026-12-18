@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (b) güvenlik: yedeğin ikinci kopyası 0640 (Geliştirici 1):** `BACKUP_COPY_PATH`'e kopyalanan veritabanı dökümü ve dosya
+  yedeği (kimlik taramaları) `0644` ile herkesçe okunabiliyordu (ana dosya `0640`). Kopyalar artık `umask 0027` altında yazılıp `0640`
+  yapılır, kopya klasörü `0750` açılır; `pms:backup --files` ve onu çağıran `scripts/yedek.sh` dahil. Eski kopyalar için tek seferlik
+  `chmod` docs/15 §15.6'da. Test: BackupCommandTest (ana dosya ve iki kopyanın izni).
 - **Düşük (b): başka üst kaydın alt kaydı 404 (Geliştirici 1):** Rezervasyon paketi, yönlendirme kuralı, sabit ücret, depozito isteği
   durumu, refakatçi ve paket elemanı adreste başka rezervasyonun / paketin kaydıyla çağrılınca hiçbir şey yapmadan boş iletili 302
   dönüyordu. Artık kayıt adresteki üst kayda ait değilse 404 (diğer ekranlar gibi). HATA-132 ret iletisi: flash ayarlı ve yönlendirilen
