@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (b): refakatçi formunda alan adları (Geliştirici 1):** Uyruk hatası "The selected nationality code is invalid." diye ham sütun
+  adıyla çıkıyordu. Refakatçi ekleme doğrulaması bütün alanlarda ekrandaki adı kullanır (Uyruk, Ad, Belge türü / numarası, Tür); ayrıca
+  `lang/tr/validation.php` ve yeni `lang/en/validation.php` `attributes`: nationality_code, country_code, language_code, document_number
+  (ekranda ad verilmeyen yerler için). Test: AccompanyingGuestTest.
 - **Düşük (a): JSON doğrulama özeti Türkçe (Geliştirici 1):** Pansiyon değişikliği (`/reservations/{id}/board`) gibi JSON 422 cevaplarında
   ilk iletiye eklenen çerçeve metni "(and 2 more errors)" İngilizce kalıyordu. Yeni `lang/tr.json`: "(ve :count hata daha)" ve
   "Girilen bilgiler geçersiz." — bütün JSON doğrulama cevaplarında geçerli. Test: MultiboardTest.

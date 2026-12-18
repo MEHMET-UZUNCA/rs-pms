@@ -30,7 +30,9 @@ class ReservationGuestController extends Controller
             'nationality_code' => ['nullable', Rule::exists('pms_countries', 'code')], 'birth_date' => ['nullable', 'date', 'before:today'],
             'document_type' => ['nullable', Rule::in(ProfileService::DOCUMENT_TYPES)], 'document_number' => ['nullable', 'string', 'max:40'],
             'role' => ['nullable', Rule::in(ReservationGuestService::ROLES)], 'age' => ['nullable', 'integer', 'between:0,17'],
-        ], [], ['last_name' => __('pms.card.last_name'), 'birth_date' => __('pms.prof.birth_date'), 'age' => __('pms.companion.age')]);
+        ], [], ['last_name' => __('pms.card.last_name'), 'first_name' => __('pms.card.first_name'), 'birth_date' => __('pms.prof.birth_date'),
+            'age' => __('pms.companion.age'), 'nationality_code' => __('pms.card.nationality'), 'document_type' => __('pms.prof.doc_type'),
+            'document_number' => __('pms.prof.doc_number'), 'role' => __('pms.companion.role')]);   // Düşük (b): "nationality code" yerine ekrandaki ad
         // SORU-30, Varsayılan (Suite8): adla yeni refakatçi profilinde yeni profildeki kopya araması (SORU-29 ad eşleşmesi dahil);
         // adaylar kartta: "Var olanı kullan" o profili ekler, "Yine de kaydet" yeni profil açar
         $use = (int) $request->input('use_profile_id');

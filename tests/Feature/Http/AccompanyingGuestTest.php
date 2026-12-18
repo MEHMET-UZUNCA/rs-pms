@@ -55,6 +55,15 @@ class AccompanyingGuestTest extends DomainTestCase
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['profile_id' => $company])
             ->assertSessionHas('error', __('pms.companion.err_profile'));
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['first_name' => 'Adsız'])->assertSessionHasErrors('last_name');
+        // Düşük (b): uyruk hatası alanın ekrandaki adıyla (en ve tr), "nationality code" değil
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'X', 'nationality_code' => 'QQ'])
+            ->assertSessionHasErrors(['nationality_code' => 'The selected Nationality is invalid.']);
+        $this->user->update(['locale' => 'tr']);
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'X', 'nationality_code' => 'QQ'])
+            ->assertSessionHasErrors(['nationality_code' => 'Seçilen '.__('pms.card.nationality', [], 'tr').' geçersiz.']);
+        $this->user->update(['locale' => 'en']);
+        app()->setLocale('en');
+        $this->assertSame('The selected nationality is invalid.', validator(['nationality_code' => 'QQ'], ['nationality_code' => 'in:TR'])->errors()->first('nationality_code'));
 
         $card = $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->getContent();
         $this->assertStringContainsString('data-companion="'.$ece->id.'"', $card);
