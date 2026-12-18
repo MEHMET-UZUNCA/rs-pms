@@ -79,6 +79,29 @@ class RoomsManagementTest extends DomainTestCase
         $this->actingAs($this->user)->get('/out-of-order-rooms?tab=past')->assertSee('Dirty');
     }
 
+    public function test_night_audit_applies_return_status_when_outage_ends_by_itself(): void
+    {
+        // HATA-104: süresi biten OOO / OOS elle kaldırılmasa da gece kapanışında dönüş durumunu uygular
+        $this->actingAs($this->user)->post('/housekeeping/outages', ['rooms' => [$this->roomId('1120')], 'type' => 'OOO', 'date_from' => 't', 'date_to' => '+1',
+            'reason_code_id' => $this->reason(), 'return_hk_status' => 'inspected'])->assertSessionHas('status');
+        $this->actingAs($this->user)->post('/housekeeping/outages', ['rooms' => [$this->roomId('1121')], 'type' => 'OOS', 'date_from' => 't', 'date_to' => '+3',
+            'reason_code_id' => $this->reason(), 'return_hk_status' => 'clean'])->assertSessionHas('status');
+        DB::table('pms_rooms')->whereIn('id', [$this->roomId('1120'), $this->roomId('1121')])->update(['hk_status' => 'dirty']);
+        $this->assertSame('out_of_order', DB::table('pms_rooms')->where('id', $this->roomId('1120'))->value('service_status'));
+
+        $codes = array_keys(\App\Domain\NightAudit\Support\NightAuditAnswers::get($this->property));
+        \App\Domain\NightAudit\Support\NightAuditAnswers::save($this->property, array_fill_keys($codes, 'continue'), null);
+        $runId = app(\App\Domain\NightAudit\Services\NightAuditService::class)->run($this->property, null, array_fill_keys($codes, 'test'));
+
+        $room = DB::table('pms_rooms')->find($this->roomId('1120'));
+        $this->assertSame(['inspected', 'in_service'], [$room->hk_status, $room->service_status]);
+        $this->assertNotNull(DB::table('pms_room_outages')->where('room_id', $room->id)->value('released_at'));
+        $this->assertSame('dirty', DB::table('pms_rooms')->where('id', $this->roomId('1121'))->value('hk_status'));   // OOS sürüyor
+        $this->assertNull(DB::table('pms_room_outages')->where('room_id', $this->roomId('1121'))->value('released_at'));
+        $this->assertSame(1, json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'advance_date')->value('result'), true)['outages_expired']);
+        $this->assertSame(1, DB::table('pms_room_status_logs')->where('room_id', $room->id)->where('to_value', 'inspected')->count());
+    }
+
     public function test_room_history_shows_guests_status_changes_and_outages(): void
     {
         $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$this->roomId('1102')], 'code' => 'INS'])->assertSessionHas('status');

@@ -269,7 +269,9 @@ Kat Hizmetleri → Oda Durumu. Fidelio kodlarıyla: INS Inspected, CL Clean, DI 
 SO Sleep Out, NS No Service, DBL Double Lock (işaret). Oda listesi: blok+kat, ön büro durumu (Vacant/Occupied), temizlik durumu, işaret,
 OOO/OOS, içerideki misafir, bugün giriş/çıkış. Sayaçlı süzgeçler `Alt+1 … Alt+8` (Vacant Dirty, Vacant Clean, Occupied Dirty, Occupied Clean,
 Inspected, Arrivals, Departures, OOO/OOS), blok ve kat süzgeci. Odalar işaretlenip sağdaki düğmeyle toplu durum verilir. OOO/OOS: tarih
-aralığı, sebep, not; içeride misafiri ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez; kaldırınca oda kirli döner.
+aralığı, sebep, not; içeride misafiri ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez. Girişte "Sonraki durum" (Suite8 Return Status:
+Dirty / Clean / Inspected / Pick Up; Varsayılan (Suite8): Dirty) seçilir; elle kaldırınca da süresi bitince de oda bu duruma geçer — süresi
+biten kayıt gece kapanışında iş günü ilerlerken kapanır (kaldıran boş = sistem, HATA-104).
 Sebepler Ayarlar → Kod tabloları → **Oda durum sebepleri** (Suite8 Room Status Reasons, B7): kod, ad, not zorunlu, etkin; OOO ve OOS için
 tek liste — Varsayılan (Suite8). Yalnız etkin sebep seçilir; "not zorunlu" sebepte (listede `*`) not yazılmadan kayıt yapılmaz; kullanılan sebep silinmez, pasif yapılır.
 

@@ -557,6 +557,7 @@ class NightAuditService
         $property->update(['current_business_date' => $next]);
         // Yeni günde başlayan / biten OOO-OOS: odanın hizmet durumu güncellenir (Room Rack, kat hizmetleri — HATA-15)
         $hk = app(\App\Domain\Housekeeping\Services\HousekeepingService::class);
+        $expired = $hk->expireOutages($property->id, $next, $userId);   // HATA-104: biten OOO / OOS dönüş durumunu uygular
         foreach (DB::table('pms_rooms')->where('property_id', $property->id)->where('is_pseudo', false)->whereNull('deleted_at')->pluck('id') as $roomId) {
             $hk->syncServiceStatus($property->id, (int) $roomId, $userId);
         }
@@ -566,7 +567,7 @@ class NightAuditService
         $this->availability->rebuild($property->id, CarbonImmutable::parse($next), $horizon);
 
         // Opsiyon tarihi geçen / bırakma gününe gelen blok odaları genel müsaitliğe döner
-        return ['new_business_date' => $next, 'occupied_rooms_status' => $occupied] + app(BlockService::class)->releaseDue($property->id, $next);
+        return ['new_business_date' => $next, 'occupied_rooms_status' => $occupied, 'outages_expired' => $expired] + app(BlockService::class)->releaseDue($property->id, $next);
     }
 
     /** @param  array<string, array<string, mixed>>  $snapshots  kapanış sırasında önceden alınmış raporlar (A2) */

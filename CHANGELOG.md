@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-104 — OOO / OOS süresi bitince dönüş durumu:** bitiş tarihine gelen, elle kaldırılmamış OOO / OOS gece kapanışında
+  (iş günü ilerlerken) kapanır ve oda kayıttaki "Sonraki durum"u alır (oda durum geçmişine yazılır); önceden yalnız hizmet durumu
+  düzeliyordu. Kapanış adım sonucunda `outages_expired`. docs/07. (M.U)
 - **HATA-112 — takılı gece kapanışı:** kapanış sunucu / PID / son sinyal (`heartbeat_at`) kaydeder; süreci ölmüş ya da
   `night_audit.stale_minutes` (varsayılan 10) dakikadır sinyalsiz "running" kapanış takılı sayılır: kayıtlar açılır, ekranda
   `night_audit.override` yetkisine gerekçeli **Devral ve sürdür** (eski kilit kaldırılır, denetim kaydı `night_audit_takeover`, bitmemiş
