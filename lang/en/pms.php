@@ -241,6 +241,7 @@ return [
         'allowance_credited_refund' => 'Unused package allowance :amount :currency credited to the folio; refund due to the guest :balance :currency. Refund it, then check out again.',
         'err_zero_amount' => ':Attribute cannot be zero.',
         'err_negative_right' => 'Posting a negative charge needs the "Post negative charges" right. Correct the wrong posting with Adjust or a reversal, or ask an authorised user to post it.',
+        'window_types' => ['GST' => 'Guest', 'CMP' => 'Company', 'EXT' => 'Extra', 'AGT' => 'Agent'],
     ],
 
     'rack' => [

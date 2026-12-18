@@ -64,8 +64,9 @@ class ModuleDefaultsSeeder extends Seeder
         $this->codes('ar_write_off', [['BAD', 'Tahsil edilemeyen / Bad debt'], ['SMALL', 'Küçük bakiye / Small balance'], ['DISC', 'İndirim / Discount'], ['OTHER', 'Diğer / Other']]);
         // SORU-19 / 6: pencere tipleri (Suite8 varsayılanı): 1 misafir, 2 şirket, 3 ekstra, 4 acente — yalnız eksikler
         if (! DB::table('pms_window_types')->where('property_id', $this->propertyId)->whereNotNull('window')->exists()) {
-            $this->rows('pms_window_types', [['GST', 'Misafir', 1, 'guest'], ['CMP', 'Şirket', 2, 'company'], ['EXT', 'Ekstra', 3, 'guest'],
-                ['AGT', 'Acente', 4, 'travel_agent']], ['code', 'name', 'window', 'payee']);
+            $t = \App\Domain\Cashiering\Services\FolioService::DEFAULT_WINDOW_TYPES;   // ekranda dil dosyasındaki ad (düşük m)
+            $this->rows('pms_window_types', [['GST', $t['GST'], 1, 'guest'], ['CMP', $t['CMP'], 2, 'company'], ['EXT', $t['EXT'], 3, 'guest'],
+                ['AGT', $t['AGT'], 4, 'travel_agent']], ['code', 'name', 'window', 'payee']);
         }
         // Kayıt kartı standart metni (ödeme sorumluluğu, otel kuralları, kişisel veriler) TR / EN — Ayarlar → Belge şablonlarından
         // düzenlenir; o dilde kayıt kartı şablonu varsa dokunulmaz

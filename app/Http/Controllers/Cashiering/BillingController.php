@@ -505,8 +505,7 @@ class BillingController extends Controller
 
         return view('cashiering.billing', [
             'reservation' => $reservation, 'windows' => $windows, 'current' => $current, 'folio' => $folio, 'postings' => $postings,
-            'windowTypes' => DB::table('pms_window_types')->where('property_id', $p)->whereNotNull('window')->orderBy('id')->get(['window', 'name'])
-                ->unique('window')->pluck('name', 'window'),   // SORU-19 / 6
+            'windowTypes' => FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde
             'showReversed' => $showReversed,
             'canAdjust' => Gate::allows('permission', 'cashiering.adjust'),
             'adjustReasons' => Gate::allows('permission', 'cashiering.adjust') || Gate::allows('permission', 'cashiering.reverse') ? DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'correction')

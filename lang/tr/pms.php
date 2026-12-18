@@ -241,6 +241,7 @@ return [
         'allowance_credited_refund' => 'Kullanılmayan paket hakkı :amount :currency folyoya alacak yazıldı; misafire iade edilecek tutar :balance :currency. İadeyi yapıp yeniden çıkış yapın.',
         'err_zero_amount' => ':attribute sıfır olamaz.',
         'err_negative_right' => 'Eksi tutarlı harcama kaydı için "Eksi tutarlı harcama kaydı" hakkı gerekir. Yanlış kaydı düzeltme (Adjust) ya da ters kayıtla düzeltin veya yetkili bir kullanıcıya yazdırın.',
+        'window_types' => ['GST' => 'Misafir', 'CMP' => 'Şirket', 'EXT' => 'Ekstra', 'AGT' => 'Acente'],
     ],
 
     'rack' => [

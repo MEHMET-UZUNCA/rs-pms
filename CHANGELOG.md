@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (m): sistem pencere tiplerinin adı kullanıcının dilinde (Geliştirici 1):** Pencere tipleri yalnız Türkçe kurulduğu için
+  İngilizce ekranda "Şirket" görünüyordu. Kod tabloları tek dilli (otelin adı); sistemin kurduğu GST / CMP / EXT / AGT adı değiştirilmediyse
+  kasa pencere sekmelerinde, "pencereye aktar" listesinde ve kartta yönlendirmede dil dosyasındaki ad (Guest, Company, Extra, Agent)
+  gösterilir; otelin değiştirdiği ad olduğu gibi. Belge: docs/20 §8. Test: WindowTypesTest.
 - **Düşük (l): İngilizce doğrulama iletileri alan adıyla başlar (Geliştirici 1):** "The Adjustment reason field is required." gibi
   iletilerde büyük harfli etiket "The"dan sonra geliyordu. Tek kural: alan adı cümle başında ve ekrandaki gibi (":Attribute …"):
   "Adjustment reason is required.", "Nationality is not a valid choice.", "Amount cannot be zero."; başka alana gönderme (:other)

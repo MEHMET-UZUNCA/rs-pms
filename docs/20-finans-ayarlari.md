@@ -355,6 +355,8 @@ Varsayılan (Suite8): otelin ayrı kararı yoksa aşağıdaki dört tip açılı
   göre tip bağlanır, ödeyenlerine dokunulmaz. Kurulum verisinde `ModuleDefaultsSeeder` aynı varsayılanları ekler.
 - Kasa: pencere sekmelerinde ve "pencereye aktar" listesinde tip adı görünür. Rezervasyon kartı → Yönlendirme: hedef pencere tip adıyla
   seçilir (ör. "2. pencere · Şirket"); fatura talimatları (ör. HB = 130, 110, 100) bu pencerelere yönlendirilir.
+- Ad dili (düşük m): kod tabloları otelin girdiği adla tek dillidir. Sistemin kurduğu dört tip (GST, CMP, EXT, AGT) adı değiştirilmediyse
+  ekranda kullanıcının dilinde görünür (`pms.billing.window_types`: Misafir / Guest, Şirket / Company …); otel adı değiştirirse o ad.
 
 ## 9. Ön fatura (Suite8 Advance Bill) — SORU-19 / 4
 

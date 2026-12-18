@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Reservations\Models\Reservation;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /** Folyo pencereleri (Fidelio 1–8): ihtiyaç olunca açılır; pencere 1 girişte açılır. */
@@ -34,6 +35,22 @@ class FolioService
                 'window_type_id' => $type?->id, 'opened_business_date' => $property->current_business_date->toDateString(),
             ]);
         });
+    }
+
+    /** SORU-19 / 6: sistemin kurduğu pencere tipleri (kod => kurulumdaki Türkçe ad). Düşük m: ad değiştirilmediyse ekranda dil dosyasındaki ad. */
+    public const DEFAULT_WINDOW_TYPES = ['GST' => 'Misafir', 'CMP' => 'Şirket', 'EXT' => 'Ekstra', 'AGT' => 'Acente'];
+
+    /**
+     * Pencere numarası => ekranda gösterilen tip adı. Sistemin kurduğu tip adı değiştirilmemişse kullanıcının dilinde (pms.billing.window_types),
+     * otelin girdiği / değiştirdiği ad olduğu gibi.
+     *
+     * @return Collection<int, string>
+     */
+    public static function windowTypeNames(int $propertyId): Collection
+    {
+        return DB::table('pms_window_types')->where('property_id', $propertyId)->whereNotNull('window')->orderBy('id')->get(['window', 'code', 'name'])
+            ->unique('window')->mapWithKeys(fn ($t) => [(int) $t->window => (self::DEFAULT_WINDOW_TYPES[$t->code] ?? null) === $t->name
+                ? __('pms.billing.window_types.'.$t->code) : $t->name]);
     }
 
     /** SORU-19 / 6: pencere numarasının tipi (Suite8 Billing Window Types; varsayılan 1 misafir, 2 şirket, 3 ekstra, 4 acente). */
