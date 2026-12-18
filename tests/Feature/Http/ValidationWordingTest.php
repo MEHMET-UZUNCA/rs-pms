@@ -53,6 +53,10 @@ class ValidationWordingTest extends DomainTestCase
         $this->assertSame('The Nationality field must be a string.', Validator::make(['nationality_code' => 5], ['nationality_code' => 'string'])->errors()->first('nationality_code'));
         $this->app->setLocale('tr');
         $this->assertSame('Oda tam sayı olmalı.', Validator::make(['rooms' => ['x']], ['rooms.*' => 'integer'])->errors()->first('rooms.0'));
+        // düşük k: OOO ekranındaki "Sebep" ile aynı; "Neden" diyen ekranlar (turnaway, iptal, fiyat değişikliği) kendi etiketini verir
+        $this->assertSame(__('pms.ooo.reason'), __('validation.attributes.reason_code_id'));
+        $this->assertSame('Seçilen Sebep geçersiz.', Validator::make(['reason_code_id' => 'x'], ['reason_code_id' => 'in:1'])->errors()->first('reason_code_id'));
+        $this->assertSame('Folio text', __('pms.rates.folio_text', [], 'en'));
     }
 
     public function test_night_audit_settings_use_short_labels(): void

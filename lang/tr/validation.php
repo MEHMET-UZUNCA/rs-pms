@@ -433,7 +433,7 @@ return [
         'rate_margin_pct' => 'Kur marj yüzdesi',
         'ratecode_margin_pct' => 'Fiyat kodu marj yüzdesi',
         'ratecode_rate' => 'Fiyat kodu kuru',
-        'reason_code_id' => 'Neden',
+        'reason_code_id' => 'Sebep',
         'recon_enabled' => 'Mutabakat',
         'recon_recipients' => 'Mutabakat alıcıları',
         'recon_time' => 'Mutabakat saati',

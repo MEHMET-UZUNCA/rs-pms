@@ -424,7 +424,7 @@ return [
         'title' => 'Rates', 'subtitle' => 'Rate categories, rate codes and rate details', 'code' => 'Rate code', 'show_inactive' => 'Show Inactive Rates',
         'board' => 'Board type', 'no_board' => 'No Board', 'currency' => 'Currency', 'currency_short' => 'Curr.', 'periods' => 'Details', 'no_category' => 'Without category',
         'new_title' => 'Rate Edit : New Rate', 'edit_title' => 'Rate Edit : :code', 'category' => 'Rate category', 'new_category' => 'or new category',
-        'folio_text' => 'Foliotext', 'market' => 'Customer market segment', 'source' => 'Customer source code', 'startsell' => 'Start sell', 'endsell' => 'End sell',
+        'folio_text' => 'Folio text', 'market' => 'Customer market segment', 'source' => 'Customer source code', 'startsell' => 'Start sell', 'endsell' => 'End sell',
         'min_los' => 'Min length of stay', 'max_los' => 'Max length of stay', 'complimentary' => 'Complimentary', 'comp_types' => ['comp' => 'Complimentary', 'house_use' => 'House Use'],
         'department_code' => 'Department code', 'weekend_department_code' => 'Weekend department code', 'adv_min' => 'Adv. booking days min', 'adv_max' => 'Adv. booking days max',
         'exchange' => 'Exchange rates', 'refresh_at_checkin' => 'Refresh at check in', 'weekend_days' => 'Weekend days',

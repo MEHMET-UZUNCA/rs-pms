@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (k): "Sebep" ve "Folio text" (Geliştirici 1):** Arızalı oda ekranında etiket "Sebep", ileti "Seçilen Neden geçersiz" diyordu;
+  genel etiket ekranın sözcüğü "Sebep" (fatura düzeltme, OOO / OOS ekranları da "Sebep"). "Neden" diyen ekranlar (turnaway, iptal, fiyat
+  değişikliği) kendi etiketini zaten verir; oda değişikliği nedeni de ekrandaki "Oda değişim nedeni" etiketini verir. İngilizce fiyat kodu
+  ekranında "Foliotext" → "Folio text". Test: ValidationWordingTest.
 - **Kapı kilidi arayüzü şimdilik yapılmayacak (otel kararı, SORU-25) (Geliştirici 1):** docs/eksikler.md (Bekliyor ve menü kapsamı,
   Messages / Locator gibi), docs/28 §28.4 (canlıya arayüzsüz geçilir; kartlar kilit üreticisinin kendi yazılımında basılır) ve docs/25
   güncellendi. `pms:golive-check` bu arayüzü sormaz; GoLiveCheckTest bunu da denetler.
