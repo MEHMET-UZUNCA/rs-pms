@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Güvenlik G-7: CSP, HSTS, Permissions-Policy (Geliştirici 1):** HTML sayfalarına Content-Security-Policy (kaynaklar yalnız bu sunucudan,
+  eklenti yok, form yalnız bu siteye, çerçeve yalnız aynı site; satır içi betik nedeniyle `'unsafe-inline'`), HTTPS isteğine
+  Strict-Transport-Security (1 yıl), her cevaba Permissions-Policy (kamera, mikrofon, konum kapalı). Vite geliştirme sunucusunda ve
+  PDF / dosya cevaplarında CSP yok. docs/15 §15.3 başlık tablosu ve nginx önerisi, docs/27. (M.U)
 - **Güvenlik G-6: güvenli oturum çerezi ve kısa "Beni hatırla" (Geliştirici 1):** `APP_URL` https ise oturum çerezi varsayılan olarak `Secure`
   (`SESSION_SECURE_COOKIE` ile değiştirilebilir); "Beni hatırla" çerezi ~400 gün yerine 12 saat (`AUTH_REMEMBER_MINUTES`, bir vardiya).
   docs/27, docs/15. (M.U)

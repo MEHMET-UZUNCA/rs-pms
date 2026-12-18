@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Migration\Center\MigrationCenter;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +76,10 @@ class SecurityHardeningTest extends DomainTestCase
     {
         $this->get('/login')->assertOk()->assertHeader('X-Frame-Options', 'SAMEORIGIN')
             ->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Referrer-Policy', 'same-origin');
+        // Güvenlik G-7: HTML sayfasında CSP ve tarayıcı izinleri; HSTS yalnız HTTPS isteğinde; JSON'da CSP yok
+        $this->get('/login')->assertHeader('Content-Security-Policy', SecurityHeaders::CSP)->assertHeader('Permissions-Policy')->assertHeaderMissing('Strict-Transport-Security');
+        $this->get('https://localhost/login')->assertHeader('Strict-Transport-Security', SecurityHeaders::HSTS);
+        $this->getJson('/api/v1/room-types')->assertStatus(401)->assertHeaderMissing('Content-Security-Policy')->assertHeader('X-Content-Type-Options', 'nosniff');
 
         config(['cache.default' => 'array']);
         $check = collect(app(MigrationCenter::class)->prerequisites($this->property, false))->firstWhere('key', 'shared_cache');

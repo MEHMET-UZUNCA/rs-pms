@@ -90,14 +90,31 @@ server {
     root /var/www/rs-pms/public;
     index index.php;
     client_max_body_size 20m;
-    add_header X-Frame-Options SAMEORIGIN;
-    add_header X-Content-Type-Options nosniff;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Strict-Transport-Security "max-age=31536000" always;   # statik dosyalar için de (uygulama PHP cevaplarına kendisi koyar)
+    server_tokens off;                                               # nginx sürümü gizli
     location / { try_files $uri $uri/ /index.php?$query_string; }
     location ~ \.php$ { include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php8.3-fpm.sock; }
     location ~ /\.(?!well-known) { deny all; }
 }
 server { listen 80; server_name pms.rocks.local; return 301 https://$host$request_uri; }
 ```
+
+Güvenlik başlıkları (docs/27 G-7). Uygulama PHP cevaplarına kendisi koyar (`App\Http\Middleware\SecurityHeaders`); nginx'te yalnız yukarıdaki
+satırlar (statik dosyalar için) gerekir, CSP nginx'e **eklenmez** (iki CSP başlığı birlikte en sıkısını uygular, PDF önizleme bozulur).
+
+| Başlık | Değer | Not |
+|---|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'` | Yalnız HTML sayfalarında. Ekranlarda satır içi betik (onsubmit / onclick) olduğu için `'unsafe-inline'`; dış kaynak (CDN, font) yok. Ek önizlemesi kendi sıkı CSP'sini koyar, PDF'e CSP konmaz |
+| `Strict-Transport-Security` | `max-age=31536000` | Yalnız HTTPS isteğinde. İç alan adı (`.local`) olduğu için `includeSubDomains` / `preload` yok |
+| `X-Frame-Options` | `SAMEORIGIN` | CSP `frame-ancestors 'self'` ile aynı |
+| `X-Content-Type-Options` | `nosniff` | |
+| `Referrer-Policy` | `same-origin` | |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | Tarayıcıdan kamera / mikrofon kullanılmaz (kimlik tarama ağ klasöründen, docs/23) |
+
+Çerezler: oturum çerezi `HttpOnly`, `SameSite=Lax`, `APP_URL` https ise `Secure` (G-6). TLS: yalnız TLS 1.2 / 1.3
+(`ssl_protocols TLSv1.2 TLSv1.3;`, Ubuntu 24.04 nginx varsayılanı).
 
 ## 15.4 Zamanlanmış işler (cron)
 
@@ -234,7 +251,8 @@ bütün istekler 1.030 → 381 ms (4 çekirdek, 4 PHP işçisi; yük altındaki 
   Ayarlar → Kullanıcılar → *Kilidi aç* (Alt+K, izin `setup.users.unlock`) açar; kilitlenme ve açılma değişiklik kaydına yazılır.
 - Rol atama / rol izinleri: kişi yalnız kendi rolündeki izinlerin alt kümesini atayabilir, kendinde olmayan izni ekleyip kaldıramaz
   (admin ve SUP hariç). Roller bütün tesislerde ortaktır.
-- Bütün cevaplarda `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`. CSP ayrıca gelecek.
+- Bütün cevaplarda `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`;
+  HTML sayfalarında CSP, HTTPS'te HSTS (§15.3, docs/27).
 
 ## 15.8 Kontrol listesi (canlıya geçmeden)
 
