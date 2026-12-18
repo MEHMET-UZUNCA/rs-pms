@@ -169,6 +169,43 @@ class DimensionStatisticsTest extends DomainTestCase
         $this->assertEquals($expected, $this->roomTypeSums());
     }
 
+    /**
+     * Düşük i: --totals günlük geliri (pms_daily_revenue) de istatistikle aynı kayıt kümesinden yeniden yazar (Manager = Daily Revenue,
+     * Suite8); kapanış bitmeden bir saniye önce yazılmış minibar kaydı ikisine de girer. Gece kapanışı tamamlanmamış güne toplam satırı ve
+     * günlük gelir yazılmaz, not düşülür.
+     */
+    public function test_backfill_totals_rebuilds_daily_revenue_and_skips_days_without_audit(): void
+    {
+        $this->dayUseAndAccountRevenue();
+        $folio = Folio::query()->where('reservation_id', DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->orderBy('id')->value('id'))
+            ->where('window', 1)->firstOrFail();
+        $late = app(PostingService::class)->charge($folio, TransactionCode::find($this->code('350')), 8);   // minibar
+        app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        $revenue = fn () => round((float) DB::table('pms_daily_revenue')->where('property_id', $this->property)->where('business_date', '2026-12-01')->sum('net_amount'), 2);
+        $total = fn () => round((float) $this->rows('total')->first()->total_revenue, 2);
+        $this->assertSame($total(), $revenue());
+
+        // Kapanış biterken (gelir ve istatistik yazıldıktan sonra) kapanan güne düşmüş minibar kaydı: o günkü satırlarda yok (eski günlerdeki hâl;
+        // mali kayıt değiştirilemediği için satırlardan düşülerek kurulur)
+        $net = round((float) $late->net_amount, 2);
+        DB::table('pms_daily_revenue')->where('business_date', '2026-12-01')->where('transaction_code_id', $late->transaction_code_id)
+            ->update(['net_amount' => DB::raw("net_amount - {$net}"), 'postings_count' => DB::raw('postings_count - 1')]);
+        DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'total')
+            ->update(['total_revenue' => DB::raw("total_revenue - {$net}"), 'minibar_revenue' => DB::raw("minibar_revenue - {$net}")]);
+
+        $this->artisan('pms:statistics-backfill', ['--overwrite' => true])->assertSuccessful();   // varsayılan: ikisine de dokunmaz
+        $this->assertSame([$total(), $total()], [$revenue(), $total()]);
+
+        $before = $total();
+        $this->artisan('pms:statistics-backfill', ['--overwrite' => true, '--totals' => true, '--from' => '2026-11-25'])
+            ->expectsOutputToContain('gece kapanışı tamamlanmamış günlerde toplam satırı ve günlük gelir yazılmadı')->assertSuccessful();
+        $this->assertEqualsWithDelta($before + $net, $total(), 0.011);
+        $this->assertSame($total(), $revenue(), 'Manager ile Daily Revenue aynı');
+        $this->assertGreaterThan(0, (int) DB::table('pms_daily_statistics')->where('business_date', '<', '2026-12-01')->where('dimension', 'room_type')->count(), 'önceki günler veri içeriyor');
+        $this->assertSame(0, DB::table('pms_daily_statistics')->where('business_date', '<', '2026-12-01')->where('dimension', 'total')->count(), 'kapanışsız güne toplam satırı yok');
+        $this->assertSame(0, DB::table('pms_daily_revenue')->where('business_date', '<', '2026-12-01')->count(), 'kapanışsız güne günlük gelir yok');
+    }
+
     public function test_backfill_fills_past_days_with_data_only_and_is_idempotent(): void
     {
         app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));

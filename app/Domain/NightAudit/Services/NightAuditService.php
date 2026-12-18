@@ -716,18 +716,10 @@ class NightAuditService
     private function statistics(Property $property, string $bd): array
     {
         DB::table('pms_daily_statistics')->where('property_id', $property->id)->where('business_date', $bd)->delete();
-        DB::table('pms_daily_revenue')->where('property_id', $property->id)->where('business_date', $bd)->delete();
         $this->availability->rebuild($property->id, CarbonImmutable::parse($bd), CarbonImmutable::parse($bd));
 
-        $revenue = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
-            ->where('p.property_id', $property->id)->where('p.business_date', $bd)->where('t.type', 'revenue')
-            ->groupBy('p.transaction_code_id', 'p.outlet_id')
-            ->selectRaw('p.transaction_code_id, p.outlet_id, COUNT(*) AS c, SUM(p.net_amount) AS net, SUM(p.tax_amount) AS tax, SUM(p.amount) AS gross')->get();
-        foreach ($revenue as $row) {
-            DB::table('pms_daily_revenue')->insert(['property_id' => $property->id, 'business_date' => $bd, 'transaction_code_id' => $row->transaction_code_id,
-                'outlet_id' => $row->outlet_id, 'postings_count' => $row->c, 'net_amount' => $row->net, 'tax_amount' => $row->tax, 'gross_amount' => $row->gross,
-                'created_at' => now(), 'updated_at' => now()]);
-        }
+        // Günlük gelir (Daily Revenue / Logo kaynağı): istatistikle aynı kayıt kümesinden (pms:statistics-backfill --totals da kullanır)
+        app(DailyStatistics::class)->writeRevenue((int) $property->id, $bd);
 
         // Toplam ve oda tipi satırları (HATA-131: oda tipleri toplanınca toplam satırını verir); pms:statistics-backfill de kullanır
         $roomTypes = app(DailyStatistics::class)->write((int) $property->id, $bd);

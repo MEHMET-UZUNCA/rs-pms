@@ -1036,11 +1036,18 @@ pms_daily_statistics:   id, property_id, business_date,
                           ile yeniden yazılır (HATA-131 öncesi günlerin oda tipi satırları böyle düzelir). `--overwrite --totals`: total
                           satırını da aynı kodla (DailyStatistics) gelir kayıtlarından / gecelerden yeniden yazar — HATA-116 öncesi
                           günübirliği satılan odaya sayan, geliri oda tipi toplamından farklı eski total satırları düzelir; Fidelio
-                          geçmişi aktarıldıktan sonra da bununla yazılır. --totals --overwrite'sız reddedilir (geçmiş sessizce değişmez).
-                          Envanter satırı olmayan günde total satırının rooms_available / OOO / OOS değerleri 0 olur. Fidelio'dan aktarılan geçmiş günlerde
+                          --totals --overwrite'sız reddedilir (geçmiş sessizce değişmez). --totals aynı günün pms_daily_revenue
+                          satırlarını da aynı kayıt kümesinden (o iş gününün gelir kayıtları) yeniden yazar: Manager raporu ile Daily
+                          Revenue raporu tutar (Suite8; kapanış biterken düşmüş kayıtlar ikisine de girer). Not: o günün Logo partisi
+                          önceden indirildiyse mutabakatı (docs/05 §5.5) yeni günlük gelirle yapılır. Yalnız gece kapanışı tamamlanmış
+                          (pms_night_audit_runs status = completed) günlerde: ilk kapanıştan önceki günlere total satırı / günlük gelir
+                          yazılmaz, komut bu günleri listeler (Fidelio'dan aktarılan günler ayrı yoldan yazılacak). Envanter satırı olmayan
+                          günde total satırının rooms_available / OOO / OOS değerleri 0 olur. Fidelio'dan aktarılan geçmiş günlerde
                           gece / kayıt yoksa o gün atlanır.
 pms_daily_revenue:      id, property_id, business_date, transaction_code_id FK, outlet_id FK null,
                         postings_count, net_amount, tax_amount, gross_amount     — Logo'ya kaynak
+                        — Gece kapanışı (istatistik adımı) ve `pms:statistics-backfill --overwrite --totals` yazar
+                          (DailyStatistics::writeRevenue; total satırıyla aynı kayıt kümesi).
 pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar/package; gece kapanışı guest, deposit, ar yazar — LedgerBalanceService),
                         opening, debits, credits, closing                — Günlük defter dengesi
 ```

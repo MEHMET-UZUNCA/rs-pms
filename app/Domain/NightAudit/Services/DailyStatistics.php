@@ -16,6 +16,27 @@ use Illuminate\Support\Facades\DB;
  */
 class DailyStatistics
 {
+    /**
+     * pms_daily_revenue: günün gelir kayıtları işlem kodu ve satış noktası bazında (sil + yeniden yaz). Toplam satırıyla aynı kayıt kümesi
+     * (property, business_date, type = revenue): Manager raporu ile Daily Revenue raporu tutar (Suite8). Gece kapanışı ve
+     * pms:statistics-backfill --overwrite --totals yazar. @return int yazılan satır
+     */
+    public function writeRevenue(int $propertyId, string $bd): int
+    {
+        DB::table('pms_daily_revenue')->where('property_id', $propertyId)->where('business_date', $bd)->delete();
+        $rows = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+            ->where('p.property_id', $propertyId)->where('p.business_date', $bd)->where('t.type', 'revenue')
+            ->groupBy('p.transaction_code_id', 'p.outlet_id')
+            ->selectRaw('p.transaction_code_id, p.outlet_id, COUNT(*) AS c, SUM(p.net_amount) AS net, SUM(p.tax_amount) AS tax, SUM(p.amount) AS gross')->get();
+        foreach ($rows as $row) {
+            DB::table('pms_daily_revenue')->insert(['property_id' => $propertyId, 'business_date' => $bd, 'transaction_code_id' => $row->transaction_code_id,
+                'outlet_id' => $row->outlet_id, 'postings_count' => $row->c, 'net_amount' => $row->net, 'tax_amount' => $row->tax, 'gross_amount' => $row->gross,
+                'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        return $rows->count();
+    }
+
     /** Toplam (isteğe bağlı) ve oda tipi satırlarını siler ve yeniden yazar. @return int yazılan oda tipi sayısı ('' satırı hariç) */
     public function write(int $propertyId, string $bd, bool $withTotal = true): int
     {

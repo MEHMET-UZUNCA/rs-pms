@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Log;
  * (DailyStatistics, HATA-131: toplanınca toplam satırını verir); toplam satırına dokunmaz. Satırı olan gün --overwrite ile yeniden yazılır.
  *   php artisan pms:statistics-backfill                                  eksik günleri doldurur (ilk yazılmış geceden iş gününün bir öncesine)
  *   php artisan pms:statistics-backfill --from=2026-12-01 --overwrite    aralığı yeniden hesaplar
- *   php artisan pms:statistics-backfill --overwrite --totals             toplam satırını da kayıtlardan yeniden yazar (Varsayılan: dokunmaz)
+ *   php artisan pms:statistics-backfill --overwrite --totals             toplam satırını ve günlük geliri (pms_daily_revenue) de kayıtlardan
+ *                                                                        yeniden yazar (Varsayılan: dokunmaz); yalnız gece kapanışı tamamlanmış günler
  */
 class StatisticsBackfill extends Command
 {
@@ -24,7 +25,7 @@ class StatisticsBackfill extends Command
         {--from= : Başlangıç günü (boşsa ilk yazılmış gece / kayıt günü)}
         {--to= : Bitiş günü (en çok iş gününün bir öncesi)}
         {--overwrite : Boyut satırı olan günleri de yeniden hesapla}
-        {--totals : --overwrite ile: toplam satırını da gelir kayıtlarından / gecelerden yeniden yaz (varsayılan: toplam satırına dokunulmaz)}';
+        {--totals : --overwrite ile: toplam satırını ve günlük geliri de gelir kayıtlarından / gecelerden yeniden yaz (varsayılan: dokunulmaz)}';
 
     protected $description = 'Geçmiş günlerin oda tipi, market / kaynak / fiyat kodu / uyruk / acenta / şirket istatistiklerini yazar';
 
@@ -50,6 +51,11 @@ class StatisticsBackfill extends Command
                 continue;
             }
             [$written, $skipped] = [0, 0];
+            $noAudit = [];
+            // Düşük i: toplam satırı / günlük gelir yalnız gece kapanışı tamamlanmış günde (ilk kapanıştan önceki gün yaratılmaz; Fidelio günleri ayrı yoldan)
+            $closed = $totals ? DB::table('pms_night_audit_runs')->where('property_id', $property->id)->where('status', 'completed')
+                ->whereBetween('business_date', [$from->toDateString(), $to->toDateString()])->pluck('business_date')
+                ->map(fn ($d) => substr((string) $d, 0, 10))->flip() : collect();
             for ($day = $from; $day->lte($to); $day = $day->addDay()) {
                 $date = $day->toDateString();
                 $have = fn (array $dimensions) => DB::table('pms_daily_statistics')->where('property_id', $property->id)->where('business_date', $date)
@@ -61,10 +67,18 @@ class StatisticsBackfill extends Command
 
                     continue;
                 }
-                DB::transaction(function () use ($statistics, $daily, $property, $date, $dimensions, $roomTypes, $totals) {
+                $dayTotals = $totals && $closed->has($date);
+                if ($totals && ! $dayTotals) {
+                    $noAudit[] = $day->format('d.m.Y');
+                }
+                DB::transaction(function () use ($statistics, $daily, $property, $date, $dimensions, $roomTypes, $dayTotals) {
+                    if ($dayTotals) {
+                        // Manager raporu ile Daily Revenue aynı kayıt kümesinden (Suite8)
+                        $daily->writeRevenue((int) $property->id, $date);
+                    }
                     if ($roomTypes) {
                         // HATA-131: toplam satırına yalnız --totals ile dokunulur (aynı kod: oda tipleri toplanınca toplamı verir)
-                        $daily->write((int) $property->id, $date, withTotal: $totals);
+                        $daily->write((int) $property->id, $date, withTotal: $dayTotals);
                     }
                     if ($dimensions) {
                         $statistics->write((int) $property->id, $date);
@@ -73,6 +87,9 @@ class StatisticsBackfill extends Command
                 if (++$written % 100 === 0) {
                     Log::info("pms:statistics-backfill {$property->code}: {$written} gün, son {$date}");
                 }
+            }
+            if ($noAudit) {
+                $this->warn("{$property->code}: gece kapanışı tamamlanmamış günlerde toplam satırı ve günlük gelir yazılmadı: ".implode(', ', $noAudit));
             }
             $this->info($msg = "{$property->code}: {$written} gün yazıldı, {$skipped} gün atlandı ({$from->toDateString()} – {$to->toDateString()}).");
             Log::info('pms:statistics-backfill '.$msg);
