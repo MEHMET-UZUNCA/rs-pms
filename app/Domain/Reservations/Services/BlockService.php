@@ -302,9 +302,13 @@ class BlockService
      *
      * @param  array<int|string, array<string, int|string|null>>  $grid
      */
-    public function saveInventory(Block $block, array $grid): int
+    /**
+     * @param  array<int, array<string, mixed>>  $grid  oda tipi => tarih => kota
+     * @param  array<int, array<string, mixed>>  $rates  oda tipi => tarih => gece fiyatı (boş = fiyat kodu); yeni alınan / yeniden fiyatlanan gecelere uygulanır
+     */
+    public function saveInventory(Block $block, array $grid, array $rates = []): int
     {
-        return DB::transaction(function () use ($block, $grid) {
+        return DB::transaction(function () use ($block, $grid, $rates) {
             $this->recountPickup($block);
             $rows = DB::table('pms_block_inventory')->where('block_id', $block->id)->get()->keyBy(fn ($r) => $r->room_type_id.'|'.substr((string) $r->date, 0, 10));
             $changed = 0;
@@ -324,6 +328,17 @@ class BlockService
             }
             if ($changed) {
                 $this->availability->rebuild($block->property_id, $block->start_date->toImmutable(), $block->end_date->toImmutable());
+            }
+            // Düşük (b): gece fiyatı (Suite8 block rate per night)
+            foreach ($rates as $typeId => $days) {
+                foreach ((array) $days as $date => $value) {
+                    $row = $rows[$typeId.'|'.$date] ?? null;
+                    $new = $value === null || $value === '' ? null : round((float) $value, 2);
+                    if ($row && ($row->rate_override === null ? $new !== null : ($new === null || abs((float) $row->rate_override - $new) > 0.004))) {
+                        DB::table('pms_block_inventory')->where('id', $row->id)->update(['rate_override' => $new]);
+                        $changed++;
+                    }
+                }
             }
 
             return $changed;

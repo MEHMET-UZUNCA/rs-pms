@@ -7,6 +7,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Services\BlockService;
 use App\Http\Controllers\Controller;
+use App\Support\AmountInput;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -85,7 +86,7 @@ class BlockController extends Controller
             'rate' => DB::table('pms_rate_codes')->where('id', $block->rate_code_id)->first(['code', 'name']),
             'types' => DB::table('pms_reservation_types')->where('property_id', $block->property_id)->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'bd' => app(Property::class)->current_business_date,
-            'grid' => DB::table('pms_block_inventory')->where('block_id', $block->id)->orderBy('date')->get(['room_type_id', 'date', 'allotted', 'picked_up', 'released'])
+            'grid' => DB::table('pms_block_inventory')->where('block_id', $block->id)->orderBy('date')->get(['room_type_id', 'date', 'allotted', 'picked_up', 'released', 'rate_override'])
                 ->groupBy('room_type_id')->map(fn ($rows) => $rows->keyBy(fn ($r) => substr((string) $r->date, 0, 10))),
         ]);
     }
@@ -165,9 +166,13 @@ class BlockController extends Controller
     public function inventory(Request $request, Block $block): RedirectResponse
     {
         $this->own($block);
-        $data = $request->validate(['q' => ['required', 'array'], 'q.*' => ['array'], 'q.*.*' => ['nullable', 'integer', 'min:0', 'max:999']]);
+        // Düşük (b): gece fiyatı (boş = fiyat kodu); Türkçe tutar biçimi
+        $rates = array_map(fn ($days) => array_map(fn ($v) => trim((string) $v) === '' ? '' : AmountInput::normalize(trim((string) $v)), (array) $days), (array) $request->input('rate', []));
+        $request->merge(['rate' => $rates]);
+        $data = $request->validate(['q' => ['required', 'array'], 'q.*' => ['array'], 'q.*.*' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'rate' => ['nullable', 'array'], 'rate.*' => ['array'], 'rate.*.*' => ['nullable', 'numeric', 'min:0', 'max:9999999']], [], ['rate.*.*' => __('pms.block.night_rate')]);
         try {
-            $changed = $this->blocks->saveInventory($block, $data['q']);
+            $changed = $this->blocks->saveInventory($block, $data['q'], $data['rate'] ?? []);
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -179,11 +184,12 @@ class BlockController extends Controller
     {
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
-        foreach (['start_date', 'end_date', 'cutoff_date'] as $f) {
+        foreach (['start_date', 'end_date', 'cutoff_date', 'rooming_list_due', 'deposit_due_date'] as $f) {
             $raw = trim((string) $request->input($f));
             $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);
         }
-        $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
+        $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code'))),
+            'attrition_pct' => trim((string) $request->input('attrition_pct')) === '' ? null : str_replace(',', '.', trim((string) $request->input('attrition_pct')))]);
         $own = fn (string $table) => Rule::exists($table, 'id')->where('property_id', $p->id);
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('pms_blocks', 'code')->where('property_id', $p->id)->ignore($block?->id)],
@@ -193,7 +199,9 @@ class BlockController extends Controller
             'rate_code_id' => ['required', 'integer', $own('pms_rate_codes')], 'market_segment_id' => ['required', 'integer', $own('pms_market_segments')],
             'source_code_id' => ['required', 'integer', $own('pms_source_codes')], 'contract_number' => ['nullable', 'string', 'max:50'], 'notes' => ['nullable', 'string', 'max:2000'],
             'rooms' => ['nullable', 'array'], 'rooms.*' => ['nullable', 'integer', 'min:0', 'max:500'],
-        ], [], ['code' => __('pms.common.code'), 'name' => __('pms.common.name'), 'profile_id' => __('pms.block.agent'), 'end_date' => __('pms.block.end')]);
+            'rooming_list_due' => ['nullable', 'date'], 'deposit_due_date' => ['nullable', 'date'], 'attrition_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ], [], ['code' => __('pms.common.code'), 'name' => __('pms.common.name'), 'profile_id' => __('pms.block.agent'), 'end_date' => __('pms.block.end'),
+            'rooming_list_due' => __('pms.block.rooming_due'), 'deposit_due_date' => __('pms.block.deposit_due'), 'attrition_pct' => __('pms.block.attrition')]);
         // Fidelio Block Status: kodun rezervasyon durumu bloğun durumunu ve müsaitlikten düşüp düşmeyeceğini belirler
         $bs = DB::table('pms_block_statuses')->where('property_id', $p->id)->where('code', $data['block_status'])->first();
         if (! $block && ! $bs->can_start) {
