@@ -61,6 +61,9 @@ class AccompanyingGuestTest extends DomainTestCase
         $this->user->update(['locale' => 'tr']);
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'X', 'nationality_code' => 'QQ'])
             ->assertSessionHasErrors(['nationality_code' => 'Seçilen '.__('pms.card.nationality', [], 'tr').' geçersiz.']);
+        // Düşük (a): kural iletileri de Türkçe (between, required_without)
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['first_name' => 'X', 'age' => 20])
+            ->assertSessionHasErrors(['last_name' => 'Var olan profil seçilmediyse Soyad zorunlu.', 'age' => 'Yaş 0 ile 17 arasında olmalı.']);
         $this->user->update(['locale' => 'en']);
         app()->setLocale('en');
         $this->assertSame('The selected nationality is invalid.', validator(['nationality_code' => 'QQ'], ['nationality_code' => 'in:TR'])->errors()->first('nationality_code'));

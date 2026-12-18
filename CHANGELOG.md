@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Düşük (a): Türkçe doğrulama iletileri tamam (Geliştirici 1):** `lang/tr/validation.php` yalnız 16 kuralı içeriyordu; eksik kurallar
+  İngilizce'ye düşüyordu (ör. refakatçide "The Yaş field must be between 0 and 17.", "The Soyad field is required when profile id is not
+  present."). Laravel'in bütün kuralları Türkçe eklendi (between, required_without, after, date_format, mimes, password.* …). Refakatçi
+  formunda `profile_id` alan adı "Var olan profil": "Var olan profil seçilmediyse Soyad zorunlu.", "Yaş 0 ile 17 arasında olmalı.".
+  Yeni `TurkishValidationMessagesTest`: çerçevenin her kuralı Türkçe dosyada var. Test: AccompanyingGuestTest.
 - **HATA-134: CSP bildirimi hep 419 alıyordu (Geliştirici 1):** `/csp-report` rotası `ValidateCsrfToken`'ı çıkarıyordu; Laravel 13'te web
   grubunda üst sınıf `PreventRequestForgery` çalıştığı için CSRF denetimi sürüyor, tarayıcının bildirimi 419 alıyor, hiçbir ihlal loga
   yazılmıyordu. Rota artık `PreventRequestForgery`'yi çıkarır. Test testte kapalı olan gerçek CSRF ara katmanını açar (`/logout` 419,
