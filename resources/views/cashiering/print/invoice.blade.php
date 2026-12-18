@@ -1,6 +1,11 @@
 @extends('layouts.print')
 @php $m = fn ($x) => number_format((float) $x, 2, ',', '.'); @endphp
-@php $fx = $invoice->print_currency_code ? (float) $invoice->print_exchange_rate : null; $f = fn ($x) => $m(round((float) $x / $fx, 2)); @endphp
+@php
+    $fx = $invoice->print_currency_code ? (float) $invoice->print_exchange_rate : null;
+    // HATA-121 (folyo basımı gibi): kayıt basım dövizinde yazılmışsa kendi döviz tutarı (satır kaydın tamamı değilse oranıyla), değilse fatura günü kuru
+    $fxLine = fn ($l) => $l->foreign_currency === $invoice->print_currency_code && $l->foreign_amount !== null && abs((float) $l->posting_amount) >= 0.005
+        ? round((float) $l->foreign_amount * (float) $l->gross_amount / (float) $l->posting_amount, 2) : round((float) $l->gross_amount / $fx, 2);
+@endphp
 @php $docTitle = $invoice->type === 'credit_note' ? __('pms.invoice.credit_note') : __('pms.invoice.title'); @endphp
 @section('title', $docTitle.' '.$invoice->invoice_number)
 @section('back', $back)
@@ -42,7 +47,7 @@
     <tbody>
     @foreach ($lines as $l)
         <tr><td>{{ $l->stay_date ? \Illuminate\Support\Carbon::parse($l->stay_date)->format('d.m.Y') : '' }}</td><td>{{ $l->description }}</td>
-            <td class="r">{{ rtrim(rtrim(number_format((float) $l->quantity, 2, ',', ''), '0'), ',') }}</td><td class="r">{{ $m($l->net_amount) }}</td><td class="r">{{ $m($l->tax_amount) }}</td><td class="r">{{ $m($l->gross_amount) }}</td>@if ($fx)<td class="r">{{ $f($l->gross_amount) }}</td>@endif</tr>
+            <td class="r">{{ rtrim(rtrim(number_format((float) $l->quantity, 2, ',', ''), '0'), ',') }}</td><td class="r">{{ $m($l->net_amount) }}</td><td class="r">{{ $m($l->tax_amount) }}</td><td class="r">{{ $m($l->gross_amount) }}</td>@if ($fx)<td class="r">{{ $m($fxLine($l)) }}</td>@endif</tr>
     @endforeach
     </tbody>
 </table>
@@ -52,8 +57,8 @@
     <tr><td>{{ __('pms.invoice.total_vat') }}</td><td class="r">{{ $m($invoice->total_tax) }}</td></tr>
     <tr class="big"><td>{{ __('pms.invoice.total') }} ({{ $invoice->currency_code }})</td><td class="r">{{ $m($invoice->total_gross) }}</td></tr>
     @if ($fx)
-        {{-- Suite8 folio currency: döviz karşılığı faturanın kesildiği günün kuruyla; kur faturada yazılı --}}
-        <tr class="big" data-print-currency><td>{{ __('pms.invoice.total') }} ({{ $invoice->print_currency_code }})</td><td class="r">{{ $f($invoice->total_gross) }}</td></tr>
+        {{-- Suite8 folio currency: döviz toplamı satırların toplamı (dövizde yazılan kayıt kendi tutarıyla, diğerleri fatura günü kuruyla) --}}
+        <tr class="big" data-print-currency><td>{{ __('pms.invoice.total') }} ({{ $invoice->print_currency_code }})</td><td class="r">{{ $m($lines->sum(fn ($l) => $fxLine($l))) }}</td></tr>
         <tr data-print-rate><td class="muted">{{ __('pms.invoice.rate_line', ['currency' => $invoice->print_currency_code, 'rate' => number_format($fx, 4, ',', '.'), 'base' => $invoice->currency_code, 'date' => \Illuminate\Support\Carbon::parse($invoice->business_date)->format('d.m.Y')]) }}</td><td></td></tr>
     @endif
     <tr><td class="muted">{{ __('pms.invoice.paid') }}</td><td class="r muted">{{ $m($invoice->total_paid) }}</td></tr>

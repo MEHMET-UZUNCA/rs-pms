@@ -353,23 +353,26 @@ class ReservationService
             }
             $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toImmutable();
             $arrival = $reservation->arrival_date->toImmutable()->max($bd);
-            if ($reservation->departure_date->toImmutable()->lte($arrival)) {
+            // HATA-119: günübirlikte çıkış = giriş; giriş günü geçmemişse geri alınabilir
+            $departure = $reservation->departure_date->toImmutable();
+            if ($reservation->is_day_use ? ! $departure->isSameDay($arrival) : $departure->lte($arrival)) {
                 throw new ReservationException(__('pms.res.err_reinstate_dates'));
             }
             $previous = DB::table('pms_reservation_status_logs')->where('reservation_id', $reservation->id)->whereNotIn('to_status', ['cancelled', 'no_show'])
                 ->orderByDesc('id')->value('to_status');
             $status = in_array($previous, ['tentative', 'waitlist', 'inquiry'], true) ? $previous : 'confirmed';
             $from = $reservation->status;
+            $cancellationNo = $reservation->cancellation_number;   // low d: numara temizlenir, durum geçmişinde kalır
             // nights:all — iptalden geri alınan rezervasyonun bütün geceleri iptaldir
             $kept = $reservation->nightRows()->where('is_overridden', true)->get()->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
             $boards = $this->nightBoards($reservation, true);
             $meta = $this->overrideMeta($reservation);
             $this->dropNights($reservation, ['cancelled', 'expected']);   // HATA-101
-            $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null,
+            $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null, 'cancellation_number' => null,
                 'arrival_date' => $arrival->toDateString(), 'nights' => $arrival->diffInDays($reservation->departure_date), 'updated_by' => $userId]);
             $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards, $meta);
-            $this->log($reservation, $from, $status, $userId);
+            $this->log($reservation, $from, $status, $userId, null, $cancellationNo);
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
             app(BookingRules::class)->assertCapacity($reservation->fresh());
             app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
@@ -574,6 +577,10 @@ class ReservationService
     public function checkOut(Reservation $reservation, ?int $userId = null): Reservation
     {
         $this->postDayUse($reservation, $userId);   // HATA-116
+        // Paket harcama hakkı: kalan hak çıkışta kapatılır; "credit" ise alacak folyoya yazılır (bakiye değişirse çıkış bakiye iletisiyle durur)
+        if ($reservation->status === 'in_house' && ! SyncContext::syncing()) {
+            DB::transaction(fn () => app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId));
+        }
 
         return DB::transaction(function () use ($reservation, $userId) {
             if ($reservation->status !== 'in_house') {
@@ -1038,10 +1045,10 @@ class ReservationService
             ->where('room_id', $reservation->room_id)->where('status', 'in_house')->first() : null;
     }
 
-    private function log(Reservation $reservation, ?string $from, string $to, ?int $userId, ?int $reasonCodeId = null): void
+    private function log(Reservation $reservation, ?string $from, string $to, ?int $userId, ?int $reasonCodeId = null, ?string $note = null): void
     {
         DB::table('pms_reservation_status_logs')->insert([
-            'reservation_id' => $reservation->id, 'from_status' => $from, 'to_status' => $to, 'reason_code_id' => $reasonCodeId,
+            'reservation_id' => $reservation->id, 'from_status' => $from, 'to_status' => $to, 'reason_code_id' => $reasonCodeId, 'note' => $note,
             'business_date' => Property::query()->find($reservation->property_id)->current_business_date->toDateString(),
             'user_id' => $userId, 'source' => SyncContext::source(), 'created_at' => now(),
         ]);

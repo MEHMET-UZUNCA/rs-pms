@@ -48,8 +48,10 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
 - Eski PMS aktarımı ve eşitleme (`BookingRules::exempted()`) politika uygulamaz; talepler kaynaktan gelir.
 - Ödeme eşleştirmesi (HATA-87, `DepositService::recompute`): rezervasyon folyolarındaki çevrilmemiş depozito ödemelerinin toplamı
   bekleyen / ödenmiş taleplere en erken son tarihten başlayarak dağıtılır. Talep tutarı kadar ödenmişse "ödendi", azsa "bekliyor" kalır
-  ve `paid_amount` ödenen kısmı tutar. Rezervasyonun `deposit_required` alanı kalanların toplamıdır. Dövizli talep aynı dövizle alınan
-  ödemenin döviz tutarıyla karşılanır. Elle "ödendi" işaretlenen talep (ödeme kaydı yok) dağıtıma girmez. Depozito ödemesi çevrilince
+  ve `paid_amount` ödenen kısmı tutar. Rezervasyonun `deposit_required` alanı kalanların toplamıdır. Talep önce aynı dövizle alınan
+  ödemeyle (dövizde döviz tutarıyla) karşılanır; kalan kısım başka dövizle alınan depozitoyla karşılanır (SORU-26, Varsayılan (Suite8)):
+  ödemenin otel para birimi karşılığı (kendi kaydının kuru), talep dövizliyse günün folyo kuruyla talebin dövizine çevrilir. Genel ayarlar →
+  Billing → `deposit_request_same_currency_only` (varsayılan kapalı) açılırsa yalnız aynı dövizle ödeme sayılır. Elle "ödendi" işaretlenen talep (ödeme kaydı yok) dağıtıma girmez. Depozito ödemesi çevrilince
   dağıtım yeniden yapılır. Denetim: `deposit_paid` / `deposit_partly_paid`. Eski hatalı kayıtlar migration'da gerçek ödemelerden yeniden hesaplandı.
 - HATA-96: kapanmış (iptal, no-show, çıkış yapmış) rezervasyonda talep yeniden "bekliyor" olmaz. Yeniden hesaplamada karşılanmayan talep
   ödenen kısmı varsa o tutarla "ödendi", yoksa `cancelled` olur (iptaldeki kuralla aynı). Bu rezervasyonların `deposit_required` alanı hep
@@ -84,6 +86,9 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   (navigatörde sarı bant): "Cezayı geri al" varsayılan işaretli; düzeltme nedeni ya da açıklama zorunlu; yetki `cashiering.reverse`.
   Yetkisi olmayan kullanıcıya seçenek gösterilmez, ceza folyoda kalır. Geri alma, düzeltme (ters) kaydıdır; denetim kaydı
   `penalty_reversed_on_reinstate`. Ceza bırakıldıysa sonraki iptal yeni ceza yazmaz.
+- **Geri almada iptal numarası:** rezervasyonun iptal numarası temizlenir (yeniden iptalde yeni numara alır); eski numara durum
+  geçmişinde geri alma satırının notunda kalır, kartta "Durum geçmişi"nde "(iptal no …)" görünür. Yer yoksa overbooking yetkilisine
+  "Yine de kaydet" çıkar.
   Kayıt notu `via api`, denetimde `via: api`. Yanıtta `penalty_amount` döner (docs/11). Kanal (OTA) cezası kanal sözleşmesine göre
   ayrıca işlenir.
 

@@ -590,6 +590,13 @@ class ArService
         $running = $opening;
         $lines = $invoices->concat($payments)->sortBy(fn ($l) => $l->date.($l->kind === 'invoice' ? '0' : '1'))->values()
             ->map(function ($l) use (&$running) {
+                // Suite8: alacak (ör. -200 fatura / kredi notu) Alacak sütununda pozitif; negatif tahsilat (iade) Borç sütununda. Bakiye aynı.
+                if ($l->debit < 0) {
+                    [$l->debit, $l->credit] = [0.0, $l->credit - $l->debit];
+                }
+                if ($l->credit < 0) {
+                    [$l->debit, $l->credit] = [$l->debit - $l->credit, 0.0];
+                }
                 $running = round($running + $l->debit - $l->credit, 2);
                 $l->balance = $running;
 

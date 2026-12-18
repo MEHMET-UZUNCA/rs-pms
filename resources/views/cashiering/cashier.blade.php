@@ -10,6 +10,8 @@
             @if ($shift)
                 <form method="POST" action="{{ route('cashier.close') }}" data-confirm="{{ __('pms.cashier.close_confirm') }}">
                     @csrf
+                    {{-- Kör sayım reddi (boş nakit satırı) ve diğer doğrulama iletileri — önce yalnız alan kırmızı oluyordu --}}
+                    @if ($errors->any())<div class="flash flash-error mb-2" role="alert" data-close-errors>@foreach ($errors->all() as $msg)<div>{{ $msg }}</div>@endforeach</div>@endif
                     <div class="flex flex-wrap items-center gap-2 mb-2"><b>{{ __('pms.cashier.open_shift') }}</b>
                         <span class="text-muted text-[12px]">{{ __('pms.cashier.opened') }} {{ $d($shift->opened_at) }} · {{ __('pms.common.business_date') }} {{ \Illuminate\Support\Carbon::parse($shift->business_date)->format('d.m.Y') }}</span>
                         @if ($blind)<span class="ml-auto text-[12px] font-semibold" data-blind-count>{{ __('pms.cashier.blind_on') }}</span>
@@ -51,7 +53,8 @@
                 @forelse ($recent as $s)
                     <tr><td><a class="text-brand-600 hover:underline" href="{{ route('cashier.report', $s->id) }}">#{{ $s->number }} {{ $s->name }}</a></td><td>{{ \Illuminate\Support\Carbon::parse($s->business_date)->format('d.m.Y') }}</td>
                         <td>{{ __('pms.cashier.statuses.'.$s->status) }}</td><td>{{ $d($s->closed_at) }}</td>
-                        <td @class(['text-right tabular-nums', 'text-danger font-semibold' => (float) ($differences[$s->id] ?? 0) > 0])>{{ $s->status === 'closed' ? $m($differences[$s->id] ?? 0) : '' }}</td></tr>
+                        @php $diff = $differences[$s->id] ?? []; @endphp
+                        <td @class(['text-right tabular-nums', 'text-danger font-semibold' => $diff !== []]) data-shift-difference="{{ $s->id }}">@if ($s->status === 'closed'){{ $diff === [] ? $m(0) : collect($diff)->map(fn ($v, $c) => $m($v).' '.$c)->implode(' · ') }}@endif</td></tr>
                 @empty
                     <tr><td colspan="5" class="text-center text-muted py-3">{{ __('pms.common.no_records') }}</td></tr>
                 @endforelse

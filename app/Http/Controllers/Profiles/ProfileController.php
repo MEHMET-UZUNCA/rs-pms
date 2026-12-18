@@ -168,7 +168,7 @@ class ProfileController extends Controller
             'last_name' => __('pms.prof.last_name'), 'company_name' => __('pms.prof.company_name'), 'birth_date' => __('pms.prof.birth_date'), 'email' => __('pms.users.email'),
             'wedding_date' => __('pms.prof.wedding_date'), 'blacklist_reason' => __('pms.prof.blacklist_reason'), 'documents.*.type' => __('pms.prof.doc_type'),
         ]);
-        foreach (['no_mailing', 'no_emailing', 'store_private_data'] as $flag) {
+        foreach (['no_mailing', 'no_emailing'] as $flag) {   // store_private_data formda yok (SORU-27); sütun Fidelio aktarımı için kalır
             $data[$flag] = $request->boolean($flag);
         }
         if (self::exemptionEditable() && $request->has('tax_exemption_id')) {   // SORU-13: profilin vergi muafiyeti (profiles.tax_exemption)

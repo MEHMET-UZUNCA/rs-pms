@@ -85,6 +85,10 @@ class MultiboardTest extends DomainTestCase
         $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '2026-12-10', 'to' => '2026-12-12', 'package_id' => ''])->assertSessionHas('status');
         $this->assertSame(0, $r->nightRows()->whereNotNull('package_id')->count());   // No Board
         $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '2026-12-10', 'to' => '2026-12-12', 'package_id' => 999999])->assertSessionHas('error');
+        // low g: ISO dışı tarih reddedilir
+        foreach ([['12/10/2026', '2026-12-12'], ['2026-12-10', '12.12.2026'], ['next monday', '2026-12-12']] as [$from, $to]) {
+            $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => $from, 'to' => $to, 'package_id' => ''])->assertSessionHasErrors();
+        }
     }
 
     public function test_forecast_screen_and_options(): void

@@ -364,6 +364,9 @@ class NightAuditService
             }
         }
 
+        // Paket harcama hakkı: önceki gecelerin kullanılmayan hakkı kapatılır (forfeit / credit) — AllowanceService
+        app(\App\Domain\Rates\Services\AllowanceService::class)->settle($bd, null, $property->id, $userId);
+
         foreach ($nights as $night) {
             if ($night->is_complimentary || $night->is_house_use) {
                 $night->update(['status' => 'posted']);
@@ -430,8 +433,9 @@ class NightAuditService
                 continue;
             }
             [$baseAmount, $fxAttributes] = $convert($amount);
-            $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $baseAmount, 1, null,
+            $line = $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $baseAmount, 1, null,
                 array_merge($common, $fxAttributes, ['package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
+            app(\App\Domain\Rates\Services\AllowanceService::class)->grant($line, $element, $packageId);   // harcama hakkı elemanı
         }
         [$baseAmount, $fxAttributes] = $convert($roomAmount);
         $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),

@@ -306,7 +306,7 @@
             @if ($history->isNotEmpty())
                 <div class="lg:col-span-2"><div class="field-label">{{ __('pms.card.status_history') }}</div>
                     <table class="grid-table"><tbody>
-                        @foreach ($history as $h)<tr><td>{{ \Illuminate\Support\Carbon::parse($h->created_at)->format('d.m.Y H:i') }}</td><td>{{ $h->from_status ? __('pms.res.statuses.'.$h->from_status) : '—' }} → {{ __('pms.res.statuses.'.$h->to_status) }}</td></tr>@endforeach
+                        @foreach ($history as $h)<tr><td>{{ \Illuminate\Support\Carbon::parse($h->created_at)->format('d.m.Y H:i') }}</td><td>{{ $h->from_status ? __('pms.res.statuses.'.$h->from_status) : '—' }} → {{ __('pms.res.statuses.'.$h->to_status) }}@if ($h->note && in_array($h->from_status, ['cancelled', 'no_show'], true)) <span class="text-muted" data-history-cancellation-no>({{ __('pms.card.cancellation_no_was', ['no' => $h->note]) }})</span>@endif</td></tr>@endforeach
                     </tbody></table></div>
             @endif
         </section>

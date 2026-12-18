@@ -127,7 +127,8 @@
             <b class="col-span-2">{{ __('pms.prof.more_fields') }}</b>
             <span></span>
             <div class="flex flex-wrap gap-x-6 gap-y-1">
-                @foreach (['no_mailing', 'no_emailing', 'store_private_data'] as $flag)
+                {{-- SORU-27: "Store private data" kaldırıldı — otel kararı: otomatik silme yok; anonimleştirme yetkiyle elle (docs/07) --}}
+                @foreach (['no_mailing', 'no_emailing'] as $flag)
                     <label class="flex items-center gap-2"><input type="hidden" name="{{ $flag }}" value="0"><input type="checkbox" name="{{ $flag }}" value="1" @checked($v($flag))> {{ __('pms.prof.'.$flag) }}</label>
                 @endforeach
             </div>
@@ -219,7 +220,7 @@
         @if ($profile->exists && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))
             <a href="{{ route('attachments.index', ['profiles', $profile->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) app(\App\Domain\Core\Models\Property::class)->id, 'profile', (int) $profile->id)]) }}</a>
         @endif
-        @if ($profile->exists && $individual && $profile->last_name !== 'Anonim')
+        @if ($profile->exists && $individual && $profile->last_name !== 'Anonim' && \Illuminate\Support\Facades\Gate::allows('permission', 'profiles.anonymize'))
             <button form="anonymize-form" class="btn" title="{{ __('pms.kvkk.button_hint') }}">{{ __('pms.kvkk.button') }}</button>
         @endif
         <button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.common.ok') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>

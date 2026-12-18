@@ -30,8 +30,10 @@ class CashierController extends Controller
         $recent = DB::table('pms_cashier_shifts as s')->join('pms_cashiers as c', 'c.id', '=', 's.cashier_id')->where('s.property_id', $p->id)
             ->when(! $all, fn ($q) => $q->where('c.user_id', $request->user()->id))
             ->orderByDesc('s.id')->limit(30)->get(['s.*', 'c.number', 'c.name']);
-        $differences = DB::table('pms_cashier_shift_totals')->whereIn('shift_id', $recent->pluck('id'))->groupBy('shift_id')
-            ->selectRaw('shift_id, SUM(ABS(COALESCE(difference, 0))) AS diff')->pluck('diff', 'shift_id');
+        // Fark döviz döviz (farklı dövizler toplanmaz); vardiya => [döviz => fark]
+        $differences = DB::table('pms_cashier_shift_totals')->whereIn('shift_id', $recent->pluck('id'))->groupBy('shift_id', 'currency_code')
+            ->orderBy('currency_code')->selectRaw('shift_id, currency_code, SUM(COALESCE(difference, 0)) AS diff')->get()
+            ->groupBy('shift_id')->map(fn ($rows) => $rows->mapWithKeys(fn ($r) => [$r->currency_code => round((float) $r->diff, 2)])->filter(fn ($v) => abs($v) >= 0.005)->all());
 
         $cash = app(CashMovementService::class);
 

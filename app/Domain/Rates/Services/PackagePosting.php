@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  *  - Ritim: every_night (her gece), arrival (yalnız geliş gecesi), departure (yalnız son gece), once (paket döneminin ilk gecesi, bir kez).
  *  - Fiyata dahil paket oda ücretinden düşülür; dahil olmayan paket ritim gecesinde ayrıca ücretlendirilir.
  *  - Ek paketler (pms_reservation_packages) rezervasyon kartından eklenir: tarih aralığında, adet × eleman tutarı (ya da adet × elle tutar).
- *  - Allowance (harcama hakkı) elemanları şimdilik normal paket satırı gibi yazılır (takip: docs/20).
+ *  - Allowance (harcama hakkı) elemanı normal paket satırı olarak yazılır; gece kapanışı ona bir hak açar, Simphony harcaması haktan düşer (AllowanceService).
  */
 class PackagePosting
 {

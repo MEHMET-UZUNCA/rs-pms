@@ -199,6 +199,7 @@ return [
         'addon_hint' => 'Ek paket, paketin yazma ritmine göre (her gece / geliş / son gece / bir kez) gece kapanışında yazılır: fiyata dahilse oda ücretinden düşülür, değilse ayrıca ücretlendirilir. Elle tutar girilirse adet × tutar, paketin ilk elemanının departman koduna yazılır.',
         'waitlist' => 'Bekleme listesi',
         'waitlist_hint' => 'Yer yokken alınan talep: envanter düşmez, oda verilmez; yer açılınca navigatörden kesinleştirilir (Alt+W).',
+        'cancellation_no_was' => 'iptal no :no',
     ],
 
     'billing' => [
@@ -340,6 +341,7 @@ return [
             'reservations_dirty_check_in' => 'Kirli odaya girişi onaylama',
             'cashiering_adjust' => 'Kısmi düzeltme (Adjust, neden kodlu)',
             'cashiering_ar_write_off' => 'Cari hesapta silme (write-off)',
+            'profiles_anonymize' => 'Misafir profilini anonimleştirme (KVKK)',
         ],
     ],
 
@@ -877,6 +879,9 @@ Kaya, Ayşe
         'calcs' => ['per_person' => 'Kişi başı', 'per_adult' => 'Yetişkin başı', 'per_child' => 'Çocuk başı', 'per_room' => 'Oda başı'],
         'element_saved' => 'Paket elemanı kaydedildi.', 'element_deleted' => 'Paket elemanı silindi.',
         'packages_hint' => 'Gece kapanışında elemanlar gece fiyatından ayrılıp kendi departman kodlarına yazılır (ör. 110 Pension Breakfast); oda geliri = fiyat − elemanlar. Öğün işaretleri mutfak öğün sayılarını belirler.',
+        'allowance_outlet' => 'Hakkın outlet\'i (boş = aynı departman kodu)',
+        'allowance_unused' => 'Kullanılmayan hak',
+        'allowance_unused_opts' => ['forfeit' => 'Otelde kalır', 'credit' => 'Misafire alacak'],
     ],
 
     'qpost' => [
@@ -947,6 +952,7 @@ Kaya, Ayşe
             'night_audit_reset_dnd_mur' => 'Gece kapanışı MUR / DND işaretlerini kaldırır',
             'no_show_penalty_non_guaranteed' => 'No-show cezası garantisiz rezervasyon tiplerine de yazılır',
             'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
+            'deposit_request_same_currency_only' => 'Depozito isteği yalnız kendi dövizindeki ödemeyle karşılanır',
         ],
     ],
 
@@ -1535,5 +1541,10 @@ Kaya, Ayşe
         'currency' => 'Döviz',
         'currency_hint' => 'Yalnız paid-out: tutar bu dövizde, günün nakit kuruyla çevrilir',
         'err_currency_only' => 'Döviz yalnız paid-out koduyla kullanılabilir.',
+    ],
+    // Paket harcama hakkı (Suite8 allowance) — AllowanceService
+    'allowance' => [
+        'used' => 'Paket hakkından karşılandı (:code)',
+        'unused_credit' => 'Kullanılmayan paket hakkı alacak (:code)',
     ],
 ];

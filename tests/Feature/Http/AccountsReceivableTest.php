@@ -121,6 +121,8 @@ class AccountsReceivableTest extends DomainTestCase
         $st = $ar->statement((int) $acc->id, CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-12-31'));
         $aging = $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-12-01'));
         $this->assertSame([-250.0, -250.0, -250.0, -200.0], [$st['closing'], $ar->balance((int) $acc->id), $aging['total'], $aging['current']]);
+        // Suite8: alacak Alacak sütununda pozitif (Borç'ta eksi değil); yürüyen bakiye aynı
+        $this->assertSame([[0.0, 200.0, -200.0], [0.0, 50.0, -250.0]], $st['lines']->map(fn ($l) => [$l->debit, $l->credit, $l->balance])->all());
         $this->assertSame([-200.0, -200.0], [$ar->aging((int) $acc->id, CarbonImmutable::parse('2026-11-30'))['total'],   // tahsilat 01.12'de
             $ar->statement((int) $acc->id, CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-11-30'))['closing']]);
         $this->actingAs($this->user)->get('/accounts-receivable')->assertOk()->assertSee('-250,00')->assertDontSee('-50,00');
