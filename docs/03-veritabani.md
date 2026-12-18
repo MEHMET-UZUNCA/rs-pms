@@ -1030,8 +1030,11 @@ pms_daily_statistics:   id, property_id, business_date,
                           kayıtlarından (kaydın gecesinin, yoksa rezervasyonun oda tipi; oda dışı gelir dahil), gece tutarından değil; oda
                           tipine bağlanamayan kayıtlar (FA) envanteri 0 olan '' anahtarlı room_type satırına.
                           Gece kapanışı yazar (sil + yeniden yaz); geçmiş günler: `php artisan pms:statistics-backfill [--from= --to=
-                          --property= --overwrite]` — yalnız verisi olan günler (yazılmış gece ya da kayıt), toplam /
-                          oda tipi satırlarına dokunmaz; Fidelio'dan aktarılan geçmiş günlerde gece / kayıt yoksa o gün atlanır.
+                          --property= --overwrite]` — yalnız verisi olan günler (yazılmış gece ya da kayıt). Boyutları ve room_type
+                          satırlarını yazar (room_type: gece kapanışıyla aynı kod, DailyStatistics; envanteri olmayan günde gecesi / geliri
+                          olan oda tipleri envanteri 0 ile); total satırına dokunmaz. Satırı olan gün yalnız --overwrite ile yeniden
+                          yazılır (HATA-131 öncesi günlerin oda tipi satırları böyle düzelir). Fidelio'dan aktarılan geçmiş günlerde
+                          gece / kayıt yoksa o gün atlanır.
 pms_daily_revenue:      id, property_id, business_date, transaction_code_id FK, outlet_id FK null,
                         postings_count, net_amount, tax_amount, gross_amount     — Logo'ya kaynak
 pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar/package; gece kapanışı guest, deposit, ar yazar — LedgerBalanceService),

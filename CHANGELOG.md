@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **`pms:statistics-backfill` oda tipi satırlarını da yazar (HATA-131 devamı):** oda tipi satırları gece kapanışıyla aynı kodla (yeni
+  `DailyStatistics`; kapanış da onu kullanır) yazılır: `--overwrite` HATA-131 öncesi günlerin oda tipi satırlarını düzeltir (günübirlik
+  satılan odadan çıkar, gelir kayıtlardan, oda dışı gelir ve FA '' satırı), satırı olmayan gün `--overwrite` olmadan doldurulur. Envanteri
+  olmayan gün (Fidelio geçmişi): gecesi / geliri olan oda tipleri envanteri 0 ile. Toplam satırına dokunulmaz; oda tipleri toplanınca
+  toplam satırını verir (test). docs/03. (M.U)
 - **Tarayıcı duman testi CSP kapısı ve yeni akışlar:** `npm run e2e` sunucusu artık varsayılan olarak `CSP_ENFORCE=true` ile çalışır
   (`E2E_CSP_ENFORCE=0` yalnız rapor kipi; önceden ortam sıfırdan kurulduğu için CSP hep rapor kipindeydi). "Content Security Policy" geçen
   her konsol iletisi ve `/csp-report`'a her istek adımı kırar. Yeni akışlar: kartta refakatçi, yeni profil, içerideki misafirde
