@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Testlerde APP_DEBUG=false (Geliştirici 1):** `phpunit.xml` (ve yerel MariaDB test ayarı) hata ayıklama kapalı çalışır; 500 hatasında Laravel
+  hata sayfası Blade kaynağını içerdiğinden `assertSee` yanlışlıkla geçebiliyordu. Kapalıyken SQLite ve MariaDB tam takımında hata ayıklamaya
+  bağlı kırmızı test çıkmadı; yanlış geçen testler (DepositTest, ProfileDuplicateTest) önceden `assertOk` ile düzeltildi (HATA-126). (M.U)
 - **Beraberindeki misafirler (Suite8 Accompanying Guests) (Geliştirici 1):** rezervasyon kartı → Profiller'de beraberindeki misafir listesi;
   var olan kişi profili aranıp eklenir ya da ad, uyruk, doğum tarihi ve kimlikle (numara şifreli) yeni profil açılır; rol beraberinde / çocuk
   ve yaş; çıkarma (emniyet bildirimi varsa engellenir), denetim kaydı. Kimlik ekranda maskeli. Sicil kartında kişinin kimliği, içerideki
