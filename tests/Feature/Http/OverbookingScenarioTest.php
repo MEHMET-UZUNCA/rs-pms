@@ -103,4 +103,20 @@ class OverbookingScenarioTest extends DomainTestCase
         $this->assertSame(0, $this->available() < 0 ? 1 : 0,
             'reinstate of a cancelled reservation on a full day was accepted without overbooking check: available '.$this->available().', status '.$r->fresh()->status);
     }
+
+    /** Low (c): reddin "yine de" vaadi gerçek — overbooking yetkilisine düğme çıkar, yetkisize çıkmaz. */
+    public function test_reinstate_overbook_retry_for_authorised_user_only(): void
+    {
+        $r = $this->make('GTD', 'İptal, Misafir');
+        app(ReservationService::class)->cancel($r, (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id'));
+        $this->fill();
+        $this->actingAs($this->clerk)->post("/reservations/{$r->id}/reinstate")->assertSessionHas('error')->assertSessionMissing('overbook_retry');
+
+        $boss = User::create(['username' => 'AMIR', 'name' => 'AMIR', 'email' => 'amir@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $boss->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $retry = $this->actingAs($boss)->post("/reservations/{$r->id}/reinstate")->assertSessionHas('overbook_retry')->getSession()->get('overbook_retry');
+        $this->assertSame('cancelled', $r->fresh()->status);
+        $this->actingAs($boss)->post($retry, ['overbook' => 1])->assertSessionHas('status');
+        $this->assertSame(['confirmed', -1], [$r->fresh()->status, $this->available()]);
+    }
 }

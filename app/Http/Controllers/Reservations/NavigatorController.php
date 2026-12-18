@@ -221,7 +221,9 @@ class NavigatorController extends Controller
                         $note ?: null, $reservation->property_id);
                 }
             });
-        }, 'pms.res.reinstated');
+        }, 'pms.res.reinstated', route('reservations.reinstate', [$reservation] + ($live->isNotEmpty()   // low c: "yine de" ceza kararını korur
+            ? array_filter(['penalty_decision' => 1, 'reverse_penalty' => $reverse ? 1 : null, 'reason_code_id' => $data['reason_code_id'] ?? null, 'penalty_note' => $note ?: null])
+            : [])));
     }
 
     /** HATA-123: bekleme listesinden kesinleştir; yer yoksa overbooking yetkilisine "yine de" (kartla aynı kural). */
@@ -268,13 +270,17 @@ class NavigatorController extends Controller
         return back()->with('status', $message)->with('selected', $reservation->id);
     }
 
-    private function act(Reservation $reservation, \Closure $action, string $message): RedirectResponse
+    /** $overbookRetry: overbooking reddinde yetkiliye "yine de" düğmesi bu adrese overbook=1 ile gönderir (low c — ileti bunu vaat ediyordu). */
+    private function act(Reservation $reservation, \Closure $action, string $message, ?string $overbookRetry = null): RedirectResponse
     {
         $this->authorizeProperty($reservation->property_id);
         try {
             $action();
         } catch (ReservationException $e) {
-            return back()->with('error', $e->getMessage())->with('selected', $reservation->id);
+            $retry = $overbookRetry && str_starts_with($e->getMessage(), \App\Domain\Reservations\Services\BookingRules::OVERBOOK_MARK)
+                && Gate::allows('permission', 'reservations.overbooking') ? $overbookRetry : null;
+
+            return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('selected', $reservation->id);
         }
 
         return back()->with('status', __($message, ['name' => $reservation->profile?->display_name, 'no' => $reservation->confirmation_number]))->with('selected', $reservation->id);
