@@ -650,21 +650,38 @@ class NightAuditService
                 'created_at' => now(), 'updated_at' => now()]);
         }
 
-        $bucket = fn (array $buckets, string $col = 'net_amount') => (float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
-            ->where('p.property_id', $property->id)->where('p.business_date', $bd)->where('t.type', 'revenue')->whereIn('t.revenue_bucket', $buckets)->sum("p.{$col}");
-
         $rows = DB::table('pms_inventory_daily as i')->join('pms_room_types as rt', 'rt.id', '=', 'i.room_type_id')
             ->where('i.property_id', $property->id)->where('i.date', $bd)->select('i.*', 'rt.code', 'rt.beds')->get();
+
+        // HATA-131: oda tipi satırının geliri de toplam satırı gibi o günün gelir kayıtlarından — kaydın gecesinin (yoksa rezervasyonun) oda
+        // tipine. Oda tipine bağlanamayan kayıtlar (rezervasyonsuz hesap / FA, envanterde olmayan tip) '' anahtarlı oda tipi satırına; böylece
+        // oda tipi satırları toplanınca toplam satırını verir.
+        $typeIds = $rows->pluck('room_type_id')->map(fn ($id) => (string) $id)->all();
+        $byType = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+            ->leftJoin('pms_reservation_nights as n', 'n.id', '=', 'p.reservation_night_id')->leftJoin('pms_reservations as r', 'r.id', '=', 'p.reservation_id')   // nights:all — kaydın bağlı olduğu gece (oda tipi için)
+            ->where('p.property_id', $property->id)->where('p.business_date', $bd)->where('t.type', 'revenue')
+            ->groupBy(DB::raw('COALESCE(n.room_type_id, r.room_type_id)'), 't.revenue_bucket')
+            ->selectRaw('COALESCE(n.room_type_id, r.room_type_id) AS type_id, t.revenue_bucket AS bucket, SUM(p.net_amount) AS net_amount, SUM(p.amount) AS amount')->get()
+            ->each(function ($row) use ($typeIds) {
+                $row->type_key = in_array((string) $row->type_id, $typeIds, true) ? (string) $row->type_id : '';
+            });
+        // $type null: otelin bütün kayıtları (toplam satırı); dolu: o oda tipi anahtarının kayıtları
+        $bucket = fn (array $buckets, string $col = 'net_amount', ?string $type = null) => $type === null
+            ? (float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+                ->where('p.property_id', $property->id)->where('p.business_date', $bd)->where('t.type', 'revenue')->whereIn('t.revenue_bucket', $buckets)->sum("p.{$col}")
+            : round((float) $byType->where('type_key', $type)->whereIn('bucket', $buckets)->sum($col), 2);
+        $all = ['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other'];
         // HATA-116: günübirlik oda satılan odaya (doluluk) sayılmaz, rooms_day_use'a sayılır; geliri oda gelirindedir (Suite8)
         $sold = fn (?int $typeId, bool $dayUse = false) => ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'posted')
             ->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))
             ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['in_house', 'checked_out'])->where('is_day_use', $dayUse));
 
-        $insert = function (string $dimension, string $key, $inventory, ?int $typeId) use ($property, $bd, $sold, $bucket) {
+        $insert = function (string $dimension, string $key, $inventory, ?int $typeId) use ($property, $bd, $sold, $bucket, $all) {
+            $rev = $typeId === null ? null : ($typeId > 0 ? (string) $typeId : '');   // -1: oda tipine bağlanamayan gelir satırı
             $available = (int) $inventory->sum('physical_rooms');
             $roomsSold = (clone $sold($typeId))->count();
-            $roomRevenue = $typeId ? (float) (clone $sold($typeId))->sum('net_amount') + (float) $sold($typeId, true)->sum('net_amount') : $bucket(['room']);
-            $total = $typeId ? $roomRevenue : $bucket(['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other']);
+            $roomRevenue = $bucket(['room'], 'net_amount', $rev);
+            $total = $bucket($all, 'net_amount', $rev);
             DB::table('pms_daily_statistics')->insert([
                 'property_id' => $property->id, 'business_date' => $bd, 'dimension' => $dimension, 'dimension_key' => $key,
                 'rooms_available' => $available, 'rooms_ooo' => (int) $inventory->sum('out_of_order'), 'rooms_oos' => (int) $inventory->sum('out_of_service'),
@@ -684,15 +701,14 @@ class NightAuditService
                     ->when($typeId, fn ($q) => $q->where('r.room_type_id', $typeId))->distinct()->count('l.reservation_id'),
                 'rooms_sold_tentative' => (int) $inventory->sum('sold_tentative'),
                 'blocks_definite' => (int) $inventory->sum('block_remaining_definite'), 'blocks_tentative' => (int) $inventory->sum('block_remaining_tentative'),
-                'room_revenue_gross' => $typeId ? (float) (clone $sold($typeId))->sum('amount') : $bucket(['room'], 'amount'),
-                'total_revenue_gross' => $typeId ? (float) (clone $sold($typeId))->sum('amount')
-                    : $bucket(['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other'], 'amount'),
-                'telephone_revenue' => $typeId ? 0 : $bucket(['telephone']),
-                'allinc_food_revenue' => $typeId ? 0 : $bucket(['allinc_food']), 'allinc_beverage_revenue' => $typeId ? 0 : $bucket(['allinc_beverage']),
+                'room_revenue_gross' => $bucket(['room'], 'amount', $rev), 'total_revenue_gross' => $bucket($all, 'amount', $rev),
+                'telephone_revenue' => $bucket(['telephone'], 'net_amount', $rev),
+                'allinc_food_revenue' => $bucket(['allinc_food'], 'net_amount', $rev), 'allinc_beverage_revenue' => $bucket(['allinc_beverage'], 'net_amount', $rev),
                 'room_revenue' => $roomRevenue,
-                'breakfast_revenue' => $typeId ? 0 : $bucket(['breakfast']), 'lunch_revenue' => $typeId ? 0 : $bucket(['lunch']), 'dinner_revenue' => $typeId ? 0 : $bucket(['dinner']),
-                'fnb_revenue' => $typeId ? 0 : $bucket(['food', 'beverage']), 'minibar_revenue' => $typeId ? 0 : $bucket(['minibar']),
-                'other_revenue' => $typeId ? 0 : $bucket(['spa', 'laundry', 'other']), 'total_revenue' => $total,
+                'breakfast_revenue' => $bucket(['breakfast'], 'net_amount', $rev), 'lunch_revenue' => $bucket(['lunch'], 'net_amount', $rev),
+                'dinner_revenue' => $bucket(['dinner'], 'net_amount', $rev),
+                'fnb_revenue' => $bucket(['food', 'beverage'], 'net_amount', $rev), 'minibar_revenue' => $bucket(['minibar'], 'net_amount', $rev),
+                'other_revenue' => $bucket(['spa', 'laundry', 'other'], 'net_amount', $rev), 'total_revenue' => $total,
                 'occupancy_pct' => $available > 0 ? round($roomsSold / $available * 100, 2) : 0,
                 'adr' => $roomsSold > 0 ? round($roomRevenue / $roomsSold, 2) : 0,
                 'revpar' => $available > 0 ? round($roomRevenue / $available, 2) : 0,
@@ -703,6 +719,9 @@ class NightAuditService
         $insert('total', '', $rows, null);
         foreach ($rows as $row) {
             $insert('room_type', $row->code, collect([$row]), (int) $row->room_type_id);
+        }
+        if ($byType->where('type_key', '')->contains(fn ($r) => (float) $r->net_amount != 0.0 || (float) $r->amount != 0.0)) {
+            $insert('room_type', '', collect(), -1);   // envanteri / gecesi yok; yalnız gelir
         }
 
         // Suite8 Statistics by Market / Source / Rate Code / Nationality / Agent / Company (docs/03)

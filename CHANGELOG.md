@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **HATA-131 — istatistik boyutları toplam satırını vermiyordu:** market / kaynak / fiyat kodu / uyruk / acenta / şirket satırları
+  günübirlik geceleri satılan odaya, kişiye ve doluluğa sayıyordu (19.03: 32'ye karşı 29); artık toplam satırındaki gibi saymaz.
+  Rezervasyonsuz hesap (FA) gelirleri boyutlarda '' anahtarına yazılır. Oda tipi satırının geliri gece tutarından değil gelir
+  kayıtlarından gelir ve oda dışı geliri (kahvaltı, F&B, minibar…) de içerir (21.03: 80.866,62'ye karşı 69.133,31; toplam gelir = oda
+  geliri kalıyordu); oda tipine bağlanamayan gelir '' anahtarlı oda tipi satırındadır. Her boyutun satırları toplanınca toplam satırını
+  verir (test). Geçmiş günler: `pms:statistics-backfill --overwrite` (boyutlar); oda tipi satırı gece kapanışında yazılır. docs/03. (M.U)
 - **HATA-130 — eski kırık gece kapanışı yeniden sürdürülüyordu:** 22.03'ün iş günü ilerletme adımında kalmış çalışması, 23.03 ve 24.03
   kapandıktan sonra "yarıda kaldı" sayılıyordu: kapanış 22.03'ün adımlarını yeniden çalıştırıyor, 25.03'ü kapatmıyor ve boş ileti
   gösteriyordu. Artık yalnız şimdiki iş gününden bir önceki günün çalışması sürdürülür. Daha eski "running" / "failed" çalışmalar devralma
