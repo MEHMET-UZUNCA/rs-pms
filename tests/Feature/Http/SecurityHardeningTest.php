@@ -79,6 +79,9 @@ class SecurityHardeningTest extends DomainTestCase
         // Güvenlik G-7: HTML sayfasında CSP ve tarayıcı izinleri; HSTS yalnız HTTPS isteğinde; JSON'da CSP yok
         $this->get('/login')->assertHeader('Content-Security-Policy', SecurityHeaders::CSP)->assertHeader('Permissions-Policy')->assertHeaderMissing('Strict-Transport-Security');
         $this->get('https://localhost/login')->assertHeader('Strict-Transport-Security', SecurityHeaders::HSTS);
+        // Güvenlik G-8: özel disk /storage/{path} rotasıyla verilmez (imzalı olsa da); dosyalar yalnız yetki denetleyen ekranlardan
+        $this->assertFalse(app('router')->has('storage.local'));
+        $this->assertFalse(collect(app('router')->getRoutes()->getRoutes())->contains(fn ($r) => str_starts_with($r->uri(), 'storage/')));
         $this->getJson('/api/v1/room-types')->assertStatus(401)->assertHeaderMissing('Content-Security-Policy')->assertHeader('X-Content-Type-Options', 'nosniff');
 
         config(['cache.default' => 'array']);

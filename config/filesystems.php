@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Güvenlik G-8: özel dosyalar (ekler, kimlik taramaları, yedek raporlar) yalnız yetki denetleyen ekranlardan verilir;
+            // Laravel'in imzalı /storage/{path} indirme / yükleme rotası kullanılmıyor, kapalı
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

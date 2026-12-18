@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Güvenlik G-8: özel disk rotası kapalı (Geliştirici 1):** `storage/app/private` için Laravel'in imzalı `/storage/{path}` indirme / yükleme
+  rotası kullanılmıyordu, kapatıldı; ekler ve taramalar yalnız yetki denetleyen ekranlardan verilir. docs/27. (M.U)
 - **Güvenlik G-7: CSP, HSTS, Permissions-Policy (Geliştirici 1):** HTML sayfalarına Content-Security-Policy (kaynaklar yalnız bu sunucudan,
   eklenti yok, form yalnız bu siteye, çerçeve yalnız aynı site; satır içi betik nedeniyle `'unsafe-inline'`), HTTPS isteğine
   Strict-Transport-Security (1 yıl), her cevaba Permissions-Policy (kamera, mikrofon, konum kapalı). Vite geliştirme sunucusunda ve
