@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Parti 7: favori raporlar (pms_saved_reports):** rapor ekranında "Favorilere kaydet" (ad, sabit tarih, paylaş); favoriler rapor
+  ağacının üstünde, tek tıkla süzgeçleriyle açılır. Varsayılan (Suite8): tarihler iş gününe göre saklanır ve her açılışta ilerler; "Sabit
+  tarih" ile aynen kalır. Açmak için raporun grup yetkisi gerekir; paylaşmak / paylaşılanı silmek `reports.saved_share`. Test:
+  StatisticsModulesTest, e2e 08-statistics. docs/10 §10.7. (M.U)
 - **Parti 7: manuel istatistikler (pms_manual_statistics):** Diğer → Manuel İstatistikler; sayaç kodları Kod tabloları → Manuel istatistik
   kodları (varsayılan BFC / LUC / DIC kuver, SPA). İş gününe `statistics.manual`; Varsayılan (Suite8): kapanmış güne yalnız
   `statistics.manual_closed`, gelecek güne giriş yok, her değişiklik değişiklik kaydında. Manager raporunun sonunda gün / ay / yıl ve geçen

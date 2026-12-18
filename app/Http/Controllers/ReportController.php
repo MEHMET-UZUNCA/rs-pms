@@ -79,6 +79,8 @@ class ReportController extends Controller
             'roomTypes' => DB::table('pms_room_types')->where('property_id', $p->id)->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name']),
             'users' => DB::table('pms_users')->orderBy('username')->get(['id', 'username']),
             'base' => $p->base_currency,
+            'saved' => $saved = SavedReportController::visible((int) $p->id, (int) $request->user()->id),
+            'savedCurrent' => $request->filled('saved') ? $saved->firstWhere('id', (int) $request->query('saved')) : null,
         ]);
     }
 

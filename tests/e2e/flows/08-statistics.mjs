@@ -31,4 +31,17 @@ export default {
         await t.goto('/reports?r=manager&show=1');
         t.assert(await p.locator('[data-report-table] tbody tr', { hasText: 'BFC' }).count() === 1, 'Manager raporunda manuel istatistik yok');
     },
+    async 'favori rapor kaydet ve aç'(t) {
+        const p = t.page;
+        await t.goto('/reports?r=free_rooms&show=1');
+        await p.locator('[data-saved-details] summary').click();
+        await p.fill('[data-saved-form] [name=title]', 'E2E boş odalar');
+        await t.submit('form[data-saved-form]');
+        await t.ok('E2E boş odalar');
+        await t.see('E2E boş odalar', '[data-saved-banner]');
+        const link = p.locator('[data-saved-report]', { hasText: 'E2E boş odalar' });
+        t.assert(await link.count() === 1, 'favori rapor ağacında yok');
+        await t.clickNav(link);
+        t.assert(await p.locator('[data-report-table]').count() === 1, 'favori rapor açılmadı');
+    },
 };

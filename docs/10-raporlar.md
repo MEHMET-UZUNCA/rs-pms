@@ -170,3 +170,16 @@ Diğer → **Manuel İstatistikler** (`/statistics/manual`, yetki `statistics.ma
 - **Manager raporu:** değer girilmiş sayaçlar raporun sonunda "Manuel istatistikler" başlığı altında gün / ay / yıl ve geçen yıl
   toplamlarıyla. Tam sayı olan sayaç (kuver) tam sayı, ondalıklı olan iki haneli gösterilir.
 
+## 10.7 Favori raporlar (saved reports)
+
+Rapor ekranında (`/reports`) bir rapor açılınca **☆ Favorilere kaydet**: ad, isteğe bağlı **Sabit tarih** ve (yetkiyle) **Bütün kullanıcılarla
+paylaş**. Kayıt `pms_saved_reports` (rapor anahtarı `dataset`, süzgeçler `filters` JSON); yeni tablo gerekmedi. Favoriler rapor ağacının en
+üstünde **Favoriler** altında; tıklayınca rapor süzgeçleriyle açılır ve gösterilir (tek tık). Açık favoride **Favoriyi sil**.
+
+- **Tarihler, Varsayılan (Suite8):** iş gününe göre kaydedilir (ör. "iş günü +1", "iş günü … +13") ve her açılışta o günün iş gününe göre
+  hesaplanır; "yarının gelişleri" her gün doğru gün açılır. **Sabit tarih** işaretlenirse girilen tarihler aynen kalır.
+- Saklanan süzgeçler: tarih / aralık, oda tipi, kullanıcı, odası atanmamış, yalnız temiz (raporda olanlar).
+- **Yetki:** favori, raporun grubunun yetkisiyle kaydedilir ve açılır; yetkisi olmayan raporun favorisi (paylaşılan olsa da) listede
+  görünmez. Paylaşmak ve paylaşılanı silmek `reports.saved_share` (SUP, IT1, FOM, GMH, ACC); herkes kendi favorisini siler. Başkasının
+  özel favorisi görünmez.
+- Gece kapanışı rapor paketine favori eklemek bu partide yok (paket sabit listeyle: `ReportCatalog::NIGHT_AUDIT_PACK`).

@@ -38,6 +38,7 @@ class ModuleDefaultsSeeder extends Seeder
         // Manuel istatistik: iş gününe ön büro amirleri, gece müdürü, muhasebe; kapanmış güne yalnız yönetim / muhasebe
         $this->permission('statistics.manual', 'Manuel istatistik girişi (iş günü)', 'reports', ['SUP', 'IT1', 'FOM', 'FOS', 'AUD', 'GMH', 'ACC']);
         $this->permission('statistics.manual_closed', 'Kapanmış güne manuel istatistik girişi', 'reports', ['SUP', 'IT1', 'FOM', 'ACC']);
+        $this->permission('reports.saved_share', 'Favori raporu paylaşma (bütün kullanıcılara)', 'reports', ['SUP', 'IT1', 'FOM', 'GMH', 'ACC']);
         // Varsayılan sayaçlar (otel Kod tablolarından değiştirir)
         $this->codes('manual_statistic', [['BFC', 'Kahvaltı kuver / Breakfast covers'], ['LUC', 'Öğle kuver / Lunch covers'], ['DIC', 'Akşam kuver / Dinner covers'],
             ['SPA', 'Spa misafiri / Spa guests']]);

@@ -14,6 +14,12 @@
             @if ($archive)<a href="{{ route('reports.index', array_filter(['r' => $key])) }}" class="btn" title="{{ __('pms.reports.live') }}">×</a>@endif
         </form>
         <nav class="flex-1 min-h-0 overflow-auto py-1" data-report-tree>
+            @if (! $archive && $saved->isNotEmpty())
+                <div class="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-muted" data-report-group>{{ __('pms.saved.group') }}</div>
+                @foreach ($saved as $s)
+                    <a href="{{ route('reports.saved.run', $s->id) }}" data-report-item data-saved-report="{{ $s->id }}" title="{{ __('pms.reports.r.'.$s->dataset) }}" @class(['block px-4 py-1 text-[13px] hover:bg-brand-50', 'bg-brand-100 font-semibold' => $savedCurrent?->id === $s->id])>★ {{ $s->title }}@if ($s->is_shared) <span class="text-muted text-[11px]">· {{ __('pms.saved.shared') }}</span>@endif</a>
+                @endforeach
+            @endif
             @foreach ($tree as $group => $items)
                 @php $items = $archive ? collect($items)->only($archive['keys']) : $items; @endphp
                 @if (collect($items)->isEmpty()) @continue @endif
@@ -73,6 +79,34 @@
                 <button class="btn" name="format" value="print" formtarget="_blank" data-hotkey="alt+p">{{ __('pms.res.print') }} <span class="kbd">Alt+P</span></button>
                 <button class="btn" name="format" value="csv" data-hotkey="alt+x">Excel (CSV) <span class="kbd">Alt+X</span></button>
             </form>
+            @if ($savedCurrent)
+                <div class="flex items-center gap-2 px-3 py-1.5 border-b border-line bg-brand-50 text-[13px]" data-saved-banner>
+                    <span>★ {{ __('pms.saved.banner', ['title' => $savedCurrent->title]) }}@if ($savedCurrent->is_shared) <span class="text-muted">· {{ __('pms.saved.shared') }}</span>@endif</span>
+                    @if ((int) $savedCurrent->user_id === (int) auth()->id() || ($savedCurrent->is_shared && auth()->user()->can('permission', 'reports.saved_share')))
+                        <form method="POST" action="{{ route('reports.saved.destroy', $savedCurrent->id) }}" class="ml-auto" data-confirm="{{ __('pms.saved.delete_confirm', ['title' => $savedCurrent->title]) }}">@csrf @method('DELETE')<button class="btn !h-7">{{ __('pms.saved.delete') }}</button></form>
+                    @endif
+                </div>
+            @else
+                <details class="px-3 py-1.5 border-b border-line text-[13px]" data-saved-details>
+                    <summary class="cursor-pointer text-brand-600">☆ {{ __('pms.saved.save_as') }}</summary>
+                    <form method="POST" action="{{ route('reports.saved.store') }}" class="flex flex-wrap items-end gap-2 pt-2" data-saved-form>
+                        @csrf
+                        <input type="hidden" name="r" value="{{ $key }}">
+                        <input type="hidden" name="from" value="{{ $filters['from']->format('d.m.Y') }}"><input type="hidden" name="to" value="{{ $filters['to']->format('d.m.Y') }}">
+                        @if ($filters['room_type'])<input type="hidden" name="room_type" value="{{ $filters['room_type'] }}">@endif
+                        @if ($filters['user'])<input type="hidden" name="user" value="{{ $filters['user'] }}">@endif
+                        @if ($filters['unassigned'])<input type="hidden" name="unassigned" value="1">@endif
+                        @if ($filters['clean'])<input type="hidden" name="clean" value="1">@endif
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.saved.title_field') }}</span><input name="title" value="{{ __('pms.reports.r.'.$key) }}" maxlength="150" class="input w-64" required></label>
+                        @if (array_intersect(['date', 'range'], $report['filters']))
+                            <label class="flex items-center gap-1 h-8" title="{{ __('pms.saved.fixed_hint') }}"><input type="checkbox" name="fixed_dates" value="1"> {{ __('pms.saved.fixed_dates') }}</label>
+                        @endif
+                        @can('permission', 'reports.saved_share')<label class="flex items-center gap-1 h-8"><input type="checkbox" name="is_shared" value="1"> {{ __('pms.saved.share') }}</label>@endcan
+                        <button class="btn">{{ __('pms.saved.save') }}</button>
+                        <span class="text-[12px] text-muted">{{ __('pms.saved.hint') }}</span>
+                    </form>
+                </details>
+            @endif
             <div class="flex-1 min-h-0 overflow-auto">
                 @if ($result)
                     @include('reports._table', ['class' => 'grid-table min-w-full'])

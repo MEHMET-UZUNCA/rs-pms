@@ -76,7 +76,7 @@ Gösterim: ✅ tasarımda zaten var · ➕ bu karşılaştırmada eklendi · �
 | `itinerary` | ✅ | pms_bookings |
 | `kamra_app` | ⏭ | Yapay zekâ / MCP / Kamra platformu — kapsam dışı |
 | `kamra_connect_settings` | ⏭ | Yapay zekâ / MCP / Kamra platformu — kapsam dışı |
-| `kamra_custom_report` | ➕ | pms_saved_reports |
+| `kamra_custom_report` | ✅ | pms_saved_reports — rapor ekranında favoriler (docs/10 §10.7) |
 | `kamra_notification` | ➕ | pms_notifications |
 | `kamra_notification_read` | ➕ | pms_notification_reads |
 | `kamra_service_account` | ⏭ | Yapay zekâ / MCP / Kamra platformu — kapsam dışı |

@@ -1525,6 +1525,9 @@ pms_event_open_items:     id, event_booking_id FK, title, detail null, owner_sid
 pms_saved_reports:        id, property_id, user_id FK, title, is_shared, dataset, columns JSON, filters JSON,
                           group_by JSON, sort JSON, schedule (none/daily/weekly/monthly), schedule_time null,
                           recipients JSON null, last_sent_at null           — Kullanıcının kaydettiği rapor + e-posta zamanlama
+                          — Rapor ekranında favoriler (docs/10 §10.7): dataset = rapor anahtarı, filters = {dates: relative|fixed,
+                            from / to (iş gününe göre gün ya da tarih), room_type, user, unassigned, clean}; e-posta zamanlaması
+                            Ayarlar → Zamanlanmış görevler'de (pms_scheduled_tasks), schedule alanları kullanılmıyor
 pms_notifications:        id, property_id, module, subject, notifiable_type null, notifiable_id null, route null, created_at
 pms_notification_reads:   notification_id FK, user_id FK, read_at                       PK(notification_id, user_id)
 pms_webhooks:             id, property_id, label, url, events JSON, secret (şifreli), is_active,

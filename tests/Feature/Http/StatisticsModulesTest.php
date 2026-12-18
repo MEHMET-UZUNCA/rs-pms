@@ -146,4 +146,43 @@ class StatisticsModulesTest extends DomainTestCase
         $this->actingAs($fom)->get('/statistics/manual?date=02.12.2026')->assertDontSee('data-code="BFC"', false);
         $this->actingAs($this->makeUser('HKA1', 'HKA'))->get('/statistics/manual')->assertForbidden();
     }
+
+    public function test_saved_report_runs_with_relative_or_fixed_dates_and_sharing_rules(): void
+    {
+        $this->actingAs($this->admin)->get('/reports?r=arrivals&from=02.12.2026&show=1')->assertOk()->assertSee('data-saved-form', false);
+        $res = $this->actingAs($this->admin)->post('/reports/saved', ['r' => 'arrivals', 'title' => 'Yarının gelişleri', 'from' => '02.12.2026', 'to' => '02.12.2026', 'unassigned' => 1]);
+        $saved = DB::table('pms_saved_reports')->firstOrFail();
+        $res->assertRedirect('/reports/saved/'.$saved->id);
+        $this->assertSame(['dates' => 'relative', 'from' => 1, 'unassigned' => true], json_decode($saved->filters, true));
+        $this->actingAs($this->admin)->get('/reports/saved/'.$saved->id)->assertRedirect('/reports?r=arrivals&show=1&saved='.$saved->id.'&from=02.12.2026&unassigned=1');
+        $this->actingAs($this->admin)->get('/reports?r=arrivals&show=1&saved='.$saved->id.'&from=02.12.2026')->assertOk()
+            ->assertSee('data-saved-banner', false)->assertSee('data-saved-report="'.$saved->id.'"', false)->assertSee('Yarının gelişleri');
+
+        // İş günü ilerleyince göreli tarih de ilerler; sabit tarih kalır
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-05']);
+        $this->actingAs($this->admin)->get('/reports/saved/'.$saved->id)->assertRedirect('/reports?r=arrivals&show=1&saved='.$saved->id.'&from=06.12.2026&unassigned=1');
+        $this->actingAs($this->admin)->post('/reports/saved', ['r' => 'cancellations', 'title' => 'Kasım iptalleri', 'from' => '01.11.2026', 'to' => '30.11.2026', 'fixed_dates' => 1, 'is_shared' => 1]);
+        $fixed = DB::table('pms_saved_reports')->where('title', 'Kasım iptalleri')->firstOrFail();
+        $this->assertTrue((bool) $fixed->is_shared);
+        $this->actingAs($this->admin)->get('/reports/saved/'.$fixed->id)->assertRedirect('/reports?r=cancellations&show=1&saved='.$fixed->id.'&from=01.11.2026&to=30.11.2026');
+        $this->actingAs($this->admin)->post('/reports/saved', ['r' => 'journal', 'title' => 'Yevmiye', 'from' => 't', 'is_shared' => 1]);
+        $journal = DB::table('pms_saved_reports')->where('title', 'Yevmiye')->value('id');
+
+        // Ön büro görevlisi: başkasının özel favorisini ve yetkisi olmayan (finans) paylaşılanı göremez; paylaşamaz, paylaşılanı silemez
+        $foa = $this->makeUser('FOA1', 'FOA');
+        $this->actingAs($foa)->get('/reports/saved/'.$saved->id)->assertNotFound();
+        $this->actingAs($foa)->get('/reports/saved/'.$journal)->assertNotFound();
+        $this->actingAs($foa)->get('/reports/saved/'.$fixed->id)->assertRedirect();
+        $this->actingAs($foa)->get('/reports')->assertSee('data-saved-report="'.$fixed->id.'"', false)->assertDontSee('data-saved-report="'.$saved->id.'"', false)
+            ->assertDontSee('data-saved-report="'.$journal.'"', false);
+        $this->actingAs($foa)->post('/reports/saved', ['r' => 'arrivals', 'title' => 'Paylaş', 'is_shared' => 1])->assertSessionHas('error');
+        $this->actingAs($foa)->post('/reports/saved', ['r' => 'journal', 'title' => 'Finans'])->assertForbidden();
+        $this->actingAs($foa)->delete('/reports/saved/'.$fixed->id)->assertSessionHas('error');
+        $this->actingAs($foa)->post('/reports/saved', ['r' => 'arrivals', 'title' => 'Benim'])->assertRedirect();
+        $mine = DB::table('pms_saved_reports')->where('title', 'Benim')->value('id');
+        $this->actingAs($this->admin)->get('/reports/saved/'.$mine)->assertNotFound();
+        $this->actingAs($foa)->delete('/reports/saved/'.$mine)->assertSessionHas('status');
+        $this->actingAs($this->admin)->delete('/reports/saved/'.$fixed->id)->assertRedirect('/reports?r=cancellations');
+        $this->assertSame(2, DB::table('pms_saved_reports')->count());
+    }
 }
