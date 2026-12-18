@@ -207,6 +207,7 @@ return [
     ],
 
     'rack' => [
+        'hk_filter' => 'Kat hizmeti durumu', 'all_hk' => 'Tüm temizlik durumları', 'feature_filter' => 'Oda özelliği', 'all_features' => 'Tüm özellikler', 'vacant_only' => 'Yalnız boş', 'vacant_hint' => 'Görünen dönemde rezervasyonu ve OOO / OOS kaydı olmayan odalar',
         'group_by_type' => 'Tipe göre grupla', 'quick_post' => 'Hızlı kayıt',
         'actions' => ['post' => 'Hızlı kayıt', 'card' => 'Rezervasyon kartı', 'folio' => 'Folyo / ödeme', 'checkin' => 'Giriş yap', 'checkout' => 'Çıkış yap'],
         'moved' => ':name — :room numaralı oda, :from–:to.', 'in_house_arrival' => 'İçerideki misafirin giriş tarihi değişmez; yalnız oda ya da çıkış tarihi değişir.',

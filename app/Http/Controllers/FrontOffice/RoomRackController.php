@@ -23,6 +23,8 @@ class RoomRackController extends Controller
 {
     public const SPANS = [7, 14, 30];
 
+    public const HK_FILTERS = ['clean', 'dirty', 'inspected', 'pickup'];
+
     public function index(Request $request): View
     {
         $property = app(Property::class);
@@ -33,12 +35,18 @@ class RoomRackController extends Controller
         $typeId = (int) $request->query('room_type');
         $floorId = (int) $request->query('floor');
         $grouped = $request->boolean('group');   // oda tipine göre gruplu
+        // Suite8 Room Plan süzgeçleri: kat hizmeti durumu, yalnız boş odalar (görünen dönemin tamamında rezervasyon / OOO-OOS yok), oda özelliği
+        $hkStatus = in_array($request->query('hk'), self::HK_FILTERS, true) ? (string) $request->query('hk') : '';
+        $vacantOnly = $request->boolean('vacant');
+        $featureId = (int) $request->query('feature');
 
         $rooms = DB::table('pms_rooms as r')->join('pms_room_types as t', 't.id', '=', 'r.room_type_id')
             ->leftJoin('pms_floors as f', 'f.id', '=', 'r.floor_id')
             ->where('r.property_id', $property->id)->where('r.is_active', true)->where('r.is_pseudo', false)
             ->when($typeId, fn ($q) => $q->where('r.room_type_id', $typeId))
             ->when($floorId, fn ($q) => $q->where('r.floor_id', $floorId))
+            ->when($hkStatus, fn ($q) => $q->where('r.hk_status', $hkStatus))
+            ->when($featureId, fn ($q) => $q->whereExists(fn ($e) => $e->from('pms_room_feature_room as fr')->whereColumn('fr.room_id', 'r.id')->where('fr.room_feature_id', $featureId)))
             ->when($grouped, fn ($q) => $q->orderBy('t.sort')->orderBy('t.code'))->orderBy('r.number')
             ->get(['r.id', 'r.number', 'r.fo_status', 'r.hk_status', 'r.service_status', 'r.service_flag', 't.code as type_code', 't.name as type_name', 'f.code as floor_code']);
 
@@ -77,6 +85,10 @@ class RoomRackController extends Controller
                 }
             });
 
+        if ($vacantOnly) {
+            $rooms = $rooms->reject(fn ($r) => ! empty($bars[$r->id]))->values();
+        }
+
         // Günlük özet: dolu oda (atanmış rezervasyon) ve odası atanmamış rezervasyon sayısı
         $days = [];
         $active = DB::table('pms_reservations')->where('property_id', $property->id)->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'in_house'])
@@ -94,7 +106,8 @@ class RoomRackController extends Controller
         return view('front-office.room-rack', [
             'rooms' => $rooms, 'bars' => $bars, 'days' => $days, 'start' => $start, 'span' => $span, 'businessDate' => $bd,
             'connections' => \App\Domain\Inventory\Support\RoomConnections::map($property->id, $rooms->pluck('id')),   // B6
-            'typeId' => $typeId, 'floorId' => $floorId, 'grouped' => $grouped,
+            'typeId' => $typeId, 'floorId' => $floorId, 'grouped' => $grouped, 'hkStatus' => $hkStatus, 'vacantOnly' => $vacantOnly, 'featureId' => $featureId,
+            'features' => DB::table('pms_room_features')->where('property_id', $property->id)->orderBy('code')->get(['id', 'code', 'name']),
             'manualCodes' => DB::table('pms_transaction_codes')->where('property_id', $property->id)->whereNotIn('type', ['payment', 'deposit'])->where('is_active', true)
                 ->where('manual_post_allowed', true)->where('disabled_in_billing', false)->whereNull('deleted_at')->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']),
             'types' => DB::table('pms_room_types')->where('property_id', $property->id)->orderBy('sort')->get(['id', 'code']),

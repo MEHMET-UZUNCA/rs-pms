@@ -230,6 +230,11 @@ arızalı (OOO) ve hizmet dışı (OOS) dönemler gri; dönem başından önce b
 (VC, VD, OC, OD). Altta her gün dolu oda / doluluk yüzdesi ve odası atanmamış rezervasyon sayısı. 7 / 14 / 30 gün, `Alt+←` / `Alt+→`
 önceki/sonraki dönem, iş gününe dön, oda tipi ve kat süzgeci. Çubuğa tıklama rezervasyon kartını açar. (Sürükle-bırakla oda değiştirme sonra.)
 
+**Süzgeçler (Suite8 Room Plan):** oda tipi, kat, kat hizmeti durumu (Clean / Dirty / Inspected / Pick Up; odanın bugünkü durumu), oda
+özelliği (Ayarlar → oda özellikleri; tanım yoksa kutu görünmez) ve **Yalnız boş**: görünen dönemin (7 / 14 / 30 gün) tamamında rezervasyon
+çubuğu ve OOO / OOS dönemi olmayan odalar. Süzgeçler birlikte çalışır, dönem / gün sayısı değişince korunur; altta günlük doluluk her zaman
+bütün otelin. Adres parametreleri `hk`, `feature`, `vacant=1`.
+
 **Bağlantılı odalar (B6, Suite8 Connecting Rooms):** Ayarlar → Odalar → oda kartında "Bağlantılı odalar" (oda numaraları virgülle; iki yönlü
 kaydedilir, kendisi ve bilinmeyen numara reddedilir, değişiklik denetim kaydına yazılır). Oda listesinde "Bağlantılı" sütunu, oda planında oda
 satırında `⇄1105`, rezervasyon kartında oda seçiminde `⇄` ve odanın altında bağlantılı odalar ile konaklama tarihlerindeki rezervasyonlar

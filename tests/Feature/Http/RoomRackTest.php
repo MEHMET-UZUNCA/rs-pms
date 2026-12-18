@@ -49,6 +49,29 @@ class RoomRackTest extends DomainTestCase
         $this->assertStringNotContainsString('Yılmaz, Ahmet', $html);
     }
 
+    /** Suite8 Room Plan süzgeçleri: kat hizmeti durumu, yalnız boş odalar, oda özelliği. */
+    public function test_hk_status_vacant_and_feature_filters(): void
+    {
+        $count = fn (string $q) => substr_count($this->actingAs($this->user)->get('/room-rack?'.$q)->assertOk()->getContent(), 'data-room="');
+        $all = $count('');
+        $dirty = DB::table('pms_rooms')->where('property_id', $this->property)->where('is_active', true)->where('is_pseudo', false)->where('hk_status', 'dirty')->count();
+        $this->assertSame($dirty, $count('hk=dirty'));
+        $this->assertSame($all, $count('hk=bogus'));   // bilinmeyen değer süzmez
+
+        $vacantHtml = $this->actingAs($this->user)->get('/room-rack?vacant=1')->getContent();
+        $this->assertLessThan($all, substr_count($vacantHtml, 'data-room="'));
+        $this->assertStringNotContainsString('Yılmaz, Ahmet', $vacantHtml);   // 1102 dolu: listede yok
+        $this->assertStringNotContainsString('data-kind="in_house"', $vacantHtml);
+
+        $feature = DB::table('pms_room_features')->insertGetId(['property_id' => $this->property, 'code' => 'SEA', 'name' => 'Deniz manzarası', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['1102', '1103'] as $n) {
+            DB::table('pms_room_feature_room')->insert(['room_id' => DB::table('pms_rooms')->where('number', $n)->value('id'), 'room_feature_id' => $feature]);
+        }
+        $html = $this->actingAs($this->user)->get('/room-rack?feature='.$feature)->assertSee('Deniz manzarası')->getContent();
+        $this->assertSame(2, substr_count($html, 'data-room="'));
+        $this->assertLessThan(2, $count('feature='.$feature.'&vacant=1'));   // süzgeçler birlikte: dolu 1102 düşer
+    }
+
     public function test_day_use_reservation_shows_on_its_day_without_resize(): void
     {
         $id = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Petrov')->value('r.id');

@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Room Rack süzgeçleri (Suite8 Room Plan):** oda tipi ve kata ek olarak kat hizmeti durumu, oda özelliği ve "Yalnız boş" (görünen
+  dönemde rezervasyonu ve OOO / OOS'u olmayan odalar); süzgeçler dönem değişince korunur. docs/07, docs/25. (M.U)
 - **Gece kapanışının OOO / OOS bitiş kaydı (test turu düşük a):** süresi biten arızanın dönüş durumu ve hizmet durumu oda durum geçmişine
   kaynak `night_audit` ile yazılır (önceden `manual`). docs/07. (M.U)
 - **SORU-28 — takılı gece kapanışında iş günü kilitli:** Varsayılan (Suite8): takılı ("running", sinyalsiz) kapanış da folyo kayıtlarını

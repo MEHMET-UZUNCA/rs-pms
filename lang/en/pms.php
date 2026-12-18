@@ -207,6 +207,7 @@ return [
     ],
 
     'rack' => [
+        'hk_filter' => 'Housekeeping status', 'all_hk' => 'All HK statuses', 'feature_filter' => 'Room feature', 'all_features' => 'All features', 'vacant_only' => 'Vacant only', 'vacant_hint' => 'Only rooms with no reservation and no OOO / OOS in the displayed period',
         'group_by_type' => 'Group by type', 'quick_post' => 'Quick posting',
         'actions' => ['post' => 'Quick posting', 'card' => 'Reservation card', 'folio' => 'Folio / payment', 'checkin' => 'Check in', 'checkout' => 'Check out'],
         'moved' => ':name — room :room, :from–:to.', 'in_house_arrival' => 'The arrival date of an in-house guest cannot change; only the room or the departure date.',
