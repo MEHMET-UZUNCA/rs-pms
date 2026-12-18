@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Düşük (h): doğrulama iletilerinde etiketsiz alan adı kalmadı (Geliştirici 1):** Uyandırma formu boş gönderilince "date zorunlu"
+  çıkıyordu; denetleyiciye "Tarih" etiketi eklendi. Tarama: denetleyicilerde etiketi verilmemiş 354 doğrulanan alan (ör. note, code,
+  currency_code, room_type_id, rooms.*) lang/tr ve lang/en validation.php 'attributes' içine Türkçe / İngilizce etiketle eklendi
+  (denetleyicinin verdiği etiket önceliklidir). Yeni ValidationAttributeLabelsTest (PHP belirteçleriyle) app/ içindeki her
+  validate / validateWithBag / Validator::make çağrısında etiketsiz alan kalırsa düşer; web API (Api/V1) alan adlarını olduğu gibi
+  döndürür, sayılmaz. Test: PbxTest (boş uyandırma formu "Tarih zorunlu.").
 - **Düşük (e): hızlı rezervasyonda fiyatsız satır müsait değil (Geliştirici 1):** Tarihler için tutarı olmayan oda tipi ("—") yine
   "Rezervasyon" düğmesi gösteriyor, kart da reddediyordu. Suite8 gibi satır "Müsait değil (bu tarihlerde fiyat yok)" yazar, düğme yok
   — Varsayılan (Suite8). Fiyat sorgusu tablosunda fiyatsız hücre zaten bağlantısızdı. docs/21. Test: QuickReservationTest.

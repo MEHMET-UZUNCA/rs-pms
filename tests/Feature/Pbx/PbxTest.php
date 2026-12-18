@@ -222,6 +222,9 @@ class PbxTest extends DomainTestCase
         $this->actingAs($user)->post("/wake-up/{$id}/cancel")->assertSessionHas('status');
         $this->assertStringStartsWith('WC|RN1102|', collect($this->out())->last());
         $this->actingAs($user)->post('/wake-up', ['room' => '9999', 'date' => $tomorrow->format('d.m.Y'), 'time' => '07:30'])->assertSessionHasErrors('room');
+        // Düşük h: boş form iletisinde alan adı etiketli ("date zorunlu" değil)
+        $this->app->setLocale('tr');
+        $this->actingAs($user)->post('/wake-up', [])->assertSessionHasErrors(['date' => 'Tarih zorunlu.', 'room' => 'Oda zorunlu.']);
     }
 
     private function admin(): User

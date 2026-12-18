@@ -40,7 +40,7 @@ class WakeUpController extends Controller
     {
         $p = app(Property::class);
         $data = $request->validate(['room' => ['required', 'string', 'max:10'], 'date' => ['required', 'string'], 'time' => ['required', 'date_format:H:i'],
-            'note' => ['nullable', 'string', 'max:200']], [], ['room' => __('pms.wakeup.room'), 'time' => __('pms.wakeup.time'), 'note' => __('pms.wakeup.note')]);
+            'note' => ['nullable', 'string', 'max:200']], [], ['room' => __('pms.wakeup.room'), 'date' => __('pms.wakeup.date'), 'time' => __('pms.wakeup.time'), 'note' => __('pms.wakeup.note')]);
         $date = BusinessDateInput::parse($data['date'], CarbonImmutable::today());
         $at = $date ? CarbonImmutable::parse($date->toDateString().' '.$data['time']) : null;
         if (! $at || $at->lt(now()->subMinute())) {
