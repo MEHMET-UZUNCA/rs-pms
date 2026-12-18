@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (f): `pms:statistics-backfill --overwrite --totals`:** geri doldurma eski toplam satırlarına dokunmuyordu; 14 eski günde gelir
+  6,67 / 13,34, 3 günde satılan oda 1 farklıydı (HATA-116 öncesi günübirlik sayılmış). `--totals` toplam satırını da oda tipi satırlarıyla
+  aynı kodla gelir kayıtlarından / gecelerden yeniden yazar; varsayılan kapalı (yalnız `--overwrite` ile, geçmiş sessizce değişmez). Fidelio
+  geçmişi de bununla yazılacak. Test: DimensionStatisticsTest. docs/03. (M.U)
 - **Düşük (g): birden çok çakışmada yol gösterici cümle bir kez:** SORU-31 uzatması durunca "Misafirin çıkışını yapın ya da diğer
   rezervasyonu taşıyın…" her rezervasyondan sonra tekrarlanıyordu; artık rezervasyonlar sırayla, cümle bir kez sonda. Test:
   NightAuditDueOutTest. (M.U)

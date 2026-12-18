@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Log;
  * (DailyStatistics, HATA-131: toplanınca toplam satırını verir); toplam satırına dokunmaz. Satırı olan gün --overwrite ile yeniden yazılır.
  *   php artisan pms:statistics-backfill                                  eksik günleri doldurur (ilk yazılmış geceden iş gününün bir öncesine)
  *   php artisan pms:statistics-backfill --from=2026-12-01 --overwrite    aralığı yeniden hesaplar
+ *   php artisan pms:statistics-backfill --overwrite --totals             toplam satırını da kayıtlardan yeniden yazar (Varsayılan: dokunmaz)
  */
 class StatisticsBackfill extends Command
 {
@@ -22,12 +23,20 @@ class StatisticsBackfill extends Command
         {--property= : Tesis kodu (boşsa bütün tesisler)}
         {--from= : Başlangıç günü (boşsa ilk yazılmış gece / kayıt günü)}
         {--to= : Bitiş günü (en çok iş gününün bir öncesi)}
-        {--overwrite : Boyut satırı olan günleri de yeniden hesapla}';
+        {--overwrite : Boyut satırı olan günleri de yeniden hesapla}
+        {--totals : --overwrite ile: toplam satırını da gelir kayıtlarından / gecelerden yeniden yaz (varsayılan: toplam satırına dokunulmaz)}';
 
     protected $description = 'Geçmiş günlerin oda tipi, market / kaynak / fiyat kodu / uyruk / acenta / şirket istatistiklerini yazar';
 
     public function handle(DimensionStatistics $statistics, DailyStatistics $daily): int
     {
+        // Düşük f: toplam satırı (geçmiş) yalnız açıkça istenince, --overwrite ile yeniden yazılır
+        $totals = (bool) $this->option('totals');
+        if ($totals && ! $this->option('overwrite')) {
+            $this->error('--totals yalnız --overwrite ile kullanılır (toplam satırı geçmişte sessizce değişmesin).');
+
+            return self::FAILURE;
+        }
         $properties = DB::table('pms_properties')->when($this->option('property'), fn ($q, $c) => $q->where('code', $c))->get(['id', 'code', 'current_business_date']);
         foreach ($properties as $property) {
             $last = CarbonImmutable::parse($property->current_business_date)->subDay();
@@ -52,9 +61,10 @@ class StatisticsBackfill extends Command
 
                     continue;
                 }
-                DB::transaction(function () use ($statistics, $daily, $property, $date, $dimensions, $roomTypes) {
+                DB::transaction(function () use ($statistics, $daily, $property, $date, $dimensions, $roomTypes, $totals) {
                     if ($roomTypes) {
-                        $daily->write((int) $property->id, $date, withTotal: false);   // HATA-131: toplam satırına dokunmaz
+                        // HATA-131: toplam satırına yalnız --totals ile dokunulur (aynı kod: oda tipleri toplanınca toplamı verir)
+                        $daily->write((int) $property->id, $date, withTotal: $totals);
                     }
                     if ($dimensions) {
                         $statistics->write((int) $property->id, $date);
