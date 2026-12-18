@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Düşük (i): `--totals` günlük geliri de yazar, kapanışsız güne yazmaz:** `--overwrite --totals` sonrası 11 eski günde istatistik
+  pms_daily_revenue'dan 6,67 / 13,34 farklıydı (kapanış biterken düşmüş minibar kayıtları); 11–13.12 (ilk kapanıştan önce) total satırı
+  yaratılmıştı. Artık --totals aynı günün günlük gelirini de istatistikle aynı kayıt kümesinden yeniden yazar (Manager = Daily Revenue,
+  Suite8; gece kapanışı da aynı kodu kullanır) ve gece kapanışı tamamlanmamış günlere total satırı / günlük gelir yazmaz, bu günleri
+  listeler. Daha önce yaratılmış kapanışsız total satırları silinmez. Test: DimensionStatisticsTest. docs/03. (M.U)
 - **Düşük (e): hızlı rezervasyonda fiyatsız satır müsait değil (Geliştirici 1):** Tarihler için tutarı olmayan oda tipi ("—") yine
   "Rezervasyon" düğmesi gösteriyor, kart da reddediyordu. Suite8 gibi satır "Müsait değil (bu tarihlerde fiyat yok)" yazar, düğme yok
   — Varsayılan (Suite8). Fiyat sorgusu tablosunda fiyatsız hücre zaten bağlantısızdı. docs/21. Test: QuickReservationTest.
