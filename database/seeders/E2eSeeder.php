@@ -82,6 +82,13 @@ class E2eSeeder extends Seeder
         app(NightAuditService::class)->postNight(Property::query()->findOrFail($p), $night->fresh(), $user->id);
         DB::table('pms_properties')->where('id', $p)->update(['current_business_date' => $bd->toDateString()]);
 
+        // A/R: şirket hesabı (hesap ve ekstre ekranları)
+        $company = DB::table('pms_profiles')->insertGetId(['property_id' => $p, 'type' => 'company', 'display_name' => 'E2E Seyahat Ltd',
+            'company_name' => 'E2E Seyahat Ltd', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_ar_accounts')->insert(['property_id' => $p, 'account_number' => 'E2E01', 'profile_id' => $company, 'name' => 'E2E Seyahat Ltd',
+            'ar_account_type_id' => DB::table('pms_ar_account_types')->where('property_id', $p)->value('id'), 'currency_code' => 'TRY',
+            'created_at' => now(), 'updated_at' => now()]);
+
         // Logo: bütün kalemler eşlenmiş (parti indirilebilir)
         foreach (LogoMappings::rows($p) as $type => $rows) {
             foreach ($rows as $row) {

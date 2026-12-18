@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Tarayıcı duman testi CSP kapısı ve yeni akışlar:** `npm run e2e` sunucusu artık varsayılan olarak `CSP_ENFORCE=true` ile çalışır
+  (`E2E_CSP_ENFORCE=0` yalnız rapor kipi; önceden ortam sıfırdan kurulduğu için CSP hep rapor kipindeydi). "Content Security Policy" geçen
+  her konsol iletisi ve `/csp-report`'a her istek adımı kırar. Yeni akışlar: kartta refakatçi, yeni profil, içerideki misafirde
+  anonimleştirme reddi, A/R hesabı ve ekstresi, kullanıcı listesi, genel ayarlar (bütün sekmeler, gece kapanışı sekmesinin kaydı). E2eSeeder
+  bir A/R hesabı (E2E01) açar. 22 adım, CSP uygulanırken ihlal yok. docs/15 §15.13. (M.U)
 - **Düşük (b): başka üst kaydın alt kaydı 404 (Geliştirici 1):** Rezervasyon paketi, yönlendirme kuralı, sabit ücret, depozito isteği
   durumu, refakatçi ve paket elemanı adreste başka rezervasyonun / paketin kaydıyla çağrılınca hiçbir şey yapmadan boş iletili 302
   dönüyordu. Artık kayıt adresteki üst kayda ait değilse 404 (diğer ekranlar gibi). HATA-132 ret iletisi: flash ayarlı ve yönlendirilen
