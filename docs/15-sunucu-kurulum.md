@@ -179,7 +179,8 @@ sudo ufw allow from 192.168.200.11 to any port 5010 proto tcp && sudo ufw allow 
 ## 15.6 Yedekleme ve geri yükleme
 
 `pms:backup` tutarlı (`--single-transaction`, kilitsiz) bir döküm alır, gzip'ler, `BACKUP_PATH`'e yazar, `BACKUP_COPY_PATH`'e kopyalar,
-`BACKUP_KEEP_DAYS`'ten eski yedekleri siler. Elle:
+`BACKUP_KEEP_DAYS`'ten eski yedekleri siler. Değerler `config/backup.php` üzerinden okunur; `.env` değişince
+`php artisan optimize` (yapılandırma önbelleği) yeniden çalıştırılır. Elle:
 
 ```bash
 cd /var/www/rs-pms && sudo -u www-data php artisan pms:backup

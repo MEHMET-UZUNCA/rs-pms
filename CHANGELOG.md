@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Yedek yolu canlıda yok sayılıyordu (Geliştirici 1, go-live incelemesi):** `pms:backup` `BACKUP_PATH`, `BACKUP_COPY_PATH`,
+  `BACKUP_KEEP_DAYS`'i doğrudan `env()` ile okuyordu. Canlıda `php artisan optimize` yapılandırmayı önbelleğe aldığından `env()` boş döner:
+  yedek `/var/backups/rs-pms` yerine `storage/app/backups`'a yazılır, ikinci yere (ağ / ikinci disk) **kopyalanmazdı**. Değerler artık
+  yeni `config/backup.php`'den okunur. Test: BackupCommandTest. Belge: docs/15 §15.6.
 - **docs/27: kimlik taraması ekleri otel kararı (Geliştirici 1):** Açık soru kapandı — otel kararı: KVKK anonimleştirmesi kimlik
   taraması eklerini silmez; kaldırılması istenen tarama personelce elle, mevcut ek silme yetkisiyle silinir. Kod değişikliği yok.
 - **Düşük (c): Do Not Move kaldırılıp aynı kayıtta oda değişimi (Geliştirici 1):** Kartta "Oda değiştirilmez" işareti kaldırılıp aynı

@@ -10,7 +10,7 @@ use Symfony\Component\Process\Process;
 /**
  * Veritabanı yedeği: MySQL / MariaDB'de mysqldump (--single-transaction, tutarlı ve kilitsiz), SQLite'ta dosya kopyası; gzip'lenir,
  * BACKUP_PATH'e (varsayılan storage/app/backups) yazılır, BACKUP_COPY_PATH verilmişse (ör. ağ paylaşımı / ikinci disk) oraya da kopyalanır,
- * BACKUP_KEEP_DAYS'ten eski yedekler silinir. Parola komut satırına değil geçici seçenek dosyasına yazılır.
+ * BACKUP_KEEP_DAYS'ten eski yedekler silinir (config/backup.php; canlıda yapılandırma önbellekli olduğundan env() kullanılmaz). Parola komut satırına değil geçici seçenek dosyasına yazılır.
  */
 class BackupDatabase extends Command
 {
@@ -22,7 +22,7 @@ class BackupDatabase extends Command
     {
         $name = $this->option('connection') ?: config('database.default');
         $db = config("database.connections.{$name}");
-        $dir = rtrim((string) (env('BACKUP_PATH') ?: storage_path('app/backups')), '/');
+        $dir = rtrim((string) (config('backup.path') ?: storage_path('app/backups')), '/');
         File::ensureDirectoryExists($dir, 0750);
         $stamp = now()->format('Y-m-d_His');
         $file = "{$dir}/rs-pms_{$name}_{$stamp}.".($db['driver'] === 'sqlite' ? 'sqlite.gz' : 'sql.gz');
@@ -56,12 +56,12 @@ class BackupDatabase extends Command
         chmod($file, 0640);
         $this->info('Yedek: '.$file.' ('.number_format(filesize($file) / 1024, 0, ',', '.').' KB)');
 
-        if ($copy = env('BACKUP_COPY_PATH')) {
+        if ($copy = config('backup.copy_path')) {
             File::ensureDirectoryExists($copy);
             File::copy($file, rtrim($copy, '/').'/'.basename($file)) ? $this->info('Kopya: '.$copy) : $this->warn('Kopyalanamadı: '.$copy);
         }
 
-        $keep = (int) ($this->option('keep') ?: env('BACKUP_KEEP_DAYS', 30));
+        $keep = (int) ($this->option('keep') ?: config('backup.keep_days', 30));
         $deleted = 0;
         foreach (glob("{$dir}/rs-pms_*") ?: [] as $old) {
             if (filemtime($old) < now()->subDays($keep)->getTimestamp() && @unlink($old)) {
