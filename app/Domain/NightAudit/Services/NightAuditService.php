@@ -242,7 +242,9 @@ class NightAuditService
 
         foreach (self::STEPS as $i => $step) {
             $done = DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)->where('status', 'done')->exists();
-            if ($done) {
+            // SORU-28: sürdürülen (devralınan / hata ya da kontrolden sonra yeniden çalışan) kapanışta gelir ve istatistik her zaman yeniden
+            // hesaplanır (sil + yeniden yaz): arada kapanan güne düşen kayıt da istatistiğe girer
+            if ($done && ! ($run && $step === 'statistics')) {
                 continue;
             }
             DB::table('pms_night_audit_steps')->updateOrInsert(['run_id' => $runId, 'code' => $step], ['sequence' => $i + 1, 'status' => 'running', 'started_at' => now()]);

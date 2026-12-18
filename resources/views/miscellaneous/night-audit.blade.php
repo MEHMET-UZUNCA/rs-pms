@@ -77,7 +77,7 @@
                 </button>
                 @if ($stale)
                     <div class="rounded border border-danger/40 bg-danger/5 text-[13px] px-3 py-2 mt-2 flex flex-col gap-1.5" data-audit-stale="{{ $stale }}">
-                        <span>{{ __('pms.audit.stale', ['why' => __('pms.err.audit_stale_why.'.$stale, ['min' => \App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_minutes')])]) }}</span>
+                        <span>{{ __(\App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_allows_postings') ? 'pms.audit.stale' : 'pms.audit.stale_locked', ['why' => __('pms.err.audit_stale_why.'.$stale, ['min' => \App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_minutes')])]) }}</span>
                         @if ($canOverride)
                             <input name="takeover" class="input" maxlength="200" placeholder="{{ __('pms.audit.takeover_reason') }}" aria-label="{{ __('pms.audit.takeover_reason') }}">
                             <button class="btn justify-center" name="do_takeover" value="1" data-takeover>{{ __('pms.audit.takeover') }}</button>

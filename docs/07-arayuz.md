@@ -272,10 +272,17 @@ LR ile isteyen arayüze; Genel Ayarlar → Gece kapanışı → `interface_signa
 **Takılı kalan kapanış (HATA-112):** çalışan kapanış sunucu adını, PID'ini ve son sinyalini (`heartbeat_at`: başlarken, her adım başında,
 oda ücreti yazarken en çok 30 saniyede bir) kaydeder. Süreç çöker ya da öldürülürse kayıt "running", önbellek kilidi bir saate kadar
 tutulu kalır. Aynı sunucuda süreci yoksa ya da Genel Ayarlar → Night Audit → "takılı sayılma süresi" (varsayılan 10 dakika) boyunca sinyal
-gelmezse kapanış **takılı** sayılır: folyo kayıtları yeniden açılır (HATA-106 kilidi kalkar), ekranda uyarı ve `night_audit.override`
+gelmezse kapanış **takılı** sayılır: ekranda uyarı ve `night_audit.override`
 yetkisi olan kullanıcıya gerekçe kutusuyla **Devral ve sürdür** düğmesi çıkar. Devralma eski kilidi kaldırır, eski süreci (sunucu, PID, son
 sinyal, adım) ve gerekçeyi kullanıcı adıyla denetim kaydına yazar (`night_audit_takeover`) ve kapanışı bitmemiş adımdan sürdürür (biten
 adımlar tekrarlanmaz, çift kayıt olmaz). Takılı olmayan (sinyali taze, başka sunucuda çalışan) kapanış devralınamaz: "zaten çalışıyor".
+
+**Takılı kapanışta iş günü kilitli (SORU-28):** Varsayılan (Suite8): takılı kapanış da folyo kayıtlarını kilitler — kasa, ön büro reddedilir;
+Simphony ve santral aynı geçici cevabı alır (`N D "Gece kapanisi, tekrar deneyin"`, FIAS `AS=NA`) ve kapanış bitince yeniden gönderir.
+Genel Ayarlar → Gece kapanışı → "Takılı gece kapanışında folyo kaydı alınsın" (`stale_allows_postings`) açılırsa takılı kapanışta kayıt
+alınır (eski HATA-112 davranışı). Sürdürülen her kapanışta (devralma, hata ya da kontrolde durduktan sonra yeniden çalıştırma) **gelir ve
+istatistik adımı** bitmiş olsa da yeniden hesaplanır (günün satırları silinip yeniden yazılır, defter bakiyesi de): arada kapanan güne
+düşmüş kayıt istatistiğe ve gelire girer; diğer bitmiş adımlar tekrarlanmaz.
 
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 

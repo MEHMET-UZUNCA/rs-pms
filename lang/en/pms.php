@@ -247,6 +247,7 @@ return [
         'pick_missing' => 'No night audit run for :date.',   // A6
         'closed_day' => 'Closed day :date',   // A6
         'back_to_last' => 'Back to last night audit',   // A6
+        'stale_locked' => 'The running night audit looks stuck: :why. Postings stay closed until the audit finishes; take it over to resume from the unfinished step (revenue and statistics are recalculated).',
         'stale' => 'The running night audit looks stuck: :why. Postings are accepted again; take it over to resume from the unfinished step.',
         'takeover' => 'Take over and resume', 'takeover_reason' => 'Reason (required, logged)', 'takeover_reason_required' => 'Write a reason to take over the night audit.',
         'takeover_needs_override' => 'Taking it over needs the night audit override permission.',
@@ -921,6 +922,7 @@ Müller, Anna
             'night_audit_no_show_penalty' => 'Night audit posts the no-show penalty of the cancellation policy',
             'night_audit_reset_dnd_mur' => 'Night audit removes MUR / DND flags',
             'no_show_penalty_non_guaranteed' => 'No-show penalty also for non-guaranteed reservation types',
+            'stale_allows_postings' => 'Accept postings while a night audit is stuck (otherwise the business date stays locked until it finishes)',
             'stale_minutes' => 'Night audit counts as stuck after this many minutes without a signal',
             'cancel_expired_waitlist' => 'Night audit cancels waitlist reservations whose arrival has passed (reason: waitlist expired)',
             'interface_signal' => 'Signal night audit start / end to interfaces (FIAS NS / NE)',

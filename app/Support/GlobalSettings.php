@@ -55,6 +55,8 @@ class GlobalSettings
             'stale_minutes' => ['int', 10],   // HATA-112: sinyali bu kadar dakika gelmeyen "running" kapanış takılı sayılır
             // Arayüzlere FIAS NS / NE (gece kapanışı başı / sonu). Varsayılan (Suite8): yalnız LR'de NS / NE bildiren arayüze (PbxService::nightAudit)
             'interface_signal' => ['select:declared|always|off', 'declared'],
+            // SORU-28: takılı kapanışta folyo kaydı. Varsayılan (Suite8): hayır — iş günü kapanış bitene kadar kilitli (NightAuditGate)
+            'stale_allows_postings' => ['bool', false],
             'cancel_expired_waitlist' => ['bool', true],   // HATA-123: gelişi geçen bekleme listesi iptal edilir (sebep WLX). Varsayılan (Suite8): açık
         ],
         // SORU-23: gece kapanışı MUR / DND işaretlerini silsin mi — Varsayılan (Suite8): hayır, işaretler kalır

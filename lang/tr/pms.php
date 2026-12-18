@@ -247,6 +247,7 @@ return [
         'pick_missing' => ':date için gece kapanışı çalıştırılmamış.',   // A6
         'closed_day' => 'Kapanan gün :date',   // A6
         'back_to_last' => 'Son kapanışa dön',   // A6
+        'stale_locked' => 'Çalışan gece kapanışı takılı görünüyor: :why. Folyo kayıtları kapanış bitene kadar kapalı; devralınca bitmemiş adımdan sürer (gelir ve istatistik yeniden hesaplanır).',
         'stale' => 'Çalışan gece kapanışı takılı görünüyor: :why. Folyo kayıtları yeniden açıldı; devralınca bitmemiş adımdan sürer.',
         'takeover' => 'Devral ve sürdür', 'takeover_reason' => 'Gerekçe (zorunlu, kaydedilir)', 'takeover_reason_required' => 'Gece kapanışını devralmak için gerekçe yazın.',
         'takeover_needs_override' => 'Devralmak için gece kapanışı onay yetkisi gerekir.',
@@ -921,6 +922,7 @@ Kaya, Ayşe
             'night_audit_no_show_penalty' => 'Gece kapanışı iptal politikasının no-show cezasını yazar',
             'night_audit_reset_dnd_mur' => 'Gece kapanışı MUR / DND işaretlerini kaldırır',
             'no_show_penalty_non_guaranteed' => 'No-show cezası garantisiz rezervasyon tiplerine de yazılır',
+            'stale_allows_postings' => 'Takılı gece kapanışında folyo kaydı alınsın (kapalıyken iş günü kapanış bitene kadar kilitli)',
             'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
             'cancel_expired_waitlist' => 'Gece kapanışı gelişi geçen bekleme listesi rezervasyonlarını iptal eder (sebep: bekleme süresi doldu)',
             'interface_signal' => 'Gece kapanışı başı / sonu arayüzlere bildirilir (FIAS NS / NE)',

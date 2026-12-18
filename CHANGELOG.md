@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **SORU-28 — takılı gece kapanışında iş günü kilitli:** Varsayılan (Suite8): takılı ("running", sinyalsiz) kapanış da folyo kayıtlarını
+  reddeder (Simphony / santral aynı yeniden denenir cevabı); `night_audit.stale_allows_postings` açıksa kayıt alınır. Sürdürülen
+  kapanış gelir ve istatistik adımını her zaman yeniden hesaplar: aradaki kayıt istatistiğe girer. docs/07, docs/25. (M.U)
 - **0 tutarlı oda satırı yazılmaz (test turu düşük 2):** gece kapanışı 0 fiyatlı ya da tamamı pansiyon payı olan gecede 0,00 oda satırı
   yazmaz (pansiyon satırları yazılır). Varsayılan (Suite8): yazılmaz; Genel Ayarlar → Gece kapanışı → "0 tutarlı oda ücretleri de
   yazılsın" (`post_zero_room_charges`, önceden kullanılmıyordu) açıksa yazılır. docs/07, docs/25. (M.U)
