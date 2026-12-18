@@ -10,6 +10,8 @@
             @if ($shift)
                 <form method="POST" action="{{ route('cashier.close') }}" data-confirm="{{ __('pms.cashier.close_confirm') }}">
                     @csrf
+                    {{-- Kör sayım reddi (boş nakit satırı) ve diğer doğrulama iletileri — önce yalnız alan kırmızı oluyordu --}}
+                    @if ($errors->any())<div class="flash flash-error mb-2" role="alert" data-close-errors>@foreach ($errors->all() as $msg)<div>{{ $msg }}</div>@endforeach</div>@endif
                     <div class="flex flex-wrap items-center gap-2 mb-2"><b>{{ __('pms.cashier.open_shift') }}</b>
                         <span class="text-muted text-[12px]">{{ __('pms.cashier.opened') }} {{ $d($shift->opened_at) }} · {{ __('pms.common.business_date') }} {{ \Illuminate\Support\Carbon::parse($shift->business_date)->format('d.m.Y') }}</span>
                         @if ($blind)<span class="ml-auto text-[12px] font-semibold" data-blind-count>{{ __('pms.cashier.blind_on') }}</span>
