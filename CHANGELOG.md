@@ -2,6 +2,64 @@
 
 ## Geliştirme
 
+- **Testlerde APP_DEBUG=false (Geliştirici 1):** `phpunit.xml` (ve yerel MariaDB test ayarı) hata ayıklama kapalı çalışır; 500 hatasında Laravel
+  hata sayfası Blade kaynağını içerdiğinden `assertSee` yanlışlıkla geçebiliyordu. Kapalıyken SQLite ve MariaDB tam takımında hata ayıklamaya
+  bağlı kırmızı test çıkmadı; yanlış geçen testler (DepositTest, ProfileDuplicateTest) önceden `assertOk` ile düzeltildi (HATA-126). (M.U)
+- **Beraberindeki misafirler (Suite8 Accompanying Guests) (Geliştirici 1):** rezervasyon kartı → Profiller'de beraberindeki misafir listesi;
+  var olan kişi profili aranıp eklenir ya da ad, uyruk, doğum tarihi ve kimlikle (numara şifreli) yeni profil açılır; rol beraberinde / çocuk
+  ve yaş; çıkarma (emniyet bildirimi varsa engellenir), denetim kaydı. Kimlik ekranda maskeli. Sicil kartında kişinin kimliği, içerideki
+  misafirler raporunda ana misafirin yanında görünür; içerideki rezervasyona eklenen kişi girişli sayılır, giriş / çıkış ve geri alınmaları
+  kişilerin zamanlarını da günceller. (M.U)
+- **Fiyat Sorgulama (Suite8 Rate Query) (Geliştirici 1):** Rezervasyon → Fiyat Sorgulama: geliş, gece, yetişkin, çocuk ve fiyat kategorisi için
+  fiyat kodu × oda tipi ızgarası. Hücrede konaklama toplamı (ipucunda gece ortalaması ve kısıtlar), başlıkta tip başına konaklama boyunca en az
+  boş oda; kısıtlı hücre kırmızı, boş oda yok ya da kişi fazla ise soluk; fiyatı olmayan kod listelenmez. Hücreye tıklayınca kart tip, kod,
+  tarih ve kişilerle dolu açılır. docs/26: misafir mesajları otel kararıyla yapılmayacak, Simphony Akış 2 açılış kapsamı dışında. (M.U)
+- **docs/26 — Suite8 uyum kontrolü, ön büro / finans (Geliştirici 1):** rezervasyon, profil, fiyat / paket, kasa, cari ve arayüzlerin
+  Suite8 karşılaştırması: düzeltilenler, uyumlu bulunanlar, bilinçli farklar ve koordinatöre büyük işler (fiyat sorgusu, beraberindeki misafirler,
+  misafir mesajları, Simphony satış aktarımı, Logo gönderimi). (M.U)
+- **Suite8 uyum — rezervasyon kopyalama (Geliştirici 1):** kartta "Kopyala" aynı misafir, oda tipi, fiyat kodu, kişi sayısı, kodlar, firma /
+  acenta ve garantiyle yeni kart açar (`/reservations/new?copy={id}`); yeni kartta seçili misafir adıyla görünür (docs/07, docs/26). (M.U)
+- **Suite8 uyum — profil istatistiği (Geliştirici 1):** `pms_profile_stats` hiç doldurulmuyordu. Profil özetinde konaklama, gece, oda /
+  toplam gelir, iptal, no-show ve ilk / son konaklama rezervasyon ve folyo kayıtlarından anlık hesaplanır (`ProfileStatistics`) (docs/07, docs/26). İzleyen
+  commit yalnız içe aktarma sırasını düzeltir (pint). (M.U)
+- **Suite8 uyum — "Oda değiştirilmez" (Do Not Move) (Geliştirici 1):** `is_room_locked` alanı vardı ama kullanılmıyordu. Kartta
+  işaretlenir; işaretliyken oda Room Rack'ten, oda değişiminden ya da karttan değiştirilemez / kaldırılamaz (docs/07, docs/26). (M.U)
+- **Logo düşük (c) — aktarılmış partiyi yeniden üretme gerekçeli (Geliştirici 1):** Logo'ya aktarılmış parti için ekran "önce Logo'da
+  fişi ters kayıtla kapatın" uyarısı gösterir, gerekçe zorunlu; gerekçe denetim kaydına yazılır, gerekçesiz istek reddedilir (docs/05). (M.U)
+- **Logo düşük (b) — "son 90 gün" iş gününe göre (Geliştirici 1):** eşleme ekranı, eksik eşleme raporu ve
+  `block_audit_on_missing_mapping` "son 90 günde kullanılan" kalemleri sunucu saatine göre seçiyordu; artık otelin iş gününe göre (docs/05). (M.U)
+- **Logo düşük (a) — fiş açıklaması temiz (Geliştirici 1):** defter satırının açıklamasındaki iç mutabakat anahtarı ("[deposit] …")
+  Logo fişine gidiyordu. Anahtar artık satır tablosunda ayrı sütunda (`source_key`, göç `2026_12_24_120000`); mutabakat oradan okur,
+  eski partilerde açıklamadaki öneki (docs/05). (M.U)
+- **Room Rack dizini test uyumu (Geliştirici 1):** ReservationExtrasTest sırasız "ilk içerideki misafiri" alıyordu; yeni dizinle bugün
+  çıkan misafir geliyor ve kalem ücreti yazılmıyordu. Test bu gece kalan misafiri açık sırayla seçer; davranış değişmedi. (M.U)
+- **Performans — Room Rack (Geliştirici 1):** yük testinin en yavaş ekranı (p95 1,5 sn) işçileri tutup bütün sayfaların p95'ini
+  büyütüyordu. Etkin rezervasyon sorgusu için dizin (göç `2026_12_24_110000`, çevrimiçi, 1553 uyumlu geri alma) ve çubuk döngüsünde tarih
+  başına tek ayrıştırma: tek istek ~375 → ~100 ms. 10 kullanıcı / 60 sn p95: ana sayfa 384, kart 367, folyo 360, Room Rack 479 ms
+  (önce 1.117 / 850 / 884 / 1.519) (docs/15). (M.U)
+- **Performans — kart ve ana sayfa (Geliştirici 1):** kartın uygun oda listesi bütün gece tablosunu tarıyordu (oda tipinin odalarına
+  süzülür, yeni oda + gün dizini); ana sayfa doğum günleri profilleri DATE_FORMAT ile tarıyordu (sanal `birth_mmdd` sütunu + dizin).
+  Göç `2026_12_24_100000` (çevrimiçi, 1553 kuralına uygun geri alma). QA boyutunda tek istek: ana sayfa ~150 → 57 ms, kart ~115 → 52 ms;
+  10 kullanıcıda p95 ana sayfa 1.117 → 873, kart 850 → 759, folyo 884 → 778 ms (docs/15). (M.U)
+- **Düşük (e) — pansiyon değişikliği tarih iletisi çevrildi (Geliştirici 1):** `/reservations/{id}/board` ISO dışı ya da ters tarih
+  aralığında çerçevenin İngilizce "must match the format Y-m-d" iletisi yerine kullanıcı dilinde ileti verir (alan adı dahil) (docs/14). (M.U)
+- **Düşük (d) — SORU-26: aynı dövizle ödeme önce kendi talebine (Geliştirici 1):** TRY ve EUR talebi olan rezervasyonda (1764) EUR
+  ödeme son tarihi önce gelen TRY talebine çevrilip EUR talebi açık kalıyordu. Dağıtım iki geçişli: önce her talep kendi dövizindeki
+  ödemeyle, sonra eksik kalan artan başka döviz depozitosuyla (docs/22). (M.U)
+- **Düşük (c) — cari ekstre yaşlandırması kapanışla tutar (Geliştirici 1):** ekstredeki yaşlandırma özeti eşlenmemiş tahsilatı
+  göstermiyor ve iş gününe göre hesaplanıyordu. Artık dönem sonuna göre, eşlenmemiş tahsilat ayrı kova ve toplam satırıyla; toplam
+  kapanış bakiyesine eşit (basılan ve e-postayla giden ekstre) (docs/17). (M.U)
+- **Düşük (a) düzeltme (Geliştirici 1):** anonimleştirmenin oda listesi iptal edilmiş geceleri saymaz (HATA-102 gece sorgusu
+  denetimi). (M.U)
+- **Düşük (a) — anonimleştirmede Simphony "oda/SOYAD" (Geliştirici 1):** çek mesajlarındaki "1102/YILMAZ" biçimi tam ad aramasına
+  girmediği için kalıyordu. Soyad artık yalnız misafirin kendi rezervasyonlarının odası ve tarih aralığındaki Simphony mesajlarında
+  (tam sözcük, ASCII biçimi dahil) maskelenir; başka oda / dönemdeki aynı soyada dokunulmaz (docs/07). (M.U)
+- **HATA-129 — Simphony iptali önce misafir payını azaltır (Geliştirici 1):** iptal, hakkı misafirin ödediği kısımdan önce geri
+  veriyordu. Suite8 gibi çek bazında: iptal önce aynı çekte misafirin ödediği kısmı azaltır, kalanı hakka döner (400 çek = 300 hak +
+  100 misafir; 150 iptal → 100 misafirden, 50 hakka) (docs/03, docs/04). (M.U)
+- **HATA-127 — "credit" paket hakkı olan misafir çıkamıyordu (Geliştirici 1):** kullanılmayan hakkın alacağı çıkışın dış işleminde
+  yazıldığından bakiye iletisiyle birlikte geri alınıyor, iade edilecek tutar hiç görünmüyordu. Alacak artık (HATA-124 gibi) kasa ve
+  blok çıkışında çıkış işleminden önce ve ayrı yazılır; iletide iade tutarı görünür, yeniden deneme çift yazmaz (docs/03). (M.U)
 - **HATA-126 — depozito isteği olan rezervasyon kartı 500 veriyordu (Geliştirici 1):** HATA-122'de kopya aday listesi için
   `$d['id']` yapılan satırlar depozito isteği döngüsündeydi (satırlar nesne). Depozito döngüsü yine `$d->id`, kopya listesi `$dup`
   kullanır. Testler kartı `assertOk` ile denetler (hata sayfası şablon metnini içerdiği için `assertSee` yanlış geçiyordu) (docs/03). (M.U)

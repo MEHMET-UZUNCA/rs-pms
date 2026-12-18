@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Http\Controllers\Reservations;
+
+use App\Domain\Core\Models\Property;
+use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationGuestService;
+use App\Http\Controllers\Controller;
+use App\Support\BusinessDateInput;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/** Rezervasyon kartı → Profiller (Alt+…): beraberindeki misafir ekle / çıkar (Suite8 Accompanying Guests). */
+class ReservationGuestController extends Controller
+{
+    public function store(Request $request, Reservation $reservation, ReservationGuestService $guests): RedirectResponse
+    {
+        $p = app(Property::class);
+        abort_unless((int) $reservation->property_id === (int) $p->id, 404);
+        $raw = trim((string) $request->input('birth_date'));
+        $request->merge(['birth_date' => $raw === '' ? null : (BusinessDateInput::parse($raw, $p->current_business_date->toImmutable())?->toDateString() ?? 'x')]);
+        $data = $request->validate([
+            'profile_id' => ['nullable', 'integer'],
+            'last_name' => ['required_without:profile_id', 'nullable', 'string', 'max:100'], 'first_name' => ['nullable', 'string', 'max:100'],
+            'nationality_code' => ['nullable', Rule::exists('pms_countries', 'code')], 'birth_date' => ['nullable', 'date', 'before:today'],
+            'document_type' => ['nullable', Rule::in(ProfileService::DOCUMENT_TYPES)], 'document_number' => ['nullable', 'string', 'max:40'],
+            'role' => ['nullable', Rule::in(ReservationGuestService::ROLES)], 'age' => ['nullable', 'integer', 'between:0,17'],
+        ], [], ['last_name' => __('pms.card.last_name'), 'birth_date' => __('pms.prof.birth_date'), 'age' => __('pms.companion.age')]);
+        try {
+            $guests->add($reservation, $data, $request->user()?->id);
+        } catch (ReservationException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.companion.added'));
+    }
+
+    public function destroy(Request $request, Reservation $reservation, int $guest, ReservationGuestService $guests): RedirectResponse
+    {
+        abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
+        try {
+            $guests->remove($reservation, $guest);
+        } catch (ReservationException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.companion.removed'));
+    }
+}

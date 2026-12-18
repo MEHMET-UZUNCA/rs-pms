@@ -8,6 +8,7 @@ use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Support\Audit\Audit;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,7 +16,8 @@ use Illuminate\Support\Facades\DB;
  *  - Gece kapanışı hak elemanını yazınca (paket satırı, gelir elemanın koduna) rezervasyona bir hak açılır (`grant`).
  *  - Hak, gecenin ertesi iş gününde (gece tarihi ≤ iş günü) Simphony'den gelen eşleşen harcamada kullanılır (`consume`): eleman bir
  *    outlet'e bağlıysa o outlet'in her kodu, değilse yalnız elemanın kodu. Hak kadarı aynı kodla eksi `allowance` kaydıyla karşılanır,
- *    aşan kısım misafire normal kalır. Simphony iptali (eksi tutar) kullanılmış hakkı geri verir.
+ *    aşan kısım misafire normal kalır. Simphony iptali (eksi tutar) önce o çekte misafirin ödediği kısmı azaltır, kalanı
+ *    kullanılmış hakkı geri verir (HATA-129).
  *  - Kullanılmayan kısım bir sonraki gece kapanışında ya da çıkışta kapatılır (`settle`): `forfeit` (Varsayılan (Suite8)) otelde kalır
  *    (gelir zaten yazılı), `credit` misafire aynı kodla alacak yazılır.
  */
@@ -60,13 +62,11 @@ class AllowanceService
         foreach ($open as $row) {
             $lines = $charges->filter(fn (Posting $p) => $matches($row, $p));
             $net = round($lines->sum(fn (Posting $p) => $left[$p->id]), 2);
-            $take = $net > 0 ? round(min($net, (float) $row->amount - (float) $row->used), 2) : round(min(-$net, (float) $row->used), 2);
-            if ($take < 0.005) {
-                continue;
-            }
+            $guestPart = $net < 0 ? $this->guestPaidOnCheck($row, $first, $charges, $reservationId, $matches, -$net) : 0.0;
+            $take = $net > 0 ? round(min($net, (float) $row->amount - (float) $row->used), 2) : round(min(-$net - $guestPart, (float) $row->used), 2);
             $sign = $net > 0 ? 1 : -1;
-            // Karşılanan tutar aynı yöndeki satırlardan sırayla düşülür (taşan kısım sonraki uygun hakka kalır)
-            $rest = $take;
+            // Karşılanan tutar (iptalde önce misafirin payı) aynı yöndeki satırlardan sırayla düşülür (taşan kısım sonraki uygun hakka kalır)
+            $rest = round($take + $guestPart, 2);
             foreach ($lines as $p) {
                 if ($rest < 0.005 || $left[$p->id] * $sign <= 0) {
                     continue;
@@ -74,6 +74,9 @@ class AllowanceService
                 $part = min($rest, abs($left[$p->id]));
                 $left[$p->id] = round($left[$p->id] - $sign * $part, 2);
                 $rest = round($rest - $part, 2);
+            }
+            if ($take < 0.005) {
+                continue;
             }
             $line = $lines->first(fn (Posting $p) => (float) $p->amount * $sign > 0);
             $code = TransactionCode::query()->findOrFail($line->transaction_code_id);
@@ -87,6 +90,23 @@ class AllowanceService
         }
 
         return $total;
+    }
+
+    /**
+     * HATA-129 (Suite8 çek bazında netleştirme): iptal önce aynı çekte misafirin ödediği kısmı azaltır, ancak kalan hakkı geri verir.
+     * Misafir payı = çekin daha önce yazılmış (bu iptal dışındaki) eşleşen satırları + o çekteki hak kayıtları (kullanım eksi, iade artı).
+     * İptalin misafir payına düşen kısmı döner (en çok iptal tutarı).
+     */
+    private function guestPaidOnCheck(object $row, Posting $first, Collection $charges, int $reservationId, \Closure $matches, float $void): float
+    {
+        if (! $first->pos_check_number) {
+            return 0.0;
+        }
+        $paid = Posting::query()->where('reservation_id', $reservationId)->where('pos_check_number', $first->pos_check_number)
+            ->whereIn('kind', ['charge', 'allowance'])->whereNotIn('id', $charges->pluck('id'))->get()
+            ->filter(fn (Posting $p) => $matches($row, $p))->sum(fn (Posting $p) => (float) $p->amount);
+
+        return round(min($void, max(0.0, $paid)), 2);
     }
 
     /**

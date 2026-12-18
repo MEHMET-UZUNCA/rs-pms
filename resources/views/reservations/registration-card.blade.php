@@ -36,7 +36,7 @@
             <tr><td class="l">{{ $t('address') }}</td><td colspan="3">@if ($a){{ collect([$a->line1, $a->line2, $a->postal_code.' '.$a->city, $a->country_code])->map(fn ($x) => trim((string) $x))->filter()->implode(', ') }}@endif</td></tr>
             <tr><td class="l">{{ $t('phone') }}</td><td>{{ $c['phone'] }}</td><td class="l">{{ $t('email') }}</td><td>{{ $c['email'] }}</td></tr>
             @foreach ($c['companions'] as $g)
-                <tr><td class="l">{{ $t('companion') }}</td><td colspan="3">{{ $g->display_name }} @if ($g->birth_date)· {{ $d($g->birth_date) }}@endif @if ($g->nationality_code)· {{ $g->nationality_code }}@endif</td></tr>
+                <tr><td class="l">{{ $t('companion') }}</td><td colspan="3">{{ $g->display_name }} @if ($g->birth_date)· {{ $d($g->birth_date) }}@endif @if ($g->nationality_code)· {{ $g->nationality_code }}@endif @if ($g->document)· {{ __('pms.prof.doc_types.'.$g->document->document_type, [], $c['lang']) }} {{ $g->document->masked }}@endif</td></tr>
             @endforeach
             </tbody>
         </table>

@@ -208,6 +208,15 @@ oda tipi + gün; Manager raporu / gece kapanışı: `pms_postings` kapsayan dizi
 (`ALGORITHM=INPLACE, LOCK=NONE`): tablolar okunur ve yazılır durumda kalır, kilit beklenmez. Ölçüm: 1 milyon folyo kaydı ve
 240 bin gece satırında toplam ~12 sn. Daha büyük veride süre kayıt sayısıyla doğrusal artar (10 milyon kayıtta birkaç dakika);
 yine de gece kapanışı dışında ve sakin saatte çalıştırın. Dizin ekleme sırasında diskte tablo boyutu kadar geçici alan gerekir.
+`2026_12_24_100000_card_and_home_performance` iki dizin daha ekler: `pms_reservation_nights` oda + gün (rezervasyon kartındaki
+uygun oda listesi) ve `pms_profiles` için sanal `birth_mmdd` sütunu (ay·100+gün, saklanmaz) + otel + `birth_mmdd` dizini (ana sayfa
+doğum günleri). Gece dizini çevrimiçi; sanal sütun MariaDB'de anlık eklenir, dizini 150 bin profilde <1 sn. Ölçüm (QA boyutu: 60 bin
+rezervasyon, 150 bin profil, 1 milyon folyo kaydı; 10 eşzamanlı kullanıcı, 60 sn): p95 ana sayfa 1.117 → 873 ms, kart 850 → 759 ms,
+folyo 884 → 778 ms; tek istekte ana sayfa ~150 → 57 ms, kart ~115 → 52 ms. Geri alma MariaDB 1553 kuralına uygun.
+`2026_12_24_110000_room_rack_index` Room Rack için `pms_reservations` (property_id, status, departure_date, arrival_date, room_id)
+dizinini çevrimiçi ekler (60 bin rezervasyonda ~0,2 sn); Room Rack çubuk döngüsü de tarihi bir kez ayrıştırır. Room Rack tek istekte
+~375 → ~100 ms. İki değişiklikle aynı yük testinde p95: ana sayfa 1.117 → 384, kart 850 → 367, folyo 884 → 360, Room Rack 1.519 → 479,
+bütün istekler 1.030 → 381 ms (4 çekirdek, 4 PHP işçisi; yük altındaki gecikmenin çoğu kuyruk: Room Rack işçileri tutuyordu).
 
 ## 15.7a Oturum ve giriş güvenliği
 

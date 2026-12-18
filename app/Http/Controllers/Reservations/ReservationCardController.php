@@ -53,8 +53,18 @@ class ReservationCardController extends Controller
         $departure = BusinessDateInput::parse((string) $request->query('departure', ''), $bd);
         $departure = $departure && $departure->gt($arrival) ? $departure : $arrival->addDay();
         $room = $request->query('room') ? Room::query()->where('property_id', $property->id)->whereKey((int) $request->query('room'))->first() : null;
+        // Suite8 "Copy Reservation": ?copy={id} — misafir, oda tipi, fiyat kodu, kişi sayısı, kodlar, firma / acenta ve garanti kopyalanır;
+        // oda, notlar ve ödemeler kopyalanmaz. Geliş iş günü (ya da ?arrival), gece sayısı kaynaktaki kadar.
+        $copy = $request->query('copy') ? Reservation::query()->where('property_id', $property->id)->whereKey((int) $request->query('copy'))->first() : null;
+        if ($copy) {
+            if (! $request->query('departure')) {
+                $departure = $arrival->addDays(max(1, (int) $copy->nights));
+            }
+            $copied = array_filter($copy->only(['profile_id', 'room_type_id', 'rate_code_id', 'adults', 'children', 'reservation_type_id', 'market_segment_id',
+                'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type']), fn ($v) => $v !== null);
+        }
 
-        return $this->card(new Reservation(array_filter([
+        return $this->card(new Reservation(($copied ?? []) + array_filter([
             'arrival_date' => $arrival, 'departure_date' => $departure, 'nights' => $arrival->diffInDays($departure),
             'adults' => max(1, min(9, (int) $request->query('adults', 2))), 'children' => max(0, min(9, (int) $request->query('children', 0))),
             'rate_code_id' => DB::table('pms_rate_codes')->where('property_id', $property->id)->where('id', (int) $request->query('rate'))->value('id'),
@@ -145,6 +155,10 @@ class ReservationCardController extends Controller
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,
                     'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
                 ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
+                // Suite8 "Do not move": işaret oda değişikliğinden sonra uygulanır (aynı kayıtta işaretleyip oda değiştirmek engellenmez)
+                if ($request->has('is_room_locked') && (bool) $reservation->fresh()->is_room_locked !== $request->boolean('is_room_locked')) {
+                    $reservation->fresh()->update(['is_room_locked' => $request->boolean('is_room_locked'), 'updated_by' => $request->user()->id]);
+                }
                 $this->auditManual($reservation, $oldNights, $data);
                 $this->auditCreditLimit($reservation, $oldLimit, $data);
                 $this->saveExtras($reservation->fresh(), $data);
@@ -286,7 +300,7 @@ class ReservationCardController extends Controller
             'credit_limit' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'credit_limit_unlimited' => ['boolean'],
             'pos_discount_code' => ['nullable', 'string', Rule::exists('pms_pos_discounts', 'code')->where('property_id', $property->id)],
             'pbx_cos' => ['nullable', 'string', Rule::exists('pms_pbx_rights', 'code')->where('property_id', $property->id)->where('kind', 'cos')],
-            'room_charges_allowed' => ['boolean'], 'is_walk_in' => ['boolean'], 'is_day_use' => ['boolean'],
+            'room_charges_allowed' => ['boolean'], 'is_walk_in' => ['boolean'], 'is_day_use' => ['boolean'], 'is_room_locked' => ['boolean'],
             'eta' => ['nullable', 'date_format:H:i'], 'etd' => ['nullable', 'date_format:H:i'],
             'features' => ['nullable', 'array'], 'features.*' => ['integer', Rule::exists('pms_room_features', 'id')->where('property_id', $property->id)],
             'card_holder' => ['nullable', 'string', 'max:150'], 'card_brand' => ['nullable', Rule::in(ReservationExtrasService::CARD_BRANDS)],
@@ -487,6 +501,7 @@ class ReservationCardController extends Controller
             'negotiated' => app(ProfileExtrasService::class)->negotiatedFor($p,
                 Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->pluck('id')->push($reservation->profile_id)->all(),
                 ($reservation->arrival_date ?? app(Property::class)->current_business_date)->toDateString()),
+            'companions' => $reservation->exists ? app(\App\Domain\Reservations\Services\ReservationGuestService::class)->list($reservation) : collect(),   // beraberindeki misafirler
             'linked' => Profile::whereIn('id', array_filter([$reservation->company_profile_id, $reservation->agent_profile_id,
                 $reservation->source_profile_id, $reservation->group_profile_id]))->get(),
             'boards' => DB::table('pms_packages')->where('property_id', $p)->where('type', 'board')->whereNull('deleted_at')->orderBy('id')->get(),

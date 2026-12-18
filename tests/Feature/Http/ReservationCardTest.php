@@ -4,6 +4,7 @@ namespace Tests\Feature\Http;
 
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -50,6 +51,24 @@ class ReservationCardTest extends DomainTestCase
         }
         $this->assertStringContainsString('value="01.12.2026"', $html);   // yeni kartta geliş = iş günü
         $this->actingAs($this->user)->get('/reservations')->assertSee(route('reservations.create'), false)->assertSee('data-hotkey="ctrl+n alt+n"', false);
+    }
+
+    /** Suite8 Copy Reservation: kart "Kopyala" ile aynı misafir ve kodlarla yeni kart açılır; oda kopyalanmaz, kaydedince ayrı rezervasyon. */
+    public function test_copy_reservation_prefills_new_card(): void
+    {
+        $src = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Öztürk'))->firstOrFail();
+        $src->update(['company_profile_id' => DB::table('pms_profiles')->where('property_id', $this->property)->where('type', 'company')->value('id')]);
+        $this->actingAs($this->user)->get("/reservations/{$src->id}")->assertOk()->assertSee(route('reservations.create', ['copy' => $src->id]), false);
+
+        $html = $this->actingAs($this->user)->get('/reservations/new?copy='.$src->id.'&arrival=10.12.2026')->assertOk()->getContent();
+        $this->assertStringContainsString('name="profile_id" value="'.$src->profile_id.'"', $html);
+        $this->assertMatchesRegularExpression('/data-profile-chosen>'.preg_quote($src->profile->display_name, '/').'</', $html);
+        $this->assertMatchesRegularExpression('/<option value="'.$src->rate_code_id.'"[^>]*selected/', $html);
+        $this->assertMatchesRegularExpression('/<option value="'.$src->company_profile_id.'"[^>]*selected/', $html);
+        $this->assertStringContainsString('value="'.CarbonImmutable::parse('2026-12-10')->addDays($src->nights)->format('d.m.Y').'"', $html);   // aynı gece sayısı
+
+        // Başka otelin rezervasyonu kopyalanmaz
+        $this->actingAs($this->user)->get('/reservations/new?copy=999999')->assertOk()->assertSee('name="profile_id" value=""', false);
     }
 
     public function test_new_reservation_with_new_guest_and_fidelio_dates(): void

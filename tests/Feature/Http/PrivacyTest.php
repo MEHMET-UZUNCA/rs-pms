@@ -83,6 +83,35 @@ class PrivacyTest extends DomainTestCase
         $this->assertSame('Öztürk', $other->fresh()->last_name);
     }
 
+    /** Düşük (a): Simphony "oda/SOYAD" biçimi yalnız misafirin kendi odası ve tarih aralığındaki mesajlarda maskelenir. */
+    public function test_anonymize_scrubs_simphony_room_surname_only_for_own_checks(): void
+    {
+        $past = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Kayaşehir', 'first_name' => 'Ece',
+            'display_name' => 'Kayaşehir, Ece', 'status' => 'active']);
+        $room = DB::table('pms_rooms')->where('property_id', $this->property)->orderBy('number')->first(['id', 'number']);
+        $otherRoom = DB::table('pms_rooms')->where('property_id', $this->property)->where('id', '!=', $room->id)->orderBy('number')->value('number');
+        $resId = DB::table('pms_reservations')->where('status', 'checked_out')->value('id');
+        DB::table('pms_reservations')->where('id', $resId)->update(['profile_id' => $past->id, 'room_id' => $room->id, 'arrival_date' => now()->subDays(3)->toDateString(),
+            'departure_date' => now()->subDay()->toDateString()]);
+        $pos = DB::table('pms_pos_interfaces')->insertGetId(['property_id' => $this->property, 'name' => 'SIM', 'listen_port' => 5011, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_pos_postings')->insert(['property_id' => $this->property, 'interface_id' => $pos, 'rvc_number' => 15, 'check_number' => '7300009',
+            'business_date' => now()->subDays(2)->toDateString(), 'room_number' => $room->number, 'reservation_id' => $resId, 'total_amount' => 100,
+            'status' => 'accepted', 'idempotency_key' => 'test:7300009', 'created_at' => now()->subDays(2)]);
+        $msg = fn (string $raw, $at) => DB::table('pms_pos_messages')->insertGetId(['property_id' => $this->property, 'interface_id' => $pos, 'direction' => 'in',
+            'message_type' => 'IFC_CHG_PST', 'raw' => $raw, 'created_at' => $at]);
+        $mine = $msg("IFC_CHG_PST|{$room->number}/KAYASEHIR      |7300009|", now()->subDays(2));
+        $otherRoomMsg = $msg("IFC_CHG_PST|{$otherRoom}/KAYASEHIR      |7300010|", now()->subDays(2));
+        $longAgo = $msg("IFC_CHG_PST|{$room->number}/KAYASEHIR      |1000001|", now()->subYears(2));
+        $prefix = $msg("IFC_CHG_PST|{$room->number}/KAYASEHIRLI    |7300011|", now()->subDays(2));
+
+        $this->actingAs($this->user)->post("/profiles/{$past->id}/anonymize")->assertSessionHas('status');
+        $raw = fn (int $id) => DB::table('pms_pos_messages')->where('id', $id)->value('raw');
+        $this->assertSame("IFC_CHG_PST|{$room->number}/Anonim      |7300009|", $raw($mine));
+        $this->assertSame("IFC_CHG_PST|{$otherRoom}/KAYASEHIR      |7300010|", $raw($otherRoomMsg));   // başka oda
+        $this->assertSame("IFC_CHG_PST|{$room->number}/KAYASEHIR      |1000001|", $raw($longAgo));   // başka konaklama dönemi
+        $this->assertSame("IFC_CHG_PST|{$room->number}/KAYASEHIRLI    |7300011|", $raw($prefix));   // tam sözcük değil
+    }
+
     public function test_retention_command(): void
     {
         $old = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Çokeski', 'display_name' => 'Çokeski', 'status' => 'active']);

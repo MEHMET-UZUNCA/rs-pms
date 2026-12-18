@@ -40,7 +40,11 @@ class MealPlanController extends Controller
     {
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
         // low g: yalnız ISO tarih (Y-m-d); "12/11/2026" gibi biçimler gün / ay karışıklığıyla yanlış geceye gitmesin
-        $data = $request->validate(['from' => ['required', 'date_format:Y-m-d'], 'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'], 'package_id' => ['nullable', 'integer'], 'adjust_rate' => ['nullable', 'boolean']]);
+        $data = $request->validate(['from' => ['required', 'date_format:Y-m-d'], 'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'], 'package_id' => ['nullable', 'integer'], 'adjust_rate' => ['nullable', 'boolean']],
+            // Düşük (e): çevrilmiş ileti (çerçevenin varsayılan İngilizce "must match the format" iletisi yerine)
+            ['from.required' => __('pms.meal.err_date'), 'to.required' => __('pms.meal.err_date'), 'from.date_format' => __('pms.meal.err_date'),
+                'to.date_format' => __('pms.meal.err_date'), 'to.after_or_equal' => __('pms.meal.err_range')],
+            ['from' => __('pms.meal.from_date'), 'to' => __('pms.meal.to_date')]);
         try {
             $result = $this->meals->changeBoard($reservation, $data['from'], $data['to'], $data['package_id'] ? (int) $data['package_id'] : null, $request->boolean('adjust_rate'));
         } catch (RuntimeException $e) {

@@ -165,6 +165,18 @@ class LogoExportTest extends DomainTestCase
         DB::table('pms_logo_export_lines')->where('batch_id', $new->id)->update(['debit' => 1]);
     }
 
+    /** Logo düşük (b): "son 90 günde kullanılan" otelin iş gününe göre; saat başka bir günü gösterse de değişmez. */
+    public function test_used_in_last_90_days_follows_business_date(): void
+    {
+        $this->day();
+        $used = fn () => collect(LogoMappings::rows($this->property)['transaction_code'])->firstWhere('key', $this->code('910'))->used;
+        $this->assertTrue($used());
+        $this->travelTo(CarbonImmutable::parse('2027-06-01'));   // sunucu saati iş gününden çok ileride
+        $this->assertTrue($used());
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2027-06-01']);
+        $this->assertFalse($used());
+    }
+
     public function test_xml_file_and_not_configured_rest(): void
     {
         $this->day();
@@ -191,6 +203,10 @@ class LogoExportTest extends DomainTestCase
         $rows = $xml->GL_VOUCHER->TRANSACTIONS->TRANSACTION;
         $this->assertSame((int) $batch->line_count, count($rows));
         $this->assertSame(['600.ledger.guest', '0', '5000.00'], [(string) $rows[0]->GL_CODE, (string) $rows[0]->SIGN, (string) $rows[0]->DEBIT]);
+        // Logo düşük (a): fiş açıklaması iç anahtar taşımaz; mutabakat anahtarı satır tablosunda
+        $this->assertSame(__('pms.logo.ledgers.guest'), (string) $rows[0]->DESCRIPTION);
+        $this->assertStringNotContainsString('[', $file['content']);
+        $this->assertSame('guest', DB::table('pms_logo_export_lines')->where('batch_id', $batch->id)->where('line_no', 1)->value('source_key'));
         $this->assertSame('exported', DB::table('pms_logo_export_batches')->where('id', $batch->id)->value('status'));
     }
 
@@ -225,6 +241,25 @@ class LogoExportTest extends DomainTestCase
         $this->actingAs($acc)->get('/logo/'.$ready->id.'/download')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
         GlobalSettings::save($this->property, 'logo', ['transport' => 'lobjects'], null);
         $this->actingAs($acc)->post('/logo/'.$ready->id.'/send')->assertSessionHas('error');
+
+        // Logo düşük (c): Logo'ya aktarılmış parti: uyarı, gerekçe zorunlu, gerekçe denetim kaydında
+        $this->assertSame('exported', DB::table('pms_logo_export_batches')->where('id', $ready->id)->value('status'));
+        $this->actingAs($sup)->get('/logo?date=01.12.2026')->assertOk()->assertSee('data-logo-regenerate-reason', false);
+        $this->actingAs($sup)->post('/logo/'.$ready->id.'/regenerate')->assertSessionHas('error', __('pms.logo.err_regenerate_reason'));
+        $this->assertSame('exported', DB::table('pms_logo_export_batches')->where('id', $ready->id)->value('status'));
+        $this->actingAs($sup)->post('/logo/'.$ready->id.'/regenerate', ['reason' => 'Logo fişi 4711 ters kayıtla kapatıldı'])->assertSessionHas('status');
+        $audit = DB::table('pms_audit_logs')->where('auditable_type', 'logo_batch')->where('action', 'regenerated')->orderByDesc('id')->first();
+        $this->assertSame('Logo fişi 4711 ters kayıtla kapatıldı', json_decode((string) $audit->new_values, true)['reason']);
+        $this->assertSame('cancelled', DB::table('pms_logo_export_batches')->where('id', $ready->id)->value('status'));
+        // Servis de gerekçesiz yeniden üretmez
+        $again = $this->batches('draft')->firstWhere('type', $ready->type);
+        app(LogoExportService::class)->export($again, 'xml');
+        try {
+            app(LogoExportService::class)->generate($this->property, self::BD, $ready->type, null, true);
+            $this->fail('Aktarılmış parti gerekçesiz yeniden üretildi');
+        } catch (LogoException $e) {
+            $this->assertSame(__('pms.logo.err_regenerate_reason'), $e->getMessage());
+        }
 
         // Yetkisiz rol ekranı açamaz
         $this->actingAs($this->user('FOA'))->get('/logo')->assertForbidden();

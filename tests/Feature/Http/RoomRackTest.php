@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -88,6 +90,38 @@ class RoomRackTest extends DomainTestCase
         $this->assertSame(['card', 'folio', 'post'], array_keys($actions($yilmaz)));     // içeride: kart, folyo, hızlı kayıt
         $this->assertSame(['card', 'checkin'], array_keys($actions($ozturk)));            // bugün gelecek, odası var: giriş
         $this->assertStringContainsString('data-new-url=', $html);
+    }
+
+    /** Suite8 "Do not move": işaretli rezervasyonun odası Room Rack'ten ve servisten değiştirilemez; işaret kaldırılınca değişir. */
+    public function test_do_not_move_blocks_room_change_until_cleared(): void
+    {
+        $ozturk = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Öztürk'))->firstOrFail();   // 1108, bugün gelecek
+        $target = DB::table('pms_rooms')->where('number', '1109')->value('id');
+        $this->actingAs($this->user)->get("/reservations/{$ozturk->id}")->assertOk()->assertSee('data-room-locked', false)->assertSee('Do not move');
+        // Kartta işaretlenir (oda aynı kalır)
+        $this->actingAs($this->user)->put("/reservations/{$ozturk->id}", [
+            'arrival_date' => $ozturk->arrival_date->format('d.m.Y'), 'departure_date' => $ozturk->departure_date->format('d.m.Y'), 'adults' => $ozturk->adults,
+            'room_type_id' => $ozturk->room_type_id, 'room_id' => $ozturk->room_id, 'rate_code_id' => $ozturk->rate_code_id, 'reservation_type_id' => $ozturk->reservation_type_id,
+            'market_segment_id' => $ozturk->market_segment_id, 'source_code_id' => $ozturk->source_code_id, 'guarantee_type' => $ozturk->guarantee_type ?? 'none',
+            'is_room_locked' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue((bool) $ozturk->fresh()->is_room_locked);
+        $room = $ozturk->room->number;
+        $move = fn () => $this->actingAs($this->user)->post("/room-rack/{$ozturk->id}/move", ['room_id' => $target, 'arrival_date' => $ozturk->arrival_date->toDateString(),
+            'departure_date' => $ozturk->departure_date->toDateString()]);
+
+        $move()->assertSessionHas('error', __('pms.res.err_room_locked', ['room' => $room]));
+        $this->assertSame($room, $ozturk->fresh()->room->number);
+        try {
+            app(ReservationService::class)->update($ozturk->fresh(), ['room_id' => null]);
+            $this->fail('İşaretli rezervasyonun odası kaldırıldı');
+        } catch (ReservationException $e) {
+            $this->assertStringContainsString('Do not move', $e->getMessage());
+        }
+
+        $ozturk->fresh()->update(['is_room_locked' => false]);
+        $move()->assertSessionHasNoErrors();
+        $this->assertSame((int) $target, (int) $ozturk->fresh()->room_id);
     }
 
     public function test_drag_moves_room_and_dates_with_rules(): void

@@ -476,10 +476,13 @@ Kaldırılan ek paketin yazılmış geceleri folyoda kalır.
 elemanın koduna) yazılır ve rezervasyona bir hak açılır (`pms_reservation_allowances`). Hak gecenin ertesi iş gününde kullanılır:
 Simphony'den odaya yazılan çekin eşleşen satırları (eleman bir outlet'e bağlıysa o outlet'in bütün satırları, değilse elemanın
 koduyla aynı kodlu satırlar) **netiyle** haktan düşer; karşılanan kısım aynı folyoya, çekin kodlarından biriyle eksi `kind = allowance`
-kaydı olarak yazılır, aşan kısım misafire normal kalır. İndirim satırı çekin netini azaltır; çek iptali (eksi net) kullanılmış hakkı geri
-verir. Birden çok açık hak varsa en eski gece önce kullanılır, taşan kısım sonrakine geçer. Kullanılmayan kısım sonraki gece kapanışında
+kaydı olarak yazılır, aşan kısım misafire normal kalır. İndirim satırı çekin netini azaltır; çek iptali (eksi net) önce o çekte misafirin ödediği
+kısmı azaltır, kalanı kullanılmış hakka geri verir (HATA-129, Suite8 çek bazında netleştirme; misafir payı = çekin önceki eşleşen satırları +
+o çekteki hak kayıtları). Birden çok açık hak varsa en eski gece önce kullanılır, taşan kısım sonrakine geçer. Kullanılmayan kısım sonraki gece kapanışında
 (oda ücretlerinden önce) ve çıkışta kapanır: `forfeit` kayıt yazmaz (gelir zaten yazılı; denetim `allowance_forfeited`), `credit`
-misafire aynı kodla eksi kayıt (denetim `allowance_credited`; çıkışta yazılırsa bakiye değişir, çıkış bakiye iletisiyle durur).
+misafire aynı kodla eksi kayıt (denetim `allowance_credited`). HATA-127: çıkışta alacak, kasa ve blok çıkışında çıkış işleminden önce ve
+ayrı yazılır (`ReservationService::settleAllowances`); bakiye yüzünden reddedilen çıkış alacağı geri almaz, iletide misafire iade
+edilecek tutar görünür; yeniden deneme ikinci alacak yazmaz (kapanan hak yeniden kapanmaz). İade yapılınca çıkış tamamlanır.
 Ön faturalanan (advance bill) gecenin hakkı o gece gelmeden kullanılmaz. Elle (Simphony dışı) yazılan harcamalar haktan düşmez.
 
 ### pms_rate_restrictions — Günlük kısıtlar
@@ -688,6 +691,10 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
 pms_reservation_guests:     id, reservation_id FK, profile_id FK, role (primary/sharer/accompanying/child) ‹F: MULTIGUEST›,
                             age TINYINT null, checked_in_at null, checked_out_at null
                             — Kimlik bildirimi her kişi için ayrı
+                            — Kartta Profiller (Alt+3) → Beraberindeki misafirler: ekle (var olan kişi profili ya da yeni profil: ad, uyruk, doğum
+                              tarihi, kimlik — numara şifreli `pms_profile_identities`), çıkar (emniyet bildirimi varsa engellenir); rol accompanying / child
+                              ve yaş. İçerideki rezervasyona eklenen kişi girişli; giriş / çıkış ve geri alınmaları zamanları günceller
+                              (`ReservationGuestService::stamp`). Sicil kartı, içerideki misafirler raporu, Simphony ad sorgusu, PROISV listeleri.
 pms_reservation_packages:   id, reservation_id FK, package_id FK, quantity, date_from, date_to, amount_override null
 pms_reservation_status_logs: id, reservation_id FK, from_status, to_status, reason_code_id null, note null,
                             business_date, user_id, created_at

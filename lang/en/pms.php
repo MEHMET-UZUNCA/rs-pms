@@ -152,6 +152,7 @@ return [
         'err_waitlist_status' => 'Only a waitlisted reservation can be confirmed from the waitlist.',
         'err_waitlist_past' => 'A waitlisted reservation whose arrival date has passed cannot be confirmed; change the dates.',
         'err_waitlist_room' => 'A waitlisted reservation cannot have a room; confirm it first.',
+        'err_room_locked' => 'Room :room is marked "Do not move" on this reservation. Clear the mark on the card first.',
     ],
 
     // Housekeeping / room status — Suite8 terms
@@ -202,6 +203,10 @@ return [
         'waitlist' => 'Waitlist',
         'waitlist_hint' => 'Request taken while full: no inventory, no room; confirm it from the navigator when space opens up (Alt+W).',
         'cancellation_no_was' => 'cancellation no. :no',
+        'room_locked' => 'Do not move',
+        'room_locked_hint' => 'Suite8 Do Not Move: the assigned room cannot be changed or released (room rack, room move, card) until this is cleared',
+        'copy' => 'Copy',
+        'copy_hint' => 'New reservation with the same guest, room type, rate code, persons, codes, company / agent and guarantee (Suite8 Copy Reservation); room, notes and payments are not copied',
     ],
 
     'billing' => [
@@ -229,6 +234,8 @@ return [
         'err_target_not_found' => 'No in-house guest or open account found for :target.',
         'err_room_shared' => 'Room :room has more than one in-house reservation; choose by confirmation number.',
         'day_use_posted' => 'Day-use room charge :amount :currency posted; amount due :balance :currency. Settle it, then check out again.',
+        'allowance_credited' => 'Unused package allowance :amount :currency credited to the folio; amount due :balance :currency.',
+        'allowance_credited_refund' => 'Unused package allowance :amount :currency credited to the folio; refund due to the guest :balance :currency. Refund it, then check out again.',
     ],
 
     'rack' => [
@@ -497,6 +504,10 @@ return [
         'adjust_rate' => 'Adjust rate by board difference', 'rate_adjusted' => 'Rate difference: :amount :currency.', 'price_hint' => 'The board of the selected nights changes (meal counts follow). With “Adjust rate” the difference between the old and new board value (package elements × persons) is added to each night not yet posted; the night becomes a manual rate.',
         'rule_hint' => 'Arrival day, departure day and day use meals follow Setup → Reservation Options (Meal Plan defaults).',
         'err_status' => 'The board of a cancelled, no-show or checked-out reservation cannot be changed.', 'err_board' => 'Unknown board type.',
+        'from_date' => 'From date',
+        'to_date' => 'To date',
+        'err_date' => ':attribute must be a date in YYYY-MM-DD form (e.g. 2026-12-10).',
+        'err_range' => 'The to date cannot be before the from date.',
     ],
 
     'prof' => [
@@ -520,6 +531,7 @@ return [
         'dup_title' => 'Similar profiles found. Use an existing profile or save as a new profile anyway.',
         'dup_use' => 'Use existing',
         'dup_save_anyway' => 'Save anyway',
+        'stats' => ['stays' => 'Stays', 'nights' => 'Nights', 'room_revenue' => 'Room revenue', 'total_revenue' => 'Total revenue', 'cancellations' => 'Cancellations', 'no_shows' => 'No-shows', 'first_last' => 'First / last stay'],
     ],
     'fixed' => [
         'code' => 'Transaction code', 'description' => 'Description', 'quantity' => 'Qty', 'amount' => 'Amount', 'total' => 'Total', 'frequency' => 'Frequency',
@@ -1161,6 +1173,13 @@ Müller, Anna
     'quickres' => ['available' => 'Free', 'average' => 'Avg. / night', 'total' => 'Stay total', 'book' => 'Reservation', 'too_many' => 'too many persons',
         'hint' => 'Free = the lowest number of free rooms over the stay. Prices come from the rate code (persons and children included). Reservation opens the card filled in; enter the guest and save.'],
 
+    'ratequery' => ['category' => 'Rate category', 'all_categories' => 'All categories', 'none' => 'No rate code has a price for this stay.', 'hint' => 'Cell: stay total (nightly average and restrictions in the tooltip). Red: rate restriction; dimmed: no free room or too many persons. Click a cell to open a prefilled card.'],
+    'companion' => ['title' => 'Accompanying guests', 'name' => 'Name', 'document' => 'ID', 'role' => 'Type', 'stay' => 'Stay', 'none' => 'No accompanying guests.',
+        'existing' => 'Existing profile', 'or_new' => 'or new:', 'age' => 'Age', 'add' => 'Add', 'roles' => ['accompanying' => 'Accompanying', 'child' => 'Child'],
+        'in' => 'in house', 'out' => 'checked out', 'remove_confirm' => 'Remove this person from the reservation?', 'added' => 'Accompanying guest added.', 'removed' => 'Accompanying guest removed.',
+        'hint' => 'Search and pick an existing profile, or create a new one by last name. They appear on the registration card, the in-house report and the Simphony name lookup; the ID number is stored encrypted on the profile.',
+        'err_closed' => 'Guests cannot be added to a cancelled, no-show or checked-out reservation.', 'err_profile' => 'Profile not found (person profiles only).',
+        'err_primary' => 'This person is the main guest of the reservation.', 'err_duplicate' => ':name is already on this reservation.', 'err_registered' => 'This person has a police registration; they cannot be removed.'],
     'share' => ['title' => 'Share', 'partner' => 'Share with reservation', 'add' => 'Share', 'remove' => 'Leave share', 'remove_confirm' => 'Remove this reservation from the shared room?',
         'done' => 'The room is shared with reservation :no.', 'removed' => 'The reservation left the shared room.', 'not_found' => 'Reservation :no not found.',
         'err_status' => 'Reservation :no is closed and cannot share a room.', 'err_self' => 'Choose another reservation.', 'err_dates' => 'The stays do not overlap.',
@@ -1644,5 +1663,8 @@ Müller, Anna
         'err_regenerate' => 'Regenerating needs the "Regenerate a Logo batch" permission.',
         'err_audit_missing' => 'Logo account mapping is missing (:count item(s)); complete it under Setup → Logo Account Mapping or turn the check off in Global Settings → Logo.',
         'err_open_day' => 'Batches are generated for closed business days only (after the night audit).',
+        'regenerate_exported_notice' => 'This batch is already in Logo. Reverse the voucher in Logo first; the regenerated batch replaces it here. A reason is required.',
+        'regenerate_reason' => 'Reason (required)',
+        'err_regenerate_reason' => 'This batch is already in Logo: reverse the voucher there first and enter a reason to regenerate it.',
     ],
 ];
