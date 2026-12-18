@@ -139,6 +139,12 @@ return [
         'dirty_confirm' => 'Room :room is dirty. Check in anyway?',
         'dirty_no_permission' => 'Room :room is dirty; a supervisor with the dirty room check-in permission must approve.',
         'dirty_check_in_anyway' => 'Check in to dirty room',
+        'reinstate_penalty_title' => 'Folio of :no holds a cancellation / no-show penalty of :amount. Reverse the penalty when reinstating?',
+        'reinstate_reverse_penalty' => 'Reverse the penalty (correction posting)',
+        'reinstate_penalty_note' => 'Note',
+        'reinstate_penalty_no_perm' => 'Reversing the penalty needs the cashiering correction permission; the penalty stays on the folio.',
+        'err_penalty_reason' => 'Enter a reason or a note to reverse the penalty.',
+        'penalty_reversed_note' => 'Reservation reinstated: penalty reversed',
     ],
 
     // Housekeeping / room status — Suite8 terms

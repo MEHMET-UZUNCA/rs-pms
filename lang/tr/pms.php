@@ -140,6 +140,12 @@ return [
         'dirty_confirm' => ':room numaralı oda kirli. Giriş yine de yapılsın mı?',
         'dirty_no_permission' => ':room numaralı oda kirli; kirli odaya giriş için yetkili bir amir onaylamalı (Kirli odaya giriş yetkisi).',
         'dirty_check_in_anyway' => 'Kirli odaya giriş yap',
+        'reinstate_penalty_title' => ':no folyosunda :amount iptal / no-show cezası var. Rezervasyon geri alınırken ceza da geri alınsın mı?',
+        'reinstate_reverse_penalty' => 'Cezayı geri al (düzeltme kaydı)',
+        'reinstate_penalty_note' => 'Açıklama',
+        'reinstate_penalty_no_perm' => 'Cezayı geri almak kasa düzeltme yetkisi ister; ceza folyoda kalır.',
+        'err_penalty_reason' => 'Cezayı geri almak için neden ya da açıklama girin.',
+        'penalty_reversed_note' => 'Rezervasyon geri alındı: ceza geri alındı',
     ],
 
     'hk' => [

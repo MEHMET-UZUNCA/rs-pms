@@ -37,37 +37,9 @@ class NoShowPenalty
         });
     }
 
-    /**
-     * Rezervasyonda geçerli no-show cezası var mı? Başka pencereye / hesaba aktarılan ceza aktarım zinciri boyunca izlenir (aktarımda
-     * kaynak kayıt ters kayıtla kapanır, kopyanın source alanı boştur); düzeltmeyle (adjustment) çevrilmiş ceza geçersizdir.
-     */
+    /** Rezervasyonda geçerli ceza var mı (no-show ya da iptal; HATA-118: aynı rezervasyona ceza iki kez yazılmaz). */
     public function posted(Reservation $reservation): bool
     {
-        $ids = DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $reservation->id)
-            ->where('p.source', CancellationPenaltyService::SOURCES['no_show'])->where('p.amount', '>', 0)->whereNull('p.reversal_of_id')->pluck('p.id');
-        foreach ($ids as $id) {
-            if ($this->live((int) $id)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function live(int $id, int $depth = 0): bool
-    {
-        $row = DB::table('pms_postings')->where('id', $id)->first(['id', 'reversed_by_id']);
-        if (! $row || $depth > 20) {
-            return false;
-        }
-        if (! $row->reversed_by_id) {
-            return true;
-        }
-        if (DB::table('pms_postings')->where('id', $row->reversed_by_id)->value('kind') !== 'transfer') {
-            return false;
-        }
-        $copy = DB::table('pms_postings')->where('transfer_from_id', $row->id)->value('id');
-
-        return $copy ? $this->live((int) $copy, $depth + 1) : false;
+        return $this->penalties->livePostings($reservation)->isNotEmpty();
     }
 }

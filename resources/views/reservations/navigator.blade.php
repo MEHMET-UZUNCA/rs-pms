@@ -12,6 +12,24 @@
 <div class="win flex-1">
     <div class="win-title"><span>{{ __('pms.res.navigator') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.res.business_date_title', ['date' => $businessDate->format('d.m.Y')]) }}</span></div>
 
+    {{-- HATA-118: geri alınan rezervasyonda folyodaki ceza sorulur (varsayılan: geri al, neden zorunlu) --}}
+    @if ($rp = session('reinstate_penalty'))
+        <form method="POST" action="{{ $rp['url'] }}" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line bg-amber-50" data-reinstate-penalty>@csrf
+            <input type="hidden" name="penalty_decision" value="1">
+            <p class="w-full font-semibold">{{ __('pms.res.reinstate_penalty_title', ['no' => $rp['no'], 'amount' => $rp['amount']]) }}</p>
+            @if ($rp['can_reverse'])
+                <label class="flex items-center gap-1"><input type="checkbox" name="reverse_penalty" value="1" checked> {{ __('pms.res.reinstate_reverse_penalty') }}</label>
+                <label class="flex flex-col"><span class="field-label">{{ __('pms.billing.reason') }}</span>
+                    <select name="reason_code_id" class="input w-56"><option value=""></option>
+                        @foreach (DB::table('pms_reason_codes')->where('property_id', app(\App\Domain\Core\Models\Property::class)->id)->where('category', 'correction')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']) as $rc)
+                            <option value="{{ $rc->id }}">{{ $rc->code }} {{ $rc->name }}</option>@endforeach</select></label>
+                <label class="flex flex-col"><span class="field-label">{{ __('pms.res.reinstate_penalty_note') }}</span><input name="penalty_note" maxlength="200" class="input w-64"></label>
+            @else
+                <p class="w-full text-[12.5px]">{{ __('pms.res.reinstate_penalty_no_perm') }}</p>
+            @endif
+            <button class="btn btn-primary">{{ __('pms.res.reinstate') }}</button>
+        </form>
+    @endif
     <form method="GET" action="{{ route('reservations.navigator') }}" class="grid gap-2 px-3 py-2 border-b border-line grid-cols-2 md:grid-cols-4 xl:grid-cols-8 items-end" data-navigator-query>
         <label><span class="field-label">{{ __('pms.res.name') }} <span class="kbd">Alt+A</span></span>
             <input name="name" value="{{ $query['name'] }}" class="input" autocomplete="off" data-hotkey="alt+a" @if (! $filter) autofocus @endif></label>

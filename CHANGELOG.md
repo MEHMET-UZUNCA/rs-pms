@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-118 — geri almada ceza sorulur, ceza iki kez yazılmaz (Geliştirici 1):** cezalı iptal / no-show rezervasyon geri alınırken
+  "cezayı geri al" (varsayılan evet, neden zorunlu, kasa düzeltme yetkisi) sorulur; geçerli cezası olan rezervasyona yeniden iptalde ya da
+  no-show'da ikinci ceza yazılmaz (docs/22). (M.U)
 - **HATA-120 — depozito iadesi tutulan depozitoyu aşamaz (Geliştirici 1):** depozito koduyla iade folyonun depozito bakiyesiyle
   sınırlı; fazlası iletiyle reddedilir (docs/03 depozito defteri). (M.U)
 - **HATA-116 — günübirlik çıkışta oda ücreti kaybolmaz (Geliştirici 1):** günübirlik rezervasyonun oda (ve paket) ücreti çıkışta
