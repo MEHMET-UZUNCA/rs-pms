@@ -109,6 +109,8 @@ echo '* * * * * www-data cd /var/www/rs-pms && php artisan schedule:run >> /dev/
 | Veritabanı yedeği (`pms:backup`) | 04:15 ve 08 / 12 / 16 / 20:00 (Lefkoşa) |
 | KVKK anonimleştirme (`pms:anonymize-profiles`) | Her ayın 1'i 03:30 (saklama süresi girilmişse) |
 
+KVKK: otel kararıyla otomatik silme yoktur — saklama süresi (`privacy_retention_years`) varsayılan 0 olduğundan komut hiçbir profile dokunmaz; anonimleştirme profil ekranından, `profiles.anonymize` yetkisiyle elle yapılır.
+
 Gece kapanışı otomatik değildir; gece müdürü Miscellaneous → Night Audit'ten çalıştırır.
 
 ## 15.5 Sürekli çalışan işlemler (Supervisor)

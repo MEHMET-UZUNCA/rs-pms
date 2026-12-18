@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **KVKK saklama notu (Geliştirici 1):** otel kararı — otomatik silme yok; aylık komut kalır, saklama süresi varsayılan 0 olduğundan
+  bir şey yapmaz (docs/15). (M.U)
 - **Düşük — A/R ekstresinde alacak Alacak sütununda (Geliştirici 1):** eksi elle borç / kredi (ör. QAR4114 hesabındaki −200) Borç
   sütununda eksi yerine Alacak sütununda pozitif görünür (Suite8); yürüyen bakiye aynı (docs/17). (M.U)
 - **Düşük (g) — pansiyon değişikliği yalnız ISO tarih alır (Geliştirici 1):** `POST /reservations/{id}/board` `from` / `to` için
