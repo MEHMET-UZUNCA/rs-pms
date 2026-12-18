@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **`pms:golive-check` (Geliştirici 1):** Canlıya geçiş denetimi; her satır OK / UYARI / HATA, HATA varsa çıkış kodu 1. Denetlenenler:
+  - `.env`: APP_ENV production, APP_DEBUG false, APP_KEY, APP_URL https, Secure çerez; CSP uygulanıyor mu (uyarı); SMTP; ortak önbellek; kuyruk.
+  - Son 26 saatte yedek ve ikinci kopya klasörü.
+  - Kalp atışları (Ayarlar → Servisler ile aynı süreler): zamanlayıcı, kuyruk, Simphony, santral / TV.
+  - Kimlik tarama klasörü, rota izin matrisi (`pms:route-permissions`), etkin kullanıcılar ve ilk şifre değişikliği, Logo firma / dönem.
+  Test: GoLiveCheckTest. Belge: docs/28.
 - **Yedek yolu canlıda yok sayılıyordu (Geliştirici 1, go-live incelemesi):** `pms:backup` `BACKUP_PATH`, `BACKUP_COPY_PATH`,
   `BACKUP_KEEP_DAYS`'i doğrudan `env()` ile okuyordu. Canlıda `php artisan optimize` yapılandırmayı önbelleğe aldığından `env()` boş döner:
   yedek `/var/backups/rs-pms` yerine `storage/app/backups`'a yazılır, ikinci yere (ağ / ikinci disk) **kopyalanmazdı**. Değerler artık
