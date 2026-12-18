@@ -1314,7 +1314,10 @@ pms_virtual_number_assignments: id, virtual_number_id FK, reservation_id FK, ass
 ```
 pms_budgets:               id, property_id, date, metric (rooms_sold/occupancy/adr/room_revenue/fnb_revenue/...),
                            dimension (total/market_segment/room_type), dimension_key, value     ‹F: Budget›
+                           — Ekran: Diğer → Bütçe (docs/10 §10.5); girilen satırlar dimension total, metric rooms_sold / room_revenue /
+                             fnb_revenue / other_revenue (doluluk, ADR, toplam hesaplanır)
 pms_manual_statistics:     id, property_id, business_date, code, name, value, created_by     ‹F: Manual Statistics›
+                           — Ekran: Diğer → Manuel İstatistikler (docs/10 §10.6); kodlar pms_reason_codes kategori manual_statistic
 pms_logbook_entries:       id, property_id, business_date, department, category, entry TEXT,
                            is_important, created_by, created_at, read_by JSON                ‹F: Logbook› — Vardiya defteri
 pms_marketing_codes:       id, property_id, code, name, group                                ‹F: Marketing Info›
@@ -1526,6 +1529,9 @@ pms_event_open_items:     id, event_booking_id FK, title, detail null, owner_sid
 pms_saved_reports:        id, property_id, user_id FK, title, is_shared, dataset, columns JSON, filters JSON,
                           group_by JSON, sort JSON, schedule (none/daily/weekly/monthly), schedule_time null,
                           recipients JSON null, last_sent_at null           — Kullanıcının kaydettiği rapor + e-posta zamanlama
+                          — Rapor ekranında favoriler (docs/10 §10.7): dataset = rapor anahtarı, filters = {dates: relative|fixed,
+                            from / to (iş gününe göre gün ya da tarih), room_type, user, unassigned, clean}; e-posta zamanlaması
+                            Ayarlar → Zamanlanmış görevler'de (pms_scheduled_tasks), schedule alanları kullanılmıyor
 pms_notifications:        id, property_id, module, subject, notifiable_type null, notifiable_id null, route null, created_at
 pms_notification_reads:   notification_id FK, user_id FK, read_at                       PK(notification_id, user_id)
 pms_webhooks:             id, property_id, label, url, events JSON, secret (şifreli), is_active,

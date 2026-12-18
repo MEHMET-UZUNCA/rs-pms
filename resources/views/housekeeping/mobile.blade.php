@@ -25,10 +25,24 @@
     <div class="flex items-center gap-3 px-4 h-12">
         <b class="text-[16px]">{{ __('pms.hkm.title') }}</b>
         <span class="text-brand-100 text-[13px]">{{ $businessDate->format('d.m.Y') }}</span>
-        <span class="ml-auto text-[13px] text-brand-100 hidden sm:inline">{{ auth()->user()->name }}</span>
-        @can('permission', 'reservations.view')<a href="{{ route('housekeeping.index') }}" class="text-[13px] text-brand-100 underline">{{ __('pms.hkm.desktop') }}</a>@endcan
-        <form method="POST" action="{{ route('logout') }}" @class(['ml-auto' => Gate::denies('permission', 'reservations.view'), 'sm:ml-0'])>@csrf
-            <button class="text-[13px] rounded bg-brand-700 px-3 h-8">{{ __('pms.hkm.logout') }}</button></form>
+        {{-- Düşük p: kullanıcı menüsü (dil, masaüstü ekranı, şifre değiştir, çıkış) — tablet kullanıcısının ana ekranı burası --}}
+        <details class="relative ml-auto" data-hkm-user-menu>
+            <summary class="list-none cursor-pointer select-none rounded bg-brand-700 px-3 h-8 inline-flex items-center gap-2 text-[13px]" aria-label="{{ __('pms.hkm.menu') }}">
+                <span>{{ auth()->user()->name }}</span><span aria-hidden="true">☰</span></summary>
+            <div class="absolute right-0 mt-1 w-56 rounded border border-line bg-white text-ink shadow-lg py-1 text-[15px]">
+                <form method="POST" class="flex items-center gap-1 px-3 py-2 border-b border-line" aria-label="{{ __('pms.language') }}">
+                    @csrf
+                    @foreach (config('app.locales') as $code => $label)
+                        <button formaction="{{ route('locale', $code) }}" title="{{ $label }}" lang="{{ $code }}" data-hkm-locale="{{ $code }}"
+                            @class(['px-3 h-9 rounded uppercase', 'bg-brand-600 text-white' => app()->getLocale() === $code, 'bg-surface' => app()->getLocale() !== $code])>{{ $code }}</button>
+                    @endforeach
+                </form>
+                @can('permission', 'housekeeping.view')<a href="{{ route('housekeeping.index') }}" class="block px-3 py-2.5 hover:bg-brand-50" data-hkm-desktop>{{ __('pms.hkm.desktop') }}</a>@endcan
+                <a href="{{ route('password.edit') }}" class="block px-3 py-2.5 hover:bg-brand-50" data-hkm-password>{{ __('pms.password.menu') }}</a>
+                <form method="POST" action="{{ route('logout') }}" class="border-t border-line">@csrf
+                    <button class="w-full text-left px-3 py-2.5 hover:bg-brand-50" data-hkm-logout>{{ __('pms.hkm.logout') }}</button></form>
+            </div>
+        </details>
     </div>
     <nav class="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="Filters">
         @foreach ($tabs as $key => $label)

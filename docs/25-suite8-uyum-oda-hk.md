@@ -26,6 +26,7 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 | 0 tutarlı oda satırı | Yazılmaz (Night Audit parametresiyle yazılır) | 0,00 oda satırı yazılıyordu; parametre ekranda vardı ama kullanılmıyordu | Yazılmaz. Varsayılan (Suite8); `night_audit.post_zero_room_charges` ile yazılır (düşük 2) |
 | Turndown | Profil / rezervasyonda turndown isteği, akşam listesi, yapıldı / reddetti | Yoktu (yalnız görev tipi) | Var. Varsayılan: kapalı, otel açar; `housekeeping.turndown_enabled` |
 | IFC8 log yolunda kapanış sırasındaki çek | IFC bekleyen kayıtları NE'den sonra gönderir | `not_posted:night_audit_running` kalıyordu, elle işlenmesi gerekiyordu | İstek saklanır, kapanış bitince sonraki okumada yazılır |
+| Kat tableti kullanıcı menüsü (Düşük p) | Kullanıcı dili, şifresini ve masaüstü ekranı her ekrandan seçer | HKA / HKT'nin açılış ekranı `/housekeeping/mobile`'da dil seçimi, şifre değiştirme ve (rezervasyon yetkisi yoksa) masaüstü bağlantısı yoktu | Başlıkta kullanıcı menüsü (☰): TR / EN, Masaüstü görünümü (`housekeeping.view`), Şifre değiştir, Çıkış |
 
 ## Uyumlu bulunanlar
 

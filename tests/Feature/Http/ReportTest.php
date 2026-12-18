@@ -160,13 +160,35 @@ class ReportTest extends DomainTestCase
         $this->assertEqualsWithDelta($adr, (float) $metric('adr'), 0.001);   // ADR değişmez
     }
 
+    /** SORU-34, Varsayılan (Suite8): oda görevlisi (HKA) ve kat amiri (HKT) yalnız kat hizmetleri rapor grubunu görür; finans raporu 403. */
+    public function test_housekeeping_attendant_sees_only_housekeeping_reports(): void
+    {
+        foreach (['HKA', 'HKT'] as $role) {
+            $user = User::create(['username' => $role.'1', 'name' => $role, 'email' => strtolower($role).'@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+            DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', $role)->value('id')]);
+            $html = $this->actingAs($user)->get('/reports')->assertOk()->getContent();
+            preg_match_all('/<a href="[^"]*[?&]amp;?r=([a-z_]+)[^"]*"[^>]*data-report-item/', $html, $m);
+            preg_match_all('/\?r=([a-z_]+)"[^>]*data-report-item/', $html, $m2);
+            $listed = array_values(array_unique(array_merge($m[1], $m2[1])));
+            $hk = array_keys(array_filter(ReportCatalog::REPORTS, fn ($r) => $r['group'] === 'housekeeping'));
+            sort($listed);
+            sort($hk);
+            $this->assertSame($hk, $listed, $role.': yalnız kat hizmetleri raporları');
+            $this->actingAs($user)->get('/reports?r=room_status&show=1')->assertOk()->assertSee('data-report-table', false);
+            $this->actingAs($user)->get('/reports?r=discrepant_rooms&show=1')->assertOk();
+            foreach (['journal', 'daily_revenue', 'manager', 'arrivals'] as $closed) {
+                $this->actingAs($user)->get('/reports?r='.$closed.'&show=1')->assertForbidden();
+            }
+        }
+    }
+
     public function test_reports_need_group_permission(): void
     {
         $agent = User::create(['username' => 'HK1', 'name' => 'HK', 'email' => 'hk@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $agent->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'HKS')->value('id')]);
         $page = $this->actingAs($agent)->get('/reports')->assertOk();
         $page->assertSee('Free Rooms')->assertDontSee('Department Code Totals');
-        $this->actingAs($agent)->get('/reports?r=tax&show=1')->assertOk()->assertDontSee('data-report-table', false);   // yetkisiz rapor açılmaz
+        $this->actingAs($agent)->get('/reports?r=tax&show=1')->assertForbidden();   // yetkisiz rapor açılmaz (SORU-34: 403)
 
         $none = User::create(['username' => 'IFC', 'name' => 'IFC', 'email' => 'ifc@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $none->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'IFC')->value('id')]);

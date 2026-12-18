@@ -28,6 +28,8 @@ class ReportController extends Controller
         $allowed = collect(ReportCatalog::REPORTS)->filter(fn ($r) => Gate::allows('permission', ReportCatalog::permission($r['group'])));
         abort_if($allowed->isEmpty(), 403);
         $key = (string) $request->query('r', '');
+        // SORU-34: bilinen ama yetkisi olmayan rapor (ör. kat hizmetinin finans raporu) 403
+        abort_if(isset(ReportCatalog::REPORTS[$key]) && ! isset($allowed[$key]), 403);
         $report = $allowed[$key] ?? null;
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
@@ -36,8 +38,9 @@ class ReportController extends Controller
         $result = null;
         if ($report) {
             $hasRange = in_array('range', $report['filters'], true);
-            $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? ($hasRange && in_array($report['group'], ['finance'], true) ? $bd->startOfMonth() : $bd);
-            $to = $hasRange ? (BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? ($report['group'] === 'finance' ? $bd : $from->addDays(13))) : $from;
+            $monthToDate = $report['group'] === 'finance' || $key === 'budget_actual';   // bütçe / gerçekleşen: ay başından iş gününe
+            $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? ($hasRange && $monthToDate ? $bd->startOfMonth() : $bd);
+            $to = $hasRange ? (BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? ($monthToDate ? $bd : $from->addDays(13))) : $from;
             if ($to->lt($from)) {
                 [$from, $to] = [$to, $from];
             }
@@ -78,6 +81,8 @@ class ReportController extends Controller
             'roomTypes' => DB::table('pms_room_types')->where('property_id', $p->id)->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name']),
             'users' => DB::table('pms_users')->orderBy('username')->get(['id', 'username']),
             'base' => $p->base_currency,
+            'saved' => $saved = SavedReportController::visible((int) $p->id, (int) $request->user()->id),
+            'savedCurrent' => $request->filled('saved') ? $saved->firstWhere('id', (int) $request->query('saved')) : null,
         ]);
     }
 

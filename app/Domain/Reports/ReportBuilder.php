@@ -364,15 +364,87 @@ class ReportBuilder
             $periods[$key] = [$a, $b];
             $periods[$key.'_ly'] = [$a->subYear(), $b->subYear()];
         }
-        $ranges = [[$d->startOfYear()->toDateString(), $d->toDateString()], [$d->startOfYear()->subYear()->toDateString(), $d->subYear()->toDateString()]];
+        $stats = $this->periodStats($this->property, $periods);
+        // Bütçe (pms_budgets; docs/10 §10.5): yıl içinde bütçe girilmişse gün / ay / yıl bütçe kolonları (Suite8 Manager Report)
+        $budget = app(Budget::class);
+        $withBudget = $budget->exists((int) $this->property->id, $d->startOfYear(), $d->endOfYear());
+        $budgets = $withBudget ? collect(['day', 'mtd', 'ytd'])->mapWithKeys(fn ($k) => [$k.'_budget' => $budget->figures((int) $this->property->id, ...$periods[$k])])->all() : [];
+        $order = $withBudget ? ['day', 'day_budget', 'day_ly', 'mtd', 'mtd_budget', 'mtd_ly', 'ytd', 'ytd_budget', 'ytd_ly'] : ['day', 'day_ly', 'mtd', 'mtd_ly', 'ytd', 'ytd_ly'];
+        $value = fn (string $k, string $m) => str_ends_with($k, '_budget') ? ($budgets[$k][$m] ?? null) : $stats[$k][$m];
+        $rows = collect(self::MANAGER_METRICS)
+            ->map(fn ($m) => ['metric' => __('pms.reports.metric.'.$m)] + collect($order)->mapWithKeys(fn ($k) => [$k => $value($k, $m)])->all() + ['type' => in_array($m, ['occupancy'], true) ? 'pct' : (in_array($m, ['rooms_available', 'rooms_sold', 'comp_rooms', 'day_use_rooms', 'persons'], true) ? 'int' : 'money')]);
+        // Manuel istatistikler (pms_manual_statistics; Suite8 Manual Statistics): girilen sayaçlar aynı dönemlerle
+        $manual = app(ManualStatistics::class)->periodSums((int) $this->property->id, array_intersect_key($periods, array_flip(['day', 'day_ly', 'mtd', 'mtd_ly', 'ytd', 'ytd_ly'])));
+        if ($manual !== []) {
+            $rows->push(['metric' => __('pms.reports.metric.manual_statistics'), 'type' => 'text']);
+            foreach ($manual as $code) {
+                $whole = collect($code['sums'])->every(fn ($v) => floor($v) == $v);
+                $rows->push(['metric' => $code['code'].' — '.$code['name']] + $code['sums'] + ['type' => $whole ? 'int' : 'money']);
+            }
+        }
+
+        return ['columns' => array_merge([['metric', 'text']], array_map(fn ($k) => [$k, 'row'], $order)), 'rows' => $rows->all(), 'totals' => null];
+    }
+
+    /** Manager raporunun gösterge satırları (sırasıyla). */
+    public const MANAGER_METRICS = ['rooms_available', 'rooms_sold', 'comp_rooms', 'day_use_rooms', 'occupancy', 'persons', 'adr', 'adr_incl_comp', 'revpar', 'room_revenue', 'day_use_revenue', 'fnb_revenue', 'other_revenue', 'total_revenue'];
+
+    /**
+     * Bütçe / Gerçekleşen (docs/10 §10.5): aralığın gerçekleşeni (Manager raporuyla aynı hesap), bütçesi, farkı ve geçen yıl.
+     */
+    private function budgetActual(): array
+    {
+        [$from, $to] = [$this->f['from'], $this->f['to']];
+        $stats = $this->periodStats($this->property, ['actual' => [$from, $to], 'ly' => [$from->subYear(), $to->subYear()]]);
+        $budget = app(Budget::class)->figures((int) $this->property->id, $from, $to);
+        $rows = [];
+        foreach (Budget::COMPARED as $m) {
+            $actual = $stats['actual'][$m];
+            $b = $budget[$m] ?? null;
+            $ly = $stats['ly'][$m];
+            $type = $m === 'occupancy' ? 'pct' : (in_array($m, ['rooms_available', 'rooms_sold'], true) ? 'int' : 'money');
+            $pct = fn ($base) => $base !== null && (float) $base != 0.0 && $m !== 'occupancy' ? round(($actual - $base) * 100 / $base, 1) : null;
+            $rows[] = ['metric' => __('pms.reports.metric.'.$m), 'actual_value' => $actual, 'budget_value' => $b, 'variance' => $b === null ? null : ($type === 'int' ? (int) ($actual - $b) : round($actual - $b, $type === 'pct' ? 1 : 2)),
+                'variance_pct' => $pct($b), 'last_year' => $ly, 'ly_variance_pct' => $pct($ly), 'type' => $type];
+        }
+
+        return $this->result([['metric', 'text'], ['actual_value', 'row'], ['budget_value', 'row'], ['variance', 'row'], ['variance_pct', 'pct'], ['last_year', 'row'], ['ly_variance_pct', 'pct']], $rows, null);
+    }
+
+    /**
+     * Dönem başına oda / doluluk / gelir göstergeleri (Manager raporu, Bütçe / Gerçekleşen, bütçe ekranı aynı hesabı kullanır).
+     * Dönemler birleştirilerek (çakışan / bitişik aralıklar tek aralık) birkaç sorguyla okunur.
+     *
+     * @param  array<string, array{0: CarbonImmutable, 1: CarbonImmutable}>  $periods
+     * @return array<string, array<string, int|float>>
+     */
+    public function periodStats(Property $property, array $periods): array
+    {
+        $this->property = $property;
+        $spans = collect($periods)->map(fn ($p) => [$p[0]->toDateString(), $p[1]->toDateString()])->sortBy(fn ($r) => $r[0])->values();
+        $ranges = [];
+        foreach ($spans as [$a, $b]) {
+            $last = count($ranges) - 1;
+            if ($last >= 0 && $a <= CarbonImmutable::parse($ranges[$last][1])->addDay()->toDateString()) {
+                $ranges[$last][1] = max($ranges[$last][1], $b);
+            } else {
+                $ranges[] = [$a, $b];
+            }
+        }
         $inRanges = function ($q, string $column) use ($ranges) {
-            $q->where(fn ($w) => $w->whereBetween($column, $ranges[0])->orWhereBetween($column, $ranges[1]));
+            $q->where(function ($w) use ($ranges, $column) {
+                foreach ($ranges as $r) {
+                    $w->orWhereBetween($column, $r);
+                }
+            });
         };
+        $min = $ranges[0][0];
+        $max = max(array_column($ranges, 1));
         $day = fn ($v) => substr((string) $v, 0, 10);
 
         $rooms = (int) DB::table('pms_rooms')->where('property_id', $this->property->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->count();
         $outages = DB::table('pms_room_outages')->where('property_id', $this->property->id)->where('type', 'ooo')
-            ->where('date_from', '<=', $d->toDateString())->where('date_to', '>', $ranges[1][0])->get(['date_from', 'date_to']);
+            ->where('date_from', '<=', $max)->where('date_to', '>', $min)->get(['date_from', 'date_to']);
         // SORU-5: ücretsiz (comp) / otel kullanımı (HU) odalar — gece işareti ya da fiyat kodunun Complimentary tipi; dolulukta sayılır, ADR'de değil
         $compHu = "(n.is_complimentary = 1 OR n.is_house_use = 1 OR rc.complimentary_type IN ('comp', 'house_use'))";
         $nights = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
@@ -427,11 +499,8 @@ class ReportBuilder
                 'adr' => $paid > 0 ? round($adrRevenue / $paid, 2) : 0.0, 'adr_incl_comp' => $soldCount ? round($adrRevenue / $soldCount, 2) : 0.0, 'revpar' => $available ? round($room / $available, 2) : 0.0,
                 'room_revenue' => $room, 'day_use_revenue' => $dayUseRevenue, 'fnb_revenue' => $fnb, 'other_revenue' => round($total - $room - $fnb, 2), 'total_revenue' => $total];
         }
-        $order = ['day', 'day_ly', 'mtd', 'mtd_ly', 'ytd', 'ytd_ly'];
-        $rows = collect(['rooms_available', 'rooms_sold', 'comp_rooms', 'day_use_rooms', 'occupancy', 'persons', 'adr', 'adr_incl_comp', 'revpar', 'room_revenue', 'day_use_revenue', 'fnb_revenue', 'other_revenue', 'total_revenue'])
-            ->map(fn ($m) => ['metric' => __('pms.reports.metric.'.$m)] + collect($order)->mapWithKeys(fn ($k) => [$k => $stats[$k][$m]])->all() + ['type' => in_array($m, ['occupancy'], true) ? 'pct' : (in_array($m, ['rooms_available', 'rooms_sold', 'comp_rooms', 'day_use_rooms', 'persons'], true) ? 'int' : 'money')]);
 
-        return ['columns' => [['metric', 'text'], ['day', 'row'], ['day_ly', 'row'], ['mtd', 'row'], ['mtd_ly', 'row'], ['ytd', 'row'], ['ytd_ly', 'row']], 'rows' => $rows->all(), 'totals' => null];
+        return $stats;
     }
 
     // ------------------------------------------------------------ Finans

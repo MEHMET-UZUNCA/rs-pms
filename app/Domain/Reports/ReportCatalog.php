@@ -28,6 +28,7 @@ class ReportCatalog
         'discrepant_rooms' => ['group' => 'housekeeping', 'filters' => [], 'method' => 'discrepantRooms', 'landscape' => true],   // EKSIK-20
         'forecast' => ['group' => 'occupancy', 'filters' => ['range'], 'method' => 'forecast', 'landscape' => true],
         'manager' => ['group' => 'occupancy', 'filters' => ['date'], 'method' => 'manager'],
+        'budget_actual' => ['group' => 'occupancy', 'filters' => ['range'], 'method' => 'budgetActual'],   // Suite8 Budget: bütçe / gerçekleşen / geçen yıl
         'department_totals' => ['group' => 'finance', 'filters' => ['range'], 'method' => 'departmentTotals'],
         'daily_revenue' => ['group' => 'finance', 'filters' => ['range'], 'method' => 'dailyRevenue', 'landscape' => true],
         'journal' => ['group' => 'finance', 'filters' => ['date', 'user'], 'method' => 'journal', 'landscape' => true],

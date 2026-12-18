@@ -54,6 +54,30 @@
   yapılırken uygulanır, gecelerde sabit kalır (yeniden hesaplanmadıkça); "Kapalı" seçilebilir. Göç: `pms_occupancy_rate_rules`
   (rate_code_id, basis, action, value, target_rate_code_id; premium_pct / min_rate kalktı). Belge: docs/22, docs/03, docs/27.
   Test: OccupancyRateTest.
+- **Düşük q (Geliştirici 2 bölümü): yetkisiz ekrana bağlantı yok:** Kuyruktaki odalar ekranında "Kat hizmetleri" bağlantısı yalnız
+  `housekeeping.view` ile (muhasebe kuyruğu görüyor, bağlantı 403 veriyordu). HK, oda ve gece kapanışı ekranlarındaki diğer bağlantılar
+  tarandı: hepsi hedefin yetkisiyle gösteriliyor. Geliştirici 1'in Blade yardımcısı main'e gelince bu ekranlar ona geçirilecek.
+  Test: QueueRoomsTest. (M.U)
+- **Düşük p: kat tableti ekranında kullanıcı menüsü:** HKA / HKT'nin açılış ekranı `/housekeeping/mobile` başlığında kullanıcı menüsü (☰):
+  dil (TR / EN), Masaüstü görünümü (kat hizmetleri masaüstü ekranı, `housekeeping.view`; önce yalnız rezervasyon yetkisiyle görünüyordu),
+  Şifre değiştir, Çıkış. Etiket "Tam ekran" → "Masaüstü görünümü". Test: HousekeepingScreenTest. docs/25. (M.U)
+- **SORU-34, Varsayılan (Suite8): kat hizmetleri kullanıcıları HK raporlarını görür:** HKT (kat amiri tablet) ve HKA (oda görevlisi)
+  rollerine `reports.housekeeping` verildi (HKS'de vardı); rapor ekranında yalnız Odalar / Kat Hizmetleri grubu (boş odalar, oda durumu,
+  OOO / OOS, uyuşmazlıklar). Geliş / ayrılış (ön büro grubu) ve finans raporları kapalı; yetkisi olmayan raporun adresi artık 403.
+  Seeder her çalışmada verir. Test: ReportTest. docs/10 §10.3. (M.U)
+- **Parti 7: favori raporlar (pms_saved_reports):** rapor ekranında "Favorilere kaydet" (ad, sabit tarih, paylaş); favoriler rapor
+  ağacının üstünde, tek tıkla süzgeçleriyle açılır. Varsayılan (Suite8): tarihler iş gününe göre saklanır ve her açılışta ilerler; "Sabit
+  tarih" ile aynen kalır. Açmak için raporun grup yetkisi gerekir; paylaşmak / paylaşılanı silmek `reports.saved_share`. Test:
+  StatisticsModulesTest, e2e 08-statistics. docs/10 §10.7. (M.U)
+- **Parti 7: manuel istatistikler (pms_manual_statistics):** Diğer → Manuel İstatistikler; sayaç kodları Kod tabloları → Manuel istatistik
+  kodları (varsayılan BFC / LUC / DIC kuver, SPA). İş gününe `statistics.manual`; Varsayılan (Suite8): kapanmış güne yalnız
+  `statistics.manual_closed`, gelecek güne giriş yok, her değişiklik değişiklik kaydında. Manager raporunun sonunda gün / ay / yıl ve geçen
+  yıl toplamlarıyla. Test: StatisticsModulesTest, e2e 08-statistics. docs/10 §10.6. (M.U)
+- **Parti 7: bütçe (pms_budgets):** Diğer → Bütçe (`statistics.budget`): yıl görünümü (12 ay bütçe / gerçekleşen / geçen yıl) ve ay
+  görünümü (ay toplamı günlere dağıtılır, günler tek tek). Girilen: satılan oda, oda / yiyecek-içecek / diğer gelir; doluluk, ADR, RevPAR,
+  toplam hesaplanır. Varsayılan (Suite8): eşit günlük dağıtım, doluluk bütçesi fiziksel oda sayısına göre. Manager raporuna gün / ay / yıl
+  bütçe kolonları (bütçe girilmiş yılda), yeni Bütçe / Gerçekleşen raporu (fark, fark %, geçen yıl). Gerçekleşen üç yerde de aynı hesap
+  (ReportBuilder::periodStats). Test: StatisticsModulesTest, e2e 08-statistics. docs/10 §10.5. (M.U)
 - **Düşük (k): "Sebep" ve "Folio text" (Geliştirici 1):** Arızalı oda ekranında etiket "Sebep", ileti "Seçilen Neden geçersiz" diyordu;
   genel etiket ekranın sözcüğü "Sebep" (fatura düzeltme, OOO / OOS ekranları da "Sebep"). "Neden" diyen ekranlar (turnaway, iptal, fiyat
   değişikliği) kendi etiketini zaten verir; oda değişikliği nedeni de ekrandaki "Oda değişim nedeni" etiketini verir. İngilizce fiyat kodu

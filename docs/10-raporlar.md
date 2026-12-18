@@ -110,6 +110,9 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
 - Sol: rapor ağacı (Front Office, Rooms / Housekeeping, Occupancy, Cashiering); üstte metinle arama.
 - Sağ: seçili raporun süzgeçleri, `F10` göster, yazdır / PDF, Excel.
 - Yetki: her rapor grubu için ayrı yetki (ör. finans raporları yalnız muhasebe ve yönetim).
+- SORU-34, Varsayılan (Suite8): kat hizmetleri kullanıcıları (HKS amir, HKT kat amiri tablet, HKA oda görevlisi) yalnız **Odalar / Kat
+  Hizmetleri** rapor grubunu görür (boş odalar, oda durumu, OOO / OOS, uyuşmazlıklar); geliş / ayrılış listeleri ön büro grubunda, finans
+  raporları kapalı. Yetkisi olmayan bir raporun adresi açılırsa 403.
 - Gece kapanışında üretilen günün raporları (`report_pack`) tarihle geri açılır; sonradan değişmez.
 
 ## 10.4 Otelden beklenen
@@ -129,3 +132,57 @@ Varsayılan görevler Fidelio listesinden: C4401 boş odalar 08:00 / 12:00 / 16:
 SMTP ayarı yapılınca açılır); kapanıştan sonra dosya: C4504 ödeme / kasiyer, C4506 iptaller, C4514 cari bakiyeler, C4700 departman toplamları,
 C8900 / P4706 yönetici raporu, P4001 içeridekiler, P4002 gelişler, P4520 günlük gelir, P4707 uyruk.
 
+
+## 10.5 Bütçe (Suite8 Budget)
+
+Diğer → **Bütçe** (`/statistics/budget`, yetki `statistics.budget`: SUP, IT1, FOM, GMH, ACC). Veri `pms_budgets`'ta günlük satırlar
+(`dimension = total`); yeni tablo gerekmedi.
+
+- **Girilen göstergeler:** satılan oda, oda geliri, yiyecek-içecek geliri, diğer gelir (net, ana para birimi). Doluluk, ADR, RevPAR ve
+  toplam gelir bunlardan hesaplanır. Gelir kırılımı Manager raporundaki departman grubu ayrımıyla aynı: oda (`revenue_bucket = room`),
+  yiyecek-içecek (food, beverage, breakfast, lunch, dinner, minibar), diğer (geri kalan gelir kodları).
+- **Yıl görünümü:** 12 ay için bütçe / gerçekleşen / geçen yıl (satılan oda ve toplam gelirde), doluluk, ADR, gelir kırılımı ve toplam
+  gelir fark %. Ay adına tıklayınca ay görünümü açılır.
+- **Ay görünümü:** ay toplamı girilip **Günlere dağıt** ile günlere bölünür; günler tabloda tek tek değiştirilir (F10 kaydet). Her günün
+  yanında gerçekleşen. Boş alan o değeri siler. Her değişiklik değişiklik kaydına (`budget`) yazılır.
+- **Varsayılan (Suite8):** aylık bütçe günlere **eşit** dağıtılır; oda sayısında kalan ilk günlere birer birer, tutarda kuruş farkı son güne.
+  Gün gün farklı bütçe isteyen otel günleri ay görünümünde düzeltir.
+- **Varsayılan (Suite8):** doluluk ve RevPAR bütçesi **fiziksel oda sayısına** (etkin, sözde olmayan oda × gün) göre hesaplanır; arızalı
+  (OOO) oda düşülmez. Gerçekleşen doluluk Manager raporundaki gibi OOO düşülerek hesaplanır.
+- Bir günün satılan oda bütçesi 0 ile oda sayısı arasında tam sayı, tutarlar 0 ya da üstü olmalı.
+- **Manager raporu:** bütçe girilmiş yılda **Gün / Ay / Yıl bütçe** kolonları gerçekleşenin yanına gelir (oda, doluluk, ADR, RevPAR, gelirler;
+  kişi ve ücretsiz oda gibi bütçesi olmayan satırlar boş). O yıl hiç bütçe yoksa rapor eski kolonlarıyla kalır. Gece kapanışı arşivindeki
+  Manager raporu bütçe kolonlarıyla saklanır.
+- **Bütçe / Gerçekleşen raporu** (Doluluk grubu, `budget_actual`, yetki `reports.occupancy`): seçilen aralık için gerçekleşen, bütçe,
+  fark, fark %, geçen yıl ve geçen yıla göre %. Varsayılan aralık ay başından iş gününe. Gerçekleşen Manager raporuyla aynı hesaptır
+  (`ReportBuilder::periodStats`): bütçe ekranı, Manager raporu ve bu rapor aynı rakamı gösterir.
+
+## 10.6 Manuel istatistikler (Suite8 Manual Statistics)
+
+Diğer → **Manuel İstatistikler** (`/statistics/manual`, yetki `statistics.manual`: SUP, IT1, FOM, FOS, AUD, GMH, ACC). Veri
+`pms_manual_statistics` (iş günü, kod, ad, değer, giren); yeni tablo gerekmedi.
+
+- **Sayaç kodları:** Ayarlar → Kod tabloları → **Manuel istatistik kodları** (`pms_reason_codes`, kategori `manual_statistic`). Varsayılan:
+  BFC kahvaltı kuver, LUC öğle kuver, DIC akşam kuver, SPA spa misafiri; otel ekler / değiştirir. Kullanılmış kod silinmez, pasif yapılır;
+  pasif koda o gün değer girilmişse o günün ekranında yine görünür. Değer kod ve adıyla saklanır.
+- **Ekran:** iş günü seçilir (varsayılan bugünün iş günü); her sayaç için değer, geçen yıl aynı gün ve ay başından toplam. Boş alan değeri
+  siler. Ondalık girilebilir (1.250,5 / 7,5).
+- **Kilit, Varsayılan (Suite8):** açık iş gününe `statistics.manual` ile girilir. Gece kapanışı günü kapatınca (tarih < iş günü) değişiklik
+  yalnız `statistics.manual_closed` yetkisiyle (SUP, IT1, FOM, ACC); diğer kullanıcılar değerleri görür ama değiştiremez. Gelecek güne
+  giriş yapılmaz. Her ekleme / değişiklik / silme değişiklik kaydına (`manual_statistic`) yazılır.
+- **Manager raporu:** değer girilmiş sayaçlar raporun sonunda "Manuel istatistikler" başlığı altında gün / ay / yıl ve geçen yıl
+  toplamlarıyla. Tam sayı olan sayaç (kuver) tam sayı, ondalıklı olan iki haneli gösterilir.
+
+## 10.7 Favori raporlar (saved reports)
+
+Rapor ekranında (`/reports`) bir rapor açılınca **☆ Favorilere kaydet**: ad, isteğe bağlı **Sabit tarih** ve (yetkiyle) **Bütün kullanıcılarla
+paylaş**. Kayıt `pms_saved_reports` (rapor anahtarı `dataset`, süzgeçler `filters` JSON); yeni tablo gerekmedi. Favoriler rapor ağacının en
+üstünde **Favoriler** altında; tıklayınca rapor süzgeçleriyle açılır ve gösterilir (tek tık). Açık favoride **Favoriyi sil**.
+
+- **Tarihler, Varsayılan (Suite8):** iş gününe göre kaydedilir (ör. "iş günü +1", "iş günü … +13") ve her açılışta o günün iş gününe göre
+  hesaplanır; "yarının gelişleri" her gün doğru gün açılır. **Sabit tarih** işaretlenirse girilen tarihler aynen kalır.
+- Saklanan süzgeçler: tarih / aralık, oda tipi, kullanıcı, odası atanmamış, yalnız temiz (raporda olanlar).
+- **Yetki:** favori, raporun grubunun yetkisiyle kaydedilir ve açılır; yetkisi olmayan raporun favorisi (paylaşılan olsa da) listede
+  görünmez. Paylaşmak ve paylaşılanı silmek `reports.saved_share` (SUP, IT1, FOM, GMH, ACC); herkes kendi favorisini siler. Başkasının
+  özel favorisi görünmez.
+- Gece kapanışı rapor paketine favori eklemek bu partide yok (paket sabit listeyle: `ReportCatalog::NIGHT_AUDIT_PACK`).

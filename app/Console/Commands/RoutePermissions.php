@@ -28,6 +28,9 @@ class RoutePermissions extends Command
         'reports.index' => 'Raporlar: liste ve rapor, rapor grubunun izniyle (denetçide)', 'front-office.house-status' => 'reservations.view ya da housekeeping.view (denetçide)',
         'rooms.discrepancies' => 'housekeeping.view ya da reservations.view (denetçide)', 'rooms.discrepancies.note' => 'housekeeping.hk_occupancy ya da reservations.edit (denetçide)',
         'rooms.history' => 'housekeeping.view ya da reservations.view (denetçide)',
+        'reports.saved.store' => 'Favori rapor kaydetme: raporun grubunun izni, paylaşmak reports.saved_share (denetçide)',
+        'reports.saved.run' => 'Favori raporu açma: kendi ya da paylaşılan, raporun grubunun izniyle (denetçide)',
+        'reports.saved.destroy' => 'Favori rapor silme: kendi; paylaşılan reports.saved_share ile (denetçide)',
     ];
 
     public function handle(): int

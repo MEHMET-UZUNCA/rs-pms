@@ -265,6 +265,20 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::post('/reservations/{reservation}/items', [ReservationItemController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.items.store');
     Route::delete('/reservations/{reservation}/items/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide
+    // Favori raporlar (docs/10 §10.7): yetki raporun grubuna göre denetçide
+    Route::post('/reports/saved', [\App\Http\Controllers\SavedReportController::class, 'store'])->name('reports.saved.store');
+    Route::get('/reports/saved/{id}', [\App\Http\Controllers\SavedReportController::class, 'run'])->whereNumber('id')->name('reports.saved.run');
+    Route::delete('/reports/saved/{id}', [\App\Http\Controllers\SavedReportController::class, 'destroy'])->whereNumber('id')->name('reports.saved.destroy');
+    // Bütçe ve manuel istatistikler (docs/10 §10.5–10.6)
+    Route::middleware('permission:statistics.budget')->prefix('statistics/budget')->name('statistics.budget')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'index'])->name('');
+        Route::post('/month', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'month'])->name('.month');
+        Route::post('/days', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'days'])->name('.days');
+    });
+    Route::middleware('permission:statistics.manual')->prefix('statistics/manual')->name('statistics.manual')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Miscellaneous\ManualStatisticsController::class, 'index'])->name('');
+        Route::post('/', [\App\Http\Controllers\Miscellaneous\ManualStatisticsController::class, 'store'])->name('.store');
+    });
     Route::get('/settings/audit-log', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
     Route::middleware('permission:setup.options')->prefix('settings/fidelio-import')->name('setup.fidelio-sync')->group(function () {
         Route::get('/', [FidelioSyncController::class, 'index'])->name('');
