@@ -97,7 +97,8 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
   - Konaklama: onay no, geliş / ayrılış ve gece sayısı, oda ve tip, kişi, fiyat kodu, firma / acenta.
   - Misafir: soyadı, adı, doğum tarihi / yeri, uyruk, ilk kimlik belgesi, adres, telefon, e-posta, beraberindekiler.
   - İmza yerleri: misafir ve resepsiyon.
-- Kimlik belge numarası yalnız son 4 hanesiyle basılır (KVKK); tam numara karta çıkmaz.
+- Kimlik belge numarası (ana misafir ve beraberindekiler) SORU-30, Varsayılan (Suite8): tam basılır (polis formu). Genel ayarlar →
+  Kayıt kartı `mask_document_no` açılırsa yalnız son 4 hane. Ekrandaki rezervasyon kartında numara her zaman son 4 haneyle.
 - Alt metin **Ayarlar → Belge Şablonları** (yetki `setup.document_templates`: SUP, IT1, FOM) altındaki kayıt kartı şablonundan gelir:
   - Düz metindir, satır sonları korunur, HTML işlenmez.
   - Yer tutucular: `{guest_name}`, `{room}`, `{arrival_date}`, `{departure_date}`, `{hotel}` … (tam liste ekranda).

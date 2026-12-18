@@ -39,6 +39,9 @@ class UserAdminService
             }
         }
 
+        if ($user) {
+            $this->assertCanManage($user, $actorId, $propertyId);   // G-9: kendisinden yetkili kullanıcıyı düzenleyemez
+        }
         // Yetki yükseltme yok: atanan rolün izinleri atayanınkilerin alt kümesi olmalı (HATA-45; admin / SUP hariç)
         $currentRole = $user ? DB::table('pms_user_properties')->where('user_id', $user->id)->where('property_id', $propertyId)->value('role_id') : null;
         if ((int) $currentRole !== $roleId
@@ -68,9 +71,39 @@ class UserAdminService
         });
     }
 
-    /** Yeni geçici şifre; kullanıcı ilk girişte değiştirmek zorunda. */
-    public function resetPassword(User $user): string
+    /**
+     * Güvenlik G-9: kişi yalnız rolünün izinleri kendi izinlerinin alt kümesi olan kullanıcıyı düzenler, şifresini sıfırlar ya da kilidini
+     * açar (admin / SUP hariç). Yoksa IT yetkilisi yöneticinin şifresini sıfırlayıp onun adıyla girebilirdi.
+     */
+    public function assertCanManage(User $target, int $actorId, int $propertyId): void
     {
+        if ($missing = $this->beyondTarget((int) $target->id, $actorId, $propertyId)) {
+            throw new UserAdminException(__('pms.users.err_target_exceeds', ['codes' => implode(', ', array_slice($missing, 0, 5)).(count($missing) > 5 ? ' …' : '')]));
+        }
+    }
+
+    public function canManage(int $targetId, int $actorId, int $propertyId): bool
+    {
+        return $this->beyondTarget($targetId, $actorId, $propertyId) === [];
+    }
+
+    /** Hedef kullanıcının rolünde olup kişide olmayan izinler. @return list<string> */
+    private function beyondTarget(int $targetId, int $actorId, int $propertyId): array
+    {
+        if ($targetId === $actorId) {
+            return [];
+        }
+        $role = DB::table('pms_user_properties')->where('user_id', $targetId)->where('property_id', $propertyId)->value('role_id');
+
+        return $role ? $this->beyondActor(DB::table('pms_role_permissions')->where('role_id', $role)->pluck('permission_id')->all(), $actorId, $propertyId) : [];
+    }
+
+    /** Yeni geçici şifre; kullanıcı ilk girişte değiştirmek zorunda. */
+    public function resetPassword(User $user, ?int $actorId = null, ?int $propertyId = null): string
+    {
+        if ($actorId && $propertyId) {
+            $this->assertCanManage($user, $actorId, $propertyId);
+        }
         $password = ImportFidelioUsers::password();
         $user->forceFill(['password' => Hash::make($password), 'must_change_password' => true])->save();
         Audit::record('user', $user->id, 'password_reset');
@@ -78,8 +111,11 @@ class UserAdminService
         return $password;
     }
 
-    public function unlock(User $user): void
+    public function unlock(User $user, ?int $actorId = null, ?int $propertyId = null): void
     {
+        if ($actorId && $propertyId) {
+            $this->assertCanManage($user, $actorId, $propertyId);
+        }
         $count = (int) $user->failed_login_count;
         DB::table('pms_users')->where('id', $user->id)->update(['locked_at' => null, 'failed_login_count' => 0]);
         Audit::record('user', $user->id, 'unlocked', ['failed_login_count' => $count], ['failed_login_count' => 0]);

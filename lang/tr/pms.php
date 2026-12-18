@@ -326,6 +326,7 @@ return [
         'new_hint' => 'Kaydedince geçici şifre üretilir ve bir kez gösterilir. Kullanıcı ilk girişte değiştirmek zorunda.',
         'err_username' => 'Kullanıcı adında yalnız harf, rakam, nokta, tire ve alt çizgi olabilir.',
         'err_self_inactive' => 'Kendi hesabınızı pasif yapamazsınız.', 'err_self_role' => 'Kendinize Kullanıcılar ve Roller yetkisi olmayan bir rol veremezsiniz.',
+        'err_target_exceeds' => 'Bu kullanıcının rolünde sizde olmayan izinler var (:codes); düzenleyemez, şifresini sıfırlayamaz ya da kilidini açamazsınız.',
     ],
 
     'roles' => [
@@ -767,7 +768,7 @@ Kaya, Ayşe
         'button' => 'Anonimleştir (KVKK)', 'button_hint' => 'Misafirin talebiyle kişisel bilgilerini siler; konaklama ve faturalar kalır.',
         'confirm' => ':name kişisel bilgileri kalıcı olarak silinsin mi? Ad, iletişim, adres, belgeler ve kart silinir; geri alınamaz.',
         'done' => 'Kişisel bilgiler silindi; profil "Anonim" olarak kaldı.', 'only_individual' => 'Yalnız misafir (bireysel) profili anonimleştirilir.',
-        'has_active' => 'Misafirin güncel ya da ileri tarihli rezervasyonu var; çıkıştan sonra anonimleştirin.',
+        'has_active' => 'Misafirin (ana misafir ya da refakatçi olarak) güncel ya da ileri tarihli rezervasyonu var; çıkıştan sonra anonimleştirin.',
     ],
 
     'reports' => [
@@ -973,13 +974,14 @@ Kaya, Ayşe
 
     'global' => ['title' => 'Genel ayarlar', 'saved' => 'Ayarlar kaydedildi.',
         'tabs' => ['generic' => 'Otel bilgileri', 'billing' => 'Billing', 'ar' => 'Cari hesaplar (A/R)', 'night_audit' => 'Gece kapanışı', 'housekeeping' => 'Kat Hizmetleri', 'profile' => 'Profil',
-            'logo' => 'Logo',
+            'logo' => 'Logo', 'registration_card' => 'Kayıt kartı',
         ],
         'hints' => ['generic' => 'Fatura, folyo, onay mektubu ve raporlarda kullanılan otel bilgileri.', 'billing' => 'Fidelio Global Settings → Billing 1–4. Kayıt tutarı sınırı aşılınca kayıttan önce onay sorulur; hesap (FA) varsayılanları yeni rezervasyonsuz hesaba gelir.',
             'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Ülke zorunlu" seçiliyse uyruğu boş içerideki misafir varken gece kapanışı durur. Arayüzlere gece kapanışı başında ve sonunda FIAS NS / NE gider; Varsayılan (Suite8): yalnız bağlantıda bu kayıtları isteyen (LR) arayüze.',
             'housekeeping' => 'Suite8 kat hizmetleri parametreleri. Varsayılan (Suite8): gece kapanışı MUR / DND işaretlerine dokunmaz; işaretler check-out, oda değişimi ya da temizlikle kalkar. Turndown varsayılan olarak kapalıdır (otel açar): misafir profili ve rezervasyonda "turndown istiyor" işareti olur, kat hizmetleri akşam listesini yapıldı / istemedi olarak işaretler.',
             'profile' => 'Fidelio Global Settings → Profile. Varsayılan dil ve ülke yeni profile gelir.',
             'logo' => 'Logo Tiger 3 aktarımı (docs/05). Otel Logo bilgilerini verene kadar varsayılanlar: partiler gece kapanışından sonra üretilir, eksik eşleme gece kapanışını durdurmaz, aktarım XML dosyasıyla. Firma, dönem, fiş tipi, iş yeri ve bölüm Logo\'da doğrulanacak. Logo kullanıcısı ve şifresi burada tutulmaz.',
+            'registration_card' => 'Basılı kayıt kartı / polis formu. Varsayılan (Suite8): ana misafirin ve refakatçilerin kimlik / pasaport numarası tam basılır. Ekrandaki rezervasyon kartında numaranın yalnız son 4 hanesi görünür.',
         ],
         'o' => ['first_day_of_week' => ['1' => 'Pazartesi', '7' => 'Pazar'], 'interface_signal' => ['declared' => 'Yalnız NS / NE isteyen arayüze (Varsayılan, Suite8)', 'always' => 'Her etkin arayüze', 'off' => 'Kapalı'], 'folio_style' => ['detailed' => 'Ayrıntılı', 'summary' => 'Özet'],
             'transport' => ['xml' => 'XML dosyası (Logo\'da elle içe aktarma)', 'rest' => 'Logo REST servisi (henüz yapılandırılmadı)', 'lobjects' => 'LObjects köprüsü (henüz yapılandırılmadı)'],
@@ -1009,6 +1011,7 @@ Kaya, Ayşe
             'department' => 'Logo bölüm',
             'duplicate_search_name_only' => 'Rezervasyonda yeni misafir: aynı soyad ve adlı profilleri göster (büyük / küçük harf ve aksan duyarsız)',
             'phone_country_code' => 'Eşleştirmede yerel telefon numarasına eklenen ülke kodu (ör. 0555… → +90555…)',
+            'mask_document_no' => 'Kayıt kartında belge numarasının yalnız son 4 hanesini bas',
         ],
     ],
 

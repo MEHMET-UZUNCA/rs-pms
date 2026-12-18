@@ -169,7 +169,8 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // Güvenlik G-6: APP_URL https ise oturum çerezi varsayılan olarak yalnız HTTPS'te gönderilir (SESSION_SECURE_COOKIE ile değiştirilebilir)
+    'secure' => env('SESSION_SECURE_COOKIE', str_starts_with((string) env('APP_URL'), 'https://')),
 
     /*
     |--------------------------------------------------------------------------

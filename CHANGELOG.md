@@ -2,6 +2,69 @@
 
 ## Geliştirme
 
+- **Düşük (c): Do Not Move kaldırılıp aynı kayıtta oda değişimi (Geliştirici 1):** Kartta "Oda değiştirilmez" işareti kaldırılıp aynı
+  kaydetmede oda değiştirilince eski (işaretli) değerle denetlendiği için reddediliyordu. Artık işaret kaldırılıyorsa oda değişikliğinden
+  önce kaldırılır; işaretleme yine oda değişikliğinden sonra uygulanır. İşaret dururken kartta oda değişimi reddedilir. Test: RoomRackTest.
+  Belge: docs/26.
+- **Düşük (b): refakatçi formunda alan adları (Geliştirici 1):** Uyruk hatası "The selected nationality code is invalid." diye ham sütun
+  adıyla çıkıyordu. Refakatçi ekleme doğrulaması bütün alanlarda ekrandaki adı kullanır (Uyruk, Ad, Belge türü / numarası, Tür); ayrıca
+  `lang/tr/validation.php` ve yeni `lang/en/validation.php` `attributes`: nationality_code, country_code, language_code, document_number
+  (ekranda ad verilmeyen yerler için). Test: AccompanyingGuestTest.
+- **Düşük (a): JSON doğrulama özeti Türkçe (Geliştirici 1):** Pansiyon değişikliği (`/reservations/{id}/board`) gibi JSON 422 cevaplarında
+  ilk iletiye eklenen çerçeve metni "(and 2 more errors)" İngilizce kalıyordu. Yeni `lang/tr.json`: "(ve :count hata daha)" ve
+  "Girilen bilgiler geçersiz." — bütün JSON doğrulama cevaplarında geçerli. Test: MultiboardTest.
+- **SORU-30 (2): refakatçide kopya profil araması (Geliştirici 1):** Varsayılan (Suite8): rezervasyon kartında adla yeni refakatçi
+  eklenirken yeni profil ve rezervasyondaki kopya araması (HATA-122) çalışır — belge no özeti, soyad + ad + doğum tarihi ve
+  `profile.duplicate_search_name_only` açıksa soyad + ad (harf / aksan duyarsız). Aday varsa kayıt yapılmaz, adaylar Profiller sekmesinde
+  listelenir, girilenler formda kalır: *Var olanı kullan* o profili ekler, *Yine de kaydet* yeni profil açar. `profile.duplicate_search`
+  kapalıysa aranmaz. Test: AccompanyingGuestTest. Belge: docs/26.
+- **SORU-30 (1): kayıt kartında belge numarası (Geliştirici 1):** Varsayılan (Suite8): basılı kayıt kartı / polis formunda ana
+  misafirin ve beraberindekilerin kimlik / pasaport numarası tam basılır (önceden ikisi de yalnız son 4 haneydi). Yeni ayar Genel ayarlar →
+  **Kayıt kartı** sekmesi `registration_card.mask_document_no` (varsayılan kapalı; açılırsa yalnız son 4 hane). Ekrandaki rezervasyon
+  kartında refakatçi numarası her zaman maskeli. Test: RegistrationCardTest, AccompanyingGuestTest. Belge: docs/26, docs/eksikler.
+- **HATA-132: refakatçi profili anonimleştirilmiyor (Geliştirici 1):** KVKK anonimleştirmesi yalnız `pms_reservations.profile_id`'ye
+  bakıyordu; konaklayan rezervasyonda refakatçi (`pms_reservation_guests`) olan profil anonimleştirilebiliyordu. Artık profil etkin
+  (confirmed / tentative / waitlist / inquiry / in_house — bekleyen geliş dahil) bir rezervasyonda ana misafir ya da refakatçiyse elle
+  anonimleştirme reddedilir, saklama süresi komutu (`pms:anonymize-profiles`) da atlar (`ProfileAnonymizer::onActiveReservation`).
+  Test: PrivacyTest. Belge: docs/07.
+- **Güvenlik: rota → izin matrisi (Geliştirici 1):** Yeni `php artisan pms:route-permissions` (`--markdown`) her rotanın yetki denetimini
+  listeler (permission ara katmanı, API anahtarı + kapsam ya da nedeni yazılı izin listesi); denetimsiz rota varsa hata verir.
+  `RoutePermissionMatrixTest`: denetimsiz rota yok, izin listesindeki rotalar var, giriş / dil / CSP bildirimi dışında her web rotasında
+  `auth` + `property`, veri değiştiren rotalardan yalnız ikisi (`availability.rebuild`, `reservations.preferences`) bilerek `*.view` ile.
+  docs/27: §27.2 tam tablo, §27.3–27.7 IDOR, girdiler, oturum, gizli bilgiler, başlıklar incelemesi; açık soru: anonimleştirmede kimlik
+  taraması ekleri silinmiyor (otel kararı bekleniyor).
+- **Güvenlik G-7 devamı: CSP önce yalnız rapor (Geliştirici 1):** Content-Security-Policy artık varsayılan olarak
+  `Content-Security-Policy-Report-Only` gönderilir — tarayıcı satır içi betik / düğme / yazdırma ekranlarında hiçbir şeyi engellemez,
+  ihlali `POST /csp-report`'a bildirir; uygulama bunu `laravel.log`'a `CSP ihlali` olarak yazar (sayfa, kural, engellenen adres, satır;
+  sorgu dizesi atılır). Rota oturumsuz ve CSRF'siz (tarayıcı kendisi gönderir), IP başına dakikada 30. Ekranlar CSP açıkken denendikten
+  sonra `config/security.php` `csp_enforce` (`.env` `CSP_ENFORCE=true`) ile uygulanır; varsayılan kapalı. HSTS yalnız HTTPS isteğinde
+  (yerel http sabitlenmez). Test: SecurityHardeningTest. Belge: docs/15 §15.3, docs/27.
+- **Güvenlik G-9 (Yüksek): kendisinden yetkili kullanıcı yönetilemez (Geliştirici 1):** kullanıcı yönetimi izni olan kişi, rolünde kendisinde
+  olmayan izin bulunan kullanıcıyı düzenleyemez, şifresini sıfırlayamaz, kilidini açamaz (admin / SUP hariç); önceden IT yetkilisi
+  yöneticinin şifresini sıfırlayıp onun adıyla girebiliyordu. Listede o kullanıcıda Düzenle / Şifre / Kilidi aç çalışmaz. docs/27, docs/15. (M.U)
+- **Güvenlik G-8: özel disk rotası kapalı (Geliştirici 1):** `storage/app/private` için Laravel'in imzalı `/storage/{path}` indirme / yükleme
+  rotası kullanılmıyordu, kapatıldı; ekler ve taramalar yalnız yetki denetleyen ekranlardan verilir. docs/27. (M.U)
+- **Güvenlik G-7: CSP, HSTS, Permissions-Policy (Geliştirici 1):** HTML sayfalarına Content-Security-Policy (kaynaklar yalnız bu sunucudan,
+  eklenti yok, form yalnız bu siteye, çerçeve yalnız aynı site; satır içi betik nedeniyle `'unsafe-inline'`), HTTPS isteğine
+  Strict-Transport-Security (1 yıl), her cevaba Permissions-Policy (kamera, mikrofon, konum kapalı). Vite geliştirme sunucusunda ve
+  PDF / dosya cevaplarında CSP yok. docs/15 §15.3 başlık tablosu ve nginx önerisi, docs/27. (M.U)
+- **Güvenlik G-6: güvenli oturum çerezi ve kısa "Beni hatırla" (Geliştirici 1):** `APP_URL` https ise oturum çerezi varsayılan olarak `Secure`
+  (`SESSION_SECURE_COOKIE` ile değiştirilebilir); "Beni hatırla" çerezi ~400 gün yerine 12 saat (`AUTH_REMEMBER_MINUTES`, bir vardiya).
+  docs/27, docs/15. (M.U)
+- **Güvenlik G-5: web API anahtarının süresi (Geliştirici 1):** `pms_api_clients.expires_at`; `pms:api-client` yeni anahtarı varsayılan 365 gün
+  geçerli açar (`--days=N`, `--days=0` süresiz), süresi dolan anahtar 401 alır, `--list` bitişi gösterir. Var olan anahtarlar süresiz kalır.
+  docs/27, docs/11. (M.U)
+- **Güvenlik G-4: belge numarası özeti anahtarlı (Geliştirici 1):** kimlik / pasaport numarası arama özeti düz SHA-256 yerine APP_KEY'e bağlı
+  HMAC-SHA-256; göç var olan özetleri şifreli numaradan yeniden hesaplar. APP_KEY değişirse `php artisan pms:rehash-documents`. docs/27,
+  docs/03. (M.U)
+- **Güvenlik G-3: tarama kutusunda MRZ şifreli (Geliştirici 1):** okunan MRZ (belge no, ad, doğum tarihi) `pms_scan_inbox.mrz`'de APP_KEY ile
+  şifreli tutulur; göç sütunu metne çevirip eski kayıtları şifreler. KVKK anonimleştirmesi profile bağlı taramaların MRZ, tanı metni ve
+  önerilerini de siler. docs/27, docs/23. (M.U)
+- **Güvenlik G-2: girişte cevap süresi hesabı açığa çıkarmaz (Geliştirici 1):** bilinmeyen, pasif ya da kilitli kullanıcıda da şifre bcrypt ile
+  denetlenir (bilinmeyen kullanıcıda sahte özet); yanlış şifreyle aynı sürede aynı mesaj. docs/27. (M.U)
+- **Güvenlik G-1: kuyruğa alma giriş izni ister (Geliştirici 1):** Queue Rooms'a alma / çıkarma `reservations.view` yerine
+  `reservations.checkin` ister; navigatördeki "Kuyruğa al" ve kuyruk ekranındaki "Çıkar" düğmeleri yetkisize görünmez. docs/27 (güvenlik
+  incelemesi) açıldı. (M.U)
 - **Testlerde APP_DEBUG=false (Geliştirici 1):** `phpunit.xml` (ve yerel MariaDB test ayarı) hata ayıklama kapalı çalışır; 500 hatasında Laravel
   hata sayfası Blade kaynağını içerdiğinden `assertSee` yanlışlıkla geçebiliyordu. Kapalıyken SQLite ve MariaDB tam takımında hata ayıklamaya
   bağlı kırmızı test çıkmadı; yanlış geçen testler (DepositTest, ProfileDuplicateTest) önceden `assertOk` ile düzeltildi (HATA-126). (M.U)

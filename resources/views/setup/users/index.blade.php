@@ -29,7 +29,7 @@
                     <tbody>
                     @forelse ($users as $u)
                         <tr data-id="{{ $u->id }}" @class(['is-inactive' => ! $u->is_active])
-                            data-url-edit="{{ route('setup.users.edit', $u->id) }}" data-url-password="{{ route('setup.users.password', $u->id) }}" data-url-unlock="{{ route('setup.users.unlock', $u->id) }}">
+                            @if (in_array($u->id, $manageable)) data-url-edit="{{ route('setup.users.edit', $u->id) }}" data-url-password="{{ route('setup.users.password', $u->id) }}" data-url-unlock="{{ route('setup.users.unlock', $u->id) }}" @endif>
                             <td class="font-semibold">{{ $u->username }}</td>
                             <td>{{ $u->name }}</td>
                             <td>{{ $u->initials }}</td>

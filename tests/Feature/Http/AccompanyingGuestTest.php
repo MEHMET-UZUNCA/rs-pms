@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationGuestService;
 use App\Models\User;
+use App\Support\GlobalSettings;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +55,15 @@ class AccompanyingGuestTest extends DomainTestCase
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['profile_id' => $company])
             ->assertSessionHas('error', __('pms.companion.err_profile'));
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['first_name' => 'Adsız'])->assertSessionHasErrors('last_name');
+        // Düşük (b): uyruk hatası alanın ekrandaki adıyla (en ve tr), "nationality code" değil
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'X', 'nationality_code' => 'QQ'])
+            ->assertSessionHasErrors(['nationality_code' => 'The selected Nationality is invalid.']);
+        $this->user->update(['locale' => 'tr']);
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'X', 'nationality_code' => 'QQ'])
+            ->assertSessionHasErrors(['nationality_code' => 'Seçilen '.__('pms.card.nationality', [], 'tr').' geçersiz.']);
+        $this->user->update(['locale' => 'en']);
+        app()->setLocale('en');
+        $this->assertSame('The selected nationality is invalid.', validator(['nationality_code' => 'QQ'], ['nationality_code' => 'in:TR'])->errors()->first('nationality_code'));
 
         $card = $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->getContent();
         $this->assertStringContainsString('data-companion="'.$ece->id.'"', $card);
@@ -63,7 +74,7 @@ class AccompanyingGuestTest extends DomainTestCase
 
         $reg = $this->actingAs($this->user)->get("/reservations/{$r->id}/registration-card")->assertOk()->getContent();
         $this->assertStringContainsString('Yıldız, Ece', $reg);
-        $this->assertStringContainsString('•••••5678', $reg);
+        $this->assertStringContainsString('U12345678', $reg);   // SORU-30: basılı kartta refakatçinin numarası da tam (Varsayılan (Suite8))
 
         $report = $this->actingAs($this->user)->get('/reports?r=in_house&show=1')->assertOk()->getContent();
         $this->assertStringContainsString(e('+ Yıldız, Ece (TR), '.$other->display_name), $report);
@@ -78,6 +89,40 @@ class AccompanyingGuestTest extends DomainTestCase
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->delete("/reservations/{$r->id}/guests/{$row->id}")->assertSessionHas('status', __('pms.companion.removed'));
         $this->assertFalse(DB::table('pms_reservation_guests')->where('id', $row->id)->exists());
         $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->where('action', 'companion_removed')->exists());
+    }
+
+    public function test_new_companion_by_name_offers_existing_profile(): void
+    {
+        // SORU-30, Varsayılan (Suite8): adla yeni refakatçide kopya araması (SORU-29 ad eşleşmesi, harf / aksan duyarsız)
+        $r = Reservation::where('property_id', $this->property)->where('status', 'in_house')->orderBy('id')->firstOrFail();
+        $existing = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Öztürk', 'first_name' => 'Işık',
+            'display_name' => 'Öztürk, Işık', 'nationality_code' => 'TR', 'status' => 'active']);
+        $form = ['last_name' => 'OZTURK', 'first_name' => 'isik', 'nationality_code' => 'DE', 'role' => 'accompanying'];
+        $before = DB::table('pms_profiles')->count();
+
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", $form)
+            ->assertRedirect("/reservations/{$r->id}")->assertSessionHas('companion_duplicates')->assertSessionHasInput('last_name', 'OZTURK');
+        $this->assertSame($before, DB::table('pms_profiles')->count());
+        $this->assertFalse(DB::table('pms_reservation_guests')->where('reservation_id', $r->id)->exists());
+        $card = $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->getContent();
+        $this->assertStringContainsString('data-companion-use="'.$existing->id.'"', $card);
+        $this->assertStringContainsString('value="OZTURK"', $card);   // girilenler formda kalır
+
+        // Var olanı kullan: yeni profil açılmaz
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", $form + ['use_profile_id' => $existing->id])
+            ->assertSessionHas('status', __('pms.companion.added'));
+        $this->assertSame($before, DB::table('pms_profiles')->count());
+        $this->assertTrue(DB::table('pms_reservation_guests')->where('reservation_id', $r->id)->where('profile_id', $existing->id)->exists());
+
+        // Yine de kaydet: yeni profil
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", $form + ['duplicates_confirmed' => 1])
+            ->assertSessionHas('status', __('pms.companion.added'));
+        $this->assertSame($before + 1, DB::table('pms_profiles')->count());
+
+        // Ad eşleşmesi kapalıysa yalnız adla aday çıkmaz (SORU-29 ayarı)
+        GlobalSettings::save($this->property, 'profile', ['duplicate_search_name_only' => false], null);
+        $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'Öztürk', 'first_name' => 'Işık'])
+            ->assertSessionMissing('companion_duplicates')->assertSessionHas('status');
     }
 
     public function test_closed_reservation_takes_no_companions_and_check_in_stamps_them(): void

@@ -78,6 +78,10 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:20,1');
 });
 
+// Güvenlik G-7: tarayıcının CSP ihlal bildirimi (Report-Only) — oturumsuz, CSRF'siz, IP başına sınırlı; yalnız loga yazar.
+Route::post('/csp-report', \App\Http\Controllers\CspReportController::class)->name('csp-report')
+    ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)->middleware('throttle:30,1');
+
 Route::middleware(['auth', 'property'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
     Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
@@ -387,8 +391,9 @@ Route::middleware(['auth', 'property'])->group(function () {
     // Front Desk → Queue Rooms
     Route::middleware('permission:reservations.view')->group(function () {
         Route::get('/queue-rooms', [QueueController::class, 'index'])->name('queue.index');
-        Route::post('/reservations/{reservation}/queue', [QueueController::class, 'add'])->whereNumber('reservation')->name('queue.add');
-        Route::delete('/reservations/{reservation}/queue', [QueueController::class, 'remove'])->whereNumber('reservation')->name('queue.remove');
+        // Güvenlik: kuyruğa alma / çıkarma rezervasyonu değiştirir (girişe hazırlık) — görüntüleme izni yetmez
+        Route::post('/reservations/{reservation}/queue', [QueueController::class, 'add'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('queue.add');
+        Route::delete('/reservations/{reservation}/queue', [QueueController::class, 'remove'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('queue.remove');
     });
 
     // Front Desk → Lost & Found

@@ -326,6 +326,7 @@ return [
         'new_hint' => 'A temporary password is created and shown once after saving. The user must change it at first login.',
         'err_username' => 'Login may contain letters, digits, dot, dash and underscore only.',
         'err_self_inactive' => 'You cannot set your own account inactive.', 'err_self_role' => 'You cannot give yourself a role without the Users and Roles permission.',
+        'err_target_exceeds' => 'This user\'s role has permissions you do not hold (:codes); you cannot edit them, reset their password or unlock them.',
     ],
 
     'roles' => [
@@ -767,7 +768,7 @@ Müller, Anna
         'button' => 'Anonymise (KVKK)', 'button_hint' => 'Delete the personal data of this guest on request; stays and invoices are kept.',
         'confirm' => 'Delete the personal data of :name permanently? Name, contact, address, documents and card are removed; this cannot be undone.',
         'done' => 'The personal data was deleted; the profile remains as "Anonymous".', 'only_individual' => 'Only guest (individual) profiles can be anonymised.',
-        'has_active' => 'The guest has a current or future reservation; anonymise after check-out.',
+        'has_active' => 'The guest has a current or future reservation (as main guest or accompanying guest); anonymise after check-out.',
     ],
 
     'reports' => [
@@ -973,13 +974,14 @@ Müller, Anna
 
     'global' => ['title' => 'Global Settings', 'saved' => 'Settings saved.',
         'tabs' => ['generic' => 'Hotel', 'billing' => 'Billing', 'ar' => 'Accounts Receivable', 'night_audit' => 'Night Audit', 'housekeeping' => 'Housekeeping', 'profile' => 'Profile',
-            'logo' => 'Logo',
+            'logo' => 'Logo', 'registration_card' => 'Registration card',
         ],
         'hints' => ['generic' => 'Hotel details used on invoices, folios, confirmation letters and reports.', 'billing' => 'Fidelio Global Settings → Billing 1–4. The posting limit asks for confirmation before a larger posting; the FA defaults fill new financial accounts.',
             'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Country code mandatory" stops the night audit while an in-house guest has no nationality. Interfaces get FIAS NS / NE at night audit start and end; by default (Suite8) only those that requested the records at link start (LR).',
             'housekeeping' => 'Suite8 housekeeping parameters. By default (Suite8) the night audit keeps the MUR / DND flags; they end at check-out, room move or when the room is cleaned. Turndown is off by default (the hotel enables it): the guest profile and the reservation get a "wants turndown" flag and housekeeping marks the evening list done / refused.',
             'profile' => 'Fidelio Global Settings → Profile. The default language and country fill new profiles.',
             'logo' => 'Logo Tiger 3 export (docs/05). Defaults until the hotel provides its Logo details: batches are generated after the night audit, missing mappings do not stop the night audit, export as XML file. Firm, period, slip type, division and department are to be verified in Logo. No Logo user or password is stored here.',
+            'registration_card' => 'Printed registration card / police form. Suite8 default: the full ID / passport number of the main guest and accompanying guests is printed. The reservation card on screen always shows only the last 4 digits.',
         ],
         'o' => ['first_day_of_week' => ['1' => 'Monday', '7' => 'Sunday'], 'interface_signal' => ['declared' => 'Only to interfaces that requested NS / NE (Suite8 default)', 'always' => 'To every active interface', 'off' => 'Off'], 'folio_style' => ['detailed' => 'Detailed', 'summary' => 'Summary'],
             'transport' => ['xml' => 'XML file (manual import in Logo)', 'rest' => 'Logo REST service (not configured yet)', 'lobjects' => 'LObjects bridge (not configured yet)'],
@@ -1009,6 +1011,7 @@ Müller, Anna
             'department' => 'Logo department',
             'duplicate_search_name_only' => 'New guest on a reservation: show profiles with the same last and first name (ignores case and accents)',
             'phone_country_code' => 'Country code added to local phone numbers when matching (e.g. 0555… → +90555…)',
+            'mask_document_no' => 'Print only the last 4 digits of the document number on the registration card',
         ],
     ],
 

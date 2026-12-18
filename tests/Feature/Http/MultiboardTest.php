@@ -94,6 +94,11 @@ class MultiboardTest extends DomainTestCase
             ->assertSessionHasErrors(['from' => 'From date must be a date in YYYY-MM-DD form (e.g. 2026-12-10).']);
         $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '2026-12-12', 'to' => '2026-12-10', 'package_id' => ''])
             ->assertSessionHasErrors(['to' => 'The to date cannot be before the from date.']);
+        // Düşük (a): JSON 422 özetinin "(and 2 more errors)" eki de kullanıcı dilinde (lang/tr.json)
+        $this->user->update(['locale' => 'tr']);
+        $message = $this->actingAs($this->user)->postJson("/reservations/{$r->id}/board", ['from' => 'x', 'to' => 'y', 'package_id' => 'z'])->assertStatus(422)->json('message');
+        $this->assertMatchesRegularExpression('/\(ve \d+ hata daha\)$/', $message);
+        $this->assertStringNotContainsString('more error', $message);
         app()->setLocale('tr');
         $this->assertSame('Başlangıç tarihi YYYY-AA-GG biçiminde bir tarih olmalı (ör. 2026-12-10).', __('pms.meal.err_date', ['attribute' => __('pms.meal.from_date')]));
     }

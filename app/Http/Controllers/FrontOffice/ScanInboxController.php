@@ -82,7 +82,7 @@ class ScanInboxController extends Controller
         }
         $service->link($row, (int) $profileId, $reservation ? (int) $reservation->id : null, $request->user()->id, $request->boolean('fill_identity'));
         // Kontrol hanesi tutmayan MRZ kimlik bilgisine eklenmez; istendiyse söylenir
-        $skipped = $request->boolean('fill_identity') && ! (json_decode((string) $row->mrz, true)['valid'] ?? false);
+        $skipped = $request->boolean('fill_identity') && ! (ScanInboxService::mrzOf($row)['valid'] ?? false);
 
         return back()->with('status', __('pms.scan.linked').($skipped ? ' '.__('pms.scan.fill_identity_invalid') : ''));
     }

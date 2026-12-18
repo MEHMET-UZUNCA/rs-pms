@@ -10,7 +10,7 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
 
 | Konu | Suite8 | Önceki durum | Şimdi |
 |---|---|---|---|
-| Do Not Move | Rezervasyonda "Do not move" işaretliyse oda değiştirilemez | `is_room_locked` alanı vardı ama hiçbir yerde kullanılmıyordu | Kartta "Oda değiştirilmez"; Room Rack, oda değişimi ve kart odayı değiştiremez / kaldıramaz (docs/07) |
+| Do Not Move | Rezervasyonda "Do not move" işaretliyse oda değiştirilemez | `is_room_locked` alanı vardı ama hiçbir yerde kullanılmıyordu | Kartta "Oda değiştirilmez"; Room Rack, oda değişimi ve kart odayı değiştiremez / kaldıramaz (docs/07). Kartta işaret aynı kayıtta kaldırılıp oda değiştirilebilir; işaretleme oda değişikliğinden sonra uygulanır |
 | Copy Reservation | Rezervasyondan aynı misafir ve kodlarla yeni rezervasyon | Yoktu; her şey yeniden girilir | Kartta "Kopyala": misafir, oda tipi, fiyat kodu, kişi, kodlar, firma / acenta, garanti; oda ve notlar kopyalanmaz |
 | Profil istatistiği | Profilde konaklama, gece, gelir, iptal, no-show | `pms_profile_stats` tablosu vardı ama doldurulmuyordu; yalnız konaklama listesi | Profil özetinde anlık hesaplanır (`ProfileStatistics`); şirket / acentada bağlı rezervasyonlar |
 | Profil kopya araması | Ad ve soyadla da aday gösterir | Yalnız belge, doğum tarihi ve iletişimle | Ad + soyad (harf / aksan duyarsız). Varsayılan (Suite8): açık; `profile.duplicate_search_name_only` (SORU-29) |
@@ -64,6 +64,11 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
 2. **Beraberindeki misafirler (accompanying guests) — yapıldı.** Kart → Profiller: var olan kişi profili ya da yeni profil (ad, uyruk, doğum
    tarihi, kimlik; numara şifreli), rol (beraberinde / çocuk ve yaş), çıkarma. Sicil kartında kimlikle, içerideki misafirler raporunda ana
    misafirin yanında, Simphony ad sorgusunda ve PROISV kimlik bildirimi listesinde görünür; giriş / çıkış zamanları kişilere de yazılır. docs/03.
+   SORU-30, Varsayılan (Suite8): basılı kayıt kartı / polis formunda ana misafirin ve refakatçilerin belge numarası tam basılır
+   (Genel ayarlar → Kayıt kartı `registration_card.mask_document_no`, varsayılan kapalı; açılırsa yalnız son 4 hane); ekrandaki rezervasyon
+   kartında numara her zaman maskeli.
+   SORU-30, Varsayılan (Suite8): adla yeni refakatçi eklenirken yeni profildeki kopya araması çalışır (belge no, soyad + ad + doğum tarihi;
+   `profile.duplicate_search_name_only` açıksa soyad + ad da); adaylar kartta listelenir — *Var olanı kullan* ya da *Yine de kaydet*.
 3. **Misafir mesajları (Messages) — yapılmayacak.** Otel kararı: kullanılmayacak (docs/eksikler, Messages + Locator). Simphony mesaj / yer
    sorgusuna "bulunamadı" cevabı verilir; mesaj lambası yalnız elle (hat yetkileri).
 4. **Simphony satış aktarımı (Akış 2) — açılış kapsamı dışında.** Simphony yalnız oda hesabına yazar (Akış 1); bütün çeklerin aktarımı

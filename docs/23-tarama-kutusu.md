@@ -109,5 +109,5 @@ sudo mkdir -p /mnt/scan-inbox && sudo mount -a && ls /mnt/scan-inbox
 ## 23.6 Veri
 
 `pms_scan_inbox` (docs/03): özgün ad, dosya yolu, sha256 (tesis başına tekil), MIME, boyut, alınma zamanı, okuma durumu ve hatası, MRZ
-(JSON), öneriler (JSON), skor, durum, bağlanan profil / rezervasyon / ek, otomatik mi, bağlayan ve zaman. Ayarlar `pms_settings`
+(JSON, APP_KEY ile şifreli — Güvenlik G-3; KVKK anonimleştirmesinde silinir), öneriler (JSON), skor, durum, bağlanan profil / rezervasyon / ek, otomatik mi, bağlayan ve zaman. Ayarlar `pms_settings`
 `scan.inbox`, klasörün son durumu `scan.inbox_health`.

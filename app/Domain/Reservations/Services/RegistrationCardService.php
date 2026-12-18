@@ -4,6 +4,7 @@ namespace App\Domain\Reservations\Services;
 
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
+use App\Support\GlobalSettings;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
@@ -28,17 +29,18 @@ class RegistrationCardService
         $profile = $r->profile;
         $lang = $lang ?: ($profile?->language_code ?: 'tr');
         $vars = $this->vars($r);
+        $mask = (bool) GlobalSettings::value((int) $r->property_id, 'registration_card', 'mask_document_no');
 
         return [
             'r' => $r, 'p' => $profile, 'lang' => $lang, 'vars' => $vars,
             'address' => $profile ? DB::table('pms_profile_addresses')->where('profile_id', $profile->id)->orderByDesc('is_primary')->orderBy('id')->first() : null,
-            'document' => $profile ? $this->document($profile) : null,
+            'document' => $profile ? $this->documentOf((int) $profile->id, $mask) : null,
             'phone' => $profile ? DB::table('pms_profile_communications')->where('profile_id', $profile->id)->whereIn('type', ['mobile', 'phone'])->orderByDesc('is_primary')->orderBy('id')->value('value') : null,
             'email' => $profile ? DB::table('pms_profile_communications')->where('profile_id', $profile->id)->where('type', 'email')->orderByDesc('is_primary')->orderBy('id')->value('value') : null,
             'nationality' => $profile?->nationality_code ? (($c = DB::table('pms_countries')->where('code', $profile->nationality_code)->first()) ? ($lang === 'tr' ? ($c->nationality_tr ?: $c->name_tr) : $c->name_en) : $profile->nationality_code) : null,
             'companions' => DB::table('pms_reservation_guests as g')->join('pms_profiles as pr', 'pr.id', '=', 'g.profile_id')->where('g.reservation_id', $r->id)
                 ->where('g.profile_id', '!=', (int) $r->profile_id)->orderBy('g.id')->get(['pr.id', 'pr.display_name', 'pr.birth_date', 'pr.nationality_code', 'g.role'])
-                ->each(fn ($g) => $g->document = $this->documentOf((int) $g->id)),
+                ->each(fn ($g) => $g->document = $this->documentOf((int) $g->id, $mask)),
             'body' => $this->render($this->template((int) $r->property_id, $lang), $vars),
         ];
     }
@@ -83,20 +85,18 @@ class RegistrationCardService
         ];
     }
 
-    /** İlk kimlik belgesi; numara yalnız son 4 haneyle basılır (KVKK). */
-    private function document(Profile $profile): ?object
-    {
-        return $this->documentOf((int) $profile->id);
-    }
-
-    private function documentOf(int $profileId): ?object
+    /**
+     * İlk kimlik belgesi. SORU-30, Varsayılan (Suite8): basılı kartta numara tam (polis formu); Genel ayarlar → Kayıt kartı
+     * `mask_document_no` açıksa yalnız son 4 hane.
+     */
+    private function documentOf(int $profileId, bool $mask): ?object
     {
         $d = DB::table('pms_profile_identities')->where('profile_id', $profileId)->orderBy('id')->first(['document_type', 'document_number', 'issuing_country', 'expiry_date']);
         if (! $d) {
             return null;
         }
         $number = (string) rescue(fn () => Crypt::decryptString((string) $d->document_number), '', false);
-        $d->masked = $number === '' ? '' : str_repeat('•', max(0, mb_strlen($number) - 4)).mb_substr($number, -4);
+        $d->number = $mask && $number !== '' ? str_repeat('•', max(0, mb_strlen($number) - 4)).mb_substr($number, -4) : $number;
         unset($d->document_number);
 
         return $d;

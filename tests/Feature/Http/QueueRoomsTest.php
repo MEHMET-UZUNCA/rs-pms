@@ -77,4 +77,25 @@ class QueueRoomsTest extends DomainTestCase
         ReservationOptions::save($this->property, ['queue_rooms' => false], null);
         $this->actingAs($this->user)->get('/')->assertDontSee('data-queue-badge', false);
     }
+
+    /** Güvenlik: yalnız görüntüleme izni olan kişi kuyruğa alamaz / çıkaramaz; düğme de görünmez. */
+    public function test_queue_needs_check_in_permission(): void
+    {
+        $r = $this->arrival();
+        $role = DB::table('pms_roles')->insertGetId(['code' => 'VIEWQ', 'name' => 'Görüntüleme']);
+        DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', 'reservations.view')->value('id')]);
+        $viewer = User::create(['username' => 'VIEWQ', 'name' => 'Viewer', 'email' => 'viewq@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $viewer->id, 'property_id' => $this->property, 'role_id' => $role]);
+
+        $this->actingAs($viewer)->post("/reservations/{$r->id}/queue")->assertForbidden();
+        $this->assertNull($r->fresh()->queued_at);
+        $nav = $this->actingAs($viewer)->get('/reservations?f=upcoming')->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-url-queue=', $nav);
+        $this->assertStringNotContainsString('data-action="queue"', $nav);
+
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/queue")->assertRedirect();
+        $this->assertNotNull($r->fresh()->queued_at);
+        $this->actingAs($viewer)->delete("/reservations/{$r->id}/queue")->assertForbidden();
+        $this->assertStringNotContainsString('data-url-remove=', $this->actingAs($viewer)->get('/queue-rooms')->assertOk()->getContent());
+    }
 }
