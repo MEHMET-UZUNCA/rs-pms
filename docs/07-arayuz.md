@@ -293,6 +293,14 @@ alınır (eski HATA-112 davranışı). Sürdürülen her kapanışta (devralma, 
 istatistik adımı** bitmiş olsa da yeniden hesaplanır (günün satırları silinip yeniden yazılır, defter bakiyesi de): arada kapanan güne
 düşmüş kayıt istatistiğe ve gelire girer; diğer bitmiş adımlar tekrarlanmaz.
 
+**İş günü ilerledikten sonra kesilen kapanış (HATA-128, Suite8):** "İş gününü ilerlet" (`advance_date`) tek veritabanı işlemidir: dolu
+odaların kat durumu, kapanan günün "closed", yeni günün "open" kaydı ve otelin iş günü birlikte yazılır ya da hiçbiri yazılmaz; tekrar
+çalışırsa tarih zaten ilerlemişse ikinci kez ilerletmez. İlerledikten sonraki işler ayrı, tekrar çalıştırılabilir "Yeni gün: oda durumu ve
+müsaitlik" (`new_day`) adımıdır (biten OOO / OOS, oda hizmet durumu, MUR / DND kaldırma ayarı, müsaitlik penceresi, blok bırakma). Kapanış bu
+noktada kesilirse (hata ya da süreç öldü) ekran kesilen günü gösterir (kırmızı uyarı, takılıysa devralma formu da), F10 / devralma **kesilen
+günün** kalan adımlarını sürdürür ve yeni günü kapatmaz (eski sekmeden yeni günün tarihi gelse de). Yeni günün folyo kayıtları bu sırada
+kapalı değildir (kesilen kapanış eski güne aittir); IFC8 log yolunda bekletilen çekler de bu durumda beklemez, yeni güne yazılır.
+
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 
 Kat Hizmetleri → Oda Durumu. Fidelio kodlarıyla: INS Inspected, CL Clean, DI Dirty, TU T.U (temizlik durumu) ve DND, NL No Luggage,

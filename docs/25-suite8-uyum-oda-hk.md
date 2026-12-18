@@ -15,6 +15,7 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 | Room Rack günübirlik | Room Plan'da o günün hücresinde görünür | Geliş = çıkış olduğu için hiç çizilmiyordu | O günün hücresinde çubuk; ipucunda "Day use"; çıkış sürüklenemez |
 | Gece kapanışı sırasında kayıt | Kapanış çalışırken kayıt kilitlidir | Kayıt eski tarihe düşüp gelir hesabını bozuyordu | Kayıt geri çevrilir; arayüzler sonra yeniden dener (HATA-106) |
 | Takılı gece kapanışı | Yetkili kullanıcı yeniden başlatır | Bir saatlik kilit; "zaten çalışıyor" | Takılı kapanış tanınır; gerekçeyle devralınıp sürdürülür (HATA-112) |
+| İş günü ilerledikten sonra kesilen kapanış | Devralma kesilen günün kalan adımlarını sürdürür, yeni günü kapatmaz | Takılı uyarısı çıkmıyordu; devralma yeni günü baştan kapatıyordu, kesilen günün kalan işleri hiç bitmiyordu | Tarih ilerletme tek işlem; sonrası ayrı `new_day` adımı; ekran ve devralma kesilen günü sürdürür (HATA-128) |
 | Takılı kapanışta kayıt | İş günü kapanış bitene kadar kilitli | Takılı kapanışta eski güne kayıt alınıyor, devralınca istatistiğe girmiyordu | Kilitli kalır; devralınca gelir / istatistik yeniden hesaplanır. Varsayılan (Suite8); `night_audit.stale_allows_postings` (SORU-28) |
 | MUR / DND gece kapanışında | İşaretler kalır | İşaretler kalıyordu | Ayar eklendi. Varsayılan (Suite8): işaretler kalır (SORU-23) |
 | No-show cezası | Yalnız garantili rezervasyonlara | Bütün no-show'lara yazılıyordu | Varsayılan (Suite8): yalnız garantili; ayarla garantisizlere de (SORU-22) |

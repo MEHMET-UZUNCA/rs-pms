@@ -252,7 +252,7 @@ return [
         'answer_fixed' => 'Always Stop', 'save_answers' => 'Save answers',
         'severity' => ['block' => 'Blocks', 'warn' => 'Warning'], 'none' => 'None', 'override' => 'Supervisor override — reason',
         'override_hint' => 'Required to continue while this check blocks. Recorded with your user name.',
-        'step' => ['checks' => 'Checks', 'no_shows' => 'No shows', 'accounts' => 'Financial accounts', 'room_charges' => 'Room, package and fixed charges', 'statistics' => 'Statistics and revenue', 'advance_date' => 'Advance business date'],
+        'step' => ['checks' => 'Checks', 'no_shows' => 'No shows', 'accounts' => 'Financial accounts', 'room_charges' => 'Room, package and fixed charges', 'statistics' => 'Statistics and revenue', 'advance_date' => 'Advance business date', 'new_day' => 'New day: room status and availability'],
         'step_status' => ['pending' => 'Waiting', 'running' => 'Running', 'done' => 'Done', 'failed' => 'Stopped'],
         'run' => 'Start Night Audit', 'run_confirm' => 'Close business date :date and open the next day?', 'continue' => 'Continue Night Audit',
         'held' => 'Night audit stopped:', 'completed' => 'Business date :closed closed. New business date: :next.', 'completed_skipped' => ':count service charge(s) could not be posted — see the list below.', 'last_run_steps' => 'Last night audit (:date): steps',
@@ -271,6 +271,7 @@ return [
         'closed_day' => 'Closed day :date',   // A6
         'back_to_last' => 'Back to last night audit',   // A6
         'stale_locked' => 'The running night audit looks stuck: :why. Postings stay closed until the audit finishes; take it over to resume from the unfinished step (revenue and statistics are recalculated).',
+        'interrupted' => 'The night audit of :date was interrupted after the business date moved to :next (step: :step). Running it resumes the remaining steps of :date; it does not close :next.',
         'stale' => 'The running night audit looks stuck: :why. Postings are accepted again; take it over to resume from the unfinished step.',
         'takeover' => 'Take over and resume', 'takeover_reason' => 'Reason (required, logged)', 'takeover_reason_required' => 'Write a reason to take over the night audit.',
         'takeover_needs_override' => 'Taking it over needs the night audit override permission.',

@@ -4,7 +4,9 @@ namespace App\Domain\Pos\Simphony;
 
 use App\Domain\Cashiering\Exceptions\NightAuditRunningException;
 use App\Domain\Core\Models\Property;
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Support\Heartbeat;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -179,7 +181,10 @@ class Ifc8LogImporter
         }
         $rows = DB::table('pms_pos_postings')->where('interface_id', $interface->id)->where('status', 'accepted')->where('reject_reason', self::AUDIT_HELD)
             ->orderBy('id')->limit(200)->get(['id', 'property_id', 'subtotals', 'idempotency_key']);
-        if ($rows->isEmpty() || DB::table('pms_night_audit_runs')->where('property_id', $interface->property_id)->where('status', 'running')->exists()) {
+        // HATA-128: yalnız otelin şimdiki iş gününü kapatan kapanış bekletir (folyo kapısıyla aynı kural); iş günü ilerledikten sonra kesilen
+        // ya da takılı (stale_allows_postings açık) kapanış bekleyen çekleri sonsuza dek tutmaz
+        $bd = DB::table('pms_properties')->where('id', $interface->property_id)->value('current_business_date');
+        if ($rows->isEmpty() || ($bd && NightAuditGate::blocksPostings((int) $interface->property_id, CarbonImmutable::parse($bd)->toDateString()))) {
             return;
         }
         foreach ($rows as $row) {

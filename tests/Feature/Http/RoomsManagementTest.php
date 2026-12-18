@@ -98,7 +98,7 @@ class RoomsManagementTest extends DomainTestCase
         $this->assertNotNull(DB::table('pms_room_outages')->where('room_id', $room->id)->value('released_at'));
         $this->assertSame('dirty', DB::table('pms_rooms')->where('id', $this->roomId('1121'))->value('hk_status'));   // OOS sürüyor
         $this->assertNull(DB::table('pms_room_outages')->where('room_id', $this->roomId('1121'))->value('released_at'));
-        $this->assertSame(1, json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'advance_date')->value('result'), true)['outages_expired']);
+        $this->assertSame(1, json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'new_day')->value('result'), true)['outages_expired']);
         $this->assertSame(1, DB::table('pms_room_status_logs')->where('room_id', $room->id)->where('to_value', 'inspected')->count());
         // Düşük a: gece kapanışının değişikliği "manual" değil night_audit kaynağıyla, kullanıcısız (zamanlanmış / sistem)
         $logs = DB::table('pms_room_status_logs')->where('room_id', $room->id)->whereIn('to_value', ['inspected', 'in_service'])->get(['source', 'user_id']);
@@ -138,7 +138,7 @@ class RoomsManagementTest extends DomainTestCase
         $svc->set($this->property, $this->roomId('1104'), 'dnd', true);
         $runId = $this->audit();
         $this->assertSame(['1102' => null, '1104' => null], $this->flags());
-        $this->assertSame(2, json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'advance_date')->value('result'), true)['service_flags_reset']);
+        $this->assertSame(2, json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'new_day')->value('result'), true)['service_flags_reset']);
         $this->assertSame(2, DB::table('pms_room_service_flag_logs')->where('reason', 'night_audit')->where('state', 'off')->count());
     }
 

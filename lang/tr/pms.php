@@ -252,7 +252,7 @@ return [
         'answer_fixed' => 'Her zaman Dur', 'save_answers' => 'Cevapları kaydet',
         'severity' => ['block' => 'Engeller', 'warn' => 'Uyarı'], 'none' => 'Yok', 'override' => 'Amir onayı — gerekçe',
         'override_hint' => 'Bu kontrol engellerken devam etmek için zorunlu. Kullanıcı adınızla kaydedilir.',
-        'step' => ['checks' => 'Kontroller', 'no_shows' => 'No-show', 'accounts' => 'Hesaplar (FA)', 'room_charges' => 'Oda, paket ve sabit ücretler', 'statistics' => 'İstatistik ve gelir', 'advance_date' => 'İş gününü ilerlet'],
+        'step' => ['checks' => 'Kontroller', 'no_shows' => 'No-show', 'accounts' => 'Hesaplar (FA)', 'room_charges' => 'Oda, paket ve sabit ücretler', 'statistics' => 'İstatistik ve gelir', 'advance_date' => 'İş gününü ilerlet', 'new_day' => 'Yeni gün: oda durumu ve müsaitlik'],
         'step_status' => ['pending' => 'Bekliyor', 'running' => 'Çalışıyor', 'done' => 'Tamam', 'failed' => 'Durdu'],
         'run' => 'Gece kapanışını başlat', 'run_confirm' => ':date iş günü kapatılıp ertesi gün açılsın mı?', 'continue' => 'Gece kapanışına devam et',
         'held' => 'Gece kapanışı durdu:', 'completed' => ':closed iş günü kapandı. Yeni iş günü: :next.', 'completed_skipped' => ':count hizmet ücreti yazılamadı — liste aşağıda.', 'last_run_steps' => 'Son gece kapanışı (:date): adımlar',
@@ -271,6 +271,7 @@ return [
         'closed_day' => 'Kapanan gün :date',   // A6
         'back_to_last' => 'Son kapanışa dön',   // A6
         'stale_locked' => 'Çalışan gece kapanışı takılı görünüyor: :why. Folyo kayıtları kapanış bitene kadar kapalı; devralınca bitmemiş adımdan sürer (gelir ve istatistik yeniden hesaplanır).',
+        'interrupted' => ':date gece kapanışı iş günü :next tarihine ilerledikten sonra yarıda kaldı (adım: :step). Çalıştırınca :date gününün kalan adımları sürer; :next kapatılmaz.',
         'stale' => 'Çalışan gece kapanışı takılı görünüyor: :why. Folyo kayıtları yeniden açıldı; devralınca bitmemiş adımdan sürer.',
         'takeover' => 'Devral ve sürdür', 'takeover_reason' => 'Gerekçe (zorunlu, kaydedilir)', 'takeover_reason_required' => 'Gece kapanışını devralmak için gerekçe yazın.',
         'takeover_needs_override' => 'Devralmak için gece kapanışı onay yetkisi gerekir.',

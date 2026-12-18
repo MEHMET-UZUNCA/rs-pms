@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-128 — iş günü ilerledikten sonra kesilen gece kapanışı:** "İş gününü ilerlet" tek işlem (kat durumu, kapanan / açılan gün, otelin
+  tarihi); sonraki işler (biten OOO / OOS, hizmet durumu, MUR / DND, müsaitlik, blok bırakma) yeni, tekrar çalıştırılabilir `new_day` adımı.
+  Kesilirse ekran kesilen günü gösterir (takılıysa devralma formu da), çalıştırma / devralma o günün kalan adımlarını sürdürür, yeni günü
+  kapatmaz (Suite8). Yeni günün folyo kayıtları açık kalır; IFC8 log yolunda bekleyen çekler yalnız şimdiki günü kapatan kapanışı bekler.
+  docs/04, docs/07, docs/25. (M.U)
 - **Düşük b — yevmiye Kaynak sütunu:** çıkışta yazılan (`check_out`) ve paket harcama hakkı (`allowance`) kayıtları da çevrilir
   (Çıkış / Paket harcama hakkı); ham anahtar görünmez. docs/10. (M.U)
 - **Turndown (Suite8 akşam yatak hazırlığı):** profil ve rezervasyonda "Turndown istiyor" işareti (yeni rezervasyona profilden gelir); Kat
