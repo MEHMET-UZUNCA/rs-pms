@@ -36,8 +36,9 @@ class ReportController extends Controller
         $result = null;
         if ($report) {
             $hasRange = in_array('range', $report['filters'], true);
-            $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? ($hasRange && in_array($report['group'], ['finance'], true) ? $bd->startOfMonth() : $bd);
-            $to = $hasRange ? (BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? ($report['group'] === 'finance' ? $bd : $from->addDays(13))) : $from;
+            $monthToDate = $report['group'] === 'finance' || $key === 'budget_actual';   // bütçe / gerçekleşen: ay başından iş gününe
+            $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? ($hasRange && $monthToDate ? $bd->startOfMonth() : $bd);
+            $to = $hasRange ? (BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? ($monthToDate ? $bd : $from->addDays(13))) : $from;
             if ($to->lt($from)) {
                 [$from, $to] = [$to, $from];
             }

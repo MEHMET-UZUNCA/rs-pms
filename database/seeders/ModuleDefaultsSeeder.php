@@ -27,6 +27,14 @@ class ModuleDefaultsSeeder extends Seeder
         $this->batch5();
         $this->batch6();
         $this->soru19();
+        $this->statistics();
+    }
+
+    /** Parti 7 — bütçe, manuel istatistikler, favori raporlar (Developer 2; docs/10 §10.5–10.7). */
+    private function statistics(): void
+    {
+        // Bütçe girişi: yönetim ve muhasebe (bütçe / gerçekleşen raporu reports.occupancy ile görülür)
+        $this->permission('statistics.budget', 'Bütçe girişi', 'reports', ['SUP', 'IT1', 'FOM', 'GMH', 'ACC']);
     }
 
     /** SORU-19 yetkileri — Geliştirici 1. */

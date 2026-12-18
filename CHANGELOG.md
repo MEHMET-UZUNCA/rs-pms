@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Parti 7: bütçe (pms_budgets):** Diğer → Bütçe (`statistics.budget`): yıl görünümü (12 ay bütçe / gerçekleşen / geçen yıl) ve ay
+  görünümü (ay toplamı günlere dağıtılır, günler tek tek). Girilen: satılan oda, oda / yiyecek-içecek / diğer gelir; doluluk, ADR, RevPAR,
+  toplam hesaplanır. Varsayılan (Suite8): eşit günlük dağıtım, doluluk bütçesi fiziksel oda sayısına göre. Manager raporuna gün / ay / yıl
+  bütçe kolonları (bütçe girilmiş yılda), yeni Bütçe / Gerçekleşen raporu (fark, fark %, geçen yıl). Gerçekleşen üç yerde de aynı hesap
+  (ReportBuilder::periodStats). Test: StatisticsModulesTest, e2e 08-statistics. docs/10 §10.5. (M.U)
 - **Düşük (i): `--totals` günlük geliri de yazar, kapanışsız güne yazmaz:** `--overwrite --totals` sonrası 11 eski günde istatistik
   pms_daily_revenue'dan 6,67 / 13,34 farklıydı (kapanış biterken düşmüş minibar kayıtları); 11–13.12 (ilk kapanıştan önce) total satırı
   yaratılmıştı. Artık --totals aynı günün günlük gelirini de istatistikle aynı kayıt kümesinden yeniden yazar (Manager = Daily Revenue,

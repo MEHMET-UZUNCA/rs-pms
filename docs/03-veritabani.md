@@ -1314,6 +1314,8 @@ pms_virtual_number_assignments: id, virtual_number_id FK, reservation_id FK, ass
 ```
 pms_budgets:               id, property_id, date, metric (rooms_sold/occupancy/adr/room_revenue/fnb_revenue/...),
                            dimension (total/market_segment/room_type), dimension_key, value     ‹F: Budget›
+                           — Ekran: Diğer → Bütçe (docs/10 §10.5); girilen satırlar dimension total, metric rooms_sold / room_revenue /
+                             fnb_revenue / other_revenue (doluluk, ADR, toplam hesaplanır)
 pms_manual_statistics:     id, property_id, business_date, code, name, value, created_by     ‹F: Manual Statistics›
 pms_logbook_entries:       id, property_id, business_date, department, category, entry TEXT,
                            is_important, created_by, created_at, read_by JSON                ‹F: Logbook› — Vardiya defteri

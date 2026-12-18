@@ -129,3 +129,28 @@ Varsayılan görevler Fidelio listesinden: C4401 boş odalar 08:00 / 12:00 / 16:
 SMTP ayarı yapılınca açılır); kapanıştan sonra dosya: C4504 ödeme / kasiyer, C4506 iptaller, C4514 cari bakiyeler, C4700 departman toplamları,
 C8900 / P4706 yönetici raporu, P4001 içeridekiler, P4002 gelişler, P4520 günlük gelir, P4707 uyruk.
 
+
+## 10.5 Bütçe (Suite8 Budget)
+
+Diğer → **Bütçe** (`/statistics/budget`, yetki `statistics.budget`: SUP, IT1, FOM, GMH, ACC). Veri `pms_budgets`'ta günlük satırlar
+(`dimension = total`); yeni tablo gerekmedi.
+
+- **Girilen göstergeler:** satılan oda, oda geliri, yiyecek-içecek geliri, diğer gelir (net, ana para birimi). Doluluk, ADR, RevPAR ve
+  toplam gelir bunlardan hesaplanır. Gelir kırılımı Manager raporundaki departman grubu ayrımıyla aynı: oda (`revenue_bucket = room`),
+  yiyecek-içecek (food, beverage, breakfast, lunch, dinner, minibar), diğer (geri kalan gelir kodları).
+- **Yıl görünümü:** 12 ay için bütçe / gerçekleşen / geçen yıl (satılan oda ve toplam gelirde), doluluk, ADR, gelir kırılımı ve toplam
+  gelir fark %. Ay adına tıklayınca ay görünümü açılır.
+- **Ay görünümü:** ay toplamı girilip **Günlere dağıt** ile günlere bölünür; günler tabloda tek tek değiştirilir (F10 kaydet). Her günün
+  yanında gerçekleşen. Boş alan o değeri siler. Her değişiklik değişiklik kaydına (`budget`) yazılır.
+- **Varsayılan (Suite8):** aylık bütçe günlere **eşit** dağıtılır; oda sayısında kalan ilk günlere birer birer, tutarda kuruş farkı son güne.
+  Gün gün farklı bütçe isteyen otel günleri ay görünümünde düzeltir.
+- **Varsayılan (Suite8):** doluluk ve RevPAR bütçesi **fiziksel oda sayısına** (etkin, sözde olmayan oda × gün) göre hesaplanır; arızalı
+  (OOO) oda düşülmez. Gerçekleşen doluluk Manager raporundaki gibi OOO düşülerek hesaplanır.
+- Bir günün satılan oda bütçesi 0 ile oda sayısı arasında tam sayı, tutarlar 0 ya da üstü olmalı.
+- **Manager raporu:** bütçe girilmiş yılda **Gün / Ay / Yıl bütçe** kolonları gerçekleşenin yanına gelir (oda, doluluk, ADR, RevPAR, gelirler;
+  kişi ve ücretsiz oda gibi bütçesi olmayan satırlar boş). O yıl hiç bütçe yoksa rapor eski kolonlarıyla kalır. Gece kapanışı arşivindeki
+  Manager raporu bütçe kolonlarıyla saklanır.
+- **Bütçe / Gerçekleşen raporu** (Doluluk grubu, `budget_actual`, yetki `reports.occupancy`): seçilen aralık için gerçekleşen, bütçe,
+  fark, fark %, geçen yıl ve geçen yıla göre %. Varsayılan aralık ay başından iş gününe. Gerçekleşen Manager raporuyla aynı hesaptır
+  (`ReportBuilder::periodStats`): bütçe ekranı, Manager raporu ve bu rapor aynı rakamı gösterir.
+

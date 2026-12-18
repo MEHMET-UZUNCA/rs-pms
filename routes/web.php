@@ -265,6 +265,12 @@ Route::middleware(['auth', 'property'])->group(function () {
     Route::post('/reservations/{reservation}/items', [ReservationItemController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.items.store');
     Route::delete('/reservations/{reservation}/items/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide
+    // Bütçe ve manuel istatistikler (docs/10 §10.5–10.6)
+    Route::middleware('permission:statistics.budget')->prefix('statistics/budget')->name('statistics.budget')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'index'])->name('');
+        Route::post('/month', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'month'])->name('.month');
+        Route::post('/days', [\App\Http\Controllers\Miscellaneous\BudgetController::class, 'days'])->name('.days');
+    });
     Route::get('/settings/audit-log', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
     Route::middleware('permission:setup.options')->prefix('settings/fidelio-import')->name('setup.fidelio-sync')->group(function () {
         Route::get('/', [FidelioSyncController::class, 'index'])->name('');

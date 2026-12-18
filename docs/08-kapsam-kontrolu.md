@@ -161,7 +161,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Key interface | ➕ | `pms_key_cards` |
 | Telephone Booth, PBX call accounting, Guest Rights | ⏭ | Santral entegrasyonu aşamasında (`telephone` gelir kovası hazır) |
 | Police Interface | ✅ | `pms_guest_registrations` |
-| Budget (manager report, revenue) | ➕ | `pms_budgets` |
+| Budget (manager report, revenue) | ✅ | `pms_budgets` — Diğer → Bütçe, Manager raporu, Bütçe / Gerçekleşen (docs/10 §10.5) |
 | Manual Statistics | ➕ | `pms_manual_statistics` |
 | Logbook | ✅ | `pms_logbook_entries` — ekran: Front Desk → Logbook (`/defter`); okunmamış önemli not ana sayfada |
 | Back Office Export | ✅ | Logo aktarımı (`pms_logo_*`) |
