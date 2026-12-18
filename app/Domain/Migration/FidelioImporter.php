@@ -12,6 +12,7 @@ use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
+use App\Support\Phone;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -313,7 +314,7 @@ class FidelioImporter
             if ($value === null) {
                 continue;
             }
-            $values = ['value' => Str::limit($value, 150, ''), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : preg_replace('/[^\d+]/', '', $value),
+            $values = ['value' => Str::limit($value, 150, ''), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : Phone::normalize($value, $this->propertyId),
                 'is_primary' => true, 'updated_at' => now()];
             $existing = DB::table('pms_profile_communications')->where('profile_id', $id)->where('type', $kind)->orderByDesc('is_primary')->value('id');
             $existing

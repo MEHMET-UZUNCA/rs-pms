@@ -6,6 +6,7 @@ use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use App\Support\GlobalSettings;
+use App\Support\Phone;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -76,7 +77,7 @@ class ProfileDuplicateTest extends DomainTestCase
         $count = Reservation::count();
         $this->actingAs($this->user)->post('/reservations', $payload)->assertSessionHas('duplicates');
         $this->assertSame($count, Reservation::count());
-        $this->actingAs($this->user)->get('/reservations/new')->assertSee('data-profile-duplicates', false)->assertSee('name="use_profile_id" value="'.$existing->id.'"', false);
+        $this->actingAs($this->user)->get('/reservations/new')->assertOk()->assertSee('data-profile-duplicates', false)->assertSee('name="use_profile_id" value="'.$existing->id.'"', false);
 
         // Var olanı kullan: rezervasyon o profile açılır, yeni profil açılmaz
         $this->actingAs($this->user)->post('/reservations', $payload + ['use_profile_id' => $existing->id])->assertSessionHasNoErrors()->assertSessionMissing('duplicates');
@@ -87,5 +88,56 @@ class ProfileDuplicateTest extends DomainTestCase
         $this->actingAs($this->user)->post('/reservations', $payload + ['duplicates_confirmed' => '1'])->assertSessionHasNoErrors();
         $new = Profile::where('last_name', 'Kopyaa')->sole();
         $this->assertSame('ayse.kopya@example.com', $new->communications()->value('value_normalized'));
+    }
+
+    /** SORU-29 (Varsayılan (Suite8)): rezervasyonda soyad + ad yazılan yeni misafir, aynı adlı profili (harf / aksan duyarsız) aday gösterir; ayar kapalıysa göstermez. */
+    public function test_reservation_new_guest_by_name_shows_candidates(): void
+    {
+        $existing = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Öztürk', 'first_name' => 'Işıl', 'display_name' => 'Öztürk, Işıl']);
+        Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Öztürk', 'first_name' => 'Ayşe', 'display_name' => 'Öztürk, Ayşe']);
+        $id = fn (string $table, string $code) => (int) DB::table($table)->where('property_id', $this->property)->where('code', $code)->value('id');
+        $payload = [
+            'last_name' => 'OZTURK', 'first_name' => 'isil', 'arrival_date' => '10.12.2026', 'departure_date' => '12.12.2026', 'adults' => 2, 'children' => 0,
+            'room_type_id' => $id('pms_room_types', 'YSU'), 'rate_code_id' => $id('pms_rate_codes', 'BAR'), 'reservation_type_id' => $id('pms_reservation_types', 'GTD'),
+            'market_segment_id' => $id('pms_market_segments', 'IND'), 'source_code_id' => $id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
+        ];
+        $response = $this->actingAs($this->user)->post('/reservations', $payload)->assertSessionHas('duplicates');
+        $this->assertSame([[$existing->id, ['name']]], collect($response->getSession()->get('duplicates'))->map(fn ($d) => [$d['id'], $d['reasons']])->all());
+        $this->actingAs($this->user)->post('/reservations', ['first_name' => 'Ali'] + $payload)->assertSessionMissing('duplicates');
+
+        // Engellemez: yine de kaydet; ayar kapalıysa ad eşleşmesi sorulmaz
+        $this->actingAs($this->user)->post('/reservations', $payload + ['duplicates_confirmed' => '1'])->assertSessionHasNoErrors()->assertSessionMissing('duplicates');
+        GlobalSettings::save($this->property, 'profile', ['duplicate_search_name_only' => false], null);
+        $this->actingAs($this->user)->post('/reservations', $payload)->assertSessionMissing('duplicates');
+    }
+
+    /** Düşük (c): telefon yerel ve uluslararası biçimde aynı sayılır (ülke kodu Genel ayarlar → Profil, Varsayılan 90). */
+    public function test_phone_formats_are_normalized_for_matching(): void
+    {
+        $this->assertSame('+905551112233', Phone::normalize('0555 111 22 33', $this->property));
+        $this->assertSame('+905551112233', Phone::normalize('+90 (555) 111-22-33', $this->property));
+        $this->assertSame('+905551112233', Phone::normalize('0090 555 111 22 33', $this->property));
+        $this->assertSame('+905551112233', Phone::normalize('555 111 22 33', $this->property));
+        $this->assertSame('+905551112233', Phone::normalize('905551112233', $this->property));
+        $this->assertSame('+447700900123', Phone::normalize('+44 7700 900123', $this->property));
+        $this->assertSame('1234', Phone::normalize('12-34', $this->property));
+        GlobalSettings::save($this->property, 'profile', ['phone_country_code' => '+357'], null);
+        $this->assertSame('+35799123456', Phone::normalize('099 123456', $this->property));
+        GlobalSettings::save($this->property, 'profile', ['phone_country_code' => '90'], null);
+
+        // Profil ekranında +90 biçimiyle kaydedilen numara, rezervasyonda 0'lı yazılınca kopya adayı; profil aramasında da bulunur
+        $this->actingAs($this->user)->post('/profiles/new/individual', ['last_name' => 'Telefon', 'first_name' => 'Deneme', 'phone' => '+90 555 111 22 33', 'active' => '1'])
+            ->assertSessionHasNoErrors();
+        $existing = Profile::where('last_name', 'Telefon')->sole();
+        $this->assertSame('+905551112233', $existing->communications()->where('type', 'phone')->value('value_normalized'));
+        $id = fn (string $table, string $code) => (int) DB::table($table)->where('property_id', $this->property)->where('code', $code)->value('id');
+        $response = $this->actingAs($this->user)->post('/reservations', [
+            'last_name' => 'Baska', 'first_name' => 'Kisi', 'phone' => '0555 111 22 33', 'arrival_date' => '10.12.2026', 'departure_date' => '12.12.2026', 'adults' => 2, 'children' => 0,
+            'room_type_id' => $id('pms_room_types', 'YSU'), 'rate_code_id' => $id('pms_rate_codes', 'BAR'), 'reservation_type_id' => $id('pms_reservation_types', 'GTD'),
+            'market_segment_id' => $id('pms_market_segments', 'IND'), 'source_code_id' => $id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
+        ])->assertSessionHas('duplicates');
+        $this->assertSame([[$existing->id, ['contact']]], collect($response->getSession()->get('duplicates'))->map(fn ($d) => [$d['id'], $d['reasons']])->all());
+        $this->actingAs($this->user)->get('/profiles?contact='.urlencode('0555 111 22 33'))->assertSee('Telefon, Deneme');
+        $this->actingAs($this->user)->get('/profiles?contact='.urlencode('111 22 33'))->assertSee('Telefon, Deneme');
     }
 }

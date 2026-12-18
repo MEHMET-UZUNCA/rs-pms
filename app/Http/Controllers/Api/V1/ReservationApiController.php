@@ -211,7 +211,7 @@ class ReservationApiController extends Controller
         DB::table('pms_profile_communications')->insert(['profile_id' => $id, 'type' => 'email', 'value' => $guest['email'], 'value_normalized' => $email, 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]);
         if (! empty($guest['phone'])) {
             DB::table('pms_profile_communications')->insert(['profile_id' => $id, 'type' => 'mobile', 'value' => $guest['phone'],
-                'value_normalized' => preg_replace('/[^\d+]/', '', $guest['phone']), 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]);
+                'value_normalized' => \App\Support\Phone::normalize($guest['phone'], $propertyId), 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]);
         }
 
         return $id;

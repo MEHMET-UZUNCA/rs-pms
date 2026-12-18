@@ -13,6 +13,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /** HATA-116: günübirlik çıkışta oda ücreti yazılır (ön faturası geri alınmaz), oda geliri ve günübirlik oda istatistiğinde sayılır. */
@@ -163,5 +164,48 @@ class DayUseCheckoutTest extends DomainTestCase
         $typeRevenue = (float) DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'room_type')->where('dimension_key', 'DUS')->value('room_revenue');
         $this->assertGreaterThan(0, $typeRevenue);   // günübirlik net oda geliri oda tipinde
         $this->assertGreaterThan(0, (float) $stats->room_revenue);
+    }
+
+    /** HATA-125: aynı gün geceleyecek misafir odaya girmişse (içeride) günübirlik o odaya verilemez; henüz gelmemişse uyarıyla verilir. */
+    public function test_day_use_cannot_take_a_room_whose_same_day_guest_is_in_house(): void
+    {
+        $stay = $this->book('2026-12-01', '2026-12-03', false);
+        $this->service->assignRoom($stay, $this->room('DUS1'));
+        $this->service->checkIn($stay->fresh());
+        $dayUse = $this->book('2026-12-01', '2026-12-01', true);
+        try {
+            $this->service->assignRoom($dayUse->fresh(), $this->room('DUS1'));
+            $this->fail('İçeride misafiri olan odaya günübirlik atandı');
+        } catch (ReservationException $e) {
+            $this->assertStringContainsString('DUS1', $e->getMessage());
+        }
+        $this->assertNull($dayUse->fresh()->room_id);
+
+        $arriving = $this->book('2026-12-01', '2026-12-02', false);   // gelmemiş aynı gün konaklama: uyarıyla kabul (HATA-117)
+        $this->service->assignRoom($arriving, $this->room('DUS2'));
+        $this->service->assignRoom($dayUse->fresh(), $this->room('DUS2'));
+        $this->assertCount(1, $this->service->takeWarnings());
+    }
+
+    /** HATA-124: kasadan (BillingController) boş folyolu günübirlik çıkış — ücret yazılır ve reddedilen çıkışla geri alınmaz, ödenecek tutar iletide. */
+    public function test_billing_check_out_keeps_day_use_charge_when_balance_refuses(): void
+    {
+        $this->withoutVite();
+        $user = User::create(['username' => 'FOM1', 'name' => 'FOM', 'email' => 'fom@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
+        $r = $this->dayUse('DUS1');
+        $folio = Folio::query()->where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
+        $this->assertSame(0.0, (float) $folio->balance);
+
+        $this->actingAs($user)->post("/folios/reservations/{$r->id}/check-out")
+            ->assertSessionHas('error', fn ($e) => str_contains($e, __('pms.billing.day_use_posted', ['amount' => '1.500,00', 'currency' => 'TRY', 'balance' => '1.500,00'])));
+        $this->assertSame([1500.0, 'in_house', 'posted'], [(float) $folio->fresh()->balance, $r->fresh()->status, $r->nightRows()->value('status')]);
+
+        // Yeniden deneme ikinci kez yazmaz; ödeme sonrası çıkış
+        $this->actingAs($user)->post("/folios/reservations/{$r->id}/check-out")->assertSessionHas('error');
+        $this->assertSame(1, DB::table('pms_postings')->where('folio_id', $folio->id)->where('kind', 'charge')->count());
+        $this->pay($r);
+        $this->actingAs($user)->post("/folios/reservations/{$r->id}/check-out")->assertRedirect(route('reservations.navigator', ['f' => 'departed']));
+        $this->assertSame('checked_out', $r->fresh()->status);
     }
 }

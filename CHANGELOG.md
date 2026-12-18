@@ -37,6 +37,35 @@
   ile (yalnız yazılmış gecesi / rezervasyon kaydı olan günler). docs/03. (M.U)
 - **Room Rack süzgeçleri (Suite8 Room Plan):** oda tipi ve kata ek olarak kat hizmeti durumu, oda özelliği ve "Yalnız boş" (görünen
   dönemde rezervasyonu ve OOO / OOS'u olmayan odalar); süzgeçler dönem değişince korunur. docs/07, docs/25. (M.U)
+- **HATA-126 — depozito isteği olan rezervasyon kartı 500 veriyordu (Geliştirici 1):** HATA-122'de kopya aday listesi için
+  `$d['id']` yapılan satırlar depozito isteği döngüsündeydi (satırlar nesne). Depozito döngüsü yine `$d->id`, kopya listesi `$dup`
+  kullanır. Testler kartı `assertOk` ile denetler (hata sayfası şablon metnini içerdiği için `assertSee` yanlış geçiyordu) (docs/03). (M.U)
+- **SORU-29 test uyumu (Geliştirici 1):** OverbookingTest aynı adla art arda rezervasyon açtığından artık çıkan kopya aday listesini
+  "yine de kaydet" ile geçer; davranış değişmedi. (M.U)
+- **Düşük (c) — telefon biçimleri eşleşir (Geliştirici 1):** "0555 111 22 33" ile "+905551112233" kopya aramasında, profil
+  aramasında ve birleştirmede aynı numara sayılır; yerel numaraya ülke kodu Genel ayarlar → Profil `phone_country_code`'dan
+  (Varsayılan 90). Kayıtlı numaraların karşılaştırma biçimi göçle yeniden hesaplanır (`2026_12_23_120000`) (docs/07). (M.U)
+- **Düşük (b) — depozito iade sınırı döviz bazında (Geliştirici 1):** TRY iadesi EUR depozitosunu kullanamaz; dövizli iade aynı
+  dövizdeki depozito tutarıyla sınırlı. İleti dövizi de gösterir (docs/03). (M.U)
+- **Düşük (a) — ön fatura iletisinde yazılan toplam (Geliştirici 1):** "N gece yazıldı (tutar)" iletisi yalnız fiyat toplamını
+  gösteriyordu; artık fiyata ek pansiyon ve ek paketler dahil yazılan toplamı gösterir (docs/20 §9). (M.U)
+- **SORU-29 — rezervasyonda adla kopya profil adayı (Geliştirici 1):** Varsayılan (Suite8): rezervasyondan soyad + ad yazılan yeni
+  misafirde aynı adlı profiller (harf ve Türkçe aksan duyarsız: "OZTURK isil" = "Öztürk Işıl") aday listesinde görünür; engellemez
+  ("Yine de kaydet"). Ayar Genel ayarlar → Profil `duplicate_search_name_only` (varsayılan açık) (docs/07). (M.U)
+- **HATA-125 — içeride misafiri olan odaya günübirlik (Geliştirici 1):** aynı gün geceleyecek misafir odaya girmişse günübirlik o
+  odaya verilmez (HATA-117'deki "aynı gün geliş" istisnası yalnız henüz gelmemiş misafir için) (docs/08). (M.U)
+- **HATA-124 (Yüksek) — ödemesiz günübirlik çıkış yapamıyordu (Geliştirici 1):** kasadaki çıkış her şeyi tek işleme sardığı için
+  günübirlik oda ücreti iç işlem olarak çıkış reddiyle geri alınıyor, folyo 0,00 görünüp "bakiyesi kapanmamış folyo" deniyordu. Ücret
+  artık çıkış işleminden önce ayrı yazılır (kasa ve blok çıkışı), folyoda kalır, iletide ödenecek tutar görünür; yeniden deneme çift
+  yazmaz (docs/08). (M.U)
+- **Logo aktarımı, PMS tarafı (Geliştirici 1):** Ayarlar → Logo Hesap Eşlemesi (departman kodu, vergi, cari hesap, defter → Logo
+  hesabı / masraf merkezi; eksik eşleme raporu). Gece kapanışından sonra günlük partiler (gelir, tahsilat, cari borç, cari tahsilat),
+  iş günü + tür başına tek etkin parti; durumlar draft / exported / failed / cancelled, yetkiyle yeniden üretim (eskisi iptal, denetim
+  kaydı). Kasa → Logo Aktarımı ekranı: partiler, satırlar, XML indirme (Logo Tiger 3 mahsup fişi; biçim otelin Logo'sunda
+  doğrulanacak), REST / LObjects taslağı ("yapılandırılmadı"), gece kapanışıyla mutabakat. Genel Ayarlar → Logo (Varsayılan:
+  kapanıştan sonra üret açık, eksik eşlemede kapanışı durdurma kapalı, yöntem XML). Kimlik bilgisi tutulmuyor. Yeni yetkiler
+  `setup.logo`, `cashiering.logo`, `cashiering.logo_regenerate`; parti tablosuna toplamlar / aktarım alanları (docs/03, 05,
+  eksikler 8). (M.U)
 - **Paket harcama hakkı (Suite8 allowance) (Geliştirici 1):** hak elemanı (Ayarlar → Paketler: hak işareti, outlet, kullanılmayan
   kısım) gece kapanışında rezervasyona hak açar; Simphony'den odaya yazılan eşleşen çek netiyle haktan düşer (eksi `allowance`
   kaydı), aşan kısım misafire; çek iptali hakkı geri verir. Kullanılmayan kısım sonraki gece kapanışında / çıkışta otelde kalır

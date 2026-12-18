@@ -30,7 +30,9 @@ class DepositTest extends DomainTestCase
         $this->actingAs($user)->post("/reservations/{$r->id}/deposits", ['due_date' => '10.12.2026', 'amount' => '2500', 'currency_code' => 'TRY'])->assertSessionHas('status');
         $r->refresh();
         $this->assertSame([7500.0, '2026-11-30'], [(float) $r->deposit_required, $r->deposit_due_date->toDateString()]);
-        $this->actingAs($user)->get("/reservations/{$r->id}")->assertSee('Deposit requests')->assertSee('overdue');
+        // HATA-126: kart 500 vermemeli (hata sayfası da şablon metnini içerdiğinden assertOk şart)
+        $this->actingAs($user)->get("/reservations/{$r->id}")->assertOk()->assertSee('Deposit requests')->assertSee('overdue')
+            ->assertSee('id="dep-'.DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->min('id').'"', false);
         $this->actingAs($user)->get('/reservations?f=deposit')->assertSee('Arslan, Can');
 
         // Depozito koduyla ödeme: en eski istek ödendi
@@ -44,7 +46,7 @@ class DepositTest extends DomainTestCase
 
         // HATA-120: depozito iadesi tutulan depozitoyu aşamaz; tutulan kadarı iade edilebilir
         $refund = fn (string $amount) => $this->actingAs($user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $code, 'amount' => $amount]);
-        $refund('-5000,01')->assertSessionHas('error', 'The deposit refund (5.000,01) cannot exceed the deposit held on the folio (5.000,00).');
+        $refund('-5000,01')->assertSessionHas('error', 'The deposit refund (5.000,01 TRY) cannot exceed the deposit held on the folio in that currency (5.000,00 TRY).');
         $refund('-1000')->assertSessionHas('status');
         $refund('-4500')->assertSessionHas('error');
         $this->assertSame(-4000.0, (float) DB::table('pms_postings')->whereIn('folio_id', Folio::where('reservation_id', $r->id)->pluck('id'))->where('ledger', 'deposit')->sum('amount'));
@@ -125,7 +127,7 @@ class DepositTest extends DomainTestCase
         $this->assertSame([['pending', 10500.0, 1000.0]], $req());
         $this->assertSame(9500.0, (float) $r->fresh()->deposit_required);
         $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_id', $r->id)->where('action', 'deposit_partly_paid')->exists());
-        $this->actingAs($user)->get("/reservations/{$r->id}")->assertSee('Partly paid')->assertSee('9.500,00');
+        $this->actingAs($user)->get("/reservations/{$r->id}")->assertOk()->assertSee('Partly paid')->assertSee('9.500,00');
         $this->assertFalse($sync());   // senkron kalanı doğru görür, isteği değiştirmez
         $this->assertSame([['pending', 10500.0, 1000.0]], $req());
 
@@ -231,5 +233,29 @@ class DepositTest extends DomainTestCase
         $this->assertNotSame('pending', $get($open)->status);
         $this->assertSame(0, DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->where('status', 'pending')->count());
         $this->assertSame(0.0, (float) $r->fresh()->deposit_required);
+    }
+
+    /** Düşük (b): depozito iadesi döviz bazında sınırlanır — TRY iadesi EUR depozitosundan yiyemez, EUR iadesi EUR depozitosu kadar. */
+    public function test_deposit_refund_limit_is_per_currency(): void
+    {
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);   // iş günü 01.12.2026
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'a@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        DB::table('pms_exchange_rates')->where('property_id', $this->property)->where('currency_code', 'EUR')->delete();
+        DB::table('pms_exchange_rates')->insert(['property_id' => $this->property, 'currency_code' => 'EUR', 'business_date' => '2026-12-01', 'rate_type' => 'day',
+            'buy_rate' => 40, 'sell_rate' => 41, 'posting_rate' => 41, 'cash_rate' => 39, 'ratecode_rate' => 40, 'source' => 'manual', 'created_at' => now(), 'updated_at' => now()]);
+        $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();
+        $code = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '992')->value('id');
+        $pay = fn (string $amount, ?string $currency = null) => $this->actingAs($user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 1,
+            'payment_code_id' => $code, 'amount' => $amount] + ($currency ? ['currency_code' => $currency] : []));
+        $pay('100', 'EUR')->assertSessionHas('status');   // 4.100 TL karşılığı EUR depozito
+        $pay('1000')->assertSessionHas('status');          // 1.000 TL depozito
+
+        $pay('-1500')->assertSessionHas('error', 'The deposit refund (1.500,00 TRY) cannot exceed the deposit held on the folio in that currency (1.000,00 TRY).');
+        $pay('-100,01', 'EUR')->assertSessionHas('error', 'The deposit refund (100,01 EUR) cannot exceed the deposit held on the folio in that currency (100,00 EUR).');
+        $pay('-1000')->assertSessionHas('status');
+        $pay('-100', 'EUR')->assertSessionHas('status');
+        $this->assertSame(0.0, round((float) DB::table('pms_postings')->where('reservation_id', $r->id)->where('ledger', 'deposit')->sum('amount'), 2));
     }
 }

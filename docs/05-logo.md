@@ -17,7 +17,15 @@ Kamra'nın ERPNext köprüsündeki model örnek alınmıştır: **iş günü ba�
 ## 5.2 Hesap eşlemesi
 
 `pms_logo_account_mappings`: her işlem kodu, vergi, cari hesap, outlet ve defter (guest / deposit / ar) için Logo hesap kodu,
-masraf merkezi ve departman. Eşlemesi eksik kod varsa gece kapanışı **engeller** (fiş dengesiz gitmesin).
+masraf merkezi ve departman. Eşlemesi eksik kalem varsa o günün partisi **hatalı** (`failed`) üretilir ve eksik kalemleri yazar
+(fiş dengesiz ya da eksik gitmez). Gece kapanışını da durdurmak isteğe bağlıdır: Genel Ayarlar → Logo "Logo hesap eşlemesi eksikken
+gece kapanışını durdur" — **Varsayılan kapalı** (otel kararı bekleniyor; açılırsa son 90 günde kullanılmış bir kalemin eşlemesi
+eksikken kapanış "held" olur).
+
+Ekran: **Ayarlar → Logo Hesap Eşlemesi** (`setup.logo`). Departman kodları (gelir, ödeme, depozito, paid-out; City Ledger kodu hariç —
+cariye giden tutar cari fişiyle gider), vergiler, cari hesaplar (eşleme yoksa kartın Logo cari kodu kullanılır) ve defterler:
+misafir (`guest`), depozito (`deposit`), elle cari borcun karşı hesabı (`ar_manual`), cari silme gideri (`ar_write_off`). Üstte eksik
+eşleme raporu (son 90 günde kullanılanlar kırmızı ve önde). Hesap planı otelden gelince doldurulur.
 
 ## 5.3 Kurallar
 
@@ -60,3 +68,55 @@ açılamıyorsa yöntem 2. LObjects 1 kullanıcılık olduğundan aktarım tek b
 > - Firma / dönem numarası, mahsup fişi tipi, şube/bölüm kodları
 > - Faturayı PMS mi kesecek, Logo mu? (Tasarımda PMS keser, Logo'ya fiş gider.)
 > - Cari kartlar Logo'da mı açılıyor, PMS'ten mi gönderilecek?
+
+## 5.5 PMS tarafı — uygulama (Kısmen: Logo erişimi bekleniyor)
+
+Otel Logo test firmasını, REST erişimini, Logo kullanıcısını ve hesap planını henüz vermedi; bunlara ihtiyaç duymayan kısım hazır.
+
+- **Üretim:** gece kapanışı bittikten sonra kapanan günün dört partisi üretilir (`LogoExportService::afterAudit`; Genel Ayarlar → Logo
+  "kapanıştan sonra üret", **Varsayılan açık**). Hata kapanışı bozmaz. Aynı gün ve tür için etkin tek parti: tekrar üretim var olanı
+  döndürür (idempotent). `outlet_sales` yapılmadı (Simphony nakit / kart satışları outlet POS'unda; otel isterse eklenir).
+- **Parti içerikleri** (satırlar hesap + masraf merkezi + kaynak bazında toplanır, borçlar önce):
+  - `daily_revenue`: gelir kodlu kayıtlar — defter (misafir / depozito) **borç brüt**, gelir hesabı **alacak net**, KDV hesabı **alacak**.
+  - `collections`: ödeme / depozito / paid-out kayıtları (City Ledger hariç) — kasa / banka borç, defter alacak; döviz ödemede satırda
+    döviz, döviz tutarı ve ortalama kur.
+  - `ar_invoices`: günün cari satırları — cari borç; karşılığı folyodan aktarımda misafir defteri, elle borçta `ar_manual`, silmede
+    `ar_write_off`; cariler arası aktarım kendi içinde dengelenir.
+  - `ar_payments`: cari tahsilatlar — kasa / banka borç, cari alacak.
+- **Durumlar:** `draft` (hazır) / `exported` (dosyası indirildi ya da gönderildi) / `failed` (eksik eşleme ya da dengesiz fiş; satırsız,
+  hata metniyle) / `cancelled` (yeniden üretilen partinin eskisi). Eski `pending` kayıtlar `draft` oldu.
+- **Yeniden üretim:** eski parti `cancelled`, yenisi `replaces_batch_id` ile bağlanır, denetim kaydı (`logo_batch` / `regenerated`) yazılır.
+  Hatalı parti (eşleme tamamlandıktan sonra) aktarım yetkisiyle (`cashiering.logo`); hazır ya da aktarılmış parti yalnız
+  `cashiering.logo_regenerate` ile (**Varsayılan** SUP / IT1). Logo'ya aktarılmış fişin düzeltmesi Logo'da ters kayıtla yapılır.
+- **Ekran:** Kasa → Logo Aktarımı (`cashiering.logo`, Varsayılan SUP / IT1 / ACC): iş günü seçimi (varsayılan son kapanan gün),
+  partiler, satırlar, XML indir, gönder (yöntem XML değilse), yeniden üret, mutabakat tablosu. Yalnız kapanmış gün için üretilir.
+- **Aktarım yöntemi** (strateji arayüzü `App\Domain\Logo\Transport\LogoTransport`; Genel Ayarlar → Logo "Aktarım yöntemi",
+  **Varsayılan XML**): `xml` = dosya (§5.6); `rest` / `lobjects` = taslak, "yapılandırılmadı" hatası verir (parti `draft` kalır).
+  Kuyruk ve yeniden deneme (§5.3) REST / LObjects yazılınca eklenecek.
+- **Kimlik bilgisi yok:** otel verene kadar hiçbir Logo adresi, kullanıcısı ya da şifresi tutulmaz. Sonra adres ve kullanıcı ekrandan,
+  şifre şifrelenmiş (Laravel `encrypted`) saklanacak; depoya ya da `.env`'ye konmaz.
+- **Genel Ayarlar → Logo:** firma no, dönem no, fiş tipi (Varsayılan 4 = mahsup), iş yeri (division), bölüm (department) — otelin
+  Logo'sunda doğrulanacak.
+
+## 5.6 XML dosyası — varsayımlar (otelin Logo'sunda doğrulanacak)
+
+Logo Tiger 3 "Dışarıdan veri aktarımı → XML" mahsup fişi biçimi varsayıldı; test firmasında ilk içe aktarımda doğrulanacak:
+
+- Kök `GL_VOUCHERS`, fiş `GL_VOUCHER DBOP="INS"`; `TYPE` fiş tipi, `NUMBER` `~` (numarayı Logo verir), `DATE` gg.aa.yyyy,
+  `DIVISION`, `DEPARTMENT`, `NOTES1` (RS PMS tür tarih #parti), `DOC_NUMBER` `PMS-<parti>`, `TOTAL_DEBIT` / `TOTAL_CREDIT`.
+- Satır `TRANSACTIONS/TRANSACTION`: `GL_CODE` hesap, `OHP_CODE` masraf merkezi, `SIGN` 0 borç / 1 alacak, `DEBIT` / `CREDIT`,
+  `LINENO`, `DESCRIPTION` (50 karakter); dövizli satırda `CURR_TRANS`, `TC_XRATE`, `TC_AMOUNT`.
+- Ondalık ayırıcı nokta, UTF-8. Dosya adı `logo_<firma>_<yyyymmdd>_<tür>_<parti>.xml` (firma içe aktarımda Logo'da seçilir).
+
+## 5.7 Mutabakat
+
+Logo Aktarımı ekranında ve parti üretiminde (`reconciliation` sütunu) partiler gece kapanışıyla karşılaştırılır; fark kırmızı görünür:
+
+| Satır | Gece kapanışı | Partiler |
+|---|---|---|
+| Gelir brüt / net / KDV | `pms_daily_revenue` (gün kapalıysa) | `daily_revenue` defter borcu / gelir alacağı / KDV alacağı |
+| Ödeme, depozito, paid-out | günün ödeme kayıtları (City Ledger hariç) | `collections` kasa / banka satırları |
+| City Ledger aktarımı | folyodaki City Ledger kayıtları | `ar_invoices` misafir defteri satırı |
+| Cari tahsilat | `pms_ar_payments` | `ar_payments` cari alacağı |
+| Misafir / depozito / cari defter hareketi | `pms_ledger_balances` (borç − alacak) | partilerdeki defter / cari satırları |
+

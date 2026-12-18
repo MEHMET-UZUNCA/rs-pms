@@ -328,6 +328,11 @@ class NightAuditService
         } catch (\Throwable $e) {
             report($e);
         }
+        try {   // Logo günlük partileri (docs/05; Genel Ayarlar → Logo, Varsayılan açık); hata kapanışı bozmaz, parti ekranından yeniden üretilir
+            app(\App\Domain\Logo\LogoExportService::class)->afterAudit($propertyId, $bd, $userId);
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return $runId;
     }
@@ -357,6 +362,14 @@ class NightAuditService
             if ($severity === 'block' && $items && ! $ack) {
                 $blocking[] = $code;
             }
+        }
+        // Logo (docs/05): ayar açıksa (Varsayılan kapalı) son 90 günde kullanılan kalemin hesap eşlemesi eksikken kapanış durur
+        $logoMissing = \App\Support\GlobalSettings::value($property->id, 'logo', 'block_audit_on_missing_mapping')
+            ? \App\Domain\Logo\LogoMappings::missing($property->id)->where('used', true)->count() : 0;
+        if ($logoMissing && ! $blocking) {
+            DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'held', 'exceptions_count' => 1]);
+            DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'checks')->update(['status' => 'failed', 'error' => 'logo_mapping']);
+            throw new NightAuditException(__('pms.logo.err_audit_missing', ['count' => $logoMissing]));
         }
         DB::table('pms_night_audit_runs')->where('id', $runId)->update(['exceptions_count' => count($blocking)]);
         if ($blocking) {
