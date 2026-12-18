@@ -255,6 +255,20 @@ class AccountsReceivableTest extends DomainTestCase
             return $m->hasTo('muhasebe@kibristur.test');
         });
         $this->assertNotNull(DB::table('pms_ar_statements')->where('ar_account_id', $acc->id)->whereNotNull('sent_at')->value('id'));
+
+        // Düşük (a): "Ekstreyi gönder" düğmesinin kopyaladığı alanlar hem tarih formunda hem e-posta formunda aynı adla var; satır içi onclick yok
+        $html = $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}")->assertOk()->getContent();
+        $doc = new \DOMDocument;
+        @$doc->loadHTML('<?xml encoding="utf-8"?>'.$html);
+        $xp = new \DOMXPath($doc);
+        $button = $xp->query('//button[@data-copy-fields]')->item(0);
+        $this->assertNotNull($button);
+        $this->assertFalse($button->hasAttribute('onclick'));
+        $target = $button->getAttribute('form');
+        foreach (explode(',', $button->getAttribute('data-copy-fields')) as $name) {
+            $this->assertSame(1, $xp->query("ancestor::form//input[@name='{$name}']", $button)->length, "tarih formunda {$name} yok");
+            $this->assertSame(1, $xp->query("//form[@id='{$target}']//input[@name='{$name}']")->length, "e-posta formunda {$name} yok");
+        }
     }
 
     public function test_ar_payments_count_in_cashier_closing(): void

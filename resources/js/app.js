@@ -216,6 +216,17 @@ if (codeList) {
     apply();
 }
 
+// Başka forma gönderen düğme (form="…"): içinde durduğu formdaki alanları hedef forma kopyalar. data-copy-fields="from,to"
+// (ör. cari hesap ekstresini e-postayla gönder: tarih alanları GET formunda, gönderim POST formuyla). Satır içi onclick yok (CSP).
+document.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-copy-fields]');
+    const source = button?.closest('form');
+    if (!button || !source || !button.form || button.form === source) return;
+    for (const name of button.dataset.copyFields.split(',')) {
+        if (button.form.elements[name] && source.elements[name]) button.form.elements[name].value = source.elements[name].value;
+    }
+});
+
 // Satır ekle / sil (ör. departman kodunun tarihli vergi satırları): data-rows tablosu, data-row-template şablonu (__i__ yerine sıra no)
 document.addEventListener('click', (e) => {
     const add = e.target.closest('[data-row-add]');

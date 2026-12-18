@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (a): cari hesap "Ekstreyi gönder" JS hatası (Geliştirici 1):** Satır içi onclick `f.bas` / `f.bit` alanlarını arıyordu, alanlar
+  `from` / `to` (İngilizce sorgu parametresi geçişinden kalma); e-posta adresi olan hesapta düğme hata verip tarihsiz gönderiyordu.
+  onclick kaldırıldı (CSP): genel `data-copy-fields="from,to"` işleyicisi (resources/js/app.js) düğmenin içinde durduğu formdaki alanları
+  `form="…"` hedef formuna kopyalar. Test: AccountsReceivableTest — düğmenin kopyaladığı her alan iki formda da aynı adla var, onclick yok.
 - **Düşük (c): pms:golive-check arayüz satırları (Geliştirici 1):** Simphony / santral / TV satırı geçse de kalsa da "etkin kayıt (docs/16)"
   yazıyordu. Artık "etkin kayıt var" ya da "etkin kayıt yok"; tarama klasörü satırı "açık" / "kapalı". Test: GoLiveCheckTest.
 - **Düşük (a): "today" sözcüğü Türkçe (Geliştirici 1):** `before:today` iletisi "Doğum tarihi today tarihinden önce olmalı." diye
