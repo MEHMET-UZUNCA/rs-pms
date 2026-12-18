@@ -1,0 +1,91 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Profiles\Models\Profile;
+use App\Domain\Reservations\Models\Reservation;
+use App\Models\User;
+use App\Support\GlobalSettings;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/** HATA-122: profil kopya araması (belge no, ad + doğum tarihi, e-posta / telefon) — profil ekranı ve rezervasyondan yeni misafir. */
+class ProfileDuplicateTest extends DomainTestCase
+{
+    private User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->seed(DemoDataSeeder::class);
+        $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->flatRate('BAR', 1500, '2026-12-01', '2026-12-31');
+    }
+
+    private function create(array $extra = [])
+    {
+        return $this->actingAs($this->user)->post('/profiles/new/individual', $extra + [
+            'last_name' => 'Kopya', 'first_name' => 'Ayşe', 'birth_date' => '01.02.1985', 'email' => 'ayse.kopya@example.com', 'active' => '1',
+            'documents_sent' => '1', 'documents' => [['type' => 'passport', 'number' => 'P 7654321']],
+        ]);
+    }
+
+    public function test_profile_screen_finds_duplicates_and_saves_anyway(): void
+    {
+        $this->create()->assertSessionHasNoErrors()->assertSessionMissing('duplicates');
+        $first = Profile::where('last_name', 'Kopya')->sole();
+        $reasons = fn ($response) => collect($response->getSession()->get('duplicates'))->flatMap(fn ($d) => $d['reasons'])->sort()->values()->all();
+
+        // Aynı belge (boşluk farkı), aynı ad + doğum tarihi, aynı e-posta: aday gösterilir, kayıt yapılmaz
+        $r = $this->create(['documents' => [['type' => 'passport', 'number' => 'p7654321']]]);
+        $this->assertSame(['birth_date', 'contact', 'document'], $reasons($r));
+        $this->assertSame(1, Profile::where('last_name', 'Kopya')->count());
+        $this->actingAs($this->user)->get('/profiles/new/individual')->assertSee('data-profile-duplicates', false)->assertSee('/profiles/'.$first->id.'/edit');
+        $this->assertSame(['contact'], $reasons($this->create(['last_name' => 'Baska', 'birth_date' => '', 'email' => 'AYSE.kopya@example.com', 'documents' => []])));
+
+        // Yine de kaydet
+        $this->create(['duplicates_confirmed' => '1'])->assertSessionHasNoErrors()->assertSessionMissing('duplicates');
+        $this->assertSame(2, Profile::where('last_name', 'Kopya')->count());
+
+        // Düzenleme: kimlik alanı değişmediyse sorulmaz; e-posta başka profilinkine çevrilirse sorulur
+        $other = Profile::where('last_name', 'Kopya')->where('id', '<>', $first->id)->sole();
+        $form = ['last_name' => 'Kopya', 'first_name' => 'Ayşe', 'birth_date' => '', 'email' => 'yeni@example.com', 'active' => '1', 'documents_sent' => '1', 'documents' => []];
+        $this->actingAs($this->user)->put("/profiles/{$other->id}", $form)->assertSessionMissing('duplicates');   // değişti ama eşleşme yok
+        $this->actingAs($this->user)->put("/profiles/{$other->id}", $form + ['title' => 'Bayan'])->assertSessionMissing('duplicates');
+        $this->actingAs($this->user)->put("/profiles/{$other->id}", ['email' => 'ayse.kopya@example.com'] + $form)->assertSessionHas('duplicates');
+
+        // Ayar kapalı: aranmaz
+        GlobalSettings::save($this->property, 'profile', ['duplicate_search' => false], null);
+        $this->create()->assertSessionMissing('duplicates');
+        $this->assertSame(3, Profile::where('last_name', 'Kopya')->count());
+    }
+
+    public function test_reservation_new_guest_offers_existing_profile(): void
+    {
+        $this->create()->assertSessionHasNoErrors();
+        $existing = Profile::where('last_name', 'Kopya')->sole();
+        $id = fn (string $table, string $code) => (int) DB::table($table)->where('property_id', $this->property)->where('code', $code)->value('id');
+        $payload = [
+            'last_name' => 'Kopyaa', 'first_name' => 'A', 'email' => 'ayse.kopya@example.com', 'arrival_date' => '10.12.2026', 'departure_date' => '12.12.2026', 'adults' => 2, 'children' => 0,
+            'room_type_id' => $id('pms_room_types', 'YSU'), 'rate_code_id' => $id('pms_rate_codes', 'BAR'), 'reservation_type_id' => $id('pms_reservation_types', 'GTD'),
+            'market_segment_id' => $id('pms_market_segments', 'IND'), 'source_code_id' => $id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
+        ];
+        $count = Reservation::count();
+        $this->actingAs($this->user)->post('/reservations', $payload)->assertSessionHas('duplicates');
+        $this->assertSame($count, Reservation::count());
+        $this->actingAs($this->user)->get('/reservations/new')->assertSee('data-profile-duplicates', false)->assertSee('name="use_profile_id" value="'.$existing->id.'"', false);
+
+        // Var olanı kullan: rezervasyon o profile açılır, yeni profil açılmaz
+        $this->actingAs($this->user)->post('/reservations', $payload + ['use_profile_id' => $existing->id])->assertSessionHasNoErrors()->assertSessionMissing('duplicates');
+        $this->assertSame($existing->id, (int) Reservation::query()->latest('id')->value('profile_id'));
+        $this->assertSame(0, Profile::where('last_name', 'Kopyaa')->count());
+
+        // Yine de kaydet: yeni profil (iletişim bilgisi aranabilir biçimde saklanır)
+        $this->actingAs($this->user)->post('/reservations', $payload + ['duplicates_confirmed' => '1'])->assertSessionHasNoErrors();
+        $new = Profile::where('last_name', 'Kopyaa')->sole();
+        $this->assertSame('ayse.kopya@example.com', $new->communications()->value('value_normalized'));
+    }
+}

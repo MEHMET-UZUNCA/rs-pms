@@ -103,6 +103,27 @@ class ReservationCardTest extends DomainTestCase
         ]))->assertSessionHasErrors('reservation');
     }
 
+    /** HATA-115: kartın Packages sekmesinde ek paket ekle / kaldır. */
+    public function test_add_on_packages_on_card(): void
+    {
+        $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();
+        $spa = DB::table('pms_packages')->insertGetId(['property_id' => $r->property_id, 'code' => 'SPAX', 'name' => 'Spa paketi', 'type' => 'addon', 'posting_rhythm' => 'once', 'is_included_in_rate' => false]);
+        DB::table('pms_package_elements')->insert(['package_id' => $spa, 'transaction_code_id' => $this->id('pms_transaction_codes', '110'), 'calc' => 'per_room', 'amount_adult' => 300, 'amount_child' => 0]);
+        $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->assertSee('data-addon-packages', false)->assertSee('SPAX Spa paketi')->assertSee('No add-on packages on this reservation.');
+
+        $add = fn (array $o) => $this->actingAs($this->user)->post("/reservations/{$r->id}/packages", array_merge([
+            'package_id' => $spa, 'quantity' => '2', 'date_from' => $r->arrival_date->format('d.m.Y'), 'date_to' => $r->departure_date->subDay()->format('d.m.Y'), 'amount_override' => '',
+        ], $o));
+        $add(['date_to' => $r->departure_date->format('d.m.Y')])->assertSessionHas('error');   // çıkış gecesi konaklama dışında
+        $add(['package_id' => 999999])->assertSessionHasErrors('package_id');
+        $add([])->assertSessionHas('status')->assertSessionHasNoErrors();
+        $row = DB::table('pms_reservation_packages')->where('reservation_id', $r->id)->sole();
+        $this->assertSame([2, null], [(int) $row->quantity, $row->amount_override]);
+        $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertSee('data-addon-row="'.$row->id.'"', false)->assertSee('Once');
+        $this->actingAs($this->user)->delete("/reservations/{$r->id}/packages/{$row->id}")->assertRedirect();
+        $this->assertSame(0, DB::table('pms_reservation_packages')->where('reservation_id', $r->id)->count());
+    }
+
     public function test_fixed_charges_tab_and_late_check_out(): void
     {
         $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // +2, 4 gece

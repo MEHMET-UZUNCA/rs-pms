@@ -26,6 +26,7 @@ class ReservationOptions
     public const DEFAULTS = [
         'check_in_time' => '14:00', 'check_out_time' => '12:00',
         'day_use_check_in_time' => '14:00', 'day_use_check_out_time' => '18:00',
+        'day_use_same_day_arrival' => true,          // HATA-117, Varsayılan (Suite8): günübirliğin günü aynı odaya geceleyecek misafir gelebilir (uyarıyla)
         // Rocks (otel teyidi): oda yalnız check-out'ta (ve oda değişiminde eski oda) Dirty olur; girişte ve gece kapanışında
         // kat durumu değişmez, onu housekeeping / resepsiyon değiştirir.
         'status_after_check_in' => 'none',           // Room Status after Check In

@@ -146,6 +146,6 @@ class RoomRackController extends Controller
         $reservation->refresh();
 
         return back()->with('status', __('pms.rack.moved', ['name' => $reservation->profile?->display_name, 'room' => $room->number,
-            'from' => $reservation->arrival_date->format('d.m'), 'to' => $reservation->departure_date->format('d.m')]));
+            'from' => $reservation->arrival_date->format('d.m'), 'to' => $reservation->departure_date->format('d.m')]).rtrim(' '.implode(' ', $service->takeWarnings())));   // HATA-117
     }
 }

@@ -183,9 +183,64 @@ class NavigatorController extends Controller
         return back()->with('status', __('pms.res.columns_saved'));
     }
 
-    public function reinstate(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
+    /**
+     * HATA-118 (Varsayılan (Suite8)): folyoda geçerli iptal / no-show cezası varsa önce sorulur: "ceza geri alınsın mı" (varsayılan evet,
+     * neden zorunlu, yetki cashiering.reverse). Yetkisi olmayan kullanıcıda ceza folyoda kalır. Ceza aynı rezervasyona iki kez yazılmaz.
+     */
+    public function reinstate(Request $request, Reservation $reservation, ReservationService $service, CancellationPenaltyService $penalties): RedirectResponse
     {
-        return $this->act($reservation, fn () => $service->reinstate($reservation, $request->user()->id), 'pms.res.reinstated');
+        $this->authorizeProperty($reservation->property_id);
+        $live = in_array($reservation->status, ['cancelled', 'no_show'], true) ? $penalties->livePostings($reservation) : collect();
+        $canReverse = Gate::allows('permission', 'cashiering.reverse');
+        if ($live->isNotEmpty() && ! $request->boolean('penalty_decision')) {
+            return back()->with('reinstate_penalty', ['url' => route('reservations.reinstate', $reservation), 'no' => $reservation->confirmation_number,
+                'amount' => number_format((float) $live->sum('amount'), 2, ',', '.'), 'can_reverse' => $canReverse])->with('selected', $reservation->id);
+        }
+        $reverse = $live->isNotEmpty() && $canReverse && $request->boolean('reverse_penalty');
+        $data = $request->validate(['reason_code_id' => ['nullable', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $reservation->property_id)
+            ->where('category', 'correction')], 'penalty_note' => ['nullable', 'string', 'max:200']]);
+        $note = trim((string) ($data['penalty_note'] ?? ''));
+        if ($reverse && $note === '' && empty($data['reason_code_id'])) {
+            return back()->with('error', __('pms.res.err_penalty_reason'))->with('reinstate_penalty', ['url' => route('reservations.reinstate', $reservation),
+                'no' => $reservation->confirmation_number, 'amount' => number_format((float) $live->sum('amount'), 2, ',', '.'), 'can_reverse' => true])->with('selected', $reservation->id);
+        }
+
+        return $this->act($reservation, function () use ($service, $reservation, $request, $reverse, $live, $data, $note) {
+            DB::transaction(function () use ($service, $reservation, $request, $reverse, $live, $data, $note) {
+                $service->reinstate($reservation, $request->user()->id);
+                foreach ($reverse ? $live : [] as $posting) {
+                    try {
+                        app(\App\Domain\Cashiering\Services\PostingService::class)->reverse($posting, isset($data['reason_code_id']) ? (int) $data['reason_code_id'] : null,
+                            $note ?: __('pms.res.penalty_reversed_note'), $request->user()->id);
+                    } catch (PostingException $e) {
+                        throw new ReservationException($e->getMessage());
+                    }
+                }
+                if ($reverse) {
+                    Audit::record('reservation', $reservation->id, 'penalty_reversed_on_reinstate', null, ['amount' => round((float) $live->sum('amount'), 2)],
+                        $note ?: null, $reservation->property_id);
+                }
+            });
+        }, 'pms.res.reinstated', route('reservations.reinstate', [$reservation] + ($live->isNotEmpty()   // low c: "yine de" ceza kararını korur
+            ? array_filter(['penalty_decision' => 1, 'reverse_penalty' => $reverse ? 1 : null, 'reason_code_id' => $data['reason_code_id'] ?? null, 'penalty_note' => $note ?: null])
+            : [])));
+    }
+
+    /** HATA-123: bekleme listesinden kesinleştir; yer yoksa overbooking yetkilisine "yine de" (kartla aynı kural). */
+    public function confirmWaitlist(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
+    {
+        $this->authorizeProperty($reservation->property_id);
+        try {
+            $service->confirmWaitlist($reservation, $request->user()->id);
+        } catch (ReservationException $e) {
+            $retry = str_starts_with($e->getMessage(), \App\Domain\Reservations\Services\BookingRules::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
+                ? route('reservations.confirm-waitlist', $reservation) : null;
+
+            return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('selected', $reservation->id);
+        }
+
+        return back()->with('status', __('pms.res.waitlist_confirmed', ['name' => $reservation->profile?->display_name, 'no' => $reservation->confirmation_number]))
+            ->with('selected', $reservation->id);
     }
 
     public function undoCheckIn(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
@@ -215,13 +270,17 @@ class NavigatorController extends Controller
         return back()->with('status', $message)->with('selected', $reservation->id);
     }
 
-    private function act(Reservation $reservation, \Closure $action, string $message): RedirectResponse
+    /** $overbookRetry: overbooking reddinde yetkiliye "yine de" düğmesi bu adrese overbook=1 ile gönderir (low c — ileti bunu vaat ediyordu). */
+    private function act(Reservation $reservation, \Closure $action, string $message, ?string $overbookRetry = null): RedirectResponse
     {
         $this->authorizeProperty($reservation->property_id);
         try {
             $action();
         } catch (ReservationException $e) {
-            return back()->with('error', $e->getMessage())->with('selected', $reservation->id);
+            $retry = $overbookRetry && str_starts_with($e->getMessage(), \App\Domain\Reservations\Services\BookingRules::OVERBOOK_MARK)
+                && Gate::allows('permission', 'reservations.overbooking') ? $overbookRetry : null;
+
+            return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('selected', $reservation->id);
         }
 
         return back()->with('status', __($message, ['name' => $reservation->profile?->display_name, 'no' => $reservation->confirmation_number]))->with('selected', $reservation->id);

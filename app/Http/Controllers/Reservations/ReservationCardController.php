@@ -8,6 +8,7 @@ use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Profiles\Models\Profile;
+use App\Domain\Profiles\Services\ProfileDuplicateService;
 use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Services\RateGuardrailService;
@@ -74,13 +75,27 @@ class ReservationCardController extends Controller
     {
         $property = app(Property::class);
         $data = $this->validated($request, null);
+        // HATA-122: rezervasyondan yeni misafir profili — kopya adaylar gösterilir; "var olanı kullan" ya da "yine de kaydet"
+        $use = (int) $request->input('use_profile_id');
+        if ($use && DB::table('pms_profiles')->where('property_id', $property->id)->where('id', $use)->whereNull('deleted_at')->exists()) {
+            $data['profile_id'] = $use;
+        }
+        if (empty($data['profile_id']) && ! $request->boolean('duplicates_confirmed') && ProfileDuplicateService::enabled($property->id, false)) {
+            $duplicates = app(ProfileDuplicateService::class)->find($property->id, 'individual', $data);
+            if ($duplicates->isNotEmpty()) {
+                return back()->withInput()->with('duplicates', $duplicates->map(fn ($d) => (array) $d)->all());
+            }
+        }
         try {
             $reservation = DB::transaction(function () use ($service, $data, $property, $request) {
                 $profileId = ($data['profile_id'] ?? null) ?: $this->newGuest($property->id, $data, $request->user()->id);
                 if (empty($data['tax_exemption_id'])) {
                     unset($data['tax_exemption_id']);   // SORU-13: boşsa profilden gelir
                 }
-                $reservation = $service->create(array_merge($this->fields($data), [
+                if ($request->boolean('waitlist') && ! empty($data['room_id'])) {   // HATA-123: bekleme listesine oda verilmez
+                    throw new ReservationException(__('pms.res.err_waitlist_room'));
+                }
+                $reservation = $service->create(array_merge($this->fields($data), $request->boolean('waitlist') ? ['status' => 'waitlist'] : [], [
                     'property_id' => $property->id, 'profile_id' => $profileId,
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'manual_amount' => $data['manual_amount'],
@@ -103,7 +118,7 @@ class ReservationCardController extends Controller
         }
 
         return redirect()->route('reservations.edit', $reservation)
-            ->with('status', __('pms.card.created', ['no' => $reservation->confirmation_number]));
+            ->with('status', trim(__('pms.card.created', ['no' => $reservation->confirmation_number]).' '.implode(' ', $service->takeWarnings())));   // HATA-117
     }
 
     public function update(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
@@ -150,7 +165,7 @@ class ReservationCardController extends Controller
 
         return redirect()->route('reservations.edit', $reservation)->with('status', __('pms.card.saved', ['no' => $reservation->confirmation_number])
             .($fixed ? ' '.__('pms.card.fixed_extended', ['nights' => $fixed['nights'], 'total' => number_format($fixed['total'], 2, ',', '.')]) : '')
-            .($advWarn ? ' '.__('pms.adv.price_unchanged', ['n' => $advanced]) : ''));
+            .($advWarn ? ' '.__('pms.adv.price_unchanged', ['n' => $advanced]) : '').rtrim(' '.implode(' ', $service->takeWarnings())));   // HATA-117
     }
 
     /** @return array<string, float> gelmemiş gecelerin tutarı (tarih => tutar) */
@@ -351,7 +366,8 @@ class ReservationCardController extends Controller
         ]);
         foreach (['phone' => 'phone', 'email' => 'email'] as $field => $type) {
             if (! empty($data[$field])) {
-                $profile->communications()->create(['type' => $type, 'value' => $data[$field]]);
+                $profile->communications()->create(['type' => $type, 'value' => $data[$field], 'is_primary' => true,   // HATA-122: kopya aramasında bulunur
+                    'value_normalized' => $type === 'email' ? mb_strtolower(trim($data[$field])) : preg_replace('/[^\d+]/', '', $data[$field])]);
             }
         }
 
@@ -518,6 +534,9 @@ class ReservationCardController extends Controller
                 ->where('ri.reservation_id', $reservation->id)->orderBy('ri.date_from')->get(['ri.*', 'i.code', 'i.name']) : collect(),
             'boardElements' => $reservation->exists && $reservation->rateCode?->package_id ? DB::table('pms_package_elements as e')->join('pms_transaction_codes as t', 't.id', '=', 'e.transaction_code_id')
                 ->where('e.package_id', $reservation->rateCode->package_id)->get(['e.calc', 'e.amount_adult', 'e.amount_child', 't.code', 't.name']) : collect(),
+            'addonPackages' => $reservation->exists ? DB::table('pms_reservation_packages as rp')->join('pms_packages as pk', 'pk.id', '=', 'rp.package_id')   // HATA-115
+                ->where('rp.reservation_id', $reservation->id)->orderBy('rp.date_from')->orderBy('rp.id')->get(['rp.*', 'pk.code', 'pk.name', 'pk.posting_rhythm', 'pk.is_included_in_rate']) : collect(),
+            'packageChoices' => DB::table('pms_packages')->where('property_id', $p)->where('type', 'addon')->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'rateReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'rate_override')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'moveReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'room_move')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'checkOutTime' => ReservationOptions::get($p)['check_out_time'],

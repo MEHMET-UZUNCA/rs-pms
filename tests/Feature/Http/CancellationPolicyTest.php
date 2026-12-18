@@ -179,6 +179,43 @@ class CancellationPolicyTest extends DomainTestCase
     }
 
     /** pms_audit_logs.action VARCHAR(30): MariaDB'de uzun eylem adı eklemeyi bozar ve Audit::record hatayı yutar (SQLite uzunluğa bakmaz). */
+    /** HATA-118: geri alımda ceza sorulur (varsayılan geri al, neden zorunlu, kasa düzeltme yetkisi); ceza aynı rezervasyona iki kez yazılmaz. */
+    public function test_reinstate_asks_to_reverse_penalty_and_penalty_is_never_charged_twice(): void
+    {
+        $this->policies();
+        $r = $this->book();
+        DB::table('pms_reservations')->where('id', $r->id)->update(['arrival_date' => '2026-12-05', 'departure_date' => '2026-12-08']);
+        $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+        $cancel = fn () => $this->actingAs($this->admin)->post("/reservations/{$r->id}/cancel", ['reason_code_id' => $reason])->assertSessionHas('status');
+        $live = fn () => app(CancellationPenaltyService::class)->livePostings($r->fresh())->pluck('amount')->map(fn ($a) => (float) $a)->all();
+        $cancel();
+        $this->assertSame([1000.0], $live());
+        $this->flatRate('BAR', 1000);   // geri alımda geceler fiyat kodundan yeniden kurulur
+
+        // Önce sorulur; yetkisi olmayan kullanıcıya geri alma seçeneği gösterilmez
+        $this->actingAs($this->clerk)->post("/reservations/{$r->id}/reinstate")->assertSessionHas('reinstate_penalty', fn ($p) => $p['can_reverse'] === false && $p['amount'] === '1.000,00');
+        $this->assertSame('cancelled', $r->fresh()->status);
+        $this->actingAs($this->admin)->post("/reservations/{$r->id}/reinstate")->assertSessionHas('reinstate_penalty', fn ($p) => $p['can_reverse'] === true);
+        $this->actingAs($this->admin)->get('/reservations')->assertSee('data-reinstate-penalty', false);
+
+        // Ceza bırakılarak geri alınır; ikinci iptal yeniden ceza yazmaz
+        $this->actingAs($this->admin)->post("/reservations/{$r->id}/reinstate", ['penalty_decision' => 1])->assertSessionHas('status');
+        $this->assertSame([1000.0], $live());
+        $cancel();
+        $this->assertSame([1000.0], $live());
+        $this->assertSame(1, DB::table('pms_postings')->where('reservation_id', $r->id)->where('source', 'cancellation_penalty')->count());
+
+        // Geri alırken ceza da geri alınır: neden zorunlu
+        $this->actingAs($this->admin)->post("/reservations/{$r->id}/reinstate", ['penalty_decision' => 1, 'reverse_penalty' => 1])
+            ->assertSessionHas('error', 'Enter a reason or a note to reverse the penalty.');
+        $this->assertSame('cancelled', $r->fresh()->status);
+        $this->actingAs($this->admin)->post("/reservations/{$r->id}/reinstate", ['penalty_decision' => 1, 'reverse_penalty' => 1, 'penalty_note' => 'Misafir geri döndü'])
+            ->assertSessionHas('status');
+        $this->assertSame([], $live());
+        $this->assertNotSame('cancelled', $r->fresh()->status);
+        $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_id', $r->id)->where('action', 'penalty_reversed_on_reinstate')->exists());
+    }
+
     public function test_audit_action_names_fit_the_column(): void
     {
         $long = [];

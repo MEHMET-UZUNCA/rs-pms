@@ -42,7 +42,8 @@
                 <b>{{ __('pms.catalog.elements') }}</b>
                 <table class="grid-table mt-1" data-package-elements>
                     <thead><tr><th>{{ __('pms.catalog.department_code') }}</th><th class="w-40">{{ __('pms.catalog.calc') }}</th><th class="w-28 text-right">{{ __('pms.catalog.adult') }}</th><th class="w-28 text-right">{{ __('pms.catalog.child') }}</th>
-                        <th class="w-20 text-center" title="{{ __('pms.catalog.allowance_hint') }}">{{ __('pms.catalog.allowance') }}</th><th class="w-36"></th></tr></thead>
+                        <th class="w-20 text-center" title="{{ __('pms.catalog.allowance_hint') }}">{{ __('pms.catalog.allowance') }}</th>
+                        <th class="w-40">{{ __('pms.catalog.allowance_outlet') }}</th><th class="w-32">{{ __('pms.catalog.allowance_unused') }}</th><th class="w-36"></th></tr></thead>
                     <tbody>
                     @foreach ($elements->push(null) as $e)
                         @php $f = $e ? 'e-'.$e->id : 'e-new'; @endphp
@@ -52,6 +53,8 @@
                             <td><input form="{{ $f }}" name="amount_adult" value="{{ $e ? number_format((float) $e->amount_adult, 2, ',', '') : '' }}" inputmode="decimal" class="input text-right" aria-label="{{ __('pms.catalog.adult') }}"></td>
                             <td><input form="{{ $f }}" name="amount_child" value="{{ $e ? number_format((float) $e->amount_child, 2, ',', '') : '' }}" inputmode="decimal" class="input text-right" aria-label="{{ __('pms.catalog.child') }}"></td>
                             <td class="text-center"><input type="checkbox" form="{{ $f }}" name="is_allowance" value="1" @checked($e?->is_allowance) aria-label="{{ __('pms.catalog.allowance') }}"></td>
+                            <td><select form="{{ $f }}" name="outlet_id" class="input" aria-label="{{ __('pms.catalog.allowance_outlet') }}"><option value=""></option>@foreach ($outlets as $o)<option value="{{ $o->id }}" @selected($e && (int) $e->outlet_id === (int) $o->id)>{{ $o->code }} {{ $o->name }}</option>@endforeach</select></td>
+                            <td><select form="{{ $f }}" name="allowance_unused" class="input" aria-label="{{ __('pms.catalog.allowance_unused') }}">@foreach (['forfeit', 'credit'] as $u)<option value="{{ $u }}" @selected(($e?->allowance_unused ?? 'forfeit') === $u)>{{ __('pms.catalog.allowance_unused_opts.'.$u) }}</option>@endforeach</select></td>
                             <td class="whitespace-nowrap">
                                 @if ($e)
                                     <form method="POST" action="{{ route('setup.packages.elements.update', [$pkg->id, $e->id]) }}" id="{{ $f }}" class="inline">@csrf @method('PUT')<button class="btn !h-7">{{ __('pms.common.ok') }}</button></form>

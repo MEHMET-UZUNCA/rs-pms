@@ -3,8 +3,11 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Rates\Models\RateCode;
+use App\Domain\Rates\Services\RateRestrictionService;
+use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -111,6 +114,28 @@ class RateRestrictionTest extends DomainTestCase
 
         // hızlı rezervasyon (fiyat sorgusu) kısıtlamayı gösterir
         $this->actingAs($this->clerk)->get('/quick-reservation?gelis=05.12.2026&gece=2&fiyat='.$this->id('pms_rate_codes', 'BAR'))->assertOk()->assertSee('data-quick-restricted', false);
+    }
+
+    /** Türetilmiş fiyat kodu, üst kodun kısıtlamasını miras alır; kendi satırı varsa o gün üst kodunki geçmez (override). */
+    public function test_derived_rate_inherits_base_restrictions_unless_overridden(): void
+    {
+        $bar = RateCode::where('code', 'BAR')->firstOrFail();
+        $derived = $bar->replicate(['legacy_id'])->fill(['code' => 'BARD', 'name' => 'BAR -10', 'parent_rate_code_id' => $bar->id, 'derive_type' => 'percent', 'derive_value' => -10]);
+        $derived->save();
+        $type = $this->id('pms_room_types', 'YSU');
+        $this->restrict(['from' => '05.12.2026', 'to' => '05.12.2026', 'rate_code_id' => $bar->id, 'closed_to_arrival' => '1'])->assertSessionHasNoErrors();
+        $rules = app(BookingRules::class);
+        $bd = CarbonImmutable::parse('2026-12-01');
+        $issues = fn (RateCode $r, string $arrival) => app(RateRestrictionService::class)
+            ->issues($this->property, $r->id, $type, $bd, CarbonImmutable::parse($arrival), CarbonImmutable::parse($arrival)->addDays(2));
+        $this->assertNotSame([], $issues($derived, '2026-12-05'));                    // üst kodun CTA'sı türetilmiş koda da geçer
+        $this->assertFalse($rules->sellable($derived->fresh(), $bd, CarbonImmutable::parse('2026-12-05'), 2, $type));
+        $this->assertSame([], $issues($derived, '2026-12-06'));
+
+        // Türetilmiş kodun o gün kendi satırı (yalnız en az gece) üst kodun CTA'sını geçersiz kılar
+        $this->restrict(['from' => '05.12.2026', 'to' => '05.12.2026', 'rate_code_id' => $derived->id, 'min_los' => '2'])->assertSessionHasNoErrors();
+        $this->assertSame([], $issues($derived, '2026-12-05'));
+        $this->assertNotSame([], $issues($bar, '2026-12-05'));
     }
 
     public function test_web_api_respects_restrictions(): void

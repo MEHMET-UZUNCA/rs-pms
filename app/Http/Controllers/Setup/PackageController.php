@@ -37,6 +37,7 @@ class PackageController extends Controller
                 ->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'rates' => DB::table('pms_rate_codes')->where('property_id', $p)->whereNull('deleted_at')->whereNotNull('package_id')->groupBy('package_id')
                 ->selectRaw('package_id, COUNT(*) AS n')->pluck('n', 'package_id'),
+            'outlets' => DB::table('pms_outlets')->where('property_id', $p)->where('is_active', true)->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name']),
         ]);
     }
 
@@ -85,8 +86,12 @@ class PackageController extends Controller
         $data = $request->validate([
             'transaction_code_id' => ['required', 'integer', Rule::exists('pms_transaction_codes', 'id')->where('property_id', $p)->where('type', 'revenue')],
             'calc' => ['required', Rule::in(self::CALCS)], 'amount_adult' => ['required', 'numeric', 'between:0,999999'], 'amount_child' => ['required', 'numeric', 'between:0,999999'],
+            // Harcama hakkı: kullanılabileceği outlet (boşsa elemanın kodu) ve kullanılmayan kısım (Varsayılan (Suite8): otelde kalır)
+            'outlet_id' => ['nullable', 'integer', Rule::exists('pms_outlets', 'id')->where('property_id', $p)],
+            'allowance_unused' => ['nullable', Rule::in(['forfeit', 'credit'])],
         ], [], ['transaction_code_id' => __('pms.catalog.department_code')]);
         $data['is_allowance'] = $request->boolean('is_allowance');
+        $data['allowance_unused'] ??= 'forfeit';
         $element ? DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id)->update($data)
             : DB::table('pms_package_elements')->insert($data + ['package_id' => $id]);
 

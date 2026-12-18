@@ -70,11 +70,14 @@ class RateRestrictionService
      */
     public function merged(int $propertyId, ?int $rateCodeId, ?int $roomTypeId, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
+        $chain = $this->chain($rateCodeId);
+
         return DB::table('pms_rate_restrictions')->where('property_id', $propertyId)
             ->where('date', '>=', $from->toDateString())->where('date', '<=', $to->toDateString())
-            ->where(fn ($q) => $q->whereNull('rate_code_id')->when($rateCodeId, fn ($w) => $w->orWhere('rate_code_id', $rateCodeId)))
+            ->where(fn ($q) => $q->whereNull('rate_code_id')->when($chain, fn ($w) => $w->orWhereIn('rate_code_id', $chain)))
             ->where(fn ($q) => $q->whereNull('room_type_id')->when($roomTypeId, fn ($w) => $w->orWhere('room_type_id', $roomTypeId)))
             ->get()->groupBy(fn ($r) => substr((string) $r->date, 0, 10))
+            ->map(fn (Collection $rows) => $this->nearest($rows, $chain))
             ->map(fn (Collection $rows) => [
                 'is_closed' => $rows->contains(fn ($r) => (bool) $r->is_closed),
                 'closed_to_arrival' => $rows->contains(fn ($r) => (bool) $r->closed_to_arrival),
@@ -82,6 +85,35 @@ class RateRestrictionService
                 'min_los' => $rows->pluck('min_los')->filter()->max(), 'max_los' => $rows->pluck('max_los')->filter()->min(),
                 'min_advance_days' => $rows->pluck('min_advance_days')->filter()->max(), 'max_advance_days' => $rows->pluck('max_advance_days')->filter()->min(),
             ]);
+    }
+
+    /**
+     * Türetilmiş fiyat kodu (Suite8 derived rate): günlük kısıtlamalar üst koddan miras alınır; kodun o gün kendi satırı varsa
+     * (oda tipi kapsamı ne olursa olsun) üst kodunki yok sayılır (override). Zincir: [kod, üst kod, onun üstü …] (en çok 5 kademe).
+     *
+     * @return list<int>
+     */
+    private function chain(?int $rateCodeId): array
+    {
+        $chain = [];
+        for ($id = $rateCodeId; $id && count($chain) < 6 && ! in_array($id, $chain, true); $id = (int) DB::table('pms_rate_codes')->where('id', $id)->value('parent_rate_code_id')) {
+            $chain[] = $id;
+        }
+
+        return $chain;
+    }
+
+    /** Günün satırları: bütün kodlara konanlar + zincirde satırı olan en yakın kodunkiler. */
+    private function nearest(Collection $rows, array $chain): Collection
+    {
+        foreach ($chain as $id) {
+            $own = $rows->filter(fn ($r) => (int) $r->rate_code_id === $id);
+            if ($own->isNotEmpty()) {
+                return $rows->filter(fn ($r) => $r->rate_code_id === null)->merge($own);
+            }
+        }
+
+        return $rows;
     }
 
     /**

@@ -2,10 +2,13 @@
 
 namespace App\Domain\Profiles\Services;
 
+use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
+use App\Support\Like;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -29,6 +32,7 @@ class ProfileAnonymizer
             throw new RuntimeException(__('pms.kvkk.has_active'));
         }
         DB::transaction(function () use ($profile, $userId, $reason) {
+            $this->scrubInterfaceLogs($profile);   // SORU-27: ad, profil temizlenmeden önce okunur
             $profile->update(array_fill_keys(self::CLEAR, null) + ['last_name' => 'Anonim', 'display_name' => 'Anonim #'.$profile->id,
                 'store_private_data' => false, 'marketing_consent' => false, 'no_mailing' => true, 'no_emailing' => true, 'updated_by' => $userId]);
             DB::table('pms_profile_communications')->where('profile_id', $profile->id)->delete();
@@ -39,6 +43,87 @@ class ProfileAnonymizer
             DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profile->id)->update(['old_values' => null, 'new_values' => null]);
             Audit::record('profile', $profile->id, 'anonymized', null, ['reason' => $reason], null, $profile->property_id);
         });
+    }
+
+    /** Arayüz kayıtlarında ad yerine yazılan değer. */
+    public const MASK = 'Anonim';
+
+    /**
+     * SORU-27: arayüz kayıtlarındaki misafir adı silinir — santral mesajları (pms_pbx_messages.payload; misafirin rezervasyonlarına
+     * bağlı kayıtlarda FIAS GN alanı boşaltılır), Simphony mesajları (pms_pos_messages.raw / parsed), giden olaylar (pms_outbox,
+     * pms_webhook_deliveries) ve eski PMS aktarım hataları (pms_legacy_import_errors). Yanlışlıkla başka misafirin kaydına dokunmamak için
+     * yalnız tam ad biçimleri aranır (soyad + ad; tek başına soyad değil).
+     */
+    public function scrubInterfaceLogs(Profile $profile): int
+    {
+        $names = $this->nameVariants($profile);
+        $resIds = DB::table('pms_reservations')->where('profile_id', $profile->id)->pluck('id');
+        $changed = 0;
+        $scrub = function (string $table, string $key, array $columns, $query) use ($names, &$changed) {
+            if ($names === []) {
+                return;
+            }
+            $query->where(function ($w) use ($columns, $names) {
+                foreach ($columns as $c) {
+                    foreach ($names as $n) {
+                        Like::contains($w, $c, $n, 'or');
+                    }
+                }
+            })->orderBy($key)->chunkById(200, function ($rows) use ($table, $key, $columns, $names, &$changed) {
+                foreach ($rows as $row) {
+                    $update = [];
+                    foreach ($columns as $c) {
+                        $clean = $row->{$c} === null ? null : str_ireplace($names, self::MASK, (string) $row->{$c});
+                        if ($clean !== $row->{$c}) {
+                            $update[$c] = $clean;
+                        }
+                    }
+                    if ($update) {
+                        $changed += DB::table($table)->where($key, $row->{$key})->update($update);
+                    }
+                }
+            }, $key);
+        };
+
+        // Santral: misafirin rezervasyonlarına bağlı kayıtlarda GN (ad) alanı boşaltılır, kalan yerlerde ad aranır
+        $interfaces = DB::table('pms_pbx_interfaces')->where('property_id', $profile->property_id)->pluck('id');
+        DB::table('pms_pbx_messages')->whereIn('reservation_id', $resIds)->where('payload', 'like', '%GN%')->orderBy('id')
+            ->chunkById(200, function ($rows) use (&$changed) {
+                foreach ($rows as $row) {
+                    $clean = (string) preg_replace('/\|GN[^|]*/', '|GN', (string) $row->payload);
+                    if ($clean !== $row->payload) {
+                        $changed += DB::table('pms_pbx_messages')->where('id', $row->id)->update(['payload' => $clean]);
+                    }
+                }
+            });
+        $scrub('pms_pbx_messages', 'id', ['payload'], DB::table('pms_pbx_messages')->whereIn('pbx_interface_id', $interfaces));
+        $scrub('pms_pos_messages', 'id', ['raw', 'parsed'], DB::table('pms_pos_messages')->where('property_id', $profile->property_id));
+        $scrub('pms_outbox', 'id', ['payload'], DB::table('pms_outbox'));
+        $scrub('pms_webhook_deliveries', 'id', ['payload'], DB::table('pms_webhook_deliveries'));
+        $scrub('pms_legacy_import_errors', 'id', ['payload'], DB::table('pms_legacy_import_errors'));
+
+        return $changed;
+    }
+
+    /** @return list<string> tam ad biçimleri (uzundan kısaya; JSON kaçışlı ve ASCII büyük harf biçimleri dahil) */
+    private function nameVariants(Profile $profile): array
+    {
+        $first = trim((string) $profile->first_name);
+        $last = trim((string) $profile->last_name);
+        $base = array_filter([trim((string) $profile->display_name), $first !== '' && $last !== '' ? "{$first} {$last}" : null,
+            $first !== '' && $last !== '' ? "{$last}, {$first}" : null, $first !== '' && $last !== '' ? "{$last} {$first}" : null,
+            $last !== '' ? PbxService::formattedName($last, $first) : null]);
+        $out = [];
+        foreach ($base as $v) {
+            foreach ([$v, Str::ascii($v, 'tr'), substr((string) json_encode($v), 1, -1)] as $x) {
+                if (mb_strlen($x) >= 5 && ! str_starts_with($x, self::MASK)) {
+                    $out[$x] = mb_strlen($x);
+                }
+            }
+        }
+        arsort($out);
+
+        return array_map('strval', array_keys($out));
     }
 
     /**

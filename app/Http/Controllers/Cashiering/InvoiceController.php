@@ -91,7 +91,8 @@ class InvoiceController extends Controller
         $folio = Folio::query()->findOrFail($row->folio_id);
 
         return view('cashiering.print.invoice', [
-            'invoice' => $row, 'folio' => $folio, 'lines' => DB::table('pms_invoice_lines')->where('invoice_id', $row->id)->orderBy('id')->get(),
+            'invoice' => $row, 'folio' => $folio, 'lines' => DB::table('pms_invoice_lines as l')->leftJoin('pms_postings as p', 'p.id', '=', 'l.posting_id')->where('l.invoice_id', $row->id)->orderBy('l.id')
+                ->get(['l.*', 'p.amount as posting_amount', 'p.foreign_currency', 'p.foreign_amount']),   // HATA-121: satırın kendi döviz tutarı
             'taxes' => $this->invoices->taxSummary($row->id),
             'reservation' => $row->reservation_id ? Reservation::with(['room', 'profile'])->find($row->reservation_id) : null,
             'issuer' => DB::table('pms_users')->where('id', $row->issued_by)->value('username'), 'back' => $this->back($folio),

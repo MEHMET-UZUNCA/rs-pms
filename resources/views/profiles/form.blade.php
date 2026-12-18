@@ -26,6 +26,18 @@
         <span class="font-normal text-brand-100 text-[12px]">{{ $typeName }}@if ($profile->exists) · ID {{ $profile->id }}@endif</span></div>
 
     @if ($errors->any())<div class="flash flash-error m-3 mb-0" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
+    {{-- HATA-122: kopya profil adayları — var olanı aç ya da yine de kaydet --}}
+    @if ($dups = session('duplicates'))
+        <div class="flash flash-error m-3 mb-0 flex flex-col gap-1" role="alert" data-profile-duplicates>
+            <b>{{ __('pms.prof.dup_title') }}</b>
+            <table class="grid-table bg-panel">
+                <tbody>@foreach ($dups as $d)<tr><td class="font-semibold">{{ $d['display_name'] }}</td><td>{{ $d['birth_date'] ? \Carbon\Carbon::parse($d['birth_date'])->format('d.m.Y') : '' }}</td>
+                    <td>{{ $d['nationality_code'] }}</td><td>{{ collect($d['reasons'])->map(fn ($r) => __('pms.merge.reasons.'.$r))->implode(', ') }}</td>
+                    <td><a class="btn !h-6" href="{{ route('profiles.edit', $d['id']) }}" data-dup-use="{{ $d['id'] }}">{{ __('pms.prof.dup_use') }}</a></td></tr>@endforeach</tbody>
+            </table>
+            <div><button name="duplicates_confirmed" value="1" class="btn">{{ __('pms.prof.dup_save_anyway') }}</button></div>
+        </div>
+    @endif
 
     @if ($extras)
         <nav class="flex flex-wrap gap-0.5 px-2 pt-2 border-b border-line" role="tablist">
@@ -115,7 +127,8 @@
             <b class="col-span-2">{{ __('pms.prof.more_fields') }}</b>
             <span></span>
             <div class="flex flex-wrap gap-x-6 gap-y-1">
-                @foreach (['no_mailing', 'no_emailing', 'store_private_data'] as $flag)
+                {{-- SORU-27: "Store private data" kaldırıldı — otel kararı: otomatik silme yok; anonimleştirme yetkiyle elle (docs/07) --}}
+                @foreach (['no_mailing', 'no_emailing'] as $flag)
                     <label class="flex items-center gap-2"><input type="hidden" name="{{ $flag }}" value="0"><input type="checkbox" name="{{ $flag }}" value="1" @checked($v($flag))> {{ __('pms.prof.'.$flag) }}</label>
                 @endforeach
                 @if ($individual && \App\Domain\Housekeeping\Services\TurndownService::enabled($currentProperty->id))
@@ -210,7 +223,7 @@
         @if ($profile->exists && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))
             <a href="{{ route('attachments.index', ['profiles', $profile->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) app(\App\Domain\Core\Models\Property::class)->id, 'profile', (int) $profile->id)]) }}</a>
         @endif
-        @if ($profile->exists && $individual && $profile->last_name !== 'Anonim')
+        @if ($profile->exists && $individual && $profile->last_name !== 'Anonim' && \Illuminate\Support\Facades\Gate::allows('permission', 'profiles.anonymize'))
             <button form="anonymize-form" class="btn" title="{{ __('pms.kvkk.button_hint') }}">{{ __('pms.kvkk.button') }}</button>
         @endif
         <button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.common.ok') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>

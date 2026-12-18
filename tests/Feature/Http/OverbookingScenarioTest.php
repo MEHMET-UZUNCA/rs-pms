@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Inventory\Models\Room;
+use App\Domain\Rates\Models\RateCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
+use App\Support\RecordLock;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -62,7 +65,7 @@ class OverbookingScenarioTest extends DomainTestCase
         $this->actingAs($this->clerk)->put("/reservations/{$opt->id}", [
             'arrival_date' => '05.12.2026', 'departure_date' => '06.12.2026', 'adults' => 2, 'room_type_id' => $this->type, 'rate_code_id' => $opt->rate_code_id,
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $opt->market_segment_id, 'source_code_id' => $opt->source_code_id,
-            'guarantee_type' => 'none', '_lock' => \App\Support\RecordLock::token($opt->fresh()),
+            'guarantee_type' => 'none', '_lock' => RecordLock::token($opt->fresh()),
         ]);
         $this->assertSame(0, $this->available() < 0 ? 1 : 0,
             'a clerk without overbooking approval turned an option into a guaranteed booking on a full day: available '.$this->available().', type '.$opt->fresh()->reservationType?->code);
@@ -72,7 +75,7 @@ class OverbookingScenarioTest extends DomainTestCase
     {
         // reservation 04.12–05.12 in a room, then the type is sold out for 05.12 (unassigned bookings)
         $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'Uzat, Misafir']);
-        $rate = \App\Domain\Rates\Models\RateCode::query()->findOrFail($this->id('pms_rate_codes', 'BAR'));
+        $rate = RateCode::query()->findOrFail($this->id('pms_rate_codes', 'BAR'));
         DB::table('pms_rate_amounts')->insert(['rate_code_id' => $rate->id, 'room_type_id' => $this->type, 'date_from' => '2026-12-01', 'date_to' => '2026-12-31',
             'weekdays' => 127, 'price_default' => 5000, 'price_1' => 5000, 'price_2' => 5000, 'created_at' => now(), 'updated_at' => now()]);
         $this->assertNotNull($rate, 'no rate code with a price for 04–05.12');
@@ -82,7 +85,7 @@ class OverbookingScenarioTest extends DomainTestCase
         $r = app(ReservationService::class)->create(['property_id' => $this->property, 'profile_id' => $profile, 'room_type_id' => $this->type,
             'rate_code_id' => $rate->id, 'arrival_date' => '2026-12-04', 'departure_date' => '2026-12-05', 'adults' => 2,
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'), 'source_code_id' => $this->id('pms_source_codes', 'DIR')]);
-        $r = app(ReservationService::class)->assignRoom($r, \App\Domain\Inventory\Models\Room::findOrFail($room));
+        $r = app(ReservationService::class)->assignRoom($r, Room::findOrFail($room));
         $this->fill();
         $this->assertSame(0, $this->available());
 
@@ -102,5 +105,21 @@ class OverbookingScenarioTest extends DomainTestCase
         $this->actingAs($this->clerk)->post("/reservations/{$r->id}/reinstate");
         $this->assertSame(0, $this->available() < 0 ? 1 : 0,
             'reinstate of a cancelled reservation on a full day was accepted without overbooking check: available '.$this->available().', status '.$r->fresh()->status);
+    }
+
+    /** Low (c): reddin "yine de" vaadi gerçek — overbooking yetkilisine düğme çıkar, yetkisize çıkmaz. */
+    public function test_reinstate_overbook_retry_for_authorised_user_only(): void
+    {
+        $r = $this->make('GTD', 'İptal, Misafir');
+        app(ReservationService::class)->cancel($r, (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id'));
+        $this->fill();
+        $this->actingAs($this->clerk)->post("/reservations/{$r->id}/reinstate")->assertSessionHas('error')->assertSessionMissing('overbook_retry');
+
+        $boss = User::create(['username' => 'AMIR', 'name' => 'AMIR', 'email' => 'amir@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $boss->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $retry = $this->actingAs($boss)->post("/reservations/{$r->id}/reinstate")->assertSessionHas('overbook_retry')->getSession()->get('overbook_retry');
+        $this->assertSame('cancelled', $r->fresh()->status);
+        $this->actingAs($boss)->post($retry, ['overbook' => 1])->assertSessionHas('status');
+        $this->assertSame(['confirmed', -1], [$r->fresh()->status, $this->available()]);
     }
 }

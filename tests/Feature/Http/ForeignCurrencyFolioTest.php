@@ -111,9 +111,29 @@ class ForeignCurrencyFolioTest extends DomainTestCase
         // Kur sonradan değişse de fatura kendi kuruyla basılır
         DB::table('pms_exchange_rates')->where('currency_code', 'EUR')->update(['posting_rate' => 45]);
         $this->actingAs($this->admin)->get("/invoices/{$inv->id}")->assertOk()->assertSee('data-print-currency', false)
-            ->assertSee('Exchange rate: 1 EUR = 41,0000 TRY (02.12.2026)')->assertSee('97,56');
+            ->assertSee('Exchange rate: 1 EUR = 41,0000 TRY (02.12.2026)')->assertSee('100,00')->assertDontSee('97,56');   // HATA-121: kaydın kendi EUR tutarı
 
         // Otel para biriminde kesilen faturada döviz satırı yok
         $this->assertNull(InvoiceService::printRate($this->property, 'TRY'));
+    }
+
+    /** HATA-121: EUR faturada satır kendi döviz tutarıyla; kur farkı (550) faturaya girmez (Varsayılan (Suite8)), ödenen ve kalan tutarlı. */
+    public function test_invoice_uses_each_posting_foreign_amount_and_leaves_exchange_difference_on_the_folio(): void
+    {
+        $this->rate();
+        app(NightAuditService::class)->run($this->property);
+        $folio = $this->folio();
+        $this->actingAs($this->admin)->post('/folios/payments', ['reservation_id' => $this->res->id, 'window' => 1, 'payment_code_id' => $this->code('910'),
+            'amount' => '100', 'currency_code' => 'EUR'])->assertSessionHas('status', fn ($s) => str_contains($s, 'Exchange difference posted: 100,00.'));
+
+        $this->actingAs($this->admin)->post("/folios/{$folio->id}/invoice", ['bill_to_name' => 'Döviz, Misafir', 'print_currency' => 'EUR'])->assertRedirect();
+        $inv = DB::table('pms_invoices')->where('folio_id', $folio->id)->sole();
+        $this->assertSame([4000.0, 4000.0], [(float) $inv->total_gross, (float) $inv->total_paid]);
+        $this->assertSame(1, DB::table('pms_invoice_lines')->where('invoice_id', $inv->id)->count());
+        $this->assertNull(DB::table('pms_postings')->where('kind', 'exchange_difference')->value('invoice_id'));
+
+        $html = $this->actingAs($this->admin)->get("/invoices/{$inv->id}")->assertOk()->assertDontSee('data-balance-due', false)->getContent();
+        $this->assertMatchesRegularExpression('/data-print-currency>.*?100,00/s', $html);
+        $this->assertStringNotContainsString('97,56', $html);
     }
 }

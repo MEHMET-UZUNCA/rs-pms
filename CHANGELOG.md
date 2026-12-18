@@ -10,6 +10,66 @@
   ile (yalnız yazılmış gecesi / rezervasyon kaydı olan günler). docs/03. (M.U)
 - **Room Rack süzgeçleri (Suite8 Room Plan):** oda tipi ve kata ek olarak kat hizmeti durumu, oda özelliği ve "Yalnız boş" (görünen
   dönemde rezervasyonu ve OOO / OOS'u olmayan odalar); süzgeçler dönem değişince korunur. docs/07, docs/25. (M.U)
+- **Paket harcama hakkı (Suite8 allowance) (Geliştirici 1):** hak elemanı (Ayarlar → Paketler: hak işareti, outlet, kullanılmayan
+  kısım) gece kapanışında rezervasyona hak açar; Simphony'den odaya yazılan eşleşen çek netiyle haktan düşer (eksi `allowance`
+  kaydı), aşan kısım misafire; çek iptali hakkı geri verir. Kullanılmayan kısım sonraki gece kapanışında / çıkışta otelde kalır
+  (Varsayılan (Suite8)) ya da misafire alacak yazılır. Yeni tablo `pms_reservation_allowances` (docs/03, 04, 08). (M.U)
+- **Biçim (Geliştirici 1):** OverbookingScenarioTest pint düzeltmesi (import sırası, tam nitelikli adlar); davranış değişmedi. (M.U)
+- **KVKK saklama notu (Geliştirici 1):** otel kararı — otomatik silme yok; aylık komut kalır, saklama süresi varsayılan 0 olduğundan
+  bir şey yapmaz (docs/15). (M.U)
+- **Düşük — A/R ekstresinde alacak Alacak sütununda (Geliştirici 1):** eksi elle borç / kredi (ör. QAR4114 hesabındaki −200) Borç
+  sütununda eksi yerine Alacak sütununda pozitif görünür (Suite8); yürüyen bakiye aynı (docs/17). (M.U)
+- **Düşük (g) — pansiyon değişikliği yalnız ISO tarih alır (Geliştirici 1):** `POST /reservations/{id}/board` `from` / `to` için
+  `Y-m-d` dışındaki biçimleri (ör. 12/10/2026, göreli tarih) reddeder. (M.U)
+- **Düşük (d) — geri alınan rezervasyonun iptal numarası (Geliştirici 1):** geri almada `cancellation_number` temizlenir; eski numara
+  durum geçmişinde kalır ve kartta gösterilir (docs/22). (M.U)
+- **Düşük (c) — geri almada overbooking "yine de" düğmesi (Geliştirici 1):** iptal / no-show geri almada yer yoksa ileti "aşağıdan
+  onaylayın" diyordu ama düğme yoktu; artık `reservations.overbooking` yetkilisine "Yine de kaydet" çıkar (ceza kararı korunur),
+  yetkisiz kullanıcıya çıkmaz. (M.U)
+- **Düşük (b) — "Son vardiyalarım" farkı döviz döviz (Geliştirici 1):** fark sütunu dövizleri ve mutlak değerleri toplamıyordu; artık
+  her döviz için kendi farkı işaretiyle gösterilir (ör. "5,00 EUR · -10,00 TRY"). (M.U)
+- **Düşük (a) — kör sayım reddi ekranda (Geliştirici 1):** kasa kapanışında boş bırakılan nakit satırı için ret iletisi artık formun
+  üstünde görünür (önce yalnız alan kırmızı oluyordu). (M.U)
+- **SORU-27 — KVKK anonimleştirme yetkisi ve arayüz kayıtları (Geliştirici 1):** yeni yetki `profiles.anonymize` (SUP, IT1); düğme ve
+  istek yalnız bu yetkiyle. Anonimleştirme santral mesajlarındaki (FIAS GN), Simphony mesajlarındaki, giden olay / webhook ve aktarım
+  hatası kayıtlarındaki misafir adını da siler. Etkisiz "Store private data" işareti formdan kaldırıldı (otel kararı: otomatik silme yok;
+  saklama süresi varsayılan kapalı) (docs/07). (M.U)
+- **SORU-26 — dövizle alınan depozito isteğe sayılır (Geliştirici 1):** TL depozito isteği EUR ödemeyle (ödeme kuruyla), EUR isteği TL
+  ödemeyle (günün folyo kuruyla) karşılanabilir; önce aynı dövizdeki ödeme kullanılır. Genel ayarlar → Billing
+  `deposit_request_same_currency_only` (Varsayılan (Suite8) kapalı) açılırsa yalnız aynı döviz (docs/22). (M.U)
+- **HATA-119 — iptal edilen günübirlik geri alınabilir (Geliştirici 1):** Reinstate çıkış = giriş olan günübirliği "tarih geçmiş"
+  sayıp reddediyordu; artık giriş günü geçmemiş günübirlik geri alınır, geçmişse reddedilir (docs/08). (M.U)
+- **HATA-121 — döviz faturada satırlar kendi döviz tutarıyla (Geliştirici 1):** EUR basılan faturada EUR yazılmış kayıt (ör. 100 EUR gece)
+  fatura günü kuruyla yeniden çevrilmez, kendi tutarıyla görünür (folyo basımı gibi); döviz toplamı satırların toplamı. Kur farkı (550)
+  faturaya girmez, folyoda kalır; "Ödenen" kur farkı düşülerek yazılır (Varsayılan (Suite8)) (docs/20 §13). (M.U)
+- **HATA-117 düzeltmesi — günübirlik uyarısı doğrulama metnini ezmiyordu (Geliştirici 1):** yeni uyarı anahtarı `err.day_use_shared_room`
+  oldu (önceden `err.day_use_same_day` iki kez tanımlıydı; günübirlik tarih hatası uyarı metniyle görünüyordu). `pms:lang-check` artık
+  aynı dosyada aynı düzeyde tekrarlanan anahtarları da bulur ve hata verir; bulunan eski tekrar (`menu.accounts_receivable`) kaldırıldı,
+  görünen metin değişmedi (docs/07). (M.U)
+- **HATA-123 — bekleme listesi kullanılabilir (Geliştirici 1):** kartta "Bekleme listesi" ile envanter düşmeyen, odasız rezervasyon
+  alınır; navigatörde "Bekleme listesinden kesinleştir" (Alt+W) müsaitliği denetleyerek kesinleştirir (docs/08). (M.U)
+- **HATA-122 — profil kopya araması (Geliştirici 1):** yeni ya da düzenlenen profil ve rezervasyondan açılan yeni misafir kaydedilmeden önce
+  belge no, ad + doğum tarihi ve e-posta / telefonla benzer profiller aranır; "Var olanı kullan" ya da "Yine de kaydet". Genel ayarlardaki
+  `duplicate_search` ve `check_duplicates_after_edit` artık uygulanır (docs/07). (M.U)
+- **HATA-117 — günübirlik oda çakışması iki yönde denetlenir (Geliştirici 1):** konaklamanın ortasına aynı odaya günübirlik atanamaz;
+  günübirlik günü aynı odaya geceleyecek misafir uyarıyla kabul edilir (Rezervasyon seçenekleri → "Günübirlik odaya aynı gün ...",
+  Varsayılan (Suite8) açık) (docs/08). (M.U)
+- **HATA-118 — geri almada ceza sorulur, ceza iki kez yazılmaz (Geliştirici 1):** cezalı iptal / no-show rezervasyon geri alınırken
+  "cezayı geri al" (varsayılan evet, neden zorunlu, kasa düzeltme yetkisi) sorulur; geçerli cezası olan rezervasyona yeniden iptalde ya da
+  no-show'da ikinci ceza yazılmaz (docs/22). (M.U)
+- **HATA-120 — depozito iadesi tutulan depozitoyu aşamaz (Geliştirici 1):** depozito koduyla iade folyonun depozito bakiyesiyle
+  sınırlı; fazlası iletiyle reddedilir (docs/03 depozito defteri). (M.U)
+- **HATA-116 — günübirlik çıkışta oda ücreti kaybolmaz (Geliştirici 1):** günübirlik rezervasyonun oda (ve paket) ücreti çıkışta
+  yazılır, ön faturası geri alınmaz; gece kapanışı istatistiğinde oda gelirine ve günübirlik odaya (`rooms_day_use`) sayılır (docs/08). (M.U)
+- **Türetilmiş fiyat kodu üst kodun kısıtlamalarını miras alır (Geliştirici 1, test bulgusu):** üst kodun kapalı / CTA / CTD /
+  gece sınırı günleri türetilmiş koda da uygulanır; türetilmiş kodun o güne kendi kısıtlaması girilmişse o geçerlidir (docs/21 §2). (M.U)
+- **HATA-115 — paket yazma ritmi ve ek paketler (Geliştirici 1):** gece kapanışı paketi ritmine göre yazar (her gece / geliş gecesi /
+  son gece / bir kez); fiyata dahil olmayan pansiyon ritim gecesinde ayrıca ücretlendirilir; rezervasyon kartının Packages sekmesinden
+  ek paket (adet, tarih aralığı, isteğe bağlı elle tutar) eklenir ve kaldırılır. Allowance (harcama hakkı) ayrı iş olarak bırakıldı
+  (docs/03 pms_packages). (M.U)
+- **HATA-114 — odası başkasına ayrılmış gecelere uzatma reddedilir (Geliştirici 1):** içerideki (ön faturalı ya da değil) ve odası
+  atanmış rezervasyonun yeni gecelerinde oda başka rezervasyondaysa tarih değişikliği (kart, elle fiyatlı kart, tarih değiştirme)
+  iletiyle reddedilir; iki rezervasyon aynı odayı tutmaz (docs/03 pms_reservation_nights). (M.U)
 - **Gece kapanışının OOO / OOS bitiş kaydı (test turu düşük a):** süresi biten arızanın dönüş durumu ve hizmet durumu oda durum geçmişine
   kaynak `night_audit` ile yazılır (önceden `manual`). docs/07. (M.U)
 - **SORU-28 — takılı gece kapanışında iş günü kilitli:** Varsayılan (Suite8): takılı ("running", sinyalsiz) kapanış da folyo kayıtlarını

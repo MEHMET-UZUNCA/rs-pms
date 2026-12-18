@@ -161,7 +161,9 @@ Simphony ──(3) Kayıt: RVC 3, çek 1045, 1.250 TL
 - Simphony çekteki tutarı **alt toplamlara** (yiyecek, içecek, servis ücreti, vergi, bahşiş, indirim) bölerek gönderir.
 - `pms_pos_revenue_mappings`: (outlet, alt toplam no) → işlem kodu. Örnek: RVC 3 / 1 → `2010 Restoran Yiyecek`.
 - Yönlendirme kuralları (`pms_routing_rules`) uygulanır: "Şirket yalnız odayı öder" ise restoran harcaması misafirin penceresine gider.
-- **Pansiyon hakkı:** Rezervasyonda HB/FB/AI paketi varsa ve outlet hakka uygunsa, hak tutarı kadar `allowance` kaydı düşülür.
+- **Paket harcama hakkı (allowance):** rezervasyonun açık hakkı (paket elemanı `is_allowance`, gece kapanışında açılır) çekin eşleşen
+  satırlarının netiyle kullanılır; karşılanan kısım eksi `allowance` kaydı, aşan kısım misafire. İptal hakkı geri verir (docs/03).
+  Kredi limiti denetimi çekin tamamına göre yapılır (hak düşülmeden).
 
 ### Ters kayıt
 Simphony'de iptal edilen ya da düzeltilen çek, eksi tutarlı yeni kayıt olarak gelir (Fidelio'da olduğu gibi). Folyoya eksi satırlar yazılır;

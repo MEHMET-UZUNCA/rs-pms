@@ -5,10 +5,12 @@ namespace App\Domain\Reservations\Services;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
+use App\Support\GlobalSettings;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -80,11 +82,16 @@ class DepositService
             ->where('p.kind', 'deposit')->whereNull('p.reversed_by_id')->whereNull('p.reversal_of_id')->orderBy('p.id')
             ->get(['p.id', 'p.amount', 'p.foreign_currency', 'p.foreign_amount']);
         $pool = [];
+        $poolBase = [];   // aynı ödemelerin otel para birimi karşılığı (ödeme kaydının kuruyla)
         foreach ($payments as $p) {
             $foreign = $p->foreign_currency && $p->foreign_currency !== $base && $p->foreign_amount !== null;
             $cur = $foreign ? $p->foreign_currency : $base;
             $pool[$cur] = ($pool[$cur] ?? 0.0) + ($foreign ? abs((float) $p->foreign_amount) * ((float) $p->amount <= 0 ? 1 : -1) : -(float) $p->amount);
+            $poolBase[$cur] = ($poolBase[$cur] ?? 0.0) - (float) $p->amount;
         }
+        // SORU-26, Varsayılan (Suite8): başka dövizle alınan depozito da isteğe sayılır (ödeme kuruyla otel para birimine, oradan isteğin
+        // dövizine günün folyo kuruyla). billing.deposit_request_same_currency_only açıksa yalnız aynı dövizle ödeme sayılır.
+        $crossCurrency = ! GlobalSettings::value((int) $reservation->property_id, 'billing', 'deposit_request_same_currency_only');
         $last = $postingId ?? ($payments->last()->id ?? null);
         $closed = in_array($reservation->status, self::CLOSED, true);
         $rows = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->whereIn('status', ['pending', 'paid'])
@@ -95,7 +102,14 @@ class DepositService
             }
             $amount = round((float) $row->amount, 2);
             $apply = round(max(0.0, min($pool[$row->currency_code] ?? 0.0, $amount)), 2);
+            if ($apply > 0) {
+                $share = $apply / max(0.01, $pool[$row->currency_code]);
+                $poolBase[$row->currency_code] -= $poolBase[$row->currency_code] * $share;
+            }
             $pool[$row->currency_code] = ($pool[$row->currency_code] ?? 0.0) - $apply;
+            if ($crossCurrency && $apply < $amount - 0.004) {
+                $apply = round($apply + $this->applyOtherCurrencies($pool, $poolBase, $row->currency_code, $base, $amount - $apply, (int) $reservation->property_id), 2);
+            }
             $status = $apply >= $amount - 0.004 ? 'paid' : 'pending';
             if ($closed && $status === 'pending') {
                 // HATA-96: kapanmış (iptal / no-show / çıkış) rezervasyonda talep yeniden açılmaz (cancelPending ile aynı sonuç)
@@ -112,6 +126,34 @@ class DepositService
             }
         }
         $this->refresh($reservation);
+    }
+
+    /**
+     * SORU-26: isteğin dövizi dışındaki ödemelerden eksik kadarını karşılar (havuzlar yerinde azalır). Dönen tutar isteğin dövizinde.
+     *
+     * @param  array<string, float>  $pool  döviz => döviz tutarı
+     * @param  array<string, float>  $poolBase  döviz => otel para birimi karşılığı
+     */
+    private function applyOtherCurrencies(array &$pool, array &$poolBase, string $currency, string $base, float $need, int $propertyId): float
+    {
+        $rate = $currency === $base ? 1.0 : (float) (app(ExchangeRateService::class)->current($propertyId, $currency)?->posting_rate ?? 0);
+        if ($rate <= 0) {
+            return 0.0;
+        }
+        $needBase = $need * $rate;
+        $applied = 0.0;
+        foreach ($poolBase as $cur => $value) {
+            if ($cur === $currency || $value < 0.005 || $needBase < 0.005) {
+                continue;
+            }
+            $take = min($value, $needBase);
+            $pool[$cur] -= $pool[$cur] * $take / $value;
+            $poolBase[$cur] -= $take;
+            $needBase -= $take;
+            $applied += $take / $rate;
+        }
+
+        return min($need, $applied);
     }
 
     /** Depozito aktarım kodu (Fidelio 904 Deposit transfer); yoksa ilk depozito tipli kod. */

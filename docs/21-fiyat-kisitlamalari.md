@@ -24,6 +24,9 @@ Ayarlar → Fiyat kodları) yerinde kalır. Günlük kısıtlamalar bunlara **ek
 - **Kapalı:** konaklamanın gecelerinden (geliş … ayrılıştan bir önceki gün) biri kapalıysa satılmaz.
 - **CTA** geliş gününün satırından, **CTD** ayrılış gününün satırından okunur.
 - Gece sayısı ve erken rezervasyon sınırları **geliş gününün** satırından okunur (Suite8 gibi). Önceden gün sayısı iş gününe göre hesaplanır.
+- **Türetilmiş fiyat kodu (Suite8 derived rate):** kodun kendi satırı olmayan günde üst kodun (ve onun üstünün, en çok 5 kademe)
+  kısıtlamaları geçerlidir. Örneğin üst kodun CTA günü türetilmiş kod da o gün geliş için satılmaz. Kodun o gün kendi satırı varsa
+  (hangi oda tipi kapsamında olursa olsun) üst kodun satırları o gün yok sayılır (override). "Bütün kodlar" satırları her zaman geçerlidir.
 
 ## 3. Denetim
 

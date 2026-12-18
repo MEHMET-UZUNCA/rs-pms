@@ -77,8 +77,16 @@ class PaidOutBlindCountTest extends DomainTestCase
 
         $key = $this->code('900').'|TRY';
         $this->actingAs($this->user)->post('/cashier/close', ['counted' => [$key => '']])->assertSessionHasErrors('counted.'.$key);
+        // ret iletisi ekranda görünür (low a)
+        $this->actingAs($this->user)->from('/cashier')->followingRedirects()->post('/cashier/close', ['counted' => [$key => '']])->assertOk()
+            ->assertSee('data-close-errors', false)->assertSee(__('pms.cashier.blind_required', ['code' => '900', 'currency' => 'TRY']));
         $this->actingAs($this->user)->post('/cashier/close', ['counted' => [$key => '990']])->assertRedirect("/cashier/shifts/{$shift->id}");
         $this->assertSame(-10.0, (float) DB::table('pms_cashier_shift_totals')->where('shift_id', $shift->id)->value('difference'));
         $this->actingAs($this->user)->get("/cashier/shifts/{$shift->id}")->assertOk();   // kapanıştan sonra rapor
+
+        // Son vardiyalar: fark döviz döviz gösterilir, dövizler toplanmaz (low b)
+        DB::table('pms_cashier_shift_totals')->insert(['shift_id' => $shift->id, 'transaction_code_id' => $this->code('900'), 'currency_code' => 'EUR',
+            'system_amount' => 50, 'counted_amount' => 55, 'difference' => 5]);
+        $this->actingAs($this->user)->get('/cashier')->assertOk()->assertSee('5,00 EUR · -10,00 TRY')->assertDontSee('>15,00<', false);
     }
 }

@@ -10,7 +10,6 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => ['amenity_list' => 'İkram teslimleri', 'migration_center' => 'Geçiş Merkezi', 'reconciliation' => 'Mutabakat', 'luggage' => 'Bagaj emanet', 'turnaways' => 'Turnaway (karşılanamayan talepler)',
-        'accounts_receivable' => 'Cari hesaplar (A/R)',
         'services' => 'Cron / Arka plan servisleri',
         'global_settings' => 'Genel ayarlar',
         'scheduled_tasks' => 'Zamanlanmış görevler',
@@ -140,6 +139,18 @@ return [
         'dirty_confirm' => ':room numaralı oda kirli. Giriş yine de yapılsın mı?',
         'dirty_no_permission' => ':room numaralı oda kirli; kirli odaya giriş için yetkili bir amir onaylamalı (Kirli odaya giriş yetkisi).',
         'dirty_check_in_anyway' => 'Kirli odaya giriş yap',
+        'reinstate_penalty_title' => ':no folyosunda :amount iptal / no-show cezası var. Rezervasyon geri alınırken ceza da geri alınsın mı?',
+        'reinstate_reverse_penalty' => 'Cezayı geri al (düzeltme kaydı)',
+        'reinstate_penalty_note' => 'Açıklama',
+        'reinstate_penalty_no_perm' => 'Cezayı geri almak kasa düzeltme yetkisi ister; ceza folyoda kalır.',
+        'err_penalty_reason' => 'Cezayı geri almak için neden ya da açıklama girin.',
+        'penalty_reversed_note' => 'Rezervasyon geri alındı: ceza geri alındı',
+        'waitlist_confirm' => 'Bekleme listesinden kesinleştir',
+        'waitlist_confirm_q' => 'Rezervasyon bekleme listesinden kesinleştirilsin mi? Müsaitlik denetlenir.',
+        'waitlist_confirmed' => ':name (:no) bekleme listesinden kesinleştirildi.',
+        'err_waitlist_status' => 'Yalnız bekleme listesindeki rezervasyon kesinleştirilir.',
+        'err_waitlist_past' => 'Geliş tarihi geçmiş bekleme listesi rezervasyonu kesinleştirilemez; tarihleri değiştirin.',
+        'err_waitlist_room' => 'Bekleme listesindeki rezervasyona oda verilmez; önce kesinleştirin.',
     ],
 
     'hk' => [
@@ -178,6 +189,17 @@ return [
         'day_use' => 'Günübirlik',
         'day_use_hint' => 'Günübirlik (gecelemesiz): çıkış = giriş, fiyat kodundan ya da elle tek günlük fiyat',
         'err_same_day' => 'Çıkış girişten sonra olmalı; aynı gün için "Günübirlik"i işaretleyin.',
+        'addons_title' => 'Ek paketler',
+        'addon_package' => 'Paket',
+        'addon_amount' => 'Elle tutar (adet başı)',
+        'addon_none' => 'Bu rezervasyonda ek paket yok.',
+        'addon_added' => 'Ek paket eklendi.',
+        'addon_removed' => 'Ek paket kaldırıldı.',
+        'addon_confirm_delete' => 'Ek paket kaldırılsın mı? Yazılmış geceler folyoda kalır.',
+        'addon_hint' => 'Ek paket, paketin yazma ritmine göre (her gece / geliş / son gece / bir kez) gece kapanışında yazılır: fiyata dahilse oda ücretinden düşülür, değilse ayrıca ücretlendirilir. Elle tutar girilirse adet × tutar, paketin ilk elemanının departman koduna yazılır.',
+        'waitlist' => 'Bekleme listesi',
+        'waitlist_hint' => 'Yer yokken alınan talep: envanter düşmez, oda verilmez; yer açılınca navigatörden kesinleştirilir (Alt+W).',
+        'cancellation_no_was' => 'iptal no :no',
     ],
 
     'billing' => [
@@ -322,6 +344,7 @@ return [
             'reservations_dirty_check_in' => 'Kirli odaya girişi onaylama',
             'cashiering_adjust' => 'Kısmi düzeltme (Adjust, neden kodlu)',
             'cashiering_ar_write_off' => 'Cari hesapta silme (write-off)',
+            'profiles_anonymize' => 'Misafir profilini anonimleştirme (KVKK)',
         ],
     ],
 
@@ -355,6 +378,7 @@ return [
         'meal_hint' => 'Günlük öğün sayılarında (mutfak tahmini) kullanılır: pansiyonun hangi öğünleri giriş günü, çıkış günü ve günübirlikte sayılır.',
         'inspection_checklist' => 'Inspected öncesi kontrol listesi',   // B5
         'checklist' => ['optional' => 'İsteğe bağlı — Varsayılan (Suite8)', 'required' => 'Zorunlu'],   // B5
+        'day_use_same_day_arrival' => 'Günübirlik odaya aynı gün geceleyecek misafir gelebilir (uyarıyla)',
     ],
 
     'exchange' => [
@@ -488,6 +512,9 @@ return [
         'doc_types' => ['passport' => 'Pasaport', 'id_card' => 'Kimlik kartı', 'kktc_id' => 'KKTC kimlik', 'tc_id' => 'TC kimlik', 'driving_license' => 'Ehliyet'],
         'created_at' => 'Oluşturma',
         'history' => 'Konaklama geçmişi', 'no_history' => 'Henüz rezervasyon yok.',
+        'dup_title' => 'Benzer profil bulundu. Var olan profili kullanın ya da yine de yeni profil olarak kaydedin.',
+        'dup_use' => 'Var olanı kullan',
+        'dup_save_anyway' => 'Yine de kaydet',
     ],
     'fixed' => [
         'code' => 'Departman kodu', 'description' => 'Açıklama', 'quantity' => 'Adet', 'amount' => 'Tutar', 'total' => 'Toplam', 'frequency' => 'Sıklık',
@@ -699,6 +726,10 @@ Kaya, Ayşe
         'day_use_same_day' => 'Günübirlik rezervasyonda çıkış giriş günüdür.',
         'block_over_allotment' => ':date, :type: alınan oda (:picked) blok kotasını (:allotted) aşar; önce kotayı artırın.',
         'block_type_picked' => ':type oda tipinde bloktan alınmış :count rezervasyon var; oda tipi bloktan çıkarılamaz. Önce rezervasyonları başka tipe taşıyın ya da iptal edin.',
+        'room_taken_extend' => 'Oda :room :date gecesi başka rezervasyonda (:res); tarih değişikliği yapılamaz. Önce bu rezervasyonun ya da diğerinin odasını değiştirin.',
+        'addon_closed' => 'Kapanmış rezervasyona ek paket eklenemez.',
+        'addon_dates' => 'Ek paket tarihleri konaklama geceleri içinde olmalı (:from – :to).',
+        'day_use_shared_room' => 'Uyarı: oda :room :date günü :res ile günübirlik / aynı gün geliş olarak paylaşılıyor; günübirlik misafir çıkmadan giriş yapılamaz.',
         'audit_posting_blocked' => ':date gece kapanışı çalışıyor: bitene kadar folyoya kayıt alınmaz. Birkaç dakika sonra yeniden deneyin.',
         'audit_stale' => ':date gece kapanışı takılı görünüyor (:why; adım :step, son sinyal :at). Gece kapanışı onay yetkisi olan kullanıcı gerekçe yazarak devralıp sürdürebilir.',
         'audit_stale_why' => ['process_gone' => 'süreci sona ermiş', 'no_heartbeat' => ':min dakikadır sinyal yok'],
@@ -710,6 +741,7 @@ Kaya, Ayşe
         'transfer_text' => 'Depozito misafir defterine aktarıldı (giriş)', 'transfer_undone' => 'Giriş geri alındı: depozito depozito defterine döndü',
         'err_no_transfer_code' => 'Girişte depozitoyu aktaracak depozito işlem kodu (:code) yok.',
         'paid_amount' => 'Ödenen', 'open_amount' => 'Kalan', 'partly_paid' => 'Kısmi ödendi',
+        'err_refund_over' => 'Depozito iadesi (:amount) folyodaki depozito bakiyesini (:held) aşamaz.',
     ],
     'kvkk' => [
         'title' => 'Kişisel veri (KVKK)', 'retention' => 'Misafir verisi saklama süresi (yıl)', 'retention_hint' => 'Son konaklaması bundan eski profiller her ayın 1\'inde anonimleştirilir (0 = kapalı). Rezervasyon, folyo ve faturalar kalır; yalnız kişisel bilgiler silinir.',
@@ -862,6 +894,9 @@ Kaya, Ayşe
         'calcs' => ['per_person' => 'Kişi başı', 'per_adult' => 'Yetişkin başı', 'per_child' => 'Çocuk başı', 'per_room' => 'Oda başı'],
         'element_saved' => 'Paket elemanı kaydedildi.', 'element_deleted' => 'Paket elemanı silindi.',
         'packages_hint' => 'Gece kapanışında elemanlar gece fiyatından ayrılıp kendi departman kodlarına yazılır (ör. 110 Pension Breakfast); oda geliri = fiyat − elemanlar. Öğün işaretleri mutfak öğün sayılarını belirler.',
+        'allowance_outlet' => 'Hakkın outlet\'i (boş = aynı departman kodu)',
+        'allowance_unused' => 'Kullanılmayan hak',
+        'allowance_unused_opts' => ['forfeit' => 'Otelde kalır', 'credit' => 'Misafire alacak'],
     ],
 
     'qpost' => [
@@ -934,6 +969,7 @@ Kaya, Ayşe
             'no_show_penalty_non_guaranteed' => 'No-show cezası garantisiz rezervasyon tiplerine de yazılır',
             'stale_allows_postings' => 'Takılı gece kapanışında folyo kaydı alınsın (kapalıyken iş günü kapanış bitene kadar kilitli)',
             'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
+            'deposit_request_same_currency_only' => 'Depozito isteği yalnız kendi dövizindeki ödemeyle karşılanır',
             'cancel_expired_waitlist' => 'Gece kapanışı gelişi geçen bekleme listesi rezervasyonlarını iptal eder (sebep: bekleme süresi doldu)',
             'interface_signal' => 'Gece kapanışı başı / sonu arayüzlere bildirilir (FIAS NS / NE)',
         ],
@@ -1524,5 +1560,10 @@ Kaya, Ayşe
         'currency' => 'Döviz',
         'currency_hint' => 'Yalnız paid-out: tutar bu dövizde, günün nakit kuruyla çevrilir',
         'err_currency_only' => 'Döviz yalnız paid-out koduyla kullanılabilir.',
+    ],
+    // Paket harcama hakkı (Suite8 allowance) — AllowanceService
+    'allowance' => [
+        'used' => 'Paket hakkından karşılandı (:code)',
+        'unused_credit' => 'Kullanılmayan paket hakkı alacak (:code)',
     ],
 ];

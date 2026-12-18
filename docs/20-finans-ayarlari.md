@@ -447,5 +447,8 @@ işaretliyse zorunlu.
   diğerleri günün folyo kuruyla), döviz bakiyesi ve kur satırı. Varsayılan seçim rezervasyonun dövizi.
 - **Fatura dövizde:** fatura penceresinde "Basım dövizi". Tutarlar (KDV, A/R, raporlar) otel para biriminde kalır; fatura basım dövizini
   ve **kesildiği günün folyo kurunu** saklar (`pms_invoices.print_currency_code`, `print_exchange_rate`), basımda satırların ve toplamın
-  döviz karşılığı ile "Kur: 1 EUR = … TRY (tarih)" yazılır. Kur sonradan değişse de fatura kendi kuruyla basılır; iade faturası aslının
+  döviz karşılığı ile "Kur: 1 EUR = … TRY (tarih)" yazılır. Folyo basımı gibi, basım dövizinde yazılmış kaydın satırı **kendi döviz
+  tutarını** gösterir (100 EUR gece 100,00 EUR; fatura günü kuruyla yeniden çevrilmez), diğer satırlar fatura kuruyla; döviz toplamı
+  satırların toplamıdır (HATA-121). **Kur farkı (550) faturaya girmez** (satış değildir, yalnız folyoda kalır); faturadaki "Ödenen" kur
+  farkı düşülerek yazılır, toplam ile ödenen tutarlı kalır. Varsayılan (Suite8). Kur sonradan değişse de fatura kendi kuruyla basılır; iade faturası aslının
   dövizini ve kurunu taşır. Varsayılan (Suite8): otel para birimi; döviz fiyatlı rezervasyonda rezervasyonun dövizi önerilir.

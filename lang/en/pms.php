@@ -10,7 +10,6 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => ['amenity_list' => 'Amenity deliveries', 'migration_center' => 'Migration Center', 'reconciliation' => 'Reconciliation', 'luggage' => 'Luggage', 'turnaways' => 'Turnaways',
-        'accounts_receivable' => 'Accounts Receivable',
         'services' => 'Cron / Background Services',
         'global_settings' => 'Global Settings',
         'scheduled_tasks' => 'Scheduled Tasks',
@@ -139,6 +138,18 @@ return [
         'dirty_confirm' => 'Room :room is dirty. Check in anyway?',
         'dirty_no_permission' => 'Room :room is dirty; a supervisor with the dirty room check-in permission must approve.',
         'dirty_check_in_anyway' => 'Check in to dirty room',
+        'reinstate_penalty_title' => 'Folio of :no holds a cancellation / no-show penalty of :amount. Reverse the penalty when reinstating?',
+        'reinstate_reverse_penalty' => 'Reverse the penalty (correction posting)',
+        'reinstate_penalty_note' => 'Note',
+        'reinstate_penalty_no_perm' => 'Reversing the penalty needs the cashiering correction permission; the penalty stays on the folio.',
+        'err_penalty_reason' => 'Enter a reason or a note to reverse the penalty.',
+        'penalty_reversed_note' => 'Reservation reinstated: penalty reversed',
+        'waitlist_confirm' => 'Confirm from waitlist',
+        'waitlist_confirm_q' => 'Confirm the reservation from the waitlist? Availability is checked.',
+        'waitlist_confirmed' => ':name (:no) confirmed from the waitlist.',
+        'err_waitlist_status' => 'Only a waitlisted reservation can be confirmed from the waitlist.',
+        'err_waitlist_past' => 'A waitlisted reservation whose arrival date has passed cannot be confirmed; change the dates.',
+        'err_waitlist_room' => 'A waitlisted reservation cannot have a room; confirm it first.',
     ],
 
     // Housekeeping / room status — Suite8 terms
@@ -178,6 +189,17 @@ return [
         'day_use' => 'Day use',
         'day_use_hint' => 'Day use (no overnight stay): departure = arrival, one day rate from the rate code or a manual rate',
         'err_same_day' => 'Departure must be after arrival; tick "Day use" for a same-day stay.',
+        'addons_title' => 'Add-on packages',
+        'addon_package' => 'Package',
+        'addon_amount' => 'Manual amount (per unit)',
+        'addon_none' => 'No add-on packages on this reservation.',
+        'addon_added' => 'Add-on package added.',
+        'addon_removed' => 'Add-on package removed.',
+        'addon_confirm_delete' => 'Remove the add-on package? Nights already posted stay on the folio.',
+        'addon_hint' => 'Add-on packages are posted by night audit according to the package posting rhythm (every night / arrival / last night / once): included packages are deducted from the room charge, others are charged in addition. With a manual amount, quantity × amount is posted to the department code of the first package element.',
+        'waitlist' => 'Waitlist',
+        'waitlist_hint' => 'Request taken while full: no inventory, no room; confirm it from the navigator when space opens up (Alt+W).',
+        'cancellation_no_was' => 'cancellation no. :no',
     ],
 
     'billing' => [
@@ -322,6 +344,7 @@ return [
             'reservations_dirty_check_in' => 'Approve check-in to a dirty room',
             'cashiering_adjust' => 'Partial adjustments (with reason code)',
             'cashiering_ar_write_off' => 'A/R write-off',
+            'profiles_anonymize' => 'Anonymise guest profile (KVKK)',
         ],
     ],
 
@@ -355,6 +378,7 @@ return [
         'meal_hint' => 'Used for the daily meal counts (kitchen forecast): which meals of a board are counted on the arrival day, the departure day and for day use.',
         'inspection_checklist' => 'Checklist before Inspected',   // B5
         'checklist' => ['optional' => 'Optional — Default (Suite8)', 'required' => 'Required'],   // B5
+        'day_use_same_day_arrival' => 'Overnight arrival allowed in a day-use room on the same day (with a warning)',
     ],
 
     'exchange' => [
@@ -488,6 +512,9 @@ return [
         'doc_types' => ['passport' => 'Passport', 'id_card' => 'ID card', 'kktc_id' => 'TRNC ID card', 'tc_id' => 'Turkish ID card', 'driving_license' => 'Driving licence'],
         'created_at' => 'Created',
         'history' => 'Stay history', 'no_history' => 'No reservations yet.',
+        'dup_title' => 'Similar profiles found. Use an existing profile or save as a new profile anyway.',
+        'dup_use' => 'Use existing',
+        'dup_save_anyway' => 'Save anyway',
     ],
     'fixed' => [
         'code' => 'Transaction code', 'description' => 'Description', 'quantity' => 'Qty', 'amount' => 'Amount', 'total' => 'Total', 'frequency' => 'Frequency',
@@ -699,6 +726,10 @@ Müller, Anna
         'day_use_same_day' => 'A day-use reservation departs on its arrival day.',
         'block_over_allotment' => ':date, :type: rooms picked up (:picked) would exceed the block allotment (:allotted); increase the allotment first.',
         'block_type_picked' => ':count reservation(s) are picked up in room type :type; the room type cannot be removed from the block. Move them to another type or cancel them first.',
+        'room_taken_extend' => 'Room :room is booked by another reservation (:res) on :date; the dates cannot be changed. Move this or the other reservation to another room first.',
+        'addon_closed' => 'Add-on packages cannot be added to a closed reservation.',
+        'addon_dates' => 'Add-on package dates must be within the nights of the stay (:from – :to).',
+        'day_use_shared_room' => 'Warning: room :room is shared on :date with :res as day use / same-day arrival; check-in waits until the day-use guest has left.',
         'audit_posting_blocked' => 'Night audit for :date is running: postings are not accepted until it finishes. Try again in a few minutes.',
         'audit_stale' => 'The night audit for :date looks stuck (:why; step :step, last signal :at). A user with the night audit override permission can take it over and resume it with a reason.',
         'audit_stale_why' => ['process_gone' => 'its process has ended', 'no_heartbeat' => 'no signal for :min minutes'],
@@ -710,6 +741,7 @@ Müller, Anna
         'transfer_text' => 'Deposit transferred to guest ledger (check-in)', 'transfer_undone' => 'Check-in undone: deposit back to deposit ledger',
         'err_no_transfer_code' => 'No deposit transaction code (:code) to transfer the deposit at check-in.',
         'paid_amount' => 'Paid', 'open_amount' => 'Open', 'partly_paid' => 'Partly paid',
+        'err_refund_over' => 'The deposit refund (:amount) cannot exceed the deposit held on the folio (:held).',
     ],
     'kvkk' => [
         'title' => 'Personal data (KVKK)', 'retention' => 'Keep guest data for (years)', 'retention_hint' => 'Profiles whose last stay is older are anonymised on the 1st of every month (0 = off). Reservations, folios and invoices stay; only the personal data is removed.',
@@ -862,6 +894,9 @@ Müller, Anna
         'calcs' => ['per_person' => 'Per person', 'per_adult' => 'Per adult', 'per_child' => 'Per child', 'per_room' => 'Per room'],
         'element_saved' => 'Package element saved.', 'element_deleted' => 'Package element removed.',
         'packages_hint' => 'At night audit the elements are split from the night rate and posted to their department codes (e.g. 110 Pension Breakfast); room revenue = rate − elements. The meal ticks drive the kitchen meal counts.',
+        'allowance_outlet' => 'Allowance outlet (empty = same department code)',
+        'allowance_unused' => 'Unused allowance',
+        'allowance_unused_opts' => ['forfeit' => 'Hotel keeps it', 'credit' => 'Credit the guest'],
     ],
 
     'qpost' => [
@@ -934,6 +969,7 @@ Müller, Anna
             'no_show_penalty_non_guaranteed' => 'No-show penalty also for non-guaranteed reservation types',
             'stale_allows_postings' => 'Accept postings while a night audit is stuck (otherwise the business date stays locked until it finishes)',
             'stale_minutes' => 'Night audit counts as stuck after this many minutes without a signal',
+            'deposit_request_same_currency_only' => 'Deposit request is met only by payments in its own currency',
             'cancel_expired_waitlist' => 'Night audit cancels waitlist reservations whose arrival has passed (reason: waitlist expired)',
             'interface_signal' => 'Signal night audit start / end to interfaces (FIAS NS / NE)',
         ],
@@ -1524,5 +1560,10 @@ Müller, Anna
         'currency' => 'Currency',
         'currency_hint' => 'Paid-outs only: the amount is in this currency, converted at today\'s cash rate',
         'err_currency_only' => 'A foreign currency can only be used with a paid-out code.',
+    ],
+    // Paket harcama hakkı (Suite8 allowance) — AllowanceService
+    'allowance' => [
+        'used' => 'Allowance used (:code)',
+        'unused_credit' => 'Unused allowance credited (:code)',
     ],
 ];
