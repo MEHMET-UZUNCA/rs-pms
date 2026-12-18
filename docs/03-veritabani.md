@@ -975,6 +975,7 @@ Folyodan cariye aktarım: folyoda `payment_kind = city_ledger` ödeme kaydı (`l
 pms_night_audit_runs:   id, property_id, business_date, status (running/completed/failed/held),
                         trigger (manual/scheduled), run_by FK null, started_at, finished_at null,
                         current_step VARCHAR(40) null, exceptions_count SMALLINT,
+                        host VARCHAR(100) null, pid null, heartbeat_at null  — HATA-112: yürüten süreç ve son sinyali
                         report_pack LONGTEXT (JSON)  — Günün raporları, sonradan değişmez
                         notes TEXT null                                    UQ(property_id, business_date)
 pms_night_audit_steps:  id, run_id FK, code, sequence, status (pending/running/done/failed/skipped),
@@ -994,6 +995,10 @@ pms_daily_statistics:   id, property_id, business_date,
                         room_revenue_gross, total_revenue_gross,
                         rooms_sold_tentative, blocks_definite, blocks_tentative, rooms_day_use  ‹F: PRO_YEARVIEW_NEW›
                         occupancy_pct, adr, revpar                    UQ(property_id, business_date, dimension, dimension_key)
+                        — L2: gece kapanışı (statistics adımı) doldurur: walk_ins (is_walk_in, o gün giriş), cancellations (o iş günü
+                          iptale çevrilen; durum geçmişi), rooms_day_use (o gün giren günübirlik), rooms_sold_tentative / blocks_* (o günün
+                          müsaitliği: sold_tentative, block_remaining_*), *_gross (brüt = tutar, vergi dahil), telephone / allinc_* gelirleri.
+                          Yalnız total ve room_type boyutları yazılır; diğer boyutlar (market_segment …) henüz yazılmaz.
 pms_daily_revenue:      id, property_id, business_date, transaction_code_id FK, outlet_id FK null,
                         postings_count, net_amount, tax_amount, gross_amount     — Logo'ya kaynak
 pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar/package; gece kapanışı guest, deposit, ar yazar — LedgerBalanceService),

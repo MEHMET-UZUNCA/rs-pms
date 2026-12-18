@@ -2,6 +2,7 @@
 
 namespace App\Domain\Pos\Simphony;
 
+use App\Domain\Cashiering\Exceptions\NightAuditRunningException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\CreditLimitService;
@@ -35,6 +36,9 @@ class MessageHandler
 {
     /** SORU-20: kredi limiti aşılınca POS'a dönen ret metni (IFC alanı ASCII, en çok 30 karakter). */
     public const CREDIT_LIMIT_TEXT = 'Kredi limiti asildi';
+
+    /** HATA-106: gece kapanışı sırasında geri çevrilen çek; kasiyer birkaç dakika sonra aynı çeki yeniden gönderir (kayıt geçici). */
+    public const AUDIT_RETRY_TEXT = 'Gece kapanisi, tekrar deneyin';
 
     /** @var array<string, array{seq:string, reply:string}> kasa → son cevap */
     private array $lastReply = [];
@@ -253,6 +257,11 @@ class MessageHandler
             $req->repeat = '#'.(DB::table('pms_pos_postings')->where('idempotency_key', 'like', $req->idempotencyKey().'#%')->count() + 2);
             $existing = null;
         }
+        if ($existing && $existing->status === 'rejected' && $existing->reject_reason === NightAuditRunningException::CODE) {
+            // HATA-106: kapanış sırasında geri çevrilen istek geçicidir; tekrarında yeniden değerlendirilir
+            DB::table('pms_pos_postings')->where('id', $existing->id)->delete();
+            $existing = null;
+        }
         if ($existing) {
             if ($existing->status !== 'accepted') {
                 return $decline($existing->reject_reason === 'credit_limit' ? self::CREDIT_LIMIT_TEXT : (string) $existing->reject_reason);
@@ -332,6 +341,8 @@ class MessageHandler
                     ] + $foreign);
                 }
             });
+        } catch (NightAuditRunningException) {
+            return $reject(NightAuditRunningException::CODE, self::AUDIT_RETRY_TEXT);
         } catch (PostingException $e) {
             $closed = str_contains($e->getMessage(), 'İş günü') || str_contains($e->getMessage(), 'kapalı');
 
@@ -385,7 +396,11 @@ class MessageHandler
                 }
             });
         } catch (PostingException $e) {
-            DB::table('pms_pos_postings')->insert($base + ['room_number' => $folio->folio_number, 'status' => 'rejected', 'reject_reason' => 'posting_error']);
+            $audit = $e instanceof NightAuditRunningException;
+            DB::table('pms_pos_postings')->insert($base + ['room_number' => $folio->folio_number, 'status' => 'rejected', 'reject_reason' => $audit ? NightAuditRunningException::CODE : 'posting_error']);
+            if ($audit) {
+                return $decline(self::AUDIT_RETRY_TEXT);
+            }
 
             return $decline(Str::limit($e->getMessage(), 30, ''));
         }
@@ -444,7 +459,7 @@ class MessageHandler
 
             return true;
         } catch (PostingException $e) {
-            return $note($e->getMessage());
+            return $note($e instanceof NightAuditRunningException ? NightAuditRunningException::CODE : $e->getMessage());
         }
     }
 

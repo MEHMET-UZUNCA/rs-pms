@@ -70,6 +70,8 @@ class RoomServiceFlagTest extends DomainTestCase
         $this->assertMatchesRegularExpression('/data-count="make_up_room">1</', $html);
         $this->assertStringContainsString('data-hotkey="alt+9"', $html);
         $this->assertStringContainsString('data-hotkey="alt+m"', $html);
+        // QA low: yan paneldeki MUR / DND / kaldır düğmeleri kesilmez — metin satır kaydırır, kısayol görünür kalır
+        $this->assertSame(3, preg_match_all('/<button[^>]*data-flag-btn[^>]*>.*?whitespace-normal.*?class="kbd ml-auto">Alt\+[MDK]<\/span><\/button>/s', $html));
         $this->assertMatchesRegularExpression('/data-bar="mur">1</', $html);
         $mur = $this->actingAs($this->user)->get('/housekeeping?f=mur')->getContent();
         $this->assertSame(1, substr_count($mur, 'data-room="'));

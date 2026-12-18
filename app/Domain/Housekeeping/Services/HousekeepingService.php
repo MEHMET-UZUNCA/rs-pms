@@ -143,6 +143,34 @@ class HousekeepingService
         });
     }
 
+    /**
+     * HATA-104: süresi kendiliğinden biten OOO / OOS (bitiş = yeni iş günü ya da öncesi, kaldırılmamış): kayıt kapanır (released_at, kaldıran
+     * boş = sistem) ve oda kayıttaki dönüş durumunu alır — elle kaldırmayla aynı. Gece kapanışı iş gününü ilerletince çağrılır; tekrarında
+     * kapanmış kayıt yeniden işlenmez.
+     *
+     * @return int kapanan kayıt sayısı
+     */
+    public function expireOutages(int $propertyId, string $today, ?int $userId = null): int
+    {
+        $count = 0;
+        foreach (DB::table('pms_room_outages')->where('property_id', $propertyId)->whereNull('released_at')->where('date_to', '<=', $today)->orderBy('date_to')->get() as $outage) {
+            DB::transaction(function () use ($propertyId, $outage, $userId, &$count) {
+                $done = DB::table('pms_room_outages')->where('id', $outage->id)->whereNull('released_at')->update(['released_at' => now(), 'updated_at' => now()]);
+                if (! $done) {
+                    return;
+                }
+                $count++;
+                $room = DB::table('pms_rooms')->lockForUpdate()->find($outage->room_id);
+                if ($room && $outage->return_hk_status && $room->hk_status !== $outage->return_hk_status) {
+                    DB::table('pms_rooms')->where('id', $room->id)->update(['hk_status' => $outage->return_hk_status, 'hk_status_changed_at' => now(), 'updated_at' => now()]);
+                    $this->log($propertyId, $room->id, 'hk_status', $room->hk_status, $outage->return_hk_status, $userId);
+                }
+            });
+        }
+
+        return $count;
+    }
+
     /** Odanın bugünkü hizmet durumu açık OOO/OOS kaydına göre. */
     public function syncServiceStatus(int $propertyId, int $roomId, ?int $userId = null): void
     {

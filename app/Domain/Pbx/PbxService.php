@@ -2,6 +2,7 @@
 
 namespace App\Domain\Pbx;
 
+use App\Domain\Cashiering\Exceptions\NightAuditRunningException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\PostingService;
@@ -286,6 +287,10 @@ class PbxService
         $callAt = $this->when($in->get('DA'), $in->get('TI'));
         $answer = fn (string $status, ?string $text = null) => new FiasRecord('PA', array_filter(['RN' => $room, 'AS' => $status, 'CT' => $text, 'P#' => $seq] + $this->stamp(), fn ($v) => $v !== null && $v !== ''));
         $existing = $seq !== '' ? DB::table('pms_pbx_calls')->where('pbx_interface_id', $interface->id)->where('sequence', $seq)->where('call_at', $callAt)->first() : null;
+        if ($existing && $existing->status === 'rejected' && $existing->reject_reason === NightAuditRunningException::CODE) {
+            DB::table('pms_pbx_calls')->where('id', $existing->id)->delete();   // HATA-106: kapanış sırasındaki ret geçici, tekrarında yazılır
+            $existing = null;
+        }
         if ($existing) {
             return $answer($existing->status === 'posted' ? 'OK' : 'NG');   // aynı kayıt tekrar geldi: ikinci kez yazılmaz
         }
@@ -332,6 +337,8 @@ class PbxService
                 ]);
                 DB::table('pms_pbx_calls')->insert($log + ['status' => 'posted', 'posting_id' => $posting->id]);
             });
+        } catch (NightAuditRunningException) {
+            return $reject(NightAuditRunningException::CODE, 'NA');   // FIAS AS=NA: gece kapanışı, santral sonra yeniden gönderir
         } catch (PostingException $e) {
             return $reject(Str::limit(Str::snake(Str::ascii($e->getMessage())), 30, ''), 'NG');
         }
