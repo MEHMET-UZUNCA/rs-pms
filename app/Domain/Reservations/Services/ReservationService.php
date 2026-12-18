@@ -159,6 +159,7 @@ class ReservationService
                 $this->lastFixedExtension = ['nights' => count($extra), 'total' => round((float) $reservation->fresh()->total_room_amount, 2)];
             }
 
+            $this->assertRoomFreeOn($reservation->fresh(), $oldDates);   // HATA-114
             $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
             // Yalnız yeni eklenen geceler denetlenir (kısaltma ya da zaten dolu olan eski geceler engellenmez)
             $rules = app(BookingRules::class);
@@ -237,6 +238,7 @@ class ReservationService
                     if ($reservation->is_day_use && ! $to->isSameDay($from)) {
                         throw new ReservationException(__('pms.err.day_use_same_day'));
                     }
+                    $manualOldDates = $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
                     $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to)]);
                     $end = $reservation->is_day_use ? $to->addDay() : $to;   // günübirlik: tek gece giriş günü
                     $reservation->nightRows()->where('status', 'expected')->where(fn ($q) => $q->where('stay_date', '<', $from->toDateString())
@@ -258,6 +260,9 @@ class ReservationService
             }
 
             $reservation = $reservation->fresh();
+            if (isset($manualOldDates) && $roomId === $reservation->room_id) {
+                $this->assertRoomFreeOn($reservation, $manualOldDates);   // HATA-114 (elle fiyatlı tarih değişikliği)
+            }
             if ($roomId !== $reservation->room_id) {
                 if ($roomId) {
                     $reservation = $this->assignRoom($reservation, Room::query()->findOrFail($roomId), $userId, $moveReason);
@@ -826,6 +831,32 @@ class ReservationService
     {
         return $reservation->nightRows()->when(! $withCancelled, fn ($q) => $q->where('status', '<>', 'cancelled'))->get(['stay_date', 'package_id'])
             ->filter(fn ($n) => $n->package_id !== null)->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (int) $n->package_id])->all();
+    }
+
+    /**
+     * HATA-114 (Suite8): odası atanmış rezervasyonun (içerideki dahil) uzatılan / taşınan yeni gecelerinde oda başka (paylaşım dışı) etkin
+     * rezervasyonda ise işlem reddedilir; iki rezervasyon aynı odayı tutamaz. Kullanıcı önce oda değiştirir. Eski PMS eşitlemesinde
+     * (kaynak ana) denetlenmez.
+     *
+     * @param  list<string>  $oldDates  değişiklikten önceki gece tarihleri (bunlar denetlenmez)
+     */
+    private function assertRoomFreeOn(Reservation $reservation, array $oldDates): void
+    {
+        if (! $reservation->room_id || SyncContext::syncing()) {
+            return;
+        }
+        $new = $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->diff($oldDates)->values()->all();
+        if (! $new) {
+            return;
+        }
+        $clash = ReservationNight::query()->active()->where('room_id', $reservation->room_id)->where('reservation_id', '<>', $reservation->id)->whereIn('stay_date', $new)
+            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
+                ->when($reservation->share_group_id, fn ($w) => $w->where(fn ($x) => $x->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id))))
+            ->with('reservation:id,confirmation_number')->orderBy('stay_date')->first();
+        if ($clash) {
+            throw new ReservationException(__('pms.err.room_taken_extend', ['room' => Room::query()->whereKey($reservation->room_id)->value('number'),
+                'date' => $clash->stay_date->format('d.m.Y'), 'res' => $clash->reservation?->confirmation_number ?: '#'.$clash->reservation_id]));
+        }
     }
 
     private function assertActive(Reservation $reservation): void

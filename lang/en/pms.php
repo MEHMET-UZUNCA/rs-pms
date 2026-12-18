@@ -692,6 +692,7 @@ Müller, Anna
         'day_use_same_day' => 'A day-use reservation departs on its arrival day.',
         'block_over_allotment' => ':date, :type: rooms picked up (:picked) would exceed the block allotment (:allotted); increase the allotment first.',
         'block_type_picked' => ':count reservation(s) are picked up in room type :type; the room type cannot be removed from the block. Move them to another type or cancel them first.',
+        'room_taken_extend' => 'Room :room is booked by another reservation (:res) on :date; the dates cannot be changed. Move this or the other reservation to another room first.',
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',

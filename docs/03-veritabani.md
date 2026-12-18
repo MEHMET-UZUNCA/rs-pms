@@ -657,6 +657,10 @@ IX(property_id, stay_date)
 ```
 Fiyat, müsaitlik ve istatistik bu tablodan okunur (OCA/pms `reservation_line`, Kamra `reservation_night_rate`).
 
+**Oda çakışması (HATA-114, Suite8):** odası atanmış rezervasyonun (içerideki dahil, ön faturalı ya da değil) tarihi uzatılır / kaydırılırsa
+yeni gecelerde oda başka (paylaşım dışı) etkin rezervasyonda mı denetlenir; öyleyse işlem "Oda X, tarih gecesi başka rezervasyonda (no)"
+iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştirilir. Eski PMS eşitlemesi (kaynak ana) denetlenmez.
+
 ### Rezervasyon alt tabloları
 ```
 pms_reservation_guests:     id, reservation_id FK, profile_id FK, role (primary/sharer/accompanying/child) ‹F: MULTIGUEST›,

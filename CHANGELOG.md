@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-114 — odası başkasına ayrılmış gecelere uzatma reddedilir (Geliştirici 1):** içerideki (ön faturalı ya da değil) ve odası
+  atanmış rezervasyonun yeni gecelerinde oda başka rezervasyondaysa tarih değişikliği (kart, elle fiyatlı kart, tarih değiştirme)
+  iletiyle reddedilir; iki rezervasyon aynı odayı tutmaz (docs/03 pms_reservation_nights). (M.U)
 - **Folyo ekranında Ön fatura düğmesi kesilmez (Geliştirici 1, test turu 3 düşük c):** dar yan panelde uzun etiket satır kaydırır. (M.U)
 - **Blok ekranında son tarihler, attrition ve gece fiyatı (Geliştirici 1, test turu 3 düşük b):** blok formunda isim listesi ve
   depozito son tarihi, attrition %; gece gece kotada gece fiyatı — üyenin gecesi fiyat kodu yerine bu fiyatla yazılır (docs/03). (M.U)
