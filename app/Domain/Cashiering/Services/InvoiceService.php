@@ -51,12 +51,12 @@ class InvoiceService
         return $cityLedger ? __('pms.invoice.reason_city_ledger', ['code' => $cityLedger]) : null;
     }
 
-    /** Faturalanacak kayıtlar. */
+    /** Faturalanacak kayıtlar. Kur farkı (550) satış değildir: faturaya girmez, yalnız folyoda kalır (HATA-121, Varsayılan (Suite8)). */
     public function pending(Folio $folio)
     {
         return DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
             ->where('p.folio_id', $folio->id)->whereNull('p.invoice_id')->whereNull('p.reversed_by_id')->whereNull('p.reversal_of_id')
-            ->whereNotIn('t.type', ['payment', 'deposit', 'paid_out'])->orderBy('p.id')
+            ->whereNotIn('t.type', ['payment', 'deposit', 'paid_out'])->where('p.kind', '<>', 'exchange_difference')->orderBy('p.id')
             ->get(['p.id', 'p.transaction_code_id', 'p.description', 'p.stay_date', 'p.business_date', 'p.quantity', 'p.unit_price', 'p.amount', 'p.net_amount', 'p.tax_amount']);
     }
 
@@ -99,6 +99,9 @@ class InvoiceService
             $property = Property::query()->findOrFail($folio->property_id);
             $paid = -(float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
                 ->where('p.folio_id', $folio->id)->whereIn('t.type', ['payment', 'deposit'])->sum('p.amount');
+            // Kur farkı faturada yok: ödemeden düşülür ki ödenen / kalan, fatura satırlarıyla tutarlı kalsın (HATA-121)
+            $paid -= (float) DB::table('pms_postings')->where('folio_id', $folio->id)->where('kind', 'exchange_difference')
+                ->whereNull('reversed_by_id')->whereNull('reversal_of_id')->sum('amount');
             $id = DB::table('pms_invoices')->insertGetId([
                 'property_id' => $property->id, 'invoice_number' => $this->numbers->next($property->id, 'invoice'), 'type' => 'invoice', 'status' => 'issued',
                 'folio_id' => $folio->id, 'reservation_id' => $folio->reservation_id, 'bill_to_profile_id' => $billTo['profile_id'] ?? null,

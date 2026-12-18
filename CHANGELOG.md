@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-121 — döviz faturada satırlar kendi döviz tutarıyla (Geliştirici 1):** EUR basılan faturada EUR yazılmış kayıt (ör. 100 EUR gece)
+  fatura günü kuruyla yeniden çevrilmez, kendi tutarıyla görünür (folyo basımı gibi); döviz toplamı satırların toplamı. Kur farkı (550)
+  faturaya girmez, folyoda kalır; "Ödenen" kur farkı düşülerek yazılır (Varsayılan (Suite8)) (docs/20 §13). (M.U)
 - **HATA-117 düzeltmesi — günübirlik uyarısı doğrulama metnini ezmiyordu (Geliştirici 1):** yeni uyarı anahtarı `err.day_use_shared_room`
   oldu (önceden `err.day_use_same_day` iki kez tanımlıydı; günübirlik tarih hatası uyarı metniyle görünüyordu). `pms:lang-check` artık
   aynı dosyada aynı düzeyde tekrarlanan anahtarları da bulur ve hata verir; bulunan eski tekrar (`menu.accounts_receivable`) kaldırıldı,
