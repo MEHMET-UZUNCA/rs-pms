@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Güvenlik G-7 devamı: CSP önce yalnız rapor (Geliştirici 1):** Content-Security-Policy artık varsayılan olarak
+  `Content-Security-Policy-Report-Only` gönderilir — tarayıcı satır içi betik / düğme / yazdırma ekranlarında hiçbir şeyi engellemez,
+  ihlali `POST /csp-report`'a bildirir; uygulama bunu `laravel.log`'a `CSP ihlali` olarak yazar (sayfa, kural, engellenen adres, satır;
+  sorgu dizesi atılır). Rota oturumsuz ve CSRF'siz (tarayıcı kendisi gönderir), IP başına dakikada 30. Ekranlar CSP açıkken denendikten
+  sonra `config/security.php` `csp_enforce` (`.env` `CSP_ENFORCE=true`) ile uygulanır; varsayılan kapalı. HSTS yalnız HTTPS isteğinde
+  (yerel http sabitlenmez). Test: SecurityHardeningTest. Belge: docs/15 §15.3, docs/27.
 - **Güvenlik G-9 (Yüksek): kendisinden yetkili kullanıcı yönetilemez (Geliştirici 1):** kullanıcı yönetimi izni olan kişi, rolünde kendisinde
   olmayan izin bulunan kullanıcıyı düzenleyemez, şifresini sıfırlayamaz, kilidini açamaz (admin / SUP hariç); önceden IT yetkilisi
   yöneticinin şifresini sıfırlayıp onun adıyla girebiliyordu. Listede o kullanıcıda Düzenle / Şifre / Kilidi aç çalışmaz. docs/27, docs/15. (M.U)

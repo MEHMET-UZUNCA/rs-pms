@@ -55,6 +55,7 @@ SESSION_DRIVER=redis
 SESSION_LIFETIME=30          # ortak ön büro bilgisayarları: 30 dk boşta kalan oturum kapanır (otel karar verir)
 SESSION_SECURE_COOKIE=true   # oturum çerezi yalnız HTTPS (APP_URL https ise zaten varsayılan; G-6)
 AUTH_REMEMBER_MINUTES=720    # "Beni hatırla" süresi, dk (varsayılan 12 saat; G-6)
+CSP_ENFORCE=false            # CSP önce yalnız raporlanır (Report-Only); ekranlar denenip ihlal logu temizse true (G-7)
 QUEUE_CONNECTION=redis
 CACHE_STORE=redis
 LOG_CHANNEL=daily            # günlük log dosyası, 14 gün saklanır (LOG_DAILY_DAYS)
@@ -106,7 +107,7 @@ satırlar (statik dosyalar için) gerekir, CSP nginx'e **eklenmez** (iki CSP ba�
 
 | Başlık | Değer | Not |
 |---|---|---|
-| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'` | Yalnız HTML sayfalarında. Ekranlarda satır içi betik (onsubmit / onclick) olduğu için `'unsafe-inline'`; dış kaynak (CDN, font) yok. Ek önizlemesi kendi sıkı CSP'sini koyar, PDF'e CSP konmaz |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'` | Yalnız HTML sayfalarında. Ekranlarda satır içi betik (onsubmit / onclick) olduğu için `'unsafe-inline'`; dış kaynak (CDN, font) yok. Ek önizlemesi kendi sıkı CSP'sini koyar, PDF'e CSP konmaz. **Varsayılan `Content-Security-Policy-Report-Only`** (+ `report-uri /csp-report`): tarayıcı hiçbir şeyi engellemez, ihlali bildirir, uygulama `laravel.log`'a `CSP ihlali` (sayfa, kural, engellenen adres; sorgu dizesi atılır) yazar. Canlıda bir süre log izlenir, ihlal yoksa `.env` `CSP_ENFORCE=true` + `php artisan config:cache` ile uygulanır |
 | `Strict-Transport-Security` | `max-age=31536000` | Yalnız HTTPS isteğinde. İç alan adı (`.local`) olduğu için `includeSubDomains` / `preload` yok |
 | `X-Frame-Options` | `SAMEORIGIN` | CSP `frame-ancestors 'self'` ile aynı |
 | `X-Content-Type-Options` | `nosniff` | |
@@ -254,7 +255,7 @@ bütün istekler 1.030 → 381 ms (4 çekirdek, 4 PHP işçisi; yük altındaki 
 - Kişi rolünde kendisinde olmayan izin bulunan kullanıcıyı düzenleyemez, şifresini sıfırlayamaz, kilidini açamaz (G-9; admin ve SUP hariç);
   listede o kullanıcıda bu düğmeler çalışmaz.
 - Bütün cevaplarda `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`;
-  HTML sayfalarında CSP, HTTPS'te HSTS (§15.3, docs/27).
+  HTML sayfalarında CSP (varsayılan yalnız rapor, `CSP_ENFORCE=true` ile uygulanır), HTTPS'te HSTS (§15.3, docs/27).
 
 ## 15.8 Kontrol listesi (canlıya geçmeden)
 
