@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük — A/R ekstresinde alacak Alacak sütununda (Geliştirici 1):** eksi elle borç / kredi (ör. QAR4114 hesabındaki −200) Borç
+  sütununda eksi yerine Alacak sütununda pozitif görünür (Suite8); yürüyen bakiye aynı (docs/17). (M.U)
 - **Düşük (g) — pansiyon değişikliği yalnız ISO tarih alır (Geliştirici 1):** `POST /reservations/{id}/board` `from` / `to` için
   `Y-m-d` dışındaki biçimleri (ör. 12/10/2026, göreli tarih) reddeder. (M.U)
 - **Düşük (d) — geri alınan rezervasyonun iptal numarası (Geliştirici 1):** geri almada `cancellation_number` temizlenir; eski numara
