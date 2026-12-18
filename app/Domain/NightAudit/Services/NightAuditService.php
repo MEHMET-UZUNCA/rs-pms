@@ -26,6 +26,7 @@ use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\NoShowPenalty;
+use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
@@ -53,6 +54,9 @@ use Illuminate\Support\Str;
  */
 class NightAuditService
 {
+    /** HATA-123: gelişi geçen bekleme listesi rezervasyonunun iptal sebebi kodu. */
+    public const WAITLIST_REASON = 'WLX';
+
     public const STEPS = ['checks', 'no_shows', 'accounts', 'room_charges', 'statistics', 'advance_date'];
 
     /** Bu çalıştırmada arayüzlere NS (gece kapanışı başladı) gönderildi mi: çıkışta NE gönderilir. */
@@ -317,6 +321,7 @@ class NightAuditService
 
     private function noShows(Property $property, string $bd, ?int $userId): array
     {
+        $waitlist = $this->expireWaitlist($property, $bd, $userId);
         $reservations = Reservation::query()->where('property_id', $property->id)->whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', $bd)->get();
         foreach ($reservations as $reservation) {
             if ($reservation->room_id && ($status = ReservationOptions::roomStatus($property->id, 'status_after_no_show'))) {
@@ -351,7 +356,36 @@ class NightAuditService
             }
         }
 
-        return ['no_shows' => $reservations->count(), 'penalties' => $penalties, 'penalty_total' => round($penaltyTotal, 2), 'penalty_not_guaranteed' => $notGuaranteed];
+        return ['no_shows' => $reservations->count(), 'penalties' => $penalties, 'penalty_total' => round($penaltyTotal, 2), 'penalty_not_guaranteed' => $notGuaranteed,
+            'waitlist_cancelled' => $waitlist];
+    }
+
+    /**
+     * HATA-123: gelişi geçmiş (geliş ≤ kapanan gün) bekleme listesi rezervasyonu iptal edilir, sebep "Waitlist expired" (iptal sebebi WLX;
+     * yoksa oluşturulur), ceza yazılmaz. Varsayılan (Suite8): açık — Genel Ayarlar → Night Audit → cancel_expired_waitlist.
+     *
+     * @return list<string> iptal edilen rezervasyon numaraları (adım sonucunda listelenir)
+     */
+    private function expireWaitlist(Property $property, string $bd, ?int $userId): array
+    {
+        if (! GlobalSettings::value($property->id, 'night_audit', 'cancel_expired_waitlist')) {
+            return [];
+        }
+        $expired = Reservation::query()->where('property_id', $property->id)->where('status', 'waitlist')->where('arrival_date', '<=', $bd)->orderBy('id')->get();
+        if ($expired->isEmpty()) {
+            return [];
+        }
+        $reason = DB::table('pms_reason_codes')->where('property_id', $property->id)->where('category', 'cancellation')->where('code', self::WAITLIST_REASON)->value('id')
+            ?? DB::table('pms_reason_codes')->insertGetId(['property_id' => $property->id, 'category' => 'cancellation', 'code' => self::WAITLIST_REASON,
+                'name' => 'Waitlist expired', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $service = app(ReservationService::class);
+        $numbers = [];
+        foreach ($expired as $reservation) {
+            $service->cancel($reservation, (int) $reason, $userId);
+            $numbers[] = (string) ($reservation->confirmation_number ?: '#'.$reservation->id);
+        }
+
+        return $numbers;
     }
 
     /** Rezervasyonsuz hesaplar (FA): "continue" cevabında süresi dolan uzatılır, açılması beklenen açılır. */

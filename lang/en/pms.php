@@ -220,6 +220,7 @@ return [
     ],
 
     'audit' => [
+        'waitlist_cancelled' => ':count waitlist reservation(s) past arrival cancelled (waitlist expired): :list',
         'services_skipped' => ':count service charge(s) could not be posted and were skipped (retried at the next night audit):',
         'title' => 'Night Audit', 'closing' => 'Closing business date :date', 'checks' => 'Pre-audit checks', 'steps' => 'Steps',
         'check' => ['missing_country' => 'In-house guests without nationality (country code mandatory)', 'departures_pending' => 'Due out reservations', 'arrivals_pending' => 'Expected reservations (become No Show)', 'no_show_balance' => 'Expected reservations with balance (become No Show)',
@@ -909,6 +910,7 @@ Müller, Anna
             'night_audit_reset_dnd_mur' => 'Night audit removes MUR / DND flags',
             'no_show_penalty_non_guaranteed' => 'No-show penalty also for non-guaranteed reservation types',
             'stale_minutes' => 'Night audit counts as stuck after this many minutes without a signal',
+            'cancel_expired_waitlist' => 'Night audit cancels waitlist reservations whose arrival has passed (reason: waitlist expired)',
             'interface_signal' => 'Signal night audit start / end to interfaces (FIAS NS / NE)',
         ],
     ],

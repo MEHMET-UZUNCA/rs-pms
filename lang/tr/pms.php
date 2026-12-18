@@ -220,6 +220,7 @@ return [
     ],
 
     'audit' => [
+        'waitlist_cancelled' => 'Gelişi geçen :count bekleme listesi rezervasyonu iptal edildi (bekleme süresi doldu): :list',
         'services_skipped' => ':count hizmet ücreti yazılamadı, atlandı (sonraki gece kapanışında yeniden denenir):',
         'title' => 'Gece Kapanışı', 'closing' => 'Kapanacak iş günü :date', 'checks' => 'Kapanış öncesi kontroller', 'steps' => 'Adımlar',
         'check' => ['missing_country' => 'Uyruğu boş içerideki misafirler (ülke zorunlu)', 'departures_pending' => 'Çıkışı yapılmamış misafirler (Due out)', 'arrivals_pending' => 'Gelmeyen misafirler (No Show olur)', 'no_show_balance' => 'Bakiyesi olan gelmeyen misafirler (No Show olur)',
@@ -909,6 +910,7 @@ Kaya, Ayşe
             'night_audit_reset_dnd_mur' => 'Gece kapanışı MUR / DND işaretlerini kaldırır',
             'no_show_penalty_non_guaranteed' => 'No-show cezası garantisiz rezervasyon tiplerine de yazılır',
             'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
+            'cancel_expired_waitlist' => 'Gece kapanışı gelişi geçen bekleme listesi rezervasyonlarını iptal eder (sebep: bekleme süresi doldu)',
             'interface_signal' => 'Gece kapanışı başı / sonu arayüzlere bildirilir (FIAS NS / NE)',
         ],
     ],

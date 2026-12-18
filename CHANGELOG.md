@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-123 — gelişi geçen bekleme listesi (gece kapanışı):** no-show adımı gelişi geçmiş `waitlist` rezervasyonlarını "Waitlist expired"
+  (iptal sebebi `WLX`, yoksa oluşturulur) ile cezasız iptal eder ve adım sonucunda / ekranda listeler. Varsayılan (Suite8): açık;
+  Genel Ayarlar → Gece kapanışı → `cancel_expired_waitlist`. docs/07, docs/25. (M.U)
 - **IFC8 log yolu: gece kapanışında bekleyen çek sonra yazılır:** "Folyoya da yaz" açıkken kapanış sürerken gelen çek
   (`not_posted:night_audit_running`) isteğiyle saklanır, kapanış bitince sonraki okumada folyoya bir kez yazılır (önceden elle işlenmesi
   gerekiyordu). docs/04 §4.7, docs/25. (M.U)
