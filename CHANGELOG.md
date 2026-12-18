@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük q (Geliştirici 2 bölümü): yetkisiz ekrana bağlantı yok:** Kuyruktaki odalar ekranında "Kat hizmetleri" bağlantısı yalnız
+  `housekeeping.view` ile (muhasebe kuyruğu görüyor, bağlantı 403 veriyordu). HK, oda ve gece kapanışı ekranlarındaki diğer bağlantılar
+  tarandı: hepsi hedefin yetkisiyle gösteriliyor. Geliştirici 1'in Blade yardımcısı main'e gelince bu ekranlar ona geçirilecek.
+  Test: QueueRoomsTest. (M.U)
 - **Düşük p: kat tableti ekranında kullanıcı menüsü:** HKA / HKT'nin açılış ekranı `/housekeeping/mobile` başlığında kullanıcı menüsü (☰):
   dil (TR / EN), Masaüstü görünümü (kat hizmetleri masaüstü ekranı, `housekeeping.view`; önce yalnız rezervasyon yetkisiyle görünüyordu),
   Şifre değiştir, Çıkış. Etiket "Tam ekran" → "Masaüstü görünümü". Test: HousekeepingScreenTest. docs/25. (M.U)

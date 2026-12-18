@@ -98,4 +98,14 @@ class QueueRoomsTest extends DomainTestCase
         $this->actingAs($viewer)->delete("/reservations/{$r->id}/queue")->assertForbidden();
         $this->assertStringNotContainsString('data-url-remove=', $this->actingAs($viewer)->get('/queue-rooms')->assertOk()->getContent());
     }
+
+    /** Düşük q: muhasebe (ACC) kuyruğu görür ama kat hizmetleri ekranı bağlantısı yok (açamazdı: 403). */
+    public function test_queue_hides_housekeeping_link_without_permission(): void
+    {
+        $acc = User::create(['username' => 'ACC1', 'name' => 'Muhasebe', 'email' => 'acc1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $acc->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'ACC')->value('id')]);
+        $this->actingAs($acc)->get('/queue-rooms')->assertOk()->assertDontSee('data-queue-hk-link', false)->assertDontSee(route('housekeeping.index', ['f' => 'vd']), false);
+        $this->actingAs($acc)->get(route('housekeeping.index', ['f' => 'vd']))->assertForbidden();
+        $this->actingAs($this->user)->get('/queue-rooms')->assertOk()->assertSee('data-queue-hk-link', false);
+    }
 }
