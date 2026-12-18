@@ -237,7 +237,8 @@ arızalı (OOO) ve hizmet dışı (OOS) dönemler gri; dönem başından önce b
 
 **Süzgeçler (Suite8 Room Plan):** oda tipi, kat, kat hizmeti durumu (Clean / Dirty / Inspected / Pick Up; odanın bugünkü durumu), oda
 özelliği (Ayarlar → oda özellikleri; tanım yoksa kutu görünmez) ve **Yalnız boş**: görünen dönemin (7 / 14 / 30 gün) tamamında rezervasyon
-çubuğu ve OOO / OOS dönemi olmayan odalar. Süzgeçler birlikte çalışır, dönem / gün sayısı değişince korunur; altta günlük doluluk her zaman
+çubuğu ve OOO / OOS dönemi olmayan odalar; içeride misafiri olan oda (bugün çıkacak ya da çıkışı geçmiş olsa da, çıkış günü
+çubukta çizilmez) çıkış yapılana dek boş sayılmaz (HATA-133; dönem ileride başlıyorsa çubuklar yeter). Süzgeçler birlikte çalışır, dönem / gün sayısı değişince korunur; altta günlük doluluk her zaman
 bütün otelin. Adres parametreleri `hk`, `feature`, `vacant=1`.
 
 **Bağlantılı odalar (B6, Suite8 Connecting Rooms):** Ayarlar → Odalar → oda kartında "Bağlantılı odalar" (oda numaraları virgülle; iki yönlü

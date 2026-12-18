@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-133 — Oda Planı "Yalnız boş" bugün çıkacak misafirin odasını boş gösteriyordu:** çıkış günü çubukta çizilmediğinden bugün
+  çıkacak (ya da çıkışı geçmiş) içerideki misafirin odası (ör. 1125, rez. 1738) listeleniyordu. Artık içeride misafiri olan oda çıkış
+  yapılana dek boş sayılmaz. docs/07. (M.U)
 - **HATA-131 — istatistik boyutları toplam satırını vermiyordu:** market / kaynak / fiyat kodu / uyruk / acenta / şirket satırları
   günübirlik geceleri satılan odaya, kişiye ve doluluğa sayıyordu (19.03: 32'ye karşı 29); artık toplam satırındaki gibi saymaz.
   Rezervasyonsuz hesap (FA) gelirleri boyutlarda '' anahtarına yazılır. Oda tipi satırının geliri gece tutarından değil gelir

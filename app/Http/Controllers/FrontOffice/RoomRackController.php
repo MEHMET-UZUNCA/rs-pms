@@ -4,6 +4,7 @@ namespace App\Http\Controllers\FrontOffice;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Inventory\Support\RoomConnections;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
@@ -98,7 +99,11 @@ class RoomRackController extends Controller
             });
 
         if ($vacantOnly) {
-            $rooms = $rooms->reject(fn ($r) => ! empty($bars[$r->id]))->values();
+            // HATA-133: içeride misafiri olan oda çıkış yapılana dek boş değildir — bugün (ya da daha önce) çıkacak olup henüz çıkmamış misafirin
+            // çubuğu görünen dönemde olmasa da (çıkış günü çizilmez). Dönem ileride başlıyorsa çubuklar yeter (çıkış günü odası boş sayılır).
+            $inHouse = $start->gt($bd) ? collect() : DB::table('pms_reservations')->where('property_id', $property->id)->where('status', 'in_house')
+                ->whereIn('room_id', $rooms->pluck('id'))->pluck('room_id')->flip();
+            $rooms = $rooms->reject(fn ($r) => ! empty($bars[$r->id]) || $inHouse->has($r->id))->values();
         }
 
         // Günlük özet: dolu oda (atanmış rezervasyon) ve odası atanmamış rezervasyon sayısı
@@ -117,7 +122,7 @@ class RoomRackController extends Controller
 
         return view('front-office.room-rack', [
             'rooms' => $rooms, 'bars' => $bars, 'days' => $days, 'start' => $start, 'span' => $span, 'businessDate' => $bd,
-            'connections' => \App\Domain\Inventory\Support\RoomConnections::map($property->id, $rooms->pluck('id')),   // B6
+            'connections' => RoomConnections::map($property->id, $rooms->pluck('id')),   // B6
             'typeId' => $typeId, 'floorId' => $floorId, 'grouped' => $grouped, 'hkStatus' => $hkStatus, 'vacantOnly' => $vacantOnly, 'featureId' => $featureId,
             'features' => DB::table('pms_room_features')->where('property_id', $property->id)->orderBy('code')->get(['id', 'code', 'name']),
             'manualCodes' => DB::table('pms_transaction_codes')->where('property_id', $property->id)->whereNotIn('type', ['payment', 'deposit'])->where('is_active', true)

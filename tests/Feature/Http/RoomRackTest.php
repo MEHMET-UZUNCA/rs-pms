@@ -74,6 +74,25 @@ class RoomRackTest extends DomainTestCase
         $this->assertLessThan(2, $count('feature='.$feature.'&vacant=1'));   // süzgeçler birlikte: dolu 1102 düşer
     }
 
+    /** HATA-133: bugün çıkacak (ya da çıkışı geçmiş) içerideki misafirin odası çıkış yapılana dek "yalnız boş odalar"da görünmez. */
+    public function test_vacant_filter_excludes_in_house_due_out_today(): void
+    {
+        $room = DB::table('pms_rooms')->where('number', '1102')->value('id');
+        $res = DB::table('pms_reservations')->where('room_id', $room)->where('status', 'in_house')->value('id');
+        $this->assertNotNull($res);
+        $rooms = fn (string $q) => preg_match_all('/data-room="([^"]+)"/', $this->actingAs($this->user)->get('/room-rack?'.$q)->assertOk()->getContent(), $m) ? $m[1] : [];
+        $listed = fn (array $list) => in_array('1102', $list, true) || in_array((string) $room, $list, true);
+
+        foreach (['2026-12-01', '2026-11-30'] as $departure) {   // bugün çıkacak, çıkışı geçmiş
+            DB::table('pms_reservations')->where('id', $res)->update(['departure_date' => $departure]);
+            $this->assertFalse($listed($rooms('vacant=1')), "çıkışı {$departure} olan içerideki misafirin odası boş görünmemeli");
+        }
+        $this->assertTrue($listed($rooms('vacant=1&from=02.12.2026')), 'ileriki dönemde çıkış günü odası boş sayılır');
+
+        DB::table('pms_reservations')->where('id', $res)->update(['status' => 'checked_out', 'departure_date' => '2026-12-01']);
+        $this->assertTrue($listed($rooms('vacant=1')), 'çıkış yapınca oda boş');
+    }
+
     public function test_day_use_reservation_shows_on_its_day_without_resize(): void
     {
         $id = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Petrov')->value('r.id');
