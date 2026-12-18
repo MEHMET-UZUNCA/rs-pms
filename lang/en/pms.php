@@ -496,6 +496,9 @@ return [
         'doc_types' => ['passport' => 'Passport', 'id_card' => 'ID card', 'kktc_id' => 'TRNC ID card', 'tc_id' => 'Turkish ID card', 'driving_license' => 'Driving licence'],
         'created_at' => 'Created',
         'history' => 'Stay history', 'no_history' => 'No reservations yet.',
+        'dup_title' => 'Similar profiles found. Use an existing profile or save as a new profile anyway.',
+        'dup_use' => 'Use existing',
+        'dup_save_anyway' => 'Save anyway',
     ],
     'fixed' => [
         'code' => 'Transaction code', 'description' => 'Description', 'quantity' => 'Qty', 'amount' => 'Amount', 'total' => 'Total', 'frequency' => 'Frequency',

@@ -496,6 +496,9 @@ return [
         'doc_types' => ['passport' => 'Pasaport', 'id_card' => 'Kimlik kartı', 'kktc_id' => 'KKTC kimlik', 'tc_id' => 'TC kimlik', 'driving_license' => 'Ehliyet'],
         'created_at' => 'Oluşturma',
         'history' => 'Konaklama geçmişi', 'no_history' => 'Henüz rezervasyon yok.',
+        'dup_title' => 'Benzer profil bulundu. Var olan profili kullanın ya da yine de yeni profil olarak kaydedin.',
+        'dup_use' => 'Var olanı kullan',
+        'dup_save_anyway' => 'Yine de kaydet',
     ],
     'fixed' => [
         'code' => 'Departman kodu', 'description' => 'Açıklama', 'quantity' => 'Adet', 'amount' => 'Tutar', 'total' => 'Toplam', 'frequency' => 'Sıklık',

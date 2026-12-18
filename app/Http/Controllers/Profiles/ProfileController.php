@@ -6,6 +6,7 @@ use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileAnonymizer;
+use App\Domain\Profiles\Services\ProfileDuplicateService;
 use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileMergeService;
 use App\Domain\Profiles\Services\ProfileService;
@@ -194,10 +195,40 @@ class ProfileController extends Controller
             unset($data['documents']);
         }
         $data['type'] = $type;
+        // HATA-122: kopya araması (yeni profilde duplicate_search, düzenlemede check_duplicates_after_edit — kimlik alanı değiştiyse)
+        if (! $request->boolean('duplicates_confirmed') && ProfileDuplicateService::enabled($p->id, $profile !== null)) {
+            $lookup = $data + ['documents' => array_values((array) $request->input('documents', []))];
+            if ($profile === null || $this->identityChanged($profile, $lookup)) {
+                $duplicates = app(ProfileDuplicateService::class)->find($p->id, $type, $lookup, $profile?->id);
+                if ($duplicates->isNotEmpty()) {
+                    return back()->withInput()->with('duplicates', $duplicates->map(fn ($d) => (array) $d)->all());
+                }
+            }
+        }
 
         $saved = $this->profiles->save($p->id, $data, $profile, $request->user()->id);
 
         return redirect()->route('profiles.index', ['type' => $type, 'name' => $saved->display_name])->with('status', __('pms.common.saved', ['name' => $saved->display_name]))->with('selected', $saved->id);
+    }
+
+    /** HATA-122: düzenlemede ad, doğum tarihi, iletişim ya da belge numarası değişti mi (değişmediyse kopya yeniden sorulmaz). */
+    private function identityChanged(Profile $profile, array $data): bool
+    {
+        $norm = fn ($v) => mb_strtolower(trim((string) $v));
+        if ($norm($profile->last_name) !== $norm($data['last_name'] ?? '') || $norm($profile->first_name) !== $norm($data['first_name'] ?? '')
+            || $profile->birth_date?->toDateString() !== ($data['birth_date'] ?? null)) {
+            return true;
+        }
+        $profile->loadMissing('communications');
+        foreach (['email', 'phone', 'mobile'] as $type) {
+            if ($norm($profile->communications->where('type', $type)->sortByDesc('is_primary')->first()?->value) !== $norm($data[$type] ?? '')) {
+                return true;
+            }
+        }
+        $old = collect($this->profiles->documents($profile))->pluck('number')->map($norm)->filter()->sort()->values()->all();
+        $new = collect($data['documents'] ?? [])->pluck('number')->map($norm)->filter()->sort()->values()->all();
+
+        return $old !== $new;
     }
 
     /** SORU-13: profil kartında muafiyet alanı (genel ayar açık ve profiles.tax_exemption yetkisi). */

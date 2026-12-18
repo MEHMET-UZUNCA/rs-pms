@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-122 — profil kopya araması (Geliştirici 1):** yeni ya da düzenlenen profil ve rezervasyondan açılan yeni misafir kaydedilmeden önce
+  belge no, ad + doğum tarihi ve e-posta / telefonla benzer profiller aranır; "Var olanı kullan" ya da "Yine de kaydet". Genel ayarlardaki
+  `duplicate_search` ve `check_duplicates_after_edit` artık uygulanır (docs/07). (M.U)
 - **HATA-117 — günübirlik oda çakışması iki yönde denetlenir (Geliştirici 1):** konaklamanın ortasına aynı odaya günübirlik atanamaz;
   günübirlik günü aynı odaya geceleyecek misafir uyarıyla kabul edilir (Rezervasyon seçenekleri → "Günübirlik odaya aynı gün ...",
   Varsayılan (Suite8) açık) (docs/08). (M.U)

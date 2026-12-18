@@ -8,6 +8,7 @@ use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Profiles\Models\Profile;
+use App\Domain\Profiles\Services\ProfileDuplicateService;
 use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Services\RateGuardrailService;
@@ -74,6 +75,17 @@ class ReservationCardController extends Controller
     {
         $property = app(Property::class);
         $data = $this->validated($request, null);
+        // HATA-122: rezervasyondan yeni misafir profili — kopya adaylar gösterilir; "var olanı kullan" ya da "yine de kaydet"
+        $use = (int) $request->input('use_profile_id');
+        if ($use && DB::table('pms_profiles')->where('property_id', $property->id)->where('id', $use)->whereNull('deleted_at')->exists()) {
+            $data['profile_id'] = $use;
+        }
+        if (empty($data['profile_id']) && ! $request->boolean('duplicates_confirmed') && ProfileDuplicateService::enabled($property->id, false)) {
+            $duplicates = app(ProfileDuplicateService::class)->find($property->id, 'individual', $data);
+            if ($duplicates->isNotEmpty()) {
+                return back()->withInput()->with('duplicates', $duplicates->map(fn ($d) => (array) $d)->all());
+            }
+        }
         try {
             $reservation = DB::transaction(function () use ($service, $data, $property, $request) {
                 $profileId = ($data['profile_id'] ?? null) ?: $this->newGuest($property->id, $data, $request->user()->id);
@@ -344,7 +356,8 @@ class ReservationCardController extends Controller
         ]);
         foreach (['phone' => 'phone', 'email' => 'email'] as $field => $type) {
             if (! empty($data[$field])) {
-                $profile->communications()->create(['type' => $type, 'value' => $data[$field]]);
+                $profile->communications()->create(['type' => $type, 'value' => $data[$field], 'is_primary' => true,   // HATA-122: kopya aramasında bulunur
+                    'value_normalized' => $type === 'email' ? mb_strtolower(trim($data[$field])) : preg_replace('/[^\d+]/', '', $data[$field])]);
             }
         }
 

@@ -19,6 +19,18 @@
         @unless ($new)<span class="font-normal text-brand-100 text-[12px]">{{ __('pms.res.statuses.'.$r->status) }} · {{ $r->room?->number ?? __('pms.res.not_assigned') }}</span>@endunless
     </div>
 
+    {{-- HATA-122: yeni misafir için kopya profil adayları --}}
+    @if ($new && ($dups = session('duplicates')))
+        <div class="flash flash-error m-2 mb-0 flex flex-col gap-1" role="alert" data-profile-duplicates>
+            <b>{{ __('pms.prof.dup_title') }}</b>
+            <table class="grid-table bg-panel">
+                <tbody>@foreach ($dups as $d)<tr><td class="font-semibold">{{ $d['display_name'] }}</td><td>{{ $d['birth_date'] ? \Carbon\Carbon::parse($d['birth_date'])->format('d.m.Y') : '' }}</td>
+                    <td>{{ collect($d['reasons'])->map(fn ($x) => __('pms.merge.reasons.'.$x))->implode(', ') }}</td>
+                    <td><button name="use_profile_id" value="{{ $d['id'] }}" class="btn !h-6">{{ __('pms.prof.dup_use') }}</button></td></tr>@endforeach</tbody>
+            </table>
+            <div><button name="duplicates_confirmed" value="1" class="btn">{{ __('pms.prof.dup_save_anyway') }}</button></div>
+        </div>
+    @endif
     <nav class="flex flex-wrap gap-0.5 px-2 pt-2 border-b border-line" role="tablist">
         @foreach ($tabs as $tab => $key)
             <button type="button" role="tab" data-tab-button="{{ $tab }}" data-hotkey="{{ str_contains($key, '+') ? $key : 'alt+'.$key }}"
@@ -466,8 +478,8 @@
                                 <td>{{ $d->status === 'pending' && (float) $d->paid_amount > 0 ? __('pms.deposit.partly_paid').' · '.__('pms.deposit.open_amount').' '.$money((float) $d->amount - (float) $d->paid_amount) : __('pms.deposit.statuses.'.$d->status) }}@if ($late) · {{ __('pms.deposit.overdue') }}@endif</td>
                                 <td class="whitespace-nowrap">@unless ($locked)
                                     @if ($d->status === 'pending')
-                                        <button form="dep-{{ $d->id }}" name="status" value="paid" class="btn !h-6">{{ __('pms.deposit.mark_paid') }}</button>
-                                        <button form="dep-{{ $d->id }}" name="status" value="cancelled" class="btn !h-6">{{ __('pms.common.delete') }}</button>
+                                        <button form="dep-{{ $d['id'] }}" name="status" value="paid" class="btn !h-6">{{ __('pms.deposit.mark_paid') }}</button>
+                                        <button form="dep-{{ $d['id'] }}" name="status" value="cancelled" class="btn !h-6">{{ __('pms.common.delete') }}</button>
                                     @endif
                                 @endunless</td></tr>
                         @empty
@@ -593,7 +605,7 @@
     <form method="POST" action="{{ route('reservations.deposits.store', $r) }}" id="deposit-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.night-prices', $r) }}" id="night-price-form" hidden>@csrf</form>
     @foreach ($deposits as $d)
-        <form method="POST" action="{{ route('reservations.deposits.status', [$r, $d->id]) }}" id="dep-{{ $d->id }}" hidden>@csrf</form>
+        <form method="POST" action="{{ route('reservations.deposits.status', [$r, $d['id']]) }}" id="dep-{{ $d['id'] }}" hidden>@csrf</form>
     @endforeach
     @foreach (['alert', 'note', 'special', 'amenity', 'transport', 'authorization', 'deposit'] as $kind)
         <form method="POST" action="{{ route('reservations.options.store', [$r, $kind]) }}" id="opt-{{ $kind }}" hidden>@csrf</form>
