@@ -16,6 +16,45 @@
   Start), "running"den çıkınca (tamamlandı, kontrolde durdu ya da hata) `NE` yazılır; arada gelen ücret yine `AS=NA` ile geri çevrilir
   (HATA-106). Genel Ayarlar → Gece kapanışı → `interface_signal`: Varsayılan (Suite8) `declared` — yalnız LR ile NS / NE isteyen arayüze;
   `always` her etkin arayüze, `off` kapalı. docs/16, docs/07. (M.U)
+- **Folyo ekranında Ön fatura düğmesi kesilmez (Geliştirici 1, test turu 3 düşük c):** dar yan panelde uzun etiket satır kaydırır. (M.U)
+- **Blok ekranında son tarihler, attrition ve gece fiyatı (Geliştirici 1, test turu 3 düşük b):** blok formunda isim listesi ve
+  depozito son tarihi, attrition %; gece gece kotada gece fiyatı — üyenin gecesi fiyat kodu yerine bu fiyatla yazılır (docs/03). (M.U)
+- **Opsiyondan sonra iptal edilen blok üyesinin odası otele döner (Geliştirici 1, test turu 3 düşük a):** bırakılmış gecelerde
+  boşalan oda bloğa değil genel müsaitliğe geçer (docs/03 blok kuralları). (M.U)
+- **SORU-24 kararı — blok bırakma günü gece gece (Geliştirici 1):** Varsayılan (Suite8): her gece o geceye N gün kalınca bırakılır
+  (mevcut davranış); bütün bloğun bırakılması opsiyon tarihiyle. Belgelendi, ayar eklenmedi (docs/03 blok kuralları). (M.U)
+- **HATA-113 — gelen yönlendirmesi olan misafirin çıkışında uyarı (Geliştirici 1):** başka açık rezervasyonun harcamaları bu
+  misafire yönlendiriliyorsa check-out (tekli ve blok toplu) önce uyarır: kaynak oda, ad, onay no ve çıkıştan sonra harcamaların
+  kaynağın kendi folyosunda kalacağı (docs/24 §1). (M.U)
+- **HATA-108 — alınmış üyesi olan oda tipi bloktan çıkarılamaz (Geliştirici 1):** blok düzenlemede üyesi olan tipin kotası artık
+  sessizce silinmez, kayıt iletiyle reddedilir (docs/03 blok kuralları). (M.U)
+- **EKSIK-111 — cari alacak sonraki faturaya uygulanır (Geliştirici 1):** açık alacak satırı (eksi elle borç / aktarım) "Alacağı
+  uygula" ile işaretli ya da en eski açık faturaya uygulanır, geri alınabilir (`pms_ar_allocations.credit_ar_invoice_id`); geçmiş
+  tarihli yaşlandırma uygulamayı tarihiyle sayar. Dağıtılmamış tahsilat sonraki faturaya dağıtılır. Hatırlatma mektubu alacakları,
+  dağıtılmamış tahsilatları ve net ödenecek tutarı gösterir (docs/17 madde 10). (M.U)
+- **HATA-110 — eksi elle cari kayıt her yerde sayılır (Geliştirici 1):** cari bakiye tek kaynaktan (satır tutarları − tahsilatlar,
+  ekstreyle aynı); yaşlandırma durumdan bağımsız açık tutarla. Eski "paid" durumlu eksi elle borç da liste, bakiye, yaşlandırma ve
+  kredi limiti denetiminde ekstreyle aynı sonucu verir (docs/17). (M.U)
+- **HATA-109 — blok kesinleşince üyeler de kesinleşir (Geliştirici 1):** blok tentative → definite olunca önceden alınmış kesin
+  olmayan üyeler confirmed olur (durum geçmişiyle), envanter yenilenir; mevcut kesin blokların üyeleri veri göçüyle düzeltilir
+  (docs/03 blok kuralları). (M.U)
+- **HATA-107 — blok kotasını aşan değişiklik 500 vermez (Geliştirici 1):** kotayı alınanın altına indirmek, kota doluyken iptal
+  edilmiş üyeyi geri almak ve üyenin oda tipini dolu tipe değiştirmek iletiyle reddedilir (Varsayılan (Suite8)). Müsaitlik ve blok
+  hesapları alınan > kota olan eski veride MariaDB'de taşmaz (docs/03 blok kuralları). (M.U)
+- **Aktarılan indirim kodunu korur (Geliştirici 1, test turu 2 L1):** indirim (rebate) kaydı aktarılınca hedefteki kopya
+  `rebate_code_id` ve notu (ücretsiz adet) taşır (docs/20 §5). (M.U)
+- **Kasa kapanış iletisi rapor sayfasında (Geliştirici 1, test turu 1 düşük b):** vardiya kapanınca açılan kasa raporunun araç
+  çubuğunda "Vardiya kapandı." görünür; yazdırmaya girmez (docs/24 §5). (M.U)
+- **Ön faturadan sonra kişi / fiyat değişikliği uyarısı (Geliştirici 1, test turu 1 düşük a):** ön faturalı gece varken kartta kişi
+  sayısı, fiyat kodu, oda tipi ya da elle fiyat değişirse yazılmış geceler değişmez; kayıt iletisi "N gece ön faturalı; tutar
+  değişmedi, gerekirse düzeltme yapın" der (docs/20 §9). (M.U)
+- **EKSIK-105 — günübirlik rezervasyon ekrandan (Geliştirici 1):** rezervasyon kartında ve yeni rezervasyonda "Günübirlik" (Suite8 day
+  use): çıkış = giriş, 0 gece, tek günlük fiyat fiyat kodundan ya da elle; tarih / fiyat değişikliği kartta. İşaretsiz aynı gün çıkış
+  anlaşılır iletiyle reddedilir. Günübirlik oda gece envanterinden düşmez (raporlardaki gibi) (docs/08). (M.U)
+- **Fidelio uyumlu görünüm geri alınan geceleri vermez (Geliştirici 1, HATA-102 devamı):** `pro_isv_reservationinfo` etkin
+  rezervasyonun kısaltmayla geri alınan (cancelled) gecelerini dışlar; iptal / no-show rezervasyon değişmez (docs/03 §3.3). (M.U)
+- **HATA-103 — Multiboard pansiyon değişikliği fiyata dahil payı yeniler (Geliştirici 1):** yazılmamış gecede pansiyon değeri ve fiyata
+  dahil pay yeni pansiyonla hesaplanır; gece fiyatı yeni payın altına inemez (docs/22). (M.U)
 - **Kat Hizmetleri MUR / DND düğmeleri (QA low):** yan paneldeki MUR, DND ve kaldır düğmelerinde uzun metin (ör. "Rahatsız etmeyin (DND)")
   kesilmiyor; satır kaydırır, kısayol (Alt+M / D / K) görünür kalır, üzerine gelince tam ad. (M.U)
 - **L2 — günlük istatistik sütunları:** gece kapanışı `walk_ins`, `cancellations`, `rooms_day_use`, `rooms_sold_tentative`,
@@ -37,20 +76,6 @@
   ekranda "gece kapanışı çalışıyor" iletisi); kapanış otel satırını yazma kilidiyle "running" yapar, kayıtlar paylaşımlı kilitle okur:
   arada kayıt kaçıp gelir hesaplandıktan sonra eski tarihe düşmez. Simphony `N D "Gece kapanisi, tekrar deneyin"`, santral FIAS `AS=NA`;
   tekrarı yeniden değerlendirilir. Hata alan kapanış artık "running" kalmaz (`failed`, adım hatasıyla). docs/07, docs/04, docs/16. (M.U)
-- **Aktarılan indirim kodunu korur (Geliştirici 1, test turu 2 L1):** indirim (rebate) kaydı aktarılınca hedefteki kopya
-  `rebate_code_id` ve notu (ücretsiz adet) taşır (docs/20 §5). (M.U)
-- **Kasa kapanış iletisi rapor sayfasında (Geliştirici 1, test turu 1 düşük b):** vardiya kapanınca açılan kasa raporunun araç
-  çubuğunda "Vardiya kapandı." görünür; yazdırmaya girmez (docs/24 §5). (M.U)
-- **Ön faturadan sonra kişi / fiyat değişikliği uyarısı (Geliştirici 1, test turu 1 düşük a):** ön faturalı gece varken kartta kişi
-  sayısı, fiyat kodu, oda tipi ya da elle fiyat değişirse yazılmış geceler değişmez; kayıt iletisi "N gece ön faturalı; tutar
-  değişmedi, gerekirse düzeltme yapın" der (docs/20 §9). (M.U)
-- **EKSIK-105 — günübirlik rezervasyon ekrandan (Geliştirici 1):** rezervasyon kartında ve yeni rezervasyonda "Günübirlik" (Suite8 day
-  use): çıkış = giriş, 0 gece, tek günlük fiyat fiyat kodundan ya da elle; tarih / fiyat değişikliği kartta. İşaretsiz aynı gün çıkış
-  anlaşılır iletiyle reddedilir. Günübirlik oda gece envanterinden düşmez (raporlardaki gibi) (docs/08). (M.U)
-- **Fidelio uyumlu görünüm geri alınan geceleri vermez (Geliştirici 1, HATA-102 devamı):** `pro_isv_reservationinfo` etkin
-  rezervasyonun kısaltmayla geri alınan (cancelled) gecelerini dışlar; iptal / no-show rezervasyon değişmez (docs/03 §3.3). (M.U)
-- **HATA-103 — Multiboard pansiyon değişikliği fiyata dahil payı yeniler (Geliştirici 1):** yazılmamış gecede pansiyon değeri ve fiyata
-  dahil pay yeni pansiyonla hesaplanır; gece fiyatı yeni payın altına inemez (docs/22). (M.U)
 - **HATA-102, HATA-101 — ön faturadan sonra kısaltma / uzatma (Geliştirici 1):** kısaltmada geri alınan (iptal) geceler artık satılmış
   sayılmaz, odayı bloke etmez (müsaitlik, oda ataması, raporlar, ceza, onay mektubu, kart); geri alınırken oda boşaltılır, geçiş eski
   veride odaları boşaltıp envanteri yeniden hesaplar. Gece satırı sorgularını denetleyen statik test. Mali kaydı bağlı gece yeniden

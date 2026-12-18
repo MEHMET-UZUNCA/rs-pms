@@ -13,6 +13,7 @@ Fidelio ekranları ve docs/08 kapsam tablosu. docs/08'deki bazı ✅ işaretleri
 |---|---|---|
 | Pencereler (1–8), pencere tipi ve ödeyen | ✅ | docs/20 §8 |
 | Yönlendirme (routing), fatura talimatları | ✅ | Reddedilen kayıt artık boş pencere açmaz (ac33277, 8017b2d) |
+| Gelen yönlendirmede çıkış uyarısı | ✅ | HATA-113: başka misafirin harcamaları bu misafire yönlendiriliyorsa çıkışta uyarı (oda, ad, onay no) ve "Yine de çıkış"; çıkıştan sonra harcamalar kaynağın kendi folyosunda kalır. Toplu çıkışta da (blok) aynı uyarı |
 | Fatura kesme, kredi fatura (credit bill), yeniden basım | ✅ | `InvoiceService::issue / credit`, `print_count` |
 | Bilgi folyosu / proforma, ön fatura (advance bill) | ✅ | docs/22, docs/20 §9 |
 | Çıkışta bakiye: ödeme, cari hesaba aktarım (city ledger) | ✅ | Ödeme kodu `payment_kind = city_ledger` cari fatura açar |

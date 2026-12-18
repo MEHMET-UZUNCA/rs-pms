@@ -49,7 +49,12 @@
                             <td @class(['whitespace-nowrap', 'text-danger font-semibold' => $late])>{{ \Illuminate\Support\Carbon::parse($i->due_date)->format('d.m.Y') }}</td>
                             <td class="max-w-0 w-1/3 truncate" title="{{ $i->reference }}">{{ $i->reference }}</td>
                             <td class="text-right tabular-nums">{{ $m($i->amount) }}</td><td class="text-right tabular-nums font-semibold">{{ $m($i->open_amount) }}</td>
-                            <td>{{ __('pms.ar.inv_statuses.'.$i->status) }}</td>
+                            <td>{{ __('pms.ar.inv_statuses.'.$i->status) }}
+                                @if ((float) $i->open_amount <= -0.005 && in_array($i->kind, ['invoice', 'transfer_in'], true) && $i->status !== 'disputed')
+                                    {{-- EKSIK-111: açık alacak işaretli (yoksa en eski) faturaya uygulanır --}}
+                                    <button form="pay-form" formaction="{{ route('ar.credit.apply', [$a->id, $i->id]) }}" formnovalidate class="btn !h-7 ml-1" data-ar-apply-credit
+                                        title="{{ __('pms.ar.apply_credit_hint') }}">{{ __('pms.ar.apply_credit') }}</button>
+                                @endif</td>
                         </tr>
                     @empty<tr><td colspan="8" class="text-muted">{{ __('pms.common.no_records') }}</td></tr>@endforelse
                     </tbody>
@@ -153,7 +158,7 @@
                 <tbody>
                 @foreach ($allocations as $x)
                     <tr><td class="whitespace-nowrap">{{ $x->allocated_on ? \Illuminate\Support\Carbon::parse($x->allocated_on)->format('d.m.Y') : '' }}</td>
-                        <td>{{ \Illuminate\Support\Carbon::parse($x->payment_date)->format('d.m.Y') }} {{ $x->payment_reference }}</td>
+                        <td>@if ($x->credit_ar_invoice_id){{ __('pms.ar.credit_doc') }} {{ \Illuminate\Support\Carbon::parse($x->credit_date)->format('d.m.Y') }} {{ $x->credit_reference }}@else{{ \Illuminate\Support\Carbon::parse($x->payment_date)->format('d.m.Y') }} {{ $x->payment_reference }}@endif</td>
                         <td>{{ $x->invoice_number ?: $x->invoice_reference }}</td><td class="text-right tabular-nums">{{ $m($x->amount) }}</td>
                         <td><form method="POST" action="{{ route('ar.allocation.cancel', [$a->id, $x->id]) }}" data-confirm="{{ __('pms.ar.unallocate_confirm') }}">@csrf
                             <button class="btn !h-7">{{ __('pms.ar.unallocate') }}</button></form></td></tr>

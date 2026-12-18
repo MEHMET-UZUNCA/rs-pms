@@ -712,8 +712,26 @@ pms_block_inventory: id, block_id FK, room_type_id FK, date DATE,
 Kurallar (Suite8 davranışı):
 - **Alınan (picked_up)** üyenin her değişikliğinde hemen yeniden sayılır: iptal, no-show, tarih değişikliği / kısaltma, oda tipi değişikliği,
   geri alma (reinstate), erken çıkış. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
+- **Blok ekranı alanları:** isim listesi son tarihi (rooming_list_due; geçmişse kırmızı), depozito son tarihi (deposit_due_date),
+  attrition % (cezasız düşülebilecek oda oranı, 0–100; şimdilik bilgi amaçlı). Gece gece kotada **gece fiyatı** (rate_override):
+  doluysa üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.
+  Değiştirilen gece fiyatı yeni alınan ya da yeniden fiyatlanan gecelere uygulanır, var olan üyelerin gecelerini kendiliğinden değiştirmez.
 - **Kotadan alım** blok satırı kilitlenerek yapılır; kalan kilit altında sayılır, eşzamanlı iki alım kotayı aşamaz.
+- **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
+  kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini ya da tarihini dolu kotaya taşımak iletiyle reddedilir; işlem geri
+  alınır. Kalan hesapları (müsaitlik, blok özeti, bırakma) eski veride alınan > kota olsa da eksiye düşmez (MariaDB unsigned).
+- **Alınmış üyesi olan oda tipi bloktan çıkarılamaz (HATA-108):** blok düzenlemede tipin sayısı boşaltılırsa ve o tipte iptal / no-show
+  olmayan üye varsa kayıt reddedilir ("önce rezervasyonları başka tipe taşıyın ya da iptal edin"); kotası sessizce silinmez.
+- **Blok kesinleşince (HATA-109):** durum kodu tentative'den definite'e geçince önceden alınmış kesin olmayan (tentative) üyeler kesin
+  (confirmed) olur, durum geçmişine yazılır ve müsaitlikten kesin olarak düşülür. Eski veri `2026_12_22_100000_hata109_definite_block_members`
+  göçüyle düzeltilir (kaynak `migration`).
 - **Opsiyon (cutoff_date)** geçince gece kapanışı alınmamış odaları bırakır (released) ve otelin müsaitliğine döndürür.
+- **Bırakma günü (release_days) — SORU-24, Varsayılan (Suite8): gece gece (rolling) bırakma.** Her gece, o geceye N gün kalınca
+  alınmamış odaları bırakılır (gece kapanışında: iş günü … iş günü + N arasındaki geceler); blok bütün olarak bırakılmaz. Bloğun tamamını
+  bir tarihte bırakmak için opsiyon tarihi (cutoff_date) kullanılır. Ayrı ayar yok.
+- **Bırakılmış gecede boşalan oda otele döner:** opsiyon geçmiş ya da bırakma gününe girilmiş (ve bırakılmış) gecede üye iptal / no-show
+  olur, kısalır ya da tip değiştirirse boşalan oda bloğa değil otelin müsaitliğine döner (bırakılan = kota − alınan). Bırakılmamış
+  gecede eskisi gibi bloğa döner.
 - **Açık üyesi olan blok iptal edilemez** ("Blokta açık N rezervasyon var; önce onları iptal edin ya da bloktan çıkarın"). Üyelerin blokla
   birlikte toplu iptali kullanıcı kararını bekliyor.
 

@@ -80,8 +80,8 @@ class AvailabilityService
             ->whereIn('bi.room_type_id', $roomTypes)->whereBetween('bi.date', [$f, $t])->whereNull('b.deleted_at')->where('b.status', '<>', 'cancelled')
             ->groupBy('bi.room_type_id', 'bi.date')
             ->selectRaw("bi.room_type_id, bi.date,
-                SUM(CASE WHEN b.status = 'definite' AND b.deducts_inventory = 1 THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS def,
-                SUM(CASE WHEN b.status <> 'definite' OR b.deducts_inventory = 0 THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS tent")
+                SUM(CASE WHEN b.status = 'definite' AND b.deducts_inventory = 1 AND bi.allotted > bi.picked_up + bi.released THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS def,
+                SUM(CASE WHEN (b.status <> 'definite' OR b.deducts_inventory = 0) AND bi.allotted > bi.picked_up + bi.released THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS tent")
             ->get()->each(function ($row) use (&$blocks, $day) {
                 $blocks[(int) $row->room_type_id][$day($row->date)] = [max(0, (int) $row->def), max(0, (int) $row->tent)];
             });

@@ -20,6 +20,9 @@
                 <div><div class="text-muted text-[12px]">{{ __('pms.block.cutoff') }}</div><div @class(['text-danger font-semibold' => $block->cutoff_date && $block->cutoff_date->lte($bd) && $block->status === 'tentative'])>{{ $d($block->cutoff_date) }}</div></div>
                 <div><div class="text-muted text-[12px]">{{ __('pms.block.release_days') }}</div><div>{{ $block->release_days ?: '—' }}</div></div>
                 <div><div class="text-muted text-[12px]">{{ __('pms.block.contract') }}</div><div>{{ $block->contract_number }}</div></div>
+                <div><div class="text-muted text-[12px]">{{ __('pms.block.rooming_due') }}</div><div @class(['text-danger font-semibold' => $block->rooming_list_due && $block->rooming_list_due->lte($bd)])>{{ $d($block->rooming_list_due) }}</div></div>
+                <div><div class="text-muted text-[12px]">{{ __('pms.block.deposit_due') }}</div><div>{{ $d($block->deposit_due_date) }}</div></div>
+                <div><div class="text-muted text-[12px]">{{ __('pms.block.attrition') }}</div><div>{{ $block->attrition_pct !== null ? rtrim(rtrim((string) $block->attrition_pct, '0'), '.').' %' : '—' }}</div></div>
                 <div class="col-span-2"><div class="text-muted text-[12px]">{{ __('pms.block.master') }}</div>
                     <div>@if ($master)<a class="text-brand-600 hover:underline font-semibold" href="{{ route('billing.account', $master) }}">{{ $master->folio_number }} {{ $master->name }}</a> · {{ number_format((float) $master->balance, 2, ',', '.') }}@else<span class="text-muted">{{ __('pms.block.no_master') }}</span>@endif</div></div>
                 @if ($block->notes)<div class="col-span-full text-muted">{{ $block->notes }}</div>@endif
@@ -74,6 +77,8 @@
                                     @php $c = $days[$date] ?? null; @endphp
                                     <td class="text-center px-1">@if ($c)
                                         <input name="q[{{ $typeId }}][{{ $date }}]" value="{{ $c->allotted }}" inputmode="numeric" class="input w-12 h-7 text-center px-1" @disabled(! $canEdit || ! $open || $date < $bd->toDateString()) aria-label="{{ $date }}">
+                                        <input name="rate[{{ $typeId }}][{{ $date }}]" value="{{ $c->rate_override !== null ? number_format((float) $c->rate_override, 2, ',', '') : '' }}" inputmode="decimal" placeholder="{{ __('pms.block.rate_ph') }}"
+                                            class="input w-16 h-6 text-right px-1 mt-0.5 text-[11px]" data-block-rate @disabled(! $canEdit || ! $open || $date < $bd->toDateString()) aria-label="{{ __('pms.block.night_rate') }} {{ $date }}">
                                         <div class="text-[11px] text-muted">{{ $c->picked_up }}@if ($c->released) · <span class="text-danger" title="{{ __('pms.block.released') }}">−{{ $c->released }}</span>@endif</div>
                                     @endif</td>
                                 @endforeach</tr>

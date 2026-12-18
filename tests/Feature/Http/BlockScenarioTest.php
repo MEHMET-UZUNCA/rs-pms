@@ -6,6 +6,7 @@ use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
@@ -183,5 +184,107 @@ class BlockScenarioTest extends DomainTestCase
         $this->assertSame(3, Reservation::where('block_id', $block->id)->count());
         app()->setLocale('tr');
         $this->assertSame('Blokta açık 3 rezervasyon var; önce onları iptal edin ya da bloktan çıkarın.', __('pms.err.block_open_members', ['count' => 3]));
+    }
+
+    /** HATA-107: alınanı kotanın üstüne çıkaran değişiklik 500 vermez, iletiyle reddedilir (kota düşürme, iptal geri alma, oda tipi). */
+    public function test_changes_over_allotment_are_refused_with_message(): void
+    {
+        $block = $this->block();
+        $ymf = $this->id('pms_room_types', 'YMF');
+        $esu = $this->id('pms_room_types', 'ESU');
+        $this->pick($block, 2);
+        $payload = ['code' => 'QAB', 'name' => 'QA Grup', 'type' => 'group', 'block_status' => 'DEF', 'profile_id' => $block->profile_id,
+            'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(3)->format('d.m.Y'), 'cutoff_date' => '',
+            'rate_code_id' => $block->rate_code_id, 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id];
+
+        // 1) kota alınanın altına
+        $this->actingAs($this->user)->put("/blocks/{$block->id}", $payload + ['rooms' => [$ymf => 1, $esu => 2]])->assertStatus(302)
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'rooms are already picked up'));
+        $this->assertSame(4, (int) $this->inv($block, 1)->allotted);
+
+        // 2) kota doluyken iptal edilen üyenin geri alınması
+        $r = Reservation::where('block_id', $block->id)->orderBy('id')->firstOrFail();
+        app(ReservationService::class)->cancel($r, (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->value('id') ?: 1, $this->user->id);
+        $this->pick($block, 3);   // 4/4
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/reinstate")->assertStatus(302)
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'would exceed the block allotment (4)'));
+        $this->assertSame(['cancelled', 4], [$r->fresh()->status, (int) $this->inv($block, 1)->picked_up]);
+
+        // 3) üyenin oda tipi dolu tipe
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/reservations", ['room_type_id' => $esu, 'count' => 2, 'adults' => 2,
+            'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'arrival_date' => $this->bd->format('d.m.Y'), 'departure_date' => $this->bd->copy()->addDays(3)->format('d.m.Y')]);
+        $this->assertNull(session('error'), (string) session('error'));
+        $m = Reservation::where('block_id', $block->id)->where('room_type_id', $ymf)->where('status', '<>', 'cancelled')->firstOrFail();
+        try {
+            app(ReservationService::class)->update($m, ['room_type_id' => $esu], $this->user->id);
+            $this->fail('dolu oda tipine geçiş reddedilmeli');
+        } catch (\App\Domain\Reservations\Exceptions\ReservationException $e) {
+            $this->assertStringContainsString('ESU', $e->getMessage());
+        }
+        $this->assertSame([$ymf, 4], [(int) $m->fresh()->room_type_id, (int) $this->inv($block, 1)->picked_up]);
+        $this->actingAs($this->user)->get("/blocks/{$block->id}/edit")->assertOk();
+    }
+
+    /** HATA-109: blok kesinleşince önceden alınmış kesin olmayan üyeler kesinleşir ve müsaitlikten kesin düşülür; veri göçü eski satırları düzeltir. */
+    public function test_definite_block_confirms_tentative_members(): void
+    {
+        $agent = DB::table('pms_profiles')->where('property_id', $this->property)->where('type', 'travel_agent')->value('id');
+        $payload = ['code' => 'QAB', 'name' => 'QA Grup', 'type' => 'group', 'block_status' => 'TEN', 'profile_id' => $agent,
+            'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(3)->format('d.m.Y'), 'cutoff_date' => '',
+            'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'), 'source_code_id' => $this->id('pms_source_codes', 'DIR'),
+            'rooms' => [$this->id('pms_room_types', 'YMF') => 4]];
+        $this->actingAs($this->user)->post('/blocks', $payload)->assertSessionHasNoErrors();
+        $block = Block::where('code', 'QAB')->firstOrFail();
+        $this->pick($block, 2);
+        $sold = fn () => (int) DB::table('pms_inventory_daily')->where('property_id', $this->property)->where('room_type_id', $this->id('pms_room_types', 'YMF'))
+            ->where('date', $this->bd->copy()->addDay()->toDateString())->value('sold_definite');
+        $this->assertSame(['tentative', 'tentative'], Reservation::where('block_id', $block->id)->pluck('status')->all());
+        $before = $sold();
+
+        $this->actingAs($this->user)->put("/blocks/{$block->id}", ['block_status' => 'DEF'] + $payload)->assertSessionHasNoErrors();
+        $this->assertSame(['confirmed', 'confirmed'], Reservation::where('block_id', $block->id)->pluck('status')->all());
+        $this->assertSame($before + 2, $sold());
+        $this->assertSame(2, DB::table('pms_reservation_status_logs')->whereIn('reservation_id', Reservation::where('block_id', $block->id)->pluck('id'))
+            ->where('from_status', 'tentative')->where('to_status', 'confirmed')->count());
+
+        // Veri göçü: eski kesin blokta kalmış kesin olmayan üye düzeltilir
+        $r = Reservation::where('block_id', $block->id)->firstOrFail();
+        DB::table('pms_reservations')->where('id', $r->id)->update(['status' => 'tentative']);
+        app(\App\Domain\Rates\Services\AvailabilityService::class)->rebuild($this->property, $this->bd->toImmutable(), $this->bd->copy()->addDays(3)->toImmutable());
+        $this->assertSame($before + 1, $sold());
+        (require base_path('database/migrations/2026_12_22_100000_hata109_definite_block_members.php'))->up();
+        $this->assertSame('confirmed', $r->fresh()->status);
+        $this->assertSame($before + 2, $sold());
+    }
+
+    /** HATA-108: alınmış üyesi olan oda tipi bloktan çıkarılamaz; üyesi olmayan tip çıkarılabilir. */
+    public function test_room_type_with_members_cannot_be_removed(): void
+    {
+        $block = $this->block();
+        $this->pick($block, 1);
+        $payload = ['code' => 'QAB', 'name' => 'QA Grup', 'type' => 'group', 'block_status' => 'DEF', 'profile_id' => $block->profile_id,
+            'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(3)->format('d.m.Y'), 'cutoff_date' => '',
+            'rate_code_id' => $block->rate_code_id, 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id];
+        $this->actingAs($this->user)->put("/blocks/{$block->id}", $payload + ['rooms' => [$this->id('pms_room_types', 'ESU') => 2]])
+            ->assertSessionHas('error', '1 reservation(s) are picked up in room type YMF; the room type cannot be removed from the block. Move them to another type or cancel them first.');
+        $this->assertSame(3, DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $this->id('pms_room_types', 'YMF'))->count());
+        // üyesi olmayan ESU çıkarılabilir
+        $this->actingAs($this->user)->put("/blocks/{$block->id}", $payload + ['rooms' => [$this->id('pms_room_types', 'YMF') => 4]])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame(0, DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $this->id('pms_room_types', 'ESU'))->count());
+    }
+
+    /** Düşük (a): opsiyon tarihi geçip kalan odalar bırakıldıktan sonra iptal edilen üyenin odası bloğa değil otele döner. */
+    public function test_cancelled_member_after_cutoff_returns_room_to_house(): void
+    {
+        $block = $this->block(4, ['cutoff_date' => $this->bd->copy()->subDay()->format('d.m.Y')]);
+        $this->pick($block, 2, 4, 1);
+        app(BlockService::class)->releaseDue($this->property, $this->bd->toDateString());
+        $this->assertSame([2, 2], [(int) $this->inv($block, 2)->picked_up, (int) $this->inv($block, 2)->released]);
+        $before = $this->available(2);
+        $r = Reservation::where('block_id', $block->id)->orderBy('id')->firstOrFail();
+        app(ReservationService::class)->cancel($r, (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->value('id') ?: 1, $this->user->id);
+        $row = $this->inv($block, 2);
+        $this->assertSame([1, 3, 0], [(int) $row->picked_up, (int) $row->released, (int) $row->allotted - (int) $row->picked_up - (int) $row->released]);
+        $this->assertSame($before + 1, $this->available(2), 'oda otele dönmeli');
     }
 }

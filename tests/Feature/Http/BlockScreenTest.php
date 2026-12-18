@@ -175,6 +175,9 @@ class BlockScreenTest extends DomainTestCase
         $released = fn (string $date) => (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', $date)->value('released');
         $this->assertSame([2, 4, 6, 0], [$released($d(0)), $released($d(1)), $released($d(2)), $released($d(3))]);
         $this->assertSame(0, app(BlockService::class)->releaseDue($this->property, $this->bd->toDateString())['rooms_released']);
+        // SORU-24: gece gece (rolling): ertesi gün +3 gecesi de bırakılır (o geceye 2 gün kaldı)
+        $this->assertSame(4, app(BlockService::class)->releaseDue($this->property, $d(1))['rooms_released']);
+        $this->assertSame(4, $released($d(3)));
         $this->actingAs($this->user)->get("/blocks/{$block->id}")->assertSee('−4');
 
         // Toplu çıkış: bugün çıkacak, bakiyesi sıfır üye çıkar; bakiyeli olan bildirilir
@@ -262,5 +265,31 @@ class BlockScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post("/blocks/{$block->id}/bulk", ['action' => 'check_in', 'ids' => [$members[2]->id], 'alerts_seen' => 1])
             ->assertSessionHas('status', '0 reservations checked in.')->assertSessionHas('error', fn ($e) => str_contains($e, 'dirty rooms') && str_contains($e, $members[2]->confirmation_number));
         $this->assertSame('confirmed', $members[2]->fresh()->status);
+    }
+
+    /** Düşük (b): isim listesi / depozito son tarihi, attrition ve gece fiyatı blok ekranında; gece fiyatı alınan üyenin gecesine yazılır. */
+    public function test_block_dates_attrition_and_night_rate(): void
+    {
+        $block = $this->createBlock(['rooming_list_due' => $this->bd->copy()->addDay()->format('d.m.Y'), 'deposit_due_date' => $this->bd->format('d.m.Y'), 'attrition_pct' => '12,5']);
+        $this->assertSame([$this->bd->copy()->addDay()->toDateString(), $this->bd->toDateString(), 12.5],
+            [$block->rooming_list_due->toDateString(), $block->deposit_due_date->toDateString(), (float) $block->attrition_pct]);
+        $this->actingAs($this->user)->get("/blocks/{$block->id}/edit")->assertOk()->assertSee('name="attrition_pct" value="12.5"', false);
+        $this->actingAs($this->user)->get("/blocks/{$block->id}")->assertOk()->assertSee('12.5 %')->assertSee('data-block-rate', false);
+        $this->actingAs($this->user)->post('/blocks', ['code' => 'X1', 'name' => 'X', 'type' => 'group', 'block_status' => 'TEN', 'profile_id' => $block->profile_id,
+            'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDay()->format('d.m.Y'), 'rate_code_id' => $block->rate_code_id,
+            'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id, 'attrition_pct' => '150'])->assertSessionHasErrors('attrition_pct');
+
+        $ymf = $this->id('pms_room_types', 'YMF');
+        $d = fn (int $add) => $this->bd->copy()->addDays($add)->toDateString();
+        $this->actingAs($this->user)->put("/blocks/{$block->id}/inventory", ['q' => [$ymf => [$d(0) => 4, $d(1) => 4]], 'rate' => [$ymf => [$d(0) => '4.200,00', $d(1) => '']]])
+            ->assertSessionHas('status');
+        $this->assertSame([4200.0, null], DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $ymf)->orderBy('date')->pluck('rate_override')
+            ->map(fn ($v) => $v === null ? null : (float) $v)->all());
+        $this->actingAs($this->user)->post("/blocks/{$block->id}/reservations", ['room_type_id' => $ymf, 'count' => 1, 'adults' => 2,
+            'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'arrival_date' => $this->bd->format('d.m.Y'), 'departure_date' => $this->bd->copy()->addDays(2)->format('d.m.Y')]);
+        $r = Reservation::where('block_id', $block->id)->firstOrFail();
+        $nights = $r->activeNights()->orderBy('stay_date')->get();
+        $this->assertSame([4200.0, 5000.0], $nights->map(fn ($n) => (float) $n->amount)->all());   // 2. gece fiyat kodundan
+        $this->assertFalse((bool) $nights->first()->is_overridden);
     }
 }
