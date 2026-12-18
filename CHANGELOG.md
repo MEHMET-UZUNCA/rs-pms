@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-132: refakatçi profili anonimleştirilmiyor (Geliştirici 1):** KVKK anonimleştirmesi yalnız `pms_reservations.profile_id`'ye
+  bakıyordu; konaklayan rezervasyonda refakatçi (`pms_reservation_guests`) olan profil anonimleştirilebiliyordu. Artık profil etkin
+  (confirmed / tentative / waitlist / inquiry / in_house — bekleyen geliş dahil) bir rezervasyonda ana misafir ya da refakatçiyse elle
+  anonimleştirme reddedilir, saklama süresi komutu (`pms:anonymize-profiles`) da atlar (`ProfileAnonymizer::onActiveReservation`).
+  Test: PrivacyTest. Belge: docs/07.
 - **Güvenlik: rota → izin matrisi (Geliştirici 1):** Yeni `php artisan pms:route-permissions` (`--markdown`) her rotanın yetki denetimini
   listeler (permission ara katmanı, API anahtarı + kapsam ya da nedeni yazılı izin listesi); denetimsiz rota varsa hata verir.
   `RoutePermissionMatrixTest`: denetimsiz rota yok, izin listesindeki rotalar var, giriş / dil / CSP bildirimi dışında her web rotasında

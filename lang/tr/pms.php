@@ -766,7 +766,7 @@ Kaya, Ayşe
         'button' => 'Anonimleştir (KVKK)', 'button_hint' => 'Misafirin talebiyle kişisel bilgilerini siler; konaklama ve faturalar kalır.',
         'confirm' => ':name kişisel bilgileri kalıcı olarak silinsin mi? Ad, iletişim, adres, belgeler ve kart silinir; geri alınamaz.',
         'done' => 'Kişisel bilgiler silindi; profil "Anonim" olarak kaldı.', 'only_individual' => 'Yalnız misafir (bireysel) profili anonimleştirilir.',
-        'has_active' => 'Misafirin güncel ya da ileri tarihli rezervasyonu var; çıkıştan sonra anonimleştirin.',
+        'has_active' => 'Misafirin (ana misafir ya da refakatçi olarak) güncel ya da ileri tarihli rezervasyonu var; çıkıştan sonra anonimleştirin.',
     ],
 
     'reports' => [

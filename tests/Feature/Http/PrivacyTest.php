@@ -117,6 +117,31 @@ class PrivacyTest extends DomainTestCase
         $this->assertSame("IFC_CHG_PST|{$room->number}/KAYASEHIRLI    |7300011|", $raw($prefix));   // tam sözcük değil
     }
 
+    public function test_companion_or_pending_arrival_on_active_reservation_is_not_anonymized(): void
+    {
+        // HATA-132: refakatçi olarak konaklayan (ya da gelecek rezervasyonda refakatçi olan) profil anonimleştirilmez; elle ve süre dolunca
+        $companion = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Refakat', 'display_name' => 'Refakat', 'status' => 'active']);
+        DB::table('pms_profiles')->where('id', $companion->id)->update(['created_at' => now()->subYears(6)]);
+        $inHouse = DB::table('pms_reservations')->where('status', 'in_house')->value('id');
+        $guestRow = DB::table('pms_reservation_guests')->insertGetId(['reservation_id' => $inHouse, 'profile_id' => $companion->id, 'role' => 'accompanying', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($this->user)->post("/profiles/{$companion->id}/anonymize")->assertSessionHas('error', __('pms.kvkk.has_active'));
+        ReservationOptions::save($this->property, ['privacy_retention_years' => 5], null);
+        Artisan::call('pms:anonymize-profiles');
+        $this->assertSame('Refakat', $companion->fresh()->last_name);
+
+        // Gelecek geliş (confirmed) rezervasyonda refakatçi: yine reddedilir
+        $arrival = DB::table('pms_reservations')->where('status', 'confirmed')->value('id');
+        DB::table('pms_reservation_guests')->where('id', $guestRow)->update(['reservation_id' => $arrival]);
+        $this->actingAs($this->user)->post("/profiles/{$companion->id}/anonymize")->assertSessionHas('error');
+        $this->assertSame('Refakat', $companion->fresh()->last_name);
+
+        // Rezervasyon kapanınca (iptal) anonimleştirilebilir
+        DB::table('pms_reservations')->where('id', $arrival)->update(['status' => 'cancelled']);
+        $this->actingAs($this->user)->post("/profiles/{$companion->id}/anonymize")->assertSessionHas('status');
+        $this->assertSame('Anonim', $companion->fresh()->last_name);
+    }
+
     public function test_retention_command(): void
     {
         $old = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Çokeski', 'display_name' => 'Çokeski', 'status' => 'active']);

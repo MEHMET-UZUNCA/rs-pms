@@ -766,7 +766,7 @@ Müller, Anna
         'button' => 'Anonymise (KVKK)', 'button_hint' => 'Delete the personal data of this guest on request; stays and invoices are kept.',
         'confirm' => 'Delete the personal data of :name permanently? Name, contact, address, documents and card are removed; this cannot be undone.',
         'done' => 'The personal data was deleted; the profile remains as "Anonymous".', 'only_individual' => 'Only guest (individual) profiles can be anonymised.',
-        'has_active' => 'The guest has a current or future reservation; anonymise after check-out.',
+        'has_active' => 'The guest has a current or future reservation (as main guest or accompanying guest); anonymise after check-out.',
     ],
 
     'reports' => [

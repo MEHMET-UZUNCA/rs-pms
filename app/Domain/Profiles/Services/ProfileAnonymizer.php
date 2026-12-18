@@ -28,8 +28,7 @@ class ProfileAnonymizer
         if ($profile->type !== 'individual') {
             throw new RuntimeException(__('pms.kvkk.only_individual'));
         }
-        $active = DB::table('pms_reservations')->where('profile_id', $profile->id)->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'inquiry', 'in_house'])->exists();
-        if ($active) {
+        if ($this->onActiveReservation($profile->id)) {
             throw new RuntimeException(__('pms.kvkk.has_active'));
         }
         DB::transaction(function () use ($profile, $userId, $reason) {
@@ -57,6 +56,17 @@ class ProfileAnonymizer
      * pms_webhook_deliveries) ve eski PMS aktarım hataları (pms_legacy_import_errors). Yanlışlıkla başka misafirin kaydına dokunmamak için
      * yalnız tam ad biçimleri aranır (soyad + ad; tek başına soyad değil).
      */
+    /** Etkin durumlar: gelecek / bekleyen geliş ve konaklayan (HATA-132). */
+    public const ACTIVE_STATUSES = ['confirmed', 'tentative', 'waitlist', 'inquiry', 'in_house'];
+
+    /** HATA-132: profil etkin bir rezervasyonda ana misafir ya da refakatçi (pms_reservation_guests) mi. */
+    public function onActiveReservation(int $profileId): bool
+    {
+        return DB::table('pms_reservations')->where('profile_id', $profileId)->whereIn('status', self::ACTIVE_STATUSES)->exists()
+            || DB::table('pms_reservation_guests as g')->join('pms_reservations as r', 'r.id', '=', 'g.reservation_id')
+                ->where('g.profile_id', $profileId)->whereIn('r.status', self::ACTIVE_STATUSES)->exists();
+    }
+
     public function scrubInterfaceLogs(Profile $profile): int
     {
         $names = $this->nameVariants($profile);
@@ -191,7 +201,10 @@ class ProfileAnonymizer
         return DB::table('pms_profiles as p')->where('p.property_id', $propertyId)->where('p.type', 'individual')->whereNull('p.merged_into_id')
             ->where('p.last_name', '!=', 'Anonim')->where('p.created_at', '<', $limit)
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pms_reservations as r')->whereColumn('r.profile_id', 'p.id')
-                ->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', ['confirmed', 'tentative', 'waitlist', 'inquiry', 'in_house'])))
+                ->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', self::ACTIVE_STATUSES)))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pms_reservation_guests as g')->join('pms_reservations as r', 'r.id', '=', 'g.reservation_id')
+                ->whereColumn('g.profile_id', 'p.id')
+                ->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', self::ACTIVE_STATUSES)))
             ->orderBy('p.id')->pluck('p.id');
     }
 }
