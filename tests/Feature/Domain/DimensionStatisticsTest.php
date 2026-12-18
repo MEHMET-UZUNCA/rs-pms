@@ -1,0 +1,62 @@
+<?php
+
+namespace Tests\Feature\Domain;
+
+use App\Domain\NightAudit\Services\DimensionStatistics;
+use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\NightAudit\Support\NightAuditAnswers;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\DB;
+
+/** Günlük istatistik boyutları: market, kaynak, fiyat kodu, uyruk, acenta, şirket (Suite8 Statistics by …). docs/03. */
+class DimensionStatisticsTest extends DomainTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DemoDataSeeder::class);   // iş günü 01.12.2026
+    }
+
+    private function rows(string $dimension, string $bd = '2026-12-01')
+    {
+        return DB::table('pms_daily_statistics')->where('property_id', $this->property)->where('business_date', $bd)->where('dimension', $dimension)->get();
+    }
+
+    public function test_night_audit_writes_every_dimension_and_they_add_up_to_total(): void
+    {
+        $runId = app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        $total = DB::table('pms_daily_statistics')->where('property_id', $this->property)->where('business_date', '2026-12-01')->where('dimension', 'total')->first();
+        $this->assertGreaterThan(0, (int) $total->rooms_sold);
+        $roomRevenue = (float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+            ->where('p.property_id', $this->property)->where('p.business_date', '2026-12-01')->where('t.type', 'revenue')->where('t.revenue_bucket', 'room')
+            ->whereNotNull('p.reservation_id')->sum('p.net_amount');
+        foreach (DimensionStatistics::DIMENSIONS as $dimension) {
+            $rows = $this->rows($dimension);
+            $this->assertNotEmpty($rows, $dimension);
+            $this->assertSame((int) $total->rooms_sold, (int) $rows->sum('rooms_sold'), $dimension.' oda gecesi toplamı');
+            $this->assertEqualsWithDelta($roomRevenue, (float) $rows->sum('room_revenue'), 0.01, $dimension.' oda geliri');
+            $this->assertSame(0, (int) $rows->sum('rooms_available'));
+        }
+        $result = json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'statistics')->value('result'), true);
+        $this->assertSame(DimensionStatistics::DIMENSIONS, array_keys($result['dimensions']));
+
+        // Yılmaz (1102): uyruğu ve fiyat kodu kendi satırında
+        $yilmaz = DB::table('pms_reservations as r')->join('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')
+            ->where('rm.number', '1102')->where('r.status', 'in_house')->first(['p.nationality_code']);
+        $this->assertGreaterThanOrEqual(1, (int) $this->rows('nationality')->firstWhere('dimension_key', (string) $yilmaz->nationality_code)?->rooms_sold);
+    }
+
+    public function test_backfill_fills_past_days_with_data_only_and_is_idempotent(): void
+    {
+        app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        $before = $this->rows('market_segment')->map(fn ($r) => [$r->dimension_key, (int) $r->rooms_sold, (float) $r->room_revenue])->all();
+        DB::table('pms_daily_statistics')->whereIn('dimension', DimensionStatistics::DIMENSIONS)->delete();
+
+        $this->artisan('pms:statistics-backfill')->assertSuccessful();
+        $this->assertSame($before, $this->rows('market_segment')->map(fn ($r) => [$r->dimension_key, (int) $r->rooms_sold, (float) $r->room_revenue])->all());
+        $count = DB::table('pms_daily_statistics')->whereIn('dimension', DimensionStatistics::DIMENSIONS)->count();
+        $this->artisan('pms:statistics-backfill', ['--overwrite' => true])->assertSuccessful();
+        $this->assertSame($count, DB::table('pms_daily_statistics')->whereIn('dimension', DimensionStatistics::DIMENSIONS)->count());
+        $this->assertSame(0, DB::table('pms_daily_statistics')->where('business_date', '2026-11-01')->count());   // verisiz gün yazılmaz
+    }
+}

@@ -47,7 +47,6 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 1. **Turndown.** Suite8'de turndown listesi ve durumu (gerekli / yapıldı) var; RS PMS'te yalnız görev tipi tanımlı (`task_type = turndown`).
    Gereken işler: rezervasyon ve profilde "turndown istiyor" işareti, akşam listesi ve telefon ekranında işaretleme.
 2. ~~**Room Rack süzgeçleri.**~~ Yapıldı: HK durumu, yalnız boş odalar ve oda özelliği süzgeçleri (docs/07 Oda Planı).
-3. **İstatistiğin diğer boyutları.** `pms_daily_statistics` tablosuna yalnız toplam ve oda tipi satırları yazılıyor. Market segment, kaynak, fiyat kodu,
-   uyruk, acenta ve şirket boyutları yazılmıyor.
+3. ~~**İstatistiğin diğer boyutları.**~~ Yapıldı: market, kaynak, fiyat kodu, uyruk, acenta, şirket; geçmiş günler `pms:statistics-backfill` (docs/03).
 4. **Kapı kilidi (key card) arayüzü (SORU-25).** Arayüz belgesinde geçiyor ama üründe yok (`pms_key_cards` tablosu boş duruyor). Suite8'deki
    encode / duplicate / delete akışı ve PMS tarafında gerekenler koordinatöre not olarak iletildi; otelin kilit sistemi öğrenilince yapılacak.

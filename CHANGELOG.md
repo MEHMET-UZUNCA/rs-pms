@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **İstatistik boyutları (Suite8 Statistics by …):** gece kapanışı `pms_daily_statistics`'e market, kaynak, fiyat kodu, uyruk, acenta ve şirket
+  satırlarını da yazar (oda gecesi, kişi, comp / HU, gelir, geliş / çıkış / no-show / iptal); geçmiş günler `php artisan pms:statistics-backfill`
+  ile (yalnız yazılmış gecesi / rezervasyon kaydı olan günler). docs/03. (M.U)
 - **Room Rack süzgeçleri (Suite8 Room Plan):** oda tipi ve kata ek olarak kat hizmeti durumu, oda özelliği ve "Yalnız boş" (görünen
   dönemde rezervasyonu ve OOO / OOS'u olmayan odalar); süzgeçler dönem değişince korunur. docs/07, docs/25. (M.U)
 - **Gece kapanışının OOO / OOS bitiş kaydı (test turu düşük a):** süresi biten arızanın dönüş durumu ve hizmet durumu oda durum geçmişine

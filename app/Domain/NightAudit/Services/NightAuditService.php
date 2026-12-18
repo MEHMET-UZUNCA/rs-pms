@@ -619,10 +619,13 @@ class NightAuditService
             $insert('room_type', $row->code, collect([$row]), (int) $row->room_type_id);
         }
 
+        // Suite8 Statistics by Market / Source / Rate Code / Nationality / Agent / Company (docs/03)
+        $dimensions = app(DimensionStatistics::class)->write((int) $property->id, $bd);
+
         // Defter bakiyeleri (Suite8 Trial Balance): misafir, depozito ve cari (A/R) — Geliştirici 1
         app(LedgerBalanceService::class)->record((int) $property->id, $bd);
 
-        return ['room_types' => $rows->count()];
+        return ['room_types' => $rows->count(), 'dimensions' => $dimensions];
     }
 
     private function advance(Property $property, string $bd, int $runId, ?int $userId): array

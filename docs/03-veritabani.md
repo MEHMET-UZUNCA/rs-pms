@@ -985,7 +985,17 @@ pms_daily_statistics:   id, property_id, business_date,
                         — L2: gece kapanışı (statistics adımı) doldurur: walk_ins (is_walk_in, o gün giriş), cancellations (o iş günü
                           iptale çevrilen; durum geçmişi), rooms_day_use (o gün giren günübirlik), rooms_sold_tentative / blocks_* (o günün
                           müsaitliği: sold_tentative, block_remaining_*), *_gross (brüt = tutar, vergi dahil), telephone / allinc_* gelirleri.
-                          Yalnız total ve room_type boyutları yazılır; diğer boyutlar (market_segment …) henüz yazılmaz.
+                        — Boyutlar (DimensionStatistics; Suite8 Statistics by Market / Source / Rate Code / Nationality / Agent / Company):
+                          market_segment, source, rate_code (anahtar: kod), nationality (ülke kodu), agent, company (profil id); değeri
+                          olmayan '' anahtarında. Oda gecesi / kişi / comp / HU: o gün yazılmış (posted) geceler (in_house / checked_out);
+                          market ve fiyat kodu gecenin, diğerleri rezervasyonun / profilin. Gelir: o iş gününün gelir kayıtları, kaydın
+                          rezervasyonu üzerinden (market: kaydın market kodu, yoksa rezervasyonun; fiyat kodu: kaydın gecesinin, yoksa
+                          rezervasyonun); rezervasyonsuz hesap (FA) kaydı boyutlara girmez. Geliş / çıkış / no-show / iptal / walk-in /
+                          günübirlik: rezervasyon sayısı. rooms_available boyut satırında 0; occupancy_pct, adr, revpar otelin satılabilir
+                          odasına / boyutun satılan odasına göre. Bir boyutun satırlarının rooms_sold toplamı total satırına eşittir.
+                          Gece kapanışı yazar (sil + yeniden yaz); geçmiş günler: `php artisan pms:statistics-backfill [--from= --to=
+                          --property= --overwrite]` — yalnız verisi olan günler (yazılmış gece ya da rezervasyona bağlı gelir kaydı), toplam /
+                          oda tipi satırlarına dokunmaz; Fidelio'dan aktarılan geçmiş günlerde gece / kayıt yoksa o gün atlanır.
 pms_daily_revenue:      id, property_id, business_date, transaction_code_id FK, outlet_id FK null,
                         postings_count, net_amount, tax_amount, gross_amount     — Logo'ya kaynak
 pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar/package; gece kapanışı guest, deposit, ar yazar — LedgerBalanceService),
