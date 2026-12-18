@@ -145,9 +145,9 @@ Kullanıcı kararı: hepsi yapılacak, gerekmeyecek olanlar bekletilecek.
 | 2 | Döviz bozdurma, kasa devri / para çekme (kasa kapanışına bağlı) — docs/19 | ✅ |
 | 3 | Rezervasyon ekleri: kart provizyonu, güvence depozitosu, giriş/çıkış uyarıları, notlar, özel istekler, amenity, transfer | ✅ |
 | 4 | Profil ekleri: tercihler, ilişkiler, üyelikler, anlaşmalı fiyatlar, pazarlama kodları — docs/07 §7.3 | ✅ |
-| 5 | Finans ayarları: acenta komisyonu, vergi muafiyeti / stopaj, depozito ve iptal kuralları, voucher, rebate kodları | sırada |
-| 6 | Fiyat ekleri: promosyonlar, doluluğa göre fiyat, guardrail, gün tipleri ve takvim, kısıtlar | sırada |
-| 7 | Odalar ve yönetim: bağlantılı odalar, oda uyuşmazlıkları, çamaşırhane, kontrol listeleri, bütçe, elle istatistik, kayıtlı raporlar, onay istekleri | kısmen: SORU-7, MUR / DND (+ API), uyuşmazlıklar (EKSIK-20) ✅; OOO / OOS sebepleri (B7), Inspected kontrol listesi (B5; zorunluluk ayarı, Varsayılan (Suite8): isteğe bağlı), bağlantılı odalar (B6) ✅ |
+| 5 | Finans ayarları: acenta komisyonu, vergi muafiyeti / stopaj, depozito ve iptal kuralları, voucher, rebate kodları | ✅ Komisyonlar (`/commissions`, ekstre) ve Komisyon kodları (`/settings/commission-codes`); Vergi muafiyetleri (`/settings/tax-exemptions`), stopaj cari hesapta (tahsilatta stopaj, stopaj belgesi); İptal ve depozito politikaları (`/settings/policies`, docs/22); Voucher (`/vouchers`, basım) ve Voucher tipleri (`/settings/voucher-types`); Rebate kodları (`/settings/rebate-codes`) — docs/20 |
+| 6 | Fiyat ekleri: promosyonlar, doluluğa göre fiyat, guardrail, gün tipleri ve takvim, kısıtlar | ✅ Promosyonlar (`/settings/promotions`), Doluluğa göre fiyat (`/settings/occupancy-rates`, ayar Genel ayarlar → Fiyat), Fiyat sınırları (`/settings/rate-guardrails`) — docs/22; Gün tipleri ve takvim (`/settings/day-types`); Fiyat kısıtlamaları (`/settings/rate-restrictions`) — docs/21 |
+| 7 | Odalar ve yönetim: bağlantılı odalar, oda uyuşmazlıkları, çamaşırhane, kontrol listeleri, bütçe, elle istatistik, kayıtlı raporlar, onay istekleri | kısmen: SORU-7, MUR / DND (+ API), uyuşmazlıklar (EKSIK-20) ✅; OOO / OOS sebepleri (B7), Inspected kontrol listesi (B5; zorunluluk ayarı, Varsayılan (Suite8): isteğe bağlı), bağlantılı odalar (B6) ✅; çamaşırhane (Simphony'den, otel kararı) ve onay istekleri (Suite8'de karşılığı yok) karar verildi, ekran yok (aşağıda "Karar verilenler"). **Eksik (ekranı yok):** bütçe (`pms_budgets`), elle istatistik (`pms_manual_statistics`), kayıtlı raporlar (`pms_saved_reports`) |
 
 **Bekliyor** (şimdilik yapılmayacak):
 

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **docs/eksikler.md: parti 5 ve 6 tamam, parti 7'de kalanlar (Geliştirici 1):** Parti 5 (komisyon, komisyon kodları, vergi muafiyeti,
+  stopaj, iptal / depozito politikaları, voucher ve tipleri, rebate kodları) ve parti 6 (promosyonlar, doluluğa göre fiyat, fiyat
+  sınırları, gün tipleri ve takvim, fiyat kısıtlamaları) ekranlarıyla doğrulandı, ✅. Parti 7'de çamaşırhane ve onay istekleri karar
+  verildi; ekranı olmayanlar: bütçe, elle istatistik, kayıtlı raporlar. Test: PartyScreensTest (adı geçen her ekran açılır).
 - **Çamaşırhane: Simphony'den kaydedilen gelir merkezi, PMS ekranı yok (otel kararı) (Geliştirici 1):** Karar docs/eksikler.md
   ("Karar verilenler"), docs/04, docs/03 ve docs/09'a yazıldı; `pms_laundry_*` tabloları kullanılmıyor. Simphony eşlemesi doğrulandı:
   RVC 9 → outlet LAUN (varsayılan 510, 510–512), her Simphony outlet'inde satış kalemi 7 → 510, 510'un indirimi 511. Test:
