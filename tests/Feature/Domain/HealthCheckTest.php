@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Domain;
 
-use App\Console\Commands\HealthCheck;
 use App\Domain\Core\Services\Scan\ScanInboxSettings;
+use App\Support\Health\SystemHealth;
 use App\Support\Heartbeat;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
@@ -20,13 +20,12 @@ class HealthCheckTest extends DomainTestCase
         $this->dir = sys_get_temp_dir().'/rspms-health-'.uniqid();
         mkdir("{$this->dir}/backups", 0777, true);
         mkdir("{$this->dir}/scan", 0777, true);
-        putenv("BACKUP_PATH={$this->dir}/backups");
+        config(['backup.path' => "{$this->dir}/backups", 'backup.copy_path' => null]);
     }
 
     protected function tearDown(): void
     {
-        putenv('BACKUP_PATH');
-        HealthCheck::$mountsFile = '/proc/mounts';
+        SystemHealth::$mountsFile = '/proc/mounts';
         exec('rm -rf '.escapeshellarg($this->dir));
         parent::tearDown();
     }
@@ -104,7 +103,7 @@ class HealthCheckTest extends DomainTestCase
         $this->healthyServicesAndBackups();
         ScanInboxSettings::save($this->property, ['inbox_path' => "{$this->dir}/scan", 'enabled' => true], null);
         file_put_contents("{$this->dir}/mounts", "/dev/sda1 / ext4 rw 0 0\n");
-        HealthCheck::$mountsFile = "{$this->dir}/mounts";
+        SystemHealth::$mountsFile = "{$this->dir}/mounts";
 
         [$code, $checks] = $this->health();
         $this->assertSame(1, $code);
