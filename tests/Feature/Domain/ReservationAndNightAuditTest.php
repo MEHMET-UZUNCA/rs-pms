@@ -176,13 +176,33 @@ class ReservationAndNightAuditTest extends DomainTestCase
         $folio = Folio::query()->where('reservation_id', $res->id)->where('window', 1)->firstOrFail();
         $codes = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
             ->where('p.folio_id', $folio->id)->pluck('p.amount', 't.code')->map(fn ($a) => (float) $a)->sortKeys()->all();
-        // 2000 / 2600 oranı: 800 → 615,38; 1800 → 1384,62 (kuruş farkı son satırda); toplam = gece fiyatı
-        $this->assertSame(['100' => 0.0, '110' => 615.38, '130' => 1384.62], $codes);
+        // 2000 / 2600 oranı: 800 → 615,38; 1800 → 1384,62 (kuruş farkı son satırda); toplam = gece fiyatı (0 oda satırı yazılmaz: düşük 2)
+        $this->assertSame(['110' => 615.38, '130' => 1384.62], $codes);
         $this->assertSame(2000.0, round(array_sum($codes), 2));
         $this->assertTrue(min($codes) >= 0);
         $this->assertSame('2000.00', (string) $folio->fresh()->balance);
         $audit = json_decode(DB::table('pms_audit_logs')->where('action', 'room_charge_clamped')->where('auditable_id', $res->id)->value('new_values'), true);
         $this->assertSame([2000, 2600, 0.769231], [$audit['night_amount'], $audit['package_amount'], $audit['ratio']]);
+        $night = $res->nightRows()->where('stay_date', '2026-12-01')->first();
+        $this->assertSame(['posted', null], [$night->status, $night->posted_posting_id]);   // 0 oda satırı yok: gece yine yazılmış sayılır
+    }
+
+    public function test_clamped_night_posts_zero_room_line_when_setting_is_on(): void
+    {
+        // Düşük 2: post_zero_room_charges açıkken eski davranış — 0,00 oda satırı yazılır, gece ona bağlanır
+        \App\Support\GlobalSettings::save($this->property, 'night_audit', ['post_zero_room_charges' => true], null);
+        $res = $this->book();
+        $res->nightRows()->where('stay_date', '2026-12-01')->update(['amount' => 2000, 'manual_amount' => 2000]);
+        $this->reservations->assignRoom($res, $this->room());
+        $res = $this->reservations->checkIn($res->fresh());
+        app(NightAuditService::class)->run($this->property);
+        $folio = Folio::query()->where('reservation_id', $res->id)->where('window', 1)->firstOrFail();
+        $codes = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+            ->where('p.folio_id', $folio->id)->pluck('p.amount', 't.code')->map(fn ($a) => (float) $a)->sortKeys()->all();
+        $this->assertSame(['100' => 0.0, '110' => 615.38, '130' => 1384.62], $codes);
+        $this->assertNotNull(DB::table('pms_audit_logs')->where('action', 'room_charge_clamped')->where('auditable_id', $res->id)->value('id'));
+        $night = $res->nightRows()->where('stay_date', '2026-12-01')->first();
+        $this->assertSame((int) DB::table('pms_postings')->where('folio_id', $folio->id)->whereRaw('amount = 0')->value('id'), (int) $night->posted_posting_id);
     }
 
     public function test_board_share_change_above_manual_night_price_is_blocked(): void
