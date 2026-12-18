@@ -119,10 +119,10 @@ class HealthCheck extends Command
     {
         $minGb = max(0.1, (float) $this->option('min-free-gb'));
         $paths = ['storage' => storage_path()];
-        if ($backup = env('BACKUP_PATH')) {
+        if ($backup = config('backup.path')) {
             $paths['yedek'] = $backup;
         }
-        if ($copy = env('BACKUP_COPY_PATH')) {
+        if ($copy = config('backup.copy_path')) {
             $paths['yedek kopyası'] = $copy;
         }
         $seen = [];
@@ -147,7 +147,7 @@ class HealthCheck extends Command
 
     private function backups(): void
     {
-        $dir = rtrim((string) (env('BACKUP_PATH') ?: storage_path('app/backups')), '/');
+        $dir = rtrim((string) (config('backup.path') ?: storage_path('app/backups')), '/');
         $newest = function (string $dir, string $pattern): ?int {
             $times = array_map('filemtime', glob("{$dir}/{$pattern}") ?: []);
 
@@ -159,7 +159,7 @@ class HealthCheck extends Command
         $this->add('Yedek: veritabanı', $db && $db > now()->subHours(26)->getTimestamp() ? 'ok' : 'fail', "{$dir}: son yedek ".$age($db));
         $files = $newest($dir, 'rs-pms_files_*.tar.gz');
         $this->add('Yedek: dosyalar', $files && $files > now()->subHours(50)->getTimestamp() ? 'ok' : 'warn', "{$dir}: son dosya yedeği ".$age($files));
-        if ($copy = env('BACKUP_COPY_PATH')) {
+        if ($copy = config('backup.copy_path')) {
             $c = is_dir($copy) ? ($newest(rtrim($copy, '/'), 'rs-pms_*.gz') ?? null) : null;
             $this->add('Yedek: ikinci kopya', $c && $c > now()->subHours(26)->getTimestamp() ? 'ok' : 'fail',
                 is_dir($copy) ? "{$copy}: son kopya ".$age($c) : "{$copy} yok / bağlı değil");

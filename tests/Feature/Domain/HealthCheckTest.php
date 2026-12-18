@@ -20,12 +20,12 @@ class HealthCheckTest extends DomainTestCase
         $this->dir = sys_get_temp_dir().'/rspms-health-'.uniqid();
         mkdir("{$this->dir}/backups", 0777, true);
         mkdir("{$this->dir}/scan", 0777, true);
-        putenv("BACKUP_PATH={$this->dir}/backups");
+        config(['backup.path' => "{$this->dir}/backups"]);
     }
 
     protected function tearDown(): void
     {
-        putenv('BACKUP_PATH');
+        config(['backup.path' => null]);
         HealthCheck::$mountsFile = '/proc/mounts';
         exec('rm -rf '.escapeshellarg($this->dir));
         parent::tearDown();

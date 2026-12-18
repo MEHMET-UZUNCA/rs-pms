@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Yedek ayarları config/backup.php'de:** `pms:backup` ve `pms:health` `BACKUP_PATH` / `BACKUP_COPY_PATH` / `BACKUP_KEEP_DAYS`'i artık
+  `config('backup.*')` üzerinden okur (env() yalnız config/ içinde). `.env` anahtarları değişmedi. (M.U)
 - **E2E-2 — Kasa kapatma düğmesi örtülüyordu:** 1366×768'de açık vardiyada "Döviz bozma / kasa aktarımı" bölümü "Vardiyayı kapat"
   düğmesinin üstüne biniyordu. Düğmeye fareyle basılamıyordu, yalnız F10 çalışıyordu. Izgara satırları artık içerik kadar uzar
   (`auto-rows-max`). Tarayıcı duman testi buldu. (M.U)

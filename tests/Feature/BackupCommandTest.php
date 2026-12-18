@@ -15,8 +15,8 @@ class BackupCommandTest extends TestCase
         $pdo = new \PDO("sqlite:{$db}");
         $pdo->exec('CREATE TABLE t (x TEXT); INSERT INTO t VALUES ("rocks")');
         config(['database.connections.backup_test' => ['driver' => 'sqlite', 'database' => $db, 'prefix' => '']]);
-        putenv("BACKUP_PATH={$base}/out");
-        putenv("BACKUP_COPY_PATH={$base}/copy");
+        config(['backup.path' => "{$base}/out"]);
+        config(['backup.copy_path' => "{$base}/copy"]);
         mkdir("{$base}/out");
         touch("{$base}/out/rs-pms_old.sql.gz", strtotime('-40 days'));
 
@@ -27,8 +27,8 @@ class BackupCommandTest extends TestCase
         $this->assertCount(1, glob("{$base}/copy/rs-pms_backup_test_*.sqlite.gz"));
         $this->assertFileDoesNotExist("{$base}/out/rs-pms_old.sql.gz");   // 30 günden eski silindi
 
-        putenv('BACKUP_PATH');
-        putenv('BACKUP_COPY_PATH');
+        config(['backup.path' => null]);
+        config(['backup.copy_path' => null]);
         array_map('unlink', array_merge(glob("{$base}/*/*"), [$db]));
     }
 
@@ -45,8 +45,8 @@ class BackupCommandTest extends TestCase
         config(['database.connections.backup_test' => ['driver' => 'sqlite', 'database' => $db, 'prefix' => '']]);
         $storage = $this->app->storagePath();
         $this->app->useStoragePath("{$base}/storage");
-        putenv("BACKUP_PATH={$base}/out");
-        putenv("BACKUP_COPY_PATH={$base}/copy");
+        config(['backup.path' => "{$base}/out"]);
+        config(['backup.copy_path' => "{$base}/copy"]);
         try {
             $this->assertSame(0, Artisan::call('pms:backup', ['--connection' => 'backup_test', '--files' => true]));
             $archives = glob("{$base}/out/rs-pms_files_*.tar.gz");
@@ -57,8 +57,8 @@ class BackupCommandTest extends TestCase
             $this->assertEmpty(array_filter($list, fn ($f) => str_starts_with($f, 'private/tmp')));
         } finally {
             $this->app->useStoragePath($storage);
-            putenv('BACKUP_PATH');
-            putenv('BACKUP_COPY_PATH');
+            config(['backup.path' => null]);
+            config(['backup.copy_path' => null]);
             exec('rm -rf '.escapeshellarg($base));
         }
     }

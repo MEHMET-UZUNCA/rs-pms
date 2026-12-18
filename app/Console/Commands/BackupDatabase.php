@@ -25,7 +25,7 @@ class BackupDatabase extends Command
     {
         $name = $this->option('connection') ?: config('database.default');
         $db = config("database.connections.{$name}");
-        $dir = rtrim((string) (env('BACKUP_PATH') ?: storage_path('app/backups')), '/');
+        $dir = rtrim((string) (config('backup.path') ?: storage_path('app/backups')), '/');
         File::ensureDirectoryExists($dir, 0750);
         $stamp = now()->format('Y-m-d_His');
         $file = "{$dir}/rs-pms_{$name}_{$stamp}.".($db['driver'] === 'sqlite' ? 'sqlite.gz' : 'sql.gz');
@@ -68,14 +68,14 @@ class BackupDatabase extends Command
             $files[] = $archive;
         }
 
-        if ($copy = env('BACKUP_COPY_PATH')) {
+        if ($copy = config('backup.copy_path')) {
             File::ensureDirectoryExists($copy);
             foreach ($files as $f) {
                 File::copy($f, rtrim($copy, '/').'/'.basename($f)) ? $this->info('Kopya: '.$copy.'/'.basename($f)) : $this->warn('Kopyalanamadı: '.$copy);
             }
         }
 
-        $keep = (int) ($this->option('keep') ?: env('BACKUP_KEEP_DAYS', 30));
+        $keep = (int) ($this->option('keep') ?: config('backup.keep_days', 30));
         $deleted = 0;
         foreach (glob("{$dir}/rs-pms_*") ?: [] as $old) {
             if (filemtime($old) < now()->subDays($keep)->getTimestamp() && @unlink($old)) {
