@@ -27,6 +27,15 @@ class QuickReservationTest extends DomainTestCase
             ->assertSee('data-quick-table', false)->getContent();
         $this->assertStringContainsString('15.000,00', $html);   // 3 gece × 5.000
         $this->assertStringContainsString('5.000,00', $html);
+        $this->assertStringContainsString('data-quick-book="YMF"', $html);
+
+        // Düşük e (Suite8): tarih için fiyatı olmayan oda tipi "müsait değil", rezervasyon düğmesi yok
+        $other = DB::table('pms_room_types')->where('property_id', $this->property)->where('id', '!=', $type)->orderBy('id')->first();
+        DB::table('pms_rate_amounts')->where('rate_code_id', $rate)->where('room_type_id', $other->id)->delete();
+        $html = $this->actingAs($user)->get('/quick-reservation?arrival='.$bd->addDay()->format('d.m.Y').'&nights=3&adults=2&rate='.$rate)->assertOk()->getContent();
+        $this->assertStringContainsString('data-quick-unpriced="'.$other->code.'"', $html);
+        $this->assertStringNotContainsString('data-quick-book="'.$other->code.'"', $html);
+        $this->assertStringContainsString('data-quick-book="YMF"', $html);
 
         $card = $this->actingAs($user)->get('/reservations/new?arrival='.$bd->addDay()->format('d.m.Y').'&departure='.$bd->addDays(4)->format('d.m.Y').'&room_type='.$type.'&rate='.$rate.'&adults=3')->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/<option value="'.$rate.'"[^>]*selected/', $card);

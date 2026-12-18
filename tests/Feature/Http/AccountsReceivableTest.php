@@ -117,6 +117,11 @@ class AccountsReceivableTest extends DomainTestCase
             $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/charges", ['amount' => $zero, 'reference' => 'Sıfır'])->assertSessionHasErrors('amount');
         }
         $this->assertSame(0, DB::table('pms_ar_invoices')->where('ar_account_id', $acc->id)->where('reference', 'Sıfır')->count());
+        // HATA-135: ekran iletiyi kendi kutusunda gösterir; genel kutu yinelemez (ileti bir kez)
+        $html = $this->actingAs($this->user)->from("/accounts-receivable/{$acc->id}")->followingRedirects()
+            ->post("/accounts-receivable/{$acc->id}/charges", ['amount' => '0,00', 'reference' => 'Sıfır'])->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, e(__('pms.billing.err_zero_amount', ['attribute' => __('pms.billing.amount')]))));
+        $this->assertStringNotContainsString('data-validation-errors', $html);
         $code = (int) TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'bank_transfer')->value('id');
         $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments", ['transaction_code_id' => $code, 'amount' => '50,00', 'reference' => 'EFT'])
             ->assertSessionHasNoErrors();

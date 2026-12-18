@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Düşük (e): hızlı rezervasyonda fiyatsız satır müsait değil (Geliştirici 1):** Tarihler için tutarı olmayan oda tipi ("—") yine
+  "Rezervasyon" düğmesi gösteriyor, kart da reddediyordu. Suite8 gibi satır "Müsait değil (bu tarihlerde fiyat yok)" yazar, düğme yok
+  — Varsayılan (Suite8). Fiyat sorgusu tablosunda fiyatsız hücre zaten bağlantısızdı. docs/21. Test: QuickReservationTest.
+- **HATA-135: doğrulama iletisi her ekranda görünür (Geliştirici 1):** Folyo ekranında "0,00", "-0", "abc" tutarı ya da bilinmeyen kod
+  ileti olmadan geri dönüyordu (yalnız kırmızı çerçeve; ödeme tutarı bakiyeyle eziliyordu). Ana şablon (layouts/app) artık `$errors`
+  iletilerini Suite8 ileti kutusu gibi gösterir; ekran iletiyi kendi kutusunda zaten gösteriyorsa yinelemez (cari hesap, kart, ayar
+  ekranları). Folyo: borç ve ödeme formu gizli `_form` alanıyla ayrılır, eski girdi ve hata çerçevesi yalnız gönderilen forma döner,
+  imleç ilk hatalı alanda (autofocus), seçilen ödeme kodu korunur. Testler: BillingScreenTest (followingRedirects ile ileti, girdi,
+  odak), AccountsReceivableTest (ileti bir kez).
 - **Düşük (b): sıfır tutarlı kayıt reddedilir (Geliştirici 1):** `not_in:0` metin karşılaştırdığı için "0.00", "0,00", "-0" ve kuruşa
   yuvarlanınca 0 olan tutarlar geçiyor, folyoya 0 tutarlı ödeme / borç yazılıyordu. Yeni `App\Rules\NonZeroAmount` (kuruşa yuvarlanmış
   değer 0 ise "Tutar sıfır olamaz."): folyo ödemesi (depozito ödemesi dahil), elle borç (paid-out dahil; birim fiyat × adet ya da dövizden

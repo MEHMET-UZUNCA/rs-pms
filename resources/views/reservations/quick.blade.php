@@ -19,16 +19,17 @@
                 <th class="text-right">{{ __('pms.quickres.average') }}</th><th class="text-right">{{ __('pms.quickres.total') }}</th><th class="w-40"></th></tr></thead>
             <tbody>
             @foreach ($rows as $r)
-                @php $ok = $r->fits && ($r->available ?? 0) > 0 && $r->restricted === ''; @endphp
+                @php $priced = $r->total !== null; $ok = $priced && $r->fits && ($r->available ?? 0) > 0 && $r->restricted === ''; @endphp
                 <tr @class(['is-inactive' => ! $ok])>
                     <td><b>{{ $r->code }}</b> {{ $r->name }}@unless ($r->fits) <span class="text-[11px] text-danger">{{ __('pms.quickres.too_many') }}</span>@endunless
                         @if ($r->restricted !== '')<div class="text-[11px] text-danger" data-quick-restricted>{{ $r->restricted }}</div>@endif</td>
                     <td @class(['text-right tabular-nums font-semibold', 'text-danger' => ($r->available ?? 0) <= 0])>{{ $r->available ?? '—' }}</td>
                     <td class="text-right tabular-nums">{{ $money($r->average) }}</td>
                     <td class="text-right tabular-nums font-semibold">{{ $money($r->total) }} @if ($r->total !== null)<span class="text-muted font-normal text-[12px]">{{ $rateCode?->currency_code }}</span>@endif</td>
-                    <td>@can('permission', 'reservations.edit')
+                    {{-- Suite8: tarih için fiyatı olmayan fiyat kodu satırı "müsait değil", rezervasyon düğmesi yok (kart zaten reddeder) --}}
+                    <td>@if (! $priced)<span class="text-[12px] text-danger" data-quick-unpriced="{{ $r->code }}">{{ __('pms.quickres.no_price') }}</span>@else @can('permission', 'reservations.edit')
                         <a href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $r->id, 'rate' => $rateCode?->id, 'adults' => $adults, 'children' => $children]) }}"
-                           @class(['btn !h-7', 'btn-primary' => $ok]) data-quick-book="{{ $r->code }}">{{ __('pms.quickres.book') }}</a>@endcan</td>
+                           @class(['btn !h-7', 'btn-primary' => $ok]) data-quick-book="{{ $r->code }}">{{ __('pms.quickres.book') }}</a>@endcan @endif</td>
                 </tr>
             @endforeach
             </tbody>

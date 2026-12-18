@@ -90,6 +90,35 @@ class BillingScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post("/folios/postings/{$p}/split", ['split_mode' => 'amount', 'split_value' => '0,00'])->assertSessionHasErrors('split_value');
     }
 
+    /** HATA-135: folyo ekranı doğrulama iletisini gösterir; girilen değer gönderilen formda kalır, imleç hatalı alanda (Suite8 ileti kutusu). */
+    public function test_validation_message_is_rendered_and_input_kept(): void
+    {
+        $page = "/folios/reservations/{$this->res->id}";
+        $visa = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '910')->value('id');
+        $html = $this->actingAs($this->user)->from($page)->followingRedirects()
+            ->post('/folios/payments', ['reservation_id' => $this->res->id, 'window' => 1, 'payment_code_id' => $visa, 'amount' => '0,00', '_form' => 'payment'])
+            ->assertOk()->assertSee('data-validation-errors', false)->assertSee(__('pms.billing.err_zero_amount', ['attribute' => __('pms.billing.amount')]))->getContent();
+        $doc = new \DOMDocument;
+        @$doc->loadHTML($html);
+        $xp = new \DOMXPath($doc);
+        $pay = $xp->query('//form[contains(@action, "/folios/payments")]//input[@name="amount"]')->item(0);
+        $this->assertSame('0.00', $pay->getAttribute('value'));   // girilen tutar (normalize) kalır, bakiye ile ezilmez
+        $this->assertTrue($pay->hasAttribute('autofocus'));
+        $this->assertStringContainsString('input-error', $pay->getAttribute('class'));
+        $this->assertSame((string) $visa, $xp->query('//select[@name="payment_code_id"]/option[@selected]')->item(0)?->getAttribute('value'));
+        $charge = $xp->query('//form[contains(@action, "/folios/postings")]//input[@name="amount"]')->item(0);
+        $this->assertSame('', $charge->getAttribute('value'));   // öteki formun alanı boş, işaretsiz
+        $this->assertStringNotContainsString('input-error', $charge->getAttribute('class'));
+
+        // borç: sayısal olmayan tutar ve bilinmeyen kod da iletiyle döner
+        $this->actingAs($this->user)->from($page)->followingRedirects()
+            ->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '510', 'amount' => 'abc', '_form' => 'charge'])
+            ->assertOk()->assertSee('data-validation-errors', false)->assertSee('value="abc"', false);
+        $this->actingAs($this->user)->from($page)->followingRedirects()
+            ->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '9999', 'amount' => '10', '_form' => 'charge'])
+            ->assertOk()->assertSee(__('pms.billing.unknown_code', ['code' => '9999']))->assertSee('value="9999"', false);
+    }
+
     public function test_correction_and_transfer_to_other_window(): void
     {
         $cafe = DB::table('pms_postings')->where('folio_id', DB::table('pms_folios')->where('reservation_id', $this->res->id)->value('id'))
