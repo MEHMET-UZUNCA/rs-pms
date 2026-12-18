@@ -460,6 +460,15 @@ pms_package_elements: id, package_id FK, transaction_code_id FK  — Kahvaltı g
 ```
 Gece kapanışında paketli oda ücreti: *oda geliri = gecelik fiyat − paket elemanları*; her eleman kendi işlem koduna ayrı kayıt.
 
+**Yazma ritmi ve ek paketler (HATA-115, `PackagePosting`):** paket yalnız ritim gecesinde yazılır — `every_night` her gece, `arrival`
+geliş gecesi, `departure` son gece (çıkıştan önceki gece; günübirlikte tek gece), `once` paket döneminin ilk gecesi (o paket
+rezervasyona bir kez yazılmışsa tekrar yazılmaz). Ritim dışı gecede pansiyon payı 0'dır, gece fiyatının tamamı oda geliridir.
+Fiyata dahil (`is_included_in_rate`) paket oda ücretinden düşülür; dahil olmayan paket ritim gecesinde ayrıca ücretlendirilir.
+Ek paketler (`pms_reservation_packages`) rezervasyon kartının Packages sekmesinden (Alt+4) eklenir / kaldırılır: dönem konaklama
+geceleri içinde, tutar adet × eleman tutarı; `amount_override` girilirse adet × elle tutar, paketin ilk elemanının koduna tek satır.
+Kaldırılan ek paketin yazılmış geceleri folyoda kalır. `is_allowance` (harcama hakkı, Simphony'de kullanıldıkça düşme) henüz
+uygulanmaz: eleman normal paket satırı olarak yazılır — Simphony entegrasyonuyla birlikte ayrı iş (takip).
+
 ### pms_rate_restrictions — Günlük kısıtlar
 ```
 id, property_id, rate_code_id FK null, room_type_id FK null, date DATE,

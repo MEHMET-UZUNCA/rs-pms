@@ -178,6 +178,14 @@ return [
         'day_use' => 'Day use',
         'day_use_hint' => 'Day use (no overnight stay): departure = arrival, one day rate from the rate code or a manual rate',
         'err_same_day' => 'Departure must be after arrival; tick "Day use" for a same-day stay.',
+        'addons_title' => 'Add-on packages',
+        'addon_package' => 'Package',
+        'addon_amount' => 'Manual amount (per unit)',
+        'addon_none' => 'No add-on packages on this reservation.',
+        'addon_added' => 'Add-on package added.',
+        'addon_removed' => 'Add-on package removed.',
+        'addon_confirm_delete' => 'Remove the add-on package? Nights already posted stay on the folio.',
+        'addon_hint' => 'Add-on packages are posted by night audit according to the package posting rhythm (every night / arrival / last night / once): included packages are deducted from the room charge, others are charged in addition. With a manual amount, quantity × amount is posted to the department code of the first package element.',
     ],
 
     'billing' => [
@@ -693,6 +701,8 @@ Müller, Anna
         'block_over_allotment' => ':date, :type: rooms picked up (:picked) would exceed the block allotment (:allotted); increase the allotment first.',
         'block_type_picked' => ':count reservation(s) are picked up in room type :type; the room type cannot be removed from the block. Move them to another type or cancel them first.',
         'room_taken_extend' => 'Room :room is booked by another reservation (:res) on :date; the dates cannot be changed. Move this or the other reservation to another room first.',
+        'addon_closed' => 'Add-on packages cannot be added to a closed reservation.',
+        'addon_dates' => 'Add-on package dates must be within the nights of the stay (:from – :to).',
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',

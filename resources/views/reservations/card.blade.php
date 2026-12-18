@@ -524,7 +524,7 @@
         <section data-tab-panel="packages" class="p-3 flex flex-col gap-2" hidden>
             @php $pkg = $r->rateCode?->package; @endphp
             @if ($pkg)
-                <div><b>{{ $pkg->code }}</b> {{ $pkg->name }} <span class="text-muted text-[12.5px]">· {{ __('pms.res.rate_code') }} {{ $r->rateCode->code }} · {{ $pkg->is_included_in_rate ? __('pms.card.pkg_included') : __('pms.card.pkg_extra') }}</span></div>
+                <div><b>{{ $pkg->code }}</b> {{ $pkg->name }} <span class="text-muted text-[12.5px]">· {{ __('pms.res.rate_code') }} {{ $r->rateCode->code }} · {{ $pkg->is_included_in_rate ? __('pms.card.pkg_included') : __('pms.card.pkg_extra') }} · {{ __('pms.catalog.rhythms.'.($pkg->posting_rhythm ?: 'every_night')) }}</span></div>
                 <table class="grid-table max-w-2xl">
                     <thead><tr><th>{{ __('pms.billing.department_code') }}</th><th>{{ __('pms.card.pkg_calc') }}</th><th class="text-right">{{ __('pms.card.pkg_adult') }}</th><th class="text-right">{{ __('pms.card.pkg_child') }}</th></tr></thead>
                     <tbody>@foreach ($boardElements as $e)<tr><td>{{ $e->code }} {{ $e->name }}</td><td>{{ __('pms.card.pkg_calcs.'.$e->calc) }}</td><td class="text-right">{{ $money($e->amount_adult) }}</td><td class="text-right">{{ $money($e->amount_child) }}</td></tr>@endforeach</tbody>
@@ -533,6 +533,40 @@
                 <p class="text-muted">{{ __('pms.card.no_package') }}</p>
             @endif
             <p class="text-[12px] text-muted">{{ __('pms.card.pkg_hint') }}</p>
+            {{-- HATA-115: ek paketler (Suite8 reservation packages) — ritmine göre gece kapanışında yazılır --}}
+            @unless ($new)
+                <fieldset class="border border-line rounded p-2 max-w-5xl" data-addon-packages>
+                    <legend class="px-1 font-semibold">{{ __('pms.card.addons_title') }}</legend>
+                    <table class="grid-table">
+                        <thead><tr><th>{{ __('pms.card.addon_package') }}</th><th>{{ __('pms.catalog.rhythm') }}</th><th class="text-right">{{ __('pms.fixed.quantity') }}</th>
+                            <th>{{ __('pms.fixed.from') }}</th><th>{{ __('pms.fixed.to') }}</th><th class="text-right">{{ __('pms.card.addon_amount') }}</th><th></th></tr></thead>
+                        <tbody>
+                        @forelse ($addonPackages as $ap)
+                            <tr data-addon-row="{{ $ap->id }}"><td class="font-semibold">{{ $ap->code }} {{ $ap->name }} <span class="text-muted text-[12px]">{{ $ap->is_included_in_rate ? __('pms.card.pkg_included') : __('pms.card.pkg_extra') }}</span></td>
+                                <td>{{ __('pms.catalog.rhythms.'.($ap->posting_rhythm ?: 'every_night')) }}</td><td class="text-right">{{ $ap->quantity }}</td>
+                                <td>{{ $date($ap->date_from) }}</td><td>{{ $date($ap->date_to) }}</td><td class="text-right">{{ $ap->amount_override !== null ? $money($ap->amount_override) : '' }}</td>
+                                <td>@unless ($locked)<button form="ap-del-{{ $ap->id }}" class="btn !h-6 !px-2" title="{{ __('pms.common.delete') }}">✕</button>@endunless</td></tr>
+                        @empty
+                            <tr><td colspan="7" class="text-center text-muted py-3">{{ __('pms.card.addon_none') }}</td></tr>
+                        @endforelse
+                        </tbody>
+                    </table>
+                    @unless ($locked)
+                        @php $apLast = $r->is_day_use ? $r->arrival_date : $r->departure_date->copy()->subDay(); @endphp
+                        <div class="flex flex-wrap items-end gap-2 mt-2">
+                            <label class="flex flex-col"><span class="field-label">{{ __('pms.card.addon_package') }} *</span>
+                                <select name="package_id" form="addon-package-form" class="input w-64" required><option value=""></option>
+                                    @foreach ($packageChoices as $pc)<option value="{{ $pc->id }}">{{ $pc->code }} {{ $pc->name }}</option>@endforeach</select></label>
+                            <label class="flex flex-col"><span class="field-label">{{ __('pms.fixed.quantity') }}</span><input name="quantity" form="addon-package-form" value="1" inputmode="numeric" class="input w-16 text-right"></label>
+                            <label class="flex flex-col"><span class="field-label">{{ __('pms.fixed.from') }}</span><input name="date_from" form="addon-package-form" value="{{ $r->arrival_date->format('d.m.Y') }}" class="input w-28"></label>
+                            <label class="flex flex-col"><span class="field-label">{{ __('pms.fixed.to') }}</span><input name="date_to" form="addon-package-form" value="{{ $apLast->format('d.m.Y') }}" class="input w-28"></label>
+                            <label class="flex flex-col"><span class="field-label">{{ __('pms.card.addon_amount') }}</span><input name="amount_override" form="addon-package-form" inputmode="decimal" class="input w-28 text-right"></label>
+                            <button form="addon-package-form" class="btn btn-primary">{{ __('pms.common.new') }}</button>
+                        </div>
+                    @endunless
+                    <p class="text-[12px] text-muted mt-1">{{ __('pms.card.addon_hint') }}</p>
+                </fieldset>
+            @endunless
         </section>
 
         @include('reservations._options')
@@ -551,6 +585,10 @@
 @unless ($new)
     <form method="POST" action="{{ route('reservations.board', $r) }}" id="board-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.fixed-charges.store', $r) }}" id="fixed-charge-form" hidden>@csrf</form>
+    <form method="POST" action="{{ route('reservations.packages.store', $r) }}" id="addon-package-form" hidden>@csrf</form>
+    @foreach ($addonPackages as $ap)
+        <form method="POST" action="{{ route('reservations.packages.destroy', [$r, $ap->id]) }}" id="ap-del-{{ $ap->id }}" hidden data-confirm="{{ __('pms.card.addon_confirm_delete') }}">@csrf @method('DELETE')</form>
+    @endforeach
     <form method="POST" action="{{ route('reservations.items.store', $r) }}" id="item-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.deposits.store', $r) }}" id="deposit-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.night-prices', $r) }}" id="night-price-form" hidden>@csrf</form>

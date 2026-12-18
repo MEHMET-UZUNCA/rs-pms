@@ -178,6 +178,14 @@ return [
         'day_use' => 'Günübirlik',
         'day_use_hint' => 'Günübirlik (gecelemesiz): çıkış = giriş, fiyat kodundan ya da elle tek günlük fiyat',
         'err_same_day' => 'Çıkış girişten sonra olmalı; aynı gün için "Günübirlik"i işaretleyin.',
+        'addons_title' => 'Ek paketler',
+        'addon_package' => 'Paket',
+        'addon_amount' => 'Elle tutar (adet başı)',
+        'addon_none' => 'Bu rezervasyonda ek paket yok.',
+        'addon_added' => 'Ek paket eklendi.',
+        'addon_removed' => 'Ek paket kaldırıldı.',
+        'addon_confirm_delete' => 'Ek paket kaldırılsın mı? Yazılmış geceler folyoda kalır.',
+        'addon_hint' => 'Ek paket, paketin yazma ritmine göre (her gece / geliş / son gece / bir kez) gece kapanışında yazılır: fiyata dahilse oda ücretinden düşülür, değilse ayrıca ücretlendirilir. Elle tutar girilirse adet × tutar, paketin ilk elemanının departman koduna yazılır.',
     ],
 
     'billing' => [
@@ -693,6 +701,8 @@ Kaya, Ayşe
         'block_over_allotment' => ':date, :type: alınan oda (:picked) blok kotasını (:allotted) aşar; önce kotayı artırın.',
         'block_type_picked' => ':type oda tipinde bloktan alınmış :count rezervasyon var; oda tipi bloktan çıkarılamaz. Önce rezervasyonları başka tipe taşıyın ya da iptal edin.',
         'room_taken_extend' => 'Oda :room :date gecesi başka rezervasyonda (:res); tarih değişikliği yapılamaz. Önce bu rezervasyonun ya da diğerinin odasını değiştirin.',
+        'addon_closed' => 'Kapanmış rezervasyona ek paket eklenemez.',
+        'addon_dates' => 'Ek paket tarihleri konaklama geceleri içinde olmalı (:from – :to).',
     ],
     'deposit' => [
         'title' => 'Depozito istekleri', 'due' => 'Son tarih', 'none' => 'Depozito istenmedi.', 'added' => 'Depozito isteği eklendi.', 'status_saved' => 'Depozito: :status.',

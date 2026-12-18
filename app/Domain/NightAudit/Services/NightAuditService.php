@@ -15,6 +15,7 @@ use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
+use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reports\ReportCatalog;
 use App\Domain\Reports\ScheduledTaskService;
@@ -328,21 +329,9 @@ class NightAuditService
 
         // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
         $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
-        $lines = [];   // element id => [element, tutar]
-        if ($package && $package->is_included_in_rate) {
-            $children = (int) $night->children;
-            foreach ($package->elements as $element) {
-                $amount = match ($element->calc) {
-                    'per_room' => (float) $element->amount_adult,
-                    'per_adult' => $night->adults * (float) $element->amount_adult,
-                    'per_child' => $children * (float) $element->amount_child,
-                    default => $night->adults * (float) $element->amount_adult + $children * (float) $element->amount_child,
-                };
-                if ($amount > 0) {
-                    $lines[$element->id] = [$element, round($amount, 2)];
-                }
-            }
-        }
+        // HATA-115: paket ritmi (her gece / geliş / çıkış / bir kez), dahil olmayan pansiyon ve ek paketler — PackagePosting
+        $packageLines = PackagePosting::lines($night, $reservation, $package);
+        $lines = $packageLines['included'];   // anahtar => [element, tutar, anahtar eki, paket id]
         $packagePart = round(array_sum(array_column($lines, 1)), 2);
         $nightAmount = round((float) $night->amount, 2);
         $roomAmount = round($nightAmount - $packagePart, 2);
@@ -368,13 +357,13 @@ class NightAuditService
         $fx = $this->nightRate($property, $night, $bd);
         $convert = fn (float $amount) => $fx ? [round($amount * $fx[1], 2), ['foreign_currency' => $fx[0], 'foreign_amount' => $amount,
             'foreign_unit_price' => $amount, 'exchange_rate' => $fx[1]]] : [$amount, []];
-        foreach ($lines as $id => [$element, $amount]) {
+        foreach (array_merge(array_values($lines), array_values($packageLines['extra'])) as [$element, $amount, $suffix, $packageId]) {
             if ($amount <= 0) {
                 continue;
             }
             [$baseAmount, $fxAttributes] = $convert($amount);
             $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $baseAmount, 1, null,
-                array_merge($common, $fxAttributes, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$id]));
+                array_merge($common, $fxAttributes, ['package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
         }
         [$baseAmount, $fxAttributes] = $convert($roomAmount);
         $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),

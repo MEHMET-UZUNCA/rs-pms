@@ -511,6 +511,9 @@ class ReservationCardController extends Controller
                 ->where('ri.reservation_id', $reservation->id)->orderBy('ri.date_from')->get(['ri.*', 'i.code', 'i.name']) : collect(),
             'boardElements' => $reservation->exists && $reservation->rateCode?->package_id ? DB::table('pms_package_elements as e')->join('pms_transaction_codes as t', 't.id', '=', 'e.transaction_code_id')
                 ->where('e.package_id', $reservation->rateCode->package_id)->get(['e.calc', 'e.amount_adult', 'e.amount_child', 't.code', 't.name']) : collect(),
+            'addonPackages' => $reservation->exists ? DB::table('pms_reservation_packages as rp')->join('pms_packages as pk', 'pk.id', '=', 'rp.package_id')   // HATA-115
+                ->where('rp.reservation_id', $reservation->id)->orderBy('rp.date_from')->orderBy('rp.id')->get(['rp.*', 'pk.code', 'pk.name', 'pk.posting_rhythm', 'pk.is_included_in_rate']) : collect(),
+            'packageChoices' => DB::table('pms_packages')->where('property_id', $p)->where('type', 'addon')->whereNull('deleted_at')->orderBy('code')->get(['id', 'code', 'name']),
             'rateReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'rate_override')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'moveReasons' => DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'room_move')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'checkOutTime' => ReservationOptions::get($p)['check_out_time'],

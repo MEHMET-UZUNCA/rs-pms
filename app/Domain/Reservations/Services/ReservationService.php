@@ -15,6 +15,7 @@ use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
+use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Rates\Services\PromotionService;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
@@ -727,6 +728,11 @@ class ReservationService
                     default => $reservation->adults * (float) $e->amount_adult + $children * (float) $e->amount_child,
                 }), 2) : 0.0;
                 $included = $package?->is_included_in_rate ? $packageAmount : 0;
+            }
+            // HATA-115: pansiyonun yazma ritmi dışındaki gecede pansiyon payı yok (gece fiyatının tamamı oda geliri)
+            $nightBoard = $packageId ? ($packages[$packageId] ?? ((int) $packageId === (int) $rateCode->package_id ? $rateCode->package : null)) : null;
+            if ($nightBoard && ($nightBoard->posting_rhythm ?? 'every_night') !== 'every_night' && ! PackagePosting::applies($nightBoard, $reservation, $date)) {
+                [$packageAmount, $included] = [0.0, 0];
             }
             // HATA-93: kartta girilen elle fiyat fiyata dahil pansiyon payının altına inemez (oda payı eksi olurdu)
             if ($source === 'card' && (float) $amount < (float) $included - 0.005) {

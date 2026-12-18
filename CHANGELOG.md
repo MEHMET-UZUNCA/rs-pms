@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **HATA-115 — paket yazma ritmi ve ek paketler (Geliştirici 1):** gece kapanışı paketi ritmine göre yazar (her gece / geliş gecesi /
+  son gece / bir kez); fiyata dahil olmayan pansiyon ritim gecesinde ayrıca ücretlendirilir; rezervasyon kartının Packages sekmesinden
+  ek paket (adet, tarih aralığı, isteğe bağlı elle tutar) eklenir ve kaldırılır. Allowance (harcama hakkı) ayrı iş olarak bırakıldı
+  (docs/03 pms_packages). (M.U)
 - **HATA-114 — odası başkasına ayrılmış gecelere uzatma reddedilir (Geliştirici 1):** içerideki (ön faturalı ya da değil) ve odası
   atanmış rezervasyonun yeni gecelerinde oda başka rezervasyondaysa tarih değişikliği (kart, elle fiyatlı kart, tarih değiştirme)
   iletiyle reddedilir; iki rezervasyon aynı odayı tutmaz (docs/03 pms_reservation_nights). (M.U)
