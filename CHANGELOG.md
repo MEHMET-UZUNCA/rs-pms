@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (c): Do Not Move kaldırılıp aynı kayıtta oda değişimi (Geliştirici 1):** Kartta "Oda değiştirilmez" işareti kaldırılıp aynı
+  kaydetmede oda değiştirilince eski (işaretli) değerle denetlendiği için reddediliyordu. Artık işaret kaldırılıyorsa oda değişikliğinden
+  önce kaldırılır; işaretleme yine oda değişikliğinden sonra uygulanır. İşaret dururken kartta oda değişimi reddedilir. Test: RoomRackTest.
+  Belge: docs/26.
 - **Düşük (b): refakatçi formunda alan adları (Geliştirici 1):** Uyruk hatası "The selected nationality code is invalid." diye ham sütun
   adıyla çıkıyordu. Refakatçi ekleme doğrulaması bütün alanlarda ekrandaki adı kullanır (Uyruk, Ad, Belge türü / numarası, Tür); ayrıca
   `lang/tr/validation.php` ve yeni `lang/en/validation.php` `attributes`: nationality_code, country_code, language_code, document_number

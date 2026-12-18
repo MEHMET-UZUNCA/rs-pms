@@ -119,9 +119,23 @@ class RoomRackTest extends DomainTestCase
             $this->assertStringContainsString('Do not move', $e->getMessage());
         }
 
-        $ozturk->fresh()->update(['is_room_locked' => false]);
-        $move()->assertSessionHasNoErrors();
-        $this->assertSame((int) $target, (int) $ozturk->fresh()->room_id);
+        // Kartta: işaret dururken oda değişmez; aynı kayıtta işaret kaldırılıp oda değiştirilir (Düşük c)
+        $card = fn (string $locked, int $roomId) => $this->actingAs($this->user)->from("/reservations/{$ozturk->id}")->put("/reservations/{$ozturk->id}", [
+            'arrival_date' => $ozturk->arrival_date->format('d.m.Y'), 'departure_date' => $ozturk->departure_date->format('d.m.Y'), 'adults' => $ozturk->adults,
+            'room_type_id' => DB::table('pms_rooms')->where('id', $roomId)->value('room_type_id'), 'room_id' => $roomId, 'rate_code_id' => $ozturk->rate_code_id, 'reservation_type_id' => $ozturk->reservation_type_id,
+            'market_segment_id' => $ozturk->market_segment_id, 'source_code_id' => $ozturk->source_code_id, 'guarantee_type' => $ozturk->guarantee_type ?? 'none',
+            'is_room_locked' => $locked,
+        ]);
+        $card('1', (int) $target)->assertSessionHasErrors(['reservation' => __('pms.res.err_room_locked', ['room' => $room])]);
+        $this->assertSame($room, $ozturk->fresh()->room->number);
+        $card('0', (int) $target)->assertSessionHasNoErrors();
+        $this->assertSame([(int) $target, false], [(int) $ozturk->fresh()->room_id, (bool) $ozturk->fresh()->is_room_locked]);
+
+        // Room Rack: işaret yokken taşınır
+        $back = DB::table('pms_rooms')->where('number', $room)->value('id');
+        $this->actingAs($this->user)->post("/room-rack/{$ozturk->id}/move", ['room_id' => $back, 'arrival_date' => $ozturk->arrival_date->toDateString(),
+            'departure_date' => $ozturk->departure_date->toDateString()])->assertSessionHasNoErrors();
+        $this->assertSame((int) $back, (int) $ozturk->fresh()->room_id);
     }
 
     public function test_drag_moves_room_and_dates_with_rules(): void

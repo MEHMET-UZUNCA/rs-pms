@@ -10,7 +10,7 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
 
 | Konu | Suite8 | Önceki durum | Şimdi |
 |---|---|---|---|
-| Do Not Move | Rezervasyonda "Do not move" işaretliyse oda değiştirilemez | `is_room_locked` alanı vardı ama hiçbir yerde kullanılmıyordu | Kartta "Oda değiştirilmez"; Room Rack, oda değişimi ve kart odayı değiştiremez / kaldıramaz (docs/07) |
+| Do Not Move | Rezervasyonda "Do not move" işaretliyse oda değiştirilemez | `is_room_locked` alanı vardı ama hiçbir yerde kullanılmıyordu | Kartta "Oda değiştirilmez"; Room Rack, oda değişimi ve kart odayı değiştiremez / kaldıramaz (docs/07). Kartta işaret aynı kayıtta kaldırılıp oda değiştirilebilir; işaretleme oda değişikliğinden sonra uygulanır |
 | Copy Reservation | Rezervasyondan aynı misafir ve kodlarla yeni rezervasyon | Yoktu; her şey yeniden girilir | Kartta "Kopyala": misafir, oda tipi, fiyat kodu, kişi, kodlar, firma / acenta, garanti; oda ve notlar kopyalanmaz |
 | Profil istatistiği | Profilde konaklama, gece, gelir, iptal, no-show | `pms_profile_stats` tablosu vardı ama doldurulmuyordu; yalnız konaklama listesi | Profil özetinde anlık hesaplanır (`ProfileStatistics`); şirket / acentada bağlı rezervasyonlar |
 | Profil kopya araması | Ad ve soyadla da aday gösterir | Yalnız belge, doğum tarihi ve iletişimle | Ad + soyad (harf / aksan duyarsız). Varsayılan (Suite8): açık; `profile.duplicate_search_name_only` (SORU-29) |
