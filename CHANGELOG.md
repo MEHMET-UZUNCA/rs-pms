@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (e): hızlı rezervasyonda fiyatsız satır müsait değil (Geliştirici 1):** Tarihler için tutarı olmayan oda tipi ("—") yine
+  "Rezervasyon" düğmesi gösteriyor, kart da reddediyordu. Suite8 gibi satır "Müsait değil (bu tarihlerde fiyat yok)" yazar, düğme yok
+  — Varsayılan (Suite8). Fiyat sorgusu tablosunda fiyatsız hücre zaten bağlantısızdı. docs/21. Test: QuickReservationTest.
 - **HATA-135: doğrulama iletisi her ekranda görünür (Geliştirici 1):** Folyo ekranında "0,00", "-0", "abc" tutarı ya da bilinmeyen kod
   ileti olmadan geri dönüyordu (yalnız kırmızı çerçeve; ödeme tutarı bakiyeyle eziliyordu). Ana şablon (layouts/app) artık `$errors`
   iletilerini Suite8 ileti kutusu gibi gösterir; ekran iletiyi kendi kutusunda zaten gösteriyorsa yinelemez (cari hesap, kart, ayar
