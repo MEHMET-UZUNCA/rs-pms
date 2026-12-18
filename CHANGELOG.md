@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Room Rack dizini test uyumu (Geliştirici 1):** ReservationExtrasTest sırasız "ilk içerideki misafiri" alıyordu; yeni dizinle bugün
+  çıkan misafir geliyor ve kalem ücreti yazılmıyordu. Test bu gece kalan misafiri açık sırayla seçer; davranış değişmedi. (M.U)
 - **Performans — Room Rack (Geliştirici 1):** yük testinin en yavaş ekranı (p95 1,5 sn) işçileri tutup bütün sayfaların p95'ini
   büyütüyordu. Etkin rezervasyon sorgusu için dizin (göç `2026_12_24_110000`, çevrimiçi, 1553 uyumlu geri alma) ve çubuk döngüsünde tarih
   başına tek ayrıştırma: tek istek ~375 → ~100 ms. 10 kullanıcı / 60 sn p95: ana sayfa 384, kart 367, folyo 360, Room Rack 479 ms

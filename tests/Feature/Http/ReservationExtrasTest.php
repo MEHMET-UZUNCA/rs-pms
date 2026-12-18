@@ -101,8 +101,9 @@ class ReservationExtrasTest extends DomainTestCase
 
     public function test_priced_items_are_charged_each_night_audit_night_once(): void
     {
-        $r = Reservation::where('status', 'in_house')->where('property_id', $this->property)->firstOrFail();
         $bd = DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        // Bu gece kalan misafir (bugün çıkan değil); sıra açık verilir — sıralamasız ilk satır dizine göre değişebilir
+        $r = Reservation::where('status', 'in_house')->where('property_id', $this->property)->where('departure_date', '>', $bd)->orderBy('id')->firstOrFail();
         $code = (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', '580')->value('id');
         $priced = DB::table('pms_items')->insertGetId(['property_id' => $this->property, 'code' => 'XBED', 'name' => 'Extra bed', 'quantity_total' => 5, 'transaction_code_id' => $code, 'price' => 300]);
         $free = DB::table('pms_items')->insertGetId(['property_id' => $this->property, 'code' => 'CRIB', 'name' => 'Crib', 'quantity_total' => 5]);
