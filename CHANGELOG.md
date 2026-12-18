@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **SORU-30 (2): refakatçide kopya profil araması (Geliştirici 1):** Varsayılan (Suite8): rezervasyon kartında adla yeni refakatçi
+  eklenirken yeni profil ve rezervasyondaki kopya araması (HATA-122) çalışır — belge no özeti, soyad + ad + doğum tarihi ve
+  `profile.duplicate_search_name_only` açıksa soyad + ad (harf / aksan duyarsız). Aday varsa kayıt yapılmaz, adaylar Profiller sekmesinde
+  listelenir, girilenler formda kalır: *Var olanı kullan* o profili ekler, *Yine de kaydet* yeni profil açar. `profile.duplicate_search`
+  kapalıysa aranmaz. Test: AccompanyingGuestTest. Belge: docs/26.
 - **SORU-30 (1): kayıt kartında belge numarası (Geliştirici 1):** Varsayılan (Suite8): basılı kayıt kartı / polis formunda ana
   misafirin ve beraberindekilerin kimlik / pasaport numarası tam basılır (önceden ikisi de yalnız son 4 haneydi). Yeni ayar Genel ayarlar →
   **Kayıt kartı** sekmesi `registration_card.mask_document_no` (varsayılan kapalı; açılırsa yalnız son 4 hane). Ekrandaki rezervasyon

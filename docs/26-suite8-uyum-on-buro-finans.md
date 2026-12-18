@@ -67,6 +67,8 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
    SORU-30, Varsayılan (Suite8): basılı kayıt kartı / polis formunda ana misafirin ve refakatçilerin belge numarası tam basılır
    (Genel ayarlar → Kayıt kartı `registration_card.mask_document_no`, varsayılan kapalı; açılırsa yalnız son 4 hane); ekrandaki rezervasyon
    kartında numara her zaman maskeli.
+   SORU-30, Varsayılan (Suite8): adla yeni refakatçi eklenirken yeni profildeki kopya araması çalışır (belge no, soyad + ad + doğum tarihi;
+   `profile.duplicate_search_name_only` açıksa soyad + ad da); adaylar kartta listelenir — *Var olanı kullan* ya da *Yine de kaydet*.
 3. **Misafir mesajları (Messages) — yapılmayacak.** Otel kararı: kullanılmayacak (docs/eksikler, Messages + Locator). Simphony mesaj / yer
    sorgusuna "bulunamadı" cevabı verilir; mesaj lambası yalnız elle (hat yetkileri).
 4. **Simphony satış aktarımı (Akış 2) — açılış kapsamı dışında.** Simphony yalnız oda hesabına yazar (Akış 1); bütün çeklerin aktarımı

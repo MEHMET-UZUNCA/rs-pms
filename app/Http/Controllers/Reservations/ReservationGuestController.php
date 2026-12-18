@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Profiles\Services\ProfileDuplicateService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
@@ -11,6 +12,7 @@ use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** Rezervasyon kartı → Profiller (Alt+…): beraberindeki misafir ekle / çıkar (Suite8 Accompanying Guests). */
@@ -29,6 +31,20 @@ class ReservationGuestController extends Controller
             'document_type' => ['nullable', Rule::in(ProfileService::DOCUMENT_TYPES)], 'document_number' => ['nullable', 'string', 'max:40'],
             'role' => ['nullable', Rule::in(ReservationGuestService::ROLES)], 'age' => ['nullable', 'integer', 'between:0,17'],
         ], [], ['last_name' => __('pms.card.last_name'), 'birth_date' => __('pms.prof.birth_date'), 'age' => __('pms.companion.age')]);
+        // SORU-30, Varsayılan (Suite8): adla yeni refakatçi profilinde yeni profildeki kopya araması (SORU-29 ad eşleşmesi dahil);
+        // adaylar kartta: "Var olanı kullan" o profili ekler, "Yine de kaydet" yeni profil açar
+        $use = (int) $request->input('use_profile_id');
+        if ($use && DB::table('pms_profiles')->where('property_id', $p->id)->where('id', $use)->whereNull('deleted_at')->exists()) {
+            $data['profile_id'] = $use;
+        }
+        if (empty($data['profile_id']) && ! $request->boolean('duplicates_confirmed') && ProfileDuplicateService::enabled($p->id, false)) {
+            $search = $data + ['documents' => [['number' => $data['document_number'] ?? null]]];
+            $duplicates = app(ProfileDuplicateService::class)->find($p->id, 'individual', $search, null, ProfileDuplicateService::nameOnly($p->id));
+            if ($duplicates->isNotEmpty()) {
+                return back()->withInput($request->except(['use_profile_id', 'duplicates_confirmed']))
+                    ->with('companion_duplicates', $duplicates->map(fn ($d) => (array) $d)->all());
+            }
+        }
         try {
             $guests->add($reservation, $data, $request->user()?->id);
         } catch (ReservationException $e) {

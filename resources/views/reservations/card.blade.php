@@ -279,6 +279,19 @@
                     </tbody>
                 </table>
                 @unless ($locked)
+                    {{-- SORU-30: adla yeni refakatçi için kopya profil adayları (HATA-122 / SORU-29 araması) --}}
+                    @php $cdups = session('companion_duplicates'); $cold = fn (string $k) => $cdups ? old($k) : null; @endphp
+                    @if ($cdups)
+                        <div class="flash flash-error flex flex-col gap-1" role="alert" data-companion-duplicates>
+                            <b>{{ __('pms.prof.dup_title') }}</b>
+                            <table class="grid-table bg-panel">
+                                <tbody>@foreach ($cdups as $dup)<tr><td class="font-semibold">{{ $dup['display_name'] }}</td><td>{{ $dup['birth_date'] ? \Carbon\Carbon::parse($dup['birth_date'])->format('d.m.Y') : '' }}</td>
+                                    <td>{{ $dup['nationality_code'] }}</td><td>{{ collect($dup['reasons'])->map(fn ($x) => __('pms.merge.reasons.'.$x))->implode(', ') }}</td>
+                                    <td><button form="guest-form" name="use_profile_id" value="{{ $dup['id'] }}" class="btn !h-6" data-companion-use="{{ $dup['id'] }}">{{ __('pms.prof.dup_use') }}</button></td></tr>@endforeach</tbody>
+                            </table>
+                            <div><button form="guest-form" name="duplicates_confirmed" value="1" class="btn" data-companion-save-anyway>{{ __('pms.prof.dup_save_anyway') }}</button></div>
+                        </div>
+                    @endif
                     <div class="flex flex-wrap items-end gap-2 rounded border border-line p-2" data-companion-add>
                         <div class="relative min-w-56" data-profile-pick-box>
                             <label class="field-label">{{ __('pms.companion.existing') }}</label>
@@ -287,17 +300,17 @@
                             <div class="absolute z-20 left-0 right-0 bg-panel border border-line rounded shadow-lg hidden max-h-60 overflow-auto" data-profile-pick-results></div>
                         </div>
                         <span class="text-muted text-[12px] pb-2">{{ __('pms.companion.or_new') }}</span>
-                        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.last_name') }}</span><input name="last_name" form="guest-form" class="input w-36"></label>
-                        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.first_name') }}</span><input name="first_name" form="guest-form" class="input w-32"></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.last_name') }}</span><input name="last_name" form="guest-form" class="input w-36" value="{{ $cold('last_name') }}"></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.first_name') }}</span><input name="first_name" form="guest-form" class="input w-32" value="{{ $cold('first_name') }}"></label>
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.card.nationality') }}</span>
-                            <select name="nationality_code" form="guest-form" class="input w-28"><option value="">—</option>@foreach ($countries as $c)<option value="{{ $c->code }}">{{ $c->code }} {{ app()->getLocale() === 'tr' ? $c->name_tr : $c->name_en }}</option>@endforeach</select></label>
-                        <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.birth_date') }}</span><input name="birth_date" form="guest-form" class="input w-28" placeholder="gg.aa.yyyy"></label>
+                            <select name="nationality_code" form="guest-form" class="input w-28"><option value="">—</option>@foreach ($countries as $c)<option value="{{ $c->code }}" @selected($cold('nationality_code') === $c->code)>{{ $c->code }} {{ app()->getLocale() === 'tr' ? $c->name_tr : $c->name_en }}</option>@endforeach</select></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.birth_date') }}</span><input name="birth_date" form="guest-form" class="input w-28" placeholder="gg.aa.yyyy" value="{{ $cold('birth_date') ? \Carbon\Carbon::parse($cold('birth_date'))->format('d.m.Y') : '' }}"></label>
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.doc_type') }}</span>
-                            <select name="document_type" form="guest-form" class="input w-32">@foreach (\App\Domain\Profiles\Services\ProfileService::DOCUMENT_TYPES as $t)<option value="{{ $t }}">{{ __('pms.prof.doc_types.'.$t) }}</option>@endforeach</select></label>
-                        <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.doc_number') }}</span><input name="document_number" form="guest-form" class="input w-36" autocomplete="off"></label>
+                            <select name="document_type" form="guest-form" class="input w-32">@foreach (\App\Domain\Profiles\Services\ProfileService::DOCUMENT_TYPES as $t)<option value="{{ $t }}" @selected($cold('document_type') === $t)>{{ __('pms.prof.doc_types.'.$t) }}</option>@endforeach</select></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.doc_number') }}</span><input name="document_number" form="guest-form" class="input w-36" autocomplete="off" value="{{ $cold('document_number') }}"></label>
                         <label class="flex flex-col"><span class="field-label">{{ __('pms.companion.role') }}</span>
-                            <select name="role" form="guest-form" class="input w-32">@foreach (['accompanying', 'child'] as $role)<option value="{{ $role }}">{{ __('pms.companion.roles.'.$role) }}</option>@endforeach</select></label>
-                        <label class="flex flex-col"><span class="field-label">{{ __('pms.companion.age') }}</span><input name="age" form="guest-form" type="number" min="0" max="17" class="input w-16"></label>
+                            <select name="role" form="guest-form" class="input w-32">@foreach (['accompanying', 'child'] as $role)<option value="{{ $role }}" @selected($cold('role') === $role)>{{ __('pms.companion.roles.'.$role) }}</option>@endforeach</select></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.companion.age') }}</span><input name="age" form="guest-form" type="number" min="0" max="17" class="input w-16" value="{{ $cold('age') }}"></label>
                         <button form="guest-form" class="btn btn-primary" data-companion-submit>{{ __('pms.companion.add') }}</button>
                         <p class="w-full text-[12px] text-muted">{{ __('pms.companion.hint') }}</p>
                     </div>
