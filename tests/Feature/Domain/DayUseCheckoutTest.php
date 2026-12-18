@@ -13,6 +13,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /** HATA-116: günübirlik çıkışta oda ücreti yazılır (ön faturası geri alınmaz), oda geliri ve günübirlik oda istatistiğinde sayılır. */
@@ -163,5 +164,27 @@ class DayUseCheckoutTest extends DomainTestCase
         $typeRevenue = (float) DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'room_type')->where('dimension_key', 'DUS')->value('room_revenue');
         $this->assertGreaterThan(0, $typeRevenue);   // günübirlik net oda geliri oda tipinde
         $this->assertGreaterThan(0, (float) $stats->room_revenue);
+    }
+
+    /** HATA-124: kasadan (BillingController) boş folyolu günübirlik çıkış — ücret yazılır ve reddedilen çıkışla geri alınmaz, ödenecek tutar iletide. */
+    public function test_billing_check_out_keeps_day_use_charge_when_balance_refuses(): void
+    {
+        $this->withoutVite();
+        $user = User::create(['username' => 'FOM1', 'name' => 'FOM', 'email' => 'fom@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
+        $r = $this->dayUse('DUS1');
+        $folio = Folio::query()->where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
+        $this->assertSame(0.0, (float) $folio->balance);
+
+        $this->actingAs($user)->post("/folios/reservations/{$r->id}/check-out")
+            ->assertSessionHas('error', fn ($e) => str_contains($e, __('pms.billing.day_use_posted', ['amount' => '1.500,00', 'currency' => 'TRY', 'balance' => '1.500,00'])));
+        $this->assertSame([1500.0, 'in_house', 'posted'], [(float) $folio->fresh()->balance, $r->fresh()->status, $r->nightRows()->value('status')]);
+
+        // Yeniden deneme ikinci kez yazmaz; ödeme sonrası çıkış
+        $this->actingAs($user)->post("/folios/reservations/{$r->id}/check-out")->assertSessionHas('error');
+        $this->assertSame(1, DB::table('pms_postings')->where('folio_id', $folio->id)->where('kind', 'charge')->count());
+        $this->pay($r);
+        $this->actingAs($user)->post("/folios/reservations/{$r->id}/check-out")->assertRedirect(route('reservations.navigator', ['f' => 'departed']));
+        $this->assertSame('checked_out', $r->fresh()->status);
     }
 }

@@ -348,6 +348,13 @@ class BillingController extends Controller
         }
         $opt = GlobalSettings::get($reservation->property_id, 'billing');
         $account = null;
+        // HATA-124 (Suite8): günübirlik oda ücreti çıkış başlarken, çıkış işleminden önce ve ayrı yazılır; çıkış bakiye yüzünden reddedilse
+        // de folyoda kalır, kasiyer tahsil edip yeniden çıkış yapar
+        try {
+            $dayUse = $service->postDayUse($reservation, $request->user()->id);
+        } catch (ReservationException|PostingException $e) {
+            return back()->with('error', $e->getMessage());
+        }
         try {
             DB::transaction(function () use ($request, $reservation, $service, $opt, $options, &$account) {
                 // Fidelio "Check-out without closing folio" + "automatic FA creation upon check-out": bakiye yeni hesaba (FA) aktarılır
@@ -359,7 +366,10 @@ class BillingController extends Controller
                 $options->releaseAuthorizations($reservation);   // kart ön provizyonları çıkışta bırakılır
             });
         } catch (ReservationException|PostingException $e) {
-            return back()->with('error', $e->getMessage());
+            $due = $dayUse != 0 ? __('pms.billing.day_use_posted', ['amount' => self::money($dayUse), 'currency' => $reservation->currency_code,
+                'balance' => self::money((float) $reservation->folios()->where('status', 'open')->sum('balance'))]).' ' : '';
+
+            return back()->with('error', $due.$e->getMessage());
         }
         if ($account) {
             return redirect()->route('billing.account', $account)->with('status', __('pms.billing.checked_out_to_account', ['name' => $reservation->profile?->display_name, 'number' => $account->folio_number]));

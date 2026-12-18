@@ -228,6 +228,7 @@ return [
         'err_transfer_rows' => 'One of the ticked postings is not on this folio or is a reversal.',
         'err_target_not_found' => 'No in-house guest or open account found for :target.',
         'err_room_shared' => 'Room :room has more than one in-house reservation; choose by confirmation number.',
+        'day_use_posted' => 'Day-use room charge :amount :currency posted; amount due :balance :currency. Settle it, then check out again.',
     ],
 
     'rack' => [

@@ -408,6 +408,7 @@ class BlockService
                 continue;
             }
             try {
+                $this->reservations->postDayUse($reservation, $userId);   // HATA-124: ücret çıkış işleminin dışında yazılır, reddedilse de kalır
                 DB::transaction(function () use ($reservation, $userId, $options) {
                     $this->reservations->checkOut($reservation, $userId);
                     $options->releaseAuthorizations($reservation);   // tekli çıkıştaki gibi kart ön provizyonları bırakılır

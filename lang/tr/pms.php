@@ -228,6 +228,7 @@ return [
         'err_transfer_rows' => 'İşaretlenen kayıtlardan biri bu folyoda değil ya da ters kayıt.',
         'err_target_not_found' => ':target için içerideki misafir ya da açık hesap bulunamadı.',
         'err_room_shared' => ':room odasında birden çok içerideki rezervasyon var; onay no ile seçin.',
+        'day_use_posted' => 'Günübirlik oda ücreti :amount :currency yazıldı; ödenecek tutar :balance :currency. Tahsil edip yeniden çıkış yapın.',
     ],
 
     'rack' => [

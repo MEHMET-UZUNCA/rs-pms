@@ -642,12 +642,19 @@ class ReservationService
      * HATA-116 (Suite8): günübirlik rezervasyonun oda ücreti çıkışta yazılır (gece kapanışını beklemez) ve oda geliridir. Ayrı işlemde
      * yazılır: bakiye ödenmeden çıkış reddedilse de ücret folyoda kalır, misafir ödeyip yeniden çıkış yapar. İkram / ev kullanımı gecesi
      * yalnız "yazıldı" olur (gece kapanışı gibi). Eşitlemede (eski PMS ana kaynak) yazılmaz.
+     *
+     * HATA-124: çıkışı kendi işlemine saran çağıran (kasa, blok çıkışı) bunu işlemden ÖNCE çağırır; yoksa ücret iç işlem (savepoint)
+     * olur ve çıkış reddiyle birlikte geri alınır. Gece "yazıldı" olunca tekrar yazılmaz (yeniden deneme çift kayıt yapmaz).
+     *
+     * @return float bu çağrıda folyolara eklenen tutar (yazılmadıysa 0)
      */
-    private function postDayUse(Reservation $reservation, ?int $userId): void
+    public function postDayUse(Reservation $reservation, ?int $userId): float
     {
         if (! $reservation->is_day_use || $reservation->status !== 'in_house' || SyncContext::syncing()) {
-            return;
+            return 0.0;
         }
+        $balance = fn () => (float) $reservation->folios()->sum('balance');
+        $before = $balance();
         $property = Property::query()->findOrFail($reservation->property_id);
         $nights = $reservation->nightRows()->where('status', 'expected')->where('stay_date', '<=', $property->current_business_date->toDateString())->with('reservation')->get();
         foreach ($nights as $night) {
@@ -665,6 +672,8 @@ class ReservationService
                 }
             });
         }
+
+        return round($balance() - $before, 2);
     }
 
     /**

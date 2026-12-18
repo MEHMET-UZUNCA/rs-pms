@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **HATA-124 (Yüksek) — ödemesiz günübirlik çıkış yapamıyordu (Geliştirici 1):** kasadaki çıkış her şeyi tek işleme sardığı için
+  günübirlik oda ücreti iç işlem olarak çıkış reddiyle geri alınıyor, folyo 0,00 görünüp "bakiyesi kapanmamış folyo" deniyordu. Ücret
+  artık çıkış işleminden önce ayrı yazılır (kasa ve blok çıkışı), folyoda kalır, iletide ödenecek tutar görünür; yeniden deneme çift
+  yazmaz (docs/08). (M.U)
 - **Logo aktarımı, PMS tarafı (Geliştirici 1):** Ayarlar → Logo Hesap Eşlemesi (departman kodu, vergi, cari hesap, defter → Logo
   hesabı / masraf merkezi; eksik eşleme raporu). Gece kapanışından sonra günlük partiler (gelir, tahsilat, cari borç, cari tahsilat),
   iş günü + tür başına tek etkin parti; durumlar draft / exported / failed / cancelled, yetkiyle yeniden üretim (eskisi iptal, denetim
