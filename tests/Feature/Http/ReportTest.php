@@ -112,6 +112,52 @@ class ReportTest extends DomainTestCase
         $this->assertEqualsWithDelta(round($room / $sold, 2), (float) $metric('adr_incl_comp'), 0.001);
     }
 
+    /** Low f: yevmiye "Kaynak" sütunu dil dosyasından (ham anahtar değil). */
+    public function test_journal_source_is_translated(): void
+    {
+        $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        app(NightAuditService::class)->run($this->property, $this->user->id, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        app()->setLocale('tr');
+        $rows = app(\App\Domain\Reports\ReportBuilder::class)->run('journal', \App\Domain\Core\Models\Property::findOrFail($this->property),
+            ['from' => \Carbon\CarbonImmutable::parse($bd), 'to' => \Carbon\CarbonImmutable::parse($bd)])['rows'];
+        $sources = collect($rows)->pluck('source')->unique()->values()->all();
+        $this->assertContains('Gece kapanışı', $sources);
+        $this->assertNotContains('night_audit', $sources);
+        $this->assertSame('İptal cezası', \App\Domain\Reports\ReportBuilder::postingSource('cancellation_penalty'));
+        $this->assertSame('bilinmeyen', \App\Domain\Reports\ReportBuilder::postingSource('bilinmeyen'));
+    }
+
+    /** Low e: günübirlik oda ayrı satır; geliri oda gelirinde kalır ama ADR'ye girmez (Suite8). */
+    public function test_manager_day_use_line_and_adr_without_day_use(): void
+    {
+        $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        $answers = NightAuditAnswers::class;
+        app(NightAuditService::class)->run($this->property, $this->user->id, array_fill_keys(array_keys($answers::get($this->property)), 'test'));
+        $property = \App\Domain\Core\Models\Property::findOrFail($this->property);
+        $day = \Carbon\CarbonImmutable::parse($bd);
+        $metric = fn (string $m) => collect(app(\App\Domain\Reports\ReportBuilder::class)->run('manager', $property, ['from' => $day, 'to' => $day])['rows'])
+            ->firstWhere('metric', __('pms.reports.metric.'.$m))['day'];
+        [$sold, $room, $adr] = [(int) $metric('rooms_sold'), (float) $metric('room_revenue'), (float) $metric('adr')];
+        $this->assertSame(0, (int) $metric('day_use_rooms'));
+
+        // Bir rezervasyon günübirlik olur ve o gün oda gelirine 2.500 yazılır (res 1622 gibi)
+        $r = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'checked_out')->where('is_day_use', false)->orderBy('id')->first()
+            ?? DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'confirmed')->orderBy('id')->first();
+        DB::table('pms_reservations')->where('id', $r->id)->update(['is_day_use' => true, 'arrival_date' => $bd, 'departure_date' => $bd, 'status' => 'checked_out']);
+        DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->update(['status' => 'cancelled']);
+        $folio = DB::table('pms_folios')->where('reservation_id', $r->id)->first() ?? (object) ['id' => DB::table('pms_folios')->insertGetId(['property_id' => $this->property,
+            'reservation_id' => $r->id, 'folio_number' => 'DU'.$r->id, 'window' => 1, 'status' => 'open', 'created_at' => now(), 'updated_at' => now()])];
+        $code = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'revenue')->where('revenue_bucket', 'room')->value('id');
+        DB::table('pms_postings')->insert(['property_id' => $this->property, 'folio_id' => $folio->id, 'reservation_id' => $r->id, 'transaction_code_id' => $code,
+            'business_date' => $bd, 'kind' => 'charge', 'description' => 'Day use', 'amount' => 2500, 'net_amount' => 2500, 'tax_amount' => 0, 'quantity' => 1, 'created_at' => now()]);
+
+        $this->assertSame(1, (int) $metric('day_use_rooms'));
+        $this->assertSame($sold, (int) $metric('rooms_sold'));
+        $this->assertEqualsWithDelta($room + 2500, (float) $metric('room_revenue'), 0.001);
+        $this->assertEqualsWithDelta(2500.0, (float) $metric('day_use_revenue'), 0.001);
+        $this->assertEqualsWithDelta($adr, (float) $metric('adr'), 0.001);   // ADR değişmez
+    }
+
     public function test_reports_need_group_permission(): void
     {
         $agent = User::create(['username' => 'HK1', 'name' => 'HK', 'email' => 'hk@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);

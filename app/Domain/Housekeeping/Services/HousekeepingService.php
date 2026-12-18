@@ -150,11 +150,11 @@ class HousekeepingService
      *
      * @return int kapanan kayıt sayısı
      */
-    public function expireOutages(int $propertyId, string $today, ?int $userId = null): int
+    public function expireOutages(int $propertyId, string $today, ?int $userId = null, string $source = 'manual'): int
     {
         $count = 0;
         foreach (DB::table('pms_room_outages')->where('property_id', $propertyId)->whereNull('released_at')->where('date_to', '<=', $today)->orderBy('date_to')->get() as $outage) {
-            DB::transaction(function () use ($propertyId, $outage, $userId, &$count) {
+            DB::transaction(function () use ($propertyId, $outage, $userId, $source, &$count) {
                 $done = DB::table('pms_room_outages')->where('id', $outage->id)->whereNull('released_at')->update(['released_at' => now(), 'updated_at' => now()]);
                 if (! $done) {
                     return;
@@ -163,7 +163,7 @@ class HousekeepingService
                 $room = DB::table('pms_rooms')->lockForUpdate()->find($outage->room_id);
                 if ($room && $outage->return_hk_status && $room->hk_status !== $outage->return_hk_status) {
                     DB::table('pms_rooms')->where('id', $room->id)->update(['hk_status' => $outage->return_hk_status, 'hk_status_changed_at' => now(), 'updated_at' => now()]);
-                    $this->log($propertyId, $room->id, 'hk_status', $room->hk_status, $outage->return_hk_status, $userId);
+                    $this->log($propertyId, $room->id, 'hk_status', $room->hk_status, $outage->return_hk_status, $userId, $source);
                 }
             });
         }
@@ -172,7 +172,7 @@ class HousekeepingService
     }
 
     /** Odanın bugünkü hizmet durumu açık OOO/OOS kaydına göre. */
-    public function syncServiceStatus(int $propertyId, int $roomId, ?int $userId = null): void
+    public function syncServiceStatus(int $propertyId, int $roomId, ?int $userId = null, string $source = 'manual'): void
     {
         $today = Property::query()->findOrFail($propertyId)->current_business_date->toDateString();
         $type = DB::table('pms_room_outages')->where('room_id', $roomId)->whereNull('released_at')
@@ -183,13 +183,14 @@ class HousekeepingService
         $room = DB::table('pms_rooms')->find($roomId);
         if ($room->service_status !== $status) {
             DB::table('pms_rooms')->where('id', $roomId)->update(['service_status' => $status, 'updated_at' => now()]);
-            $this->log($propertyId, $roomId, 'service_status', $room->service_status, $status, $userId);
+            $this->log($propertyId, $roomId, 'service_status', $room->service_status, $status, $userId, $source);
         }
     }
 
-    private function log(int $propertyId, int $roomId, string $field, ?string $from, string $to, ?int $userId): void
+    /** Düşük a: gece kapanışının değişiklikleri kaynak night_audit (manual değil), kullanıcı kapanışı çalıştıran (zamanlanmışta boş). */
+    private function log(int $propertyId, int $roomId, string $field, ?string $from, string $to, ?int $userId, string $source = 'manual'): void
     {
         DB::table('pms_room_status_logs')->insert(['property_id' => $propertyId, 'room_id' => $roomId, 'field' => $field, 'from_value' => $from,
-            'to_value' => $to, 'source' => 'manual', 'user_id' => $userId, 'created_at' => now()]);
+            'to_value' => $to, 'source' => $source, 'user_id' => $userId, 'created_at' => now()]);
     }
 }

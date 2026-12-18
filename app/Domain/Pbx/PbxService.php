@@ -10,6 +10,7 @@ use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
+use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ use Illuminate\Support\Str;
  *
  * PMS → arayüz (kuyruk: pms_pbx_messages; dinleyici bağlantı açıkken gönderir):
  *   GI check-in (oda, misafir adı, dil, yetki) · GO check-out · GC oda değişimi / ad değişikliği · RE yetki, mesaj lambası (ML), rahatsız etmeyin (DN)
- *   WR / WC uyandırma isteği / iptali (santral) · DS … GI … DE yeniden eşitleme
+ *   WR / WC uyandırma isteği / iptali (santral) · DS … GI … DE yeniden eşitleme · NS / NE gece kapanışı başladı / bitti
  * Arayüz → PMS: PS ücret (santral: görüşme, TV: ücretli içerik; cevap PA) · WR / WC misafirin telefondan kurduğu uyandırma · WA uyandırma sonucu · DR eşitleme isteği.
  *
  * Yetki alanı arayüz türüne göre: santral CS (hat yetkisi, COS), TV "TV" (TV yetkisi).
@@ -149,6 +150,34 @@ class PbxService
     public function wakeUp(int $propertyId, string $room, CarbonImmutable $at, bool $cancel = false, ?Reservation $r = null): void
     {
         $this->queueAll($propertyId, 'pbx', fn () => new FiasRecord($cancel ? 'WC' : 'WR', ['RN' => $room, 'DA' => $at->format('ymd'), 'TI' => $at->format('His')]), $r);
+    }
+
+    /**
+     * Gece kapanışı başladı (NS) / bitti (NE) — Suite8 / IFC8 FIAS "Night Audit Start / End". Kapanış "running" olunca NS, çıkınca
+     * (tamamlandı, durdu ya da hata) NE. Arada arayüzün gönderdiği ücret AS=NA ile geri çevrilir, arayüz NE'den sonra yeniden gönderir (HATA-106).
+     * Genel Ayarlar → Night Audit → "interface_signal": declared = yalnız LR'de NS / NE bildiren arayüze (Varsayılan (Suite8): FIAS'ta
+     * PMS arayüzün istemediği kayıt tipini göndermez), always = her etkin arayüze, off = gönderilmez.
+     *
+     * @return int kuyruğa yazılan arayüz sayısı
+     */
+    public function nightAudit(int $propertyId, bool $start): int
+    {
+        $mode = (string) GlobalSettings::value($propertyId, 'night_audit', 'interface_signal');
+        if ($mode === 'off' || ! $this->hasActive($propertyId)) {
+            return 0;
+        }
+        $type = $start ? 'NS' : 'NE';
+        $count = 0;
+        foreach ($this->interfaces($propertyId) as $interface) {
+            $declared = json_decode((string) $interface->link_records, true) ?: [];
+            if ($mode !== 'always' && ! isset($declared[$type])) {
+                continue;
+            }
+            $this->queue($interface, [new FiasRecord($type, $this->stamp())]);
+            $count++;
+        }
+
+        return $count;
     }
 
     /** Arayüzün bütün odalarını PMS ile eşitler: DS, her oda (dolu: GI + RE, boş: RE + GO), sanal odalar, DE. */

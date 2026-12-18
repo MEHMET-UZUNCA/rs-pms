@@ -52,6 +52,26 @@ Fidelio IFC8 santrale FIAS ile bağlanıyor; RS PMS aynı kayıtları aynı sır
 | Odaya gönder | `RE` CS / ML / DN / TV | Hat açma / kapama, mesaj lambası, rahatsız etmeyin |
 | Uyandırma (Front Office → Uyandırma) | `WR` / `WC` | Kur / iptal (yalnız santral) |
 | Yeniden eşitleme (ekrandan ya da santral `DR` isteyince) | `DS`, her dolu oda için `GI`, `DE` | |
+| Gece kapanışı başladı / bitti | `NS` / `NE` | DA, TI. Kapanış "running" olunca `NS`; tamamlanınca, kontrolde durunca (`held`) ya da hata alınca `NE` |
+
+### Gece kapanışı bildirimi (NS / NE)
+
+Suite8 / IFC8 gibi gece kapanışı arayüzlere bildirilir: kapanış iş gününü "running" yaptığı veritabanı işleminde kuyruğa `NS|DA…|TI…|`
+(Night Audit Start), kapanış "running"den çıkınca — tamamlandı, kontrolde durdu (`held`) ya da bir adımda hata aldı (`failed`) — `NE|DA…|TI…|`
+(Night Audit End) yazılır. Arada santral / TV'nin gönderdiği ücret (`PS`) `PA AS=NA` ile geri çevrilir (HATA-106) ve aynı `P#` NE'den sonra
+yeniden gelince yazılır; arayüz NS–NE arasında ücretleri kendi tamponunda tutabilir. Takılı kalan kapanışta (HATA-112) NE gitmez; devralan
+kapanış yeniden NS ve bitince NE gönderir. Bağlantı yokken iki kayıt da kuyrukta bekler, sırayla gider. Paralel dönemde (Geçiş Merkezi)
+diğer mesajlar gibi `suppressed` saklanır.
+
+Genel Ayarlar → Gece kapanışı → **Gece kapanışı başı / sonu arayüzlere bildirilir** (`night_audit.interface_signal`):
+
+| Değer | Davranış |
+|---|---|
+| `declared` — **Varsayılan (Suite8)** | Yalnız bağlantıda `LR|RINS|…` / `LR|RINE|…` ile bu kayıtları isteyen arayüze (FIAS: PMS, arayüzün istemediği kayıt tipini göndermez). Otelin iPECS loglarında NS / NE LR'si yok: santrale gitmez. |
+| `always` | Her etkin arayüze (LR'si bilinmeyen ya da LR göndermeyen eski sürücü için) |
+| `off` | Gönderilmez |
+
+Simphony (MF_ENH) protokolünde gece kapanışı kaydı yok; Simphony'ye geçici ret metni gider (docs/04).
 
 ## Santral / TV → PMS
 
@@ -73,4 +93,5 @@ Fidelio IFC8 santrale FIAS ile bağlanıyor; RS PMS aynı kayıtları aynı sır
 3. Playroom'un PMS arayüzü (FIAS sürümü, port), TV yetkileri (Fidelio Interface Rights → Playroom IPTV ekranı) ve ücretli içerik kodu.
 4. Kapı kartı yetkilendirme kapı kilidi sisteminin işidir (santral değil); hangi kilit sistemi kullanılıyor?
 
-Test: `tests/Feature/Pbx/PbxTest.php` (FIAS biçimi, check-in / check-out / oda değişimi kuyruğu, ücret, minibar, oda durumu, DND, uyandırma, Playroom, ekran).
+Test: `tests/Feature/Pbx/PbxTest.php` (FIAS biçimi, check-in / check-out / oda değişimi kuyruğu, ücret, minibar, oda durumu, DND, uyandırma, Playroom, ekran),
+`tests/Feature/Pbx/NightAuditSignalTest.php` (gece kapanışı NS / NE, ayar, kontrolde duran kapanışta NE, kapanış sırasında AS=NA).

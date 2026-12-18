@@ -308,6 +308,8 @@ kapanış `\par }` satırını yeniden yazar; bu yüzden son log satırı bir so
 **Folyoya da yaz** kapalıyken yalnız satış kaydı tutulur (Fidelio zaten yazıyor). Açılırsa kabul edilen oda hesapları odadaki misafirin
 1. folyosuna (birden çok misafir varsa Fidelio'nun cevapladığı soyada göre), diğer ödemeler ödeme tipinin hesabına doğrudan bağlantıdaki
 eşlemelerle yazılır; yazılamazsa kayıt kabul kalır, nedeni `not_posted:…` olarak görünür.
+Gece kapanışı sürerken gelen çek (`not_posted:night_audit_running`, HATA-106) isteğiyle saklanır ve kapanış bittikten sonraki ilk okumada
+kendiliğinden folyoya yazılır (aynı idempotency anahtarı: iki kez yazılmaz; Suite8 IFC'nin NE'den sonra bekleyen kayıtları göndermesi gibi).
 
 **Gölge çalışma (paralel dönem).** Fidelio Simphony'ye cevap vermeye devam eder; RS PMS yalnız logu okur ve *Folyoya yaz* açıksa aynı çeki
 RS PMS folyosuna yazar. Mutabakat (Miscellaneous → Mutabakat, *POS çekleri*) oda başına üç toplamı karşılaştırır:

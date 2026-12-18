@@ -152,6 +152,30 @@ class Ifc8LogImportTest extends DomainTestCase
         $this->assertSame(5, DB::table('pms_postings')->where('source', 'simphony')->count());
     }
 
+    public function test_check_held_by_night_audit_is_posted_after_the_audit(): void
+    {
+        DB::table('pms_pos_interfaces')->where('id', $this->interface->id)->update(['log_post_to_folio' => true]);
+        $res = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->firstOrFail();
+        $before = (float) $res->folios()->sum('balance');
+        $runId = DB::table('pms_night_audit_runs')->insertGetId(['property_id' => $this->property, 'business_date' => '2026-12-01', 'status' => 'running',
+            'started_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->write(self::roomCharge().self::TICK);
+        $this->assertSame(0, $this->import()['posted']);   // kapanış sürüyor: folyoya yazılmaz, istek saklanır
+        $row = DB::table('pms_pos_postings')->where('check_number', '3013')->first();
+        $this->assertSame(['accepted', Ifc8LogImporter::AUDIT_HELD], [$row->status, $row->reject_reason]);
+        $this->assertArrayHasKey('ifc8_retry', json_decode($row->subtotals, true));
+        $this->assertSame(0, $this->import()['posted']);   // hâlâ sürüyor: beklenir
+        $this->assertSame($before, (float) $res->folios()->sum('balance'));
+
+        DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'completed']);
+        $this->assertSame(1, $this->import()['posted']);   // kapanış bitti: sonraki okumada yazılır
+        $this->assertSame($before + 600, (float) $res->folios()->sum('balance'));
+        $this->assertNull(DB::table('pms_pos_postings')->where('check_number', '3013')->value('reject_reason'));
+        $this->assertSame(0, $this->import()['posted']);   // bir kez
+        $this->assertSame(2, DB::table('pms_postings')->where('source', 'simphony')->count());
+    }
+
     public function test_settings_screen_switches_source_and_reads_folder(): void
     {
         $this->write(self::roomCharge().self::TICK);
