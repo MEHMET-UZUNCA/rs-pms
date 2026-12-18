@@ -16,7 +16,7 @@ use Illuminate\View\View;
 /** Ayarlar → Genel ayarlar (Fidelio Global Settings): sekmeler Otel bilgileri, Billing, A/R, Gece kapanışı, Profil. */
 class GlobalSettingsController extends Controller
 {
-    public const TABS = ['generic', 'billing', 'ar', 'night_audit', 'housekeeping', 'profile'];
+    public const TABS = ['generic', 'billing', 'ar', 'night_audit', 'housekeeping', 'profile', 'logo'];
 
     public function edit(Request $request): View
     {

@@ -563,6 +563,18 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/{id}/adjust', [\App\Http\Controllers\Cashiering\CommissionController::class, 'adjust'])->whereNumber('id')->name('adjust');
         Route::get('/statement/{agent}', [\App\Http\Controllers\Cashiering\CommissionController::class, 'statement'])->whereNumber('agent')->name('statement');
     });
+    // Logo aktarımı (docs/05): hesap eşlemesi ve günlük partiler
+    Route::middleware('permission:setup.logo')->prefix('settings/logo')->name('setup.logo.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Cashiering\LogoController::class, 'mappings'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Cashiering\LogoController::class, 'saveMappings'])->name('save');
+    });
+    Route::middleware('permission:cashiering.logo')->prefix('logo')->name('logo.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Cashiering\LogoController::class, 'index'])->name('index');
+        Route::post('/generate', [\App\Http\Controllers\Cashiering\LogoController::class, 'generate'])->name('generate');
+        Route::post('/{id}/regenerate', [\App\Http\Controllers\Cashiering\LogoController::class, 'regenerate'])->whereNumber('id')->name('regenerate');
+        Route::get('/{id}/download', [\App\Http\Controllers\Cashiering\LogoController::class, 'download'])->whereNumber('id')->name('download');
+        Route::post('/{id}/send', [\App\Http\Controllers\Cashiering\LogoController::class, 'send'])->whereNumber('id')->name('send');
+    });
     // Hediye çeki (voucher): tür tanımları ve kasada çek kesme / iptal / yazdırma (kullanım folyoda ödeme koduyla)
     Route::middleware('permission:setup.voucher')->prefix('settings/voucher-types')->name('setup.voucher-types.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Setup\VoucherTypeController::class, 'index'])->name('index');

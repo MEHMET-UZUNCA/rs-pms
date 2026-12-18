@@ -1114,13 +1114,15 @@ pms_pos_daily_sales_lines: id, daily_sales_id FK, line_type (revenue/tender/tax/
 
 ```
 pms_logo_account_mappings: id, property_id, mappable_type (transaction_code/tax/ar_account/outlet/ledger),
-                           mappable_id null, logo_key null (kimliksiz eşleme: defter adı guest/deposit/ar),
+                           mappable_id null, logo_key null (kimliksiz eşleme: defter adı guest/deposit/ar_manual/ar_write_off),
                            logo_account_code, logo_cost_center null, logo_department null,
                            logo_project_code null, valid_from DATE null, timestamps
 pms_logo_export_batches:   id, property_id, business_date,
                            type (daily_revenue/collections/ar_invoices/ar_payments/outlet_sales),
-                           status (pending/sent/accepted/failed/cancelled),
+                           status (draft/exported/failed/cancelled; eski pending → draft),
                            logo_document_number null, attempts, sent_at null, response JSON null, error null,
+                           total_debit, total_credit, line_count, transport null (xml/rest/lobjects), file_name null,
+                           exported_at null, exported_by FK pms_users null, reconciliation JSON null,
                            replaces_batch_id FK self null, created_by null, timestamps
                            IX(property_id, business_date, type)
 pms_logo_export_lines:     id, batch_id FK, line_no, account_code, cost_center null,

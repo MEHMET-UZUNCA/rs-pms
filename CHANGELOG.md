@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Logo aktarımı, PMS tarafı (Geliştirici 1):** Ayarlar → Logo Hesap Eşlemesi (departman kodu, vergi, cari hesap, defter → Logo
+  hesabı / masraf merkezi; eksik eşleme raporu). Gece kapanışından sonra günlük partiler (gelir, tahsilat, cari borç, cari tahsilat),
+  iş günü + tür başına tek etkin parti; durumlar draft / exported / failed / cancelled, yetkiyle yeniden üretim (eskisi iptal, denetim
+  kaydı). Kasa → Logo Aktarımı ekranı: partiler, satırlar, XML indirme (Logo Tiger 3 mahsup fişi; biçim otelin Logo'sunda
+  doğrulanacak), REST / LObjects taslağı ("yapılandırılmadı"), gece kapanışıyla mutabakat. Genel Ayarlar → Logo (Varsayılan:
+  kapanıştan sonra üret açık, eksik eşlemede kapanışı durdurma kapalı, yöntem XML). Kimlik bilgisi tutulmuyor. Yeni yetkiler
+  `setup.logo`, `cashiering.logo`, `cashiering.logo_regenerate`; parti tablosuna toplamlar / aktarım alanları (docs/03, 05,
+  eksikler 8). (M.U)
 - **Paket harcama hakkı (Suite8 allowance) (Geliştirici 1):** hak elemanı (Ayarlar → Paketler: hak işareti, outlet, kullanılmayan
   kısım) gece kapanışında rezervasyona hak açar; Simphony'den odaya yazılan eşleşen çek netiyle haktan düşer (eksi `allowance`
   kaydı), aşan kısım misafire; çek iptali hakkı geri verir. Kullanılmayan kısım sonraki gece kapanışında / çıkışta otelde kalır

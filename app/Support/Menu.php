@@ -44,7 +44,7 @@ class Menu
                 ['registration_cards', $can('reservations.view') ? route('registration-cards.batch') : null],
                 ['scan_inbox', $can('attachments.manage') && $can('attachments.sensitive') ? route('scan-inbox.index') : null],
             ],
-            'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'in-house']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null], ['commissions', $can('cashiering.commission') ? route('commissions.index') : null], ['vouchers', $can('cashiering.voucher') ? route('vouchers.index') : null], ['credit_limits', $can('cashiering.billing') ? route('cashiering.credit-limits') : null]],
+            'cashiering' => [['billing', $can('cashiering.billing') ? route('reservations.navigator', ['f' => 'in-house']) : null], ['posting', $can('cashiering.post') ? route('cashiering.posting') : null], ['passer_by', $can('cashiering.post') ? route('cashiering.passer-by') : null], ['close_cashier', $can('cashiering.post') ? route('cashier.index') : null], ['accounts_receivable', $can('cashiering.ar') ? route('ar.index') : null], ['commissions', $can('cashiering.commission') ? route('commissions.index') : null], ['vouchers', $can('cashiering.voucher') ? route('vouchers.index') : null], ['credit_limits', $can('cashiering.billing') ? route('cashiering.credit-limits') : null], ['logo_export', $can('cashiering.logo') ? route('logo.index') : null]],
             'housekeeping' => [
                 ['room_status', $can('housekeeping.view') ? route('housekeeping.index') : null],
                 ['out_of_order', $can('housekeeping.view') ? route('rooms.out-of-order') : null],
@@ -63,6 +63,7 @@ class Menu
                 ['taxes', $can('setup.transaction_codes') ? route('setup.taxes.index') : null],
                 ['tax_exemptions', $can('setup.tax_exemption') ? route('setup.tax-exemptions.index') : null],
                 ['commission_codes', $can('setup.commission') ? route('setup.commission-codes.index') : null],
+                ['logo_mappings', $can('setup.logo') ? route('setup.logo.index') : null],
                 ['voucher_types', $can('setup.voucher') ? route('setup.voucher-types.index') : null],
                 ['rebate_codes', $can('setup.rebate') ? route('setup.rebate-codes.index') : null],
                 ['document_templates', $can('setup.document_templates') ? route('setup.document-templates.index') : null],
