@@ -68,11 +68,15 @@ class GoLiveCheck extends Command
         $add('Yedeğin ikinci yeri (BACKUP_COPY_PATH)', $copy !== '', $copy !== '' ? $copy : 'boş — yedek yalnız sunucu diskinde kalır (docs/15 §15.6)');
 
         // Arayüzler tanımlı mı (çalışıp çalışmadıkları pms:health'te)
-        $add('Simphony arayüzü', DB::table('pms_pos_interfaces')->where('system', 'simphony')->where('is_active', true)->exists(), 'etkin kayıt (docs/04)');
+        // Düşük (c): ayrıntı sonuca göre ("etkin kayıt var" / "etkin kayıt yok")
+        $simphony = DB::table('pms_pos_interfaces')->where('system', 'simphony')->where('is_active', true)->exists();
+        $add('Simphony arayüzü', $simphony, ($simphony ? 'etkin kayıt var' : 'etkin kayıt yok').' (docs/04)');
         foreach (['pbx' => 'Santral arayüzü (FIAS)', 'tv' => 'TV arayüzü (FIAS)'] as $kind => $label) {
-            $add($label, DB::table('pms_pbx_interfaces')->where('property_id', $propertyId)->where('kind', $kind)->where('is_active', true)->exists(), 'etkin kayıt (docs/16)', true);
+            $active = DB::table('pms_pbx_interfaces')->where('property_id', $propertyId)->where('kind', $kind)->where('is_active', true)->exists();
+            $add($label, $active, ($active ? 'etkin kayıt var' : 'etkin kayıt yok').' (docs/16)', true);
         }
-        $add('Kimlik tarama klasörü', (bool) ScanInboxSettings::get($propertyId)['enabled'], 'Ayarlar → Tarama klasörü açık (docs/23)', true);
+        $scan = (bool) ScanInboxSettings::get($propertyId)['enabled'];
+        $add('Kimlik tarama klasörü', $scan, 'Ayarlar → Tarama klasörü '.($scan ? 'açık' : 'kapalı').' (docs/23)', true);
 
         // Yetki ve kullanıcılar (docs/27)
         $open = array_filter(RoutePermissions::rows(), fn ($r) => $r['guard'] === '');
