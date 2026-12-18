@@ -10,6 +10,7 @@ final class RateQuote
         public readonly float $packageAmount,    // Paket elemanlarının toplamı (kahvaltı, akşam yemeği …)
         public readonly ?int $rateAmountId,      // Kullanılan fiyat satırı
         public readonly string $source,          // table / derived / none
+        public readonly ?int $occupancyRuleId = null,   // uygulanan doluluğa göre fiyat kuralı (OccupancyRateService)
     ) {}
 
     public function found(): bool

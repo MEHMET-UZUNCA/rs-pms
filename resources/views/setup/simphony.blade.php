@@ -83,7 +83,7 @@
 
                 <label class="flex items-center gap-2"><input type="checkbox" name="is_active" value="1" @checked($v('is_active'))> {{ __('pms.simphony.active') }}</label>
                 <div class="col-span-2 flex items-center gap-3"><button class="btn btn-primary">{{ __('pms.common.save') }}</button>
-                    <a href="{{ route('setup.outlets.index') }}" class="text-[13px] text-brand-600 underline">{{ __('pms.simphony.outlets_link') }}</a></div>
+                    <x-route-link :href="route('setup.outlets.index')" class="text-[13px] text-brand-600 underline">{{ __('pms.simphony.outlets_link') }}</x-route-link></div>
             </form>
 
             <section class="win !min-h-fit max-w-6xl">

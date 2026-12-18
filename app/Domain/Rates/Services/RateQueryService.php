@@ -38,6 +38,7 @@ class RateQueryService
             $cells = [];
             foreach ($types as $t) {
                 $total = 0.0;
+                $occupancy = false;   // doluluğa göre fiyat kuralı uygulanan gece var mı
                 for ($i = 0; $i < $nights; $i++) {
                     $quote = $this->rates->quote($rate, (int) $t->id, $arrival->addDays($i), $adults, [1 => $children]);
                     if (! $quote->found()) {
@@ -45,13 +46,14 @@ class RateQueryService
                         break;
                     }
                     $total += $quote->amount;
+                    $occupancy = $occupancy || $quote->occupancyRuleId !== null;
                 }
                 if ($total === null) {
                     continue;
                 }
                 $issues = $this->rules->rateIssues($rate, $today, $arrival, $nights, (int) $t->id);
                 $fits = $adults <= (int) $t->max_adults && $adults + $children <= (int) $t->max_occupancy;
-                $cells[$t->id] = (object) ['total' => round($total, 2), 'average' => round($total / $nights, 2), 'issues' => $issues, 'fits' => $fits,
+                $cells[$t->id] = (object) ['total' => round($total, 2), 'average' => round($total / $nights, 2), 'issues' => $issues, 'fits' => $fits, 'occupancy' => $occupancy,
                     'ok' => $issues === [] && $fits && ($available[$t->id] ?? 0) > 0];
             }
 

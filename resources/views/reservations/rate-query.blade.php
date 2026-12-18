@@ -38,14 +38,14 @@
                             <td class="text-center text-muted">—</td>
                         @else
                             @php
-                                $title = implode("\n", array_filter([__('pms.quickres.average').': '.$money($c->average).' '.$r->currency, $c->fits ? null : __('pms.quickres.too_many'), ...$c->issues]));
+                                $title = implode("\n", array_filter([__('pms.quickres.average').': '.$money($c->average).' '.$r->currency, $c->occupancy ? __('pms.occrate.applied') : null, $c->fits ? null : __('pms.quickres.too_many'), ...$c->issues]));
                             @endphp
                             <td @class(['text-right tabular-nums p-0', 'bg-red-50 text-danger' => $c->issues !== [], 'text-muted' => $c->issues === [] && ! $c->ok]) title="{{ $title }}"
-                                data-cell="{{ $r->code }}/{{ $t->code }}" data-ok="{{ $c->ok ? 1 : 0 }}">
+                                data-cell="{{ $r->code }}/{{ $t->code }}" data-ok="{{ $c->ok ? 1 : 0 }}"@if ($c->occupancy) data-occupancy-rate @endif>
                                 @if ($canEdit)
-                                    <a class="block px-2 py-1 hover:bg-brand-100" href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $t->id, 'rate' => $r->id, 'adults' => $adults, 'children' => $children]) }}">{{ $money($c->total) }}</a>
+                                    <a class="block px-2 py-1 hover:bg-brand-100" href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $t->id, 'rate' => $r->id, 'adults' => $adults, 'children' => $children]) }}">{{ $money($c->total) }}@if ($c->occupancy)<span class="text-[11px]" aria-hidden="true"> *</span>@endif</a>
                                 @else
-                                    <span class="block px-2 py-1">{{ $money($c->total) }}</span>
+                                    <span class="block px-2 py-1">{{ $money($c->total) }}@if ($c->occupancy)<span class="text-[11px]" aria-hidden="true"> *</span>@endif</span>
                                 @endif
                             </td>
                         @endif

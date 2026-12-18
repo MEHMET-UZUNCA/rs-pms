@@ -48,4 +48,18 @@ class WindowTypesTest extends DomainTestCase
         $this->actingAs($this->admin)->get("/folios/reservations/{$this->res->id}?window=2")->assertOk()->assertSee('data-window-type', false);
         $this->actingAs($this->admin)->get("/reservations/{$this->res->id}")->assertOk()->assertSee('Window 4 · ', false);
     }
+
+    public function test_system_window_type_names_follow_the_user_language_unless_renamed(): void
+    {
+        // Düşük m: sistemin kurduğu tip adı (Türkçe) değiştirilmediyse kullanıcının dilinde; otelin verdiği ad olduğu gibi
+        $this->app->setLocale('en');
+        $this->assertSame([1 => 'Guest', 2 => 'Company', 3 => 'Extra', 4 => 'Agent'], FolioService::windowTypeNames($this->property)->all());
+        $this->assertStringContainsString('Window 2 · Company', $this->actingAs($this->admin)->get("/reservations/{$this->res->id}")->getContent());
+        $this->assertMatchesRegularExpression('/data-window-type>Company</', $this->actingAs($this->admin)->get("/folios/reservations/{$this->res->id}")->getContent());
+        $this->app->setLocale('tr');
+        $this->assertSame('Şirket', FolioService::windowTypeNames($this->property)[2]);
+        DB::table('pms_window_types')->where('property_id', $this->property)->where('code', 'CMP')->update(['name' => 'Firma hesabı']);
+        $this->app->setLocale('en');
+        $this->assertSame('Firma hesabı', FolioService::windowTypeNames($this->property)[2]);
+    }
 }

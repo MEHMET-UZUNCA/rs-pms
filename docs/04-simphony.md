@@ -247,7 +247,7 @@ Simphony 18 ──► R&A (Reporting & Analytics) ──(BI API, REST)──► 
 
   > Doğrulanacak: PMS mesajındaki "Revenue Center Number" Oracle belgesine göre RVC numarasıdır ("#"). IFC8 ayarındaki RVC → departman
   > kodu eşlemesiyle teyit edilecek; farklıysa outlet ekranından düzeltilir.
-- **Çamaşırhane (HATA-90):** ayrı gelir merkezi; girişler Simphony'den gelir (B3 çamaşırhane ekranı iptal).
+- **Çamaşırhane (HATA-90, otel kararı):** ayrı gelir merkezi; girişler Simphony'den gelir, PMS'te çamaşırhane ekranı yok (B3 iptal; `pms_laundry_*` tabloları kullanılmıyor, docs/eksikler.md).
   - RVC 9 → outlet `LAUN`. Satış kalemi 7 "LAUNDRY" (her outlet'te) → `510 Laundry`; diğer kalemler outlet'in varsayılan kodu 510'a.
     İndirim → `511 DISC Laundry` (Adjustment Dept), iade düzeltmesi `512 REBATE Laundry`. KDV %16 (Fidelio P4556), kodun vergisinden.
   - Varsayılan ürünler (Suite8 Articles, `pms_articles`, ürün grubu `LAU`): `5101 Laundry`, `5102 Dry cleaning`, `5103 Pressing (Ütü)`.

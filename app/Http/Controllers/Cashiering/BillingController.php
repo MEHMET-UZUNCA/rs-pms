@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Cashiering;
 
 use App\Domain\Cashiering\Exceptions\CreditLimitException;
 use App\Domain\Cashiering\Exceptions\PostingException;
+use App\Domain\Cashiering\Exceptions\RefundCapException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\InvoiceService;
+use App\Domain\Cashiering\Services\NegativePostingPolicy;
 use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Cashiering\Services\RefundCapService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Cashiering\Services\VoucherService;
 use App\Domain\Core\Models\Property;
@@ -84,6 +87,9 @@ class BillingController extends Controller
         $currency = strtoupper($data['currency_code'] ?? '');
         $amount = (float) $data['amount'];
         $quantity = (float) ($data['quantity'] ?? 1);
+        if ($amount * $quantity < 0 && ! NegativePostingPolicy::allowed($property->id)) {   // SORU-33, Varsayılan (Suite8)
+            return back()->withInput()->withErrors(['amount' => __('pms.billing.err_negative_right')]);
+        }
         $attributes = [];
         if ($currency !== '' && $currency !== $property->base_currency) {
             if ($code->type !== 'paid_out') {
@@ -156,7 +162,10 @@ class BillingController extends Controller
             return back()->withInput()->withErrors(['amount' => __('pms.billing.err_zero_amount', ['attribute' => __('pms.billing.amount')])]);
         }
 
-        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label, $currency, $voucherAmount) {
+        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label, $currency, $voucherAmount, $property) {
+            if ($code->type === 'payment' && $amount < 0) {   // SORU-35: iade alacak bakiyesiyle sınırlı (depozito iadesi ayrı, HATA-120)
+                app(RefundCapService::class)->assert($request, $folio, $currency, $property->base_currency, round(abs($voucherAmount), 2));
+            }
             $voucher = $code->payment_kind === 'voucher'
                 ? app(VoucherService::class)->forPayment($folio->property_id, (int) $code->id, (string) $data['voucher_number'], $voucherAmount, $currency) : null;
             if ($voucher) {
@@ -378,8 +387,9 @@ class BillingController extends Controller
             });
         } catch (ReservationException|PostingException $e) {
             $balance = (float) $reservation->folios()->where('status', 'open')->sum('balance');
-            $due = $dayUse != 0 ? __('pms.billing.day_use_posted', ['amount' => self::money($dayUse), 'currency' => $reservation->currency_code,
-                'balance' => self::money($balance)]).' ' : '';
+            // Düşük o: bakiye eksiyse (misafirin alacağı) "iade edilecek tutar" (HATA-127 iletisi gibi)
+            $due = $dayUse != 0 ? __($balance < 0 ? 'pms.billing.day_use_posted_refund' : 'pms.billing.day_use_posted', ['amount' => self::money($dayUse),
+                'currency' => $reservation->currency_code, 'balance' => self::money(abs($balance))]).' ' : '';
             if ($credit != 0) {
                 $due .= __($balance < 0 ? 'pms.billing.allowance_credited_refund' : 'pms.billing.allowance_credited', ['amount' => self::money(-$credit),
                     'currency' => $reservation->currency_code, 'balance' => self::money(abs($balance))]).' ';
@@ -479,7 +489,8 @@ class BillingController extends Controller
                 return $action($folio);
             });
         } catch (PostingException $e) {
-            return back()->withInput()->with('error', $e->getMessage())->with('credit_limit', $e instanceof CreditLimitException);
+            return back()->withInput()->with('error', $e->getMessage())->with('credit_limit', $e instanceof CreditLimitException)
+                ->with('refund_cap', $e instanceof RefundCapException);
         }
 
         return back()->with('status', $message);
@@ -501,8 +512,7 @@ class BillingController extends Controller
 
         return view('cashiering.billing', [
             'reservation' => $reservation, 'windows' => $windows, 'current' => $current, 'folio' => $folio, 'postings' => $postings,
-            'windowTypes' => DB::table('pms_window_types')->where('property_id', $p)->whereNotNull('window')->orderBy('id')->get(['window', 'name'])
-                ->unique('window')->pluck('name', 'window'),   // SORU-19 / 6
+            'windowTypes' => FolioService::windowTypeNames($p),   // SORU-19 / 6, düşük m: sistem tipleri kullanıcının dilinde
             'showReversed' => $showReversed,
             'canAdjust' => Gate::allows('permission', 'cashiering.adjust'),
             'adjustReasons' => Gate::allows('permission', 'cashiering.adjust') || Gate::allows('permission', 'cashiering.reverse') ? DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'correction')

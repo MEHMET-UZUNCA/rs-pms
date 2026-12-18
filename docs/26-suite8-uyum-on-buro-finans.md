@@ -15,7 +15,7 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
 | Profil istatistiği | Profilde konaklama, gece, gelir, iptal, no-show | `pms_profile_stats` tablosu vardı ama doldurulmuyordu; yalnız konaklama listesi | Profil özetinde anlık hesaplanır (`ProfileStatistics`); şirket / acentada bağlı rezervasyonlar |
 | Profil kopya araması | Ad ve soyadla da aday gösterir | Yalnız belge, doğum tarihi ve iletişimle | Ad + soyad (harf / aksan duyarsız). Varsayılan (Suite8): açık; `profile.duplicate_search_name_only` (SORU-29) |
 | Telefon biçimi | Numara karşılaştırması biçimden bağımsız | "0555…" ile "+90555…" farklı sayılıyordu | Ülke koduyla normalize; Varsayılan 90, `profile.phone_country_code` |
-| Günübirlik çıkış | Ücret çıkıştan önce yazılır, çıkış reddedilse de kalır | Reddedilen çıkışla ücret de geri alınıyordu | Çıkıştan önce ve ayrı yazılır; iletide ödenecek tutar (HATA-124) |
+| Günübirlik çıkış | Ücret çıkıştan önce yazılır, çıkış reddedilse de kalır | Reddedilen çıkışla ücret de geri alınıyordu | Çıkıştan önce ve ayrı yazılır; iletide ödenecek tutar, bakiye eksiyse iade edilecek tutar (HATA-124, düşük o) |
 | "Credit" paket hakkı çıkışta | Kullanılmayan hak alacağı yazılır, iade edilir | Alacak reddedilen çıkışla geri alınıyor, misafir çıkamıyordu | Çıkıştan önce ayrı yazılır; iletide iade tutarı (HATA-127) |
 | Simphony iptali ve paket hakkı | Çek bazında netleştirme: iptal önce misafirin payını azaltır | İptal önce hakkı geri veriyordu | Çek bazında; önce misafir payı, kalanı hakka (HATA-129) |
 | Depozito talepleri (iki döviz) | Aynı dövizle ödeme önce kendi dövizindeki talebe | EUR ödeme son tarihi önce gelen TRY talebine gidiyordu | İki geçiş: önce aynı döviz, sonra artan başka döviz (SORU-26) |

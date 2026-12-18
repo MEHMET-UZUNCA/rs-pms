@@ -372,6 +372,10 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/settings/rate-guardrails` | setup.rate-guardrails.store | setup.rate_guardrails |
 | DELETE | `/settings/rate-guardrails/{id}` | setup.rate-guardrails.destroy | setup.rate_guardrails |
 | PUT | `/settings/rate-guardrails/{id}` | setup.rate-guardrails.update | setup.rate_guardrails |
+| GET | `/settings/occupancy-rates` | setup.occupancy-rates.index | setup.occupancy_rates |
+| POST | `/settings/occupancy-rates` | setup.occupancy-rates.store | setup.occupancy_rates |
+| DELETE | `/settings/occupancy-rates/{id}` | setup.occupancy-rates.destroy | setup.occupancy_rates |
+| PUT | `/settings/occupancy-rates/{id}` | setup.occupancy-rates.update | setup.occupancy_rates |
 | GET | `/settings/rate-restrictions` | setup.rate-restrictions.index | setup.rate_restrictions |
 | POST | `/settings/rate-restrictions` | setup.rate-restrictions.apply | setup.rate_restrictions |
 | GET | `/settings/rebate-codes` | setup.rebate-codes.index | setup.rebate |
@@ -460,6 +464,11 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/wake-up/{id}/cancel` | wake-up.cancel | front_office.requests |
 | GET | `/{type}/{id}/attachments` | attachments.index | attachments.view |
 | POST | `/{type}/{id}/attachments` | attachments.store | attachments.manage |
+
+Bağlantılar (düşük q): kullanıcının açamayacağı ekrana bağlantı verilmez. `<x-route-link :href="…">` hedef adresin rotasındaki `permission:`
+ara katmanlarını (bu tablo) oturumdaki kullanıcı için denetler (`App\Support\RouteAccess`); geçmezse metin bağlantısız (`data-no-access`)
+yazılır. Ana ekran, değişiklik kaydı ve ayar ağacı bunu kullanır; LinkPermissionTest muhasebe kullanıcısıyla (ACC) ana ekranı, değişiklik
+kaydını ve açabildiği bütün ayar ekranlarını gezip 403 veren bağlantı olmadığını denetler.
 
 ## 27.3 Nesne erişimi (IDOR)
 

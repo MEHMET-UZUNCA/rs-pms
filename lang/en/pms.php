@@ -42,6 +42,7 @@ return [
         'promotions' => 'Promotions',
         'logo_export' => 'Logo Export',
         'logo_mappings' => 'Logo Account Mapping',
+        'occupancy_rates' => 'Occupancy Based Rates',
     ],
 
     'common' => [
@@ -153,6 +154,8 @@ return [
         'err_waitlist_past' => 'A waitlisted reservation whose arrival date has passed cannot be confirmed; change the dates.',
         'err_waitlist_room' => 'A waitlisted reservation cannot have a room; confirm it first.',
         'err_room_locked' => 'Room :room is marked "Do not move" on this reservation. Clear the mark on the card first.',
+        'err_share_room_locked' => 'The room is shared: room :room is marked "Do not move" on sharer :no. All sharers move together; clear the mark on that card first.',
+        'err_share_inhouse' => 'The room is shared: sharer :no is in house, so the room cannot be removed. Move the room or take the reservation out of the share first.',
     ],
 
     // Housekeeping / room status — Suite8 terms
@@ -236,7 +239,10 @@ return [
         'day_use_posted' => 'Day-use room charge :amount :currency posted; amount due :balance :currency. Settle it, then check out again.',
         'allowance_credited' => 'Unused package allowance :amount :currency credited to the folio; amount due :balance :currency.',
         'allowance_credited_refund' => 'Unused package allowance :amount :currency credited to the folio; refund due to the guest :balance :currency. Refund it, then check out again.',
-        'err_zero_amount' => 'The :attribute cannot be zero.',
+        'err_zero_amount' => ':Attribute cannot be zero.',
+        'err_negative_right' => 'Posting a negative charge needs the "Post negative charges" right. Correct the wrong posting with Adjust or a reversal, or ask an authorised user to post it.',
+        'window_types' => ['GST' => 'Guest', 'CMP' => 'Company', 'EXT' => 'Extra', 'AGT' => 'Agent'],
+        'day_use_posted_refund' => 'Day-use room charge :amount :currency posted; refund due to the guest :balance :currency. Refund it, then check out again.',
     ],
 
     'rack' => [
@@ -368,6 +374,9 @@ return [
             'setup_logo' => 'Logo account mapping',
             'cashiering_logo' => 'Logo export (generate, download, send)',
             'cashiering_logo_regenerate' => 'Regenerate a Logo batch for a past day',
+            'setup_occupancy_rates' => 'Occupancy based rate rules',
+            'cashiering_post_negative' => 'Post negative charges',
+            'cashiering_refund_override' => 'Approve refunds above the credit balance',
         ],
     ],
 
@@ -983,6 +992,7 @@ Müller, Anna
     'global' => ['title' => 'Global Settings', 'saved' => 'Settings saved.',
         'tabs' => ['generic' => 'Hotel', 'billing' => 'Billing', 'ar' => 'Accounts Receivable', 'night_audit' => 'Night Audit', 'housekeeping' => 'Housekeeping', 'profile' => 'Profile',
             'logo' => 'Logo', 'registration_card' => 'Registration card',
+            'rates' => 'Rates',
         ],
         'hints' => ['generic' => 'Hotel details used on invoices, folios, confirmation letters and reports.', 'billing' => 'Fidelio Global Settings → Billing 1–4. The posting limit asks for confirmation before a larger posting; the FA defaults fill new financial accounts.',
             'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Country code mandatory" stops the night audit while an in-house guest has no nationality. Interfaces get FIAS NS / NE at night audit start and end; by default (Suite8) only those that requested the records at link start (LR).',
@@ -990,9 +1000,11 @@ Müller, Anna
             'profile' => 'Fidelio Global Settings → Profile. The default language and country fill new profiles.',
             'logo' => 'Logo Tiger 3 export (docs/05). Defaults until the hotel provides its Logo details: batches are generated after the night audit, missing mappings do not stop the night audit, export as XML file. Firm, period, slip type, division and department are to be verified in Logo. No Logo user or password is stored here.',
             'registration_card' => 'Printed registration card / police form. Suite8 default: the full ID / passport number of the main guest and accompanying guests is printed. The reservation card on screen always shows only the last 4 digits.',
+            'rates' => 'Occupancy based rate rules (Settings → Occupancy based rates). Suite8 default: a rule applies when the rate is calculated (reservation, rate query, quick reservation) and stays fixed on the reservation nights; if occupancy changes later, the rate does not change unless it is recalculated.',
         ],
         'o' => ['first_day_of_week' => ['1' => 'Monday', '7' => 'Sunday'], 'interface_signal' => ['declared' => 'Only to interfaces that requested NS / NE (Suite8 default)', 'always' => 'To every active interface', 'off' => 'Off'], 'folio_style' => ['detailed' => 'Detailed', 'summary' => 'Summary'],
             'transport' => ['xml' => 'XML file (manual import in Logo)', 'rest' => 'Logo REST service (not configured yet)', 'lobjects' => 'LObjects bridge (not configured yet)'],
+            'occupancy_rate_mode' => ['booking' => 'Apply when the rate is calculated, keep it fixed on the reservation (default, Suite8)', 'off' => 'Off'],
         ],
         'f' => ['login_lockout_attempts' => 'Lock user after failed logins (0 = off)', 'name' => 'Hotel name', 'address' => 'Hotel address', 'city' => 'Hotel city', 'country_code' => 'Hotel country', 'phone' => 'Hotel telephone', 'email' => 'Hotel e-mail', 'website' => 'Hotel web page', 'tax_office' => 'Hotel tax office', 'tax_number' => 'Hotel tax number', 'zip' => 'Hotel ZIP code', 'mobile' => 'Hotel mobile phone', 'fax' => 'Hotel fax', 'bank_name' => 'Hotel bank name', 'bank_account' => 'Hotel bank account no.', 'bank_clearing' => 'Hotel bank clearing number', 'bank_iban' => 'Hotel bank account IBAN', 'bank_bic' => 'Hotel bank account BIC', 'startup_language' => 'Startup language', 'first_day_of_week' => 'First day of week', 'max_open_windows' => 'Maximum number of open billing windows', 'fiscal_year_start_month' => 'Fiscal year start month', 'fiscal_year_start_day' => 'Fiscal year start day', 'posting_warning_limit' => 'Warning on posting amount limit', 'checkout_without_closing_folio' => 'Check-out without closing folio allowed', 'auto_fa_on_checkout' => 'Enable automatic FA creation upon check-out', 'notify_messages_before_checkout' => 'Notify about guest messages before check-out', 'payment_receipts' => 'Enable payment receipts', 'foreign_currency_cards' => 'Enable foreign currency credit cards', 'show_zero_postings' => 'Show 0 postings', 'telephone_details_on_invoice' => 'Show telephone details on invoice', 'petty_cash_receipt' => 'Print petty cash receipt by default', 'fa_default_market' => 'Default market code for FAs', 'fa_default_source' => 'Default source code for FAs', 'fa_market_mandatory' => 'Market code mandatory for financial accounts', 'fa_source_mandatory' => 'Source code mandatory for financial accounts', 'proforma_invoice' => 'Enable proforma invoice', 'store_unprinted_folios' => 'Store unprinted folios during night audit', 'tax_exemption_handling' => 'Tax exemption handling', 'new_invoice_number_after_reinstate' => 'New invoice number after reinstate', 'account_number_mandatory' => 'Account number mandatory', 'account_auto_creation' => 'Account automatic creation', 'ar_account_mandatory' => 'A/R account mandatory', 'default_account_type' => 'Default account type', 'credit_card_account_type' => 'Credit cards account type', 'internal_payment_department' => 'Internal payment department', 'check_credit_limit_on_checkout' => 'Check credit limit upon check-out', 'folio_style' => 'Folio style for postings', 'create_new_invoice' => 'Create new invoice for postings', 'print_payment_receipt' => 'Print A/R payment receipt', 'closed_transactions_days' => 'Show closed transactions days', 'separate_reminder_letters' => 'Separate reminder letters', 'print_zero_balance' => 'Print 0 balance transactions on statement', 'country_mandatory' => 'Country code mandatory for in-house guests', 'nationality_mandatory' => 'Nationality mandatory for in-house guests', 'post_zero_room_charges' => 'Post 0 amount room charges too', 'delete_logs_after_days' => 'Delete log entries after (days)', 'availability_forecast_days' => 'Availability forecast calculation (days)', 'check_imbalance' => 'Check imbalance accounts', 'automatic_start' => 'Automatic start', 'default_language' => 'Default language for profiles', 'default_country' => 'Default address country', 'inactive_after_days' => 'Set guest to inactive after (days)', 'zip_upper_case' => 'ZIP code in upper case', 'duplicate_search' => 'Enable profile duplicate search', 'check_duplicates_after_edit' => 'Check duplicates after profile edit', 'show_more_fields' => 'Show More Fields on profile screen', 'no_mailing_on_new_profile' => 'No mailing on new profile',
             'default_credit_limit' => 'Default credit limit per reservation (0 = none)',
@@ -1021,6 +1033,9 @@ Müller, Anna
             'duplicate_search_name_only' => 'New guest on a reservation: show profiles with the same last and first name (ignores case and accents)',
             'phone_country_code' => 'Country code added to local phone numbers when matching (e.g. 0555… → +90555…)',
             'mask_document_no' => 'Print only the last 4 digits of the document number on the registration card',
+            'occupancy_rate_mode' => 'Occupancy based rate rules',
+            'negative_post_requires_permission' => 'Negative charges need a separate right',
+            'refund_cap_credit_balance' => 'Refunds cannot exceed the credit balance (above it with approval)',
         ],
         'short' => ['stale_minutes' => 'Stuck after (minutes)', 'health_due_hour' => 'Health due hour', 'interface_signal' => 'Interface signal', 'default_credit_limit' => 'Default credit limit', 'penalty_transaction_code' => 'Penalty department code', 'phone_country_code' => 'Phone country code'],
     ],
@@ -1439,6 +1454,28 @@ Müller, Anna
         'override' => 'Supervisor approval: save the rate outside the guardrail', 'reason' => 'Reason',
         'err_reason' => 'Enter a reason to save a rate outside the guardrail.',
         'need_supervisor' => 'A supervisor with the "Approve manual rates outside the guardrail" permission must approve this rate.',
+    ],
+    // Parti 6: doluluğa göre fiyat (Suite8 occupancy based rates)
+    'occrate' => [
+        'title' => 'Occupancy Based Rates', 'subtitle' => 'Rate code price when house or room type occupancy reaches a threshold',
+        'rate_code' => 'Rate code', 'room_type' => 'Room type', 'all_types' => '— all room types —', 'basis' => 'Occupancy', 'threshold' => 'Threshold %',
+        'action' => 'Action', 'value' => 'Amount / percent', 'target' => 'Target rate code', 'active' => 'Active',
+        'bases' => ['house' => 'House', 'room_type' => 'Room type'],
+        'actions' => ['amount' => 'Add amount', 'percent' => 'Add percent', 'rate_code' => 'Switch to rate code'],
+        'hint' => 'When the night\'s occupancy (definite sold + definite block remaining / sellable rooms; house or the rule\'s room type) reaches the threshold, the amount or percent is added to the nightly rate calculated from the rate code, or the target rate code\'s rate is used. A negative value is a discount. If several rules match, the highest threshold wins, then the room type specific one. Rate guardrails are respected: a rule does not push the rate outside the limits. Suite8 default: the rule applies when the reservation is made and stays fixed on its nights; the rate does not change unless it is recalculated.',
+        'applied' => 'Occupancy based rate applied',
+        'mode_off' => 'Occupancy based rates are off in General settings → Rates; the rules are not applied.',
+        'mode_link' => 'Setting: General settings → Rates',
+        'saved' => 'Occupancy rule saved.', 'deleted' => 'Occupancy rule deleted.', 'confirm_delete' => 'Delete this occupancy rule?',
+        'err_value' => 'Enter an amount or a percent.', 'err_target' => 'Select the target rate code.',
+        'err_currency' => 'The target rate code must be in the same currency.',
+    ],
+    // SORU-35: iade alacak bakiyesiyle sınırlı (Varsayılan (Suite8))
+    'refund_cap' => [
+        'over' => 'The refund (:amount :currency) exceeds the :currency credit balance on this window (:credit :currency). A refund above the credit needs supervisor approval and a reason.',
+        'override' => 'Supervisor approval: refund above the credit balance', 'reason' => 'Reason',
+        'err_reason' => 'Enter a reason for a refund above the credit balance.',
+        'need_supervisor' => 'A supervisor with the "Approve refunds above the credit balance" right must approve this refund.',
     ],
     // B5: Inspected kontrol listesi
     'insp' => [
