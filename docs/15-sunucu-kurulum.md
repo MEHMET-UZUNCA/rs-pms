@@ -260,6 +260,8 @@ bütün istekler 1.030 → 381 ms (4 çekirdek, 4 PHP işçisi; yük altındaki 
 
 ## 15.8 Kontrol listesi (canlıya geçmeden)
 
+Önce `php artisan pms:golive-check` (HATA kalmamalı). Geçiş gecesinin sırası, geri dönüş ve ilk hafta: docs/28.
+
 - [ ] `APP_DEBUG=false` (açıkken hata ekranları dosya yolu / sorgu gösterir; `scripts/guncelle.sh` `APP_ENV=production` ile
       `APP_DEBUG=true` görürse büyük UYARI basar), `APP_ENV=production`, HTTPS çalışıyor
 - [ ] Cron çalışıyor (`php artisan schedule:list`)

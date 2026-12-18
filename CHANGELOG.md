@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **docs/28 canlıya geçiş günü (Geliştirici 1):** Yeni runbook, ayrıntı için ilgili bölümlere (15, 18, 04, 16, 23, 05, 27) bağlanır:
+  - Geçiş öncesi kontrol listesi: `pms:golive-check` tablosu ve elle bakılacaklar (kullanıcı / rol, API anahtarları, Logo, kabul testi, mutabakat).
+  - Geçiş gecesi sırası: yedek → Fidelio son gece kapanışı → dondurma → veri aktarımı (yer tutucu; Fidelio günlük veri aktarımı ayrı,
+    sonraki aşama, kullanıcı yönetir) → mutabakat → arayüzler → kip "Geçiş tamamlandı" → RS PMS'te ilk gece kapanışı.
+  - Arayüzlerin çevrilmesi ve doğrulaması: Simphony, santral ve TV (FIAS), kimlik tarayıcı.
+  - Geri dönüş planı: karar noktası, adımlar, Fidelio 30 gün okunabilir kalır.
+  - İlk hafta günlük kontroller; 7. gün CSP uygulama kararı.
+  docs/15 §15.8 docs/28'e bağlandı.
 - **`pms:golive-check` (Geliştirici 1):** Canlıya geçiş denetimi; her satır OK / UYARI / HATA, HATA varsa çıkış kodu 1. Denetlenenler:
   - `.env`: APP_ENV production, APP_DEBUG false, APP_KEY, APP_URL https, Secure çerez; CSP uygulanıyor mu (uyarı); SMTP; ortak önbellek; kuyruk.
   - Son 26 saatte yedek ve ikinci kopya klasörü.

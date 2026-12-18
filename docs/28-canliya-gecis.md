@@ -1,0 +1,158 @@
+# 28. Canlıya geçiş günü (runbook)
+
+Fidelio Suite8'den RS PMS'e geçiş gecesi ve sonraki ilk hafta için adım adım yapılacaklar. Ayrıntılar ilgili bölümlerdedir; burada
+yalnız sıra, sorumlu ve bağlantı verilir:
+
+- Sunucu: docs/15.
+- Geçiş Merkezi ve kipler: docs/18.
+- Fidelio verisi: docs/06.
+- Simphony: docs/04.
+- Santral / TV (FIAS): docs/16.
+- Kimlik tarama: docs/23.
+- Logo: docs/05.
+- Güvenlik: docs/27.
+
+Rollerin kısaltmaları:
+
+- **IT**: otelin bilgi işlemi / RS PMS kurulumunu yapan.
+- **FOM**: ön büro müdürü.
+- **Gece**: gece müdürü (night auditor).
+- **Muhasebe**: otel muhasebesi.
+
+## 28.1 Geçişten önce (en geç bir gün önce)
+
+Önce otomatik denetimi çalıştırın:
+
+```bash
+cd /var/www/rs-pms && sudo -u www-data php artisan pms:golive-check
+```
+
+`pms:golive-check`:
+
+- Her satırı **OK / UYARI / HATA** olarak basar.
+- **HATA** varsa çıkış kodu 1 olur; HATA kalmadan geçilmez.
+- **UYARI** geçişi durdurmaz, ama her birine bakılıp karar not edilir.
+
+Denetlenenler:
+
+| Denetim | HATA / UYARI | Nerede düzeltilir |
+|---|---|---|
+| `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY` var | HATA | `.env`, docs/15 §15.2 / §15.8 |
+| `APP_URL` https, oturum çerezi `Secure` | HATA | docs/15 §15.3, §15.7a (G-6) |
+| CSP uygulanıyor mu (`CSP_ENFORCE`) | UYARI | İlk gün Report-Only kalır; §28.6'da karar verilir (docs/27 §27.7) |
+| E-posta (`MAIL_MAILER` log / array değil) | HATA | `.env` SMTP; bir onay mektubu gönderip deneyin |
+| Ortak önbellek (array değil) | HATA | `CACHE_STORE=redis` ya da `database` |
+| Kuyruk `sync` değil | UYARI | `QUEUE_CONNECTION` |
+| Son 26 saatte yedek, ikinci kopya klasörü yazılabilir | HATA | `pms:backup`, `BACKUP_PATH` / `BACKUP_COPY_PATH` (docs/15 §15.6) |
+| Zamanlayıcı ve kuyruk işçisi çalışıyor (kalp atışı) | HATA | cron, Supervisor (docs/15 §15.4–15.5); Ayarlar → Servisler |
+| Simphony arayüzü etkin ve çalışıyor | HATA | docs/04, Ayarlar → Simphony |
+| Santral / TV arayüzü etkin ve çalışıyor | UYARI (etkin değilse) | docs/16, Ayarlar → Arayüzler |
+| Kimlik tarama klasörü açık ve okunuyor | UYARI | docs/23 |
+| Rota izin matrisi: yetki denetimsiz rota yok | HATA | `pms:route-permissions` (docs/27 §27.2) |
+| Etkin kullanıcı var | HATA | `pms:import-users`, Ayarlar → Kullanıcılar |
+| Herkes ilk şifresini değiştirdi | UYARI | Kullanıcı ilk girişte |
+| Logo firma / dönem girildi | UYARI | Genel ayarlar → Logo (otel Logo bilgilerini verince; docs/05) |
+
+Elle bakılacaklar:
+
+- [ ] docs/15 §15.8 kontrol listesinin tamamı. Ayrıca bir yedek deneme veritabanına geri yüklendi.
+- [ ] Kullanıcılar ve roller (IT + FOM):
+  - Her personelin tek kullanıcısı ve doğru rolü var; tesis ataması yapıldı.
+  - Kullanıcı yönetimi yalnız SUP / IT1'de (G-9).
+  - Anonimleştirme yetkisi (`profiles.anonymize`) yalnız SUP / IT1'de.
+  - Ayrılan personelin hesabı pasif.
+- [ ] Web API anahtarları (varsa) süreli ve yalnız gereken kapsamla verildi: `pms:api-client --list` (docs/11, G-5).
+- [ ] Genel ayarlar otelle birlikte gözden geçirildi; "Varsayılan (Suite8)" kararları docs/24–26'da.
+- [ ] Logo (Muhasebe):
+  - Hesap eşlemeleri girildi.
+  - Yöntem XML.
+  - Eksik eşleme gece kapanışını durdurmaz (`block_audit_on_missing_mapping` kapalı); eşlemeler tamamlanınca açılır (docs/05).
+  - Logo kullanıcı adı ve şifresi **girilmez**; otel verdiğinde ekrandan, şifreli girilecek.
+- [ ] Ekran ve klavye kabul testi otel bilgisayarlarında yapıldı (docs/13).
+- [ ] Mutabakat son birkaç gündür temiz: Geçiş Merkezi paralel dönem, docs/18 §5.
+- [ ] Geçiş gecesi için Fidelio'dan alınacak listeler hazır. Bunlar geri dönüşte de gerekir:
+  - içerideki misafirler ve bakiyeleri;
+  - yarının gelişleri;
+  - açık cari hesaplar (A/R).
+
+## 28.2 Geçiş gecesi — sıra
+
+Geçiş Merkezi → *Geçiş gecesi kontrol listesi* (docs/18 §6) aynı sırayı tutar. Her adım orada işaretlenir; kimin, ne zaman işaretlediği
+kaydedilir. Sıra:
+
+| # | Adım | Kim | Not |
+|---|---|---|---|
+| 1 | **Yedek:** `php artisan pms:backup` (RS PMS) ve Fidelio veritabanının yedeği | IT | Geri dönüşün başlangıç noktası (§28.5) |
+| 2 | **Fidelio'da son gece kapanışı** | Gece | Fidelio'nun son iş günü kapanır. Kapanış raporları (trial balance, in-house, A/R) basılıp saklanır |
+| 3 | **Dondurma:** Fidelio'ya yeni kayıt girilmez | FOM | Fidelio kullanıcıları yalnız okuma. Bu andan sonra her işlem RS PMS'te. Simphony çekleri bu arada IFC8'de kuyruğa girer ya da kısa süre elle tutulur |
+| 4 | **Veri aktarımı** — *yer tutucu* | IT | Son rezervasyon eşitlemesi, açık bakiyeler, A/R. Ayrıntılar §28.3 |
+| 5 | **Mutabakat temiz** | FOM + Muhasebe | İçerideki misafirler, odalar, folyo bakiyeleri Fidelio listeleriyle aynı (docs/18 §5). Fark varsa burada düzeltilir; geçilmez |
+| 6 | **Arayüzler RS PMS'e** | IT | §28.4 |
+| 7 | **Kip: Geçiş tamamlandı** | IT | Geçiş Merkezi. Eşitleme durur, santral / TV / e-posta canlı (docs/18 §2) |
+| 8 | **`pms:golive-check`** yeniden | IT | HATA yok |
+| 9 | **RS PMS'te ilk gece kapanışı** | Gece | Ertesi gece, normal saatte. Raporları Fidelio'nun son kapanışıyla karşılaştırılır (oda geliri, doluluk) |
+
+## 28.3 Veri aktarımı (yer tutucu)
+
+Fidelio'dan günlük veri aktarımı **ayrı ve daha sonraki bir aşamadır**. Bu aşamayı kullanıcı yönetir: kapsamı, zamanlaması ve hangi
+verinin hangi gün aktarılacağı o aşamada belirlenip buraya yazılacak.
+
+Bugün bilinen araçlar:
+
+- **Tanımlar ve geçmiş:** `pms:import-fidelio` ve Ayarlar → Fidelio aktarımı (docs/06 §6.4–6.6).
+- **Profil ve rezervasyon:** Geçiş Merkezi veri aktarımı ve canlı eşitleme (docs/18 §1–3).
+- **Geçiş gecesi:** kontrol listesindeki "Son rezervasyon eşitlemesi" ve "Açık bakiyelerin aktarımı" adımları (docs/18 §6).
+
+## 28.4 Arayüzlerin RS PMS'e çevrilmesi
+
+| Arayüz | Yapılacak | Doğrulama | Ayrıntı |
+|---|---|---|---|
+| **Simphony** | EMC → *Setup → Interfaces* → #101 → TCP Host / Port = RS PMS sunucusu, Service Host yeniden başlatılır. Ayarlar → Simphony'de kaynak *Doğrudan* (IFC8 log değil) | Bir kasada oda sorgusu ve küçük bir oda hesabı çeki → folyoda görünür; ters kayıt | docs/04 §4.1 "geçiş gecesi" |
+| **Santral (FIAS)** | iPECS'in PMS bağlantısı RS PMS'e (IP / port); Ayarlar → Arayüzler → Santral etkin | Bir odada giriş → santralde sınıf açılır; test araması → ücret folyoya | docs/16 |
+| **TV — Playroom (FIAS)** | Aynı biçimde Playroom'un PMS adresi | Bir odada TV ekranında misafir adı | docs/16 |
+| **Dolu odaları yeniden gönder** | Kontrol listesinde "Arayüzler canlı" işaretlenince çıkan düğme | Santral / TV'de bütün dolu odalar açık | docs/18 §6 |
+| **Kimlik tarayıcı** | Tarayıcının kayıt klasörü değişmez; Ayarlar → Tarama klasörü açık | Bir kimlik tarayın → Eşleşmeyen taramalar ya da profil | docs/23 |
+
+## 28.5 Geri dönüş planı
+
+**Karar noktası:** geçiş gecesinin sabahı, ilk çıkışlardan önce (öneri 07:00). Karar FOM + IT'nindir.
+
+Geri dönülecek durumlar:
+
+- mutabakat (adım 5) kapanmıyor;
+- Simphony oda hesabı çalışmıyor;
+- RS PMS'e erişilemiyor.
+
+Karar noktasından sonra geri dönmek, RS PMS'te yapılan işlemlerin Fidelio'ya elle girilmesi demektir. Bu yüzden sonraki günlerde yalnız
+kritik bir arızada geri dönülür.
+
+1. **Arayüzleri Fidelio'ya geri çevirin.**
+   - Simphony EMC'de #101'in TCP Host / Port'una eski IFC8 adresi yazılır, Service Host yeniden başlatılır (docs/04 §4.1).
+   - Santral ve TV'nin PMS adresi IFC8'e döner.
+2. **Fidelio'yu açın.** Dondurma kaldırılır; Fidelio son kapanışın (adım 2) durumundadır.
+3. **RS PMS'te geçişten sonra yapılanları Fidelio'ya girin.**
+   - RS PMS'te girişler, çıkışlar, oda değişimleri ve folyo kayıtları (Raporlar: kasiyer / kayıt listeleri) geçiş anından itibaren listelenir.
+   - Fidelio'ya elle girilir. Simphony çekleri IFC8 kuyruğundan Fidelio'ya akar.
+4. **RS PMS'i geri alın.**
+   - Kip yeniden *Paralel dönem* yapılır: eşitleme açılır; arayüzler ve e-posta susar.
+   - Gerekirse adım 1'deki yedek geri yüklenir (docs/15 §15.6).
+5. **Nedeni kaydedin.** Sorun, karar ve saat günlüğe yazılır; yeni geçiş tarihi düzeltmeden sonra belirlenir.
+
+Fidelio en az 30 gün kurulu ve okunabilir kalır: kapatılmaz, silinmez. Geçmiş sorgular ve A/R ekstreleri gerekebilir.
+
+## 28.6 İlk hafta
+
+| Ne zaman | Kontrol | Kim |
+|---|---|---|
+| Her sabah | `pms:golive-check`: HATA yok. Ayarlar → Servisler: hepsi çalışıyor | IT |
+| Her sabah | Gece kapanışı tamamlandı; raporlar basıldı; oda geliri ve doluluk makul (ilk gün Fidelio'nun son günüyle karşılaştırılır) | Gece + FOM |
+| Her sabah | Simphony: dünün oda hesabı çekleri folyolarda. Reddedilen çek yok ya da açıklandı | FOM |
+| Her sabah | Santral ücretleri folyolarda; TV / santral bağlantısı kopmamış (Ayarlar → Arayüzler) | IT |
+| Her sabah | Yedek alındı ve ikinci kopyası var (`ls $BACKUP_COPY_PATH`) | IT |
+| Her gün | `storage/logs/laravel.log`: hata (ERROR) ve **CSP ihlali** satırları. `php artisan queue:failed` boş | IT |
+| Her gün | Eşleşmeyen kimlik taramaları temizlendi (docs/23) | Ön büro |
+| Her gün | Logo partileri üretildi; muhasebe XML'i Logo'ya aldı ya da bekletti (docs/05 §5.7) | Muhasebe |
+| Her gün | Personelden gelen sorunlar tek listede; hata / soru ayrılır | FOM |
+| 3. gün | A/R açık bakiyeleri Fidelio'nun son kapanış raporuyla tutuyor | Muhasebe |
+| 7. gün | CSP: hafta boyunca ihlal yoksa ve uçtan uca testler `CSP_ENFORCE=true` ile temizse `.env` `CSP_ENFORCE=true`, `php artisan optimize` (docs/27 §27.7) | IT |
+| 7. gün | Geri dönüşe gerek kalmadıysa Fidelio salt okunur arşiv olarak kalır (30 gün); kullanıcı hesapları kapatılır | IT + FOM |
