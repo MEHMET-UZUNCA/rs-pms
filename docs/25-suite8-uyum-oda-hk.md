@@ -12,6 +12,7 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 | OOO / OOS süresinin dolması | Süresi biten kayıt kapanır, oda dönüş durumunu alır | Yalnız hizmet durumu düzeliyordu | Gece kapanışı kaydı kapatır ve dönüş durumunu uygular (HATA-104) |
 | OOO kaldırma zamanı | Durum değişikliği zamanı güncellenir | `hk_status_changed_at` güncellenmiyordu (pano süresi ve kontrol listesi kuralı bozuluyordu) | Güncelleniyor |
 | Günübirlik (day use) çıkış | "Departures not checked out" kontrolüne girer | Kontrolden ve Pending Departures raporundan atlanıyordu; misafir kapanıştan sonra içeride kalıyordu | Kontrolde ve raporda yer alıyor |
+| Çıkışı yapılmamış misafirde amir onayı | Kapanış durur; onay misafiri bir gece uzatır, gece ücreti yazılır | Onay yalnız gerekçe yazıyordu; misafir ücretsiz kalıyor, odası ertesi gelişe kapanıyordu | Bir gece uzatılır, gece normal yoldan yazılır. Varsayılan (Suite8): onaysız durur; `night_audit.auto_extend_due_outs` açıkken kendiliğinden uzatır (SORU-31) |
 | Room Rack günübirlik | Room Plan'da o günün hücresinde görünür | Geliş = çıkış olduğu için hiç çizilmiyordu | O günün hücresinde çubuk; ipucunda "Day use"; çıkış sürüklenemez |
 | Gece kapanışı sırasında kayıt | Kapanış çalışırken kayıt kilitlidir | Kayıt eski tarihe düşüp gelir hesabını bozuyordu | Kayıt geri çevrilir; arayüzler sonra yeniden dener (HATA-106) |
 | Takılı gece kapanışı | Yetkili kullanıcı yeniden başlatır | Bir saatlik kilit; "zaten çalışıyor" | Takılı kapanış tanınır; gerekçeyle devralınıp sürdürülür (HATA-112) |

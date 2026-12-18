@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **SORU-31 — çıkışı yapılmamış misafir gece kapanışında (Varsayılan (Suite8)):** çıkışı kapanan gün ya da daha önce olup çıkışı
+  yapılmamış içerideki misafir (günübirlik dahil) kapanışı durdurur. Amir onayı artık yalnız gerekçe yazıp geçmez: misafiri bir gece uzatır
+  (günübirlik konaklamaya çevrilir) ve geceyi normal yoldan (oda ücreti adımı) yazar; daha önce ücretsiz kalan geceler de yazılır. Oda aynı
+  gün başka misafire verilmişse kapanış durur ve çakışan rezervasyonu söyler. Yeni ayar `night_audit.auto_extend_due_outs` (varsayılan
+  kapalı): açıkken kapanış onay beklemeden uzatır. Uzatma değişiklik kaydında ve kapanış adımında listelenir. Olay: günübirlik 1820
+  1102'de ücretsiz iki gece kaldı, 1817 odaya giremedi. docs/07, docs/25. (M.U)
 - **HATA-133 — Oda Planı "Yalnız boş" bugün çıkacak misafirin odasını boş gösteriyordu:** çıkış günü çubukta çizilmediğinden bugün
   çıkacak (ya da çıkışı geçmiş) içerideki misafirin odası (ör. 1125, rez. 1738) listeleniyordu. Artık içeride misafiri olan oda çıkış
   yapılana dek boş sayılmaz. docs/07. (M.U)

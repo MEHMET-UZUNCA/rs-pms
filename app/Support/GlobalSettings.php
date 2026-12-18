@@ -61,6 +61,9 @@ class GlobalSettings
             'cancel_expired_waitlist' => ['bool', true],   // HATA-123: gelişi geçen bekleme listesi iptal edilir (sebep WLX). Varsayılan (Suite8): açık
             // pms:health: iş günü bu saate (otel saati) kadar kapanmadıysa "gece kapanışı yapılmadı". Varsayılan: 6 (Suite8'de gece kapanışı sabaha bitmiş olur)
             'health_due_hour' => ['int', 6],
+            // SORU-31: çıkışı yapılmamış misafir (günübirlik dahil) kapanışta. Varsayılan (Suite8): kapalı — kapanış durur, amir onayı bir gece
+            // uzatır ve geceyi yazar; açıkken kapanış kendiliğinden uzatır
+            'auto_extend_due_outs' => ['bool', false],
         ],
         // SORU-23: gece kapanışı MUR / DND işaretlerini silsin mi — Varsayılan (Suite8): hayır, işaretler kalır
         'housekeeping' => [

@@ -27,6 +27,7 @@ use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reports\ReportCatalog;
 use App\Domain\Reports\ScheduledTaskService;
+use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
@@ -329,7 +330,7 @@ class NightAuditService
             DB::table('pms_night_audit_runs')->where('id', $runId)->update(['current_step' => $step, 'heartbeat_at' => now()]);   // HATA-112: adım başında sinyal
 
             $result = match ($step) {
-                'checks' => $this->checks($runId, $property, $bd, $acknowledged),
+                'checks' => $this->checks($runId, $property, $bd, $acknowledged, $userId),
                 'no_shows' => $this->noShows($property, $bd, $userId),
                 'accounts' => $this->accounts($property, $bd),
                 'room_charges' => $this->roomCharges($property, $bd, $userId),
@@ -340,14 +341,6 @@ class NightAuditService
 
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)
                 ->update(['status' => 'done', 'finished_at' => now(), 'result' => json_encode($result)]);
-            if ($step === 'checks') {
-                // A2/A5: kalan geliş-çıkış ve oda durumu raporları kontroller geçtiği andaki haliyle (no-show / oda ücreti adımlarından önce); pakete girer, sonra değişmez
-                $snapshots = [];
-                foreach (ReportCatalog::NIGHT_AUDIT_SNAPSHOT as $key) {
-                    $snapshots[$key] = $this->report($propertyId, $bd, $key);
-                }
-                DB::table('pms_night_audit_runs')->where('id', $runId)->update(['report_pack' => json_encode(['snapshots' => $snapshots])]);
-            }
         }
 
         DB::table('pms_night_audit_runs')->where('id', $runId)->update([
@@ -369,7 +362,7 @@ class NightAuditService
         return $runId;
     }
 
-    private function checks(int $runId, Property $property, string $bd, array $acknowledged): array
+    private function checks(int $runId, Property $property, string $bd, array $acknowledged, ?int $userId = null): array
     {
         DB::table('pms_night_audit_checks')->where('run_id', $runId)->delete();
         $answers = NightAuditAnswers::get($property->id);
@@ -410,7 +403,72 @@ class NightAuditService
             throw new NightAuditException(__('pms.err.audit_blocked', ['checks' => implode(', ', $blocking)]));
         }
 
-        return array_map(fn ($c) => count($c[1]), $checks);
+        // A2/A5: kalan geliş-çıkış ve oda durumu raporları kontroller geçtiği andaki haliyle (uzatma, no-show ve oda ücreti adımlarından önce);
+        // pakete girer, sonra değişmez
+        $snapshots = [];
+        foreach (ReportCatalog::NIGHT_AUDIT_SNAPSHOT as $key) {
+            $snapshots[$key] = $this->report($property->id, $bd, $key);
+        }
+        DB::table('pms_night_audit_runs')->where('id', $runId)->update(['report_pack' => json_encode(['snapshots' => $snapshots])]);
+
+        // SORU-31: çıkışı yapılmamış misafir (günübirlik dahil) amir onayıyla ya da auto_extend_due_outs açıkken bir gece uzatılır
+        $extended = ($checks['departures_pending'][1] ?? []) ? $this->extendDueOuts($property, $bd, $userId, $acknowledged['departures_pending'] ?? null) : [];
+
+        return array_map(fn ($c) => count($c[1]), $checks) + ($extended ? ['due_outs_extended' => $extended] : []);
+    }
+
+    /**
+     * SORU-31 (Varsayılan (Suite8)): çıkış günü kapanan gün ya da daha önce olup çıkışı yapılmamış içerideki misafir bir gece uzatılır
+     * (çıkış = kapanan gün + 1); günübirlik konaklamaya çevrilir. Kapanan günün gecesini room_charges adımı normal yoldan yazar; daha önceki
+     * yazılmamış geceler (çıkışı geçmiş, günübirliğin giriş günü) burada aynı yoldan (postNight) yazılır. Oda ertesi gün başka rezervasyona
+     * verilmişse ya da kapasite yoksa kapanış durur: misafir çıkarılır ya da diğer rezervasyon taşınır.
+     *
+     * @return list<string> uzatılan rezervasyon numaraları
+     */
+    private function extendDueOuts(Property $property, string $bd, ?int $userId, ?string $reason): array
+    {
+        $next = CarbonImmutable::parse($bd)->addDay()->toDateString();
+        $extended = [];
+        $reservations = Reservation::query()->where('property_id', $property->id)->where('status', 'in_house')->where('departure_date', '<=', $bd)->orderBy('id')->get();
+        foreach ($reservations as $reservation) {
+            try {
+                DB::transaction(function () use ($property, $reservation, $bd, $next, $userId, $reason) {
+                    $old = ['departure_date' => $reservation->departure_date->toDateString(), 'is_day_use' => (bool) $reservation->is_day_use];
+                    if ($reservation->is_day_use) {
+                        // günübirliğin gecesi artık gerçek gece: aynı gün o odaya gelecek misafir (HATA-117 ile uyarıyla verilmiş) varsa uzatılmaz
+                        $clash = ReservationNight::query()->active()->where('room_id', $reservation->room_id)->where('reservation_id', '<>', $reservation->id)
+                            ->whereBetween('stay_date', [$reservation->arrival_date->toDateString(), $bd])
+                            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative']))
+                            ->with('reservation:id,confirmation_number')->orderBy('stay_date')->first();
+                        if ($clash) {
+                            throw new ReservationException(__('pms.err.room_taken_extend', ['room' => $reservation->room?->number,
+                                'date' => $clash->stay_date->format('d.m.Y'), 'res' => $clash->reservation?->confirmation_number ?: '#'.$clash->reservation_id]));
+                        }
+                        $reservation->update(['is_day_use' => false, 'updated_by' => $userId]);
+                    }
+                    $fresh = app(ReservationService::class)->changeDates($reservation->fresh(), $reservation->arrival_date->toDateString(), $next, $userId);
+                    foreach ($fresh->nightRows()->where('status', 'expected')->where('stay_date', '<', $bd)->orderBy('stay_date')->get() as $night) {
+                        $night->setRelation('reservation', $fresh);
+                        if ($night->is_complimentary || $night->is_house_use) {
+                            $night->update(['status' => 'posted']);
+
+                            continue;
+                        }
+                        $this->postNight($property, $night, $userId);
+                    }
+                    Audit::record('reservation', (int) $reservation->id, 'night_audit_extended', $old, ['departure_date' => $next, 'is_day_use' => false],
+                        $reason ?: __('pms.audit.due_out_auto_extended'), (int) $property->id);
+                });
+            } catch (ReservationException|PostingException $e) {
+                DB::table('pms_night_audit_steps')->where('code', 'checks')->whereIn('run_id', DB::table('pms_night_audit_runs')->where('property_id', $property->id)
+                    ->where('business_date', $bd)->select('id'))->update(['status' => 'failed', 'error' => 'departures_pending']);
+                DB::table('pms_night_audit_runs')->where('property_id', $property->id)->where('business_date', $bd)->where('status', 'running')->update(['status' => 'held']);
+                throw new NightAuditException(__('pms.audit.err_extend', ['confirmation' => $reservation->confirmation_number, 'error' => $e->getMessage()]));
+            }
+            $extended[] = (string) $reservation->confirmation_number;
+        }
+
+        return $extended;
     }
 
     private function noShows(Property $property, string $bd, ?int $userId): array

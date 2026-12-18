@@ -257,6 +257,17 @@ Geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu (`?date=gg.a
 adımları, hata iletileri, atlanan hizmet ücretleri, kontrol uyarıları (sayı, rezervasyon / folyo numaraları, amir gerekçesi) ve kapanan günün özeti.
 Kapanış formu her zaman güncel iş gününündür.
 
+**Çıkışı yapılmamış misafir (SORU-31, Varsayılan (Suite8)):** çıkışı kapanan gün ya da daha önce olup çıkışı yapılmamış içerideki misafir
+(günübirlik dahil) "Departures not checked out" kontrolünde listelenir ve kapanışı durdurur. Amir onayı (gerekçe; `night_audit.override`
+yetkisi) misafiri bir gece uzatır: çıkış = kapanan gün + 1, günübirlik konaklamaya çevrilir; kapanan günün gecesini oda ücreti adımı normal
+yoldan yazar, daha önceki yazılmamış geceler (çıkışı geçmiş, günübirliğin giriş günü) de aynı yoldan yazılır. Uzatma değişiklik kaydına
+(`night_audit_extended`, amir gerekçesiyle) ve kontrol adımı sonucuna (`due_outs_extended`; ekranda adımın altında) yazılır. Günübirliğin
+odası aynı gün başka misafire (HATA-117 uyarısıyla) verilmişse ya da oda başka nedenle uzatılamıyorsa kapanış durur ("held"), iletide
+rezervasyon ve çakışan rezervasyon; misafirin çıkışı yapılır ya da diğer rezervasyon taşınır. Genel Ayarlar → Gece kapanışı →
+`auto_extend_due_outs` açıkken (varsayılan kapalı) kontrol uyarıya döner ve kapanış amir onayı beklemeden uzatır (not: "gece kapanışı
+uzattı"). Olay: günübirlik 1820, 1102'de ücretsiz iki gece kaldı ve gelecek 1817'yi odaya sokmadı — önceden onay yalnız gerekçe yazıp geçiyordu.
+Kontrol anındaki kalan geliş / çıkış raporu (pending_movements) uzatmadan önce alınır.
+
 **Bekleme listesinin süresi (HATA-123):** no-show adımı önce gelişi geçmiş (geliş ≤ kapanan gün) bekleme listesi (`waitlist`) rezervasyonlarını
 iptal eder: iptal sebebi `WLX` "Waitlist expired" (iptal sebeplerinde yoksa kapanış oluşturur), iptal numarası verilir, ceza yazılmaz, durum
 geçmişinde `waitlist → cancelled`. İptal edilenler adım sonucunda (`waitlist_cancelled`) ve ekranda no-show adımının altında listelenir; günün

@@ -44,7 +44,7 @@
                     @endif
                     @if ($block && $canOverride)
                         <label class="block mt-2"><span class="field-label">{{ __('pms.audit.override') }}</span>
-                            <input name="override[{{ $code }}]" class="input" maxlength="200" placeholder="{{ __('pms.audit.override_hint') }}"></label>
+                            <input name="override[{{ $code }}]" class="input" maxlength="200" placeholder="{{ __($code === 'departures_pending' ? 'pms.audit.override_hint_departures' : 'pms.audit.override_hint') }}"></label>
                     @endif
                 </div>
             @endforeach
@@ -64,6 +64,8 @@
                     @if ($s?->error)<li class="text-[12px] text-danger ml-8">{{ $step === 'checks' ? collect(explode(', ', $s->error))->map(fn ($c) => \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c) ? __('pms.audit.check.'.$c) : $c)->implode(', ') : $s->error }}</li>@endif
                     @php $skipped = $s?->result ? (json_decode($s->result, true)['services_skipped'] ?? []) : []; @endphp
                     @php $waitlist = $s?->result ? (json_decode($s->result, true)['waitlist_cancelled'] ?? []) : []; @endphp
+                    @php $dueOuts = $s?->result ? (json_decode($s->result, true)['due_outs_extended'] ?? []) : []; @endphp
+                    @if ($dueOuts)<li class="text-[12px] text-muted ml-8" data-due-outs-extended>{{ __('pms.audit.due_outs_extended', ['list' => implode(', ', $dueOuts)]) }}</li>@endif
                     @if ($waitlist)<li class="text-[12px] text-muted ml-8" data-waitlist-cancelled>{{ __('pms.audit.waitlist_cancelled', ['count' => count($waitlist), 'list' => implode(', ', $waitlist)]) }}</li>@endif
                     @if ($skipped)<li class="text-[12px] text-warning ml-8" data-skipped>{{ __('pms.audit.services_skipped', ['count' => count($skipped)]) }}<ul class="list-disc ml-4">@foreach ($skipped as $line)<li>{{ $line }}</li>@endforeach</ul></li>@endif
                 @endforeach
@@ -98,7 +100,7 @@
                     <label class="flex items-center gap-2 text-[12px]">
                         <span class="flex-1">{{ __('pms.audit.check.'.$code) }}</span>
                         @if (in_array($code, \App\Domain\NightAudit\Support\NightAuditAnswers::FIXED, true) || ! $canOverride)
-                            <span class="shrink-0 text-right font-semibold" style="width: 9rem" title="{{ in_array($code, \App\Domain\NightAudit\Support\NightAuditAnswers::FIXED, true) ? __('pms.audit.answer_fixed') : '' }}">{{ __('pms.audit.answer.'.$answer) }}</span>
+                            <span class="shrink-0 text-right font-semibold" style="width: 9rem" title="{{ $code === 'departures_pending' ? __('pms.audit.answer_due_outs') : (in_array($code, \App\Domain\NightAudit\Support\NightAuditAnswers::FIXED, true) ? __('pms.audit.answer_fixed') : '') }}">{{ __('pms.audit.answer.'.$answer) }}</span>
                         @else
                             <select name="answer[{{ $code }}]" form="na-answers" class="input shrink-0" style="width: 9rem">
                                 @foreach (\App\Domain\NightAudit\Support\NightAuditAnswers::ANSWERS as $option)
