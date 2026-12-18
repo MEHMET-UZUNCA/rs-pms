@@ -527,6 +527,19 @@ class NightAuditService
                 'arrivals' => Reservation::query()->where('property_id', $property->id)->where('check_in_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
                 'departures' => Reservation::query()->where('property_id', $property->id)->where('check_out_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
                 'no_shows' => Reservation::query()->where('property_id', $property->id)->where('status', 'no_show')->where('arrival_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
+                // L2: önceden hep 0 kalan sütunlar
+                'walk_ins' => Reservation::query()->where('property_id', $property->id)->where('is_walk_in', true)->where('check_in_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
+                'rooms_day_use' => Reservation::query()->where('property_id', $property->id)->where('is_day_use', true)->where('check_in_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
+                'cancellations' => DB::table('pms_reservation_status_logs as l')->join('pms_reservations as r', 'r.id', '=', 'l.reservation_id')
+                    ->where('r.property_id', $property->id)->where('l.to_status', 'cancelled')->where('l.business_date', $bd)
+                    ->when($typeId, fn ($q) => $q->where('r.room_type_id', $typeId))->distinct()->count('l.reservation_id'),
+                'rooms_sold_tentative' => (int) $inventory->sum('sold_tentative'),
+                'blocks_definite' => (int) $inventory->sum('block_remaining_definite'), 'blocks_tentative' => (int) $inventory->sum('block_remaining_tentative'),
+                'room_revenue_gross' => $typeId ? (float) (clone $sold($typeId))->sum('amount') : $bucket(['room'], 'amount'),
+                'total_revenue_gross' => $typeId ? (float) (clone $sold($typeId))->sum('amount')
+                    : $bucket(['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other'], 'amount'),
+                'telephone_revenue' => $typeId ? 0 : $bucket(['telephone']),
+                'allinc_food_revenue' => $typeId ? 0 : $bucket(['allinc_food']), 'allinc_beverage_revenue' => $typeId ? 0 : $bucket(['allinc_beverage']),
                 'room_revenue' => $roomRevenue,
                 'breakfast_revenue' => $typeId ? 0 : $bucket(['breakfast']), 'lunch_revenue' => $typeId ? 0 : $bucket(['lunch']), 'dinner_revenue' => $typeId ? 0 : $bucket(['dinner']),
                 'fnb_revenue' => $typeId ? 0 : $bucket(['food', 'beverage']), 'minibar_revenue' => $typeId ? 0 : $bucket(['minibar']),

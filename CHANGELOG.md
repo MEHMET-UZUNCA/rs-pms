@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **L2 — günlük istatistik sütunları:** gece kapanışı `walk_ins`, `cancellations`, `rooms_day_use`, `rooms_sold_tentative`,
+  `blocks_definite` / `blocks_tentative`, `room_revenue_gross` / `total_revenue_gross`, telefon ve all-inclusive gelirlerini de doldurur
+  (önceden hep 0). docs/03. (M.U)
 - **SORU-22 — no-show cezası yalnız garantiliye:** gece kapanışı politika cezasını yalnız garantili rezervasyon tipine yazar
   (Varsayılan (Suite8)); `billing.no_show_penalty_non_guaranteed` açılırsa garantisizlere de. Adım sonucunda `penalty_not_guaranteed`. docs/22. (M.U)
 - **SORU-23 — gece kapanışında MUR / DND:** Genel Ayarlar'a Kat Hizmetleri sekmesi; "Gece kapanışı MUR / DND işaretlerini kaldırır"
