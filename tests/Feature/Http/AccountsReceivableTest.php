@@ -112,6 +112,11 @@ class AccountsReceivableTest extends DomainTestCase
         $ar = app(ArService::class);
         $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/charges", ['amount' => '-200,00', 'reference' => 'Alacak düzeltmesi', 'document_date' => '01.11.2026'])
             ->assertSessionHasNoErrors();
+        // sıfır tutar ("0,00" / "-0") elle borç olarak yazılmaz
+        foreach (['0,00', '-0'] as $zero) {
+            $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/charges", ['amount' => $zero, 'reference' => 'Sıfır'])->assertSessionHasErrors('amount');
+        }
+        $this->assertSame(0, DB::table('pms_ar_invoices')->where('ar_account_id', $acc->id)->where('reference', 'Sıfır')->count());
         $code = (int) TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'bank_transfer')->value('id');
         $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments", ['transaction_code_id' => $code, 'amount' => '50,00', 'reference' => 'EFT'])
             ->assertSessionHasNoErrors();
@@ -255,6 +260,20 @@ class AccountsReceivableTest extends DomainTestCase
             return $m->hasTo('muhasebe@kibristur.test');
         });
         $this->assertNotNull(DB::table('pms_ar_statements')->where('ar_account_id', $acc->id)->whereNotNull('sent_at')->value('id'));
+
+        // Düşük (a): "Ekstreyi gönder" düğmesinin kopyaladığı alanlar hem tarih formunda hem e-posta formunda aynı adla var; satır içi onclick yok
+        $html = $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}")->assertOk()->getContent();
+        $doc = new \DOMDocument;
+        @$doc->loadHTML('<?xml encoding="utf-8"?>'.$html);
+        $xp = new \DOMXPath($doc);
+        $button = $xp->query('//button[@data-copy-fields]')->item(0);
+        $this->assertNotNull($button);
+        $this->assertFalse($button->hasAttribute('onclick'));
+        $target = $button->getAttribute('form');
+        foreach (explode(',', $button->getAttribute('data-copy-fields')) as $name) {
+            $this->assertSame(1, $xp->query("ancestor::form//input[@name='{$name}']", $button)->length, "tarih formunda {$name} yok");
+            $this->assertSame(1, $xp->query("//form[@id='{$target}']//input[@name='{$name}']")->length, "e-posta formunda {$name} yok");
+        }
     }
 
     public function test_ar_payments_count_in_cashier_closing(): void
