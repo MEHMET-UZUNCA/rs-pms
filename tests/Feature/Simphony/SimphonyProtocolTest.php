@@ -286,6 +286,22 @@ class SimphonyProtocolTest extends DomainTestCase
         $this->assertSame(['5101' => 'Laundry', '5102' => 'Dry cleaning', '5103' => 'Pressing (Ütü)'], $articles);
     }
 
+    public function test_laundry_department_codes_are_mapped_for_simphony(): void
+    {
+        // Otel kararı: çamaşırhane Simphony'den kaydedilen gelir merkezi, PMS'te çamaşırhane ekranı yok (docs/eksikler.md). Eşleme tam olmalı:
+        // RVC 9 → LAUN (varsayılan 510, 510–512 bu outlet'te), her Simphony outlet'inde satış kalemi 7 → 510, 510 indirimi 511 Adjustment Dept
+        $code = fn (string $no) => (int) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', $no)->value('id');
+        $laun = DB::table('pms_outlets')->where('property_id', $this->property)->where('code', 'LAUN')->sole();
+        $this->assertSame([9, 'simphony', $code('510')], [(int) $laun->simphony_rvc_number, $laun->source_system, (int) $laun->default_transaction_code_id]);
+        $this->assertSame(['510', '511', '512'], DB::table('pms_transaction_codes')->where('outlet_id', $laun->id)->orderBy('code')->pluck('code')->all());
+        $outlets = DB::table('pms_outlets')->where('property_id', $this->property)->where('source_system', 'simphony')->pluck('id');
+        $mapped = DB::table('pms_pos_revenue_mappings')->where('property_id', $this->property)->where('source_type', 'sales_itemizer')->where('source_code', '7')
+            ->pluck('transaction_code_id', 'outlet_id');
+        $this->assertEqualsCanonicalizing($outlets->all(), $mapped->keys()->all());
+        $this->assertSame([$code('510')], $mapped->unique()->values()->map(fn ($v) => (int) $v)->all());
+        $this->assertSame($code('511'), (int) DB::table('pms_transaction_codes')->where('id', $code('510'))->value('adjustment_transaction_code_id'));
+    }
+
     public function test_check_over_credit_limit_is_rejected_with_reason_and_audit(): void
     {
         // SORU-20 / HATA-90: limit aşılırsa çek reddedilir ("Kredi limiti asildi"), ret kaydı ve denetim yazılır; çamaşırhane çeki de dahil

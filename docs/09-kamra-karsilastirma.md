@@ -82,9 +82,9 @@ Gösterim: ✅ tasarımda zaten var · ➕ bu karşılaştırmada eklendi · �
 | `kamra_service_account` | ⏭ | Yapay zekâ / MCP / Kamra platformu — kapsam dışı |
 | `kitchen_printer` | 🔗 | Simphony (restoran POS) / RS ONE stok |
 | `kitchen_printer_route` | 🔗 | Simphony (restoran POS) / RS ONE stok |
-| `laundry_order` | ➕ | pms_laundry_orders |
-| `laundry_order_item` | ➕ | pms_laundry_order_items |
-| `laundry_rate` | ➕ | pms_laundry_rates |
+| `laundry_order` | ➕ | pms_laundry_orders — kullanılmıyor: çamaşırhane Simphony'den (otel kararı, docs/eksikler.md) |
+| `laundry_order_item` | ➕ | pms_laundry_order_items — kullanılmıyor: çamaşırhane Simphony'den (otel kararı, docs/eksikler.md) |
+| `laundry_rate` | ➕ | pms_laundry_rates — kullanılmıyor: çamaşırhane Simphony'den (otel kararı, docs/eksikler.md) |
 | `long_stay_discount` | ✅ | pms_promotions (min_nights + yüzde) |
 | `lost_and_found_item` | ✅ | pms_lost_found |
 | `mcp_oauth_client` | ⏭ | Yapay zekâ / MCP / Kamra platformu — kapsam dışı |

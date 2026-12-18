@@ -1502,6 +1502,8 @@ pms_laundry_orders:       id, property_id, reservation_id FK null, room_id FK nu
                           total, posted_posting_id FK null, collected_by, collected_at, ready_at null,
                           delivered_by null, delivered_at null, note null
 pms_laundry_order_items:  id, laundry_order_id FK, laundry_rate_id FK, quantity, returned_quantity, rate, amount
+                          — Çamaşırhane tabloları kullanılmıyor: otel kararı, çamaşırhane Simphony'den kaydedilir (RVC 9 → LAUN,
+                            510–512; docs/04, docs/eksikler.md)
 pms_service_request_events: id, service_request_id FK, kind (created/assigned/status_changed/comment/escalated),
                           from_value null, to_value null, note null, user_id null, created_at
 ```

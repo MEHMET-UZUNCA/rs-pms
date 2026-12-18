@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Çamaşırhane: Simphony'den kaydedilen gelir merkezi, PMS ekranı yok (otel kararı) (Geliştirici 1):** Karar docs/eksikler.md
+  ("Karar verilenler"), docs/04, docs/03 ve docs/09'a yazıldı; `pms_laundry_*` tabloları kullanılmıyor. Simphony eşlemesi doğrulandı:
+  RVC 9 → outlet LAUN (varsayılan 510, 510–512), her Simphony outlet'inde satış kalemi 7 → 510, 510'un indirimi 511. Test:
+  SimphonyProtocolTest::test_laundry_department_codes_are_mapped_for_simphony, DecidedUnusedTablesTest (çamaşırhane tabloları).
 - **Onay istekleri: Suite8'de karşılığı yok, kullanılmayacak (Geliştirici 1):** `pms_approval_requests` (Kamra `allowance_request`)
   için ekran yapılmadı. Suite8'de amir onayı kuyruğu yoktur; yetki sınırını aşan işlem yetkili kullanıcıyla yerinde yapılır, nedeni yazılır.
   RS PMS bunu yetki + zorunlu neden + denetim kaydıyla zaten yapıyor (fiyat sınırı, kredi limiti, elle fiyat, iptal cezası). Karar

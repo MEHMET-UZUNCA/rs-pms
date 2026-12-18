@@ -169,4 +169,8 @@ Kullanıcı kararı: hepsi yapılacak, gerekmeyecek olanlar bekletilecek.
   zaten aynı biçimde yapar: yetki + zorunlu neden + denetim kaydı (fiyat sınırı onayı `reservations.guardrail_override`, kredi limiti
   aşımı `cashiering.credit_override`, elle fiyat / gece fiyatı nedeni, iptal cezası `reservations.cancel_penalty`, kasa düzeltmeleri).
   Tablo boş kalır; hiçbir ekran ya da servis yazmaz.
+- Çamaşırhane (`pms_laundry_rates`, `pms_laundry_orders`, `pms_laundry_order_items`): **otel kararı — çamaşırhane Simphony'den kaydedilen
+  gelir merkezidir, PMS'te çamaşırhane ekranı yok** (HATA-90, B3 iptal). Eşleme (docs/04 §Çamaşırhane): RVC 9 → outlet `LAUN`
+  (varsayılan 510, 510–512), her Simphony outlet'inde satış kalemi 7 "LAUNDRY" → `510 Laundry`, indirim → `511`, iade düzeltmesi `512`;
+  varsayılan ürünler 5101–5103. Test: SimphonyProtocolTest (çamaşırhane çeki 510'a, eşleme tam).
 
