@@ -50,6 +50,20 @@ class WebApiTest extends DomainTestCase
         $this->api('/room-types')->assertUnauthorized();
     }
 
+    /** Güvenlik G-5: anahtar varsayılan 365 gün geçerli; süresi dolan anahtar 401 alır; --days=0 süresiz. */
+    public function test_key_expires(): void
+    {
+        $expires = DB::table('pms_api_clients')->value('expires_at');
+        $this->assertSame(now()->addDays(365)->toDateString(), substr((string) $expires, 0, 10));
+        $this->api('/room-types')->assertOk();
+        $this->travelTo(now()->addDays(366));
+        $this->api('/room-types')->assertStatus(401);
+        $this->travelBack();
+        Artisan::call('pms:api-client', ['name' => 'Kanal', '--days' => 0]);
+        $this->assertNull(DB::table('pms_api_clients')->where('name', 'Kanal')->value('expires_at'));
+        $this->assertSame(1, Artisan::call('pms:api-client', ['name' => 'Kötü', '--days' => -5]));
+    }
+
     public function test_room_types_and_online_rate_codes(): void
     {
         $this->api('/room-types')->assertOk()->assertJsonFragment(['code' => 'YMF'])->assertJsonPath('data.0.code', 'EMF');

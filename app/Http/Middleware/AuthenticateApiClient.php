@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Web API: "Authorization: Bearer <anahtar>" — anahtarın SHA-256 özeti pms_api_clients'ta aranır; tesis anahtardan belirlenir. */
+/** Web API: "Authorization: Bearer <anahtar>" — anahtarın SHA-256 özeti pms_api_clients'ta aranır (etkin ve süresi dolmamış); tesis anahtardan belirlenir. */
 class AuthenticateApiClient
 {
     /**
@@ -20,7 +20,8 @@ class AuthenticateApiClient
         if (! $request->attributes->has('api_client')) {
             $token = (string) $request->bearerToken();
             $request->attributes->set('api_client', $token !== ''
-                ? DB::table('pms_api_clients')->where('token_hash', hash('sha256', $token))->where('is_active', true)->first() : null);
+                ? DB::table('pms_api_clients')->where('token_hash', hash('sha256', $token))->where('is_active', true)
+                    ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->first() : null);   // G-5: süresi dolan anahtar geçersiz
         }
 
         return $request->attributes->get('api_client');
