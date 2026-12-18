@@ -30,7 +30,9 @@ class DepositTest extends DomainTestCase
         $this->actingAs($user)->post("/reservations/{$r->id}/deposits", ['due_date' => '10.12.2026', 'amount' => '2500', 'currency_code' => 'TRY'])->assertSessionHas('status');
         $r->refresh();
         $this->assertSame([7500.0, '2026-11-30'], [(float) $r->deposit_required, $r->deposit_due_date->toDateString()]);
-        $this->actingAs($user)->get("/reservations/{$r->id}")->assertSee('Deposit requests')->assertSee('overdue');
+        // HATA-126: kart 500 vermemeli (hata sayfası da şablon metnini içerdiğinden assertOk şart)
+        $this->actingAs($user)->get("/reservations/{$r->id}")->assertOk()->assertSee('Deposit requests')->assertSee('overdue')
+            ->assertSee('id="dep-'.DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->min('id').'"', false);
         $this->actingAs($user)->get('/reservations?f=deposit')->assertSee('Arslan, Can');
 
         // Depozito koduyla ödeme: en eski istek ödendi
@@ -125,7 +127,7 @@ class DepositTest extends DomainTestCase
         $this->assertSame([['pending', 10500.0, 1000.0]], $req());
         $this->assertSame(9500.0, (float) $r->fresh()->deposit_required);
         $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_id', $r->id)->where('action', 'deposit_partly_paid')->exists());
-        $this->actingAs($user)->get("/reservations/{$r->id}")->assertSee('Partly paid')->assertSee('9.500,00');
+        $this->actingAs($user)->get("/reservations/{$r->id}")->assertOk()->assertSee('Partly paid')->assertSee('9.500,00');
         $this->assertFalse($sync());   // senkron kalanı doğru görür, isteği değiştirmez
         $this->assertSame([['pending', 10500.0, 1000.0]], $req());
 

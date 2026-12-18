@@ -1517,6 +1517,7 @@ Bakiye sıfırsa yazılmaz (tekrar çağrı etkisiz). Değişiklik kaydı `depos
 kayıtla kapatır (`deposit_transfer_reversed`); depozito defteri kayıtları ve aktarım girişi geri almayı engellemez, gerçek harcama engeller.
 **Depozito iadesi (HATA-120):** depozito koduyla eksi tutar (iade) folyonun depozito defterindeki tutarı aşamaz (`PostingService::payment`);
 fazlası reddedilir. Girişten sonra depozito misafir defterine geçtiği için iade ödeme koduyla yapılır. Eşitlemede denetlenmez. Sınır döviz bazındadır: dövizli iade döviz tutarıyla aynı dövizdeki depozitoya, otel para birimindeki iade otel para birimindeki depozitoya bakar (TRY iadesi EUR depozitosundan yiyemez).
+**Kartta depozito istekleri (HATA-126):** istek satırları nesnedir (`$d->id`); kopya aday listesinin döngü değişkeni ayrı (`$dup`). Depozito isteği olan kart testlerde `assertOk` ile denetlenir (hata sayfası şablon metnini de içerdiğinden yalnız `assertSee` yetmez).
 
 ## 3.1 Ana ilişkiler
 

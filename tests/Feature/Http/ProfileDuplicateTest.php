@@ -77,7 +77,7 @@ class ProfileDuplicateTest extends DomainTestCase
         $count = Reservation::count();
         $this->actingAs($this->user)->post('/reservations', $payload)->assertSessionHas('duplicates');
         $this->assertSame($count, Reservation::count());
-        $this->actingAs($this->user)->get('/reservations/new')->assertSee('data-profile-duplicates', false)->assertSee('name="use_profile_id" value="'.$existing->id.'"', false);
+        $this->actingAs($this->user)->get('/reservations/new')->assertOk()->assertSee('data-profile-duplicates', false)->assertSee('name="use_profile_id" value="'.$existing->id.'"', false);
 
         // Var olanı kullan: rezervasyon o profile açılır, yeni profil açılmaz
         $this->actingAs($this->user)->post('/reservations', $payload + ['use_profile_id' => $existing->id])->assertSessionHasNoErrors()->assertSessionMissing('duplicates');
