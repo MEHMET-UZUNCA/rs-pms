@@ -21,7 +21,7 @@ Fidelio Accounts Receivable karşılığı. Menü: **Cashiering → Cari hesapla
    elle borç dahil) kovasına koyar, toplamı bakiyeye eşittir.
 4. **Ekstre:** Dönem başı bakiye, faturalar ve tahsilatlar (yürüyen bakiye), dönem sonu; yaşlandırma özeti. Her basım kaydedilir
    (`pms_ar_statements`). "Print 0 balance transactions" kapalıysa sıfır tutarlı satırlar basılmaz.
-5. **Hatırlatma mektubu:** Vadesi geçmiş faturalar; seviye 1 → 2 → 3 (metin sertleşir), her basım kaydedilir (`pms_ar_reminders`).
+5. **Hatırlatma mektubu:** Vadesi geçmiş faturalar (alacaklar ve net tutar ayrıca, madde 10); seviye 1 → 2 → 3 (metin sertleşir), her basım kaydedilir (`pms_ar_reminders`).
 6. **Yaşlandırma:** Hesap ekranında ve Raporlar → Finans → **Cari yaşlandırma** (vadesi gelmemiş, 1–30, 31–60, 61–90, 90+ gün, dağıtılmamış);
    gece kapanışı arşivinde de saklanır. Rapordaki tarih iş gününden önceyse yaşlandırma o güne göre hesaplanır (Suite8 "as of"):
    belge tarihi o güne kadar olan faturalar, tahsilat tarihi o güne kadar olan ve o güne kadar iptal edilmemiş tahsilatlar. Dağıtım ve
@@ -37,6 +37,12 @@ Fidelio Accounts Receivable karşılığı. Menü: **Cashiering → Cari hesapla
    BAD tahsil edilemeyen, SMALL küçük bakiye, DISC indirim, OTHER diğer; kodda not zorunluysa not da). Eksi satır (`kind write_off`)
    faturaya bağlanır, tamamı silinen fatura "silindi" olur; ekstrede alacak, defter bakiyesinde ve Trial Balance'ta ayrı satırda görünür.
    Geri alınmaz. Silme, aktarım ve dağıtım geri alma değişiklik kaydına yazılır.
+10. **Alacak uygulama (EKSIK-111, Suite8 credit allocation):** açık alacak satırında (eksi elle borç ya da eksi şehir hesabı aktarımı)
+   **Alacağı uygula**: alacak işaretli faturalara (işaret yoksa en eski açık faturadan) uygulanır; dağıtım satırı alacağa bağlanır
+   (`pms_ar_allocations.credit_ar_invoice_id`, `ar_payment_id` boş). Fatura ve alacağın açığı birlikte düşer; bakiye değişmez.
+   Dağıtımlar listesinde "Alacak" olarak görünür, **Geri al** ile alacak yeniden açılır. Dağıtılmamış tahsilat **Dağıt** ile sonradan
+   gelen faturaya da uygulanır (madde 7). **Hatırlatma mektubu** açık alacakları ve dağıtılmamış tahsilatları ayrı tabloda gösterir ve
+   "Net ödenecek" (vadesi geçmiş − alacaklar) satırını basar.
 
 Hesap listesi: bakiye, vadesi geçmiş tutar, kredi limiti (aşılmışsa kırmızı); yalnız bakiyeli / kapalılar süzgeci.
 Ekranda kapanmış hareketler "Show closed transactions days" (90) gün gösterilir; "Hepsini göster" ile tamamı.

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **EKSIK-111 — cari alacak sonraki faturaya uygulanır (Geliştirici 1):** açık alacak satırı (eksi elle borç / aktarım) "Alacağı
+  uygula" ile işaretli ya da en eski açık faturaya uygulanır, geri alınabilir (`pms_ar_allocations.credit_ar_invoice_id`); geçmiş
+  tarihli yaşlandırma uygulamayı tarihiyle sayar. Dağıtılmamış tahsilat sonraki faturaya dağıtılır. Hatırlatma mektubu alacakları,
+  dağıtılmamış tahsilatları ve net ödenecek tutarı gösterir (docs/17 madde 10). (M.U)
 - **HATA-110 — eksi elle cari kayıt her yerde sayılır (Geliştirici 1):** cari bakiye tek kaynaktan (satır tutarları − tahsilatlar,
   ekstreyle aynı); yaşlandırma durumdan bağımsız açık tutarla. Eski "paid" durumlu eksi elle borç da liste, bakiye, yaşlandırma ve
   kredi limiti denetiminde ekstreyle aynı sonucu verir (docs/17). (M.U)

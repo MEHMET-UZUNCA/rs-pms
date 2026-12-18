@@ -1014,6 +1014,13 @@ Kaya, Ayşe
         'err_write_off_note' => 'Bu silme nedeni için not zorunlu.',
         'err_write_off_amount' => 'Silinecek tutar 0\'dan büyük ve en çok :max olmalı.',
         'err_write_off_one' => 'Tutar girilerek yalnız tek fatura silinir; birden çok faturada açık tutarın tamamı silinir (tutarı boş bırakın).',
+        'apply_credit' => 'Alacağı uygula',
+        'apply_credit_hint' => 'Bu açık alacak işaretli faturalara (işaret yoksa en eski açık faturadan) uygulanır.',
+        'credit_applied' => 'Alacak uygulandı: :amount.',
+        'err_no_credit' => 'Uygulanacak açık alacak yok.',
+        'credit_doc' => 'Alacak',
+        'credits' => 'Alacaklar ve dağıtılmamış ödemeler',
+        'net_due' => 'Net ödenecek',
     ],
 
     'codes' => [

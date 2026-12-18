@@ -136,6 +136,45 @@ class AccountsReceivableTest extends DomainTestCase
         $this->assertSame(90.0, $ar->balance((int) $acc->id));
     }
 
+    /** EKSIK-111: dağıtılmamış tahsilat ve açık alacak sonraki faturaya uygulanır; geri alınabilir; hatırlatma mektubu alacakları gösterir. */
+    public function test_unapplied_payment_and_credit_apply_to_later_invoice(): void
+    {
+        $acc = DB::table('pms_ar_accounts')->find(app(ArService::class)->saveAccount($this->property, ['profile_id' => $this->company(), 'name' => 'Uygula Ltd',
+            'status' => 'active', 'payment_terms_days' => 10, 'currency_code' => 'TRY'], null, null));
+        $ar = app(ArService::class);
+        $code = (int) TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'bank_transfer')->value('id');
+        $credit = $ar->manualCharge($acc, -200, '2026-10-01', 'İade faturası', null);
+        $pay = $ar->payment($acc, $code, 100, '2026-10-05', 'Avans', null);   // fatura yok: dağıtılmamış
+        $old = $ar->manualCharge($acc, 300, '2026-10-20', 'Ekim', null);       // sonraki fatura, vadesi 30.10 (geçmiş)
+        $later = $ar->manualCharge($acc, 500, '2026-11-25', 'Kasım', null);
+
+        // Hatırlatma: vadesi geçmiş fatura, alacak ve avans, net
+        $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/reminder")->assertOk()->assertSee('data-reminder-credits', false)
+            ->assertSee('İade faturası')->assertSee('-200,00')->assertSee('-100,00')->assertSee('Net amount due')->assertSee('0,00 TRY');
+
+        $page = $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}")->assertOk()->assertSee('data-ar-apply-credit', false);
+        // tahsilat seçilen sonraki faturaya
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments/{$pay}/allocate", ['invoices' => [$later]])->assertSessionHas('status');
+        // alacak işaretsiz: en eski açık faturaya (300), kalan 0
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/credits/{$credit}/apply")->assertSessionHas('status', 'Credit applied: 200,00.');
+        $open = fn ($id) => (float) DB::table('pms_ar_invoices')->where('id', $id)->value('open_amount');
+        $this->assertSame([0.0, 100.0, 400.0], [$open($credit), $open($old), $open($later)]);
+        $this->assertSame(['paid', 'partially_paid'], [DB::table('pms_ar_invoices')->where('id', $credit)->value('status'), DB::table('pms_ar_invoices')->where('id', $old)->value('status')]);
+        $this->assertSame(500.0, $ar->balance((int) $acc->id));
+        $aging = $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-12-01'));
+        $this->assertSame([500.0, 400.0, 100.0, 0.0], [$aging['total'], $aging['current'], $aging['d60'], $aging['unallocated']]);
+        $past = $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-11-30'));   // uygulamalar 01.12'de: o gün alacak ve avans açık
+        $this->assertSame([500.0, -100.0], [$past['total'], $past['unallocated']]);
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/credits/{$credit}/apply")->assertSessionHas('error');   // açık alacak kalmadı
+
+        // geri alma: alacak yeniden açılır
+        $x = DB::table('pms_ar_allocations')->where('credit_ar_invoice_id', $credit)->value('id');
+        $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}")->assertOk()->assertSee('data-ar-allocations', false)->assertSee('Credit 01.10.2026');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/allocations/{$x}/cancel")->assertSessionHas('status');
+        $this->assertSame([-200.0, 300.0, 'open'], [$open($credit), $open($old), DB::table('pms_ar_invoices')->where('id', $credit)->value('status')]);
+        $this->assertSame(500.0, $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-12-01'))['total']);
+    }
+
     public function test_screens_payment_allocation_reverse_statement_reminder_and_aging(): void
     {
         $company = $this->company();

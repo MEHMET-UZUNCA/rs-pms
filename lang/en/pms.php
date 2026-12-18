@@ -1014,6 +1014,13 @@ Müller, Anna
         'err_write_off_note' => 'This write-off reason needs a note.',
         'err_write_off_amount' => 'The write-off amount must be above 0 and at most :max.',
         'err_write_off_one' => 'An amount can only be written off on a single invoice; for several invoices the whole open amount is written off (leave the amount empty).',
+        'apply_credit' => 'Apply credit',
+        'apply_credit_hint' => 'Applies this open credit to the selected invoices (or the oldest open invoice when none is selected).',
+        'credit_applied' => 'Credit applied: :amount.',
+        'err_no_credit' => 'There is no open credit to apply.',
+        'credit_doc' => 'Credit',
+        'credits' => 'Credits and unapplied payments',
+        'net_due' => 'Net amount due',
     ],
 
     'codes' => [
