@@ -177,6 +177,26 @@ class AccountsReceivableTest extends DomainTestCase
         $this->assertSame(500.0, $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-12-01'))['total']);
     }
 
+    /** Düşük (c): ekstredeki yaşlandırma eşlenmemiş tahsilatı da gösterir, dönem sonuna göredir; toplamı kapanış bakiyesine eşit. */
+    public function test_statement_aging_includes_unallocated_payment_and_matches_closing(): void
+    {
+        $company = $this->company();
+        $this->actingAs($this->user)->post('/accounts-receivable', ['profile_id' => $company, 'name' => 'Kıbrıs Tur Ltd', 'status' => 'active', 'payment_terms_days' => 30,
+            'currency_code' => 'TRY', 'credit_limit' => '50.000,00'])->assertSessionHasNoErrors();
+        $acc = DB::table('pms_ar_accounts')->where('profile_id', $company)->firstOrFail();
+        app(ArService::class)->manualCharge($acc, 1000, '2026-09-01', 'Opening', null);
+        $bank = TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'bank_transfer')->value('id');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments", ['transaction_code_id' => $bank, 'amount' => '1.500,00'])->assertSessionHas('status');
+
+        $page = $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/statement?from=01.08.2026&to=01.12.2026")->assertOk();
+        $page->assertSee('Unallocated -500,00')->assertSee('data-aging-total>Balance -500,00', false);
+        $this->assertSame(-500.0, (float) DB::table('pms_ar_statements')->where('ar_account_id', $acc->id)->value('closing_balance'));
+
+        // Dönem sonu tahsilattan önceyse yaşlandırma da o güne göre: tahsilat yok, 1.000 açık
+        $this->actingAs($this->user)->get("/accounts-receivable/{$acc->id}/statement?from=01.08.2026&to=30.09.2026")->assertOk()
+            ->assertDontSee('Unallocated')->assertSee('data-aging-total>Balance 1.000,00', false);
+    }
+
     public function test_screens_payment_allocation_reverse_statement_reminder_and_aging(): void
     {
         $company = $this->company();

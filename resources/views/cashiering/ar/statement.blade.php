@@ -18,5 +18,5 @@
         <tr><td colspan="6"><b>{{ __('pms.ar.closing') }}</b></td><td class="r"><b>{{ $m($st['closing']) }} {{ $a->currency_code }}</b></td></tr>
     </tbody>
 </table>
-<p class="small muted" style="margin-top:8px">{{ __('pms.ar.aging.current') }} {{ $m($aging['current']) }} · 1–30 {{ $m($aging['d30']) }} · 31–60 {{ $m($aging['d60']) }} · 61–90 {{ $m($aging['d90']) }} · 90+ {{ $m($aging['over90']) }}</p>
+<p class="small muted" style="margin-top:8px">{{ __('pms.ar.aging.current') }} {{ $m($aging['current']) }} · 1–30 {{ $m($aging['d30']) }} · 31–60 {{ $m($aging['d60']) }} · 61–90 {{ $m($aging['d90']) }} · 90+ {{ $m($aging['over90']) }}@if (abs($aging['unallocated']) >= 0.005) · {{ __('pms.ar.aging.unallocated') }} {{ $m($aging['unallocated']) }}@endif · <b data-aging-total>{{ __('pms.ar.aging.total') }} {{ $m($aging['total']) }}</b></p>
 @endsection

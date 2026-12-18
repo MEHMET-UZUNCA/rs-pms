@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (c) — cari ekstre yaşlandırması kapanışla tutar (Geliştirici 1):** ekstredeki yaşlandırma özeti eşlenmemiş tahsilatı
+  göstermiyor ve iş gününe göre hesaplanıyordu. Artık dönem sonuna göre, eşlenmemiş tahsilat ayrı kova ve toplam satırıyla; toplam
+  kapanış bakiyesine eşit (basılan ve e-postayla giden ekstre) (docs/17). (M.U)
 - **Düşük (a) düzeltme (Geliştirici 1):** anonimleştirmenin oda listesi iptal edilmiş geceleri saymaz (HATA-102 gece sorgusu
   denetimi). (M.U)
 - **Düşük (a) — anonimleştirmede Simphony "oda/SOYAD" (Geliştirici 1):** çek mesajlarındaki "1102/YILMAZ" biçimi tam ad aramasına

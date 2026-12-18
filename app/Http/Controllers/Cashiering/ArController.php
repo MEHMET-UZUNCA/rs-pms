@@ -314,7 +314,7 @@ class ArController extends Controller
         $bd = $p->current_business_date->toImmutable();
         $from = BusinessDateInput::parse((string) $request->query('from', ''), $bd) ?? $bd->startOfMonth();
         $to = BusinessDateInput::parse((string) $request->query('to', ''), $bd) ?? $bd;
-        $st = $this->ar->statement($id, $from, $to);
+        $st = $this->ar->statement($id, $from, $to);   // yaşlandırma dönem sonuna göre (eşlenmemiş tahsilat dahil; toplam = kapanış)
         if (! GlobalSettings::value($p->id, 'ar', 'print_zero_balance')) {
             $st['lines'] = $st['lines']->filter(fn ($l) => abs($l->debit - $l->credit) >= 0.005)->values();
         }
@@ -322,7 +322,7 @@ class ArController extends Controller
             'period_to' => $to->toDateString(), 'opening_balance' => $st['opening'], 'closing_balance' => $st['closing'], 'created_by' => $request->user()->id,
             'created_at' => now(), 'updated_at' => now()]);
 
-        return view('cashiering.ar.statement', ['a' => $a, 'from' => $from, 'to' => $to, 'st' => $st, 'aging' => $this->ar->aging($id, $bd), 'bd' => $bd]);
+        return view('cashiering.ar.statement', ['a' => $a, 'from' => $from, 'to' => $to, 'st' => $st, 'aging' => $this->ar->aging($id, $to), 'bd' => $bd]);
     }
 
     /** Ekstreyi hesabın ekstre e-postasına gönderir (yazdırma sayfası ekli). */
@@ -344,7 +344,7 @@ class ArController extends Controller
             $st['lines'] = $st['lines']->filter(fn ($l) => abs($l->debit - $l->credit) >= 0.005)->values();
         }
         // HATA-69: ek kendi başına açılan belge (araç çubuğu, betik, iç adres yok); metin müşteriye yazılmış
-        $html = view('cashiering.ar.statement', ['a' => $a, 'from' => $from, 'to' => $to, 'st' => $st, 'aging' => $this->ar->aging($id, $bd), 'bd' => $bd,
+        $html = view('cashiering.ar.statement', ['a' => $a, 'from' => $from, 'to' => $to, 'st' => $st, 'aging' => $this->ar->aging($id, $to), 'bd' => $bd,
             'standalone' => true])->render();
         $contact = collect([$p->email, $p->phone])->filter()->implode(' · ');
         try {
