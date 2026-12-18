@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
@@ -32,7 +33,7 @@ class RegistrationCardTest extends DomainTestCase
     {
         DB::table('pms_profiles')->where('id', $this->res->profile_id)->update(['language_code' => 'tr']);
         DB::table('pms_profile_identities')->insert(['profile_id' => $this->res->profile_id, 'document_type' => 'passport', 'document_number' => Crypt::encryptString('U12345678'),
-            'document_number_hash' => hash('sha256', 'U12345678'), 'created_at' => now(), 'updated_at' => now()]);
+            'document_number_hash' => ProfileService::documentHash('U12345678'), 'created_at' => now(), 'updated_at' => now()]);
         // varsayılan şablon kaydı: HTML işlenmez, yer tutucu dolar
         $this->actingAs($this->admin)->post('/settings/document-templates', ['type' => 'registration_card', 'language_code' => 'tr', 'name' => 'Standart',
             'is_default' => '1', 'body' => "Sayın {guest_name}, oda {room} <script>x</script>\nİkinci satır"])->assertSessionHasNoErrors();

@@ -67,10 +67,13 @@ class ProfileService
     /** Fidelio More Fields → Personal Documents belge tipleri. */
     public const DOCUMENT_TYPES = ['passport', 'id_card', 'kktc_id', 'tc_id', 'driving_license'];
 
-    /** Belge numarası aramada kullanılan özet (büyük harf, boşluksuz). */
+    /**
+     * Belge numarası aramada kullanılan özet (büyük harf, boşluksuz). Güvenlik G-4: APP_KEY'e bağlı HMAC — düz SHA-256 olsaydı 11 haneli
+     * kimlik numaraları veritabanı sızarsa denenerek bulunabilirdi. APP_KEY değişirse `pms:rehash-documents` özetleri yeniden hesaplar.
+     */
     public static function documentHash(string $number): string
     {
-        return hash('sha256', mb_strtoupper(preg_replace('/\s+/', '', $number)));
+        return hash_hmac('sha256', mb_strtoupper(preg_replace('/\s+/', '', $number)), 'pms-document|'.config('app.key'));
     }
 
     /**
@@ -83,6 +86,33 @@ class ProfileService
         if (self::looksLikeDocument($q)) {
             $w->orWhereIn('id', DB::table('pms_profile_identities')->where('document_number_hash', self::documentHash($q))->select('profile_id'));
         }
+    }
+
+    /**
+     * Bütün belge özetlerini şimdiki anahtarla yeniden hesaplar (numara şifresi çözülür). Çözülemeyen satır atlanır.
+     *
+     * @return array{updated: int, failed: int}
+     */
+    public static function rehashDocuments(): array
+    {
+        $result = ['updated' => 0, 'failed' => 0];
+        DB::table('pms_profile_identities')->orderBy('id')->select(['id', 'document_number', 'document_number_hash'])->chunkById(500, function ($rows) use (&$result) {
+            foreach ($rows as $row) {
+                $number = rescue(fn () => Crypt::decryptString((string) $row->document_number), null, false);
+                if ($number === null) {
+                    $result['failed']++;
+
+                    continue;
+                }
+                $hash = self::documentHash($number);
+                if ($hash !== $row->document_number_hash) {
+                    DB::table('pms_profile_identities')->where('id', $row->id)->update(['document_number_hash' => $hash]);
+                    $result['updated']++;
+                }
+            }
+        });
+
+        return $result;
     }
 
     public static function looksLikeDocument(string $q): bool

@@ -11,6 +11,7 @@ use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -130,6 +131,7 @@ class ProfileScreenTest extends DomainTestCase
         $this->assertSame('passport', $doc->document_type);
         $this->assertStringNotContainsString('1234567', $doc->document_number);   // şifreli
         $this->assertSame(ProfileService::documentHash('u1234567'), $doc->document_number_hash);
+        $this->assertNotSame(hash('sha256', 'U1234567'), $doc->document_number_hash);   // Güvenlik G-4: anahtarlı özet (HMAC)
         $this->actingAs($this->user)->get("/profiles/{$p->id}/edit")->assertOk()->assertSee('U 1234567')->assertSee('Lefkoşa');
 
         // Düzenle: pasif, belge numarası değişir, e-posta ve adres silinir; belge tipi zorunlu
@@ -214,5 +216,16 @@ class ProfileScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post("/profiles/{$yilmaz->id}/merge", ['other_id' => $dup->id, 'keep' => 'this'])->assertSessionHas('error');
         $company = Profile::where('type', 'company')->firstOrFail();
         $this->actingAs($this->user)->post("/profiles/{$yilmaz->id}/merge", ['other_id' => $company->id, 'keep' => 'this'])->assertSessionHas('error');
+    }
+
+    /** Güvenlik G-4: APP_KEY değişince pms:rehash-documents özetleri yeniden hesaplar; belge numarasıyla arama yine bulur. */
+    public function test_rehash_documents_after_key_change(): void
+    {
+        $p = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Anahtar', 'display_name' => 'Anahtar', 'status' => 'active']);
+        DB::table('pms_profile_identities')->insert(['profile_id' => $p->id, 'document_type' => 'passport', 'document_number' => Crypt::encryptString('K7654321'),
+            'document_number_hash' => hash('sha256', 'K7654321'), 'created_at' => now(), 'updated_at' => now()]);   // göç öncesi düz özet
+        $this->artisan('pms:rehash-documents')->assertSuccessful();
+        $this->assertSame(ProfileService::documentHash('K7654321'), DB::table('pms_profile_identities')->where('profile_id', $p->id)->value('document_number_hash'));
+        $this->actingAs($this->user)->getJson('/reservations/profiles?q=K7654321')->assertOk()->assertJsonFragment(['id' => $p->id]);
     }
 }

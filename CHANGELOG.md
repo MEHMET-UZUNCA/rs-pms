@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Güvenlik G-4: belge numarası özeti anahtarlı (Geliştirici 1):** kimlik / pasaport numarası arama özeti düz SHA-256 yerine APP_KEY'e bağlı
+  HMAC-SHA-256; göç var olan özetleri şifreli numaradan yeniden hesaplar. APP_KEY değişirse `php artisan pms:rehash-documents`. docs/27,
+  docs/03. (M.U)
 - **Güvenlik G-3: tarama kutusunda MRZ şifreli (Geliştirici 1):** okunan MRZ (belge no, ad, doğum tarihi) `pms_scan_inbox.mrz`'de APP_KEY ile
   şifreli tutulur; göç sütunu metne çevirip eski kayıtları şifreler. KVKK anonimleştirmesi profile bağlı taramaların MRZ, tanı metni ve
   önerilerini de siler. docs/27, docs/23. (M.U)
