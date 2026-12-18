@@ -6,6 +6,7 @@ use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
@@ -270,5 +271,20 @@ class BlockScenarioTest extends DomainTestCase
         // üyesi olmayan ESU çıkarılabilir
         $this->actingAs($this->user)->put("/blocks/{$block->id}", $payload + ['rooms' => [$this->id('pms_room_types', 'YMF') => 4]])->assertSessionHasNoErrors()->assertSessionMissing('error');
         $this->assertSame(0, DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $this->id('pms_room_types', 'ESU'))->count());
+    }
+
+    /** Düşük (a): opsiyon tarihi geçip kalan odalar bırakıldıktan sonra iptal edilen üyenin odası bloğa değil otele döner. */
+    public function test_cancelled_member_after_cutoff_returns_room_to_house(): void
+    {
+        $block = $this->block(4, ['cutoff_date' => $this->bd->copy()->subDay()->format('d.m.Y')]);
+        $this->pick($block, 2, 4, 1);
+        app(BlockService::class)->releaseDue($this->property, $this->bd->toDateString());
+        $this->assertSame([2, 2], [(int) $this->inv($block, 2)->picked_up, (int) $this->inv($block, 2)->released]);
+        $before = $this->available(2);
+        $r = Reservation::where('block_id', $block->id)->orderBy('id')->firstOrFail();
+        app(ReservationService::class)->cancel($r, (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->value('id') ?: 1, $this->user->id);
+        $row = $this->inv($block, 2);
+        $this->assertSame([1, 3, 0], [(int) $row->picked_up, (int) $row->released, (int) $row->allotted - (int) $row->picked_up - (int) $row->released]);
+        $this->assertSame($before + 1, $this->available(2), 'oda otele dönmeli');
     }
 }

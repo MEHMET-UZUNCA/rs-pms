@@ -168,6 +168,16 @@ class BlockService
             ->where('r.block_id', $blockId)->whereNotIn('r.status', ['cancelled', 'no_show'])->where('n.status', '!=', 'cancelled')
             ->groupBy('n.room_type_id', 'n.stay_date')->selectRaw('n.room_type_id, n.stay_date, COUNT(*) AS c')->get()
             ->keyBy(fn ($r) => $r->room_type_id.'|'.substr((string) $r->stay_date, 0, 10));
+        // Düşük (a): bırakılmış gecelerde (opsiyon geçmiş ya da bırakma gününe girilmiş — releaseDue ile aynı kural) üyeden boşalan oda
+        // bloğa değil otele döner: bırakılan = kota − alınan
+        $block = Block::query()->find($blockId);
+        $bd = $block ? self::businessDate((int) $block->property_id) : null;
+        $releasedUntil = match (true) {
+            ! $block || $block->status === 'cancelled' => null,
+            $block->cutoff_date && $block->cutoff_date->toImmutable()->lt($bd) => $block->end_date->toDateString(),
+            (int) $block->release_days > 0 => $bd->addDays((int) $block->release_days)->toDateString(),
+            default => null,
+        };
         foreach (DB::table('pms_block_inventory')->where('block_id', $blockId)->get() as $row) {
             $p = (int) ($picked[$row->room_type_id.'|'.substr((string) $row->date, 0, 10)]->c ?? 0);
             // HATA-107: alınan kota üstüne çıkamaz (Varsayılan (Suite8): reddedilir). Kota düşürme, iptal geri alma, oda tipi değişikliği
@@ -176,7 +186,12 @@ class BlockService
                 throw new ReservationException(__('pms.err.block_over_allotment', ['date' => CarbonImmutable::parse($row->date)->format('d.m.Y'),
                     'type' => (string) DB::table('pms_room_types')->where('id', $row->room_type_id)->value('code'), 'allotted' => (int) $row->allotted, 'picked' => $p]));
             }
-            DB::table('pms_block_inventory')->where('id', $row->id)->update(['picked_up' => $p, 'released' => max(0, min((int) $row->released, (int) $row->allotted - $p))]);
+            $day = substr((string) $row->date, 0, 10);
+            // yalnız bırakılmış (ya da dolu, bırakılacak boş oda kalmamış) gece; bırakma henüz çalışmadıysa kota bloğa kalır
+            $done = (int) $row->released > 0 || (int) $row->allotted <= (int) $row->picked_up;
+            $released = $releasedUntil && $done && $day >= $bd->toDateString() && $day <= $releasedUntil
+                ? max(0, (int) $row->allotted - $p) : max(0, min((int) $row->released, (int) $row->allotted - $p));
+            DB::table('pms_block_inventory')->where('id', $row->id)->update(['picked_up' => $p, 'released' => $released]);
         }
     }
 

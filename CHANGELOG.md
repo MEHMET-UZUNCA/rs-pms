@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Opsiyondan sonra iptal edilen blok üyesinin odası otele döner (Geliştirici 1, test turu 3 düşük a):** bırakılmış gecelerde
+  boşalan oda bloğa değil genel müsaitliğe geçer (docs/03 blok kuralları). (M.U)
 - **SORU-24 kararı — blok bırakma günü gece gece (Geliştirici 1):** Varsayılan (Suite8): her gece o geceye N gün kalınca bırakılır
   (mevcut davranış); bütün bloğun bırakılması opsiyon tarihiyle. Belgelendi, ayar eklenmedi (docs/03 blok kuralları). (M.U)
 - **HATA-113 — gelen yönlendirmesi olan misafirin çıkışında uyarı (Geliştirici 1):** başka açık rezervasyonun harcamaları bu

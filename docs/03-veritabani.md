@@ -725,6 +725,9 @@ Kurallar (Suite8 davranışı):
 - **Bırakma günü (release_days) — SORU-24, Varsayılan (Suite8): gece gece (rolling) bırakma.** Her gece, o geceye N gün kalınca
   alınmamış odaları bırakılır (gece kapanışında: iş günü … iş günü + N arasındaki geceler); blok bütün olarak bırakılmaz. Bloğun tamamını
   bir tarihte bırakmak için opsiyon tarihi (cutoff_date) kullanılır. Ayrı ayar yok.
+- **Bırakılmış gecede boşalan oda otele döner:** opsiyon geçmiş ya da bırakma gününe girilmiş (ve bırakılmış) gecede üye iptal / no-show
+  olur, kısalır ya da tip değiştirirse boşalan oda bloğa değil otelin müsaitliğine döner (bırakılan = kota − alınan). Bırakılmamış
+  gecede eskisi gibi bloğa döner.
 - **Açık üyesi olan blok iptal edilemez** ("Blokta açık N rezervasyon var; önce onları iptal edin ya da bloktan çıkarın"). Üyelerin blokla
   birlikte toplu iptali kullanıcı kararını bekliyor.
 
