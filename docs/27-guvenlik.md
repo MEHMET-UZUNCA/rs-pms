@@ -11,3 +11,4 @@ düzeltildi. Sunucu tarafı başlık önerileri docs/15 §15.3'te.
 | # | Önem | Bulgu | Düzeltme |
 |---|---|---|---|
 | G-1 | Düşük | Kuyruğa alma / çıkarma (Queue Rooms) yalnız `reservations.view` istiyordu; görüntüleme yetkilisi rezervasyonu kuyruğa alabiliyordu | `reservations.checkin` gerekir; düğmeler yetkisize görünmez |
+| G-2 | Düşük | Girişte bilinmeyen, pasif ya da kilitli kullanıcıda şifre özeti denetlenmiyordu; cevap süresinden kullanıcı adının varlığı / durumu anlaşılabiliyordu | Şifre her durumda bcrypt ile denetlenir (bilinmeyende sahte özet) |

@@ -46,8 +46,10 @@ class LoginController extends Controller
             throw ValidationException::withMessages(['login' => __('pms.login.throttled', ['seconds' => $seconds])]);
         }
 
-        // Pasif, kilitli ya da yanlış şifre: hepsinde aynı mesaj (hesabın durumu açığa çıkmaz)
-        if (! $user || ! $user->is_active || $user->locked_at !== null || ! Hash::check($data['password'], (string) $user->password)) {
+        // Pasif, kilitli ya da yanlış şifre: hepsinde aynı mesaj (hesabın durumu açığa çıkmaz). Güvenlik G-2: şifre her durumda
+        // denetlenir (bilinmeyen kullanıcıda sahte özetle), cevap süresinden kullanıcının varlığı ya da durumu anlaşılmaz.
+        $valid = Hash::check($data['password'], $user ? (string) $user->password : self::dummyHash());
+        if (! $user || ! $user->is_active || $user->locked_at !== null || ! $valid) {
             RateLimiter::hit($key, 60);
             RateLimiter::hit($ipKey, 300);
             if ($user && $user->is_active && $user->locked_at === null) {
@@ -79,6 +81,12 @@ class LoginController extends Controller
         if ($lock) {
             Audit::record('user', $user->id, 'locked', null, ['failed_login_count' => $count], null, $propertyId ? (int) $propertyId : null);
         }
+    }
+
+    /** Bilinmeyen kullanıcı adında karşılaştırılan özet: rastgele bir değerin bcrypt (12 tur) özeti, hiçbir şifreye karşılık gelmez. */
+    private static function dummyHash(): string
+    {
+        return '$2y$12$Bd06f5LA6NmDVLVljaMFxeFBQa9YAvek6/F6gbMEIow/IBxRcFzLa';
     }
 
     public function logout(Request $request): RedirectResponse

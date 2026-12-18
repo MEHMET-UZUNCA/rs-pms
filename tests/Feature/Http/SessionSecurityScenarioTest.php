@@ -143,4 +143,14 @@ class SessionSecurityScenarioTest extends DomainTestCase
         $this->withSession($other)->get('/reservations')->assertRedirect(route('login'));
         $this->assertGuest();
     }
+
+    /** Güvenlik G-2: bilinmeyen, pasif ve kilitli kullanıcıda da şifre özeti denetlenir (cevap süresi hesabı açığa çıkarmaz). */
+    public function test_password_hash_is_checked_for_unknown_inactive_and_locked_users(): void
+    {
+        $this->user->forceFill(['is_active' => false])->save();
+        Hash::spy();
+        $this->login('Yanlis-sifre1', 'YOKBOYLEBIRI')->assertSessionHasErrors(['login' => __('pms.login.failed')]);
+        $this->login('Gizli-sifre1')->assertSessionHasErrors(['login' => __('pms.login.failed')]);
+        Hash::shouldHaveReceived('check')->twice();
+    }
 }

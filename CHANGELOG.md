@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Güvenlik G-2: girişte cevap süresi hesabı açığa çıkarmaz (Geliştirici 1):** bilinmeyen, pasif ya da kilitli kullanıcıda da şifre bcrypt ile
+  denetlenir (bilinmeyen kullanıcıda sahte özet); yanlış şifreyle aynı sürede aynı mesaj. docs/27. (M.U)
 - **Güvenlik G-1: kuyruğa alma giriş izni ister (Geliştirici 1):** Queue Rooms'a alma / çıkarma `reservations.view` yerine
   `reservations.checkin` ister; navigatördeki "Kuyruğa al" ve kuyruk ekranındaki "Çıkar" düğmeleri yetkisize görünmez. docs/27 (güvenlik
   incelemesi) açıldı. (M.U)
