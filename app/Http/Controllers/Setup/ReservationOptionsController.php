@@ -44,7 +44,7 @@ class ReservationOptionsController extends Controller
         $data['inspection_checklist'] ??= ReservationOptions::get(app(Property::class)->id)['inspection_checklist'];
         $data['deposit_applied_code'] ??= \App\Domain\Reservations\Services\ReservationOptionsService::DEPOSIT_APPLIED_CODE;
         $data['privacy_retention_years'] = (int) ($data['privacy_retention_years'] ?? 0);
-        foreach (['queue_rooms', 'meal_plan'] as $flag) {
+        foreach (['queue_rooms', 'meal_plan', 'day_use_same_day_arrival'] as $flag) {
             $data[$flag] = $request->boolean($flag);
         }
         foreach (['meals_first_day', 'meals_departure_day', 'meals_day_use'] as $group) {

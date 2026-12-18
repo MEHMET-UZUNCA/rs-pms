@@ -362,6 +362,7 @@ return [
         'meal_hint' => 'Used for the daily meal counts (kitchen forecast): which meals of a board are counted on the arrival day, the departure day and for day use.',
         'inspection_checklist' => 'Checklist before Inspected',   // B5
         'checklist' => ['optional' => 'Optional — Default (Suite8)', 'required' => 'Required'],   // B5
+        'day_use_same_day_arrival' => 'Overnight arrival allowed in a day-use room on the same day (with a warning)',
     ],
 
     'exchange' => [
@@ -709,6 +710,7 @@ Müller, Anna
         'room_taken_extend' => 'Room :room is booked by another reservation (:res) on :date; the dates cannot be changed. Move this or the other reservation to another room first.',
         'addon_closed' => 'Add-on packages cannot be added to a closed reservation.',
         'addon_dates' => 'Add-on package dates must be within the nights of the stay (:from – :to).',
+        'day_use_same_day' => 'Warning: room :room is shared on :date with :res as day use / same-day arrival; check-in waits until the day-use guest has left.',
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',

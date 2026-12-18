@@ -362,6 +362,7 @@ return [
         'meal_hint' => 'Günlük öğün sayılarında (mutfak tahmini) kullanılır: pansiyonun hangi öğünleri giriş günü, çıkış günü ve günübirlikte sayılır.',
         'inspection_checklist' => 'Inspected öncesi kontrol listesi',   // B5
         'checklist' => ['optional' => 'İsteğe bağlı — Varsayılan (Suite8)', 'required' => 'Zorunlu'],   // B5
+        'day_use_same_day_arrival' => 'Günübirlik odaya aynı gün geceleyecek misafir gelebilir (uyarıyla)',
     ],
 
     'exchange' => [
@@ -709,6 +710,7 @@ Kaya, Ayşe
         'room_taken_extend' => 'Oda :room :date gecesi başka rezervasyonda (:res); tarih değişikliği yapılamaz. Önce bu rezervasyonun ya da diğerinin odasını değiştirin.',
         'addon_closed' => 'Kapanmış rezervasyona ek paket eklenemez.',
         'addon_dates' => 'Ek paket tarihleri konaklama geceleri içinde olmalı (:from – :to).',
+        'day_use_same_day' => 'Uyarı: oda :room :date günü :res ile günübirlik / aynı gün geliş olarak paylaşılıyor; günübirlik misafir çıkmadan giriş yapılamaz.',
     ],
     'deposit' => [
         'title' => 'Depozito istekleri', 'due' => 'Son tarih', 'none' => 'Depozito istenmedi.', 'added' => 'Depozito isteği eklendi.', 'status_saved' => 'Depozito: :status.',

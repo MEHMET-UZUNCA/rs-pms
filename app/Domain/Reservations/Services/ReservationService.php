@@ -35,6 +35,17 @@ use Illuminate\Support\Facades\DB;
  */
 class ReservationService
 {
+    /** HATA-117: kaydı durdurmayan uyarılar (ör. günübirlikle aynı gün gelen konaklama); çağıran ekran iletiye ekler. */
+    private array $warnings = [];
+
+    /** @return list<string> */
+    public function takeWarnings(): array
+    {
+        [$out, $this->warnings] = [array_values(array_unique($this->warnings)), []];
+
+        return $out;
+    }
+
     /** HATA-95: bütün konaklamayı sabit fiyatlı yapan elle fiyat kaynakları (gece / pansiyon değişikliği değil). */
     public const FIXED_SOURCES = ['card', 'legacy', 'fixed'];
 
@@ -399,14 +410,23 @@ class ReservationService
                 }
             }
 
-            $clash = ReservationNight::query()->active()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
+            // HATA-117: günübirlikte tek gece giriş günüdür (çıkış = giriş); denetim iki yönde de aynı
+            $dayUse = (bool) $reservation->is_day_use;
+            $clashes = ReservationNight::query()->active()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
                 ->when($vacating, fn ($q) => $q->whereNotIn('reservation_id', $vacating))
-                ->whereBetween('stay_date', [$from, CarbonImmutable::parse($to)->subDay()->toDateString()])
+                ->whereBetween('stay_date', [$from, $dayUse ? $from : CarbonImmutable::parse($to)->subDay()->toDateString()])
                 ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
                     ->when($reservation->share_group_id, fn ($w) => $w->where(fn ($x) => $x->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id))))
-                ->exists();   // paylaşımlı odada (share) aynı gruptakiler çakışma sayılmaz
-            if ($clash) {
+                ->with('reservation:id,is_day_use,arrival_date,confirmation_number')->get(['id', 'reservation_id', 'stay_date']);   // paylaşımlı odada (share) aynı gruptakiler çakışma sayılmaz
+            // Varsayılan (Suite8): günübirlik misafirin günü odaya geceleyecek misafir gelebilir (ayar day_use_same_day_arrival); uyarıyla kabul
+            $sameDay = ReservationOptions::get($reservation->property_id)['day_use_same_day_arrival'] ? $clashes->filter(fn ($n) => $dayUse
+                ? ! $n->reservation->is_day_use && $n->reservation->arrival_date->toDateString() === $n->stay_date->toDateString()
+                : $n->reservation->is_day_use && $n->stay_date->toDateString() === $reservation->arrival_date->toDateString()) : collect();
+            if ($clashes->count() > $sameDay->count()) {
                 throw new ReservationException(__('pms.err.room_taken', ['room' => $room->number]));
+            }
+            foreach ($sameDay as $n) {
+                $this->warnings[] = __('pms.err.day_use_same_day', ['room' => $room->number, 'date' => $n->stay_date->format('d.m.Y'), 'res' => $n->reservation->confirmation_number]);
             }
             $outage = DB::table('pms_room_outages')->where('room_id', $room->id)->where('type', 'ooo')->whereNull('released_at')
                 ->where('date_from', '<', $to)->where('date_to', '>', $from)->exists();

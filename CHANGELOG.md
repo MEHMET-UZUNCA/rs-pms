@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-117 — günübirlik oda çakışması iki yönde denetlenir (Geliştirici 1):** konaklamanın ortasına aynı odaya günübirlik atanamaz;
+  günübirlik günü aynı odaya geceleyecek misafir uyarıyla kabul edilir (Rezervasyon seçenekleri → "Günübirlik odaya aynı gün ...",
+  Varsayılan (Suite8) açık) (docs/08). (M.U)
 - **HATA-118 — geri almada ceza sorulur, ceza iki kez yazılmaz (Geliştirici 1):** cezalı iptal / no-show rezervasyon geri alınırken
   "cezayı geri al" (varsayılan evet, neden zorunlu, kasa düzeltme yetkisi) sorulur; geçerli cezası olan rezervasyona yeniden iptalde ya da
   no-show'da ikinci ceza yazılmaz (docs/22). (M.U)

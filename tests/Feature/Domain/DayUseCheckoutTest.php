@@ -11,6 +11,7 @@ use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\ReservationOptions;
 use Illuminate\Support\Facades\DB;
 
 /** HATA-116: günübirlik çıkışta oda ücreti yazılır (ön faturası geri alınmaz), oda geliri ve günübirlik oda istatistiğinde sayılır. */
@@ -29,20 +30,31 @@ class DayUseCheckoutTest extends DomainTestCase
         $this->flatRate('DAY', 1500, '2026-12-01', '2026-12-31');
     }
 
-    private function dayUse(string $room): Reservation
+    private function book(string $arrival, string $departure, bool $dayUse): Reservation
     {
         $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'Gunubirlik, Misafir', 'nationality_code' => 'TR']);
-        $r = $this->service->create([
-            'property_id' => $this->property, 'profile_id' => $profile, 'room_type_id' => $this->type, 'adults' => 2, 'is_day_use' => true,
+
+        return $this->service->create([
+            'property_id' => $this->property, 'profile_id' => $profile, 'room_type_id' => $this->type, 'adults' => 2, 'is_day_use' => $dayUse,
             'rate_code_id' => (int) DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', 'DAY')->value('id'),
-            'arrival_date' => '2026-12-01', 'departure_date' => '2026-12-01',
+            'arrival_date' => $arrival, 'departure_date' => $departure,
             'reservation_type_id' => (int) DB::table('pms_reservation_types')->where('property_id', $this->property)->where('code', 'GTD')->value('id'),
             'market_segment_id' => DB::table('pms_market_segments')->where('property_id', $this->property)->value('id')
                 ?? DB::table('pms_market_segments')->insertGetId(['property_id' => $this->property, 'code' => 'IND', 'name' => 'Bireysel']),
             'source_code_id' => DB::table('pms_source_codes')->where('property_id', $this->property)->value('id')
                 ?? DB::table('pms_source_codes')->insertGetId(['property_id' => $this->property, 'code' => 'DIR', 'name' => 'Doğrudan']),
         ]);
-        $this->service->assignRoom($r, Room::query()->where('number', $room)->firstOrFail());
+    }
+
+    private function room(string $number): Room
+    {
+        return Room::query()->where('number', $number)->firstOrFail();
+    }
+
+    private function dayUse(string $room): Reservation
+    {
+        $r = $this->book('2026-12-01', '2026-12-01', true);
+        $this->service->assignRoom($r, $this->room($room));
 
         return $this->service->checkIn($r->fresh());
     }
@@ -53,6 +65,39 @@ class DayUseCheckoutTest extends DomainTestCase
         app(PostingService::class)->payment($folio, TransactionCode::find($this->code('910')), (float) $folio->fresh()->balance);
 
         return $folio;
+    }
+
+    /** HATA-117: günübirlik oda çakışması iki yönde de denetlenir; aynı gün geceleyecek misafir (ayar açık, Varsayılan (Suite8)) uyarıyla kabul. */
+    public function test_day_use_room_conflict_is_symmetric(): void
+    {
+        $stay = $this->book('2026-12-05', '2026-12-08', false);
+        $this->service->assignRoom($stay, $this->room('DUS1'));
+        $refused = function (Reservation $r, string $room) {
+            try {
+                $this->service->assignRoom($r->fresh(), $this->room($room));
+                $this->fail('Dolu odaya günübirlik / konaklama atandı');
+            } catch (ReservationException $e) {
+                $this->assertStringContainsString($room, $e->getMessage());
+            }
+        };
+        $refused($this->book('2026-12-06', '2026-12-06', true), 'DUS1');                 // konaklamanın ortasında günübirlik
+        $this->service->assignRoom($this->book('2026-12-08', '2026-12-08', true), $this->room('DUS1'));   // çıkış günü: serbest
+        $this->assertSame([], $this->service->takeWarnings());
+
+        // Günübirlik günü aynı odaya geceleyecek misafir: uyarıyla kabul (iki yönde)
+        $this->service->assignRoom($this->book('2026-12-10', '2026-12-10', true), $this->room('DUS1'));
+        $this->service->assignRoom($this->book('2026-12-10', '2026-12-12', false), $this->room('DUS1'));
+        $this->assertCount(1, $this->service->takeWarnings());
+        $refused($this->book('2026-12-10', '2026-12-10', true), 'DUS1');                 // aynı gün ikinci günübirlik
+        $refused($this->book('2026-12-11', '2026-12-13', false), 'DUS1');
+        $this->service->assignRoom($this->book('2026-12-15', '2026-12-17', false), $this->room('DUS2'));
+        $this->service->assignRoom($this->book('2026-12-15', '2026-12-15', true), $this->room('DUS2'));
+        $this->assertCount(1, $this->service->takeWarnings());
+
+        // Ayar kapalı: aynı gün geliş de reddedilir
+        ReservationOptions::save($this->property, ['day_use_same_day_arrival' => false], null);
+        $this->service->assignRoom($this->book('2026-12-20', '2026-12-20', true), $this->room('DUS2'));
+        $refused($this->book('2026-12-20', '2026-12-21', false), 'DUS2');
     }
 
     public function test_day_use_room_charge_is_posted_at_check_out_and_counted(): void
