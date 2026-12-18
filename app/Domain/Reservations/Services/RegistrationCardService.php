@@ -37,7 +37,8 @@ class RegistrationCardService
             'email' => $profile ? DB::table('pms_profile_communications')->where('profile_id', $profile->id)->where('type', 'email')->orderByDesc('is_primary')->orderBy('id')->value('value') : null,
             'nationality' => $profile?->nationality_code ? (($c = DB::table('pms_countries')->where('code', $profile->nationality_code)->first()) ? ($lang === 'tr' ? ($c->nationality_tr ?: $c->name_tr) : $c->name_en) : $profile->nationality_code) : null,
             'companions' => DB::table('pms_reservation_guests as g')->join('pms_profiles as pr', 'pr.id', '=', 'g.profile_id')->where('g.reservation_id', $r->id)
-                ->where('g.profile_id', '!=', (int) $r->profile_id)->orderBy('g.id')->get(['pr.display_name', 'pr.birth_date', 'pr.nationality_code', 'g.role']),
+                ->where('g.profile_id', '!=', (int) $r->profile_id)->orderBy('g.id')->get(['pr.id', 'pr.display_name', 'pr.birth_date', 'pr.nationality_code', 'g.role'])
+                ->each(fn ($g) => $g->document = $this->documentOf((int) $g->id)),
             'body' => $this->render($this->template((int) $r->property_id, $lang), $vars),
         ];
     }
@@ -85,7 +86,12 @@ class RegistrationCardService
     /** İlk kimlik belgesi; numara yalnız son 4 haneyle basılır (KVKK). */
     private function document(Profile $profile): ?object
     {
-        $d = DB::table('pms_profile_identities')->where('profile_id', $profile->id)->orderBy('id')->first(['document_type', 'document_number', 'issuing_country', 'expiry_date']);
+        return $this->documentOf((int) $profile->id);
+    }
+
+    private function documentOf(int $profileId): ?object
+    {
+        $d = DB::table('pms_profile_identities')->where('profile_id', $profileId)->orderBy('id')->first(['document_type', 'document_number', 'issuing_country', 'expiry_date']);
         if (! $d) {
             return null;
         }

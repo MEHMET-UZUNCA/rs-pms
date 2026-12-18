@@ -61,9 +61,9 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
 1. **Fiyat sorgusu (Rate Query) — yapıldı.** Rezervasyon → Fiyat Sorgulama (`/rate-query`): geliş, gece ve kişi için fiyat kodu × oda tipi
    ızgarası; konaklama toplamı, tip başına en az boş oda, kısıtlar (satış dönemi, en az / en çok gece, günlük kapalı / CTA / CTD); hücreden
    dolu rezervasyon kartı. Fiyat hesabı kartla aynı (`RateCalculator`, türetilmiş kodlar dahil). docs/07 §7.3.
-2. **Beraberindeki misafirler (accompanying guests).** `pms_reservation_guests` tablosu var, Fidelio'dan aktarılıyor, sicil kartında ve Simphony ad
-   sorgusunda kullanılıyor; ama kartta ekleme / çıkarma ekranı yok. Gereken: kartta "Misafirler" listesi (profil arama / yeni profil), sicil kartı
-   ve emniyet bildirimi için kişi bazında kimlik bilgileri.
+2. **Beraberindeki misafirler (accompanying guests) — yapıldı.** Kart → Profiller: var olan kişi profili ya da yeni profil (ad, uyruk, doğum
+   tarihi, kimlik; numara şifreli), rol (beraberinde / çocuk ve yaş), çıkarma. Sicil kartında kimlikle, içerideki misafirler raporunda ana
+   misafirin yanında, Simphony ad sorgusunda ve PROISV kimlik bildirimi listesinde görünür; giriş / çıkış zamanları kişilere de yazılır. docs/03.
 3. **Misafir mesajları (Messages) — yapılmayacak.** Otel kararı: kullanılmayacak (docs/eksikler, Messages + Locator). Simphony mesaj / yer
    sorgusuna "bulunamadı" cevabı verilir; mesaj lambası yalnız elle (hat yetkileri).
 4. **Simphony satış aktarımı (Akış 2) — açılış kapsamı dışında.** Simphony yalnız oda hesabına yazar (Akış 1); bütün çeklerin aktarımı

@@ -1174,6 +1174,12 @@ Kaya, Ayşe
         'hint' => 'Boş = konaklama boyunca en az boş oda sayısı. Fiyatlar fiyat kodundan (kişi ve çocuk dahil). Rezervasyon düğmesi kartı dolu açar; misafiri girip kaydedin.'],
 
     'ratequery' => ['category' => 'Fiyat kategorisi', 'all_categories' => 'Bütün kategoriler', 'none' => 'Bu konaklama için fiyatı olan fiyat kodu yok.', 'hint' => 'Hücre: konaklama toplamı (gece ortalaması ve kısıtlamalar ipucunda). Kırmızı: fiyat kısıtlaması; soluk: boş oda yok ya da kişi sayısı fazla. Hücreye tıklayınca kart dolu açılır.'],
+    'companion' => ['title' => 'Beraberindeki misafirler', 'name' => 'Ad', 'document' => 'Kimlik', 'role' => 'Tür', 'stay' => 'Konaklama', 'none' => 'Beraberinde misafir yok.',
+        'existing' => 'Var olan profil', 'or_new' => 'ya da yeni:', 'age' => 'Yaş', 'add' => 'Ekle', 'roles' => ['accompanying' => 'Beraberinde', 'child' => 'Çocuk'],
+        'in' => 'içeride', 'out' => 'çıktı', 'remove_confirm' => 'Bu kişi rezervasyondan çıkarılsın mı?', 'added' => 'Beraberindeki misafir eklendi.', 'removed' => 'Beraberindeki misafir çıkarıldı.',
+        'hint' => 'Var olan profili arayıp seçin ya da soyadıyla yeni profil açın. Kişiler sicil kartında, içerideki misafirler raporunda ve Simphony ad sorgusunda görünür; kimlik no profilde şifreli tutulur.',
+        'err_closed' => 'İptal, gelmedi ya da çıkmış rezervasyona misafir eklenmez.', 'err_profile' => 'Profil bulunamadı (yalnız kişi profilleri).',
+        'err_primary' => 'Bu kişi rezervasyonun ana misafiri.', 'err_duplicate' => ':name zaten bu rezervasyonda.', 'err_registered' => 'Bu kişinin emniyet bildirimi var; rezervasyondan çıkarılamaz.'],
     'share' => ['title' => 'Paylaşımlı oda', 'partner' => 'Odayı paylaşacak rezervasyon', 'add' => 'Paylaş', 'remove' => 'Paylaşımdan çık', 'remove_confirm' => 'Bu rezervasyon paylaşımlı odadan çıkarılsın mı?',
         'done' => 'Oda :no rezervasyonuyla paylaşıldı.', 'removed' => 'Rezervasyon paylaşımlı odadan çıkarıldı.', 'not_found' => ':no rezervasyonu bulunamadı.',
         'err_status' => ':no rezervasyonu kapalı; oda paylaşamaz.', 'err_self' => 'Başka bir rezervasyon seçin.', 'err_dates' => 'Konaklama tarihleri çakışmıyor.',

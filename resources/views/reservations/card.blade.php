@@ -257,6 +257,53 @@
             @empty
                 <p class="text-muted">{{ __('pms.card.no_profiles') }}</p>
             @endforelse
+            {{-- Beraberindeki misafirler (Suite8 Accompanying Guests) --}}
+            @unless ($new)
+            <div class="win p-3 flex flex-col gap-2 max-w-5xl" data-companions>
+                <b>{{ __('pms.companion.title') }}</b>
+                <table class="grid-table">
+                    <thead><tr><th>{{ __('pms.companion.name') }}</th><th>{{ __('pms.card.nationality') }}</th><th>{{ __('pms.prof.birth_date') }}</th><th>{{ __('pms.companion.document') }}</th>
+                        <th>{{ __('pms.companion.role') }}</th><th>{{ __('pms.companion.stay') }}</th><th></th></tr></thead>
+                    <tbody>
+                    @forelse ($companions as $g)
+                        <tr data-companion="{{ $g->profile_id }}">
+                            <td class="font-semibold">@can('permission', 'profiles.edit')<a class="hover:underline" href="{{ route('profiles.edit', $g->profile_id) }}">{{ $g->display_name }}</a>@else{{ $g->display_name }}@endcan</td>
+                            <td>{{ $g->nationality_code }}</td><td>{{ $g->birth_date ? $date($g->birth_date) : '' }}</td>
+                            <td>{{ $g->document_type ? __('pms.prof.doc_types.'.$g->document_type) : '' }} {{ $g->document }}</td>
+                            <td>{{ __('pms.companion.roles.'.(in_array($g->role, ['accompanying', 'child'], true) ? $g->role : 'accompanying')) }}{{ $g->age !== null ? ' ('.$g->age.')' : '' }}</td>
+                            <td class="text-[12px] text-muted">{{ $g->checked_out_at ? __('pms.companion.out') : ($g->checked_in_at ? __('pms.companion.in') : '') }}</td>
+                            <td>@unless ($locked)<button form="cg-del-{{ $g->id }}" class="btn !h-6 !px-2" title="{{ __('pms.common.delete') }}">✕</button>@endunless</td></tr>
+                    @empty
+                        <tr><td colspan="7" class="text-center text-muted py-2">{{ __('pms.companion.none') }}</td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
+                @unless ($locked)
+                    <div class="flex flex-wrap items-end gap-2 rounded border border-line p-2" data-companion-add>
+                        <div class="relative min-w-56" data-profile-pick-box>
+                            <label class="field-label">{{ __('pms.companion.existing') }}</label>
+                            <input class="input w-56" autocomplete="off" data-profile-pick="{{ route('reservations.profiles') }}">
+                            <input type="hidden" name="profile_id" form="guest-form" data-profile-pick-id>
+                            <div class="absolute z-20 left-0 right-0 bg-panel border border-line rounded shadow-lg hidden max-h-60 overflow-auto" data-profile-pick-results></div>
+                        </div>
+                        <span class="text-muted text-[12px] pb-2">{{ __('pms.companion.or_new') }}</span>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.last_name') }}</span><input name="last_name" form="guest-form" class="input w-36"></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.first_name') }}</span><input name="first_name" form="guest-form" class="input w-32"></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.nationality') }}</span>
+                            <select name="nationality_code" form="guest-form" class="input w-28"><option value="">—</option>@foreach ($countries as $c)<option value="{{ $c->code }}">{{ $c->code }} {{ app()->getLocale() === 'tr' ? $c->name_tr : $c->name_en }}</option>@endforeach</select></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.birth_date') }}</span><input name="birth_date" form="guest-form" class="input w-28" placeholder="gg.aa.yyyy"></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.doc_type') }}</span>
+                            <select name="document_type" form="guest-form" class="input w-32">@foreach (\App\Domain\Profiles\Services\ProfileService::DOCUMENT_TYPES as $t)<option value="{{ $t }}">{{ __('pms.prof.doc_types.'.$t) }}</option>@endforeach</select></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.prof.doc_number') }}</span><input name="document_number" form="guest-form" class="input w-36" autocomplete="off"></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.companion.role') }}</span>
+                            <select name="role" form="guest-form" class="input w-32">@foreach (['accompanying', 'child'] as $role)<option value="{{ $role }}">{{ __('pms.companion.roles.'.$role) }}</option>@endforeach</select></label>
+                        <label class="flex flex-col"><span class="field-label">{{ __('pms.companion.age') }}</span><input name="age" form="guest-form" type="number" min="0" max="17" class="input w-16"></label>
+                        <button form="guest-form" class="btn btn-primary" data-companion-submit>{{ __('pms.companion.add') }}</button>
+                        <p class="w-full text-[12px] text-muted">{{ __('pms.companion.hint') }}</p>
+                    </div>
+                @endunless
+            </div>
+            @endunless
         </section>
 
         {{-- Alt+5 Gece fiyatları --}}
@@ -606,6 +653,10 @@
         <form method="POST" action="{{ route('reservations.packages.destroy', [$r, $ap->id]) }}" id="ap-del-{{ $ap->id }}" hidden data-confirm="{{ __('pms.card.addon_confirm_delete') }}">@csrf @method('DELETE')</form>
     @endforeach
     <form method="POST" action="{{ route('reservations.items.store', $r) }}" id="item-form" hidden>@csrf</form>
+    <form method="POST" action="{{ route('reservations.guests.store', $r) }}" id="guest-form" hidden>@csrf</form>
+    @foreach ($companions as $g)
+        <form method="POST" action="{{ route('reservations.guests.destroy', [$r, $g->id]) }}" id="cg-del-{{ $g->id }}" hidden data-confirm="{{ __('pms.companion.remove_confirm') }}">@csrf @method('DELETE')</form>
+    @endforeach
     <form method="POST" action="{{ route('reservations.deposits.store', $r) }}" id="deposit-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.night-prices', $r) }}" id="night-price-form" hidden>@csrf</form>
     @foreach ($deposits as $d)

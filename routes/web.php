@@ -253,6 +253,8 @@ Route::middleware(['auth', 'property'])->group(function () {
         ->whereIn('kind', ['alert', 'note', 'special', 'amenity', 'transport', 'authorization', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.options.update');
     Route::post('/reservations/{reservation}/deposits', [DepositController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.deposits.store');
     Route::post('/reservations/{reservation}/deposits/{deposit}', [DepositController::class, 'status'])->whereNumber(['reservation', 'deposit'])->middleware('permission:reservations.edit')->name('reservations.deposits.status');
+    Route::post('/reservations/{reservation}/guests', [\App\Http\Controllers\Reservations\ReservationGuestController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.guests.store');
+    Route::delete('/reservations/{reservation}/guests/{guest}', [\App\Http\Controllers\Reservations\ReservationGuestController::class, 'destroy'])->whereNumber(['reservation', 'guest'])->middleware('permission:reservations.edit')->name('reservations.guests.destroy');
     Route::post('/reservations/{reservation}/items', [ReservationItemController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.items.store');
     Route::delete('/reservations/{reservation}/items/{item}', [ReservationItemController::class, 'destroy'])->whereNumber(['reservation', 'item'])->middleware('permission:reservations.edit')->name('reservations.items.destroy');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');   // yetki rapor grubuna göre denetçide

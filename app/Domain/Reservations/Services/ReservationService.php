@@ -402,6 +402,7 @@ class ReservationService
             }
             app(DepositService::class)->reverseGuestLedgerTransfer($reservation, $userId);
             $reservation->update(['status' => 'confirmed', 'checked_in_at' => null, 'checked_in_by' => null, 'check_in_business_date' => null, 'updated_by' => $userId]);
+            ReservationGuestService::stamp($reservation->id, 'undo_check_in');
             if ($reservation->room_id) {
                 $partner = $this->sharePartnerInRoom($reservation);
                 Room::query()->whereKey($reservation->room_id)->where('current_reservation_id', $reservation->id)
@@ -567,6 +568,7 @@ class ReservationService
 
             $reservation->update(['status' => 'in_house', 'checked_in_at' => now(), 'checked_in_by' => $userId, 'queued_at' => null,
                 'check_in_business_date' => $sync ? $reservation->arrival_date->toDateString() : $today->toDateString()]);
+            ReservationGuestService::stamp($reservation->id, 'check_in');
             $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $partnerInRoom ? $room->current_reservation_id : $reservation->id]
                 + (($status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_in')) ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
             if (! $reservation->folios()->where('window', 1)->exists()) {
@@ -617,6 +619,7 @@ class ReservationService
             $early = $oldDeparture->toDateString() > $today;   // erken çıkış: çıkış tarihi bugüne çekilir (asıl tarih original_departure_date'te)
             $reservation->update(['status' => 'checked_out', 'checked_out_at' => now(), 'checked_out_by' => $userId, 'check_out_business_date' => $today]
                 + ($early ? ['departure_date' => $today, 'nights' => max(0, (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($today)))] : []));
+            ReservationGuestService::stamp($reservation->id, 'check_out');
             // Eşitlemeyle çıkışta bakiyesi olan folyo açık kalır (eski PMS ana kaynak; mutabakatta işaretlenir — HATA-30)
             $reservation->folios()->where('status', 'open')->when($sync, fn ($q) => $q->where('balance', 0))
                 ->update(['status' => 'closed', 'closed_business_date' => $today, 'closed_by' => $userId, 'closed_source' => SyncContext::source()]);
@@ -727,6 +730,7 @@ class ReservationService
             $restore = $original && $original > $bd && $reservation->departure_date->toDateString() === $bd && ! $reservation->is_day_use;
             $reservation->update(['status' => 'in_house', 'checked_out_at' => null, 'checked_out_by' => null, 'check_out_business_date' => null, 'updated_by' => $userId]
                 + ($restore ? ['departure_date' => $original, 'nights' => (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($original))] : []));
+            ReservationGuestService::stamp($reservation->id, 'undo_check_out');   // beraberindeki misafirler
             if ($restore) {
                 $reservation->nightRows()->where('status', 'cancelled')->where('stay_date', '>=', $bd)->where('stay_date', '<', $original)->update(['status' => 'expected']);
                 $this->refreshAvailability($reservation, CarbonImmutable::parse($bd), CarbonImmutable::parse($original));

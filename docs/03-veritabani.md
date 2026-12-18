@@ -691,6 +691,10 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
 pms_reservation_guests:     id, reservation_id FK, profile_id FK, role (primary/sharer/accompanying/child) ‹F: MULTIGUEST›,
                             age TINYINT null, checked_in_at null, checked_out_at null
                             — Kimlik bildirimi her kişi için ayrı
+                            — Kartta Profiller (Alt+3) → Beraberindeki misafirler: ekle (var olan kişi profili ya da yeni profil: ad, uyruk, doğum
+                              tarihi, kimlik — numara şifreli `pms_profile_identities`), çıkar (emniyet bildirimi varsa engellenir); rol accompanying / child
+                              ve yaş. İçerideki rezervasyona eklenen kişi girişli; giriş / çıkış ve geri alınmaları zamanları günceller
+                              (`ReservationGuestService::stamp`). Sicil kartı, içerideki misafirler raporu, Simphony ad sorgusu, PROISV listeleri.
 pms_reservation_packages:   id, reservation_id FK, package_id FK, quantity, date_from, date_to, amount_override null
 pms_reservation_status_logs: id, reservation_id FK, from_status, to_status, reason_code_id null, note null,
                             business_date, user_id, created_at

@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Beraberindeki misafirler (Suite8 Accompanying Guests) (Geliştirici 1):** rezervasyon kartı → Profiller'de beraberindeki misafir listesi;
+  var olan kişi profili aranıp eklenir ya da ad, uyruk, doğum tarihi ve kimlikle (numara şifreli) yeni profil açılır; rol beraberinde / çocuk
+  ve yaş; çıkarma (emniyet bildirimi varsa engellenir), denetim kaydı. Kimlik ekranda maskeli. Sicil kartında kişinin kimliği, içerideki
+  misafirler raporunda ana misafirin yanında görünür; içerideki rezervasyona eklenen kişi girişli sayılır, giriş / çıkış ve geri alınmaları
+  kişilerin zamanlarını da günceller. (M.U)
 - **Fiyat Sorgulama (Suite8 Rate Query) (Geliştirici 1):** Rezervasyon → Fiyat Sorgulama: geliş, gece, yetişkin, çocuk ve fiyat kategorisi için
   fiyat kodu × oda tipi ızgarası. Hücrede konaklama toplamı (ipucunda gece ortalaması ve kısıtlar), başlıkta tip başına konaklama boyunca en az
   boş oda; kısıtlı hücre kırmızı, boş oda yok ya da kişi fazla ise soluk; fiyatı olmayan kod listelenmez. Hücreye tıklayınca kart tip, kod,

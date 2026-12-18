@@ -1174,6 +1174,12 @@ Müller, Anna
         'hint' => 'Free = the lowest number of free rooms over the stay. Prices come from the rate code (persons and children included). Reservation opens the card filled in; enter the guest and save.'],
 
     'ratequery' => ['category' => 'Rate category', 'all_categories' => 'All categories', 'none' => 'No rate code has a price for this stay.', 'hint' => 'Cell: stay total (nightly average and restrictions in the tooltip). Red: rate restriction; dimmed: no free room or too many persons. Click a cell to open a prefilled card.'],
+    'companion' => ['title' => 'Accompanying guests', 'name' => 'Name', 'document' => 'ID', 'role' => 'Type', 'stay' => 'Stay', 'none' => 'No accompanying guests.',
+        'existing' => 'Existing profile', 'or_new' => 'or new:', 'age' => 'Age', 'add' => 'Add', 'roles' => ['accompanying' => 'Accompanying', 'child' => 'Child'],
+        'in' => 'in house', 'out' => 'checked out', 'remove_confirm' => 'Remove this person from the reservation?', 'added' => 'Accompanying guest added.', 'removed' => 'Accompanying guest removed.',
+        'hint' => 'Search and pick an existing profile, or create a new one by last name. They appear on the registration card, the in-house report and the Simphony name lookup; the ID number is stored encrypted on the profile.',
+        'err_closed' => 'Guests cannot be added to a cancelled, no-show or checked-out reservation.', 'err_profile' => 'Profile not found (person profiles only).',
+        'err_primary' => 'This person is the main guest of the reservation.', 'err_duplicate' => ':name is already on this reservation.', 'err_registered' => 'This person has a police registration; they cannot be removed.'],
     'share' => ['title' => 'Share', 'partner' => 'Share with reservation', 'add' => 'Share', 'remove' => 'Leave share', 'remove_confirm' => 'Remove this reservation from the shared room?',
         'done' => 'The room is shared with reservation :no.', 'removed' => 'The reservation left the shared room.', 'not_found' => 'Reservation :no not found.',
         'err_status' => 'Reservation :no is closed and cannot share a room.', 'err_self' => 'Choose another reservation.', 'err_dates' => 'The stays do not overlap.',

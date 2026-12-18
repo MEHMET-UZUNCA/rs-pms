@@ -501,6 +501,7 @@ class ReservationCardController extends Controller
             'negotiated' => app(ProfileExtrasService::class)->negotiatedFor($p,
                 Profile::where('property_id', $p)->whereIn('type', ['company', 'travel_agent', 'agent', 'source'])->pluck('id')->push($reservation->profile_id)->all(),
                 ($reservation->arrival_date ?? app(Property::class)->current_business_date)->toDateString()),
+            'companions' => $reservation->exists ? app(\App\Domain\Reservations\Services\ReservationGuestService::class)->list($reservation) : collect(),   // beraberindeki misafirler
             'linked' => Profile::whereIn('id', array_filter([$reservation->company_profile_id, $reservation->agent_profile_id,
                 $reservation->source_profile_id, $reservation->group_profile_id]))->get(),
             'boards' => DB::table('pms_packages')->where('property_id', $p)->where('type', 'board')->whereNull('deleted_at')->orderBy('id')->get(),

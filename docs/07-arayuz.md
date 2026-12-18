@@ -89,7 +89,7 @@ Kaynak: Oracle *Suite8 Quick Keys / Introduction / Reservations / Cashiering / F
 |---|---|
 | `Ctrl + 1` | Rezervasyon |
 | `Ctrl + 2` | Envanter (ödünç eşya) |
-| `Ctrl + 3` | Profiller (misafir, şirket, acente, kaynak, grup) |
+| `Ctrl + 3` | Profiller (misafir, şirket, acente, kaynak, grup; beraberindeki misafirler: profil arama ya da yeni profil — ad, uyruk, doğum tarihi, kimlik; çocuk ve yaşı) |
 | `Ctrl + 4` | Paketler |
 | `Ctrl + 5` | Gece gece fiyat (Grid) |
 | `Ctrl + 6` | Özellikler / özel istekler |
