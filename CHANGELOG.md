@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-137: iade sınırı pencerenin toplam alacağına göre (Suite8) (Geliştirici 1):** Sınır yalnız iadenin dövizindeki kayıtları sayıyordu:
+  2.000 TRY harcama + 100 EUR ödemeli pencerede 100 EUR iade onaysız geçip misafiri 2.000 borçlu bırakıyor, 100 TRY iade "0,00 TRY
+  alacak" diye reddediliyordu. Artık iade pencereyi sıfırın altına götürmez: sınır = en küçüğü (toplam alacak iadenin kuruyla iade
+  dövizine çevrilmiş; alınan tutar — döviz iadesinde o dövizde alınan, otel para biriminde bütün ödemeler; önceki iadeler düşülmüş).
+  İleti iade edilebilecek tutarı söyler. Belge: docs/24. Test: RefundCapTest (iki yön).
 - **Düşük (q): açılamayan ekrana bağlantı yok (Geliştirici 1):** Muhasebe kullanıcısı ana ekranda ve değişiklik kaydında rezervasyon
   kartına (403), finans ayarlarında outlet ekranına (403) bağlantı görüyordu. Yeni `<x-route-link>` bileşeni hedef rotanın izinlerini
   (pms:route-permissions tablosu, `App\Support\RouteAccess`) denetler; izin yoksa metin bağlantısız yazılır. Ana ekran, değişiklik kaydı,

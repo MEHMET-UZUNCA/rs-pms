@@ -1472,7 +1472,7 @@ Kaya, Ayşe
     ],
     // SORU-35: iade alacak bakiyesiyle sınırlı (Varsayılan (Suite8))
     'refund_cap' => [
-        'over' => 'İade tutarı (:amount :currency) bu penceredeki :currency alacak bakiyesini (:credit :currency) aşıyor. Aşan iade için amir onayı ve neden gerekir.',
+        'over' => 'İade tutarı (:amount :currency) bu pencerede iade edilebilecek tutarı (:credit :currency) aşıyor: iade pencereyi sıfırın altına indiremez, dövizle iade o dövizde alınan ödemeyi geçemez. Aşan iade için amir onayı ve neden gerekir.',
         'override' => 'Amir onayı: alacak bakiyesini aşan iade', 'reason' => 'Neden',
         'err_reason' => 'Alacak bakiyesini aşan iade için neden yazın.',
         'need_supervisor' => 'Bu iadeyi "Alacak bakiyesini aşan iadeyi onaylama" hakkı olan bir amir onaylamalı.',

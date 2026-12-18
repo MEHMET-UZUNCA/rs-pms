@@ -1472,7 +1472,7 @@ Müller, Anna
     ],
     // SORU-35: iade alacak bakiyesiyle sınırlı (Varsayılan (Suite8))
     'refund_cap' => [
-        'over' => 'The refund (:amount :currency) exceeds the :currency credit balance on this window (:credit :currency). A refund above the credit needs supervisor approval and a reason.',
+        'over' => 'The refund (:amount :currency) exceeds the amount refundable on this window (:credit :currency): a refund cannot take the window below zero, and a foreign-currency refund cannot exceed what was received in that currency. A refund above it needs supervisor approval and a reason.',
         'override' => 'Supervisor approval: refund above the credit balance', 'reason' => 'Reason',
         'err_reason' => 'Enter a reason for a refund above the credit balance.',
         'need_supervisor' => 'A supervisor with the "Approve refunds above the credit balance" right must approve this refund.',
