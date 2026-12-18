@@ -325,6 +325,14 @@ kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi / arayüz, zaman).
 (eski oda) ikisi de kendiliğinden kalkar. Gece kapanışı işaretlere dokunmaz — Varsayılan (Suite8); Genel Ayarlar →
 Kat Hizmetleri → "Gece kapanışı MUR / DND işaretlerini kaldırır" (`housekeeping.night_audit_reset_dnd_mur`, SORU-23) açılırsa iş günü
 ilerlerken bütün işaretler kalkar (geçmişte neden "gece kapanışı"). Oda otomasyonu / KNX: `POST /api/v1/rooms/{oda}/service-flags` (docs/11 §11.6).
+**Turndown (Suite8 Housekeeping → Turndown, akşam yatak hazırlığı):** Varsayılan: kapalı; otel Genel Ayarlar → Kat Hizmetleri →
+"Turndown (akşam yatak hazırlığı) listesi" (`housekeeping.turndown_enabled`) ile açar. Açıkken misafir profilinin More Fields bölümünde ve
+rezervasyon kartında "Turndown istiyor" işareti görünür; yeni rezervasyonda alan boş bırakılırsa (ya da rezervasyon kart dışından — hızlı
+rezervasyon, grup, kanal — açılırsa) profilin işareti geçer. Kat Hizmetleri ekranındaki "Turndown" düğmesi (`/housekeeping/turndown`) ve telefon
+ekranındaki "Turndown (kalan/toplam)" sekmesi bu akşamın listesini verir: bu gece otelde kalacak (içeride ve çıkışı bugünden sonra, ya da bugün
+gelecek ve odası atanmış; günübirlik hariç), işareti açık rezervasyonların odaları; kata göre süzülür, DND rozeti görünür. Kat görevlisi her oda
+için "Yapıldı" ya da "İstemedi" (misafir reddetti) işaretler, "Geri al" işareti kaldırır (yetki `housekeeping.status`); kim / saat listede görünür.
+Kayıt iş gününe bağlıdır (`pms_turndowns`), ertesi akşam liste yeniden başlar. Ayar kapalıyken sayfa ve işaretleme 404 döner.
 Gece kapanışı dolu odaların kat durumunu değiştirmez (SORU-7; Suite8 parametresi "Room Status after N/A if occupied", Ayarlar →
 Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve oda değişiminde (eski oda) Dirty olur.
 

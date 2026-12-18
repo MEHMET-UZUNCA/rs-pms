@@ -1046,6 +1046,10 @@ pms_room_service_flag_logs: id, property_id FK, room_id FK, flag (mur/dnd), stat
                      reason (manual/replaced/clean/inspected/check_out/room_move), source (user/api/interface/system),
                      source_name null, user_id FK null, api_client_id FK null, business_date, created_at
                      IX(room_id, created_at), IX(property_id, created_at)        — MUR / DND geçmişi (Parti 7)
+pms_turndowns:       id, property_id FK, business_date, reservation_id FK (cascade), room_id FK, status (done/refused),
+                     user_id FK null, marked_at, timestamps     UQ(reservation_id, business_date), IX(property_id, business_date)
+                     — Turndown işareti (Suite8); istek pms_profiles.wants_turndown → pms_reservations.wants_turndown
+                       (yeni rezervasyona profilden). Ayar housekeeping.turndown_enabled (Varsayılan: kapalı)
 pms_lost_found:      id, property_id, room_id null, reservation_id null, profile_id null,
                      found_at, found_by, description, storage_location,
                      status (stored/returned/disposed), returned_at null, returned_to null, note null

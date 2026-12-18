@@ -6,6 +6,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Housekeeping\Exceptions\HousekeepingException;
 use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\Housekeeping\Services\HouseStatusService;
+use App\Domain\Housekeeping\Services\TurndownService;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Carbon\CarbonImmutable;
@@ -113,7 +114,14 @@ class HousekeepingController extends Controller
             $data['rooms'] = $data['rooms']->filter(fn ($r) => isset($requests[$r->id]))->values();
         }
 
-        return view('housekeeping.mobile', $data + ['tab' => $tab === 'requests' ? 'requests' : ($dirty ? 'dirty' : ($data['filter'] ?? 'all')), 'requests' => $requests]);
+        // Turndown sekmesi (ayar açıkken): bu akşamın listesi, oda kartı yerine yapıldı / reddetti düğmeleri
+        $property = app(Property::class);
+        $turndownOn = TurndownService::enabled($property->id);
+        $turndown = $turndownOn ? app(TurndownService::class)->list($property->id, $property->current_business_date->toDateString(), $data['floor'] ?: null) : collect();
+
+        return view('housekeeping.mobile', $data + ['tab' => match (true) {
+            $tab === 'requests' => 'requests', $tab === 'turndown' && $turndownOn => 'turndown', $dirty => 'dirty', default => $data['filter'] ?? 'all',
+        }, 'requests' => $requests, 'turndownOn' => $turndownOn, 'turndown' => $turndown]);
     }
 
     public function status(Request $request): RedirectResponse

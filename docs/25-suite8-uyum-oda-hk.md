@@ -22,6 +22,7 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 | Gece kapanışı arayüz bildirimi | IFC'ye FIAS NS (başladı) / NE (bitti) | Gönderilmiyordu | NS / NE kuyruğa yazılır. Varsayılan (Suite8): yalnız LR ile isteyen arayüze; `night_audit.interface_signal` (docs/16) |
 | Gelişi geçen bekleme listesi | Gece kapanışı "waitlist expired" sebebiyle iptal eder | Bekleme listesinde sonsuza dek kalıyordu | İptal edilir, adım sonucunda listelenir. Varsayılan (Suite8): açık; `night_audit.cancel_expired_waitlist` (HATA-123) |
 | 0 tutarlı oda satırı | Yazılmaz (Night Audit parametresiyle yazılır) | 0,00 oda satırı yazılıyordu; parametre ekranda vardı ama kullanılmıyordu | Yazılmaz. Varsayılan (Suite8); `night_audit.post_zero_room_charges` ile yazılır (düşük 2) |
+| Turndown | Profil / rezervasyonda turndown isteği, akşam listesi, yapıldı / reddetti | Yoktu (yalnız görev tipi) | Var. Varsayılan: kapalı, otel açar; `housekeeping.turndown_enabled` |
 | IFC8 log yolunda kapanış sırasındaki çek | IFC bekleyen kayıtları NE'den sonra gönderir | `not_posted:night_audit_running` kalıyordu, elle işlenmesi gerekiyordu | İstek saklanır, kapanış bitince sonraki okumada yazılır |
 
 ## Uyumlu bulunanlar
@@ -44,8 +45,8 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 
 ## Büyük işler (koordinatöre)
 
-1. **Turndown.** Suite8'de turndown listesi ve durumu (gerekli / yapıldı) var; RS PMS'te yalnız görev tipi tanımlı (`task_type = turndown`).
-   Gereken işler: rezervasyon ve profilde "turndown istiyor" işareti, akşam listesi ve telefon ekranında işaretleme.
+1. ~~**Turndown.**~~ Yapıldı: profil ve rezervasyonda "turndown istiyor" işareti (rezervasyona profilden gelir), akşam listesi Kat Hizmetleri ve
+   telefon ekranında, yapıldı / misafir istemedi işareti. Varsayılan: kapalı; `housekeeping.turndown_enabled` ile otel açar (docs/07).
 2. ~~**Room Rack süzgeçleri.**~~ Yapıldı: HK durumu, yalnız boş odalar ve oda özelliği süzgeçleri (docs/07 Oda Planı).
 3. ~~**İstatistiğin diğer boyutları.**~~ Yapıldı: market, kaynak, fiyat kodu, uyruk, acenta, şirket; geçmiş günler `pms:statistics-backfill` (docs/03).
 4. **Kapı kilidi (key card) arayüzü (SORU-25).** Arayüz belgesinde geçiyor ama üründe yok (`pms_key_cards` tablosu boş duruyor). Suite8'deki

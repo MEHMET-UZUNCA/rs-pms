@@ -62,6 +62,7 @@ class GlobalSettings
         // SORU-23: gece kapanışı MUR / DND işaretlerini silsin mi — Varsayılan (Suite8): hayır, işaretler kalır
         'housekeeping' => [
             'night_audit_reset_dnd_mur' => ['bool', false],
+            'turndown_enabled' => ['bool', false],   // Varsayılan: kapalı; otel açar (Suite8 Turndown)
         ],
         'profile' => [
             'default_language' => ['lang', 'tr'], 'default_country' => ['country', 'TR'], 'inactive_after_days' => ['int', 90],

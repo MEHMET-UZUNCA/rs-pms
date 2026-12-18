@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Turndown (Suite8 akşam yatak hazırlığı):** profil ve rezervasyonda "Turndown istiyor" işareti (yeni rezervasyona profilden gelir); Kat
+  Hizmetleri ekranında ve telefon ekranında bu akşamın listesi, oda başına "Yapıldı" / "İstemedi" / "Geri al" (iş gününe bağlı, `pms_turndowns`).
+  Varsayılan: kapalı; otel `housekeeping.turndown_enabled` ile açar. docs/03, docs/07, docs/25. (M.U)
 - **İstatistik boyutları (Suite8 Statistics by …):** gece kapanışı `pms_daily_statistics`'e market, kaynak, fiyat kodu, uyruk, acenta ve şirket
   satırlarını da yazar (oda gecesi, kişi, comp / HU, gelir, geliş / çıkış / no-show / iptal); geçmiş günler `php artisan pms:statistics-backfill`
   ile (yalnız yazılmış gecesi / rezervasyon kaydı olan günler). docs/03. (M.U)
