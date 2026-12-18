@@ -5,7 +5,7 @@
 <div class="win flex-1">
     <div class="win-title"><span>{{ __('pms.cashier.title') }}</span>
         <span class="font-normal text-brand-100 text-[12px]">@if ($cashier){{ __('pms.cashier.cashier') }} #{{ $cashier->number }} {{ $cashier->name }}@endif</span></div>
-    <div class="flex-1 min-h-0 overflow-auto p-3 grid gap-3 content-start xl:grid-cols-[3fr_2fr]">
+    <div class="flex-1 min-h-0 overflow-auto p-3 grid auto-rows-max gap-3 content-start xl:grid-cols-[3fr_2fr]">
         <section class="win !min-h-fit p-3 min-w-0">
             @if ($shift)
                 <form method="POST" action="{{ route('cashier.close') }}" data-confirm="{{ __('pms.cashier.close_confirm') }}">

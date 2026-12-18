@@ -2,6 +2,7 @@
 
 namespace App\Domain\NightAudit\Support;
 
+use App\Support\GlobalSettings;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,7 +23,10 @@ class NightAuditAnswers
         'expected_accounts' => 'activate',        // açılması beklenen hesap (FA) → açılır
     ];
 
-    /** Her zaman Stop: çıkışı yapılmamış misafir ve açık kasa kapanışta kendiliğinden çözülemez. */
+    /**
+     * Her zaman Stop: çıkışı yapılmamış misafir ve açık kasa kapanışta kendiliğinden çözülemez. SORU-31: çıkışı yapılmamış misafir
+     * Genel Ayarlar → Gece kapanışı → auto_extend_due_outs açıksa Continue olur (bir gece uzatılır); Varsayılan (Suite8): kapalı (Stop).
+     */
     public const FIXED = ['departures_pending', 'open_cashier_shifts', 'missing_country'];
 
     public const ANSWERS = ['stop', 'continue'];
@@ -34,6 +38,9 @@ class NightAuditAnswers
         $stored = is_string($stored) ? (array) json_decode($stored, true) : [];
 
         $answers = array_fill_keys(self::FIXED, 'stop');
+        if (GlobalSettings::value($propertyId, 'night_audit', 'auto_extend_due_outs')) {
+            $answers['departures_pending'] = 'continue';
+        }
         foreach (array_keys(self::CONFIGURABLE) as $code) {
             $answers[$code] = in_array($stored[$code] ?? null, self::ANSWERS, true) ? $stored[$code] : 'stop';
         }

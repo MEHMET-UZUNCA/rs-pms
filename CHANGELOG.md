@@ -46,6 +46,34 @@
   yeni `config/backup.php`'den okunur. Test: BackupCommandTest. Belge: docs/15 §15.6.
 - **docs/27: kimlik taraması ekleri otel kararı (Geliştirici 1):** Açık soru kapandı — otel kararı: KVKK anonimleştirmesi kimlik
   taraması eklerini silmez; kaldırılması istenen tarama personelce elle, mevcut ek silme yetkisiyle silinir. Kod değişikliği yok.
+- **Tarayıcı duman testi (`npm run e2e`):** `tests/e2e/` altında Playwright (önceden kurulu chromium) ile giriş, fiyat sorgusu →
+  rezervasyon, check-in, kayıt / ödeme, folyo yazdırma, çıkış (günübirlik ve harcama hakkı alacağı dahil), Room Rack süzgeçleri, HK durumu,
+  Turndown, kasa kapatma, gece kapanışı, rapor paketi ve Logo partisi indirme akışları. Her çalıştırma geçici SQLite veritabanı ve
+  `E2eSeeder` ile; gerçek kimlik bilgisi yok. Her sayfada 200 / 5xx yok / konsol hatası yok denetlenir; ~30 sn. Bulunanlar: kasa
+  kapatma düğmesi örtülüyordu (E2E-2, düzeltildi), harcama hakkı alacaklı çıkış (main'de HATA-127 ile düzeltildi). docs/15 §15.13. (M.U)
+- **SORU-31 — çıkışı yapılmamış misafir gece kapanışında (Varsayılan (Suite8)):** çıkışı kapanan gün ya da daha önce olup çıkışı
+  yapılmamış içerideki misafir (günübirlik dahil) kapanışı durdurur. Amir onayı artık yalnız gerekçe yazıp geçmez: misafiri bir gece uzatır
+  (günübirlik konaklamaya çevrilir) ve geceyi normal yoldan (oda ücreti adımı) yazar; daha önce ücretsiz kalan geceler de yazılır. Oda aynı
+  gün başka misafire verilmişse kapanış durur ve çakışan rezervasyonu söyler. Yeni ayar `night_audit.auto_extend_due_outs` (varsayılan
+  kapalı): açıkken kapanış onay beklemeden uzatır. Uzatma değişiklik kaydında ve kapanış adımında listelenir. Olay: günübirlik 1820
+  1102'de ücretsiz iki gece kaldı, 1817 odaya giremedi. docs/07, docs/25. (M.U)
+- **HATA-133 — Oda Planı "Yalnız boş" bugün çıkacak misafirin odasını boş gösteriyordu:** çıkış günü çubukta çizilmediğinden bugün
+  çıkacak (ya da çıkışı geçmiş) içerideki misafirin odası (ör. 1125, rez. 1738) listeleniyordu. Artık içeride misafiri olan oda çıkış
+  yapılana dek boş sayılmaz. docs/07. (M.U)
+- **HATA-131 — istatistik boyutları toplam satırını vermiyordu:** market / kaynak / fiyat kodu / uyruk / acenta / şirket satırları
+  günübirlik geceleri satılan odaya, kişiye ve doluluğa sayıyordu (19.03: 32'ye karşı 29); artık toplam satırındaki gibi saymaz.
+  Rezervasyonsuz hesap (FA) gelirleri boyutlarda '' anahtarına yazılır. Oda tipi satırının geliri gece tutarından değil gelir
+  kayıtlarından gelir ve oda dışı geliri (kahvaltı, F&B, minibar…) de içerir (21.03: 80.866,62'ye karşı 69.133,31; toplam gelir = oda
+  geliri kalıyordu); oda tipine bağlanamayan gelir '' anahtarlı oda tipi satırındadır. Her boyutun satırları toplanınca toplam satırını
+  verir (test). Geçmiş günler: `pms:statistics-backfill --overwrite` (boyutlar); oda tipi satırı gece kapanışında yazılır. docs/03. (M.U)
+- **HATA-130 — eski kırık gece kapanışı yeniden sürdürülüyordu:** 22.03'ün iş günü ilerletme adımında kalmış çalışması, 23.03 ve 24.03
+  kapandıktan sonra "yarıda kaldı" sayılıyordu: kapanış 22.03'ün adımlarını yeniden çalıştırıyor, 25.03'ü kapatmıyor ve boş ileti
+  gösteriyordu. Artık yalnız şimdiki iş gününden bir önceki günün çalışması sürdürülür. Daha eski "running" / "failed" çalışmalar devralma
+  istemez; sonraki kapanış başlarken "Yerine geçildi" olur, notuna ve değişiklik kaydına yazılır. Hata iletisi boşsa genel ileti
+  gösterilir. docs/07. (M.U)
+- **E2E-2 — Kasa kapatma düğmesi örtülüyordu:** 1366×768'de açık vardiyada "Döviz bozma / kasa aktarımı" bölümü "Vardiyayı kapat"
+  düğmesinin üstüne biniyordu. Düğmeye fareyle basılamıyordu, yalnız F10 çalışıyordu. Izgara satırları artık içerik kadar uzar
+  (`auto-rows-max`). Tarayıcı duman testi buldu. (M.U)
 - **Düşük (c): Do Not Move kaldırılıp aynı kayıtta oda değişimi (Geliştirici 1):** Kartta "Oda değiştirilmez" işareti kaldırılıp aynı
   kaydetmede oda değiştirilince eski (işaretli) değerle denetlendiği için reddediliyordu. Artık işaret kaldırılıyorsa oda değişikliğinden
   önce kaldırılır; işaretleme yine oda değişikliğinden sonra uygulanır. İşaret dururken kartta oda değişimi reddedilir. Test: RoomRackTest.

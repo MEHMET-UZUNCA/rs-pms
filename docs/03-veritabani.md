@@ -1020,14 +1020,17 @@ pms_daily_statistics:   id, property_id, business_date,
                           müsaitliği: sold_tentative, block_remaining_*), *_gross (brüt = tutar, vergi dahil), telephone / allinc_* gelirleri.
                         — Boyutlar (DimensionStatistics; Suite8 Statistics by Market / Source / Rate Code / Nationality / Agent / Company):
                           market_segment, source, rate_code (anahtar: kod), nationality (ülke kodu), agent, company (profil id); değeri
-                          olmayan '' anahtarında. Oda gecesi / kişi / comp / HU: o gün yazılmış (posted) geceler (in_house / checked_out);
-                          market ve fiyat kodu gecenin, diğerleri rezervasyonun / profilin. Gelir: o iş gününün gelir kayıtları, kaydın
+                          olmayan '' anahtarında. Oda gecesi / kişi / comp / HU: o gün yazılmış (posted) geceler (in_house / checked_out),
+                          günübirlik hariç (total satırındaki gibi; HATA-131); market ve fiyat kodu gecenin, diğerleri rezervasyonun / profilin. Gelir: o iş gününün gelir kayıtları, kaydın
                           rezervasyonu üzerinden (market: kaydın market kodu, yoksa rezervasyonun; fiyat kodu: kaydın gecesinin, yoksa
-                          rezervasyonun); rezervasyonsuz hesap (FA) kaydı boyutlara girmez. Geliş / çıkış / no-show / iptal / walk-in /
+                          rezervasyonun); rezervasyonsuz hesap (FA) kaydı '' anahtarına (market kodu varsa o koda) yazılır. Geliş / çıkış / no-show / iptal / walk-in /
                           günübirlik: rezervasyon sayısı. rooms_available boyut satırında 0; occupancy_pct, adr, revpar otelin satılabilir
-                          odasına / boyutun satılan odasına göre. Bir boyutun satırlarının rooms_sold toplamı total satırına eşittir.
+                          odasına / boyutun satılan odasına göre. HATA-131: her boyutun (room_type dahil) satırlarının rooms_sold, comp,
+                          HU, kişi ve bütün gelir sütunlarının toplamı total satırına eşittir. room_type satırının geliri de gelir
+                          kayıtlarından (kaydın gecesinin, yoksa rezervasyonun oda tipi; oda dışı gelir dahil), gece tutarından değil; oda
+                          tipine bağlanamayan kayıtlar (FA) envanteri 0 olan '' anahtarlı room_type satırına.
                           Gece kapanışı yazar (sil + yeniden yaz); geçmiş günler: `php artisan pms:statistics-backfill [--from= --to=
-                          --property= --overwrite]` — yalnız verisi olan günler (yazılmış gece ya da rezervasyona bağlı gelir kaydı), toplam /
+                          --property= --overwrite]` — yalnız verisi olan günler (yazılmış gece ya da kayıt), toplam /
                           oda tipi satırlarına dokunmaz; Fidelio'dan aktarılan geçmiş günlerde gece / kayıt yoksa o gün atlanır.
 pms_daily_revenue:      id, property_id, business_date, transaction_code_id FK, outlet_id FK null,
                         postings_count, net_amount, tax_amount, gross_amount     — Logo'ya kaynak

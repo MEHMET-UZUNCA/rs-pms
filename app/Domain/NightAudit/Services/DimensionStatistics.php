@@ -9,10 +9,12 @@ use Illuminate\Support\Facades\DB;
  * Günlük istatistiğin toplam / oda tipi dışındaki boyutları (Suite8 Statistics by Market, Source, Rate Code, Nationality, Travel Agent,
  * Company): pms_daily_statistics'e dimension = market_segment / source / rate_code / nationality / agent / company satırları. docs/03.
  *
- *  - Oda gecesi, kişi, ücretsiz / otel kullanımı: o gün yazılmış (posted) geceler, içeride ya da çıkmış rezervasyon. Market ve fiyat kodu
- *    gecenin kendi değeri (gece gece değişebilir), diğerleri rezervasyonun / misafir profilinin.
+ *  - Oda gecesi, kişi, ücretsiz / otel kullanımı: o gün yazılmış (posted) geceler, içeride ya da çıkmış rezervasyon; günübirlik geceler
+ *    toplam satırındaki gibi satılan odaya / kişiye sayılmaz (HATA-116, HATA-131). Market ve fiyat kodu gecenin kendi değeri (gece gece
+ *    değişebilir), diğerleri rezervasyonun / misafir profilinin.
  *  - Gelir: o iş gününün gelir kayıtları (pms_postings), kaydın rezervasyonu üzerinden; market kaydın market kodu (yoksa rezervasyonun),
- *    fiyat kodu kaydın gecesinin (yoksa rezervasyonun). Rezervasyonsuz hesap (FA) kayıtları bu boyutlara girmez (toplam satırında vardır).
+ *    fiyat kodu kaydın gecesinin (yoksa rezervasyonun). Rezervasyonsuz hesap (FA) kayıtları market kodu yoksa '' anahtarına yazılır;
+ *    böylece her boyutun satırları toplanınca toplam satırını verir (HATA-131).
  *  - Geliş / çıkış / no-show / iptal / walk-in / günübirlik: rezervasyon sayısı, rezervasyonun değeriyle.
  *  - Anahtar: kod (market, kaynak, fiyat kodu), ülke kodu (uyruk), profil id (acenta, şirket); değeri olmayanlar '' anahtarında.
  *  - rooms_available boyut satırında 0 (toplanınca anlamsız); occupancy_pct otelin o günkü satılabilir odasına oran.
@@ -26,11 +28,11 @@ class DimensionStatistics
         'fnb_revenue' => ['food', 'beverage'], 'minibar_revenue' => ['minibar'], 'telephone_revenue' => ['telephone'],
         'allinc_food_revenue' => ['allinc_food'], 'allinc_beverage_revenue' => ['allinc_beverage'], 'other_revenue' => ['spa', 'laundry', 'other']];
 
-    /** Günde bu boyutlara yazılacak veri var mı (yazılmış gece ya da rezervasyona bağlı gelir kaydı). */
+    /** Günde bu boyutlara yazılacak veri var mı (yazılmış gece ya da kayıt). */
     public function hasData(int $propertyId, string $bd): bool
     {
         return DB::table('pms_reservation_nights')->where('property_id', $propertyId)->where('stay_date', $bd)->where('status', 'posted')->exists()
-            || DB::table('pms_postings')->where('property_id', $propertyId)->where('business_date', $bd)->whereNotNull('reservation_id')->exists();
+            || DB::table('pms_postings')->where('property_id', $propertyId)->where('business_date', $bd)->exists();
     }
 
     /** @return array<string, int> boyut => yazılan satır */
@@ -45,11 +47,12 @@ class DimensionStatistics
             ->leftJoin('pms_market_segments as ms', 'ms.id', '=', 'n.market_segment_id')->leftJoin('pms_source_codes as sc', 'sc.id', '=', 'r.source_code_id')
             ->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
             ->where('n.property_id', $propertyId)->where('n.stay_date', $bd)->where('n.status', 'posted')->whereIn('r.status', ['in_house', 'checked_out'])
+            ->where('r.is_day_use', false)   // HATA-131: toplam satırı gibi
             ->get(['n.adults', 'n.children', 'n.is_complimentary', 'n.is_house_use', 'ms.code as market_segment', 'sc.code as source', 'rc.code as rate_code',
                 'p.nationality_code as nationality', 'r.agent_profile_id as agent', 'r.company_profile_id as company']);
 
         $postings = DB::table('pms_postings as x')->join('pms_transaction_codes as t', 't.id', '=', 'x.transaction_code_id')
-            ->join('pms_reservations as r', 'r.id', '=', 'x.reservation_id')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')
+            ->leftJoin('pms_reservations as r', 'r.id', '=', 'x.reservation_id')->leftJoin('pms_profiles as p', 'p.id', '=', 'r.profile_id')   // HATA-131: FA kayıtları da
             ->leftJoin('pms_reservation_nights as n', 'n.id', '=', 'x.reservation_night_id')   // nights:all — kaydın bağlı olduğu gece (fiyat kodu için)
             ->leftJoin('pms_market_segments as ms', 'ms.id', '=', DB::raw('COALESCE(x.market_segment_id, r.market_segment_id)'))
             ->leftJoin('pms_source_codes as sc', 'sc.id', '=', 'r.source_code_id')
