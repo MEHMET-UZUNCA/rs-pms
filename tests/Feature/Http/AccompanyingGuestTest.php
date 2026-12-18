@@ -72,7 +72,7 @@ class AccompanyingGuestTest extends DomainTestCase
         $this->assertSame('Bitiş Başlangıç tarihi ya da sonrası olmalı.', validator(['start' => '2026-01-02', 'end' => '2026-01-01'], ['end' => 'after_or_equal:start'], [], ['start' => 'Başlangıç', 'end' => 'Bitiş'])->errors()->first('end'));
         $this->user->update(['locale' => 'en']);
         app()->setLocale('en');
-        $this->assertSame('The selected nationality is invalid.', validator(['nationality_code' => 'QQ'], ['nationality_code' => 'in:TR'])->errors()->first('nationality_code'));
+        $this->assertSame('The selected Nationality is invalid.', validator(['nationality_code' => 'QQ'], ['nationality_code' => 'in:TR'])->errors()->first('nationality_code'));
 
         $card = $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->getContent();
         $this->assertStringContainsString('data-companion="'.$ece->id.'"', $card);

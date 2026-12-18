@@ -43,7 +43,7 @@ class RoomMoveController extends Controller
         $p = app(Property::class);
         $row = DB::table('pms_reservation_room_moves as m')->join('pms_reservations as r', 'r.id', '=', 'm.reservation_id')->where('m.id', $move)->where('r.property_id', $p->id)->first(['m.id']);
         abort_unless($row, 404);
-        $data = $request->validate(['reason_code_id' => ['nullable', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $p->id)->where('category', 'room_move')]]);
+        $data = $request->validate(['reason_code_id' => ['nullable', 'integer', Rule::exists('pms_reason_codes', 'id')->where('property_id', $p->id)->where('category', 'room_move')]], [], ['reason_code_id' => __('pms.moves.reason')]);
         DB::table('pms_reservation_room_moves')->where('id', $row->id)->update(['reason_code_id' => $data['reason_code_id'] ?? null]);
 
         return back()->with('status', __('pms.moves.saved'));

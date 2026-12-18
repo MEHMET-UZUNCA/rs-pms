@@ -1022,6 +1022,7 @@ Kaya, Ayşe
             'phone_country_code' => 'Eşleştirmede yerel telefon numarasına eklenen ülke kodu (ör. 0555… → +90555…)',
             'mask_document_no' => 'Kayıt kartında belge numarasının yalnız son 4 hanesini bas',
         ],
+        'short' => ['stale_minutes' => 'Takılı sayılma süresi (dakika)', 'health_due_hour' => 'Kapanış son saati', 'interface_signal' => 'Arayüz bildirimi', 'default_credit_limit' => 'Varsayılan kredi limiti', 'penalty_transaction_code' => 'Ceza departman kodu', 'phone_country_code' => 'Telefon ülke kodu'],
     ],
 
     'simphony' => ['title' => 'Simphony (POS)', 'subtitle' => 'Simphony çeklerinin kaynağı: doğrudan ya da IFC8 log klasörü', 'name' => 'Ad',

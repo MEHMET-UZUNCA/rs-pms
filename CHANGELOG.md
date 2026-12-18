@@ -19,6 +19,27 @@
   toplam hesaplanır. Varsayılan (Suite8): eşit günlük dağıtım, doluluk bütçesi fiziksel oda sayısına göre. Manager raporuna gün / ay / yıl
   bütçe kolonları (bütçe girilmiş yılda), yeni Bütçe / Gerçekleşen raporu (fark, fark %, geçen yıl). Gerçekleşen üç yerde de aynı hesap
   (ReportBuilder::periodStats). Test: StatisticsModulesTest, e2e 08-statistics. docs/10 §10.5. (M.U)
+- **Düşük (k): "Sebep" ve "Folio text" (Geliştirici 1):** Arızalı oda ekranında etiket "Sebep", ileti "Seçilen Neden geçersiz" diyordu;
+  genel etiket ekranın sözcüğü "Sebep" (fatura düzeltme, OOO / OOS ekranları da "Sebep"). "Neden" diyen ekranlar (turnaway, iptal, fiyat
+  değişikliği) kendi etiketini zaten verir; oda değişikliği nedeni de ekrandaki "Oda değişim nedeni" etiketini verir. İngilizce fiyat kodu
+  ekranında "Foliotext" → "Folio text". Test: ValidationWordingTest.
+- **Kapı kilidi arayüzü şimdilik yapılmayacak (otel kararı, SORU-25) (Geliştirici 1):** docs/eksikler.md (Bekliyor ve menü kapsamı,
+  Messages / Locator gibi), docs/28 §28.4 (canlıya arayüzsüz geçilir; kartlar kilit üreticisinin kendi yazılımında basılır) ve docs/25
+  güncellendi. `pms:golive-check` bu arayüzü sormaz; GoLiveCheckTest bunu da denetler.
+- **Düşük (j): doğrulama iletilerinde alan adı ekrandaki gibi (Geliştirici 1):** (1) Genel etiketler (lang/{tr,en}/validation.php
+  'attributes', 361 alan) ekrandaki alan adından alındı (yazım ve büyük harf; örn. Nationality, Phone, E-mail, Statement e-mail, Pieces);
+  ekranda adı olmayanlar elle yazıldı. Cari hesap, profil, departman kodu, paket ve bagaj formlarında denetleyici formun dil anahtarlarını
+  verir (Payment days, Contracted Curr., Statistic Type, Posting…). (2) Yıldızlı alan adıyla: "The Room field must be an integer."
+  (3) Gece kapanışı ayarlarında iletide kısa ad (pms.global.short: "Stuck after (minutes)", "Health due hour", "Interface signal"; tr
+  karşılıkları). (4) `date_format` iletisinde biçim okunur: "SS:DD (örn. 07:30)" / "HH:MM (e.g. 07:30)"; Y-m-d ve Y-m de
+  (validation.date_formats, AppServiceProvider). (5) İngilizce yazım birliği: E-mail, Last name / First name, Start sell / End sell.
+  Testler: ValidationWordingTest (yeni), ValidationAttributeLabelsTest (genel etiket büyük harfle başlar, kısa), AccompanyingGuestTest.
+- **Düşük (h): doğrulama iletilerinde etiketsiz alan adı kalmadı (Geliştirici 1):** Uyandırma formu boş gönderilince "date zorunlu"
+  çıkıyordu; denetleyiciye "Tarih" etiketi eklendi. Tarama: denetleyicilerde etiketi verilmemiş 354 doğrulanan alan (ör. note, code,
+  currency_code, room_type_id, rooms.*) lang/tr ve lang/en validation.php 'attributes' içine Türkçe / İngilizce etiketle eklendi
+  (denetleyicinin verdiği etiket önceliklidir). Yeni ValidationAttributeLabelsTest (PHP belirteçleriyle) app/ içindeki her
+  validate / validateWithBag / Validator::make çağrısında etiketsiz alan kalırsa düşer; web API (Api/V1) alan adlarını olduğu gibi
+  döndürür, sayılmaz. Test: PbxTest (boş uyandırma formu "Tarih zorunlu.").
 - **Düşük (i): `--totals` günlük geliri de yazar, kapanışsız güne yazmaz:** `--overwrite --totals` sonrası 11 eski günde istatistik
   pms_daily_revenue'dan 6,67 / 13,34 farklıydı (kapanış biterken düşmüş minibar kayıtları); 11–13.12 (ilk kapanıştan önce) total satırı
   yaratılmıştı. Artık --totals aynı günün günlük gelirini de istatistikle aynı kayıt kümesinden yeniden yazar (Manager = Daily Revenue,

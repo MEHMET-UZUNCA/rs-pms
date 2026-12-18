@@ -42,6 +42,13 @@ class AppServiceProvider extends ServiceProvider
                 return str_replace(':date', (string) $date, $message);
             });
         }
+        // Düşük j: "date_format:H:i" iletisinde biçim kullanıcının okuyacağı gibi ("SS:DD (örn. 07:30)"); tanımsız biçim olduğu gibi kalır
+        Validator::replacer('date_format', function (string $message, string $attribute, string $rule, array $parameters) {
+            $formats = trans('validation.date_formats');
+            $format = (string) ($parameters[0] ?? '');
+
+            return str_replace(':format', is_array($formats) && isset($formats[$format]) ? $formats[$format] : $format, $message);
+        });
         // Web API: sayaç istemci anahtarına bağlı (otelin web sunucusu tek IP); okuma ve yazma ayrı (HATA-44)
         // (throttle, ara katman önceliği yüzünden AuthenticateApiClient'tan önce çalışır: istemci anahtardan okunur)
         $apiKey = fn (Request $r, string $kind) => $kind.':'.(($c = AuthenticateApiClient::client($r)) ? 'client:'.$c->id : 'ip:'.$r->ip());

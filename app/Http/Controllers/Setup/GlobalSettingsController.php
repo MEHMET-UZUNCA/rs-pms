@@ -10,6 +10,7 @@ use App\Support\GlobalSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -60,7 +61,8 @@ class GlobalSettingsController extends Controller
         // Tutar Türkçe yazılabilir: "2.500,00" → 2500.00 (AmountInput)
         $request->merge(array_map(fn ($v) => AmountInput::normalize($v),
             $request->only(array_keys(array_filter($fields, fn ($f) => $f[0] === 'money')))));
-        $data = $request->validate($rules, [], array_combine(array_keys($rules), array_map(fn ($f) => __('pms.global.f.'.$f), array_keys($rules))));
+        $data = $request->validate($rules, [], array_combine(array_keys($rules), array_map(
+            fn ($f) => Lang::has('pms.global.short.'.$f) ? __('pms.global.short.'.$f) : __('pms.global.f.'.$f), array_keys($rules))));   // düşük j: uzun açıklamalı alanın kısa adı
         $values = [];
         foreach (GlobalSettings::GROUPS[$tab] as $field => [$type]) {
             $values[$field] = match (true) {
