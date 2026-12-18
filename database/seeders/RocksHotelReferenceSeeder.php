@@ -565,7 +565,8 @@ class RocksHotelReferenceSeeder extends Seeder
         }
         // Raporlar: grup başına yetki (sonradan eklendi; mevcut rollere de verilir)
         foreach (['reports.front_office' => ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'FOG', 'REA', 'SLM', 'RPT', 'GMH', 'ACC', 'AUD'],
-            'reports.housekeeping' => ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'HKS', 'RPT', 'GMH', 'AUD'],
+            // SORU-34, Varsayılan (Suite8): kat hizmetleri kullanıcıları (amir, kat amiri tablet, oda görevlisi) yalnız HK rapor grubunu görür
+            'reports.housekeeping' => ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'HKS', 'HKT', 'HKA', 'RPT', 'GMH', 'AUD'],
             'reports.occupancy' => ['SUP', 'IT1', 'FOM', 'FOS', 'REA', 'SLM', 'RPT', 'GMH', 'ACC', 'AUD'],
             'reports.finance' => ['SUP', 'IT1', 'FOM', 'RPT', 'GMH', 'ACC', 'AUD']] as $permission => $roles) {
             foreach ($roles as $code) {

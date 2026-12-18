@@ -110,6 +110,9 @@ Not: Fidelio'daki "A/C/G" acenta / şirket / grup, "A/C/S" acenta / şirket / ka
 - Sol: rapor ağacı (Front Office, Rooms / Housekeeping, Occupancy, Cashiering); üstte metinle arama.
 - Sağ: seçili raporun süzgeçleri, `F10` göster, yazdır / PDF, Excel.
 - Yetki: her rapor grubu için ayrı yetki (ör. finans raporları yalnız muhasebe ve yönetim).
+- SORU-34, Varsayılan (Suite8): kat hizmetleri kullanıcıları (HKS amir, HKT kat amiri tablet, HKA oda görevlisi) yalnız **Odalar / Kat
+  Hizmetleri** rapor grubunu görür (boş odalar, oda durumu, OOO / OOS, uyuşmazlıklar); geliş / ayrılış listeleri ön büro grubunda, finans
+  raporları kapalı. Yetkisi olmayan bir raporun adresi açılırsa 403.
 - Gece kapanışında üretilen günün raporları (`report_pack`) tarihle geri açılır; sonradan değişmez.
 
 ## 10.4 Otelden beklenen

@@ -28,6 +28,8 @@ class ReportController extends Controller
         $allowed = collect(ReportCatalog::REPORTS)->filter(fn ($r) => Gate::allows('permission', ReportCatalog::permission($r['group'])));
         abort_if($allowed->isEmpty(), 403);
         $key = (string) $request->query('r', '');
+        // SORU-34: bilinen ama yetkisi olmayan rapor (ör. kat hizmetinin finans raporu) 403
+        abort_if(isset(ReportCatalog::REPORTS[$key]) && ! isset($allowed[$key]), 403);
         $report = $allowed[$key] ?? null;
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();

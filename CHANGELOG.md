@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **SORU-34, Varsayılan (Suite8): kat hizmetleri kullanıcıları HK raporlarını görür:** HKT (kat amiri tablet) ve HKA (oda görevlisi)
+  rollerine `reports.housekeeping` verildi (HKS'de vardı); rapor ekranında yalnız Odalar / Kat Hizmetleri grubu (boş odalar, oda durumu,
+  OOO / OOS, uyuşmazlıklar). Geliş / ayrılış (ön büro grubu) ve finans raporları kapalı; yetkisi olmayan raporun adresi artık 403.
+  Seeder her çalışmada verir. Test: ReportTest. docs/10 §10.3. (M.U)
 - **Parti 7: favori raporlar (pms_saved_reports):** rapor ekranında "Favorilere kaydet" (ad, sabit tarih, paylaş); favoriler rapor
   ağacının üstünde, tek tıkla süzgeçleriyle açılır. Varsayılan (Suite8): tarihler iş gününe göre saklanır ve her açılışta ilerler; "Sabit
   tarih" ile aynen kalır. Açmak için raporun grup yetkisi gerekir; paylaşmak / paylaşılanı silmek `reports.saved_share`. Test:
