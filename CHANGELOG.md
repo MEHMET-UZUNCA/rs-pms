@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük (b) — depozito iade sınırı döviz bazında (Geliştirici 1):** TRY iadesi EUR depozitosunu kullanamaz; dövizli iade aynı
+  dövizdeki depozito tutarıyla sınırlı. İleti dövizi de gösterir (docs/03). (M.U)
 - **Düşük (a) — ön fatura iletisinde yazılan toplam (Geliştirici 1):** "N gece yazıldı (tutar)" iletisi yalnız fiyat toplamını
   gösteriyordu; artık fiyata ek pansiyon ve ek paketler dahil yazılan toplamı gösterir (docs/20 §9). (M.U)
 - **SORU-29 — rezervasyonda adla kopya profil adayı (Geliştirici 1):** Varsayılan (Suite8): rezervasyondan soyad + ad yazılan yeni
