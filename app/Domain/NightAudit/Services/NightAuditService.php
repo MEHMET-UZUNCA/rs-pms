@@ -340,7 +340,7 @@ class NightAuditService
             };
 
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)
-                ->update(['status' => 'done', 'finished_at' => now(), 'result' => json_encode($result)]);
+                ->update(['status' => 'done', 'finished_at' => now(), 'result' => json_encode($result), 'error' => null]);   // önceki durdurulmuş denemenin hatası kalmaz
         }
 
         DB::table('pms_night_audit_runs')->where('id', $runId)->update([
@@ -400,7 +400,8 @@ class NightAuditService
         if ($blocking) {
             DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'held']);
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'checks')->update(['status' => 'failed', 'error' => implode(', ', $blocking)]);
-            throw new NightAuditException(__('pms.err.audit_blocked', ['checks' => implode(', ', $blocking)]));
+            // ekrandaki adlarla (iç kodlar değil)
+            throw new NightAuditException(__('pms.err.audit_blocked', ['checks' => implode(', ', array_map(fn ($c) => __('pms.audit.check.'.$c), $blocking))]));
         }
 
         // A2/A5: kalan geliş-çıkış ve oda durumu raporları kontroller geçtiği andaki haliyle (uzatma, no-show ve oda ücreti adımlarından önce);
@@ -428,22 +429,44 @@ class NightAuditService
     private function extendDueOuts(Property $property, string $bd, ?int $userId, ?string $reason): array
     {
         $next = CarbonImmutable::parse($bd)->addDay()->toDateString();
-        $extended = [];
-        $reservations = Reservation::query()->where('property_id', $property->id)->where('status', 'in_house')->where('departure_date', '<=', $bd)->orderBy('id')->get();
+        $reservations = Reservation::query()->where('property_id', $property->id)->where('status', 'in_house')->where('departure_date', '<=', $bd)
+            ->with('room:id,number')->orderBy('id')->get();
+        $hold = function (array $errors) use ($property, $bd): never {
+            DB::table('pms_night_audit_steps')->where('code', 'checks')->whereIn('run_id', DB::table('pms_night_audit_runs')->where('property_id', $property->id)
+                ->where('business_date', $bd)->select('id'))->update(['status' => 'failed', 'error' => 'departures_pending']);
+            DB::table('pms_night_audit_runs')->where('property_id', $property->id)->where('business_date', $bd)->where('status', 'running')->update(['status' => 'held']);
+            throw new NightAuditException(implode(' ', $errors));
+        };
+
+        // Önce hepsi denetlenir (hepsi ya da hiçbiri): uzayacak bir misafirin odası yeni gecelerinden birinde başka rezervasyondaysa kimse uzatılmaz.
+        // Yeni geceler: günübirlikte giriş gününden (gecesi artık gerçek gece; aynı gün o odaya HATA-117 uyarısıyla gelen misafir), diğerlerinde
+        // eski çıkış gününden kapanan güne.
+        $errors = [];
         foreach ($reservations as $reservation) {
-            try {
-                DB::transaction(function () use ($property, $reservation, $bd, $next, $userId, $reason) {
+            $from = $reservation->is_day_use ? $reservation->arrival_date->toDateString() : max($reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString());
+            $clash = $reservation->room_id ? ReservationNight::query()->active()->where('room_id', $reservation->room_id)->where('reservation_id', '<>', $reservation->id)
+                ->whereBetween('stay_date', [$from, $bd])
+                ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
+                    ->when($reservation->share_group_id, fn ($w) => $w->where(fn ($x) => $x->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id))))
+                ->with('reservation:id,confirmation_number')->orderBy('stay_date')->first() : null;
+            if ($clash) {
+                $errors[] = __('pms.audit.err_extend', ['confirmation' => $reservation->confirmation_number, 'error' => __('pms.err.room_taken_extend', [
+                    'room' => $reservation->room?->number, 'date' => $clash->stay_date->format('d.m.Y'),
+                    'res' => $clash->reservation?->confirmation_number ?: '#'.$clash->reservation_id])]);
+            }
+        }
+        if ($errors) {
+            $hold($errors);
+        }
+
+        $extended = [];
+        $current = null;
+        try {
+            DB::transaction(function () use ($property, $reservations, $bd, $next, $userId, $reason, &$extended, &$current) {
+                foreach ($reservations as $reservation) {
+                    $current = $reservation;
                     $old = ['departure_date' => $reservation->departure_date->toDateString(), 'is_day_use' => (bool) $reservation->is_day_use];
                     if ($reservation->is_day_use) {
-                        // günübirliğin gecesi artık gerçek gece: aynı gün o odaya gelecek misafir (HATA-117 ile uyarıyla verilmiş) varsa uzatılmaz
-                        $clash = ReservationNight::query()->active()->where('room_id', $reservation->room_id)->where('reservation_id', '<>', $reservation->id)
-                            ->whereBetween('stay_date', [$reservation->arrival_date->toDateString(), $bd])
-                            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative']))
-                            ->with('reservation:id,confirmation_number')->orderBy('stay_date')->first();
-                        if ($clash) {
-                            throw new ReservationException(__('pms.err.room_taken_extend', ['room' => $reservation->room?->number,
-                                'date' => $clash->stay_date->format('d.m.Y'), 'res' => $clash->reservation?->confirmation_number ?: '#'.$clash->reservation_id]));
-                        }
                         $reservation->update(['is_day_use' => false, 'updated_by' => $userId]);
                     }
                     $fresh = app(ReservationService::class)->changeDates($reservation->fresh(), $reservation->arrival_date->toDateString(), $next, $userId);
@@ -458,14 +481,12 @@ class NightAuditService
                     }
                     Audit::record('reservation', (int) $reservation->id, 'night_audit_extended', $old, ['departure_date' => $next, 'is_day_use' => false],
                         $reason ?: __('pms.audit.due_out_auto_extended'), (int) $property->id);
-                });
-            } catch (ReservationException|PostingException $e) {
-                DB::table('pms_night_audit_steps')->where('code', 'checks')->whereIn('run_id', DB::table('pms_night_audit_runs')->where('property_id', $property->id)
-                    ->where('business_date', $bd)->select('id'))->update(['status' => 'failed', 'error' => 'departures_pending']);
-                DB::table('pms_night_audit_runs')->where('property_id', $property->id)->where('business_date', $bd)->where('status', 'running')->update(['status' => 'held']);
-                throw new NightAuditException(__('pms.audit.err_extend', ['confirmation' => $reservation->confirmation_number, 'error' => $e->getMessage()]));
-            }
-            $extended[] = (string) $reservation->confirmation_number;
+                    $extended[] = (string) $reservation->confirmation_number;
+                }
+            });
+        } catch (ReservationException|PostingException $e) {
+            // tek işlem: biri uzatılamazsa önceki uzatmalar da geri alınır
+            $hold([__('pms.audit.err_extend', ['confirmation' => $current?->confirmation_number, 'error' => $e->getMessage()])]);
         }
 
         return $extended;
@@ -708,79 +729,8 @@ class NightAuditService
                 'created_at' => now(), 'updated_at' => now()]);
         }
 
-        $rows = DB::table('pms_inventory_daily as i')->join('pms_room_types as rt', 'rt.id', '=', 'i.room_type_id')
-            ->where('i.property_id', $property->id)->where('i.date', $bd)->select('i.*', 'rt.code', 'rt.beds')->get();
-
-        // HATA-131: oda tipi satırının geliri de toplam satırı gibi o günün gelir kayıtlarından — kaydın gecesinin (yoksa rezervasyonun) oda
-        // tipine. Oda tipine bağlanamayan kayıtlar (rezervasyonsuz hesap / FA, envanterde olmayan tip) '' anahtarlı oda tipi satırına; böylece
-        // oda tipi satırları toplanınca toplam satırını verir.
-        $typeIds = $rows->pluck('room_type_id')->map(fn ($id) => (string) $id)->all();
-        $byType = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
-            ->leftJoin('pms_reservation_nights as n', 'n.id', '=', 'p.reservation_night_id')->leftJoin('pms_reservations as r', 'r.id', '=', 'p.reservation_id')   // nights:all — kaydın bağlı olduğu gece (oda tipi için)
-            ->where('p.property_id', $property->id)->where('p.business_date', $bd)->where('t.type', 'revenue')
-            ->groupBy(DB::raw('COALESCE(n.room_type_id, r.room_type_id)'), 't.revenue_bucket')
-            ->selectRaw('COALESCE(n.room_type_id, r.room_type_id) AS type_id, t.revenue_bucket AS bucket, SUM(p.net_amount) AS net_amount, SUM(p.amount) AS amount')->get()
-            ->each(function ($row) use ($typeIds) {
-                $row->type_key = in_array((string) $row->type_id, $typeIds, true) ? (string) $row->type_id : '';
-            });
-        // $type null: otelin bütün kayıtları (toplam satırı); dolu: o oda tipi anahtarının kayıtları
-        $bucket = fn (array $buckets, string $col = 'net_amount', ?string $type = null) => $type === null
-            ? (float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
-                ->where('p.property_id', $property->id)->where('p.business_date', $bd)->where('t.type', 'revenue')->whereIn('t.revenue_bucket', $buckets)->sum("p.{$col}")
-            : round((float) $byType->where('type_key', $type)->whereIn('bucket', $buckets)->sum($col), 2);
-        $all = ['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other'];
-        // HATA-116: günübirlik oda satılan odaya (doluluk) sayılmaz, rooms_day_use'a sayılır; geliri oda gelirindedir (Suite8)
-        $sold = fn (?int $typeId, bool $dayUse = false) => ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'posted')
-            ->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))
-            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['in_house', 'checked_out'])->where('is_day_use', $dayUse));
-
-        $insert = function (string $dimension, string $key, $inventory, ?int $typeId) use ($property, $bd, $sold, $bucket, $all) {
-            $rev = $typeId === null ? null : ($typeId > 0 ? (string) $typeId : '');   // -1: oda tipine bağlanamayan gelir satırı
-            $available = (int) $inventory->sum('physical_rooms');
-            $roomsSold = (clone $sold($typeId))->count();
-            $roomRevenue = $bucket(['room'], 'net_amount', $rev);
-            $total = $bucket($all, 'net_amount', $rev);
-            DB::table('pms_daily_statistics')->insert([
-                'property_id' => $property->id, 'business_date' => $bd, 'dimension' => $dimension, 'dimension_key' => $key,
-                'rooms_available' => $available, 'rooms_ooo' => (int) $inventory->sum('out_of_order'), 'rooms_oos' => (int) $inventory->sum('out_of_service'),
-                'rooms_sold' => $roomsSold, 'rooms_comp' => (clone $sold($typeId))->where('is_complimentary', true)->count(),
-                'rooms_house_use' => (clone $sold($typeId))->where('is_house_use', true)->count(),
-                'rooms_day_use' => $sold($typeId, true)->count(),
-                'beds_available' => (int) $inventory->sum(fn ($i) => $i->physical_rooms * $i->beds),
-                'adults' => (int) (clone $sold($typeId))->sum('adults'), 'children' => (int) (clone $sold($typeId))->sum('children'),
-                'arrivals' => Reservation::query()->where('property_id', $property->id)->where('check_in_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
-                'departures' => Reservation::query()->where('property_id', $property->id)->where('check_out_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
-                'no_shows' => Reservation::query()->where('property_id', $property->id)->where('status', 'no_show')->where('arrival_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
-                // L2: önceden hep 0 kalan sütunlar
-                'walk_ins' => Reservation::query()->where('property_id', $property->id)->where('is_walk_in', true)->where('check_in_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
-                'rooms_day_use' => Reservation::query()->where('property_id', $property->id)->where('is_day_use', true)->where('check_in_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
-                'cancellations' => DB::table('pms_reservation_status_logs as l')->join('pms_reservations as r', 'r.id', '=', 'l.reservation_id')
-                    ->where('r.property_id', $property->id)->where('l.to_status', 'cancelled')->where('l.business_date', $bd)
-                    ->when($typeId, fn ($q) => $q->where('r.room_type_id', $typeId))->distinct()->count('l.reservation_id'),
-                'rooms_sold_tentative' => (int) $inventory->sum('sold_tentative'),
-                'blocks_definite' => (int) $inventory->sum('block_remaining_definite'), 'blocks_tentative' => (int) $inventory->sum('block_remaining_tentative'),
-                'room_revenue_gross' => $bucket(['room'], 'amount', $rev), 'total_revenue_gross' => $bucket($all, 'amount', $rev),
-                'telephone_revenue' => $bucket(['telephone'], 'net_amount', $rev),
-                'allinc_food_revenue' => $bucket(['allinc_food'], 'net_amount', $rev), 'allinc_beverage_revenue' => $bucket(['allinc_beverage'], 'net_amount', $rev),
-                'room_revenue' => $roomRevenue,
-                'breakfast_revenue' => $bucket(['breakfast'], 'net_amount', $rev), 'lunch_revenue' => $bucket(['lunch'], 'net_amount', $rev),
-                'dinner_revenue' => $bucket(['dinner'], 'net_amount', $rev),
-                'fnb_revenue' => $bucket(['food', 'beverage'], 'net_amount', $rev), 'minibar_revenue' => $bucket(['minibar'], 'net_amount', $rev),
-                'other_revenue' => $bucket(['spa', 'laundry', 'other'], 'net_amount', $rev), 'total_revenue' => $total,
-                'occupancy_pct' => $available > 0 ? round($roomsSold / $available * 100, 2) : 0,
-                'adr' => $roomsSold > 0 ? round($roomRevenue / $roomsSold, 2) : 0,
-                'revpar' => $available > 0 ? round($roomRevenue / $available, 2) : 0,
-                'created_at' => now(), 'updated_at' => now(),
-            ]);
-        };
-
-        $insert('total', '', $rows, null);
-        foreach ($rows as $row) {
-            $insert('room_type', $row->code, collect([$row]), (int) $row->room_type_id);
-        }
-        if ($byType->where('type_key', '')->contains(fn ($r) => (float) $r->net_amount != 0.0 || (float) $r->amount != 0.0)) {
-            $insert('room_type', '', collect(), -1);   // envanteri / gecesi yok; yalnız gelir
-        }
+        // Toplam ve oda tipi satırları (HATA-131: oda tipleri toplanınca toplam satırını verir); pms:statistics-backfill de kullanır
+        $roomTypes = app(DailyStatistics::class)->write((int) $property->id, $bd);
 
         // Suite8 Statistics by Market / Source / Rate Code / Nationality / Agent / Company (docs/03)
         $dimensions = app(DimensionStatistics::class)->write((int) $property->id, $bd);
@@ -788,7 +738,7 @@ class NightAuditService
         // Defter bakiyeleri (Suite8 Trial Balance): misafir, depozito ve cari (A/R) — Geliştirici 1
         app(LedgerBalanceService::class)->record((int) $property->id, $bd);
 
-        return ['room_types' => $rows->count(), 'dimensions' => $dimensions];
+        return ['room_types' => $roomTypes, 'dimensions' => $dimensions];
     }
 
     /**

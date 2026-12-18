@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\NightAudit\Services\DailyStatistics;
 use App\Domain\NightAudit\Services\DimensionStatistics;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -9,8 +10,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Geçmiş günlerin istatistik boyutlarını (market, kaynak, fiyat kodu, uyruk, acenta, şirket) pms_daily_statistics'e yazar (docs/03).
- * Yalnız verisi olan günler (yazılmış gece ya da rezervasyona bağlı gelir kaydı); toplam / oda tipi satırlarına dokunmaz.
+ * Geçmiş günlerin istatistik boyutlarını (market, kaynak, fiyat kodu, uyruk, acenta, şirket) ve oda tipi satırlarını pms_daily_statistics'e
+ * yazar (docs/03). Yalnız verisi olan günler (yazılmış gece ya da gelir kaydı). Oda tipi satırları gece kapanışıyla aynı kodla
+ * (DailyStatistics, HATA-131: toplanınca toplam satırını verir); toplam satırına dokunmaz. Satırı olan gün --overwrite ile yeniden yazılır.
  *   php artisan pms:statistics-backfill                                  eksik günleri doldurur (ilk yazılmış geceden iş gününün bir öncesine)
  *   php artisan pms:statistics-backfill --from=2026-12-01 --overwrite    aralığı yeniden hesaplar
  */
@@ -22,9 +24,9 @@ class StatisticsBackfill extends Command
         {--to= : Bitiş günü (en çok iş gününün bir öncesi)}
         {--overwrite : Boyut satırı olan günleri de yeniden hesapla}';
 
-    protected $description = 'Geçmiş günlerin market / kaynak / fiyat kodu / uyruk / acenta / şirket istatistiklerini yazar';
+    protected $description = 'Geçmiş günlerin oda tipi, market / kaynak / fiyat kodu / uyruk / acenta / şirket istatistiklerini yazar';
 
-    public function handle(DimensionStatistics $statistics): int
+    public function handle(DimensionStatistics $statistics, DailyStatistics $daily): int
     {
         $properties = DB::table('pms_properties')->when($this->option('property'), fn ($q, $c) => $q->where('code', $c))->get(['id', 'code', 'current_business_date']);
         foreach ($properties as $property) {
@@ -41,14 +43,23 @@ class StatisticsBackfill extends Command
             [$written, $skipped] = [0, 0];
             for ($day = $from; $day->lte($to); $day = $day->addDay()) {
                 $date = $day->toDateString();
-                $have = DB::table('pms_daily_statistics')->where('property_id', $property->id)->where('business_date', $date)
-                    ->whereIn('dimension', DimensionStatistics::DIMENSIONS)->exists();
-                if (($have && ! $this->option('overwrite')) || ! $statistics->hasData((int) $property->id, $date)) {
+                $have = fn (array $dimensions) => DB::table('pms_daily_statistics')->where('property_id', $property->id)->where('business_date', $date)
+                    ->whereIn('dimension', $dimensions)->exists();
+                $dimensions = $this->option('overwrite') || ! $have(DimensionStatistics::DIMENSIONS);
+                $roomTypes = $this->option('overwrite') || ! $have(['room_type']);
+                if (! ($dimensions || $roomTypes) || ! $statistics->hasData((int) $property->id, $date)) {
                     $skipped++;
 
                     continue;
                 }
-                $statistics->write((int) $property->id, $date);
+                DB::transaction(function () use ($statistics, $daily, $property, $date, $dimensions, $roomTypes) {
+                    if ($roomTypes) {
+                        $daily->write((int) $property->id, $date, withTotal: false);   // HATA-131: toplam satırına dokunmaz
+                    }
+                    if ($dimensions) {
+                        $statistics->write((int) $property->id, $date);
+                    }
+                });
                 if (++$written % 100 === 0) {
                     Log::info("pms:statistics-backfill {$property->code}: {$written} gün, son {$date}");
                 }

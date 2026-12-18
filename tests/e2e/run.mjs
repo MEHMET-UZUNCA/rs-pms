@@ -4,7 +4,8 @@
 // akışlarını sırayla Playwright (önceden kurulu chromium; kurulum adımı yok) ile çalıştırır. Gerçek kimlik bilgisi yoktur: test kullanıcısının
 // şifresi E2E_PASSWORD'den gelir, yoksa her çalıştırmada rastgele üretilir. Canlı .env'e, canlı veritabanına ve config önbelleğine dokunmaz.
 //
-// Ortam değişkenleri: E2E_PORT (varsayılan 8765), E2E_PASSWORD, E2E_HEADED=1 (pencere açık), E2E_ONLY=<akış adı parçası>,
+// Ortam değişkenleri: E2E_PORT (varsayılan 8765), E2E_PASSWORD, E2E_CSP_ENFORCE (varsayılan 1: sunucu CSP_ENFORCE=true ile, CSP uygulanır;
+// 0: yalnız rapor kipi), E2E_HEADED=1 (pencere açık), E2E_ONLY=<akış adı parçası>,
 // E2E_KEEP=1 (geçici klasörü silme), E2E_CHROMIUM=<chromium yolu>, E2E_SLOW_MS (her adımdan sonra bekleme).
 import { spawn, spawnSync, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -41,6 +42,8 @@ const env = {
     CACHE_STORE: 'database', SESSION_DRIVER: 'database', QUEUE_CONNECTION: 'sync', MAIL_MAILER: 'array', BROADCAST_CONNECTION: 'log',
     LOG_CHANNEL: 'stderr', LOG_LEVEL: 'error', BACKUP_PATH: join(tmp, 'backups'),
     E2E_PASSWORD: password, PHP_CLI_SERVER_WORKERS: '4',
+    // CSP canlıda uygulanmadan önceki kapı: varsayılan olarak uygulanır (ihlal tarayıcıda engellenir, konsola düşer → adım kırılır)
+    CSP_ENFORCE: (process.env.E2E_CSP_ENFORCE ?? '1') === '0' ? 'false' : 'true',
 };
 writeFileSync(env.DB_DATABASE, '');
 
@@ -139,5 +142,5 @@ try {
     cleanup();
 }
 const secs = ((Date.now() - started) / 1000).toFixed(0);
-console.log(`\n${smoke.passed} adım geçti, ${failed} adım başarısız, ${smoke.pages.size} farklı sayfa (${secs} sn).`);
+console.log(`\n${smoke.passed} adım geçti, ${failed} adım başarısız, ${smoke.pages.size} farklı sayfa (${secs} sn; CSP ${env.CSP_ENFORCE === 'true' ? 'uygulanıyor' : 'yalnız rapor'}).`);
 process.exit(failed ? 1 : 0);

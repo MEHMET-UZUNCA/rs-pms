@@ -108,9 +108,27 @@ class NightAuditController extends Controller
         $skipped = self::skipped(DB::table('pms_night_audit_steps')->where('run_id', $runId)->get());
         $closing = CarbonImmutable::parse(DB::table('pms_night_audit_runs')->where('id', $runId)->value('business_date'))->format('d.m.Y');   // HATA-128: sürdürülen gün
         $message = __('pms.audit.completed', ['closed' => $closing, 'next' => $property->fresh()->current_business_date->format('d.m.Y')])
-            .($skipped ? ' '.__('pms.audit.completed_skipped', ['count' => count($skipped)]) : '');
+            .($skipped ? ' '.__('pms.audit.completed_skipped', ['count' => count($skipped)]) : '')
+            .(($extended = self::extended(DB::table('pms_night_audit_steps')->where('run_id', $runId)->get())) ? ' '.__('pms.audit.due_outs_extended', ['list' => implode(', ', $extended)]) : '');
 
         return redirect()->route('night-audit.index')->with('status', $message)->with('audit_skipped', $skipped);
+    }
+
+    /**
+     * SORU-31: kontrol adımında bir gece uzatılan rezervasyon numaraları.
+     *
+     * @param  iterable<object>  $steps
+     * @return list<string>
+     */
+    public static function extended(iterable $steps): array
+    {
+        foreach ($steps as $s) {
+            if ($s->code === 'checks' && $s->result) {
+                return array_map('strval', (array) (json_decode((string) $s->result, true)['due_outs_extended'] ?? []));
+            }
+        }
+
+        return [];
     }
 
     /**
