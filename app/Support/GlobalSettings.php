@@ -64,9 +64,17 @@ class GlobalSettings
         'housekeeping' => [
             'night_audit_reset_dnd_mur' => ['bool', false],
         ],
+        // Logo aktarımı (docs/05) — otel kararı bekleyenler Varsayılan: gece kapanışından sonra parti üret (açık), eksik eşleme gece kapanışını
+        // durdurmaz (kapalı; eşlemeler girilip canlıya geçince açılır), yöntem XML dosyası (REST / LObjects otel Logo bilgilerini verince).
+        // Firma / dönem / fiş tipi / iş yeri / bölüm Logo'da doğrulanacak. Kimlik bilgisi burada tutulmaz.
+        'logo' => [
+            'auto_generate_after_audit' => ['bool', true], 'block_audit_on_missing_mapping' => ['bool', false],
+            'transport' => ['select:xml|rest|lobjects', 'xml'], 'firm_no' => ['text:10', null], 'period_no' => ['text:10', null],
+            'slip_type' => ['int', 4], 'division' => ['text:10', null], 'department' => ['text:10', null],
+        ],
         'profile' => [
             'default_language' => ['lang', 'tr'], 'default_country' => ['country', 'TR'], 'inactive_after_days' => ['int', 90],
-            'zip_upper_case' => ['bool', true], 'duplicate_search' => ['bool', true], 'check_duplicates_after_edit' => ['bool', true],
+            'zip_upper_case' => ['bool', true], 'duplicate_search' => ['bool', true], 'check_duplicates_after_edit' => ['bool', true], 'duplicate_search_name_only' => ['bool', true], 'phone_country_code' => ['text:5', '90'],
             'show_more_fields' => ['bool', true], 'no_mailing_on_new_profile' => ['bool', false],
         ],
     ];

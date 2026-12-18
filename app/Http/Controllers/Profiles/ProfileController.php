@@ -14,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
 use App\Support\Like;
+use App\Support\Phone;
 use App\Support\RecordLock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,10 +50,13 @@ class ProfileController extends Controller
                 ->when(ProfileService::looksLikeDocument($name),
                     fn ($d) => $d->orWhereIn('id', DB::table('pms_profile_identities')->where('document_number_hash', ProfileService::documentHash($name))->select('profile_id')))))
             ->when($city !== '', fn ($q) => $q->whereHas('addresses', fn ($a) => Like::contains($a, 'city', $city)))
-            ->when($contact !== '', function ($q) use ($contact) {
-                $normalized = str_contains($contact, '@') ? mb_strtolower($contact) : preg_replace('/[^\d+]/', '', $contact);
+            ->when($contact !== '', function ($q) use ($contact, $p) {
+                // Düşük (c): telefon yerel / uluslararası biçimden bağımsız (normalize) ya da numaranın bir parçası (yalnız rakam) aranır
+                $normalized = str_contains($contact, '@') ? mb_strtolower($contact) : Phone::normalize($contact, $p->id);
+                $digits = str_contains($contact, '@') ? '' : preg_replace('/\D/', '', $contact);
                 $q->whereHas('communications', fn ($c) => $c->where(fn ($w) => Like::contains($w, 'value', $contact)
-                    ->when($normalized !== '', fn ($n) => Like::contains($n, 'value_normalized', $normalized, 'or'))));
+                    ->when($normalized !== '', fn ($n) => Like::contains($n, 'value_normalized', $normalized, 'or'))
+                    ->when(strlen($digits) >= 4, fn ($n) => Like::contains($n, 'value_normalized', $digits, 'or'))));
             })
             ->with(['addresses' => fn ($a) => $a->orderByDesc('is_primary'), 'communications'])
             ->orderBy('display_name')->limit(self::LIMIT)->get();

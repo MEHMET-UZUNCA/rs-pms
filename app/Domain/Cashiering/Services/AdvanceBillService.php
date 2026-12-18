@@ -49,7 +49,8 @@ class AdvanceBillService
                 // Aynı gece daha önce ön faturalanıp geri alındıysa yeni anahtar (geri alınan kayıt yeniden kullanılmaz)
                 $round = Posting::query()->where('idempotency_key', 'like', "advance:{$night->id}:%:room")->count() + 1;
                 $audit->postNight($property, $night, $userId, self::SOURCE, "advance:{$night->id}:{$round}");
-                $total += (float) $night->amount;
+                // Düşük (a): iletideki tutar yazılan toplamdır — oda fiyatı + fiyata dahil olmayan pansiyon / paket / sabit ücretler
+                $total += (float) Posting::query()->where('idempotency_key', 'like', "advance:{$night->id}:{$round}:%")->sum('amount');
             }
             $summary = ['nights' => $nights->count(), 'amount' => round($total, 2)];
             Audit::record('reservation', $reservation->id, 'advance_bill', null, $summary + ['from' => $bd,

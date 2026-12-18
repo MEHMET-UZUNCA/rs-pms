@@ -113,10 +113,21 @@ class PostingService
         }
         $kind = $code->type === 'deposit' ? 'deposit' : 'payment';
         // HATA-120: depozito iadesi (eksi depozito) folyonun depozito defterindeki tutarı aşamaz (eşitlemede eski PMS ana kaynak)
+        // Düşük (b): sınır döviz bazında — TRY iadesi EUR depozitosundan yiyemez (döviz iadesi döviz tutarıyla o dövizin depozitosuna bakar)
         if ($kind === 'deposit' && $amount < 0 && ! \App\Domain\Migration\Center\SyncContext::syncing()) {
-            $held = round(-(float) DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'deposit')->sum('amount'), 2);
-            if (-round($amount, 2) > $held + 0.005) {
-                throw new PostingException(__('pms.deposit.err_refund_over', ['amount' => number_format(-$amount, 2, ',', '.'), 'held' => number_format(max(0, $held), 2, ',', '.')]));
+            $base = (string) \App\Domain\Core\Models\Property::query()->whereKey($folio->property_id)->value('base_currency');
+            $currency = (string) (($attributes['foreign_currency'] ?? null) ?: $base);
+            $held = DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'deposit');
+            if ($currency !== $base) {
+                $held = round(-(float) $held->where('foreign_currency', $currency)->sum('foreign_amount'), 2);
+                $refund = round(abs((float) ($attributes['foreign_amount'] ?? $amount)), 2);
+            } else {
+                $held = round(-(float) $held->where(fn ($q) => $q->whereNull('foreign_currency')->orWhere('foreign_currency', $base))->sum('amount'), 2);
+                $refund = -round($amount, 2);
+            }
+            if ($refund > $held + 0.005) {
+                throw new PostingException(__('pms.deposit.err_refund_over', ['amount' => number_format($refund, 2, ',', '.'), 'held' => number_format(max(0, $held), 2, ',', '.'),
+                    'currency' => $currency]));
             }
         }
 

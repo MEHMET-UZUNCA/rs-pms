@@ -55,6 +55,7 @@ class OverbookingTest extends DomainTestCase
             'room_type_id' => $this->type, 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
             'source_code_id' => $this->id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
+            'duplicates_confirmed' => '1',   // SORU-29: aynı adlı misafir aday listesi — testte yine de kaydet
         ], $extra));
     }
 

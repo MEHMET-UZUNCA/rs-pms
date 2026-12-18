@@ -8,6 +8,7 @@
         <a href="{{ route('setup.taxes.index') }}" @class(['is-current' => request()->routeIs('setup.taxes.*')])>{{ __('pms.menu.taxes') }}</a>
     @else<span class="is-soon">{{ __('pms.setup.department_code_groups') }}</span><span class="is-soon">{{ __('pms.menu.taxes') }}</span>@endcan
     @can('permission', 'setup.commission')<a href="{{ route('setup.commission-codes.index') }}" @class(['is-current' => request()->routeIs('setup.commission-codes.*')])>{{ __('pms.menu.commission_codes') }}</a>@endcan
+    @can('permission', 'setup.logo')<a href="{{ route('setup.logo.index') }}" @class(['is-current' => request()->routeIs('setup.logo.*')])>{{ __('pms.menu.logo_mappings') }}</a>@endcan
     @can('permission', 'setup.voucher')<a href="{{ route('setup.voucher-types.index') }}" @class(['is-current' => request()->routeIs('setup.voucher-types.*')])>{{ __('pms.menu.voucher_types') }}</a>@endcan
     @can('permission', 'setup.rebate')<a href="{{ route('setup.rebate-codes.index') }}" @class(['is-current' => request()->routeIs('setup.rebate-codes.*')])>{{ __('pms.menu.rebate_codes') }}</a>@endcan
     @can('permission', 'setup.document_templates')<a href="{{ route('setup.document-templates.index') }}" @class(['is-current' => request()->routeIs('setup.document-templates.*')])>{{ __('pms.menu.document_templates') }}</a>@endcan
