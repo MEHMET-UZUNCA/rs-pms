@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **pms:health yedek yolları ve env() koruması (Geliştirici 1):** origin/main (c0aa18b) birleştirildi; `pms:backup --files` korundu, yedek
+  yolları `config/backup.php`'den. `pms:health` de `BACKUP_PATH` / `BACKUP_COPY_PATH`'i `env()` ile okuyordu (canlıda yapılandırma
+  önbelleğinde boş: yedek diski ve ikinci kopya denetlenmezdi). Denetimler ortak `App\Support\Health\SystemHealth` sınıfına taşındı
+  (`pms:health` ve `pms:golive-check` kullanır), yollar config'den. Yeni `NoEnvOutsideConfigTest`: app/, routes/, database/'da `env()`
+  çağrısı varsa kırılır (yorumlar sayılmaz). Test: HealthCheckTest, BackupCommandTest. Belge: docs/15 §15.12.
 - **docs/28 canlıya geçiş günü (Geliştirici 1):** Yeni runbook, ayrıntı için ilgili bölümlere (15, 18, 04, 16, 23, 05, 27) bağlanır:
   - Geçiş öncesi kontrol listesi: `pms:golive-check` tablosu ve elle bakılacaklar (kullanıcı / rol, API anahtarları, Logo, kabul testi, mutabakat).
   - Geçiş gecesi sırası: yedek → Fidelio son gece kapanışı → dondurma → veri aktarımı (yer tutucu; Fidelio günlük veri aktarımı ayrı,
