@@ -483,7 +483,8 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 - XSS: Blade `{{ }}` kaçışlı; `{!! !!}` yalnız `e()` ile kaçışlanmış ya da sunucuda üretilmiş HTML'de. JavaScript `innerHTML` yalnız
   sunucunun ürettiği HTML parçasını koyar.
 - CSRF: `web` grubunda Laravel varsayılanı, bütün POST / PUT / DELETE formlarında `@csrf`. Tek istisna `/csp-report` (tarayıcı belirteçsiz
-  gönderir; yalnız loga yazar, IP başına dakikada 30).
+  gönderir; yalnız loga yazar, IP başına dakikada 30). Laravel 13'te web grubundaki sınıf `PreventRequestForgery`'dir; rota onu
+  çıkarır (HATA-134: `ValidateCsrfToken` çıkarmak işe yaramıyor, rapor hep 419 alıyordu). Test gerçek CSRF ara katmanıyla çalışır.
 
 ## 27.5 Oturum ve kimlik doğrulama
 

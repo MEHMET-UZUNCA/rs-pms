@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-134: CSP bildirimi hep 419 alıyordu (Geliştirici 1):** `/csp-report` rotası `ValidateCsrfToken`'ı çıkarıyordu; Laravel 13'te web
+  grubunda üst sınıf `PreventRequestForgery` çalıştığı için CSRF denetimi sürüyor, tarayıcının bildirimi 419 alıyor, hiçbir ihlal loga
+  yazılmıyordu. Rota artık `PreventRequestForgery`'yi çıkarır. Test testte kapalı olan gerçek CSRF ara katmanını açar (`/logout` 419,
+  `/csp-report` 204), rotanın çözülmüş ara katmanlarında CSRF olmadığını ve dakikada 30 sınırını (31. istek 429) denetler.
+  Test: SecurityHardeningTest. Belge: docs/27 §27.4.
 - **pms:golive-check pms:health'i kullanır (Geliştirici 1):** Kalp atışı, yedek, disk ve tarama klasörü denetimlerinin ikinci kopyası
   kaldırıldı. Komut önce `SystemHealth`'in bütün satırlarını, sonra yalnız geçişe özgü satırları basar: .env / yapılandırma, CSP,
   `BACKUP_COPY_PATH` girilmiş mi, arayüz kayıtları (Simphony, santral, TV) ve tarama klasörü açık mı, rota izin matrisi, kullanıcılar,

@@ -5,6 +5,8 @@ namespace Tests\Feature\Http;
 use App\Domain\Migration\Center\MigrationCenter;
 use App\Http\Middleware\SecurityHeaders;
 use App\Models\User;
+use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -103,6 +105,27 @@ class SecurityHardeningTest extends DomainTestCase
             && $ctx['directive'] === 'script-src-elem' && $ctx['line'] === 12);
         // Bozuk gövde hata vermez
         $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], 'not json')->assertNoContent();
+    }
+
+    public function test_csp_report_passes_real_csrf_stack_and_is_throttled(): void
+    {
+        // HATA-134: testte CSRF denetimi kapalıdır (runningUnitTests); gerçek ara katmanı açıp dene. Web grubunda PreventRequestForgery var.
+        $this->app->bind(PreventRequestForgery::class, fn ($app) => new class($app, $app->make(Encrypter::class)) extends PreventRequestForgery
+        {
+            protected function runningUnitTests()
+            {
+                return false;
+            }
+        });
+        $this->post('/logout')->assertStatus(419);   // gerçek CSRF denetimi çalışıyor
+        $route = app('router')->getRoutes()->getByName('csp-report');
+        $this->assertNotContains(PreventRequestForgery::class, app('router')->gatherRouteMiddleware($route));
+
+        $body = json_encode(['csp-report' => ['document-uri' => 'https://pms.test/x', 'violated-directive' => 'script-src']]);
+        for ($i = 1; $i <= 30; $i++) {
+            $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], $body)->assertNoContent();
+        }
+        $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], $body)->assertStatus(429);   // dakikada 30
     }
 
     public function test_security_headers_and_shared_cache_check(): void
