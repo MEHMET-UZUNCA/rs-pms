@@ -879,6 +879,9 @@ Müller, Anna
         'calcs' => ['per_person' => 'Per person', 'per_adult' => 'Per adult', 'per_child' => 'Per child', 'per_room' => 'Per room'],
         'element_saved' => 'Package element saved.', 'element_deleted' => 'Package element removed.',
         'packages_hint' => 'At night audit the elements are split from the night rate and posted to their department codes (e.g. 110 Pension Breakfast); room revenue = rate − elements. The meal ticks drive the kitchen meal counts.',
+        'allowance_outlet' => 'Allowance outlet (empty = same department code)',
+        'allowance_unused' => 'Unused allowance',
+        'allowance_unused_opts' => ['forfeit' => 'Hotel keeps it', 'credit' => 'Credit the guest'],
     ],
 
     'qpost' => [
@@ -1538,5 +1541,10 @@ Müller, Anna
         'currency' => 'Currency',
         'currency_hint' => 'Paid-outs only: the amount is in this currency, converted at today\'s cash rate',
         'err_currency_only' => 'A foreign currency can only be used with a paid-out code.',
+    ],
+    // Paket harcama hakkı (Suite8 allowance) — AllowanceService
+    'allowance' => [
+        'used' => 'Allowance used (:code)',
+        'unused_credit' => 'Unused allowance credited (:code)',
     ],
 ];

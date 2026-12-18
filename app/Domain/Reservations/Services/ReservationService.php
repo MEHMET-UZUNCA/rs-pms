@@ -577,6 +577,10 @@ class ReservationService
     public function checkOut(Reservation $reservation, ?int $userId = null): Reservation
     {
         $this->postDayUse($reservation, $userId);   // HATA-116
+        // Paket harcama hakkı: kalan hak çıkışta kapatılır; "credit" ise alacak folyoya yazılır (bakiye değişirse çıkış bakiye iletisiyle durur)
+        if ($reservation->status === 'in_house' && ! SyncContext::syncing()) {
+            DB::transaction(fn () => app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId));
+        }
 
         return DB::transaction(function () use ($reservation, $userId) {
             if ($reservation->status !== 'in_house') {

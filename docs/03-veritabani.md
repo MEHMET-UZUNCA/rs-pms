@@ -456,7 +456,11 @@ pms_packages:         id, property_id, code (BB/HB/FB/AI/SPA1), name,
 pms_package_elements: id, package_id FK, transaction_code_id FK  — Kahvaltı geliri gibi
                       calc (per_room/per_person/per_adult/per_child), amount_adult, amount_child,
                       is_allowance BOOLEAN          — Hak; Simphony'de kullanıldıkça düşülür
-                      outlet_id FK null             — Hakkın kullanılabileceği outlet
+                      outlet_id FK null             — Hakkın kullanılabileceği outlet (boşsa elemanın kodu)
+                      allowance_unused              — forfeit (otelde kalır, Varsayılan (Suite8)) / credit (misafire alacak)
+pms_reservation_allowances: id, property_id, reservation_id, folio_id, package_id, package_element_id, transaction_code_id, outlet_id,
+                      posting_id UQ (hakkı veren gece kaydı), stay_date, amount, used, unused_action, status (open/settled),
+                      settled_amount, settled_posting_id, settled_at
 ```
 Gece kapanışında paketli oda ücreti: *oda geliri = gecelik fiyat − paket elemanları*; her eleman kendi işlem koduna ayrı kayıt.
 
@@ -466,8 +470,17 @@ rezervasyona bir kez yazılmışsa tekrar yazılmaz). Ritim dışı gecede pansi
 Fiyata dahil (`is_included_in_rate`) paket oda ücretinden düşülür; dahil olmayan paket ritim gecesinde ayrıca ücretlendirilir.
 Ek paketler (`pms_reservation_packages`) rezervasyon kartının Packages sekmesinden (Alt+4) eklenir / kaldırılır: dönem konaklama
 geceleri içinde, tutar adet × eleman tutarı; `amount_override` girilirse adet × elle tutar, paketin ilk elemanının koduna tek satır.
-Kaldırılan ek paketin yazılmış geceleri folyoda kalır. `is_allowance` (harcama hakkı, Simphony'de kullanıldıkça düşme) henüz
-uygulanmaz: eleman normal paket satırı olarak yazılır — Simphony entegrasyonuyla birlikte ayrı iş (takip).
+Kaldırılan ek paketin yazılmış geceleri folyoda kalır.
+
+**Harcama hakkı (Suite8 allowance, `AllowanceService`):** `is_allowance` elemanı gece kapanışında normal paket satırı olarak (gelir
+elemanın koduna) yazılır ve rezervasyona bir hak açılır (`pms_reservation_allowances`). Hak gecenin ertesi iş gününde kullanılır:
+Simphony'den odaya yazılan çekin eşleşen satırları (eleman bir outlet'e bağlıysa o outlet'in bütün satırları, değilse elemanın
+koduyla aynı kodlu satırlar) **netiyle** haktan düşer; karşılanan kısım aynı folyoya, çekin kodlarından biriyle eksi `kind = allowance`
+kaydı olarak yazılır, aşan kısım misafire normal kalır. İndirim satırı çekin netini azaltır; çek iptali (eksi net) kullanılmış hakkı geri
+verir. Birden çok açık hak varsa en eski gece önce kullanılır, taşan kısım sonrakine geçer. Kullanılmayan kısım sonraki gece kapanışında
+(oda ücretlerinden önce) ve çıkışta kapanır: `forfeit` kayıt yazmaz (gelir zaten yazılı; denetim `allowance_forfeited`), `credit`
+misafire aynı kodla eksi kayıt (denetim `allowance_credited`; çıkışta yazılırsa bakiye değişir, çıkış bakiye iletisiyle durur).
+Ön faturalanan (advance bill) gecenin hakkı o gece gelmeden kullanılmaz. Elle (Simphony dışı) yazılan harcamalar haktan düşmez.
 
 ### pms_rate_restrictions — Günlük kısıtlar
 ```

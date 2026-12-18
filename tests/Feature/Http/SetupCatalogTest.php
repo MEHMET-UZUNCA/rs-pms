@@ -59,6 +59,15 @@ class SetupCatalogTest extends DomainTestCase
             ->assertSessionHas('status');
         $this->assertEquals(17.5, (float) DB::table('pms_package_elements')->where('package_id', $pkg->id)->value('amount_adult'));
         $this->actingAs($this->user)->get("/settings/packages?package={$pkg->id}")->assertSee('data-package-elements', false)->assertSee('110 ');
+        // Harcama hakkı: outlet ve kullanılmayan kısım (varsayılan: otelde kalır)
+        $this->assertSame('forfeit', DB::table('pms_package_elements')->where('package_id', $pkg->id)->value('allowance_unused'));
+        $outlet = DB::table('pms_outlets')->insertGetId(['property_id' => $this->property, 'code' => 'ALW', 'name' => 'Alw Bar', 'created_at' => now(), 'updated_at' => now()]);
+        $element = DB::table('pms_package_elements')->where('package_id', $pkg->id)->value('id');
+        $this->actingAs($this->user)->put("/settings/packages/{$pkg->id}/elements/{$element}", ['transaction_code_id' => $code, 'calc' => 'per_room', 'amount_adult' => '300',
+            'amount_child' => '0', 'is_allowance' => 1, 'outlet_id' => $outlet, 'allowance_unused' => 'credit'])->assertSessionHas('status');
+        $row = DB::table('pms_package_elements')->where('id', $element)->first();
+        $this->assertSame([1, $outlet, 'credit'], [(int) $row->is_allowance, (int) $row->outlet_id, $row->allowance_unused]);
+        $this->actingAs($this->user)->get("/settings/packages?package={$pkg->id}")->assertSee('ALW Alw Bar');
         $payment = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('type', 'payment')->value('id');
         $this->actingAs($this->user)->post("/settings/packages/{$pkg->id}/elements", ['transaction_code_id' => $payment, 'calc' => 'per_room', 'amount_adult' => 1, 'amount_child' => 0])
             ->assertSessionHasErrors('transaction_code_id');   // ödeme kodu paket elemanı olamaz

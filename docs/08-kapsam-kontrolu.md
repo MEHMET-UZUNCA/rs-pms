@@ -32,7 +32,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Rebate Configuration, Rebate Accounts | ✅ | `pms_rebate_codes`, `pms_rebate_code_rules`, `pms_reservation_rebates`; Ayarlar → İndirim Kodları, kart → Fixed Charges → Rebates, `RebateService` (docs/20 §5) |
 | Tax Definition, Tax Details | ✅ | `pms_taxes`, `pms_transaction_code_taxes`, `pms_posting_taxes` |
 | Tax Exemption | ✅ | `pms_tax_exemptions`, `pms_tax_exemption_codes`; profil → rezervasyon, kasada uygulama (docs/20) |
-| Allowances | ✅ | `pms_package_elements.is_allowance`, `kind = allowance` |
+| Allowances | ✅ | `pms_package_elements.is_allowance` (+ outlet, kullanılmayan: forfeit / credit), `pms_reservation_allowances`, Simphony çeki haktan düşer (`kind = allowance`), kullanılmayan sonraki gece kapanışında / çıkışta kapanır (docs/03) |
 | Adjustments, Split, Transfers | ✅ | Ters kayıt + pencereler arası aktarım (`transfer_from_id`, `origin_*`); split (tutar / yüzde / adet), başka oda / hesaba aktarım ve neden kodlu kısmi düzeltme (Adjust) var (docs/24 §2) |
 | Posting Daily Charges, Fixed Charges | ✅ | Gece kapanışı + `pms_fixed_charges` |
 | Proforma, Advance Invoice, Information Folio | ✅ | Rezervasyon kartı → **Proforma** (`/reservations/{id}/proforma`): yazılmış kayıtlar + beklenen geceler / sabit ücretler − ödemeler; mali belge değil, numara almaz; alt metin `pms_document_templates.type = information_folio` (SORU-19/9, docs/22) |

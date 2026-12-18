@@ -12,6 +12,7 @@ use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Pos\Models\Outlet;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
@@ -334,12 +335,14 @@ class MessageHandler
             DB::transaction(function () use ($base, $reservation, $folio, $req, $outlet, $lines) {
                 $posId = DB::table('pms_pos_postings')->insertGetId($base + ['room_number' => (string) $reservation->room?->number,
                     'reservation_id' => $reservation->id, 'folio_id' => $folio->id, 'status' => 'accepted']);
+                $posted = [];
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
-                    $this->postings->charge($folio, $code, $amount, 1, null, [
+                    $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, [
                         'idempotency_key' => $req->idempotencyKey().':'.$n, 'source' => 'simphony', 'outlet_id' => $outlet?->id,
                         'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId,
                     ] + $foreign);
                 }
+                app(AllowanceService::class)->consume($posted, $reservation->id);   // paket harcama hakkı (çekin neti)
             });
         } catch (NightAuditRunningException) {
             return $reject(NightAuditRunningException::CODE, self::AUDIT_RETRY_TEXT);
@@ -431,9 +434,11 @@ class MessageHandler
                 }
                 DB::transaction(function () use ($lines, $folio, $attributes, $posId, $reservation) {
                     DB::table('pms_pos_postings')->where('id', $posId)->update(['reservation_id' => $reservation->id, 'folio_id' => $folio->id]);
+                    $posted = [];
                     foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
-                        $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
+                        $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
                     }
+                    app(AllowanceService::class)->consume($posted, $reservation->id);   // paket harcama hakkı (çekin neti)
                 });
 
                 return true;

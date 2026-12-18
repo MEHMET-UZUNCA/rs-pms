@@ -879,6 +879,9 @@ Kaya, Ayşe
         'calcs' => ['per_person' => 'Kişi başı', 'per_adult' => 'Yetişkin başı', 'per_child' => 'Çocuk başı', 'per_room' => 'Oda başı'],
         'element_saved' => 'Paket elemanı kaydedildi.', 'element_deleted' => 'Paket elemanı silindi.',
         'packages_hint' => 'Gece kapanışında elemanlar gece fiyatından ayrılıp kendi departman kodlarına yazılır (ör. 110 Pension Breakfast); oda geliri = fiyat − elemanlar. Öğün işaretleri mutfak öğün sayılarını belirler.',
+        'allowance_outlet' => 'Hakkın outlet\'i (boş = aynı departman kodu)',
+        'allowance_unused' => 'Kullanılmayan hak',
+        'allowance_unused_opts' => ['forfeit' => 'Otelde kalır', 'credit' => 'Misafire alacak'],
     ],
 
     'qpost' => [
@@ -1538,5 +1541,10 @@ Kaya, Ayşe
         'currency' => 'Döviz',
         'currency_hint' => 'Yalnız paid-out: tutar bu dövizde, günün nakit kuruyla çevrilir',
         'err_currency_only' => 'Döviz yalnız paid-out koduyla kullanılabilir.',
+    ],
+    // Paket harcama hakkı (Suite8 allowance) — AllowanceService
+    'allowance' => [
+        'used' => 'Paket hakkından karşılandı (:code)',
+        'unused_credit' => 'Kullanılmayan paket hakkı alacak (:code)',
     ],
 ];

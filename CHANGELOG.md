@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Paket harcama hakkı (Suite8 allowance) (Geliştirici 1):** hak elemanı (Ayarlar → Paketler: hak işareti, outlet, kullanılmayan
+  kısım) gece kapanışında rezervasyona hak açar; Simphony'den odaya yazılan eşleşen çek netiyle haktan düşer (eksi `allowance`
+  kaydı), aşan kısım misafire; çek iptali hakkı geri verir. Kullanılmayan kısım sonraki gece kapanışında / çıkışta otelde kalır
+  (Varsayılan (Suite8)) ya da misafire alacak yazılır. Yeni tablo `pms_reservation_allowances` (docs/03, 04, 08). (M.U)
 - **Biçim (Geliştirici 1):** OverbookingScenarioTest pint düzeltmesi (import sırası, tam nitelikli adlar); davranış değişmedi. (M.U)
 - **KVKK saklama notu (Geliştirici 1):** otel kararı — otomatik silme yok; aylık komut kalır, saklama süresi varsayılan 0 olduğundan
   bir şey yapmaz (docs/15). (M.U)
