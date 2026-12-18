@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-113 — gelen yönlendirmesi olan misafirin çıkışında uyarı (Geliştirici 1):** başka açık rezervasyonun harcamaları bu
+  misafire yönlendiriliyorsa check-out (tekli ve blok toplu) önce uyarır: kaynak oda, ad, onay no ve çıkıştan sonra harcamaların
+  kaynağın kendi folyosunda kalacağı (docs/24 §1). (M.U)
 - **HATA-108 — alınmış üyesi olan oda tipi bloktan çıkarılamaz (Geliştirici 1):** blok düzenlemede üyesi olan tipin kotası artık
   sessizce silinmez, kayıt iletiyle reddedilir (docs/03 blok kuralları). (M.U)
 - **EKSIK-111 — cari alacak sonraki faturaya uygulanır (Geliştirici 1):** açık alacak satırı (eksi elle borç / aktarım) "Alacağı
