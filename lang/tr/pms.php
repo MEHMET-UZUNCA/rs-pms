@@ -242,6 +242,7 @@ return [
         'err_zero_amount' => ':attribute sıfır olamaz.',
         'err_negative_right' => 'Eksi tutarlı harcama kaydı için "Eksi tutarlı harcama kaydı" hakkı gerekir. Yanlış kaydı düzeltme (Adjust) ya da ters kayıtla düzeltin veya yetkili bir kullanıcıya yazdırın.',
         'window_types' => ['GST' => 'Misafir', 'CMP' => 'Şirket', 'EXT' => 'Ekstra', 'AGT' => 'Acente'],
+        'day_use_posted_refund' => 'Günübirlik oda ücreti :amount :currency yazıldı; misafire iade edilecek tutar :balance :currency. İadeyi yapıp yeniden çıkış yapın.',
     ],
 
     'rack' => [

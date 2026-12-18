@@ -387,8 +387,9 @@ class BillingController extends Controller
             });
         } catch (ReservationException|PostingException $e) {
             $balance = (float) $reservation->folios()->where('status', 'open')->sum('balance');
-            $due = $dayUse != 0 ? __('pms.billing.day_use_posted', ['amount' => self::money($dayUse), 'currency' => $reservation->currency_code,
-                'balance' => self::money($balance)]).' ' : '';
+            // Düşük o: bakiye eksiyse (misafirin alacağı) "iade edilecek tutar" (HATA-127 iletisi gibi)
+            $due = $dayUse != 0 ? __($balance < 0 ? 'pms.billing.day_use_posted_refund' : 'pms.billing.day_use_posted', ['amount' => self::money($dayUse),
+                'currency' => $reservation->currency_code, 'balance' => self::money(abs($balance))]).' ' : '';
             if ($credit != 0) {
                 $due .= __($balance < 0 ? 'pms.billing.allowance_credited_refund' : 'pms.billing.allowance_credited', ['amount' => self::money(-$credit),
                     'currency' => $reservation->currency_code, 'balance' => self::money(abs($balance))]).' ';

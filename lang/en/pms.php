@@ -242,6 +242,7 @@ return [
         'err_zero_amount' => ':Attribute cannot be zero.',
         'err_negative_right' => 'Posting a negative charge needs the "Post negative charges" right. Correct the wrong posting with Adjust or a reversal, or ask an authorised user to post it.',
         'window_types' => ['GST' => 'Guest', 'CMP' => 'Company', 'EXT' => 'Extra', 'AGT' => 'Agent'],
+        'day_use_posted_refund' => 'Day-use room charge :amount :currency posted; refund due to the guest :balance :currency. Refund it, then check out again.',
     ],
 
     'rack' => [

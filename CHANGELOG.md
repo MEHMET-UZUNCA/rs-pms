@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (o): günübirlik çıkış iletisinde iade sözcükleri (Geliştirici 1):** Ön ödeme fazla olunca ileti "ödenecek tutar -5.100,00 TRY.
+  Tahsil edip…" diyordu. Bakiye eksiyse (misafirin alacağı) "misafire iade edilecek tutar 5.100,00 TRY. İadeyi yapıp yeniden çıkış
+  yapın." (HATA-127 iletisi gibi). Belge: docs/08, docs/26. Test: DayUseCheckoutTest.
 - **SORU-35: iade alacak bakiyesiyle sınırlı — Varsayılan (Suite8) (Geliştirici 1):** Misafir defterine eksi ödeme (iade; depozito 992
   değil) penceredeki o dövizin alacak bakiyesini aşamaz. Aşan iade yeni `cashiering.refund_override` hakkı (SUP, admin) ve nedenle
   yazılır: ödeme formunda "Amir onayı" kutusu ve neden alanı açılır, haksız kullanıcıya amir gerektiği yazılır; denetim kaydı
