@@ -143,6 +143,32 @@ class DimensionStatisticsTest extends DomainTestCase
         $this->assertSame(0, (int) $this->rows('room_type')->sum('rooms_available'));
     }
 
+    /**
+     * Düşük f: eski toplam satırı (HATA-116 öncesi günübirlik sayılmış, gelir 6,67 farklı) --overwrite ile değişmez; --overwrite --totals
+     * aynı kodla kayıtlardan yeniden yazar, oda tipleri toplamına eşitler. --totals --overwrite'sız reddedilir.
+     */
+    public function test_backfill_totals_rewrites_total_row_only_when_asked(): void
+    {
+        $this->dayUseAndAccountRevenue();
+        app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        $clean = fn () => collect((array) $this->rows('total')->first())->except(['id', 'created_at', 'updated_at'])->all();
+        $good = $clean();
+        $expected = array_map(fn ($c) => round((float) $good[$c], 2), array_combine(self::SUMMED, self::SUMMED));
+        $this->assertEquals($expected, $this->roomTypeSums());
+
+        DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'total')
+            ->update(['rooms_sold' => DB::raw('rooms_sold + 1'), 'room_revenue' => DB::raw('room_revenue + 6.67'), 'total_revenue' => DB::raw('total_revenue + 6.67')]);
+        $old = $clean();
+
+        $this->artisan('pms:statistics-backfill', ['--totals' => true])->assertFailed();
+        $this->artisan('pms:statistics-backfill', ['--overwrite' => true])->assertSuccessful();
+        $this->assertEquals($old, $clean(), 'varsayılan: toplam satırına dokunulmaz');
+
+        $this->artisan('pms:statistics-backfill', ['--overwrite' => true, '--totals' => true])->assertSuccessful();
+        $this->assertEquals($good, $clean(), 'toplam satırı kayıtlardan yeniden yazılır');
+        $this->assertEquals($expected, $this->roomTypeSums());
+    }
+
     public function test_backfill_fills_past_days_with_data_only_and_is_idempotent(): void
     {
         app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));

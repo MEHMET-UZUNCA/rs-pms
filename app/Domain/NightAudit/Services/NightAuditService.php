@@ -435,7 +435,7 @@ class NightAuditService
             DB::table('pms_night_audit_steps')->where('code', 'checks')->whereIn('run_id', DB::table('pms_night_audit_runs')->where('property_id', $property->id)
                 ->where('business_date', $bd)->select('id'))->update(['status' => 'failed', 'error' => 'departures_pending']);
             DB::table('pms_night_audit_runs')->where('property_id', $property->id)->where('business_date', $bd)->where('status', 'running')->update(['status' => 'held']);
-            throw new NightAuditException(implode(' ', $errors));
+            throw new NightAuditException(implode(' ', $errors).' '.__('pms.audit.err_extend_hint'));   // yol gösterici cümle bir kez, sonda
         };
 
         // Önce hepsi denetlenir (hepsi ya da hiçbiri): uzayacak bir misafirin odası yeni gecelerinden birinde başka rezervasyondaysa kimse uzatılmaz.

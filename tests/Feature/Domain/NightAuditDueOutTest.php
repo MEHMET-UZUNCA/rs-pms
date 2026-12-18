@@ -23,7 +23,7 @@ class NightAuditDueOutTest extends DomainTestCase
     {
         parent::setUp();
         $this->service = app(ReservationService::class);
-        $this->roomType('DUS', 2);
+        $this->roomType('DUS', 3);
         $this->rateCode('DAY');
         $this->flatRate('DAY', 1500, '2026-11-01', '2026-12-31');
     }
@@ -147,6 +147,7 @@ class NightAuditDueOutTest extends DomainTestCase
         } catch (NightAuditException $e) {
             $this->assertStringContainsString((string) $blocked->confirmation_number, $e->getMessage());
             $this->assertStringNotContainsString((string) $free->confirmation_number, $e->getMessage());
+
         }
         foreach ([$free, $blocked] as $r) {
             $this->assertSame(['2026-12-01', true], [$r->fresh()->departure_date->toDateString(), (bool) $r->fresh()->is_day_use], 'kimse uzatılmamalı');
@@ -154,5 +155,25 @@ class NightAuditDueOutTest extends DomainTestCase
         }
         $this->assertSame(0, DB::table('pms_audit_logs')->where('action', 'night_audit_extended')->count());
         $this->assertSame('held', DB::table('pms_night_audit_runs')->where('business_date', '2026-12-01')->value('status'));
+    }
+
+    /** Düşük g: birden çok çakışmada hepsi iletide, yol gösterici cümle ("çıkışını yapın ya da taşıyın") bir kez ve sonda. */
+    public function test_several_clashes_are_listed_with_the_hint_once(): void
+    {
+        $guests = [];
+        foreach (['DUS1', 'DUS3'] as $room) {
+            $guests[] = $this->inHouse('2026-12-01', '2026-12-01', true, $room);
+            $this->service->assignRoom($this->book('2026-12-01', '2026-12-03', false), Room::query()->where('number', $room)->firstOrFail());
+        }
+        try {
+            app(NightAuditService::class)->run($this->property, null, ['departures_pending' => 'Kalıyorlar', 'arrivals_pending' => 'Gelmedi']);
+            $this->fail('Çakışmaya rağmen kapanış geçti');
+        } catch (NightAuditException $e) {
+            foreach ($guests as $r) {
+                $this->assertStringContainsString((string) $r->confirmation_number, $e->getMessage());
+            }
+            $this->assertSame(1, substr_count($e->getMessage(), __('pms.audit.err_extend_hint')));
+            $this->assertStringEndsWith(__('pms.audit.err_extend_hint'), $e->getMessage());
+        }
     }
 }
