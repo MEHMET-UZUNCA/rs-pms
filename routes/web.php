@@ -384,8 +384,9 @@ Route::middleware(['auth', 'property'])->group(function () {
     // Front Desk → Queue Rooms
     Route::middleware('permission:reservations.view')->group(function () {
         Route::get('/queue-rooms', [QueueController::class, 'index'])->name('queue.index');
-        Route::post('/reservations/{reservation}/queue', [QueueController::class, 'add'])->whereNumber('reservation')->name('queue.add');
-        Route::delete('/reservations/{reservation}/queue', [QueueController::class, 'remove'])->whereNumber('reservation')->name('queue.remove');
+        // Güvenlik: kuyruğa alma / çıkarma rezervasyonu değiştirir (girişe hazırlık) — görüntüleme izni yetmez
+        Route::post('/reservations/{reservation}/queue', [QueueController::class, 'add'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('queue.add');
+        Route::delete('/reservations/{reservation}/queue', [QueueController::class, 'remove'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('queue.remove');
     });
 
     // Front Desk → Lost & Found

@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Güvenlik G-1: kuyruğa alma giriş izni ister (Geliştirici 1):** Queue Rooms'a alma / çıkarma `reservations.view` yerine
+  `reservations.checkin` ister; navigatördeki "Kuyruğa al" ve kuyruk ekranındaki "Çıkar" düğmeleri yetkisize görünmez. docs/27 (güvenlik
+  incelemesi) açıldı. (M.U)
 - **Testlerde APP_DEBUG=false (Geliştirici 1):** `phpunit.xml` (ve yerel MariaDB test ayarı) hata ayıklama kapalı çalışır; 500 hatasında Laravel
   hata sayfası Blade kaynağını içerdiğinden `assertSee` yanlışlıkla geçebiliyordu. Kapalıyken SQLite ve MariaDB tam takımında hata ayıklamaya
   bağlı kırmızı test çıkmadı; yanlış geçen testler (DepositTest, ProfileDuplicateTest) önceden `assertOk` ile düzeltildi (HATA-126). (M.U)

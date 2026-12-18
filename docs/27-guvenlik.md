@@ -1,0 +1,13 @@
+# 27. Güvenlik incelemesi (canlıya geçiş öncesi)
+
+Bu bölüm canlıya geçmeden önce yapılan uygulama güvenliği incelemesidir: izin matrisi, nesne erişimi (IDOR), girdiler (toplu atama, ham
+SQL, dosya yükleme, XSS), oturum ve kimlik doğrulama, gizli bilgiler, HTTP başlıkları. Bulunan her sorun ayrı committe, testiyle
+düzeltildi. Sunucu tarafı başlık önerileri docs/15 §15.3'te.
+
+## 27.1 Bulgular
+
+Önem: **Yüksek** (yetkisiz veri / işlem), **Orta** (koşula bağlı sızıntı ya da sertleştirme eksiği), **Düşük** (savunma derinliği).
+
+| # | Önem | Bulgu | Düzeltme |
+|---|---|---|---|
+| G-1 | Düşük | Kuyruğa alma / çıkarma (Queue Rooms) yalnız `reservations.view` istiyordu; görüntüleme yetkilisi rezervasyonu kuyruğa alabiliyordu | `reservations.checkin` gerekir; düğmeler yetkisize görünmez |

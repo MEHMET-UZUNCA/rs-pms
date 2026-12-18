@@ -12,7 +12,7 @@
                 @foreach ($rows as $r)
                     <tr data-id="{{ $r->id }}" @class(['bg-green-50' => $r->ready]) data-ready="{{ $r->ready ? 1 : 0 }}"
                         @if ($r->ready && Gate::allows('permission', 'reservations.checkin')) data-url-checkin="{{ route('reservations.check-in', $r->id) }}" @endif
-                        data-url-remove="{{ route('queue.remove', $r->id) }}" @can('permission', 'reservations.edit') data-url-edit="{{ route('reservations.edit', $r->id) }}" @endcan>
+                        @can('permission', 'reservations.checkin') data-url-remove="{{ route('queue.remove', $r->id) }}" @endcan @can('permission', 'reservations.edit') data-url-edit="{{ route('reservations.edit', $r->id) }}" @endcan>
                         <td class="font-semibold">{{ $r->room ?? '—' }}</td><td>{{ $r->room_type }}</td><td>{{ $r->display_name }}</td>
                         <td>{{ $r->adults }}{{ $r->children ? '+'.$r->children : '' }}</td><td>{{ \Illuminate\Support\Carbon::parse($r->departure_date)->format('d.m.Y') }}</td>
                         <td>@if ($r->room)<span @class(['font-semibold', 'text-ok' => $r->ready, 'text-danger' => ! $r->ready])>{{ $r->ready ? __('pms.queue.ready') : __('pms.queue.not_ready') }}</span>
@@ -33,8 +33,10 @@
             @can('permission', 'reservations.edit')
                 <a class="btn btn-side" data-needs-selection="queue-grid" data-action="edit" data-hotkey="alt+e">{{ __('pms.queue.assign_room') }} <span class="kbd ml-auto">Alt+E</span></a>
             @endcan
+            @can('permission', 'reservations.checkin')
             <form method="POST">@csrf @method('DELETE')
                 <button class="btn btn-side w-full" data-needs-selection="queue-grid" data-action="remove" data-hotkey="alt+d delete">{{ __('pms.queue.remove') }} <span class="kbd ml-auto">Alt+D</span></button></form>
+            @endcan
             <a href="{{ route('housekeeping.index', ['f' => 'vd']) }}" class="btn btn-side">{{ __('pms.hkscreen.title') }}</a>
             <a href="{{ route('home') }}" class="btn btn-side mt-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>
         </aside>
