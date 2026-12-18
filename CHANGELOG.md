@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Onay istekleri: Suite8'de karşılığı yok, kullanılmayacak (Geliştirici 1):** `pms_approval_requests` (Kamra `allowance_request`)
+  için ekran yapılmadı. Suite8'de amir onayı kuyruğu yoktur; yetki sınırını aşan işlem yetkili kullanıcıyla yerinde yapılır, nedeni yazılır.
+  RS PMS bunu yetki + zorunlu neden + denetim kaydıyla zaten yapıyor (fiyat sınırı, kredi limiti, elle fiyat, iptal cezası). Karar
+  docs/eksikler.md ("Karar verilenler"), docs/03 ve docs/09'a yazıldı. Test: DecidedUnusedTablesTest (uygulama tabloyu kullanmaz).
 - **Doluluğa göre fiyat (parti 6, Suite8 occupancy based rates) (Geliştirici 1):** Yeni ekran Ayarlar → Doluluğa Göre Fiyat
   (`/settings/occupancy-rates`, yetki `setup.occupancy_rates`: SUP, IT1, FOM, SLM). Kural fiyat koduna bağlı: otel ya da oda tipi
   doluluğu eşiğe ulaşınca gece fiyatına tutar / yüzde eklenir ya da başka fiyat koduna (fiyat seviyesi, aynı para birimi) geçilir; en

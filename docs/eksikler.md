@@ -162,3 +162,11 @@ Kullanıcı kararı: hepsi yapılacak, gerekmeyecek olanlar bekletilecek.
 - Medya, bildirimler, ön check-in, ödeme bağlantıları.
 - guest_registrations: otelle konuşulacak.
 
+**Karar verilenler** (tablo duruyor, ekranı yapılmayacak):
+
+- Onay istekleri (`pms_approval_requests`, Kamra `allowance_request`): **Suite8'de karşılığı yok, kullanılmayacak.** Suite8'de amir onayı
+  kuyruğu yoktur; yetki sınırını aşan işlem, o işlemin yetkisi olan kullanıcıyla (amir) yerinde yapılır ve nedeni yazılır. RS PMS bunu
+  zaten aynı biçimde yapar: yetki + zorunlu neden + denetim kaydı (fiyat sınırı onayı `reservations.guardrail_override`, kredi limiti
+  aşımı `cashiering.credit_override`, elle fiyat / gece fiyatı nedeni, iptal cezası `reservations.cancel_penalty`, kasa düzeltmeleri).
+  Tablo boş kalır; hiçbir ekran ya da servis yazmaz.
+

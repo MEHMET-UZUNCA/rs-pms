@@ -1433,7 +1433,8 @@ pms_approval_requests:    id, property_id, type (allowance/adjustment/rate_overr
                           approvable_type, approvable_id (folyo / rezervasyon / cari tahsilat), amount null, currency_code null,
                           reason_code_id FK null, reason TEXT, status (pending/approved/rejected/cancelled),
                           requested_by, requested_at, decided_by null, decided_at null, decision_note null
-                          — Yetki sınırını aşan işlemler amire onaya gider (Kamra allowance_request)
+                          — Yetki sınırını aşan işlemler amire onaya gider (Kamra allowance_request). Kullanılmıyor: Suite8'de
+                            karşılığı yok; amir onayı yetki + neden + denetim kaydıyla yerinde (docs/eksikler.md, Karar verilenler)
 pms_cashier_terminals:    id, property_id, code, name (Resepsiyon 1, Resepsiyon 2), outlet_id FK null,
                           default_float DECIMAL(14,2), printer_name null, is_active
 pms_cash_transfers:       id, property_id, business_date, kind (drop/transfer/float/bank_deposit),

@@ -15,7 +15,7 @@ Gösterim: ✅ tasarımda zaten var · ➕ bu karşılaştırmada eklendi · �
 |---|---|---|
 | `agent_action_log` | ⏭ | Yapay zekâ / MCP / Kamra platformu — kapsam dışı |
 | `ai_assistant_settings` | ⏭ | Yapay zekâ / MCP / Kamra platformu — kapsam dışı |
-| `allowance_request` | ➕ | pms_approval_requests |
+| `allowance_request` | ➕ | pms_approval_requests — kullanılmıyor: Suite8'de karşılığı yok, amir onayı yetki + neden + denetim kaydıyla (docs/eksikler.md) |
 | `banquet_checklist_template` | ➕ | pms_checklist_templates |
 | `banquet_checklist_template_task` | ➕ | pms_checklist_steps |
 | `banquet_dish` | ✅ | pms_menu_items |
@@ -46,7 +46,7 @@ Gösterim: ✅ tasarımda zaten var · ➕ bu karşılaştırmada eklendi · �
 | `city_ledger_account` | ✅ | pms_ar_accounts (+ restricted_reason) |
 | `city_ledger_entry` | ✅ | pms_ar_invoices / pms_ar_payments |
 | `company_billing_rule` | ✅ | pms_routing_rules |
-| `company_payment_request` | ✅ | pms_ar_payments + pms_approval_requests |
+| `company_payment_request` | ✅ | pms_ar_payments (onay: yetki + neden, pms_approval_requests kullanılmıyor) |
 | `copilot_conversation` | ⏭ | Yapay zekâ / MCP / Kamra platformu — kapsam dışı |
 | `corporate_account` | ✅ | pms_profiles (type = company) |
 | `credit_note` | ✅ | pms_invoices.type = credit_note |
@@ -97,7 +97,7 @@ Gösterim: ✅ tasarımda zaten var · ➕ bu karşılaştırmada eklendi · �
 | `outbound_webhook` | ➕ | pms_webhooks |
 | `outbound_webhook_delivery` | ➕ | pms_webhook_deliveries |
 | `payment_gateway_settings` | ✅ | pms_settings |
-| `petty_cash_voucher` | ✅ | pms_postings (kind = paid_out) + pms_approval_requests |
+| `petty_cash_voucher` | ✅ | pms_postings (kind = paid_out; onay: yetki + neden, pms_approval_requests kullanılmıyor) |
 | `pos_order` | 🔗 | Simphony (restoran POS) / RS ONE stok |
 | `pos_order_item` | 🔗 | Simphony (restoran POS) / RS ONE stok |
 | `pos_outlet` | ✅ | pms_outlets |
