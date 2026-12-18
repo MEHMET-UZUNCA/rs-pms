@@ -38,7 +38,7 @@ class SavedReportController extends Controller
         $data = $request->validate([
             'r' => ['required', 'string', Rule::in(array_keys(ReportCatalog::REPORTS))], 'title' => ['required', 'string', 'max:150'],
             'from' => ['nullable', 'string', 'max:20'], 'to' => ['nullable', 'string', 'max:20'], 'room_type' => ['nullable', 'integer'], 'user' => ['nullable', 'integer'],
-        ], [], ['title' => __('pms.saved.title_field')]);
+        ], [], ['r' => __('pms.tasks.report'), 'title' => __('pms.saved.title_field'), 'room_type' => __('pms.reports.col.room_type'), 'user' => __('pms.moves.user')]);
         $report = ReportCatalog::REPORTS[$data['r']];
         abort_unless(Gate::allows('permission', ReportCatalog::permission($report['group'])), 403);
         $shared = $request->boolean('is_shared');
