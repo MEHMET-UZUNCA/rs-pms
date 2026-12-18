@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **Folyo ekranında Ön fatura düğmesi kesilmez (Geliştirici 1, test turu 3 düşük c):** dar yan panelde uzun etiket satır kaydırır. (M.U)
 - **Blok ekranında son tarihler, attrition ve gece fiyatı (Geliştirici 1, test turu 3 düşük b):** blok formunda isim listesi ve
   depozito son tarihi, attrition %; gece gece kotada gece fiyatı — üyenin gecesi fiyat kodu yerine bu fiyatla yazılır (docs/03). (M.U)
 - **Opsiyondan sonra iptal edilen blok üyesinin odası otele döner (Geliştirici 1, test turu 3 düşük a):** bırakılmış gecelerde
