@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (a) — anonimleştirmede Simphony "oda/SOYAD" (Geliştirici 1):** çek mesajlarındaki "1102/YILMAZ" biçimi tam ad aramasına
+  girmediği için kalıyordu. Soyad artık yalnız misafirin kendi rezervasyonlarının odası ve tarih aralığındaki Simphony mesajlarında
+  (tam sözcük, ASCII biçimi dahil) maskelenir; başka oda / dönemdeki aynı soyada dokunulmaz (docs/07). (M.U)
 - **HATA-129 — Simphony iptali önce misafir payını azaltır (Geliştirici 1):** iptal, hakkı misafirin ödediği kısımdan önce geri
   veriyordu. Suite8 gibi çek bazında: iptal önce aynı çekte misafirin ödediği kısmı azaltır, kalanı hakka döner (400 çek = 300 hak +
   100 misafir; 150 iptal → 100 misafirden, 50 hakka) (docs/03, docs/04). (M.U)

@@ -6,6 +6,7 @@ use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
 use App\Support\Like;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -98,9 +99,59 @@ class ProfileAnonymizer
             });
         $scrub('pms_pbx_messages', 'id', ['payload'], DB::table('pms_pbx_messages')->whereIn('pbx_interface_id', $interfaces));
         $scrub('pms_pos_messages', 'id', ['raw', 'parsed'], DB::table('pms_pos_messages')->where('property_id', $profile->property_id));
+        $changed += $this->scrubPosChecks($profile, $resIds);
         $scrub('pms_outbox', 'id', ['payload'], DB::table('pms_outbox'));
         $scrub('pms_webhook_deliveries', 'id', ['payload'], DB::table('pms_webhook_deliveries'));
         $scrub('pms_legacy_import_errors', 'id', ['payload'], DB::table('pms_legacy_import_errors'));
+
+        return $changed;
+    }
+
+    /**
+     * Simphony çeklerindeki "oda/SOYAD" biçimi (tam ad aramasına girmez): yalnız misafirin kendi rezervasyonlarının odalarında ve
+     * tarih aralığında (konaklama ± 1 gün, o rezervasyona yazılan Simphony çeklerinin zamanı dahil) oda numarasını içeren mesajlarda
+     * soyad (tam sözcük, harf duyarsız, ASCII biçimi dahil) maskelenir. Başka oda ya da tarihteki aynı soyada dokunulmaz.
+     */
+    private function scrubPosChecks(Profile $profile, Collection $resIds): int
+    {
+        $last = trim((string) $profile->last_name);
+        if (mb_strlen($last) < 2 || $last === self::MASK || $resIds->isEmpty()) {
+            return 0;
+        }
+        $variants = array_unique(array_filter([$last, Str::ascii($last, 'tr'), substr((string) json_encode($last), 1, -1)]));
+        $pattern = '/(?<![\p{L}\p{N}])('.implode('|', array_map(fn ($v) => preg_quote($v, '/'), $variants)).')(?![\p{L}\p{N}])/iu';
+        $changed = 0;
+        foreach (DB::table('pms_reservations')->whereIn('id', $resIds)->get(['id', 'room_id', 'arrival_date', 'departure_date']) as $r) {
+            $checks = DB::table('pms_pos_postings')->where('reservation_id', $r->id)->get(['room_number', 'created_at']);
+            $roomIds = DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->whereNotNull('room_id')->distinct()->pluck('room_id')->push($r->room_id)->filter();
+            $rooms = DB::table('pms_rooms')->whereIn('id', $roomIds)->pluck('number')->merge($checks->pluck('room_number'))->map(fn ($n) => trim((string) $n))
+                ->filter()->unique()->values();
+            if ($rooms->isEmpty()) {
+                continue;
+            }
+            $dates = $checks->pluck('created_at')->map(fn ($d) => substr((string) $d, 0, 10))->push((string) $r->arrival_date, (string) $r->departure_date)->filter()->sort()->values();
+            $from = Carbon::parse($dates->first())->subDay()->startOfDay();
+            $to = Carbon::parse($dates->last())->addDays(2)->startOfDay();
+            DB::table('pms_pos_messages')->where('property_id', $profile->property_id)->whereBetween('created_at', [$from, $to])
+                ->where(function ($w) use ($rooms) {
+                    foreach ($rooms as $room) {
+                        Like::contains($w, 'raw', $room.'/', 'or');
+                    }
+                })->orderBy('id')->chunkById(200, function ($rows) use ($pattern, &$changed) {
+                    foreach ($rows as $row) {
+                        $update = [];
+                        foreach (['raw', 'parsed'] as $c) {
+                            $clean = $row->{$c} === null ? null : (string) preg_replace($pattern, self::MASK, (string) $row->{$c});
+                            if ($clean !== $row->{$c}) {
+                                $update[$c] = $clean;
+                            }
+                        }
+                        if ($update) {
+                            $changed += DB::table('pms_pos_messages')->where('id', $row->id)->update($update);
+                        }
+                    }
+                });
+        }
 
         return $changed;
     }
