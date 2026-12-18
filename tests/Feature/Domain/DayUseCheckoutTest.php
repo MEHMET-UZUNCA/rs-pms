@@ -117,6 +117,23 @@ class DayUseCheckoutTest extends DomainTestCase
         $this->assertSame([['err.a', 3]], LangCheck::duplicateKeys("<?php return ['err' => ['a' => 1, 'b' => ['a' => 2],\n\n 'a' => 3], 'a' => 4];"));
     }
 
+    /** HATA-119: iptal edilen günübirlik (çıkış = giriş) geri alınabilir; giriş günü geçmişse geri alınamaz. */
+    public function test_cancelled_day_use_can_be_reinstated(): void
+    {
+        $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+        $r = $this->book('2026-12-05', '2026-12-05', true);
+        $this->service->cancel($r->fresh(), $reason);
+        $back = $this->service->reinstate($r->fresh());
+        $this->assertSame(['confirmed', '2026-12-05', '2026-12-05', 1], [$back->status, $back->arrival_date->toDateString(), $back->departure_date->toDateString(),
+            $back->nightRows->where('status', 'expected')->count()]);
+
+        $past = $this->book('2026-12-01', '2026-12-01', true);
+        $this->service->cancel($past->fresh(), $reason);
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-02']);
+        $this->expectExceptionMessage(__('pms.res.err_reinstate_dates'));
+        $this->service->reinstate($past->fresh());
+    }
+
     public function test_day_use_room_charge_is_posted_at_check_out_and_counted(): void
     {
         $r = $this->dayUse('DUS1');

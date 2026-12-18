@@ -353,7 +353,9 @@ class ReservationService
             }
             $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toImmutable();
             $arrival = $reservation->arrival_date->toImmutable()->max($bd);
-            if ($reservation->departure_date->toImmutable()->lte($arrival)) {
+            // HATA-119: günübirlikte çıkış = giriş; giriş günü geçmemişse geri alınabilir
+            $departure = $reservation->departure_date->toImmutable();
+            if ($reservation->is_day_use ? ! $departure->isSameDay($arrival) : $departure->lte($arrival)) {
                 throw new ReservationException(__('pms.res.err_reinstate_dates'));
             }
             $previous = DB::table('pms_reservation_status_logs')->where('reservation_id', $reservation->id)->whereNotIn('to_status', ['cancelled', 'no_show'])

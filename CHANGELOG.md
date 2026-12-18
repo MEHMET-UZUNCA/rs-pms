@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **HATA-119 — iptal edilen günübirlik geri alınabilir (Geliştirici 1):** Reinstate çıkış = giriş olan günübirliği "tarih geçmiş"
+  sayıp reddediyordu; artık giriş günü geçmemiş günübirlik geri alınır, geçmişse reddedilir (docs/08). (M.U)
 - **HATA-121 — döviz faturada satırlar kendi döviz tutarıyla (Geliştirici 1):** EUR basılan faturada EUR yazılmış kayıt (ör. 100 EUR gece)
   fatura günü kuruyla yeniden çevrilmez, kendi tutarıyla görünür (folyo basımı gibi); döviz toplamı satırların toplamı. Kur farkı (550)
   faturaya girmez, folyoda kalır; "Ödenen" kur farkı düşülerek yazılır (Varsayılan (Suite8)) (docs/20 §13). (M.U)
