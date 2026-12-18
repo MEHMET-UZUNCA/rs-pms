@@ -448,10 +448,11 @@ class ReservationService
                 ->whereBetween('stay_date', [$from, $dayUse ? $from : CarbonImmutable::parse($to)->subDay()->toDateString()])
                 ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
                     ->when($reservation->share_group_id, fn ($w) => $w->where(fn ($x) => $x->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id))))
-                ->with('reservation:id,is_day_use,arrival_date,confirmation_number')->get(['id', 'reservation_id', 'stay_date']);   // paylaşımlı odada (share) aynı gruptakiler çakışma sayılmaz
+                ->with('reservation:id,is_day_use,arrival_date,confirmation_number,status')->get(['id', 'reservation_id', 'stay_date']);   // paylaşımlı odada (share) aynı gruptakiler çakışma sayılmaz
             // Varsayılan (Suite8): günübirlik misafirin günü odaya geceleyecek misafir gelebilir (ayar day_use_same_day_arrival); uyarıyla kabul
             $sameDay = ReservationOptions::get($reservation->property_id)['day_use_same_day_arrival'] ? $clashes->filter(fn ($n) => $dayUse
-                ? ! $n->reservation->is_day_use && $n->reservation->arrival_date->toDateString() === $n->stay_date->toDateString()
+                // HATA-125: geceleyecek misafir zaten içerideyse oda dolu — günübirlik verilemez
+                ? ! $n->reservation->is_day_use && $n->reservation->status !== 'in_house' && $n->reservation->arrival_date->toDateString() === $n->stay_date->toDateString()
                 : $n->reservation->is_day_use && $n->stay_date->toDateString() === $reservation->arrival_date->toDateString()) : collect();
             if ($clashes->count() > $sameDay->count()) {
                 throw new ReservationException(__('pms.err.room_taken', ['room' => $room->number]));

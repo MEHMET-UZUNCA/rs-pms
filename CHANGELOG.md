@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **HATA-125 — içeride misafiri olan odaya günübirlik (Geliştirici 1):** aynı gün geceleyecek misafir odaya girmişse günübirlik o
+  odaya verilmez (HATA-117'deki "aynı gün geliş" istisnası yalnız henüz gelmemiş misafir için) (docs/08). (M.U)
 - **HATA-124 (Yüksek) — ödemesiz günübirlik çıkış yapamıyordu (Geliştirici 1):** kasadaki çıkış her şeyi tek işleme sardığı için
   günübirlik oda ücreti iç işlem olarak çıkış reddiyle geri alınıyor, folyo 0,00 görünüp "bakiyesi kapanmamış folyo" deniyordu. Ücret
   artık çıkış işleminden önce ayrı yazılır (kasa ve blok çıkışı), folyoda kalır, iletide ödenecek tutar görünür; yeniden deneme çift

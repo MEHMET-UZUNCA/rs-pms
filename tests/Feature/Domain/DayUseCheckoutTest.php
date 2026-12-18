@@ -166,6 +166,27 @@ class DayUseCheckoutTest extends DomainTestCase
         $this->assertGreaterThan(0, (float) $stats->room_revenue);
     }
 
+    /** HATA-125: aynı gün geceleyecek misafir odaya girmişse (içeride) günübirlik o odaya verilemez; henüz gelmemişse uyarıyla verilir. */
+    public function test_day_use_cannot_take_a_room_whose_same_day_guest_is_in_house(): void
+    {
+        $stay = $this->book('2026-12-01', '2026-12-03', false);
+        $this->service->assignRoom($stay, $this->room('DUS1'));
+        $this->service->checkIn($stay->fresh());
+        $dayUse = $this->book('2026-12-01', '2026-12-01', true);
+        try {
+            $this->service->assignRoom($dayUse->fresh(), $this->room('DUS1'));
+            $this->fail('İçeride misafiri olan odaya günübirlik atandı');
+        } catch (ReservationException $e) {
+            $this->assertStringContainsString('DUS1', $e->getMessage());
+        }
+        $this->assertNull($dayUse->fresh()->room_id);
+
+        $arriving = $this->book('2026-12-01', '2026-12-02', false);   // gelmemiş aynı gün konaklama: uyarıyla kabul (HATA-117)
+        $this->service->assignRoom($arriving, $this->room('DUS2'));
+        $this->service->assignRoom($dayUse->fresh(), $this->room('DUS2'));
+        $this->assertCount(1, $this->service->takeWarnings());
+    }
+
     /** HATA-124: kasadan (BillingController) boş folyolu günübirlik çıkış — ücret yazılır ve reddedilen çıkışla geri alınmaz, ödenecek tutar iletide. */
     public function test_billing_check_out_keeps_day_use_charge_when_balance_refuses(): void
     {
