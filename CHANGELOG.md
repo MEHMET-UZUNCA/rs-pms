@@ -27,11 +27,53 @@
   gösteriyordu. Artık yalnız şimdiki iş gününden bir önceki günün çalışması sürdürülür. Daha eski "running" / "failed" çalışmalar devralma
   istemez; sonraki kapanış başlarken "Yerine geçildi" olur, notuna ve değişiklik kaydına yazılır. Hata iletisi boşsa genel ileti
   gösterilir. docs/07. (M.U)
-- **Yedek ayarları config/backup.php'de:** `pms:backup` ve `pms:health` `BACKUP_PATH` / `BACKUP_COPY_PATH` / `BACKUP_KEEP_DAYS`'i artık
-  `config('backup.*')` üzerinden okur (env() yalnız config/ içinde). `.env` anahtarları değişmedi. (M.U)
 - **E2E-2 — Kasa kapatma düğmesi örtülüyordu:** 1366×768'de açık vardiyada "Döviz bozma / kasa aktarımı" bölümü "Vardiyayı kapat"
   düğmesinin üstüne biniyordu. Düğmeye fareyle basılamıyordu, yalnız F10 çalışıyordu. Izgara satırları artık içerik kadar uzar
   (`auto-rows-max`). Tarayıcı duman testi buldu. (M.U)
+- **Düşük (b): başka üst kaydın alt kaydı 404 (Geliştirici 1):** Rezervasyon paketi, yönlendirme kuralı, sabit ücret, depozito isteği
+  durumu, refakatçi ve paket elemanı adreste başka rezervasyonun / paketin kaydıyla çağrılınca hiçbir şey yapmadan boş iletili 302
+  dönüyordu. Artık kayıt adresteki üst kayda ait değilse 404 (diğer ekranlar gibi). HATA-132 ret iletisi: flash ayarlı ve yönlendirilen
+  sayfada görünüyor (profil ekranından ve Referer olmadan; PrivacyTest'e eklendi). Test: WrongParentTest.
+- **Düşük (a): Türkçe doğrulama iletileri tamam (Geliştirici 1):** `lang/tr/validation.php` yalnız 16 kuralı içeriyordu; eksik kurallar
+  İngilizce'ye düşüyordu (ör. refakatçide "The Yaş field must be between 0 and 17.", "The Soyad field is required when profile id is not
+  present."). Laravel'in bütün kuralları Türkçe eklendi (between, required_without, after, date_format, mimes, password.* …). Refakatçi
+  formunda `profile_id` alan adı "Var olan profil": "Var olan profil seçilmediyse Soyad zorunlu.", "Yaş 0 ile 17 arasında olmalı.".
+  Yeni `TurkishValidationMessagesTest`: çerçevenin her kuralı Türkçe dosyada var. Test: AccompanyingGuestTest.
+- **HATA-134: CSP bildirimi hep 419 alıyordu (Geliştirici 1):** `/csp-report` rotası `ValidateCsrfToken`'ı çıkarıyordu; Laravel 13'te web
+  grubunda üst sınıf `PreventRequestForgery` çalıştığı için CSRF denetimi sürüyor, tarayıcının bildirimi 419 alıyor, hiçbir ihlal loga
+  yazılmıyordu. Rota artık `PreventRequestForgery`'yi çıkarır. Test testte kapalı olan gerçek CSRF ara katmanını açar (`/logout` 419,
+  `/csp-report` 204), rotanın çözülmüş ara katmanlarında CSRF olmadığını ve dakikada 30 sınırını (31. istek 429) denetler.
+  Test: SecurityHardeningTest. Belge: docs/27 §27.4.
+- **pms:golive-check pms:health'i kullanır (Geliştirici 1):** Kalp atışı, yedek, disk ve tarama klasörü denetimlerinin ikinci kopyası
+  kaldırıldı. Komut önce `SystemHealth`'in bütün satırlarını, sonra yalnız geçişe özgü satırları basar: .env / yapılandırma, CSP,
+  `BACKUP_COPY_PATH` girilmiş mi, arayüz kayıtları (Simphony, santral, TV) ve tarama klasörü açık mı, rota izin matrisi, kullanıcılar,
+  Logo. Durumlar `pms:health` ile aynı (TAMAM / UYARI / HATA); `--min-free-gb` geçer. Test: GoLiveCheckTest. Belge: docs/28 §28.1,
+  docs/15 §15.8 / §15.12 iki komuta tutarlı bağlanır; ilk haftanın günlük denetimi `pms:health`.
+- **pms:health yedek yolları ve env() koruması (Geliştirici 1):** origin/main (c0aa18b) birleştirildi; `pms:backup --files` korundu, yedek
+  yolları `config/backup.php`'den. `pms:health` de `BACKUP_PATH` / `BACKUP_COPY_PATH`'i `env()` ile okuyordu (canlıda yapılandırma
+  önbelleğinde boş: yedek diski ve ikinci kopya denetlenmezdi). Denetimler ortak `App\Support\Health\SystemHealth` sınıfına taşındı
+  (`pms:health` ve `pms:golive-check` kullanır), yollar config'den. Yeni `NoEnvOutsideConfigTest`: app/, routes/, database/'da `env()`
+  çağrısı varsa kırılır (yorumlar sayılmaz). Test: HealthCheckTest, BackupCommandTest. Belge: docs/15 §15.12.
+- **docs/28 canlıya geçiş günü (Geliştirici 1):** Yeni runbook, ayrıntı için ilgili bölümlere (15, 18, 04, 16, 23, 05, 27) bağlanır:
+  - Geçiş öncesi kontrol listesi: `pms:golive-check` tablosu ve elle bakılacaklar (kullanıcı / rol, API anahtarları, Logo, kabul testi, mutabakat).
+  - Geçiş gecesi sırası: yedek → Fidelio son gece kapanışı → dondurma → veri aktarımı (yer tutucu; Fidelio günlük veri aktarımı ayrı,
+    sonraki aşama, kullanıcı yönetir) → mutabakat → arayüzler → kip "Geçiş tamamlandı" → RS PMS'te ilk gece kapanışı.
+  - Arayüzlerin çevrilmesi ve doğrulaması: Simphony, santral ve TV (FIAS), kimlik tarayıcı.
+  - Geri dönüş planı: karar noktası, adımlar, Fidelio 30 gün okunabilir kalır.
+  - İlk hafta günlük kontroller; 7. gün CSP uygulama kararı.
+  docs/15 §15.8 docs/28'e bağlandı.
+- **`pms:golive-check` (Geliştirici 1):** Canlıya geçiş denetimi; her satır OK / UYARI / HATA, HATA varsa çıkış kodu 1. Denetlenenler:
+  - `.env`: APP_ENV production, APP_DEBUG false, APP_KEY, APP_URL https, Secure çerez; CSP uygulanıyor mu (uyarı); SMTP; ortak önbellek; kuyruk.
+  - Son 26 saatte yedek ve ikinci kopya klasörü.
+  - Kalp atışları (Ayarlar → Servisler ile aynı süreler): zamanlayıcı, kuyruk, Simphony, santral / TV.
+  - Kimlik tarama klasörü, rota izin matrisi (`pms:route-permissions`), etkin kullanıcılar ve ilk şifre değişikliği, Logo firma / dönem.
+  Test: GoLiveCheckTest. Belge: docs/28.
+- **Yedek yolu canlıda yok sayılıyordu (Geliştirici 1, go-live incelemesi):** `pms:backup` `BACKUP_PATH`, `BACKUP_COPY_PATH`,
+  `BACKUP_KEEP_DAYS`'i doğrudan `env()` ile okuyordu. Canlıda `php artisan optimize` yapılandırmayı önbelleğe aldığından `env()` boş döner:
+  yedek `/var/backups/rs-pms` yerine `storage/app/backups`'a yazılır, ikinci yere (ağ / ikinci disk) **kopyalanmazdı**. Değerler artık
+  yeni `config/backup.php`'den okunur. Test: BackupCommandTest. Belge: docs/15 §15.6.
+- **docs/27: kimlik taraması ekleri otel kararı (Geliştirici 1):** Açık soru kapandı — otel kararı: KVKK anonimleştirmesi kimlik
+  taraması eklerini silmez; kaldırılması istenen tarama personelce elle, mevcut ek silme yetkisiyle silinir. Kod değişikliği yok.
 - **Düşük (c): Do Not Move kaldırılıp aynı kayıtta oda değişimi (Geliştirici 1):** Kartta "Oda değiştirilmez" işareti kaldırılıp aynı
   kaydetmede oda değiştirilince eski (işaretli) değerle denetlendiği için reddediliyordu. Artık işaret kaldırılıyorsa oda değişikliğinden
   önce kaldırılır; işaretleme yine oda değişikliğinden sonra uygulanır. İşaret dururken kartta oda değişimi reddedilir. Test: RoomRackTest.

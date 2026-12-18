@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** Rezervasyon kartı → Credit Card sekmesi → Depozito istekleri: ekle, elle ödendi / iptal. */
@@ -35,6 +36,7 @@ class DepositController extends Controller
     public function status(Request $request, Reservation $reservation, int $deposit, DepositService $deposits): RedirectResponse
     {
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
+        abort_unless(DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('id', $deposit)->exists(), 404);   // Düşük (b)
         $data = $request->validate(['status' => ['required', Rule::in(['paid', 'cancelled', 'pending'])]]);
         $deposits->setStatus($reservation, $deposit, $data['status']);
 

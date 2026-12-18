@@ -80,6 +80,7 @@ class PackageController extends Controller
     {
         $p = app(Property::class)->id;
         abort_unless(DB::table('pms_packages')->where('id', $id)->where('property_id', $p)->exists(), 404);
+        abort_if($element && ! DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id)->exists(), 404);   // Düşük (b)
         foreach (['amount_adult', 'amount_child'] as $f) {
             $request->merge([$f => str_replace(',', '.', (string) $request->input($f)) ?: 0]);
         }
@@ -101,6 +102,7 @@ class PackageController extends Controller
     public function deleteElement(int $id, int $element): RedirectResponse
     {
         abort_unless(DB::table('pms_packages')->where('id', $id)->where('property_id', app(Property::class)->id)->exists(), 404);
+        abort_unless(DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id)->exists(), 404);   // Düşük (b)
         DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id)->delete();
 
         return redirect()->route('setup.packages.index', ['package' => $id])->with('status', __('pms.catalog.element_deleted'));

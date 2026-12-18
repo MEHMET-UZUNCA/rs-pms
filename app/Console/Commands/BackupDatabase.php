@@ -10,7 +10,7 @@ use Symfony\Component\Process\Process;
 /**
  * Veritabanı yedeği: MySQL / MariaDB'de mysqldump (--single-transaction, tutarlı ve kilitsiz), SQLite'ta dosya kopyası; gzip'lenir,
  * BACKUP_PATH'e (varsayılan storage/app/backups) yazılır, BACKUP_COPY_PATH verilmişse (ör. ağ paylaşımı / ikinci disk) oraya da kopyalanır,
- * BACKUP_KEEP_DAYS'ten eski yedekler silinir. Parola komut satırına değil geçici seçenek dosyasına yazılır.
+ * BACKUP_KEEP_DAYS'ten eski yedekler silinir (config/backup.php; canlıda yapılandırma önbellekli olduğundan env() kullanılmaz). Parola komut satırına değil geçici seçenek dosyasına yazılır.
  * --files: storage/app/private (ekler, kimlik taramaları, aktarım dosyaları; geçici "tmp" hariç) da aynı zaman damgasıyla
  * rs-pms_files_{zaman}.tar.gz olarak yedeklenir (gece 04:15 yedeği; geri yükleme scripts/geri-yukle.sh, docs/15 §15.6).
  */

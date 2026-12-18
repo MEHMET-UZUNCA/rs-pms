@@ -452,6 +452,7 @@ class ReservationCardController extends Controller
     public function removeRouting(Reservation $reservation, int $rule): RedirectResponse
     {
         $this->authorizeProperty($reservation);
+        abort_unless(DB::table('pms_routing_rules')->where('source_reservation_id', $reservation->id)->where('id', $rule)->exists(), 404);   // Düşük (b)
         DB::table('pms_routing_rules')->where('source_reservation_id', $reservation->id)->where('id', $rule)->update(['is_active' => false, 'updated_at' => now()]);
 
         return back()->with('status', __('pms.routing.removed'));

@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** HATA-115: Rezervasyon kartı → Packages sekmesi (Alt+4): ek paket (add-on) ekle / kaldır. */
@@ -46,6 +47,8 @@ class ReservationPackageController extends Controller
     public function destroy(Reservation $reservation, int $package): RedirectResponse
     {
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
+        // Düşük (b): başka rezervasyonun kaydı 404 (boş "kaldırıldı" yerine)
+        abort_unless(DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $package)->exists(), 404);
         PackagePosting::detach($reservation, $package);
 
         return back()->with('status', __('pms.card.addon_removed'))->with('tab', 'packages');

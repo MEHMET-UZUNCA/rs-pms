@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** Rezervasyon kartı → Fixed Charges sekmesi (Ctrl+8): sabit ücret ekle / sil. */
@@ -50,6 +51,7 @@ class FixedChargeController extends Controller
     public function destroy(Reservation $reservation, int $charge): RedirectResponse
     {
         abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
+        abort_unless(DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $charge)->exists(), 404);   // Düşük (b)
         $this->charges->delete($reservation, $charge);
 
         return back()->with('status', __('pms.fixed.deleted'))->with('tab', 'fixed_charges');

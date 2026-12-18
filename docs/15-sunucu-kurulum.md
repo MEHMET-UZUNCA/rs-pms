@@ -179,7 +179,8 @@ sudo ufw allow from 192.168.200.11 to any port 5010 proto tcp && sudo ufw allow 
 ## 15.6 Yedekleme ve geri yükleme
 
 `pms:backup` veritabanının tutarlı bir dökümünü alır: `--single-transaction` ile, tablo kilitlemeden. Dökümü gzip'ler, `BACKUP_PATH`'e
-yazar ve `BACKUP_COPY_PATH`'e kopyalar. `BACKUP_KEEP_DAYS`'ten eski yedekleri siler.
+yazar ve `BACKUP_COPY_PATH`'e kopyalar. `BACKUP_KEEP_DAYS`'ten eski yedekleri siler. Değerler `config/backup.php`
+üzerinden okunur; `.env` değişince `php artisan optimize` (yapılandırma önbelleği) yeniden çalıştırılır.
 
 `--files` ile `storage/app/private` da aynı zaman damgasıyla `rs-pms_files_{zaman}.tar.gz` olarak yedeklenir. Bu klasörde misafir
 ekleri, kimlik / pasaport taramaları ve aktarım dosyaları durur; geçici `tmp` klasörü yedeğe girmez.
@@ -290,6 +291,10 @@ bütün istekler 1.030 → 381 ms (4 çekirdek, 4 PHP işçisi; yük altındaki 
   HTML sayfalarında CSP (varsayılan yalnız rapor, `CSP_ENFORCE=true` ile uygulanır), HTTPS'te HSTS (§15.3, docs/27).
 
 ## 15.8 Kontrol listesi (canlıya geçmeden)
+
+Önce `php artisan pms:golive-check` (HATA kalmamalı): `pms:health`'in bütün satırlarını (§15.12) ve geçişe özgü denetimleri
+(.env, CSP, arayüz kayıtları, rota izin matrisi, kullanıcılar, Logo) birlikte basar. Geçiş gecesinin sırası, geri dönüş ve ilk hafta: docs/28.
+Canlıdan sonra her gün ve izleme cron'unda `pms:health` kullanılır.
 
 - [ ] `APP_DEBUG=false` (açıkken hata ekranları dosya yolu / sorgu gösterir; `scripts/guncelle.sh` `APP_ENV=production` ile
       `APP_DEBUG=true` görürse büyük UYARI basar), `APP_ENV=production`, HTTPS çalışıyor
@@ -503,7 +508,8 @@ cd /var/www/rs-pms && php artisan pms:health
 ```
 
 Komut bir tablo basar (TAMAM / UYARI / HATA). `--json` ile izleme araçları için JSON verir. HATA varsa çıkış kodu 1'dir; yalnız
-UYARI varsa 0'dır.
+UYARI varsa 0'dır. Denetimler `App\Support\Health\SystemHealth`'tedir; `pms:golive-check` (docs/28) aynı satırları basar, üstüne
+geçişe özgü denetimleri ekler. Yedek yolları `config/backup.php`'den okunur (§15.6).
 
 | Denetim | HATA ne zaman |
 |---|---|
