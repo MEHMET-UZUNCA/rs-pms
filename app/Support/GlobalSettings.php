@@ -53,6 +53,10 @@ class GlobalSettings
             'delete_logs_after_days' => ['int', 999], 'availability_forecast_days' => ['int', 365], 'check_imbalance' => ['bool', true], 'automatic_start' => ['bool', false],
             'stale_minutes' => ['int', 10],   // HATA-112: sinyali bu kadar dakika gelmeyen "running" kapanış takılı sayılır
         ],
+        // SORU-23: gece kapanışı MUR / DND işaretlerini silsin mi — Varsayılan (Suite8): hayır, işaretler kalır
+        'housekeeping' => [
+            'night_audit_reset_dnd_mur' => ['bool', false],
+        ],
         'profile' => [
             'default_language' => ['lang', 'tr'], 'default_country' => ['country', 'TR'], 'inactive_after_days' => ['int', 90],
             'zip_upper_case' => ['bool', true], 'duplicate_search' => ['bool', true], 'check_duplicates_after_edit' => ['bool', true],

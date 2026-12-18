@@ -102,6 +102,42 @@ class RoomsManagementTest extends DomainTestCase
         $this->assertSame(1, DB::table('pms_room_status_logs')->where('room_id', $room->id)->where('to_value', 'inspected')->count());
     }
 
+    private function audit(): int
+    {
+        $codes = array_keys(\App\Domain\NightAudit\Support\NightAuditAnswers::get($this->property));
+        \App\Domain\NightAudit\Support\NightAuditAnswers::save($this->property, array_fill_keys($codes, 'continue'), null);
+
+        return app(\App\Domain\NightAudit\Services\NightAuditService::class)->run($this->property, null, array_fill_keys($codes, 'test'));
+    }
+
+    /** @return array<string, ?string> */
+    private function flags(): array
+    {
+        return DB::table('pms_rooms')->whereIn('number', ['1102', '1104'])->orderBy('number')->pluck('service_flag', 'number')->all();
+    }
+
+    public function test_night_audit_keeps_mur_dnd_by_default_suite8(): void
+    {
+        $svc = app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class);
+        $svc->set($this->property, $this->roomId('1102'), 'mur', true);
+        $svc->set($this->property, $this->roomId('1104'), 'dnd', true);
+        $this->audit();
+        $this->assertSame(['1102' => 'mur', '1104' => 'dnd'], $this->flags());   // SORU-23 Varsayılan (Suite8): işaretler kalır
+    }
+
+    public function test_night_audit_resets_mur_dnd_when_setting_is_on(): void
+    {
+        $this->actingAs($this->user)->get('/settings/general?tab=housekeeping')->assertOk()->assertSee('night_audit_reset_dnd_mur', false);
+        \App\Support\GlobalSettings::save($this->property, 'housekeeping', ['night_audit_reset_dnd_mur' => true], null);
+        $svc = app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class);
+        $svc->set($this->property, $this->roomId('1102'), 'mur', true);
+        $svc->set($this->property, $this->roomId('1104'), 'dnd', true);
+        $runId = $this->audit();
+        $this->assertSame(['1102' => null, '1104' => null], $this->flags());
+        $this->assertSame(2, json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'advance_date')->value('result'), true)['service_flags_reset']);
+        $this->assertSame(2, DB::table('pms_room_service_flag_logs')->where('reason', 'night_audit')->where('state', 'off')->count());
+    }
+
     public function test_room_history_shows_guests_status_changes_and_outages(): void
     {
         $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$this->roomId('1102')], 'code' => 'INS'])->assertSessionHas('status');

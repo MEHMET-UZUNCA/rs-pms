@@ -292,7 +292,9 @@ birlikte servis işaretini de kaldırır. Süzgeç `Alt+9` MUR, `Alt+0` DND (say
 mor DND) Kat Hizmetleri, telefon ekranı (MUR ve DND sekmeleri), oda planı ve House Status'ta (MUR / DND satırları, ⬇ süzgece gider) aynı renktedir;
 üzerine gelince kim / ne zaman / kaynak; tıklayınca Room History'de odanın MUR / DND geçmişi (son 50 kayıt: işaret, kondu /
 kaldırıldı, neden, kaynak, kullanıcı ya da API istemcisi / arayüz, zaman). Kat hizmeti Clean / Inspected verince MUR (oda zaten temiz görünse de), check-out ve oda değişiminde
-(eski oda) ikisi de kendiliğinden kalkar. Oda otomasyonu / KNX: `POST /api/v1/rooms/{oda}/service-flags` (docs/11 §11.6).
+(eski oda) ikisi de kendiliğinden kalkar. Gece kapanışı işaretlere dokunmaz — Varsayılan (Suite8); Genel Ayarlar →
+Kat Hizmetleri → "Gece kapanışı MUR / DND işaretlerini kaldırır" (`housekeeping.night_audit_reset_dnd_mur`, SORU-23) açılırsa iş günü
+ilerlerken bütün işaretler kalkar (geçmişte neden "gece kapanışı"). Oda otomasyonu / KNX: `POST /api/v1/rooms/{oda}/service-flags` (docs/11 §11.6).
 Gece kapanışı dolu odaların kat durumunu değiştirmez (SORU-7; Suite8 parametresi "Room Status after N/A if occupied", Ayarlar →
 Rezervasyon seçenekleri, varsayılan No Action); oda yalnız check-out'ta ve oda değişiminde (eski oda) Dirty olur.
 

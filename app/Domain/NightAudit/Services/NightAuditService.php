@@ -561,13 +561,21 @@ class NightAuditService
         foreach (DB::table('pms_rooms')->where('property_id', $property->id)->where('is_pseudo', false)->whereNull('deleted_at')->pluck('id') as $roomId) {
             $hk->syncServiceStatus($property->id, (int) $roomId, $userId);
         }
+        // SORU-23: Genel Ayarlar → Housekeeping → "gece kapanışı MUR / DND işaretlerini kaldırır" (varsayılan kapalı, Suite8: işaretler kalır)
+        $flagsReset = 0;
+        if (GlobalSettings::value($property->id, 'housekeeping', 'night_audit_reset_dnd_mur')) {
+            $flags = app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class);
+            foreach (DB::table('pms_rooms')->where('property_id', $property->id)->whereNotNull('service_flag')->pluck('id') as $roomId) {
+                $flagsReset += $flags->clear($property->id, (int) $roomId, 'night_audit', $userId);
+            }
+        }
         // Fidelio "Availability forecast calculation (days)": müsaitlik penceresi her gün bir gün ileri kayar
         $horizon = CarbonImmutable::parse($next)->addDays(max(1, (int) GlobalSettings::value($property->id, 'night_audit', 'availability_forecast_days')));
         // EKSIK-47: müsaitlik ekranı GET'te hesaplamaz; tüm pencere her gece yeniden kurulur (toplu hesap, birkaç sorgu)
         $this->availability->rebuild($property->id, CarbonImmutable::parse($next), $horizon);
 
         // Opsiyon tarihi geçen / bırakma gününe gelen blok odaları genel müsaitliğe döner
-        return ['new_business_date' => $next, 'occupied_rooms_status' => $occupied, 'outages_expired' => $expired] + app(BlockService::class)->releaseDue($property->id, $next);
+        return ['new_business_date' => $next, 'occupied_rooms_status' => $occupied, 'outages_expired' => $expired, 'service_flags_reset' => $flagsReset] + app(BlockService::class)->releaseDue($property->id, $next);
     }
 
     /** @param  array<string, array<string, mixed>>  $snapshots  kapanış sırasında önceden alınmış raporlar (A2) */

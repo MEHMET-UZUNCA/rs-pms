@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **SORU-23 — gece kapanışında MUR / DND:** Genel Ayarlar'a Kat Hizmetleri sekmesi; "Gece kapanışı MUR / DND işaretlerini kaldırır"
+  (`housekeeping.night_audit_reset_dnd_mur`). Varsayılan (Suite8): kapalı, işaretler kalır; açıkken iş günü ilerlerken kalkar (neden
+  `night_audit`, adım sonucunda `service_flags_reset`). docs/07. (M.U)
 - **HATA-104 — OOO / OOS süresi bitince dönüş durumu:** bitiş tarihine gelen, elle kaldırılmamış OOO / OOS gece kapanışında
   (iş günü ilerlerken) kapanır ve oda kayıttaki "Sonraki durum"u alır (oda durum geçmişine yazılır); önceden yalnız hizmet durumu
   düzeliyordu. Kapanış adım sonucunda `outages_expired`. docs/07. (M.U)
