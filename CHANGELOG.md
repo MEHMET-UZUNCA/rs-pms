@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **HATA-108 — alınmış üyesi olan oda tipi bloktan çıkarılamaz (Geliştirici 1):** blok düzenlemede üyesi olan tipin kotası artık
+  sessizce silinmez, kayıt iletiyle reddedilir (docs/03 blok kuralları). (M.U)
 - **EKSIK-111 — cari alacak sonraki faturaya uygulanır (Geliştirici 1):** açık alacak satırı (eksi elle borç / aktarım) "Alacağı
   uygula" ile işaretli ya da en eski açık faturaya uygulanır, geri alınabilir (`pms_ar_allocations.credit_ar_invoice_id`); geçmiş
   tarihli yaşlandırma uygulamayı tarihiyle sayar. Dağıtılmamış tahsilat sonraki faturaya dağıtılır. Hatırlatma mektubu alacakları,

@@ -255,4 +255,20 @@ class BlockScenarioTest extends DomainTestCase
         $this->assertSame('confirmed', $r->fresh()->status);
         $this->assertSame($before + 2, $sold());
     }
+
+    /** HATA-108: alınmış üyesi olan oda tipi bloktan çıkarılamaz; üyesi olmayan tip çıkarılabilir. */
+    public function test_room_type_with_members_cannot_be_removed(): void
+    {
+        $block = $this->block();
+        $this->pick($block, 1);
+        $payload = ['code' => 'QAB', 'name' => 'QA Grup', 'type' => 'group', 'block_status' => 'DEF', 'profile_id' => $block->profile_id,
+            'start_date' => $this->bd->format('d.m.Y'), 'end_date' => $this->bd->copy()->addDays(3)->format('d.m.Y'), 'cutoff_date' => '',
+            'rate_code_id' => $block->rate_code_id, 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id];
+        $this->actingAs($this->user)->put("/blocks/{$block->id}", $payload + ['rooms' => [$this->id('pms_room_types', 'ESU') => 2]])
+            ->assertSessionHas('error', '1 reservation(s) are picked up in room type YMF; the room type cannot be removed from the block. Move them to another type or cancel them first.');
+        $this->assertSame(3, DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $this->id('pms_room_types', 'YMF'))->count());
+        // üyesi olmayan ESU çıkarılabilir
+        $this->actingAs($this->user)->put("/blocks/{$block->id}", $payload + ['rooms' => [$this->id('pms_room_types', 'YMF') => 4]])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame(0, DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $this->id('pms_room_types', 'ESU'))->count());
+    }
 }

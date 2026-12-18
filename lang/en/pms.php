@@ -685,6 +685,7 @@ Müller, Anna
         'closed_reservation' => 'A closed reservation cannot be changed (status: :status).',
         'day_use_same_day' => 'A day-use reservation departs on its arrival day.',
         'block_over_allotment' => ':date, :type: rooms picked up (:picked) would exceed the block allotment (:allotted); increase the allotment first.',
+        'block_type_picked' => ':count reservation(s) are picked up in room type :type; the room type cannot be removed from the block. Move them to another type or cancel them first.',
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',

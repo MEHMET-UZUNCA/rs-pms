@@ -82,6 +82,17 @@ class BlockService
                 ])]);
             }
 
+            // HATA-108: alınmış üyesi olan oda tipi bloktan çıkarılamaz (kotası sessizce silinirdi); önce üyeler taşınır ya da iptal edilir
+            $removed = DB::table('pms_block_inventory')->where('block_id', $block->id)->whereNotIn('room_type_id', array_keys(array_filter($rooms)) ?: [0])
+                ->distinct()->pluck('room_type_id')->all();
+            if ($removed) {
+                $members = Reservation::query()->where('pms_reservations.block_id', $block->id)->whereNotIn('pms_reservations.status', ['cancelled', 'no_show'])
+                    ->whereIn('pms_reservations.room_type_id', $removed)
+                    ->join('pms_room_types as t', 't.id', '=', 'pms_reservations.room_type_id')->groupBy('t.code')->selectRaw('t.code, COUNT(*) AS c')->first();
+                if ($members) {
+                    throw new ReservationException(__('pms.err.block_type_picked', ['type' => $members->code, 'count' => (int) $members->c]));
+                }
+            }
             // Kota: blok dışındaki geceler silinir, her tip için her gece aynı sayı
             DB::table('pms_block_inventory')->where('block_id', $block->id)
                 ->where(fn ($q) => $q->where('date', '<', $from->toDateString())->orWhere('date', '>=', $to->toDateString())->orWhereNotIn('room_type_id', array_keys(array_filter($rooms)) ?: [0]))
