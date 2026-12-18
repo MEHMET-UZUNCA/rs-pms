@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **SORU-24 kararı — blok bırakma günü gece gece (Geliştirici 1):** Varsayılan (Suite8): her gece o geceye N gün kalınca bırakılır
+  (mevcut davranış); bütün bloğun bırakılması opsiyon tarihiyle. Belgelendi, ayar eklenmedi (docs/03 blok kuralları). (M.U)
 - **HATA-113 — gelen yönlendirmesi olan misafirin çıkışında uyarı (Geliştirici 1):** başka açık rezervasyonun harcamaları bu
   misafire yönlendiriliyorsa check-out (tekli ve blok toplu) önce uyarır: kaynak oda, ad, onay no ve çıkıştan sonra harcamaların
   kaynağın kendi folyosunda kalacağı (docs/24 §1). (M.U)

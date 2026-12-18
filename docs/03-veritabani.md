@@ -722,6 +722,9 @@ Kurallar (Suite8 davranışı):
   (confirmed) olur, durum geçmişine yazılır ve müsaitlikten kesin olarak düşülür. Eski veri `2026_12_22_100000_hata109_definite_block_members`
   göçüyle düzeltilir (kaynak `migration`).
 - **Opsiyon (cutoff_date)** geçince gece kapanışı alınmamış odaları bırakır (released) ve otelin müsaitliğine döndürür.
+- **Bırakma günü (release_days) — SORU-24, Varsayılan (Suite8): gece gece (rolling) bırakma.** Her gece, o geceye N gün kalınca
+  alınmamış odaları bırakılır (gece kapanışında: iş günü … iş günü + N arasındaki geceler); blok bütün olarak bırakılmaz. Bloğun tamamını
+  bir tarihte bırakmak için opsiyon tarihi (cutoff_date) kullanılır. Ayrı ayar yok.
 - **Açık üyesi olan blok iptal edilemez** ("Blokta açık N rezervasyon var; önce onları iptal edin ya da bloktan çıkarın"). Üyelerin blokla
   birlikte toplu iptali kullanıcı kararını bekliyor.
 

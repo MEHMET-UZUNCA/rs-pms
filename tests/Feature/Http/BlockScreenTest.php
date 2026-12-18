@@ -175,6 +175,9 @@ class BlockScreenTest extends DomainTestCase
         $released = fn (string $date) => (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', $date)->value('released');
         $this->assertSame([2, 4, 6, 0], [$released($d(0)), $released($d(1)), $released($d(2)), $released($d(3))]);
         $this->assertSame(0, app(BlockService::class)->releaseDue($this->property, $this->bd->toDateString())['rooms_released']);
+        // SORU-24: gece gece (rolling): ertesi gün +3 gecesi de bırakılır (o geceye 2 gün kaldı)
+        $this->assertSame(4, app(BlockService::class)->releaseDue($this->property, $d(1))['rooms_released']);
+        $this->assertSame(4, $released($d(3)));
         $this->actingAs($this->user)->get("/blocks/{$block->id}")->assertSee('−4');
 
         // Toplu çıkış: bugün çıkacak, bakiyesi sıfır üye çıkar; bakiyeli olan bildirilir
