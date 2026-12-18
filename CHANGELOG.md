@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Düşük (l): İngilizce doğrulama iletileri alan adıyla başlar (Geliştirici 1):** "The Adjustment reason field is required." gibi
+  iletilerde büyük harfli etiket "The"dan sonra geliyordu. Tek kural: alan adı cümle başında ve ekrandaki gibi (":Attribute …"):
+  "Adjustment reason is required.", "Nationality is not a valid choice.", "Amount cannot be zero."; başka alana gönderme (:other)
+  ekrandaki adıyla. Framework'ün bütün İngilizce iletileri lang/en/validation.php'de bu biçimde. Test: ValidationWordingTest (hiçbir
+  ileti "The :attribute" ile başlamaz), AccompanyingGuestTest.
 - **SORU-33: eksi tutarlı harcama kaydı ayrı hak ister — Varsayılan (Suite8) (Geliştirici 1):** Folyoda elle kayıt ve hızlı kayıtta eksi
   tutar yeni `cashiering.post_negative` hakkını ister (SUP, ACC, admin; FOA'da yok). Hakkı olmayana "Eksi tutarlı harcama kaydı hakkı
   gerekir" iletisi; düzeltme (adjust), ters kayıt, transfer ve cari hesap kayıtları kendi haklarıyla yürür. Ayar Genel ayarlar → Billing

@@ -239,7 +239,7 @@ return [
         'day_use_posted' => 'Day-use room charge :amount :currency posted; amount due :balance :currency. Settle it, then check out again.',
         'allowance_credited' => 'Unused package allowance :amount :currency credited to the folio; amount due :balance :currency.',
         'allowance_credited_refund' => 'Unused package allowance :amount :currency credited to the folio; refund due to the guest :balance :currency. Refund it, then check out again.',
-        'err_zero_amount' => 'The :attribute cannot be zero.',
+        'err_zero_amount' => ':Attribute cannot be zero.',
         'err_negative_right' => 'Posting a negative charge needs the "Post negative charges" right. Correct the wrong posting with Adjust or a reversal, or ask an authorised user to post it.',
     ],
 
