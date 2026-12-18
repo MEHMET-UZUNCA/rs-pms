@@ -421,13 +421,15 @@ class ArService
         });
     }
 
-    /** Hesap bakiyesi: açık faturalar − dağıtılmamış tahsilat. */
+    /**
+     * Hesap bakiyesi (HATA-110: tek kaynak): bütün cari satırların tutarı − bütün tahsilatlar (ters kayıtlar eksi). Ekstrenin kapanış
+     * bakiyesiyle aynı formül; durum alanına bakmaz — eksi elle borç (alacak düzeltmesi), silme ve aktarım her ekranda aynı sayılır.
+     * Liste, yaşlandırma toplamı, kredi limiti denetimi ve hatırlatma mektubu bunu ya da aynı sonucu veren açık tutarları kullanır.
+     */
     public function balance(int $accountId): float
     {
-        $open = (float) DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->whereIn('status', ['open', 'partially_paid', 'disputed'])->sum('open_amount');
-        $credit = (float) DB::table('pms_ar_payments')->where('ar_account_id', $accountId)->whereNull('reversal_of_id')->sum('unallocated_amount');
-
-        return round($open - $credit, 2);
+        return round((float) DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->sum('amount')
+            - (float) DB::table('pms_ar_payments')->where('ar_account_id', $accountId)->sum('amount'), 2);
     }
 
     /**
@@ -442,7 +444,8 @@ class ArService
             return $this->agingAsOf($accountId, $asOf);
         }
         $buckets = array_fill_keys(array_keys(self::AGING), 0.0);
-        foreach (DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->whereIn('status', ['open', 'partially_paid', 'disputed'])->get(['due_date', 'open_amount']) as $inv) {
+        // HATA-110: açık tutarı olan her satır (durumdan bağımsız: eski "paid" durumlu eksi elle borç da sayılır); kapalı satırın açığı 0
+        foreach (DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->where('open_amount', '<>', 0)->get(['due_date', 'open_amount']) as $inv) {
             $late = (int) CarbonImmutable::parse($inv->due_date)->diffInDays($asOf, false);
             foreach (self::AGING as $key => [$from, $to]) {
                 if (($from === null || $late >= $from) && ($to === null || $late <= $to)) {

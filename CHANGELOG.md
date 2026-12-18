@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-110 — eksi elle cari kayıt her yerde sayılır (Geliştirici 1):** cari bakiye tek kaynaktan (satır tutarları − tahsilatlar,
+  ekstreyle aynı); yaşlandırma durumdan bağımsız açık tutarla. Eski "paid" durumlu eksi elle borç da liste, bakiye, yaşlandırma ve
+  kredi limiti denetiminde ekstreyle aynı sonucu verir (docs/17). (M.U)
 - **HATA-109 — blok kesinleşince üyeler de kesinleşir (Geliştirici 1):** blok tentative → definite olunca önceden alınmış kesin
   olmayan üyeler confirmed olur (durum geçmişiyle), envanter yenilenir; mevcut kesin blokların üyeleri veri göçüyle düzeltilir
   (docs/03 blok kuralları). (M.U)

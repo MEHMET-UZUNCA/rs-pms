@@ -104,6 +104,38 @@ class AccountsReceivableTest extends DomainTestCase
         $this->assertSame([300.0, 1000.0, 0.0, 1300.0], [$nov27['current'], $nov27['d60'], $nov27['unallocated'], $nov27['total']]);
     }
 
+    /** HATA-110: eksi elle borç (alacak) ve dağıtılmamış tahsilat liste, bakiye, yaşlandırma, ekstre ve kredi limitinde aynı (QAR73032: −250). */
+    public function test_negative_manual_entry_counts_everywhere(): void
+    {
+        $acc = DB::table('pms_ar_accounts')->find(app(ArService::class)->saveAccount($this->property, ['profile_id' => $this->company(), 'name' => 'Alacaklı Ltd',
+            'status' => 'active', 'payment_terms_days' => 30, 'currency_code' => 'TRY', 'credit_limit' => 100], null, null));
+        $ar = app(ArService::class);
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/charges", ['amount' => '-200,00', 'reference' => 'Alacak düzeltmesi', 'document_date' => '01.11.2026'])
+            ->assertSessionHasNoErrors();
+        $code = (int) TransactionCode::where('property_id', $this->property)->where('type', 'payment')->where('payment_kind', 'bank_transfer')->value('id');
+        $this->actingAs($this->user)->post("/accounts-receivable/{$acc->id}/payments", ['transaction_code_id' => $code, 'amount' => '50,00', 'reference' => 'EFT'])
+            ->assertSessionHasNoErrors();
+        // eski kayıt: eksi elle borç "paid" durumuyla kalmış (göçten önce yazılmış) — yine sayılır
+        DB::table('pms_ar_invoices')->where('ar_account_id', $acc->id)->update(['status' => 'paid']);
+
+        $st = $ar->statement((int) $acc->id, CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-12-31'));
+        $aging = $ar->aging((int) $acc->id, CarbonImmutable::parse('2026-12-01'));
+        $this->assertSame([-250.0, -250.0, -250.0, -200.0], [$st['closing'], $ar->balance((int) $acc->id), $aging['total'], $aging['current']]);
+        $this->assertSame([-200.0, -200.0], [$ar->aging((int) $acc->id, CarbonImmutable::parse('2026-11-30'))['total'],   // tahsilat 01.12'de
+            $ar->statement((int) $acc->id, CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-11-30'))['closing']]);
+        $this->actingAs($this->user)->get('/accounts-receivable')->assertOk()->assertSee('-250,00')->assertDontSee('-50,00');
+        // kredi limiti alacağı da sayar: 100 limitli hesaba 340 TL şehir hesabı (−250 + 340 = 90) geçer, 360 TL geçmez
+        GlobalSettings::save($this->property, 'ar', ['check_credit_limit_on_checkout' => true], null);
+        try {
+            $ar->cityLedger($acc, (int) DB::table('pms_folios')->value('id'), 360, 'CL', null);
+            $this->fail('limit aşılmalıydı');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString($acc->account_number, $e->getMessage());
+        }
+        $this->assertGreaterThan(0, $ar->cityLedger($acc, (int) DB::table('pms_folios')->value('id'), 340, 'CL', null));
+        $this->assertSame(90.0, $ar->balance((int) $acc->id));
+    }
+
     public function test_screens_payment_allocation_reverse_statement_reminder_and_aging(): void
     {
         $company = $this->company();

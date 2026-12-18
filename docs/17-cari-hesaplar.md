@@ -16,6 +16,9 @@ Fidelio Accounts Receivable karşılığı. Menü: **Cashiering → Cari hesapla
    reddedilir: bu kod yalnız folyoda depozito kesintisinde yazılır.
 3. **Elle borç:** Açılış bakiyesi (Fidelio'dan devir) ya da düzeltme; folyosuz fatura. Eksi tutar alacak düzeltmesidir: açık kalır,
    bakiye, yaşlandırma (vade kovası) ve ekstre aynı sonucu verir; tahsilat dağıtımı yalnız artı tutarlı faturalara yapılır.
+   **Tek bakiye kaynağı (HATA-110):** hesap bakiyesi = bütün cari satırların tutarı − bütün tahsilatlar (ekstre kapanışıyla aynı formül,
+   durum alanına bakmaz). Liste, kredi limiti denetimi bunu kullanır; yaşlandırma açık tutarı olan her satırı (eski "paid" durumlu eksi
+   elle borç dahil) kovasına koyar, toplamı bakiyeye eşittir.
 4. **Ekstre:** Dönem başı bakiye, faturalar ve tahsilatlar (yürüyen bakiye), dönem sonu; yaşlandırma özeti. Her basım kaydedilir
    (`pms_ar_statements`). "Print 0 balance transactions" kapalıysa sıfır tutarlı satırlar basılmaz.
 5. **Hatırlatma mektubu:** Vadesi geçmiş faturalar; seviye 1 → 2 → 3 (metin sertleşir), her basım kaydedilir (`pms_ar_reminders`).
