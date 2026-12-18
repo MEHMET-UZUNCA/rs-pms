@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Güvenlik G-6: güvenli oturum çerezi ve kısa "Beni hatırla" (Geliştirici 1):** `APP_URL` https ise oturum çerezi varsayılan olarak `Secure`
+  (`SESSION_SECURE_COOKIE` ile değiştirilebilir); "Beni hatırla" çerezi ~400 gün yerine 12 saat (`AUTH_REMEMBER_MINUTES`, bir vardiya).
+  docs/27, docs/15. (M.U)
 - **Güvenlik G-5: web API anahtarının süresi (Geliştirici 1):** `pms_api_clients.expires_at`; `pms:api-client` yeni anahtarı varsayılan 365 gün
   geçerli açar (`--days=N`, `--days=0` süresiz), süresi dolan anahtar 401 alır, `--list` bitişi gösterir. Var olan anahtarlar süresiz kalır.
   docs/27, docs/11. (M.U)

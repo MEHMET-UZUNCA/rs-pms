@@ -153,4 +153,26 @@ class SessionSecurityScenarioTest extends DomainTestCase
         $this->login('Gizli-sifre1')->assertSessionHasErrors(['login' => __('pms.login.failed')]);
         Hash::shouldHaveReceived('check')->twice();
     }
+
+    /** Güvenlik G-6: "Beni hatırla" 12 saat; APP_URL https ise oturum çerezi Secure. */
+    public function test_remember_cookie_lasts_one_shift_and_cookie_is_secure_on_https(): void
+    {
+        $response = $this->post('/login', ['login' => 'QFO', 'password' => 'Gizli-sifre1', 'remember' => 1])->assertRedirect();
+        $cookie = collect($response->headers->getCookies())->first(fn ($c) => str_starts_with($c->getName(), 'remember_web_'));
+        $this->assertNotNull($cookie);
+        $this->assertEqualsWithDelta(now()->addMinutes(720)->getTimestamp(), $cookie->getExpiresTime(), 60);
+
+        [$server, $env] = [$_SERVER['APP_URL'] ?? null, $_ENV['APP_URL'] ?? null];
+        foreach (['https://pms.rocks.local' => true, 'http://localhost' => false] as $url => $secure) {
+            $_SERVER['APP_URL'] = $_ENV['APP_URL'] = $url;
+            $this->assertSame($secure, (require base_path('config/session.php'))['secure'], $url);
+        }
+        foreach ([[&$_SERVER, $server], [&$_ENV, $env]] as [&$bag, $value]) {
+            if ($value === null) {
+                unset($bag['APP_URL']);
+            } else {
+                $bag['APP_URL'] = $value;
+            }
+        }
+    }
 }

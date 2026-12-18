@@ -41,6 +41,8 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // Güvenlik G-6: "Beni hatırla" çerezi Laravel'in varsayılanı ~400 gün yerine 12 saat (bir vardiya); ortak ön büro bilgisayarları
+            'remember' => (int) env('AUTH_REMEMBER_MINUTES', 720),
         ],
     ],
 
