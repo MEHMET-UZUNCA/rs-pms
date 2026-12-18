@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük (b) — "Son vardiyalarım" farkı döviz döviz (Geliştirici 1):** fark sütunu dövizleri ve mutlak değerleri toplamıyordu; artık
+  her döviz için kendi farkı işaretiyle gösterilir (ör. "5,00 EUR · -10,00 TRY"). (M.U)
 - **Düşük (a) — kör sayım reddi ekranda (Geliştirici 1):** kasa kapanışında boş bırakılan nakit satırı için ret iletisi artık formun
   üstünde görünür (önce yalnız alan kırmızı oluyordu). (M.U)
 - **SORU-27 — KVKK anonimleştirme yetkisi ve arayüz kayıtları (Geliştirici 1):** yeni yetki `profiles.anonymize` (SUP, IT1); düğme ve

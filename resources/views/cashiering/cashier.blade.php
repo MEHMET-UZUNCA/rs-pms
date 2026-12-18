@@ -53,7 +53,8 @@
                 @forelse ($recent as $s)
                     <tr><td><a class="text-brand-600 hover:underline" href="{{ route('cashier.report', $s->id) }}">#{{ $s->number }} {{ $s->name }}</a></td><td>{{ \Illuminate\Support\Carbon::parse($s->business_date)->format('d.m.Y') }}</td>
                         <td>{{ __('pms.cashier.statuses.'.$s->status) }}</td><td>{{ $d($s->closed_at) }}</td>
-                        <td @class(['text-right tabular-nums', 'text-danger font-semibold' => (float) ($differences[$s->id] ?? 0) > 0])>{{ $s->status === 'closed' ? $m($differences[$s->id] ?? 0) : '' }}</td></tr>
+                        @php $diff = $differences[$s->id] ?? []; @endphp
+                        <td @class(['text-right tabular-nums', 'text-danger font-semibold' => $diff !== []]) data-shift-difference="{{ $s->id }}">@if ($s->status === 'closed'){{ $diff === [] ? $m(0) : collect($diff)->map(fn ($v, $c) => $m($v).' '.$c)->implode(' · ') }}@endif</td></tr>
                 @empty
                     <tr><td colspan="5" class="text-center text-muted py-3">{{ __('pms.common.no_records') }}</td></tr>
                 @endforelse
