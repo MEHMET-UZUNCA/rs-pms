@@ -96,45 +96,55 @@
             @if ($canPost)
                 <div class="grid gap-2 px-3 py-2 border-t border-line bg-surface lg:grid-cols-2">
                     @php $postLimit = (float) \App\Support\GlobalSettings::value($currentProperty->id, 'billing', 'posting_warning_limit'); @endphp
+                    @php
+                        // HATA-135: iki form da "amount" / "currency_code" gönderir; eski girdi ve hata işareti yalnız gönderilen forma döner,
+                        // Suite8 gibi imleç hatalı alanda kalır (ilk hatalı alana autofocus). İleti düzeni layouts/app hata kutusunda.
+                        $sentForm = old('_form');
+                        $bad = fn (string $form, string $field) => $sentForm === $form && $errors->has($field);
+                        $focus = fn (string $form, array $fields) => $sentForm === $form ? collect($fields)->first(fn ($f) => $errors->has($f)) : null;
+                        $postFocus = $focus('charge', ['code', 'amount', 'quantity', 'currency_code', 'description']);
+                        $payFocus = $focus('payment', ['payment_code_id', 'amount', 'currency_code', 'ar_account_id', 'voucher_number']);
+                        $payCode = $sentForm === 'payment' && old('payment_code_id') ? (int) old('payment_code_id') : (int) $paymentCodes->first()?->id;
+                    @endphp
                     <form method="POST" action="{{ route('billing.post') }}" class="flex flex-wrap items-end gap-2" data-posting-limit="{{ $postLimit }}"
                           onsubmit="const n = s => parseFloat(String(s).replace(/\./g, '').replace(',', '.')) || 0, a = Math.abs(n(this.amount.value) * (n(this.quantity.value) || 1)), l = parseFloat(this.dataset.postingLimit) || 0; return ! l || a <= l || confirm(@js(__('pms.billing.limit_confirm', ['limit' => number_format($postLimit, 2, ',', '.')])));">
-                        @csrf @foreach ($target as $k => $val)<input type="hidden" name="{{ $k }}" value="{{ $val }}">@endforeach
+                        @csrf @foreach ($target as $k => $val)<input type="hidden" name="{{ $k }}" value="{{ $val }}">@endforeach<input type="hidden" name="_form" value="charge">
                         <b class="w-full text-[12px]">{{ __('pms.billing.post') }} <span class="kbd">Alt+P</span></b>
                         <label class="w-24"><span class="field-label">{{ __('pms.billing.department_code') }}</span>
-                            <input name="code" list="manual-codes" value="{{ old('code') }}" class="input @error('code') input-error @enderror" data-hotkey="alt+p" autocomplete="off" required></label>
+                            <input name="code" list="manual-codes" value="{{ $sentForm === 'charge' ? old('code') : '' }}" @class(['input', 'input-error' => $bad('charge', 'code')]) data-hotkey="alt+p" autocomplete="off" required @if ($postFocus === 'code') autofocus @endif></label>
                         <datalist id="manual-codes">@foreach ($manualCodes as $c)<option value="{{ $c->code }}">{{ $c->name }}</option>@endforeach</datalist>
-                        <label class="w-28"><span class="field-label">{{ __('pms.billing.unit_price') }}</span><input name="amount" value="{{ old('amount') }}" inputmode="decimal" class="input" required></label>
-                        <label class="w-16"><span class="field-label">{{ __('pms.billing.qty') }}</span><input name="quantity" value="{{ old('quantity', 1) }}" inputmode="decimal" class="input"></label>
+                        <label class="w-28"><span class="field-label">{{ __('pms.billing.unit_price') }}</span><input name="amount" value="{{ $sentForm === 'charge' ? old('amount') : '' }}" inputmode="decimal" @class(['input', 'input-error' => $bad('charge', 'amount')]) required @if ($postFocus === 'amount') autofocus @endif></label>
+                        <label class="w-16"><span class="field-label">{{ __('pms.billing.qty') }}</span><input name="quantity" value="{{ $sentForm === 'charge' ? old('quantity', 1) : 1 }}" inputmode="decimal" @class(['input', 'input-error' => $bad('charge', 'quantity')]) @if ($postFocus === 'quantity') autofocus @endif></label>
                         @if ($currencies->contains(fn ($c) => $c !== $baseCurrency))
                             {{-- Suite8: paid-out dövizde verilebilir (günün nakit kuruyla); diğer kodlar yalnız otel para biriminde --}}
                             <label class="w-20"><span class="field-label">{{ __('pms.paid_out.currency') }}</span>
-                                <select name="currency_code" class="input @error('currency_code') input-error @enderror" title="{{ __('pms.paid_out.currency_hint') }}" data-paid-out-currency>
-                                    <option value="">{{ $baseCurrency }}</option>@foreach ($currencies as $cur)@if ($cur !== $baseCurrency)<option value="{{ $cur }}" @selected(old('currency_code') === $cur)>{{ $cur }}</option>@endif @endforeach
+                                <select name="currency_code" @class(['input', 'input-error' => $bad('charge', 'currency_code')]) title="{{ __('pms.paid_out.currency_hint') }}" data-paid-out-currency @if ($postFocus === 'currency_code') autofocus @endif>
+                                    <option value="">{{ $baseCurrency }}</option>@foreach ($currencies as $cur)@if ($cur !== $baseCurrency)<option value="{{ $cur }}" @selected($sentForm === 'charge' && old('currency_code') === $cur)>{{ $cur }}</option>@endif @endforeach
                                 </select></label>
                         @endif
-                        <label class="flex-1 min-w-32"><span class="field-label">{{ __('pms.billing.supplement') }}</span><input name="description" value="{{ old('description') }}" class="input" maxlength="100"></label>
+                        <label class="flex-1 min-w-32"><span class="field-label">{{ __('pms.billing.supplement') }}</span><input name="description" value="{{ $sentForm === 'charge' ? old('description') : '' }}" @class(['input', 'input-error' => $bad('charge', 'description')]) maxlength="100" @if ($postFocus === 'description') autofocus @endif></label>
                         <button class="btn btn-primary">{{ __('pms.billing.post_button') }}</button>
                         @include('cashiering._credit-override')
                     </form>
                     <form method="POST" action="{{ route('billing.payment') }}" class="flex flex-wrap items-end gap-2">
-                        @csrf @foreach ($target as $k => $val)<input type="hidden" name="{{ $k }}" value="{{ $val }}">@endforeach
+                        @csrf @foreach ($target as $k => $val)<input type="hidden" name="{{ $k }}" value="{{ $val }}">@endforeach<input type="hidden" name="_form" value="payment">
                         <b class="w-full text-[12px]">{{ __('pms.billing.payment') }} <span class="kbd">Alt+Y</span></b>
                         <label class="flex-1 min-w-40"><span class="field-label">{{ __('pms.billing.payment_code') }}</span>
-                            <select name="payment_code_id" class="input" data-hotkey="alt+y" required
+                            <select name="payment_code_id" @class(['input', 'input-error' => $bad('payment', 'payment_code_id')]) data-hotkey="alt+y" required @if ($payFocus === 'payment_code_id') autofocus @endif
                                     onchange="this.form.querySelector('[data-ar-account]').hidden = ! @js($cityLedgerCodes->all()).includes(parseInt(this.value)); this.form.querySelector('[data-voucher-number]').hidden = ! @js($voucherCodes->all()).includes(parseInt(this.value))">
-                                @foreach ($paymentCodes as $c)<option value="{{ $c->id }}">{{ $c->code }} {{ $c->name }}</option>@endforeach
+                                @foreach ($paymentCodes as $c)<option value="{{ $c->id }}" @selected((int) $c->id === $payCode)>{{ $c->code }} {{ $c->name }}</option>@endforeach
                             </select></label>
                         <label class="w-28"><span class="field-label">{{ __('pms.billing.amount') }}</span>
-                            <input name="amount" value="{{ number_format(max(0, (float) ($folio?->balance ?? 0)), 2, '.', '') }}" inputmode="decimal" class="input" required></label>
+                            <input name="amount" value="{{ $sentForm === 'payment' ? old('amount') : number_format(max(0, (float) ($folio?->balance ?? 0)), 2, '.', '') }}" inputmode="decimal" @class(['input', 'input-error' => $bad('payment', 'amount')]) required @if ($payFocus === 'amount') autofocus @endif></label>
                         <label class="w-20"><span class="field-label">{{ __('pms.cashier.currency') }}</span>
-                            <select name="currency_code" class="input @error('currency_code') input-error @enderror" title="{{ __('pms.billing.currency_hint') }}">
-                                <option value="">{{ $baseCurrency }}</option>@foreach ($currencies as $cur)@if ($cur !== $baseCurrency)<option value="{{ $cur }}" @selected(old('currency_code') === $cur)>{{ $cur }}</option>@endif @endforeach
+                            <select name="currency_code" @class(['input', 'input-error' => $bad('payment', 'currency_code')]) title="{{ __('pms.billing.currency_hint') }}" @if ($payFocus === 'currency_code') autofocus @endif>
+                                <option value="">{{ $baseCurrency }}</option>@foreach ($currencies as $cur)@if ($cur !== $baseCurrency)<option value="{{ $cur }}" @selected($sentForm === 'payment' && old('currency_code') === $cur)>{{ $cur }}</option>@endif @endforeach
                             </select></label>
-                        <label class="w-56" data-ar-account @if (! in_array((int) ($paymentCodes->first()?->id), $cityLedgerCodes->all(), true)) hidden @endif><span class="field-label">{{ __('pms.ar.account') }}</span>
-                            <select name="ar_account_id" class="input"><option value="">{{ __('pms.ar.account_auto') }}</option>
-                                @foreach ($arAccounts as $acc)<option value="{{ $acc->id }}">{{ $acc->account_number }} {{ $acc->name }}</option>@endforeach</select></label>
-                        <label class="w-40" data-voucher-number @if (! in_array((int) ($paymentCodes->first()?->id), $voucherCodes->all(), true)) hidden @endif><span class="field-label">{{ __('pms.vch.number') }}</span>
-                            <input name="voucher_number" value="{{ old('voucher_number') }}" maxlength="40" class="input @error('voucher_number') input-error @enderror" autocomplete="off"></label>
+                        <label class="w-56" data-ar-account @if (! in_array($payCode, $cityLedgerCodes->all(), true)) hidden @endif><span class="field-label">{{ __('pms.ar.account') }}</span>
+                            <select name="ar_account_id" @class(['input', 'input-error' => $bad('payment', 'ar_account_id')]) @if ($payFocus === 'ar_account_id') autofocus @endif><option value="">{{ __('pms.ar.account_auto') }}</option>
+                                @foreach ($arAccounts as $acc)<option value="{{ $acc->id }}" @selected($sentForm === 'payment' && (int) old('ar_account_id') === (int) $acc->id)>{{ $acc->account_number }} {{ $acc->name }}</option>@endforeach</select></label>
+                        <label class="w-40" data-voucher-number @if (! in_array($payCode, $voucherCodes->all(), true)) hidden @endif><span class="field-label">{{ __('pms.vch.number') }}</span>
+                            <input name="voucher_number" value="{{ $sentForm === 'payment' ? old('voucher_number') : '' }}" maxlength="40" @class(['input', 'input-error' => $bad('payment', 'voucher_number')]) autocomplete="off" @if ($payFocus === 'voucher_number') autofocus @endif></label>
                         <button class="btn btn-primary">{{ __('pms.billing.pay_button') }}</button>
                     </form>
                 </div>
