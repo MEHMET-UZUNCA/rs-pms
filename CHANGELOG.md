@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **SORU-29 — rezervasyonda adla kopya profil adayı (Geliştirici 1):** Varsayılan (Suite8): rezervasyondan soyad + ad yazılan yeni
+  misafirde aynı adlı profiller (harf ve Türkçe aksan duyarsız: "OZTURK isil" = "Öztürk Işıl") aday listesinde görünür; engellemez
+  ("Yine de kaydet"). Ayar Genel ayarlar → Profil `duplicate_search_name_only` (varsayılan açık) (docs/07). (M.U)
 - **HATA-125 — içeride misafiri olan odaya günübirlik (Geliştirici 1):** aynı gün geceleyecek misafir odaya girmişse günübirlik o
   odaya verilmez (HATA-117'deki "aynı gün geliş" istisnası yalnız henüz gelmemiş misafir için) (docs/08). (M.U)
 - **HATA-124 (Yüksek) — ödemesiz günübirlik çıkış yapamıyordu (Geliştirici 1):** kasadaki çıkış her şeyi tek işleme sardığı için

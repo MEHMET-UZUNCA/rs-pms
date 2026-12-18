@@ -81,7 +81,7 @@ class ReservationCardController extends Controller
             $data['profile_id'] = $use;
         }
         if (empty($data['profile_id']) && ! $request->boolean('duplicates_confirmed') && ProfileDuplicateService::enabled($property->id, false)) {
-            $duplicates = app(ProfileDuplicateService::class)->find($property->id, 'individual', $data);
+            $duplicates = app(ProfileDuplicateService::class)->find($property->id, 'individual', $data, null, ProfileDuplicateService::nameOnly($property->id));   // SORU-29
             if ($duplicates->isNotEmpty()) {
                 return back()->withInput()->with('duplicates', $duplicates->map(fn ($d) => (array) $d)->all());
             }

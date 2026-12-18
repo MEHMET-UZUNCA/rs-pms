@@ -88,4 +88,25 @@ class ProfileDuplicateTest extends DomainTestCase
         $new = Profile::where('last_name', 'Kopyaa')->sole();
         $this->assertSame('ayse.kopya@example.com', $new->communications()->value('value_normalized'));
     }
+
+    /** SORU-29 (Varsayılan (Suite8)): rezervasyonda soyad + ad yazılan yeni misafir, aynı adlı profili (harf / aksan duyarsız) aday gösterir; ayar kapalıysa göstermez. */
+    public function test_reservation_new_guest_by_name_shows_candidates(): void
+    {
+        $existing = Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Öztürk', 'first_name' => 'Işıl', 'display_name' => 'Öztürk, Işıl']);
+        Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Öztürk', 'first_name' => 'Ayşe', 'display_name' => 'Öztürk, Ayşe']);
+        $id = fn (string $table, string $code) => (int) DB::table($table)->where('property_id', $this->property)->where('code', $code)->value('id');
+        $payload = [
+            'last_name' => 'OZTURK', 'first_name' => 'isil', 'arrival_date' => '10.12.2026', 'departure_date' => '12.12.2026', 'adults' => 2, 'children' => 0,
+            'room_type_id' => $id('pms_room_types', 'YSU'), 'rate_code_id' => $id('pms_rate_codes', 'BAR'), 'reservation_type_id' => $id('pms_reservation_types', 'GTD'),
+            'market_segment_id' => $id('pms_market_segments', 'IND'), 'source_code_id' => $id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
+        ];
+        $response = $this->actingAs($this->user)->post('/reservations', $payload)->assertSessionHas('duplicates');
+        $this->assertSame([[$existing->id, ['name']]], collect($response->getSession()->get('duplicates'))->map(fn ($d) => [$d['id'], $d['reasons']])->all());
+        $this->actingAs($this->user)->post('/reservations', ['first_name' => 'Ali'] + $payload)->assertSessionMissing('duplicates');
+
+        // Engellemez: yine de kaydet; ayar kapalıysa ad eşleşmesi sorulmaz
+        $this->actingAs($this->user)->post('/reservations', $payload + ['duplicates_confirmed' => '1'])->assertSessionHasNoErrors()->assertSessionMissing('duplicates');
+        GlobalSettings::save($this->property, 'profile', ['duplicate_search_name_only' => false], null);
+        $this->actingAs($this->user)->post('/reservations', $payload)->assertSessionMissing('duplicates');
+    }
 }

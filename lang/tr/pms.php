@@ -973,6 +973,7 @@ Kaya, Ayşe
             'slip_type' => 'Logo fiş tipi (4 = mahsup)',
             'division' => 'Logo iş yeri',
             'department' => 'Logo bölüm',
+            'duplicate_search_name_only' => 'Rezervasyonda yeni misafir: aynı soyad ve adlı profilleri göster (büyük / küçük harf ve aksan duyarsız)',
         ],
     ],
 

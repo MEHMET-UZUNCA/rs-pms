@@ -69,7 +69,7 @@ class GlobalSettings
         ],
         'profile' => [
             'default_language' => ['lang', 'tr'], 'default_country' => ['country', 'TR'], 'inactive_after_days' => ['int', 90],
-            'zip_upper_case' => ['bool', true], 'duplicate_search' => ['bool', true], 'check_duplicates_after_edit' => ['bool', true],
+            'zip_upper_case' => ['bool', true], 'duplicate_search' => ['bool', true], 'check_duplicates_after_edit' => ['bool', true], 'duplicate_search_name_only' => ['bool', true],
             'show_more_fields' => ['bool', true], 'no_mailing_on_new_profile' => ['bool', false],
         ],
     ];

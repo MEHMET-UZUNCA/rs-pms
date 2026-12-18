@@ -973,6 +973,7 @@ Müller, Anna
             'slip_type' => 'Logo slip type (4 = journal voucher)',
             'division' => 'Logo division (iş yeri)',
             'department' => 'Logo department',
+            'duplicate_search_name_only' => 'New guest on a reservation: show profiles with the same last and first name (ignores case and accents)',
         ],
     ],
 
