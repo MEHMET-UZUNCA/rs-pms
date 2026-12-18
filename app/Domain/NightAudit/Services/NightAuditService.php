@@ -10,6 +10,8 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\Housekeeping\Services\RoomServiceFlagService;
+use App\Domain\Logo\LogoExportService;
+use App\Domain\Logo\LogoMappings;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Exceptions\NightAuditStaleException;
@@ -187,6 +189,7 @@ class NightAuditService
      */
     private function guardRunning(int $propertyId, ?int $userId, ?string $takeoverReason, bool $locked): void
     {
+        self::supersedeStale($propertyId);   // HATA-130: eski günlerin kırık çalışmaları devralma istemez
         $run = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('status', 'running')->orderByDesc('id')->first();
         if (! $run) {
             if (! $locked) {
@@ -259,10 +262,39 @@ class NightAuditService
             return null;
         }
 
+        // HATA-130: yalnız şimdiki iş gününden bir önceki günün kapanışı (iş gününü bu kapanış ilerletti). Daha eski kırık çalışmalar
+        // (sonraki günler kapandıysa) sürdürülmez; yeni kapanış onları "yerine geçildi" diye kapatır (supersedeStale).
+        $previous = CarbonImmutable::parse($current)->subDay()->toDateString();
+
         return DB::table('pms_night_audit_runs as r')->where('r.property_id', $propertyId)->whereIn('r.status', ['running', 'failed'])
-            ->where('r.business_date', '<', CarbonImmutable::parse($current)->toDateString())
+            ->where('r.business_date', $previous)
             ->whereExists(fn ($q) => $q->from('pms_night_audit_steps as s')->whereColumn('s.run_id', 'r.id')->where('s.code', 'advance_date'))
-            ->orderByDesc('r.business_date')->first(['r.*']);
+            ->whereNotExists(fn ($q) => $q->from('pms_night_audit_runs as c')->whereColumn('c.property_id', 'r.property_id')
+                ->where('c.status', 'completed')->whereColumn('c.business_date', '>=', 'r.business_date'))
+            ->first(['r.*']);
+    }
+
+    /**
+     * HATA-130: şimdiki iş gününden bir önceki günden daha eski "running" / "failed" çalışmalar (sonraki günler kapanmış) sürdürülemez ve
+     * devralma istemez: yeni kapanış başlarken "superseded" olur, notuna ve denetim kaydına yazılır.
+     */
+    private static function supersedeStale(int $propertyId): void
+    {
+        $current = Property::query()->whereKey($propertyId)->value('current_business_date');
+        if (! $current) {
+            return;
+        }
+        $current = CarbonImmutable::parse($current);
+        $stale = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->whereIn('status', ['running', 'failed'])
+            ->where('business_date', '<', $current->subDay()->toDateString())->get(['id', 'business_date', 'status', 'current_step', 'notes']);
+        foreach ($stale as $run) {
+            $note = __('pms.audit.superseded_note', ['date' => $current->format('d.m.Y')]);
+            DB::table('pms_night_audit_steps')->where('run_id', $run->id)->where('status', 'running')->update(['status' => 'failed', 'error' => 'superseded']);
+            DB::table('pms_night_audit_runs')->where('id', $run->id)->whereIn('status', ['running', 'failed'])
+                ->update(['status' => 'superseded', 'notes' => trim(($run->notes ? $run->notes."\n" : '').$note), 'updated_at' => now()]);
+            Audit::record('night_audit_run', (int) $run->id, 'superseded', ['status' => $run->status, 'step' => $run->current_step],
+                ['status' => 'superseded', 'business_date' => $current->toDateString()], $note, $propertyId);
+        }
     }
 
     /** Kapanışın adımları ($run: sürdürülen çalışma; yoksa yeni). */
@@ -329,7 +361,7 @@ class NightAuditService
             report($e);
         }
         try {   // Logo günlük partileri (docs/05; Genel Ayarlar → Logo, Varsayılan açık); hata kapanışı bozmaz, parti ekranından yeniden üretilir
-            app(\App\Domain\Logo\LogoExportService::class)->afterAudit($propertyId, $bd, $userId);
+            app(LogoExportService::class)->afterAudit($propertyId, $bd, $userId);
         } catch (\Throwable $e) {
             report($e);
         }
@@ -364,8 +396,8 @@ class NightAuditService
             }
         }
         // Logo (docs/05): ayar açıksa (Varsayılan kapalı) son 90 günde kullanılan kalemin hesap eşlemesi eksikken kapanış durur
-        $logoMissing = \App\Support\GlobalSettings::value($property->id, 'logo', 'block_audit_on_missing_mapping')
-            ? \App\Domain\Logo\LogoMappings::missing($property->id)->where('used', true)->count() : 0;
+        $logoMissing = GlobalSettings::value($property->id, 'logo', 'block_audit_on_missing_mapping')
+            ? LogoMappings::missing($property->id)->where('used', true)->count() : 0;
         if ($logoMissing && ! $blocking) {
             DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'held', 'exceptions_count' => 1]);
             DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'checks')->update(['status' => 'failed', 'error' => 'logo_mapping']);

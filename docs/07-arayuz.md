@@ -305,6 +305,9 @@ müsaitlik" (`new_day`) adımıdır (biten OOO / OOS, oda hizmet durumu, MUR / D
 noktada kesilirse (hata ya da süreç öldü) ekran kesilen günü gösterir (kırmızı uyarı, takılıysa devralma formu da), F10 / devralma **kesilen
 günün** kalan adımlarını sürdürür ve yeni günü kapatmaz (eski sekmeden yeni günün tarihi gelse de). Yeni günün folyo kayıtları bu sırada
 kapalı değildir (kesilen kapanış eski güne aittir); IFC8 log yolunda bekletilen çekler de bu durumda beklemez, yeni güne yazılır.
+Yalnız **şimdiki iş gününden bir önceki günün** kapanışı "yarıda kaldı" sayılır (HATA-130). Daha eski bir kırık çalışma (sonraki günler
+kapanmışsa) sürdürülmez ve devralma istemez: sonraki kapanış başlarken "Yerine geçildi" (`superseded`) olur, notuna ve değişiklik kaydına
+yazılır. Kapanış hatası iletisi hiçbir zaman boş kalmaz.
 
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 

@@ -9,6 +9,7 @@ use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,7 @@ class NightAuditController extends Controller
         return view('miscellaneous.night-audit', [
             'businessDate' => $property->current_business_date,
             'canClose' => $interrupted || NightAuditService::canCloseToday($property), 'today' => NightAuditService::today($property),
-            'auditDate' => $interrupted ? \Carbon\CarbonImmutable::parse($interrupted->business_date) : $property->current_business_date,
+            'auditDate' => $interrupted ? CarbonImmutable::parse($interrupted->business_date) : $property->current_business_date,
             'interrupted' => $interrupted,
             'checks' => $interrupted ? [] : $this->audit->preview($property->id),
             'answers' => NightAuditAnswers::get($property->id),
@@ -100,11 +101,12 @@ class NightAuditController extends Controller
         try {
             $runId = $this->audit->run($property->id, $request->user()->id, $acknowledged, $expected, $takeover);
         } catch (NightAuditException $e) {
-            return back()->with('error', __('pms.audit.held').' '.$e->getMessage());
+            // HATA-130: ileti hiçbir zaman boş kalmaz
+            return back()->with('error', __('pms.audit.held').' '.(trim($e->getMessage()) !== '' ? $e->getMessage() : __('pms.audit.failed_unknown')));
         }
         // HATA-79: yazılamayıp atlanan hizmet ücretleri tamamlanma iletisinde (sayı) ve ekranda (liste)
         $skipped = self::skipped(DB::table('pms_night_audit_steps')->where('run_id', $runId)->get());
-        $closing = \Carbon\CarbonImmutable::parse(DB::table('pms_night_audit_runs')->where('id', $runId)->value('business_date'))->format('d.m.Y');   // HATA-128: sürdürülen gün
+        $closing = CarbonImmutable::parse(DB::table('pms_night_audit_runs')->where('id', $runId)->value('business_date'))->format('d.m.Y');   // HATA-128: sürdürülen gün
         $message = __('pms.audit.completed', ['closed' => $closing, 'next' => $property->fresh()->current_business_date->format('d.m.Y')])
             .($skipped ? ' '.__('pms.audit.completed_skipped', ['count' => count($skipped)]) : '');
 

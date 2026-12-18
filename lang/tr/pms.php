@@ -265,13 +265,14 @@ return [
         'step' => ['checks' => 'Kontroller', 'no_shows' => 'No-show', 'accounts' => 'Hesaplar (FA)', 'room_charges' => 'Oda, paket ve sabit ücretler', 'statistics' => 'İstatistik ve gelir', 'advance_date' => 'İş gününü ilerlet', 'new_day' => 'Yeni gün: oda durumu ve müsaitlik'],
         'step_status' => ['pending' => 'Bekliyor', 'running' => 'Çalışıyor', 'done' => 'Tamam', 'failed' => 'Durdu'],
         'run' => 'Gece kapanışını başlat', 'run_confirm' => ':date iş günü kapatılıp ertesi gün açılsın mı?', 'continue' => 'Gece kapanışına devam et',
+        'superseded_note' => 'Yerine geçildi: sonraki bir gece kapanışı (:date) başladı; bu çalışma sürdürülemez.', 'failed_unknown' => 'Gece kapanışı tamamlanmadı; adım listesine ve günlüğe bakıp yeniden çalıştırın.',
         'held' => 'Gece kapanışı durdu:', 'completed' => ':closed iş günü kapandı. Yeni iş günü: :next.', 'completed_skipped' => ':count hizmet ücreti yazılamadı — liste aşağıda.', 'last_run_steps' => 'Son gece kapanışı (:date): adımlar',
         'no_override' => 'Gece kapanışı kontrollerini geçme yetkiniz yok.',
         'last' => 'Son kapanan gün :date', 'occupancy' => 'Doluluk', 'rooms_sold' => 'Satılan oda', 'adr' => 'Ortalama fiyat (ADR)', 'revpar' => 'RevPAR',
         'room_revenue' => 'Oda geliri', 'total_revenue' => 'Toplam gelir', 'arrivals' => 'Giriş', 'departures' => 'Çıkış', 'no_shows' => 'No-show',
         'revenue_by_code' => 'Departman kodu bazında gelir', 'postings' => 'Kayıt', 'net' => 'Net', 'tax' => 'Vergi', 'gross' => 'Brüt',
         'history' => 'Geçmiş', 'date' => 'İş günü', 'status' => 'Durum', 'started' => 'Başladı', 'finished' => 'Bitti', 'user' => 'Kullanıcı',
-        'run_status' => ['running' => 'Çalışıyor', 'held' => 'Durdu', 'completed' => 'Tamamlandı', 'failed' => 'Hata'], 'items' => ':count kayıt',
+        'run_status' => ['running' => 'Çalışıyor', 'held' => 'Durdu', 'completed' => 'Tamamlandı', 'failed' => 'Hata', 'superseded' => 'Yerine geçildi'], 'items' => ':count kayıt',
         'run_steps' => ':date gece kapanışı: adımlar ve uyarılar',   // A6
         'warnings' => 'Kontrol uyarıları (cevapla ya da amir onayıyla geçilen)',   // A6
         'acknowledged' => 'Onay',   // A6

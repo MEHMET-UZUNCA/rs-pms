@@ -265,13 +265,14 @@ return [
         'step' => ['checks' => 'Checks', 'no_shows' => 'No shows', 'accounts' => 'Financial accounts', 'room_charges' => 'Room, package and fixed charges', 'statistics' => 'Statistics and revenue', 'advance_date' => 'Advance business date', 'new_day' => 'New day: room status and availability'],
         'step_status' => ['pending' => 'Waiting', 'running' => 'Running', 'done' => 'Done', 'failed' => 'Stopped'],
         'run' => 'Start Night Audit', 'run_confirm' => 'Close business date :date and open the next day?', 'continue' => 'Continue Night Audit',
+        'superseded_note' => 'Superseded: a later night audit (:date) started; this run cannot be resumed.', 'failed_unknown' => 'The night audit did not complete; see the step list and the log, then run it again.',
         'held' => 'Night audit stopped:', 'completed' => 'Business date :closed closed. New business date: :next.', 'completed_skipped' => ':count service charge(s) could not be posted — see the list below.', 'last_run_steps' => 'Last night audit (:date): steps',
         'no_override' => 'You are not allowed to override night audit checks.',
         'last' => 'Last closed day :date', 'occupancy' => 'Occupancy', 'rooms_sold' => 'Rooms sold', 'adr' => 'Average rate (ADR)', 'revpar' => 'RevPAR',
         'room_revenue' => 'Room revenue', 'total_revenue' => 'Total revenue', 'arrivals' => 'Arrivals', 'departures' => 'Departures', 'no_shows' => 'No shows',
         'revenue_by_code' => 'Revenue by department code', 'postings' => 'Postings', 'net' => 'Net', 'tax' => 'Tax', 'gross' => 'Gross',
         'history' => 'History', 'date' => 'Business date', 'status' => 'Status', 'started' => 'Started', 'finished' => 'Finished', 'user' => 'User',
-        'run_status' => ['running' => 'Running', 'held' => 'Held', 'completed' => 'Completed', 'failed' => 'Failed'], 'items' => ':count items',
+        'run_status' => ['running' => 'Running', 'held' => 'Held', 'completed' => 'Completed', 'failed' => 'Failed', 'superseded' => 'Superseded'], 'items' => ':count items',
         'run_steps' => 'Night audit :date: steps and warnings',   // A6
         'warnings' => 'Check warnings (passed with an answer or supervisor approval)',   // A6
         'acknowledged' => 'Approved',   // A6

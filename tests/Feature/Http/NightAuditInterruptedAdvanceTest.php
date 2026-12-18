@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\NightAudit\Support\NightAuditGate;
@@ -111,5 +112,42 @@ class NightAuditInterruptedAdvanceTest extends DomainTestCase
         $next = app(NightAuditService::class)->run($this->property, $this->manager->id, $this->ack(), '2026-12-02');
         $this->assertSame('2026-12-02', substr((string) DB::table('pms_night_audit_runs')->where('id', $next)->value('business_date'), 0, 10));
         $this->assertSame('2026-12-03', $this->businessDate());
+    }
+
+    /**
+     * HATA-130: eski bir kırık çalışma (28.11, iş günü ilerletme adımında süreç gitmiş) sonraki günler kapandıktan sonra "yarıda kaldı"
+     * sayılmaz: kapanış bugünü (01.12) kapatır, eski çalışma "yerine geçildi" olur, ileti boş değildir.
+     */
+    public function test_old_broken_run_is_not_resumed_after_later_days_closed_and_gets_superseded(): void
+    {
+        $old = DB::table('pms_night_audit_runs')->insertGetId(['property_id' => $this->property, 'business_date' => '2026-11-28', 'status' => 'running',
+            'current_step' => 'advance_date', 'pid' => 999999, 'host' => gethostname(), 'started_at' => now()->subDays(3), 'created_at' => now()->subDays(3), 'updated_at' => now()->subDays(3)]);
+        DB::table('pms_night_audit_steps')->insert(['run_id' => $old, 'code' => 'advance_date', 'sequence' => 6, 'status' => 'running', 'started_at' => now()->subDays(3)]);
+        foreach (['2026-11-29', '2026-11-30'] as $day) {
+            DB::table('pms_night_audit_runs')->insert(['property_id' => $this->property, 'business_date' => $day, 'status' => 'completed',
+                'started_at' => now()->subDay(), 'finished_at' => now()->subDay(), 'created_at' => now()->subDay(), 'updated_at' => now()->subDay()]);
+        }
+        $this->assertNull(NightAuditService::interrupted($this->property));
+        $this->actingAs($this->manager)->get('/night-audit')->assertOk()->assertDontSee('data-audit-interrupted', false);
+
+        $r = $this->actingAs($this->manager)->post('/night-audit', ['business_date' => '2026-12-01', 'override' => $this->ack()]);
+        $r
+            ->assertSessionHas('status', fn ($m) => str_contains($m, '01.12.2026') && str_contains($m, '02.12.2026'));
+        $this->assertSame('2026-12-02', $this->businessDate());
+        $this->assertSame('completed', DB::table('pms_night_audit_runs')->where('business_date', '2026-12-01')->value('status'));
+        $row = DB::table('pms_night_audit_runs')->where('id', $old)->first();
+        $this->assertSame('superseded', $row->status);
+        $this->assertStringContainsString('01.12.2026', (string) $row->notes);
+        $this->assertTrue(DB::table('pms_audit_logs')->where('action', 'superseded')->exists());
+        // eski gün yeniden işlenmedi (istatistik / new_day adımı yazılmadı)
+        $this->assertSame(1, DB::table('pms_night_audit_steps')->where('run_id', $old)->count());
+    }
+
+    /** HATA-130: boş iletili kapanış hatası ekranda genel bir ileti gösterir. */
+    public function test_empty_audit_error_message_is_replaced(): void
+    {
+        $this->mock(NightAuditService::class, fn ($m) => $m->shouldReceive('run')->andThrow(new NightAuditException('')));
+        $this->actingAs($this->manager)->post('/night-audit', ['business_date' => '2026-12-01'])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, __('pms.audit.failed_unknown')));
     }
 }

@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-130 — eski kırık gece kapanışı yeniden sürdürülüyordu:** 22.03'ün iş günü ilerletme adımında kalmış çalışması, 23.03 ve 24.03
+  kapandıktan sonra "yarıda kaldı" sayılıyordu: kapanış 22.03'ün adımlarını yeniden çalıştırıyor, 25.03'ü kapatmıyor ve boş ileti
+  gösteriyordu. Artık yalnız şimdiki iş gününden bir önceki günün çalışması sürdürülür. Daha eski "running" / "failed" çalışmalar devralma
+  istemez; sonraki kapanış başlarken "Yerine geçildi" olur, notuna ve değişiklik kaydına yazılır. Hata iletisi boşsa genel ileti
+  gösterilir. docs/07. (M.U)
 - **Yedek ayarları config/backup.php'de:** `pms:backup` ve `pms:health` `BACKUP_PATH` / `BACKUP_COPY_PATH` / `BACKUP_KEEP_DAYS`'i artık
   `config('backup.*')` üzerinden okur (env() yalnız config/ içinde). `.env` anahtarları değişmedi. (M.U)
 - **E2E-2 — Kasa kapatma düğmesi örtülüyordu:** 1366×768'de açık vardiyada "Döviz bozma / kasa aktarımı" bölümü "Vardiyayı kapat"
