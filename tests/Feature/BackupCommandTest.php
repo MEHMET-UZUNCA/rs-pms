@@ -31,4 +31,35 @@ class BackupCommandTest extends TestCase
         putenv('BACKUP_COPY_PATH');
         array_map('unlink', array_merge(glob("{$base}/*/*"), [$db]));
     }
+
+    /** Ops: --files ekleri / taramaları (storage/app/private) tar.gz olarak yanına koyar, geçici klasör dışarıda kalır. */
+    public function test_backup_with_files_archives_private_storage(): void
+    {
+        $base = sys_get_temp_dir().'/rspms-backup-files-'.uniqid();
+        mkdir("{$base}/storage/app/private/attachments/1", 0777, true);
+        mkdir("{$base}/storage/app/private/tmp", 0777, true);
+        file_put_contents("{$base}/storage/app/private/attachments/1/pasaport.pdf", 'PDF');
+        file_put_contents("{$base}/storage/app/private/tmp/gecici.txt", 'x');
+        $db = "{$base}/db.sqlite";
+        (new \PDO("sqlite:{$db}"))->exec('CREATE TABLE t (x TEXT)');
+        config(['database.connections.backup_test' => ['driver' => 'sqlite', 'database' => $db, 'prefix' => '']]);
+        $storage = $this->app->storagePath();
+        $this->app->useStoragePath("{$base}/storage");
+        putenv("BACKUP_PATH={$base}/out");
+        putenv("BACKUP_COPY_PATH={$base}/copy");
+        try {
+            $this->assertSame(0, Artisan::call('pms:backup', ['--connection' => 'backup_test', '--files' => true]));
+            $archives = glob("{$base}/out/rs-pms_files_*.tar.gz");
+            $this->assertCount(1, $archives);
+            $this->assertCount(1, glob("{$base}/copy/rs-pms_files_*.tar.gz"));
+            exec('tar -tzf '.escapeshellarg($archives[0]), $list);
+            $this->assertContains('private/attachments/1/pasaport.pdf', $list);
+            $this->assertEmpty(array_filter($list, fn ($f) => str_starts_with($f, 'private/tmp')));
+        } finally {
+            $this->app->useStoragePath($storage);
+            putenv('BACKUP_PATH');
+            putenv('BACKUP_COPY_PATH');
+            exec('rm -rf '.escapeshellarg($base));
+        }
+    }
 }

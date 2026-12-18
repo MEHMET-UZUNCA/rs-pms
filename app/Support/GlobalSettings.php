@@ -59,6 +59,8 @@ class GlobalSettings
             // SORU-28: takılı kapanışta folyo kaydı. Varsayılan (Suite8): hayır — iş günü kapanış bitene kadar kilitli (NightAuditGate)
             'stale_allows_postings' => ['bool', false],
             'cancel_expired_waitlist' => ['bool', true],   // HATA-123: gelişi geçen bekleme listesi iptal edilir (sebep WLX). Varsayılan (Suite8): açık
+            // pms:health: iş günü bu saate (otel saati) kadar kapanmadıysa "gece kapanışı yapılmadı". Varsayılan: 6 (Suite8'de gece kapanışı sabaha bitmiş olur)
+            'health_due_hour' => ['int', 6],
         ],
         // SORU-23: gece kapanışı MUR / DND işaretlerini silsin mi — Varsayılan (Suite8): hayır, işaretler kalır
         'housekeeping' => [

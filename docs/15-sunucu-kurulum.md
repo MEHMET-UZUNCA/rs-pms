@@ -106,7 +106,7 @@ echo '* * * * * www-data cd /var/www/rs-pms && php artisan schedule:run >> /dev/
 | Ne | Ne zaman |
 |---|---|
 | Döviz kurları (`pms:fetch-exchange-rates`) | 09:05 ve 15:40 (İstanbul) |
-| Veritabanı yedeği (`pms:backup`) | 04:15 ve 08 / 12 / 16 / 20:00 (Lefkoşa) |
+| Veritabanı yedeği (`pms:backup`) | 04:15 (ekler ve taramalar da, `--files`) ve 08 / 12 / 16 / 20:00 (Lefkoşa) |
 | KVKK anonimleştirme (`pms:anonymize-profiles`) | Her ayın 1'i 03:30 (saklama süresi girilmişse) |
 
 KVKK: otel kararıyla otomatik silme yoktur — saklama süresi (`privacy_retention_years`) varsayılan 0 olduğundan komut hiçbir profile dokunmaz; anonimleştirme profil ekranından, `profiles.anonymize` yetkisiyle elle yapılır.
@@ -158,14 +158,29 @@ sudo ufw allow from 192.168.200.11 to any port 5010 proto tcp && sudo ufw allow 
 
 ## 15.6 Yedekleme ve geri yükleme
 
-`pms:backup` tutarlı (`--single-transaction`, kilitsiz) bir döküm alır, gzip'ler, `BACKUP_PATH`'e yazar, `BACKUP_COPY_PATH`'e kopyalar,
-`BACKUP_KEEP_DAYS`'ten eski yedekleri siler. Elle:
+`pms:backup` veritabanının tutarlı bir dökümünü alır: `--single-transaction` ile, tablo kilitlemeden. Dökümü gzip'ler, `BACKUP_PATH`'e
+yazar ve `BACKUP_COPY_PATH`'e kopyalar. `BACKUP_KEEP_DAYS`'ten eski yedekleri siler.
+
+`--files` ile `storage/app/private` da aynı zaman damgasıyla `rs-pms_files_{zaman}.tar.gz` olarak yedeklenir. Bu klasörde misafir
+ekleri, kimlik / pasaport taramaları ve aktarım dosyaları durur; geçici `tmp` klasörü yedeğe girmez.
+
+Zamanlayıcı şu yedekleri kendisi alır:
+
+- Her gece 04:15: veritabanı ve dosyalar (`--files`).
+- 08 / 12 / 16 / 20:00: yalnız veritabanı.
+
+Elle tam yedek almak için:
 
 ```bash
-cd /var/www/rs-pms && sudo -u www-data php artisan pms:backup
+cd /var/www/rs-pms && sudo -u www-data bash scripts/yedek.sh
 ```
 
-Gün içi kayıp riskini dakikalara indirmek için MySQL / MariaDB ikili günlüğü (binlog) açılır — `/etc/mysql/mariadb.conf.d/60-rspms.cnf`:
+Betiklerde kimlik bilgisi yoktur. Veritabanı bağlantısı ve yedek klasörleri `.env`'den okunur (`DB_*`, `BACKUP_PATH`,
+`BACKUP_COPY_PATH`, `BACKUP_KEEP_DAYS`). Parola komut satırına yazılmaz; yalnız sahibinin okuyabildiği geçici bir seçenek dosyasına
+yazılır ve iş bitince silinir.
+
+Gün içi kayıp riskini dakikalara indirmek için MySQL / MariaDB ikili günlüğü (binlog) açılır —
+`/etc/mysql/mariadb.conf.d/60-rspms.cnf`:
 
 ```
 [mysqld]
@@ -174,14 +189,31 @@ binlog_format = ROW
 expire_logs_days = 7
 ```
 
-Yedeğin işe yaradığı **ayda bir** deneme veritabanına geri yüklenerek denetlenir:
+Yedeklerin bir kopyası mutlaka sunucunun dışında olmalıdır (`BACKUP_COPY_PATH`: ikinci disk ya da ağ paylaşımı). Yedeğin işe
+yaradığı **ayda bir** denenir (§15.11).
+
+**Gerçek geri dönüş (felaket):**
 
 ```bash
-gunzip -c /var/backups/rs-pms/rs-pms_mysql_2026-12-01_041500.sql.gz | mysql -u root rs_pms_deneme
+cd /var/www/rs-pms && sudo -u www-data bash scripts/geri-yukle.sh --canli \
+  --db /var/backups/rs-pms/rs-pms_mysql_2026-12-01_041500.sql.gz --dosyalar /var/backups/rs-pms/rs-pms_files_2026-12-01_041500.tar.gz
 ```
 
-Gerçek geri dönüş (felaket): uygulamayı bakım moduna al (`php artisan down`), son tam yedeği yükle, gerekirse binlog'dan yedek saatinden
-arıza anına kadar olanları uygula (`mysqlbinlog --start-datetime=…`), `php artisan up`. Yedeklerin bir kopyası mutlaka sunucunun dışında olmalı.
+Betik sırasıyla şunları yapar:
+
+1. Onay ister: "GERI YUKLE" yazılır.
+2. Şimdiki durumun yedeğini alır (`pms:backup --files`). Yanlış yedek seçilirse buradan geri dönülür.
+3. Siteyi bakım moduna alır.
+4. Veritabanını boşaltır ve yedeği yükler.
+5. `storage/app/private`'ı yedekteki ile değiştirir. Eski klasör `private.onceki-{zaman}` adıyla kalır; kontrol ettikten sonra silin.
+6. `migrate --force` ve önbellek temizliği yapar.
+7. Doğrular (§15.11'deki sayılar ve ek dosyaları), sonra siteyi açar.
+
+Bir adım hata verirse site bakım modunda kalır. Sonra:
+
+- Gerekirse binlog'dan yedek saatinden arıza anına kadar olanlar uygulanır (`mysqlbinlog --start-datetime=…`).
+- `php artisan pms:health` çalıştırılır (§15.12).
+- Arka plan işleri yeniden başlatılır (§15.5).
 
 ## 15.7 Güncelleme
 
@@ -231,7 +263,8 @@ yine de gece kapanışı dışında ve sakin saatte çalıştırın. Dizin eklem
       `APP_DEBUG=true` görürse büyük UYARI basar), `APP_ENV=production`, HTTPS çalışıyor
 - [ ] Cron çalışıyor (`php artisan schedule:list`)
 - [ ] Supervisor: Simphony dinleyicisi ve kuyruk `RUNNING`; Simphony'den oda sorgusu deneniyor
-- [ ] İlk yedek alındı, ikinci yere kopyalandı, deneme veritabanına geri yüklendi
+- [ ] İlk tam yedek (`scripts/yedek.sh`) alındı, ikinci yere kopyalandı, §15.11'deki geri yükleme denemesi yapıldı
+- [ ] `php artisan pms:health` HATA vermiyor ve izleme cron'u kuruldu (§15.12)
 - [ ] Kullanıcılar açıldı (`pms:import-users`), herkes ilk girişte şifresini değiştirdi
 - [ ] Önbellek ortak: `CACHE_STORE=redis` ya da `database` (`array` olursa giriş sınırı, hesap kilidi ve API sınırı çalışmaz;
       Geçiş Merkezi → Ön koşullar "Ortak önbellek" ✓)
@@ -392,3 +425,71 @@ Yapılan düzeltmeler:
 
 A/R yaşlandırma raporu hesap başına sorgu atar (0,46 sn, 361 sorgu). Bu ölçekte kabul edilebilir; hesap sayısı binleri bulursa
 toplu sorguya çevrilir.
+
+## 15.11 Geri yükleme denemesi (ayda bir)
+
+Amaç, yedekten gerçekten dönülebildiğini kanıtlamaktır. Deneme canlı veritabanına ve canlı dosyalara dokunmaz. Yaklaşık 1–2 dakika
+sürer: 220 bin folyo kaydı olan bir veritabanı 30 sn'de yüklenir.
+
+1. Deneme veritabanını bir kez, root ile oluşturun ve PMS kullanıcısına yetki verin:
+
+   ```bash
+   sudo mysql -e "CREATE DATABASE rs_pms_deneme CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON rs_pms_deneme.* TO 'rs_pms'@'localhost'"
+   ```
+
+2. En son gece yedeğini, tercihen **ikinci kopyadan** (`BACKUP_COPY_PATH`) seçip yükleyin:
+
+   ```bash
+   cd /var/www/rs-pms && sudo -u www-data bash scripts/geri-yukle.sh --hedef-db rs_pms_deneme \
+     --db /mnt/yedek/rs-pms_mysql_2026-12-01_041500.sql.gz --dosyalar /mnt/yedek/rs-pms_files_2026-12-01_041500.tar.gz
+   ```
+
+   Betik şunları yapar:
+
+   - Yedekleri sınar (`gzip -t`, `tar -t`).
+   - `rs_pms_deneme`'nin içini boşaltıp yedeği yükler.
+   - Dosyaları geçici bir klasöre açar (`--dosya-hedef` ile değişir). Canlı `storage` klasörüne açmayı reddeder.
+   - Bir doğrulama tablosu basar.
+
+3. Doğrulama tablosunu yedeğin alındığı günle karşılaştırın:
+   - **Rezervasyon / folyo kaydı sayısı:** canlıdaki sayıya yakın olmalı. Yedekten sonra girilenler kadar az olabilir.
+   - **İş günü:** yedek gecesinin kapanıştan sonraki iş günü olmalı.
+   - **Son gece kapanışı:** önceki gecenin kapanışı olmalı ve `completed` görünmeli.
+   - **Son folyo kaydı:** yedek saatine yakın olmalı.
+   - **Ek dosyası (bulunan / kayıt):** iki sayı eşit olmalı. Eksik dosya varsa betik ilk 10'unu yazar ve 3 koduyla çıkar.
+4. İsteğe bağlı: deneme veritabanına bir uygulama bağlayıp bir rezervasyonu ve folyosunu ekranda açın. Uygulamanın bir kopyası
+   `DB_DATABASE=rs_pms_deneme` ile çalıştırılır; canlı `.env` değiştirilmez.
+5. Temizleyin. Betik son satırda temizleme komutunu yazar: `DROP DATABASE rs_pms_deneme` ve geçici klasörün silinmesi. Denemenin
+   tarihini, kullanılan yedeği ve sonucu (sayılar) BT günlüğüne yazın.
+
+Deneme başarısızsa canlı yedekleme bozuktur. Aynı gün düzeltilir; önce `pms:health` çıktısındaki "Yedek" satırlarına bakın.
+
+## 15.12 Sağlık denetimi (`pms:health`)
+
+```bash
+cd /var/www/rs-pms && php artisan pms:health
+```
+
+Komut bir tablo basar (TAMAM / UYARI / HATA). `--json` ile izleme araçları için JSON verir. HATA varsa çıkış kodu 1'dir; yalnız
+UYARI varsa 0'dır.
+
+| Denetim | HATA ne zaman |
+|---|---|
+| Servis: scheduler / queue | Zamanlayıcının son sinyali 3 dk'dan, kuyruk işçisinin sinyali 12 dk'dan eski. Sınırlar Ayarlar → Arka plan servisleri ekranıyla aynıdır. |
+| Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. |
+| Gece kapanışı (tesis) | Kapanış takılı (süreç yok ya da `stale_minutes` boyunca sinyal yok), yarıda kalmış (iş günü ilerledi, `new_day` bitmedi; HATA-128) ya da hata vermiş. Ya da iş günü otel saatiyle sabah `night_audit.health_due_hour`'da hâlâ açık. |
+| Disk | `storage`, `BACKUP_PATH` ya da `BACKUP_COPY_PATH`'te boş alan `--min-free-gb` (varsayılan 5 GB) altında; iki katının altı UYARI. Klasör yoksa da HATA. |
+| Yedek | Son veritabanı yedeği 26 saatten eski; ikinci kopya klasörü yok ya da içindeki son kopya 26 saatten eski. Dosya yedeği 50 saatten eskiyse UYARI. |
+| Tarama klasörü (tesis) | Ayarı açıkken klasör yok ya da okunamıyor. Ya da klasör bir ağ paylaşımı (cifs / nfs) olarak bağlı değil: paylaşım düşünce `/mnt/scan-inbox` sunucu diskinde boş bir klasör olarak kalır. Ya da son tarama hata verdi (docs/23). |
+
+Gece kapanışı saati otel ayarıdır: Ayarlar → Genel ayarlar → Night Audit → `health_due_hour`. Varsayılan (Suite8): 6, yani gece
+kapanışı sabah 06:00'ya kadar bitmiş olmalı. Gece müdürü kapanışı daha geç yapıyorsa otel bu saati yükseltir.
+
+İzleme: 15 dakikada bir çalıştırılır; HATA olursa e-posta gönderilir (sunucuda `mail` kurulu olmalı):
+
+```bash
+echo '*/15 * * * * www-data cd /var/www/rs-pms && php artisan pms:health > /tmp/rs-pms-health.txt 2>&1 || mail -s "RS PMS sağlık HATA" it@otel.local < /tmp/rs-pms-health.txt' | sudo tee /etc/cron.d/rs-pms-health
+```
+
+Zabbix / Nagios kullanılıyorsa aynı komut `--json` ile çağrılır ve çıkış kodu izlenir.
+

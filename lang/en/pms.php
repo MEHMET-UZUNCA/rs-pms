@@ -971,6 +971,7 @@ Müller, Anna
             'no_show_penalty_non_guaranteed' => 'No-show penalty also for non-guaranteed reservation types',
             'stale_allows_postings' => 'Accept postings while a night audit is stuck (otherwise the business date stays locked until it finishes)',
             'stale_minutes' => 'Night audit counts as stuck after this many minutes without a signal',
+            'health_due_hour' => 'pms:health: night audit counts as missed if the business day is still open at this hour (hotel time)',
             'deposit_request_same_currency_only' => 'Deposit request is met only by payments in its own currency',
             'cancel_expired_waitlist' => 'Night audit cancels waitlist reservations whose arrival has passed (reason: waitlist expired)',
             'interface_signal' => 'Signal night audit start / end to interfaces (FIAS NS / NE)',

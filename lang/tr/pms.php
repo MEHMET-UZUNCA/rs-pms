@@ -971,6 +971,7 @@ Kaya, Ayşe
             'no_show_penalty_non_guaranteed' => 'No-show cezası garantisiz rezervasyon tiplerine de yazılır',
             'stale_allows_postings' => 'Takılı gece kapanışında folyo kaydı alınsın (kapalıyken iş günü kapanış bitene kadar kilitli)',
             'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
+            'health_due_hour' => 'pms:health: iş günü bu saatte (otel saati) hâlâ açıksa gece kapanışı yapılmadı sayılır',
             'deposit_request_same_currency_only' => 'Depozito isteği yalnız kendi dövizindeki ödemeyle karşılanır',
             'cancel_expired_waitlist' => 'Gece kapanışı gelişi geçen bekleme listesi rezervasyonlarını iptal eder (sebep: bekleme süresi doldu)',
             'interface_signal' => 'Gece kapanışı başı / sonu arayüzlere bildirilir (FIAS NS / NE)',

@@ -2,6 +2,20 @@
 
 ## Geliştirme
 
+- **Canlıya hazırlık (ops):**
+  - Tam yedek: `pms:backup --files`, `storage/app/private`'ı (ekler, kimlik taramaları) da `rs-pms_files_{zaman}.tar.gz` olarak alır.
+    Gece 04:15 yedeği artık böyle alınır. Elle almak için `scripts/yedek.sh`.
+  - Geri yükleme: `scripts/geri-yukle.sh`. Deneme kipi (`--hedef-db`) canlıya dokunmaz. Felaket kipi (`--canli`) önce şimdiki durumun
+    yedeğini alır, siteyi bakım moduna alır, eski dosya klasörünü saklar ve migrate çalıştırır. İki kip de doğrulama tablosu basar
+    (sayılar, eksik ek dosyaları).
+  - Betiklerde kimlik bilgisi yoktur; bağlantı bilgileri `.env`'den okunur.
+  - Aylık geri yükleme denemesi yazıldı.
+  - `php artisan pms:health` şunları denetler: zamanlayıcı / kuyruk sinyali, açık arayüz dinleyicileri, gece kapanışı (takılı, yarıda
+    kalmış, hata vermiş ya da sabah hâlâ açık iş günü), disk, son yedek ve ikinci kopya, tarama paylaşımının bağlı olması. HATA'da
+    çıkış kodu 1, `--json` destekler.
+  - Yeni ayar `night_audit.health_due_hour`, Varsayılan (Suite8): 6.
+  - Arka plan servisleri ekranı ile `pms:health` aynı servis listesini kullanır.
+  - docs/15 §15.6, §15.11, §15.12. (M.U)
 - **Gece kapanışı otel ölçeğinde (performans):** yeni geliştirme aracı `php artisan pms:seed-volume`: 300 oda, 250 konaklayan misafir
   ve bir yıllık geçmiş yazar (folyo kayıtları, istatistik, A/R); canlıda (`APP_ENV=production`) çalışmaz. Ölçüm (MariaDB, 219 bin folyo
   kaydı): gece kapanışı 11,5 → 6,9 sn (sorgu 12.435 → 6.856), rapor paketi 3,5 → 1,4 sn, Kredi limiti raporu 0,90 → 0,06 sn,
