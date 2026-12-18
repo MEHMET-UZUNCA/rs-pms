@@ -34,4 +34,18 @@ export default {
         await t.goto(`/reservations/${t.state.reservation}`);
         await t.see('In House');
     },
+    async 'kartta refakatçi'(t) {
+        const p = t.page;
+        await t.goto(`/reservations/${t.state.reservation}`);
+        await p.click('[data-tab-button=profiles]');
+        await p.fill('[name=last_name][form=guest-form]', 'Refakat');
+        await p.fill('[name=first_name][form=guest-form]', 'Cocuk');
+        await p.selectOption('[name=nationality_code][form=guest-form]', 'TR');
+        await p.selectOption('[name=role][form=guest-form]', 'child');
+        await p.fill('[name=age][form=guest-form]', '8');
+        await t.clickNav('[data-companion-submit]');
+        await t.ok('Accompanying guest added');
+        await p.click('[data-tab-button=profiles]');
+        await t.see('Refakat', '[data-tab-panel=profiles]');
+    },
 };

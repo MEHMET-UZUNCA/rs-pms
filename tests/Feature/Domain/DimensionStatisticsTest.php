@@ -55,18 +55,7 @@ class DimensionStatisticsTest extends DomainTestCase
      */
     public function test_every_dimension_adds_up_to_total_with_day_use_and_account_revenue(): void
     {
-        $dayUse = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->orderBy('id')->value('id');
-        DB::table('pms_reservations')->where('id', $dayUse)->update(['is_day_use' => true]);
-        $postings = app(PostingService::class);
-        $guest = Folio::query()->where('reservation_id', DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')
-            ->where('id', '!=', $dayUse)->orderBy('id')->value('id'))->where('window', 1)->firstOrFail();
-        $postings->charge($guest, TransactionCode::find($this->code('320')), 250);
-        $postings->charge($guest, TransactionCode::find($this->code('100')), 1000, 1, 'Oda düzeltme');   // gecesiz oda geliri
-        $account = Folio::create(['property_id' => $this->property, 'folio_number' => '9077', 'name' => 'Kapı Önü', 'type' => 'house_account',
-            'window' => 1, 'status' => 'open', 'opened_business_date' => '2026-12-01']);
-        $postings->charge($account, TransactionCode::find($this->code('320')), 120);
-        $postings->charge($account, TransactionCode::find($this->code('100')), 300);
-
+        $dayUse = $this->dayUseAndAccountRevenue();
         app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
         $total = $this->rows('total')->first();
         $this->assertGreaterThan(0, (int) $total->rooms_sold);
@@ -88,6 +77,70 @@ class DimensionStatisticsTest extends DomainTestCase
             ->where('p.property_id', $this->property)->where('p.business_date', '2026-12-01')->whereNull('p.reservation_id')->sum('p.net_amount');
         $this->assertGreaterThan(0, $accountRevenue);
         $this->assertEqualsWithDelta($accountRevenue, (float) $types->firstWhere('dimension_key', '')?->total_revenue, 0.011, 'FA gelirleri oda tipi dışı satırda');
+    }
+
+    /** HATA-131 senaryosu: içerideki bir rezervasyon günübirlik, misafire ve rezervasyonsuz hesaba (FA) oda ve oda dışı gelir. @return int günübirlik rezervasyon */
+    private function dayUseAndAccountRevenue(): int
+    {
+        $dayUse = DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')->orderBy('id')->value('id');
+        DB::table('pms_reservations')->where('id', $dayUse)->update(['is_day_use' => true]);
+        $postings = app(PostingService::class);
+        $guest = Folio::query()->where('reservation_id', DB::table('pms_reservations')->where('property_id', $this->property)->where('status', 'in_house')
+            ->where('id', '!=', $dayUse)->orderBy('id')->value('id'))->where('window', 1)->firstOrFail();
+        $postings->charge($guest, TransactionCode::find($this->code('320')), 250);
+        $postings->charge($guest, TransactionCode::find($this->code('100')), 1000, 1, 'Oda düzeltme');   // gecesiz oda geliri
+        $account = Folio::create(['property_id' => $this->property, 'folio_number' => '9077', 'name' => 'Kapı Önü', 'type' => 'house_account',
+            'window' => 1, 'status' => 'open', 'opened_business_date' => '2026-12-01']);
+        $postings->charge($account, TransactionCode::find($this->code('320')), 120);
+        $postings->charge($account, TransactionCode::find($this->code('100')), 300);
+
+        return (int) $dayUse;
+    }
+
+    /** @return array<string, float> sütun => oda tipi satırları toplamı */
+    private function roomTypeSums(): array
+    {
+        $rows = $this->rows('room_type');
+
+        return array_map(fn ($c) => round((float) $rows->sum($c), 2), array_combine(self::SUMMED, self::SUMMED));
+    }
+
+    private const SUMMED = ['rooms_sold', 'rooms_comp', 'rooms_house_use', 'adults', 'children', 'room_revenue', 'room_revenue_gross', 'total_revenue',
+        'total_revenue_gross', 'breakfast_revenue', 'fnb_revenue', 'minibar_revenue', 'other_revenue'];
+
+    /**
+     * pms:statistics-backfill oda tipi satırlarını da gece kapanışıyla aynı kodla (HATA-131) yazar: --overwrite eski (HATA-131 öncesi) satırları
+     * düzeltir, satırı olmayan / envanteri olmayan geçmiş günü (Fidelio) doldurur; toplam satırına dokunmaz. Toplamlar toplam satırına eşit.
+     */
+    public function test_backfill_rewrites_room_type_rows_to_match_total(): void
+    {
+        $this->dayUseAndAccountRevenue();
+        app(NightAuditService::class)->run($this->property, null, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        $total = (array) $this->rows('total')->first();
+        $expected = array_map(fn ($c) => round((float) $total[$c], 2), array_combine(self::SUMMED, self::SUMMED));
+        $this->assertEquals($expected, $this->roomTypeSums());
+        $written = $this->rows('room_type')->map(fn ($r) => [$r->dimension_key, (int) $r->rooms_sold, (float) $r->total_revenue, (int) $r->rooms_available])->sortBy(0)->values()->all();
+
+        // HATA-131 öncesi hâl: günübirlik satılan odada, oda tipi geliri gece tutarı, toplam gelir = oda geliri, FA satırı yok
+        DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'room_type')->where('dimension_key', '')->delete();
+        DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'room_type')
+            ->update(['rooms_sold' => DB::raw('rooms_sold + 1'), 'room_revenue' => DB::raw('room_revenue + 100'), 'total_revenue' => DB::raw('room_revenue + 100')]);
+        $this->assertNotEquals($expected, $this->roomTypeSums());
+
+        $this->artisan('pms:statistics-backfill')->assertSuccessful();   // satırı olan gün --overwrite olmadan değişmez
+        $this->assertNotEquals($expected, $this->roomTypeSums());
+
+        $this->artisan('pms:statistics-backfill', ['--overwrite' => true])->assertSuccessful();
+        $this->assertEquals($expected, $this->roomTypeSums());
+        $this->assertSame($written, $this->rows('room_type')->map(fn ($r) => [$r->dimension_key, (int) $r->rooms_sold, (float) $r->total_revenue, (int) $r->rooms_available])->sortBy(0)->values()->all());
+        $this->assertEquals($total, (array) $this->rows('total')->first(), 'toplam satırına dokunulmaz');
+
+        // Fidelio geçmişi gibi: oda tipi satırı ve envanteri olmayan gün --overwrite olmadan doldurulur (envanter 0)
+        DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'room_type')->delete();
+        DB::table('pms_inventory_daily')->where('date', '2026-12-01')->delete();
+        $this->artisan('pms:statistics-backfill')->assertSuccessful();
+        $this->assertEquals($expected, $this->roomTypeSums());
+        $this->assertSame(0, (int) $this->rows('room_type')->sum('rooms_available'));
     }
 
     public function test_backfill_fills_past_days_with_data_only_and_is_idempotent(): void

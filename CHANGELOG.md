@@ -22,6 +22,27 @@
   yedeği (kimlik taramaları) `0644` ile herkesçe okunabiliyordu (ana dosya `0640`). Kopyalar artık `umask 0027` altında yazılıp `0640`
   yapılır, kopya klasörü `0750` açılır; `pms:backup --files` ve onu çağıran `scripts/yedek.sh` dahil. Eski kopyalar için tek seferlik
   `chmod` docs/15 §15.6'da. Test: BackupCommandTest (ana dosya ve iki kopyanın izni).
+- **Düşük (b): uzatılanlar tamamlanan gece kapanışında görünür:** SORU-31 "Bir gece uzatıldı" listesi yalnız kapanış sürerken adımın
+  altında çıkıyordu; artık tamamlanma iletisinde ve son kapanış / `?date=` görünümünde de. Test: NightAuditScreenTest. docs/07. (M.U)
+- **Düşük (c): tamamlanan gece kapanışında eski kontrol hatası:** durdurulan denemenin hatası (ör. departures_pending) adımda kalıyor,
+  tamamlanan çalışmada kırmızı kontroller satırı görünüyordu. Adım bitince hatası silinir; eski kayıtlarda tamamlanan adımın hatası
+  ekranda (son kapanış ve ?date=) gösterilmez. Test: NightAuditScreenTest. (M.U)
+- **Düşük (d): gece kapanışını engelleyen kontroller iletide adlarıyla:** "Gece kapanışını engelleyen kontroller: departures_pending,
+  arrivals_pending" gibi iç kodlar yazılıyordu; artık ekrandaki adlar (ör. "Çıkışı yapılmamış misafirler (Due out)"). Test:
+  NightAuditScreenTest. (M.U)
+- **Düşük (a): SORU-31 amir onayı hepsi ya da hiçbiri:** çıkışı yapılmamış misafirler tek tek uzatılıyordu; birinin odası çakışınca kapanış
+  duruyor ama öncekiler (ör. 1897) uzatılmış kalıyordu. Artık önce bütün uzatılacakların yeni gecelerinde oda çakışması denetlenir (çakışanlar
+  iletide birlikte); biri uzatılamazsa hiçbiri uzatılmaz, uzatmalar tek işlemde. Varsayılan (Suite8). Test: NightAuditDueOutTest. docs/07. (M.U)
+- **`pms:statistics-backfill` oda tipi satırlarını da yazar (HATA-131 devamı):** oda tipi satırları gece kapanışıyla aynı kodla (yeni
+  `DailyStatistics`; kapanış da onu kullanır) yazılır: `--overwrite` HATA-131 öncesi günlerin oda tipi satırlarını düzeltir (günübirlik
+  satılan odadan çıkar, gelir kayıtlardan, oda dışı gelir ve FA '' satırı), satırı olmayan gün `--overwrite` olmadan doldurulur. Envanteri
+  olmayan gün (Fidelio geçmişi): gecesi / geliri olan oda tipleri envanteri 0 ile. Toplam satırına dokunulmaz; oda tipleri toplanınca
+  toplam satırını verir (test). docs/03. (M.U)
+- **Tarayıcı duman testi CSP kapısı ve yeni akışlar:** `npm run e2e` sunucusu artık varsayılan olarak `CSP_ENFORCE=true` ile çalışır
+  (`E2E_CSP_ENFORCE=0` yalnız rapor kipi; önceden ortam sıfırdan kurulduğu için CSP hep rapor kipindeydi). "Content Security Policy" geçen
+  her konsol iletisi ve `/csp-report`'a her istek adımı kırar. Yeni akışlar: kartta refakatçi, yeni profil, içerideki misafirde
+  anonimleştirme reddi, A/R hesabı ve ekstresi, kullanıcı listesi, genel ayarlar (bütün sekmeler, gece kapanışı sekmesinin kaydı). E2eSeeder
+  bir A/R hesabı (E2E01) açar. 22 adım, CSP uygulanırken ihlal yok. docs/15 §15.13. (M.U)
 - **Düşük (b): başka üst kaydın alt kaydı 404 (Geliştirici 1):** Rezervasyon paketi, yönlendirme kuralı, sabit ücret, depozito isteği
   durumu, refakatçi ve paket elemanı adreste başka rezervasyonun / paketin kaydıyla çağrılınca hiçbir şey yapmadan boş iletili 302
   dönüyordu. Artık kayıt adresteki üst kayda ait değilse 404 (diğer ekranlar gibi). HATA-132 ret iletisi: flash ayarlı ve yönlendirilen

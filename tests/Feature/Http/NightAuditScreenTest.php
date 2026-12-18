@@ -63,14 +63,27 @@ class NightAuditScreenTest extends DomainTestCase
 
     public function test_blocked_without_override_then_completes_with_supervisor_reason(): void
     {
-        $this->actingAs($this->manager)->post('/night-audit', $this->form())->assertSessionHas('error');
+        // Düşük d: engelleyen kontroller ekrandaki adlarıyla, iç kodlar değil
+        $this->actingAs($this->manager)->post('/night-audit', $this->form())
+            ->assertSessionHas('error', fn ($e) => str_contains($e, 'Due out reservations') && ! str_contains($e, 'departures_pending') && ! str_contains($e, 'arrivals_pending'));
         $this->assertSame('2026-12-01', DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
         $this->actingAs($this->manager)->get('/night-audit')->assertSee('Continue Night Audit')->assertSee('data-status="failed"', false);
 
+        // Düşük b: tamamlanma iletisi uzatılanları söyler (SORU-31: Cohen ve Smith bir gece uzatıldı)
+        $extended = Reservation::query()->whereHas('profile', fn ($q) => $q->whereIn('last_name', ['Cohen', 'Smith']))->orderBy('id')->pluck('confirmation_number')->all();
         $this->actingAs($this->manager)->post('/night-audit', $this->form() + ['override' => ['departures_pending' => 'Misafirler sabah çıkacak', 'arrivals_pending' => 'Gelmeyenler no-show']])
-            ->assertSessionHas('status', 'Business date 01.12.2026 closed. New business date: 02.12.2026.');
+            ->assertSessionHas('status', 'Business date 01.12.2026 closed. New business date: 02.12.2026. '.__('pms.audit.due_outs_extended', ['list' => implode(', ', $extended)]));
 
         $this->assertSame('2026-12-02', substr(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'), 0, 10));
+        // Düşük c: durdurulan denemenin kontrol hatası tamamlanan çalışmada kalmaz
+        $this->assertNull(DB::table('pms_night_audit_steps')->where('code', 'checks')->value('error'));
+        // Düşük b: uzatılanlar tamamlanan çalışmanın görünümünde (son kapanış ve ?date=) kalır
+        foreach (['/night-audit', '/night-audit?date=01.12.2026'] as $url) {
+            $html = $this->actingAs($this->manager)->get($url)->assertOk()->getContent();
+            $this->assertStringContainsString('data-last-due-outs-extended', $html, $url);
+            $this->assertStringContainsString(implode(', ', $extended), $html, $url);
+            $this->assertStringNotContainsString('data-last-errors', $html, $url);
+        }
         $this->assertSame(4, Reservation::where('status', 'no_show')->count());
         $this->assertStringContainsString('Misafirler sabah çıkacak — MUDUR', DB::table('pms_night_audit_checks')->where('code', 'departures_pending')->value('acknowledged_reason'));
 
@@ -79,6 +92,15 @@ class NightAuditScreenTest extends DomainTestCase
         $this->assertStringContainsString('Revenue by department code', $html);
         $this->assertStringContainsString('Completed', $html);
         $this->assertStringContainsString('Closing business date 02.12.2026', $html);
+    }
+
+    /** Düşük c: eski çalışmalarda kalmış hata (status completed, adım done) gösterilmez. */
+    public function test_completed_run_ignores_stale_step_error(): void
+    {
+        app(NightAuditService::class)->run($this->property, $this->manager->id, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'test'));
+        DB::table('pms_night_audit_steps')->where('code', 'checks')->update(['error' => 'departures_pending']);   // düzeltme öncesi kayıt
+        $html = $this->actingAs($this->manager)->get('/night-audit?date=01.12.2026')->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-last-errors', $html);
     }
 
     public function test_permissions(): void

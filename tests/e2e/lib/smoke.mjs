@@ -1,6 +1,7 @@
 // Duman testi yardımcıları: tek tarayıcı sekmesi, adımlar sırayla (önceki adımın verisi sonrakine `state` ile geçer).
 // Her adımda denetlenir: uygulamadan gelen hiçbir cevap 5xx değil, ziyaret edilen her sayfa (belge) 200 ya da yönlendirme,
-// tarayıcı konsolunda hata yok, sayfada beklenmeyen kırmızı hata kutusu (flash-error) yok.
+// tarayıcı konsolunda hata yok, hiçbir konsol iletisinde "Content Security Policy" yok ve /csp-report'a istek gitmiyor (CSP ihlali; uyarı
+// düzeyindeki Report-Only iletileri de), sayfada beklenmeyen kırmızı hata kutusu (flash-error) yok.
 import { mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,8 +20,15 @@ export function createSmoke({ browser, base, user, password, slowMs }) {
         page.on('dialog', (d) => d.accept());
         page.on('pageerror', (e) => problems.push('JS hatası: ' + e.message));
         page.on('console', (m) => {
-            if (m.type() === 'error') {
+            if (/Content Security Policy/i.test(m.text())) {
+                problems.push('CSP ihlali: ' + m.text().slice(0, 300));
+            } else if (m.type() === 'error') {
                 problems.push('Konsol hatası: ' + m.text());
+            }
+        });
+        page.on('request', (r) => {
+            if (r.url().startsWith(base) && r.url().slice(base.length).split('?')[0] === '/csp-report') {
+                problems.push('CSP bildirimi gönderildi: ' + (r.postData() || '').slice(0, 300));
             }
         });
         page.on('response', (r) => {
