@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **pms:golive-check pms:health'i kullanır (Geliştirici 1):** Kalp atışı, yedek, disk ve tarama klasörü denetimlerinin ikinci kopyası
+  kaldırıldı. Komut önce `SystemHealth`'in bütün satırlarını, sonra yalnız geçişe özgü satırları basar: .env / yapılandırma, CSP,
+  `BACKUP_COPY_PATH` girilmiş mi, arayüz kayıtları (Simphony, santral, TV) ve tarama klasörü açık mı, rota izin matrisi, kullanıcılar,
+  Logo. Durumlar `pms:health` ile aynı (TAMAM / UYARI / HATA); `--min-free-gb` geçer. Test: GoLiveCheckTest. Belge: docs/28 §28.1,
+  docs/15 §15.8 / §15.12 iki komuta tutarlı bağlanır; ilk haftanın günlük denetimi `pms:health`.
 - **pms:health yedek yolları ve env() koruması (Geliştirici 1):** origin/main (c0aa18b) birleştirildi; `pms:backup --files` korundu, yedek
   yolları `config/backup.php`'den. `pms:health` de `BACKUP_PATH` / `BACKUP_COPY_PATH`'i `env()` ile okuyordu (canlıda yapılandırma
   önbelleğinde boş: yedek diski ve ikinci kopya denetlenmezdi). Denetimler ortak `App\Support\Health\SystemHealth` sınıfına taşındı

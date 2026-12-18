@@ -17,19 +17,25 @@ class GoLiveCheckTest extends DomainTestCase
         $status = fn () => collect(GoLiveCheck::checks($this->property))->pluck('status', 'check');
 
         // Test ortamı canlıya hazır değil
-        $this->assertSame(1, Artisan::call('pms:golive-check'));
-        $this->assertStringContainsString('APP_ENV', Artisan::output());
+        $this->assertSame(1, Artisan::call('pms:golive-check', ['--min-free-gb' => 0.1]));
+        $out = Artisan::output();
+        $this->assertStringContainsString('APP_ENV', $out);
+        $this->assertStringContainsString('Yedek: veritabanı', $out);   // pms:health satırları da (SystemHealth)
+        $this->assertStringContainsString('Servis: scheduler', $out);
         $this->assertSame(GoLiveCheck::FAIL, $status()['APP_ENV']);
-        $this->assertSame(GoLiveCheck::FAIL, $status()['Son yedek (26 saat)']);
-        $this->assertSame(GoLiveCheck::FAIL, $status()['Zamanlayıcı (cron)']);
+        $this->assertSame(GoLiveCheck::FAIL, $status()['Simphony arayüzü']);
         $this->assertSame(GoLiveCheck::OK, $status()['Rota izin matrisi']);
+        $this->assertArrayNotHasKey('Yedek: veritabanı', $status()->all());   // sağlık satırları tek yerde
         $this->assertSame(GoLiveCheck::WARN, $status()['CSP']);   // Report-Only uyarı, geçişi durdurmaz
 
         // Hazır kurulum
         $dir = sys_get_temp_dir().'/rspms-golive-'.uniqid();
         mkdir("{$dir}/out", 0777, true);
         mkdir("{$dir}/copy");
-        touch("{$dir}/out/rs-pms_mysql_2026-12-18.sql.gz");
+        foreach (['out', 'copy'] as $d) {
+            touch("{$dir}/{$d}/rs-pms_mysql_x.sql.gz");
+            touch("{$dir}/{$d}/rs-pms_files_x.tar.gz");
+        }
         $env = app()['env'];
         app()['env'] = 'production';
         config(['app.debug' => false, 'app.url' => 'https://pms.rocks.local', 'session.secure' => true, 'mail.default' => 'smtp',
@@ -45,8 +51,10 @@ class GoLiveCheckTest extends DomainTestCase
         try {
             $failed = $status()->filter(fn ($s) => $s === GoLiveCheck::FAIL);
             $this->assertSame([], $failed->all());
-            $this->assertSame(0, Artisan::call('pms:golive-check'));
-            $this->assertStringContainsString('Hata yok', Artisan::output());
+            $code = Artisan::call('pms:golive-check', ['--min-free-gb' => 0.1]);
+            $out = Artisan::output();
+            $this->assertSame(0, $code, $out);
+            $this->assertStringContainsString('Hata yok', $out);
         } finally {
             app()['env'] = $env;
             array_map('unlink', glob("{$dir}/*/*"));

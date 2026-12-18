@@ -27,13 +27,23 @@ Rollerin kısaltmaları:
 cd /var/www/rs-pms && sudo -u www-data php artisan pms:golive-check
 ```
 
-`pms:golive-check`:
+`pms:golive-check` iki parçadır:
 
-- Her satırı **OK / UYARI / HATA** olarak basar.
+1. **`pms:health`'in bütün satırları** (docs/15 §15.12; aynı kod, `App\Support\Health\SystemHealth`):
+   - servis sinyalleri: zamanlayıcı, kuyruk, Simphony, santral / TV — etkin olanlar;
+   - gece kapanışı;
+   - disk boş alanı;
+   - veritabanı / dosya yedeği ve ikinci kopya;
+   - tarama paylaşımı.
+2. **Yalnız geçişe özgü satırlar** (aşağıdaki tablo).
+
+Çıktı:
+
+- Her satırı **TAMAM / UYARI / HATA** olarak basar.
 - **HATA** varsa çıkış kodu 1 olur; HATA kalmadan geçilmez.
 - **UYARI** geçişi durdurmaz, ama her birine bakılıp karar not edilir.
 
-Denetlenenler:
+Geçişe özgü satırlar:
 
 | Denetim | HATA / UYARI | Nerede düzeltilir |
 |---|---|---|
@@ -43,11 +53,10 @@ Denetlenenler:
 | E-posta (`MAIL_MAILER` log / array değil) | HATA | `.env` SMTP; bir onay mektubu gönderip deneyin |
 | Ortak önbellek (array değil) | HATA | `CACHE_STORE=redis` ya da `database` |
 | Kuyruk `sync` değil | UYARI | `QUEUE_CONNECTION` |
-| Son 26 saatte yedek, ikinci kopya klasörü yazılabilir | HATA | `pms:backup`, `BACKUP_PATH` / `BACKUP_COPY_PATH` (docs/15 §15.6) |
-| Zamanlayıcı ve kuyruk işçisi çalışıyor (kalp atışı) | HATA | cron, Supervisor (docs/15 §15.4–15.5); Ayarlar → Servisler |
-| Simphony arayüzü etkin ve çalışıyor | HATA | docs/04, Ayarlar → Simphony |
-| Santral / TV arayüzü etkin ve çalışıyor | UYARI (etkin değilse) | docs/16, Ayarlar → Arayüzler |
-| Kimlik tarama klasörü açık ve okunuyor | UYARI | docs/23 |
+| Yedeğin ikinci yeri (`BACKUP_COPY_PATH`) girilmiş | HATA | docs/15 §15.6. Yedeklerin yaşı ve kopyası `pms:health` satırlarında |
+| Simphony arayüzü etkin | HATA | docs/04, Ayarlar → Simphony. Çalışıp çalışmadığı `pms:health`'te |
+| Santral / TV arayüzü etkin | UYARI | docs/16, Ayarlar → Arayüzler |
+| Kimlik tarama klasörü açık | UYARI | docs/23. Paylaşımın bağlı olup olmadığı `pms:health`'te |
 | Rota izin matrisi: yetki denetimsiz rota yok | HATA | `pms:route-permissions` (docs/27 §27.2) |
 | Etkin kullanıcı var | HATA | `pms:import-users`, Ayarlar → Kullanıcılar |
 | Herkes ilk şifresini değiştirdi | UYARI | Kullanıcı ilk girişte |
@@ -144,7 +153,7 @@ Fidelio en az 30 gün kurulu ve okunabilir kalır: kapatılmaz, silinmez. Geçmi
 
 | Ne zaman | Kontrol | Kim |
 |---|---|---|
-| Her sabah | `pms:golive-check`: HATA yok. Ayarlar → Servisler: hepsi çalışıyor | IT |
+| Her sabah | `pms:health` HATA yok (izleme cron'u her 15 dakikada da çalıştırır, docs/15 §15.12). Ayarlar → Servisler: hepsi çalışıyor | IT |
 | Her sabah | Gece kapanışı tamamlandı; raporlar basıldı; oda geliri ve doluluk makul (ilk gün Fidelio'nun son günüyle karşılaştırılır) | Gece + FOM |
 | Her sabah | Simphony: dünün oda hesabı çekleri folyolarda. Reddedilen çek yok ya da açıklandı | FOM |
 | Her sabah | Santral ücretleri folyolarda; TV / santral bağlantısı kopmamış (Ayarlar → Arayüzler) | IT |
