@@ -245,6 +245,7 @@ return [
     ],
 
     'audit' => [
+        'waitlist_cancelled' => 'Gelişi geçen :count bekleme listesi rezervasyonu iptal edildi (bekleme süresi doldu): :list',
         'services_skipped' => ':count hizmet ücreti yazılamadı, atlandı (sonraki gece kapanışında yeniden denenir):',
         'title' => 'Gece Kapanışı', 'closing' => 'Kapanacak iş günü :date', 'checks' => 'Kapanış öncesi kontroller', 'steps' => 'Adımlar',
         'check' => ['missing_country' => 'Uyruğu boş içerideki misafirler (ülke zorunlu)', 'departures_pending' => 'Çıkışı yapılmamış misafirler (Due out)', 'arrivals_pending' => 'Gelmeyen misafirler (No Show olur)', 'no_show_balance' => 'Bakiyesi olan gelmeyen misafirler (No Show olur)',
@@ -271,6 +272,7 @@ return [
         'pick_missing' => ':date için gece kapanışı çalıştırılmamış.',   // A6
         'closed_day' => 'Kapanan gün :date',   // A6
         'back_to_last' => 'Son kapanışa dön',   // A6
+        'stale_locked' => 'Çalışan gece kapanışı takılı görünüyor: :why. Folyo kayıtları kapanış bitene kadar kapalı; devralınca bitmemiş adımdan sürer (gelir ve istatistik yeniden hesaplanır).',
         'stale' => 'Çalışan gece kapanışı takılı görünüyor: :why. Folyo kayıtları yeniden açıldı; devralınca bitmemiş adımdan sürer.',
         'takeover' => 'Devral ve sürdür', 'takeover_reason' => 'Gerekçe (zorunlu, kaydedilir)', 'takeover_reason_required' => 'Gece kapanışını devralmak için gerekçe yazın.',
         'takeover_needs_override' => 'Devralmak için gece kapanışı onay yetkisi gerekir.',
@@ -809,7 +811,11 @@ Kaya, Ayşe
             'bill_to' => 'Faturalanan',
             'penalty' => 'Ceza',   // no-show cezası
         ],
-        'metric' => ['rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
+        'posting_sources' => ['manual' => 'Elle', 'night_audit' => 'Gece kapanışı', 'fixed_charge' => 'Sabit ücret', 'simphony' => 'Simphony', 'rsone' => 'RS ONE',
+            'transfer' => 'Aktarım', 'import' => 'Veri aktarımı', 'check_in' => 'Giriş', 'advance_bill' => 'Ön fatura', 'cancellation_penalty' => 'İptal cezası',
+            'no_show_penalty' => 'No-show cezası', 'pbx' => 'Santral', 'tv' => 'TV', 'minibar' => 'Minibar', 'quick_post' => 'Hızlı kayıt', 'api' => 'API',
+            'fidelio' => 'Fidelio', 'legacy' => 'Eski PMS', 'interface' => 'Arayüz', 'system' => 'Sistem'],
+        'metric' => ['day_use_rooms' => 'Günübirlik oda (satılan oda / ADR dışı)', 'day_use_revenue' => 'bunun günübirlik oda geliri (ADR dışı)', 'rooms_available' => 'Satılabilir oda', 'rooms_sold' => 'Satılan oda', 'occupancy' => 'Doluluk %', 'persons' => 'Kişi geceleme', 'comp_rooms' => 'bunun ücretsiz / otel kullanımı', 'adr' => 'Ortalama oda fiyatı (net, ücretli odalar)', 'adr_incl_comp' => 'Ortalama fiyat (ücretsiz / HU dahil)',
             'revpar' => 'RevPAR', 'room_revenue' => 'Oda geliri', 'fnb_revenue' => 'Yiyecek-içecek geliri', 'other_revenue' => 'Diğer gelir', 'total_revenue' => 'Toplam gelir'],
         'folio_types' => ['guest' => 'Misafir', 'passer_by' => 'Passer-by', 'house_account' => 'Otel hesabı', 'master' => 'Master', 'ar' => 'Cari', 'pseudo_room' => 'Sanal oda', 'event' => 'Etkinlik'],
         'tb' => ['ledgers' => ['guest' => 'Misafir defteri', 'deposit' => 'Depozito defteri', 'ar' => 'Cari (A/R) defteri', 'control' => 'Kontrol'], 'lines' => ['opening' => 'Açılış bakiyesi', 'revenue' => 'Gelir (departman kodları)', 'paid_out' => 'Paid-out', 'other' => 'Diğer kayıtlar', 'deposits' => 'Alınan depozito', 'deposit_transfer' => 'Depozito aktarımı (giriş)', 'payments' => 'Ödemeler', 'city_ledger' => 'Cari hesaba aktarım (City Ledger)', 'closing' => 'Kapanış bakiyesi', 'ar_invoices' => 'Cari faturalar / borçlar', 'ar_payments' => 'Cari tahsilatlar', 'folio_balances' => 'Folyo bakiyeleri toplamı', 'difference' => 'Fark (folyo − misafir + depozito)']],
@@ -947,12 +953,12 @@ Kaya, Ayşe
             'logo' => 'Logo',
         ],
         'hints' => ['generic' => 'Fatura, folyo, onay mektubu ve raporlarda kullanılan otel bilgileri.', 'billing' => 'Fidelio Global Settings → Billing 1–4. Kayıt tutarı sınırı aşılınca kayıttan önce onay sorulur; hesap (FA) varsayılanları yeni rezervasyonsuz hesaba gelir.',
-            'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Ülke zorunlu" seçiliyse uyruğu boş içerideki misafir varken gece kapanışı durur.',
+            'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Ülke zorunlu" seçiliyse uyruğu boş içerideki misafir varken gece kapanışı durur. Arayüzlere gece kapanışı başında ve sonunda FIAS NS / NE gider; Varsayılan (Suite8): yalnız bağlantıda bu kayıtları isteyen (LR) arayüze.',
             'housekeeping' => 'Suite8 kat hizmetleri parametreleri. Varsayılan (Suite8): gece kapanışı MUR / DND işaretlerine dokunmaz; işaretler check-out, oda değişimi ya da temizlikle kalkar.',
             'profile' => 'Fidelio Global Settings → Profile. Varsayılan dil ve ülke yeni profile gelir.',
             'logo' => 'Logo Tiger 3 aktarımı (docs/05). Otel Logo bilgilerini verene kadar varsayılanlar: partiler gece kapanışından sonra üretilir, eksik eşleme gece kapanışını durdurmaz, aktarım XML dosyasıyla. Firma, dönem, fiş tipi, iş yeri ve bölüm Logo\'da doğrulanacak. Logo kullanıcısı ve şifresi burada tutulmaz.',
         ],
-        'o' => ['first_day_of_week' => ['1' => 'Pazartesi', '7' => 'Pazar'], 'folio_style' => ['detailed' => 'Ayrıntılı', 'summary' => 'Özet'],
+        'o' => ['first_day_of_week' => ['1' => 'Pazartesi', '7' => 'Pazar'], 'interface_signal' => ['declared' => 'Yalnız NS / NE isteyen arayüze (Varsayılan, Suite8)', 'always' => 'Her etkin arayüze', 'off' => 'Kapalı'], 'folio_style' => ['detailed' => 'Ayrıntılı', 'summary' => 'Özet'],
             'transport' => ['xml' => 'XML dosyası (Logo\'da elle içe aktarma)', 'rest' => 'Logo REST servisi (henüz yapılandırılmadı)', 'lobjects' => 'LObjects köprüsü (henüz yapılandırılmadı)'],
         ],
         'f' => ['login_lockout_attempts' => 'Hatalı girişte kullanıcı kilidi (0 = kapalı)', 'name' => 'Otel adı', 'address' => 'Otel adresi', 'city' => 'Şehir', 'country_code' => 'Ülke', 'phone' => 'Telefon', 'email' => 'E-posta', 'website' => 'Web sayfası', 'tax_office' => 'Vergi dairesi', 'tax_number' => 'Vergi numarası', 'zip' => 'Posta kodu', 'mobile' => 'Cep telefonu', 'fax' => 'Faks', 'bank_name' => 'Banka adı', 'bank_account' => 'Banka hesap no', 'bank_clearing' => 'Banka şube kodu', 'bank_iban' => 'IBAN', 'bank_bic' => 'BIC / SWIFT', 'startup_language' => 'Açılış dili', 'first_day_of_week' => 'Haftanın ilk günü', 'max_open_windows' => 'En çok açık fatura penceresi', 'fiscal_year_start_month' => 'Mali yıl başlangıç ayı', 'fiscal_year_start_day' => 'Mali yıl başlangıç günü', 'posting_warning_limit' => 'Bu tutarın üstündeki kayıtta uyar', 'checkout_without_closing_folio' => 'Folyo kapanmadan check-out yapılabilir', 'auto_fa_on_checkout' => 'Check-out’ta otomatik hesap (FA) açılsın', 'notify_messages_before_checkout' => 'Check-out’tan önce misafir mesajlarını hatırlat', 'payment_receipts' => 'Ödeme makbuzu', 'foreign_currency_cards' => 'Dövizli kredi kartı', 'show_zero_postings' => '0 tutarlı kayıtları göster', 'telephone_details_on_invoice' => 'Faturada telefon ayrıntısı', 'petty_cash_receipt' => 'Petty cash makbuzu varsayılan', 'fa_default_market' => 'Hesaplar (FA) için varsayılan pazar', 'fa_default_source' => 'Hesaplar (FA) için varsayılan kaynak', 'fa_market_mandatory' => 'Hesaplarda pazar zorunlu', 'fa_source_mandatory' => 'Hesaplarda kaynak zorunlu', 'proforma_invoice' => 'Proforma fatura', 'store_unprinted_folios' => 'Gece kapanışında yazdırılmamış folyoları sakla', 'tax_exemption_handling' => 'Vergi muafiyeti uygulansın', 'new_invoice_number_after_reinstate' => 'Geri almadan sonra yeni fatura numarası', 'account_number_mandatory' => 'Hesap numarası zorunlu', 'account_auto_creation' => 'Cari hesap otomatik açılsın', 'ar_account_mandatory' => 'Cari hesap zorunlu', 'default_account_type' => 'Varsayılan hesap tipi', 'credit_card_account_type' => 'Kredi kartı hesap tipi', 'internal_payment_department' => 'Cari tahsilat departman kodu', 'check_credit_limit_on_checkout' => 'Check-out’ta kredi limitini denetle', 'folio_style' => 'Kayıtlarda folyo biçimi', 'create_new_invoice' => 'Kayıtlara yeni fatura', 'print_payment_receipt' => 'Cari ödeme makbuzu yazdır', 'closed_transactions_days' => 'Kapanmış hareketleri göster (gün)', 'separate_reminder_letters' => 'Ayrı hatırlatma mektupları', 'print_zero_balance' => 'Ekstrede sıfır bakiyeli hareketleri yazdır', 'country_mandatory' => 'İçerideki misafirde ülke (uyruk) zorunlu', 'nationality_mandatory' => 'İçerideki misafirde uyruk zorunlu', 'post_zero_room_charges' => '0 tutarlı oda ücretini de yaz', 'delete_logs_after_days' => 'Kayıt günlüğünü sil (gün sonra)', 'availability_forecast_days' => 'Müsaitlik hesabı (gün ileri)', 'check_imbalance' => 'Dengesiz hesapları denetle', 'automatic_start' => 'Otomatik başlat', 'default_language' => 'Profillerde varsayılan dil', 'default_country' => 'Adreste varsayılan ülke', 'inactive_after_days' => 'Misafiri pasif yap (gün sonra)', 'zip_upper_case' => 'Posta kodu büyük harf', 'duplicate_search' => 'Mükerrer profil araması', 'check_duplicates_after_edit' => 'Profil düzenlenince mükerrer denetle', 'show_more_fields' => 'Profil ekranında ek alanlar', 'no_mailing_on_new_profile' => 'Yeni profilde posta gönderme',
@@ -963,8 +969,11 @@ Kaya, Ayşe
             'night_audit_no_show_penalty' => 'Gece kapanışı iptal politikasının no-show cezasını yazar',
             'night_audit_reset_dnd_mur' => 'Gece kapanışı MUR / DND işaretlerini kaldırır',
             'no_show_penalty_non_guaranteed' => 'No-show cezası garantisiz rezervasyon tiplerine de yazılır',
+            'stale_allows_postings' => 'Takılı gece kapanışında folyo kaydı alınsın (kapalıyken iş günü kapanış bitene kadar kilitli)',
             'stale_minutes' => 'Bu kadar dakika sinyal gelmeyen gece kapanışı takılı sayılır',
             'deposit_request_same_currency_only' => 'Depozito isteği yalnız kendi dövizindeki ödemeyle karşılanır',
+            'cancel_expired_waitlist' => 'Gece kapanışı gelişi geçen bekleme listesi rezervasyonlarını iptal eder (sebep: bekleme süresi doldu)',
+            'interface_signal' => 'Gece kapanışı başı / sonu arayüzlere bildirilir (FIAS NS / NE)',
             'auto_generate_after_audit' => 'Gece kapanışından sonra Logo partilerini üret',
             'block_audit_on_missing_mapping' => 'Logo hesap eşlemesi eksikken gece kapanışını durdur',
             'transport' => 'Aktarım yöntemi',

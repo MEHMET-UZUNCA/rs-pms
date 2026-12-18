@@ -63,6 +63,8 @@
                     </li>
                     @if ($s?->error)<li class="text-[12px] text-danger ml-8">{{ $step === 'checks' ? collect(explode(', ', $s->error))->map(fn ($c) => \Illuminate\Support\Facades\Lang::has('pms.audit.check.'.$c) ? __('pms.audit.check.'.$c) : $c)->implode(', ') : $s->error }}</li>@endif
                     @php $skipped = $s?->result ? (json_decode($s->result, true)['services_skipped'] ?? []) : []; @endphp
+                    @php $waitlist = $s?->result ? (json_decode($s->result, true)['waitlist_cancelled'] ?? []) : []; @endphp
+                    @if ($waitlist)<li class="text-[12px] text-muted ml-8" data-waitlist-cancelled>{{ __('pms.audit.waitlist_cancelled', ['count' => count($waitlist), 'list' => implode(', ', $waitlist)]) }}</li>@endif
                     @if ($skipped)<li class="text-[12px] text-warning ml-8" data-skipped>{{ __('pms.audit.services_skipped', ['count' => count($skipped)]) }}<ul class="list-disc ml-4">@foreach ($skipped as $line)<li>{{ $line }}</li>@endforeach</ul></li>@endif
                 @endforeach
             </ol>
@@ -75,7 +77,7 @@
                 </button>
                 @if ($stale)
                     <div class="rounded border border-danger/40 bg-danger/5 text-[13px] px-3 py-2 mt-2 flex flex-col gap-1.5" data-audit-stale="{{ $stale }}">
-                        <span>{{ __('pms.audit.stale', ['why' => __('pms.err.audit_stale_why.'.$stale, ['min' => \App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_minutes')])]) }}</span>
+                        <span>{{ __(\App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_allows_postings') ? 'pms.audit.stale' : 'pms.audit.stale_locked', ['why' => __('pms.err.audit_stale_why.'.$stale, ['min' => \App\Support\GlobalSettings::value(app(\App\Domain\Core\Models\Property::class)->id, 'night_audit', 'stale_minutes')])]) }}</span>
                         @if ($canOverride)
                             <input name="takeover" class="input" maxlength="200" placeholder="{{ __('pms.audit.takeover_reason') }}" aria-label="{{ __('pms.audit.takeover_reason') }}">
                             <button class="btn justify-center" name="do_takeover" value="1" data-takeover>{{ __('pms.audit.takeover') }}</button>

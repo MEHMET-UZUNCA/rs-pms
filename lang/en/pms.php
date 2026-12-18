@@ -245,6 +245,7 @@ return [
     ],
 
     'audit' => [
+        'waitlist_cancelled' => ':count waitlist reservation(s) past arrival cancelled (waitlist expired): :list',
         'services_skipped' => ':count service charge(s) could not be posted and were skipped (retried at the next night audit):',
         'title' => 'Night Audit', 'closing' => 'Closing business date :date', 'checks' => 'Pre-audit checks', 'steps' => 'Steps',
         'check' => ['missing_country' => 'In-house guests without nationality (country code mandatory)', 'departures_pending' => 'Due out reservations', 'arrivals_pending' => 'Expected reservations (become No Show)', 'no_show_balance' => 'Expected reservations with balance (become No Show)',
@@ -271,6 +272,7 @@ return [
         'pick_missing' => 'No night audit run for :date.',   // A6
         'closed_day' => 'Closed day :date',   // A6
         'back_to_last' => 'Back to last night audit',   // A6
+        'stale_locked' => 'The running night audit looks stuck: :why. Postings stay closed until the audit finishes; take it over to resume from the unfinished step (revenue and statistics are recalculated).',
         'stale' => 'The running night audit looks stuck: :why. Postings are accepted again; take it over to resume from the unfinished step.',
         'takeover' => 'Take over and resume', 'takeover_reason' => 'Reason (required, logged)', 'takeover_reason_required' => 'Write a reason to take over the night audit.',
         'takeover_needs_override' => 'Taking it over needs the night audit override permission.',
@@ -809,7 +811,11 @@ Müller, Anna
             'bill_to' => 'Bill to',
             'penalty' => 'Penalty',   // no-show cezası
         ],
-        'metric' => ['rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
+        'posting_sources' => ['manual' => 'Manual', 'night_audit' => 'Night audit', 'fixed_charge' => 'Fixed charge', 'simphony' => 'Simphony', 'rsone' => 'RS ONE',
+            'transfer' => 'Transfer', 'import' => 'Import', 'check_in' => 'Check-in', 'advance_bill' => 'Advance bill', 'cancellation_penalty' => 'Cancellation penalty',
+            'no_show_penalty' => 'No-show penalty', 'pbx' => 'Telephone exchange', 'tv' => 'TV', 'minibar' => 'Minibar', 'quick_post' => 'Quick posting', 'api' => 'API',
+            'fidelio' => 'Fidelio', 'legacy' => 'Legacy PMS', 'interface' => 'Interface', 'system' => 'System'],
+        'metric' => ['day_use_rooms' => 'Day use rooms (not in rooms sold / ADR)', 'day_use_revenue' => 'of which day use room revenue (not in ADR)', 'rooms_available' => 'Rooms available', 'rooms_sold' => 'Rooms sold', 'occupancy' => 'Occupancy %', 'persons' => 'Guests (pax nights)', 'comp_rooms' => 'of which comp / house use', 'adr' => 'ADR (net, paid rooms)', 'adr_incl_comp' => 'ADR incl. comp / HU',
             'revpar' => 'RevPAR', 'room_revenue' => 'Room revenue', 'fnb_revenue' => 'F&B revenue', 'other_revenue' => 'Other revenue', 'total_revenue' => 'Total revenue'],
         'folio_types' => ['guest' => 'Guest', 'passer_by' => 'Passer-by', 'house_account' => 'House account', 'master' => 'Master', 'ar' => 'AR', 'pseudo_room' => 'Pseudo room', 'event' => 'Event'],
         'tb' => ['ledgers' => ['guest' => 'Guest ledger', 'deposit' => 'Deposit ledger', 'ar' => 'A/R ledger', 'control' => 'Control'], 'lines' => ['opening' => 'Opening balance', 'revenue' => 'Revenue (department codes)', 'paid_out' => 'Paid-outs', 'other' => 'Other postings', 'deposits' => 'Deposits received', 'deposit_transfer' => 'Deposit transfer (check-in)', 'payments' => 'Payments', 'city_ledger' => 'Transfer to city ledger', 'closing' => 'Closing balance', 'ar_invoices' => 'A/R invoices / charges', 'ar_payments' => 'A/R payments', 'folio_balances' => 'Sum of folio balances', 'difference' => 'Difference (folios − guest + deposit)']],
@@ -947,12 +953,12 @@ Müller, Anna
             'logo' => 'Logo',
         ],
         'hints' => ['generic' => 'Hotel details used on invoices, folios, confirmation letters and reports.', 'billing' => 'Fidelio Global Settings → Billing 1–4. The posting limit asks for confirmation before a larger posting; the FA defaults fill new financial accounts.',
-            'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Country code mandatory" stops the night audit while an in-house guest has no nationality.',
+            'ar' => 'Fidelio Global Settings → Accounts Receivable.', 'night_audit' => 'Fidelio Global Settings → Night Audit. "Country code mandatory" stops the night audit while an in-house guest has no nationality. Interfaces get FIAS NS / NE at night audit start and end; by default (Suite8) only those that requested the records at link start (LR).',
             'housekeeping' => 'Suite8 housekeeping parameters. By default (Suite8) the night audit keeps the MUR / DND flags; they end at check-out, room move or when the room is cleaned.',
             'profile' => 'Fidelio Global Settings → Profile. The default language and country fill new profiles.',
             'logo' => 'Logo Tiger 3 export (docs/05). Defaults until the hotel provides its Logo details: batches are generated after the night audit, missing mappings do not stop the night audit, export as XML file. Firm, period, slip type, division and department are to be verified in Logo. No Logo user or password is stored here.',
         ],
-        'o' => ['first_day_of_week' => ['1' => 'Monday', '7' => 'Sunday'], 'folio_style' => ['detailed' => 'Detailed', 'summary' => 'Summary'],
+        'o' => ['first_day_of_week' => ['1' => 'Monday', '7' => 'Sunday'], 'interface_signal' => ['declared' => 'Only to interfaces that requested NS / NE (Suite8 default)', 'always' => 'To every active interface', 'off' => 'Off'], 'folio_style' => ['detailed' => 'Detailed', 'summary' => 'Summary'],
             'transport' => ['xml' => 'XML file (manual import in Logo)', 'rest' => 'Logo REST service (not configured yet)', 'lobjects' => 'LObjects bridge (not configured yet)'],
         ],
         'f' => ['login_lockout_attempts' => 'Lock user after failed logins (0 = off)', 'name' => 'Hotel name', 'address' => 'Hotel address', 'city' => 'Hotel city', 'country_code' => 'Hotel country', 'phone' => 'Hotel telephone', 'email' => 'Hotel e-mail', 'website' => 'Hotel web page', 'tax_office' => 'Hotel tax office', 'tax_number' => 'Hotel tax number', 'zip' => 'Hotel ZIP code', 'mobile' => 'Hotel mobile phone', 'fax' => 'Hotel fax', 'bank_name' => 'Hotel bank name', 'bank_account' => 'Hotel bank account no.', 'bank_clearing' => 'Hotel bank clearing number', 'bank_iban' => 'Hotel bank account IBAN', 'bank_bic' => 'Hotel bank account BIC', 'startup_language' => 'Startup language', 'first_day_of_week' => 'First day of week', 'max_open_windows' => 'Maximum number of open billing windows', 'fiscal_year_start_month' => 'Fiscal year start month', 'fiscal_year_start_day' => 'Fiscal year start day', 'posting_warning_limit' => 'Warning on posting amount limit', 'checkout_without_closing_folio' => 'Check-out without closing folio allowed', 'auto_fa_on_checkout' => 'Enable automatic FA creation upon check-out', 'notify_messages_before_checkout' => 'Notify about guest messages before check-out', 'payment_receipts' => 'Enable payment receipts', 'foreign_currency_cards' => 'Enable foreign currency credit cards', 'show_zero_postings' => 'Show 0 postings', 'telephone_details_on_invoice' => 'Show telephone details on invoice', 'petty_cash_receipt' => 'Print petty cash receipt by default', 'fa_default_market' => 'Default market code for FAs', 'fa_default_source' => 'Default source code for FAs', 'fa_market_mandatory' => 'Market code mandatory for financial accounts', 'fa_source_mandatory' => 'Source code mandatory for financial accounts', 'proforma_invoice' => 'Enable proforma invoice', 'store_unprinted_folios' => 'Store unprinted folios during night audit', 'tax_exemption_handling' => 'Tax exemption handling', 'new_invoice_number_after_reinstate' => 'New invoice number after reinstate', 'account_number_mandatory' => 'Account number mandatory', 'account_auto_creation' => 'Account automatic creation', 'ar_account_mandatory' => 'A/R account mandatory', 'default_account_type' => 'Default account type', 'credit_card_account_type' => 'Credit cards account type', 'internal_payment_department' => 'Internal payment department', 'check_credit_limit_on_checkout' => 'Check credit limit upon check-out', 'folio_style' => 'Folio style for postings', 'create_new_invoice' => 'Create new invoice for postings', 'print_payment_receipt' => 'Print A/R payment receipt', 'closed_transactions_days' => 'Show closed transactions days', 'separate_reminder_letters' => 'Separate reminder letters', 'print_zero_balance' => 'Print 0 balance transactions on statement', 'country_mandatory' => 'Country code mandatory for in-house guests', 'nationality_mandatory' => 'Nationality mandatory for in-house guests', 'post_zero_room_charges' => 'Post 0 amount room charges too', 'delete_logs_after_days' => 'Delete log entries after (days)', 'availability_forecast_days' => 'Availability forecast calculation (days)', 'check_imbalance' => 'Check imbalance accounts', 'automatic_start' => 'Automatic start', 'default_language' => 'Default language for profiles', 'default_country' => 'Default address country', 'inactive_after_days' => 'Set guest to inactive after (days)', 'zip_upper_case' => 'ZIP code in upper case', 'duplicate_search' => 'Enable profile duplicate search', 'check_duplicates_after_edit' => 'Check duplicates after profile edit', 'show_more_fields' => 'Show More Fields on profile screen', 'no_mailing_on_new_profile' => 'No mailing on new profile',
@@ -963,8 +969,11 @@ Müller, Anna
             'night_audit_no_show_penalty' => 'Night audit posts the no-show penalty of the cancellation policy',
             'night_audit_reset_dnd_mur' => 'Night audit removes MUR / DND flags',
             'no_show_penalty_non_guaranteed' => 'No-show penalty also for non-guaranteed reservation types',
+            'stale_allows_postings' => 'Accept postings while a night audit is stuck (otherwise the business date stays locked until it finishes)',
             'stale_minutes' => 'Night audit counts as stuck after this many minutes without a signal',
             'deposit_request_same_currency_only' => 'Deposit request is met only by payments in its own currency',
+            'cancel_expired_waitlist' => 'Night audit cancels waitlist reservations whose arrival has passed (reason: waitlist expired)',
+            'interface_signal' => 'Signal night audit start / end to interfaces (FIAS NS / NE)',
             'auto_generate_after_audit' => 'Generate Logo batches after the night audit',
             'block_audit_on_missing_mapping' => 'Stop the night audit while a Logo account mapping is missing',
             'transport' => 'Export method',

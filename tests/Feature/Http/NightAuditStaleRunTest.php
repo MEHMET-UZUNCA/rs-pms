@@ -65,7 +65,13 @@ class NightAuditStaleRunTest extends DomainTestCase
     {
         $id = $this->crashed(['host' => 'other-server', 'pid' => 123], 15);   // varsayılan 10 dakika
         Cache::lock('pms:night-audit:'.$this->property, 3600)->get();   // ölü sürecin kilidi
-        NightAuditGate::assertPostingAllowed($this->property, '2026-12-01');   // takılı kapanış kayıtları kilitlemez
+        try {   // SORU-28: Varsayılan (Suite8) takılı kapanış da kayıtları kilitler
+            NightAuditGate::assertPostingAllowed($this->property, '2026-12-01');
+            $this->fail('stale run keeps the business date locked');
+        } catch (NightAuditRunningException) {
+        }
+        \App\Support\GlobalSettings::save($this->property, 'night_audit', ['stale_allows_postings' => true], null);
+        NightAuditGate::assertPostingAllowed($this->property, '2026-12-01');   // ayarla takılı kapanış kayıtları kilitlemez
 
         try {
             app(NightAuditService::class)->run($this->property, $this->manager->id, $this->ack());
@@ -85,6 +91,36 @@ class NightAuditStaleRunTest extends DomainTestCase
         $this->assertSame($id, (int) $log->auditable_id);
         $this->assertStringContainsString('Sunucu yeniden başladı', $log->note);
         $this->assertSame('other-server', json_decode($log->old_values, true)['host']);
+    }
+
+    /** SORU-28: istatistik adımı bitmiş, kapanış takılı. Aradaki kayıt reddedilir (ayarla alınır); devralınca gelir / istatistik yeniden hesaplanır. */
+    public function test_gap_posting_and_takeover_keep_statistics_equal_to_postings(): void
+    {
+        $id = $this->crashed(['host' => 'other-server', 'pid' => 123], 15);
+        DB::table('pms_night_audit_steps')->where('run_id', $id)->where('code', 'no_shows')->update(['status' => 'done']);
+        foreach (['accounts' => 3, 'room_charges' => 4, 'statistics' => 5] as $code => $seq) {
+            DB::table('pms_night_audit_steps')->insert(['run_id' => $id, 'code' => $code, 'sequence' => $seq, 'status' => 'done', 'started_at' => now()]);
+        }
+        DB::table('pms_night_audit_runs')->where('id', $id)->update(['current_step' => 'advance_date']);
+        $folio = \App\Domain\Cashiering\Models\Folio::query()->whereHas('reservation.room', fn ($q) => $q->where('number', '1102'))->where('window', 1)->firstOrFail();
+        $code = \App\Domain\Rates\Models\TransactionCode::query()->where('property_id', $this->property)->where('code', '400')->firstOrFail();
+        $revenue = fn () => (float) DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
+            ->where('p.property_id', $this->property)->where('p.business_date', '2026-12-01')->where('t.type', 'revenue')->sum('p.net_amount');
+
+        try {   // Varsayılan (Suite8): kapanış takılıyken de kayıt geri çevrilir (arayüzlere yeniden denenir cevabı)
+            app(\App\Domain\Cashiering\Services\PostingService::class)->charge($folio, $code, 25);
+            $this->fail('posting accepted while a stuck audit holds the date');
+        } catch (NightAuditRunningException) {
+        }
+        \App\Support\GlobalSettings::save($this->property, 'night_audit', ['stale_allows_postings' => true], null);
+        $gap = app(\App\Domain\Cashiering\Services\PostingService::class)->charge($folio, $code, 25);   // ayar açık: arada kayıt
+        $this->assertSame('2026-12-01', $gap->business_date->toDateString());
+
+        app(NightAuditService::class)->run($this->property, $this->manager->id, $this->ack(), '2026-12-01', 'Takıldı');
+        $this->assertSame('completed', DB::table('pms_night_audit_runs')->where('id', $id)->value('status'));
+        $this->assertEqualsWithDelta($revenue(), (float) DB::table('pms_daily_revenue')->where('property_id', $this->property)->where('business_date', '2026-12-01')->sum('net_amount'), 0.001);
+        $this->assertGreaterThan(0, (int) DB::table('pms_daily_revenue')->where('business_date', '2026-12-01')->where('transaction_code_id', $code->id)->count());
+        $this->assertSame(1, DB::table('pms_daily_statistics')->where('property_id', $this->property)->where('business_date', '2026-12-01')->where('dimension', 'total')->count());
     }
 
     public function test_dead_process_on_same_host_is_stale_at_once(): void

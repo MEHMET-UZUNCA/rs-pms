@@ -246,6 +246,22 @@ Geçmiş tablosundaki tarih ya da "Önceki gece kapanışı" kutusu (`?date=gg.a
 adımları, hata iletileri, atlanan hizmet ücretleri, kontrol uyarıları (sayı, rezervasyon / folyo numaraları, amir gerekçesi) ve kapanan günün özeti.
 Kapanış formu her zaman güncel iş gününündür.
 
+**Bekleme listesinin süresi (HATA-123):** no-show adımı önce gelişi geçmiş (geliş ≤ kapanan gün) bekleme listesi (`waitlist`) rezervasyonlarını
+iptal eder: iptal sebebi `WLX` "Waitlist expired" (iptal sebeplerinde yoksa kapanış oluşturur), iptal numarası verilir, ceza yazılmaz, durum
+geçmişinde `waitlist → cancelled`. İptal edilenler adım sonucunda (`waitlist_cancelled`) ve ekranda no-show adımının altında listelenir; günün
+iptal sayısına girer. Varsayılan (Suite8): açık — Genel Ayarlar → Gece kapanışı → `cancel_expired_waitlist` ile kapatılır (kapalıyken bekleme
+listesi olduğu gibi kalır).
+
+**Gece kapanışının oda durumu kayıtları (düşük a):** süresi biten OOO / OOS'un dönüş durumu ve hizmet durumu değişikliği oda durum geçmişine
+(`pms_room_status_logs`) kaynak `night_audit` ile, kullanıcı olarak kapanışı çalıştıran (zamanlanmış kapanışta boş) yazılır; önceden `manual`
+görünüyordu. MUR / DND sıfırlaması (SORU-23) kendi geçmişinde neden `night_audit`, kaynak `system` ile.
+
+**0 tutarlı oda satırı (düşük 2):** oda ücreti adımı tutarı 0 olan oda satırını (0 fiyatlı gece, ya da gece fiyatının tamamı fiyata dahil
+pansiyon payı — pansiyon satırları yine yazılır) folyoya yazmaz; gece "posted" olur, `posted_posting_id` boş kalır. Ücretsiz / otel kullanımı
+geceleri zaten yazılmaz. Varsayılan (Suite8): yazılmaz — Genel Ayarlar → Gece kapanışı → "0 tutarlı oda ücretleri de yazılsın"
+(`post_zero_room_charges`, Fidelio Night Audit parametresi; önceden ekranda vardı ama kullanılmıyordu) açılırsa 0,00 satırı yazılır.
+Ön fatura (advance bill) yolu satırı her zaman yazar (geri alma / yeniden faturalama turunu oda satırıyla sayar).
+
 **Kapanış sırasında folyo kaydı (HATA-106):** bir iş günü için kapanış çalışırken ("running") o güne folyo kaydı alınmaz: kasa, ön büro,
 Simphony ve santral kaydı geri çevrilir ("… gece kapanışı çalışıyor: bitene kadar folyoya kayıt alınmaz"), böylece gelir ve istatistik
 hesaplandıktan sonra kapanan güne kayıt düşmez. Kapanış "running" olurken otel satırını yazma kilidiyle kilitler; her folyo kaydı aynı
@@ -254,14 +270,23 @@ kaçmaz). Kapanışın kendi kayıtları (oda / paket ücretleri, no-show cezas�
 alan kapanış `failed` olur (adımın hatası yazılır); ikisinde de kayıt yeniden açılır, kapanış tekrar çalıştırılınca bitmemiş adımdan sürer.
 Arayüzler geçici hatayı ayrı kodla alır ve aynı isteği sonra yeniden gönderir: Simphony `N D "Gece kapanisi, tekrar deneyin"`
 (`reject_reason = night_audit_running`; tekrarı yeniden değerlendirilir), santral FIAS `PA AS=NA` (aynı P# tekrarında yazılır).
+Santral / TV'ye kapanış başında FIAS `NS`, sonunda (tamamlandı, `held` ya da `failed`) `NE` gider — Varsayılan (Suite8): yalnız bu kayıtları
+LR ile isteyen arayüze; Genel Ayarlar → Gece kapanışı → `interface_signal` (declared / always / off). Ayrıntı docs/16.
 
 **Takılı kalan kapanış (HATA-112):** çalışan kapanış sunucu adını, PID'ini ve son sinyalini (`heartbeat_at`: başlarken, her adım başında,
 oda ücreti yazarken en çok 30 saniyede bir) kaydeder. Süreç çöker ya da öldürülürse kayıt "running", önbellek kilidi bir saate kadar
 tutulu kalır. Aynı sunucuda süreci yoksa ya da Genel Ayarlar → Night Audit → "takılı sayılma süresi" (varsayılan 10 dakika) boyunca sinyal
-gelmezse kapanış **takılı** sayılır: folyo kayıtları yeniden açılır (HATA-106 kilidi kalkar), ekranda uyarı ve `night_audit.override`
+gelmezse kapanış **takılı** sayılır: ekranda uyarı ve `night_audit.override`
 yetkisi olan kullanıcıya gerekçe kutusuyla **Devral ve sürdür** düğmesi çıkar. Devralma eski kilidi kaldırır, eski süreci (sunucu, PID, son
 sinyal, adım) ve gerekçeyi kullanıcı adıyla denetim kaydına yazar (`night_audit_takeover`) ve kapanışı bitmemiş adımdan sürdürür (biten
 adımlar tekrarlanmaz, çift kayıt olmaz). Takılı olmayan (sinyali taze, başka sunucuda çalışan) kapanış devralınamaz: "zaten çalışıyor".
+
+**Takılı kapanışta iş günü kilitli (SORU-28):** Varsayılan (Suite8): takılı kapanış da folyo kayıtlarını kilitler — kasa, ön büro reddedilir;
+Simphony ve santral aynı geçici cevabı alır (`N D "Gece kapanisi, tekrar deneyin"`, FIAS `AS=NA`) ve kapanış bitince yeniden gönderir.
+Genel Ayarlar → Gece kapanışı → "Takılı gece kapanışında folyo kaydı alınsın" (`stale_allows_postings`) açılırsa takılı kapanışta kayıt
+alınır (eski HATA-112 davranışı). Sürdürülen her kapanışta (devralma, hata ya da kontrolde durduktan sonra yeniden çalıştırma) **gelir ve
+istatistik adımı** bitmiş olsa da yeniden hesaplanır (günün satırları silinip yeniden yazılır, defter bakiyesi de): arada kapanan güne
+düşmüş kayıt istatistiğe ve gelire girer; diğer bitmiş adımlar tekrarlanmaz.
 
 ### Kat Hizmetleri — Housekeeping (yapıldı)
 

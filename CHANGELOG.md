@@ -88,6 +88,28 @@
 - **HATA-114 — odası başkasına ayrılmış gecelere uzatma reddedilir (Geliştirici 1):** içerideki (ön faturalı ya da değil) ve odası
   atanmış rezervasyonun yeni gecelerinde oda başka rezervasyondaysa tarih değişikliği (kart, elle fiyatlı kart, tarih değiştirme)
   iletiyle reddedilir; iki rezervasyon aynı odayı tutmaz (docs/03 pms_reservation_nights). (M.U)
+- **Gece kapanışının OOO / OOS bitiş kaydı (test turu düşük a):** süresi biten arızanın dönüş durumu ve hizmet durumu oda durum geçmişine
+  kaynak `night_audit` ile yazılır (önceden `manual`). docs/07. (M.U)
+- **SORU-28 — takılı gece kapanışında iş günü kilitli:** Varsayılan (Suite8): takılı ("running", sinyalsiz) kapanış da folyo kayıtlarını
+  reddeder (Simphony / santral aynı yeniden denenir cevabı); `night_audit.stale_allows_postings` açıksa kayıt alınır. Sürdürülen
+  kapanış gelir ve istatistik adımını her zaman yeniden hesaplar: aradaki kayıt istatistiğe girer. docs/07, docs/25. (M.U)
+- **0 tutarlı oda satırı yazılmaz (test turu düşük 2):** gece kapanışı 0 fiyatlı ya da tamamı pansiyon payı olan gecede 0,00 oda satırı
+  yazmaz (pansiyon satırları yazılır). Varsayılan (Suite8): yazılmaz; Genel Ayarlar → Gece kapanışı → "0 tutarlı oda ücretleri de
+  yazılsın" (`post_zero_room_charges`, önceden kullanılmıyordu) açıksa yazılır. docs/07, docs/25. (M.U)
+- **Yevmiye "Kaynak" sütunu çevrilir (test turu düşük f):** Posting Journal ve gece kapanışı paketinde kaynak ham anahtar (`cancellation_penalty`,
+  `check_in`, `advance_bill`, `night_audit` …) yerine dil dosyasından yazılır (tr / en `pms.reports.posting_sources`). docs/10. (M.U)
+- **Manager Report günübirlik satırı (test turu düşük e):** "Günübirlik oda" ve "bunun günübirlik oda geliri" satırları; günübirlik geliri oda
+  gelirinde ve RevPAR'da kalır, ADR'den çıkarılır (Suite8: day use ayrı, ADR odasına girmez) — önceden ADR şişiyordu. docs/10. (M.U)
+- **HATA-123 — gelişi geçen bekleme listesi (gece kapanışı):** no-show adımı gelişi geçmiş `waitlist` rezervasyonlarını "Waitlist expired"
+  (iptal sebebi `WLX`, yoksa oluşturulur) ile cezasız iptal eder ve adım sonucunda / ekranda listeler. Varsayılan (Suite8): açık;
+  Genel Ayarlar → Gece kapanışı → `cancel_expired_waitlist`. docs/07, docs/25. (M.U)
+- **IFC8 log yolu: gece kapanışında bekleyen çek sonra yazılır:** "Folyoya da yaz" açıkken kapanış sürerken gelen çek
+  (`not_posted:night_audit_running`) isteğiyle saklanır, kapanış bitince sonraki okumada folyoya bir kez yazılır (önceden elle işlenmesi
+  gerekiyordu). docs/04 §4.7, docs/25. (M.U)
+- **Gece kapanışı arayüzlere NS / NE gönderir (Suite8 / IFC8):** kapanış "running" olurken santral / TV kuyruğuna FIAS `NS` (Night Audit
+  Start), "running"den çıkınca (tamamlandı, kontrolde durdu ya da hata) `NE` yazılır; arada gelen ücret yine `AS=NA` ile geri çevrilir
+  (HATA-106). Genel Ayarlar → Gece kapanışı → `interface_signal`: Varsayılan (Suite8) `declared` — yalnız LR ile NS / NE isteyen arayüze;
+  `always` her etkin arayüze, `off` kapalı. docs/16, docs/07. (M.U)
 - **Folyo ekranında Ön fatura düğmesi kesilmez (Geliştirici 1, test turu 3 düşük c):** dar yan panelde uzun etiket satır kaydırır. (M.U)
 - **Blok ekranında son tarihler, attrition ve gece fiyatı (Geliştirici 1, test turu 3 düşük b):** blok formunda isim listesi ve
   depozito son tarihi, attrition %; gece gece kotada gece fiyatı — üyenin gecesi fiyat kodu yerine bu fiyatla yazılır (docs/03). (M.U)

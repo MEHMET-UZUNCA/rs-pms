@@ -13,6 +13,7 @@ use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Exceptions\NightAuditStaleException;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\NightAudit\Support\NightAuditGate;
+use App\Domain\Pbx\PbxService;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\TransactionCode;
@@ -26,6 +27,7 @@ use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\NoShowPenalty;
+use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
@@ -53,7 +55,13 @@ use Illuminate\Support\Str;
  */
 class NightAuditService
 {
+    /** HATA-123: gelişi geçen bekleme listesi rezervasyonunun iptal sebebi kodu. */
+    public const WAITLIST_REASON = 'WLX';
+
     public const STEPS = ['checks', 'no_shows', 'accounts', 'room_charges', 'statistics', 'advance_date'];
+
+    /** Bu çalıştırmada arayüzlere NS (gece kapanışı başladı) gönderildi mi: çıkışta NE gönderilir. */
+    private bool $interfacesSignalled = false;
 
     public function __construct(private readonly PostingService $postings, private readonly AvailabilityService $availability,
         private readonly NoShowPenalty $noShowPenalty) {}
@@ -151,6 +159,15 @@ class NightAuditService
             DB::table('pms_night_audit_runs')->whereIn('id', $ids)->update(['status' => 'failed', 'updated_at' => now()]);
             throw $e;
         } finally {
+            // Arayüzlere NE: kapanış "running"den çıktı (tamamlandı, kontrolde durdu ya da hata) — NS gönderildiyse
+            if ($this->interfacesSignalled) {
+                $this->interfacesSignalled = false;
+                try {
+                    app(PbxService::class)->nightAudit($propertyId, false);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
             $lock->release();
         }
     }
@@ -209,20 +226,26 @@ class NightAuditService
         }
         // HATA-106: otel satırı yazma kilidiyle "running" yapılır; o an yazılmakta olan folyo kayıtları (paylaşımlı kilit) önce biter,
         // sonrakiler NightAuditGate'te reddedilir — gelir hesaplandıktan sonra kapanan güne kayıt düşmez
-        $runId = DB::transaction(function () use ($run, $propertyId, $bd, $userId) {
+        $signalled = 0;
+        $runId = DB::transaction(function () use ($run, $propertyId, $bd, $userId, &$signalled) {
             Property::query()->whereKey($propertyId)->lockForUpdate()->first();
             $runId = $run->id ?? DB::table('pms_night_audit_runs')->insertGetId([
                 'property_id' => $propertyId, 'business_date' => $bd, 'status' => 'running', 'trigger' => 'manual', 'run_by' => $userId,
                 'started_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
             DB::table('pms_night_audit_runs')->where('id', $runId)->update(['status' => 'running', 'heartbeat_at' => now(), 'updated_at' => now()] + NightAuditGate::process());
+            // Suite8 / IFC8: arayüzlere FIAS NS (Night Audit Start), "running" ile aynı işlemde; çıkışta NE (run())
+            $signalled = app(PbxService::class)->nightAudit($propertyId, true);
 
             return $runId;
         });
+        $this->interfacesSignalled = $signalled > 0;
 
         foreach (self::STEPS as $i => $step) {
             $done = DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', $step)->where('status', 'done')->exists();
-            if ($done) {
+            // SORU-28: sürdürülen (devralınan / hata ya da kontrolden sonra yeniden çalışan) kapanışta gelir ve istatistik her zaman yeniden
+            // hesaplanır (sil + yeniden yaz): arada kapanan güne düşen kayıt da istatistiğe girer
+            if ($done && ! ($run && $step === 'statistics')) {
                 continue;
             }
             DB::table('pms_night_audit_steps')->updateOrInsert(['run_id' => $runId, 'code' => $step], ['sequence' => $i + 1, 'status' => 'running', 'started_at' => now()]);
@@ -314,6 +337,7 @@ class NightAuditService
 
     private function noShows(Property $property, string $bd, ?int $userId): array
     {
+        $waitlist = $this->expireWaitlist($property, $bd, $userId);
         $reservations = Reservation::query()->where('property_id', $property->id)->whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', $bd)->get();
         foreach ($reservations as $reservation) {
             if ($reservation->room_id && ($status = ReservationOptions::roomStatus($property->id, 'status_after_no_show'))) {
@@ -348,7 +372,36 @@ class NightAuditService
             }
         }
 
-        return ['no_shows' => $reservations->count(), 'penalties' => $penalties, 'penalty_total' => round($penaltyTotal, 2), 'penalty_not_guaranteed' => $notGuaranteed];
+        return ['no_shows' => $reservations->count(), 'penalties' => $penalties, 'penalty_total' => round($penaltyTotal, 2), 'penalty_not_guaranteed' => $notGuaranteed,
+            'waitlist_cancelled' => $waitlist];
+    }
+
+    /**
+     * HATA-123: gelişi geçmiş (geliş ≤ kapanan gün) bekleme listesi rezervasyonu iptal edilir, sebep "Waitlist expired" (iptal sebebi WLX;
+     * yoksa oluşturulur), ceza yazılmaz. Varsayılan (Suite8): açık — Genel Ayarlar → Night Audit → cancel_expired_waitlist.
+     *
+     * @return list<string> iptal edilen rezervasyon numaraları (adım sonucunda listelenir)
+     */
+    private function expireWaitlist(Property $property, string $bd, ?int $userId): array
+    {
+        if (! GlobalSettings::value($property->id, 'night_audit', 'cancel_expired_waitlist')) {
+            return [];
+        }
+        $expired = Reservation::query()->where('property_id', $property->id)->where('status', 'waitlist')->where('arrival_date', '<=', $bd)->orderBy('id')->get();
+        if ($expired->isEmpty()) {
+            return [];
+        }
+        $reason = DB::table('pms_reason_codes')->where('property_id', $property->id)->where('category', 'cancellation')->where('code', self::WAITLIST_REASON)->value('id')
+            ?? DB::table('pms_reason_codes')->insertGetId(['property_id' => $property->id, 'category' => 'cancellation', 'code' => self::WAITLIST_REASON,
+                'name' => 'Waitlist expired', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $service = app(ReservationService::class);
+        $numbers = [];
+        foreach ($expired as $reservation) {
+            $service->cancel($reservation, (int) $reason, $userId);
+            $numbers[] = (string) ($reservation->confirmation_number ?: '#'.$reservation->id);
+        }
+
+        return $numbers;
     }
 
     /** Rezervasyonsuz hesaplar (FA): "continue" cevabında süresi dolan uzatılır, açılması beklenen açılır. */
@@ -388,7 +441,9 @@ class NightAuditService
             }
             $posting = $this->postNight($property, $night, $userId);
             $count++;
-            $total += $posting->foreign_currency ? round((float) $night->amount * (float) $posting->exchange_rate, 2) : (float) $night->amount;
+            $fxRate = $posting ? ($posting->foreign_currency ? (float) $posting->exchange_rate : null)
+                : ($night->currency_code && $night->currency_code !== $property->base_currency ? (float) $night->exchange_rate : null);   // 0 oda satırı yazılmadı
+            $total += $fxRate ? round((float) $night->amount * $fxRate, 2) : (float) $night->amount;
         }
 
         // Fixed Charges: o geceye düşen sabit ücretler (otopark, ek yatak …)
@@ -401,7 +456,7 @@ class NightAuditService
      * Bir gecenin oda ve pansiyon ücretini yazar (gece kapanışı; SORU-19 / 4 ön faturada aynı hesap, kaynak `advance_bill`).
      * Yönlendirme ve HATA-93 oranlaması gecenin tarihine göre. Gece "posted" olur.
      */
-    public function postNight(Property $property, ReservationNight $night, ?int $userId, string $source = 'night_audit', ?string $keyPrefix = null): Posting
+    public function postNight(Property $property, ReservationNight $night, ?int $userId, string $source = 'night_audit', ?string $keyPrefix = null): ?Posting
     {
         $bd = $night->stay_date->toDateString();
         $reservation = $night->reservation;
@@ -451,6 +506,14 @@ class NightAuditService
             app(\App\Domain\Rates\Services\AllowanceService::class)->grant($line, $element, $packageId);   // harcama hakkı elemanı
         }
         [$baseAmount, $fxAttributes] = $convert($roomAmount);
+        // Düşük 2: tutarı 0 olan oda satırı (0 fiyat, ya da gece fiyatının tamamı pansiyon payı) yazılmaz — Varsayılan (Suite8);
+        // Genel Ayarlar → Night Audit → "0 tutarlı oda ücretleri de yazılsın" (post_zero_room_charges) açıksa yazılır. Ön fatura (advance_bill)
+        // geri alma / yeniden faturalama turunu oda satırıyla saydığı için o yolda satır her zaman yazılır.
+        if (abs($baseAmount) < 0.005 && $source === 'night_audit' && ! GlobalSettings::value($property->id, 'night_audit', 'post_zero_room_charges')) {
+            $night->update(['status' => 'posted', 'posted_posting_id' => null] + ($fx ? ['exchange_rate' => $fx[1]] : []));
+
+            return null;
+        }
         $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
             array_merge($common, $fxAttributes, ['idempotency_key' => $key.':room']));
         $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id] + ($fx ? ['exchange_rate' => $fx[1]] : []));
@@ -586,9 +649,9 @@ class NightAuditService
         $property->update(['current_business_date' => $next]);
         // Yeni günde başlayan / biten OOO-OOS: odanın hizmet durumu güncellenir (Room Rack, kat hizmetleri — HATA-15)
         $hk = app(\App\Domain\Housekeeping\Services\HousekeepingService::class);
-        $expired = $hk->expireOutages($property->id, $next, $userId);   // HATA-104: biten OOO / OOS dönüş durumunu uygular
+        $expired = $hk->expireOutages($property->id, $next, $userId, 'night_audit');   // HATA-104: biten OOO / OOS dönüş durumunu uygular
         foreach (DB::table('pms_rooms')->where('property_id', $property->id)->where('is_pseudo', false)->whereNull('deleted_at')->pluck('id') as $roomId) {
-            $hk->syncServiceStatus($property->id, (int) $roomId, $userId);
+            $hk->syncServiceStatus($property->id, (int) $roomId, $userId, 'night_audit');
         }
         // SORU-23: Genel Ayarlar → Housekeeping → "gece kapanışı MUR / DND işaretlerini kaldırır" (varsayılan kapalı, Suite8: işaretler kalır)
         $flagsReset = 0;

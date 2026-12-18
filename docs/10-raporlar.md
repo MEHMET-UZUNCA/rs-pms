@@ -70,7 +70,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 |---|---|---|---|
 | OC1 | Occupancy Forecast | Gün gün: toplam oda, dolu, OOO, boş, doluluk %, giriş, çıkış, kişi; oda tipine göre kırılım | Tarih aralığı (ileri) |
 | OC2 | History & Forecast | Geçmiş günler kapanış istatistiğinden (doluluk, ADR, RevPAR, oda geliri), gelecek günler rezervasyondan | Tarih aralığı |
-| OC3 | Manager Report | Gün / ay başından / yıl başından: doluluk, satılan oda (bunun ücretsiz / otel kullanımı), ADR, RevPAR, oda ve toplam gelir; geçen yılla karşılaştırma. SORU-5: "ADR" = oda geliri / ücretli oda (ücretsiz ve otel kullanımı — gece işareti ya da fiyat kodunun Complimentary tipi — hariç); "ADR ücretsiz / HU dahil" ayrı satır; doluluk bu odaları dolu sayar | Tarih |
+| OC3 | Manager Report | Gün / ay başından / yıl başından: doluluk, satılan oda (bunun ücretsiz / otel kullanımı), ADR, RevPAR, oda ve toplam gelir; geçen yılla karşılaştırma. SORU-5: "ADR" = oda geliri / ücretli oda (ücretsiz ve otel kullanımı — gece işareti ya da fiyat kodunun Complimentary tipi — hariç); "ADR ücretsiz / HU dahil" ayrı satır; doluluk bu odaları dolu sayar. Günübirlik (day use, Low e): "Günübirlik oda" ve "bunun günübirlik oda geliri" ayrı satır; günübirlik oda satılan odaya ve doluluğa girmez, geliri oda gelirinde ve RevPAR'da kalır ama **ADR'ye girmez** (iki ADR satırında da pay günübirlik geliri düşülmüş oda geliri, payda geceleme odası — Suite8 gibi). Günübirlik geliri: oda grubu kodlarından günübirlik rezervasyon folyosuna yazılanlar | Tarih |
 
 ### Finans (Cashiering)
 | # | Rapor | İçerik | Süzgeç |
@@ -78,7 +78,7 @@ Her rapor: ekranda görme, yazdırma / PDF, Excel (CSV). Tarih girişi Fidelio g
 | FI1 | Department Code Totals | Departman kodu bazında adet, net, vergi, brüt (Fidelio P4556 benzeri), grup ara toplamları | Tarih aralığı, kod grubu |
 | FI2 | Daily Revenue | Gün gün gelir (oda, yiyecek, içecek, diğer), toplam | Tarih aralığı |
 | FI3 | Revenue by Room | Oda bazında: her oda için gün gün oda geliri ve ekstra harcamalar | Tarih aralığı, oda tipi, kat |
-| FI4 | Posting Journal | Günün bütün kayıtları: saat, oda/hesap, kod, tutar, kullanıcı, düzeltmeler | Tarih, kullanıcı, kod |
+| FI4 | Posting Journal | Günün bütün kayıtları: saat, oda/hesap, kod, tutar, kaynak (dil dosyasından: Gece kapanışı, İptal cezası, Ön fatura, Giriş … — `pms.reports.posting_sources`; tanımsız kaynak ham yazılır), kullanıcı, düzeltmeler | Tarih, kullanıcı, kod |
 | FI5 | Cashier Report | Ödemeler: ödeme şekli ve para birimi bazında toplam, kullanıcı bazında kasa | Tarih, kullanıcı |
 | FI6 | Guest Ledger / Open Balances | İçerideki misafirlerin ve hesapların (FA) bakiyeleri | Tarih |
 | FI7 | Tax Report | KDV oranına göre matrah ve vergi | Tarih aralığı |

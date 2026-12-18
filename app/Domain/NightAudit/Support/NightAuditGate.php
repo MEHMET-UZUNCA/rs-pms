@@ -43,7 +43,9 @@ class NightAuditGate
         }
         $running = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('business_date', $businessDate)
             ->where('status', 'running')->first();
-        if ($running && self::staleReason($running) === null) {   // HATA-112: takılı kalan kapanış kayıtları kilitlemez
+        // SORU-28: takılı kalan kapanış da kayıtları kilitler — Varsayılan (Suite8): iş günü kapanış bitene kadar kilitli (devralınca
+        // gelir ve istatistik yeniden hesaplanır); Genel Ayarlar → Night Audit → stale_allows_postings açıksa takılı kapanışta kayıt alınır (HATA-112)
+        if ($running && (self::staleReason($running) === null || ! GlobalSettings::value($propertyId, 'night_audit', 'stale_allows_postings'))) {
             throw new NightAuditRunningException(__('pms.err.audit_posting_blocked', ['date' => CarbonImmutable::parse($businessDate)->format('d.m.Y')]));
         }
     }
