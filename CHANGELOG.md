@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **SORU-29 test uyumu (Geliştirici 1):** OverbookingTest aynı adla art arda rezervasyon açtığından artık çıkan kopya aday listesini
+  "yine de kaydet" ile geçer; davranış değişmedi. (M.U)
 - **Düşük (c) — telefon biçimleri eşleşir (Geliştirici 1):** "0555 111 22 33" ile "+905551112233" kopya aramasında, profil
   aramasında ve birleştirmede aynı numara sayılır; yerel numaraya ülke kodu Genel ayarlar → Profil `phone_country_code`'dan
   (Varsayılan 90). Kayıtlı numaraların karşılaştırma biçimi göçle yeniden hesaplanır (`2026_12_23_120000`) (docs/07). (M.U)
