@@ -479,7 +479,10 @@ koduyla aynı kodlu satırlar) **netiyle** haktan düşer; karşılanan kısım 
 kaydı olarak yazılır, aşan kısım misafire normal kalır. İndirim satırı çekin netini azaltır; çek iptali (eksi net) kullanılmış hakkı geri
 verir. Birden çok açık hak varsa en eski gece önce kullanılır, taşan kısım sonrakine geçer. Kullanılmayan kısım sonraki gece kapanışında
 (oda ücretlerinden önce) ve çıkışta kapanır: `forfeit` kayıt yazmaz (gelir zaten yazılı; denetim `allowance_forfeited`), `credit`
-misafire aynı kodla eksi kayıt (denetim `allowance_credited`; çıkışta yazılırsa bakiye değişir, çıkış bakiye iletisiyle durur).
+misafire aynı kodla eksi kayıt (denetim `allowance_credited`). Çıkışta alacak, çıkış işleminden önce ve ayrı yazılır (E2E-1;
+günübirlik oda ücreti gibi). Bakiye değişirse çıkış durur, ileti yazılan alacağı ve kalan bakiyeyi söyler. Alacak folyoda kalır; kasiyer
+iade eder ya da kapatır ve yeniden çıkış yapar. Eskiden alacak çıkış işleminin içinde yazılıyordu ve bakiye iletisiyle birlikte geri
+alınıyordu: bakiye sıfırken bile çıkış yapılamıyordu.
 Ön faturalanan (advance bill) gecenin hakkı o gece gelmeden kullanılmaz. Elle (Simphony dışı) yazılan harcamalar haktan düşmez.
 
 ### pms_rate_restrictions — Günlük kısıtlar

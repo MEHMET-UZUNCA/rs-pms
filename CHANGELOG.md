@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **E2E-1 — harcama hakkı alacağıyla çıkış yapılamıyordu:** kullanılmayan paket harcama hakkı "misafire alacak" (`credit`) ise alacak
+  çıkış işleminin içinde yazılıyordu ve "açık bakiye" iletisiyle birlikte geri alınıyordu. Alacak hiç görünmüyordu; bakiye sıfırken bile çıkış
+  yapılamıyordu. Alacak artık çıkıştan önce ve ayrı yazılır (HATA-124 günübirlik ücreti gibi). İleti alacağı ve kalan bakiyeyi söyler;
+  kasiyer kapatıp yeniden çıkış yapar. Tarayıcı duman testi buldu. docs/03. (M.U)
 - **Canlıya hazırlık (ops):**
   - Tam yedek: `pms:backup --files`, `storage/app/private`'ı (ekler, kimlik taramaları) da `rs-pms_files_{zaman}.tar.gz` olarak alır.
     Gece 04:15 yedeği artık böyle alınır. Elle almak için `scripts/yedek.sh`.

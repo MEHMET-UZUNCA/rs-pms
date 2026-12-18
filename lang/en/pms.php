@@ -229,6 +229,7 @@ return [
         'err_target_not_found' => 'No in-house guest or open account found for :target.',
         'err_room_shared' => 'Room :room has more than one in-house reservation; choose by confirmation number.',
         'day_use_posted' => 'Day-use room charge :amount :currency posted; amount due :balance :currency. Settle it, then check out again.',
+        'allowance_credited' => 'Unused package allowance :amount :currency credited to the guest; balance :balance :currency. Refund or settle it, then check out again.',
     ],
 
     'rack' => [
