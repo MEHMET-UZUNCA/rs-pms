@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Gece kapanışının OOO / OOS bitiş kaydı (test turu düşük a):** süresi biten arızanın dönüş durumu ve hizmet durumu oda durum geçmişine
+  kaynak `night_audit` ile yazılır (önceden `manual`). docs/07. (M.U)
 - **SORU-28 — takılı gece kapanışında iş günü kilitli:** Varsayılan (Suite8): takılı ("running", sinyalsiz) kapanış da folyo kayıtlarını
   reddeder (Simphony / santral aynı yeniden denenir cevabı); `night_audit.stale_allows_postings` açıksa kayıt alınır. Sürdürülen
   kapanış gelir ve istatistik adımını her zaman yeniden hesaplar: aradaki kayıt istatistiğe girer. docs/07, docs/25. (M.U)

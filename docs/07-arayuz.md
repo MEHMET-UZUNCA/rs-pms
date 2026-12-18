@@ -252,6 +252,10 @@ geçmişinde `waitlist → cancelled`. İptal edilenler adım sonucunda (`waitli
 iptal sayısına girer. Varsayılan (Suite8): açık — Genel Ayarlar → Gece kapanışı → `cancel_expired_waitlist` ile kapatılır (kapalıyken bekleme
 listesi olduğu gibi kalır).
 
+**Gece kapanışının oda durumu kayıtları (düşük a):** süresi biten OOO / OOS'un dönüş durumu ve hizmet durumu değişikliği oda durum geçmişine
+(`pms_room_status_logs`) kaynak `night_audit` ile, kullanıcı olarak kapanışı çalıştıran (zamanlanmış kapanışta boş) yazılır; önceden `manual`
+görünüyordu. MUR / DND sıfırlaması (SORU-23) kendi geçmişinde neden `night_audit`, kaynak `system` ile.
+
 **0 tutarlı oda satırı (düşük 2):** oda ücreti adımı tutarı 0 olan oda satırını (0 fiyatlı gece, ya da gece fiyatının tamamı fiyata dahil
 pansiyon payı — pansiyon satırları yine yazılır) folyoya yazmaz; gece "posted" olur, `posted_posting_id` boş kalır. Ücretsiz / otel kullanımı
 geceleri zaten yazılmaz. Varsayılan (Suite8): yazılmaz — Genel Ayarlar → Gece kapanışı → "0 tutarlı oda ücretleri de yazılsın"

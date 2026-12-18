@@ -100,6 +100,10 @@ class RoomsManagementTest extends DomainTestCase
         $this->assertNull(DB::table('pms_room_outages')->where('room_id', $this->roomId('1121'))->value('released_at'));
         $this->assertSame(1, json_decode((string) DB::table('pms_night_audit_steps')->where('run_id', $runId)->where('code', 'advance_date')->value('result'), true)['outages_expired']);
         $this->assertSame(1, DB::table('pms_room_status_logs')->where('room_id', $room->id)->where('to_value', 'inspected')->count());
+        // Düşük a: gece kapanışının değişikliği "manual" değil night_audit kaynağıyla, kullanıcısız (zamanlanmış / sistem)
+        $logs = DB::table('pms_room_status_logs')->where('room_id', $room->id)->whereIn('to_value', ['inspected', 'in_service'])->get(['source', 'user_id']);
+        $this->assertCount(2, $logs);
+        $this->assertSame([['night_audit', null], ['night_audit', null]], $logs->map(fn ($l) => [$l->source, $l->user_id])->all());
     }
 
     private function audit(): int

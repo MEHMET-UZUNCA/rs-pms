@@ -641,9 +641,9 @@ class NightAuditService
         $property->update(['current_business_date' => $next]);
         // Yeni günde başlayan / biten OOO-OOS: odanın hizmet durumu güncellenir (Room Rack, kat hizmetleri — HATA-15)
         $hk = app(\App\Domain\Housekeeping\Services\HousekeepingService::class);
-        $expired = $hk->expireOutages($property->id, $next, $userId);   // HATA-104: biten OOO / OOS dönüş durumunu uygular
+        $expired = $hk->expireOutages($property->id, $next, $userId, 'night_audit');   // HATA-104: biten OOO / OOS dönüş durumunu uygular
         foreach (DB::table('pms_rooms')->where('property_id', $property->id)->where('is_pseudo', false)->whereNull('deleted_at')->pluck('id') as $roomId) {
-            $hk->syncServiceStatus($property->id, (int) $roomId, $userId);
+            $hk->syncServiceStatus($property->id, (int) $roomId, $userId, 'night_audit');
         }
         // SORU-23: Genel Ayarlar → Housekeeping → "gece kapanışı MUR / DND işaretlerini kaldırır" (varsayılan kapalı, Suite8: işaretler kalır)
         $flagsReset = 0;
