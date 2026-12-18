@@ -153,6 +153,7 @@ return [
         'err_waitlist_status' => 'Yalnız bekleme listesindeki rezervasyon kesinleştirilir.',
         'err_waitlist_past' => 'Geliş tarihi geçmiş bekleme listesi rezervasyonu kesinleştirilemez; tarihleri değiştirin.',
         'err_waitlist_room' => 'Bekleme listesindeki rezervasyona oda verilmez; önce kesinleştirin.',
+        'err_room_locked' => 'Bu rezervasyonda :room odası "Oda değiştirilmez" işaretli. Önce karttaki işareti kaldırın.',
     ],
 
     'hk' => [
@@ -202,6 +203,8 @@ return [
         'waitlist' => 'Bekleme listesi',
         'waitlist_hint' => 'Yer yokken alınan talep: envanter düşmez, oda verilmez; yer açılınca navigatörden kesinleştirilir (Alt+W).',
         'cancellation_no_was' => 'iptal no :no',
+        'room_locked' => 'Oda değiştirilmez',
+        'room_locked_hint' => 'Suite8 Do Not Move: işaret kaldırılana kadar atanmış oda değiştirilemez ve kaldırılamaz (Room Rack, oda değişimi, kart)',
     ],
 
     'billing' => [

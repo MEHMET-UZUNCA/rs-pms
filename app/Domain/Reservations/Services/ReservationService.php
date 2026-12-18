@@ -279,6 +279,7 @@ class ReservationService
                 if ($roomId) {
                     $reservation = $this->assignRoom($reservation, Room::query()->findOrFail($roomId), $userId, $moveReason);
                 } elseif ($reservation->status !== 'in_house') {
+                    $this->assertRoomNotLocked($reservation, null);
                     $reservation->update(['room_id' => null]);
                     $reservation->nightRows()->update(['room_id' => null /* nights:all — oda bütün satırlardan kalkar */]);
                 } else {
@@ -415,6 +416,14 @@ class ReservationService
     /**
      * @param  list<int>  $vacating  aynı işlemde odasından çıkan rezervasyonlar (eşitlemede oda takası A ↔ B): çakışma sayılmaz
      */
+    /** Suite8 "Do not move" (`is_room_locked`): atanmış oda değiştirilemez ve kaldırılamaz; önce kartta işaret kaldırılır. Aktarım etkilemez. */
+    private function assertRoomNotLocked(Reservation $reservation, ?int $roomId): void
+    {
+        if ($reservation->is_room_locked && $reservation->room_id && (int) $reservation->room_id !== (int) $roomId && ! SyncContext::syncing()) {
+            throw new ReservationException(__('pms.res.err_room_locked', ['room' => $reservation->room?->number ?? '']));
+        }
+    }
+
     public function assignRoom(Reservation $reservation, Room $room, ?int $userId = null, ?int $moveReasonId = null, array $vacating = []): Reservation
     {
         return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating) {
@@ -425,6 +434,7 @@ class ReservationService
             if ((int) $room->property_id !== (int) $reservation->property_id || ! $room->is_active || $room->is_pseudo) {
                 throw new ReservationException(__('pms.err.room_not_assignable', ['room' => $room->number]));
             }
+            $this->assertRoomNotLocked($reservation, $room->id);
             $from = $reservation->status === 'in_house'
                 ? Property::query()->find($reservation->property_id)->current_business_date->toDateString()
                 : $reservation->arrival_date->toDateString();

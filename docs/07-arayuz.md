@@ -98,6 +98,9 @@ Kaynak: Oracle *Suite8 Quick Keys / Introduction / Reservations / Cashiering / F
 | `Ctrl + 9` | Notlar |
 | `Ctrl + 0` | Yemek planı / özel özellikler |
 
+Rezervasyon sekmesinde **Oda değiştirilmez** (Suite8 *Do Not Move*, `is_room_locked`): işaretliyken atanmış oda Room Rack'ten, oda değişiminden
+ya da karttan değiştirilemez ve kaldırılamaz; önce işaret kaldırılır. İşaret aynı kayıtta oda değişikliğinden sonra uygulanır. Eski PMS aktarımı etkilenmez.
+
 ### Rezervasyon ve kasa navigatöründe hızlı filtre
 | Tuş | Filtre |
 |---|---|

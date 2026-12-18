@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Suite8 uyum — "Oda değiştirilmez" (Do Not Move) (Geliştirici 1):** `is_room_locked` alanı vardı ama kullanılmıyordu. Kartta
+  işaretlenir; işaretliyken oda Room Rack'ten, oda değişiminden ya da karttan değiştirilemez / kaldırılamaz (docs/07, docs/26). (M.U)
 - **Logo düşük (c) — aktarılmış partiyi yeniden üretme gerekçeli (Geliştirici 1):** Logo'ya aktarılmış parti için ekran "önce Logo'da
   fişi ters kayıtla kapatın" uyarısı gösterir, gerekçe zorunlu; gerekçe denetim kaydına yazılır, gerekçesiz istek reddedilir (docs/05). (M.U)
 - **Logo düşük (b) — "son 90 gün" iş gününe göre (Geliştirici 1):** eşleme ekranı, eksik eşleme raporu ve

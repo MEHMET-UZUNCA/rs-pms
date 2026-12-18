@@ -145,6 +145,10 @@ class ReservationCardController extends Controller
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,
                     'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
                 ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
+                // Suite8 "Do not move": işaret oda değişikliğinden sonra uygulanır (aynı kayıtta işaretleyip oda değiştirmek engellenmez)
+                if ($request->has('is_room_locked') && (bool) $reservation->fresh()->is_room_locked !== $request->boolean('is_room_locked')) {
+                    $reservation->fresh()->update(['is_room_locked' => $request->boolean('is_room_locked'), 'updated_by' => $request->user()->id]);
+                }
                 $this->auditManual($reservation, $oldNights, $data);
                 $this->auditCreditLimit($reservation, $oldLimit, $data);
                 $this->saveExtras($reservation->fresh(), $data);
@@ -286,7 +290,7 @@ class ReservationCardController extends Controller
             'credit_limit' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'credit_limit_unlimited' => ['boolean'],
             'pos_discount_code' => ['nullable', 'string', Rule::exists('pms_pos_discounts', 'code')->where('property_id', $property->id)],
             'pbx_cos' => ['nullable', 'string', Rule::exists('pms_pbx_rights', 'code')->where('property_id', $property->id)->where('kind', 'cos')],
-            'room_charges_allowed' => ['boolean'], 'is_walk_in' => ['boolean'], 'is_day_use' => ['boolean'],
+            'room_charges_allowed' => ['boolean'], 'is_walk_in' => ['boolean'], 'is_day_use' => ['boolean'], 'is_room_locked' => ['boolean'],
             'eta' => ['nullable', 'date_format:H:i'], 'etd' => ['nullable', 'date_format:H:i'],
             'features' => ['nullable', 'array'], 'features.*' => ['integer', Rule::exists('pms_room_features', 'id')->where('property_id', $property->id)],
             'card_holder' => ['nullable', 'string', 'max:150'], 'card_brand' => ['nullable', Rule::in(ReservationExtrasService::CARD_BRANDS)],

@@ -152,6 +152,7 @@ return [
         'err_waitlist_status' => 'Only a waitlisted reservation can be confirmed from the waitlist.',
         'err_waitlist_past' => 'A waitlisted reservation whose arrival date has passed cannot be confirmed; change the dates.',
         'err_waitlist_room' => 'A waitlisted reservation cannot have a room; confirm it first.',
+        'err_room_locked' => 'Room :room is marked "Do not move" on this reservation. Clear the mark on the card first.',
     ],
 
     // Housekeeping / room status — Suite8 terms
@@ -202,6 +203,8 @@ return [
         'waitlist' => 'Waitlist',
         'waitlist_hint' => 'Request taken while full: no inventory, no room; confirm it from the navigator when space opens up (Alt+W).',
         'cancellation_no_was' => 'cancellation no. :no',
+        'room_locked' => 'Do not move',
+        'room_locked_hint' => 'Suite8 Do Not Move: the assigned room cannot be changed or released (room rack, room move, card) until this is cleared',
     ],
 
     'billing' => [
