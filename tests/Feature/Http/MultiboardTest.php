@@ -89,6 +89,13 @@ class MultiboardTest extends DomainTestCase
         foreach ([['12/10/2026', '2026-12-12'], ['2026-12-10', '12.12.2026'], ['next monday', '2026-12-12']] as [$from, $to]) {
             $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => $from, 'to' => $to, 'package_id' => ''])->assertSessionHasErrors();
         }
+        // Düşük (e): ileti çevrilmiş (kullanıcı dili)
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '12/10/2026', 'to' => '2026-12-12', 'package_id' => ''])
+            ->assertSessionHasErrors(['from' => 'From date must be a date in YYYY-MM-DD form (e.g. 2026-12-10).']);
+        $this->actingAs($this->user)->post("/reservations/{$r->id}/board", ['from' => '2026-12-12', 'to' => '2026-12-10', 'package_id' => ''])
+            ->assertSessionHasErrors(['to' => 'The to date cannot be before the from date.']);
+        app()->setLocale('tr');
+        $this->assertSame('Başlangıç tarihi YYYY-AA-GG biçiminde bir tarih olmalı (ör. 2026-12-10).', __('pms.meal.err_date', ['attribute' => __('pms.meal.from_date')]));
     }
 
     public function test_forecast_screen_and_options(): void

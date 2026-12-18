@@ -499,6 +499,10 @@ return [
         'adjust_rate' => 'Pansiyon farkını fiyata yansıt', 'rate_adjusted' => 'Fiyat farkı: :amount :currency.', 'price_hint' => 'Seçili gecelerin pansiyonu değişir (öğün sayıları buna göre). “Fiyata yansıt” işaretliyse eski ve yeni pansiyon değeri arasındaki fark (paket elemanları × kişi) kaydı atılmamış her gecenin fiyatına eklenir; gece elle fiyat olur.',
         'rule_hint' => 'Giriş günü, çıkış günü ve günübirlik öğünleri Ayarlar → Rezervasyon seçenekleri (yemek planı varsayılanları) ile belirlenir.',
         'err_status' => 'İptal, no-show ya da çıkış yapmış rezervasyonun pansiyonu değiştirilemez.', 'err_board' => 'Bilinmeyen pansiyon tipi.',
+        'from_date' => 'Başlangıç tarihi',
+        'to_date' => 'Bitiş tarihi',
+        'err_date' => ':attribute YYYY-AA-GG biçiminde bir tarih olmalı (ör. 2026-12-10).',
+        'err_range' => 'Bitiş tarihi başlangıç tarihinden önce olamaz.',
     ],
 
     'prof' => [

@@ -46,7 +46,7 @@ kurulum / işletim, belgeler. Bulunanların bir kısmı hemen düzeltildi; kalan
 | 11 | ~~**Kişisel veri (KVKK)**~~ yapıldı: anonimleştirme + saklama süresi | Profilde "kişisel veriyi sakla" işareti var ama süre dolan misafirin anonimleştirilmesi / silinmesi yok | Küçük–orta |
 | 12 | **Oturum süresi** (otel kararı) — docs/15'te `SESSION_LIFETIME=30` önerildi, otel karar verir | Ön büro bilgisayarları ortak; oturum 120 dk boşta kalınca kapanıyor | Ayar (`SESSION_LIFETIME`), otelle karar |
 | 13 | ~~Walk-in işareti~~ yapıldı (kartta, House Status sayar); paylaşımlı oda (share), bekleme listesi kaldı | Fidelio'da var; otelin kullanıp kullanmadığı sorulacak | Küçük |
-| 14 | ~~Pansiyon değişikliğinde fiyat farkı~~ yapıldı (Multiboard'da "Pansiyon farkını fiyata yansıt") | Multiboard'da pansiyon değişince oda fiyatı aynı kalıyor | Küçük |
+| 14 | ~~Pansiyon değişikliğinde fiyat farkı~~ yapıldı (Multiboard'da "Pansiyon farkını fiyata yansıt"; tarih yalnız YYYY-AA-GG, hata iletisi kullanıcı dilinde) | Multiboard'da pansiyon değişince oda fiyatı aynı kalıyor | Küçük |
 | 15 | ~~Envanter kalemi ücreti~~ yapıldı (fiyatlı kalem her gece kapanışında adet × fiyat) | Şimdilik Fixed Charge olarak elle | Küçük |
 
 ## Otelden beklenenler (özet)

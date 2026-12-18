@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük (e) — pansiyon değişikliği tarih iletisi çevrildi (Geliştirici 1):** `/reservations/{id}/board` ISO dışı ya da ters tarih
+  aralığında çerçevenin İngilizce "must match the format Y-m-d" iletisi yerine kullanıcı dilinde ileti verir (alan adı dahil) (docs/14). (M.U)
 - **Düşük (d) — SORU-26: aynı dövizle ödeme önce kendi talebine (Geliştirici 1):** TRY ve EUR talebi olan rezervasyonda (1764) EUR
   ödeme son tarihi önce gelen TRY talebine çevrilip EUR talebi açık kalıyordu. Dağıtım iki geçişli: önce her talep kendi dövizindeki
   ödemeyle, sonra eksik kalan artan başka döviz depozitosuyla (docs/22). (M.U)

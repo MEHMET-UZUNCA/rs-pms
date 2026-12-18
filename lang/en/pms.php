@@ -499,6 +499,10 @@ return [
         'adjust_rate' => 'Adjust rate by board difference', 'rate_adjusted' => 'Rate difference: :amount :currency.', 'price_hint' => 'The board of the selected nights changes (meal counts follow). With “Adjust rate” the difference between the old and new board value (package elements × persons) is added to each night not yet posted; the night becomes a manual rate.',
         'rule_hint' => 'Arrival day, departure day and day use meals follow Setup → Reservation Options (Meal Plan defaults).',
         'err_status' => 'The board of a cancelled, no-show or checked-out reservation cannot be changed.', 'err_board' => 'Unknown board type.',
+        'from_date' => 'From date',
+        'to_date' => 'To date',
+        'err_date' => ':attribute must be a date in YYYY-MM-DD form (e.g. 2026-12-10).',
+        'err_range' => 'The to date cannot be before the from date.',
     ],
 
     'prof' => [
