@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **HATA-120 — depozito iadesi tutulan depozitoyu aşamaz (Geliştirici 1):** depozito koduyla iade folyonun depozito bakiyesiyle
+  sınırlı; fazlası iletiyle reddedilir (docs/03 depozito defteri). (M.U)
 - **HATA-116 — günübirlik çıkışta oda ücreti kaybolmaz (Geliştirici 1):** günübirlik rezervasyonun oda (ve paket) ücreti çıkışta
   yazılır, ön faturası geri alınmaz; gece kapanışı istatistiğinde oda gelirine ve günübirlik odaya (`rooms_day_use`) sayılır (docs/08). (M.U)
 - **Türetilmiş fiyat kodu üst kodun kısıtlamalarını miras alır (Geliştirici 1, test bulgusu):** üst kodun kapalı / CTA / CTD /

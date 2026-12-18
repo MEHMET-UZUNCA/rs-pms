@@ -711,6 +711,7 @@ Kaya, Ayşe
         'transfer_text' => 'Depozito misafir defterine aktarıldı (giriş)', 'transfer_undone' => 'Giriş geri alındı: depozito depozito defterine döndü',
         'err_no_transfer_code' => 'Girişte depozitoyu aktaracak depozito işlem kodu (:code) yok.',
         'paid_amount' => 'Ödenen', 'open_amount' => 'Kalan', 'partly_paid' => 'Kısmi ödendi',
+        'err_refund_over' => 'Depozito iadesi (:amount) folyodaki depozito bakiyesini (:held) aşamaz.',
     ],
     'kvkk' => [
         'title' => 'Kişisel veri (KVKK)', 'retention' => 'Misafir verisi saklama süresi (yıl)', 'retention_hint' => 'Son konaklaması bundan eski profiller her ayın 1\'inde anonimleştirilir (0 = kapalı). Rezervasyon, folyo ve faturalar kalır; yalnız kişisel bilgiler silinir.',

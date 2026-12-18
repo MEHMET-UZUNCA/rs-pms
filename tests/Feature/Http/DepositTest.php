@@ -41,6 +41,13 @@ class DepositTest extends DomainTestCase
         $this->assertSame([2500.0, '2026-12-10'], [(float) $r->deposit_required, $r->deposit_due_date->toDateString()]);
         $this->actingAs($user)->get('/reservations?f=deposit')->assertDontSee('Arslan, Can');
 
+        // HATA-120: depozito iadesi tutulan depozitoyu aşamaz; tutulan kadarı iade edilebilir
+        $refund = fn (string $amount) => $this->actingAs($user)->post('/folios/payments', ['reservation_id' => $r->id, 'window' => 1, 'payment_code_id' => $code, 'amount' => $amount]);
+        $refund('-5000,01')->assertSessionHas('error', 'The deposit refund (5.000,01) cannot exceed the deposit held on the folio (5.000,00).');
+        $refund('-1000')->assertSessionHas('status');
+        $refund('-4500')->assertSessionHas('error');
+        $this->assertSame(-4000.0, (float) DB::table('pms_postings')->whereIn('folio_id', Folio::where('reservation_id', $r->id)->pluck('id'))->where('ledger', 'deposit')->sum('amount'));
+
         // Elle iptal
         $second = DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->where('status', 'pending')->value('id');
         $this->actingAs($user)->post("/reservations/{$r->id}/deposits/{$second}", ['status' => 'cancelled'])->assertSessionHas('status');

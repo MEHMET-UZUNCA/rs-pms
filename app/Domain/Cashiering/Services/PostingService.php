@@ -111,6 +111,13 @@ class PostingService
             throw new PostingException(__('pms.err.not_payment', ['code' => $code->code]));
         }
         $kind = $code->type === 'deposit' ? 'deposit' : 'payment';
+        // HATA-120: depozito iadesi (eksi depozito) folyonun depozito defterindeki tutarı aşamaz (eşitlemede eski PMS ana kaynak)
+        if ($kind === 'deposit' && $amount < 0 && ! \App\Domain\Migration\Center\SyncContext::syncing()) {
+            $held = round(-(float) DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'deposit')->sum('amount'), 2);
+            if (-round($amount, 2) > $held + 0.005) {
+                throw new PostingException(__('pms.deposit.err_refund_over', ['amount' => number_format(-$amount, 2, ',', '.'), 'held' => number_format(max(0, $held), 2, ',', '.')]));
+            }
+        }
 
         return $this->write($folio, $code, -round($amount, 2), 1, $description, array_merge(['kind' => $kind, 'ledger' => $kind === 'deposit' ? 'deposit' : 'guest'], $attributes));
     }

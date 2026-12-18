@@ -1495,6 +1495,8 @@ her folyonun depozito defteri bakiyesi aktarım koduyla (904 Deposit transfer) i
 (defter kapanır), misafir defterine −X (`kind = deposit_transfer`, `source = check_in`, vardiyasız — kasaya girmez). Folyo bakiyesi değişmez.
 Bakiye sıfırsa yazılmaz (tekrar çağrı etkisiz). Değişiklik kaydı `deposit_transferred`. **Girişi geri al** açık aktarım satırlarını ters
 kayıtla kapatır (`deposit_transfer_reversed`); depozito defteri kayıtları ve aktarım girişi geri almayı engellemez, gerçek harcama engeller.
+**Depozito iadesi (HATA-120):** depozito koduyla eksi tutar (iade) folyonun depozito defterindeki tutarı aşamaz (`PostingService::payment`);
+fazlası reddedilir. Girişten sonra depozito misafir defterine geçtiği için iade ödeme koduyla yapılır. Eşitlemede denetlenmez.
 
 ## 3.1 Ana ilişkiler
 

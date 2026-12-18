@@ -711,6 +711,7 @@ Müller, Anna
         'transfer_text' => 'Deposit transferred to guest ledger (check-in)', 'transfer_undone' => 'Check-in undone: deposit back to deposit ledger',
         'err_no_transfer_code' => 'No deposit transaction code (:code) to transfer the deposit at check-in.',
         'paid_amount' => 'Paid', 'open_amount' => 'Open', 'partly_paid' => 'Partly paid',
+        'err_refund_over' => 'The deposit refund (:amount) cannot exceed the deposit held on the folio (:held).',
     ],
     'kvkk' => [
         'title' => 'Personal data (KVKK)', 'retention' => 'Keep guest data for (years)', 'retention_hint' => 'Profiles whose last stay is older are anonymised on the 1st of every month (0 = off). Reservations, folios and invoices stay; only the personal data is removed.',
