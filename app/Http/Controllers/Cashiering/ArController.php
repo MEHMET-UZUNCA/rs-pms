@@ -404,7 +404,11 @@ class ArController extends Controller
             'statement_email' => ['nullable', 'email', 'max:190'], 'logo_cari_code' => ['nullable', 'string', 'max:30'],
             'withholding_rate' => ['nullable', 'numeric', 'min:0', 'max:100'], 'withholding_basis' => ['required', Rule::in(ArService::WITHHOLDING_BASES)],
             'contact_name' => ['nullable', 'string', 'max:150'], 'contact_phone' => ['nullable', 'string', 'max:40'], 'notes' => ['nullable', 'string', 'max:2000'],
-        ], [], ['account_number' => __('pms.ar.number'), 'profile_id' => __('pms.ar.profile'), 'name' => __('pms.common.name'), 'withholding_rate' => __('pms.arwh.rate')]);
+        ], [], ['account_number' => __('pms.ar.number'), 'ar_account_type_id' => __('pms.ar.type'), 'profile_id' => __('pms.ar.profile'), 'name' => __('pms.common.name'),
+            'status' => __('pms.res.status'), 'restricted_reason' => __('pms.ar.restricted_reason'), 'credit_limit' => __('pms.ar.credit_limit'),
+            'payment_terms_days' => __('pms.ar.terms'), 'currency_code' => __('pms.fa.currency'), 'statement_email' => __('pms.ar.statement_email'),
+            'logo_cari_code' => __('pms.ar.logo_code'), 'withholding_rate' => __('pms.arwh.rate'), 'withholding_basis' => __('pms.arwh.basis'),
+            'contact_name' => __('pms.ar.contact'), 'contact_phone' => __('pms.ar.phone'), 'notes' => __('pms.ar.notes')]);   // düşük j: ekrandaki alan adları
         try {
             $id = $this->ar->saveAccount($p->id, $data, $account, $request->user()->id);
         } catch (RuntimeException $e) {

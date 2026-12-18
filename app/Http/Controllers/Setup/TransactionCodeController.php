@@ -162,6 +162,11 @@ class TransactionCodeController extends Controller
             'code' => __('pms.dc.number'), 'category' => __('pms.dc.code'), 'name' => __('pms.common.description'), 'folio_text' => __('pms.dc.folio_text'),
             'type' => __('pms.common.type'), 'group_id' => __('pms.common.group'), 'default_price' => __('pms.dc.default_price'),
             'cc_commission_pct' => __('pms.dc.percentage'), 'credit_limit' => __('pms.dc.credit_limit'),
+            // düşük j: iletideki alan adı formdaki etiketle aynı
+            'arrangement_code' => __('pms.dc.arrangement'), 'government_code' => __('pms.dc.government_code'), 'unit_description' => __('pms.dc.unit_description'),
+            'physical_origin' => __('pms.dc.physical_origin'), 'payment_kind' => __('pms.dc.payment_type'), 'currency_code' => __('pms.dc.foreign_currency'),
+            'revenue_bucket' => __('pms.dc.statistic_type'), 'food_beverage' => __('pms.dc.food_beverage'), 'folio_subfunction' => __('pms.dc.folio_subfunction'),
+            'outlet_id' => __('pms.dc.outlet'),
         ]);
         foreach (['is_active', 'manual_post_allowed', 'is_discount', 'is_no_show', 'is_tax_inclusive', 'disabled_in_prearrival', 'disabled_in_billing',
             'disabled_in_ar', 'disabled_in_payments', 'direct_debit', 'non_hotel_revenue', 'open_cash_drawer', 'hostess_enabled', 'post_tax_only'] as $flag) {

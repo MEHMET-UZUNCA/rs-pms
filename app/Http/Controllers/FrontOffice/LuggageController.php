@@ -41,7 +41,8 @@ class LuggageController extends Controller
         $data = $request->validate(['tag_number' => ['required', 'string', 'max:20'], 'pieces' => ['required', 'integer', 'between:1,99'],
             'location' => ['nullable', 'string', 'max:100'], 'room' => ['nullable', 'required_without:guest_name', 'string', 'max:10'],
             'guest_name' => ['nullable', 'string', 'max:150'], 'note' => ['nullable', 'string', 'max:500']],
-            [], ['tag_number' => __('pms.luggage.tag'), 'room' => __('pms.luggage.room'), 'guest_name' => __('pms.luggage.guest')]);
+            [], ['tag_number' => __('pms.luggage.tag'), 'pieces' => __('pms.luggage.pieces'), 'location' => __('pms.luggage.location'), 'room' => __('pms.luggage.room'),
+                'guest_name' => __('pms.luggage.guest'), 'note' => __('pms.luggage.note')]);
         if (DB::table('pms_luggage')->where('property_id', $p->id)->where('tag_number', $data['tag_number'])->whereNull('released_at')->exists()) {
             return back()->withInput()->withErrors(['tag_number' => __('pms.luggage.err_tag', ['tag' => $data['tag_number']])]);
         }
