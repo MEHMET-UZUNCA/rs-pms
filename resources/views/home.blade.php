@@ -109,7 +109,7 @@
                                     ]);
                                 @endphp
                                 <tr @if ($actions) data-row-actions='@json($actions)' tabindex="0" class="cursor-pointer focus:outline-none focus:bg-row-selected" @endif>
-                                    <td class="font-semibold">@if ($canRes)<a class="hover:underline" href="{{ route('reservations.edit', $row->id) }}">{{ $row->display_name }}</a>@else{{ $row->display_name }}@endif
+                                    <td class="font-semibold"><x-route-link class="hover:underline" :href="route('reservations.edit', $row->id)">{{ $row->display_name }}</x-route-link>
                                         @if ($row->vip) <span class="text-[11px] px-1 rounded bg-warning/20">VIP {{ $row->vip }}</span>@endif
                                         @if ($row->profile_status === 'blacklisted') <span class="text-[11px] text-danger">{{ __('pms.prof.statuses.blacklisted') }}</span>@endif</td>
                                     <td>{{ $row->room ?? '—' }} <span class="text-muted text-[11px]">{{ $row->room_type }}</span>
@@ -139,7 +139,7 @@
                         @foreach ($dash['birthdays'] as $b)
                             <tr @class(['font-semibold' => $b->date->isSameDay($dash['business_date'])])>
                                 <td class="whitespace-nowrap">{{ $b->date->format('d.m') }} <span class="text-muted text-[11px]">{{ $b->date->translatedFormat('D') }}</span></td>
-                                <td>@if ($canRes)<a class="hover:underline" href="{{ $b->reservation_id ? route('reservations.edit', $b->reservation_id) : route('profiles.edit', $b->profile_id) }}">{{ $b->name }}</a>@else{{ $b->name }}@endif</td>
+                                <td><x-route-link class="hover:underline" :href="$b->reservation_id ? route('reservations.edit', $b->reservation_id) : route('profiles.edit', $b->profile_id)">{{ $b->name }}</x-route-link></td>
                                 <td class="text-right tabular-nums">{{ $b->age }}</td>
                                 <td class="text-[12px]">@if ($b->in_house)<span class="rounded px-1 bg-ok/15 text-ok">{{ __('pms.birthday.in_house', ['room' => $b->room]) }}</span>@elseif ($b->arrival)<span class="rounded px-1 bg-brand-50 text-brand-700">{{ __('pms.birthday.arriving', ['date' => $b->arrival->format('d.m')]) }}</span>@endif</td>
                             </tr>

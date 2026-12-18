@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Models\User;
+use App\Rules\NonZeroAmount;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -29,7 +30,7 @@ class ValidationWordingTest extends DomainTestCase
         $this->actingAs($this->user)->post('/wake-up', ['room' => '1102', 'date' => '01.01.2030', 'time' => '7'])
             ->assertSessionHasErrors(['time' => __('pms.wakeup.time').' SS:DD (örn. 07:30) biçiminde olmalı.']);
         $this->app->setLocale('en');
-        $this->assertSame('The Time field must match the format HH:MM (e.g. 07:30).',
+        $this->assertSame('Time must match the format HH:MM (e.g. 07:30).',
             Validator::make(['time' => '7'], ['time' => 'date_format:H:i'], [], ['time' => 'Time'])->errors()->first('time'));
         // tanımsız biçim olduğu gibi
         $this->assertStringContainsString('d/m/Y', Validator::make(['d' => 'x'], ['d' => 'date_format:d/m/Y'])->errors()->first('d'));
@@ -44,13 +45,13 @@ class ValidationWordingTest extends DomainTestCase
         $this->actingAs($this->user)->post('/accounts-receivable', ['profile_id' => $profile, 'name' => 'Etiket Ltd', 'status' => 'active',
             'payment_terms_days' => 'x', 'currency_code' => 'XXX', 'statement_email' => 'not-an-address'])
             ->assertSessionHasErrors([
-                'payment_terms_days' => 'The '.__('pms.ar.terms').' field must be an integer.',
-                'currency_code' => 'The selected '.__('pms.fa.currency').' is invalid.',
-                'statement_email' => 'The '.__('pms.ar.statement_email').' field must be a valid email address.',
+                'payment_terms_days' => __('pms.ar.terms').' must be an integer.',
+                'currency_code' => __('pms.fa.currency').' is not a valid choice.',
+                'statement_email' => __('pms.ar.statement_email').' must be a valid email address.',
             ]);
         // genel etiket (denetleyici vermediyse): baş harf büyük, ekran adı; yıldızlı alan da adıyla ("Room", "rooms.0" değil)
-        $this->assertSame('The Room field must be an integer.', Validator::make(['rooms' => ['x']], ['rooms.*' => 'integer'])->errors()->first('rooms.0'));
-        $this->assertSame('The Nationality field must be a string.', Validator::make(['nationality_code' => 5], ['nationality_code' => 'string'])->errors()->first('nationality_code'));
+        $this->assertSame('Room must be an integer.', Validator::make(['rooms' => ['x']], ['rooms.*' => 'integer'])->errors()->first('rooms.0'));
+        $this->assertSame('Nationality must be a string.', Validator::make(['nationality_code' => 5], ['nationality_code' => 'string'])->errors()->first('nationality_code'));
         $this->app->setLocale('tr');
         $this->assertSame('Oda tam sayı olmalı.', Validator::make(['rooms' => ['x']], ['rooms.*' => 'integer'])->errors()->first('rooms.0'));
         // düşük k: OOO ekranındaki "Sebep" ile aynı; "Neden" diyen ekranlar (turnaway, iptal, fiyat değişikliği) kendi etiketini verir
@@ -64,10 +65,26 @@ class ValidationWordingTest extends DomainTestCase
         $this->app->setLocale('en');
         $this->actingAs($this->user)->post('/settings/general/night_audit', ['stale_minutes' => 'x', 'health_due_hour' => 'x', 'interface_signal' => 'nope'])
             ->assertSessionHasErrors([
-                'stale_minutes' => 'The Stuck after (minutes) field must be an integer.',
-                'interface_signal' => 'The selected Interface signal is invalid.',
+                'stale_minutes' => 'Stuck after (minutes) must be an integer.',
+                'interface_signal' => 'Interface signal is not a valid choice.',
             ]);
         $errors = session('errors')->getBag('default');
-        $this->assertStringStartsWith('The Health due hour field', $errors->first('health_due_hour'));
+        $this->assertStringStartsWith('Health due hour ', $errors->first('health_due_hour'));
+    }
+
+    public function test_english_messages_start_with_the_field_label(): void
+    {
+        // Düşük l: "The Adjustment reason field …" değil "Adjustment reason is required." — alan adı cümle başında, ekrandaki gibi
+        $this->app->setLocale('en');
+        $bad = [];
+        $all = trans('validation');
+        array_walk_recursive($all, function ($v, $k) use (&$bad) {
+            if (is_string($v) && str_contains(strtolower($v), ':attribute') && ! str_starts_with($v, ':Attribute')) {
+                $bad[] = $k.': '.$v;
+            }
+        });
+        $this->assertSame([], $bad);
+        $this->assertSame('Adjustment reason is required.', Validator::make(['r' => ''], ['r' => 'required'], [], ['r' => 'Adjustment reason'])->errors()->first('r'));
+        $this->assertSame('Amount cannot be zero.', Validator::make(['a' => '0'], ['a' => [new NonZeroAmount]], [], ['a' => 'Amount'])->errors()->first('a'));
     }
 }

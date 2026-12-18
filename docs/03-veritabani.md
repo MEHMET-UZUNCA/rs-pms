@@ -1436,7 +1436,8 @@ pms_approval_requests:    id, property_id, type (allowance/adjustment/rate_overr
                           approvable_type, approvable_id (folyo / rezervasyon / cari tahsilat), amount null, currency_code null,
                           reason_code_id FK null, reason TEXT, status (pending/approved/rejected/cancelled),
                           requested_by, requested_at, decided_by null, decided_at null, decision_note null
-                          — Yetki sınırını aşan işlemler amire onaya gider (Kamra allowance_request)
+                          — Yetki sınırını aşan işlemler amire onaya gider (Kamra allowance_request). Kullanılmıyor: Suite8'de
+                            karşılığı yok; amir onayı yetki + neden + denetim kaydıyla yerinde (docs/eksikler.md, Karar verilenler)
 pms_cashier_terminals:    id, property_id, code, name (Resepsiyon 1, Resepsiyon 2), outlet_id FK null,
                           default_float DECIMAL(14,2), printer_name null, is_active
 pms_cash_transfers:       id, property_id, business_date, kind (drop/transfer/float/bank_deposit),
@@ -1477,8 +1478,9 @@ pms_precheckins:          id, reservation_id FK, token CHAR(64) UQ, status (sent
 ```
 pms_rate_guardrails:      id, property_id, room_type_id FK null, rate_code_id FK null, floor_price, ceiling_price,
                           weekdays TINYINT, is_active          — Elle fiyat girişinde alt/üst sınır (Kamra rate_guardrail)
-pms_occupancy_rate_rules: id, property_id, room_type_id FK null, occupancy_from_pct, premium_pct, min_rate null,
-                          is_active                             — Dolulukla artan fiyat (Kamra hurdle_rate, Suite8 Hurdles)
+pms_occupancy_rate_rules: id, property_id, rate_code_id FK, room_type_id FK null, basis (house/room_type), occupancy_from_pct,
+                          action (amount/percent/rate_code), value null, target_rate_code_id FK null, is_active
+                                                                — Doluluğa göre fiyat (Kamra hurdle_rate, Suite8 occupancy based rates; docs/22)
 ```
 
 ### P4. Kanal yöneticisi (sonraki aşama için şimdiden)
@@ -1503,6 +1505,8 @@ pms_laundry_orders:       id, property_id, reservation_id FK null, room_id FK nu
                           total, posted_posting_id FK null, collected_by, collected_at, ready_at null,
                           delivered_by null, delivered_at null, note null
 pms_laundry_order_items:  id, laundry_order_id FK, laundry_rate_id FK, quantity, returned_quantity, rate, amount
+                          — Çamaşırhane tabloları kullanılmıyor: otel kararı, çamaşırhane Simphony'den kaydedilir (RVC 9 → LAUN,
+                            510–512; docs/04, docs/eksikler.md)
 pms_service_request_events: id, service_request_id FK, kind (created/assigned/status_changed/comment/escalated),
                           from_value null, to_value null, note null, user_id null, created_at
 ```

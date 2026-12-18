@@ -198,6 +198,26 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   Neden zorunludur. Yetkisizin işareti yok sayılır. Onay rezervasyon denetim kaydına yazılır: `rate_guardrail_override` (sınır dışı
   geceler, tutar, alt / üst sınır, satır; not = neden).
 
+## Doluluğa göre fiyat (parti 6, Suite8 occupancy based rates)
+
+- Ayarlar → Fiyat yönetimi → Doluluğa Göre Fiyat (`/settings/occupancy-rates`, yetki `setup.occupancy_rates`: SUP, IT1, FOM, SLM).
+  Tablo `pms_occupancy_rate_rules` (Kamra `hurdle_rate`). Satır: fiyat kodu (zorunlu), oda tipi (boş = hepsi), doluluk tabanı (otel /
+  oda tipi), eşik %, eylem, tutar / yüzde, hedef fiyat kodu, etkin. Ekle / değiştir / sil denetim kaydına yazılır (`occupancy_rate_rule`).
+- Eylemler: `amount` gece fiyatına tutar ekler, `percent` yüzde ekler (eksi değer indirim), `rate_code` hedef fiyat kodunun (fiyat
+  seviyesi) aynı gece fiyatını alır. Hedef fiyat kodu aynı para biriminde olmalıdır.
+- Doluluk (`OccupancyRateService::occupancy`): (kesin satılan + kesin blok kalanı) / (fiziksel oda − arızalı oda) × 100, müsaitlik
+  tablosundan (`pms_inventory_daily`); otel tabanında bütün oda tiplerinin toplamı. Satır yoksa doluluk 0.
+- Seçim: kuralın fiyat kodu ve oda tipi tutan, doluluğu eşiğe ulaşmış etkin satırlardan en yüksek eşik; eşitse oda tipine özel olan;
+  eşitse son eklenen.
+- Uygulama: `RateCalculator::quote` istenen fiyat kodunun bulunan gece fiyatına uygular (türetilmiş kodun üst kodu ya da hedef fiyat
+  kodu ayrıca kurala girmez). Fiyat sorgulama, hızlı rezervasyon, rezervasyon kartı ve web API aynı hesabı kullanır. Fiyat sorgulamada
+  hücrede `*` ve ipucunda, hızlı rezervasyonda satırda "Doluluğa göre fiyat uygulandı" yazar.
+- Fiyat sınırı gözetilir: kural fiyatı üst sınırın üstüne / alt sınırın altına taşımaz; temel fiyat zaten sınırın dışındaysa ondan öteye
+  götürmez.
+- Ayar Genel ayarlar → Fiyat (`occupancy_rate_mode`). **Varsayılan (Suite8):** `booking` — kural fiyat hesaplanırken uygulanır ve
+  rezervasyonun gecelerinde sabit kalır; doluluk sonradan değişse de fiyat, yeniden hesaplanmadıkça (fiyat kodu / oda tipi / kişi
+  değişikliği, yeni gece) değişmez. `off`: kurallar uygulanmaz.
+
 ## Promosyonlar (SORU-19 / 3b)
 
 Varsayılan (Suite8 Promotions; otel kararı gelene kadar). Ayarlar → Promosyonlar (`/settings/promotions`, yetki `setup.rates`).

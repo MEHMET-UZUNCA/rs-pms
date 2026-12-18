@@ -100,6 +100,11 @@ Kaynak: Oracle *Suite8 Quick Keys / Introduction / Reservations / Cashiering / F
 
 Rezervasyon sekmesinde **Oda değiştirilmez** (Suite8 *Do Not Move*, `is_room_locked`): işaretliyken atanmış oda Room Rack'ten, oda değişiminden
 ya da karttan değiştirilemez ve kaldırılamaz; önce işaret kaldırılır. İşaret aynı kayıtta oda değişikliğinden sonra uygulanır. Eski PMS aktarımı etkilenmez.
+**Paylaşımlı oda (HATA-136, Suite8):** oda değişikliği bütün paylaşım grubuna uygulanır. Room Rack'te taşıma, kartta oda değişikliği,
+içerideki misafirin oda değişimi ve oda tipi değişikliği aynı odadaki (ya da hep birlikte odasız) açık paylaşımcıları da yeni odaya / tipe
+geçirir (paylaşımcının fiyat oda tipi ve fiyatı değişmez; içeridekilere ayrı oda değişim kaydı yazılır). Oda ataması kaldırılınca bütün
+paylaşımcılardan kalkar; paylaşımcılardan biri içerideyse kaldırılamaz. Paylaşımcılardan birinde "Oda değiştirilmez" varsa hiçbiri
+taşınmaz; ileti işaretli paylaşımcıyı söyler. Eski PMS eşitlemesi her rezervasyonu ayrı gönderdiği için orada grup uygulanmaz.
 **Kopyala** (Suite8 *Copy Reservation*): aynı misafir, oda tipi, fiyat kodu, kişi sayısı, rezervasyon tipi / pazar / kaynak kodu, firma / acenta
 ve garantiyle yeni kart açar (geliş iş günü, gece sayısı kaynaktaki kadar); oda, notlar, ödemeler kopyalanmaz.
 

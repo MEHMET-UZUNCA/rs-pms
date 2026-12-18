@@ -52,11 +52,14 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('reservations.cancel_penalty', 'İptal cezasını değiştirme / sıfırlama', 'reservations', ['SUP', 'IT1', 'FOM']);
         // Kredi limitini aşan kaydı amir onayıyla geçirme (neden zorunlu, denetim kaydı)
         $this->permission('cashiering.credit_override', 'Kredi limiti aşımını onaylama', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
+        $this->permission('cashiering.post_negative', 'Eksi tutarlı harcama kaydı (SORU-33)', 'cashiering', ['SUP', 'ACC']);
+        $this->permission('cashiering.refund_override', 'Alacak bakiyesini aşan iadeyi onaylama (SORU-35)', 'cashiering', ['SUP']);
         // Gece bazlı fiyat değişikliği nedenleri (Suite8 Rate Change Reasons); yetki reservations.rate_override
         $this->codes('rate_override', [['NEG', 'Pazarlık / Negotiated'], ['UPG', 'Ücretsiz upgrade / Free upgrade'], ['COMP', 'Şikâyet telafisi / Complaint'],
             ['MGR', 'Müdür kararı / Manager decision'], ['OTH', 'Diğer / Other']]);
         // Fiyat sınırı (3d): tanım fiyat kodu yetkisi olanlar gibi; sınır dışı elle fiyatı onaylama amirler
         $this->permission('setup.rate_guardrails', 'Fiyat sınırları (elle fiyat alt / üst sınırı)', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
+        $this->permission('setup.occupancy_rates', 'Doluluğa göre fiyat kuralları', 'setup', ['SUP', 'IT1', 'FOM', 'SLM']);
         $this->permission('reservations.guardrail_override', 'Fiyat sınırı dışındaki elle fiyatı onaylama', 'reservations', ['SUP', 'IT1', 'FOM']);
         // Ekler (5): görme ön büro, ekleme / silme ön büro amirleri ve resepsiyon; kimlik / pasaport ekleri ayrıca hassas yetkiyle
         $this->permission('attachments.view', 'Ekleri görme (rezervasyon / profil)', 'reservations', ['SUP', 'IT1', 'FOM', 'FOS', 'FOA', 'REA', 'ACC']);
@@ -77,8 +80,9 @@ class ModuleDefaultsSeeder extends Seeder
         $this->codes('ar_write_off', [['BAD', 'Tahsil edilemeyen / Bad debt'], ['SMALL', 'Küçük bakiye / Small balance'], ['DISC', 'İndirim / Discount'], ['OTHER', 'Diğer / Other']]);
         // SORU-19 / 6: pencere tipleri (Suite8 varsayılanı): 1 misafir, 2 şirket, 3 ekstra, 4 acente — yalnız eksikler
         if (! DB::table('pms_window_types')->where('property_id', $this->propertyId)->whereNotNull('window')->exists()) {
-            $this->rows('pms_window_types', [['GST', 'Misafir', 1, 'guest'], ['CMP', 'Şirket', 2, 'company'], ['EXT', 'Ekstra', 3, 'guest'],
-                ['AGT', 'Acente', 4, 'travel_agent']], ['code', 'name', 'window', 'payee']);
+            $t = \App\Domain\Cashiering\Services\FolioService::DEFAULT_WINDOW_TYPES;   // ekranda dil dosyasındaki ad (düşük m)
+            $this->rows('pms_window_types', [['GST', $t['GST'], 1, 'guest'], ['CMP', $t['CMP'], 2, 'company'], ['EXT', $t['EXT'], 3, 'guest'],
+                ['AGT', $t['AGT'], 4, 'travel_agent']], ['code', 'name', 'window', 'payee']);
         }
         // Kayıt kartı standart metni (ödeme sorumluluğu, otel kuralları, kişisel veriler) TR / EN — Ayarlar → Belge şablonlarından
         // düzenlenir; o dilde kayıt kartı şablonu varsa dokunulmaz

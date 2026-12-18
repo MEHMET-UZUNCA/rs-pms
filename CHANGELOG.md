@@ -2,6 +2,58 @@
 
 ## Geliştirme
 
+- **Düşük (q): açılamayan ekrana bağlantı yok (Geliştirici 1):** Muhasebe kullanıcısı ana ekranda ve değişiklik kaydında rezervasyon
+  kartına (403), finans ayarlarında outlet ekranına (403) bağlantı görüyordu. Yeni `<x-route-link>` bileşeni hedef rotanın izinlerini
+  (pms:route-permissions tablosu, `App\Support\RouteAccess`) denetler; izin yoksa metin bağlantısız yazılır. Ana ekran, değişiklik kaydı,
+  Simphony ayarı bileşeni kullanır; ayar ağacında Outlets izinle. Kat hizmetleri görünümleri (ör. /queue-rooms) için bileşen Geliştirici 2'ye
+  hazır. Belge: docs/27. Test: LinkPermissionTest (ACC kullanıcısı ana ekranı, değişiklik kaydını ve açabildiği bütün ayar ekranlarını gezer).
+- **Düşük (o): günübirlik çıkış iletisinde iade sözcükleri (Geliştirici 1):** Ön ödeme fazla olunca ileti "ödenecek tutar -5.100,00 TRY.
+  Tahsil edip…" diyordu. Bakiye eksiyse (misafirin alacağı) "misafire iade edilecek tutar 5.100,00 TRY. İadeyi yapıp yeniden çıkış
+  yapın." (HATA-127 iletisi gibi). Belge: docs/08, docs/26. Test: DayUseCheckoutTest.
+- **SORU-35: iade alacak bakiyesiyle sınırlı — Varsayılan (Suite8) (Geliştirici 1):** Misafir defterine eksi ödeme (iade; depozito 992
+  değil) penceredeki o dövizin alacak bakiyesini aşamaz. Aşan iade yeni `cashiering.refund_override` hakkı (SUP, admin) ve nedenle
+  yazılır: ödeme formunda "Amir onayı" kutusu ve neden alanı açılır, haksız kullanıcıya amir gerektiği yazılır; denetim kaydı
+  `refund_cap_override`. Ayar Genel ayarlar → Billing "İade alacak bakiyesini aşamaz" (`refund_cap_credit_balance`, varsayılan açık).
+  Belge: docs/24. Test: RefundCapTest.
+- **Düşük (m): sistem pencere tiplerinin adı kullanıcının dilinde (Geliştirici 1):** Pencere tipleri yalnız Türkçe kurulduğu için
+  İngilizce ekranda "Şirket" görünüyordu. Kod tabloları tek dilli (otelin adı); sistemin kurduğu GST / CMP / EXT / AGT adı değiştirilmediyse
+  kasa pencere sekmelerinde, "pencereye aktar" listesinde ve kartta yönlendirmede dil dosyasındaki ad (Guest, Company, Extra, Agent)
+  gösterilir; otelin değiştirdiği ad olduğu gibi. Belge: docs/20 §8. Test: WindowTypesTest.
+- **Düşük (l): İngilizce doğrulama iletileri alan adıyla başlar (Geliştirici 1):** "The Adjustment reason field is required." gibi
+  iletilerde büyük harfli etiket "The"dan sonra geliyordu. Tek kural: alan adı cümle başında ve ekrandaki gibi (":Attribute …"):
+  "Adjustment reason is required.", "Nationality is not a valid choice.", "Amount cannot be zero."; başka alana gönderme (:other)
+  ekrandaki adıyla. Framework'ün bütün İngilizce iletileri lang/en/validation.php'de bu biçimde. Test: ValidationWordingTest (hiçbir
+  ileti "The :attribute" ile başlamaz), AccompanyingGuestTest.
+- **SORU-33: eksi tutarlı harcama kaydı ayrı hak ister — Varsayılan (Suite8) (Geliştirici 1):** Folyoda elle kayıt ve hızlı kayıtta eksi
+  tutar yeni `cashiering.post_negative` hakkını ister (SUP, ACC, admin; FOA'da yok). Hakkı olmayana "Eksi tutarlı harcama kaydı hakkı
+  gerekir" iletisi; düzeltme (adjust), ters kayıt, transfer ve cari hesap kayıtları kendi haklarıyla yürür. Ayar Genel ayarlar → Billing
+  "Eksi tutarlı harcama kaydı ayrı hak ister" (`negative_post_requires_permission`, varsayılan açık). Belge: docs/24. Test:
+  NegativePostingTest (CreditLimitPostingTest'te eksi satır ayar kapalıyken).
+- **HATA-136: paylaşımlı odada oda değişikliği bütün gruba (Suite8) (Geliştirici 1):** Room Rack'te paylaşımcılardan biri taşınınca
+  yalnız o rezervasyon taşınıyor, paylaşım bölünüyor ve ortağın "Oda değiştirilmez" işareti aşılıyordu. Artık oda değişikliği (Room Rack,
+  kartta oda değişikliği, içerideki misafirin oda değişimi, oda tipi değişikliği) aynı odadaki açık paylaşımcıları da taşır; oda ataması
+  kaldırılınca hepsinden kalkar (içeride paylaşımcı varsa kaldırılmaz). Paylaşımcılardan birinde "Oda değiştirilmez" varsa hiçbiri
+  taşınmaz, ileti işaretli rezervasyonu söyler. Belge: docs/07. Test: ShareRoomMoveTest.
+- **docs/eksikler.md: parti 5 ve 6 tamam, parti 7'de kalanlar (Geliştirici 1):** Parti 5 (komisyon, komisyon kodları, vergi muafiyeti,
+  stopaj, iptal / depozito politikaları, voucher ve tipleri, rebate kodları) ve parti 6 (promosyonlar, doluluğa göre fiyat, fiyat
+  sınırları, gün tipleri ve takvim, fiyat kısıtlamaları) ekranlarıyla doğrulandı, ✅. Parti 7'de çamaşırhane ve onay istekleri karar
+  verildi; ekranı olmayanlar: bütçe, elle istatistik, kayıtlı raporlar. Test: PartyScreensTest (adı geçen her ekran açılır).
+- **Çamaşırhane: Simphony'den kaydedilen gelir merkezi, PMS ekranı yok (otel kararı) (Geliştirici 1):** Karar docs/eksikler.md
+  ("Karar verilenler"), docs/04, docs/03 ve docs/09'a yazıldı; `pms_laundry_*` tabloları kullanılmıyor. Simphony eşlemesi doğrulandı:
+  RVC 9 → outlet LAUN (varsayılan 510, 510–512), her Simphony outlet'inde satış kalemi 7 → 510, 510'un indirimi 511. Test:
+  SimphonyProtocolTest::test_laundry_department_codes_are_mapped_for_simphony, DecidedUnusedTablesTest (çamaşırhane tabloları).
+- **Onay istekleri: Suite8'de karşılığı yok, kullanılmayacak (Geliştirici 1):** `pms_approval_requests` (Kamra `allowance_request`)
+  için ekran yapılmadı. Suite8'de amir onayı kuyruğu yoktur; yetki sınırını aşan işlem yetkili kullanıcıyla yerinde yapılır, nedeni yazılır.
+  RS PMS bunu yetki + zorunlu neden + denetim kaydıyla zaten yapıyor (fiyat sınırı, kredi limiti, elle fiyat, iptal cezası). Karar
+  docs/eksikler.md ("Karar verilenler"), docs/03 ve docs/09'a yazıldı. Test: DecidedUnusedTablesTest (uygulama tabloyu kullanmaz).
+- **Doluluğa göre fiyat (parti 6, Suite8 occupancy based rates) (Geliştirici 1):** Yeni ekran Ayarlar → Doluluğa Göre Fiyat
+  (`/settings/occupancy-rates`, yetki `setup.occupancy_rates`: SUP, IT1, FOM, SLM). Kural fiyat koduna bağlı: otel ya da oda tipi
+  doluluğu eşiğe ulaşınca gece fiyatına tutar / yüzde eklenir ya da başka fiyat koduna (fiyat seviyesi, aynı para birimi) geçilir; en
+  yüksek eşik, sonra oda tipine özel kural geçerli. `RateCalculator` uygular (fiyat sorgulama hücresinde `*`, hızlı rezervasyonda
+  "Doluluğa göre fiyat uygulandı"); fiyat sınırı gözetilir. Ayar Genel ayarlar → Fiyat: Varsayılan (Suite8) kural rezervasyon
+  yapılırken uygulanır, gecelerde sabit kalır (yeniden hesaplanmadıkça); "Kapalı" seçilebilir. Göç: `pms_occupancy_rate_rules`
+  (rate_code_id, basis, action, value, target_rate_code_id; premium_pct / min_rate kalktı). Belge: docs/22, docs/03, docs/27.
+  Test: OccupancyRateTest.
 - **Düşük q (Geliştirici 2 bölümü): yetkisiz ekrana bağlantı yok:** Kuyruktaki odalar ekranında "Kat hizmetleri" bağlantısı yalnız
   `housekeeping.view` ile (muhasebe kuyruğu görüyor, bağlantı 403 veriyordu). HK, oda ve gece kapanışı ekranlarındaki diğer bağlantılar
   tarandı: hepsi hedefin yetkisiyle gösteriliyor. Geliştirici 1'in Blade yardımcısı main'e gelince bu ekranlar ona geçirilecek.

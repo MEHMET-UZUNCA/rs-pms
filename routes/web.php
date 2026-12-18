@@ -675,6 +675,13 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::put('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'save'])->whereNumber('id')->name('update');
         Route::delete('/{id}', [\App\Http\Controllers\Setup\RateGuardrailController::class, 'destroy'])->whereNumber('id')->name('destroy');
     });
+    // Parti 6: doluluğa göre fiyat (Suite8 occupancy based rates)
+    Route::middleware('permission:setup.occupancy_rates')->prefix('settings/occupancy-rates')->name('setup.occupancy-rates.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Setup\OccupancyRateController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\Setup\OccupancyRateController::class, 'save'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Setup\OccupancyRateController::class, 'save'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\Setup\OccupancyRateController::class, 'destroy'])->whereNumber('id')->name('destroy');
+    });
     // B4 minibar girişi (kat hizmetleri, masaüstü ve telefon)
     Route::middleware('permission:housekeeping.minibar')->prefix('housekeeping/minibar')->name('housekeeping.minibar')->group(function () {
         Route::get('/', [\App\Http\Controllers\Housekeeping\MinibarController::class, 'index']);

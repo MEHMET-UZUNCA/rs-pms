@@ -75,6 +75,7 @@ class Menu
                 ['day_types', $can('setup.rates') ? route('setup.day-types.index') : null],
                 ['promotions', $can('setup.rates') ? route('setup.promotions.index') : null],
                 ['rate_guardrails', $can('setup.rate_guardrails') ? route('setup.rate-guardrails.index') : null],
+                ['occupancy_rates', $can('setup.occupancy_rates') ? route('setup.occupancy-rates.index') : null],
                 ['policies', $can('setup.policies') ? route('setup.policies.index') : null],
                 ['reservation_options', $can('setup.options') ? route('setup.options.reservation') : null],
                 ['items', $can('setup.options') ? route('setup.items.index') : null],

@@ -8,6 +8,7 @@ use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Cashiering\Services\FolioService;
+use App\Domain\Cashiering\Services\NegativePostingPolicy;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
@@ -74,6 +75,7 @@ class QuickPostingController extends Controller
                 ! $code->manual_post_allowed || $code->disabled_in_billing => __('pms.billing.not_manual', ['code' => $code->code]),
                 ! is_numeric($amount) || (float) $amount == 0.0 => __('pms.qpost.bad_amount'),
                 ! is_numeric($qty) || (float) $qty <= 0 => __('pms.qpost.bad_qty'),
+                (float) $amount < 0 && ! NegativePostingPolicy::allowed($p->id) => __('pms.billing.err_negative_right'),   // SORU-33
                 default => null,
             };
             if ($msg) {

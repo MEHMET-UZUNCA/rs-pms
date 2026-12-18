@@ -208,4 +208,20 @@ class DayUseCheckoutTest extends DomainTestCase
         $this->actingAs($user)->post("/folios/reservations/{$r->id}/check-out")->assertRedirect(route('reservations.navigator', ['f' => 'departed']));
         $this->assertSame('checked_out', $r->fresh()->status);
     }
+
+    /** Düşük o: günübirlik ücreti yazıldıktan sonra bakiye eksiyse (ön ödeme fazla) ileti "iade edilecek tutar" der. */
+    public function test_day_use_refusal_uses_refund_wording_for_credit_balance(): void
+    {
+        $this->withoutVite();
+        $user = User::create(['username' => 'FOM1', 'name' => 'FOM', 'email' => 'fom@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'SUP')->value('id')]);
+        $r = $this->dayUse('DUS1');
+        $folio = Folio::query()->where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
+        app(PostingService::class)->payment($folio, TransactionCode::find($this->code('910')), 6600);   // ön ödeme; ücret 1.500
+
+        $this->actingAs($user)->post("/folios/reservations/{$r->id}/check-out")
+            ->assertSessionHas('error', fn ($e) => str_contains($e, __('pms.billing.day_use_posted_refund', ['amount' => '1.500,00', 'currency' => 'TRY', 'balance' => '5.100,00']))
+                && ! str_contains($e, '-5.100'));
+        $this->assertSame(-5100.0, (float) $folio->fresh()->balance);
+    }
 }

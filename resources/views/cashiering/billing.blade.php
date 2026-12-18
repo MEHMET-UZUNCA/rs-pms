@@ -146,6 +146,7 @@
                         <label class="w-40" data-voucher-number @if (! in_array($payCode, $voucherCodes->all(), true)) hidden @endif><span class="field-label">{{ __('pms.vch.number') }}</span>
                             <input name="voucher_number" value="{{ $sentForm === 'payment' ? old('voucher_number') : '' }}" maxlength="40" @class(['input', 'input-error' => $bad('payment', 'voucher_number')]) autocomplete="off" @if ($payFocus === 'voucher_number') autofocus @endif></label>
                         <button class="btn btn-primary">{{ __('pms.billing.pay_button') }}</button>
+                        @include('cashiering._refund-override')
                     </form>
                 </div>
             @endif

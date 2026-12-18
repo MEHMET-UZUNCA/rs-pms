@@ -42,6 +42,8 @@ class GlobalSettings
             'night_audit_no_show_penalty' => ['bool', true],   // gece kapanışı no-show adımında politika cezası (NoShowPenalty); Varsayılan (Suite8): açık
             'no_show_penalty_non_guaranteed' => ['bool', false],   // SORU-22: Varsayılan (Suite8): yalnız garantili rezervasyona no-show cezası
             'deposit_request_same_currency_only' => ['bool', false],   // SORU-26: Varsayılan (Suite8) kapalı — başka dövizle depozito da isteğe sayılır
+            'refund_cap_credit_balance' => ['bool', true],   // SORU-35: Varsayılan (Suite8) açık — iade alacak bakiyesini aşamaz (cashiering.refund_override + neden)
+            'negative_post_requires_permission' => ['bool', true],   // SORU-33: Varsayılan (Suite8) açık — eksi harcama kaydı cashiering.post_negative ister
         ],
         'ar' => [
             'account_number_mandatory' => ['bool', false], 'account_auto_creation' => ['bool', true], 'ar_account_mandatory' => ['bool', false],
@@ -87,6 +89,11 @@ class GlobalSettings
         // açılırsa yalnız son 4 hane. Ekrandaki rezervasyon kartında numara her zaman maskeli.
         'registration_card' => [
             'mask_document_no' => ['bool', false],
+        ],
+        // Doluluğa göre fiyat (OccupancyRateService). Varsayılan (Suite8): kural fiyat hesaplanırken uygulanır, rezervasyonda sabit kalır
+        // (fiyat yeniden hesaplanmadıkça); "off" kuralları kapatır.
+        'rates' => [
+            'occupancy_rate_mode' => ['select:booking|off', 'booking'],
         ],
     ];
 

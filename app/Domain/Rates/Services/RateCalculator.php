@@ -13,10 +13,25 @@ use Illuminate\Support\Facades\DB;
  *  - Kişi sayısına göre fiyat (1–4 yetişkin), 4'ü aşan her yetişkin için ek yetişkin; çocuk bantları; ek yatak.
  *  - Fiyat tablosu boşsa türetilmiş fiyat (üst kod ± yüzde / tutar) ve yuvarlama.
  *  - Paket tutarı, fiyat kodunun paket elemanlarından (kişi / yetişkin / çocuk / oda başı).
+ *  - Doluluğa göre fiyat (Suite8 occupancy based rates): istenen fiyat kodunun bulunan fiyatına doluluk kuralı (OccupancyRateService).
  */
 class RateCalculator
 {
+    private ?OccupancyRateService $occupancy = null;
+
     public function quote(RateCode $rateCode, int $roomTypeId, CarbonInterface $date, int $adults, array $childBands = [], int $extraBeds = 0, int $depth = 0, ?string $roomNumber = null): RateQuote
+    {
+        $quote = $this->baseQuote($rateCode, $roomTypeId, $date, $adults, $childBands, $extraBeds, $depth, $roomNumber);
+        if ($depth > 0 || ! $quote->found()) {
+            return $quote;
+        }
+        [$amount, $ruleId] = ($this->occupancy ??= app(OccupancyRateService::class))->apply($rateCode, $roomTypeId, $date, (float) $quote->amount,
+            fn (RateCode $target) => $this->baseQuote($target, $roomTypeId, $date, $adults, $childBands, $extraBeds, 1, $roomNumber)->amount);
+
+        return $ruleId === null ? $quote : new RateQuote($amount, $quote->packageAmount, $quote->rateAmountId, $quote->source, $ruleId);
+    }
+
+    private function baseQuote(RateCode $rateCode, int $roomTypeId, CarbonInterface $date, int $adults, array $childBands, int $extraBeds, int $depth, ?string $roomNumber): RateQuote
     {
         $row = $this->findRow($rateCode, $roomTypeId, $date, $roomNumber);
         $package = $this->packageAmount($rateCode, $adults, array_sum($childBands));
@@ -28,7 +43,7 @@ class RateCalculator
         }
 
         if ($rateCode->parent_rate_code_id && $depth < 5) {
-            $parent = $this->quote($rateCode->parent, $roomTypeId, $date, $adults, $childBands, $extraBeds, $depth + 1, $roomNumber);
+            $parent = $this->baseQuote($rateCode->parent, $roomTypeId, $date, $adults, $childBands, $extraBeds, $depth + 1, $roomNumber);
             if ($parent->found()) {
                 $value = (float) $rateCode->derive_value;
                 $amount = $rateCode->derive_type === 'amount' ? $parent->amount + $value : $parent->amount * (1 + $value / 100);

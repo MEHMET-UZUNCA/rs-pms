@@ -57,7 +57,7 @@ class AccompanyingGuestTest extends DomainTestCase
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['first_name' => 'Adsız'])->assertSessionHasErrors('last_name');
         // Düşük (b): uyruk hatası alanın ekrandaki adıyla (en ve tr), "nationality code" değil
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'X', 'nationality_code' => 'QQ'])
-            ->assertSessionHasErrors(['nationality_code' => 'The selected Nationality is invalid.']);
+            ->assertSessionHasErrors(['nationality_code' => 'Nationality is not a valid choice.']);
         $this->user->update(['locale' => 'tr']);
         $this->actingAs($this->user)->from("/reservations/{$r->id}")->post("/reservations/{$r->id}/guests", ['last_name' => 'X', 'nationality_code' => 'QQ'])
             ->assertSessionHasErrors(['nationality_code' => 'Seçilen '.__('pms.card.nationality', [], 'tr').' geçersiz.']);
@@ -72,7 +72,7 @@ class AccompanyingGuestTest extends DomainTestCase
         $this->assertSame('Bitiş Başlangıç tarihi ya da sonrası olmalı.', validator(['start' => '2026-01-02', 'end' => '2026-01-01'], ['end' => 'after_or_equal:start'], [], ['start' => 'Başlangıç', 'end' => 'Bitiş'])->errors()->first('end'));
         $this->user->update(['locale' => 'en']);
         app()->setLocale('en');
-        $this->assertSame('The selected Nationality is invalid.', validator(['nationality_code' => 'QQ'], ['nationality_code' => 'in:TR'])->errors()->first('nationality_code'));
+        $this->assertSame('Nationality is not a valid choice.', validator(['nationality_code' => 'QQ'], ['nationality_code' => 'in:TR'])->errors()->first('nationality_code'));
 
         $card = $this->actingAs($this->user)->get("/reservations/{$r->id}")->assertOk()->getContent();
         $this->assertStringContainsString('data-companion="'.$ece->id.'"', $card);
