@@ -191,6 +191,10 @@ class LogoExportTest extends DomainTestCase
         $rows = $xml->GL_VOUCHER->TRANSACTIONS->TRANSACTION;
         $this->assertSame((int) $batch->line_count, count($rows));
         $this->assertSame(['600.ledger.guest', '0', '5000.00'], [(string) $rows[0]->GL_CODE, (string) $rows[0]->SIGN, (string) $rows[0]->DEBIT]);
+        // Logo düşük (a): fiş açıklaması iç anahtar taşımaz; mutabakat anahtarı satır tablosunda
+        $this->assertSame(__('pms.logo.ledgers.guest'), (string) $rows[0]->DESCRIPTION);
+        $this->assertStringNotContainsString('[', $file['content']);
+        $this->assertSame('guest', DB::table('pms_logo_export_lines')->where('batch_id', $batch->id)->where('line_no', 1)->value('source_key'));
         $this->assertSame('exported', DB::table('pms_logo_export_batches')->where('id', $batch->id)->value('status'));
     }
 

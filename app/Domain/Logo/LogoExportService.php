@@ -148,7 +148,9 @@ class LogoExportService
             ->where('type', $type)->whereIn('status', ['draft', 'exported'])->orderByDesc('id')->value('id');
         $sum = fn (?int $batchId, ?string $sourceType = null, ?string $sourceKey = null) => $batchId === null ? null : round((float) DB::table('pms_logo_export_lines')
             ->where('batch_id', $batchId)->when($sourceType, fn ($q) => $q->where('source_type', $sourceType))
-            ->when($sourceKey !== null, fn ($q) => $q->where('description', 'like', '['.$sourceKey.']%'))
+            // Defter anahtarı ayrı sütunda (Logo düşük a); eski partilerde açıklamanın "[anahtar]" önekinde
+            ->when($sourceKey !== null, fn ($q) => $q->where(fn ($w) => $w->where('source_key', $sourceKey)
+                ->orWhere(fn ($o) => $o->whereNull('source_key')->where('description', 'like', '['.$sourceKey.']%'))))
             ->selectRaw('COALESCE(SUM(debit - credit), 0) AS n')->value('n'), 2);
         $revenue = DB::table('pms_daily_revenue')->where('property_id', $propertyId)->where('business_date', $bd)
             ->selectRaw('COUNT(*) AS c, COALESCE(SUM(net_amount), 0) AS net, COALESCE(SUM(tax_amount), 0) AS tax, COALESCE(SUM(gross_amount), 0) AS gross')->first();
@@ -269,17 +271,18 @@ class LogoExportService
         return $out;
     }
 
-    /** Ham satır; eşleme yoksa $missing'e eklenir. Açıklama "[kaynak] ad" (mutabakat defter anahtarını açıklamadan okur). */
+    /** Ham satır; eşleme yoksa $missing'e eklenir. Defter satırında mutabakat anahtarı `source_key`'de; açıklama yalnız defter adı. */
     private function line(LogoMappings $maps, array &$missing, string $type, int|string $key, float $amount, string $currency, ?float $foreign, ?float $rate, ?string $label = null): array
     {
         $map = $maps->resolve($type, $key);
         if (! $map) {
             $missing[] = __('pms.logo.types.'.$type).' '.($label ?? $key);
         }
-        $description = $type === 'ledger' ? '['.$key.'] '.__('pms.logo.ledgers.'.$key) : (string) $label;
+        $description = $type === 'ledger' ? __('pms.logo.ledgers.'.$key) : (string) $label;
 
         return ['account' => $map->account ?? '', 'cost_center' => $map->cost_center ?? null, 'amount' => round($amount, 2), 'currency' => $currency,
-            'foreign' => $foreign, 'rate' => $rate, 'description' => mb_substr($description, 0, 255), 'source_type' => $type, 'source_id' => is_int($key) ? $key : null];
+            'foreign' => $foreign, 'rate' => $rate, 'description' => mb_substr($description, 0, 255), 'source_type' => $type, 'source_id' => is_int($key) ? $key : null,
+            'source_key' => is_string($key) ? mb_substr($key, 0, 30) : null];
     }
 
     /**
@@ -289,7 +292,7 @@ class LogoExportService
      */
     private static function aggregate(array $raw): Collection
     {
-        return collect($raw)->groupBy(fn ($l) => implode('|', [$l['account'], $l['cost_center'], $l['source_type'], $l['source_id'], $l['currency'], $l['description']]))
+        return collect($raw)->groupBy(fn ($l) => implode('|', [$l['account'], $l['cost_center'], $l['source_type'], $l['source_id'], $l['source_key'], $l['currency'], $l['description']]))
             ->map(function (Collection $g) {
                 $first = $g->first();
                 $net = round($g->sum('amount'), 2);
@@ -297,7 +300,7 @@ class LogoExportService
 
                 return ['account_code' => $first['account'], 'cost_center' => $first['cost_center'], 'debit' => max(0.0, $net), 'credit' => max(0.0, -$net),
                     'currency_code' => $first['currency'], 'foreign_amount' => $foreign, 'exchange_rate' => $foreign ? round(abs($net) / max(0.01, $foreign), 8) : null,
-                    'description' => $first['description'], 'source_type' => $first['source_type'], 'source_id' => $first['source_id']];
+                    'description' => $first['description'], 'source_type' => $first['source_type'], 'source_id' => $first['source_id'], 'source_key' => $first['source_key']];
             })
             ->filter(fn ($l) => $l['debit'] >= 0.005 || $l['credit'] >= 0.005)
             ->sortBy(fn ($l) => ($l['debit'] > 0 ? '0' : '1').$l['account_code'])->values();

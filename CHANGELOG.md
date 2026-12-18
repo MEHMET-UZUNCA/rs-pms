@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Logo düşük (a) — fiş açıklaması temiz (Geliştirici 1):** defter satırının açıklamasındaki iç mutabakat anahtarı ("[deposit] …")
+  Logo fişine gidiyordu. Anahtar artık satır tablosunda ayrı sütunda (`source_key`, göç `2026_12_24_120000`); mutabakat oradan okur,
+  eski partilerde açıklamadaki öneki (docs/05). (M.U)
 - **Room Rack dizini test uyumu (Geliştirici 1):** ReservationExtrasTest sırasız "ilk içerideki misafiri" alıyordu; yeni dizinle bugün
   çıkan misafir geliyor ve kalem ücreti yazılmıyordu. Test bu gece kalan misafiri açık sırayla seçer; davranış değişmedi. (M.U)
 - **Performans — Room Rack (Geliştirici 1):** yük testinin en yavaş ekranı (p95 1,5 sn) işçileri tutup bütün sayfaların p95'ini

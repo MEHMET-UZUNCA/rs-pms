@@ -105,7 +105,8 @@ Logo Tiger 3 "Dışarıdan veri aktarımı → XML" mahsup fişi biçimi varsay�
 - Kök `GL_VOUCHERS`, fiş `GL_VOUCHER DBOP="INS"`; `TYPE` fiş tipi, `NUMBER` `~` (numarayı Logo verir), `DATE` gg.aa.yyyy,
   `DIVISION`, `DEPARTMENT`, `NOTES1` (RS PMS tür tarih #parti), `DOC_NUMBER` `PMS-<parti>`, `TOTAL_DEBIT` / `TOTAL_CREDIT`.
 - Satır `TRANSACTIONS/TRANSACTION`: `GL_CODE` hesap, `OHP_CODE` masraf merkezi, `SIGN` 0 borç / 1 alacak, `DEBIT` / `CREDIT`,
-  `LINENO`, `DESCRIPTION` (50 karakter); dövizli satırda `CURR_TRANS`, `TC_XRATE`, `TC_AMOUNT`.
+  `LINENO`, `DESCRIPTION` (50 karakter; yalnız satırın adı — defter satırının mutabakat anahtarı fişe yazılmaz, `pms_logo_export_lines.source_key`'de
+  tutulur); dövizli satırda `CURR_TRANS`, `TC_XRATE`, `TC_AMOUNT`.
 - Ondalık ayırıcı nokta, UTF-8. Dosya adı `logo_<firma>_<yyyymmdd>_<tür>_<parti>.xml` (firma içe aktarımda Logo'da seçilir).
 
 ## 5.7 Mutabakat
