@@ -17,6 +17,7 @@ use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
+use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Reports\ReportBuilder;
 use App\Domain\Reports\ReportCatalog;
 use App\Domain\Reports\ScheduledTaskService;
@@ -396,21 +397,9 @@ class NightAuditService
 
         // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
         $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
-        $lines = [];   // element id => [element, tutar]
-        if ($package && $package->is_included_in_rate) {
-            $children = (int) $night->children;
-            foreach ($package->elements as $element) {
-                $amount = match ($element->calc) {
-                    'per_room' => (float) $element->amount_adult,
-                    'per_adult' => $night->adults * (float) $element->amount_adult,
-                    'per_child' => $children * (float) $element->amount_child,
-                    default => $night->adults * (float) $element->amount_adult + $children * (float) $element->amount_child,
-                };
-                if ($amount > 0) {
-                    $lines[$element->id] = [$element, round($amount, 2)];
-                }
-            }
-        }
+        // HATA-115: paket ritmi (her gece / geliş / çıkış / bir kez), dahil olmayan pansiyon ve ek paketler — PackagePosting
+        $packageLines = PackagePosting::lines($night, $reservation, $package);
+        $lines = $packageLines['included'];   // anahtar => [element, tutar, anahtar eki, paket id]
         $packagePart = round(array_sum(array_column($lines, 1)), 2);
         $nightAmount = round((float) $night->amount, 2);
         $roomAmount = round($nightAmount - $packagePart, 2);
@@ -436,13 +425,13 @@ class NightAuditService
         $fx = $this->nightRate($property, $night, $bd);
         $convert = fn (float $amount) => $fx ? [round($amount * $fx[1], 2), ['foreign_currency' => $fx[0], 'foreign_amount' => $amount,
             'foreign_unit_price' => $amount, 'exchange_rate' => $fx[1]]] : [$amount, []];
-        foreach ($lines as $id => [$element, $amount]) {
+        foreach (array_merge(array_values($lines), array_values($packageLines['extra'])) as [$element, $amount, $suffix, $packageId]) {
             if ($amount <= 0) {
                 continue;
             }
             [$baseAmount, $fxAttributes] = $convert($amount);
             $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $baseAmount, 1, null,
-                array_merge($common, $fxAttributes, ['package_id' => $package->id, 'idempotency_key' => $key.':pkg:'.$id]));
+                array_merge($common, $fxAttributes, ['package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
         }
         [$baseAmount, $fxAttributes] = $convert($roomAmount);
         $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
@@ -508,20 +497,22 @@ class NightAuditService
 
         $rows = DB::table('pms_inventory_daily as i')->join('pms_room_types as rt', 'rt.id', '=', 'i.room_type_id')
             ->where('i.property_id', $property->id)->where('i.date', $bd)->select('i.*', 'rt.code', 'rt.beds')->get();
-        $sold = fn (?int $typeId) => ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'posted')
+        // HATA-116: günübirlik oda satılan odaya (doluluk) sayılmaz, rooms_day_use'a sayılır; geliri oda gelirindedir (Suite8)
+        $sold = fn (?int $typeId, bool $dayUse = false) => ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'posted')
             ->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))
-            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['in_house', 'checked_out']));
+            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['in_house', 'checked_out'])->where('is_day_use', $dayUse));
 
         $insert = function (string $dimension, string $key, $inventory, ?int $typeId) use ($property, $bd, $sold, $bucket) {
             $available = (int) $inventory->sum('physical_rooms');
             $roomsSold = (clone $sold($typeId))->count();
-            $roomRevenue = $typeId ? (float) (clone $sold($typeId))->sum('net_amount') : $bucket(['room']);
+            $roomRevenue = $typeId ? (float) (clone $sold($typeId))->sum('net_amount') + (float) $sold($typeId, true)->sum('net_amount') : $bucket(['room']);
             $total = $typeId ? $roomRevenue : $bucket(['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other']);
             DB::table('pms_daily_statistics')->insert([
                 'property_id' => $property->id, 'business_date' => $bd, 'dimension' => $dimension, 'dimension_key' => $key,
                 'rooms_available' => $available, 'rooms_ooo' => (int) $inventory->sum('out_of_order'), 'rooms_oos' => (int) $inventory->sum('out_of_service'),
                 'rooms_sold' => $roomsSold, 'rooms_comp' => (clone $sold($typeId))->where('is_complimentary', true)->count(),
                 'rooms_house_use' => (clone $sold($typeId))->where('is_house_use', true)->count(),
+                'rooms_day_use' => $sold($typeId, true)->count(),
                 'beds_available' => (int) $inventory->sum(fn ($i) => $i->physical_rooms * $i->beds),
                 'adults' => (int) (clone $sold($typeId))->sum('adults'), 'children' => (int) (clone $sold($typeId))->sum('children'),
                 'arrivals' => Reservation::query()->where('property_id', $property->id)->where('check_in_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),

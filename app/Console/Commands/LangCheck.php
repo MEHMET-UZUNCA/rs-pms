@@ -50,7 +50,69 @@ class LangCheck extends Command
         $this->table(['Dil', 'Dosya', 'Anahtar (en)', 'Eksik', 'Fazla'], $rows);
         $missingTotal ? $this->warn("Toplam {$missingTotal} eksik anahtar (arayüzde İngilizce görünür).") : $this->info('Eksik anahtar yok.');
 
-        return $missingTotal ? self::FAILURE : self::SUCCESS;
+        // Aynı dosyada aynı düzeyde iki kez tanımlanan anahtar: PHP sonuncuyu tutar, ilki sessizce ezilir (HATA-117 incelemesi).
+        $duplicates = [];
+        foreach (array_unique(array_merge(['en'], $locales)) as $locale) {
+            foreach (glob(lang_path($locale.'/*.php')) ?: [] as $path) {
+                foreach (self::duplicateKeys((string) file_get_contents($path)) as [$key, $line]) {
+                    $duplicates[] = "{$locale}/".basename($path).":{$line} {$key}";
+                }
+            }
+        }
+        foreach ($duplicates as $d) {
+            $this->line("  <fg=red>2x</> {$d}");
+        }
+        $duplicates ? $this->error('Tekrarlanan anahtar: '.count($duplicates).' (ilk tanım ezilir).') : $this->info('Tekrarlanan anahtar yok.');
+
+        return ($missingTotal || $duplicates) ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * Dizi literalini token token tarar; aynı iç içe düzeyde tekrarlanan dize anahtarlarını döndürür.
+     *
+     * @return list<array{0: string, 1: int}> [anahtar yolu, satır]
+     */
+    public static function duplicateKeys(string $code): array
+    {
+        $tokens = array_values(array_filter(token_get_all($code), fn ($t) => ! is_array($t) || ! in_array($t[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        $stack = [[]];   // her düzeyde görülen anahtarlar
+        $path = [];      // açık dizinin üst anahtarları
+        $pending = null; // son anahtar (alt dizi açılırsa yol olur)
+        $out = [];
+        foreach ($tokens as $i => $t) {
+            if ($t === '[' || $t === '(') {
+                $stack[] = [];
+                $path[] = $pending;
+                $pending = null;
+
+                continue;
+            }
+            if ($t === ']' || $t === ')') {
+                if (count($stack) > 1) {
+                    array_pop($stack);
+                    array_pop($path);
+                }
+                $pending = null;
+
+                continue;
+            }
+            if (is_array($t) && $t[0] === T_CONSTANT_ENCAPSED_STRING && ($tokens[$i + 1][0] ?? null) === T_DOUBLE_ARROW) {
+                $key = stripcslashes(substr($t[1], 1, -1));
+                $level = count($stack) - 1;
+                $full = implode('.', array_filter([...$path, $key], fn ($p) => $p !== null));
+                if (isset($stack[$level][$key])) {
+                    $out[] = [$full, $t[2]];
+                }
+                $stack[$level][$key] = true;
+                $pending = $key;
+            } elseif ($t !== '=>' && ! (is_array($t) && $t[0] === T_DOUBLE_ARROW)) {
+                if ($t === ',') {
+                    $pending = null;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /** @return array<string, list<string>> dosya => düz anahtarlar (meta.php hariç) */

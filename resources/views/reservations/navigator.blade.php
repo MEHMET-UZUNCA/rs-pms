@@ -12,6 +12,24 @@
 <div class="win flex-1">
     <div class="win-title"><span>{{ __('pms.res.navigator') }}</span><span class="font-normal text-brand-100 text-[12px]">{{ __('pms.res.business_date_title', ['date' => $businessDate->format('d.m.Y')]) }}</span></div>
 
+    {{-- HATA-118: geri alınan rezervasyonda folyodaki ceza sorulur (varsayılan: geri al, neden zorunlu) --}}
+    @if ($rp = session('reinstate_penalty'))
+        <form method="POST" action="{{ $rp['url'] }}" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line bg-amber-50" data-reinstate-penalty>@csrf
+            <input type="hidden" name="penalty_decision" value="1">
+            <p class="w-full font-semibold">{{ __('pms.res.reinstate_penalty_title', ['no' => $rp['no'], 'amount' => $rp['amount']]) }}</p>
+            @if ($rp['can_reverse'])
+                <label class="flex items-center gap-1"><input type="checkbox" name="reverse_penalty" value="1" checked> {{ __('pms.res.reinstate_reverse_penalty') }}</label>
+                <label class="flex flex-col"><span class="field-label">{{ __('pms.billing.reason') }}</span>
+                    <select name="reason_code_id" class="input w-56"><option value=""></option>
+                        @foreach (DB::table('pms_reason_codes')->where('property_id', app(\App\Domain\Core\Models\Property::class)->id)->where('category', 'correction')->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']) as $rc)
+                            <option value="{{ $rc->id }}">{{ $rc->code }} {{ $rc->name }}</option>@endforeach</select></label>
+                <label class="flex flex-col"><span class="field-label">{{ __('pms.res.reinstate_penalty_note') }}</span><input name="penalty_note" maxlength="200" class="input w-64"></label>
+            @else
+                <p class="w-full text-[12.5px]">{{ __('pms.res.reinstate_penalty_no_perm') }}</p>
+            @endif
+            <button class="btn btn-primary">{{ __('pms.res.reinstate') }}</button>
+        </form>
+    @endif
     <form method="GET" action="{{ route('reservations.navigator') }}" class="grid gap-2 px-3 py-2 border-b border-line grid-cols-2 md:grid-cols-4 xl:grid-cols-8 items-end" data-navigator-query>
         <label><span class="field-label">{{ __('pms.res.name') }} <span class="kbd">Alt+A</span></span>
             <input name="name" value="{{ $query['name'] }}" class="input" autocomplete="off" data-hotkey="alt+a" @if (! $filter) autofocus @endif></label>
@@ -87,6 +105,7 @@
                                 @if ($r->status !== 'in_house' && $r->arrival_date?->isSameDay($businessDate) && $r->room_id) data-url-checkin="{{ route('reservations.check-in', $r) }}" @endif
                                 @if ($r->status === 'in_house' && $r->departure_date?->lte($businessDate) && Gate::allows('permission', 'cashiering.billing')) data-url-checkout="{{ route('billing.reservation', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['cancelled', 'no_show'], true)) data-url-reinstate="{{ route('reservations.reinstate', $r) }}" @endif
+                                @if ($canCancel && $r->status === 'waitlist' && ! $r->arrival_date?->lt($businessDate)) data-url-confirm-waitlist="{{ route('reservations.confirm-waitlist', $r) }}" @endif
                                 @if ($r->status === 'in_house' && $r->check_in_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'reservations.checkin')) data-url-undo="{{ route('reservations.undo-check-in', $r) }}" @endif
                                 @if ($r->status === 'checked_out' && $r->check_out_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'front_office.undo_checkout')) data-url-undo-checkout="{{ route('reservations.undo-check-out', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) data-url-cancel="{{ route('reservations.cancel', $r) }}" data-url-penalty="{{ route('reservations.cancel-penalty', $r) }}" @endif
@@ -152,6 +171,11 @@
                 <a class="btn btn-side" data-needs-selection="res-grid" data-action="checkout" data-hotkey="alt+o">{{ __('pms.billing.check_out') }} <span class="kbd ml-auto">Alt+O</span></a>
             @endcan
             <a class="btn btn-side" data-needs-selection="res-grid" data-action="letter" data-hotkey="alt+l"><span class="truncate" title="{{ __('pms.res.letter') }}">{{ __('pms.res.letter_short') }}</span> <span class="kbd ml-auto">Alt+L</span></a>
+            @if ($canCancel)
+                {{-- HATA-123: bekleme listesinden kesinleştir (müsaitlik denetimi) --}}
+                <form method="POST" data-confirm="{{ __('pms.res.waitlist_confirm_q') }}">@csrf
+                    <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="confirmWaitlist" data-hotkey="alt+w"><span class="truncate" title="{{ __('pms.res.waitlist_confirm') }}">{{ __('pms.res.waitlist_confirm') }}</span> <span class="kbd ml-auto">Alt+W</span></button></form>
+            @endif
             @if ($canCancel)
                 <form method="POST" data-confirm="{{ __('pms.res.reinstate_confirm') }}">@csrf
                     <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="reinstate" data-hotkey="alt+i"><span class="truncate" title="{{ __('pms.res.reinstate') }}">{{ __('pms.res.reinstate_short') }}</span> <span class="kbd ml-auto">Alt+I</span></button></form>

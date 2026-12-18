@@ -12,6 +12,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -108,6 +109,12 @@ class CancellationPenaltyService
             throw new ReservationException(__('pms.pol.err_negative'));
         }
         $posting = null;
+        // HATA-118: aynı rezervasyona ceza iki kez yazılmaz (geri alınıp yeniden iptal edilen rezervasyon; geçerli iptal / no-show cezası varsa)
+        if ($amount > 0 && $this->livePostings($reservation)->isNotEmpty()) {
+            Audit::record('reservation', $reservation->id, $type.'_penalty_exists', null, ['amount' => $amount], null, $reservation->property_id);
+
+            return null;
+        }
         if ($amount > 0) {
             $code = $this->code((int) $reservation->property_id);
             if (! $code) {
@@ -123,6 +130,44 @@ class CancellationPenaltyService
             ['amount' => $amount, 'posting' => $posting?->id] + ($via ? ['via' => $via] : []), $changed ? $reason : null, $reservation->property_id);
 
         return $posting;
+    }
+
+    /**
+     * Rezervasyonda geçerli (çevrilmemiş) ceza kayıtları. Başka pencereye / hesaba aktarılan ceza aktarım zinciri boyunca izlenir (aktarımda
+     * kaynak kayıt ters kayıtla kapanır, kopyanın source alanı boştur); düzeltmeyle çevrilmiş ceza geçersizdir. Döner: geçerli kopyalar.
+     *
+     * @param  list<'cancellation'|'no_show'>  $types
+     * @return Collection<int, Posting>
+     */
+    public function livePostings(Reservation $reservation, array $types = ['cancellation', 'no_show']): Collection
+    {
+        $ids = DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $reservation->id)
+            ->whereIn('p.source', array_map(fn ($t) => self::SOURCES[$t], $types))->where('p.amount', '>', 0)->whereNull('p.reversal_of_id')->pluck('p.id');
+        $live = [];
+        foreach ($ids as $id) {
+            if ($found = $this->live((int) $id)) {
+                $live[] = $found;
+            }
+        }
+
+        return Posting::query()->whereIn('id', $live ?: [0])->orderBy('id')->get();
+    }
+
+    private function live(int $id, int $depth = 0): ?int
+    {
+        $row = DB::table('pms_postings')->where('id', $id)->first(['id', 'reversed_by_id']);
+        if (! $row || $depth > 20) {
+            return null;
+        }
+        if (! $row->reversed_by_id) {
+            return (int) $row->id;
+        }
+        if (DB::table('pms_postings')->where('id', $row->reversed_by_id)->value('kind') !== 'transfer') {
+            return null;
+        }
+        $copy = DB::table('pms_postings')->where('transfer_from_id', $row->id)->value('id');
+
+        return $copy ? $this->live((int) $copy, $depth + 1) : null;
     }
 
     /** Ceza departman kodu: Genel ayarlar → Kasa → ceza kodu; yoksa ilk etkin no-show kodu. */

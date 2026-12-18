@@ -78,6 +78,12 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
     kullanıcı adı, notta neden yazılır (kayıt ayrıca user_id taşır). Kutu işaretli kalıp tutar 0 girilirse de kayıt yazılmaz, bu
     denetim kaydı yazılır.
 - Web API iptali (`POST /api/v1/reservations/{confirmation}/cancel`) cezayı hesaplar ve her zaman yazar (kutu yok, neden yok).
+- **Ceza iki kez yazılmaz (HATA-118):** rezervasyonda geçerli (çevrilmemiş; aktarıldıysa aktarım zinciri boyunca izlenen) iptal ya da no-show
+  cezası varsa yeni ceza yazılmaz, denetim kaydı `cancellation_penalty_exists` / `no_show_penalty_exists` (`livePostings`).
+- **Geri almada ceza (HATA-118, Varsayılan (Suite8)):** folyoda geçerli ceza olan iptal / no-show rezervasyon geri alınırken önce sorulur
+  (navigatörde sarı bant): "Cezayı geri al" varsayılan işaretli; düzeltme nedeni ya da açıklama zorunlu; yetki `cashiering.reverse`.
+  Yetkisi olmayan kullanıcıya seçenek gösterilmez, ceza folyoda kalır. Geri alma, düzeltme (ters) kaydıdır; denetim kaydı
+  `penalty_reversed_on_reinstate`. Ceza bırakıldıysa sonraki iptal yeni ceza yazmaz.
   Kayıt notu `via api`, denetimde `via: api`. Yanıtta `penalty_amount` döner (docs/11). Kanal (OTA) cezası kanal sözleşmesine göre
   ayrıca işlenir.
 

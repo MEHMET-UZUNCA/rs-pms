@@ -164,6 +164,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/account/{folio}/summary', [NavigatorController::class, 'folioSummary'])->name('folio-summary');
         Route::post('/preferences', [NavigatorController::class, 'preferences'])->name('preferences');
         Route::post('/{reservation}/reinstate', [NavigatorController::class, 'reinstate'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reinstate');
+        Route::post('/{reservation}/confirm-waitlist', [NavigatorController::class, 'confirmWaitlist'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('confirm-waitlist');   // HATA-123
         Route::post('/{reservation}/undo-check-in', [NavigatorController::class, 'undoCheckIn'])->whereNumber('reservation')->middleware('permission:reservations.checkin')->name('undo-check-in');
         Route::post('/{reservation}/undo-check-out', [NavigatorController::class, 'undoCheckOut'])->whereNumber('reservation')->middleware('permission:front_office.undo_checkout')->name('undo-check-out');
         Route::post('/{reservation}/cancel', [NavigatorController::class, 'cancel'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('cancel');
@@ -370,6 +371,9 @@ Route::middleware(['auth', 'property'])->group(function () {
     });
     Route::post('/reservations/{reservation}/fixed-charges', [FixedChargeController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.fixed-charges.store');
     Route::delete('/reservations/{reservation}/fixed-charges/{charge}', [FixedChargeController::class, 'destroy'])->whereNumber(['reservation', 'charge'])->middleware('permission:reservations.edit')->name('reservations.fixed-charges.destroy');
+    // HATA-115: ek paketler (add-on)
+    Route::post('/reservations/{reservation}/packages', [\App\Http\Controllers\Reservations\ReservationPackageController::class, 'store'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.packages.store');
+    Route::delete('/reservations/{reservation}/packages/{package}', [\App\Http\Controllers\Reservations\ReservationPackageController::class, 'destroy'])->whereNumber(['reservation', 'package'])->middleware('permission:reservations.edit')->name('reservations.packages.destroy');
     Route::post('/reservations/{reservation}/board', [MealPlanController::class, 'change'])->whereNumber('reservation')->middleware('permission:reservations.edit')->name('reservations.board');
     Route::get('/meal-counts', [MealPlanController::class, 'forecast'])->middleware('permission:reservations.view')->name('meal-plan.forecast');
 

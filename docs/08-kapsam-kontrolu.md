@@ -68,7 +68,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Fixed Charges | ✅ | `pms_fixed_charges` |
 | Notes, Note Categories | ✅➕ | `pms_notes`, `pms_note_categories` (çok amaçlı) |
 | Amenity, Amenity Cycles | ➕ | `pms_amenities`, `pms_reservation_amenities` |
-| Walk In, Day use | ✅ | `is_walk_in`, `is_day_use`. EKSIK-105: kartta / yeni rezervasyonda "Günübirlik": çıkış = giriş, 0 gece, tek "gece" satırı (fiyat kodundan ya da elle fiyat); gece satışından (envanter, raporlar) düşmez |
+| Walk In, Day use | ✅ | `is_walk_in`, `is_day_use`. EKSIK-105: kartta / yeni rezervasyonda "Günübirlik": çıkış = giriş, 0 gece, tek "gece" satırı (fiyat kodundan ya da elle fiyat); gece satışından (envanter, raporlar) düşmez. HATA-116: oda ücreti çıkışta yazılır (bakiye ödenmeden çıkış reddedilse de ücret folyoda kalır; ön faturası geri alınmaz), oda gelirine ve gece kapanışı istatistiğinde `rooms_day_use`'a sayılır (satılan oda / doluluk dışı). HATA-117: oda çakışması iki yönde (günübirliğin tek gecesi giriş günü); günübirlik günü aynı odaya geceleyecek misafir gelebilir — ayar `day_use_same_day_arrival` (Rezervasyon seçenekleri, Varsayılan (Suite8) açık), uyarıyla kabul; kapalıysa reddedilir |
 | Cancellation / Reinstate Reasons | ✅ | `pms_reason_codes` |
 | Promotions, Promotion Rules | ✅ | `pms_promotions`, `pms_reservation_night_promotions` |
 | Superblocking, Block Reservation, Block Status, Cut Off | ✅ | `pms_blocks`, `pms_block_inventory` |
@@ -78,7 +78,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Multi guest | ✅ | `pms_reservation_guests` |
 | Split, Swap room, Room Move Reasons | ✅ | `pms_reservation_room_moves`, `pms_reason_codes` |
 | Suite add on, Virtual Suite | ➕ | `pms_room_components` |
-| Waitlist, Waitlist Reasons | ✅ | `status = waitlist`, `waitlist_priority`, `pms_reason_codes` |
+| Waitlist, Waitlist Reasons | ✅ | `status = waitlist`, `waitlist_priority`, `pms_reason_codes`. HATA-123: yeni rezervasyon kartında "Bekleme listesi" — envanter düşmez, kapasiteye takılmaz, oda verilmez; navigatörde *Bekleme listesinden kesinleştir* (`Alt+W`, `POST /reservations/{id}/confirm-waitlist`) her gece müsaitliği denetler (yer yoksa overbooking yetkilisine "yine de"); geliş tarihi geçmişse reddedilir (gece kapanışı: Geliştirici 2) |
 | Offer, Acceptable reservation | ✅ | `status = inquiry / tentative`, `option_date` |
 | Guarantee Codes | ✅ | `pms_reservation_types` |
 | Child Age Categories | ✅ | `pms_child_age_bands`, `child_band_1..3` |

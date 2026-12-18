@@ -52,7 +52,7 @@
                 <select id="web_status" name="web_status" class="input">@foreach (['confirmed', 'tentative'] as $st)<option value="{{ $st }}" @selected($v('web_status') === $st)>{{ __('pms.res.statuses.'.$st) }}</option>@endforeach</select>
             </section>
             <section class="win !min-h-fit p-3 flex flex-col gap-2">
-                @foreach (['queue_rooms', 'meal_plan'] as $flag)
+                @foreach (['queue_rooms', 'meal_plan', 'day_use_same_day_arrival'] as $flag)
                     <label class="flex items-center gap-2"><input type="hidden" name="{{ $flag }}" value="0"><input type="checkbox" name="{{ $flag }}" value="1" @checked($v($flag))> {{ __('pms.options.'.$flag) }}</label>
                 @endforeach
                 <b class="mt-2">{{ __('pms.options.meal_defaults') }}</b>

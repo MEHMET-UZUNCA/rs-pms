@@ -26,6 +26,18 @@
         <span class="font-normal text-brand-100 text-[12px]">{{ $typeName }}@if ($profile->exists) · ID {{ $profile->id }}@endif</span></div>
 
     @if ($errors->any())<div class="flash flash-error m-3 mb-0" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
+    {{-- HATA-122: kopya profil adayları — var olanı aç ya da yine de kaydet --}}
+    @if ($dups = session('duplicates'))
+        <div class="flash flash-error m-3 mb-0 flex flex-col gap-1" role="alert" data-profile-duplicates>
+            <b>{{ __('pms.prof.dup_title') }}</b>
+            <table class="grid-table bg-panel">
+                <tbody>@foreach ($dups as $d)<tr><td class="font-semibold">{{ $d['display_name'] }}</td><td>{{ $d['birth_date'] ? \Carbon\Carbon::parse($d['birth_date'])->format('d.m.Y') : '' }}</td>
+                    <td>{{ $d['nationality_code'] }}</td><td>{{ collect($d['reasons'])->map(fn ($r) => __('pms.merge.reasons.'.$r))->implode(', ') }}</td>
+                    <td><a class="btn !h-6" href="{{ route('profiles.edit', $d['id']) }}" data-dup-use="{{ $d['id'] }}">{{ __('pms.prof.dup_use') }}</a></td></tr>@endforeach</tbody>
+            </table>
+            <div><button name="duplicates_confirmed" value="1" class="btn">{{ __('pms.prof.dup_save_anyway') }}</button></div>
+        </div>
+    @endif
 
     @if ($extras)
         <nav class="flex flex-wrap gap-0.5 px-2 pt-2 border-b border-line" role="tablist">

@@ -15,6 +15,7 @@ use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
+use App\Domain\Rates\Services\PackagePosting;
 use App\Domain\Rates\Services\PromotionService;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
@@ -34,6 +35,17 @@ use Illuminate\Support\Facades\DB;
  */
 class ReservationService
 {
+    /** HATA-117: kaydı durdurmayan uyarılar (ör. günübirlikle aynı gün gelen konaklama); çağıran ekran iletiye ekler. */
+    private array $warnings = [];
+
+    /** @return list<string> */
+    public function takeWarnings(): array
+    {
+        [$out, $this->warnings] = [array_values(array_unique($this->warnings)), []];
+
+        return $out;
+    }
+
     /** HATA-95: bütün konaklamayı sabit fiyatlı yapan elle fiyat kaynakları (gece / pansiyon değişikliği değil). */
     public const FIXED_SOURCES = ['card', 'legacy', 'fixed'];
 
@@ -159,6 +171,7 @@ class ReservationService
                 $this->lastFixedExtension = ['nights' => count($extra), 'total' => round((float) $reservation->fresh()->total_room_amount, 2)];
             }
 
+            $this->assertRoomFreeOn($reservation->fresh(), $oldDates);   // HATA-114
             $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
             // Yalnız yeni eklenen geceler denetlenir (kısaltma ya da zaten dolu olan eski geceler engellenmez)
             $rules = app(BookingRules::class);
@@ -237,6 +250,7 @@ class ReservationService
                     if ($reservation->is_day_use && ! $to->isSameDay($from)) {
                         throw new ReservationException(__('pms.err.day_use_same_day'));
                     }
+                    $manualOldDates = $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
                     $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to)]);
                     $end = $reservation->is_day_use ? $to->addDay() : $to;   // günübirlik: tek gece giriş günü
                     $reservation->nightRows()->where('status', 'expected')->where(fn ($q) => $q->where('stay_date', '<', $from->toDateString())
@@ -258,6 +272,9 @@ class ReservationService
             }
 
             $reservation = $reservation->fresh();
+            if (isset($manualOldDates) && $roomId === $reservation->room_id) {
+                $this->assertRoomFreeOn($reservation, $manualOldDates);   // HATA-114 (elle fiyatlı tarih değişikliği)
+            }
             if ($roomId !== $reservation->room_id) {
                 if ($roomId) {
                     $reservation = $this->assignRoom($reservation, Room::query()->findOrFail($roomId), $userId, $moveReason);
@@ -294,6 +311,31 @@ class ReservationService
             $this->log($reservation, $from, 'cancelled', $userId, $reasonCodeId);
             app(DepositPolicyService::class)->cancelPending($reservation);
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
+
+            return $reservation->fresh();
+        });
+    }
+
+    /**
+     * HATA-123 (Suite8 Waitlist): bekleme listesindeki rezervasyon müsaitlik varsa kesinleşir. Bekleme listesi envanter düşmez ve kapasite
+     * denetimine girmez; kesinleştirmede gelişten çıkışa her gece için müsaitlik (ve overbooking sınırı) denetlenir — yer yoksa ileti,
+     * reservations.overbooking yetkisiyle "yine de". Geliş tarihi geçmişse kesinleştirilemez (gece kapanışı ayrı ele alır).
+     */
+    public function confirmWaitlist(Reservation $reservation, ?int $userId = null): Reservation
+    {
+        return DB::transaction(function () use ($reservation, $userId) {
+            $reservation = Reservation::query()->lockForUpdate()->findOrFail($reservation->id);
+            if ($reservation->status !== 'waitlist') {
+                throw new ReservationException(__('pms.res.err_waitlist_status'));
+            }
+            $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
+            if ($reservation->arrival_date->toDateString() < $bd) {
+                throw new ReservationException(__('pms.res.err_waitlist_past'));
+            }
+            $reservation->update(['status' => 'confirmed', 'updated_by' => $userId]);
+            $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
+            app(BookingRules::class)->assertCapacity($reservation->fresh());
+            $this->log($reservation, 'waitlist', 'confirmed', $userId);
 
             return $reservation->fresh();
         });
@@ -374,6 +416,9 @@ class ReservationService
     {
         return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating) {
             $this->assertActive($reservation);
+            if ($reservation->status === 'waitlist' && ! SyncContext::syncing()) {   // HATA-123: bekleme listesine oda verilmez
+                throw new ReservationException(__('pms.res.err_waitlist_room'));
+            }
             if ((int) $room->property_id !== (int) $reservation->property_id || ! $room->is_active || $room->is_pseudo) {
                 throw new ReservationException(__('pms.err.room_not_assignable', ['room' => $room->number]));
             }
@@ -393,14 +438,23 @@ class ReservationService
                 }
             }
 
-            $clash = ReservationNight::query()->active()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
+            // HATA-117: günübirlikte tek gece giriş günüdür (çıkış = giriş); denetim iki yönde de aynı
+            $dayUse = (bool) $reservation->is_day_use;
+            $clashes = ReservationNight::query()->active()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
                 ->when($vacating, fn ($q) => $q->whereNotIn('reservation_id', $vacating))
-                ->whereBetween('stay_date', [$from, CarbonImmutable::parse($to)->subDay()->toDateString()])
+                ->whereBetween('stay_date', [$from, $dayUse ? $from : CarbonImmutable::parse($to)->subDay()->toDateString()])
                 ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
                     ->when($reservation->share_group_id, fn ($w) => $w->where(fn ($x) => $x->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id))))
-                ->exists();   // paylaşımlı odada (share) aynı gruptakiler çakışma sayılmaz
-            if ($clash) {
+                ->with('reservation:id,is_day_use,arrival_date,confirmation_number')->get(['id', 'reservation_id', 'stay_date']);   // paylaşımlı odada (share) aynı gruptakiler çakışma sayılmaz
+            // Varsayılan (Suite8): günübirlik misafirin günü odaya geceleyecek misafir gelebilir (ayar day_use_same_day_arrival); uyarıyla kabul
+            $sameDay = ReservationOptions::get($reservation->property_id)['day_use_same_day_arrival'] ? $clashes->filter(fn ($n) => $dayUse
+                ? ! $n->reservation->is_day_use && $n->reservation->arrival_date->toDateString() === $n->stay_date->toDateString()
+                : $n->reservation->is_day_use && $n->stay_date->toDateString() === $reservation->arrival_date->toDateString()) : collect();
+            if ($clashes->count() > $sameDay->count()) {
                 throw new ReservationException(__('pms.err.room_taken', ['room' => $room->number]));
+            }
+            foreach ($sameDay as $n) {
+                $this->warnings[] = __('pms.err.day_use_shared_room', ['room' => $room->number, 'date' => $n->stay_date->format('d.m.Y'), 'res' => $n->reservation->confirmation_number]);
             }
             $outage = DB::table('pms_room_outages')->where('room_id', $room->id)->where('type', 'ooo')->whereNull('released_at')
                 ->where('date_from', '<', $to)->where('date_to', '>', $from)->exists();
@@ -519,6 +573,8 @@ class ReservationService
 
     public function checkOut(Reservation $reservation, ?int $userId = null): Reservation
     {
+        $this->postDayUse($reservation, $userId);   // HATA-116
+
         return DB::transaction(function () use ($reservation, $userId) {
             if ($reservation->status !== 'in_house') {
                 throw new ReservationException(__('pms.err.checkout_status'));
@@ -526,7 +582,9 @@ class ReservationService
             $sync = SyncContext::syncing();   // eski PMS'te çıkış yapıldı: ödeme istenmez, bakiye olduğu gibi kalır
             // SORU-19 / 4: erken çıkışta kalmayacağı gecelerin ön fatura kayıtları geri alınır; alacak oluşursa önce iade edilmeli
             $bdNow = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
-            $released = $sync ? ['nights' => 0] : app(AdvanceBillService::class)->release($reservation, $bdNow, $userId);
+            // HATA-116: günübirlikte bugünün gecesi kalınmış gecedir (ön faturası geri alınmaz)
+            $releaseFrom = $reservation->is_day_use ? CarbonImmutable::parse($bdNow)->addDay()->toDateString() : $bdNow;
+            $released = $sync ? ['nights' => 0] : app(AdvanceBillService::class)->release($reservation, $releaseFrom, $userId);
             if ($released['nights'] > 0 && $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->exists()) {
                 throw new ReservationException(__('pms.adv.err_checkout_balance', ['n' => $released['nights']]));
             }
@@ -571,6 +629,35 @@ class ReservationService
 
             return $reservation->fresh();
         });
+    }
+
+    /**
+     * HATA-116 (Suite8): günübirlik rezervasyonun oda ücreti çıkışta yazılır (gece kapanışını beklemez) ve oda geliridir. Ayrı işlemde
+     * yazılır: bakiye ödenmeden çıkış reddedilse de ücret folyoda kalır, misafir ödeyip yeniden çıkış yapar. İkram / ev kullanımı gecesi
+     * yalnız "yazıldı" olur (gece kapanışı gibi). Eşitlemede (eski PMS ana kaynak) yazılmaz.
+     */
+    private function postDayUse(Reservation $reservation, ?int $userId): void
+    {
+        if (! $reservation->is_day_use || $reservation->status !== 'in_house' || SyncContext::syncing()) {
+            return;
+        }
+        $property = Property::query()->findOrFail($reservation->property_id);
+        $nights = $reservation->nightRows()->where('status', 'expected')->where('stay_date', '<=', $property->current_business_date->toDateString())->with('reservation')->get();
+        foreach ($nights as $night) {
+            DB::transaction(function () use ($property, $night, $userId) {
+                if ($night->is_complimentary || $night->is_house_use) {
+                    $night->update(['status' => 'posted']);
+
+                    return;
+                }
+                try {
+                    $round = DB::table('pms_postings')->where('idempotency_key', 'like', "dayuse:{$night->id}:%:room")->count() + 1;
+                    app(\App\Domain\NightAudit\Services\NightAuditService::class)->postNight($property, $night, $userId, 'check_out', "dayuse:{$night->id}:{$round}");
+                } catch (\App\Domain\Cashiering\Exceptions\PostingException $e) {
+                    throw new ReservationException($e->getMessage());
+                }
+            });
+        }
     }
 
     /**
@@ -723,6 +810,11 @@ class ReservationService
                 }), 2) : 0.0;
                 $included = $package?->is_included_in_rate ? $packageAmount : 0;
             }
+            // HATA-115: pansiyonun yazma ritmi dışındaki gecede pansiyon payı yok (gece fiyatının tamamı oda geliri)
+            $nightBoard = $packageId ? ($packages[$packageId] ?? ((int) $packageId === (int) $rateCode->package_id ? $rateCode->package : null)) : null;
+            if ($nightBoard && ($nightBoard->posting_rhythm ?? 'every_night') !== 'every_night' && ! PackagePosting::applies($nightBoard, $reservation, $date)) {
+                [$packageAmount, $included] = [0.0, 0];
+            }
             // HATA-93: kartta girilen elle fiyat fiyata dahil pansiyon payının altına inemez (oda payı eksi olurdu)
             if ($source === 'card' && (float) $amount < (float) $included - 0.005) {
                 throw new ReservationException(__('pms.nprice.err_below_package', ['date' => $day->format('d.m.Y'), 'amount' => number_format((float) $included, 2, ',', '.')]));
@@ -826,6 +918,32 @@ class ReservationService
     {
         return $reservation->nightRows()->when(! $withCancelled, fn ($q) => $q->where('status', '<>', 'cancelled'))->get(['stay_date', 'package_id'])
             ->filter(fn ($n) => $n->package_id !== null)->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (int) $n->package_id])->all();
+    }
+
+    /**
+     * HATA-114 (Suite8): odası atanmış rezervasyonun (içerideki dahil) uzatılan / taşınan yeni gecelerinde oda başka (paylaşım dışı) etkin
+     * rezervasyonda ise işlem reddedilir; iki rezervasyon aynı odayı tutamaz. Kullanıcı önce oda değiştirir. Eski PMS eşitlemesinde
+     * (kaynak ana) denetlenmez.
+     *
+     * @param  list<string>  $oldDates  değişiklikten önceki gece tarihleri (bunlar denetlenmez)
+     */
+    private function assertRoomFreeOn(Reservation $reservation, array $oldDates): void
+    {
+        if (! $reservation->room_id || SyncContext::syncing()) {
+            return;
+        }
+        $new = $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->diff($oldDates)->values()->all();
+        if (! $new) {
+            return;
+        }
+        $clash = ReservationNight::query()->active()->where('room_id', $reservation->room_id)->where('reservation_id', '<>', $reservation->id)->whereIn('stay_date', $new)
+            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['confirmed', 'in_house', 'tentative'])
+                ->when($reservation->share_group_id, fn ($w) => $w->where(fn ($x) => $x->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id))))
+            ->with('reservation:id,confirmation_number')->orderBy('stay_date')->first();
+        if ($clash) {
+            throw new ReservationException(__('pms.err.room_taken_extend', ['room' => Room::query()->whereKey($reservation->room_id)->value('number'),
+                'date' => $clash->stay_date->format('d.m.Y'), 'res' => $clash->reservation?->confirmation_number ?: '#'.$clash->reservation_id]));
+        }
     }
 
     private function assertActive(Reservation $reservation): void

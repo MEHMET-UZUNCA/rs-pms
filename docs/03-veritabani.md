@@ -460,6 +460,15 @@ pms_package_elements: id, package_id FK, transaction_code_id FK  — Kahvaltı g
 ```
 Gece kapanışında paketli oda ücreti: *oda geliri = gecelik fiyat − paket elemanları*; her eleman kendi işlem koduna ayrı kayıt.
 
+**Yazma ritmi ve ek paketler (HATA-115, `PackagePosting`):** paket yalnız ritim gecesinde yazılır — `every_night` her gece, `arrival`
+geliş gecesi, `departure` son gece (çıkıştan önceki gece; günübirlikte tek gece), `once` paket döneminin ilk gecesi (o paket
+rezervasyona bir kez yazılmışsa tekrar yazılmaz). Ritim dışı gecede pansiyon payı 0'dır, gece fiyatının tamamı oda geliridir.
+Fiyata dahil (`is_included_in_rate`) paket oda ücretinden düşülür; dahil olmayan paket ritim gecesinde ayrıca ücretlendirilir.
+Ek paketler (`pms_reservation_packages`) rezervasyon kartının Packages sekmesinden (Alt+4) eklenir / kaldırılır: dönem konaklama
+geceleri içinde, tutar adet × eleman tutarı; `amount_override` girilirse adet × elle tutar, paketin ilk elemanının koduna tek satır.
+Kaldırılan ek paketin yazılmış geceleri folyoda kalır. `is_allowance` (harcama hakkı, Simphony'de kullanıldıkça düşme) henüz
+uygulanmaz: eleman normal paket satırı olarak yazılır — Simphony entegrasyonuyla birlikte ayrı iş (takip).
+
 ### pms_rate_restrictions — Günlük kısıtlar
 ```
 id, property_id, rate_code_id FK null, room_type_id FK null, date DATE,
@@ -656,6 +665,10 @@ legacy_id            VARCHAR(50)   null      ‹F: DETAIL_ID›
 IX(property_id, stay_date)
 ```
 Fiyat, müsaitlik ve istatistik bu tablodan okunur (OCA/pms `reservation_line`, Kamra `reservation_night_rate`).
+
+**Oda çakışması (HATA-114, Suite8):** odası atanmış rezervasyonun (içerideki dahil, ön faturalı ya da değil) tarihi uzatılır / kaydırılırsa
+yeni gecelerde oda başka (paylaşım dışı) etkin rezervasyonda mı denetlenir; öyleyse işlem "Oda X, tarih gecesi başka rezervasyonda (no)"
+iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştirilir. Eski PMS eşitlemesi (kaynak ana) denetlenmez.
 
 ### Rezervasyon alt tabloları
 ```
@@ -1487,6 +1500,8 @@ her folyonun depozito defteri bakiyesi aktarım koduyla (904 Deposit transfer) i
 (defter kapanır), misafir defterine −X (`kind = deposit_transfer`, `source = check_in`, vardiyasız — kasaya girmez). Folyo bakiyesi değişmez.
 Bakiye sıfırsa yazılmaz (tekrar çağrı etkisiz). Değişiklik kaydı `deposit_transferred`. **Girişi geri al** açık aktarım satırlarını ters
 kayıtla kapatır (`deposit_transfer_reversed`); depozito defteri kayıtları ve aktarım girişi geri almayı engellemez, gerçek harcama engeller.
+**Depozito iadesi (HATA-120):** depozito koduyla eksi tutar (iade) folyonun depozito defterindeki tutarı aşamaz (`PostingService::payment`);
+fazlası reddedilir. Girişten sonra depozito misafir defterine geçtiği için iade ödeme koduyla yapılır. Eşitlemede denetlenmez.
 
 ## 3.1 Ana ilişkiler
 

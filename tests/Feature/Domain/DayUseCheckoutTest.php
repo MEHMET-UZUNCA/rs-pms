@@ -1,0 +1,150 @@
+<?php
+
+namespace Tests\Feature\Domain;
+
+use App\Console\Commands\LangCheck;
+use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Cashiering\Services\AdvanceBillService;
+use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Inventory\Models\Room;
+use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\ReservationOptions;
+use Illuminate\Support\Facades\DB;
+
+/** HATA-116: günübirlik çıkışta oda ücreti yazılır (ön faturası geri alınmaz), oda geliri ve günübirlik oda istatistiğinde sayılır. */
+class DayUseCheckoutTest extends DomainTestCase
+{
+    private ReservationService $service;
+
+    private int $type;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->service = app(ReservationService::class);
+        $this->type = $this->roomType('DUS', 2);
+        $this->rateCode('DAY');
+        $this->flatRate('DAY', 1500, '2026-12-01', '2026-12-31');
+    }
+
+    private function book(string $arrival, string $departure, bool $dayUse): Reservation
+    {
+        $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'Gunubirlik, Misafir', 'nationality_code' => 'TR']);
+
+        return $this->service->create([
+            'property_id' => $this->property, 'profile_id' => $profile, 'room_type_id' => $this->type, 'adults' => 2, 'is_day_use' => $dayUse,
+            'rate_code_id' => (int) DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', 'DAY')->value('id'),
+            'arrival_date' => $arrival, 'departure_date' => $departure,
+            'reservation_type_id' => (int) DB::table('pms_reservation_types')->where('property_id', $this->property)->where('code', 'GTD')->value('id'),
+            'market_segment_id' => DB::table('pms_market_segments')->where('property_id', $this->property)->value('id')
+                ?? DB::table('pms_market_segments')->insertGetId(['property_id' => $this->property, 'code' => 'IND', 'name' => 'Bireysel']),
+            'source_code_id' => DB::table('pms_source_codes')->where('property_id', $this->property)->value('id')
+                ?? DB::table('pms_source_codes')->insertGetId(['property_id' => $this->property, 'code' => 'DIR', 'name' => 'Doğrudan']),
+        ]);
+    }
+
+    private function room(string $number): Room
+    {
+        return Room::query()->where('number', $number)->firstOrFail();
+    }
+
+    private function dayUse(string $room): Reservation
+    {
+        $r = $this->book('2026-12-01', '2026-12-01', true);
+        $this->service->assignRoom($r, $this->room($room));
+
+        return $this->service->checkIn($r->fresh());
+    }
+
+    private function pay(Reservation $r): Folio
+    {
+        $folio = Folio::query()->where('reservation_id', $r->id)->where('window', 1)->firstOrFail();
+        app(PostingService::class)->payment($folio, TransactionCode::find($this->code('910')), (float) $folio->fresh()->balance);
+
+        return $folio;
+    }
+
+    /** HATA-117: günübirlik oda çakışması iki yönde de denetlenir; aynı gün geceleyecek misafir (ayar açık, Varsayılan (Suite8)) uyarıyla kabul. */
+    public function test_day_use_room_conflict_is_symmetric(): void
+    {
+        $stay = $this->book('2026-12-05', '2026-12-08', false);
+        $this->service->assignRoom($stay, $this->room('DUS1'));
+        $refused = function (Reservation $r, string $room) {
+            try {
+                $this->service->assignRoom($r->fresh(), $this->room($room));
+                $this->fail('Dolu odaya günübirlik / konaklama atandı');
+            } catch (ReservationException $e) {
+                $this->assertStringContainsString($room, $e->getMessage());
+            }
+        };
+        $refused($this->book('2026-12-06', '2026-12-06', true), 'DUS1');                 // konaklamanın ortasında günübirlik
+        $this->service->assignRoom($this->book('2026-12-08', '2026-12-08', true), $this->room('DUS1'));   // çıkış günü: serbest
+        $this->assertSame([], $this->service->takeWarnings());
+
+        // Günübirlik günü aynı odaya geceleyecek misafir: uyarıyla kabul (iki yönde)
+        $this->service->assignRoom($this->book('2026-12-10', '2026-12-10', true), $this->room('DUS1'));
+        $this->service->assignRoom($this->book('2026-12-10', '2026-12-12', false), $this->room('DUS1'));
+        $this->assertCount(1, $this->service->takeWarnings());
+        $refused($this->book('2026-12-10', '2026-12-10', true), 'DUS1');                 // aynı gün ikinci günübirlik
+        $refused($this->book('2026-12-11', '2026-12-13', false), 'DUS1');
+        $this->service->assignRoom($this->book('2026-12-15', '2026-12-17', false), $this->room('DUS2'));
+        $this->service->assignRoom($this->book('2026-12-15', '2026-12-15', true), $this->room('DUS2'));
+        $this->assertCount(1, $this->service->takeWarnings());
+
+        // Ayar kapalı: aynı gün geliş de reddedilir
+        ReservationOptions::save($this->property, ['day_use_same_day_arrival' => false], null);
+        $this->service->assignRoom($this->book('2026-12-20', '2026-12-20', true), $this->room('DUS2'));
+        $refused($this->book('2026-12-20', '2026-12-21', false), 'DUS2');
+    }
+
+    /** HATA-117 incelemesi: uyarı anahtarı doğrulama metnini ezmesin (aynı dosyada tekrarlanan anahtar). */
+    public function test_day_use_validation_and_shared_room_warning_keep_their_own_text(): void
+    {
+        try {
+            $this->book('2026-12-01', '2026-12-02', true);
+            $this->fail('Çıkışı girişten farklı günübirlik kabul edildi');
+        } catch (ReservationException $e) {
+            $this->assertSame('A day-use reservation departs on its arrival day.', $e->getMessage());
+        }
+        $this->service->assignRoom($this->book('2026-12-10', '2026-12-10', true), $this->room('DUS1'));
+        $this->service->assignRoom($this->book('2026-12-10', '2026-12-12', false), $this->room('DUS1'));
+        $this->assertStringStartsWith('Warning: room DUS1', $this->service->takeWarnings()[0]);
+        $this->assertSame([], LangCheck::duplicateKeys((string) file_get_contents(lang_path('en/pms.php'))));
+        $this->assertSame([['err.a', 3]], LangCheck::duplicateKeys("<?php return ['err' => ['a' => 1, 'b' => ['a' => 2],\n\n 'a' => 3], 'a' => 4];"));
+    }
+
+    public function test_day_use_room_charge_is_posted_at_check_out_and_counted(): void
+    {
+        $r = $this->dayUse('DUS1');
+        try {
+            $this->service->checkOut($r->fresh());
+            $this->fail('Ödenmemiş günübirlik ücretiyle çıkış yapıldı');
+        } catch (ReservationException) {
+        }
+        // Ücret çıkış denemesinde yazıldı ve kaldı; ödeme sonrası çıkış
+        $folio = $this->pay($r);
+        $this->assertSame(1500.0, (float) DB::table('pms_postings')->where('folio_id', $folio->id)->where('kind', 'charge')->sum('amount'));
+        $this->service->checkOut($r->fresh());
+        $this->assertSame(['checked_out', 'posted'], [$r->fresh()->status, $r->nightRows()->value('status')]);
+        $this->assertSame(1, DB::table('pms_postings')->where('folio_id', $folio->id)->where('kind', 'charge')->count());
+
+        // Ön faturalı günübirlik: çıkışta ön fatura geri alınmaz
+        $b = $this->dayUse('DUS2');
+        app(AdvanceBillService::class)->post($b->fresh());
+        $folioB = $this->pay($b);
+        $this->service->checkOut($b->fresh());
+        $this->assertSame(['checked_out', 'posted', 0.0], [$b->fresh()->status, $b->nightRows()->value('status'), (float) $folioB->fresh()->balance]);
+        $this->assertSame(0, DB::table('pms_postings')->where('folio_id', $folioB->id)->whereNotNull('reversal_of_id')->count());
+
+        app(NightAuditService::class)->run($this->property);
+        $stats = DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'total')->first();
+        $this->assertSame([0, 2], [(int) $stats->rooms_sold, (int) $stats->rooms_day_use]);
+        $typeRevenue = (float) DB::table('pms_daily_statistics')->where('business_date', '2026-12-01')->where('dimension', 'room_type')->where('dimension_key', 'DUS')->value('room_revenue');
+        $this->assertGreaterThan(0, $typeRevenue);   // günübirlik net oda geliri oda tipinde
+        $this->assertGreaterThan(0, (float) $stats->room_revenue);
+    }
+}

@@ -2,6 +2,34 @@
 
 ## Geliştirme
 
+- **HATA-117 düzeltmesi — günübirlik uyarısı doğrulama metnini ezmiyordu (Geliştirici 1):** yeni uyarı anahtarı `err.day_use_shared_room`
+  oldu (önceden `err.day_use_same_day` iki kez tanımlıydı; günübirlik tarih hatası uyarı metniyle görünüyordu). `pms:lang-check` artık
+  aynı dosyada aynı düzeyde tekrarlanan anahtarları da bulur ve hata verir; bulunan eski tekrar (`menu.accounts_receivable`) kaldırıldı,
+  görünen metin değişmedi (docs/07). (M.U)
+- **HATA-123 — bekleme listesi kullanılabilir (Geliştirici 1):** kartta "Bekleme listesi" ile envanter düşmeyen, odasız rezervasyon
+  alınır; navigatörde "Bekleme listesinden kesinleştir" (Alt+W) müsaitliği denetleyerek kesinleştirir (docs/08). (M.U)
+- **HATA-122 — profil kopya araması (Geliştirici 1):** yeni ya da düzenlenen profil ve rezervasyondan açılan yeni misafir kaydedilmeden önce
+  belge no, ad + doğum tarihi ve e-posta / telefonla benzer profiller aranır; "Var olanı kullan" ya da "Yine de kaydet". Genel ayarlardaki
+  `duplicate_search` ve `check_duplicates_after_edit` artık uygulanır (docs/07). (M.U)
+- **HATA-117 — günübirlik oda çakışması iki yönde denetlenir (Geliştirici 1):** konaklamanın ortasına aynı odaya günübirlik atanamaz;
+  günübirlik günü aynı odaya geceleyecek misafir uyarıyla kabul edilir (Rezervasyon seçenekleri → "Günübirlik odaya aynı gün ...",
+  Varsayılan (Suite8) açık) (docs/08). (M.U)
+- **HATA-118 — geri almada ceza sorulur, ceza iki kez yazılmaz (Geliştirici 1):** cezalı iptal / no-show rezervasyon geri alınırken
+  "cezayı geri al" (varsayılan evet, neden zorunlu, kasa düzeltme yetkisi) sorulur; geçerli cezası olan rezervasyona yeniden iptalde ya da
+  no-show'da ikinci ceza yazılmaz (docs/22). (M.U)
+- **HATA-120 — depozito iadesi tutulan depozitoyu aşamaz (Geliştirici 1):** depozito koduyla iade folyonun depozito bakiyesiyle
+  sınırlı; fazlası iletiyle reddedilir (docs/03 depozito defteri). (M.U)
+- **HATA-116 — günübirlik çıkışta oda ücreti kaybolmaz (Geliştirici 1):** günübirlik rezervasyonun oda (ve paket) ücreti çıkışta
+  yazılır, ön faturası geri alınmaz; gece kapanışı istatistiğinde oda gelirine ve günübirlik odaya (`rooms_day_use`) sayılır (docs/08). (M.U)
+- **Türetilmiş fiyat kodu üst kodun kısıtlamalarını miras alır (Geliştirici 1, test bulgusu):** üst kodun kapalı / CTA / CTD /
+  gece sınırı günleri türetilmiş koda da uygulanır; türetilmiş kodun o güne kendi kısıtlaması girilmişse o geçerlidir (docs/21 §2). (M.U)
+- **HATA-115 — paket yazma ritmi ve ek paketler (Geliştirici 1):** gece kapanışı paketi ritmine göre yazar (her gece / geliş gecesi /
+  son gece / bir kez); fiyata dahil olmayan pansiyon ritim gecesinde ayrıca ücretlendirilir; rezervasyon kartının Packages sekmesinden
+  ek paket (adet, tarih aralığı, isteğe bağlı elle tutar) eklenir ve kaldırılır. Allowance (harcama hakkı) ayrı iş olarak bırakıldı
+  (docs/03 pms_packages). (M.U)
+- **HATA-114 — odası başkasına ayrılmış gecelere uzatma reddedilir (Geliştirici 1):** içerideki (ön faturalı ya da değil) ve odası
+  atanmış rezervasyonun yeni gecelerinde oda başka rezervasyondaysa tarih değişikliği (kart, elle fiyatlı kart, tarih değiştirme)
+  iletiyle reddedilir; iki rezervasyon aynı odayı tutmaz (docs/03 pms_reservation_nights). (M.U)
 - **Folyo ekranında Ön fatura düğmesi kesilmez (Geliştirici 1, test turu 3 düşük c):** dar yan panelde uzun etiket satır kaydırır. (M.U)
 - **Blok ekranında son tarihler, attrition ve gece fiyatı (Geliştirici 1, test turu 3 düşük b):** blok formunda isim listesi ve
   depozito son tarihi, attrition %; gece gece kotada gece fiyatı — üyenin gecesi fiyat kodu yerine bu fiyatla yazılır (docs/03). (M.U)
