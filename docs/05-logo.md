@@ -19,13 +19,13 @@ Kamra'nın ERPNext köprüsündeki model örnek alınmıştır: **iş günü ba�
 `pms_logo_account_mappings`: her işlem kodu, vergi, cari hesap, outlet ve defter (guest / deposit / ar) için Logo hesap kodu,
 masraf merkezi ve departman. Eşlemesi eksik kalem varsa o günün partisi **hatalı** (`failed`) üretilir ve eksik kalemleri yazar
 (fiş dengesiz ya da eksik gitmez). Gece kapanışını da durdurmak isteğe bağlıdır: Genel Ayarlar → Logo "Logo hesap eşlemesi eksikken
-gece kapanışını durdur" — **Varsayılan kapalı** (otel kararı bekleniyor; açılırsa son 90 günde kullanılmış bir kalemin eşlemesi
+gece kapanışını durdur" — **Varsayılan kapalı** (otel kararı bekleniyor; açılırsa iş gününden önceki 90 günde kullanılmış bir kalemin eşlemesi
 eksikken kapanış "held" olur).
 
 Ekran: **Ayarlar → Logo Hesap Eşlemesi** (`setup.logo`). Departman kodları (gelir, ödeme, depozito, paid-out; City Ledger kodu hariç —
 cariye giden tutar cari fişiyle gider), vergiler, cari hesaplar (eşleme yoksa kartın Logo cari kodu kullanılır) ve defterler:
 misafir (`guest`), depozito (`deposit`), elle cari borcun karşı hesabı (`ar_manual`), cari silme gideri (`ar_write_off`). Üstte eksik
-eşleme raporu (son 90 günde kullanılanlar kırmızı ve önde). Hesap planı otelden gelince doldurulur.
+eşleme raporu (iş gününden önceki 90 günde kullanılanlar kırmızı ve önde). Hesap planı otelden gelince doldurulur.
 
 ## 5.3 Kurallar
 

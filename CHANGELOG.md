@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Logo düşük (b) — "son 90 gün" iş gününe göre (Geliştirici 1):** eşleme ekranı, eksik eşleme raporu ve
+  `block_audit_on_missing_mapping` "son 90 günde kullanılan" kalemleri sunucu saatine göre seçiyordu; artık otelin iş gününe göre (docs/05). (M.U)
 - **Logo düşük (a) — fiş açıklaması temiz (Geliştirici 1):** defter satırının açıklamasındaki iç mutabakat anahtarı ("[deposit] …")
   Logo fişine gidiyordu. Anahtar artık satır tablosunda ayrı sütunda (`source_key`, göç `2026_12_24_120000`); mutabakat oradan okur,
   eski partilerde açıklamadaki öneki (docs/05). (M.U)

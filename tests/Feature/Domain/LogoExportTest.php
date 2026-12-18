@@ -165,6 +165,18 @@ class LogoExportTest extends DomainTestCase
         DB::table('pms_logo_export_lines')->where('batch_id', $new->id)->update(['debit' => 1]);
     }
 
+    /** Logo düşük (b): "son 90 günde kullanılan" otelin iş gününe göre; saat başka bir günü gösterse de değişmez. */
+    public function test_used_in_last_90_days_follows_business_date(): void
+    {
+        $this->day();
+        $used = fn () => collect(LogoMappings::rows($this->property)['transaction_code'])->firstWhere('key', $this->code('910'))->used;
+        $this->assertTrue($used());
+        $this->travelTo(CarbonImmutable::parse('2027-06-01'));   // sunucu saati iş gününden çok ileride
+        $this->assertTrue($used());
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2027-06-01']);
+        $this->assertFalse($used());
+    }
+
     public function test_xml_file_and_not_configured_rest(): void
     {
         $this->day();

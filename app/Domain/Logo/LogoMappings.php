@@ -2,6 +2,7 @@
 
 namespace App\Domain\Logo;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -60,7 +61,7 @@ class LogoMappings
     }
 
     /**
-     * Eşleme ekranının satırları: tür => [ [key, code, name, account, cost_center, used] ]. "used": son 90 günde hareketi var (eksik
+     * Eşleme ekranının satırları: tür => [ [key, code, name, account, cost_center, used] ]. "used": iş gününden önceki 90 günde hareketi var (eksik
      * eşleme raporunda önce bunlar).
      *
      * @return array<string, Collection<int, object>>
@@ -69,7 +70,9 @@ class LogoMappings
     {
         $maps = DB::table('pms_logo_account_mappings')->where('property_id', $propertyId)->get()
             ->keyBy(fn ($m) => $m->mappable_type.':'.($m->mappable_type === 'ledger' ? $m->logo_key : $m->mappable_id));
-        $since = now()->subDays(90)->toDateString();
+        // Logo düşük (b): otelin iş gününe göre (eksik eşleme raporu ve block_audit_on_missing_mapping de buna bakar; saat değil)
+        $bd = DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date');
+        $since = CarbonImmutable::parse($bd ?? now())->subDays(90)->toDateString();
         $usedCodes = DB::table('pms_postings')->where('property_id', $propertyId)->where('business_date', '>=', $since)->distinct()->pluck('transaction_code_id')->flip();
         $usedTaxes = DB::table('pms_posting_taxes as pt')->join('pms_postings as p', 'p.id', '=', 'pt.posting_id')->where('p.property_id', $propertyId)
             ->where('p.business_date', '>=', $since)->distinct()->pluck('pt.tax_id')->flip();
