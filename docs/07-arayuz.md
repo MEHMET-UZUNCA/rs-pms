@@ -338,7 +338,8 @@ Formların POST alanları da yeni adları kullanır (ör. onay mektubu `lang`, c
 3. `pms.php` (arayüz) ve isteğe bağlı `letter.php` (onay mektubu; varsa mektup dili olarak da sunulur) dosyalarını çevirin.
    Laravel doğrulama iletileri için `validation.php` eklenebilir (`lang/tr/validation.php` örnek).
 4. `php artisan pms:lang-check <kod> --keys` eksik / fazla anahtarları listeler; eksik anahtar arayüzde İngilizce görünür
-   (İngilizce varsayılan ve yedek dildir). Canlıda `php artisan config:cache` yeniden çalıştırılır.
+   (İngilizce varsayılan ve yedek dildir). Aynı dosyada aynı düzeyde iki kez yazılmış anahtar da hata sayılır (PHP sonuncuyu
+   tutar, ilki sessizce ezilir). Canlıda `php artisan config:cache` yeniden çalıştırılır.
 
 Dil seçicisi (üst çubuk, giriş ekranı, kullanıcı kartı) `config('app.locales')` listesini gösterir; liste `lang/` altındaki
 `pms.php` içeren klasörlerden kurulur (`App\Support\Locales`), İngilizce hep ilk sıradadır.

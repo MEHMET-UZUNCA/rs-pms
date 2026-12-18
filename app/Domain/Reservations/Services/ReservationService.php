@@ -454,7 +454,7 @@ class ReservationService
                 throw new ReservationException(__('pms.err.room_taken', ['room' => $room->number]));
             }
             foreach ($sameDay as $n) {
-                $this->warnings[] = __('pms.err.day_use_same_day', ['room' => $room->number, 'date' => $n->stay_date->format('d.m.Y'), 'res' => $n->reservation->confirmation_number]);
+                $this->warnings[] = __('pms.err.day_use_shared_room', ['room' => $room->number, 'date' => $n->stay_date->format('d.m.Y'), 'res' => $n->reservation->confirmation_number]);
             }
             $outage = DB::table('pms_room_outages')->where('room_id', $room->id)->where('type', 'ooo')->whereNull('released_at')
                 ->where('date_from', '<', $to)->where('date_to', '>', $from)->exists();

@@ -10,7 +10,6 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => ['amenity_list' => 'İkram teslimleri', 'migration_center' => 'Geçiş Merkezi', 'reconciliation' => 'Mutabakat', 'luggage' => 'Bagaj emanet', 'turnaways' => 'Turnaway (karşılanamayan talepler)',
-        'accounts_receivable' => 'Cari hesaplar (A/R)',
         'services' => 'Cron / Arka plan servisleri',
         'global_settings' => 'Genel ayarlar',
         'scheduled_tasks' => 'Zamanlanmış görevler',
@@ -721,7 +720,7 @@ Kaya, Ayşe
         'room_taken_extend' => 'Oda :room :date gecesi başka rezervasyonda (:res); tarih değişikliği yapılamaz. Önce bu rezervasyonun ya da diğerinin odasını değiştirin.',
         'addon_closed' => 'Kapanmış rezervasyona ek paket eklenemez.',
         'addon_dates' => 'Ek paket tarihleri konaklama geceleri içinde olmalı (:from – :to).',
-        'day_use_same_day' => 'Uyarı: oda :room :date günü :res ile günübirlik / aynı gün geliş olarak paylaşılıyor; günübirlik misafir çıkmadan giriş yapılamaz.',
+        'day_use_shared_room' => 'Uyarı: oda :room :date günü :res ile günübirlik / aynı gün geliş olarak paylaşılıyor; günübirlik misafir çıkmadan giriş yapılamaz.',
     ],
     'deposit' => [
         'title' => 'Depozito istekleri', 'due' => 'Son tarih', 'none' => 'Depozito istenmedi.', 'added' => 'Depozito isteği eklendi.', 'status_saved' => 'Depozito: :status.',

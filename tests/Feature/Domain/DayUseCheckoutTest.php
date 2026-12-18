@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domain;
 
+use App\Console\Commands\LangCheck;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\AdvanceBillService;
 use App\Domain\Cashiering\Services\PostingService;
@@ -98,6 +99,22 @@ class DayUseCheckoutTest extends DomainTestCase
         ReservationOptions::save($this->property, ['day_use_same_day_arrival' => false], null);
         $this->service->assignRoom($this->book('2026-12-20', '2026-12-20', true), $this->room('DUS2'));
         $refused($this->book('2026-12-20', '2026-12-21', false), 'DUS2');
+    }
+
+    /** HATA-117 incelemesi: uyarı anahtarı doğrulama metnini ezmesin (aynı dosyada tekrarlanan anahtar). */
+    public function test_day_use_validation_and_shared_room_warning_keep_their_own_text(): void
+    {
+        try {
+            $this->book('2026-12-01', '2026-12-02', true);
+            $this->fail('Çıkışı girişten farklı günübirlik kabul edildi');
+        } catch (ReservationException $e) {
+            $this->assertSame('A day-use reservation departs on its arrival day.', $e->getMessage());
+        }
+        $this->service->assignRoom($this->book('2026-12-10', '2026-12-10', true), $this->room('DUS1'));
+        $this->service->assignRoom($this->book('2026-12-10', '2026-12-12', false), $this->room('DUS1'));
+        $this->assertStringStartsWith('Warning: room DUS1', $this->service->takeWarnings()[0]);
+        $this->assertSame([], LangCheck::duplicateKeys((string) file_get_contents(lang_path('en/pms.php'))));
+        $this->assertSame([['err.a', 3]], LangCheck::duplicateKeys("<?php return ['err' => ['a' => 1, 'b' => ['a' => 2],\n\n 'a' => 3], 'a' => 4];"));
     }
 
     public function test_day_use_room_charge_is_posted_at_check_out_and_counted(): void

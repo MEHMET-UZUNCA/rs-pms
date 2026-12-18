@@ -10,7 +10,6 @@ return [
     'languages' => ['en' => 'English', 'tr' => 'Türkçe'],
 
     'menu' => ['amenity_list' => 'Amenity deliveries', 'migration_center' => 'Migration Center', 'reconciliation' => 'Reconciliation', 'luggage' => 'Luggage', 'turnaways' => 'Turnaways',
-        'accounts_receivable' => 'Accounts Receivable',
         'services' => 'Cron / Background Services',
         'global_settings' => 'Global Settings',
         'scheduled_tasks' => 'Scheduled Tasks',
@@ -721,7 +720,7 @@ Müller, Anna
         'room_taken_extend' => 'Room :room is booked by another reservation (:res) on :date; the dates cannot be changed. Move this or the other reservation to another room first.',
         'addon_closed' => 'Add-on packages cannot be added to a closed reservation.',
         'addon_dates' => 'Add-on package dates must be within the nights of the stay (:from – :to).',
-        'day_use_same_day' => 'Warning: room :room is shared on :date with :res as day use / same-day arrival; check-in waits until the day-use guest has left.',
+        'day_use_shared_room' => 'Warning: room :room is shared on :date with :res as day use / same-day arrival; check-in waits until the day-use guest has left.',
     ],
     'deposit' => [
         'title' => 'Deposit requests', 'due' => 'Due date', 'none' => 'No deposit requested.', 'added' => 'Deposit request added.', 'status_saved' => 'Deposit: :status.',

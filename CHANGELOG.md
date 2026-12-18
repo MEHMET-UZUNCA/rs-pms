@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **HATA-117 düzeltmesi — günübirlik uyarısı doğrulama metnini ezmiyordu (Geliştirici 1):** yeni uyarı anahtarı `err.day_use_shared_room`
+  oldu (önceden `err.day_use_same_day` iki kez tanımlıydı; günübirlik tarih hatası uyarı metniyle görünüyordu). `pms:lang-check` artık
+  aynı dosyada aynı düzeyde tekrarlanan anahtarları da bulur ve hata verir; bulunan eski tekrar (`menu.accounts_receivable`) kaldırıldı,
+  görünen metin değişmedi (docs/07). (M.U)
 - **HATA-123 — bekleme listesi kullanılabilir (Geliştirici 1):** kartta "Bekleme listesi" ile envanter düşmeyen, odasız rezervasyon
   alınır; navigatörde "Bekleme listesinden kesinleştir" (Alt+W) müsaitliği denetleyerek kesinleştirir (docs/08). (M.U)
 - **HATA-122 — profil kopya araması (Geliştirici 1):** yeni ya da düzenlenen profil ve rezervasyondan açılan yeni misafir kaydedilmeden önce
