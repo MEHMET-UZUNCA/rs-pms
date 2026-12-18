@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (a): JSON doğrulama özeti Türkçe (Geliştirici 1):** Pansiyon değişikliği (`/reservations/{id}/board`) gibi JSON 422 cevaplarında
+  ilk iletiye eklenen çerçeve metni "(and 2 more errors)" İngilizce kalıyordu. Yeni `lang/tr.json`: "(ve :count hata daha)" ve
+  "Girilen bilgiler geçersiz." — bütün JSON doğrulama cevaplarında geçerli. Test: MultiboardTest.
 - **SORU-30 (2): refakatçide kopya profil araması (Geliştirici 1):** Varsayılan (Suite8): rezervasyon kartında adla yeni refakatçi
   eklenirken yeni profil ve rezervasyondaki kopya araması (HATA-122) çalışır — belge no özeti, soyad + ad + doğum tarihi ve
   `profile.duplicate_search_name_only` açıksa soyad + ad (harf / aksan duyarsız). Aday varsa kayıt yapılmaz, adaylar Profiller sekmesinde
