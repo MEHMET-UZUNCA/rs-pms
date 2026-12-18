@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **SORU-35: iade alacak bakiyesiyle sınırlı — Varsayılan (Suite8) (Geliştirici 1):** Misafir defterine eksi ödeme (iade; depozito 992
+  değil) penceredeki o dövizin alacak bakiyesini aşamaz. Aşan iade yeni `cashiering.refund_override` hakkı (SUP, admin) ve nedenle
+  yazılır: ödeme formunda "Amir onayı" kutusu ve neden alanı açılır, haksız kullanıcıya amir gerektiği yazılır; denetim kaydı
+  `refund_cap_override`. Ayar Genel ayarlar → Billing "İade alacak bakiyesini aşamaz" (`refund_cap_credit_balance`, varsayılan açık).
+  Belge: docs/24. Test: RefundCapTest.
 - **Düşük (m): sistem pencere tiplerinin adı kullanıcının dilinde (Geliştirici 1):** Pencere tipleri yalnız Türkçe kurulduğu için
   İngilizce ekranda "Şirket" görünüyordu. Kod tabloları tek dilli (otelin adı); sistemin kurduğu GST / CMP / EXT / AGT adı değiştirilmediyse
   kasa pencere sekmelerinde, "pencereye aktar" listesinde ve kartta yönlendirmede dil dosyasındaki ad (Guest, Company, Extra, Agent)

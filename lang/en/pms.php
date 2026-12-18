@@ -375,6 +375,7 @@ return [
             'cashiering_logo_regenerate' => 'Regenerate a Logo batch for a past day',
             'setup_occupancy_rates' => 'Occupancy based rate rules',
             'cashiering_post_negative' => 'Post negative charges',
+            'cashiering_refund_override' => 'Approve refunds above the credit balance',
         ],
     ],
 
@@ -1033,6 +1034,7 @@ Müller, Anna
             'mask_document_no' => 'Print only the last 4 digits of the document number on the registration card',
             'occupancy_rate_mode' => 'Occupancy based rate rules',
             'negative_post_requires_permission' => 'Negative charges need a separate right',
+            'refund_cap_credit_balance' => 'Refunds cannot exceed the credit balance (above it with approval)',
         ],
         'short' => ['stale_minutes' => 'Stuck after (minutes)', 'health_due_hour' => 'Health due hour', 'interface_signal' => 'Interface signal', 'default_credit_limit' => 'Default credit limit', 'penalty_transaction_code' => 'Penalty department code', 'phone_country_code' => 'Phone country code'],
     ],
@@ -1466,6 +1468,13 @@ Müller, Anna
         'saved' => 'Occupancy rule saved.', 'deleted' => 'Occupancy rule deleted.', 'confirm_delete' => 'Delete this occupancy rule?',
         'err_value' => 'Enter an amount or a percent.', 'err_target' => 'Select the target rate code.',
         'err_currency' => 'The target rate code must be in the same currency.',
+    ],
+    // SORU-35: iade alacak bakiyesiyle sınırlı (Varsayılan (Suite8))
+    'refund_cap' => [
+        'over' => 'The refund (:amount :currency) exceeds the :currency credit balance on this window (:credit :currency). A refund above the credit needs supervisor approval and a reason.',
+        'override' => 'Supervisor approval: refund above the credit balance', 'reason' => 'Reason',
+        'err_reason' => 'Enter a reason for a refund above the credit balance.',
+        'need_supervisor' => 'A supervisor with the "Approve refunds above the credit balance" right must approve this refund.',
     ],
     // B5: Inspected kontrol listesi
     'insp' => [

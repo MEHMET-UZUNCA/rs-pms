@@ -375,6 +375,7 @@ return [
             'cashiering_logo_regenerate' => 'Geçmiş günün Logo partisini yeniden üretme',
             'setup_occupancy_rates' => 'Doluluğa göre fiyat kuralları',
             'cashiering_post_negative' => 'Eksi tutarlı harcama kaydı',
+            'cashiering_refund_override' => 'Alacak bakiyesini aşan iadeyi onaylama',
         ],
     ],
 
@@ -1033,6 +1034,7 @@ Kaya, Ayşe
             'mask_document_no' => 'Kayıt kartında belge numarasının yalnız son 4 hanesini bas',
             'occupancy_rate_mode' => 'Doluluğa göre fiyat kuralları',
             'negative_post_requires_permission' => 'Eksi tutarlı harcama kaydı ayrı hak ister',
+            'refund_cap_credit_balance' => 'İade alacak bakiyesini aşamaz (aşan iade amir onayıyla)',
         ],
         'short' => ['stale_minutes' => 'Takılı sayılma süresi (dakika)', 'health_due_hour' => 'Kapanış son saati', 'interface_signal' => 'Arayüz bildirimi', 'default_credit_limit' => 'Varsayılan kredi limiti', 'penalty_transaction_code' => 'Ceza departman kodu', 'phone_country_code' => 'Telefon ülke kodu'],
     ],
@@ -1466,6 +1468,13 @@ Kaya, Ayşe
         'saved' => 'Doluluk kuralı kaydedildi.', 'deleted' => 'Doluluk kuralı silindi.', 'confirm_delete' => 'Bu doluluk kuralı silinsin mi?',
         'err_value' => 'Tutar ya da yüzde girin.', 'err_target' => 'Hedef fiyat kodunu seçin.',
         'err_currency' => 'Hedef fiyat kodu aynı para biriminde olmalı.',
+    ],
+    // SORU-35: iade alacak bakiyesiyle sınırlı (Varsayılan (Suite8))
+    'refund_cap' => [
+        'over' => 'İade tutarı (:amount :currency) bu penceredeki :currency alacak bakiyesini (:credit :currency) aşıyor. Aşan iade için amir onayı ve neden gerekir.',
+        'override' => 'Amir onayı: alacak bakiyesini aşan iade', 'reason' => 'Neden',
+        'err_reason' => 'Alacak bakiyesini aşan iade için neden yazın.',
+        'need_supervisor' => 'Bu iadeyi "Alacak bakiyesini aşan iadeyi onaylama" hakkı olan bir amir onaylamalı.',
     ],
     // B5: Inspected kontrol listesi
     'insp' => [

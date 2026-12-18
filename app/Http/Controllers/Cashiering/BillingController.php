@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Cashiering;
 
 use App\Domain\Cashiering\Exceptions\CreditLimitException;
 use App\Domain\Cashiering\Exceptions\PostingException;
+use App\Domain\Cashiering\Exceptions\RefundCapException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\CashierService;
@@ -12,6 +13,7 @@ use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Cashiering\Services\NegativePostingPolicy;
 use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Cashiering\Services\RefundCapService;
 use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Cashiering\Services\VoucherService;
 use App\Domain\Core\Models\Property;
@@ -160,7 +162,10 @@ class BillingController extends Controller
             return back()->withInput()->withErrors(['amount' => __('pms.billing.err_zero_amount', ['attribute' => __('pms.billing.amount')])]);
         }
 
-        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label, $currency, $voucherAmount) {
+        return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label, $currency, $voucherAmount, $property) {
+            if ($code->type === 'payment' && $amount < 0) {   // SORU-35: iade alacak bakiyesiyle sınırlı (depozito iadesi ayrı, HATA-120)
+                app(RefundCapService::class)->assert($request, $folio, $currency, $property->base_currency, round(abs($voucherAmount), 2));
+            }
             $voucher = $code->payment_kind === 'voucher'
                 ? app(VoucherService::class)->forPayment($folio->property_id, (int) $code->id, (string) $data['voucher_number'], $voucherAmount, $currency) : null;
             if ($voucher) {
@@ -483,7 +488,8 @@ class BillingController extends Controller
                 return $action($folio);
             });
         } catch (PostingException $e) {
-            return back()->withInput()->with('error', $e->getMessage())->with('credit_limit', $e instanceof CreditLimitException);
+            return back()->withInput()->with('error', $e->getMessage())->with('credit_limit', $e instanceof CreditLimitException)
+                ->with('refund_cap', $e instanceof RefundCapException);
         }
 
         return back()->with('status', $message);

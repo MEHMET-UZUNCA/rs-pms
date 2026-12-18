@@ -38,6 +38,7 @@ class ModuleDefaultsSeeder extends Seeder
         // Kredi limitini aşan kaydı amir onayıyla geçirme (neden zorunlu, denetim kaydı)
         $this->permission('cashiering.credit_override', 'Kredi limiti aşımını onaylama', 'cashiering', ['SUP', 'IT1', 'FOM', 'ACC']);
         $this->permission('cashiering.post_negative', 'Eksi tutarlı harcama kaydı (SORU-33)', 'cashiering', ['SUP', 'ACC']);
+        $this->permission('cashiering.refund_override', 'Alacak bakiyesini aşan iadeyi onaylama (SORU-35)', 'cashiering', ['SUP']);
         // Gece bazlı fiyat değişikliği nedenleri (Suite8 Rate Change Reasons); yetki reservations.rate_override
         $this->codes('rate_override', [['NEG', 'Pazarlık / Negotiated'], ['UPG', 'Ücretsiz upgrade / Free upgrade'], ['COMP', 'Şikâyet telafisi / Complaint'],
             ['MGR', 'Müdür kararı / Manager decision'], ['OTH', 'Diğer / Other']]);
