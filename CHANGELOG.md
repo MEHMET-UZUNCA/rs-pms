@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük (b): uzatılanlar tamamlanan gece kapanışında görünür:** SORU-31 "Bir gece uzatıldı" listesi yalnız kapanış sürerken adımın
+  altında çıkıyordu; artık tamamlanma iletisinde ve son kapanış / `?date=` görünümünde de. Test: NightAuditScreenTest. docs/07. (M.U)
 - **Düşük (c): tamamlanan gece kapanışında eski kontrol hatası:** durdurulan denemenin hatası (ör. departures_pending) adımda kalıyor,
   tamamlanan çalışmada kırmızı kontroller satırı görünüyordu. Adım bitince hatası silinir; eski kayıtlarda tamamlanan adımın hatası
   ekranda (son kapanış ve ?date=) gösterilmez. Test: NightAuditScreenTest. (M.U)

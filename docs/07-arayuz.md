@@ -261,7 +261,8 @@ Kapanış formu her zaman güncel iş gününündür.
 (günübirlik dahil) "Departures not checked out" kontrolünde listelenir ve kapanışı durdurur. Amir onayı (gerekçe; `night_audit.override`
 yetkisi) misafiri bir gece uzatır: çıkış = kapanan gün + 1, günübirlik konaklamaya çevrilir; kapanan günün gecesini oda ücreti adımı normal
 yoldan yazar, daha önceki yazılmamış geceler (çıkışı geçmiş, günübirliğin giriş günü) de aynı yoldan yazılır. Uzatma değişiklik kaydına
-(`night_audit_extended`, amir gerekçesiyle) ve kontrol adımı sonucuna (`due_outs_extended`; ekranda adımın altında) yazılır. Günübirliğin
+(`night_audit_extended`, amir gerekçesiyle) ve kontrol adımı sonucuna (`due_outs_extended`) yazılır; "Bir gece uzatıldı" listesi
+kapanış sürerken adımın altında, tamamlanınca tamamlanma iletisinde ve son kapanış / `?date=` görünümünde kalır. Günübirliğin
 odası aynı gün başka misafire (HATA-117 uyarısıyla) verilmişse ya da oda başka nedenle uzatılamıyorsa kapanış durur ("held"), iletide
 rezervasyon ve çakışan rezervasyon; misafirin çıkışı yapılır ya da diğer rezervasyon taşınır. Varsayılan (Suite8): hepsi ya da hiçbiri — önce bütün
 uzayacak misafirlerin yeni gecelerinde oda çakışması denetlenir (çakışanların hepsi iletide); biri uzatılamazsa hiçbiri uzatılmaz, uzatmalar

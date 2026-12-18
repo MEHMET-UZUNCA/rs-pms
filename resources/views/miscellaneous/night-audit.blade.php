@@ -138,6 +138,11 @@
                         <li data-last-step="{{ $s->code }}" data-status="{{ $s->status }}">{{ $stepIcon[$s->status] ?? '○' }} {{ \Illuminate\Support\Facades\Lang::has('pms.audit.step.'.$s->code) ? __('pms.audit.step.'.$s->code) : $s->code }}</li>
                     @endforeach
                 </ol>
+                @php $lastDueOuts = (array) (json_decode((string) $lastSteps->firstWhere('code', 'checks')?->result, true)['due_outs_extended'] ?? []); @endphp
+                @if ($lastDueOuts)
+                    {{-- SORU-31: amir onayıyla / ayarla bir gece uzatılanlar --}}
+                    <div class="text-[12px] mt-2" data-last-due-outs-extended>{{ __('pms.audit.due_outs_extended', ['list' => implode(', ', $lastDueOuts)]) }}</div>
+                @endif
                 @if ($lastSkipped)
                     <div class="text-[12px] text-amber-800 mt-2" data-last-skipped>{{ __('pms.audit.services_skipped', ['count' => count($lastSkipped)]) }}
                         <ul class="list-disc ml-5">@foreach ($lastSkipped as $line)<li>{{ $line }}</li>@endforeach</ul></div>
