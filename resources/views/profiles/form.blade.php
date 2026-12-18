@@ -131,6 +131,9 @@
                 @foreach (['no_mailing', 'no_emailing'] as $flag)
                     <label class="flex items-center gap-2"><input type="hidden" name="{{ $flag }}" value="0"><input type="checkbox" name="{{ $flag }}" value="1" @checked($v($flag))> {{ __('pms.prof.'.$flag) }}</label>
                 @endforeach
+                @if ($individual && \App\Domain\Housekeeping\Services\TurndownService::enabled($currentProperty->id))
+                    <label class="flex items-center gap-2" title="{{ __('pms.turndown.profile_hint') }}"><input type="hidden" name="wants_turndown" value="0"><input type="checkbox" name="wants_turndown" value="1" @checked($v('wants_turndown')) data-wants-turndown> {{ __('pms.turndown.wants') }}</label>
+                @endif
             </div>
             <label for="default_market_segment_id">{{ __('pms.rates.market') }}</label>
             <select id="default_market_segment_id" name="default_market_segment_id" class="input"><option value=""></option>@foreach ($segments as $x)<option value="{{ $x->id }}" @selected($sel('default_market_segment_id', $x->id))>{{ $x->code }} {{ $x->name }}</option>@endforeach</select>

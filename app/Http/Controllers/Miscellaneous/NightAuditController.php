@@ -38,12 +38,17 @@ class NightAuditController extends Controller
                 $last = $picked;
             }
         }
-        $current = $runs->first(fn ($r) => $r->business_date === $property->current_business_date->toDateString() || str_starts_with((string) $r->business_date, $property->current_business_date->toDateString()));
+        // HATA-128: iş günü ilerledikten sonra kesilen kapanış ekranın konusudur (takılı uyarısı, devralma ve sürdürme o günü kapatır)
+        $interrupted = NightAuditService::interrupted($property->id);
+        $current = $interrupted ? $runQuery()->where('r.id', $interrupted->id)->first($columns)
+            : $runs->first(fn ($r) => $r->business_date === $property->current_business_date->toDateString() || str_starts_with((string) $r->business_date, $property->current_business_date->toDateString()));
 
         return view('miscellaneous.night-audit', [
             'businessDate' => $property->current_business_date,
-            'canClose' => NightAuditService::canCloseToday($property), 'today' => NightAuditService::today($property),
-            'checks' => $this->audit->preview($property->id),
+            'canClose' => $interrupted || NightAuditService::canCloseToday($property), 'today' => NightAuditService::today($property),
+            'auditDate' => $interrupted ? \Carbon\CarbonImmutable::parse($interrupted->business_date) : $property->current_business_date,
+            'interrupted' => $interrupted,
+            'checks' => $interrupted ? [] : $this->audit->preview($property->id),
             'answers' => NightAuditAnswers::get($property->id),
             'runs' => $runs,
             'steps' => $current ? DB::table('pms_night_audit_steps')->where('run_id', $current->id)->orderBy('sequence')->get()->keyBy('code') : collect(),
@@ -68,7 +73,6 @@ class NightAuditController extends Controller
     public function run(Request $request): RedirectResponse
     {
         $property = app(Property::class);
-        $closing = $property->current_business_date->format('d.m.Y');
         $reasons = array_filter((array) $request->input('override', []), fn ($v) => trim((string) $v) !== '');
         if ($reasons && ! Gate::allows('permission', 'night_audit.override')) {
             abort(403, __('pms.audit.no_override'));
@@ -100,6 +104,7 @@ class NightAuditController extends Controller
         }
         // HATA-79: yazılamayıp atlanan hizmet ücretleri tamamlanma iletisinde (sayı) ve ekranda (liste)
         $skipped = self::skipped(DB::table('pms_night_audit_steps')->where('run_id', $runId)->get());
+        $closing = \Carbon\CarbonImmutable::parse(DB::table('pms_night_audit_runs')->where('id', $runId)->value('business_date'))->format('d.m.Y');   // HATA-128: sürdürülen gün
         $message = __('pms.audit.completed', ['closed' => $closing, 'next' => $property->fresh()->current_business_date->format('d.m.Y')])
             .($skipped ? ' '.__('pms.audit.completed_skipped', ['count' => count($skipped)]) : '');
 

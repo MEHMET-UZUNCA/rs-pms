@@ -125,6 +125,8 @@ class ReportTest extends DomainTestCase
         $this->assertNotContains('night_audit', $sources);
         $this->assertSame('İptal cezası', \App\Domain\Reports\ReportBuilder::postingSource('cancellation_penalty'));
         $this->assertSame('bilinmeyen', \App\Domain\Reports\ReportBuilder::postingSource('bilinmeyen'));
+        // Düşük b: çıkışta yazılan ve paket harcama hakkı kayıtları
+        $this->assertSame(['Çıkış', 'Paket harcama hakkı'], [\App\Domain\Reports\ReportBuilder::postingSource('check_out'), \App\Domain\Reports\ReportBuilder::postingSource('allowance')]);
     }
 
     /** Low e: günübirlik oda ayrı satır; geliri oda gelirinde kalır ama ADR'ye girmez (Suite8). */

@@ -7,6 +7,9 @@
         'inspected' => 'border-l-brand-600 bg-brand-50', default => 'border-l-ok bg-ok/5',
     };
     $tabs = ['requests' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'dirty' => __('pms.hkm.tabs.dirty'), 'mur' => 'MUR ('.$counts['make_up_room'].')', 'dnd' => 'DND ('.$counts['do_not_disturb'].')', 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'all' => __('pms.hkm.tabs.all')];
+    if ($turndownOn) {   // Turndown (housekeeping.turndown_enabled): akşam listesi, kalan / toplam
+        $tabs = ['turndown' => __('pms.turndown.tab').' ('.$turndown->whereNull('status')->count().'/'.$turndown->count().')'] + $tabs;
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
@@ -46,9 +49,38 @@
             <option value="">{{ __('pms.hkm.all_floors') }}</option>
             @foreach ($floors as $f)<option value="{{ $f->id }}" @selected($floor === (int) $f->id)>{{ $f->name }}</option>@endforeach
         </select>
-        <span class="text-muted text-[13px] whitespace-nowrap">{{ __('pms.hkm.rooms', ['count' => $rooms->count()]) }}</span>
+        <span class="text-muted text-[13px] whitespace-nowrap">{{ __('pms.hkm.rooms', ['count' => $tab === 'turndown' ? $turndown->count() : $rooms->count()]) }}</span>
     </form>
 
+    @if ($tab === 'turndown')
+    <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3 items-start" data-turndown-cards>
+    @forelse ($turndown as $t)
+        <div @class(['rounded-lg border border-line border-l-[6px] bg-white px-3 py-3 flex flex-col gap-2', 'border-l-ok' => $t->status === 'done', 'border-l-amber-500' => $t->status === 'refused', 'border-l-brand-600' => ! $t->status]) data-turndown-room="{{ $t->number }}" data-turndown-status="{{ $t->status ?? 'open' }}">
+            <div class="flex items-center gap-3">
+                <b class="text-[22px] tabular-nums w-16">{{ $t->number }}</b>
+                <span class="flex flex-col leading-tight">
+                    <span class="font-semibold">{{ $t->status ? __('pms.turndown.statuses.'.$t->status) : __('pms.turndown.statuses.open') }}</span>
+                    <span class="text-[13px] text-muted">{{ $t->type }} · {{ $t->adults }}@if ($t->children)+{{ $t->children }}@endif {{ __('pms.hkm.pax') }}@if ($t->reservation_status !== 'in_house') · {{ __('pms.hkm.arrival') }}@endif
+                        @if ($t->status) · {{ $t->marked_by }} {{ \Illuminate\Support\Carbon::parse($t->marked_at)->format('H:i') }}@endif</span>
+                </span>
+                @if ($t->service_flag)<span class="ml-auto sf sf-{{ $t->service_flag }} !text-[12px] !px-2">{{ strtoupper($t->service_flag) }}</span>@endif
+            </div>
+            @if ($canStatus)
+                <form method="POST" action="{{ route('housekeeping.turndown.mark', $t->reservation_id) }}" class="grid grid-cols-2 gap-2">@csrf
+                    @if ($t->status)
+                        <button name="status" value="clear" class="btn h-11 justify-center col-span-2">{{ __('pms.turndown.undo') }}</button>
+                    @else
+                        <button name="status" value="done" class="btn btn-primary h-11 justify-center text-[15px]">{{ __('pms.turndown.mark_done') }}</button>
+                        <button name="status" value="refused" class="btn h-11 justify-center text-[15px]">{{ __('pms.turndown.mark_refused') }}</button>
+                    @endif
+                </form>
+            @endif
+        </div>
+    @empty
+        <p class="text-center text-muted py-10 md:col-span-2 xl:col-span-3">{{ __('pms.turndown.empty') }}</p>
+    @endforelse
+    </div>
+    @else
     <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3 items-start" data-room-cards>
     @forelse ($rooms as $r)
         <details class="rounded-lg border border-line border-l-[6px] {{ $tone($r->hk_status) }} bg-white" data-mobile-room="{{ $r->number }}">
@@ -106,6 +138,7 @@
         <p class="text-center text-muted py-10 md:col-span-2 xl:col-span-3">{{ __('pms.hkm.empty') }}</p>
     @endforelse
     </div>
+    @endif
 </main>
 </body>
 </html>

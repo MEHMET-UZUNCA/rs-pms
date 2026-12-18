@@ -62,6 +62,7 @@ class Reservation extends Model
             'is_house_use' => 'boolean',
             'is_walk_in' => 'boolean',
             'is_day_use' => 'boolean',
+            'wants_turndown' => 'boolean',
             'room_charges_allowed' => 'boolean',
             'child_ages' => 'array',
         ];

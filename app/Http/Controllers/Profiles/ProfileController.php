@@ -177,6 +177,9 @@ class ProfileController extends Controller
         foreach (['no_mailing', 'no_emailing'] as $flag) {   // store_private_data formda yok (SORU-27); sütun Fidelio aktarımı için kalır
             $data[$flag] = $request->boolean($flag);
         }
+        if ($request->has('wants_turndown')) {   // Turndown: formda yalnız ayar açıkken; yeni rezervasyonlara geçer
+            $data['wants_turndown'] = $request->boolean('wants_turndown');
+        }
         if (self::exemptionEditable() && $request->has('tax_exemption_id')) {   // SORU-13: profilin vergi muafiyeti (profiles.tax_exemption)
             $data += $request->validate([
                 'tax_exemption_id' => ['nullable', 'integer', Rule::exists('pms_tax_exemptions', 'id')->where('property_id', $p->id)

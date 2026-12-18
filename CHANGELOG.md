@@ -60,6 +60,41 @@
 - **HATA-127 — "credit" paket hakkı olan misafir çıkamıyordu (Geliştirici 1):** kullanılmayan hakkın alacağı çıkışın dış işleminde
   yazıldığından bakiye iletisiyle birlikte geri alınıyor, iade edilecek tutar hiç görünmüyordu. Alacak artık (HATA-124 gibi) kasa ve
   blok çıkışında çıkış işleminden önce ve ayrı yazılır; iletide iade tutarı görünür, yeniden deneme çift yazmaz (docs/03). (M.U)
+- **Canlıya hazırlık (ops):**
+  - Tam yedek: `pms:backup --files`, `storage/app/private`'ı (ekler, kimlik taramaları) da `rs-pms_files_{zaman}.tar.gz` olarak alır.
+    Gece 04:15 yedeği artık böyle alınır. Elle almak için `scripts/yedek.sh`.
+  - Geri yükleme: `scripts/geri-yukle.sh`. Deneme kipi (`--hedef-db`) canlıya dokunmaz. Felaket kipi (`--canli`) önce şimdiki durumun
+    yedeğini alır, siteyi bakım moduna alır, eski dosya klasörünü saklar ve migrate çalıştırır. İki kip de doğrulama tablosu basar
+    (sayılar, eksik ek dosyaları).
+  - Betiklerde kimlik bilgisi yoktur; bağlantı bilgileri `.env`'den okunur.
+  - Aylık geri yükleme denemesi yazıldı.
+  - `php artisan pms:health` şunları denetler: zamanlayıcı / kuyruk sinyali, açık arayüz dinleyicileri, gece kapanışı (takılı, yarıda
+    kalmış, hata vermiş ya da sabah hâlâ açık iş günü), disk, son yedek ve ikinci kopya, tarama paylaşımının bağlı olması. HATA'da
+    çıkış kodu 1, `--json` destekler.
+  - Yeni ayar `night_audit.health_due_hour`, Varsayılan (Suite8): 6.
+  - Arka plan servisleri ekranı ile `pms:health` aynı servis listesini kullanır.
+  - docs/15 §15.6, §15.11, §15.12. (M.U)
+- **Gece kapanışı otel ölçeğinde (performans):** yeni geliştirme aracı `php artisan pms:seed-volume`: 300 oda, 250 konaklayan misafir
+  ve bir yıllık geçmiş yazar (folyo kayıtları, istatistik, A/R); canlıda (`APP_ENV=production`) çalışmaz. Ölçüm (MariaDB, 219 bin folyo
+  kaydı): gece kapanışı 11,5 → 6,9 sn (sorgu 12.435 → 6.856), rapor paketi 3,5 → 1,4 sn, Kredi limiti raporu 0,90 → 0,06 sn,
+  `pms:statistics-backfill` (365 gün) 30,7 → 17,7 sn. Düzeltmeler: kapanış boyunca ayarlar bir kez okunur, kredi limiti tek sorguda,
+  Manager gelir sorgusu sadeleşti, boyut istatistiği paketle yazılır, iki yeni çevrimiçi dizin (`pms_postings` defter, durum geçmişi
+  gün). Folyo kilidi yalnız checks → advance_date arasında (~3 sn). docs/15 §15.10. (M.U)
+- **HATA-128 — iş günü ilerledikten sonra kesilen gece kapanışı:** "İş gününü ilerlet" tek işlem (kat durumu, kapanan / açılan gün, otelin
+  tarihi); sonraki işler (biten OOO / OOS, hizmet durumu, MUR / DND, müsaitlik, blok bırakma) yeni, tekrar çalıştırılabilir `new_day` adımı.
+  Kesilirse ekran kesilen günü gösterir (takılıysa devralma formu da), çalıştırma / devralma o günün kalan adımlarını sürdürür, yeni günü
+  kapatmaz (Suite8). Yeni günün folyo kayıtları açık kalır; IFC8 log yolunda bekleyen çekler yalnız şimdiki günü kapatan kapanışı bekler.
+  docs/04, docs/07, docs/25. (M.U)
+- **Düşük b — yevmiye Kaynak sütunu:** çıkışta yazılan (`check_out`) ve paket harcama hakkı (`allowance`) kayıtları da çevrilir
+  (Çıkış / Paket harcama hakkı); ham anahtar görünmez. docs/10. (M.U)
+- **Turndown (Suite8 akşam yatak hazırlığı):** profil ve rezervasyonda "Turndown istiyor" işareti (yeni rezervasyona profilden gelir); Kat
+  Hizmetleri ekranında ve telefon ekranında bu akşamın listesi, oda başına "Yapıldı" / "İstemedi" / "Geri al" (iş gününe bağlı, `pms_turndowns`).
+  Varsayılan: kapalı; otel `housekeeping.turndown_enabled` ile açar. docs/03, docs/07, docs/25. (M.U)
+- **İstatistik boyutları (Suite8 Statistics by …):** gece kapanışı `pms_daily_statistics`'e market, kaynak, fiyat kodu, uyruk, acenta ve şirket
+  satırlarını da yazar (oda gecesi, kişi, comp / HU, gelir, geliş / çıkış / no-show / iptal); geçmiş günler `php artisan pms:statistics-backfill`
+  ile (yalnız yazılmış gecesi / rezervasyon kaydı olan günler). docs/03. (M.U)
+- **Room Rack süzgeçleri (Suite8 Room Plan):** oda tipi ve kata ek olarak kat hizmeti durumu, oda özelliği ve "Yalnız boş" (görünen
+  dönemde rezervasyonu ve OOO / OOS'u olmayan odalar); süzgeçler dönem değişince korunur. docs/07, docs/25. (M.U)
 - **HATA-126 — depozito isteği olan rezervasyon kartı 500 veriyordu (Geliştirici 1):** HATA-122'de kopya aday listesi için
   `$d['id']` yapılan satırlar depozito isteği döngüsündeydi (satırlar nesne). Depozito döngüsü yine `$d->id`, kopya listesi `$dup`
   kullanır. Testler kartı `assertOk` ile denetler (hata sayfası şablon metnini içerdiği için `assertSee` yanlış geçiyordu) (docs/03). (M.U)

@@ -41,13 +41,23 @@ class NightAuditGate
 
             return;
         }
-        $running = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('business_date', $businessDate)
-            ->where('status', 'running')->first();
-        // SORU-28: takılı kalan kapanış da kayıtları kilitler — Varsayılan (Suite8): iş günü kapanış bitene kadar kilitli (devralınca
-        // gelir ve istatistik yeniden hesaplanır); Genel Ayarlar → Night Audit → stale_allows_postings açıksa takılı kapanışta kayıt alınır (HATA-112)
-        if ($running && (self::staleReason($running) === null || ! GlobalSettings::value($propertyId, 'night_audit', 'stale_allows_postings'))) {
+        if (self::blocksPostings($propertyId, $businessDate)) {
             throw new NightAuditRunningException(__('pms.err.audit_posting_blocked', ['date' => CarbonImmutable::parse($businessDate)->format('d.m.Y')]));
         }
+    }
+
+    /**
+     * Bu iş gününe folyo kaydını kapatan kapanış var mı: o günün "running" kapanışı. SORU-28: takılı kalan kapanış da kayıtları kilitler —
+     * Varsayılan (Suite8): iş günü kapanış bitene kadar kilitli (devralınca gelir ve istatistik yeniden hesaplanır); Genel Ayarlar → Night Audit →
+     * stale_allows_postings açıksa takılı kapanışta kayıt alınır (HATA-112). İş günü ilerledikten sonra kesilen kapanış (HATA-128) eski güne
+     * aittir, yeni günün kayıtlarını kapatmaz.
+     */
+    public static function blocksPostings(int $propertyId, string $businessDate): bool
+    {
+        $running = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('business_date', $businessDate)
+            ->where('status', 'running')->first();
+
+        return $running && (self::staleReason($running) === null || ! GlobalSettings::value($propertyId, 'night_audit', 'stale_allows_postings'));
     }
 
     /** @var array<int, int> son sinyal (unix saniye), otel başına */

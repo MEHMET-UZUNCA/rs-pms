@@ -24,17 +24,19 @@ use Illuminate\Validation\ValidationException;
 class CreditLimitService
 {
     /** @return array{limit: float, source: string}|null source: folio / reservation / default */
-    public function limit(Folio $folio): ?array
+    public function limit(Folio $folio, ?object $reservation = null): ?array
     {
-        if ($folio->credit_limit_unlimited || ($folio->reservation_id
-            && DB::table('pms_reservations')->where('id', $folio->reservation_id)->value('credit_limit_unlimited'))) {
+        // $reservation: rezervasyonun credit_limit / credit_limit_unlimited alanları önceden okunmuşsa (liste: folyo başına sorgu yok)
+        $reservation ??= $folio->reservation_id
+            ? DB::table('pms_reservations')->where('id', $folio->reservation_id)->first(['credit_limit', 'credit_limit_unlimited']) : null;
+        if ($folio->credit_limit_unlimited || ($folio->reservation_id && $reservation?->credit_limit_unlimited)) {
             return null;   // SORU-21: bu hesap / rezervasyon varsayılan limitten muaf
         }
         if ($folio->credit_limit !== null && (float) $folio->credit_limit > 0) {
             return ['limit' => (float) $folio->credit_limit, 'source' => 'folio'];
         }
         if ($folio->reservation_id) {
-            $reservationLimit = DB::table('pms_reservations')->where('id', $folio->reservation_id)->value('credit_limit');
+            $reservationLimit = $reservation?->credit_limit;
             if ($reservationLimit !== null && (float) $reservationLimit > 0) {
                 return ['limit' => (float) $reservationLimit, 'source' => 'reservation'];
             }
@@ -147,14 +149,21 @@ class CreditLimitService
      */
     public function overLimit(int $propertyId): Collection
     {
+        return GlobalSettings::remember(fn () => $this->collectOverLimit($propertyId));   // varsayılan limit bir kez okunur
+    }
+
+    private function collectOverLimit(int $propertyId): Collection
+    {
         $folios = Folio::query()->where('pms_folios.property_id', $propertyId)->where('pms_folios.status', 'open')
             ->leftJoin('pms_reservations as r', 'r.id', '=', 'pms_folios.reservation_id')
             ->where(fn ($q) => $q->whereNull('pms_folios.reservation_id')->orWhereIn('r.status', ['in_house', 'confirmed']))
-            ->orderBy('pms_folios.reservation_id')->orderBy('pms_folios.window')->get(['pms_folios.*']);
+            ->orderBy('pms_folios.reservation_id')->orderBy('pms_folios.window')
+            ->get(['pms_folios.*', 'r.credit_limit as res_credit_limit', 'r.credit_limit_unlimited as res_credit_limit_unlimited']);
         $seen = [];
         $rows = collect();
         foreach ($folios as $folio) {
-            $limit = $this->limit($folio);
+            // performans: rezervasyonun limit alanları folyo sorgusundan (folyo başına iki sorgu yerine)
+            $limit = $this->limit($folio, (object) ['credit_limit' => $folio->res_credit_limit, 'credit_limit_unlimited' => $folio->res_credit_limit_unlimited]);
             if (! $limit) {
                 continue;
             }
