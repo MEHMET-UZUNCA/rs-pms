@@ -86,6 +86,8 @@ Otel Logo test firmasını, REST erişimini, Logo kullanıcısını ve hesap pla
 - **Durumlar:** `draft` (hazır) / `exported` (dosyası indirildi ya da gönderildi) / `failed` (eksik eşleme ya da dengesiz fiş; satırsız,
   hata metniyle) / `cancelled` (yeniden üretilen partinin eskisi). Eski `pending` kayıtlar `draft` oldu.
 - **Yeniden üretim:** eski parti `cancelled`, yenisi `replaces_batch_id` ile bağlanır, denetim kaydı (`logo_batch` / `regenerated`) yazılır.
+  Logo'ya aktarılmış (`exported`) partide ekran "önce Logo'da fişi ters kayıtla kapatın" uyarısı gösterir ve gerekçe ister (en az 3 karakter);
+  gerekçe denetim kaydının yeni değerlerine ve notuna yazılır, gerekçesiz istek (servis dahil) reddedilir.
   Hatalı parti (eşleme tamamlandıktan sonra) aktarım yetkisiyle (`cashiering.logo`); hazır ya da aktarılmış parti yalnız
   `cashiering.logo_regenerate` ile (**Varsayılan** SUP / IT1). Logo'ya aktarılmış fişin düzeltmesi Logo'da ters kayıtla yapılır.
 - **Ekran:** Kasa → Logo Aktarımı (`cashiering.logo`, Varsayılan SUP / IT1 / ACC): iş günü seçimi (varsayılan son kapanan gün),

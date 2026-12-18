@@ -1650,5 +1650,8 @@ Müller, Anna
         'err_regenerate' => 'Regenerating needs the "Regenerate a Logo batch" permission.',
         'err_audit_missing' => 'Logo account mapping is missing (:count item(s)); complete it under Setup → Logo Account Mapping or turn the check off in Global Settings → Logo.',
         'err_open_day' => 'Batches are generated for closed business days only (after the night audit).',
+        'regenerate_exported_notice' => 'This batch is already in Logo. Reverse the voucher in Logo first; the regenerated batch replaces it here. A reason is required.',
+        'regenerate_reason' => 'Reason (required)',
+        'err_regenerate_reason' => 'This batch is already in Logo: reverse the voucher there first and enter a reason to regenerate it.',
     ],
 ];

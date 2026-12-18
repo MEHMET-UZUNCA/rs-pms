@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Logo düşük (c) — aktarılmış partiyi yeniden üretme gerekçeli (Geliştirici 1):** Logo'ya aktarılmış parti için ekran "önce Logo'da
+  fişi ters kayıtla kapatın" uyarısı gösterir, gerekçe zorunlu; gerekçe denetim kaydına yazılır, gerekçesiz istek reddedilir (docs/05). (M.U)
 - **Logo düşük (b) — "son 90 gün" iş gününe göre (Geliştirici 1):** eşleme ekranı, eksik eşleme raporu ve
   `block_audit_on_missing_mapping` "son 90 günde kullanılan" kalemleri sunucu saatine göre seçiyordu; artık otelin iş gününe göre (docs/05). (M.U)
 - **Logo düşük (a) — fiş açıklaması temiz (Geliştirici 1):** defter satırının açıklamasındaki iç mutabakat anahtarı ("[deposit] …")

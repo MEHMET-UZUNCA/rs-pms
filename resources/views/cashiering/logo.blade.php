@@ -42,7 +42,9 @@
                                     @if ($transport !== 'xml')<form method="POST" action="{{ route('logo.send', $b->id) }}">@csrf<button class="btn !h-7">{{ __('pms.logo.send') }}</button></form>@endif
                                 @endif
                                 @if ($b->status === 'failed' || $canRegenerate)
-                                    <form method="POST" action="{{ route('logo.regenerate', $b->id) }}" @if ($b->status !== 'failed') onsubmit="return confirm(@js(__('pms.logo.regenerate_confirm')))" @endif>@csrf<button class="btn !h-7" data-logo-regenerate>{{ __('pms.logo.regenerate') }}</button></form>
+                                    <form method="POST" action="{{ route('logo.regenerate', $b->id) }}" @if ($b->status !== 'failed') onsubmit="return confirm(@js(__($b->status === 'exported' ? 'pms.logo.regenerate_exported_notice' : 'pms.logo.regenerate_confirm')))" @endif class="flex gap-1 items-center">@csrf
+                                        @if ($b->status === 'exported')<input name="reason" class="input !h-7 w-44" required minlength="3" maxlength="500" placeholder="{{ __('pms.logo.regenerate_reason') }}" title="{{ __('pms.logo.regenerate_exported_notice') }}" data-logo-regenerate-reason>@endif
+                                        <button class="btn !h-7" data-logo-regenerate>{{ __('pms.logo.regenerate') }}</button></form>
                                 @endif
                             </div>
                         @endif

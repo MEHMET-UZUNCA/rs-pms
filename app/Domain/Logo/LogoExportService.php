@@ -61,18 +61,23 @@ class LogoExportService
      * Parti üretir. Etkin (iptal edilmemiş) parti varsa ve $regenerate değilse onu döndürür (iş günü + tip başına tek parti). Yeniden
      * üretimde eskisi "cancelled" olur, yenisi replaces_batch_id ile ona bağlanır (yetki: logo.regenerate — denetim kaydı).
      */
-    public function generate(int $propertyId, string $bd, string $type, ?int $userId = null, bool $regenerate = false): object
+    public function generate(int $propertyId, string $bd, string $type, ?int $userId = null, bool $regenerate = false, ?string $reason = null): object
     {
         if (! in_array($type, self::TYPES, true)) {
             throw new LogoException(__('pms.logo.err_type'));
         }
+        $reason = trim((string) $reason) ?: null;
 
-        return DB::transaction(function () use ($propertyId, $bd, $type, $userId, $regenerate) {
+        return DB::transaction(function () use ($propertyId, $bd, $type, $userId, $regenerate, $reason) {
             DB::table('pms_properties')->where('id', $propertyId)->lockForUpdate()->first();   // aynı gün için eşzamanlı üretim sırayla
             $active = DB::table('pms_logo_export_batches')->where('property_id', $propertyId)->where('business_date', $bd)->where('type', $type)
                 ->where('status', '<>', 'cancelled')->orderByDesc('id')->first();
             if ($active && ! $regenerate) {
                 return $active;
+            }
+            // Logo düşük (c): Logo'ya aktarılmış parti ancak gerekçeyle yeniden üretilir (fiş önce Logo'da ters kayıtla kapatılır)
+            if ($active && $active->status === 'exported' && $reason === null) {
+                throw new LogoException(__('pms.logo.err_regenerate_reason'));
             }
             $base = (string) Property::query()->whereKey($propertyId)->value('base_currency');
             $maps = new LogoMappings($propertyId);
@@ -97,8 +102,8 @@ class LogoExportService
                 }
             }
             if ($active) {
-                Audit::record('logo_batch', $id, 'regenerated', ['batch' => $active->id, 'status' => $active->status], ['batch' => $id, 'status' => $error ? 'failed' : 'draft'],
-                    null, $propertyId);
+                Audit::record('logo_batch', $id, 'regenerated', ['batch' => $active->id, 'status' => $active->status],
+                    array_filter(['batch' => $id, 'status' => $error ? 'failed' : 'draft', 'reason' => $reason]), $reason, $propertyId);
             }
 
             return DB::table('pms_logo_export_batches')->where('id', $id)->first();

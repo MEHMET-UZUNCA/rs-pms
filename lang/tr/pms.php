@@ -1650,5 +1650,8 @@ Kaya, Ayşe
         'err_regenerate' => 'Yeniden üretmek için "Logo partisini yeniden üretme" yetkisi gerekir.',
         'err_audit_missing' => 'Logo hesap eşlemesi eksik (:count kalem); Ayarlar → Logo Hesap Eşlemesi\'nden tamamlayın ya da kontrolü Genel Ayarlar → Logo\'dan kapatın.',
         'err_open_day' => 'Partiler yalnız kapanmış iş günleri için üretilir (gece kapanışından sonra).',
+        'regenerate_exported_notice' => 'Bu parti Logo\'ya aktarıldı. Önce Logo\'da fişi ters kayıtla kapatın; yeniden üretilen parti burada eskisinin yerine geçer. Gerekçe zorunlu.',
+        'regenerate_reason' => 'Gerekçe (zorunlu)',
+        'err_regenerate_reason' => 'Bu parti Logo\'ya aktarıldı: önce fişi orada ters kayıtla kapatın ve yeniden üretmek için gerekçe girin.',
     ],
 ];

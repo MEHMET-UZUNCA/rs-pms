@@ -242,6 +242,25 @@ class LogoExportTest extends DomainTestCase
         GlobalSettings::save($this->property, 'logo', ['transport' => 'lobjects'], null);
         $this->actingAs($acc)->post('/logo/'.$ready->id.'/send')->assertSessionHas('error');
 
+        // Logo düşük (c): Logo'ya aktarılmış parti: uyarı, gerekçe zorunlu, gerekçe denetim kaydında
+        $this->assertSame('exported', DB::table('pms_logo_export_batches')->where('id', $ready->id)->value('status'));
+        $this->actingAs($sup)->get('/logo?date=01.12.2026')->assertOk()->assertSee('data-logo-regenerate-reason', false);
+        $this->actingAs($sup)->post('/logo/'.$ready->id.'/regenerate')->assertSessionHas('error', __('pms.logo.err_regenerate_reason'));
+        $this->assertSame('exported', DB::table('pms_logo_export_batches')->where('id', $ready->id)->value('status'));
+        $this->actingAs($sup)->post('/logo/'.$ready->id.'/regenerate', ['reason' => 'Logo fişi 4711 ters kayıtla kapatıldı'])->assertSessionHas('status');
+        $audit = DB::table('pms_audit_logs')->where('auditable_type', 'logo_batch')->where('action', 'regenerated')->orderByDesc('id')->first();
+        $this->assertSame('Logo fişi 4711 ters kayıtla kapatıldı', json_decode((string) $audit->new_values, true)['reason']);
+        $this->assertSame('cancelled', DB::table('pms_logo_export_batches')->where('id', $ready->id)->value('status'));
+        // Servis de gerekçesiz yeniden üretmez
+        $again = $this->batches('draft')->firstWhere('type', $ready->type);
+        app(LogoExportService::class)->export($again, 'xml');
+        try {
+            app(LogoExportService::class)->generate($this->property, self::BD, $ready->type, null, true);
+            $this->fail('Aktarılmış parti gerekçesiz yeniden üretildi');
+        } catch (LogoException $e) {
+            $this->assertSame(__('pms.logo.err_regenerate_reason'), $e->getMessage());
+        }
+
         // Yetkisiz rol ekranı açamaz
         $this->actingAs($this->user('FOA'))->get('/logo')->assertForbidden();
         $this->actingAs(User::where('username', 'FOA1')->first())->get('/settings/logo')->assertForbidden();

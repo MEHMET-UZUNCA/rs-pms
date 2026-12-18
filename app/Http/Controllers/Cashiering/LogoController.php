@@ -76,7 +76,16 @@ class LogoController extends Controller
         if ($batch->status !== 'failed' && ! Gate::allows('permission', 'cashiering.logo_regenerate')) {
             return back()->with('error', __('pms.logo.err_regenerate'));
         }
-        $new = $this->logo->generate((int) $batch->property_id, (string) $batch->business_date, $batch->type, $request->user()->id, true);
+        // Logo düşük (c): Logo'ya aktarılmış parti için uyarı ve gerekçe zorunlu (gerekçe denetim kaydına yazılır)
+        $reason = trim((string) $request->input('reason'));
+        if ($batch->status === 'exported' && mb_strlen($reason) < 3) {
+            return back()->with('error', __('pms.logo.err_regenerate_reason'));
+        }
+        try {
+            $new = $this->logo->generate((int) $batch->property_id, (string) $batch->business_date, $batch->type, $request->user()->id, true, mb_substr($reason, 0, 500));
+        } catch (LogoException $e) {
+            return back()->with('error', $e->getMessage());
+        }
         $this->logo->storeReconciliation((int) $batch->property_id, (string) $batch->business_date);
 
         return redirect()->route('logo.index', ['date' => CarbonImmutable::parse($batch->business_date)->format('d.m.Y'), 'batch' => $new->id])
