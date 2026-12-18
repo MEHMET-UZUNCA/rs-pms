@@ -205,6 +205,8 @@ return [
         'cancellation_no_was' => 'iptal no :no',
         'room_locked' => 'Oda değiştirilmez',
         'room_locked_hint' => 'Suite8 Do Not Move: işaret kaldırılana kadar atanmış oda değiştirilemez ve kaldırılamaz (Room Rack, oda değişimi, kart)',
+        'copy' => 'Kopyala',
+        'copy_hint' => 'Aynı misafir, oda tipi, fiyat kodu, kişi sayısı, kodlar, firma / acenta ve garantiyle yeni rezervasyon (Suite8 Copy Reservation); oda, notlar ve ödemeler kopyalanmaz',
     ],
 
     'billing' => [

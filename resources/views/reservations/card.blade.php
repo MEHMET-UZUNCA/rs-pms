@@ -55,15 +55,16 @@
             <fieldset class="border border-line rounded px-3 pb-3 flex flex-col gap-2">
                 <legend class="px-1 text-[12px] text-muted">{{ __('pms.card.guest') }}</legend>
                 @if ($new)
-                    <input type="hidden" name="profile_id" value="{{ old('profile_id') }}" data-profile-id>
+                    @php $preGuest = ($pre = old('profile_id', $r->profile_id)) ? \App\Domain\Profiles\Models\Profile::query()->where('property_id', $r->property_id ?? app(\App\Domain\Core\Models\Property::class)->id)->find($pre) : null; @endphp
+                    <input type="hidden" name="profile_id" value="{{ $preGuest?->id }}" data-profile-id>
                     <div class="relative">
                         <label class="field-label" for="profile_search">{{ __('pms.card.search_profile') }}</label>
-                        <input id="profile_search" class="input" autocomplete="off" data-profile-search="{{ route('reservations.profiles') }}" data-blacklisted="{{ __('pms.prof.statuses.blacklisted') }}" autofocus>
+                        <input id="profile_search" class="input" autocomplete="off" data-profile-search="{{ route('reservations.profiles') }}" data-blacklisted="{{ __('pms.prof.statuses.blacklisted') }}" value="{{ $preGuest?->display_name }}" autofocus>
                         <div class="absolute z-20 left-0 right-0 bg-panel border border-line rounded shadow-lg hidden max-h-60 overflow-auto" data-profile-results></div>
                     </div>
-                    <div class="text-[12px] font-semibold text-brand-700 hidden" data-profile-chosen></div>
-                    <div class="text-[12px] text-muted" data-new-guest-label>{{ __('pms.card.new_guest') }}</div>
-                    <div class="grid grid-cols-2 gap-2" data-new-guest>
+                    <div @class(['text-[12px] font-semibold text-brand-700', 'hidden' => ! $preGuest, '!text-danger' => $preGuest?->status === 'blacklisted']) data-profile-chosen>{{ $preGuest?->display_name }}</div>
+                    <div @class(['text-[12px] text-muted', 'hidden' => $preGuest]) data-new-guest-label>{{ __('pms.card.new_guest') }}</div>
+                    <div @class(['grid grid-cols-2 gap-2', 'hidden' => $preGuest]) data-new-guest>
                         <div><label class="field-label" for="last_name">{{ __('pms.card.last_name') }} *</label><input id="last_name" name="last_name" value="{{ old('last_name') }}" class="input @error('last_name') input-error @enderror"></div>
                         <div><label class="field-label" for="first_name">{{ __('pms.card.first_name') }}</label><input id="first_name" name="first_name" value="{{ old('first_name') }}" class="input"></div>
                         <div><label class="field-label" for="nationality_code">{{ __('pms.card.nationality') }}</label>
@@ -588,6 +589,7 @@
 
     <div class="flex items-center gap-2 px-3 py-2 border-t border-line">
         <span class="text-[12px] text-muted">{{ $r->confirmation_number }}</span>
+        @unless ($new)<a href="{{ route('reservations.create', ['copy' => $r->id]) }}" class="btn" data-copy-reservation title="{{ __('pms.card.copy_hint') }}">{{ __('pms.card.copy') }}</a>@endunless
         @unless ($new)<a href="{{ route('reservations.letter', $r) }}" class="btn" data-hotkey="alt+l">{{ __('pms.res.letter') }} <span class="kbd">Alt+L</span></a>@endunless
         @unless ($new)<a href="{{ route('reservations.registration-card', $r) }}" class="btn" data-registration-card-link>{{ __('pms.regc.button') }}</a>@endunless
         @if (! $new && \Illuminate\Support\Facades\Gate::allows('permission', 'cashiering.billing') && \App\Support\GlobalSettings::value((int) $r->property_id, 'billing', 'proforma_invoice'))<a href="{{ route('reservations.proforma', $r) }}" class="btn" data-proforma-link>{{ __('pms.proforma.button') }}</a>@endif

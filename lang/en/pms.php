@@ -205,6 +205,8 @@ return [
         'cancellation_no_was' => 'cancellation no. :no',
         'room_locked' => 'Do not move',
         'room_locked_hint' => 'Suite8 Do Not Move: the assigned room cannot be changed or released (room rack, room move, card) until this is cleared',
+        'copy' => 'Copy',
+        'copy_hint' => 'New reservation with the same guest, room type, rate code, persons, codes, company / agent and guarantee (Suite8 Copy Reservation); room, notes and payments are not copied',
     ],
 
     'billing' => [

@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Suite8 uyum — rezervasyon kopyalama (Geliştirici 1):** kartta "Kopyala" aynı misafir, oda tipi, fiyat kodu, kişi sayısı, kodlar, firma /
+  acenta ve garantiyle yeni kart açar (`/reservations/new?copy={id}`); yeni kartta seçili misafir adıyla görünür (docs/07, docs/26). (M.U)
 - **Suite8 uyum — profil istatistiği (Geliştirici 1):** `pms_profile_stats` hiç doldurulmuyordu. Profil özetinde konaklama, gece, oda /
   toplam gelir, iptal, no-show ve ilk / son konaklama rezervasyon ve folyo kayıtlarından anlık hesaplanır (`ProfileStatistics`) (docs/07, docs/26). İzleyen
   commit yalnız içe aktarma sırasını düzeltir (pint). (M.U)

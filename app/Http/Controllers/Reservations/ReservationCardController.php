@@ -53,8 +53,18 @@ class ReservationCardController extends Controller
         $departure = BusinessDateInput::parse((string) $request->query('departure', ''), $bd);
         $departure = $departure && $departure->gt($arrival) ? $departure : $arrival->addDay();
         $room = $request->query('room') ? Room::query()->where('property_id', $property->id)->whereKey((int) $request->query('room'))->first() : null;
+        // Suite8 "Copy Reservation": ?copy={id} — misafir, oda tipi, fiyat kodu, kişi sayısı, kodlar, firma / acenta ve garanti kopyalanır;
+        // oda, notlar ve ödemeler kopyalanmaz. Geliş iş günü (ya da ?arrival), gece sayısı kaynaktaki kadar.
+        $copy = $request->query('copy') ? Reservation::query()->where('property_id', $property->id)->whereKey((int) $request->query('copy'))->first() : null;
+        if ($copy) {
+            if (! $request->query('departure')) {
+                $departure = $arrival->addDays(max(1, (int) $copy->nights));
+            }
+            $copied = array_filter($copy->only(['profile_id', 'room_type_id', 'rate_code_id', 'adults', 'children', 'reservation_type_id', 'market_segment_id',
+                'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type']), fn ($v) => $v !== null);
+        }
 
-        return $this->card(new Reservation(array_filter([
+        return $this->card(new Reservation(($copied ?? []) + array_filter([
             'arrival_date' => $arrival, 'departure_date' => $departure, 'nights' => $arrival->diffInDays($departure),
             'adults' => max(1, min(9, (int) $request->query('adults', 2))), 'children' => max(0, min(9, (int) $request->query('children', 0))),
             'rate_code_id' => DB::table('pms_rate_codes')->where('property_id', $property->id)->where('id', (int) $request->query('rate'))->value('id'),
