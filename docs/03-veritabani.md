@@ -479,7 +479,9 @@ koduyla aynı kodlu satırlar) **netiyle** haktan düşer; karşılanan kısım 
 kaydı olarak yazılır, aşan kısım misafire normal kalır. İndirim satırı çekin netini azaltır; çek iptali (eksi net) kullanılmış hakkı geri
 verir. Birden çok açık hak varsa en eski gece önce kullanılır, taşan kısım sonrakine geçer. Kullanılmayan kısım sonraki gece kapanışında
 (oda ücretlerinden önce) ve çıkışta kapanır: `forfeit` kayıt yazmaz (gelir zaten yazılı; denetim `allowance_forfeited`), `credit`
-misafire aynı kodla eksi kayıt (denetim `allowance_credited`; çıkışta yazılırsa bakiye değişir, çıkış bakiye iletisiyle durur).
+misafire aynı kodla eksi kayıt (denetim `allowance_credited`). HATA-127: çıkışta alacak, kasa ve blok çıkışında çıkış işleminden önce ve
+ayrı yazılır (`ReservationService::settleAllowances`); bakiye yüzünden reddedilen çıkış alacağı geri almaz, iletide misafire iade
+edilecek tutar görünür; yeniden deneme ikinci alacak yazmaz (kapanan hak yeniden kapanmaz). İade yapılınca çıkış tamamlanır.
 Ön faturalanan (advance bill) gecenin hakkı o gece gelmeden kullanılmaz. Elle (Simphony dışı) yazılan harcamalar haktan düşmez.
 
 ### pms_rate_restrictions — Günlük kısıtlar

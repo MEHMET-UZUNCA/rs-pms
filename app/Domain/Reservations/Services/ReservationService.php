@@ -578,10 +578,7 @@ class ReservationService
     public function checkOut(Reservation $reservation, ?int $userId = null): Reservation
     {
         $this->postDayUse($reservation, $userId);   // HATA-116
-        // Paket harcama hakkı: kalan hak çıkışta kapatılır; "credit" ise alacak folyoya yazılır (bakiye değişirse çıkış bakiye iletisiyle durur)
-        if ($reservation->status === 'in_house' && ! SyncContext::syncing()) {
-            DB::transaction(fn () => app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId));
-        }
+        $this->settleAllowances($reservation, $userId);
 
         return DB::transaction(function () use ($reservation, $userId) {
             if ($reservation->status !== 'in_house') {
@@ -649,6 +646,23 @@ class ReservationService
      *
      * @return float bu çağrıda folyolara eklenen tutar (yazılmadıysa 0)
      */
+    /**
+     * Paket harcama hakkı: kalan hak çıkışta kapatılır; "credit" ise alacak folyoya yazılır. HATA-127: kasa / blok çıkışında çıkış
+     * işleminden önce ve ayrı çağrılır; çıkış bakiye yüzünden reddedilse de alacak folyoda kalır (kapanan hak yeniden yazılmaz).
+     * Folyo bakiyesindeki değişim döner (alacakta eksi).
+     */
+    public function settleAllowances(Reservation $reservation, ?int $userId): float
+    {
+        if ($reservation->status !== 'in_house' || SyncContext::syncing()) {
+            return 0.0;
+        }
+        $balance = fn () => (float) $reservation->folios()->sum('balance');
+        $before = $balance();
+        DB::transaction(fn () => app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId));
+
+        return round($balance() - $before, 2);
+    }
+
     public function postDayUse(Reservation $reservation, ?int $userId): float
     {
         if (! $reservation->is_day_use || $reservation->status !== 'in_house' || SyncContext::syncing()) {

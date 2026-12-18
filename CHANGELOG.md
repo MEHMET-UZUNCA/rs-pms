@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-127 — "credit" paket hakkı olan misafir çıkamıyordu (Geliştirici 1):** kullanılmayan hakkın alacağı çıkışın dış işleminde
+  yazıldığından bakiye iletisiyle birlikte geri alınıyor, iade edilecek tutar hiç görünmüyordu. Alacak artık (HATA-124 gibi) kasa ve
+  blok çıkışında çıkış işleminden önce ve ayrı yazılır; iletide iade tutarı görünür, yeniden deneme çift yazmaz (docs/03). (M.U)
 - **HATA-126 — depozito isteği olan rezervasyon kartı 500 veriyordu (Geliştirici 1):** HATA-122'de kopya aday listesi için
   `$d['id']` yapılan satırlar depozito isteği döngüsündeydi (satırlar nesne). Depozito döngüsü yine `$d->id`, kopya listesi `$dup`
   kullanır. Testler kartı `assertOk` ile denetler (hata sayfası şablon metnini içerdiği için `assertSee` yanlış geçiyordu) (docs/03). (M.U)

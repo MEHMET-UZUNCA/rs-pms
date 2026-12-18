@@ -229,6 +229,8 @@ return [
         'err_target_not_found' => ':target için içerideki misafir ya da açık hesap bulunamadı.',
         'err_room_shared' => ':room odasında birden çok içerideki rezervasyon var; onay no ile seçin.',
         'day_use_posted' => 'Günübirlik oda ücreti :amount :currency yazıldı; ödenecek tutar :balance :currency. Tahsil edip yeniden çıkış yapın.',
+        'allowance_credited' => 'Kullanılmayan paket hakkı :amount :currency folyoya alacak yazıldı; ödenecek tutar :balance :currency.',
+        'allowance_credited_refund' => 'Kullanılmayan paket hakkı :amount :currency folyoya alacak yazıldı; misafire iade edilecek tutar :balance :currency. İadeyi yapıp yeniden çıkış yapın.',
     ],
 
     'rack' => [

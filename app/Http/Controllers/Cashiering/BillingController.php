@@ -352,6 +352,8 @@ class BillingController extends Controller
         // de folyoda kalır, kasiyer tahsil edip yeniden çıkış yapar
         try {
             $dayUse = $service->postDayUse($reservation, $request->user()->id);
+            // HATA-127: kullanılmayan "credit" hakkı da çıkıştan önce ve ayrı yazılır; reddedilen çıkışta iade edilecek tutar görünür
+            $credit = $service->settleAllowances($reservation, $request->user()->id);
         } catch (ReservationException|PostingException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -366,8 +368,13 @@ class BillingController extends Controller
                 $options->releaseAuthorizations($reservation);   // kart ön provizyonları çıkışta bırakılır
             });
         } catch (ReservationException|PostingException $e) {
+            $balance = (float) $reservation->folios()->where('status', 'open')->sum('balance');
             $due = $dayUse != 0 ? __('pms.billing.day_use_posted', ['amount' => self::money($dayUse), 'currency' => $reservation->currency_code,
-                'balance' => self::money((float) $reservation->folios()->where('status', 'open')->sum('balance'))]).' ' : '';
+                'balance' => self::money($balance)]).' ' : '';
+            if ($credit != 0) {
+                $due .= __($balance < 0 ? 'pms.billing.allowance_credited_refund' : 'pms.billing.allowance_credited', ['amount' => self::money(-$credit),
+                    'currency' => $reservation->currency_code, 'balance' => self::money(abs($balance))]).' ';
+            }
 
             return back()->with('error', $due.$e->getMessage());
         }
