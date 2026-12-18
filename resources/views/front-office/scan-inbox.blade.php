@@ -27,7 +27,7 @@
                 <th>{{ $status === 'pending' ? __('pms.scan.suggestions') : __('pms.scan.linked_to') }}</th><th></th></tr></thead>
             <tbody>
             @forelse ($rows as $row)
-                @php $mrz = json_decode((string) $row->mrz, true); $sugg = (array) json_decode((string) $row->suggestions, true); @endphp
+                @php $mrz = \App\Domain\Core\Services\Scan\ScanInboxService::mrzOf($row); $sugg = (array) json_decode((string) $row->suggestions, true); @endphp
                 <tr data-scan="{{ $row->id }}" class="align-top">
                     <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($row->received_at)->format('d.m.Y H:i') }}</td>
                     <td><a class="text-brand-600 hover:underline font-semibold" href="{{ route('scan-inbox.preview', $row->id) }}" target="_blank" rel="noopener noreferrer">{{ $row->original_name }}</a>

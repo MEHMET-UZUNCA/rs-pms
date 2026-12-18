@@ -39,6 +39,8 @@ class ProfileAnonymizer
             DB::table('pms_profile_communications')->where('profile_id', $profile->id)->delete();
             DB::table('pms_profile_addresses')->where('profile_id', $profile->id)->delete();
             DB::table('pms_profile_identities')->where('profile_id', $profile->id)->delete();
+            // Güvenlik G-3: profile bağlı taramaların okunan MRZ'si, tanı metni ve önerileri (belge no, ad, doğum tarihi) silinir
+            DB::table('pms_scan_inbox')->where('profile_id', $profile->id)->update(['mrz' => null, 'ocr_excerpt' => null, 'suggestions' => null, 'updated_at' => now()]);
             DB::table('pms_payment_tokens')->where('profile_id', $profile->id)->delete();
             DB::table('pms_reservations')->where('profile_id', $profile->id)->update(['booker_name' => null]);
             DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profile->id)->update(['old_values' => null, 'new_values' => null]);

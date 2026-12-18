@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http;
 
+use App\Domain\Core\Services\Scan\ScanInboxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
@@ -34,6 +35,9 @@ class PrivacyTest extends DomainTestCase
         $past->addresses()->create(['type' => 'home', 'line1' => 'Sokak 1', 'city' => 'Girne', 'is_primary' => true]);
         $resId = DB::table('pms_reservations')->where('status', 'checked_out')->value('id');
         DB::table('pms_reservations')->where('id', $resId)->update(['profile_id' => $past->id]);
+        $scan = DB::table('pms_scan_inbox')->insertGetId(['property_id' => $this->property, 'original_name' => 'eski.png', 'file_path' => 'scans/x.png', 'sha256' => str_repeat('a', 64),
+            'mime' => 'image/png', 'size' => 1, 'received_at' => now(), 'status' => 'linked', 'profile_id' => $past->id,
+            'mrz' => ScanInboxService::sealMrz(['document_number' => 'U1234567', 'surname' => 'ESKI']), 'ocr_excerpt' => 'ESKI', 'created_at' => now(), 'updated_at' => now()]);
 
         $this->actingAs($this->user)->get("/profiles/{$past->id}/edit")->assertSee('Anonymise (KVKK)');
         $this->actingAs($this->user)->post("/profiles/{$past->id}/anonymize")->assertSessionHas('status');
@@ -41,6 +45,7 @@ class PrivacyTest extends DomainTestCase
         $this->assertSame(['Anonim', null, null, null, 'Anonim #'.$past->id], [$past->last_name, $past->first_name, $past->birth_date, $past->tax_number, $past->display_name]);
         $this->assertSame(0, $past->communications()->count() + $past->addresses()->count());
         $this->assertSame($past->id, (int) DB::table('pms_reservations')->where('id', $resId)->value('profile_id'));   // konaklama kalır
+        $this->assertSame([null, null], array_values((array) DB::table('pms_scan_inbox')->where('id', $scan)->first(['mrz', 'ocr_excerpt'])));   // G-3
         $this->assertTrue(DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $past->id)->where('action', 'anonymized')->exists());
         $this->assertSame(0, DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $past->id)->where('new_values', 'like', '%Eski%')->count());
     }

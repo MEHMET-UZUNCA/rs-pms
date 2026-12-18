@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Güvenlik G-3: tarama kutusunda MRZ şifreli (Geliştirici 1):** okunan MRZ (belge no, ad, doğum tarihi) `pms_scan_inbox.mrz`'de APP_KEY ile
+  şifreli tutulur; göç sütunu metne çevirip eski kayıtları şifreler. KVKK anonimleştirmesi profile bağlı taramaların MRZ, tanı metni ve
+  önerilerini de siler. docs/27, docs/23. (M.U)
 - **Güvenlik G-2: girişte cevap süresi hesabı açığa çıkarmaz (Geliştirici 1):** bilinmeyen, pasif ya da kilitli kullanıcıda da şifre bcrypt ile
   denetlenir (bilinmeyen kullanıcıda sahte özet); yanlış şifreyle aynı sürede aynı mesaj. docs/27. (M.U)
 - **Güvenlik G-1: kuyruğa alma giriş izni ister (Geliştirici 1):** Queue Rooms'a alma / çıkarma `reservations.view` yerine

@@ -32,6 +32,33 @@ class ScanInboxService
 
     public function __construct(private readonly AttachmentService $attachments, private readonly MrzReader $reader) {}
 
+    /**
+     * Güvenlik G-3: okunan MRZ (belge no, ad, doğum tarihi) veritabanında şifreli durur (pms_scan_inbox.mrz, APP_KEY ile).
+     *
+     * @param  array<string, mixed>|null  $mrz
+     */
+    public static function sealMrz(?array $mrz): ?string
+    {
+        return $mrz ? Crypt::encryptString(json_encode($mrz, JSON_UNESCAPED_UNICODE)) : null;
+    }
+
+    /**
+     * Taramanın MRZ'si (şifre çözülür; göç öncesi düz JSON da okunur).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function mrzOf(?object $row): ?array
+    {
+        $raw = (string) ($row->mrz ?? '');
+        if ($raw === '') {
+            return null;
+        }
+        $json = str_starts_with($raw, '{') ? $raw : rescue(fn () => Crypt::decryptString($raw), '', false);
+        $mrz = json_decode($json, true);
+
+        return is_array($mrz) ? $mrz : null;
+    }
+
     /** Klasör yolu denetimi; sorun yoksa null, varsa hata kodu (pms.scan.errors.*). */
     public function checkPath(?string $path): ?string
     {
@@ -171,7 +198,7 @@ class ScanInboxService
         $top = $candidates[0]['score'] ?? null;
         DB::table('pms_scan_inbox')->where('id', $id)->update([
             'ocr_status' => $ocr['status'], 'ocr_error' => $ocr['error'],
-            'ocr_excerpt' => in_array($ocr['status'], ['no_mrz', 'invalid'], true) ? self::excerpt($ocr['text'] ?? null) : null, 'mrz' => $ocr['mrz'] ? json_encode($ocr['mrz'], JSON_UNESCAPED_UNICODE) : null,
+            'ocr_excerpt' => in_array($ocr['status'], ['no_mrz', 'invalid'], true) ? self::excerpt($ocr['text'] ?? null) : null, 'mrz' => self::sealMrz($ocr['mrz']),
             'suggestions' => $candidates ? json_encode(array_slice($candidates, 0, 5)) : null, 'score' => $top, 'updated_at' => now(),
         ]);
         $best = array_values(array_filter($candidates, fn ($c) => $c['score'] === $top));
@@ -287,7 +314,7 @@ class ScanInboxService
                 'reservation_id' => $reservationId, 'linked_by' => $userId, 'linked_at' => now(), 'auto_linked' => $auto, 'updated_at' => now()]);
             Audit::record('scan_inbox', (int) $locked->id, 'scan_linked', null, ['profile_id' => $profileId, 'reservation_id' => $reservationId,
                 'auto' => $auto, 'score' => $locked->score], null, (int) $locked->property_id);
-            $mrz = json_decode((string) $locked->mrz, true);
+            $mrz = self::mrzOf($locked);
             if ($fillIdentity && is_array($mrz) && ($mrz['valid'] ?? false) && ($mrz['document_number'] ?? '') !== '') {
                 $this->fillIdentity($profileId, $mrz);
             }

@@ -149,6 +149,10 @@ class ScanInboxTest extends DomainTestCase
         $row = DB::table('pms_scan_inbox')->first();
         $this->assertSame(['pending', 70], [$row->status, (int) $row->score]);   // HATA-99: otomatik bağlanmaz
         $this->assertTrue(json_decode($row->suggestions, true)[0]['unverified']);
+        // Güvenlik G-3: MRZ veritabanında şifreli (belge no, soyad düz görünmez), ekranda okunur
+        $this->assertStringNotContainsString('L898902C3', (string) $row->mrz);
+        $this->assertStringNotContainsString('ERIKSSON', (string) $row->mrz);
+        $this->assertSame('L898902C3', ScanInboxService::mrzOf($row)['document_number']);
         Process::assertRan(fn ($process) => is_array($process->command) && $process->command[0] === 'tesseract' && in_array('stdout', $process->command, true)
             && ($process->environment['OMP_THREAD_LIMIT'] ?? null) === '1');   // HATA-97
 

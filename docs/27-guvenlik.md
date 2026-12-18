@@ -12,3 +12,4 @@ düzeltildi. Sunucu tarafı başlık önerileri docs/15 §15.3'te.
 |---|---|---|---|
 | G-1 | Düşük | Kuyruğa alma / çıkarma (Queue Rooms) yalnız `reservations.view` istiyordu; görüntüleme yetkilisi rezervasyonu kuyruğa alabiliyordu | `reservations.checkin` gerekir; düğmeler yetkisize görünmez |
 | G-2 | Düşük | Girişte bilinmeyen, pasif ya da kilitli kullanıcıda şifre özeti denetlenmiyordu; cevap süresinden kullanıcı adının varlığı / durumu anlaşılabiliyordu | Şifre her durumda bcrypt ile denetlenir (bilinmeyende sahte özet) |
+| G-3 | Orta | Tarama kutusunda okunan MRZ (belge no, ad, doğum tarihi) `pms_scan_inbox.mrz` sütununda düz JSON duruyordu; KVKK anonimleştirmesi taramalardaki MRZ ve tanı metnini silmiyordu | MRZ APP_KEY ile şifreli (göç eski kayıtları şifreler, sütun metin); anonimleştirme bağlı taramaların MRZ, tanı metni ve önerilerini siler |
