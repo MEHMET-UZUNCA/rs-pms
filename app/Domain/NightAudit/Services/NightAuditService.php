@@ -429,20 +429,22 @@ class NightAuditService
 
         $rows = DB::table('pms_inventory_daily as i')->join('pms_room_types as rt', 'rt.id', '=', 'i.room_type_id')
             ->where('i.property_id', $property->id)->where('i.date', $bd)->select('i.*', 'rt.code', 'rt.beds')->get();
-        $sold = fn (?int $typeId) => ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'posted')
+        // HATA-116: günübirlik oda satılan odaya (doluluk) sayılmaz, rooms_day_use'a sayılır; geliri oda gelirindedir (Suite8)
+        $sold = fn (?int $typeId, bool $dayUse = false) => ReservationNight::query()->where('property_id', $property->id)->where('stay_date', $bd)->where('status', 'posted')
             ->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))
-            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['in_house', 'checked_out']));
+            ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['in_house', 'checked_out'])->where('is_day_use', $dayUse));
 
         $insert = function (string $dimension, string $key, $inventory, ?int $typeId) use ($property, $bd, $sold, $bucket) {
             $available = (int) $inventory->sum('physical_rooms');
             $roomsSold = (clone $sold($typeId))->count();
-            $roomRevenue = $typeId ? (float) (clone $sold($typeId))->sum('net_amount') : $bucket(['room']);
+            $roomRevenue = $typeId ? (float) (clone $sold($typeId))->sum('net_amount') + (float) $sold($typeId, true)->sum('net_amount') : $bucket(['room']);
             $total = $typeId ? $roomRevenue : $bucket(['room', 'breakfast', 'lunch', 'dinner', 'allinc_food', 'allinc_beverage', 'food', 'beverage', 'minibar', 'telephone', 'spa', 'laundry', 'other']);
             DB::table('pms_daily_statistics')->insert([
                 'property_id' => $property->id, 'business_date' => $bd, 'dimension' => $dimension, 'dimension_key' => $key,
                 'rooms_available' => $available, 'rooms_ooo' => (int) $inventory->sum('out_of_order'), 'rooms_oos' => (int) $inventory->sum('out_of_service'),
                 'rooms_sold' => $roomsSold, 'rooms_comp' => (clone $sold($typeId))->where('is_complimentary', true)->count(),
                 'rooms_house_use' => (clone $sold($typeId))->where('is_house_use', true)->count(),
+                'rooms_day_use' => $sold($typeId, true)->count(),
                 'beds_available' => (int) $inventory->sum(fn ($i) => $i->physical_rooms * $i->beds),
                 'adults' => (int) (clone $sold($typeId))->sum('adults'), 'children' => (int) (clone $sold($typeId))->sum('children'),
                 'arrivals' => Reservation::query()->where('property_id', $property->id)->where('check_in_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),

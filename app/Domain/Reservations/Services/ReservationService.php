@@ -525,6 +525,8 @@ class ReservationService
 
     public function checkOut(Reservation $reservation, ?int $userId = null): Reservation
     {
+        $this->postDayUse($reservation, $userId);   // HATA-116
+
         return DB::transaction(function () use ($reservation, $userId) {
             if ($reservation->status !== 'in_house') {
                 throw new ReservationException(__('pms.err.checkout_status'));
@@ -532,7 +534,9 @@ class ReservationService
             $sync = SyncContext::syncing();   // eski PMS'te çıkış yapıldı: ödeme istenmez, bakiye olduğu gibi kalır
             // SORU-19 / 4: erken çıkışta kalmayacağı gecelerin ön fatura kayıtları geri alınır; alacak oluşursa önce iade edilmeli
             $bdNow = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
-            $released = $sync ? ['nights' => 0] : app(AdvanceBillService::class)->release($reservation, $bdNow, $userId);
+            // HATA-116: günübirlikte bugünün gecesi kalınmış gecedir (ön faturası geri alınmaz)
+            $releaseFrom = $reservation->is_day_use ? CarbonImmutable::parse($bdNow)->addDay()->toDateString() : $bdNow;
+            $released = $sync ? ['nights' => 0] : app(AdvanceBillService::class)->release($reservation, $releaseFrom, $userId);
             if ($released['nights'] > 0 && $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->exists()) {
                 throw new ReservationException(__('pms.adv.err_checkout_balance', ['n' => $released['nights']]));
             }
@@ -577,6 +581,35 @@ class ReservationService
 
             return $reservation->fresh();
         });
+    }
+
+    /**
+     * HATA-116 (Suite8): günübirlik rezervasyonun oda ücreti çıkışta yazılır (gece kapanışını beklemez) ve oda geliridir. Ayrı işlemde
+     * yazılır: bakiye ödenmeden çıkış reddedilse de ücret folyoda kalır, misafir ödeyip yeniden çıkış yapar. İkram / ev kullanımı gecesi
+     * yalnız "yazıldı" olur (gece kapanışı gibi). Eşitlemede (eski PMS ana kaynak) yazılmaz.
+     */
+    private function postDayUse(Reservation $reservation, ?int $userId): void
+    {
+        if (! $reservation->is_day_use || $reservation->status !== 'in_house' || SyncContext::syncing()) {
+            return;
+        }
+        $property = Property::query()->findOrFail($reservation->property_id);
+        $nights = $reservation->nightRows()->where('status', 'expected')->where('stay_date', '<=', $property->current_business_date->toDateString())->with('reservation')->get();
+        foreach ($nights as $night) {
+            DB::transaction(function () use ($property, $night, $userId) {
+                if ($night->is_complimentary || $night->is_house_use) {
+                    $night->update(['status' => 'posted']);
+
+                    return;
+                }
+                try {
+                    $round = DB::table('pms_postings')->where('idempotency_key', 'like', "dayuse:{$night->id}:%:room")->count() + 1;
+                    app(\App\Domain\NightAudit\Services\NightAuditService::class)->postNight($property, $night, $userId, 'check_out', "dayuse:{$night->id}:{$round}");
+                } catch (\App\Domain\Cashiering\Exceptions\PostingException $e) {
+                    throw new ReservationException($e->getMessage());
+                }
+            });
+        }
     }
 
     /**

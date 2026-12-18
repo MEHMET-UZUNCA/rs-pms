@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **HATA-116 — günübirlik çıkışta oda ücreti kaybolmaz (Geliştirici 1):** günübirlik rezervasyonun oda (ve paket) ücreti çıkışta
+  yazılır, ön faturası geri alınmaz; gece kapanışı istatistiğinde oda gelirine ve günübirlik odaya (`rooms_day_use`) sayılır (docs/08). (M.U)
 - **Türetilmiş fiyat kodu üst kodun kısıtlamalarını miras alır (Geliştirici 1, test bulgusu):** üst kodun kapalı / CTA / CTD /
   gece sınırı günleri türetilmiş koda da uygulanır; türetilmiş kodun o güne kendi kısıtlaması girilmişse o geçerlidir (docs/21 §2). (M.U)
 - **HATA-115 — paket yazma ritmi ve ek paketler (Geliştirici 1):** gece kapanışı paketi ritmine göre yazar (her gece / geliş gecesi /

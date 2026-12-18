@@ -68,7 +68,7 @@ Gösterim: ✅ tasarımda var (ekranı yazılanlarda ekran adı da yazılı) · 
 | Fixed Charges | ✅ | `pms_fixed_charges` |
 | Notes, Note Categories | ✅➕ | `pms_notes`, `pms_note_categories` (çok amaçlı) |
 | Amenity, Amenity Cycles | ➕ | `pms_amenities`, `pms_reservation_amenities` |
-| Walk In, Day use | ✅ | `is_walk_in`, `is_day_use`. EKSIK-105: kartta / yeni rezervasyonda "Günübirlik": çıkış = giriş, 0 gece, tek "gece" satırı (fiyat kodundan ya da elle fiyat); gece satışından (envanter, raporlar) düşmez |
+| Walk In, Day use | ✅ | `is_walk_in`, `is_day_use`. EKSIK-105: kartta / yeni rezervasyonda "Günübirlik": çıkış = giriş, 0 gece, tek "gece" satırı (fiyat kodundan ya da elle fiyat); gece satışından (envanter, raporlar) düşmez. HATA-116: oda ücreti çıkışta yazılır (bakiye ödenmeden çıkış reddedilse de ücret folyoda kalır; ön faturası geri alınmaz), oda gelirine ve gece kapanışı istatistiğinde `rooms_day_use`'a sayılır (satılan oda / doluluk dışı) |
 | Cancellation / Reinstate Reasons | ✅ | `pms_reason_codes` |
 | Promotions, Promotion Rules | ✅ | `pms_promotions`, `pms_reservation_night_promotions` |
 | Superblocking, Block Reservation, Block Status, Cut Off | ✅ | `pms_blocks`, `pms_block_inventory` |
