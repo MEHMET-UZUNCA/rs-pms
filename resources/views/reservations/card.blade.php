@@ -197,6 +197,7 @@
                 <label class="flex items-center gap-2"><input type="hidden" name="room_charges_allowed" value="0"><input type="checkbox" name="room_charges_allowed" value="1" @checked($v('room_charges_allowed', true))> {{ __('pms.card.room_charges') }}</label>
                 <label class="flex items-center gap-2" title="{{ __('pms.card.walk_in_hint') }}"><input type="hidden" name="is_walk_in" value="0"><input type="checkbox" name="is_walk_in" value="1" @checked($v('is_walk_in', false))> {{ __('pms.card.walk_in') }}</label>
                 {{-- EKSIK-105: günübirlik (Suite8 day use): çıkış = giriş, tek "gece" fiyatı (fiyat kodundan ya da elle fiyat) --}}
+                @if ($new)<label class="flex items-center gap-2" title="{{ __('pms.card.waitlist_hint') }}"><input type="checkbox" name="waitlist" value="1" @checked(old('waitlist')) data-waitlist> {{ __('pms.card.waitlist') }}</label>@endif
                 <label class="flex items-center gap-2" title="{{ __('pms.card.day_use_hint') }}"><input type="hidden" name="is_day_use" value="0"><input type="checkbox" name="is_day_use" value="1" data-day-use
                     @checked($v('is_day_use', false)) onchange="if (this.checked) { this.form.departure_date.value = this.form.arrival_date.value; }"> {{ __('pms.card.day_use') }}</label>
                 @unless ($new)

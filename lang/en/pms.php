@@ -145,6 +145,12 @@ return [
         'reinstate_penalty_no_perm' => 'Reversing the penalty needs the cashiering correction permission; the penalty stays on the folio.',
         'err_penalty_reason' => 'Enter a reason or a note to reverse the penalty.',
         'penalty_reversed_note' => 'Reservation reinstated: penalty reversed',
+        'waitlist_confirm' => 'Confirm from waitlist',
+        'waitlist_confirm_q' => 'Confirm the reservation from the waitlist? Availability is checked.',
+        'waitlist_confirmed' => ':name (:no) confirmed from the waitlist.',
+        'err_waitlist_status' => 'Only a waitlisted reservation can be confirmed from the waitlist.',
+        'err_waitlist_past' => 'A waitlisted reservation whose arrival date has passed cannot be confirmed; change the dates.',
+        'err_waitlist_room' => 'A waitlisted reservation cannot have a room; confirm it first.',
     ],
 
     // Housekeeping / room status — Suite8 terms
@@ -192,6 +198,8 @@ return [
         'addon_removed' => 'Add-on package removed.',
         'addon_confirm_delete' => 'Remove the add-on package? Nights already posted stay on the folio.',
         'addon_hint' => 'Add-on packages are posted by night audit according to the package posting rhythm (every night / arrival / last night / once): included packages are deducted from the room charge, others are charged in addition. With a manual amount, quantity × amount is posted to the department code of the first package element.',
+        'waitlist' => 'Waitlist',
+        'waitlist_hint' => 'Request taken while full: no inventory, no room; confirm it from the navigator when space opens up (Alt+W).',
     ],
 
     'billing' => [

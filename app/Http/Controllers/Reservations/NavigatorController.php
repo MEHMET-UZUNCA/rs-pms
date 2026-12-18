@@ -224,6 +224,23 @@ class NavigatorController extends Controller
         }, 'pms.res.reinstated');
     }
 
+    /** HATA-123: bekleme listesinden kesinleştir; yer yoksa overbooking yetkilisine "yine de" (kartla aynı kural). */
+    public function confirmWaitlist(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
+    {
+        $this->authorizeProperty($reservation->property_id);
+        try {
+            $service->confirmWaitlist($reservation, $request->user()->id);
+        } catch (ReservationException $e) {
+            $retry = str_starts_with($e->getMessage(), \App\Domain\Reservations\Services\BookingRules::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
+                ? route('reservations.confirm-waitlist', $reservation) : null;
+
+            return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('selected', $reservation->id);
+        }
+
+        return back()->with('status', __('pms.res.waitlist_confirmed', ['name' => $reservation->profile?->display_name, 'no' => $reservation->confirmation_number]))
+            ->with('selected', $reservation->id);
+    }
+
     public function undoCheckIn(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
         return $this->act($reservation, fn () => $service->undoCheckIn($reservation, $request->user()->id), 'pms.res.check_in_undone');

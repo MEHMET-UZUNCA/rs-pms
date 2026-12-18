@@ -146,6 +146,12 @@ return [
         'reinstate_penalty_no_perm' => 'Cezayı geri almak kasa düzeltme yetkisi ister; ceza folyoda kalır.',
         'err_penalty_reason' => 'Cezayı geri almak için neden ya da açıklama girin.',
         'penalty_reversed_note' => 'Rezervasyon geri alındı: ceza geri alındı',
+        'waitlist_confirm' => 'Bekleme listesinden kesinleştir',
+        'waitlist_confirm_q' => 'Rezervasyon bekleme listesinden kesinleştirilsin mi? Müsaitlik denetlenir.',
+        'waitlist_confirmed' => ':name (:no) bekleme listesinden kesinleştirildi.',
+        'err_waitlist_status' => 'Yalnız bekleme listesindeki rezervasyon kesinleştirilir.',
+        'err_waitlist_past' => 'Geliş tarihi geçmiş bekleme listesi rezervasyonu kesinleştirilemez; tarihleri değiştirin.',
+        'err_waitlist_room' => 'Bekleme listesindeki rezervasyona oda verilmez; önce kesinleştirin.',
     ],
 
     'hk' => [
@@ -192,6 +198,8 @@ return [
         'addon_removed' => 'Ek paket kaldırıldı.',
         'addon_confirm_delete' => 'Ek paket kaldırılsın mı? Yazılmış geceler folyoda kalır.',
         'addon_hint' => 'Ek paket, paketin yazma ritmine göre (her gece / geliş / son gece / bir kez) gece kapanışında yazılır: fiyata dahilse oda ücretinden düşülür, değilse ayrıca ücretlendirilir. Elle tutar girilirse adet × tutar, paketin ilk elemanının departman koduna yazılır.',
+        'waitlist' => 'Bekleme listesi',
+        'waitlist_hint' => 'Yer yokken alınan talep: envanter düşmez, oda verilmez; yer açılınca navigatörden kesinleştirilir (Alt+W).',
     ],
 
     'billing' => [

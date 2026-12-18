@@ -123,7 +123,8 @@ class BookingRules
      */
     public function assertCapacity(Reservation $reservation, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): void
     {
-        if (self::exempted() || ! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'waitlist', 'in_house'], true)) {
+        // HATA-123: bekleme listesi envanter düşmez, kapasiteye takılmaz (kesinleştirmede denetlenir)
+        if (self::exempted() || ! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'in_house'], true)) {
             return;
         }
         if ($reservation->reservation_type_id && ! DB::table('pms_reservation_types')->where('id', $reservation->reservation_type_id)->value('deducts_inventory')) {

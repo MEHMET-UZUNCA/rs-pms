@@ -92,7 +92,10 @@ class ReservationCardController extends Controller
                 if (empty($data['tax_exemption_id'])) {
                     unset($data['tax_exemption_id']);   // SORU-13: boşsa profilden gelir
                 }
-                $reservation = $service->create(array_merge($this->fields($data), [
+                if ($request->boolean('waitlist') && ! empty($data['room_id'])) {   // HATA-123: bekleme listesine oda verilmez
+                    throw new ReservationException(__('pms.res.err_waitlist_room'));
+                }
+                $reservation = $service->create(array_merge($this->fields($data), $request->boolean('waitlist') ? ['status' => 'waitlist'] : [], [
                     'property_id' => $property->id, 'profile_id' => $profileId,
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
                     'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'manual_amount' => $data['manual_amount'],

@@ -317,6 +317,31 @@ class ReservationService
     }
 
     /**
+     * HATA-123 (Suite8 Waitlist): bekleme listesindeki rezervasyon müsaitlik varsa kesinleşir. Bekleme listesi envanter düşmez ve kapasite
+     * denetimine girmez; kesinleştirmede gelişten çıkışa her gece için müsaitlik (ve overbooking sınırı) denetlenir — yer yoksa ileti,
+     * reservations.overbooking yetkisiyle "yine de". Geliş tarihi geçmişse kesinleştirilemez (gece kapanışı ayrı ele alır).
+     */
+    public function confirmWaitlist(Reservation $reservation, ?int $userId = null): Reservation
+    {
+        return DB::transaction(function () use ($reservation, $userId) {
+            $reservation = Reservation::query()->lockForUpdate()->findOrFail($reservation->id);
+            if ($reservation->status !== 'waitlist') {
+                throw new ReservationException(__('pms.res.err_waitlist_status'));
+            }
+            $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
+            if ($reservation->arrival_date->toDateString() < $bd) {
+                throw new ReservationException(__('pms.res.err_waitlist_past'));
+            }
+            $reservation->update(['status' => 'confirmed', 'updated_by' => $userId]);
+            $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
+            app(BookingRules::class)->assertCapacity($reservation->fresh());
+            $this->log($reservation, 'waitlist', 'confirmed', $userId);
+
+            return $reservation->fresh();
+        });
+    }
+
+    /**
      * Reinstate (Fidelio): iptal edilmiş ya da no-show rezervasyonu geri alır. Geliş tarihi geçmişse bugüne çekilir (çıkış bugünden sonra olmalı);
      * geceler yeniden kurulur (elle fiyatlar korunur), önceki durumuna (kesin / opsiyon) döner, oda atanmamış olarak kalır.
      */
@@ -391,6 +416,9 @@ class ReservationService
     {
         return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating) {
             $this->assertActive($reservation);
+            if ($reservation->status === 'waitlist' && ! SyncContext::syncing()) {   // HATA-123: bekleme listesine oda verilmez
+                throw new ReservationException(__('pms.res.err_waitlist_room'));
+            }
             if ((int) $room->property_id !== (int) $reservation->property_id || ! $room->is_active || $room->is_pseudo) {
                 throw new ReservationException(__('pms.err.room_not_assignable', ['room' => $room->number]));
             }
