@@ -114,7 +114,7 @@
         </form>
     @endif
     <div class="flex items-center gap-2 px-3 py-2 border-t border-line">
-        @can('permission', 'housekeeping.view')<a href="{{ route('housekeeping.index') }}" class="btn">{{ __('pms.menu.room_status') }}</a>@endcan
+        @if (\App\Support\RouteAccess::allows('housekeeping.index'))<a href="{{ route('housekeeping.index') }}" class="btn" data-disc-hk-link>{{ __('pms.menu.room_status') }}</a>@endif
         <a href="{{ route('home') }}" class="btn ml-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a>
     </div>
 </div>

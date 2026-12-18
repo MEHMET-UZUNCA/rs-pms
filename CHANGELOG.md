@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Kat hizmetleri, oda ve gece kapanışı ekranlarında izinli bağlantı (`<x-route-link>`):** oda geçmişindeki onay numarası ve gece kapanışı
+  kontrollerindeki folyo bağlantısı `<x-route-link>` ile verilir; kullanıcı hedef ekranı açamıyorsa düz metin (`data-no-access`). Kat hizmetleri
+  servis bayrağı (oda geçmişine) da aynı bileşende. Gezinme düğmeleri (kuyruktaki ve uyuşmazlık ekranındaki kat hizmetleri, mobildeki masaüstü,
+  minibar) ve Otel Durumu'ndaki kat hizmetleri okları `RouteAccess::allows()` ile — aynı rota izin tablosu; düğme izin yoksa gizli kalır (düz metin
+  düğme yanıltıcı). Satır içi `@can` denetimleri kalktı. Test: `HousekeepingLinkPermissionTest`.
+
 - **HATA-139: paylaşımlı oda istatistikte bir oda:** 12.04'te 2023 / 2024 aynı odayı paylaşıyordu; gece kapanışı 22 oda / %14,19 yazdı,
   Manager ve Bütçe / Gerçekleşen 21 / %13,5 gösterdi. Gece kapanışı istatistiği her geceyi oda sayıyordu, raporlar paylaşımı biliyordu.
   Artık kural tek yerde (ShareRoom): DailyStatistics (total, oda tipi) ve DimensionStatistics (bütün boyutlar) da paylaşılan odayı bir

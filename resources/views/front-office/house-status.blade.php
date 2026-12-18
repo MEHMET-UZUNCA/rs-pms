@@ -4,9 +4,9 @@
 @php
     $m = $s['movement']; $hk = $s['housekeeping']; $e = $s['end_of_day'];
     $money = fn ($v) => number_format((float) $v, 2, ',', '.');
-    $can = fn (string $p) => Gate::allows('permission', $p);
-    $nav = fn (string $f) => $can('reservations.view') ? route('reservations.navigator', ['f' => $f]) : null;
-    $hkLink = fn (?string $f) => $can('housekeeping.view') ? route('housekeeping.index', $f ? ['f' => $f] : []) : null;
+    // Kat hizmetleri okları hedef ekran açılabiliyorsa (RouteAccess, <x-route-link> ile aynı kural); rezervasyon gezgini rotası izinsiz, okları reservations.view ister
+    $nav = fn (string $f) => Gate::allows('permission', 'reservations.view') ? route('reservations.navigator', ['f' => $f]) : null;
+    $hkLink = fn (?string $f) => \App\Support\RouteAccess::allows('housekeeping.index') ? route('housekeeping.index', $f ? ['f' => $f] : []) : null;
     $cell = 'w-20 text-right tabular-nums border border-line rounded px-2 py-0.5 bg-surface';
 @endphp
 <div class="win flex-1">

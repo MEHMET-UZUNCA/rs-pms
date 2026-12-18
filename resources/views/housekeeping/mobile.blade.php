@@ -37,7 +37,7 @@
                             @class(['px-3 h-9 rounded uppercase', 'bg-brand-600 text-white' => app()->getLocale() === $code, 'bg-surface' => app()->getLocale() !== $code])>{{ $code }}</button>
                     @endforeach
                 </form>
-                @can('permission', 'housekeeping.view')<a href="{{ route('housekeeping.index') }}" class="block px-3 py-2.5 hover:bg-brand-50" data-hkm-desktop>{{ __('pms.hkm.desktop') }}</a>@endcan
+                @if (\App\Support\RouteAccess::allows('housekeeping.index'))<a href="{{ route('housekeeping.index') }}" class="block px-3 py-2.5 hover:bg-brand-50" data-hkm-desktop>{{ __('pms.hkm.desktop') }}</a>@endif
                 <a href="{{ route('password.edit') }}" class="block px-3 py-2.5 hover:bg-brand-50" data-hkm-password>{{ __('pms.password.menu') }}</a>
                 <form method="POST" action="{{ route('logout') }}" class="border-t border-line">@csrf
                     <button class="w-full text-left px-3 py-2.5 hover:bg-brand-50" data-hkm-logout>{{ __('pms.hkm.logout') }}</button></form>
@@ -132,9 +132,9 @@
                     </form>
                     @if (in_array($r->hk_status, ['clean', 'inspected'], true))<a href="{{ route('housekeeping.inspect', ['room' => $r->number, 'back' => 'mobile']) }}" class="btn h-11 justify-center" data-inspect-link>{{ __('pms.insp.link') }}</a>@endif
                 @endif
-                @can('permission', 'housekeeping.minibar')
+                @if (\App\Support\RouteAccess::allows('housekeeping.minibar'))
                     <a href="{{ route('housekeeping.minibar', ['room' => $r->number, 'from' => 'mobile']) }}" class="btn h-11 justify-center" data-minibar-link>{{ __('pms.minibar.title') }}</a>
-                @endcan
+                @endif
                 @if ($canReport)
                     <form method="POST" action="{{ route('requests.store') }}" class="flex flex-col gap-2">
                         @csrf
