@@ -73,12 +73,35 @@ class ReservationOptionsService
     {
         $out = DB::table('pms_alerts')->where('alertable_type', Reservation::class)->where('alertable_id', $r->id)->where('is_active', true)
             ->where('area', $area)->orderBy('id')->pluck('message')->all();
+        if ($area === 'check_out') {
+            array_push($out, ...$this->incomingRoutings($r));   // HATA-113
+        }
         if ($area === 'check_in') {
             array_push($out, ...DB::table('pms_notes')->where('notable_type', Reservation::class)->where('notable_id', $r->id)->where('show_on_check_in', true)
                 ->orderBy('id')->pluck('note')->all());
         }
 
         return array_values(array_map('strval', $out));
+    }
+
+    /**
+     * HATA-113 (Suite8 check-out'ta routing gösterir): başka açık rezervasyonların harcamaları bu rezervasyona (ya da folyosuna)
+     * yönlendiriliyorsa çıkışta uyarılır; çıkıştan sonra o harcamalar kaynağın kendi folyosunda kalır (yönlendirme hedefi kapanır).
+     *
+     * @return list<string>
+     */
+    public function incomingRoutings(Reservation $r): array
+    {
+        $folios = DB::table('pms_folios')->where('reservation_id', $r->id)->pluck('id')->all();
+
+        return DB::table('pms_routing_rules as x')->join('pms_reservations as s', 's.id', '=', 'x.source_reservation_id')
+            ->leftJoin('pms_rooms as room', 'room.id', '=', 's.room_id')->leftJoin('pms_profiles as g', 'g.id', '=', 's.profile_id')
+            ->where('x.is_active', true)->where('s.id', '<>', $r->id)->whereIn('s.status', ['confirmed', 'in_house'])
+            ->where(fn ($q) => $q->where(fn ($w) => $w->where('x.target_type', 'reservation')->where('x.target_reservation_id', $r->id))
+                ->orWhere(fn ($w) => $w->where('x.target_type', 'folio')->whereIn('x.target_folio_id', $folios ?: [0])))
+            ->groupBy('s.id', 's.confirmation_number', 'room.number', 'g.display_name')->orderBy('s.id')
+            ->get(['s.confirmation_number', 'room.number', 'g.display_name'])
+            ->map(fn ($s) => __('pms.opt.routing_incoming', ['room' => $s->number ?? '—', 'name' => (string) $s->display_name, 'no' => $s->confirmation_number]))->all();
     }
 
     /* ---------- notlar ---------- */

@@ -2,6 +2,31 @@
 
 ## Geliştirme
 
+- **Folyo ekranında Ön fatura düğmesi kesilmez (Geliştirici 1, test turu 3 düşük c):** dar yan panelde uzun etiket satır kaydırır. (M.U)
+- **Blok ekranında son tarihler, attrition ve gece fiyatı (Geliştirici 1, test turu 3 düşük b):** blok formunda isim listesi ve
+  depozito son tarihi, attrition %; gece gece kotada gece fiyatı — üyenin gecesi fiyat kodu yerine bu fiyatla yazılır (docs/03). (M.U)
+- **Opsiyondan sonra iptal edilen blok üyesinin odası otele döner (Geliştirici 1, test turu 3 düşük a):** bırakılmış gecelerde
+  boşalan oda bloğa değil genel müsaitliğe geçer (docs/03 blok kuralları). (M.U)
+- **SORU-24 kararı — blok bırakma günü gece gece (Geliştirici 1):** Varsayılan (Suite8): her gece o geceye N gün kalınca bırakılır
+  (mevcut davranış); bütün bloğun bırakılması opsiyon tarihiyle. Belgelendi, ayar eklenmedi (docs/03 blok kuralları). (M.U)
+- **HATA-113 — gelen yönlendirmesi olan misafirin çıkışında uyarı (Geliştirici 1):** başka açık rezervasyonun harcamaları bu
+  misafire yönlendiriliyorsa check-out (tekli ve blok toplu) önce uyarır: kaynak oda, ad, onay no ve çıkıştan sonra harcamaların
+  kaynağın kendi folyosunda kalacağı (docs/24 §1). (M.U)
+- **HATA-108 — alınmış üyesi olan oda tipi bloktan çıkarılamaz (Geliştirici 1):** blok düzenlemede üyesi olan tipin kotası artık
+  sessizce silinmez, kayıt iletiyle reddedilir (docs/03 blok kuralları). (M.U)
+- **EKSIK-111 — cari alacak sonraki faturaya uygulanır (Geliştirici 1):** açık alacak satırı (eksi elle borç / aktarım) "Alacağı
+  uygula" ile işaretli ya da en eski açık faturaya uygulanır, geri alınabilir (`pms_ar_allocations.credit_ar_invoice_id`); geçmiş
+  tarihli yaşlandırma uygulamayı tarihiyle sayar. Dağıtılmamış tahsilat sonraki faturaya dağıtılır. Hatırlatma mektubu alacakları,
+  dağıtılmamış tahsilatları ve net ödenecek tutarı gösterir (docs/17 madde 10). (M.U)
+- **HATA-110 — eksi elle cari kayıt her yerde sayılır (Geliştirici 1):** cari bakiye tek kaynaktan (satır tutarları − tahsilatlar,
+  ekstreyle aynı); yaşlandırma durumdan bağımsız açık tutarla. Eski "paid" durumlu eksi elle borç da liste, bakiye, yaşlandırma ve
+  kredi limiti denetiminde ekstreyle aynı sonucu verir (docs/17). (M.U)
+- **HATA-109 — blok kesinleşince üyeler de kesinleşir (Geliştirici 1):** blok tentative → definite olunca önceden alınmış kesin
+  olmayan üyeler confirmed olur (durum geçmişiyle), envanter yenilenir; mevcut kesin blokların üyeleri veri göçüyle düzeltilir
+  (docs/03 blok kuralları). (M.U)
+- **HATA-107 — blok kotasını aşan değişiklik 500 vermez (Geliştirici 1):** kotayı alınanın altına indirmek, kota doluyken iptal
+  edilmiş üyeyi geri almak ve üyenin oda tipini dolu tipe değiştirmek iletiyle reddedilir (Varsayılan (Suite8)). Müsaitlik ve blok
+  hesapları alınan > kota olan eski veride MariaDB'de taşmaz (docs/03 blok kuralları). (M.U)
 - **Aktarılan indirim kodunu korur (Geliştirici 1, test turu 2 L1):** indirim (rebate) kaydı aktarılınca hedefteki kopya
   `rebate_code_id` ve notu (ücretsiz adet) taşır (docs/20 §5). (M.U)
 - **Kasa kapanış iletisi rapor sayfasında (Geliştirici 1, test turu 1 düşük b):** vardiya kapanınca açılan kasa raporunun araç

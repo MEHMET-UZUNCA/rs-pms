@@ -411,6 +411,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         // Geliştirici 1: Suite8 A/R — dağıtım / geri alma, hesaplar arası aktarım, silme (write-off, ayrı yetki)
         Route::post('/{id}/payments/{payment}/allocate', [ArController::class, 'allocate'])->whereNumber(['id', 'payment'])->name('payment.allocate');
         Route::post('/{id}/allocations/{allocation}/cancel', [ArController::class, 'unallocate'])->whereNumber(['id', 'allocation'])->name('allocation.cancel');
+        Route::post('/{id}/credits/{credit}/apply', [ArController::class, 'applyCredit'])->whereNumber(['id', 'credit'])->name('credit.apply');   // EKSIK-111
         Route::post('/{id}/invoices/transfer', [ArController::class, 'transfer'])->whereNumber('id')->name('invoices.transfer');
         Route::post('/{id}/invoices/write-off', [ArController::class, 'writeOff'])->whereNumber('id')->middleware('permission:cashiering.ar_write_off')->name('invoices.write_off');
         Route::post('/{id}/statement/send', [ArController::class, 'mailStatement'])->whereNumber('id')->name('statement.mail');

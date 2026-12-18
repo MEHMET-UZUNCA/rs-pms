@@ -52,6 +52,9 @@ class AdvanceBillCardWarningTest extends DomainTestCase
         DB::table('pms_rooms')->where('id', $room->id)->update(['hk_status' => 'clean']);
         $svc->assignRoom($r->fresh(), $room->fresh());
         $svc->checkIn($r->fresh());
+        // düşük (c): folyo ekranındaki Ön fatura düğmesi satır kaydırır (kesilmez)
+        $this->actingAs($this->admin)->get("/folios/reservations/{$r->id}")->assertOk()
+            ->assertSee('class="btn btn-side w-full !h-auto min-h-8 py-1 !whitespace-normal text-left leading-tight" data-advance-bill-button', false);
         app(AdvanceBillService::class)->post($r->fresh());
         $amounts = fn () => DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->pluck('amount')->map(fn ($a) => (float) $a)->all();
         $before = $amounts();

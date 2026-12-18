@@ -123,10 +123,14 @@ class ArController extends Controller
                 ->orderByDesc('w.id')->get(['w.*', 'u.username as received_username']),
             'suggestedWithholding' => $this->ar->withholdingSuggestion($a),
             // Suite8: dağıtımlar (geri alınabilir), silme neden kodları
-            'allocations' => DB::table('pms_ar_allocations as x')->join('pms_ar_payments as p', 'p.id', '=', 'x.ar_payment_id')->join('pms_ar_invoices as i', 'i.id', '=', 'x.ar_invoice_id')
-                ->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->where('p.ar_account_id', $id)->whereNull('x.reversed_at')
-                ->whereNull('p.reversal_of_id')->whereNotIn('p.id', $reversed->keys())->orderByDesc('x.id')->limit($all ? 500 : 50)
-                ->get(['x.id', 'x.amount', 'x.allocated_on', 'p.payment_date', 'p.reference as payment_reference', 'i.reference as invoice_reference', 'inv.invoice_number', 'i.document_date']),
+            // EKSIK-111: alacak uygulamaları da (tahsilatsız, credit_ar_invoice_id)
+            'allocations' => DB::table('pms_ar_allocations as x')->leftJoin('pms_ar_payments as p', 'p.id', '=', 'x.ar_payment_id')->join('pms_ar_invoices as i', 'i.id', '=', 'x.ar_invoice_id')
+                ->leftJoin('pms_ar_invoices as c', 'c.id', '=', 'x.credit_ar_invoice_id')
+                ->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->where('i.ar_account_id', $id)->whereNull('x.reversed_at')
+                ->where(fn ($q) => $q->whereNull('x.ar_payment_id')->orWhere(fn ($w) => $w->whereNull('p.reversal_of_id')->whereNotIn('p.id', $reversed->keys())))
+                ->orderByDesc('x.id')->limit($all ? 500 : 50)
+                ->get(['x.id', 'x.amount', 'x.allocated_on', 'x.credit_ar_invoice_id', 'p.payment_date', 'p.reference as payment_reference', 'c.document_date as credit_date',
+                    'c.reference as credit_reference', 'i.reference as invoice_reference', 'inv.invoice_number', 'i.document_date']),
             'writeOffReasons' => Gate::allows('permission', 'cashiering.ar_write_off') ? DB::table('pms_reason_codes')->where('property_id', $p->id)->where('category', 'ar_write_off')
                 ->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']) : collect(),
         ]);
@@ -225,11 +229,25 @@ class ArController extends Controller
         return back()->with('status', __('pms.ar.allocated'));
     }
 
+    /** EKSIK-111: açık alacak satırı işaretli faturalara (yoksa en eski açık faturadan) uygulanır. */
+    public function applyCredit(Request $request, int $id, int $credit): RedirectResponse
+    {
+        $this->account($id);
+        DB::table('pms_ar_invoices')->where('ar_account_id', $id)->where('id', $credit)->exists() || abort(404);
+        try {
+            $applied = $this->ar->applyCredit($credit, array_map('intval', (array) $request->input('invoices', [])), $request->user()->id);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', __('pms.ar.credit_applied', ['amount' => number_format($applied, 2, ',', '.')]));
+    }
+
     /** Suite8 un-allocation: dağıtım geri alınır, fatura yeniden açılır. */
     public function unallocate(Request $request, int $id, int $allocation): RedirectResponse
     {
         $this->account($id);
-        DB::table('pms_ar_allocations as a')->join('pms_ar_payments as p', 'p.id', '=', 'a.ar_payment_id')->where('p.ar_account_id', $id)->where('a.id', $allocation)->exists() || abort(404);
+        DB::table('pms_ar_allocations as a')->join('pms_ar_invoices as i', 'i.id', '=', 'a.ar_invoice_id')->where('i.ar_account_id', $id)->where('a.id', $allocation)->exists() || abort(404);
         try {
             $this->ar->unallocate($allocation, $request->user()->id);
         } catch (RuntimeException $e) {
@@ -358,8 +376,13 @@ class ArController extends Controller
 
         return view('cashiering.ar.reminder', ['a' => $a, 'level' => $level, 'bd' => $bd,
             'overdue' => DB::table('pms_ar_invoices as i')->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->leftJoin('pms_folios as f', 'f.id', '=', 'i.folio_id')
-                ->where('i.ar_account_id', $id)->whereIn('i.status', ['open', 'partially_paid'])->where('i.due_date', '<', $bd->toDateString())
-                ->orderBy('i.due_date')->get(['i.*', 'inv.invoice_number', 'f.folio_number'])]);
+                ->where('i.ar_account_id', $id)->whereIn('i.status', ['open', 'partially_paid'])->where('i.due_date', '<', $bd->toDateString())->where('i.open_amount', '>', 0)
+                ->orderBy('i.due_date')->get(['i.*', 'inv.invoice_number', 'f.folio_number']),
+            // EKSIK-111: açık alacaklar ve dağıtılmamış tahsilatlar mektupta gösterilir, net ödenecek tutardan düşülür
+            'credits' => DB::table('pms_ar_invoices as i')->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->where('i.ar_account_id', $id)
+                ->where('i.open_amount', '<', 0)->orderBy('i.document_date')->get(['i.document_date as date', 'i.reference', 'inv.invoice_number', 'i.open_amount as amount'])
+                ->concat(DB::table('pms_ar_payments')->where('ar_account_id', $id)->whereNull('reversal_of_id')->where('unallocated_amount', '>', 0)->orderBy('payment_date')
+                    ->get(['payment_date as date', 'reference', DB::raw('NULL as invoice_number'), DB::raw('-unallocated_amount as amount')]))]);
     }
 
     private function save(Request $request, ?object $account): RedirectResponse

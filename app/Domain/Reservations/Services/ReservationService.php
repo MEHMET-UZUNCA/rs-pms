@@ -687,6 +687,9 @@ class ReservationService
         $promoPlan = $manual === null ? app(PromotionService::class)->plan($reservation, array_keys($overrides)) : null;
         $promoRows = [];
         $belowPackage = [];   // HATA-100
+        // Düşük (b): blok gece fiyatı (Suite8 block rate) — elle / gece fiyatı yoksa fiyat kodunun yerine; elle fiyat sayılmaz
+        $blockRates = $reservation->block_id ? DB::table('pms_block_inventory')->where('block_id', $reservation->block_id)->where('room_type_id', $reservation->room_type_id)
+            ->whereNotNull('rate_override')->get(['date', 'rate_override'])->mapWithKeys(fn ($r) => [substr((string) $r->date, 0, 10) => (float) $r->rate_override])->all() : [];
 
         for ($day = CarbonImmutable::parse($reservation->arrival_date); $day->lte($last); $day = $day->addDay()) {
             if (in_array($day->toDateString(), $existing, true)) {
@@ -700,7 +703,8 @@ class ReservationService
                 isset($overrides[$day->toDateString()]) => [$meta[$day->toDateString()]['source'] ?? 'legacy', $meta[$day->toDateString()]['reason'] ?? null],
                 default => ['card', $manualReason],
             };
-            $amount = $override ?? $quote->amount;
+            $blockRate = $override === null ? ($blockRates[$day->toDateString()] ?? null) : null;
+            $amount = $override ?? $blockRate ?? $quote->amount;
             if ($amount === null) {
                 throw new ReservationException(__('pms.err.no_rate', ['rate' => $rateCode->code, 'date' => $day->format('d.m.Y')]));
             }
@@ -730,7 +734,7 @@ class ReservationService
                 $belowPackage[] = __('pms.nprice.below_package_item', ['date' => $day->format('d.m.Y'), 'amount' => number_format((float) $amount, 2, ',', '.'),
                     'package' => number_format((float) $included, 2, ',', '.')]);
             }
-            $promoDiscount = $promoPlan && $source === null ? app(PromotionService::class)->discount($promoPlan, $date, (float) $amount, (float) $included) : 0.0;
+            $promoDiscount = $promoPlan && $source === null && $blockRate === null ? app(PromotionService::class)->discount($promoPlan, $date, (float) $amount, (float) $included) : 0.0;
             if ($promoDiscount > 0) {
                 $amount = round((float) $amount - $promoDiscount, 2);
                 $net = $this->taxes->split($rateCode->roomTransactionCode, (float) $amount, $day)['net'];

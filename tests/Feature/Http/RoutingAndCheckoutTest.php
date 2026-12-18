@@ -58,6 +58,25 @@ class RoutingAndCheckoutTest extends DomainTestCase
         $this->assertSame(1, (int) Folio::find($postings->charge($w1, $this->tc('130'), 10)->folio_id)->window);
     }
 
+    /** HATA-113: başka misafirin harcamaları yönlendirilen misafirin çıkışında uyarı; çıkıştan sonra harcamalar kaynağın folyosunda kalır. */
+    public function test_check_out_warns_about_incoming_routing(): void
+    {
+        $source = $this->guest('1102');
+        $target = $this->guest('1103');
+        $this->actingAs($this->user)->post("/reservations/{$source->id}/routing", ['code' => '130', 'target_type' => 'reservation', 'target' => $target->confirmation_number])
+            ->assertSessionHas('status');
+        $w1 = Folio::where('reservation_id', $source->id)->where('window', 1)->firstOrFail();
+        $this->assertSame((int) $target->id, (int) Folio::find(app(PostingService::class)->charge($w1, $this->tc('130'), 50)->folio_id)->reservation_id);
+
+        $msg = __('pms.opt.routing_incoming', ['room' => '1102', 'name' => $source->profile->display_name, 'no' => $source->confirmation_number]);
+        $this->actingAs($this->user)->post("/folios/reservations/{$target->id}/check-out", ['to_account' => 1])
+            ->assertSessionHas('alerts', fn ($a) => in_array($msg, $a, true));
+        $this->assertSame('in_house', $target->fresh()->status);
+        $this->actingAs($this->user)->post("/folios/reservations/{$target->id}/check-out", ['to_account' => 1, 'alerts_seen' => 1])->assertSessionHas('status');
+        $this->assertSame('checked_out', $target->fresh()->status);
+        $this->assertSame((int) $source->id, (int) Folio::find(app(PostingService::class)->charge($w1, $this->tc('130'), 20)->folio_id)->reservation_id);
+    }
+
     public function test_check_out_with_balance_moves_it_to_a_new_account(): void
     {
         $r = $this->guest();
