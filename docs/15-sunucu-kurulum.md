@@ -251,6 +251,8 @@ bütün istekler 1.030 → 381 ms (4 çekirdek, 4 PHP işçisi; yük altındaki 
   Ayarlar → Kullanıcılar → *Kilidi aç* (Alt+K, izin `setup.users.unlock`) açar; kilitlenme ve açılma değişiklik kaydına yazılır.
 - Rol atama / rol izinleri: kişi yalnız kendi rolündeki izinlerin alt kümesini atayabilir, kendinde olmayan izni ekleyip kaldıramaz
   (admin ve SUP hariç). Roller bütün tesislerde ortaktır.
+- Kişi rolünde kendisinde olmayan izin bulunan kullanıcıyı düzenleyemez, şifresini sıfırlayamaz, kilidini açamaz (G-9; admin ve SUP hariç);
+  listede o kullanıcıda bu düğmeler çalışmaz.
 - Bütün cevaplarda `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`;
   HTML sayfalarında CSP, HTTPS'te HSTS (§15.3, docs/27).
 

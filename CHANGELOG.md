@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Güvenlik G-9 (Yüksek): kendisinden yetkili kullanıcı yönetilemez (Geliştirici 1):** kullanıcı yönetimi izni olan kişi, rolünde kendisinde
+  olmayan izin bulunan kullanıcıyı düzenleyemez, şifresini sıfırlayamaz, kilidini açamaz (admin / SUP hariç); önceden IT yetkilisi
+  yöneticinin şifresini sıfırlayıp onun adıyla girebiliyordu. Listede o kullanıcıda Düzenle / Şifre / Kilidi aç çalışmaz. docs/27, docs/15. (M.U)
 - **Güvenlik G-8: özel disk rotası kapalı (Geliştirici 1):** `storage/app/private` için Laravel'in imzalı `/storage/{path}` indirme / yükleme
   rotası kullanılmıyordu, kapatıldı; ekler ve taramalar yalnız yetki denetleyen ekranlardan verilir. docs/27. (M.U)
 - **Güvenlik G-7: CSP, HSTS, Permissions-Policy (Geliştirici 1):** HTML sayfalarına Content-Security-Policy (kaynaklar yalnız bu sunucudan,

@@ -324,6 +324,7 @@ return [
         'new_hint' => 'Kaydedince geçici şifre üretilir ve bir kez gösterilir. Kullanıcı ilk girişte değiştirmek zorunda.',
         'err_username' => 'Kullanıcı adında yalnız harf, rakam, nokta, tire ve alt çizgi olabilir.',
         'err_self_inactive' => 'Kendi hesabınızı pasif yapamazsınız.', 'err_self_role' => 'Kendinize Kullanıcılar ve Roller yetkisi olmayan bir rol veremezsiniz.',
+        'err_target_exceeds' => 'Bu kullanıcının rolünde sizde olmayan izinler var (:codes); düzenleyemez, şifresini sıfırlayamaz ya da kilidini açamazsınız.',
     ],
 
     'roles' => [

@@ -324,6 +324,7 @@ return [
         'new_hint' => 'A temporary password is created and shown once after saving. The user must change it at first login.',
         'err_username' => 'Login may contain letters, digits, dot, dash and underscore only.',
         'err_self_inactive' => 'You cannot set your own account inactive.', 'err_self_role' => 'You cannot give yourself a role without the Users and Roles permission.',
+        'err_target_exceeds' => 'This user\'s role has permissions you do not hold (:codes); you cannot edit them, reset their password or unlock them.',
     ],
 
     'roles' => [

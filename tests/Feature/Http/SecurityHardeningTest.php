@@ -70,6 +70,24 @@ class SecurityHardeningTest extends DomainTestCase
         $admin = User::create(['username' => 'QSUP', 'name' => 'QA', 'email' => 'qsup2@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => $sup]);
         $this->actingAs($admin)->post('/settings/users', ['username' => 'QNEW2'] + $form($sup))->assertSessionHasNoErrors();
+
+        // Güvenlik G-9: kendisinden yetkili kullanıcının (SUP) şifresini sıfırlayamaz, düzenleyemez, kilidini açamaz; düğmeler görünmez
+        $hash = DB::table('pms_users')->where('id', $admin->id)->value('password');
+        $this->actingAs($actor)->post("/settings/users/{$admin->id}/password")->assertSessionHas('error');
+        $this->assertSame($hash, DB::table('pms_users')->where('id', $admin->id)->value('password'));
+        $this->assertNull(session('temp_password'));
+        $this->actingAs($actor)->get("/settings/users/{$admin->id}/edit")->assertForbidden();
+        $this->actingAs($actor)->put("/settings/users/{$admin->id}", ['username' => 'QSUP', 'name' => 'Ele geçirildi', 'locale' => 'en', 'role_id' => $sup, 'is_active' => 1])
+            ->assertSessionHasErrors('is_active');
+        $this->assertSame('QA', DB::table('pms_users')->where('id', $admin->id)->value('name'));
+        DB::table('pms_users')->where('id', $admin->id)->update(['locked_at' => now()]);
+        DB::table('pms_role_permissions')->insert(['role_id' => $mgr, 'permission_id' => $perm('setup.users.unlock')]);
+        $this->actingAs($actor)->post("/settings/users/{$admin->id}/unlock")->assertSessionHas('error');
+        $list = $this->actingAs($actor)->get('/settings/users')->assertOk()->getContent();
+        $this->assertStringNotContainsString(route('setup.users.password', $admin->id).'"', $list);
+        $qnew = DB::table('pms_users')->where('username', 'QNEW')->value('id');
+        $this->assertStringContainsString(route('setup.users.password', $qnew).'"', $list);   // kendi alt kümesindeki kullanıcı
+        $this->actingAs($actor)->post("/settings/users/{$qnew}/password")->assertSessionHas('temp_password');
     }
 
     public function test_security_headers_and_shared_cache_check(): void
