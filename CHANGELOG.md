@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Wording: tarih karşılaştırma iletisinde "tarihi" iki kez yazılmıyor (Geliştirici 1):** Yönlendirme hatası "Bitiş tarihi Başlangıç tarihi
+  tarihi ya da sonrası olmalı." diyordu. Alan adı "… tarihi" ile bitiyorsa (Başlangıç tarihi, fiyat başlangıç / bitiş tarihleri) Türkçe
+  iletideki ikinci "tarihi" yazılmaz: "Bitiş tarihi Başlangıç tarihi ya da sonrası olmalı.", "… Başlangıç tarihinden sonra olmalı.".
+  HATA-138 çiftleri (komisyon, promosyon, finans hesabı) denetlendi. İngilizce iletiler sadeleşti: "End date must be on or after Start date.".
+  Belge: docs/07. Test: ValidationWordingTest.
 - **Düşük (r): çözülemeyen tarih 500 yerine doğrulama hatası (Geliştirici 1):** `/settings/promotions` gg.aa.yyyy tarihi `date` kuralından
   geçirip ham kaydediyordu; MariaDB 500 (SQLSTATE 22007) veriyordu. Promosyon tarihleri artık iş günü tarih çözücüsüyle (ISO, gg.aa.yyyy,
   "t", "+1" …) ISO'ya çevrilir; çözülemeyen değer 422 olur. Aynı açık (çözülemeyince ham değerin `date` kuralına gitmesi, ör. "next monday")

@@ -440,6 +440,9 @@ Formların POST alanları da yeni adları kullanır (ör. onay mektubu `lang`, c
 2. `lang/<kod>/meta.php` içinde görünen adı yazın: `return ['name' => 'Deutsch'];`
 3. `pms.php` (arayüz) ve isteğe bağlı `letter.php` (onay mektubu; varsa mektup dili olarak da sunulur) dosyalarını çevirin.
    Laravel doğrulama iletileri için `validation.php` eklenebilir (`lang/tr/validation.php` örnek).
+   Tarih karşılaştırma iletilerinde (`after`, `before`, …) `:date` ya tarih / tarih sözcüğü (`date_words`: bugün, yarın) ya da diğer alanın
+   adıdır. Türkçe ileti ":date tarihi / tarihinden" der; alan adı zaten "… tarihi" ile bitiyorsa ("Başlangıç tarihi") ikinci "tarihi"
+   yazılmaz (AppServiceProvider). İngilizce: "End date must be on or after Start date."
 4. `php artisan pms:lang-check <kod> --keys` eksik / fazla anahtarları listeler; eksik anahtar arayüzde İngilizce görünür
    (İngilizce varsayılan ve yedek dildir). Aynı dosyada aynı düzeyde iki kez yazılmış anahtar da hata sayılır (PHP sonuncuyu
    tutar, ilki sessizce ezilir). Canlıda `php artisan config:cache` yeniden çalıştırılır.
