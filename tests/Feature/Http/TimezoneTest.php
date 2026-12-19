@@ -156,6 +156,6 @@ class TimezoneTest extends DomainTestCase
         $state = DbTimezone::state();
         $this->assertNotNull($state);
         $this->assertSame($state['zone'], DB::selectOne('select @@session.time_zone as tz')->tz);
-        $this->assertEqualsWithDelta(now()->getTimestamp(), CarbonImmutable::parse(DB::selectOne('select now() as n')->n)->getTimestamp(), 120);
+        $this->assertSame(now()->getOffset(), (int) DB::selectOne('select timestampdiff(second, utc_timestamp(), now()) as d')->d);   // oturum otel saati farkında
     }
 }

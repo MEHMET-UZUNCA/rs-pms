@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **HATA-142 test (Geliştirici 1):** MariaDB oturum saat dilimi testi gerçek saat yerine oturumun UTC farkını karşılaştırır (testler sabit tarihe gider).
 - **HATA-142 ek: Fidelio aktarımında serbest biçimli tarih yerel saatte (Geliştirici 1):** `01.12.2026` gibi değerler
   `strtotime` ile okunuyordu ve UTC'ye çevriliyordu; otel saatinde bir gün geri (30.11) düşüyordu. Artık uygulama saat diliminde okunuyor.
   Test: FidelioImportTest.
