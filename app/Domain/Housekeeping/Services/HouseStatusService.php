@@ -21,7 +21,10 @@ class HouseStatusService
     {
         $property = Property::query()->findOrFail($propertyId);
         $bd = $property->current_business_date->toDateString();
-        $today = now()->toDateString();
+        // Düşük v — Varsayılan (Suite8): "aynı gün rezervasyon" iş gününe bağlı. İş günü penceresi önceki gece kapanışının bitişinden şimdiye;
+        // kapanış kaydı yoksa iş gününün takvim günü başından. Gece yarısıyla kapanış arasında yapılan (iş gününe gelen) kayıt sayıdan düşmez.
+        $dayStart = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('status', 'completed')->where('business_date', '<', $bd)
+            ->whereNotNull('finished_at')->orderByDesc('business_date')->value('finished_at') ?? $bd.' 00:00:00';
 
         $rooms = DB::table('pms_rooms')->where('property_id', $propertyId)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at');
         $total = (clone $rooms)->count();
@@ -48,7 +51,7 @@ class HouseStatusService
             'day_rooms' => $count(DB::table('pms_reservations')->where('property_id', $propertyId)->where('is_day_use', true)
                 ->whereIn('status', ['confirmed', 'tentative', 'in_house'])->where('arrival_date', $bd)),
             'walk_ins' => $count($res()->where('is_walk_in', true)->where('check_in_business_date', $bd)),
-            'same_day_reservations' => $count($res()->whereNotIn('status', ['cancelled'])->where('arrival_date', $bd)->whereDate('created_at', $today)),
+            'same_day_reservations' => $count($res()->whereNotIn('status', ['cancelled'])->where('arrival_date', $bd)->where('created_at', '>=', $dayStart)),
             'room_moves' => ['rooms' => DB::table('pms_reservation_room_moves as m')->join('pms_reservations as r', 'r.id', '=', 'm.reservation_id')
                 ->where('r.property_id', $propertyId)->where('m.business_date', $bd)->count(), 'pax' => 0, 'children' => 0],
             'early_departures' => $count($res()->where('status', 'checked_out')->where('check_out_business_date', $bd)->where('original_departure_date', '>', $bd)),
