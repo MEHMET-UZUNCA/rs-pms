@@ -3,6 +3,7 @@
 namespace App\Domain\Housekeeping\Services;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\NightAudit\Support\BusinessDayWindow;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,10 +22,8 @@ class HouseStatusService
     {
         $property = Property::query()->findOrFail($propertyId);
         $bd = $property->current_business_date->toDateString();
-        // Düşük v — Varsayılan (Suite8): "aynı gün rezervasyon" iş gününe bağlı. İş günü penceresi önceki gece kapanışının bitişinden şimdiye;
-        // kapanış kaydı yoksa iş gününün takvim günü başından. Gece yarısıyla kapanış arasında yapılan (iş gününe gelen) kayıt sayıdan düşmez.
-        $dayStart = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('status', 'completed')->where('business_date', '<', $bd)
-            ->whereNotNull('finished_at')->orderByDesc('business_date')->value('finished_at') ?? $bd.' 00:00:00';
+        // Düşük v — Varsayılan (Suite8): "aynı gün rezervasyon" iş gününe bağlı; pencere ortak kuralla (BusinessDayWindow, düşük z ile aynı)
+        $dayStart = BusinessDayWindow::start($propertyId, $bd);
 
         $rooms = DB::table('pms_rooms')->where('property_id', $propertyId)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at');
         $total = (clone $rooms)->count();

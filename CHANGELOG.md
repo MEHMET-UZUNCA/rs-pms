@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük v ek: aynı gün rezervasyon penceresi ortak kuralla:** HouseStatusService iş günü penceresini kendi sorgusu yerine
+  `BusinessDayWindow::start()` ile alır (düşük z ile tek kural). Davranış değişmedi; test: `HouseStatusTest::test_same_day_reservations_follow_the_business_day`.
 - **Düşük z: "Bugün iptal edilenler" iş gününe bağlı — Varsayılan (Suite8) (Geliştirici 1):** Rezervasyon Navigatörünün iptal görünümü
   `cancelled_at`'ı takvim günüyle karşılaştırıyordu. Gece yarısından sonra, kapanıştan önce bakınca iş gününün akşam iptalleri kayboluyordu.
   Artık iş günü penceresi kullanılır: önceki gece kapanışının bitişinden şimdiye; kapanış yoksa iş gününün başından. Ortak yardımcı
