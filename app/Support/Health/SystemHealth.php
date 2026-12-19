@@ -6,8 +6,10 @@ use App\Domain\Core\Services\Scan\ScanInboxSettings;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Support\BackgroundServices;
+use App\Support\DbTimezone;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  *  - Gece kapanışı (tesis başına): takılı / yarıda kalmış / hata vermiş çalışma, ya da iş günü sabah (night_audit.health_due_hour) hâlâ açık.
  *  - Disk: storage ve yedek klasörlerinde boş alan (min-free-gb altı HATA, iki katının altı UYARI).
  *  - Yedek: son veritabanı yedeği 26 saatten, son dosya yedeği 50 saatten eski değil; ikinci kopya klasörü var (config/backup.php).
+ *  - Saat dilimi (HATA-142): uygulama otel saatinde, veritabanı oturumu adlı bölgede, tesis saat dilimi aynı.
  *  - Tarama klasörü (ayarı açık tesis): klasör var ve okunuyor, bir ağ paylaşımı (cifs / nfs) olarak bağlı, son tarama hatası yok.
  */
 class SystemHealth
@@ -38,8 +41,9 @@ class SystemHealth
     {
         $this->results = [];
         $this->minFreeGb = $minFreeGb;
-        $properties = DB::table('pms_properties')->where('is_active', true)->orderBy('id')->get(['id', 'code', 'current_business_date']);
+        $properties = DB::table('pms_properties')->where('is_active', true)->orderBy('id')->get(['id', 'code', 'current_business_date', 'timezone']);
 
+        $this->timezone($properties);
         $this->services((int) ($properties->first()->id ?? 0));
         foreach ($properties as $p) {
             $this->nightAudit($p);
@@ -56,6 +60,31 @@ class SystemHealth
     private function add(string $check, string $status, string $detail): void
     {
         $this->results[] = ['check' => $check, 'status' => $status, 'detail' => $detail];
+    }
+
+    /**
+     * HATA-142: uygulama otel yerel saatinde (APP_TIMEZONE), veritabanı oturumu adlı bölgede (saat dilimi tabloları yüklü; yoksa
+     * yaz / kış geçişinde TIMESTAMP bir saat kayabilir), tesis saat dilimi uygulamanınkiyle aynı farkları veriyor.
+     */
+    private function timezone(Collection $properties): void
+    {
+        $app = (string) config('app.timezone');
+        $offsets = fn (string $tz) => [CarbonImmutable::parse(date('Y').'-01-15 12:00', $tz)->format('P'), CarbonImmutable::parse(date('Y').'-07-15 12:00', $tz)->format('P')];
+        if (in_array(strtoupper($app), ['UTC', 'Z', '+00:00'], true)) {
+            $this->add('Saat dilimi', 'fail', 'uygulama UTC çalışıyor; APP_TIMEZONE otel saatine ayarlanmalı (docs/28)');
+
+            return;
+        }
+        $wrong = $properties->filter(fn ($p) => $p->timezone && $offsets((string) $p->timezone) !== $offsets($app))->pluck('code')->all();
+        $state = DbTimezone::state();
+        $detail = "uygulama {$app}".($state ? ', veritabanı oturumu '.$state['zone'] : '');
+        if ($wrong !== []) {
+            $this->add('Saat dilimi', 'warn', $detail.'; tesis saat dilimi farklı: '.implode(', ', $wrong));
+        } elseif ($state && ! $state['named']) {
+            $this->add('Saat dilimi', 'warn', $detail.' (sabit fark): veritabanına saat dilimi tabloları yüklenmeli, yoksa yaz / kış geçişinde saatler kayar (docs/28)');
+        } else {
+            $this->add('Saat dilimi', 'ok', $detail);
+        }
     }
 
     private function services(int $propertyId): void

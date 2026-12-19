@@ -65,7 +65,9 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    // HATA-142, Varsayılan (Suite8): her şey otel yerel saatinde (kayıt, gösterim, santral / Simphony / FIAS). Veritabanı oturumu da
+    // bu bölgeye ayarlanır (App\Support\DbTimezone). Eski UTC kayıtlar: php artisan pms:timezone-shift --from=UTC (docs/28).
+    'timezone' => env('APP_TIMEZONE', 'Europe/Nicosia'),
 
     /*
     |--------------------------------------------------------------------------

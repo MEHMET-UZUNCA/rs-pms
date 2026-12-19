@@ -21,6 +21,7 @@ class Heartbeat
             return;
         }
         self::$last[$name] = $now;
+        DbTimezone::refresh();   // HATA-142: uzun süren dinleyicide yaz / kış saati farkı (yedek kip)
         try {
             DB::table('pms_settings')->updateOrInsert(['property_id' => null, 'key' => 'heartbeat.'.$name],
                 ['value' => json_encode(now()->toIso8601String()), 'updated_at' => now(), 'created_at' => now()]);

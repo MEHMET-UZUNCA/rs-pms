@@ -84,6 +84,35 @@ Elle bakılacaklar:
   - yarının gelişleri;
   - açık cari hesaplar (A/R).
 
+### 28.1a Saat dilimi: bir kerelik çevirme (HATA-142)
+
+**Varsayılan (Suite8): her şey otel yerel saatinde.** Uygulama `APP_TIMEZONE` ile çalışır (varsayılan `Europe/Nicosia`, `config/app.php`):
+
+- Ekranlar, uyandırma saati denetimi, santral / TV'ye giden tarih-saat (`DA` / `TI`), raporlar ve zamanlanmış işler bu saattedir.
+- Veritabanı oturumu da aynı bölgeye ayarlanır (`App\Support\DbTimezone`). Bunun için MariaDB'ye **saat dilimi tabloları** yüklenmelidir.
+  Yüklü değilse oturum o anki sabit farkı (+02:00 / +03:00) kullanır ve yaz / kış geçişinde saatler bir saat kayabilir.
+  `pms:health` bu durumda **UYARI** verir ("Saat dilimi" satırı). Tesisin saat dilimi farklıysa da uyarır; uygulama UTC ise HATA verir.
+- İş günü (business date) saatten bağımsızdır, gece kapanışı tesis saat dilimini kullanır.
+
+UAT ya da canlıdan önce, uygulama daha önce UTC ile çalıştıysa, bir kez yapılır:
+
+1. **Yedek:** `php artisan pms:backup`.
+2. **Saat dilimi tabloları:** `mariadb-tzinfo-to-sql /usr/share/zoneinfo | mariadb -u root mysql`.
+   Sonra `SELECT CONVERT_TZ('2026-07-01 09:00','UTC','Europe/Nicosia');` sorgusu `2026-07-01 12:00:00` vermelidir.
+   Sunucunun varsayılanı UTC kalır (`@@global.time_zone`; `default_time_zone` değiştirilmez).
+3. **`.env`:** `APP_TIMEZONE=Europe/Nicosia`. Sonra `php artisan config:cache` çalıştırılır ve servisler (kuyruk, dinleyiciler) yeniden başlatılır.
+4. **Deneme:** `php artisan pms:timezone-shift --from=UTC --dry-run`. Tablo / sütun / satır sayılarını ve bir yaz-kış örneğini basar, hiçbir şey yazmaz.
+5. **Çevirme:** `php artisan pms:timezone-shift --from=UTC`.
+   - Sunucunun varsayılanı UTC ise eski kayıtlar zaten doğru andır; MariaDB TIMESTAMP'i içeride UTC saklar ve yeni oturum yerel okur.
+     Bu durumda yalnız kullanıcının yerel saat olarak girdiği sütunlar aynı metinle yeniden yazılır:
+     uyandırma, santral çağrı saati, transfer, etkinlik / menü / görev saatleri, HK görev son saati.
+   - Sunucu başka bir dilimdeyse anlar satır satır çevrilir (yaz / kış doğru).
+     Mali kayıt koruması olan tablolar (folyo hareketleri vb.) değiştirilemez; bunlar uyarıyla atlanır ve oluşturma saatleri UTC kalır.
+   - Denetim kaydının JSON eski / yeni değerleri çevrilmez.
+   - İkinci kez çalışmaz (`pms_settings` `timezone_shift`; gerekirse `--force`).
+   - Saat dilimi tabloları yoksa reddeder (`--allow-offset-session` yalnız deneme ortamı için).
+6. **Doğrulama:** `pms:health` "Saat dilimi" TAMAM. Bilinen bir kaydın saati (rezervasyon değişiklik geçmişi, uyandırma listesi) otel saatiyle aynı.
+
 ## 28.2 Geçiş gecesi — sıra
 
 Geçiş Merkezi → *Geçiş gecesi kontrol listesi* (docs/18 §6) aynı sırayı tutar. Her adım orada işaretlenir; kimin, ne zaman işaretlediği
