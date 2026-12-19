@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Düşük r (kat hizmetleri): OOO / OOS tarihinde çözülemeyen değer 422:** `HousekeepingController::outage` tarih kutusunu çözemeyince ham
+  değeri doğrulamaya bırakıyordu; "5 December 2026", "2026-12-05 10:00", "2026/12/02" gibi değerler `date` kuralından geçip veritabanına ham
+  yazılıyordu (MariaDB'de 500 olabilir). Artık gg.aa.yyyy, ISO, `t` ve `+n` kabul edilir, ISO saklanır; çözülemeyen değer doğrulama hatası (Dev1
+  7146ad8 ile aynı kalıp). Kat hizmetleri, oda ve gece kapanışı denetçilerinde aynı kalıp başka yerde yok (diğerleri GET süzgeci: çözülemezse varsayılan
+  tarih; manuel istatistik tarihi zaten 422). Test: `HousekeepingScreenTest::test_out_of_order_dates_reject_unparseable_input`.
 - **HATA-140 ek: oda değişimi testi onaylı tip değişikliğiyle (Geliştirici 1):** RoomServiceFlagTest içerideki misafiri YMF odadan 1109'a
   (YMT) servis üzerinden taşıyordu; HATA-140 sonrası tip değişikliği onay istediği için çağrı `changeType: true` ile yapılır (testin amacı
   MUR işaretinin oda değişiminde kalkması; davranış değişmedi).

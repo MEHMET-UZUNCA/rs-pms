@@ -150,7 +150,9 @@ class HousekeepingController extends Controller
         $property = app(Property::class);
         $bd = CarbonImmutable::parse($property->current_business_date);
         foreach (['date_from', 'date_to'] as $f) {
-            $request->merge([$f => BusinessDateInput::parse($request->input($f), $bd)?->toDateString() ?? $request->input($f)]);
+            // Düşük r: gg.aa.yyyy ya da ISO kabul edilir, ISO saklanır; çözülemeyen değer 'date' kuralında 422 olur ("next monday" gibi ham değer geçmez, veritabanına gitmez)
+            $raw = trim((string) $request->input($f));
+            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);
         }
         $data = $request->validate([
             'rooms' => ['required', 'array', 'min:1'], 'rooms.*' => ['integer'], 'type' => ['required', Rule::in(['ooo', 'oos', 'OOO', 'OOS'])],

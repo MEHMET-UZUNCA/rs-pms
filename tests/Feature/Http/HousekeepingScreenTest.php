@@ -82,6 +82,25 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->assertSame('dirty', $this->room('1111')->hk_status);   // arıza sonrası kirli döner
     }
 
+    /** Düşük r: OOO / OOS tarihleri gg.aa.yyyy ya da ISO kabul edilir, ISO saklanır; çözülemeyen değer 422. Önce ham değer 'date' kuralından
+     *  geçip ("5 December 2026", "2026-12-05 10:00", "2026/12/02") veritabanına ham yazılıyordu. */
+    public function test_out_of_order_dates_reject_unparseable_input(): void
+    {
+        $reason = DB::table('pms_reason_codes')->where('category', 'room_status')->where('code', 'KLI')->value('id');
+        $free = $this->room('1111');
+        $base = ['rooms' => [$free->id], 'type' => 'OOO', 'reason_code_id' => $reason, 'note' => 'Klima'];
+        foreach ([['next monday', '+3'], ['t', '5 December 2026'], ['t', '2026-12-05 10:00'], ['2026/12/02', '+3'], ['31/31/2026', '+2'], ['32.12.2026', '+2']] as [$from, $to]) {
+            $res = $this->actingAs($this->user)->post('/housekeeping/outages', $base + ['date_from' => $from, 'date_to' => $to]);
+            $res->assertStatus(302)->assertSessionHasErrors($from === 't' ? 'date_to' : 'date_from');
+        }
+        $this->assertSame(0, DB::table('pms_room_outages')->count());
+        $this->assertSame('in_service', $this->room('1111')->service_status);
+
+        $this->actingAs($this->user)->postJson('/housekeeping/outages', $base + ['date_from' => 'next monday', 'date_to' => '+3'])->assertStatus(422);
+        $this->actingAs($this->user)->post('/housekeeping/outages', $base + ['date_from' => '02.12.2026', 'date_to' => '2026-12-05'])->assertSessionHasNoErrors();
+        $this->assertSame(['2026-12-02', '2026-12-05'], [DB::table('pms_room_outages')->value('date_from'), DB::table('pms_room_outages')->value('date_to')]);
+    }
+
     public function test_front_office_agent_sees_board_but_cannot_put_ooo(): void
     {
         $agent = User::create(['username' => 'FO', 'name' => 'FO', 'email' => 'fo@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
