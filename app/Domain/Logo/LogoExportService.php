@@ -127,6 +127,17 @@ class LogoExportService
      *
      * @return array{file_name?: string, content?: string}
      */
+    /** Düşük u: dosyayı yalnız üretir (XML indirme); partinin durumu ve deneme sayısı değişmez. */
+    public function render(object $batch, string $transport = 'xml'): array
+    {
+        if (! in_array($batch->status, ['draft', 'exported'], true)) {
+            throw new LogoException(__('pms.logo.err_not_exportable', ['status' => __('pms.logo.statuses.'.$batch->status)]));
+        }
+
+        return self::transport($transport)->export($batch, DB::table('pms_logo_export_lines')->where('batch_id', $batch->id)->orderBy('line_no')->get(),
+            self::settings((int) $batch->property_id));
+    }
+
     public function export(object $batch, string $transport, ?int $userId = null): array
     {
         if (! in_array($batch->status, ['draft', 'exported'], true)) {

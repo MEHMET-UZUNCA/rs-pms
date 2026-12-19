@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük (u): Logo XML indirme yan etkisiz (Geliştirici 1):** XML yönteminde `GET /logo/{id}/download` partiyi "Aktarıldı" yapıp deneme
+  sayıyordu. İndirme artık yalnız dosyayı verir; "Aktarıldı işaretle" ayrı POST (CSRF) düğmesidir (taslak partide görünür). QA partileri
+  108 / 109 için ekranda geri alma işlemi yok; dokunulmadı. Belge: docs/05. Test: LogoExportTest.
 - **Düşük (t): Simphony durumu dinleyici kaydından (Geliştirici 1):** Ekran 2 dakikadır çek gelmeyince dinleyici çalışırken "Çalışmıyor"
   diyordu. Durum artık dinleyicinin / log okuyucunun "çalışıyorum" kaydından (Heartbeat, Arka plan servisleri ekranıyla aynı sınır) gelir;
   "N dakikadır çek / ileti gelmedi" ayrı bilgi olarak yazılır, dinleyicinin son kaydı da gösterilir. Belge: docs/04 §4.7.
