@@ -72,7 +72,7 @@ class FinancialAccountController extends Controller
         $data = $request->validate([
             'folio_group_id' => ['nullable', 'integer', $own('pms_folio_groups')],
             'valid_from' => ['nullable', 'date'],
-            'valid_until' => ['nullable', 'date', 'after_or_equal:valid_from'],
+            'valid_until' => ['nullable', 'date', Rule::when($request->filled('valid_from'), ['after_or_equal:valid_from'])],   // HATA-138
             'payee_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
             'folio_number' => ['nullable', 'string', 'max:20', Rule::unique('pms_folios', 'folio_number')->where('property_id', $property->id)->ignore($folio?->id)],
             'name' => ['required', 'string', 'max:100'],

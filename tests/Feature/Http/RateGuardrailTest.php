@@ -101,4 +101,24 @@ class RateGuardrailTest extends DomainTestCase
         $this->actingAs($admin)->delete("/settings/rate-guardrails/{$general}")->assertSessionHas('status');
         $this->assertSame(1, DB::table('pms_audit_logs')->where('auditable_type', 'rate_guardrail')->where('action', 'deleted')->count());
     }
+
+    /** HATA-138: yalnız üst sınır kaydedilir (alt sınır boşken gte çalışmaz); ikisi doluysa üst < alt yine reddedilir. Aynı kural tarih çiftlerinde. */
+    public function test_ceiling_only_guardrail_and_open_start_date_pairs_save(): void
+    {
+        $this->withoutVite();
+        $admin = $this->user('ADMIN', 'admin');
+        $this->actingAs($admin)->post('/settings/rate-guardrails', ['floor_price' => '', 'ceiling_price' => '5.000', 'days' => range(0, 6), 'is_active' => 1])
+            ->assertSessionHasNoErrors()->assertSessionHas('status');
+        $row = DB::table('pms_rate_guardrails')->first();
+        $this->assertNull($row->floor_price);
+        $this->assertSame(5000.0, (float) $row->ceiling_price);
+        $this->actingAs($admin)->post('/settings/rate-guardrails', ['floor_price' => '5.000', 'ceiling_price' => '1.000', 'days' => range(0, 6)])->assertSessionHasErrors('ceiling_price');
+        $this->assertSame(1, DB::table('pms_rate_guardrails')->count());
+
+        // Promosyon: yalnız bitiş tarihi kaydedilir, bitiş < başlangıç reddedilir
+        $this->actingAs($admin)->post('/settings/promotions', ['code' => 'END', 'name' => 'Bitiş', 'rule_type' => 'percent', 'value' => '10',
+            'stay_to' => '2026-12-31', 'booking_to' => '2026-12-20', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post('/settings/promotions', ['code' => 'BAD', 'name' => 'Ters', 'rule_type' => 'percent', 'value' => '10',
+            'stay_from' => '2026-12-31', 'stay_to' => '2026-12-01', 'is_active' => 1])->assertSessionHasErrors('stay_to');
+    }
 }

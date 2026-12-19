@@ -80,4 +80,41 @@ class RefundCapTest extends DomainTestCase
         $this->pay($foa, '-100')->assertSessionHas('status');
         $this->assertSame(150.0, $this->balance());
     }
+
+    /** HATA-137 (Suite8): iade pencereyi sıfırın altına indirmez; döviz iadesi o dövizde alınanı geçemez, otel para biriminde iade döviz ödemesinden de yapılabilir. */
+    public function test_cap_uses_overall_window_credit_and_currency_received_in_both_directions(): void
+    {
+        $bd = DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        DB::table('pms_exchange_rates')->insert(['property_id' => $this->property, 'currency_code' => 'EUR', 'business_date' => $bd, 'rate_type' => 'day',
+            'buy_rate' => 47, 'sell_rate' => 47, 'posting_rate' => 47, 'cash_rate' => 47, 'source' => 'manual', 'created_at' => now(), 'updated_at' => now()]);
+        $foa = $this->user('KATIP', 'FOA');
+        $w2 = fn (string $url, array $data) => $this->actingAs($foa)->post($url, ['reservation_id' => $this->res->id, 'window' => 2] + $data);
+        $refund = fn (string $amount, ?string $cur = null) => $w2('/folios/payments', ['payment_code_id' => $this->visa, 'amount' => $amount] + ($cur ? ['currency_code' => $cur] : []));
+        $balance = fn () => (float) DB::table('pms_folios')->where('reservation_id', $this->res->id)->where('window', 2)->value('balance');
+
+        // 2.000 TRY harcama, 100 EUR ödeme (kur 47 = 4.700 TRY): pencere alacağı 2.700 TRY
+        $w2('/folios/postings', ['code' => '510', 'amount' => '2000'])->assertSessionHas('status');
+        $refund('100', 'EUR')->assertSessionHas('status');
+        $this->assertSame(-2700.0, $balance());
+
+        // Otel para biriminde iade: döviz ödemesinden yapılabilir (alacak 2.700)
+        $refund('-100')->assertSessionHas('status');
+        $this->assertSame(-2600.0, $balance());
+        // 100 EUR (4.700 TRY) iade pencereyi borca düşürür: sınır 2.600 / 47 = 55,31 EUR
+        $refund('-100', 'EUR')->assertSessionHas('error', __('pms.refund_cap.over', ['amount' => '100,00', 'credit' => '55,31', 'currency' => 'EUR']));
+        $this->assertSame(-2600.0, $balance());
+        $refund('-55,31', 'EUR')->assertSessionHas('status');
+        $this->assertEqualsWithDelta(-0.43, $balance(), 0.001);
+        $this->assertGreaterThanOrEqual(-0.5, $balance());   // pencere sıfırın altına (misafir borçlu) inmedi: bakiye hâlâ alacak
+        $this->assertLessThan(0.0, $balance());
+        $refund('-1')->assertSessionHas('error', __('pms.refund_cap.over', ['amount' => '1,00', 'credit' => '0,43', 'currency' => 'TRY']));
+
+        // Alınmayan döviz verilemez: USD alınmadı
+        DB::table('pms_exchange_rates')->insert(['property_id' => $this->property, 'currency_code' => 'USD', 'business_date' => $bd, 'rate_type' => 'day',
+            'buy_rate' => 40, 'sell_rate' => 40, 'posting_rate' => 40, 'cash_rate' => 40, 'source' => 'manual', 'created_at' => now(), 'updated_at' => now()]);
+        if (DB::table('pms_currencies')->where('code', 'USD')->exists()) {
+            $w2('/folios/payments', ['payment_code_id' => $this->visa, 'amount' => '-0,01', 'currency_code' => 'USD'])
+                ->assertSessionHas('error', __('pms.refund_cap.over', ['amount' => '0,01', 'credit' => '0,00', 'currency' => 'USD']));
+        }
+    }
 }

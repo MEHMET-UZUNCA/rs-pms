@@ -36,10 +36,14 @@ class AppServiceProvider extends ServiceProvider
             Validator::replacer($rule, function (string $message, string $attribute, string $rule, array $parameters, $validator) {
                 $value = (string) ($parameters[0] ?? '');
                 $word = 'validation.date_words.'.strtolower($value);
-                $date = trans()->has($word) ? __($word)
-                    : (strtotime($value) ? $validator->getDisplayableValue($attribute, $value) : $validator->getDisplayableAttribute($value));
+                $date = (string) (trans()->has($word) ? __($word)
+                    : (strtotime($value) ? $validator->getDisplayableValue($attribute, $value) : $validator->getDisplayableAttribute($value)));
+                // Wording: TR iletisi ":date tarihi / tarihinden" der; alan adı zaten "… tarihi" ise ("Başlangıç tarihi") ikinci "tarihi" yazılmaz
+                if (str_contains($message, ':date tarih') && preg_match('/^(.+\S)\s+tarihi$/iu', $date, $m)) {
+                    $date = $m[1];
+                }
 
-                return str_replace(':date', (string) $date, $message);
+                return str_replace(':date', $date, $message);
             });
         }
         // Düşük j: "date_format:H:i" iletisinde biçim kullanıcının okuyacağı gibi ("SS:DD (örn. 07:30)"); tanımsız biçim olduğu gibi kalır

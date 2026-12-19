@@ -6,6 +6,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Inventory\Support\RoomConnections;
 use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Http\Controllers\Controller;
@@ -147,16 +148,21 @@ class RoomRackController extends Controller
         $arrival = CarbonImmutable::parse($data['arrival_date']);
         $departure = CarbonImmutable::parse($data['departure_date']);
         $user = $request->user()->id;
+        $changeType = $request->boolean('change_room_type');   // HATA-140: kullanıcı oda tipinin değişmesini onayladı
         try {
-            DB::transaction(function () use ($reservation, $room, $arrival, $departure, $service, $user) {
+            DB::transaction(function () use ($reservation, $room, $arrival, $departure, $service, $user, $changeType) {
                 if (! $arrival->isSameDay($reservation->arrival_date) || ! $departure->isSameDay($reservation->departure_date)) {
                     if ($reservation->status === 'in_house' && ! $arrival->isSameDay($reservation->arrival_date)) {
                         throw new ReservationException(__('pms.rack.in_house_arrival'));
                     }
                     $service->changeDates($reservation, $arrival->toDateString(), $departure->toDateString(), $user);
                 }
-                $service->assignRoom($reservation->fresh(), $room, $user);   // oda aynıysa da yeni tarihlerde çakışma kontrolü
+                $service->assignRoom($reservation->fresh(), $room, $user, changeType: $changeType);   // oda aynıysa da yeni tarihlerde çakışma kontrolü
             });
+        } catch (RoomTypeChangeRequired $e) {
+            // HATA-140, Varsayılan (Suite8): başka tipteki odaya taşıma oda tipini değiştirmeyi sorar (fiyat ve fiyat kodu aynı kalır)
+            return back()->with('rack_type_change', ['url' => route('front-office.room-rack.move', $reservation->id), 'message' => $e->getMessage(),
+                'room_id' => $room->id, 'arrival_date' => $arrival->toDateString(), 'departure_date' => $departure->toDateString()]);
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage());
         }

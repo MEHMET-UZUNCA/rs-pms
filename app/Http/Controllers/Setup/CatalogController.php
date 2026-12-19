@@ -125,7 +125,8 @@ class CatalogController extends Controller
         abort_unless(DB::table('pms_seasons')->where('id', $id)->where('property_id', $p)->exists(), 404);
         $bd = app(Property::class)->current_business_date->toImmutable();
         foreach (['date_from', 'date_to'] as $f) {
-            $request->merge([$f => BusinessDateInput::parse((string) $request->input($f), $bd)?->toDateString() ?? $request->input($f)]);
+            $raw = trim((string) $request->input($f));
+            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);   // Düşük r
         }
         $data = $request->validate(['date_from' => ['required', 'date'], 'date_to' => ['required', 'date', 'after_or_equal:date_from']], [],
             ['date_from' => __('pms.ooo.from'), 'date_to' => __('pms.ooo.to')]);
@@ -218,7 +219,7 @@ class CatalogController extends Controller
         $bd = app(Property::class)->current_business_date->toImmutable();
         foreach (['valid_from', 'valid_to'] as $f) {
             $raw = trim((string) $request->input($f));
-            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? $raw)]);
+            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);   // Düşük r
         }
         $request->merge(['rate' => str_replace(',', '.', (string) $request->input('rate')) ?: 0, 'amount' => str_replace(',', '.', (string) $request->input('amount')) ?: null]);
         $data = $request->validate([

@@ -139,7 +139,7 @@ class RoomServiceFlagTest extends DomainTestCase
         // Oda değişimi: eski oda MUR'dan kurtulur
         $this->flag('1103', 'mur');
         $moving = Reservation::query()->where('room_id', $this->room('1103')->id)->where('status', 'in_house')->firstOrFail();
-        app(ReservationService::class)->assignRoom($moving, Room::query()->where('number', '1109')->firstOrFail(), $this->user->id);
+        app(ReservationService::class)->assignRoom($moving, Room::query()->where('number', '1109')->firstOrFail(), $this->user->id, changeType: true);   // 1109 YMT: HATA-140 onaylı tip değişikliği
         $this->assertNull($this->room('1103')->service_flag);
         $this->assertSame('mur:off:room_move:system', last($this->history('1103')));
     }

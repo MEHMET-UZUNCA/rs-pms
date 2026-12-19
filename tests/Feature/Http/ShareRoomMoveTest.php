@@ -111,15 +111,17 @@ class ShareRoomMoveTest extends DomainTestCase
         $this->assertSame([null, null], $this->roomsOf());
         $this->assertSame(0, DB::table('pms_reservation_nights')->whereIn('reservation_id', [$this->a->id, $this->b->id])->whereNotNull('room_id')->count());
 
-        // Oda tipi değişikliği yeni odayla: paylaşımcı da o tipe ve odaya geçer, fiyat oda tipi ve fiyatı değişmez
+        // Oda tipi değişikliği yeni odayla: paylaşımcı da o tipe ve odaya geçer; fiyat oda tipi ana rezervasyondaki gibi yeni tipi izler (HATA-140)
         $this->svc->update($this->a->fresh(), ['room_id' => $this->rooms['SHR1']]);
         $this->assertSame([$this->rooms['SHR1'], $this->rooms['SHR1']], $this->roomsOf());
         $amount = (float) DB::table('pms_reservation_nights')->where('reservation_id', $this->b->id)->sum('amount');
         $this->svc->update($this->a->fresh(), ['room_type_id' => $this->typeB, 'room_id' => $this->rooms['SHB1']]);
         $b = $this->b->fresh();
         $this->assertSame([$this->rooms['SHB1'], $this->rooms['SHB1']], $this->roomsOf());
-        $this->assertSame([$this->typeB, $this->typeA], [(int) $b->room_type_id, (int) $b->charge_room_type_id]);
-        $this->assertSame(0, DB::table('pms_reservation_nights')->where('reservation_id', $b->id)->where('room_type_id', '<>', $this->typeB)->count());
+        $this->assertSame([$this->typeB, $this->typeB], [(int) $b->room_type_id, (int) $b->charge_room_type_id]);
+        $this->assertSame([$this->typeB, $this->typeB], [(int) $this->a->fresh()->room_type_id, (int) $this->a->fresh()->charge_room_type_id]);
+        $this->assertSame(0, DB::table('pms_reservation_nights')->whereIn('reservation_id', [$this->a->id, $b->id])
+            ->where(fn ($q) => $q->where('room_type_id', '<>', $this->typeB)->orWhere('charge_room_type_id', '<>', $this->typeB))->count());   // 8 / 9 farkı kalmaz
         $this->assertSame($amount, (float) DB::table('pms_reservation_nights')->where('reservation_id', $b->id)->sum('amount'));
 
         // İçerideki paylaşımcı varken oda kaldırılamaz
@@ -144,5 +146,44 @@ class ShareRoomMoveTest extends DomainTestCase
         $old = DB::table('pms_rooms')->where('id', $this->rooms['SHR1'])->first();
         $this->assertSame(['vacant', 'dirty', null], [$old->fo_status, $old->hk_status, $old->current_reservation_id]);
         $this->assertSame('occupied', DB::table('pms_rooms')->where('id', $this->rooms['SHR2'])->value('fo_status'));
+    }
+
+    /**
+     * HATA-140, Varsayılan (Suite8): oda planında başka tipteki odaya taşıma oda tipini değiştirmeyi sorar; onaylanınca bütün
+     * paylaşımcıların oda tipi odanın tipi olur, fiyat oda tipi, fiyat kodu ve fiyat aynı kalır. Kart ardından kaydedilebilir.
+     */
+    public function test_rack_move_to_another_room_type_asks_then_changes_the_type_for_every_sharer(): void
+    {
+        $user = $this->admin();
+        $nights = fn () => DB::table('pms_reservation_nights')->whereIn('reservation_id', [$this->a->id, $this->b->id]);
+        $amount = (float) $nights()->sum('amount');
+        $move = ['room_id' => $this->rooms['SHB1'], 'arrival_date' => '2026-12-01', 'departure_date' => '2026-12-04'];
+
+        // Onaysız: soru, hiçbir şey değişmez
+        $this->actingAs($user)->post("/room-rack/{$this->a->id}/move", $move)->assertSessionHas('rack_type_change')->assertSessionMissing('status');
+        $this->assertSame([$this->rooms['SHR1'], $this->rooms['SHR1']], $this->roomsOf());
+        $this->assertSame($this->typeA, (int) $this->a->fresh()->room_type_id);
+        $this->actingAs($user)->withSession(['rack_type_change' => session('rack_type_change')])->get('/room-rack')->assertOk()
+            ->assertSee('data-rack-type-change', false)->assertSee(__('pms.res.err_room_type_change', ['room' => 'SHB1', 'type' => 'SHB', 'current' => 'SHR']));
+
+        // Onaylı: ikisi de SHB1'de, oda tipi SHB; fiyat oda tipi SHR ve tutarlar aynı
+        $this->actingAs($user)->post("/room-rack/{$this->a->id}/move", $move + ['change_room_type' => 1])->assertSessionHas('status');
+        $this->assertSame([$this->rooms['SHB1'], $this->rooms['SHB1']], $this->roomsOf());
+        foreach ([$this->a->fresh(), $this->b->fresh()] as $r) {
+            $this->assertSame([$this->typeB, $this->typeA, (int) $this->a->rate_code_id], [(int) $r->room_type_id, (int) $r->charge_room_type_id, (int) $r->rate_code_id]);
+        }
+        $this->assertSame(0, $nights()->where(fn ($q) => $q->where('room_type_id', '<>', $this->typeB)->orWhere('charge_room_type_id', '<>', $this->typeA))->count());
+        $this->assertSame($amount, (float) $nights()->sum('amount'));
+        $this->assertSame(2, DB::table('pms_audit_logs')->whereIn('auditable_id', [$this->a->id, $this->b->id])->where('action', 'room_type_changed')->count());
+
+        // Kart artık kaydedilir (oda tipi odayla aynı); fiyat oda tipi korunur
+        $a = $this->a->fresh();
+        $this->actingAs($user)->put("/reservations/{$a->id}", [
+            'arrival_date' => '01.12.2026', 'departure_date' => '04.12.2026', 'adults' => $a->adults, 'children' => 0, 'room_type_id' => $a->room_type_id,
+            'room_id' => $a->room_id, 'rate_code_id' => $a->rate_code_id, 'reservation_type_id' => $a->reservation_type_id,
+            'market_segment_id' => $a->market_segment_id, 'source_code_id' => $a->source_code_id, 'guarantee_type' => 'none',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([$this->typeB, $this->typeA], [(int) $a->fresh()->room_type_id, (int) $a->fresh()->charge_room_type_id]);
+        $this->assertSame($amount, (float) $nights()->sum('amount'));
     }
 }

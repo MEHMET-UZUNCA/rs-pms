@@ -157,6 +157,7 @@ return [
         'err_room_locked' => 'Bu rezervasyonda :room odası "Oda değiştirilmez" işaretli. Önce karttaki işareti kaldırın.',
         'err_share_room_locked' => 'Oda paylaşımlı: paylaşımdaki :no rezervasyonunda :room odası "Oda değiştirilmez" işaretli. Paylaşımdaki bütün misafirler birlikte taşınır; önce o karttaki işareti kaldırın.',
         'err_share_inhouse' => 'Oda paylaşımlı: paylaşımdaki :no rezervasyonu içeride; odanın ataması kaldırılamaz. Oda değiştirin ya da önce paylaşımdan çıkarın.',
+        'err_room_type_change' => ':room odası :type tipinde, rezervasyon :current tipinde. Taşımak için oda tipini değiştirmeyi onaylayın.',
     ],
 
     'hk' => [
@@ -257,6 +258,9 @@ return [
         'legend' => ['in_house' => 'İçeride', 'confirmed' => 'Kesin', 'tentative' => 'Opsiyon', 'ooo' => 'Arızalı (OOO)', 'oos' => 'Hizmet dışı (OOS)'],
         'weekdays' => ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'], 'rooms_count' => ':count oda',
         'day_use' => 'Günübirlik',
+        'type_change_title' => 'Oda tipi değişsin mi?',
+        'type_change_hint' => 'Onaylanınca rezervasyonun (paylaşımlı odada bütün paylaşımcıların) oda tipi odanın tipi olur; fiyat, fiyat kodu ve fiyat oda tipi aynı kalır (fiyatsız upgrade / downgrade).',
+        'type_change_confirm' => 'Oda tipini değiştir ve taşı',
     ],
 
     'audit' => [
@@ -1472,7 +1476,7 @@ Kaya, Ayşe
     ],
     // SORU-35: iade alacak bakiyesiyle sınırlı (Varsayılan (Suite8))
     'refund_cap' => [
-        'over' => 'İade tutarı (:amount :currency) bu penceredeki :currency alacak bakiyesini (:credit :currency) aşıyor. Aşan iade için amir onayı ve neden gerekir.',
+        'over' => 'İade tutarı (:amount :currency) bu pencerede iade edilebilecek tutarı (:credit :currency) aşıyor: iade pencereyi sıfırın altına indiremez, dövizle iade o dövizde alınan ödemeyi geçemez. Aşan iade için amir onayı ve neden gerekir.',
         'override' => 'Amir onayı: alacak bakiyesini aşan iade', 'reason' => 'Neden',
         'err_reason' => 'Alacak bakiyesini aşan iade için neden yazın.',
         'need_supervisor' => 'Bu iadeyi "Alacak bakiyesini aşan iadeyi onaylama" hakkı olan bir amir onaylamalı.',

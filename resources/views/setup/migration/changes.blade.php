@@ -20,7 +20,7 @@
             @forelse ($rows as $c)
                 <tr>
                     <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($c->created_at)->format('d.m.Y H:i:s') }}</td>
-                    <td>@if ($c->reservation_id)<a href="{{ route('reservations.edit', $c->reservation_id) }}" class="text-brand-600 hover:underline">{{ $c->legacy_id }}</a>@else{{ $c->legacy_id }}@endif</td>
+                    <td>@if ($c->reservation_id)<x-route-link :href="route('reservations.edit', $c->reservation_id)" class="text-brand-600 hover:underline">{{ $c->legacy_id }}</x-route-link>@else{{ $c->legacy_id }}@endif</td>
                     <td>{{ $c->display_name }}</td>
                     <td>{{ $m['fields'][$c->field] ?? $c->field }}</td><td>{{ $c->old_value }}</td><td>{{ $c->new_value }}</td>
                     <td @class(['text-danger' => $c->result === 'failed', 'font-semibold' => $c->result === 'kept_manual'])>{{ $m['results'][$c->result] ?? $c->result }}@if ($c->note)<div class="text-[12px] text-muted">{{ \App\Domain\Migration\Center\MigrationNote::render($c->note) }}</div>@endif

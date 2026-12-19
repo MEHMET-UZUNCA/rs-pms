@@ -87,4 +87,20 @@ class ValidationWordingTest extends DomainTestCase
         $this->assertSame('Adjustment reason is required.', Validator::make(['r' => ''], ['r' => 'required'], [], ['r' => 'Adjustment reason'])->errors()->first('r'));
         $this->assertSame('Amount cannot be zero.', Validator::make(['a' => '0'], ['a' => [new NonZeroAmount]], [], ['a' => 'Amount'])->errors()->first('a'));
     }
+
+    /** Wording: tarih karşılaştırma iletisinde alan adı "… tarihi" ise "tarihi" iki kez yazılmaz (yönlendirme, fiyat tarihleri; HATA-138 çiftleri). */
+    public function test_date_comparison_message_does_not_repeat_the_word_date(): void
+    {
+        $pair = fn (string $rule) => Validator::make(['date_from' => '2026-01-02', 'date_to' => '2026-01-01'], ['date_to' => $rule.':date_from'])->errors()->first('date_to');
+        app()->setLocale('tr');
+        $this->assertSame('Bitiş tarihi Başlangıç tarihi ya da sonrası olmalı.', $pair('after_or_equal'));
+        $this->assertSame('Bitiş tarihi Başlangıç tarihinden sonra olmalı.', $pair('after'));
+        $this->assertSame('Bitiş Başlangıç tarihi ya da sonrası olmalı.', Validator::make(['valid_from' => '2026-01-02', 'valid_to' => '2026-01-01'],
+            ['valid_to' => 'after_or_equal:valid_from'], [], ['valid_from' => __('pms.ooo.from'), 'valid_to' => __('pms.ooo.to')])->errors()->first('valid_to'));
+        $this->assertSame('Konaklama bitişi Konaklama başlangıcı tarihi ya da sonrası olmalı.', Validator::make(['stay_from' => '2026-01-02', 'stay_to' => '2026-01-01'],
+            ['stay_to' => 'after_or_equal:stay_from'])->errors()->first('stay_to'));
+        app()->setLocale('en');
+        $this->assertSame('End date must be on or after Start date.', $pair('after_or_equal'));
+        $this->assertSame('End date must be after Start date.', $pair('after'));
+    }
 }

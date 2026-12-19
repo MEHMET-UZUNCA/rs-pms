@@ -173,10 +173,10 @@ class RoomRackTest extends DomainTestCase
         $card('0', (int) $target)->assertSessionHasNoErrors();
         $this->assertSame([(int) $target, false], [(int) $ozturk->fresh()->room_id, (bool) $ozturk->fresh()->is_room_locked]);
 
-        // Room Rack: işaret yokken taşınır
+        // Room Rack: işaret yokken taşınır (1108 YMF, kartta YMT'ye geçmişti: HATA-140 oda tipi değişikliği onaylı)
         $back = DB::table('pms_rooms')->where('number', $room)->value('id');
         $this->actingAs($this->user)->post("/room-rack/{$ozturk->id}/move", ['room_id' => $back, 'arrival_date' => $ozturk->arrival_date->toDateString(),
-            'departure_date' => $ozturk->departure_date->toDateString()])->assertSessionHasNoErrors();
+            'departure_date' => $ozturk->departure_date->toDateString(), 'change_room_type' => 1])->assertSessionHasNoErrors();
         $this->assertSame((int) $back, (int) $ozturk->fresh()->room_id);
     }
 
@@ -188,8 +188,8 @@ class RoomRackTest extends DomainTestCase
         $ozturk = $res('Öztürk');   // 01.12–04.12, 1108 YMF, bugün gelecek
         $target = DB::table('pms_rooms')->where('number', '1109')->value('id');
 
-        // Başka odaya ve iki gün ileri
-        $this->actingAs($this->user)->post("/room-rack/{$ozturk->id}/move", ['room_id' => $target, 'arrival_date' => '2026-12-03', 'departure_date' => '2026-12-06'])
+        // Başka odaya ve iki gün ileri (1109 YMT: HATA-140, oda tipi değişikliği onaylı)
+        $this->actingAs($this->user)->post("/room-rack/{$ozturk->id}/move", ['room_id' => $target, 'arrival_date' => '2026-12-03', 'departure_date' => '2026-12-06', 'change_room_type' => 1])
             ->assertRedirect();
         $this->assertNull(session('error'), (string) session('error'));
         $ozturk->refresh();

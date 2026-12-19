@@ -12,32 +12,39 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * SORU-35, Varsayılan (Suite8): misafir defterine eksi ödeme (iade; depozito 992 değil) o penceredeki o dövizin alacak bakiyesini aşamaz.
- * Alacak = −(penceredeki misafir defteri kayıtlarının o dövizdeki toplamı): otel para biriminde döviz işaretsiz kayıtların tutarı, dövizde
- * o dövizin döviz tutarı. Aşmak için `cashiering.refund_override` hakkı ve neden gerekir (denetim kaydı `refund_cap_override`).
- * Ayar Genel ayarlar → Billing `refund_cap_credit_balance` (varsayılan açık). Depozito iadesi kendi sınırıyla (HATA-120) denetlenir.
+ * SORU-35, Varsayılan (Suite8): misafir defterine eksi ödeme (iade; depozito 992 değil) iade edilebilecek tutarı aşamaz. HATA-137 (Suite8):
+ * iade pencereyi hiçbir zaman sıfırın altına (misafir borçlu) götürmez. İade edilebilecek tutar = en küçüğü:
+ *  - pencerenin toplam alacağı (bütün dövizler, otel para biriminde), iadenin kuruyla iade dövizine çevrilmiş;
+ *  - alınan tutar (ödeme + misafir defterine aktarılan depozito, önceki iadeler düşülmüş): döviz iadesinde yalnız o dövizde alınan döviz
+ *    tutarı (alınmayan döviz verilemez); otel para biriminde iadede bütün ödemelerin otel para birimindeki karşılığı.
+ * Aşmak için `cashiering.refund_override` hakkı ve neden gerekir (denetim kaydı `refund_cap_override`). Ayar Genel ayarlar → Billing
+ * `refund_cap_credit_balance` (varsayılan açık). Depozito iadesi kendi sınırıyla (HATA-120) denetlenir.
  */
 class RefundCapService
 {
-    /** Penceredeki o dövizin alacak bakiyesi (artı = misafirin alacağı). */
-    public function credit(Folio $folio, string $currency, string $baseCurrency): float
+    /** İade dövizinde iade edilebilecek tutar (en az 0). $rate: iade dövizinin otel para birimi karşılığı (otel para biriminde 1). */
+    public function credit(Folio $folio, string $currency, string $baseCurrency, float $rate = 1.0): float
     {
-        $rows = DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'guest');
+        $rows = fn () => DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'guest');
+        $overall = -(float) $rows()->sum('amount');   // otel para biriminde pencere alacağı
+        $received = fn () => $rows()->whereIn('kind', ['payment', 'deposit_transfer']);
+        if ($currency === $baseCurrency) {
+            return round(max(0.0, min($overall, -(float) $received()->sum('amount'))), 2);
+        }
+        $overallInCurrency = $rate > 0 ? floor($overall / $rate * 100 + 1e-6) / 100 : 0.0;   // aşağı yuvarlanır: çevrilen iade alacağı aşmaz
 
-        return $currency === $baseCurrency
-            ? round(-(float) $rows->where(fn ($q) => $q->whereNull('foreign_currency')->orWhere('foreign_currency', $baseCurrency))->sum('amount'), 2)
-            : round(-(float) $rows->where('foreign_currency', $currency)->sum('foreign_amount'), 2);
+        return round(max(0.0, min($overallInCurrency, -(float) $received()->where('foreign_currency', $currency)->sum('foreign_amount'))), 2);
     }
 
     /**
      * @param  float  $refund  iade tutarı (artı), o dövizde
      */
-    public function assert(Request $request, Folio $folio, string $currency, string $baseCurrency, float $refund): void
+    public function assert(Request $request, Folio $folio, string $currency, string $baseCurrency, float $refund, float $rate = 1.0): void
     {
         if (! GlobalSettings::value((int) $folio->property_id, 'billing', 'refund_cap_credit_balance')) {
             return;
         }
-        $credit = $this->credit($folio, $currency, $baseCurrency);
+        $credit = $this->credit($folio, $currency, $baseCurrency, $rate);
         if ($refund <= $credit + 0.005) {
             return;
         }

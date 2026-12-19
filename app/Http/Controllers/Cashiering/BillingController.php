@@ -164,7 +164,7 @@ class BillingController extends Controller
 
         return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label, $currency, $voucherAmount, $property) {
             if ($code->type === 'payment' && $amount < 0) {   // SORU-35: iade alacak bakiyesiyle sınırlı (depozito iadesi ayrı, HATA-120)
-                app(RefundCapService::class)->assert($request, $folio, $currency, $property->base_currency, round(abs($voucherAmount), 2));
+                app(RefundCapService::class)->assert($request, $folio, $currency, $property->base_currency, round(abs($voucherAmount), 2), (float) ($attributes['exchange_rate'] ?? 1.0));
             }
             $voucher = $code->payment_kind === 'voucher'
                 ? app(VoucherService::class)->forPayment($folio->property_id, (int) $code->id, (string) $data['voucher_number'], $voucherAmount, $currency) : null;

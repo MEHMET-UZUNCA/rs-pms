@@ -428,7 +428,7 @@ class ReservationCardController extends Controller
             'target_type' => ['required', Rule::in(['window', 'reservation', 'folio'])],
             'target_window' => ['nullable', 'required_if:target_type,window', 'integer', 'between:2,8'],
             'target' => ['nullable', 'required_unless:target_type,window', 'string', 'max:30'],
-            'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', Rule::when($request->filled('date_from'), ['after_or_equal:date_from'])],   // HATA-138
         ], [], ['billing_instruction_code_id' => __('pms.routing.instruction'), 'code' => __('pms.billing.department_code'), 'target' => __('pms.routing.target')]);
         $rule = ['property_id' => $p, 'source_reservation_id' => $reservation->id, 'target_type' => $data['target_type'], 'is_active' => true,
             'billing_instruction_code_id' => $data['billing_instruction_code_id'] ?? null, 'date_from' => $data['date_from'] ?? null, 'date_to' => $data['date_to'] ?? null,

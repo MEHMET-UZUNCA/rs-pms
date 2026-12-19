@@ -28,7 +28,7 @@
             @forelse ($rows as $r)
                 <tr @class(['is-inactive' => $r->released_at])>
                     <td class="font-semibold">{{ $r->tag_number }}</td><td class="text-right">{{ $r->pieces }}</td>
-                    <td>@if ($r->reservation_id)<a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $r->reservation_id) }}">{{ $r->display_name }}</a>@else{{ $r->guest_name }}@endif</td>
+                    <td>@if ($r->reservation_id)<x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $r->reservation_id)">{{ $r->display_name }}</x-route-link>@else{{ $r->guest_name }}@endif</td>
                     <td>{{ $r->room }}@if ($r->reservation_status === 'checked_out') <span class="text-muted text-[11px]">{{ __('pms.luggage.checked_out') }}</span>@endif</td>
                     <td>{{ $r->location }}</td>
                     <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($r->stored_at)->format('d.m.Y H:i') }} <span class="text-muted text-[11px]">{{ $r->stored_user }}</span></td>

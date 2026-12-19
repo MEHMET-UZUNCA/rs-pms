@@ -2,6 +2,39 @@
 
 ## Geliştirme
 
+- **HATA-140 ek: oda değişimi testi onaylı tip değişikliğiyle (Geliştirici 1):** RoomServiceFlagTest içerideki misafiri YMF odadan 1109'a
+  (YMT) servis üzerinden taşıyordu; HATA-140 sonrası tip değişikliği onay istediği için çağrı `changeType: true` ile yapılır (testin amacı
+  MUR işaretinin oda değişiminde kalkması; davranış değişmedi).
+- **Wording: tarih karşılaştırma iletisinde "tarihi" iki kez yazılmıyor (Geliştirici 1):** Yönlendirme hatası "Bitiş tarihi Başlangıç tarihi
+  tarihi ya da sonrası olmalı." diyordu. Alan adı "… tarihi" ile bitiyorsa (Başlangıç tarihi, fiyat başlangıç / bitiş tarihleri) Türkçe
+  iletideki ikinci "tarihi" yazılmaz: "Bitiş tarihi Başlangıç tarihi ya da sonrası olmalı.", "… Başlangıç tarihinden sonra olmalı.".
+  HATA-138 çiftleri (komisyon, promosyon, finans hesabı) denetlendi. İngilizce iletiler sadeleşti: "End date must be on or after Start date.".
+  Belge: docs/07. Test: ValidationWordingTest.
+- **Düşük (r): çözülemeyen tarih 500 yerine doğrulama hatası (Geliştirici 1):** `/settings/promotions` gg.aa.yyyy tarihi `date` kuralından
+  geçirip ham kaydediyordu; MariaDB 500 (SQLSTATE 22007) veriyordu. Promosyon tarihleri artık iş günü tarih çözücüsüyle (ISO, gg.aa.yyyy,
+  "t", "+1" …) ISO'ya çevrilir; çözülemeyen değer 422 olur. Aynı açık (çözülemeyince ham değerin `date` kuralına gitmesi, ör. "next monday")
+  komisyon kuralı, sezon tarihleri, vergi geçerlilik tarihleri, fiyat kısıtı ve blok rezervasyon alma formlarında da kapatıldı.
+  Belge: docs/22. Test: PromotionTest, SetupCatalogTest, TravelAgentCommissionTest.
+- **HATA-140: başka tipteki odaya taşımada oda tipi değişir — Varsayılan (Suite8) (Geliştirici 1):** Room Rack'te YMF rezervasyon YMT
+  odaya taşınınca oda tipi YMF kalıyor, kart sonra "1105 odası YMT tipinde…" diye kaydedilemiyordu; paylaşımcılarda fiyat oda tipi farklı
+  kalabiliyordu. Artık taşıma oda denetimlerinden sonra "Oda tipi değişsin mi?" diye sorar; onaylanınca rezervasyonun ve bütün
+  paylaşımcıların oda tipi odanın tipi olur, fiyat oda tipi, fiyat kodu ve fiyat aynı kalır (fiyatsız upgrade / downgrade; denetim kaydı
+  `room_type_changed`). Kart yalnız oda tipi değişince fiyat oda tipini günceller; kartta oda tipi değişince paylaşımcıların fiyat oda tipi
+  de aynı kuralla değişir. Paylaşıma katılan rezervasyon odanın tipini alır. Belge: docs/07. Test: ShareRoomMoveTest, RoomRackTest.
+- **Düşük (q), kalanlar: liste ekranlarında yetkisiz kart / folyo bağlantısı yok (Geliştirici 1):** Muhasebe kullanıcısı uyandırma
+  listesinde ve blok üye listesinde rezervasyon kartına (403) giden bağlantı görüyordu. Karta, folyoya ya da hesaba bağlantı veren bütün
+  listeler `<x-route-link>` kullanır: uyandırma, blok (üyeler, ana folyo), oda değişiklikleri, emanet bagaj, komisyonlar, kredi limitleri,
+  yoldan geçen hesaplar, Fidelio aktarım değişiklikleri. Oda planı menüsündeki "Kart" yalnız kartı açabilene çıkar. Belge: docs/27.
+  Test: LinkPermissionTest (ACC uyandırma, blok, oda değişikliği, kredi limiti ve oda planı ekranlarını da gezer).
+- **HATA-138: yalnız üst sınırlı fiyat sınırı kaydedilir (Geliştirici 1):** `/settings/rate-guardrails` ekranında alt sınır boşken
+  `gte:floor_price` yine çalışıyordu, bu yüzden yalnız üst sınır girilen satır kaydedilemiyordu. Karşılaştırma artık yalnız iki alan da doluysa
+  yapılır. Aynı düzeltme benzer çiftlere de uygulandı (başlangıç boşken bitiş kabul edilir): promosyon konaklama ve rezervasyon tarihleri,
+  komisyon kuralı geçerlilik tarihleri, finans hesabı geçerlilik tarihleri, yönlendirme tarihleri. Belge: docs/22. Test: RateGuardrailTest.
+- **HATA-137: iade sınırı pencerenin toplam alacağına göre (Suite8) (Geliştirici 1):** Sınır yalnız iadenin dövizindeki kayıtları sayıyordu:
+  2.000 TRY harcama + 100 EUR ödemeli pencerede 100 EUR iade onaysız geçip misafiri 2.000 borçlu bırakıyor, 100 TRY iade "0,00 TRY
+  alacak" diye reddediliyordu. Artık iade pencereyi sıfırın altına götürmez: sınır = en küçüğü (toplam alacak iadenin kuruyla iade
+  dövizine çevrilmiş; alınan tutar — döviz iadesinde o dövizde alınan, otel para biriminde bütün ödemeler; önceki iadeler düşülmüş).
+  İleti iade edilebilecek tutarı söyler. Belge: docs/24. Test: RefundCapTest (iki yön).
 - **Kat hizmetleri, oda ve gece kapanışı ekranlarında izinli bağlantı (`<x-route-link>`):** oda geçmişindeki onay numarası ve gece kapanışı
   kontrollerindeki folyo bağlantısı `<x-route-link>` ile verilir; kullanıcı hedef ekranı açamıyorsa düz metin (`data-no-access`). Kat hizmetleri
   servis bayrağı (oda geçmişine) da aynı bileşende. Gezinme düğmeleri (kuyruktaki ve uyuşmazlık ekranındaki kat hizmetleri, mobildeki masaüstü,

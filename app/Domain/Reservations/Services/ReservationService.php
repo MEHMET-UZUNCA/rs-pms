@@ -20,6 +20,7 @@ use App\Domain\Rates\Services\PromotionService;
 use App\Domain\Rates\Services\RateCalculator;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
+use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Support\ReservationOptions;
@@ -216,16 +217,22 @@ class ReservationService
             if (isset($data['rate_code_id'])) {
                 $data['currency_code'] = RateCode::query()->whereKey($data['rate_code_id'])->value('currency_code') ?? $reservation->currency_code;
             }
-            if (isset($data['room_type_id']) && $reservation->status !== 'in_house') {
+            // HATA-140: fiyat oda tipi yalnız oda tipi kartta değişince onu izler; taşımada korunan fiyat oda tipi (upgrade) sonraki kayıtta bozulmaz
+            if (isset($data['room_type_id']) && (int) $data['room_type_id'] !== $oldRoomType && $reservation->status !== 'in_house') {
                 $data['charge_room_type_id'] = $data['room_type_id'];
             }
-            // HATA-136 (Suite8): paylaşımlı odada oda tipi bütün paylaşımcılarda aynı kalır (oda / atama aşağıda grupça değişir). Paylaşımcının
-            // fiyat oda tipi (charge) ve fiyatı değişmez.
+            // HATA-136 (Suite8): paylaşımlı odada oda tipi bütün paylaşımcılarda aynı kalır (oda / atama aşağıda grupça değişir).
             $typeSharers = isset($data['room_type_id']) && (int) $data['room_type_id'] !== $oldRoomType && ! SyncContext::syncing() ? $this->roomSharers($reservation) : collect();
             foreach ($typeSharers as $m) {
                 $this->assertSharerNotLocked($m);
-                $m->update(['room_type_id' => (int) $data['room_type_id'], 'updated_by' => $userId]);
+                // HATA-140: fiyat oda tipi ana rezervasyondaki kuralla (içeride değilse oda tipini izler) değişir; paylaşımcılarda farklı kalmaz
+                $follow = $reservation->status !== 'in_house' && $m->status !== 'in_house';
+                $m->update(array_merge(['room_type_id' => (int) $data['room_type_id'], 'updated_by' => $userId],
+                    $follow ? ['charge_room_type_id' => (int) $data['room_type_id']] : []));
                 $m->nightRows()->where('status', 'expected')->update(['room_type_id' => (int) $data['room_type_id']]);
+                if ($follow) {
+                    $this->repriceExpected($m->fresh());
+                }
             }
             // SORU-13: muafiyeti olmayan rezervasyona yeni bağlanan misafir / firma / acentanın muafiyeti geçer (alan elle verilmediyse)
             $profiles = ['profile_id', 'company_profile_id', 'agent_profile_id'];
@@ -455,10 +462,15 @@ class ReservationService
      * odadaki (ya da hep birlikte odasız) açık paylaşımcılar da yeni odaya geçer; herhangi birinde "Oda değiştirilmez" varsa taşıma reddedilir.
      * Eski PMS eşitlemesi her rezervasyonu ayrı gönderir; orada grup uygulanmaz.
      */
-    public function assignRoom(Reservation $reservation, Room $room, ?int $userId = null, ?int $moveReasonId = null, array $vacating = []): Reservation
+    public function assignRoom(Reservation $reservation, Room $room, ?int $userId = null, ?int $moveReasonId = null, array $vacating = [], bool $changeType = false): Reservation
     {
-        return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating) {
-            $sharers = SyncContext::syncing() ? collect() : $this->roomSharers($reservation)->filter(fn (Reservation $m) => (int) $m->room_id !== (int) $room->id);
+        return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating, $changeType) {
+            $group = SyncContext::syncing() ? collect() : $this->roomSharers($reservation);
+            $sharers = $group->filter(fn (Reservation $m) => (int) $m->room_id !== (int) $room->id);
+            // HATA-140, Varsayılan (Suite8): başka tipteki odaya taşımada oda tipinin değişmesi sorulur; onaylanınca rezervasyonun ve bütün
+            // paylaşımcıların oda tipi odanın tipi olur. Fiyat oda tipi (charge) ve fiyat aynı kalır (fiyatsız upgrade / downgrade).
+            // Soru oda denetimlerinden (Oda değiştirilmez, dolu, arızalı) sonra sorulur; atama işlem içinde geri alınır.
+            $typeChange = ! SyncContext::syncing() && (int) $room->room_type_id !== (int) $reservation->room_type_id;
             foreach ($sharers as $m) {
                 $this->assertSharerNotLocked($m);
             }
@@ -466,9 +478,33 @@ class ReservationService
             foreach ($sharers as $m) {
                 $this->assignSingle($m->fresh(), $room, $userId, $moveReasonId, $vacating);
             }
+            if ($typeChange && ! $changeType) {
+                throw new RoomTypeChangeRequired(__('pms.res.err_room_type_change', ['room' => $room->number,
+                    'type' => DB::table('pms_room_types')->where('id', $room->room_type_id)->value('code'),
+                    'current' => DB::table('pms_room_types')->where('id', $reservation->room_type_id)->value('code')]));
+            }
+            if ($typeChange) {
+                foreach ($group->push($result) as $m) {
+                    $this->keepRateChangeType($m->fresh(), (int) $room->room_type_id, $room->number, $userId);
+                }
+            }
 
             return $result->fresh();
         });
+    }
+
+    /** HATA-140: oda tipi değişir, fiyat oda tipi (charge), fiyat ve fiyat kodu kalır; gelmemiş gecelerin oda tipi de değişir. */
+    private function keepRateChangeType(Reservation $reservation, int $typeId, string $roomNumber, ?int $userId): void
+    {
+        $old = (int) $reservation->room_type_id;
+        if ($old === $typeId) {
+            return;
+        }
+        $reservation->update(['room_type_id' => $typeId, 'updated_by' => $userId]);
+        $reservation->nightRows()->where('status', 'expected')->update(['room_type_id' => $typeId]);
+        Audit::record('reservation', (int) $reservation->id, 'room_type_changed', ['room_type_id' => $old], ['room_type_id' => $typeId,
+            'charge_room_type_id' => (int) $reservation->charge_room_type_id, 'room' => $roomNumber], null, (int) $reservation->property_id);
+        $this->refreshAvailability($reservation->fresh(), $reservation->arrival_date, $reservation->departure_date, $old);
     }
 
     /**
@@ -844,6 +880,17 @@ class ReservationService
      *
      * @param  list<string>  $statuses
      */
+    /** HATA-140: paylaşımcının gelmemiş geceleri yeni fiyat oda tipiyle yeniden fiyatlanır (elle fiyat, pansiyon ve override bilgisi korunur). */
+    private function repriceExpected(Reservation $reservation): void
+    {
+        $kept = $reservation->nightRows()->where('is_overridden', true)->get()->mapWithKeys(fn ($n) => [$n->stay_date->toDateString() => (float) $n->amount])->all();
+        $boards = $this->nightBoards($reservation);
+        $meta = $this->overrideMeta($reservation);
+        $this->dropNights($reservation, ['expected']);
+        $this->buildNights($reservation->fresh(), [1 => (int) $reservation->child_band_1, 2 => (int) $reservation->child_band_2, 3 => (int) $reservation->child_band_3],
+            (int) $reservation->extra_beds, null, $kept, $boards, $meta);
+    }
+
     private function dropNights(Reservation $reservation, array $statuses): void
     {
         $linked = fn ($q) => $q->from('pms_postings as p')->whereColumn('p.reservation_night_id', 'pms_reservation_nights.id');
@@ -1112,7 +1159,7 @@ class ReservationService
             if ($withRoom) {
                 foreach (Reservation::query()->whereIn('id', $members)->where('id', '<>', $withRoom->id)->get() as $m) {
                     if ((int) $m->room_id !== (int) $withRoom->room_id && $m->status !== 'in_house') {
-                        $this->assignRoom($m, Room::query()->findOrFail($withRoom->room_id), $userId);
+                        $this->assignRoom($m, Room::query()->findOrFail($withRoom->room_id), $userId, changeType: true);   // HATA-140: paylaşımcı odanın tipini alır
                     }
                 }
             }

@@ -24,7 +24,7 @@
                 <div><div class="text-muted text-[12px]">{{ __('pms.block.deposit_due') }}</div><div>{{ $d($block->deposit_due_date) }}</div></div>
                 <div><div class="text-muted text-[12px]">{{ __('pms.block.attrition') }}</div><div>{{ $block->attrition_pct !== null ? rtrim(rtrim((string) $block->attrition_pct, '0'), '.').' %' : '—' }}</div></div>
                 <div class="col-span-2"><div class="text-muted text-[12px]">{{ __('pms.block.master') }}</div>
-                    <div>@if ($master)<a class="text-brand-600 hover:underline font-semibold" href="{{ route('billing.account', $master) }}">{{ $master->folio_number }} {{ $master->name }}</a> · {{ number_format((float) $master->balance, 2, ',', '.') }}@else<span class="text-muted">{{ __('pms.block.no_master') }}</span>@endif</div></div>
+                    <div>@if ($master)<x-route-link class="text-brand-600 hover:underline font-semibold" :href="route('billing.account', $master)">{{ $master->folio_number }} {{ $master->name }}</x-route-link> · {{ number_format((float) $master->balance, 2, ',', '.') }}@else<span class="text-muted">{{ __('pms.block.no_master') }}</span>@endif</div></div>
                 @if ($block->notes)<div class="col-span-full text-muted">{{ $block->notes }}</div>@endif
             </section>
 
@@ -109,7 +109,7 @@
                     @forelse ($members as $m)
                         <tr @class(['is-inactive' => in_array($m->status, ['cancelled', 'no_show'], true)])>
                             <td><input type="checkbox" name="ids[]" value="{{ $m->id }}" aria-label="{{ $m->display_name }}"></td>
-                            <td><a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $m->id) }}">{{ $m->confirmation_number }}</a></td>
+                            <td><x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $m->id)">{{ $m->confirmation_number }}</x-route-link></td>
                             <td class="font-semibold">{{ $m->display_name }}</td><td>{{ $m->room_type }}</td>
                             <td>{{ $m->room ?? '—' }}@if ($m->room && in_array($m->hk_status, ['dirty', 'pickup'], true) && in_array($m->status, ['confirmed', 'tentative'], true)) <span class="text-[11px] text-danger">{{ __('pms.hk.hk_status.'.$m->hk_status) }}</span>@endif</td>
                             <td>{{ $d($m->arrival_date) }}</td><td>{{ $d($m->departure_date) }}</td><td class="text-right">{{ $m->adults }}@if ($m->children)+{{ $m->children }}@endif</td>

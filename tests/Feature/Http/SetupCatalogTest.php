@@ -44,6 +44,9 @@ class SetupCatalogTest extends DomainTestCase
         $this->actingAs($this->user)->post("/settings/seasons/{$low}/dates", ['date_from' => '15.08.2027', 'date_to' => '30.09.2027'])->assertSessionHas('error');   // çakışma
         $this->actingAs($this->user)->post("/settings/seasons/{$low}/dates", ['date_from' => '01.09.2027', 'date_to' => '30.09.2027'])->assertSessionHas('status');
         $this->assertSame(2, DB::table('pms_season_dates')->count());
+        // Düşük r: çözülemeyen tarih (date kuralını geçen "next monday" gibi) ham olarak kaydedilmez, 422
+        $this->actingAs($this->user)->post("/settings/seasons/{$low}/dates", ['date_from' => 'next monday', 'date_to' => '30.10.2027'])->assertSessionHasErrors('date_from');
+        $this->assertSame(2, DB::table('pms_season_dates')->count());
         $this->actingAs($this->user)->delete("/settings/seasons/{$low}")->assertSessionHas('status');
         $this->assertSame(1, DB::table('pms_season_dates')->count());
     }

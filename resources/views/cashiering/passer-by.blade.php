@@ -19,7 +19,7 @@
                 <tbody>
                 @forelse ($accounts as $a)
                     <tr @class(['is-inactive' => $a->status !== 'open'])>
-                        <td><a class="text-brand-600 hover:underline font-semibold" href="{{ route('billing.account', $a) }}">{{ $a->folio_number }}</a></td><td>{{ $a->name }}</td>
+                        <td><x-route-link class="text-brand-600 hover:underline font-semibold" :href="route('billing.account', $a)">{{ $a->folio_number }}</x-route-link></td><td>{{ $a->name }}</td>
                         <td>{{ __('pms.passer.statuses.'.$a->status) }}</td><td class="text-right tabular-nums">{{ number_format((float) $a->balance, 2, ',', '.') }}</td></tr>
                 @empty
                     <tr><td colspan="4" class="text-center text-muted py-4">{{ __('pms.common.no_records') }}</td></tr>
