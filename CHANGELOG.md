@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **H2-1 HATA: masaüstü yan panel düğmeleri büzülüyordu:** `/housekeeping` yan panelindeki durum düğmeleri (CL / DI / INS / TU) ve alttaki
+  bağlantılar 1366x768'de 2 px, 1920x1080'de 7 px kalıyordu; oda durumu masaüstünden değiştirilemiyordu. Neden: dikey flex sütunu `.btn-side`
+  düğmelerini büzüyordu (MUR / DND `min-h-8` ile kurtuluyordu). `.btn-side` artık `shrink-0`; `.btn-side` içeren yan panel sığmazsa kaydırılır
+  (`aside:has(> .btn-side)`). Ortak sınıf olduğu için bütün dikey yan paneller düzeldi (kuyruk, OOO, navigatör, folyo, bloklar, ayar ekranları);
+  Room Rack ve uyuşmazlık ekranında düğmeler yatay çubukta, etkilenmiyordu. e2e: `04-rooms › yan panel düğmeleri büzülmez (H2-1)`: kat
+  hizmetleri, kuyruk ve OOO yan panellerinde 1366x768 ve 1366x600'de düğmeler en az 28 px (düzeltme öncesi kalıyordu).
 - **Düşük v: Otel Durumu "aynı gün rezervasyon" iş gününe bağlı — Varsayılan (Suite8):** sayı `now()` takvim gününe göre süzülüyordu; gece
   yarısıyla gece kapanışı arasında iş gününe gelen kayıtlar sayıdan düşüyordu. Artık iş gününe gelen ve iş günü penceresinde (önceki kapanışın
   bitişinden şimdiye; kapanış kaydı yoksa iş gününün takvim günü başından) yapılan rezervasyonlar sayılır. Kat hizmetleri, oda ve gece kapanışı
