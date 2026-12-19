@@ -38,7 +38,7 @@
                 <button class="btn btn-side w-full" data-needs-selection="queue-grid" data-action="remove" data-hotkey="alt+d delete">{{ __('pms.queue.remove') }} <span class="kbd ml-auto">Alt+D</span></button></form>
             @endcan
             {{-- Düşük q: kat hizmetleri ekranı yalnız housekeeping.view ile (muhasebe kuyruğu görür ama HK ekranını açamaz) --}}
-            @can('permission', 'housekeeping.view')<a href="{{ route('housekeeping.index', ['f' => 'vd']) }}" class="btn btn-side" data-queue-hk-link>{{ __('pms.hkscreen.title') }}</a>@endcan
+            @if (\App\Support\RouteAccess::allows('housekeeping.index'))<a href="{{ route('housekeeping.index', ['f' => 'vd']) }}" class="btn btn-side" data-queue-hk-link>{{ __('pms.hkscreen.title') }}</a>@endif
             <a href="{{ route('home') }}" class="btn btn-side mt-auto" data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd ml-auto">Esc</span></a>
         </aside>
     </div>

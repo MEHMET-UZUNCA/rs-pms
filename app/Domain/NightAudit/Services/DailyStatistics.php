@@ -4,6 +4,7 @@ namespace App\Domain\NightAudit\Services;
 
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
+use App\Domain\Reservations\Support\ShareRoom;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  * yazar (toplam satırına dokunmaz). HATA-131: oda tipi satırının oda gecesi / kişisi toplam satırındaki gibi (günübirlik hariç), geliri o
  * günün gelir kayıtlarından (kaydın gecesinin, yoksa rezervasyonun oda tipi; oda dışı gelir dahil); oda tipine bağlanamayan gelir ''
  * anahtarlı satırda. Böylece oda tipi satırları toplanınca toplam satırını verir. Envanteri olmayan gün (Fidelio geçmişi): gecesi / geliri
- * olan oda tipleri envanteri 0 ile yazılır.
+ * olan oda tipleri envanteri 0 ile yazılır. HATA-139: paylaşımlı oda bir oda sayılır (ShareRoom), kişiler ayrı ayrı.
  */
 class DailyStatistics
 {
@@ -76,20 +77,21 @@ class DailyStatistics
         $sold = fn (?int $typeId, bool $dayUse = false) => ReservationNight::query()->where('property_id', $propertyId)->where('stay_date', $bd)->where('status', 'posted')
             ->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))
             ->whereHas('reservation', fn ($q) => $q->whereIn('status', ['in_house', 'checked_out'])->where('is_day_use', $dayUse));
+        // HATA-139 (Suite8): paylaşımlı oda bir oda sayılır (birincil paylaşanın gecesi); kişiler bütün gecelerden. Gece status süzgeci $sold'da
+        $room = fn (?int $typeId, bool $dayUse = false) => $sold($typeId, $dayUse)->whereRaw(ShareRoom::primaryNight('pms_reservation_nights'));
 
-        $insert = function (string $dimension, string $key, $inventory, ?int $typeId) use ($propertyId, $bd, $sold, $bucket, $all) {
+        $insert = function (string $dimension, string $key, $inventory, ?int $typeId) use ($propertyId, $bd, $sold, $room, $bucket, $all) {
             $rev = $typeId === null ? null : ($typeId > 0 ? (string) $typeId : '');   // -1: oda tipine bağlanamayan gelir satırı
             $available = (int) $inventory->sum('physical_rooms');
-            $roomsSold = (clone $sold($typeId))->count();
+            $roomsSold = $room($typeId)->count();
             $roomRevenue = $bucket(['room'], 'net_amount', $rev);
             $total = $bucket($all, 'net_amount', $rev);
             DB::table('pms_daily_statistics')->insert([
                 'property_id' => $propertyId, 'business_date' => $bd, 'dimension' => $dimension, 'dimension_key' => $key,
                 'rooms_available' => $available, 'rooms_ooo' => (int) $inventory->sum('out_of_order'), 'rooms_oos' => (int) $inventory->sum('out_of_service'),
-                'rooms_sold' => $roomsSold, 'rooms_comp' => (clone $sold($typeId))->where('is_complimentary', true)->count(),
-                'rooms_house_use' => (clone $sold($typeId))->where('is_house_use', true)->count(),
-                'rooms_day_use' => $sold($typeId, true)->count(),
-                'beds_available' => (int) $inventory->sum(fn ($i) => $i->physical_rooms * $i->beds),
+                'rooms_sold' => $roomsSold, 'rooms_comp' => $room($typeId)->where('is_complimentary', true)->count(),
+                'rooms_house_use' => $room($typeId)->where('is_house_use', true)->count(),
+                                'beds_available' => (int) $inventory->sum(fn ($i) => $i->physical_rooms * $i->beds),
                 'adults' => (int) (clone $sold($typeId))->sum('adults'), 'children' => (int) (clone $sold($typeId))->sum('children'),
                 'arrivals' => Reservation::query()->where('property_id', $propertyId)->where('check_in_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),
                 'departures' => Reservation::query()->where('property_id', $propertyId)->where('check_out_business_date', $bd)->when($typeId, fn ($q) => $q->where('room_type_id', $typeId))->count(),

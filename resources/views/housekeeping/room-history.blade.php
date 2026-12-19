@@ -21,7 +21,7 @@
                     <th class="text-right">{{ __('pms.history.nights_here') }}</th><th>{{ __('pms.res.pax') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.history.revenue') }}</th><th>{{ __('pms.res.status') }}</th></tr></thead>
                     <tbody>
                     @forelse ($guests as $g)
-                        <tr><td>@can('permission', 'reservations.edit')<a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $g->id) }}">{{ $g->confirmation_number }}</a>@else{{ $g->confirmation_number }}@endcan</td>
+                        <tr><td><x-route-link class="text-brand-600 hover:underline" :href="route('reservations.edit', $g->id)">{{ $g->confirmation_number }}</x-route-link></td>
                             <td>{{ $g->display_name }}</td><td>{{ $d($g->arrival_date) }}</td><td>{{ $d($g->departure_date) }}</td><td class="text-right">{{ $g->nights_here }}</td>
                             <td>{{ $g->adults }}{{ $g->children ? '+'.$g->children : '' }}</td><td>{{ $g->rate_code }}</td><td class="text-right tabular-nums">{{ $money($g->revenue) }}</td>
                             <td>{{ __('pms.res.statuses.'.$g->status) }}</td></tr>

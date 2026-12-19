@@ -29,7 +29,7 @@
                             @foreach ($check['items'] as $fa)
                                 <tr><td class="w-24 font-semibold">{{ $fa->folio_number }}</td><td>{{ $fa->name }}</td>
                                     <td class="text-muted">{{ $fa->valid_from?->format('d.m') }}–{{ $fa->valid_until?->format('d.m') }}</td>
-                                    <td class="text-right">@can('permission', 'cashiering.billing')<a class="text-brand-600 hover:underline" href="{{ route('billing.account', $fa) }}">{{ __('pms.res.folio') }}</a>@endcan</td></tr>
+                                    <td class="text-right"><x-route-link class="text-brand-600 hover:underline" :href="route('billing.account', $fa)" data-audit-folio-link>{{ __('pms.res.folio') }}</x-route-link></td></tr>
                             @endforeach
                         </tbody></table>
                     @elseif ($count && $code !== 'open_cashier_shifts')
@@ -38,7 +38,7 @@
                                 <tr><td class="w-14 font-semibold">{{ $r->room?->number }}</td><td>{{ $r->profile?->display_name }}</td>
                                     <td class="text-muted">{{ $r->arrival_date->format('d.m') }}–{{ $r->departure_date->format('d.m') }}</td>
                                     <td class="text-muted">{{ $r->confirmation_number }}</td>
-                                    <td class="text-right">@can('permission', 'cashiering.billing')<a class="text-brand-600 hover:underline" href="{{ route('billing.reservation', $r) }}">{{ __('pms.res.folio') }}</a>@endcan</td></tr>
+                                    <td class="text-right"><x-route-link class="text-brand-600 hover:underline" :href="route('billing.reservation', $r)" data-audit-folio-link>{{ __('pms.res.folio') }}</x-route-link></td></tr>
                             @endforeach
                         </tbody></table>
                     @endif

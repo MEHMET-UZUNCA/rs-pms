@@ -2,6 +2,7 @@
 
 namespace App\Domain\NightAudit\Services;
 
+use App\Domain\Reservations\Support\ShareRoom;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -48,7 +49,7 @@ class DimensionStatistics
             ->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'n.rate_code_id')
             ->where('n.property_id', $propertyId)->where('n.stay_date', $bd)->where('n.status', 'posted')->whereIn('r.status', ['in_house', 'checked_out'])
             ->where('r.is_day_use', false)   // HATA-131: toplam satırı gibi
-            ->get(['n.adults', 'n.children', 'n.is_complimentary', 'n.is_house_use', 'ms.code as market_segment', 'sc.code as source', 'rc.code as rate_code',
+            ->get(['n.adults', 'n.children', 'n.is_complimentary', 'n.is_house_use', DB::raw(ShareRoom::primaryFlag('n').' AS is_primary'), 'ms.code as market_segment', 'sc.code as source', 'rc.code as rate_code',
                 'p.nationality_code as nationality', 'r.agent_profile_id as agent', 'r.company_profile_id as company']);
 
         $postings = DB::table('pms_postings as x')->join('pms_transaction_codes as t', 't.id', '=', 'x.transaction_code_id')
@@ -89,11 +90,13 @@ class DimensionStatistics
                 $n = $byNight->get($k, collect());
                 $x = $byPosting->get($k, collect());
                 $sum = fn (array $buckets, string $col = 'net_amount') => round((float) $x->whereIn('revenue_bucket', $buckets)->sum($col), 2);
-                $sold = $n->count();
+                // HATA-139: paylaşımlı oda birincil paylaşanın boyutuna bir oda; kişi ve gelir herkesin kendi boyutunda
+                $rooms = $n->filter(fn ($night) => (int) $night->is_primary === 1);
+                $sold = $rooms->count();
                 $room = $sum(['room']);
                 $rows[] = [
                     'property_id' => $propertyId, 'business_date' => $bd, 'dimension' => $dimension, 'dimension_key' => mb_substr((string) $k, 0, 50),
-                    'rooms_sold' => $sold, 'rooms_comp' => $n->where('is_complimentary', true)->count(), 'rooms_house_use' => $n->where('is_house_use', true)->count(),
+                    'rooms_sold' => $sold, 'rooms_comp' => $rooms->where('is_complimentary', true)->count(), 'rooms_house_use' => $rooms->where('is_house_use', true)->count(),
                     'adults' => (int) $n->sum('adults'), 'children' => (int) $n->sum('children'),
                     'room_revenue' => $room, 'room_revenue_gross' => $sum(['room'], 'amount'),
                     'total_revenue' => round((float) $x->sum('net_amount'), 2), 'total_revenue_gross' => round((float) $x->sum('amount'), 2),

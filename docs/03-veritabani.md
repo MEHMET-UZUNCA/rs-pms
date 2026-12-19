@@ -1029,6 +1029,11 @@ pms_daily_statistics:   id, property_id, business_date,
                           HU, kişi ve bütün gelir sütunlarının toplamı total satırına eşittir. room_type satırının geliri de gelir
                           kayıtlarından (kaydın gecesinin, yoksa rezervasyonun oda tipi; oda dışı gelir dahil), gece tutarından değil; oda
                           tipine bağlanamayan kayıtlar (FA) envanteri 0 olan '' anahtarlı room_type satırına.
+                          HATA-139, Varsayılan (Suite8): paylaşımlı oda (share) bir satılan oda sayılır — total, room_type ve bütün
+                          boyutlarda; comp / HU da oda gibi. Odayı birincil paylaşan (grubun en küçük numaralı, o gün iptal olmayan gecesi
+                          olan rezervasyonu) taşır: oda onun oda tipine / segmentine / kaynağına / uyruğuna … yazılır, diğer paylaşanın boyut
+                          satırında oda 0, kişi ve gelir kendi satırında. Kural tek yerde (ShareRoom); Manager, Bütçe / Gerçekleşen ve diğer
+                          raporlar aynı kuralı kullanır, gece kapanışı ile raporlar aynı satılan oda ve doluluğu verir.
                           Gece kapanışı yazar (sil + yeniden yaz); geçmiş günler: `php artisan pms:statistics-backfill [--from= --to=
                           --property= --overwrite]` — yalnız verisi olan günler (yazılmış gece ya da kayıt). Boyutları ve room_type
                           satırlarını yazar (room_type: gece kapanışıyla aynı kod, DailyStatistics; envanteri olmayan günde gecesi / geliri
