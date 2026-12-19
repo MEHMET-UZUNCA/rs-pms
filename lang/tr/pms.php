@@ -36,7 +36,7 @@ return [
         'credit_limits' => 'Kredi Limiti Aşımları',
         'day_types' => 'Gün Tipleri',
         'rate_guardrails' => 'Fiyat Sınırları',
-        'coming_soon' => 'Sırası gelince açılacak',
+        'no_permission' => 'Yetkiniz yok',
         'scan_inbox' => 'Eşleşmeyen Taramalar',
         'scan_folder' => 'Tarama Klasörü',
         'promotions' => 'Promosyonlar',
@@ -58,6 +58,7 @@ return [
         'yes' => 'Evet', 'no' => 'Hayır', 'balance' => 'Bakiye', 'amount' => 'Tutar', 'date' => 'Tarih', 'description' => 'Açıklama',
         'code' => 'Kod', 'name' => 'Ad', 'type' => 'Tip', 'group' => 'Grup', 'number' => 'No', 'sort' => 'Sıra',
         'setup_title' => 'Ayarlar', 'not_loaded' => 'Bilgi alınamadı.', 'connection_error' => 'Bağlantı hatası.',
+        'date_placeholder' => 'gg.aa.yyyy',
     ],
 
     'login' => [
@@ -663,6 +664,9 @@ Kaya, Ayşe
         'into_this' => 'Bu profil kalsın', 'into_other' => 'Diğeri kalsın', 'none' => 'Olası mükerrer profil bulunamadı. Adla arayın.',
         'confirm' => '":drop" profili ":keep" profiline birleştirilsin mi? Geri alınamaz.', 'done' => ':drop profili :keep profiline birleştirildi.',
         'same' => 'Profil kendisiyle birleştirilemez.', 'type' => 'Yalnız aynı tipteki profiller birleştirilir.', 'already' => 'Profillerden biri zaten birleştirilmiş.',
+        'readonly' => 'Bu profil :date tarihinde başka bir profile birleştirildi; salt okunur.',
+        'open_kept' => ':name profilini aç',
+        'err_merged' => '":name" profili ":keep" profiline birleştirildi; o profili kullanın.',
     ],
     'rowmenu' => ['card' => 'Rezervasyon kartı', 'room' => 'Oda ata', 'checkin' => 'Giriş yap', 'folio' => 'Folyo / ödeme', 'checkout' => 'Çıkış yap',
         'letter' => 'Onay mektubu', 'navigator' => 'Navigatörde aç'],

@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\CashMovementService;
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
+use App\Rules\NotMergedProfile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ class CashMovementController extends Controller
         $data = $request->validate([
             'currency' => ['required', 'string', 'size:3', Rule::exists('pms_currencies', 'code'), Rule::notIn([$p->base_currency])],
             'foreign_amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
-            'profile_id' => ['nullable', Rule::exists('pms_profiles', 'id')->where('property_id', $p->id)],
+            'profile_id' => ['nullable', Rule::exists('pms_profiles', 'id')->where('property_id', $p->id), new NotMergedProfile],
             'direction' => ['nullable', Rule::in(['buy'])],   // HATA-76: otel döviz satmaz (SORU-3); satış isteği reddedilir
         ], [], ['foreign_amount' => __('pms.cash.foreign_amount'), 'currency' => __('pms.cashier.currency')]);
         try {

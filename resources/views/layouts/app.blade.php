@@ -45,14 +45,16 @@
     </header>
 
     <nav class="relative z-40 flex flex-wrap items-center gap-0.5 px-2 min-h-8 bg-panel border-b border-line shrink-0" aria-label="Menu">
+        {{-- Düşük x (Varsayılan (Suite8)): yetkisi olmayan madde gösterilmez; maddesi kalmayan menü de gizlenir --}}
         @foreach ($menus as $menu => $items)
+            @php $items = array_values(array_filter($items, fn ($i) => $i[1])); @endphp
+            @continue($items === [])
             <div class="menu-root relative">
                 <div class="menu-item whitespace-nowrap" role="button" tabindex="0">{{ __('pms.menu.'.$menu) }}</div>
                 <div class="menu-drop">
                     @foreach ($items as $item)
                         @php [$label, $url] = $item; $keys = $item[2] ?? null; @endphp
-                        @if ($url)<a href="{{ $url }}" class="flex gap-6">{{ __('pms.menu.'.$label) }}@if ($keys)<span class="ml-auto text-muted text-[12px]">{{ $keys }}</span>@endif</a>
-                        @else<span title="{{ __('pms.menu.coming_soon') }}" class="flex gap-6">{{ __('pms.menu.'.$label) }}@if ($keys)<span class="ml-auto text-[12px]">{{ $keys }}</span>@endif</span>@endif
+                        <a href="{{ $url }}" class="flex gap-6">{{ __('pms.menu.'.$label) }}@if ($keys)<span class="ml-auto text-muted text-[12px]">{{ $keys }}</span>@endif</a>
                     @endforeach
                 </div>
             </div>

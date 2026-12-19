@@ -44,4 +44,19 @@ class Profile extends Model
     {
         return $this->hasMany(ProfileAddress::class, 'profile_id');
     }
+
+    /** Düşük w: birleştirilmiş (düşen) profilin bugün yaşayan profili (zincir izlenir); birleştirilmemişse null. */
+    public function survivor(): ?self
+    {
+        $current = $this;
+        for ($i = 0; $current->merged_into_id && $i < 20; $i++) {
+            $next = self::withTrashed()->find($current->merged_into_id);
+            if (! $next) {
+                break;
+            }
+            $current = $next;
+        }
+
+        return $current->is($this) ? null : $current;
+    }
 }

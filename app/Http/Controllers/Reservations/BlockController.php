@@ -7,6 +7,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Services\BlockService;
 use App\Http\Controllers\Controller;
+use App\Rules\NotMergedProfile;
 use App\Support\AmountInput;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
@@ -195,7 +196,7 @@ class BlockController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9._\-]+$/', Rule::unique('pms_blocks', 'code')->where('property_id', $p->id)->ignore($block?->id)],
             'name' => ['required', 'string', 'max:150'], 'type' => ['required', Rule::in(BlockService::TYPES)], 'block_status' => ['required', Rule::exists('pms_block_statuses', 'code')->where('property_id', $p->id)->where('is_active', true)],
-            'profile_id' => ['required', 'integer', $own('pms_profiles')],
+            'profile_id' => ['required', 'integer', $own('pms_profiles'), new NotMergedProfile],
             'start_date' => ['required', 'date'], 'end_date' => ['required', 'date', 'after:start_date'], 'cutoff_date' => ['nullable', 'date'], 'release_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'rate_code_id' => ['required', 'integer', $own('pms_rate_codes')], 'market_segment_id' => ['required', 'integer', $own('pms_market_segments')],
             'source_code_id' => ['required', 'integer', $own('pms_source_codes')], 'contract_number' => ['nullable', 'string', 'max:50'], 'notes' => ['nullable', 'string', 'max:2000'],

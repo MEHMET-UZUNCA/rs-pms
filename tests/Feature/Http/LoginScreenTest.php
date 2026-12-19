@@ -33,6 +33,14 @@ class LoginScreenTest extends DomainTestCase
         $page->assertSee('data-login-background', false)->assertSee('Rocks Hotel &amp; Casino', false)->assertSee('Girne');
         $this->get('/login/background')->assertOk();
 
+        // Dosya diskten silinmişse giriş ekranı sessizce görselsiz açılır (kırık resim / 500 yok)
+        $file = LoginAppearance::get()['image'];
+        $copy = Storage::disk(LoginAppearance::DISK)->get($file);
+        Storage::disk(LoginAppearance::DISK)->delete($file);
+        $this->get('/login')->assertOk()->assertDontSee('data-login-background', false);
+        $this->get('/login/background')->assertNotFound();
+        Storage::disk(LoginAppearance::DISK)->put($file, $copy);
+
         // Kaldırılınca varsayılan arka plana döner
         $this->actingAs($admin)->post('/settings/login-screen', ['overlay' => 30, 'remove_image' => 1]);
         auth()->logout();

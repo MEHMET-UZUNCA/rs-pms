@@ -49,7 +49,7 @@ class LoginScreenController extends Controller
     public function image(): Response
     {
         $a = LoginAppearance::get();
-        abort_unless($a['image'], 404);
+        abort_unless($a['image'] && Storage::disk(LoginAppearance::DISK)->exists($a['image']), 404);   // görsel yok ya da dosyası silinmiş: giriş ekranı görselsiz açılır
 
         return response()->file(Storage::disk(LoginAppearance::DISK)->path($a['image']), ['Cache-Control' => 'public, max-age=86400']);
     }

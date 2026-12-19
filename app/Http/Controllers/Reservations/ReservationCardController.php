@@ -21,6 +21,7 @@ use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
+use App\Rules\NotMergedProfile;
 use App\Support\Audit\Audit;
 use App\Support\BusinessDateInput;
 use App\Support\RecordLock;
@@ -272,7 +273,7 @@ class ReservationCardController extends Controller
             ->where(fn ($q) => $q->where(fn ($w) => $w->where('is_active', true)->whereNull('deleted_at'))->orWhere('id', (int) ($reservation?->{$field} ?? 0)));
 
         $data = $request->validate([
-            'profile_id' => ['nullable', 'integer', $own('pms_profiles')],
+            'profile_id' => ['nullable', 'integer', $own('pms_profiles'), new NotMergedProfile],
             'last_name' => [Rule::requiredIf(! $reservation && ! $request->input('profile_id')), 'nullable', 'string', 'max:100'],
             'first_name' => ['nullable', 'string', 'max:100'],
             'nationality_code' => ['nullable', Rule::exists('pms_countries', 'code')],
@@ -298,8 +299,8 @@ class ReservationCardController extends Controller
             'reservation_type_id' => ['required', 'integer', $active('pms_reservation_types', 'reservation_type_id')],
             'market_segment_id' => ['required', 'integer', $own('pms_market_segments')],
             'source_code_id' => ['required', 'integer', $own('pms_source_codes')],
-            'company_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
-            'agent_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
+            'company_profile_id' => ['nullable', 'integer', $own('pms_profiles'), new NotMergedProfile],
+            'agent_profile_id' => ['nullable', 'integer', $own('pms_profiles'), new NotMergedProfile],
             'guarantee_type' => ['required', Rule::in(self::GUARANTEES)],
             'credit_limit' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'credit_limit_unlimited' => ['boolean'],
             'pos_discount_code' => ['nullable', 'string', Rule::exists('pms_pos_discounts', 'code')->where('property_id', $property->id)],

@@ -36,7 +36,7 @@ return [
         'credit_limits' => 'Credit Limit Exceeded',
         'day_types' => 'Day Types',
         'rate_guardrails' => 'Rate Guardrails',
-        'coming_soon' => 'Not available yet',
+        'no_permission' => 'No permission',
         'scan_inbox' => 'Unmatched Scans',
         'scan_folder' => 'Scan Folder',
         'promotions' => 'Promotions',
@@ -58,6 +58,7 @@ return [
         'yes' => 'Yes', 'no' => 'No', 'balance' => 'Balance', 'amount' => 'Amount', 'date' => 'Date', 'description' => 'Description',
         'code' => 'Code', 'name' => 'Name', 'type' => 'Type', 'group' => 'Group', 'number' => 'No.', 'sort' => 'Sort',
         'setup_title' => 'Setup', 'not_loaded' => 'Information could not be loaded.', 'connection_error' => 'Connection error.',
+        'date_placeholder' => 'dd.mm.yyyy',
     ],
 
     'login' => [
@@ -663,6 +664,9 @@ Müller, Anna
         'into_this' => 'Keep this profile', 'into_other' => 'Keep the other', 'none' => 'No possible duplicates found. Search by name.',
         'confirm' => 'Merge ":drop" into ":keep"? This cannot be undone.', 'done' => ':drop was merged into :keep.',
         'same' => 'A profile cannot be merged with itself.', 'type' => 'Only profiles of the same type can be merged.', 'already' => 'One of the profiles is already merged.',
+        'readonly' => 'This profile was merged into another profile on :date and is read-only.',
+        'open_kept' => 'Open :name',
+        'err_merged' => 'Profile ":name" was merged into ":keep"; use that profile.',
     ],
     'rowmenu' => ['card' => 'Reservation card', 'room' => 'Assign room', 'checkin' => 'Check in', 'folio' => 'Folio / payment', 'checkout' => 'Check out',
         'letter' => 'Confirmation letter', 'navigator' => 'Open in navigator'],

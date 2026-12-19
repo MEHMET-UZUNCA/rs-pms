@@ -42,7 +42,7 @@ class ProfileDuplicateTest extends DomainTestCase
 
         // Aynı belge (boşluk farkı), aynı ad + doğum tarihi, aynı e-posta: aday gösterilir, kayıt yapılmaz
         $r = $this->create(['documents' => [['type' => 'passport', 'number' => 'p7654321']]]);
-        $this->assertSame(['birth_date', 'contact', 'document'], $reasons($r));
+        $this->assertSame(['birth_date', 'contact', 'document', 'name'], $reasons($r));   // H2-2: ad eşleşmesi de
         $this->assertSame(1, Profile::where('last_name', 'Kopya')->count());
         $this->actingAs($this->user)->get('/profiles/new/individual')->assertSee('data-profile-duplicates', false)->assertSee('/profiles/'.$first->id.'/edit');
         $this->assertSame(['contact'], $reasons($this->create(['last_name' => 'Baska', 'birth_date' => '', 'email' => 'AYSE.kopya@example.com', 'documents' => []])));
@@ -109,6 +109,33 @@ class ProfileDuplicateTest extends DomainTestCase
         $this->actingAs($this->user)->post('/reservations', $payload + ['duplicates_confirmed' => '1'])->assertSessionHasNoErrors()->assertSessionMissing('duplicates');
         GlobalSettings::save($this->property, 'profile', ['duplicate_search_name_only' => false], null);
         $this->actingAs($this->user)->post('/reservations', $payload)->assertSessionMissing('duplicates');
+    }
+
+    /** H2-2 (Varsayılan (Suite8)): Profiller → Yeni de ad eşleşmesini (Türkçe harf duyarsız) gösterir; şirket profilinde şirket adı. */
+    public function test_profile_screen_matches_by_name_for_individuals_and_companies(): void
+    {
+        $existing = Profile::where('last_name', 'Demir')->where('first_name', 'Ayşe')->first()   // örnek veride var (test bulgusu)
+            ?? Profile::create(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'Demir', 'first_name' => 'Ayşe', 'display_name' => 'Demir, Ayşe']);
+        $count = Profile::where('last_name', 'Demir')->count();
+        $response = $this->actingAs($this->user)->post('/profiles/new/individual', ['last_name' => 'Demir', 'first_name' => 'Ayse', 'active' => '1'])->assertSessionHas('duplicates');
+        $this->assertContains([$existing->id, ['name']], collect($response->getSession()->get('duplicates'))->map(fn ($d) => [$d['id'], $d['reasons']])->all());
+        $this->assertSame($count, Profile::where('last_name', 'Demir')->count());
+        $this->actingAs($this->user)->get('/profiles/new/individual')->assertSee('data-profile-duplicates', false)->assertSee('Demir, Ayşe');
+        $this->actingAs($this->user)->post('/profiles/new/individual', ['last_name' => 'Demir', 'first_name' => 'Ayse', 'active' => '1', 'duplicates_confirmed' => '1'])
+            ->assertSessionHasNoErrors()->assertSessionMissing('duplicates');
+        $this->assertSame($count + 1, Profile::where('last_name', 'Demir')->count());
+
+        $company = Profile::create(['property_id' => $this->property, 'type' => 'company', 'company_name' => 'Işık Turizm Ltd', 'display_name' => 'Işık Turizm Ltd']);
+        $response = $this->actingAs($this->user)->post('/profiles/new/company', ['company_name' => 'ISIK TURIZM LTD', 'active' => '1'])->assertSessionHas('duplicates');
+        $this->assertSame([$company->id], collect($response->getSession()->get('duplicates'))->pluck('id')->all());
+
+        // Tipsiz /profiles/new bireysel profil formuna gider
+        $this->actingAs($this->user)->get('/profiles/new')->assertRedirect('/profiles/new/individual');
+        $this->actingAs($this->user)->get('/profiles/new?type=xyz')->assertNotFound();
+
+        GlobalSettings::save($this->property, 'profile', ['duplicate_search_name_only' => false], null);
+        $this->actingAs($this->user)->post('/profiles/new/individual', ['last_name' => 'Demir', 'first_name' => 'Ayse', 'active' => '1'])->assertSessionMissing('duplicates');
+        $this->assertSame($count + 2, Profile::where('last_name', 'Demir')->count());
     }
 
     /** Düşük (c): telefon yerel ve uluslararası biçimde aynı sayılır (ülke kodu Genel ayarlar → Profil, Varsayılan 90). */

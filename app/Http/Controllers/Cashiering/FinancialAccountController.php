@@ -8,6 +8,7 @@ use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
 use App\Http\Controllers\Controller;
+use App\Rules\NotMergedProfile;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
 use App\Support\Audit\Audit;
@@ -73,7 +74,7 @@ class FinancialAccountController extends Controller
             'folio_group_id' => ['nullable', 'integer', $own('pms_folio_groups')],
             'valid_from' => ['nullable', 'date'],
             'valid_until' => ['nullable', 'date', Rule::when($request->filled('valid_from'), ['after_or_equal:valid_from'])],   // HATA-138
-            'payee_profile_id' => ['nullable', 'integer', $own('pms_profiles')],
+            'payee_profile_id' => ['nullable', 'integer', $own('pms_profiles'), new NotMergedProfile],
             'folio_number' => ['nullable', 'string', 'max:20', Rule::unique('pms_folios', 'folio_number')->where('property_id', $property->id)->ignore($folio?->id)],
             'name' => ['required', 'string', 'max:100'],
             'market_segment_id' => [GlobalSettings::value($property->id, 'billing', 'fa_market_mandatory') ? 'required' : 'nullable', 'integer', $own('pms_market_segments')],

@@ -109,7 +109,8 @@ class ProfileExtrasController extends Controller
     private function own(Profile $profile): Property
     {
         $p = app(Property::class);
-        abort_unless((int) $profile->property_id === (int) $p->id && ! $profile->merged_into_id, 404);
+        abort_unless((int) $profile->property_id === (int) $p->id, 404);
+        ProfileController::assertNotMerged($profile);   // Düşük w: birleştirilmiş profil salt okunur
 
         return $p;
     }

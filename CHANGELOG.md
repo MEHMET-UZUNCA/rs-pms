@@ -2,6 +2,26 @@
 
 ## Geliştirme
 
+- **Düşük z: "Bugün iptal edilenler" iş gününe bağlı — Varsayılan (Suite8) (Geliştirici 1):** Rezervasyon Navigatörünün iptal görünümü
+  `cancelled_at`'ı takvim günüyle karşılaştırıyordu. Gece yarısından sonra, kapanıştan önce bakınca iş gününün akşam iptalleri kayboluyordu.
+  Artık iş günü penceresi kullanılır: önceki gece kapanışının bitişinden şimdiye; kapanış yoksa iş gününün başından. Ortak yardımcı
+  `BusinessDayWindow::start` (Otel Durumu "aynı gün rezervasyon" da kullanabilir). Ön büro / kasa / raporda takvim günüyle "bugün" sayan
+  başka yer yok; uyandırma saati bilerek takvimde. Belge: docs/26. Test: ReservationNavigatorTest.
+- **Küçük düzeltmeler (Geliştirici 1):** Tipsiz `/profiles/new` 404 yerine bireysel profil formuna gider (Suite8 New Profile varsayılanı).
+  Giriş ekranı görselinin dosyası diskten silinmişse giriş ekranı sessizce görselsiz açılır; `/login/background` 404 verir (500 ya da kırık resim yok).
+  Test: ProfileDuplicateTest, LoginScreenTest.
+- **Düşük y: Tarih ipucu dile göre (Geliştirici 1):** EN profil ve rezervasyon kartındaki doğum / evlilik tarihi alanında "gg.aa.yyyy" yazıyordu.
+  İpucu artık dil anahtarından gelir (EN `dd.mm.yyyy`, TR `gg.aa.yyyy`). Görünümlerde başka sabit "gg.aa.yyyy" kalmadı. Belge: docs/07. Test: ProfileScreenTest.
+- **Düşük x: Yetkisiz menü maddeleri gizlenir — Varsayılan (Suite8) (Geliştirici 1):** Kullanıcının yetkisi olmayan maddeler soluk ve
+  "Sırası gelince açılacak" ipucuyla görünüyordu; bu metin "henüz yapılmadı" anlamına geliyordu. Artık gösterilmezler; maddesi kalmayan menü de gizlenir.
+  Kısayollar ekranında yetkisiz kısayol "(Yetkiniz yok / No permission)" yazar. Belge: docs/07 §7.1. Test: LinkPermissionTest, QuickKeysTest.
+- **Düşük w: Birleştirilmiş profil salt okunur — Varsayılan (Suite8) (Geliştirici 1):** Düşen profil açılıp düzenlenebiliyordu.
+  Artık kart salt okunur açılır; uyarı şeridinde yaşayan profile bağlantı vardır (birleştirme zinciri izlenir). Kaydet, profil ekleri ve
+  anonimleştirme 403 verir. Rezervasyon (misafir, şirket, acente), blok, cari hesap, folyo ödeyicisi ve kasa hareketinde seçilemez (422,
+  yeni NotMergedProfile kuralı). Belge: docs/26. Test: ProfileScreenTest.
+- **H2-2: Profiller → Yeni de ad eşleşmesiyle kopya arar — Varsayılan (Suite8) (Geliştirici 1):** `duplicate_search_name_only` açıkken
+  "Demir, Ayse" uyarısız kaydediliyordu; "Demir, Ayşe" zaten vardı. Rezervasyon kartının servisi artık profil ekranında da adla arar (Türkçe harf duyarsız).
+  Şirket / acente / kaynak / grup profilinde şirket adıyla arar. Düzenlemede ad ölçütü sorulmaz. Belge: docs/26. Test: ProfileDuplicateTest.
 - **H2-1 HATA: masaüstü yan panel düğmeleri büzülüyordu:** `/housekeeping` yan panelindeki durum düğmeleri (CL / DI / INS / TU) ve alttaki
   bağlantılar 1366x768'de 2 px, 1920x1080'de 7 px kalıyordu; oda durumu masaüstünden değiştirilemiyordu. Neden: dikey flex sütunu `.btn-side`
   düğmelerini büzüyordu (MUR / DND `min-h-8` ile kurtuluyordu). `.btn-side` artık `shrink-0`; `.btn-side` içeren yan panel sığmazsa kaydırılır

@@ -39,7 +39,7 @@ class ProfileDuplicateService
     }
 
     /**
-     * @param  array{last_name?: ?string, first_name?: ?string, birth_date?: ?string, email?: ?string, phone?: ?string, mobile?: ?string, documents?: array}  $data
+     * @param  array{last_name?: ?string, first_name?: ?string, company_name?: ?string, birth_date?: ?string, email?: ?string, phone?: ?string, mobile?: ?string, documents?: array}  $data
      * @return Collection<int, object{id: int, display_name: string, birth_date: ?string, nationality_code: ?string, reasons: list<string>}>
      */
     public function find(int $propertyId, string $type, array $data, ?int $exceptId = null, bool $byName = false): Collection
@@ -75,6 +75,16 @@ class ProfileDuplicateService
                 ->whereIn(DB::raw('SUBSTR(first_name, 1, 1)'), $initials($first))->whereRaw($len.'(first_name) = ?', [mb_strlen($first)])
                 ->limit(200)->get([...$cols, 'last_name', 'first_name']);
             $add($rows->filter(fn ($r) => self::fold($r->last_name) === self::fold($last) && self::fold($r->first_name) === self::fold($first))->take(20), 'name');
+        }
+        // H2-2 (Varsayılan (Suite8)): şirket / acente / kaynak / grup profilinde ad (company_name) aynı ölçütle
+        $company = trim((string) ($data['company_name'] ?? ''));
+        if ($byName && $company !== '' && ! in_array($type, ProfileService::PERSON_TYPES, true)) {
+            $len = DB::connection()->getDriverName() === 'sqlite' ? 'LENGTH' : 'CHAR_LENGTH';
+            $first = mb_substr($company, 0, 1);
+            $initials = collect(self::INITIALS[self::fold($first)] ?? [$first])->flatMap(fn ($c) => [$c, mb_strtoupper($c), mb_strtolower($c)])->unique()->values()->all();
+            $rows = $base()->whereIn(DB::raw('SUBSTR(company_name, 1, 1)'), $initials)->whereRaw($len.'(company_name) = ?', [mb_strlen($company)])
+                ->limit(200)->get([...$cols, 'company_name']);
+            $add($rows->filter(fn ($r) => self::fold($r->company_name) === self::fold($company))->take(20), 'name');
         }
         $contacts = collect([Str::lower(trim((string) ($data['email'] ?? '')))])
             ->merge(collect([$data['phone'] ?? null, $data['mobile'] ?? null])->map(fn ($v) => Phone::normalize((string) $v, $propertyId))->filter(fn ($v) => strlen($v) >= 6))   // Düşük (c)

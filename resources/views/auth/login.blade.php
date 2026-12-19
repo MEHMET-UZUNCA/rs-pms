@@ -1,6 +1,8 @@
 {{-- Giriş ekranı: tam ekran arka plan (Ayarlar → Giriş ekranı'ndan görsel, karartma, karşılama metni), yarı saydam giriş kartı. --}}
 @php
-    $bg = $look['image'] ? route('login.background', ['v' => $look['image_version']]) : null;
+    // Görsel dosyası silinmişse sessizce görselsiz (kırık resim gösterilmez)
+    $bg = $look['image'] && \Illuminate\Support\Facades\Storage::disk(\App\Support\LoginAppearance::DISK)->exists($look['image'])
+        ? route('login.background', ['v' => $look['image_version']]) : null;
     $overlay = max(0, min(85, (int) $look['overlay'])) / 100;
     $hotelName = $hotel?->name ?? __('pms.app');
 @endphp
