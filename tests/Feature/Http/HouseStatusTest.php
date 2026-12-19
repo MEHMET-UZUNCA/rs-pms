@@ -46,6 +46,30 @@ class HouseStatusTest extends DomainTestCase
         $this->assertSame($s['movement']['current_occupancy']['pax'] + $s['movement']['current_occupancy']['children'], $withChildren['movement']['current_occupancy']['pax']);
     }
 
+    /**
+     * Düşük v — Varsayılan (Suite8): "aynı gün rezervasyon" iş gününe bağlı (önceki kapanışın bitişinden şimdiye). Gece yarısından sonra, kapanıştan
+     * önce yapılan kayıt sayıda kalır; önceki iş gününde (kapanıştan önce) yapılan sayılmaz.
+     */
+    public function test_same_day_reservations_follow_the_business_day(): void
+    {
+        $arrivals = Reservation::whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', '2026-12-01')->where('is_day_use', false)->orderBy('id')->take(3)->get();
+        $this->assertCount(3, $arrivals);
+        Reservation::whereNotIn('id', $arrivals->pluck('id'))->update(['created_at' => '2026-11-01 10:00:00']);
+        DB::table('pms_night_audit_runs')->insert(['property_id' => $this->property, 'business_date' => '2026-11-30', 'status' => 'completed',
+            'started_at' => '2026-12-01 02:50:00', 'finished_at' => '2026-12-01 03:00:00', 'created_at' => now(), 'updated_at' => now()]);
+        // 30.11 iş gününde (kapanıştan önce), 01.12 gündüz, 02.12 gece yarısından sonra (01.12 kapanışından önce)
+        foreach (['2026-12-01 00:30:00', '2026-12-01 14:00:00', '2026-12-02 00:40:00'] as $i => $at) {
+            Reservation::whereKey($arrivals[$i]->id)->update(['created_at' => $at]);
+        }
+        $this->travelTo('2026-12-02 00:45:00');
+        $s = app(HouseStatusService::class)->compute($this->property);
+        $this->assertSame(2, $s['movement']['same_day_reservations']['rooms']);   // eski kural (takvim günü 02.12) yalnız 1 sayıyordu
+
+        // Kapanış kaydı yoksa iş gününün takvim günü başından
+        DB::table('pms_night_audit_runs')->delete();
+        $this->assertSame(3, app(HouseStatusService::class)->compute($this->property)['movement']['same_day_reservations']['rooms']);
+    }
+
     public function test_out_of_order_reduces_rooms_to_sell(): void
     {
         $room = DB::table('pms_rooms')->where('number', '1120')->first();

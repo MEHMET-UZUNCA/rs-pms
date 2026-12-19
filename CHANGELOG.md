@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük v: Otel Durumu "aynı gün rezervasyon" iş gününe bağlı — Varsayılan (Suite8):** sayı `now()` takvim gününe göre süzülüyordu; gece
+  yarısıyla gece kapanışı arasında iş gününe gelen kayıtlar sayıdan düşüyordu. Artık iş gününe gelen ve iş günü penceresinde (önceki kapanışın
+  bitişinden şimdiye; kapanış kaydı yoksa iş gününün takvim günü başından) yapılan rezervasyonlar sayılır. Kat hizmetleri, oda ve gece kapanışı
+  servislerinde başka benzer yer yok. Belge: docs/25. Test: `HouseStatusTest::test_same_day_reservations_follow_the_business_day`.
 - **HATA-142 test (Geliştirici 1):** MariaDB oturum saat dilimi testi gerçek saat yerine oturumun UTC farkını karşılaştırır (testler sabit tarihe gider).
 - **HATA-142 ek: Fidelio aktarımında serbest biçimli tarih yerel saatte (Geliştirici 1):** `01.12.2026` gibi değerler
   `strtotime` ile okunuyordu ve UTC'ye çevriliyordu; otel saatinde bir gün geri (30.11) düşüyordu. Artık uygulama saat diliminde okunuyor.
