@@ -140,6 +140,35 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->assertStringNotContainsString('data-queued', $this->actingAs($this->user)->get('/housekeeping')->getContent());
     }
 
+    /** Düşük s — Varsayılan (Suite8): Inspected ayrı amir yetkisi (housekeeping.inspect). HKA 403, HKS verir. */
+    public function test_only_inspect_permission_can_set_inspected(): void
+    {
+        $room = $this->room('1107');
+        DB::table('pms_rooms')->where('id', $room->id)->update(['hk_status' => 'clean']);
+        $hka = User::create(['username' => 'HKA2', 'name' => 'HKA', 'email' => 'hka2@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $hka->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'HKA')->value('id')]);
+        $roles = fn (string $p) => DB::table('pms_role_permissions as rp')->join('pms_roles as r', 'r.id', '=', 'rp.role_id')->join('pms_permissions as p', 'p.id', '=', 'rp.permission_id')
+            ->where('p.code', $p)->pluck('r.code')->sort()->values()->all();
+        $this->assertSame(['HKS', 'HKT', 'IT1', 'SUP', 'admin'], $roles('housekeeping.inspect'));
+
+        // Tablette INS düğmesi ve kontrol bağlantısı yok; Clean / Dirty var
+        $tablet = $this->actingAs($hka)->get('/housekeeping/mobile?f=all')->assertOk()->getContent();
+        $this->assertStringNotContainsString('value="INS"', $tablet);
+        $this->assertStringNotContainsString('data-inspect-link', $tablet);
+        $this->assertStringContainsString('value="CL"', $tablet);
+        $this->actingAs($hka)->post('/housekeeping/status', ['rooms' => [$room->id], 'code' => 'INS'])->assertForbidden();
+        $this->actingAs($hka)->get('/housekeeping/inspect/1107')->assertForbidden();
+        $this->actingAs($hka)->post('/housekeeping/inspect/1107')->assertForbidden();
+        $this->assertSame('clean', $this->room('1107')->hk_status);
+        $this->actingAs($hka)->post('/housekeeping/status', ['rooms' => [$room->id], 'code' => 'DI'])->assertSessionHas('status');
+        $this->assertSame('dirty', $this->room('1107')->hk_status);
+
+        // HKS: düğme görünür, INS verir
+        $this->assertStringContainsString('value="INS"', $this->actingAs($this->user)->get('/housekeeping/mobile?f=all')->getContent());
+        $this->actingAs($this->user)->post('/housekeeping/status', ['rooms' => [$room->id], 'code' => 'INS'])->assertSessionHas('status');
+        $this->assertSame('inspected', $this->room('1107')->hk_status);
+    }
+
     public function test_front_office_agent_sees_board_but_cannot_put_ooo(): void
     {
         $agent = User::create(['username' => 'FO', 'name' => 'FO', 'email' => 'fo@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);

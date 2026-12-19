@@ -1485,6 +1485,7 @@ Müller, Anna
     // B5: Inspected kontrol listesi
     'insp' => [
         'title' => 'Inspection — room :room',
+        'no_permission' => 'Setting a room to Inspected needs the inspection permission (supervisor).',   // Düşük s
         'setup_title' => 'Inspection Checklists',
         'setup_subtitle' => 'Checklists for setting rooms to Inspected',
         'room_type' => 'Room type',

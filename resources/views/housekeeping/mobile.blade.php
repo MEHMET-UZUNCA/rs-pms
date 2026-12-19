@@ -2,6 +2,7 @@
 @php
     $canStatus = Gate::allows('permission', 'housekeeping.status');
     $canReport = Gate::allows('permission', 'front_office.requests');
+    $canInspect = $canStatus && Gate::allows('permission', 'housekeeping.inspect');   // Düşük s: Inspected ayrı amir yetkisi
     $tone = fn (string $hk) => match ($hk) {
         'dirty' => 'border-l-danger bg-danger/5', 'pickup' => 'border-l-amber-500 bg-amber-50',
         'inspected' => 'border-l-brand-600 bg-brand-50', default => 'border-l-ok bg-ok/5',
@@ -126,12 +127,12 @@
                 @if ($canStatus)
                     <form method="POST" action="{{ route('housekeeping.status') }}" class="grid grid-cols-2 gap-2">
                         @csrf <input type="hidden" name="rooms[]" value="{{ $r->id }}">
-                        @foreach ($codes as $c)
+                        @foreach ($codes->reject(fn ($c) => $c->kind === 'status' && $c->maps_to === 'inspected' && ! $canInspect) as $c)
                             <button name="code" value="{{ $c->code }}" @class(['btn h-11 justify-center text-[15px]', 'btn-primary' => in_array($c->code, ['CL', 'INS'], true)])>{{ $c->name }}</button>
                         @endforeach
                         @if ($r->hk_flag || $r->service_flag)<button name="code" value="CLEAR" class="btn h-11 justify-center">{{ __('pms.hkscreen.clear_flag') }}</button>@endif
                     </form>
-                    @if (in_array($r->hk_status, ['clean', 'inspected'], true))<a href="{{ route('housekeeping.inspect', ['room' => $r->number, 'back' => 'mobile']) }}" class="btn h-11 justify-center" data-inspect-link>{{ __('pms.insp.link') }}</a>@endif
+                    @if ($canInspect && in_array($r->hk_status, ['clean', 'inspected'], true))<a href="{{ route('housekeeping.inspect', ['room' => $r->number, 'back' => 'mobile']) }}" class="btn h-11 justify-center" data-inspect-link>{{ __('pms.insp.link') }}</a>@endif
                 @endif
                 @if (\App\Support\RouteAccess::allows('housekeeping.minibar'))
                     <a href="{{ route('housekeeping.minibar', ['room' => $r->number, 'from' => 'mobile']) }}" class="btn h-11 justify-center" data-minibar-link>{{ __('pms.minibar.title') }}</a>

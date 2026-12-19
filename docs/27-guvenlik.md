@@ -134,8 +134,8 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/front-office/scan-inbox/{id}/retry` | scan-inbox.retry | attachments.manage + attachments.sensitive |
 | GET | `/house-status` | front-office.house-status | — reservations.view ya da housekeeping.view (denetçide) |
 | GET | `/housekeeping` | housekeeping.index | housekeeping.view |
-| GET | `/housekeeping/inspect/{room}` | housekeeping.inspect | housekeeping.view + housekeeping.status |
-| POST | `/housekeeping/inspect/{room}` | housekeeping.inspect.store | housekeeping.view + housekeeping.status |
+| GET | `/housekeeping/inspect/{room}` | housekeeping.inspect | housekeeping.view + housekeeping.status + housekeeping.inspect |
+| POST | `/housekeeping/inspect/{room}` | housekeeping.inspect.store | housekeeping.view + housekeeping.status + housekeeping.inspect |
 | GET | `/housekeeping/minibar` | housekeeping.minibar | housekeeping.minibar |
 | POST | `/housekeeping/minibar` | housekeeping.minibar.store | housekeeping.minibar |
 | GET | `/housekeeping/mobile` | housekeeping.mobile | housekeeping.view |

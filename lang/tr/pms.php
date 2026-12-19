@@ -1485,6 +1485,7 @@ Kaya, Ayşe
     // B5: Inspected kontrol listesi
     'insp' => [
         'title' => 'Oda kontrolü — :room',
+        'no_permission' => 'Odaya Inspected vermek kontrol yetkisi ister (amir).',   // Düşük s
         'setup_title' => 'Kontrol listeleri',
         'setup_subtitle' => 'Odayı Inspected yapmadan önceki kontrol listeleri',
         'room_type' => 'Oda tipi',

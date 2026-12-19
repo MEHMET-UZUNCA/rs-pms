@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Düşük s: Inspected ayrı amir yetkisi (`housekeeping.inspect`) — Varsayılan (Suite8):** kat görevlisi (HKA) tabletten INS verebiliyordu.
+  Yeni yetki INS kodunu (403), kontrol ekranını (rota ara katmanı, 403) ve OOO dönüşünde Inspected seçimini (doğrulama hatası) korur; INS düğmesi,
+  dönüş seçeneği ve kontrol bağlantısı yetkisizde gizli. Varsayılan roller: SUP, IT1, HKS, HKT ve admin (ModuleDefaultsSeeder; var olan rollere
+  yetki ilk açılışta verilir, canlıda seed ile); HKA ve ön büro rolleri almaz. Santral oda kodları otel tanımına bağlı kalır. Belge: docs/25, docs/27.
+  Test: `HousekeepingScreenTest::test_only_inspect_permission_can_set_inspected`.
 - **HATA-143: kuyruktaki odalar kat hizmetlerinde — Varsayılan (Suite8):** kuyruktaki (Queue Rooms) rezervasyonun odası kat hizmetlerinde
   görünmüyordu (yalnız ana ekranda sayı). Panoda "Kuyruk" işareti (rezervasyon kartına `<x-route-link>`; ipucunda kuyruğa alınma saati ve onay no)
   ve "Kuyruktaki odalar" süzgeci (`/housekeeping?f=q`, sayaçlı); tablette "Kuyruk" sekmesi, kart işareti (saat) ve kuyruktaki odalar listenin başında

@@ -7,6 +7,7 @@
     $canStatus = Gate::allows('permission', 'housekeeping.status');
     $canOutage = Gate::allows('permission', 'housekeeping.outage');
     $canFlags = Gate::allows('permission', 'housekeeping.service_flags');
+    $canInspect = $canStatus && Gate::allows('permission', 'housekeeping.inspect');   // Düşük s: Inspected ayrı amir yetkisi
 @endphp
 @section('content')
 <div class="win flex-1">
@@ -48,7 +49,7 @@
                     @forelse ($rooms as $r)
                         <tr data-room="{{ $r->number }}" @class(['is-selected-row'])>
                             <td><input type="checkbox" name="rooms[]" value="{{ $r->id }}" aria-label="{{ $r->number }}"></td>
-                            <td class="font-semibold">{{ $r->number }}@if ($canStatus && in_array($r->hk_status, ['clean', 'inspected'], true)) <a href="{{ route('housekeeping.inspect', ['room' => $r->number]) }}" class="text-brand-600 hover:underline text-[12px] font-normal" title="{{ __('pms.insp.link') }}" data-inspect-link>✓</a>@endif</td><td>{{ $r->type }}</td><td>{{ $r->block }}{{ $r->floor }}</td>
+                            <td class="font-semibold">{{ $r->number }}@if ($canInspect && in_array($r->hk_status, ['clean', 'inspected'], true)) <a href="{{ route('housekeeping.inspect', ['room' => $r->number]) }}" class="text-brand-600 hover:underline text-[12px] font-normal" title="{{ __('pms.insp.link') }}" data-inspect-link>✓</a>@endif</td><td>{{ $r->type }}</td><td>{{ $r->block }}{{ $r->floor }}</td>
                             <td>{{ __('pms.hk.fo_status.'.$r->fo_status) }}</td>
                             <td><span class="px-1.5 rounded text-[12px] {{ $hkClass[$r->hk_status] ?? '' }}" data-hk="{{ $r->hk_status }}">{{ $codeOf[$r->hk_status]->code ?? '' }} · {{ __('pms.hk.hk_status.'.$r->hk_status) }}</span></td>
                             <td>@if ($r->service_flag)<x-route-link :href="route('rooms.history', ['room' => $r->number]).'#service-flags'" class="sf sf-{{ $r->service_flag }}" data-service-flag="{{ $r->service_flag }}" title="{{ __('pms.hk2.flags.'.$r->service_flag) }} · {{ \Illuminate\Support\Carbon::parse($r->service_flag_at)->format('d.m H:i') }} · {{ $r->service_flag_user ?? $r->service_flag_source_name ?? __('pms.hk2.sources.'.$r->service_flag_source) }}">{{ strtoupper($r->service_flag) }}</x-route-link> @endif
@@ -82,7 +83,7 @@
         <aside class="w-56 shrink-0 border-l border-line p-2 flex flex-col gap-1.5 overflow-auto">
             @if ($canStatus)
                 <div class="text-[12px] text-muted">{{ __('pms.hkscreen.set_status') }}</div>
-                @foreach ($codes->where('kind', 'status') as $c)
+                @foreach ($codes->where('kind', 'status')->reject(fn ($c) => $c->maps_to === 'inspected' && ! $canInspect) as $c)
                     <button name="code" value="{{ $c->code }}" formaction="{{ route('housekeeping.status') }}" class="btn btn-side">{{ $c->code }} · {{ $c->name }}</button>
                 @endforeach
                 <div class="text-[12px] text-muted mt-2">{{ __('pms.hkscreen.set_flag') }}</div>
@@ -110,7 +111,7 @@
                     <label class="text-[12px] text-muted" for="ooo-reason">{{ __('pms.hkscreen.outage_reason') }}</label>
                     <select id="ooo-reason" name="reason_code_id" class="input">@foreach ($reasons as $rc)<option value="{{ $rc->id }}" @if ($rc->requires_note) data-requires-note @endif>{{ $rc->name }}{{ $rc->requires_note ? ' *' : '' }}</option>@endforeach</select>
                     <label class="text-[12px] text-muted" for="ooo-return">{{ __('pms.ooo.return_status') }}</label>
-                    <select id="ooo-return" name="return_hk_status" class="input" data-return-status>@foreach (\App\Domain\Housekeeping\Services\HousekeepingService::RETURN_HK_STATUSES as $st)<option value="{{ $st }}" @selected(old('return_hk_status', 'dirty') === $st)>{{ __('pms.ooo.hk.'.$st) }}</option>@endforeach</select>
+                    <select id="ooo-return" name="return_hk_status" class="input" data-return-status>@foreach (array_diff(\App\Domain\Housekeeping\Services\HousekeepingService::RETURN_HK_STATUSES, $canInspect ? [] : ['inspected']) as $st)<option value="{{ $st }}" @selected(old('return_hk_status', 'dirty') === $st)>{{ __('pms.ooo.hk.'.$st) }}</option>@endforeach</select>
                     <input name="note" value="{{ old('note') }}" class="input" maxlength="500" placeholder="{{ __('pms.hkscreen.note') }}">
                     <button formaction="{{ route('housekeeping.outage') }}" class="btn btn-primary justify-center">{{ __('pms.hkscreen.save_outage') }}</button>
                 </fieldset>

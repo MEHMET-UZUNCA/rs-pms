@@ -145,6 +145,9 @@ class HousekeepingController extends Controller
         if (strtoupper($data['code']) === 'DND' && ! $canFlags) {
             return back()->with('error', __('pms.hk2.no_flag_permission'));
         }
+        // Düşük s — Varsayılan (Suite8): Inspected vermek ayrı amir yetkisi (housekeeping.inspect); görevli yalnız Clean / Dirty verir
+        $inspects = DB::table('pms_hk_status_codes')->where('property_id', $property->id)->where('code', $data['code'])->where('kind', 'status')->value('maps_to') === 'inspected';
+        abort_if($inspects && ! Gate::allows('permission', 'housekeeping.inspect'), 403);
         try {
             $count = $data['code'] === 'CLEAR'
                 ? $this->hk->clearFlag($property->id, $data['rooms'], $request->user()->id, $canFlags)
@@ -173,6 +176,9 @@ class HousekeepingController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
             'return_hk_status' => ['nullable', Rule::in(HousekeepingService::RETURN_HK_STATUSES)],
         ], ['rooms.required' => __('pms.hkscreen.select_rooms')], ['date_from' => __('pms.hkscreen.from'), 'date_to' => __('pms.hkscreen.to')]);
+        if (($data['return_hk_status'] ?? null) === 'inspected' && ! Gate::allows('permission', 'housekeeping.inspect')) {   // Düşük s
+            throw ValidationException::withMessages(['return_hk_status' => __('pms.insp.no_permission')]);
+        }
         if (trim((string) ($data['note'] ?? '')) === '' && DB::table('pms_reason_codes')->where('id', $data['reason_code_id'])->value('requires_note')) {
             throw ValidationException::withMessages(['note' => __('pms.hkscreen.note_required')]);
         }
