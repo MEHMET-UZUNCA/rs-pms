@@ -109,8 +109,8 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/outages', [HousekeepingController::class, 'outage'])->middleware('permission:housekeeping.outage')->name('outage');
         Route::post('/outages/{outage}/release', [HousekeepingController::class, 'release'])->whereNumber('outage')->middleware('permission:housekeeping.outage')->name('release');
         // B5: Inspected kontrol listesi
-        Route::get('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'show'])->middleware('permission:housekeeping.status')->name('inspect');
-        Route::post('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'store'])->middleware('permission:housekeeping.status')->name('inspect.store');
+        Route::get('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'show'])->middleware(['permission:housekeeping.status', 'permission:housekeeping.inspect'])->name('inspect');
+        Route::post('/inspect/{room}', [\App\Http\Controllers\Housekeeping\InspectionController::class, 'store'])->middleware(['permission:housekeeping.status', 'permission:housekeeping.inspect'])->name('inspect.store');
         // Turndown (akşam yatak hazırlığı; housekeeping.turndown_enabled)
         Route::get('/turndown', [\App\Http\Controllers\Housekeeping\TurndownController::class, 'index'])->name('turndown');
         Route::post('/turndown/{reservation}', [\App\Http\Controllers\Housekeeping\TurndownController::class, 'mark'])->whereNumber('reservation')->middleware('permission:housekeeping.status')->name('turndown.mark');

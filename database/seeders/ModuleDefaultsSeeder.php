@@ -28,6 +28,16 @@ class ModuleDefaultsSeeder extends Seeder
         $this->batch6();
         $this->soru19();
         $this->statistics();
+        $this->housekeepingInspect();
+    }
+
+    /**
+     * Düşük s — Varsayılan (Suite8): odaya Inspected (INS) vermek ayrı amir yetkisi. Kat şefi (HKS), kat amiri tableti (HKT), Supervisor ve
+     * IT Manager; kat görevlisi (HKA) ve ön büro yalnız Clean / Dirty verir. Var olan rollere de ilk açılışta verilir (canlıda seed ile).
+     */
+    private function housekeepingInspect(): void
+    {
+        $this->permission('housekeeping.inspect', 'Oda kontrolü — Inspected verme', 'housekeeping', ['SUP', 'IT1', 'HKS', 'HKT']);
     }
 
     /** Parti 7 — bütçe, manuel istatistikler, favori raporlar (Developer 2; docs/10 §10.5–10.7). */

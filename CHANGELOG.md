@@ -30,6 +30,16 @@
   Fiyat kodu kuralları ve günlük kısıtlamalar (kapalı, CTA / CTD, en az / en çok gece) artık servisteki her tarih değişikliğinde
   uygulanır (Room Rack, kart, blok, API). Yalnız `reservations.rate_override` yetkilisi geçer: Room Rack onay penceresi sorar, geçiş
   denetim kaydına bir kez yazılır. Gece kapanışının içerideki misafiri uzatması muaftır. Belge: docs/21. Test: RateRestrictionTest.
+- **Düşük s: Inspected ayrı amir yetkisi (`housekeeping.inspect`) — Varsayılan (Suite8):** kat görevlisi (HKA) tabletten INS verebiliyordu.
+  Yeni yetki INS kodunu (403), kontrol ekranını (rota ara katmanı, 403) ve OOO dönüşünde Inspected seçimini (doğrulama hatası) korur; INS düğmesi,
+  dönüş seçeneği ve kontrol bağlantısı yetkisizde gizli. Varsayılan roller: SUP, IT1, HKS, HKT ve admin (ModuleDefaultsSeeder; var olan rollere
+  yetki ilk açılışta verilir, canlıda seed ile); HKA ve ön büro rolleri almaz. Santral oda kodları otel tanımına bağlı kalır. Belge: docs/25, docs/27.
+  Test: `HousekeepingScreenTest::test_only_inspect_permission_can_set_inspected`.
+- **HATA-143: kuyruktaki odalar kat hizmetlerinde — Varsayılan (Suite8):** kuyruktaki (Queue Rooms) rezervasyonun odası kat hizmetlerinde
+  görünmüyordu (yalnız ana ekranda sayı). Panoda "Kuyruk" işareti (rezervasyon kartına `<x-route-link>`; ipucunda kuyruğa alınma saati ve onay no)
+  ve "Kuyruktaki odalar" süzgeci (`/housekeeping?f=q`, sayaçlı); tablette "Kuyruk" sekmesi, kart işareti (saat) ve kuyruktaki odalar listenin başında
+  (en uzun bekleyen önce); Room Status raporunda hareket sütununda "Kuyruk ss:dd". Tek kaynak `QueueService::byRoom()`. Oda atanmamış kuyruk kaydı
+  panoda yok (Bekleyen odalar ekranında). Belge: docs/25. Test: `HousekeepingScreenTest::test_queued_rooms_are_marked_filtered_and_first_on_tablet`.
 - **Düşük r (kat hizmetleri): OOO / OOS tarihinde çözülemeyen değer 422:** `HousekeepingController::outage` tarih kutusunu çözemeyince ham
   değeri doğrulamaya bırakıyordu; "5 December 2026", "2026-12-05 10:00", "2026/12/02" gibi değerler `date` kuralından geçip veritabanına ham
   yazılıyordu (MariaDB'de 500 olabilir). Artık gg.aa.yyyy, ISO, `t` ve `+n` kabul edilir, ISO saklanır; çözülemeyen değer doğrulama hatası (Dev1

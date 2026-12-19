@@ -10,6 +10,7 @@ use App\Domain\NightAudit\Services\LedgerBalanceService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
+use App\Domain\Reservations\Services\QueueService;
 use App\Domain\Reservations\Support\ShareRoom;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
@@ -276,13 +277,15 @@ class ReportBuilder
         $arrivals = DB::table('pms_reservations')->where('property_id', $this->property->id)->where('arrival_date', $date)->whereIn('status', ['confirmed', 'tentative'])
             ->whereNotNull('room_id')->pluck('room_id')->flip();
         $outages = DB::table('pms_room_outages')->where('date_from', '<=', $date)->where('date_to', '>', $date)->whereNull('released_at')->pluck('type', 'room_id');
+        $queued = app(QueueService::class)->byRoom($this->property->id);   // HATA-143: misafiri resepsiyonda bekleyen oda
 
         return $this->result([['floor', 'text'], ['room', 'text'], ['room_type', 'text'], ['fo_status', 'text'], ['hk_status', 'text'], ['outage', 'text'], ['guest', 'text'],
             ['persons', 'text'], ['movement', 'text']],
             $rows->map(fn ($r) => ['floor' => $r->floor, 'room' => $r->number, 'room_type' => $r->room_type, 'fo_status' => __('pms.history.fo.'.$r->fo_status),
                 'hk_status' => __('pms.ooo.hk.'.$r->hk_status), 'outage' => isset($outages[$r->id]) ? strtoupper($outages[$r->id]) : '', 'guest' => $r->guest,
                 'persons' => $r->guest ? $r->adults.($r->children ? '+'.$r->children : '') : '',
-                'movement' => trim(($r->departure_date === $date ? __('pms.reports.due_out') : '').' '.(isset($arrivals[$r->id]) ? __('pms.reports.arrival_today') : ''))]),
+                'movement' => implode(' ', array_filter([$r->departure_date === $date ? __('pms.reports.due_out') : '', isset($arrivals[$r->id]) ? __('pms.reports.arrival_today') : '',
+                    isset($queued[$r->id]) ? __('pms.hkscreen.queue').' '.CarbonImmutable::parse($queued[$r->id]->queued_at)->format('H:i') : '']))]),
             ['floor' => __('pms.reports.total'), 'room' => $rows->count(), 'guest' => $rows->whereNotNull('guest')->count()]);
     }
 
