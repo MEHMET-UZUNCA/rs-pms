@@ -130,6 +130,7 @@ class ProfileController extends Controller
     public function update(Request $request, Profile $profile): RedirectResponse
     {
         $this->own($profile);
+        $this->assertNotMerged($profile);
         RecordLock::assertUnchanged($request, $profile);
 
         return $this->save($request, $profile->type, $profile);
@@ -270,7 +271,8 @@ class ProfileController extends Controller
             'vips' => DB::table('pms_vip_levels')->where('property_id', $p)->orderBy('code')->get(['id', 'code', 'name']),
             'segments' => $list('pms_market_segments', 'sort'), 'sources' => $list('pms_source_codes', 'sort'), 'rates' => $list('pms_rate_codes'),
             // Profil ekleri sekmeleri (kayıtlı profilde)
-            'extras' => $profile->exists ? app(ProfileExtrasService::class)->data($profile) : null,
+            'extras' => $profile->exists && ! $profile->merged_into_id ? app(ProfileExtrasService::class)->data($profile) : null,
+            'survivor' => $profile->merged_into_id ? $profile->survivor() : null,   // Düşük w: salt okunur, yaşayan profile bağlantı
             'tab' => (string) request()->query('tab', ''),
             'commissionCodes' => DB::table('pms_commission_codes')->where('property_id', $p)
                 ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', (int) $profile->commission_code_id))->orderBy('code')->get(['id', 'code', 'name']),
@@ -314,6 +316,7 @@ class ProfileController extends Controller
     public function anonymize(Request $request, Profile $profile, ProfileAnonymizer $anonymizer): RedirectResponse
     {
         $this->own($profile);
+        $this->assertNotMerged($profile);
         try {
             $anonymizer->anonymize($profile, $request->user()->id);
         } catch (\RuntimeException $e) {
@@ -326,5 +329,14 @@ class ProfileController extends Controller
     private function own(Profile $profile): void
     {
         abort_unless((int) $profile->property_id === (int) app(Property::class)->id, 404);
+    }
+
+    /** Düşük w (Varsayılan (Suite8)): birleştirilmiş profil salt okunur; yazma isteği 403. */
+    public static function assertNotMerged(Profile $profile): void
+    {
+        if ($profile->merged_into_id) {
+            $keep = $profile->survivor();
+            abort(403, __('pms.merge.err_merged', ['name' => $profile->display_name, 'keep' => $keep?->display_name ?? '#'.$profile->merged_into_id]));
+        }
     }
 }

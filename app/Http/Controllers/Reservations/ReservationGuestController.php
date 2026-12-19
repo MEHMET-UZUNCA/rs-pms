@@ -9,6 +9,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationGuestService;
 use App\Http\Controllers\Controller;
+use App\Rules\NotMergedProfile;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class ReservationGuestController extends Controller
         $raw = trim((string) $request->input('birth_date'));
         $request->merge(['birth_date' => $raw === '' ? null : (BusinessDateInput::parse($raw, $p->current_business_date->toImmutable())?->toDateString() ?? 'x')]);
         $data = $request->validate([
-            'profile_id' => ['nullable', 'integer'],
+            'profile_id' => ['nullable', 'integer', new NotMergedProfile],
             'last_name' => ['required_without:profile_id', 'nullable', 'string', 'max:100'], 'first_name' => ['nullable', 'string', 'max:100'],
             'nationality_code' => ['nullable', Rule::exists('pms_countries', 'code')], 'birth_date' => ['nullable', 'date', 'before:today'],
             'document_type' => ['nullable', Rule::in(ProfileService::DOCUMENT_TYPES)], 'document_number' => ['nullable', 'string', 'max:40'],

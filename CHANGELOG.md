@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük w: Birleştirilmiş profil salt okunur — Varsayılan (Suite8) (Geliştirici 1):** Düşen profil açılıp düzenlenebiliyordu.
+  Artık kart salt okunur açılır; uyarı şeridinde yaşayan profile bağlantı vardır (birleştirme zinciri izlenir). Kaydet, profil ekleri ve
+  anonimleştirme 403 verir. Rezervasyon (misafir, şirket, acente), blok, cari hesap, folyo ödeyicisi ve kasa hareketinde seçilemez (422,
+  yeni NotMergedProfile kuralı). Belge: docs/26. Test: ProfileScreenTest.
 - **H2-2: Profiller → Yeni de ad eşleşmesiyle kopya arar — Varsayılan (Suite8) (Geliştirici 1):** `duplicate_search_name_only` açıkken
   "Demir, Ayse" uyarısız kaydediliyordu; "Demir, Ayşe" zaten vardı. Rezervasyon kartının servisi artık profil ekranında da adla arar (Türkçe harf duyarsız).
   Şirket / acente / kaynak / grup profilinde şirket adıyla arar. Düzenlemede ad ölçütü sorulmaz. Belge: docs/26. Test: ProfileDuplicateTest.

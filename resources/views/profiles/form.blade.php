@@ -38,6 +38,14 @@
             <div><button name="duplicates_confirmed" value="1" class="btn">{{ __('pms.prof.dup_save_anyway') }}</button></div>
         </div>
     @endif
+    {{-- Düşük w (Varsayılan (Suite8)): birleştirilmiş profil salt okunur; yaşayan profile bağlantı --}}
+    @php $merged = (bool) $profile->merged_into_id; @endphp
+    @if ($merged)
+        <div class="flash flash-error m-3 mb-0" role="alert" data-profile-merged>{{ __('pms.merge.readonly', ['date' => $profile->merged_at?->format('d.m.Y')]) }}
+            @if ($survivor)<a class="btn !h-6 ml-2" href="{{ route('profiles.edit', $survivor) }}" data-profile-survivor="{{ $survivor->id }}">{{ __('pms.merge.open_kept', ['name' => $survivor->display_name]) }}</a>@endif
+        </div>
+    @endif
+    <fieldset class="contents" @disabled($merged)>
 
     @if ($extras)
         <nav class="flex flex-wrap gap-0.5 px-2 pt-2 border-b border-line" role="tablist">
@@ -215,6 +223,7 @@
     @if ($extras)
         @include('profiles._extras')
     @endif
+    </fieldset>
 
     <div class="flex items-center gap-4 px-3 py-2 border-t border-line text-[12px] text-muted">
         @if ($profile->exists)
@@ -223,10 +232,11 @@
         @if ($profile->exists && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))
             <a href="{{ route('attachments.index', ['profiles', $profile->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) app(\App\Domain\Core\Models\Property::class)->id, 'profile', (int) $profile->id)]) }}</a>
         @endif
-        @if ($profile->exists && $individual && $profile->last_name !== 'Anonim' && \Illuminate\Support\Facades\Gate::allows('permission', 'profiles.anonymize'))
+        @if ($profile->exists && ! $merged && $individual && $profile->last_name !== 'Anonim' && \Illuminate\Support\Facades\Gate::allows('permission', 'profiles.anonymize'))
             <button form="anonymize-form" class="btn" title="{{ __('pms.kvkk.button_hint') }}">{{ __('pms.kvkk.button') }}</button>
         @endif
-        <button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.common.ok') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>
+        @if ($merged)<span class="ml-auto"></span>@else
+        <button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.common.ok') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>@endif
         <a href="{{ route('profiles.index', ['type' => $profile->type, 'selected' => $profile->id]) }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
     </div>
 </form>

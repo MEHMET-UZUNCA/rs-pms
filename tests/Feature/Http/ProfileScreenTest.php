@@ -216,6 +216,22 @@ class ProfileScreenTest extends DomainTestCase
         $this->actingAs($this->user)->post("/profiles/{$yilmaz->id}/merge", ['other_id' => $dup->id, 'keep' => 'this'])->assertSessionHas('error');
         $company = Profile::where('type', 'company')->firstOrFail();
         $this->actingAs($this->user)->post("/profiles/{$yilmaz->id}/merge", ['other_id' => $company->id, 'keep' => 'this'])->assertSessionHas('error');
+
+        // Düşük w (Varsayılan (Suite8)): birleştirilmiş profil salt okunur, yaşayan profile bağlantı; yazma 403, seçilemez (422)
+        $html = $this->actingAs($this->user)->get("/profiles/{$dup->id}/edit")->assertOk()->assertSee('data-profile-merged', false)
+            ->assertSee('data-profile-survivor="'.$yilmaz->id.'"', false)->assertDontSee('data-hotkey="f10 ctrl+enter"', false)->getContent();
+        $this->assertMatchesRegularExpression('/<fieldset class="contents"\s+disabled/', $html);
+        $this->actingAs($this->user)->put("/profiles/{$dup->id}", ['last_name' => 'Değişti', 'active' => '1'])->assertForbidden();
+        $this->assertSame('Yılmaz', $dup->fresh()->last_name);
+        $this->actingAs($this->user)->post("/profiles/{$dup->id}/extras/preference", ['code' => 'X'])->assertForbidden();
+        $this->actingAs($this->user)->post("/profiles/{$dup->id}/anonymize")->assertForbidden();
+        $r = Reservation::where('profile_id', $yilmaz->id)->firstOrFail();
+        $this->actingAs($this->user)->put("/reservations/{$r->id}", [
+            'profile_id' => $dup->id, 'arrival_date' => $r->arrival_date->format('d.m.Y'), 'departure_date' => $r->departure_date->format('d.m.Y'), 'adults' => $r->adults,
+            'children' => $r->children, 'room_type_id' => $r->room_type_id, 'rate_code_id' => $r->rate_code_id, 'reservation_type_id' => $r->reservation_type_id,
+            'market_segment_id' => $r->market_segment_id, 'source_code_id' => $r->source_code_id, 'guarantee_type' => 'none', 'company_profile_id' => $dup->id,
+        ])->assertSessionHasErrors(['profile_id', 'company_profile_id']);
+        $this->assertSame($yilmaz->id, (int) $r->fresh()->profile_id);
     }
 
     /** Güvenlik G-4: APP_KEY değişince pms:rehash-documents özetleri yeniden hesaplar; belge numarasıyla arama yine bulur. */

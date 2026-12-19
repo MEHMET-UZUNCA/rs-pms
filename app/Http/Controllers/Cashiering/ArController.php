@@ -11,6 +11,7 @@ use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Mail\StatementMail;
 use App\Rules\NonZeroAmount;
+use App\Rules\NotMergedProfile;
 use App\Support\AmountInput;
 use App\Support\BusinessDateInput;
 use App\Support\GlobalSettings;
@@ -397,7 +398,7 @@ class ArController extends Controller
             'account_number' => [$ar['account_number_mandatory'] && ! $ar['account_auto_creation'] ? 'required' : 'nullable', 'string', 'max:30',
                 Rule::unique('pms_ar_accounts', 'account_number')->where('property_id', $p->id)->ignore($account?->id)],
             'ar_account_type_id' => ['nullable', 'integer', Rule::exists('pms_ar_account_types', 'id')->where('property_id', $p->id)],
-            'profile_id' => ['required', 'integer', Rule::exists('pms_profiles', 'id')->where('property_id', $p->id)],
+            'profile_id' => ['required', 'integer', Rule::exists('pms_profiles', 'id')->where('property_id', $p->id), new NotMergedProfile],
             'name' => ['required', 'string', 'max:200'], 'status' => ['required', Rule::in(['active', 'on_hold', 'closed'])],
             'restricted_reason' => ['nullable', 'string', 'max:500'], 'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'payment_terms_days' => ['required', 'integer', 'between:0,365'], 'currency_code' => ['required', Rule::exists('pms_currencies', 'code')],
