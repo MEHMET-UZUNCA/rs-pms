@@ -35,6 +35,10 @@ Ayarlar → Fiyat kodları) yerinde kalır. Günlük kısıtlamalar bunlara **ek
     - Kısıtlamaya uymayan kayıt uyarıyla durur.
     - `reservations.rate_override` yetkisi olan kullanıcı "Yine de kaydet" ile kaydedebilir. Bu durumda denetim kaydına
       `rate_rules_override` yazılır (fiyat kodu ve aşılan kurallar).
+  - **Her tarih değişikliği (HATA-141) — Varsayılan (Suite8):** kural `ReservationService::changeDates` içinde de uygulanır; Room Rack
+    sürükle / uzat, kart, blok ve API tarih değişikliği aynı yoldan geçer. Yetkisiz kullanıcının taşıması reddedilir (işaret yok sayılır);
+    `reservations.rate_override` yetkilisine Room Rack "Fiyat kuralı dışında taşınsın mı?" diye sorar, onaylanınca taşır ve
+    `rate_rules_override` yazılır (aynı istekte bir kez). Gece kapanışının içerideki misafiri uzatması sistem işlemidir, muaftır.
   - **Hızlı rezervasyon** (fiyat / müsaitlik sorgusu): oda tipi satırında kısıtlama nedeni kırmızı yazılır ve satır soluk görünür.
     Konaklama tarihleri için fiyatı olmayan oda tipi (tutar "—") "Müsait değil" yazar ve rezervasyon düğmesi gösterilmez — Varsayılan (Suite8).
   - **Web API:**

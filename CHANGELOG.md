@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-141: Room Rack tarih değişikliği fiyat kısıtlamalarına uyar — Varsayılan (Suite8) (Geliştirici 1):** Kart CORP / YMT kapalı günü
+  reddederken Room Rack sürükle / uzat (`POST /room-rack/{id}/move`) yetkisiz kullanıcıda geçiyordu (`changeDates` kuralı denetlemiyordu).
+  Fiyat kodu kuralları ve günlük kısıtlamalar (kapalı, CTA / CTD, en az / en çok gece) artık servisteki her tarih değişikliğinde
+  uygulanır (Room Rack, kart, blok, API). Yalnız `reservations.rate_override` yetkilisi geçer: Room Rack onay penceresi sorar, geçiş
+  denetim kaydına bir kez yazılır. Gece kapanışının içerideki misafiri uzatması muaftır. Belge: docs/21. Test: RateRestrictionTest.
 - **Düşük r (kat hizmetleri): OOO / OOS tarihinde çözülemeyen değer 422:** `HousekeepingController::outage` tarih kutusunu çözemeyince ham
   değeri doğrulamaya bırakıyordu; "5 December 2026", "2026-12-05 10:00", "2026/12/02" gibi değerler `date` kuralından geçip veritabanına ham
   yazılıyordu (MariaDB'de 500 olabilir). Artık gg.aa.yyyy, ISO, `t` ve `+n` kabul edilir, ISO saklanır; çözülemeyen değer doğrulama hatası (Dev1

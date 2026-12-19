@@ -29,6 +29,9 @@ class BookingRules
 
     private static int $exempt = 0;
 
+    /** @var array<string, true> bu istekte yazılan yetkili geçişler (HATA-141) */
+    private static array $overridden = [];
+
     /** Kuralları uygulamadan çalıştırır (aktarım, demo verisi). */
     public static function exempt(\Closure $callback): mixed
     {
@@ -110,7 +113,12 @@ class BookingRules
         }
         $may = Gate::allows('permission', 'reservations.rate_override');
         if ($may && request()->boolean('rate_override')) {   // Suite8 gibi yetkili geçiş denetim kaydına yazılır
-            Audit::record('reservation', (int) $reservation->id, 'rate_rules_override', null, ['rate_code' => $rate->code, 'issues' => $issues], null, (int) $reservation->property_id);
+            // HATA-141: aynı istekte servis (tarih değişikliği) ve kart ikisi de denetler; geçiş bir kez yazılır
+            $key = $reservation->id.'|'.implode('|', $issues);
+            if (! isset(self::$overridden[$key])) {
+                self::$overridden[$key] = true;
+                Audit::record('reservation', (int) $reservation->id, 'rate_rules_override', null, ['rate_code' => $rate->code, 'issues' => $issues], null, (int) $reservation->property_id);
+            }
 
             return;
         }

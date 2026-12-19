@@ -258,9 +258,10 @@ return [
         'legend' => ['in_house' => 'İçeride', 'confirmed' => 'Kesin', 'tentative' => 'Opsiyon', 'ooo' => 'Arızalı (OOO)', 'oos' => 'Hizmet dışı (OOS)'],
         'weekdays' => ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'], 'rooms_count' => ':count oda',
         'day_use' => 'Günübirlik',
-        'type_change_title' => 'Oda tipi değişsin mi?',
-        'type_change_hint' => 'Onaylanınca rezervasyonun (paylaşımlı odada bütün paylaşımcıların) oda tipi odanın tipi olur; fiyat, fiyat kodu ve fiyat oda tipi aynı kalır (fiyatsız upgrade / downgrade).',
-        'type_change_confirm' => 'Oda tipini değiştir ve taşı',
+        'type_confirm_title' => 'Oda tipi değişsin mi?',
+        'type_confirm_hint' => 'Onaylanınca rezervasyonun (paylaşımlı odada bütün paylaşımcıların) oda tipi odanın tipi olur; fiyat, fiyat kodu ve fiyat oda tipi aynı kalır (fiyatsız upgrade / downgrade).',
+        'type_confirm_button' => 'Oda tipini değiştir ve taşı',
+        'rate_confirm_title' => 'Fiyat kuralı dışında taşınsın mı?', 'rate_confirm_hint' => 'Fiyat kodu kuralları ya da kısıtlamalar (kapalı, CTA / CTD, en az / en çok gece) bu tarihlere izin vermiyor. Yetkiniz var; taşıma denetim kaydına yazılır.', 'rate_confirm_button' => 'Yine de taşı',
     ],
 
     'audit' => [

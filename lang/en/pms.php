@@ -258,9 +258,10 @@ return [
         'legend' => ['in_house' => 'In House', 'confirmed' => 'Expected', 'tentative' => 'Tentative', 'ooo' => 'Out of Order', 'oos' => 'Out of Service'],
         'weekdays' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], 'rooms_count' => ':count rooms',
         'day_use' => 'Day use',
-        'type_change_title' => 'Change the room type?',
-        'type_change_hint' => 'If you confirm, the reservation (and every sharer of a shared room) takes the room\'s type; the rate, rate code and charge room type stay the same (upgrade / downgrade without re-pricing).',
-        'type_change_confirm' => 'Change room type and move',
+        'type_confirm_title' => 'Change the room type?',
+        'type_confirm_hint' => 'If you confirm, the reservation (and every sharer of a shared room) takes the room\'s type; the rate, rate code and charge room type stay the same (upgrade / downgrade without re-pricing).',
+        'type_confirm_button' => 'Change room type and move',
+        'rate_confirm_title' => 'Move outside the rate rules?', 'rate_confirm_hint' => 'The rate code rules or restrictions (closed, CTA / CTD, min / max stay) do not allow these dates. You have the right to override; the move is written to the audit log.', 'rate_confirm_button' => 'Move anyway',
     ],
 
     'audit' => [

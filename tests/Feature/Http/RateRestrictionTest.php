@@ -161,4 +161,35 @@ class RateRestrictionTest extends DomainTestCase
             'adults' => 2, 'room_type' => 'YMF', 'rate_code' => '27IND', 'guest' => ['last_name' => 'Weber', 'email' => 'w@example.com']])
             ->assertStatus(409)->assertJsonPath('error', 'not_sellable');
     }
+
+    /** HATA-141, Varsayılan (Suite8): Room Rack sürükle / uzat da kısıtlamaya uyar; yetkisiz reddedilir, yetkili onaylayıp geçer (denetim kaydı). */
+    public function test_rack_date_change_respects_restrictions_and_override_right(): void
+    {
+        $this->book($this->clerk)->assertSessionHasNoErrors();
+        $r = \App\Domain\Reservations\Models\Reservation::query()->whereHas('profile', fn ($q) => $q->where('last_name', 'Kisit'))->sole();
+        $room = \App\Domain\Inventory\Models\Room::query()->where('room_type_id', $r->room_type_id)->where('is_active', true)->where('is_pseudo', false)->orderBy('number')->first();
+        app(\App\Domain\Reservations\Services\ReservationService::class)->assignRoom($r, $room);
+        $this->restrict(['from' => '08.12.2026', 'to' => '08.12.2026', 'room_type_id' => $r->room_type_id, 'is_closed' => '1']);
+        $move = fn (User $u, array $extra = []) => $this->actingAs($u)->post("/room-rack/{$r->id}/move", ['room_id' => $room->id, 'arrival_date' => '2026-12-06', 'departure_date' => '2026-12-09'] + $extra);
+        $issue = __('pms.rr.err_closed', ['dates' => '08.12.2026']);
+
+        $move($this->clerk, ['rate_override' => 1])->assertSessionHas('error', '⚑ '.__('pms.rules.not_sellable_denied', ['code' => 'BAR', 'reasons' => $issue]))
+            ->assertSessionMissing('rack_confirm');   // yetkisizin işareti yok sayılır
+        $this->assertSame(['2026-12-05', '2026-12-07'], [$r->fresh()->arrival_date->toDateString(), $r->fresh()->departure_date->toDateString()]);
+
+        $fom = $this->user('AMIR', 'FOM');
+        $move($fom)->assertSessionHas('rack_confirm', fn ($c) => $c['kind'] === 'rate' && $c['fields']['rate_override'] === 1
+            && $c['message'] === __('pms.rules.not_sellable', ['code' => 'BAR', 'reasons' => $issue]));
+        $this->assertSame('2026-12-05', $r->fresh()->arrival_date->toDateString());
+        $move($fom, ['rate_override' => 1])->assertSessionHas('status');
+        $this->assertSame(['2026-12-06', '2026-12-09'], [$r->fresh()->arrival_date->toDateString(), $r->fresh()->departure_date->toDateString()]);
+        $this->assertSame(1, DB::table('pms_audit_logs')->where('auditable_id', $r->id)->where('action', 'rate_rules_override')->count());
+
+        // Kart da aynı kuralı servis üzerinden uygular (tarih değişikliği): yetkisiz reddedilir
+        DB::table('pms_rate_restrictions')->delete();
+        $this->restrict(['from' => '10.12.2026', 'to' => '10.12.2026', 'room_type_id' => $r->room_type_id, 'is_closed' => '1']);
+        $this->actingAs($this->clerk);
+        $this->expectException(\App\Domain\Reservations\Exceptions\ReservationException::class);
+        app(\App\Domain\Reservations\Services\ReservationService::class)->changeDates($r->fresh(), '2026-12-06', '2026-12-11');
+    }
 }

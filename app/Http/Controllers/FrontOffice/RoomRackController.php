@@ -8,6 +8,7 @@ use App\Domain\Inventory\Support\RoomConnections;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
@@ -15,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
@@ -137,6 +139,15 @@ class RoomRackController extends Controller
      * Sürükle-bırak: rezervasyonu başka odaya ve / veya tarihe taşır, sağ kenardan çekince çıkış tarihi değişir.
      * Kurallar servisten gelir (dolu / çakışan / arızalı oda, içerideki misafirin giriş tarihi değişmez); hata olursa hiçbir şey değişmez.
      */
+    /** Room Rack onay penceresi (HATA-140 oda tipi, HATA-141 fiyat kuralı): aynı taşımayı onay alanıyla yeniden gönderir. */
+    private function confirm(Request $request, Reservation $reservation, Room $room, CarbonImmutable $arrival, CarbonImmutable $departure, string $kind, string $message, array $flag): array
+    {
+        $fields = array_filter(['change_room_type' => $request->boolean('change_room_type') ? 1 : null, 'rate_override' => $request->boolean('rate_override') ? 1 : null]);
+
+        return ['kind' => $kind, 'url' => route('front-office.room-rack.move', $reservation->id), 'message' => preg_replace('/^'.preg_quote(BookingRules::RATE_MARK, '/').'\s*/u', '', $message),
+            'fields' => ['room_id' => $room->id, 'arrival_date' => $arrival->toDateString(), 'departure_date' => $departure->toDateString()] + $fields + $flag];
+    }
+
     public function move(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
         $property = app(Property::class);
@@ -161,9 +172,12 @@ class RoomRackController extends Controller
             });
         } catch (RoomTypeChangeRequired $e) {
             // HATA-140, Varsayılan (Suite8): başka tipteki odaya taşıma oda tipini değiştirmeyi sorar (fiyat ve fiyat kodu aynı kalır)
-            return back()->with('rack_type_change', ['url' => route('front-office.room-rack.move', $reservation->id), 'message' => $e->getMessage(),
-                'room_id' => $room->id, 'arrival_date' => $arrival->toDateString(), 'departure_date' => $departure->toDateString()]);
+            return back()->with('rack_confirm', $this->confirm($request, $reservation, $room, $arrival, $departure, 'type', $e->getMessage(), ['change_room_type' => 1]));
         } catch (ReservationException $e) {
+            // HATA-141: fiyat kodu kuralı / kısıtlama ihlali — yalnız reservations.rate_override yetkilisine "yine de taşı" sorulur
+            if (str_starts_with($e->getMessage(), BookingRules::RATE_MARK) && Gate::allows('permission', 'reservations.rate_override') && ! $request->boolean('rate_override')) {
+                return back()->with('rack_confirm', $this->confirm($request, $reservation, $room, $arrival, $departure, 'rate', $e->getMessage(), ['rate_override' => 1]));
+            }
             return back()->with('error', $e->getMessage());
         }
         $reservation->refresh();
