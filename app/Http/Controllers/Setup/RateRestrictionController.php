@@ -54,7 +54,7 @@ class RateRestrictionController extends Controller
         $bd = $p->current_business_date->toImmutable();
         foreach (['from', 'to'] as $f) {
             $raw = trim((string) $request->input($f));
-            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? $raw)]);
+            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);   // Düşük r
         }
         $data = $request->validate([
             'from' => ['required', 'date'], 'to' => ['required', 'date', 'after_or_equal:from'],

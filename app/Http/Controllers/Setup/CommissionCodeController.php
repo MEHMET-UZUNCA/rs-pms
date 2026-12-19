@@ -84,7 +84,7 @@ class CommissionCodeController extends Controller
         $bd = app(Property::class)->current_business_date->toImmutable();
         foreach (['valid_from', 'valid_to'] as $f) {
             $raw = trim((string) $request->input($f));
-            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? $raw)]);
+            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);   // Düşük r: çözülemeyen tarih 422, ham değer veritabanına gitmez
         }
         foreach (['percent', 'amount_per_night'] as $f) {
             $raw = str_replace(',', '.', trim((string) $request->input($f)));

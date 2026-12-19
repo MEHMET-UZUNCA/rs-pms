@@ -127,4 +127,20 @@ class PromotionTest extends DomainTestCase
         $this->actingAs($admin)->delete("/settings/promotions/{$id}")->assertSessionHas('status', __('pms.promo.deleted'));
         $this->assertNotNull(DB::table('pms_promotions')->where('id', $id)->value('deleted_at'));
     }
+
+    /** Düşük r: promosyon tarihleri gg.aa.yyyy ya da ISO kabul edilir, ISO kaydedilir; çözülemeyen değer 422 (ham değer MariaDB'de 500 veriyordu). */
+    public function test_promotion_dates_accept_day_month_year_and_reject_garbage(): void
+    {
+        $admin = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $base = ['name' => 'Tarih', 'rule_type' => 'percent', 'value' => '10', 'is_active' => 1];
+        $this->actingAs($admin)->post('/settings/promotions', $base + ['code' => 'DMY', 'stay_from' => '01.12.2026', 'stay_to' => '31.12.2026',
+            'booking_from' => '2026-11-01', 'booking_to' => '15.12.2026'])->assertSessionHasNoErrors();
+        $row = DB::table('pms_promotions')->where('code', 'DMY')->first();
+        $this->assertSame(['2026-12-01', '2026-12-31', '2026-11-01', '2026-12-15'],
+            array_map(fn ($v) => substr((string) $v, 0, 10), [$row->stay_from, $row->stay_to, $row->booking_from, $row->booking_to]));
+        $this->actingAs($admin)->post('/settings/promotions', $base + ['code' => 'BAD', 'stay_from' => 'next monday', 'booking_to' => '31/31/2026'])
+            ->assertSessionHasErrors(['stay_from', 'booking_to']);
+        $this->assertNull(DB::table('pms_promotions')->where('code', 'BAD')->first());
+    }
 }

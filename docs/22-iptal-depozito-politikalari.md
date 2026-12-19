@@ -227,7 +227,7 @@ Tanım `pms_promotions` (Fidelio PROMOTIONS göçüyle de dolar); geçerli fiyat
 |---|---|
 | Kod / ad / promosyon kodu | 3 harfli kod (büyük harfe çevrilir), açıklama, dış kanalda kullanılan kod (bilgi) |
 | Tür | `percent` gece fiyatının yüzdesi (en çok 100), `amount` gece başına tutar, `free_nights` konaklamanın son N gecesi ücretsiz |
-| Konaklama aralığı | Yalnız bu aralıktaki geceler indirilir (boş = sınırsız) |
+| Konaklama aralığı | Yalnız bu aralıktaki geceler indirilir (boş = sınırsız). Tarihler tarih kutusundan (ISO) ya da gg.aa.yyyy; çözülemeyen değer reddedilir (Düşük r) |
 | Satış aralığı | Promosyon rezervasyona bağlanırken iş günü bu aralıkta olmalı |
 | En az gece | Konaklama daha kısaysa bağlanamaz; sonradan kısalırsa indirim uygulanmaz |
 | En çok kullanım | Bağlanınca `times_used` artar, kaldırılınca / değişince azalır; sınır dolunca bağlanamaz |

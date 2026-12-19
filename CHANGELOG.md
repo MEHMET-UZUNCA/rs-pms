@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Düşük (r): çözülemeyen tarih 500 yerine doğrulama hatası (Geliştirici 1):** `/settings/promotions` gg.aa.yyyy tarihi `date` kuralından
+  geçirip ham kaydediyordu; MariaDB 500 (SQLSTATE 22007) veriyordu. Promosyon tarihleri artık iş günü tarih çözücüsüyle (ISO, gg.aa.yyyy,
+  "t", "+1" …) ISO'ya çevrilir; çözülemeyen değer 422 olur. Aynı açık (çözülemeyince ham değerin `date` kuralına gitmesi, ör. "next monday")
+  komisyon kuralı, sezon tarihleri, vergi geçerlilik tarihleri, fiyat kısıtı ve blok rezervasyon alma formlarında da kapatıldı.
+  Belge: docs/22. Test: PromotionTest, SetupCatalogTest, TravelAgentCommissionTest.
 - **HATA-140: başka tipteki odaya taşımada oda tipi değişir — Varsayılan (Suite8) (Geliştirici 1):** Room Rack'te YMF rezervasyon YMT
   odaya taşınınca oda tipi YMF kalıyor, kart sonra "1105 odası YMT tipinde…" diye kaydedilemiyordu; paylaşımcılarda fiyat oda tipi farklı
   kalabiliyordu. Artık taşıma oda denetimlerinden sonra "Oda tipi değişsin mi?" diye sorar; onaylanınca rezervasyonun ve bütün

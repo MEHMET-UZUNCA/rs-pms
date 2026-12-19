@@ -102,7 +102,8 @@ class BlockController extends Controller
         $p = app(Property::class);
         $bd = $p->current_business_date->toImmutable();
         foreach (['arrival_date', 'departure_date'] as $f) {
-            $request->merge([$f => BusinessDateInput::parse((string) $request->input($f), $bd)?->toDateString() ?? $request->input($f)]);
+            $raw = trim((string) $request->input($f));
+            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);   // Düşük r
         }
         $data = $request->validate([
             'room_type_id' => ['required', 'integer', Rule::exists('pms_block_inventory', 'room_type_id')->where('block_id', $block->id)],

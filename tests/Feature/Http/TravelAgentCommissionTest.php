@@ -210,6 +210,7 @@ class TravelAgentCommissionTest extends DomainTestCase
         $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '7', 'rate_code_id' => $rate, 'valid_from' => '01.03.2027', 'valid_to' => '31.03.2027'])->assertSessionHasNoErrors();
         $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '7', 'rate_code_id' => $rate, 'valid_from' => '31.03.2027'])->assertSessionHasErrors('valid_from');
         $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '7', 'rate_code_id' => $rate, 'valid_from' => '01.04.2027'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post($url, ['basis' => 'room_net', 'percent' => '7', 'valid_from' => 'next monday'])->assertSessionHasErrors('valid_from');   // Düşük r
         $this->assertSame(4, DB::table('pms_commission_rules')->where('commission_code_id', $code)->count());
     }
 }

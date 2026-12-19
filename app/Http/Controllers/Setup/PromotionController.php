@@ -7,6 +7,7 @@ use App\Domain\Rates\Services\PromotionService;
 use App\Http\Controllers\Controller;
 use App\Support\AmountInput;
 use App\Support\Audit\Audit;
+use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,12 @@ class PromotionController extends Controller
         $id && abort_unless($old, 404);
         $raw = trim((string) $request->input('value'));
         $request->merge(['value' => $raw === '' ? null : AmountInput::normalize($raw)]);
+        // Düşük r: tarih kutusu (ISO) ya da gg.aa.yyyy kabul edilir; çözülemeyen değer 422 olur (ham değer veritabanında 500 veriyordu)
+        $bd = app(Property::class)->current_business_date->toImmutable();
+        foreach (['stay_from', 'stay_to', 'booking_from', 'booking_to'] as $f) {
+            $raw = trim((string) $request->input($f));
+            $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);
+        }
         $data = $request->validate([
             'code' => ['required', 'string', 'max:3', Rule::unique('pms_promotions', 'code')->where('property_id', $p)->ignore($id)],
             'name' => ['required', 'string', 'max:100'],
