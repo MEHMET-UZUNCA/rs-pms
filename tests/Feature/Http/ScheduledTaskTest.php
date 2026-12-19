@@ -43,7 +43,7 @@ class ScheduledTaskTest extends DomainTestCase
             'range_days' => 7, 'format' => 'both', 'destination' => 'email', 'recipients' => 'v8report@rockshotel.com, gm@rockshotel.com', 'file_name' => 'freerooms-{date}',
             'rhythm' => 'daily', 'run_time' => '08:00', 'is_active' => 1])->assertSessionHasNoErrors();
         $task = DB::table('pms_scheduled_tasks')->where('name', 'Free rooms morning')->first();
-        $this->assertSame(now('Asia/Nicosia')->setTime(8, 0)->utc()->toDateTimeString(), (string) $task->next_run_at);
+        $this->assertSame(now('Asia/Nicosia')->setTime(8, 0)->setTimezone(config('app.timezone'))->toDateTimeString(), (string) $task->next_run_at);
 
         $this->artisan('pms:scheduled-tasks')->assertSuccessful();
         Mail::assertNothingSent();   // henüz zamanı gelmedi
@@ -53,7 +53,7 @@ class ScheduledTaskTest extends DomainTestCase
             && str_starts_with(array_key_first($m->files), 'freerooms-') && str_starts_with($m->files[array_key_first($m->files)], "\xEF\xBB\xBF"));
         $task = DB::table('pms_scheduled_tasks')->where('id', $task->id)->first();
         $this->assertSame('ok', $task->last_status);
-        $this->assertSame(now('Asia/Nicosia')->addDay()->setTime(8, 0)->utc()->toDateTimeString(), (string) $task->next_run_at);
+        $this->assertSame(now('Asia/Nicosia')->addDay()->setTime(8, 0)->setTimezone(config('app.timezone'))->toDateTimeString(), (string) $task->next_run_at);
         $this->assertSame(1, DB::table('pms_scheduled_task_runs')->where('scheduled_task_id', $task->id)->count());
     }
 
@@ -80,9 +80,9 @@ class ScheduledTaskTest extends DomainTestCase
         $property = Property::find($this->property);
         $this->travelTo(CarbonImmutable::parse('2026-12-02 10:00', 'Asia/Nicosia'));   // Çarşamba
         $weekly = (object) ['rhythm' => 'weekly', 'run_time' => '09:30', 'weekdays' => '[1,5]', 'month_day' => null, 'is_active' => true, 'next_run_at' => null];
-        $this->assertSame('2026-12-04 07:30:00', $svc->nextRun($weekly, $property, CarbonImmutable::now()));   // Cuma 09:30 Kıbrıs = 07:30 UTC
+        $this->assertSame('2026-12-04 09:30:00', $svc->nextRun($weekly, $property, CarbonImmutable::now()));   // Cuma 09:30 Kıbrıs (HATA-142: kayıt otel saatinde)
         $monthly = (object) ['rhythm' => 'monthly', 'run_time' => '06:00', 'weekdays' => null, 'month_day' => 1, 'is_active' => true, 'next_run_at' => null];
-        $this->assertSame('2027-01-01 04:00:00', $svc->nextRun($monthly, $property, CarbonImmutable::now()));
+        $this->assertSame('2027-01-01 06:00:00', $svc->nextRun($monthly, $property, CarbonImmutable::now()));
 
         $bad = ['name' => 'x', 'report' => 'manager', 'date_mode' => 'business_date', 'format' => 'excel',
             'destination' => 'email', 'recipients' => 'not-an-email', 'rhythm' => 'weekly', 'run_time' => '08:00'];

@@ -92,11 +92,11 @@ class LogoController extends Controller
             ->with($new->status === 'failed' ? 'error' : 'status', $new->status === 'failed' ? $new->error : __('pms.logo.regenerated'));
     }
 
-    /** XML dosyası (Logo'da elle içe aktarma); parti "exported" olur. */
+    /** XML dosyası (Logo'da elle içe aktarma). Düşük u: GET yan etkisizdir; parti durumu değişmez, "aktarıldı" işareti ayrı POST (send). */
     public function download(Request $request, int $id): Response|RedirectResponse
     {
         try {
-            $file = $this->logo->export($this->batch($id), 'xml', $request->user()->id);
+            $file = $this->logo->render($this->batch($id), 'xml');
         } catch (LogoException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -107,20 +107,20 @@ class LogoController extends Controller
         ]);
     }
 
-    /** Genel Ayarlar → Logo aktarım yöntemiyle gönderim; XML'de dosya indirilir, REST / LObjects henüz yapılandırılmadı. */
+    /**
+     * Genel Ayarlar → Logo aktarım yöntemiyle gönderim (POST, CSRF). XML'de dosya Logo'ya elle aktarılır: bu işlem partiyi "aktarıldı" işaretler
+     * (Düşük u; indirme işaretlemez). REST / LObjects henüz yapılandırılmadı.
+     */
     public function send(Request $request, int $id): Response|RedirectResponse
     {
         $transport = (string) GlobalSettings::value((int) app(Property::class)->id, 'logo', 'transport');
-        if ($transport === 'xml') {
-            return $this->download($request, $id);
-        }
         try {
             $this->logo->export($this->batch($id), $transport, $request->user()->id);
         } catch (LogoException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('status', __('pms.logo.exported'));
+        return back()->with('status', __($transport === 'xml' ? 'pms.logo.marked_exported' : 'pms.logo.exported'));
     }
 
     public function mappings(): View

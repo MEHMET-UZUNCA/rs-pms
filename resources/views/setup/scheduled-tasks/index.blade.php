@@ -2,7 +2,7 @@
 @section('title', __('pms.tasks.title'))
 @section('content')
 @php
-    $local = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v, 'UTC')->setTimezone($tz)->format('d.m.Y H:i') : '';
+    $local = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->setTimezone($tz)->format('d.m.Y H:i') : '';
     $when = function ($t) {
         $days = json_decode((string) $t->weekdays, true) ?: [];
         return match ($t->rhythm) {

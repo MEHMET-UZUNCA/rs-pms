@@ -255,12 +255,12 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertNull(app(ReconciliationService::class)->run($this->property, now()->subDay()->toDateString())['notice']);
     }
 
-    /** Mutabakat "eşitleme" bölümü tesisin yerel gününe göre süzülür (kayıtlar UTC; Lefkoşa +2/+3). */
+    /** Mutabakat "eşitleme" bölümü tesisin yerel gününe göre süzülür (HATA-142: kayıtlar uygulama saatinde; tesis başka dilimdeyse çevrilir). */
     public function test_sync_section_uses_the_property_local_day(): void
     {
-        DB::table('pms_properties')->where('id', $this->property)->update(['timezone' => 'Asia/Nicosia']);
+        DB::table('pms_properties')->where('id', $this->property)->update(['timezone' => 'Asia/Tokyo']);   // uygulamadan farklı dilim
         $day = now()->toDateString();
-        $local = CarbonImmutable::parse($day.' 00:30:00', 'Asia/Nicosia')->utc();   // yerelde bu gün, UTC'de önceki gün
+        $local = CarbonImmutable::parse($day.' 00:30:00', 'Asia/Tokyo')->setTimezone(config('app.timezone'));   // tesiste bu gün, uygulama saatinde önceki gün
         DB::table('pms_migration_changes')->insert(['property_id' => $this->property, 'legacy_id' => '9901', 'field' => 'import', 'result' => 'failed',
             'note' => MigrationNote::make('pms.migration.profile_missing', ['id' => '77']), 'created_at' => $local->format('Y-m-d H:i:s')]);
         DB::table('pms_migration_changes')->insert(['property_id' => $this->property, 'legacy_id' => '9902', 'field' => 'import', 'result' => 'failed',

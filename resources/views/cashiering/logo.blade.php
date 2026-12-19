@@ -39,7 +39,8 @@
                                 @if ($b->line_count)<a class="btn !h-7" href="{{ route('logo.index', ['date' => $day, 'batch' => $b->id]) }}">{{ __('pms.logo.show_lines') }}</a>@endif
                                 @if (in_array($b->status, ['draft', 'exported'], true) && $b->line_count)
                                     <a class="btn !h-7" href="{{ route('logo.download', $b->id) }}" data-logo-download>{{ __('pms.logo.download') }}</a>
-                                    @if ($transport !== 'xml')<form method="POST" action="{{ route('logo.send', $b->id) }}">@csrf<button class="btn !h-7">{{ __('pms.logo.send') }}</button></form>@endif
+                                    @if ($transport !== 'xml')<form method="POST" action="{{ route('logo.send', $b->id) }}">@csrf<button class="btn !h-7">{{ __('pms.logo.send') }}</button></form>
+                                    @elseif ($b->status === 'draft')<form method="POST" action="{{ route('logo.send', $b->id) }}" data-logo-mark>@csrf<button class="btn !h-7" title="{{ __('pms.logo.mark_exported_hint') }}">{{ __('pms.logo.mark_exported') }}</button></form>@endif
                                 @endif
                                 @if ($b->status === 'failed' || $canRegenerate)
                                     <form method="POST" action="{{ route('logo.regenerate', $b->id) }}" @if ($b->status !== 'failed') onsubmit="return confirm(@js(__($b->status === 'exported' ? 'pms.logo.regenerate_exported_notice' : 'pms.logo.regenerate_confirm')))" @endif class="flex gap-1 items-center">@csrf

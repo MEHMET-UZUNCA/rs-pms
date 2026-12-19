@@ -92,6 +92,9 @@ Otel Logo test firmasını, REST erişimini, Logo kullanıcısını ve hesap pla
   `cashiering.logo_regenerate` ile (**Varsayılan** SUP / IT1). Logo'ya aktarılmış fişin düzeltmesi Logo'da ters kayıtla yapılır.
 - **Ekran:** Kasa → Logo Aktarımı (`cashiering.logo`, Varsayılan SUP / IT1 / ACC): iş günü seçimi (varsayılan son kapanan gün),
   partiler, satırlar, XML indir, gönder (yöntem XML değilse), yeniden üret, mutabakat tablosu. Yalnız kapanmış gün için üretilir.
+  Düşük u: **XML indir** (GET) yalnız dosyayı verir, partinin durumunu ve deneme sayısını değiştirmez. XML yönteminde dosya Logo'ya
+  içe aktarıldıktan sonra **Aktarıldı işaretle** (POST, CSRF; `logo.send`) partiyi `exported` yapar (deneme +1, aktaran / saat).
+  Yanlışlıkla aktarıldı sayılmış parti için ayrı "geri al" yok; aktarılmış parti gerekçeyle yeniden üretilir.
 - **Aktarım yöntemi** (strateji arayüzü `App\Domain\Logo\Transport\LogoTransport`; Genel Ayarlar → Logo "Aktarım yöntemi",
   **Varsayılan XML**): `xml` = dosya (§5.6); `rest` / `lobjects` = taslak, "yapılandırılmadı" hatası verir (parti `draft` kalır).
   Kuyruk ve yeniden deneme (§5.3) REST / LObjects yazılınca eklenecek.

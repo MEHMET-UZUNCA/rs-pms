@@ -10,10 +10,12 @@ use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Http\Middleware\AuthenticateApiClient;
 use App\Models\User;
+use App\Support\DbTimezone;
 use App\Support\PermissionSet;
 use App\Support\Database\TablePrefix;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -31,6 +33,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // HATA-142: veritabanı oturumu otel yerel saatinde (TIMESTAMP çevirisi ve CURRENT_TIMESTAMP varsayılanları uygulamayla aynı)
+        Event::listen(ConnectionEstablished::class, fn (ConnectionEstablished $e) => DbTimezone::apply($e->connection));
         // Düşük (a): "before:today" gibi kurallarda tarih sözcüğü kullanıcı dilinde ("bugün"); diğer değerler çerçevenin kuralıyla
         foreach (['before', 'before_or_equal', 'after', 'after_or_equal', 'date_equals'] as $rule) {
             Validator::replacer($rule, function (string $message, string $attribute, string $rule, array $parameters, $validator) {

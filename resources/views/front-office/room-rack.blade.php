@@ -101,17 +101,17 @@
     </div>
     <form method="POST" id="rack-move-form" hidden>@csrf<input name="room_id"><input name="arrival_date"><input name="departure_date"></form>
     <form method="POST" id="rack-checkin-form" hidden>@csrf</form>
-    @if ($tc = session('rack_type_change'))
-        {{-- HATA-140, Varsayılan (Suite8): başka tipteki odaya taşıma oda tipini değiştirmeyi sorar; fiyat ve fiyat kodu aynı kalır --}}
-        <div data-modal class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4" data-rack-type-change>
-            <form method="POST" action="{{ $tc['url'] }}" class="win w-[30rem] max-w-full" role="dialog" aria-modal="true" aria-labelledby="rack-type-title">
+    @if ($tc = session('rack_confirm'))
+        {{-- Varsayılan (Suite8) onay: HATA-140 başka tipteki odaya taşıma oda tipini değiştirmeyi sorar (fiyat ve fiyat kodu aynı kalır);
+             HATA-141 fiyat kodu kuralı / kısıtlama ihlalinde yalnız reservations.rate_override yetkilisine "yine de taşı" sorulur --}}
+        <div data-modal class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4" data-rack-confirm="{{ $tc['kind'] }}" @if ($tc['kind'] === 'type') data-rack-type-change @endif>
+            <form method="POST" action="{{ $tc['url'] }}" class="win w-[30rem] max-w-full" role="dialog" aria-modal="true" aria-labelledby="rack-confirm-title">
                 @csrf
-                <input type="hidden" name="room_id" value="{{ $tc['room_id'] }}"><input type="hidden" name="arrival_date" value="{{ $tc['arrival_date'] }}">
-                <input type="hidden" name="departure_date" value="{{ $tc['departure_date'] }}"><input type="hidden" name="change_room_type" value="1">
-                <div class="win-title"><span id="rack-type-title">{{ __('pms.rack.type_change_title') }}</span></div>
-                <div class="p-3 space-y-2"><p>{{ $tc['message'] }}</p><p class="text-muted text-[12px]">{{ __('pms.rack.type_change_hint') }}</p></div>
+                @foreach ($tc['fields'] as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
+                <div class="win-title"><span id="rack-confirm-title">{{ __('pms.rack.'.$tc['kind'].'_confirm_title') }}</span></div>
+                <div class="p-3 space-y-2"><p>{{ $tc['message'] }}</p><p class="text-muted text-[12px]">{{ __('pms.rack.'.$tc['kind'].'_confirm_hint') }}</p></div>
                 <div class="flex gap-2 justify-end px-3 py-2 border-t border-line">
-                    <button class="btn btn-primary" data-autofocus>{{ __('pms.rack.type_change_confirm') }}</button>
+                    <button class="btn btn-primary" data-autofocus>{{ __('pms.rack.'.$tc['kind'].'_confirm_button') }}</button>
                     <a href="{{ url()->full() }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
                 </div>
             </form>

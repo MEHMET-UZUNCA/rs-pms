@@ -292,6 +292,10 @@ Ayarlar → **Simphony (POS)** ekranında veri kaynağı seçilir:
 | **Simphony'den doğrudan** | Simphony RS PMS'e TCP ile bağlanır (MF_ENH, `pms:simphony-listen`, ayrı cron satırı); oda sorgusunu RS PMS cevaplar, ücreti RS PMS yazar | Fidelio kapatılınca |
 | **IFC8 log klasöründen** | Fidelio canlı kalır; IFC8'in yazdığı `M87POS_SPH_IFC1_AA.GG.RTF` dosyaları okunur (`pms:simphony-ifc8-import`, zamanlayıcı her dakika başlatır, dakika boyunca 10 sn'de bir okur). Simphony'ye dokunulmaz | Paralel dönem |
 
+Ekrandaki durum (Düşük t): **Çalışıyor / Çalışmıyor** dinleyicinin (doğrudan) ya da okuyucunun (log klasörü) "çalışıyorum" kaydından
+(`Heartbeat`, `heartbeat.simphony`) gelir; Arka plan servisleri ekranıyla aynı sınır (2 dk). Çek / ileti gelmemesi durum değildir:
+dinleyici çalışırken 2 dakikadan uzun süredir ileti yoksa yanında "(N dakikadır çek / ileti gelmedi)" bilgisi yazılır.
+
 Logda okunanlar (Fidelio'nun XML'i, RTF satırı `\par [AA.GG/SS:DD:SS]#0/1 <= <PostRequest …/>`):
 
 - **PostRequest** — Simphony'nin kayıt isteği: `RoomNum` (oda hesabında), `TotalAmount` (kuruş; iptalde eksi), `PaymentMethod` (601 oda, 131 nakit, 231 kart, 403 …),

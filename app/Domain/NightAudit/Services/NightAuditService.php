@@ -31,6 +31,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\BlockService;
+use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\NoShowPenalty;
 use App\Domain\Reservations\Services\ReservationOptionsService;
@@ -469,7 +470,8 @@ class NightAuditService
                     if ($reservation->is_day_use) {
                         $reservation->update(['is_day_use' => false, 'updated_by' => $userId]);
                     }
-                    $fresh = app(ReservationService::class)->changeDates($reservation->fresh(), $reservation->arrival_date->toDateString(), $next, $userId);
+                    // HATA-141: gece kapanışının içeridekini uzatması sistem işlemidir; fiyat kodu kısıtlamaları uygulanmaz
+                    $fresh = BookingRules::exempt(fn () => app(ReservationService::class)->changeDates($reservation->fresh(), $reservation->arrival_date->toDateString(), $next, $userId));
                     foreach ($fresh->nightRows()->where('status', 'expected')->where('stay_date', '<', $bd)->orderBy('stay_date')->get() as $night) {
                         $night->setRelation('reservation', $fresh);
                         if ($night->is_complimentary || $night->is_house_use) {

@@ -134,7 +134,7 @@ class ScheduledTaskService
                 default => true,
             };
             if ($ok) {
-                return $candidate->utc()->toDateTimeString();
+                return $candidate->setTimezone(config('app.timezone'))->toDateTimeString();   // HATA-142: kayıtlar uygulama (otel) saatinde
             }
         }
 

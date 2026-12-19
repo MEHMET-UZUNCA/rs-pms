@@ -182,6 +182,11 @@ class ReservationService
             $rules = app(BookingRules::class);
             $rules->assertCapacity($reservation->fresh(), $from, CarbonImmutable::parse($oldFrom));
             $rules->assertCapacity($reservation->fresh(), CarbonImmutable::parse($oldTo), $to);
+            // HATA-141, Varsayılan (Suite8): her tarih değişikliğinde (Room Rack sürükle / uzat, kart, blok, API) fiyat kodu kuralları ve günlük
+            // kısıtlamalar (kapalı, CTA / CTD, en az / en çok gece) uygulanır; yalnız reservations.rate_override yetkilisi onayla geçer
+            if (! $from->isSameDay($oldFrom) || ! $to->isSameDay($oldTo)) {
+                $rules->assertRate($reservation->fresh(), Property::query()->find($reservation->property_id)->current_business_date->toImmutable());
+            }
             app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
 
             return $reservation->fresh(['nightRows']);
@@ -277,6 +282,7 @@ class ReservationService
                     $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
                     app(BookingRules::class)->assertCapacity($reservation->fresh(), $from, CarbonImmutable::parse($oldFrom));
                     app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($oldTo), $to);
+                    app(BookingRules::class)->assertRate($reservation->fresh(), Property::query()->find($reservation->property_id)->current_business_date->toImmutable());   // HATA-141
                 }
             }
             if ($repricing) {

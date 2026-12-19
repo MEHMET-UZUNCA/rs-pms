@@ -239,6 +239,15 @@ class LogoExportTest extends DomainTestCase
 
         $ready = $this->batches('draft')->first();
         $this->actingAs($acc)->get('/logo/'.$ready->id.'/download')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
+        // Düşük u: indirme (GET) yan etkisiz; "aktarıldı" işareti ayrı POST (CSRF) ile
+        $row = fn () => DB::table('pms_logo_export_batches')->where('id', $ready->id)->first(['status', 'attempts', 'exported_at']);
+        $this->assertSame(['draft', 0, null], [$row()->status, (int) $row()->attempts, $row()->exported_at]);
+        $this->actingAs($acc)->get('/logo/'.$ready->id.'/send')->assertStatus(405);
+        $this->actingAs($acc)->get('/logo?date=01.12.2026')->assertOk()->assertSee('data-logo-mark', false);
+        $this->actingAs($acc)->post('/logo/'.$ready->id.'/send')->assertSessionHas('status', __('pms.logo.marked_exported'));
+        $this->assertSame(['exported', 1], [$row()->status, (int) $row()->attempts]);
+        $this->actingAs($acc)->get('/logo/'.$ready->id.'/download')->assertOk();   // aktarılmış parti yeniden indirilebilir, sayaç artmaz
+        $this->assertSame(1, (int) $row()->attempts);
         GlobalSettings::save($this->property, 'logo', ['transport' => 'lobjects'], null);
         $this->actingAs($acc)->post('/logo/'.$ready->id.'/send')->assertSessionHas('error');
 

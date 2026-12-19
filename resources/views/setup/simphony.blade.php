@@ -7,8 +7,11 @@
     $ips = implode(', ', json_decode((string) ($i->allowed_ips ?? ''), true) ?: []);
     $source = $v('source', 'direct');
     $log = $i->source === 'ifc8_log';
-    $seen = $log ? $i->log_last_read_at : $i->last_heartbeat_at;
-    $alive = $i->is_active && $seen && \Illuminate\Support\Carbon::parse($seen)->gt(now()->subMinutes(2)) && ! ($log && $i->log_error);
+    $seen = $log ? $i->log_last_read_at : $i->last_heartbeat_at;   // son ileti / ping (doğrudan) ya da son okuma (log klasörü)
+    // Düşük t: durum dinleyicinin / okuyucunun "çalışıyorum" kaydından (Heartbeat, Arka plan servisleri ekranıyla aynı sınır); çek gelmemesi durum değildir
+    [$beat, $beatAt] = \App\Support\BackgroundServices::state(['key' => 'simphony', 'needed' => (bool) $i->is_active, 'limit' => 2]);
+    $alive = $i->is_active && $beat === 'running' && ! ($log && $i->log_error);
+    $quiet = $alive && (! $seen || \Illuminate\Support\Carbon::parse($seen)->lt(now()->subMinutes(2))) ? ($seen ? (int) \Illuminate\Support\Carbon::parse($seen)->diffInMinutes(now()) : null) : false;
     $cron = $log
         ? '* * * * * cd '.base_path().' && php artisan schedule:run >> /dev/null 2>&1'
         : '* * * * * cd '.base_path().' && flock -n '.dirname(base_path()).'/.simphony.lock php artisan pms:simphony-listen >> storage/logs/simphony.log 2>&1';
@@ -27,6 +30,8 @@
                     {{ ! $i->is_active ? __('pms.simphony.inactive') : ($alive ? __('pms.simphony.running') : __('pms.simphony.stopped')) }}</span>
                 <span class="text-muted">{{ __('pms.simphony.source') }}: <b>{{ __('pms.simphony.sources.'.$i->source) }}</b></span>
                 <span class="text-muted">{{ $log ? __('pms.simphony.last_read') : __('pms.simphony.last_seen') }}: {{ $seen ? \Illuminate\Support\Carbon::parse($seen)->format('d.m.Y H:i:s') : '—' }}</span>
+                @if ($quiet !== false)<span class="text-muted" data-simphony-quiet>{{ $quiet === null ? __('pms.simphony.no_message_yet') : __('pms.simphony.no_message_for', ['minutes' => $quiet]) }}</span>@endif
+                <span class="text-muted">{{ __('pms.simphony.listener_beat') }}: {{ $beatAt ? $beatAt->format('d.m.Y H:i:s') : '—' }}</span>
                 @foreach (['accepted', 'rejected'] as $st)
                     <span class="text-muted">{{ __('pms.simphony.today_'.$st, ['count' => $totals[$st]->n ?? 0, 'total' => $money($totals[$st]->total ?? 0)]) }}</span>
                 @endforeach

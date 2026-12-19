@@ -1117,7 +1117,7 @@ class FidelioImporter
         }
         $ts = strtotime($value);
 
-        return $ts !== false ? CarbonImmutable::createFromTimestamp($ts) : null;
+        return $ts !== false ? CarbonImmutable::createFromTimestamp($ts, date_default_timezone_get()) : null;
     }
 
     /** "1.234,56" / "1,234.56" / "1234,56" / "1234.56" → float. */

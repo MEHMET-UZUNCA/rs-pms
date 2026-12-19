@@ -2,6 +2,34 @@
 
 ## Geliştirme
 
+- **HATA-142 test (Geliştirici 1):** MariaDB oturum saat dilimi testi gerçek saat yerine oturumun UTC farkını karşılaştırır (testler sabit tarihe gider).
+- **HATA-142 ek: Fidelio aktarımında serbest biçimli tarih yerel saatte (Geliştirici 1):** `01.12.2026` gibi değerler
+  `strtotime` ile okunuyordu ve UTC'ye çevriliyordu; otel saatinde bir gün geri (30.11) düşüyordu. Artık uygulama saat diliminde okunuyor.
+  Test: FidelioImportTest.
+- **HATA-142: Uygulama otel yerel saatinde — Varsayılan (Suite8) (Geliştirici 1):** Uygulama UTC çalışıyordu.
+  - Sonuç: ekranlar 3 saat geride görünüyordu, 06:54'te 05:30 uyandırması kabul ediliyordu, santrale UTC saat gidiyordu.
+  - `config/app.php` saat dilimi artık `APP_TIMEZONE` (varsayılan `Europe/Nicosia`).
+  - Veritabanı oturumu bağlanınca aynı bölgeye ayarlanır (`DbTimezone`): saat dilimi tabloları varsa adlı bölge, yoksa o anki sabit fark.
+    Dinleyicilerde fark Heartbeat ile yenilenir. `pms:health`'e "Saat dilimi" satırı eklendi: UTC ise HATA; sabit farkta ya da tesis dilimi farklıysa UYARI.
+  - Zamanlanmış işin sonraki çalışma saati ve paralel dönem eşitleme günü artık yerel saatte.
+  - Eski UTC kayıtları için bir kerelik `pms:timezone-shift --from=UTC [--dry-run]` komutu eklendi:
+    - Kullanıcının yerel girdiği sütunlar (uyandırma, transfer, etkinlik saatleri vb.) aynı kalır.
+    - Sunucunun varsayılanı UTC ise anlar zaten doğrudur.
+    - Mali kayıt koruması olan tablolar atlanır.
+    - İkinci kez çalışmaz.
+  - Runbook: docs/28 §28.1a (önce yedek, saat dilimi tabloları). Test: TimezoneTest.
+- **Düşük (u): Logo XML indirme yan etkisiz (Geliştirici 1):** XML yönteminde `GET /logo/{id}/download` partiyi "Aktarıldı" yapıp deneme
+  sayıyordu. İndirme artık yalnız dosyayı verir; "Aktarıldı işaretle" ayrı POST (CSRF) düğmesidir (taslak partide görünür). QA partileri
+  108 / 109 için ekranda geri alma işlemi yok; dokunulmadı. Belge: docs/05. Test: LogoExportTest.
+- **Düşük (t): Simphony durumu dinleyici kaydından (Geliştirici 1):** Ekran 2 dakikadır çek gelmeyince dinleyici çalışırken "Çalışmıyor"
+  diyordu. Durum artık dinleyicinin / log okuyucunun "çalışıyorum" kaydından (Heartbeat, Arka plan servisleri ekranıyla aynı sınır) gelir;
+  "N dakikadır çek / ileti gelmedi" ayrı bilgi olarak yazılır, dinleyicinin son kaydı da gösterilir. Belge: docs/04 §4.7.
+  Test: SimphonyStatusTest.
+- **HATA-141: Room Rack tarih değişikliği fiyat kısıtlamalarına uyar — Varsayılan (Suite8) (Geliştirici 1):** Kart CORP / YMT kapalı günü
+  reddederken Room Rack sürükle / uzat (`POST /room-rack/{id}/move`) yetkisiz kullanıcıda geçiyordu (`changeDates` kuralı denetlemiyordu).
+  Fiyat kodu kuralları ve günlük kısıtlamalar (kapalı, CTA / CTD, en az / en çok gece) artık servisteki her tarih değişikliğinde
+  uygulanır (Room Rack, kart, blok, API). Yalnız `reservations.rate_override` yetkilisi geçer: Room Rack onay penceresi sorar, geçiş
+  denetim kaydına bir kez yazılır. Gece kapanışının içerideki misafiri uzatması muaftır. Belge: docs/21. Test: RateRestrictionTest.
 - **Düşük s: Inspected ayrı amir yetkisi (`housekeeping.inspect`) — Varsayılan (Suite8):** kat görevlisi (HKA) tabletten INS verebiliyordu.
   Yeni yetki INS kodunu (403), kontrol ekranını (rota ara katmanı, 403) ve OOO dönüşünde Inspected seçimini (doğrulama hatası) korur; INS düğmesi,
   dönüş seçeneği ve kontrol bağlantısı yetkisizde gizli. Varsayılan roller: SUP, IT1, HKS, HKT ve admin (ModuleDefaultsSeeder; var olan rollere

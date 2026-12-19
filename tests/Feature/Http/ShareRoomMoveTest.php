@@ -160,10 +160,10 @@ class ShareRoomMoveTest extends DomainTestCase
         $move = ['room_id' => $this->rooms['SHB1'], 'arrival_date' => '2026-12-01', 'departure_date' => '2026-12-04'];
 
         // Onaysız: soru, hiçbir şey değişmez
-        $this->actingAs($user)->post("/room-rack/{$this->a->id}/move", $move)->assertSessionHas('rack_type_change')->assertSessionMissing('status');
+        $this->actingAs($user)->post("/room-rack/{$this->a->id}/move", $move)->assertSessionHas('rack_confirm')->assertSessionMissing('status');
         $this->assertSame([$this->rooms['SHR1'], $this->rooms['SHR1']], $this->roomsOf());
         $this->assertSame($this->typeA, (int) $this->a->fresh()->room_type_id);
-        $this->actingAs($user)->withSession(['rack_type_change' => session('rack_type_change')])->get('/room-rack')->assertOk()
+        $this->actingAs($user)->withSession(['rack_confirm' => session('rack_confirm')])->get('/room-rack')->assertOk()
             ->assertSee('data-rack-type-change', false)->assertSee(__('pms.res.err_room_type_change', ['room' => 'SHB1', 'type' => 'SHB', 'current' => 'SHR']));
 
         // Onaylı: ikisi de SHB1'de, oda tipi SHB; fiyat oda tipi SHR ve tutarlar aynı

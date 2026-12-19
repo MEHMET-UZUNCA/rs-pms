@@ -191,9 +191,10 @@ class ReconciliationService
             }
         }
 
-        // Kayıtlar UTC tutulur; tesisin yerel günü (Lefkoşa +2/+3) UTC aralığına çevrilir
+        // HATA-142: kayıtlar uygulama saat diliminde (otel yerel saati); tesisin yerel günü o dilimdeki aralığa çevrilir
         $tz = (string) (DB::table('pms_properties')->where('id', $propertyId)->value('timezone') ?: config('app.timezone'));
-        $utc = [CarbonImmutable::parse($date.' 00:00:00', $tz)->utc()->format('Y-m-d H:i:s'), CarbonImmutable::parse($date.' 23:59:59', $tz)->utc()->format('Y-m-d H:i:s')];
+        $utc = [CarbonImmutable::parse($date.' 00:00:00', $tz)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'),
+            CarbonImmutable::parse($date.' 23:59:59', $tz)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s')];
         // Eşitleme sorunları: o gün işlenemeyen (ör. dolu oda) ya da işaretlenen (açık bakiyeyle çıkış) kayıtlar — tekrarlar bir kez
         $issues = DB::table('pms_migration_changes as c')->leftJoin('pms_reservations as r', 'r.id', '=', 'c.reservation_id')
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_profiles as p', 'p.id', '=', 'r.profile_id')
