@@ -142,6 +142,26 @@ class ReservationNavigatorTest extends DomainTestCase
         $this->actingAs($this->user)->get('/reservations?f=departing')->assertSee('data-url-checkout=', false);
     }
 
+    /** Düşük z (Varsayılan (Suite8)): "bugün iptal edilen" iş gününe bağlı; önceki gece kapanışının bitişinden şimdiye. */
+    public function test_cancelled_today_follows_the_business_day(): void
+    {
+        $bd = CarbonImmutable::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+        $prev = $bd->subDay()->toDateString();
+        DB::table('pms_night_audit_runs')->insert(['property_id' => $this->property, 'business_date' => $prev, 'status' => 'completed',
+            'started_at' => $bd->format('Y-m-d').' 02:00:00', 'finished_at' => $bd->format('Y-m-d').' 02:10:00', 'created_at' => now(), 'updated_at' => now()]);
+        $past = Reservation::query()->where('property_id', $this->property)->orderBy('id')->limit(2)->get();
+        // Gelişi geçmişte iki iptal: biri önceki iş gününde (kapanış bitmeden), biri bu iş gününün akşamında
+        DB::table('pms_reservations')->where('id', $past[0]->id)->update(['status' => 'cancelled', 'arrival_date' => $bd->subDays(5)->toDateString(),
+            'departure_date' => $bd->subDays(3)->toDateString(), 'cancelled_at' => $bd->format('Y-m-d').' 01:00:00']);
+        DB::table('pms_reservations')->where('id', $past[1]->id)->update(['status' => 'cancelled', 'arrival_date' => $bd->subDays(5)->toDateString(),
+            'departure_date' => $bd->subDays(3)->toDateString(), 'cancelled_at' => $bd->format('Y-m-d').' 23:00:00']);
+        $this->travelTo(CarbonImmutable::parse($bd->addDay()->format('Y-m-d').' 01:30:00'));   // takvim ertesi gün, kapanış henüz yok
+
+        $html = $this->actingAs($this->user)->get('/reservations?f=cancelled')->assertOk()->getContent();
+        $this->assertStringContainsString('data-id="'.$past[1]->id.'"', $html);
+        $this->assertStringNotContainsString('data-id="'.$past[0]->id.'"', $html);
+    }
+
     public function test_user_column_and_panel_preferences(): void
     {
         $html = $this->actingAs($this->user)->get('/reservations')->getContent();

@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Düşük z: "Bugün iptal edilenler" iş gününe bağlı — Varsayılan (Suite8) (Geliştirici 1):** Rezervasyon Navigatörünün iptal görünümü
+  `cancelled_at`'ı takvim günüyle karşılaştırıyordu. Gece yarısından sonra, kapanıştan önce bakınca iş gününün akşam iptalleri kayboluyordu.
+  Artık iş günü penceresi kullanılır: önceki gece kapanışının bitişinden şimdiye; kapanış yoksa iş gününün başından. Ortak yardımcı
+  `BusinessDayWindow::start` (Otel Durumu "aynı gün rezervasyon" da kullanabilir). Ön büro / kasa / raporda takvim günüyle "bugün" sayan
+  başka yer yok; uyandırma saati bilerek takvimde. Belge: docs/26. Test: ReservationNavigatorTest.
 - **Küçük düzeltmeler (Geliştirici 1):** Tipsiz `/profiles/new` 404 yerine bireysel profil formuna gider (Suite8 New Profile varsayılanı).
   Giriş ekranı görselinin dosyası diskten silinmişse giriş ekranı sessizce görselsiz açılır; `/login/background` 404 verir (500 ya da kırık resim yok).
   Test: ProfileDuplicateTest, LoginScreenTest.

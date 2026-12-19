@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\NightAudit\Support\BusinessDayWindow;
 use App\Support\Like;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Exceptions\DirtyRoomException;
@@ -370,7 +371,7 @@ class NavigatorController extends Controller
             ->when($filter === 'future', fn (Builder $q) => $q->whereIn('status', $active)->where('arrival_date', '>', $day))
             // Operasyon görünümleri: opsiyon / bekleme listesi (bugün ve sonrası), iptaller (bugün iptal edilen ya da gelişi bugün ve sonrası), son 7 günün no-show'ları
             ->when($filter === 'tentative', fn (Builder $q) => $q->whereIn('status', ['tentative', 'waitlist', 'inquiry'])->where('arrival_date', '>=', $day))
-            ->when($filter === 'cancelled', fn (Builder $q) => $q->where('status', 'cancelled')->where(fn ($w) => $w->where('arrival_date', '>=', $day)->orWhereDate('cancelled_at', now()->toDateString())))
+            ->when($filter === 'cancelled', fn (Builder $q) => $q->where('status', 'cancelled')->where(fn ($w) => $w->where('arrival_date', '>=', $day)->orWhere('cancelled_at', '>=', BusinessDayWindow::start($propertyId, $day))))   // Düşük z: bugün = iş günü
             ->when($filter === 'deposit', fn (Builder $q) => $q->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'in_house'])
                 ->whereExists(fn ($e) => $e->selectRaw('1')->from('pms_deposit_requests as d')->whereColumn('d.reservation_id', 'pms_reservations.id')
                     ->where('d.status', 'pending')->where('d.due_date', '<=', $day)))
