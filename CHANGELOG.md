@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-140 ek: oda değişimi testi onaylı tip değişikliğiyle (Geliştirici 1):** RoomServiceFlagTest içerideki misafiri YMF odadan 1109'a
+  (YMT) servis üzerinden taşıyordu; HATA-140 sonrası tip değişikliği onay istediği için çağrı `changeType: true` ile yapılır (testin amacı
+  MUR işaretinin oda değişiminde kalkması; davranış değişmedi).
 - **Wording: tarih karşılaştırma iletisinde "tarihi" iki kez yazılmıyor (Geliştirici 1):** Yönlendirme hatası "Bitiş tarihi Başlangıç tarihi
   tarihi ya da sonrası olmalı." diyordu. Alan adı "… tarihi" ile bitiyorsa (Başlangıç tarihi, fiyat başlangıç / bitiş tarihleri) Türkçe
   iletideki ikinci "tarihi" yazılmaz: "Bitiş tarihi Başlangıç tarihi ya da sonrası olmalı.", "… Başlangıç tarihinden sonra olmalı.".
