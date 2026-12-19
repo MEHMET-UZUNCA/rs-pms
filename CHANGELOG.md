@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Düşük x: Yetkisiz menü maddeleri gizlenir — Varsayılan (Suite8) (Geliştirici 1):** Kullanıcının yetkisi olmayan maddeler soluk ve
+  "Sırası gelince açılacak" ipucuyla görünüyordu; bu metin "henüz yapılmadı" anlamına geliyordu. Artık gösterilmezler; maddesi kalmayan menü de gizlenir.
+  Kısayollar ekranında yetkisiz kısayol "(Yetkiniz yok / No permission)" yazar. Belge: docs/07 §7.1. Test: LinkPermissionTest, QuickKeysTest.
 - **Düşük w: Birleştirilmiş profil salt okunur — Varsayılan (Suite8) (Geliştirici 1):** Düşen profil açılıp düzenlenebiliyordu.
   Artık kart salt okunur açılır; uyarı şeridinde yaşayan profile bağlantı vardır (birleştirme zinciri izlenir). Kaydet, profil ekleri ve
   anonimleştirme 403 verir. Rezervasyon (misafir, şirket, acente), blok, cari hesap, folyo ödeyicisi ve kasa hareketinde seçilemez (422,

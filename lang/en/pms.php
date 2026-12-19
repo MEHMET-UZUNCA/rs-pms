@@ -36,7 +36,7 @@ return [
         'credit_limits' => 'Credit Limit Exceeded',
         'day_types' => 'Day Types',
         'rate_guardrails' => 'Rate Guardrails',
-        'coming_soon' => 'Not available yet',
+        'no_permission' => 'No permission',
         'scan_inbox' => 'Unmatched Scans',
         'scan_folder' => 'Scan Folder',
         'promotions' => 'Promotions',

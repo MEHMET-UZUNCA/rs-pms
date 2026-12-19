@@ -31,7 +31,7 @@ Kaynak: Oracle *Suite8 Quick Keys / Introduction / Reservations / Cashiering / F
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Menü çubuğu** Fidelio'daki ana menülerle aynı sırada.
+- **Menü çubuğu** Fidelio'daki ana menülerle aynı sırada. Düşük x, Varsayılan (Suite8): kullanıcının yetkisi olmayan madde gösterilmez; maddesi kalmayan menü de gizlenir. Kısayollar ekranında yetkisiz kısayol "(Yetkiniz yok)" diye yazılır.
 - **Kısayol çubuğu (Shortcut Bar):** solda renkli gruplar; kullanıcı kendi **Favoriler** grubunu oluşturur, sağ tıkla ekler/çıkarır, sürükleyerek sıralar (Fidelio ile aynı).
 - **Navigator ekranları:** Rezervasyon, Profil, Kasa (Billing), Blok, Etkinlik ekranlarının hepsi aynı üç bölümlü yapıdadır: üstte sorgu, ortada sonuç tablosu, altta ağaç + bilgi paneli. Bilgi paneli çift tıkla gizlenir/açılır, kullanıcı tercihi saklanır.
 - **Mavi detay oku:** Bir sayının yanındaki ok o sayının listesini açar (ör. Ev Durumu'nda "Arızalı oda 3 →").

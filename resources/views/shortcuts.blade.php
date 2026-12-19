@@ -11,7 +11,7 @@
                 <tbody>
                 @foreach (\App\Support\QuickKeys::global() as $k)
                     <tr @class(['text-muted' => ! $k['url']])>
-                        <td>@if ($k['url'])<a href="{{ $k['url'] }}" class="text-brand-600 hover:underline">{{ __('pms.menu.'.$k['label']) }}</a>@else{{ __('pms.menu.'.$k['label']) }} <span class="text-[11px]">({{ __('pms.menu.coming_soon') }})</span>@endif</td>
+                        <td>@if ($k['url'])<a href="{{ $k['url'] }}" class="text-brand-600 hover:underline">{{ __('pms.menu.'.$k['label']) }}</a>@else{{ __('pms.menu.'.$k['label']) }} <span class="text-[11px]">({{ __('pms.menu.no_permission') }})</span>@endif</td>
                         <td class="text-right"><span class="kbd">{{ $k['display'] }}</span></td>
                     </tr>
                 @endforeach

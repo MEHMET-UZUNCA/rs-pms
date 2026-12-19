@@ -6,7 +6,7 @@ use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Fidelio Suite8 ana menüleri (docs/07-arayuz.md §7.1). Hazır olan ekranlar bağlantı (yetkiye göre), diğerleri soluk görünür.
+ * Fidelio Suite8 ana menüleri (docs/07-arayuz.md §7.1). Yetkisi olan ekranlar bağlantı; adresi null olan madde menüde gösterilmez (Düşük x).
  * Her madde: [dil anahtarı (pms.menu.*), adres ya da null, (isteğe bağlı) kısayol].
  */
 class Menu

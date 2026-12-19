@@ -36,7 +36,7 @@ return [
         'credit_limits' => 'Kredi Limiti Aşımları',
         'day_types' => 'Gün Tipleri',
         'rate_guardrails' => 'Fiyat Sınırları',
-        'coming_soon' => 'Sırası gelince açılacak',
+        'no_permission' => 'Yetkiniz yok',
         'scan_inbox' => 'Eşleşmeyen Taramalar',
         'scan_folder' => 'Tarama Klasörü',
         'promotions' => 'Promosyonlar',
