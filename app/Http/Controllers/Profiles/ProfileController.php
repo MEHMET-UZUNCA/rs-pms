@@ -97,7 +97,7 @@ class ProfileController extends Controller
     /** Select Profile Type penceresinden: seçilen tipte yeni profil. */
     public function choose(Request $request): RedirectResponse
     {
-        $type = (string) $request->query('type');
+        $type = (string) $request->query('type', 'individual');   // tipsiz /profiles/new: bireysel (Suite8 New Profile varsayılanı)
         abort_unless(in_array($type, ProfileService::TYPES, true), 404);
 
         return redirect()->route('profiles.create', $type);

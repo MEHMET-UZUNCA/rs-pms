@@ -129,6 +129,10 @@ class ProfileDuplicateTest extends DomainTestCase
         $response = $this->actingAs($this->user)->post('/profiles/new/company', ['company_name' => 'ISIK TURIZM LTD', 'active' => '1'])->assertSessionHas('duplicates');
         $this->assertSame([$company->id], collect($response->getSession()->get('duplicates'))->pluck('id')->all());
 
+        // Tipsiz /profiles/new bireysel profil formuna gider
+        $this->actingAs($this->user)->get('/profiles/new')->assertRedirect('/profiles/new/individual');
+        $this->actingAs($this->user)->get('/profiles/new?type=xyz')->assertNotFound();
+
         GlobalSettings::save($this->property, 'profile', ['duplicate_search_name_only' => false], null);
         $this->actingAs($this->user)->post('/profiles/new/individual', ['last_name' => 'Demir', 'first_name' => 'Ayse', 'active' => '1'])->assertSessionMissing('duplicates');
         $this->assertSame($count + 2, Profile::where('last_name', 'Demir')->count());

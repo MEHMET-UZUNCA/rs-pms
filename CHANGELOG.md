@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Küçük düzeltmeler (Geliştirici 1):** Tipsiz `/profiles/new` 404 yerine bireysel profil formuna gider (Suite8 New Profile varsayılanı).
+  Giriş ekranı görselinin dosyası diskten silinmişse giriş ekranı sessizce görselsiz açılır; `/login/background` 404 verir (500 ya da kırık resim yok).
+  Test: ProfileDuplicateTest, LoginScreenTest.
 - **Düşük y: Tarih ipucu dile göre (Geliştirici 1):** EN profil ve rezervasyon kartındaki doğum / evlilik tarihi alanında "gg.aa.yyyy" yazıyordu.
   İpucu artık dil anahtarından gelir (EN `dd.mm.yyyy`, TR `gg.aa.yyyy`). Görünümlerde başka sabit "gg.aa.yyyy" kalmadı. Belge: docs/07. Test: ProfileScreenTest.
 - **Düşük x: Yetkisiz menü maddeleri gizlenir — Varsayılan (Suite8) (Geliştirici 1):** Kullanıcının yetkisi olmayan maddeler soluk ve
