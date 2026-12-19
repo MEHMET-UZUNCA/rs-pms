@@ -1060,7 +1060,11 @@ Müller, Anna
         'cron_hint_log' => 'Run by the scheduler every minute (reads the folder every 10 seconds). Only the scheduler line is needed in the crontab.',
         'replay_no_file' => 'IFC8 log not found: :path', 'replay_summary' => 'Total :total requests — same :same, accepted only by Fidelio :fidelio_only, would be accepted only by RS PMS :rs_only, different guest :name_diff, different account :account_diff.', 'saved' => 'Simphony settings saved.', 'err_folder' => 'Log folder :path not found or not readable.', 'err_not_log' => 'Choose the IFC8 log folder as source and enter the folder first.',
         'recent' => 'Latest checks', 'time' => 'Time', 'outlet' => 'Outlet', 'check' => 'Check', 'room' => 'Room / account', 'tender' => 'Tender', 'amount' => 'Amount', 'state' => 'Status',
-        'states' => ['accepted' => 'Accepted', 'rejected' => 'Rejected'], 'on_folio' => 'on folio'],
+        'states' => ['accepted' => 'Accepted', 'rejected' => 'Rejected'], 'on_folio' => 'on folio',
+        'no_message_for' => '(no check / message for :minutes min)',
+        'no_message_yet' => '(no check / message yet)',
+        'listener_beat' => 'Listener last heartbeat',
+    ],
 
     'fidelio_sync' => ['title' => 'Fidelio Import', 'subtitle' => 'Profiles and reservations straight from the Fidelio database (ODBC), half a month at a time',
         'no_odbc' => 'The PHP ODBC driver (pdo_odbc) is not installed on this server. Install unixODBC, the Oracle ODBC driver and php-odbc (docs/06 §6.6).',

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Düşük (t): Simphony durumu dinleyici kaydından (Geliştirici 1):** Ekran 2 dakikadır çek gelmeyince dinleyici çalışırken "Çalışmıyor"
+  diyordu. Durum artık dinleyicinin / log okuyucunun "çalışıyorum" kaydından (Heartbeat, Arka plan servisleri ekranıyla aynı sınır) gelir;
+  "N dakikadır çek / ileti gelmedi" ayrı bilgi olarak yazılır, dinleyicinin son kaydı da gösterilir. Belge: docs/04 §4.7.
+  Test: SimphonyStatusTest.
 - **HATA-141: Room Rack tarih değişikliği fiyat kısıtlamalarına uyar — Varsayılan (Suite8) (Geliştirici 1):** Kart CORP / YMT kapalı günü
   reddederken Room Rack sürükle / uzat (`POST /room-rack/{id}/move`) yetkisiz kullanıcıda geçiyordu (`changeDates` kuralı denetlemiyordu).
   Fiyat kodu kuralları ve günlük kısıtlamalar (kapalı, CTA / CTD, en az / en çok gece) artık servisteki her tarih değişikliğinde

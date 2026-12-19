@@ -1060,7 +1060,11 @@ Kaya, Ayşe
         'cron_hint_log' => 'Zamanlayıcı her dakika çalıştırır (klasörü 10 saniyede bir okur). Crontab\'da yalnız zamanlayıcı satırı yeterli.',
         'replay_no_file' => 'IFC8 logu bulunamadı: :path', 'replay_summary' => 'Toplam :total istek — aynı :same, yalnız Fidelio kabul etti :fidelio_only, yalnız RS PMS kabul ederdi :rs_only, farklı misafir :name_diff, farklı hesap :account_diff.', 'saved' => 'Simphony ayarları kaydedildi.', 'err_folder' => ':path log klasörü bulunamadı ya da okunamıyor.', 'err_not_log' => 'Önce kaynak olarak IFC8 log klasörünü seçip klasörü girin.',
         'recent' => 'Son çekler', 'time' => 'Saat', 'outlet' => 'Outlet', 'check' => 'Çek', 'room' => 'Oda / hesap', 'tender' => 'Ödeme', 'amount' => 'Tutar', 'state' => 'Durum',
-        'states' => ['accepted' => 'Kabul', 'rejected' => 'Ret'], 'on_folio' => 'folyoda'],
+        'states' => ['accepted' => 'Kabul', 'rejected' => 'Ret'], 'on_folio' => 'folyoda',
+        'no_message_for' => '(:minutes dakikadır çek / ileti gelmedi)',
+        'no_message_yet' => '(henüz çek / ileti gelmedi)',
+        'listener_beat' => 'Dinleyici son çalışma kaydı',
+    ],
 
     'fidelio_sync' => ['title' => 'Fidelio aktarımı', 'subtitle' => 'Profiller ve rezervasyonlar doğrudan Fidelio veritabanından (ODBC), yarım ay yarım ay',
         'no_odbc' => 'Bu sunucuda PHP ODBC sürücüsü (pdo_odbc) kurulu değil. unixODBC, Oracle ODBC sürücüsü ve php-odbc kurulmalı (docs/06 §6.6).',
