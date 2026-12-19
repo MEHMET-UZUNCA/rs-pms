@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **HATA-140: başka tipteki odaya taşımada oda tipi değişir — Varsayılan (Suite8) (Geliştirici 1):** Room Rack'te YMF rezervasyon YMT
+  odaya taşınınca oda tipi YMF kalıyor, kart sonra "1105 odası YMT tipinde…" diye kaydedilemiyordu; paylaşımcılarda fiyat oda tipi farklı
+  kalabiliyordu. Artık taşıma oda denetimlerinden sonra "Oda tipi değişsin mi?" diye sorar; onaylanınca rezervasyonun ve bütün
+  paylaşımcıların oda tipi odanın tipi olur, fiyat oda tipi, fiyat kodu ve fiyat aynı kalır (fiyatsız upgrade / downgrade; denetim kaydı
+  `room_type_changed`). Kart yalnız oda tipi değişince fiyat oda tipini günceller; kartta oda tipi değişince paylaşımcıların fiyat oda tipi
+  de aynı kuralla değişir. Paylaşıma katılan rezervasyon odanın tipini alır. Belge: docs/07. Test: ShareRoomMoveTest, RoomRackTest.
 - **Düşük (q), kalanlar: liste ekranlarında yetkisiz kart / folyo bağlantısı yok (Geliştirici 1):** Muhasebe kullanıcısı uyandırma
   listesinde ve blok üye listesinde rezervasyon kartına (403) giden bağlantı görüyordu. Karta, folyoya ya da hesaba bağlantı veren bütün
   listeler `<x-route-link>` kullanır: uyandırma, blok (üyeler, ana folyo), oda değişiklikleri, emanet bagaj, komisyonlar, kredi limitleri,

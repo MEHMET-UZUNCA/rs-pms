@@ -156,6 +156,7 @@ return [
         'err_room_locked' => 'Room :room is marked "Do not move" on this reservation. Clear the mark on the card first.',
         'err_share_room_locked' => 'The room is shared: room :room is marked "Do not move" on sharer :no. All sharers move together; clear the mark on that card first.',
         'err_share_inhouse' => 'The room is shared: sharer :no is in house, so the room cannot be removed. Move the room or take the reservation out of the share first.',
+        'err_room_type_change' => 'Room :room is of type :type and the reservation is :current. Confirm the room type change to move it.',
     ],
 
     // Housekeeping / room status — Suite8 terms
@@ -257,6 +258,9 @@ return [
         'legend' => ['in_house' => 'In House', 'confirmed' => 'Expected', 'tentative' => 'Tentative', 'ooo' => 'Out of Order', 'oos' => 'Out of Service'],
         'weekdays' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], 'rooms_count' => ':count rooms',
         'day_use' => 'Day use',
+        'type_change_title' => 'Change the room type?',
+        'type_change_hint' => 'If you confirm, the reservation (and every sharer of a shared room) takes the room\'s type; the rate, rate code and charge room type stay the same (upgrade / downgrade without re-pricing).',
+        'type_change_confirm' => 'Change room type and move',
     ],
 
     'audit' => [

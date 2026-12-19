@@ -102,9 +102,17 @@ Rezervasyon sekmesinde **Oda değiştirilmez** (Suite8 *Do Not Move*, `is_room_l
 ya da karttan değiştirilemez ve kaldırılamaz; önce işaret kaldırılır. İşaret aynı kayıtta oda değişikliğinden sonra uygulanır. Eski PMS aktarımı etkilenmez.
 **Paylaşımlı oda (HATA-136, Suite8):** oda değişikliği bütün paylaşım grubuna uygulanır. Room Rack'te taşıma, kartta oda değişikliği,
 içerideki misafirin oda değişimi ve oda tipi değişikliği aynı odadaki (ya da hep birlikte odasız) açık paylaşımcıları da yeni odaya / tipe
-geçirir (paylaşımcının fiyat oda tipi ve fiyatı değişmez; içeridekilere ayrı oda değişim kaydı yazılır). Oda ataması kaldırılınca bütün
+geçirir (içeridekilere ayrı oda değişim kaydı yazılır). Kartta oda tipi değişince fiyat oda tipi, ana rezervasyondaki kuralla (içeride
+değilse) paylaşımcılarda da yeni tipi izler ve gelmemiş geceleri yeniden fiyatlanır (elle fiyatlar korunur). Oda ataması kaldırılınca bütün
 paylaşımcılardan kalkar; paylaşımcılardan biri içerideyse kaldırılamaz. Paylaşımcılardan birinde "Oda değiştirilmez" varsa hiçbiri
 taşınmaz; ileti işaretli paylaşımcıyı söyler. Eski PMS eşitlemesi her rezervasyonu ayrı gönderdiği için orada grup uygulanmaz.
+**Başka tipteki odaya taşıma (HATA-140) — Varsayılan (Suite8):** Room Rack'te rezervasyon başka oda tipindeki odaya sürüklenince oda
+denetimlerinden (Oda değiştirilmez, dolu, arızalı) sonra "Oda tipi değişsin mi?" sorulur; onaylanmadan hiçbir şey değişmez. Onaylanınca
+rezervasyonun ve bütün paylaşımcıların oda tipi (ve gelmemiş gecelerin oda tipi) odanın tipi olur; fiyat oda tipi (charge / Suite8 rate
+room type), fiyat kodu ve fiyat aynı kalır — fiyatsız upgrade / downgrade. Denetim kaydı: `room_type_changed`. Kartta oda, karttaki oda
+tipinden olmalıdır (oda tipi açıkça değiştirilir, fiyat yeni tipe göre hesaplanır); kart yalnız oda tipi değişince fiyat oda tipini
+günceller, böylece taşımada korunan fiyat oda tipi sonraki kayıtta bozulmaz. Paylaşıma katılan rezervasyon odanın tipini alır (fiyatı
+değişmez). Oda değişiklikleri ekranı (/room-moves) yalnız listeler; taşıma kart ya da Room Rack'ten yapılır.
 **Kopyala** (Suite8 *Copy Reservation*): aynı misafir, oda tipi, fiyat kodu, kişi sayısı, rezervasyon tipi / pazar / kaynak kodu, firma / acenta
 ve garantiyle yeni kart açar (geliş iş günü, gece sayısı kaynaktaki kadar); oda, notlar, ödemeler kopyalanmaz.
 
