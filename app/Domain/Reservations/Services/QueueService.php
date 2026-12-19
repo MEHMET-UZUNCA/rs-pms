@@ -50,6 +50,21 @@ class QueueService
             });
     }
 
+    /**
+     * HATA-143: kuyruktaki rezervasyonlar oda kimliğine göre (kat hizmetleri panosu, tablet, oda durumu raporu). Oda atanmamış kuyruk kaydı burada yok.
+     * Odayı paylaşan birden çok kayıt kuyruktaysa ilk kuyruğa alınan.
+     *
+     * @return Collection<int, object{id: int, confirmation_number: string, queued_at: string}>
+     */
+    public function byRoom(int $propertyId): Collection
+    {
+        $bd = Property::query()->findOrFail($propertyId)->current_business_date->toDateString();
+
+        return DB::table('pms_reservations')->where('property_id', $propertyId)->whereNotNull('queued_at')->whereNotNull('room_id')
+            ->whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', $bd)->orderByDesc('queued_at')->orderByDesc('id')
+            ->get(['id', 'room_id', 'confirmation_number', 'queued_at'])->keyBy('room_id');
+    }
+
     /** Üst çubuktaki uyarı: odası hazır olan kuyruk sayısı / toplam kuyruk. */
     public function counts(int $propertyId): array
     {

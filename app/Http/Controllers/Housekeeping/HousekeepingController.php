@@ -7,6 +7,7 @@ use App\Domain\Housekeeping\Exceptions\HousekeepingException;
 use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\Housekeeping\Services\HouseStatusService;
 use App\Domain\Housekeeping\Services\TurndownService;
+use App\Domain\Reservations\Services\QueueService;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Carbon\CarbonImmutable;
@@ -27,13 +28,16 @@ class HousekeepingController extends Controller
     public const FILTERS = ['vd' => 'vacant_dirty', 'vc' => 'vacant_clean', 'od' => 'occupied_dirty', 'oc' => 'occupied_clean', 'ins' => 'inspected',
         'arr' => 'arrivals', 'dep' => 'departures', 'ooo' => 'out_of_order', 'mur' => 'make_up_room', 'dnd' => 'do_not_disturb'];
 
+    /** HATA-143: kuyruktaki (Queue Rooms) rezervasyonun odası — ayrı süzgeç (Alt+1…0 kısayolları ilk on süzgeçte kalır). */
+    public const QUEUE_FILTER = 'q';
+
     public function __construct(private readonly HousekeepingService $hk) {}
 
     public function index(Request $request): View
     {
         $property = app(Property::class);
         $bd = $property->current_business_date->toDateString();
-        $filter = array_key_exists((string) $request->query('f'), self::FILTERS) ? $request->query('f') : null;
+        $filter = array_key_exists((string) $request->query('f'), self::FILTERS) || $request->query('f') === self::QUEUE_FILTER ? $request->query('f') : null;
         $floor = (int) $request->query('floor');
         $block = (int) $request->query('block');
 
@@ -51,12 +55,15 @@ class HousekeepingController extends Controller
         $arrivals = DB::table('pms_reservations as a')->join('pms_profiles as p', 'p.id', '=', 'a.profile_id')
             ->where('a.property_id', $property->id)->whereIn('a.status', ['confirmed', 'tentative'])->where('a.arrival_date', $bd)->whereNotNull('a.room_id')
             ->pluck('p.display_name', 'a.room_id');
+        // HATA-143 — Varsayılan (Suite8): misafiri resepsiyonda bekleyen (kuyruktaki) odalar kat hizmetlerinde işaretli, önce temizlenir
+        $queued = app(QueueService::class)->byRoom($property->id);
         $outages = DB::table('pms_room_outages as o')->leftJoin('pms_reason_codes as rc', 'rc.id', '=', 'o.reason_code_id')
             ->whereIn('o.room_id', $rooms->pluck('id'))->whereNull('o.released_at')->where('o.date_to', '>', $bd)
             ->orderBy('o.date_from')->get(['o.*', 'rc.name as reason'])->groupBy('room_id');
 
-        $rooms = $rooms->map(function ($r) use ($arrivals, $bd, $outages) {
+        $rooms = $rooms->map(function ($r) use ($arrivals, $bd, $outages, $queued) {
             $r->arrival = $arrivals[$r->id] ?? null;
+            $r->queued = $queued[$r->id] ?? null;
             $r->departing = $r->departure_date && $r->departure_date <= $bd;
             $r->outage = $outages[$r->id][0] ?? null;
 
@@ -73,6 +80,7 @@ class HousekeepingController extends Controller
             'out_of_order' => $rooms->where('service_status', '!=', 'in_service')->count(),
             'make_up_room' => $rooms->where('service_flag', 'mur')->count(),
             'do_not_disturb' => $rooms->where('service_flag', 'dnd')->count(),
+            'queued' => $rooms->whereNotNull('queued')->count(),
         ];
         $rooms = $rooms->filter(fn ($r) => match ($filter) {
             'vd' => $r->fo_status === 'vacant' && in_array($r->hk_status, ['dirty', 'pickup'], true),
@@ -80,7 +88,7 @@ class HousekeepingController extends Controller
             'od' => $r->fo_status === 'occupied' && in_array($r->hk_status, ['dirty', 'pickup'], true),
             'oc' => $r->fo_status === 'occupied' && in_array($r->hk_status, ['clean', 'inspected'], true),
             'ins' => $r->hk_status === 'inspected', 'arr' => (bool) $r->arrival, 'dep' => $r->departing,
-            'ooo' => $r->service_status !== 'in_service' || $r->outage, 'mur' => $r->service_flag === 'mur', 'dnd' => $r->service_flag === 'dnd', default => true,
+            'ooo' => $r->service_status !== 'in_service' || $r->outage, 'mur' => $r->service_flag === 'mur', 'dnd' => $r->service_flag === 'dnd', 'q' => (bool) $r->queued, default => true,
         })->values();
 
         return view('housekeeping.index', [
@@ -100,11 +108,14 @@ class HousekeepingController extends Controller
     public function mobile(Request $request): View
     {
         $tab = (string) $request->query('f', 'dirty');   // sekme, istek değiştirilmeden önce okunur
-        $data = $this->index($request->merge(['f' => in_array($tab, ['vd', 'od', 'dep', 'arr', 'ins', 'mur', 'dnd'], true) ? $tab : null]))->getData();
+        $data = $this->index($request->merge(['f' => in_array($tab, ['vd', 'od', 'dep', 'arr', 'ins', 'mur', 'dnd', self::QUEUE_FILTER], true) ? $tab : null]))->getData();
         $dirty = $tab === 'dirty';
         if ($dirty) {
             $data['rooms'] = $data['rooms']->filter(fn ($r) => in_array($r->hk_status, ['dirty', 'pickup'], true))->values();
         }
+
+        // HATA-143: kuyruktaki odalar listenin başında (en uzun bekleyen önce), sonra oda numarası
+        $data['rooms'] = $data['rooms']->sortBy(fn ($r) => [$r->queued ? 0 : 1, $r->queued?->queued_at ?? '', $r->number])->values();
 
         // Kat hizmetlerine açılmış misafir istekleri (temizlik, havlu …): oda kartında görünür, tabletten tamamlanır
         $requests = DB::table('pms_traces')->where('property_id', app(Property::class)->id)->where('department', 'housekeeping')

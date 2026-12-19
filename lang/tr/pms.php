@@ -319,8 +319,9 @@ return [
         'outage_type' => 'Tür', 'outage_reason' => 'Sebep', 'set_status' => 'Seçili odalara durum ver', 'set_flag' => 'İşaret', 'clear_flag' => 'Temizle', 'release' => 'Kaldır',
         'from' => 'Başlangıç', 'to' => 'Bitiş', 'note' => 'Not', 'save_outage' => 'Arızalı / hizmet dışı yap', 'select_rooms' => 'En az bir oda seçin.',
         'updated' => ':count oda güncellendi.', 'outage_saved' => ':count oda arızalı / hizmet dışı yapıldı.', 'released' => 'Oda hizmete açıldı.',
+        'queue' => 'Kuyruk', 'queue_title' => 'Misafir resepsiyonda bekliyor (kuyruğa alındı :time, :conf) — önce temizlenir', 'queue_hint' => 'Misafir resepsiyonda bekliyor — önce temizlenir',   // HATA-143
         'filters' => ['vd' => 'Boş kirli', 'vc' => 'Boş temiz', 'od' => 'Dolu kirli', 'oc' => 'Dolu temiz', 'ins' => 'Kontrol edildi',
-            'arr' => 'Girişler', 'dep' => 'Çıkışlar', 'ooo' => 'OOO / OOS'],
+            'arr' => 'Girişler', 'dep' => 'Çıkışlar', 'ooo' => 'OOO / OOS', 'q' => 'Kuyruktaki odalar'],
         'note_required' => 'Bu sebep için not yazılmalı.',   // B7
     ],
 

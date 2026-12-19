@@ -20,6 +20,9 @@
                 @if (in_array($key, ['mur', 'dnd'], true))<span class="sf sf-{{ $key }}">{{ strtoupper($key) }}</span> {{ __('pms.hk2.filters.'.$key) }}@else{{ __('pms.hkscreen.filters.'.$key) }}@endif <b data-count="{{ $countKey }}">{{ $counts[$countKey] }}</b> <span class="text-[11px] opacity-70">Alt+{{ $loop->iteration % 10 }}</span>
             </a>
         @endforeach
+        {{-- HATA-143: kuyruktaki odalar (misafir resepsiyonda bekliyor) --}}
+        <a href="{{ $q(['f' => 'q']) }}" data-queue-filter @class(['inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-[13px] whitespace-nowrap',
+            'bg-brand-600 border-brand-600 text-white' => $filter === 'q', 'bg-white border-line hover:bg-brand-50' => $filter !== 'q'])><span class="px-1 rounded bg-danger text-white text-[11px] font-semibold">{{ __('pms.hkscreen.queue') }}</span> {{ __('pms.hkscreen.filters.q') }} <b data-count="queued">{{ $counts['queued'] }}</b></a>
         @if (\App\Domain\Housekeeping\Services\TurndownService::enabled($currentProperty->id))
             <a href="{{ route('housekeeping.turndown') }}" class="inline-flex items-center h-7 px-3 rounded-full border border-line bg-white hover:bg-brand-50 text-[13px]" data-turndown-link>{{ __('pms.turndown.title') }}</a>
         @endif
@@ -61,6 +64,7 @@
                             </td>
                             <td>{{ $r->guest }}@if ($r->guest) <span class="text-muted text-[12px]">{{ $r->adults }}@if ($r->children)+{{ $r->children }}@endif</span>@endif</td>
                             <td class="text-[12px]">
+                                @if ($r->queued)<x-route-link :href="route('reservations.edit', $r->queued->id)" class="px-1.5 rounded bg-danger text-white font-semibold hover:underline" data-queued title="{{ __('pms.hkscreen.queue_title', ['time' => \Illuminate\Support\Carbon::parse($r->queued->queued_at)->format('H:i'), 'conf' => $r->queued->confirmation_number]) }}">{{ __('pms.hkscreen.queue') }}</x-route-link>@endif
                                 @if ($r->departing)<span class="px-1.5 rounded bg-amber-100 text-amber-800">{{ __('pms.hkscreen.departure') }}</span>@endif
                                 @if ($r->arrival)<span class="px-1.5 rounded bg-brand-100 text-brand-700" title="{{ $r->arrival }}">{{ __('pms.hkscreen.arrival') }}</span>@endif
                             </td>

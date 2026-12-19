@@ -319,8 +319,9 @@ return [
         'outage_type' => 'Type', 'outage_reason' => 'Reason', 'set_status' => 'Set status for selected rooms', 'set_flag' => 'Flag', 'clear_flag' => 'Clear', 'release' => 'Release',
         'from' => 'From', 'to' => 'Until', 'note' => 'Note', 'save_outage' => 'Put out of order', 'select_rooms' => 'Select at least one room.',
         'updated' => ':count rooms updated.', 'outage_saved' => ':count rooms out of order / service.', 'released' => 'Room released.',
+        'queue' => 'Queue', 'queue_title' => 'Guest waiting at the front desk (queued :time, :conf) — clean first', 'queue_hint' => 'Guest waiting at the front desk — clean first',   // HATA-143
         'filters' => ['vd' => 'Vacant Dirty', 'vc' => 'Vacant Clean', 'od' => 'Occupied Dirty', 'oc' => 'Occupied Clean', 'ins' => 'Inspected',
-            'arr' => 'Arrivals', 'dep' => 'Departures', 'ooo' => 'OOO / OOS'],
+            'arr' => 'Arrivals', 'dep' => 'Departures', 'ooo' => 'OOO / OOS', 'q' => 'Queued rooms'],
         'note_required' => 'This reason requires a note.',   // B7
     ],
 

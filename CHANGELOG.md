@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **HATA-143: kuyruktaki odalar kat hizmetlerinde — Varsayılan (Suite8):** kuyruktaki (Queue Rooms) rezervasyonun odası kat hizmetlerinde
+  görünmüyordu (yalnız ana ekranda sayı). Panoda "Kuyruk" işareti (rezervasyon kartına `<x-route-link>`; ipucunda kuyruğa alınma saati ve onay no)
+  ve "Kuyruktaki odalar" süzgeci (`/housekeeping?f=q`, sayaçlı); tablette "Kuyruk" sekmesi, kart işareti (saat) ve kuyruktaki odalar listenin başında
+  (en uzun bekleyen önce); Room Status raporunda hareket sütununda "Kuyruk ss:dd". Tek kaynak `QueueService::byRoom()`. Oda atanmamış kuyruk kaydı
+  panoda yok (Bekleyen odalar ekranında). Belge: docs/25. Test: `HousekeepingScreenTest::test_queued_rooms_are_marked_filtered_and_first_on_tablet`.
 - **Düşük r (kat hizmetleri): OOO / OOS tarihinde çözülemeyen değer 422:** `HousekeepingController::outage` tarih kutusunu çözemeyince ham
   değeri doğrulamaya bırakıyordu; "5 December 2026", "2026-12-05 10:00", "2026/12/02" gibi değerler `date` kuralından geçip veritabanına ham
   yazılıyordu (MariaDB'de 500 olabilir). Artık gg.aa.yyyy, ISO, `t` ve `+n` kabul edilir, ISO saklanır; çözülemeyen değer doğrulama hatası (Dev1

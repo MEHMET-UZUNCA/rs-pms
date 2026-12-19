@@ -101,6 +101,45 @@ class HousekeepingScreenTest extends DomainTestCase
         $this->assertSame(['2026-12-02', '2026-12-05'], [DB::table('pms_room_outages')->value('date_from'), DB::table('pms_room_outages')->value('date_to')]);
     }
 
+    /** HATA-143 — Varsayılan (Suite8): kuyruktaki rezervasyonun odası panoda, tablette ve Room Status raporunda işaretli; süzgeç; tablette önce. */
+    public function test_queued_rooms_are_marked_filtered_and_first_on_tablet(): void
+    {
+        $res = \App\Domain\Reservations\Models\Reservation::whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', '2026-12-01')->firstOrFail();
+        $res->update(['room_id' => $this->room('1130')->id, 'queued_at' => now()->setTime(10, 15)]);
+        DB::table('pms_rooms')->where('number', '1130')->update(['hk_status' => 'dirty', 'fo_status' => 'vacant']);
+
+        $board = $this->actingAs($this->user)->get('/housekeeping')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<tr data-room="1130".*?data-queued#s', $board);
+        $this->assertSame(1, preg_match_all('/data-queued(?:="data-queued")?/', $board));
+        $this->assertStringContainsString('data-count="queued">1<', $board);
+        // Kartı açamayan (HKS: reservations.edit yok) düz metin görür; yönetici rezervasyona bağlantı
+        $this->assertMatchesRegularExpression('#<span [^>]*data-no-access[^>]*data-queued#', $board);
+        $admin = User::create(['username' => 'ADM9', 'name' => 'ADM', 'email' => 'adm9@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->assertMatchesRegularExpression('#<a href="[^"]*/reservations/'.$res->id.'"[^>]*data-queued#', $this->actingAs($admin)->get('/housekeeping')->getContent());
+
+        $filtered = $this->actingAs($this->user)->get('/housekeeping?f=q')->assertOk()->getContent();
+        $this->assertSame(['1130'], array_values(array_unique(preg_match_all('/<tr data-room="(\d+)"/', $filtered, $m) ? $m[1] : [])));
+
+        $hka = User::create(['username' => 'HKA1', 'name' => 'HKA', 'email' => 'hka1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $hka->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'HKA')->value('id')]);
+        $tablet = $this->actingAs($hka)->get('/housekeeping/mobile')->assertOk()->getContent();
+        preg_match_all('/data-mobile-room="(\d+)"/', $tablet, $m);
+        $this->assertSame('1130', $m[1][0]);   // kirli listesinde ilk
+        $this->assertStringContainsString('data-queued', $tablet);
+        $this->assertStringNotContainsString('/reservations/'.$res->id, $tablet);
+        $q = $this->actingAs($hka)->get('/housekeeping/mobile?f=q')->assertOk()->getContent();
+        preg_match_all('/data-mobile-room="(\d+)"/', $q, $m);
+        $this->assertSame(['1130'], $m[1]);
+
+        $report = $this->actingAs($this->user)->get('/reports?r=room_status&show=1')->assertOk()->getContent();
+        $this->assertStringContainsString(__('pms.hkscreen.queue').' 10:15', $report);
+
+        // Girişte kuyruktan çıkar: işaret kalkar
+        $res->update(['queued_at' => null]);
+        $this->assertStringNotContainsString('data-queued', $this->actingAs($this->user)->get('/housekeeping')->getContent());
+    }
+
     public function test_front_office_agent_sees_board_but_cannot_put_ooo(): void
     {
         $agent = User::create(['username' => 'FO', 'name' => 'FO', 'email' => 'fo@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);

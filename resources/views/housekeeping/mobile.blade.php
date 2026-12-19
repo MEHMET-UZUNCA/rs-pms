@@ -6,7 +6,7 @@
         'dirty' => 'border-l-danger bg-danger/5', 'pickup' => 'border-l-amber-500 bg-amber-50',
         'inspected' => 'border-l-brand-600 bg-brand-50', default => 'border-l-ok bg-ok/5',
     };
-    $tabs = ['requests' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'dirty' => __('pms.hkm.tabs.dirty'), 'mur' => 'MUR ('.$counts['make_up_room'].')', 'dnd' => 'DND ('.$counts['do_not_disturb'].')', 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'all' => __('pms.hkm.tabs.all')];
+    $tabs = ['requests' => __('pms.hkm.tabs.requests').' ('.$requests->flatten(1)->count().')', 'dirty' => __('pms.hkm.tabs.dirty'), 'q' => __('pms.hkscreen.queue').' ('.$counts['queued'].')', 'mur' => 'MUR ('.$counts['make_up_room'].')', 'dnd' => 'DND ('.$counts['do_not_disturb'].')', 'dep' => __('pms.hkm.tabs.dep'), 'arr' => __('pms.hkm.tabs.arr'), 'ins' => __('pms.hkm.tabs.ins'), 'all' => __('pms.hkm.tabs.all')];
     if ($turndownOn) {   // Turndown (housekeeping.turndown_enabled): akşam listesi, kalan / toplam
         $tabs = ['turndown' => __('pms.turndown.tab').' ('.$turndown->whereNull('status')->count().'/'.$turndown->count().')'] + $tabs;
     }
@@ -105,6 +105,7 @@
                     <span class="text-[13px] text-muted">{{ $r->type }} · {{ __('pms.history.fo.'.$r->fo_status) }}@if ($r->adults) · {{ $r->adults }}@if ($r->children)+{{ $r->children }}@endif {{ __('pms.hkm.pax') }}@endif</span>
                 </span>
                 <span class="ml-auto flex flex-col items-end gap-1 text-[12px]">
+                    @if ($r->queued)<span class="rounded bg-danger text-white px-2 font-semibold" data-queued title="{{ __('pms.hkscreen.queue_hint') }}">{{ __('pms.hkscreen.queue') }} {{ \Illuminate\Support\Carbon::parse($r->queued->queued_at)->format('H:i') }}</span>@endif
                     @if ($r->departing)<span class="rounded bg-danger text-white px-2">{{ __('pms.hkm.due_out') }}</span>@endif
                     @if ($r->arrival)<span class="rounded bg-brand-600 text-white px-2">{{ __('pms.hkm.arrival') }}</span>@endif
                     @if ($r->outage)<span class="rounded bg-ink text-white px-2">{{ strtoupper($r->outage->type) }}</span>@endif
