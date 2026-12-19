@@ -217,7 +217,8 @@ class ProfileController extends Controller
         if (! $request->boolean('duplicates_confirmed') && ProfileDuplicateService::enabled($p->id, $profile !== null)) {
             $lookup = $data + ['documents' => array_values((array) $request->input('documents', []))];
             if ($profile === null || $this->identityChanged($profile, $lookup)) {
-                $duplicates = app(ProfileDuplicateService::class)->find($p->id, $type, $lookup, $profile?->id);
+                // H2-2: Profiller ekranında da ad eşleşmesi (duplicate_search_name_only), rezervasyon kartıyla aynı servis
+                $duplicates = app(ProfileDuplicateService::class)->find($p->id, $type, $lookup, $profile?->id, $profile === null && ProfileDuplicateService::nameOnly($p->id));
                 if ($duplicates->isNotEmpty()) {
                     return back()->withInput()->with('duplicates', $duplicates->map(fn ($d) => (array) $d)->all());
                 }
@@ -233,7 +234,7 @@ class ProfileController extends Controller
     private function identityChanged(Profile $profile, array $data): bool
     {
         $norm = fn ($v) => mb_strtolower(trim((string) $v));
-        if ($norm($profile->last_name) !== $norm($data['last_name'] ?? '') || $norm($profile->first_name) !== $norm($data['first_name'] ?? '')
+        if ($norm($profile->company_name) !== $norm($data['company_name'] ?? '') || $norm($profile->last_name) !== $norm($data['last_name'] ?? '') || $norm($profile->first_name) !== $norm($data['first_name'] ?? '')
             || $profile->birth_date?->toDateString() !== ($data['birth_date'] ?? null)) {
             return true;
         }

@@ -188,7 +188,7 @@ class ProfileScreenTest extends DomainTestCase
     public function test_merge_duplicate_profiles(): void
     {
         $yilmaz = Profile::where('last_name', 'Yılmaz')->firstOrFail();   // içeride, rezervasyonu var
-        $this->actingAs($this->user)->post('/profiles/new/individual', ['last_name' => 'Yılmaz', 'first_name' => 'Ahmet', 'active' => '1', 'email' => 'ahmet@example.com',
+        $this->actingAs($this->user)->post('/profiles/new/individual', ['last_name' => 'Yılmaz', 'first_name' => 'Ahmet', 'active' => '1', 'duplicates_confirmed' => '1', 'email' => 'ahmet@example.com',
             'birth_date' => '01.02.1975', 'language_code' => 'en', 'documents_sent' => '1', 'documents' => [['type' => 'passport', 'number' => 'P123']]])->assertSessionHasNoErrors();
         $dup = Profile::where('last_name', 'Yılmaz')->where('id', '!=', $yilmaz->id)->firstOrFail();
         $folio = DB::table('pms_folios')->whereNotNull('reservation_id')->value('id');

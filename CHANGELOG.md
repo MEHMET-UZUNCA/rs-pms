@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **H2-2: Profiller → Yeni de ad eşleşmesiyle kopya arar — Varsayılan (Suite8) (Geliştirici 1):** `duplicate_search_name_only` açıkken
+  "Demir, Ayse" uyarısız kaydediliyordu; "Demir, Ayşe" zaten vardı. Rezervasyon kartının servisi artık profil ekranında da adla arar (Türkçe harf duyarsız).
+  Şirket / acente / kaynak / grup profilinde şirket adıyla arar. Düzenlemede ad ölçütü sorulmaz. Belge: docs/26. Test: ProfileDuplicateTest.
 - **HATA-142 test (Geliştirici 1):** MariaDB oturum saat dilimi testi gerçek saat yerine oturumun UTC farkını karşılaştırır (testler sabit tarihe gider).
 - **HATA-142 ek: Fidelio aktarımında serbest biçimli tarih yerel saatte (Geliştirici 1):** `01.12.2026` gibi değerler
   `strtotime` ile okunuyordu ve UTC'ye çevriliyordu; otel saatinde bir gün geri (30.11) düşüyordu. Artık uygulama saat diliminde okunuyor.
