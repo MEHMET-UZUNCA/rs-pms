@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **HATA-142 ek: Fidelio aktarımında serbest biçimli tarih yerel saatte (Geliştirici 1):** `01.12.2026` gibi değerler
+  `strtotime` ile okunuyordu ve UTC'ye çevriliyordu; otel saatinde bir gün geri (30.11) düşüyordu. Artık uygulama saat diliminde okunuyor.
+  Test: FidelioImportTest.
 - **HATA-142: Uygulama otel yerel saatinde — Varsayılan (Suite8) (Geliştirici 1):** Uygulama UTC çalışıyordu.
   - Sonuç: ekranlar 3 saat geride görünüyordu, 06:54'te 05:30 uyandırması kabul ediliyordu, santrale UTC saat gidiyordu.
   - `config/app.php` saat dilimi artık `APP_TIMEZONE` (varsayılan `Europe/Nicosia`).
