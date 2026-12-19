@@ -58,6 +58,7 @@ return [
         'yes' => 'Evet', 'no' => 'Hayır', 'balance' => 'Bakiye', 'amount' => 'Tutar', 'date' => 'Tarih', 'description' => 'Açıklama',
         'code' => 'Kod', 'name' => 'Ad', 'type' => 'Tip', 'group' => 'Grup', 'number' => 'No', 'sort' => 'Sıra',
         'setup_title' => 'Ayarlar', 'not_loaded' => 'Bilgi alınamadı.', 'connection_error' => 'Bağlantı hatası.',
+        'date_placeholder' => 'gg.aa.yyyy',
     ],
 
     'login' => [

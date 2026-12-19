@@ -118,7 +118,7 @@
             <input id="blacklist_reason" name="blacklist_reason" value="{{ $v('blacklist_reason') }}" maxlength="500" class="input @error('blacklist_reason') input-error @enderror">
             @if ($individual)
                 <label for="birth_date">{{ __('pms.prof.birthday_place') }}</label>
-                <div class="grid grid-cols-[8rem_1fr] gap-2"><input id="birth_date" name="birth_date" value="{{ old('birth_date', $profile->birth_date?->format('d.m.Y')) }}" class="input @error('birth_date') input-error @enderror" autocomplete="off" placeholder="gg.aa.yyyy">
+                <div class="grid grid-cols-[8rem_1fr] gap-2"><input id="birth_date" name="birth_date" value="{{ old('birth_date', $profile->birth_date?->format('d.m.Y')) }}" class="input @error('birth_date') input-error @enderror" autocomplete="off" placeholder="{{ __('pms.common.date_placeholder') }}">
                     <input name="birth_place" value="{{ $v('birth_place') }}" maxlength="100" class="input" aria-label="{{ __('pms.prof.birth_place') }}"></div>
                 <span>{{ __('pms.prof.gender') }}</span>
                 <div class="flex items-center gap-4">
@@ -155,7 +155,7 @@
                 <label for="vip_level_id">{{ __('pms.prof.vip_code') }}</label>
                 <select id="vip_level_id" name="vip_level_id" class="input"><option value=""></option>@foreach ($vips as $x)<option value="{{ $x->id }}" @selected($sel('vip_level_id', $x->id))>{{ $x->code }} {{ $x->name }}</option>@endforeach</select>
                 <label for="wedding_date">{{ __('pms.prof.wedding_date') }}</label>
-                <input id="wedding_date" name="wedding_date" value="{{ old('wedding_date', $profile->wedding_date?->format('d.m.Y')) }}" class="input w-36 @error('wedding_date') input-error @enderror" autocomplete="off" placeholder="gg.aa.yyyy">
+                <input id="wedding_date" name="wedding_date" value="{{ old('wedding_date', $profile->wedding_date?->format('d.m.Y')) }}" class="input w-36 @error('wedding_date') input-error @enderror" autocomplete="off" placeholder="{{ __('pms.common.date_placeholder') }}">
             @endif
             @if ($exemptions->isNotEmpty() || $profile->tax_exemption_id)
                 {{-- SORU-13: vergi muafiyeti — profilin rezervasyonlarına geçer --}}

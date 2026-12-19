@@ -35,7 +35,7 @@ Kaynak: Oracle *Suite8 Quick Keys / Introduction / Reservations / Cashiering / F
 - **Kısayol çubuğu (Shortcut Bar):** solda renkli gruplar; kullanıcı kendi **Favoriler** grubunu oluşturur, sağ tıkla ekler/çıkarır, sürükleyerek sıralar (Fidelio ile aynı).
 - **Navigator ekranları:** Rezervasyon, Profil, Kasa (Billing), Blok, Etkinlik ekranlarının hepsi aynı üç bölümlü yapıdadır: üstte sorgu, ortada sonuç tablosu, altta ağaç + bilgi paneli. Bilgi paneli çift tıkla gizlenir/açılır, kullanıcı tercihi saklanır.
 - **Mavi detay oku:** Bir sayının yanındaki ok o sayının listesini açar (ör. Ev Durumu'nda "Arızalı oda 3 →").
-- **Tarih kutusu:** Her ekranda tarih kutusu Fidelio'daki gibi çalışır (yazarak `+1`, `-7`, `t` = bugün; takvimden seçim).
+- **Tarih kutusu:** Her ekranda tarih kutusu Fidelio'daki gibi çalışır (yazarak `+1`, `-7`, `t` = bugün; takvimden seçim). Serbest tarih alanlarının ipucu dile göre: EN `dd.mm.yyyy`, TR `gg.aa.yyyy` (`pms.common.date_placeholder`, Düşük y).
 - **Tablolar:** Kolonlar sürükle-bırakla sıralanır, gizlenir, genişlik kaydedilir (kullanıcı bazında).
 
 ### Dil

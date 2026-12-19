@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Düşük y: Tarih ipucu dile göre (Geliştirici 1):** EN profil ve rezervasyon kartındaki doğum / evlilik tarihi alanında "gg.aa.yyyy" yazıyordu.
+  İpucu artık dil anahtarından gelir (EN `dd.mm.yyyy`, TR `gg.aa.yyyy`). Görünümlerde başka sabit "gg.aa.yyyy" kalmadı. Belge: docs/07. Test: ProfileScreenTest.
 - **Düşük x: Yetkisiz menü maddeleri gizlenir — Varsayılan (Suite8) (Geliştirici 1):** Kullanıcının yetkisi olmayan maddeler soluk ve
   "Sırası gelince açılacak" ipucuyla görünüyordu; bu metin "henüz yapılmadı" anlamına geliyordu. Artık gösterilmezler; maddesi kalmayan menü de gizlenir.
   Kısayollar ekranında yetkisiz kısayol "(Yetkiniz yok / No permission)" yazar. Belge: docs/07 §7.1. Test: LinkPermissionTest, QuickKeysTest.

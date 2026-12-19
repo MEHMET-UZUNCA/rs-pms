@@ -110,6 +110,11 @@ class ProfileScreenTest extends DomainTestCase
         $this->assertStringContainsString('Blacklist reason', $form);
         $this->assertStringNotContainsString('Marketing consent', $form);
         $this->assertStringNotContainsString('Occupation', $form);
+        // Düşük y: tarih ipucu dile göre (EN dd.mm.yyyy, TR gg.aa.yyyy)
+        $this->assertStringContainsString('placeholder="dd.mm.yyyy"', $form);
+        $this->assertStringNotContainsString('gg.aa.yyyy', $form);
+        app()->setLocale('tr');
+        $this->assertSame('gg.aa.yyyy', __('pms.common.date_placeholder'));
     }
 
     public function test_new_individual_profile_with_contact_address_and_documents(): void

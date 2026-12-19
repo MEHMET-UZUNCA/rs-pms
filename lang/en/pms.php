@@ -58,6 +58,7 @@ return [
         'yes' => 'Yes', 'no' => 'No', 'balance' => 'Balance', 'amount' => 'Amount', 'date' => 'Date', 'description' => 'Description',
         'code' => 'Code', 'name' => 'Name', 'type' => 'Type', 'group' => 'Group', 'number' => 'No.', 'sort' => 'Sort',
         'setup_title' => 'Setup', 'not_loaded' => 'Information could not be loaded.', 'connection_error' => 'Connection error.',
+        'date_placeholder' => 'dd.mm.yyyy',
     ],
 
     'login' => [
