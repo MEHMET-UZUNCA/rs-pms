@@ -2,6 +2,8 @@
 
 namespace App\Domain\Profiles\Services;
 
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -13,6 +15,39 @@ class ProfileStatistics
 {
     public const STAYED = ['in_house', 'checked_out'];
 
+    /** H2-6: konaklama geçmişinde kaydedilmiş (posted) gelir gösterilen durumlar; gelecek konaklamada planlanan tutar */
+    public const POSTED_STATUSES = ['in_house', 'checked_out', 'no_show'];
+
+    private const ROOM_AMOUNT = "CASE WHEN t.revenue_bucket = 'room' THEN p.amount ELSE 0 END";
+
+    /** Gelir kayıtları (istatistik satırı ve konaklama geçmişi aynı kaynaktan) */
+    private static function revenue(): Builder
+    {
+        return DB::table('pms_postings as p')->join('pms_reservations as r', 'r.id', '=', 'p.reservation_id')
+            ->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('t.type', 'revenue');
+    }
+
+    /**
+     * H2-6 — Varsayılan (Suite8): konaklama geçmişinin oda geliri. Başlamış / bitmiş konaklamada (içeride, çıkış yapmış, no-show) kaydedilmiş oda
+     * geliri (istatistik satırıyla aynı kaynak), gelecek konaklamada planlanan tutar (total_room_amount). Satırlara `room_revenue` ve `revenue_posted` ekler.
+     *
+     * @param  Collection<int, object>  $rows  id, status, total_room_amount
+     * @return Collection<int, object>
+     */
+    public static function withRoomRevenue(Collection $rows): Collection
+    {
+        $ids = $rows->filter(fn ($r) => in_array($r->status, self::POSTED_STATUSES, true))->pluck('id');
+        $posted = $ids->isEmpty() ? collect() : self::revenue()->whereIn('r.id', $ids)->groupBy('r.id')
+            ->selectRaw('r.id, COALESCE(SUM('.self::ROOM_AMOUNT.'), 0) AS room')->pluck('room', 'id');
+
+        return $rows->map(function ($r) use ($posted) {
+            $r->revenue_posted = in_array($r->status, self::POSTED_STATUSES, true);
+            $r->room_revenue = $r->revenue_posted ? round((float) ($posted[$r->id] ?? 0), 2) : (float) $r->total_room_amount;
+
+            return $r;
+        });
+    }
+
     /** @return array{stays: int, nights: int, room_revenue: float, total_revenue: float, cancellations: int, no_shows: int, first_stay: ?string, last_stay: ?string} */
     public static function for(int $profileId, string $column = 'profile_id'): array
     {
@@ -20,10 +55,8 @@ class ProfileStatistics
         $stays = $base()->whereIn('status', self::STAYED)
             ->selectRaw('COUNT(*) AS stays, COALESCE(SUM(nights), 0) AS nights, MIN(arrival_date) AS first_stay, MAX(departure_date) AS last_stay')->first();
         $counts = $base()->whereIn('status', ['cancelled', 'no_show'])->selectRaw('status, COUNT(*) AS n')->groupBy('status')->pluck('n', 'status');
-        $revenue = DB::table('pms_postings as p')->join('pms_reservations as r', 'r.id', '=', 'p.reservation_id')
-            ->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')
-            ->where('r.'.$column, $profileId)->where('t.type', 'revenue')
-            ->selectRaw("COALESCE(SUM(p.amount), 0) AS total, COALESCE(SUM(CASE WHEN t.revenue_bucket = 'room' THEN p.amount ELSE 0 END), 0) AS room")->first();
+        $revenue = self::revenue()->where('r.'.$column, $profileId)
+            ->selectRaw('COALESCE(SUM(p.amount), 0) AS total, COALESCE(SUM('.self::ROOM_AMOUNT.'), 0) AS room')->first();
 
         return [
             'stays' => (int) $stays->stays, 'nights' => (int) $stays->nights,

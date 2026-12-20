@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **H2-6: profil konaklama geçmişinde oda geliri istatistikle aynı kaynaktan — Varsayılan (Suite8):** geçmiş listesi planlanan tutarı,
+  istatistik satırı kaydedilen geliri gösteriyordu. Artık içeride, çıkış yapmış ve no-show konaklamada kaydedilmiş oda geliri (istatistik
+  satırıyla aynı sorgu), gelecek konaklamada planlanan tutar gösterilir (soluk, ipucunda "Planlanan"). Belge: docs/26.
+  Test: `ProfileScreenTest::test_stay_history_room_revenue_matches_statistics`.
 - **H2-2 yeniden denetim: folyo ve fiyat kodu yan panelleri:** 1366x768'de folyo (`/folios/reservations/N`, `/folios/account/N`: Folyo yazdır,
   Fatura, Kapat, Hesabı düzenle) H2-1'deki `.btn-side` düzeltmesiyle zaten tam boy. Fiyat kodu düzenlemede (`/settings/rate-codes/N/edit`) yeni
   detay / düzenle / kopyala / kapat düzgündü, ama `.btn-side` olmayan OK (F10) düğmesi 22 px'e büzülüyordu. `.btn-side` içeren yan panelin bütün
