@@ -72,6 +72,14 @@ class ProfileExtrasTest extends DomainTestCase
         $as->post($this->ext($this->company, 'relation'), ['relation' => 'employee_of', 'related_profile_id' => $this->guest->id]);
         $as->get("/profiles/{$this->company->id}/edit")->assertSee('Employee')->assertSee('Yılmaz, Ahmet');
         $as->get('/profiles/search?q=Örnek')->assertOk()->assertJsonFragment(['id' => $this->company->id]);
+        // H2-7: firma isteyen bağlantı türünde (çalışanı, rezervasyon yapan) seçici kişi profili önermez; aile türünde önerir
+        $ids = fn (string $q, string $rel) => collect($as->getJson('/profiles/search?q='.urlencode($q).'&relation='.$rel)->assertOk()->json())->pluck('id')->all();
+        $this->assertNotContains($this->guest->id, $ids('Yılmaz', 'employee_of'));
+        $this->assertNotContains($this->guest->id, $ids('Yılmaz', 'booker_for'));
+        $this->assertContains($this->company->id, $ids('Örnek', 'employee_of'));
+        $this->assertContains($this->guest->id, $ids('Yılmaz', 'family'));
+        $this->assertContains($this->guest->id, $ids('Yılmaz', ''));
+        $as->get("/profiles/{$this->company->id}/edit")->assertSee('data-profile-pick-relation', false)->assertSee('data-relation-select', false);
 
         // Üyelik: kart tipi kod tablosundan; aynı numara iki kez eklenmez; özet ekranında görünür
         $as->post('/settings/codes/membership_types', ['code' => 'RCL', 'name' => 'Rocks Club', 'role' => 'loyalty'])->assertSessionHasNoErrors();

@@ -33,9 +33,9 @@
         @empty<tr><td colspan="3" class="text-muted">{{ $x['none'] }}</td></tr>@endforelse
     </tbody></table>
     <div class="flex flex-wrap items-end gap-2">
-        <select name="relation" form="pext-relation" class="input w-48" aria-label="{{ $x['relation'] }}">
+        <select name="relation" form="pext-relation" class="input w-48" aria-label="{{ $x['relation'] }}" data-profile-pick-relation>
             @foreach (\App\Domain\Profiles\Services\ProfileExtrasService::RELATIONS as $rel)<option value="{{ $rel }}">{{ $x['relations'][$rel] }}</option>@endforeach</select>
-        <div class="relative flex-1 min-w-56" data-profile-pick-box>
+        <div class="relative flex-1 min-w-56" data-profile-pick-box data-relation-select="[data-profile-pick-relation]">
             <input class="input w-full" autocomplete="off" placeholder="{{ $x['related_search'] }}" aria-label="{{ $x['related'] }}" data-profile-pick="{{ route('profiles.lookup') }}">
             <input type="hidden" name="related_profile_id" form="pext-relation" data-profile-pick-id>
             <div class="absolute z-20 left-0 right-0 bg-panel border border-line rounded shadow-lg hidden max-h-60 overflow-auto" data-profile-pick-results></div>

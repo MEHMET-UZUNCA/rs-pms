@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **H2-7: profil bağlantı seçicisi bağlantı türüne göre süzülür — Varsayılan (Suite8):** firma ya da acente isteyen bağlantı türünde
+  ("Çalıştığı firma", "Rezervasyon yapan") seçici kişi profillerini öneriyor, kayıt reddediyordu. Seçici seçili türü arama isteğine ekler
+  (`/profiles/search?relation=`); kişi profilleri önerilmez. Kayıt ve seçici tek kural (`ProfileExtrasService::excludedTypes`); tür değişince
+  seçim temizlenir. Belge: docs/26. Test: `ProfileExtrasTest` (bağlantı türüne göre öneriler).
 - **H2-6: profil konaklama geçmişinde oda geliri istatistikle aynı kaynaktan — Varsayılan (Suite8):** geçmiş listesi planlanan tutarı,
   istatistik satırı kaydedilen geliri gösteriyordu. Artık içeride, çıkış yapmış ve no-show konaklamada kaydedilmiş oda geliri (istatistik
   satırıyla aynı sorgu), gelecek konaklamada planlanan tutar gösterilir (soluk, ipucunda "Planlanan"). Belge: docs/26.

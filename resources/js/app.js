@@ -317,6 +317,9 @@ document.querySelectorAll('[data-profile-pick-box]').forEach((box) => {
     const input = box.querySelector('[data-profile-pick]');
     const idInput = box.querySelector('[data-profile-pick-id]');
     const results = box.querySelector('[data-profile-pick-results]');
+    // H2-7: bağlantı türü seçiliyse öneriler o türün kabul ettiği profillerle süzülür; tür değişince seçim temizlenir
+    const relation = box.dataset.relationSelect ? document.querySelector(box.dataset.relationSelect) : null;
+    relation?.addEventListener('change', () => { idInput.value = ''; input.value = ''; results.classList.add('hidden'); });
     let timer;
     input.addEventListener('input', () => {
         clearTimeout(timer);
@@ -324,7 +327,8 @@ document.querySelectorAll('[data-profile-pick-box]').forEach((box) => {
         const q = input.value.trim();
         if (q.length < 2) { results.classList.add('hidden'); return; }
         timer = setTimeout(async () => {
-            const res = await fetch(`${input.dataset.profilePick}?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
+            const rel = relation ? `&relation=${encodeURIComponent(relation.value)}` : '';
+            const res = await fetch(`${input.dataset.profilePick}?q=${encodeURIComponent(q)}${rel}`, { headers: { Accept: 'application/json' } });
             const list = res.ok ? await res.json() : [];
             results.replaceChildren(...list.map((p) => {
                 const b = document.createElement('button');
