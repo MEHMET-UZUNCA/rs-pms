@@ -159,15 +159,28 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - Sırası gelmek için varlık *Çalışıyor* olmalı, aralığı dolmuş olmalı ve saat penceresinin içinde olunmalı.
   - Aynı anda tek parti çalışır (kilit `fidelio-sync:<tesis>`). Başka parti sürüyorsa tur boş geçer.
   - 30 dakikadan uzun süren parti yarıda kalmış sayılır ve sonraki turda yeniden denenir.
-- **Varlık ayarları:**
-  - parti büyüklüğü (20–5000);
-  - aralık (dakika);
+- **Varlık ayarları** (hepsi ekrandan; komut satırı gerekmez):
+  - uyarlanır parti büyüklüğü açık / kapalı (varsayılan açık);
+  - başlangıç büyüklüğü 100, artış adımı 10, en küçük 20, en büyük 2000 (kayıt arşivinde 5000; mutlak sınırlar 5–5000);
+  - hedef süre (varsayılan 20 sn) ve yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı);
+  - aralık (varsayılan 10 dk) ve en kısa aralık (varsayılan 2 dk);
   - en eski tarih (daha eskisi okunmaz);
-  - saat penceresi (ör. yalnız gece 22:00–07:00);
-  - yavaş parti sınırı (saniye, varsayılan 60).
+  - saat penceresi (ör. yalnız gece 22:00–07:00).
+- **Uyarlanır parti büyüklüğü** (Varsayılan (Suite8), otel kararı: düşük başla, ölçülen hıza göre büyü). Her partiden sonra:
+  - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek;
+  - hedef süreyi aşan parti: ×0,75;
+  - yavaş parti sınırını aşan parti ya da hata: yarıya;
+  - büyüklük hiçbir zaman en küçüğün altına inmez. Eksik parti (veri bitti) büyütmez.
+  - Büyüklük en büyükteyken art arda 3 hızlı dolu partide aralık bir dakika kısalır (en kısa aralığa dek).
+  - Her değişiklik ekrana ve günlüğe not düşer ("Parti boyu 100 → 110 (8 sn)"). Şimdiki büyüklük ve yön (↑ / ↓ / =) ekrandadır.
+  - Uyarlama kapalıyken büyüklük başlangıç değerinde sabittir; yalnız yavaş parti sınırı koruma için yarıya indirir.
+  - *En yeniden başla* büyüklüğü başlangıca döndürür.
+- **Ana anahtarlar:** ekranın üstünde *Otomatik aktarımı aç / kapat* ve *Tümünü duraklat*.
+  Otomatik açık ama Geçiş Merkezi gölge kipte değilse ekran uyarır (zamanlayıcı çalışmaz).
+- **Yetki:** Ayarlar menüsünde "Veri aktarımı (Fidelio)", `setup.migration` (Geçiş Merkezi yetkisi: yönetici, SUP, IT1).
+  Zamanlayıcı cron'dadır (`guncelle.sh`); DSN kurulduktan sonra komut satırında yapılacak bir şey yoktur.
 - **Yavaşlık:** bağlantıya sorgu zaman aşımı verilir (`PDO::ATTR_TIMEOUT`, 300 sn). Sürücü
   desteklemiyorsa etkisizdir; o zaman takılan parti 30 dakika sonra yarıda kalmış sayılır.
-  Sınırı aşan partiden sonra parti yarıya iner (en az 20). Ekrana ve günlüğe not düşülür.
 - **Hata:** parti önce bütünüyle okunur, sonra yazılır. Okuma koparsa hiçbir şey yazılmaz ve imleç ilerlemez.
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
   sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır.
@@ -219,12 +232,12 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 1. Sunucuya ODBC sürücüsünü ve DSN'i kurun (aşağıda). Ekranın üstünde sürücü uyarısı kalmamalı.
 2. **Ayarlar → Fidelio aktarımı → Bağlantı:** DSN, kullanıcı, şifre, şema `V8LIVE` girilir; *Kaydet*, sonra *Bağlantıyı dene*.
    Profil sayısı görünür ve toplam olarak saklanır.
-3. **Profiller → Başlat.** *Otomatik aktar*'ı açın; Geçiş Merkezi *Veri aktarımı* kipinde olmalıdır.
+3. **Profiller → Başlat**, üstte *Otomatik aktarımı aç*. Geçiş Merkezi *Veri aktarımı* kipinde olmalıdır.
    İlk partiyi beklemeden görmek için *Şimdi bir parti aktar*.
-4. **Hızı izleyin.** Son parti süresine ve ölçülen hıza bakın. Partiler yavaşsa (not: "parti … indirildi") parti küçülür;
-   gündüz Fidelio kullanıcıları yavaşlık hissederse saat penceresini gece yapın.
-5. **Gece hızlandırın.** Gece Fidelio boştur: parti büyüklüğünü artırın (ör. 500–1000) ya da aralığı kısaltın (ör. 5 dakika).
-   Ekrandaki tahmini bitiş buna göre değişir.
+4. **Düşük başlayın, sistem kendisi hızlanır.** Parti 100'den başlar; hızlı ve dolu her partiden sonra 10 artar, yavaşlarsa küçülür.
+   Şimdiki parti, yönü (↑ / ↓ / =), son parti süresi, saatlik hız ve tahmini bitiş ekrandadır.
+5. **Sınır koyun.** Fidelio kullanıcıları gündüz yavaşlık hissederse *En büyük parti*yi düşürün ya da saat penceresini gece yapın.
+   Gece daha hızlı gitsin isterseniz *En büyük parti*yi artırın (ör. 1000–2000).
 6. Profiller bitince ya da yeterince ilerleyince **Rezervasyonlar → Başlat.** İlk parti içerideki misafirlerdir.
 7. Hata olursa son hata ekranda görünür; 3 hatada varlık durur. Bağlantıyı düzeltip *Tekrar dene*.
 

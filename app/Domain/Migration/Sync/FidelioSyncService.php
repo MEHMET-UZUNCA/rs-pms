@@ -38,9 +38,20 @@ class FidelioSyncService
 
     public const MAX_FAILURES = 3;
 
-    public const MIN_BATCH = 20;
+    /** Parti büyüklüğünün mutlak sınırları (ekranda varlık başına alt / üst sınır bunların içinde) */
+    public const MIN_BATCH = 5;
 
     public const MAX_BATCH = 5000;
+
+    /** Varlığın üst sınır varsayılanı (Varsayılan (Suite8): profil / rezervasyon 2000, kayıt arşivi 5000) */
+    public const DEFAULT_MAX = ['profiles' => 2000, 'reservations' => 2000, 'postings' => 5000];
+
+    /** Hızlı ve üst sınırdaki art arda bu kadar partiden sonra aralık bir dakika kısalır (en kısa aralığa dek) */
+    public const FAST_STREAK = 3;
+
+    /** Ekrandan ayarlanan varlık alanları */
+    public const ENTITY_FIELDS = ['adaptive', 'start_batch', 'step', 'min_batch', 'max_batch', 'target_seconds', 'slow_seconds', 'every_minutes',
+        'min_every_minutes', 'stop_at', 'quiet_from', 'quiet_to'];
 
     /** "running" bu kadar dakikadan eskiyse yarıda kalmış sayılır */
     public const STALE_MINUTES = 30;
@@ -107,7 +118,7 @@ class FidelioSyncService
         $every = max(1, (int) $this->settings($propertyId)['every_minutes']);
         foreach (static::ENTITIES as $entity) {
             DB::table('pms_fidelio_sync_cursors')->insertOrIgnore(['property_id' => $propertyId, 'entity' => $entity, 'phase' => self::FIRST_PHASE[$entity],
-                'every_minutes' => $every, 'created_at' => now(), 'updated_at' => now()]);
+                'every_minutes' => $every, 'max_batch' => self::DEFAULT_MAX[$entity] ?? 2000, 'created_at' => now(), 'updated_at' => now()]);
         }
 
         return DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->whereIn('entity', static::ENTITIES)->get()
@@ -123,19 +134,42 @@ class FidelioSyncService
         return $this->cursors($propertyId)[$entity];
     }
 
-    /** @param array{batch_size?: int, every_minutes?: int, stop_at?: ?string, quiet_from?: ?string, quiet_to?: ?string, slow_seconds?: int} $values */
+    /**
+     * Varlık ayarları. Başlangıç büyüklüğü değişirse ya da uyarlama kapanırsa şimdiki büyüklük başlangıca döner; büyüklük her zaman
+     * alt / üst sınırın içinde kalır.
+     *
+     * @param  array<string, mixed>  $values
+     */
     public function configure(int $propertyId, string $entity, array $values, ?int $userId = null): void
     {
         $c = $this->cursor($propertyId, $entity);
-        $values = array_intersect_key($values, array_flip(['batch_size', 'every_minutes', 'stop_at', 'quiet_from', 'quiet_to', 'slow_seconds']));
-        if (isset($values['batch_size'])) {
-            $values['batch_size'] = max(self::MIN_BATCH, min(self::MAX_BATCH, (int) $values['batch_size']));
+        $values = array_intersect_key($values, array_flip(self::ENTITY_FIELDS));
+        if (array_key_exists('adaptive', $values)) {
+            $values['adaptive'] = (bool) $values['adaptive'];
         }
-        $changed = array_keys(array_filter($values, fn ($v, $k) => (string) ($c->{$k} ?? '') !== (string) ($v ?? ''), ARRAY_FILTER_USE_BOTH));
+        $changed = array_keys(array_filter($values, fn ($v, $k) => (string) (is_bool($v) ? (int) $v : $v) !== (string) ($c->{$k} ?? ''), ARRAY_FILTER_USE_BOTH));
+        $min = max(self::MIN_BATCH, (int) ($values['min_batch'] ?? $c->min_batch));
+        $max = max($min, min(self::MAX_BATCH, (int) ($values['max_batch'] ?? $c->max_batch)));
+        $size = (int) $c->batch_size;
+        if (in_array('start_batch', $changed, true) || (in_array('adaptive', $changed, true) && ! $values['adaptive'])) {
+            $size = (int) ($values['start_batch'] ?? $c->start_batch);
+        }
+        $values['batch_size'] = max($min, min($max, $size));
         if ($changed) {
             Audit::record('settings', $propertyId, 'updated', null, ['entity' => $entity, 'changed' => $changed], self::KEY, $propertyId);
         }
         DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update($values + ['updated_at' => now()]);
+    }
+
+    /** Ana anahtarlar: otomatik aktarım açık / kapalı, bütün varlıkları duraklat. */
+    public function master(int $propertyId, string $action, ?int $userId = null): void
+    {
+        match ($action) {
+            'auto_on', 'auto_off' => $this->save($propertyId, ['auto' => $action === 'auto_on'], $userId),
+            'pause_all' => $this->cursors($propertyId)->filter(fn ($c) => in_array($c->status, ['active', 'running', 'paused'], true))
+                ->each(fn ($c) => $this->control($propertyId, $c->entity, 'pause', $userId)),
+            default => throw new \InvalidArgumentException('Bilinmeyen işlem: '.$action),
+        };
     }
 
     /** Başlat / duraklat / sürdür (Tekrar dene) / en yeniden yeniden başlat. */
@@ -147,7 +181,8 @@ class FidelioSyncService
             'pause' => ['status' => 'stopped'],
             'restart' => ['status' => $c->status === 'stopped' ? 'stopped' : 'active', 'phase' => self::FIRST_PHASE[$entity], 'last_key' => null, 'last_id' => null,
                 'failures_in_row' => 0, 'last_error' => null, 'last_note' => null, 'batches' => 0, 'processed' => 0, 'created' => 0, 'updated' => 0,
-                'skipped' => 0, 'failed' => 0, 'duration_ms_total' => 0, 'details' => null],
+                'skipped' => 0, 'failed' => 0, 'duration_ms_total' => 0, 'details' => null, 'batch_size' => max((int) $c->min_batch, min((int) $c->max_batch, (int) $c->start_batch)),
+                'fast_streak' => 0, 'trend' => null],
             default => throw new \InvalidArgumentException('Bilinmeyen işlem: '.$action),
         };
         if ($c->status === 'running' && $action !== 'pause') {
@@ -270,12 +305,10 @@ class FidelioSyncService
             }
             $ms = (int) round((hrtime(true) - $started) / 1_000_000);
             $update += ['last_duration_ms' => $ms, 'duration_ms_total' => (int) $c->duration_ms_total + $ms, 'last_run_at' => now(), 'running_since' => null, 'updated_at' => now()];
-            // Yavaş parti: parti yarıya (en az 20)
-            if ($ms > (int) $c->slow_seconds * 1000 && (int) $c->batch_size > self::MIN_BATCH) {
-                $smaller = max(self::MIN_BATCH, intdiv((int) $c->batch_size, 2));
-                $update['batch_size'] = $smaller;
-                $update['last_note'] = __('pms.fidelio_sync.shrunk', ['from' => $c->batch_size, 'to' => $smaller, 'seconds' => round($ms / 1000)]);
-                Log::notice('Fidelio aktarımı: '.$entity.' partisi '.round($ms / 1000).' sn sürdü; parti '.$c->batch_size.' → '.$smaller);
+            $update += $this->resize($c, $ms, ! isset($update['failures_in_row']) || $update['failures_in_row'] === 0, (int) ($update['last_rows'] ?? 0));
+            // Parti sürerken duraklatıldıysa duraklatılmış kalır
+            if (($update['status'] ?? null) === 'active' && DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->value('status') === 'stopped') {
+                $update['status'] = 'stopped';
             }
             DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update($update);
             $this->remember($propertyId, ['last_run_at' => now()->toDateTimeString()]);
@@ -284,6 +317,55 @@ class FidelioSyncService
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Uyarlanır parti büyüklüğü (docs/06 §6.6). Varsayılan (Suite8): hızlı (hedef süreden kısa) ve dolu partiden sonra adım kadar büyür
+     * (üst sınıra dek); hedefi aşınca ×0,75; yavaş parti sınırını aşınca ya da hata olunca yarıya; hiçbir zaman alt sınırın altına inmez.
+     * Uyarlama kapalıyken büyüklük sabittir; yalnız yavaş parti sınırı yarıya indirir (koruma). Büyüklük üst sınırdayken art arda
+     * hızlı partilerde aralık bir dakika kısalır (en kısa aralığa dek).
+     *
+     * @return array<string, mixed> imleç güncellemesi
+     */
+    private function resize(object $c, int $ms, bool $ok, int $rows): array
+    {
+        $n = (int) $c->batch_size;
+        $min = max(self::MIN_BATCH, (int) $c->min_batch);
+        $max = max($min, min(self::MAX_BATCH, (int) $c->max_batch));
+        $adaptive = (bool) $c->adaptive;
+        $target = (int) $c->target_seconds * 1000;
+        $streak = 0;
+        $every = (int) $c->every_minutes;
+        $to = $n;
+        if (($adaptive && ! $ok) || $ms > (int) $c->slow_seconds * 1000) {
+            $to = intdiv($n, 2);
+        } elseif ($adaptive && $ms > $target) {
+            $to = (int) round($n * 0.75);
+        } elseif ($adaptive && $ok && $ms < $target && $rows >= $n && $c->phase !== 'in_house') {
+            $to = $n + max(1, (int) $c->step);
+            if ($n >= $max && ($streak = (int) $c->fast_streak + 1) >= self::FAST_STREAK && $every > (int) $c->min_every_minutes) {
+                $every--;
+                $streak = 0;
+            }
+        }
+        if ($to !== $n) {
+            $to = max($min, min($max, $to));
+        }
+        $out = ['batch_size' => $to, 'fast_streak' => $streak, 'every_minutes' => max(1, $every), 'trend' => $to > $n ? 'up' : ($to < $n ? 'down' : 'same')];
+        $seconds = round($ms / 1000, 1);
+        $notes = [];
+        if ($to !== $n) {
+            $notes[] = __('pms.fidelio_sync.resized', ['from' => $n, 'to' => $to, 'seconds' => $seconds]);
+            Log::notice('Fidelio aktarımı: '.$c->entity.' partisi '.$seconds.' sn; parti '.$n.' → '.$to);
+        }
+        if ($every !== (int) $c->every_minutes) {
+            $notes[] = __('pms.fidelio_sync.interval_shortened', ['from' => $c->every_minutes, 'to' => $every]);
+        }
+        if ($notes) {
+            $out['last_note'] = implode(' ', $notes);
+        }
+
+        return $out;
     }
 
     /**

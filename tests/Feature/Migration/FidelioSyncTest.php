@@ -42,11 +42,20 @@ class FidelioSyncTest extends DomainTestCase
             'MERGEDTO_PROFILE_ID' => $merged === 'MERGED' ? '1001' : null];
     }
 
-    /** Deneme için ekrandaki alt sınırın (20) altında parti */
+    /** Deneme için ekrandaki alt sınırın altında, sabit (uyarlamasız) parti */
     private function batchSize(string $entity, int $size, array $extra = []): void
     {
         $this->sync->cursors($this->property);
-        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', $entity)->update(['batch_size' => $size] + $extra);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', $entity)
+            ->update(['batch_size' => $size, 'start_batch' => $size, 'adaptive' => false] + $extra);
+    }
+
+    /** @return list<array<string, mixed>> $n profil, en yenisi en büyük kimlikte */
+    private static function many(int $n): array
+    {
+        $base = CarbonImmutable::parse('2020-01-01 08:00:00');
+
+        return array_map(fn ($i) => self::profile((string) (5000 + $i), 'GUEST'.$i, 'TEST', $base->addHours($i)->toDateTimeString()), range(1, $n));
     }
 
     private function cursor(string $entity): object
@@ -154,20 +163,65 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame(10, (int) $this->cursor('reservations')->every_minutes);   // aralık bütün varlıklara
     }
 
-    public function test_slow_batch_halves_batch_size_down_to_twenty(): void
+    public function test_adaptive_batch_grows_by_step_up_to_max_then_shortens_interval(): void
     {
-        $this->batchSize('profiles', 100, ['slow_seconds' => 0]);   // her parti yavaş sayılır
-        $this->source->sleepMs = 2;
-        $sizes = [];
-        foreach ([1, 2] as $i) {
-            $sizes[] = (int) $this->sync->runBatch($this->property, 'profiles')->batch_size;
+        $this->source = new FakeFidelioSource(self::many(440));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $this->sync->configure($this->property, 'profiles', ['max_batch' => 120]);
+        $c = $this->cursor('profiles');
+        $this->assertSame([100, 100, 10, 20, 120, 20, 60, true], [(int) $c->batch_size, (int) $c->start_batch, (int) $c->step, (int) $c->min_batch, (int) $c->max_batch,
+            (int) $c->target_seconds, (int) $c->slow_seconds, (bool) $c->adaptive]);   // Varsayılan (Suite8): 100'den başlar, 10'ar artar
+        $seen = [];
+        foreach (range(1, 4) as $i) {
+            $c = $this->sync->runBatch($this->property, 'profiles');
+            $seen[] = [(int) $c->last_rows, (int) $c->batch_size, $c->trend];
         }
+        $this->assertSame([[100, 110, 'up'], [110, 120, 'up'], [120, 120, 'same'], [110, 120, 'same']], $seen);   // üst sınır; son parti eksik
+        $this->assertStringContainsString('110 → 120', (string) $this->cursor('profiles')->last_note);
+
+        // Üst sınırda art arda üç hızlı dolu parti: aralık bir dakika kısalır (en kısa aralığa dek)
+        $this->sync->configure($this->property, 'profiles', ['min_batch' => 5, 'max_batch' => 5, 'start_batch' => 5, 'every_minutes' => 3, 'min_every_minutes' => 2]);
         $this->sync->control($this->property, 'profiles', 'restart');
-        foreach ([3, 4] as $i) {
-            $sizes[] = (int) $this->sync->runBatch($this->property, 'profiles')->batch_size;
+        $every = [];
+        foreach (range(1, 4) as $i) {
+            $every[] = (int) $this->sync->runBatch($this->property, 'profiles')->every_minutes;
         }
-        $this->assertSame([50, 25, 20, 20], $sizes);
-        $this->assertStringContainsString('25', (string) $this->cursor('profiles')->last_note);
+        $this->assertSame([3, 3, 2, 2], $every);
+        $this->assertStringContainsString('3 → 2', (string) $this->cursor('profiles')->last_note);
+    }
+
+    public function test_adaptive_batch_shrinks_on_slow_batches_and_errors_never_below_min(): void
+    {
+        $this->source->sleepMs = 2;
+        $this->sync->cursors($this->property);
+        $set = fn (array $v) => DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update($v);
+        $set(['target_seconds' => 0]);   // hedef aşıldı: ×0,75
+        $this->assertSame([75, 'down'], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, $c->trend]);
+        $this->assertStringContainsString('100 → 75', (string) $c->last_note);
+        $this->sync->control($this->property, 'profiles', 'restart');   // başlangıca (100) döner
+        $set(['slow_seconds' => 0]);     // yavaş parti sınırı: yarıya
+        $this->assertSame(50, (int) $this->sync->runBatch($this->property, 'profiles')->batch_size);
+        $set(['target_seconds' => 20, 'slow_seconds' => 60, 'min_batch' => 30]);
+        $this->source->failAfter = 0;    // hata: yarıya, alt sınırın altına inmez
+        $this->assertSame([30, 1], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, (int) $c->failures_in_row]);
+        $this->assertSame(30, (int) $this->sync->runBatch($this->property, 'profiles')->batch_size);
+    }
+
+    public function test_no_growth_on_partial_batch_and_fixed_size_when_adaptive_is_off(): void
+    {
+        $c = $this->sync->runBatch($this->property, 'profiles');   // 6 profil < 100: veri bitti, büyümez
+        $this->assertSame([5, 100, 'same'], [(int) $c->last_rows, (int) $c->batch_size, $c->trend]);
+
+        $this->source = new FakeFidelioSource(self::many(250));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $this->sync->configure($this->property, 'profiles', ['adaptive' => false]);
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $sizes = [];
+        foreach (range(1, 2) as $i) {
+            $c = $this->sync->runBatch($this->property, 'profiles');
+            $sizes[] = [(int) $c->last_rows, (int) $c->batch_size];
+        }
+        $this->assertSame([[100, 100], [100, 100]], $sizes);
     }
 
     public function test_three_failures_in_a_row_pause_until_retry(): void
@@ -330,13 +384,29 @@ class FidelioSyncTest extends DomainTestCase
         $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', __('pms.fidelio_sync.test_ok', ['count' => 6]));
         $this->assertSame(6, (int) $this->cursor('profiles')->estimated_total);
 
-        $form = ['batch_size' => 50, 'every_minutes' => 5, 'stop_at' => '', 'quiet_from' => '22:00', 'quiet_to' => '07:00', 'slow_seconds' => 90];
-        $this->post(route('setup.fidelio-sync.entity', 'profiles'), ['batch_size' => 5] + $form)->assertSessionHasErrors('batch_size');
+        $form = ['adaptive' => '1', 'start_batch' => 50, 'step' => 10, 'min_batch' => 20, 'max_batch' => 2000, 'target_seconds' => 20, 'slow_seconds' => 90,
+            'every_minutes' => 5, 'min_every_minutes' => 2, 'stop_at' => '', 'quiet_from' => '22:00', 'quiet_to' => '07:00'];
+        $this->post(route('setup.fidelio-sync.entity', 'profiles'), ['min_batch' => 2] + $form)->assertSessionHasErrors('min_batch');
+        $this->post(route('setup.fidelio-sync.entity', 'profiles'), ['max_batch' => 10] + $form)->assertSessionHasErrors(['max_batch', 'start_batch']);
+        $this->post(route('setup.fidelio-sync.entity', 'profiles'), ['slow_seconds' => 20] + $form)->assertSessionHasErrors('slow_seconds');
+        $this->post(route('setup.fidelio-sync.entity', 'profiles'), ['min_every_minutes' => 6] + $form)->assertSessionHasErrors('min_every_minutes');
         $this->post(route('setup.fidelio-sync.entity', 'profiles'), ['quiet_to' => ''] + $form)->assertSessionHasErrors('quiet_to');
         $this->post(route('setup.fidelio-sync.entity', 'profiles'), $form)->assertSessionHas('status');
         $c = $this->cursor('profiles');
-        $this->assertSame([50, 5, '22:00', '07:00', 90], [(int) $c->batch_size, (int) $c->every_minutes, $c->quiet_from, $c->quiet_to, (int) $c->slow_seconds]);
+        $this->assertSame([50, 50, 5, '22:00', '07:00', 90, true], [(int) $c->batch_size, (int) $c->start_batch, (int) $c->every_minutes, $c->quiet_from, $c->quiet_to, (int) $c->slow_seconds, (bool) $c->adaptive]);
         $this->assertSame(9.0, FidelioSyncService::progress($c)['window_hours']);
+        $this->post(route('setup.fidelio-sync.entity', 'profiles'), ['adaptive' => null] + $form);
+        $this->assertFalse((bool) $this->cursor('profiles')->adaptive);
+
+        // Ana anahtarlar
+        $this->post(route('setup.fidelio-sync.master', 'auto_on'))->assertSessionHas('status');
+        $this->assertTrue($this->sync->settings($this->property)['auto']);
+        $this->sync->control($this->property, 'reservations', 'start');
+        $this->post(route('setup.fidelio-sync.master', 'pause_all'))->assertSessionHas('status');
+        $this->assertSame(['stopped', 'stopped'], $this->sync->cursors($this->property)->pluck('status')->values()->all());
+        $this->post(route('setup.fidelio-sync.master', 'auto_off'));
+        $this->assertFalse($this->sync->settings($this->property)['auto']);
+        $this->post(route('setup.fidelio-sync.master', 'nope'))->assertNotFound();
 
         $this->post(route('setup.fidelio-sync.control', ['profiles', 'start']))->assertSessionHas('status');
         $this->assertSame('active', $this->cursor('profiles')->status);
@@ -351,7 +421,22 @@ class FidelioSyncTest extends DomainTestCase
         $this->post(route('setup.fidelio-sync.control', ['profiles', 'run']))->assertSessionHasErrors('sync');
 
         $this->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-cursor="profiles"', false)->assertSee('data-sync-cursor="reservations"', false)
-            ->assertDontSee('deneme-sifre')->assertSee(__('pms.fidelio_sync.total', ['done' => 5, 'total' => 6]))->assertSee('data-sync-error', false);
+            ->assertDontSee('deneme-sifre')->assertSee(__('pms.fidelio_sync.total', ['done' => 5, 'total' => 6]))->assertSee('data-sync-error', false)
+            ->assertSee('data-sync-trend', false)->assertSee(__('pms.fidelio_sync.current_size', ['count' => 50]));
+    }
+
+    public function test_admin_reaches_import_from_menu_and_others_do_not(): void
+    {
+        $admin = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($admin)->get(route('setup.migration'))->assertOk()->assertSee(__('pms.menu.fidelio_import'))->assertSee(route('setup.fidelio-sync'), false);
+        $this->get(route('setup.fidelio-sync'))->assertOk();
+
+        $acc = User::create(['username' => 'ACC1', 'name' => 'Muhasebe', 'email' => 'acc1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $acc->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'ACC')->value('id')]);
+        $this->actingAs($acc)->get(route('setup.fidelio-sync'))->assertForbidden();
+        $this->post(route('setup.fidelio-sync.master', 'auto_on'))->assertForbidden();
+        $this->get(route('home'))->assertDontSee(__('pms.menu.fidelio_import'));
     }
 
     public function test_oracle_page_sql_uses_rownum_keyset(): void

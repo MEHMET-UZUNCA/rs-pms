@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +22,8 @@ class FidelioSyncController extends Controller
 {
     public const ACTIONS = ['start', 'pause', 'resume', 'restart', 'run', 'estimate'];
 
+    public const MASTER = ['auto_on', 'auto_off', 'pause_all'];
+
     public function index(FidelioSyncService $sync): View
     {
         $p = app(Property::class);
@@ -32,6 +35,7 @@ class FidelioSyncController extends Controller
             'imported' => ['profiles' => DB::table('pms_profiles')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count(),
                 'reservations' => DB::table('pms_reservations')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count()],
             'odbc' => in_array('odbc', \PDO::getAvailableDrivers(), true),
+            'shadow' => MigrationSettings::for($p->id)->shadow(),
         ]);
     }
 
@@ -59,21 +63,36 @@ class FidelioSyncController extends Controller
         return back()->with('status', __('pms.fidelio_sync.test_ok', ['count' => number_format($count, 0, ',', '.')]));
     }
 
-    /** Varlığın ayarları: parti büyüklüğü, aralık, en eski tarih, sessiz pencere, yavaş parti sınırı. */
+    /** Varlığın ayarları: uyarlanır parti (başlangıç, adım, alt / üst sınır, hedef süre), yavaş parti sınırı, aralık, en eski tarih, saat penceresi. */
     public function entity(Request $request, FidelioSyncService $sync, string $entity): RedirectResponse
     {
         abort_unless(in_array($entity, FidelioSyncService::ENTITIES, true), 404);
+        $min = FidelioSyncService::MIN_BATCH;
+        $max = FidelioSyncService::MAX_BATCH;
         $data = $request->validate([
-            'batch_size' => ['required', 'integer', 'between:'.FidelioSyncService::MIN_BATCH.','.FidelioSyncService::MAX_BATCH],
+            'min_batch' => ['required', 'integer', "between:{$min},{$max}"],
+            'max_batch' => ['required', 'integer', "between:{$min},{$max}", 'gte:min_batch'],
+            'start_batch' => ['required', 'integer', 'gte:min_batch', 'lte:max_batch'],
+            'step' => ['required', 'integer', 'between:1,1000'],
+            'target_seconds' => ['required', 'integer', 'between:2,600'],
+            'slow_seconds' => ['required', 'integer', 'between:5,3600', 'gt:target_seconds'],
             'every_minutes' => ['required', 'integer', 'between:1,1440'],
+            'min_every_minutes' => ['required', 'integer', 'between:1,1440', 'lte:every_minutes'],
             'stop_at' => ['nullable', 'date_format:Y-m-d'],
             'quiet_from' => ['nullable', 'date_format:H:i', 'required_with:quiet_to'], 'quiet_to' => ['nullable', 'date_format:H:i', 'required_with:quiet_from'],
-            'slow_seconds' => ['required', 'integer', 'between:5,3600'],
-        ], [], ['batch_size' => __('pms.fidelio_sync.batch_size'), 'every_minutes' => __('pms.fidelio_sync.every'), 'stop_at' => __('pms.fidelio_sync.stop_at'),
-            'quiet_from' => __('pms.fidelio_sync.quiet_window'), 'quiet_to' => __('pms.fidelio_sync.quiet_window'), 'slow_seconds' => __('pms.fidelio_sync.slow_seconds')]);
-        $sync->configure(app(Property::class)->id, $entity, $data, $request->user()?->id);
+        ], [], collect(['min_batch', 'max_batch', 'start_batch', 'step', 'target_seconds', 'slow_seconds', 'every_minutes', 'min_every_minutes', 'stop_at'])
+            ->mapWithKeys(fn ($f) => [$f => __('pms.fidelio_sync.'.$f)])->all() + ['quiet_from' => __('pms.fidelio_sync.quiet_window'), 'quiet_to' => __('pms.fidelio_sync.quiet_window')]);
+        $sync->configure(app(Property::class)->id, $entity, $data + ['adaptive' => $request->boolean('adaptive')], $request->user()?->id);
 
         return redirect()->route('setup.fidelio-sync')->with('status', __('pms.fidelio_sync.entity_saved', ['entity' => __('pms.fidelio_sync.entities.'.$entity)]));
+    }
+
+    /** Ana anahtarlar: otomatik aktarım aç / kapat, tümünü duraklat. */
+    public function master(Request $request, FidelioSyncService $sync, string $action): RedirectResponse
+    {
+        $sync->master(app(Property::class)->id, $action, $request->user()?->id);
+
+        return redirect()->route('setup.fidelio-sync')->with('status', __('pms.fidelio_sync.done_'.$action));
     }
 
     /** Başlat / duraklat / tekrar dene / en yeniden başlat / şimdi bir parti / toplamı say. */

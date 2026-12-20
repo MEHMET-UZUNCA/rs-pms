@@ -2,6 +2,17 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı ADAY 1b-a: ekrandan yönetim ve uyarlanır parti büyüklüğü — Varsayılan (Suite8) (Geliştirici 1):**
+  - **Uyarlanır parti:** 100'den başlar; dolu ve hedef süreden (20 sn) kısa her partiden sonra 10 artar (100 → 110 → 120 …), en büyüğe dek.
+    Hedefi aşınca ×0,75, yavaş parti sınırını (60 sn) aşınca ya da hata olunca yarıya iner; en küçüğün (20) altına inmez. Eksik parti büyütmez.
+    En büyükteyken art arda 3 hızlı partide aralık bir dakika kısalır (en kısa aralık 2 dk).
+  - Varlık başına ayarlar ekrandan: açık / kapalı, başlangıç, artış adımı, en küçük, en büyük (2000), hedef süre, yavaş parti sınırı, aralık, en kısa aralık.
+    Uyarlama kapalıyken büyüklük sabit. Ekranda şimdiki parti, yön (↑ / ↓ / =) ve not ("Parti boyu 100 → 110 (8 sn)").
+  - **Ana anahtarlar:** *Otomatik aktarımı aç / kapat* ve *Tümünü duraklat*. Otomatik açık ama Geçiş Merkezi gölge kipte değilse uyarı.
+    Parti sürerken duraklatılan varlık parti bitince duraklatılmış kalır.
+  - **Menü ve yetki:** Ayarlar menüsünde "Veri aktarımı (Fidelio)". Ekran `setup.options` yerine `setup.migration` yetkisine bağlandı (yönetici, SUP, IT1);
+    bağlantı şifresi ve toplu aktarım Geçiş Merkezi yetkisinde. Komut satırı gerekmez.
+  - Belge: docs/06 §6.6 (operatör kılavuzu: düşük başlayın, sistem kendisi hızlanır), docs/27. Test: FidelioSyncTest.
 - **Fidelio aktarımı yeniden eskiye, küçük partilerle — ADAY 1: motor + profiller + rezervasyonlar (Geliştirici 1):** Yarım aylık dilim planı
   (eskiden yeniye, ay ay) kaldırıldı. Yerine varlık başına imleç geldi (`pms_fidelio_sync_cursors`; eski `pms_fidelio_sync_chunks` silindi,
   durum ters yöne çevrilemediği için taşınmadı, yeniden aktarım çift kayıt üretmez).

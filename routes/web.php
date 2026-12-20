@@ -280,13 +280,14 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/', [\App\Http\Controllers\Miscellaneous\ManualStatisticsController::class, 'store'])->name('.store');
     });
     Route::get('/settings/audit-log', [AuditLogController::class, 'index'])->middleware('permission:setup.audit')->name('setup.audit');
-    Route::middleware('permission:setup.options')->prefix('settings/fidelio-import')->name('setup.fidelio-sync')->group(function () {
+    Route::middleware('permission:setup.migration')->prefix('settings/fidelio-import')->name('setup.fidelio-sync')->group(function () {
         Route::get('/', [FidelioSyncController::class, 'index'])->name('');
         Route::post('/', [FidelioSyncController::class, 'save'])->name('.save');
         Route::post('/test', [FidelioSyncController::class, 'test'])->name('.test');
         Route::post('/entity/{entity}', [FidelioSyncController::class, 'entity'])->whereIn('entity', ['profiles', 'reservations'])->name('.entity');
         Route::post('/entity/{entity}/{action}', [FidelioSyncController::class, 'control'])->whereIn('entity', ['profiles', 'reservations'])
             ->whereIn('action', FidelioSyncController::ACTIONS)->name('.control');
+        Route::post('/master/{action}', [FidelioSyncController::class, 'master'])->whereIn('action', FidelioSyncController::MASTER)->name('.master');
         Route::post('/balances', [FidelioSyncController::class, 'balances'])->name('.balances');
     });
     // Geçiş Merkezi (docs/18-gecis-merkezi.md) ve mutabakat
