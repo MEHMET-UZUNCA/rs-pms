@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **H2-12: `/up` sağlık denetimi kendi içinde:** Laravel'in hazır `/up` sayfası dışarıdan CDN (Tailwind) yüklüyordu, CSP engelliyordu. Artık
+  `HealthController`: web ara katman grubu dışında, oturumsuz, düz metin, dış kaynak yok. Veritabanı yanıt verir ve `DiagnosingHealth` dinleyicileri
+  hata atmazsa 200 "OK", yoksa 503 "FAIL"; bakım modunda 503. Belge: docs/27. Test: `SecurityHardeningTest::test_health_check_is_self_contained`.
+  H2-11 (API anahtarları yalnız komut satırından) docs/eksikler'e yazıldı, ertelendi.
 - **H2-10: Ayarlar ağacı yeniden gruplandı ve eksik ekranlar eklendi — Varsayılan (Suite8):** Fiyat kısıtları Kasa altında duruyordu; Promosyonlar,
   İptal ve depozito politikaları, Değişiklik kaydı, Geçiş merkezi ve Tarama klasörü ağaçta yoktu. Fiyat kısıtları ve Promosyonlar Fiyat yönetiminde,
   Politikalar Rezervasyonda, Geçiş merkezi / Tarama klasörü / Değişiklik kaydı Sistemde. Ağaç tek tablodan çizilir; her satır `RouteAccess::allows()`

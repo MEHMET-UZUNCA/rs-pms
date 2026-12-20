@@ -41,7 +41,7 @@ Her rota ya `permission:` ara katmanıyla, ya web API anahtarı ve kapsamıyla, 
 Düğmeler: ekranlar işlem düğmesini `@can('permission', ...)` ile gizler; G-1'de kuyruğa alma düğmesi eksikti, düzeltildi. Gizlenmeyen
 düğme olsa da sunucu 403 verir (yetki ara katmanda).
 
-Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sağlık denetimi `/up` tabloda yok.
+Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sağlık denetimi `/up` tabloda yok. `/up` (H2-12) kendi denetçisidir (`HealthController`): web ara katman grubu dışında, oturumsuz, düz metin; dış kaynak yüklemez (Laravel'in hazır sayfası CDN'den Tailwind istiyordu, CSP engelliyordu). Veritabanı yanıt verir ve `DiagnosingHealth` dinleyicileri hata atmazsa 200 "OK", yoksa 503 "FAIL"; bakım modunda 503.
 
 | Yöntem | Adres | Ad | Yetki |
 |---|---|---|---|
