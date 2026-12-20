@@ -132,22 +132,67 @@ farklıysa ya da döngü kurulacaksa kural atlanır, uyarı verilir.
 CSV yerine doğrudan Fidelio veritabanından (Oracle, ODBC ile, yalnız okuma) aktarılır. Kurallar 6.4'tekiyle aynıdır; aynı kayıt tekrar
 gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyonun üzerine yazılmaz.
 
-| Sıra | Ne | Kaynak (V8LIVE.…) | Dilim |
+| Sıra | Ne | Kaynak (V8LIVE.…) | Sıra (yeniden eskiye) |
 |---|---|---|---|
-| 1 | Profiller (tür, ad, adres, iletişim, şifreli kimlik, birleştirme hedefi) + TC kimlik no ve uyruk | PRO_ISV_PROFILEINFO, PRO_GIYKIMBIL | Oluşturulma tarihi (`CREATIONDATE`); sonda tarihi boş olanlar |
-| 2 | Rezervasyonlar + gecelik satırlar + ek misafirler | PRO_ISV_RESERVATIONINFO, PRO_ISV_MULTIGUEST_LIST | Başta içerideki misafirler (`CALCULATEDSTATUS` 2, 3, 4, 8; geliş tarihi ne olursa olsun), sonra geliş tarihi (`ARRIVALDATE`) — yalnız iş gününden sonra ayrılanlar |
-| 3 | Açık bakiyeler (pencere başına tek devir kaydı) | PRO_ISV_POSTINGS | Dilim yok: geçiş gecesi tek sefer |
+| 1 | Profiller (tür, ad, adres, iletişim, şifreli kimlik, birleştirme hedefi) + TC kimlik no ve uyruk | PRO_ISV_PROFILEINFO, PRO_GIYKIMBIL | `CREATIONDATE DESC, PROFILE_ID DESC`; sonra tarihi boş olanlar (`PROFILE_ID DESC`) |
+| 2 | Rezervasyonlar + gecelik satırlar + ek misafirler | PRO_ISV_RESERVATIONINFO, PRO_ISV_MULTIGUEST_LIST | Önce içerideki misafirler (`CALCULATEDSTATUS` 2, 3, 4, 8) tek partide; sonra `ARRIVALDATE DESC, RESERVATION_ID DESC` |
+| 3 | Açık bakiyeler (pencere başına tek devir kaydı) | PRO_ISV_POSTINGS | Parti yok: geçiş gecesi tek sefer |
 
-- **Plan:** varlık, başlangıç ve bitiş ayı seçilir; her ay iki dilim (1–15, 16–ay sonu), eskiden yeniye. Rezervasyonlar profil dilimleri bitmeden başlamaz.
-  Plan yeniden kurulunca tamamlanan dilimler korunur, bekleyen ve hatalı olanlar yeniden sıralanır.
-- **Rezervasyon dilimi:** dilimdeki rezervasyonların misafir / şirket / acenta profili ya da ek misafir profili RS PMS'te yoksa (profil dilimleri
-  bittikten sonra açılmışsa) önce o profiller kimlikle getirilir. İleri tarihli iptaller ayara bağlı (varsayılan alınmaz); çıkmış ve no-show aktarılmaz.
-  Ayrıntı sütununda ek misafir, getirilen profil, gece sayısı, atlanma nedenleri ve RS PMS'te olmayan kodlar görünür.
+**Parti aktarımı.** Fidelio veritabanı yavaş ve yüklüdür. Bu yüzden her varlık küçük partilerle, en yeni kayıttan en eskiye doğru aktarılır
+(Varsayılan (Suite8): 10 dakikada bir 100 kayıt). Personelin en çok baktığı yeni kayıtlar önce gelir.
+
+- **İmleç:** varlık başına bir satır (`pms_fidelio_sync_cursors`). Satırda şunlar tutulur:
+  - adım (`phase`) ve son okunan anahtar + kimlik (`last_key`, `last_id`);
+  - sayaçlar (okunan, yeni, güncellenen, atlanan, hatalı, parti sayısı);
+  - son parti zamanı ve süresi, art arda hata sayısı, son hata, not ve tahmini toplam.
+- **Sayfa (Oracle 10.2):** keyset, `OFFSET` yok. İç sorgu sıralar, dış sorgu `ROWNUM <= n` ile keser:
+  `… WHERE CREATIONDATE < :k OR (CREATIONDATE = :k AND PROFILE_ID < :id) ORDER BY CREATIONDATE DESC, PROFILE_ID DESC) WHERE ROWNUM <= 100`.
+  Aynı andaki kayıtları kimlik ayırır; parti büyüklüğü kadar kayıt okunur, atlanan ya da iki kez okunan olmaz.
+  - Rezervasyon gece başına satırdır: önce `GROUP BY ARRIVALDATE, RESERVATION_ID` ile sıradaki n rezervasyon seçilir, sonra bunların bütün
+    geceleri kimlikle okunur.
+  - Anahtar ve kimlik metne gömülmeden önce biçimce denetlenir (tarih `Y-m-d H:i:s`, kimlik yalnız rakam).
+  - Partiden az kayıt gelirse adım biter: profilde tarihsizlere geçilir, sonra varlık *Bitti* olur.
+- **Toplam:** her partide `COUNT(*)` sorulmaz. *Bağlantıyı dene* profil toplamını, *Toplamı say* varlığın toplamını bir kez sayar ve saklar.
+  Rezervasyonda sayılan rezervasyondur (`COUNT(DISTINCT RESERVATION_ID)`), gece değil.
+- **Zamanlayıcı** (`pms:fidelio-sync`, her dakika) şu koşullarda çalışır: *Otomatik aktar* açık ve Geçiş Merkezi gölge kipte olmalı.
+  - Sırası gelen ilk varlığın bir partisini aktarır. Sıra önce profiller, sonra rezervasyonlardır.
+  - Sırası gelmek için varlık *Çalışıyor* olmalı, aralığı dolmuş olmalı ve saat penceresinin içinde olunmalı.
+  - Aynı anda tek parti çalışır (kilit `fidelio-sync:<tesis>`). Başka parti sürüyorsa tur boş geçer.
+  - 30 dakikadan uzun süren parti yarıda kalmış sayılır ve sonraki turda yeniden denenir.
+- **Varlık ayarları:**
+  - parti büyüklüğü (20–5000);
+  - aralık (dakika);
+  - en eski tarih (daha eskisi okunmaz);
+  - saat penceresi (ör. yalnız gece 22:00–07:00);
+  - yavaş parti sınırı (saniye, varsayılan 60).
+- **Yavaşlık:** bağlantıya sorgu zaman aşımı verilir (`PDO::ATTR_TIMEOUT`, 300 sn). Sürücü
+  desteklemiyorsa etkisizdir; o zaman takılan parti 30 dakika sonra yarıda kalmış sayılır.
+  Sınırı aşan partiden sonra parti yarıya iner (en az 20). Ekrana ve günlüğe not düşülür.
+- **Hata:** parti önce bütünüyle okunur, sonra yazılır. Okuma koparsa hiçbir şey yazılmaz ve imleç ilerlemez.
+  Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
+  sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır.
+- **Yeniden aktarım:** aynı kayıt tekrar gelirse güncellenir, çift kayıt olmaz. *En yeniden başla* imleci ve sayaçları sıfırlar.
+  RS PMS'te işlem görmüş kayıtların üzerine yazılmaz; sayıları ayrıntıda "changed_in_rs_pms" olarak görünür.
+  - Rezervasyon: RS PMS'te işlem görmüş rezervasyon.
+  - Profil: personelin düzenlediği profil (değişiklik kaydı elle) ya da Fidelio'da değil RS PMS'te birleştirilmiş profil.
+- **Profil partisi:** birleştirme hedefi ve ana kişi çoğu kez daha eski bir profildir. Partide yoksa önce kimlikle getirilir, bağlantı kopmaz.
+- **Rezervasyon partisi:**
+  - Misafir, şirket, acenta ya da ek misafir profili RS PMS'te yoksa önce o profiller kimlikle getirilir.
+  - İleri tarihli iptaller ayara bağlıdır (varsayılan alınmaz). No-show alınmaz.
+  - Kesim gününden önce ayrılmış konaklamalar şimdilik okunur ama yazılmaz. Geçmiş konaklamalar salt okunur tarihçe olarak ayrı adımda gelecek.
+- **Ekranda, varlık başına:**
+  - durum, adım ve ulaşılan en eski tarih;
+  - aktarılan / tahmini toplam ve sayaçlar;
+  - son parti (zaman, kayıt, süre), not ve hata;
+  - ayarlarla saatte kaç kayıt, ölçülen hız ve tahmini bitiş.
+
+  Tahmini bitiş şöyle hesaplanır: saatte = parti × 60 / aralık × pencere saati / 24; kalan = tahmini toplam − okunan.
+  Düğmeler: *Başlat*, *Duraklat*, *Tekrar dene*, *Şimdi bir parti aktar*, *Toplamı say*, *En yeniden başla*.
 - **Suite8 alışkanlıkları** (otelin Node-RED gelir raporundaki sorgudan):
   - Bireysel profilde ad çoğunlukla `NAME3`'tedir, `NAME2` boştur. `NAME2` boşsa ad `NAME3`'ten alınır; doluysa `NAME3` ikinci ad olur.
-  - TC kimlik no ve uyruk `PRO_GIYKIMBIL`'den gelir: profil başına en son geliş (`GELISTARIHI2`). Her profil ve rezervasyon diliminden sonra okunur.
+  - TC kimlik no ve uyruk `PRO_GIYKIMBIL`'den gelir: profil başına en son geliş (`GELISTARIHI2`). Her profil ve rezervasyon partisinden sonra okunur.
     11 haneli TC kimlik no şifreli belge olarak eklenir. Uyruk yalnız profilde boşsa yazılır.
-    View okunamazsa aktarım durmaz; dilim ayrıntısına not düşülür.
+    View okunamazsa aktarım durmaz; parti ayrıntısına not düşülür.
   - İptal: `RESERVATIONSTATUS = 3` ya da durum metninde (`CALCULATEDSTATUSTEXT`) CANCEL geçmesi.
   - No-show: durum metninde NOSHOW, NO SHOW ya da NO-SHOW geçmesi; no-show aktarılmaz.
   - Ücretsiz (complimentary) ve house use: `CH` boşsa `CHTEXT` metninden tanınır.
@@ -156,15 +201,32 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - **Kesim günü:** Fidelio'nun son kapanan günü, gün sonunda ertesi gün yazılan oda ücretinin (DC 100) en büyük tarihidir.
     Son 7 gün sabit `SYSDATE` sınırıyla okunur. Rezervasyonlarda bu günün ertesinden önce ayrılanlar alınmaz.
     Bu gün okunamazsa RS PMS iş günü kullanılır. Okunan gün ekranda gösterilir.
-- **Çalışma:** *Otomatik aktar* açıkken zamanlayıcı (`pms:fidelio-sync`, her dakika) ayarlanan aralıkla (varsayılan 5 dakika) bir dilim aktarır;
-  ekrandan *Sıradaki dilimi aktar* hemen çalıştırır. Dilim tek işlemde yazılır: hata olursa geri alınır ve tekrar denenir; aynı dilim 3 kez
-  başarısız olursa otomatik çalışma durur (sonraki dilime geçilmez), ekrandan *Tekrar dene*. Satır hataları dilimi durdurmaz (sayısı tabloda,
-  ayrıntısı `pms_legacy_import_errors`'ta).
-- **Paralel dönem ve geçiş:** Fidelio canlıyken rezervasyonlar değişir. Geçişten önce *Hepsini yeniden aktar* tamamlanan dilimleri yeniden
-  bekletir; sırayla tekrar aktarılır (var olanlar güncellenir). Geçiş gecesi, Fidelio'nun son gece kapanışından sonra: rezervasyonlar son kez,
-  ardından *Açık bakiyeleri aktar* (ya da `php artisan pms:fidelio-sync --balances`). Devir kodu ekrandan (varsayılan 879); devredilmiş pencere ikinci kez yazılmaz.
-- **Bağlantı:** ekranda DSN (ör. `FIDELIO`) ya da bağlantı dizesi, kullanıcı, şifre (şifreli saklanır, ekranda gösterilmez), şema, karakter kümesi.
-  *Bağlantıyı dene* profil sayısını gösterir. Fidelio'da yalnız PROISV view'larını okuyabilen bir kullanıcı önerilir.
+- **Paralel dönem ve geçiş:** Fidelio canlıyken rezervasyonlar değişir. Değişenleri Geçiş Merkezi'nin canlı eşitlemesi taşır (§6.7).
+  - Geçiş gecesi, Fidelio'nun son gece kapanışından sonra *Açık bakiyeleri aktar* (ya da `php artisan pms:fidelio-sync --balances`) çalıştırılır.
+  - Devir kodu ekrandan seçilir (varsayılan 879). Devredilmiş pencere ikinci kez yazılmaz.
+- **Bağlantı:** ekranda şunlar girilir: DSN (ör. `FIDELIO`) ya da bağlantı dizesi, kullanıcı, şifre, şema ve karakter kümesi.
+  - Şifre yalnız bu ekrandan girilir; şifreli saklanır ve ekranda gösterilmez. Depoda ve dosyalarda şifre yoktur.
+  - Fidelio'da yalnız PROISV view'larını okuyabilen bir kullanıcı önerilir.
+- **Komut:**
+  - `php artisan pms:fidelio-sync` zamanlayıcı turunu çalıştırır.
+  - `--next [--entity=profiles|reservations]` ayarları beklemeden bir parti aktarır.
+  - `--balances` açık bakiyeleri aktarır.
+- Eski yarım aylık dilim planı (`pms_fidelio_sync_chunks`) kaldırıldı. Ters yöne çevrilemediği için durumu taşınmadı.
+  Yeniden aktarım çift kayıt üretmediğinden profiller en yeniden yeniden başlar.
+
+### Operatör kılavuzu (kısa)
+
+1. Sunucuya ODBC sürücüsünü ve DSN'i kurun (aşağıda). Ekranın üstünde sürücü uyarısı kalmamalı.
+2. **Ayarlar → Fidelio aktarımı → Bağlantı:** DSN, kullanıcı, şifre, şema `V8LIVE` girilir; *Kaydet*, sonra *Bağlantıyı dene*.
+   Profil sayısı görünür ve toplam olarak saklanır.
+3. **Profiller → Başlat.** *Otomatik aktar*'ı açın; Geçiş Merkezi *Veri aktarımı* kipinde olmalıdır.
+   İlk partiyi beklemeden görmek için *Şimdi bir parti aktar*.
+4. **Hızı izleyin.** Son parti süresine ve ölçülen hıza bakın. Partiler yavaşsa (not: "parti … indirildi") parti küçülür;
+   gündüz Fidelio kullanıcıları yavaşlık hissederse saat penceresini gece yapın.
+5. **Gece hızlandırın.** Gece Fidelio boştur: parti büyüklüğünü artırın (ör. 500–1000) ya da aralığı kısaltın (ör. 5 dakika).
+   Ekrandaki tahmini bitiş buna göre değişir.
+6. Profiller bitince ya da yeterince ilerleyince **Rezervasyonlar → Başlat.** İlk parti içerideki misafirlerdir.
+7. Hata olursa son hata ekranda görünür; 3 hatada varlık durur. Bağlantıyı düzeltip *Tekrar dene*.
 
 Sunucuda bir kez (root; Oracle sürümü Fidelio veritabanına göre):
 

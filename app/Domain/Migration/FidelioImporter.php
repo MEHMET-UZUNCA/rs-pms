@@ -188,7 +188,7 @@ class FidelioImporter
     private function importProfileRows(iterable $rows, string $file): array
     {
         $batch = $this->batch('profiles', $file);
-        $stats = ['read' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'by_type' => []];
+        $stats = ['read' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'by_type' => [], 'skipped_reasons' => []];
         $links = [];
         foreach ($rows as $row) {
             $stats['read']++;
@@ -200,6 +200,12 @@ class FidelioImporter
             }
             try {
                 [$id, $created] = DB::transaction(fn () => $this->saveProfile($legacy, $row));
+                if ($created === null) {   // RS PMS'te elle değiştirilmiş ya da birleştirilmiş: üzerine yazılmaz
+                    $stats['skipped']++;
+                    $stats['skipped_reasons']['changed_in_rs_pms'] = ($stats['skipped_reasons']['changed_in_rs_pms'] ?? 0) + 1;
+
+                    continue;
+                }
                 $stats[$created ? 'created' : 'updated']++;
                 $type = DB::table('pms_profiles')->where('id', $id)->value('type');
                 $stats['by_type'][$type] = ($stats['by_type'][$type] ?? 0) + 1;
@@ -231,9 +237,13 @@ class FidelioImporter
         return $stats;
     }
 
-    /** @return array{0: int, 1: bool} profil id, yeni mi */
+    /** @return array{0: int, 1: ?bool} profil id, yeni mi (null: RS PMS'te işlem görmüş, yazılmadı) */
     private function saveProfile(string $legacy, array $row): array
     {
+        $existing = $this->profiles[$legacy] ?? null;
+        if ($existing !== null && $this->changedInPms($existing, $this->s($row, 'MERGEDTO_PROFILE_ID') !== null)) {
+            return [$existing, null];
+        }
         $category = (int) $this->s($row, 'PROFILE_INTERNALCATEGORY');
         $type = match ($category) {
             1, 5, 6 => 'company', 2 => 'travel_agent', 3 => 'source', 4 => 'individual',
@@ -339,6 +349,20 @@ class FidelioImporter
         }
 
         return [$id, $created];
+    }
+
+    /**
+     * Profil RS PMS'te işlem gördü mü: personel düzenlemesi / birleştirme (değişiklik kaydı, kaynak elle) ya da Fidelio'da değil RS PMS'te
+     * başka profile birleştirilmiş. Öyleyse yeniden aktarım üzerine yazmaz (Varsayılan (Suite8): canlı sistemdeki iş korunur).
+     */
+    private function changedInPms(int $profileId, bool $mergedInFidelio): bool
+    {
+        if (! $mergedInFidelio && DB::table('pms_profiles')->where('id', $profileId)->whereNotNull('merged_into_id')->exists()) {
+            return true;
+        }
+
+        return DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profileId)->where('action', '<>', 'created')
+            ->where(fn ($q) => $q->whereNull('source')->orWhere('source', 'manual'))->whereNotNull('user_id')->exists();
     }
 
     /**

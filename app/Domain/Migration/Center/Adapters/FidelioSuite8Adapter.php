@@ -12,7 +12,7 @@ use PDO;
 use Throwable;
 
 /**
- * Fidelio Suite8 (Oracle, ODBC — PROISV view'ları). Bağlantı ve dilim aktarımı Ayarlar → Fidelio aktarımı'nda (fidelio.sync);
+ * Fidelio Suite8 (Oracle, ODBC — PROISV view'ları). Bağlantı ve parti aktarımı (yeniden eskiye) Ayarlar → Fidelio aktarımı'nda (fidelio.sync);
  * canlı eşitleme pencereyi sabit SYSDATE sınırlarıyla okur (indeks kullanılsın diye).
  */
 class FidelioSuite8Adapter implements PmsSourceAdapter
@@ -54,7 +54,7 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
             $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => $s['dsn'] ? __('pms.fidelio_sync.err_no_odbc') : __('pms.fidelio_sync.err_no_dsn')];
         } else {
             try {
-                $checks[] = ['key' => 'source_connection', 'ok' => true, 'detail' => __('pms.fidelio_sync.test_ok', ['count' => $this->sync->source($propertyId)->count('profiles')])];
+                $checks[] = ['key' => 'source_connection', 'ok' => true, 'detail' => __('pms.fidelio_sync.test_ok', ['count' => number_format($this->sync->estimate($propertyId, 'profiles'), 0, ',', '.')])];
             } catch (Throwable $e) {
                 $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => Str::limit($e->getMessage(), 200)];
             }

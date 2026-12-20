@@ -16,6 +16,7 @@ class OdbcFidelioSource implements FidelioSource
     public const VIEWS = [
         'profiles' => ['PRO_ISV_PROFILEINFO', 'CREATIONDATE', 'PROFILE_ID', 'PROFILE_ID'],
         'reservations' => ['PRO_ISV_RESERVATIONINFO', 'ARRIVALDATE', 'RESERVATION_ID, DETAIL_DATE', 'RESERVATION_ID'],
+        'postings' => ['PRO_ISV_POSTINGS', 'POSTING_DATE', 'POSTING_ID', 'POSTING_ID'],
         'guests' => ['PRO_ISV_MULTIGUEST_LIST', null, 'RESERVATION_ID', 'RESERVATION_ID'],
         'balances' => ['PRO_ISV_POSTINGS', null, 'POSTING_RES_ID, POSTING_ID', 'POSTING_RES_ID'],
         // Giriş kimlik bildirimi: TC kimlik no ve uyruk (profil başına en son geliş önce)
@@ -27,29 +28,76 @@ class OdbcFidelioSource implements FidelioSource
 
     private ?PDO $pdo = null;
 
-    /** @param array{dsn: string, username?: ?string, password?: ?string, schema?: ?string, encoding?: ?string} $config */
+    /** @param array{dsn: string, username?: ?string, password?: ?string, schema?: ?string, encoding?: ?string, timeout?: ?int} $config */
     public function __construct(private readonly array $config) {}
 
     public function count(string $entity): int
     {
-        return (int) $this->pdo()->query('SELECT COUNT(*) FROM '.$this->table($this->view($entity)[0]))->fetchColumn();
+        $what = $entity === 'reservations' ? 'COUNT(DISTINCT RESERVATION_ID)' : 'COUNT(*)';
+
+        return (int) $this->pdo()->query('SELECT '.$what.' FROM '.$this->table($this->view($entity)[0]))->fetchColumn();
     }
 
-    public function rows(string $entity, ?string $from, ?string $to, ?string $cutoff = null): iterable
+    public function page(string $entity, string $phase, ?string $afterKey, ?string $afterId, int $limit, ?string $stopAt = null): iterable
     {
-        [$view, $dateColumn, $order] = $this->view($entity);
-        if ($dateColumn === null) {
-            throw new RuntimeException($entity.' tarihle okunmaz.');
+        $sql = $this->pageSql($entity, $phase, $afterKey, $afterId, $limit, $stopAt);
+        if ($entity !== 'reservations' || $phase === 'in_house') {
+            return $this->fetch($sql);
         }
-        if ($entity === 'reservations') {
-            $this->checkDate($cutoff);
-            $where = $from === null && $to === null ? ' WHERE '.self::IN_HOUSE
-                : $this->where($dateColumn, $from, $to).($cutoff ? " AND (DEPARTUREDATE >= TO_DATE('{$cutoff}', 'YYYY-MM-DD') OR ".self::IN_HOUSE.')' : '');
-        } else {
-            $where = $this->where($dateColumn, $from, $to);
+        // Rezervasyon gece başına satırdır: önce sıradaki $limit rezervasyonun anahtarları, sonra bütün geceleri
+        $ids = [];
+        foreach ($this->fetch($sql) as $row) {
+            $ids[] = (string) $row['RESERVATION_ID'];
         }
 
-        return $this->fetch('SELECT * FROM '.$this->table($view).$where.' ORDER BY '.$order);
+        return $ids ? $this->rowsByIds('reservations', $ids) : [];
+    }
+
+    /**
+     * Oracle 10.2 uyumlu keyset sayfası (FETCH FIRST / OFFSET yok): iç sorgu sıralar, dış sorgu ROWNUM ile keser. Anahtar ve kimlik
+     * metne gömülmeden önce biçimce denetlenir (tarih Y-m-d H:i:s, kimlik yalnız rakam, sayı tam sayı).
+     */
+    public function pageSql(string $entity, string $phase, ?string $afterKey, ?string $afterId, int $limit, ?string $stopAt = null): string
+    {
+        $limit = max(1, min(5000, $limit));
+        $this->checkKey($afterKey);
+        if ($afterId !== null && ! ctype_digit($afterId)) {
+            throw new RuntimeException('Geçersiz kimlik: '.$afterId);
+        }
+        $this->checkDate($stopAt);
+        $date = fn (string $v) => "TO_DATE('{$v}', 'YYYY-MM-DD HH24:MI:SS')";
+        [$view, $keyColumn, $select, $idColumn] = match ($entity) {
+            'profiles' => ['PRO_ISV_PROFILEINFO', 'CREATIONDATE', '*', 'PROFILE_ID'],
+            'reservations' => ['PRO_ISV_RESERVATIONINFO', 'ARRIVALDATE', 'ARRIVALDATE, RESERVATION_ID', 'RESERVATION_ID'],
+            'postings' => ['PRO_ISV_POSTINGS', 'POSTING_DATE', '*', 'POSTING_ID'],
+            default => throw new RuntimeException('Bilinmeyen varlık: '.$entity),
+        };
+        $table = $this->table($view);
+        if ($entity === 'reservations' && $phase === 'in_house') {
+            return 'SELECT * FROM '.$table.' WHERE '.self::IN_HOUSE.' ORDER BY RESERVATION_ID, DETAIL_DATE';
+        }
+        if ($entity === 'profiles' && $phase === 'undated') {
+            $where = ["{$keyColumn} IS NULL"];
+            if ($afterId !== null) {
+                $where[] = "{$idColumn} < {$afterId}";
+            }
+            $order = "{$idColumn} DESC";
+        } else {
+            $where = ["{$keyColumn} IS NOT NULL"];
+            if ($afterKey !== null) {
+                $where[] = $afterId !== null
+                    ? "({$keyColumn} < {$date($afterKey)} OR ({$keyColumn} = {$date($afterKey)} AND {$idColumn} < {$afterId}))"
+                    : "{$keyColumn} < {$date($afterKey)}";
+            }
+            if ($stopAt !== null) {
+                $where[] = "{$keyColumn} >= TO_DATE('{$stopAt}', 'YYYY-MM-DD')";
+            }
+            $order = "{$keyColumn} DESC, {$idColumn} DESC";
+        }
+        // Rezervasyonda gece başına satır: anahtar başına bir satır (GROUP BY), sonra geceler kimlikle okunur
+        $group = $entity === 'reservations' ? ' GROUP BY ARRIVALDATE, RESERVATION_ID' : '';
+
+        return 'SELECT * FROM (SELECT '.$select.' FROM '.$table.' WHERE '.implode(' AND ', $where).$group.' ORDER BY '.$order.') WHERE ROWNUM <= '.$limit;
     }
 
     public function rowsByIds(string $entity, array $ids): iterable
@@ -116,19 +164,11 @@ class OdbcFidelioSource implements FidelioSource
         }
     }
 
-    /** Tarihler içeride üretilir (Y-m-d); yine de biçim denetlenir. */
-    private function where(string $column, ?string $from, ?string $to): string
+    private function checkKey(?string $k): void
     {
-        $this->checkDate($from);
-        $this->checkDate($to);
-        if ($from === null && $to === null) {
-            return " WHERE {$column} IS NULL";
+        if ($k !== null && ! preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $k)) {
+            throw new RuntimeException('Geçersiz anahtar: '.$k);
         }
-
-        return ' WHERE '.implode(' AND ', array_filter([
-            $from ? "{$column} >= TO_DATE('{$from}', 'YYYY-MM-DD')" : null,
-            $to ? "{$column} < TO_DATE('{$to}', 'YYYY-MM-DD')" : null,
-        ]));
     }
 
     /** @return array{0: string, 1: ?string, 2: string, 3: string} */
@@ -163,7 +203,9 @@ class OdbcFidelioSource implements FidelioSource
         $dsn = str_contains($dsn, '=') ? $dsn : 'DSN='.$dsn;
 
         $pdo = new PDO('odbc:'.$dsn, $this->config['username'] ?? null, $this->config['password'] ?? null,
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_CASE => PDO::CASE_UPPER, PDO::ATTR_STRINGIFY_FETCHES => true]);
+            // Sorgu zaman aşımı (sürücü destekliyorsa; yavaş Fidelio veritabanında parti asılı kalmasın, docs/06 §6.6)
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_CASE => PDO::CASE_UPPER, PDO::ATTR_STRINGIFY_FETCHES => true,
+                PDO::ATTR_TIMEOUT => max(10, (int) ($this->config['timeout'] ?? 300))]);
         // Tarihler sabit biçimde metin gelsin (saat kayması / gün-ay karışması olmasın), ondalık ayırıcı nokta
         foreach (["NLS_DATE_FORMAT = 'YYYY-MM-DD HH24:MI:SS'", "NLS_TIMESTAMP_FORMAT = 'YYYY-MM-DD HH24:MI:SS'", "NLS_NUMERIC_CHARACTERS = '.,'"] as $nls) {
             $pdo->exec('ALTER SESSION SET '.$nls);

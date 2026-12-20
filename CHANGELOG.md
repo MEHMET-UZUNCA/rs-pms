@@ -2,6 +2,23 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı yeniden eskiye, küçük partilerle — ADAY 1: motor + profiller + rezervasyonlar (Geliştirici 1):** Yarım aylık dilim planı
+  (eskiden yeniye, ay ay) kaldırıldı. Yerine varlık başına imleç geldi (`pms_fidelio_sync_cursors`; eski `pms_fidelio_sync_chunks` silindi,
+  durum ters yöne çevrilemediği için taşınmadı, yeniden aktarım çift kayıt üretmez).
+  - **Sayfa:** Oracle 10.2 uyumlu keyset (`ROWNUM`, `OFFSET` yok). Aynı andaki kayıtları kimlik ayırır.
+    - Profiller: `CREATIONDATE DESC, PROFILE_ID DESC`, sonra tarihsizler.
+    - Rezervasyonlar: önce içerideki misafirler tek partide, sonra `ARRIVALDATE DESC, RESERVATION_ID DESC` (rezervasyon başına, bütün geceleriyle).
+  - **Zamanlayıcı:** Varsayılan (Suite8) 10 dakikada bir 100 kayıt. Her dakika sırası gelen tek varlığın bir partisi çalışır.
+    Aynı anda tek parti (kilit). Varlık başına parti büyüklüğü, aralık, en eski tarih, saat penceresi ve yavaş parti sınırı ayarlanır.
+  - **Yavaşlık ve hata:** 60 sn'yi aşan partiden sonra parti yarıya iner (en az 20) ve not düşülür. Okuma koparsa hiçbir şey yazılmaz.
+    Art arda 3 hatada varlık duraklar; *Tekrar dene* ile sürer. Takılan parti 30 dakika sonra yarıda kalmış sayılır.
+  - **Toplam:** her partide COUNT sorulmaz. *Bağlantıyı dene* / *Toplamı say* toplamı bir kez sayıp saklar.
+  - **Ekran:** varlık başına durum, ulaşılan en eski tarih, sayaçlar, son parti, saatlik hız ve tahmini bitiş.
+    Düğmeler: Başlat / Duraklat / Tekrar dene / Şimdi bir parti aktar / Toplamı say / En yeniden başla. Geçiş Merkezi sayacı okunan kayıt gösterir.
+  - **Korunanlar:** RS PMS'te düzenlenen ya da RS PMS'te birleştirilen profilin üzerine yazılmaz ("changed_in_rs_pms").
+    Profil partisinde birleştirme hedefi ve ana kişi partide yoksa kimlikle getirilir.
+  - **Kapsam dışı:** çıkmış konaklama tarihçesi, kayıt arşivi ve fiyat adımı ADAY 2'de.
+  - Belge: docs/06 §6.6 (operatör kılavuzu dahil), docs/18, docs/27. Test: FidelioSyncTest (yeniden yazıldı).
 - **Düşük v ek: aynı gün rezervasyon penceresi ortak kuralla:** HouseStatusService iş günü penceresini kendi sorgusu yerine
   `BusinessDayWindow::start()` ile alır (düşük z ile tek kural). Davranış değişmedi; test: `HouseStatusTest::test_same_day_reservations_follow_the_business_day`.
 - **Düşük z: "Bugün iptal edilenler" iş gününe bağlı — Varsayılan (Suite8) (Geliştirici 1):** Rezervasyon Navigatörünün iptal görünümü

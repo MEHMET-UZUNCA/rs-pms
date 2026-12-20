@@ -4,13 +4,16 @@ namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
+use App\Domain\Migration\Sync\OdbcFidelioSource;
 use App\Models\User;
+use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
-/** Ayarlar → Fidelio aktarımı: yarım aylık dilimlerle profil aktarımı (docs/06-fidelio-gecis.md §6.6). Veriler uydurmadır. */
+/** Ayarlar → Fidelio aktarımı: varlık başına yeniden eskiye parti aktarımı (docs/06-fidelio-gecis.md §6.6). Veriler uydurmadır. */
 class FidelioSyncTest extends DomainTestCase
 {
     private FakeFidelioSource $source;
@@ -26,6 +29,7 @@ class FidelioSyncTest extends DomainTestCase
             self::profile('1003', 'ACME TUR', null, '2024-01-16 00:00:00', 2),
             self::profile('1004', 'SMITH', 'JOHN', '2024-02-29 12:00:00', 4, 'GB', 'MERGED'),
             self::profile('1005', 'MULLER', 'HANS', null, 4, 'DE'),
+            self::profile('1006', 'OZ', 'CAN', '2024-01-15 23:59:00'),   // 1002 ile aynı an: kimlik sırası belirler
         ]);
         $this->app->instance(FidelioSource::class, $this->source);
         $this->sync = app(FidelioSyncService::class);
@@ -38,79 +42,156 @@ class FidelioSyncTest extends DomainTestCase
             'MERGEDTO_PROFILE_ID' => $merged === 'MERGED' ? '1001' : null];
     }
 
-    public function test_plan_splits_every_month_in_two_oldest_first(): void
+    /** Deneme için ekrandaki alt sınırın (20) altında parti */
+    private function batchSize(string $entity, int $size, array $extra = []): void
     {
-        $this->assertSame(5, $this->sync->plan($this->property, 'profiles', '2024-01', '2024-02', true));
-        $chunks = DB::table('pms_fidelio_sync_chunks')->orderBy('sort')->get(['period_from', 'period_to']);
-        $this->assertSame([['2024-01-01', '2024-01-16'], ['2024-01-16', '2024-02-01'], ['2024-02-01', '2024-02-16'], ['2024-02-16', '2024-03-01'], [null, null]],
-            $chunks->map(fn ($c) => [$c->period_from, $c->period_to])->all());
+        $this->sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', $entity)->update(['batch_size' => $size] + $extra);
     }
 
-    public function test_chunks_import_in_order_without_duplicates(): void
+    private function cursor(string $entity): object
     {
-        $this->sync->plan($this->property, 'profiles', '2024-01', '2024-02', true);
-        $results = [];
-        while ($next = $this->sync->nextChunk($this->property, 'profiles')) {
-            $c = $this->sync->run($this->property, $next->id);
-            $results[] = [$c->status, (int) $c->read, (int) $c->created];
+        return $this->sync->cursor($this->property, $entity);
+    }
+
+    /** @return list<string> */
+    private function legacyIds(): array
+    {
+        return DB::table('pms_profiles')->where('legacy_system', 'fidelio')->orderBy('legacy_id')->pluck('legacy_id')->all();
+    }
+
+    private function runUntilDone(string $entity): void
+    {
+        for ($i = 0; $i < 20 && $this->cursor($entity)->status !== 'done'; $i++) {
+            $c = $this->sync->runBatch($this->property, $entity);
+            $this->assertSame(0, (int) $c->failures_in_row, (string) $c->last_error);
         }
-        $this->assertSame([['done', 2, 2], ['done', 1, 1], ['done', 0, 0], ['done', 1, 1], ['done', 1, 1]], $results);
-        $this->assertSame(['DEMIR, ALI', 'KAYA, AYSE', 'ACME TUR', 'SMITH, JOHN', 'MULLER, HANS'],
-            DB::table('pms_profiles')->where('legacy_system', 'fidelio')->orderBy('legacy_id')->pluck('display_name')->all());
+        $this->assertSame('done', $this->cursor($entity)->status);
+    }
+
+    public function test_profiles_newest_first_exactly_n_per_batch_with_id_breaking_ties(): void
+    {
+        $this->batchSize('profiles', 2);
+        $this->sync->control($this->property, 'profiles', 'start');
+        $seen = [];
+        for ($i = 0; $i < 5; $i++) {
+            $before = $this->legacyIds();
+            $c = $this->sync->runBatch($this->property, 'profiles');
+            $seen[] = [(int) $c->last_rows, $c->phase, $c->last_key, $c->last_id, $c->status, array_values(array_diff($this->legacyIds(), $before))];
+        }
+        $this->assertSame([
+            [2, 'dated', '2024-01-16 00:00:00', '1003', 'active', ['1001', '1003', '1004']],   // 1004'ün birleştirme hedefi 1001 kimlikle getirildi
+            [2, 'dated', '2024-01-15 23:59:00', '1002', 'active', ['1002', '1006']],          // aynı an: önce büyük kimlik
+            [1, 'undated', '2024-01-03 10:00:00', null, 'active', []],                       // partiden az: tarihsiz aşamaya geçer
+            [1, 'undated', '2024-01-03 10:00:00', null, 'done', ['1005']],
+            [1, 'undated', '2024-01-03 10:00:00', null, 'done', []],                         // bitti: okunmaz
+        ], $seen);
+        $c = $this->cursor('profiles');
+        $this->assertSame([6, 5, 1, 4], [(int) $c->processed, (int) $c->created, (int) $c->updated, (int) $c->batches]);
         $this->assertSame('travel_agent', DB::table('pms_profiles')->where('legacy_id', '1003')->value('type'));
         $this->assertSame('2024-01-03 10:00:00', (string) DB::table('pms_profiles')->where('legacy_id', '1001')->value('created_at'));
-        // Daha önceki dilimde aktarılan profile bağlantı (birleştirme hedefi)
         $this->assertSame(DB::table('pms_profiles')->where('legacy_id', '1001')->value('id'), DB::table('pms_profiles')->where('legacy_id', '1004')->value('merged_into_id'));
+        $this->assertSame('2024-01-03', FidelioSyncService::progress($c)['oldest']);
 
-        // Plan yeniden kurulunca tamamlananlar korunur; dilim yeniden aktarılınca güncellenir
-        $this->assertSame(0, $this->sync->plan($this->property, 'profiles', '2024-01', '2024-02', true));
-        $again = $this->sync->run($this->property, (int) DB::table('pms_fidelio_sync_chunks')->where('sort', 1)->value('id'));
-        $this->assertSame([2, 0, 2], [(int) $again->read, (int) $again->created, (int) $again->updated]);
-        $this->assertSame(5, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());
+        // En yeniden yeniden: sayaçlar sıfırlanır, kayıtlar güncellenir, çift kayıt olmaz
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $this->assertSame(['active', 'dated', null, 0], [$this->cursor('profiles')->status, $this->cursor('profiles')->phase, $this->cursor('profiles')->last_key, (int) $this->cursor('profiles')->processed]);
+        $this->runUntilDone('profiles');
+        $c = $this->cursor('profiles');
+        $this->assertSame([6, 0, 6], [(int) $c->processed, (int) $c->created, (int) $c->updated]);
+        $this->assertSame(6, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());
     }
 
-    public function test_failed_chunk_rolls_back_and_auto_run_stops_after_three_attempts(): void
+    public function test_stop_at_date_and_profile_edited_in_rs_pms_is_kept(): void
     {
-        $this->sync->plan($this->property, 'profiles', '2024-01', '2024-01', false);
-        $this->sync->save($this->property, ['auto' => true, 'every_minutes' => 1], null);
-        $this->source->failAfter = 1;   // ilk satırdan sonra bağlantı kopar
+        $this->sync->configure($this->property, 'profiles', ['stop_at' => '2024-01-10']);
+        $this->runUntilDone('profiles');
+        $c = $this->cursor('profiles');
+        $this->assertSame([5, '2024-01-15 23:59:00'], [(int) $c->processed, $c->last_key]);   // 1001 (03.01) okunmadı; tarihsizler aktarıldı
+        $this->assertSame(0, DB::table('pms_audit_logs')->where('auditable_type', 'profile')->count());
 
-        for ($i = 1; $i <= 4; $i++) {
-            $this->travel($i * 2)->minutes();
-            $c = $this->sync->runDue($this->property);
-            $i <= 3 ? $this->assertSame(['failed', $i], [$c->status, (int) $c->attempts]) : $this->assertNull($c);
-        }
-        $this->assertSame(0, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());   // dilim geri alındı
-        $this->assertStringContainsString('bağlantı koptu', DB::table('pms_fidelio_sync_chunks')->where('sort', 1)->value('error'));
-
-        // Elle tekrar dene düzelince devam eder
-        $this->source->failAfter = null;
-        $this->assertSame('done', $this->sync->run($this->property, (int) DB::table('pms_fidelio_sync_chunks')->where('sort', 1)->value('id'))->status);
-        $this->travel(5)->minutes();
-        $this->assertSame([2, '2024-01-16'], [(int) $this->sync->runDue($this->property)->sort, DB::table('pms_fidelio_sync_chunks')->where('sort', 2)->value('period_from')]);
-        $this->assertNull($this->sync->runDue($this->property));   // aralık dolmadı
-    }
-
-    public function test_settings_screen_saves_encrypted_password_plans_and_runs(): void
-    {
-        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
-        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        // Personel RS PMS'te düzenledi: yeniden aktarım üzerine yazmaz
+        $user = User::create(['username' => 'FO1', 'name' => 'Ön büro', 'email' => 'fo1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         $this->actingAs($user);
+        $id = (int) DB::table('pms_profiles')->where('legacy_id', '1003')->value('id');
+        DB::table('pms_profiles')->where('id', $id)->update(['display_name' => 'ACME TRAVEL']);
+        Audit::record('profile', $id, 'updated', ['display_name' => 'ACME TUR'], ['display_name' => 'ACME TRAVEL'], null, $this->property);
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $this->runUntilDone('profiles');
+        $this->assertSame('ACME TRAVEL', DB::table('pms_profiles')->where('id', $id)->value('display_name'));
+        $this->assertSame(1, (int) $this->cursor('profiles')->skipped);
+    }
 
-        $this->post(route('setup.fidelio-sync.save'), ['dsn' => 'FIDELIO', 'username' => 'proisv', 'password' => 'deneme-sifre', 'schema' => 'V8LIVE', 'encoding' => 'auto', 'every_minutes' => 5, 'balance_code' => '879'])
-            ->assertRedirect(route('setup.fidelio-sync'));
-        $stored = json_decode(DB::table('pms_settings')->where('key', FidelioSyncService::KEY)->value('value'), true);
-        $this->assertNotSame('deneme-sifre', $stored['password']);
-        $this->assertSame('deneme-sifre', Crypt::decryptString($stored['password']));
-        $this->post(route('setup.fidelio-sync.save'), ['dsn' => 'FIDELIO', 'username' => 'proisv', 'password' => '', 'schema' => 'V8LIVE', 'encoding' => 'auto', 'every_minutes' => 5, 'balance_code' => '879']);
-        $this->assertSame('deneme-sifre', $this->sync->settings($this->property)['password']);   // boş bırakılınca korunur
+    public function test_scheduler_waits_for_interval_window_and_lock(): void
+    {
+        $this->sync->save($this->property, ['auto' => true, 'every_minutes' => 10], null);
+        $this->batchSize('profiles', 2);
+        $this->assertNull($this->sync->runDue($this->property));   // durdurulmuş varlık çalışmaz
+        $this->sync->control($this->property, 'profiles', 'start');
+        $this->assertSame(2, (int) $this->sync->runDue($this->property)->last_rows);
+        $this->assertNull($this->sync->runDue($this->property));   // aralık dolmadı
+        $this->travel(11)->minutes();
+        $this->assertSame(2, (int) $this->sync->runDue($this->property)->batches);
 
-        $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', __('pms.fidelio_sync.test_ok', ['count' => 5]));
-        $this->post(route('setup.fidelio-sync.plan'), ['entity' => 'profiles', 'from' => '2024-01', 'to' => '2024-01'])->assertSessionHas('status');
-        $this->post(route('setup.fidelio-sync.run'))->assertSessionHas('status');
-        $this->assertSame(2, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());
-        $this->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-chunks', false)->assertDontSee('deneme-sifre')
-            ->assertSee(__('pms.fidelio_sync.progress', ['done' => 1, 'all' => 2]));
+        // Sessiz pencere dışında beklenir
+        $this->travel(11)->minutes();
+        $this->sync->configure($this->property, 'profiles', ['quiet_from' => now()->addHours(2)->format('H:i'), 'quiet_to' => now()->addHours(3)->format('H:i')]);
+        $this->assertNull($this->sync->runDue($this->property));
+        $this->sync->configure($this->property, 'profiles', ['quiet_from' => now()->subHour()->format('H:i'), 'quiet_to' => now()->addHour()->format('H:i')]);
+
+        // Başka parti sürerken (kilit) hiçbir şey yapılmaz
+        $lock = Cache::lock('fidelio-sync:'.$this->property, 60);
+        $this->assertTrue($lock->get());
+        $this->assertNull($this->sync->runDue($this->property));
+        $this->assertNull($this->sync->runBatch($this->property, 'profiles'));
+        $lock->release();
+        $this->assertSame(3, (int) $this->sync->runDue($this->property)->batches);
+
+        // Otomatik kapalıyken zamanlayıcı çalışmaz
+        $this->travel(11)->minutes();
+        $this->sync->save($this->property, ['auto' => false], null);
+        $this->assertNull($this->sync->runDue($this->property));
+        $this->assertSame(10, (int) $this->cursor('reservations')->every_minutes);   // aralık bütün varlıklara
+    }
+
+    public function test_slow_batch_halves_batch_size_down_to_twenty(): void
+    {
+        $this->batchSize('profiles', 100, ['slow_seconds' => 0]);   // her parti yavaş sayılır
+        $this->source->sleepMs = 2;
+        $sizes = [];
+        foreach ([1, 2] as $i) {
+            $sizes[] = (int) $this->sync->runBatch($this->property, 'profiles')->batch_size;
+        }
+        $this->sync->control($this->property, 'profiles', 'restart');
+        foreach ([3, 4] as $i) {
+            $sizes[] = (int) $this->sync->runBatch($this->property, 'profiles')->batch_size;
+        }
+        $this->assertSame([50, 25, 20, 20], $sizes);
+        $this->assertStringContainsString('25', (string) $this->cursor('profiles')->last_note);
+    }
+
+    public function test_three_failures_in_a_row_pause_until_retry(): void
+    {
+        $this->sync->save($this->property, ['auto' => true, 'every_minutes' => 1], null);
+        $this->batchSize('profiles', 2);
+        $this->sync->control($this->property, 'profiles', 'start');
+        $this->source->failAfter = 1;   // ilk satırdan sonra bağlantı kopar
+        $states = [];
+        for ($i = 1; $i <= 4; $i++) {
+            $this->travel(2)->minutes();
+            $c = $this->sync->runDue($this->property);
+            $states[] = $c ? [$c->status, (int) $c->failures_in_row] : null;
+        }
+        $this->assertSame([['active', 1], ['active', 2], ['paused', 3], null], $states);
+        $c = $this->cursor('profiles');
+        $this->assertSame([0, null, 0], [DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count(), $c->last_key, (int) $c->processed]);   // hiçbir şey yazılmadı
+        $this->assertStringContainsString('bağlantı koptu', (string) $c->last_error);
+
+        $this->source->failAfter = null;
+        $this->sync->control($this->property, 'profiles', 'resume');
+        $this->assertSame(['active', 0, null], [$this->cursor('profiles')->status, (int) $this->cursor('profiles')->failures_in_row, $this->cursor('profiles')->last_error]);
+        $this->travel(2)->minutes();
+        $this->assertSame([2, '1003'], [(int) $this->sync->runDue($this->property)->last_rows, $this->cursor('profiles')->last_id]);
     }
 
     /** Demo: iş günü 2026-12-01 civarı; satırlar Fidelio RESERVATIONINFO biçiminde (gece başına bir satır). */
@@ -145,23 +226,22 @@ class FidelioSyncTest extends DomainTestCase
         $this->source->postings = [$post(1, 1, '4500'), $post(2, 5, '3000'), $post(3, 1, '250.50', 78)];
     }
 
-    public function test_reservations_follow_profiles_with_in_house_first_guests_and_late_profiles(): void
+    public function test_reservations_in_house_first_then_newest_arrival_with_guests_and_late_profiles(): void
     {
         $this->reservationRows();
-        $bd = CarbonImmutable::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
-        $this->sync->plan($this->property, 'reservations', $bd->format('Y-m'), $bd->addMonth()->format('Y-m'), true);
-        $this->sync->plan($this->property, 'profiles', '2024-01', '2024-02', true);
-        $first = $this->sync->nextChunk($this->property);
-        $this->assertSame('profiles', $first->entity);   // önce profiller
+        $this->runUntilDone('profiles');
+        $this->batchSize('reservations', 2);
+        $this->sync->control($this->property, 'reservations', 'start');
 
-        while ($next = $this->sync->nextChunk($this->property)) {
-            $c = $this->sync->run($this->property, $next->id);
-            $this->assertSame('done', $c->status, (string) $c->error);
-        }
-        $inHouse = DB::table('pms_fidelio_sync_chunks')->where('entity', 'reservations')->orderBy('sort')->first();
-        $this->assertNull($inHouse->period_from);   // ilk dilim içerideki misafirler
-        $this->assertSame([1, 1], [(int) $inHouse->read, (int) $inHouse->created]);
+        $inHouse = $this->sync->runBatch($this->property, 'reservations');   // ilk parti: içerideki misafirler
+        $this->assertSame(['keyed', 1, 1, null], [$inHouse->phase, (int) $inHouse->last_rows, (int) $inHouse->created, $inHouse->last_key]);
         $this->assertEquals(['guests' => 2, 'profiles_fetched' => 1, 'nights' => 3], array_intersect_key(json_decode($inHouse->details, true), array_flip(['guests', 'profiles_fetched', 'nights'])));
+
+        $bd = CarbonImmutable::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'));
+        $c = $this->sync->runBatch($this->property, 'reservations');   // en yeni geliş: 9001 (+9), 9003 (-20)
+        $this->assertSame([2, $bd->addDays(-20)->toDateString().' 00:00:00', '9003', 'active'], [(int) $c->last_rows, $c->last_key, $c->last_id, $c->status]);
+        $c = $this->sync->runBatch($this->property, 'reservations');   // 9002 (-40), son
+        $this->assertSame([1, 'done', 4], [(int) $c->last_rows, $c->status, (int) $c->processed]);
 
         $res = DB::table('pms_reservations')->where('legacy_system', 'fidelio')->orderBy('legacy_id')->get(['legacy_id', 'status', 'profile_id', 'agent_profile_id']);
         $this->assertSame([['9001', 'confirmed'], ['9002', 'in_house']], $res->map(fn ($r) => [$r->legacy_id, $r->status])->all());
@@ -169,13 +249,11 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame((int) DB::table('pms_profiles')->where('legacy_id', '1003')->value('id'), (int) $res[0]->agent_profile_id);
         $this->assertSame(['1001', '2002'], DB::table('pms_reservation_guests as g')->join('pms_profiles as p', 'p.id', '=', 'g.profile_id')
             ->where('g.reservation_id', DB::table('pms_reservations')->where('legacy_id', '9002')->value('id'))->orderBy('p.legacy_id')->pluck('p.legacy_id')->all());
-        $this->assertSame(0, DB::table('pms_reservations')->where('legacy_id', '9003')->count());
+        $this->assertSame(0, DB::table('pms_reservations')->where('legacy_id', '9003')->count());   // çıkmış konaklama bu adımda aktarılmaz
 
         // Yeniden aktarım: güncellenir, çift kayıt / çift ek misafir yok
-        $this->assertGreaterThan(0, $this->sync->reset($this->property, 'reservations'));
-        while ($next = $this->sync->nextChunk($this->property)) {
-            $this->sync->run($this->property, $next->id);
-        }
+        $this->sync->control($this->property, 'reservations', 'restart');
+        $this->runUntilDone('reservations');
         $this->assertSame(2, DB::table('pms_reservations')->where('legacy_system', 'fidelio')->count());
         $this->assertSame(2, DB::table('pms_reservation_guests')->count());
 
@@ -200,9 +278,8 @@ class FidelioSyncTest extends DomainTestCase
             ['PROFILE_ID' => '3002', 'TCKIMLIKNO' => 'P123', 'UYRUGU' => 'GB', 'GELISTARIHI2' => '2024-04-01'],
         ];
         $this->app->instance(FidelioSource::class, $this->source);
-        $this->sync->plan($this->property, 'profiles', '2024-03', '2024-03', false);
-        $c = $this->sync->run($this->property, $this->sync->nextChunk($this->property)->id);
-        $this->assertSame('done', $c->status, (string) $c->error);
+        $c = $this->sync->runBatch($this->property, 'profiles');
+        $this->assertSame(0, (int) $c->failures_in_row, (string) $c->last_error);
         $this->assertSame(['tc_added' => 1, 'nationality_set' => 2], json_decode($c->details, true));
         $p = DB::table('pms_profiles')->whereIn('legacy_id', ['3001', '3002'])->orderBy('legacy_id')->get(['first_name', 'middle_name', 'nationality_code', 'id']);
         $this->assertSame([['ZEYNEP', null, 'TR'], ['ANNA', 'MARIA', 'GB']], $p->map(fn ($r) => [$r->first_name, $r->middle_name, $r->nationality_code])->all());
@@ -217,13 +294,14 @@ class FidelioSyncTest extends DomainTestCase
         $this->source->reservations[] = $row(9004, ['RESERVATIONSTATUS' => 3]);
         $this->source->reservations[] = $row(9005, ['CALCULATEDSTATUSTEXT' => 'No Show']);
         $this->source->reservations[] = $row(9006, ['CHTEXT' => 'Complimentary']);
-        $this->sync->plan($this->property, 'reservations', $bd->format('Y-m'), $bd->addMonth()->format('Y-m'), false);
         $skipped = $cutoffs = [];
-        while ($next = $this->sync->nextChunk($this->property, 'reservations')) {
-            $c = $this->sync->run($this->property, $next->id);
-            $this->assertSame('done', $c->status, (string) $c->error);
+        for ($i = 0; $i < 10 && $this->cursor('reservations')->status !== 'done'; $i++) {
+            $c = $this->sync->runBatch($this->property, 'reservations');
+            $this->assertSame(0, (int) $c->failures_in_row, (string) $c->last_error);
             $details = json_decode((string) $c->details, true) ?: [];
-            $skipped += $details['skipped'] ?? [];
+            foreach ($details['skipped'] ?? [] as $why => $n) {
+                $skipped[$why] = ($skipped[$why] ?? 0) + $n;
+            }
             $cutoffs[] = $details['cutoff'] ?? null;
         }
         $this->assertSame(['cancelled' => 1, 'no_show' => 1], $skipped);
@@ -234,6 +312,63 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame($bd->subDay()->toDateString(), $this->sync->settings($this->property)['fidelio_closed_date']);
     }
 
+    public function test_settings_screen_saves_encrypted_password_settings_and_controls(): void
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user);
+
+        $this->post(route('setup.fidelio-sync.save'), ['dsn' => 'FIDELIO', 'username' => 'proisv', 'password' => 'deneme-sifre', 'schema' => 'V8LIVE', 'encoding' => 'auto', 'balance_code' => '879'])
+            ->assertRedirect(route('setup.fidelio-sync'));
+        $stored = json_decode(DB::table('pms_settings')->where('key', FidelioSyncService::KEY)->value('value'), true);
+        $this->assertNotSame('deneme-sifre', $stored['password']);
+        $this->assertSame('deneme-sifre', Crypt::decryptString($stored['password']));
+        $this->post(route('setup.fidelio-sync.save'), ['dsn' => 'FIDELIO', 'username' => 'proisv', 'password' => '', 'schema' => 'V8LIVE', 'encoding' => 'auto', 'balance_code' => '879']);
+        $this->assertSame('deneme-sifre', $this->sync->settings($this->property)['password']);   // boş bırakılınca korunur
+
+        // Bağlantı denemesi profil toplamını saklar (her partide COUNT yok)
+        $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', __('pms.fidelio_sync.test_ok', ['count' => 6]));
+        $this->assertSame(6, (int) $this->cursor('profiles')->estimated_total);
+
+        $form = ['batch_size' => 50, 'every_minutes' => 5, 'stop_at' => '', 'quiet_from' => '22:00', 'quiet_to' => '07:00', 'slow_seconds' => 90];
+        $this->post(route('setup.fidelio-sync.entity', 'profiles'), ['batch_size' => 5] + $form)->assertSessionHasErrors('batch_size');
+        $this->post(route('setup.fidelio-sync.entity', 'profiles'), ['quiet_to' => ''] + $form)->assertSessionHasErrors('quiet_to');
+        $this->post(route('setup.fidelio-sync.entity', 'profiles'), $form)->assertSessionHas('status');
+        $c = $this->cursor('profiles');
+        $this->assertSame([50, 5, '22:00', '07:00', 90], [(int) $c->batch_size, (int) $c->every_minutes, $c->quiet_from, $c->quiet_to, (int) $c->slow_seconds]);
+        $this->assertSame(9.0, FidelioSyncService::progress($c)['window_hours']);
+
+        $this->post(route('setup.fidelio-sync.control', ['profiles', 'start']))->assertSessionHas('status');
+        $this->assertSame('active', $this->cursor('profiles')->status);
+        $this->post(route('setup.fidelio-sync.control', ['profiles', 'run']))->assertSessionHas('status');
+        $this->assertSame(5, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());   // tarihliler (tarihsiz sonraki partide)
+        $this->post(route('setup.fidelio-sync.control', ['reservations', 'estimate']))->assertSessionHas('status');
+        $this->post(route('setup.fidelio-sync.control', ['profiles', 'pause']))->assertSessionHas('status');
+        $this->assertSame('stopped', $this->cursor('profiles')->status);
+        $this->post(route('setup.fidelio-sync.control', ['profiles', 'nope']))->assertNotFound();
+
+        $this->source->failAfter = 0;
+        $this->post(route('setup.fidelio-sync.control', ['profiles', 'run']))->assertSessionHasErrors('sync');
+
+        $this->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-cursor="profiles"', false)->assertSee('data-sync-cursor="reservations"', false)
+            ->assertDontSee('deneme-sifre')->assertSee(__('pms.fidelio_sync.total', ['done' => 5, 'total' => 6]))->assertSee('data-sync-error', false);
+    }
+
+    public function test_oracle_page_sql_uses_rownum_keyset(): void
+    {
+        $odbc = new OdbcFidelioSource(['schema' => 'V8LIVE']);
+        $this->assertSame("SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE CREATIONDATE IS NOT NULL AND (CREATIONDATE < TO_DATE('2024-01-16 00:00:00', 'YYYY-MM-DD HH24:MI:SS')"
+            ." OR (CREATIONDATE = TO_DATE('2024-01-16 00:00:00', 'YYYY-MM-DD HH24:MI:SS') AND PROFILE_ID < 1003)) AND CREATIONDATE >= TO_DATE('2020-01-01', 'YYYY-MM-DD')"
+            .' ORDER BY CREATIONDATE DESC, PROFILE_ID DESC) WHERE ROWNUM <= 100', $odbc->pageSql('profiles', 'dated', '2024-01-16 00:00:00', '1003', 100, '2020-01-01'));
+        $this->assertSame('SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE CREATIONDATE IS NULL AND PROFILE_ID < 77 ORDER BY PROFILE_ID DESC) WHERE ROWNUM <= 20',
+            $odbc->pageSql('profiles', 'undated', '2024-01-03 10:00:00', '77', 20));
+        $this->assertSame('SELECT * FROM (SELECT ARRIVALDATE, RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE ARRIVALDATE IS NOT NULL GROUP BY ARRIVALDATE, RESERVATION_ID'
+            .' ORDER BY ARRIVALDATE DESC, RESERVATION_ID DESC) WHERE ROWNUM <= 5000', $odbc->pageSql('reservations', 'keyed', null, null, 99999));
+        $this->assertStringStartsWith('SELECT * FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE ', $odbc->pageSql('reservations', 'in_house', null, null, 100));
+        $this->expectException(\RuntimeException::class);
+        $odbc->pageSql('profiles', 'dated', "2024-01-01' OR 1=1 --", '1', 100);
+    }
+
     public function test_odbc_source_reports_missing_driver_or_dsn(): void
     {
         $this->app->forgetInstance(FidelioSource::class);
@@ -242,12 +377,13 @@ class FidelioSyncTest extends DomainTestCase
         $this->sync->source($this->property)->count('profiles');
     }
 
-    public function test_command_runs_next_slice(): void
+    public function test_command_runs_one_batch(): void
     {
-        $this->sync->plan($this->property, 'profiles', '2024-01', '2024-01', false);
         $this->artisan('pms:fidelio-sync')->assertSuccessful();   // otomatik kapalı: bir şey yapmaz
-        $this->assertSame(0, DB::table('pms_fidelio_sync_chunks')->where('status', 'done')->count());
+        $this->assertSame(0, (int) $this->cursor('profiles')->batches);
         $this->artisan('pms:fidelio-sync --next')->assertSuccessful();
-        $this->assertSame(1, DB::table('pms_fidelio_sync_chunks')->where('status', 'done')->count());
+        $this->assertSame([1, 5], [(int) $this->cursor('profiles')->batches, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count()]);
+        $this->artisan('pms:fidelio-sync --next --entity=reservations')->assertSuccessful();
+        $this->assertSame(1, (int) $this->cursor('reservations')->batches);
     }
 }

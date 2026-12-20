@@ -291,9 +291,8 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | GET | `/settings/fidelio-import` | setup.fidelio-sync | setup.options |
 | POST | `/settings/fidelio-import` | setup.fidelio-sync.save | setup.options |
 | POST | `/settings/fidelio-import/balances` | setup.fidelio-sync.balances | setup.options |
-| POST | `/settings/fidelio-import/plan` | setup.fidelio-sync.plan | setup.options |
-| POST | `/settings/fidelio-import/reset` | setup.fidelio-sync.reset | setup.options |
-| POST | `/settings/fidelio-import/run` | setup.fidelio-sync.run | setup.options |
+| POST | `/settings/fidelio-import/entity/{entity}` | setup.fidelio-sync.entity | setup.options |
+| POST | `/settings/fidelio-import/entity/{entity}/{action}` | setup.fidelio-sync.control | setup.options |
 | POST | `/settings/fidelio-import/test` | setup.fidelio-sync.test | setup.options |
 | GET | `/settings/general` | setup.global | setup.options |
 | POST | `/settings/general/{tab}` | setup.global.update | setup.options |
