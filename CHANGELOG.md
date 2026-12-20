@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **H2-2 yeniden denetim: folyo ve fiyat kodu yan panelleri:** 1366x768'de folyo (`/folios/reservations/N`, `/folios/account/N`: Folyo yazdır,
+  Fatura, Kapat, Hesabı düzenle) H2-1'deki `.btn-side` düzeltmesiyle zaten tam boy. Fiyat kodu düzenlemede (`/settings/rate-codes/N/edit`) yeni
+  detay / düzenle / kopyala / kapat düzgündü, ama `.btn-side` olmayan OK (F10) düğmesi 22 px'e büzülüyordu. `.btn-side` içeren yan panelin bütün
+  doğrudan çocukları artık `shrink-0` (formdaki düğmeler, OK). e2e `04-rooms › yan panel düğmeleri büzülmez (H2-1, H2-2)` bu üç sayfayı da
+  1366x768 ve 1366x600'de ölçer (en az 28 px; düzeltme öncesi fiyat kodu sayfasında kalıyordu).
 - **H2-4: Room Rack'te çıkışı bugün olan içerideki misafir iş günü sütununda — Varsayılan (Suite8):** içeride olup çıkışı bugün (ya da geçmiş)
   olan misafirin çubuğu çizilmiyordu (örn. 1106 dolu görünüyor, hücre boş). Artık çıkış yapılana dek çubuk iş günü sütununu da kaplar; dönem
   ileride başlıyorsa ya da çıkış yapılınca çizilmez. Test: `RoomRackTest::test_in_house_guest_due_out_is_drawn_on_the_business_date`.
