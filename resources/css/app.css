@@ -51,6 +51,7 @@
     /* H2-1: yan panel düğmeleri dikey flex sütununda büzülmez (1366x768'de 2 px kalıyordu); panel sığmazsa kaydırılır */
     .btn-side { @apply w-full justify-start text-[13px] min-w-0 overflow-hidden px-2 gap-1 shrink-0; }
     aside:has(> .btn-side) { @apply overflow-y-auto; }
+    aside:has(> .btn-side) > * { @apply shrink-0; }   /* H2-2: formdaki düğmeler ve OK düğmesi de (folyo, fiyat kodu) */
     .btn-side .kbd { @apply text-[10px] px-0.5 shrink-0; }
     .grid-table { @apply w-full border-collapse text-[13.5px]; }
     .grid-table th { @apply sticky top-0 z-10 bg-surface text-left font-medium text-[12.5px] text-muted border-b border-line px-2 py-1.5 whitespace-nowrap; }

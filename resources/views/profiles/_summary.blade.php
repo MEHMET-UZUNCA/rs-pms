@@ -37,7 +37,7 @@
                 <tr><td>@can('permission', 'reservations.edit')<a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $h->id) }}">{{ $h->confirmation_number }}</a>@else{{ $h->confirmation_number }}@endcan</td>
                     @if ($profile->type !== 'individual')<td>{{ $h->display_name }}</td>@endif
                     <td>{{ \Illuminate\Support\Carbon::parse($h->arrival_date)->format('d.m.Y') }}</td><td>{{ \Illuminate\Support\Carbon::parse($h->departure_date)->format('d.m.Y') }}</td>
-                    <td class="text-right">{{ $h->nights }}</td><td>{{ $h->room }}</td><td>{{ $h->rate_code }}</td><td class="text-right tabular-nums">{{ $money($h->total_room_amount) }}</td><td>{{ __('pms.res.statuses.'.$h->status) }}</td></tr>
+                    <td class="text-right">{{ $h->nights }}</td><td>{{ $h->room }}</td><td>{{ $h->rate_code }}</td><td @class(['text-right tabular-nums', 'text-muted italic' => ! $h->revenue_posted]) data-room-revenue="{{ $h->revenue_posted ? 'posted' : 'planned' }}" title="{{ __($h->revenue_posted ? 'pms.prof.revenue_posted' : 'pms.prof.revenue_planned') }}">{{ $money($h->room_revenue) }}</td><td>{{ __('pms.res.statuses.'.$h->status) }}</td></tr>
             @empty
                 <tr><td colspan="9" class="text-muted">{{ __('pms.prof.no_history') }}</td></tr>
             @endforelse

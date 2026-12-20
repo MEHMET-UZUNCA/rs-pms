@@ -20,6 +20,31 @@
   - **Kapsam dışı:** çıkmış konaklama tarihçesi, kayıt arşivi ve fiyat adımı ADAY 2'de.
   - Belge: docs/06 §6.6 (operatör kılavuzu dahil), docs/18, docs/27. Test: FidelioSyncTest (yeniden yazıldı).
   - Göç geri alınınca eski dilim tablosu boş olarak geri gelir (önceki göçler geri alınabilsin; StageOneSchemaTest).
+- **H2-12: `/up` sağlık denetimi kendi içinde:** Laravel'in hazır `/up` sayfası dışarıdan CDN (Tailwind) yüklüyordu, CSP engelliyordu. Artık
+  `HealthController`: web ara katman grubu dışında, oturumsuz, düz metin, dış kaynak yok. Veritabanı yanıt verir ve `DiagnosingHealth` dinleyicileri
+  hata atmazsa 200 "OK", yoksa 503 "FAIL"; bakım modunda 503. Belge: docs/27. Test: `SecurityHardeningTest::test_health_check_is_self_contained`.
+  H2-11 (API anahtarları yalnız komut satırından) docs/eksikler'e yazıldı, ertelendi.
+- **H2-10: Ayarlar ağacı yeniden gruplandı ve eksik ekranlar eklendi — Varsayılan (Suite8):** Fiyat kısıtları Kasa altında duruyordu; Promosyonlar,
+  İptal ve depozito politikaları, Değişiklik kaydı, Geçiş merkezi ve Tarama klasörü ağaçta yoktu. Fiyat kısıtları ve Promosyonlar Fiyat yönetiminde,
+  Politikalar Rezervasyonda, Geçiş merkezi / Tarama klasörü / Değişiklik kaydı Sistemde. Ağaç tek tablodan çizilir; her satır `RouteAccess::allows()`
+  ile süzülür ve `<x-route-link>` ile verilir (açılamayan ekran ve boş grup başlığı görünmez; eski soluk "yakında" satırları kalktı).
+  Test: `SetupCatalogTest::test_setup_tree_groups_and_permissions`.
+- **H2-7: profil bağlantı seçicisi bağlantı türüne göre süzülür — Varsayılan (Suite8):** firma ya da acente isteyen bağlantı türünde
+  ("Çalıştığı firma", "Rezervasyon yapan") seçici kişi profillerini öneriyor, kayıt reddediyordu. Seçici seçili türü arama isteğine ekler
+  (`/profiles/search?relation=`); kişi profilleri önerilmez. Kayıt ve seçici tek kural (`ProfileExtrasService::excludedTypes`); tür değişince
+  seçim temizlenir. Belge: docs/26. Test: `ProfileExtrasTest` (bağlantı türüne göre öneriler).
+- **H2-6: profil konaklama geçmişinde oda geliri istatistikle aynı kaynaktan — Varsayılan (Suite8):** geçmiş listesi planlanan tutarı,
+  istatistik satırı kaydedilen geliri gösteriyordu. Artık içeride, çıkış yapmış ve no-show konaklamada kaydedilmiş oda geliri (istatistik
+  satırıyla aynı sorgu), gelecek konaklamada planlanan tutar gösterilir (soluk, ipucunda "Planlanan"). Belge: docs/26.
+  Test: `ProfileScreenTest::test_stay_history_room_revenue_matches_statistics`.
+- **H2-2 yeniden denetim: folyo ve fiyat kodu yan panelleri:** 1366x768'de folyo (`/folios/reservations/N`, `/folios/account/N`: Folyo yazdır,
+  Fatura, Kapat, Hesabı düzenle) H2-1'deki `.btn-side` düzeltmesiyle zaten tam boy. Fiyat kodu düzenlemede (`/settings/rate-codes/N/edit`) yeni
+  detay / düzenle / kopyala / kapat düzgündü, ama `.btn-side` olmayan OK (F10) düğmesi 22 px'e büzülüyordu. `.btn-side` içeren yan panelin bütün
+  doğrudan çocukları artık `shrink-0` (formdaki düğmeler, OK). e2e `04-rooms › yan panel düğmeleri büzülmez (H2-1, H2-2)` bu üç sayfayı da
+  1366x768 ve 1366x600'de ölçer (en az 28 px; düzeltme öncesi fiyat kodu sayfasında kalıyordu).
+- **H2-4: Room Rack'te çıkışı bugün olan içerideki misafir iş günü sütununda — Varsayılan (Suite8):** içeride olup çıkışı bugün (ya da geçmiş)
+  olan misafirin çubuğu çizilmiyordu (örn. 1106 dolu görünüyor, hücre boş). Artık çıkış yapılana dek çubuk iş günü sütununu da kaplar; dönem
+  ileride başlıyorsa ya da çıkış yapılınca çizilmez. Test: `RoomRackTest::test_in_house_guest_due_out_is_drawn_on_the_business_date`.
 - **Düşük v ek: aynı gün rezervasyon penceresi ortak kuralla:** HouseStatusService iş günü penceresini kendi sorgusu yerine
   `BusinessDayWindow::start()` ile alır (düşük z ile tek kural). Davranış değişmedi; test: `HouseStatusTest::test_same_day_reservations_follow_the_business_day`.
 - **Düşük z: "Bugün iptal edilenler" iş gününe bağlı — Varsayılan (Suite8) (Geliştirici 1):** Rezervasyon Navigatörünün iptal görünümü

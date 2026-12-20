@@ -554,7 +554,7 @@ return [
         'vip_code' => 'VIP Code', 'wedding_date' => 'Wedding day', 'documents' => 'Personal Documents', 'doc_type' => 'Type', 'doc_number' => 'Number',
         'doc_types' => ['passport' => 'Passport', 'id_card' => 'ID card', 'kktc_id' => 'TRNC ID card', 'tc_id' => 'Turkish ID card', 'driving_license' => 'Driving licence'],
         'created_at' => 'Created',
-        'history' => 'Stay history', 'no_history' => 'No reservations yet.',
+        'history' => 'Stay history', 'no_history' => 'No reservations yet.', 'revenue_posted' => 'Posted room revenue', 'revenue_planned' => 'Planned room revenue (not yet posted)',
         'dup_title' => 'Similar profiles found. Use an existing profile or save as a new profile anyway.',
         'dup_use' => 'Use existing',
         'dup_save_anyway' => 'Save anyway',

@@ -17,7 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
-        health: '/up',
+        // H2-12: sağlık denetimi kendi denetçimizle (düz metin, dış kaynak yok; web grubu dışında, oturumsuz)
+        then: fn () => \Illuminate\Support\Facades\Route::get('/up', \App\Http\Controllers\HealthController::class)->name('health'),
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['property' => SetCurrentProperty::class, 'permission' => RequirePermission::class]);

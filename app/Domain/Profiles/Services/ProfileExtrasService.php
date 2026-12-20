@@ -21,6 +21,12 @@ class ProfileExtrasService
     /** Firma tarafına bağlanan ilişkiler: hedef kişi profili olamaz. */
     public const FIRM_RELATIONS = ['employee_of', 'booker_for'];
 
+    /** H2-7: bağlantı türünün kabul ettiği karşı profil türleri (null = hepsi); seçici ve kayıt aynı kuralla. */
+    public static function excludedTypes(?string $relation): array
+    {
+        return in_array($relation, self::FIRM_RELATIONS, true) ? ProfileService::PERSON_TYPES : [];
+    }
+
     public const MEMBERSHIP_ROLES = ['loyalty', 'ar_number', 'iata', 'vat', 'corporate_id', 'other'];
 
     public function data(Profile $p): array
@@ -80,7 +86,7 @@ class ProfileExtrasService
         if (! $other || $other->id === $p->id) {
             throw new ReservationException(__('pms.pext.err_related'));
         }
-        if (in_array($relation, self::FIRM_RELATIONS, true) && in_array($other->type, ProfileService::PERSON_TYPES, true)) {
+        if (in_array($other->type, self::excludedTypes($relation), true)) {
             throw new ReservationException(__('pms.pext.err_firm_relation'));
         }
         $exists = DB::table('pms_profile_relations')->where('relation', $relation)

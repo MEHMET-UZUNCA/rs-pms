@@ -44,14 +44,33 @@ export default {
         await t.clickNav('button[name=code][value=CL]');
         t.assert(await p.locator('tr[data-room="1107"] [data-hk]').getAttribute('data-hk') === 'clean', '1107 temiz olmadı');
     },
-    async 'yan panel düğmeleri büzülmez (H2-1)'(t) {
+    async 'yan panel düğmeleri büzülmez (H2-1, H2-2)'(t) {
         // 1366x768 (varsayılan pencere) ve kısa pencere: dikey yan paneldeki düğmeler en az 28 px; panel sığmazsa kaydırılır
         const p = t.page;
         for (const size of [{ width: 1366, height: 768 }, { width: 1366, height: 600 }]) {
             await p.setViewportSize(size);
-            for (const [url, selector] of [['/housekeeping', 'aside button[name=code], aside a.btn-side'], ['/queue-rooms', 'aside .btn-side'], ['/out-of-order-rooms', 'aside .btn-side']]) {
+            // H2-2: folyo (rezervasyon ve rezervasyonsuz hesap) ve fiyat kodu düzenleme yan panelleri
+            if (!t.state.accountUrl) {
+                await t.goto('/financial-accounts/new');
+                await p.fill('form [name=name]', 'E2E yan panel');
+                await t.clickNav(p.locator('form button.btn-primary').first());
+                t.assert(/\/folios\/account\/\d+/.test(p.url()), 'rezervasyonsuz hesap açılmadı: ' + p.url());
+                t.state.accountUrl = new URL(p.url()).pathname;
+            }
+            if (!t.state.rateUrl) {
+                await t.goto('/settings/rate-codes');
+                const edit = await p.locator('[data-url-edit]').first().getAttribute('data-url-edit');
+                t.assert(edit, 'fiyat kodu düzenleme adresi yok');
+                t.state.rateUrl = new URL(edit, t.base).pathname;
+            }
+            const reservation = t.state.reservation ? `/folios/reservations/${t.state.reservation}` : null;
+            const pages = [['/housekeeping', 'aside button[name=code], aside a.btn-side'], ['/queue-rooms', 'aside .btn-side'], ['/out-of-order-rooms', 'aside .btn-side'],
+                [t.state.accountUrl, 'aside .btn'], [t.state.rateUrl, 'aside .btn']];
+            if (reservation) pages.push([reservation, 'aside .btn']);
+            for (const [url, selector] of pages) {
                 await t.goto(url);
-                const heights = await p.locator(selector).evaluateAll((els) => els.map((e) => [e.textContent.trim().slice(0, 20), Math.round(e.getBoundingClientRect().height)]));
+                const heights = await p.locator(selector).evaluateAll((els) => els.filter((e) => e.offsetParent !== null)
+                    .map((e) => [e.textContent.trim().slice(0, 20), Math.round(e.getBoundingClientRect().height)]));
                 t.assert(heights.length > 0, `${url}: yan panelde düğme yok`);
                 const low = heights.filter(([, h]) => h < 28);
                 t.assert(low.length === 0, `${url} ${size.width}x${size.height}: düğme 28 px'ten kısa: ` + low.map(([x, h]) => `${x}=${h}`).join(', '));

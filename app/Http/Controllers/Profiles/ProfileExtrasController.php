@@ -89,7 +89,11 @@ class ProfileExtrasController extends Controller
             return response()->json([]);
         }
 
+        // H2-7 — Varsayılan (Suite8): bağlantı türü firma istiyorsa (çalışanı, rezervasyon yapan) kişi profilleri önerilmez
+        $excluded = \App\Domain\Profiles\Services\ProfileExtrasService::excludedTypes((string) $request->query('relation'));
+
         return response()->json(Profile::query()->where('property_id', app(Property::class)->id)->whereNull('merged_into_id')->where('status', '!=', 'inactive')
+            ->when($excluded, fn ($w) => $w->whereNotIn('type', $excluded))
             ->where(fn ($w) => \App\Domain\Profiles\Services\ProfileService::whereNameOrDocument($w, $q))   // EKSIK-54
             ->orderBy('display_name')->limit(15)->get(['id', 'display_name', 'type'])
             ->map(fn ($p) => ['id' => $p->id, 'display_name' => $p->display_name.' · '.\App\Domain\Profiles\Services\ProfileService::typeName($p->type)]));
