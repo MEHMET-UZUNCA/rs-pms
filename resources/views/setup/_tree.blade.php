@@ -1,58 +1,66 @@
-{{-- Fidelio ayar ağacı (Setup → Configuration). Hazır olan ekranlar bağlantıdır. --}}
-<nav class="tree text-[13px]" aria-label="{{ __('pms.common.setup_title') }}">
-    <div class="px-2 pt-1 pb-0.5 text-[11px] uppercase tracking-wide text-muted">{{ __('pms.setup.cashiering') }}</div>
-    @can('permission', 'setup.outlets')<a href="{{ route('setup.outlets.index') }}" @class(['is-current' => request()->routeIs('setup.outlets.*')])>{{ __('pms.menu.outlets') }}</a>@endcan
-    <a href="{{ route('setup.transaction-codes.index') }}" @class(['is-current' => request()->routeIs('setup.transaction-codes.*')])>{{ __('pms.menu.department_codes') }}</a>
-    @can('permission', 'setup.transaction_codes')
-        <a href="{{ route('setup.groups.index') }}" @class(['is-current' => request()->routeIs('setup.groups.*')])>{{ __('pms.setup.department_code_groups') }}</a>
-        <a href="{{ route('setup.taxes.index') }}" @class(['is-current' => request()->routeIs('setup.taxes.*')])>{{ __('pms.menu.taxes') }}</a>
-    @else<span class="is-soon">{{ __('pms.setup.department_code_groups') }}</span><span class="is-soon">{{ __('pms.menu.taxes') }}</span>@endcan
-    @can('permission', 'setup.commission')<a href="{{ route('setup.commission-codes.index') }}" @class(['is-current' => request()->routeIs('setup.commission-codes.*')])>{{ __('pms.menu.commission_codes') }}</a>@endcan
-    @can('permission', 'setup.logo')<a href="{{ route('setup.logo.index') }}" @class(['is-current' => request()->routeIs('setup.logo.*')])>{{ __('pms.menu.logo_mappings') }}</a>@endcan
-    @can('permission', 'setup.voucher')<a href="{{ route('setup.voucher-types.index') }}" @class(['is-current' => request()->routeIs('setup.voucher-types.*')])>{{ __('pms.menu.voucher_types') }}</a>@endcan
-    @can('permission', 'setup.rebate')<a href="{{ route('setup.rebate-codes.index') }}" @class(['is-current' => request()->routeIs('setup.rebate-codes.*')])>{{ __('pms.menu.rebate_codes') }}</a>@endcan
-    @can('permission', 'setup.document_templates')<a href="{{ route('setup.document-templates.index') }}" @class(['is-current' => request()->routeIs('setup.document-templates.*')])>{{ __('pms.menu.document_templates') }}</a>@endcan
-    @can('permission', 'setup.rate_restrictions')<a href="{{ route('setup.rate-restrictions.index') }}" @class(['is-current' => request()->routeIs('setup.rate-restrictions.*')])>{{ __('pms.menu.rate_restrictions') }}</a>@endcan
-    @can('permission', 'setup.tax_exemption')<a href="{{ route('setup.tax-exemptions.index') }}" @class(['is-current' => request()->routeIs('setup.tax-exemptions.*')])>{{ __('pms.menu.tax_exemptions') }}</a>@endcan
-    @can('permission', 'setup.exchange_rates')<a href="{{ route('setup.exchange.index') }}" @class(['is-current' => request()->routeIs('setup.exchange.*')])>{{ __('pms.exchange.title') }}</a>@endcan
-    @can('permission', 'setup.transaction_codes')<a href="{{ route('setup.payment-types.index') }}" @class(['is-current' => request()->routeIs('setup.payment-types.*')])>{{ __('pms.setup.payment_types') }}</a>@else<span class="is-soon">{{ __('pms.setup.payment_types') }}</span>@endcan
-    <div class="px-2 pt-2 pb-0.5 text-[11px] uppercase tracking-wide text-muted">{{ __('pms.setup.reservation') }}</div>
-    @can('permission', 'setup.options')<a href="{{ route('setup.options.reservation') }}" @class(['is-current' => request()->routeIs('setup.options.*')])>{{ __('pms.options.title') }}</a>@endcan
-    @can('permission', 'setup.options')<a href="{{ route('setup.items.index') }}" @class(['is-current' => request()->routeIs('setup.items.*')])>{{ __('pms.items.title') }}</a>@endcan
-    @can('permission', 'setup.rooms')
-        <a href="{{ route('setup.room-types.index') }}" @class(['is-current' => request()->routeIs('setup.room-types.*')])>{{ __('pms.setup.room_types') }}</a>
-        <a href="{{ route('setup.rooms.index') }}" @class(['is-current' => request()->routeIs('setup.rooms.*')])>{{ __('pms.rooms_setup.title') }}</a>
-        <a href="{{ route('setup.inspection-checklists.index') }}" @class(['is-current' => request()->routeIs('setup.inspection-checklists.*')])>{{ __('pms.insp.setup_title') }}</a>
-    @else<span class="is-soon">{{ __('pms.setup.room_types') }}</span>@endcan
-    @can('permission', 'setup.options')<a href="{{ route('setup.codes') }}" @class(['is-current' => request()->routeIs('setup.codes*')])>{{ __('pms.codes.title') }}</a>@endcan
-    <div class="px-2 pt-2 pb-0.5 text-[11px] uppercase tracking-wide text-muted">{{ __('pms.setup.rate_management') }}</div>
-    @can('permission', 'setup.rates')<a href="{{ route('setup.rates.index') }}" @class(['is-current' => request()->routeIs('setup.rates.*')])>{{ __('pms.rates.title') }}</a>@else<span class="is-soon">{{ __('pms.rates.title') }}</span>@endcan
-    @can('permission', 'setup.rates')
-        <a href="{{ route('setup.categories.index') }}" @class(['is-current' => request()->routeIs('setup.categories.*')])>{{ __('pms.setup.rate_categories') }}</a>
-        <a href="{{ route('setup.seasons.index') }}" @class(['is-current' => request()->routeIs('setup.seasons.*')])>{{ __('pms.setup.seasons') }}</a>
-        <a href="{{ route('setup.day-types.index') }}" @class(['is-current' => request()->routeIs('setup.day-types.*')])>{{ __('pms.daytype.title') }}</a>
-    @endcan
-    @can('permission', 'setup.rate_guardrails')
-        <a href="{{ route('setup.rate-guardrails.index') }}" @class(['is-current' => request()->routeIs('setup.rate-guardrails.*')])>{{ __('pms.guardrail.title') }}</a>
-    @endcan
-    @can('permission', 'setup.occupancy_rates')
-        <a href="{{ route('setup.occupancy-rates.index') }}" @class(['is-current' => request()->routeIs('setup.occupancy-rates.*')])>{{ __('pms.occrate.title') }}</a>
-    @endcan
-    @can('permission', 'setup.rates')
-        <a href="{{ route('setup.packages.index') }}" @class(['is-current' => request()->routeIs('setup.packages.*')])>{{ __('pms.setup.packages') }}</a>
-    @else<span class="is-soon">{{ __('pms.setup.rate_categories') }}</span><span class="is-soon">{{ __('pms.setup.seasons') }}</span><span class="is-soon">{{ __('pms.setup.packages') }}</span>@endcan
-    <div class="px-2 pt-2 pb-0.5 text-[11px] uppercase tracking-wide text-muted">{{ __('pms.setup.system') }}</div>
-    @can('permission', 'setup.options')<a href="{{ route('setup.global') }}" @class(['is-current' => request()->routeIs('setup.global*')])>{{ __('pms.global.title') }}</a>@endcan
-    @can('permission', 'setup.options')<a href="{{ route('setup.services') }}" @class(['is-current' => request()->routeIs('setup.services')])>{{ __('pms.services.title') }}</a>@endcan
-    @can('permission', 'setup.options')<a href="{{ route('setup.tasks.index') }}" @class(['is-current' => request()->routeIs('setup.tasks.*')])>{{ __('pms.tasks.title') }}</a>@endcan
-    @can('permission', 'setup.options')<a href="{{ route('setup.fidelio-sync') }}" @class(['is-current' => request()->routeIs('setup.fidelio-sync*')])>{{ __('pms.fidelio_sync.title') }}</a>@endcan
-    @can('permission', 'setup.interfaces')<a href="{{ route('setup.pbx') }}" @class(['is-current' => request()->routeIs('setup.pbx*')])>{{ __('pms.pbx.title') }}</a>@endcan
-    @can('permission', 'setup.interfaces')<a href="{{ route('setup.simphony') }}" @class(['is-current' => request()->routeIs('setup.simphony*')])>{{ __('pms.simphony.title') }}</a>@endcan
-    @can('permission', 'setup.options')<a href="{{ route('setup.login-screen') }}" @class(['is-current' => request()->routeIs('setup.login-screen*')])>{{ __('pms.loginscreen.title') }}</a>@endcan
-    @can('permission', 'setup.users')
-        <a href="{{ route('setup.users.index') }}" @class(['is-current' => request()->routeIs('setup.users.*')])>{{ __('pms.users.title') }}</a>
-        <a href="{{ route('setup.roles.index') }}" @class(['is-current' => request()->routeIs('setup.roles.*')])>{{ __('pms.roles.title') }}</a>
-    @else
-        <span class="is-soon">{{ __('pms.setup.users_roles') }}</span>
-    @endcan
+{{-- Fidelio ayar ağacı (Setup → Configuration). H2-10: her ekran yalnız açılabiliyorsa listelenir (RouteAccess: rota izin tablosu, <x-route-link>
+     ile aynı kural); fiyat kısıtları Fiyat yönetiminde; promosyon, politikalar, değişiklik kaydı, geçiş merkezi ve tarama klasörü ağaçta.
+     Satır: [rota, etiket anahtarı, seçili sayılan rota deseni] --}}
+@php
+    $tree = [
+        'pms.setup.cashiering' => [
+            ['setup.outlets.index', 'pms.menu.outlets', 'setup.outlets.*'],
+            ['setup.transaction-codes.index', 'pms.menu.department_codes', 'setup.transaction-codes.*'],
+            ['setup.groups.index', 'pms.setup.department_code_groups', 'setup.groups.*'],
+            ['setup.taxes.index', 'pms.menu.taxes', 'setup.taxes.*'],
+            ['setup.tax-exemptions.index', 'pms.menu.tax_exemptions', 'setup.tax-exemptions.*'],
+            ['setup.payment-types.index', 'pms.setup.payment_types', 'setup.payment-types.*'],
+            ['setup.exchange.index', 'pms.exchange.title', 'setup.exchange.*'],
+            ['setup.commission-codes.index', 'pms.menu.commission_codes', 'setup.commission-codes.*'],
+            ['setup.voucher-types.index', 'pms.menu.voucher_types', 'setup.voucher-types.*'],
+            ['setup.rebate-codes.index', 'pms.menu.rebate_codes', 'setup.rebate-codes.*'],
+            ['setup.logo.index', 'pms.menu.logo_mappings', 'setup.logo.*'],
+            ['setup.document-templates.index', 'pms.menu.document_templates', 'setup.document-templates.*'],
+        ],
+        'pms.setup.reservation' => [
+            ['setup.options.reservation', 'pms.options.title', 'setup.options.*'],
+            ['setup.policies.index', 'pms.menu.policies', 'setup.policies.*'],
+            ['setup.items.index', 'pms.items.title', 'setup.items.*'],
+            ['setup.room-types.index', 'pms.setup.room_types', 'setup.room-types.*'],
+            ['setup.rooms.index', 'pms.rooms_setup.title', 'setup.rooms.*'],
+            ['setup.inspection-checklists.index', 'pms.insp.setup_title', 'setup.inspection-checklists.*'],
+            ['setup.codes', 'pms.codes.title', 'setup.codes*'],
+        ],
+        'pms.setup.rate_management' => [
+            ['setup.rates.index', 'pms.rates.title', 'setup.rates.*'],
+            ['setup.categories.index', 'pms.setup.rate_categories', 'setup.categories.*'],
+            ['setup.seasons.index', 'pms.setup.seasons', 'setup.seasons.*'],
+            ['setup.day-types.index', 'pms.daytype.title', 'setup.day-types.*'],
+            ['setup.rate-restrictions.index', 'pms.menu.rate_restrictions', 'setup.rate-restrictions.*'],
+            ['setup.rate-guardrails.index', 'pms.guardrail.title', 'setup.rate-guardrails.*'],
+            ['setup.occupancy-rates.index', 'pms.occrate.title', 'setup.occupancy-rates.*'],
+            ['setup.promotions.index', 'pms.menu.promotions', 'setup.promotions.*'],
+            ['setup.packages.index', 'pms.setup.packages', 'setup.packages.*'],
+        ],
+        'pms.setup.system' => [
+            ['setup.global', 'pms.global.title', 'setup.global*'],
+            ['setup.services', 'pms.services.title', 'setup.services'],
+            ['setup.tasks.index', 'pms.tasks.title', 'setup.tasks.*'],
+            ['setup.migration', 'pms.menu.migration_center', 'setup.migration*'],
+            ['setup.fidelio-sync', 'pms.fidelio_sync.title', 'setup.fidelio-sync*'],
+            ['setup.pbx', 'pms.pbx.title', 'setup.pbx*'],
+            ['setup.simphony', 'pms.simphony.title', 'setup.simphony*'],
+            ['setup.scan-inbox', 'pms.menu.scan_folder', 'setup.scan-inbox*'],
+            ['setup.login-screen', 'pms.loginscreen.title', 'setup.login-screen*'],
+            ['setup.users.index', 'pms.users.title', 'setup.users.*'],
+            ['setup.roles.index', 'pms.roles.title', 'setup.roles.*'],
+            ['setup.audit', 'pms.menu.audit_log', 'setup.audit*'],
+        ],
+    ];
+@endphp
+<nav class="tree text-[13px]" aria-label="{{ __('pms.common.setup_title') }}" data-setup-tree>
+    @foreach ($tree as $group => $items)
+        @php $items = array_filter($items, fn ($i) => \App\Support\RouteAccess::allows($i[0])); @endphp
+        @if ($items)
+            <div @class(['px-2 pb-0.5 text-[11px] uppercase tracking-wide text-muted', 'pt-1' => $loop->first, 'pt-2' => ! $loop->first])>{{ __($group) }}</div>
+            @foreach ($items as [$route, $label, $current])
+                <x-route-link :href="route($route)" :class="request()->routeIs($current) ? 'is-current' : ''" data-tree-item="{{ $route }}">{{ __($label) }}</x-route-link>
+            @endforeach
+        @endif
+    @endforeach
 </nav>

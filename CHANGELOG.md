@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **H2-10: Ayarlar ağacı yeniden gruplandı ve eksik ekranlar eklendi — Varsayılan (Suite8):** Fiyat kısıtları Kasa altında duruyordu; Promosyonlar,
+  İptal ve depozito politikaları, Değişiklik kaydı, Geçiş merkezi ve Tarama klasörü ağaçta yoktu. Fiyat kısıtları ve Promosyonlar Fiyat yönetiminde,
+  Politikalar Rezervasyonda, Geçiş merkezi / Tarama klasörü / Değişiklik kaydı Sistemde. Ağaç tek tablodan çizilir; her satır `RouteAccess::allows()`
+  ile süzülür ve `<x-route-link>` ile verilir (açılamayan ekran ve boş grup başlığı görünmez; eski soluk "yakında" satırları kalktı).
+  Test: `SetupCatalogTest::test_setup_tree_groups_and_permissions`.
 - **H2-7: profil bağlantı seçicisi bağlantı türüne göre süzülür — Varsayılan (Suite8):** firma ya da acente isteyen bağlantı türünde
   ("Çalıştığı firma", "Rezervasyon yapan") seçici kişi profillerini öneriyor, kayıt reddediyordu. Seçici seçili türü arama isteğine ekler
   (`/profiles/search?relation=`); kişi profilleri önerilmez. Kayıt ve seçici tek kural (`ProfileExtrasService::excludedTypes`); tür değişince

@@ -29,6 +29,52 @@ class SetupCatalogTest extends DomainTestCase
         }
     }
 
+    /** H2-10: fiyat kısıtları Fiyat yönetiminde; promosyon, politikalar, değişiklik kaydı, geçiş merkezi, tarama klasörü ağaçta; yalnız açılabilen ekran. */
+    public function test_setup_tree_groups_and_permissions(): void
+    {
+        $tree = function (User $u): array {
+            $html = $this->actingAs($u)->get('/settings/taxes')->getContent();
+            $nav = (string) strstr((string) strstr($html, 'data-setup-tree'), '</nav>', true);
+            preg_match_all('/<div[^>]*>\s*([^<]+?)\s*<\/div>|data-tree-item="([^"]+)"/', $nav, $m, PREG_SET_ORDER);
+            $out = [];
+            $group = null;
+            foreach ($m as $x) {
+                if (($x[2] ?? '') === '') {
+                    $group = trim(html_entity_decode($x[1]));
+                } else {
+                    $out[$x[2]] = $group;
+                }
+            }
+
+            return [$out, $nav];
+        };
+        [$items, $nav] = $tree($this->user);
+        $this->assertSame(__('pms.setup.rate_management'), $items['setup.rate-restrictions.index']);
+        $this->assertSame(__('pms.setup.rate_management'), $items['setup.promotions.index']);
+        $this->assertSame(__('pms.setup.reservation'), $items['setup.policies.index']);
+        foreach (['setup.audit', 'setup.migration', 'setup.scan-inbox'] as $r) {
+            $this->assertSame(__('pms.setup.system'), $items[$r] ?? null, $r);
+        }
+        $this->assertStringNotContainsString('data-no-access', $nav);
+        $this->assertStringContainsString('is-current', $nav);   // Vergiler seçili
+
+        // Yalnız vergi / departman yetkisi olan kullanıcı: ağaçta yalnız açabildiği ekranlar
+        $role = DB::table('pms_roles')->insertGetId(['code' => 'TXO', 'name' => 'Vergi']);
+        DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', 'setup.transaction_codes')->value('id')]);
+        $u = User::create(['username' => 'TXO', 'name' => 'TXO', 'email' => 'txo@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $u->id, 'property_id' => $this->property, 'role_id' => $role]);
+        [$limited, $nav] = $tree($u);
+        $this->assertArrayHasKey('setup.taxes.index', $limited);
+        foreach (['setup.audit', 'setup.migration', 'setup.promotions.index', 'setup.users.index', 'setup.rate-restrictions.index'] as $r) {
+            $this->assertArrayNotHasKey($r, $limited, $r);
+        }
+        $this->assertStringNotContainsString(__('pms.setup.rate_management'), $nav);   // boş grup başlığı yok
+        preg_match_all('/href="([^"]+)"/', $nav, $h);
+        foreach ($h[1] as $href) {
+            $this->assertTrue(\App\Support\RouteAccess::allowsUrl(html_entity_decode($href)), $href);
+        }
+    }
+
     public function test_rate_categories_and_seasons_with_non_overlapping_dates(): void
     {
         $this->actingAs($this->user)->post('/settings/rate-categories', ['code' => 'y2028', 'name' => '2028 Fiyatları'])->assertSessionHas('status');
