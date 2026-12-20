@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **H2-4: Room Rack'te çıkışı bugün olan içerideki misafir iş günü sütununda — Varsayılan (Suite8):** içeride olup çıkışı bugün (ya da geçmiş)
+  olan misafirin çubuğu çizilmiyordu (örn. 1106 dolu görünüyor, hücre boş). Artık çıkış yapılana dek çubuk iş günü sütununu da kaplar; dönem
+  ileride başlıyorsa ya da çıkış yapılınca çizilmez. Test: `RoomRackTest::test_in_house_guest_due_out_is_drawn_on_the_business_date`.
 - **Düşük v ek: aynı gün rezervasyon penceresi ortak kuralla:** HouseStatusService iş günü penceresini kendi sorgusu yerine
   `BusinessDayWindow::start()` ile alır (düşük z ile tek kural). Davranış değişmedi; test: `HouseStatusTest::test_same_day_reservations_follow_the_business_day`.
 - **Düşük z: "Bugün iptal edilenler" iş gününe bağlı — Varsayılan (Suite8) (Geliştirici 1):** Rezervasyon Navigatörünün iptal görünümü
