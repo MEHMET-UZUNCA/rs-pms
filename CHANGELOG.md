@@ -19,6 +19,7 @@
     Profil partisinde birleştirme hedefi ve ana kişi partide yoksa kimlikle getirilir.
   - **Kapsam dışı:** çıkmış konaklama tarihçesi, kayıt arşivi ve fiyat adımı ADAY 2'de.
   - Belge: docs/06 §6.6 (operatör kılavuzu dahil), docs/18, docs/27. Test: FidelioSyncTest (yeniden yazıldı).
+  - Göç geri alınınca eski dilim tablosu boş olarak geri gelir (önceki göçler geri alınabilsin; StageOneSchemaTest).
 - **Düşük v ek: aynı gün rezervasyon penceresi ortak kuralla:** HouseStatusService iş günü penceresini kendi sorgusu yerine
   `BusinessDayWindow::start()` ile alır (düşük z ile tek kural). Davranış değişmedi; test: `HouseStatusTest::test_same_day_reservations_follow_the_business_day`.
 - **Düşük z: "Bugün iptal edilenler" iş gününe bağlı — Varsayılan (Suite8) (Geliştirici 1):** Rezervasyon Navigatörünün iptal görünümü

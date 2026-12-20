@@ -57,5 +57,29 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('pms_fidelio_sync_cursors');
+        // Eski dilim tablosu boş olarak geri gelir (önceki göçlerin geri alınabilmesi için; durum taşınmamıştı)
+        if (! Schema::hasTable('pms_fidelio_sync_chunks')) {
+            Schema::create('pms_fidelio_sync_chunks', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('property_id')->constrained('pms_properties');
+                $table->string('entity', 20);
+                $table->unsignedSmallInteger('sort');
+                $table->date('period_from')->nullable();
+                $table->date('period_to')->nullable();
+                $table->string('status', 10)->default('pending');
+                $table->unsignedTinyInteger('attempts')->default(0);
+                $table->unsignedInteger('read')->default(0);
+                $table->unsignedInteger('created')->default(0);
+                $table->unsignedInteger('updated')->default(0);
+                $table->unsignedInteger('failed')->default(0);
+                $table->unsignedBigInteger('batch_id')->nullable();
+                $table->json('details')->nullable();
+                $table->string('error', 500)->nullable();
+                $table->timestamp('started_at')->nullable();
+                $table->timestamp('finished_at')->nullable();
+                $table->timestamps();
+                $table->unique(['property_id', 'entity', 'sort']);
+            });
+        }
     }
 };
