@@ -399,13 +399,19 @@ class FidelioImporter
             return [];
         }
 
-        return DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
-            ->where(function ($q) use ($legacy) {
-                $q->whereIn('legacy_id', $legacy);
-                foreach ($legacy as $id) {
-                    $q->orWhere('legacy_id', 'like', $id.'-%');
-                }
-            })->pluck('id')->map(fn ($v) => (int) $v)->all();
+        // Parçalı: kimlik başına bir LIKE; 1000'lik dilim tek sorguda SQLite'ın ifade derinliği sınırını (1000) aşar, MariaDB'de de uzar
+        $out = [];
+        foreach (array_chunk(array_values($legacy), 200) as $part) {
+            array_push($out, ...DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
+                ->where(function ($q) use ($part) {
+                    $q->whereIn('legacy_id', $part);
+                    foreach ($part as $id) {
+                        $q->orWhere('legacy_id', 'like', $id.'-%');
+                    }
+                })->pluck('id')->map(fn ($v) => (int) $v)->all());
+        }
+
+        return array_values(array_unique($out));
     }
 
     /**
