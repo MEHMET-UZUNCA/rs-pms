@@ -2,9 +2,11 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
@@ -19,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  *  - Ücretsiz / house use geceler ön faturaya girmez (gece kapanışı işler).
  *  - Erken çıkış (çıkış tarihi öne çekilir ya da erken check-out): kalmayacağı gecelerin ön fatura kayıtları geri alınır. Faturalanmamış
  *    kayıt ters kayıtla çevrilir (bağlı indirim de); faturalanmışsa aynı departman koduyla eksi "düzeltme" satırı yazılır (fatura
- *    değişmez; yeni faturada / iade faturasında görünür). Gece iptal edilir (kayıtlar ona bağlı kalır).
+ *    değişmez; yeni faturada / iade faturasında görünür). Kısmi düzeltilmiş kaydın neti geri alınır (FD-8). Gece iptal edilir (kayıtlar ona bağlı kalır).
  *    Folyoda oluşan alacak kasadan iade edilir.
  */
 class AdvanceBillService
@@ -86,36 +88,22 @@ class AdvanceBillService
         return DB::transaction(function () use ($reservation, $nights, $userId, $out) {
             $rebates = app(RebateService::class);
             foreach ($nights as $night) {
-                $date = $night->stay_date->toDateString();
                 $note = __('pms.adv.release_note', ['date' => $night->stay_date->format('d.m.Y')]);
                 $charges = Posting::query()->where('reservation_night_id', $night->id)->where('source', self::SOURCE)->whereNull('reversal_of_id')
                     ->where('kind', 'charge')->orderBy('id')->get();
                 foreach ($charges as $charge) {
-                    $live = $this->live($charge);
+                    $live = $charge->live();
                     if (! $live) {
                         continue;   // elle çevrilmiş
                     }
-                    if (! $live->invoice_id) {
-                        $this->postings->reverse($live, null, $note, $userId);   // bağlı indirim de çevrilir
-                        $out['reversed'] += (float) $live->amount;
-
-                        continue;
-                    }
                     $discount = $rebates->discountOf($live);
-                    foreach (array_filter([$live, $discount]) as $p) {
-                        if (! $p->invoice_id && $p !== $live) {
-                            $this->postings->reverse($p, null, $note, $userId);
-                            $out['reversed'] += (float) $p->amount;
-
-                            continue;
-                        }
-                        $this->postings->charge($p->folio, $p->transactionCode, -(float) $p->amount, 1, __('pms.adv.correction', ['text' => $p->description]), [
-                            'kind' => 'adjustment', 'source' => self::SOURCE, 'stay_date' => $date, 'note' => $note, 'posted_by' => $userId,
-                            'market_segment_id' => $p->market_segment_id, 'no_routing' => true, 'no_rebate' => true,
-                        ]);
-                        $out['corrected'] -= (float) $p->amount;
+                    $this->undo($live, $note, $userId, $out);   // çevrilince faturasız indirimi de çevrilir
+                    if ($discount = $discount?->fresh()->live()) {
+                        $this->undo($discount, $note, $userId, $out);
                     }
                 }
+                // FD-7: faturalanmış ya da bölünmüş paket satırında hak ters kayıtla kalkmaz
+                app(AllowanceService::class)->revoke($charges->pluck('id')->map(fn ($id) => (int) $id)->all(), Folio::query()->findOrFail($charges->first()->folio_id), $userId);
                 // Mali kayıtlar değişmez ve geceye bağlı kalır: gece silinmez, iptal edilir. Aynı tarih yeniden konaklamaya girerse
                 // ReservationService::buildNights bu satırı yeniden kullanır.
                 $night->update(['status' => 'cancelled', 'posted_posting_id' => null, 'room_id' => null]);   // HATA-102: oda bloke kalmaz
@@ -130,13 +118,26 @@ class AdvanceBillService
         });
     }
 
-    /** Kaydın bugünkü hali: aktarıldıysa hedefteki kopyası; gerçekten çevrildiyse null. */
-    private function live(Posting $p): ?Posting
+    /**
+     * FD-8: kayıt, üzerindeki kısmi düzeltmelerle (Adjust) birlikte, net tutarı kadar geri alınır. Kayıt ve düzeltmeleri faturasızsa önce
+     * düzeltmeler, sonra kayıt çevrilir; biri faturalıysa kalan net tutar kadar düzeltme satırı yazılır (kayda bağlı: aynı gece yeniden ön
+     * faturalanıp yine çözülürse ikinci kez geri verilmez).
+     *
+     * @param  array{nights: int, reversed: float, corrected: float}  $out
+     */
+    private function undo(Posting $p, string $note, ?int $userId, array &$out): void
     {
-        for ($n = 0; $p && $p->reversed_by_id && $n < 50; $n++) {
-            $p = Posting::query()->where('transfer_from_id', $p->id)->first();
+        $adjustments = $this->postings->adjustmentsOf($p);
+        $net = round((float) $p->amount + $adjustments->sum(fn (Posting $a) => (float) $a->amount), 2);
+        if (! $p->invoice_id && ! $adjustments->contains(fn (Posting $a) => (bool) $a->invoice_id)) {
+            foreach ($adjustments as $adjustment) {
+                $this->postings->reverse($adjustment, null, $note, $userId);
+            }
+            $this->postings->reverse($p, null, $note, $userId);
+            $out['reversed'] += $net;
+        } elseif (abs($net) >= 0.005) {
+            $this->postings->correct($p, -$net, __('pms.adv.correction', ['text' => $p->description]), ['source' => self::SOURCE, 'note' => $note, 'posted_by' => $userId]);
+            $out['corrected'] -= $net;
         }
-
-        return $p && ! $p->reversed_by_id ? $p : null;
     }
 }

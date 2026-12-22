@@ -4,6 +4,7 @@ namespace App\Domain\Receivables;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Posting;
+use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
@@ -131,12 +132,7 @@ class ArService
      */
     public function reverseCityLedger(Posting $posting, ?int $userId): void
     {
-        $ids = [(int) $posting->id];
-        for ($p = $posting, $n = 0; $p?->transfer_from_id && $n < 50; $n++) {
-            $ids[] = (int) $p->transfer_from_id;
-            $p = Posting::query()->find($p->transfer_from_id);
-        }
-        $inv = DB::table('pms_ar_invoices')->whereIn('posting_id', $ids)->lockForUpdate()->first();
+        $inv = DB::table('pms_ar_invoices')->whereIn('posting_id', PostingService::chain($posting))->lockForUpdate()->first();
         if (! $inv) {
             return;   // cari faturası olmayan kayıt (eski PMS'ten aktarılmış)
         }

@@ -374,6 +374,11 @@ Varsayılan (Suite8; otel kararı gelene kadar). Kasa → misafir folyosu → **
   - Faturalanmamış kayıt ters kayıtla çevrilir (bağlı indirim de, docs/20 §5); aktarılmışsa hedef folyodaki kopyası çevrilir.
   - Faturalanmış kayıt değiştirilemez: aynı departman koduyla eksi **düzeltme** satırı (`kind = adjustment`, kaynak `advance_bill`) yazılır;
     kesilmiş fatura değişmez, düzeltme sonraki faturada / iade faturasında (Credit Bill) görünür.
+  - Kısmi düzeltilmiş (Adjust) kayıt **neti kadar** geri alınır (FD-8): faturasızsa düzeltmeler ve kayıt çevrilir, faturalıysa kalan net
+    tutar kadar düzeltme satırı yazılır (vergi ve döviz aslıyla orantılı). Düzeltme satırı kayda bağlıdır: gece yeniden ön faturalanıp yine
+    çözülürse eski kayıt ikinci kez geri verilmez.
+  - Gecenin paket satırıyla açılan **harcama hakkı** da kalkar (FD-7, `AllowanceService::revoke`, durum `revoked`): kullanılmayan kısım için
+    yazılmış alacak geri alınır, kullanılmış kısım harcamanın koduyla misafire yazılır. Paket satırı folyoda elle düzeltilince de aynısı olur.
   - Folyoda oluşan alacak kasadan iade edilir. Denetim `advance_bill_released` (gece, çevrilen, düzeltilen tutar).
   - Mali kayıtlar değişmez ve geceye bağlı kalır: gece silinmez, **iptal** edilir; aynı tarih yeniden konaklamaya girerse (uzatma) o
     satır yeniden kullanılır ve gece kapanışı ya da yeni ön fatura onu yazar.

@@ -1684,6 +1684,7 @@ Kaya, Ayşe
     ],
     // Paket harcama hakkı (Suite8 allowance) — AllowanceService
     'allowance' => [
+        'credit_revoked' => 'Hak alacağı geri alındı :code', 'used_revoked' => 'Hak geri alındı, kullanılan kısım :code', 'revoked_note' => 'Hak geri alındı: paket satırı çevrildi.',
         'used' => 'Paket hakkından karşılandı (:code)',
         'unused_credit' => 'Kullanılmayan paket hakkı alacak (:code)',
     ],

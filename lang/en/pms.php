@@ -1684,6 +1684,7 @@ Müller, Anna
     ],
     // Paket harcama hakkı (Suite8 allowance) — AllowanceService
     'allowance' => [
+        'credit_revoked' => 'Allowance credit withdrawn :code', 'used_revoked' => 'Allowance withdrawn, used part :code', 'revoked_note' => 'Allowance withdrawn: the package charge was reversed.',
         'used' => 'Allowance used (:code)',
         'unused_credit' => 'Unused allowance credited (:code)',
     ],

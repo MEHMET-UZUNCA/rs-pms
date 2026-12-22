@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Domain;
 
+use App\Domain\Rates\Services\AllowanceService;
+use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
@@ -458,5 +460,99 @@ class FinanceFixesTest extends DomainTestCase
         $this->assertSame($posting->id, (int) DB::table('pms_ar_invoices')->where('ar_account_id', $account->id)->value('posting_id'));
         $this->assertSame([$payment->id, null], [(int) DB::table('pms_ar_payments')->where('id', $first)->value('reversal_of_id'),
             DB::table('pms_ar_payments')->where('id', $second)->value('reversal_of_id')]);
+    }
+
+    // ---- 7 / 8: ön faturanın çözülmesi ----
+
+    private function guestBalance(): float
+    {
+        return round((float) $this->res->folios()->sum('balance'), 2);
+    }
+
+    private function allowanceNights(string $unused = 'credit'): void
+    {
+        $package = $this->boardPackage(['is_allowance' => true, 'allowance_unused' => $unused]);
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', 'expected')->update(['package_id' => $package]);
+    }
+
+    private function reasonId(): int
+    {
+        return (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'correction')->where('is_active', true)
+            ->where('requires_note', false)->value('id');
+    }
+
+    public function test_released_advance_bill_takes_its_allowances_back(): void
+    {
+        $this->allowanceNights();
+        $before = $this->guestBalance();
+        $advance = app(AdvanceBillService::class);
+        $rows = fn (string $status) => DB::table('pms_reservation_allowances')->where('reservation_id', $this->res->id)->where('status', $status)->count();
+
+        $advance->post($this->res->fresh());
+        $this->assertGreaterThan(0, $granted = $rows('open'));
+        $advance->release($this->res->fresh(), '2026-12-01');
+        $this->assertSame($before, $this->guestBalance());
+        $this->assertSame([0, $granted], [$rows('open'), $rows('revoked')]);
+        app(ReservationService::class)->settleAllowances($this->res->fresh(), null);
+        $this->assertSame($before, $this->guestBalance());
+
+        // alacak çözülmeden önce yazılmışsa (çıkış denemesi) o da geri alınır
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', 'cancelled')->update(['status' => 'expected']);
+        $advance->post($this->res->fresh());
+        $this->assertLessThan(0.0, app(ReservationService::class)->settleAllowances($this->res->fresh(), null));
+        $advance->release($this->res->fresh(), '2026-12-01');
+        $this->assertSame($before, $this->guestBalance());
+    }
+
+    public function test_used_allowance_is_charged_when_its_night_is_released_even_if_invoiced(): void
+    {
+        $this->allowanceNights('forfeit');
+        $before = $this->guestBalance();
+        $advance = app(AdvanceBillService::class);
+        $advance->post($this->res->fresh());
+        $element = DB::table('pms_reservation_allowances')->where('reservation_id', $this->res->id)->orderBy('stay_date')->first();
+        $line = $this->postings()->charge($this->window1(), TransactionCode::query()->findOrFail($element->transaction_code_id), 120);
+        app(AllowanceService::class)->consume([$line], $this->res->id);
+        app(InvoiceService::class)->issue($this->window1(), ['name' => 'Ön'], null, true);
+
+        $advance->release($this->res->fresh(), '2026-12-01');
+        $this->assertSame(round($before + 120, 2), $this->guestBalance());   // gece ödenmiyor: hakla karşılanan harcama misafirin
+        $this->assertSame(0, DB::table('pms_reservation_allowances')->where('reservation_id', $this->res->id)->where('status', '<>', 'revoked')->count());
+    }
+
+    public function test_adjusted_advance_night_is_released_at_its_net(): void
+    {
+        $before = $this->guestBalance();
+        $advance = app(AdvanceBillService::class);
+        $advance->post($this->res->fresh());
+        $room = Posting::query()->where('idempotency_key', 'like', 'advance:%:room')->orderByDesc('id')->firstOrFail();
+        $this->postings()->adjust($room, 200, $this->reasonId());
+        $out = $advance->release($this->res->fresh(), '2026-12-01');
+        $this->assertSame($before, $this->guestBalance());
+        $this->assertSame(0.0, $out['corrected']);
+    }
+
+    public function test_invoiced_adjusted_advance_night_is_corrected_once_at_its_net(): void
+    {
+        $before = $this->guestBalance();
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', 'expected')->update(['currency_code' => 'EUR', 'amount' => 100]);
+        $advance = app(AdvanceBillService::class);
+        $advance->post($this->res->fresh());
+        $room = Posting::query()->where('idempotency_key', 'like', 'advance:%:room')->orderByDesc('id')->firstOrFail();
+        $this->postings()->adjust($room, 1025, $this->reasonId());   // 100 EUR × 41 = 4.100; dörtte biri
+        app(InvoiceService::class)->issue($this->window1(), ['name' => 'Ön'], null, true);
+
+        $advance->release($this->res->fresh(), '2026-12-01');
+        $this->assertSame($before, $this->guestBalance());
+        $fix = Posting::query()->where('source', 'advance_bill')->where('kind', 'adjustment')->where('adjustment_of_id', $room->id)->sole();
+        $this->assertSame([-3075.0, 'EUR', -75.0], [(float) $fix->amount, $fix->foreign_currency, (float) $fix->foreign_amount]);
+        $this->assertEqualsWithDelta(-0.75 * (float) $room->tax_amount, (float) $fix->tax_amount, 0.01);
+        $this->assertEqualsWithDelta((float) $fix->tax_amount, (float) $fix->taxes()->sum('tax_amount'), 0.001);
+
+        // yeniden uzatılıp yeniden ön faturalanan gece çözülünce eski (düzeltilmiş) kayıt ikinci kez geri verilmez
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', 'cancelled')->update(['status' => 'expected']);
+        $advance->post($this->res->fresh());
+        $advance->release($this->res->fresh(), '2026-12-01');
+        $this->assertSame($before, $this->guestBalance());
     }
 }

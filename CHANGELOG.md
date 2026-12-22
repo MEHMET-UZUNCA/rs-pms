@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **FD-7: ön faturası çözülen gecenin harcama hakkı da kalkar:** erken çıkışta gecenin ücreti geri alınıyor, hakkı açık kalıp çıkışta ikinci
+  kez alacak yazılıyordu. Paket satırı geri alınınca hak kapanır; yazılmış alacak geri alınır, kullanılmış kısım misafire yazılır. Folyoda
+  elle düzeltilen paket satırında da aynı.
+- **FD-8: düzeltilmiş ön fatura gecesi neti kadar geri alınır:** kısmi düzeltme (Adjust) olan gecede konaklama kısaltılamıyor, faturalıysa
+  fazla alacak yazılıyordu. Fatura düzeltme satırı artık döviz ve vergiyi aslıyla orantılı taşır; aynı gece iki kez ön faturalanıp çözülünce
+  eski kayıt ikinci kez geri verilmez. Belge: docs/20 §9. Test: `FinanceFixesTest`.
 - **FD-4: folyoda düzeltilen şehir hesabı (City Ledger) ödemesi cari faturayı da kapatır:** ödeme düzeltilince cari hesaptaki fatura açık
   kalıyordu. Kayıt faturaya bağlanır (`pms_ar_invoices.posting_id`, göç eski kayıtları da bağlar); ikisi aynı işlemde çevrilir. Fatura
   ödenmiş, dağıtılmış, silinmiş ya da aktarılmışsa düzeltme açıklamayla reddedilir. Bu sürümden önce düzeltilmiş ödemelerin açık kalmış cari

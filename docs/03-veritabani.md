@@ -459,7 +459,7 @@ pms_package_elements: id, package_id FK, transaction_code_id FK  — Kahvaltı g
                       outlet_id FK null             — Hakkın kullanılabileceği outlet (boşsa elemanın kodu)
                       allowance_unused              — forfeit (otelde kalır, Varsayılan (Suite8)) / credit (misafire alacak)
 pms_reservation_allowances: id, property_id, reservation_id, folio_id, package_id, package_element_id, transaction_code_id, outlet_id,
-                      posting_id UQ (hakkı veren gece kaydı), stay_date, amount, used, unused_action, status (open/settled),
+                      posting_id UQ (hakkı veren gece kaydı), stay_date, amount, used, unused_action, status (open/settled/revoked),
                       settled_amount, settled_posting_id, settled_at
 ```
 Gece kapanışında paketli oda ücreti: *oda geliri = gecelik fiyat − paket elemanları*; her eleman kendi işlem koduna ayrı kayıt.

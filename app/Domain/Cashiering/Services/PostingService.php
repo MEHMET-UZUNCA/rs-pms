@@ -9,10 +9,12 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -176,6 +178,7 @@ class PostingService
             app(ArService::class)->reverseCityLedger($original, $userId);   // FD-4: şehir hesabı ödemesinin cari faturası
             app(VoucherService::class)->onPostingReversed((int) $original->id, $userId);   // çekle alınan ödeme çevrilince çek yeniden etkin
             app(RebateService::class)->onPostingReversed($original, $userId);   // harcama çevrilince indirimi de çevrilir
+            app(AllowanceService::class)->revoke(self::chain($original), $original->folio, $userId);   // FD-7: paket satırının açtığı harcama hakkı da kalkar
             if ($original->kind === 'deposit' && $original->folio->reservation_id) {   // HATA-87: depozito ödemesi çevrilince istekler yeniden hesaplanır
                 app(\App\Domain\Reservations\Services\DepositService::class)->recompute(\App\Domain\Reservations\Models\Reservation::query()->findOrFail($original->folio->reservation_id));
             }
@@ -319,13 +322,37 @@ class PostingService
     /** Kayda (ve aktarıldıysa aktarım zincirindeki aslına) yazılmış, çevrilmemiş kısmi düzeltmelerin toplamı (işaretli). */
     public function adjustedTotal(Posting $posting): float
     {
+        return round((float) $this->adjustmentsOf($posting)->sum(fn (Posting $p) => (float) $p->amount), 2);
+    }
+
+    /** @return Collection<int, Posting> kaydın (aktarım zinciriyle) çevrilmemiş düzeltmeleri */
+    public function adjustmentsOf(Posting $posting): Collection
+    {
+        return Posting::query()->whereIn('adjustment_of_id', self::chain($posting))->whereNull('reversed_by_id')->orderBy('id')->get();
+    }
+
+    /** @return list<int> kayıt ve aktarıldıysa zincirdeki asılları */
+    public static function chain(Posting $posting): array
+    {
         $ids = [(int) $posting->id];
-        for ($p = $posting, $n = 0; $p->transfer_from_id && $n < 50; $n++) {
+        for ($p = $posting, $n = 0; $p?->transfer_from_id && $n < 50; $n++) {
             $ids[] = (int) $p->transfer_from_id;
-            $p = Posting::query()->find($p->transfer_from_id) ?? new Posting;
+            $p = Posting::query()->find($p->transfer_from_id);
         }
 
-        return round((float) Posting::query()->whereIn('adjustment_of_id', $ids)->whereNull('reversed_by_id')->sum('amount'), 2);
+        return $ids;
+    }
+
+    /**
+     * Faturalanmış (çevrilemeyen) kaydın karşılığı: aynı kod, aynı vergi oranı ve aynı dövizle $amount tutarında (işaretli) düzeltme satırı.
+     * Kayda bağlanır (adjustment_of_id): sonraki işlem aynı tutarı ikinci kez geri vermez.
+     */
+    public function correct(Posting $posting, float $amount, string $description, array $attributes = []): Posting
+    {
+        return $this->write($posting->folio, $posting->transactionCode, round($amount, 2), 1, $description, $attributes + [
+            'kind' => 'adjustment', 'ledger' => $posting->ledger, 'adjustment_of_id' => $posting->id, 'stay_date' => $posting->stay_date,
+            'outlet_id' => $posting->outlet_id, 'market_segment_id' => $posting->market_segment_id, 'skip_tax' => true, 'tax_from' => $posting,
+        ] + self::foreignOf($posting, (float) $posting->amount != 0.0 ? $amount / (float) $posting->amount : 0));
     }
 
     /**
