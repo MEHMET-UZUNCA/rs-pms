@@ -767,8 +767,9 @@ gününden sonraki gece yarısından sonra çalışır ("may not go beyond today
   sonra kapanır); iş günü bugünden gerideyse kapanışlar art arda yapılarak bugüne getirilir. Ekranda iş gününü değiştiren bir alan yoktur.
 - İlk gece kapanışı (ilk iş günü kapanınca) `pms_business_dates`'e ilk satırı yazar; o zamana kadar tablo boştur.
 - Fidelio'dan geçişte RS PMS'in iş günü, Fidelio'nun açık iş günüyle (son kapanış + 1) aynı olmalıdır. Kurulum geçiş gününden önce
-  yapılırsa iş günü kurulum gününde kalır. Aktarımın sırası ve iş gününün geçiş gecesinde nasıl hizalanacağı veri aktarımı aşamasında
-  belirlenir (docs/28 §28.3).
+  yapılır ve aktarım günler sürer; iş günü bu sürede kurulum gününde kalır. Geçiş gecesi `php artisan pms:set-business-date YYYY-AA-GG`
+  ile bir kez eşitlenir (bakım modunda, yalnız hiç gece kapanışı yapılmamış ve RS PMS'te doğmuş kayıt yokken): docs/28 §28.2 adım 4a,
+  §28.3 "İş günü hizalama". Bunun için sıfırlama (a) **yapılmaz**.
 
 ### (a) Veritabanını sıfırlama: `scripts/sifirla.sh`
 

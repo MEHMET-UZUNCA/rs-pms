@@ -2,6 +2,21 @@
 
 ## Geliştirme
 
+- **Canlıya geçişte iş günü hizalama: `pms:set-business-date YYYY-AA-GG`:** aktarım günler sürer, RS PMS iş günü kurulum gününde kalır.
+  Geçiş gecesi Fidelio'nun açık iş gününe (son kapanış + 1) bir kez eşitlenir; boş gece kapanışı çalıştırılmaz, yeniden sıfırlama
+  yapılmaz. Varsayılan (Suite8).
+  - Yalnız RS PMS hiç gece kapanışı yapmamışken ve RS PMS'te doğmuş kayıt yokken çalışır; zorlama seçeneği yok. Aktarımla gelen kayıt
+    engel değildir: folyo kaydı `source = import` ve `legacy_id` dolu, fatura / cari fatura `legacy_id` dolu. Belirsiz olan (ör.
+    `legacy_id`'siz import, Simphony kaydı, cari tahsilat, kasa vardiyası) reddedilir.
+  - Tarih otelin bugününden ileri olamaz; geri alınırken sonraki güne yazılmış aktarım kaydı varsa ret. Bakım modu ister, gece kapanışı
+    kilidini ve otel satırını kilitler, engelleri kilit altında yeniden sayar.
+  - Eski → yeni tarihi ve etkilenen rezervasyonları gösterir: yeni günde gelen, içeride, çıkışı geçmiş içeride, gelişi geçmiş kesin /
+    opsiyon (hiçbir kapanışta no-show olmaz, uyarılır). Onay ister; `--dry-run`; denetim kaydı (`business_date_set`).
+  - Müsaitlik, biten arızalar ve blok bırakma yeni güne göre yenilenir. İstatistik, sıra numarası ve kur yenilenmez; gerekçesi docs/28 §28.3
+    tablosunda.
+  - docs/28 §28.2 adım 4a ve §28.3 "İş günü hizalama", "Paralel dönemde iş günü"; docs/15 §15.14 bağlandı.
+
+  Test: `SetBusinessDateTest`.
 - **Sıfırdan kurulum provası ve `scripts/sifirla.sh`:** canlı git ile sıfırdan kurulacak (henüz veri yok, Fidelio aktarımı sonra).
   docs/15 baştan sona denendi: ayrı klasör, root olmayan hesap, yalnız kendi veritabanında yetkili MariaDB kullanıcısı,
   `APP_ENV=production`.
