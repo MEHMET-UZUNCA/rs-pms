@@ -52,6 +52,13 @@
   Yeni *Tamamlama* imleci (Ayarlar → Fidelio aktarımı; `pms:fidelio-complete`) aktarılmış profillere profilleri yeniden okumadan
   yalnız bu view'ları ekler: parti, duraklat / sürdür / baştan, aktarım kilidi altında, tekrarında çift kayıt yok. EN + TR.
   Belge: docs/06 §6.10, docs/fidelio/kolon-kolon.md. Test: `FidelioCompletionTest`. (M.U)
+- **Profilde boşaltılan adres silinir (SORU-39):** adresin alanları boşaltılıp kaydedilince boşalır, hepsi boşsa adres silinir; önceden ülke
+  seçili kalınca eski sokak ve şehir sessizce duruyordu. Eski hâli değişiklik kaydında kalır, Fidelio aktarımı geri getirmez. (M.U)
+- **"Fidelio kaydı" ekranı bütün view'ları gösterir (SORU-38):** profilde kimlik bildirimi, bağlı profiller ve üyelik kartları, rezervasyonda ek
+  misafirler ayrı bölümdür (ham kaydı varsa). İngilizce ekranda RS PMS karşılığı açıklamaları İngilizcedir. (M.U)
+- **Değişiklik kaydında tam metin (HATA-148):** silinen satırın eski hâli ve uzun değerler 60 karakterde kesiliyordu; tıklanınca bütün alanlar
+  tam metniyle açılır. Tablo ve bilinen alan adları Türkçe / İngilizcedir, JSON ve sınıf adı görünmez. Silinen kimlik belgesinin numarası
+  izde kalır (SORU-40). (M.U)
 - **Silinen verinin izi süresiz kalır:** eski kayıt temizliği (Kayıt günlüğünü sil, gün sonra) silinen satırın verisini taşıyan değişiklik
   kayıtlarını (silme, profil birleştirme, ezilen takvim günleri) silmez. Öteki kayıtlar eskisi gibi temizlenir. (M.U)
 - **Silinen satır değişiklik kaydında kalır:** ekrandan silinen (ya da kaydederken listeden çıkarılan) satır, silinmeden önce alt satırlarıyla

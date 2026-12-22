@@ -5,6 +5,7 @@ namespace Tests\Feature\Migration;
 use App\Domain\Migration\FidelioColumns;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\LegacyGapRecorder;
+use App\Domain\Migration\LegacyRawRecords;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -88,6 +89,51 @@ class FidelioRecordScreenTest extends DomainTestCase
         if ($own) {
             $this->actingAs($this->admin)->get(route('profiles.fidelio', $own))->assertNotFound();
         }
+    }
+
+    /** SORU-38: profile bağlı view'ların ham kaydı ayrı bölüm; kaydı olmayan view'ın bölümü yok. İngilizce ekranda açıklamalar İngilizce. */
+    public function test_every_raw_view_of_the_profile_and_reservation_is_a_section_and_descriptions_follow_the_language(): void
+    {
+        $this->importProfiles([$this->profileRow('1002'), $this->profileRow('1003')]);
+        $id = (int) DB::table('pms_profiles')->where('legacy_id', '1002')->value('id');
+        LegacyRawRecords::store($this->property, 'identities', 'PRO_GIYKIMBIL', '1002', [
+            ['PROFILE_ID' => '1002', 'BABAADI' => 'MEHMET', 'GELISTARIHI' => '2024-05-01', 'SIRANO' => '1'], ['PROFILE_ID' => '1002', 'BABAADI' => 'MEHMET', 'GELISTARIHI' => '2023-01-01', 'SIRANO' => '2']]);
+        LegacyRawRecords::store($this->property, 'cards', 'PRO_ISV_MEMBERCARDINFO', '1002', [['PROFILE_ID' => '1002', 'CARDROLE' => '4', 'CARDVALUE' => 'SADIK-77']]);
+        LegacyRawRecords::store($this->property, 'links', 'PRO_ISV_IND_FAM_LINKS', '1003', [['PROFILE_ID' => '1003', 'LINKED_PROFILE_ID' => '1002', 'LINK_TYPE' => 'SPOUSE']]);   // başka profilin
+        $views = function (string $url): array {
+            preg_match_all('/data-legacy-record="(\w+)"/', $this->actingAs($this->admin)->get($url)->assertOk()->getContent(), $m);
+
+            return $m[1];
+        };
+        app()->setLocale('en');
+        $url = route('profiles.fidelio', $id);
+        $this->assertSame(['PRO_ISV_PROFILEINFO', 'PRO_GIYKIMBIL', 'PRO_ISV_MEMBERCARDINFO'], $views($url));
+        $this->actingAs($this->admin)->get($url)->assertSee('Identity notification')->assertSee('Changing row by row (2 rows)')->assertSee('SADIK-77')
+            ->assertSee('Derived (checked_in_at)')->assertSee('Not used (list row number)')->assertDontSee('Türetilir')->assertDontSee('Kullanılmaz')
+            ->assertDontSee('Linked profiles');
+
+        // Yalnız bağlı view'ın ham kaydı olan profilde de açılır
+        DB::table('pms_legacy_raw_records')->where('legacy_id', '1003')->where('entity', 'profiles')->delete();
+        $this->assertSame(['PRO_ISV_IND_FAM_LINKS'], $views(route('profiles.fidelio', DB::table('pms_profiles')->where('legacy_id', '1003')->value('id'))));
+
+        $res = $this->reservation($this->roomType(), $this->rateCode(), '2026-12-01', 2);
+        DB::table('pms_reservations')->where('id', $res)->update(['legacy_system' => 'fidelio', 'legacy_id' => '900-2']);
+        LegacyRawRecords::store($this->property, 'reservations', 'PRO_ISV_RESERVATIONINFO', '900', [['RESERVATION_ID' => '900', 'GUESTNAME' => 'Kaya']]);
+        $this->assertSame(['PRO_ISV_RESERVATIONINFO'], $views(route('reservations.fidelio', $res)));
+        LegacyRawRecords::store($this->property, 'guests', 'PRO_ISV_MULTIGUEST_LIST', '900', [['RESERVATION_ID' => '900', 'MULTIGUEST_PROFILE_ID' => '1003']]);
+        $this->assertSame(['PRO_ISV_RESERVATIONINFO', 'PRO_ISV_MULTIGUEST_LIST'], $views(route('reservations.fidelio', $res)));
+    }
+
+    public function test_every_column_description_has_an_english_text(): void
+    {
+        foreach (FidelioColumns::MAP as $view => $map) {
+            foreach ($map as $column => $target) {
+                $this->assertSame($target, FidelioColumns::label($target, 'tr'));
+                $this->assertDoesNotMatchRegularExpression('/[çğıöşüÇĞİÖŞÜ]|\b(ham|yoksa|kendisi|gece|toplam|kadar|tek|harf)\b/ui', (string) FidelioColumns::label($target, 'en'),
+                    "{$view}.{$column}: FidelioColumns::EN'e İngilizcesi eklenmeli");
+            }
+        }
+        $this->assertNull(FidelioColumns::label(null, 'en'));
     }
 
     public function test_reservation_card_shows_common_columns_and_night_by_night_changes_for_every_room(): void
