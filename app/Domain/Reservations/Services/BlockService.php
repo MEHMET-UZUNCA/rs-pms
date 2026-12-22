@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Gate;
  *    rezervasyonlardan sayılır; opsiyon / bırakma gününde alınmamış odalar bırakılır (released).
  *  - Kotadan rezervasyon (pick-up): rooming list'teki her isim için ayrı rezervasyon; isim yoksa grup adıyla açılır, sonra kartta düzeltilir.
  *  - Toplu işler: boş ve temiz odaları otomatik atama, toplu giriş.
+ *  - Bloğa bağla / bloktan çıkar: var olan bireysel rezervasyon üye olur ya da üyelikten çıkar (attach / detach); kota yetmezse uyarır, kaydeder.
  *  - Ana hesap (master): grup adına rezervasyonsuz hesap; üyelerin oda ve pansiyon ücretleri gece kapanışında buraya yönlendirilir.
  */
 class BlockService
@@ -221,9 +222,9 @@ class BlockService
      *
      * @return int kesinleşen üye sayısı
      */
-    public static function confirmMembers(Block $block, ?int $userId, ?string $source = null): int
+    public static function confirmMembers(Block $block, ?int $userId, ?string $source = null, ?int $onlyId = null): int
     {
-        $ids = Reservation::query()->where('block_id', $block->id)->where('status', 'tentative')->pluck('id')->all();
+        $ids = Reservation::query()->where('block_id', $block->id)->where('status', 'tentative')->when($onlyId, fn ($q) => $q->whereKey($onlyId))->pluck('id')->all();
         if (! $ids) {
             return 0;
         }
@@ -257,8 +258,11 @@ class BlockService
     /**
      * recountPickup'ın statik hâli: ReservationService bloğun üyesinde her değişiklikte (iptal, no-show, tarih, oda tipi, geri alma) çağırır
      * — Suite8'de "alınan" sayısı hemen güncellenir (HATA-12). BlockService ReservationService'e bağlı olduğundan statik.
+     *
+     * @param  bool  $allowOver  alınan kotayı aşabilir: var olan rezervasyonu bağlama (uyarır, kaydeder). Eski PMS eşitlemesi de reddedilmez
+     *                           (kaynakta olmuş değişiklik; üye Fidelio'dan gelmiş olabilir)
      */
-    public static function recount(int $blockId): void
+    public static function recount(int $blockId, bool $allowOver = false): void
     {
         $picked = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
             ->where('r.block_id', $blockId)->whereNotIn('r.status', ['cancelled', 'no_show'])->where('n.status', '!=', 'cancelled')
@@ -278,7 +282,7 @@ class BlockService
             $p = (int) ($picked[$row->room_type_id.'|'.substr((string) $row->date, 0, 10)]->c ?? 0);
             // HATA-107: alınan kota üstüne çıkamaz (Varsayılan (Suite8): reddedilir). Kota düşürme, iptal geri alma, oda tipi değişikliği
             // hepsi buradan geçer; çağıran işlem (transaction) geri alınır. Zaten fazla olan eski veri azaltılırken engellenmez.
-            if ($p > (int) $row->allotted && $p > (int) $row->picked_up) {
+            if (! $allowOver && ! SyncContext::syncing() && $p > (int) $row->allotted && $p > (int) $row->picked_up) {
                 throw new ReservationException(__('pms.err.block_over_allotment', ['date' => CarbonImmutable::parse($row->date)->format('d.m.Y'),
                     'type' => (string) DB::table('pms_room_types')->where('id', $row->room_type_id)->value('code'), 'allotted' => (int) $row->allotted, 'picked' => $p]));
             }
@@ -361,6 +365,132 @@ class BlockService
 
             return $created;
         });
+    }
+
+    /** Bloğa bağlanabilen rezervasyon durumları (bekleme listesi oda tutmaz, önce kesinleşir) */
+    public const ATTACHABLE = ['tentative', 'confirmed', 'in_house'];
+
+    /**
+     * Rezervasyonun bağlanabileceği bloklar: iptal değil, durum kodu alıma açık, blok tarihleri konaklamayı kapsar ve oda tipinin her gecesinde
+     * kota satırı var. Kotası yetmeyen blok da listelenir (kalan 0; bağlamada uyarılır).
+     *
+     * @return Collection<int, object{id: int, code: string, name: string, status: string, start_date: string, end_date: string, rate_code_id: ?int, rate_code: ?string, remaining: int}>
+     */
+    public function candidates(Reservation $reservation, ?int $blockId = null): Collection
+    {
+        if ($reservation->block_id || $reservation->is_day_use || ! in_array($reservation->status, self::ATTACHABLE, true)) {
+            return collect();
+        }
+        [$from, $to] = [$reservation->arrival_date->toDateString(), $reservation->departure_date->toDateString()];
+
+        return DB::table('pms_blocks as b')->join('pms_block_inventory as bi', 'bi.block_id', '=', 'b.id')->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'b.rate_code_id')
+            ->leftJoin('pms_block_statuses as s', fn ($j) => $j->on('s.property_id', '=', 'b.property_id')->on('s.code', '=', 'b.block_status'))
+            ->where('b.property_id', $reservation->property_id)->whereNull('b.deleted_at')->where('b.status', '!=', 'cancelled')
+            ->where(fn ($q) => $q->whereNull('b.block_status')->orWhere('s.open_for_pickup', true))
+            ->when($blockId, fn ($q) => $q->where('b.id', $blockId))
+            ->where('b.start_date', '<=', $from)->where('b.end_date', '>=', $to)
+            ->where('bi.room_type_id', $reservation->room_type_id)->where('bi.date', '>=', $from)->where('bi.date', '<', $to)
+            ->groupBy('b.id', 'b.code', 'b.name', 'b.status', 'b.start_date', 'b.end_date', 'b.rate_code_id', 'rc.code')
+            ->havingRaw('COUNT(*) = ?', [(int) $reservation->arrival_date->diffInDays($reservation->departure_date)])
+            ->orderBy('b.start_date')->orderBy('b.code')->limit(100)
+            ->selectRaw('b.id, b.code, b.name, b.status, b.start_date, b.end_date, b.rate_code_id, rc.code AS rate_code,
+                MIN(CASE WHEN bi.allotted > bi.picked_up + bi.released THEN bi.allotted - bi.picked_up - bi.released ELSE 0 END) AS remaining')->get();
+    }
+
+    /**
+     * Var olan bireysel rezervasyonu bloğa bağlar (Suite8): oda blok kotasından düşer. Kota yetmezse kaydeder ve uyarır (otel kararı, SORU-36
+     * gibi). Fiyat, pazar, acenta değişmez; yalnız $useRate ile bloğun fiyat kodu ve gece fiyatları gelmemiş gecelere uygulanır (elle fiyatlı
+     * gece korunur). Kesin blokta opsiyonlu rezervasyon kesinleşir (HATA-109).
+     *
+     * @return list<string> uyarılar
+     */
+    public function attach(Reservation $reservation, int $blockId, bool $useRate, ?int $userId): array
+    {
+        return DB::transaction(function () use ($reservation, $blockId, $useRate, $userId) {
+            // Rezervasyon → oda → oda tiplerinin hepsi (kota her tipin müsaitliğini yeniler) → blok
+            $this->reservations->lockForWrite($reservation, [], $this->allTypes((int) $reservation->property_id));
+            if ($reservation->block_id) {
+                throw new ReservationException(__('pms.block.err_in_block'));
+            }
+            if (! in_array($reservation->status, self::ATTACHABLE, true)) {
+                throw new ReservationException(__('pms.block.err_attach_status', ['status' => __('pms.res.statuses.'.$reservation->status)]));
+            }
+            $block = Block::query()->where('property_id', $reservation->property_id)->lockForUpdate()->find($blockId);
+            if (! $block || $this->candidates($reservation, $blockId)->isEmpty()) {   // liste açıldıktan sonra blok ya da rezervasyon değişmiş olabilir
+                throw new ReservationException(__('pms.block.err_not_suitable'));
+            }
+            self::recount($blockId, true);
+            $before = $this->nightsOf($block, $reservation);
+            $reservation->update(['block_id' => $block->id, 'group_profile_id' => $reservation->group_profile_id ?: $block->group_profile_id, 'updated_by' => $userId]);
+            $confirmed = $block->status === 'definite' ? self::confirmMembers($block, $userId, onlyId: (int) $reservation->id) > 0 : false;
+            self::recount($blockId, true);
+            // Kota yetmeyen geceler: bu rezervasyonla alınan arttı ama kalan oda yoktu (odayı paylaşan üye yeni oda almaz)
+            $bd = self::businessDate((int) $block->property_id)->toDateString();
+            $short = $this->nightsOf($block, $reservation)->filter(fn ($n, $date) => $date >= $bd && (int) $n->picked_up > (int) $before[$date]->picked_up
+                && (int) $before[$date]->allotted <= (int) $before[$date]->picked_up + (int) $before[$date]->released)->keys()->all();
+            $this->availability->rebuild((int) $reservation->property_id, $reservation->arrival_date->toImmutable(), $reservation->departure_date->toImmutable());
+            if ($confirmed && ($short || ! $this->deducts($block))) {
+                app(BookingRules::class)->assertCapacity($reservation->fresh());   // kesinleşen opsiyon kotadan karşılanmıyor: otelden oda düşer
+            }
+            if ($useRate && $block->rate_code_id) {
+                $this->reservations->useBlockRate($reservation->fresh(), (int) $block->rate_code_id, $userId);
+            }
+            Audit::record('reservation', (int) $reservation->id, 'block_attached', null, ['block' => $block->code] + ($short ? ['over_quota' => $short] : []),
+                null, (int) $reservation->property_id);
+
+            return $short ? [__('pms.block.attach_over', ['block' => $block->code, 'dates' => collect($short)->take(10)
+                ->map(fn ($d) => CarbonImmutable::parse($d)->format('d.m.Y'))->implode(', ').(count($short) > 10 ? ' …' : '')])] : [];
+        }, 3);
+    }
+
+    /**
+     * Rezervasyonu bloktan çıkarır: oda bloğun kotasına döner (bırakılmış gecede otele), ana hesaba yönlendirmesi kalkar; fiyat değişmez.
+     * Kesin blokta oda bloğa geri ayrılacağından otel bir oda daha tutar: overbooking'e düşen gecede yetkili "yine de" ile geçer.
+     */
+    public function detach(Reservation $reservation, ?int $userId): Block
+    {
+        return DB::transaction(function () use ($reservation, $userId) {
+            $this->reservations->lockForWrite($reservation, [], $this->allTypes((int) $reservation->property_id));
+            if (! $reservation->block_id) {
+                throw new ReservationException(__('pms.block.err_no_block'));
+            }
+            if (in_array($reservation->status, ['cancelled', 'no_show', 'checked_out'], true)) {
+                throw new ReservationException(__('pms.err.closed_reservation', ['status' => __('pms.res.statuses.'.$reservation->status)]));
+            }
+            $block = Block::query()->withTrashed()->lockForUpdate()->findOrFail($reservation->block_id);
+            $this->removeRouting($block, [(int) $reservation->id]);
+            [$from, $to] = [$reservation->arrival_date->toImmutable(), $reservation->departure_date->toImmutable()];
+            $free = fn () => DB::table('pms_inventory_daily')->where('property_id', $reservation->property_id)->where('room_type_id', $reservation->room_type_id)
+                ->where('date', '>=', $from->max(self::businessDate((int) $reservation->property_id))->toDateString())->where('date', '<', $to->toDateString())
+                ->orderBy('date')->pluck('available', 'date')->mapWithKeys(fn ($n, $d) => [substr((string) $d, 0, 10) => (int) $n]);
+            $this->availability->rebuild((int) $reservation->property_id, $from, $to);
+            $before = $free();
+            $reservation->update(['block_id' => null, 'updated_by' => $userId]
+                + ($block->group_profile_id && (int) $reservation->group_profile_id === (int) $block->group_profile_id ? ['group_profile_id' => null] : []));
+            self::recount((int) $block->id);
+            $this->availability->rebuild((int) $reservation->property_id, $from, $to);
+            $less = $free()->filter(fn ($n, $d) => $n < ($before[$d] ?? $n))->keys();
+            if ($less->isNotEmpty()) {
+                app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($less->first()), CarbonImmutable::parse($less->last())->addDay());
+            }
+            Audit::record('reservation', (int) $reservation->id, 'block_detached', ['block' => $block->code], null, null, (int) $reservation->property_id);
+
+            return $block;
+        }, 3);
+    }
+
+    /** @return list<int> */
+    private function allTypes(int $propertyId): array
+    {
+        return DB::table('pms_room_types')->where('property_id', $propertyId)->where('is_pseudo', false)->whereNull('deleted_at')->pluck('id')->all();
+    }
+
+    /** @return Collection<string, object> bloğun, rezervasyonun oda tipindeki geceleri (tarih => kota satırı) */
+    private function nightsOf(Block $block, Reservation $reservation): Collection
+    {
+        return DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $reservation->room_type_id)
+            ->where('date', '>=', $reservation->arrival_date->toDateString())->where('date', '<', $reservation->departure_date->toDateString())
+            ->orderBy('date')->get()->keyBy(fn ($r) => substr((string) $r->date, 0, 10));
     }
 
     /**

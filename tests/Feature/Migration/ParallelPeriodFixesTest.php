@@ -396,6 +396,31 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertSame(0, DB::table('pms_audit_logs')->where('action', 'overbooking_approved')->count());
     }
 
+    /** Bloğa bağlanmış Fidelio rezervasyonu: kaynakta uzaması dolu kotada da uygulanır, blok bağı ve fiyat kodu kalır, "alınan" yenilenir. */
+    public function test_reservation_attached_to_a_block_follows_fidelio_and_the_pickup_is_recounted(): void
+    {
+        $this->source->live = array_merge($this->rows('9801', $this->d(2), $this->d(3), 0), $this->rows('9802', $this->d(3), $this->d(4), 0));
+        $this->sync();
+        $r = $this->res('9801');
+        $block = app(BlockService::class)->save($this->property, ['code' => 'FID', 'name' => 'Fid', 'type' => 'group', 'status' => 'tentative', 'profile_id' => $r->profile_id,
+            'start_date' => $this->d(2), 'end_date' => $this->d(4), 'rate_code_id' => $r->rate_code_id, 'market_segment_id' => $r->market_segment_id, 'source_code_id' => $r->source_code_id],
+            [$this->type => 1], null, null);
+        foreach (['9801', '9802'] as $legacy) {
+            $this->assertSame([], app(BlockService::class)->attach($this->res($legacy), $block->id, false, $this->user->id));
+        }
+        $picked = fn () => DB::table('pms_block_inventory')->where('block_id', $block->id)->orderBy('date')->pluck('picked_up')->map(fn ($n) => (int) $n)->all();
+        $this->assertSame([1, 1], $picked());
+
+        $this->source->live = array_merge($this->rows('9801', $this->d(2), $this->d(4), 0), $this->rows('9802', $this->d(3), $this->d(4), 0));
+        $this->sync();
+        $r = $this->res('9801');
+        $this->assertSame([$this->d(4), $block->id, [1, 2]], [$r->departure_date->toDateString(), (int) $r->block_id, $picked()],
+            json_encode(DB::table('pms_migration_changes')->where('legacy_id', '9801')->get(['field', 'result', 'note'])));
+        $this->source->live = array_merge($this->rows('9801', $this->d(2), $this->d(3), 0), $this->rows('9802', $this->d(3), $this->d(4), 12, null, ['RESERVATIONSTATUS' => 3]));
+        $this->sync();
+        $this->assertSame([1, 0], $picked());
+    }
+
     /** Elle no-show personel değişikliğidir: kaynak hâlâ "rezerve" ya da "içeride" derken eşitleme ezmez, ücret kararı durur. */
     public function test_manual_no_show_is_not_overwritten(): void
     {

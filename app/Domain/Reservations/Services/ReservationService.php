@@ -432,6 +432,26 @@ class ReservationService
         });
     }
 
+    /**
+     * "Bloğa bağla"da kullanıcının seçtiği blok fiyatı: rezervasyon bloğun fiyat koduna geçer, gelmemiş geceler blok gece fiyatıyla (yoksa fiyat
+     * koduyla) yeniden fiyatlanır; elle fiyatlı gece korunur. Kod zaten aynıysa yalnız geceler yenilenir (blok gece fiyatı farklı olabilir).
+     */
+    public function useBlockRate(Reservation $reservation, int $rateCodeId, ?int $userId = null): Reservation
+    {
+        if ((int) $reservation->rate_code_id !== $rateCodeId) {
+            return $this->update($reservation, ['rate_code_id' => $rateCodeId], $userId);
+        }
+
+        return DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
+            $this->assertAuditAllows($reservation);
+            $this->repriceExpected($reservation);
+            app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);
+
+            return $reservation->fresh(['nightRows']);
+        });
+    }
+
     public function cancel(Reservation $reservation, int $reasonCodeId, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $reasonCodeId, $userId) {
@@ -1130,8 +1150,9 @@ class ReservationService
         $promoPlan = $manual === null ? app(PromotionService::class)->plan($reservation, array_keys($overrides)) : null;
         $promoRows = [];
         $belowPackage = [];   // HATA-100
-        // Düşük (b): blok gece fiyatı (Suite8 block rate) — elle / gece fiyatı yoksa fiyat kodunun yerine; elle fiyat sayılmaz
-        $blockRates = $reservation->block_id ? DB::table('pms_block_inventory')->where('block_id', $reservation->block_id)->where('room_type_id', $reservation->room_type_id)
+        // Düşük (b): blok gece fiyatı (Suite8 block rate) — elle / gece fiyatı yoksa fiyat kodunun yerine; elle fiyat sayılmaz. Yalnız bloğun fiyat
+        // kodundaki üyeye: bağlanırken kendi fiyat kodunu koruyan rezervasyonun fiyatı sonraki tarih / kişi değişikliğinde de değişmez
+        $blockRates = $reservation->block_id && (int) DB::table('pms_blocks')->where('id', $reservation->block_id)->value('rate_code_id') === (int) $reservation->rate_code_id ? DB::table('pms_block_inventory')->where('block_id', $reservation->block_id)->where('room_type_id', $reservation->room_type_id)
             ->whereNotNull('rate_override')->get(['date', 'rate_override'])->mapWithKeys(fn ($r) => [substr((string) $r->date, 0, 10) => (float) $r->rate_override])->all() : [];
 
         for ($day = CarbonImmutable::parse($reservation->arrival_date); $day->lte($last); $day = $day->addDay()) {

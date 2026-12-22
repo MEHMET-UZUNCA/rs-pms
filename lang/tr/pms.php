@@ -600,6 +600,14 @@ return [
         'note' => 'Other CA için fiyat kodunda tutar yok: bu çocuklar kişi sayısına girer, ücretsizdir.',
     ],
     'block' => [
+        'attach_title' => 'Blok', 'attach' => 'Bloğa bağla', 'detach' => 'Bloktan çıkar', 'attach_to' => 'Bağlanacak blok', 'choice_left' => 'kalan :n',
+        'no_choices' => 'Bu tarihlere ve oda tipine uygun blok yok.', 'use_rate' => 'Blok fiyatını uygula',
+        'use_rate_hint' => 'İşaretlenirse fiyat kodu bloğunki olur ve gelmemiş geceler yeniden fiyatlanır; elle fiyatlı geceler değişmez. İşaretlenmezse fiyat aynen kalır.',
+        'attached' => 'Rezervasyon :block bloğuna bağlandı; oda blok kotasından düşüldü.', 'attach_over' => 'Uyarı: :block bloğunun kotası şu gecelerde yetmiyor: :dates. Rezervasyon yine de bağlandı.',
+        'detached' => 'Rezervasyon :block bloğundan çıkarıldı; oda blok kotasına döndü, fiyat değişmedi.',
+        'detach_confirm' => 'Rezervasyon bloktan çıkarılsın mı? Oda blok kotasına döner, ana hesaba yönlendirmesi kalkar; fiyat değişmez.',
+        'err_in_block' => 'Rezervasyon zaten bir blokta; önce bloktan çıkarın.', 'err_no_block' => 'Rezervasyon bir blokta değil.',
+        'err_attach_status' => ':status durumundaki rezervasyon bloğa bağlanamaz.', 'err_not_suitable' => 'Seçilen blok bu rezervasyona uygun değil: tarih, oda tipi ya da blok durumu değişmiş olabilir. Sayfayı yenileyin.',
         'over_item' => ':date :type: istenen :requested, uygun :available', 'over_more' => '(ve :count gece daha)',
         'over_warning' => 'Uyarı: opsiyon blok otelin satabileceği odayı aşıyor: :list. Kesine çevirmek için amir onayı gerekir.',
         'over_approve' => 'Kesin blok otelin satabileceği odayı aşıyor: :list. Oda sayısını azaltın ya da onaylamak için gerekçe yazın.',
@@ -727,7 +735,7 @@ Kaya, Ayşe
         'types' => ['reservation' => 'Rezervasyon', 'profile' => 'Profil', 'rate_code' => 'Fiyat kodu', 'rate_amount' => 'Fiyat detayı', 'block' => 'Blok', 'folio' => 'Folyo / hesap',
             'transaction_code' => 'Departman kodu', 'user' => 'Kullanıcı', 'role' => 'Rol', 'room_outage' => 'Arıza', 'settings' => 'Ayarlar', 'overbooking' => 'Overbooking',
             'room' => 'Oda', 'room_type' => 'Oda tipi', 'package' => 'Paket', 'item' => 'Kalem', 'outlet' => 'Outlet', 'season' => 'Fiyat sezonu', 'rate_category' => 'Fiyat kategorisi', 'transaction_code_group' => 'Departman kodu grubu', 'rate_restriction' => 'Fiyat kısıtlaması', 'lost_found' => 'Kayıp eşya', 'turnaway' => 'Geri çevrilen talep', 'logbook_entry' => 'Vardiya defteri notu', 'saved_report' => 'Kayıtlı rapor', 'logo_mapping' => 'Logo hesap eşlemesi', 'migration_step' => 'Geçiş adımı'],
-        'actions' => ['row_deleted' => 'Satır silindi', 'created' => 'Oluşturuldu', 'updated' => 'Değiştirildi', 'deleted' => 'Silindi', 'status_changed' => 'Durum değişti', 'role_changed' => 'Rol değişti',
+        'actions' => ['block_attached' => 'Bloğa bağlandı', 'block_detached' => 'Bloktan çıkarıldı', 'row_deleted' => 'Satır silindi', 'created' => 'Oluşturuldu', 'updated' => 'Değiştirildi', 'deleted' => 'Silindi', 'status_changed' => 'Durum değişti', 'role_changed' => 'Rol değişti',
             'password_reset' => 'Şifre sıfırlandı', 'permissions_changed' => 'Yetkiler değişti', 'merged' => 'Birleştirildi'],
     ],
     'err' => [

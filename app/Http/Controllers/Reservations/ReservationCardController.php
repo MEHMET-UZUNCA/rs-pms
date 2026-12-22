@@ -15,6 +15,7 @@ use App\Domain\Rates\Services\RateGuardrailService;
 use App\Domain\Reservations\Exceptions\RateGuardrailException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Services\ReservationExtrasService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
@@ -436,6 +437,41 @@ class ReservationCardController extends Controller
         return back()->with('status', __('pms.share.done', ['no' => $partner->confirmation_number]));
     }
 
+    /** Bloğa bağla: uygun bloklardan seçilen; "yine de" (overbooking) isteği seçimi adreste taşır. */
+    public function attachBlock(Request $request, Reservation $reservation, BlockService $blocks): RedirectResponse
+    {
+        $this->authorizeProperty($reservation);
+        $data = $request->validate(['block_id' => ['required', 'integer'], 'use_block_rate' => ['nullable', 'boolean']], [], ['block_id' => __('pms.block.attach_to'), 'use_block_rate' => __('pms.block.use_rate')]);
+        $rate = $request->boolean('use_block_rate');
+        try {
+            $warnings = $blocks->attach($reservation, (int) $data['block_id'], $rate, $request->user()->id);
+        } catch (ReservationException $e) {
+            return $this->overbookRetry($e, route('reservations.block.attach', [$reservation, 'block_id' => $data['block_id'], 'use_block_rate' => (int) $rate]));
+        }
+
+        return back()->with('status', implode(' ', [__('pms.block.attached', ['block' => DB::table('pms_blocks')->where('id', $data['block_id'])->value('code')]), ...$warnings]));
+    }
+
+    public function detachBlock(Request $request, Reservation $reservation, BlockService $blocks): RedirectResponse
+    {
+        $this->authorizeProperty($reservation);
+        try {
+            $block = $blocks->detach($reservation, $request->user()->id);
+        } catch (ReservationException $e) {
+            return $this->overbookRetry($e, route('reservations.block.detach', $reservation), 'DELETE');
+        }
+
+        return back()->with('status', __('pms.block.detached', ['block' => $block->code]));
+    }
+
+    /** Hata iletisi; overbooking'e düştüyse yetkiliye "yine de" düğmesi. */
+    private function overbookRetry(ReservationException $e, string $url, ?string $method = null): RedirectResponse
+    {
+        $retry = str_starts_with($e->getMessage(), self::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking') ? $url : null;
+
+        return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('overbook_method', $retry ? $method : null);
+    }
+
     /**
      * Routing (Fidelio Billing Instructions): fatura talimatı ya da departman kodu → bu rezervasyonun başka penceresi, başka rezervasyon ya da hesap.
      */
@@ -603,6 +639,7 @@ class ReservationCardController extends Controller
             'sharePartners' => $reservation->exists && $reservation->share_group_id ? DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')
                 ->where('r.share_group_id', $reservation->share_group_id)->where('r.id', '<>', $reservation->id)->orderBy('r.id')
                 ->get(['r.id', 'r.confirmation_number', 'r.status', 'g.display_name']) : collect(),
+            'blockChoices' => $reservation->exists ? app(BlockService::class)->candidates($reservation) : collect(),
             'deposits' => $reservation->exists ? DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->orderBy('due_date')->get() : collect(),
             'opt' => $reservation->exists ? $this->options($reservation) : null,
             'currencies' => DB::table('pms_currencies')->where('is_active', true)->orderBy('sort')->pluck('code'),

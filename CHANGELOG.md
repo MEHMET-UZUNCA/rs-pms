@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Bloğa bağla / bloktan çıkar:** var olan bireysel rezervasyon, kartındaki *Blok* satırından tarihi ve oda tipi uyan bir bloğa bağlanır; oda
+  blok kotasından düşer. Kota yetmezse uyarılır ama kaydedilir. Fiyat kendiliğinden değişmez; *Blok fiyatını uygula* işaretlenirse bloğun
+  fiyatı gelir. Çıkarılınca oda kotaya döner, ana hesaba yönlendirmesi kalkar. İki işlem de değişiklik kaydındadır. Blok gece fiyatı artık
+  yalnız bloğun fiyat kodundaki üyeye uygulanır. Canlıya geçişte bloklar opsiyon açılıp üyeler bağlanır (docs/28 4b). (M.U)
+- **Eksikler listesi düzeltildi:** bütçe, elle istatistik ve kayıtlı raporların ekranları vardır. (M.U)
 - **Silinen verinin izi süresiz kalır:** eski kayıt temizliği (Kayıt günlüğünü sil, gün sonra) silinen satırın verisini taşıyan değişiklik
   kayıtlarını (silme, profil birleştirme, ezilen takvim günleri) silmez. Öteki kayıtlar eskisi gibi temizlenir. (M.U)
 - **Silinen satır değişiklik kaydında kalır:** ekrandan silinen (ya da kaydederken listeden çıkarılan) satır, silinmeden önce alt satırlarıyla

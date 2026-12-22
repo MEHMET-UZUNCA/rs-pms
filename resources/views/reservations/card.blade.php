@@ -254,6 +254,23 @@
                             @endif
                         @endcan
                     </div>
+                    {{-- Bloğa bağla / bloktan çıkar: tarihi ve oda tipi uyan bloklar (docs/03 blok kuralları) --}}
+                    <div class="col-span-2 flex flex-wrap items-center gap-2 text-[13px]" data-block>
+                        <span class="text-muted">{{ __('pms.block.attach_title') }}:</span>
+                        @if ($r->block_id)
+                            <b>{{ \App\Domain\Reservations\Models\Block::withTrashed()->whereKey($r->block_id)->value('code') }}</b>
+                            @unless ($locked)<button form="block-detach-form" class="btn !h-7" data-block-detach>{{ __('pms.block.detach') }}</button>@endunless
+                        @elseif ($blockChoices->isEmpty())
+                            <span class="text-muted">{{ $locked ? '—' : __('pms.block.no_choices') }}</span>
+                        @else
+                            <select name="block_id" form="block-attach-form" class="input !h-7 !w-auto max-w-full" required aria-label="{{ __('pms.block.attach_to') }}">
+                                <option value="">—</option>
+                                @foreach ($blockChoices as $b)<option value="{{ $b->id }}">{{ $b->code }} · {{ $b->name }} · {{ $date($b->start_date) }}–{{ $date($b->end_date) }} · {{ __('pms.block.choice_left', ['n' => $b->remaining]) }}@if ($b->rate_code) · {{ $b->rate_code }}@endif</option>@endforeach
+                            </select>
+                            <label class="flex items-center gap-1" title="{{ __('pms.block.use_rate_hint') }}"><input type="checkbox" name="use_block_rate" value="1" form="block-attach-form"> {{ __('pms.block.use_rate') }}</label>
+                            <button form="block-attach-form" class="btn !h-7" data-block-attach>{{ __('pms.block.attach') }}</button>
+                        @endif
+                    </div>
                     <div class="col-span-2 flex flex-col gap-1 text-[13px]" data-routing>
                         <span class="text-muted">{{ __('pms.routing.title') }}:</span>
                         @forelse ($routings as $rt)
@@ -734,6 +751,8 @@
 @endunless
 @if ($r->exists)
     <form method="POST" action="{{ route('reservations.share', $r) }}" id="share-form" hidden>@csrf</form>
+    <form method="POST" action="{{ route('reservations.block.attach', $r) }}" id="block-attach-form" hidden>@csrf</form>
+    <form method="POST" action="{{ route('reservations.block.detach', $r) }}" id="block-detach-form" hidden data-confirm="{{ __('pms.block.detach_confirm') }}">@csrf @method('DELETE')</form>
     <form method="POST" action="{{ route('reservations.routing.store', $r) }}" id="routing-form" hidden>@csrf</form>
     @foreach ($routings as $rt)<form method="POST" action="{{ route('reservations.routing.destroy', [$r, $rt->id]) }}" id="routing-del-{{ $rt->id }}" hidden>@csrf @method('DELETE')</form>@endforeach
     <form method="POST" action="{{ route('reservations.unshare', $r) }}" id="unshare-form" hidden data-confirm="{{ __('pms.share.remove_confirm') }}">@csrf @method('DELETE')</form>

@@ -811,7 +811,7 @@ Kurallar (Suite8 davranışı):
   geri alma (reinstate), erken çıkış, paylaşım. Odayı paylaşan üyeler **bir oda** sayılır; dolu kotada paylaşımdan ayrılma reddedilir. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
 - **Blok ekranı alanları:** isim listesi son tarihi (rooming_list_due; geçmişse kırmızı), depozito son tarihi (deposit_due_date),
   attrition % (cezasız düşülebilecek oda oranı, 0–100; şimdilik bilgi amaçlı). Gece gece kotada **gece fiyatı** (rate_override):
-  doluysa üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.
+  doluysa bloğun fiyat kodundaki üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.
   Değiştirilen gece fiyatı yeni alınan ya da yeniden fiyatlanan gecelere uygulanır, var olan üyelerin gecelerini kendiliğinden değiştirmez.
 - **Kapasite (otel kararı):** müsaitlikten düşen kesin blokta bir gecede bir oda tipi için tutulan oda (kota − bırakılan), otelin satılabilir odasını
   (`available` + overbooking sınırı, bloğun kendi odası hariç) aşarsa `reservations.overbooking` yetkisi olan gerekçe yazarak onaylar
@@ -823,6 +823,18 @@ Kurallar (Suite8 davranışı):
 - **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
   kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini ya da tarihini dolu kotaya taşımak iletiyle reddedilir; işlem geri
   alınır. Kalan hesapları (müsaitlik, blok özeti, bırakma) eski veride alınan > kota olsa da eksiye düşmez (MariaDB unsigned).
+- **Bloğa bağla / bloktan çıkar (var olan rezervasyon, kartta "Blok" satırı, `BlockService::attach` / `detach`, yetki `reservations.edit`):**
+  - Listelenen bloklar: iptal olmayan, durum kodu alıma açık, tarihleri konaklamayı kapsayan ve oda tipinin her gecesinde kota satırı olan.
+    Opsiyon, kesin ve içerideki rezervasyon bağlanır; bekleme listesi ve günübirlik bağlanamaz. Başka bloktaki önce oradan çıkarılır.
+  - Oda kotadan düşer (alınan artar). **Kota yetmezse uyarır, kaydeder** (SORU-36 gibi); kota sayısı kendiliğinden artmaz, alınan kotayı aşar.
+    Kotadan alım ve üyenin sonraki tarih / tip değişikliği yukarıdaki HATA-107 kuralında kalır.
+  - Fiyat kodu, geceler, pazar ve acenta değişmez. *Blok fiyatını uygula* işaretlenirse rezervasyon bloğun fiyat koduna geçer, gelmemiş geceler
+    blok gece fiyatıyla yeniden fiyatlanır (elle fiyatlı gece kalır). Blok gece fiyatı yalnız bloğun fiyat kodundaki üyeye uygulanır.
+  - Kesin blokta opsiyonlu rezervasyon kesinleşir (HATA-109). Kota karşılamıyorsa otel kapasitesi denetlenir.
+  - Çıkarılınca oda bloğun kotasına döner (bırakılmış gecede otele), ana hesaba yönlendirmesi kalkar, fiyat değişmez. Kesin blok odayı geri
+    ayırdığından otel bir oda daha tutar: yer yoksa overbooking yetkisiyle geçilir.
+  - Değişiklik kaydı: rezervasyonda `block_attached` (blok, kotası yetmeyen geceler) / `block_detached`.
+  - Paralel dönemde bağlanmış Fidelio rezervasyonunun kaynaktaki değişikliği dolu kota yüzünden reddedilmez; aktarım alınanı yeniden sayar.
 - **Alınmış üyesi olan oda tipi bloktan çıkarılamaz (HATA-108):** blok düzenlemede tipin sayısı boşaltılırsa ve o tipte iptal / no-show
   olmayan üye varsa kayıt reddedilir ("önce rezervasyonları başka tipe taşıyın ya da iptal edin"); kotası sessizce silinmez.
 - **Blok kesinleşince (HATA-109):** durum kodu tentative'den definite'e geçince önceden alınmış kesin olmayan (tentative) üyeler kesin
