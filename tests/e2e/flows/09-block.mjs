@@ -57,7 +57,8 @@ export default {
         await p.fill('[name=end_date]', day(22));
         await p.locator('input[name^="rooms["]').first().fill('400');
         await t.clickNav('button[data-hotkey="f10 ctrl+enter"]');
-        await t.ok('requested 400, available');
+        await t.ok('E2EBLK');
+        await t.see('requested 400, available', '.flash-warn');
         t.state.block = p.url().match(/\/blocks\/(\d+)/)?.[1];
         t.assert(t.state.block, 'blok açılmadı: ' + p.url());
     },

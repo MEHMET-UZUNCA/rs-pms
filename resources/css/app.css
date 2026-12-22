@@ -30,6 +30,7 @@
     --color-row-selected: #cfe0f5;
     --color-danger: #b42318;
     --color-ok: #1a7f37;
+    --color-warn: #8a5a00;
 }
 
 @layer base {
@@ -76,6 +77,7 @@
     [data-home] .win { background: rgb(255 255 255 / .8); }   /* ana sayfadaki soluk logo kutuların arkasından hafifçe görünür */
     .flash { @apply px-3 py-1.5 rounded border text-[13.5px]; }
     .flash-ok { @apply border-ok/30 bg-ok/10 text-ok; }
+    .flash-warn { @apply border-warn/40 bg-warn/10 text-warn; }
     .flash-error { @apply border-danger/30 bg-danger/10 text-danger; }
     .kbd { @apply inline-block px-1 rounded border border-line bg-surface text-[11px] leading-4 text-muted font-mono font-normal; }
     /* Oda servis işareti (Suite8 MUR / DND): kat durumundan ayrı renk; bütün ekranlarda aynı */

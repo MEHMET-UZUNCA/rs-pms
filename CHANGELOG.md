@@ -4,8 +4,12 @@
 
 - **Bloğa bağla / bloktan çıkar:** var olan bireysel rezervasyon, kartındaki *Blok* satırından tarihi ve oda tipi uyan bir bloğa bağlanır; oda
   blok kotasından düşer. Kota yetmezse uyarılır ama kaydedilir. Fiyat kendiliğinden değişmez; *Blok fiyatını uygula* işaretlenirse bloğun
-  fiyatı gelir. Çıkarılınca oda kotaya döner, ana hesaba yönlendirmesi kalkar. İki işlem de değişiklik kaydındadır. Blok gece fiyatı artık
-  yalnız bloğun fiyat kodundaki üyeye uygulanır. Canlıya geçişte bloklar opsiyon açılıp üyeler bağlanır (docs/28 4b). (M.U)
+  fiyatı gelir. Çıkarılınca oda kotaya döner, ana hesaba yönlendirmesi kalkar. İki işlem de değişiklik kaydındadır. İşaretlenmeden bağlanan
+  rezervasyon sonraki değişikliklerde de blok fiyatına geçmez (`pms_reservations.uses_block_rate`; var olan üyeler etkilenmez). Canlıya geçişte bloklar opsiyon açılıp üyeler bağlanır (docs/28 4b). (M.U)
+- **Uyarılar ayrı sarı kutuda:** kişi kapasitesi (SORU-36), blok kotası / kapasitesi ve günübirlik oda uyarısı artık yeşil "kaydedildi"
+  kutusunun içinde değil, altında sarı uyarı kutusunda görünür. (M.U)
+- **Sağlık denetimi:** döviz kurunun "son çekim" saati ekranda ve `pms:health`'te aynı, otelin saatiyle; Fidelio sürücüsü satırında ham
+  anahtar yerine çevrilmiş metin. (M.U)
 - **Eksikler listesi düzeltildi:** bütçe, elle istatistik ve kayıtlı raporların ekranları vardır. (M.U)
 - **Silinen verinin izi süresiz kalır:** eski kayıt temizliği (Kayıt günlüğünü sil, gün sonra) silinen satırın verisini taşıyan değişiklik
   kayıtlarını (silme, profil birleştirme, ezilen takvim günleri) silmez. Öteki kayıtlar eskisi gibi temizlenir. (M.U)

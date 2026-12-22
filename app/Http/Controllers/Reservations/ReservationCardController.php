@@ -134,7 +134,7 @@ class ReservationCardController extends Controller
         }
 
         return redirect()->route('reservations.edit', $reservation)
-            ->with('status', trim(__('pms.card.created', ['no' => $reservation->confirmation_number]).' '.implode(' ', $service->takeWarnings())));   // HATA-117
+            ->with('status', __('pms.card.created', ['no' => $reservation->confirmation_number]))->with('warning', $service->takeWarnings());   // HATA-117
     }
 
     public function update(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
@@ -190,7 +190,7 @@ class ReservationCardController extends Controller
 
         return redirect()->route('reservations.edit', $reservation)->with('status', __('pms.card.saved', ['no' => $reservation->confirmation_number])
             .($fixed ? ' '.__('pms.card.fixed_extended', ['nights' => $fixed['nights'], 'total' => number_format($fixed['total'], 2, ',', '.')]) : '')
-            .($advWarn ? ' '.__('pms.adv.price_unchanged', ['n' => $advanced]) : '').rtrim(' '.implode(' ', $service->takeWarnings())));   // HATA-117
+            .($advWarn ? ' '.__('pms.adv.price_unchanged', ['n' => $advanced]) : ''))->with('warning', $service->takeWarnings());   // HATA-117
     }
 
     /** @return array<string, float> gelmemiş gecelerin tutarı (tarih => tutar) */
@@ -449,7 +449,7 @@ class ReservationCardController extends Controller
             return $this->overbookRetry($e, route('reservations.block.attach', [$reservation, 'block_id' => $data['block_id'], 'use_block_rate' => (int) $rate]));
         }
 
-        return back()->with('status', implode(' ', [__('pms.block.attached', ['block' => DB::table('pms_blocks')->where('id', $data['block_id'])->value('code')]), ...$warnings]));
+        return back()->with('status', __('pms.block.attached', ['block' => DB::table('pms_blocks')->where('id', $data['block_id'])->value('code')]))->with('warning', $warnings);
     }
 
     public function detachBlock(Request $request, Reservation $reservation, BlockService $blocks): RedirectResponse

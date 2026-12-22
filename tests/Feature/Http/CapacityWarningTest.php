@@ -24,24 +24,31 @@ class CapacityWarningTest extends ReservationFixtureTestCase
 
         // yeni kayıt: 4 yetişkin → kaydedilir, uyarı
         $this->post(route('reservations.store'), $this->cardPayload($r, ['arrival_date' => '10.12.2026', 'departure_date' => '11.12.2026', 'room_id' => null, 'adults' => 4, 'children' => 0]))
-            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, $warn('adults', 3, 4)));
+            ->assertSessionHasNoErrors()->assertSessionHas('warning', fn ($s) => in_array($warn('adults', 3, 4), $s, true));
         $a = Reservation::query()->latest('id')->first();
         $this->assertSame(4, (int) $a->adults);
 
         // kişi sayısı değişmeyen kayıtta tekrar çıkmaz
         $this->put(route('reservations.update', $a), $this->cardPayload($a->fresh(), ['adults' => 4, 'children' => 0]))
-            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => ! str_contains($s, __('pms.res.capacity_adults', ['type' => 'DBL', 'allowed' => 3, 'given' => 4])));
+            ->assertSessionHasNoErrors()->assertSessionHas('status')->assertSessionHas('warning', []);
+
+        // ayrı sarı kutu: yeşil kutuda uyarı yok
+        $html = $this->followingRedirects()->put(route('reservations.update', $a), $this->cardPayload($a->fresh(), ['adults' => 4, 'children' => 1]))->assertOk()->getContent();
+        preg_match('/<div class="flash flash-ok"[^>]*>(.*?)<\/div>/s', $html, $ok);
+        preg_match('/<div class="flash flash-warn"[^>]*>(.*?)<\/div>/s', $html, $box);
+        $this->assertStringNotContainsString('Capacity', $ok[1] ?? '');
+        $this->assertStringContainsString($warn('adults', 3, 4), html_entity_decode($box[1] ?? ''));
 
         // çocuk sınırı ve toplam sınırı (kart)
         $this->put(route('reservations.update', $a), $this->cardPayload($a->fresh(), ['adults' => 1, 'children' => 4]))
-            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, $warn('children', 3, 4)));
+            ->assertSessionHasNoErrors()->assertSessionHas('warning', fn ($s) => in_array($warn('children', 3, 4), $s, true));
         $this->put(route('reservations.update', $a), $this->cardPayload($a->fresh(), ['adults' => 3, 'children' => 3]))
-            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, $warn('total', 5, 6)));
+            ->assertSessionHasNoErrors()->assertSessionHas('warning', fn ($s) => in_array($warn('total', 5, 6), $s, true));
         $this->assertSame([3, 3], [(int) $a->fresh()->adults, (int) $a->fresh()->children]);
 
         // sığan kayıtta uyarı yok
         $this->put(route('reservations.update', $a), $this->cardPayload($a->fresh(), ['adults' => 2, 'children' => 0]))
-            ->assertSessionHas('status', fn ($s) => ! str_contains($s, __('pms.res.capacity_total', ['type' => 'DBL', 'allowed' => 5, 'given' => 2])) && ! str_contains($s, 'DBL'));
+            ->assertSessionHas('status')->assertSessionHas('warning', []);
     }
 
     public function test_room_type_change_warns_and_import_does_not(): void
