@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio partisi hızlıysa ikiye katlanır**: okuma hedef sürenin yarısından kısaysa parti başlangıçtan tavana da ikiye katlanır
+  (rezervasyonda 500 → 1000 tek partide; önceden 10'ar adımla 50 parti). Daha yavaşsa adım kadar büyür. (M.U)
 - **Paylaşımlı oda: Fidelio SHARENUMBER gece başına; günübirlik oda dolu sayılmaz**: canlı veride (22.12.2026, 90 gün) SHARENUMBER
   konaklamaya değil geceye verilir. Rezervasyonun bütün gecelerindeki numaralardan biri ortaksa aynı grup (geliş günleri farklı da olsa);
   sonraki partide gelen ilk gelenin grubuna katılır, zincirde gruplar birleşir (numara → grup eşlemesi). Dilim kilidi grubun bütün

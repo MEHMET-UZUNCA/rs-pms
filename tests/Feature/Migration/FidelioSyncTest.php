@@ -297,7 +297,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame(10, (int) $this->cursor('reservations')->every_minutes);   // aralık bütün varlıklara
     }
 
-    public function test_adaptive_batch_grows_by_step_up_to_max_then_shortens_interval(): void
+    public function test_adaptive_batch_doubles_up_to_max_then_shortens_interval(): void
     {
         $this->source = new FakeFidelioSource(self::many(440));
         $this->app->instance(FidelioSource::class, $this->source);
@@ -311,8 +311,9 @@ class FidelioSyncTest extends DomainTestCase
             $c = $this->sync->runBatch($this->property, 'profiles');
             $seen[] = [(int) $c->last_rows, (int) $c->batch_size, $c->trend];
         }
-        $this->assertSame([[100, 110, 'up'], [110, 120, 'up'], [120, 120, 'same'], [110, 120, 'same']], $seen);   // üst sınır; son parti eksik
-        $this->assertStringContainsString('110 → 120', (string) $this->cursor('profiles')->last_note);
+        // Okuma hedefin yarısından kısa: ikiye katlanır, üst sınırda durur (adım kuralı: FidelioReviewFixesTest); son parti eksik
+        $this->assertSame([[100, 120, 'up'], [120, 120, 'same'], [120, 120, 'same'], [100, 120, 'same']], $seen);
+        $this->assertStringContainsString('100 → 120', (string) $this->cursor('profiles')->last_note);
 
         // Üst sınırda art arda üç hızlı dolu parti: aralık bir dakika kısalır (en kısa aralığa dek)
         $this->sync->configure($this->property, 'profiles', ['min_batch' => 5, 'max_batch' => 5, 'start_batch' => 5, 'every_minutes' => 3, 'min_every_minutes' => 2]);
