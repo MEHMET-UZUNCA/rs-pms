@@ -621,7 +621,9 @@ class FidelioSyncService
         }
         $fetched = $refs ? $this->fetchMissingProfiles($propertyId, $source, $refs, ['ID'], $label, $userId) : 0;
         $stats = $this->importer->importFrom('profiles', $propertyId, $rows, $label, [], $userId);
-        $details = array_filter(['profiles_fetched' => $fetched]) + $this->identities($propertyId, $source, array_column($rows, 'PROFILE_ID'), $label, $userId);
+        $ids = array_column($rows, 'PROFILE_ID');
+        $details = array_filter(['profiles_fetched' => $fetched]) + $this->identities($propertyId, $source, $ids, $label, $userId)
+            + $this->profileDetails($propertyId, $source, $ids, $label, $userId);
 
         return [$stats, $details];
     }
@@ -656,6 +658,51 @@ class FidelioSyncService
         } catch (Throwable $e) {
             return ['identities_error' => Str::limit($e->getMessage(), 200, '')];
         }
+    }
+
+    /** @var array<int, string> tesis → kesim günü (istek başına bir kez okunur) */
+    private array $cutoffs = [];
+
+    /**
+     * Profil ayrıntısı (yalnız partinin kimlikleriyle, docs/06 §6.6): bağlı profiller (IND_FAM_LINKS; bağlı profil yoksa önce kimlikle getirilir),
+     * üyelik kartları (MEMBERCARDINFO) ve Fidelio konaklama / gelir özeti (kesimden önce ayrılanlar). Her parça ayrı denenir:
+     * view okunamazsa aktarım durmaz, parti ayrıntısına not düşer.
+     *
+     * @param  list<mixed>  $ids
+     * @return array<string, mixed>
+     */
+    private function profileDetails(int $propertyId, FidelioSource $source, array $ids, string $label, ?int $userId): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(fn ($v) => trim((string) $v), $ids), 'ctype_digit')));
+        if (! $ids) {
+            return [];
+        }
+        $out = [];
+        try {
+            $links = iterator_to_array($source->rowsByIds('links', $ids), false);
+            $fetched = $links ? $this->fetchMissingProfiles($propertyId, $source, $links, ['LINKED_PROFILE_ID'], $label.':links', $userId) : 0;
+            $s = $links ? $this->importer->importFrom('links', $propertyId, $links, $label.':links', [], $userId) : ['added' => 0, 'types' => []];
+            $out += array_filter(['links_added' => $s['added'], 'link_profiles_fetched' => $fetched, 'link_types' => $s['types'] ?? []]);
+        } catch (Throwable $e) {
+            $out['links_error'] = Str::limit($e->getMessage(), 200, '');
+        }
+        try {
+            $cards = iterator_to_array($source->rowsByIds('cards', $ids), false);
+            $s = $cards ? $this->importer->importFrom('cards', $propertyId, $cards, $label.':cards', [], $userId) : ['added' => 0, 'taken' => 0];
+            $out += array_filter(['cards_added' => $s['added'], 'cards_taken' => $s['taken']]);
+        } catch (Throwable $e) {
+            $out['cards_error'] = Str::limit($e->getMessage(), 200, '');
+        }
+        try {
+            $this->cutoffs[$propertyId] ??= $this->cutoff($propertyId, $source);   // istek başına bir kez
+            $rows = $source->profileStats($ids, $this->cutoffs[$propertyId]);
+            $s = $rows ? $this->importer->importFrom('stats', $propertyId, $rows, $label.':stats', [], $userId) : ['profiles' => 0];
+            $out += array_filter(['stats_profiles' => $s['profiles']]);
+        } catch (Throwable $e) {
+            $out['stats_error'] = Str::limit($e->getMessage(), 200, '');
+        }
+
+        return $out;
     }
 
     /**

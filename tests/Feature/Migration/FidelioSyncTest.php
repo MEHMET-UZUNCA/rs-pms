@@ -5,6 +5,8 @@ namespace Tests\Feature\Migration;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
+use App\Domain\Profiles\Services\ProfileStatistics;
+use App\Http\Controllers\Setup\FidelioSyncController;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
@@ -122,6 +124,56 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame([1, 'done', '1007'], [(int) $c->last_rows, $c->status, $c->start_id]);   // yalnız 1007; pencere tabanda biter
         $this->assertSame(1, DB::table('pms_profiles')->where('legacy_id', '1007')->count());
         $this->assertSame([['1008', '1006']], array_map(fn ($w) => [$w['upper'], $w['floor']], $this->source->windows));   // tek pencere: [1007, 1008)
+    }
+
+    public function test_profile_details_links_cards_and_stay_history_by_batch_ids(): void
+    {
+        $this->source->lateProfiles = [self::profile('3001', 'OZ', 'ELA', '2010-01-01 10:00:00')];
+        $this->source->links = [
+            ['PROFILE_ID' => 1006, 'LINKED_PROFILE_ID' => 1001, 'LINK_TYPE' => 'SPOUSE'],
+            ['PROFILE_ID' => 1006, 'LINKED_PROFILE_ID' => 3001, 'LINK_TYPE' => 'CHILD'],      // bağlı profil daha eski: kimlikle getirilir
+            ['PROFILE_ID' => 1005, 'LINKED_PROFILE_ID' => 1003, 'LINK_TYPE' => 'EMPLOYEE'],   // 1003 acenta: firma bağı kalır
+            ['PROFILE_ID' => 1002, 'LINKED_PROFILE_ID' => 1001, 'LINK_TYPE' => 'PERSON'],     // tanınmayan → aile (Varsayılan (Suite8))
+        ];
+        $this->source->cards = [
+            ['PROFILE_ID' => 1006, 'CARDROLE' => 4, 'SHORTDESC' => 'GLD', 'LONGDESC' => 'Gold', 'CARDVALUE' => 'ab 123'],
+            ['PROFILE_ID' => 1003, 'CARDROLE' => 2, 'SHORTDESC' => 'IAT', 'LONGDESC' => 'IATA', 'CARDVALUE' => '12345678'],
+            ['PROFILE_ID' => 1005, 'CARDROLE' => 4, 'SHORTDESC' => 'GLD', 'LONGDESC' => 'Gold', 'CARDVALUE' => 'AB123'],   // başka profilde
+        ];
+        $this->source->stats = ['1006' => ['STAYS' => 3, 'NIGHTS' => 7, 'FIRST_STAY' => '2019-05-01', 'LAST_STAY' => '2023-08-10', 'ROOM_REVENUE' => '10000', 'OTHER_REVENUE' => '2500.5']];
+        $this->batchSize('profiles', 2);
+        $c = $this->sync->runBatch($this->property, 'profiles');   // 1006, 1005
+        $d = json_decode($c->details, true);
+        $this->assertSame([3, 3, 1, 1], [$d['links_added'] ?? 0, $d['link_profiles_fetched'] ?? 0, $d['cards_added'] ?? 0, $d['stats_profiles'] ?? 0]);
+        $this->assertSame([['identities', 2], ['links', 2], ['profiles', 3], ['cards', 2]], $this->source->byIds);   // partinin kimlikleri + eksik bağlı profiller (1001, 3001, 1003)
+        $this->runUntilDone('profiles');
+
+        $pid = fn (string $legacy) => (int) DB::table('pms_profiles')->where('legacy_id', $legacy)->value('id');
+        $legacy = DB::table('pms_profiles')->pluck('legacy_id', 'id')->map(fn ($v) => (int) $v)->all();
+        $rel = DB::table('pms_profile_relations')->get()->map(fn ($r) => [$legacy[$r->profile_id], $legacy[$r->related_profile_id], $r->relation])->all();
+        $this->assertEqualsCanonicalizing([[1006, 1001, 'spouse'], [1006, 3001, 'child'], [1005, 1003, 'employee_of'], [1002, 1001, 'family']], $rel);
+        $this->assertSame([['GLD', 'AB123', 1006], ['IAT', '12345678', 1003]], DB::table('pms_profile_memberships as m')->join('pms_membership_types as t', 't.id', '=', 'm.membership_type_id')
+            ->orderBy('m.id')->get(['t.code', 'm.number', 'm.profile_id'])->map(fn ($r) => [$r->code, $r->number, (int) DB::table('pms_profiles')->where('id', $r->profile_id)->value('legacy_id')])->all());
+        $this->assertSame(['iata', '12345678'], [DB::table('pms_membership_types')->where('code', 'IAT')->value('role'), DB::table('pms_profiles')->where('id', $pid('1003'))->value('iata_code')]);
+        $stats = ProfileStatistics::for($pid('1006'));
+        $this->assertSame([3, 7, 10000.0, 12500.5, '2019-05-01', '2023-08-10'], [$stats['stays'], $stats['nights'], $stats['room_revenue'], $stats['total_revenue'], $stats['first_stay'], $stats['last_stay']]);
+        $this->assertNotEmpty($this->source->statsReads);
+        $this->assertSame(1, count(array_unique($this->source->statsReads)));   // kesim günü istek başına bir kez
+
+        // Yeniden aktarım: çift bağ / kart / istatistik yok
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $this->runUntilDone('profiles');
+        $this->assertSame([4, 2, 1], [DB::table('pms_profile_relations')->count(), DB::table('pms_profile_memberships')->count(), DB::table('pms_profile_stats')->count()]);
+        $this->assertSame(['links' => 4, 'cards' => 2, 'documents' => DB::table('pms_profile_identities')->count(), 'stats' => 1],
+            FidelioSyncController::detailCounts($this->property));
+
+        // Bir parça okunamazsa parti durmaz, nota düşer
+        $this->source->cards = [['PROFILE_ID' => 1006, 'CARDROLE' => 4, 'CARDVALUE' => 'X']];
+        $this->source->failCards = true;
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $c = $this->sync->runBatch($this->property, 'profiles');
+        $this->assertSame(0, (int) $c->failures_in_row);
+        $this->assertArrayHasKey('cards_error', json_decode($c->details, true));
     }
 
     public function test_id_window_narrows_when_slow_and_widens_over_gaps(): void
@@ -529,6 +581,12 @@ class FidelioSyncTest extends DomainTestCase
             ." AND ARRIVALDATE < TO_DATE('2026-12-24', 'YYYY-MM-DD') AND CALCULATEDSTATUS IN (2, 3, 4, 8) GROUP BY RESERVATION_ID) WHERE ROWNUM <= 5001",
             $odbc->inHouseSql(60, '2026-12-22'));
         $this->assertSame('SELECT MAX(PROFILE_ID) AS M FROM V8LIVE.PRO_ISV_PROFILEINFO', $odbc->maxIdSql('profiles'));
+        // Profil ayrıntısı: bağ / kart kimlik listesiyle, konaklama özeti gelir view'ından profil başına tek satır
+        $this->assertSame('SELECT * FROM V8LIVE.PRO_ISV_IND_FAM_LINKS WHERE PROFILE_ID IN (5, 6) AND ROWNUM <= 101', $odbc->idsSql('links', ['5', '6']));
+        $this->assertSame('SELECT * FROM V8LIVE.PRO_ISV_MEMBERCARDINFO WHERE PROFILE_ID IN (5) AND ROWNUM <= 51', $odbc->idsSql('cards', ['5']));
+        $stats = $odbc->statsSql(['5', '6'], '2026-12-22');
+        $this->assertStringContainsString("FROM V8LIVE.PRO_ISV_RESERVATIONREVENUE WHERE PROFILE_ID IN (5, 6) AND DEPDATE < TO_DATE('2026-12-22', 'YYYY-MM-DD') GROUP BY PROFILE_ID) WHERE ROWNUM <= 3", $stats);
+        OdbcFidelioSource::assertBounded($stats);
         // Alt okumalar: yalnız kimlik listesi, ORDER BY yok (sıra PHP'de)
         $this->assertSame('SELECT * FROM V8LIVE.PRO_GIYKIMBIL WHERE PROFILE_ID IN (1, 2) AND ROWNUM <= 101', $odbc->idsSql('identities', ['1', '2']));
         $this->assertSame('SELECT * FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE RESERVATION_ID IN (7) AND ROWNUM <= 401', $odbc->idsSql('reservations', ['7']));
@@ -577,9 +635,9 @@ class FidelioSyncTest extends DomainTestCase
     {
         $this->batchSize('profiles', 2);
         $this->sync->runBatch($this->property, 'profiles');
-        $this->assertSame([['identities', 2]], $this->source->byIds);   // partinin 2 profili (1006, 1005)
+        $this->assertSame([['identities', 2], ['links', 2], ['cards', 2]], $this->source->byIds);   // partinin 2 profili (1006, 1005)
         $this->sync->runBatch($this->property, 'profiles');
-        $this->assertSame([['identities', 2], ['profiles', 1], ['identities', 2]], $this->source->byIds);   // + 1004'ün birleştirme hedefi 1001
+        $this->assertSame([['identities', 2], ['links', 2], ['cards', 2], ['profiles', 1], ['identities', 2], ['links', 2], ['cards', 2]], $this->source->byIds);   // + 1004'ün birleştirme hedefi 1001
 
         // İçerideki misafirler partiye sığmazsa kimlik sırasıyla sayfalanır
         $this->reservationRows();
@@ -593,7 +651,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame(['id', 1, null, null, null], [$c->phase, (int) $c->last_rows, $c->last_key, $c->last_id, $c->in_house_ids]);   // 9002, aşama bitti
         $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
         $this->assertSame([[60, substr($bd, 0, 10)]], $this->source->inHouseReads);   // ikinci parti Fidelio'yu yeniden taramadı
-        $this->assertSame([['reservations', 2], ['reservations', 1]], array_values(array_filter(array_slice($this->source->byIds, 3), fn ($b) => $b[0] === 'reservations')));
+        $this->assertSame([['reservations', 2], ['reservations', 1]], array_values(array_filter($this->source->byIds, fn ($b) => $b[0] === 'reservations')));
     }
 
     public function test_in_house_pass_uses_an_arrival_range_older_guests_come_by_id_windows_and_admin_can_skip(): void

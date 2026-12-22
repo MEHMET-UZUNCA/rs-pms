@@ -227,6 +227,21 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - Rezervasyon: RS PMS'te işlem görmüş rezervasyon.
   - Profil: personelin düzenlediği profil (değişiklik kaydı elle) ya da Fidelio'da değil RS PMS'te birleştirilmiş profil.
 - **Profil partisi:** birleştirme hedefi ve ana kişi çoğu kez daha eski bir profildir. Partide yoksa önce kimlikle getirilir, bağlantı kopmaz.
+- **Profil ayrıntısı** (her partide, yalnız partinin kimlikleriyle; her parça ayrı denenir, view okunamazsa parti durmaz, nota düşer):
+  - `PRO_ISV_PROFILEINFO`: 52 kolonun 48'i alana yazılır (docs/fidelio/kolon-kolon.md). Yazılmayan 4 kolon türetilir:
+    `GUESTFULLNAME_BYFIRST` (ad sırasıyla tam ad), `STATE_LONGDESC`, `COUNTRY_LONGDESC`, `NATION_LONGDESC` (kod tablolarından).
+  - `PRO_GIYKIMBIL`: TC kimlik no ve uyruk (profil başına en son geliş).
+  - `PRO_ISV_IND_FAM_LINKS` → `pms_profile_relations`. Bağlı profil RS PMS'te yoksa önce kimlikle getirilir. `LINK_TYPE` metinden tanınır
+    (eş, çocuk, asistan, rezervasyonu yapan, çalışan); tanınmayan Varsayılan (Suite8) "aile". Firma bağı (çalışan, rezervasyonu yapan)
+    yalnız firma / acenta profiline kurulur, kişi ↔ kişi bağı aile olur. Ham değerler parti ayrıntısında sayılır.
+  - `PRO_ISV_MEMBERCARDINFO` → `pms_profile_memberships`. `CARDROLE` 1 A/R no, 2 IATA, 3 vergi no, 4 sadakat, 5 firma no.
+    Kart tipi `SHORTDESC` (3 harf) ile bulunur, yoksa açılır. IATA ve vergi no profilde boşsa oraya da yazılır. Aynı tipte aynı numara
+    başka profildeyse eklenmez, "kart başka profilde" sayılır.
+  - Konaklama / gelir geçmişi: `PRO_ISV_RESERVATIONREVENUE` profil başına tek satıra özetlenir (konaklama, gece, ilk / son, oda geliri,
+    diğer gelir; brüt). Yalnız kesim gününden önce ayrılanlar: bunlar rezervasyon olarak aktarılmaz, sonrakiler RS PMS'te sayılır, çift sayım
+    olmaz. `pms_profile_stats`'a yazılır (yeniden aktarımda üzerine); profil istatistiği bunu RS PMS'teki konaklamalara ekler.
+    İptal ve no-show sayısı gelir view'ında yok, geçmiş için 0 (rezervasyon geçmişi adımıyla gelecek).
+  - Ekranda profiller satırında toplam: bağ, üyelik kartı, kimlik belgesi, konaklama geçmişi olan profil.
 - **Rezervasyon partisi:**
   - Misafir, şirket, acenta ya da ek misafir profili RS PMS'te yoksa önce o profiller kimlikle getirilir.
   - İleri tarihli iptaller ayara bağlıdır (varsayılan alınmaz). No-show alınmaz.

@@ -68,6 +68,28 @@ class FakeFidelioSource implements FidelioSource
         return $ids ? (string) max($ids) : null;
     }
 
+    /** @var list<array<string, mixed>> PRO_ISV_IND_FAM_LINKS */
+    public array $links = [];
+
+    /** Kart view'ı okunamıyor (izin yok) */
+    public bool $failCards = false;
+
+    /** @var list<array<string, mixed>> PRO_ISV_MEMBERCARDINFO */
+    public array $cards = [];
+
+    /** @var array<string, array<string, mixed>> profil → gelir view'ı özeti (OdbcFidelioSource::statsSql sonucu, kesimden bağımsız) */
+    public array $stats = [];
+
+    /** @var list<string> okunan istatistik kesim günleri */
+    public array $statsReads = [];
+
+    public function profileStats(array $ids, string $before): array
+    {
+        $this->statsReads[] = $before;
+
+        return array_values(array_filter(array_map(fn ($id) => isset($this->stats[(string) $id]) ? ['PROFILE_ID' => (string) $id] + $this->stats[(string) $id] : null, $ids)));
+    }
+
     /** @var list<array{0: int, 1: string}> okunan içerideki misafir listeleri (gün, iş günü) */
     public array $inHouseReads = [];
 
@@ -161,6 +183,9 @@ class FakeFidelioSource implements FidelioSource
     public function rowsByIds(string $entity, array $ids): iterable
     {
         $this->byIds[] = [$entity, count($ids)];
+        if ($entity === 'cards' && $this->failCards) {
+            throw new \RuntimeException('ORA-00942: table or view does not exist');
+        }
         if ($entity === 'reservations') {   // OdbcFidelioSource gibi: geceler rezervasyon, gece sırasıyla
             $rows = array_values(array_filter($this->reservations, fn ($r) => in_array((string) $r['RESERVATION_ID'], array_map('strval', $ids), true)));
             usort($rows, fn ($a, $b) => [(int) $a['RESERVATION_ID'], $a['DETAIL_DATE']] <=> [(int) $b['RESERVATION_ID'], $b['DETAIL_DATE']]);
@@ -174,6 +199,8 @@ class FakeFidelioSource implements FidelioSource
             'guests' => [$this->guests, 'RESERVATION_ID'],
             'balances' => [$this->postings, 'POSTING_RES_ID'],
             'identities' => [$this->identities, 'PROFILE_ID'],
+            'links' => [$this->links, 'PROFILE_ID'],
+            'cards' => [$this->cards, 'PROFILE_ID'],
         };
         foreach ($list as $row) {
             if (in_array((string) $row[$column], array_map('strval', $ids), true)) {

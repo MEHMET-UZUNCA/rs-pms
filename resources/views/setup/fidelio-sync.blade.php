@@ -87,6 +87,10 @@
                             <div class="text-muted">{{ __('pms.fidelio_sync.counts', ['processed' => $fmt($c->processed), 'created' => $fmt($c->created), 'updated' => $fmt($c->updated),
                                 'skipped' => $fmt($c->skipped), 'failed' => $fmt($c->failed)]) }} · {{ __('pms.fidelio_sync.batches', ['count' => $fmt($c->batches)]) }}</div>
                             <div class="text-muted">{{ __('pms.fidelio_sync.imported_'.$entity, ['count' => $fmt($imported[$entity])]) }}</div>
+                            @if ($entity === 'profiles')
+                                <div class="text-muted" data-sync-details>{{ __('pms.fidelio_sync.detail_counts', ['links' => $fmt($detailCounts['links']), 'cards' => $fmt($detailCounts['cards']),
+                                    'documents' => $fmt($detailCounts['documents']), 'stats' => $fmt($detailCounts['stats'])]) }}</div>
+                            @endif
                             <div>{{ __('pms.fidelio_sync.phase') }}: {{ __('pms.fidelio_sync.phases.'.$c->phase) }}
                                 · {{ __('pms.fidelio_sync.oldest') }}: <b data-sync-oldest>{{ $p['oldest'] ? \Illuminate\Support\Carbon::parse($p['oldest'])->format('d.m.Y') : '—' }}</b></div>
                             <div data-sync-window="{{ $c->strategy }}">{{ __('pms.fidelio_sync.strategies.'.$c->strategy) }}:
@@ -123,8 +127,8 @@
                             @if ($c->status === 'paused')<div class="text-danger">{{ __('pms.fidelio_sync.paused_hint', ['max' => $max]) }}</div>@endif
                             @if ($d)
                                 <div class="text-muted">{{ __('pms.fidelio_sync.details') }}:
-                                    @foreach (['guests', 'profiles_fetched', 'nights', 'tc_added', 'nationality_set'] as $k)@if (! empty($d[$k]))<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $fmt($d[$k])]) }}</span> @endif @endforeach
-                                    @if (! empty($d['identities_error']))<span class="text-danger">{{ __('pms.fidelio_sync.detail.identities_error', ['count' => $d['identities_error']]) }}</span> @endif
+                                    @foreach (['guests', 'profiles_fetched', 'nights', 'tc_added', 'nationality_set', 'links_added', 'link_profiles_fetched', 'cards_added', 'cards_taken', 'stats_profiles'] as $k)@if (! empty($d[$k]))<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $fmt($d[$k])]) }}</span> @endif @endforeach
+                                    @foreach (['identities_error', 'links_error', 'cards_error', 'stats_error'] as $k)@if (! empty($d[$k]))<span class="text-danger">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $d[$k]]) }}</span> @endif @endforeach
                                     @foreach ($d['skipped'] ?? [] as $why => $n)<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.skipped', ['reason' => $why, 'count' => $n]) }}</span> @endforeach
                                     @foreach ($d['missing_codes'] ?? [] as $kind => $codes)<span class="whitespace-nowrap text-danger">{{ __('pms.fidelio_sync.missing', ['kind' => $kind, 'codes' => implode(', ', array_keys((array) $codes))]) }}</span> @endforeach
                                 </div>

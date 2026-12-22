@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio profil ayrıntısı.** Her profil partisinde yalnız partinin kimlikleriyle: bağlı profiller (IND_FAM_LINKS → profil bağları; bağlı
+  profil yoksa önce getirilir), üyelik kartları (MEMBERCARDINFO → A/R no, IATA, vergi no, sadakat, firma no), Fidelio konaklama / gelir
+  geçmişi (kesimden önce ayrılanlar → profil istatistiğine eklenir, çift sayım yok). Parça okunamazsa parti durmaz; ekranda alt sayılar. (M.U)
 - **Canlı eşitleme: odasız kardeşin girişi günlüğü doldurmaz.** Kardeş kendi kimliğiyle (X-2) yazılır; yapılamayan giriş bir kez "hata"
   olarak düşer, sonraki turlar tekrar sayısını artırır. (M.U)
 - **Fidelio denetim bulguları 3–6.**

@@ -24,6 +24,15 @@ interface FidelioSource
      */
     public function page(string $entity, array $window, int $limit): iterable;
 
+    /**
+     * Profil başına Fidelio konaklama / gelir özeti (kimlik listesiyle): PROFILE_ID, STAYS, NIGHTS, FIRST_STAY, LAST_STAY, ROOM_REVENUE,
+     * OTHER_REVENUE; yalnız $before'dan önce ayrılanlar.
+     *
+     * @param  list<string>  $ids
+     * @return list<array<string, mixed>>
+     */
+    public function profileStats(array $ids, string $before): array;
+
     /** En büyük kimlik (kimlik penceresinin başlangıcı); view boşsa null. */
     public function maxId(string $entity): ?string;
 

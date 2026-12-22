@@ -34,9 +34,27 @@ class FidelioSyncController extends Controller
                 'details' => json_decode((string) $c->details, true) ?: []]),
             'imported' => ['profiles' => DB::table('pms_profiles')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count(),
                 'reservations' => DB::table('pms_reservations')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count()],
+            'detailCounts' => self::detailCounts($p->id),
             'odbc' => in_array('odbc', \PDO::getAvailableDrivers(), true),
             'shadow' => MigrationSettings::for($p->id)->shadow(),
         ]);
+    }
+
+    /**
+     * Aktarılan profillerin alt sayıları (ekranda): bağlar, üyelik kartları, kimlik belgeleri, Fidelio konaklama özeti.
+     *
+     * @return array<string, int>
+     */
+    public static function detailCounts(int $propertyId): array
+    {
+        $ids = fn () => DB::table('pms_profiles')->where('property_id', $propertyId)->where('legacy_system', 'fidelio')->select('id');
+
+        return [
+            'links' => DB::table('pms_profile_relations')->whereIn('profile_id', $ids())->count(),
+            'cards' => DB::table('pms_profile_memberships')->whereIn('profile_id', $ids())->count(),
+            'documents' => DB::table('pms_profile_identities')->whereIn('profile_id', $ids())->count(),
+            'stats' => DB::table('pms_profile_stats')->whereIn('profile_id', $ids())->count(),
+        ];
     }
 
     public function save(Request $request, FidelioSyncService $sync): RedirectResponse

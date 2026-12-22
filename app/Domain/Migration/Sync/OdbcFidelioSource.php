@@ -21,6 +21,9 @@ class OdbcFidelioSource implements FidelioSource
         'balances' => ['PRO_ISV_POSTINGS', null, 'POSTING_RES_ID, POSTING_ID', 'POSTING_RES_ID'],
         // Giriş kimlik bildirimi: TC kimlik no ve uyruk (profil başına en son geliş önce)
         'identities' => ['PRO_GIYKIMBIL', null, 'PROFILE_ID, GELISTARIHI2 DESC', 'PROFILE_ID'],
+        // Profil ayrıntısı: bağlı profiller (aile / kişi bağları) ve üyelik kartları (A/R no, IATA, vergi no, sadakat)
+        'links' => ['PRO_ISV_IND_FAM_LINKS', null, 'PROFILE_ID, LINKED_PROFILE_ID', 'PROFILE_ID'],
+        'cards' => ['PRO_ISV_MEMBERCARDINFO', null, 'PROFILE_ID, CARDROLE', 'PROFILE_ID'],
     ];
 
     /** Pencereli sayfa: varlık → [view, tarih kolonu, tarih penceresinde seçilen kolonlar, kimlik kolonu] */
@@ -37,7 +40,7 @@ class OdbcFidelioSource implements FidelioSource
     public const IDS_PER_QUERY = 100;
 
     /** Kimlik başına en çok satır (sorgunun ROWNUM tavanı = kimlik sayısı × bu); tavana değilirse sorgu hata verir, parti küçülür */
-    public const ROWS_PER_ID = ['profiles' => 1, 'reservations' => 400, 'guests' => 20, 'balances' => 500, 'identities' => 50];
+    public const ROWS_PER_ID = ['profiles' => 1, 'reservations' => 400, 'guests' => 20, 'balances' => 500, 'identities' => 50, 'links' => 50, 'cards' => 50];
 
     /** Canlı eşitleme / içerideki misafir listesinde sorgu başına en çok rezervasyon (tavana değilirse hata, veri kesilmez) */
     public const LIVE_CAP = 5000;
@@ -300,6 +303,42 @@ class OdbcFidelioSource implements FidelioSource
             $wrap("DEPARTUREDATE >= TRUNC(SYSDATE) - 1 AND DEPARTUREDATE < TRUNC(SYSDATE) + {$days}"),
             $wrap("LASTUPDATETIME >= SYSDATE - {$minutes} / 1440"),
         ];
+    }
+
+    /**
+     * Profil başına Fidelio konaklama / gelir özeti (PRO_ISV_RESERVATIONINFO değil gelir view'ı, kimlik listesiyle, profil başına tek satır):
+     * kesim gününden önce ayrılan konaklamalar (bunlar rezervasyon olarak aktarılmaz; sonrakiler RS PMS'te sayılır, çift sayım olmaz).
+     *
+     * @param  list<string>  $ids
+     * @return list<array<string, mixed>>
+     */
+    public function profileStats(array $ids, string $before): array
+    {
+        $out = [];
+        foreach (array_chunk(array_values(array_filter(array_map('strval', $ids), 'ctype_digit')), self::IDS_PER_QUERY) as $part) {
+            foreach ($this->fetchCapped($this->statsSql($part, $before)) as $row) {
+                $out[] = $row;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param list<string> $ids */
+    public function statsSql(array $ids, string $before): string
+    {
+        $this->checkDate($before);
+        $ids = array_values(array_filter(array_map('strval', $ids), 'ctype_digit'));
+        if (! $ids || count($ids) > self::IDS_PER_QUERY) {
+            throw new RuntimeException('Kimlik listesi boş ya da '.self::IDS_PER_QUERY.'\'den uzun.');
+        }
+        $other = 'NVL(GROSSFB, 0) + NVL(GROSSMINIBAR, 0) + NVL(GROSSTELEPHONE, 0) + NVL(GROSSMISC, 0)';
+
+        return 'SELECT * FROM (SELECT PROFILE_ID, COUNT(DISTINCT RESERVATION_ID) AS STAYS, COUNT(*) AS NIGHTS,'
+            ." TO_CHAR(MIN(ARRDATE), 'YYYY-MM-DD') AS FIRST_STAY, TO_CHAR(MAX(DEPDATE), 'YYYY-MM-DD') AS LAST_STAY,"
+            ." SUM(NVL(GROSSROOM, 0)) AS ROOM_REVENUE, SUM({$other}) AS OTHER_REVENUE FROM ".$this->table('PRO_ISV_RESERVATIONREVENUE')
+            .' WHERE PROFILE_ID IN ('.implode(', ', $ids).") AND DEPDATE < TO_DATE('{$before}', 'YYYY-MM-DD') GROUP BY PROFILE_ID)"
+            .' WHERE ROWNUM <= '.(count($ids) + 1);
     }
 
     /** Mutabakat: günün kayıtları, POSTING_ID sırasıyla sayfa sayfa. */

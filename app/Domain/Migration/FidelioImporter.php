@@ -8,6 +8,7 @@ use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Migration\Center\MigrationNote;
+use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
@@ -177,7 +178,7 @@ class FidelioImporter
         $this->profiles = DB::table('pms_profiles')->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
         $method = match ($entity) {
             'profiles' => 'importProfileRows', 'reservations' => 'importReservationRows', 'guests' => 'importGuestRows', 'balances' => 'importBalanceRows',
-            'identities' => 'importIdentityRows',
+            'identities' => 'importIdentityRows', 'links' => 'importLinkRows', 'cards' => 'importCardRows', 'stats' => 'importStatRows',
             default => throw new \InvalidArgumentException('Bilinmeyen varlık: '.$entity),
         };
 
@@ -406,6 +407,128 @@ class FidelioImporter
             if ($code !== null) {
                 $stats['nationality_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('nationality_code')->update(['nationality_code' => $code, 'updated_at' => now()]);
             }
+        }
+
+        return $stats + ['batch_id' => null];
+    }
+
+    /**
+     * PRO_ISV_IND_FAM_LINKS: profil bağları (pms_profile_relations). LINK_TYPE değer listesi Fidelio'da serbest; metinden tanınır, tanınmayan
+     * Varsayılan (Suite8) "family" olur ve ham değer sayılır (veri farkı raporu). Bağlı profil RS PMS'te yoksa (önce getirilmeliydi) atlanır.
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     */
+    private function importLinkRows(iterable $rows, string $file): array
+    {
+        $stats = ['read' => 0, 'added' => 0, 'existing' => 0, 'unknown_profile' => 0, 'types' => []];
+        foreach ($rows as $row) {
+            $stats['read']++;
+            $from = $this->profiles[(string) $this->s($row, 'PROFILE_ID', '')] ?? null;
+            $to = $this->profiles[(string) $this->s($row, 'LINKED_PROFILE_ID', '')] ?? null;
+            if (! $from || ! $to || $from === $to) {
+                $stats['unknown_profile']++;
+
+                continue;
+            }
+            $raw = (string) $this->s($row, 'LINK_TYPE', '');
+            $relation = self::linkType($raw);
+            if (in_array($relation, ProfileExtrasService::FIRM_RELATIONS, true)
+                && in_array(DB::table('pms_profiles')->where('id', $to)->value('type'), ProfileService::PERSON_TYPES, true)) {
+                $relation = 'family';   // firma bağı yalnız firmaya (RS PMS kuralı); kişi ↔ kişi bağı aile sayılır
+            }
+            $stats['types'][$raw === '' ? '—' : $raw] = ($stats['types'][$raw === '' ? '—' : $raw] ?? 0) + 1;
+            $added = DB::table('pms_profile_relations')->insertOrIgnore(['profile_id' => $from, 'related_profile_id' => $to, 'relation' => $relation,
+                'created_at' => now(), 'updated_at' => now()]);
+            $stats[$added ? 'added' : 'existing']++;
+        }
+
+        return $stats + ['batch_id' => null];
+    }
+
+    public static function linkType(string $raw): string
+    {
+        $v = Str::upper($raw);
+
+        $is = fn (string $words) => (bool) preg_match('/(^|[^\\p{L}])('.$words.')([^\\p{L}]|$)/u', $v);
+
+        return match (true) {
+            $is('SPOUSE|WIFE|HUSBAND|EŞ|EŞİ') => 'spouse',
+            $is('CHILD|SON|DAUGHTER|ÇOCUK|ÇOCUĞU|OĞLU|KIZI') => 'child',
+            $is('ASSISTANT|ASİSTAN|SEKRETER|SECRETARY') => 'assistant',
+            $is('BOOKER') => 'booker_for',
+            $is('EMPLOYEE|EMPLOYER|CONTACT|ÇALIŞAN') => 'employee_of',
+            default => 'family',
+        };
+    }
+
+    /**
+     * PRO_ISV_MEMBERCARDINFO: üyelik kartları (pms_profile_memberships). CARDROLE 1 A/R no, 2 IATA, 3 vergi no, 4 sadakat, 5 firma no.
+     * Kart tipi SHORTDESC ile bulunur, yoksa açılır. IATA ve vergi no profilde boşsa oraya da yazılır. Aynı tipte aynı numara başka profildeyse
+     * eklenmez, sayılır (RS PMS kuralı: kart tekil).
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     */
+    private function importCardRows(iterable $rows, string $file): array
+    {
+        $stats = ['read' => 0, 'added' => 0, 'existing' => 0, 'taken' => 0, 'unknown_profile' => 0, 'iata_set' => 0, 'tax_set' => 0];
+        $roles = [1 => 'ar_number', 2 => 'iata', 3 => 'vat', 4 => 'loyalty', 5 => 'corporate_id'];
+        foreach ($rows as $row) {
+            $stats['read']++;
+            $id = $this->profiles[(string) $this->s($row, 'PROFILE_ID', '')] ?? null;
+            $number = ProfileExtrasService::normalizeMembership((string) $this->s($row, 'CARDVALUE', ''));
+            if (! $id || $number === '') {
+                $stats['unknown_profile'] += $id ? 0 : 1;
+
+                continue;
+            }
+            $role = $roles[(int) $this->s($row, 'CARDROLE', '0')] ?? 'other';
+            $code = Str::upper(Str::limit((string) ($this->s($row, 'SHORTDESC') ?? $role), 3, ''));
+            $typeId = DB::table('pms_membership_types')->where('property_id', $this->propertyId)->where('code', $code)->value('id')
+                ?? DB::table('pms_membership_types')->insertGetId(['property_id' => $this->propertyId, 'code' => $code,
+                    'name' => Str::limit((string) ($this->s($row, 'LONGDESC') ?? $code), 100, ''), 'role' => $role, 'created_at' => now(), 'updated_at' => now()]);
+            $owner = DB::table('pms_profile_memberships')->where('membership_type_id', $typeId)->where('number', Str::limit($number, 100, ''))->value('profile_id');
+            if ($owner !== null) {
+                $stats[(int) $owner === $id ? 'existing' : 'taken']++;
+            } else {
+                DB::table('pms_profile_memberships')->insert(['profile_id' => $id, 'membership_type_id' => $typeId, 'number' => Str::limit($number, 100, ''),
+                    'created_at' => now(), 'updated_at' => now()]);
+                $stats['added']++;
+            }
+            if ($role === 'iata') {
+                $stats['iata_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('iata_code')->update(['iata_code' => Str::limit($number, 20, '')]);
+            } elseif ($role === 'vat') {
+                $stats['tax_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('tax_number')->update(['tax_number' => Str::limit($number, 30, '')]);
+            }
+        }
+
+        return $stats + ['batch_id' => null];
+    }
+
+    /**
+     * Fidelio konaklama / gelir özeti → pms_profile_stats (yalnız Fidelio geçmişi: kesimden önce ayrılanlar). Profil istatistiği
+     * (ProfileStatistics) bunu RS PMS'teki konaklamalara ekler. Yeniden aktarımda üzerine yazılır (çift sayım yok).
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     */
+    private function importStatRows(iterable $rows, string $file): array
+    {
+        $stats = ['read' => 0, 'profiles' => 0, 'unknown_profile' => 0];
+        foreach ($rows as $row) {
+            $stats['read']++;
+            $id = $this->profiles[(string) $this->s($row, 'PROFILE_ID', '')] ?? null;
+            if (! $id) {
+                $stats['unknown_profile']++;
+
+                continue;
+            }
+            $room = round(self::number($this->s($row, 'ROOM_REVENUE')) ?? 0.0, 2);
+            $other = round(self::number($this->s($row, 'OTHER_REVENUE')) ?? 0.0, 2);
+            DB::table('pms_profile_stats')->updateOrInsert(['profile_id' => $id], [
+                'first_stay_date' => self::date($this->s($row, 'FIRST_STAY')), 'last_stay_date' => self::date($this->s($row, 'LAST_STAY')),
+                'stays' => (int) $this->s($row, 'STAYS', '0'), 'nights' => (int) $this->s($row, 'NIGHTS', '0'),
+                'room_revenue' => $room, 'other_revenue' => $other, 'total_revenue' => round($room + $other, 2), 'updated_at' => now(),
+            ]);
+            $stats['profiles']++;
         }
 
         return $stats + ['batch_id' => null];
