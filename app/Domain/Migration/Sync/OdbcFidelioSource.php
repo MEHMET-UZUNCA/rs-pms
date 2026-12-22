@@ -461,6 +461,32 @@ class OdbcFidelioSource implements FidelioSource
             .' WHERE ROWNUM <= '.(count($ids) + 1);
     }
 
+    public function stayStats(array $reservationIds): array
+    {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique(array_filter(array_map('strval', $reservationIds), 'ctype_digit'))), self::IDS_PER_QUERY) as $part) {
+            array_push($out, ...iterator_to_array($this->fetchCapped($this->stayStatsSql($part)), false));
+        }
+
+        return $out;
+    }
+
+    /** @param list<string> $reservations */
+    public function stayStatsSql(array $reservations): string
+    {
+        $reservations = array_values(array_filter(array_map('strval', $reservations), 'ctype_digit'));
+        if (! $reservations || count($reservations) > self::IDS_PER_QUERY) {
+            throw new RuntimeException('Rezervasyon listesi boş ya da '.self::IDS_PER_QUERY.'\'den uzun.');
+        }
+        $other = 'NVL(GROSSFB, 0) + NVL(GROSSMINIBAR, 0) + NVL(GROSSTELEPHONE, 0) + NVL(GROSSMISC, 0)';
+
+        return 'SELECT * FROM (SELECT RESERVATION_ID, MIN(PROFILE_ID) AS PROFILE_ID, COUNT(*) AS NIGHTS,'
+            ." TO_CHAR(MIN(ARRDATE), 'YYYY-MM-DD') AS FIRST_STAY, TO_CHAR(MAX(DEPDATE), 'YYYY-MM-DD') AS LAST_STAY,"
+            ." SUM(NVL(GROSSROOM, 0)) AS ROOM_REVENUE, SUM({$other}) AS OTHER_REVENUE FROM ".$this->table('PRO_ISV_RESERVATIONREVENUE')
+            .' WHERE RESERVATION_ID IN ('.implode(', ', $reservations).') GROUP BY RESERVATION_ID)'
+            .' WHERE ROWNUM <= '.(count($reservations) + 1);
+    }
+
     /** Mutabakat: günün kayıtları, POSTING_ID sırasıyla sayfa sayfa. */
     public function postingsOn(string $date): iterable
     {

@@ -840,4 +840,44 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertSame(2, DB::table('pms_reservations')->whereIn('legacy_id', ['901', '902'])->count());
         $this->assertSame([], $src->readsInTransaction);
     }
+
+    /** Y8: profil ve rezervasyon geçişleri aynı kesimi kullanır; arada Fidelio'da çıkış yapan misafir ne kaybolur ne çift sayılır. */
+    public function test_profile_and_reservation_phases_share_the_stats_cutoff(): void
+    {
+        $src = $this->profileSource(['1002']);
+        $src->closed = $this->d(-8);   // kesim d(-7)
+        $src->statStays = [
+            ['PROFILE_ID' => '1002', 'RESERVATION_ID' => '740', 'ARR' => $this->d(-12), 'DEP' => $this->d(-10), 'ROOM' => 1000, 'OTHER' => 100],
+            ['PROFILE_ID' => '1002', 'RESERVATION_ID' => '741', 'ARR' => $this->d(-6), 'DEP' => $this->d(-4), 'ROOM' => 500, 'OTHER' => 20],
+        ];
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $sync = app(FidelioSyncService::class);
+        $this->assertSame($this->d(-7), substr((string) $sync->cursor($this->property, 'profiles')->stats_cutoff, 0, 10));
+        $p = (int) DB::table('pms_profiles')->where('legacy_id', '1002')->value('id');
+        $this->assertSame(1, ProfileStatistics::for($p)['stays']);   // 740; 741 o gün içerideydi
+
+        // Rezervasyon geçişi başlarken Fidelio birkaç gün kapanmış, 741 çıkış yapmış; 742 içeride
+        $src->closed = $this->d(-1);
+        $src->reservations = array_merge(
+            $this->rows('741', $this->d(-6), $this->d(-4), 6, null, ['PROFILE_ID' => 1002]),
+            $this->rows('742', $this->d(-2), $this->d(2), 2, null, ['PROFILE_ID' => 1002]));
+        $this->assertSame('done', $this->batchUntilDone('reservations')->status);
+        $stats = ProfileStatistics::for($p);
+        $this->assertSame(3, $stats['stays'], 'kaybolmaz: 740 özet + 741 kesimden sonra çıkış + 742 RS PMS');
+        $this->assertSame(1500.0, (float) DB::table('pms_profile_stats')->where('profile_id', $p)->value('room_revenue'));
+
+        // Yeniden çalıştırma çift saymaz
+        $this->restart('reservations');
+        $this->batchUntilDone('reservations');
+        $this->restart('profiles');
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['stats_cutoff' => $this->d(-7)]);
+        $this->batchUntilDone('profiles');
+        $this->assertSame(3, ProfileStatistics::for($p)['stays']);
+
+        // En yeniden başlatma yeni kesim: 741 artık özetin içinde, ek satırı sayılmaz
+        $this->restart('profiles');
+        $this->batchUntilDone('profiles');
+        $this->assertSame($this->d(0), substr((string) $sync->cursor($this->property, 'profiles')->stats_cutoff, 0, 10));
+        $this->assertSame(3, ProfileStatistics::for($p)['stays']);
+    }
 }

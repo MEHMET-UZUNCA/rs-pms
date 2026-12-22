@@ -1194,6 +1194,9 @@ pms_legacy_import_errors: id, batch_id FK, legacy_id, error TEXT, payload JSON
 pms_legacy_profile_stats: id, profile_id FK unique (Fidelio profiline karşılık gelen), stays, nights, first_stay_date, last_stay_date,
                           room_revenue, other_revenue, updated_at — kaynak başına Fidelio konaklama özeti; pms_profile_stats kalan
                           profilde bunların toplamıdır (birleştirmeye dayanıklı yeniden aktarım, docs/06)
+pms_legacy_late_stays:    id, property_id FK, profile_id FK, reservation_legacy_id (tesis içinde tekil), nights, arrival_date,
+                          departure_date, room_revenue, other_revenue, updated_at — istatistik kesiminden sonra Fidelio'da çıkış yapmış,
+                          RS PMS'e gelmemiş konaklama; kalan profilin özetine eklenir (docs/06 §6.6)
 pms_legacy_child_marks:   id, profile_id FK, kind (address/comm_<tür>/documents/memberships/relations), hash, updated_at
                           — aktarılan profil alt kayıtlarının son aktarımdaki özeti; tutmazsa RS PMS'te değişmiştir, yazılmaz (docs/06)
 ```

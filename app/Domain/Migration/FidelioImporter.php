@@ -237,7 +237,7 @@ class FidelioImporter
         $this->profiles = DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
         $method = match ($entity) {
             'profiles' => 'importProfileRows', 'reservations' => 'importReservationRows', 'guests' => 'importGuestRows', 'balances' => 'importBalanceRows',
-            'identities' => 'importIdentityRows', 'links' => 'importLinkRows', 'cards' => 'importCardRows', 'stats' => 'importStatRows',
+            'identities' => 'importIdentityRows', 'links' => 'importLinkRows', 'cards' => 'importCardRows', 'stats' => 'importStatRows', 'late_stays' => 'importLateStayRows',
             default => throw new \InvalidArgumentException('Bilinmeyen varlık: '.$entity),
         };
 
@@ -674,7 +674,46 @@ class FidelioImporter
         return $stats + ['batch_id' => null];
     }
 
-    /** Kalan profilin Fidelio özeti = kendisi ve ona birleşmiş profillerin kaynak satırlarının toplamı; birleşmiş profillerde satır kalmaz. */
+    /**
+     * İstatistik kesiminden sonra Fidelio'da çıkış yapmış, RS PMS'e gelmemiş konaklamalar (inceleme Y8): rezervasyon başına saklanır,
+     * kalan profilin özetine eklenir (restat). Yeniden aktarım aynı satırı günceller.
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     */
+    private function importLateStayRows(iterable $rows, string $file): array
+    {
+        $stats = ['read' => 0, 'stays' => 0, 'unknown_profile' => 0];
+        $targets = [];
+        foreach ($rows as $row) {
+            $stats['read']++;
+            $legacy = (string) $this->s($row, 'PROFILE_ID', '');
+            $source = $this->profiles[$legacy] ?? null;
+            $res = (string) $this->s($row, 'RESERVATION_ID', '');
+            if (! $source || $res === '') {
+                $stats['unknown_profile']++;
+
+                continue;
+            }
+            DB::table('pms_legacy_late_stays')->updateOrInsert(['property_id' => $this->propertyId, 'reservation_legacy_id' => $res], [
+                'profile_id' => $source, 'nights' => (int) $this->s($row, 'NIGHTS', '0'),
+                'arrival_date' => self::date($this->s($row, 'FIRST_STAY')), 'departure_date' => self::date($this->s($row, 'LAST_STAY')),
+                'room_revenue' => round(self::number($this->s($row, 'ROOM_REVENUE')) ?? 0.0, 2),
+                'other_revenue' => round(self::number($this->s($row, 'OTHER_REVENUE')) ?? 0.0, 2), 'updated_at' => now(),
+            ]);
+            $targets[$this->current($legacy)] = true;
+            $stats['stays']++;
+        }
+        foreach (array_keys($targets) as $t) {
+            $this->restat((int) $t);
+        }
+
+        return $stats + ['batch_id' => null];
+    }
+
+    /**
+     * Kalan profilin Fidelio özeti = kendisi ve ona birleşmiş profillerin kaynak satırlarının toplamı; birleşmiş profillerde satır kalmaz.
+     * Kesimden sonra ayrılıp RS PMS'e gelmemiş konaklamalar (pms_legacy_late_stays, ayrılışı geçerli kesimden sonra olanlar) eklenir.
+     */
     private function restat(int $target): void
     {
         $members = [$target];
@@ -683,6 +722,12 @@ class FidelioImporter
             $members = array_merge($members, $level);
         }
         $rows = DB::table('pms_legacy_profile_stats')->whereIn('profile_id', $members)->get();
+        $cutoff = DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->propertyId)->where('entity', 'profiles')->value('stats_cutoff');
+        $late = DB::table('pms_legacy_late_stays')->whereIn('profile_id', $members)
+            ->when($cutoff, fn ($q) => $q->where('departure_date', '>=', substr((string) $cutoff, 0, 10)))   // kesimden öncesi özetin içinde
+            ->get()->map(fn ($l) => (object) ['stays' => 1, 'nights' => $l->nights, 'first_stay_date' => $l->arrival_date, 'last_stay_date' => $l->departure_date,
+                'room_revenue' => $l->room_revenue, 'other_revenue' => $l->other_revenue]);
+        $rows = $rows->concat($late);
         $room = round((float) $rows->sum('room_revenue'), 2);
         $other = round((float) $rows->sum('other_revenue'), 2);
         $old = DB::table('pms_profile_stats')->where('profile_id', $target)->first();

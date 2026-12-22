@@ -283,6 +283,11 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     olmaz. Kesim günü aktarım başına bir kez okunur ve profiller imlecinde durur (`stats_cutoff`; Fidelio gün sonu yapsa da aktarım boyunca
     kaymaz, *En yeniden başla* yeniden okutur). Kesimden önce ayrılmış ama RS PMS'e aktarılmış (aktarıldığında içeride ya da gelecekte olan)
     konaklamalar aynı özet sorgusuyla yalnız onlar için okunup Fidelio özetinden düşülür.
+  - **Aynı kesim (rezervasyon geçişi de):** rezervasyon partileri, içerideki misafirler ve canlı eşitleme de bu donmuş kesimi kullanır
+    (ayrılışı kesimden önce olan alınmaz). Kesimden sonra ayrılıp rezervasyon geçişine gelene dek Fidelio'da çıkış yapmış (durum 5, 6, 9)
+    ve RS PMS'te olmayan konaklamalar kaybolmaz: rezervasyon başına özet (`PRO_ISV_RESERVATIONREVENUE`, `stayStats`)
+    `pms_legacy_late_stays`'e yazılır ve profilin özetine eklenir. Kesim *En yeniden başla* ile ileri alınırsa bu satırlardan yeni kesimden
+    önce ayrılanlar artık Fidelio özetinin içindedir, ayrıca sayılmaz. Çift sayım yok, yeniden aktarım aynı satırı günceller.
   - **Birleştirilmiş profil:** RS PMS'te (ya da Fidelio'da) başka profile birleştirilmiş profilin kimlik bildirimi, bağları, kartları,
     rezervasyonları ve ek misafirlikleri kalan profile yazılır (`merged_into_id` zinciri). Konaklama özeti kaynak profil başına
     `pms_legacy_profile_stats`'ta durur; kalan profilin `pms_profile_stats` satırı kendisine birleşen bütün kaynakların toplamıdır, birleşmiş
@@ -327,7 +332,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - Bakiyede pencere `POSTING_FA_ID`'den alınır. `CDT` kolonu yoksa 900 ve üstü ödeme kodları alacak sayılır.
   - Bağlantıda Oracle oturumunun tarih biçimi sabitlenir (`YYYY-MM-DD HH24:MI:SS`), ondalık ayırıcı nokta olur.
   - **Kesim günü:** Fidelio'nun son kapanan günü, gün sonunda ertesi gün yazılan oda ücretinin (DC 100) en büyük tarihidir.
-    Son 7 gün sabit `SYSDATE` sınırıyla okunur. Rezervasyonlarda bu günün ertesinden önce ayrılanlar alınmaz.
+    Son 7 gün sabit `SYSDATE` sınırıyla okunur. Aktarımın kesimi (profillerde ve rezervasyonlarda aynı, `stats_cutoff`) ilk okunduğunda
+    donar; rezervasyonlarda ondan önce ayrılanlar alınmaz. Son kapanan gün her partide yeniden okunup ekranda gösterilir.
     Bu gün okunamazsa RS PMS iş günü kullanılır. Okunan gün ekranda gösterilir.
 - **Paralel dönem ve geçiş:** Fidelio canlıyken rezervasyonlar değişir. Değişenleri Geçiş Merkezi'nin canlı eşitlemesi taşır (§6.7).
   - Geçiş gecesi, Fidelio'nun son gece kapanışından sonra *Açık bakiyeleri aktar* (ya da `php artisan pms:fidelio-sync --balances`) çalıştırılır.

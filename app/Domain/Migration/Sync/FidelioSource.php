@@ -45,6 +45,15 @@ interface FidelioSource
      */
     public function profileStats(array $ids, string $before, array $exclude = []): array;
 
+    /**
+     * Rezervasyon başına konaklama özeti (PRO_ISV_RESERVATIONREVENUE): RESERVATION_ID, PROFILE_ID, NIGHTS, FIRST_STAY, LAST_STAY,
+     * ROOM_REVENUE, OTHER_REVENUE. İstatistik kesiminden sonra Fidelio'da çıkış yapmış, RS PMS'e gelmemiş konaklamalar için (inceleme Y8).
+     *
+     * @param  list<string>  $reservationIds
+     * @return list<array<string, mixed>>
+     */
+    public function stayStats(array $reservationIds): array;
+
     /** En büyük kimlik (kimlik penceresinin başlangıcı); view boşsa null. */
     public function maxId(string $entity): ?string;
 

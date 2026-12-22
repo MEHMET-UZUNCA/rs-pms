@@ -1050,7 +1050,11 @@ class FidelioSyncService
     private function readReservations(int $propertyId, FidelioSource $source, array $rows, ?string $cutoff, array $keep): array
     {
         $settings = $this->settings($propertyId);
-        $cutoff ??= $this->cutoff($propertyId, $source);
+        // Profil özetiyle aynı kesim (inceleme Y8): özet kesimden önce ayrılanları sayar, rezervasyon geçişi kesimden sonrakileri getirir
+        if ($cutoff === null) {
+            $this->cutoff($propertyId, $source);   // Fidelio'nun son kapanan günü ekranda güncel kalsın (kesim değişmez)
+            $cutoff = $this->statsCutoff($propertyId, $source);
+        }
         $refRows = $this->readMissingProfiles($source, $rows, ['PROFILE_ID', 'COMPANYNAME_ID', 'AGENTNAME_ID']);
         $steps = [['refs', 'profiles', $refRows],
             ['main', 'reservations', $rows, ['from' => $cutoff, 'with_cancelled' => (bool) $settings['with_cancelled'], 'keep' => $keep ?: null]]];
@@ -1071,8 +1075,41 @@ class FidelioSyncService
                 $steps[] = ['identities', 'identities', iterator_to_array($source->rowsByIds('identities', $profileIds), false)];
             });
         }
+        // Kesimden sonra Fidelio'da çıkış yapmış, RS PMS'e gelmemiş konaklamalar: profil özetine eklenir (kaybolmaz, çift sayılmaz)
+        if ($late = $this->lateStayIds($propertyId, $rows, $cutoff)) {
+            $this->readPart($propertyId, 'stats', $notes, function () use (&$steps, $source, $late) {
+                $steps[] = ['late', 'late_stays', $source->stayStats($late)];
+            });
+        }
 
         return ['steps' => $steps, 'notes' => $notes, 'cutoff' => $cutoff];
+    }
+
+    /**
+     * Fidelio'da çıkış yapmış (CALCULATEDSTATUS 5, 6, 9; iptal / no-show değil), ayrılışı kesimden sonra ve RS PMS'te olmayan rezervasyonlar.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<string>
+     */
+    private function lateStayIds(int $propertyId, array $rows, string $cutoff): array
+    {
+        $ids = [];
+        foreach ($rows as $r) {
+            $id = trim((string) ($r['RESERVATION_ID'] ?? ''));
+            $text = strtoupper((string) ($r['CALCULATEDSTATUSTEXT'] ?? ''));
+            $departure = FidelioImporter::date((string) ($r['DEPARTUREDATE'] ?? ''));
+            if ($id !== '' && ctype_digit($id) && in_array((int) ($r['CALCULATEDSTATUS'] ?? 0), [5, 6, 9], true) && (int) ($r['RESERVATIONSTATUS'] ?? -1) !== 3
+                && ! preg_match('/NO[\s_-]?SHOW|CANCEL/', $text) && $departure !== null && $departure >= $cutoff) {
+                $ids[$id] = true;
+            }
+        }
+        if (! $ids) {
+            return [];
+        }
+        $inPms = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)
+            ->whereIn('legacy_id', array_map('strval', array_keys($ids)))->pluck('legacy_id')->map(fn ($v) => (string) $v)->all();
+
+        return array_values(array_diff(array_map('strval', array_keys($ids)), $inPms));
     }
 
     /**

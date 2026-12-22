@@ -143,6 +143,20 @@ class FakeFidelioSource implements FidelioSource
         return array_values(array_filter(array_map(fn ($id) => isset($this->stats[(string) $id]) ? ['PROFILE_ID' => (string) $id] + $this->stats[(string) $id] : null, $ids)));
     }
 
+    public function stayStats(array $reservationIds): array
+    {
+        $this->guard('stayStats');
+        $out = [];
+        foreach ($this->statStays as $st) {
+            if (in_array((string) $st['RESERVATION_ID'], array_map('strval', $reservationIds), true)) {
+                $out[] = ['RESERVATION_ID' => $st['RESERVATION_ID'], 'PROFILE_ID' => $st['PROFILE_ID'], 'NIGHTS' => (int) round((strtotime($st['DEP']) - strtotime($st['ARR'])) / 86400),
+                    'FIRST_STAY' => $st['ARR'], 'LAST_STAY' => $st['DEP'], 'ROOM_REVENUE' => $st['ROOM'], 'OTHER_REVENUE' => $st['OTHER']];
+            }
+        }
+
+        return $out;
+    }
+
     /** @var list<array{PROFILE_ID: string, RESERVATION_ID: string, ARR: string, DEP: string, ROOM: float|int, OTHER: float|int}> konaklama başına gelir */
     public array $statStays = [];
 

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio: profil ve rezervasyon geçişi aynı istatistik kesimini kullanır** (yeniden inceleme Y8): rezervasyon partileri, içerideki
+  misafirler ve canlı eşitleme de donmuş `stats_cutoff`'u kullanır. Kesimden sonra ayrılıp Fidelio'da çıkış yapmış, RS PMS'e gelmemiş
+  konaklamalar rezervasyon başına özetle `pms_legacy_late_stays`'e yazılıp profil özetine eklenir: arada ayrılan misafir ne kaybolur ne
+  çift sayılır; yeniden aktarım ve kesimin ileri alınması toplamı değiştirmez. (M.U)
 - **Fidelio okumaları yazma işleminin dışında, yazma kısa dilimlerle** (yeniden inceleme Y1, engelleyen): parti (profil, rezervasyon,
   içerideki misafirler), canlı eşitleme ve bakiye önce bütün Oracle okumalarını (ana, eksik profil, kimlik, bağ, kart, ek misafir,
   istatistik) işlem dışında belleğe alır, sonra 25 kayıtlık kısa işlemlerle yazar; yavaş Fidelio'da onay numarası, müsaitlik ve oda
