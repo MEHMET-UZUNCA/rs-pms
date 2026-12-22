@@ -187,4 +187,18 @@ class SecurityHardeningTest extends DomainTestCase
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Foundation\Events\DiagnosingHealth::class, fn () => throw new \RuntimeException('kuyruk yok'));
         $this->get('/up')->assertStatus(503)->assertSee('FAIL');
     }
+
+    /** docs/27 §27.8: tek sunucu, vekile güvenilmez; X-Forwarded-For ile giriş sınırının IP'si değiştirilemez. */
+    public function test_forwarded_headers_are_not_trusted(): void
+    {
+        \Illuminate\Support\Facades\RateLimiter::clear('login:ip:10.9.9.9');
+        $this->withServerVariables(['REMOTE_ADDR' => '10.9.9.9'])
+            ->withHeaders(['X-Forwarded-For' => '6.6.6.6', 'X-Forwarded-Host' => 'evil.example', 'X-Forwarded-Proto' => 'https'])
+            ->post('/login', ['login' => 'YOKBOYLEBIRI', 'password' => 'yanlis'])->assertSessionHasErrors('login');
+
+        $this->assertSame(1, \Illuminate\Support\Facades\RateLimiter::attempts('login:ip:10.9.9.9'));
+        $this->assertSame(0, \Illuminate\Support\Facades\RateLimiter::attempts('login:ip:6.6.6.6'));
+        $this->assertNotSame('evil.example', request()->getHost());
+        $this->assertFalse(request()->isSecure());
+    }
 }

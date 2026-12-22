@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Bağımlılık güvenlik uyarıları kapatıldı:** `composer audit` 10 pakette 51 uyarı (yüksek: guzzle, laravel/framework, symfony/http-foundation,
+  http-kernel, mime) → 0. Aynı ana sürümde güncellendi, `composer.json` değişmedi: laravel/framework 13.48.0, guzzle 8.8.1, symfony 7.4.26–27,
+  league/commonmark 2.11.1, nesbot/carbon 3.16.1 (bağımlılıklarıyla). PHP 8.3 ve `composer install --no-dev` ile kuruluyor. Davranış
+  değişiklikleri (doğrulama, URL/vekil, oturum, posta, Carbon) ve TrustProxies kararı (vekile güvenilmez, `'*'` yok) docs/27 §27.8'de.
+  Test: `SecurityHardeningTest::test_forwarded_headers_are_not_trusted`.
 - **H2-12: `/up` sağlık denetimi kendi içinde:** Laravel'in hazır `/up` sayfası dışarıdan CDN (Tailwind) yüklüyordu, CSP engelliyordu. Artık
   `HealthController`: web ara katman grubu dışında, oturumsuz, düz metin, dış kaynak yok. Veritabanı yanıt verir ve `DiagnosingHealth` dinleyicileri
   hata atmazsa 200 "OK", yoksa 503 "FAIL"; bakım modunda 503. Belge: docs/27. Test: `SecurityHardeningTest::test_health_check_is_self_contained`.
