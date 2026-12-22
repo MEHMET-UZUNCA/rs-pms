@@ -203,8 +203,14 @@ class ProfileController extends Controller
         if (! empty($data['address']['postal_code']) && GlobalSettings::value($p->id, 'profile', 'zip_upper_case')) {
             $data['address']['postal_code'] = mb_strtoupper($data['address']['postal_code']);
         }
-        // Kara liste (nedeni zorunlu) > Active? kutusu. Kara listeden çıkınca neden silinir.
-        $data['status'] = $request->boolean('blacklisted') ? 'blacklisted' : ($request->boolean('active') ? 'active' : 'inactive');
+        // Kara liste (nedeni zorunlu) > Active? kutusu. Kara listeden çıkınca neden silinir. Kutu işaretlenmedikçe Fidelio'dan gelen
+        // sonlandırılmış / birleştirilmiş durum korunur (ikisi de kutuda "aktif değil" görünür).
+        $data['status'] = match (true) {
+            $request->boolean('blacklisted') => 'blacklisted',
+            $request->boolean('active') => 'active',
+            in_array($profile?->status, ['terminated', 'merged'], true) => $profile->status,
+            default => 'inactive',
+        };
         if ($data['status'] !== 'blacklisted') {
             $data['blacklist_reason'] = null;
         }

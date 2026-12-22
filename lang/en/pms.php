@@ -563,7 +563,7 @@ return [
         'id_number' => 'ID / passport no.', 'company_name' => 'Company name', 'commission' => 'Commission', 'default_rate' => 'Default rate code',
         'contact' => 'Contact and address', 'address' => 'Address', 'zip' => 'ZIP', 'state' => 'State', 'country' => 'Country', 'privacy' => 'Privacy and status',
         'marketing_consent' => 'Marketing consent', 'no_mailing' => 'No mailing', 'no_emailing' => 'No e-mailing', 'store_private_data' => 'Store private data',
-        'statuses' => ['merged' => 'Merged', 'active' => 'Active', 'inactive' => 'Inactive', 'blacklisted' => 'Blacklisted'], 'blacklist_reason' => 'Blacklist reason',
+        'statuses' => ['merged' => 'Merged', 'active' => 'Active', 'inactive' => 'Inactive', 'terminated' => 'Terminated', 'blacklisted' => 'Blacklisted'], 'blacklist_reason' => 'Blacklist reason',
         'select_type' => 'Select Profile Type', 'type' => 'Type', 'position' => 'Position', 'department' => 'Department', 'letter_greeting' => 'Letter greeting',
         'communication' => 'Communication', 'active' => 'Active?', 'birthday_place' => 'Birthday / Place', 'birth_place' => 'Place of birth', 'more_fields' => 'More Fields',
         'vip_code' => 'VIP Code', 'wedding_date' => 'Wedding day', 'documents' => 'Personal Documents', 'doc_type' => 'Type', 'doc_number' => 'Number',

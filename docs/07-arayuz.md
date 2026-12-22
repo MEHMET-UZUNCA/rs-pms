@@ -217,6 +217,13 @@ Seçilen tarihlerde başka rezervasyona atanmış oda listede "atanmış (onay n
 (21.12.2026) gelir: `KeepTypedDateInput` ara katmanı, denetleyicinin ISO'ya çevirdiği eski girdiyi kullanıcının yazdığıyla değiştirir (bütün formlar).
 Kayıt rezervasyon servisinden geçer: onay numarası, gece fiyatları (elle fiyat korunur), müsaitlik, oda çakışması ve arıza kontrolü.
 
+### Profil durumu (Fidelio ACTIVE_STATUS)
+
+Fidelio'daki alanla aynıdır: 1 aktif, 0 pasif, 3 sonlandırılmış (`terminated`), 4 birleştirilmiş (`merged`); RS PMS'te ek olarak kara liste.
+Profiller listesinde ("Pasifleri göster" açıkken) aktif olmayan durum adıyla yazar. Kartta *Aktif* kutusu pasif, sonlandırılmış ve
+birleştirilmiş profilde işaretsizdir; son ikisinde kutunun yanında durumun adı yazar. Başka alan düzenlenip kaydedilince durum değişmez; kutu
+işaretlenirse profil aktif olur. Profil arama kutularının (rezervasyon, blok, cari, profil bağı) süzgeci değişmedi.
+
 ### Profil ekleri (Parti 4, Suite8 Profile options)
 
 Kayıtlı profilin kartında sekmeler; her sekmenin kendi küçük formu var (profil formu F10 ile ayrıca kaydedilir).

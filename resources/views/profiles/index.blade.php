@@ -30,12 +30,12 @@
                     <tbody>
                     @foreach ($rows as $pr)
                         @php $addr = $pr->addresses->first(); $c = fn ($t) => $pr->communications->where('type', $t)->sortByDesc('is_primary')->first()?->value; $st = $stays[$pr->id] ?? null; @endphp
-                        <tr data-id="{{ $pr->id }}" data-url-detail="{{ route('profiles.summary', $pr) }}" @if ($canEdit) data-url-edit="{{ route('profiles.edit', $pr) }}" data-url-merge="{{ route('profiles.merge-form', $pr) }}" @endif @class(['is-inactive' => $pr->status === 'inactive'])>
+                        <tr data-id="{{ $pr->id }}" data-url-detail="{{ route('profiles.summary', $pr) }}" @if ($canEdit) data-url-edit="{{ route('profiles.edit', $pr) }}" data-url-merge="{{ route('profiles.merge-form', $pr) }}" @endif @class(['is-inactive' => in_array($pr->status, ['inactive', 'terminated', 'merged'], true)])>
                             <td class="font-semibold">{{ $pr->display_name }}@if ($pr->title) <span class="font-normal text-muted">{{ $pr->title }}</span>@endif</td>
                             @if ($type === 'individual')<td>{{ $pr->nationality_code }}</td><td>{{ strtoupper((string) $pr->language_code) }}</td>@else<td>{{ $pr->tax_number }}</td><td>{{ $pr->iata_code }}</td>@endif
                             <td>{{ $addr?->city }}</td><td>{{ $c('mobile') ?? $c('phone') }}</td><td>{{ $c('email') }}</td>
                             <td class="text-right">{{ $st?->stays }}</td><td>{{ $st ? \Illuminate\Support\Carbon::parse($st->last_stay)->format('d.m.Y') : '' }}</td>
-                            <td>@if ($pr->status === 'blacklisted')<span class="text-danger font-semibold">{{ __('pms.prof.statuses.blacklisted') }}</span>@elseif ($pr->status === 'inactive'){{ __('pms.prof.statuses.inactive') }}@endif</td>
+                            <td>@if ($pr->status === 'blacklisted')<span class="text-danger font-semibold">{{ __('pms.prof.statuses.blacklisted') }}</span>@elseif ($pr->status !== 'active'){{ __('pms.prof.statuses.'.$pr->status) }}@endif</td>
                         </tr>
                     @endforeach
                     <tr data-grid-empty @if ($rows->isNotEmpty()) hidden @endif><td colspan="9" class="text-center text-muted py-6">{{ __('pms.common.no_records') }}</td></tr>
