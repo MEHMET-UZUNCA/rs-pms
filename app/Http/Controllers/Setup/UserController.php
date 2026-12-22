@@ -133,7 +133,9 @@ class UserController extends Controller
     {
         return view('setup.users.form', [
             'user' => $user, 'roleId' => $roleId,
-            'roles' => DB::table('pms_roles')->orderBy('code')->get(['id', 'code', 'name']),
+            // veremeyeceği rol kapalı görünür; kullanıcının şimdiki rolü seçili kalabilir
+            'roles' => DB::table('pms_roles')->orderBy('code')->get(['id', 'code', 'name'])->map(fn ($r) => (object) ((array) $r + ['assignable' => (int) $r->id === $roleId
+                || $this->users->canAssign((int) $r->id, (int) auth()->id(), app(Property::class)->id)])),
         ]);
     }
 

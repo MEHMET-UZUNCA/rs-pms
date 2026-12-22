@@ -106,4 +106,30 @@ class RoleEscalationTest extends ReservationFixtureTestCase
         $this->saveRole($this->role('admin'), 'admin', $less)->assertSessionHasNoErrors();
         $this->assertEqualsCanonicalizing($less, $this->permissions($this->role('admin')));
     }
+
+    /** Yetkisi olmayan sistem rolünü salt okunur görür; kullanıcı formunda veremeyeceği rol seçilemez. Sınırsız kullanıcıda ikisi de açıktır. */
+    public function test_screens_show_only_what_can_be_changed(): void
+    {
+        [$it, $sup] = [$this->user('IT1'), $this->user('SUP')];
+        foreach (['admin', 'SUP'] as $code) {
+            $edit = route('setup.roles.edit', $this->role($code));
+            $html = $this->actingAs($it)->get($edit)->assertOk()->assertSee(__('pms.roles.read_only', ['code' => $code]))->assertDontSee('data-hotkey="f10', false)->getContent();
+            $this->assertSame(0, preg_match_all('/<input(?![^>]*\bdisabled\b)[^>]*type="checkbox"/', $html), $code);
+            $this->assertStringNotContainsString('name="_method"', $html);
+            $this->actingAs($sup)->get($edit)->assertOk()->assertDontSee('data-read-only', false)->assertSee('data-hotkey="f10', false);
+        }
+        $this->actingAs($it)->get(route('setup.roles.edit', $this->role('IT1')))->assertOk()->assertSee('data-hotkey="f10', false);
+
+        $option = fn (string $html, string $code) => preg_match('/<option value="'.$this->role($code).'"([^>]*)>/', $html, $m) ? $m[1] : null;
+        $html = $this->actingAs($it)->get(route('setup.users.create'))->assertOk()->getContent();
+        foreach (['admin', 'SUP'] as $code) {
+            $this->assertStringContainsString('disabled', (string) $option($html, $code));
+        }
+        $this->assertStringNotContainsString('disabled', (string) $option($html, 'IT1'));
+        $this->assertStringNotContainsString('disabled', (string) $option($this->actingAs($sup)->get(route('setup.users.create'))->getContent(), 'admin'));
+        // rolü değişmeyen kullanıcı kaydedilebilir: şimdiki rol hep açıktır
+        $html = $this->actingAs($it)->get(route('setup.users.edit', $it))->assertOk()->getContent();
+        $this->assertStringContainsString('selected', (string) $option($html, 'IT1'));
+        $this->assertStringNotContainsString('disabled', (string) $option($html, 'IT1'));
+    }
 }

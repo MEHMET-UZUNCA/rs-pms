@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Kısmi düzeltmeler kayıtla birlikte aktarılır:** düzeltilmiş kayıt başka pencereye / hesaba aktarılınca düzeltme satırı eski pencerede kalıyordu.
+  Artık hepsi birlikte gider, hedefte net tutar kalır (vergi, döviz, neden aynen). Düzeltmelerden biri faturalıysa aktarım iletiyle reddedilir.
+  Belge: docs/20 §12. Test: `PostingAdjustTest`, `FinanceFixesTest`.
+- **Rol ve kullanıcı ekranı yetkiye uyar:** `admin` / `SUP` rolü sınırsız olmayan kullanıcıya salt okunur açılır; kullanıcı formunda veremeyeceği rol
+  kapalı görünür. Eskiden hata ancak kaydederken çıkıyordu. Belge: docs/27. Test: `RoleEscalationTest`.
 - **İptal penceresindeki ceza folyoya yazılan tutardır:** vergi hariç ceza kodunda pencere net tutarı gösteriyor, folyoya vergi eklenerek yazılıyordu.
   Pencere artık vergi dahil toplamı "(vergi dahil)" etiketiyle gösterir; elle yazılan tutar da vergi dahildir ve folyoya aynen geçer. Web API ve
   gece kapanışı aynı tutarı kullanır. Belge: docs/03. Test: `CancellationPolicyTest`.
@@ -82,7 +87,7 @@
 - **FD-3: gece kapanışı bitmeden giriş yapılmaz (Suite8):** kapanış no-show adımından sonra yarıda kalmışken giriş yapan misafirin o gecesi hiç
   ücretlendirilmiyordu. O günün kapanışı çalışırken ya da no-show adımından sonra yarıdayken giriş, girişi / çıkışı geri alma, yazılmamış gecesi
   olan misafirin çıkışı ve o geceyi değiştiren işlemler (tarih, fiyat, pansiyon, paket, sabit ücret, kalem) "önce kapanışı tamamlayın"
-  iletisiyle reddedilir. Yeni ön kontrol "Ücreti yazılmamış gecesi olan içerideki misafirler" eskiden kaybolan geceleri de gösterir (kapanışı
+  iletisiyle reddedilir. **İçerideki misafirin uzatması da reddedilir:** kapanış yarıda kaldıysa uzatmadan önce kapanış tamamlanır. Yeni ön kontrol "Ücreti yazılmamış gecesi olan içerideki misafirler" eskiden kaybolan geceleri de gösterir (kapanışı
   durdurmaz). Belge: docs/03. Test: `FinanceFixesTest`.
 - **FD-2: fatura talimatı gece kapanışında da yalnız kendi kodlarını taşır:** finansal hesaba giden her talimat ("Yalnız telefon" bile) gece
   kapanışında bütün oda ve pansiyonu hesaba yazıyordu. Gece kapanışı, ön fatura ve günübirlik çıkış artık gündüzle aynı kuralı kullanır

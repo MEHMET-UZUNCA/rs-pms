@@ -109,6 +109,18 @@ class UserAdminService
             ->flatMap(fn ($m) => $this->roleBeyondActor((int) $m->role_id, $actorId, (int) $m->property_id))->unique()->values()->all();
     }
 
+    /** Kişi bu rolü başkasına verebilir mi (kullanıcı formundaki liste; kayıtta save() ayrıca denetler). */
+    public function canAssign(int $roleId, int $actorId, int $propertyId): bool
+    {
+        return $this->roleBeyondActor($roleId, $actorId, $propertyId) === [];
+    }
+
+    /** Sistem rolünü (admin / SUP) yalnız sınırsız kullanıcı düzenler; başkasına ekran salt okunurdur. */
+    public function canEditRole(?string $code, int $actorId, int $propertyId): bool
+    {
+        return ! self::isSystemRole($code) || $this->unlimited($actorId, $propertyId);
+    }
+
     /** Rolün kişide olmayan izinleri; sınırsız (admin / SUP) rol, izin satırları ne olursa olsun yalnız sınırsız role açıktır. @return list<string> */
     private function roleBeyondActor(int $roleId, int $actorId, int $propertyId): array
     {

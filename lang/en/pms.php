@@ -339,6 +339,7 @@ return [
     ],
 
     'users' => [
+        'role_hint' => 'You can only give roles that do not have more rights than your own; the others are greyed out.',
         'err_role_exceeds' => 'You cannot assign a role with permissions you do not have: :codes', 
         'locked' => 'Locked', 'unlock' => 'Unlock', 'unlock_confirm' => 'Unlock the selected user?', 'unlocked' => 'User :name unlocked.', 'not_locked' => 'The user is not locked.', 
         'title' => 'Users', 'subtitle' => 'User accounts, roles and temporary passwords', 'username' => 'Login', 'initials' => 'Initials',
@@ -357,6 +358,7 @@ return [
         'new_title' => 'New Role', 'edit_title' => 'Edit Role :name', 'select_all' => 'Select all',
         'hint' => 'Tick the permissions of this role. A change applies to every user with this role at their next screen.',
         'delete_confirm' => 'Delete the selected role? A role given to users cannot be deleted.',
+        'read_only' => 'System role :code: only an administrator (admin or SUP) can change it. You can view its permissions here.',
         'err_system_permissions' => 'Only an administrator (admin or SUP) can change the permissions of the system role :code.',
         'err_system_code' => 'Role :code is a system role; its code cannot be changed.', 'err_reserved_code' => 'Code :code is reserved for a system role.', 'system_code_hint' => 'System role with unlimited rights: the code cannot be changed.',
         'err_admin' => 'System roles (admin, SUP) cannot be deleted.', 'err_in_use' => 'This role is given to users; change their role first.',
@@ -1675,6 +1677,7 @@ Müller, Anna
         'err_reason' => 'Choose a valid adjustment reason (Code tables → Reason codes, category Correction).',
         'err_note' => 'This adjustment reason needs a note.',
         'err_amount' => 'The adjustment amount must be above 0 and at most :max.',
+        'err_transfer_invoiced' => 'An adjustment of this posting is on an invoice, so the posting cannot be transferred. Cancel that invoice first.',
         'err_has_adjustments' => 'This posting has partial adjustments; reverse them first.',
     ],
     'fx_diff' => [

@@ -109,7 +109,7 @@ class RoleController extends Controller
     private function form(object $role, array $assigned): View
     {
         return view('setup.roles.form', [
-            'role' => $role, 'assigned' => $assigned,
+            'role' => $role, 'assigned' => $assigned, 'readOnly' => $role->id && ! $this->users->canEditRole($role->code, (int) auth()->id(), app(Property::class)->id),
             'permissions' => DB::table('pms_permissions')->orderBy('group')->orderBy('id')->get(['id', 'code', 'name', 'group'])->groupBy('group'),
         ]);
     }
