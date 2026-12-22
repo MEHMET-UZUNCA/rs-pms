@@ -28,10 +28,13 @@ class LegacyRawRecords
         }
         $data = json_encode(self::compose($view, $rows), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         $key = ['property_id' => $propertyId, 'legacy_system' => $system, 'entity' => $entity, 'legacy_id' => $legacyId];
+        // Rezervasyonun misafir profili: anonimleştirmede RS PMS'te rezervasyonu olmayan (geçmiş) ham kayıtlar da bulunur
+        $profile = $entity === 'reservations' ? trim((string) ($rows[0]['PROFILE_ID'] ?? '')) : '';
+        $values = ['data' => $data, 'read_at' => now(), 'profile_legacy_id' => $profile !== '' ? $profile : null];
         $id = DB::table(self::TABLE)->where($key)->value('id');
         $id
-            ? DB::table(self::TABLE)->where('id', $id)->update(['data' => $data, 'read_at' => now()])
-            : DB::table(self::TABLE)->insert($key + ['data' => $data, 'read_at' => now()]);
+            ? DB::table(self::TABLE)->where('id', $id)->update($values)
+            : DB::table(self::TABLE)->insert($key + $values);
     }
 
     /**
@@ -87,6 +90,23 @@ class LegacyRawRecords
         }
 
         return $values;
+    }
+
+    /**
+     * Profilin misafiri olduğu rezervasyonların ham kayıtları (RS PMS'te rezervasyonu olmayan geçmiş kayıtlar dahil).
+     *
+     * @param  list<string>  $profileLegacyIds
+     * @return list<string> rezervasyon legacy_id
+     */
+    public static function reservationsOf(int $propertyId, array $profileLegacyIds, string $system = 'fidelio'): array
+    {
+        $out = [];
+        foreach (array_chunk(array_values(array_filter($profileLegacyIds, fn ($v) => $v !== '')), 500) as $ids) {
+            array_push($out, ...DB::table(self::TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)->where('entity', 'reservations')
+                ->whereIn('profile_legacy_id', $ids)->pluck('legacy_id')->map(fn ($v) => (string) $v)->all());
+        }
+
+        return $out;
     }
 
     /** @param list<string> $legacyIds */

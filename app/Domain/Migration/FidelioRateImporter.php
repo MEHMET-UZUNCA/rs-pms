@@ -26,8 +26,10 @@ class FidelioRateImporter
 
     public const WEEKEND = 16 | 32;              // Cuma, Cumartesi gecesi
 
-    /** Fidelio dövize bağlı para birimleri (USP = USD bağlı): tutar dövizli kolondan alınır, fiyat kodu o dövizle açılır. */
-    public const PEGGED = ['USP' => 'USD', 'EUP' => 'EUR', 'GBP' => 'GBP', 'USD' => 'USD', 'EUR' => 'EUR'];
+    /** Yerel para birimi (Fidelio TRL); başka para birimli kodun tutarı dövizli kolondan alınır, fiyat kodu o para birimiyle açılır. */
+    public const LOCAL = 'TRY';
+
+    private ?FidelioCurrency $fx = null;
 
     /** Başlık satırı yoksa (Oracle çıktısının yapıştırılması) kolon sırası. */
     public const DEFAULT_COLUMNS = ['RATECODE', 'ROOMTYPE', 'NOOFADULTS', 'CHILDREN', 'CURRENCY', 'GECE', 'TUTAR', 'ADET', 'TUTAR_DOVIZ'];
@@ -37,6 +39,15 @@ class FidelioRateImporter
 
     /** @var array<string, string> fiyat kodu → para birimi (TRY / USD / EUR) */
     public array $currencies = [];
+
+    /** @param array<string, mixed> $r */
+    private function currencyOf(array $r): ?string
+    {
+        $raw = trim((string) ($r['CURRENCY'] ?? ''));
+        $this->fx ??= new FidelioCurrency;
+
+        return $raw === '' ? self::LOCAL : $this->fx->code($raw);
+    }
 
     /**
      * Kodların özeti (eşleme için): gece sayısı, ilk / son gece, para birimi.
@@ -48,7 +59,7 @@ class FidelioRateImporter
         $out = [];
         foreach ($this->rows($csv) as $r) {
             $c = strtoupper(trim($r['RATECODE']));
-            $out[$c] ??= ['nights' => 0, 'first' => $r['GECE'], 'last' => $r['GECE'], 'currency' => self::PEGGED[strtoupper(trim($r['CURRENCY'] ?? ''))] ?? 'TRY'];
+            $out[$c] ??= ['nights' => 0, 'first' => $r['GECE'], 'last' => $r['GECE'], 'currency' => $this->currencyOf($r) ?? strtoupper(trim($r['CURRENCY'] ?? ''))];
             $out[$c]['nights'] += max(1, (int) ($r['ADET'] ?? 1));
             $out[$c]['first'] = min($out[$c]['first'], $r['GECE']);
             $out[$c]['last'] = max($out[$c]['last'], $r['GECE']);
@@ -70,12 +81,19 @@ class FidelioRateImporter
             if ((int) ($r['CHILDREN'] ?? 0) > 0 || $adults < 1 || $adults > 4) {
                 continue;
             }
-            $currency = self::PEGGED[strtoupper(trim($r['CURRENCY'] ?? ''))] ?? 'TRY';
+            // Tek para birimi eşlemesi (FidelioCurrency): TRL yerel, EUP / USP kendi kodlarıyla. Bilinmeyen kod tahmin edilmez: satır atlanır, uyarı.
+            $currency = $this->currencyOf($r);
+            if ($currency === null) {
+                $code = strtoupper(trim($r['RATECODE']));
+                $this->warnings[$code.':currency'] = "{$code}: para birimi {$r['CURRENCY']} RS PMS'te yok; satırları atlandı (para birimi tanımlanıp yeniden aktarılır).";
+
+                continue;
+            }
             // Dövize bağlı kod: TL tutarı her gün kurla değişir; dövizli tutar (TUTAR_DOVIZ) alınır. Kolon yoksa TL'de kalır (uyarı).
-            $raw = $currency !== 'TRY' && ($r['TUTAR_DOVIZ'] ?? '') !== '' ? $r['TUTAR_DOVIZ'] : $r['TUTAR'];
-            if ($currency !== 'TRY' && ($r['TUTAR_DOVIZ'] ?? '') === '') {
+            $raw = $currency !== self::LOCAL && ($r['TUTAR_DOVIZ'] ?? '') !== '' ? $r['TUTAR_DOVIZ'] : $r['TUTAR'];
+            if ($currency !== self::LOCAL && ($r['TUTAR_DOVIZ'] ?? '') === '') {
                 $this->warnings[strtoupper(trim($r['RATECODE'])).':fx'] = strtoupper(trim($r['RATECODE'])).": dövize bağlı ({$r['CURRENCY']}) ama dövizli tutar kolonu yok; TL tutarı kurla her gün değişir, yeni sorguyla TUTAR_DOVIZ alınmalı.";
-                $currency = 'TRY';
+                $currency = self::LOCAL;
             }
             $amount = (float) str_replace(',', '.', (string) $raw);
             if ($amount <= 0) {
@@ -204,7 +222,7 @@ class FidelioRateImporter
         foreach ($byRate as $child => $rows) {
             $best = null;
             foreach ($byRate as $parent => $parentRows) {
-                if ($parent === $child || ($this->currencies[$parent] ?? 'TRY') !== ($this->currencies[$child] ?? 'TRY')
+                if ($parent === $child || ($this->currencies[$parent] ?? self::LOCAL) !== ($this->currencies[$child] ?? self::LOCAL)
                     || [count($parentRows), strcmp($child, $parent)] <= [count($rows), 0]) {
                     continue;
                 }
@@ -282,7 +300,7 @@ class FidelioRateImporter
                 $id = DB::table('pms_rate_codes')->where('property_id', $propertyId)->where('code', $code)->value('id');
                 if (! $id) {
                     $id = DB::table('pms_rate_codes')->insertGetId(['property_id' => $propertyId, 'code' => $code, 'name' => $code.' (Fidelio)',
-                        'currency_code' => $currency ?? $this->currencies[$code] ?? 'TRY', 'room_transaction_code_id' => $room, 'is_active' => true,
+                        'currency_code' => $currency ?? $this->currencies[$code] ?? self::LOCAL, 'room_transaction_code_id' => $room, 'is_active' => true,
                         'created_at' => now(), 'updated_at' => now()]);
                     $created[] = $code;
                 }

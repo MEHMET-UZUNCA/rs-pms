@@ -8,6 +8,7 @@ use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Center\MigrationCenter;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\SourceRegistry;
+use App\Domain\Migration\LegacyMissingCodes;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
 use Illuminate\Http\RedirectResponse;
@@ -36,6 +37,8 @@ class MigrationCenterController extends Controller
             'statuses' => $this->center->statuses($p->id), 'checks' => $checks, 'checklist' => $this->center->checklist($p->id),
             // Kurulacak bileşenler (CLI'nin son denetimi + zamanlayıcı nabzı + son bağlantı denemesi)
             'components' => $settings->pmsSource() === 'fidelio_suite8' ? app(\App\Domain\Migration\Sync\Connection\ConnectionCheck::class)->panel($p->id) : null,
+            // Eksik kodlar (aktarımın gördüğü, RS PMS'te olmayan; açılan / elle tanımlanan düşer)
+            'missingCodes' => $settings->pmsSource() === 'fidelio_suite8' ? LegacyMissingCodes::pending($p->id) : null,
             'changes' => DB::table('pms_migration_changes')->where('property_id', $p->id)->orderByDesc('id')->limit(8)->get(),
             // "Arayüzler canlı" adımında: santral / TV'ye dolu odaları yeniden gönder (paralel dönemde susturulanlar)
             'interfaces' => DB::table('pms_pbx_interfaces')->where('property_id', $p->id)->where('is_active', true)->orderBy('id')->get(['id', 'name', 'kind']),
@@ -122,6 +125,31 @@ class MigrationCenterController extends Controller
         }
 
         return back()->with('migration_checks', $this->center->prerequisites($p->id, true))->with('status', $status);
+    }
+
+    /** Eksik kodu açar (fiyat / kaynak / pazar / VIP; LegacyMissingCodes): Fidelio açıklamasıyla, "Fidelio'dan açıldı" işaretli. */
+    public function openMissing(Request $request, int $id): RedirectResponse
+    {
+        $p = app(Property::class);
+        $code = (string) DB::table('pms_legacy_missing_codes')->where('property_id', $p->id)->where('id', $id)->value('code');
+        try {
+            LegacyMissingCodes::open($p->id, $id, $request->user()?->id);
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', __('pms.migration.missing.failed', ['code' => $code, 'error' => $e->getMessage()]));
+        }
+
+        return back()->with('status', __('pms.migration.missing.opened', ['code' => $code]));
+    }
+
+    public function openAllMissing(Request $request): RedirectResponse
+    {
+        $r = LegacyMissingCodes::openAll(app(Property::class)->id, $request->user()?->id);
+        $back = back()->with('status', __('pms.migration.missing.opened_all', ['count' => count($r['opened'])]));
+        if ($r['failed']) {
+            $back->with('error', collect($r['failed'])->map(fn ($e, $c) => __('pms.migration.missing.failed', ['code' => $c, 'error' => $e]))->implode(' '));
+        }
+
+        return $back;
     }
 
     /** Şimdi eşitle: web isteği Fidelio okumaz; istek sıraya girer, zamanlayıcı ayrı süreçte kesin sınırla çalıştırır (docs/06 §6.6). */

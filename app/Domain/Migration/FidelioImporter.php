@@ -106,6 +106,7 @@ class FidelioImporter
         'rate' => ['rate_code_id', 'currency_code', 'is_rate_overridden', 'total_room_amount', 'total_package_amount', 'is_complimentary', 'is_house_use'],
         'status' => ['status', 'cancelled_at', 'checked_in_at', 'check_in_business_date'],
         'comments' => ['guest_comments'],
+        'share' => ['share_group_id'],
     ];
 
     /** Gece satırında fiyat grubunun alanları. */
@@ -126,6 +127,17 @@ class FidelioImporter
 
     /** @var list<array{0: string, 1: string, 2: string}> veri farkı: kayıt için değer kayıpları [kolon, tür, ham değer] */
     private array $issues = [];
+
+    /** @var array<string, array<string, array{count: int, desc: ?string, currency: ?string}>> partide görülen eksik kodlar (LegacyMissingCodes) */
+    private array $missingSeen = [];
+
+    private ?FidelioCurrency $fx = null;
+
+    /**
+     * Fidelio'nun "kod seçilmedi" yer tutucuları: kod değil, boş sayılır (eksik kod raporuna girmez). Varsayılan (Suite8): CHANNELCODE
+     * " No Channel Code", GUARANTEECODE "Not selected".
+     */
+    public const PLACEHOLDERS = ['NO CHANNEL CODE', 'NOT SELECTED'];
 
     /** Veri farkı için kaydı başlatır. */
     private function track(): void
@@ -360,9 +372,9 @@ class FidelioImporter
                 $this->lockProfiles($values('MULTIGUEST_PROFILE_ID'), null);
                 break;
             case 'reservations':
-                $shares = array_map('intval', array_filter($values('SHARENUMBER'), 'ctype_digit'));
                 $ids = $this->reservationIds($values('RESERVATION_ID'));
-                if ($shares) {   // gelen paylaşım grubunun RS PMS'teki üyeleri de
+                // Gelen paylaşım numaralarının (gece başına) RS PMS'teki gruplarının üyeleri de: grup birleşmesi onlara da yazar
+                if ($shares = self::shareGroupsOf($this->propertyId, self::shareNumbers($rows))) {
                     $ids = array_merge($ids, DB::table('pms_reservations')->where('property_id', $this->propertyId)->whereIn('share_group_id', $shares)->pluck('id')->map(fn ($v) => (int) $v)->all());
                 }
                 $numbers = array_map(fn ($n) => Str::upper((string) ($this->map['rooms'][$n] ?? $n)), $values('ROOMNUMBER'));
@@ -388,13 +400,19 @@ class FidelioImporter
             return [];
         }
 
-        return DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
-            ->where(function ($q) use ($legacy) {
-                $q->whereIn('legacy_id', $legacy);
-                foreach ($legacy as $id) {
-                    $q->orWhere('legacy_id', 'like', $id.'-%');
-                }
-            })->pluck('id')->map(fn ($v) => (int) $v)->all();
+        // Parçalı: kimlik başına bir LIKE; 1000'lik dilim tek sorguda SQLite'ın ifade derinliği sınırını (1000) aşar, MariaDB'de de uzar
+        $out = [];
+        foreach (array_chunk(array_values($legacy), 200) as $part) {
+            array_push($out, ...DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
+                ->where(function ($q) use ($part) {
+                    $q->whereIn('legacy_id', $part);
+                    foreach ($part as $id) {
+                        $q->orWhere('legacy_id', 'like', $id.'-%');
+                    }
+                })->pluck('id')->map(fn ($v) => (int) $v)->all());
+        }
+
+        return array_values(array_unique($out));
     }
 
     /**
@@ -793,6 +811,182 @@ class FidelioImporter
     }
 
     /**
+     * RS PMS'e rezervasyon olarak alınmayanların (kesimden önce ayrılmış, çıkmış 5/6/9, no-show 13, alınmayan iptal) ham kaydı, gece
+     * satırlarıyla: Fidelio bu kayıtlar için yeniden okunmaz, parti geçmişe doğru boşuna ilerlemez. Rezervasyon listesine, müsaitliğe,
+     * istatistiğe girmez. KVKK: misafiri anonim olanın ham kaydı yazılmaz (anonimleştirmede misafir profilinden bulunup silinir).
+     *
+     * @param  array<string, list<array<string, mixed>>>  $past
+     */
+    private function storeRawOnly(array $past): int
+    {
+        if (! $past) {
+            return 0;
+        }
+        // KVKK denetimi profil başına bir kez (birleştirilmiş profil kalan profile izlenir); RS PMS'te daha önce aktarılmış olanlar ayrıca
+        // bağlı profilleriyle (anonymizedReservation)
+        $anonymous = [];
+        foreach (array_unique(array_map(fn ($rows) => (string) $this->s($rows[0], 'PROFILE_ID'), $past)) as $profile) {
+            $current = $profile !== '' ? $this->current($profile) : null;
+            $anonymous[$profile] = $current !== null && $this->anonymizedLocked([$current]) !== [];
+        }
+        $known = [];
+        foreach (array_chunk(array_map('strval', array_keys($past)), 500) as $part) {
+            foreach (DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('legacy_id', $part)
+                ->pluck('legacy_id') as $legacy) {
+                $known[(string) $legacy] = true;
+            }
+        }
+        $n = 0;
+        foreach ($past as $legacy => $rows) {
+            $profile = (string) $this->s($rows[0], 'PROFILE_ID');
+            if ($anonymous[$profile] || (isset($known[(string) $legacy]) && $this->anonymizedReservation((string) $legacy, $profile))) {
+                continue;
+            }
+            usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
+            LegacyRawRecords::store($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows);
+            $n++;
+        }
+
+        return $n;
+    }
+
+    /**
+     * Fidelio paylaşım numarası (SHARENUMBER) → RS PMS paylaşım grubu.
+     *
+     * - Fidelio numarayı GECEYE verir (oda-gecesi kimliği; canlı veri 22.12.2026: iki ortak konaklamada her gece ayrı numara). Bir
+     *   rezervasyonun bütün gecelerindeki numaralar okunur; herhangi bir numarası ortak olanlar aynı gruptur (geliş günleri farklı olsa da).
+     *   Numara → grup eşlemesi pms_legacy_share_numbers'ta: sonraki partide gelen ilk gelenin grubuna katılır, zincir (A–B, B–C) birleşir.
+     * - Grup numarası ayrı aralıkta (SHARE_OFFSET + ilk numara): RS PMS'te elle kurulan grup en küçük rezervasyon id'sini alır
+     *   (ReservationService::share); aynı sayı olsa ilgisiz rezervasyonlar birleşirdi.
+     */
+    public const SHARE_OFFSET = 9_000_000_000;
+
+    public const SHARE_TABLE = 'pms_legacy_share_numbers';
+
+    /** Günübirlik: Fidelio CALCULATEDSTATUS 7 / 8 ya da geliş = ayrılış. */
+    public static function dayUse(int $calc, ?string $arrival, ?string $departure): bool
+    {
+        return in_array($calc, [7, 8], true) || ($arrival !== null && $arrival === $departure);
+    }
+
+    /** @param list<array<string, mixed>> $rows gece satırları @return list<int> */
+    public static function shareNumbers(array $rows): array
+    {
+        $out = [];
+        foreach ($rows as $row) {
+            $v = trim((string) ($row['SHARENUMBER'] ?? ''));
+            if (ctype_digit($v) && (int) $v > 0) {
+                $out[(int) $v] = true;
+            }
+        }
+        $out = array_keys($out);
+        sort($out);
+
+        return $out;
+    }
+
+    /**
+     * Numaraların RS PMS'teki grupları (yazmaz).
+     *
+     * @param  list<int>  $numbers
+     * @return list<int>
+     */
+    public static function shareGroupsOf(int $propertyId, array $numbers, string $system = self::SYSTEM): array
+    {
+        $out = [];
+        foreach (array_chunk($numbers, 500) as $part) {
+            array_push($out, ...DB::table(self::SHARE_TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)->whereIn('share_number', $part)
+                ->pluck('share_group_id')->map(fn ($v) => (int) $v)->all());
+        }
+        $out = array_values(array_unique($out));
+        sort($out);
+
+        return $out;
+    }
+
+    /** Satırların paylaşım grubu, yazmadan (canlı eşitlemede oda doluluk denetimi): var olan grup ya da yazılınca alacağı numara. */
+    public static function shareGroupFor(int $propertyId, array $rows, string $system = self::SYSTEM): ?int
+    {
+        $numbers = self::shareNumbers($rows);
+
+        return $numbers ? (self::shareGroupsOf($propertyId, $numbers, $system)[0] ?? self::SHARE_OFFSET + $numbers[0]) : null;
+    }
+
+    /**
+     * Grubu bulur / açar ve eşlemeyi yazar; birden çok grup birleşiyorsa (zincir) en küçüğünde toplanır, öteki grupların rezervasyonları
+     * da taşınır (dilimde lockSlice bunları baştan kilitler).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function claimShareGroup(array $rows): ?int
+    {
+        $numbers = self::shareNumbers($rows);
+        if (! $numbers) {
+            return null;
+        }
+        $groups = self::shareGroupsOf($this->propertyId, $numbers);
+        $group = $groups[0] ?? self::SHARE_OFFSET + $numbers[0];
+        if ($merge = array_values(array_diff($groups, [$group]))) {
+            DB::table('pms_reservations')->where('property_id', $this->propertyId)->whereIn('share_group_id', $merge)->update(['share_group_id' => $group, 'updated_at' => now()]);
+            DB::table(self::SHARE_TABLE)->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('share_group_id', $merge)
+                ->update(['share_group_id' => $group]);
+        }
+        $known = [];
+        foreach (array_chunk($numbers, 500) as $part) {
+            foreach (DB::table(self::SHARE_TABLE)->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('share_number', $part)->pluck('share_number') as $n) {
+                $known[(int) $n] = true;
+            }
+        }
+        $new = array_map(fn ($n) => ['property_id' => $this->propertyId, 'legacy_system' => self::SYSTEM, 'share_number' => $n, 'share_group_id' => $group],
+            array_values(array_filter($numbers, fn ($n) => ! isset($known[$n]))));
+        foreach (array_chunk($new, 500) as $part) {
+            DB::table(self::SHARE_TABLE)->insert($part);
+        }
+
+        return $group;
+    }
+
+    /** Folyo satırının işaretli tutarı (harcama +, ödeme −). CDT yoksa (PRO_ISV_POSTINGS): 900 ve üstü ödeme kodları alacak. */
+    private function signedBalance(array $row): float
+    {
+        $amount = self::number($this->s($row, 'POSTING_SUMUPAMOUNT')) ?? 0.0;
+        $cdt = $this->s($row, 'CDT');
+
+        return $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount) : ((int) $this->s($row, 'POSTING_DC_NUMBER', '0') >= 900 ? -abs($amount) : $amount);
+    }
+
+    /** Rezervasyonun misafiri anonim mi: Fidelio profili ya da daha önce aktarılmış rezervasyonun bağlı profili. */
+    private function anonymizedReservation(string $legacy, ?string $profileLegacy): bool
+    {
+        $ids = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->where('legacy_id', $legacy)
+            ->whereNotNull('profile_id')->pluck('profile_id')->map(fn ($v) => (int) $v)->all();
+        if ($profileLegacy !== null && ($current = $this->current($profileLegacy)) !== null) {
+            $ids[] = $current;
+        }
+
+        return $ids !== [] && $this->anonymizedLocked($ids) !== [];
+    }
+
+    /**
+     * Ham kayıt için anonimlik denetimi kilitten sonra (booker_name gibi): profil satırı paylaşımlı kilitlenir, okuma ile ham kaydın yazımı
+     * arasında anonimleştirme araya giremez. Dilimde bu profiller lockSlice'ta zaten kilitlidir (kilit yeniden alınmaz).
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    private function anonymizedLocked(array $ids): array
+    {
+        $ids = array_values(array_unique($ids));
+        $free = array_values(array_filter($ids, fn ($id) => ! isset($this->lockedProfiles[$id])));
+        if ($free) {
+            sort($free);
+            DB::table('pms_profiles')->whereIn('id', $free)->orderBy('id')->sharedLock()->pluck('id');
+        }
+
+        return $this->anonymized($ids);
+    }
+
+    /**
      * Profil RS PMS'te işlem gördü mü: personel düzenlemesi / birleştirme (değişiklik kaydı, kaynak elle) ya da Fidelio'da değil RS PMS'te
      * başka profile birleştirilmiş. Öyleyse yeniden aktarım üzerine yazmaz (Varsayılan (Suite8): canlı sistemdeki iş korunur).
      */
@@ -1170,8 +1364,8 @@ class FidelioImporter
             'by_status' => [], 'nights' => 0, 'room_amount' => 0.0, 'skipped_reasons' => []];
         $cutoff = $this->options['from'];
 
-        // Rezervasyon × gün satırlarını grupla; kesimden önce ayrılanlar (geçmiş) baştan atlanır — onlar arşive gider.
-        $groups = [];
+        // Rezervasyon × gün satırlarını grupla; kesimden önce ayrılanlar (geçmiş) rezervasyon olarak yazılmaz, yalnız ham kaydı yazılır.
+        $groups = $past = [];
         foreach ($rows as $row) {
             $stats['read_rows']++;
             $id = $this->s($row, 'RESERVATION_ID');
@@ -1182,6 +1376,8 @@ class FidelioImporter
             }
             $inHouse = in_array($calc, [2, 3, 4, 8], true);
             if (! $inHouse && $departure < $cutoff) {
+                $past[$id][] = $row;   // geçmiş: yalnız ham kayıt
+
                 continue;
             }
             $groups[$id][] = $row;
@@ -1215,10 +1411,16 @@ class FidelioImporter
                 $stats['skipped']++;
                 $reason = $status === 'cancelled' ? 'cancelled' : ($calc === 13 ? 'no_show' : 'status_'.$calc);
                 $stats['skipped_reasons'][$reason] = ($stats['skipped_reasons'][$reason] ?? 0) + 1;
+                $past[$legacy] = $rows;   // çıkmış, no-show, alınmayan iptal: yalnız ham kayıt
 
                 continue;
             }
             try {
+                // Ham kayıt (LegacyRawRecords, profille aynı biçim): bütün okunan kolonlar, gece gece değişenler ayrı. Her okumada güncellenir,
+                // rezervasyon hatalı ya da RS PMS'te değiştirildiği için yazılmasa da. KVKK: anonim profilin rezervasyonunda yazılmaz.
+                if (! $this->anonymizedReservation((string) $legacy, $this->s($rows[0], 'PROFILE_ID'))) {
+                    LegacyRawRecords::store($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows);
+                }
                 $result = DB::transaction(fn () => $this->saveReservation((string) $legacy, $rows, $status, $calc));
                 if ($result === null) {
                     $stats['skipped']++;
@@ -1240,9 +1442,12 @@ class FidelioImporter
                 LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                 $stats['failed']++;
                 $this->error($batch, (string) $legacy, SafeError::of($e), ['RATECODE' => $this->s($head, 'RATECODE'), 'ROOMTYPE' => $this->s($head, 'ROOMTYPE'),
-                    'MARKETCODE' => $this->s($head, 'MARKETCODE'), 'SOURCECODE' => $this->s($head, 'SOURCECODE'), 'GUARANTEECODE' => $this->s($head, 'GUARANTEECODE')]);
+                    'MARKETCODE' => $this->s($head, 'MARKETCODE'), 'SOURCECODE' => $this->s($head, 'SOURCECODE'), 'GUARANTEECODE' => $this->s($head, 'GUARANTEECODE'),
+                    'CURRENCY' => $this->s($head, 'CURRENCY')]);
             }
         }
+
+        $stats['raw_only'] = $this->storeRawOnly($past);
 
         // Onay numarası serisi aktarılan Fidelio numaralarının üstünden devam eder (dilimde: dilimden önce, raiseConfirmation)
         if ($maxNumber = $this->maxConfirmation()) {
@@ -1270,21 +1475,28 @@ class FidelioImporter
         $head = $rows[0];
         $arrival = self::date($this->s($head, 'ARRIVALDATE')) ?? self::date($this->s($head, 'DETAIL_DATE'));
         $departure = self::date($this->s($head, 'DEPARTUREDATE'));
-        $dayUse = in_array($calc, [7, 8], true) || $arrival === $departure;
+        $dayUse = self::dayUse($calc, $arrival, $departure);
         $profileLegacy = $this->s($head, 'PROFILE_ID');
         $profileId = $this->current($profileLegacy);
         if (! $profileId) {
             throw new \RuntimeException(MigrationNote::make('pms.migration.profile_missing', ['id' => (string) $profileLegacy]));
         }
-        $roomTypeId = $this->lookup('room_types', 'pms_room_types', $this->s($head, 'ROOMTYPE'));
-        $chargeRoomTypeId = $this->lookup('room_types', 'pms_room_types', $this->s($head, 'RATEROOMTYPE'), false) ?? $roomTypeId;
-        $rateCodeId = $this->lookup('rate_codes', 'pms_rate_codes', $this->s($head, 'RATECODE'));
-        $marketId = $this->lookup('market_segments', 'pms_market_segments', $this->s($head, 'MARKETCODE'));
-        $sourceId = $this->lookup('source_codes', 'pms_source_codes', $this->s($head, 'SOURCECODE'));
-        $typeId = $this->lookup('reservation_types', 'pms_reservation_types', $this->s($head, 'GUARANTEECODE'), false)
-            ?? $this->defaultReservationType($status === 'tentative');
         $base = $this->property->base_currency;
-        $currency = Str::upper((string) ($this->s($head, 'CURRENCY') ?? $base));
+        // Para birimi (FidelioCurrency): TRL yerel (TRY); bilinmeyen kod tahmin edilmez, rezervasyon aktarılmaz, rapora yazılır
+        $rawCurrency = $this->s($head, 'CURRENCY');
+        $currency = $rawCurrency === null ? $base : $this->currency($rawCurrency);
+        // Zorunlu kodlar (oda tipi, fiyat, pazar, kaynak) önce hepsi aranır, gece satırları da okunur; eksik olan varsa rezervasyon yazılmadan
+        // durur. Böylece bir rezervasyonun bütün eksik kodları (VIP, gece fiyat kodu dahil) tek turda Geçiş Merkezi listesine düşer.
+        $required = ['room_types' => 'ROOMTYPE', 'rate_codes' => 'RATECODE', 'market_segments' => 'MARKETCODE', 'source_codes' => 'SOURCECODE'];
+        $roomTypeId = $this->lookup('room_types', 'pms_room_types', $this->s($head, 'ROOMTYPE'), false, 'code', $this->s($head, 'ROOMTYPE_LONGDESC'));
+        $chargeRoomTypeId = $this->lookup('room_types', 'pms_room_types', $this->s($head, 'RATEROOMTYPE'), false, 'code', $this->s($head, 'RATEROOMTYPE_LONGDESC')) ?? $roomTypeId;
+        $rateCodeId = $this->lookup('rate_codes', 'pms_rate_codes', $this->s($head, 'RATECODE'), false, 'code', null, $currency);
+        $marketId = $this->lookup('market_segments', 'pms_market_segments', $this->s($head, 'MARKETCODE'), false, 'code', $this->s($head, 'MARKETCODE_LONG'));
+        $sourceId = $this->lookup('source_codes', 'pms_source_codes', $this->s($head, 'SOURCECODE'), false);
+        $vipId = $this->lookup('vip_levels', 'pms_vip_levels', $this->s($head, 'VIPCODE'), false);
+        $channelId = $this->lookup('channel_codes', 'pms_channel_codes', $this->code($head, 'CHANNELCODE'), false);
+        $typeId = $this->lookup('reservation_types', 'pms_reservation_types', $this->code($head, 'GUARANTEECODE'), false)
+            ?? $this->defaultReservationType($status === 'tentative');
         $rooms = max(1, (int) $this->s($head, 'NOOFROOMS', '1'));
         $current = $this->property->current_business_date->toDateString();
 
@@ -1298,6 +1510,9 @@ class FidelioImporter
             $foreign = $currency !== $base;
             $manual = self::number($this->s($r, $foreign ? 'FOREIGNRATEMANUAL' : 'RATEMANUAL'));
             $amount = $manual ?? self::number($this->s($r, $foreign ? 'FOREIGNRATECODEAMOUNT' : 'RATECODEAMOUNT')) ?? 0.0;
+            $nightRate = $this->lookup('rate_codes', 'pms_rate_codes', $this->s($r, 'RATECODE'), false, 'code', null, $currency) ?? $rateCodeId;
+            // Geçiş Merkezi'nden açılan (fiyatsız) fiyat kodu: gece tutarı Fidelio'dan, "eski PMS fiyatı"; fiyat motoru yeniden hesaplamaz
+            $legacyPrice = $manual !== null || $this->legacyRate($nightRate);
             $ch = (int) $this->s($r, 'CH', '0');
             $chText = Str::upper((string) $this->s($r, 'CHTEXT', ''));
             $ch = $ch ?: (str_contains($chText, 'COMPLIMENT') ? 1 : (str_contains($chText, 'HOUSE') ? 2 : 0));
@@ -1309,24 +1524,37 @@ class FidelioImporter
                 'room_type_id' => $this->lookup('room_types', 'pms_room_types', $this->s($r, 'ROOMTYPE'), false) ?? $roomTypeId,
                 'charge_room_type_id' => $this->lookup('room_types', 'pms_room_types', $this->s($r, 'RATEROOMTYPE'), false) ?? $chargeRoomTypeId,
                 'room_id' => $this->lookup('rooms', 'pms_rooms', $this->s($r, 'ROOMNUMBER'), false, 'number'),
-                'rate_code_id' => $nightRate = $this->lookup('rate_codes', 'pms_rate_codes', $this->s($r, 'RATECODE'), false) ?? $rateCodeId,
+                'rate_code_id' => $nightRate,
                 // Multiboard: gecenin pansiyonu = gecenin fiyat kodunun pansiyonu (Suite8 gece pansiyonu ayrıca aktarılmıyor)
                 'package_id' => $this->ratePackage($nightRate),
-                'market_segment_id' => $this->lookup('market_segments', 'pms_market_segments', $this->s($r, 'MARKETCODE'), false) ?? $marketId,
+                'market_segment_id' => $this->lookup('market_segments', 'pms_market_segments', $this->s($r, 'MARKETCODE'), false, 'code', $this->s($r, 'MARKETCODE_LONG')) ?? $marketId,
                 'adults' => (int) $this->s($r, 'NOOFADULTS', '1'),
                 'children' => array_sum($bands), 'free_children' => (int) $this->s($r, 'FREECHILD', '0'), ...ChildCategories::columns($bands),
                 'amount' => round($amount, 2),
                 'net_amount' => round(self::number($this->s($r, $foreign ? 'FOREIGNNETRATECODEAMOUNT' : 'NETRATECODEAMOUNT')) ?? $amount, 2),
                 'package_amount' => self::number($this->s($r, $foreign ? 'PACKAGEFOREIGNAMOUNT' : 'PACKAGEAMOUNT')) ?? 0,
                 'package_included_amount' => self::number($this->s($r, $foreign ? 'PACKAGEFOREIGNAMOUNT_INCLUDED' : 'PACKAGEAMOUNT_INCLUDED')) ?? 0,
-                'manual_amount' => $manual, 'is_overridden' => $manual !== null, 'override_source' => $manual !== null ? 'legacy' : null,
+                'manual_amount' => $manual, 'is_overridden' => $legacyPrice, 'override_source' => $legacyPrice ? 'legacy' : null,
                 'currency_code' => $currency,
-                'exchange_rate' => self::number($this->s($r, 'EXCHANGERATE')),
+                'exchange_rate' => self::number($this->s($r, 'EXCHANGERATE')),   // kur rezervasyonun kendisinden (gece satırı)
                 'foreign_amount' => $foreign ? round($amount, 2) : null,
                 'is_complimentary' => $ch === 1, 'is_house_use' => $ch === 2,
                 'status' => $status === 'cancelled' ? 'cancelled' : 'expected',
                 'legacy_id' => $this->s($r, 'DETAIL_ID'),
             ];
+        }
+        if ($currency === null) {
+            throw new \RuntimeException(MigrationNote::make('pms.migration.currency_unknown', ['code' => (string) $rawCurrency]));
+        }
+        $absent = [];
+        foreach (['room_types' => $roomTypeId, 'rate_codes' => $rateCodeId, 'market_segments' => $marketId, 'source_codes' => $sourceId] as $kind => $found) {
+            if ($found === null) {
+                $code = $this->s($head, $required[$kind]);
+                $absent[] = $code === null ? self::codeNote($kind, null) : self::codeNote($kind, (string) ($this->map[$kind][$code] ?? $code), $code);   // eslesme.json: AAA → BBB
+            }
+        }
+        if ($absent) {
+            throw new \RuntimeException(implode('; ', $absent));
         }
         if (! $nightRows) {
             throw new \RuntimeException('Gece satırı yok');
@@ -1340,7 +1568,7 @@ class FidelioImporter
             'company_profile_id' => $this->linkedProfile($this->s($head, 'COMPANYNAME_ID')),
             'agent_profile_id' => $this->linkedProfile($this->s($head, 'AGENTNAME_ID')),
             'source_profile_id' => $this->namedProfile('source', $this->s($head, 'SOURCENAME')),
-            'share_group_id' => ctype_digit((string) $this->s($head, 'SHARENUMBER')) ? (int) $this->s($head, 'SHARENUMBER') : null,
+            'share_group_id' => null,   // kilitten sonra: claimShareGroup
             'booker_name' => $this->s($head, 'BOOKER'),
             'arrival_date' => $arrival, 'departure_date' => $departure,
             'original_departure_date' => self::date($this->s($head, 'ORIGINAL_DEPARTUREDATE')) ?? $departure,
@@ -1359,8 +1587,8 @@ class FidelioImporter
             'total_room_amount' => round(collect($nightRows)->sum('amount'), 2), 'total_package_amount' => round(collect($nightRows)->sum('package_amount'), 2),
             'is_complimentary' => $first['is_complimentary'], 'is_house_use' => $first['is_house_use'],
             'market_segment_id' => $first['market_segment_id'], 'source_code_id' => $sourceId,
-            'channel_code_id' => $this->lookup('channel_codes', 'pms_channel_codes', $this->s($head, 'CHANNELCODE'), false),
-            'vip_level_id' => $this->lookup('vip_levels', 'pms_vip_levels', $this->s($head, 'VIPCODE'), false),
+            'channel_code_id' => $channelId,
+            'vip_level_id' => $vipId,
             'credit_limit' => self::number($this->s($head, 'CREDITLIMIT')),
             'payment_instructions' => $this->cut($this->s($head, 'BILLINGINFO'), 500, 'BILLINGINFO'),
             'pos_discount_code' => $this->s($head, 'POSDISCOUNT'),
@@ -1404,6 +1632,8 @@ class FidelioImporter
             }
             $manualKeep[(string) $r->legacy_id] = array_values(array_intersect($groups, array_keys(self::KEEP)));
         }
+        // Gecelerdeki SHARENUMBER'lar: kilitten ve "işlem görmüş / elle durum" dönüşlerinden sonra (atlanan kayıt eşleme yazmaz, grup birleştirmez)
+        $header['share_group_id'] = $this->claimShareGroup($rows);
         // Önceki tarihler: tarih değişirse eski geceler de envanterde yeniden sayılır (denetim bulgu 6)
         $old = $existing ? DB::table('pms_reservations')->whereIn('id', array_values($existing))->selectRaw('MIN(arrival_date) AS a, MAX(departure_date) AS d')->first() : null;
         // Oda sayısı düştüyse fazla kardeşler (X-k, k > oda sayısı) iptal edilir (denetim bulgu 3)
@@ -1461,7 +1691,11 @@ class FidelioImporter
             }
             if ($status === 'in_house') {
                 if ($values['room_id']) {
-                    DB::table('pms_rooms')->where('id', $values['room_id'])->update(['fo_status' => 'occupied', 'current_reservation_id' => $id]);
+                    // Odanın şimdiki misafiri: odada içeride konaklayan varken günübirlik onun yerine geçmez (aynı oda / aynı gün, docs/06)
+                    $current = DB::table('pms_rooms')->where('id', $values['room_id'])->value('current_reservation_id');
+                    $keep = $current && (int) $current !== $id && ! empty($values['is_day_use'])
+                        && DB::table('pms_reservations')->where('id', $current)->where('status', 'in_house')->where('room_id', $values['room_id'])->exists();
+                    DB::table('pms_rooms')->where('id', $values['room_id'])->update(['fo_status' => 'occupied'] + ($keep ? [] : ['current_reservation_id' => $id]));
                 }
                 // Var olan folyo kilitlenmez: harcama yazan ekran folyoyu tutup rezervasyonu bekler (kilitlenme)
                 if (! DB::table('pms_folios')->where('reservation_id', $id)->where('window', 1)->exists()) {
@@ -1705,7 +1939,8 @@ class FidelioImporter
     {
         $batch = $this->batch('balances', $file);
         $stats = ['read' => 0, 'used' => 0, 'windows' => 0, 'posted' => 0, 'already' => 0, 'mismatch' => 0, 'skipped_ledger' => 0, 'not_in_house' => 0, 'failed' => 0,
-            'fidelio_balance' => 0.0, 'imported_balance' => 0.0];
+            'currency_skipped' => 0, 'fidelio_balance' => 0.0, 'imported_balance' => 0.0, 'skipped_reservations' => 0, 'fidelio_balance_skipped' => []];
+        $badBase = $badAmount = [];
         $this->loadReservationMap();
         $code = TransactionCode::query()->where('property_id', $this->propertyId)->where('code', $this->options['balance_code'])->first();
         if (! $code) {
@@ -1729,11 +1964,20 @@ class FidelioImporter
 
                 continue;
             }
-            $amount = self::number($this->s($row, 'POSTING_SUMUPAMOUNT')) ?? 0.0;
-            $cdt = $this->s($row, 'CDT');
-            // CDT yoksa (PRO_ISV_POSTINGS): 900 ve üstü ödeme kodları alacak
-            $signed = $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount)
-                : ((int) $this->s($row, 'POSTING_DC_NUMBER', '0') >= 900 ? -abs($amount) : $amount);
+            // Tutar (POSTING_SUMUPAMOUNT) Fidelio'nun yerel para biriminde (BASECURRENCY, TRL → TRY). Yerel birim bilinmiyor ya da otelinkinden
+            // farklıysa tutar kullanılamaz: satır rapora, rezervasyon devir almaz (tahmin yok). Kaydın kendi dövizi (POSTING_CURRENCY) yalnız
+            // denetlenir: bilinmeyen kod eksik kod raporuna yazılır, yerel tutar yine kullanılır.
+            if (($rawBase = $this->s($row, 'BASECURRENCY')) !== null && $this->currency($rawBase) !== $this->property->base_currency) {
+                $stats['currency_skipped']++;
+                $badBase[$res] = $rawBase;
+                $badAmount[$res][$rawBase] = ($badAmount[$res][$rawBase] ?? 0.0) + $this->signedBalance($row);
+
+                continue;
+            }
+            if (($rawPosting = $this->s($row, 'POSTING_CURRENCY')) !== null) {
+                $this->currency($rawPosting);
+            }
+            $signed = $this->signedBalance($row);
             $window = (string) ($this->s($row, 'POSTING_WINDOW_ID') ?? $this->s($row, 'POSTING_FA_ID') ?? '0');
             $posting = (int) $this->s($row, 'POSTING_ID', '0');
             $balances[$res][$window] ??= ['amount' => 0.0, 'first' => $posting];
@@ -1742,6 +1986,27 @@ class FidelioImporter
             $stats['used']++;
         }
 
+        // Yerel birimi tutmayan rezervasyonun devri yazılmaz (eksik devir yanlış devirden iyidir). Atlanan tutar para birimine göre ayrı
+        // toplamda ve sayısıyla raporlanır: "Fidelio = aktarılan" eşitliği atlananı gizlemesin (inceleme bulgusu 1). Aynı rezervasyonun yerel
+        // birimli satırları da atlanır, yerel birimde sayılır.
+        $skipped = [];
+        foreach ($badAmount as $res => $byCode) {
+            foreach ($byCode as $raw => $amount) {
+                $skipped[$raw] = ($skipped[$raw] ?? 0.0) + $amount;
+            }
+            foreach ($balances[$res] ?? [] as $w) {
+                $skipped[$this->property->base_currency] = ($skipped[$this->property->base_currency] ?? 0.0) + $w['amount'];
+            }
+        }
+        ksort($skipped);
+        $stats['fidelio_balance_skipped'] = array_map(fn ($v) => round($v, 2), $skipped);
+        $stats['skipped_reservations'] = count($badBase);
+        foreach ($badBase as $res => $raw) {
+            unset($balances[$res]);
+            $stats['failed']++;
+            $this->error($batch, (string) $res, MigrationNote::make('pms.migration.base_currency_mismatch', ['code' => $raw, 'base' => $this->property->base_currency]),
+                ['BASECURRENCY' => $raw]);
+        }
         foreach ($balances as $res => $windows) {
             uasort($windows, fn ($a, $b) => $a['first'] <=> $b['first']);
             $number = 0;
@@ -1805,12 +2070,29 @@ class FidelioImporter
 
     // ---------------------------------------------------------------- yardımcılar
 
+    /**
+     * Eksik / boş kod notu (MigrationNote: ekranın dilinde, kod görünür). Serbest metin "'KOD' RS PMS'te yok" SafeError'da tırnak içi
+     * kişisel veri sayılıp "'…'" olarak maskeleniyordu; hata listesinde hangi kodun eksik olduğu görünmüyordu (prova bulgusu).
+     */
+    /** Eksik kod notu; eslesme.json ile çevrilmişse aranan (RS PMS) kod ve Fidelio kodu birlikte: "AAA → BBB" */
+    private static function codeNote(string $kind, ?string $code, ?string $source = null): string
+    {
+        return $code === null ? MigrationNote::make('pms.migration.code_empty', ['kind' => $kind])
+            : MigrationNote::make('pms.migration.code_missing', ['kind' => $kind, 'code' => self::mappedLabel($code, $source)]);
+    }
+
+    /** Eslesme.json ile çevrilmiş kodun gösterimi: "AAA → BBB" (Fidelio → RS PMS); çevrilmemişse kod. */
+    public static function mappedLabel(string $code, ?string $source): string
+    {
+        return $source !== null && $source !== '' && Str::upper($source) !== Str::upper($code) ? $source.' → '.$code : $code;
+    }
+
     /** Kod → id; eslesme.json çevirisi uygulanır. Bulunamayan zorunlu kod hata, isteğe bağlı kod rapora "eksik kod" olarak yazılır. */
-    private function lookup(string $kind, string $table, ?string $code, bool $required = true, string $column = 'code'): ?int
+    private function lookup(string $kind, string $table, ?string $code, bool $required = true, string $column = 'code', ?string $desc = null, ?string $currency = null): ?int
     {
         if ($code === null) {
             if ($required) {
-                throw new \RuntimeException("{$kind}: kod boş");
+                throw new \RuntimeException(self::codeNote($kind, null));
             }
 
             return null;
@@ -1825,14 +2107,61 @@ class FidelioImporter
         }
         $id = $this->lookups[$table][Str::upper($mapped)] ?? null;
         if ($id === null) {
-            $this->report['missing_codes'][$kind][$code] = ($this->report['missing_codes'][$kind][$code] ?? 0) + 1;
-            $this->issues[] = [$kind, 'unknown_code', $code];
+            // Eksik olan eşlenmiş (RS PMS'te aranan) koddur: liste, "Tanımı aç" ve pending() onu kullanır; Fidelio kodu yanında gösterilir
+            $label = self::mappedLabel($mapped, $code);
+            $this->report['missing_codes'][$kind][$label] = ($this->report['missing_codes'][$kind][$label] ?? 0) + 1;
+            $this->issues[] = [$kind, 'unknown_code', $label];
+            $this->seen($kind, $mapped, $desc, $currency, $mapped !== $code ? $code : null);
             if ($required) {
-                throw new \RuntimeException("{$kind}: '{$code}' RS PMS'te yok");
+                throw new \RuntimeException(self::codeNote($kind, $mapped, $code));
             }
         }
 
         return $id;
+    }
+
+    private function seen(string $kind, string $code, ?string $desc = null, ?string $currency = null, ?string $source = null): void
+    {
+        $s = $this->missingSeen[$kind][$code] ?? ['count' => 0, 'desc' => null, 'currency' => null, 'source' => null];
+        $this->missingSeen[$kind][$code] = ['count' => $s['count'] + 1, 'desc' => $s['desc'] ?? $desc, 'currency' => $s['currency'] ?? $currency,
+            'source' => $s['source'] ?? $source];
+    }
+
+    /**
+     * Fidelio para birimi → RS PMS (FidelioCurrency: TRL → TRY, SFR → CHF, CDN → CAD; EUP / USP kendi kodlarıyla). Bilinmeyen kod tahmin
+     * edilmez: null, eksik kod raporuna ve Geçiş Merkezi listesine yazılır.
+     */
+    private function currency(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $this->fx ??= new FidelioCurrency;
+        $code = $this->fx->code($raw);
+        if ($code === null) {
+            $this->report['missing_codes']['currencies'][$raw] = ($this->report['missing_codes']['currencies'][$raw] ?? 0) + 1;
+            $this->issues[] = ['currencies', 'unknown_code', $raw];
+            $this->seen('currencies', $raw);
+        }
+
+        return $code;
+    }
+
+    /** Kod kolonu; Fidelio'nun "seçilmedi" yer tutucusu (PLACEHOLDERS) boş sayılır. */
+    private function code(array $row, string $column): ?string
+    {
+        $v = $this->s($row, $column);
+
+        return $v !== null && in_array(Str::upper((string) preg_replace('/\s+/', ' ', $v)), self::PLACEHOLDERS, true) ? null : $v;
+    }
+
+    /** Geçiş Merkezi'nden açılmış (Fidelio'dan açıldı) fiyat kodları: fiyatsız, gece tutarı Fidelio'dan, fiyat motoru yeniden hesaplamaz */
+    private function legacyRate(?int $rateCodeId): bool
+    {
+        $this->lookups['legacy_rates'] ??= array_fill_keys(DB::table('pms_rate_codes')->where('property_id', $this->propertyId)
+            ->whereNotNull('legacy_opened_at')->pluck('id')->map(fn ($v) => (int) $v)->all(), 0);
+
+        return $rateCodeId !== null && isset($this->lookups['legacy_rates'][$rateCodeId]);
     }
 
     private function country(?string $code): ?string
@@ -1845,8 +2174,9 @@ class FidelioImporter
         $mapped = (string) ($this->map['countries'][$code] ?? $code);
         $found = $this->lookups['countries'][Str::upper($mapped)] ?? null;
         if ($found === null) {
-            $this->report['missing_codes']['countries'][$code] = ($this->report['missing_codes']['countries'][$code] ?? 0) + 1;
-            $this->issues[] = ['countries', 'unknown_code', $code];
+            $label = self::mappedLabel($mapped, $code);
+            $this->report['missing_codes']['countries'][$label] = ($this->report['missing_codes']['countries'][$label] ?? 0) + 1;
+            $this->issues[] = ['countries', 'unknown_code', $label];
         }
 
         return $found;
@@ -1864,8 +2194,9 @@ class FidelioImporter
         $mapped = Str::upper((string) ($this->map['languages'][$code] ?? $code));
         $found = self::LANGUAGES[$mapped] ?? (in_array(Str::lower($mapped), self::ISO_LANGUAGES, true) ? Str::lower($mapped) : null);
         if ($found === null) {
-            $this->report['missing_codes']['languages'][$code] = ($this->report['missing_codes']['languages'][$code] ?? 0) + 1;
-            $this->issues[] = ['languages', 'unknown_code', $code];
+            $label = self::mappedLabel($mapped, $code);
+            $this->report['missing_codes']['languages'][$label] = ($this->report['missing_codes']['languages'][$label] ?? 0) + 1;
+            $this->issues[] = ['languages', 'unknown_code', $label];
         }
 
         return $found;
@@ -1904,6 +2235,10 @@ class FidelioImporter
     /** @param array<string, mixed> $stats */
     private function finish(int $batch, array $stats): void
     {
+        if ($this->missingSeen) {   // eksik kodlar Geçiş Merkezi listesine (kayıt işlemleri dışında; geri alınan kaydın kodu da görülmüştür)
+            LegacyMissingCodes::record($this->propertyId, $this->missingSeen);
+            $this->missingSeen = [];
+        }
         DB::table('pms_legacy_import_batches')->where('id', $batch)->update([
             'finished_at' => now(), 'total' => (int) ($stats['total'] ?? $stats['read'] ?? 0),
             'imported' => (int) ($stats['imported'] ?? (($stats['created'] ?? 0) + ($stats['updated'] ?? 0))),

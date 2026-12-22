@@ -216,9 +216,70 @@
 - **FD-6: ters kayıt ve aktarım dövizi taşır:** ters kayıt, aktarım, bölme ve düzeltme satırları para birimini, döviz tutarını ve kuru
   kaybediyordu; iptal edilen EUR depozito iade edilebiliyor, elde duran TRY depozito iade edilemiyordu. Girişte depozito → misafir defteri
   aktarımı da para birimi başına yazılır. İade sınırı çevrilmiş ödemeyi alınmış saymaz (düzeltmeden önceki kayıtlarda da). Test: `FinanceFixesTest`.
+- **Veri farkı: kişisel kolon örnekleri her yerde gizli**: kişisel veri olabilecek kolonun örnekleri artık yalnız üstteki "kullanılmıyor"
+  grubunda değil, ana tabloda ve CSV'de de gösterilmez ("kişisel veri olabilir, gösterilmez"). Yalnız gösterim; saklanan örnek değişmez. (M.U)
+- **eslesme.json ile eşlenmiş eksik kod**: Fidelio kodu eslesme.json ile çevrildiyse (RACK → BAR) eksik kod listesi, hata notu, aktarım
+  raporu, "Tanımı aç" ve bekleyen kodlar artık eşlenmiş RS PMS kodunu (BAR) kullanır; ekran ikisini "RACK → BAR" diye gösterir. Önceden
+  Fidelio kodu açılıyor, aktarım yine eşlenmiş kodu arayıp bulamıyordu. Yeni sütun `pms_legacy_missing_codes.source_code`. (M.U)
+- **Atlanan devir bakiyesi ayrı raporlanır**: Fidelio yerel birimi tutmayan rezervasyonun devri aktarılmaz; atlanan tutar artık para
+  birimine göre ayrı toplamda ve rezervasyon sayısıyla sonuçta, panelde ve komut çıktısında görünür ("Fidelio = aktarılan" eşitliği onu
+  gizlemez). Mutabakat o rezervasyon için "devir aktarılmadı" satırı yazar, ötekileri karşılaştırmayı sürdürür (önceden bütün bakiye
+  bölümü tek hata satırıyla dururdu). (M.U)
+- **Çıkışta oda, içeride kalan misafire geçer**: paylaşım ortağı olsun olmasın, odada içeride başka misafir varken (eşitlemede günübirlik
+  + konaklayan) çıkış ya da giriş geri alma odayı boşaltmaz, şimdiki misafiri ona verir; oda son çıkanla boşalır. Aktarım, odada
+  konaklayan varken günübirliği odanın şimdiki misafiri yapmaz. Günübirlik istisnası yalnız eşitlemede (ekrandan dolu odaya giriş yok). (M.U)
+- **Fidelio partisi hızlıysa ikiye katlanır**: okuma hedef sürenin yarısından kısaysa parti başlangıçtan tavana da ikiye katlanır
+  (rezervasyonda 500 → 1000 tek partide; önceden 10'ar adımla 50 parti). Daha yavaşsa adım kadar büyür. (M.U)
+- **Paylaşımlı oda: Fidelio SHARENUMBER gece başına; günübirlik oda dolu sayılmaz**: canlı veride (22.12.2026, 90 gün) SHARENUMBER
+  konaklamaya değil geceye verilir. Rezervasyonun bütün gecelerindeki numaralardan biri ortaksa aynı grup (geliş günleri farklı da olsa);
+  sonraki partide gelen ilk gelenin grubuna katılır, zincirde gruplar birleşir (numara → grup eşlemesi). Dilim kilidi grubun bütün
+  üyelerini baştan kilitler; canlı eşitleme ortağın odasını dolu saymaz. RS PMS'te elle kurulan / çözülen paylaşım ezilmez. Paylaşım
+  yalnız bazı gecelerdeyse müsaitlik gece gece doğru. Canlı eşitlemede günübirlik (gelen ya da içerideki) oda dolu sayılmaz; numarasız
+  iki konaklayan aynı odadaysa sonra gelen "oda dolu" diye bekler, oda boşalınca aktarılır (kayıt kaybolmaz). (M.U)
+- **Geçmiş, çıkmış, no-show ve iptal rezervasyonların ham kaydı**: RS PMS'e rezervasyon olarak alınmayanlar da gece satırlarıyla ham
+  kayıt olarak saklanır (Fidelio yeniden okunmaz, parti en eskiye kadar ilerler); listeye, müsaitliğe, istatistiğe girmez. Anonim
+  misafirinki yazılmaz; misafir sonradan anonimleştirilince silinir (ham kayıtta misafirin Fidelio profil numarası). 1000 kayıt
+  ~2,5 MB. (M.U)
+- **2. yayın provası ve bulguları**: profil → rezervasyon (geçmiş, içeride, gelecek, iptal, no-show, paylaşımlı, çok odalı, EUR / EUP /
+  TRL, eksik kodlu, CA1–CA3 ve kategorisiz çocuk) → devir bakiyesi (EUP ve USP ödeme, düzeltme, vergi hariç kod, kapanmış defter) →
+  canlı eşitleme (yeni, uzatma, giriş, çıkış, iptal, oda değişimi) → mutabakat; her adımda kaynakla kayıt / gece / tutar / bakiye
+  toplamı aynı, ikinci tur hiçbir toplamı değiştirmez (SQLite ve MariaDB). Düzeltilenler:
+  - Fidelio paylaşım numarası (SHARENUMBER) RS PMS'te elle kurulan paylaşım grubuyla çakışabiliyordu (grup = en küçük rezervasyon
+    id'si): ilgisiz rezervasyonlar aynı gruba düşerdi. Fidelio grupları ayrı sayı aralığında.
+  - Eksik kod hatası kodu göstermiyordu ("'…'" diye maskeleniyordu); artık "rate_codes DAV CASINO RS PMS'te yok".
+  - docs/28 §28.7: 2. yayının ilk günü, ne beklenir, ne olursa durulur. (M.U)
+- **Fidelio kaydı ekranı, veri farkında "kullanılmıyor" grubu, zamanlayıcıda adil sıra**:
+  - Profil ve rezervasyon kartında *Fidelio kaydı* (salt okunur): Fidelio'dan okunan her kolon, değeri, RS PMS karşılığı
+    (docs/fidelio/kolon-kolon.md) ve "Kullanılmıyor" işareti; rezervasyonda gece gece değişenler ayrı tabloda. Yetki kartınki, kart
+    numaraları maskeli, anonim profilde görünmez.
+  - Veri farkı raporunun üstünde "Fidelio'da dolu, RS PMS'te kullanılmıyor": kolon başına kaç kayıtta dolu; kişisel veri olabilecek
+    kolonlarda örnek gösterilmez.
+  - Zamanlayıcı vadesi gelenlerden en uzun bekleyeni çalıştırır (önce hep profil gidiyordu; profil partisi uzun sürünce rezervasyon aç
+    kalıyordu). Profili gelmemiş rezervasyon profilini yine kimliğiyle getirir.
+  - E2E: Fidelio aktarımı panelinde zamanlayıcı nabız uyarısı beklenen uyarı sayılır; başka hata uyarısı yine hata. Belge: docs/06. (M.U)
+- **Fidelio rezervasyon ham kaydı**: her okunan rezervasyonun bütün kolonları profille aynı biçimde (`LegacyRawRecords`, düz JSON)
+  saklanır: ortak kolonlar bir kez, gece gece değişenler (fiyat kodu, pazar, tutar …) ayrı. Yazılamayan (eksik kodlu) rezervasyonun da
+  ham kaydı tutulur; anonim misafirin rezervasyonunda yazılmaz. Ekranı ("Fidelio kaydı") ikinci yayında. Parti 500'den, en çok 1000 (öntanımlı); 1000 gerçekçi rezervasyonun
+  (~4000 gece) yazımı MariaDB'de ~8 sn ölçüldü (docs/06). (M.U)
+- **Fidelio rezervasyon aktarımı: tek para birimi eşlemesi, "seçilmedi" kodları, eksik kodların Geçiş Merkezi'nden açılması**:
+  - Para birimi tek yerden (`FidelioCurrency`): TRL → TRY (yerel), SFR → CHF, CDN → CAD; EUP ve USP kendi kodlarıyla ayrı birim. Bugün TL
+    rezervasyon (TRL) yabancı sayılıp yabancı anahtara takılıyordu. Rezervasyon, folyo devri (BASECURRENCY / POSTING_CURRENCY), ham değer
+    taşıma, fiyat CSV'si, canlı eşitleme (dövizli rezervasyonda dövizli gece fiyatı) ve mutabakat aynı eşlemeyi kullanır. Kur rezervasyonun
+    kendi gece satırından. Bilinmeyen kod tahmin edilmez: satır rapora ve eksik kod listesine. Logo otelin birimini kur kuralındaki
+    bankadaki dövizle (EUP → EUR) yazar.
+  - CHANNELCODE " No Channel Code" ve GUARANTEECODE "Not selected" boş sayılır.
+  - Geçiş Merkezi → Ön koşullar → **Eksik kodlar**: aktarımın gördüğü, RS PMS'te olmayan kodlar; fiyat / kaynak / pazar / VIP için
+    *Tanımı aç* ve *Hepsini aç* (ad Fidelio açıklaması ya da kod, "Fidelio'dan açıldı" işareti, legacy_id, denetim izi). Oda tipi, kanal,
+    rezervasyon tipi, para birimi elle. Açılan fiyat kodu yeni satışa kapalı ve fiyatsız: gece tutarı Fidelio'dan, "eski PMS fiyatı",
+    fiyat motoru yeniden hesaplamaz. Eksik kod varken Fidelio aktarımı ekranında rezervasyon kartında açık uyarı. Bir rezervasyonun bütün
+    eksik kodları tek turda listelenir. Belgeler: docs/06 §6.4, docs/fidelio/kolon-kolon.md. (M.U)
+- **Fidelio köprüsü UTC'de çalışır; güncelleme köprüyü kendisi derler**: köprü komutuna `-Duser.timezone=UTC` eklendi (sunucunun saat
+  dilimi adını Oracle 19c tanımazsa ORA-01882 olurdu). Tarihler zaten UTC takvimle okunuyor; test, JVM Berlin'deyken de değerlerin
+  değişmediğini gösterir. `scripts/fidelio-surucu.sh --derle` yeni: indirmeden, yalnız kaynak değiştiyse köprüyü yeniden derler; sürücü
+  kurulu değilse atlar. `scripts/guncelle.sh` bunu her güncellemede çağırır; derlenemezse güncelleme durmaz, uyarı verir. Köprü sürüm 2
+  (deneme cevabında `tz`). Belgeler: docs/06 §6.6, docs/15. (M.U)
 - **CurrencyIso önbelleksiz**: uzun yaşayan kuyruk sürecinde kur kuralı değişince eski karşılık kalmaz; Logo dışa aktarımı haritayı
   aktarım başına bir kez okur. (M.U)
-- **e2e Fidelio paneli adımı**: zamanlayıcının çalışmadığı test ortamında ekranın zamanlayıcı uyarısı hata sayılmaz. (M.U)
 - **Testler MariaDB'de de yeşil**: görünen ad uzunluk testi kolonun gerçek uzunluğuna (MariaDB 250) bakar; okuma süresi testindeki
   yavaşlatma MariaDB'nin ters tırnaklı SQL'ini de tanır. (M.U)
 - **Fidelio aktarımı: ekranla kilitlenme yok, anonim profile hiçbir adım yazmaz**: 25 kayıtlık dilim rezervasyonları (paylaşım grupları,
@@ -259,11 +320,6 @@
 - **Fidelio / canlı eşitleme: paylaşımlı odada ekranla aynı kilit sırası**: aktarım ve canlı eşitleme yalnız ilgili rezervasyonu değil,
   paylaşım grubunun bütün üyelerini id sırasıyla, sonra odaları kilitler (`ReservationService::lockForWrite` varsa o). Ters sıra
   kaynaklı 1213 olmaz; MariaDB'de iki bağlantılı paylaşımlı oda testi. (M.U)
-- **Fidelio köprüsü UTC'de çalışır; güncelleme köprüyü kendisi derler**: köprü komutuna `-Duser.timezone=UTC` eklendi (sunucunun saat
-  dilimi adını Oracle 19c tanımazsa ORA-01882 olurdu). Tarihler zaten UTC takvimle okunuyor; test, JVM Berlin'deyken de değerlerin
-  değişmediğini gösterir. `scripts/fidelio-surucu.sh --derle` yeni: indirmeden, yalnız kaynak değiştiyse köprüyü yeniden derler; sürücü
-  kurulu değilse atlar. `scripts/guncelle.sh` bunu her güncellemede çağırır; derlenemezse güncelleme durmaz, uyarı verir. Köprü sürüm 2
-  (deneme cevabında `tz`). Belgeler: docs/06 §6.6, docs/15. (M.U)
 - **Fidelio bağlantısı Oracle'ın resmî JDBC thin sürücüsüyle; bilgiler admin panelinden**: Fidelio veritabanı Oracle 19c (10.2 değil).
   PHP'ye Oracle / ODBC eklentisi gerekmez. Küçük Java köprüsü (`resources/fidelio/FidelioBridge.java`) PHP CLI'nin alt sürecidir:
   - stdin / stdout'tan satır satır JSON alışverişi yapar.

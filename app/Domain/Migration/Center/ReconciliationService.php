@@ -109,7 +109,14 @@ class ReconciliationService
             $legacyInHouse = $rs->where('status', 'in_house')->where('legacy_system', $legacy)->filter(fn ($r) => $r->legacy_id);
             try {
                 $balances = $legacyInHouse->isNotEmpty() ? $adapter->balances($propertyId, $legacyInHouse->pluck('legacy_id')->all()) : [];
+                // Yerel birimi tutmayan rezervasyon: devri aktarılmamıştır (FidelioImporter), karşılaştırılmaz; tutarı kendi biriminde gösterilir
+                $skipped = method_exists($adapter, 'skippedBalances') ? $adapter->skippedBalances() : [];
                 foreach ($legacyInHouse as $r) {
+                    if (isset($skipped[$base = preg_replace('/-\d+$/', '', $r->legacy_id)])) {
+                        $this->line('balances', 'diff', $label($r), __('pms.recon.balance_skipped', ['amounts' => self::amounts($skipped[$base])]));
+
+                        continue;
+                    }
                     $rsBalance = round((float) DB::table('pms_folios')->where('reservation_id', $r->id)->sum('balance'), 2);
                     $src = round((float) ($balances[preg_replace('/-\d+$/', '', $r->legacy_id)] ?? 0), 2);
                     abs($rsBalance - $src) >= 0.01
@@ -227,6 +234,12 @@ class ReconciliationService
     private function line(string $section, string $kind, string $ref, string $detail): void
     {
         $this->lines[] = ['section' => $section, 'kind' => $kind, 'ref' => $ref, 'detail' => $detail];
+    }
+
+    /** @param array<string, float> $byCode para birimi → tutar */
+    public static function amounts(array $byCode): string
+    {
+        return implode(', ', array_map(fn ($code, $v) => $code.' '.self::money((float) $v), array_keys($byCode), $byCode));
     }
 
     private static function money(float $v): string

@@ -1499,7 +1499,10 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertSame([5000, 5000], [count($pending['ids']), count($pending['before'])]);
     }
 
-    /** Geçici yavaşlıkla küçülmüş parti başlangıç büyüklüğüne ikiye katlanarak döner; başlangıcın üstünde adım kadar büyür, tavanı aşmaz. */
+    /**
+     * Geçici yavaşlıkla küçülmüş parti başlangıç büyüklüğüne ikiye katlanarak döner; başlangıcın üstünde okuma hedefin yarısından kısaysa
+     * ikiye katlanır (500 → 1000 bir partide), değilse adım kadar büyür; tavanı aşmaz.
+     */
     public function test_shrunken_batch_doubles_back_to_the_start_size(): void
     {
         $sync = app(FidelioSyncService::class);
@@ -1512,7 +1515,7 @@ class FidelioReviewFixesTest extends DomainTestCase
             return (fn () => $this->resize($cursor, $ms, true, $from)['batch_size'])->call($sync);
         };
         $this->assertSame([1000, 1000, 250, 500, 1000], [$size(500, 1000, 1000), $size(750, 1000, 1000), $size(125, 1000, 1000), $size(250, 1000, 1000), $size(500, 1000, 2000)]);
-        $this->assertSame([510, 1000, 600], [$size(500, 500, 1000), $size(995, 500, 1000), $size(300, 1000, 600)]);
+        $this->assertSame([1000, 510, 1000, 600], [$size(500, 500, 1000), $size(500, 500, 1000, 15_000), $size(995, 500, 1000), $size(300, 1000, 600)]);
         $this->assertSame([375, 250], [$size(500, 1000, 1000, 21_000), $size(500, 1000, 1000, 61_000)], 'küçülme kuralı aynı');
     }
 }

@@ -15,6 +15,32 @@
         <div class="flex-1 min-w-0 overflow-auto p-4 flex flex-col gap-3">
             @include('setup._fidelio-tabs', ['active' => 'gaps'])
             <p class="text-[12px] text-muted max-w-6xl">{{ __('pms.fidelio_gaps.hint') }}</p>
+            {{-- Üstte: Fidelio'da dolu, RS PMS'te kullanılmıyor (kolon başına kayıt sayısı; kişisel olabilecek kolonda örnek yok) --}}
+            <section class="max-w-6xl border border-line rounded" data-gap-unused="{{ $unused->count() }}">
+                <h2 class="px-3 py-1.5 font-semibold text-[13px] border-b border-line bg-surface">{{ __('pms.fidelio_gaps.unused_title') }}</h2>
+                <p class="px-3 py-1 text-[12px] text-muted">{{ __('pms.fidelio_gaps.unused_hint') }}</p>
+                @if ($unused->isEmpty())
+                    <p class="px-3 pb-2 text-[12px] text-muted" data-gap-unused-none>{{ __('pms.fidelio_gaps.unused_none') }}</p>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="grid-table w-full text-[12px]">
+                            <thead><tr><th>{{ __('pms.fidelio_gaps.column') }}</th><th class="text-right">{{ __('pms.fidelio_gaps.rows') }}</th>
+                                <th class="text-right">{{ __('pms.fidelio_gaps.fill') }}</th><th>{{ __('pms.fidelio_gaps.examples') }}</th></tr></thead>
+                            <tbody>
+                            @foreach ($unused as $u)
+                                <tr data-gap-unused-column="{{ $u->view_name }}.{{ $u->column_name }}">
+                                    <td><span class="text-muted">{{ __('pms.fidelio_sync.entities.'.$u->entity) }} ·</span> <span class="font-mono">{{ $u->column_name }}</span></td>
+                                    <td class="text-right">{{ $fmt($u->non_empty) }}</td>
+                                    <td class="text-right">{{ $u->fill !== null ? number_format($u->fill, 1, ',', '.').' %' : '—' }}</td>
+                                    <td class="max-w-[22rem]">@if ($u->private)<span class="text-muted italic" data-gap-private>{{ __('pms.fidelio_gaps.unused_private') }}</span>@else
+                                        @foreach ($u->examples as $e)<div class="truncate font-mono" title="{{ $e }}">{{ $e }}</div>@endforeach @endif</td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
             <div class="flex flex-wrap items-center gap-2 text-[13px] max-w-6xl" data-gap-filters>
                 <a href="{{ $q(['kind' => null]) }}" @class(['btn !h-7', 'btn-primary' => ! $kind])>{{ __('pms.fidelio_gaps.all_kinds') }}</a>
                 @foreach (\App\Domain\Migration\LegacyGapRecorder::KINDS as $k)
@@ -44,7 +70,8 @@
                                 <td class="text-right">{{ $fmt($g->non_empty) }}</td>
                                 <td class="text-right">{{ $g->fill !== null ? number_format($g->fill, 1, ',', '.').' %' : '—' }}</td>
                                 <td class="text-right">{{ $g->max_length ?: '—' }}</td>
-                                <td class="max-w-[22rem]">@foreach ($g->examples as $e)<div class="truncate font-mono" title="{{ $e }}">{{ $e }}</div>@endforeach</td>
+                                <td class="max-w-[22rem]">@if ($g->private)<span class="text-muted italic" data-gap-private>{{ __('pms.fidelio_gaps.unused_private') }}</span>@else
+                                    @foreach ($g->examples as $e)<div class="truncate font-mono" title="{{ $e }}">{{ $e }}</div>@endforeach @endif</td>
                                 <td class="whitespace-nowrap text-muted">{{ $at($g->first_seen_at) }}<br>{{ $at($g->last_seen_at) }}</td>
                                 <td>
                                     <form method="POST" action="{{ route('setup.fidelio-sync.gaps.decide', $g->id) }}" class="flex items-center gap-1" data-gap-decide>

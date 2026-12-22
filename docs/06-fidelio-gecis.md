@@ -75,6 +75,10 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 { "rate_codes": { "RACK": "BAR" }, "market_segments": { "IN": "IND" }, "reservation_types": { "6PM": "OPT" }, "countries": { "XX": "CY" } }
 ```
 
+Eşlenmiş kod RS PMS'te yoksa eksik olan eşlenmiş koddur (`RACK → BAR`'da `BAR`): Geçiş Merkezi'nin eksik kod listesi, hata notu, aktarım
+raporu ve "Tanımı aç" onu kullanır (açılan tanımın `legacy_id`'si Fidelio kodu `RACK`); ekran ikisini birlikte "RACK → BAR" diye gösterir
+(`pms_legacy_missing_codes.source_code`). Eşleme yalnız klasörden (CSV) aktarımda okunur.
+
 Döviz: otelin ödeme dövizleri EUP ("Pay Euro") ve USP ("Pay US Dollar") RS PMS'te ayrı satırdır (2 hane, Fidelio kimliği `legacy_id`'ye
 yazılabilir); EUR / USD'ye çevrilmez. Bankadaki karşılıkları kur kuralında (`source_currency_code` EUR / USD; kur elle, otomatik değil)
 durur; dış çıktılar (Logo fişinde `CURR_TRANS`) bu karşılığı kullanır (`App\Support\CurrencyIso`). TRL → TRY gibi eski kod eşlemesi
@@ -93,7 +97,52 @@ Bulunamayan uyruk / ülke / dil kodu boş bırakılır ve eksik kod olarak rapor
 değiştirmediyse) dolar.
 
 Oda tipi, fiyat kodu, pazar, kaynak bulunamazsa rezervasyon aktarılmaz ve hata olarak yazılır; rezervasyon tipi bulunamazsa
-garantili / opsiyon varsayılanı kullanılır. Rapor (`storage/app/private/imports/fidelio-….txt`, kişisel veri yok): bölüm bölüm okunan / yeni /
+garantili / opsiyon varsayılanı kullanılır. Bir rezervasyonun bütün kodları (gece gece fiyat kodu ve pazar, VIP, kanal dahil) yazmadan önce
+aranır; eksiklerin hepsi tek turda listeye düşer.
+
+**Para birimi (tek eşleme, `App\Domain\Migration\FidelioCurrency`).** Varsayılan (Suite8): Fidelio eski kodları kullanır: **TRL → TRY**
+(yerel), **SFR → CHF**, **CDN → CAD**; başka kod aynı kodla aranır. **EUP** ("Pay Euro") ve **USP** ("Pay Dollar") otelin ayrı kurlu para
+birimleridir, kendi kodlarıyla ayrı satırdır (EUR / USD'ye çevrilmez; satırları göçle gelir). Eşleme rezervasyonda (`CURRENCY`; yerel değilse
+gece tutarı dövizli kolonlardan, kur `EXCHANGERATE` rezervasyonun kendi gece satırından), folyo devrinde (`BASECURRENCY` otelin yerel birimi
+olmalı, `POSTING_CURRENCY` denetlenir), `pms:legacy-promote`'ta (para birimi alanı), fiyat CSV'sinde (`pms:import-fidelio-rates`), canlı
+eşitlemede (gece fiyatları) ve mutabakatta (yerel birim) aynıdır. **Bilinmeyen kod tahmin edilmez:** rezervasyon aktarılmaz, hata ve eksik
+kod listesine yazılır (para birimi tanımlanıp yeniden okunur); devirde o rezervasyon devir almaz: atlanan tutar para birimine göre ayrı
+toplamda ve rezervasyon sayısıyla raporlanır (`fidelio_balance_skipped`, `skipped_reservations`; panel, `pms:fidelio-sync --balances`),
+"Fidelio = aktarılan" eşitliği atlananı içermez. Mutabakat o rezervasyonu karşılaştırmaz, "devir aktarılmadı" satırında Fidelio tutarını
+kendi biriminde gösterir; öteki rezervasyonların karşılaştırması sürer.
+ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bankadaki döviz"le yazar (EUP → EUR, USP → USD;
+`pms_exchange_rate_rules.source_currency_code`).
+
+**Paylaşımlı oda (SHARENUMBER):** Fidelio numarayı konaklamaya değil **geceye** verir (oda-gecesi kimliği; canlı veri 22.12.2026, 90 gün:
+8323 gece satırının 12'sinde dolu, 6 farklı numara; iki ortak konaklamanın her gecesi ayrı numara, o gecenin iki kaydında aynı).
+- Rezervasyonun bütün gecelerindeki numaralar okunur; herhangi bir numarası ortak olanlar aynı paylaşım grubudur (geliş günleri farklı
+  olsa da). Numara → grup eşlemesi `pms_legacy_share_numbers`'ta: sonraki partide gelen ilk gelenin grubuna katılır, zincirde (A–B, B–C)
+  gruplar en küçük grupta birleşir. Dilim kilidi (lockSlice) gelen numaraların gruplarının bütün üyelerini baştan kilitler.
+- Grup numarası ayrı aralıkta: 9 000 000 000 + ilk numara. RS PMS'te elle kurulan grup en küçük rezervasyon id'sini alır; aynı sayı olsa
+  ilgisiz rezervasyonlar birleşirdi.
+- RS PMS'te elle kurulan ya da çözülen paylaşım (Rezervasyon → Paylaş / Paylaşımdan çıkar, denetim kaydı) aktarımda ve canlı eşitlemede
+  ezilmez (ManualChanges "share").
+- Müsaitlik gece gecedir: paylaşım yalnız bazı gecelerdeyse (biri erken çıkar, geç gelir) ortak gecede tek oda, kalan gecelerde kendi odası.
+- **SHARENUMBER'sız aynı oda / aynı gece:** canlı veride hepsi günübirlik ("Day use history": günübirlik + konaklayan ya da birden çok
+  günübirlik). Canlı eşitleme günübirliği oda dolu saymaz (gelen günübirlik de, içerideki günübirlik de); giriş Fidelio'da yapılmıştır.
+  Konaklayan iki misafir numarasız aynı odadaysa: parti aktarımı ikisini de yazar (uyarısız); canlı eşitleme sonra gelen yeni içerideki
+  misafiri "oda dolu" diye bekletir (her turda yeniden denenir, oda boşalınca aktarılır; kayıt kaybolmaz), beklenenin girişini işlemez.
+
+Eksik kod hatası kodla birlikte yazılır ("rate_codes DAV CASINO RS PMS'te yok"; önceden kod "'…'" diye maskeleniyordu).
+
+**"Seçilmedi" yer tutucuları:** `CHANNELCODE` " No Channel Code" ve `GUARANTEECODE` "Not selected" kod değildir: boş sayılır, eksik kod
+listesine girmez (rezervasyon tipi varsayılana düşer).
+
+**Eksik kodlar (Geçiş Merkezi → Ön koşullar → Eksik kodlar).** Aktarımın gördüğü ama RS PMS'te olmayan kodlar `pms_legacy_missing_codes`'a
+yazılır (tür, kod, Fidelio açıklaması varsa — pazarda `MARKETCODE_LONG`, oda tipinde `ROOMTYPE_LONGDESC` —, görülme sayısı, son görülme).
+Fiyat, kaynak, pazar ve VIP kodu **Tanımı aç** / **Hepsini aç** ile açılır (Varsayılan (Suite8)): ad Fidelio açıklaması, yoksa kod;
+`legacy_id` kod; "Fidelio'dan açıldı" işareti (`legacy_opened_at`); denetim izi (`legacy_opened`, açan kişi). Oda tipi, kanal, rezervasyon
+tipi ve para birimi elle tanımlanır (listede "Elle tanımlanır"). Açılan **fiyat kodu** yeni satışa kapalıdır (pasif, herkese açık değil;
+personelin tarih değişikliği yetkili onayı ister) ve fiyatsızdır (tutar satırı yok): rezervasyonun gece tutarı Fidelio'dan gelir ve gece
+"eski PMS fiyatı" olarak yazılır, fiyat motoru yeniden hesaplamaz (uzatmada yeni gece aynı tutarla). Kodun para birimi ilk görüldüğü
+rezervasyonunki. Eksik kod varken Fidelio aktarımı ekranında rezervasyon kartının üstünde açık uyarı durur (bu kodlu rezervasyonlar
+aktarılmaz). Otelin bilinen eksikleri: fiyat 27AGY/B, 27IND/B, MEUR, DAV CASINO, 26PROM, AGYNY26, INDNY26, 26BOOKING, IHLAMUR, BRIANKATZ,
+DAVOY, 26COMP, 26HUSE, BB TRY, 26AGY; kaynak AGT, CAS, INT. Rapor (`storage/app/private/imports/fidelio-….txt`, kişisel veri yok): bölüm bölüm okunan / yeni /
 güncellenen / atlanan / hatalı sayıları, duruma göre rezervasyon sayısı, gece sayısı ve oda geliri toplamı, Fidelio bakiye toplamı ile aktarılan
 bakiye toplamı, RS PMS'te bulunmayan kodlar (kaç kayıtta), ilk 50 hata. Her bölüm `pms_legacy_import_batches`'e, hatalar `pms_legacy_import_errors`'a yazılır.
 
@@ -216,7 +265,11 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Toplam:** her partide `COUNT(*)` sorulmaz. *Toplamı say* (onaylı) varlığın toplamını bir kez sayar ve saklar.
   Rezervasyonda sayılan rezervasyondur (`COUNT(DISTINCT RESERVATION_ID)`), gece değil.
 - **Zamanlayıcı** (`pms:fidelio-sync`, her dakika) şu koşullarda çalışır: *Otomatik aktar* açık ve Geçiş Merkezi gölge kipte olmalı.
-  - Sırası gelen ilk varlığın bir partisini aktarır. Sıra önce profiller, sonra rezervasyonlardır.
+  - Vadesi gelen varlıklardan **en uzun süredir bekleyenin** bir partisini aktarır (Varsayılan (Suite8) değil, RS PMS kararı: adil sıra).
+    Bekleme = şimdi − (son partinin başı + aralık); hiç çalışmamış varlık en çok beklemiş sayılır; eşitlikte profil önce. Önceden sıra
+    hep profil önceydi: profil partisi aralığından uzun sürünce (5 dk'da 1000 profil) her dakika yine profil vadeli olur, rezervasyon ve
+    folyo aç kalırdı. Bağımlılık sırayla değil aktarımın kendisiyle korunur: profili henüz gelmemiş rezervasyon profilini Fidelio'dan
+    kimliğiyle okur (ayrıntıda "profil getirildi"), sonraki profil partisi aynı profili ikinci kez açmaz (test: FidelioSyncTest).
   - Sırası gelmek için varlık *Çalışıyor* olmalı, aralığı dolmuş olmalı ve saat penceresinin içinde olunmalı.
   - Aynı anda tek parti çalışır (kilit `fidelio-sync:<tesis>`). Başka parti sürüyorsa tur boş geçer. Canlı eşitleme (Geçiş Merkezi)
     aynı kilidi kullanır: parti sürerken eşitleme turu atlanır ("parti sürüyor"), sonraki turda yapılır; ikisi aynı profili iki kez açamaz.
@@ -232,7 +285,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Varlık ayarları** (hepsi ekrandan; komut satırı gerekmez):
   - uyarlanır parti büyüklüğü açık / kapalı (varsayılan açık);
   - başlangıç büyüklüğü: profil 1000 (en büyük 1000: kendiliğinden büyümez, yavaşlarsa küçülür ve 1000'e geri büyür), rezervasyon ve
-    folyo 500 (en büyük 1000); artış adımı 10, en küçük 20 (mutlak sınırlar 5–5000);
+    folyo 500 (en büyük 1000); artış adımı 10, en küçük 20 (mutlak sınırlar 5–5000). Ölçüm (geliştirme makinesi, MariaDB, aralık 2026):
+    1000 gerçekçi rezervasyon (1–7 gece, toplam ~4000 gece; TL ve EUR, gece gece fiyat kodu / pazar değişimi, ham kayıt dahil) tek
+    partide **~8 sn** yazılır, yeniden okuma (güncelleme, 2 × 500) ~7,5 sn; SQLite'ta ~4 sn. 1000'lik parti yavaş parti sınırının (60 sn)
+    çok altında kalır;
   - hedef süre (varsayılan 20 sn): **Fidelio okuma süresiyle** (ana satırlar ve alt okumalar; yazma hariç) karşılaştırılır, yazma
     uzun sürse de Fidelio'ya yük olmadığı için parti küçülmez. Yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı) toplam
     süreyle (okuma + yazma) karşılaştırılır ve kesin sınırın (900 sn) altında kalır;
@@ -244,7 +300,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - en eski tarih (daha eskisi okunmaz);
   - saat penceresi (ör. yalnız gece 22:00–07:00).
 - **Uyarlanır parti büyüklüğü** (Varsayılan (Suite8), otel kararı: düşük başla, ölçülen hıza göre büyü). Her partiden sonra:
-  - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek. Başlangıç
+  - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek;
+    okuma hedefin yarısından kısaysa ikiye katlanır (rezervasyonda 500 → 1000 tek partide; ölçüm: 1000 rezervasyon ~8 sn). Başlangıç
     büyüklüğünün altına küçülmüş parti başlangıca dek her seferinde ikiye katlanır (250 → 500 → 1000);
   - hedef süreyi aşan parti: ×0,75;
   - yavaş parti sınırını aşan parti: yarıya;
@@ -536,7 +593,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   değişir (çift sayım yok). Değer Fidelio'da düzelirse sayaç düşer, ham değer silinir. "Görülen kayıt" (`seen`) her kayıt için bir kez
   artar: yeni kayıtta da, rapordan önce aktarılmış olup yeniden aktarılanda da; farksız kaydın da boş iz satırı kalır, ikinci kez sayılmaz.
 - **Ham değer:** kayıt başına `pms_legacy_extras.data` (kolon → Fidelio'daki değer, kesilmeden). Kişisel veri içerebilir: ekran ve CSV
-  yalnız geçiş yetkisiyle açılır, örnekler maskesizdir (kolonun ne taşıdığını görmek için). Tek istisna kart numarası: 13-19 haneli
+  yalnız geçiş yetkisiyle açılır. Kişisel veri olabilecek kolonun (ad, iletişim, kimlik, adres, doğum, not …; `LegacyGapRecorder::personal`)
+  örneği ekranın üst grubunda, ana tabloda ve CSV'de gösterilmez ("kişisel veri olabilir, gösterilmez"); yalnız gösterimdir, saklanan örnek
+  ve ham kayıt değişmez. Öteki kolonların örnekleri maskesizdir (kolonun ne taşıdığını görmek için). Kart numarası: 13-19 haneli
   (boşluk / tire ayraçlı olabilir) ve Luhn denetiminden geçen rakam dizisi saklanmadan önce maskelenir, son 4 hane kalır
   (üyelik kartı numaraları hariç). CSV'de `=`, `+`, `-`, `@` ile başlayan hücre `'` ile başlar (formül enjeksiyonu).
   KVKK: anonimleştirilmiş profilin rezervasyonlarında fark yine sayılır ama ham değer (BOOKER, misafir adı …) ne kayda ne örneklere yazılır.
@@ -546,9 +605,26 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   JSON durur (`App\Domain\Migration\LegacyRawRecords`; varlıktan bağımsız, rezervasyon da kullanır). Biçim `{"view", "common", "rows"}`:
   tek satırlı kayıtta (profil, 52 kolon) dolu kolonlar `common`'da; çok satırlıda (rezervasyon geceleri) her satırda aynı olanlar bir kez
   `common`'da, değişenler gece sırasıyla `rows`'ta. Boş değer yazılmaz; kart numarasına benzeyen değer (13–19 hane, Luhn) maskelenir.
+  Rezervasyonda (`entity` reservations, view PRO_ISV_RESERVATIONINFO, `legacy_id` ana RESERVATION_ID) satırlar gece satırlarıdır: fiyat
+  kodu / pazar / tutar gibi gece gece değişenler `rows`'ta; eksik kod ya da başka hata yüzünden yazılamayan rezervasyonun da ham kaydı
+  tutulur (neden geçmediği görülür). Misafiri anonim profil olan rezervasyonun ham kaydı yazılmaz.
+  **RS PMS'e alınmayan rezervasyonlar** (kesimden önce ayrılmış, çıkmış 5/6/9, no-show 13, alınmayan iptal) de okunur ve yalnız ham
+  kaydı gece satırlarıyla yazılır: parti en yeniden en eskiye ilerler, Fidelio bunlar için yeniden okunmaz. Rezervasyon listesine,
+  geceye, müsaitliğe, istatistiğe girmez; partinin sonucunda `raw_only` sayılır. Ham kayıt misafirin Fidelio profil numarasını da
+  tutar (`profile_legacy_id`): profil anonimleştirilince RS PMS'te rezervasyonu olmayan bu kayıtlar da silinir. Ölçüm (1000 geçmiş
+  rezervasyon, ortalama 4 gece, kolonların ~%60'ı dolu): ~2,5 KB / rezervasyon, tablo MariaDB'de ~3,8 MB; yazım MariaDB ~1,7–2 sn,
+  SQLite ~0,4 sn.
   Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin
-  ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz. Ekranı ("Fidelio kaydı")
-  ikinci yayındadır.
+  ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
+- **"Fidelio kaydı" ekranı (profil ve rezervasyon kartı → *Fidelio kaydı* düğmesi, salt okunur):** ham kayıttaki her kolon, değeri,
+  RS PMS karşılığı (`App\Domain\Migration\FidelioColumns`, docs/fidelio/kolon-kolon.md'nin kopyası; eşitliğini test denetler) ve
+  **Kullanılmıyor** işareti (aktarımın o kayıtta okumadığı dolu kolon — veri farkı kaydı — ya da belgede "Kullanılmaz"). Belgede olmayan
+  kolon "Fidelio'da yeni kolon" diye görünür. Rezervasyonda ortak kolonlar bir tabloda, gece gece değişenler gece başına satırda; çok
+  odalı rezervasyonun her odası ana RESERVATION_ID'nin kaydını gösterir. Yetki kartınki (`profiles.edit` / `reservations.edit`); kart
+  numaraları maskeli kalır; anonim profilde ve misafiri anonim rezervasyonda düğme yok, adres 404.
+- **Ekranın üstü — "Fidelio'da dolu, RS PMS'te kullanılmıyor":** türü *Saklanmıyor* olan kolonlar, kolon başına kaç kayıtta dolu ve
+  doluluk (karar süzgecinden bağımsız, bütün resim). Kişisel veri olabilecek kolonda (ad, iletişim, kimlik, adres, doğum, serbest not,
+  kullanıcı adı; `LegacyGapRecorder::personal`) örnek gösterilmez ("kişisel veri olabilir").
 - **Ekran:** kolon, tür, kayıt sayısı, doluluk (kayıt / görülen kayıt), en uzun değer, en çok 3 örnek, ilk / son görülme.
   Tür süzgeci, "Gerek yok" denenleri gizleme, CSV indir (`;` ayraçlı, Excel için BOM'lu).
 - **Alan açılsın mı?** Her satırda karar: *Evet, alan açılsın* / *Gerek yok* / karar yok. Karar yalnız rapor içindir; alanı geliştirici açar.

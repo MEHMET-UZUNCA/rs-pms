@@ -233,6 +233,9 @@
         @if ($profile->exists && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))
             <a href="{{ route('attachments.index', ['profiles', $profile->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) app(\App\Domain\Core\Models\Property::class)->id, 'profile', (int) $profile->id)]) }}</a>
         @endif
+        @if ($profile->exists && \App\Domain\Migration\LegacyRawRecordView::forProfile($profile) !== null)
+            <a href="{{ route('profiles.fidelio', $profile) }}" class="btn" data-legacy-record-link>{{ __('pms.legacy_record.button') }}</a>
+        @endif
         @if ($profile->exists && ! $merged && $individual && $profile->last_name !== 'Anonim' && \Illuminate\Support\Facades\Gate::allows('permission', 'profiles.anonymize'))
             <button form="anonymize-form" class="btn" title="{{ __('pms.kvkk.button_hint') }}">{{ __('pms.kvkk.button') }}</button>
         @endif

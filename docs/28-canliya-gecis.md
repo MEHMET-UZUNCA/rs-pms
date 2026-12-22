@@ -351,3 +351,39 @@ Fidelio en az 30 gün kurulu ve okunabilir kalır: kapatılmaz, silinmez. Geçmi
 | 3. gün | A/R açık bakiyeleri Fidelio'nun son kapanış raporuyla tutuyor | Muhasebe |
 | 7. gün | CSP: hafta boyunca ihlal yoksa ve uçtan uca testler `CSP_ENFORCE=true` ile temizse `.env` `CSP_ENFORCE=true`, `php artisan optimize` (docs/27 §27.7) | IT |
 | 7. gün | Geri dönüşe gerek kalmadıysa Fidelio salt okunur arşiv olarak kalır (30 gün); kullanıcı hesapları kapatılır | IT + FOM |
+
+## 28.7 2. yayın: rezervasyon ve folyo aktarımının ilk günü
+
+2. yayın, Fidelio'dan **rezervasyonları** (gece satırlarıyla), **ek misafirleri** ve geçiş gecesinde **açık bakiyeleri** getirir; paralel
+dönemde canlı eşitleme ve mutabakat bunların üstünde çalışır. 1. yayın (profil aktarımı) çalışır durumda olmalıdır. Prova:
+`tests/Feature/Migration/ReleaseTwoRehearsalTest.php` (sıfırdan kurulmuş MariaDB'de profil → rezervasyon → devir → canlı eşitleme →
+mutabakat, iki kez; toplamlar değişmez).
+
+### Başlamadan önce (IT + FOM)
+
+| # | Adım | Ne beklenir | Ne olursa durulur |
+|---|---|---|---|
+| 1 | `bash scripts/guncelle.sh` | Migration'lar biter; Fidelio köprüsü "kaynakla aynı" ya da yeniden derlendi | Güncelleme hata verdi |
+| 2 | Ayarlar → Fidelio aktarımı → Bağlantı → *Bağlantıyı dene* | Yeşil; köprü cevabında `tz` UTC | Bağlantı yok |
+| 3 | Para birimleri: TRY, EUR, USD, EUP, USP, CHF, CAD tanımlı; kur kuralında EUP → EUR, USP → USD | Ayarlar → Döviz | Fidelio'nun kullandığı bir birim eksik (bilinmeyen birimli rezervasyon aktarılmaz) |
+| 4 | Geçiş Merkezi → Ön koşullar → **Eksik kodlar** | Profil aktarımının gördüğü eksikler; fiyat / kaynak / pazar / VIP için *Hepsini aç* | Eksik **oda tipi** var (elle tanımlanır; tanımlanmadan o tipteki rezervasyonlar gelmez) |
+| 5 | Fidelio'da paylaşım denetimi (SQL, okuma; 22.12.2026'da yapıldı, sonuç temiz): son 90 günün gece satırlarında `COUNT(SHARENUMBER)` ve oda-gece başına kayıt sayısı. SHARENUMBER gece başınadır (oda-gecesi kimliği), aynı numara o gecenin ortak kayıtlarında | Numara yalnız gerçek ortak odaların gecelerinde (22.12: 8323 satırda 12, 6 numara). Numarasız aynı oda-gecede birden çok kayıt yalnız günübirlikte ("Day use history") | Konaklayan iki misafir numarasız aynı oda-gecede: liste geliştiriciye; canlı eşitleme sonra geleni "oda dolu" diye bekletir (docs/06) |
+
+### İlk gün (aktarım açık, gölge kip)
+
+| # | Adım | Ne beklenir | Ne olursa durulur |
+|---|---|---|---|
+| 6 | Ayarlar → Fidelio aktarımı → Rezervasyonlar → *Başlat* | Önce içerideki misafirler, sonra en yeni gelişten eskiye. Parti 500 (en çok 1000); 1000 rezervasyonun yazımı ~8 sn (docs/06). Zamanlayıcı profil ve rezervasyonu sırayla çalıştırır (en uzun bekleyen önce) | Kart "duraklatıldı" (3 hata üst üste) |
+| 7 | Her partiden sonra kartın ayrıntısı ve *Hatalar* | Hatalı satırlar yalnız eksik kod ("… RS PMS'te yok"); çıkmış, no-show ve hiç aktarılmamış iptaller atlanır (sayaçta "atlandı") | Eksik kod dışında hata: para birimi bilinmiyor, BASECURRENCY TRL değil, oda dolu, uzunluk aşımı. Neden düzeltilmeden devam edilmez |
+| 8 | Eksik kodlar yeniden: yeni fiyat / kaynak kodları *Hepsini aç*, sonra Rezervasyonlar → *Yeniden başlat* | Önceden hatalı olanlar gelir; gelen kayıtlar değişmez (yeni = önceki hatalı sayısı) | Yeniden başlatmada "yeni" sayısı hatalı sayısından büyük (çift kayıt şüphesi) |
+| 9 | Ön büro: 5 içerideki, 5 gelecek rezervasyon kartı Fidelio ekranıyla yan yana; kartta *Fidelio kaydı* | Oda, tarih, kişi / çocuk (CA1–CA3 ve kategorisiz), fiyat kodu, gece tutarı ve para birimi (EUR / EUP dövizinde) aynı; çok odalı rezervasyon oda başına ayrı kayıt | Tutar ya da para birimi farklı |
+| 10 | Miscellaneous → **Mutabakat** (bugün) | İçerideki misafirler ve günün hareketlerinde fark yok | İçeride "yalnız Fidelio'da" / "farklı oda". Paralel döneme geçilmez |
+
+### Paralel dönem ve geçiş gecesi
+
+| # | Adım | Ne beklenir | Ne olursa durulur |
+|---|---|---|---|
+| 11 | Geçiş Merkezi → kip *Paralel dönem*; canlı eşitleme açık | Fidelio'daki yeni kayıt, uzatma, giriş, çıkış, iptal ve oda değişimi birkaç dakikada RS PMS'te; değişiklik günlüğünde "uygulandı" | Günlükte "başarısız" satırı (ör. oda dolu) çözülmeden kalıyor |
+| 12 | Her sabah Mutabakat | İçerideki, hareketler, bakiye bölümleri temiz; eşitleme sorunları boş | Bakiye farkı ya da açıklanamayan içerideki farkı |
+| 13 | Geçiş gecesi: *Açık bakiyelerin aktarımı* (Ayarlar → Fidelio aktarımı → *Açık bakiyeler (geçiş gecesi)*) | Sonuçta "Fidelio bakiyesi" = "aktarılan bakiye"; pencere başına tek devir kaydı (879, vergisiz); EUP / USP ödemeleri yerel tutarla | İki toplam farklı, `mismatch` ya da `failed` > 0. §28.2 adım 5 (mutabakat) temiz olmadan kip değiştirilmez |
+| 14 | Bakiye aktarımı ikinci kez (yanlışlıkla da olsa) | "Yazılan 0"; folyo bakiyeleri değişmez | Yeni devir kaydı yazıldı |

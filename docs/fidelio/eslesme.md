@@ -58,7 +58,7 @@ Rezervasyon × gün satırı. Başlık alanları rezervasyona, gün alanları ge
 | GUESTNAME / PROFILE_ID / PROFILE_TYPE | `profile_id` | PROFILE_TYPE 1 ise şirket adına açılmış rezervasyon |
 | AGENTNAME, COMPANYNAME, SOURCENAME, GROUPNAME | `agent_profile_id`, `company_profile_id`, `source_profile_id`, `group_profile_id` | View ad veriyor; ID için ek view gerekli (bkz. 9) |
 | BOOKER | `pms_bookings.booker_name` | |
-| SHARENUMBER | `share_group_id` | |
+| SHARENUMBER | `share_group_id` | Gece başına numara; ortak numaralı rezervasyonlar bir grup (`pms_legacy_share_numbers`, docs/06) |
 | CRSRESNR | `external_reference` | |
 | RATECODE, MARKETCODE, SOURCECODE | `rate_code_id`, `market_segment_id`, `source_code_id` | Kodlar aynen korunur |
 | CHANNELCODE | `channel_code_id` **(Ö)** | Suite8'de kanal ayrı kod listesi; tasarımdaki serbest metin `channel` yerine tablo önerilir |

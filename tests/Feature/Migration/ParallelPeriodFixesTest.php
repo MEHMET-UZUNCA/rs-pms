@@ -211,7 +211,7 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $r = $this->res('8801');
         $this->actingAs($this->user);
         $r->update(['adults' => 3]);   // personel kartta kişi sayısını değiştirdi
-        $this->assertSame(['status' => false, 'room' => false, 'dates' => false, 'pax' => true, 'rate' => false, 'comments' => false], app(LiveSyncService::class)->manual($r->fresh()));
+        $this->assertSame(['status' => false, 'room' => false, 'dates' => false, 'pax' => true, 'rate' => false, 'comments' => false, 'share' => false], app(LiveSyncService::class)->manual($r->fresh()));
 
         $this->source->live = $this->rows('8801', $this->d(2), $this->d(5), 0, null, ['NOOFADULTS' => 1]);   // Fidelio: +1 gece, 1 kişi
         $this->sync();

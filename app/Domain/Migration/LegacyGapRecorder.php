@@ -155,6 +155,21 @@ class LegacyGapRecorder
         return $sum % 10 === 0;
     }
 
+    /**
+     * Kişisel veri olabilecek kolon (ad, iletişim, kimlik, adres, doğum, serbest not, kullanıcı adı): raporda örnek değeri gösterilmez.
+     * Kod / kimlik numarası kolonları (*_ID) ve açıklama kolonları kişisel sayılmaz. Bilinmeyen kolonda şüphede kişisel sayılmaz; liste geniş tutulur.
+     */
+    public static function personal(string $column): bool
+    {
+        $c = strtoupper($column);
+        if (preg_match('/_ID$|_(LONGDESC|SHORTDESC|DESC)$|^ORIGINATED_HOTEL/', $c)) {
+            return false;
+        }
+
+        return (bool) preg_match('/NAME|GREETING|BIRTH|WEDDING|STREET|CITY|ZIP|ADDRESS|ADRES|EMAIL|E_MAIL|PHONE|FAX|MOBILE|WEBSITE|TAX|DOC|TCID|TCKIMLIK|KIMLIK|'
+            .'PASSPORT|OCCUPATION|REMARK|COMMENT|NOTE|BILLINGINFO|BOOKER|CHTEXT|PLATE|PLAKA|IBAN|CARD|USER|^ADI$|SOYADI|DOGUM|BABA|ANAADI|^ISI$|IKAMET|NUFUS/', $c);
+    }
+
     public static function derived(string $column): bool
     {
         return in_array($column, self::DERIVED, true) || (bool) preg_match('/_(LONGDESC|SHORTDESC|DESC)$/', $column);

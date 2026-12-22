@@ -21,7 +21,7 @@ Toplam **13 view, 391 kolon**.
 | 9 | POSTING_SUMUPAMOUNT | pms_postings.amount |
 | 10 | POSTING_FOREIGNPRICE | pms_postings.foreign_unit_price |
 | 11 | POSTING_FOREIGNSUMUPAMOUNT | pms_postings.foreign_amount |
-| 12 | POSTING_CURRENCY | pms_postings.foreign_currency |
+| 12 | POSTING_CURRENCY | pms_postings.foreign_currency (FidelioCurrency; bilinmeyen kod eksik kod raporuna) |
 | 13 | POSTING_EXCHRATE | pms_postings.exchange_rate |
 | 14 | POSTING_CURRENCY_ID | pms_currencies.legacy_id |
 | 15 | CDT | pms_postings.kind (1 harcama, 5 ödeme) |
@@ -54,7 +54,7 @@ Toplam **13 view, 391 kolon**.
 | 42 | COMPANY_NAME | Türetilir (profil adı) |
 | 43 | COMPANY_ID | pms_reservations.company_profile_id |
 | 44 | POSTING_RESSTATUS | Türetilir (pms_reservations.status) |
-| 45 | BASECURRENCY | pms_properties.base_currency |
+| 45 | BASECURRENCY | pms_properties.base_currency (FidelioCurrency: TRL → TRY; tutmazsa devir / mutabakat yapılmaz, rapora) |
 
 ## PRO_GIYKIMBIL (38 kolon)
 
@@ -264,8 +264,8 @@ Toplam **13 view, 391 kolon**.
 | 32 | MARKETCODE | pms_reservation_nights.market_segment_id |
 | 33 | MARKETCODE_LONG | Türetilir |
 | 34 | SOURCECODE | pms_reservations.source_code_id |
-| 35 | CHANNELCODE | pms_reservations.channel_code_id |
-| 36 | CURRENCY | pms_reservation_nights.currency_code |
+| 35 | CHANNELCODE | pms_reservations.channel_code_id (" No Channel Code" → boş) |
+| 36 | CURRENCY | pms_reservation_nights.currency_code (FidelioCurrency: TRL → TRY, SFR → CHF, CDN → CAD, EUP / USP kendisi; bilinmeyen → rezervasyon rapora) |
 | 37 | EXCHANGERATE | pms_reservation_nights.exchange_rate |
 | 38 | FOREIGNPOSTAMOUNT | Türetilir (gece kaydının foreign_amount toplamı) |
 | 39 | POSTAMOUNT | Türetilir (gece kaydı pms_postings.amount) |
@@ -285,7 +285,7 @@ Toplam **13 view, 391 kolon**.
 | 53 | CREATED_DATE | pms_reservations.created_at |
 | 54 | CREATED_USER | pms_reservations.legacy_created_by |
 | 55 | SALEDATE | pms_reservations.sale_date |
-| 56 | GUARANTEECODE | pms_reservations.reservation_type_id |
+| 56 | GUARANTEECODE | pms_reservations.reservation_type_id ("Not selected" → boş, varsayılan tip) |
 | 57 | RESERVATIONSTATUS | pms_reservations.status |
 | 58 | RESERVATIONSTATUSTEXT | Türetilir |
 | 59 | CALCULATEDSTATUS | pms_reservations.status (+ is_day_use) |

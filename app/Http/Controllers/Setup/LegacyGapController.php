@@ -16,7 +16,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Ayarlar → Fidelio aktarımı → Veri farkı (docs/06 §6.8): Fidelio'da dolu olup RS PMS'te alana yazılmayan kolonlar ve değer kayıpları.
- * Doluluk oranı, tür, en uzun değer, örnekler (maskesiz: yalnız geçiş yetkisi görür), "Alan açılsın mı?" kararı, CSV.
+ * Doluluk oranı, tür, en uzun değer, örnekler, "Alan açılsın mı?" kararı, CSV. Kişisel veri olabilecek kolonun örneği (LegacyGapRecorder::personal)
+ * ana tabloda, üstteki grupta ve CSV'de gösterilmez (yalnız gösterim; saklanan veri değişmez).
  */
 class LegacyGapController extends Controller
 {
@@ -27,7 +28,9 @@ class LegacyGapController extends Controller
         $data = $request->validate(['kind' => ['nullable', Rule::in(LegacyGapRecorder::KINDS)], 'show' => ['nullable', Rule::in(['all', 'open'])]],
             [], ['kind' => __('pms.fidelio_gaps.kind'), 'show' => __('pms.fidelio_gaps.show')]);
 
-        return view('setup.fidelio-gaps', ['gaps' => self::rows(app(Property::class)->id, $data['kind'] ?? null, $data['show'] ?? null),
+        $p = app(Property::class)->id;
+
+        return view('setup.fidelio-gaps', ['gaps' => self::rows($p, $data['kind'] ?? null, $data['show'] ?? null), 'unused' => self::unused($p),
             'kind' => $data['kind'] ?? null, 'show' => $data['show'] ?? null]);
     }
 
@@ -42,7 +45,7 @@ class LegacyGapController extends Controller
             $cell = fn ($v) => ReportController::safeCell((string) $v);   // Fidelio serbest metni: formül enjeksiyonu (= + - @)
             foreach ($rows as $r) {
                 fputcsv($out, [$r->entity, $r->view_name, $cell($r->column_name), $r->kind, $r->non_empty, $r->seen, $r->fill, $r->max_length,
-                    $cell(implode(' | ', $r->examples)), $r->decision, $r->first_seen_at, $r->last_seen_at], ';', '"', '');
+                    $r->private ? __('pms.fidelio_gaps.unused_private') : $cell(implode(' | ', $r->examples)), $r->decision, $r->first_seen_at, $r->last_seen_at], ';', '"', '');
             }
             fclose($out);
         }, 'fidelio-veri-farki-'.now()->format('Ymd-Hi').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -57,8 +60,19 @@ class LegacyGapController extends Controller
     }
 
     /**
+     * Raporun üstündeki grup: "Fidelio'da dolu, RS PMS'te kullanılmıyor" (tür unmapped), kolon başına kaç kayıtta dolu. Karar süzgeci uygulanmaz
+     * (bütün resim). Kişisel veri olabilecek kolonda (LegacyGapRecorder::personal) örnek boşaltılır, `private` işaretlenir.
+     *
+     * @return Collection<int, object>
+     */
+    public static function unused(int $propertyId): Collection
+    {
+        return self::rows($propertyId, 'unmapped', 'all');
+    }
+
+    /**
      * Rapor satırları: doluluk = farklı kayıt sayısı / görülen kayıt (aynı view). Karar "gerek yok" olanlar "all" dışında gizlenir;
-     * "open" yalnız "alan açılsın" denenleri gösterir.
+     * "open" yalnız "alan açılsın" denenleri gösterir. Kişisel veri olabilecek kolonda örnek boşaltılır, `private` işaretlenir (ekran ve CSV).
      *
      * @return Collection<int, object>
      */
@@ -75,7 +89,8 @@ class LegacyGapController extends Controller
             ->map(function ($r) use ($seen) {
                 $r->seen = $seen[$r->view_name] ?? 0;
                 $r->fill = $r->seen > 0 ? round(100 * min((int) $r->non_empty, $r->seen) / $r->seen, 1) : null;
-                $r->examples = (array) json_decode((string) $r->examples, true);
+                $r->private = LegacyGapRecorder::personal((string) $r->column_name);
+                $r->examples = $r->private ? [] : (array) json_decode((string) $r->examples, true);
 
                 return $r;
             })

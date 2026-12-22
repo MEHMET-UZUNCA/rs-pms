@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Migration\FidelioCurrency;
 use App\Domain\Migration\FidelioImporter;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -66,8 +67,10 @@ class LegacyPromote extends Command
         $stats = ['seen' => 0, 'filled' => 0, 'kept' => 0, 'missing' => 0, 'invalid' => 0];
         $invalid = [];
         $meta = collect(Schema::getColumns($table))->firstWhere('name', $field);
+        // Para birimi alanı: Fidelio kodu tek eşlemeyle çevrilir (TRL → TRY …); bilinmeyen kod tahmin edilmez, geçersiz satır olur
+        $fx = str_ends_with($field, 'currency_code') || str_ends_with($field, '_currency') ? new FidelioCurrency : null;
         DB::table('pms_legacy_extras')->where('property_id', $property->id)->where('entity', $entity)->orderBy('id')
-            ->chunkById(500, function ($extras) use ($table, $field, $from, $property, $dry, $meta, &$stats, &$invalid) {
+            ->chunkById(500, function ($extras) use ($table, $field, $from, $property, $dry, $meta, $fx, &$stats, &$invalid) {
                 foreach ($extras as $x) {
                     $value = ((array) json_decode((string) $x->data, true))[$from] ?? null;
                     if ($value === null || $value === '') {
@@ -83,6 +86,10 @@ class LegacyPromote extends Command
                     }
                     // Uzun ya da türü uymayan değer sayılır, listelenir, atlanır (sıkı MariaDB'de yarıda durmaz)
                     [$value, $why] = self::fit((string) $value, $meta);
+                    if ($fx && $why === null) {
+                        $code = $fx->code($value);
+                        [$value, $why] = $code !== null ? [$code, null] : [$value, __('pms.migration.currency_unknown', ['code' => $value])];
+                    }
                     $empty = (clone $q)->where(fn ($w) => $w->whereNull($field)->orWhere($field, ''));
                     try {
                         if ($why !== null) {

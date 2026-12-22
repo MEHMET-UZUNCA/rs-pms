@@ -68,6 +68,12 @@ class ProfileAnonymizer
         foreach (DB::table('pms_reservations')->where('profile_id', $profile->id)->whereNotNull('legacy_id')->pluck('legacy_id') as $legacy) {
             $refs[] = ['reservations', preg_replace('/-\d+$/', '', (string) $legacy)];
         }
+        // RS PMS'e alınmamış (geçmiş, çıkmış, no-show, iptal) rezervasyonların yalnız ham kaydı vardır: misafir profilinden bulunur
+        if ($profile->legacy_system && $profile->legacy_id) {
+            foreach (LegacyRawRecords::reservationsOf((int) $profile->property_id, [(string) $profile->legacy_id], (string) $profile->legacy_system) as $legacy) {
+                $refs[] = ['reservations', $legacy];
+            }
+        }
         // Önceki sürümün aktarım hata kayıtları: iletideki SQL / değerler ve ham satır atılır (kod, tablo, eski kimlik kalır; inceleme A4)
         foreach (array_chunk(array_values(array_unique(array_column($refs, 1))), 500) as $ids) {
             DB::table('pms_legacy_import_errors')->where(fn ($q) => $q->whereIn('legacy_id', $ids)

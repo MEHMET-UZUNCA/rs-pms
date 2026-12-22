@@ -3,7 +3,9 @@
 namespace App\Domain\Migration\Center\Adapters;
 
 use App\Domain\Migration\Center\PmsSourceAdapter;
+use App\Domain\Migration\FidelioCurrency;
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\LegacyMissingCodes;
 use App\Domain\Migration\Sync\Connection\ConnectionCheck;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use Carbon\CarbonImmutable;
@@ -65,18 +67,12 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
         return $checks;
     }
 
-    /** Zorunlu kodlar: Fidelio'dan gelen fiyat / oda tipi / pazar kodlarından RS PMS'te olmayanlar (son aktarımların hatalarından). */
+    /** Eksik kodlar: Fidelio'dan gelen ama RS PMS'te olmayanlar (aktarımların gördüğü, LegacyMissingCodes; açılan / tanımlanan düşer). */
     private function mappings(int $propertyId): array
     {
         $missing = [];
-        $batches = DB::table('pms_legacy_import_batches')->where('source', FidelioImporter::SYSTEM)->orderByDesc('id')->limit(20)->pluck('id');
-        foreach (DB::table('pms_legacy_import_errors')->whereIn('batch_id', $batches)->whereNotNull('payload')->limit(500)->pluck('payload') as $payload) {
-            foreach ((array) json_decode((string) $payload, true) as $column => $code) {
-                $table = ['RATECODE' => 'pms_rate_codes', 'ROOMTYPE' => 'pms_room_types', 'MARKETCODE' => 'pms_market_segments', 'SOURCECODE' => 'pms_source_codes'][$column] ?? null;
-                if ($table && $code !== null && $code !== '' && ! DB::table($table)->where('property_id', $propertyId)->where('code', $code)->exists()) {
-                    $missing[$column.' '.$code] = true;
-                }
-            }
+        foreach (LegacyMissingCodes::pending($propertyId) as $m) {
+            $missing[__('pms.migration.missing.kinds.'.$m->kind).' '.$m->code] = true;
         }
         $counts = collect(['pms_rate_codes', 'pms_room_types', 'pms_market_segments', 'pms_source_codes'])
             ->filter(fn ($t) => ! DB::table($t)->where('property_id', $propertyId)->exists());
@@ -169,24 +165,58 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
         if (! $ids) {
             return [];
         }
+        $this->skippedBalances = [];
+        $fx = new FidelioCurrency;
+        $base = (string) DB::table('pms_properties')->where('id', $propertyId)->value('base_currency');
+        $rows = [];
         foreach ($this->sync->source($propertyId)->rowsByIds('balances', $ids) as $row) {
             if ((string) ($row['POSTING_LEDGERSTATUS'] ?? '0') !== '0') {
                 continue;
             }
-            $amount = FidelioImporter::number((string) ($row['POSTING_SUMUPAMOUNT'] ?? '')) ?? 0.0;
-            $cdt = $row['CDT'] ?? null;
-            $signed = $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount) : ((int) ($row['POSTING_DC_NUMBER'] ?? 0) >= 900 ? -abs($amount) : $amount);
+            $raw = trim((string) ($row['BASECURRENCY'] ?? ''));
+            if ($raw !== '' && $fx->code($raw) !== $base) {   // devir aktarımıyla aynı kural: yerel birimi tutmayan rezervasyonun devri yazılmaz
+                $this->skippedBalances[(string) $row['POSTING_RES_ID']] = true;
+            }
+            $rows[] = $row;
+        }
+        foreach ($rows as $row) {
             $res = (string) $row['POSTING_RES_ID'];
-            $out[$res] = round(($out[$res] ?? 0.0) + $signed, 2);
+            if (isset($this->skippedBalances[$res])) {
+                $code = trim((string) ($row['BASECURRENCY'] ?? '')) ?: $base;
+                $this->skippedBalances[$res] = (is_array($this->skippedBalances[$res]) ? $this->skippedBalances[$res] : []);
+                $this->skippedBalances[$res][$code] = round(($this->skippedBalances[$res][$code] ?? 0.0) + self::signed($row), 2);
+
+                continue;
+            }
+            $out[$res] = round(($out[$res] ?? 0.0) + self::signed($row), 2);
         }
 
         return $out;
     }
 
+    /** @var array<string, array<string, float>|true> son balances() okumasında yerel birimi tutmayan rezervasyonlar: kaynak birim → tutar */
+    public array $skippedBalances = [];
+
+    /** @return array<string, array<string, float>> */
+    public function skippedBalances(): array
+    {
+        return array_filter($this->skippedBalances, 'is_array');
+    }
+
+    private static function signed(array $row): float
+    {
+        $amount = FidelioImporter::number((string) ($row['POSTING_SUMUPAMOUNT'] ?? '')) ?? 0.0;
+        $cdt = $row['CDT'] ?? null;
+
+        return $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount) : ((int) ($row['POSTING_DC_NUMBER'] ?? 0) >= 900 ? -abs($amount) : $amount);
+    }
+
     public function postings(int $propertyId, string $date): array
     {
         $out = [];
+        $local = $this->localCurrency($propertyId);
         foreach ($this->sync->source($propertyId)->postingsOn(CarbonImmutable::parse($date)->toDateString()) as $row) {
+            $local($row);
             $comment = (string) ($row['POSTING_COMMENT'] ?? '');
             $out[] = ['dc' => (string) ($row['POSTING_DC_NUMBER'] ?? ''), 'room' => trim((string) ($row['ROOMNUMBER'] ?? '')) ?: null,
                 'amount' => round(FidelioImporter::number((string) ($row['POSTING_SUMUPAMOUNT'] ?? '')) ?? 0.0, 2),
@@ -195,6 +225,30 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
         }
 
         return $out;
+    }
+
+    /**
+     * Mutabakat tutarları (POSTING_SUMUPAMOUNT) Fidelio'nun yerel para biriminde (BASECURRENCY; FidelioCurrency: TRL → TRY). Yerel birim
+     * bilinmiyor ya da otelinkinden farklıysa karşılaştırma yapılmaz: mutabakat satırına hata düşer (tahmin yok).
+     *
+     * @return \Closure(array<string, mixed>): void
+     */
+    private function localCurrency(int $propertyId): \Closure
+    {
+        $fx = new FidelioCurrency;
+        $base = (string) DB::table('pms_properties')->where('id', $propertyId)->value('base_currency');
+        $ok = [];
+
+        return function (array $row) use ($fx, $base, &$ok): void {
+            $raw = trim((string) ($row['BASECURRENCY'] ?? ''));
+            if ($raw === '' || isset($ok[$raw])) {
+                return;
+            }
+            if ($fx->code($raw) !== $base) {
+                throw new \RuntimeException(__('pms.migration.base_currency_mismatch', ['code' => $raw, 'base' => $base]));
+            }
+            $ok[$raw] = true;
+        };
     }
 
     public function roomRevenueCodes(): array

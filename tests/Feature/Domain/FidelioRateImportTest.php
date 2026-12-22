@@ -60,24 +60,28 @@ class FidelioRateImportTest extends DomainTestCase
 
     public function test_headerless_tab_paste_and_usd_pegged_codes(): void
     {
+        // Tek para birimi eşlemesi (FidelioCurrency): TRL yerel, USP otelin ayrı kurlu birimi (EUR / USD'ye çevrilmez), bilinmeyen atlanır
         // Oracle çıktısından yapıştırılan (başlıksız, sekmeli) satırlar; BRIANKATZ USP: dövizli tutar 9. kolonda
         $paste = implode("\n", [
             "AGHBNEW\tYMF\t2\t0\tTRL\t2026-01-04\t24000.00\t2",
             "AGHBNEW\tYMF\t2\t0\tTRL\t2026-01-05\t24000.00\t2",
             "BRIANKATZ\tYSF\t2\t0\tUSP\t2026-04-29\t14416.00\t3\t340.00",
             "BRIANKATZ\tYSF\t2\t0\tUSP\t2026-05-19\t14550.40\t1\t340.00",
+            "XRATE\tYSF\t2\t0\tXYZ\t2026-05-19\t100.00\t1\t10.00",
         ]);
         $importer = new FidelioRateImporter;
         $summary = $importer->summary($paste);
-        $this->assertSame(['TRY', 'USD'], [$summary['AGHBNEW']['currency'], $summary['BRIANKATZ']['currency']]);
+        $this->assertSame(['TRY', 'USP', 'XYZ'], [$summary['AGHBNEW']['currency'], $summary['BRIANKATZ']['currency'], $summary['XRATE']['currency']]);
         $plan = $importer->plan($paste, ['to_year' => 2027]);
+        $this->assertSame([], collect($plan)->where('rate', 'XRATE')->all());   // bilinmeyen para birimi: tahmin yok
+        $this->assertArrayHasKey('XRATE:currency', $importer->warnings);
         $brian = collect($plan)->where('rate', 'BRIANKATZ')->firstWhere('weekdays', FidelioRateImporter::WEEKDAY);
         $this->assertSame(340.0, $brian['prices'][2]);   // kur hareketi sezon üretmez: dolar fiyatı tek
         $this->assertCount(1, collect($plan)->where('rate', 'BRIANKATZ')->where('weekdays', FidelioRateImporter::WEEKDAY));
-        $this->assertSame('USD', $importer->currencies['BRIANKATZ']);
+        $this->assertSame('USP', $importer->currencies['BRIANKATZ']);
         $result = $importer->apply($this->property, $plan, true, null);
         $this->assertContains('BRIANKATZ', $result['created_codes']);
-        $this->assertSame('USD', DB::table('pms_rate_codes')->where('code', 'BRIANKATZ')->value('currency_code'));
+        $this->assertSame('USP', DB::table('pms_rate_codes')->where('code', 'BRIANKATZ')->value('currency_code'));
     }
 
     /** Türetilmiş kodlar: gece fiyatlarından öneri (yüzde / tutar), uygulanınca üst kod bağlanır, kendi tutarı yazılmaz, hesap üst koddan. */

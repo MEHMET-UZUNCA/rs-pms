@@ -151,6 +151,45 @@
                     <p class="text-[12px] text-muted mt-1">{{ $m['comp']['hint'] }}</p>
                 </div>
             @endif
+            @if ($missingCodes !== null)
+                {{-- Eksik kodlar: Fidelio'dan gelen ama RS PMS'te olmayan; fiyat / kaynak / pazar / VIP buradan açılır, gerisi elle --}}
+                <div class="mt-3" id="missing-codes" data-missing-codes data-missing-count="{{ $missingCodes->count() }}">
+                    <div class="flex items-center gap-2">
+                        <h3 class="font-semibold text-[13px]">{{ $m['missing']['title'] }}</h3>
+                        @if ($missingCodes->where('openable', true)->isNotEmpty())
+                            <form method="POST" action="{{ route('setup.migration.missing.open-all') }}" class="ml-auto" data-confirm="{{ $m['missing']['open_all_confirm'] }}">@csrf
+                                <button class="btn !h-7" data-missing-open-all>{{ $m['missing']['open_all'] }}</button></form>
+                        @endif
+                    </div>
+                    <p class="text-[12px] text-muted">{{ $m['missing']['help'] }}</p>
+                    @if ($missingCodes->isEmpty())
+                        <p class="text-[12px] text-ok" data-missing-none>{{ $m['missing']['none'] }}</p>
+                    @else
+                        <table class="grid-table text-[12px] w-full">
+                            <thead><tr><th>{{ $m['missing']['kind'] }}</th><th>{{ $m['missing']['code'] }}</th><th>{{ $m['missing']['description'] }}</th>
+                                <th class="text-right">{{ $m['missing']['seen'] }}</th><th></th></tr></thead>
+                            <tbody>
+                            @foreach ($missingCodes as $mc)
+                                <tr data-missing-code="{{ $mc->kind }}:{{ $mc->code }}">
+                                    <td class="whitespace-nowrap">{{ $m['missing']['kinds'][$mc->kind] ?? $mc->kind }}</td>
+                                    <td class="font-mono whitespace-pre" @if ($mc->source_code) data-missing-source="{{ $mc->source_code }}" @endif>{{ $mc->label }}</td>
+                                    <td>{{ $mc->description }}</td>
+                                    <td class="text-right" title="{{ $m['missing']['last_seen'] }}: {{ $dt($mc->last_seen_at) }}">{{ $mc->occurrences }}</td>
+                                    <td class="text-right whitespace-nowrap">
+                                        @if ($mc->openable)
+                                            <form method="POST" action="{{ route('setup.migration.missing.open', $mc->id) }}">@csrf
+                                                <button class="btn !h-6 !px-2" data-missing-open>{{ $m['missing']['open'] }}</button></form>
+                                        @else
+                                            <span class="text-muted">{{ $m['missing']['manual'] }}</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    @endif
+                </div>
+            @endif
         </div>
 
         {{-- e) geçiş gecesi kontrol listesi --}}

@@ -55,13 +55,16 @@ export function createSmoke({ browser, base, user, password, slowMs }) {
         user,
         password,
         state: self.state,
-        /** Sayfaya git; 200 bekler. */
-        async goto(path) {
+        /**
+         * Sayfaya git; 200 bekler. `expectFlash`: sayfada olması GEREKEN hata uyarılarının seçicileri (ör. e2e'de zamanlayıcı çalışmadığı
+         * için "nabız yok" uyarısı). Her biri görünmezse hata; bunların dışındaki her hata uyarısı yine hata.
+         */
+        async goto(path, { expectFlash = [] } = {}) {
             const r = await page.goto(base + path);
             if (!r || r.status() !== 200) {
                 throw new Error(`${path} → HTTP ${r ? r.status() : '?'}`);
             }
-            await t.noErrorFlash();
+            await t.noErrorFlash({ expectFlash });
             return r;
         },
         /** Tıkla ve yeni sayfanın yüklenmesini bekle (form gönderimi / bağlantı). */
@@ -92,8 +95,13 @@ export function createSmoke({ browser, base, user, password, slowMs }) {
                 throw new Error(`Beklenen bilgi "${text}", görünen: ${await flash.first().innerText()}`);
             }
         },
-        async noErrorFlash() {
-            const errors = page.locator('.flash-error:visible');
+        async noErrorFlash({ expectFlash = [] } = {}) {
+            for (const sel of expectFlash) {
+                if (!(await page.locator('.flash-error' + sel + ':visible').count())) {
+                    throw new Error(`Beklenen uyarı görünmüyor: ${sel}`);
+                }
+            }
+            const errors = page.locator('.flash-error:visible' + expectFlash.map((sel) => ':not(' + sel + ')').join(''));
             if (await errors.count()) {
                 throw new Error('Ekranda hata: ' + (await errors.allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 400));
             }
