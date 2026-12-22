@@ -53,7 +53,9 @@ class HouseStatusService
             'same_day_reservations' => $count($res()->whereNotIn('status', ['cancelled'])->where('arrival_date', $bd)->where('created_at', '>=', $dayStart)),
             'room_moves' => ['rooms' => DB::table('pms_reservation_room_moves as m')->join('pms_reservations as r', 'r.id', '=', 'm.reservation_id')
                 ->where('r.property_id', $propertyId)->where('m.business_date', $bd)->count(), 'pax' => 0, 'children' => 0],
-            'early_departures' => $count($res()->where('status', 'checked_out')->where('check_out_business_date', $bd)->where('original_departure_date', '>', $bd)),
+            'early_departures' => $count($res()->where('status', 'checked_out')->where('check_out_business_date', $bd)
+                // çıkış anındaki plan (önceden kısaltılıp gününde çıkan erken çıkış değildir); eski çıkışlarda boş: ilk planlanan tarih
+                ->whereRaw('COALESCE(planned_departure_date, original_departure_date) > ?', [$bd])),
         ];
         $current = $count($res()->where('status', 'in_house'));
         $movement['current_occupancy'] = $current + ['pct' => $total - $ooo > 0 ? round($current['rooms'] / ($total - $ooo) * 100, 2) : 0.0];

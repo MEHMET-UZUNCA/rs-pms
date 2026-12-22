@@ -483,8 +483,8 @@ class ReservationService
     }
 
     /**
-     * Undo Check-in (Fidelio): yanlış girişi geri alır — yalnız giriş günü içinde ve folyolarda kayıt yoksa. Rezervasyon kesine döner,
-     * oda boşalır (kat durumu değişmez).
+     * Undo Check-in (Fidelio): yanlış girişi geri alır — yalnız giriş günü içinde ve folyolarda kayıt yoksa. Rezervasyon girişten önceki
+     * durumuna (kesin / opsiyon) döner, oda boşalır (kat durumu değişmez).
      */
     public function undoCheckIn(Reservation $reservation, ?int $userId = null): Reservation
     {
@@ -502,14 +502,20 @@ class ReservationService
                 throw new ReservationException(__('pms.res.err_undo_postings'));
             }
             app(DepositService::class)->reverseGuestLedgerTransfer($reservation, $userId);
-            $reservation->update(['status' => 'confirmed', 'checked_in_at' => null, 'checked_in_by' => null, 'check_in_business_date' => null, 'updated_by' => $userId]);
+            // Girişten önceki durum geçmişten okunur (eski giriş kayıtlarında from_status hep "confirmed" yazılmıştı; to_status doğru)
+            $previous = DB::table('pms_reservation_status_logs')->where('reservation_id', $reservation->id)->whereIn('to_status', ['confirmed', 'tentative'])
+                ->orderByDesc('id')->value('to_status') ?? 'confirmed';
+            $reservation->update(['status' => $previous, 'checked_in_at' => null, 'checked_in_by' => null, 'check_in_business_date' => null, 'updated_by' => $userId]);
             ReservationGuestService::stamp($reservation->id, 'undo_check_in');
             if ($reservation->room_id) {
                 $partner = $this->sharePartnerInRoom($reservation);
                 Room::query()->whereKey($reservation->room_id)->where('current_reservation_id', $reservation->id)
                     ->update($partner ? ['current_reservation_id' => $partner->id] : ['fo_status' => 'vacant', 'current_reservation_id' => null]);
             }
-            $this->log($reservation, 'in_house', 'confirmed', $userId);
+            $this->log($reservation, 'in_house', $previous, $userId);
+            if ($previous !== 'confirmed') {   // opsiyon kesin satıştan düşer
+                $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
+            }
 
             return $reservation->fresh();
         });
@@ -717,6 +723,7 @@ class ReservationService
             if (! in_array($reservation->status, ['confirmed', 'tentative'], true)) {
                 throw new ReservationException(__('pms.err.checkin_status', ['status' => __('pms.res.statuses.'.$reservation->status)]));
             }
+            $before = $reservation->status;
             $sync = SyncContext::syncing();   // eski PMS'ten eşitleme: giriş eski PMS'te yapıldı, iş günü ve kirli oda kuralı uygulanmaz
             if (! $sync && ! $reservation->arrival_date->isSameDay($today)) {
                 throw new ReservationException(__('pms.err.checkin_day'));
@@ -759,7 +766,10 @@ class ReservationService
             }
             // SORU-6: depozito defteri bakiyesi misafir folyosuna (misafir defterine) aktarılır
             app(DepositService::class)->transferToGuestLedger($reservation, $userId);
-            $this->log($reservation, 'confirmed', 'in_house', $userId);
+            $this->log($reservation, $before, 'in_house', $userId);
+            if ($before !== 'confirmed') {   // opsiyon girişle kesin satış olur
+                $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
+            }
 
             return $reservation->fresh();
         });
@@ -795,14 +805,17 @@ class ReservationService
             }
 
             $oldDeparture = $reservation->departure_date->toImmutable();
-            $early = $oldDeparture->toDateString() > $today;   // erken çıkış: çıkış tarihi bugüne çekilir (asıl tarih original_departure_date'te)
-            $reservation->update(['status' => 'checked_out', 'checked_out_at' => now(), 'checked_out_by' => $userId, 'check_out_business_date' => $today]
+            $early = $oldDeparture->toDateString() > $today;   // erken çıkış: çıkış tarihi bugüne çekilir (planlanan tarih planned_departure_date'te)
+            $reservation->update(['status' => 'checked_out', 'checked_out_at' => now(), 'checked_out_by' => $userId, 'check_out_business_date' => $today,
+                'planned_departure_date' => $oldDeparture->toDateString()]
                 + ($early ? ['departure_date' => $today, 'nights' => max(0, (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($today)))] : []));
             ReservationGuestService::stamp($reservation->id, 'check_out');
             // Eşitlemeyle çıkışta bakiyesi olan folyo açık kalır (eski PMS ana kaynak; mutabakatta işaretlenir — HATA-30)
             $reservation->folios()->where('status', 'open')->when($sync, fn ($q) => $q->where('balance', 0))
                 ->update(['status' => 'closed', 'closed_business_date' => $today, 'closed_by' => $userId, 'closed_source' => SyncContext::source()]);
             $reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', $today)->update(['status' => 'cancelled']); // erken çıkış
+            $this->refreshTotals($reservation);
+            app(DepositPolicyService::class)->cancelPending($reservation);   // HATA-96: kapanmış rezervasyonda bekleyen talep kalmaz
             if ($reservation->room_id) {
                 $partner = $this->sharePartnerInRoom($reservation);
                 if ($partner) {   // paylaşımlı oda: diğer misafir içeride, oda dolu kalır
@@ -904,17 +917,25 @@ class ReservationService
                     throw new ReservationException(__('pms.err.room_occupied_by', ['res' => $occupant->confirmation_number]));
                 }
             }
-            // SORU-11: erken çıkış geri alınınca asıl çıkış tarihi (bugünden sonraysa) geri gelir; iptal edilen geceler eski fiyat ve durumuyla
-            // açılır, müsaitlik yeniden hesaplanır, overbooking sınırı uygulanır. Asıl tarih bugün ya da geçmişse çıkış bugün kalır.
-            $original = $reservation->original_departure_date?->toDateString();
-            $restore = $original && $original > $bd && $reservation->departure_date->toDateString() === $bd && ! $reservation->is_day_use;
-            $reservation->update(['status' => 'in_house', 'checked_out_at' => null, 'checked_out_by' => null, 'check_out_business_date' => null, 'updated_by' => $userId]
-                + ($restore ? ['departure_date' => $original, 'nights' => (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($original))] : []));
+            // SORU-11: erken çıkış geri alınınca çıkış anındaki planlanan tarih (bugünden sonraysa) geri gelir; iptal edilen geceler eski fiyat
+            // ve durumuyla açılır, müsaitlik yeniden hesaplanır, overbooking sınırı uygulanır. Planlanan tarih bugün ya da geçmişse çıkış bugün kalır.
+            $planned = $this->plannedDeparture($reservation, $bd);
+            $restore = $planned !== null && $planned > $bd && $reservation->departure_date->toDateString() === $bd && ! $reservation->is_day_use;
+            $oldDates = $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
+            $reservation->update(['status' => 'in_house', 'checked_out_at' => null, 'checked_out_by' => null, 'check_out_business_date' => null,
+                'planned_departure_date' => null, 'updated_by' => $userId]
+                + ($restore ? ['departure_date' => $planned, 'nights' => (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($planned))] : []));
             ReservationGuestService::stamp($reservation->id, 'undo_check_out');   // beraberindeki misafirler
             if ($restore) {
-                $reservation->nightRows()->where('status', 'cancelled')->where('stay_date', '>=', $bd)->where('stay_date', '<', $original)->update(['status' => 'expected']);
-                $this->refreshAvailability($reservation, CarbonImmutable::parse($bd), CarbonImmutable::parse($original));
-                app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($bd), CarbonImmutable::parse($original));
+                $reservation->nightRows()->where('status', 'cancelled')->where('stay_date', '>=', $bd)->where('stay_date', '<', $planned)
+                    ->update(['status' => 'expected', 'room_id' => $reservation->room_id]);
+                $this->refreshTotals($reservation);
+            }
+            // Oda bu arada başka rezervasyona verilmiş ya da arızaya alınmışsa çıkış geri alınamaz (bugün: misafir odaya döner)
+            $this->assertRoomFreeOn($reservation->fresh(), $oldDates, $bd);
+            if ($restore) {
+                $this->refreshAvailability($reservation, CarbonImmutable::parse($bd), CarbonImmutable::parse($planned));
+                app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($bd), CarbonImmutable::parse($planned));
             }
             $reservation->folios()->where('status', 'closed')->where('closed_business_date', $bd)
                 ->update(['status' => 'open', 'closed_business_date' => null, 'closed_by' => null, 'closed_source' => null]);
@@ -1116,8 +1137,14 @@ class ReservationService
             DB::table('pms_reservation_night_promotions')->insert($promoRows);
         }
 
-        $totals = $reservation->nightRows()->where('status', '<>', 'cancelled');
-        $reservation->update(['total_room_amount' => (float) $totals->sum('amount'), 'total_package_amount' => (float) $reservation->nightRows()->where('status', '<>', 'cancelled')->sum('package_amount')]);
+        $this->refreshTotals($reservation);
+    }
+
+    /** Rezervasyondaki oda ve pansiyon toplamı = iptal olmayan gecelerin toplamı. */
+    private function refreshTotals(Reservation $reservation): void
+    {
+        $active = fn () => $reservation->nightRows()->where('status', '<>', 'cancelled');
+        $reservation->update(['total_room_amount' => (float) $active()->sum('amount'), 'total_package_amount' => (float) $active()->sum('package_amount')]);
     }
 
     /**
