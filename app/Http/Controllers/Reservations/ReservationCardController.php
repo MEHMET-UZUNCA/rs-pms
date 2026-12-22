@@ -607,7 +607,8 @@ class ReservationCardController extends Controller
             'specials' => DB::table('pms_reservation_special_requests as x')->join('pms_special_requests as s', 's.id', '=', 'x.special_request_id')
                 ->where('x.reservation_id', $r->id)->orderBy('s.code')->get(['x.id', 'x.note', 's.code', 's.name']),
             'amenities' => DB::table('pms_reservation_amenities as x')->join('pms_amenities as a', 'a.id', '=', 'x.amenity_id')
-                ->where('x.reservation_id', $r->id)->orderBy('x.deliver_date')->get(['x.*', 'a.code', 'a.name']),
+                ->where('x.reservation_id', $r->id)->orderBy('x.deliver_date')->get(['x.*', 'a.code', 'a.name'])
+                ->each(fn ($x) => $x->today = app(ReservationOptionsService::class)->amenityDayStatus($r, $x)),
             'transports' => DB::table('pms_reservation_transports as x')->join('pms_transport_types as t', 't.id', '=', 'x.transport_type_id')
                 ->where('x.reservation_id', $r->id)->orderBy('x.direction')->orderBy('x.pickup_at')->get(['x.*', 't.code', 't.name']),
             'authorizations' => DB::table('pms_billing_authorizations')->where('reservation_id', $r->id)->orderBy('id')->get(),

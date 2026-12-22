@@ -125,7 +125,12 @@ class ReservationAddonsTest extends DomainTestCase
         $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
         $this->assertCount(1, app(ReservationOptionsService::class)->amenitiesDue($this->property, $bd));
         $as->post($this->url('amenity', $am->id), ['status' => 'delivered'])->assertSessionHas('status');
-        $as->post($this->url('amenity', $am->id), ['status' => 'cancelled'])->assertSessionHas('error');
+        $as->post($this->url('amenity', $am->id), ['status' => 'delivered'])->assertSessionHas('error');   // bugün verildi
+        $as->post($this->url('amenity', $am->id), ['status' => 'cancelled'])->assertSessionHas('status');   // her gün: kalan günler iptal edilebilir
+        $as->post($this->url('amenity'), ['amenity_id' => $frt, 'deliver_date' => $bd, 'cycle' => 'once', 'quantity' => 1])->assertSessionHas('status');
+        $once = (int) DB::table('pms_reservation_amenities')->max('id');
+        $as->post($this->url('amenity', $once), ['status' => 'delivered'])->assertSessionHas('status');
+        $as->post($this->url('amenity', $once), ['status' => 'cancelled'])->assertSessionHas('error');
 
         $car = $this->optCode('pms_transport_types', 'CAR');
         $as->post($this->url('transport'), ['direction' => 'departure', 'transport_type_id' => $car, 'pickup_date' => '01.01.2020', 'persons' => 2])->assertSessionHas('error');
