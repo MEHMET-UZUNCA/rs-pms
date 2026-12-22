@@ -545,9 +545,7 @@ class NightAuditService
                 }
                 $roomId = $reservation->room_id;
                 $service->noShow($reservation, $userId, 'night_audit');   // oda, geceler, blok kotası, depozito talebi, müsaitlik
-                if ($roomId && ($status = ReservationOptions::roomStatus($property->id, 'status_after_no_show'))) {
-                    DB::table('pms_rooms')->where('id', $roomId)->where('fo_status', 'vacant')->update(['hk_status' => $status, 'hk_status_changed_at' => now()]);
-                }
+                $service->roomAfterNoShow((int) $property->id, $roomId);
 
                 return 1;
             }, 3);
@@ -559,7 +557,8 @@ class NightAuditService
         $penaltyTotal = 0.0;
         $notGuaranteed = 0;
         if (GlobalSettings::value($property->id, 'billing', 'night_audit_no_show_penalty')) {
-            $noShows = Reservation::query()->where('property_id', $property->id)->where('status', 'no_show')->where('arrival_date', $bd)->get();
+            $noShows = Reservation::query()->where('property_id', $property->id)->where('status', 'no_show')->where('arrival_date', $bd)
+                ->whereNull('no_show_fee_method')->get();   // elle no-show'da ücreti personel belirledi (ManualNoShow)
             // SORU-22: ceza yalnız garantili rezervasyon tipine (Suite8 guaranteed); garantisizlere Billing → "garantisiz no-show'a da ceza" ile
             if (! GlobalSettings::value($property->id, 'billing', 'no_show_penalty_non_guaranteed')) {
                 $guaranteed = DB::table('pms_reservation_types')->whereIn('id', $noShows->pluck('reservation_type_id')->unique())->where('is_guaranteed', true)->pluck('id')->all();

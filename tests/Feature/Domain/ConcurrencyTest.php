@@ -8,6 +8,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Services\BlockService;
+use App\Domain\Reservations\Services\ManualNoShow;
 use App\Domain\Reservations\Services\NightPriceService;
 use App\Domain\Pos\Simphony\ChargeRequest;
 use App\Domain\Pos\Simphony\MessageHandler;
@@ -450,5 +451,48 @@ class ConcurrencyTest extends TestCase
         $results = $this->race([$check('A'), $check('B'), $check('C')]);
         $this->assertSame(['ok', 'ok', 'ok'], $results, implode(' | ', $results));
         $this->assertSame(1200.0, (float) DB::table('pms_folios')->where('reservation_id', $id)->where('window', 1)->value('balance'));
+    }
+
+    /** Elle no-show ile giriş aynı anda: biri kazanır, öteki iletiyle reddedilir; ücret yalnız no-show kazandıysa ve tek kez yazılır. İki kullanıcı tek ücret. */
+    public function test_manual_no_show_and_check_in_at_the_same_moment(): void
+    {
+        ['rooms' => $rooms, 'book' => $book] = $this->raceRooms();
+        $service = app(ReservationService::class);
+        foreach (range(1, 6) as $round) {
+            $r = $service->assignRoom($book('2026-12-01', '2026-12-03'), Room::query()->findOrFail($rooms[0]));
+            $noShow = fn () => app(ManualNoShow::class)->mark(Reservation::query()->findOrFail($r->id), ['method' => 'percent', 'percent' => 50.0, 'basis' => 'first'], true);
+            $checkIn = fn () => app(ReservationService::class)->checkIn(Reservation::query()->findOrFail($r->id));
+            $results = $this->race($round % 2 ? [$noShow, $checkIn] : [$noShow, $noShow, $checkIn]);
+            $this->assertSame(1, count(array_keys($results, 'ok')), implode(' | ', $results));
+            $this->assertSame([], array_values(array_diff($results, ['ok', 'refused'])), implode(' | ', $results));
+            $now = $r->fresh();
+            $fees = DB::table('pms_postings')->where('reservation_id', $r->id)->where('source', 'no_show_penalty')->count();
+            $this->assertSame($now->status === 'no_show' ? [null, 1, 'percent'] : [$rooms[0], 0, null], [$now->room_id, $fees, $now->no_show_fee_method]);
+            if ($now->status === 'in_house') {   // sonraki tur için oda boşalır
+                $service->noShow($service->undoCheckIn($now));
+            }
+            DB::table('pms_rooms')->where('id', $rooms[0])->update(['fo_status' => 'vacant', 'hk_status' => 'inspected']);
+        }
+    }
+
+    /** Elle no-show gece kapanışı ve oda değişikliğiyle aynı sırada kilitler. */
+    public function test_manual_no_show_does_not_deadlock_with_room_and_date_changes(): void
+    {
+        ['rooms' => $rooms, 'book' => $book] = $this->raceRooms();
+        $ids = array_map(fn () => $book('2026-12-01', '2026-12-03')->id, range(1, 3));
+        $service = fn () => app(ReservationService::class);
+        $results = $this->race([
+            $this->repeat(function ($i) use ($ids) {
+                $id = $ids[$i % 3];
+                $r = Reservation::query()->findOrFail($id);
+                $r->status === 'no_show' ? app(ReservationService::class)->reinstate($r) : app(ManualNoShow::class)->mark($r, ['method' => 'amount', 'amount' => 10.0], true);
+            }),
+            $this->repeat(fn ($i) => $service()->assignRoom(Reservation::query()->findOrFail($ids[$i % 3]), Room::query()->findOrFail($rooms[$i % 3]))),
+            $this->repeat(fn ($i) => $service()->changeDates(Reservation::query()->findOrFail($ids[$i % 3]), '2026-12-01', $i % 2 ? '2026-12-03' : '2026-12-04')),
+        ]);
+        $this->assertSame(['ok', 'ok', 'ok'], $results, implode(' | ', $results));
+        foreach ($ids as $id) {   // geri alıp yeniden no-show: ücret yine tek
+            $this->assertLessThanOrEqual(1, DB::table('pms_postings')->where('reservation_id', $id)->where('source', 'no_show_penalty')->count());
+        }
     }
 }

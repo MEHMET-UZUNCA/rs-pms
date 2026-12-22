@@ -48,4 +48,36 @@ export default {
         await p.click('[data-tab-button=profiles]');
         await t.see('Refakat', '[data-tab-panel=profiles]');
     },
+    async 'elle no-show: yüzdeyle ücret, ekrandaki tutar folyoda'(t) {
+        const p = t.page;
+        await t.goto('/reservations/new');
+        await p.fill('[name=last_name]', 'Gelmeyen');
+        await p.fill('[name=first_name]', 'Test');
+        await p.selectOption('[name=nationality_code]', 'TR');
+        const pick = async (name, text) => p.selectOption(`select[name=${name}]`, await p.locator(`select[name=${name}] option`).evaluateAll((os, x) => os.find((o) => o.text.startsWith(x))?.value, text));
+        await pick('room_type_id', 'YMT');
+        await pick('rate_code_id', 'BAR');
+        await t.submit('form[data-tabs]');
+        const id = p.url().match(/\/reservations\/(\d+)$/)?.[1];
+        t.assert(id, 'kart kaydedilmedi: ' + p.url());
+        // kartta da aynı pencere
+        await p.click('button[data-modal-open=no-show-dialog]');
+        await p.waitForSelector('#no-show-dialog [data-fee-form]');
+        await p.click('#no-show-dialog [data-modal-close]');
+        await t.goto('/reservations?f=upcoming');
+        await p.locator(`tr[data-id="${id}"]`).click();
+        await p.keyboard.press('Alt+h');
+        await p.waitForSelector('#no-show-dialog [data-fee-form]');
+        t.assert((await p.locator('[data-fee-result]').innerText()).trim() === '—', 'seçim yapılmadan tutar görünüyor');
+        await p.check('#no-show-dialog input[name=fee_method][value=percent]');
+        await p.fill('#no-show-dialog [name=fee_percent]', '33,33');
+        await p.check('#no-show-dialog input[name=fee_basis][value=total]');
+        const shown = (await p.locator('[data-fee-result]').innerText()).trim();
+        t.assert(/^[\d.]+,\d\d TRY$/.test(shown) && shown !== '0,00 TRY', 'tutar görünmüyor: ' + shown);
+        await t.clickNav('#no-show-dialog [data-modal-submit]');
+        await t.ok(`${shown} posted to the folio`);
+        await t.goto(`/reservations/${id}`);
+        await t.see('No Show');
+        t.assert(await p.locator('button[data-modal-open=no-show-dialog]').count() === 0, 'no-show olmuş kartta düğme duruyor');
+    },
 };

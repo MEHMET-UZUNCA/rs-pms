@@ -131,8 +131,9 @@ class CancellationPenaltyService
      *
      * @param  'cancellation'|'no_show'  $type
      * @param  ?string  $via  kayıt nereden geldi (ör. 'api': Web API iptali); denetim kaydına ve kaydın notuna yazılır
+     * @param  ?string  $note  folyo kaydının notu (yoksa neden ya da via)
      */
-    public function post(Reservation $reservation, string $type, float $amount, ?float $computed, ?int $userId = null, ?string $reason = null, ?string $via = null): ?Posting
+    public function post(Reservation $reservation, string $type, float $amount, ?float $computed, ?int $userId = null, ?string $reason = null, ?string $via = null, ?string $note = null): ?Posting
     {
         $amount = round($amount, 2);
         $changed = $computed === null || round($computed, 2) !== $amount;
@@ -157,7 +158,7 @@ class CancellationPenaltyService
             $folio = app(FolioService::class)->window($reservation, 1);
             $text = __('pms.pol.posting_'.$type, ['no' => $reservation->confirmation_number]);
             $posting = app(PostingService::class)->charge($folio, $code, $amount, 1, $text, [
-                'source' => self::SOURCES[$type], 'posted_by' => $userId, 'note' => $changed ? $reason : ($via ? 'via '.$via : null), 'no_rebate' => true, 'no_routing' => true,
+                'source' => self::SOURCES[$type], 'posted_by' => $userId, 'note' => $note ? mb_substr($note, 0, 500) : ($changed ? $reason : ($via ? 'via '.$via : null)), 'no_rebate' => true, 'no_routing' => true,
                 'amount_is_gross' => true,   // tutar ekrandaki gibi folyo toplamıdır (vergi dahil)
             ]);
         }

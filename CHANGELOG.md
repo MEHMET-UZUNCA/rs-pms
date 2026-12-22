@@ -7,6 +7,11 @@
   Belge: docs/20 §12. Test: `PostingAdjustTest`, `FinanceFixesTest`.
 - **Rol ve kullanıcı ekranı yetkiye uyar:** `admin` / `SUP` rolü sınırsız olmayan kullanıcıya salt okunur açılır; kullanıcı formunda veremeyeceği rol
   kapalı görünür. Eskiden hata ancak kaydederken çıkıyordu. Belge: docs/27. Test: `RoleEscalationTest`.
+- **Elle no-show (Fidelio No Show):** navigatörde ve kartta "No-show" (`Alt+H`); kesin / opsiyon ve gelişi iş günü ya da öncesi olan rezervasyonda.
+  Ücreti her seferinde personel belirler: ilk gecenin ya da toplam konaklamanın yüzdesi, düz tutar ya da ücretsiz. Tutar otel para biriminde ve vergi
+  dahil anında görünür, folyoya aynen yazılır; yöntem, yüzde ve esas kaydın notunda ve denetim kaydındadır. Politika varsa öneri olarak gelir, sapınca
+  neden ister. Gece kapanışı elle işaretlenen rezervasyona ceza yazmaz, eşitleme ezmez. Yeni sütun `pms_reservations.no_show_fee_method`.
+  Belge: docs/22. Test: `ManualNoShowTest`, `ConcurrencyTest`, `ParallelPeriodFixesTest`.
 - **İptal penceresindeki ceza folyoya yazılan tutardır:** vergi hariç ceza kodunda pencere net tutarı gösteriyor, folyoya vergi eklenerek yazılıyordu.
   Pencere artık vergi dahil toplamı "(vergi dahil)" etiketiyle gösterir; elle yazılan tutar da vergi dahildir ve folyoya aynen geçer. Web API ve
   gece kapanışı aynı tutarı kullanır. Belge: docs/03. Test: `CancellationPolicyTest`.
