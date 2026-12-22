@@ -294,7 +294,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - **Birleştirilmiş profil:** RS PMS'te (ya da Fidelio'da) başka profile birleştirilmiş profilin kimlik bildirimi, bağları, kartları,
     rezervasyonları ve ek misafirlikleri kalan profile yazılır (`merged_into_id` zinciri). Konaklama özeti kaynak profil başına
     `pms_legacy_profile_stats`'ta durur; kalan profilin `pms_profile_stats` satırı kendisine birleşen bütün kaynakların toplamıdır, birleşmiş
-    profilde satır kalmaz. Yeniden aktarım toplamı değiştirmez. `pms_profile_stats`'a yazılır (yeniden aktarımda üzerine); profil istatistiği bunu RS PMS'teki konaklamalara ekler.
+    profilde satır kalmaz. Yeniden aktarım toplamı değiştirmez. RS PMS'teki birleştirme (ProfileMergeService) kaynak başına izleri
+    (`pms_legacy_profile_stats`, `pms_legacy_late_stays`, `pms_legacy_child_marks`) taşımaz, kaynak profilde bırakır: tek profilin özeti
+    yeniden gelse de toplam düşmez. `pms_profiles`'a bağlanan her tablo birleştirmede ya özel (`SPECIAL`) ya genel taşıma (`MOVE`)
+    listesindedir; listede olmayan yeni tablo testte yakalanır. `pms_profile_stats`'a yazılır (yeniden aktarımda üzerine); profil istatistiği bunu RS PMS'teki konaklamalara ekler.
     İptal ve no-show sayısı gelir view'ında yok, geçmiş için 0 (rezervasyon geçmişi adımıyla gelecek).
   - Ekranda profiller satırında toplam: bağ, üyelik kartı, kimlik belgesi, konaklama geçmişi olan profil.
   - **RS PMS'teki değişiklik korunur** (alt kayıtlar): adres, her iletişim türü (e-posta, telefon, cep, faks, web), kimlik belgeleri,

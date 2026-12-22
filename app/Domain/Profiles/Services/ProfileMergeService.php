@@ -23,8 +23,41 @@ class ProfileMergeService
         'department', 'wedding_date', 'nationality_code', 'language_code', 'vip_level_id', 'tax_office', 'tax_number', 'iata_code', 'commission_pct',
         'default_rate_code_id', 'default_market_segment_id', 'default_source_code_id', 'rsone_client_id', 'tax_exemption_id', 'commission_code_id'];
 
-    /** Özel işlenen tablolar (genel taşımaya girmez). */
-    private const SPECIAL = ['pms_profiles', 'pms_profile_communications', 'pms_profile_addresses', 'pms_profile_identities'];
+    /**
+     * Özel işlenen tablolar (genel taşımaya girmez). Fidelio izleri kaynak profil başınadır ve kaynakta kalır (docs/06): kalan profilin
+     * özeti kendisine birleşen bütün kaynakların toplamıdır (pms_legacy_profile_stats, pms_legacy_late_stays); alt kayıt izi kaynak
+     * profilin son aktarımdaki hâlidir (pms_legacy_child_marks); taşınsaydı yinelenen satır silinir, toplam düşerdi.
+     */
+    private const SPECIAL = ['pms_profiles', 'pms_profile_communications', 'pms_profile_addresses', 'pms_profile_identities',
+        'pms_legacy_profile_stats', 'pms_legacy_late_stays', 'pms_legacy_child_marks'];
+
+    /**
+     * Genel taşımayla (yinelenen satır silinerek) kalan profile geçtiği gözden geçirilmiş tablolar. pms_profiles'a bağlanan yeni tablo
+     * bu listeye ya da SPECIAL'a bilinçli eklenir (test: test_every_table_referencing_profiles_is_reviewed_for_merge).
+     */
+    public const MOVE = ['pms_ar_accounts', 'pms_blocks', 'pms_bookings', 'pms_commissions', 'pms_currency_exchanges', 'pms_event_bookings', 'pms_folios',
+        'pms_guest_registrations', 'pms_invoices', 'pms_lost_found', 'pms_luggage', 'pms_payment_tokens', 'pms_postings', 'pms_profile_marketing_codes',
+        'pms_profile_memberships', 'pms_profile_negotiated_rates', 'pms_profile_preferences', 'pms_profile_relations', 'pms_profile_stats',
+        'pms_reservation_guests', 'pms_reservations', 'pms_scan_inbox', 'pms_security_deposits', 'pms_turnaways', 'pms_vouchers'];
+
+    /** @return list<string> pms_profiles'a bağlanan ama SPECIAL / MOVE'da olmayan tablolar */
+    public static function unreviewedReferences(): array
+    {
+        $out = [];
+        foreach (Schema::getTables() as $table) {
+            $name = $table['name'];
+            if (! str_starts_with($name, 'pms_') || in_array($name, self::SPECIAL, true) || in_array($name, self::MOVE, true)) {
+                continue;
+            }
+            foreach (Schema::getForeignKeys($name) as $fk) {
+                if (($fk['foreign_table'] ?? '') === 'pms_profiles' || str_ends_with((string) ($fk['foreign_table'] ?? ''), '.pms_profiles')) {
+                    $out[] = $name;
+                }
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
 
     /** @return Collection<int, object> aday profiller ve eşleşme nedeni */
     public function candidates(Profile $profile): Collection

@@ -975,4 +975,36 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertSame('Personel: geç giriş', $this->res('750')->guest_comments);
         $this->assertSame('Fidelio yeni not', $this->res('751')->guest_comments);
     }
+
+    /** Eski 8: birleştirme kaynak başına Fidelio izlerini (özet, geç konaklama, alt kayıt izi) taşımaz; tek profilin yeniden aktarımı toplamı değiştirmez. */
+    public function test_merge_keeps_per_source_legacy_rows_and_totals(): void
+    {
+        $src = $this->profileSource(['1002', '62']);
+        $src->stats = ['1002' => ['STAYS' => 2, 'NIGHTS' => 5, 'FIRST_STAY' => '2020-01-01', 'LAST_STAY' => '2021-01-05', 'ROOM_REVENUE' => 1000, 'OTHER_REVENUE' => 0],
+            '62' => ['STAYS' => 1, 'NIGHTS' => 3, 'FIRST_STAY' => '2019-05-01', 'LAST_STAY' => '2019-05-04', 'ROOM_REVENUE' => 600, 'OTHER_REVENUE' => 60]];
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $id = fn (string $l) => (int) DB::table('pms_profiles')->where('legacy_id', $l)->value('id');
+        $keep = Profile::query()->findOrFail($id('1002'));
+        $drop = $id('62');
+        $marks = DB::table('pms_legacy_child_marks')->where('profile_id', $drop)->count();
+        app(ProfileMergeService::class)->merge($keep, Profile::query()->findOrFail($drop), null);
+        $total = fn () => [ProfileStatistics::for($keep->id)['stays'], ProfileStatistics::for($keep->id)['nights'], ProfileStatistics::for($keep->id)['room_revenue']];
+        $this->assertSame([3, 8, 1600.0], $total());
+        $this->assertSame(1, DB::table('pms_legacy_profile_stats')->where('profile_id', $drop)->count(), 'kaynak satırı kaynak profilde kalır');
+        $this->assertSame($marks, DB::table('pms_legacy_child_marks')->where('profile_id', $drop)->count());
+
+        // Yalnız kalan profilin özeti yeniden gelir (canlı eşitleme / tek profil aktarımı): toplam değişmez
+        app(FidelioImporter::class)->importFrom('stats', $this->property, [['PROFILE_ID' => '1002', 'STAYS' => 2, 'NIGHTS' => 5, 'FIRST_STAY' => '2020-01-01',
+            'LAST_STAY' => '2021-01-05', 'ROOM_REVENUE' => 1000, 'OTHER_REVENUE' => 0]], 'test');
+        $this->assertSame([3, 8, 1600.0], $total());
+        $this->restart('profiles');
+        $this->batchUntilDone('profiles');
+        $this->assertSame([3, 8, 1600.0], $total());
+    }
+
+    /** Eski 8: pms_profiles'a bağlanan her tablo birleştirmede bilinçli ele alınmış olmalı (yeni tablo listeye eklenmezse test düşer). */
+    public function test_every_table_referencing_profiles_is_reviewed_for_merge(): void
+    {
+        $this->assertSame([], ProfileMergeService::unreviewedReferences(), 'ProfileMergeService::SPECIAL ya da MOVE listesine ekleyin');
+    }
 }

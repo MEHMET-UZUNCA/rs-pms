@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Profil birleştirme Fidelio izlerini kaynakta bırakır** (yeniden inceleme, eski 8): `pms_legacy_profile_stats`, `pms_legacy_late_stays`
+  ve `pms_legacy_child_marks` birleştirmede taşınmaz (taşınınca yinelenen özet silinir, tek profilin yeniden aktarımında toplam düşerdi).
+  `pms_profiles`'a bağlanan her tablo `SPECIAL` ya da `MOVE` listesinde olmalı; olmayan yeni tablo testte yakalanır. (M.U)
 - **Fidelio: personelin değiştirdiği misafir notu korunur** (yeniden inceleme, eski 1): `guest_comments` elle değiştiyse parti aktarımı
   ve canlı eşitleme Fidelio `REMARKS`'ı yazmaz (ManualChanges `comments` grubu); değişmemişse Fidelio'dan güncellenir. (M.U)
 - **Fidelio alt sayfası NULL'a dayanıklı** (yeniden inceleme, subPageSql): tek profilin bağları / kartları sayfalanırken Oracle boş metni
