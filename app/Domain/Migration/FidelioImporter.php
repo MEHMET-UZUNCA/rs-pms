@@ -1360,7 +1360,7 @@ class FidelioImporter
     {
         $batch = $this->batch('reservations', $file);
         $stats = ['read_rows' => 0, 'reservations' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0,
-            'by_status' => [], 'nights' => 0, 'room_amount' => 0.0, 'skipped_reasons' => []];
+            'by_status' => [], 'nights' => 0, 'room_amount' => [], 'skipped_reasons' => []];   // room_amount: para birimi → tutar (karışık toplam yok)
         $cutoff = $this->options['from'];
 
         // Rezervasyon × gün satırlarını grupla; kesimden önce ayrılanlar (geçmiş) rezervasyon olarak yazılmaz, yalnız ham kaydı yazılır.
@@ -1427,14 +1427,14 @@ class FidelioImporter
 
                     continue;
                 }
-                [$ids, $created, $nights, $amount, $from, $to] = $result;
+                [$ids, $created, $nights, $amount, $from, $to, $currency] = $result;
                 $this->gaps->record($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows,
                     $this->touched + ['RESERVATION_ID' => true, 'DEPARTUREDATE' => true, 'CALCULATEDSTATUS' => true], $created, $this->issues,
                     (bool) $this->anonymized(DB::table('pms_reservations')->whereIn('id', $ids)->whereNotNull('profile_id')->pluck('profile_id')->map(fn ($v) => (int) $v)->all()));   // KVKK: ham ad yazılmaz
                 $stats[$created ? 'created' : 'updated'] += count($ids);
                 $stats['by_status'][$status] = ($stats['by_status'][$status] ?? 0) + count($ids);
                 $stats['nights'] += $nights;
-                $stats['room_amount'] = round($stats['room_amount'] + $amount, 2);
+                $stats['room_amount'][$currency] = round(($stats['room_amount'][$currency] ?? 0.0) + $amount, 2);
                 $min = $min === null || $from < $min ? $from : $min;
                 $max = $max === null || $to > $max ? $to : $max;
             } catch (Throwable $e) {
@@ -1716,7 +1716,8 @@ class FidelioImporter
 
         $this->dropLateStay($legacy);   // konaklama artık RS PMS'te sayılır (inceleme A5)
 
-        return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to)];
+        return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to),
+            (string) ($header['currency_code'] ?? $this->property->base_currency)];
     }
 
     /**

@@ -85,6 +85,8 @@ class FidelioReservationCodesTest extends DomainTestCase
         $this->assertSame([4500.0, null], [(float) $night('801')->amount, $night('801')->foreign_amount]);   // yerel: TL tutarı, döviz yok
         $this->assertSame([200.0, 200.0, 38.75], [(float) $night('802')->amount, (float) $night('802')->foreign_amount, (float) $night('802')->exchange_rate]);
         $this->assertSame(34.1, (float) $night('803')->exchange_rate);   // kur rezervasyonun kendisinden
+        // Oda geliri toplamı para birimine göre ayrı (TL ile EUP / USP toplanmaz; Yazılımcı 1 bulgu 4)
+        $this->assertEquals(['TRY' => 4500.0, 'EUP' => 200.0, 'USP' => 150.0, 'CHF' => 120.0, 'CAD' => 110.0], $stats['room_amount']);
 
         // Bilinmeyen para birimi: tahmin yok, rezervasyon aktarılmaz, hata ve eksik kod listesinde
         $this->assertNull($this->res('806'));

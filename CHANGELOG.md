@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Aktarım oda geliri para birimine göre**: rezervasyon aktarımı sonucundaki oda geliri toplamı (`room_amount`) artık para birimine göre
+  ayrı (TRY, EUP, USP …); önceden TL ve döviz tutarları tek sayıda toplanıyordu. (M.U)
 - **Veri farkı: kişisel kolon örnekleri her yerde gizli**: kişisel veri olabilecek kolonun örnekleri artık yalnız üstteki "kullanılmıyor"
   grubunda değil, ana tabloda ve CSV'de de gösterilmez ("kişisel veri olabilir, gösterilmez"). Yalnız gösterim; saklanan örnek değişmez. (M.U)
 - **eslesme.json ile eşlenmiş eksik kod**: Fidelio kodu eslesme.json ile çevrildiyse (RACK → BAR) eksik kod listesi, hata notu, aktarım
