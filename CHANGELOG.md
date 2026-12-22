@@ -2,6 +2,26 @@
 
 ## Geliştirme
 
+- **Anonimleştirme kodu kaldırıldı, Fidelio birleştirmesi geri alınınca geçmiş konaklama döner**: `ProfileAnonymizer` yalnız okuma
+  (önceki sürümde anonimleştirilmiş profile aktarım / tarama yazmaz) kısmına indi; silen / boşaltan metotlar ve testleri kalktı. Fidelio'da
+  birleştirme geri alınır ya da hedefi değişirse, birleşikken eski kalan profile yazılmış geçmiş konaklama satırları profile döner ve
+  doğru kartta görünür (Yazılımcı 3 incelemesi). (M.U)
+- **Geçmiş konaklamada istekler ve notlar; geçmiş kayıt silinmez**: profil kartının konaklama geçmişinde RS PMS konaklamasının altında
+  o konaklamanın trace / misafir istekleri, özel istekleri ve notları görünür (misafir yeniden geldiğinde "geçen sefer sert yastık
+  istedi" görülür). Fidelio geçmiş konaklama satırı hiçbir yoldan silinmez: Fidelio'da misafiri değişen rezervasyonun eski satırı
+  gizlenir, birleşen asıl + ek misafirin iki satırı da kalır (kartta bir kez), RS PMS'e alınan kaydın satırı listede gösterilmez.
+  Fidelio'nun trace / tercih aktarımı görünümleri bilinince ayrıca gelecek. (M.U)
+- **Fidelio geçmiş konaklamaları (Yazılımcı 3 incelemesi)**: durum aktarımla aynı kuraldan gelir (metinde NO SHOW / CANCEL ya da
+  RESERVATIONSTATUS 3 artık çıkmış görünmez); çok odalı konaklamada oda sayısı ve bütün odaların tutarı gösterilir; Fidelio'da misafiri
+  değişen rezervasyon eski misafirin kartında kalmaz; Fidelio'da birleşmiş profilin ve RS PMS'te açılmış acentaya birleşen Fidelio
+  acentasının geçmişi kaybolmaz; asıl misafir ile ek misafiri birleşince konaklama bir kez görünür; ham kaydı silinmiş satırda "Fidelio
+  kaydı" bağlantısı yok. (M.U)
+- **Fidelio geçmiş konaklamaları profil kartında**: RS PMS'e alınmayan çıkmış, no-show ve iptal Fidelio rezervasyonları artık profil
+  kartının "Konaklama geçmişi" listesinde RS PMS konaklamalarıyla birlikte, "Fidelio" etiketiyle, en yeni önce ve sayfalı görünür
+  (oda, gece, fiyat kodu, tutar + para birimi, durum); satır "Fidelio kaydı" ekranını açar. Salt okunurdur, RS PMS rezervasyonu olmaz:
+  doluluk, müsaitlik, istatistik, kasa ve gece kapanışı görmez, istatistik toplamları çift saymaz. Ek misafirin ve şirket / acenta
+  kartında da görünür; aynı rezervasyon RS PMS'te varsa RS PMS kaydı kazanır. Birleştirmede taşınır, geçmiş kayıt hiçbir yoldan silinmez. Daha önce
+  aktarılmış kayıtlar için `php artisan pms:legacy-stays` Fidelio'ya bağlanmadan ham kayıtlardan kurar. (M.U)
 - **Kur çekilemezse:** banka (varsayılan KKTC Merkez Bankası) cevap vermezse başka kaynağa kendiliğinden geçilmez, son kur geçerli kalır; Ayarlar →
   Döviz kurları artık `pms:health` ile aynı kuralla uyarır (son başarılı çekim saatiyle). Elle giriş açıktır. Test: `ExchangeRateTest`.
 - **Logo ve giriş fotoğrafı:** giriş ve şifre değiştirme ekranı otel fotoğrafıyla tam ekran, ortada logo ve kutu; üst çubukta küçük logo, ana sayfanın

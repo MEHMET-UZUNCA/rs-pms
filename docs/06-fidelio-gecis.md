@@ -13,7 +13,8 @@ Fidelio'da yaklaşık **19 yıllık** veri var. Tamamı yeni sistemin canlı tab
 | İçerideki misafirler (geçiş anı) | `pms_reservations` (in_house) + açılış bakiyesi kaydı | Folyo bakiyesi tek "devir" kaydı olarak (`source = import`) |
 | Açık cari bakiyeler | `pms_ar_invoices` (açık kalemler) | Logo ile karşılaştırılarak |
 | Alınmış depozitolar | `pms_postings` (`ledger = deposit`) | |
-| Geçmiş konaklamalar, folyolar, faturalar | **Arşiv veritabanı** `rs_pms_archive` (salt okunur) | Misafir kartında "geçmiş konaklamalar" arşivden okunur |
+| Geçmiş konaklamalar | `pms_legacy_stays` (salt okunur, RS PMS rezervasyonu değil) | Profil kartında "Konaklama geçmişi" listesinde "Fidelio" etiketiyle (§ Geçmiş konaklamalar) |
+| Geçmiş folyolar, faturalar | **Arşiv veritabanı** `rs_pms_archive` (salt okunur) | |
 | Konaklama istatistikleri | `pms_profile_stats` (özet) + arşiv | |
 | Geçmiş muhasebe | Aktarılmaz | Zaten Logo'da |
 
@@ -453,7 +454,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Rezervasyon partisi:**
   - Misafir, şirket, acenta ya da ek misafir profili RS PMS'te yoksa önce o profiller kimlikle getirilir.
   - İleri tarihli iptaller ayara bağlıdır (varsayılan alınmaz). No-show alınmaz.
-  - Kesim gününden önce ayrılmış konaklamalar şimdilik okunur ama yazılmaz. Geçmiş konaklamalar salt okunur tarihçe olarak ayrı adımda gelecek.
+  - Kesim gününden önce ayrılmış konaklamalar rezervasyon olarak yazılmaz: ham kaydı ve salt okunur geçmiş satırı yazılır (aşağıda).
   - Personelin işi ezilmez (canlı eşitlemeyle aynı kural, `ManualChanges`): elle değişen tarih, oda, kişi sayısı ve fiyat korunur;
     elle kesinleşen opsiyonun durumu kalır; elle iptal / giriş / çıkış / no-show yapılmış rezervasyona hiç dokunulmaz. RS PMS'te
     hareket görmüş (aktarım dışı kayıt) rezervasyon da yazılmaz.
@@ -642,6 +643,36 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   geçer, profil özetleri ayrılır. Yalnız kaynağı kesin bağda: önceki ham kayıttaki MERGEDTO bugünkü bağın hedefidir ve birleştirme RS PMS'te
   yapılmamıştır (`merged_at` ham kayıttaki MERGETIME'a eşit ya da boş, değişiklik kaydında RS PMS birleştirmesi yok). Ötekine dokunulmaz;
   var olan bağın üstüne de yazılmaz.
+- **Geçmiş konaklamalar (`pms_legacy_stays`, salt okunur):** RS PMS'e alınmayan çıkmış (5 / 6 / 9), no-show (13) ve iptal (12)
+  rezervasyonların sorgulanabilir özeti: Fidelio no (= onay no), CRS no, profil, geliş / ayrılış, gece, oda, oda tipi, fiyat kodu,
+  yetişkin / çocuk, tutar + para birimi, acenta / şirket, durum. Ham kayıtla aynı partide yazılır (sonuçta `history`); bu sürümden önce
+  aktarılmış ham kayıtlar için `php artisan pms:legacy-stays` Fidelio'ya bağlanmadan ham kayıtlardan kurar (yeniden çalıştırmak güvenli).
+  - RS PMS rezervasyonu değildir: `pms_reservations` / gece / folyo yazılmaz; doluluk, müsaitlik, istatistik, kasa, gece kapanışı ve
+    Simphony ad araması görmez. Profil istatistik satırı Fidelio toplamlarını zaten `pms_profile_stats`'tan alır: buradan toplanmaz.
+  - Durum aktarımla aynı kuraldan (`FidelioImporter::statusCalc`): durum metninde NO SHOW → no-show; RESERVATIONSTATUS 3 ya da
+    metinde CANCEL → iptal; yoksa CALCULATEDSTATUS.
+  - Tutar: gece tutarları toplamı (elle tutar önce) × oda sayısı (NOOFROOMS; çok odalı konaklama tek satır, kartta "3 oda"),
+    rezervasyonun para biriminde (yerel değilse dövizli kolonlar); iptal / no-show satırında tutar ve gece gösterilmez, konaklama
+    sayılmaz (Varsayılan (Suite8)).
+  - **Geçmiş kayıt hiçbir yoldan silinmez** (kullanıcı kararı; anonimleştirme yok). Rezervasyon başına tek görünen misafir satırı:
+    Fidelio'da misafir (PROFILE_ID) değişirse eski misafirin satırı `replaced` olur, kartlarda görünmez (misafir geri dönerse yeniden görünür).
+  - Aynı Fidelio rezervasyonu RS PMS'te varsa (ör. içeride aktarılıp eşitlemeyle çıkış yapmış) RS PMS kaydı kazanır: satır yazılmaz,
+    önceden yazılmışsa listede gösterilmez.
+  - Ek misafir (PRO_ISV_MULTIGUEST_LIST) geçmiş konaklamada kendi profiline `accompanying` satırı alır; paylaşan misafir zaten kendi
+    rezervasyonuyla gelir. Ek misafir satırı ham kayıtta olmadığı için `pms:legacy-stays` yeniden kurmaz, sonraki aktarım turu yazar.
+  - Profil kartı (yetki kartınki): RS PMS konaklamalarıyla tek liste, en yeni önce, 20'şer sayfa; Fidelio satırı etiketli, onay no
+    "Fidelio kaydı" ekranını açar (yalnız o profilin satırı). Şirket / acenta kartında Fidelio şirket / acenta numarasıyla misafir
+    satırları; grup / kaynak profilinde kaynakta bilgi yok.
+  - RS PMS birleştirmesinde kalan profile taşınır (asıl misafir ile ek misafiri birleşirse iki satır da kalır, kartta misafir satırı görünür). Fidelio'daki
+    birleştirme (merged_into_id) satırı taşımaz: kart ona birleştirilmiş profillerin satırlarını okuma anında bulur. Aktarım birleşik
+    profilin satırını kalan profile yazar; Fidelio birleştirmeyi geri alır ya da hedefini değiştirirse (`unlinkFidelioMerge`) satır
+    profile döner, yeni hedefin kartında okuma anında görünür. RS PMS'te açılmış şirket / acentaya birleştirilen Fidelio şirketi / acentasının numaralarıyla da aranır.
+  - Ham kaydı olmayan satırda "Fidelio kaydı" bağlantısı gösterilmez. Aktarım anonim işaretli profilin geçmişini yazmaz (önceki sürüm).
+  - Kartta RS PMS konaklamasının altında o konaklamanın trace / misafir istekleri (`pms_traces`), özel istekleri
+    (`pms_reservation_special_requests`) ve notları (açıklama, iç not, rezervasyon notları) görünür: misafir yeniden geldiğinde geçmiş
+    istekleri görülür. Fidelio'nun trace / tercih görünümleri henüz bilinmiyor; Fidelio satırında yok, aktarımı tahminle yazılmadı.
+  - Ölçüm (1000 geçmiş rezervasyon, 1–7 gece, TL / EUR, 200 profil): ham kayıt + geçmiş satırı birlikte MariaDB ~1,6 sn, SQLite
+    ~0,6 sn; `pms:legacy-stays` 1000 kayıt MariaDB ~1,5 sn; tablo ~96 KB; kart sayfası ~3 ms.
 - **"Fidelio kaydı" ekranı (profil ve rezervasyon kartı → *Fidelio kaydı* düğmesi, salt okunur):** ham kayıttaki her kolon, değeri,
   RS PMS karşılığı (`App\Domain\Migration\FidelioColumns`, docs/fidelio/kolon-kolon.md'nin kopyası; eşitliğini test denetler) ve
   **Kullanılmıyor** işareti (aktarımın o kayıtta okumadığı dolu kolon — veri farkı kaydı — ya da belgede "Kullanılmaz"). Belgede olmayan

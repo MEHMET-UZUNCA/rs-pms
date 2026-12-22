@@ -29,18 +29,42 @@
             <span><span class="text-muted">{{ __('pms.prof.stats.no_shows') }}</span> <b>{{ $stats['no_shows'] }}</b></span>
             <span><span class="text-muted">{{ __('pms.prof.stats.first_last') }}</span> <b>{{ $sd($stats['first_stay']) }} – {{ $sd($stats['last_stay']) }}</b></span>
         </div>
-        <b>{{ __('pms.prof.history') }}</b> <span class="text-muted text-[12px]">{{ $history->count() }}</span>
-        <table class="grid-table mt-1"><thead><tr><th>{{ __('pms.res.conf_no') }}</th>@if ($profile->type !== 'individual')<th>{{ __('pms.res.guest') }}</th>@endif<th>{{ __('pms.res.arrival') }}</th><th>{{ __('pms.res.departure') }}</th>
+        @php $editRes = auth()->user()?->can('permission', 'reservations.edit'); $editProfile = auth()->user()?->can('permission', 'profiles.edit'); @endphp
+        <b>{{ __('pms.prof.history') }}</b> <span class="text-muted text-[12px]" data-history-total>{{ $history->total() }}</span>
+        <table class="grid-table mt-1" data-profile-history><thead><tr><th>{{ __('pms.res.conf_no') }}</th>@if ($profile->type !== 'individual')<th>{{ __('pms.res.guest') }}</th>@endif<th>{{ __('pms.res.arrival') }}</th><th>{{ __('pms.res.departure') }}</th>
             <th class="text-right">{{ __('pms.res.nights') }}</th><th>{{ __('pms.res.room') }}</th><th>{{ __('pms.res.rate_code') }}</th><th class="text-right">{{ __('pms.history.revenue') }}</th><th>{{ __('pms.res.status') }}</th></tr></thead>
             <tbody>
             @forelse ($history as $h)
-                <tr><td>@can('permission', 'reservations.edit')<a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $h->id) }}">{{ $h->confirmation_number }}</a>@else{{ $h->confirmation_number }}@endcan</td>
+                @php $fid = $h->source === 'fidelio'; $counted = ! in_array($h->status, ['cancelled', 'no_show'], true); @endphp
+                <tr data-history-source="{{ $h->source }}" @if ($fid) data-history-legacy="{{ $h->legacy_id }}" @endif @class(['text-muted' => ! $counted])>
+                    <td>@if ($fid)@if ($editProfile && $h->has_raw)<a class="text-brand-600 hover:underline" href="{{ route('profiles.fidelio-stay', [$profile, $h->legacy_id]) }}" title="{{ __('pms.prof.legacy_stay_open') }}">{{ $h->confirmation_number }}</a>@else{{ $h->confirmation_number }}@endif
+                        <span class="ml-1 rounded border border-line px-1 text-[10px] uppercase text-muted" title="{{ __('pms.prof.legacy_stay_hint') }}">{{ __('pms.prof.legacy_stay_source') }}</span>
+                        @elseif ($editRes)<a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $h->id) }}">{{ $h->confirmation_number }}</a>@else{{ $h->confirmation_number }}@endif</td>
                     @if ($profile->type !== 'individual')<td>{{ $h->display_name }}</td>@endif
                     <td>{{ \Illuminate\Support\Carbon::parse($h->arrival_date)->format('d.m.Y') }}</td><td>{{ \Illuminate\Support\Carbon::parse($h->departure_date)->format('d.m.Y') }}</td>
-                    <td class="text-right">{{ $h->nights }}</td><td>{{ $h->room }}</td><td>{{ $h->rate_code }}</td><td @class(['text-right tabular-nums', 'text-muted italic' => ! $h->revenue_posted]) data-room-revenue="{{ $h->revenue_posted ? 'posted' : 'planned' }}" title="{{ __($h->revenue_posted ? 'pms.prof.revenue_posted' : 'pms.prof.revenue_planned') }}">{{ $money($h->room_revenue) }}</td><td>{{ __('pms.res.statuses.'.$h->status) }}</td></tr>
+                    <td class="text-right">{{ $counted ? $h->nights : '—' }}</td><td>{{ $h->room }}@if ((int) $h->rooms > 1) <span class="text-muted text-[11px]" data-history-rooms>{{ __('pms.prof.legacy_stay_rooms', ['n' => $h->rooms]) }}</span>@endif</td><td>{{ $h->rate_code }}</td>
+                    @if ($fid)
+                        <td class="text-right tabular-nums" data-room-revenue="legacy" title="{{ __('pms.prof.legacy_stay_amount') }}">@if ($counted){{ $money($h->room_revenue) }} {{ $h->currency_code }}@else—@endif</td>
+                    @else
+                        <td @class(['text-right tabular-nums', 'text-muted italic' => ! $h->revenue_posted]) data-room-revenue="{{ $h->revenue_posted ? 'posted' : 'planned' }}" title="{{ __($h->revenue_posted ? 'pms.prof.revenue_posted' : 'pms.prof.revenue_planned') }}">{{ $money($h->room_revenue) }}</td>
+                    @endif
+                    <td>{{ __('pms.res.statuses.'.$h->status) }}</td></tr>
+                @if (! $fid && $h->extras)
+                    {{-- Konaklamanın trace / istekleri, özel istekleri, notları (misafir yeniden geldiğinde görülsün) --}}
+                    <tr data-history-extras="{{ $h->id }}"><td colspan="9" class="text-[12px] whitespace-normal">
+                        @foreach (['traces', 'requests', 'notes'] as $kind)@if ($h->extras[$kind])<div><span class="text-muted">{{ __('pms.prof.history_'.$kind) }}:</span> {{ implode(' · ', $h->extras[$kind]) }}</div>@endif @endforeach
+                    </td></tr>
+                @endif
             @empty
                 <tr><td colspan="9" class="text-muted">{{ __('pms.prof.no_history') }}</td></tr>
             @endforelse
             </tbody></table>
+        @if ($history->hasPages())
+            <div class="mt-1 flex items-center gap-3 text-[12px]" data-history-pager>
+                @if ($history->previousPageUrl())<a class="text-brand-600 hover:underline" href="{{ $history->previousPageUrl() }}" data-detail-link>‹ {{ __('pms.prof.history_prev') }}</a>@endif
+                <span class="text-muted">{{ __('pms.prof.history_page', ['page' => $history->currentPage(), 'pages' => $history->lastPage()]) }}</span>
+                @if ($history->nextPageUrl())<a class="text-brand-600 hover:underline" href="{{ $history->nextPageUrl() }}" data-detail-link>{{ __('pms.prof.history_next') }} ›</a>@endif
+            </div>
+        @endif
     </div>
 </div>

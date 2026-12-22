@@ -4,6 +4,7 @@ namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Profiles\Models\Profile;
+use App\Domain\Profiles\Services\ProfileHistory;
 use App\Domain\Profiles\Services\ProfileMergeService;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -57,6 +58,32 @@ class FidelioMergeLinkTest extends DomainTestCase
         DB::table('pms_profiles')->where('legacy_id', '3002')->update(['merged_into_id' => $this->profile('3005')->id]);
         $this->import('profiles', $this->profileRow('3002'));
         $this->assertSame('3005', $into('3002'));
+    }
+
+    /**
+     * Fidelio geçmiş konaklaması birleşikken kalan profile yazılır; Fidelio birleştirmeyi başka hedefe taşır ya da geri alırsa satır
+     * profile döner ve yeni kalan profilin / profilin kendi kartında görünür (satır silinmez).
+     */
+    public function test_a_changed_fidelio_merge_moves_the_past_stays_back(): void
+    {
+        foreach (['3005', '3003', '3004'] as $id) {
+            $this->import('profiles', $this->profileRow($id));
+        }
+        $rows = [];
+        foreach (['2024-03-01', '2024-03-02'] as $date) {
+            $rows[] = ['RESERVATION_ID' => '7001', 'DETAIL_DATE' => $date, 'ARRIVALDATE' => '2024-03-01', 'DEPARTUREDATE' => '2024-03-03', 'PROFILE_ID' => '3004',
+                'CALCULATEDSTATUS' => 6, 'ROOMTYPE' => 'EMF', 'RATECODE' => '27AGY/A', 'CURRENCY' => 'TRL', 'RATECODEAMOUNT' => '4500', 'NOOFADULTS' => 2];
+        }
+        app(FidelioImporter::class)->importFrom('reservations', $this->property, $rows, 'test', ['from' => '2026-01-01']);
+        $on = fn (string $l) => ProfileHistory::legacy($this->profile($l))?->pluck('s.legacy_id')->map(fn ($v) => (string) $v)->all() ?? [];
+        $this->assertSame($this->profile('3003')->id, (int) DB::table('pms_legacy_stays')->where('legacy_id', '7001')->value('profile_id'), 'birleşikken kalan profile');
+        $this->assertSame(['7001'], $on('3003'));
+
+        $this->import('profiles', $this->profileRow('3004', ['MERGEDTO_PROFILE_ID' => '3005']));   // hedef değişti
+        $this->assertSame([[], ['7001']], [$on('3003'), $on('3005')]);
+        $this->import('profiles', $this->profileRow('3004', ['MERGEDTO_PROFILE_ID' => '']));      // geri alındı
+        $this->assertSame([[], ['7001']], [$on('3005'), $on('3004')]);
+        $this->assertSame(1, DB::table('pms_legacy_stays')->where('legacy_id', '7001')->count());
     }
 
     /** Birleştirmenin kaynağı merged_at ile ayırt edilir: değişiklik kaydı saklama süresi dolup silinse de elle birleştirme geri alınmaz. */

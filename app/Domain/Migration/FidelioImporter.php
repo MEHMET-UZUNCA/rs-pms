@@ -78,6 +78,9 @@ class FidelioImporter
     /** @var array<string, mixed> */
     private array $options;
 
+    /** storeRawOnly'nin bu partide yazdığı geçmiş konaklama satırı */
+    private int $historyWritten = 0;
+
     /** @var array<string, array<string, string>> eslesme.json */
     private array $map = [];
 
@@ -833,6 +836,12 @@ class FidelioImporter
         $survivors = $this->survivorsOf($id);
         DB::table('pms_profiles')->where('id', $id)->update(['merged_into_id' => null, 'merged_at' => self::dateTime($mergeTime)]);
         DB::table('pms_profiles')->where('id', $id)->where('status', 'merged')->update(['status' => 'active']);
+        // Fidelio geçmiş konaklamaları: zincir izlenerek eski kalan profile yazılmış satırlar bu profile döner (kendisinin ve ona
+        // birleştirilmişlerin Fidelio numaralarıyla); yeni hedefe bağlanırsa kart okuma anında izler (ProfileHistory). Satır silinmez.
+        if ($survivors && ($numbers = LegacyStays::legacyIdsOf($id))) {
+            DB::table(LegacyStays::TABLE)->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('profile_legacy_id', $numbers)
+                ->whereIn('profile_id', $survivors)->update(['profile_id' => $id, 'updated_at' => now()]);
+        }
         // Özetler ayrılır: eski kalan profilden düşer, profilin kendisine döner
         if (DB::table('pms_legacy_profile_stats')->where('profile_id', $id)->exists() || DB::table('pms_legacy_late_stays')->where('profile_id', $id)->exists()) {
             $this->restat((int) end($survivors));
@@ -946,6 +955,11 @@ class FidelioImporter
             }
             usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
             LegacyRawRecords::store($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows);
+            // Geçmiş konaklama (salt okunur, profil kartında): RS PMS'te rezervasyonu varsa o kazanır, yazılmaz
+            if (! isset($known[(string) $legacy]) && ($stay = LegacyStays::values($this->propertyId, (string) $legacy, $rows, $this->property->base_currency))) {
+                LegacyStays::store($stay, $this->current($profile));
+                $this->historyWritten++;
+            }
             $n++;
         }
 
@@ -964,6 +978,24 @@ class FidelioImporter
     public const SHARE_OFFSET = 9_000_000_000;
 
     public const SHARE_TABLE = 'pms_legacy_share_numbers';
+
+    /**
+     * Rezervasyonun etkin Fidelio durumu: durum metninde NO SHOW → 13; RESERVATIONSTATUS 3 ya da metinde CANCEL → 12 (Fidelio iptal);
+     * yoksa CALCULATEDSTATUS. Aktarım ve geçmiş konaklama (LegacyStays) aynı kuralı kullanır.
+     */
+    public static function statusCalc(?string $calc, ?string $text, ?string $reservationStatus): int
+    {
+        $text = Str::upper(trim((string) $text));
+        if (preg_match('/NO[\s_-]?SHOW/', $text)) {
+            return 13;
+        }
+        $rs = trim((string) $reservationStatus);
+        if (($rs !== '' && (int) $rs === 3) || str_contains($text, 'CANCEL')) {
+            return 12;
+        }
+
+        return (int) trim((string) $calc);
+    }
 
     /** Günübirlik: Fidelio CALCULATEDSTATUS 7 / 8 ya da geliş = ayrılış. */
     public static function dayUse(int $calc, ?string $arrival, ?string $departure): bool
@@ -1512,13 +1544,7 @@ class FidelioImporter
             $this->track();
             usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
             $head = $rows[0];
-            $calc = (int) $this->s($head, 'CALCULATEDSTATUS', '0');
-            $text = Str::upper((string) $this->s($head, 'CALCULATEDSTATUSTEXT', ''));
-            if (preg_match('/NO[\s_-]?SHOW/', $text)) {
-                $calc = 13;
-            } elseif ((int) $this->s($head, 'RESERVATIONSTATUS', '-1') === 3 || str_contains($text, 'CANCEL')) {
-                $calc = 12;   // Fidelio iptal: RESERVATIONSTATUS 3 ya da durum metninde CANCEL
-            }
+            $calc = self::statusCalc($this->s($head, 'CALCULATEDSTATUS'), $this->s($head, 'CALCULATEDSTATUSTEXT'), $this->s($head, 'RESERVATIONSTATUS'));
             $status = match ($calc) {
                 0, 1, 7 => (int) $this->s($head, 'RESERVATIONSTATUS', '1') === 0 ? 'tentative' : 'confirmed',
                 2, 3, 4, 8 => 'in_house',
@@ -1571,7 +1597,9 @@ class FidelioImporter
             }
         }
 
+        $this->historyWritten = 0;
         $stats['raw_only'] = $this->storeRawOnly($past);
+        $stats['history'] = $this->historyWritten;
         // Aynı oda / aynı gece iki konaklayan (SHARENUMBER yok): yazılır ama uyarılır; liste mutabakatta (DoubleOccupancy)
         $double = DoubleOccupancy::find($this->propertyId, $this->property->current_business_date->toDateString(), $saved);
         $stats['double_booked'] = count($double);
@@ -2035,6 +2063,12 @@ class FidelioImporter
             $stats['read']++;
             $resIds = $this->reservations[(string) $this->s($row, 'RESERVATION_ID')] ?? [];
             $profileId = $this->current((string) $this->s($row, 'MULTIGUEST_PROFILE_ID'));
+            if (! $resIds && $profileId && ! $this->anonymized([$profileId])
+                && LegacyStays::accompany($this->propertyId, (string) $this->s($row, 'RESERVATION_ID'), (string) $this->s($row, 'MULTIGUEST_PROFILE_ID'), $profileId)) {
+                $stats['history'] = ($stats['history'] ?? 0) + 1;   // RS PMS'te olmayan geçmiş konaklamanın ek misafiri: profil kartında geçmişi
+
+                continue;
+            }
             if (! $resIds || ! $profileId) {
                 $stats['skipped']++;
 

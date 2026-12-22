@@ -1254,6 +1254,12 @@ pms_legacy_profile_stats: id, profile_id FK unique (Fidelio profiline karşılı
 pms_legacy_late_stays:    id, property_id FK, profile_id FK, reservation_legacy_id (tesis içinde tekil), nights, arrival_date,
                           departure_date, room_revenue, other_revenue, updated_at — istatistik kesiminden sonra Fidelio'da çıkış yapmış,
                           RS PMS'e gelmemiş konaklama; kalan profilin özetine eklenir (docs/06 §6.6)
+pms_legacy_stays:         id, property_id FK, legacy_system, legacy_id (Fidelio RESERVATION_ID), confirmation_number, external_reference,
+                          profile_legacy_id, profile_id FK null (birleştirmede taşınır), role (guest/accompanying/replaced), arrival_date,
+                          departure_date, nights, is_day_use, room_number, room_type_code, rate_code, adults, children, rooms, amount,
+                          currency_code, agent_legacy_id, agent_name, company_legacy_id, company_name, status (checked_out/no_show/
+                          cancelled), timestamps; unique (property_id, legacy_system, legacy_id, profile_legacy_id) — Fidelio geçmiş
+                          konaklaması, salt okunur, hiç silinmez; profil kartında listelenir, doluluk / istatistik / kasa görmez (docs/06)
 pms_fidelio_sync_requests: id, property_id FK, kind (batch/trial/test/estimate/balances/live/daily), entity null, user_id FK null,
                           status (queued/running/done/failed), result JSON metin, error, created_at, started_at, finished_at —
                           ekranın Fidelio işlem istekleri; zamanlayıcı ayrı süreçte kesin sınırla çalıştırır (docs/06 §6.6)
