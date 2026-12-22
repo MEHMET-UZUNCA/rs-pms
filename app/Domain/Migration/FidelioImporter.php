@@ -17,6 +17,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Support\Database\ColumnLengths;
 use App\Support\Database\LockConflict;
 use App\Support\Phone;
+use App\Support\PlainData;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -461,8 +462,9 @@ class FidelioImporter
         if ($number = $this->s($row, 'TCIDNO')) {
             $documents[] = ['tc_id', $number];
         }
-        $same = ! $created && $documents && count($documents) === DB::table('pms_profile_identities')->where('profile_id', $id)
-            ->whereIn('document_number_hash', array_map(fn ($d) => ProfileService::documentHash($d[1]), $documents))->distinct()->count('document_number_hash');
+        $same = ! $created && $documents && (count($documents) === DB::table('pms_profile_identities')->where('profile_id', $id)
+            ->whereIn('document_number_hash', array_map(fn ($d) => ProfileService::documentHash($d[1]), $documents))->distinct()->count('document_number_hash')
+            || DB::table('pms_profile_identities')->where('profile_id', $id)->pluck('document_number')->contains(fn ($n) => PlainData::unreadable($n)));   // okunamayan numara onarılır
         if ($documents && $this->childWritable($id, 'documents', $created, $same, 'PERSONAL_DOC_NUMBER', implode(', ', array_column($documents, 1)))) {
             foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
                 ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code']]);
@@ -542,7 +544,9 @@ class FidelioImporter
             $stats['profiles']++;
             $tc = preg_replace('/\D/', '', (string) $this->s($row, 'TCKIMLIKNO', ''));
             $marked = $this->marks->marked($id, 'documents');
-            $has = strlen($tc) === 11 && DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', ProfileService::documentHash($tc))->exists();
+            $has = strlen($tc) === 11 && (DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', ProfileService::documentHash($tc))->exists()
+                || DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_type', 'tc_id')->pluck('document_number')
+                    ->contains(fn ($n) => PlainData::unreadable($n)));   // okunamayan (anahtarı kayıp) numara: RS PMS değeri yok sayılır, onarılır
             if (strlen($tc) === 11 && $tc[0] !== '0' && ! $marked && ! $has) {   // izsiz profil (eski 3): RS PMS'te yoksa eklenmez, raporlanır
                 $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + 1;
             } elseif (strlen($tc) === 11 && $tc[0] !== '0' && $this->marks->writable($id, 'documents')) {

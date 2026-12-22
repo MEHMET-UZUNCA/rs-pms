@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio: izsiz profilde okunamayan belge numarası onarılır** (eski 3 düzeltmesi): anahtarı kayıp (okunamayan) kimlik numarası RS PMS
+  değeri sayılmaz; izsiz profilde de Fidelio'nun numarası yerine yazılır. (M.U)
 - **Fidelio işlemleri web isteğinde çalışmaz: istek sırası** (yeniden inceleme Y2, Y4, Y5, eski 11): *Şimdi bir parti aktar*, *Deneme
   partisi*, bağlantı denemesi, *Toplamı say*, açık bakiyeler ve *Şimdi eşitle* yalnız istek kaydı bırakır (`pms_fidelio_sync_requests`);
   dakikalık zamanlayıcı her birini ayrı süreçte (`pms:fidelio-request`) kesin süre sınırı ve kilit altında çalıştırır. Ekran sırada /
