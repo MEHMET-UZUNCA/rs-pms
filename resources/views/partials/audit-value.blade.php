@@ -1,0 +1,2 @@
+{{-- Tek değer: kısaysa düz, uzunsa kısaltılmış ve tıklanınca tam metin --}}
+@if (mb_strwidth($full) <= $limit)<span class="{{ $class }}">{{ $full }}</span>@else<details class="inline-block align-top max-w-full" data-audit-full><summary class="cursor-pointer"><span class="{{ $class }}">{{ \Illuminate\Support\Str::limit($full, $limit) }}</span></summary><div class="whitespace-pre-wrap break-words border border-line rounded px-2 py-1 my-1">{{ $full }}</div></details>@endif
