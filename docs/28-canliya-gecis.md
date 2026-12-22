@@ -86,6 +86,10 @@ Elle bakılacaklar:
 
 ### 28.1a Saat dilimi: bir kerelik çevirme (HATA-142)
 
+> **Canlı sıfırdan kuruluyor (22.12.2026):** canlıda veri yok, kurulum git ile sıfırdan yapılır (docs/15 §15.14). Aşağıdaki çevirme
+> (`pms:timezone-shift`) bu durumda **gerekmez**; yalnız saat dilimi tabloları (aşağıda "Sıra" 2. adım) root ile bir kez yüklenir.
+> Bölüm, UTC ile çalışmış eski bir veritabanı için kalır.
+
 **Varsayılan (Suite8): her şey otel yerel saatinde.** Uygulama `APP_TIMEZONE` ile çalışır (varsayılan `Europe/Nicosia`, `config/app.php`):
 
 - Ekranlar, uyandırma saati denetimi, santral / TV'ye giden tarih-saat (`DA` / `TI`), raporlar ve zamanlanmış işler bu saattedir.

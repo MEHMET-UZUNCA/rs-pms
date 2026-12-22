@@ -2,6 +2,29 @@
 
 ## Geliştirme
 
+- **Sıfırdan kurulum provası ve `scripts/sifirla.sh`:** canlı git ile sıfırdan kurulacak (henüz veri yok, Fidelio aktarımı sonra).
+  docs/15 baştan sona denendi: ayrı klasör, root olmayan hesap, yalnız kendi veritabanında yetkili MariaDB kullanıcısı,
+  `APP_ENV=production`.
+  - Yeni bölüm docs/15 §15.14 "Sıfırdan kurulum":
+    - root ile pms kullanıcısının adımları ayrı, sırayla ve kopyalanabilir; CWP'ye uygun.
+    - Saat dilimi tabloları root adımına eklendi.
+    - Kurulumdan sonraki denetimler ve ilk iş gününün nasıl belirlendiği yazıldı: tanımlar yazılırken otelin o günkü tarihi; yalnız gece
+      kapanışı ilerletir.
+    - Prova sonuçları eklendi.
+  - Saat dilimi çevirmesi (`pms:timezone-shift`) yeni kurulumda gerekmez (docs/28 §28.1a notu). Göçün kesim kaydı uyarı üretmez.
+  - Yeni `scripts/sifirla.sh` (a): klasör, `.env` (`APP_KEY`) ve `storage/app/private` dururken yalnız veritabanını baştan kurar.
+    - Önce `pms:real-records` ile gerçek kayıtlara bakar: rezervasyon, folyo kaydı, fatura, cari fatura, profil, gece kapanışı. Kayıt varsa
+      sayıları gösterip durur; devam için `KAYITLARI SIL` yazılmalı.
+    - Bakım modu, servisler ve cron kilitleri durur; sonra yedek alınır (alınamazsa durur, veritabanına dokunmaz).
+    - Sonra `db:wipe --drop-views`, migrate, tanımlar, ilk yönetici ve önbellek. Demo veri yazmaz. Hata olursa bakımda kalır ve geri
+      yükleme komutunu gösterir.
+  - Düzeltilenler:
+    - Kuyruğun kalp atışı sabit `database` bağlantısına konuyordu. Redis'li kurulumda `pms:health` kuyruğu hep "durmuş" sayıyordu; artık
+      `QUEUE_CONNECTION`'a konur.
+    - §15.9'daki `ls -A … && rm -rf ~/public_html` dolu klasörü de siliyordu; yerine `rmdir`.
+    - `.env` için `chmod 600` eklendi.
+
+  Test: `ResetScriptTest`, `RealRecordsTest`, `QueueHeartbeatTest`.
 - **Denetim 8 (ek): santral dinleyicisi açık işlem varken veritabanı bağlantısını bırakmaz; testler MariaDB'de de geçer:** dinleyici
   MariaDB zaman aşımına karşı her turda bağlantıyı bırakıyor. Açık bir işlem varken bırakmak işlemi sessizce geri alır. Artık yalnız
   işlem yokken bırakılır; dinleyicide tur sonunda işlem açık kalmaz, davranış değişmez. MariaDB'de testin işlemi geri alınıyordu ve
