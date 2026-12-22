@@ -1172,6 +1172,7 @@ Müller, Anna
         'progress' => ':done / :total profiles · fields filled :filled · ID numbers :tc · links :links · cards :cards',
         'progress_reservations' => ':done / :total reservations · night promotions :promotions · virtual extensions :virtual · past inventory :inventory rows (:days days)',
         'phase' => 'Phase: :phase', 'phases' => ['profiles' => 'profiles', 'reservations' => 'reservations', 'history' => 'past stays not imported as reservations', 'inventory' => 'past room / OOO inventory'],
+        'waiting_reservations' => 'Waiting for reservations: this phase continues by itself when the reservation import finishes (reservations arriving meanwhile are processed).',
         'progress_history' => 'Promotions and virtual extensions of :count past stays not imported as reservations are kept as raw records.',
         'states' => ['idle' => 'Not started', 'running' => 'Running', 'paused' => 'Paused', 'done' => 'Finished'],
         'start' => 'Start', 'restart' => 'From the start', 'restart_confirm' => 'Start completion from the beginning? Data already written is kept; profiles are only walked again.',

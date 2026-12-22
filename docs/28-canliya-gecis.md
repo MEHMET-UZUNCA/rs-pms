@@ -399,7 +399,7 @@ aynı anda Fidelio'ya tek sorgu gider (bütün imleçler aynı aktarım kilidini
 der ve hiçbiri başlatılamaz; bu bölümün 4–7. adımları uygulanamaz.
 
 **Sıra (özet):** 0 sayım ve disk → 1 güncelleme (profiller sürerken) → 2 profillerin bitmesi → 3 tamamlama (profiller) → 4 rezervasyonlar →
-5 tamamlama yeniden (promosyon, sanal numara, geçmiş envanter) → 6 folyo arşivi → paralel dönem → 7 geçiş gecesi: yenileri al, açık
+5 tamamlama sürer (rezervasyonları bekler; promosyon, sanal numara, geçmiş konaklamalar, geçmiş envanter) → 6 folyo arşivi → paralel dönem → 7 geçiş gecesi: yenileri al, açık
 bakiyeler, son turlar.
 
 > **Panelde sıra:** *Açık bakiyeler (geçiş gecesi)* kartı en alttadır ve düğmesi yalnız geçiş gecesi koşullarında açıktır (7.3); değilse
@@ -465,8 +465,9 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 
 ### Adım 3 — Tamamlama (profiller)
 
-- **Ne zaman:** profil kartı *Bitti* olunca. **Tamamlama → Başlat.** (Daha önce başlatılırsa o ana dek gelen profilleri gezer, *Bitti* der;
-  sonra yeniden *Başlat* gerekir.)
+- **Ne zaman:** profil kartı *Bitti* olunca. **Tamamlama → Başlat.** (Daha önce başlatılırsa yalnız o ana dek gelen profilleri gezer;
+  sonradan gelen profiller için tamamlama bittikten sonra yeniden *Başlat*.) Profiller bitince tamamlama kendiliğinden rezervasyon
+  aşamasına geçer ve rezervasyon aktarımı bitene dek orada bekler (adım 5); *Bitti* demez.
 - **Panel:** *Tamamlama* kartında aşama *profiller*, gezilen / toplam profil, doldurulan alan, TC, bağ, kart sayıları.
 - **Süre:** dakikada en çok 1000 profil → **P / 1000 dk** (317 bin ≈ 5,5 saat). Profil partisiyle aynı kilidi paylaşır.
 - **Sorun:** üç okuma hatasında duraklar; view yoksa kartta not ("… view'ı yok, atlandı"). Neden giderilip *Tekrar dene*.
@@ -480,16 +481,26 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
   **R / 6 000 … R / 12 000 saat** (100 bin rezervasyon ≈ 8–17 saat). Profil partisiyle sırayla çalışır (en uzun bekleyen önce).
 - **Sorun:** §28.7 adım 7–8 (eksik kod → *Hepsini aç* → *Yeniden başlat*).
 
-### Adım 5 — Tamamlama yeniden (promosyon, sanal numara, geçmiş envanter)
+### Adım 5 — Tamamlama sürer (promosyon, sanal numara, geçmiş konaklamalar, geçmiş envanter)
 
-- **Ne zaman:** rezervasyon kartı *Bitti* olunca **Tamamlama → Başlat** (bitmiş tamamlama kaldığı yerden yeni rezervasyonlara geçer).
-  Tamamlamanın rezervasyon aşaması o ana dek aktarılmış rezervasyonları gezer ve biter; rezervasyonlar sürerken başlatılırsa bu adım
-  rezervasyonlar bitince **yinelenir**.
-- **Panel:** aşama *rezervasyonlar* (gezilen / toplam, promosyon ve sanal numara sayısı), sonra *geçmiş oda / OOO envanteri* (okunan gün,
-  yazılan gün). Yeni promosyon kodları RS PMS'te **pasif** açılır (Ayarlar → Promosyonlar'da görülür; yeni rezervasyona uygulanmaz).
-- **Süre:** rezervasyonlar dakikada 1000 → **R / 1000 dk**; envanter dakikada 31 gün → **yıl × 12 dk** (adım 0'daki `MIN(DDATE)`'ten).
-- **Sorun:** envanter, iki view'da da satır gelmeyen **ilk** 31 günlük dilimde biter: `MIN(DDATE)` adım 0'dakinden yeniyse (kapalı sezon)
-  geliştiriciye bildirilir. Geçmiş günlerin istatistiği sonra `php artisan pms:statistics-backfill` ile hesaplanır.
+- **Ne zaman:** basılacak düğme yok. Adım 3'te başlatılan tamamlama rezervasyon aşamasında aktarılan rezervasyonları gezer; işlenecek
+  rezervasyon kalmayınca kartta **"Rezervasyonlar bekleniyor"** yazar ve durumu *Çalışıyor* kalır. Bu arada gelen rezervasyonlar işlenir.
+  Rezervasyon kartı *Bitti* olunca (ya da bittikten sonra *Yenileri al* turunda) kendiliğinden sonraki aşamalara geçer. Beklerken
+  zamanlayıcı istek açmaz. Tamamlama bu sırada *Bitti* görünüyorsa (ör. eski bir turdan) **Tamamlama → Başlat**: profilleri yeniden gezer.
+- **Aşamalar:** *profiller* → *rezervasyonlar* → *rezervasyona alınmamış geçmiş konaklamalar* (`history`) → *geçmiş oda / OOO envanteri*.
+  - *Rezervasyonlar:* gezilen / toplam, promosyon ve sanal numara sayısı. Yeni promosyon kodları RS PMS'te **pasif** açılır (Ayarlar →
+    Promosyonlar'da görülür; yeni rezervasyona uygulanmaz). Gece promosyonu kural başına ayrı satırdır.
+  - *Geçmiş konaklamalar:* Fidelio'da ham kaydı olup RS PMS'e rezervasyon olarak alınmamış konaklamaların (çıkmış, iptal, gelmedi)
+    gece promosyonları ve sanal numaraları **yalnız ham kayda** yazılır (RS PMS'te rezervasyon / gece yok; profil kartındaki *Fidelio
+    kaydı* ekranında görülür). Rezervasyon aktarımı bitmeden bu aşamaya geçilmez: geçmeseydi henüz gelmemiş rezervasyon geçmiş sayılırdı.
+  - *Envanter:* RS PMS'in ilk kendi gününden geriye 31 günlük dilimler, Fidelio'nun en eski gününe (`MIN(DDATE)`, turda bir kez okunur)
+    kadar; arada boş aylar (kapalı sezon) atlanır. Önceki turun yazdığı gün Fidelio'daki düzeltmeyle güncellenir, RS PMS'in kendi satırı
+    korunur. En eski gün okunamazsa üst üste 12 boş dilimde ya da 1990'da biter.
+- **Süre:** rezervasyonlar dakikada 1000 → **R / 1000 dk**; geçmiş konaklamalar dakikada en çok 1000 (parti en çok 2 000 gece) →
+  **H / 1000 dk** (H: adım 0'daki rezervasyon sayısı − RS PMS'e alınan); envanter dakikada 31 gün → **yıl × 12 dk** (adım 0'daki
+  `MIN(DDATE)`'ten).
+- **Sorun:** üç okuma hatasında duraklar (*Tekrar dene*). Kimliği ya da günü boş satır kaybolmaz, ham kayıtta `bos:` anahtarıyla ve veri
+  farkında "okunamadı" olarak durur. Geçmiş günlerin istatistiği sonra `php artisan pms:statistics-backfill` ile hesaplanır.
 
 ### Adım 6 — Folyo arşivi
 
@@ -527,9 +538,9 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 1. ~~*Açık bakiyeler* kartı tamamlama ve folyo arşivinin üstündeydi, düğmesi her zaman açıktı.~~ Düzeltildi: kart en altta; düğme, adres,
    istek kuyruğu (sıraya girerken ve çalışırken) ve `pms:fidelio-sync --balances` yalnız geçiş gecesi koşullarında açık (7.3), değilse
    nedeni yazılır.
-2. Tamamlamanın rezervasyon aşaması rezervasyon aktarımını beklemez; erken başlatılırsa *Bitti* der ve rezervasyonlar bitince yeniden
-   *Başlat* gerekir. Panelde bunu söyleyen bir not yok.
+2. ~~Tamamlamanın rezervasyon aşaması rezervasyon aktarımını beklemiyordu, erken *Bitti* diyordu.~~ Düzeltildi: aktarım bitene dek
+   "Rezervasyonlar bekleniyor"da kalır, bitince kendiliğinden sürer (adım 5).
 3. Folyo arşivi rezervasyonlarda *Yenileri al* basılınca duraklıyordu: düzeltildi (bitmiş imlecin yenileri alması arşivi durdurmaz).
 4. ~~Elle duraklatılan kartın sürdürme düğmesi de *Tekrar dene* yazıyordu.~~ Düzeltildi: elle duraklatılan kart *Sürdür*, üst üste hatayla
    duran kart *Tekrar dene* (profil, rezervasyon, tamamlama, folyo arşivi).
-5. Tamamlamanın envanteri ilk boş 31 günlük dilimde biter (Dev1'e bildirildi): kapalı sezondan öncesi alınmaz.
+5. ~~Tamamlamanın envanteri ilk boş 31 günlük dilimde bitiyordu.~~ Düzeltildi (proisv-tam): Fidelio'nun en eski gününe kadar gider.

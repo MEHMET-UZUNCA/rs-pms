@@ -20,6 +20,9 @@ use Throwable;
  * bilgiyi ekler ve satırları ham kayda yazar. Üç aşama, sırayla:
  *  - profiles: RS PMS profilleri id sırasıyla; kimlik bildirimi (PRO_GIYKIMBIL), bağlar, kartlar.
  *  - reservations: RS PMS rezervasyonları id sırasıyla; gece promosyonları (PRO_ISV_PROMOTIONS), sanal dahili numaralar (PRO_ISV_VIRTUALNUMBERS).
+ *    Rezervasyon aktarımı bitmeden aşama bitmez: gelenleri işler, sonra "rezervasyonlar bekleniyor"da kalır, aktarım bitince kendiliğinden
+ *    sürer (geçmiş aşaması RS PMS'te rezervasyonu olmayanı geçmiş konaklama sayar; aktarım sürerken bu yanlış olurdu).
+ *  - history: RS PMS'e alınmamış Fidelio konaklamalarının promosyonları ve sanal numaraları (ham kayıt).
  *  - inventory: RS PMS'in ilk kendi gününden geriye 31 günlük dilimlerle oda / OOO / OOS (PRO_ISV_DAILY_ROOMBED_RMTYP,
  *    PRO_ISV_OOOROOMBEDS_ROOMTYPE) → yalnız satırı olmayan geçmiş günlerin pms_inventory_daily'si. Satırsız ilk dilimde biter.
  * Konum pms_settings'te (KEY). Başlat / duraklat / sürdür / baştan; parti hata verirse konum ilerlemez, aynı parti yeniden okunur (yazma her
@@ -79,7 +82,7 @@ class FidelioCompletion
     {
         $raw = DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::KEY)->value('value');
 
-        return array_merge(['status' => 'idle', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'last_history_id' => 0, 'inventory_to' => null, 'inventory_floor' => null, 'inventory_empty' => 0, 'inventory_done' => false,
+        return array_merge(['status' => 'idle', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'last_history_id' => 0, 'inventory_to' => null, 'inventory_floor' => null, 'inventory_empty' => 0, 'inventory_done' => false, 'waiting' => false,
             'batch' => self::DEFAULT_BATCH, 'failures' => 0, 'last_error' => null, 'last_rows' => 0, 'last_run_at' => null, 'notes' => [],
             'started_at' => null, 'finished_at' => null, 'round' => 0, 'in_flight' => null] + array_fill_keys(self::COUNTERS, 0), (array) json_decode((string) $raw, true));
     }
@@ -151,7 +154,7 @@ class FidelioCompletion
             'resume' => ['in_flight' => null, 'status' => 'running', 'failures' => 0, 'finished_at' => null, 'started_at' => $s['started_at'] ?? now()->toDateTimeString()] + $s,
             'pause' => ['status' => $s['status'] === 'running' ? 'paused' : $s['status']] + $s,
             // Tur numarası: sürmekte olan parti sonunda eski konumu yazmaz (inceleme Dev3-3)
-            'restart' => ['in_flight' => null, 'round' => (int) $s['round'] + 1, 'status' => 'running', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'last_history_id' => 0, 'inventory_to' => null, 'inventory_floor' => null, 'inventory_empty' => 0, 'inventory_done' => false,
+            'restart' => ['in_flight' => null, 'round' => (int) $s['round'] + 1, 'status' => 'running', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'last_history_id' => 0, 'inventory_to' => null, 'inventory_floor' => null, 'inventory_empty' => 0, 'inventory_done' => false, 'waiting' => false,
                 'failures' => 0, 'last_error' => null, 'notes' => [], 'started_at' => now()->toDateTimeString(), 'finished_at' => null]
                 + array_fill_keys(self::COUNTERS, 0) + $s,
         };
@@ -279,8 +282,10 @@ class FidelioCompletion
         $reservations = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)
             ->whereNotNull('legacy_id')->where('id', '>', (int) $s['last_reservation_id'])->orderBy('id')->limit((int) $s['batch'])->pluck('legacy_id', 'id');
         if ($reservations->isEmpty()) {
-            return $this->next($s);
+            // Rezervasyon aktarımı bitmediyse aşama bitmez: bekler, aktarım bitince (ya da yeni rezervasyon gelince) kendiliğinden sürer
+            return $this->reservationsFinished($propertyId) ? $this->next(['waiting' => false] + $s) : ['waiting' => true, 'last_rows' => 0] + $s;
         }
+        $s['waiting'] = false;
         $counts = DB::table('pms_reservation_nights')->whereIn('reservation_id', $reservations->keys()->all())->whereNotNull('legacy_id')
             ->groupBy('reservation_id')->selectRaw('reservation_id, COUNT(*) AS c')->pluck('c', 'reservation_id')->all();
         // Id sırasıyla ardışık önek: gece bütçesi aşılınca kalanlar sonraki partide
@@ -307,6 +312,30 @@ class FidelioCompletion
 
         return ['last_reservation_id' => (int) $reservations->keys()->max(), 'reservations_processed' => (int) $s['reservations_processed'] + $reservations->count(),
             'last_rows' => $reservations->count()] + $s;
+    }
+
+    /**
+     * Rezervasyon aktarımı bir kez sonuna dek bitti mi: durumu "bitti" ya da sonradan başlatılmış *Yenileri al* turu (floor_id yalnız bitmiş
+     * imleçte dolar, yeniden başlatma siler). Folyo arşivi ve açık bakiye kapısıyla aynı kural.
+     */
+    public function reservationsFinished(int $propertyId): bool
+    {
+        $c = DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('entity', 'reservations')->first(['status', 'floor_id']);
+
+        return $c !== null && ($c->status === 'done' || $c->floor_id !== null);
+    }
+
+    /**
+     * Rezervasyonları bekliyor ve işlenecek yeni rezervasyon yok: zamanlayıcı istek açmaz (bekleme günlerce sürebilir; her dakika boş istek
+     * kaydı birikmesin). Aktarım bitince ya da yeni rezervasyon gelince false.
+     */
+    public function idle(int $propertyId): bool
+    {
+        $s = $this->state($propertyId);
+
+        return $s['status'] === 'running' && $s['phase'] === 'reservations' && $s['waiting'] && ! $this->reservationsFinished($propertyId)
+            && ! DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)
+                ->whereNotNull('legacy_id')->where('id', '>', (int) $s['last_reservation_id'])->exists();
     }
 
     /**

@@ -792,6 +792,9 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
 1. Profiller: RS PMS profilleri id sırasıyla, partide en çok 1000 (10–1000, `--batch`); kimlik bildirimi, bağ, kart. Dakikada bir partiyle
    317 bin profil ~5,5 saatte gezilir (200'lük partiyle ~26 saat). Alt view dilimi bütün profil eşlemesini okumaz, yalnız dilimin profillerini.
 2. Rezervasyonlar: aktarılmış rezervasyonlar id sırasıyla; gecelerinin promosyonları ve sanal numaraları.
+   Rezervasyon aktarımı bitmeden aşama bitmez: gelenleri işler, sonra "Rezervasyonlar bekleniyor"da kalır (durum *Çalışıyor*; zamanlayıcı
+   yeni rezervasyon yokken istek açmaz) ve aktarım bitince (ya da bittikten sonraki *Yenileri al* turunda) kendiliğinden 3. aşamaya geçer.
+   Geçmeseydi henüz aktarılmamış rezervasyon 3. aşamada geçmiş konaklama sayılırdı.
 3. Geçmiş konaklamalar: rezervasyon ham kaydı olup RS PMS'te rezervasyonu olmayan Fidelio konaklamaları (geçmiş konaklama listesinin
    kaynağı); gecelerinin (ham kayıttaki `DETAIL_ID`) promosyonları ve sanal numaraları okunur, ham kayda ve veri farkına yazılır.
 4. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler, Fidelio'nun en eski gününe kadar (iki view'ın `MIN(DDATE)`'i turda bir

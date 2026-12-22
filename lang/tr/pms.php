@@ -1173,6 +1173,7 @@ Kaya, Ayşe
         'progress' => ':done / :total profil · doldurulan alan :filled · TC :tc · bağ :links · kart :cards',
         'progress_reservations' => ':done / :total rezervasyon · gece promosyonu :promotions · sanal numara :virtual · geçmiş envanter :inventory satır (:days gün)',
         'phase' => 'Aşama: :phase', 'phases' => ['profiles' => 'profiller', 'reservations' => 'rezervasyonlar', 'history' => 'rezervasyona alınmamış geçmiş konaklamalar', 'inventory' => 'geçmiş oda / OOO envanteri'],
+        'waiting_reservations' => 'Rezervasyonlar bekleniyor: rezervasyon aktarımı bitince bu aşama kendiliğinden sürer (gelen rezervasyonlar bu arada işlenir).',
         'progress_history' => 'Rezervasyona alınmamış :count geçmiş konaklamanın promosyon ve sanal numaraları ham kayıtta.',
         'states' => ['idle' => 'Başlatılmadı', 'running' => 'Çalışıyor', 'paused' => 'Duraklatıldı', 'done' => 'Bitti'],
         'start' => 'Başlat', 'restart' => 'Baştan', 'restart_confirm' => 'Tamamlama en baştan başlasın mı? Yazılmış bilgiler silinmez, yalnız profiller yeniden gezilir.',

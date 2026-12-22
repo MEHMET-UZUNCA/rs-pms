@@ -335,6 +335,9 @@
                     <p class="text-[12px]" data-completion-history>{{ __('pms.fidelio_completion.progress_history', ['count' => $completion['history_processed']]) }}</p>
                     @if ($completion['status'] === 'running' || $completion['status'] === 'paused')
                         <p class="text-[12px] text-muted" data-completion-phase="{{ $completion['phase'] }}">{{ __('pms.fidelio_completion.phase', ['phase' => __('pms.fidelio_completion.phases.'.$completion['phase'])]) }}</p>
+                        @if ($completion['phase'] === 'reservations' && $completion['waiting'])
+                            <p class="text-[12px] text-amber-800" data-completion-waiting>{{ __('pms.fidelio_completion.waiting_reservations') }}</p>
+                        @endif
                     @endif
                     @if ($completion['last_error'])
                         <p class="text-danger text-[12px]" data-completion-error>{{ \App\Domain\Migration\Center\MigrationNote::render((string) $completion['last_error']) }}</p>
