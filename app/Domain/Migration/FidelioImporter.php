@@ -1577,12 +1577,6 @@ class FidelioImporter
         $this->historyWritten = 0;
         $stats['raw_only'] = $this->storeRawOnly($past);
         $stats['history'] = $this->historyWritten;
-        // RS PMS'e alınan rezervasyonun geçmiş satırı kalkar (RS PMS kaydı kazanır; ör. eşitlemeyle çıkış)
-        foreach (array_chunk(array_map('strval', array_keys($groups)), 500) as $part) {
-            DB::table(LegacyStays::TABLE)->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('legacy_id', $part)
-                ->whereIn('legacy_id', DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('legacy_id', $part)->select('legacy_id'))
-                ->delete();
-        }
         // Aynı oda / aynı gece iki konaklayan (SHARENUMBER yok): yazılır ama uyarılır; liste mutabakatta (DoubleOccupancy)
         $double = DoubleOccupancy::find($this->propertyId, $this->property->current_business_date->toDateString(), $saved);
         $stats['double_booked'] = count($double);

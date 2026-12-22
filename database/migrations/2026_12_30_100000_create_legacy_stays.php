@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
  * rezervasyon olarak yazılmaz (pms_reservations'a girmez): doluluk, müsaitlik, istatistik, kasa, gece kapanışı, Simphony ad araması
  * bunları görmez. Profil kartında "Geçmiş konaklamalar" listesinde RS PMS'in kendi konaklamalarıyla birlikte, "Fidelio" etiketiyle durur.
  * Kaynak: ham kayıt (pms_legacy_raw_records, raw_only); Fidelio'dan yeniden okuma gerekmez (pms:legacy-stays). Profil başına satır
- * (misafir; ek misafir kaynakta varsa ayrı satır). Birleştirmede kalan profile taşınır, anonimleştirmede silinir.
+ * (misafir; ek misafir kaynakta varsa ayrı satır). Birleştirmede kalan profile taşınır; satır hiç silinmez.
  */
 return new class extends Migration
 {
@@ -28,7 +28,7 @@ return new class extends Migration
                 $t->string('external_reference', 50)->nullable(); // CRSRESNR
                 $t->string('profile_legacy_id', 50);              // bu satırın profili (Fidelio PROFILE_ID / MULTIGUEST_PROFILE_ID)
                 $t->unsignedBigInteger('profile_id')->nullable();  // RS PMS profili (birleştirmede taşınır)
-                $t->string('role', 20)->default('guest');          // guest / accompanying
+                $t->string('role', 20)->default('guest');          // guest / accompanying / replaced (Fidelio'da misafiri değişmiş, gösterilmez)
                 $t->date('arrival_date');
                 $t->date('departure_date');
                 $t->unsignedSmallInteger('nights')->default(0);

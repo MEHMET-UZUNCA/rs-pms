@@ -6,8 +6,10 @@ use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\LegacyRawRecords;
 use App\Domain\Migration\LegacyStays;
 use App\Domain\Profiles\Models\Profile;
+use App\Domain\Reservations\Models\Reservation;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -54,9 +56,13 @@ class ProfileHistory
         $legacyIds = $rows->where('source', 'fidelio')->pluck('legacy_id')->map(fn ($v) => (string) $v)->unique()->values()->all();
         $raw = $legacyIds ? array_fill_keys(DB::table(LegacyRawRecords::TABLE)->where('property_id', $profile->property_id)->where('legacy_system', FidelioImporter::SYSTEM)
             ->where('entity', 'reservations')->whereIn('legacy_id', $legacyIds)->pluck('legacy_id')->map(fn ($v) => (string) $v)->all(), true) : [];
-        $rows = $rows->map(function ($r) use ($rsRows, $raw) {
+        $extras = self::extras($rsRows->keys()->map(fn ($v) => (int) $v)->all());
+        $rows = $rows->map(function ($r) use ($rsRows, $raw, $extras) {
             if ($r->source === 'rs') {
-                return $rsRows[$r->id];
+                $row = $rsRows[$r->id];
+                $row->extras = $extras[(int) $r->id] ?? null;
+
+                return $row;
             }
             $r->has_raw = isset($raw[(string) $r->legacy_id]);
             $r->room_revenue = (float) $r->amount;
@@ -68,6 +74,46 @@ class ProfileHistory
         return new LengthAwarePaginator($rows, $total, $perPage, $page, ['pageName' => self::PAGE]);
     }
 
+    /**
+     * RS PMS konaklamasının trace / misafir isteği (pms_traces), özel isteği (pms_reservation_special_requests) ve notları (rezervasyon
+     * notları, açıklama, iç not): misafir yeniden geldiğinde geçmiş istekler görülsün ("3 yıl önce sert yastık istedi"). Fidelio'nun trace /
+     * tercih görünümleri henüz bilinmiyor: Fidelio satırında yok.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array{traces: list<string>, requests: list<string>, notes: list<string>}>
+     */
+    public static function extras(array $ids): array
+    {
+        if (! $ids) {
+            return [];
+        }
+        $out = [];
+        $add = function (int $id, string $kind, ?string $text) use (&$out) {
+            $text = trim((string) $text);
+            if ($text !== '') {
+                $out[$id] ??= ['traces' => [], 'requests' => [], 'notes' => []];
+                $out[$id][$kind][] = $text;
+            }
+        };
+        foreach (DB::table('pms_traces')->where('traceable_type', Reservation::class)->whereIn('traceable_id', $ids)->orderBy('trace_date')->orderBy('id')
+            ->get(['traceable_id', 'trace_date', 'message']) as $t) {
+            $add((int) $t->traceable_id, 'traces', Carbon::parse($t->trace_date)->format('d.m.Y').' '.$t->message);
+        }
+        foreach (DB::table('pms_reservation_special_requests as x')->join('pms_special_requests as q', 'q.id', '=', 'x.special_request_id')->whereIn('x.reservation_id', $ids)
+            ->orderBy('x.id')->get(['x.reservation_id', 'q.code', 'q.name', 'x.note']) as $q) {
+            $add((int) $q->reservation_id, 'requests', $q->name.($q->note ? ' ('.$q->note.')' : ''));
+        }
+        foreach (DB::table('pms_reservations')->whereIn('id', $ids)->get(['id', 'guest_comments', 'internal_notes']) as $r) {
+            $add((int) $r->id, 'notes', $r->guest_comments);
+            $add((int) $r->id, 'notes', $r->internal_notes);
+        }
+        foreach (DB::table('pms_notes')->where('notable_type', Reservation::class)->whereIn('notable_id', $ids)->orderBy('id')->get(['notable_id', 'note']) as $n) {
+            $add((int) $n->notable_id, 'notes', $n->note);
+        }
+
+        return $out;
+    }
+
     /** Profilin Fidelio geçmiş satırları (RS PMS'te aynı rezervasyon olanlar hariç); grup / kaynak profilinde kaynakta bilgi yok: null */
     public static function legacy(Profile $profile): ?Builder
     {
@@ -77,9 +123,17 @@ class ProfileHistory
         if ($profile->type === 'individual') {
             $legacyIds = LegacyStays::legacyIdsOf($profile->id);
 
-            // Fidelio'da birleşmiş profil (merged_into_id) satırı taşınmaz: ona birleştirilmiş profillerinkiler de
-            return $q->where(fn ($w) => $w->whereIn('s.profile_id', LegacyStays::mergedIds($profile->id))
-                ->when($legacyIds, fn ($o) => $o->orWhere(fn ($n) => $n->whereNull('s.profile_id')->where('s.legacy_system', FidelioImporter::SYSTEM)->whereIn('s.profile_legacy_id', $legacyIds))));
+            $ids = LegacyStays::mergedIds($profile->id);
+            $mine = fn ($w, string $a) => $w->whereIn($a.'.profile_id', $ids)
+                ->when($legacyIds, fn ($o) => $o->orWhere(fn ($n) => $n->whereNull($a.'.profile_id')->where($a.'.legacy_system', FidelioImporter::SYSTEM)->whereIn($a.'.profile_legacy_id', $legacyIds)));
+
+            // Fidelio'da birleşmiş profil (merged_into_id) satırı taşınmaz: ona birleştirilmiş profillerinkiler de. Asıl misafir ile ek misafiri
+            // birleşmişse aynı konaklamanın ek misafir satırı gösterilmez (satır silinmez; misafir satırı görünür). `replaced` (Fidelio'da misafiri
+            // değişmiş) satır görünmez.
+            return $q->whereIn('s.role', ['guest', 'accompanying'])->where(fn ($w) => $mine($w, 's'))
+                ->where(fn ($w) => $w->where('s.role', 'guest')->orWhereNotExists(fn ($e) => $e->selectRaw('1')->from(LegacyStays::TABLE.' as s2')
+                    ->whereColumn('s2.property_id', 's.property_id')->whereColumn('s2.legacy_system', 's.legacy_system')->whereColumn('s2.legacy_id', 's.legacy_id')
+                    ->where('s2.role', 'guest')->where(fn ($w2) => $mine($w2, 's2'))));
         }
         $column = ['company' => 'company_legacy_id', 'travel_agent' => 'agent_legacy_id'][$profile->type] ?? null;
         // RS PMS'te açılmış (Fidelio numarası olmayan) profile birleştirilmiş Fidelio şirketi / acentası: onların numaraları

@@ -3,7 +3,6 @@
 namespace App\Domain\Profiles\Services;
 
 use App\Domain\Migration\LegacyRawRecords;
-use App\Domain\Migration\LegacyStays;
 use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
@@ -76,8 +75,6 @@ class ProfileAnonymizer
         $this->scrubPerson($profile, $userId, $deleted);
         // Değişiklik kaydındaki değerler (birleştirme kaydındaki ad dahil)
         DB::table('pms_audit_logs')->where('auditable_type', 'profile')->whereIn('auditable_id', $chain)->update(['old_values' => null, 'new_values' => null]);
-        // Fidelio geçmiş konaklamaları (salt okunur liste): zincirin (yalnız bireysel, chainIds) satırları silinir
-        LegacyStays::forgetProfile((int) $profile->property_id, $chain);
         $this->scrubLegacyRaw($profile, $deleted);
         // Yalnız profil no'ları ve sayılar: kişisel veri yok
         Audit::record('profile', $profile->id, 'anonymized', null, ['reason' => $reason, 'merged_profiles' => array_slice($chain, 1), 'deleted' => array_filter($deleted)], null, $profile->property_id);
