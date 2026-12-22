@@ -118,7 +118,7 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
             $room = trim((string) ($current['ROOMNUMBER'] ?? ''));
             $out[] = ['id' => (string) $id, 'status' => self::status($head), 'room' => $room !== '' ? $room : null,
                 'arrival' => FidelioImporter::date((string) ($head['ARRIVALDATE'] ?? '')), 'departure' => FidelioImporter::date((string) ($head['DEPARTUREDATE'] ?? '')),
-                'name' => trim((string) ($head['GUESTNAME'] ?? '')) ?: null, 'raw' => $rows];
+                'name' => trim((string) ($head['GUESTNAME'] ?? '')) ?: null, 'rooms' => max(1, (int) ($head['NOOFROOMS'] ?? 1)), 'raw' => $rows];
         }
 
         return $out;

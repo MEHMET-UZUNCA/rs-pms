@@ -476,7 +476,10 @@ class FidelioImporter
                 12 => 'cancelled',
                 default => null,   // 5, 6, 9 çıkmış · 13 no-show: aktarılmaz (arşiv)
             };
-            if ($status === null || ($status === 'cancelled' && ! $this->options['with_cancelled'])) {
+            // İptal varsayılan aktarılmaz; ama daha önce aktarılmış rezervasyon (ve kardeşleri) Fidelio'da iptal edildiyse iptal işlenir
+            $known = $status === 'cancelled' && ! $this->options['with_cancelled'] && DB::table('pms_reservations')->where('property_id', $this->propertyId)
+                ->where('legacy_system', self::SYSTEM)->where('legacy_id', (string) $legacy)->exists();
+            if ($status === null || ($status === 'cancelled' && ! $this->options['with_cancelled'] && ! $known)) {
                 $stats['skipped']++;
                 $reason = $status === 'cancelled' ? 'cancelled' : ($calc === 13 ? 'no_show' : 'status_'.$calc);
                 $stats['skipped_reasons'][$reason] = ($stats['skipped_reasons'][$reason] ?? 0) + 1;
@@ -645,6 +648,20 @@ class FidelioImporter
         if ($existing && DB::table('pms_postings')->whereIn('reservation_id', array_values($existing))->where('source', '<>', 'import')->exists()) {
             return null;   // RS PMS'te işlem görmüş: üzerine yazılmaz
         }
+        // Önceki tarihler: tarih değişirse eski geceler de envanterde yeniden sayılır (denetim bulgu 6)
+        $old = $existing ? DB::table('pms_reservations')->whereIn('id', array_values($existing))->selectRaw('MIN(arrival_date) AS a, MAX(departure_date) AS d')->first() : null;
+        // Oda sayısı düştüyse fazla kardeşler (X-k, k > oda sayısı) iptal edilir (denetim bulgu 3)
+        $dropped = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
+            ->where('legacy_id', 'like', $legacy.'-%')->whereNotIn('legacy_id', $keys)->get(['id', 'legacy_id', 'status', 'arrival_date', 'departure_date'])
+            ->filter(fn ($r) => preg_match('/^'.preg_quote($legacy, '/').'-\d+$/', (string) $r->legacy_id));
+        foreach ($dropped as $r) {
+            if (in_array($r->status, ['tentative', 'confirmed', 'waitlist', 'inquiry'], true)) {
+                DB::table('pms_reservations')->where('id', $r->id)->update(['status' => 'cancelled', 'cancelled_at' => now(), 'room_id' => null, 'updated_at' => now()]);
+                DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->update(['status' => 'cancelled', 'room_id' => null, 'updated_at' => now()]);
+                DB::table('pms_reservation_status_logs')->insert(['reservation_id' => $r->id, 'from_status' => $r->status, 'to_status' => 'cancelled',
+                    'business_date' => $this->property->current_business_date->toDateString(), 'user_id' => $this->userId, 'created_at' => now()]);
+            }
+        }
         $bookingId = null;
         if ($rooms > 1) {
             $bookingId = DB::table('pms_reservations')->whereIn('id', array_values($existing) ?: [0])->value('booking_id')
@@ -700,6 +717,10 @@ class FidelioImporter
             $range = DB::table('pms_reservations')->whereIn('id', $ids)->selectRaw('MIN(arrival_date) AS a, MAX(departure_date) AS d')->first();
             $arrival = min($arrival, substr((string) $range->a, 0, 10));
             $to = max($to, CarbonImmutable::parse(substr((string) $range->d, 0, 10))->subDay()->toDateString());
+        }
+        foreach (array_merge($old && $old->a ? [$old] : [], $dropped->map(fn ($r) => (object) ['a' => $r->arrival_date, 'd' => $r->departure_date])->all()) as $range) {
+            $arrival = min($arrival, substr((string) $range->a, 0, 10));   // eski tarihler / iptal edilen kardeşler de yeniden sayılır
+            $to = max($to, substr((string) $range->d, 0, 10));
         }
 
         return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to)];
@@ -887,7 +908,7 @@ class FidelioImporter
     private function importBalanceRows(iterable $rows, string $file): array
     {
         $batch = $this->batch('balances', $file);
-        $stats = ['read' => 0, 'used' => 0, 'windows' => 0, 'posted' => 0, 'skipped_ledger' => 0, 'not_in_house' => 0, 'failed' => 0,
+        $stats = ['read' => 0, 'used' => 0, 'windows' => 0, 'posted' => 0, 'already' => 0, 'mismatch' => 0, 'skipped_ledger' => 0, 'not_in_house' => 0, 'failed' => 0,
             'fidelio_balance' => 0.0, 'imported_balance' => 0.0];
         $this->loadReservationMap();
         $code = TransactionCode::query()->where('property_id', $this->propertyId)->where('code', $this->options['balance_code'])->first();
@@ -934,6 +955,22 @@ class FidelioImporter
                 $stats['windows']++;
                 $stats['fidelio_balance'] = round($stats['fidelio_balance'] + $amount, 2);
                 if (abs($amount) < 0.005) {
+                    continue;
+                }
+                // Yeniden çalıştırma (denetim bulgu 5): devir kaydı bir kez yazılır. Varsa yazılmaz; bakiye değiştiyse fark raporlanır,
+                // folyodaki gerçek tutar toplanır (yanlış toplam gösterilmez). Fark elle düzeltilir (docs/06 §6.6).
+                $previous = DB::table('pms_postings')->where('idempotency_key', 'fidelio-balance-'.$res.'-'.$windowId)->first(['id', 'amount', 'reversed_by_id']);
+                if ($previous) {
+                    $onFolio = $previous->reversed_by_id ? 0.0 : round((float) $previous->amount, 2);
+                    $stats['imported_balance'] = round($stats['imported_balance'] + $onFolio, 2);
+                    if (abs($onFolio - $amount) < 0.005) {
+                        $stats['already']++;
+                    } else {
+                        $stats['mismatch']++;
+                        $this->error($batch, $res.'/'.$windowId, MigrationNote::make('pms.migration.balance_mismatch',
+                            ['folio' => number_format($onFolio, 2, '.', ''), 'source' => number_format($amount, 2, '.', '')]));
+                    }
+
                     continue;
                 }
                 try {

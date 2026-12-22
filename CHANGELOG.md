@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Fidelio denetim bulguları 3–6.**
+  - Çok odalı rezervasyon (X, X-2, X-3): canlı eşitlemede iptal, no-show, giriş ve çıkış bütün kardeşlere işler; oda sayısı düşünce
+    fazla kardeşler iptal edilir (canlı eşitleme ve parti aktarımı).
+  - Fidelio'da kesinleşen opsiyon artık donmaz: durum uyar, envanter yeniden sayılır, tarihler tazelenir. Mutabakat opsiyon ↔ kesin çiftini fark sayar.
+  - Parti aktarımı daha önce aktarılmış ve Fidelio'da iptal edilmiş rezervasyonu iptal eder (iptaller varsayılan yine aktarılmaz).
+  - Bakiye aktarımı yeniden çalışınca: devir kaydı yeniden yazılmaz; bakiye değiştiyse "bakiye değişti" hatası, rapordaki toplam folyodaki gerçek tutar.
+  - Tarih değişince eski ve yeni aralığın envanteri yeniden sayılır.
+  - docs/06, docs/18. (M.U)
 - **Fidelio aktarımı: içerideki misafir geçişi ve canlı eşitleme Fidelio'yu taramaz.** Durum süzgeci (`CALCULATEDSTATUS`) indekssizse her
   sayfada view'ın tamamını tarıyordu.
   - İçerideki misafirler: yanına geliş aralığı (iş gününden 60 gün geriye – yarın; ekrandan ayarlanır). Kimlik listesi bir kez okunur,

@@ -68,6 +68,13 @@ Santral ve TV kuyruğu (`PbxService`), onay mektubu, cari ekstre e-postası ve g
 *Şimdi eşitle* ile de çalıştırılır. `--now` yalnız aralığı atlar: kip veri aktarımı ya da paralel dönem olmalı ve modül açık olmalı.
 Geçiş tamamlandıysa (`done`) ya da kip kapalıysa komut hiçbir tesiste eşitleme yapmaz.
 
+- *Çok odalı rezervasyon.* Fidelio'da NOOFROOMS > 1 olan rezervasyon RS PMS'te X, X-2, X-3 … olur. İptal, no-show, giriş ve çıkış
+  bütün kardeşlere işler (oda kaynakta yalnız X'tedir; odasız kardeşin girişi yapılamazsa hata olarak mutabakatta görünür).
+  Oda sayısı düşerse fazla kardeşler iptal edilir.
+- *Opsiyon ↔ kesin.* RS PMS'te opsiyon, Fidelio'da kesin (ya da tersi) olan rezervasyonun durumu kaynağa uyar, envanter yeniden sayılır,
+  sonra tarihler ve geceler tazelenir. Personel durumu RS PMS'te elle değiştirdiyse korunur ("korundu"). Mutabakat bu çifti fark sayar.
+- Eşitleme bir RS PMS kuralına takılırsa (dolu oda, servis dışı oda, kapasite) değişiklik yapılmaz; "hata" olarak günlüğe ve mutabakata düşer.
+
 *Değişmeyen kayıt atlanır (HATA-50).* Her aktarılan rezervasyonun kaynak satırlarının özeti (`pms_reservations.legacy_hash`,
 sha1: alanlar ve gece satırları sıralı, korunan alan grupları dahil) saklanır. Sonraki turda özet aynıysa rezervasyon yeniden
 aktarılmaz; değiştiyse geceler fark ile yazılır (değişen gece güncellenir, eksik eklenir, fazla silinir; değişmeyene dokunulmaz).

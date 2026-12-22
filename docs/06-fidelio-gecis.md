@@ -81,7 +81,12 @@ güncellenen / atlanan / hatalı sayıları, duruma göre rezervasyon sayısı, 
 bakiye toplamı, RS PMS'te bulunmayan kodlar (kaç kayıtta), ilk 50 hata. Her bölüm `pms_legacy_import_batches`'e, hatalar `pms_legacy_import_errors`'a yazılır.
 
 Tekrar çalıştırmak güvenlidir: profil ve rezervasyon `legacy_id` ile güncellenir, bakiye kaydı bir kez yazılır. RS PMS'te işlem görmüş
-(aktarım dışında folyo kaydı olan) rezervasyonun üzerine yazılmaz. Deneme aktarımında rapor rakamları Suite8'in gelen / içeride / bakiye
+(aktarım dışında folyo kaydı olan) rezervasyonun üzerine yazılmaz.
+- **Bakiye yeniden çalışınca:** pencerenin devir kaydı varsa yeniden yazılmaz. Fidelio'daki bakiye değiştiyse fark yazılmaz,
+  "bakiye değişti" hatası düşer (folyodaki ve Fidelio'daki tutar) ve elle düzeltilir. Rapordaki aktarılan bakiye folyodaki gerçek tutardır.
+- **Çok odalı rezervasyon (X, X-2, X-3):** durum hepsine yazılır. Oda sayısı düşerse fazla kardeşler (X-k, k > oda sayısı) iptal edilir.
+- **İptal:** iptaller varsayılan aktarılmaz; ama daha önce aktarılmış rezervasyon Fidelio'da iptal edildiyse iptal işlenir (kardeşleriyle).
+- **Envanter:** tarih değişince hem eski hem yeni aralık yeniden sayılır (eski geceler satılmış kalmaz). Deneme aktarımında rapor rakamları Suite8'in gelen / içeride / bakiye
 raporlarıyla karşılaştırılır (6.2 adım 5). PROISV'de olmayanlar (depozitolar, cari açık kalemler, izler, bloklar) geçiş gecesi ayrı devralınır.
 
 ## 6.5 Fiyatlar (rezervasyon gecelerinden)
