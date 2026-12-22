@@ -731,9 +731,14 @@ class FidelioImporter
             || DB::table('pms_profile_identities')->where('profile_id', $id)->pluck('document_number')->contains(fn ($n) => PlainData::unreadable($n)));   // okunamayan numara onarılır
         if ($documents && $this->childWritable($id, 'documents', $created, $same, 'PERSONAL_DOC_NUMBER', implode(', ', array_column($documents, 1)))) {
             foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
-                ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => match ($docType) {
+                $country = match ($docType) {
                     'tc_id' => 'TR', 'kktc_id' => 'KK', default => $data['nationality_code']
-                }]);
+                };
+                if ($docType !== 'id_card') {   // ae: tanınmayan koddan kimlik kartı yazılmış belge, kod eşlenince yeniden okumada doğru türe geçer
+                    DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', ProfileService::documentHash($number))
+                        ->where('document_type', 'id_card')->update(['document_type' => $docType, 'issuing_country' => $country, 'updated_at' => now()]);
+                }
+                ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $country]);
             }
             $this->marks->save($id, 'documents');
         }
@@ -1317,7 +1322,11 @@ class FidelioImporter
      */
     private function documentType(?string $value, ?string $nationality = null, ?string $number = null): string
     {
-        $v = Str::upper((string) $value);
+        $raw = trim((string) $value);
+        $v = Str::upper((string) ($this->map['document_types'][$raw] ?? $raw));   // eslesme.json: XX → PAS (ya da doğrudan passport)
+        if (in_array(Str::lower($v), self::DOCUMENT_TYPES, true)) {
+            return Str::lower($v);
+        }
         if ($v === 'IDC' || $v === 'ID') {
             return match (true) {
                 $nationality === 'KK' => 'kktc_id',
@@ -1331,8 +1340,24 @@ class FidelioImporter
             str_contains($v, 'EHL') || str_contains($v, 'DRIV') => 'driving_license',
             str_contains($v, 'KKTC') => 'kktc_id',
             str_contains($v, 'TC') => 'tc_id',
-            default => 'id_card',
+            default => $this->unknownDocumentType($raw),
         };
+    }
+
+    /** RS PMS belge türleri (pms_profile_identities.document_type) */
+    private const DOCUMENT_TYPES = ['passport', 'id_card', 'tc_id', 'kktc_id', 'driving_license'];
+
+    /**
+     * Tanınmayan belge türü kodu (test bulgusu ae): kayıt yine kimlik kartı olarak yazılır, ama sessizce değil: veri farkına "tanınmayan kod"
+     * olarak Fidelio'nun ham koduyla düşer. eslesme.json `document_types` ile eşlenince yeniden okumada belge doğru türe geçer, fark kalkar.
+     */
+    private function unknownDocumentType(string $raw): string
+    {
+        if ($raw !== '') {   // ham kayda Fidelio'nun ham kodu (eşlenmiş olsa da)
+            $this->issues[] = ['PERSONAL_DOC_TYPE', 'unknown_code', $raw];
+        }
+
+        return 'id_card';
     }
 
     /** TC kimlik numarası denetimi (11 hane, ilk hane 0 değil, 10. ve 11. hane sağlaması). */

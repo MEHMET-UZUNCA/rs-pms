@@ -13,6 +13,9 @@
   rezervasyon ayrıca sayılır. Günün hareketlerinde yerel birimi tutmayan tek satır artık POS / oda geliri karşılaştırmasını durdurmaz:
   birimiyle ayrı fark satırı olur, kalan karşılaştırılır. Veri farkında HES kodu, medeni hal, gerekçe metni ve iletişim değeri de kişisel
   sayılır (örnek gösterilmez). (M.U)
+- **Fidelio: tanınmayan belge türü sessizce kimlik kartı olmaz (test bulgusu ae):** bilinmeyen `PERSONAL_DOC_TYPE` (ör. XX) belgesi yine
+  kimlik kartı olarak yazılır, ama veri farkına "Tanınmayan kod" olarak ham koduyla düşer. `eslesme.json` `document_types` ile
+  eşlenince yeniden okumada belge doğru türe geçer (çift belge açılmaz), fark kalkar. Belge: docs/06. Test: `LegacyGapTest`. (M.U)
 - **Fidelio aktarımı: hata veren / yarım kalan parti doğru görünür (test bulgusu af):** hata veren parti kartta önceki partinin
   "1.000 kayıt"ıyla başarılı görünüyordu; öldürülen (kill, kesin sınır) ya da takılı kalan parti "Son partiler"de hiç yoktu. Artık
   listede *Hata* ya da *Yarım kaldı* olarak, okunan ve yeni sayısı o denemenin gerçekten yaptığıyla (yazma izinden) yer alır; kartın

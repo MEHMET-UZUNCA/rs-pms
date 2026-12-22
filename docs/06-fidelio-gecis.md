@@ -75,6 +75,10 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 { "rate_codes": { "RACK": "BAR" }, "market_segments": { "IN": "IND" }, "reservation_types": { "6PM": "OPT" }, "countries": { "XX": "CY" } }
 ```
 
+Kimlik belgesi türü (`PERSONAL_DOC_TYPE`: PAS, IDC, EHL, KKTC, TC …) tanınmazsa (ör. `XX`) belge yine kimlik kartı (`id_card`) olarak
+yazılır, ama sessizce değil: veri farkına "Tanınmayan kod" olarak Fidelio'nun ham koduyla düşer. `eslesme.json`'a
+`"document_types": { "XX": "PAS" }` (ya da doğrudan `"passport"`) konunca yeniden okumada belge doğru türe geçer, fark kalkar.
+
 Eşlenmiş kod RS PMS'te yoksa eksik olan eşlenmiş koddur (`RACK → BAR`'da `BAR`): Geçiş Merkezi'nin eksik kod listesi, hata notu, aktarım
 raporu ve "Tanımı aç" onu kullanır (açılan tanımın `legacy_id`'si Fidelio kodu `RACK`); ekran ikisini birlikte "RACK → BAR" diye gösterir
 (`pms_legacy_missing_codes.source_code`). Veri farkının ham kaydına (`pms_legacy_extras`) ve örneklerine her zaman Fidelio'nun ham

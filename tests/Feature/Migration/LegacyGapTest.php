@@ -87,6 +87,38 @@ class LegacyGapTest extends DomainTestCase
         $this->assertSame(['ZZ'], json_decode((string) DB::table('pms_legacy_field_gaps')->where('column_name', 'countries')->value('examples'), true));
     }
 
+    /**
+     * Test bulgusu ae: tanınmayan belge türü (XX) sessizce kimlik kartı olmaz: kayıt yine yazılır, veri farkına "tanınmayan kod" olarak
+     * ham koduyla düşer; eslesme.json `document_types` ile eşlenince yeniden okumada belge doğru türe geçer, fark kalkar.
+     */
+    public function test_unknown_document_type_is_kept_and_logged_then_fixed_after_mapping(): void
+    {
+        $row = self::row('1', ['PERSONAL_DOC_TYPE' => 'XX', 'PERSONAL_DOC_NUMBER' => 'P1234567']);
+        $type = fn () => DB::table('pms_profile_identities')->where('profile_id', DB::table('pms_profiles')->where('legacy_id', '1')->value('id'))->pluck('document_type')->all();
+        $this->import([$row, self::row('2', ['PERSONAL_DOC_TYPE' => 'PAS', 'PERSONAL_DOC_NUMBER' => 'U7654321'])]);
+        $this->assertSame(['id_card'], $type());
+        $this->assertSame(1, $this->gaps()['PERSONAL_DOC_TYPE|unknown_code'] ?? null);
+        $this->assertSame(['XX'], json_decode((string) DB::table('pms_legacy_field_gaps')->where('column_name', 'PERSONAL_DOC_TYPE')->value('examples'), true));
+        $this->assertSame('XX', json_decode((string) DB::table('pms_legacy_extras')->where('legacy_id', '1')->value('data'), true)['PERSONAL_DOC_TYPE'] ?? null);
+
+        // Kod eşlendi (XX → PAS): yeniden okumada belge pasaport olur, çift belge açılmaz, fark kalkar
+        $dir = sys_get_temp_dir().'/fidelio-doc-map-'.uniqid();
+        mkdir($dir);
+        $h = fopen($dir.'/PRO_ISV_PROFILEINFO.csv', 'w');
+        fputcsv($h, array_keys($row), ';', '"', '');
+        fputcsv($h, array_map(fn ($v) => (string) $v, array_values($row)), ';', '"', '');
+        fclose($h);
+        file_put_contents($dir.'/eslesme.json', json_encode(['document_types' => ['XX' => 'PAS']]));
+        try {
+            app(FidelioImporter::class)->run($this->property, $dir, ['only' => ['profiles']]);
+        } finally {
+            array_map('unlink', glob($dir.'/*'));
+            rmdir($dir);
+        }
+        $this->assertSame(['passport'], $type());
+        $this->assertSame(0, $this->gaps()['PERSONAL_DOC_TYPE|unknown_code']);
+    }
+
     public function test_screen_csv_decision_and_promote(): void
     {
         $this->import([self::row('1', ['HOBBY' => 'Golf']), self::row('2', ['HOBBY' => 'Yelken']), self::row('3')]);
