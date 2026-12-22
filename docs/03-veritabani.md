@@ -634,6 +634,7 @@ cancelled_by         FK            null
 cancel_reason_code_id FK           null
 cancellation_number  VARCHAR(20)   null
 no_show_at           TIMESTAMP     null
+no_show_fee_method   VARCHAR(10)   null      — Elle no-show'da ücret kararı (percent / amount / free / policy / kept); doluysa gece kapanışı ceza yazmaz (docs/22)
 waitlist_priority    SMALLINT      null
 -- Diğer
 is_walk_in, is_day_use BOOLEAN

@@ -8,6 +8,7 @@ use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ManualNoShow;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -313,5 +314,21 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->sync();
         $this->assertSame('in_house', $this->res('8901')->status, json_encode(DB::table('pms_migration_changes')->get(['field', 'result', 'note'])));
         $this->assertSame(['failed', 'applied'], $this->results('8901', 'status'));
+    }
+
+    /** Elle no-show personel değişikliğidir: kaynak hâlâ "rezerve" ya da "içeride" derken eşitleme ezmez, ücret kararı durur. */
+    public function test_manual_no_show_is_not_overwritten(): void
+    {
+        $this->source->live = $this->rows('8901', $this->bd, $this->d(3), 0);
+        $this->sync();
+        $r = $this->res('8901');
+        $this->assertSame('confirmed', $r->status);
+        app(ManualNoShow::class)->mark($r, ['method' => 'amount', 'amount' => 700.0], true, $this->user->id);
+        foreach ([0, 3] as $calculated) {   // rezerve, içeride
+            $this->source->live = $this->rows('8901', $this->bd, $this->d(4), $calculated, 'DBL3');
+            $this->sync();
+            $this->assertSame(['no_show', null, 'amount'], [$this->res('8901')->status, $this->res('8901')->room_id, $this->res('8901')->no_show_fee_method]);
+        }
+        $this->assertSame([700.0], DB::table('pms_postings')->where('reservation_id', $r->id)->pluck('amount')->map(fn ($a) => (float) $a)->all());
     }
 }

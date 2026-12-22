@@ -110,6 +110,7 @@
                                 @if ($r->status === 'in_house' && $r->check_in_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'reservations.checkin')) data-url-undo="{{ route('reservations.undo-check-in', $r) }}" @endif
                                 @if ($r->status === 'checked_out' && $r->check_out_business_date?->isSameDay($businessDate) && Gate::allows('permission', 'front_office.undo_checkout')) data-url-undo-checkout="{{ route('reservations.undo-check-out', $r) }}" @endif
                                 @if ($canCancel && in_array($r->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) data-url-cancel="{{ route('reservations.cancel', $r) }}" data-url-penalty="{{ route('reservations.cancel-penalty', $r) }}" @endif
+                                @if ($canCancel && in_array($r->status, ['tentative', 'confirmed'], true)) data-url-no-show="{{ route('reservations.no-show', $r) }}" data-url-no-show-form="{{ route('reservations.no-show-form', $r) }}" @endif
                                 @if ($canQueue && in_array($r->status, ['confirmed', 'tentative'], true) && $r->arrival_date?->isSameDay($businessDate) && ! $r->queued_at) data-url-queue="{{ route('queue.add', $r) }}" @endif
                                 @class(['is-inactive' => in_array($r->status, ['cancelled', 'no_show'], true)])>
                                 @foreach ($columns as $col)
@@ -192,6 +193,7 @@
                     <button class="btn btn-side w-full" data-needs-selection="res-grid" data-action="undoCheckout" data-hotkey="alt+y"><span class="truncate" title="{{ __('pms.res.undo_check_out') }}">{{ __('pms.res.undo_check_out_short') }}</span> <span class="kbd ml-auto">Alt+Y</span></button></form>
             @endcan
             @if ($canCancel)
+                <button type="button" form="no-show-form" class="btn btn-side" data-needs-selection="res-grid" data-action="noShow" data-modal-open="no-show-dialog" data-hotkey="alt+h">{{ __('pms.nsh.button') }} <span class="kbd ml-auto">Alt+H</span></button>
                 <button type="button" form="cancel-form" class="btn btn-side" data-needs-selection="res-grid" data-action="cancel" data-modal-open="cancel-dialog" data-hotkey="alt+x">{{ __('pms.res.cancel') }} <span class="kbd ml-auto">Alt+X</span></button>
             @endif
             <button type="button" class="btn btn-side mt-auto" data-modal-open="columns-dialog" data-hotkey="alt+k">{{ __('pms.res.columns') }} <span class="kbd ml-auto">Alt+K</span></button>
@@ -226,6 +228,7 @@
     </form>
 </div>
 @if ($canCancel)
+@include('reservations._no-show-dialog')
 {{-- Rezervasyon iptali: neden zorunlu --}}
 <div id="cancel-dialog" data-modal hidden class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
     <form method="POST" id="cancel-form" class="win w-[32rem] max-w-full" role="dialog" aria-modal="true" aria-labelledby="cancel-title">

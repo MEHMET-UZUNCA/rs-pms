@@ -484,7 +484,7 @@ class ReservationService
             $boards = $this->nightBoards($reservation, true);
             $meta = $this->overrideMeta($reservation);
             $this->dropNights($reservation, ['cancelled', 'expected']);   // HATA-101
-            $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null, 'cancellation_number' => null,
+            $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null, 'no_show_fee_method' => null, 'cancellation_number' => null,
                 'arrival_date' => $arrival->toDateString(), 'nights' => $arrival->diffInDays($reservation->departure_date), 'updated_by' => $userId]);
             $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards, $meta);
@@ -1017,6 +1017,14 @@ class ReservationService
 
             return $reservation->fresh();
         });
+    }
+
+    /** Rezervasyon seçeneklerindeki "no-show sonrası oda durumu": no-show'un boşalttığı odaya (yalnız boşsa) uygulanır. */
+    public function roomAfterNoShow(int $propertyId, ?int $roomId): void
+    {
+        if ($roomId && ($status = ReservationOptions::roomStatus($propertyId, 'status_after_no_show'))) {
+            DB::table('pms_rooms')->where('id', $roomId)->where('fo_status', 'vacant')->update(['hk_status' => $status, 'hk_status_changed_at' => now()]);
+        }
     }
 
     /** FD-3: içerideki misafirin kapanmakta olan gecesi değişecekse gece kapanışının bitmesi beklenir. */
