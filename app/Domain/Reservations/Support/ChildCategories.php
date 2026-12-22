@@ -20,7 +20,7 @@ class ChildCategories
     /** Kategori → rezervasyon / gece kolonu ve form alanı */
     public const FIELDS = [1 => 'child_band_1', 2 => 'child_band_2', 3 => 'child_band_3', self::OTHER => 'child_other'];
 
-    /** Bu yaştan itibaren yetişkin (hiçbir kategoriye girmiyorsa) */
+    /** Öneride bu yaştan itibaren yetişkin (kategori aralığı kapsasa da) */
     private const ADULT_AGE = 18;
 
     /** @return array{1: int, 2: int, 3: int, 4: int} */
@@ -115,8 +115,8 @@ class ChildCategories
     }
 
     /**
-     * Misafir ve refakatçi profillerindeki doğum tarihine göre (geliş tarihindeki yaş) önerilen dağılım. Doğum tarihi olmayan çocuklar
-     * şimdiki kategorilerinde kalır. Doğum tarihli çocuk yoksa ya da dağılım zaten uyuyorsa null.
+     * Misafir ve refakatçilerin doğum tarihine (geliş tarihindeki yaş), doğum tarihi yoksa refakatçiye elle yazılan yaşa göre önerilen
+     * dağılım. Yaşı bilinmeyen çocuklar şimdiki kategorilerinde kalır. Yaşı bilinen çocuk yoksa ya da dağılım zaten uyuyorsa null.
      *
      * @return array<string, int>|null alan => sayı
      */
@@ -127,18 +127,19 @@ class ChildCategories
         }
         $active = self::bands((int) $reservation->property_id)->filter(fn ($b) => $b->is_active);
         $arrival = CarbonImmutable::parse($reservation->arrival_date);
-        $ids = DB::table('pms_reservation_guests')->where('reservation_id', $reservation->id)->pluck('profile_id')->push($reservation->profile_id)->filter()->unique();
+        $ages = DB::table('pms_reservation_guests')->where('reservation_id', $reservation->id)->pluck('age', 'profile_id');   // profil başına tek satır
         $known = self::normalize([]);
-        foreach (DB::table('pms_profiles')->whereIn('id', $ids)->whereNotNull('birth_date')->pluck('birth_date') as $birth) {
-            $birth = CarbonImmutable::parse($birth);
-            if ($birth->gt($arrival)) {
+        foreach (DB::table('pms_profiles')->whereIn('id', $ages->keys()->push($reservation->profile_id)->filter()->unique())->pluck('birth_date', 'id') as $id => $birth) {
+            $age = $ages[$id] ?? null;
+            if ($birth !== null) {   // doğum tarihi elle yazılan yaştan üstün
+                $birth = CarbonImmutable::parse($birth);
+                $age = $birth->gt($arrival) ? null : (int) $birth->diffInYears($arrival);
+            }
+            if ($age === null || $age >= self::ADULT_AGE) {
                 continue;
             }
-            $age = (int) $birth->diffInYears($arrival);
-            $band = $active->first(fn ($b) => $age >= $b->age_from && $age <= $b->age_to)?->band ?? ($age < self::ADULT_AGE ? self::OTHER : null);
-            if ($band !== null) {
-                $known[(int) $band]++;
-            }
+            $band = $active->first(fn ($b) => $age >= $b->age_from && $age <= $b->age_to)?->band ?? self::OTHER;
+            $known[(int) $band]++;
         }
         $current = $reservation->childBands();
         if (array_sum($known) === 0) {

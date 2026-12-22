@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\ChildCategories;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\ReservationFixtureTestCase;
 
@@ -141,6 +142,33 @@ class ChildAgeCategoryTest extends ReservationFixtureTestCase
         $this->assertSame([2, 0, 0, 0, 2], $this->counts($r));   // kendiliğinden değişmez
         $this->save($r, ['child_band_1' => 1, 'child_band_2' => 0, 'child_band_3' => 1, 'child_other' => 0]);
         $this->get(route('reservations.edit', $r))->assertOk()->assertDontSee('data-child-suggest', false);
+    }
+
+    public function test_typed_companion_age_feeds_the_suggestion_when_there_is_no_birth_date(): void
+    {
+        $guest = function (Reservation $r, ?string $birth, ?int $age, string $role = 'child') {
+            $id = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'Refakatçi', 'birth_date' => $birth]);
+            DB::table('pms_reservation_guests')->insert(['reservation_id' => $r->id, 'profile_id' => $id, 'role' => $role, 'age' => $age, 'created_at' => now(), 'updated_at' => now()]);
+        };
+        $suggest = fn (Reservation $r) => ($s = ChildCategories::suggest($r->fresh())) ? array_values($s) : null;
+
+        $r = $this->book('2026-12-05', '2026-12-07', ['child_bands' => [1 => 2]]);
+        $guest($r, null, 13);   // yalnız yaş: CA3
+        $this->assertSame([1, 0, 1, 0], $suggest($r));
+        $this->actingAs($this->user());
+        $this->get(route('reservations.edit', $r))->assertOk()->assertSee(e('{"child_band_1":1,"child_band_2":0,"child_band_3":1,"child_other":0}'), false);
+        $guest($r, '2020-12-01', 13);   // ikisi de var: doğum tarihi üstün (6 yaş, CA2) ve kişi bir kez sayılır
+        $this->assertSame([0, 1, 1, 0], $suggest($r));
+
+        $b = $this->book('2026-12-05', '2026-12-07', ['child_bands' => [1 => 1]]);
+        $guest($b, null, 18, 'accompanying');   // 18 ve üstü yetişkin
+        $guest($b, '1980-01-01', 5, 'accompanying');   // doğum tarihi yetişkin: elle yaş kullanılmaz
+        $this->assertNull($suggest($b));
+        DB::table('pms_child_age_bands')->where('property_id', $this->property)->where('band', 3)->update(['age_to' => 20]);
+        $this->assertNull($suggest($b));   // kategori aralığı 18'i kapsasa da
+        DB::table('pms_child_age_bands')->where('property_id', $this->property)->where('band', 1)->update(['age_from' => 1]);
+        $guest($b, null, 0);   // 0 yaş "boş" değildir; kategorisi yoksa Other CA
+        $this->assertSame([0, 0, 0, 1], $suggest($b));
     }
 
     public function test_sharer_keeps_other_children_when_the_room_type_changes(): void

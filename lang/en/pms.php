@@ -585,7 +585,7 @@ return [
     ],
     'child' => [
         'other' => 'Other CA', 'other_hint' => 'Children in no age category. They count as persons; the rate code has no price for them.', 'other_free' => 'no charge',
-        'suggest' => 'By profile birth dates on arrival: :list', 'apply' => 'Apply', 'err_total' => 'At most :max children per reservation.',
+        'suggest' => 'By guest ages on arrival (birth date, otherwise the entered age): :list', 'apply' => 'Apply', 'err_total' => 'At most :max children per reservation.',
         'note' => 'No rate is defined for Other CA: these children count as persons and are free of charge.',
     ],
     'block' => [
