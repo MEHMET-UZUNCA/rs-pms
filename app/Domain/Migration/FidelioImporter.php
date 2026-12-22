@@ -558,6 +558,20 @@ class FidelioImporter
      * @param  list<int>  $ids
      * @return list<int>
      */
+    /**
+     * Fidelio paylaşım numarası (SHARENUMBER) → RS PMS paylaşım grubu. RS PMS'te elle kurulan grup, gruptaki en küçük rezervasyon id'sini
+     * alır (ReservationService::share); Fidelio numarası olduğu gibi yazılsaydı, aynı sayıdaki RS PMS grubuyla birleşip ilgisiz
+     * rezervasyonları aynı odaya bağlardı (prova bulgusu). Fidelio grupları ayrı sayı aralığında tutulur.
+     */
+    public const SHARE_OFFSET = 9_000_000_000;
+
+    public static function shareGroup(mixed $raw): ?int
+    {
+        $raw = trim((string) $raw);
+
+        return ctype_digit($raw) && (int) $raw > 0 ? self::SHARE_OFFSET + (int) $raw : null;
+    }
+
     private function anonymized(array $ids): array
     {
         return DB::table('pms_profiles')->whereIn('id', $ids)->whereNotNull('anonymized_at')->pluck('id')->map(fn ($v) => (int) $v)->all();
@@ -1154,7 +1168,7 @@ class FidelioImporter
             'company_profile_id' => $this->linkedProfile($this->s($head, 'COMPANYNAME_ID')),
             'agent_profile_id' => $this->linkedProfile($this->s($head, 'AGENTNAME_ID')),
             'source_profile_id' => $this->namedProfile('source', $this->s($head, 'SOURCENAME')),
-            'share_group_id' => ctype_digit((string) $this->s($head, 'SHARENUMBER')) ? (int) $this->s($head, 'SHARENUMBER') : null,
+            'share_group_id' => self::shareGroup($this->s($head, 'SHARENUMBER')),
             'booker_name' => $profileId && $this->anonymized([$profileId]) ? null : $this->s($head, 'BOOKER'),   // KVKK
             'arrival_date' => $arrival, 'departure_date' => $departure,
             'original_departure_date' => self::date($this->s($head, 'ORIGINAL_DEPARTUREDATE')) ?? $departure,

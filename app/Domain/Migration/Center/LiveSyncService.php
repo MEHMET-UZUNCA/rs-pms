@@ -575,7 +575,7 @@ class LiveSyncService
         if (! $roomId) {
             return null;
         }
-        $share = $r?->share_group_id ?? (ctype_digit((string) ($rec['raw'][0]['SHARENUMBER'] ?? '')) ? (int) $rec['raw'][0]['SHARENUMBER'] : null);
+        $share = $r?->share_group_id ?? FidelioImporter::shareGroup($rec['raw'][0]['SHARENUMBER'] ?? null);
 
         return DB::table('pms_reservations')->where('property_id', $propertyId)->where('room_id', $roomId)->where('status', 'in_house')
             ->when($r, fn ($q) => $q->where('id', '<>', $r->id))->when($this->vacating, fn ($q) => $q->whereNotIn('id', $this->vacating))
