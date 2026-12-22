@@ -228,6 +228,12 @@ class FidelioImporter
             try {
                 $this->track();
                 $this->touched['PROFILE_ID'] = true;
+                if (isset($this->profiles[$legacy]) && in_array($this->profiles[$legacy], $this->anonymized([$this->profiles[$legacy]]), true)) {
+                    $stats['skipped']++;   // KVKK: anonimleştirilmiş profil yeniden doldurulmaz
+                    $stats['skipped_reasons']['anonymized'] = ($stats['skipped_reasons']['anonymized'] ?? 0) + 1;
+
+                    continue;
+                }
                 [$id, $created] = DB::transaction(fn () => $this->saveProfile($legacy, $row));
                 if ($created === null) {   // RS PMS'te elle değiştirilmiş ya da birleştirilmiş: üzerine yazılmaz
                     $stats['skipped']++;
@@ -388,6 +394,17 @@ class FidelioImporter
     }
 
     /**
+     * Listeden anonimleştirilmiş profiller (KVKK: hiçbir aktarım yolu yeniden doldurmaz).
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    private function anonymized(array $ids): array
+    {
+        return DB::table('pms_profiles')->whereIn('id', $ids)->whereNotNull('anonymized_at')->pluck('id')->map(fn ($v) => (int) $v)->all();
+    }
+
+    /**
      * Profil RS PMS'te işlem gördü mü: personel düzenlemesi / birleştirme (değişiklik kaydı, kaynak elle) ya da Fidelio'da değil RS PMS'te
      * başka profile birleştirilmiş. Öyleyse yeniden aktarım üzerine yazmaz (Varsayılan (Suite8): canlı sistemdeki iş korunur).
      */
@@ -421,6 +438,11 @@ class FidelioImporter
             $id = $this->profiles[$legacy] ?? null;
             if ($id === null) {
                 $stats['unknown_profile']++;
+
+                continue;
+            }
+            if ($this->anonymized([$id])) {
+                $stats['anonymized'] = ($stats['anonymized'] ?? 0) + 1;
 
                 continue;
             }
@@ -460,6 +482,11 @@ class FidelioImporter
             $to = $this->profiles[(string) $this->s($row, 'LINKED_PROFILE_ID', '')] ?? null;
             if (! $from || ! $to || $from === $to) {
                 $stats['unknown_profile']++;
+
+                continue;
+            }
+            if ($this->anonymized([$from, $to])) {   // KVKK: anonim profile bağ kurulmaz
+                $stats['anonymized'] = ($stats['anonymized'] ?? 0) + 1;
 
                 continue;
             }
@@ -517,6 +544,11 @@ class FidelioImporter
             $number = ProfileExtrasService::normalizeMembership((string) $this->s($row, 'CARDVALUE', ''));
             if (! $id || $number === '') {
                 $stats['unknown_profile'] += $id ? 0 : 1;
+
+                continue;
+            }
+            if ($this->anonymized([$id])) {
+                $stats['anonymized'] = ($stats['anonymized'] ?? 0) + 1;
 
                 continue;
             }
@@ -777,7 +809,7 @@ class FidelioImporter
             'agent_profile_id' => $this->linkedProfile($this->s($head, 'AGENTNAME_ID')),
             'source_profile_id' => $this->namedProfile('source', $this->s($head, 'SOURCENAME')),
             'share_group_id' => ctype_digit((string) $this->s($head, 'SHARENUMBER')) ? (int) $this->s($head, 'SHARENUMBER') : null,
-            'booker_name' => $this->s($head, 'BOOKER'),
+            'booker_name' => $profileId && $this->anonymized([$profileId]) ? null : $this->s($head, 'BOOKER'),   // KVKK
             'arrival_date' => $arrival, 'departure_date' => $departure,
             'original_departure_date' => self::date($this->s($head, 'ORIGINAL_DEPARTUREDATE')) ?? $departure,
             'nights' => $dayUse ? 0 : count($nightRows),

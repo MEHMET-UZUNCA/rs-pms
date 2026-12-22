@@ -224,7 +224,8 @@ class ScanInboxService
         $scores = [];
         $unverified = [];
         $norm = fn (?string $s) => preg_replace('/[^A-Z]/', '', strtoupper(Str::ascii((string) $s)));
-        $own = fn ($q) => $q->where(fn ($w) => $w->where('p.property_id', $propertyId)->orWhereNull('p.property_id'))->whereNull('p.deleted_at')->whereNull('p.merged_into_id');
+        $own = fn ($q) => $q->where(fn ($w) => $w->where('p.property_id', $propertyId)->orWhereNull('p.property_id'))->whereNull('p.deleted_at')->whereNull('p.merged_into_id')
+            ->whereNull('p.anonymized_at');   // KVKK: anonim profil aday olmaz
         if (($mrz['document_number'] ?? '') !== '') {
             $rows = DB::table('pms_profile_identities as i')->join('pms_profiles as p', 'p.id', '=', 'i.profile_id')->where($own)
                 ->where('i.document_number_hash', ProfileService::documentHash((string) $mrz['document_number']))->get(['p.id', 'p.last_name', 'p.birth_date']);

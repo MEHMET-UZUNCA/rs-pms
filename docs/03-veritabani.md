@@ -331,6 +331,7 @@ photo_path           VARCHAR(500)  null
 privacy_notice_at    TIMESTAMP     null      — Aydınlatma metni onayı
 rsone_client_id      BIGINT        null      — RS ONE clients.id
 merged_into_id       FK self       null      — Birleştirilen mükerrer kayıt ‹F: MERGEDTO_PROFILE_ID›
+anonymized_at        TIMESTAMP     null      — KVKK anonimleştirme zamanı: aktarım, eşitleme, tarama, belge ekleme bir daha doldurmaz
 merged_at            TIMESTAMP     null      ‹F: MERGETIME›
 primary_contact_profile_id FK self null      — Şirketin ana irtibat kişisi ‹F: PRIMARY_CONTACT_ID›
 wedding_date         DATE          null      ‹F: WEDDINGDAY›

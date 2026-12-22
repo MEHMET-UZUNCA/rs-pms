@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Anonimleştirilmiş profil Fidelio'dan yeniden dolmaz** (inceleme 4): `pms_profiles.anonymized_at` (eski anonimleştirmeler değişiklik
+  kaydından işaretlenir). Parti, canlı eşitleme, eksik profil getirme, kimlik / bağ / kart okumaları profili atlar; rezervasyonu yapan adı
+  yazılmaz; tarama aday göstermez ve belge eklenmez. (M.U)
 - **Fidelio aktarımı RS PMS'te değişen profil alt kayıtlarını ezmez** (inceleme 3): adres, iletişim türleri, kimlik belgeleri,
   üyelik kartları ve bağlar için son aktarımın özeti tutulur (`pms_legacy_child_marks`); personel, tarama, birleştirme ya da API
   değiştirdiyse / sildiyse yeniden aktarım o türe dokunmaz, silinen bağ ve kart geri gelmez. (M.U)

@@ -2,12 +2,15 @@
 
 namespace Tests\Feature\Migration;
 
+use App\Domain\Core\Services\Scan\ScanInboxService;
 use App\Domain\Migration\Center\LiveSyncService;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
+use App\Domain\Profiles\Models\Profile;
+use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
@@ -283,5 +286,41 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertSame('Yeni Cad. 5', DB::table('pms_profile_addresses')->where('profile_id', $p)->value('line1'));
         $this->assertSame([0, 0], [DB::table('pms_profile_relations')->where('profile_id', $p)->count(), DB::table('pms_profile_memberships')->where('profile_id', $p)->count()]);
         $this->assertSame(['passport'], DB::table('pms_profile_identities')->where('profile_id', $p)->pluck('document_type')->all());
+    }
+
+    /** 4: anonimleştirilmiş profil hiçbir yoldan yeniden dolmaz (parti, kimlik / bağ / kart okumaları, rezervasyon, tarama). */
+    public function test_anonymized_profile_is_never_refilled(): void
+    {
+        $data = ['TELEPHONE' => '0392 111 11 11', 'EMAIL' => 'kisi@example.test', 'STREET1' => 'Sok. 1', 'TCIDNO' => '10000000146', 'TAXNUMBER' => '123', 'BIRTHDATE' => '1980-01-01'];
+        $src = $this->profileSource(['31', '32'], ['31' => $data]);
+        $src->links = [['PROFILE_ID' => 31, 'LINKED_PROFILE_ID' => 32, 'LINK_TYPE' => 'SPOUSE'], ['PROFILE_ID' => 32, 'LINKED_PROFILE_ID' => 31, 'LINK_TYPE' => 'SPOUSE']];
+        $src->identities = [['PROFILE_ID' => 31, 'TCKIMLIKNO' => '10000000146', 'UYRUGU' => 'TC']];
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $profile = Profile::query()->where('legacy_id', '31')->firstOrFail();
+        app(ProfileAnonymizer::class)->anonymize($profile, null);
+        $p = $profile->id;
+        DB::table('pms_profile_relations')->where(fn ($q) => $q->where('profile_id', $p)->orWhere('related_profile_id', $p))->delete();   // personel bağları da kaldırdı
+
+        $src->cards = [['PROFILE_ID' => 31, 'CARDROLE' => 3, 'CARDVALUE' => 'VAT-9', 'SHORTDESC' => 'VAT']];
+        $this->restart('profiles');
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $row = DB::table('pms_profiles')->where('id', $p)->first();
+        $this->assertSame(['Anonim', null, null, null], [$row->last_name, $row->first_name, $row->birth_date, $row->tax_number]);
+        $this->assertNotNull($row->anonymized_at);
+        foreach (['pms_profile_communications', 'pms_profile_addresses', 'pms_profile_identities', 'pms_profile_memberships'] as $t) {   // kart da eklenmez
+            $this->assertSame(0, DB::table($t)->where('profile_id', $p)->count(), $t);
+        }
+        $this->assertSame(0, DB::table('pms_profile_relations')->where(fn ($q) => $q->where('profile_id', $p)->orWhere('related_profile_id', $p))->count());
+
+        // Rezervasyon: rezervasyonu yapan adı yazılmaz
+        $this->source = $src;
+        $src->reservations = $this->rows('710', $this->d(-20), $this->d(-18), 0, null, ['PROFILE_ID' => 31, 'BOOKER' => 'Ali Veli']);
+        app(FidelioImporter::class)->importFrom('reservations', $this->property, $src->reservations, 'test', ['from' => $this->d(-60)]);
+        $this->assertNull(DB::table('pms_reservations')->where('legacy_id', '710')->value('booker_name'));
+
+        // Tarama: aday olmaz, belge eklenmez
+        $this->assertFalse(ProfileService::storeDocument($p, 'passport', 'U7654321', []));
+        $cands = app(ScanInboxService::class)->candidates($this->property, ['document_number' => '', 'last_name' => 'Anonim', 'birth_date' => '1980-01-01']);
+        $this->assertSame([], $cands);
     }
 }

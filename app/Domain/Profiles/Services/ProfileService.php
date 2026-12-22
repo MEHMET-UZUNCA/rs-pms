@@ -124,7 +124,8 @@ class ProfileService
     public static function storeDocument(int $profileId, string $type, string $number, array $extra = []): bool
     {
         $hash = self::documentHash($number);
-        if (DB::table('pms_profile_identities')->where('profile_id', $profileId)->where('document_number_hash', $hash)->exists()) {
+        if (ProfileAnonymizer::isAnonymized($profileId)   // KVKK: anonimleştirilmiş profile belge yazılmaz (aktarım, tarama)
+            || DB::table('pms_profile_identities')->where('profile_id', $profileId)->where('document_number_hash', $hash)->exists()) {
             return false;
         }
         $values = ['document_type' => $type, 'document_number' => $number, 'document_number_hash' => $hash, 'updated_at' => now()] + $extra;

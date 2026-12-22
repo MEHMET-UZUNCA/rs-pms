@@ -34,7 +34,8 @@ class ProfileAnonymizer
         DB::transaction(function () use ($profile, $userId, $reason) {
             $this->scrubInterfaceLogs($profile);   // SORU-27: ad, profil temizlenmeden önce okunur
             $profile->update(array_fill_keys(self::CLEAR, null) + ['last_name' => 'Anonim', 'display_name' => 'Anonim #'.$profile->id,
-                'store_private_data' => false, 'marketing_consent' => false, 'no_mailing' => true, 'no_emailing' => true, 'updated_by' => $userId]);
+                'store_private_data' => false, 'marketing_consent' => false, 'no_mailing' => true, 'no_emailing' => true, 'updated_by' => $userId,
+                'anonymized_at' => now()]);   // aktarım, eşitleme, tarama bir daha doldurmaz (isAnonymized)
             DB::table('pms_profile_communications')->where('profile_id', $profile->id)->delete();
             DB::table('pms_profile_addresses')->where('profile_id', $profile->id)->delete();
             DB::table('pms_profile_identities')->where('profile_id', $profile->id)->delete();
@@ -45,6 +46,11 @@ class ProfileAnonymizer
             DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profile->id)->update(['old_values' => null, 'new_values' => null]);
             Audit::record('profile', $profile->id, 'anonymized', null, ['reason' => $reason], null, $profile->property_id);
         });
+    }
+
+    public static function isAnonymized(int $profileId): bool
+    {
+        return DB::table('pms_profiles')->where('id', $profileId)->whereNotNull('anonymized_at')->exists();
     }
 
     /** Arayüz kayıtlarında ad yerine yazılan değer. */
