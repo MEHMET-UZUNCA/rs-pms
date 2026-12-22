@@ -16,6 +16,7 @@
     <div class="flex flex-1 min-h-0">
         <aside class="w-52 shrink-0 border-r border-line p-2 overflow-auto max-lg:hidden">@include('setup._tree')</aside>
         <div class="flex-1 min-w-0 overflow-auto p-4 flex flex-col gap-4">
+            @include('setup._fidelio-tabs', ['active' => 'sync'])
             @if ($errors->any())<div class="flash flash-error max-w-6xl" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
             @unless ($odbc)<div class="flash flash-error max-w-6xl" data-no-odbc>{{ __('pms.fidelio_sync.no_odbc') }}</div>@endunless
 

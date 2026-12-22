@@ -102,7 +102,31 @@ class FidelioImporter
         private readonly AvailabilityService $availability,
         private readonly FolioService $folios,
         private readonly PostingService $postings,
+        private readonly LegacyGapRecorder $gaps,
     ) {}
+
+    /** @var array<string, true> veri farkı: kayıt için okunan kolonlar (s() izler) */
+    private array $touched = [];
+
+    /** @var list<array{0: string, 1: string, 2: string}> veri farkı: kayıt için değer kayıpları [kolon, tür, ham değer] */
+    private array $issues = [];
+
+    /** Veri farkı için kaydı başlatır. */
+    private function track(): void
+    {
+        $this->touched = [];
+        $this->issues = [];
+    }
+
+    /** Alan uzunluğuna kesilen değer veri farkına "kesildi" olarak yazılır (ham değer saklanır). */
+    private function cut(?string $value, int $length, string $column): ?string
+    {
+        if ($value !== null && mb_strlen($value) > $length) {
+            $this->issues[] = [$column, 'truncated', $value];
+        }
+
+        return $value === null ? null : Str::limit($value, $length, '');
+    }
 
     /**
      * @param  array{dry_run?: bool, only?: list<string>, from?: ?string, with_cancelled?: bool, balance_code?: string, ledgers?: list<string>}  $options
@@ -200,6 +224,8 @@ class FidelioImporter
                 continue;
             }
             try {
+                $this->track();
+                $this->touched['PROFILE_ID'] = true;
                 [$id, $created] = DB::transaction(fn () => $this->saveProfile($legacy, $row));
                 if ($created === null) {   // RS PMS'te elle değiştirilmiş ya da birleştirilmiş: üzerine yazılmaz
                     $stats['skipped']++;
@@ -215,6 +241,7 @@ class FidelioImporter
                         $links[] = [$id, $column, $target];
                     }
                 }
+                $this->gaps->record($this->propertyId, 'profiles', 'PRO_ISV_PROFILEINFO', $legacy, [$row], $this->touched, $created, $this->issues);
             } catch (Throwable $e) {
                 if (isset($this->profiles[$legacy]) && ! DB::table('pms_profiles')->where('id', $this->profiles[$legacy])->exists()) {
                     unset($this->profiles[$legacy]);   // geri alınan yeni kayıt
@@ -232,6 +259,7 @@ class FidelioImporter
             }
         }
         $stats['links'] = $linked;
+        $this->gaps->flush();
         $this->finish($batch, $stats);
         $stats['batch_id'] = $batch;
 
@@ -268,10 +296,10 @@ class FidelioImporter
 
         $data = [
             'property_id' => $this->propertyId, 'type' => $type, 'status' => $status,
-            'last_name' => $individual ? Str::limit((string) $name1, 100, '') ?: null : null,
+            'last_name' => $individual ? $this->cut($name1, 100, 'NAME1') : null,
             'first_name' => $individual ? $name2 : null,
             'middle_name' => $individual ? $middle : null,
-            'company_name' => $individual ? null : Str::limit($display, 150, ''),
+            'company_name' => $individual ? null : $this->cut($display, 150, 'NAME1'),
             'display_name' => Str::limit($display, 200, ''),
             'salutation' => $this->s($row, 'ADDRESSGREETING'),
             'letter_greeting' => $this->s($row, 'LETTERGREETING'),
@@ -325,7 +353,7 @@ class FidelioImporter
             if ($value === null) {
                 continue;
             }
-            $values = ['value' => Str::limit($value, 150, ''), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : Phone::normalize($value, $this->propertyId),
+            $values = ['value' => $this->cut($value, 150, $column), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : Phone::normalize($value, $this->propertyId),
                 'is_primary' => true, 'updated_at' => now()];
             $existing = DB::table('pms_profile_communications')->where('profile_id', $id)->where('type', $kind)->orderByDesc('is_primary')->value('id');
             $existing
@@ -582,6 +610,7 @@ class FidelioImporter
         $min = $max = null;
         foreach ($groups as $legacy => $rows) {
             $stats['reservations']++;
+            $this->track();
             usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
             $head = $rows[0];
             $calc = (int) $this->s($head, 'CALCULATEDSTATUS', '0');
@@ -618,6 +647,8 @@ class FidelioImporter
                     continue;
                 }
                 [$ids, $created, $nights, $amount, $from, $to] = $result;
+                $this->gaps->record($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows,
+                    $this->touched + ['RESERVATION_ID' => true, 'DEPARTUREDATE' => true, 'CALCULATEDSTATUS' => true], $created, $this->issues);
                 $stats[$created ? 'created' : 'updated'] += count($ids);
                 $stats['by_status'][$status] = ($stats['by_status'][$status] ?? 0) + count($ids);
                 $stats['nights'] += $nights;
@@ -643,6 +674,7 @@ class FidelioImporter
         if ($min !== null) {
             $this->availability->rebuild($this->propertyId, CarbonImmutable::parse($min), CarbonImmutable::parse($max));
         }
+        $this->gaps->flush();
         $this->finish($batch, $stats + ['total' => $stats['reservations']]);
         $stats['batch_id'] = $batch;
 
@@ -749,7 +781,7 @@ class FidelioImporter
             'channel_code_id' => $this->lookup('channel_codes', 'pms_channel_codes', $this->s($head, 'CHANNELCODE'), false),
             'vip_level_id' => $this->lookup('vip_levels', 'pms_vip_levels', $this->s($head, 'VIPCODE'), false),
             'credit_limit' => self::number($this->s($head, 'CREDITLIMIT')),
-            'payment_instructions' => Str::limit((string) $this->s($head, 'BILLINGINFO'), 500, '') ?: null,
+            'payment_instructions' => $this->cut($this->s($head, 'BILLINGINFO'), 500, 'BILLINGINFO'),
             'pos_discount_code' => $this->s($head, 'POSDISCOUNT'),
             'external_reference' => $this->s($head, 'CRSRESNR'),
             'guest_comments' => $this->s($head, 'REMARKS'),
@@ -1151,6 +1183,7 @@ class FidelioImporter
         $id = $this->lookups[$table][Str::upper($mapped)] ?? null;
         if ($id === null) {
             $this->report['missing_codes'][$kind][$code] = ($this->report['missing_codes'][$kind][$code] ?? 0) + 1;
+            $this->issues[] = [$kind, 'unknown_code', $code];
             if ($required) {
                 throw new \RuntimeException("{$kind}: '{$code}' RS PMS'te yok");
             }
@@ -1170,6 +1203,7 @@ class FidelioImporter
         $found = $this->lookups['countries'][Str::upper($mapped)] ?? null;
         if ($found === null) {
             $this->report['missing_codes']['countries'][$code] = ($this->report['missing_codes']['countries'][$code] ?? 0) + 1;
+            $this->issues[] = ['countries', 'unknown_code', $code];
         }
 
         return $found;
@@ -1188,6 +1222,7 @@ class FidelioImporter
     /** Satırdan değer (boş → $default). */
     private function s(array $row, string $column, ?string $default = null): ?string
     {
+        $this->touched[$column] = true;
         $v = isset($row[$column]) ? trim((string) $row[$column]) : '';
 
         return $v === '' || Str::upper($v) === 'NULL' ? $default : $v;

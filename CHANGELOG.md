@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio veri farkı raporu.** Ayarlar → Fidelio aktarımı → *Veri farkı*: Fidelio'da dolu olup RS PMS'te saklanmayan kolonlar ve
+  değer kayıpları (kesildi, tanınmayan kod, okunamadı, birden çok değer), Fidelio şema değişikliği uyarısı. Kayıt başına bir kez sayılır
+  (yeniden aktarım çift saymaz); doluluk, en uzun değer, örnekler, "Alan açılsın mı?" kararı, CSV. Ham değer kayıt başına saklanır;
+  alan açılınca `pms:legacy-promote --field=… --from=…` boş alanlara taşır. (M.U)
 - **Fidelio profil ayrıntısı.** Her profil partisinde yalnız partinin kimlikleriyle: bağlı profiller (IND_FAM_LINKS → profil bağları; bağlı
   profil yoksa önce getirilir), üyelik kartları (MEMBERCARDINFO → A/R no, IATA, vergi no, sadakat, firma no), Fidelio konaklama / gelir
   geçmişi (kesimden önce ayrılanlar → profil istatistiğine eklenir, çift sayım yok). Parça okunamazsa parti durmaz; ekranda alt sayılar. (M.U)

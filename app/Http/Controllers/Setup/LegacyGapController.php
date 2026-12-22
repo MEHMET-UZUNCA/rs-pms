@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Http\Controllers\Setup;
+
+use App\Domain\Core\Models\Property;
+use App\Domain\Migration\LegacyGapRecorder;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Ayarlar → Fidelio aktarımı → Veri farkı (docs/06 §6.8): Fidelio'da dolu olup RS PMS'te alana yazılmayan kolonlar ve değer kayıpları.
+ * Doluluk oranı, tür, en uzun değer, örnekler (maskesiz: yalnız geçiş yetkisi görür), "Alan açılsın mı?" kararı, CSV.
+ */
+class LegacyGapController extends Controller
+{
+    public const DECISIONS = ['open', 'ignore'];
+
+    public function index(Request $request): View
+    {
+        $data = $request->validate(['kind' => ['nullable', Rule::in(LegacyGapRecorder::KINDS)], 'show' => ['nullable', Rule::in(['all', 'open'])]]);
+
+        return view('setup.fidelio-gaps', ['gaps' => self::rows(app(Property::class)->id, $data['kind'] ?? null, $data['show'] ?? null),
+            'kind' => $data['kind'] ?? null, 'show' => $data['show'] ?? null]);
+    }
+
+    public function export(): StreamedResponse
+    {
+        $rows = self::rows(app(Property::class)->id, null, 'all');
+
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\u{FEFF}");
+            fputcsv($out, ['entity', 'view', 'column', 'kind', 'non_empty', 'seen', 'fill_pct', 'max_length', 'examples', 'decision', 'first_seen_at', 'last_seen_at'], ';');
+            foreach ($rows as $r) {
+                fputcsv($out, [$r->entity, $r->view_name, $r->column_name, $r->kind, $r->non_empty, $r->seen, $r->fill, $r->max_length,
+                    implode(' | ', $r->examples), $r->decision, $r->first_seen_at, $r->last_seen_at], ';');
+            }
+            fclose($out);
+        }, 'fidelio-veri-farki-'.now()->format('Ymd-Hi').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function decide(Request $request, int $gap): RedirectResponse
+    {
+        $data = $request->validate(['decision' => ['nullable', Rule::in(self::DECISIONS)]]);
+        DB::table('pms_legacy_field_gaps')->where('property_id', app(Property::class)->id)->where('id', $gap)->update(['decision' => $data['decision'] ?? null]);
+
+        return back()->with('status', __('pms.fidelio_gaps.saved'));
+    }
+
+    /**
+     * Rapor satırları: doluluk = farklı kayıt sayısı / görülen kayıt (aynı view). Karar "gerek yok" olanlar "all" dışında gizlenir;
+     * "open" yalnız "alan açılsın" denenleri gösterir.
+     *
+     * @return Collection<int, object>
+     */
+    public static function rows(int $propertyId, ?string $kind, ?string $show): Collection
+    {
+        $all = DB::table('pms_legacy_field_gaps')->where('property_id', $propertyId)->get();
+        $seen = $all->where('kind', 'seen')->mapWithKeys(fn ($r) => [$r->view_name => (int) $r->non_empty]);
+
+        return $all->whereIn('kind', LegacyGapRecorder::KINDS)
+            ->when($kind, fn ($c) => $c->where('kind', $kind))
+            ->when($show === null, fn ($c) => $c->where('decision', '!==', 'ignore'))
+            ->when($show === 'open', fn ($c) => $c->where('decision', 'open'))
+            ->filter(fn ($r) => (int) $r->non_empty > 0 || str_starts_with($r->kind, 'schema_'))
+            ->map(function ($r) use ($seen) {
+                $r->seen = $seen[$r->view_name] ?? 0;
+                $r->fill = $r->seen > 0 ? round(100 * min((int) $r->non_empty, $r->seen) / $r->seen, 1) : null;
+                $r->examples = (array) json_decode((string) $r->examples, true);
+
+                return $r;
+            })
+            ->sortBy([['entity', 'asc'], [fn ($a, $b) => $b->non_empty <=> $a->non_empty]])->values();
+    }
+}

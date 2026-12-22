@@ -333,3 +333,34 @@ Otel Fidelio'yu kapatmadan RS PMS'i dener. Simphony → IFC8 → Fidelio yoluna 
   (oda gelirini karşılaştırmak için); eşitlemeye bağlı değildir.
 - **Mutabakat:** her sabah *Miscellaneous → Mutabakat* okunur ya da e-postayla gelir.
 
+
+## 6.8 Veri farkı (Ayarlar → Fidelio aktarımı → Veri farkı)
+
+Aktarılan her profil ve rezervasyonda Fidelio'da dolu olup RS PMS'te kaybolan veri sayılır. Amaç: canlıya geçmeden "hangi bilgi
+gelmiyor?" sorusunu veriyle yanıtlamak.
+
+- **Türler:**
+  - *Saklanmıyor:* importer'ın o kayıtta hiç okumadığı dolu kolon. Açıklama kolonları (`*_LONGDESC`, `*_SHORTDESC`, `*_DESC`) ve
+    türetilen ad kolonları sayılmaz (kod tablosundan / addan gelir).
+  - *Kesildi:* alan uzunluğunu aşan değer (soyad 100, firma adı 150, iletişim 150, ödeme talimatı 500).
+  - *Tanınmayan kod:* RS PMS kod tablolarında olmayan kod (kolon adı yerine kod türü yazılır: `countries`, `rate_codes`…).
+  - *Okunamadı:* `…DATE` kolonunda tarihe çevrilemeyen değer.
+  - *Birden çok değer:* e-postada iki `@`, telefon / faksta `;`, `,` ya da ` / `.
+  - *Fidelio'da yeni kolon / Fidelio'dan kalkan kolon:* view'ın kolon listesi ilk görüldüğünde saklanır, sonra değişirse uyarı.
+- **Sayım:** kayıt başına bir kez. Kaydın fark listesi `pms_legacy_extras.issues`'ta durur; yeniden aktarımda sayaç yalnız farkla
+  değişir (çift sayım yok). Değer Fidelio'da düzelirse sayaç düşer, ham kayıt silinir.
+- **Ham değer:** kayıt başına `pms_legacy_extras.data` (kolon → Fidelio'daki değer, kesilmeden). Kişisel veri içerebilir: ekran ve CSV
+  yalnız geçiş yetkisiyle açılır, örnekler maskesizdir (kolonun ne taşıdığını görmek için).
+- **Ekran:** kolon, tür, kayıt sayısı, doluluk (kayıt / görülen kayıt), en uzun değer, en çok 3 örnek, ilk / son görülme.
+  Tür süzgeci, "Gerek yok" denenleri gizleme, CSV indir (`;` ayraçlı, Excel için BOM'lu).
+- **Alan açılsın mı?** Her satırda karar: *Evet, alan açılsın* / *Gerek yok* / karar yok. Karar yalnız rapor içindir; alanı geliştirici açar.
+
+### Operatör için
+
+1. Profil ve rezervasyon aktarımı ilerlerken *Veri farkı* sekmesini açın; en çok kayıtta görülen satırlardan başlayın.
+2. Her satır için örneklere bakın: bilgi otelde kullanılıyorsa *Evet, alan açılsın*, kullanılmıyorsa *Gerek yok* seçin.
+3. CSV'yi indirip kararla birlikte geliştiriciye iletin.
+4. Alan açıldıktan sonra saklanan ham değerler taşınır (yalnız boş alanlar dolar, RS PMS'te girilmiş değer ezilmez; yeniden çalıştırmak güvenli):
+   `php artisan pms:legacy-promote --field=occupation --from=PROFESSION --entity=profiles --dry-run` ile sayın, sonra `--dry-run` olmadan
+   çalıştırın. Çok odalı rezervasyonda kardeşlerin (X-2, X-3) hepsine yazılır. Kimlik, bağ ve durum kolonlarına yazılmaz.
+5. *Fidelio'da yeni kolon* uyarısı Fidelio sürüm / view değişikliği demektir: geliştiriciye bildirin.
