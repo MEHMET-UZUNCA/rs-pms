@@ -293,16 +293,19 @@ class RocksHotelReferenceSeeder extends Seeder
         if (! $legacyFixed) {
             DB::table('pms_hk_status_codes')->where('property_id', $propertyId)->where('code', 'TU')->where('name', 'T.U')->update(['name' => 'Touch Up', 'updated_at' => now()]);
         }
-        // Döviz kuru kuralları (Fidelio Exchange Rates, 26.11.2026): Rate = TCMB döviz satış, Cash Rate = Rate − %5, Ratecode Rate = Rate.
+        // Döviz kuru kuralları (Fidelio Exchange Rates, 26.11.2026): Rate = KKTC Merkez Bankası döviz satış, Cash Rate = Rate − %5, Ratecode Rate = Rate.
         // Ekrandan değiştirilen kurala dokunulmaz.
         foreach (['EUR', 'USD', 'GBP', 'CHF', 'SEK', 'CAD', 'NOK', 'JPY', 'SAR', 'KWD', 'AUD', 'DKK'] as $currency) {
             DB::table('pms_exchange_rate_rules')->insertOrIgnore(['property_id' => $propertyId, 'currency_code' => $currency, 'base' => 'forex_sell',
                 'rate_margin_pct' => 0, 'cash_margin_pct' => -5, 'ratecode_margin_pct' => 0, 'is_auto' => true, 'created_at' => now(), 'updated_at' => now()]);
         }
-        // EUP / USP: bankadaki karşılığı EUR / USD (dış çıktılar, App\Support\CurrencyIso); kur elle (otomatik değil)
-        foreach (['EUP' => 'EUR', 'USP' => 'USD'] as $currency => $iso) {
-            DB::table('pms_exchange_rate_rules')->insertOrIgnore(['property_id' => $propertyId, 'currency_code' => $currency, 'source_currency_code' => $iso,
-                'is_auto' => false, 'created_at' => now(), 'updated_at' => now()]);
+        // Fidelio'nun ödeme dövizleri: EUP / USP = bankanın EUR / USD satış kuru, 2 ondalığa yuvarlı. Para birimi satırı yoksa kural açılmaz.
+        // EUP / USP kuralının tek yeri burası; 1. yayında elle açılmış kuralı 2026_12_29_120000 göçü otomatiğe çevirir.
+        foreach (['EUP' => 'EUR', 'USP' => 'USD'] as $currency => $bank) {
+            if (DB::table('pms_currencies')->where('code', $currency)->exists()) {
+                DB::table('pms_exchange_rate_rules')->insertOrIgnore(['property_id' => $propertyId, 'currency_code' => $currency, 'source_currency_code' => $bank, 'base' => 'forex_sell',
+                    'rate_margin_pct' => 0, 'cash_margin_pct' => 0, 'ratecode_margin_pct' => 0, 'round_decimals' => 2, 'is_auto' => true, 'created_at' => now(), 'updated_at' => now()]);
+            }
         }
 
         // Fiyat tanımları (Fidelio Rates, 26.11.2026). Pansiyon tipleri (Board type): No Board = paket yok.

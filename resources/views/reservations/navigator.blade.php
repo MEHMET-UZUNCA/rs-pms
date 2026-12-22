@@ -39,6 +39,7 @@
         <label><span class="field-label">{{ __('pms.res.company_agent') }}</span><input name="company" value="{{ $query['company'] }}" class="input" autocomplete="off"></label>
         <label><span class="field-label">{{ __('pms.res.arrival') }} <span class="text-muted">{{ __('pms.res.date_hint') }}</span></span><input name="arrival" value="{{ $query['arrival'] }}" class="input" autocomplete="off"></label>
         <label><span class="field-label">{{ __('pms.res.departure') }}</span><input name="departure" value="{{ $query['departure'] }}" class="input" autocomplete="off"></label>
+        @if ($query['stay'])<label><span class="field-label">{{ __('pms.res.stay_night') }}</span><input name="stay" value="{{ $query['stay'] }}" class="input" autocomplete="off"></label>@endif
         <div class="flex gap-2 md:col-span-2 xl:col-span-2">
             <select name="status" class="input min-w-36" aria-label="{{ __('pms.res.status') }}">
                 <option value="">{{ __('pms.res.all_statuses') }}</option>

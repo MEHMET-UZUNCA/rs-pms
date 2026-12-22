@@ -80,6 +80,10 @@
                     @endif
                     {!! $row('silence_'.$ch) !!}</tr>
             @endforeach
+            <tr data-module="fidelio_daily"><td>{{ $m['mod']['fidelio_daily'] }}</td>
+                <td><input type="hidden" name="daily_enabled" value="0"><input type="checkbox" name="daily_enabled" value="1" @checked($settings->enabled('fidelio_daily'))></td>
+                <td class="text-[12px]">{{ $m['daily_help'] }}</td>
+                {!! $row('fidelio_daily') !!}</tr>
             <tr data-module="night_audit"><td>{{ $m['mod']['night_audit'] }}</td>
                 <td><input type="hidden" name="audit_enabled" value="0"><input type="checkbox" name="audit_enabled" value="1" @checked($settings->enabled('night_audit'))></td>
                 <td class="text-[12px]">{{ $m['audit_help'] }}</td>

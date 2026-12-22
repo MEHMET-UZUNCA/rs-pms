@@ -6,6 +6,7 @@ use App\Domain\Core\Services\ExchangeRateService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
+use Database\Seeders\RocksHotelReferenceSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\Domain\DomainTestCase;
@@ -21,6 +22,7 @@ class ExchangeRateTest extends DomainTestCase
         $this->seed(DemoDataSeeder::class);   // iş günü 01.12.2026
         $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        ExchangeRateService::setSource($this->property, 'tcmb', null);   // örnek dosya TCMB'nin
     }
 
     private function xml(): string
@@ -46,7 +48,7 @@ class ExchangeRateTest extends DomainTestCase
     public function test_fetch_applies_rocks_rules_like_fidelio(): void
     {
         $count = app(ExchangeRateService::class)->fetch($this->property, $this->xml());
-        $this->assertSame(12, $count);
+        $this->assertSame(DB::table('pms_exchange_rate_rules')->where('property_id', $this->property)->count(), $count);
         $usd = app(ExchangeRateService::class)->current($this->property, 'USD');
         $this->assertSame('2026-12-01', $usd->business_date->toDateString());
         $this->assertEqualsWithDelta(50.6441, (float) $usd->posting_rate, 0.0001);       // Fidelio Rate 50,64
@@ -58,6 +60,61 @@ class ExchangeRateTest extends DomainTestCase
         DB::table('pms_exchange_rate_rules')->where('currency_code', 'EUR')->update(['base' => 'forex_buy', 'rate_margin_pct' => 2]);
         app(ExchangeRateService::class)->fetch($this->property, $this->xml());
         $this->assertEqualsWithDelta(55.2971 * 1.02, (float) app(ExchangeRateService::class)->current($this->property, 'EUR')->posting_rate, 0.0001);
+    }
+
+    /** Canlı ölçüm (KKTC Merkez Bankası döviz satış = Fidelio günlük kuru): EUP / USP bankanın EUR / USD satış kurunun 2 ondalığa yuvarlanmışı. */
+    public function test_eup_and_usp_are_the_bank_selling_rate_rounded_to_two_decimals(): void
+    {
+        $svc = app(ExchangeRateService::class);
+        foreach (['EUP', 'USP'] as $code) {
+            DB::table('pms_currencies')->insertOrIgnore(['code' => $code, 'name' => $code, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        DB::table('pms_exchange_rate_rules')->where('currency_code', 'EUR')->update(['rate_margin_pct' => 1]);
+        $this->seed(RocksHotelReferenceSeeder::class);
+        $this->seed(RocksHotelReferenceSeeder::class);
+        $this->assertSame(1.0, (float) DB::table('pms_exchange_rate_rules')->where('currency_code', 'EUR')->value('rate_margin_pct'), 'var olan kural ezilmez');
+        DB::table('pms_exchange_rate_rules')->where('currency_code', 'EUR')->update(['rate_margin_pct' => 0]);
+        $this->assertSame(['EUR', 'forex_sell', 2], array_values((array) DB::table('pms_exchange_rate_rules')->where('currency_code', 'EUP')->first(['source_currency_code', 'base', 'round_decimals'])));
+
+        $xml = fn (string $eur, string $usd) => "<KURLAR><Kur><Sembol>EUR</Sembol><Birim>1</Birim><Doviz_Alis>50,1</Doviz_Alis><Doviz_Satis>{$eur}</Doviz_Satis></Kur>"
+            ."<Kur><Sembol>USD</Sembol><Birim>1</Birim><Doviz_Alis>50,1</Doviz_Alis><Doviz_Satis>{$usd}</Doviz_Satis></Kur></KURLAR>";
+        foreach (['2026-12-21' => ['55,0322', '51,3241', 55.0322, 55.03, 51.3241, 51.32], '2026-12-22' => ['54,9999', '51,4406', 54.9999, 55.00, 51.4406, 51.44]] as $day => [$eur, $usd, $eurRate, $eup, $usdRate, $usp]) {
+            DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => $day]);
+            $svc->fetch($this->property, $xml($eur, $usd));
+            foreach (['EUR' => $eurRate, 'EUP' => $eup, 'USD' => $usdRate, 'USP' => $usp] as $code => $expected) {
+                $this->assertSame($expected, (float) $svc->current($this->property, $code, $day)->posting_rate, $code.' '.$day);
+            }
+            $this->assertSame([$eup, $eup], [(float) $svc->current($this->property, 'EUP', $day)->cash_rate, (float) $svc->current($this->property, 'EUP', $day)->ratecode_rate]);
+        }
+
+        // Sıra: kur → oran → yuvarlama, üç kurda; ekranda seçilir. Doğrudan girilen kur yuvarlanmaz
+        $this->actingAs($this->user)->put('/settings/exchange-rates/EUP', ['base' => 'forex_sell', 'source_currency_code' => 'EUR', 'rate_margin_pct' => '1', 'cash_margin_pct' => '-5',
+            'ratecode_margin_pct' => '2', 'round_decimals' => '1', 'is_auto' => '1'])->assertSessionHasNoErrors();
+        $r = $svc->current($this->property, 'EUP');
+        $this->assertSame([55.5, 52.2, 56.1], [(float) $r->posting_rate, (float) $r->cash_rate, (float) $r->ratecode_rate]);
+        $svc->manual($this->property, 'EUP', ['posting_rate' => 55.1234], $this->user->id);
+        $this->assertSame(55.1234, (float) $svc->current($this->property, 'EUP')->posting_rate);
+        $this->actingAs($this->user)->get('/settings/exchange-rates/EUP/edit')->assertOk()->assertSee('Rounding (decimals)');
+        $this->put('/settings/exchange-rates/EUP', ['base' => 'forex_sell', 'round_decimals' => '9'])->assertSessionHasErrors('round_decimals');
+    }
+
+    public function test_default_source_is_the_north_cyprus_central_bank_unless_chosen_on_screen(): void
+    {
+        $this->seed(RocksHotelReferenceSeeder::class);
+        $this->assertSame('tcmb', ExchangeRateService::source($this->property), 'ekrandaki seçim kalır');
+        DB::table('pms_settings')->where('key', ExchangeRateService::SETTING)->delete();
+        $this->assertSame('kktcmb', ExchangeRateService::source($this->property));
+        Http::fake(['mb.gov.ct.tr/*' => Http::response('<KURLAR><Kur><Sembol>USD</Sembol><Birim>1</Birim><Doviz_Satis>51,4406</Doviz_Satis></Kur></KURLAR>')]);
+        $this->artisan('pms:fetch-exchange-rates')->assertSuccessful();
+        Http::assertSent(fn ($r) => $r->url() === 'https://mb.gov.ct.tr/kur/gunluk.xml');
+        $this->assertSame(['51.44060000', 'kktcmb'], [(string) ($r = app(ExchangeRateService::class)->current($this->property, 'USD'))->posting_rate, $r->source]);
+    }
+
+    public function test_new_rule_starts_from_the_selling_rate(): void
+    {
+        DB::table('pms_exchange_rate_rules')->where('currency_code', 'SAR')->delete();
+        DB::table('pms_exchange_rate_rules')->insert(['property_id' => $this->property, 'currency_code' => 'SAR']);
+        $this->assertSame(['forex_sell', null], array_values((array) DB::table('pms_exchange_rate_rules')->where('currency_code', 'SAR')->first(['base', 'round_decimals'])));
     }
 
     public function test_command_uses_source_url_and_screen_shows_rates(): void

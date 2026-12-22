@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Console\Commands\GoLiveCheck;
 use App\Models\User;
 use App\Support\Heartbeat;
@@ -46,6 +47,7 @@ class GoLiveCheckTest extends DomainTestCase
         foreach (['scheduler', 'queue', 'simphony'] as $beat) {
             Heartbeat::beat($beat, 0);
         }
+        DB::table('pms_settings')->insert(['property_id' => $this->property, 'key' => ExchangeRateService::LAST_FETCH, 'value' => json_encode(['at' => now()->toIso8601String(), 'source' => 'kktcmb', 'count' => 12])]);
         DB::table('pms_pos_interfaces')->insert(['property_id' => $this->property, 'name' => 'Simphony', 'listen_port' => 5010, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         foreach (['FO1', 'FO2'] as $name) {
             $u = User::create(['username' => $name, 'name' => $name, 'email' => strtolower($name).'@rocks.test', 'password' => 'Gizli-sifre1', 'is_active' => true]);

@@ -21,7 +21,7 @@ use Throwable;
  */
 class FidelioRequests
 {
-    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live', 'components'];
+    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live', 'components', 'daily'];
 
     /** Zamanlayıcı turunda istek işlemeye ayrılan süre (sn): sonrakiler bir sonraki dakikaya kalır */
     public const TURN_SECONDS = 45;
@@ -159,6 +159,7 @@ class FidelioRequests
                 'estimate' => ['count' => $this->sync->estimate($p, (string) $r->entity)],
                 'balances' => $this->sync->balances($p, $user),
                 'live' => $this->live($p, $user, $owner),
+                'daily' => app(\App\Domain\Migration\Daily\FidelioDailyService::class)->run($p, $r->entity),   // entity: aralık ya da boş (docs/06 §6.9)
             };
             // Hata anahtarının varlığı yeter: metni boş olsa da istek "bitti" sayılmaz, genel metin yazılır
             $failed = array_key_exists('error', $result) || isset($result['busy']);

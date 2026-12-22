@@ -74,7 +74,7 @@ class NavigatorController extends Controller
         $property = app(Property::class);
         $bd = CarbonImmutable::parse($property->current_business_date);
         $filter = $request->query('f');
-        $hasQuery = collect(['name', 'room', 'no', 'company', 'arrival', 'departure', 'status'])->contains(fn ($k) => filled($request->query($k)));
+        $hasQuery = collect(['name', 'room', 'no', 'company', 'arrival', 'departure', 'stay', 'status'])->contains(fn ($k) => filled($request->query($k)));
         $filter = array_key_exists((string) $filter, self::FILTERS) ? $filter : ($hasQuery ? null : 'in-house');
         $arrival = BusinessDateInput::parse($request->query('arrival'), $bd);
         $departure = BusinessDateInput::parse($request->query('departure'), $bd);
@@ -112,6 +112,7 @@ class NavigatorController extends Controller
                 'name' => (string) $request->query('name'), 'room' => (string) $request->query('room'), 'no' => (string) $request->query('no'),
                 'company' => (string) $request->query('company'), 'status' => (string) $request->query('status'),
                 'arrival' => $arrival?->format('d.m.Y') ?? (string) $request->query('arrival'), 'departure' => $departure?->format('d.m.Y') ?? (string) $request->query('departure'),
+                'stay' => BusinessDateInput::parse($request->query('stay'), $bd)?->format('d.m.Y') ?? '',
             ],
             'selected' => (int) $request->query('selected', session('selected', 0)),
             'columns' => self::columns($request->user()), 'panel' => UserPreferences::get($request->user(), 'navigator.panel', 'm'),
@@ -427,6 +428,10 @@ class NavigatorController extends Controller
                 ->whereIn('agent_profile_id', DB::table('pms_profiles')->select('id')->where('display_name', 'like', $like($request->query('company'))))
                 ->orWhereIn('company_profile_id', DB::table('pms_profiles')->select('id')->where('display_name', 'like', $like($request->query('company'))))))
             ->when($arrival, fn (Builder $q) => $q->where('arrival_date', $arrival->toDateString()))
+            // O gece konaklayanlar (Mutabakat → Günlük doluluk bağlantısı): doluluk istatistiğindeki geceler
+            ->when(BusinessDateInput::parse($request->query('stay'), $bd), fn (Builder $q, $stay) => $q->whereIn('status', ['confirmed', 'in_house', 'checked_out', 'tentative'])->where('is_day_use', false)
+                ->whereExists(fn ($e) => $e->selectRaw('1')->from('pms_reservation_nights as sn')->whereColumn('sn.reservation_id', 'pms_reservations.id')
+                    ->where('sn.stay_date', $stay->toDateString())->where('sn.status', '<>', 'cancelled')))
             ->when($departure, fn (Builder $q) => $q->where('departure_date', $departure->toDateString()))
             ->when(array_key_exists((string) $request->query('status'), self::STATUSES), fn (Builder $q) => $q->where('status', $request->query('status')));
 

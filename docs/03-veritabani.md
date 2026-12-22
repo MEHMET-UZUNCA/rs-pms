@@ -100,6 +100,7 @@ pms_exchange_rates:  id, property_id FK, currency_code FK, business_date DATE �
                      max_exchange_amount DECIMAL(14,2) null — Tek işlemde azami bozdurma,
                      source VARCHAR(20) (manual / central_bank / fidelio), created_by, timestamps
                      UQ(property_id, currency_code, business_date, rate_type)
+pms_exchange_rate_rules: base varsayılan forex_sell; round_decimals TINYINT null — otel kurunun ondalığı (kur × oran'dan sonra; boş = yuvarlama yok)
 ```
 
 ### pms_taxes — Vergiler
@@ -192,6 +193,9 @@ color                CHAR(7)       null      — Oda planında renk
 is_pseudo            BOOLEAN                 — Sanal (PM) oda tipi; satılmaz, envantere girmez ‹F: YCAT_NOTINAVL›
 beds                 TINYINT                 — Oda başı yatak (yatak bazlı istatistik) ‹F: NOOFBEDS›
 legacy_id            VARCHAR(50)   null      ‹F: YCAT_ID›
+min_persons          SMALLINT      null      — Bilgi; davranışa etkisi yok ‹F: YCAT_MINNOOFPERSONS›
+not_sold_alone       BOOLEAN       null      — Bilgi ‹F: YCAT_DONTSELLALONE›
+is_suite             BOOLEAN       null      — Bilgi ‹F: YCAT_SUITE›
 is_bookable_online   BOOLEAN
 sort                 SMALLINT
 is_active            BOOLEAN
@@ -1250,9 +1254,13 @@ pms_legacy_profile_stats: id, profile_id FK unique (Fidelio profiline karşılı
 pms_legacy_late_stays:    id, property_id FK, profile_id FK, reservation_legacy_id (tesis içinde tekil), nights, arrival_date,
                           departure_date, room_revenue, other_revenue, updated_at — istatistik kesiminden sonra Fidelio'da çıkış yapmış,
                           RS PMS'e gelmemiş konaklama; kalan profilin özetine eklenir (docs/06 §6.6)
-pms_fidelio_sync_requests: id, property_id FK, kind (batch/trial/test/estimate/balances/live), entity null, user_id FK null,
+pms_fidelio_sync_requests: id, property_id FK, kind (batch/trial/test/estimate/balances/live/daily), entity null, user_id FK null,
                           status (queued/running/done/failed), result JSON metin, error, created_at, started_at, finished_at —
                           ekranın Fidelio işlem istekleri; zamanlayıcı ayrı süreçte kesin sınırla çalıştırır (docs/06 §6.6)
+pms_fidelio_daily_totals: id, property_id FK, source_view, business_date, item_legacy_id (oda tipi / döviz; otel toplamında ''), item_code,
+                          rooms, beds, ooo_rooms, oos_rooms, sold_/block_ definite/tentative, arrivals, departures, adults, children,
+                          pension_gross, pension_net, data JSON (ham satır), read_at — UQ(property_id, source_view, business_date, item_legacy_id);
+                          V8LIVE özetleri, yalnız karşılaştırma ve kur arşivi (docs/06 §6.9)
 pms_legacy_child_marks:   id, profile_id FK, kind (address/comm_<tür>/documents/memberships/relations), hash, updated_at
                           — aktarılan profil alt kayıtlarının son aktarımdaki özeti; tutmazsa RS PMS'te değişmiştir, yazılmaz (docs/06)
 ```

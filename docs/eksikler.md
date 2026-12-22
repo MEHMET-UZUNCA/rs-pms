@@ -23,7 +23,7 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 | # | Ne | Şu anki kayıt | Nereden bakılır |
 |---|---|---|---|
 | T1 | 2404 tipi ESF (French) ama açıklaması "Twin"; 2405 tipi EST (Twin) ama açıklaması "French" — yer değiştirmiş olabilir | 2404 ESF, 2405 EST (Fidelio'daki gibi) | Fidelio Rooms → 2404, 2405 ya da odaya bakarak |
-| T2 | KKTC Merkez Bankası kur adresi geliştirme ortamından açılmıyor | Varsayılan kaynak TCMB | KKTC MB okuyucusu yazılınca otel sunucusunda `php artisan pms:fetch-exchange-rates` denemesi |
+| T2 | KKTC Merkez Bankası kur adresi geliştirme ortamından açılmıyor | Varsayılan kaynak KKTC Merkez Bankası (otel kararı) | Otel sunucusunda `php artisan pms:fetch-exchange-rates` denemesi |
 | T3 | Simphony satış kalemi → departman kodu eşlemesi kalem adlarından kuruldu (3 alkollü → BVRG, 4 diğer → outlet Other, 5 → 470, 6 → 513, 7 → 510, 8 → 640). Fidelio IFC8 ayarı (SPH.XML / IFC8 Configuration → Sales) ile karşılaştırılmalı | docs/simphony-protokol.md §6 | IFC8 ekranı ya da ilk gün Fidelio ile yan yana kayıt |
 
 Çözülenler: fatura yeri — anlık (bireysel) müşteriler PMS'ten, cari hesaplar (şirket / acenta / City Ledger) Logo'dan (otel teyidi); 1308 = YMT (otel teyidi), oda durumu kuralları (yalnız check-out ve oda değişimi Dirty).
@@ -78,8 +78,8 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 
 ## Döviz kurları
 
-- KKTC Merkez Bankası (mb.gov.ct.tr/kur/gunluk.xml) geliştirme ortamından erişilemedi (yurt dışı IP'lere kapalı görünüyor); otel sunucusunda denenecek. Okuyucu Türkçe etiketleri (Sembol, Birim, Doviz_Alis, Efektif_Satis …) tanıyor; gerçek dosyadan bir örnek alınınca test eklenecek. O zamana kadar kaynak TCMB.
-- Fidelio'daki EUP (Pay Euro), USP (Pay US Dollar), UST (USD Travel Agency Curr.) ayrı kurlu sözde dövizler; kullanılıyorsa para birimi olarak açılıp kuralda bankadaki karşılığı (EUR/USD) seçilir.
+- KKTC Merkez Bankası (mb.gov.ct.tr/kur/gunluk.xml) geliştirme ortamından erişilemedi (yurt dışı IP'lere kapalı görünüyor); otel sunucusunda denenecek. Okuyucu Türkçe etiketleri (Sembol, Birim, Doviz_Alis, Efektif_Satis …) tanıyor; gerçek dosyadan bir örnek alınınca test eklenecek. Varsayılan kaynak KKTC Merkez Bankası'dır; çekilemezse `pms:health` HATA verir, Ayarlar → Döviz kurları'ndan TCMB seçilebilir.
+- EUP / USP: EUR / USD satış kurunun 2 ondalığa yuvarlanmışı, kural hazır (docs/06 §6.9). UST ve STR sabit kurludur; anlamları ve RS PMS'te gerekip gerekmedikleri otelden bekleniyor.
 - Sunucuda zamanlayıcı için cron gerekli: `* * * * * cd /var/www/rs-pms && php artisan schedule:run`.
 
 ## Onay mektubu

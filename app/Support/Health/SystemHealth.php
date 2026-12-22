@@ -2,6 +2,7 @@
 
 namespace App\Support\Health;
 
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Services\Scan\ScanInboxSettings;
 use App\Domain\Migration\Center\MigrationCenter;
 use App\Domain\Migration\Center\MigrationSettings;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  *  - Zamanlayıcı, kuyruk ve arayüz dinleyicileri (Simphony, santral, TV): Heartbeat kaydı (Ayarlar → Arka plan servisleri ile aynı sınırlar).
  *  - Gece kapanışı (tesis başına): takılı / yarıda kalmış / hata vermiş çalışma, ya da iş günü sabah (night_audit.health_due_hour) hâlâ açık.
  *    Paralel dönemde (RS PMS'te kapanış kapalı) geride kalan iş günü bilgi satırıdır: RS ve eski PMS'in açık günü.
+ *  - Döviz kurları (tesis başına): bugünün kuru bankadan alındı mı (sabah çekiminden önce dünkü yeter); kaynak elle ise iş gününün kurları.
  *  - Disk: storage ve yedek klasörlerinde boş alan (min-free-gb altı HATA, iki katının altı UYARI).
  *  - Yedek: son veritabanı yedeği 26 saatten, son dosya yedeği 50 saatten eski değil; ikinci kopya klasörü var (config/backup.php).
  *  - Saat dilimi (HATA-142): uygulama otel saatinde, veritabanı oturumu adlı bölgede, tesis saat dilimi aynı.
@@ -51,6 +53,7 @@ class SystemHealth
         $this->services((int) ($properties->first()->id ?? 0));
         foreach ($properties as $p) {
             $this->nightAudit($p);
+            $this->exchangeRates($p);
         }
         $this->disk();
         $this->backups();
@@ -190,6 +193,39 @@ class SystemHealth
         $overdue = $bd < $now->subDay()->toDateString() || ($bd < $now->toDateString() && $now->hour >= $due);
         $overdue ? $this->add($check, 'fail', "iş günü {$bd} hâlâ açık (otel saati {$now->format('d.m H:i')}, beklenen {$due}:00'a kadar); {$lastText}")
             : $this->add($check, 'ok', "iş günü {$bd}; {$lastText}");
+    }
+
+    /** Sabah çekimi 09:05'te (İstanbul, routes/console.php); bu saatten sonra bugünün çekimi beklenir */
+    private const RATES_DUE = '09:30';
+
+    private function exchangeRates(object $p): void
+    {
+        $check = "Döviz kurları ({$p->code})";
+        $bd = CarbonImmutable::parse($p->current_business_date)->toDateString();
+        $source = ExchangeRateService::source((int) $p->id);
+        $rules = DB::table('pms_exchange_rate_rules')->where('property_id', $p->id)->when($source !== 'manual', fn ($q) => $q->where('is_auto', true))->orderBy('currency_code')->pluck('currency_code');
+        if ($rules->isEmpty()) {
+            return;
+        }
+        $own = fn () => DB::table('pms_exchange_rates')->where('property_id', $p->id)->where('rate_type', 'day')->where('source', '<>', 'fidelio')->whereIn('currency_code', $rules);
+        $missing = $rules->diff($own()->where('business_date', $bd)->pluck('currency_code'));
+        $stale = $missing->intersect($own()->where('business_date', '<', $bd)->pluck('currency_code'));   // önceden kuru vardı, bugün yok
+        $note = ($stale->isNotEmpty() ? "; {$bd} için eksik: ".$stale->implode(', ') : '').($missing->diff($stale)->isNotEmpty() ? '; kuru hiç gelmeyen: '.$missing->diff($stale)->implode(', ') : '');
+        if ($source === 'manual') {
+            $this->add($check, $stale->isEmpty() && $missing->count() < $rules->count() ? 'ok' : 'warn', "kaynak elle{$note}");
+
+            return;
+        }
+        $last = (array) json_decode((string) DB::table('pms_settings')->where('property_id', $p->id)->where('key', ExchangeRateService::LAST_FETCH)->value('value'), true);
+        $at = isset($last['at']) ? CarbonImmutable::parse($last['at'])->setTimezone('Europe/Istanbul') : null;
+        $now = CarbonImmutable::now('Europe/Istanbul');
+        $expected = $now->format('H:i') >= self::RATES_DUE ? $now->toDateString() : $now->subDay()->toDateString();
+        if (! $at || $at->toDateString() < $expected) {
+            $this->add($check, 'fail', 'bugünün kuru alınamadı ('.$source.'); son çekim '.($at ? $at->format('d.m.Y H:i') : 'hiç yok').'; php artisan pms:fetch-exchange-rates ile deneyin ya da Ayarlar → Döviz kurları\'ndan elle girin');
+
+            return;
+        }
+        $this->add($check, $stale->isEmpty() && ((int) $last['count'] > 0 || $missing->count() < $rules->count()) ? 'ok' : 'warn', "son çekim {$at->format('d.m.Y H:i')} ({$source}, {$last['count']} döviz){$note}");
     }
 
     private function disk(): void

@@ -13,28 +13,35 @@ use SimpleXMLElement;
  * Döviz kurları: KKTC Merkez Bankası günlük kurları (XML) → otel kurları. PMS kurları her zaman kendi veritabanından okur
  * (pms_exchange_rates); banka yalnız günlük servis (pms:fetch-exchange-rates) tarafından okunur.
  *
- * Otel kuru = dayanak banka kuru (döviz/efektif alış/satış) × (1 + kâr payı / 100). Kâr payı eksi olabilir.
+ * Otel kuru = dayanak banka kuru (döviz/efektif alış/satış) × (1 + kâr payı / 100), sonra kuralın ondalığına yuvarlanır (boşsa yuvarlanmaz).
+ * Kâr payı eksi olabilir. Doğrudan girilen otel kuru yuvarlanmaz.
  * Fidelio'daki üç kur: Rate (folyo kuru), Cash Rate (nakit döviz alırken), Ratecode Rate (döviz fiyat kodları).
  */
 class ExchangeRateService
 {
     public const BASES = ['forex_buy', 'forex_sell', 'cash_buy', 'cash_sell'];
 
-    /** Kur kaynakları (Ayarlar → Döviz kurları). TCMB ile başlanır; KKTC Merkez Bankası sunucudan erişilince seçilir. */
+    /** Kur kaynakları (Ayarlar → Döviz kurları). Fidelio'nun kurları KKTC Merkez Bankası döviz satışla birebir aynıdır. */
     public const SOURCES = [
         'tcmb' => 'https://www.tcmb.gov.tr/kurlar/today.xml',
         'kktcmb' => 'https://mb.gov.ct.tr/kur/gunluk.xml',
         'manual' => null,
     ];
 
+    /** Ekrandan seçilmemişse */
+    public const DEFAULT_SOURCE = 'kktcmb';
+
     public const SETTING = 'exchange.source';
+
+    /** Son başarılı çekim (pms:health): {at, source, count} */
+    public const LAST_FETCH = 'exchange.last_fetch';
 
     public static function source(int $propertyId): string
     {
         $value = DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::SETTING)->value('value');
         $value = is_string($value) ? json_decode($value, true) : null;
 
-        return is_string($value) && array_key_exists($value, self::SOURCES) ? $value : 'tcmb';
+        return is_string($value) && array_key_exists($value, self::SOURCES) ? $value : self::DEFAULT_SOURCE;
     }
 
     public static function setSource(int $propertyId, string $source, ?int $userId): void
@@ -78,6 +85,8 @@ class ExchangeRateService
             $this->store($propertyId, $rule, $bankRates, $date, $source, $userId);
             $count++;
         }
+        DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => self::LAST_FETCH],
+            ['value' => json_encode(['at' => now()->toIso8601String(), 'source' => $source, 'count' => $count]), 'updated_at' => now(), 'created_at' => now()]);
 
         return $count;
     }
@@ -90,8 +99,8 @@ class ExchangeRateService
      */
     public function manual(int $propertyId, string $currency, array $rates, ?int $userId, string $source = 'manual'): ExchangeRate
     {
-        $rule = $this->rules($propertyId)->firstWhere('currency_code', $currency) ?? (object) ['currency_code' => $currency, 'base' => 'forex_buy',
-            'rate_margin_pct' => 0, 'cash_margin_pct' => 0, 'ratecode_margin_pct' => 0];
+        $rule = $this->rules($propertyId)->firstWhere('currency_code', $currency) ?? (object) ['currency_code' => $currency, 'base' => 'forex_sell',
+            'rate_margin_pct' => 0, 'cash_margin_pct' => 0, 'ratecode_margin_pct' => 0, 'round_decimals' => null];
         $date = Property::query()->findOrFail($propertyId)->current_business_date->toDateString();
 
         return $this->store($propertyId, $rule, array_filter([
@@ -221,7 +230,7 @@ class ExchangeRateService
     private function store(int $propertyId, object $rule, array $bank, string $date, string $source, ?int $userId, array $fixed = []): ExchangeRate
     {
         $base = $bank[$rule->base] ?? $bank['forex_buy'] ?? $bank['forex_sell'] ?? $bank['cash_buy'] ?? $bank['cash_sell'] ?? null;
-        $calc = fn (float $pct) => $base !== null ? round($base * (1 + $pct / 100), 6) : null;
+        $calc = fn (float $pct) => $base !== null ? round($base * (1 + $pct / 100), $rule->round_decimals === null ? 6 : (int) $rule->round_decimals) : null;
         $posting = $fixed['posting_rate'] ?? $calc((float) $rule->rate_margin_pct);
         if ($posting === null) {
             throw new RuntimeException(__('pms.err.fx_missing', ['currency' => $rule->currency_code]));

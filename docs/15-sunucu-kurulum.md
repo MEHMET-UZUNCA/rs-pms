@@ -127,6 +127,7 @@ echo '* * * * * www-data cd /var/www/rs-pms && php artisan schedule:run >> /dev/
 | Ne | Ne zaman |
 |---|---|
 | Döviz kurları (`pms:fetch-exchange-rates`) | 09:05 ve 15:40 (İstanbul) |
+| Fidelio günlük toplamları ve kurları (`pms:fidelio-daily --scheduled`) | 02:00–05:59 arası 10 dakikada bir denenir, gecede bir kez okur (Lefkoşa; docs/06 §6.9) |
 | Veritabanı yedeği (`pms:backup`) | 04:15 (ekler ve taramalar da, `--files`) ve 08 / 12 / 16 / 20:00 (Lefkoşa) |
 | KVKK anonimleştirme (`pms:anonymize-profiles`) | Her ayın 1'i 03:30 (saklama süresi girilmişse) |
 
@@ -570,6 +571,7 @@ geçişe özgü denetimleri ekler. Yedek yolları `config/backup.php`'den okunur
 | Servis: scheduler / queue | Zamanlayıcının son sinyali 3 dk'dan, kuyruk işçisinin sinyali 12 dk'dan eski. Sınırlar Ayarlar → Arka plan servisleri ekranıyla aynıdır. |
 | Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. Santral / TV dinleyicisi çalışıyor ama hat açık değilse (`link_status`) **UYARI**: karşı tarafın en son görüldüğü an ve kuyruktaki mesaj sayısı yazılır. İstemci kipindeki dinleyici bağlanmayı beklerken de sinyal verir (denetim 21). |
 | Gece kapanışı (tesis) | Kapanış takılı (süreç yok ya da `stale_minutes` boyunca sinyal yok), yarıda kalmış (iş günü ilerledi, `new_day` bitmedi; HATA-128) ya da hata vermiş. Ya da iş günü otel saatiyle sabah `night_audit.health_due_hour`'da hâlâ açık. Paralel dönemde (Geçiş Merkezi, RS PMS'te kapanış kapalı) geride kalan iş günü hata değil bilgidir: "paralel dönem: RS …, Fidelio açık günü …" (docs/28 §28.3). |
+| Döviz kurları (tesis) | Otomatik çekim 09:30'dan (İstanbul) sonra bugün, öncesinde dünden beri başarılı olmamış. Çekim başarılı ama daha önce kuru olan bir dövizin iş günü kuru yoksa **UYARI**. Kaynak *Elle* ise yalnız iş gününün eksik kurları **UYARI** olur. |
 | Disk | `storage`, `BACKUP_PATH` ya da `BACKUP_COPY_PATH`'te boş alan `--min-free-gb` (varsayılan 5 GB) altında; iki katının altı UYARI. Klasör yoksa da HATA. |
 | Yedek | Son veritabanı yedeği 26 saatten eski; ikinci kopya klasörü yok ya da içindeki son kopya 26 saatten eski. Dosya yedeği 50 saatten eskiyse UYARI. |
 | Tarama klasörü (tesis) | Ayarı açıkken klasör yok ya da okunamıyor. Ya da klasör bir ağ paylaşımı (cifs / nfs) olarak bağlı değil: paylaşım düşünce `/mnt/scan-inbox` sunucu diskinde boş bir klasör olarak kalır. Ya da son tarama hata verdi (docs/23). |

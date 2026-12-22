@@ -462,3 +462,230 @@ Toplam **13 view, 391 kolon**.
 | 2 | VIRTUALNUMBER | pms_virtual_numbers.number |
 | 3 | ISINUSE | pms_virtual_number_assignments.is_active |
 
+# V8LIVE ek kaynakları (karşılaştırma, kur, oda tipi tanımı)
+
+Asıl aktarım kaynağı değildir ([README](README.md)). Günlük view'ların her satırı bütün kolonlarıyla `pms_fidelio_daily_totals.data`'da ham durur;
+aşağıda ayrı sütunu ya da başka kullanımı olanlar yazılıdır. "Karşılaştırma": Mutabakat → Günlük doluluk (docs/18 §5).
+
+## PRO_DAILY_NOF_ROOM_BED_YCAT (4 kolon)
+
+| # | Fidelio kolonu | RS PMS |
+|---|---|---|
+| 1 | WDAT_DATE | pms_fidelio_daily_totals.business_date |
+| 2 | YRMS_YCAT_ID | pms_fidelio_daily_totals.item_legacy_id |
+| 3 | NOOFROOMS | pms_fidelio_daily_totals.rooms |
+| 4 | NOOFBEDS | pms_fidelio_daily_totals.beds |
+
+## PRO_DAILYROOMRATETOTAL (25 kolon)
+
+| # | Fidelio kolonu | RS PMS |
+|---|---|---|
+| 1 | YDET_DATE | pms_fidelio_daily_totals.business_date |
+| 2 | PENSION_GROSS | pms_fidelio_daily_totals.pension_gross — karşılaştırma: oda geliri |
+| 3 | PENSION_GROSS_COMP | Ham: `data` |
+| 4 | PENSION_GROSS_HUSE | Ham: `data` |
+| 5 | PENSION_NET | pms_fidelio_daily_totals.pension_net |
+| 6 | PENSION_NET_COMP | Ham: `data` |
+| 7 | PENSION_NET_HUSE | Ham: `data` |
+| 8 | BREAKDOWNTOTAL_GROSS | Ham: `data` |
+| 9 | BREAKDOWNTOTAL_GROSS_COMP | Ham: `data` |
+| 10 | BREAKDOWNTOTAL_GROSS_HUSE | Ham: `data` |
+| 11 | BREAKDOWNTOTAL_NET | Ham: `data` |
+| 12 | BREAKDOWNTOTAL_NET_COMP | Ham: `data` |
+| 13 | BREAKDOWNTOTAL_NET_HUSE | Ham: `data` |
+| 14 | PENSION_GROSS_GTD | Ham: `data` |
+| 15 | PENSION_GROSS_GTD_COMP | Ham: `data` |
+| 16 | PENSION_GROSS_GTD_HUSE | Ham: `data` |
+| 17 | PENSION_NET_GTD | Ham: `data` |
+| 18 | PENSION_NET_GTD_COMP | Ham: `data` |
+| 19 | PENSION_NET_GTD_HUSE | Ham: `data` |
+| 20 | BREAKDOWNTOTAL_GROSS_GTD | Ham: `data` |
+| 21 | BREAKDOWNTOTAL_GROSS_GTD_COMP | Ham: `data` |
+| 22 | BREAKDOWNTOTAL_GROSS_GTD_HUSE | Ham: `data` |
+| 23 | BREAKDOWNTOTAL_NET_GTD | Ham: `data` |
+| 24 | BREAKDOWNTOTAL_NET_GTD_COMP | Ham: `data` |
+| 25 | BREAKDOWNTOTAL_NET_GTD_HUSE | Ham: `data` |
+
+## PRO_EXCHANGERATES (11 kolon)
+
+| # | Fidelio kolonu | RS PMS |
+|---|---|---|
+| 1 | WDAT_DATE | pms_fidelio_daily_totals.business_date |
+| 2 | ZCUR_ID | pms_fidelio_daily_totals.item_legacy_id |
+| 3 | ZCUR_SHORTDESC | pms_fidelio_daily_totals.item_code |
+| 4 | ZCUR_LONGDESC | Ham: `data` |
+| 5 | ZCUR_ISO3 | Ham: `data` |
+| 6 | EXCH_RATE_DAY | pms_exchange_rates.posting_rate (rate_type = day) |
+| 7 | EXCH_RATE_MONTH | pms_exchange_rates.posting_rate (rate_type = month) |
+| 8 | EXCH_RATE_YEAR | pms_exchange_rates.posting_rate (rate_type = year) |
+| 9 | LYEAR_EXCH_RATE_DAY | Türetilir (geçen yılın satırı); ham: `data` |
+| 10 | LYEAR_EXCH_RATE_MONTH | Türetilir (geçen yılın satırı); ham: `data` |
+| 11 | LYEAR_EXCH_RATE_YEAR | Türetilir (geçen yılın satırı); ham: `data` |
+
+## PRO_ISV_ZCUR (10 kolon)
+
+| # | Fidelio kolonu | RS PMS |
+|---|---|---|
+| 1 | ZCUR_ID | pms_currencies.legacy_id (boşsa) |
+| 2 | ZCUR_SHORTDESC | EUP / USP: pms_currencies.code; diğerleri yalnız raporda |
+| 3 | ZCUR_LONGDESC | Türetilir (döviz adı) |
+| 4 | ZCUR_DISPLORDER | Ham: `pms_legacy_extras` (currencies) |
+| 5 | ZCUR_ZDCO_ID | Ham: `pms_legacy_extras` (currencies) |
+| 6 | ZCUR_DECDIGITS | Ham: `pms_legacy_extras` (currencies) |
+| 7 | ZCUR_ACTIVE | Ham: `pms_legacy_extras` (currencies) |
+| 8 | ZCUR_ISO3 | pms_currencies.code (eşleme) |
+| 9 | ZCUR_MONTHLY | Ham: `pms_legacy_extras` (currencies) |
+| 10 | CURRENT_RATE | Kullanılmaz (kur PRO_EXCHANGERATES'ten) |
+
+## PRO_OOOROOMBEDS_YCAT (7 kolon)
+
+| # | Fidelio kolonu | RS PMS |
+|---|---|---|
+| 1 | WDAT_DATE | pms_fidelio_daily_totals.business_date |
+| 2 | YRMS_YCAT_ID | pms_fidelio_daily_totals.item_legacy_id |
+| 3 | OOSROOMS | pms_fidelio_daily_totals.oos_rooms |
+| 4 | OOSBEDS | Ham: `data` |
+| 5 | OOOROOMS | pms_fidelio_daily_totals.ooo_rooms |
+| 6 | OOOBEDS | Ham: `data` |
+| 7 | YCAT_NOTINAVL | Ham: `data` |
+
+## PRO_YEARVIEW_NEW (91 kolon)
+
+| # | Fidelio kolonu | RS PMS |
+|---|---|---|
+| 1 | WDAT_DATE | pms_fidelio_daily_totals.business_date |
+| 2 | CDAY | Ham: `data` |
+| 3 | CMONTH | Ham: `data` |
+| 4 | CYEAR | Ham: `data` |
+| 5 | NUMBEROFROOMS | pms_fidelio_daily_totals.rooms |
+| 6 | NUMBEROFBEDS | pms_fidelio_daily_totals.beds |
+| 7 | OUTOFORDERROOMS | pms_fidelio_daily_totals.ooo_rooms — karşılaştırma: arızalı oda |
+| 8 | OUTOFSERVICEROOMS | pms_fidelio_daily_totals.oos_rooms |
+| 9 | OUTOFORDERBEDS | Ham: `data` |
+| 10 | OUTOFSERVICEBEDS | Ham: `data` |
+| 11 | DEFNOOFROOMS | pms_fidelio_daily_totals.sold_definite — karşılaştırma: kesin oda |
+| 12 | TENTNOOFROOMS | pms_fidelio_daily_totals.sold_tentative — karşılaştırma: opsiyon |
+| 13 | TENTBLOCKDEFRESROOM | Ham: `data` |
+| 14 | DEFNOOFROOMSYBLDPICKEDUP | Ham: `data` |
+| 15 | TENNOOFROOMSYBLDPICKEDUP | Ham: `data` |
+| 16 | DEFCOMPNOOFROOMS | Ham: `data` — karşılaştırma: ücretsiz oda |
+| 17 | TENTCOMPNOOFROOMS | Ham: `data` |
+| 18 | DEFHUSENOOFROOMS | Ham: `data` — karşılaştırma: ev kullanımı |
+| 19 | TENTHUSENOOFROOMS | Ham: `data` |
+| 20 | DEFADULTNO | pms_fidelio_daily_totals.adults — karşılaştırma: yetişkin |
+| 21 | TENTADULTNO | Ham: `data` |
+| 22 | DEFBLOCKSUBSTRACT | pms_fidelio_daily_totals.block_definite — karşılaştırma: blok (kesin) |
+| 23 | TENTBLOCKSUBSTRACT | pms_fidelio_daily_totals.block_tentative — karşılaştırma: blok (opsiyon) |
+| 24 | DEFCOMPADULTNO | Ham: `data` |
+| 25 | TENCOMPADULTNO | Ham: `data` |
+| 26 | DEFHUSEADULTNO | Ham: `data` |
+| 27 | TENHUSEADULTNO | Ham: `data` |
+| 28 | DEFFREECHILD | Ham: `data` |
+| 29 | TENFREECHILD | Ham: `data` |
+| 30 | DEFCHILDREN | pms_fidelio_daily_totals.children — karşılaştırma: çocuk |
+| 31 | TENCHILDREN | Ham: `data` |
+| 32 | DEFCOMPCHILDREN | Ham: `data` |
+| 33 | TENCOMPCHILDREN | Ham: `data` |
+| 34 | DEFHUSECHILDREN | Ham: `data` |
+| 35 | TENHUSECHILDREN | Ham: `data` |
+| 36 | DEFCOMPFREECHILD | Ham: `data` |
+| 37 | TENCOMPFREECHILD | Ham: `data` |
+| 38 | DEFHUSEFREECHILD | Ham: `data` |
+| 39 | TENHUSEFREECHILD | Ham: `data` |
+| 40 | YBLD_DEFNOOFROOMS | Ham: `data` |
+| 41 | YBLD_TENTNOOFROOMS | Ham: `data` |
+| 42 | YBLD_DEFNOOFADULTS | Ham: `data` |
+| 43 | YBLD_TENTNOOFADULTS | Ham: `data` |
+| 44 | DEFEXPROOM | pms_fidelio_daily_totals.arrivals — karşılaştırma: geliş |
+| 45 | TENTEXPROOM | Ham: `data` |
+| 46 | DEFEXPCOMPROOM | Ham: `data` |
+| 47 | TENEXPCOMPROOM | Ham: `data` |
+| 48 | DEFEXPHUSEROOM | Ham: `data` |
+| 49 | TENEXPHUSEROOM | Ham: `data` |
+| 50 | DEFEXPADULT | Ham: `data` |
+| 51 | TENTEXPADULT | Ham: `data` |
+| 52 | DEFEXPCOMPADULT | Ham: `data` |
+| 53 | TENEXPCOMPADULT | Ham: `data` |
+| 54 | DEFEXPHUSEADULT | Ham: `data` |
+| 55 | TENEXPHUSEADULT | Ham: `data` |
+| 56 | DEFARRFREECHILD | Ham: `data` |
+| 57 | TENTARRFREECHILD | Ham: `data` |
+| 58 | DEFARRCHILD | Ham: `data` |
+| 59 | TENTARRCHILD | Ham: `data` |
+| 60 | DEFARRCOMPCHILD | Ham: `data` |
+| 61 | TENARRCOMPCHILD | Ham: `data` |
+| 62 | DEFARRHUSECHILD | Ham: `data` |
+| 63 | TENARRHUSECHILD | Ham: `data` |
+| 64 | DEFARRCOMPFREECHILD | Ham: `data` |
+| 65 | TENARRCOMPFREECHILD | Ham: `data` |
+| 66 | DEFARRHUSEFREECHILD | Ham: `data` |
+| 67 | TENARRHUSEFREECHILD | Ham: `data` |
+| 68 | DEFDEPROOM | pms_fidelio_daily_totals.departures — karşılaştırma: gidiş |
+| 69 | TENDEPROOM | Ham: `data` |
+| 70 | DEFDEPCOMPROOM | Ham: `data` |
+| 71 | TENDEPCOMPROOM | Ham: `data` |
+| 72 | DEFDEPHUSEROOM | Ham: `data` |
+| 73 | TENDEPHUSEROOM | Ham: `data` |
+| 74 | DEFDEPADULT | Ham: `data` |
+| 75 | TENTDEPADULT | Ham: `data` |
+| 76 | DEFDEPCOMPADULT | Ham: `data` |
+| 77 | TENDEPCOMPADULT | Ham: `data` |
+| 78 | DEFDEPHUSEADULT | Ham: `data` |
+| 79 | TENDEPHUSEADULT | Ham: `data` |
+| 80 | DEFDEPFREECHILD | Ham: `data` |
+| 81 | TENTDEPFREECHILD | Ham: `data` |
+| 82 | DEFDEPCHILD | Ham: `data` |
+| 83 | TENTDEPCHILD | Ham: `data` |
+| 84 | DEFDEPCOMPCHILD | Ham: `data` |
+| 85 | TENDEPCOMPCHILD | Ham: `data` |
+| 86 | DEFDEPHUSECHILD | Ham: `data` |
+| 87 | TENDEPHUSECHILD | Ham: `data` |
+| 88 | DEFDEPCOMPFREECHILD | Ham: `data` |
+| 89 | TENDEPCOMPFREECHILD | Ham: `data` |
+| 90 | DEFDEPHUSEFREECHILD | Ham: `data` |
+| 91 | TENDEPHUSEFREECHILD | Ham: `data` |
+
+## PRO_YRMS_BEDS_COUNT_BY_YCAT (13 kolon)
+
+| # | Fidelio kolonu | RS PMS |
+|---|---|---|
+| 1 | WDAT_DATE | pms_fidelio_daily_totals.business_date |
+| 2 | YCAT_SHORTDESC | pms_fidelio_daily_totals.item_code |
+| 3 | YRMS_YCAT_ID | pms_fidelio_daily_totals.item_legacy_id |
+| 4 | YCAT_SUM_ROOMTYPE_YCAD_ID | Ham: `data` |
+| 5 | YCAD_SHORTDESC | Ham: `data` |
+| 6 | NUMBEROFROOMS | pms_fidelio_daily_totals.rooms |
+| 7 | YCAT_DISPLORDER | Ham: `data` |
+| 8 | DEFBLOCKS | pms_fidelio_daily_totals.block_definite |
+| 9 | TENTBLOCKS | pms_fidelio_daily_totals.block_tentative |
+| 10 | OCCDEF | pms_fidelio_daily_totals.sold_definite |
+| 11 | OCCTENT | pms_fidelio_daily_totals.sold_tentative |
+| 12 | OCCDAYUSEDEF | Ham: `data` |
+| 13 | OCCDAYUSETENT | Ham: `data` |
+
+## YCAD (12 kolon)
+
+| # | Fidelio kolonu | RS PMS |
+|---|---|---|
+| 1 | YCAD_ID | pms_room_classes.legacy_id |
+| 2 | YCAD_SHORTDESC | pms_room_classes.code |
+| 3 | YCAD_LONGDESC | pms_room_classes.name |
+| 4 | YCAD_DISPLORDER | pms_room_classes.sort |
+| 5 | YCAD_TYPE | Ham: `pms_legacy_extras` (room_classes) |
+| 6 | YCAD_INACTIVE | 1 ise eksik sınıf açılmaz |
+| 7 | YCAD_DEFAULT | Ham: `pms_legacy_extras` (room_classes) |
+| 8 | YCAD_WEEKDAY_WCOL_ID | Ham: `pms_legacy_extras` (room_classes) |
+| 9 | YCAD_WEEKEND_WCOL_ID | Ham: `pms_legacy_extras` (room_classes) |
+| 10 | YCAD_EMAIL | Ham: `pms_legacy_extras` (room_classes) |
+| 11 | YCAD_THIRDPARTYID | Ham: `pms_legacy_extras` (room_classes) |
+| 12 | YCAD_WPHS_ID | Ham: `pms_legacy_extras` (room_classes) |
+
+## YCAT (oda tipi tanımı)
+
+| Fidelio kolonu | RS PMS |
+|---|---|
+| YCAT_ID | pms_room_types.legacy_id (boşsa, kod eşitse dolar) |
+| YCAT_SHORTDESC / LONGDESC / DISPLORDER / DISABLED | code / name / sort / is_active (ters) — yalnız karşılaştırılır |
+| YCAT_DEFAULTNOOFPERSONS / MAXNOOFPERSONS / NORMALBEDS / SPACEFOREXTRABEDS / NOTINAVL | default_adults / max_occupancy / beds / max_extra_beds / is_pseudo — yalnız karşılaştırılır |
+| YCAT_MINNOOFPERSONS / DONTSELLALONE / SUITE | min_persons / not_sold_alone / is_suite — bilgi, davranışa etkisi yok |
+| Diğerleri (YIELDABLE, THRESHOLD, MAX, TYPE, web metinleri …) | Ham: `pms_legacy_extras` (room_types) |

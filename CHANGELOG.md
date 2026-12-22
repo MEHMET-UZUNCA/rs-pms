@@ -30,6 +30,21 @@
 - **Aktarımda kategorisi yazılmamış çocuk Other CA:** Fidelio'da toplam (`CHILDREN`) CA1–CA3 ve Other CA'dan büyükse fark Other CA'ya yazılır,
   toplam her gecede kategorilerin toplamıdır. Tutar Fidelio'nunkidir; yeniden aktarım, uzatma ve karttan kayıt yeniden fiyatlamaz.
   Belge: docs/03. Test: `ParallelPeriodFixesTest`, `ManualNoShowTest`.
+- **Varsayılan kur kaynağı KKTC Merkez Bankası:** ekrandan kaynak seçilmemişse kurlar artık oradan çekilir; seçilmiş kaynak korunur. `pms:health` ve
+  `pms:golive-check`'e "Döviz kurları" satırı eklendi (bugünün kuru alınmadıysa HATA). Belge: docs/06 §6.9, docs/15 §15.12. Test: `ExchangeRateTest`,
+  `HealthCheckTest`.
+- **Fidelio günlük toplamları gece kendiliğinden okunur:** son 31 gün ve 365 gün ileri; yalnız veri aktarımı / paralel dönemde, Geçiş Merkezi'nden
+  kapatılabilir. Tur aktarım kilidini en çok 180 saniye tutar. Tanım tablosu okunamazsa günlük toplamlar yine gelir, hata ayrı görünür.
+  Belge: docs/06 §6.9, docs/18 §3. Test: `FidelioDailyTest`.
+- **Fidelio günlük doluluk karşılaştırması:** Mutabakat → Günlük doluluk; gün gün Fidelio / RS PMS (kesin, opsiyon, geliş, gidiş, kişi, arıza, blok,
+  oda geliri), fark süzgeci, CSV, rezervasyon listesine bağlantı. Kaynak V8LIVE özet view'ları; satırlar ham haliyle `pms_fidelio_daily_totals`'ta
+  durur, istatistiklere karışmaz. Kapsamı belirsiz kolon "doğrulanmadı" görünür. Okuma düğmeyle ya da `pms:fidelio-daily` ile. Aynı turda Fidelio'nun
+  geçmiş kurları yazılır (elle / banka kuru ezilmez, bugünün kuru değişmez), oda tipi ve sınıfı tanımları eşlenir, farklar raporlanır.
+  Rezervasyon listesine `stay` (o gece konaklayanlar) süzgeci eklendi. Belge: docs/06 §6.9, docs/18 §5, docs/fidelio. Test: `FidelioDailyTest`.
+- **EUP / USP kuru otomatik:** 1. yayında elle ve yuvarlamasız açılan kural, personel değiştirmediyse otomatik olur (bankanın EUR / USD döviz satışı,
+  2 ondalık, oran 0; yeniden çalışabilir göç). Belge: docs/06 §6.9. Test: `FidelioDailyTest`. (M.U)
+- **Otel kurunda yuvarlama (EUP / USP):** kur kuralına ondalık eklendi: banka kuru → oran → yuvarlama; boşsa eskisi gibi. EUP / USP günlük çekimde
+  EUR / USD satış kurundan 2 ondalıkla üretilir. Yeni kuralın dayanağı artık döviz satış. Belge: docs/06 §6.9. Test: `ExchangeRateTest`.
 - **Kısmi düzeltmeler kayıtla birlikte aktarılır:** düzeltilmiş kayıt başka pencereye / hesaba aktarılınca düzeltme satırı eski pencerede kalıyordu.
   Artık hepsi birlikte gider, hedefte net tutar kalır (vergi, döviz, neden aynen). Düzeltmelerden biri faturalıysa aktarım iletiyle reddedilir.
   Belge: docs/20 §12. Test: `PostingAdjustTest`, `FinanceFixesTest`.

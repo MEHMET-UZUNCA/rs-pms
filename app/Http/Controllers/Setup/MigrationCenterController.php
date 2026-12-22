@@ -68,7 +68,7 @@ class MigrationCenterController extends Controller
             'live_enabled' => ['boolean'], 'live_every' => ['required', 'integer', 'min:1', 'max:1440'], 'live_days' => ['required', 'integer', 'min:0', 'max:30'],
             'ifc8_enabled' => ['boolean'], 'folio_enabled' => ['boolean'],
             'silence' => ['array'], 'silence.*' => ['boolean'],
-            'audit_enabled' => ['boolean'],
+            'audit_enabled' => ['boolean'], 'daily_enabled' => ['boolean'],
             'recon_enabled' => ['boolean'], 'recon_recipients' => ['nullable', 'string', 'max:1000'], 'recon_time' => ['required', 'date_format:H:i'],
         ]);
         if (! empty($data['recon_enabled']) && ! $this->emails((string) ($data['recon_recipients'] ?? ''))) {
@@ -79,6 +79,7 @@ class MigrationCenterController extends Controller
         $userId = $request->user()->id;
         $modules = [
             'live_sync' => ['enabled' => (bool) ($data['live_enabled'] ?? false), 'every_minutes' => (int) $data['live_every'], 'days_ahead' => (int) $data['live_days']],
+            'fidelio_daily' => ['enabled' => (bool) ($data['daily_enabled'] ?? false)],
             'night_audit' => ['enabled' => (bool) ($data['audit_enabled'] ?? false)],
             'recon_email' => ['enabled' => (bool) ($data['recon_enabled'] ?? false), 'recipients' => (string) ($data['recon_recipients'] ?? ''), 'run_time' => $data['recon_time']],
         ];
