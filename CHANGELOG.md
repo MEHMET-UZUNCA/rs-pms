@@ -10,6 +10,11 @@
   `pms:fidelio-folio`): kimlik pencereleriyle en büyükten küçüğe, yalnız SELECT, tekil, başlat / duraklat / sürdür / baştan; rezervasyon
   aktarımı bitmeden ve hazırlanan varlıkken başlamaz. Kart numaraları maskeli; tipe uymayan ve yeni kolon değerleri `extra`'da. 1 milyon satır
   tahmini docs/06 §6.11. (M.U)
+- **proisv-tam düzeltmeleri (main bdf18bdb birleştirildi):** profile bağlı view'ların ham kaydını silen anonimleştirme kodu çıkarıldı.
+  Bağ view'ında bağlı profilin adı ve durumu (`LP_NAME1`, `LP_FORMATTEDNAME`, `LP_ACTIVE_STATUS`) da ham kayıtta durur. Profil kartına
+  medeni hal eklendi (bekâr, evli, dul, boşanmış; doğrulamalı, EN + TR). Fidelio kimlik bildiriminde yalnız E / B eşlenir; başka kod
+  tahmin edilmez, Veri farkı'nda "tanınmayan kod" olarak görülünce eşlenir. Belge: docs/06 §6.10, docs/07, kolon-kolon.md.
+  Test: `FidelioCompletionTest`, `ProfileScreenTest`. (M.U)
 - **Profile bağlı PROISV view'ları ve tamamlama imleci (proisv-tam 1. parça):** kimlik bildirimi (`PRO_GIYKIMBIL`), profil bağları ve
   kartların her satırı bütün kolonlarıyla profil başına ham kayıtta durur, okunmayan dolu kolon Veri farkında görünür (anonimleştirmede
   silinir). Kimlik bildirimi RS PMS'te yalnız boş olanı doldurur: baba / ana adı, doğum yeri ve tarihi, cinsiyet, medeni hal, meslek,
@@ -59,6 +64,7 @@
 - **Misafir verisi silinmez (otel kararı):** anonimleştirme kaldırıldı: profil kartındaki düğme, adres, `pms:anonymize-profiles` komutu, aylık
   görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır. Silen kod da kalktı (`ProfileAnonymizer`
   yalnız önceden işaretlenmiş profili tanır; ham kayıt silme yolu yok).
+  görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır.
   Belge: docs/15, docs/27. Test: `PrivacyTest`. (M.U)
 - **Misafir kendiliğinden pasife alınmaz (otel kararı):** "gelmeyen misafiri pasif yap" (90 gün) ayarı ve gece işi kaldırıldı. Aktarılan
   profil Fidelio'daki açılış tarihini taşıdığından aktarımın ertesi gecesi eski misafirlerin hepsi pasife düşüp aramada gizlenirdi.

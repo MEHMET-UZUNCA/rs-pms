@@ -1194,7 +1194,7 @@ class FidelioImporter
             return null;
         }
         $v = Str::upper(Str::ascii($raw));
-        $code = in_array($v, ['E', 'EVLI', 'MARRIED'], true) ? 'married' : (in_array($v, ['B', 'BEKAR', 'SINGLE'], true) ? 'single' : null);
+        $code = ['E' => 'married', 'B' => 'single'][$v] ?? null;   // dul / boşanmış kodu tahmin edilmez: gerçek kod veri farkında görülünce eşlenir
         if ($code === null) {
             $this->issues[] = ['MEDENIHALI', 'unknown_code', $raw];
         }
@@ -1377,36 +1377,35 @@ class FidelioImporter
             $stats[$added ? 'added' : 'existing']++;
             $this->marks->save($from, 'relations');
         }
-        $this->storeChildRaw('links', 'PRO_ISV_IND_FAM_LINKS', $all, ['PROFILE_ID', 'PROFILE_GLOBAL_ID', 'LINKED_PROFILE_ID', 'LINKED_PROFILE_GLOBAL_ID', 'LINK_TYPE'],
-            ['LP_NAME1', 'LP_FORMATTEDNAME', 'LP_ACTIVE_STATUS']);
+        $this->storeChildRaw('links', 'PRO_ISV_IND_FAM_LINKS', $all, ['PROFILE_ID', 'PROFILE_GLOBAL_ID', 'LINKED_PROFILE_ID', 'LINKED_PROFILE_GLOBAL_ID', 'LINK_TYPE',
+            'LP_NAME1', 'LP_FORMATTEDNAME', 'LP_ACTIVE_STATUS']);   // bağlı profilin adı / durumu türetilir: ham kayıtta durur, fark sayılmaz
 
         return $stats + ['batch_id' => null];
     }
 
     /**
-     * Profile bağlı view'ın (bağ, kart) satırları profil başına ham kayda ve veri farkına (proisv-tam): yeni kolon ya da okunmayan dolu
-     * kolon kaybolmaz. Anonim profilin ham kaydı yazılmaz. $drop: başka profilin gösterim kolonları (bağlı profilin adı), saklanmaz.
+     * Profile bağlı view'ın (bağ, kart) satırları, bütün kolonlarıyla, profil başına ham kayda ve veri farkına (proisv-tam): yeni kolon ya da
+     * okunmayan dolu kolon kaybolmaz.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @param  list<string>  $used  RS PMS'e yazılan kolonlar
-     * @param  list<string>  $drop
+     * @param  list<string>  $used  RS PMS'e yazılan ya da türetilen kolonlar
      */
-    private function storeChildRaw(string $entity, string $view, array $rows, array $used, array $drop = []): void
+    private function storeChildRaw(string $entity, string $view, array $rows, array $used): void
     {
         $groups = [];
         foreach ($rows as $row) {
             $legacy = trim((string) ($row['PROFILE_ID'] ?? ''));
             if ($legacy !== '' && Str::upper($legacy) !== 'NULL') {
-                $groups[$legacy][] = array_diff_key($row, array_flip($drop));
+                $groups[$legacy][] = $row;
             }
         }
         foreach ($groups as $legacy => $list) {
             $id = $this->current((string) $legacy);
-            if ($id !== null && $this->anonymized([$id])) {
+            if ($id !== null && $this->anonymized([$id])) {   // daha önce anonimleştirilmiş profil: ham kaydı yazılmaz
                 continue;
             }
             LegacyRawRecords::store($this->propertyId, $entity, $view, (string) $legacy, $list);
-            $this->gaps->record($this->propertyId, $entity, $view, (string) $legacy, $list, array_fill_keys(array_merge($used, $drop), true), false);
+            $this->gaps->record($this->propertyId, $entity, $view, (string) $legacy, $list, array_fill_keys($used, true), false);
         }
         $this->gaps->flush();
     }
