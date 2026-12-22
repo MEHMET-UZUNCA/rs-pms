@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **İptal penceresindeki ceza folyoya yazılan tutardır:** vergi hariç ceza kodunda pencere net tutarı gösteriyor, folyoya vergi eklenerek yazılıyordu.
+  Pencere artık vergi dahil toplamı "(vergi dahil)" etiketiyle gösterir; elle yazılan tutar da vergi dahildir ve folyoya aynen geçer. Web API ve
+  gece kapanışı aynı tutarı kullanır. Belge: docs/03. Test: `CancellationPolicyTest`.
 - **No-show cezası yalnız no-show rezervasyona:** kapanışın listesinden sonra yeniden etkinleştirilen rezervasyona ceza yazılmaz (durum kilit
   altında okunur). Test: `NoShowPenaltyTest`.
 - **Yarıda kalan göç yeniden çalıştırılabilir:** cari fatura bağı, planlanan çıkış, günlük ikram teslimi ve web numarası göçleri yapılmış adımı atlar

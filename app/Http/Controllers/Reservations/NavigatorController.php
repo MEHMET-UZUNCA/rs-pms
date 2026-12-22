@@ -298,7 +298,7 @@ class NavigatorController extends Controller
 
         return view('reservations._cancel-penalty', [
             'penalty' => $penalties->penalty($reservation), 'canOverride' => Gate::allows('permission', 'reservations.cancel_penalty'),
-            'currency' => Property::query()->findOrFail($reservation->property_id)->base_currency,
+            'taxIncluded' => $penalties->taxIncluded($reservation), 'currency' => Property::query()->findOrFail($reservation->property_id)->base_currency,
         ]);
     }
 

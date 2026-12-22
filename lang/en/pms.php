@@ -1414,7 +1414,7 @@ Müller, Anna
         'rules_hint_deposit' => 'Each rule opens a deposit request when the reservation is saved; it is recalculated when the rate code or dates change. Paid and manually added requests are not touched.',
         'cancellation_policy' => 'Cancellation policy', 'deposit_policy' => 'Deposit policy',
         'penalty' => 'Cancellation penalty', 'no_penalty' => 'No penalty under the policy.', 'post_to_folio' => 'Post penalty to folio',
-        'penalty_amount' => 'Penalty amount', 'penalty_reason' => 'Reason for change',
+        'tax_included' => '(tax included)', 'penalty_amount' => 'Penalty amount', 'penalty_reason' => 'Reason for change',
         'override_hint' => 'Changing the calculated penalty, zeroing it or not posting it requires a reason; it is written to the audit log with your user name.',
         'rule_text' => ':days days before arrival, :hour: :penalty', 'penalty_nights' => ':n night(s)',
         'posting_cancellation' => 'Cancellation penalty :no', 'posting_no_show' => 'No-show penalty :no',
