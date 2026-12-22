@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Denetim 8: santral / TV mesajı bütün baytları yazılınca "gönderildi" olur:** bloklamayan sokette `fwrite` hiç ya da eksik yazdığında
+  da başarı sayılıyordu. Santral okumadığında check-in, check-out ve uyandırma mesajları kaybolabiliyordu. Artık dinleyici bütün baytlar
+  gidene dek yazar. Santral 15 sn okumazsa bağlantıyı kapatır; mesaj ve sonrakiler kuyrukta kalır. Kopan bağlantıdan sonra hat açılınca
+  odalar bir kez yeniden eşitlenir (`DS` / odalar / `DE`). Belge: docs/16. Test: `InterfaceListenReconnectTest`.
 - **Denetim 7: IFC8 çekinin folyoya yazılması yarıda kalırsa yeniden denenir:** çek satırı folyo kaydından önce yazılıyordu. Yazma
   yarıda kalınca (veritabanı hatası, süreç düştü) sonraki okuma satırı "çift" sayıp atlıyordu ve çek folyoya hiç yazılmıyordu. Kapanışta
   tutulan çekin yeniden yazılmasında da neden önce siliniyordu. Artık çek satırı isteğiyle birlikte "bekliyor" (`not_posted:pending`) yazılır.

@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\DB;
  * İki bağlantı kipi:
  *  server: santral RS PMS'e bağlanır (santralde PMS IP / port bu sunucu);  client: RS PMS santrale bağlanır, bağlantı koparsa yeniden dener.
  * Bağlantı açıkken kuyruktaki mesajlar (check-in, check-out, yetki …) sırayla gönderilir; santralden gelen ücretler folyoya yazılır.
+ * Denetim 8: mesaj bütün baytları sokete yazılınca "gönderildi" olur (bloklamayan sokette fwrite eksik yazabilir). Yazma süresi dolarsa
+ * bağlantı kapatılır (yarım çerçeve hattı bozar), mesaj ve sonrakiler kuyrukta kalır. Kopan bağlantıdan sonra hat yeniden açılınca
+ * bütün odalar yeniden eşitlenir (DS / GI / DE): kopmadan hemen önce gönderilenlerin santrale ulaşıp ulaşmadığı bilinemez.
  * Cron her dakika başlatır (flock ile tek kopya):
  *   php artisan pms:interface-listen --kind=pbx      php artisan pms:interface-listen --kind=tv
  */
@@ -26,6 +29,14 @@ class InterfaceListen extends Command
     private bool $running = true;
 
     private ?float $connectedAt = null;
+
+    /** Bir mesajın bütün baytlarını yazmak için en çok beklenen süre (sn); santral bu sürede okumazsa bağlantı kapatılır. */
+    public const WRITE_TIMEOUT = 15;
+
+    /** Hat açılınca yeniden eşitle: bağlantı koptu (ya da önceki süreç hattı açık bırakıp düştü) ve santral kendisi DR istemedi. */
+    private bool $resync = false;
+
+    private PbxService $pbx;
 
     public function handle(PbxService $pbx): int
     {
@@ -47,6 +58,8 @@ class InterfaceListen extends Command
             }
         }
         $port = (int) ($this->option('port') ?: $interface->port);
+        $this->pbx = $pbx;
+        $this->resync = $interface->link_status === 'up';   // önceki süreç bağlantı açıkken düştü
 
         return $interface->mode === 'client' ? $this->client($pbx, $interface, $port) : $this->server($pbx, $interface, $port);
     }
@@ -92,7 +105,11 @@ class InterfaceListen extends Command
                         [$client, $buffer] = [$new, new FiasBuffer];
                         $this->line("Bağlandı: {$peer}");
                         $this->connectedAt = microtime(true);
-                        $this->send($client, new FiasRecord('LS', $this->stamp()));
+                        if (! $this->send($client, new FiasRecord('LS', $this->stamp()))) {
+                            fclose($client);
+                            $client = null;
+                            $this->down($interface);
+                        }
 
                         continue;
                     }
@@ -103,8 +120,10 @@ class InterfaceListen extends Command
                     }
                 }
             }
-            if ($client) {
-                $this->flush($interface, $client);
+            if ($client && ! $this->flush($interface, $client)) {
+                fclose($client);
+                $client = null;
+                $this->down($interface);
             }
             $this->release();
         }
@@ -135,15 +154,17 @@ class InterfaceListen extends Command
             $buffer = new FiasBuffer;
             $this->line('Bağlandı.');
             $this->connectedAt = microtime(true);
-            $this->send($stream, new FiasRecord('LS', $this->stamp()));
-            while ($this->running) {
+            $open = $this->send($stream, new FiasRecord('LS', $this->stamp()));
+            while ($open && $this->running) {
                 Heartbeat::beat('interface-'.$interface->kind);
                 $read = [$stream];
                 $write = $except = null;
                 if (@stream_select($read, $write, $except, 1) !== false && $read && ! $this->receive($pbx, $interface, $stream, $buffer)) {
                     break;
                 }
-                $this->flush($interface, $stream);
+                if (! $this->flush($interface, $stream)) {
+                    break;
+                }
                 $this->release();
             }
             fclose($stream);
@@ -163,51 +184,89 @@ class InterfaceListen extends Command
         foreach ($buffer->push($chunk) as $raw) {
             $record = FiasRecord::decode($raw);
             $this->verbose('← '.$record->text());
+            if ($record->type === 'DR') {
+                $this->resync = false;   // santral eşitlemeyi kendisi istedi: cevap DS / GI / DE
+            }
             $replies = $pbx->handle($this->interface((int) $interface->id) ?? $interface, $record);
             $declared = json_decode((string) DB::table('pms_pbx_interfaces')->where('id', $interface->id)->value('link_records'), true) ?: [];
             foreach ($replies as $reply) {
-                $this->send($stream, PbxService::conform($reply, $declared));
+                if (! $this->send($stream, PbxService::conform($reply, $declared))) {
+                    return false;
+                }
             }
         }
         // Santral LD + LR'lerini gönderdi: bağlantıyı LA ile aç (IFC8 gibi)
         if (DB::table('pms_pbx_interfaces')->where('id', $interface->id)->value('link_status') === 'starting') {
-            $this->send($stream, new FiasRecord('LA', $this->stamp()));
+            if (! $this->send($stream, new FiasRecord('LA', $this->stamp()))) {
+                return false;
+            }
             DB::table('pms_pbx_interfaces')->where('id', $interface->id)->update(['link_status' => 'up']);
         }
 
         return true;
     }
 
-    /** Kuyruktaki mesajları gönderir (bağlantı kurulduktan sonra; santral LA göndermese de 5 sn sonra). */
-    private function flush(object $interface, $stream): void
+    /** Kuyruktaki mesajları gönderir (bağlantı kurulduktan sonra; santral LA göndermese de 5 sn sonra). Yazılamadıysa false: bağlantı kapanır. */
+    private function flush(object $interface, $stream): bool
     {
         $state = DB::table('pms_pbx_interfaces')->where('id', $interface->id)->first(['link_status', 'last_seen_at']);
         if ($state?->link_status !== 'up') {
             if (! $this->connectedAt || microtime(true) - $this->connectedAt < 5) {
-                return;
+                return true;
             }
             DB::table('pms_pbx_interfaces')->where('id', $interface->id)->update(['link_status' => 'up']);   // santral LA göndermedi: 5 sn sonra açık say
+        }
+        if ($this->resync) {   // hat kopmuştu: odalar yeniden eşitlenir (kuyruğun sonuna DS / GI / DE)
+            $this->resync = false;
+            $this->pbx->resync($this->interface((int) $interface->id) ?? $interface);
+            $this->line('Bağlantı kopmuştu: odalar yeniden eşitleniyor (DS / GI / DE).');
         }
         $pending = DB::table('pms_pbx_messages')->where('pbx_interface_id', $interface->id)->where('direction', 'out')->where('status', 'pending')
             ->orderBy('id')->limit(50)->get(['id', 'payload']);
         $declared = json_decode((string) DB::table('pms_pbx_interfaces')->where('id', $interface->id)->value('link_records'), true) ?: [];
         foreach ($pending as $message) {
             if (! $this->send($stream, PbxService::conform(FiasRecord::decode($message->payload), $declared))) {
-                return;
+                return false;   // bu mesaj ve sonrakiler kuyrukta kalır; yeni bağlantıda baştan gönderilir
             }
             DB::table('pms_pbx_messages')->where('id', $message->id)->update(['status' => 'sent', 'sent_at' => now(), 'updated_at' => now()]);
         }
+
+        return true;
     }
 
+    /** Kaydın bütün baytlarını yazar (bloklamayan soket: fwrite eksik ya da hiç yazmayabilir); WRITE_TIMEOUT içinde bitmezse false. */
     private function send($stream, FiasRecord $record): bool
     {
         $this->verbose('→ '.$record->text());
+        $bytes = $record->encode();
+        $deadline = microtime(true) + self::WRITE_TIMEOUT;
+        while (true) {
+            $written = @fwrite($stream, $bytes);
+            if ($written === false || ($written === 0 && feof($stream))) {
+                return false;
+            }
+            $bytes = (string) substr($bytes, $written);
+            if ($bytes === '') {
+                return true;
+            }
+            if (! $this->running || microtime(true) >= $deadline) {
+                $this->warn('Santral okumuyor: yazma süresi doldu, bağlantı kapatılıyor.');
 
-        return @fwrite($stream, $record->encode()) !== false;
+                return false;
+            }
+            $read = $except = null;
+            $write = [$stream];
+            if (@stream_select($read, $write, $except, 0, 200000) === false) {
+                return false;
+            }
+        }
     }
 
     private function down(object $interface): void
     {
+        if ($this->connectedAt !== null) {
+            $this->resync = true;   // bağlantı koptu: hat yeniden açılınca eşitle
+        }
         $this->connectedAt = null;
         DB::table('pms_pbx_interfaces')->where('id', $interface->id)->update(['link_status' => 'down']);
     }
