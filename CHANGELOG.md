@@ -218,10 +218,6 @@
 - **FD-6: ters kayıt ve aktarım dövizi taşır:** ters kayıt, aktarım, bölme ve düzeltme satırları para birimini, döviz tutarını ve kuru
   kaybediyordu; iptal edilen EUR depozito iade edilebiliyor, elde duran TRY depozito iade edilemiyordu. Girişte depozito → misafir defteri
   aktarımı da para birimi başına yazılır. İade sınırı çevrilmiş ödemeyi alınmış saymaz (düzeltmeden önceki kayıtlarda da). Test: `FinanceFixesTest`.
-- **Anonimleştirme birleştirilmiş profillerin eski PMS verisini de siler (KVKK)**: anonimleştirilen profile birleştirilmiş bütün
-  profillerin (zincir; RS PMS'te ya da Fidelio'da birleştirilmiş) ve rezervasyonlarının Fidelio ham kaydı, veri farkı değerleri ve
-  örnekleri de silinir; önceden yalnız kalan profilinki siliniyordu. Birleştirilmiş profil Fidelio'dan yeniden okunursa atlanır, ham
-  verisi geri gelmez. (M.U)
 - **"Oda bekliyor" sayacı ve büyük CSV (Yazılımcı 3 incelemesi)**: Geçiş Merkezi'ndeki sayaç bekleyeni ilk turda da gösterir, eşitleme
   aralığı uzunken turlar arasında 0'a düşmez, oda boşalınca sonraki turda azalır ve rezervasyonu bir kez sayar. Değişiklik kaydı
   ekranının özeti aynı sayıyı kullanır: bir günden uzun süren bekleme artık 0 görünmez. Çift doluluk uyarısı rezervasyonları 1000'erlik
