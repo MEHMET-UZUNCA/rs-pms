@@ -37,11 +37,7 @@ class LiveSyncService
     private const RANK = ['inquiry' => 0, 'waitlist' => 0, 'tentative' => 0, 'confirmed' => 0, 'in_house' => 1, 'checked_out' => 2, 'cancelled' => 2, 'no_show' => 2];
 
     /** Alan düzeyi elle değişiklik: grup → değişiklik kaydında (pms_audit_logs) aranan rezervasyon alanları. */
-    public const MANUAL_FIELDS = [
-        'dates' => ['arrival_date', 'departure_date'],
-        'pax' => ['adults', 'children', 'free_children', 'child_band_1', 'child_band_2', 'child_band_3', 'child_other'],
-        'rate' => ['rate_code_id', 'is_rate_overridden', 'currency_code'],
-    ];
+    public const MANUAL_FIELDS = ManualChanges::FIELDS;
 
     /** @var array<string, int> */
     private array $stats = [];
@@ -318,20 +314,7 @@ class LiveSyncService
         if (isset($this->manualCache[$r->id])) {
             return ['room' => $this->manualCache[$r->id]['room'] || $r->room_assigned_by !== null] + $this->manualCache[$r->id];
         }
-        $out = [
-            'status' => DB::table('pms_reservation_status_logs')->where('reservation_id', $r->id)->where('source', 'manual')->whereNotNull('from_status')->exists(),
-            'room' => $r->room_assigned_by !== null
-                || DB::table('pms_reservation_room_moves')->where('reservation_id', $r->id)->where('source', 'manual')->exists(),
-        ] + array_fill_keys(array_keys(self::MANUAL_FIELDS), false);
-        $logs = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->whereIn('action', ['updated', 'status_changed'])
-            ->where(fn ($q) => $q->where('source', 'manual')->orWhere(fn ($w) => $w->whereNull('source')->whereNotNull('user_id')))
-            ->pluck('new_values');
-        foreach ($logs as $json) {
-            $changed = array_keys((array) json_decode((string) $json, true));
-            foreach (self::MANUAL_FIELDS as $group => $fields) {
-                $out[$group] = $out[$group] || array_intersect($fields, $changed) !== [];
-            }
-        }
+        $out = ManualChanges::of((int) $r->id, $r->room_assigned_by);   // parti aktarımıyla ortak kural
 
         return $out;
     }

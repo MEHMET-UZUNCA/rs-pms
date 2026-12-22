@@ -246,6 +246,9 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - Misafir, şirket, acenta ya da ek misafir profili RS PMS'te yoksa önce o profiller kimlikle getirilir.
   - İleri tarihli iptaller ayara bağlıdır (varsayılan alınmaz). No-show alınmaz.
   - Kesim gününden önce ayrılmış konaklamalar şimdilik okunur ama yazılmaz. Geçmiş konaklamalar salt okunur tarihçe olarak ayrı adımda gelecek.
+  - Personelin işi ezilmez (canlı eşitlemeyle aynı kural, `ManualChanges`): elle değişen tarih, oda, kişi sayısı ve fiyat korunur;
+    elle kesinleşen opsiyonun durumu kalır; elle iptal / giriş / çıkış / no-show yapılmış rezervasyona hiç dokunulmaz. RS PMS'te
+    hareket görmüş (aktarım dışı kayıt) rezervasyon da yazılmaz.
 - **Ekranda, varlık başına:**
   - durum, adım ve ulaşılan en eski tarih;
   - pencere: strateji, başlangıç ID, sıradaki pencerenin üstü, genişlik (ya da tarih penceresi ve gün sayısı);

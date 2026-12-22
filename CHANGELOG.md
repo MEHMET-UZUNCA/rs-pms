@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio parti aktarımı personelin işini ezmez** (inceleme 1): içeridekiler ve pencere partileri canlı eşitlemeyle aynı kuralı
+  kullanır (elle tarih, oda, kişi, fiyat korunur; elle kesinleşen opsiyonun durumu kalır; elle iptal / giriş / çıkış yapılana dokunulmaz). (M.U)
 - **Şifresiz veri ve veri farkı: ek düzeltmeler.**
   - Okunamayan (eski anahtarla şifreli) kimlik numarası profil ekranında, ek misafirde ve kayıt kartında "okunamadı" yazar; boş form
     değeriyle silinmez / ezilmez. Fidelio aktarımı ya da tarama aynı türde yeni numara getirirse onun yerine yazılır.

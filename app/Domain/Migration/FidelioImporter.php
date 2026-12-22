@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
+use App\Domain\Migration\Center\ManualChanges;
 use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
@@ -90,6 +91,7 @@ class FidelioImporter
         'room' => ['room_id'],
         'pax' => ['adults', 'children', 'free_children', 'child_band_1', 'child_band_2', 'child_band_3', 'child_other'],
         'rate' => ['rate_code_id', 'currency_code', 'is_rate_overridden', 'total_room_amount', 'total_package_amount', 'is_complimentary', 'is_house_use'],
+        'status' => ['status', 'cancelled_at', 'checked_in_at', 'check_in_business_date'],
     ];
 
     /** Gece satırında fiyat grubunun alanları. */
@@ -795,6 +797,17 @@ class FidelioImporter
         if ($existing && DB::table('pms_postings')->whereIn('reservation_id', array_values($existing))->where('source', '<>', 'import')->exists()) {
             return null;   // RS PMS'te işlem görmüş: üzerine yazılmaz
         }
+        // Personelin elle yaptığı değişiklikler (canlı eşitlemeyle ortak kural, ManualChanges): verilmediyse her kayıt için bulunur.
+        // Elle iptal / giriş / çıkış / no-show yapılmışsa rezervasyona hiç dokunulmaz; elle kesinleşen opsiyonda durum korunur.
+        $manualKeep = [];
+        foreach ($existing ? DB::table('pms_reservations')->whereIn('id', array_values($existing))->get(['id', 'legacy_id', 'status', 'room_assigned_by']) : [] as $r) {
+            $groups = array_key_exists($legacy, (array) ($this->options['keep'] ?? []))
+                ? (array) $this->options['keep'][$legacy] : ManualChanges::keep((int) $r->id, $r->room_assigned_by !== null ? (int) $r->room_assigned_by : null);
+            if (in_array('status', $groups, true) && ! in_array($r->status, ['tentative', 'confirmed', 'waitlist', 'inquiry'], true)) {
+                return null;
+            }
+            $manualKeep[(string) $r->legacy_id] = array_values(array_intersect($groups, array_keys(self::KEEP)));
+        }
         // Önceki tarihler: tarih değişirse eski geceler de envanterde yeniden sayılır (denetim bulgu 6)
         $old = $existing ? DB::table('pms_reservations')->whereIn('id', array_values($existing))->selectRaw('MIN(arrival_date) AS a, MAX(departure_date) AS d')->first() : null;
         // Oda sayısı düştüyse fazla kardeşler (X-k, k > oda sayısı) iptal edilir (denetim bulgu 3)
@@ -824,7 +837,7 @@ class FidelioImporter
                 $values['room_id'] = null;   // ek odalara oda RS PMS'te atanır
             }
             $nights = array_map(fn ($night) => array_merge($night, ['room_id' => $i === 0 ? $night['room_id'] : null, 'legacy_id' => $i === 0 ? $night['legacy_id'] : null]), $nightRows);
-            $keep = isset($existing[$key]) ? array_values(array_intersect((array) ($this->options['keep'][$legacy] ?? []), array_keys(self::KEEP))) : [];
+            $keep = isset($existing[$key]) ? ($manualKeep[$key] ?? []) : [];
             if (isset($existing[$key]) && $keep) {
                 $id = (int) $existing[$key];
                 [$values, $nights] = $this->keepManual($id, $values, $nights, $keep);
@@ -860,7 +873,7 @@ class FidelioImporter
         }
         $this->reservations[$legacy] = $ids;
         $to = $dayUse ? $arrival : CarbonImmutable::parse($departure)->subDay()->toDateString();
-        if (isset($this->options['keep'][$legacy])) {   // korunan tarihler müsaitlik aralığına girsin
+        if (array_filter($manualKeep)) {   // korunan tarihler müsaitlik aralığına girsin
             $range = DB::table('pms_reservations')->whereIn('id', $ids)->selectRaw('MIN(arrival_date) AS a, MAX(departure_date) AS d')->first();
             $arrival = min($arrival, substr((string) $range->a, 0, 10));
             $to = max($to, CarbonImmutable::parse(substr((string) $range->d, 0, 10))->subDay()->toDateString());
@@ -953,6 +966,9 @@ class FidelioImporter
         }
         foreach ($nights as &$night) {
             $was = $old[$night['stay_date']] ?? null;
+            if (in_array('status', $keep, true)) {   // elle kesinleşen / iptal edilen: gecenin durumu RS PMS'teki gibi
+                $night['status'] = $was->status ?? ($current['status'] === 'cancelled' ? 'cancelled' : 'expected');
+            }
             if (in_array('room', $keep, true)) {
                 $night['room_id'] = $current['room_id'];
             }
