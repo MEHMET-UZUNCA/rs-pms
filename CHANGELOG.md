@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Denetim 18: taranan belge, kaydı yazılmadan klasörden silinmez:** tarama kutusu kaynağı satırı eklemeden önce siliyordu. Ekleme
+  hatasında (veritabanı) belge kayboluyordu. Artık önce kayıt yazılır, sonra kaynak silinir. Kayıt yazılamazsa kopya geri alınır, dosya
+  klasörde kalır ve sonraki turda yeniden alınır. Belge: docs/23. Test: `ScanInboxTest`.
 - **Denetim 14: zamanlanmış işlerin üst üste binme kilidi kısa sürer:** `withoutOverlapping()` varsayılan 24 saatlik kilitle
   kullanılıyordu (dakikalık `pms:scheduled-tasks` dahil). Yeniden başlatma ya da öldürülen bir çalışma, raporları bir güne kadar
   durdurabiliyordu. Artık her işin kilidi kısa sürede düşer: dakikalık görevler 15 dk, döviz 30 dk, doğum günü 30 dk, günlük temizlik 60 dk,
