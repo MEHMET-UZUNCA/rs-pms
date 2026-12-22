@@ -139,7 +139,7 @@ try {
 } finally {
     await browser.close();
     if (failed) {
-        console.error('\nSunucu çıktısı ve günlük (son satırlar):\n' + serverLog.split('\n').slice(-25).join('\n'));
+        console.error('\nSunucu çıktısı ve günlük (son satırlar):\n' + [...serverLog.split('\n').filter((l) => /\.(ERROR|CRITICAL|EMERGENCY):/.test(l)).map((l) => l.slice(0, 1000)), ...serverLog.split('\n').slice(-5)].join('\n'));
     }
     cleanup();
 }

@@ -10,6 +10,7 @@
   Test: `NightAuditNoShowTest`, `ConcurrencyTest`.
 - **Uçtan uca testte "database is locked" giderildi:** DEFERRED SQLite işlemi okuduktan sonra yazmaya geçerken bekleme süresine bakılmadan
   reddediliyordu; e2e sunucusu IMMEDIATE işlem ve 10 sn bekleme kullanır (`DB_TRANSACTION_MODE`, `DB_BUSY_TIMEOUT`; varsayılanlar değişmedi).
+  Laravel bu ayarı PHP 8.4'ten önce yok saydığından PHP 8.3'te işlem boş bir yazmayla başlatılır.
 - **Blok kotasında paylaşımlı oda tek oda sayılır:** odayı paylaşan üyeler kotadan kişi başına oda düşüyordu; göç eski sayıları yeniler. Kota doluyken
   paylaşımdan ayrılma reddedilir. Belge: docs/03. Test: `BlockScenarioTest`.
 - **Sistem rolünün izinlerini yalnız sınırsız kullanıcı (admin / SUP) değiştirir;** IT1 kendinde olan izni de `admin` / `SUP` rolünden kaldıramaz.
