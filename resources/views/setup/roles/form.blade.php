@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', $role->id ? __('pms.roles.edit_title', ['name' => $role->code]) : __('pms.roles.new_title'))
 @section('content')
-@php $checked = array_map('intval', old('permissions', $assigned)); @endphp
+@php $checked = array_map('intval', old('permissions', $assigned)); $system = $role->id && \App\Domain\Users\Services\UserAdminService::isSystemRole($role->code); @endphp
 <form method="POST" action="{{ $role->id ? route('setup.roles.update', $role->id) : route('setup.roles.store') }}" class="win flex-1">
     @csrf
     @if ($role->id) @method('PUT') @endif
@@ -15,7 +15,8 @@
         <section class="w-80 shrink-0 p-3 flex flex-col gap-2.5 border-r border-line max-lg:w-full max-lg:border-r-0 max-lg:border-b">
             <div>
                 <label class="field-label" for="code">{{ __('pms.common.code') }} *</label>
-                <input id="code" name="code" value="{{ old('code', $role->code) }}" maxlength="40" class="input uppercase @error('code') input-error @enderror" required autofocus>
+                <input id="code" name="code" value="{{ $system ? $role->code : old('code', $role->code) }}" maxlength="40" class="input {{ $system ? 'bg-panel text-muted' : 'uppercase' }} @error('code') input-error @enderror" required @if ($system) readonly @else autofocus @endif>
+                @if ($system)<p class="text-[12px] text-muted" data-system-role>{{ __('pms.roles.system_code_hint') }}</p>@endif
             </div>
             <div>
                 <label class="field-label" for="name">{{ __('pms.common.name') }} *</label>

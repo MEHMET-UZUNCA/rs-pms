@@ -102,7 +102,7 @@ class RoleController extends Controller
             return back()->withInput()->withErrors(['permissions' => $e->getMessage()]);
         }
 
-        return redirect()->route('setup.roles.index')->with('status', __('pms.common.saved', ['name' => $data['code']]))->with('selected', $id);
+        return redirect()->route('setup.roles.index')->with('status', __('pms.common.saved', ['name' => DB::table('pms_roles')->where('id', $id)->value('code')]))->with('selected', $id);
     }
 
     /** @param array<int> $assigned */

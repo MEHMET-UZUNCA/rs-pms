@@ -121,7 +121,14 @@ class SimphonyListen extends Command
                 }
                 foreach ($buffers[$id]->push($chunk) as $frame) {
                     $handled++;
-                    $reply = $handler->handleRaw((int) $interface->id, $frame);
+                    try {
+                        $reply = $handler->handleRaw((int) $interface->id, $frame);
+                    } catch (\Throwable $e) {
+                        report($e);   // denetim 12: tek çerçeve dinleyiciyi düşürmez
+                        $this->warn('Çerçeve işlenemedi: '.$e->getMessage());
+
+                        continue;
+                    }
                     if ($reply !== '') {
                         fwrite($stream, $reply);
                     }

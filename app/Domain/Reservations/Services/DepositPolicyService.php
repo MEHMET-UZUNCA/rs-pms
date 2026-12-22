@@ -128,13 +128,13 @@ class DepositPolicyService
         return true;
     }
 
-    /** İptalde politikadan gelen bekleyen talepler iptal olur (ödenmiş ve elle açılmış talep kalır; kısmi ödenmiş talep ödenen kadarıyla kapanır). */
+    /** Rezervasyon kapanınca (iptal, no-show, çıkış) bekleyen bütün talepler, elle açılmış olanlar da, iptal olur (HATA-96); ödenmiş talep kalır, kısmi ödenmiş talep ödenen kadarıyla kapanır. */
     public function cancelPending(Reservation $reservation): void
     {
-        $q = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->whereNotNull('deposit_rule_id')->where('status', 'pending');
+        $q = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('status', 'pending');
         $n = (clone $q)->where('paid_amount', '>', 0)->update(['status' => 'paid', 'amount' => DB::raw('paid_amount'), 'updated_at' => now()]);   // HATA-87: ödenen kısım kalır
         $n += (clone $q)->update(['status' => 'cancelled', 'updated_at' => now()]);
-        if ($n) {
+        if ($n || (float) $reservation->deposit_required != 0.0) {
             app(DepositService::class)->refresh($reservation);
         }
     }

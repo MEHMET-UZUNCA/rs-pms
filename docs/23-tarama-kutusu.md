@@ -70,7 +70,8 @@ sudo mkdir -p /mnt/scan-inbox && sudo mount -a && ls /mnt/scan-inbox
    `scan_inbox_down` yazılmaz.
 2. Son 30 saniyede değişmemiş dosyalar alınır (tarayıcı yazmayı bitirmiş). Gizli dosyalar ve `_rejected` atlanır.
 3. Tür içerikten belirlenir (PDF, JPG, PNG), en çok 10 MB. sha256 aynı olan dosya ikinci kez alınmaz.
-4. Uygun dosya `storage/app/private/scans/<tesis>/<yıl>/<ay>/<uuid>` altına kopyalanır, özet doğrulanır, klasörden kalkar.
+4. Uygun dosya `storage/app/private/scans/<tesis>/<yıl>/<ay>/<uuid>` altına kopyalanır ve özeti doğrulanır. Kayıt yazıldıktan **sonra** klasörden
+   kalkar (denetim 18). Kayıt yazılamazsa kopya silinir, dosya klasörde kalır ve sonraki turda yeniden alınır.
    Uygun olmayan dosya `_rejected` klasörüne taşınır; yanında aynı adla `.txt` neden dosyası durur (size / type / duplicate / copy).
 5. MRZ okunur: PDF'nin ilk iki sayfası `pdftoppm` ile 300 dpi görüntüye, `convert` ile gri ton + kontrast, `tesseract` yalnız MRZ
    karakterleriyle. TD3 (pasaport), TD2 ve TD1 (kimlik kartı) çözülür; sayısal alanlardaki O/I gibi karışmalar düzeltilir, bütün kontrol

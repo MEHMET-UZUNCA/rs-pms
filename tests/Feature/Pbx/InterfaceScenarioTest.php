@@ -266,4 +266,25 @@ class InterfaceScenarioTest extends DomainTestCase
         DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => date('Y-m-d', strtotime(substr($bd, 0, 10).' +1 day'))]);
         $this->actingAs($fom)->post("/reservations/{$r->id}/undo-check-out")->assertSessionHas('error', __('pms.res.err_undo_checkout_day'));
     }
+
+    /**
+     * Denetim 12: bozuk kayıt (geçersiz UTF-8, uzun oda / sıra / numara alanı) temizlenip kısaltılarak saklanır; MariaDB katı kipte
+     * ekleme hatası dinleyiciyi düşürmez. Türkçe karakterler (Windows-1254) okunur.
+     */
+    public function test_bad_pbx_record_is_cleaned_and_shortened(): void
+    {
+        $bad = FiasRecord::decode("\x02PS|RN1102ABCDEFGHIJKL|P#".str_repeat('9', 30).'|DD'.str_repeat('0', 60)."|TA150|GN\xdeAH\xfe\x80\x01|DA261201|TI120000|\x03");
+        $this->assertTrue(mb_check_encoding($bad->get('GN'), 'UTF-8'));
+        $this->assertSame('ŞAHş€', $bad->get('GN'));   // Windows-1254; denetim karakteri atılır
+
+        app(PbxService::class)->handle($this->pbx, $bad);
+        $in = DB::table('pms_pbx_messages')->where('pbx_interface_id', $this->pbx->id)->where('direction', 'in')->latest('id')->first();
+        $this->assertTrue(mb_check_encoding($in->payload, 'UTF-8'));
+        $this->assertLessThanOrEqual(10, mb_strlen((string) $in->room_number));
+        $call = DB::table('pms_pbx_calls')->where('pbx_interface_id', $this->pbx->id)->latest('id')->first();
+        $this->assertSame('rejected', $call->status);   // böyle oda yok
+        $this->assertLessThanOrEqual(10, mb_strlen($call->room_number));
+        $this->assertLessThanOrEqual(20, mb_strlen((string) $call->sequence));
+        $this->assertLessThanOrEqual(40, mb_strlen((string) $call->dialed));
+    }
 }

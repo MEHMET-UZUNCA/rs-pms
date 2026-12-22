@@ -174,12 +174,20 @@ class ScanInboxService
 
             return $this->reject($file, 'copy');
         }
+        // Denetim 18: önce kayıt, sonra kaynağın silinmesi. Kayıt yazılamazsa kopya geri alınır, taranan dosya klasörde kalır ve sonraki
+        // turda yeniden denenir. Silme başarısız olursa sonraki turda aynı sha256 "duplicate" olarak ret klasörüne taşınır (kayıt var).
+        try {
+            $id = DB::table('pms_scan_inbox')->insertGetId([
+                'property_id' => $propertyId, 'original_name' => mb_substr($name, 0, 190), 'file_path' => $stored, 'sha256' => $sha,
+                'mime' => AttachmentService::mimeOf($kind), 'size' => (int) filesize($disk->path($stored)), 'status' => 'pending', 'ocr_status' => 'pending',
+                'received_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        } catch (Throwable $e) {
+            $disk->delete($stored);
+
+            throw $e;
+        }
         @unlink($file);
-        $id = DB::table('pms_scan_inbox')->insertGetId([
-            'property_id' => $propertyId, 'original_name' => mb_substr($name, 0, 190), 'file_path' => $stored, 'sha256' => $sha,
-            'mime' => AttachmentService::mimeOf($kind), 'size' => (int) filesize($disk->path($stored)), 'status' => 'pending', 'ocr_status' => 'pending',
-            'received_at' => now(), 'created_at' => now(), 'updated_at' => now(),
-        ]);
         Audit::record('scan_inbox', $id, 'scan_received', null, ['file_name' => $name, 'sha256' => $sha], null, $propertyId);
 
         return $this->recognize($id, $autoLink) ? 'linked' : 'imported';

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\FolioService;
@@ -37,6 +38,7 @@ class FixedChargeService
         }
 
         return DB::transaction(function () use ($reservation, $data, $from, $to) {
+            ReservationLock::rows([$reservation->id]);   // tek kilit sırası: rezervasyon otel satırından önce
             if ($reservation->status === 'in_house') {
                 NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from->toDateString(), $to->toDateString());   // FD-3
             }
@@ -53,6 +55,7 @@ class FixedChargeService
     public function delete(Reservation $reservation, int $id): void
     {
         DB::transaction(function () use ($reservation, $id) {
+            ReservationLock::rows([$reservation->id]);   // tek kilit sırası: rezervasyon otel satırından önce
             $row = DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $id)->first();
             if ($row && $reservation->status === 'in_house') {
                 NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, (string) $row->date_from, (string) $row->date_to);   // FD-3

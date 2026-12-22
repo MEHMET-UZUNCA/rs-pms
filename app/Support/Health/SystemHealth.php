@@ -93,11 +93,32 @@ class SystemHealth
             [$state, $last] = BackgroundServices::state($s);
             $name = 'Servis: '.$s['key'].($s['name'] ? ' ('.$s['name'].')' : '');
             $seen = $last ? 'son sinyal '.$last->locale('tr')->diffForHumans() : 'hiç sinyal yok';
+            if ($state === 'running' && str_starts_with($s['key'], 'interface-')) {
+                $this->link($propertyId, substr($s['key'], 10), $name, $seen);
+
+                continue;
+            }
             match ($state) {
                 'running' => $this->add($name, 'ok', $seen),
                 'stopped' => $this->add($name, 'fail', "durmuş: {$seen} (sınır {$s['limit']} dk)"),
                 default => null,   // arayüz kapalı: denetlenmez
             };
+        }
+    }
+
+    /**
+     * Denetim 21: dinleyici çalışıyor (istemci kipinde bağlanmayı beklerken de sinyal verir); hat açık mı ayrıca bildirilir. Hat kapalıysa
+     * UYARI (santrale / TV'ye mesaj gitmiyor, kuyrukta bekliyor).
+     */
+    private function link(int $propertyId, string $kind, string $name, string $seen): void
+    {
+        $i = DB::table('pms_pbx_interfaces')->where('property_id', $propertyId)->where('kind', $kind)->first(['id', 'link_status', 'last_seen_at']);
+        $last = $i?->last_seen_at ? 'karşı taraf en son '.CarbonImmutable::parse($i->last_seen_at)->locale('tr')->diffForHumans() : 'karşı taraf hiç görülmedi';
+        $queued = $i ? DB::table('pms_pbx_messages')->where('pbx_interface_id', $i->id)->where('direction', 'out')->where('status', 'pending')->count() : 0;
+        if ($i?->link_status === 'up') {
+            $this->add($name, 'ok', "{$seen}; bağlantı açık");
+        } else {
+            $this->add($name, 'warn', "{$seen}; bağlantı yok (".($i->link_status ?? '?')."), {$last}; kuyrukta {$queued} mesaj");
         }
     }
 

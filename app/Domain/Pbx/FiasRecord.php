@@ -34,6 +34,12 @@ final class FiasRecord
     public static function decode(string $raw): self
     {
         $body = trim($raw, self::STX.self::ETX."\r\n");
+        // Denetim 12: santral UTF-8 göndermez (Türkçe karakterler Windows-1254); geçersiz bayt veritabanı eklemesini düşürmesin.
+        // Denetim karakterleri atılır.
+        if (! mb_check_encoding($body, 'UTF-8')) {
+            $body = mb_convert_encoding($body, 'UTF-8', 'Windows-1254');
+        }
+        $body = (string) preg_replace('/[\x00-\x1F\x7F]/u', '', $body);
         $parts = explode('|', $body);
         $type = strtoupper(substr(array_shift($parts) ?? '', 0, 2));
         $fields = [];

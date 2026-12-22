@@ -8,9 +8,14 @@
 #
 # Gerçek geri dönüş (felaket; canlı veritabanı ve storage/app/private DEĞİŞİR):
 #   bash scripts/geri-yukle.sh --db … --dosyalar … --canli
-#   Sırası: onay ("GERI YUKLE" yazılır; --evet ile sorulmaz) → şimdiki durumun yedeği (pms:backup --files) → bakım modu →
+#   Sırası: onay ("GERI YUKLE" yazılır; --evet ile sorulmaz) → bakım modu → dinleyiciler, kuyruk ve arka plan işleri durdurulur,
+#   cron kilitleri betik bitene kadar tutulur (cron yeniden başlatamaz) → şimdiki durumun yedeği (pms:backup --files) →
 #   veritabanı boşaltılıp yüklenir → storage/app/private yedekteki ile değişir (eskisi private.onceki-{zaman} olarak kalır) →
-#   migrate → önbellek temizliği → doğrulama → site açılır.
+#   migrate → önbellek temizliği → doğrulama → site açılır; kilitler bırakılır, cron servisleri bir dakika içinde başlatır.
+#
+# Döküm tam mı: sonda "-- Dump completed" satırı aranır (pms:backup --comments ile alır). Yorumsuz alınmış (skip-comments) eski / dış
+# dökümde bu satır olmaz: son satırı oturum ayarını geri alan "/*!… SET … */;" ise kabul edilir; o da yoksa (--compact) yalnız
+# --sonu-denetlenmeden ile, bilerek yüklenir.
 #
 # Kimlik bilgisi bu dosyada yoktur: DB_HOST / DB_PORT / DB_DATABASE / DB_USERNAME / DB_PASSWORD .env'den okunur; parola komut satırına değil,
 # yalnız sahibinin okuyabildiği geçici bir seçenek dosyasına yazılır ve çıkışta silinir.
@@ -19,11 +24,11 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 
 usage() {
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set -e/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'
     exit 2
 }
 
-DB_FILE="" FILES_FILE="" TARGET_DB="" FILES_TARGET="" LIVE=0 YES=0
+DB_FILE="" FILES_FILE="" TARGET_DB="" FILES_TARGET="" LIVE=0 YES=0 UNCHECKED_END=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --db) DB_FILE="${2:-}"; shift 2 ;;
@@ -32,6 +37,7 @@ while [ $# -gt 0 ]; do
         --dosya-hedef) FILES_TARGET="${2:-}"; shift 2 ;;
         --canli) LIVE=1; shift ;;
         --evet) YES=1; shift ;;
+        --sonu-denetlenmeden) UNCHECKED_END=1; shift ;;
         -h|--help) usage ;;
         *) echo "Bilinmeyen seçenek: $1" >&2; usage ;;
     esac
@@ -91,8 +97,62 @@ chmod 600 "$CNF"
 } > "$CNF"
 sql() { "$CLIENT" --defaults-extra-file="$CNF" "$@"; }
 
+# Denetim 11: Simphony / santral / TV dinleyicileri ve kuyruk işçisi bakım modunu dinlemez; cron (flock -n, docs/15 §15.9) da her
+# dakika yeniden başlatır. Geri yüklemede önce bunlar durdurulur ve cron'un kilit dosyaları betik bitene kadar bu betikte tutulur:
+# güvenlik yedeğinden sonra hiçbir Simphony çeki ya da yazma kaybolmaz. Kilitler betik çıkınca (hata dahil) kendiliğinden bırakılır.
+LOCK_DIR="${RS_PMS_LOCK_DIR:-$HOME}"
+SERVICES="pms:simphony-listen pms:interface-listen queue:work pms:simphony-ifc8-import pms:migration-live pms:fidelio-sync pms:scan-inbox pms:scheduled-tasks"
+hold_services() {
+    local name fd entry p
+    local fds=()
+    for name in simphony pbx tv queue; do
+        exec {fd}>>"$LOCK_DIR/.$name.lock"
+        fds+=("$fd:$name")
+    done
+    local held=() try
+    for try in $(seq 1 60); do   # cron arada yeniden başlatırsa tekrar durdurulur
+        for p in $SERVICES; do pkill -u "$(id -u)" -f "$p" || true; done
+        for entry in "${fds[@]}"; do
+            case " ${held[*]} " in *" $entry "*) continue ;; esac
+            flock -n "${entry%%:*}" && held+=("$entry")
+        done
+        [ "${#held[@]}" -lt "${#fds[@]}" ] || break
+        sleep 1
+    done
+    if [ "${#held[@]}" -lt "${#fds[@]}" ]; then
+        echo "HATA: servisler 60 sn içinde durmadı (kilitler: $LOCK_DIR/.{simphony,pbx,tv,queue}.lock); veritabanına dokunulmadı." >&2
+        exit 1
+    fi
+    sleep 1
+    for p in $SERVICES; do
+        if pgrep -u "$(id -u)" -f "$p" > /dev/null; then
+            echo "HATA: $p hâlâ çalışıyor (Supervisor / systemd yeniden başlatmış olabilir; docs/15 §15.5)." >&2
+            echo "      Önce durdurun: sudo supervisorctl stop rs-pms-simphony rs-pms-queue — sonra betiği yeniden çalıştırın. Veritabanına dokunulmadı." >&2
+            exit 1
+        fi
+    done
+    echo "Servisler durdu; cron kilitleri geri yükleme bitene kadar tutuluyor ($LOCK_DIR/.{simphony,pbx,tv,queue}.lock)."
+}
+
 echo "== Yedek dosyaları"
 gzip -t "$DB_FILE" || { echo "HATA: veritabanı yedeği bozuk (gzip -t)." >&2; exit 1; }
+# Denetim 1: yarıda kesilmiş döküm de geçerli gzip'tir; mysqldump'ın son satırı yoksa hiçbir tablo silinmeden durulur
+DUMP_HEAD=$( { gunzip -c "$DB_FILE" 2>/dev/null || true; } | head -c 1024 || true)
+DUMP_LAST=$(gunzip -c "$DB_FILE" | tail -c 4096 | grep -v '^[[:space:]]*$' | tail -n 1 || true)
+if gunzip -c "$DB_FILE" | tail -c 4096 | grep -q '^-- Dump completed'; then
+    :
+elif printf '%s\n' "$DUMP_HEAD" | grep -qE '^-- (MySQL|MariaDB) dump'; then
+    # yorumlu döküm ama son satırı yok: yarıda kesilmiş
+    echo "HATA: veritabanı yedeği tamamlanmamış (sonunda \"-- Dump completed\" satırı yok); bu dosyayla yükleme yapılmaz." >&2
+    exit 1
+elif printf '%s\n' "$DUMP_LAST" | grep -qE '^/\*![0-9]+ SET .*\*/;$'; then
+    echo "Not: yorumsuz döküm (skip-comments); son satır oturum ayarını geri alıyor, döküm tam sayıldı."
+elif [ "$UNCHECKED_END" -eq 1 ]; then
+    echo "UYARI: dökümün tam olduğu denetlenemedi (yorumsuz / --compact); --sonu-denetlenmeden ile yükleniyor." >&2
+else
+    echo "HATA: dökümün tam olduğu denetlenemiyor (yorumsuz / --compact döküm, son satır bilinmiyor). Dosyadan eminseniz --sonu-denetlenmeden ekleyin." >&2
+    exit 1
+fi
 echo "Veritabanı: $DB_FILE ($(du -h "$DB_FILE" | cut -f1))"
 if [ -n "$FILES_FILE" ]; then
     tar -tzf "$FILES_FILE" > /dev/null || { echo "HATA: dosya yedeği bozuk (tar -t)." >&2; exit 1; }
@@ -109,11 +169,13 @@ if [ "$LIVE" -eq 1 ] && [ "$YES" -ne 1 ]; then
 fi
 
 if [ "$LIVE" -eq 1 ]; then
-    echo "== Şimdiki durumun yedeği (geri dönüş için)"
-    php artisan pms:backup --files
     echo "== Bakım modu"
     php artisan down --retry=60 || true
     trap 'cleanup; echo "HATA: geri yükleme yarıda kaldı; site BAKIM MODUNDA bırakıldı. Çıktıyı kontrol edin; az önce alınan yedekle tekrar deneyebilirsiniz." >&2' EXIT
+    echo "== Arka plan servisleri durduruluyor"
+    hold_services
+    echo "== Şimdiki durumun yedeği (geri dönüş için; servisler durmuşken)"
+    php artisan pms:backup --files
 fi
 
 echo "== Veritabanı"
@@ -193,7 +255,7 @@ fi
 if [ "$LIVE" -eq 1 ]; then
     trap cleanup EXIT
     php artisan up
-    echo "Site açıldı. Sonra: php artisan pms:health; arka plan işlerini yeniden başlatın (docs/15 §15.5)."
+    echo "Site açıldı. Arka plan servisleri cron ile bir dakika içinde başlar (Supervisor kullanılıyorsa: sudo supervisorctl start rs-pms-simphony rs-pms-queue). Sonra: php artisan pms:health."
 else
     echo "Deneme bitti. Kontrol: yukarıdaki sayılar yedeğin alındığı günle tutuyor mu (docs/15 §15.11). Sonra:"
     echo "  mysql -u root -e 'DROP DATABASE $TARGET_DB'$([ -n "$FILES_ROOT" ] && echo "; rm -rf $(dirname "$FILES_ROOT")")"

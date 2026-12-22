@@ -29,6 +29,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use App\Domain\Inventory\Support\RoomConnections;
+use App\Domain\Inventory\Support\RoomLock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -106,6 +107,7 @@ class ReservationCardController extends Controller
                 if ($request->boolean('waitlist') && ! empty($data['room_id'])) {   // HATA-123: bekleme listesine oda verilmez
                     throw new ReservationException(__('pms.res.err_waitlist_room'));
                 }
+                RoomLock::rooms([$data['room_id'] ?? null]);   // tek kilit sırası: oda, müsaitlikten önce
                 $reservation = $service->create(array_merge($this->fields($data), $request->boolean('waitlist') ? ['status' => 'waitlist'] : [], [
                     'property_id' => $property->id, 'profile_id' => $profileId,
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
@@ -148,6 +150,7 @@ class ReservationCardController extends Controller
             $priceBefore = $priceKey($reservation);
             $advanced = app(AdvanceBillService::class)->advancedNights($reservation, app(Property::class)->current_business_date->toDateString());
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
+                $service->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $oldNights = $this->expectedAmounts($reservation);
                 $oldLimit = [$reservation->credit_limit, (bool) $reservation->credit_limit_unlimited];
@@ -157,9 +160,10 @@ class ReservationCardController extends Controller
                 }
                 $service->update($reservation, array_merge($this->fields($data), [
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
-                    'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,
-                    'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
-                ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
+                    'room_id' => $data['room_id'] ?? null, 'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
+                ]
+                    // Kartta yalnız çocuk sayısı var: sayı değişmediyse yaş bantları (web / aktarım) korunur; değiştiyse hepsi 1. bant
+                    + ((int) ($data['children'] ?? 0) !== (int) $reservation->children ? ['child_bands' => [1 => (int) ($data['children'] ?? 0)]] : []) + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
                 // Suite8 "Do not move": işaretleme oda değişikliğinden sonra uygulanır (aynı kayıtta işaretleyip oda değiştirmek engellenmez)
                 if ($request->has('is_room_locked') && (bool) $reservation->fresh()->is_room_locked !== $request->boolean('is_room_locked')) {
                     $reservation->fresh()->update(['is_room_locked' => $request->boolean('is_room_locked'), 'updated_by' => $request->user()->id]);
@@ -465,7 +469,11 @@ class ReservationCardController extends Controller
         try {
             $service->unshare($reservation, $request->user()->id);
         } catch (ReservationException $e) {
-            return back()->with('error', $e->getMessage());
+            // Ayrılan misafir bir oda daha tutar: overbooking'e düşerse yetkili "yine de" ile onaylar
+            $retry = str_starts_with($e->getMessage(), self::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
+                ? route('reservations.unshare', $reservation) : null;
+
+            return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('overbook_method', $retry ? 'DELETE' : null);
         }
 
         return back()->with('status', __('pms.share.removed'));
@@ -599,7 +607,8 @@ class ReservationCardController extends Controller
             'specials' => DB::table('pms_reservation_special_requests as x')->join('pms_special_requests as s', 's.id', '=', 'x.special_request_id')
                 ->where('x.reservation_id', $r->id)->orderBy('s.code')->get(['x.id', 'x.note', 's.code', 's.name']),
             'amenities' => DB::table('pms_reservation_amenities as x')->join('pms_amenities as a', 'a.id', '=', 'x.amenity_id')
-                ->where('x.reservation_id', $r->id)->orderBy('x.deliver_date')->get(['x.*', 'a.code', 'a.name']),
+                ->where('x.reservation_id', $r->id)->orderBy('x.deliver_date')->get(['x.*', 'a.code', 'a.name'])
+                ->each(fn ($x) => $x->today = app(ReservationOptionsService::class)->amenityDayStatus($r, $x)),
             'transports' => DB::table('pms_reservation_transports as x')->join('pms_transport_types as t', 't.id', '=', 'x.transport_type_id')
                 ->where('x.reservation_id', $r->id)->orderBy('x.direction')->orderBy('x.pickup_at')->get(['x.*', 't.code', 't.name']),
             'authorizations' => DB::table('pms_billing_authorizations')->where('reservation_id', $r->id)->orderBy('id')->get(),

@@ -68,6 +68,16 @@ class SimphonyProtocolTest extends DomainTestCase
         $this->assertTrue(FrameBuffer::isPing("\x01 0                \x02\x03\x04"));
     }
 
+    /** Denetim 12: geçersiz UTF-8 içeren çerçeve kaydı dinleyiciyi düşürmez; ham kayıt temizlenerek saklanır, POS cevap alır. */
+    public function test_frame_with_invalid_utf8_is_logged_cleaned_and_answered(): void
+    {
+        $raw = (new Frame(self::SRC, '01', false, 'FO_FI_RES_QUERY', ["11\xfe\x80"]))->encode();
+        $reply = $this->handler->handleRaw($this->interface, $raw);
+        $this->assertNotSame('', $reply);
+        $logged = DB::table('pms_pos_messages')->where('interface_id', $this->interface)->where('direction', 'in')->latest('id')->value('raw');
+        $this->assertTrue(mb_check_encoding((string) $logged, 'UTF-8'));
+    }
+
     public function test_version_and_room_query_and_details(): void
     {
         $this->assertSame('FO_87_VERSION', $this->send('01', 'FO_FI_VERSION', ['FOUX2 19.1.5', '10.05.23', 'Micros Systems Inc. Columbia MD USA'])->type);

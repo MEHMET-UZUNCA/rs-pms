@@ -544,6 +544,22 @@ class FinanceFixesTest extends DomainTestCase
         $this->assertSame(0, DB::table('pms_reservation_allowances')->where('reservation_id', $this->res->id)->where('status', '<>', 'revoked')->count());
     }
 
+    /** Kullanım kaydı folyoda elle çevrildiyse harcama zaten misafirdedir: gece çözülünce ikinci kez yazılmaz. */
+    public function test_allowance_use_voided_by_hand_is_not_charged_twice(): void
+    {
+        $this->allowanceNights('forfeit');
+        $before = $this->guestBalance();
+        $advance = app(AdvanceBillService::class);
+        $advance->post($this->res->fresh());
+        $element = DB::table('pms_reservation_allowances')->where('reservation_id', $this->res->id)->orderBy('stay_date')->first();
+        $line = $this->postings()->charge($this->window1(), TransactionCode::query()->findOrFail($element->transaction_code_id), 120);
+        app(AllowanceService::class)->consume([$line], $this->res->id);
+        $this->postings()->reverse(Posting::query()->where('idempotency_key', 'like', 'allowance:%:'.$element->id)->firstOrFail());
+
+        $advance->release($this->res->fresh(), '2026-12-01');
+        $this->assertSame(round($before + 120, 2), $this->guestBalance());
+    }
+
     public function test_adjusted_advance_night_is_released_at_its_net(): void
     {
         $before = $this->guestBalance();

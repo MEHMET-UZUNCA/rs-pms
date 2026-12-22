@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Illuminate\Database\Events\TransactionBeginning;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Models\Property;
 use App\Domain\Pbx\PbxObserver;
@@ -34,6 +35,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // HATA-142: veritabanı oturumu otel yerel saatinde (TIMESTAMP çevirisi ve CURRENT_TIMESTAMP varsayılanları uygulamayla aynı)
+        // SQLite transaction_mode PHP 8.4'ten önce Laravel'de etkisizdir: IMMEDIATE istenmişse (yalnız e2e) işlem boş bir yazmayla başlar
+        if (PHP_VERSION_ID < 80400 && config('database.connections.sqlite.transaction_mode') === 'IMMEDIATE') {
+            Event::listen(TransactionBeginning::class, function (TransactionBeginning $e) {
+                if ($e->connection->getDriverName() === 'sqlite' && $e->connection->transactionLevel() === 1) {
+                    $e->connection->getPdo()->exec('PRAGMA user_version = 0');
+                }
+            });
+        }
         Event::listen(ConnectionEstablished::class, fn (ConnectionEstablished $e) => DbTimezone::apply($e->connection));
         // Düşük (a): "before:today" gibi kurallarda tarih sözcüğü kullanıcı dilinde ("bugün"); diğer değerler çerçevenin kuralıyla
         foreach (['before', 'before_or_equal', 'after', 'after_or_equal', 'date_equals'] as $rule) {

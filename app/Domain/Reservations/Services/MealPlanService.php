@@ -40,6 +40,7 @@ class MealPlanService
         }
 
         return DB::transaction(function () use ($reservation, $from, $to, $packageId, $adjustRate) {
+            app(ReservationService::class)->lockForWrite($reservation);   // rezervasyon gecelerden önce
             if ($reservation->status === 'in_house') {
                 NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from, $to);   // FD-3
             }

@@ -250,4 +250,50 @@ class ParallelPeriodScenarioTest extends DomainTestCase
         $this->assertSame('confirmed', $this->res('8501')->status,
             'after cutover `pms:migration-live --now` still synced from Fidelio and cancelled the reservation: '.json_encode($this->changes('8501')));
     }
+
+    /**
+     * Fidelio'daki çıkış tarihi iş günümüzden önce: kullanıcıya yasak, eşitleme uygular (kaynakta olmuş). Gelmemiş geceler ve müsaitlik
+     * yeni tarihe uyar; kaynağın verisi geçersizse (çıkış ≤ geliş) sessiz kalmaz, fark olarak kaydedilir.
+     */
+    public function test_departure_before_business_date_is_applied_from_fidelio(): void
+    {
+        DB::table('pms_rate_amounts')->insert(['rate_code_id' => $this->rate, 'room_type_id' => $this->type, 'date_from' => $this->d(-30), 'date_to' => $this->d(60),
+            'weekdays' => 127, 'price_default' => 4500, 'price_2' => 4500, 'created_at' => now(), 'updated_at' => now()]);
+        $this->source->live = $this->rows('8101', $this->d(0), $this->d(5), 3, 'DBL4');
+        $this->sync();
+        $r = $this->res('8101');
+        $this->assertSame('in_house', $r->status);
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => $this->d(3)]);
+        DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('stay_date', $this->d(0))->update(['status' => 'posted']);
+        try {
+            app(ReservationService::class)->changeDates($r->fresh(), $this->d(0), $this->d(2));
+            $this->fail('Kullanıcı yolu geçmiş çıkışı kabul etti');
+        } catch (\App\Domain\Reservations\Exceptions\ReservationException) {
+        }
+
+        $this->source->live = $this->rows('8101', $this->d(0), $this->d(2), 3, 'DBL4');
+        $this->sync();
+        $r->refresh();
+        $this->assertSame([$this->d(2), 2], [$r->departure_date->toDateString(), (int) $r->nights], json_encode($this->changes('8101')));
+        $this->assertContains('departure:applied', $this->changes('8101'));
+        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('status', '<>', 'cancelled')->orderBy('stay_date')->pluck('stay_date')->map(fn ($d) => substr((string) $d, 0, 10))->all();
+        $this->assertSame([$this->d(0), $this->d(1)], $nights);
+        $this->assertSame(0, DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('stay_date', '>=', $this->d(2))->where('status', 'expected')->count());
+        $sold = (int) DB::table('pms_inventory_daily')->where('room_type_id', $this->type)->where('date', $this->d(3))->value('sold_definite');
+        $this->assertSame(0, $sold);
+    }
+
+    /** Hedef odada RS PMS'te elle atanmış başka rezervasyon: eşitleme reddi sessiz kalmaz, "failed" farkı olarak görünür. */
+    public function test_refused_room_change_from_fidelio_is_reported(): void
+    {
+        $this->source->live = $this->rows('8102', $this->d(0), $this->d(3), 3, 'DBL4');
+        $this->sync();
+        $other = Reservation::query()->findOrFail($this->reservation($this->type, $this->rate, $this->d(0), 3));
+        app(ReservationService::class)->assignRoom($other, Room::query()->findOrFail($this->room('DBL5')));
+        app(ReservationService::class)->checkIn($other->fresh());
+        $this->source->live = $this->rows('8102', $this->d(0), $this->d(3), 3, 'DBL5');
+        $this->sync();
+        $this->assertSame($this->room('DBL4'), (int) $this->res('8102')->room_id);
+        $this->assertContains('room:failed', $this->changes('8102'), json_encode($this->changes('8102')));
+    }
 }

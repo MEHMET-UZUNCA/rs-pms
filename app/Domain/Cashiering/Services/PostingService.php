@@ -2,6 +2,7 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use Carbon\CarbonInterface;
 use Carbon\CarbonImmutable;
 use App\Domain\Cashiering\Exceptions\PostingException;
@@ -29,6 +30,9 @@ use Illuminate\Support\Facades\DB;
  */
 class PostingService
 {
+    /** Kilitlenme (deadlock) kurbanı işlem baştan yinelenir: yalnız en dış işlemde etkilidir, geri alınan denemeden kayıt kalmaz. */
+    public const ATTEMPTS = 3;
+
     /** Vergi hesaplanmayan kod türleri. */
     private const UNTAXED_TYPES = ['payment', 'deposit', 'paid_out', 'ar_transfer', 'internal'];
 
@@ -64,7 +68,7 @@ class PostingService
             }
 
             return $posting;
-        });
+        }, self::ATTEMPTS);
     }
 
     /** charge() bu tutarla folyoya ne kadar yazar (vergi hariç kodda vergi dahil toplam; muaf folyoda verginsiz): kredi limiti, proforma. */
@@ -171,6 +175,7 @@ class PostingService
     public function reverse(Posting $posting, ?int $reasonCodeId = null, ?string $note = null, ?int $userId = null): Posting
     {
         return DB::transaction(function () use ($posting, $reasonCodeId, $note, $userId) {
+            self::lockOwners($posting);
             $original = Posting::query()->whereKey($posting->id)->lockForUpdate()->firstOrFail();
             if ($original->reversed_by_id) {
                 throw new PostingException(__('pms.err.already_reversed'));
@@ -202,13 +207,14 @@ class PostingService
             }
 
             return $reversal;
-        });
+        }, self::ATTEMPTS);
     }
 
     /** Kaydı başka folyoya aktarır; kaynakta ters kayıt, hedefte yeni kayıt (ilk sahip bilgisiyle). */
     public function transfer(Posting $posting, Folio $target, ?int $userId = null, ?int $discountOfId = null): Posting
     {
         return DB::transaction(function () use ($posting, $target, $userId, $discountOfId) {
+            self::lockOwners($posting, $target->reservation_id);
             $original = Posting::query()->whereKey($posting->id)->lockForUpdate()->firstOrFail();
             if ($original->reversed_by_id) {
                 throw new PostingException(__('pms.err.transfer_reversed'));
@@ -244,7 +250,7 @@ class PostingService
             }
 
             return $moved;
-        });
+        }, self::ATTEMPTS);
     }
 
     /**
@@ -257,6 +263,7 @@ class PostingService
     public function split(Posting $posting, string $mode, float $value, ?int $userId = null): array
     {
         return DB::transaction(function () use ($posting, $mode, $value, $userId) {
+            self::lockOwners($posting);
             $original = Posting::query()->whereKey($posting->id)->lockForUpdate()->firstOrFail();
             if ($original->reversed_by_id || $original->reversal_of_id) {
                 throw new PostingException(__('pms.split.err_reversed'));
@@ -289,7 +296,7 @@ class PostingService
             }
 
             return [$a, $b];
-        });
+        }, self::ATTEMPTS);
     }
 
     /**
@@ -300,6 +307,7 @@ class PostingService
     public function adjust(Posting $posting, float $amount, int $reasonCodeId, ?string $note = null, ?int $userId = null): Posting
     {
         return DB::transaction(function () use ($posting, $amount, $reasonCodeId, $note, $userId) {
+            self::lockOwners($posting);
             $original = Posting::query()->whereKey($posting->id)->lockForUpdate()->firstOrFail();
             if ($original->reversed_by_id || $original->reversal_of_id) {
                 throw new PostingException(__('pms.adjust.err_reversed'));
@@ -334,7 +342,7 @@ class PostingService
                 'origin_profile_id' => $original->origin_profile_id, 'skip_tax' => true, 'tax_from' => $original,
                 'cashier_shift_id' => $this->counterShift($original, $userId),   // paid-out düzeltmesi: geri alınan nakit kasaya girer
             ] + self::foreignOf($original, $signed / $total));
-        });
+        }, self::ATTEMPTS);
     }
 
     /** Kayda (ve aktarıldıysa aktarım zincirindeki aslına) yazılmış, çevrilmemiş kısmi düzeltmelerin toplamı (işaretli). */
@@ -435,6 +443,12 @@ class PostingService
             'foreign_amount' => $original->foreign_amount === null ? null : round((float) $original->foreign_amount * $factor, 2)];
     }
 
+    /** Kaydın folyosunun ve hedefin rezervasyonları kayıttan, vardiyadan ve folyodan önce kilitlenir. */
+    private static function lockOwners(Posting $posting, ?int $targetReservationId = null): void
+    {
+        ReservationLock::rows([DB::table('pms_folios')->where('id', $posting->folio_id)->value('reservation_id'), $posting->origin_reservation_id, $targetReservationId]);
+    }
+
     private function assertNotAdjusted(Posting $original): void
     {
         if (in_array($original->kind, ['charge', 'paid_out'], true) && abs($this->adjustedTotal($original)) >= 0.005) {
@@ -491,6 +505,8 @@ class PostingService
                 }
             }
 
+            // Tek kilit sırası: rezervasyon → vardiya → folyo (çıkış da rezervasyonu folyodan önce kilitler)
+            ReservationLock::rows([$folio->reservation_id, $attributes['origin_reservation_id'] ?? null]);
             if (! empty($attributes['cashier_shift_id'])) {
                 CashierService::lockOpen((int) $attributes['cashier_shift_id']);   // HATA-65: kapanmakta olan vardiyaya kayıt düşmez
             }
@@ -550,7 +566,7 @@ class PostingService
             $folio->setRawAttributes($locked->fresh()->getAttributes(), true);
 
             return $posting;
-        });
+        }, self::ATTEMPTS);
     }
 
     /** @return array{0: float, 1: float, 2: array<int, array{tax_id:int, rate:float, base:float, amount:float}>} */

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\CashierService;
@@ -159,9 +160,20 @@ class ReservationOptionsService
             'cycle' => $cycle, 'quantity' => $quantity, 'status' => 'pending', 'note' => $note, 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    public function setAmenityStatus(Reservation $r, int $id, string $status, ?int $userId): void
+    /**
+     * Bir kezlik ikram: satırın durumu. Her gün tekrarlanan ikramda teslim gün başınadır (pms_reservation_amenity_deliveries): satır "bekliyor"
+     * kalır, ertesi gün yeniden listelenir; iptal kalan günlerin hepsini kapatır.
+     *
+     * @param  ?string  $date  her gün tekrarlananda hizmet günü (varsayılan iş günü)
+     */
+    public function setAmenityStatus(Reservation $r, int $id, string $status, ?int $userId, ?string $date = null): void
     {
         $row = DB::table('pms_reservation_amenities')->where('reservation_id', $r->id)->where('id', $id)->first() ?? throw new ReservationException(__('pms.opt.not_found'));
+        if ($row->cycle === 'daily' && $row->status === 'pending' && $status !== 'cancelled') {
+            $this->setDailyDelivery($r, $row, $status, $userId, $date);
+
+            return;
+        }
         if ($row->status !== 'pending' && $status !== 'pending') {
             throw new ReservationException(__('pms.opt.err_closed'));
         }
@@ -173,6 +185,44 @@ class ReservationOptionsService
                 $this->postAmenity($row->id, $row->cycle === 'once' ? substr((string) $row->deliver_date, 0, 10) : $bd, $userId);
             }
         });
+    }
+
+    private function setDailyDelivery(Reservation $r, object $row, string $status, ?int $userId, ?string $date): void
+    {
+        $bd = Property::query()->findOrFail($r->property_id)->current_business_date->toDateString();
+        $date ??= $bd;
+        if ($date > $bd || ! $this->amenityDue($r, $row, $date)) {
+            throw new ReservationException(__('pms.opt.err_amenity_date', ['date' => CarbonImmutable::parse($date)->format('d.m.Y')]));
+        }
+        DB::transaction(function () use ($row, $status, $userId, $date) {
+            $table = DB::table('pms_reservation_amenity_deliveries');
+            if ($status === 'pending') {
+                $table->where('reservation_amenity_id', $row->id)->where('service_date', $date)->delete();
+
+                return;
+            }
+            if (! $table->insertOrIgnore(['reservation_amenity_id' => $row->id, 'service_date' => $date, 'delivered_by' => $userId, 'delivered_at' => now()])) {
+                throw new ReservationException(__('pms.opt.err_closed'));
+            }
+            $this->postAmenity((int) $row->id, $date, $userId);
+        });
+    }
+
+    /** Her gün tekrarlanan ikram o gün verilir mi: ilk teslim gününden çıkıştan önceki güne kadar. */
+    private function amenityDue(Reservation $r, object $row, string $date): bool
+    {
+        return $row->cycle === 'daily' && $row->status !== 'cancelled' && substr((string) $row->deliver_date, 0, 10) <= $date && $r->departure_date->toDateString() > $date;
+    }
+
+    /** Karttaki satır: her gün tekrarlanan ikramın bugünkü teslimi (pending / delivered; bugün verilmiyorsa ya da bir kezlikse null). */
+    public function amenityDayStatus(Reservation $r, object $row): ?string
+    {
+        $bd = Property::query()->findOrFail($r->property_id)->current_business_date->toDateString();
+        if (! $this->amenityDue($r, $row, $bd)) {
+            return null;
+        }
+
+        return DB::table('pms_reservation_amenity_deliveries')->where('reservation_amenity_id', $row->id)->where('service_date', $bd)->exists() ? 'delivered' : 'pending';
     }
 
     /**
@@ -285,7 +335,7 @@ class ReservationOptionsService
     }
 
     /**
-     * Günün teslim listesi (kat hizmetleri / F&B): bir kezlik o gün, her gün tekrarlananlar konaklama boyunca.
+     * Günün teslim listesi (kat hizmetleri / F&B): bir kezlik o gün, her gün tekrarlananlar konaklama boyunca; durum o günün teslimidir.
      *
      * @return Collection<int, object>
      */
@@ -296,7 +346,8 @@ class ReservationOptionsService
             ->where('r.property_id', $propertyId)->whereIn('r.status', ['confirmed', 'tentative', 'in_house'])->where('ra.status', '<>', 'cancelled')
             ->where(fn ($q) => $q->where(fn ($w) => $w->where('ra.cycle', 'once')->where('ra.deliver_date', $date))
                 ->orWhere(fn ($w) => $w->where('ra.cycle', 'daily')->where('ra.deliver_date', '<=', $date)->where('r.departure_date', '>', $date)))
-            ->orderBy('rm.number')->get(['ra.id', 'ra.status', 'ra.quantity', 'ra.cycle', 'a.code', 'a.name', 'a.department', 'rm.number as room', 'r.id as reservation_id']);
+            ->leftJoin('pms_reservation_amenity_deliveries as d', fn ($j) => $j->on('d.reservation_amenity_id', '=', 'ra.id')->where('d.service_date', $date)->where('ra.cycle', 'daily'))
+            ->orderBy('rm.number')->select([DB::raw("CASE WHEN d.id IS NULL THEN ra.status ELSE 'delivered' END AS status")])->addSelect(['ra.id', 'ra.quantity', 'ra.cycle', 'a.code', 'a.name', 'a.department', 'rm.number as room', 'r.id as reservation_id'])->get();
     }
 
     /* ---------- transferler ---------- */
@@ -401,6 +452,7 @@ class ReservationOptionsService
         }
 
         return DB::transaction(function () use ($r, $id, $action, $amount, $text, $user, $shift, $withholdCodeId) {
+            ReservationLock::rows([$r->id]);   // rezervasyon vardiyadan ve depozitodan önce
             if ($shift) {
                 $shift = CashierService::lockOpen((int) $shift->id);   // HATA-65
             }

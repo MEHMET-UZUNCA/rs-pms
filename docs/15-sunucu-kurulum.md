@@ -179,8 +179,26 @@ sudo ufw allow from 192.168.200.11 to any port 5010 proto tcp && sudo ufw allow 
 ## 15.6 Yedekleme ve geri yükleme
 
 `pms:backup` veritabanının tutarlı bir dökümünü alır: `--single-transaction` ile, tablo kilitlemeden. Dökümü gzip'ler, `BACKUP_PATH`'e
-yazar ve `BACKUP_COPY_PATH`'e kopyalar. `BACKUP_KEEP_DAYS`'ten eski yedekleri siler. Değerler `config/backup.php`
-üzerinden okunur; `.env` değişince `php artisan optimize` (yapılandırma önbelleği) yeniden çalıştırılır.
+yazar ve `BACKUP_COPY_PATH`'e kopyalar. `BACKUP_KEEP_DAYS`'ten eski yedekleri **iki yerde de** siler.
+
+Denetim 19:
+
+- Kopya alınamazsa (paylaşım bağlı değil, disk dolu, boyut tutmuyor) komut hata verir. Yerel yedek kalır. `scripts/guncelle.sh` bu durumda durur (`--yedeksiz` ile bilerek geçilir).
+- Zamanlanmış yedekler `--keep` vermez; süre yalnız `BACKUP_KEEP_DAYS`'ten gelir.
+
+Değerler `config/backup.php` üzerinden okunur; `.env` değişince `php artisan optimize` (yapılandırma önbelleği) yeniden çalıştırılır.
+
+Yedek yalnız mysqldump'ın kendi çıkış kodu 0 ise ve dökümün son satırı `-- Dump completed …` ise başarılı sayılır (denetim 1); bağlantı
+yarıda koparsa dosya silinir ve komut hata verir. `scripts/geri-yukle.sh` de bu satırı görmeden hiçbir tabloyu silmez.
+
+Sunucunun `my.cnf`'inde `[mysqldump] skip-comments` ya da `compact` olabilir; o zaman bu satır yazılmaz. `pms:backup` bu yüzden
+`--skip-compact --comments` verir, komut satırı `my.cnf`'i ezer. MariaDB 10.11'de yalnız `--comments` yetmedi.
+
+`geri-yukle.sh` yorumsuz alınmış eski ya da dış bir dökümü de reddetmez:
+
+- Dökümün başında `-- MariaDB dump` varsa ama sonunda bu satır yoksa döküm yarıda kesilmiştir; reddedilir.
+- Yorumsuz dökümün son satırı oturum ayarını geri alan `/*!… SET … */;` ise döküm tam sayılır.
+- `--compact` dökümde döküm yalnız `--sonu-denetlenmeden` ile, bilerek yüklenir.
 
 Yedek dosyaları ve ikinci kopyaları `0640` izinle yazılır (yalnız sahip ve grup okur; tam veritabanı dökümü ve kimlik taramaları), yedek
 klasörleri `0750`. Bu düzeltmeden önce alınmış kopyalar `0644` olabilir; bir kez düzeltin:
@@ -230,12 +248,17 @@ cd /var/www/rs-pms && sudo -u www-data bash scripts/geri-yukle.sh --canli \
 Betik sırasıyla şunları yapar:
 
 1. Onay ister: "GERI YUKLE" yazılır.
-2. Şimdiki durumun yedeğini alır (`pms:backup --files`). Yanlış yedek seçilirse buradan geri dönülür.
-3. Siteyi bakım moduna alır.
-4. Veritabanını boşaltır ve yedeği yükler.
-5. `storage/app/private`'ı yedekteki ile değiştirir. Eski klasör `private.onceki-{zaman}` adıyla kalır; kontrol ettikten sonra silin.
-6. `migrate --force` ve önbellek temizliği yapar.
-7. Doğrular (§15.11'deki sayılar ve ek dosyaları), sonra siteyi açar.
+2. Siteyi bakım moduna alır.
+3. Simphony / santral / TV dinleyicilerini, kuyruk işçisini ve dakikalık arka plan işlerini (IFC8 logu, Fidelio / canlı eşitleme, tarama
+   klasörü, zamanlanmış görevler) durdurur; cron'un kilit dosyalarını (`~/.simphony.lock`, `.pbx.lock`, `.tv.lock`, `.queue.lock`; başka
+   klasörse `RS_PMS_LOCK_DIR`) betik bitene kadar kendisi tutar, cron bunları yeniden başlatamaz (denetim 11). Supervisor / systemd
+   kullanılıyorsa ve servis yeniden başlarsa betik veritabanına dokunmadan durur: önce `sudo supervisorctl stop rs-pms-simphony rs-pms-queue`.
+4. Şimdiki durumun yedeğini alır (`pms:backup --files`; servisler durmuşken, sonradan gelen Simphony çeki kaybolmaz). Yanlış yedek
+   seçilirse buradan geri dönülür.
+5. Veritabanını boşaltır ve yedeği yükler.
+6. `storage/app/private`'ı yedekteki ile değiştirir. Eski klasör `private.onceki-{zaman}` adıyla kalır; kontrol ettikten sonra silin.
+7. `migrate --force` ve önbellek temizliği yapar.
+8. Doğrular (§15.11'deki sayılar ve ek dosyaları), sonra siteyi açar. Betik çıkınca kilitler bırakılır; cron servisleri bir dakika içinde başlatır.
 
 Bir adım hata verirse site bakım modunda kalır. Sonra:
 
@@ -262,6 +285,19 @@ sudo supervisorctl restart rs-pms-simphony rs-pms-queue && php artisan up
 ```
 
 Gece kapanışı sırasında ya da Simphony yoğunken (yemek saatleri) güncelleme yapılmaz.
+
+**`scripts/guncelle.sh` hata davranışı (denetim 10):** yedek alınamazsa hiçbir şey yapmadan durur, site açık kalır; bilerek yedeksiz
+güncellemek için `bash scripts/guncelle.sh --yedeksiz`. Göçten önceki bir adım (pull, paketler) hata verirse veritabanı değişmemiştir, site
+eski ekranlarla yeniden açılır. Göç başladıktan sonraki hatada site **bakım modunda kalır** (yarım şemayla açılmaz): sebep giderilip betik
+yeniden çalıştırılır. MariaDB DDL'i geri almadığı için DDL içeren göçler yeniden çalıştırılabilir yazılır (var olan sütun / dizin / tablo
+atlanır; ör. `2026_12_16_130000_single_open_cashier_shift`, `2026_12_18_200000_room_service_flags_and_hk_reports`).
+
+**Tanım seeder'ı (`RocksHotelReferenceSeeder`) her güncellemede çalışır ve yalnız eksik olanı ekler** (denetim 2): otelin ekrandan değiştirdiği
+oda tipi, oda (tip, sigara, etkinlik, özellikler), outlet ve eşlemeleri, departman kodu (ad, grup, gelir kovası, ödeme türü, vergi), döviz, tesis
+adı ve rol adı korunur. Yetki rollere (admin dahil) yalnız sisteme ilk kez eklendiğinde verilir; otelin rolden kaldırdığı yetki geri gelmez
+(`ModuleDefaultsSeeder` de aynı kural). Eski seed değerlerinin tek seferlik düzeltmeleri `pms_settings.reference.legacy_fixes` ile bir kez yapılır.
+
+Güncellemeden sonra `composer audit` çalıştırılır; uyarı varsa aynı ana sürümde paket güncellemesi istenir (docs/27 §27.8).
 
 **Büyük dizin ekleyen göçler.** `2026_12_16_100000_performance_indexes` iki dizin ekler (müsaitlik: `pms_reservation_nights`
 oda tipi + gün; Manager raporu / gece kapanışı: `pms_postings` kapsayan dizin). MariaDB'de çevrimiçi eklenir
@@ -382,6 +418,11 @@ Ayarlar → **Cron / Arka plan servisleri** sayfasındadır (kopyala düğmeli).
 ```
 `flock -n`: dinleyici çalışıyorsa bir şey yapmaz; düşmüşse en geç bir dakikada yeniden başlatır (Supervisor yerine). Santral (`--kind=pbx`) ve
 Playroom IPTV (`--kind=tv`) ayrı servislerdir, ayrı kilit dosyası ve logla çalışır; arayüz Ayarlar → Arayüzler'den kapalıysa sessizce çıkar (docs/16-arayuzler.md).
+
+`schedule:run`'ın işleri aynı işin üst üste binmesini kilitle önler (denetim 14).
+
+- Kilit, işin en uzun çalışmasından biraz uzun sürer: dakikalık zamanlanmış görevler 15 dk, IFC8 okuma 5 dk, döviz kuru 30 dk, yedek 60–120 dk (`routes/console.php`).
+- Laravel'in varsayılanı 24 saattir; sunucu yeniden başlarsa ya da süreç öldürülürse iş bir gün dururdu. Artık kilit en geç bu sürede kendiliğinden düşer.
 
 **root — güvenlik duvarı (CSF):** Simphony dinleyicisinin portu yalnız Simphony sunucusuna açılır; `/etc/csf/csf.allow`'a
 `tcp|in|d=5010|s=192.168.200.11` eklenip `csf -r`.
@@ -521,7 +562,7 @@ geçişe özgü denetimleri ekler. Yedek yolları `config/backup.php`'den okunur
 | Denetim | HATA ne zaman |
 |---|---|
 | Servis: scheduler / queue | Zamanlayıcının son sinyali 3 dk'dan, kuyruk işçisinin sinyali 12 dk'dan eski. Sınırlar Ayarlar → Arka plan servisleri ekranıyla aynıdır. |
-| Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. |
+| Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. Santral / TV dinleyicisi çalışıyor ama hat açık değilse (`link_status`) **UYARI**: karşı tarafın en son görüldüğü an ve kuyruktaki mesaj sayısı yazılır. İstemci kipindeki dinleyici bağlanmayı beklerken de sinyal verir (denetim 21). |
 | Gece kapanışı (tesis) | Kapanış takılı (süreç yok ya da `stale_minutes` boyunca sinyal yok), yarıda kalmış (iş günü ilerledi, `new_day` bitmedi; HATA-128) ya da hata vermiş. Ya da iş günü otel saatiyle sabah `night_audit.health_due_hour`'da hâlâ açık. |
 | Disk | `storage`, `BACKUP_PATH` ya da `BACKUP_COPY_PATH`'te boş alan `--min-free-gb` (varsayılan 5 GB) altında; iki katının altı UYARI. Klasör yoksa da HATA. |
 | Yedek | Son veritabanı yedeği 26 saatten eski; ikinci kopya klasörü yok ya da içindeki son kopya 26 saatten eski. Dosya yedeği 50 saatten eskiyse UYARI. |

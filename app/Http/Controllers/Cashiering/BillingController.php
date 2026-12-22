@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Cashiering;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\CreditLimitException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Exceptions\RefundCapException;
@@ -261,6 +262,7 @@ class BillingController extends Controller
             $ids = collect($data['posting_ids'] ?? [])->map(fn ($id) => (int) $id)->push((int) $posting->id)->unique()->sort()->values();
             $before = $limits->exceeds($target);
             [$count, $amount] = DB::transaction(function () use ($ids, $source, $target, $request) {
+                ReservationLock::rows([$source->reservation_id, $target->reservation_id]);   // iki yönlü eşzamanlı aktarım kilitlenmez
                 $rows = Posting::query()->whereIn('id', $ids)->where('folio_id', $source->id)->whereNull('reversal_of_id')->orderBy('id')->get();
                 if ($rows->count() !== $ids->count()) {
                     throw new PostingException(__('pms.billing.err_transfer_rows'));
@@ -382,6 +384,7 @@ class BillingController extends Controller
         }
         try {
             DB::transaction(function () use ($request, $reservation, $service, $opt, $options, &$account) {
+                $service->lockForWrite($reservation);
                 // Fidelio "Check-out without closing folio" + "automatic FA creation upon check-out": bakiye yeni hesaba (FA) aktarılır
                 $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->get();
                 if ($open->isNotEmpty() && $request->boolean('to_account') && $opt['checkout_without_closing_folio'] && $opt['auto_fa_on_checkout']) {

@@ -566,6 +566,7 @@ property_id          FK
 booking_id           FK            null
 confirmation_number  VARCHAR(20)             UQ(property_id, confirmation_number)
 external_reference   VARCHAR(100)  null      — Acente voucher / OTA no ‹F: CRSRESNR›
+web_reference        VARCHAR(100)  null      — Web sitesinin numarası (WEB:…), tesiste tekil: eşzamanlı tekrar istek ikinci rezervasyon açamaz
 status               VARCHAR(20)             — inquiry / tentative / confirmed / waitlist / in_house /
                                                checked_out / cancelled / no_show
                                                ‹F: RESERVATIONSTATUS + CALCULATEDSTATUS 0–13›
@@ -583,6 +584,7 @@ booker_name          VARCHAR(150)  null      ‹F: BOOKER›
 arrival_date         DATE
 departure_date       DATE
 original_departure_date DATE                — İlk planlanan çıkış (erken çıkış/uzatma raporu) ‹F: ORIGINAL_DEPARTUREDATE›
+planned_departure_date DATE          null      — Çıkış anındaki planlanan çıkış; çıkışı geri alma ve erken çıkış sayısı buna bakar (içerideyken boş)
 nights               SMALLINT
 sale_date            DATE          null      — Satış tarihi ‹F: SALEDATE›
 eta, etd             TIME          null
@@ -686,6 +688,29 @@ Fiyat, müsaitlik ve istatistik bu tablodan okunur (OCA/pms `reservation_line`, 
 yeni gecelerde oda başka (paylaşım dışı) etkin rezervasyonda mı denetlenir; öyleyse işlem "Oda X, tarih gecesi başka rezervasyonda (no)"
 iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştirilir. Eski PMS eşitlemesi (kaynak ana) denetlenmez.
 
+**Rezervasyon ve oda kuralları (denetim, Geliştirici 4).** Kurallar `ReservationService` içindedir; kart, Room Rack, blok ve API aynı denetimden geçer.
+
+- **Kilit sırası:** rezervasyon(lar; paylaşım grubu dahil) → oda(lar) → oda tipi (`AvailabilityService`) → blok kotası / geceler → vardiya → folyo
+  → otel satırı, her adımda id sırasıyla. Oda değiştirmeyen yollar (folyo kaydı, fatura, sabit ücret, paket) yalnız rezervasyonu kilitler:
+  `ReservationLock::rows`. Folyo kaydı kilitlenmede en çok üç kez baştan denenir (`PostingService::ATTEMPTS`).
+  `ReservationService::lockForWrite` işlemin başında çağrılır; `RoomLock::rooms` yalnız oda kilitler. Oda atama ve arıza (OOO) kaydı aynı oda
+  satırını kilitler, ikisi birden aynı geceye yazılamaz. Yeni bir yazma yolu bu sırayı bozmamalıdır (deadlock).
+- **Geçmiş tarih:** geliş iş gününden önce olamaz (yeni kayıt ve geliş değişikliği). İçerideki misafirin çıkışı iş gününden önce olamaz, bugün
+  olabilir. Yalnız eski PMS eşitlemesi `allowPast: true` ile muaftır; toplu aktarım satırları doğrudan yazar. Gelişi geçmiş eski kayıt
+  gelişi değişmeden düzenlenebilir.
+- **Arızalı oda:** uzatılan gecede oda OOO ise işlem reddedilir (gece kapanışının bir gece uzatması dahil: kapanış durur, oda değiştirilir ya da
+  arıza kaldırılır).
+- **Çıkışı geri alma:** `planned_departure_date` geri gelir, iptal edilen geceler odasıyla açılır. Oda başka rezervasyona verilmiş ya da
+  arızalıysa geri alınamaz. Erken çıkışta toplam yalnız kalınan geceleri içerir.
+- **Girişi geri alma:** rezervasyon girişten önceki durumuna (kesin / opsiyon) döner.
+- **Paylaşım:** farklı odalarda içerideki misafirler paylaşamaz. Paylaşımdan ayrılan bir oda daha tutar: müsaitlik denetlenir, yetkili "yine de"
+  ile geçer. Paylaşımlı oda Kat Hizmetleri, House Status ve Room Rack özetinde bir oda sayılır.
+- **Gece kapanışında no-show:** gelişi kapanan gün **ya da daha önce** olan kesin / opsiyon rezervasyon. Oda, geceler, blok kotası ve bekleyen
+  depozito talebi birlikte kapanır. No-show cezası yalnız gelişi kapanan gün olana yazılır. Gelişi geçmiş no-show raporlarda (No-Show Report,
+  günlük istatistik) kapanan günde değil, **kendi geliş tarihinde** görünür. Adım sürerken iptal edilen ya da giriş yapan rezervasyon atlanır.
+- **Pazar segmenti** kartta değişince gelmemiş gecelere de geçer; yazılmış geceler değişmez.
+- **Her gün tekrarlanan ikram** gün başına teslim edilir: `pms_reservation_amenity_deliveries` (ikram + gün tekil). İptal kalan günleri kapatır.
+
 ### Rezervasyon alt tabloları
 ```
 pms_reservation_guests:     id, reservation_id FK, profile_id FK, role (primary/sharer/accompanying/child) ‹F: MULTIGUEST›,
@@ -744,7 +769,7 @@ pms_block_inventory: id, block_id FK, room_type_id FK, date DATE,
 
 Kurallar (Suite8 davranışı):
 - **Alınan (picked_up)** üyenin her değişikliğinde hemen yeniden sayılır: iptal, no-show, tarih değişikliği / kısaltma, oda tipi değişikliği,
-  geri alma (reinstate), erken çıkış. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
+  geri alma (reinstate), erken çıkış, paylaşım. Odayı paylaşan üyeler **bir oda** sayılır; dolu kotada paylaşımdan ayrılma reddedilir. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
 - **Blok ekranı alanları:** isim listesi son tarihi (rooming_list_due; geçmişse kırmızı), depozito son tarihi (deposit_due_date),
   attrition % (cezasız düşülebilecek oda oranı, 0–100; şimdilik bilgi amaçlı). Gece gece kotada **gece fiyatı** (rate_override):
   doluysa üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.

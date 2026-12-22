@@ -529,3 +529,39 @@ Uygulamaya geçiş:
 1. Canlıda Report-Only ile bir süre çalışılır, log izlenir.
 2. Uçtan uca testler (tests/e2e) `CSP_ENFORCE=true` ile çalıştırılır; tarayıcı konsolunda CSP hatası olmamalı.
 3. İkisi de temizse `.env` `CSP_ENFORCE=true`, `php artisan config:cache`.
+
+## Sistem rolleri (admin, SUP)
+
+- `admin` ve `SUP` rolleri sınırsızdır; yetki sınırı bunları koddan tanır (`UserAdminService::SYSTEM_ROLES`, harf farkına bakmaz).
+- Kodları değişmez, silinmezler; başka rol bu kodları alamaz. Adları düzenlenebilir; izinlerini yalnız sınırsız (admin / SUP) kullanıcı değiştirir.
+- Sınırsız rolü yalnız sınırsız kullanıcı verir; izin satırları azaltılmış olması bunu değiştirmez.
+- Kullanıcı yönetme sınırı hedefin **bütün tesislerdeki** rollerine bakar (hesap ve şifre ortaktır).
+
+## 27.8 Bağımlılıklar ve vekil sunucu (TrustProxies)
+
+**Bağımlılık güvenlik uyarıları (22.12.2026).** `composer audit` kilitli sürümlerde 10 pakette 51 uyarı buldu (yüksek: guzzle,
+laravel/framework, symfony/http-foundation, http-kernel, mime). Aynı ana sürüm içinde güncellendi, `composer.json` kısıtı değişmedi:
+laravel/framework 13.43.0 → 13.48.0, guzzlehttp/guzzle 8.6.0 → 8.8.1 (psr7 3.7.0), symfony/* 7.4.22–23 → 7.4.26–27,
+league/commonmark 2.10.7 → 2.11.1, nesbot/carbon 3.15.1 → 3.16.1 (bağımlılıklarıyla: monolog 3.14.0, league/uri 7.10.1, polyfill 1.44.1).
+Sonra `composer audit`: 0 uyarı. Kilit dosyası PHP 8.3 ile kurulur (`composer check-platform-reqs --lock --no-dev` temiz;
+`composer install --no-dev --optimize-autoloader` scripts/guncelle.sh gibi denendi).
+
+Bize dokunan davranış değişiklikleri (değişiklik günlükleri okundu):
+
+- Doğrulama: `distinct` tutarlı karşılaştırma, `numeric` girdisi gt/lt/multiple_of ve decimal cast'te aynı biçimde normalleşir (çok büyük
+  üslü sayı reddedilir), `not_in` sayısal olarak eşit değeri ("01", "1.0") ve listede eleman içeren diziyi artık reddeder (bizde iki yerde
+  `Rule::notIn`: kasa hareketi döviz kodu, işlem kodu grubu üst grubu; ikisinde de sıkılaşma doğru yönde). Tarih karşılaştırma kurallarında
+  tarih olmayan değer TypeError yerine doğrulama hatası verir.
+- URL / istek: Symfony `Forwarded` başlığı tam ayrıştırılamazsa vekil güvenilmez; boş `_method` reddedilir (formlarımızda yok);
+  `UriSigner` PHP'nin farklı okuduğu parametreleri reddeder; yönlendirmede sorgu dizgisi hedef sunucuyu seçemez.
+- Oturum: davranış değişikliği yok (`PdoSessionHandler` düzeltmesi yalnız PostgreSQL'de).
+- Posta: SMTP verisinde satır sonu CRLF ve satır başı nokta ikilenir; `Address` tırnaksız özel karakterli adresi reddeder. Bizde
+  adresler önce doğrulanır (`email` kuralı / `FILTER_VALIDATE_EMAIL`), zamanlanmış rapor gönderimi hatayı yakalayıp çalıştırma kaydına yazar.
+- Carbon: yerel biçim düzeltmeleri (en_ISO `L`, bazı dillerde gün adı), `toDatePeriod()` bitiş gününü içerir, `isoFormat` GG/gg.
+  Biz `translatedFormat` / `format` ve `CarbonPeriod::create` kullanıyoruz; tr / en biçimleri değişmedi.
+
+**TrustProxies — Varsayılan (Suite8 kurulumu: tek sunucu).** Canlı sunucu Nginx + PHP-FPM (docs/15 §15.1, §15.3); önünde yük dengeleyici
+ya da ters vekil yok. Uygulamada `trustProxies()` çağrısı ve `trustedproxy` ayarı yok, Laravel varsayılanı **hiçbir vekile güvenmez**:
+`X-Forwarded-For/Host/Proto` yok sayılır, istemci IP'si `REMOTE_ADDR`'dir (giriş sınırı ve değişiklik kaydı bu IP'yi kullanır). `'*'`
+kullanılmaz. Otel ileride önüne vekil koyarsa yalnız o vekilin IP'si `bootstrap/app.php` içinde `$middleware->trustProxies(at: ['10.0.0.5'])`
+ile verilir. Test: `SecurityHardeningTest::test_forwarded_headers_are_not_trusted`. (Laravel 13.45 `'*'` için "her adrese güven" davranışını geri aldı; `'*'` yine yalnız çağıran adrese güvenir.)

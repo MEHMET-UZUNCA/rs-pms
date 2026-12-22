@@ -39,6 +39,8 @@ const env = {
     APP_ENV: 'local', APP_DEBUG: 'true', APP_URL: base, APP_KEY: 'base64:' + randomBytes(32).toString('base64'),
     APP_CONFIG_CACHE: join(tmp, 'config.php'), APP_ROUTES_CACHE: join(tmp, 'routes.php'), APP_EVENTS_CACHE: join(tmp, 'events.php'),
     DB_CONNECTION: 'sqlite', DB_DATABASE: join(tmp, 'e2e.sqlite'), DB_FOREIGN_KEYS: 'true',
+    // 4 işçi tek SQLite dosyasına yazar: DEFERRED işlem okurken yazmaya geçemez ("database is locked", bekleme de işe yaramaz); IMMEDIATE sırayı baştan alır
+    DB_TRANSACTION_MODE: 'IMMEDIATE', DB_BUSY_TIMEOUT: '10000',
     CACHE_STORE: 'database', SESSION_DRIVER: 'database', QUEUE_CONNECTION: 'sync', MAIL_MAILER: 'array', BROADCAST_CONNECTION: 'log',
     LOG_CHANNEL: 'stderr', LOG_LEVEL: 'error', BACKUP_PATH: join(tmp, 'backups'),
     E2E_PASSWORD: password, PHP_CLI_SERVER_WORKERS: '4',
@@ -137,7 +139,7 @@ try {
 } finally {
     await browser.close();
     if (failed) {
-        console.error('\nSunucu çıktısı ve günlük (son satırlar):\n' + serverLog.split('\n').slice(-25).join('\n'));
+        console.error('\nSunucu çıktısı ve günlük (son satırlar):\n' + [...serverLog.split('\n').filter((l) => /\.(ERROR|CRITICAL|EMERGENCY):/.test(l)).map((l) => l.slice(0, 1000)), ...serverLog.split('\n').slice(-5)].join('\n'));
     }
     cleanup();
 }

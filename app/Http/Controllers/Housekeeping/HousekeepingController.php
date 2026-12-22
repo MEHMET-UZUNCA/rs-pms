@@ -43,25 +43,31 @@ class HousekeepingController extends Controller
 
         $rooms = DB::table('pms_rooms as r')->join('pms_room_types as t', 't.id', '=', 'r.room_type_id')
             ->leftJoin('pms_floors as f', 'f.id', '=', 'r.floor_id')->leftJoin('pms_buildings as b', 'b.id', '=', 'r.building_id')
-            ->leftJoin('pms_reservations as ih', fn ($j) => $j->on('ih.room_id', '=', 'r.id')->where('ih.status', 'in_house'))
-            ->leftJoin('pms_profiles as ihp', 'ihp.id', '=', 'ih.profile_id')
             ->where('r.property_id', $property->id)->where('r.is_active', true)->where('r.is_pseudo', false)
             ->when($floor, fn ($q) => $q->where('r.floor_id', $floor))->when($block, fn ($q) => $q->where('r.building_id', $block))
             ->orderBy('r.number')
             ->leftJoin('pms_users as sfu', 'sfu.id', '=', 'r.service_flag_by')
             ->get(['r.id', 'r.number', 'r.fo_status', 'r.hk_status', 'r.hk_flag', 'r.service_status', 'r.service_flag', 'r.service_flag_at', 'r.service_flag_source', 'r.service_flag_source_name', 'sfu.username as service_flag_user', 'r.hk_status_changed_at', 't.code as type',
-                'f.code as floor', 'b.code as block', 'ihp.display_name as guest', 'ih.departure_date', 'ih.adults', 'ih.children']);
+                'f.code as floor', 'b.code as block']);
+        // İçerideki misafirler ayrı okunur: odayı paylaşanlar tek satırda (adlar yan yana, kişiler toplanır; herkes çıkınca "çıkacak")
+        $inHouse = DB::table('pms_reservations as ih')->leftJoin('pms_profiles as ihp', 'ihp.id', '=', 'ih.profile_id')
+            ->where('ih.property_id', $property->id)->where('ih.status', 'in_house')->whereNotNull('ih.room_id')->orderBy('ih.id')
+            ->get(['ih.room_id', 'ihp.display_name', 'ih.departure_date', 'ih.adults', 'ih.children'])->groupBy('room_id');
 
         $arrivals = DB::table('pms_reservations as a')->join('pms_profiles as p', 'p.id', '=', 'a.profile_id')
             ->where('a.property_id', $property->id)->whereIn('a.status', ['confirmed', 'tentative'])->where('a.arrival_date', $bd)->whereNotNull('a.room_id')
-            ->pluck('p.display_name', 'a.room_id');
+            ->orderBy('a.id')->get(['p.display_name', 'a.room_id'])->groupBy('room_id')->map(fn ($g) => $g->pluck('display_name')->implode(' / '));
         // HATA-143 — Varsayılan (Suite8): misafiri resepsiyonda bekleyen (kuyruktaki) odalar kat hizmetlerinde işaretli, önce temizlenir
         $queued = app(QueueService::class)->byRoom($property->id);
         $outages = DB::table('pms_room_outages as o')->leftJoin('pms_reason_codes as rc', 'rc.id', '=', 'o.reason_code_id')
             ->whereIn('o.room_id', $rooms->pluck('id'))->whereNull('o.released_at')->where('o.date_to', '>', $bd)
             ->orderBy('o.date_from')->get(['o.*', 'rc.name as reason'])->groupBy('room_id');
 
-        $rooms = $rooms->map(function ($r) use ($arrivals, $bd, $outages, $queued) {
+        $rooms = $rooms->map(function ($r) use ($arrivals, $bd, $outages, $queued, $inHouse) {
+            $guests = $inHouse[$r->id] ?? collect();
+            $r->guest = $guests->pluck('display_name')->implode(' / ') ?: null;
+            $r->departure_date = $guests->max('departure_date');
+            [$r->adults, $r->children] = [(int) $guests->sum('adults'), (int) $guests->sum('children')];
             $r->arrival = $arrivals[$r->id] ?? null;
             $r->queued = $queued[$r->id] ?? null;
             $r->departing = $r->departure_date && $r->departure_date <= $bd;

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
@@ -41,6 +42,7 @@ class CommissionService
         }
 
         return DB::transaction(function () use ($reservation, $userId) {
+            ReservationLock::rows([$reservation->id]);   // çıkışla aynı sıra: rezervasyon → komisyon
             // Acenta değiştiyse eski acentanın hesaplanmış (onaysız) satırı koşulsuz kalır
             DB::table('pms_commissions')->where('reservation_id', $reservation->id)->where('agent_profile_id', '!=', $reservation->agent_profile_id)
                 ->where('status', 'calculated')->lockForUpdate()->get()->each(fn ($row) => $this->withoutTerms($row));

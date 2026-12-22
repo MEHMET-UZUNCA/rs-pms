@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Inventory\Models\RoomType;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
@@ -25,8 +26,7 @@ class WebController extends Controller
     public function roomTypes(): JsonResponse
     {
         $p = app(Property::class);
-        $types = DB::table('pms_room_types')->where('property_id', $p->id)->where('is_pseudo', false)->where('is_bookable_online', true)->whereNull('deleted_at')
-            ->orderBy('sort')->get();
+        $types = RoomType::query()->online($p->id)->orderBy('sort')->get();
         // Oda tipinin özellikleri: o tipteki odalarda bulunan özellikler (Sea View, French Bed …)
         $features = DB::table('pms_room_feature_room as rf')->join('pms_room_features as f', 'f.id', '=', 'rf.room_feature_id')
             ->join('pms_rooms as r', 'r.id', '=', 'rf.room_id')->whereIn('r.room_type_id', $types->pluck('id'))
@@ -75,7 +75,7 @@ class WebController extends Controller
         $bands = $this->childBands($p->id, $ages);
         $adults = (int) $data['adults'];
 
-        $types = DB::table('pms_room_types')->where('property_id', $p->id)->where('is_pseudo', false)->where('is_bookable_online', true)->whereNull('deleted_at')
+        $types = RoomType::query()->online($p->id)
             ->when($data['room_type'] ?? null, fn ($q, $c) => $q->where('code', $c))->orderBy('sort')->get();
         $lastNight = $departure->subDay();
         $availability->rebuild($p->id, $arrival, $lastNight);
@@ -84,7 +84,7 @@ class WebController extends Controller
 
         $result = [];
         foreach ($types as $type) {
-            if ($adults + count($ages) > (int) $type->max_occupancy || $adults > max(1, (int) $type->max_adults)) {
+            if (! $type->fits($adults, count($ages))) {
                 continue;
             }
             $available = (int) DB::table('pms_inventory_daily')->where('property_id', $p->id)->where('room_type_id', $type->id)
