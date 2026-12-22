@@ -75,6 +75,11 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 { "rate_codes": { "RACK": "BAR" }, "market_segments": { "IN": "IND" }, "reservation_types": { "6PM": "OPT" }, "countries": { "XX": "CY" } }
 ```
 
+Döviz: otelin ödeme dövizleri EUP ("Pay Euro") ve USP ("Pay US Dollar") RS PMS'te ayrı satırdır (2 hane, Fidelio kimliği `legacy_id`'ye
+yazılabilir); EUR / USD'ye çevrilmez. Bankadaki karşılıkları kur kuralında (`source_currency_code` EUR / USD; kur elle, otomatik değil)
+durur; dış çıktılar (Logo fişinde `CURR_TRANS`) bu karşılığı kullanır (`App\Support\CurrencyIso`). TRL → TRY gibi eski kod eşlemesi
+rezervasyon / folyo aktarımıyla (ikinci yayın) gelir.
+
 VIP: Fidelio'da etkin 1–6; pasif 11 ("VIP 11") ve 13 ("VIP 13") eski profil ve rezervasyonlarda kullanıldığı için RS PMS'te pasif satırdır
 (aktarımda bulunur, yeni seçimde çıkmaz).
 

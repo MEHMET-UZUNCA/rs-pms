@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **EUP / USP ödeme dövizleri ayrı satır**: "Pay Euro" (EUP) ve "Pay US Dollar" (USP), 2 hane, `legacy_id` yazılabilir; EUR / USD'ye
+  çevrilmez (yeniden çalıştırılabilir migration + seeder). Kur kuralında bankadaki karşılık EUR / USD (elle kur); Logo XML'inde
+  `CURR_TRANS` ISO karşılığıyla yazılır (`CurrencyIso`). (M.U)
 - **Fidelio ham kaydı saklanır (profil)**: her profilin Fidelio'dan okunan bütün satırı düz JSON (`pms_legacy_raw_records`,
   `LegacyRawRecords`; rezervasyon da aynı biçimi kullanır: ortak kolonlar bir kez, gece başına değişenler ayrı). Boş değer yazılmaz,
   kart numarasına benzeyen değer maskelenir; RS PMS'te değişen kayıtta da her okumada güncellenir, veri farkı sayacını etkilemez;

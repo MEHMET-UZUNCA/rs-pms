@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Domain\Rates\Services\FidelioDepartmentCodeImporter;
+use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Support\Defaults\ArrangementCodes;
 use App\Support\Defaults\MarketCodes;
 use App\Support\Defaults\VipLevels;
@@ -36,7 +37,9 @@ class RocksHotelReferenceSeeder extends Seeder
         foreach ([['TRY', 'TL', 'Türk Lirası', '₺', 1], ['EUR', 'EUR', 'Euro', '€', 2], ['USD', 'USD', 'ABD Doları', '$', 3], ['GBP', 'GBP', 'İngiliz Sterlini', '£', 4],
             ['CHF', 'CHF', 'İsviçre Frangı', 'Fr', 5], ['SEK', 'SEK', 'İsveç Kronu', 'kr', 6], ['CAD', 'CAD', 'Kanada Doları', '$', 7], ['NOK', 'NOK', 'Norveç Kronu', 'kr', 8],
             ['JPY', 'JPY', 'Japon Yeni', '¥', 9], ['SAR', 'SAR', 'Suudi Arabistan Riyali', 'SR', 10], ['KWD', 'KWD', 'Kuveyt Dinarı', 'KD', 11],
-            ['AUD', 'AUD', 'Avustralya Doları', '$', 12], ['DKK', 'DKK', 'Danimarka Kronu', 'kr', 13]] as [$code, $short, $name, $symbol, $sort]) {
+            ['AUD', 'AUD', 'Avustralya Doları', '$', 12], ['DKK', 'DKK', 'Danimarka Kronu', 'kr', 13],
+            // Otelin Fidelio ödeme dövizleri (EUR / USD'ye çevrilmez; dış çıktıda kur kuralındaki karşılık): migration 2026_12_28_240000
+            ['EUP', 'EUP', 'Pay Euro', '€', 14], ['USP', 'USP', 'Pay US Dollar', '$', 15]] as [$code, $short, $name, $symbol, $sort]) {
             $this->ensure('pms_currencies', ['code' => $code], ['short_code' => $short, 'name' => $name, 'symbol' => $symbol, 'decimals' => 2, 'is_active' => true, 'sort' => $sort]);
         }
         foreach ([['CY', 'CYP', 'Kıbrıs', 'Cyprus', 'Kıbrıslı', '+90'], ['TR', 'TUR', 'Türkiye', 'Turkey', 'Türk', '+90'], ['GB', 'GBR', 'Birleşik Krallık', 'United Kingdom', 'İngiliz', '+44'],
@@ -82,7 +85,7 @@ class RocksHotelReferenceSeeder extends Seeder
         (new FidelioDepartmentCodeImporter)->import($propertyId, FidelioDepartmentCodeImporter::parse(
             file_get_contents(database_path('data/fidelio/department-codes.tsv'))
         ), updateExisting: false);
-        \App\Domain\Reservations\Services\ReservationOptionsService::ensureDepositAppliedCode($propertyId);   // HATA-55: 905 depozitodan mahsup
+        ReservationOptionsService::ensureDepositAppliedCode($propertyId);   // HATA-55: 905 depozitodan mahsup
         // Fidelio "Interface Dept. Code - Currency Links": casino gelirleri Simphony'den USD gelir (günün kuruyla çevrilir). Döviz boşsa atanır.
         $newCodeIds = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereNotIn('id', $codesBefore)->pluck('id')->all();
         $codeQuery = fn (array|string $codes) => DB::table('pms_transaction_codes')->where('property_id', $propertyId)->whereIn('code', (array) $codes);
@@ -295,6 +298,11 @@ class RocksHotelReferenceSeeder extends Seeder
         foreach (['EUR', 'USD', 'GBP', 'CHF', 'SEK', 'CAD', 'NOK', 'JPY', 'SAR', 'KWD', 'AUD', 'DKK'] as $currency) {
             DB::table('pms_exchange_rate_rules')->insertOrIgnore(['property_id' => $propertyId, 'currency_code' => $currency, 'base' => 'forex_sell',
                 'rate_margin_pct' => 0, 'cash_margin_pct' => -5, 'ratecode_margin_pct' => 0, 'is_auto' => true, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        // EUP / USP: bankadaki karşılığı EUR / USD (dış çıktılar, App\Support\CurrencyIso); kur elle (otomatik değil)
+        foreach (['EUP' => 'EUR', 'USP' => 'USD'] as $currency => $iso) {
+            DB::table('pms_exchange_rate_rules')->insertOrIgnore(['property_id' => $propertyId, 'currency_code' => $currency, 'source_currency_code' => $iso,
+                'is_auto' => false, 'created_at' => now(), 'updated_at' => now()]);
         }
 
         // Fiyat tanımları (Fidelio Rates, 26.11.2026). Pansiyon tipleri (Board type): No Board = paket yok.
