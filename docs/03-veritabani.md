@@ -451,6 +451,9 @@ id, property_id, band TINYINT (1-3), age_from TINYINT, age_to TINYINT, name     
 Fidelio aktarımı da aynı kuralla yazar: `CHILDREN` kategorilerin toplamından büyükse fark Other CA'dır, toplam kategorilerin toplamıdır.
 `children` dördünün toplamıdır ve geceye de yazılır. Kategorisi yazılmamış çocuk (toplam > kategoriler: eski kayıt, aktarım) Other CA sayılır.
 - Fiyat: CA1–CA3 fiyat satırındaki kendi tutarıyla; dağılım değişince geceler yeniden fiyatlanır. Other CA'nın fiyat kodunda alanı yoktur, oda ücreti 0'dır.
+  Kategoride "Free of charge" açıksa o kategorideki çocuk kişi sayısına girer ama ücretlenmez (`RateCalculator::freeBands`; yeni kayıt, kart,
+  hızlı rezervasyon, fiyat sorgusu, Web API ve dolayısıyla no-show esası). Fiyat satırında o kategoriye tutar girilmişse ekranda
+  "ücretsiz kategori, uygulanmaz" ipucu çıkar. Aktarılmış (Fidelio) gece tutarları yeniden fiyatlanmadığından değişmez.
   Kişi sayısına (kapasite, kahvaltı, raporlar) ve çocuk başına paket tutarlarına bütün çocuklar girer.
 - Ekran: pasif kategori yalnız doluysa görünür. Doğum tarihi olan misafir / refakatçiden geliş tarihindeki yaşla, doğum tarihi yoksa
   refakatçiye elle yazılan yaşla (`pms_reservation_guests.age`) dağılım önerilir (18 ve üstü yetişkin; 18'den küçük ve kategorisi yoksa Other CA; yaşı

@@ -71,7 +71,10 @@
                 <thead><tr><th>{{ __('pms.rates.child_age') }}</th><th class="text-right">{{ __('pms.rates.price') }}</th><th class="text-right">{{ __('pms.rates.weekend_price') }}</th></tr></thead>
                 <tbody>
                 @foreach ($bands as $b)
-                    <tr><td class="font-semibold" title="{{ $b->age_from }}–{{ $b->age_to }}">{{ $b->name }} <span class="text-muted text-[11px]">{{ $b->age_from }}–{{ $b->age_to }}</span></td>
+                    <tr><td class="font-semibold" title="{{ $b->age_from }}–{{ $b->age_to }}">{{ $b->name }} <span class="text-muted text-[11px]">{{ $b->age_from }}–{{ $b->age_to }}</span>
+                        @if ($b->free_of_charge && ((float) $detail->{'child_band_'.$b->band} > 0 || (float) $detail->{'weekend_child_band_'.$b->band} > 0))
+                            <div class="text-amber-800 text-[11px] font-normal" data-free-band="{{ $b->band }}">{{ __('pms.rates.free_band_hint') }}</div>
+                        @endif</td>
                         <td><input name="child_band_{{ $b->band }}" value="{{ $price('child_band_'.$b->band) }}" class="input text-right" inputmode="decimal" aria-label="{{ $b->name }}"></td>
                         <td><input name="weekend_child_band_{{ $b->band }}" value="{{ $price('weekend_child_band_'.$b->band) }}" class="input text-right" inputmode="decimal" aria-label="{{ $b->name }} {{ __('pms.rates.weekend_price') }}"></td></tr>
                 @endforeach

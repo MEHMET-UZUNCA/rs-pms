@@ -458,6 +458,7 @@ return [
         'default_market' => 'Default market code', 'default_source' => 'Default customer source code', 'room_types_hint' => 'none ticked = all room types',
         'room_numbers' => 'Room numbers', 'valid_days' => 'Valid on', 'prices' => 'Prices', 'no_of_adults' => 'No of Adults', 'price' => 'Price', 'weekend_price' => 'Weekend Price',
         'extra_adult' => 'Each extra adult', 'extra_bed' => 'Extra bed', 'child_age' => 'Child Age', 'adults' => 'Adults',
+        'free_band_hint' => 'Free-of-charge category: this price is not applied.',
         'prices_hint' => 'Empty = not defined, 0 = free. Default is used when the number of adults has no own price. Weekend price is used on the weekend days of the rate.',
         'detail_saved' => 'Rate detail saved.', 'detail_deleted' => 'Rate detail deleted.', 'detail_delete_confirm' => 'Delete the selected rate detail?',
         'delete_confirm' => 'Delete the selected rate code? A rate code used by reservations cannot be deleted; set it inactive instead.',

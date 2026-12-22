@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Çocuk yaş kategorisinde "Free of charge" uygulanır:** işaret hiçbir yerde okunmuyordu. Açık kategorideki çocuk kişi sayısına girer,
+  fiyat satırında tutarı olsa da ücretlenmez (yeni kayıt, kart, hızlı rezervasyon, fiyat sorgusu, Web API; no-show esası gece tutarıdır).
+  Fiyat satırında o kategoriye tutar varsa "ücretsiz kategori, uygulanmaz" ipucu. Aktarılan (Fidelio) gece tutarları değişmez.
+  Belge: docs/03. Test: `ChildAgeCategoryTest`. (M.U)
 - **HATA-145: ceza vergisi ikinci kez eklenmez:** ceza kodu (105) "vergi hariç" yapılınca politika cezası vergiyi gecenin vergi dahil
   tutarına bir daha ekliyordu (2.500 → 2.625). Ceza artık gecenin vergi dahil tutarıdır, kodun ayarı ne olursa olsun aynen yazılır,
   net + KDV olarak ayrışır. İptal penceresi, elle ceza, gece kapanışının no-show cezası ve Web API iptali aynı yoldan; sabit tutarlı
