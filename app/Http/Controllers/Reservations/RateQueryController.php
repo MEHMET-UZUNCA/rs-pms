@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Services\RateQueryService;
+use App\Domain\Reservations\Support\ChildCategories;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\Request;
@@ -24,13 +25,13 @@ class RateQueryController extends Controller
         $arrival = $arrival->lt($bd) ? $bd : $arrival;
         $nights = max(1, min(31, (int) $request->query('nights', 1)));
         $adults = max(1, min(9, (int) $request->query('adults', 2)));
-        $children = max(0, min(9, (int) $request->query('children', 0)));
+        $bands = ChildCategories::fromQuery($request);
         $categories = DB::table('pms_rate_categories')->where('property_id', $p->id)->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name']);
         $category = $categories->firstWhere('id', (int) $request->query('category'))?->id;
 
-        return view('reservations.rate-query', $query->grid($p->id, $bd, $arrival, $nights, $adults, $children, $category) + [
+        return view('reservations.rate-query', $query->grid($p->id, $bd, $arrival, $nights, $adults, $bands, $category) + [
             'categories' => $categories, 'category' => $category, 'arrival' => $arrival, 'departure' => $arrival->addDays($nights),
-            'nights' => $nights, 'adults' => $adults, 'children' => $children,
+            'nights' => $nights, 'adults' => $adults, 'childInputs' => ChildCategories::inputs($p->id, $bands), 'childQuery' => ['children' => array_sum($bands)] + array_filter(ChildCategories::columns($bands)),
         ]);
     }
 }

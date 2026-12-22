@@ -2,7 +2,7 @@
 export default {
     async 'fiyat sorgusu → kart → kaydet'(t) {
         const p = t.page;
-        await t.goto('/quick-reservation?nights=2');
+        await t.goto('/quick-reservation?nights=2&child_band_2=1');
         const bar = await p.locator('select[name=rate] option').evaluateAll((os) => os.find((o) => o.text.startsWith('BAR '))?.value);
         t.assert(bar, 'BAR fiyat kodu listede yok');
         await p.selectOption('select[name=rate]', bar);
@@ -12,6 +12,7 @@ export default {
         await t.clickNav('[data-quick-book=YMT]');
         t.assert(p.url().includes('/reservations/new'), 'kart açılmadı');
         t.assert(await p.inputValue('select[name=rate_code_id]') === bar, 'kart fiyat kodunu almadı');
+        t.assert(await p.inputValue('[name=child_band_2]') === '1', 'kart çocuk kategorisini almadı');
         await p.fill('[name=last_name]', 'Duman');
         await p.fill('[name=first_name]', 'Test');
         await p.selectOption('[name=nationality_code]', 'TR');
@@ -47,5 +48,33 @@ export default {
         await t.ok('Accompanying guest added');
         await p.click('[data-tab-button=profiles]');
         await t.see('Refakat', '[data-tab-panel=profiles]');
+    },
+    async 'çocuk yaş kategorisi önerisi (doğum tarihi)'(t) {
+        const p = t.page;
+        const url = `/reservations/${t.state.reservation}`;
+        await t.goto(url);
+        await p.click('[data-tab-button=profiles]');
+        await p.fill('[name=last_name][form=guest-form]', 'Refakat');
+        await p.fill('[name=first_name][form=guest-form]', 'Bebek');
+        await p.selectOption('[name=nationality_code][form=guest-form]', 'TR');
+        await p.selectOption('[name=role][form=guest-form]', 'child');
+        await p.fill('[name=birth_date][form=guest-form]', `01.01.${new Date().getFullYear() - 1}`);
+        await t.clickNav('[data-companion-submit]');
+        await t.goto(url);
+        t.assert(await p.inputValue('[name=child_band_2]') === '1', 'dağılım kendiliğinden değişti');
+        await p.click('[data-tab-button=reservation]');
+        await t.see('CA1 1', '[data-child-suggest]');
+        await p.click('[data-child-apply]');
+        t.assert(await p.inputValue('[name=child_band_1]') === '1' && await p.inputValue('[name=child_band_2]') === '0', 'öneri uygulanmadı');
+        // Other CA: toplam ve ücretsiz notu
+        t.assert(!(await p.locator('[data-child-other-note]').isVisible()), 'Other CA boşken not görünüyor');
+        await p.fill('[name=child_other]', '1');
+        t.assert((await p.innerText('[data-child-total]')).trim() === '2', 'çocuk toplamı yenilenmedi');
+        t.assert(await p.locator('[data-child-other-note]').isVisible(), 'Other CA ücret notu görünmüyor');
+        await p.fill('[name=child_other]', '0');
+        await t.submit('form[data-tabs]');
+        await t.goto(url);
+        t.assert(await p.inputValue('[name=child_band_1]') === '1' && await p.inputValue('[name=child_band_2]') === '0', 'dağılım kaydedilmedi');
+        t.assert(await p.locator('[data-child-suggest]').count() === 0, 'uygulanan öneri yine görünüyor');
     },
 };

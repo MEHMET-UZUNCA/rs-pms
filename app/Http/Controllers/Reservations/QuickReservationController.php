@@ -6,6 +6,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\RateCalculator;
+use App\Domain\Reservations\Support\ChildCategories;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\Request;
@@ -28,7 +29,8 @@ class QuickReservationController extends Controller
         $nights = max(1, min(60, (int) $request->query('nights', 1)));
         $departure = $arrival->addDays($nights);
         $adults = max(1, min(9, (int) $request->query('adults', 2)));
-        $children = max(0, min(9, (int) $request->query('children', 0)));
+        $bands = ChildCategories::fromQuery($request);
+        $children = array_sum($bands);
         $rateCodes = RateCode::query()->where('property_id', $p->id)->where('is_active', true)->orderBy('code')->get();
         $rateCode = $rateCodes->firstWhere('id', (int) $request->query('rate')) ?? $rateCodes->first();
 
@@ -40,14 +42,14 @@ class QuickReservationController extends Controller
             ->groupBy('room_type_id')->selectRaw('room_type_id, MIN(available) AS a, COUNT(*) AS days')->get()->keyBy('room_type_id');
 
         $rules = app(\App\Domain\Reservations\Services\BookingRules::class);
-        $rows = $types->map(function ($t) use ($avail, $nights, $rateCode, $rates, $arrival, $adults, $children, $rules, $bd) {
+        $rows = $types->map(function ($t) use ($avail, $nights, $rateCode, $rates, $arrival, $adults, $children, $bands, $rules, $bd) {
             $a = $avail[$t->id] ?? null;
             $total = null;
             $occupancy = false;   // doluluğa göre fiyat kuralı uygulanan gece var mı
             if ($rateCode) {
                 $total = 0.0;
                 for ($i = 0; $i < $nights; $i++) {
-                    $quote = $rates->quote($rateCode, (int) $t->id, $arrival->addDays($i), $adults, [1 => $children]);
+                    $quote = $rates->quote($rateCode, (int) $t->id, $arrival->addDays($i), $adults, $bands);
                     if (! $quote->found()) {
                         $total = null;
                         break;
@@ -66,7 +68,7 @@ class QuickReservationController extends Controller
 
         return view('reservations.quick', [
             'rows' => $rows, 'rateCodes' => $rateCodes, 'rateCode' => $rateCode, 'arrival' => $arrival, 'departure' => $departure,
-            'nights' => $nights, 'adults' => $adults, 'children' => $children,
+            'nights' => $nights, 'adults' => $adults, 'childInputs' => ChildCategories::inputs($p->id, $bands), 'childQuery' => ['children' => array_sum($bands)] + array_filter(ChildCategories::columns($bands)),
         ]);
     }
 }

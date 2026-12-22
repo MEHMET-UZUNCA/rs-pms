@@ -18,10 +18,12 @@ class RateQueryService
     public function __construct(private RateCalculator $rates, private AvailabilityService $availability, private BookingRules $rules) {}
 
     /**
+     * @param  array<int, int>  $childBands  çocuk dağılımı (ChildCategories)
      * @return array{types: Collection<int, object>, available: array<int, int|null>, rates: Collection<int, object>}
      */
-    public function grid(int $propertyId, CarbonImmutable $today, CarbonImmutable $arrival, int $nights, int $adults, int $children, ?int $categoryId = null): array
+    public function grid(int $propertyId, CarbonImmutable $today, CarbonImmutable $arrival, int $nights, int $adults, array $childBands, ?int $categoryId = null): array
     {
+        $children = (int) array_sum($childBands);
         $departure = $arrival->addDays($nights);
         $this->availability->rebuild($propertyId, $arrival, $departure->subDay());   // ileri tarihte tablo boş olabilir
 
@@ -34,13 +36,13 @@ class RateQueryService
         $codes = RateCode::query()->where('property_id', $propertyId)->where('is_active', true)
             ->when($categoryId, fn ($q) => $q->where('rate_category_id', $categoryId))->orderBy('code')->get();
 
-        $rows = $codes->map(function (RateCode $rate) use ($types, $available, $today, $arrival, $nights, $adults, $children) {
+        $rows = $codes->map(function (RateCode $rate) use ($types, $available, $today, $arrival, $nights, $adults, $children, $childBands) {
             $cells = [];
             foreach ($types as $t) {
                 $total = 0.0;
                 $occupancy = false;   // doluluğa göre fiyat kuralı uygulanan gece var mı
                 for ($i = 0; $i < $nights; $i++) {
-                    $quote = $this->rates->quote($rate, (int) $t->id, $arrival->addDays($i), $adults, [1 => $children]);
+                    $quote = $this->rates->quote($rate, (int) $t->id, $arrival->addDays($i), $adults, $childBands);
                     if (! $quote->found()) {
                         $total = null;
                         break;

@@ -583,6 +583,11 @@ return [
         'no_audit' => 'No night audit has been closed yet.', 'list_arrivals' => 'Arrivals today', 'list_departures' => 'Departures today', 'pax_short' => 'Pax',
         'queued' => 'Queue', 'overdue' => 'Overdue',
     ],
+    'child' => [
+        'other' => 'Other CA', 'other_hint' => 'Children in no age category. They count as persons; the rate code has no price for them.', 'other_free' => 'no charge',
+        'suggest' => 'By profile birth dates on arrival: :list', 'apply' => 'Apply', 'err_total' => 'At most :max children per reservation.',
+        'note' => 'No rate is defined for Other CA: these children count as persons and are free of charge.',
+    ],
     'block' => [
         'err_start' => 'A new block cannot start with status :code.', 'err_pickup' => 'Block status :code is not open for pickup.',
         'title' => 'Blocks and Groups', 'subtitle' => 'Group reservations and allotments', 'filters' => ['active' => 'Current', 'past' => 'Past', 'cancelled' => 'Cancelled'],

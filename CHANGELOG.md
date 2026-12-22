@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Çocuk yaş kategorileri (Fidelio gibi CA1 / CA2 / CA3 / Other CA):** kartta ve yeni rezervasyonda tek çocuk sayısı yerine dört sayı girilir; toplam
+  bunların toplamıdır, fiyat her kategorinin kendi tutarıyla hesaplanır (yalnız dağılım değişince de). Other CA kişi sayısına girer, oda ücreti 0'dır.
+  Misafir / refakatçi doğum tarihinden geliş günündeki yaşa göre kategori önerilir ("Uygula"), kendiliğinden yazılmaz. Quick Reservation, Rate Query ve
+  kopyalama dağılımı taşır; yalnız çocuk sayısı gönderen istek eskisi gibi CA1 sayılır. **Hata:** aktarımla gelen Other CA, kart kaydında, tarih / fiyat
+  değişikliğinde, geri almada ve paylaşımcının oda tipi değişince siliniyordu. Belge: docs/03, 08, 11. Test: `ChildAgeCategoryTest`.
 - **Kilitlenme (MariaDB 1213) giderildi:** gece fiyatı ve pansiyon değişikliği, blok kotası / bırakma ve folyo kaydı (Simphony dahil) artık çıkış, iptal ve
   tarih değişikliğiyle aynı sırada kilitler (rezervasyon → oda → oda tipi → kota → folyo). Folyo kaydı yine de kilitlenirse işlem baştan
   denenir; satır anahtarı tekil olduğundan çift yazılmaz. Simphony çeki rezervasyonu / hesabı çek satırından önce kilitler. Belge: docs/03. Test: `ConcurrencyTest`.

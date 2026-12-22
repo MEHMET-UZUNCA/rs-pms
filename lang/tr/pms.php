@@ -583,6 +583,11 @@ return [
         'no_audit' => 'Henüz gece kapanışı yapılmadı.', 'list_arrivals' => 'Bugün gelecekler', 'list_departures' => 'Bugün çıkacaklar', 'pax_short' => 'Kişi',
         'queued' => 'Kuyrukta', 'overdue' => 'Gecikmiş',
     ],
+    'child' => [
+        'other' => 'Other CA', 'other_hint' => 'Hiçbir yaş kategorisine girmeyen çocuk. Kişi sayısına girer; fiyat kodunda tutarı yoktur.', 'other_free' => 'ücretsiz',
+        'suggest' => 'Profildeki doğum tarihlerine göre (geliş günü): :list', 'apply' => 'Uygula', 'err_total' => 'Bir rezervasyonda en çok :max çocuk olabilir.',
+        'note' => 'Other CA için fiyat kodunda tutar yok: bu çocuklar kişi sayısına girer, ücretsizdir.',
+    ],
     'block' => [
         'err_start' => 'Yeni blok :code durumuyla açılamaz.', 'err_pickup' => ':code blok durumunda rezervasyon alınamaz (pickup kapalı).',
         'title' => 'Bloklar ve Gruplar', 'subtitle' => 'Grup rezervasyonları ve kontenjanlar', 'filters' => ['active' => 'Güncel', 'past' => 'Geçmiş', 'cancelled' => 'İptal'],
