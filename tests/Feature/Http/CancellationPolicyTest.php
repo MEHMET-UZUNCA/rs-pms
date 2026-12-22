@@ -6,6 +6,7 @@ use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\DepositService;
+use App\Domain\Reservations\Services\NoShowPenalty;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -62,16 +63,16 @@ class CancellationPolicyTest extends DomainTestCase
         $this->actingAs($this->admin)->delete("/settings/policies/cancellation/{$cx}")->assertSessionHas('error');   // fiyat kodunda kullanılıyor
     }
 
-    private function book(): Reservation
+    private function book(string $last = 'Politika'): Reservation
     {
         $this->actingAs($this->admin)->post('/reservations', [
-            'last_name' => 'Politika', 'first_name' => 'Test', 'arrival_date' => '10.12.2026', 'departure_date' => '13.12.2026', 'adults' => 2, 'children' => 0,
+            'last_name' => $last, 'first_name' => 'Test', 'arrival_date' => '10.12.2026', 'departure_date' => '13.12.2026', 'adults' => 2, 'children' => 0,
             'room_type_id' => $this->id('pms_room_types', 'YSU'), 'rate_code_id' => $this->id('pms_rate_codes', 'BAR'), 'manual_amount' => '1000', 'manual_reason_code_id' => $this->rateReason(),
             'reservation_type_id' => $this->id('pms_reservation_types', 'GTD'), 'market_segment_id' => $this->id('pms_market_segments', 'IND'),
             'source_code_id' => $this->id('pms_source_codes', 'DIR'), 'guarantee_type' => 'none',
         ])->assertSessionHasNoErrors();
 
-        return Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Politika'))->firstOrFail();
+        return Reservation::whereHas('profile', fn ($q) => $q->where('last_name', $last))->firstOrFail();
     }
 
     private function requests(Reservation $r): array
@@ -229,33 +230,54 @@ class CancellationPolicyTest extends DomainTestCase
         $this->assertSame([], $long);
     }
 
-    /** Vergi hariç ceza kodunda pencere vergi dahil toplamı gösterir; hesaplanan da elle yazılan da folyoya aynen geçer. */
-    public function test_dialog_amount_is_the_folio_amount_with_a_tax_exclusive_code(): void
+    /**
+     * HATA-145: ceza gecenin vergi dahil tutarıdır; ceza kodu "vergi hariç" olsa da vergi ikinci kez eklenmez (net + KDV olarak ayrışır).
+     * İptal penceresi, elle ceza, gece kapanışının no-show cezası ve sabit tutarlı kural aynı yoldan: ekranda görünen = folyoya yazılan.
+     */
+    public function test_tax_exclusive_penalty_code_does_not_add_tax_twice(): void
     {
         $this->policies();
         $reason = DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
-        $code = app(CancellationPenaltyService::class)->code($this->property);
+        $penalties = app(CancellationPenaltyService::class);
+        $code = $penalties->code($this->property);
         $code->update(['is_tax_inclusive' => false]);
         $r = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Arslan'))->firstOrFail();   // geliş 03.12, 7 gün kuralı: ilk gece
         $night = (float) DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->value('amount');
-        $gross = app(TaxCalculator::class)->split($code->fresh(), $night, CarbonImmutable::parse('2026-12-01'))['gross'];
-        $this->assertGreaterThan($night, $gross);
-        $shown = number_format($gross, 2, ',', '.');
-        $this->actingAs($this->admin)->get("/reservations/{$r->id}/cancel-penalty")->assertOk()->assertSee($shown)->assertSee('value="'.$shown.'"', false)
-            ->assertSee(__('pms.pol.tax_included'))->assertDontSee(number_format($night, 2, ',', '.'));
-        $posted = fn (Reservation $r) => (float) DB::table('pms_postings')->where('reservation_id', $r->id)->where('source', 'cancellation_penalty')->sole()->amount;
+        $split = app(TaxCalculator::class)->split($code->fresh(), $night, CarbonImmutable::parse('2026-12-01'));
+        $this->assertGreaterThan(0.0, (float) $split['tax']);
+        $shown = number_format($night, 2, ',', '.');
+        $this->actingAs($this->admin)->get("/reservations/{$r->id}/cancel-penalty")->assertOk()->assertSee('value="'.$shown.'"', false)->assertSee(__('pms.pol.tax_included'));
+        $posting = fn (Reservation $r, string $source) => DB::table('pms_postings')->where('reservation_id', $r->id)->where('source', $source)->sole();
 
-        // değiştirilmeden: neden istenmez, folyoda ekrandaki tutar
+        // iptal penceresi, değiştirilmeden: folyoda gecenin vergi dahil tutarı, net + KDV
         $this->actingAs($this->admin)->post("/reservations/{$r->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1, 'penalty_amount' => $shown])
             ->assertSessionHasNoErrors()->assertSessionHas('status');
-        $this->assertSame($gross, $posted($r));
-        $this->assertGreaterThan(0.0, (float) DB::table('pms_postings')->where('reservation_id', $r->id)->value('tax_amount'));
+        $p = $posting($r, 'cancellation_penalty');
+        $this->assertSame($night, (float) $p->amount);
+        $this->assertGreaterThan(0.0, (float) $p->tax_amount);
+        $this->assertEqualsWithDelta($night, (float) $p->net_amount + (float) $p->tax_amount, 0.005);
 
-        // elle yazılan tutar da vergi dahildir (kural geçerli değilken de; etiket yine görünür)
+        // elle yazılan tutar da vergi dahildir
         $b = $this->book();
-        $this->actingAs($this->admin)->get("/reservations/{$b->id}/cancel-penalty")->assertSee(__('pms.pol.tax_included'));
         $this->actingAs($this->admin)->post("/reservations/{$b->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1, 'penalty_amount' => '500,00',
             'penalty_reason' => 'Anlaşma'])->assertSessionHas('status');
-        $this->assertSame(500.0, $posted($b));
+        $this->assertSame(500.0, (float) $posting($b, 'cancellation_penalty')->amount);
+
+        // gece kapanışının no-show cezası (kural: konaklamanın %100'ü): gecelerin vergi dahil toplamı
+        $c = $this->book('Noshow');
+        $sum = (float) DB::table('pms_reservation_nights')->where('reservation_id', $c->id)->sum('amount');
+        DB::table('pms_reservations')->where('id', $c->id)->update(['status' => 'no_show']);
+        $this->assertSame($sum, $penalties->penalty($c->fresh(), true)['amount']);
+        app(NoShowPenalty::class)->apply($c->fresh());
+        $this->assertSame($sum, (float) $posting($c, 'no_show_penalty')->amount);
+
+        // sabit tutarlı kural: ekranda görünen = folyoya yazılan
+        DB::table('pms_cancellation_policy_rules')->where('days_before_arrival', 7)->update(['days_before_arrival' => 30, 'penalty_type' => 'amount', 'penalty_value' => 750]);
+        $d = $this->book('Sabit');   // geliş 10.12: 30 gün kuralı geçerli
+        $this->assertSame(750.0, $penalties->penalty($d)['amount']);
+        $this->actingAs($this->admin)->get("/reservations/{$d->id}/cancel-penalty")->assertSee('value="750,00"', false);
+        $this->actingAs($this->admin)->post("/reservations/{$d->id}/cancel", ['reason_code_id' => $reason, 'penalty_shown' => 1, 'post_penalty' => 1, 'penalty_amount' => '750,00'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(750.0, (float) $posting($d, 'cancellation_penalty')->amount);
     }
 }

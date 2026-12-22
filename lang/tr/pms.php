@@ -458,6 +458,7 @@ return [
         'default_market' => 'Varsayılan pazar kodu', 'default_source' => 'Varsayılan kaynak kodu', 'room_types_hint' => 'hiçbiri seçilmezse bütün oda tipleri',
         'room_numbers' => 'Oda numaraları', 'valid_days' => 'Geçerli günler', 'prices' => 'Fiyatlar', 'no_of_adults' => 'Yetişkin sayısı', 'price' => 'Fiyat', 'weekend_price' => 'Hafta sonu fiyatı',
         'extra_adult' => 'Her ek yetişkin', 'extra_bed' => 'Ek yatak', 'child_age' => 'Çocuk yaşı', 'adults' => 'Yetişkin',
+        'free_band_hint' => 'Ücretsiz kategori: bu fiyat uygulanmaz.',
         'prices_hint' => 'Boş = tanımsız, 0 = ücretsiz. Kendi fiyatı olmayan yetişkin sayısında Default kullanılır. Hafta sonu fiyatı fiyat kodunun hafta sonu günlerinde kullanılır.',
         'detail_saved' => 'Fiyat detayı kaydedildi.', 'detail_deleted' => 'Fiyat detayı silindi.', 'detail_delete_confirm' => 'Seçili fiyat detayı silinsin mi?',
         'delete_confirm' => 'Seçili fiyat kodu silinsin mi? Rezervasyonda kullanılmış kod silinemez; pasif yapın.',

@@ -451,6 +451,9 @@ id, property_id, band TINYINT (1-3), age_from TINYINT, age_to TINYINT, name     
 Fidelio aktarımı da aynı kuralla yazar: `CHILDREN` kategorilerin toplamından büyükse fark Other CA'dır, toplam kategorilerin toplamıdır.
 `children` dördünün toplamıdır ve geceye de yazılır. Kategorisi yazılmamış çocuk (toplam > kategoriler: eski kayıt, aktarım) Other CA sayılır.
 - Fiyat: CA1–CA3 fiyat satırındaki kendi tutarıyla; dağılım değişince geceler yeniden fiyatlanır. Other CA'nın fiyat kodunda alanı yoktur, oda ücreti 0'dır.
+  Kategoride "Free of charge" açıksa o kategorideki çocuk kişi sayısına girer ama ücretlenmez (`RateCalculator::freeBands`; yeni kayıt, kart,
+  hızlı rezervasyon, fiyat sorgusu, Web API ve dolayısıyla no-show esası). Fiyat satırında o kategoriye tutar girilmişse ekranda
+  "ücretsiz kategori, uygulanmaz" ipucu çıkar. Aktarılmış (Fidelio) gece tutarları yeniden fiyatlanmadığından değişmez.
   Kişi sayısına (kapasite, kahvaltı, raporlar) ve çocuk başına paket tutarlarına bütün çocuklar girer.
 - Ekran: pasif kategori yalnız doluysa görünür. Doğum tarihi olan misafir / refakatçiden geliş tarihindeki yaşla, doğum tarihi yoksa
   refakatçiye elle yazılan yaşla (`pms_reservation_guests.age`) dağılım önerilir (18 ve üstü yetişkin; 18'den küçük ve kategorisi yoksa Other CA; yaşı
@@ -718,7 +721,8 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
   ile geçer. Paylaşımlı oda Kat Hizmetleri, House Status ve Room Rack özetinde bir oda sayılır.
 - **Gece kapanışında no-show:** gelişi kapanan gün **ya da daha önce** olan kesin / opsiyon rezervasyon. Oda, geceler, blok kotası ve bekleyen
   depozito talebi birlikte kapanır. No-show cezası yalnız gelişi kapanan gün olana yazılır. İptal / no-show cezasında gösterilen, elle
-  yazılan ve denetim kaydına geçen tutar vergi dahildir ve folyoya aynen yazılır (vergi hariç ceza kodunda politika tutarına vergi eklenir). Gelişi geçmiş no-show raporlarda (No-Show Report,
+  yazılan ve denetim kaydına geçen tutar vergi dahildir ve folyoya aynen yazılır (gece tutarları vergi dahildir: ceza kodu "vergi hariç" olsa da vergi ikinci kez eklenmez, tutar net + KDV olarak ayrışır; HATA-145.
+  Gece kapanışının no-show cezası, Web API iptali, iptal penceresi ve elle ceza aynı yoldan; sabit tutarlı kuralda tutar vergi dahildir). Gelişi geçmiş no-show raporlarda (No-Show Report,
   günlük istatistik) kapanan günde değil, **kendi geliş tarihinde** görünür. Adım sürerken iptal edilen ya da giriş yapan rezervasyon atlanır.
 - **Pazar segmenti** kartta değişince gelmemiş gecelere de geçer; yazılmış geceler değişmez.
 - **Her gün tekrarlanan ikram** gün başına teslim edilir: `pms_reservation_amenity_deliveries` (ikram + gün tekil). İptal kalan günleri kapatır.
