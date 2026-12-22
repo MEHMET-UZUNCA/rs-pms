@@ -224,6 +224,8 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/{profile}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'profile'])->whereNumber('profile')->name('fidelio');   // kartın yetkisi
             Route::get('/{profile}/fidelio/stays/{legacy}', [\App\Http\Controllers\LegacyRecordController::class, 'stay'])->whereNumber('profile')
                 ->where('legacy', '[A-Za-z0-9_-]{1,50}')->name('fidelio-stay');   // geçmiş konaklama satırı, kartın yetkisi
+            Route::get('/{profile}/fidelio/stays/{legacy}/folio', [\App\Http\Controllers\LegacyRecordController::class, 'stayFolio'])->whereNumber('profile')
+                ->where('legacy', '[0-9]{1,18}')->middleware('permission:cashiering.billing')->name('fidelio-stay-folio');   // folyo arşivi, salt okunur
             Route::put('/{profile}', [ProfileController::class, 'update'])->whereNumber('profile')->name('update');
             Route::get('/{profile}/merge', [ProfileController::class, 'mergeForm'])->whereNumber('profile')->name('merge-form');
             Route::post('/{profile}/merge', [ProfileController::class, 'merge'])->whereNumber('profile')->name('merge');

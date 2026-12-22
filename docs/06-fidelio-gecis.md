@@ -809,3 +809,9 @@ okuma hızıdır), rezervasyon başına liste sorgusu 1 ms. Hareket satırı ort
 kolonların yarısı boş) 272 + 155 bayt. **1 milyon satır tahmini:** `pms_legacy_postings` yaklaşık 300 MB veri + 130 MB dizin (≈ 430 MB);
 `pms_legacy_revenue` dolu kolonlarla yaklaşık 400 MB veri + 150 MB dizin (≈ 550 MB). Dizinler yalnız okuma yollarına: rezervasyon
 (`posting_res_id, posting_window_id` / `reservation_id, ddate`), hesap (`posting_fa_id` / `fa_id`) ve iş günü (`posting_date` / `ddate`).
+
+**Görüntü:** profil kartındaki *Konaklama geçmişi*nde arşivde hareketi ya da gece geliri olan Fidelio konaklamasının yanında *Folyo hareketleri*
+bağlantısı durur (`profiles.fidelio-stay-folio`; kartı düzenleme ve `cashiering.billing` yetkisi; satır o profilin listesinde olmalı). Sayfa
+salt okunurdur: pencere, iş günü, giriş anı, departman kodu ve açıklaması, adet, tutar (otel para birimi), döviz tutarı, oda, kasiyer, not
+(kart numarası maskeli); altında gece başına gelir (fiyat, oda brüt / net, yiyecek-içecek, diğer). RS PMS folyosu, kasası ve istatistiğiyle
+bağı yoktur; sayfa hiçbir şey yazmaz.

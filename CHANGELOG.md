@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Profil kartında Fidelio "Folyo hareketleri"**: geçmiş konaklama listesinde arşivde hareketi olan Fidelio konaklamasından salt okunur
+  folyo hareketleri ve gece geliri sayfası (kart numarası maskeli, `cashiering.billing` yetkisiyle, yalnız profilin kendi konaklaması). (M.U)
 - **Fidelio folyo arşivi (PRO_ISV_POSTINGS, PRO_ISV_RESERVATIONREVENUE)**: bütün geçmiş folyo hareketleri (45 kolon) ve gece başına gelir
   (86 kolon) salt okunur iki arşiv tablosunda (`pms_legacy_postings`, `pms_legacy_revenue`), her kolon tipli; RS PMS folyosuna, defterine,
   gün sonuna, istatistiğe ve Logo'ya karışmaz, açık bakiye devri değişmez. Ayrı imleç (Ayarlar → Fidelio aktarımı → *Folyo arşivi*,

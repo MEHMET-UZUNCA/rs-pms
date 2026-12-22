@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Migration\LegacyFolio;
 use App\Domain\Migration\LegacyRawRecordView;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileHistory;
@@ -44,5 +45,21 @@ class LegacyRecordController extends Controller
         abort_if($record === null, 404);
 
         return view('legacy-record', ['record' => $record, 'back' => route('profiles.edit', $profile), 'label' => $legacy.' — '.$profile->display_name]);
+    }
+
+    /**
+     * Geçmiş konaklamanın Fidelio folyo hareketleri ve gece geliri (folyo arşivi, docs/06 §6.11): salt okunur liste. Satır profile ait olmalı
+     * (ProfileHistory::owns); RS PMS folyosuyla hiçbir bağ yok.
+     */
+    public function stayFolio(Profile $profile, string $legacy): View
+    {
+        abort_unless((int) $profile->property_id === (int) app(Property::class)->id && $profile->anonymized_at === null, 404);
+        abort_unless(ProfileHistory::owns($profile, $legacy), 404);
+        $postings = LegacyFolio::postingsOf((int) $profile->property_id, $legacy);
+        $revenue = LegacyFolio::revenueOf((int) $profile->property_id, $legacy);
+        abort_if($postings->isEmpty() && $revenue->isEmpty(), 404);
+
+        return view('legacy-folio', ['postings' => $postings, 'revenue' => $revenue, 'back' => route('profiles.edit', $profile),
+            'label' => $legacy.' — '.$profile->display_name]);
     }
 }

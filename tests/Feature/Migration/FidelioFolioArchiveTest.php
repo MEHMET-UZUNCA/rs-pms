@@ -275,4 +275,45 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $this->actingAs($user)->post(route('setup.fidelio-sync.folio', 'pause'))->assertRedirect();
         $this->assertSame('paused', $this->archive()->state($this->property)['status']);
     }
+
+    /** Profil kartı: Fidelio geçmiş konaklamasından "Folyo hareketleri" salt okunur listesi; yalnız kendi satırı, yetkiyle, hareketi varsa. */
+    public function test_profile_card_lists_folio_postings_of_a_past_fidelio_stay_read_only(): void
+    {
+        $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'YILMAZ', 'first_name' => 'ZEYNEP',
+            'display_name' => 'YILMAZ, ZEYNEP', 'legacy_system' => 'fidelio', 'legacy_id' => '3001']);
+        $other = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'KAYA, ALI', 'legacy_system' => 'fidelio', 'legacy_id' => '3002']);
+        foreach (['7001' => $profile, '7002' => $profile, '7003' => $other] as $res => $owner) {
+            DB::table('pms_legacy_stays')->insert(['property_id' => $this->property, 'legacy_system' => 'fidelio', 'legacy_id' => $res, 'confirmation_number' => $res,
+                'profile_legacy_id' => $owner === $profile ? '3001' : '3002', 'profile_id' => $owner, 'role' => 'guest', 'arrival_date' => '2024-05-01',
+                'departure_date' => '2024-05-04', 'nights' => 3, 'status' => 'checked_out', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        LegacyFolio::storePostings($this->property, [self::posting(11, 7001), self::posting(12, 7001, ['CDT' => '5', 'POSTING_DC_DESCRIPTION' => 'Nakit',
+            'POSTING_SUMUPAMOUNT' => '-2501', 'POSTING_COMMENT' => 'Kart 4111 1111 1111 1111']), self::posting(13, 7003)]);
+        LegacyFolio::storeRevenue($this->property, [self::revenue(7001, '2024-05-01'), self::revenue(7001, '2024-05-02')]);
+        $before = $this->snapshot();
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+
+        $html = $this->actingAs($user)->get(route('profiles.summary', $profile))->assertOk()->getContent();
+        $this->assertStringContainsString('data-history-folio="7001"', $html);
+        $this->assertStringNotContainsString('data-history-folio="7002"', $html, 'arşivde hareketi olmayan konaklamada bağlantı yok');
+        $page = $this->actingAs($user)->get(route('profiles.fidelio-stay-folio', [$profile, '7001']))->assertOk();
+        $page->assertSee('data-legacy-posting="11"', false)->assertSee('data-legacy-posting="12"', false)->assertDontSee('data-legacy-posting="13"', false)
+            ->assertSee('Kart ••••••••••••1111')->assertDontSee('4111 1111')->assertSee(__('pms.legacy_folio.title'))
+            ->assertSee('data-legacy-revenue-night="7001|70010|2024-05-01"', false);
+        $this->assertMatchesRegularExpression('/data-legacy-postings-total>\s*0,00 TRL/', $page->getContent());
+        $this->actingAs($user)->get(route('profiles.fidelio-stay-folio', [$profile, '7003']))->assertNotFound();   // başka misafirin konaklaması
+        $this->actingAs($user)->get(route('profiles.fidelio-stay-folio', [$profile, '7002']))->assertNotFound();   // arşivde yok
+        $this->assertSame($before, $this->snapshot(), 'görüntüleme hiçbir şey yazmaz');
+
+        // Folyo yetkisi olmayan kullanıcı: bağlantı yok, sayfa yasak
+        $role = DB::table('pms_roles')->insertGetId(['code' => 'kart', 'name' => 'Yalnız kart', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['profiles.view', 'profiles.edit'] as $code) {
+            DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => DB::table('pms_permissions')->where('code', $code)->value('id')]);
+        }
+        $clerk = User::create(['username' => 'KART', 'name' => 'Kart', 'email' => 'kart@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $clerk->id, 'property_id' => $this->property, 'role_id' => $role]);
+        $this->assertStringNotContainsString('data-history-folio', $this->actingAs($clerk)->get(route('profiles.summary', $profile))->assertOk()->getContent());
+        $this->actingAs($clerk)->get(route('profiles.fidelio-stay-folio', [$profile, '7001']))->assertForbidden();
+    }
 }

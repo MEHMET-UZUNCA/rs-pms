@@ -3,6 +3,7 @@
 namespace App\Domain\Profiles\Services;
 
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\LegacyFolio;
 use App\Domain\Migration\LegacyRawRecords;
 use App\Domain\Migration\LegacyStays;
 use App\Domain\Profiles\Models\Profile;
@@ -56,8 +57,13 @@ class ProfileHistory
         $legacyIds = $rows->where('source', 'fidelio')->pluck('legacy_id')->map(fn ($v) => (string) $v)->unique()->values()->all();
         $raw = $legacyIds ? array_fill_keys(DB::table(LegacyRawRecords::TABLE)->where('property_id', $profile->property_id)->where('legacy_system', FidelioImporter::SYSTEM)
             ->where('entity', 'reservations')->whereIn('legacy_id', $legacyIds)->pluck('legacy_id')->map(fn ($v) => (string) $v)->all(), true) : [];
+        // "Folyo hareketleri" bağlantısı: folyo arşivinde (docs/06 §6.11) hareketi ya da gece geliri olan satırda
+        $numeric = array_values(array_filter($legacyIds, 'ctype_digit'));
+        $folio = $numeric ? array_fill_keys(array_map('strval', array_merge(
+            DB::table(LegacyFolio::POSTINGS)->where('property_id', $profile->property_id)->whereIn('posting_res_id', $numeric)->distinct()->pluck('posting_res_id')->all(),
+            DB::table(LegacyFolio::REVENUE)->where('property_id', $profile->property_id)->whereIn('reservation_id', $numeric)->distinct()->pluck('reservation_id')->all())), true) : [];
         $extras = self::extras($rsRows->keys()->map(fn ($v) => (int) $v)->all());
-        $rows = $rows->map(function ($r) use ($rsRows, $raw, $extras) {
+        $rows = $rows->map(function ($r) use ($rsRows, $raw, $folio, $extras) {
             if ($r->source === 'rs') {
                 $row = $rsRows[$r->id];
                 $row->extras = $extras[(int) $r->id] ?? null;
@@ -65,6 +71,7 @@ class ProfileHistory
                 return $row;
             }
             $r->has_raw = isset($raw[(string) $r->legacy_id]);
+            $r->has_folio = isset($folio[(string) $r->legacy_id]);
             $r->room_revenue = (float) $r->amount;
             $r->revenue_posted = $r->status === 'checked_out';
 
