@@ -319,6 +319,9 @@ class FidelioDailyTest extends ReservationFixtureTestCase
         $this->migration('sync', false);
         $this->assertSame(0, $nightly());
 
+        $this->assertSame([true, false, true, false], array_map([FidelioDailyService::class, 'connected'],
+            [['dsn' => 'F'], ['dsn' => ''], ['driver' => 'jdbc', 'host' => '10.0.0.5', 'dsn' => null], ['driver' => 'jdbc', 'host' => null, 'dsn' => 'F']]));
+
         // Süre yetmezse kaldığı yerden sürer; biten gün yeniden okunmaz; geçmişe inmez
         $this->migration('sync');
         FidelioDailyService::$budget = 0;

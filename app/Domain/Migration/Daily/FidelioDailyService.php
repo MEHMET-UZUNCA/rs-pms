@@ -194,13 +194,19 @@ class FidelioDailyService
     public static function nightlyDue(int $propertyId): bool
     {
         $s = MigrationSettings::for($propertyId);
-        if (! $s->active('fidelio_daily') || $s->pmsSource() !== SourceRegistry::DEFAULT_PMS || trim((string) app(FidelioSyncService::class)->settings($propertyId)['dsn']) === '') {
+        if (! $s->active('fidelio_daily') || $s->pmsSource() !== SourceRegistry::DEFAULT_PMS || ! self::connected(app(FidelioSyncService::class)->settings($propertyId))) {
             return false;
         }
         $today = self::today($propertyId);
         $state = self::state($propertyId);
 
         return $state['forward_done'] !== $today && ! ($state['nightly_failed'] === $today && $state['nightly_failures'] >= self::NIGHTLY_TRIES);
+    }
+
+    /** Bağlantı girilmiş mi: ODBC'de DSN, JDBC köprüsünde (ayarda "driver" varsa) sunucu adresi. @param array<string, mixed> $settings */
+    public static function connected(array $settings): bool
+    {
+        return trim((string) ($settings[($settings['driver'] ?? 'odbc') === 'odbc' ? 'dsn' : 'host'] ?? '')) !== '';
     }
 
     public function nightlyFailed(int $propertyId): void
