@@ -283,7 +283,7 @@ class ParallelPeriodScenarioTest extends DomainTestCase
         $this->assertSame(0, $sold);
     }
 
-    /** Hedef odada RS PMS'te elle atanmış başka rezervasyon: eşitleme reddi sessiz kalmaz, "failed" farkı olarak görünür. */
+    /** Hedef odada RS PMS'te elle atanmış başka rezervasyon: eşitleme reddi sessiz kalmaz; hata değil "waiting" (oda bekliyor) olarak görünür ve sayılır. */
     public function test_refused_room_change_from_fidelio_is_reported(): void
     {
         $this->source->live = $this->rows('8102', $this->d(0), $this->d(3), 3, 'DBL4');
@@ -294,6 +294,7 @@ class ParallelPeriodScenarioTest extends DomainTestCase
         $this->source->live = $this->rows('8102', $this->d(0), $this->d(3), 3, 'DBL5');
         $this->sync();
         $this->assertSame($this->room('DBL4'), (int) $this->res('8102')->room_id);
-        $this->assertContains('room:failed', $this->changes('8102'), json_encode($this->changes('8102')));
+        $this->assertContains('room:waiting', $this->changes('8102'), json_encode($this->changes('8102')));
+        $this->assertNotContains('room:failed', $this->changes('8102'));
     }
 }
