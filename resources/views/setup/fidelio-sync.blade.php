@@ -26,7 +26,41 @@
                 <div class="flash flash-error max-w-6xl" data-missing-views>{{ __('pms.fidelio_sync.missing_views', ['views' => implode(', ', array_map(fn ($v) => __('pms.fidelio_sync.parts.'.$v), array_keys($settings['missing_views'])))]) }}</div>
             @endif
 
-            @if ($trial = session('fidelio_trial'))
+            @unless ($heartbeat)<div class="flash flash-error max-w-6xl" data-no-heartbeat>{{ __('pms.fidelio_sync.no_heartbeat', ['minutes' => \App\Domain\Migration\Sync\FidelioSyncService::HEARTBEAT_MINUTES]) }}</div>@endunless
+            @if ($requests->isNotEmpty())
+                <div class="win !min-h-fit max-w-6xl text-[13px]" data-sync-requests>
+                    <div class="px-3 py-2 border-b border-line font-semibold">{{ __('pms.fidelio_sync.requests_title') }}
+                        <span class="font-normal text-muted text-[12px]">{{ __('pms.fidelio_sync.requests_hint', ['seconds' => \App\Domain\Migration\Sync\FidelioSyncService::HARD_SECONDS]) }}</span></div>
+                    <table class="w-full">
+                        <tbody>
+                        @foreach ($requests as $r)
+                            @php $res = (array) json_decode((string) $r->result, true); @endphp
+                            <tr class="border-b border-line last:border-0" data-request="{{ $r->kind }}" data-request-state="{{ $r->status }}">
+                                <td class="px-3 py-1">{{ __('pms.fidelio_sync.request_kinds.'.$r->kind) }}@if ($r->entity) · {{ __('pms.fidelio_sync.entities.'.$r->entity) }}@endif</td>
+                                <td class="px-3 py-1"><span @class(['rounded px-2 py-0.5 text-[12px] font-semibold', 'bg-ok/15 text-ok' => $r->status === 'done',
+                                    'bg-brand-50 text-brand-600' => in_array($r->status, ['queued', 'running'], true), 'bg-danger/10 text-danger' => $r->status === 'failed'])>{{ __('pms.fidelio_sync.request_states.'.$r->status) }}</span></td>
+                                <td class="px-3 py-1 text-muted whitespace-nowrap">{{ $at($r->created_at) }}@if ($r->finished_at) → {{ $at($r->finished_at) }}@endif</td>
+                                <td class="px-3 py-1 w-full">
+                                    @if ($r->status === 'failed')<span class="text-danger">{{ $r->error }}</span>
+                                    @elseif ($r->status === 'done')
+                                        @switch($r->kind)
+                                            @case('test'){{ $res['message'] ?? '' }}@break
+                                            @case('estimate'){{ __('pms.fidelio_sync.estimated', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'count' => $fmt($res['count'] ?? 0)]) }}@break
+                                            @case('batch'){{ __('pms.fidelio_sync.batch_done', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'rows' => $res['rows'] ?? 0, 'created' => $res['created'] ?? 0, 'updated' => $res['updated'] ?? 0, 'seconds' => $res['seconds'] ?? 0]) }}@break
+                                            @case('balances'){{ __('pms.fidelio_sync.balances_done', ['windows' => $res['windows'] ?? 0, 'posted' => $res['posted'] ?? 0, 'fidelio' => $money($res['fidelio_balance'] ?? 0), 'imported' => $money($res['imported_balance'] ?? 0), 'failed' => $res['failed'] ?? 0]) }}@break
+                                            @case('live'){{ __('pms.migration.live_done', $res + ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'flagged' => 0, 'imported' => 0, 'failed' => 0]) }}@break
+                                            @default{{ __('pms.fidelio_sync.trial_read') }}: {{ $fmt($res['read'] ?? 0) }}
+                                        @endswitch
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+
+            @if ($trial)
                 <div class="win !min-h-fit p-3 max-w-6xl text-[13px]" data-trial-result>
                     <div class="font-semibold">{{ __('pms.fidelio_sync.trial_title', ['at' => $at($trial['at'] ?? null), 'seconds' => number_format(($trial['ms'] ?? 0) / 1000, 1, ',', '.')]) }}</div>
                     <div class="flex flex-wrap gap-4 mt-1">

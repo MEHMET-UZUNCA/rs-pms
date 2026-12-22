@@ -4,15 +4,15 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSyncService;
-use App\Domain\Migration\Sync\OdbcFidelioSource;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Throwable;
 
 /**
  * Ayarlar → Fidelio aktarımı: Fidelio veritabanına ODBC bağlantısı ve varlık başına parti aktarımı (yeniden eskiye): durum, ulaşılan
@@ -25,12 +25,18 @@ class FidelioSyncController extends Controller
 
     public const MASTER = ['auto_on', 'auto_off', 'pause_all'];
 
-    public function index(FidelioSyncService $sync): View
+    public function index(FidelioSyncService $sync, FidelioRequests $requests): View
     {
         $p = app(Property::class);
+        $settings = $sync->settings($p->id);
+        $trial = $requests->lastFinished($p->id, 'trial');
 
         return view('setup.fidelio-sync', [
-            'settings' => $sync->settings($p->id),
+            'settings' => $settings,
+            // İstekler (sırada / çalışıyor / sonuç) ve zamanlayıcı nabzı: yoksa istekler sırada bekler
+            'requests' => $requests->recent($p->id),
+            'trial' => $trial && $trial->status === 'done' ? (array) json_decode((string) $trial->result, true) : null,
+            'heartbeat' => $settings['heartbeat_at'] && Carbon::parse($settings['heartbeat_at'])->gt(now()->subMinutes(FidelioSyncService::HEARTBEAT_MINUTES)),
             'cursors' => $sync->cursors($p->id)->map(fn ($c) => (object) ['c' => $c, 'progress' => FidelioSyncService::progress($c),
                 'details' => json_decode((string) $c->details, true) ?: []]),
             'imported' => ['profiles' => DB::table('pms_profiles')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count(),
@@ -73,38 +79,22 @@ class FidelioSyncController extends Controller
         return redirect()->route('setup.fidelio-sync')->with('status', __('pms.fidelio_sync.saved'));
     }
 
-    /** Hafif bağlantı denemesi: bağlanır, tek satır okur; sayım yapmaz (toplam yalnız *Toplamı say* ile). */
-    public function test(FidelioSyncService $sync): RedirectResponse
+    /** Bağlantı denemesi (Türkçe karakter gidiş-dönüşü dahil): sıraya girer, zamanlayıcı ayrı süreçte çalıştırır (Y2). */
+    public function test(Request $request, FidelioRequests $requests): RedirectResponse
     {
-        try {
-            $probe = $sync->ping(app(Property::class)->id);
-        } catch (Throwable $e) {
-            return back()->withErrors(['dsn' => __('pms.fidelio_sync.test_failed', ['error' => $e->getMessage()])]);
-        }
-        // Türkçe karakterler gidip geldi mi (NLS_LANG): bozuksa bağlantı çalışsa da uyarı
-        $expected = OdbcFidelioSource::TR_PROBE;
-        $got = (string) ($probe['TR'] ?? '');
-        $cs = (string) ($probe['CS'] ?? '?');
-        if ($got !== $expected) {
-            return back()->withErrors(['dsn' => __('pms.fidelio_sync.charset_bad', ['got' => $got, 'expected' => $expected, 'cs' => $cs])]);
-        }
-
-        return back()->with('status', __('pms.fidelio_sync.test_ok').' '.__('pms.fidelio_sync.charset_ok', ['got' => $got, 'cs' => $cs]));
+        return $this->queued($requests->queue(app(Property::class)->id, 'test', null, $request->user()?->id));
     }
 
-    /** Deneme partisi: ilk 100 profil okunur, sonuç gösterilir, hiçbir şey yazılmaz (FidelioSyncService::trial). */
-    public function trial(Request $request, FidelioSyncService $sync): RedirectResponse
+    /** Deneme partisi: en yeni 100 profil okunur, sonuç gösterilir, hiçbir şey yazılmaz (FidelioSyncService::trial); sıraya girer. */
+    public function trial(Request $request, FidelioRequests $requests): RedirectResponse
     {
-        try {
-            $result = $sync->trial(app(Property::class)->id, $request->user()?->id);
-        } catch (Throwable $e) {
-            return back()->withErrors(['dsn' => __('pms.fidelio_sync.test_failed', ['error' => $e->getMessage()])]);
-        }
-        if ($result['busy'] ?? false) {
-            return back()->withErrors(['dsn' => __('pms.fidelio_sync.trial_busy')]);
-        }
+        return $this->queued($requests->queue(app(Property::class)->id, 'trial', null, $request->user()?->id));
+    }
 
-        return back()->with('fidelio_trial', $result);
+    /** Web isteği Fidelio okumaz, süreç başlatmaz: istek kaydı bırakır (docs/06 §6.6). */
+    private function queued(object $r): RedirectResponse
+    {
+        return back()->with('status', __($r->duplicate ? 'pms.fidelio_sync.already_queued' : 'pms.fidelio_sync.queued'));
     }
 
     /** Varlığın ayarları: uyarlanır parti (başlangıç, adım, alt / üst sınır, hedef süre), yavaş parti sınırı, aralık, en eski tarih, saat penceresi. */
@@ -151,41 +141,21 @@ class FidelioSyncController extends Controller
         abort_unless(in_array($entity, FidelioSyncService::ENTITIES, true), 404);
         $p = app(Property::class);
         $name = __('pms.fidelio_sync.entities.'.$entity);
+        if (in_array($action, ['estimate', 'run'], true)) {   // Fidelio'yu okur: sıraya girer
+            return $this->queued(app(FidelioRequests::class)->queue($p->id, $action === 'run' ? 'batch' : 'estimate', $entity, $request->user()?->id));
+        }
         try {
-            if ($action === 'estimate') {
-                return back()->with('status', __('pms.fidelio_sync.estimated', ['entity' => $name, 'count' => number_format($sync->estimate($p->id, $entity), 0, ',', '.')]));
-            }
-            if ($action !== 'run') {
-                $sync->control($p->id, $entity, $action, $request->user()?->id);
+            $sync->control($p->id, $entity, $action, $request->user()?->id);
 
-                return back()->with('status', __('pms.fidelio_sync.done_'.$action, ['entity' => $name]));
-            }
+            return back()->with('status', __('pms.fidelio_sync.done_'.$action, ['entity' => $name]));
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['sync' => $e->getMessage()]);
-        } catch (Throwable $e) {
-            return back()->withErrors(['sync' => __('pms.fidelio_sync.test_failed', ['error' => $e->getMessage()])]);
         }
-        $c = $sync->runIsolated($p->id, $entity, $request->user()?->id);
-        if (! $c) {
-            return back()->withErrors(['sync' => __('pms.fidelio_sync.locked')]);
-        }
-
-        return $c->failures_in_row > 0
-            ? back()->withErrors(['sync' => __('pms.fidelio_sync.batch_failed', ['entity' => $name, 'error' => $c->last_error])])
-            : back()->with('status', __('pms.fidelio_sync.batch_done', ['entity' => $name, 'rows' => (int) $c->last_rows, 'created' => (int) $c->created,
-                'updated' => (int) $c->updated, 'seconds' => round(((int) $c->last_duration_ms) / 1000, 1)]));
     }
 
     /** Geçiş gecesi: içerideki misafirlerin Fidelio açık bakiyeleri. */
-    public function balances(Request $request, FidelioSyncService $sync): RedirectResponse
+    public function balances(Request $request, FidelioRequests $requests): RedirectResponse
     {
-        try {
-            $r = $sync->balances(app(Property::class)->id, $request->user()?->id);
-        } catch (Throwable $e) {
-            return back()->withErrors(['balances' => __('pms.fidelio_sync.balances_failed', ['error' => $e->getMessage()])]);
-        }
-
-        return redirect()->route('setup.fidelio-sync')->with('status', __('pms.fidelio_sync.balances_done', ['windows' => $r['windows'], 'posted' => $r['posted'],
-            'fidelio' => number_format((float) $r['fidelio_balance'], 2, ',', '.'), 'imported' => number_format((float) $r['imported_balance'], 2, ',', '.'), 'failed' => $r['failed']]));
+        return $this->queued($requests->queue(app(Property::class)->id, 'balances', null, $request->user()?->id));
     }
 }

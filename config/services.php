@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    // Fidelio aktarımının ayrı süreçleri (docs/06 §6.6): boşsa PHP yolu PhpExecutableFinder ile bulunur (PHP-FPM'in değil, CLI'nin yolu)
+    'fidelio_sync' => [
+        'php_binary' => env('PMS_PHP_BINARY'),
+    ],
+
 ];

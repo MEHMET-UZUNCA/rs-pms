@@ -36,6 +36,7 @@ class FidelioBatch extends Command
             return self::FAILURE;
         }
 
-        return $c->last_error && (int) $c->failures_in_row > 0 ? self::FAILURE : self::SUCCESS;
+        // Parti hatası imlece yazıldı (sayaç / yarıya / duraklama): çıkış kodu yalnız sürecin sağlığını söyler, üst süreç bir daha saymaz
+        return self::SUCCESS;
     }
 }

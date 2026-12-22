@@ -65,7 +65,8 @@ MigrationSettings::for($propertyId)->silenced('pbx')
 Santral ve TV kuyruğu (`PbxService`), onay mektubu, cari ekstre e-postası ve gece kapanışı bu servise bakar.
 
 **Canlı durum eşitlemesi** (`pms:migration-live`). Zamanlayıcı her dakika çağırır; ayarlanan aralık dolunca çalışır. Ekrandan
-*Şimdi eşitle* ile de çalıştırılır. `--now` yalnız aralığı atlar: kip veri aktarımı ya da paralel dönem olmalı ve modül açık olmalı.
+*Şimdi eşitle* ile de istenir: web isteği Fidelio okumaz, istek sıraya girer; zamanlayıcı ayrı süreçte kesin süre sınırıyla
+çalıştırır, sonuç Fidelio aktarımı ekranının *İstekler* listesindedir (docs/06 §6.6). Zamanlayıcı turu da aynı yoldan çalışır. `--now` yalnız aralığı atlar: kip veri aktarımı ya da paralel dönem olmalı ve modül açık olmalı.
 Geçiş tamamlandıysa (`done`) ya da kip kapalıysa komut hiçbir tesiste eşitleme yapmaz.
 
 - *Çok odalı rezervasyon.* Fidelio'da NOOFROOMS > 1 olan rezervasyon RS PMS'te X, X-2, X-3 … olur. İptal, no-show, giriş ve çıkış

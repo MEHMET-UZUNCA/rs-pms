@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Fidelio işlemleri web isteğinde çalışmaz: istek sırası** (yeniden inceleme Y2, Y4, Y5, eski 11): *Şimdi bir parti aktar*, *Deneme
+  partisi*, bağlantı denemesi, *Toplamı say*, açık bakiyeler ve *Şimdi eşitle* yalnız istek kaydı bırakır (`pms_fidelio_sync_requests`);
+  dakikalık zamanlayıcı her birini ayrı süreçte (`pms:fidelio-request`) kesin süre sınırı ve kilit altında çalıştırır. Ekran sırada /
+  çalışıyor / sonuç gösterir, zamanlayıcı nabzı yoksa uyarır. Canlı eşitlemenin zamanlayıcı turu ve `--balances` da aynı yoldan.
+  Çocuğun PHP'si `PhpExecutableFinder` ile bulunur, `PMS_PHP_BINARY` (config/services.php) ile verilebilir. Sıfırdan farklı her çıkış
+  (çökme, sinyal) hata sayılır: sayaç, yarıya, üçte duraklama, ekranda metin; imleç "çalışıyor"da kalmaz. Kilit süresi her yerde kesin
+  sınırdan uzun (deneme partisi dahil). (M.U)
 - **Fidelio: izsiz profilde RS PMS değeri korunur** (yeniden inceleme, eski 3): izden önce aktarılmış profilde alt kayıt türünün izi
   yoksa RS PMS değeri Fidelio'yla karşılaştırılır; aynıysa iz benimsenir, farklıysa korunur ve veri farkı raporuna "RS PMS korundu"
   yazılır. İzsiz profilde silinmiş bağ / kart / TC kimlik geri eklenmez, sayılır. (M.U)

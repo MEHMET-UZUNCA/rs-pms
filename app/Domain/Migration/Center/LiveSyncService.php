@@ -76,17 +76,33 @@ class LiveSyncService
      *
      * @return array<string, int|string>
      */
-    public function run(int $propertyId, ?int $userId = null): array
+    public function run(int $propertyId, ?int $userId = null, ?string $owner = null): array
     {
-        $lock = Cache::lock(FidelioSyncService::lockKey($propertyId), FidelioSyncService::STALE_MINUTES * 60);
-        if (! $lock->get()) {
+        // $owner: ayrı süreçte (pms:fidelio-request), üst sürecin aldığı kilit devralınır, bırakılmaz (kesin süre sınırı, docs/06 §6.6)
+        $lock = $owner !== null ? Cache::restoreLock(FidelioSyncService::lockKey($propertyId), $owner)
+            : Cache::lock(FidelioSyncService::lockKey($propertyId), FidelioSyncService::LOCK_SECONDS);
+        if ($owner !== null ? ! $lock->isOwnedByCurrentProcess() : ! $lock->get()) {
             return ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'failed' => 0, 'flagged' => 0, 'imported' => 0, 'busy' => 1];
         }
         try {
             return $this->runLocked($propertyId, $userId);
         } finally {
-            $lock->release();
+            if ($owner === null) {
+                $lock->release();
+            }
         }
+    }
+
+    /** Zamanlayıcıya göre sırası geldi mi (modül açık ve aralık doldu); runDue'nun okumasız denetimi. */
+    public function due(int $propertyId): bool
+    {
+        $settings = MigrationSettings::for($propertyId);
+        if (! $settings->active('live_sync')) {
+            return false;
+        }
+        $last = MigrationSettings::state($propertyId, 'live_sync')['last_run_at'] ?? null;
+
+        return ! ($last && CarbonImmutable::parse($last)->gt(now()->subMinutes(max(1, (int) $settings->get('live_sync', 'every_minutes')))->addSeconds(20)));
     }
 
     /** @return array<string, int|string> */

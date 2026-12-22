@@ -234,11 +234,21 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Yetki:** Ayarlar menüsünde "Veri aktarımı (Fidelio)", `setup.migration` (Geçiş Merkezi yetkisi: yönetici, SUP, IT1).
   Zamanlayıcı cron'dadır (`guncelle.sh`); DSN kurulduktan sonra komut satırında yapılacak bir şey yoktur.
 - **Yavaşlık ve kesin süre sınırı:** `pdo_odbc` sorgu zaman aşımını uygulamaz (`PDO::ATTR_TIMEOUT` bu sürücüde etkisizdir; Oracle
-  ODBC sürücüsünün sorgu zaman aşımı da PDO'dan verilemez). Bu yüzden her parti kendi PHP sürecinde çalışır (`pms:fidelio-batch`;
-  zamanlayıcı, *Şimdi bir parti aktar* ve `--next` başlatır):
+  ODBC sürücüsünün sorgu zaman aşımı da PDO'dan verilemez). Bu yüzden Fidelio okuyan her iş kendi PHP sürecinde çalışır
+  (`pms:fidelio-batch` zamanlayıcının partisi ve `--next`; `pms:fidelio-request` ekrandan istenenler):
+  - **Web isteği Fidelio okumaz, süreç başlatmaz.** *Şimdi bir parti aktar*, *Deneme partisi*, *Bağlantıyı dene*, *Toplamı say*,
+    *Açık bakiyeleri aktar* ve Geçiş Merkezi'nin *Şimdi eşitle*'si yalnız istek kaydı bırakır (`pms_fidelio_sync_requests`). Dakikalık
+    zamanlayıcı (`pms:fidelio-sync`, CLI) sıradaki istekleri sırayla (turda en çok 45 sn başlatır) ayrı süreçte çalıştırır. Ekranda
+    *İstekler* listesi: sırada / çalışıyor / bitti (sonuç) / hata (metin). Aynı istek sıradayken ikincisi eklenmez.
+  - Zamanlayıcı her dakika nabız yazar (`heartbeat_at`); 3 dakikadır yoksa ekran uyarır: istekler sırada bekler.
+  - Canlı eşitlemenin zamanlayıcı turu (`pms:migration-live`) ve `--balances` da aynı yoldan (ayrı süreç, kilit, kesin sınır) çalışır.
+  - Çocuk sürecin PHP'si `config/services.php` → `fidelio_sync.php_binary` (`.env`: `PMS_PHP_BINARY`); boşsa `PhpExecutableFinder`
+    (PHP-FPM altında `PHP_BINARY` CLI değildir).
   - Kesin sınır 900 sn (`FidelioSyncService::HARD_SECONDS`). Süreç bu sürede bitmezse durdurulur (SIGTERM, sonra SIGKILL); açık
     veritabanı işlemi geri alınır, hiçbir şey yazılmaz, imleç ilerlemez. Hata sayılır, sıradaki parti yarıya iner, 3 hatada varlık durur.
-  - Kilit (`fidelio-sync:<tesis>`) üst süreçte alınır; süresi sınırdan uzundur (900 + 300 sn). Çocuk süreç kilidi sahip anahtarıyla
+  - Sıfırdan farklı her çıkış (çökme, bellek, sinyal) da aynı hatadır: sayaç, yarıya, üçte duraklama, ekranda "Ayrı süreç N çıkış
+    koduyla bitti"; imleç "çalışıyor"da kalmaz. Partinin kendi hatası çocukta imlece yazılır, süreç 0 ile biter (iki kez sayılmaz).
+  - Kilit (`fidelio-sync:<tesis>`) üst süreçte alınır; süresi her yerde sınırdan uzundur (`LOCK_SECONDS` = 900 + 300 sn). Çocuk süreç kilidi sahip anahtarıyla
     devralır, kendisi almaz ve bırakmaz; üst süreç çocuk bitince bırakır. Üst süreç düşerse çocuk süreç sınırdan 60 sn sonra kendini
     sonlandırır (SIGALRM), kilit o ana dek tutulur. Böylece süreç yaşadıkça başka parti ya da canlı eşitleme başlamaz.
   - Takılı kalmış imleç (süreç bile kalmadıysa) 30 dakika sonra yarıda kalmış sayılır.

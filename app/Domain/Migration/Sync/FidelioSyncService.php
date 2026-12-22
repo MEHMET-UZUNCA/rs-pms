@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -87,7 +88,10 @@ class FidelioSyncService
     /** @var array<string, mixed> */
     public const DEFAULTS = ['dsn' => null, 'username' => null, 'password' => null, 'schema' => 'V8LIVE', 'encoding' => 'auto',
         'with_cancelled' => false, 'balance_code' => '879', 'auto' => false, 'balances_result' => null, 'every_minutes' => 10, 'last_run_at' => null,
-        'fidelio_closed_date' => null, 'missing_views' => []];
+        'fidelio_closed_date' => null, 'missing_views' => [], 'heartbeat_at' => null];
+
+    /** Zamanlayıcı nabzı bundan eskiyse ekran uyarır (istekler sırada bekler) */
+    public const HEARTBEAT_MINUTES = 3;
 
     public function __construct(private readonly FidelioImporter $importer) {}
 
@@ -115,7 +119,7 @@ class FidelioSyncService
         if (array_key_exists('password', $values) && ($values['password'] === null || $values['password'] === '')) {
             $new['password'] = $old['password'];
         }
-        $changed = array_keys(array_filter($new, fn ($v, $k) => ! in_array($k, ['last_run_at', 'balances_result', 'fidelio_closed_date'], true) && ($old[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH));
+        $changed = array_keys(array_filter($new, fn ($v, $k) => ! in_array($k, ['last_run_at', 'balances_result', 'fidelio_closed_date', 'heartbeat_at'], true) && ($old[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH));
         if ($changed) {
             // Şifre denetim kaydına yazılmaz
             Audit::record('settings', $propertyId, 'updated', null, ['changed' => $changed], self::KEY, $propertyId);
@@ -374,10 +378,10 @@ class FidelioSyncService
      *
      * @return array<string, mixed>
      */
-    public function trial(int $propertyId, ?int $userId = null): array
+    public function trial(int $propertyId, ?int $userId = null, ?string $owner = null): array
     {
-        $lock = Cache::lock(self::lockKey($propertyId), 600);
-        if (! $lock->get()) {
+        $lock = $owner !== null ? Cache::restoreLock(self::lockKey($propertyId), $owner) : Cache::lock(self::lockKey($propertyId), self::LOCK_SECONDS);
+        if ($owner !== null ? ! $lock->isOwnedByCurrentProcess() : ! $lock->get()) {
             return ['busy' => true];
         }
         try {
@@ -419,12 +423,17 @@ class FidelioSyncService
 
             return $out + ['ms' => (int) round((hrtime(true) - $started) / 1_000_000), 'at' => now()->toDateTimeString()];
         } finally {
-            $lock->release();
+            if ($owner === null) {
+                $lock->release();
+            }
         }
     }
 
     /** Bir partinin kesin süre sınırı (sn): ayrı süreç bu sürede bitmezse durdurulur. pdo_odbc sorgu zaman aşımını uygulamaz (docs/06). */
     public const HARD_SECONDS = 900;
+
+    /** Kilit süresi her zaman kesin sınırdan uzun: çocuk süreç yaşadıkça kilit düşmez (Y5) */
+    public const LOCK_SECONDS = self::HARD_SECONDS + 300;
 
     /** Testte süreç yerine çağrılan (komut, süre) → çıkış kodu, zaman aşımında null */
     public static ?\Closure $runner = null;
@@ -442,30 +451,59 @@ class FidelioSyncService
         if (! (self::$isolate ?? ! app()->runningUnitTests())) {
             return $this->runBatch($propertyId, $entity, $userId);
         }
-        $lock = Cache::lock(self::lockKey($propertyId), self::HARD_SECONDS + 300);
+        $lock = Cache::lock(self::lockKey($propertyId), self::LOCK_SECONDS);
         if (! $lock->get()) {
             return null;
         }
         try {
-            $cmd = [PHP_BINARY, base_path('artisan'), 'pms:fidelio-batch', (string) $propertyId, $entity, '--owner='.$lock->owner()];
-            if ($userId) {
-                $cmd[] = '--user='.$userId;
-            }
-            $code = $this->spawn($cmd, self::HARD_SECONDS);
-            if ($code === null) {   // kesin sınır aşıldı: süreç durduruldu
-                $c = $this->cursor($propertyId, $entity);
-                $failures = (int) $c->failures_in_row + 1;
-                DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['failures_in_row' => $failures, 'running_since' => null, 'last_run_at' => now(),
-                    'status' => $failures >= self::MAX_FAILURES ? 'paused' : ($c->status === 'stopped' ? 'stopped' : 'active'),
-                    'batch_size' => max(max(self::MIN_BATCH, (int) $c->min_batch), min((int) $c->batch_size, intdiv((int) $c->batch_size, 2))),
-                    'last_error' => __('pms.fidelio_sync.hard_limit', ['seconds' => self::HARD_SECONDS]), 'updated_at' => now()]);
-                Log::warning('Fidelio aktarımı: '.$entity.' partisi '.self::HARD_SECONDS.' sn sınırını aştı, süreç durduruldu');
+            $code = $this->child(['pms:fidelio-batch', (string) $propertyId, $entity, '--owner='.$lock->owner()] + ($userId ? [4 => '--user='.$userId] : []));
+            if ($code !== 0) {
+                $this->childFailed($propertyId, $entity, $code);
             }
 
             return $this->cursor($propertyId, $entity);
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Ayrı sürecin başarısız bitişi (Y4): kesin sınır (null), çökme ya da sinyal (sıfırdan farklı her kod) partinin hatası sayılır:
+     * sayaç artar, parti yarıya iner, üçüncüde duraklar, metin ekrana yazılır; imleç "çalışıyor"da kalmaz, konumu ilerlemez.
+     */
+    public function childFailed(int $propertyId, string $entity, ?int $code): string
+    {
+        $message = $code === null ? __('pms.fidelio_sync.hard_limit', ['seconds' => self::HARD_SECONDS]) : __('pms.fidelio_sync.child_failed', ['code' => $code]);
+        $c = $this->cursor($propertyId, $entity);
+        $failures = (int) $c->failures_in_row + 1;
+        $before = $c->status === 'running' ? 'active' : $c->status;
+        DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['failures_in_row' => $failures, 'running_since' => null, 'last_run_at' => now(),
+            'status' => $failures >= self::MAX_FAILURES ? 'paused' : (in_array($before, ['stopped', 'done'], true) ? $before : 'active'),
+            'batch_size' => max(max(self::MIN_BATCH, (int) $c->min_batch), min((int) $c->batch_size, intdiv((int) $c->batch_size, 2))),
+            'last_error' => $message, 'updated_at' => now()]);
+        Log::warning('Fidelio aktarımı: '.$entity.' partisinin süreci başarısız bitti: '.$message);
+
+        return $message;
+    }
+
+    /** Ayrı süreçte artisan komutu, kesin sınırla. @param list<string> $args @return ?int çıkış kodu; süre aşıldıysa null */
+    public function child(array $args): ?int
+    {
+        return $this->spawn(array_merge([self::phpBinary(), base_path('artisan')], array_values($args)), self::HARD_SECONDS);
+    }
+
+    /** Çocuk sürecin PHP'si: yapılandırmadan (config/services.php fidelio_sync.php_binary), yoksa PhpExecutableFinder, yoksa bu süreçinki. */
+    public static function phpBinary(): string
+    {
+        $configured = (string) config('services.fidelio_sync.php_binary');
+
+        return $configured !== '' ? $configured : ((new PhpExecutableFinder)->find(false) ?: PHP_BINARY);
+    }
+
+    /** Zamanlayıcı nabzı (her dakika, CLI) */
+    public function beat(int $propertyId): void
+    {
+        $this->remember($propertyId, ['heartbeat_at' => now()->toDateTimeString()]);
     }
 
     /** @param list<string> $cmd @return ?int çıkış kodu; süre aşıldıysa null (süreç durduruldu) */

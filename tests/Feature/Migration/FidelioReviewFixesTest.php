@@ -6,6 +6,7 @@ use App\Domain\Core\Services\Scan\ScanInboxService;
 use App\Domain\Migration\Center\LiveSyncService;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
@@ -688,9 +689,15 @@ class FidelioReviewFixesTest extends DomainTestCase
         $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
         $this->source->charset = ['TR' => 'şğİçöüı', 'CS' => 'WE8ISO8859P9'];
-        $this->actingAs($user)->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', fn ($m) => str_contains($m, 'şğİçöüı') && str_contains($m, 'WE8ISO8859P9'));
+        $last = fn () => DB::table('pms_fidelio_sync_requests')->where('kind', 'test')->latest('id')->first();
+        $this->actingAs($user)->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', __('pms.fidelio_sync.queued'));
+        $this->artisan('pms:fidelio-sync')->assertSuccessful();   // zamanlayıcı çalıştırır
+        $this->assertTrue(str_contains((string) json_decode((string) $last()->result, true)['message'], 'şğİçöüı') && str_contains((string) $last()->result, 'WE8ISO8859P9'));
         $this->source->charset = ['TR' => 's?I???i', 'CS' => 'WE8ISO8859P9'];   // NLS_LANG yok: karakterler bozuk
-        $this->actingAs($user)->post(route('setup.fidelio-sync.test'))->assertSessionHasErrors(['dsn' => __('pms.fidelio_sync.charset_bad', ['got' => 's?I???i', 'expected' => 'şğİçöüı', 'cs' => 'WE8ISO8859P9'])]);
+        $this->actingAs($user)->post(route('setup.fidelio-sync.test'));
+        $this->artisan('pms:fidelio-sync');
+        $this->assertSame(['failed', __('pms.fidelio_sync.charset_bad', ['got' => 's?I???i', 'expected' => 'şğİçöüı', 'cs' => 'WE8ISO8859P9'])], [$last()->status, $last()->error]);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertSee($last()->error);
     }
 
     /** Deneme partisi: ilk 100 profili okur; yeni / güncellenen / korunan / kesilen / hatalı sayılarını gösterir, hiçbir şey yazmaz. */
@@ -720,8 +727,11 @@ class FidelioReviewFixesTest extends DomainTestCase
             // Ekrandan
             $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
             DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
-            $this->actingAs($user)->post(route('setup.fidelio-sync.trial'))->assertRedirect()->assertSessionHas('fidelio_trial', fn ($v) => $v['created'] === 2 && $v['protected'] === 1);
-            $this->actingAs($user)->withSession(['fidelio_trial' => $t])->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-trial-result', false);
+            $this->actingAs($user)->post(route('setup.fidelio-sync.trial'))->assertRedirect()->assertSessionHas('status', __('pms.fidelio_sync.queued'));
+            $this->artisan('pms:fidelio-sync')->assertSuccessful();
+            $v = json_decode((string) DB::table('pms_fidelio_sync_requests')->where('kind', 'trial')->value('result'), true);
+            $this->assertSame([2, 1], [$v['created'], $v['protected']]);
+            $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-trial-result', false);
             $this->assertSame(3, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());   // ekrandaki deneme de yazmadı
 
             // Aktarım sürerken (kilit) deneme yapılmaz
@@ -1045,5 +1055,103 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->batchUntilDone('profiles');
         $this->assertSame(['+90 392 222 22 22', 'staff@rocks.test'], [$phone(), $email()]);
         $this->assertSame([0, 0], [DB::table('pms_profile_memberships')->where('profile_id', $p)->count(), DB::table('pms_profile_relations')->where('profile_id', $p)->count()]);
+    }
+
+    /**
+     * Y2 / Y5 / eski 11: ekrandaki işlemler (bağlantı denemesi, deneme partisi, şimdi bir parti, toplamı say, bakiyeler, canlı eşitleme) yalnız
+     * istek kaydı bırakır; web isteği süreç başlatmaz, Fidelio okumaz. Dakikalık zamanlayıcı (CLI) her isteği ayrı süreçte kesin sınırla
+     * çalıştırır; PHP yolu yapılandırmadan. Ekran sırada / çalışıyor / sonuç ve zamanlayıcı nabzı yoksa uyarı gösterir.
+     */
+    public function test_web_actions_only_queue_and_the_scheduler_runs_them_in_a_child(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(30));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 20, 'start_batch' => 20, 'min_batch' => 5, 'adaptive' => false, 'strategy' => 'id']);
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $spawned = [];
+        config(['services.fidelio_sync.php_binary' => '/opt/php83/bin/php']);
+        FidelioSyncService::$isolate = true;
+        FidelioSyncService::$runner = function (array $cmd, int $seconds) use (&$spawned) {
+            $spawned[] = [$cmd[0], $cmd[2], $seconds];
+            $owner = substr((string) collect($cmd)->first(fn ($a) => str_starts_with($a, '--owner=')), 8);
+
+            return Artisan::call('pms:fidelio-request', ['id' => $cmd[3], '--owner' => $owner]);
+        };
+        try {
+            $this->actingAs($user);
+            foreach ([route('setup.fidelio-sync.test'), route('setup.fidelio-sync.trial'), route('setup.fidelio-sync.control', ['profiles', 'run']),
+                route('setup.fidelio-sync.control', ['profiles', 'estimate']), route('setup.fidelio-sync.balances'), route('setup.migration.live')] as $url) {
+                $this->post($url)->assertRedirect()->assertSessionHas('status', __('pms.fidelio_sync.queued'));
+            }
+            $this->post(route('setup.fidelio-sync.trial'))->assertSessionHas('status', __('pms.fidelio_sync.already_queued'));
+            $this->assertSame([], $spawned, 'web isteği süreç başlatmaz');
+            $this->assertSame([0, 0, 0], [$this->source->pings, $this->source->counts, $this->source->read], 'web isteği Fidelio okumaz');
+            $this->assertSame(6, DB::table('pms_fidelio_sync_requests')->where('status', 'queued')->count());
+            $this->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-requests', false)->assertSee('data-no-heartbeat', false)
+                ->assertSee(__('pms.fidelio_sync.request_states.queued'));
+
+            $this->artisan('pms:fidelio-sync')->assertSuccessful();   // dakikalık zamanlayıcı
+            $this->assertSame(0, DB::table('pms_fidelio_sync_requests')->whereIn('status', ['queued', 'running'])->count());
+            $this->assertCount(6, $spawned);
+            foreach ($spawned as $s) {
+                $this->assertSame(['/opt/php83/bin/php', 'pms:fidelio-request', FidelioSyncService::HARD_SECONDS], $s);
+            }
+            $req = fn (string $kind) => DB::table('pms_fidelio_sync_requests')->where('kind', $kind)->first();
+            $this->assertSame('done', $req('test')->status);
+            $this->assertStringContainsString('şğİçöüı', (string) json_decode((string) $req('test')->result, true)['message']);
+            $this->assertSame(30, json_decode((string) $req('trial')->result, true)['read']);
+            $this->assertSame([20, 30], [(int) $sync->cursor($this->property, 'profiles')->processed, (int) $sync->cursor($this->property, 'profiles')->estimated_total]);
+            $this->assertSame(['failed', __('pms.fidelio_sync.err_no_in_house')], [$req('balances')->status, $req('balances')->error]);
+            $this->assertSame('done', $req('live')->status);
+            $this->assertTrue(FidelioSyncService::LOCK_SECONDS > FidelioSyncService::HARD_SECONDS, 'kilit süresi kesin sınırdan uzun');
+
+            $this->get(route('setup.fidelio-sync'))->assertOk()->assertDontSee('data-no-heartbeat', false)->assertSee('data-trial-result', false)
+                ->assertSee(__('pms.fidelio_sync.request_states.done'));
+        } finally {
+            FidelioSyncService::$runner = null;
+            FidelioSyncService::$isolate = null;
+        }
+    }
+
+    /** Y4: ayrı sürecin sıfırdan farklı her çıkışı (çökme, sinyal) hata sayılır: sayaç, yarıya, üçte duraklama, ekranda metin; imleç "çalışıyor"da kalmaz. */
+    public function test_any_nonzero_child_exit_is_a_failure_and_the_cursor_never_stays_running(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(30));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 20, 'start_batch' => 20, 'min_batch' => 5, 'adaptive' => false, 'strategy' => 'id']);
+        $codes = [255, 137, 1];
+        FidelioSyncService::$isolate = true;
+        FidelioSyncService::$runner = function () use (&$codes) {   // çocuk partiyi "çalışıyor" yapıp düştü
+            DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['status' => 'running', 'running_since' => now()]);
+
+            return array_shift($codes);
+        };
+        try {
+            $c = $sync->runIsolated($this->property, 'profiles');
+            $this->assertSame([1, 10, 'active'], [(int) $c->failures_in_row, (int) $c->batch_size, $c->status]);
+            $this->assertStringContainsString('255', (string) $c->last_error);
+            $c = $sync->runIsolated($this->property, 'profiles');
+            $this->assertSame([2, 5, 'active'], [(int) $c->failures_in_row, (int) $c->batch_size, $c->status]);
+            $this->assertStringContainsString('137', (string) $c->last_error);
+
+            app(FidelioRequests::class)->queue($this->property, 'batch', 'profiles', null);
+            $this->artisan('pms:fidelio-sync');
+            $c = $sync->cursor($this->property, 'profiles');
+            $this->assertSame([3, 5, 'paused', null], [(int) $c->failures_in_row, (int) $c->batch_size, $c->status, $c->running_since]);
+            $r = DB::table('pms_fidelio_sync_requests')->latest('id')->first();
+            $this->assertSame('failed', $r->status);
+            $this->assertStringContainsString('1', (string) $r->error);
+            $this->assertNull($c->last_id, 'imleç ilerlemedi');
+        } finally {
+            FidelioSyncService::$runner = null;
+            FidelioSyncService::$isolate = null;
+        }
     }
 }

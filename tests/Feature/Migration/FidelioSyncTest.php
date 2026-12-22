@@ -496,10 +496,13 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame('deneme-sifre', $this->sync->settings($this->property)['password']);   // boş bırakılınca korunur
 
         // Bağlantı denemesi hafiftir: sayım yok; toplam yalnız *Toplamı say* ile
-        $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', fn ($m) => str_starts_with($m, __('pms.fidelio_sync.test_ok')));
+        $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', __('pms.fidelio_sync.queued'));   // sıraya girer (ayrı süreç)
+        $this->artisan('pms:fidelio-sync')->assertSuccessful();
         $this->assertSame([1, 0, null], [$this->source->pings, $this->source->counts, $this->cursor('profiles')->estimated_total]);
+        $this->assertStringStartsWith(__('pms.fidelio_sync.test_ok'), (string) json_decode((string) DB::table('pms_fidelio_sync_requests')->where('kind', 'test')->value('result'), true)['message']);
         $this->get(route('setup.fidelio-sync'))->assertSee(__('pms.fidelio_sync.total_unknown'));
         $this->post(route('setup.fidelio-sync.control', ['profiles', 'estimate']))->assertSessionHas('status');
+        $this->artisan('pms:fidelio-sync');
         $this->assertSame([1, 6], [$this->source->counts, (int) $this->cursor('profiles')->estimated_total]);
 
         $form = ['adaptive' => '1', 'start_batch' => 50, 'step' => 10, 'min_batch' => 20, 'max_batch' => 2000, 'target_seconds' => 20, 'slow_seconds' => 90,
@@ -533,6 +536,8 @@ class FidelioSyncTest extends DomainTestCase
         $this->post(route('setup.fidelio-sync.control', ['profiles', 'start']))->assertSessionHas('status');
         $this->assertSame('active', $this->cursor('profiles')->status);
         $this->post(route('setup.fidelio-sync.control', ['profiles', 'run']))->assertSessionHas('status');
+        $this->assertSame(0, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());   // web isteği aktarmaz
+        $this->artisan('pms:fidelio-sync');
         $this->assertSame(6, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());   // tarihsiz dahil (kimlik penceresi)
         $this->post(route('setup.fidelio-sync.control', ['reservations', 'estimate']))->assertSessionHas('status');
         $this->post(route('setup.fidelio-sync.control', ['profiles', 'pause']))->assertSessionHas('status');
@@ -540,7 +545,9 @@ class FidelioSyncTest extends DomainTestCase
         $this->post(route('setup.fidelio-sync.control', ['profiles', 'nope']))->assertNotFound();
 
         $this->source->failAfter = 0;
-        $this->post(route('setup.fidelio-sync.control', ['profiles', 'run']))->assertSessionHasErrors('sync');
+        $this->post(route('setup.fidelio-sync.control', ['profiles', 'run']))->assertSessionHas('status');
+        $this->artisan('pms:fidelio-sync');
+        $this->assertSame('failed', DB::table('pms_fidelio_sync_requests')->where('kind', 'batch')->latest('id')->value('status'));
 
         $this->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-sync-cursor="profiles"', false)->assertSee('data-sync-cursor="reservations"', false)
             ->assertDontSee('deneme-sifre')->assertSee(__('pms.fidelio_sync.total', ['done' => 6, 'total' => 6]))->assertSee('data-sync-window-ms', false)->assertSee('data-sync-error', false)
