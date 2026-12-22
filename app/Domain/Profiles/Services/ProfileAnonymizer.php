@@ -44,8 +44,62 @@ class ProfileAnonymizer
             DB::table('pms_payment_tokens')->where('profile_id', $profile->id)->delete();
             DB::table('pms_reservations')->where('profile_id', $profile->id)->update(['booker_name' => null]);
             DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profile->id)->update(['old_values' => null, 'new_values' => null]);
+            $this->scrubLegacyRaw($profile);
             Audit::record('profile', $profile->id, 'anonymized', null, ['reason' => $reason], null, $profile->property_id);
         });
+    }
+
+    /**
+     * Eski PMS veri farkı raporundaki ham değerler (docs/06 §6.8): profilin ve rezervasyonlarının pms_legacy_extras.data değerleri silinir
+     * (fark listesi ve "görüldü" izi kalır, sayım değişmez), bu değerler pms_legacy_field_gaps.examples'tan çıkarılır.
+     */
+    private function scrubLegacyRaw(Profile $profile): void
+    {
+        $refs = [];
+        if ($profile->legacy_system && $profile->legacy_id) {
+            $refs[] = ['profiles', (string) $profile->legacy_id];
+        }
+        foreach (DB::table('pms_reservations')->where('profile_id', $profile->id)->whereNotNull('legacy_id')->pluck('legacy_id') as $legacy) {
+            $refs[] = ['reservations', preg_replace('/-\d+$/', '', (string) $legacy)];
+        }
+        $values = [];
+        foreach ($refs as [$entity, $legacy]) {
+            $q = DB::table('pms_legacy_extras')->where('property_id', $profile->property_id)->where('entity', $entity)->where('legacy_id', $legacy);
+            foreach ((clone $q)->pluck('data') as $data) {
+                foreach ((array) json_decode((string) $data, true) as $v) {
+                    if (is_scalar($v) && trim((string) $v) !== '') {
+                        $values[trim((string) $v)] = true;
+                    }
+                }
+            }
+            $q->update(['data' => '{}', 'updated_at' => now()]);
+        }
+        if (! $values) {
+            return;
+        }
+        DB::table('pms_legacy_field_gaps')->where('property_id', $profile->property_id)->where('kind', '!=', 'columns')->whereNotNull('examples')->orderBy('id')
+            ->chunkById(500, function ($rows) use ($values) {
+                foreach ($rows as $row) {
+                    $examples = (array) json_decode((string) $row->examples, true);
+                    $kept = array_values(array_filter($examples, fn ($e) => ! isset($values[trim((string) $e)]) && ! self::containsAny((string) $e, array_keys($values))));
+                    if (count($kept) !== count($examples)) {
+                        DB::table('pms_legacy_field_gaps')->where('id', $row->id)->update(['examples' => json_encode($kept, JSON_UNESCAPED_UNICODE)]);
+                    }
+                }
+            });
+    }
+
+    /** Örnek 200 karakterde kesilmiş olabilir: kesik örnek ham değerin başıysa da çıkar. @param list<string> $values */
+    private static function containsAny(string $example, array $values): bool
+    {
+        $head = rtrim(Str::before($example, '...'));
+        foreach ($values as $v) {
+            if ($head !== '' && str_starts_with($v, $head)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function isAnonymized(int $profileId): bool

@@ -758,4 +758,33 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertSame([0, 0], [(int) $c->failures_in_row, (int) $c->failed]);
         $this->assertSame(3, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->whereIn('legacy_id', ['41', '42', '43'])->count());
     }
+
+    /** Y6: anonimleştirilmiş profilin rezervasyonundaki ad içeren ham alanlar veri farkına yazılmaz; anonimleştirme var olanları temizler. */
+    public function test_anonymized_profile_raw_values_leave_the_gap_report(): void
+    {
+        $this->profileSource(['31'], ['31' => ['HOBBYNOTE' => 'Ayşe Yılmaz notu']]);
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $rows = fn () => $this->rows('711', $this->d(-20), $this->d(-18), 0, null, ['PROFILE_ID' => 31, 'BOOKER' => 'Ayşe Yılmaz', 'GUESTNAMEX' => 'Ayşe Yılmaz (ikinci)']);
+        app(FidelioImporter::class)->importFrom('reservations', $this->property, $rows(), 'test', ['from' => $this->d(-60)]);
+        $raw = fn () => DB::table('pms_legacy_extras')->where('property_id', $this->property)->pluck('data')->implode(' ')
+            .' '.DB::table('pms_legacy_field_gaps')->where('property_id', $this->property)->pluck('examples')->implode(' ');
+        $this->assertStringContainsString('Yılmaz', self::plain($raw()));   // önce: ham değer var
+
+        $profile = Profile::query()->where('legacy_id', '31')->firstOrFail();
+        DB::table('pms_reservations')->where('profile_id', $profile->id)->update(['status' => 'checked_out']);
+        app(ProfileAnonymizer::class)->anonymize($profile, null);
+        $this->assertStringNotContainsString('Yılmaz', self::plain($raw()), 'anonimleştirme ham değerleri temizler');
+        $this->assertSame(1, (int) DB::table('pms_legacy_field_gaps')->where('column_name', 'GUESTNAMEX')->where('kind', 'unmapped')->value('non_empty'));   // sayım kalır
+
+        // Yeniden aktarım ham değeri geri yazmaz
+        app(FidelioImporter::class)->importFrom('reservations', $this->property, $rows(), 'test', ['from' => $this->d(-60)]);
+        $this->restart('profiles');
+        $this->batchUntilDone('profiles');
+        $this->assertStringNotContainsString('Yılmaz', self::plain($raw()));
+    }
+
+    private static function plain(string $s): string
+    {
+        return (string) preg_replace_callback('/\\\\u([0-9a-f]{4})/i', fn ($m) => mb_chr(hexdec($m[1])), $s);
+    }
 }

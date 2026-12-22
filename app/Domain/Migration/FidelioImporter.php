@@ -781,7 +781,8 @@ class FidelioImporter
                 }
                 [$ids, $created, $nights, $amount, $from, $to] = $result;
                 $this->gaps->record($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows,
-                    $this->touched + ['RESERVATION_ID' => true, 'DEPARTUREDATE' => true, 'CALCULATEDSTATUS' => true], $created, $this->issues);
+                    $this->touched + ['RESERVATION_ID' => true, 'DEPARTUREDATE' => true, 'CALCULATEDSTATUS' => true], $created, $this->issues,
+                    (bool) $this->anonymized(DB::table('pms_reservations')->whereIn('id', $ids)->whereNotNull('profile_id')->pluck('profile_id')->map(fn ($v) => (int) $v)->all()));   // KVKK: ham ad yazılmaz
                 $stats[$created ? 'created' : 'updated'] += count($ids);
                 $stats['by_status'][$status] = ($stats['by_status'][$status] ?? 0) + count($ids);
                 $stats['nights'] += $nights;

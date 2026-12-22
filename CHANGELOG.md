@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **KVKK: anonimleştirilmiş profilin ham Fidelio değerleri veri farkından çıkar** (yeniden inceleme Y6): anonim profilin rezervasyonunda
+  fark sayılır ama ham değer (BOOKER, misafir adı …) `pms_legacy_extras`'a ve kolon örneklerine yazılmaz; anonimleştirme profilin ve
+  rezervasyonlarının var olan ham değerlerini siler, örneklerden çıkarır (sayım değişmez). (M.U)
 - **Fidelio aktarımında kilit çakışması kayıt hatası sayılmaz** (yeniden inceleme Y7): 1205 (kilit beklemesi) ve 1213 (kilitlenme)
   aktarımda ve canlı eşitlemede yukarı iletilir; parti / tur geri alınır, imleç ilerlemez, hata sayılıp yeniden denenir. (M.U)
 - **Tekil profil göçü 3+ kopyada da çalışır** (yeniden inceleme Y3): ayrılan her tekrar kendi değerini alır (`<eski kimlik>#<profil id>`,

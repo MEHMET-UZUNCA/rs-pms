@@ -36,8 +36,9 @@ class LegacyGapRecorder
      * @param  list<array<string, mixed>>  $rows  kaydın satırları (rezervasyonda gün satırları)
      * @param  array<string, true>  $touched  importer'ın okuduğu kolonlar
      * @param  list<array{0: string, 1: string, 2: string}>  $issues  importer'ın bildirdiği değer kayıpları [kolon, tür, ham değer]
+     * @param  bool  $private  anonimleştirilmiş profilin kaydı (KVKK): fark sayılır, ham değer ne kayda ne örneklere yazılır
      */
-    public function record(int $propertyId, string $entity, string $view, string $legacyId, array $rows, array $touched, bool $created, array $issues = []): void
+    public function record(int $propertyId, string $entity, string $view, string $legacyId, array $rows, array $touched, bool $created, array $issues = [], bool $private = false): void
     {
         $this->propertyId = $propertyId;
         if (! $rows) {
@@ -76,7 +77,9 @@ class LegacyGapRecorder
         foreach ($issues as [$column, $kind, $v]) {
             $now[$column.'|'.$kind] ??= $v;
         }
-        if ($view !== 'PRO_ISV_MEMBERCARDINFO') {   // ham değerde kart numarası saklanmaz, gösterilmez (üyelik kartı numarası hariç)
+        if ($private) {
+            $now = array_map(fn () => '', $now);
+        } elseif ($view !== 'PRO_ISV_MEMBERCARDINFO') {   // ham değerde kart numarası saklanmaz, gösterilmez (üyelik kartı numarası hariç)
             $now = array_map(self::maskCards(...), $now);
         }
 
