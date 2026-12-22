@@ -91,5 +91,7 @@ export default {
         t.assert(await p.locator('[data-components-scheduler-down]').isVisible(), 'zamanlayıcı yokken ilk satırda söylenmiyor');
         t.assert(await p.locator('[data-components] [data-component="java"]').count() === 1, 'kurulacak bileşenler listesi yok');
         t.assert(await p.locator('[data-components] [data-component="connection"]').count() === 1, 'Fidelio bağlantısı satırı yok');
+        t.assert(await p.locator('#missing-codes[data-missing-codes]').isVisible(), 'eksik kodlar bölümü yok');
+        t.assert(await p.locator('[data-missing-codes] [data-missing-none]').count() === 1, 'aktarım yokken eksik kod listesi boş değil');
     },
 };
