@@ -26,6 +26,11 @@
 - **Fidelio / canlı eşitleme: paylaşımlı odada ekranla aynı kilit sırası**: aktarım ve canlı eşitleme yalnız ilgili rezervasyonu değil,
   paylaşım grubunun bütün üyelerini id sırasıyla, sonra odaları kilitler (`ReservationService::lockForWrite` varsa o). Ters sıra
   kaynaklı 1213 olmaz; MariaDB'de iki bağlantılı paylaşımlı oda testi. (M.U)
+- **Fidelio köprüsü UTC'de çalışır; güncelleme köprüyü kendisi derler**: köprü komutuna `-Duser.timezone=UTC` eklendi (sunucunun saat
+  dilimi adını Oracle 19c tanımazsa ORA-01882 olurdu). Tarihler zaten UTC takvimle okunuyor; test, JVM Berlin'deyken de değerlerin
+  değişmediğini gösterir. `scripts/fidelio-surucu.sh --derle` yeni: indirmeden, yalnız kaynak değiştiyse köprüyü yeniden derler; sürücü
+  kurulu değilse atlar. `scripts/guncelle.sh` bunu her güncellemede çağırır; derlenemezse güncelleme durmaz, uyarı verir. Köprü sürüm 2
+  (deneme cevabında `tz`). Belgeler: docs/06 §6.6, docs/15. (M.U)
 - **Fidelio bağlantısı Oracle'ın resmî JDBC thin sürücüsüyle; bilgiler admin panelinden**: Fidelio veritabanı Oracle 19c (10.2 değil).
   PHP'ye Oracle / ODBC eklentisi gerekmez. Küçük Java köprüsü (`resources/fidelio/FidelioBridge.java`) PHP CLI'nin alt sürecidir:
   - stdin / stdout'tan satır satır JSON alışverişi yapar.

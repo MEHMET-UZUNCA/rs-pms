@@ -4,9 +4,11 @@ namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\Sync\Connection\BridgeException;
 use App\Domain\Migration\Sync\Connection\BridgeRuntime;
+use App\Domain\Migration\Sync\Connection\ConnectionCheck;
 use App\Domain\Migration\Sync\Connection\JdbcTransport;
 use App\Domain\Migration\Sync\Connection\OdbcTransport;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
+use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -333,5 +335,103 @@ class FidelioBridgeTest extends TestCase
             $pins[$sha] = [$name, $version];
         }
         $this->assertSame(BridgeRuntime::JARS, $pins);
+    }
+
+    /**
+     * Köprü JVM'i UTC'de başlar (-Duser.timezone=UTC): sürücü bağlanırken saat dilimi adını Oracle'a yollar, 19c'nin tanımadığı bir ad
+     * ORA-01882 verir. Tarihler zaten UTC takvimle okunduğu için JVM'in saat dilimi değerleri değiştirmez: Berlin'de yaz saatine geçişin
+     * olmayan saati (2024-03-31 02:30) bayraklı da bayraksız da aynen gelir.
+     */
+    public function test_bridge_runs_in_utc_and_dates_do_not_depend_on_the_jvm_time_zone(): void
+    {
+        $rt = $this->runtime();
+        $this->assertContains('-Duser.timezone=UTC', $rt->command());
+        $sql = 'SELECT CREATIONDATE, CAST(CREATIONDATE AS TIMESTAMP) T, DATE \'2024-10-27\' D FROM PROISV.PRO_ISV_PROFILEINFO WHERE ROWNUM <= 1';
+        $want = ['CREATIONDATE' => '2024-03-31 02:30:00', 'T' => '2024-03-31 02:30:00', 'D' => '2024-10-27 00:00:00'];
+
+        // Sunucu Java'yı başka saat dilimine ayarlamış olsa da (JAVA_TOOL_OPTIONS köprüye geçer) komut satırındaki UTC kazanır
+        putenv('JAVA_TOOL_OPTIONS=-Duser.timezone=Europe/Berlin');
+        try {
+            $this->assertSame('UTC', ConnectionCheck::probe($rt)['tz'] ?? null);
+            $t = $this->transport();
+            $this->assertSame([$want], iterator_to_array($t->select($sql), false));
+            $t->close();
+
+            // Bayraksız (JVM Berlin'de, köprü elle başlatılır): okunan değerler yine aynı
+            $cmd = array_values(array_filter($rt->command(), fn ($a) => $a !== '-Duser.timezone=UTC'));
+            $in = implode("\n", array_map('json_encode', [['op' => 'probe'], ['op' => 'connect', 'user' => 'sa', 'password' => self::SECRET,
+                'url' => 'jdbc:h2:mem:fbtz'.getmypid().";MODE=Oracle;INIT=RUNSCRIPT FROM '{$this->sqlFile}'", 'login_timeout' => 15],
+                ['op' => 'query', 'sql' => $sql, 'timeout' => 30, 'fetch' => 10]]))."\n";
+            $stdin = new InputStream;   // stdin açık kalmalı: kapanınca köprü hemen çıkar
+            $p = new Process($cmd, null, $rt->env(), $stdin, 60);
+            $p->start();
+            $stdin->write($in);
+            $until = microtime(true) + 30;
+            while ($p->isRunning() && ! str_contains($p->getOutput(), '"end"') && ! str_contains($p->getOutput(), '"error"') && microtime(true) < $until) {
+                usleep(50_000);
+            }
+            $stdin->close();
+            $p->wait();
+            $lines = array_map(fn ($l) => json_decode($l, true), array_values(array_filter(explode("\n", $p->getOutput()))));
+            $this->assertSame('Europe/Berlin', $lines[0]['tz'] ?? null, $p->getOutput().$p->getErrorOutput());
+            $this->assertSame('connected', $lines[1]['ok'] ?? null, $p->getOutput());
+            $this->assertSame([array_keys($want), array_values($want)], [$lines[2]['cols'], $lines[3]]);
+        } finally {
+            putenv('JAVA_TOOL_OPTIONS');
+        }
+    }
+
+    /** scripts/fidelio-surucu.sh --derle (scripts/guncelle.sh çağırır): indirmez; sürücü yoksa atlar, kaynak değişince yeniden derler. */
+    public function test_update_mode_of_the_install_script_recompiles_only_when_the_source_changed(): void
+    {
+        $jars = BridgeRuntime::fromConfig()->jars();
+        if ($jars === [] || (new BridgeRuntime('/nonexistent'))->java() === null) {
+            $this->markTestSkipped('Oracle sürücüsü kurulu değil: bash scripts/fidelio-surucu.sh');
+        }
+        $proj = sys_get_temp_dir().'/fbt-derle-'.getmypid();
+        @mkdir($proj.'/scripts', 0777, true);
+        @mkdir($proj.'/resources/fidelio', 0777, true);
+        copy(base_path('scripts/fidelio-surucu.sh'), $proj.'/scripts/fidelio-surucu.sh');
+        copy(base_path(BridgeRuntime::SOURCE), $proj.'/'.BridgeRuntime::SOURCE);
+        $run = function () use ($proj): array {
+            $p = new Process(['bash', 'scripts/fidelio-surucu.sh', '--derle'], $proj, ['FIDELIO_ALLOW_ROOT' => '1', 'PMS_FIDELIO_DRIVER_DIR' => '', 'PATH' => getenv('PATH')]);
+            $p->setTimeout(120)->run();
+
+            return [$p->getExitCode(), $p->getOutput().$p->getErrorOutput()];
+        };
+        try {
+            // Sürücü kurulu değil: hiçbir şey yapmaz, klasör açmaz, hata vermez
+            [$code, $out] = $run();
+            $this->assertSame(0, $code, $out);
+            $this->assertStringContainsString('kurulu değil', $out);
+            $this->assertDirectoryDoesNotExist($proj.'/storage/app/fidelio');
+
+            @mkdir($proj.'/storage/app/fidelio/lib', 0777, true);
+            foreach ($jars as $jar) {
+                copy($jar, $proj.'/storage/app/fidelio/lib/'.basename($jar));
+            }
+            [$code, $out] = $run();
+            $this->assertSame(0, $code, $out);
+            $this->assertStringContainsString('köprü: derlendi', $out);
+            $this->assertStringContainsString('"tz":"UTC"', $out);
+            $this->assertStringNotContainsString('indirildi', $out);
+            $class = $proj.'/storage/app/fidelio/bridge/FidelioBridge.class';
+            $this->assertSame(hash_file('sha256', $proj.'/'.BridgeRuntime::SOURCE), trim((string) file_get_contents(dirname($class).'/source.sha256')));
+            $inode = fileinode($class);
+
+            [$code, $out] = $run();   // kaynak aynı: derlenmez
+            $this->assertSame(0, $code, $out);
+            $this->assertStringContainsString('yeniden derlenmedi', $out);
+            clearstatcache();
+            $this->assertSame($inode, fileinode($class));
+
+            file_put_contents($proj.'/'.BridgeRuntime::SOURCE, "\n// değişti\n", FILE_APPEND);   // kaynak değişti: yeniden derlenir
+            [$code, $out] = $run();
+            $this->assertSame(0, $code, $out);
+            $this->assertStringContainsString('köprü: derlendi', $out);
+            $this->assertSame(hash_file('sha256', $proj.'/'.BridgeRuntime::SOURCE), trim((string) file_get_contents(dirname($class).'/source.sha256')));
+        } finally {
+            exec('rm -rf '.escapeshellarg($proj));
+        }
     }
 }

@@ -446,8 +446,12 @@ bash scripts/fidelio-surucu.sh              # pms kullanıcısıyla, proje klas�
 
 Betik Maven Central'dan sürümü ve SHA-256'sı sabit **ojdbc8 19.33.0.0 + orai18n 19.33.0.0** indirir, doğrular, sürücü klasörüne koyar
 (varsayılan `storage/app/fidelio`, `.env`'de `PMS_FIDELIO_DRIVER_DIR`; proje klasörünün içinde, depoya girmez) ve köprüyü derler
-(yanına kaynağın SHA-256'sı yazılır: kaynak değişince ekran "eski" der, betik yeniden çalıştırılır). Sonunda köprü sürücüyü yükleyip
-denenir (bağlanmaz). Yedek: canlıda **ojdbc6 11.2.0.4 + orai18n 11.2.0.4** ile de bağlanıldı; 19.x sorun çıkarırsa
+(yanına kaynağın SHA-256'sı yazılır: kaynak değişince ekran "eski" der). `scripts/guncelle.sh` her güncellemede
+`bash scripts/fidelio-surucu.sh --derle` çalıştırır: sürücü kuruluysa ve köprü kaynağı değiştiyse köprü indirme olmadan yeniden derlenir;
+sürücü kurulu değilse ya da kaynak aynıysa hiçbir şey yapmaz; derlenemezse güncelleme durmaz, uyarı verir. Sonunda köprü sürücüyü yükleyip
+denenir (bağlanmaz). `scripts/sifirla.sh` yalnız veritabanını boşaltır, sürücü klasörüne dokunmaz (bağlantı ayarları veritabanında
+olduğundan sıfırlamadan sonra yeniden girilir); `scripts/geri-yukle.sh` yalnız `storage/app/private`'ı değiştirir, yedekler sürücü
+klasörünü almaz (betikle yeniden kurulur). Yedek: canlıda **ojdbc6 11.2.0.4 + orai18n 11.2.0.4** ile de bağlanıldı; 19.x sorun çıkarırsa
 `bash scripts/fidelio-surucu.sh --ojdbc6` (geri dönüş için seçeneksiz yeniden çalıştırılır). `--check` yalnız denetler. Java
 `PATH`'te değilse `.env`'de `PMS_JAVA_BINARY`.
 
@@ -455,6 +459,9 @@ Köprünün kuralları:
 
 - PHP CLI alt süreci olarak başlar; bağlantı bilgisi ve sorgular stdin'den JSON satırı, sonuç stdout'tan satır satır JSON (kolon adları
   büyük harf; değerler metin: tarih `YYYY-MM-DD HH:MM:SS` saat dilimi kaymadan, ondalık nokta, null null; CLOB / LONG metin).
+- JVM **UTC**'de başlar (`-Duser.timezone=UTC`): sürücü bağlanırken JVM'in saat dilimi adını Oracle'a oturum saat dilimi olarak yollar;
+  19c'nin tanımadığı bir ad (sunucunun bölge ayarından) `ORA-01882` verir, UTC her sürümde tanınır. Tarihler UTC takvimle dönüşümsüz
+  okunduğundan değerler JVM'in saat diliminden etkilenmez (test: Berlin'de olmayan 2024-03-31 02:30 iki durumda da aynen gelir).
 - **Şifre** yalnız stdin'den gider: komut satırında, ortamda, günlükte, hata metninde yoktur. Köprünün ortamı yalnız `PATH` ve dildir
   (uygulamanın gizli ortam değişkenleri geçmez). Hata iletisinde tırnak içindeki değerler ve uzun sayılar "…" olur; ORA kodu ayrı alandadır.
 - Bağlantı salt okunur (`setReadOnly`, autocommit kapalı, her sorgudan sonra rollback); yalnız tek bir `SELECT` çalışır (`;`, `FOR UPDATE`

@@ -6,6 +6,8 @@
 #   bash scripts/fidelio-surucu.sh              ojdbc8 19.x + orai18n (varsayılan)
 #   bash scripts/fidelio-surucu.sh --ojdbc6     yedek: ojdbc6 11.2.0.4 + orai18n 11.2.0.4 (canlıda denendi)
 #   bash scripts/fidelio-surucu.sh --check      yalnız denetle (indirmez, derlemez)
+#   bash scripts/fidelio-surucu.sh --derle      yalnız köprüyü yeniden derle (indirmez; kaynak değişmediyse ya da sürücü kurulu
+#                                               değilse hiçbir şey yapmaz; scripts/guncelle.sh her güncellemede çağırır)
 #   bash scripts/fidelio-surucu.sh --test-driver  testler için H2 JDBC sürücüsü de (yalnız geliştirme / CI)
 #
 # Sürücü klasörü: PMS_FIDELIO_DRIVER_DIR (.env) ya da storage/app/fidelio; proje klasörünün içinde olmalı. jar'lar depoya girmez.
@@ -32,9 +34,10 @@ for arg in "$@"; do
     case "$arg" in
         --ojdbc6) JARS=("$OJDBC6" "$ORAI18N11") ;;
         --check) MODE=check ;;
+        --derle) MODE=compile ;;
         --test-driver) TEST=1 ;;
-        -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
-        *) die "bilinmeyen seçenek: $arg (--ojdbc6, --check, --test-driver)" ;;
+        -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+        *) die "bilinmeyen seçenek: $arg (--ojdbc6, --check, --derle, --test-driver)" ;;
     esac
 done
 
@@ -49,6 +52,11 @@ if [ -z "$DIR" ] && [ -f "$ROOT/.env" ]; then
 fi
 DIR="${DIR:-$ROOT/storage/app/fidelio}"
 case "$DIR" in /*) ;; *) DIR="$ROOT/$DIR" ;; esac
+# --derle: sürücü hiç kurulmadıysa (Fidelio aktarımı kullanılmıyor) sessizce atlanır; klasör açılmaz
+if [ "$MODE" = compile ] && ! ls "$DIR"/lib/ojdbc*.jar >/dev/null 2>&1; then
+    say "Fidelio sürücüsü kurulu değil; köprü derlenmedi (gerekmiyor)."
+    exit 0
+fi
 mkdir -p "$DIR"
 DIR="$(cd "$DIR" && pwd -P)"
 ROOT_REAL="$(cd "$ROOT" && pwd -P)"
@@ -92,8 +100,8 @@ fetch() {   # $1 = ad|sürüm|yol|sha, $2 = hedef klasör
 }
 
 mkdir -p "$DIR/lib"
-# --check: kurulu takım denetlenir (yedek ojdbc6 kuruluysa onu)
-if [ "$MODE" = check ] && ls "$DIR"/lib/ojdbc6-*.jar >/dev/null 2>&1; then JARS=("$OJDBC6" "$ORAI18N11"); fi
+# --check / --derle: kurulu takım denetlenir (yedek ojdbc6 kuruluysa onu); indirilmez
+if [ "$MODE" != install ] && ls "$DIR"/lib/ojdbc6-*.jar >/dev/null 2>&1; then JARS=("$OJDBC6" "$ORAI18N11"); fi
 for j in "${JARS[@]}"; do fetch "$j" "$DIR/lib"; done
 # Tek sürücü takımı: seçilen indirilip doğrulandıktan sonra öbürü kaldırılır (indirme düşerse eski takım yerinde kalır)
 if [ "$MODE" = install ]; then
@@ -105,7 +113,7 @@ if [ "$MODE" = install ]; then
         case " ${keep[*]} " in *" $b "*) ;; *) rm -f "$f"; say "kaldırıldı: $b" ;; esac
     done
 fi
-if [ "$TEST" = 1 ]; then
+if [ "$TEST" = 1 ] && [ "$MODE" != compile ]; then
     mkdir -p "$DIR/test"
     fetch "$H2" "$DIR/test"
 fi
@@ -117,6 +125,9 @@ if [ "$MODE" = check ]; then
     [ -f "$DIR/bridge/FidelioBridge.class" ] || die "köprü derlenmemiş"
     [ "$(cat "$DIR/bridge/source.sha256" 2>/dev/null)" = "$WANT_SRC" ] || die "köprü eski: kaynak değişmiş, betiği yeniden çalıştırın"
     say "köprü: derlenmiş, kaynakla aynı"
+elif [ "$MODE" = compile ] && [ -f "$DIR/bridge/FidelioBridge.class" ] && [ "$(cat "$DIR/bridge/source.sha256" 2>/dev/null)" = "$WANT_SRC" ]; then
+    say "köprü: kaynakla aynı, yeniden derlenmedi"
+    exit 0
 else
     [ -n "$JAVAC" ] && [ -x "$JAVAC" ] || die "javac yok (JRE kurulu, JDK değil). root ile: dnf install -y java-17-openjdk-devel"
     BUILD="$(mktemp -d "$DIR/.derle.XXXXXX")"
@@ -132,7 +143,7 @@ fi
 # Deneme: köprü sürücüyü yükleyebiliyor mu (bağlanmaz)
 CP="$DIR/bridge"
 for f in "$DIR"/lib/*.jar; do CP="$CP:$f"; done
-PROBE="$({ printf '{"op":"probe"}\n'; sleep 5; } | timeout 30 "$JAVA" -cp "$CP" FidelioBridge 2>/dev/null | head -n1 || true)"
+PROBE="$({ printf '{"op":"probe"}\n'; sleep 5; } | timeout 30 "$JAVA" -Duser.timezone=UTC -cp "$CP" FidelioBridge 2>/dev/null | head -n1 || true)"
 case "$PROBE" in
     *'"driver":null'*|'') die "köprü sürücüyü yükleyemedi: $PROBE" ;;
     *'"orai18n":false'*) die "orai18n yüklenemedi (Türkçe karakter kümesi): $PROBE" ;;

@@ -430,7 +430,7 @@ zamanlayıcıyla çalışır; cron yoksa ekran "Zamanlayıcı çalışmadı" uya
 **root — güvenlik duvarı (CSF):** Simphony dinleyicisinin portu yalnız Simphony sunucusuna açılır; `/etc/csf/csf.allow`'a
 `tcp|in|d=5010|s=192.168.200.11` eklenip `csf -r`.
 
-**Güncelleme (tek komut):** `scripts/guncelle.sh` — yedek, bakım modu, pull, paketler, migration, seeder, derleme, önbellek, arka plan işleri.
+**Güncelleme (tek komut):** `scripts/guncelle.sh` — yedek, bakım modu, pull, paketler, migration, seeder, derleme, Fidelio köprüsü (kuruluysa ve kaynak değiştiyse yeniden derlenir; derlenemezse yalnız uyarı, docs/06 §6.6), önbellek, arka plan işleri.
 ```bash
 su -s /bin/bash - pms
 ```
