@@ -2,6 +2,18 @@
 
 ## Geliştirme
 
+- **Denetim 9 (ek): saat dilimi kesimini güncelleme betiği kaydeder, elle `git pull` kesimi bozmaz:** kesim yalnız göç adımında
+  kaydediliyordu. Göç canlıdaki önbellekli yapılandırmayı (`app.timezone` UTC) gördüğü için kaydı atlıyordu. Eski dinleyicilerin göçten
+  sonraki UTC kayıtları da kesimden sonra kalıyordu. Artık:
+  - `scripts/guncelle.sh` kesimi eski dinleyiciler durduktan hemen sonra, site açılmadan kaydeder (`pms:timezone-shift --record-cutover`).
+  - Elle `git pull`'dan sonra yeni kod eski önbellekle UTC yazdığı için bu an doğrudur. Önbellek yoksa betik kodun çekildiği anı verir
+    (`git reflog`).
+  - Göç (`2026_12_27_120000`, adı Yazılımcı 1'in aynı anlı göçünden ayrılsın diye değişti) yalnız eski betik çalışırsa yedek kayıttır.
+    Önbelleğe bakmaz; önbellek yoksa reflog anını (`git reflog`, kaydın zamanı; commit tarihi değil) kullanır. `composer install`
+    önbelleği sildiği için betikle güncellemede bu yol seçilir; betik bu güncellemede yazılan yedek kaydın yerine geçer.
+  - Kesimden önce yerel farkla yazılmış kalp atışı varsa kayıt yapılmaz.
+
+  Bu güncellemede önerilen komut: `git pull && bash scripts/guncelle.sh`. Belge: docs/28 §28.1a. Test: `TimezoneTest`, `UpdateScriptTest`.
 - **Denetim 1 (ek): yorumları kapalı sunucuda geçerli yedek reddedilmez:** `my.cnf`'te `skip-comments` / `compact` varsa mysqldump
   "-- Dump completed" satırını yazmaz; doğru yedek "tamamlanmamış" sayılırdı. Artık:
   - `pms:backup` `--skip-compact --comments` verir; komut satırı `my.cnf`'i ezer. MariaDB 10.11 ile denendi, yalnız `--comments` yetmiyor.
@@ -48,7 +60,7 @@
 - **Denetim 9: saat dilimi çevirmesi kesim anıyla, bakım modunda ve kaldığı yerden:** `pms:timezone-shift` bütün satırları eski (UTC) sayıyordu;
   yeni kod canlıda çalışmışsa otel saatiyle yazılmış satırları da kaydırırdı, yarıda kalınca yeniden çalıştırma çevrilmiş satırları ikinci
   kez kaydırırdı. Artık kesim anı (`--before`, otel saati; ya da eski koddan geçen güncellemenin göç adımında kaydedilen
-  `timezone_shift.cutover`, göç `2026_12_27_100000_record_timezone_cutover`) verilir; yalnız ondan önce yazılan satır (`updated_at`, yoksa
+  `timezone_shift.cutover`, göç `2026_12_27_120000_record_timezone_cutover`) verilir; yalnız ondan önce yazılan satır (`updated_at`, yoksa
   `created_at`) çevrilir, sonra değişmiş satırda yalnız eski `created_at`. Yazma saati sütunu olmayan tablo "karar yok" listelenir, tahmin
   edilmez. Kesim yokken karışık veri işareti (yerel farklı kalp atışı, UTC'ye göre gelecekte kayıt) varsa reddeder. Deneme yalnız okur:
   tablo tablo taşınacak / kesim sonrası sayıları ve kişisel veri içermeyen örnekler. Gerçek çalıştırma bakım modu ve durmuş servisler ister;

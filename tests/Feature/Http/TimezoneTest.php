@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\PendingCommand;
 use Tests\Feature\Domain\DomainTestCase;
@@ -165,21 +166,28 @@ class TimezoneTest extends DomainTestCase
     }
 
     /**
-     * Denetim 9: eski koddan geçen güncellemenin göçü kesimi kaydeder; yeni kod daha önce yazmışsa (yerel farklı kalp atışı) kaydetmez
-     * ve komut kesimsiz çalışmaz (--before ister).
+     * Denetim 9: güncellemenin yedek kaydı (göç). Yapılandırma önbelleksizse yeni kod çekildiği an (git reflog) yerel yazmaya başlar; kesim o
+     * andır, reflog okunamazsa göç anı. Yeni kod daha önce yazmışsa (yerel farklı kalp atışı) kaydetmez ve komut --before ister.
      */
     public function test_timezone_shift_refuses_mixed_data_without_a_cutover_and_uses_the_recorded_one(): void
     {
         $settings = fn () => DB::table('pms_settings')->whereNull('property_id');
-        $migration = require database_path('migrations/2026_12_27_100000_record_timezone_cutover.php');
+        $cut = fn () => json_decode((string) $settings()->where('key', 'timezone_shift.cutover')->value('value'), true);
+        $migration = require database_path('migrations/2026_12_27_120000_record_timezone_cutover.php');
         $settings()->where('key', 'timezone_shift.cutover')->delete();   // test veritabanı göçle kurulduğu için kayıtlı
 
         // Güncelleme anı: tohum verisi (yeni kodun yerel saatli kaydı) bu andan önce kalsın, yoksa göç onu "yeni kod yazmış" sayar
         $this->travelTo(CarbonImmutable::createFromTimestamp(time() + 86400));   // testin sabit saati değil, gerçek saat + 1 gün
-        $at = now()->utc()->format('Y-m-d H:i:s');
-        $migration->up();   // eski kod: işaret yok → kesim = güncelleme anı
-        $this->assertSame($at, json_decode((string) $settings()->where('key', 'timezone_shift.cutover')->value('value'), true)['utc']);
-        $this->shift(['--dry-run' => true])->expectsOutputToContain('göç adımında kaydedilen')->expectsOutputToContain($at)->assertSuccessful();
+        $pulled = now()->subMinutes(7)->startOfSecond();
+        Process::fake(['*git*reflog*' => Process::result('HEAD@{'.$pulled->getTimestamp().'}')]);
+        $migration->up();   // önbelleksiz: kod çekildiği an
+        $this->assertSame([$pulled->utc()->format('Y-m-d H:i:s'), 'migration'], [$cut()['utc'], $cut()['source']]);
+        $this->shift(['--dry-run' => true])->expectsOutputToContain('güncellemede kaydedilen')->expectsOutputToContain($cut()['utc'])->assertSuccessful();
+
+        $settings()->where('key', 'timezone_shift.cutover')->delete();
+        Process::fake(['*git*reflog*' => Process::result('', 'fatal: not a git repository', 128)]);
+        $migration->up();   // reflog yok: göç anı
+        $this->assertSame(now()->utc()->format('Y-m-d H:i:s'), $cut()['utc']);
 
         // Yeni kod kesim kaydı olmadan yazmış (canlıya güncelleme betiği dışında geçilmiş): göç kaydetmez, komut reddeder
         $settings()->where('key', 'timezone_shift.cutover')->delete();
@@ -189,6 +197,36 @@ class TimezoneTest extends DomainTestCase
         $this->assertFalse($settings()->where('key', 'timezone_shift.cutover')->exists());
         $this->shift(['--dry-run' => true])->expectsOutputToContain('Karışık veri')->expectsOutputToContain('heartbeat.scheduler')->assertFailed();
         $this->shift(['--dry-run' => true, '--before' => '2026-12-04 20:00'])->expectsOutputToContain('Deneme:')->assertSuccessful();
+    }
+
+    /**
+     * Denetim 9: scripts/guncelle.sh eski dinleyiciler durduktan sonra kesimi kaydeder; göçün bu güncellemede koyduğu yedek kaydın yerine
+     * geçer, önceki bir güncellemenin kaydına dokunmaz; yeni kod kesimden önce yazmışsa kaydetmez.
+     */
+    public function test_update_script_records_the_cutover_after_old_writers_stopped(): void
+    {
+        $settings = fn () => DB::table('pms_settings')->whereNull('property_id');
+        $cut = fn () => json_decode((string) $settings()->where('key', 'timezone_shift.cutover')->value('value'), true);
+        $settings()->where('key', 'timezone_shift.cutover')->delete();
+        $settings()->insert(['property_id' => null, 'key' => 'timezone_shift.cutover', 'created_at' => now(), 'updated_at' => now(),
+            'value' => json_encode(['utc' => '2026-12-04 17:40:00', 'source' => 'migration', 'recorded_at' => '2026-12-04 18:00:10'])]);   // bu güncellemenin göç adımı (kesim elle çekilme anı)
+
+        $record = fn (string $at, string $since) => $this->artisan('pms:timezone-shift', ['--record-cutover' => $at, '--since' => $since]);
+        $record('2026-12-04 18:06:30', '2026-12-04 18:00:00')->expectsOutputToContain('kaydedildi')->assertSuccessful();
+        $this->assertSame(['2026-12-04 18:06:30', 'guncelle'], [$cut()['utc'], $cut()['source']]);
+        $record('2027-01-10 18:00:00', '2027-01-10 17:55:00')->expectsOutputToContain('zaten kayıtlı')->assertSuccessful();   // sonraki güncelleme
+        $this->assertSame('2026-12-04 18:06:30', $cut()['utc']);
+
+        $settings()->where('key', 'timezone_shift.cutover')->update(['value' => json_encode(['utc' => '2026-12-01 10:00:00', 'source' => 'migration', 'recorded_at' => '2026-12-01 10:00:05'])]);
+        $record('2026-12-04 18:06:30', '2026-12-04 18:00:00')->expectsOutputToContain('zaten kayıtlı')->assertSuccessful();   // önceki güncellemenin göçü
+
+        // Yeni kod kesimden önce yerel saatle yazmış (önbelleksiz sitede elle git pull): kesim bilinmiyor, kayıt silinir
+        $settings()->where('key', 'timezone_shift.cutover')->delete();
+        $settings()->insert(['property_id' => null, 'key' => 'heartbeat.queue', 'value' => json_encode('2026-12-04T19:30:00+02:00'), 'created_at' => now(), 'updated_at' => now()]);
+        $record('2026-12-04 18:06:30', '2026-12-04 18:00:00')->expectsOutputToContain('kaydedilmedi')->assertSuccessful();
+        $this->assertFalse($settings()->where('key', 'timezone_shift.cutover')->exists());
+        $settings()->where('key', 'heartbeat.queue')->update(['value' => json_encode('2026-12-04T20:06:40+02:00')]);   // kesimden sonra: tutarlı
+        $record('2026-12-04 18:06:30', '2026-12-04 18:00:00')->expectsOutputToContain('kaydedildi')->assertSuccessful();
     }
 
     /** Denetim 9: yarıda kalan çevirme (ilerleme kaydı) kaldığı yerden sürer; işlenmiş satır ikinci kez kaymaz, başka kesimle devam edilmez. */

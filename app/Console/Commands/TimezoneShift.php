@@ -16,9 +16,12 @@ use Illuminate\Support\Facades\Schema;
  * yeni kod yerel saati yerel oturumla (DbTimezone) yazar.
  *
  * Kesim anı (cut-over): yeni kodun yazmaya başladığı an. Bundan sonra yazılan satır zaten doğrudur, çevrilmez. Sırası:
- *   --before (otel saati) → yarım kalan çevirmenin kesimi → güncellemenin kaydettiği an (göç 2026_12_27_100000: eski koddan yeni koda
- *   geçen güncellemenin göç adımı, bakım modunda; yeni kod daha önce yazmışsa kaydetmez) → hiçbiri yoksa: karışık veri işareti varsa
+ *   --before (otel saati) → yarım kalan çevirmenin kesimi → güncellemenin kaydettiği an → hiçbiri yoksa: karışık veri işareti varsa
  *   REDDEDER (yeni kodun kalp atışı yerel farkla yazılmış, ya da UTC'ye göre gelecekte kayıt var), yoksa bütün satırlar eskidir.
+ * Güncellemenin kaydı: scripts/guncelle.sh, eski dinleyiciler durdurulduktan hemen sonra ve site açılmadan (--record-cutover). Canlıda
+ *   yapılandırma önbellekli: güncellemeden önce "git pull" yapılsa da yeni kod eski önbellekteki app.timezone (UTC) ile UTC yazar, yerel
+ *   saat betiğin optimize adımından sonra başlar. Önbellek yoksa yeni kod çekildiği an yerel yazar: betik o anı (git reflog) verir.
+ *   Yalnız eski betik çalışırsa göç 2026_12_27_120000 göç anını kaydeder (yedek yol).
  * Satır kararı yazma saatiyle (updated_at, yoksa created_at; eski oturumla okunan metin, kesimin UTC metniyle karşılaştırılır):
  *   kesimden önce → bütün sütunları çevrilir; sonra → yalnız kesimden önceki created_at çevrilir (oluşturma saati bir kez yazılır).
  *   Yazma saati sütunu olmayan tablo, kesim verilmişse "karar yok" olarak listelenir ve çevrilmez (tahmin edilmez).
@@ -38,6 +41,8 @@ class TimezoneShift extends Command
     protected $signature = 'pms:timezone-shift {--from=UTC : Eski uygulama saat dilimi (yalnız UTC)}
         {--before= : Kesim anı, otel saatiyle (ör. "2026-12-20 03:10"; sonunda Z / +00:00 varsa o bölge): bundan sonra yazılan satır çevrilmez}
         {--dry-run : Hiçbir şey yazmadan tablo tablo sayılar ve örnekler}
+        {--record-cutover= : (scripts/guncelle.sh) kesim anını kaydet, UTC "Y-m-d H:i:s"}
+        {--since= : (--record-cutover ile) bu güncellemenin başladığı an, UTC; göçün bu güncellemede kaydettiği kesimin yerine geçilir}
         {--allow-offset-session : Veritabanında saat dilimi tabloları yokken de çalış (önerilmez)}';
 
     protected $description = 'Eski UTC zaman damgalarını otel yerel saatine bir kez çevir (HATA-142; önce yedek, bakım modu)';
@@ -67,6 +72,9 @@ class TimezoneShift extends Command
 
     public function handle(): int
     {
+        if (($record = $this->option('record-cutover')) !== null) {
+            return $this->recordCutover((string) $record, (string) $this->option('since'));
+        }
         $to = (string) config('app.timezone');
         if (strtoupper((string) $this->option('from')) !== 'UTC') {
             $this->error('Yalnız --from=UTC desteklenir.');
@@ -119,7 +127,7 @@ class TimezoneShift extends Command
         $this->info(match ($source) {
             'option' => "Kesim (--before): {$cutover} UTC = ".$this->local($cutover, $to).' otel saati. Bundan sonra yazılan satır çevrilmez.',
             'progress' => "Yarım kalan çevirme sürüyor; kesim {$cutover} UTC.",
-            'recorded' => "Kesim (eski koddan geçen güncellemenin göç adımında kaydedilen): {$cutover} UTC = ".$this->local($cutover, $to).' otel saati.',
+            'recorded' => "Kesim (güncellemede kaydedilen): {$cutover} UTC = ".$this->local($cutover, $to).' otel saati.',
             default => 'Kesim verilmedi, karışık veri işareti yok: bütün satırlar eski koddan.',
         });
         if ($storedUtc) {
@@ -129,6 +137,49 @@ class TimezoneShift extends Command
         $plans = $this->plans($storedUtc, $source);
 
         return $dry ? $this->dryRun($plans, $cutover, $to) : $this->shiftAll($plans, $cutover, $source, $to, $progress);
+    }
+
+    /**
+     * Güncellemenin kesim kaydı (scripts/guncelle.sh). Kayıt varsa değişmez; yalnız göçün bu güncellemede (--since'ten sonra) koyduğu
+     * yedek kaydın yerine geçer. Kesimden önce yerel farkla yazılmış kalp atışı varsa (yeni kod daha önce çalışmış) kaydetmez: kesim
+     * bilinmiyor, komut --before ister.
+     */
+    private function recordCutover(string $utc, string $since): int
+    {
+        $format = '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/';
+        if (! preg_match($format, $utc) || ($since !== '' && ! preg_match($format, $since))) {
+            $this->error('--record-cutover ve --since "Y-m-d H:i:s" (UTC) olmalı.');
+
+            return self::FAILURE;
+        }
+        if ($this->setting(self::MARK)) {
+            $this->line('Saat dilimi çevirmesi yapılmış; kesim kaydı gerekmez.');
+
+            return self::SUCCESS;
+        }
+        $existing = json_decode((string) $this->setting(self::CUTOVER), true);
+        // göçün bu güncellemede yazdığı yedek kayıt (yazıldığı an --since'ten sonra) betiğin kesimine bırakılır
+        $thisUpdate = ($existing['source'] ?? '') === 'migration' && $since !== '' && (string) ($existing['recorded_at'] ?? '') >= $since;
+        if ($existing && ! $thisUpdate) {
+            $this->line('Saat dilimi kesimi zaten kayıtlı: '.($existing['utc'] ?? '?').' UTC.');
+
+            return self::SUCCESS;
+        }
+        $cut = CarbonImmutable::parse($utc, 'UTC');
+        foreach (DB::table('pms_settings')->whereNull('property_id')->where('key', 'like', 'heartbeat.%')->pluck('value', 'key') as $key => $value) {
+            $stamp = (string) json_decode((string) $value);
+            if (preg_match('/([+-]\d\d:\d\d)$/', $stamp, $m) && $m[1] !== '+00:00' && CarbonImmutable::parse($stamp)->lt($cut->subMinute())) {
+                $this->warn("Saat dilimi kesimi kaydedilmedi: {$key} = {$stamp}, yeni kod kesimden önce yazmış. Çevirmede --before verin (docs/28 §28.1a).");
+                DB::table('pms_settings')->whereNull('property_id')->where('key', self::CUTOVER)->delete();
+
+                return self::SUCCESS;
+            }
+        }
+        DB::table('pms_settings')->updateOrInsert(['property_id' => null, 'key' => self::CUTOVER],
+            ['value' => json_encode(['utc' => $utc, 'source' => 'guncelle']), 'created_at' => now(), 'updated_at' => now()]);
+        $this->info("Saat dilimi kesimi kaydedildi: {$utc} UTC (pms:timezone-shift bunu kullanır).");
+
+        return self::SUCCESS;
     }
 
     /**

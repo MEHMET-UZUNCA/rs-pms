@@ -23,7 +23,8 @@ class UpdateScriptTest extends TestCase
         $this->bin('id', "[ \"\$1\" = -u ] && echo 1000 || /usr/bin/id \"\$@\"\n");
         $this->bin('php', "[ \"\$1\" = -r ] && { echo 'production|0'; exit 0; }\necho \"php \$*\" >> {$log}\n"
             ."case \"\$*\" in *pms:backup*) [ -n \"\${FAIL_BACKUP:-}\" ] && exit 1 ;; *' migrate '*|*' migrate') [ -n \"\${FAIL_MIGRATE:-}\" ] && exit 1 ;; esac\nexit 0\n");
-        foreach (['git', 'composer', 'npm', 'pkill'] as $tool) {
+        $this->bin('git', "echo \"git \$*\" >> {$log}\ncase \"\$*\" in *reflog*) [ -n \"\${FAKE_PULLED:-}\" ] && echo \"HEAD@{\$FAKE_PULLED}\" ;; esac\nexit 0\n");
+        foreach (['composer', 'npm', 'pkill'] as $tool) {
             $this->bin($tool, "echo \"{$tool} \$*\" >> {$log}\nexit 0\n");
         }
     }
@@ -76,5 +77,30 @@ class UpdateScriptTest extends TestCase
         $this->assertContains('php artisan down --retry=30', $log);
         $this->assertSame('php artisan migrate --force', end($log));   // ardından "up" yok
         $this->assertStringContainsString('BAKIM MODUNDA', $out);
+    }
+
+    /**
+     * Denetim 9: saat dilimi kesimi eski dinleyiciler durduktan sonra, site açılmadan kaydedilir. Canlıda (yapılandırma önbellekli) elle
+     * "git pull" yapılmış olsa da kesim betiğin o anıdır; önbellek yoksa ve kod betikten önce çekildiyse kodun çekildiği an.
+     */
+    public function test_cutover_is_recorded_after_old_writers_stop_and_before_the_site_opens(): void
+    {
+        mkdir("{$this->base}/proj/bootstrap/cache", 0777, true);
+        file_put_contents("{$this->base}/proj/bootstrap/cache/config.php", '<?php return [];');
+        $pulled = (string) (time() - 3600);   // bir saat önce elle git pull
+        [$code, $out, $log] = $this->script([], ['FAKE_PULLED' => $pulled]);
+        $this->assertSame(0, $code, $out);
+        $record = array_values(array_filter($log, fn ($l) => str_contains($l, '--record-cutover')));
+        $this->assertCount(1, $record);
+        $at = array_search($record[0], $log);
+        $this->assertGreaterThan(max(array_keys(array_filter($log, fn ($l) => str_starts_with($l, 'pkill ')))), $at);
+        $this->assertLessThan(array_search('php artisan up', $log), $at);
+        $this->assertMatchesRegularExpression('/--record-cutover='.gmdate('Y-m-d').' \d\d:\d\d:\d\d --since=/', $record[0]);
+        $this->assertStringNotContainsString(gmdate('Y-m-d H:i', (int) $pulled), $record[0]);   // önbellekli: çekildiği an değil
+
+        unlink("{$this->base}/proj/bootstrap/cache/config.php");   // önbelleksiz: yeni kod çekildiğinden beri yerel yazıyor
+        [$code, $out, $log] = $this->script([], ['FAKE_PULLED' => $pulled]);
+        $this->assertSame(0, $code, $out);
+        $this->assertNotEmpty(array_filter($log, fn ($l) => str_contains($l, '--record-cutover='.gmdate('Y-m-d H:i:s', (int) $pulled))));
     }
 }

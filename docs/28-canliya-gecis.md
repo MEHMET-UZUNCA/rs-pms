@@ -105,9 +105,20 @@ Uygulama daha önce UTC ile çalıştıysa (HATA-142'den önceki kod), eski kay�
 
 1. `--before="YYYY-MM-DD SS:DD"` seçeneği. Otel saatiyle yazılır; sonuna `Z` eklenirse UTC kabul edilir.
 2. Yarım kalan çevirmenin kesimi.
-3. Güncellemenin kaydettiği an. Eski koddan yeni koda geçen `scripts/guncelle.sh`, göç adımında bu anı kaydeder (`pms_settings` `timezone_shift.cutover`).
-   - Bu adım bakım modunda ve servisler yeni kodla başlamadan çalışır.
-   - Yeni kod bu veritabanına daha önce yazmışsa kayıt yapılmaz.
+3. Güncellemenin kaydettiği an (`pms_settings` `timezone_shift.cutover`, bir kez kaydedilir). Bu anı `scripts/guncelle.sh` kaydeder:
+   eski dinleyiciler ve kuyruk durdurulduktan hemen sonra, site açılmadan. O anda UTC yazan eski süreçler durmuştur. Yerel saatle yazan
+   bir şey de henüz başlamamıştır: site bakımdadır, zamanlayıcı bakım modunda iş çalıştırmaz.
+   - **Güncellemeden önce elle `git pull` yapılması kesimi bozmaz.** Canlıda yapılandırma önbelleklidir (`php artisan optimize`).
+     Çekilen yeni kod da eski önbellekteki `app.timezone` (UTC) ile çalışır ve UTC yazar. Yerel saat ancak betiğin önbellek adımından
+     sonra başlar.
+   - Önbellek yoksa yeni kod çekildiği an yerel yazmaya başlar. Kod betikten önce çekildiyse betik kesim olarak o anı verir (`git reflog`).
+   - Betiğin `composer install` adımı önbelleği siler. O andan sonra yerel saatle yazanlar yalnız göç ve tanım seeder'ıdır, çünkü site
+     bakımdadır. Bu güncellemede eklenen yeni tanım satırlarının `created_at`'i kesimden önce kalır ve çevirmede kayar (zararsız).
+   - Güncellemeyi canlıdaki **eski** betik yaparsa (yalnız `bash scripts/guncelle.sh`), göç `2026_12_27_120000` göç anını yedek kesim
+     olarak kaydeder. Eski dinleyicilerin göçten betiğin sonuna kadar (ekran derlemesi dahil birkaç dakika) yazdıkları satırlar kesimden
+     sonra görünür ve çevrilmez.
+   - Bu yüzden bu güncellemede önerilen komut **`git pull && bash scripts/guncelle.sh`**: yeni betik çalışır ve kesim kesin olur.
+   - Yeni kod kesimden önce yerel saatle yazmışsa kayıt yapılmaz; yerel farklı kalp atışı bunu gösterir.
 4. Hiçbiri yoksa komut **karışık veri işareti** arar ve bulursa durur, `--before` ister. İşaretler:
    - kalp atışlarının (`heartbeat.*`, zamanlayıcı her dakika yazar) yerel farkla yazılmış olması;
    - eski oturumla okununca UTC'ye göre gelecekte kalan `created_at`.
@@ -124,7 +135,7 @@ Uygulama daha önce UTC ile çalıştıysa (HATA-142'den önceki kod), eski kay�
 
 - `git reflog` ya da `storage/logs` içindeki güncelleme saati, `fb3bd38` veya sonrasının alındığı an.
 - Emin olunamıyorsa, güncellemenin başladığı an. Bakım modu süresince yeni kayıt yazılmaz.
-- Eski kodun dinleyicileri güncellemenin sonuna kadar çalışır (Simphony, santral, kuyruk). Bu birkaç dakikada yazdıkları satırlar kesimden sonra görünür ve çevrilmez. Deneme çıktısındaki "Kesimden sonra" sayısı bunu gösterir.
+- Deneme çıktısındaki "Kesimden sonra" sayısı, kesimden sonra yazıldığı için çevrilmeyecek satırları gösterir.
 
 **Sıra:**
 
