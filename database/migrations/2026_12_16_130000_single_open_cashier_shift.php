@@ -3,6 +3,7 @@
 use App\Domain\Cashiering\Services\CashierService;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * HATA-66: kasiyer başına tek açık vardiya. Açık vardiyada kasiyer numarasını taşıyan üretilmiş sütun (kapalıda NULL) tekil indekslidir.
@@ -30,8 +31,13 @@ return new class extends Migration
             }
         }
 
-        DB::statement("ALTER TABLE pms_cashier_shifts ADD COLUMN open_cashier_id BIGINT GENERATED ALWAYS AS (CASE WHEN status = 'open' THEN cashier_id END) VIRTUAL");
-        DB::statement('CREATE UNIQUE INDEX pms_cashier_shifts_open_cashier_unique ON pms_cashier_shifts (open_cashier_id)');
+        // Denetim 10: MariaDB DDL'i geri almaz; yarıda kalan göç yeniden çalıştırılınca var olan adım atlanır
+        if (! Schema::hasColumn('pms_cashier_shifts', 'open_cashier_id')) {
+            DB::statement("ALTER TABLE pms_cashier_shifts ADD COLUMN open_cashier_id BIGINT GENERATED ALWAYS AS (CASE WHEN status = 'open' THEN cashier_id END) VIRTUAL");
+        }
+        if (! Schema::hasIndex('pms_cashier_shifts', 'pms_cashier_shifts_open_cashier_unique')) {
+            DB::statement('CREATE UNIQUE INDEX pms_cashier_shifts_open_cashier_unique ON pms_cashier_shifts (open_cashier_id)');
+        }
     }
     public function down(): void
     {

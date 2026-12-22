@@ -3,9 +3,20 @@
 #   su -s /bin/bash - pms
 #   cd /home/pms/rs-pms && bash scripts/guncelle.sh
 # Sırası: yedek → bakım modu → git pull → paketler → veritabanı → tanımlar → ekranlar → önbellek → arka plan işlerini yeniden başlat → aç.
-# Bir adım hata verirse durur; site bakım modunda kalır (düzeltip betiği yeniden çalıştırın ya da "php artisan up").
+# Yedek alınamazsa hiçbir şey yapmadan durur (site açık kalır); bilerek yedeksiz devam etmek için: bash scripts/guncelle.sh --yedeksiz
+# Veritabanı göçünden önceki bir adım hata verirse site eski kodla yeniden açılır; göç başladıktan sonraki hatada site BAKIM MODUNDA
+# kalır (yarım şemayla açılmaz): sebebi giderip betiği yeniden çalıştırın, göçler kaldığı yerden devam eder (docs/15 §15.7).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+SKIP_BACKUP=0
+for arg in "$@"; do
+    case "$arg" in
+        --yedeksiz) SKIP_BACKUP=1 ;;
+        -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Bilinmeyen seçenek: $arg (yalnız --yedeksiz)" >&2; exit 2 ;;
+    esac
+done
 
 if [ "$(id -u)" -eq 0 ]; then
     echo "Root olarak çalıştırmayın. Önce: su -s /bin/bash - pms" >&2
@@ -29,12 +40,20 @@ debug_check() {
 debug_check
 
 echo "== Yedek"
-php artisan pms:backup || echo "UYARI: yedek alınamadı (BACKUP_PATH ve mysqldump'ı kontrol edin); devam ediliyor."
+if ! php artisan pms:backup; then
+    if [ "$SKIP_BACKUP" -eq 1 ]; then
+        echo "UYARI: yedek alınamadı; --yedeksiz verildiği için YEDEKSİZ devam ediliyor." >&2
+    else
+        echo "HATA: yedek alınamadı (BACKUP_PATH, mysqldump, disk alanı). Hiçbir şey değişmedi, site açık." >&2
+        echo "      Sebebi giderip yeniden çalıştırın; bilerek yedeksiz güncellemek için: bash scripts/guncelle.sh --yedeksiz" >&2
+        exit 1
+    fi
+fi
 
 echo "== Bakım modu"
 php artisan down --retry=30 || true
-# Bir adım hata verirse site bakımda kalmasın: önceki derlenmiş ekranlarla açılır, hata ekranda kalır
-trap 'echo "HATA: güncelleme yarıda kaldı; site yeniden açılıyor (çıktıyı kontrol edin)." >&2; php artisan up || true' ERR
+# Göçten önceki adım hata verirse site bakımda kalmasın: veritabanı değişmedi, önceki derlenmiş ekranlarla açılır, hata ekranda kalır
+trap 'echo "HATA: güncelleme yarıda kaldı (veritabanı değişmedi); site yeniden açılıyor (çıktıyı kontrol edin)." >&2; php artisan up || true' ERR
 
 echo "== Kod (git pull)"
 git pull --ff-only
@@ -48,6 +67,8 @@ echo "== PHP paketleri"
 composer install --no-dev --optimize-autoloader --no-interaction
 
 echo "== Veritabanı ve tanımlar"
+# Denetim 10: göç başladıktan sonra hata olursa site yarım şemayla açılmaz; bakımda kalır
+trap 'echo "HATA: veritabanı güncellemesi başladıktan sonra hata. Site BAKIM MODUNDA bırakıldı (yarım şemayla açılmaz)." >&2; echo "      Sebebi giderip betiği yeniden çalıştırın (göçler kaldığı yerden devam eder); gerekirse yedekten dönüş: docs/15 §15.6." >&2' ERR
 php artisan migrate --force
 php artisan db:seed --class=RocksHotelReferenceSeeder --force
 

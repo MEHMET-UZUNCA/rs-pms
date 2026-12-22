@@ -271,6 +271,12 @@ sudo supervisorctl restart rs-pms-simphony rs-pms-queue && php artisan up
 
 Gece kapanışı sırasında ya da Simphony yoğunken (yemek saatleri) güncelleme yapılmaz.
 
+**`scripts/guncelle.sh` hata davranışı (denetim 10):** yedek alınamazsa hiçbir şey yapmadan durur, site açık kalır; bilerek yedeksiz
+güncellemek için `bash scripts/guncelle.sh --yedeksiz`. Göçten önceki bir adım (pull, paketler) hata verirse veritabanı değişmemiştir, site
+eski ekranlarla yeniden açılır. Göç başladıktan sonraki hatada site **bakım modunda kalır** (yarım şemayla açılmaz): sebep giderilip betik
+yeniden çalıştırılır. MariaDB DDL'i geri almadığı için DDL içeren göçler yeniden çalıştırılabilir yazılır (var olan sütun / dizin / tablo
+atlanır; ör. `2026_12_16_130000_single_open_cashier_shift`, `2026_12_18_200000_room_service_flags_and_hk_reports`).
+
 **Tanım seeder'ı (`RocksHotelReferenceSeeder`) her güncellemede çalışır ve yalnız eksik olanı ekler** (denetim 2): otelin ekrandan değiştirdiği
 oda tipi, oda (tip, sigara, etkinlik, özellikler), outlet ve eşlemeleri, departman kodu (ad, grup, gelir kovası, ödeme türü, vergi), döviz, tesis
 adı ve rol adı korunur. Yetki rollere (admin dahil) yalnız sisteme ilk kez eklendiğinde verilir; otelin rolden kaldırdığı yetki geri gelmez

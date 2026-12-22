@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Denetim 10: yarım kalan güncelleme siteyi yarım şemayla açmaz:** `guncelle.sh` her hatada `artisan up` çalıştırıyordu (başlık "bakımda
+  kalır" diyordu), yedek alınamazsa yalnız uyarıp devam ediyordu. Artık yedek alınamazsa hiçbir şey yapmadan durur (`--yedeksiz` ile bilerek
+  geçilir); göçten önceki hatada site eski kodla açılır, göç başladıktan sonraki hatada bakım modunda kalır. MariaDB DDL'i geri almadığı
+  için `2026_12_16_130000_single_open_cashier_shift` ve `2026_12_18_200000_room_service_flags_and_hk_reports` her adımı (sütun, dizin, tablo)
+  var mı diye bakarak yapar: yarıda durunca yeniden çalıştırılabilir. Belge: docs/15 §15.7. Test: `UpdateScriptTest`,
+  `RerunnableMigrationsTest`.
 - **Denetim 11: canlı geri yükleme dinleyicileri ve kuyruğu durdurur, cron'u engeller:** `geri-yukle.sh --canli` yalnız bakım moduna
   alıyordu; Simphony / santral / TV dinleyicileri ve kuyruk işçisi bakım modunu dinlemez, cron (`flock -n`) da her dakika yeniden başlatır.
   Güvenlik yedeğinden sonra kabul edilen Simphony çeki kayboluyor, yükleme sırasında yazma olabiliyordu. Artık sıra: bakım modu → servisler
