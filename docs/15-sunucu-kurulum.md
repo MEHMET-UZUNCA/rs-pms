@@ -129,9 +129,8 @@ echo '* * * * * www-data cd /var/www/rs-pms && php artisan schedule:run >> /dev/
 | Döviz kurları (`pms:fetch-exchange-rates`) | 09:05 ve 15:40 (İstanbul) |
 | Fidelio günlük toplamları ve kurları (`pms:fidelio-daily --scheduled`) | 02:00–05:59 arası 10 dakikada bir denenir, gecede bir kez okur (Lefkoşa; docs/06 §6.9) |
 | Veritabanı yedeği (`pms:backup`) | 04:15 (ekler ve taramalar da, `--files`) ve 08 / 12 / 16 / 20:00 (Lefkoşa) |
-| KVKK anonimleştirme (`pms:anonymize-profiles`) | Her ayın 1'i 03:30 (saklama süresi girilmişse) |
 
-KVKK: otel kararıyla otomatik silme yoktur — saklama süresi (`privacy_retention_years`) varsayılan 0 olduğundan komut hiçbir profile dokunmaz; anonimleştirme profil ekranından, `profiles.anonymize` yetkisiyle elle yapılır.
+Misafir verisi silinmez (otel kararı): anonimleştirme düğmesi, komutu, aylık görevi ve saklama süresi ayarı yoktur.
 
 Gece kapanışı otomatik değildir; gece müdürü Miscellaneous → Night Audit'ten çalıştırır.
 
