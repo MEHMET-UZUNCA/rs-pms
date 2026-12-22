@@ -589,7 +589,7 @@ return [
     ],
     'child' => [
         'other' => 'Other CA', 'other_hint' => 'Hiçbir yaş kategorisine girmeyen çocuk. Kişi sayısına girer; fiyat kodunda tutarı yoktur.', 'other_free' => 'ücretsiz',
-        'suggest' => 'Profildeki doğum tarihlerine göre (geliş günü): :list', 'apply' => 'Uygula', 'err_total' => 'Bir rezervasyonda en çok :max çocuk olabilir.',
+        'suggest' => 'Misafirlerin geliş günündeki yaşına göre (doğum tarihi, yoksa girilen yaş): :list', 'apply' => 'Uygula', 'err_total' => 'Bir rezervasyonda en çok :max çocuk olabilir.',
         'note' => 'Other CA için fiyat kodunda tutar yok: bu çocuklar kişi sayısına girer, ücretsizdir.',
     ],
     'block' => [

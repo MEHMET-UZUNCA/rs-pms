@@ -82,7 +82,7 @@
   (MariaDB DDL'i geri almaz); bağlanmış fatura, taşınmış teslim ve verilmiş web numarası ikinci çalıştırmada değişmez. Test: `RerunnableMigrationsTest`.
 - **Çocuk yaş kategorileri (Fidelio gibi CA1 / CA2 / CA3 / Other CA):** kartta ve yeni rezervasyonda tek çocuk sayısı yerine dört sayı girilir; toplam
   bunların toplamıdır, fiyat her kategorinin kendi tutarıyla hesaplanır (yalnız dağılım değişince de). Other CA kişi sayısına girer, oda ücreti 0'dır.
-  Misafir / refakatçi doğum tarihinden geliş günündeki yaşa göre kategori önerilir ("Uygula"), kendiliğinden yazılmaz. Quick Reservation, Rate Query ve
+  Misafir / refakatçi doğum tarihinden geliş günündeki yaşa göre, doğum tarihi yoksa refakatçiye elle yazılan yaşa göre kategori önerilir ("Uygula"; 18 ve üstü yetişkin), kendiliğinden yazılmaz. Quick Reservation, Rate Query ve
   kopyalama dağılımı taşır; yalnız çocuk sayısı gönderen istek eskisi gibi CA1 sayılır. **Hata:** aktarımla gelen Other CA, kart kaydında, tarih / fiyat
   değişikliğinde, geri almada ve paylaşımcının oda tipi değişince siliniyordu. Belge: docs/03, 08, 11. Test: `ChildAgeCategoryTest`.
 - **Blok kapasite aşımı amir onayı ister:** kesin blokta (yeni, kesine çevirme, düzenleme, gece gece kota) istenen oda satılabilir odayı (oda − arızalı −

@@ -452,8 +452,9 @@ Fidelio aktarımı da aynı kuralla yazar: `CHILDREN` kategorilerin toplamından
 `children` dördünün toplamıdır ve geceye de yazılır. Kategorisi yazılmamış çocuk (toplam > kategoriler: eski kayıt, aktarım) Other CA sayılır.
 - Fiyat: CA1–CA3 fiyat satırındaki kendi tutarıyla; dağılım değişince geceler yeniden fiyatlanır. Other CA'nın fiyat kodunda alanı yoktur, oda ücreti 0'dır.
   Kişi sayısına (kapasite, kahvaltı, raporlar) ve çocuk başına paket tutarlarına bütün çocuklar girer.
-- Ekran: pasif kategori yalnız doluysa görünür. Doğum tarihi olan misafir / refakatçiden geliş tarihindeki yaşla dağılım önerilir (18 yaşından küçük ve
-  kategorisi yoksa Other CA; doğum tarihi olmayan çocuklar yerinde kalır); "Uygula" alanları doldurur, kayıt F10 iledir.
+- Ekran: pasif kategori yalnız doluysa görünür. Doğum tarihi olan misafir / refakatçiden geliş tarihindeki yaşla, doğum tarihi yoksa
+  refakatçiye elle yazılan yaşla (`pms_reservation_guests.age`) dağılım önerilir (18 ve üstü yetişkin; 18'den küçük ve kategorisi yoksa Other CA; yaşı
+  bilinmeyen çocuklar yerinde kalır); "Uygula" alanları doldurur, kayıt F10 iledir.
 - Yalnız `children` gönderen istek: sayı değişmediyse dağılım korunur, değiştiyse hepsi CA1.
 
 ### pms_packages / pms_package_elements — Pansiyon ve ek paketler

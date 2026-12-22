@@ -49,7 +49,7 @@ export default {
         await p.click('[data-tab-button=profiles]');
         await t.see('Refakat', '[data-tab-panel=profiles]');
     },
-    async 'çocuk yaş kategorisi önerisi (doğum tarihi)'(t) {
+    async 'çocuk yaş kategorisi önerisi (doğum tarihi ve elle yaş)'(t) {
         const p = t.page;
         const url = `/reservations/${t.state.reservation}`;
         await t.goto(url);
@@ -63,18 +63,18 @@ export default {
         await t.goto(url);
         t.assert(await p.inputValue('[name=child_band_2]') === '1', 'dağılım kendiliğinden değişti');
         await p.click('[data-tab-button=reservation]');
-        await t.see('CA1 1', '[data-child-suggest]');
+        await t.see('CA1 1 · CA2 1', '[data-child-suggest]');   // bebek doğum tarihinden, önceki adımın 8 yaşındaki refakatçisi elle yaştan
         await p.click('[data-child-apply]');
-        t.assert(await p.inputValue('[name=child_band_1]') === '1' && await p.inputValue('[name=child_band_2]') === '0', 'öneri uygulanmadı');
+        t.assert(await p.inputValue('[name=child_band_1]') === '1' && await p.inputValue('[name=child_band_2]') === '1', 'öneri uygulanmadı');
         // Other CA: toplam ve ücretsiz notu
         t.assert(!(await p.locator('[data-child-other-note]').isVisible()), 'Other CA boşken not görünüyor');
         await p.fill('[name=child_other]', '1');
-        t.assert((await p.innerText('[data-child-total]')).trim() === '2', 'çocuk toplamı yenilenmedi');
+        t.assert((await p.innerText('[data-child-total]')).trim() === '3', 'çocuk toplamı yenilenmedi');
         t.assert(await p.locator('[data-child-other-note]').isVisible(), 'Other CA ücret notu görünmüyor');
         await p.fill('[name=child_other]', '0');
         await t.submit('form[data-tabs]');
         await t.goto(url);
-        t.assert(await p.inputValue('[name=child_band_1]') === '1' && await p.inputValue('[name=child_band_2]') === '0', 'dağılım kaydedilmedi');
+        t.assert(await p.inputValue('[name=child_band_1]') === '1' && await p.inputValue('[name=child_band_2]') === '1', 'dağılım kaydedilmedi');
         t.assert(await p.locator('[data-child-suggest]').count() === 0, 'uygulanan öneri yine görünüyor');
     },
     async 'elle no-show: yüzdeyle ücret, ekrandaki tutar folyoda'(t) {
