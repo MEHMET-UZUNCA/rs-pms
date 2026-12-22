@@ -8,7 +8,8 @@
     $money = fn ($n) => number_format((float) $n, 2, ',', '.');
     // Yerel birimi tutmayan rezervasyonların atlanan devri: para birimine göre (Fidelio = aktarılan eşitliği bunu içermez)
     $skippedText = fn (array $r) => __('pms.fidelio_sync.balances_skipped', ['n' => $r['skipped_reservations'] ?? 0, 'base' => $r['base'] ?? 'TRY',
-        'amounts' => \App\Domain\Migration\Center\ReconciliationService::amounts((array) ($r['fidelio_balance_skipped'] ?? []))]);
+        'amounts' => \App\Domain\Migration\Center\ReconciliationService::amounts((array) ($r['fidelio_balance_skipped'] ?? []))])
+        .(($r['skipped_posted_before'] ?? 0) > 0 ? ' '.__('pms.fidelio_sync.balances_skipped_posted', ['n' => $r['skipped_posted_before']]) : '');
     $at = fn ($t) => $t ? \Illuminate\Support\Carbon::parse($t)->format('d.m.Y H:i') : '—';
     $balances = $settings['balances_result'];
     $max = \App\Domain\Migration\Sync\FidelioSyncService::MAX_FAILURES;

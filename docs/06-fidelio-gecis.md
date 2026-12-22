@@ -115,7 +115,11 @@ eşitlemede (gece fiyatları) ve mutabakatta (yerel birim) aynıdır. **Bilinmey
 kod listesine yazılır (para birimi tanımlanıp yeniden okunur); devirde o rezervasyon devir almaz: atlanan tutar para birimine göre ayrı
 toplamda ve rezervasyon sayısıyla raporlanır (`fidelio_balance_skipped`, `skipped_reservations`; panel, `pms:fidelio-sync --balances`),
 "Fidelio = aktarılan" eşitliği atlananı içermez. Mutabakat o rezervasyonu karşılaştırmaz, "devir aktarılmadı" satırında Fidelio tutarını
-kendi biriminde gösterir; öteki rezervasyonların karşılaştırması sürer.
+kendi biriminde gösterir (yerel birimli satırlar otelin koduyla: TRL → TRY); öteki rezervasyonların karşılaştırması sürer. Satıra RS PMS
+bakiyesi de yazılır: sıfırsa "devir aktarılmadı", değilse "elle ya da önceki aktarımla girilmiş, tutarı kontrol edin". Birimler farklı
+olduğundan sistem eşit demez, satır kendiliğinden kapanmaz (Varsayılan (Suite8)). Önceki aktarımda devri yazılmış rezervasyon sonra birim
+uyuşmazlığına düşerse sonuçta ayrıca sayılır (`skipped_posted_before`, panelde "folyoda duruyor: kontrol edin"). Günün hareketlerinde de
+aynı kural: yerel birimi tutmayan satır POS / oda geliri karşılaştırmasını durdurmaz, birimiyle ayrı fark satırı olur, kalan karşılaştırılır.
 ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bankadaki döviz"le yazar (EUP → EUR, USP → USD;
 `pms_exchange_rate_rules.source_currency_code`).
 

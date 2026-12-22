@@ -1938,7 +1938,7 @@ class FidelioImporter
     {
         $batch = $this->batch('balances', $file);
         $stats = ['read' => 0, 'used' => 0, 'windows' => 0, 'posted' => 0, 'already' => 0, 'mismatch' => 0, 'skipped_ledger' => 0, 'not_in_house' => 0, 'failed' => 0,
-            'currency_skipped' => 0, 'fidelio_balance' => 0.0, 'imported_balance' => 0.0, 'skipped_reservations' => 0, 'fidelio_balance_skipped' => []];
+            'currency_skipped' => 0, 'fidelio_balance' => 0.0, 'imported_balance' => 0.0, 'skipped_reservations' => 0, 'skipped_posted_before' => 0, 'fidelio_balance_skipped' => []];
         $badBase = $badAmount = [];
         $this->loadReservationMap();
         $code = TransactionCode::query()->where('property_id', $this->propertyId)->where('code', $this->options['balance_code'])->first();
@@ -2003,6 +2003,10 @@ class FidelioImporter
         foreach ($badBase as $res => $raw) {
             unset($balances[$res]);
             $stats['failed']++;
+            // Önceki aktarımda devri yazılmış (folyoda duruyor), şimdi birim uyuşmuyor: "aktarılmadı" değil, ayrı sayılır (kontrol edilmeli)
+            if (DB::table('pms_postings')->where('idempotency_key', 'like', 'fidelio-balance-'.$res.'-%')->whereNull('reversed_by_id')->exists()) {
+                $stats['skipped_posted_before']++;
+            }
             $this->error($batch, (string) $res, MigrationNote::make('pms.migration.base_currency_mismatch', ['code' => $raw, 'base' => $this->property->base_currency]),
                 ['BASECURRENCY' => $raw]);
         }

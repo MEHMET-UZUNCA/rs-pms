@@ -488,7 +488,33 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $lines = array_values(array_filter($rec['lines'], fn ($l) => $l['section'] === 'balances' && $l['kind'] === 'diff'));
         $this->assertCount(1, $lines, json_encode($lines, JSON_UNESCAPED_UNICODE));
         $this->assertStringContainsString('#5003', $lines[0]['ref']);
-        $this->assertStringContainsString('XYZ 500,00', $lines[0]['detail']);
+        // Karışık birimli rezervasyon: yerel birimli satır otelin koduyla (TRL → TRY), panelle aynı (Yazılımcı 3 bulgu 3)
+        $this->assertStringContainsString('TRY 40,00, XYZ 500,00', $lines[0]['detail']);
+        $this->assertStringContainsString(__('pms.recon.balance_skipped', ['amounts' => 'TRY 40,00, XYZ 500,00']), $lines[0]['detail']);
+
+        // RS PMS'te elle girilmiş bakiye: satır kapanmaz, "kontrol edin" der, RS PMS bakiyesini yazar (Yazılımcı 3 bulgu 1)
+        DB::table('pms_folios')->where('reservation_id', DB::table('pms_reservations')->where('legacy_id', '5003')->value('id'))->update(['balance' => 25]);
+        $balanceLines = fn () => array_values(array_filter(app(ReconciliationService::class)->run($this->property, $this->bd)['lines'],
+            fn ($l) => $l['section'] === 'balances' && $l['kind'] === 'diff'));
+        $lines = $balanceLines();
+        $this->assertCount(1, $lines);
+        $this->assertSame(__('pms.recon.balance_skipped_entered', ['amounts' => 'TRY 40,00, XYZ 500,00', 'rs' => '25,00']), $lines[0]['detail']);
+
+        // Önceki aktarımda devri yazılmış rezervasyon sonra birim uyuşmazlığına düşerse ayrı sayılır (Yazılımcı 3 bulgu 4)
+        $this->source->postings = [$p(1, '5002', '300', 'XYZ'), $p(2, '5003', '500', 'XYZ'), $p(3, '5003', '40', 'TRL')];
+        $b = $this->sync->balances($this->property, $this->user->id);
+        $this->assertSame([2, 1, ['TRY' => 40.0, 'XYZ' => 800.0]], [$b['skipped_reservations'], $b['skipped_posted_before'], $b['fidelio_balance_skipped']]);
+        $this->actingAs($this->user)->get('/settings/fidelio-import')->assertOk()->assertSee(__('pms.fidelio_sync.balances_skipped_posted', ['n' => 1]));
+        $this->assertStringContainsString('300,00', collect($balanceLines())->firstWhere(fn ($l) => str_contains($l['ref'], '#5002'))['detail'] ?? '');
+
+        // Günün hareketleri: yerel birimi tutmayan tek satır karşılaştırmayı durdurmaz; birimiyle ayrı fark satırı, kalan karşılaştırılır
+        $this->source->postings = [array_merge($p(11, '5002', '30', 'TRL'), ['POSTING_DATE' => $this->bd, 'ROOMNUMBER' => '771']),
+            array_merge($p(12, '5003', '70', 'XYZ'), ['POSTING_DATE' => $this->bd, 'ROOMNUMBER' => '772'])];
+        $rec = app(ReconciliationService::class)->run($this->property, $this->bd);
+        $revenue = array_values(array_filter($rec['lines'], fn ($l) => $l['section'] === 'revenue'));
+        $this->assertSame(['diff', 'info'], array_column($revenue, 'kind'), json_encode($revenue, JSON_UNESCAPED_UNICODE));
+        $this->assertSame(['772', __('pms.recon.posting_skipped', ['dc' => '100', 'amount' => 'XYZ 70,00'])], [$revenue[0]['ref'], $revenue[0]['detail']]);
+        $this->assertStringContainsString('30,00', $revenue[1]['detail']);   // kalan (TL) satır karşılaştırıldı
     }
 
     private function rateCodeId(): int

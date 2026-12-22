@@ -111,12 +111,15 @@ class ReconciliationService
                 // Yerel birimi tutmayan rezervasyon: devri aktarılmamıştır (FidelioImporter), karşılaştırılmaz; tutarı kendi biriminde gösterilir
                 $skipped = method_exists($adapter, 'skippedBalances') ? $adapter->skippedBalances() : [];
                 foreach ($legacyInHouse as $r) {
+                    $rsBalance = round((float) DB::table('pms_folios')->where('reservation_id', $r->id)->sum('balance'), 2);
+                    // Devri aktarılmamış (birim farklı): birimler ayrı olduğu için eşit denmez, satır kendiliğinden kapanmaz. RS PMS bakiyesi sıfırsa
+                    // "aktarılmadı", değilse "elle (ya da önceki aktarımla) girilmiş, tutarı kontrol edin"
                     if (isset($skipped[$base = preg_replace('/-\d+$/', '', $r->legacy_id)])) {
-                        $this->line('balances', 'diff', $label($r), __('pms.recon.balance_skipped', ['amounts' => self::amounts($skipped[$base])]));
+                        $this->line('balances', 'diff', $label($r), __(abs($rsBalance) < 0.01 ? 'pms.recon.balance_skipped' : 'pms.recon.balance_skipped_entered',
+                            ['amounts' => self::amounts($skipped[$base]), 'rs' => self::money($rsBalance)]));
 
                         continue;
                     }
-                    $rsBalance = round((float) DB::table('pms_folios')->where('reservation_id', $r->id)->sum('balance'), 2);
                     $src = round((float) ($balances[preg_replace('/-\d+$/', '', $r->legacy_id)] ?? 0), 2);
                     abs($rsBalance - $src) >= 0.01
                         ? $this->line('balances', 'diff', $label($r), __('pms.recon.balance_differs', ['rs' => self::money($rsBalance), 'source' => self::money($src), 'diff' => self::money($rsBalance - $src)]))
@@ -139,6 +142,11 @@ class ReconciliationService
         if (! $error) {
             try {
                 $sourcePostings = collect($adapter->postings($propertyId, $date));
+                // Yerel birimi tutmayan satır: karşılaştırmaya girmez, birimiyle ayrı fark satırı (oda geliri kodu → oda geliri, öteki → POS)
+                foreach (property_exists($adapter, 'skippedPostings') ? $adapter->skippedPostings : [] as $p) {
+                    $this->line(in_array($p['dc'], $adapter->roomRevenueCodes(), true) ? 'revenue' : 'pos', 'diff', $p['room'] ?? ($p['reservation'] ? '#'.$p['reservation'] : '—'),
+                        __('pms.recon.posting_skipped', ['dc' => $p['dc'], 'amount' => $p['currency'].' '.self::money($p['amount'])]));
+                }
             } catch (Throwable $e) {
                 $error = Str::limit($e->getMessage(), 300, '');
             }

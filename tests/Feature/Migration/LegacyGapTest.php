@@ -4,6 +4,7 @@ namespace Tests\Feature\Migration;
 
 use App\Console\Commands\LegacyPromote;
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\LegacyGapRecorder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -141,6 +142,11 @@ class LegacyGapTest extends DomainTestCase
         $this->assertStringNotContainsString('0004', (string) $page->getContent());
         $this->assertStringNotContainsString('05331234567', (string) $page->getContent());
         $this->assertStringContainsString('0004', (string) DB::table('pms_legacy_field_gaps')->where('column_name', 'NOTE1')->value('examples'));
+        // Maske listesi: HES kodu, medeni hal, serbest metin gerekçe, iletişim değeri yedek adı (Yazılımcı 3 bulgu 5)
+        foreach (['HES_CODE', 'MEDENIHALI', 'RATEDIFFREASON', 'pms_profile_communications.value'] as $column) {
+            $this->assertTrue(LegacyGapRecorder::personal($column), $column);
+        }
+        $this->assertFalse(LegacyGapRecorder::personal('RATECODE'));
 
         // Tarih kolonu: çevrilir; okunamayan atlanır. Sayı kolonu: sayı olmayan atlanır. Komut yarıda durmaz.
         $this->artisan('pms:legacy-promote', ['--field' => 'wedding_date', '--from' => 'WEDDING'])->assertSuccessful()->expectsOutputToContain('bilinmiyor');
