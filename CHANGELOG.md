@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **eslesme.json: ham kayda ham değer**: eşlenmiş bilinmeyen kodda veri farkının ham kaydına ve örneklerine yeniden Fidelio'nun ham
+  değeri yazılır ("RACK → BAR" etiketi yalnız rapor ve ekranda; 49b90ac etiketi ham kayda da yazıyordu). (M.U)
 - **Aktarım oda geliri para birimine göre**: rezervasyon aktarımı sonucundaki oda geliri toplamı (`room_amount`) artık para birimine göre
   ayrı (TRY, EUP, USP …); önceden TL ve döviz tutarları tek sayıda toplanıyordu. (M.U)
 - **Veri farkı: kişisel kolon örnekleri her yerde gizli**: kişisel veri olabilecek kolonun örnekleri artık yalnız üstteki "kullanılmıyor"

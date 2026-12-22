@@ -64,6 +64,28 @@ class LegacyGapTest extends DomainTestCase
         $this->assertSame([1, 1], [$this->gaps()['NEWCOL|schema_added'], $this->gaps()['HOBBY|schema_removed']]);
     }
 
+    /** eslesme.json ile çevrilen bilinmeyen kodda ham kayda Fidelio'nun ham değeri yazılır; "AAA → BBB" yalnız rapor / ekran (Yazılımcı 3 bulgu 2). */
+    public function test_mapped_unknown_code_keeps_the_raw_fidelio_value_in_the_raw_record(): void
+    {
+        $dir = sys_get_temp_dir().'/fidelio-gap-map-'.uniqid();
+        mkdir($dir);
+        $row = self::row('1', ['NATION' => 'ZZ', 'COUNTRY' => 'ZZ']);
+        $h = fopen($dir.'/PRO_ISV_PROFILEINFO.csv', 'w');
+        fputcsv($h, array_keys($row), ';', '"', '');
+        fputcsv($h, array_map(fn ($v) => (string) $v, array_values($row)), ';', '"', '');
+        fclose($h);
+        file_put_contents($dir.'/eslesme.json', json_encode(['countries' => ['ZZ' => 'QQ']]));
+        try {
+            $report = app(FidelioImporter::class)->run($this->property, $dir, ['only' => ['profiles']]);
+        } finally {
+            array_map('unlink', glob($dir.'/*'));
+            rmdir($dir);
+        }
+        $this->assertSame(['ZZ → QQ'], array_keys($report['missing_codes']['countries'] ?? []));
+        $this->assertSame('ZZ', json_decode((string) DB::table('pms_legacy_extras')->where('legacy_id', '1')->value('data'), true)['countries'] ?? null);
+        $this->assertSame(['ZZ'], json_decode((string) DB::table('pms_legacy_field_gaps')->where('column_name', 'countries')->value('examples'), true));
+    }
+
     public function test_screen_csv_decision_and_promote(): void
     {
         $this->import([self::row('1', ['HOBBY' => 'Golf']), self::row('2', ['HOBBY' => 'Yelken']), self::row('3')]);

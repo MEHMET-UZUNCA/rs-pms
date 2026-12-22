@@ -77,7 +77,10 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 
 Eşlenmiş kod RS PMS'te yoksa eksik olan eşlenmiş koddur (`RACK → BAR`'da `BAR`): Geçiş Merkezi'nin eksik kod listesi, hata notu, aktarım
 raporu ve "Tanımı aç" onu kullanır (açılan tanımın `legacy_id`'si Fidelio kodu `RACK`); ekran ikisini birlikte "RACK → BAR" diye gösterir
-(`pms_legacy_missing_codes.source_code`). Eşleme yalnız klasörden (CSV) aktarımda okunur.
+(`pms_legacy_missing_codes.source_code`). Veri farkının ham kaydına (`pms_legacy_extras`) ve örneklerine her zaman Fidelio'nun ham
+değeri (`RACK`) yazılır; "RACK → BAR" yalnız rapor ve ekrandadır. İki Fidelio kodu aynı RS PMS koduna eşlenirse (RACK → BAR, PUB → BAR)
+eksik kod satırı tektir ve son görülen Fidelio kodunu gösterir; açılan tanımın `legacy_id`'si de o koddur. Eşleme yalnız klasörden (CSV)
+aktarımda okunur.
 
 Rezervasyon aktarımının sonucundaki oda geliri toplamı (`room_amount`) para birimine göre ayrıdır (`{"TRY": …, "EUP": …}`): yerel ve
 döviz rezervasyonların tutarı tek sayıda toplanmaz.

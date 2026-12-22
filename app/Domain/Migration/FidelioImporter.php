@@ -2108,7 +2108,7 @@ class FidelioImporter
             // Eksik olan eşlenmiş (RS PMS'te aranan) koddur: liste, "Tanımı aç" ve pending() onu kullanır; Fidelio kodu yanında gösterilir
             $label = self::mappedLabel($mapped, $code);
             $this->report['missing_codes'][$kind][$label] = ($this->report['missing_codes'][$kind][$label] ?? 0) + 1;
-            $this->issues[] = [$kind, 'unknown_code', $label];
+            $this->issues[] = [$kind, 'unknown_code', $code];   // ham kayda Fidelio'nun ham değeri; "AAA → BBB" yalnız rapor / ekran
             $this->seen($kind, $mapped, $desc, $currency, $mapped !== $code ? $code : null);
             if ($required) {
                 throw new \RuntimeException(self::codeNote($kind, $mapped, $code));
@@ -2174,7 +2174,7 @@ class FidelioImporter
         if ($found === null) {
             $label = self::mappedLabel($mapped, $code);
             $this->report['missing_codes']['countries'][$label] = ($this->report['missing_codes']['countries'][$label] ?? 0) + 1;
-            $this->issues[] = ['countries', 'unknown_code', $label];
+            $this->issues[] = ['countries', 'unknown_code', $code];   // ham kayda Fidelio'nun ham değeri; "AAA → BBB" yalnız rapor / ekran
         }
 
         return $found;
@@ -2194,7 +2194,7 @@ class FidelioImporter
         if ($found === null) {
             $label = self::mappedLabel($mapped, $code);
             $this->report['missing_codes']['languages'][$label] = ($this->report['missing_codes']['languages'][$label] ?? 0) + 1;
-            $this->issues[] = ['languages', 'unknown_code', $label];
+            $this->issues[] = ['languages', 'unknown_code', $code];   // ham kayda Fidelio'nun ham değeri; "AAA → BBB" yalnız rapor / ekran
         }
 
         return $found;
