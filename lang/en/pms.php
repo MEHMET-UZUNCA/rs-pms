@@ -1148,6 +1148,12 @@ Müller, Anna
         'catchup' => 'Fetch new ones',
         'done_catchup' => ':entity: records opened in Fidelio since the start are being imported.',
         'err_catchup' => 'Fetching new records works only with the ID window after a start ID has been read.',
+        'in_house_days' => 'In-house: arrivals of the last (days)',
+        'window_in_house' => 'in-house guests, arrivals of the last :days days · :count reservations (list read once)',
+        'skip_in_house' => 'Skip in-house pass',
+        'skip_in_house_confirm' => 'Skip the in-house pass? The ID windows still bring these reservations, only later.',
+        'done_skip_in_house' => ':entity: in-house pass skipped; continuing with the ID windows.',
+        'err_skip_in_house' => 'The in-house pass is already over.',
     ],
 
     'services' => ['via_scheduler' => 'Run by the scheduler — no line of its own', 'title' => 'Cron / Background Services', 'subtitle' => 'Server crontab lines and whether each service is running', 'service' => 'Service', 'last' => 'Last sign of life',

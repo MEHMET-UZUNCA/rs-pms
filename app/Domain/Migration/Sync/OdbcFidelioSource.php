@@ -39,8 +39,11 @@ class OdbcFidelioSource implements FidelioSource
     /** Kimlik başına en çok satır (sorgunun ROWNUM tavanı = kimlik sayısı × bu); tavana değilirse sorgu hata verir, parti küçülür */
     public const ROWS_PER_ID = ['profiles' => 1, 'reservations' => 400, 'guests' => 20, 'balances' => 500, 'identities' => 50];
 
-    /** Canlı eşitleme ve günün kayıtları sayfa büyüklüğü (rezervasyon / kayıt) */
-    public const LIVE_PAGE = 200;
+    /** Canlı eşitleme / içerideki misafir listesinde sorgu başına en çok rezervasyon (tavana değilirse hata, veri kesilmez) */
+    public const LIVE_CAP = 5000;
+
+    /** İçerideki misafir sorgusunda geliş aralığı (gün, iş gününden geriye); daha eskiler olağan kimlik pencereleriyle gelir */
+    public const IN_HOUSE_DAYS = 60;
 
     public const POSTINGS_PAGE = 1000;
 
@@ -93,16 +96,16 @@ class OdbcFidelioSource implements FidelioSource
     }
 
     /**
-     * Sınırsız okuma koruması: Fidelio'ya giden her satır sorgusunda bir pencere süzgeci (kimlik aralığı, tarih aralığı, kimlik listesi,
-     * içerideki misafirler ya da SYSDATE penceresi) ve ROWNUM tavanı olmalı (docs/06 §6.6). Yoksa sorgu gönderilmeden reddedilir.
+     * Sınırsız okuma koruması: Fidelio'ya giden her satır sorgusunda bir pencere süzgeci (kimlik aralığı, tarih aralığı, kimlik listesi
+     * ya da SYSDATE'ten geriye pencere) ve ROWNUM tavanı olmalı (docs/06 §6.6). Yoksa sorgu gönderilmeden reddedilir. Durum süzgeci
+     * (CALCULATEDSTATUS) tek başına pencere sayılmaz: indeksi yoksa her seferinde view'ın tamamı taranır.
      */
     public static function assertBounded(string $sql): void
     {
         $window = preg_match('/\b\w+_ID < \d+ AND \w+_ID >= -?\d+/', $sql)                          // kimlik aralığı
             || preg_match("/\\b(\\w+) >= TO_DATE\\('[^']+', '[^']+'\\) AND \\1 < TO_DATE/", $sql)      // tarih aralığı
             || preg_match('/\b\w+_ID IN \(\d/', $sql)                                                  // kimlik listesi
-            || str_contains($sql, self::IN_HOUSE)                                                     // içerideki misafirler
-            || str_contains($sql, 'SYSDATE')                                                          // canlı / kesim penceresi
+            || preg_match('/\b\w+ >= (TRUNC\()?SYSDATE\)? - /', $sql)                                // canlı / kesim penceresi (SYSDATE'ten geriye)
             || preg_match('/ FROM DUAL WHERE ROWNUM <= 1$|WHERE ROWNUM <= 1$/', $sql);                 // bağlantı denemesi: tek satır
         if (! preg_match('/\bWHERE\b/i', $sql) || ! preg_match('/\bROWNUM\s*<=\s*\d+/i', $sql) || ! $window) {
             throw new RuntimeException('Sınırsız Fidelio sorgusu reddedildi (pencere süzgeci ve ROWNUM gerekli): '.substr($sql, 0, 200));
@@ -113,7 +116,6 @@ class OdbcFidelioSource implements FidelioSource
      * Bir pencere (docs/06 §6.6). View'ın tamamı hiçbir zaman sıralanmaz: önce pencere süzülür, ORDER BY yalnız pencerenin içinde.
      *  - id: KİMLİK < üst AND KİMLİK >= üst − genişlik (en az taban + 1), büyükten küçüğe; null_dates: yalnız tarihi boş olanlar.
      *  - date: TARİH >= başlangıç AND TARİH < bitiş, pencere içinde (anahtar, kimlik) keyset.
-     *  - in_house: içerideki rezervasyonlar, kimlik keyset.
      * Rezervasyon gece başına satırdır: pencere rezervasyon kimliklerini seçer, geceleri sonra kimlikle okunur.
      *
      * @param  array<string, mixed>  $window
@@ -148,14 +150,6 @@ class OdbcFidelioSource implements FidelioSource
         };
         $group = $entity === 'reservations' ? ' GROUP BY '.$select : '';
         switch ($window['strategy'] ?? null) {
-            case 'in_house':
-                if ($entity !== 'reservations') {
-                    throw new RuntimeException('İçerideki misafir penceresi yalnız rezervasyonda.');
-                }
-                $after = isset($window['id']) ? ' AND RESERVATION_ID < '.$int($window['id'], 'kimlik') : '';
-
-                return 'SELECT * FROM (SELECT RESERVATION_ID FROM '.$table.' WHERE '.self::IN_HOUSE.$after
-                    .' GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID DESC) WHERE ROWNUM <= '.$limit;
             case 'id':
                 $upper = (int) $int($window['upper'] ?? '', 'üst sınır');
                 $lower = $upper - max(1, (int) ($window['span'] ?? 200));
@@ -242,37 +236,70 @@ class OdbcFidelioSource implements FidelioSource
             .' AND ROWNUM <= '.(count($ids) * (self::ROWS_PER_ID[$entity] ?? 50) + 1);   // +1: tavana değen satır taşmayı gösterir
     }
 
-    /** Canlı eşitleme: pencere (içeride, dün–N gün geliş / çıkış, son dakikalarda değişen) sayfa sayfa, rezervasyon kimliği sırasıyla. */
-    public function live(int $daysAhead, int $changedMinutes): iterable
+    /**
+     * İçerideki misafirlerin rezervasyon kimlikleri, bir kez (sayfa sayfa yeniden taranmaz). Durum süzgecinin yanında seçici bir geliş
+     * aralığı vardır: iş gününden $days gün öncesinden yarına dek gelenler. Daha önce gelmiş uzun konaklamalar kaybolmaz, olağan kimlik
+     * pencereleriyle gelir. ORDER BY yok; sıra PHP'de.
+     *
+     * @return list<string>
+     */
+    public function inHouseIds(int $days, string $businessDate): array
     {
-        $after = null;
-        do {
-            $ids = [];
-            foreach ($this->fetch($this->liveSql($daysAhead, $changedMinutes, $after, self::LIVE_PAGE)) as $row) {
-                $ids[] = (string) $row['RESERVATION_ID'];
-            }
-            if ($ids) {
-                yield from $this->rowsByIds('reservations', $ids);
-                $after = end($ids);
-            }
-        } while (count($ids) === self::LIVE_PAGE);
+        $ids = [];
+        foreach ($this->fetchCapped($this->inHouseSql($days, $businessDate)) as $row) {
+            $ids[] = (string) $row['RESERVATION_ID'];
+        }
+        $ids = array_values(array_unique($ids));
+        rsort($ids, SORT_NUMERIC);
+
+        return $ids;
     }
 
-    public function liveSql(int $daysAhead, int $changedMinutes, ?string $afterId, int $limit): string
+    public function inHouseSql(int $days, string $businessDate): string
+    {
+        $this->checkDate($businessDate);
+        $from = date('Y-m-d', strtotime($businessDate.' -'.max(0, $days).' days'));
+        $to = date('Y-m-d', strtotime($businessDate.' +2 days'));
+
+        return 'SELECT * FROM (SELECT RESERVATION_ID FROM '.$this->table('PRO_ISV_RESERVATIONINFO')
+            ." WHERE ARRIVALDATE >= TO_DATE('{$from}', 'YYYY-MM-DD') AND ARRIVALDATE < TO_DATE('{$to}', 'YYYY-MM-DD') AND ".self::IN_HOUSE
+            .' GROUP BY RESERVATION_ID) WHERE ROWNUM <= '.(self::LIVE_CAP + 1);
+    }
+
+    /**
+     * Canlı eşitleme: dört ayrı, her biri kendi aralığıyla süzülen sorgu (tek bir OR süzgeci indeks kullanamaz, view'ı tarar):
+     * içerideki misafirler (geliş son IN_HOUSE_DAYS gün), dün–N gün gelişler, dün–N gün çıkışlar, son dakikalarda değişenler.
+     * Kimlikler PHP'de birleşir, geceler kimlik listesiyle okunur. Her sorgu tavanlıdır (LIVE_CAP).
+     */
+    public function live(int $daysAhead, int $changedMinutes): iterable
+    {
+        $ids = [];
+        foreach ($this->liveSql($daysAhead, $changedMinutes) as $sql) {
+            foreach ($this->fetchCapped($sql) as $row) {
+                $ids[(string) $row['RESERVATION_ID']] = true;
+            }
+        }
+        $ids = array_keys($ids);
+        sort($ids, SORT_NUMERIC);
+
+        return $ids ? $this->rowsByIds('reservations', array_map('strval', $ids)) : [];
+    }
+
+    /** @return list<string> */
+    public function liveSql(int $daysAhead, int $changedMinutes): array
     {
         $days = max(0, $daysAhead) + 1;
         $minutes = max(1, $changedMinutes);
-        if ($afterId !== null && ! ctype_digit($afterId)) {
-            throw new RuntimeException('Geçersiz kimlik: '.$afterId);
-        }
-        // Sabit SYSDATE sınırları: PROISV view'ında indeks kullanılsın diye alt sorgu yok
-        $window = '('.self::IN_HOUSE
-            ." OR (ARRIVALDATE >= TRUNC(SYSDATE) - 1 AND ARRIVALDATE < TRUNC(SYSDATE) + {$days})"
-            ." OR (DEPARTUREDATE >= TRUNC(SYSDATE) - 1 AND DEPARTUREDATE < TRUNC(SYSDATE) + {$days})"
-            ." OR LASTUPDATETIME >= SYSDATE - {$minutes} / 1440)";
+        $table = $this->table('PRO_ISV_RESERVATIONINFO');
+        $wrap = fn (string $where) => 'SELECT * FROM (SELECT RESERVATION_ID FROM '.$table.' WHERE '.$where.' GROUP BY RESERVATION_ID) WHERE ROWNUM <= '.(self::LIVE_CAP + 1);
 
-        return 'SELECT * FROM (SELECT RESERVATION_ID FROM '.$this->table('PRO_ISV_RESERVATIONINFO').' WHERE '.$window
-            .($afterId !== null ? " AND RESERVATION_ID > {$afterId}" : '').' GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID) WHERE ROWNUM <= '.max(1, min(5000, $limit));
+        // Sabit SYSDATE sınırları: PROISV view'ında indeks kullanılsın diye alt sorgu yok
+        return [
+            $wrap('ARRIVALDATE >= TRUNC(SYSDATE) - '.self::IN_HOUSE_DAYS.' AND ARRIVALDATE < TRUNC(SYSDATE) + 2 AND '.self::IN_HOUSE),
+            $wrap("ARRIVALDATE >= TRUNC(SYSDATE) - 1 AND ARRIVALDATE < TRUNC(SYSDATE) + {$days}"),
+            $wrap("DEPARTUREDATE >= TRUNC(SYSDATE) - 1 AND DEPARTUREDATE < TRUNC(SYSDATE) + {$days}"),
+            $wrap("LASTUPDATETIME >= SYSDATE - {$minutes} / 1440"),
+        ];
     }
 
     /** Mutabakat: günün kayıtları, POSTING_ID sırasıyla sayfa sayfa. */

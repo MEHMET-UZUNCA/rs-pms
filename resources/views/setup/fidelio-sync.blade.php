@@ -59,6 +59,10 @@
                             @elseif ($c->status === 'paused')
                                 <form method="POST" action="{{ $act('resume') }}">@csrf<button class="btn btn-primary !h-7" data-sync-resume>{{ __('pms.fidelio_sync.resume') }}</button></form>
                             @endif
+                            @if ($c->phase === 'in_house')
+                                <form method="POST" action="{{ $act('skip_in_house') }}" onsubmit="return confirm(@js(__('pms.fidelio_sync.skip_in_house_confirm')))">@csrf
+                                    <button class="btn !h-7" data-sync-skip-in-house>{{ __('pms.fidelio_sync.skip_in_house') }}</button></form>
+                            @endif
                             @if ($c->status === 'done' && $c->strategy === 'id' && $c->start_id !== null)
                                 <form method="POST" action="{{ $act('catchup') }}">@csrf<button class="btn btn-primary !h-7" data-sync-catchup>{{ __('pms.fidelio_sync.catchup') }}</button></form>
                             @endif
@@ -86,7 +90,9 @@
                             <div>{{ __('pms.fidelio_sync.phase') }}: {{ __('pms.fidelio_sync.phases.'.$c->phase) }}
                                 · {{ __('pms.fidelio_sync.oldest') }}: <b data-sync-oldest>{{ $p['oldest'] ? \Illuminate\Support\Carbon::parse($p['oldest'])->format('d.m.Y') : '—' }}</b></div>
                             <div data-sync-window="{{ $c->strategy }}">{{ __('pms.fidelio_sync.strategies.'.$c->strategy) }}:
-                                @if ($c->phase === 'dated')
+                                @if ($c->phase === 'in_house')
+                                    {{ __('pms.fidelio_sync.window_in_house', ['days' => $c->in_house_days, 'count' => $c->in_house_ids !== null ? count((array) json_decode($c->in_house_ids, true)) : '—']) }}
+                                @elseif ($c->phase === 'dated')
                                     {{ __('pms.fidelio_sync.window_date', ['to' => $c->window_to ? \Illuminate\Support\Carbon::parse($c->window_to)->format('d.m.Y') : '—', 'days' => $c->window_days]) }}
                                 @elseif ($c->phase !== 'in_house')
                                     {{ __('pms.fidelio_sync.window_id', ['start' => $c->start_id ?? '—', 'upper' => $c->last_id ?? '—', 'span' => $fmt($c->span)]) }}@if ($c->floor_id) · {{ __('pms.fidelio_sync.floor', ['id' => $c->floor_id]) }}@endif
@@ -155,6 +161,10 @@
                                 <input id="{{ $entity }}-start_date" name="start_date" type="date" value="{{ old('start_date', $c->start_date ? substr((string) $c->start_date, 0, 10) : '') }}" class="input"></div>
                             <div><label class="field-label" for="{{ $entity }}-window_days">{{ __('pms.fidelio_sync.window_days') }}</label>
                                 <input id="{{ $entity }}-window_days" name="window_days" value="{{ old('window_days', $c->window_days) }}" inputmode="numeric" class="input"></div>
+                            @if ($entity === 'reservations')
+                                <div><label class="field-label" for="{{ $entity }}-in_house_days">{{ __('pms.fidelio_sync.in_house_days') }}</label>
+                                    <input id="{{ $entity }}-in_house_days" name="in_house_days" value="{{ old('in_house_days', $c->in_house_days) }}" inputmode="numeric" class="input"></div>
+                            @endif
                             <div class="col-span-2"><label class="field-label" for="{{ $entity }}-stop">{{ __('pms.fidelio_sync.stop_at') }}</label>
                                 <input id="{{ $entity }}-stop" name="stop_at" type="date" value="{{ $c->stop_at ? substr((string) $c->stop_at, 0, 10) : '' }}" class="input"></div>
                             <div class="col-span-2 flex items-end gap-2">

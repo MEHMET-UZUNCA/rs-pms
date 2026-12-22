@@ -65,7 +65,7 @@ class FidelioSyncService
 
     /** Ekrandan ayarlanan varlık alanları */
     public const ENTITY_FIELDS = ['adaptive', 'start_batch', 'step', 'min_batch', 'max_batch', 'target_seconds', 'slow_seconds', 'every_minutes',
-        'min_every_minutes', 'stop_at', 'quiet_from', 'quiet_to', 'strategy', 'start_id', 'start_date', 'span', 'window_days'];
+        'min_every_minutes', 'stop_at', 'quiet_from', 'quiet_to', 'strategy', 'start_id', 'start_date', 'span', 'window_days', 'in_house_days'];
 
     /** Varlığın ilk aşaması: rezervasyonda önce içerideki misafirler; sonra stratejinin aşaması (kimlik: id, tarih: dated) */
     public static function firstPhase(string $entity, string $strategy = 'id'): string
@@ -170,6 +170,9 @@ class FidelioSyncService
     {
         $c = $this->cursor($propertyId, $entity);
         $values = array_intersect_key($values, array_flip(self::ENTITY_FIELDS));
+        if (array_key_exists('in_house_days', $values) && $values['in_house_days'] === null) {
+            unset($values['in_house_days']);   // yalnız rezervasyon formunda var
+        }
         if (array_key_exists('adaptive', $values)) {
             $values['adaptive'] = (bool) $values['adaptive'];
         }
@@ -187,6 +190,9 @@ class FidelioSyncService
         }
         if (in_array('start_id', $changed, true) && in_array($c->phase, ['id', 'undated'], true)) {
             $values += ['last_id' => null];
+        }
+        if (in_array('in_house_days', $changed, true) && $c->phase === 'in_house') {
+            $values += ['in_house_ids' => null, 'last_id' => null];   // liste yeni aralıkla yeniden okunur
         }
         if (in_array('start_date', $changed, true) && $c->phase === 'dated') {
             $values += ['window_to' => null, 'last_key' => null, 'last_id' => null];
@@ -215,12 +221,16 @@ class FidelioSyncService
         $update = match ($action) {
             'start', 'resume' => ['status' => 'active', 'failures_in_row' => 0, 'last_error' => null],
             'pause' => ['status' => 'stopped'],
+            // İçerideki misafir geçişini atla (yavaşsa): kimlik / tarih pencereleri bu rezervasyonları da getirir
+            'skip_in_house' => $c->phase === 'in_house'
+                ? ['phase' => self::firstPhase('profiles', (string) $c->strategy), 'last_id' => null, 'last_key' => null, 'in_house_ids' => null]
+                : throw new \InvalidArgumentException(__('pms.fidelio_sync.err_skip_in_house')),
             // Yenileri al: önceki başlangıçtan büyük (aktarım sürerken açılmış) kayıtlar; en büyük kimlik yeniden okunur
             'catchup' => $c->strategy === 'id' && $c->start_id !== null
                 ? ['status' => 'active', 'phase' => 'id', 'floor_id' => $c->start_id, 'start_id' => null, 'last_id' => null, 'failures_in_row' => 0, 'last_error' => null]
                 : throw new \InvalidArgumentException(__('pms.fidelio_sync.err_catchup')),
             'restart' => ['status' => $c->status === 'stopped' ? 'stopped' : 'active', 'phase' => self::firstPhase($entity, (string) $c->strategy), 'last_key' => null, 'last_id' => null,
-                'window_to' => null, 'floor_id' => null, 'windows' => 0, 'window_ms_total' => 0,
+                'window_to' => null, 'floor_id' => null, 'windows' => 0, 'window_ms_total' => 0, 'in_house_ids' => null,
                 'failures_in_row' => 0, 'last_error' => null, 'last_note' => null, 'batches' => 0, 'processed' => 0, 'created' => 0, 'updated' => 0,
                 'skipped' => 0, 'failed' => 0, 'duration_ms_total' => 0, 'details' => null, 'batch_size' => max((int) $c->min_batch, min((int) $c->max_batch, (int) $c->start_batch)),
                 'fast_streak' => 0, 'trend' => null],
@@ -444,8 +454,9 @@ class FidelioSyncService
         $span = max(self::MIN_SPAN, (int) $c->span);
         $days = max(self::MIN_DAYS, (int) $c->window_days);
         if ($phase === 'in_house') {
-            $window = ['strategy' => 'in_house', 'id' => $c->last_id];
-        } elseif ($phase === 'dated') {
+            return $this->inHouseBatch($propertyId, $c, $source, $userId);
+        }
+        if ($phase === 'dated') {
             $to = $c->window_to ? substr((string) $c->window_to, 0, 10) : ($c->start_date ? substr((string) $c->start_date, 0, 10) : self::defaultStartDate($c->entity));
             $from = max(CarbonImmutable::parse($to)->subDays($days)->toDateString(), $stopAt ?? self::FLOOR_DATE, self::FLOOR_DATE);
             $window = ['strategy' => 'date', 'from' => $from, 'to' => $to, 'key' => $c->last_key, 'id' => $c->last_id];
@@ -491,11 +502,9 @@ class FidelioSyncService
 
         $full = $records >= $limit;
         $slowWindow = $windowMs > (int) $c->target_seconds * 1000;
-        $next = $c->entity === 'reservations' && $phase === 'in_house' ? ($strategy === 'date' ? 'dated' : 'id') : ($phase === 'dated' && $c->entity === 'profiles' ? 'undated' : null);
+        $next = $phase === 'dated' && $c->entity === 'profiles' ? 'undated' : null;
 
-        if ($phase === 'in_house') {
-            $update = $full ? ['last_id' => $meta['min_id']] + $update : ['phase' => $next, 'last_id' => null, 'last_key' => null] + $update;
-        } elseif ($phase === 'dated') {
+        if ($phase === 'dated') {
             if ($full) {
                 $update['last_key'] = $meta['last_key'];
                 $update['last_id'] = $meta['last_id'];
@@ -521,6 +530,47 @@ class FidelioSyncService
         }
 
         return $update;
+    }
+
+    /**
+     * İçerideki misafirler (rezervasyonun ilk geçişi). Kimlik listesi ilk partide bir kez okunur (durum süzgeci + geliş aralığı,
+     * docs/06 §6.6) ve imleçte tutulur; partiler listeden yürür, Fidelio'da durum taraması yinelenmez. Liste okuma süresi pencere süresi
+     * olarak ekrandadır; yönetici bu geçişi atlayabilir (kimlik pencereleri hepsini yine getirir).
+     *
+     * @return array<string, mixed>
+     */
+    private function inHouseBatch(int $propertyId, object $c, FidelioSource $source, ?int $userId): array
+    {
+        $limit = (int) $c->batch_size;
+        $update = [];
+        $ids = $c->in_house_ids !== null ? (array) json_decode((string) $c->in_house_ids, true) : null;
+        $windowMs = 0;
+        if ($ids === null) {
+            $bd = (string) (DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date') ?: now()->toDateString());
+            $started = hrtime(true);
+            $ids = $source->inHouseIds((int) $c->in_house_days, substr($bd, 0, 10));
+            $windowMs = (int) round((hrtime(true) - $started) / 1_000_000);
+            $update += ['in_house_ids' => json_encode(array_values($ids)), 'last_window_ms' => $windowMs,
+                'window_ms_total' => (int) $c->window_ms_total + $windowMs, 'windows' => (int) $c->windows + 1];
+        }
+        $rest = array_values(array_filter($ids, fn ($id) => $c->last_id === null || (int) $id < (int) $c->last_id));
+        $take = array_slice($rest, 0, $limit);
+        $rows = [];
+        foreach ($take ? $source->rowsByIds('reservations', $take) : [] as $row) {
+            $rows[] = $row;
+        }
+        $label = 'odbc:reservations:in_house:'.count($take).'/'.count($ids);
+        [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);
+        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
+        $records = count($take);
+        $update += ['batches' => (int) $c->batches + 1, 'processed' => (int) $c->processed + $records, 'last_rows' => $records,
+            'created' => (int) $c->created + (int) ($stats['created'] ?? 0), 'updated' => (int) $c->updated + (int) ($stats['updated'] ?? 0),
+            'skipped' => (int) $c->skipped + (int) ($stats['skipped'] ?? 0), 'failed' => (int) $c->failed + (int) ($stats['failed'] ?? 0),
+            'last_batch_id' => $stats['batch_id'] ?? null, 'details' => $details ? json_encode($details) : null];
+
+        return count($rest) > $limit
+            ? ['last_id' => (string) end($take)] + $update
+            : ['phase' => self::firstPhase('profiles', (string) $c->strategy), 'last_id' => null, 'last_key' => null, 'in_house_ids' => null] + $update;
     }
 
     /**

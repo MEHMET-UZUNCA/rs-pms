@@ -162,18 +162,28 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     İlk pencerenin üstü *Başlangıç tarihi* (boşsa yarın; rezervasyonda 3 yıl sonrası). *En eski tarihe* ya da 1990'a inince tarihi boş
     profiller kimlik penceresiyle okunur.
   - Rezervasyon gece başına satırdır: pencere `GROUP BY RESERVATION_ID` ile rezervasyon kimliklerini seçer, geceleri sonra kimlikle okunur.
-    İçerideki misafirler (`CALCULATEDSTATUS IN (2, 3, 4, 8)`) önce, kimlik keyset'iyle sayfalı gelir.
+  - **İçerideki misafirler** (rezervasyonun ilk geçişi): durum kolonunun (`CALCULATEDSTATUS IN (2, 3, 4, 8)`) kullanılabilir indeksi
+    olmayabilir; tek başına her sayfada view'ın tamamını tarar. Bu yüzden yanına seçici bir geliş aralığı eklenir: iş gününden
+    *İçeridekiler: son kaç günün gelişleri* (varsayılan 60) gün öncesinden yarına dek. Kimlik listesi ilk partide **bir kez** okunur,
+    imleçte tutulur (`in_house_ids`); partiler bu listeden yürür, geceler kimlik listesiyle okunur.
+    - Daha önce gelmiş uzun konaklamalar kaybolmaz: kimlik pencereleri bütün rezervasyonları zaten getirir, yalnız daha sonra.
+    - Liste okuma süresi pencere süresi olarak ekrandadır. Yavaşsa yönetici *İçeridekileri atla* ile geçişi atlar; kimlik pencereleri sürer.
+    - Rezervasyon ve kayıt (`RESERVATION_ID`, `POSTING_ID`) view'larındaki `MAX` ve kimlik aralığı süreleri henüz ölçülmedi (otelden bekleniyor);
+      bunlar kanıtlanmış hızlı sayılmaz. Pencere süresi ekranda izlenir.
   - Alt okumalar (kimlik bildirimi, ek misafir, eksik profil, bakiye, gece satırları) yalnız partinin kimliklerini okur:
     `… WHERE PROFILE_ID IN (…en çok 100…) AND ROWNUM <= kimlik × satır`. Oracle'da `ORDER BY` yoktur; sıra PHP'de verilir.
     Tavana değilirse veri sessizce kesilmez, hata verilir (parti küçülüp yeniden denenir).
   - Anahtar ve kimlik metne gömülmeden önce biçimce denetlenir (tarih `Y-m-d H:i:s`, kimlik yalnız rakam).
 - **Sınırsız sorgu koruması:** Fidelio'ya giden her satır sorgusunda bir pencere süzgeci (kimlik aralığı, tarih aralığı, kimlik listesi,
-  içerideki misafirler ya da `SYSDATE` penceresi), `WHERE` ve `ROWNUM <= n` olmalı. Yoksa sorgu gönderilmeden reddedilir; ADAY 1'deki
+  ya da `SYSDATE`'ten geriye pencere), `WHERE` ve `ROWNUM <= n` olmalı. Durum süzgeci tek başına pencere sayılmaz (indekssiz tarama). Yoksa sorgu gönderilmeden reddedilir; ADAY 1'deki
   bütün view'ı sıralayan sorgu da reddedilir. İstisnalar bilinçlidir ve tek değer döner: `MAX(kimlik)` (başlangıç, bir kez) ve elle
   *Toplamı say* (`COUNT`, onaylı). *Bağlantıyı dene* sayım yapmaz: `SELECT 1 FROM DUAL WHERE ROWNUM <= 1` ve profil view'ından tek satır.
 - **Aktarım sürerken açılan kayıtlar:** başlangıçtaki en büyük kimlikten sonra Fidelio'da açılan profiller ilk geçişte gelmez. Basit yol:
   varlık *Bitti* olunca *Yenileri al* önceki başlangıcı taban yapar, en büyük kimliği yeniden okur ve yalnız aradaki kimlikleri aktarır.
   Geçiş gecesine dek değişen kayıtları canlı eşitleme (Geçiş Merkezi, §6.7) ve geçiş gecesinin son *Yenileri al* turu getirir.
+- **Canlı eşitlemenin Fidelio sorguları** sık çalışır. Tek bir `OR` süzgeci (içeride OR geliş OR çıkış OR değişen) indeks kullanamaz ve her
+  turda view'ı tarar; bu yüzden dört ayrı sorgu, her biri kendi aralığıyla: içeridekiler (geliş son 60 gün), dün–N gün gelişler,
+  dün–N gün çıkışlar, son dakikalarda değişenler (`LASTUPDATETIME`). Kimlikler PHP'de birleşir; her sorgu 5000 rezervasyonla tavanlı.
 - **Toplam:** her partide `COUNT(*)` sorulmaz. *Toplamı say* (onaylı) varlığın toplamını bir kez sayar ve saklar.
   Rezervasyonda sayılan rezervasyondur (`COUNT(DISTINCT RESERVATION_ID)`), gece değil.
 - **Zamanlayıcı** (`pms:fidelio-sync`, her dakika) şu koşullarda çalışır: *Otomatik aktar* açık ve Geçiş Merkezi gölge kipte olmalı.

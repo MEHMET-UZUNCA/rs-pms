@@ -18,7 +18,6 @@ interface FidelioSource
      *    kimlik aralığı, kimlik büyükten küçüğe.
      *  - ['strategy' => 'date', 'from' => Y-m-d, 'to' => Y-m-d (hariç), 'key' => ?Y-m-d H:i:s, 'id' => ?kimlik]: tarih penceresi,
      *    (tarih, kimlik) büyükten küçüğe, pencere içinde keyset.
-     *  - ['strategy' => 'in_house', 'id' => ?kimlik]: içerideki rezervasyonlar, kimlik büyükten küçüğe.
      *
      * @param  array<string, mixed>  $window
      * @return iterable<array<string, mixed>>
@@ -27,6 +26,14 @@ interface FidelioSource
 
     /** En büyük kimlik (kimlik penceresinin başlangıcı); view boşsa null. */
     public function maxId(string $entity): ?string;
+
+    /**
+     * İçerideki misafirlerin rezervasyon kimlikleri (büyükten küçüğe), bir kez okunur: durum süzgeci + iş gününden $days gün öncesinden
+     * yarına dek geliş aralığı. Daha önce gelenler olağan kimlik pencereleriyle aktarılır.
+     *
+     * @return list<string>
+     */
+    public function inHouseIds(int $days, string $businessDate): array;
 
     /**
      * Kimlik listesine göre satırlar: profiles ve identities (PROFILE_ID), reservations ve guests (RESERVATION_ID), balances (POSTING_RES_ID).

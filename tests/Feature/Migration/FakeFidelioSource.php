@@ -68,6 +68,24 @@ class FakeFidelioSource implements FidelioSource
         return $ids ? (string) max($ids) : null;
     }
 
+    /** @var list<array{0: int, 1: string}> okunan içerideki misafir listeleri (gün, iş günü) */
+    public array $inHouseReads = [];
+
+    public function inHouseIds(int $days, string $businessDate): array
+    {
+        $this->inHouseReads[] = [$days, $businessDate];
+        if ($this->failAfter === 0) {
+            throw new \RuntimeException('ORA-12541: dinleyici yok');
+        }
+        $from = date('Y-m-d', strtotime($businessDate.' -'.$days.' days'));
+        $to = date('Y-m-d', strtotime($businessDate.' +2 days'));
+        $ids = array_values(array_unique(array_map(fn ($r) => (string) $r['RESERVATION_ID'], array_filter($this->reservations,
+            fn ($r) => in_array((int) $r['CALCULATEDSTATUS'], [2, 3, 4, 8], true) && substr((string) $r['ARRIVALDATE'], 0, 10) >= $from && substr((string) $r['ARRIVALDATE'], 0, 10) < $to))));
+        rsort($ids, SORT_NUMERIC);
+
+        return $ids;
+    }
+
     /** @return list<array<string, mixed>> */
     private function list(string $entity): array
     {
@@ -97,9 +115,6 @@ class FakeFidelioSource implements FidelioSource
         $keep = array_values(array_filter($list, function ($r) use ($window, $strategy, $key, $keyColumn, $idColumn) {
             $k = $key($r[$keyColumn] ?? null);
             $id = (int) $r[$idColumn];
-            if ($strategy === 'in_house') {
-                return in_array((int) $r['CALCULATEDSTATUS'], [2, 3, 4, 8], true) && (! isset($window['id']) || $id < (int) $window['id']);
-            }
             if ($strategy === 'id') {
                 $lower = (int) $window['upper'] - (int) $window['span'];
                 if (isset($window['floor'])) {
@@ -146,6 +161,14 @@ class FakeFidelioSource implements FidelioSource
     public function rowsByIds(string $entity, array $ids): iterable
     {
         $this->byIds[] = [$entity, count($ids)];
+        if ($entity === 'reservations') {   // OdbcFidelioSource gibi: geceler rezervasyon, gece sırasıyla
+            $rows = array_values(array_filter($this->reservations, fn ($r) => in_array((string) $r['RESERVATION_ID'], array_map('strval', $ids), true)));
+            usort($rows, fn ($a, $b) => [(int) $a['RESERVATION_ID'], $a['DETAIL_DATE']] <=> [(int) $b['RESERVATION_ID'], $b['DETAIL_DATE']]);
+
+            yield from $this->emit($rows);
+
+            return;
+        }
         [$list, $column] = match ($entity) {
             'profiles' => [array_merge($this->profiles, $this->lateProfiles), 'PROFILE_ID'],
             'guests' => [$this->guests, 'RESERVATION_ID'],

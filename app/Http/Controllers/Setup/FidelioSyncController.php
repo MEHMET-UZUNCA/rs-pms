@@ -20,7 +20,7 @@ use Throwable;
  */
 class FidelioSyncController extends Controller
 {
-    public const ACTIONS = ['start', 'pause', 'resume', 'restart', 'run', 'estimate', 'catchup'];
+    public const ACTIONS = ['start', 'pause', 'resume', 'restart', 'run', 'estimate', 'catchup', 'skip_in_house'];
 
     public const MASTER = ['auto_on', 'auto_off', 'pause_all'];
 
@@ -84,8 +84,9 @@ class FidelioSyncController extends Controller
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'span' => ['required', 'integer', 'between:'.FidelioSyncService::MIN_SPAN.','.FidelioSyncService::MAX_SPAN],
             'window_days' => ['required', 'integer', 'between:'.FidelioSyncService::MIN_DAYS.','.FidelioSyncService::MAX_DAYS],
+            'in_house_days' => ['nullable', 'integer', 'between:0,3650'],
             'quiet_from' => ['nullable', 'date_format:H:i', 'required_with:quiet_to'], 'quiet_to' => ['nullable', 'date_format:H:i', 'required_with:quiet_from'],
-        ], [], collect(['min_batch', 'max_batch', 'start_batch', 'step', 'target_seconds', 'slow_seconds', 'every_minutes', 'min_every_minutes', 'stop_at', 'strategy', 'start_id', 'start_date', 'span', 'window_days'])
+        ], [], collect(['min_batch', 'max_batch', 'start_batch', 'step', 'target_seconds', 'slow_seconds', 'every_minutes', 'min_every_minutes', 'stop_at', 'strategy', 'start_id', 'start_date', 'span', 'window_days', 'in_house_days'])
             ->mapWithKeys(fn ($f) => [$f => __('pms.fidelio_sync.'.$f)])->all() + ['quiet_from' => __('pms.fidelio_sync.quiet_window'), 'quiet_to' => __('pms.fidelio_sync.quiet_window')]);
         $sync->configure(app(Property::class)->id, $entity, $data + ['adaptive' => $request->boolean('adaptive')], $request->user()?->id);
 

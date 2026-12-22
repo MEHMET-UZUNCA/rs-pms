@@ -1148,6 +1148,12 @@ Kaya, Ayşe
         'catchup' => 'Yenileri al',
         'done_catchup' => ':entity: başlangıçtan sonra Fidelio\'da açılan kayıtlar aktarılıyor.',
         'err_catchup' => 'Yenileri almak yalnız kimlik penceresinde, başlangıç ID okunduktan sonra yapılır.',
+        'in_house_days' => 'İçeridekiler: son kaç günün gelişleri',
+        'window_in_house' => 'içerideki misafirler, son :days günün gelişleri · :count rezervasyon (liste bir kez okundu)',
+        'skip_in_house' => 'İçeridekileri atla',
+        'skip_in_house_confirm' => 'İçerideki misafir geçişi atlansın mı? Kimlik pencereleri bu rezervasyonları yine getirir, yalnız daha sonra.',
+        'done_skip_in_house' => ':entity: içerideki misafir geçişi atlandı; kimlik pencereleriyle sürüyor.',
+        'err_skip_in_house' => 'İçerideki misafir geçişi zaten bitti.',
     ],
 
     'services' => ['via_scheduler' => 'Zamanlayıcı çalıştırır — ayrı satır gerekmez', 'title' => 'Cron / Arka plan servisleri', 'subtitle' => 'Sunucu crontab satırları ve her servisin çalışıp çalışmadığı', 'service' => 'Servis', 'last' => 'Son çalışma işareti',

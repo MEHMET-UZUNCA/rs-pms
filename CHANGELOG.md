@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı: içerideki misafir geçişi ve canlı eşitleme Fidelio'yu taramaz.** Durum süzgeci (`CALCULATEDSTATUS`) indekssizse her
+  sayfada view'ın tamamını tarıyordu.
+  - İçerideki misafirler: yanına geliş aralığı (iş gününden 60 gün geriye – yarın; ekrandan ayarlanır). Kimlik listesi bir kez okunur,
+    imleçte tutulur; partiler listeden yürür. Daha eski gelişler kimlik pencereleriyle gelir, kimse kaybolmaz.
+    Liste okuma süresi ekranda; yönetici *İçeridekileri atla* ile geçişi atlayabilir.
+  - Canlı eşitleme: tek OR süzgeci yerine her biri kendi aralığıyla dört sorgu (içeride, gelişler, çıkışlar, son değişenler); kimlikler PHP'de birleşir.
+  - Koruma: yalnız durum süzgeçli sorgu artık reddedilir. Geçiş `2026_12_27_130000`. docs/06 §6.6. (M.U)
 - **Fidelio aktarımı: pencereli sayfalama (kimlik aralığı varsayılan, tarih penceresi seçenek).** Canlıda view'ın tamamını sıralayan sorgu
   1 satır için ~20 sn sürdü; artık her parti küçük bir pencere süzer, `ORDER BY` yalnız pencerenin içinde.
   - Kimlik aralığı: `PROFILE_ID < üst AND PROFILE_ID >= üst − genişlik`, en büyükten. Başlangıç `MAX(PROFILE_ID)` bir kez okunur

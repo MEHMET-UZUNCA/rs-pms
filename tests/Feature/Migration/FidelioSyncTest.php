@@ -524,8 +524,10 @@ class FidelioSyncTest extends DomainTestCase
             ." AND (CREATIONDATE < TO_DATE('2024-01-15 23:59:00', 'YYYY-MM-DD HH24:MI:SS') OR (CREATIONDATE = TO_DATE('2024-01-15 23:59:00', 'YYYY-MM-DD HH24:MI:SS') AND PROFILE_ID < 1003))"
             .' ORDER BY CREATIONDATE DESC, PROFILE_ID DESC) WHERE ROWNUM <= 100',
             $odbc->pageSql('profiles', ['strategy' => 'date', 'from' => '2024-01-09', 'to' => '2024-01-16', 'key' => '2024-01-15 23:59:00', 'id' => '1003'], 100));
-        $this->assertSame('SELECT * FROM (SELECT RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE CALCULATEDSTATUS IN (2, 3, 4, 8) AND RESERVATION_ID < 900'
-            .' GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID DESC) WHERE ROWNUM <= 100', $odbc->pageSql('reservations', ['strategy' => 'in_house', 'id' => '900'], 100));
+        // İçerideki misafirler: durum süzgecinin yanında geliş aralığı (iş gününden 60 gün geriye – yarın), liste bir kez
+        $this->assertSame("SELECT * FROM (SELECT RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE ARRIVALDATE >= TO_DATE('2026-10-23', 'YYYY-MM-DD')"
+            ." AND ARRIVALDATE < TO_DATE('2026-12-24', 'YYYY-MM-DD') AND CALCULATEDSTATUS IN (2, 3, 4, 8) GROUP BY RESERVATION_ID) WHERE ROWNUM <= 5001",
+            $odbc->inHouseSql(60, '2026-12-22'));
         $this->assertSame('SELECT MAX(PROFILE_ID) AS M FROM V8LIVE.PRO_ISV_PROFILEINFO', $odbc->maxIdSql('profiles'));
         // Alt okumalar: yalnız kimlik listesi, ORDER BY yok (sıra PHP'de)
         $this->assertSame('SELECT * FROM V8LIVE.PRO_GIYKIMBIL WHERE PROFILE_ID IN (1, 2) AND ROWNUM <= 101', $odbc->idsSql('identities', ['1', '2']));
@@ -533,25 +535,33 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame([['RESERVATION_ID' => '7', 'DETAIL_DATE' => '2024-01-01'], ['RESERVATION_ID' => '7', 'DETAIL_DATE' => '2024-01-02'], ['RESERVATION_ID' => '10', 'DETAIL_DATE' => '2023-01-01']],
             OdbcFidelioSource::sortRows([['RESERVATION_ID' => '10', 'DETAIL_DATE' => '2023-01-01'], ['RESERVATION_ID' => '7', 'DETAIL_DATE' => '2024-01-02'],
                 ['RESERVATION_ID' => '7', 'DETAIL_DATE' => '2024-01-01']], 'RESERVATION_ID, DETAIL_DATE'));
-        $live = $odbc->liveSql(3, 15, '42', 200);
-        $this->assertStringContainsString('WHERE (CALCULATEDSTATUS IN (2, 3, 4, 8) OR (ARRIVALDATE >= TRUNC(SYSDATE) - 1 AND ARRIVALDATE < TRUNC(SYSDATE) + 4)', $live);
-        $this->assertStringContainsString('OR LASTUPDATETIME >= SYSDATE - 15 / 1440) AND RESERVATION_ID > 42 GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID) WHERE ROWNUM <= 200', $live);
+        // Canlı eşitleme: OR yerine her biri kendi aralığıyla dört sorgu (OR süzgeci indeks kullanamaz)
+        $live = $odbc->liveSql(3, 15);
+        $this->assertSame([
+            'SELECT * FROM (SELECT RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE ARRIVALDATE >= TRUNC(SYSDATE) - 60 AND ARRIVALDATE < TRUNC(SYSDATE) + 2 AND CALCULATEDSTATUS IN (2, 3, 4, 8) GROUP BY RESERVATION_ID) WHERE ROWNUM <= 5001',
+            'SELECT * FROM (SELECT RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE ARRIVALDATE >= TRUNC(SYSDATE) - 1 AND ARRIVALDATE < TRUNC(SYSDATE) + 4 GROUP BY RESERVATION_ID) WHERE ROWNUM <= 5001',
+            'SELECT * FROM (SELECT RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE DEPARTUREDATE >= TRUNC(SYSDATE) - 1 AND DEPARTUREDATE < TRUNC(SYSDATE) + 4 GROUP BY RESERVATION_ID) WHERE ROWNUM <= 5001',
+            'SELECT * FROM (SELECT RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE LASTUPDATETIME >= SYSDATE - 15 / 1440 GROUP BY RESERVATION_ID) WHERE ROWNUM <= 5001',
+        ], $live);
         $this->assertSame("SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_POSTINGS WHERE POSTING_DATE >= TO_DATE('2026-12-01', 'YYYY-MM-DD') AND POSTING_DATE < TO_DATE('2026-12-01', 'YYYY-MM-DD') + 1"
             .' AND POSTING_ID > 5 ORDER BY POSTING_ID) WHERE ROWNUM <= 1000', $odbc->postingsSql('2026-12-01', '5', 1000));
         $this->assertStringEndsWith('AND ROWNUM <= 50000', $odbc->closedSql());
         $this->assertSame(['SELECT 1 AS OK FROM DUAL WHERE ROWNUM <= 1', 'SELECT PROFILE_ID FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE ROWNUM <= 1'], $odbc->pingSql());
 
         // Koruma: her yol geçer, WHERE ya da ROWNUM'suz sorgu reddedilir
-        foreach ([$odbc->pageSql('profiles', ['strategy' => 'id', 'upper' => '10', 'span' => 200], 100), $odbc->pageSql('reservations', ['strategy' => 'in_house'], 100),
+        foreach ([$odbc->pageSql('profiles', ['strategy' => 'id', 'upper' => '10', 'span' => 200], 100), $odbc->inHouseSql(60, '2026-12-22'),
             $odbc->pageSql('profiles', ['strategy' => 'date', 'from' => '2024-01-01', 'to' => '2024-01-08'], 100), $odbc->idsSql('guests', ['1']),
-            $live, $odbc->postingsSql('2026-12-01', null, 10), $odbc->closedSql(), ...$odbc->pingSql()] as $sql) {
+            ...$live, $odbc->postingsSql('2026-12-01', null, 10), $odbc->closedSql(), ...$odbc->pingSql()] as $sql) {
             OdbcFidelioSource::assertBounded($sql);
         }
         // ADAY 1'in bütün view'ı sıralayan sorgusu da (WHERE ve ROWNUM'u olsa bile pencere süzgeci yok) reddedilir
         foreach (['SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO', 'SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE PROFILE_ID > 1',
             'SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE ROWNUM < 5',
             'SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE CREATIONDATE IS NOT NULL ORDER BY CREATIONDATE DESC, PROFILE_ID DESC) WHERE ROWNUM <= 100',
-            'SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE PROFILE_ID < 500 ORDER BY PROFILE_ID DESC) WHERE ROWNUM <= 100'] as $sql) {
+            'SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE PROFILE_ID < 500 ORDER BY PROFILE_ID DESC) WHERE ROWNUM <= 100',
+            // yalnız durum süzgeci (indekssiz: her sayfada view'ın tamamı taranır) ve ADAY 1'in OR'lu canlı sorgusu
+            'SELECT * FROM (SELECT RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE CALCULATEDSTATUS IN (2, 3, 4, 8) GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID DESC) WHERE ROWNUM <= 100',
+            'SELECT * FROM (SELECT RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE (CALCULATEDSTATUS IN (2, 3, 4, 8) OR LASTUPDATETIME >= SYSDATE) GROUP BY RESERVATION_ID) WHERE ROWNUM <= 200'] as $sql) {
             try {
                 OdbcFidelioSource::assertBounded($sql);
                 $this->fail('Sınırsız sorgu geçti: '.$sql);
@@ -577,9 +587,41 @@ class FidelioSyncTest extends DomainTestCase
         $this->source->reservations = array_merge($this->source->reservations, $extra(9010), $extra(9011));
         $this->batchSize('reservations', 2);
         $c = $this->sync->runBatch($this->property, 'reservations');
-        $this->assertSame(['in_house', 2, '9010'], [$c->phase, (int) $c->last_rows, $c->last_id]);   // 9011, 9010
+        $this->assertSame(['in_house', 2, '9010', ['9011', '9010', '9002']], [$c->phase, (int) $c->last_rows, $c->last_id, json_decode($c->in_house_ids, true)]);   // liste bir kez
+        $this->assertNotNull($c->last_window_ms);   // liste okuma süresi ekranda
         $c = $this->sync->runBatch($this->property, 'reservations');
-        $this->assertSame(['id', 1, null, null], [$c->phase, (int) $c->last_rows, $c->last_key, $c->last_id]);   // 9002, aşama bitti
+        $this->assertSame(['id', 1, null, null, null], [$c->phase, (int) $c->last_rows, $c->last_key, $c->last_id, $c->in_house_ids]);   // 9002, aşama bitti
+        $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
+        $this->assertSame([[60, substr($bd, 0, 10)]], $this->source->inHouseReads);   // ikinci parti Fidelio'yu yeniden taramadı
+        $this->assertSame([['reservations', 2], ['reservations', 1]], array_values(array_filter(array_slice($this->source->byIds, 3), fn ($b) => $b[0] === 'reservations')));
+    }
+
+    public function test_in_house_pass_uses_an_arrival_range_older_guests_come_by_id_windows_and_admin_can_skip(): void
+    {
+        $this->reservationRows();
+        $this->runUntilDone('profiles');
+        $this->sync->configure($this->property, 'reservations', ['in_house_days' => 30]);   // 9002 40 gün önce geldi: aralık dışında
+        $this->sync->control($this->property, 'reservations', 'start');
+        $c = $this->sync->runBatch($this->property, 'reservations');
+        $this->assertSame(['id', 0, null], [$c->phase, (int) $c->last_rows, $c->in_house_ids]);   // içeride (aralıkta) kimse yok: geçiş biter
+        $this->assertSame(0, DB::table('pms_reservations')->where('legacy_id', '9002')->count());
+        $this->runUntilDone('reservations');   // kimlik pencereleri hepsini getirir: kimse kaybolmaz
+        $this->assertSame('in_house', DB::table('pms_reservations')->where('legacy_id', '9002')->value('status'));
+
+        // Yönetici yavaş geçişi atlayabilir
+        $this->sync->control($this->property, 'reservations', 'restart');
+        $this->assertSame('in_house', $this->cursor('reservations')->phase);
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user)->post(route('setup.fidelio-sync.control', ['reservations', 'skip_in_house']))->assertSessionHasNoErrors();
+        $this->assertSame('id', $this->cursor('reservations')->phase);
+        $this->post(route('setup.fidelio-sync.control', ['reservations', 'skip_in_house']))->assertSessionHasErrors('sync');   // zaten bitti
+        $form = ['adaptive' => '1', 'start_batch' => 50, 'step' => 10, 'min_batch' => 20, 'max_batch' => 2000, 'target_seconds' => 20, 'slow_seconds' => 90,
+            'every_minutes' => 5, 'min_every_minutes' => 2, 'stop_at' => '', 'strategy' => 'id', 'start_id' => '', 'start_date' => '', 'span' => 200, 'window_days' => 7];
+        $this->post(route('setup.fidelio-sync.entity', 'reservations'), ['in_house_days' => 4000] + $form)->assertSessionHasErrors('in_house_days');
+        $this->post(route('setup.fidelio-sync.entity', 'reservations'), ['in_house_days' => 45] + $form)->assertSessionHasNoErrors();
+        $this->assertSame(45, (int) $this->cursor('reservations')->in_house_days);
+        $this->get(route('setup.fidelio-sync'))->assertSee('reservations-in_house_days', false);
     }
 
     public function test_odbc_source_reports_missing_driver_or_dsn(): void
