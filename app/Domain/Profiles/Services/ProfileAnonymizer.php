@@ -3,7 +3,6 @@
 namespace App\Domain\Profiles\Services;
 
 use App\Domain\Migration\LegacyRawRecords;
-use App\Domain\Migration\LegacyStays;
 use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
@@ -51,8 +50,6 @@ class ProfileAnonymizer
             DB::table('pms_payment_tokens')->where('profile_id', $profile->id)->delete();
             DB::table('pms_reservations')->where('profile_id', $profile->id)->update(['booker_name' => null]);
             DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profile->id)->update(['old_values' => null, 'new_values' => null]);
-            // Fidelio geçmiş konaklamaları (salt okunur liste): profilin ve ona birleştirilmiş profillerin satırları silinir
-            LegacyStays::forgetProfile((int) $profile->property_id, $profile->id, LegacyStays::legacyIdsOf($profile->id));
             $this->scrubLegacyRaw($profile);
             Audit::record('profile', $profile->id, 'anonymized', null, ['reason' => $reason], null, $profile->property_id);
         });

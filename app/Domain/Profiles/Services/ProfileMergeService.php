@@ -2,7 +2,6 @@
 
 namespace App\Domain\Profiles\Services;
 
-use App\Domain\Migration\LegacyStays;
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
 use Illuminate\Support\Collection;
@@ -182,10 +181,6 @@ class ProfileMergeService
                 if ($n) {
                     $moved[$table.'.'.$column] = $n;
                 }
-            }
-            // Fidelio geçmişi: asıl misafir ile ek misafiri birleşirse aynı konaklamanın misafir satırı kalır
-            if ($n = LegacyStays::dedupe($keep->id)) {
-                $moved['pms_legacy_stays.dropped'] = $n;
             }
             // keep ↔ drop bağlantısı keep → keep olmaz
             DB::table('pms_profile_relations')->where('profile_id', $keep->id)->whereColumn('profile_id', 'related_profile_id')->delete();

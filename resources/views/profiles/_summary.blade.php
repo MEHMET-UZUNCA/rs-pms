@@ -49,6 +49,12 @@
                         <td @class(['text-right tabular-nums', 'text-muted italic' => ! $h->revenue_posted]) data-room-revenue="{{ $h->revenue_posted ? 'posted' : 'planned' }}" title="{{ __($h->revenue_posted ? 'pms.prof.revenue_posted' : 'pms.prof.revenue_planned') }}">{{ $money($h->room_revenue) }}</td>
                     @endif
                     <td>{{ __('pms.res.statuses.'.$h->status) }}</td></tr>
+                @if (! $fid && $h->extras)
+                    {{-- Konaklamanın trace / istekleri, özel istekleri, notları (misafir yeniden geldiğinde görülsün) --}}
+                    <tr data-history-extras="{{ $h->id }}"><td colspan="9" class="text-[12px] whitespace-normal">
+                        @foreach (['traces', 'requests', 'notes'] as $kind)@if ($h->extras[$kind])<div><span class="text-muted">{{ __('pms.prof.history_'.$kind) }}:</span> {{ implode(' · ', $h->extras[$kind]) }}</div>@endif @endforeach
+                    </td></tr>
+                @endif
             @empty
                 <tr><td colspan="9" class="text-muted">{{ __('pms.prof.no_history') }}</td></tr>
             @endforelse
