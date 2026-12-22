@@ -218,6 +218,21 @@
 - **FD-6: ters kayıt ve aktarım dövizi taşır:** ters kayıt, aktarım, bölme ve düzeltme satırları para birimini, döviz tutarını ve kuru
   kaybediyordu; iptal edilen EUR depozito iade edilebiliyor, elde duran TRY depozito iade edilemiyordu. Girişte depozito → misafir defteri
   aktarımı da para birimi başına yazılır. İade sınırı çevrilmiş ödemeyi alınmış saymaz (düzeltmeden önceki kayıtlarda da). Test: `FinanceFixesTest`.
+- **Aynı oda / aynı gece iki konaklayan uyarısı**: parti aktarımı SHARENUMBER'sız aynı odaya yazılmış iki konaklayanı yine yazar ama artık
+  uyarır (sonuçta sayı, panelde uyarı) ve Mutabakat'ta yeni "Aynı odada iki konaklayan" bölümü oda, geceler ve iki onay numarasını
+  listeler (yalnız gelecek / içeride; günübirlik + konaklayan ve geçmiş uyarı değil). Canlı eşitlemenin "oda dolu" beklemesi hata değil
+  "oda bekliyor" sayılır: her turda yeniden denenir, hata sayacı şişmez, Geçiş Merkezi'nde ayrı gösterilir. Günübirlik giriş istisnasının
+  yalnız eşitlemede geçtiği ekran isteğiyle de sınandı. (M.U)
+- **Atlanan devir ve döviz satırı mutabakatı (Yazılımcı 3 incelemesi)**: devri aktarılmamış rezervasyonun mutabakat satırı RS PMS bakiyesini
+  de yazar; sıfırsa "devir aktarılmadı", değilse "elle girilmiş, tutarı kontrol edin" der, birimler farklı olduğu için satır kendiliğinden
+  kapanmaz. Karışık birimli rezervasyonda yerel satır panelle aynı kodla (TRY). Önceki aktarımda devri yazılmış, sonra birimi uyuşmayan
+  rezervasyon ayrıca sayılır. Günün hareketlerinde yerel birimi tutmayan tek satır artık POS / oda geliri karşılaştırmasını durdurmaz:
+  birimiyle ayrı fark satırı olur, kalan karşılaştırılır. Veri farkında HES kodu, medeni hal, gerekçe metni ve iletişim değeri de kişisel
+  sayılır (örnek gösterilmez). (M.U)
+- **eslesme.json: ham kayda ham değer**: eşlenmiş bilinmeyen kodda veri farkının ham kaydına ve örneklerine yeniden Fidelio'nun ham
+  değeri yazılır ("RACK → BAR" etiketi yalnız rapor ve ekranda; 49b90ac etiketi ham kayda da yazıyordu). (M.U)
+- **Aktarım oda geliri para birimine göre**: rezervasyon aktarımı sonucundaki oda geliri toplamı (`room_amount`) artık para birimine göre
+  ayrı (TRY, EUP, USP …); önceden TL ve döviz tutarları tek sayıda toplanıyordu. (M.U)
 - **Veri farkı: kişisel kolon örnekleri her yerde gizli**: kişisel veri olabilecek kolonun örnekleri artık yalnız üstteki "kullanılmıyor"
   grubunda değil, ana tabloda ve CSV'de de gösterilmez ("kişisel veri olabilir, gösterilmez"). Yalnız gösterim; saklanan örnek değişmez. (M.U)
 - **eslesme.json ile eşlenmiş eksik kod**: Fidelio kodu eslesme.json ile çevrildiyse (RACK → BAR) eksik kod listesi, hata notu, aktarım

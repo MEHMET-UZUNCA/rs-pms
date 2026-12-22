@@ -110,7 +110,7 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->sync();
         $this->assertNull($this->res('8702'));
         $this->assertSame(['in_house', $trial->id], ['in_house', (int) DB::table('pms_rooms')->where('id', $this->room('DBL8'))->value('current_reservation_id')]);
-        $note = DB::table('pms_migration_changes')->where('legacy_id', '8702')->where('result', 'failed')->value('note');
+        $note = DB::table('pms_migration_changes')->where('legacy_id', '8702')->where('result', 'waiting')->value('note');   // oda dolu: hata değil, bekleme
         // HATA-36: not CLI dilinde metin değil, anahtar + parametre; ekranın dilinde çevrilir
         $this->assertSame(MigrationNote::make('pms.migration.room_occupied', ['res' => $trial->confirmation_number]), $note);
         $this->assertSame(__('pms.migration.room_occupied', ['res' => $trial->confirmation_number]), MigrationNote::render($note));
@@ -122,7 +122,7 @@ class ParallelPeriodFixesTest extends DomainTestCase
 
         // Mutabakat (bugün): Eşitleme sorunları bölümünde bir kez; aynı hata her turda yeni satır açmaz, sayaç artar
         $this->sync();
-        $failed = DB::table('pms_migration_changes')->where('legacy_id', '8702')->where('result', 'failed')->get();
+        $failed = DB::table('pms_migration_changes')->where('legacy_id', '8702')->where('result', 'waiting')->get();   // oda dolu: bekleme, hata değil
         $this->assertSame([2], $failed->pluck('repeat_count')->map(fn ($v) => (int) $v)->all());
         $this->assertNotNull($failed[0]->last_seen_at);
         $recon = app(ReconciliationService::class)->run($this->property, now()->toDateString());
@@ -295,7 +295,7 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->sync();
         $this->assertSame([$this->room('DBL4'), $this->room('DBL3')], [(int) $this->res('9101')->room_id, (int) $this->res('9102')->room_id]);
         $this->assertSame(['kept_manual'], array_slice($this->results('9101', 'room'), -1));
-        $failed = DB::table('pms_migration_changes')->where('legacy_id', '9102')->where('field', 'room')->where('result', 'failed')->value('note');
+        $failed = DB::table('pms_migration_changes')->where('legacy_id', '9102')->where('field', 'room')->where('result', 'waiting')->value('note');
         $this->assertSame('Room occupied: '.$this->res('9101')->confirmation_number, MigrationNote::render($failed));
     }
 

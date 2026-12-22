@@ -77,7 +77,13 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 
 Eşlenmiş kod RS PMS'te yoksa eksik olan eşlenmiş koddur (`RACK → BAR`'da `BAR`): Geçiş Merkezi'nin eksik kod listesi, hata notu, aktarım
 raporu ve "Tanımı aç" onu kullanır (açılan tanımın `legacy_id`'si Fidelio kodu `RACK`); ekran ikisini birlikte "RACK → BAR" diye gösterir
-(`pms_legacy_missing_codes.source_code`). Eşleme yalnız klasörden (CSV) aktarımda okunur.
+(`pms_legacy_missing_codes.source_code`). Veri farkının ham kaydına (`pms_legacy_extras`) ve örneklerine her zaman Fidelio'nun ham
+değeri (`RACK`) yazılır; "RACK → BAR" yalnız rapor ve ekrandadır. İki Fidelio kodu aynı RS PMS koduna eşlenirse (RACK → BAR, PUB → BAR)
+eksik kod satırı tektir ve son görülen Fidelio kodunu gösterir; açılan tanımın `legacy_id`'si de o koddur. Eşleme yalnız klasörden (CSV)
+aktarımda okunur.
+
+Rezervasyon aktarımının sonucundaki oda geliri toplamı (`room_amount`) para birimine göre ayrıdır (`{"TRY": …, "EUP": …}`): yerel ve
+döviz rezervasyonların tutarı tek sayıda toplanmaz.
 
 Döviz: otelin ödeme dövizleri EUP ("Pay Euro") ve USP ("Pay US Dollar") RS PMS'te ayrı satırdır (2 hane, Fidelio kimliği `legacy_id`'ye
 yazılabilir); EUR / USD'ye çevrilmez. Bankadaki karşılıkları kur kuralında (`source_currency_code` EUR / USD; kur elle, otomatik değil)
@@ -109,7 +115,11 @@ eşitlemede (gece fiyatları) ve mutabakatta (yerel birim) aynıdır. **Bilinmey
 kod listesine yazılır (para birimi tanımlanıp yeniden okunur); devirde o rezervasyon devir almaz: atlanan tutar para birimine göre ayrı
 toplamda ve rezervasyon sayısıyla raporlanır (`fidelio_balance_skipped`, `skipped_reservations`; panel, `pms:fidelio-sync --balances`),
 "Fidelio = aktarılan" eşitliği atlananı içermez. Mutabakat o rezervasyonu karşılaştırmaz, "devir aktarılmadı" satırında Fidelio tutarını
-kendi biriminde gösterir; öteki rezervasyonların karşılaştırması sürer.
+kendi biriminde gösterir (yerel birimli satırlar otelin koduyla: TRL → TRY); öteki rezervasyonların karşılaştırması sürer. Satıra RS PMS
+bakiyesi de yazılır: sıfırsa "devir aktarılmadı", değilse "elle ya da önceki aktarımla girilmiş, tutarı kontrol edin". Birimler farklı
+olduğundan sistem eşit demez, satır kendiliğinden kapanmaz (Varsayılan (Suite8)). Önceki aktarımda devri yazılmış rezervasyon sonra birim
+uyuşmazlığına düşerse sonuçta ayrıca sayılır (`skipped_posted_before`, panelde "folyoda duruyor: kontrol edin"). Günün hareketlerinde de
+aynı kural: yerel birimi tutmayan satır POS / oda geliri karşılaştırmasını durdurmaz, birimiyle ayrı fark satırı olur, kalan karşılaştırılır.
 ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bankadaki döviz"le yazar (EUP → EUR, USP → USD;
 `pms_exchange_rate_rules.source_currency_code`).
 
@@ -125,8 +135,14 @@ ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bank
 - Müsaitlik gece gecedir: paylaşım yalnız bazı gecelerdeyse (biri erken çıkar, geç gelir) ortak gecede tek oda, kalan gecelerde kendi odası.
 - **SHARENUMBER'sız aynı oda / aynı gece:** canlı veride hepsi günübirlik ("Day use history": günübirlik + konaklayan ya da birden çok
   günübirlik). Canlı eşitleme günübirliği oda dolu saymaz (gelen günübirlik de, içerideki günübirlik de); giriş Fidelio'da yapılmıştır.
-  Konaklayan iki misafir numarasız aynı odadaysa: parti aktarımı ikisini de yazar (uyarısız); canlı eşitleme sonra gelen yeni içerideki
-  misafiri "oda dolu" diye bekletir (her turda yeniden denenir, oda boşalınca aktarılır; kayıt kaybolmaz), beklenenin girişini işlemez.
+  Konaklayan iki misafir numarasız aynı odadaysa: parti aktarımı ikisini de yazar (engellemez) ama sessiz geçmez: partinin sonucunda
+  uyarı ve sayı (`double_booked`, panelde "aynı oda / aynı gece iki konaklayan"), Mutabakat'ta "Aynı odada iki konaklayan" bölümü (oda,
+  geceler, iki onay numarası; `DoubleOccupancy`). Yalnız gelecek ve içerideki konaklayan + konaklayan uyarıdır; günübirlik + konaklayan,
+  ortak paylaşım grubu, geçmiş ya da iptal gece uyarı değildir (Varsayılan (Suite8)). Canlı eşitleme sonra gelen yeni içerideki misafiri
+  "oda dolu" diye bekletir, beklenenin girişini işlemez: sonuç hata değil `waiting` ("oda bekliyor"); her turda yeniden denenir, kayıt
+  başına tek satırın sayacı artar (×n), hata sayacı şişmez; Geçiş Merkezi'nde "N kayıt odanın boşalmasını bekliyor", oda boşalınca
+  kendiliğinden işlenir, kayıt kaybolmaz. Günübirlik istisnası (`checkInLocked`) yalnız eşitleme bağlamında (SyncContext) geçerlidir:
+  ekran, blok girişi ve öteki girişler dolu odaya giriş yapamaz.
 
 Eksik kod hatası kodla birlikte yazılır ("rate_codes DAV CASINO RS PMS'te yok"; önceden kod "'…'" diye maskeleniyordu).
 

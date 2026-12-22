@@ -4,6 +4,7 @@ namespace Tests\Feature\Migration;
 
 use App\Console\Commands\LegacyPromote;
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\LegacyGapRecorder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -64,6 +65,28 @@ class LegacyGapTest extends DomainTestCase
         $this->assertSame([1, 1], [$this->gaps()['NEWCOL|schema_added'], $this->gaps()['HOBBY|schema_removed']]);
     }
 
+    /** eslesme.json ile çevrilen bilinmeyen kodda ham kayda Fidelio'nun ham değeri yazılır; "AAA → BBB" yalnız rapor / ekran (Yazılımcı 3 bulgu 2). */
+    public function test_mapped_unknown_code_keeps_the_raw_fidelio_value_in_the_raw_record(): void
+    {
+        $dir = sys_get_temp_dir().'/fidelio-gap-map-'.uniqid();
+        mkdir($dir);
+        $row = self::row('1', ['NATION' => 'ZZ', 'COUNTRY' => 'ZZ']);
+        $h = fopen($dir.'/PRO_ISV_PROFILEINFO.csv', 'w');
+        fputcsv($h, array_keys($row), ';', '"', '');
+        fputcsv($h, array_map(fn ($v) => (string) $v, array_values($row)), ';', '"', '');
+        fclose($h);
+        file_put_contents($dir.'/eslesme.json', json_encode(['countries' => ['ZZ' => 'QQ']]));
+        try {
+            $report = app(FidelioImporter::class)->run($this->property, $dir, ['only' => ['profiles']]);
+        } finally {
+            array_map('unlink', glob($dir.'/*'));
+            rmdir($dir);
+        }
+        $this->assertSame(['ZZ → QQ'], array_keys($report['missing_codes']['countries'] ?? []));
+        $this->assertSame('ZZ', json_decode((string) DB::table('pms_legacy_extras')->where('legacy_id', '1')->value('data'), true)['countries'] ?? null);
+        $this->assertSame(['ZZ'], json_decode((string) DB::table('pms_legacy_field_gaps')->where('column_name', 'countries')->value('examples'), true));
+    }
+
     public function test_screen_csv_decision_and_promote(): void
     {
         $this->import([self::row('1', ['HOBBY' => 'Golf']), self::row('2', ['HOBBY' => 'Yelken']), self::row('3')]);
@@ -119,6 +142,11 @@ class LegacyGapTest extends DomainTestCase
         $this->assertStringNotContainsString('0004', (string) $page->getContent());
         $this->assertStringNotContainsString('05331234567', (string) $page->getContent());
         $this->assertStringContainsString('0004', (string) DB::table('pms_legacy_field_gaps')->where('column_name', 'NOTE1')->value('examples'));
+        // Maske listesi: HES kodu, medeni hal, serbest metin gerekçe, iletişim değeri yedek adı (Yazılımcı 3 bulgu 5)
+        foreach (['HES_CODE', 'MEDENIHALI', 'RATEDIFFREASON', 'pms_profile_communications.value'] as $column) {
+            $this->assertTrue(LegacyGapRecorder::personal($column), $column);
+        }
+        $this->assertFalse(LegacyGapRecorder::personal('RATECODE'));
 
         // Tarih kolonu: çevrilir; okunamayan atlanır. Sayı kolonu: sayı olmayan atlanır. Komut yarıda durmaz.
         $this->artisan('pms:legacy-promote', ['--field' => 'wedding_date', '--from' => 'WEDDING'])->assertSuccessful()->expectsOutputToContain('bilinmiyor');

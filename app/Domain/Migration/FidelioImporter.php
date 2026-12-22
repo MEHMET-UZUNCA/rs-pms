@@ -1361,7 +1361,8 @@ class FidelioImporter
     {
         $batch = $this->batch('reservations', $file);
         $stats = ['read_rows' => 0, 'reservations' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0,
-            'by_status' => [], 'nights' => 0, 'room_amount' => 0.0, 'skipped_reasons' => []];
+            'by_status' => [], 'nights' => 0, 'room_amount' => [], 'skipped_reasons' => [], 'double_booked' => 0, 'double_booked_list' => []];
+        $saved = [];   // room_amount: para birimi → tutar (karışık toplam yok)
         $cutoff = $this->options['from'];
 
         // Rezervasyon × gün satırlarını grupla; kesimden önce ayrılanlar (geçmiş) rezervasyon olarak yazılmaz, yalnız ham kaydı yazılır.
@@ -1428,14 +1429,15 @@ class FidelioImporter
 
                     continue;
                 }
-                [$ids, $created, $nights, $amount, $from, $to] = $result;
+                [$ids, $created, $nights, $amount, $from, $to, $currency] = $result;
                 $this->gaps->record($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows,
                     $this->touched + ['RESERVATION_ID' => true, 'DEPARTUREDATE' => true, 'CALCULATEDSTATUS' => true], $created, $this->issues,
                     (bool) $this->anonymized(DB::table('pms_reservations')->whereIn('id', $ids)->whereNotNull('profile_id')->pluck('profile_id')->map(fn ($v) => (int) $v)->all()));   // KVKK: ham ad yazılmaz
                 $stats[$created ? 'created' : 'updated'] += count($ids);
+                array_push($saved, ...$ids);
                 $stats['by_status'][$status] = ($stats['by_status'][$status] ?? 0) + count($ids);
                 $stats['nights'] += $nights;
-                $stats['room_amount'] = round($stats['room_amount'] + $amount, 2);
+                $stats['room_amount'][$currency] = round(($stats['room_amount'][$currency] ?? 0.0) + $amount, 2);
                 $min = $min === null || $from < $min ? $from : $min;
                 $max = $max === null || $to > $max ? $to : $max;
             } catch (Throwable $e) {
@@ -1448,6 +1450,10 @@ class FidelioImporter
         }
 
         $stats['raw_only'] = $this->storeRawOnly($past);
+        // Aynı oda / aynı gece iki konaklayan (SHARENUMBER yok): yazılır ama uyarılır; liste mutabakatta (DoubleOccupancy)
+        $double = DoubleOccupancy::find($this->propertyId, $this->property->current_business_date->toDateString(), $saved);
+        $stats['double_booked'] = count($double);
+        $stats['double_booked_list'] = array_slice($double, 0, 20);
 
         // Onay numarası serisi aktarılan Fidelio numaralarının üstünden devam eder (dilimde: dilimden önce, raiseConfirmation)
         if ($maxNumber = $this->maxConfirmation()) {
@@ -1718,7 +1724,8 @@ class FidelioImporter
 
         $this->dropLateStay($legacy);   // konaklama artık RS PMS'te sayılır (inceleme A5)
 
-        return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to)];
+        return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to),
+            (string) ($header['currency_code'] ?? $this->property->base_currency)];
     }
 
     /**
@@ -1939,7 +1946,7 @@ class FidelioImporter
     {
         $batch = $this->batch('balances', $file);
         $stats = ['read' => 0, 'used' => 0, 'windows' => 0, 'posted' => 0, 'already' => 0, 'mismatch' => 0, 'skipped_ledger' => 0, 'not_in_house' => 0, 'failed' => 0,
-            'currency_skipped' => 0, 'fidelio_balance' => 0.0, 'imported_balance' => 0.0, 'skipped_reservations' => 0, 'fidelio_balance_skipped' => []];
+            'currency_skipped' => 0, 'fidelio_balance' => 0.0, 'imported_balance' => 0.0, 'skipped_reservations' => 0, 'skipped_posted_before' => 0, 'fidelio_balance_skipped' => []];
         $badBase = $badAmount = [];
         $this->loadReservationMap();
         $code = TransactionCode::query()->where('property_id', $this->propertyId)->where('code', $this->options['balance_code'])->first();
@@ -2004,6 +2011,10 @@ class FidelioImporter
         foreach ($badBase as $res => $raw) {
             unset($balances[$res]);
             $stats['failed']++;
+            // Önceki aktarımda devri yazılmış (folyoda duruyor), şimdi birim uyuşmuyor: "aktarılmadı" değil, ayrı sayılır (kontrol edilmeli)
+            if (DB::table('pms_postings')->where('idempotency_key', 'like', 'fidelio-balance-'.$res.'-%')->whereNull('reversed_by_id')->exists()) {
+                $stats['skipped_posted_before']++;
+            }
             $this->error($batch, (string) $res, MigrationNote::make('pms.migration.base_currency_mismatch', ['code' => $raw, 'base' => $this->property->base_currency]),
                 ['BASECURRENCY' => $raw]);
         }
@@ -2110,7 +2121,7 @@ class FidelioImporter
             // Eksik olan eşlenmiş (RS PMS'te aranan) koddur: liste, "Tanımı aç" ve pending() onu kullanır; Fidelio kodu yanında gösterilir
             $label = self::mappedLabel($mapped, $code);
             $this->report['missing_codes'][$kind][$label] = ($this->report['missing_codes'][$kind][$label] ?? 0) + 1;
-            $this->issues[] = [$kind, 'unknown_code', $label];
+            $this->issues[] = [$kind, 'unknown_code', $code];   // ham kayda Fidelio'nun ham değeri; "AAA → BBB" yalnız rapor / ekran
             $this->seen($kind, $mapped, $desc, $currency, $mapped !== $code ? $code : null);
             if ($required) {
                 throw new \RuntimeException(self::codeNote($kind, $mapped, $code));
@@ -2176,7 +2187,7 @@ class FidelioImporter
         if ($found === null) {
             $label = self::mappedLabel($mapped, $code);
             $this->report['missing_codes']['countries'][$label] = ($this->report['missing_codes']['countries'][$label] ?? 0) + 1;
-            $this->issues[] = ['countries', 'unknown_code', $label];
+            $this->issues[] = ['countries', 'unknown_code', $code];   // ham kayda Fidelio'nun ham değeri; "AAA → BBB" yalnız rapor / ekran
         }
 
         return $found;
@@ -2196,7 +2207,7 @@ class FidelioImporter
         if ($found === null) {
             $label = self::mappedLabel($mapped, $code);
             $this->report['missing_codes']['languages'][$label] = ($this->report['missing_codes']['languages'][$label] ?? 0) + 1;
-            $this->issues[] = ['languages', 'unknown_code', $label];
+            $this->issues[] = ['languages', 'unknown_code', $code];   // ham kayda Fidelio'nun ham değeri; "AAA → BBB" yalnız rapor / ekran
         }
 
         return $found;

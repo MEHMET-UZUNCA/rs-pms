@@ -84,7 +84,7 @@ class LiveSyncService
         $lock = $owner !== null ? Cache::restoreLock(FidelioSyncService::lockKey($propertyId), $owner)
             : Cache::lock(FidelioSyncService::lockKey($propertyId), FidelioSyncService::LOCK_SECONDS);
         if ($owner !== null ? ! $lock->isOwnedByCurrentProcess() : ! $lock->get()) {
-            return ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'failed' => 0, 'flagged' => 0, 'imported' => 0, 'busy' => 1];
+            return ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'failed' => 0, 'waiting' => 0, 'flagged' => 0, 'imported' => 0, 'busy' => 1];
         }
         try {
             return $this->runLocked($propertyId, $userId);
@@ -112,7 +112,7 @@ class LiveSyncService
     {
         $settings = MigrationSettings::for($propertyId);
         $adapter = SourceRegistry::pms($settings->pmsSource());
-        $this->stats = ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'failed' => 0, 'flagged' => 0, 'imported' => 0];
+        $this->stats = ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'failed' => 0, 'waiting' => 0, 'flagged' => 0, 'imported' => 0];
         MigrationSettings::remember($propertyId, 'live_sync', ['last_run_at' => now()->toDateTimeString()]);
         try {
             $records = $adapter->liveReservations($propertyId, (int) $settings->get('live_sync', 'days_ahead'));
@@ -356,7 +356,7 @@ class LiveSyncService
             if ($deferOnClash) {
                 return null;
             }
-            $this->log($r, $legacy, $field, $old, $new, 'failed', \App\Support\SafeError::of($e));
+            $this->log($r, $legacy, $field, $old, $new, self::roomOccupied($e) ? 'waiting' : 'failed', \App\Support\SafeError::of($e));
 
             return false;
         }
@@ -598,7 +598,16 @@ class LiveSyncService
         }
     }
 
-    /** Yeni içerideki misafir (walk-in) aktarılmadan önce: oda doluysa aktarılmaz, hata yazılır. */
+    /**
+     * "Oda dolu": hata değil bekleme (sonuç `waiting`). Kayıt her turda yeniden denenir; değişiklik kaydında aynı satırın sayacı artar
+     * (×n, ilk / son görülme), hata sayacı şişmez. Oda boşalınca kendiliğinden işlenir.
+     */
+    private static function roomOccupied(Throwable $e): bool
+    {
+        return str_contains($e->getMessage(), 'pms.migration.room_occupied');
+    }
+
+    /** Yeni içerideki misafir (walk-in) aktarılmadan önce: oda doluysa aktarılmaz, "oda bekliyor" yazılır (hata sayılmaz). */
     private function roomFree(int $propertyId, array $rec): bool
     {
         if ($rec['status'] !== 'in_house' || ! $rec['room']) {
@@ -611,9 +620,9 @@ class LiveSyncService
 
             return true;
         } catch (\RuntimeException $e) {
-            $this->stats['failed']++;
+            $this->stats['waiting']++;
             $this->record(['property_id' => $propertyId, 'reservation_id' => $r?->id, 'legacy_id' => Str::limit((string) $rec['id'], 50, ''),
-                'field' => 'status', 'old_value' => null, 'new_value' => 'in_house', 'result' => 'failed', 'note' => Str::limit(\App\Support\SafeError::of($e), 300, ''),
+                'field' => 'status', 'old_value' => null, 'new_value' => 'in_house', 'result' => 'waiting', 'note' => Str::limit(\App\Support\SafeError::of($e), 300, ''),
                 'source' => SyncContext::source(), 'created_at' => now()]);
 
             return false;
@@ -732,7 +741,7 @@ class LiveSyncService
      */
     private function record(array $row): void
     {
-        if (in_array($row['result'], ['kept_manual', 'failed', 'flagged'], true)) {
+        if (in_array($row['result'], ['kept_manual', 'failed', 'waiting', 'flagged'], true)) {
             $last = DB::table('pms_migration_changes')->where('property_id', $row['property_id'])
                 ->where('legacy_id', $row['legacy_id'] ?? null)->where('field', $row['field'])->orderByDesc('id')->first();
             if ($last && $last->result === $row['result'] && $last->note === ($row['note'] ?? null)

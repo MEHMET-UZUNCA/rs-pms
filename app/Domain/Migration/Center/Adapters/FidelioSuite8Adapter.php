@@ -182,7 +182,8 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
         foreach ($rows as $row) {
             $res = (string) $row['POSTING_RES_ID'];
             if (isset($this->skippedBalances[$res])) {
-                $code = trim((string) ($row['BASECURRENCY'] ?? '')) ?: $base;
+                $raw = trim((string) ($row['BASECURRENCY'] ?? ''));
+                $code = $raw === '' || $fx->code($raw) === $base ? $base : $raw;   // yerel birimli satır otelin koduyla (TRL → TRY; aktarımla aynı)
                 $this->skippedBalances[$res] = (is_array($this->skippedBalances[$res]) ? $this->skippedBalances[$res] : []);
                 $this->skippedBalances[$res][$code] = round(($this->skippedBalances[$res][$code] ?? 0.0) + self::signed($row), 2);
 
@@ -194,13 +195,20 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
         return $out;
     }
 
+    /** @var list<array{dc: string, room: ?string, amount: float, currency: string, reservation: ?string}> son postings() okumasında yerel birimi tutmayan satırlar */
+    public array $skippedPostings = [];
+
     /** @var array<string, array<string, float>|true> son balances() okumasında yerel birimi tutmayan rezervasyonlar: kaynak birim → tutar */
     public array $skippedBalances = [];
 
     /** @return array<string, array<string, float>> */
     public function skippedBalances(): array
     {
-        return array_filter($this->skippedBalances, 'is_array');
+        return array_map(function (array $byCode) {
+            ksort($byCode);   // panelle aynı sıra
+
+            return $byCode;
+        }, array_filter($this->skippedBalances, 'is_array'));
     }
 
     private static function signed(array $row): float
@@ -214,9 +222,18 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
     public function postings(int $propertyId, string $date): array
     {
         $out = [];
-        $local = $this->localCurrency($propertyId);
+        $this->skippedPostings = [];
+        $fx = new FidelioCurrency;
+        $base = (string) DB::table('pms_properties')->where('id', $propertyId)->value('base_currency');
         foreach ($this->sync->source($propertyId)->postingsOn(CarbonImmutable::parse($date)->toDateString()) as $row) {
-            $local($row);
+            $raw = trim((string) ($row['BASECURRENCY'] ?? ''));
+            if ($raw !== '' && $fx->code($raw) !== $base) {   // yalnız bu satır ayrılır, günün kalanı karşılaştırılır (bakiyedeki gibi)
+                $this->skippedPostings[] = ['dc' => (string) ($row['POSTING_DC_NUMBER'] ?? ''), 'room' => trim((string) ($row['ROOMNUMBER'] ?? '')) ?: null,
+                    'amount' => round(FidelioImporter::number((string) ($row['POSTING_SUMUPAMOUNT'] ?? '')) ?? 0.0, 2), 'currency' => $raw,
+                    'reservation' => isset($row['POSTING_RES_ID']) ? (string) $row['POSTING_RES_ID'] : null];
+
+                continue;
+            }
             $comment = (string) ($row['POSTING_COMMENT'] ?? '');
             $out[] = ['dc' => (string) ($row['POSTING_DC_NUMBER'] ?? ''), 'room' => trim((string) ($row['ROOMNUMBER'] ?? '')) ?: null,
                 'amount' => round(FidelioImporter::number((string) ($row['POSTING_SUMUPAMOUNT'] ?? '')) ?? 0.0, 2),
@@ -225,30 +242,6 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
         }
 
         return $out;
-    }
-
-    /**
-     * Mutabakat tutarları (POSTING_SUMUPAMOUNT) Fidelio'nun yerel para biriminde (BASECURRENCY; FidelioCurrency: TRL → TRY). Yerel birim
-     * bilinmiyor ya da otelinkinden farklıysa karşılaştırma yapılmaz: mutabakat satırına hata düşer (tahmin yok).
-     *
-     * @return \Closure(array<string, mixed>): void
-     */
-    private function localCurrency(int $propertyId): \Closure
-    {
-        $fx = new FidelioCurrency;
-        $base = (string) DB::table('pms_properties')->where('id', $propertyId)->value('base_currency');
-        $ok = [];
-
-        return function (array $row) use ($fx, $base, &$ok): void {
-            $raw = trim((string) ($row['BASECURRENCY'] ?? ''));
-            if ($raw === '' || isset($ok[$raw])) {
-                return;
-            }
-            if ($fx->code($raw) !== $base) {
-                throw new \RuntimeException(__('pms.migration.base_currency_mismatch', ['code' => $raw, 'base' => $base]));
-            }
-            $ok[$raw] = true;
-        };
     }
 
     public function roomRevenueCodes(): array

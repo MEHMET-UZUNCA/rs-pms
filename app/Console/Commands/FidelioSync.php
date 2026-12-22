@@ -36,7 +36,8 @@ class FidelioSync extends Command
                 $this->line("Bakiye: {$r['windows']} pencere, {$r['posted']} devir kaydı, Fidelio {$r['fidelio_balance']}, aktarılan {$r['imported_balance']}, hatalı {$r['failed']}");
                 if (($r['skipped_reservations'] ?? 0) > 0) {   // atlanan devir ayrı (eşitlik bunu içermez)
                     $this->warn(__('pms.fidelio_sync.balances_skipped', ['n' => $r['skipped_reservations'], 'base' => $r['base'] ?? 'TRY',
-                        'amounts' => ReconciliationService::amounts((array) ($r['fidelio_balance_skipped'] ?? []))]));
+                        'amounts' => ReconciliationService::amounts((array) ($r['fidelio_balance_skipped'] ?? []))])
+                        .(($r['skipped_posted_before'] ?? 0) > 0 ? ' '.__('pms.fidelio_sync.balances_skipped_posted', ['n' => $r['skipped_posted_before']]) : ''));
                 }
 
                 continue;

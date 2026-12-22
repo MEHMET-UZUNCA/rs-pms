@@ -23,6 +23,7 @@ class ActiveNightsGuardTest extends TestCase
         'app/Http/Controllers/Setup/RoomController.php' => 'kullanımda mı (silme denetimi)',
         'app/Http/Controllers/Setup/RoomTypeController.php' => 'kullanımda mı (silme denetimi)',
         'app/Console/Commands/SeedVolume.php' => 'geliştirme aracı: hacim verisi yazar, geceleri okumaz',
+        'app/Domain/Migration/FidelioColumns.php' => 'sorgu yok: Fidelio kolonunun RS PMS karşılığını anlatan açıklama metinleri (Fidelio kaydı ekranı)',
     ];
 
     public function test_night_queries_filter_cancelled_nights(): void

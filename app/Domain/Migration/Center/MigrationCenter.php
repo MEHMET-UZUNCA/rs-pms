@@ -83,7 +83,10 @@ class MigrationCenter
             'last' => $live['last_run_at'] ?? null, 'error' => $error,
             'counter' => __('pms.migration.counter_changes', ['applied' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'applied')->count(),
                 'kept' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'kept_manual')->count(),
-                'failed' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'failed')->count()])];
+                'failed' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'failed')->count()])
+                // "Oda dolu": hata değil, oda boşalmayı bekleyen kayıt (her turda yeniden denenir; kayıt başına tek satır, ×n)
+                .(($waiting = DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('result', 'waiting')->where('last_seen_at', '>=', $since)->count())
+                    ? ' · '.__('pms.migration.counter_waiting', ['count' => $waiting]) : '')];
 
         // POS: IFC8 log ve folyoya yazma
         $pos = SourceRegistry::posInterface($propertyId);

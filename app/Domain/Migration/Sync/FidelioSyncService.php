@@ -868,7 +868,8 @@ class FidelioSyncService
             'reservations' => $this->importRows($propertyId, $rows, $label, $userId),
             default => $this->entityPage($propertyId, $c->entity, $rows, $label, $userId),
         };
-        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
+        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? [],
+            'double_booked' => $stats['double_booked'] ?? 0]);   // aynı oda / aynı gece iki konaklayan: uyarı, liste mutabakatta
         $stats = $this->endWrite($c, $rows, $stats);
         $meta = $this->meta($c->entity, $rows);
         $records = $meta['records'];
@@ -958,7 +959,8 @@ class FidelioSyncService
         $this->beginWrite($propertyId, $c, $rows);
         [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);   // okuma, sonra kısa yazma işlemleri
         $stats = $this->endWrite($c, $rows, $stats);
-        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
+        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? [],
+            'double_booked' => $stats['double_booked'] ?? 0]);   // aynı oda / aynı gece iki konaklayan: uyarı, liste mutabakatta
         $records = count($take);
         $update += ['batches' => (int) $c->batches + 1, 'processed' => (int) $c->processed + $records, 'last_rows' => $records,
             'created' => (int) $c->created + (int) ($stats['created'] ?? 0), 'updated' => (int) $c->updated + (int) ($stats['updated'] ?? 0),
@@ -1416,7 +1418,7 @@ class FidelioSyncService
         $rows = iterator_to_array($this->source($propertyId)->rowsByIds('balances', $ids), false);   // önce okuma (işlem dışında), sonra yazma
         $stats = $this->write('balances', $propertyId, $rows, 'odbc:balances', ['balance_code' => (string) $s['balance_code']], $userId);
         $result = array_intersect_key($stats, array_flip(['read', 'windows', 'posted', 'already', 'mismatch', 'failed', 'currency_skipped', 'fidelio_balance', 'imported_balance',
-            'skipped_reservations', 'fidelio_balance_skipped'])) + ['at' => now()->toDateTimeString(),
+            'skipped_reservations', 'skipped_posted_before', 'fidelio_balance_skipped'])) + ['at' => now()->toDateTimeString(),
                 'base' => (string) DB::table('pms_properties')->where('id', $propertyId)->value('base_currency')];
         $value = (array) json_decode((string) DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::KEY)->value('value'), true);
         $value['balances_result'] = $result;

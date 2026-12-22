@@ -6,6 +6,7 @@ use App\Domain\Migration\Center\LiveSyncService;
 use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\ReconciliationService;
+use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\LegacyMissingCodes;
 use App\Domain\Migration\LegacyRawRecords;
@@ -300,7 +301,7 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
 
     private function failures(): array
     {
-        return DB::table('pms_migration_changes')->where('result', 'failed')->orderBy('id')->get(['legacy_id', 'field', 'note'])
+        return DB::table('pms_migration_changes')->whereIn('result', ['failed', 'waiting'])->orderBy('id')->get(['legacy_id', 'field', 'note'])
             ->map(fn ($c) => $c->legacy_id.' '.$c->field.' '.MigrationNote::render((string) $c->note))->all();
     }
 
@@ -318,6 +319,17 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->runUntilDone('reservations');
         $this->assertSame(["7001:in_house:{$room}", "7002:in_house:{$room}"], $this->state('7001', '7002'));
         $this->assertSame(0, DB::table('pms_legacy_import_errors')->count());
+        // ... ama sessiz değil: partinin sonucunda uyarı + sayı, mutabakatta liste (oda, geceler, iki onay numarası); engel yok
+        $stats = app(FidelioImporter::class)->importFrom('reservations', $this->property, array_merge($this->res('7001', -1, 2, 3, '1001', ['ROOMNUMBER' => $room]),
+            $this->res('7002', -1, 2, 3, '1002', ['ROOMNUMBER' => $room])), 'test:double');
+        $conf = fn (string $legacy) => (string) DB::table('pms_reservations')->where('legacy_id', $legacy)->value('confirmation_number');
+        $this->assertSame([1, [['room' => (string) $room, 'from' => $this->bd, 'to' => $this->d(1), 'nights' => 2, 'a' => $conf('7001'), 'b' => $conf('7002')]]],
+            [$stats['double_booked'], $stats['double_booked_list']]);
+        $double = fn () => array_values(array_filter(app(ReconciliationService::class)->run($this->property, $this->bd)['lines'], fn ($l) => $l['section'] === 'double'));
+        $this->assertSame([(string) $room], array_column($double(), 'ref'));
+        $this->assertStringContainsString($conf('7001').' ', $double()[0]['detail']);
+        $this->assertStringContainsString($conf('7002'), $double()[0]['detail']);
+        $this->actingAs($this->user)->get(route('migration.reconciliation', ['date' => $this->bd]))->assertOk()->assertSee('data-recon-section="double"', false);
 
         // B: canlı eşitleme, dolu odaya yeni içerideki: yazılmaz, "oda dolu" (her turda yeniden denenir); oda boşalınca aktarılır
         $b1 = $this->res('7003', -1, 2, 3, '1003', ['ROOMNUMBER' => $room2]);
@@ -326,6 +338,13 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->liveRun($b1, $b2);
         $this->assertSame(["7003:in_house:{$room2}"], $this->state('7003', '7004'));
         $this->assertStringContainsString('7004 status Room occupied', implode('|', $this->failures()));
+        // Oda dolu: hata değil "oda bekliyor"; her turda yeniden denenir, hata sayacı şişmez, kayıt başına tek satır (×n)
+        $again = $this->liveRun($b1, $b2);
+        $this->assertSame([0, 1], [$again['failed'], $again['waiting']]);
+        $wait = DB::table('pms_migration_changes')->where('legacy_id', '7004')->where('result', 'waiting')->get();
+        $this->assertSame([1, 2], [$wait->count(), (int) $wait->first()->repeat_count]);
+        $this->assertSame(0, DB::table('pms_migration_changes')->where('legacy_id', '7004')->where('result', 'failed')->count());
+        $this->actingAs($this->user)->get(route('setup.migration'))->assertOk()->assertSee(__('pms.migration.counter_waiting', ['count' => 1]));
         $this->liveRun($this->res('7003', -1, 0, 6, '1003', ['ROOMNUMBER' => $room2]), $b2);   // 7003 çıktı
         $this->assertSame(["7003:checked_out:{$room2}", "7004:in_house:{$room2}"], $this->state('7003', '7004'), 'kayıt kaybolmaz');
 
@@ -336,6 +355,7 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
             $this->res('7006', 0, 2, 3, '1006', ['ROOMNUMBER' => $room5]));
         $this->assertSame(0, $stats['failed'], json_encode($this->failures()));
         $this->assertSame(["7005:in_house:{$room3}", "7006:in_house:{$room5}", "7011:in_house:{$room3}", "7013:in_house:{$room5}"], $this->state('7005', '7006', '7011', '7013'));
+        $this->assertSame([(string) $room], array_column($double(), 'ref'), 'günübirlik + konaklayan uyarı değil');
 
         // D: aynı odada üç günübirlik (ayrı turlarda), sonra konaklayanın odasına günübirlik girişi
         $this->liveRun($day('7008', '1008', 8, $room4));
@@ -371,6 +391,14 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
             $this->assertStringContainsString((string) $room3, $e->getMessage());
         }
         $this->assertSame('confirmed', $walk->fresh()->status);
+        // Ekran isteği (HTTP) ve günübirlik bir rezervasyonla da aynı: istisna yalnız SyncContext içinde (kiosk / API girişi yok; hepsi bu servisten)
+        DB::table('pms_reservations')->where('id', $walk->id)->update(['is_day_use' => true]);
+        $this->actingAs($this->user)->post(route('reservations.check-in', $walk->id))->assertSessionHas('error');
+        $this->assertSame('confirmed', $walk->fresh()->status);
+        $this->assertFalse(SyncContext::syncing());
+
+        // Uyarı yalnız konaklayan + konaklayan, gelecek / içeride: günübirlik + konaklayan (oda 3, 5), paylaşım grubu (oda 4), çıkmış (oda 2) yok
+        $this->assertSame([(string) $room], array_column($double(), 'ref'));
     }
 
     /** Gece başına SHARENUMBER (canlı veri: oda-gecesi kimliği). */
@@ -488,7 +516,33 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $lines = array_values(array_filter($rec['lines'], fn ($l) => $l['section'] === 'balances' && $l['kind'] === 'diff'));
         $this->assertCount(1, $lines, json_encode($lines, JSON_UNESCAPED_UNICODE));
         $this->assertStringContainsString('#5003', $lines[0]['ref']);
-        $this->assertStringContainsString('XYZ 500,00', $lines[0]['detail']);
+        // Karışık birimli rezervasyon: yerel birimli satır otelin koduyla (TRL → TRY), panelle aynı (Yazılımcı 3 bulgu 3)
+        $this->assertStringContainsString('TRY 40,00, XYZ 500,00', $lines[0]['detail']);
+        $this->assertStringContainsString(__('pms.recon.balance_skipped', ['amounts' => 'TRY 40,00, XYZ 500,00']), $lines[0]['detail']);
+
+        // RS PMS'te elle girilmiş bakiye: satır kapanmaz, "kontrol edin" der, RS PMS bakiyesini yazar (Yazılımcı 3 bulgu 1)
+        DB::table('pms_folios')->where('reservation_id', DB::table('pms_reservations')->where('legacy_id', '5003')->value('id'))->update(['balance' => 25]);
+        $balanceLines = fn () => array_values(array_filter(app(ReconciliationService::class)->run($this->property, $this->bd)['lines'],
+            fn ($l) => $l['section'] === 'balances' && $l['kind'] === 'diff'));
+        $lines = $balanceLines();
+        $this->assertCount(1, $lines);
+        $this->assertSame(__('pms.recon.balance_skipped_entered', ['amounts' => 'TRY 40,00, XYZ 500,00', 'rs' => '25,00']), $lines[0]['detail']);
+
+        // Önceki aktarımda devri yazılmış rezervasyon sonra birim uyuşmazlığına düşerse ayrı sayılır (Yazılımcı 3 bulgu 4)
+        $this->source->postings = [$p(1, '5002', '300', 'XYZ'), $p(2, '5003', '500', 'XYZ'), $p(3, '5003', '40', 'TRL')];
+        $b = $this->sync->balances($this->property, $this->user->id);
+        $this->assertSame([2, 1, ['TRY' => 40.0, 'XYZ' => 800.0]], [$b['skipped_reservations'], $b['skipped_posted_before'], $b['fidelio_balance_skipped']]);
+        $this->actingAs($this->user)->get('/settings/fidelio-import')->assertOk()->assertSee(__('pms.fidelio_sync.balances_skipped_posted', ['n' => 1]));
+        $this->assertStringContainsString('300,00', collect($balanceLines())->firstWhere(fn ($l) => str_contains($l['ref'], '#5002'))['detail'] ?? '');
+
+        // Günün hareketleri: yerel birimi tutmayan tek satır karşılaştırmayı durdurmaz; birimiyle ayrı fark satırı, kalan karşılaştırılır
+        $this->source->postings = [array_merge($p(11, '5002', '30', 'TRL'), ['POSTING_DATE' => $this->bd, 'ROOMNUMBER' => '771']),
+            array_merge($p(12, '5003', '70', 'XYZ'), ['POSTING_DATE' => $this->bd, 'ROOMNUMBER' => '772'])];
+        $rec = app(ReconciliationService::class)->run($this->property, $this->bd);
+        $revenue = array_values(array_filter($rec['lines'], fn ($l) => $l['section'] === 'revenue'));
+        $this->assertSame(['diff', 'info'], array_column($revenue, 'kind'), json_encode($revenue, JSON_UNESCAPED_UNICODE));
+        $this->assertSame(['772', __('pms.recon.posting_skipped', ['dc' => '100', 'amount' => 'XYZ 70,00'])], [$revenue[0]['ref'], $revenue[0]['detail']]);
+        $this->assertStringContainsString('30,00', $revenue[1]['detail']);   // kalan (TL) satır karşılaştırıldı
     }
 
     private function rateCodeId(): int
