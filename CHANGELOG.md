@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Ek misafir satırları ham kayıtta, geçmiş konaklama yeniden kurulunca ek misafirler döner (Dev4 incelemesi):** `PRO_ISV_MULTIGUEST_LIST`
+  satırları rezervasyon başına ham kayda yazılır; `pms:legacy-stays` misafir satırlarından sonra bu ham kayıtlardan ek misafir
+  (`accompanying`) satırlarını da kurar (anonimleştirilmiş profile yazılmaz, hiçbir satır silinmez) ve sayısını söyler. EN + TR.
+  Belge: docs/06, kolon-kolon.md, README. Test: `ReleaseTwoRehearsalTest`. (M.U)
 - **Tamamlama imleci: yarıda kalan parti hata sayılır; testçi düzeltmeleri:** parti başlamadan durum satırına işaret yazılır; süreç
   parti bitmeden sonlanırsa (çökme, süre sınırı) sonraki parti bunu hata sayar, üçüncüde imleç duraklar ve aynı parti sonsuz denenmez
   (Dev4 incelemesi). HATA-147: istek sırasında `complete` türünün adı (TR / EN). Kimlik bildiriminde `DOGUMTARIHI` (DOGUMTARIHI2'nin

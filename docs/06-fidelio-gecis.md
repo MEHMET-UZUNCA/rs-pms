@@ -659,7 +659,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   - Aynı Fidelio rezervasyonu RS PMS'te varsa (ör. içeride aktarılıp eşitlemeyle çıkış yapmış) RS PMS kaydı kazanır: satır yazılmaz,
     önceden yazılmışsa listede gösterilmez.
   - Ek misafir (PRO_ISV_MULTIGUEST_LIST) geçmiş konaklamada kendi profiline `accompanying` satırı alır; paylaşan misafir zaten kendi
-    rezervasyonuyla gelir. Ek misafir satırı ham kayıtta olmadığı için `pms:legacy-stays` yeniden kurmaz, sonraki aktarım turu yazar.
+    rezervasyonuyla gelir. Ek misafir satırları rezervasyon başına ham kayıtta (`guests`) durur; `pms:legacy-stays` önce misafir
+    satırlarını, sonra bu ham kayıtlardan ek misafir satırlarını kurar (anonimleştirilmiş profile yazılmaz). Bu sürümden önce okunmuş ek
+    misafirlerin ham kaydı yoktur: ek misafir aktarımının bir turu ham kaydı yazar.
   - Profil kartı (yetki kartınki): RS PMS konaklamalarıyla tek liste, en yeni önce, 20'şer sayfa; Fidelio satırı etiketli, onay no
     "Fidelio kaydı" ekranını açar (yalnız o profilin satırı). Şirket / acenta kartında Fidelio şirket / acenta numarasıyla misafir
     satırları; grup / kaynak profilinde kaynakta bilgi yok.

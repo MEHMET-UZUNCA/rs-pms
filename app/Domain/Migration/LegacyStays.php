@@ -119,14 +119,14 @@ final class LegacyStays
     }
 
     /**
-     * Ham kayıtlardan yeniden kurar (Fidelio'ya gidilmez): RS PMS'te rezervasyonu olmayan bütün rezervasyon ham kayıtları. Hiçbir satır
-     * silinmez.
+     * Ham kayıtlardan yeniden kurar (Fidelio'ya gidilmez): RS PMS'te rezervasyonu olmayan bütün rezervasyon ham kayıtları, sonra ek
+     * misafir (PRO_ISV_MULTIGUEST_LIST) ham kayıtlarından ek misafir satırları. Hiçbir satır silinmez.
      *
-     * @return array{written: int, skipped: int}
+     * @return array{written: int, skipped: int, accompanying: int}
      */
     public static function rebuild(int $propertyId, string $system = FidelioImporter::SYSTEM): array
     {
-        $out = ['written' => 0, 'skipped' => 0];
+        $out = ['written' => 0, 'skipped' => 0, 'accompanying' => 0];
         $base = (string) DB::table('pms_properties')->where('id', $propertyId)->value('base_currency');
         DB::table(LegacyRawRecords::TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)->where('entity', 'reservations')
             ->orderBy('id')->chunkById(500, function ($chunk) use ($propertyId, $system, $base, &$out) {
@@ -145,6 +145,26 @@ final class LegacyStays
                     }
                     DB::transaction(fn () => self::store($values, $profileId));
                     $out['written']++;
+                }
+            });
+        // Ek misafirler: misafir satırı yukarıda kurulduktan sonra (accompany misafir satırından kopyalar; RS PMS'te rezervasyonu olan ya da
+        // geçmiş olmayan kaydın misafir satırı yoktur, yazılmaz). Anonimleştirilmiş profile yazılmaz (aktarımla aynı kural).
+        DB::table(LegacyRawRecords::TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)->where('entity', 'guests')
+            ->orderBy('id')->chunkById(500, function ($chunk) use ($propertyId, $system, &$out) {
+                foreach ($chunk as $rec) {
+                    foreach (self::expand((array) json_decode((string) $rec->data, true)) as $row) {
+                        $profile = trim((string) ($row['MULTIGUEST_PROFILE_ID'] ?? ''));
+                        if ($profile === '') {
+                            continue;
+                        }
+                        $profileId = self::profileOf($propertyId, $profile, $system);
+                        if ($profileId !== null && DB::table('pms_profiles')->where('id', $profileId)->whereNotNull('anonymized_at')->exists()) {
+                            continue;
+                        }
+                        if (DB::transaction(fn () => self::accompany($propertyId, (string) $rec->legacy_id, $profile, $profileId, $system))) {
+                            $out['accompanying']++;
+                        }
+                    }
                 }
             });
 

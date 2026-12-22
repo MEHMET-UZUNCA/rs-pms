@@ -36,7 +36,7 @@ Otelin kararıyla profil, rezervasyon ve folyo aktarımının kaynağı `PROISV`
 |---|---|---|
 | Profiller, ilişkiler, üyelik kartları | PRO_ISV_PROFILEINFO, PRO_ISV_IND_FAM_LINKS, PRO_ISV_MEMBERCARDINFO | |
 | Rezervasyonlar ve gecelik satırlar | PRO_ISV_RESERVATIONINFO | |
-| Ek misafirler | PRO_ISV_MULTIGUEST_LIST | |
+| Ek misafirler | PRO_ISV_MULTIGUEST_LIST | Ham kayıt rezervasyon başına; `pms:legacy-stays` geçmiş konaklamanın ek misafirini buradan kurar |
 | Promosyonlar | PRO_ISV_PROMOTIONS | Tamamlama imleci (docs/06 §6.10): geceye bağlanır, yeni kod pasif |
 | Folyo kayıtları | PRO_ISV_POSTINGS | Para birimi ve kur bilgisi kayıtlardan (`POSTING_CURRENCY`, `POSTING_EXCHRATE`) |
 | Kimlik bilgileri | PRO_GIYKIMBIL | |

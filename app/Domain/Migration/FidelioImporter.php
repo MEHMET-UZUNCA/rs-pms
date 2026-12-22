@@ -2250,6 +2250,18 @@ class FidelioImporter
         $batch = $this->batch('guests', $file);
         $stats = ['read' => 0, 'created' => 0, 'skipped' => 0, 'failed' => 0];
         $this->loadReservationMap();
+        // Ek misafir satırları rezervasyon başına ham kayıtta (inceleme Dev4): geçmiş konaklama tablosu yeniden kurulunca
+        // (pms:legacy-stays) ek misafirler de buradan döner, Fidelio'ya gidilmez. Satırda yalnız iki numara var, kişisel veri yok.
+        $rows = is_array($rows) ? $rows : iterator_to_array($rows, false);
+        $byReservation = [];
+        foreach ($rows as $row) {
+            $byReservation[(string) $this->s($row, 'RESERVATION_ID', '')][] = $row;
+        }
+        foreach ($byReservation as $legacy => $list) {
+            if ($legacy !== '') {
+                LegacyRawRecords::store($this->propertyId, 'guests', self::FILES['guests'], $legacy, $list);
+            }
+        }
         foreach ($rows as $row) {
             $stats['read']++;
             $resIds = $this->reservations[(string) $this->s($row, 'RESERVATION_ID')] ?? [];

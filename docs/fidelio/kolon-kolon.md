@@ -141,7 +141,7 @@ Toplam **13 view, 391 kolon**.
 | # | Fidelio kolonu | RS PMS |
 |---|---|---|
 | 1 | RESERVATION_ID | pms_reservation_guests.reservation_id |
-| 2 | MULTIGUEST_PROFILE_ID | pms_reservation_guests.profile_id |
+| 2 | MULTIGUEST_PROFILE_ID | pms_reservation_guests.profile_id; RS PMS'te rezervasyonu yoksa pms_legacy_stays (accompanying). Satırlar rezervasyon başına ham kayıtta |
 
 ## PRO_ISV_OOOROOMBEDS_ROOMTYPE (9 kolon)
 
