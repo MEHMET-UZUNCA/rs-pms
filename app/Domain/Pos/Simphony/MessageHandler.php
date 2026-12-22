@@ -55,7 +55,11 @@ class MessageHandler
 
             return $raw;
         }
-        $this->log($interface, 'in', $raw);
+        try {
+            $this->log($interface, 'in', $raw);   // denetim 12: kayıt hatası (veritabanı) çerçeveyi düşürmez
+        } catch (Throwable $e) {
+            report($e);
+        }
         try {
             $frame = Frame::decode($raw);
         } catch (InvalidArgumentException $e) {
@@ -77,7 +81,11 @@ class MessageHandler
         }
         $out = $reply->encode();
         $this->lastReply[$ws] = ['seq' => $frame->sequence, 'reply' => $out];
-        $this->log($interface, 'out', $out);
+        try {
+            $this->log($interface, 'out', $out);
+        } catch (Throwable $e) {
+            report($e);
+        }
         DB::table('pms_pos_interfaces')->where('id', $interfaceId)->update(['last_heartbeat_at' => now()]);
 
         return $out;
@@ -433,7 +441,8 @@ class MessageHandler
                     return $note($reservation ? 'no_open_folio' : 'room_not_found');
                 }
                 DB::transaction(function () use ($lines, $folio, $attributes, $posId, $reservation) {
-                    DB::table('pms_pos_postings')->where('id', $posId)->update(['reservation_id' => $reservation->id, 'folio_id' => $folio->id]);
+                    // neden (bekliyor / kapanışta tutuldu) folyo kaydıyla aynı işlemde silinir (denetim 7)
+                    DB::table('pms_pos_postings')->where('id', $posId)->update(['reservation_id' => $reservation->id, 'folio_id' => $folio->id, 'reject_reason' => null]);
                     $posted = [];
                     foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
                         $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);
@@ -450,7 +459,7 @@ class MessageHandler
                 return $note('no_tender_mapping');
             }
             DB::transaction(function () use ($lines, $folio, $attributes, $posId, $tender, $req) {
-                DB::table('pms_pos_postings')->where('id', $posId)->update(['folio_id' => $folio->id]);
+                DB::table('pms_pos_postings')->where('id', $posId)->update(['folio_id' => $folio->id, 'reject_reason' => null]);
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
                     $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);
                 }
@@ -708,6 +717,7 @@ class MessageHandler
     private function log(object $interface, string $direction, string $raw, string $status = 'processed', ?string $error = null): void
     {
         $type = preg_match('/\x1c[ \d]{2}[ R]\s*([A-Z0-9_]+)/', $raw, $m) ? $m[1] : 'unknown';
+        $raw = mb_check_encoding($raw, 'UTF-8') ? $raw : mb_convert_encoding($raw, 'UTF-8', 'Windows-1254');   // utf8mb4 geçersiz baytı reddeder
         DB::table('pms_pos_messages')->insert([
             'property_id' => $interface->property_id, 'interface_id' => $interface->id, 'direction' => $direction,
             'message_type' => Str::limit($type, 20, ''), 'raw' => $raw, 'status' => $status, 'error' => $error, 'created_at' => now(),

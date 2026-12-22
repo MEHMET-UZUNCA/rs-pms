@@ -19,7 +19,10 @@ use Illuminate\Support\Str;
  *    Cevabı henüz gelmemiş istek bir sonraki tura saklanır. GuestCheckdetail (fiş) çeke eklenir.
  *  - Her istek bir kez kaydedilir (idempotency: çek tarihi/saati + kasa + sıra + çek no + ödeme tipi + tutar + log zamanı) — pms_pos_postings, kaynak "ifc8".
  *  - "Folyoya da yaz" açıksa kabul edilen oda hesabı (601) kayıtları misafirin folyosuna Simphony doğrudan bağlantısındaki kurallarla yazılır.
- *  - Gece kapanışı sırasında folyoya yazılamayan çek (not_posted:night_audit_running, HATA-106) isteğiyle saklanır; kapanış bitince
+ *  - Folyoya yazılacak çek satırı "bekliyor" (not_posted:pending) ve isteğiyle birlikte yazılır; folyo kaydıyla aynı işlemde temizlenir
+ *    (denetim 7). Yazma yarıda kalırsa (veritabanı hatası, süreç düştü) satır bekleyen kalır ve sonraki okumada yeniden yazılır; aynı log
+ *    yeniden okunduğunda "çift" sayılıp sessizce atlanmaz. Folyo satırlarının idempotency anahtarı iki kez yazmayı engeller.
+ *  - Gece kapanışı sırasında folyoya yazılamayan çek (not_posted:night_audit_running, HATA-106) de saklanır; kapanış bitince
  *    sonraki okumada kendiliğinden yeniden yazılır (Suite8 IFC: NE'den sonra bekleyen kayıtlar gönderilir).
  */
 class Ifc8LogImporter
@@ -28,6 +31,9 @@ class Ifc8LogImporter
 
     /** Gece kapanışı sürerken folyoya yazılamadı (MessageHandler::postFromLog notu; 30 karaktere sığar). */
     public const AUDIT_HELD = 'not_posted:'.NightAuditRunningException::CODE;
+
+    /** Folyoya yazılacak, henüz yazılmadı (denetim 7): yazma folyo kaydıyla aynı işlemde temizler; kalırsa yeniden denenir. */
+    public const PENDING = 'not_posted:pending';
 
     private int $posted = 0;
 
@@ -46,7 +52,7 @@ class Ifc8LogImporter
         $offsets = $state['offsets'] ?? [];
         $pending = $state['pending'] ?? [];
         $recent = $state['recent'] ?? [];   // çek no → bu okumalarda yeni kaydedilen istek (fiş ona eklenir)
-        $this->retryAuditHeld($interface);
+        $this->retryUnposted($interface);
         $files = glob($dir.'/'.($interface->log_pattern ?: 'M87POS_SPH_IFC*.RTF')) ?: [];
         usort($files, fn ($a, $b) => filemtime($a) <=> filemtime($b));
         $offsets = array_intersect_key($offsets, array_flip(array_map('basename', $files)));   // silinen dosyalar unutulur
@@ -151,35 +157,33 @@ class Ifc8LogImporter
             'status' => $ok ? 'accepted' : 'rejected', 'reject_reason' => $ok ? null : Str::limit((string) ($answer['ClearText'] ?? ''), 30, ''),
             'idempotency_key' => $key, 'created_at' => now(),
         ];
+        $toFolio = $ok && $interface->log_post_to_folio;
+        if ($toFolio) {   // istek satırla birlikte saklanır: yazma yarıda kalırsa retryUnposted yeniden yazar
+            $row['reject_reason'] = self::PENDING;
+            $row['subtotals'] = json_encode(json_decode($row['subtotals'], true) + ['ifc8_retry' => ['req' => $req, 'answer' => $answer]]);
+        }
         try {
             $id = DB::table('pms_pos_postings')->insertGetId($row);
         } catch (UniqueConstraintViolationException) {
             return ['duplicate', null];   // aynı anda iki okuma (HATA-10): ilk kayıt geçerli
         }
-        if ($ok && $interface->log_post_to_folio) {
-            $r = self::chargeRequest($req, $answer);
-            if ($this->handler->postFromLog((int) $p->id, $id, $r, $key)) {
-                $this->posted++;
-            } elseif (DB::table('pms_pos_postings')->where('id', $id)->value('reject_reason') === self::AUDIT_HELD) {
-                // Gece kapanışı sürüyor: istek saklanır, kapanış bitince retryAuditHeld yeniden yazar
-                DB::table('pms_pos_postings')->where('id', $id)->update(['subtotals' => json_encode(json_decode($row['subtotals'], true)
-                    + ['ifc8_retry' => ['req' => $req, 'answer' => $answer]])]);
-            }
+        if ($toFolio) {
+            $this->post((int) $p->id, $id, $req, $answer, $key);
         }
 
         return [$ok ? 'accepted' : 'rejected', $id];
     }
 
     /**
-     * Gece kapanışı sırasında folyoya yazılamayan (AUDIT_HELD) çekler: kapanış bitince saklanan istekle yeniden yazılır. İdempotency anahtarı
-     * aynı olduğundan iki kez yazılmaz; kapanış hâlâ sürüyorsa beklenir.
+     * Folyoya yazılamamış çekler: bekleyen (PENDING: yazma yarıda kaldı) ve gece kapanışında tutulan (AUDIT_HELD). Saklanan istekle yeniden
+     * yazılır; idempotency anahtarı aynı olduğundan iki kez yazılmaz, kapanış hâlâ sürüyorsa beklenir. Neden yazma başarılı olana dek silinmez.
      */
-    private function retryAuditHeld(object $interface): void
+    private function retryUnposted(object $interface): void
     {
         if (! $interface->log_post_to_folio) {
             return;
         }
-        $rows = DB::table('pms_pos_postings')->where('interface_id', $interface->id)->where('status', 'accepted')->where('reject_reason', self::AUDIT_HELD)
+        $rows = DB::table('pms_pos_postings')->where('interface_id', $interface->id)->where('status', 'accepted')->whereIn('reject_reason', [self::AUDIT_HELD, self::PENDING])
             ->orderBy('id')->limit(200)->get(['id', 'property_id', 'subtotals', 'idempotency_key']);
         // HATA-128: yalnız otelin şimdiki iş gününü kapatan kapanış bekletir (folyo kapısıyla aynı kural); iş günü ilerledikten sonra kesilen
         // ya da takılı (stale_allows_postings açık) kapanış bekleyen çekleri sonsuza dek tutmaz
@@ -192,10 +196,25 @@ class Ifc8LogImporter
             if (! is_array($retry)) {
                 continue;   // bu sürümden önceki kayıt: istek saklanmamış
             }
-            DB::table('pms_pos_postings')->where('id', $row->id)->update(['reject_reason' => null]);   // yazılamazsa postFromLog nedeni yeniden yazar
-            if ($this->handler->postFromLog((int) $row->property_id, (int) $row->id, self::chargeRequest($retry['req'] ?? [], $retry['answer'] ?? []), (string) $row->idempotency_key)) {
+            $this->post((int) $row->property_id, (int) $row->id, $retry['req'] ?? [], $retry['answer'] ?? [], (string) $row->idempotency_key);
+        }
+    }
+
+    /**
+     * Folyoya yazar. Başarıda neden folyo kaydıyla aynı işlemde silinir (MessageHandler::postFromLog), kural gereği yazılamazsa nedeni
+     * yazılır. Beklenmeyen hata okumayı durdurmaz: raporlanır, satır bekleyen kalır ve sonraki okumada yeniden denenir.
+     *
+     * @param  array<string, mixed>  $req
+     * @param  array<string, string>  $answer
+     */
+    private function post(int $propertyId, int $id, array $req, array $answer, string $key): void
+    {
+        try {
+            if ($this->handler->postFromLog($propertyId, $id, self::chargeRequest($req, $answer), $key)) {
                 $this->posted++;
             }
+        } catch (\Throwable $e) {
+            report($e);   // neden (PENDING / AUDIT_HELD) yerinde kalır: sonraki okumada yeniden denenir
         }
     }
 

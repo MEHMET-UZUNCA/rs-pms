@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Housekeeping\Services\RoomServiceFlagService;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
@@ -242,7 +243,7 @@ class PbxService
         DB::table('pms_pbx_interfaces')->where('id', $interface->id)->update(['last_seen_at' => now()]);
         if (! in_array($in->type, ['LA', 'LS'], true)) {
             DB::table('pms_pbx_messages')->insert(['pbx_interface_id' => $interface->id, 'direction' => 'in', 'record_type' => $in->type,
-                'payload' => Str::limit($in->text(), 990, ''), 'room_number' => $in->get('RN') ?: null, 'status' => 'received', 'created_at' => now(), 'updated_at' => now()]);
+                'payload' => Str::limit($in->text(), 990, ''), 'room_number' => mb_substr(trim($in->get('RN')), 0, 10) ?: null, 'status' => 'received', 'created_at' => now(), 'updated_at' => now()]);
         }
 
         return match ($in->type) {
@@ -315,7 +316,8 @@ class PbxService
         $seq = $in->get('P#');
         $callAt = $this->when($in->get('DA'), $in->get('TI'));
         $answer = fn (string $status, ?string $text = null) => new FiasRecord('PA', array_filter(['RN' => $room, 'AS' => $status, 'CT' => $text, 'P#' => $seq] + $this->stamp(), fn ($v) => $v !== null && $v !== ''));
-        $existing = $seq !== '' ? DB::table('pms_pbx_calls')->where('pbx_interface_id', $interface->id)->where('sequence', $seq)->where('call_at', $callAt)->first() : null;
+        $seqKey = mb_substr($seq, 0, 20);   // denetim 12: sütun boyları (sıra 20, oda 10, numara 40)
+        $existing = $seq !== '' ? DB::table('pms_pbx_calls')->where('pbx_interface_id', $interface->id)->where('sequence', $seqKey)->where('call_at', $callAt)->first() : null;
         if ($existing && $existing->status === 'rejected' && $existing->reject_reason === NightAuditRunningException::CODE) {
             DB::table('pms_pbx_calls')->where('id', $existing->id)->delete();   // HATA-106: kapanış sırasındaki ret geçici, tekrarında yazılır
             $existing = null;
@@ -325,8 +327,8 @@ class PbxService
         }
 
         $reservation = $this->guestIn((int) $interface->property_id, $room);
-        $log = ['property_id' => $interface->property_id, 'pbx_interface_id' => $interface->id, 'room_number' => $room, 'reservation_id' => $reservation?->id,
-            'sequence' => $seq ?: null, 'dialed' => $in->get('DD') ?: null, 'duration_seconds' => $this->seconds($in->get('DU')), 'amount' => $amount,
+        $log = ['property_id' => $interface->property_id, 'pbx_interface_id' => $interface->id, 'room_number' => mb_substr($room, 0, 10), 'reservation_id' => $reservation?->id,
+            'sequence' => $seqKey ?: null, 'dialed' => mb_substr($in->get('DD'), 0, 40) ?: null, 'duration_seconds' => $this->seconds($in->get('DU')), 'amount' => $amount,
             'call_at' => $callAt, 'raw' => Str::limit($in->text(), 990, ''), 'created_at' => now(), 'updated_at' => now()];
         $reject = function (string $reason, string $status) use ($log, $answer) {
             DB::table('pms_pbx_calls')->insert($log + ['status' => 'rejected', 'reject_reason' => $reason]);
@@ -431,7 +433,7 @@ class PbxService
         }
         if (isset($in->fields['DN'])) {
             // İdempotent: aynı durum tekrar gelirse değişmez; DND açılınca MUR kapanır
-            app(\App\Domain\Housekeeping\Services\RoomServiceFlagService::class)->set((int) $interface->property_id, (int) $room->id, 'dnd',
+            app(RoomServiceFlagService::class)->set((int) $interface->property_id, (int) $room->id, 'dnd',
                 in_array($in->get('DN'), ['1', 'Y'], true), ['source' => 'interface', 'source_name' => (string) ($interface->name ?? 'PBX')]);
         }
 
