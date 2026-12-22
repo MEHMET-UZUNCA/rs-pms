@@ -2,6 +2,7 @@
 
 namespace App\Domain\Pos\Simphony;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\NightAuditRunningException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
@@ -341,6 +342,7 @@ class MessageHandler
 
         try {
             DB::transaction(function () use ($base, $reservation, $folio, $req, $outlet, $lines) {
+                ReservationLock::rows([$reservation->id]);   // çek satırının yabancı anahtar kilidi sonradan yükseltilmesin
                 $posId = DB::table('pms_pos_postings')->insertGetId($base + ['room_number' => (string) $reservation->room?->number,
                     'reservation_id' => $reservation->id, 'folio_id' => $folio->id, 'status' => 'accepted']);
                 $posted = [];
@@ -391,6 +393,7 @@ class MessageHandler
 
         try {
             DB::transaction(function () use ($base, $folio, $tender, $req, $outlet, $propertyId) {
+                $this->lockAccount($folio);
                 $posId = DB::table('pms_pos_postings')->insertGetId($base + ['room_number' => $folio->folio_number, 'folio_id' => $folio->id, 'status' => 'accepted']);
                 $attributes = fn (string $n) => ['idempotency_key' => $req->idempotencyKey().':'.$n, 'source' => 'simphony', 'outlet_id' => $outlet?->id,
                     'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId];
@@ -419,6 +422,13 @@ class MessageHandler
         return $frame->reply('IFC_CHG_PST', ['N', 'P', str_pad(Str::limit($label, 30, ''), 30), self::money($req->amount), (string) $folio->id]);
     }
 
+    /** Ödeme tipinin sanal hesabı: rezervasyon (varsa) ve folyo, çek satırından önce kilitlenir. */
+    private function lockAccount(Folio $folio): void
+    {
+        ReservationLock::rows([$folio->reservation_id]);
+        DB::table('pms_folios')->where('id', $folio->id)->lockForUpdate()->value('id');
+    }
+
     /**
      * IFC8 log kaynağı (Ifc8LogImporter, "folyoya da yaz" açıkken): Fidelio'nun kabul ettiği çek, doğrudan bağlantıdaki kurallarla PMS folyosuna yazılır.
      * Oda hesabı → odadaki misafirin (birden çoksa Fidelio'nun cevapladığı soyada uyan) 1. folyosu; oda dışı ödeme → ödeme tipinin sanal hesabı.
@@ -441,6 +451,7 @@ class MessageHandler
                     return $note($reservation ? 'no_open_folio' : 'room_not_found');
                 }
                 DB::transaction(function () use ($lines, $folio, $attributes, $posId, $reservation) {
+                    ReservationLock::rows([$reservation->id]);   // çek satırının yabancı anahtar kilidi sonradan yükseltilmesin
                     // neden (bekliyor / kapanışta tutuldu) folyo kaydıyla aynı işlemde silinir (denetim 7)
                     DB::table('pms_pos_postings')->where('id', $posId)->update(['reservation_id' => $reservation->id, 'folio_id' => $folio->id, 'reject_reason' => null]);
                     $posted = [];
@@ -459,6 +470,7 @@ class MessageHandler
                 return $note('no_tender_mapping');
             }
             DB::transaction(function () use ($lines, $folio, $attributes, $posId, $tender, $req) {
+                $this->lockAccount($folio);
                 DB::table('pms_pos_postings')->where('id', $posId)->update(['folio_id' => $folio->id, 'reject_reason' => null]);
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
                     $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);

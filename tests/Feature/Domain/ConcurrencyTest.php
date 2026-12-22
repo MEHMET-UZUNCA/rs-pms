@@ -9,6 +9,8 @@ use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Services\BlockService;
 use App\Domain\Reservations\Services\NightPriceService;
+use App\Domain\Pos\Simphony\ChargeRequest;
+use App\Domain\Pos\Simphony\MessageHandler;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\InvoiceService;
@@ -425,5 +427,28 @@ class ConcurrencyTest extends TestCase
         $this->assertSame(['ok', 'ok', 'ok', 'ok'], $results, implode(' | ', $results));
         $this->assertSame(1410.0, (float) DB::table('pms_folios')->where('id', $folio->id)->value('balance'));
         $this->assertSame(1410.0, (float) DB::table('pms_postings')->where('folio_id', $first->folio_id)->sum('amount'));
+    }
+
+    /** Aynı misafire aynı anda iki Simphony çeki: çek satırı (yabancı anahtar) rezervasyonda paylaşımlı kilit alıp yükseltmemelidir. */
+    public function test_parallel_pos_checks_for_one_guest_do_not_deadlock(): void
+    {
+        ['rooms' => $rooms, 'book' => $book] = $this->raceRooms();
+        $id = $book('2026-12-01', '2026-12-02')->id;
+        app(ReservationService::class)->assignRoom(Reservation::query()->findOrFail($id), Room::query()->findOrFail($rooms[0]));
+        app(ReservationService::class)->checkIn(Reservation::query()->findOrFail($id));
+        DB::table('pms_rooms')->where('id', $rooms[0])->update(['number' => '99901']);
+        $interface = DB::table('pms_pos_interfaces')->where('property_id', $this->property)->value('id')
+            ?? DB::table('pms_pos_interfaces')->insertGetId(['property_id' => $this->property, 'name' => 'Race', 'created_at' => now(), 'updated_at' => now()]);
+        $check = fn (string $w) => $this->repeat(function ($i) use ($w, $interface) {
+            $r = new ChargeRequest;
+            [$r->kind, $r->guestInput, $r->amount, $r->sales, $r->check, $r->rvc, $r->tender] = ['selected', '99901', 10.0, [1 => 10.0], $w.$i, 17, 1];
+            $pos = DB::table('pms_pos_postings')->insertGetId(['property_id' => $this->property, 'interface_id' => $interface, 'rvc_number' => 17, 'check_number' => $w.$i, 'room_number' => '99901',
+                'total_amount' => 10, 'business_date' => '2026-12-01', 'status' => 'accepted', 'idempotency_key' => 'race:'.$w.$i, 'created_at' => now()]);
+            // dış işlem yinelemeyi kapatır
+            DB::transaction(fn () => app(MessageHandler::class)->postFromLog($this->property, $pos, $r, 'race:'.$w.$i));
+        }, 40);
+        $results = $this->race([$check('A'), $check('B'), $check('C')]);
+        $this->assertSame(['ok', 'ok', 'ok'], $results, implode(' | ', $results));
+        $this->assertSame(1200.0, (float) DB::table('pms_folios')->where('reservation_id', $id)->where('window', 1)->value('balance'));
     }
 }
