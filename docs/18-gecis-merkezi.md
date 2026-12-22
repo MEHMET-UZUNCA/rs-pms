@@ -168,6 +168,27 @@ tarihe göre okunduğundan her gün için çalışır.
 Mutabakat raporu e-postası açılırsa her gün verilen saatte bir önceki günün mutabakatı gönderilir. Görev **Zamanlanmış görevler**'de
 "Mutabakat" adıyla görünür. Rapor **Raporlar** listesinde de vardır.
 
+### Günlük doluluk
+
+Mutabakat ekranından açılır (`/reconciliation/daily`, yetki `migration.reconcile`). Tarih aralığında (en çok 93 gün) gün gün Fidelio / RS PMS;
+yalnız farklar süzgeci ve CSV vardır. Gün, o gece konaklayanların rezervasyon listesini; geliş ve gidiş sayısı o günün listesini açar.
+Fidelio sayıları daha önce okunmuş olandır (docs/06 §6.9); ekrandaki düğme yeniden okutur.
+
+RS PMS tarafı doluluk raporu ve müsaitlikle aynı kurallardır: kesin = confirmed / in_house / checked_out, günübirlik hariç, paylaşımlı oda tek oda,
+arıza = OOO, blok = kalan kota, gelir = gecenin tutarı otel para biriminde.
+
+Sonuç: eşit, fark (✗), *doğrulanmadı* (?). Fidelio kolonlarının kapsamı canlıda doğrulanmadığından aşağıdaki durumda ayrılık "fark" sayılmaz:
+
+| Ölçü | Fidelio kolonu | Doğrulanacak |
+|---|---|---|
+| Kesin oda / opsiyon | DEFNOOFROOMS / TENTNOOFROOMS | Ücretsiz, ev kullanımı ve bloktan alınan oda dahil mi (o gün varsa "?") |
+| Yetişkin | DEFADULTNO | Ücretsiz / ev kullanımı kişileri dahil mi (o gün varsa "?") |
+| Çocuk | DEFCHILDREN | Ücretsiz çocuk (DEFFREECHILD) ve comp / ev kullanımı dahil mi (o gün varsa "?") |
+| Gidiş | DEFDEPROOM | Ücretsiz / ev kullanımı dahil mi (o gün varsa "?") |
+| Geliş | DEFEXPROOM | "Beklenen": giriş yapılınca düşüyor mu (hep "?") |
+| Blok | DEFBLOCKSUBSTRACT / TENTBLOCKSUBSTRACT | Kalan kota mı, toplam kota mı (hep "?"; aday: YBLD_DEFNOOFROOMS) |
+| Oda geliri | PENSION_GROSS | Paket elemanları (BREAKDOWNTOTAL_*) ve opsiyonlar dahil mi, brüt mü (hep "?") |
+
 ## 6. Geçiş gecesi kontrol listesi
 
 Varsayılan adımlar:

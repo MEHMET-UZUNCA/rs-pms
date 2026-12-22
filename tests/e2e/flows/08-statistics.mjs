@@ -44,4 +44,11 @@ export default {
         await t.clickNav(link);
         t.assert(await p.locator('[data-report-table]').count() === 1, 'favori rapor açılmadı');
     },
+    async 'Mutabakat → Günlük doluluk'(t) {
+        const p = t.page;
+        await t.goto('/reconciliation/daily');   // mutabakat ana ekranı ODBC sürücüsü olmadan hata yazar
+        t.assert(await p.locator('[data-daily-table] tbody tr[data-day]').count() === 14, 'iki haftalık gün satırı yok');
+        await t.clickNav(p.locator('[data-daily-table] tbody tr[data-day] a').first());
+        t.assert(await p.locator('[data-navigator-query] [name=stay]').count() === 1, 'günden rezervasyon listesine geçilmedi');
+    },
 };

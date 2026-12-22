@@ -4,6 +4,7 @@
 @php $t = __('pms.recon'); $sections = \App\Domain\Migration\Center\ReconciliationService::SECTIONS; @endphp
 <div class="win flex-1">
     <div class="win-title"><span>{{ $t['title'] }} — {{ $date->format('d.m.Y') }}</span>
+        <a href="{{ route('migration.daily') }}" class="font-normal text-[12px] text-brand-600 hover:underline">{{ __('pms.recon_daily.title') }}</a>
         @if (Gate::allows('permission', 'setup.migration'))<a href="{{ route('setup.migration') }}" class="font-normal text-[12px] text-brand-600 hover:underline">{{ __('pms.menu.migration_center') }}</a>@endif</div>
     <form method="GET" class="flex flex-wrap items-end gap-2 px-3 py-2 border-b border-line">
         <label class="flex flex-col"><span class="field-label">{{ __('pms.common.date') }}</span><input name="date" value="{{ $date->format('d.m.Y') }}" class="input w-32" autocomplete="off" data-date-input></label>

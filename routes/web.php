@@ -308,6 +308,11 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/negotiated-rates', [MigrationCenterController::class, 'negotiatedRates'])->name('.negotiated');
     });
     Route::get('/reconciliation', [ReconciliationController::class, 'index'])->middleware('permission:migration.reconcile')->name('migration.reconciliation');
+    Route::middleware('permission:migration.reconcile')->prefix('reconciliation/daily')->name('migration.daily')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Miscellaneous\DailyOccupancyController::class, 'index'])->name('');
+        Route::get('/export', [\App\Http\Controllers\Miscellaneous\DailyOccupancyController::class, 'export'])->name('.export');
+        Route::post('/read', [\App\Http\Controllers\Miscellaneous\DailyOccupancyController::class, 'read'])->middleware('permission:setup.migration')->name('.read');
+    });
     Route::get('/settings/services', [ServicesController::class, 'index'])->middleware('permission:setup.options')->name('setup.services');
     Route::get('/settings/general', [GlobalSettingsController::class, 'edit'])->middleware('permission:setup.options')->name('setup.global');
     Route::post('/settings/general/{tab}', [GlobalSettingsController::class, 'update'])->where('tab', '[a-z_]+')->middleware('permission:setup.options')->name('setup.global.update');

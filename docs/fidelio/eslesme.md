@@ -217,6 +217,15 @@ Sonuç: 19 yıllık geçmişin **arşivi ve gelir raporları** PROISV ile eksiks
 | WDAT_DATE + EXCH_RATE_DAY / MONTH / YEAR | `pms_exchange_rates` (`business_date`, `posting_rate`); aylık/yıllık kur → `rate_type` **(Ö)** |
 | LYEAR_* | Hesaplanır (geçen yıl karşılaştırması) |
 
+Uygulandı (docs/06 §6.9). Canlı ölçüm, 22.12.2026: kur yönü **1 yabancı para = x TL**; Fidelio günlük kuru = KKTC Merkez Bankası **döviz satış**
+(USD 51,4406 · EUR 54,9999 · GBP 65,8472 · AUD 33,4161 · DKK 7,3685). `ZCUR_SHORTDESC` ISO değildir (SFR, CDN, TRL); eşleme `ZCUR_ISO3` ile yapılır.
+
+| Kısa kod | Anlamı |
+|---|---|
+| EUP / USP | EUR / USD satış kurunun 2 ondalığa yuvarlanmışı (21.12: 55,03 / 51,32 · 22.12: 55,00 / 51,44). Kendi para birimi satırına |
+| UST / STR | Sabit kur (32,4 / 2,4). Eşlenmez, ham durur, raporlanır |
+| Yerel para dışında tam 1 (CDN, SFR, CYL, CYP) | Girilmemiş kur; yazılmaz |
+
 ## 13. Doluluk ve gelir özet view'ları → geçmiş istatistik
 
 | View | Ne verir | RS PMS |
@@ -226,6 +235,9 @@ Sonuç: 19 yıllık geçmişin **arşivi ve gelir raporları** PROISV ile eksiks
 | PRO_DAILY_NOF_ROOM_BED_YCAT | Oda tipi × gün oda/yatak sayısı | `rooms_available` |
 | PRO_OOOROOMBEDS_YCAT | Oda tipi × gün OOO/OOS; `YCAT_NOTINAVL` | `rooms_ooo`; `YCAT_NOTINAVL = 1` → `pms_room_types.is_pseudo` |
 | PRO_DAILYROOMRATETOTAL | Gün bazında oda geliri: pansiyon (`PENSION_*`) ve paket kırılımı (`BREAKDOWNTOTAL_*`), brüt/net, ücretsiz/ev kullanımı, garantili | Geçmiş `room_revenue`; pansiyon/kırılım ayrımı RS PMS'teki *oda geliri = fiyat − paket elemanları* kuralını doğruluyor |
+
+Uygulandı: satırlar ham haliyle `pms_fidelio_daily_totals`'ta durur ve Mutabakat → Günlük doluluk'ta karşılaştırılır; `pms_daily_statistics`'e
+yazılmaz (docs/06 §6.9, docs/18 §5). Kapsamı **doğrulanacak** kolonlar docs/18 §5'tedir.
 
 Bu view'lar Suite8'in **opsiyon (tentative) ve kesin (definite)** ayrımını envanterde ayrı tuttuğunu gösteriyor; RS PMS'te `sold_definite` / `sold_tentative` var, bloklar için de ayrım önerilir: `block_remaining_definite` / `block_remaining_tentative` **(Ö)**.
 

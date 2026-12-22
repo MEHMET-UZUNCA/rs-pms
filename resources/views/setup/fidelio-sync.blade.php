@@ -36,7 +36,7 @@
                         @foreach ($requests as $r)
                             @php $res = (array) json_decode((string) $r->result, true); @endphp
                             <tr class="border-b border-line last:border-0" data-request="{{ $r->kind }}" data-request-state="{{ $r->status }}">
-                                <td class="px-3 py-1">{{ __('pms.fidelio_sync.request_kinds.'.$r->kind) }}@if ($r->entity) · {{ __('pms.fidelio_sync.entities.'.$r->entity) }}@endif</td>
+                                <td class="px-3 py-1">{{ __('pms.fidelio_sync.request_kinds.'.$r->kind) }}@if ($r->entity) · {{ $r->kind === 'daily' ? $r->entity : __('pms.fidelio_sync.entities.'.$r->entity) }}@endif</td>
                                 <td class="px-3 py-1"><span @class(['rounded px-2 py-0.5 text-[12px] font-semibold', 'bg-ok/15 text-ok' => $r->status === 'done',
                                     'bg-brand-50 text-brand-600' => in_array($r->status, ['queued', 'running'], true), 'bg-danger/10 text-danger' => $r->status === 'failed'])>{{ __('pms.fidelio_sync.request_states.'.$r->status) }}</span></td>
                                 <td class="px-3 py-1 text-muted whitespace-nowrap">{{ $at($r->created_at) }}@if ($r->finished_at) → {{ $at($r->finished_at) }}@endif</td>
@@ -49,6 +49,7 @@
                                             @case('batch'){{ __('pms.fidelio_sync.batch_done', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'rows' => $res['rows'] ?? 0, 'created' => $res['created'] ?? 0, 'updated' => $res['updated'] ?? 0, 'seconds' => $res['seconds'] ?? 0]) }}@break
                                             @case('balances'){{ __('pms.fidelio_sync.balances_done', ['windows' => $res['windows'] ?? 0, 'posted' => $res['posted'] ?? 0, 'fidelio' => $money($res['fidelio_balance'] ?? 0), 'imported' => $money($res['imported_balance'] ?? 0), 'failed' => $res['failed'] ?? 0]) }}@break
                                             @case('live'){{ __('pms.migration.live_done', $res + ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'flagged' => 0, 'imported' => 0, 'failed' => 0]) }}@break
+                                            @case('daily'){{ __('pms.recon_daily.'.(($res['remaining'] ?? false) ? 'done_more' : 'done'), ['slices' => $fmt($res['slices'] ?? 0), 'rows' => $fmt($res['rows'] ?? 0), 'rates' => $fmt($res['rates'] ?? 0)]) }}@break
                                             @default{{ __('pms.fidelio_sync.trial_read') }}: {{ $fmt($res['read'] ?? 0) }}
                                         @endswitch
                                     @endif

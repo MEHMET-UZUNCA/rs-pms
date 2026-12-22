@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Fidelio günlük doluluk karşılaştırması:** Mutabakat → Günlük doluluk; gün gün Fidelio / RS PMS (kesin, opsiyon, geliş, gidiş, kişi, arıza, blok,
+  oda geliri), fark süzgeci, CSV, rezervasyon listesine bağlantı. Kaynak V8LIVE özet view'ları; satırlar ham haliyle `pms_fidelio_daily_totals`'ta
+  durur, istatistiklere karışmaz. Kapsamı belirsiz kolon "doğrulanmadı" görünür. Okuma düğmeyle ya da `pms:fidelio-daily` ile. Aynı turda Fidelio'nun
+  geçmiş kurları yazılır (elle / banka kuru ezilmez, bugünün kuru değişmez), oda tipi ve sınıfı tanımları eşlenir, farklar raporlanır.
+  Rezervasyon listesine `stay` (o gece konaklayanlar) süzgeci eklendi. Belge: docs/06 §6.9, docs/18 §5, docs/fidelio. Test: `FidelioDailyTest`.
+- **Otel kurunda yuvarlama (EUP / USP):** kur kuralına ondalık eklendi: banka kuru → oran → yuvarlama; boşsa eskisi gibi. EUP / USP günlük çekimde
+  EUR / USD satış kurundan 2 ondalıkla üretilir. Yeni kuralın dayanağı artık döviz satış. Belge: docs/06 §6.9. Test: `ExchangeRateTest`.
 - **Kısmi düzeltmeler kayıtla birlikte aktarılır:** düzeltilmiş kayıt başka pencereye / hesaba aktarılınca düzeltme satırı eski pencerede kalıyordu.
   Artık hepsi birlikte gider, hedefte net tutar kalır (vergi, döviz, neden aynen). Düzeltmelerden biri faturalıysa aktarım iletiyle reddedilir.
   Belge: docs/20 §12. Test: `PostingAdjustTest`, `FinanceFixesTest`.

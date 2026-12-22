@@ -26,7 +26,11 @@ Fatura, cari, depozito ve tanımlar (oda, fiyat kodu, işlem kodu) için view yo
 
 ## Karar: aktarım kaynağı PROISV şeması
 
-Otelin kararıyla Fidelio verisi **yalnız `PROISV` şemasındaki 13 view'dan** okunacak (`V8LIVE`'daki ek view'lar kullanılmayacak).
+Otelin kararıyla profil, rezervasyon ve folyo aktarımının kaynağı `PROISV` şemasındaki 13 view'dır.
+
+**Karar genişletildi (Aralık 2026):** `V8LIVE`'daki ek kaynaklar üç iş için okunur: günlük doluluk karşılaştırması (5 özet view'ı), kurlar
+(`PRO_EXCHANGERATES`, `PRO_ISV_ZCUR`) ve oda tipi / sınıfı tanımları (`YCAT`, `YCAD`). Asıl aktarım kaynağı yine `PROISV`'dir; bu okumalarda
+şema ayardan bağımsız `V8LIVE`'dır. Özet view'larının sayıları RS PMS istatistiklerine yazılmaz. Ayrıntı: docs/06 §6.9.
 
 | Veri | PROISV kaynağı | Not |
 |---|---|---|
@@ -37,12 +41,12 @@ Otelin kararıyla Fidelio verisi **yalnız `PROISV` şemasındaki 13 view'dan** 
 | Folyo kayıtları | PRO_ISV_POSTINGS | Para birimi ve kur bilgisi kayıtlardan (`POSTING_CURRENCY`, `POSTING_EXCHRATE`) |
 | Kimlik bilgileri | PRO_GIYKIMBIL | |
 | Gelir geçmişi | PRO_ISV_RESERVATIONREVENUE | |
-| Oda/yatak ve OOO/OOS geçmişi | PRO_ISV_DAILY_ROOMBED_RMTYP, PRO_ISV_OOOROOMBEDS_ROOMTYPE | Doluluk istatistiği rezervasyon view'ından hesaplanır (V8LIVE'daki YEARVIEW yerine) |
+| Oda/yatak ve OOO/OOS geçmişi | PRO_ISV_DAILY_ROOMBED_RMTYP, PRO_ISV_OOOROOMBEDS_ROOMTYPE | Doluluk istatistiği rezervasyon view'ından hesaplanır; V8LIVE'daki YEARVIEW yalnız karşılaştırma içindir |
 | Sanal dahili numaralar | PRO_ISV_VIRTUALNUMBERS | Santral entegrasyonuna kadar kullanılmaz |
 | — | PRO_ISV_SAMPLE_INHOUSE | Geçersiz (INVALID), kullanılmaz |
 
 PROISV'de **olmayan** ve geçişte başka yoldan (Suite8 ekranlarından dışa aktarma / geçiş gecesi raporları) alınacak veriler:
-para birimi ve kur tanımları, oda tipi ve oda listesi, fiyat kodları ve fiyat tablosu, departman kodları (kod listesi postings'ten çıkarıldı, bkz. eslesme.md §15),
+oda listesi (para birimi, kur ve oda tipi tanımları V8LIVE'dan, yukarıda), fiyat kodları ve fiyat tablosu, departman kodları (kod listesi postings'ten çıkarıldı, bkz. eslesme.md §15),
 faturalar, cari hesap açık kalemleri, depozitolar, misafir tercihleri, bloklar/allotmanlar, izler.
 
 ## Suite8 kod değerleri (view açıklamalarından)

@@ -79,7 +79,7 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 ## Döviz kurları
 
 - KKTC Merkez Bankası (mb.gov.ct.tr/kur/gunluk.xml) geliştirme ortamından erişilemedi (yurt dışı IP'lere kapalı görünüyor); otel sunucusunda denenecek. Okuyucu Türkçe etiketleri (Sembol, Birim, Doviz_Alis, Efektif_Satis …) tanıyor; gerçek dosyadan bir örnek alınınca test eklenecek. O zamana kadar kaynak TCMB.
-- Fidelio'daki EUP (Pay Euro), USP (Pay US Dollar), UST (USD Travel Agency Curr.) ayrı kurlu sözde dövizler; kullanılıyorsa para birimi olarak açılıp kuralda bankadaki karşılığı (EUR/USD) seçilir.
+- EUP / USP: EUR / USD satış kurunun 2 ondalığa yuvarlanmışı, kural hazır (docs/06 §6.9). UST ve STR sabit kurludur; anlamları ve RS PMS'te gerekip gerekmedikleri otelden bekleniyor.
 - Sunucuda zamanlayıcı için cron gerekli: `* * * * * cd /var/www/rs-pms && php artisan schedule:run`.
 
 ## Onay mektubu

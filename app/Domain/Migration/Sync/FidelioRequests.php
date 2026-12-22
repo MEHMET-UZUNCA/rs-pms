@@ -19,7 +19,7 @@ use Throwable;
  */
 class FidelioRequests
 {
-    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live'];
+    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live', 'daily'];
 
     /** Zamanlayıcı turunda istek işlemeye ayrılan süre (sn): sonrakiler bir sonraki dakikaya kalır */
     public const TURN_SECONDS = 45;
@@ -139,6 +139,7 @@ class FidelioRequests
                 'estimate' => ['count' => $this->sync->estimate($p, (string) $r->entity)],
                 'balances' => $this->sync->balances($p, $user),
                 'live' => $this->live($p, $user, $owner),
+                'daily' => app(\App\Domain\Migration\Daily\FidelioDailyService::class)->run($p, $r->entity),   // entity: aralık ya da boş (docs/06 §6.9)
             };
             $error = $result['error'] ?? (isset($result['busy']) ? __('pms.fidelio_sync.locked') : null);
             DB::table('pms_fidelio_sync_requests')->where('id', $id)->update(['status' => $error ? 'failed' : 'done',

@@ -492,3 +492,32 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
    Tarih ve sayı kolonuna değer çevrilerek yazılır; kolondan uzun ya da türü uymayan değer atlanır, sayılır ve kayıt kimliğiyle
    listelenir (komut yarıda durmaz).
 5. *Fidelio'da yeni kolon* uyarısı Fidelio sürüm / view değişikliği demektir: geliştiriciye bildirin.
+
+## 6.9 Günlük toplamlar, kurlar ve oda tipi tanımları (V8LIVE)
+
+Kaynak `V8LIVE` şemasıdır; bağlantı ayarı *Fidelio aktarımı* ile aynıdır, kullanıcının bu view'larda okuma yetkisi olmalıdır. Okumayı ekrandaki
+düğme (Mutabakat → Günlük doluluk; yetki `setup.migration`) ya da `php artisan pms:fidelio-daily` başlatır. İkisi de §6.6'daki istek sırasından,
+ayrı süreçte ve aktarım kilidi altında çalışır. Kendiliğinden (zamanlanmış) çalışmaz.
+
+- **Günlük toplam deposu** (`pms_fidelio_daily_totals`): tarih × view × (oda tipi ya da döviz) tek satır. Bütün kolonlar ham haliyle JSON'da,
+  sık kullanılanlar ayrı sütunda. Yeniden okuma aynı satırı günceller. RS PMS istatistikleri bu tabloyu okumaz.
+- **Pencere:** 31 günlük dilimler. Önce bir ay öncesinden 365 gün ileriye, sonra geçmişe; oda sayısı gelmeyen ilk dilimde geçmiş biter. Bir
+  tur 180 saniyeden sonra yeni dilime başlamaz, konum saklanır, sonraki tur sürer. Komut geçmiş bitene kadar turları kendisi yineler ve arada
+  65 saniye bekler. *Bu aralığı oku* / `--from --to` en çok 93 günü yeniden okur. Bir view hata verirse o dilimden hiçbir şey yazılmaz.
+- **Kurlar** → `pms_exchange_rates` (`day` / `month` / `year`, kaynak `fidelio`):
+  - Elle ya da bankadan girilmiş kur ezilmez.
+  - Gün kuru yalnız RS PMS'in o dövizdeki **kendi son kurundan önceki** günlere yazılır. Böylece bugünün geçerli kuru Fidelio'dan gelmez. Kendi
+    kuru hiç olmayan dövizde gün kuru yazılmaz ("henüz kur yok"); ilk kur girilince sonraki turda geçmiş dolar.
+  - Yazmadan önce en yakın günün kuruyla karşılaştırılır; ters ya da %20-25'ten uzaksa o döviz yazılmaz, raporlanır.
+  - Eşleme `ZCUR_ISO3` iledir. EUP / USP kendi satırına, UST / STR hiçbirine yazılır. Tam 1 kur "girilmemiş" sayılır.
+  - `pms_currencies.legacy_id` yalnız boşsa dolar. Dövizlerin durumu Günlük doluluk ekranının altında listelenir.
+- **Oda tipi ve sınıfı** (`YCAT`, `YCAD`): `legacy_id` ile, boşsa kodla eşlenir. Otelin RS PMS'teki değeri ezilmez; fark hem ekranda hem §6.8 veri
+  farkında ("RS PMS korundu") görünür. Eksik oda **tipi** açılmaz, bildirilir; eksik oda **sınıfı** açılır. `min_persons`, `not_sold_alone`,
+  `is_suite` yalnız bilgidir. Sütunu olmayan kolonlar `pms_legacy_extras`'ta (`room_types`, `room_classes`, `currencies`) ham durur.
+
+### Otel kurunun yuvarlanması (EUP / USP)
+
+Ayarlar → Döviz kurları → kural: kaynak kur → oran (%) → **yuvarlama (ondalık)**. Üç otel kuruna da uygulanır; boşsa yuvarlanmaz. Doğrudan elle
+girilen otel kuru yuvarlanmaz (banka kuru elle girilirse otel kuru kuralla hesaplanır ve yuvarlanır). Kurulum değerleri: EUP kaynağı EUR, USP
+kaynağı USD, döviz satış, oran 0, 2 ondalık; var olan kural ezilmez, kural para birimi satırı açıksa oluşur. Fidelio KKTC Merkez Bankası satış
+kurunu kullandığından birebir eşitlik için kaynak **KKTC Merkez Bankası** seçilmelidir.
