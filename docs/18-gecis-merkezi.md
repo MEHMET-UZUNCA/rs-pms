@@ -114,6 +114,7 @@ değişse de rezervasyon yeniden aktarılmaz. Gece fiyatı ya da gece sayısı d
   | Tarihler | geliş / çıkış tarihi | değişiklik kaydı (`pms_audit_logs`, `source = manual`) |
   | Kişi sayısı | yetişkin, çocuk, çocuk bantları | değişiklik kaydı |
   | Fiyat | fiyat kodu, elle fiyat, para birimi | değişiklik kaydı |
+  | Misafir notu | `guest_comments` (Fidelio `REMARKS`) | değişiklik kaydı |
 
   Tarihler korunursa geceler RS PMS'teki gibi kalır (gece fiyatları da). Değişiklik kaydında `source` sütunu öncesinden kalan satırlar,
   bir kullanıcı yaptıysa elle sayılır. Fark değişiklik kaydına "korundu" olarak yazılır.

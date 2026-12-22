@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio: personelin değiştirdiği misafir notu korunur** (yeniden inceleme, eski 1): `guest_comments` elle değiştiyse parti aktarımı
+  ve canlı eşitleme Fidelio `REMARKS`'ı yazmaz (ManualChanges `comments` grubu); değişmemişse Fidelio'dan güncellenir. (M.U)
 - **Fidelio alt sayfası NULL'a dayanıklı** (yeniden inceleme, subPageSql): tek profilin bağları / kartları sayfalanırken Oracle boş metni
   NULL saydığından `k > ''` satır vermiyordu. Sıra `NVL(TO_CHAR(k), CHR(1))` ile, sayfa ROWNUM aralığıyla (10.2) alınır; boş ya da eş
   anahtarlı satır kaybolmaz. (M.U)

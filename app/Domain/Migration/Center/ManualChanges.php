@@ -16,9 +16,10 @@ final class ManualChanges
         'dates' => ['arrival_date', 'departure_date'],
         'pax' => ['adults', 'children', 'free_children', 'child_band_1', 'child_band_2', 'child_band_3', 'child_other'],
         'rate' => ['rate_code_id', 'is_rate_overridden', 'currency_code'],
+        'comments' => ['guest_comments'],   // personelin yazdığı misafir notu Fidelio'nunkiyle ezilmez
     ];
 
-    /** @return array{status: bool, room: bool, dates: bool, pax: bool, rate: bool} */
+    /** @return array{status: bool, room: bool, dates: bool, pax: bool, rate: bool, comments: bool} */
     public static function of(int $reservationId, ?int $roomAssignedBy = null): array
     {
         $out = [

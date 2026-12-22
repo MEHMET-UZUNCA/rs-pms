@@ -95,6 +95,7 @@ class FidelioImporter
         'pax' => ['adults', 'children', 'free_children', 'child_band_1', 'child_band_2', 'child_band_3', 'child_other'],
         'rate' => ['rate_code_id', 'currency_code', 'is_rate_overridden', 'total_room_amount', 'total_package_amount', 'is_complimentary', 'is_house_use'],
         'status' => ['status', 'cancelled_at', 'checked_in_at', 'check_in_business_date'],
+        'comments' => ['guest_comments'],
     ];
 
     /** Gece satırında fiyat grubunun alanları. */

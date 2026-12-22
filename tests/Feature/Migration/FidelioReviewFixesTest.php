@@ -953,4 +953,26 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertStringContainsString('ORDER BY NVL(TO_CHAR(CARDROLE), CHR(1)), NVL(TO_CHAR(CARDVALUE), CHR(1))', $odbc->sql[0]);
         $this->assertStringContainsString('PAGE_RN > 200', $odbc->sql[1]);
     }
+
+    /** Eski 1: personelin RS PMS'te değiştirdiği misafir notu (guest_comments) yeniden aktarımda ezilmez; değişmemişse Fidelio'dan güncellenir. */
+    public function test_batch_keeps_staff_guest_comments(): void
+    {
+        $this->profileRow();
+        $this->source->reservations = array_merge($this->rows('750', $this->d(2), $this->d(5), 0, null, ['REMARKS' => 'Fidelio notu']),
+            $this->rows('751', $this->d(2), $this->d(5), 0, null, ['REMARKS' => 'Fidelio notu']));
+        $this->assertSame('done', $this->batchUntilDone('reservations')->status);
+        $user = User::create(['username' => 'ONBURO', 'name' => 'Ön Büro', 'email' => 'fo@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        $this->actingAs($user);
+        app(ReservationService::class)->update($this->res('750'), ['guest_comments' => 'Personel: geç giriş'], $user->id);
+        auth()->logout();
+
+        foreach ($this->source->reservations as &$r) {
+            $r['REMARKS'] = 'Fidelio yeni not';
+        }
+        unset($r);
+        $this->restart('reservations');
+        $this->assertSame('done', $this->batchUntilDone('reservations')->status);
+        $this->assertSame('Personel: geç giriş', $this->res('750')->guest_comments);
+        $this->assertSame('Fidelio yeni not', $this->res('751')->guest_comments);
+    }
 }

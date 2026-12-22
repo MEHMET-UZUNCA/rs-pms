@@ -435,7 +435,7 @@ class LiveSyncService
             return null;
         }
         $m = $this->manual($r);
-        $keep = array_keys(array_filter(['dates' => $m['dates'], 'room' => $m['room'], 'pax' => $m['pax'], 'rate' => $m['rate']]));
+        $keep = array_keys(array_filter(['dates' => $m['dates'], 'room' => $m['room'], 'pax' => $m['pax'], 'rate' => $m['rate'], 'comments' => $m['comments']]));
         // HATA-50: kaynak satırı ve korunan alanlar son aktarımdakiyle aynıysa yeniden aktarılmaz (RS PMS'te elle değişiklik özeti siler)
         if ($r->legacy_hash !== null && hash_equals($r->legacy_hash, self::hash($rec + ['keep' => $keep]))) {
             return null;
