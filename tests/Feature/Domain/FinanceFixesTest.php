@@ -622,6 +622,31 @@ class FinanceFixesTest extends DomainTestCase
                 $this->postings()->transfer($room, $window(4));
                 app(InvoiceService::class)->issue($window(4)->fresh(), ['name' => 'Ön'], null, true);
             },
+            // Düzeltmeli kayıt aktarılsa da bölünmez (düzeltme hangi parçanın belli olmaz); reddedilen deneme iz bırakmaz
+            'adjust, transfer, refused split' => function (Posting $room) use ($window, $total) {
+                $this->postings()->adjust($room, 100, $this->reasonId());
+                $moved = $this->postings()->transfer($room, $window(2));
+                $net = $total();
+                foreach (['amount' => 300, 'percent' => 50] as $mode => $value) {
+                    try {
+                        $this->postings()->split($moved->fresh(), $mode, $value);
+                        $this->fail('düzeltmeli kayıt bölünmemeli');
+                    } catch (PostingException $e) {
+                        $this->assertSame(__('pms.adjust.err_has_adjustments'), $e->getMessage());
+                    }
+                }
+                $this->assertSame($net, $total());
+                $this->assertNull($moved->fresh()->reversed_by_id);
+            },
+            'split, adjust one part, transfer both parts, transfer back' => function (Posting $room) use ($window, $total) {
+                [$a, $b] = $this->postings()->split($this->postings()->transfer($room, $window(2)), 'percent', 40);
+                $this->postings()->adjust($a, 100, $this->reasonId());
+                $net = $total();
+                $a = $this->postings()->transfer($a->fresh(), $window(3));
+                $this->postings()->transfer($b->fresh(), $window(3));
+                $this->postings()->transfer($a, $window(1));
+                $this->assertSame($net, $total());
+            },
             'transfer, split, adjust one part, invoice the other window' => function (Posting $room) use ($window) {
                 [$a, $b] = $this->postings()->split($this->postings()->transfer($room, $window(2)), 'amount', 300);
                 $this->postings()->adjust($a, 100, $this->reasonId());
