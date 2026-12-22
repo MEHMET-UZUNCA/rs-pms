@@ -312,10 +312,14 @@ class ReservationService
                     $data['tax_exemption_id'] = $inherited;
                 }
             }
+            $marketChanged = array_key_exists('market_segment_id', $data) && (int) $data['market_segment_id'] !== (int) $reservation->market_segment_id;
             $reservation->update(array_merge($data, [
                 'children' => (int) array_sum($bands), 'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0),
                 'child_band_3' => (int) ($bands[3] ?? 0), 'updated_by' => $userId,
             ]));
+            if ($marketChanged) {   // gelir ve istatistik gecenin segmentinden okunur: gelmemiş geceler başlığı izler, yazılmışlar değişmez
+                $reservation->nightRows()->where('status', 'expected')->update(['market_segment_id' => $data['market_segment_id']]);
+            }
             if (array_key_exists('promotion_id', $data)) {   // SORU-19 / 3b
                 app(PromotionService::class)->change($reservation, $oldPromotion, $data['promotion_id'] ? (int) $data['promotion_id'] : null, $userId);
             }

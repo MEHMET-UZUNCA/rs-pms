@@ -160,9 +160,10 @@ class ReservationCardController extends Controller
                 }
                 $service->update($reservation, array_merge($this->fields($data), [
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
-                    'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,
-                    'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
-                ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
+                    'room_id' => $data['room_id'] ?? null, 'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
+                ]
+                    // Kartta yalnız çocuk sayısı var: sayı değişmediyse yaş bantları (web / aktarım) korunur; değiştiyse hepsi 1. bant
+                    + ((int) ($data['children'] ?? 0) !== (int) $reservation->children ? ['child_bands' => [1 => (int) ($data['children'] ?? 0)]] : []) + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
                 // Suite8 "Do not move": işaretleme oda değişikliğinden sonra uygulanır (aynı kayıtta işaretleyip oda değiştirmek engellenmez)
                 if ($request->has('is_room_locked') && (bool) $reservation->fresh()->is_room_locked !== $request->boolean('is_room_locked')) {
                     $reservation->fresh()->update(['is_room_locked' => $request->boolean('is_room_locked'), 'updated_by' => $request->user()->id]);
