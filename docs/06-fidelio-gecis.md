@@ -776,7 +776,8 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   `out_of_order`, `out_of_service`). Yalnız **RS PMS'in ilk kendi gününden** (ilk gece kapanışının iş günü, yoksa iş günü) önceki ve o oda
   tipinde RS PMS satırı olmayan günler yazılır: iş günü ve sonrası, müsaitlik ve RS PMS'in kapattığı günün istatistiği değişmez. Tamamlamanın
   yazdığı satır (`legacy_system` = fidelio) yeniden okumada Fidelio'daki düzeltmeyle güncellenir; RS PMS'in satırına dokunulmaz.
-  `available` = oda − OOO, eksiye düşmez. Geçmiş günün
+  `available` = oda − OOO, eksiye düşmez. Müsaitliğin yeniden hesabı (rezervasyon aktarımının sonu, tarih değişikliği, blok, müsaitlik
+  ekranı) bu günlerin oda / OOO / OOS sayısını bugünkü oda tablosuyla ezmez; satış ve blok kolonları eskisi gibi hesaplanır. Geçmiş günün
   istatistiği bu envanterden `pms:statistics-backfill` ile hesaplanır (yatak = oda × oda tipinin yatağı). Fidelio'nun yatak sayıları
   (`NOOFBEDS`, `OOOBEDS`, `OOSBEDS`) ham kayıtta kalır; hesaplanandan farklıysa veri farkında "RS PMS hesabından farklı". RS PMS'te
   bulunmayan oda tipi "tanınmayan kod".

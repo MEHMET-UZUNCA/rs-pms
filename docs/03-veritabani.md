@@ -543,7 +543,8 @@ block_remaining_tentative SMALLINT           — Opsiyon blokta kalan ‹F: TENT
 overbooking_limit    SMALLINT
 out_of_service       SMALLINT                — Bilgi (envanterden düşmez) ‹F: OOSROOMS›
 available            SMALLINT                — physical − ooo − definite − block_remaining_definite
-legacy_system        VARCHAR(20) null        — 'fidelio': geçmiş günü Fidelio tamamlama imleci yazdı (yeniden okumada güncellenir)
+legacy_system        VARCHAR(20) null        — 'fidelio': geçmiş günü Fidelio tamamlama imleci yazdı (yeniden okumada güncellenir;
+                                               müsaitlik yeniden hesabı oda / OOO / OOS sayısını korur, yalnız satış / blok kolonlarını yazar)
 updated_at
 UQ(property_id, room_type_id, date)
 ```

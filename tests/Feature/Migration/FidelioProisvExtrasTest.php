@@ -394,4 +394,15 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $this->assertStringContainsString("SELECT * FROM (SELECT MIN(DDATE) AS OLDEST FROM PROISV.PRO_ISV_OOOROOMBEDS_ROOMTYPE WHERE DDATE >= TO_DATE('1900-01-01'", $odbc->oldestSql('ooo_beds', '2026-11-20'));
         OdbcFidelioSource::assertBounded($odbc->oldestSql('room_beds', '2026-11-20'));
     }
+
+    /** İnceleme Dev4: müsaitlik yeniden hesabı Fidelio'nun yazdığı geçmiş günün oda / OOO / OOS sayısını bugünkü oda tablosuyla ezmez. */
+    public function test_availability_rebuild_keeps_the_fidelio_room_counts_of_past_days(): void
+    {
+        app(FidelioProisvExtras::class)->inventory($this->property,
+            [['ROOMTYPE_ID' => '41', 'DDATE' => '2026-09-05', 'NOOFROOMS' => '12']], [['ROOMTYPE_ID' => '41', 'DDATE' => '2026-09-05', 'OOOROOMS' => '2', 'OOSROOMS' => '1']], '2026-11-20');
+        app(AvailabilityService::class)->rebuild($this->property, CarbonImmutable::parse('2026-09-04'), CarbonImmutable::parse('2026-09-06'));
+        $row = DB::table('pms_inventory_daily')->where('room_type_id', $this->type)->where('date', '2026-09-05')->first();
+        $this->assertSame([12, 2, 1, 10, 'fidelio'], [(int) $row->physical_rooms, (int) $row->out_of_order, (int) $row->out_of_service, (int) $row->available, $row->legacy_system]);
+        $this->assertSame(3, (int) DB::table('pms_inventory_daily')->where('room_type_id', $this->type)->where('date', '2026-09-04')->value('physical_rooms'), 'Fidelio satırı olmayan gün bugünkü odalardan');
+    }
 }

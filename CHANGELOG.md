@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Müsaitlik yeniden hesabı Fidelio'nun geçmiş gün envanterini ezmez (Dev4 incelemesi):** `AvailabilityService` aralığı yeniden
+  hesaplarken tamamlama imlecinin yazdığı günde (`legacy_system` dolu) oda / OOO / OOS sayısını Fidelio'nunki olarak bırakır; satılan oda ve
+  blok eskisi gibi hesaplanır, `available` bunlardan. Önceden rezervasyon aktarımının sonu, eski gelişli misafirin tarih değişikliği ya da
+  müsaitlik ekranındaki yeniden hesap bu günleri bugünkü oda sayısıyla eziyordu (o günlerin istatistiği de değişirdi). Bugün ve sonrası
+  değişmez. Belge: docs/03, docs/06 §6.10. Test: `FidelioAuditFixesTest`, `FidelioProisvExtrasTest`. (M.U)
 - **Tamamlama: geçmiş konaklamaların promosyon / sanal numarası, envanter en eski güne kadar, boş kimlikli satır (Dev2 incelemesi):**
   rezervasyona alınmamış Fidelio konaklamalarının (geçmiş konaklama ham kayıtları) gece promosyonları ve sanal numaraları yeni *geçmiş
   konaklama* aşamasında okunur, ham kayıtta saklanır. Envanter boş dilimde değil Fidelio'nun en eski gününde (MIN(DDATE), turda bir kez)
