@@ -11,6 +11,7 @@ use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileAnonymizer;
+use App\Domain\Profiles\Services\ProfileMergeService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Profiles\Services\ProfileStatistics;
 use App\Domain\Reservations\Models\Reservation;
@@ -477,5 +478,39 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertSame([[1.0, 2.0, 9000.0, 100.0], [1.0, 1.0, 100.0, 0.0]], array_map(fn ($r) => [(float) $r['STAYS'], (float) $r['NIGHTS'], (float) $r['ROOM_REVENUE'], (float) $r['OTHER_REVENUE']], $rows));
         $this->assertCount(2, $odbc->sql);
         $this->assertStringContainsString("PROFILE_ID IN (1002, 1003) AND RESERVATION_ID IN (731) AND DEPDATE < TO_DATE('2026-03-01', 'YYYY-MM-DD')", $odbc->sql[1]);
+    }
+
+    /** 8: RS PMS'te birleştirilen profilin alt okumaları ve istatistiği kalan profile gider; yeniden aktarım toplamları değiştirmez. */
+    public function test_sub_reads_and_stats_follow_merged_into_and_rerun_keeps_totals(): void
+    {
+        $src = $this->profileSource(['1002', '62', '63']);
+        $src->stats = ['1002' => ['STAYS' => 2, 'NIGHTS' => 5, 'FIRST_STAY' => '2020-01-01', 'LAST_STAY' => '2021-01-05', 'ROOM_REVENUE' => 1000, 'OTHER_REVENUE' => 0],
+            '62' => ['STAYS' => 1, 'NIGHTS' => 3, 'FIRST_STAY' => '2019-05-01', 'LAST_STAY' => '2019-05-04', 'ROOM_REVENUE' => 600, 'OTHER_REVENUE' => 60]];
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $id = fn (string $l) => (int) DB::table('pms_profiles')->where('legacy_id', $l)->value('id');
+        $keep = Profile::query()->findOrFail($id('1002'));
+        app(ProfileMergeService::class)->merge($keep, Profile::query()->findOrFail($id('62')), null);
+        $total = fn () => ProfileStatistics::for($keep->id);
+        $this->assertSame([3, 8, 1600.0], [$total()['stays'], $total()['nights'], $total()['room_revenue']]);
+
+        // Fidelio'da 62'nin kimlik bildirimi, kartı, bağı ve rezervasyonu var: hepsi kalan profile
+        $src->identities = [['PROFILE_ID' => 62, 'TCKIMLIKNO' => '10000000146']];
+        $src->cards = [['PROFILE_ID' => 62, 'CARDROLE' => 4, 'CARDVALUE' => 'LOY-62', 'SHORTDESC' => 'LOY']];
+        $src->links = [['PROFILE_ID' => 62, 'LINKED_PROFILE_ID' => 63, 'LINK_TYPE' => 'SPOUSE']];
+        $this->restart('profiles');
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $this->assertSame([3, 8, 1600.0], [$total()['stays'], $total()['nights'], $total()['room_revenue']]);   // yeniden aktarım toplamı değiştirmedi
+        $this->assertSame(0, DB::table('pms_profile_stats')->where('profile_id', $id('62'))->count());
+        foreach (['pms_profile_identities', 'pms_profile_memberships', 'pms_profile_relations'] as $t) {
+            $this->assertSame([1, 0], [DB::table($t)->where('profile_id', $keep->id)->count(), DB::table($t)->where('profile_id', $id('62'))->count()], $t);
+        }
+        // İkinci kez: yine aynı
+        $this->restart('profiles');
+        $this->batchUntilDone('profiles');
+        $this->assertSame([3, 8], [$total()['stays'], $total()['nights']]);
+
+        // Rezervasyon da kalan profile yazılır
+        app(FidelioImporter::class)->importFrom('reservations', $this->property, $this->rows('740', $this->d(3), $this->d(5), 0, null, ['PROFILE_ID' => 62]), 'test', ['from' => $this->d(-60)]);
+        $this->assertSame($keep->id, (int) DB::table('pms_reservations')->where('legacy_id', '740')->value('profile_id'));
     }
 }

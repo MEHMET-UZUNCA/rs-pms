@@ -251,7 +251,11 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     diğer gelir; brüt). Yalnız kesim gününden önce ayrılanlar: bunlar rezervasyon olarak aktarılmaz, sonrakiler RS PMS'te sayılır, çift sayım
     olmaz. Kesim günü aktarım başına bir kez okunur ve profiller imlecinde durur (`stats_cutoff`; Fidelio gün sonu yapsa da aktarım boyunca
     kaymaz, *En yeniden başla* yeniden okutur). Kesimden önce ayrılmış ama RS PMS'e aktarılmış (aktarıldığında içeride ya da gelecekte olan)
-    konaklamalar aynı özet sorgusuyla yalnız onlar için okunup Fidelio özetinden düşülür. `pms_profile_stats`'a yazılır (yeniden aktarımda üzerine); profil istatistiği bunu RS PMS'teki konaklamalara ekler.
+    konaklamalar aynı özet sorgusuyla yalnız onlar için okunup Fidelio özetinden düşülür.
+  - **Birleştirilmiş profil:** RS PMS'te (ya da Fidelio'da) başka profile birleştirilmiş profilin kimlik bildirimi, bağları, kartları,
+    rezervasyonları ve ek misafirlikleri kalan profile yazılır (`merged_into_id` zinciri). Konaklama özeti kaynak profil başına
+    `pms_legacy_profile_stats`'ta durur; kalan profilin `pms_profile_stats` satırı kendisine birleşen bütün kaynakların toplamıdır, birleşmiş
+    profilde satır kalmaz. Yeniden aktarım toplamı değiştirmez. `pms_profile_stats`'a yazılır (yeniden aktarımda üzerine); profil istatistiği bunu RS PMS'teki konaklamalara ekler.
     İptal ve no-show sayısı gelir view'ında yok, geçmiş için 0 (rezervasyon geçmişi adımıyla gelecek).
   - Ekranda profiller satırında toplam: bağ, üyelik kartı, kimlik belgesi, konaklama geçmişi olan profil.
   - **RS PMS'teki değişiklik korunur** (alt kayıtlar): adres, her iletişim türü (e-posta, telefon, cep, faks, web), kimlik belgeleri,

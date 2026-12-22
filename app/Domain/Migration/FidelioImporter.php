@@ -465,7 +465,7 @@ class FidelioImporter
                 continue;
             }
             $seen[$legacy] = true;
-            $id = $this->profiles[$legacy] ?? null;
+            $id = $this->current($legacy);
             if ($id === null) {
                 $stats['unknown_profile']++;
 
@@ -508,8 +508,8 @@ class FidelioImporter
         $stats = ['read' => 0, 'added' => 0, 'existing' => 0, 'unknown_profile' => 0, 'types' => []];
         foreach ($rows as $row) {
             $stats['read']++;
-            $from = $this->profiles[(string) $this->s($row, 'PROFILE_ID', '')] ?? null;
-            $to = $this->profiles[(string) $this->s($row, 'LINKED_PROFILE_ID', '')] ?? null;
+            $from = $this->current((string) $this->s($row, 'PROFILE_ID', ''));
+            $to = $this->current((string) $this->s($row, 'LINKED_PROFILE_ID', ''));
             if (! $from || ! $to || $from === $to) {
                 $stats['unknown_profile']++;
 
@@ -570,7 +570,7 @@ class FidelioImporter
         $roles = [1 => 'ar_number', 2 => 'iata', 3 => 'vat', 4 => 'loyalty', 5 => 'corporate_id'];
         foreach ($rows as $row) {
             $stats['read']++;
-            $id = $this->profiles[(string) $this->s($row, 'PROFILE_ID', '')] ?? null;
+            $id = $this->current((string) $this->s($row, 'PROFILE_ID', ''));
             $number = ProfileExtrasService::normalizeMembership((string) $this->s($row, 'CARDVALUE', ''));
             if (! $id || $number === '') {
                 $stats['unknown_profile'] += $id ? 0 : 1;
@@ -622,23 +622,45 @@ class FidelioImporter
         $stats = ['read' => 0, 'profiles' => 0, 'unknown_profile' => 0];
         foreach ($rows as $row) {
             $stats['read']++;
-            $id = $this->profiles[(string) $this->s($row, 'PROFILE_ID', '')] ?? null;
-            if (! $id) {
+            $source = $this->profiles[(string) $this->s($row, 'PROFILE_ID', '')] ?? null;
+            if (! $source) {
                 $stats['unknown_profile']++;
 
                 continue;
             }
-            $room = round(self::number($this->s($row, 'ROOM_REVENUE')) ?? 0.0, 2);
-            $other = round(self::number($this->s($row, 'OTHER_REVENUE')) ?? 0.0, 2);
-            DB::table('pms_profile_stats')->updateOrInsert(['profile_id' => $id], [
+            // Kaynak profil başına saklanır; kalan profilin özeti kendisine birleşen bütün kaynakların toplamıdır (yeniden aktarım aynı toplamı verir)
+            DB::table('pms_legacy_profile_stats')->updateOrInsert(['profile_id' => $source], [
                 'first_stay_date' => self::date($this->s($row, 'FIRST_STAY')), 'last_stay_date' => self::date($this->s($row, 'LAST_STAY')),
                 'stays' => (int) $this->s($row, 'STAYS', '0'), 'nights' => (int) $this->s($row, 'NIGHTS', '0'),
-                'room_revenue' => $room, 'other_revenue' => $other, 'total_revenue' => round($room + $other, 2), 'updated_at' => now(),
+                'room_revenue' => round(self::number($this->s($row, 'ROOM_REVENUE')) ?? 0.0, 2),
+                'other_revenue' => round(self::number($this->s($row, 'OTHER_REVENUE')) ?? 0.0, 2), 'updated_at' => now(),
             ]);
+            $this->restat($this->current((string) $this->s($row, 'PROFILE_ID', '')));
             $stats['profiles']++;
         }
 
         return $stats + ['batch_id' => null];
+    }
+
+    /** Kalan profilin Fidelio özeti = kendisi ve ona birleşmiş profillerin kaynak satırlarının toplamı; birleşmiş profillerde satır kalmaz. */
+    private function restat(int $target): void
+    {
+        $members = [$target];
+        for ($i = 0, $level = [$target]; $level && $i < 10; $i++) {
+            $level = DB::table('pms_profiles')->whereIn('merged_into_id', $level)->pluck('id')->map(fn ($v) => (int) $v)->all();
+            $members = array_merge($members, $level);
+        }
+        $rows = DB::table('pms_legacy_profile_stats')->whereIn('profile_id', $members)->get();
+        $room = round((float) $rows->sum('room_revenue'), 2);
+        $other = round((float) $rows->sum('other_revenue'), 2);
+        $old = DB::table('pms_profile_stats')->where('profile_id', $target)->first();
+        DB::table('pms_profile_stats')->updateOrInsert(['profile_id' => $target], [
+            'first_stay_date' => $rows->pluck('first_stay_date')->filter()->min(), 'last_stay_date' => $rows->pluck('last_stay_date')->filter()->max(),
+            'stays' => (int) $rows->sum('stays'), 'nights' => (int) $rows->sum('nights'),
+            'room_revenue' => $room, 'other_revenue' => $other, 'total_revenue' => round($room + $other, 2),
+            'cancellations' => (int) ($old->cancellations ?? 0), 'no_shows' => (int) ($old->no_shows ?? 0), 'updated_at' => now(),
+        ]);
+        DB::table('pms_profile_stats')->whereIn('profile_id', array_diff($members, [$target]))->delete();
     }
 
     private function documentType(?string $value): string
@@ -771,7 +793,7 @@ class FidelioImporter
         $departure = self::date($this->s($head, 'DEPARTUREDATE'));
         $dayUse = in_array($calc, [7, 8], true) || $arrival === $departure;
         $profileLegacy = $this->s($head, 'PROFILE_ID');
-        $profileId = $profileLegacy !== null ? ($this->profiles[$profileLegacy] ?? null) : null;
+        $profileId = $this->current($profileLegacy);
         if (! $profileId) {
             throw new \RuntimeException(MigrationNote::make('pms.migration.profile_missing', ['id' => (string) $profileLegacy]));
         }
@@ -1093,7 +1115,25 @@ class FidelioImporter
 
     private function linkedProfile(?string $legacy): ?int
     {
-        return $legacy !== null ? ($this->profiles[$legacy] ?? null) : null;
+        return $this->current($legacy);
+    }
+
+    /**
+     * Fidelio kimliğinin RS PMS'teki güncel profili: RS PMS'te (ya da Fidelio'da) birleştirildiyse kalan profil (merged_into_id zinciri).
+     * Alt okumalar (kimlik bildirimi, bağ, kart, istatistik) ve rezervasyonlar buna yazılır; birleşmiş profil yeniden dolmaz.
+     */
+    private function current(?string $legacy): ?int
+    {
+        $id = $legacy !== null && $legacy !== '' ? ($this->profiles[$legacy] ?? null) : null;
+        for ($i = 0; $id !== null && $i < 10; $i++) {
+            $next = DB::table('pms_profiles')->where('id', $id)->value('merged_into_id');
+            if ($next === null) {
+                break;
+            }
+            $id = (int) $next;
+        }
+
+        return $id;
     }
 
     private function namedProfile(string $type, ?string $name): ?int
@@ -1124,7 +1164,7 @@ class FidelioImporter
         foreach ($rows as $row) {
             $stats['read']++;
             $resIds = $this->reservations[(string) $this->s($row, 'RESERVATION_ID')] ?? [];
-            $profileId = $this->profiles[(string) $this->s($row, 'MULTIGUEST_PROFILE_ID')] ?? null;
+            $profileId = $this->current((string) $this->s($row, 'MULTIGUEST_PROFILE_ID'));
             if (! $resIds || ! $profileId) {
                 $stats['skipped']++;
 

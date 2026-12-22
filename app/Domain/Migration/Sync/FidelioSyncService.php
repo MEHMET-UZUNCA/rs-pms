@@ -711,16 +711,22 @@ class FidelioSyncService
 
     /**
      * Bu profillerin RS PMS'te olan Fidelio rezervasyonları (kesimden önce gelmiş): Fidelio özetinden düşülür, istatistikte iki kez sayılmaz.
-     * Çok odalı kardeşler ("X-2") Fidelio'daki X'tir.
+     * Çok odalı kardeşler ("X-2") Fidelio'daki X'tir. Birleştirilmiş profilin rezervasyonları kalan profildedir: kalan profiller de aranır
+     * (fazlası zararsız: Fidelio'da yalnız o profile ait olanlar düşülür).
      *
      * @param  list<string>  $ids  Fidelio profil kimlikleri
      * @return list<string> RESERVATION_ID
      */
     private function staysInPms(int $propertyId, array $ids, string $cutoff): array
     {
-        return DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')
-            ->where('r.property_id', $propertyId)->where('r.legacy_system', FidelioImporter::SYSTEM)->where('p.legacy_system', FidelioImporter::SYSTEM)
-            ->whereIn('p.legacy_id', $ids)->where('r.arrival_date', '<', $cutoff)->pluck('r.legacy_id')
+        $profiles = DB::table('pms_profiles')->where('legacy_system', FidelioImporter::SYSTEM)->whereIn('legacy_id', $ids)->pluck('id')->map(fn ($v) => (int) $v)->all();
+        for ($i = 0, $level = $profiles; $level && $i < 10; $i++) {
+            $level = DB::table('pms_profiles')->whereIn('id', $level)->whereNotNull('merged_into_id')->pluck('merged_into_id')->map(fn ($v) => (int) $v)->all();
+            $profiles = array_merge($profiles, $level);
+        }
+
+        return DB::table('pms_reservations as r')->where('r.property_id', $propertyId)->where('r.legacy_system', FidelioImporter::SYSTEM)
+            ->whereIn('r.profile_id', array_unique($profiles) ?: [0])->where('r.arrival_date', '<', $cutoff)->pluck('r.legacy_id')
             ->map(fn ($v) => explode('-', (string) $v)[0])->filter(fn ($v) => ctype_digit($v))->unique()->values()->all();
     }
 

@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio alt okumaları ve istatistik birleştirmeyi izler** (inceleme 8): birleştirilmiş profilin kimlik bildirimi, bağı, kartı,
+  rezervasyonu kalan profile yazılır; konaklama özeti kaynak profil başına tutulur (`pms_legacy_profile_stats`), kalan profilde toplanır.
+  Birleştirilmiş profili yeniden aktarmak toplamları değiştirmez. (M.U)
 - **Fidelio konaklama geçmişi kesimi donar, çift sayım yok** (inceleme 7): kesim günü aktarım başına bir kez okunup profiller imlecinde
   durur (`stats_cutoff`); kesimden önce ayrılmış ama RS PMS'te olan konaklamalar Fidelio özetinden düşülür. (M.U)
 - **Fidelio penceresi sıklığa göre daralır, "dolu" satırla anlaşılır** (inceleme 6 ve 13): dolu gelen kimlik penceresinin genişliği ve
