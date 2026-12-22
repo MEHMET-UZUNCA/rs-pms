@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Denetim 1 (ek): yorumları kapalı sunucuda geçerli yedek reddedilmez:** `my.cnf`'te `skip-comments` / `compact` varsa mysqldump
+  "-- Dump completed" satırını yazmaz; doğru yedek "tamamlanmamış" sayılırdı. Artık:
+  - `pms:backup` `--skip-compact --comments` verir; komut satırı `my.cnf`'i ezer. MariaDB 10.11 ile denendi, yalnız `--comments` yetmiyor.
+  - `geri-yukle.sh` yorumsuz dökümü son satırından (oturum ayarını geri alan `SET`) tanır. Başında yorum olup sonunda satır olmayan
+    döküm yine reddedilir. `--compact` döküm yalnız `--sonu-denetlenmeden` ile yüklenir.
+
+  Belge: docs/15 §15.6. Test: `BackupCommandTest`, `RestoreScriptTest`.
 - **Denetim 21: sağlık raporu santral / TV hattının açık olup olmadığını gösterir:** istemci kipindeki dinleyici bağlanmadan önce de sinyal
   verdiği için, santrale saatlerce bağlanamasa da `pms:health` "TAMAM" diyordu. Artık dinleyici çalışırken hat (`link_status`) açık
   değilse satır UYARI olur. Karşı tarafın en son görüldüğü an ve kuyrukta bekleyen mesaj sayısı yazılır. Belge: docs/15 §15.12. Test:

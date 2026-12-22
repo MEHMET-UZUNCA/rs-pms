@@ -129,6 +129,12 @@ class BackupCommandTest extends TestCase
             $fake("echo '-- Dump completed on 2026-12-22  4:15:01'\n");
             $this->assertSame(0, Artisan::call('pms:backup', ['--connection' => 'backup_my']));
             $this->assertCount(1, glob("{$base}/out/rs-pms_backup_my_*.sql.gz"));
+
+            // my.cnf'te skip-comments / compact: son satırı yalnız komut satırındaki --skip-compact --comments yazdırır; geçerli yedek reddedilmez
+            $this->travel(2)->seconds();
+            $fake("case \" \$* \" in *' --skip-compact --comments '*) echo '-- Dump completed on 2026-12-22  4:15:01' ;; esac\n");
+            $this->assertSame(0, Artisan::call('pms:backup', ['--connection' => 'backup_my']), Artisan::output());
+            $this->assertCount(2, glob("{$base}/out/rs-pms_backup_my_*.sql.gz"));
         } finally {
             putenv("PATH={$path}");
             exec('rm -rf '.escapeshellarg($base));

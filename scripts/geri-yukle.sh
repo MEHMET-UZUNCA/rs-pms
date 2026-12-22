@@ -13,6 +13,10 @@
 #   veritabanı boşaltılıp yüklenir → storage/app/private yedekteki ile değişir (eskisi private.onceki-{zaman} olarak kalır) →
 #   migrate → önbellek temizliği → doğrulama → site açılır; kilitler bırakılır, cron servisleri bir dakika içinde başlatır.
 #
+# Döküm tam mı: sonda "-- Dump completed" satırı aranır (pms:backup --comments ile alır). Yorumsuz alınmış (skip-comments) eski / dış
+# dökümde bu satır olmaz: son satırı oturum ayarını geri alan "/*!… SET … */;" ise kabul edilir; o da yoksa (--compact) yalnız
+# --sonu-denetlenmeden ile, bilerek yüklenir.
+#
 # Kimlik bilgisi bu dosyada yoktur: DB_HOST / DB_PORT / DB_DATABASE / DB_USERNAME / DB_PASSWORD .env'den okunur; parola komut satırına değil,
 # yalnız sahibinin okuyabildiği geçici bir seçenek dosyasına yazılır ve çıkışta silinir.
 set -euo pipefail
@@ -20,11 +24,11 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 
 usage() {
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set -e/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'
     exit 2
 }
 
-DB_FILE="" FILES_FILE="" TARGET_DB="" FILES_TARGET="" LIVE=0 YES=0
+DB_FILE="" FILES_FILE="" TARGET_DB="" FILES_TARGET="" LIVE=0 YES=0 UNCHECKED_END=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --db) DB_FILE="${2:-}"; shift 2 ;;
@@ -33,6 +37,7 @@ while [ $# -gt 0 ]; do
         --dosya-hedef) FILES_TARGET="${2:-}"; shift 2 ;;
         --canli) LIVE=1; shift ;;
         --evet) YES=1; shift ;;
+        --sonu-denetlenmeden) UNCHECKED_END=1; shift ;;
         -h|--help) usage ;;
         *) echo "Bilinmeyen seçenek: $1" >&2; usage ;;
     esac
@@ -132,8 +137,22 @@ hold_services() {
 echo "== Yedek dosyaları"
 gzip -t "$DB_FILE" || { echo "HATA: veritabanı yedeği bozuk (gzip -t)." >&2; exit 1; }
 # Denetim 1: yarıda kesilmiş döküm de geçerli gzip'tir; mysqldump'ın son satırı yoksa hiçbir tablo silinmeden durulur
-gunzip -c "$DB_FILE" | tail -c 4096 | grep -q '^-- Dump completed' \
-    || { echo "HATA: veritabanı yedeği tamamlanmamış (sonunda \"-- Dump completed\" satırı yok); bu dosyayla yükleme yapılmaz." >&2; exit 1; }
+DUMP_HEAD=$( { gunzip -c "$DB_FILE" 2>/dev/null || true; } | head -c 1024 || true)
+DUMP_LAST=$(gunzip -c "$DB_FILE" | tail -c 4096 | grep -v '^[[:space:]]*$' | tail -n 1 || true)
+if gunzip -c "$DB_FILE" | tail -c 4096 | grep -q '^-- Dump completed'; then
+    :
+elif printf '%s\n' "$DUMP_HEAD" | grep -qE '^-- (MySQL|MariaDB) dump'; then
+    # yorumlu döküm ama son satırı yok: yarıda kesilmiş
+    echo "HATA: veritabanı yedeği tamamlanmamış (sonunda \"-- Dump completed\" satırı yok); bu dosyayla yükleme yapılmaz." >&2
+    exit 1
+elif printf '%s\n' "$DUMP_LAST" | grep -qE '^/\*![0-9]+ SET .*\*/;$'; then
+    echo "Not: yorumsuz döküm (skip-comments); son satır oturum ayarını geri alıyor, döküm tam sayıldı."
+elif [ "$UNCHECKED_END" -eq 1 ]; then
+    echo "UYARI: dökümün tam olduğu denetlenemedi (yorumsuz / --compact); --sonu-denetlenmeden ile yükleniyor." >&2
+else
+    echo "HATA: dökümün tam olduğu denetlenemiyor (yorumsuz / --compact döküm, son satır bilinmiyor). Dosyadan eminseniz --sonu-denetlenmeden ekleyin." >&2
+    exit 1
+fi
 echo "Veritabanı: $DB_FILE ($(du -h "$DB_FILE" | cut -f1))"
 if [ -n "$FILES_FILE" ]; then
     tar -tzf "$FILES_FILE" > /dev/null || { echo "HATA: dosya yedeği bozuk (tar -t)." >&2; exit 1; }

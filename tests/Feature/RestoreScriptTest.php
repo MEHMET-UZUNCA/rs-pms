@@ -42,10 +42,10 @@ class RestoreScriptTest extends TestCase
         chmod("{$this->base}/bin/{$name}", 0755);
     }
 
-    private function dump(string $tail): string
+    private function dump(string $tail, string $head = "-- MariaDB dump\n"): string
     {
         $file = "{$this->base}/dump.sql.gz";
-        file_put_contents($file, gzencode("-- MariaDB dump\nCREATE TABLE pms_reservations (id int);\nINSERT INTO pms_reservations VALUES (1);\n".$tail));
+        file_put_contents($file, gzencode($head."CREATE TABLE pms_reservations (id int);\nINSERT INTO pms_reservations VALUES (1);\n".$tail));
 
         return $file;
     }
@@ -72,6 +72,29 @@ class RestoreScriptTest extends TestCase
         [$code, $out, $log] = $this->script(['--db', $this->dump("-- Dump completed on 2026-12-22  4:15:01\n"), '--hedef-db', 'rs_deneme']);
         $this->assertSame(0, $code, $out);
         $this->assertStringContainsString('DROP TABLE IF EXISTS `pms_reservations`', $log);
+        $this->assertStringContainsString('döküm yüklendi', $log);
+    }
+
+    /**
+     * Sunucunun my.cnf'i yorumları kapatmışsa (skip-comments) dökümde "-- Dump completed" olmaz: geçerli yedek reddedilmez. Son satırı oturum
+     * ayarını geri alan SET ise kabul edilir; --compact dökümde yalnız --sonu-denetlenmeden ile.
+     */
+    public function test_dump_without_comments_is_not_refused(): void
+    {
+        $end = "/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;\n/*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;\n\n";
+        [$code, $out, $log] = $this->script(['--db', $this->dump($end, "/*!40101 SET NAMES utf8mb4 */;\n"), '--hedef-db', 'rs_deneme']);
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('yorumsuz döküm', $out);
+        $this->assertStringContainsString('döküm yüklendi', $log);
+
+        @unlink("{$this->base}/log");
+        $compact = $this->dump("INSERT INTO pms_reservations VALUES (2);\n", '');
+        [$code, $out, $log] = $this->script(['--db', $compact, '--hedef-db', 'rs_deneme']);
+        $this->assertNotSame(0, $code, $out);
+        $this->assertStringContainsString('--sonu-denetlenmeden', $out);
+        $this->assertStringNotContainsString('DROP', $log);
+        [$code, $out, $log] = $this->script(['--db', $compact, '--hedef-db', 'rs_deneme', '--sonu-denetlenmeden']);
+        $this->assertSame(0, $code, $out);
         $this->assertStringContainsString('döküm yüklendi', $log);
     }
 

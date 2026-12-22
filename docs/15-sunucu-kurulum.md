@@ -191,6 +191,15 @@ Değerler `config/backup.php` üzerinden okunur; `.env` değişince `php artisan
 Yedek yalnız mysqldump'ın kendi çıkış kodu 0 ise ve dökümün son satırı `-- Dump completed …` ise başarılı sayılır (denetim 1); bağlantı
 yarıda koparsa dosya silinir ve komut hata verir. `scripts/geri-yukle.sh` de bu satırı görmeden hiçbir tabloyu silmez.
 
+Sunucunun `my.cnf`'inde `[mysqldump] skip-comments` ya da `compact` olabilir; o zaman bu satır yazılmaz. `pms:backup` bu yüzden
+`--skip-compact --comments` verir, komut satırı `my.cnf`'i ezer. MariaDB 10.11'de yalnız `--comments` yetmedi.
+
+`geri-yukle.sh` yorumsuz alınmış eski ya da dış bir dökümü de reddetmez:
+
+- Dökümün başında `-- MariaDB dump` varsa ama sonunda bu satır yoksa döküm yarıda kesilmiştir; reddedilir.
+- Yorumsuz dökümün son satırı oturum ayarını geri alan `/*!… SET … */;` ise döküm tam sayılır.
+- `--compact` dökümde döküm yalnız `--sonu-denetlenmeden` ile, bilerek yüklenir.
+
 Yedek dosyaları ve ikinci kopyaları `0640` izinle yazılır (yalnız sahip ve grup okur; tam veritabanı dökümü ve kimlik taramaları), yedek
 klasörleri `0750`. Bu düzeltmeden önce alınmış kopyalar `0644` olabilir; bir kez düzeltin:
 

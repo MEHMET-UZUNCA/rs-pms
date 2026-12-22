@@ -44,9 +44,11 @@ class BackupDatabase extends Command
             chmod($cnf, 0600);
             $dump = (new ExecutableFinder)->find('mysqldump') ?? (new ExecutableFinder)->find('mariadb-dump');
             // Denetim 1: borunun çıkış kodu gzip'inkidir (sh'ta pipefail yok); döküm yarıda kesilse de "başarılı" görünürdü.
-            // mysqldump'ın kendi çıkış kodu ayrı dosyaya yazılır ve dökümün sonundaki "-- Dump completed" satırı aranır.
+            // mysqldump'ın kendi çıkış kodu ayrı dosyaya yazılır ve dökümün sonundaki "-- Dump completed" satırı aranır. Sunucunun my.cnf'i
+            // [mysqldump] skip-comments / compact verse bu satır yazılmaz: --skip-compact --comments komut satırında açıkça verilir (my.cnf'i
+            // ezer; compact seçenekler okunduktan sonra uygulandığı için yalnız --comments yetmez — MariaDB 10.11 ile denendi).
             $rc = tempnam(sys_get_temp_dir(), 'rspmsrc');
-            $process = Process::fromShellCommandline('{ "$DUMP" --defaults-extra-file="$CNF" --single-transaction --routines --triggers --hex-blob --default-character-set=utf8mb4 "$DB"; echo $? > "$RC"; } | gzip -6 > "$OUT"');
+            $process = Process::fromShellCommandline('{ "$DUMP" --defaults-extra-file="$CNF" --single-transaction --routines --triggers --hex-blob --default-character-set=utf8mb4 --skip-compact --comments "$DB"; echo $? > "$RC"; } | gzip -6 > "$OUT"');
             $process->setTimeout(3600)->run(null, ['DUMP' => (string) $dump, 'CNF' => $cnf, 'DB' => $db['database'], 'OUT' => $file, 'RC' => $rc]);
             $dumpExit = trim((string) @file_get_contents($rc));
             @unlink($cnf);
