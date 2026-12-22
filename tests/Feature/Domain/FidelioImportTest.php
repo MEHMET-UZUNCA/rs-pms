@@ -5,7 +5,6 @@ namespace Tests\Feature\Domain;
 use App\Domain\Migration\FidelioImporter;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 class FidelioImportTest extends DomainTestCase
@@ -105,7 +104,7 @@ class FidelioImportTest extends DomainTestCase
         $this->assertSame('DE', DB::table('pms_profile_addresses')->where('profile_id', $hans->id)->value('country_code'));   // DEU → DE
         $this->assertSame('hans@example.de', DB::table('pms_profile_communications')->where('profile_id', $hans->id)->where('type', 'email')->value('value_normalized'));
         $doc = DB::table('pms_profile_identities')->where('profile_id', $hans->id)->first();
-        $this->assertSame(['passport', 'C01X00T47'], [$doc->document_type, Crypt::decryptString($doc->document_number)]);
+        $this->assertSame(['passport', 'C01X00T47'], [$doc->document_type, $doc->document_number]);
         $this->assertSame('travel_agent', DB::table('pms_profiles')->where('legacy_id', '502')->value('type'));
         $merged = DB::table('pms_profiles')->where('legacy_id', '503')->first();
         $this->assertSame(['merged', (int) $hans->id], [$merged->status, (int) $merged->merged_into_id]);

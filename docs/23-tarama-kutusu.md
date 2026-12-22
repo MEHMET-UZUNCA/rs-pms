@@ -94,7 +94,7 @@ sudo mkdir -p /mnt/scan-inbox && sudo mount -a && ls /mnt/scan-inbox
 - Sekmeler: Bekleyen / Eşleşen / Yoksayılan. Satırda dosya, okuma durumu, MRZ verisi, öneriler.
 - **Bağla**: öneri ya da elle onay no / profil no. Tarama kimlik kategorisinde ek olur (rezervasyona, rezervasyon yoksa profile; dosya
   kopyalanmaz). İsteğe bağlı "Belgeyi profilin kimlik bilgilerine ekle" (yalnız MRZ geçerliyse görünür; kontrol hanesi tutmuyorsa kutu
-  yerine "Kontrol hanesi tutmadı; belge kimlik bilgilerine eklenmez" yazar; profilde aynı belge yoksa şifreli eklenir). Denetim: `attachment_added` (`via: scan_inbox`), `scan_linked`, `identity_from_scan`.
+  yerine "Kontrol hanesi tutmadı; belge kimlik bilgilerine eklenmez" yazar; profilde aynı belge yoksa eklenir). Denetim: `attachment_added` (`via: scan_inbox`), `scan_linked`, `identity_from_scan`.
 - **Yeniden oku**: OCR yeniden çalışır (araçlar sonradan kurulduysa).
 - **Yoksay**: tarama silinmez, Yoksayılan sekmesinde kalır. Otel kararı: ekler ve taramalar hiçbir zaman otomatik silinmez.
 

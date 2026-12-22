@@ -24,7 +24,7 @@ Durum: **Var** = RS PMS'te çalışıyor · **Kısmen** = temeli var, eksik par�
 | 12 | Kat hizmetleri: temizlik durumu, minibar, arıza bildirimi | Housekeeping, OOO/OOS, House Status, Lost & Found; minibar Simphony RVC 5 | Var | Kat görevlisine oda dağıtımı (Attendants) otel kullanmıyor |
 | 13 | Online rezervasyon motoru, kanal yönetimi; gelen rezervasyon ön büroda | Web API: müsaitlik, fiyat, rezervasyon açma / durum / iptal; ön büroda "Web (7 gün)" görünümü | Var | Rezervasyon motoru web projesinde; kanal yöneticisi bağlantısı sonra |
 | 14 | Görev yönetimi: misafir istek / şikâyeti görev olur, süre aşımında yöneticiye bildirim | Misafir istekleri: departman, son saat, öncelik, durum ve geçmiş; geciken işler üst çubukta | Var | |
-| 15 | Kimlik / pasaport okuma (web kamerası) | Profilde kimlik belgeleri (şifreli); PROISV görünümleri (polis bildirimi) | Kısmen | Kimlik okuyucu donanımı seçilince bağlanır |
+| 15 | Kimlik / pasaport okuma (web kamerası) | Profilde kimlik belgeleri; PROISV görünümleri (polis bildirimi) | Kısmen | Kimlik okuyucu donanımı seçilince bağlanır |
 | 16 | Online check-in | — | Yok | Web projesiyle birlikte (misafir bilgileri ve belge önceden) |
 | 17 | Mobil uygulama (oda durumu, görev, arıza sahadan) | Ekranlar telefonda çalışır (duyarlı); kat hizmetleri telefon ekranı (/housekeeping/mobile) | Var | Büyük oda kartları, kirli / çıkacak / gelecek / kontrollü süzgeçleri, kata göre, dokunarak durum ve işaret, arıza bildirimi teknik servise iş olarak; misafir adı gösterilmez |
 | 18 | Oda değişimi: boş oda listesi + değişim nedeni, Oda Değişim Listesi | Oda değişim nedeni (kart), Room Moves listesi (neden sonradan da girilir) | Var | |

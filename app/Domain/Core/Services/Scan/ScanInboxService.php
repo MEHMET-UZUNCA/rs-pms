@@ -5,8 +5,8 @@ namespace App\Domain\Core\Services\Scan;
 use App\Domain\Core\Services\AttachmentService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Support\Audit\Audit;
+use App\Support\PlainData;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -33,17 +33,17 @@ class ScanInboxService
     public function __construct(private readonly AttachmentService $attachments, private readonly MrzReader $reader) {}
 
     /**
-     * Güvenlik G-3: okunan MRZ (belge no, ad, doğum tarihi) veritabanında şifreli durur (pms_scan_inbox.mrz, APP_KEY ile).
+     * Okunan MRZ (belge no, ad, doğum tarihi) pms_scan_inbox.mrz'de düz JSON durur (otel kararı, docs/27 §27.8; G-3 şifrelemesi kaldırıldı).
      *
      * @param  array<string, mixed>|null  $mrz
      */
     public static function sealMrz(?array $mrz): ?string
     {
-        return $mrz ? Crypt::encryptString(json_encode($mrz, JSON_UNESCAPED_UNICODE)) : null;
+        return $mrz ? (string) json_encode($mrz, JSON_UNESCAPED_UNICODE) : null;
     }
 
     /**
-     * Taramanın MRZ'si (şifre çözülür; göç öncesi düz JSON da okunur).
+     * Taramanın MRZ'si (düz JSON; göçün çözemediği şifreli değer de okunmaya çalışılır).
      *
      * @return array<string, mixed>|null
      */
@@ -53,7 +53,7 @@ class ScanInboxService
         if ($raw === '') {
             return null;
         }
-        $json = str_starts_with($raw, '{') ? $raw : rescue(fn () => Crypt::decryptString($raw), '', false);
+        $json = PlainData::read($raw);
         $mrz = json_decode($json, true);
 
         return is_array($mrz) ? $mrz : null;
@@ -333,7 +333,7 @@ class ScanInboxService
         $country = $mrz['issuing_country'] ? DB::table('pms_countries')->where('iso3', $mrz['issuing_country'])->value('code') : null;
         DB::table('pms_profile_identities')->insert([
             'profile_id' => $profileId, 'document_type' => $mrz['document_type'] === 'passport' ? 'passport' : 'id_card',
-            'document_number' => Crypt::encryptString((string) $mrz['document_number']), 'document_number_hash' => $hash,
+            'document_number' => (string) $mrz['document_number'], 'document_number_hash' => $hash,
             'issuing_country' => $country, 'expiry_date' => $mrz['expiry_date'] ?? null, 'created_at' => now(), 'updated_at' => now(),
         ]);
         Audit::record('profile', $profileId, 'identity_from_scan', null, ['document_type' => $mrz['document_type'], 'issuing_country' => $country,

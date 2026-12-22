@@ -4,8 +4,8 @@ namespace App\Domain\Profiles\Services;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
+use App\Support\PlainData;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -89,7 +89,7 @@ class ProfileService
     }
 
     /**
-     * Bütün belge özetlerini şimdiki anahtarla yeniden hesaplar (numara şifresi çözülür). Çözülemeyen satır atlanır.
+     * Bütün belge özetlerini şimdiki anahtarla yeniden hesaplar. Şifreli kalmış ve çözülemeyen satır atlanır.
      *
      * @return array{updated: int, failed: int}
      */
@@ -98,8 +98,8 @@ class ProfileService
         $result = ['updated' => 0, 'failed' => 0];
         DB::table('pms_profile_identities')->orderBy('id')->select(['id', 'document_number', 'document_number_hash'])->chunkById(500, function ($rows) use (&$result) {
             foreach ($rows as $row) {
-                $number = rescue(fn () => Crypt::decryptString((string) $row->document_number), null, false);
-                if ($number === null) {
+                $number = PlainData::read($row->document_number);
+                if ($number === '') {   // şifreli kalmış, anahtar değişmiş
                     $result['failed']++;
 
                     continue;
@@ -121,14 +121,14 @@ class ProfileService
     }
 
     /**
-     * Profilin kişisel belgeleri (numara şifreli tutulur).
+     * Profilin kişisel belgeleri (numara düz, docs/27 §27.8; özet aramada kullanılır).
      *
      * @return list<array{id: int, type: string, number: string}>
      */
     public function documents(Profile $profile): array
     {
         return DB::table('pms_profile_identities')->where('profile_id', $profile->id)->orderBy('id')->get(['id', 'document_type', 'document_number'])
-            ->map(fn ($d) => ['id' => (int) $d->id, 'type' => $d->document_type, 'number' => rescue(fn () => Crypt::decryptString($d->document_number), '', false)])->all();
+            ->map(fn ($d) => ['id' => (int) $d->id, 'type' => $d->document_type, 'number' => PlainData::read($d->document_number)])->all();
     }
 
     /**
@@ -198,7 +198,7 @@ class ProfileService
             if ($number === '' || ! in_array($row['type'] ?? null, self::DOCUMENT_TYPES, true)) {
                 continue;
             }
-            $values = ['document_type' => $row['type'], 'document_number' => Crypt::encryptString($number), 'document_number_hash' => self::documentHash($number), 'updated_at' => now()];
+            $values = ['document_type' => $row['type'], 'document_number' => $number, 'document_number_hash' => self::documentHash($number), 'updated_at' => now()];
             $id = (int) ($row['id'] ?? 0);
             if ($id && DB::table('pms_profile_identities')->where('id', $id)->where('profile_id', $profile->id)->exists()) {
                 DB::table('pms_profile_identities')->where('id', $id)->update($values);

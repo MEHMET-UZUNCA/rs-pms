@@ -15,7 +15,6 @@ use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Phone;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -29,7 +28,7 @@ use Throwable;
  * PRO_ISV_MULTIGUEST_LIST.csv, PRO_ISV_POSTINGS.csv. İsteğe bağlı eslesme.json Fidelio kodlarını RS PMS kodlarına çevirir.
  *
  * Aktarılanlar:
- *  1. Profiller (+ birincil adres, iletişim, kimlik belgesi — şifreli), birleştirilmiş / ana kişi bağlantıları
+ *  1. Profiller (+ birincil adres, iletişim, kimlik belgesi), birleştirilmiş / ana kişi bağlantıları
  *  2. Kesim tarihinden sonra ayrılan rezervasyonlar (beklenen, içerideki, bekleme listesi, teklif; istenirse iptaller) + gecelik satırlar
  *  3. Ek misafirler
  *  4. İçerideki misafirlerin açık bakiyeleri: pencere başına tek "devir" kaydı (varsayılan departman kodu 879)
@@ -361,7 +360,7 @@ class FidelioImporter
                 : DB::table('pms_profile_communications')->insert($values + ['profile_id' => $id, 'type' => $kind, 'created_at' => now()]);
         }
 
-        // Kimlik belgeleri (şifreli; aynı numara ikinci kez eklenmez)
+        // Kimlik belgeleri (düz, docs/27 §27.8; aynı numara ikinci kez eklenmez, özetle bulunur)
         $documents = [];
         if ($number = $this->s($row, 'PERSONAL_DOC_NUMBER')) {
             $documents[] = [$this->documentType($this->s($row, 'PERSONAL_DOC_TYPE')), $number];
@@ -372,7 +371,7 @@ class FidelioImporter
         foreach ($documents as [$docType, $number]) {
             $hash = ProfileService::documentHash($number);
             if (! DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', $hash)->exists()) {
-                DB::table('pms_profile_identities')->insert(['profile_id' => $id, 'document_type' => $docType, 'document_number' => Crypt::encryptString($number),
+                DB::table('pms_profile_identities')->insert(['profile_id' => $id, 'document_type' => $docType, 'document_number' => $number,
                     'document_number_hash' => $hash, 'issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code'], 'created_at' => now(), 'updated_at' => now()]);
             }
         }
@@ -422,7 +421,7 @@ class FidelioImporter
             if (strlen($tc) === 11 && $tc[0] !== '0') {
                 $hash = ProfileService::documentHash($tc);
                 if (! DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', $hash)->exists()) {
-                    DB::table('pms_profile_identities')->insert(['profile_id' => $id, 'document_type' => 'tc_id', 'document_number' => Crypt::encryptString($tc),
+                    DB::table('pms_profile_identities')->insert(['profile_id' => $id, 'document_type' => 'tc_id', 'document_number' => $tc,
                         'document_number_hash' => $hash, 'issuing_country' => 'TR', 'created_at' => now(), 'updated_at' => now()]);
                     $stats['tc_added']++;
                 }

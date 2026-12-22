@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Otel kararı: misafir verisi şifresiz.** Kimlik / pasaport numarası ve tarama MRZ'si artık düz saklanır; göç mevcut şifreli değerleri
+  yerinde çözer (çözülemeyen satır olduğu gibi kalır, sayılır, raporlanır; yeniden çalıştırmak güvenli; geri alma yeniden şifreler).
+  Arama özeti (HMAC) kalır. ODBC / SMTP / Logo şifreleri, API anahtarları ve kart saklama değişmedi (docs/27 §27.8). (M.U)
 - **Fidelio veri farkı raporu.** Ayarlar → Fidelio aktarımı → *Veri farkı*: Fidelio'da dolu olup RS PMS'te saklanmayan kolonlar ve
   değer kayıpları (kesildi, tanınmayan kod, okunamadı, birden çok değer), Fidelio şema değişikliği uyarısı. Kayıt başına bir kez sayılır
   (yeniden aktarım çift saymaz); doluluk, en uzun değer, örnekler, "Alan açılsın mı?" kararı, CSV. Ham değer kayıt başına saklanır;

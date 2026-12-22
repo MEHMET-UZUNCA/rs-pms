@@ -8,7 +8,6 @@ use App\Domain\Reservations\Services\ReservationGuestService;
 use App\Models\User;
 use App\Support\GlobalSettings;
 use Database\Seeders\DemoDataSeeder;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -38,7 +37,7 @@ class AccompanyingGuestTest extends DomainTestCase
         $ece = DB::table('pms_profiles')->where('property_id', $this->property)->where('display_name', 'Yıldız, Ece')->first();
         $this->assertSame(['TR', '1990-05-14'], [$ece->nationality_code, substr((string) $ece->birth_date, 0, 10)]);
         $doc = DB::table('pms_profile_identities')->where('profile_id', $ece->id)->first();
-        $this->assertSame(['passport', 'U12345678'], [$doc->document_type, Crypt::decryptString($doc->document_number)]);
+        $this->assertSame(['passport', 'U12345678'], [$doc->document_type, $doc->document_number]);
         $row = DB::table('pms_reservation_guests')->where('reservation_id', $r->id)->where('profile_id', $ece->id)->first();
         $this->assertNotNull($row->checked_in_at);   // içerideki rezervasyona eklenen kişi girişli
 

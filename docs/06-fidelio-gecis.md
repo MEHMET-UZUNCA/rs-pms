@@ -35,7 +35,7 @@ Her aktarım `pms_legacy_import_batches`'e kaydedilir; aktarılan her kayıt `le
 
 19 yıllık kimlik ve iletişim verisi KKTC kişisel verilerin korunması mevzuatı açısından gözden geçirilmeli:
 saklama süresi, aydınlatma metni, pazarlama izni olmayan kayıtların pazarlamada kullanılmaması.
-Kimlik numaraları arşivde de şifreli tutulur.
+Kimlik numaraları düz tutulur (otel kararı, docs/27 §27.8); arama özeti (HMAC) yanında durur.
 
 ## 6.4 Aktarım komutu (`pms:import-fidelio`)
 
@@ -64,7 +64,7 @@ Ne yapar:
 
 | Bölüm | Kural |
 |---|---|
-| Profiller | Kategori 1/5/6 → şirket, 2 → acente, 3 → kaynak, 4 → bireysel; NAME1 bireyselde soyad. Birincil adres, e-posta / telefon / cep / faks / web, kimlik belgesi (şifreli, aynı numara bir kez) ve TC kimlik no. Ülke ve uyruk ISO 2 / ISO 3 / Fidelio kodundan bulunur, dil 3 harften 2 harfe. Durum 0 pasif, 3 sonlandırılmış, 4 birleştirilmiş (hedefi bağlanır) |
+| Profiller | Kategori 1/5/6 → şirket, 2 → acente, 3 → kaynak, 4 → bireysel; NAME1 bireyselde soyad. Birincil adres, e-posta / telefon / cep / faks / web, kimlik belgesi (aynı numara bir kez) ve TC kimlik no. Ülke ve uyruk ISO 2 / ISO 3 / Fidelio kodundan bulunur, dil 3 harften 2 harfe. Durum 0 pasif, 3 sonlandırılmış, 4 birleştirilmiş (hedefi bağlanır) |
 | Rezervasyonlar | CALCULATEDSTATUS: 0/1/7 beklenen (RESERVATIONSTATUS 0 → opsiyon), 2/3/4/8 içeride, 10 bekleme listesi, 11 teklif, 12 iptal (`--with-cancelled` ile); 5/6/9 çıkmış ve 13 no-show aktarılmaz (arşiv). Gece satırları gün gün (oda tipi, oda, fiyat kodu, kişi, tutar, elle fiyat, pansiyon); dövizli rezervasyonda fiyat kodu dövizindeki tutar. Onay no = Fidelio rezervasyon no; RS PMS serisi bunun üstünden devam eder. NOOFROOMS > 1 ise oda sayısı kadar rezervasyon, ortak booking. İçerideki misafirin odası dolu yapılır, 1. folyo penceresi açılır |
 | Ek misafirler | PRO_ISV_MULTIGUEST_LIST → rezervasyon misafirleri (ana misafir tekrar eklenmez) |
 | Açık bakiyeler | Yalnız içerideki misafirler; Fidelio penceresi başına (harcama CDT 1 artı, ödeme CDT 5 eksi) tek devir kaydı, vergisiz, `source = import` |
@@ -139,7 +139,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 
 | Sıra | Ne | Kaynak (V8LIVE.…) | Sıra (yeniden eskiye) |
 |---|---|---|---|
-| 1 | Profiller (tür, ad, adres, iletişim, şifreli kimlik, birleştirme hedefi) + TC kimlik no ve uyruk | PRO_ISV_PROFILEINFO, PRO_GIYKIMBIL | Kimlik penceresi: `PROFILE_ID` büyükten küçüğe (tarih penceresi seçilirse `CREATIONDATE DESC`, sonra tarihi boşlar) |
+| 1 | Profiller (tür, ad, adres, iletişim, kimlik, birleştirme hedefi) + TC kimlik no ve uyruk | PRO_ISV_PROFILEINFO, PRO_GIYKIMBIL | Kimlik penceresi: `PROFILE_ID` büyükten küçüğe (tarih penceresi seçilirse `CREATIONDATE DESC`, sonra tarihi boşlar) |
 | 2 | Rezervasyonlar + gecelik satırlar + ek misafirler | PRO_ISV_RESERVATIONINFO, PRO_ISV_MULTIGUEST_LIST | Önce içerideki misafirler (`CALCULATEDSTATUS` 2, 3, 4, 8), kimlik sırasıyla sayfalı; sonra `RESERVATION_ID` penceresi (ya da `ARRIVALDATE` penceresi) |
 | 3 | Açık bakiyeler (pencere başına tek devir kaydı) | PRO_ISV_POSTINGS | Parti yok: geçiş gecesi tek sefer |
 
@@ -260,7 +260,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Suite8 alışkanlıkları** (otelin Node-RED gelir raporundaki sorgudan):
   - Bireysel profilde ad çoğunlukla `NAME3`'tedir, `NAME2` boştur. `NAME2` boşsa ad `NAME3`'ten alınır; doluysa `NAME3` ikinci ad olur.
   - TC kimlik no ve uyruk `PRO_GIYKIMBIL`'den gelir: profil başına en son geliş (`GELISTARIHI2`). Her profil ve rezervasyon partisinden sonra okunur.
-    11 haneli TC kimlik no şifreli belge olarak eklenir. Uyruk yalnız profilde boşsa yazılır.
+    11 haneli TC kimlik no belge olarak eklenir. Uyruk yalnız profilde boşsa yazılır.
     View okunamazsa aktarım durmaz; parti ayrıntısına not düşülür.
   - İptal: `RESERVATIONSTATUS = 3` ya da durum metninde (`CALCULATEDSTATUSTEXT`) CANCEL geçmesi.
   - No-show: durum metninde NOSHOW, NO SHOW ya da NO-SHOW geçmesi; no-show aktarılmaz.

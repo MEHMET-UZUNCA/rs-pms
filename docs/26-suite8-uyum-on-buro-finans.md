@@ -64,7 +64,7 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
    ızgarası; konaklama toplamı, tip başına en az boş oda, kısıtlar (satış dönemi, en az / en çok gece, günlük kapalı / CTA / CTD); hücreden
    dolu rezervasyon kartı. Fiyat hesabı kartla aynı (`RateCalculator`, türetilmiş kodlar dahil). docs/07 §7.3.
 2. **Beraberindeki misafirler (accompanying guests) — yapıldı.** Kart → Profiller: var olan kişi profili ya da yeni profil (ad, uyruk, doğum
-   tarihi, kimlik; numara şifreli), rol (beraberinde / çocuk ve yaş), çıkarma. Sicil kartında kimlikle, içerideki misafirler raporunda ana
+   tarihi, kimlik), rol (beraberinde / çocuk ve yaş), çıkarma. Sicil kartında kimlikle, içerideki misafirler raporunda ana
    misafirin yanında, Simphony ad sorgusunda ve PROISV kimlik bildirimi listesinde görünür; giriş / çıkış zamanları kişilere de yazılır. docs/03.
    SORU-30, Varsayılan (Suite8): basılı kayıt kartı / polis formunda ana misafirin ve refakatçilerin belge numarası tam basılır
    (Genel ayarlar → Kayıt kartı `registration_card.mask_document_no`, varsayılan kapalı; açılırsa yalnız son 4 hane); ekrandaki rezervasyon

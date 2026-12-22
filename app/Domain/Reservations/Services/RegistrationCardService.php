@@ -5,7 +5,7 @@ namespace App\Domain\Reservations\Services;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\GlobalSettings;
-use Illuminate\Support\Facades\Crypt;
+use App\Support\PlainData;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
@@ -95,7 +95,7 @@ class RegistrationCardService
         if (! $d) {
             return null;
         }
-        $number = (string) rescue(fn () => Crypt::decryptString((string) $d->document_number), '', false);
+        $number = PlainData::read($d->document_number);
         $d->number = $mask && $number !== '' ? str_repeat('•', max(0, mb_strlen($number) - 4)).mb_substr($number, -4) : $number;
         unset($d->document_number);
 
