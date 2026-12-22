@@ -152,7 +152,7 @@ class BlockService
             ->map(fn ($rows) => (int) $rows->sortBy([['c', 'desc'], ['allotted', 'desc']])->first()->allotted)->all();
     }
 
-    /** Alınan oda sayısı: bloktaki iptal edilmemiş rezervasyonların geceleri. */
+    /** Alınan oda sayısı: bloktaki iptal edilmemiş rezervasyonların geceleri; odayı paylaşan üyeler tek oda (müsaitlikle aynı kural). */
     public function recountPickup(Block $block): void
     {
         self::recount((int) $block->id);
@@ -166,7 +166,7 @@ class BlockService
     {
         $picked = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
             ->where('r.block_id', $blockId)->whereNotIn('r.status', ['cancelled', 'no_show'])->where('n.status', '!=', 'cancelled')
-            ->groupBy('n.room_type_id', 'n.stay_date')->selectRaw('n.room_type_id, n.stay_date, COUNT(*) AS c')->get()
+            ->groupBy('n.room_type_id', 'n.stay_date')->selectRaw('n.room_type_id, n.stay_date, COUNT(DISTINCT CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END) AS c')->get()
             ->keyBy(fn ($r) => $r->room_type_id.'|'.substr((string) $r->stay_date, 0, 10));
         // Düşük (a): bırakılmış gecelerde (opsiyon geçmiş ya da bırakma gününe girilmiş — releaseDue ile aynı kural) üyeden boşalan oda
         // bloğa değil otele döner: bırakılan = kota − alınan

@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Blok kotasında paylaşımlı oda tek oda sayılır:** odayı paylaşan üyeler kotadan kişi başına oda düşüyordu; göç eski sayıları yeniler. Kota doluyken
+  paylaşımdan ayrılma reddedilir. Belge: docs/03. Test: `BlockScenarioTest`.
 - **Sistem rolünün izinlerini yalnız sınırsız kullanıcı (admin / SUP) değiştirir;** IT1 kendinde olan izni de `admin` / `SUP` rolünden kaldıramaz.
   Belge: docs/27. Test: `RoleEscalationTest`.
 - **Harcama hakkı ve web iptali tutarları:** folyoda elle çevrilmiş hak kullanımı, gece çözülünce misafire ikinci kez yazılmaz. Web API iptali, vergi

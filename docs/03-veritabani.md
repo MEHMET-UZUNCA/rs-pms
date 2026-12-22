@@ -766,7 +766,7 @@ pms_block_inventory: id, block_id FK, room_type_id FK, date DATE,
 
 Kurallar (Suite8 davranışı):
 - **Alınan (picked_up)** üyenin her değişikliğinde hemen yeniden sayılır: iptal, no-show, tarih değişikliği / kısaltma, oda tipi değişikliği,
-  geri alma (reinstate), erken çıkış. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
+  geri alma (reinstate), erken çıkış, paylaşım. Odayı paylaşan üyeler **bir oda** sayılır; dolu kotada paylaşımdan ayrılma reddedilir. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
 - **Blok ekranı alanları:** isim listesi son tarihi (rooming_list_due; geçmişse kırmızı), depozito son tarihi (deposit_due_date),
   attrition % (cezasız düşülebilecek oda oranı, 0–100; şimdilik bilgi amaçlı). Gece gece kotada **gece fiyatı** (rate_override):
   doluysa üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.
