@@ -23,7 +23,8 @@ class LegacyGapController extends Controller
 
     public function index(Request $request): View
     {
-        $data = $request->validate(['kind' => ['nullable', Rule::in(LegacyGapRecorder::KINDS)], 'show' => ['nullable', Rule::in(['all', 'open'])]]);
+        $data = $request->validate(['kind' => ['nullable', Rule::in(LegacyGapRecorder::KINDS)], 'show' => ['nullable', Rule::in(['all', 'open'])]],
+            [], ['kind' => __('pms.fidelio_gaps.kind'), 'show' => __('pms.fidelio_gaps.show')]);
 
         return view('setup.fidelio-gaps', ['gaps' => self::rows(app(Property::class)->id, $data['kind'] ?? null, $data['show'] ?? null),
             'kind' => $data['kind'] ?? null, 'show' => $data['show'] ?? null]);
@@ -47,7 +48,7 @@ class LegacyGapController extends Controller
 
     public function decide(Request $request, int $gap): RedirectResponse
     {
-        $data = $request->validate(['decision' => ['nullable', Rule::in(self::DECISIONS)]]);
+        $data = $request->validate(['decision' => ['nullable', Rule::in(self::DECISIONS)]], [], ['decision' => __('pms.fidelio_gaps.decision')]);
         DB::table('pms_legacy_field_gaps')->where('property_id', app(Property::class)->id)->where('id', $gap)->update(['decision' => $data['decision'] ?? null]);
 
         return back()->with('status', __('pms.fidelio_gaps.saved'));

@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **Veri farkı ekranı: doğrulama alanlarının etiketleri** (süzgeç ve karar hatası ekrandaki adla). (M.U)
 - **Otel kararı: misafir verisi şifresiz.** Kimlik / pasaport numarası ve tarama MRZ'si artık düz saklanır; göç mevcut şifreli değerleri
   yerinde çözer (çözülemeyen satır olduğu gibi kalır, sayılır, raporlanır; yeniden çalıştırmak güvenli; geri alma yeniden şifreler).
   Arama özeti (HMAC) kalır. ODBC / SMTP / Logo şifreleri, API anahtarları ve kart saklama değişmedi (docs/27 §27.8). (M.U)
