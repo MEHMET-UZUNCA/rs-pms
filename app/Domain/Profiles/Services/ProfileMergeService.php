@@ -36,7 +36,7 @@ class ProfileMergeService
      * bu listeye ya da SPECIAL'a bilinçli eklenir (test: test_every_table_referencing_profiles_is_reviewed_for_merge).
      */
     public const MOVE = ['pms_ar_accounts', 'pms_blocks', 'pms_bookings', 'pms_commissions', 'pms_currency_exchanges', 'pms_event_bookings', 'pms_folios',
-        'pms_guest_registrations', 'pms_invoices', 'pms_lost_found', 'pms_luggage', 'pms_payment_tokens', 'pms_postings', 'pms_profile_marketing_codes',
+        'pms_guest_registrations', 'pms_invoices', 'pms_legacy_stays', 'pms_lost_found', 'pms_luggage', 'pms_payment_tokens', 'pms_postings', 'pms_profile_marketing_codes',
         'pms_profile_memberships', 'pms_profile_negotiated_rates', 'pms_profile_preferences', 'pms_profile_relations', 'pms_profile_stats',
         'pms_reservation_guests', 'pms_reservations', 'pms_scan_inbox', 'pms_security_deposits', 'pms_turnaways', 'pms_vouchers'];
 
@@ -111,22 +111,6 @@ class ProfileMergeService
             DB::table('pms_reservations')->whereIn('id', $part)->orderBy('id')->lockForUpdate()->pluck('id');
         }
         DB::table('pms_profiles')->whereIn('id', $profileIds)->orderBy('id')->lockForUpdate()->pluck('id');
-    }
-
-    /**
-     * Profil ve ona (doğrudan ya da zincirle; RS PMS'te ya da Fidelio'da) birleştirilmiş bütün profiller.
-     *
-     * @return list<int>
-     */
-    public static function chainIds(int $profileId): array
-    {
-        $ids = $level = [$profileId];
-        while ($level) {
-            $level = DB::table('pms_profiles')->whereIn('merged_into_id', $level)->whereNotIn('id', $ids)->pluck('id')->map(fn ($v) => (int) $v)->all();
-            array_push($ids, ...$level);
-        }
-
-        return $ids;
     }
 
     /** $drop profilini $keep içine birleştirir. @return array<string, int> tablo => taşınan satır */

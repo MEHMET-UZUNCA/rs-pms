@@ -222,10 +222,11 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::post('/new/{type}', [ProfileController::class, 'store'])->name('store');
             Route::get('/{profile}/edit', [ProfileController::class, 'edit'])->whereNumber('profile')->name('edit');
             Route::get('/{profile}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'profile'])->whereNumber('profile')->name('fidelio');   // kartın yetkisi
+            Route::get('/{profile}/fidelio/stays/{legacy}', [\App\Http\Controllers\LegacyRecordController::class, 'stay'])->whereNumber('profile')
+                ->where('legacy', '[A-Za-z0-9_-]{1,50}')->name('fidelio-stay');   // geçmiş konaklama satırı, kartın yetkisi
             Route::put('/{profile}', [ProfileController::class, 'update'])->whereNumber('profile')->name('update');
             Route::get('/{profile}/merge', [ProfileController::class, 'mergeForm'])->whereNumber('profile')->name('merge-form');
             Route::post('/{profile}/merge', [ProfileController::class, 'merge'])->whereNumber('profile')->name('merge');
-            Route::post('/{profile}/anonymize', [ProfileController::class, 'anonymize'])->whereNumber('profile')->middleware('permission:profiles.anonymize')->name('anonymize');
             // Profil ekleri (Suite8 Preferences, Links, Membership, Negotiated Rates, Marketing)
             Route::get('/search', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'lookup'])->name('lookup');
             Route::post('/{profile}/extras/{kind}', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'store'])->whereNumber('profile')

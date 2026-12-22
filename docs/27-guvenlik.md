@@ -20,6 +20,9 @@ düzeltildi. Sunucu tarafı başlık önerileri docs/15 §15.3'te.
 | G-8 | Düşük | Özel disk (`storage/app/private`: ekler, kimlik taramaları) için Laravel’in imzalı `/storage/{path}` indirme ve yükleme rotası açıktı (kullanılmıyordu; yalnız APP_KEY ile imzalanan adresle erişilir) | Rota kapalı (`serve => false`); dosyalar yalnız yetki ve tesis denetleyen ekranlardan |
 | G-9 | **Yüksek** | Kullanıcı yönetimi izni olan kişi (ör. IT1) kendisinden yetkili kullanıcının (admin / SUP) şifresini sıfırlayıp geçici şifreyle onun adıyla girebiliyor, onu düzenleyip pasif yapabiliyor ya da kilidini açabiliyordu (yalnız rol *atama* sınırlıydı) | Hedef kullanıcının rol izinleri kişininkilerin alt kümesi değilse düzenleme (403), şifre sıfırlama ve kilit açma reddedilir; listede düğmeler o kullanıcıda kapalı. admin / SUP sınırsız |
 
+**Otel kararı — misafir verisi silinmez:** anonimleştirme ekrandan, komuttan ve zamanlayıcıdan kaldırıldı; aşağıdaki notlar o özelliğin
+eski hâlini anlatır.
+
 **Otel kararı — kimlik taraması ekleri:** KVKK anonimleştirmesi profilin kimlik / pasaport numarasını, tarama kutusundaki MRZ ve
 OCR metnini siler (G-3), ama profile eklenmiş kimlik **taraması dosyalarını** (ekler) silmez. Otel kararı: taramalar silinmez
 ("kvkk yok bizde silinmeyecek veriler"); otel bir taramanın kaldırılmasını isterse personel eki elle, mevcut ek silme yetkisiyle siler.
@@ -191,7 +194,6 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | POST | `/profiles/new/{type}` | profiles.store | profiles.view + profiles.edit |
 | GET | `/profiles/search` | profiles.lookup | profiles.view + profiles.edit |
 | PUT | `/profiles/{profile}` | profiles.update | profiles.view + profiles.edit |
-| POST | `/profiles/{profile}/anonymize` | profiles.anonymize | profiles.view + profiles.edit + profiles.anonymize |
 | GET | `/profiles/{profile}/edit` | profiles.edit | profiles.view + profiles.edit |
 | POST | `/profiles/{profile}/extras/{kind}` | profiles.extras.store | profiles.view + profiles.edit |
 | POST | `/profiles/{profile}/extras/{kind}/{id}/delete` | profiles.extras.destroy | profiles.view + profiles.edit |

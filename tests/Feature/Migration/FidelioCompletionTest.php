@@ -7,8 +7,6 @@ use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
-use App\Domain\Profiles\Models\Profile;
-use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -133,8 +131,6 @@ class FidelioCompletionTest extends DomainTestCase
         $gaps = DB::table('pms_legacy_field_gaps')->where('view_name', 'PRO_ISV_IND_FAM_LINKS')->where('kind', 'unmapped')->pluck('column_name')->all();
         $this->assertSame(['EXTRA_COL'], $gaps);
 
-        app(ProfileAnonymizer::class)->anonymize(Profile::query()->findOrFail($this->profileId('3001')), null);
-        $this->assertSame(0, DB::table('pms_legacy_raw_records')->where('legacy_id', '3001')->count());
     }
 
     public function test_completion_cursor_adds_identity_links_and_cards_to_imported_profiles_in_batches_and_can_pause(): void

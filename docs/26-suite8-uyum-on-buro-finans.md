@@ -25,7 +25,7 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
 | Depozito talepleri (iki döviz) | Aynı dövizle ödeme önce kendi dövizindeki talebe | EUR ödeme son tarihi önce gelen TRY talebine gidiyordu | İki geçiş: önce aynı döviz, sonra artan başka döviz (SORU-26) |
 | Depozito iadesi | İade, o dövizde tutulan depozitoyla sınırlı | Sınır toplam tutardı | Döviz bazında sınır |
 | Cari ekstre yaşlandırması | Yaşlandırma toplamı = ekstre kapanışı | Eşlenmemiş tahsilat yoktu, iş gününe göreydi | Dönem sonuna göre, eşlenmemiş tahsilat ayrı kova, toplam satırı |
-| KVKK anonimleştirme | Arayüz kayıtlarında misafir adı kalmaz | Simphony'nin "oda/SOYAD" biçimi kalıyordu | Misafirin kendi odası ve tarih aralığındaki çeklerde soyad maskelenir |
+| KVKK anonimleştirme (kaldırıldı: otel kararı, misafir verisi silinmez) | Arayüz kayıtlarında misafir adı kalmaz | Simphony'nin "oda/SOYAD" biçimi kalıyordu | Misafirin kendi odası ve tarih aralığındaki çeklerde soyad maskelenir |
 | Logo fişi | Fiş açıklaması kullanıcı metni | Defter satırında iç anahtar "[deposit] …" fişe gidiyordu | Anahtar satır tablosunda (`source_key`) |
 | Logo "son 90 gün" | Otelin iş günü | Sunucu saati | İş günü |
 | Logo yeniden üretim | Aktarılmış fiş önce Logo'da ters kayıtla kapatılır | Uyarı ve gerekçe yoktu | Aktarılmış partide uyarı, gerekçe zorunlu, denetim kaydında |
@@ -42,7 +42,7 @@ durum ve yapılan iş yer alır. Otel kararı gereken yerlerde Suite8 varsayıla
 - **Depozito ve iptal politikaları.** Talepler, kısmi ödeme, döviz bazında karşılama, girişte depozito defterinden misafir defterine aktarım, iptal
   cezası, no-show cezası yalnız garantiliye (Varsayılan (Suite8)). docs/22.
 - **Profiller.** Bireysel, şirket, acenta, kaynak, grup; birleştirme (istatistik ve bağlantılar taşınır), kara liste uyarısı (rezervasyonu engellemez),
-  VIP, tercihler, ilişkiler, üyelikler, anlaşmalı fiyatlar, belge no ile arama, KVKK anonimleştirme (ayrı yetki).
+  VIP, tercihler, ilişkiler, üyelikler, anlaşmalı fiyatlar, belge no ile arama.
 - **Fiyatlar.** Türetilmiş fiyat kodları, kısıtlar (min / max kalış, CTA / CTD; docs/21), gün tipleri, promosyon, doluluğa göre fiyat, guardrail,
   elle fiyat nedenli, gece gece fiyat, Multiboard (pansiyon farkı fiyata yansıtılabilir).
 - **Paketler ve harcama hakkı (allowance).** Gece kapanışında hak, Simphony çekinden düşme, kullanılmayan hakkın kapanışı (`forfeit` Varsayılan
