@@ -787,4 +787,57 @@ class FidelioReviewFixesTest extends DomainTestCase
     {
         return (string) preg_replace_callback('/\\\\u([0-9a-f]{4})/i', fn ($m) => mb_chr(hexdec($m[1])), $s);
     }
+
+    /** Y1: Oracle okumaları yazma işlemi dışında; yazma kısa dilimlerle; dilim hatasında imleç ilerlemez, yeniden çalıştırma idempotent. */
+    public function test_oracle_reads_happen_outside_write_transactions_and_writes_are_chunked(): void
+    {
+        // Sahte kaynak, yazma işlemi içinde okunursa hata verir
+        $probe = new FakeFidelioSource([]);
+        try {
+            DB::transaction(fn () => $probe->maxId('profiles'));
+            $this->fail('işlem içinde okuma hata vermeli');
+        } catch (\LogicException $e) {
+            $this->assertStringContainsString('yazma işlemi içinde', $e->getMessage());
+        }
+
+        $ids = array_map('strval', range(101, 160));   // 60 profil: 25 + 25 + 10
+        $src = $this->profileSource($ids, ['160' => ['MERGEDTO_PROFILE_ID' => '101']]);
+        $src->links = [['PROFILE_ID' => 150, 'LINKED_PROFILE_ID' => 102, 'LINK_TYPE' => 'SPOUSE']];
+        $src->cards = [['PROFILE_ID' => 151, 'CARDROLE' => 3, 'CARDVALUE' => 'VAT-1', 'SHORTDESC' => 'VAT']];
+        $src->identities = [['PROFILE_ID' => 152, 'TCKIMLIKNO' => '10000000146', 'UYRUGU' => 'TC']];
+        $src->stats = ['153' => ['STAYS' => 2, 'NIGHTS' => 4, 'FIRST_STAY' => '2020-01-01', 'LAST_STAY' => '2021-01-01', 'ROOM_REVENUE' => 100, 'OTHER_REVENUE' => 10]];
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 100, 'start_batch' => 100, 'adaptive' => false, 'strategy' => 'id', 'span' => 1000]);
+        $batches = fn () => DB::table('pms_legacy_import_batches')->where('entity', 'profiles')->count();
+        $before = $batches();
+        $sqlite = DB::getDriverName() === 'sqlite';
+        if ($sqlite) {   // ikinci dilimde kilitlenme: ilk dilim kalır, imleç ilerlemez
+            DB::statement("CREATE TRIGGER deadlock_120 BEFORE INSERT ON pms_profiles WHEN NEW.legacy_id = '120' BEGIN SELECT RAISE(ABORT, 'SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock'); END");
+            $c = $sync->runBatch($this->property, 'profiles');
+            $this->assertSame([1, null, 0], [(int) $c->failures_in_row, $c->last_id, (int) $c->processed]);
+            $this->assertSame(25, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->whereIn('legacy_id', $ids)->count());   // birinci dilim
+            DB::statement('DROP TRIGGER deadlock_120');
+        }
+        $before = $batches();
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame([0, 60], [(int) $c->failures_in_row, (int) $c->processed]);
+        $this->assertSame(60, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->whereIn('legacy_id', $ids)->count());   // çift kayıt yok
+        $this->assertGreaterThanOrEqual(3, $batches() - $before);   // 25'lik dilimler (60 profil)
+        $p = fn (string $legacy) => (int) DB::table('pms_profiles')->where('legacy_id', $legacy)->value('id');
+        $this->assertSame($p('101'), (int) DB::table('pms_profiles')->where('id', $p('160'))->value('merged_into_id'));   // hedef ayrı dilimde de bağlanır
+        $this->assertTrue(DB::table('pms_profile_relations')->where('profile_id', $p('150'))->where('related_profile_id', $p('102'))->exists());
+        $this->assertSame('VAT-1', DB::table('pms_profiles')->where('id', $p('151'))->value('tax_number'));
+        $this->assertSame(2, (int) DB::table('pms_profile_stats')->where('profile_id', $p('153'))->value('stays'));
+        $this->assertSame([], $src->readsInTransaction);
+
+        // Rezervasyon partisi (eksik profil, ek misafir, kimlik) ve içeridekiler de işlem dışında okur
+        $src->reservations = array_merge($this->rows('901', $this->d(-1), $this->d(2), 2, null, ['PROFILE_ID' => 41]), $this->rows('902', $this->d(3), $this->d(5), 0, null, ['PROFILE_ID' => 101]));
+        $src->lateProfiles = [['PROFILE_ID' => '41', 'NAME1' => 'GEC', 'NAME2' => 'GELEN', 'PROFILE_INTERNALCATEGORY' => '4', 'ACTIVE_STATUS' => '1']];
+        $src->guests = [['RESERVATION_ID' => '902', 'MULTIGUEST_PROFILE_ID' => '103']];
+        $this->assertSame('done', $this->batchUntilDone('reservations')->status);
+        $this->assertSame(2, DB::table('pms_reservations')->whereIn('legacy_id', ['901', '902'])->count());
+        $this->assertSame([], $src->readsInTransaction);
+    }
 }

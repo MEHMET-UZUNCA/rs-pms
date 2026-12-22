@@ -3,6 +3,7 @@
 namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\Sync\FidelioSource;
+use Illuminate\Support\Facades\DB;
 
 /** Testlerde Fidelio veritabanı yerine (FidelioSyncTest, MigrationCenterTest). */
 class FakeFidelioSource implements FidelioSource
@@ -30,7 +31,26 @@ class FakeFidelioSource implements FidelioSource
     public array $live = [];
 
     /** @param list<array<string, mixed>> $profiles */
-    public function __construct(private readonly array $profiles) {}
+    public function __construct(private readonly array $profiles)
+    {
+        $this->base = DB::transactionLevel();   // RefreshDatabase'in açtığı işlem taban düzeydir
+    }
+
+    /** Okuma anındaki taban işlem düzeyi; üstünde okuma = yazma işlemi içinde Oracle okuması (inceleme Y1) */
+    public int $base = 0;
+
+    /** @var list<string> yazma işlemi içinde yapılan okumalar (test bunu boş bekler; ayrıca hata fırlatılır) */
+    public array $readsInTransaction = [];
+
+    /** Fidelio okuması hiçbir yazma işlemi açık değilken yapılmalı: işlem içindeyse hata (kilitler yavaş Oracle'ı beklemesin). */
+    private function guard(string $what): void
+    {
+        $level = DB::transactionLevel();
+        if ($level > $this->base) {
+            $this->readsInTransaction[] = $what;
+            throw new \LogicException('Fidelio okuması yazma işlemi içinde: '.$what.' (düzey '.$level.' > '.$this->base.')');
+        }
+    }
 
     /** Okunan satır sayısı (parti boyu denetimi) */
     public int $read = 0;
@@ -48,6 +68,7 @@ class FakeFidelioSource implements FidelioSource
 
     public function ping(): array
     {
+        $this->guard('ping');
         $this->pings++;
         if ($this->failAfter === 0) {
             throw new \RuntimeException('ORA-12541: dinleyici yok');
@@ -58,6 +79,7 @@ class FakeFidelioSource implements FidelioSource
 
     public function count(string $entity): int
     {
+        $this->guard('count');
         $this->counts++;
 
         return $entity === 'reservations' ? count(array_unique(array_column($this->reservations, 'RESERVATION_ID'))) : count($this->profiles);
@@ -68,6 +90,7 @@ class FakeFidelioSource implements FidelioSource
 
     public function maxId(string $entity): ?string
     {
+        $this->guard('maxId');
         $ids = array_map(fn ($r) => (int) $r[['profiles' => 'PROFILE_ID', 'reservations' => 'RESERVATION_ID', 'postings' => 'POSTING_ID'][$entity]], $this->list($entity));
 
         return $ids ? (string) max($ids) : null;
@@ -93,6 +116,7 @@ class FakeFidelioSource implements FidelioSource
 
     public function profileStats(array $ids, string $before, array $exclude = []): array
     {
+        $this->guard('profileStats');
         $this->statsReads[] = $before;
         if (($this->failSub['stats'] ?? 0) > 0) {
             $this->failSub['stats']--;
@@ -133,6 +157,7 @@ class FakeFidelioSource implements FidelioSource
 
     public function inHouseIds(int $days, string $businessDate): array
     {
+        $this->guard('inHouseIds');
         $this->inHouseReads[] = [$days, $businessDate];
         if ($this->failAfter === 0) {
             throw new \RuntimeException('ORA-12541: dinleyici yok');
@@ -167,6 +192,7 @@ class FakeFidelioSource implements FidelioSource
     /** OdbcFidelioSource::pageSql ile aynı pencere, süzme ve sıralama, PHP'de. */
     public function page(string $entity, array $window, int $limit): iterable
     {
+        $this->guard('page');
         $this->windows[] = $window;
         if ($this->onPage) {   // parti sürerken ekrandan yapılan değişiklik (yarış)
             [$hook, $this->onPage] = [$this->onPage, null];
@@ -235,6 +261,7 @@ class FakeFidelioSource implements FidelioSource
 
     public function rowsByIds(string $entity, array $ids): iterable
     {
+        $this->guard('rowsByIds');
         $this->byIds[] = [$entity, count($ids)];
         if ($entity === 'cards' && $this->failCards) {
             throw new \RuntimeException('ORA-00942: table or view does not exist');
@@ -268,11 +295,13 @@ class FakeFidelioSource implements FidelioSource
 
     public function live(int $daysAhead, int $changedMinutes): iterable
     {
+        $this->guard('live');
         yield from $this->live;
     }
 
     public function postingsOn(string $date): iterable
     {
+        $this->guard('postingsOn');
         foreach ($this->postings as $p) {
             if (substr((string) ($p['POSTING_DATE'] ?? ''), 0, 10) === $date) {
                 yield $p;
@@ -282,6 +311,8 @@ class FakeFidelioSource implements FidelioSource
 
     public function closedDate(): ?string
     {
+        $this->guard('closedDate');
+
         return $this->closed;
     }
 }

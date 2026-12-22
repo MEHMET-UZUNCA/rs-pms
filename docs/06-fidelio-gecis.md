@@ -250,7 +250,12 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   CREATE PROFILE RSPMS_READ LIMIT CPU_PER_CALL 6000 LOGICAL_READS_PER_CALL 2000000;   -- 60 sn CPU, 2 milyon blok okuma
   ALTER USER RSPMS_RO PROFILE RSPMS_READ;   -- RSPMS_RO: RS PMS'in bağlandığı salt okunur kullanıcı (adı örnek)
   ```
-- **Hata:** parti önce bütünüyle okunur, sonra yazılır. Okuma koparsa hiçbir şey yazılmaz ve imleç ilerlemez.
+- **Hata:** parti önce bütünüyle okunur, sonra yazılır. Bütün Oracle okumaları (ana satırlar, eksik profiller, kimlik bildirimi, bağ, kart,
+  ek misafir, konaklama özeti, bakiye) hiçbir RS PMS yazma işlemi açık değilken yapılır: yavaş Fidelio sorgusu sürerken onay numarası,
+  müsaitlik (`pms_inventory_daily`) ve oda satırları kilitli kalmaz, resepsiyon rezervasyon açabilir. Okuma koparsa hiçbir şey yazılmaz
+  ve imleç ilerlemez. Yazma 25 kayıtlık (rezervasyonda 25 rezervasyonluk) kısa işlemlerle yapılır; bir dilim hata verirse önceki dilimler
+  kalır ama imleç ilerlemez, parti yeniden denenir ve aynı kayıtlar güncellenir (çift kayıt, çift sayım yok). Canlı eşitleme ve
+  içerideki misafirler de aynı yoldan yazar.
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
   sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır. Kilit beklemesi aşımı (1205) ve kilitlenme (1213) satır hatası
   sayılmaz: anlık çakışmadır, parti (canlı eşitlemede tur) geri alınır, imleç ilerlemez ve parti hata sayılıp yeniden denenir.

@@ -359,6 +359,9 @@ class FidelioSyncService
         return 'fidelio-sync:'.$propertyId;
     }
 
+    /** Deneme partisinin okuması: kesim günü ve eksik view notu kaydedilmez */
+    private bool $dryRead = false;
+
     /** Deneme partisinde okunan profil sayısı */
     public const TRIAL_ROWS = 100;
 
@@ -391,9 +394,15 @@ class FidelioSyncService
             }
             $started = hrtime(true);
             $out = ['read' => count($rows), 'created' => 0, 'updated' => 0, 'protected' => 0, 'truncated' => 0, 'failed' => 0, 'errors' => []];
+            $this->dryRead = true;   // deneme: okuma da iz bırakmaz (kesim günü, eksik view notu)
+            try {
+                $plan = $this->readProfilePage($propertyId, $source, $rows);   // Oracle okuması işlem dışında
+            } finally {
+                $this->dryRead = false;
+            }
             DB::beginTransaction();
             try {
-                [$stats, $details] = $this->profilePage($propertyId, $source, $rows, 'trial:profiles', $userId);
+                [$stats, $details] = $this->writePlan($propertyId, $plan, 'trial:profiles', $userId);
                 $out = ['read' => count($rows), 'created' => (int) $stats['created'], 'updated' => (int) $stats['updated'],
                     'protected' => (int) ($stats['protected'] ?? 0) + (int) ($stats['skipped_reasons']['changed_in_rs_pms'] ?? 0),
                     'truncated' => (int) ($stats['truncated'] ?? 0), 'failed' => (int) $stats['failed'],
@@ -621,13 +630,14 @@ class FidelioSyncService
         $windowMs = (int) round((hrtime(true) - $started) / 1_000_000);
         $label = 'odbc:'.$c->entity.':'.$phase.':'.json_encode(array_filter($window, fn ($v) => $v !== null && $v !== false));
 
-        // Parti tek işlem: bir alt okuma (kimlik, bağ, kart, ek misafir, istatistik) ya da satır tavanı hata verirse hiçbir şey yazılmaz,
-        // imleç ilerlemez; parti yeniden denenir (ikinci hatada yarıya, üçüncüde duraklar). Yalnız view yokluğu (ORA-00942) geçilir.
-        [$stats, $details] = DB::transaction(fn () => match ($c->entity) {
-            'profiles' => $this->profilePage($propertyId, $source, $rows, $label, $userId),
+        // Önce bütün Oracle okumaları (ana, alt, istatistik; hiçbir yazma işlemi açık değilken), sonra kısa yazma işlemleri (inceleme Y1).
+        // Bir alt okuma (kimlik, bağ, kart, ek misafir, istatistik) ya da satır tavanı hata verirse hiçbir şey yazılmaz, imleç ilerlemez;
+        // parti yeniden denenir (ikinci hatada yarıya, üçüncüde duraklar). Yalnız view yokluğu (ORA-00942) geçilir.
+        [$stats, $details] = match ($c->entity) {
+            'profiles' => $this->writePlan($propertyId, $this->readProfilePage($propertyId, $source, $rows), $label, $userId),
             'reservations' => $this->importRows($propertyId, $rows, $label, $userId),
             default => $this->entityPage($propertyId, $c->entity, $rows, $label, $userId),
-        });
+        };
         $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
         $meta = $this->meta($c->entity, $rows);
         $records = $meta['records'];
@@ -711,7 +721,7 @@ class FidelioSyncService
             $rows[] = $row;
         }
         $label = 'odbc:reservations:in_house:'.count($take).'/'.count($ids);
-        [$stats, $details] = DB::transaction(fn () => $this->importRows($propertyId, $rows, $label, $userId));
+        [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);   // okuma, sonra kısa yazma işlemleri
         $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
         $records = count($take);
         $update += ['batches' => (int) $c->batches + 1, 'processed' => (int) $c->processed + $records, 'last_rows' => $records,
@@ -751,13 +761,17 @@ class FidelioSyncService
             'last_key' => $lastId !== null ? $dated[$lastId] : null, 'last_id' => $lastId !== null ? (string) $lastId : null];
     }
 
+    /** Yazma işleminde bir seferde yazılan kayıt (rezervasyonda rezervasyon) sayısı: kilitler kısa tutulur (inceleme Y1). */
+    public const WRITE_CHUNK = 25;
+
     /**
-     * Profil partisi + bu profillerin kimlik bildirimleri (TC kimlik no, uyruk).
+     * Profil partisinin okuması (Oracle; hiçbir yazma işlemi açık değilken): partide olmayan birleştirme hedefi / ana kişi, kimlik bildirimi,
+     * bağlar (ve bağlı profiller), kartlar ve konaklama özeti. Sonra writePlan kısa işlemlerle yazar.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     * @return array{steps: list<array{0: string, 1: string, 2: list<array<string, mixed>>, 3?: array<string, mixed>}>, notes: array<string, mixed>}
      */
-    private function profilePage(int $propertyId, FidelioSource $source, array $rows, string $label, ?int $userId): array
+    private function readProfilePage(int $propertyId, FidelioSource $source, array $rows): array
     {
         // Yeniden eskiye giderken birleştirme hedefi / ana kişi çoğu kez daha eskidir: partide yoksa önce kimlikle getirilir (bağlantı kopmasın)
         $inPage = array_flip(array_map(fn ($r) => trim((string) ($r['PROFILE_ID'] ?? '')), $rows));
@@ -770,13 +784,151 @@ class FidelioSyncService
                 }
             }
         }
-        $fetched = $refs ? $this->fetchMissingProfiles($propertyId, $source, $refs, ['ID'], $label, $userId) : 0;
-        $stats = $this->importer->importFrom('profiles', $propertyId, $rows, $label, [], $userId);
-        $ids = array_column($rows, 'PROFILE_ID');
-        $details = array_filter(['profiles_fetched' => $fetched]) + $this->identities($propertyId, $source, $ids, $label, $userId)
-            + $this->profileDetails($propertyId, $source, $ids, $label, $userId);
+        $refRows = $refs ? $this->readMissingProfiles($source, $refs, ['ID']) : [];
+        $steps = [['refs', 'profiles', $refRows], ['main', 'profiles', self::targetsFirst($rows)]];
+        $ids = array_values(array_unique(array_filter(array_map(fn ($v) => trim((string) $v), array_column($rows, 'PROFILE_ID')), 'ctype_digit')));
+        $notes = [];
+        if ($ids) {
+            $planned = array_flip(array_merge(array_keys($inPage), array_map(fn ($r) => trim((string) ($r['PROFILE_ID'] ?? '')), $refRows)));
+            $this->readPart($propertyId, 'identities', $notes, function () use (&$steps, $source, $ids) {
+                $steps[] = ['identities', 'identities', iterator_to_array($source->rowsByIds('identities', $ids), false)];
+            });
+            $this->readPart($propertyId, 'links', $notes, function () use (&$steps, $source, $ids, $planned) {
+                $links = iterator_to_array($source->rowsByIds('links', $ids), false);
+                $steps[] = ['link_profiles', 'profiles', $links ? $this->readMissingProfiles($source, $links, ['LINKED_PROFILE_ID'], $planned) : []];
+                $steps[] = ['links', 'links', $links];
+            });
+            $this->readPart($propertyId, 'cards', $notes, function () use (&$steps, $source, $ids) {
+                $steps[] = ['cards', 'cards', iterator_to_array($source->rowsByIds('cards', $ids), false)];
+            });
+            $this->readPart($propertyId, 'stats', $notes, function () use (&$steps, $source, $ids, $propertyId) {
+                $cutoff = $this->statsCutoff($propertyId, $source);
+                $steps[] = ['stats', 'stats', $source->profileStats($ids, $cutoff, $this->staysInPms($propertyId, $ids, $cutoff))];
+            });
+        }
 
-        return [$stats, $details];
+        return ['steps' => $steps, 'notes' => $notes];
+    }
+
+    /** Alt okuma: yalnız view yokluğu (ORA-00942) geçilir ve nota yazılır; diğer hata partiyi durdurur (hiçbir şey yazılmadan). */
+    private function readPart(int $propertyId, string $part, array &$notes, \Closure $read): void
+    {
+        try {
+            $read();
+        } catch (Throwable $e) {
+            $notes += $this->missingView($propertyId, $part, $e);
+        }
+    }
+
+    /**
+     * Partide başka satırın birleştirme hedefi / ana kişisi olan profiller önce yazılır: dilimlere bölünse de bağ aynı turda kurulur.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private static function targetsFirst(array $rows): array
+    {
+        $targets = [];
+        foreach ($rows as $r) {
+            foreach (['MERGEDTO_PROFILE_ID', 'PRIMARY_CONTACT_ID'] as $column) {
+                $v = trim((string) ($r[$column] ?? ''));
+                if ($v !== '' && $v !== trim((string) ($r['PROFILE_ID'] ?? ''))) {
+                    $targets[$v] = true;
+                }
+            }
+        }
+        $first = $rest = [];
+        foreach ($rows as $r) {
+            isset($targets[trim((string) ($r['PROFILE_ID'] ?? ''))]) ? $first[] = $r : $rest[] = $r;
+        }
+
+        return array_merge($first, $rest);
+    }
+
+    /**
+     * Okunan planı yazar: her adım WRITE_CHUNK kayıtlık kısa işlemlerle (importFrom), Oracle'a dokunmadan. Bir dilim hata verirse
+     * önceki dilimler kalır ama imleç ilerlemez; yeniden çalıştırma aynı kayıtları günceller (çift kayıt yok).
+     *
+     * @param  array{steps: list<array{0: string, 1: string, 2: list<array<string, mixed>>, 3?: array<string, mixed>}>, notes: array<string, mixed>}  $plan
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>} ana adımın sonucu ve ayrıntı
+     */
+    private function writePlan(int $propertyId, array $plan, string $label, ?int $userId): array
+    {
+        $r = [];
+        foreach ($plan['steps'] as $step) {
+            [$part, $entity, $rows] = $step;
+            if (! $rows && $part !== 'main') {
+                continue;
+            }
+            $r[$part] = $this->write($entity, $propertyId, $rows, $part === 'main' ? $label : $label.':'.$part, $step[3] ?? [], $userId);
+        }
+        $main = $r['main'] ?? [];
+        $details = $plan['notes'] + array_filter([
+            'profiles_fetched' => (int) ($r['refs']['created'] ?? 0) + (int) ($r['link_profiles']['created'] ?? 0) + (int) ($r['guest_profiles']['created'] ?? 0),
+            'tc_added' => $r['identities']['tc_added'] ?? 0, 'nationality_set' => $r['identities']['nationality_set'] ?? 0,
+            'links_added' => $r['links']['added'] ?? 0, 'link_types' => $r['links']['types'] ?? [],
+            'cards_added' => $r['cards']['added'] ?? 0, 'cards_taken' => $r['cards']['taken'] ?? 0,
+            'stats_profiles' => $r['stats']['profiles'] ?? 0, 'guests' => $r['guests']['created'] ?? 0,
+        ]);
+        if (isset($r['link_profiles']['created']) && $r['link_profiles']['created']) {
+            $details['link_profiles_fetched'] = (int) $r['link_profiles']['created'];
+        }
+
+        return [$main, $details];
+    }
+
+    /**
+     * Bir varlığın satırlarını WRITE_CHUNK kayıtlık dilimlerle yazar (kayıt: rezervasyon, ek misafirde rezervasyon, profilde profil).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed> dilimlerin toplamı (batch_ids: bütün aktarım kayıtları)
+     */
+    private function write(string $entity, int $propertyId, array $rows, string $label, array $options, ?int $userId): array
+    {
+        $key = ['reservations' => 'RESERVATION_ID', 'guests' => 'RESERVATION_ID', 'balances' => 'POSTING_RES_ID', 'links' => 'PROFILE_ID',
+            'cards' => 'PROFILE_ID', 'identities' => 'PROFILE_ID', 'stats' => 'PROFILE_ID'][$entity] ?? null;
+        $groups = [];
+        foreach ($rows as $i => $row) {
+            $groups[$key !== null && isset($row[$key]) ? 'k'.trim((string) $row[$key]) : 'r'.$i][] = $row;
+        }
+        $total = null;
+        foreach (array_chunk(array_values($groups), self::WRITE_CHUNK) ?: [[]] as $chunk) {
+            $s = $this->importer->importFrom($entity, $propertyId, $chunk ? array_merge(...$chunk) : [], $label, $options, $userId);
+            $total = self::addStats($total, $s);
+        }
+
+        return $total ?? [];
+    }
+
+    /**
+     * Dilim sonuçlarını toplar: sayılar toplanır, listeler birleşir, sözlükler içten toplanır; batch_id sonuncusu, batch_ids hepsi.
+     *
+     * @param  array<string, mixed>|null  $a
+     * @param  array<string, mixed>  $b
+     * @return array<string, mixed>
+     */
+    private static function addStats(?array $a, array $b, bool $top = true): array
+    {
+        if ($a === null) {
+            return $top ? $b + ['batch_ids' => isset($b['batch_id']) ? [$b['batch_id']] : []] : $b;
+        }
+        foreach ($b as $k => $v) {
+            if ($top && $k === 'batch_id') {
+                $a['batch_id'] = $v;
+                $a['batch_ids'][] = $v;
+            } elseif (! array_key_exists($k, $a)) {
+                $a[$k] = $v;
+            } elseif ((is_int($v) || is_float($v)) && (is_int($a[$k]) || is_float($a[$k]))) {
+                $a[$k] = is_float($v) || is_float($a[$k]) ? round($a[$k] + $v, 2) : $a[$k] + $v;
+            } elseif (is_array($v) && is_array($a[$k])) {
+                $a[$k] = array_is_list($v) && array_is_list($a[$k]) ? array_values(array_unique(array_merge($a[$k], $v), SORT_REGULAR)) : self::addStats($a[$k], $v, false);
+            } else {
+                $a[$k] = $v;
+            }
+        }
+
+        return $a;
     }
 
     /**
@@ -791,27 +943,6 @@ class FidelioSyncService
     }
 
     /**
-     * PRO_GIYKIMBIL'den TC kimlik no ve uyruk. View yoksa ya da okunamazsa aktarım durmaz, dilim ayrıntısına not düşülür.
-     *
-     * @param  list<mixed>  $ids
-     * @return array<string, mixed>
-     */
-    private function identities(int $propertyId, FidelioSource $source, array $ids, string $label, ?int $userId): array
-    {
-        $ids = array_values(array_unique(array_filter(array_map(fn ($v) => trim((string) $v), $ids), 'ctype_digit')));
-        if (! $ids) {
-            return [];
-        }
-        try {
-            $s = $this->importer->importFrom('identities', $propertyId, $source->rowsByIds('identities', $ids), $label.':identities', [], $userId);
-
-            return array_filter(['tc_added' => $s['tc_added'], 'nationality_set' => $s['nationality_set']]);
-        } catch (Throwable $e) {
-            return $this->missingView($propertyId, 'identities', $e);
-        }
-    }
-
-    /**
      * Alt okuma hatası: yalnız view yokluğu (ORA-00942, kurulumda verilmemiş izin / eski sürüm) geçilir; ekranda kalıcı uyarı olur
      * (ayarlarda "missing_views"). Diğer her hata partiyi geri alır (imleç ilerlemez, yeniden denenir).
      *
@@ -823,7 +954,7 @@ class FidelioSyncService
             throw $e;
         }
         $views = (array) $this->settings($propertyId)['missing_views'];
-        if (! isset($views[$part])) {
+        if (! isset($views[$part]) && ! $this->dryRead) {
             $views[$part] = now()->toDateTimeString();
             $this->remember($propertyId, ['missing_views' => $views]);
         }
@@ -842,7 +973,9 @@ class FidelioSyncService
             return substr((string) $c->stats_cutoff, 0, 10);
         }
         $cutoff = $this->cutoff($propertyId, $source);
-        DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['stats_cutoff' => $cutoff]);
+        if (! $this->dryRead) {
+            DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['stats_cutoff' => $cutoff]);
+        }
 
         return $cutoff;
     }
@@ -869,48 +1002,6 @@ class FidelioSyncService
     }
 
     /**
-     * Profil ayrıntısı (yalnız partinin kimlikleriyle, docs/06 §6.6): bağlı profiller (IND_FAM_LINKS; bağlı profil yoksa önce kimlikle getirilir),
-     * üyelik kartları (MEMBERCARDINFO) ve Fidelio konaklama / gelir özeti (kesimden önce ayrılanlar). Her parça ayrı denenir:
-     * view okunamazsa aktarım durmaz, parti ayrıntısına not düşer.
-     *
-     * @param  list<mixed>  $ids
-     * @return array<string, mixed>
-     */
-    private function profileDetails(int $propertyId, FidelioSource $source, array $ids, string $label, ?int $userId): array
-    {
-        $ids = array_values(array_unique(array_filter(array_map(fn ($v) => trim((string) $v), $ids), 'ctype_digit')));
-        if (! $ids) {
-            return [];
-        }
-        $out = [];
-        try {
-            $links = iterator_to_array($source->rowsByIds('links', $ids), false);
-            $fetched = $links ? $this->fetchMissingProfiles($propertyId, $source, $links, ['LINKED_PROFILE_ID'], $label.':links', $userId) : 0;
-            $s = $links ? $this->importer->importFrom('links', $propertyId, $links, $label.':links', [], $userId) : ['added' => 0, 'types' => []];
-            $out += array_filter(['links_added' => $s['added'], 'link_profiles_fetched' => $fetched, 'link_types' => $s['types'] ?? []]);
-        } catch (Throwable $e) {
-            $out += $this->missingView($propertyId, 'links', $e);
-        }
-        try {
-            $cards = iterator_to_array($source->rowsByIds('cards', $ids), false);
-            $s = $cards ? $this->importer->importFrom('cards', $propertyId, $cards, $label.':cards', [], $userId) : ['added' => 0, 'taken' => 0];
-            $out += array_filter(['cards_added' => $s['added'], 'cards_taken' => $s['taken']]);
-        } catch (Throwable $e) {
-            $out += $this->missingView($propertyId, 'cards', $e);
-        }
-        try {
-            $cutoff = $this->statsCutoff($propertyId, $source);
-            $rows = $source->profileStats($ids, $cutoff, $this->staysInPms($propertyId, $ids, $cutoff));
-            $s = $rows ? $this->importer->importFrom('stats', $propertyId, $rows, $label.':stats', [], $userId) : ['profiles' => 0];
-            $out += array_filter(['stats_profiles' => $s['profiles']]);
-        } catch (Throwable $e) {
-            $out += $this->missingView($propertyId, 'stats', $e);
-        }
-
-        return $out;
-    }
-
-    /**
      * Kesim günü: Fidelio'nun açık iş günü (son kapanan gün + 1); okunamazsa RS PMS iş günü. Okunan gün ayarlarda gösterilmek üzere saklanır.
      */
     private function cutoff(int $propertyId, FidelioSource $source): string
@@ -921,7 +1012,9 @@ class FidelioSyncService
             $closed = null;
         }
         if ($closed) {
-            $this->remember($propertyId, ['fidelio_closed_date' => $closed]);
+            if (! $this->dryRead) {
+                $this->remember($propertyId, ['fidelio_closed_date' => $closed]);
+            }
 
             return CarbonImmutable::parse($closed)->addDay()->toDateString();
         }
@@ -931,69 +1024,83 @@ class FidelioSyncService
 
     /**
      * Rezervasyon satırlarını yazar: eksik profiller (misafir, şirket, acenta) kimlikle getirilir → rezervasyonlar → ek misafirler
-     * (eksik profilleriyle) → kimlik bildirimleri. Dilim aktarımı ve canlı eşitleme (Geçiş Merkezi) kullanır.
+     * (eksik profilleriyle) → kimlik bildirimleri. Dilim aktarımı ve canlı eşitleme (Geçiş Merkezi) kullanır. Önce bütün Oracle okumaları
+     * (işlem dışında), sonra kısa yazma işlemleri (inceleme Y1).
      *
      * @param  list<array<string, mixed>>  $rows
      * @return array{0: array<string, mixed>, 1: array<string, mixed>} sonuç ve ayrıntı
      */
     public function importRows(int $propertyId, array $rows, string $label, ?int $userId, ?string $cutoff = null, array $keep = []): array
     {
-        $source = $this->source($propertyId);
-        $settings = $this->settings($propertyId);
-        $cutoff ??= $this->cutoff($propertyId, $source);
-        $details = ['profiles_fetched' => $this->fetchMissingProfiles($propertyId, $source, $rows, ['PROFILE_ID', 'COMPANYNAME_ID', 'AGENTNAME_ID'], $label, $userId)];
-        $stats = $this->importer->importFrom('reservations', $propertyId, $rows, $label, ['from' => $cutoff, 'with_cancelled' => (bool) $settings['with_cancelled'], 'keep' => $keep ?: null], $userId);
+        $plan = $this->readReservations($propertyId, $this->source($propertyId), $rows, $cutoff, $keep);
+        [$stats, $details] = $this->writePlan($propertyId, $plan, $label, $userId);
         $details['nights'] = $stats['nights'] ?? 0;
-
-        $ids = array_values(array_unique(array_filter(array_map(fn ($r) => trim((string) ($r['RESERVATION_ID'] ?? '')), $rows))));
-        $guests = [];
-        foreach ($ids ? $source->rowsByIds('guests', $ids) : [] as $row) {
-            $guests[] = $row;
-        }
-        if ($guests) {
-            $details['profiles_fetched'] += $this->fetchMissingProfiles($propertyId, $source, $guests, ['MULTIGUEST_PROFILE_ID'], $label, $userId);
-            $g = $this->importer->importFrom('guests', $propertyId, $guests, $label.':guests', [], $userId);
-            $details['guests'] = $g['created'];
-        }
-        $profileIds = [];
-        foreach (array_merge($rows, $guests) as $r) {
-            $profileIds[] = $r['PROFILE_ID'] ?? null;
-            $profileIds[] = $r['MULTIGUEST_PROFILE_ID'] ?? null;
-        }
-        $details += $this->identities($propertyId, $source, $profileIds, $label, $userId);
-        $details['cutoff'] = $cutoff;
+        $details['cutoff'] = $plan['cutoff'];
 
         return [$stats, array_filter($details)];
     }
 
     /**
-     * Satırlarda geçen ama RS PMS'e henüz gelmemiş profilleri (profil dilimi bittikten sonra açılanlar) kimlikle getirir.
+     * Rezervasyon partisinin okuması: kesim günü, eksik profiller, ek misafirler (ve profilleri), kimlik bildirimleri.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  array<string, list<string>>  $keep
+     * @return array{steps: list<array<string, mixed>>, notes: array<string, mixed>, cutoff: string}
+     */
+    private function readReservations(int $propertyId, FidelioSource $source, array $rows, ?string $cutoff, array $keep): array
+    {
+        $settings = $this->settings($propertyId);
+        $cutoff ??= $this->cutoff($propertyId, $source);
+        $refRows = $this->readMissingProfiles($source, $rows, ['PROFILE_ID', 'COMPANYNAME_ID', 'AGENTNAME_ID']);
+        $steps = [['refs', 'profiles', $refRows],
+            ['main', 'reservations', $rows, ['from' => $cutoff, 'with_cancelled' => (bool) $settings['with_cancelled'], 'keep' => $keep ?: null]]];
+        $ids = array_values(array_unique(array_filter(array_map(fn ($r) => trim((string) ($r['RESERVATION_ID'] ?? '')), $rows))));
+        $guests = $ids ? iterator_to_array($source->rowsByIds('guests', $ids), false) : [];
+        $planned = array_flip(array_map(fn ($r) => trim((string) ($r['PROFILE_ID'] ?? '')), $refRows));
+        $steps[] = ['guest_profiles', 'profiles', $guests ? $this->readMissingProfiles($source, $guests, ['MULTIGUEST_PROFILE_ID'], $planned) : []];
+        $steps[] = ['guests', 'guests', $guests];
+        $profileIds = [];
+        foreach (array_merge($rows, $guests) as $r) {
+            $profileIds[] = trim((string) ($r['PROFILE_ID'] ?? ''));
+            $profileIds[] = trim((string) ($r['MULTIGUEST_PROFILE_ID'] ?? ''));
+        }
+        $profileIds = array_values(array_unique(array_filter($profileIds, 'ctype_digit')));
+        $notes = [];
+        if ($profileIds) {
+            $this->readPart($propertyId, 'identities', $notes, function () use (&$steps, $source, $profileIds) {
+                $steps[] = ['identities', 'identities', iterator_to_array($source->rowsByIds('identities', $profileIds), false)];
+            });
+        }
+
+        return ['steps' => $steps, 'notes' => $notes, 'cutoff' => $cutoff];
+    }
+
+    /**
+     * Satırlarda geçen ama RS PMS'e henüz gelmemiş (ve bu planda okunmamış) profilleri kimlikle okur (yazmaz).
      *
      * @param  list<array<string, mixed>>  $rows
      * @param  list<string>  $columns
+     * @param  array<string, mixed>  $planned  bu planda zaten okunan profil kimlikleri
+     * @return list<array<string, mixed>>
      */
-    private function fetchMissingProfiles(int $propertyId, FidelioSource $source, array $rows, array $columns, string $label, ?int $userId): int
+    private function readMissingProfiles(FidelioSource $source, array $rows, array $columns, array $planned = []): array
     {
         $wanted = [];
         foreach ($rows as $r) {
             foreach ($columns as $c) {
                 $v = trim((string) ($r[$c] ?? ''));
-                if ($v !== '' && ctype_digit($v)) {
+                if ($v !== '' && ctype_digit($v) && ! isset($planned[$v])) {
                     $wanted[$v] = true;
                 }
             }
         }
         if (! $wanted) {
-            return 0;
+            return [];
         }
         $have = DB::table('pms_profiles')->where('legacy_system', FidelioImporter::SYSTEM)->whereIn('legacy_id', array_map('strval', array_keys($wanted)))->pluck('legacy_id')->flip();
         $missing = array_values(array_diff(array_map('strval', array_keys($wanted)), array_map('strval', array_keys($have->all()))));
-        if (! $missing) {
-            return 0;
-        }
-        $stats = $this->importer->importFrom('profiles', $propertyId, $source->rowsByIds('profiles', $missing), $label.':profiles', [], $userId);
 
-        return (int) $stats['created'];
+        return $missing ? iterator_to_array($source->rowsByIds('profiles', $missing), false) : [];
     }
 
     /**
@@ -1010,8 +1117,8 @@ class FidelioSyncService
             throw new \RuntimeException(__('pms.fidelio_sync.err_no_in_house'));
         }
         $s = $this->settings($propertyId);
-        $stats = $this->importer->importFrom('balances', $propertyId, $this->source($propertyId)->rowsByIds('balances', $ids), 'odbc:balances',
-            ['balance_code' => (string) $s['balance_code']], $userId);
+        $rows = iterator_to_array($this->source($propertyId)->rowsByIds('balances', $ids), false);   // önce okuma (işlem dışında), sonra yazma
+        $stats = $this->write('balances', $propertyId, $rows, 'odbc:balances', ['balance_code' => (string) $s['balance_code']], $userId);
         $result = array_intersect_key($stats, array_flip(['read', 'windows', 'posted', 'failed', 'fidelio_balance', 'imported_balance'])) + ['at' => now()->toDateTimeString()];
         $value = (array) json_decode((string) DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::KEY)->value('value'), true);
         $value['balances_result'] = $result;

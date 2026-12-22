@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio okumaları yazma işleminin dışında, yazma kısa dilimlerle** (yeniden inceleme Y1, engelleyen): parti (profil, rezervasyon,
+  içerideki misafirler), canlı eşitleme ve bakiye önce bütün Oracle okumalarını (ana, eksik profil, kimlik, bağ, kart, ek misafir,
+  istatistik) işlem dışında belleğe alır, sonra 25 kayıtlık kısa işlemlerle yazar; yavaş Fidelio'da onay numarası, müsaitlik ve oda
+  satırları kilitli kalmaz. Dilim hatasında imleç ilerlemez, yeniden çalıştırma idempotent. Test kaynağı işlem içinde okunursa hata verir. (M.U)
 - **KVKK: anonimleştirilmiş profilin ham Fidelio değerleri veri farkından çıkar** (yeniden inceleme Y6): anonim profilin rezervasyonunda
   fark sayılır ama ham değer (BOOKER, misafir adı …) `pms_legacy_extras`'a ve kolon örneklerine yazılmaz; anonimleştirme profilin ve
   rezervasyonlarının var olan ham değerlerini siler, örneklerden çıkarır (sayım değişmez). (M.U)

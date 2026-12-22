@@ -157,7 +157,7 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
             return [];
         }
         [$stats] = $this->sync->importRows($propertyId, $rows, 'live:'.now()->format('Y-m-d H:i'), $userId, null, $keep);
-        $errors = DB::table('pms_legacy_import_errors')->where('batch_id', $stats['batch_id'] ?? 0)->pluck('error', 'legacy_id')->all();
+        $errors = DB::table('pms_legacy_import_errors')->whereIn('batch_id', $stats['batch_ids'] ?? [$stats['batch_id'] ?? 0])->pluck('error', 'legacy_id')->all();
 
         return $stats + ['errors' => $errors];
     }
