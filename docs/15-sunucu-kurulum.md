@@ -233,12 +233,17 @@ cd /var/www/rs-pms && sudo -u www-data bash scripts/geri-yukle.sh --canli \
 Betik sırasıyla şunları yapar:
 
 1. Onay ister: "GERI YUKLE" yazılır.
-2. Şimdiki durumun yedeğini alır (`pms:backup --files`). Yanlış yedek seçilirse buradan geri dönülür.
-3. Siteyi bakım moduna alır.
-4. Veritabanını boşaltır ve yedeği yükler.
-5. `storage/app/private`'ı yedekteki ile değiştirir. Eski klasör `private.onceki-{zaman}` adıyla kalır; kontrol ettikten sonra silin.
-6. `migrate --force` ve önbellek temizliği yapar.
-7. Doğrular (§15.11'deki sayılar ve ek dosyaları), sonra siteyi açar.
+2. Siteyi bakım moduna alır.
+3. Simphony / santral / TV dinleyicilerini, kuyruk işçisini ve dakikalık arka plan işlerini (IFC8 logu, Fidelio / canlı eşitleme, tarama
+   klasörü, zamanlanmış görevler) durdurur; cron'un kilit dosyalarını (`~/.simphony.lock`, `.pbx.lock`, `.tv.lock`, `.queue.lock`; başka
+   klasörse `RS_PMS_LOCK_DIR`) betik bitene kadar kendisi tutar, cron bunları yeniden başlatamaz (denetim 11). Supervisor / systemd
+   kullanılıyorsa ve servis yeniden başlarsa betik veritabanına dokunmadan durur: önce `sudo supervisorctl stop rs-pms-simphony rs-pms-queue`.
+4. Şimdiki durumun yedeğini alır (`pms:backup --files`; servisler durmuşken, sonradan gelen Simphony çeki kaybolmaz). Yanlış yedek
+   seçilirse buradan geri dönülür.
+5. Veritabanını boşaltır ve yedeği yükler.
+6. `storage/app/private`'ı yedekteki ile değiştirir. Eski klasör `private.onceki-{zaman}` adıyla kalır; kontrol ettikten sonra silin.
+7. `migrate --force` ve önbellek temizliği yapar.
+8. Doğrular (§15.11'deki sayılar ve ek dosyaları), sonra siteyi açar. Betik çıkınca kilitler bırakılır; cron servisleri bir dakika içinde başlatır.
 
 Bir adım hata verirse site bakım modunda kalır. Sonra:
 

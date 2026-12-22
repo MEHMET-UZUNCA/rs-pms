@@ -8,9 +8,10 @@
 #
 # Gerçek geri dönüş (felaket; canlı veritabanı ve storage/app/private DEĞİŞİR):
 #   bash scripts/geri-yukle.sh --db … --dosyalar … --canli
-#   Sırası: onay ("GERI YUKLE" yazılır; --evet ile sorulmaz) → şimdiki durumun yedeği (pms:backup --files) → bakım modu →
+#   Sırası: onay ("GERI YUKLE" yazılır; --evet ile sorulmaz) → bakım modu → dinleyiciler, kuyruk ve arka plan işleri durdurulur,
+#   cron kilitleri betik bitene kadar tutulur (cron yeniden başlatamaz) → şimdiki durumun yedeği (pms:backup --files) →
 #   veritabanı boşaltılıp yüklenir → storage/app/private yedekteki ile değişir (eskisi private.onceki-{zaman} olarak kalır) →
-#   migrate → önbellek temizliği → doğrulama → site açılır.
+#   migrate → önbellek temizliği → doğrulama → site açılır; kilitler bırakılır, cron servisleri bir dakika içinde başlatır.
 #
 # Kimlik bilgisi bu dosyada yoktur: DB_HOST / DB_PORT / DB_DATABASE / DB_USERNAME / DB_PASSWORD .env'den okunur; parola komut satırına değil,
 # yalnız sahibinin okuyabildiği geçici bir seçenek dosyasına yazılır ve çıkışta silinir.
@@ -91,6 +92,43 @@ chmod 600 "$CNF"
 } > "$CNF"
 sql() { "$CLIENT" --defaults-extra-file="$CNF" "$@"; }
 
+# Denetim 11: Simphony / santral / TV dinleyicileri ve kuyruk işçisi bakım modunu dinlemez; cron (flock -n, docs/15 §15.9) da her
+# dakika yeniden başlatır. Geri yüklemede önce bunlar durdurulur ve cron'un kilit dosyaları betik bitene kadar bu betikte tutulur:
+# güvenlik yedeğinden sonra hiçbir Simphony çeki ya da yazma kaybolmaz. Kilitler betik çıkınca (hata dahil) kendiliğinden bırakılır.
+LOCK_DIR="${RS_PMS_LOCK_DIR:-$HOME}"
+SERVICES="pms:simphony-listen pms:interface-listen queue:work pms:simphony-ifc8-import pms:migration-live pms:fidelio-sync pms:scan-inbox pms:scheduled-tasks"
+hold_services() {
+    local name fd entry p
+    local fds=()
+    for name in simphony pbx tv queue; do
+        exec {fd}>>"$LOCK_DIR/.$name.lock"
+        fds+=("$fd:$name")
+    done
+    local held=() try
+    for try in $(seq 1 60); do   # cron arada yeniden başlatırsa tekrar durdurulur
+        for p in $SERVICES; do pkill -u "$(id -u)" -f "$p" || true; done
+        for entry in "${fds[@]}"; do
+            case " ${held[*]} " in *" $entry "*) continue ;; esac
+            flock -n "${entry%%:*}" && held+=("$entry")
+        done
+        [ "${#held[@]}" -lt "${#fds[@]}" ] || break
+        sleep 1
+    done
+    if [ "${#held[@]}" -lt "${#fds[@]}" ]; then
+        echo "HATA: servisler 60 sn içinde durmadı (kilitler: $LOCK_DIR/.{simphony,pbx,tv,queue}.lock); veritabanına dokunulmadı." >&2
+        exit 1
+    fi
+    sleep 1
+    for p in $SERVICES; do
+        if pgrep -u "$(id -u)" -f "$p" > /dev/null; then
+            echo "HATA: $p hâlâ çalışıyor (Supervisor / systemd yeniden başlatmış olabilir; docs/15 §15.5)." >&2
+            echo "      Önce durdurun: sudo supervisorctl stop rs-pms-simphony rs-pms-queue — sonra betiği yeniden çalıştırın. Veritabanına dokunulmadı." >&2
+            exit 1
+        fi
+    done
+    echo "Servisler durdu; cron kilitleri geri yükleme bitene kadar tutuluyor ($LOCK_DIR/.{simphony,pbx,tv,queue}.lock)."
+}
+
 echo "== Yedek dosyaları"
 gzip -t "$DB_FILE" || { echo "HATA: veritabanı yedeği bozuk (gzip -t)." >&2; exit 1; }
 # Denetim 1: yarıda kesilmiş döküm de geçerli gzip'tir; mysqldump'ın son satırı yoksa hiçbir tablo silinmeden durulur
@@ -112,11 +150,13 @@ if [ "$LIVE" -eq 1 ] && [ "$YES" -ne 1 ]; then
 fi
 
 if [ "$LIVE" -eq 1 ]; then
-    echo "== Şimdiki durumun yedeği (geri dönüş için)"
-    php artisan pms:backup --files
     echo "== Bakım modu"
     php artisan down --retry=60 || true
     trap 'cleanup; echo "HATA: geri yükleme yarıda kaldı; site BAKIM MODUNDA bırakıldı. Çıktıyı kontrol edin; az önce alınan yedekle tekrar deneyebilirsiniz." >&2' EXIT
+    echo "== Arka plan servisleri durduruluyor"
+    hold_services
+    echo "== Şimdiki durumun yedeği (geri dönüş için; servisler durmuşken)"
+    php artisan pms:backup --files
 fi
 
 echo "== Veritabanı"
@@ -196,7 +236,7 @@ fi
 if [ "$LIVE" -eq 1 ]; then
     trap cleanup EXIT
     php artisan up
-    echo "Site açıldı. Sonra: php artisan pms:health; arka plan işlerini yeniden başlatın (docs/15 §15.5)."
+    echo "Site açıldı. Arka plan servisleri cron ile bir dakika içinde başlar (Supervisor kullanılıyorsa: sudo supervisorctl start rs-pms-simphony rs-pms-queue). Sonra: php artisan pms:health."
 else
     echo "Deneme bitti. Kontrol: yukarıdaki sayılar yedeğin alındığı günle tutuyor mu (docs/15 §15.11). Sonra:"
     echo "  mysql -u root -e 'DROP DATABASE $TARGET_DB'$([ -n "$FILES_ROOT" ] && echo "; rm -rf $(dirname "$FILES_ROOT")")"

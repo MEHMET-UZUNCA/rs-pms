@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Denetim 11: canlı geri yükleme dinleyicileri ve kuyruğu durdurur, cron'u engeller:** `geri-yukle.sh --canli` yalnız bakım moduna
+  alıyordu; Simphony / santral / TV dinleyicileri ve kuyruk işçisi bakım modunu dinlemez, cron (`flock -n`) da her dakika yeniden başlatır.
+  Güvenlik yedeğinden sonra kabul edilen Simphony çeki kayboluyor, yükleme sırasında yazma olabiliyordu. Artık sıra: bakım modu → servisler
+  ve dakikalık arka plan işleri durdurulur, cron kilit dosyaları betik bitene kadar betikte tutulur (yeniden başlatılan olursa tekrar
+  durdurulur; Supervisor yeniden başlatırsa veritabanına dokunmadan durur) → güvenlik yedeği → yükleme. Betik çıkınca kilitler bırakılır.
+  Belge: docs/15 §15.6. Test: `RestoreScriptTest::test_live_restore_stops_services_and_holds_cron_locks`.
 - **Denetim 1: yarıda kalan döküm iyi yedek sayılmıyor:** `pms:backup` `mysqldump | gzip` borusunun yalnız gzip çıkış kodunu ve 100 bayt alt
   sınırını denetliyordu; bağlantı koparsa yarım döküm "başarılı" yedek oluyordu ve `geri-yukle.sh` (yalnız `gzip -t`) canlı tabloları silip
   onu yüklerdi. Artık mysqldump'ın kendi çıkış kodu (sh'ta pipefail olmadan, ayrı dosyaya) ve dökümün sonundaki `-- Dump completed` satırı

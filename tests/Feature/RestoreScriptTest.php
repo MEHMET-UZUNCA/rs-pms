@@ -24,7 +24,8 @@ class RestoreScriptTest extends TestCase
         $this->bin('id', "[ \"\$1\" = -u ] && echo 1000 || /usr/bin/id \"\$@\"\n");
         $this->bin('mariadb', "echo \"mariadb \$*\" >> {$log}\ncase \"\$*\" in *information_schema*BASE*) echo '`pms_reservations`' ;; *information_schema*) echo NULL ;; esac\n"
             ."[ -t 0 ] || { [ \"\$#\" -eq 2 ] && cat > /dev/null && echo 'mariadb <döküm yüklendi>' >> {$log}; }\nexit 0\n");
-        $this->bin('php', "echo \"php \$*\" >> {$log}\nexit 0\n");
+        // pms:backup çalışırken cron'un Simphony kilidi boş mu (cron dinleyiciyi başlatabilir mi)?
+        $this->bin('php', "echo \"php \$*\" >> {$log}\ncase \"\$*\" in *pms:backup*) flock -n {$this->base}/.simphony.lock true && echo 'kilit serbest' >> {$log} || echo 'kilit tutuluyor' >> {$log} ;; esac\nexit 0\n");
         $this->bin('pkill', "echo \"pkill \$*\" >> {$log}\nexit 1\n");
         $this->bin('pgrep', "exit 1\n");
     }
@@ -72,5 +73,21 @@ class RestoreScriptTest extends TestCase
         $this->assertSame(0, $code, $out);
         $this->assertStringContainsString('DROP TABLE IF EXISTS `pms_reservations`', $log);
         $this->assertStringContainsString('döküm yüklendi', $log);
+    }
+
+    /** Denetim 11: canlı geri yüklemede servisler güvenlik yedeğinden ÖNCE durur, cron kilitleri yükleme boyunca tutulur, sonunda bırakılır. */
+    public function test_live_restore_stops_services_and_holds_cron_locks(): void
+    {
+        [$code, $out, $log] = $this->script(['--db', $this->dump("-- Dump completed on 2026-12-22  4:15:01\n"), '--canli', '--evet']);
+        $this->assertSame(0, $code, $out."\n".$log);
+        $at = fn (string $needle) => strpos($log, $needle);
+        $this->assertNotFalse($at('pkill -u 1000 -f pms:simphony-listen'));
+        $this->assertNotFalse($at('pkill -u 1000 -f queue:work'));
+        $this->assertLessThan($at('php artisan pms:backup --files'), $at('pkill -u 1000 -f pms:simphony-listen'));
+        $this->assertLessThan($at('DROP TABLE'), $at('php artisan pms:backup --files'));
+        $this->assertStringContainsString('kilit tutuluyor', $log);
+        $this->assertStringNotContainsString('kilit serbest', $log);
+        exec('flock -n '.escapeshellarg("{$this->base}/.simphony.lock").' true', $o, $free);
+        $this->assertSame(0, $free);   // betik bitince cron yeniden başlatabilir
     }
 }
