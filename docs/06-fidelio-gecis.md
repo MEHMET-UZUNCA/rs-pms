@@ -814,8 +814,10 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
   imleç duraklar. Süreç parti bitmeden sonlanırsa (çökme, süre sınırı, bellek) bu da hata sayılır: parti başlamadan önce durum satırına
   işaret yazılır, sonraki parti işareti görünce hata sayacını artırır; üçüncüde imleç duraklar (aynı parti her dakika sonsuz denenmez).
   View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
-- Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* yazılanı
-  silmez, profilleri yeniden gezer. Denetim (başlat, duraklat, baştan, parti büyüklüğü) ayar satırının kilidi altında yazılır; parti sonu
+- Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* hiçbir kaydı
+  silmez ve bütün aşamaları yeniden çalıştırır (profiller, rezervasyonlar, geçmiş konaklamalar, envanter en eski güne dek). Profilde yalnız
+  boş alan dolar, eksik bağ / kart eklenir (elle girilen değer ezilmez); gece promosyonu, sanal numara ve tamamlamanın yazdığı envanter günü
+  Fidelio'nun son hâline güncellenir (RS PMS ekranında düzenlenmezler); RS PMS'in kendi envanter günü korunur. Denetim (başlat, duraklat, baştan, parti büyüklüğü) ayar satırının kilidi altında yazılır; parti sonu
   durumu kilit altında yeniden okur, yalnız kendi ilerlemesini yazar. Parti sürerken *Baştan* basılırsa (tur numarası değişir) o partinin
   ilerlemesi yazılmaz, eski konum geri gelmez.
 - Kilit sırası ekranlarla ortaktır (rezervasyon → oda → oda tipi → profil): kimlik bildirimi dilimi plakasını yazacağı rezervasyonları

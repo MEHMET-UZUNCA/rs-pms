@@ -1176,7 +1176,7 @@ Kaya, Ayşe
         'waiting_reservations' => 'Rezervasyonlar bekleniyor: rezervasyon aktarımı bitince bu aşama kendiliğinden sürer (gelen rezervasyonlar bu arada işlenir).',
         'progress_history' => 'Rezervasyona alınmamış :count geçmiş konaklamanın promosyon ve sanal numaraları ham kayıtta.',
         'states' => ['idle' => 'Başlatılmadı', 'running' => 'Çalışıyor', 'paused' => 'Duraklatıldı', 'done' => 'Bitti'],
-        'start' => 'Başlat', 'restart' => 'Baştan', 'restart_confirm' => 'Tamamlama en baştan başlasın mı? Yazılmış bilgiler silinmez, yalnız profiller yeniden gezilir.',
+        'start' => 'Başlat', 'restart' => 'Baştan', 'restart_confirm' => 'Tamamlama en baştan başlasın mı? Bütün aşamalar yeniden çalışır: profiller, rezervasyonlar, rezervasyona alınmamış geçmiş konaklamalar ve geçmiş envanter (Fidelio\'nun en eski gününe kadar). Hiçbir kayıt silinmez. Profilde yalnız boş alanlar doldurulur, eksik bağ ve kart eklenir; elle girilen değer ezilmez. Gece promosyonları, sanal numaralar ve tamamlamanın yazdığı geçmiş envanter günleri Fidelio\'daki son hâliyle güncellenir; RS PMS\'in kendi envanter günleri korunur.',
         'done_start' => 'Tamamlama başlatıldı.', 'done_pause' => 'Tamamlama duraklatıldı.', 'done_resume' => 'Tamamlama sürdürülüyor.', 'done_restart' => 'Tamamlama en baştan başlatıldı.',
         'view_missing' => ':part view\'ı Fidelio\'da yok; bu bilgi atlandı.',
         'interrupted' => ':at saatinde başlayan parti bitmeden süreç sonlandı (çökme ya da süre sınırı); aynı parti yeniden denenir.',

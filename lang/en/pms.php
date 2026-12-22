@@ -1175,7 +1175,7 @@ Müller, Anna
         'waiting_reservations' => 'Waiting for reservations: this phase continues by itself when the reservation import finishes (reservations arriving meanwhile are processed).',
         'progress_history' => 'Promotions and virtual extensions of :count past stays not imported as reservations are kept as raw records.',
         'states' => ['idle' => 'Not started', 'running' => 'Running', 'paused' => 'Paused', 'done' => 'Finished'],
-        'start' => 'Start', 'restart' => 'From the start', 'restart_confirm' => 'Start completion from the beginning? Data already written is kept; profiles are only walked again.',
+        'start' => 'Start', 'restart' => 'From the start', 'restart_confirm' => 'Start completion from the beginning? Every phase runs again: profiles, reservations, Fidelio stays not taken in as reservations, and past inventory (back to Fidelio\'s oldest day). Nothing is deleted. On profiles only empty fields are filled and missing links and cards are added; values entered by hand are not overwritten. Night promotions, virtual numbers and the past inventory days written by completion are updated to their latest state in Fidelio; RS PMS\'s own inventory days are kept.',
         'done_start' => 'Completion started.', 'done_pause' => 'Completion paused.', 'done_resume' => 'Completion resumed.', 'done_restart' => 'Completion restarted from the beginning.',
         'view_missing' => 'The :part view does not exist in Fidelio; this information was skipped.',
         'interrupted' => 'The batch started at :at ended without finishing (crash or time limit); the same batch is retried.',
