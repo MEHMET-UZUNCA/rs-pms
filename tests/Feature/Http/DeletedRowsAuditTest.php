@@ -27,6 +27,7 @@ use App\Domain\Reservations\Services\FixedChargeService;
 use App\Domain\Reservations\Services\ReservationExtrasService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Models\User;
+use App\Support\Audit\Audit;
 use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -229,6 +230,27 @@ class DeletedRowsAuditTest extends DomainTestCase
         $this->assertSame('ELLE', $p->fresh()->last_name);
     }
 
+    /** Eski kayıt temizliği: silinen veriyi taşıyan kayıtlar (silme, birleştirme, ezilen takvim) süresiz kalır, öteki değişiklik kayıtları silinir. */
+    public function test_log_cleanup_keeps_records_that_hold_deleted_rows(): void
+    {
+        $rows = ['pms_overbooking_limits' => [['id' => 1, 'stay_date' => '2020-01-01']]];
+        $keep = [['reservation', 'row_deleted', ['pms_notes' => [['id' => 1]]]], ['room', 'deleted', ['id' => 5, 'number' => '101']], ['profile', 'merged', ['merged_profile' => 9]],
+            ['profile', 'negotiated_rate_removed', ['id' => 3]], ['reservation', 'companion_removed', ['profile_id' => 4]], ['attachment', 'attachment_deleted', ['name' => 'a.pdf']],
+            ['property', 'day_type_deleted', ['code' => 'A']], ['overbooking', 'updated', $rows], ['property', 'day_type_calendar', ['pms_day_type_calendar' => [['id' => 2]]]]];
+        $drop = [['reservation', 'updated', ['notes' => 'eski']], ['reservation', 'created', null], ['profile', 'status_changed', ['status' => 'active']]];
+        DB::table('pms_audit_logs')->delete();
+        foreach ([...$keep, ...$drop] as [$type, $action, $old]) {
+            Audit::record($type, 1, $action, $old, ['x' => 1], null, $this->property);
+        }
+        DB::table('pms_audit_logs')->update(['created_at' => now()->subDays(1200)]);
+        Audit::record('reservation', 2, 'updated', ['notes' => 'yeni'], ['x' => 1], null, $this->property);
+
+        $this->artisan('pms:daily-housekeeping')->assertSuccessful();
+
+        $this->assertSame([...array_column($keep, 1), 'updated'], DB::table('pms_audit_logs')->orderBy('id')->pluck('action')->all());
+        $this->assertSame($rows, json_decode((string) DB::table('pms_audit_logs')->where('auditable_type', 'overbooking')->value('old_values'), true));
+    }
+
     /** Birleştirmede silinen satırlar (yineleyen iletişim, belge, tercih, aralarındaki bağlantı) ve toplanan istatistikler birleştirme kaydında; taşınanlar değil. */
     public function test_a_profile_merge_keeps_every_deleted_row(): void
     {
@@ -346,7 +368,7 @@ class DeletedRowsAuditTest extends DomainTestCase
         $this->put(route('setup.inspection-checklists.update', $list), ['code' => 'KNT', 'name' => 'Kontrol', 'steps' => "*Yatak\nBanyo", 'is_active' => '1'])->assertSessionHasNoErrors();
         $steps = $this->rows('pms_checklist_steps', 'checklist_template_id', $list);
         $this->put(route('setup.inspection-checklists.update', $list), ['code' => 'KNT', 'name' => 'Kontrol', 'steps' => 'Balkon', 'is_active' => '1'])->assertSessionHasNoErrors();
-        $this->assertEquals($steps, $this->trace('checklist_template', $list, 'updated')['steps']);
+        $this->assertEquals($steps, $this->trace('checklist_template', $list, 'updated')['pms_checklist_steps']);
         $this->assertRecordTraced('checklist_template', 'pms_checklist_templates', $list, ['pms_checklist_steps' => 'checklist_template_id'], $go('setup.inspection-checklists.destroy', $list));
 
         $role = $this->row('pms_roles', ['code' => 'GECICI', 'name' => 'Geçici']);

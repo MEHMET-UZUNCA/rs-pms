@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Silinen verinin izi süresiz kalır:** eski kayıt temizliği (Kayıt günlüğünü sil, gün sonra) silinen satırın verisini taşıyan değişiklik
+  kayıtlarını (silme, profil birleştirme, ezilen takvim günleri) silmez. Öteki kayıtlar eskisi gibi temizlenir. (M.U)
 - **Silinen satır değişiklik kaydında kalır:** ekrandan silinen (ya da kaydederken listeden çıkarılan) satır, silinmeden önce alt satırlarıyla
   birlikte bütün kolonlarıyla değişiklik kaydının eski değerlerine yazılır (işlem *Satır silindi* / *Silindi*), aynı işlemde: iz yazılamazsa
   silme de olmaz. Rezervasyon (not, özel istek, ikram teslimi, sabit ücret, ek paket, kalem, oda özelliği, turndown, indirim bağı, garanti kartı),

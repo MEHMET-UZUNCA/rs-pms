@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\DB;
  */
 class DeletedRows
 {
+    /** Eski değerleri silinen verinin kendisi olan işlemler: saklama süresi dolunca da silinmez (except). */
+    private const ACTIONS = ['deleted', 'row_deleted', 'merged', 'negotiated_rate_removed', 'companion_removed', 'attachment_deleted', 'day_type_deleted'];
+
     /**
      * Var olan bir kaydın alt satırlarını siler (ör. rezervasyonun notu): {"tablo": [satır, …]}, işlem row_deleted.
      *
@@ -70,6 +73,16 @@ class DeletedRows
     public static function safe(array $row): array
     {
         return array_diff_key($row, array_flip(Audit::SECRET));
+    }
+
+    /**
+     * Değişiklik kaydı sorgusundan, silinen satırın verisini taşıyan kayıtları çıkarır: eski kayıt temizliği (DailyHousekeeping) onları
+     * silmez, çünkü verinin tek kopyasıdır. Silme işlemleri adıyla; toplu yazımda ezilen satırlar (snapshot: "pms_…": [{…}]) içeriğiyle tanınır.
+     */
+    public static function except(Builder $logs): Builder
+    {
+        return $logs->whereNotIn('action', self::ACTIONS)
+            ->where(fn ($q) => $q->whereNull('old_values')->orWhere(fn ($w) => $w->where('old_values', 'not like', '%"pms_%":[{%')->where('old_values', 'not like', '%"pms_%": [{%')));
     }
 
     /** @param  list<Builder>  $queries */

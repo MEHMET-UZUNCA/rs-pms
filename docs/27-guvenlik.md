@@ -517,6 +517,9 @@ bağlantı olmadığını denetler.
 - Şifreli alanlar (`Crypt::encryptString`, APP_KEY): Fidelio ODBC şifresi, SMTP / Logo / arayüz şifreleri ve API anahtarları.
   Kimlik / pasaport numarası ve tarama MRZ'si otel kararıyla düz (§27.9). Belge araması HMAC özetiyle (G-4).
   Kartta yalnız son 4 hane ve ödeme sağlayıcısının belirteci; kart numarası saklanmaz.
+- Eski değişiklik kayıtları *Genel ayarlar → Kayıt günlüğünü sil (gün sonra)* süresi (varsayılan 999 gün) dolunca silinir. Silinen satırın
+  verisini taşıyan kayıtlar (silme, profil birleştirme, toplu yazımda ezilen takvim günleri) bundan muaftır, süresiz kalır: verinin tek kopyasıdır.
+  Silinen kimlik belgesinin numarası da burada düz durur; *Değişiklik kaydı* ekranını yalnız `setup.audit` yetkisi açar. Parola, kart ve anahtar yazılmaz (docs/03).
 - Logo: otel bilgileri verene kadar hiçbir kimlik bilgisi yok; girilecek şifre ekrandan, şifreli saklanacak.
 - `.gitignore`: `.env`, `/phpunit*.local.xml`, `storage/app/private`.
 - APP_KEY değişirse: şifreli alanlar okunamaz; belge özetleri `php artisan pms:rehash-documents` ile yenilenir (docs/03).

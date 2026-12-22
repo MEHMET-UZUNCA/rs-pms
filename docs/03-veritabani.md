@@ -170,8 +170,9 @@ kayıtlarda `Audit::record` asıl işlemi durdurmaz).
 - Yeni bir silme eklenirken `DB::table(...)->delete()` yerine `DeletedRows::of` (alt satır) ya da `DeletedRows::record` (kaydın kendisi) kullanılır;
   veritabanının CASCADE ile sileceği alt tablolar da sorgu olarak, üst kayıttan önce verilir.
 - `row_deleted` profili "RS PMS'te değişmiş" saymaz: Fidelio'dan yeniden okuma eskisi gibi sürer.
-- Hesapla yeniden üretilen satırlar (konaklama geceleri, gün sonu istatistiği, eşitleme partisi) bu kuralın dışındadır. Kayıtlar öteki değişiklik kayıtları gibi
-  `delete_logs_after_days` ayarına uyar.
+- Hesapla yeniden üretilen satırlar (konaklama geceleri, gün sonu istatistiği, eşitleme partisi) bu kuralın dışındadır. Silinen veriyi taşıyan
+  kayıtlar (yukarıdaki işlemler) `delete_logs_after_days` temizliğinden muaftır (`DeletedRows::except`), süresiz kalır; öteki kayıtlar süresi dolunca silinir.
+  Yeni bir silme işlemi adı eklenirse `DeletedRows::ACTIONS`'a da eklenir.
 
 ---
 

@@ -2,13 +2,14 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Audit\DeletedRows;
 use App\Support\GlobalSettings;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Genel ayarlardaki günlük bakım (Fidelio): eski kayıt günlüklerini siler ("Delete LOG entries after … days"). Otel kararı: misafir profili
- * hiçbir zaman kendiliğinden pasife alınmaz, silinmez. Zamanlayıcı her gece çalıştırır.
+ * hiçbir zaman kendiliğinden pasife alınmaz, silinmez. Silinen satırın verisini taşıyan kayıtlar (DeletedRows::except) süresiz kalır. Zamanlayıcı her gece çalıştırır.
  */
 class DailyHousekeeping extends Command
 {
@@ -23,7 +24,7 @@ class DailyHousekeeping extends Command
             $logs = 0;
             if ($days > 0) {
                 $before = now()->subDays($days);
-                $logs += DB::table('pms_audit_logs')->where('property_id', $propertyId)->where('created_at', '<', $before)->delete();
+                $logs += DeletedRows::except(DB::table('pms_audit_logs')->where('property_id', $propertyId)->where('created_at', '<', $before))->delete();
                 $logs += DB::table('pms_pbx_messages')->whereIn('pbx_interface_id', DB::table('pms_pbx_interfaces')->where('property_id', $propertyId)->pluck('id'))
                     ->where('created_at', '<', $before)->delete();
             }

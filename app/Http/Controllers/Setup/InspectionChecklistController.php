@@ -68,7 +68,7 @@ class InspectionChecklistController extends Controller
             foreach ($steps as $i => $s) {
                 DB::table('pms_checklist_steps')->insert(['checklist_template_id' => $id, 'sequence' => $i + 1, 'title' => $s['text'], 'is_blocking' => $s['required']]);
             }
-            Audit::recordOrFail('checklist_template', $id, $row ? 'updated' : 'created', $row ? (array) $row + ['steps' => $before] : null, $values + ['steps' => $steps->all()], null, $p);
+            Audit::recordOrFail('checklist_template', $id, $row ? 'updated' : 'created', $row ? (array) $row + ['pms_checklist_steps' => $before] : null, $values + ['steps' => $steps->all()], null, $p);
 
             return $id;
         });
