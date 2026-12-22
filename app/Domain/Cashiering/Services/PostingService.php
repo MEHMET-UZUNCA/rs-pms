@@ -210,11 +210,15 @@ class PostingService
         }, self::ATTEMPTS);
     }
 
-    /** Kaydı başka folyoya aktarır; kaynakta ters kayıt, hedefte yeni kayıt (ilk sahip bilgisiyle). */
+    /**
+     * Kaydı başka folyoya aktarır; kaynakta ters kayıt, hedefte yeni kayıt (ilk sahip bilgisiyle). Kısmi düzeltmeleri (Adjust) hangi pencerede
+     * olursa olsun kayıtla birlikte gider: hedefteki toplam net tutardır. Düzeltmelerden biri faturalıysa kayıt aktarılmaz.
+     */
     public function transfer(Posting $posting, Folio $target, ?int $userId = null, ?int $discountOfId = null): Posting
     {
         return DB::transaction(function () use ($posting, $target, $userId, $discountOfId) {
-            self::lockOwners($posting, $target->reservation_id);
+            $adjusted = $this->adjustmentsOf($posting)->pluck('reservation_id');   // başka rezervasyona alınmış düzeltmenin sahibi de baştan kilitlenir
+            ReservationLock::rows([DB::table('pms_folios')->where('id', $posting->folio_id)->value('reservation_id'), $posting->origin_reservation_id, $target->reservation_id, ...$adjusted]);
             $original = Posting::query()->whereKey($posting->id)->lockForUpdate()->firstOrFail();
             if ($original->reversed_by_id) {
                 throw new PostingException(__('pms.err.transfer_reversed'));
@@ -224,6 +228,11 @@ class PostingService
             }
             if ($original->invoice_id) {
                 throw new PostingException(__('pms.err.invoiced'));
+            }
+            $adjustments = Posting::query()->whereIn('adjustment_of_id', self::chain($original))->whereKeyNot($original->id)->whereNull('reversed_by_id')
+                ->orderBy('id')->lockForUpdate()->get();
+            if ($adjustments->contains(fn (Posting $a) => (bool) $a->invoice_id)) {
+                throw new PostingException(__('pms.adjust.err_transfer_invoiced'));
             }
 
             // Bağlı indirim (Rebate) harcamayla birlikte taşınır: aynı folyoda kalan, çevrilmemiş ve faturalanmamış indirim
@@ -247,6 +256,11 @@ class PostingService
               + ($original->adjustment_of_id ? ['adjustment_of_id' => $original->adjustment_of_id, 'reason_code_id' => $original->reason_code_id, 'note' => $original->note] : []));
             if ($discount && (int) $discount->folio_id === (int) $original->folio_id && ! $discount->invoice_id) {
                 $this->transfer($discount, $target, $userId, (int) $moved->id);   // aktarılan indirim yeni harcama kopyasına bağlanır
+            }
+            foreach ($adjustments as $adjustment) {
+                if ((int) $adjustment->folio_id !== (int) $target->id) {
+                    $this->transfer($adjustment, $target, $userId);   // düzeltme bağı (adjustment_of_id) kopyada kalır, zincirden bulunur
+                }
             }
 
             return $moved;
@@ -443,10 +457,10 @@ class PostingService
             'foreign_amount' => $original->foreign_amount === null ? null : round((float) $original->foreign_amount * $factor, 2)];
     }
 
-    /** Kaydın folyosunun ve hedefin rezervasyonları kayıttan, vardiyadan ve folyodan önce kilitlenir. */
-    private static function lockOwners(Posting $posting, ?int $targetReservationId = null): void
+    /** Kaydın folyosunun ve ilk sahibinin rezervasyonları kayıttan, vardiyadan ve folyodan önce kilitlenir. */
+    private static function lockOwners(Posting $posting): void
     {
-        ReservationLock::rows([DB::table('pms_folios')->where('id', $posting->folio_id)->value('reservation_id'), $posting->origin_reservation_id, $targetReservationId]);
+        ReservationLock::rows([DB::table('pms_folios')->where('id', $posting->folio_id)->value('reservation_id'), $posting->origin_reservation_id]);
     }
 
     private function assertNotAdjusted(Posting $original): void

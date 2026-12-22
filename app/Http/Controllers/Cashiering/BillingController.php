@@ -268,15 +268,16 @@ class BillingController extends Controller
                     throw new PostingException(__('pms.billing.err_transfer_rows'));
                 }
                 $count = 0;
-                $amount = 0.0;
+                $balance = fn () => (float) DB::table('pms_folios')->where('id', $target->id)->value('balance');
+                $amount = -$balance();   // birlikte taşınan indirim ve düzeltmeler dahil net
                 foreach ($rows as $row) {
-                    if ($row->fresh()->reversed_by_id && $row->kind === 'discount') {
+                    if ($row->fresh()->reversed_by_id && ($row->kind === 'discount' || $row->adjustment_of_id)) {
                         continue;   // harcamasıyla birlikte zaten taşındı
                     }
-                    $moved = $this->postings->transfer($row, $target, $request->user()->id);
+                    $this->postings->transfer($row, $target, $request->user()->id);
                     $count++;
-                    $amount += (float) $moved->amount;
                 }
+                $amount += $balance();
                 Audit::record('folio', (int) $source->id, 'postings_transferred', null, ['to_folio_id' => (int) $target->id, 'to_folio' => $target->folio_number,
                     'posting_ids' => $ids->all(), 'count' => $count, 'amount' => round($amount, 2)], null, (int) $source->property_id);
 
@@ -446,7 +447,7 @@ class BillingController extends Controller
             $postings = Posting::query()->where('folio_id', $folio->id)->whereNull('reversed_by_id')->whereNull('reversal_of_id')->orderBy('id')->get();
             foreach ($postings as $posting) {
                 if (Posting::query()->whereKey($posting->id)->value('reversed_by_id')) {
-                    continue;   // bağlı indirim harcamasıyla birlikte zaten aktarıldı
+                    continue;   // bağlı indirim ve düzeltme harcamasıyla birlikte zaten aktarıldı
                 }
                 $this->postings->transfer($posting, $account, $userId);
             }

@@ -612,6 +612,16 @@ class FinanceFixesTest extends DomainTestCase
                 [, $b] = $this->postings()->split($this->postings()->transfer($a, $window(2)), 'percent', 50);
                 $this->postings()->transfer($b, $window(3));
             },
+            'adjust, transfer, transfer back' => function (Posting $room) use ($window) {
+                $this->postings()->adjust($room, 100, $this->reasonId());
+                $this->postings()->adjust($room, 50, $this->reasonId());
+                $this->postings()->transfer($this->postings()->transfer($room, $window(2)), $window(1));
+            },
+            'adjust, transfer, invoice' => function (Posting $room) use ($window) {
+                $this->postings()->adjust($room, 100, $this->reasonId());
+                $this->postings()->transfer($room, $window(4));
+                app(InvoiceService::class)->issue($window(4)->fresh(), ['name' => 'Ön'], null, true);
+            },
             'transfer, split, adjust one part, invoice the other window' => function (Posting $room) use ($window) {
                 [$a, $b] = $this->postings()->split($this->postings()->transfer($room, $window(2)), 'amount', 300);
                 $this->postings()->adjust($a, 100, $this->reasonId());

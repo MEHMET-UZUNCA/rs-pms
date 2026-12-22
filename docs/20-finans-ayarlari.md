@@ -433,6 +433,8 @@ işaretliyse zorunlu.
 - Aynı kod ve aynı pencereye eksi kayıt (`kind adjustment`) yazılır, düzelttiği kayda `adjustment_of_id` ile bağlanır; asıl kayıt
   çevrilmez. Vergi aslının vergi satırlarından oranla hesaplanır (oran korunur).
 - Düzeltmeler toplamı kaydın tutarını aşamaz; kayıt başka pencereye / hesaba aktarıldıysa sınır aktarım zinciri boyunca sayılır.
+- Kayıt aktarılınca düzeltmeleri de (hangi pencerede olurlarsa olsunlar) onunla birlikte gider: hedefte net tutar kalır; vergi, döviz ve neden
+  aynen taşınır. Düzeltmelerden biri faturalıysa kayıt aktarılmaz: önce o fatura iptal edilir.
 - Kısmi düzeltmesi olan kayıt ters çevrilmez ve bölünmez: önce düzeltmeler çevrilir (düzeltme kaydı Düzeltme ile çevrilebilir).
 - Faturalı, çevrilmiş ya da ters kayıt düzeltilmez; bağlı indirim (§5) değişmez.
 - Ters kayıtta (Düzeltme, Alt+R) da neden seçilebilir (isteğe bağlı).
