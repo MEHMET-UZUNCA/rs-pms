@@ -1136,7 +1136,7 @@ class FidelioImporter
         foreach (['room_types' => $roomTypeId, 'rate_codes' => $rateCodeId, 'market_segments' => $marketId, 'source_codes' => $sourceId] as $kind => $found) {
             if ($found === null) {
                 $code = $this->s($head, $required[$kind]);
-                $absent[] = $code === null ? "{$kind}: kod boş" : "{$kind}: '{$code}' RS PMS'te yok";
+                $absent[] = self::codeNote($kind, $code);
             }
         }
         if ($absent) {
@@ -1616,12 +1616,21 @@ class FidelioImporter
 
     // ---------------------------------------------------------------- yardımcılar
 
+    /**
+     * Eksik / boş kod notu (MigrationNote: ekranın dilinde, kod görünür). Serbest metin "'KOD' RS PMS'te yok" SafeError'da tırnak içi
+     * kişisel veri sayılıp "'…'" olarak maskeleniyordu; hata listesinde hangi kodun eksik olduğu görünmüyordu (prova bulgusu).
+     */
+    private static function codeNote(string $kind, ?string $code): string
+    {
+        return $code === null ? MigrationNote::make('pms.migration.code_empty', ['kind' => $kind]) : MigrationNote::make('pms.migration.code_missing', ['kind' => $kind, 'code' => $code]);
+    }
+
     /** Kod → id; eslesme.json çevirisi uygulanır. Bulunamayan zorunlu kod hata, isteğe bağlı kod rapora "eksik kod" olarak yazılır. */
     private function lookup(string $kind, string $table, ?string $code, bool $required = true, string $column = 'code', ?string $desc = null, ?string $currency = null): ?int
     {
         if ($code === null) {
             if ($required) {
-                throw new \RuntimeException("{$kind}: kod boş");
+                throw new \RuntimeException(self::codeNote($kind, null));
             }
 
             return null;
@@ -1640,7 +1649,7 @@ class FidelioImporter
             $this->issues[] = [$kind, 'unknown_code', $code];
             $this->seen($kind, $code, $desc, $currency);
             if ($required) {
-                throw new \RuntimeException("{$kind}: '{$code}' RS PMS'te yok");
+                throw new \RuntimeException(self::codeNote($kind, $code));
             }
         }
 
