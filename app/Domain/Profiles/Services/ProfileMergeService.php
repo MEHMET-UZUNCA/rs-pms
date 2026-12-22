@@ -113,6 +113,22 @@ class ProfileMergeService
         DB::table('pms_profiles')->whereIn('id', $profileIds)->orderBy('id')->lockForUpdate()->pluck('id');
     }
 
+    /**
+     * Profil ve ona (doğrudan ya da zincirle; RS PMS'te ya da Fidelio'da) birleştirilmiş bütün profiller.
+     *
+     * @return list<int>
+     */
+    public static function chainIds(int $profileId): array
+    {
+        $ids = $level = [$profileId];
+        while ($level) {
+            $level = DB::table('pms_profiles')->whereIn('merged_into_id', $level)->whereNotIn('id', $ids)->pluck('id')->map(fn ($v) => (int) $v)->all();
+            array_push($ids, ...$level);
+        }
+
+        return $ids;
+    }
+
     /** $drop profilini $keep içine birleştirir. @return array<string, int> tablo => taşınan satır */
     public function merge(Profile $keep, Profile $drop, ?int $userId): array
     {
