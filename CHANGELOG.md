@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Profil durumu "Sonlandırılmış"**: Fidelio'dan sonlandırılmış (ACTIVE_STATUS 3) gelen profil listede ve kartta adıyla görünür; başka alanı
+  düzenlenip kaydedilince artık sessizce aktif olmaz (birleştirilmiş durum da). *Aktif* kutusu işaretlenirse aktif olur. (M.U)
 - **Fidelio'da geri alınan birleştirme**: MERGEDTO boşalır ya da değişirse aktarımın kurduğu birleştirme bağı kaldırılır / yeni hedefe
   geçer ve konaklama özetleri ayrılır. RS PMS'te elle yapılan ya da kaynağı belirsiz birleştirmeye dokunulmaz; kaynak `merged_at` ile
   Fidelio MERGETIME karşılaştırılarak ayırt edilir, eski değişiklik kaydı silinse de geçerlidir. CSV aktarımı profili, kalan profili ve

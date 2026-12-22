@@ -209,6 +209,13 @@ Misafir: soyadla var olan profil aranır ya da yeni misafir yazılır. Tarih kut
 Oda listesi seçili oda tipine göre süzülür ve odanın durumunu gösterir (Vacant / Dirty …). `F10` kaydet, `Esc` kapat.
 Kayıt rezervasyon servisinden geçer: onay numarası, gece fiyatları (elle fiyat korunur), müsaitlik, oda çakışması ve arıza kontrolü.
 
+### Profil durumu (Fidelio ACTIVE_STATUS)
+
+Fidelio'daki alanla aynıdır: 1 aktif, 0 pasif, 3 sonlandırılmış (`terminated`), 4 birleştirilmiş (`merged`); RS PMS'te ek olarak kara liste.
+Profiller listesinde ("Pasifleri göster" açıkken) aktif olmayan durum adıyla yazar. Kartta *Aktif* kutusu pasif, sonlandırılmış ve
+birleştirilmiş profilde işaretsizdir; son ikisinde kutunun yanında durumun adı yazar. Başka alan düzenlenip kaydedilince durum değişmez; kutu
+işaretlenirse profil aktif olur. Profil arama kutularının (rezervasyon, blok, cari, profil bağı) süzgeci değişmedi.
+
 ### Profil ekleri (Parti 4, Suite8 Profile options)
 
 Kayıtlı profilin kartında sekmeler; her sekmenin kendi küçük formu var (profil formu F10 ile ayrıca kaydedilir).
