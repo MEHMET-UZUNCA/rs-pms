@@ -105,7 +105,8 @@ class NightAuditService
     private function checkQueries(int $propertyId, string $bd): array
     {
         $res = fn () => Reservation::query()->where('property_id', $propertyId);
-        $arrivals = fn () => $res()->whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', $bd);
+        // Geliş ≤ kapanan gün: gelişi geçmiş (geriye tarihli açılmış, yeniden etkinleştirilmiş) rezervasyon da no-show olur, sonsuza dek açık kalmaz
+        $arrivals = fn () => $res()->whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', '<=', $bd)->orderBy('arrival_date')->orderBy('id');
         $withBalance = fn ($q) => $q->where('balance', '!=', 0);
         $accounts = fn () => Folio::query()->where('property_id', $propertyId)->whereNull('reservation_id')->where('status', 'open');
 
@@ -498,20 +499,16 @@ class NightAuditService
     private function noShows(Property $property, string $bd, ?int $userId): array
     {
         $waitlist = $this->expireWaitlist($property, $bd, $userId);
-        $reservations = Reservation::query()->where('property_id', $property->id)->whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', $bd)->get();
+        $reservations = Reservation::query()->where('property_id', $property->id)->whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', '<=', $bd)->orderBy('id')->get();
         foreach ($reservations as $reservation) {
             if ($reservation->room_id && ($status = ReservationOptions::roomStatus($property->id, 'status_after_no_show'))) {
                 DB::table('pms_rooms')->where('id', $reservation->room_id)->where('fo_status', 'vacant')->update(['hk_status' => $status, 'hk_status_changed_at' => now()]);
             }
-            $reservation->update(['status' => 'no_show', 'no_show_at' => now(), 'room_id' => null]);
-            $reservation->nightRows()->where('status', 'expected')->update(['status' => 'cancelled', 'room_id' => null]);
-            DB::table('pms_reservation_status_logs')->insert(['reservation_id' => $reservation->id, 'from_status' => 'confirmed', 'to_status' => 'no_show',
-                'business_date' => $bd, 'user_id' => $userId, 'created_at' => now()]);
-            $this->availability->rebuild($property->id, $reservation->arrival_date, $reservation->departure_date, (int) $reservation->room_type_id);
+            app(ReservationService::class)->noShow($reservation, $userId, 'night_audit');   // oda, geceler, blok kotası, depozito talebi, müsaitlik
         }
 
         // No-show cezası (SORU-19/8; Varsayılan (Suite8): politika varsa yazılır, Genel ayarlar → Billing ile kapatılır). O günün bütün
-        // no-show'ları için çağrılır: yarıda kalıp yeniden çalışan adımda önce çevrilenler de kapsanır; NoShowPenalty çift ceza yazmaz.
+        // no-show'ları için (gelişi daha önce geçmiş rezervasyona geriye dönük ceza yazılmaz) çağrılır: yarıda kalıp yeniden çalışan adımda önce çevrilenler de kapsanır; NoShowPenalty çift ceza yazmaz.
         $penalties = 0;
         $penaltyTotal = 0.0;
         $notGuaranteed = 0;

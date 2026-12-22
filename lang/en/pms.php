@@ -266,6 +266,7 @@ return [
     ],
 
     'audit' => [
+        'past_arrival' => 'Arrival passed',
         'waitlist_cancelled' => ':count waitlist reservation(s) past arrival cancelled (waitlist expired): :list',
         'services_skipped' => ':count service charge(s) could not be posted and were skipped (retried at the next night audit):',
         'title' => 'Night Audit', 'closing' => 'Closing business date :date', 'checks' => 'Pre-audit checks', 'steps' => 'Steps',

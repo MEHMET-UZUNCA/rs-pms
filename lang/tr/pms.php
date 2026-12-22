@@ -266,6 +266,7 @@ return [
     ],
 
     'audit' => [
+        'past_arrival' => 'Gelişi geçmiş',
         'waitlist_cancelled' => 'Gelişi geçen :count bekleme listesi rezervasyonu iptal edildi (bekleme süresi doldu): :list',
         'services_skipped' => ':count hizmet ücreti yazılamadı, atlandı (sonraki gece kapanışında yeniden denenir):',
         'title' => 'Gece Kapanışı', 'closing' => 'Kapanacak iş günü :date', 'checks' => 'Kapanış öncesi kontroller', 'steps' => 'Adımlar',

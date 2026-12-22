@@ -36,7 +36,8 @@
                         <table class="grid-table mt-2"><tbody>
                             @foreach ($check['items'] as $r)
                                 <tr><td class="w-14 font-semibold">{{ $r->room?->number }}</td><td>{{ $r->profile?->display_name }}</td>
-                                    <td class="text-muted">{{ $r->arrival_date->format('d.m') }}–{{ $r->departure_date->format('d.m') }}</td>
+                                    @php $past = in_array($code, ['arrivals_pending', 'no_show_balance'], true) && $r->arrival_date->lt($auditDate); @endphp
+                                    <td class="text-muted" @if ($past) data-past-arrival @endif>{{ $r->arrival_date->format($past ? 'd.m.Y' : 'd.m') }}–{{ $r->departure_date->format($past ? 'd.m.Y' : 'd.m') }}@if ($past) <span class="px-1.5 rounded bg-danger text-white text-[11px]">{{ __('pms.audit.past_arrival') }}</span>@endif</td>
                                     <td class="text-muted">{{ $r->confirmation_number }}</td>
                                     <td class="text-right"><x-route-link class="text-brand-600 hover:underline" :href="route('billing.reservation', $r)" data-audit-folio-link>{{ __('pms.res.folio') }}</x-route-link></td></tr>
                             @endforeach

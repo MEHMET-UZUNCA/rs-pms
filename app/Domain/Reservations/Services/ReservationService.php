@@ -929,17 +929,38 @@ class ReservationService
         });
     }
 
-    /** No-show (eski PMS'ten eşitleme ya da gece kapanışı dışında): oda boşalır, beklenen geceler iptal. */
-    public function noShow(Reservation $reservation, ?int $userId = null): Reservation
+    /**
+     * Çıkış anında planlanan çıkış tarihi (planned_departure_date). Sütun eklenmeden önceki çıkışta boştur: o zaman ilk planlanan tarih,
+     * yalnız bugünden o tarihe kadar her gecenin iptal satırı duruyorsa kullanılır (arada kısaltılmış konaklama gecesiz uzamaz).
+     */
+    private function plannedDeparture(Reservation $reservation, string $bd): ?string
     {
-        return DB::transaction(function () use ($reservation, $userId) {
+        if ($reservation->planned_departure_date) {
+            return $reservation->planned_departure_date->toDateString();
+        }
+        $original = $reservation->original_departure_date?->toDateString();
+        if (! $original || $original <= $bd) {
+            return null;
+        }
+        // nights:all — çıkışta iptal edilen geceler sayılır
+        $nights = $reservation->nightRows()->where('status', 'cancelled')->where('stay_date', '>=', $bd)->where('stay_date', '<', $original)->count();
+
+        return $nights === (int) CarbonImmutable::parse($bd)->diffInDays(CarbonImmutable::parse($original)) ? $original : null;
+    }
+
+    /** No-show (gece kapanışı ve eski PMS'ten eşitleme): oda boşalır, beklenen geceler iptal, bekleyen depozito talepleri kapanır, blok kotası yenilenir. */
+    public function noShow(Reservation $reservation, ?int $userId = null, ?string $source = null): Reservation
+    {
+        return DB::transaction(function () use ($reservation, $userId, $source) {
+            $this->lockForWrite($reservation);
             if (! in_array($reservation->status, ['confirmed', 'tentative'], true)) {
                 throw new ReservationException(__('pms.err.closed_reservation', ['status' => __('pms.res.statuses.'.$reservation->status)]));
             }
             $from = $reservation->status;
             $reservation->update(['status' => 'no_show', 'no_show_at' => now(), 'room_id' => null, 'updated_by' => $userId]);
             $reservation->nightRows()->where('status', 'expected')->update(['status' => 'cancelled', 'room_id' => null]);
-            $this->log($reservation, $from, 'no_show', $userId);
+            $this->log($reservation, $from, 'no_show', $userId, source: $source);   // night_audit: eşitleme bunu elle değişiklik saymaz
+            app(DepositPolicyService::class)->cancelPending($reservation);
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
 
             return $reservation->fresh();
@@ -1284,12 +1305,12 @@ class ReservationService
             ->where('room_id', $reservation->room_id)->where('status', 'in_house')->first() : null;
     }
 
-    private function log(Reservation $reservation, ?string $from, string $to, ?int $userId, ?int $reasonCodeId = null, ?string $note = null): void
+    private function log(Reservation $reservation, ?string $from, string $to, ?int $userId, ?int $reasonCodeId = null, ?string $note = null, ?string $source = null): void
     {
         DB::table('pms_reservation_status_logs')->insert([
             'reservation_id' => $reservation->id, 'from_status' => $from, 'to_status' => $to, 'reason_code_id' => $reasonCodeId, 'note' => $note,
             'business_date' => Property::query()->find($reservation->property_id)->current_business_date->toDateString(),
-            'user_id' => $userId, 'source' => SyncContext::source(), 'created_at' => now(),
+            'user_id' => $userId, 'source' => $source ?? SyncContext::source(), 'created_at' => now(),
         ]);
     }
 }
