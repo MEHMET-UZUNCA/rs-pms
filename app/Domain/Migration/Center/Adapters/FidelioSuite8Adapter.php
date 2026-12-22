@@ -165,20 +165,50 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
         if (! $ids) {
             return [];
         }
-        $local = $this->localCurrency($propertyId);
+        $this->skippedBalances = [];
+        $fx = new FidelioCurrency;
+        $base = (string) DB::table('pms_properties')->where('id', $propertyId)->value('base_currency');
+        $rows = [];
         foreach ($this->sync->source($propertyId)->rowsByIds('balances', $ids) as $row) {
             if ((string) ($row['POSTING_LEDGERSTATUS'] ?? '0') !== '0') {
                 continue;
             }
-            $local($row);
-            $amount = FidelioImporter::number((string) ($row['POSTING_SUMUPAMOUNT'] ?? '')) ?? 0.0;
-            $cdt = $row['CDT'] ?? null;
-            $signed = $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount) : ((int) ($row['POSTING_DC_NUMBER'] ?? 0) >= 900 ? -abs($amount) : $amount);
+            $raw = trim((string) ($row['BASECURRENCY'] ?? ''));
+            if ($raw !== '' && $fx->code($raw) !== $base) {   // devir aktarımıyla aynı kural: yerel birimi tutmayan rezervasyonun devri yazılmaz
+                $this->skippedBalances[(string) $row['POSTING_RES_ID']] = true;
+            }
+            $rows[] = $row;
+        }
+        foreach ($rows as $row) {
             $res = (string) $row['POSTING_RES_ID'];
-            $out[$res] = round(($out[$res] ?? 0.0) + $signed, 2);
+            if (isset($this->skippedBalances[$res])) {
+                $code = trim((string) ($row['BASECURRENCY'] ?? '')) ?: $base;
+                $this->skippedBalances[$res] = (is_array($this->skippedBalances[$res]) ? $this->skippedBalances[$res] : []);
+                $this->skippedBalances[$res][$code] = round(($this->skippedBalances[$res][$code] ?? 0.0) + self::signed($row), 2);
+
+                continue;
+            }
+            $out[$res] = round(($out[$res] ?? 0.0) + self::signed($row), 2);
         }
 
         return $out;
+    }
+
+    /** @var array<string, array<string, float>|true> son balances() okumasında yerel birimi tutmayan rezervasyonlar: kaynak birim → tutar */
+    public array $skippedBalances = [];
+
+    /** @return array<string, array<string, float>> */
+    public function skippedBalances(): array
+    {
+        return array_filter($this->skippedBalances, 'is_array');
+    }
+
+    private static function signed(array $row): float
+    {
+        $amount = FidelioImporter::number((string) ($row['POSTING_SUMUPAMOUNT'] ?? '')) ?? 0.0;
+        $cdt = $row['CDT'] ?? null;
+
+        return $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount) : ((int) ($row['POSTING_DC_NUMBER'] ?? 0) >= 900 ? -abs($amount) : $amount);
     }
 
     public function postings(int $propertyId, string $date): array

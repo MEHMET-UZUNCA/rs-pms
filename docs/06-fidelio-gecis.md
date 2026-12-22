@@ -102,7 +102,10 @@ birimleridir, kendi kodlarıyla ayrı satırdır (EUR / USD'ye çevrilmez; satı
 gece tutarı dövizli kolonlardan, kur `EXCHANGERATE` rezervasyonun kendi gece satırından), folyo devrinde (`BASECURRENCY` otelin yerel birimi
 olmalı, `POSTING_CURRENCY` denetlenir), `pms:legacy-promote`'ta (para birimi alanı), fiyat CSV'sinde (`pms:import-fidelio-rates`), canlı
 eşitlemede (gece fiyatları) ve mutabakatta (yerel birim) aynıdır. **Bilinmeyen kod tahmin edilmez:** rezervasyon aktarılmaz, hata ve eksik
-kod listesine yazılır (para birimi tanımlanıp yeniden okunur); devirde o rezervasyon devir almaz; mutabakat karşılaştırmaz, hata gösterir.
+kod listesine yazılır (para birimi tanımlanıp yeniden okunur); devirde o rezervasyon devir almaz: atlanan tutar para birimine göre ayrı
+toplamda ve rezervasyon sayısıyla raporlanır (`fidelio_balance_skipped`, `skipped_reservations`; panel, `pms:fidelio-sync --balances`),
+"Fidelio = aktarılan" eşitliği atlananı içermez. Mutabakat o rezervasyonu karşılaştırmaz, "devir aktarılmadı" satırında Fidelio tutarını
+kendi biriminde gösterir; öteki rezervasyonların karşılaştırması sürer.
 ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bankadaki döviz"le yazar (EUP → EUR, USP → USD;
 `pms_exchange_rate_rules.source_currency_code`).
 

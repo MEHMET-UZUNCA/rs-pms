@@ -1415,7 +1415,9 @@ class FidelioSyncService
         $s = $this->settings($propertyId);
         $rows = iterator_to_array($this->source($propertyId)->rowsByIds('balances', $ids), false);   // önce okuma (işlem dışında), sonra yazma
         $stats = $this->write('balances', $propertyId, $rows, 'odbc:balances', ['balance_code' => (string) $s['balance_code']], $userId);
-        $result = array_intersect_key($stats, array_flip(['read', 'windows', 'posted', 'failed', 'fidelio_balance', 'imported_balance'])) + ['at' => now()->toDateTimeString()];
+        $result = array_intersect_key($stats, array_flip(['read', 'windows', 'posted', 'already', 'mismatch', 'failed', 'currency_skipped', 'fidelio_balance', 'imported_balance',
+            'skipped_reservations', 'fidelio_balance_skipped'])) + ['at' => now()->toDateTimeString(),
+                'base' => (string) DB::table('pms_properties')->where('id', $propertyId)->value('base_currency')];
         $value = (array) json_decode((string) DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::KEY)->value('value'), true);
         $value['balances_result'] = $result;
         DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => self::KEY], ['value' => json_encode($value), 'updated_at' => now(), 'created_at' => now()]);

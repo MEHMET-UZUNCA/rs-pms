@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Atlanan devir bakiyesi ayrı raporlanır**: Fidelio yerel birimi tutmayan rezervasyonun devri aktarılmaz; atlanan tutar artık para
+  birimine göre ayrı toplamda ve rezervasyon sayısıyla sonuçta, panelde ve komut çıktısında görünür ("Fidelio = aktarılan" eşitliği onu
+  gizlemez). Mutabakat o rezervasyon için "devir aktarılmadı" satırı yazar, ötekileri karşılaştırmayı sürdürür (önceden bütün bakiye
+  bölümü tek hata satırıyla dururdu). (M.U)
 - **Çıkışta oda, içeride kalan misafire geçer**: paylaşım ortağı olsun olmasın, odada içeride başka misafir varken (eşitlemede günübirlik
   + konaklayan) çıkış ya da giriş geri alma odayı boşaltmaz, şimdiki misafiri ona verir; oda son çıkanla boşalır. Aktarım, odada
   konaklayan varken günübirliği odanın şimdiki misafiri yapmaz. Günübirlik istisnası yalnız eşitlemede (ekrandan dolu odaya giriş yok). (M.U)

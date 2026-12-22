@@ -6,6 +6,9 @@
     $v = fn (string $f) => old($f, $settings[$f] ?? null);
     $fmt = fn ($n) => number_format((int) $n, 0, ',', '.');
     $money = fn ($n) => number_format((float) $n, 2, ',', '.');
+    // Yerel birimi tutmayan rezervasyonların atlanan devri: para birimine göre (Fidelio = aktarılan eşitliği bunu içermez)
+    $skippedText = fn (array $r) => __('pms.fidelio_sync.balances_skipped', ['n' => $r['skipped_reservations'] ?? 0, 'base' => $r['base'] ?? 'TRY',
+        'amounts' => \App\Domain\Migration\Center\ReconciliationService::amounts((array) ($r['fidelio_balance_skipped'] ?? []))]);
     $at = fn ($t) => $t ? \Illuminate\Support\Carbon::parse($t)->format('d.m.Y H:i') : '—';
     $balances = $settings['balances_result'];
     $max = \App\Domain\Migration\Sync\FidelioSyncService::MAX_FAILURES;
@@ -49,7 +52,7 @@
                                             @case('components'){{ __('pms.migration.comp.checked') }}@break
                                             @case('estimate'){{ __('pms.fidelio_sync.estimated', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'count' => $fmt($res['count'] ?? 0)]) }}@break
                                             @case('batch'){{ __('pms.fidelio_sync.batch_done', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'rows' => $res['rows'] ?? 0, 'created' => $res['created'] ?? 0, 'updated' => $res['updated'] ?? 0, 'seconds' => $res['seconds'] ?? 0]) }}@break
-                                            @case('balances'){{ __('pms.fidelio_sync.balances_done', ['windows' => $res['windows'] ?? 0, 'posted' => $res['posted'] ?? 0, 'fidelio' => $money($res['fidelio_balance'] ?? 0), 'imported' => $money($res['imported_balance'] ?? 0), 'failed' => $res['failed'] ?? 0]) }}@break
+                                            @case('balances'){{ __('pms.fidelio_sync.balances_done', ['windows' => $res['windows'] ?? 0, 'posted' => $res['posted'] ?? 0, 'fidelio' => $money($res['fidelio_balance'] ?? 0), 'imported' => $money($res['imported_balance'] ?? 0), 'failed' => $res['failed'] ?? 0]) }}@if (($res['skipped_reservations'] ?? 0) > 0) <span class="text-danger" data-balances-skipped="{{ $res['skipped_reservations'] }}">{{ $skippedText($res) }}</span>@endif @break
                                             @case('live'){{ __('pms.migration.live_done', $res + ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'flagged' => 0, 'imported' => 0, 'failed' => 0]) }}@break
                                             @default{{ __('pms.fidelio_sync.trial_read') }}: {{ $fmt($res['read'] ?? 0) }}
                                         @endswitch
@@ -318,6 +321,9 @@
                     @if ($balances)
                         <p class="text-[12px]">{{ __('pms.fidelio_sync.balances_last', ['at' => $at($balances['at']), 'windows' => $balances['windows'] ?? 0,
                             'posted' => $balances['posted'] ?? 0, 'fidelio' => $money($balances['fidelio_balance'] ?? 0), 'imported' => $money($balances['imported_balance'] ?? 0), 'failed' => $balances['failed'] ?? 0]) }}</p>
+                        @if (($balances['skipped_reservations'] ?? 0) > 0)
+                            <p class="text-danger text-[12px]" data-balances-skipped="{{ $balances['skipped_reservations'] }}">{{ $skippedText($balances) }}</p>
+                        @endif
                     @endif
                     <div><button class="btn">{{ __('pms.fidelio_sync.balances_run') }}</button></div>
                 </form>

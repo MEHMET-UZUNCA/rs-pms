@@ -465,6 +465,32 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->assertSame([$base[0] + 1, $base[1] + 1, $base[2] + 1, $base[3]], $sold());
     }
 
+    /**
+     * Yerel birimi tutmayan rezervasyonun devri aktarılmaz; atlanan tutar para birimine göre ayrı toplamda ve sayısıyla raporlanır
+     * (sonuç, panel, komut, mutabakat). "Fidelio = aktarılan" eşitliği atlananı gizlemez (Yazılımcı 1 incelemesi, bulgu 1).
+     */
+    public function test_skipped_opening_balance_is_reported_by_currency_and_in_reconciliation(): void
+    {
+        $this->runUntilDone('profiles');
+        $this->runUntilDone('reservations');
+        $p = fn (int $id, string $res, string $amount, string $base) => ['POSTING_ID' => $id, 'POSTING_RES_ID' => $res, 'POSTING_WINDOW_ID' => 1, 'POSTING_DC_NUMBER' => '100',
+            'CDT' => 1, 'POSTING_SUMUPAMOUNT' => $amount, 'POSTING_LEDGERSTATUS' => 0, 'POSTING_DATE' => $this->d(-1), 'BASECURRENCY' => $base];
+        $this->source->postings = [$p(1, '5002', '300', 'TRL'), $p(2, '5003', '500', 'XYZ'), $p(3, '5003', '40', 'TRL')];
+        $b = $this->sync->balances($this->property, $this->user->id);
+        $this->assertSame([300.0, 300.0, 1, ['TRY' => 40.0, 'XYZ' => 500.0]],
+            [(float) $b['fidelio_balance'], (float) $b['imported_balance'], $b['skipped_reservations'], $b['fidelio_balance_skipped']]);
+
+        $this->actingAs($this->user)->get('/settings/fidelio-import')->assertOk()
+            ->assertSee('data-balances-skipped="1"', false)->assertSee('TRY 40,00, XYZ 500,00');
+
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        $rec = app(ReconciliationService::class)->run($this->property, $this->bd);
+        $lines = array_values(array_filter($rec['lines'], fn ($l) => $l['section'] === 'balances' && $l['kind'] === 'diff'));
+        $this->assertCount(1, $lines, json_encode($lines, JSON_UNESCAPED_UNICODE));
+        $this->assertStringContainsString('#5003', $lines[0]['ref']);
+        $this->assertStringContainsString('XYZ 500,00', $lines[0]['detail']);
+    }
+
     private function rateCodeId(): int
     {
         return (int) DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', '27AGY/A')->value('id');

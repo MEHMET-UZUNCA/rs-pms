@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use Illuminate\Console\Command;
@@ -33,6 +34,10 @@ class FidelioSync extends Command
                     return self::FAILURE;
                 }
                 $this->line("Bakiye: {$r['windows']} pencere, {$r['posted']} devir kaydı, Fidelio {$r['fidelio_balance']}, aktarılan {$r['imported_balance']}, hatalı {$r['failed']}");
+                if (($r['skipped_reservations'] ?? 0) > 0) {   // atlanan devir ayrı (eşitlik bunu içermez)
+                    $this->warn(__('pms.fidelio_sync.balances_skipped', ['n' => $r['skipped_reservations'], 'base' => $r['base'] ?? 'TRY',
+                        'amounts' => ReconciliationService::amounts((array) ($r['fidelio_balance_skipped'] ?? []))]));
+                }
 
                 continue;
             }

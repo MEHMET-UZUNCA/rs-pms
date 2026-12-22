@@ -945,6 +945,15 @@ class FidelioImporter
         return $group;
     }
 
+    /** Folyo satırının işaretli tutarı (harcama +, ödeme −). CDT yoksa (PRO_ISV_POSTINGS): 900 ve üstü ödeme kodları alacak. */
+    private function signedBalance(array $row): float
+    {
+        $amount = self::number($this->s($row, 'POSTING_SUMUPAMOUNT')) ?? 0.0;
+        $cdt = $this->s($row, 'CDT');
+
+        return $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount) : ((int) $this->s($row, 'POSTING_DC_NUMBER', '0') >= 900 ? -abs($amount) : $amount);
+    }
+
     /** Rezervasyonun misafiri anonim mi: Fidelio profili ya da daha önce aktarılmış rezervasyonun bağlı profili. */
     private function anonymizedReservation(string $legacy, ?string $profileLegacy): bool
     {
@@ -1928,8 +1937,8 @@ class FidelioImporter
     {
         $batch = $this->batch('balances', $file);
         $stats = ['read' => 0, 'used' => 0, 'windows' => 0, 'posted' => 0, 'already' => 0, 'mismatch' => 0, 'skipped_ledger' => 0, 'not_in_house' => 0, 'failed' => 0,
-            'currency_skipped' => 0, 'fidelio_balance' => 0.0, 'imported_balance' => 0.0];
-        $badBase = [];
+            'currency_skipped' => 0, 'fidelio_balance' => 0.0, 'imported_balance' => 0.0, 'skipped_reservations' => 0, 'fidelio_balance_skipped' => []];
+        $badBase = $badAmount = [];
         $this->loadReservationMap();
         $code = TransactionCode::query()->where('property_id', $this->propertyId)->where('code', $this->options['balance_code'])->first();
         if (! $code) {
@@ -1959,17 +1968,14 @@ class FidelioImporter
             if (($rawBase = $this->s($row, 'BASECURRENCY')) !== null && $this->currency($rawBase) !== $this->property->base_currency) {
                 $stats['currency_skipped']++;
                 $badBase[$res] = $rawBase;
+                $badAmount[$res][$rawBase] = ($badAmount[$res][$rawBase] ?? 0.0) + $this->signedBalance($row);
 
                 continue;
             }
             if (($rawPosting = $this->s($row, 'POSTING_CURRENCY')) !== null) {
                 $this->currency($rawPosting);
             }
-            $amount = self::number($this->s($row, 'POSTING_SUMUPAMOUNT')) ?? 0.0;
-            $cdt = $this->s($row, 'CDT');
-            // CDT yoksa (PRO_ISV_POSTINGS): 900 ve üstü ödeme kodları alacak
-            $signed = $cdt !== null ? ((int) $cdt === 5 ? -$amount : $amount)
-                : ((int) $this->s($row, 'POSTING_DC_NUMBER', '0') >= 900 ? -abs($amount) : $amount);
+            $signed = $this->signedBalance($row);
             $window = (string) ($this->s($row, 'POSTING_WINDOW_ID') ?? $this->s($row, 'POSTING_FA_ID') ?? '0');
             $posting = (int) $this->s($row, 'POSTING_ID', '0');
             $balances[$res][$window] ??= ['amount' => 0.0, 'first' => $posting];
@@ -1978,7 +1984,22 @@ class FidelioImporter
             $stats['used']++;
         }
 
-        foreach ($badBase as $res => $raw) {   // yerel birimi tutmayan rezervasyonun devri yazılmaz (eksik devir yanlış devirden iyidir)
+        // Yerel birimi tutmayan rezervasyonun devri yazılmaz (eksik devir yanlış devirden iyidir). Atlanan tutar para birimine göre ayrı
+        // toplamda ve sayısıyla raporlanır: "Fidelio = aktarılan" eşitliği atlananı gizlemesin (inceleme bulgusu 1). Aynı rezervasyonun yerel
+        // birimli satırları da atlanır, yerel birimde sayılır.
+        $skipped = [];
+        foreach ($badAmount as $res => $byCode) {
+            foreach ($byCode as $raw => $amount) {
+                $skipped[$raw] = ($skipped[$raw] ?? 0.0) + $amount;
+            }
+            foreach ($balances[$res] ?? [] as $w) {
+                $skipped[$this->property->base_currency] = ($skipped[$this->property->base_currency] ?? 0.0) + $w['amount'];
+            }
+        }
+        ksort($skipped);
+        $stats['fidelio_balance_skipped'] = array_map(fn ($v) => round($v, 2), $skipped);
+        $stats['skipped_reservations'] = count($badBase);
+        foreach ($badBase as $res => $raw) {
             unset($balances[$res]);
             $stats['failed']++;
             $this->error($batch, (string) $res, MigrationNote::make('pms.migration.base_currency_mismatch', ['code' => $raw, 'base' => $this->property->base_currency]),
