@@ -86,19 +86,20 @@ class AdvanceBillService
         }
 
         return DB::transaction(function () use ($reservation, $nights, $userId, $out) {
-            $rebates = app(RebateService::class);
             foreach ($nights as $night) {
                 $note = __('pms.adv.release_note', ['date' => $night->stay_date->format('d.m.Y')]);
                 $charges = Posting::query()->where('reservation_night_id', $night->id)->where('source', self::SOURCE)->whereNull('reversal_of_id')
                     ->where('kind', 'charge')->orderBy('id')->get();
-                foreach ($charges as $charge) {
-                    $live = $charge->live();
-                    if (! $live) {
-                        continue;   // elle çevrilmiş
-                    }
-                    $discount = $rebates->discountOf($live);
-                    $this->undo($live, $note, $userId, $out);   // çevrilince faturasız indirimi de çevrilir
-                    if ($discount = $discount?->fresh()->live()) {
+                // Kaydın bugünkü hali: aktarılmış kopyaları ve bölünmüş parçaları (aktarılıp bölünen kayıtta gece bağı yoktur)
+                $rows = $charges->flatMap(fn (Posting $charge) => $charge->lineage())->unique('id');
+                $live = $rows->whereNull('reversed_by_id');   // elle çevrilmiş kaydın hali yoktur
+                foreach ($live as $row) {
+                    $this->undo($row, $note, $userId, $out);   // çevrilince faturasız indirimi de çevrilir
+                }
+                if ($live->isNotEmpty()) {
+                    $discounts = Posting::query()->whereIn('discount_of_id', $rows->pluck('id'))->where('kind', 'discount')->orderBy('id')->get()
+                        ->flatMap(fn (Posting $discount) => $discount->lineage())->unique('id')->whereNull('reversed_by_id');
+                    foreach ($discounts as $discount) {
                         $this->undo($discount, $note, $userId, $out);
                     }
                 }

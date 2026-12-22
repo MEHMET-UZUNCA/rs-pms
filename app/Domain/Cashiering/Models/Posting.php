@@ -2,6 +2,7 @@
 
 namespace App\Domain\Cashiering\Models;
 
+use Illuminate\Support\Collection;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Support\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
@@ -54,5 +55,42 @@ class Posting extends Model
         }
 
         return $p && ! $p->reversed_by_id ? $p : null;
+    }
+
+    /**
+     * Kayıt ve ondan doğan bütün satırlar: aktarılan kopyalar ve bölünen parçalar (her sırayla, art arda da). Çevrilmemiş olanlar kaydın
+     * bugünkü halidir.
+     *
+     * @return Collection<int, self>
+     */
+    public function lineage(): Collection
+    {
+        $all = new Collection([$this]);
+        for ($i = 0; $i < $all->count() && $i < 200; $i++) {
+            $p = $all[$i];
+            if ($p->reversed_by_id) {
+                $all = $all->concat(self::query()->where('transfer_from_id', $p->id)->get())->concat($p->splitParts())->unique('id')->values();
+            }
+        }
+
+        return $all;
+    }
+
+    /**
+     * Bölünmüş kaydın iki parçası. Ayrı bağ sütunu yok: PostingService::splitRow folyo kilidi altında ters kaydı ve hemen ardından iki parçayı
+     * yazar, araya aynı folyoda başka kayıt giremez. Tutar tutmazsa boş döner.
+     *
+     * @return Collection<int, self>
+     */
+    private function splitParts(): Collection
+    {
+        $out = $this->reversed_by_id ? self::query()->whereKey($this->reversed_by_id)->where('kind', 'split')->first() : null;
+        if (! $out) {
+            return new Collection;
+        }
+        $parts = self::query()->where('folio_id', $out->folio_id)->where('id', '>', $out->id)->orderBy('id')->limit(2)->get();
+        $same = $parts->every(fn (self $p) => (int) $p->transaction_code_id === (int) $this->transaction_code_id && $p->kind === $this->kind);
+
+        return $same && abs($parts->sum(fn (self $p) => (float) $p->amount) - (float) $this->amount) < 0.005 ? $parts : new Collection;
     }
 }

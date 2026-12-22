@@ -54,6 +54,22 @@ class ProformaService
     }
 
     /**
+     * Yazılmamış gecelerin ücreti (oda + pansiyon + ek paket, vergi dahil), gece tarihine göre: otel para biriminde tutar (kur yoksa null) ve
+     * dövizli gecede döviz tutarı.
+     *
+     * @return array<string, array{amount: ?float, currency: ?string, foreign: ?float}>
+     */
+    public function nightTotals(Reservation $r): array
+    {
+        return collect($this->nights($r))->groupBy('date')->map(function ($rows) {
+            $foreign = $rows->pluck('foreign')->filter();
+
+            return ['amount' => $rows->contains(fn ($e) => $e['amount'] === null) ? null : round($rows->sum('amount'), 2),
+                'currency' => $foreign->first()['currency'] ?? null, 'foreign' => $foreign->isEmpty() ? null : round($foreign->sum('amount'), 2)];
+        })->all();
+    }
+
+    /**
      * FD-10: beklenen geceler gece kapanışının yazacağı gibi — dövizli gece fiyat kodu kuruyla otel para birimine çevrilir, ayrıca
      * ücretlendirilen pansiyon ve ek paketler kendi satırında, vergi hariç kodda vergi eklenir. Fiyata dahil pansiyon oda satırındadır.
      * Kuru girilmemiş dövizde tutar null, `no_rate` döviz kodu olur (belgede not düşülür; toplam o satırları içermez).

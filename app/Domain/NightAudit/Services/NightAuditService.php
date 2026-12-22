@@ -2,6 +2,7 @@
 
 namespace App\Domain\NightAudit\Services;
 
+use App\Domain\Cashiering\Services\ProformaService;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
@@ -128,8 +129,29 @@ class NightAuditService
     private static function unpostedNights(int $propertyId, string $bd): \Closure
     {
         return fn ($q) => $q->where('pms_reservation_nights.status', 'expected')->where('pms_reservation_nights.stay_date', '<', $bd)
+            ->where('pms_reservation_nights.is_complimentary', false)->where('pms_reservation_nights.is_house_use', false)   // ücreti yok
             ->whereExists(fn ($d) => $d->from('pms_business_dates as d')->where('d.property_id', $propertyId)->where('d.status', 'closed')
                 ->whereColumn('d.business_date', 'pms_reservation_nights.stay_date'));
+    }
+
+    /**
+     * FD-3: kontrolün metni — yazılmamış her gece ve elle yazılacak tutar (vergi dahil, otel para birimi; dövizli gecede döviz tutarı da).
+     * Örn. "30.11.2026: 4.100,00 TRY (100,00 EUR)".
+     *
+     * @param  Reservation  $reservation  nightRows yalnız yazılmamış geceler (checkQueries)
+     * @return list<string>
+     */
+    public static function unpostedText(Reservation $reservation, string $baseCurrency): array
+    {
+        $totals = app(ProformaService::class)->nightTotals($reservation);
+        $money = fn (float $amount, string $currency) => number_format($amount, 2, ',', '.').' '.$currency;
+
+        return $reservation->nightRows->sortBy('stay_date')->map(function (ReservationNight $n) use ($totals, $money, $baseCurrency) {
+            $t = $totals[$n->stay_date->toDateString()] ?? ['amount' => 0.0, 'currency' => null, 'foreign' => null];
+            $foreign = $t['foreign'] !== null ? $money($t['foreign'], $t['currency']) : null;
+
+            return $n->stay_date->format('d.m.Y').': '.($t['amount'] === null ? $foreign : $money($t['amount'], $baseCurrency).($foreign ? ' ('.$foreign.')' : ''));
+        })->values()->all();
     }
 
     /**
@@ -381,6 +403,8 @@ class NightAuditService
         foreach ($this->checkQueries($property->id, $bd) as $code => $query) {
             $model = $query instanceof Builder ? $query->getModel() : null;
             $items = match (true) {
+                $code === 'unposted_nights' => $query->get()->map(fn (Reservation $r) => $r->confirmation_number.' — '
+                    .implode(', ', self::unpostedText($r, $property->base_currency)))->all(),
                 $model instanceof Reservation => $query->pluck('confirmation_number')->all(),
                 $model instanceof Folio => $query->pluck('folio_number')->all(),
                 default => $query->pluck('id')->all(),
