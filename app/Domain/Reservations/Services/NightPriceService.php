@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\RateGuardrailService;
@@ -27,11 +28,14 @@ class NightPriceService
      */
     public function change(Reservation $reservation, array $prices, int $reasonCodeId, ?int $userId = null, ?string $guardrailReason = null): int
     {
-        if (! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'waitlist', 'in_house'], true)) {
-            throw new ReservationException(__('pms.err.closed_reservation', ['status' => __('pms.res.statuses.'.$reservation->status)]));
-        }
-
         return DB::transaction(function () use ($reservation, $prices, $reasonCodeId, $userId, $guardrailReason) {
+            app(ReservationService::class)->lockForWrite($reservation);   // tek kilit sırası: rezervasyon gecelerden önce; durum kilit altında okunur
+            if (! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'waitlist', 'in_house'], true)) {
+                throw new ReservationException(__('pms.err.closed_reservation', ['status' => __('pms.res.statuses.'.$reservation->status)]));
+            }
+            if ($prices && $reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, min(array_keys($prices)), max(array_keys($prices)));   // FD-3
+            }
             // nights:all — gece gece durum aşağıda denetlenir
             $nights = $reservation->nightRows()->lockForUpdate()->get()->keyBy(fn ($n) => $n->stay_date->toDateString());
             $rateCode = RateCode::query()->with('roomTransactionCode')->findOrFail($reservation->rate_code_id);

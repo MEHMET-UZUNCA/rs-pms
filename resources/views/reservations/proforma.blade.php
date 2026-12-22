@@ -35,8 +35,8 @@
     @if ($expected)
         <tr><td colspan="6"><b>{{ $t('expected') }}</b></td></tr>
         @foreach ($expected as $e)
-            <tr data-proforma-expected><td>{{ \Illuminate\Support\Carbon::parse($e['date'])->format('d.m.Y') }}</td><td>{{ $e['code'] }}</td><td>{{ $e['description'] }}</td>
-                <td class="r">{{ $q($e['quantity']) }}</td><td class="r">{{ $m($e['amount']) }}</td><td></td></tr>
+            <tr data-proforma-expected><td>{{ \Illuminate\Support\Carbon::parse($e['date'])->format('d.m.Y') }}</td><td>{{ $e['code'] }}</td><td>{{ $e['description'] }}@if ($e['foreign'] ?? null) <span class="muted small">({{ $e['foreign']['currency'] }} {{ $m($e['foreign']['amount']) }})</span>@endif</td>
+                <td class="r">{{ $q($e['quantity']) }}</td><td class="r">{{ $e['amount'] === null ? '—' : $m($e['amount']) }}</td><td></td></tr>
         @endforeach
     @endif
     </tbody>
@@ -47,6 +47,7 @@
     <tr><td>{{ $t('total_payments') }}</td><td class="r">{{ $m($payments) }}</td></tr>
     <tr class="big"><td>{{ $t('balance') }} ({{ $currency }})</td><td class="r" data-proforma-balance>{{ $m($balance) }}</td></tr>
 </table>
+@if ($no_rate)<p class="small" data-proforma-no-rate><b>{{ $t('no_rate', ['currency' => implode(', ', $no_rate)]) }}</b></p>@endif
 <div class="small" data-proforma-body>{{ $body }}</div>
 <p class="small muted">{{ $t('note') }}</p>
 @endsection

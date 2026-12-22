@@ -123,6 +123,9 @@ class ReportController extends Controller
                 return is_string($v) ? self::safeCell($v) : (string) $v;
             }, $cols), ';', '"', '');
         }
+        if (! empty($result['note'])) {
+            fputcsv($out, [self::safeCell((string) $result['note'])], ';', '"', '');
+        }
         rewind($out);
         $text = (string) stream_get_contents($out);
         fclose($out);

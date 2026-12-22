@@ -287,4 +287,31 @@ class BlockScenarioTest extends DomainTestCase
         $this->assertSame([1, 3, 0], [(int) $row->picked_up, (int) $row->released, (int) $row->allotted - (int) $row->picked_up - (int) $row->released]);
         $this->assertSame($before + 1, $this->available(2), 'oda otele dönmeli');
     }
+
+    /** Odayı paylaşan iki üye blok kotasından tek oda alır; dolu kotada paylaşımdan ayrılmak ikinci oda demektir ve reddedilir. */
+    public function test_shared_members_use_one_room_of_the_allotment(): void
+    {
+        $block = $this->block();
+        $before = $this->available(1);
+        $this->pick($block, 2);
+        [$a, $b] = Reservation::where('block_id', $block->id)->orderBy('id')->get()->all();
+        $service = app(ReservationService::class);
+        $service->share($b, $a, $this->user->id);
+        $this->assertSame(1, (int) $this->inv($block, 1)->picked_up);
+        $this->assertSame($before, $this->available(1), 'boşalan oda bloğa döner');
+
+        // eski sayım (kişi başına) göçle düzelir
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->where('picked_up', 1)->update(['picked_up' => 2]);
+        (require database_path('migrations/2026_12_28_150000_block_pickup_shared_rooms.php'))->up();
+        $this->assertSame(1, (int) $this->inv($block, 1)->picked_up);
+
+        $this->pick($block, 3);
+        $this->assertSame(4, (int) $this->inv($block, 1)->picked_up);
+        try {
+            $service->unshare($b->fresh(), $this->user->id);
+            $this->fail('kota aşıldı');
+        } catch (\App\Domain\Reservations\Exceptions\ReservationException) {
+            $this->assertNotNull($b->fresh()->share_group_id);
+        }
+    }
 }

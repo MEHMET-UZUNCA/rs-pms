@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\RateCode;
+use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
@@ -183,5 +184,15 @@ class WebApiTest extends DomainTestCase
         $cancel($no2)->assertOk()->assertJsonPath('data.penalty_amount', 0)->assertJsonPath('data.penalty_currency', null);
         $r2 = Reservation::where('confirmation_number', $no2)->firstOrFail();
         $this->assertFalse(DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $r2->id)->exists());
+
+        // Vergi hariç ceza kodu: bildirilen tutar folyoya yazılan (vergili) tutardır
+        DB::table('pms_cancellation_policy_rules')->where('policy_id', $policy)->update(['days_before_arrival' => 200]);
+        DB::table('pms_transaction_codes')->where('id', app(CancellationPenaltyService::class)->code($this->property)->id)->update(['is_tax_inclusive' => false]);
+        $no3 = $book('W-2003', '2027-05-01', '2027-05-03');
+        $told = (float) $cancel($no3)->assertOk()->json('data.penalty_amount');
+        $r3 = Reservation::where('confirmation_number', $no3)->firstOrFail();
+        $posted = DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $r3->id)->where('p.source', 'cancellation_penalty')->sole(['p.amount', 'p.tax_amount']);
+        $this->assertGreaterThan(0.0, (float) $posted->tax_amount);
+        $this->assertSame((float) $posted->amount, $told);
     }
 }

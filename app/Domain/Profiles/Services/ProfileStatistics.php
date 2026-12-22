@@ -2,6 +2,7 @@
 
 namespace App\Domain\Profiles\Services;
 
+use App\Domain\Core\Services\ExchangeRateService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ class ProfileStatistics
      * H2-6 — Varsayılan (Suite8): konaklama geçmişinin oda geliri. Başlamış / bitmiş konaklamada (içeride, çıkış yapmış, no-show) kaydedilmiş oda
      * geliri (istatistik satırıyla aynı kaynak), gelecek konaklamada planlanan tutar (total_room_amount). Satırlara `room_revenue` ve `revenue_posted` ekler.
      *
-     * @param  Collection<int, object>  $rows  id, status, total_room_amount
+     * @param  Collection<int, object>  $rows  id, property_id, status, arrival_date, currency_code, total_room_amount
      * @return Collection<int, object>
      */
     public static function withRoomRevenue(Collection $rows): Collection
@@ -42,7 +43,8 @@ class ProfileStatistics
 
         return $rows->map(function ($r) use ($posted) {
             $r->revenue_posted = in_array($r->status, self::POSTED_STATUSES, true);
-            $r->room_revenue = $r->revenue_posted ? round((float) ($posted[$r->id] ?? 0), 2) : (float) $r->total_room_amount;
+            $r->room_revenue = $r->revenue_posted ? round((float) ($posted[$r->id] ?? 0), 2) : round((float) $r->total_room_amount
+                * (float) (app(ExchangeRateService::class)->rateCodeRate((int) $r->property_id, $r->currency_code, substr((string) $r->arrival_date, 0, 10)) ?? 0), 2);   // FD-11
 
             return $r;
         });

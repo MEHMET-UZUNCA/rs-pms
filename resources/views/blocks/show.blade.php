@@ -52,7 +52,7 @@
                         <div><label class="field-label" for="pu-adults">{{ __('pms.card.adults') }}</label><input id="pu-adults" name="adults" type="number" min="1" max="6" value="{{ old('adults', 2) }}" class="input text-right"></div>
                         <div><label class="field-label" for="pu-type2">{{ __('pms.card.reservation_type') }}</label>
                             <select id="pu-type2" name="reservation_type_id" class="input">@foreach ($types as $t)<option value="{{ $t->id }}" @selected((int) old('reservation_type_id') === (int) $t->id)>{{ $t->code }} {{ $t->name }}</option>@endforeach</select></div>
-                        <div><label class="field-label" for="pu-arr">{{ __('pms.res.arrival') }}</label><input id="pu-arr" name="arrival_date" value="{{ old('arrival_date', $d($block->start_date)) }}" class="input" autocomplete="off"></div>
+                        <div><label class="field-label" for="pu-arr">{{ __('pms.res.arrival') }}</label><input id="pu-arr" name="arrival_date" value="{{ old('arrival_date', $d($block->start_date->lt($bd) ? $bd : $block->start_date)) }}" class="input" autocomplete="off"></div>
                         <div><label class="field-label" for="pu-dep">{{ __('pms.res.departure') }}</label><input id="pu-dep" name="departure_date" value="{{ old('departure_date', $d($block->end_date)) }}" class="input" autocomplete="off"></div>
                         <div class="col-span-full"><label class="field-label" for="pu-names">{{ __('pms.block.rooming_list') }}</label>
                             <textarea id="pu-names" name="names" rows="3" class="input !h-auto py-1" placeholder="{{ __('pms.block.rooming_hint') }}">{{ old('names') }}</textarea></div>

@@ -3,6 +3,8 @@
 namespace App\Domain\NightAudit\Support;
 
 use App\Domain\Cashiering\Exceptions\NightAuditRunningException;
+use App\Domain\Core\Models\Property;
+use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Support\GlobalSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +60,33 @@ class NightAuditGate
             ->where('status', 'running')->first();
 
         return $running && (self::staleReason($running) === null || ! GlobalSettings::value($propertyId, 'night_audit', 'stale_allows_postings'));
+    }
+
+    /**
+     * FD-3 (Suite8: gece kapanışı bitmeden giriş yapılmaz): kapanan gecenin ücretini değiştiren işlem (giriş, girişi / çıkışı geri alma, erken
+     * çıkış, tarih, fiyat, pansiyon, paket, sabit ücret) o günün kapanışı çalışırken ya da no-show adımına girdikten sonra yarıda kalmışken
+     * reddedilir; yoksa kapanış o adımı yeniden yapmaz ve gece hiç ücretlendirilmez. $from–$to: işlemin geceleri (dahil); iş gününü
+     * kapsamıyorsa serbest. İşlemin (transaction) içinde çağrılır: otel satırı paylaşımlı kilitlenir, kapanış bu işlem bitmeden başlamaz.
+     */
+    public static function assertNightChangeAllowed(int $propertyId, ?string $from = null, ?string $to = null): void
+    {
+        if (isset(self::$auditing[$propertyId])) {
+            return;
+        }
+        $bd = Property::query()->whereKey($propertyId)->sharedLock()->firstOrFail()->current_business_date->toDateString();
+        if (($from !== null && substr($from, 0, 10) > $bd) || ($to !== null && substr($to, 0, 10) < $bd)) {
+            return;
+        }
+        // kilitli okuma: işlem kapanıştan önce başlamış olsa da kapanışın yazdığı son durum görülür
+        $run = DB::table('pms_night_audit_runs')->where('property_id', $propertyId)->where('business_date', $bd)
+            ->whereIn('status', ['running', 'failed', 'held'])->sharedLock()->first();
+        if (! $run) {
+            return;
+        }
+        $started = DB::table('pms_night_audit_steps')->where('run_id', $run->id)->where('code', 'no_shows')->exists();
+        if ($started || self::blocksPostings($propertyId, $bd)) {
+            throw new ReservationException(__('pms.err.audit_night_blocked', ['date' => CarbonImmutable::parse($bd)->format('d.m.Y')]));
+        }
     }
 
     /** @var array<int, int> son sinyal (unix saniye), otel başına */

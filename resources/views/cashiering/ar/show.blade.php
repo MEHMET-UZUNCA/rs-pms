@@ -44,7 +44,7 @@
                         @php $late = \Carbon\CarbonImmutable::parse($i->due_date)->lt($bd) && (float) $i->open_amount > 0; @endphp
                         <tr>
                             <td>@if ((float) $i->open_amount > 0)<input type="checkbox" name="invoices[]" value="{{ $i->id }}" form="pay-form" aria-label="{{ __('pms.ar.select') }}">@endif</td>
-                            <td>@if (in_array($i->kind, ['write_off', 'transfer_out'], true)){{ __('pms.ar.kinds.'.$i->kind) }}@else{{ $i->invoice_number ?: ($i->folio_number ? __('pms.ar.folio_short').' '.$i->folio_number : __('pms.ar.manual')) }}@endif</td>
+                            <td>@if (in_array($i->kind, \App\Domain\Receivables\ArService::ADJUSTING, true)){{ __('pms.ar.kinds.'.$i->kind) }}@else{{ $i->invoice_number ?: ($i->folio_number ? __('pms.ar.folio_short').' '.$i->folio_number : __('pms.ar.manual')) }}@endif</td>
                             <td class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($i->document_date)->format('d.m.Y') }}</td>
                             <td @class(['whitespace-nowrap', 'text-danger font-semibold' => $late])>{{ \Illuminate\Support\Carbon::parse($i->due_date)->format('d.m.Y') }}</td>
                             <td class="max-w-0 w-1/3 truncate" title="{{ $i->reference }}">{{ $i->reference }}</td>

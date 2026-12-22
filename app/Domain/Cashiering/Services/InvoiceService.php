@@ -2,6 +2,7 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Models\Property;
@@ -90,6 +91,7 @@ class InvoiceService
         $print = self::printRate((int) $folio->property_id, $printCurrency);
 
         return DB::transaction(function () use ($folio, $billTo, $userId, $print) {
+            ReservationLock::rows([$folio->reservation_id]);   // rezervasyon folyodan önce
             // HATA-64: aynı folyoya eşzamanlı iki fatura isteği sırayla işlenir; ikincisi kilit altında bekleyen kayıtları yeniden okur
             DB::table('pms_folios')->where('id', $folio->id)->lockForUpdate()->first();
             $lines = $this->pending($folio);
@@ -102,6 +104,8 @@ class InvoiceService
             // Kur farkı faturada yok: ödemeden düşülür ki ödenen / kalan, fatura satırlarıyla tutarlı kalsın (HATA-121)
             $paid -= (float) DB::table('pms_postings')->where('folio_id', $folio->id)->where('kind', 'exchange_difference')
                 ->whereNull('reversed_by_id')->whereNull('reversal_of_id')->sum('amount');
+            // FD-12: folyonun ödemeleri önce daha önce kesilmiş (iade edilmemiş) faturaları kapatır; bu faturada yalnız kalanı görünür
+            $paid -= (float) DB::table('pms_invoices')->where('folio_id', $folio->id)->where('type', 'invoice')->where('status', 'issued')->sum('total_gross');
             $id = DB::table('pms_invoices')->insertGetId([
                 'property_id' => $property->id, 'invoice_number' => $this->numbers->next($property->id, 'invoice'), 'type' => 'invoice', 'status' => 'issued',
                 'folio_id' => $folio->id, 'reservation_id' => $folio->reservation_id, 'bill_to_profile_id' => $billTo['profile_id'] ?? null,
@@ -162,7 +166,7 @@ class InvoiceService
             if (! $inv || $inv->type !== 'invoice' || $inv->status !== 'issued') {
                 throw new PostingException(__('pms.invoice.err_credit_status'));
             }
-            if (DB::table('pms_ar_invoices')->where('invoice_id', $inv->id)->exists()) {
+            if (DB::table('pms_ar_invoices')->where('invoice_id', $inv->id)->where('status', '<>', 'reversed')->exists()) {
                 throw new PostingException(__('pms.invoice.err_credit_ar'));
             }
             $property = Property::query()->findOrFail($inv->property_id);

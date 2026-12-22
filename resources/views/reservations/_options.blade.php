@@ -76,9 +76,9 @@
         <table class="grid-table"><tbody>
             @forelse ($opt['amenities'] as $x)
                 <tr><td class="w-24">{{ $date($x->deliver_date) }}</td><td><b>{{ $x->code }}</b> {{ $x->name }} × {{ $x->quantity }} · {{ $o['cycles'][$x->cycle] ?? $x->cycle }}@if ($x->note) <span class="text-muted">· {{ $x->note }}</span>@endif</td>
-                    <td class="w-28">{{ $o['amenity_statuses'][$x->status] ?? $x->status }}</td>
+                    <td class="w-28" data-amenity-status>{{ $o['amenity_statuses'][$x->today ?? $x->status] ?? $x->status }}@if ($x->today) <span class="text-muted">({{ $o['today'] }})</span>@endif</td>
                     <td class="whitespace-nowrap">@if (! $locked && $x->status === 'pending')
-                        <button form="{{ $row('amenity', $x->id) }}" name="status" value="delivered" class="btn !h-6">{{ $o['deliver'] }}</button>
+                        @if ($x->cycle === 'daily' ? $x->today === 'pending' : true)<button form="{{ $row('amenity', $x->id) }}" name="status" value="delivered" class="btn !h-6">{{ $o['deliver'] }}</button>@endif
                         <button form="{{ $row('amenity', $x->id) }}" name="status" value="cancelled" class="btn !h-6">{{ $o['cancel'] }}</button>@endif</td></tr>
             @empty<tr><td class="text-muted">{{ $o['none'] }}</td></tr>@endforelse
         </tbody></table>

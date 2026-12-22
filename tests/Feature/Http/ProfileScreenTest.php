@@ -93,7 +93,7 @@ class ProfileScreenTest extends DomainTestCase
         $this->assertMatchesRegularExpression('#data-room-revenue="posted"[^>]*>'.preg_quote($money($stats['room_revenue'])).'<#', $html);   // içerideki: kaydedilen
         $this->assertStringNotContainsString($money(9999), $html);
         $this->assertMatchesRegularExpression('#data-room-revenue="planned"[^>]*>'.preg_quote($money(777)).'<#', $html);   // gelecek: planlanan
-        $rows = ProfileStatistics::withRoomRevenue(DB::table('pms_reservations')->where('profile_id', $yilmaz->id)->get(['id', 'status', 'total_room_amount']));
+        $rows = ProfileStatistics::withRoomRevenue(DB::table('pms_reservations')->where('profile_id', $yilmaz->id)->get(['id', 'property_id', 'status', 'arrival_date', 'currency_code', 'total_room_amount']));
         $this->assertSame($stats['room_revenue'], round($rows->where('revenue_posted', true)->sum('room_revenue'), 2));
     }
 

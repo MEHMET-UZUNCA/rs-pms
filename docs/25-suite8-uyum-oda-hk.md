@@ -35,7 +35,8 @@ değiştirilebilir bırakıldı; bunlar "Varsayılan (Suite8)" diye işaretlidir
 
 - **Oda durum geçişleri.** Dirty → Clean → Inspected ve Pick Up (TU) var. Clean ya da Inspected verilince MUR kapanır. Inspected için kontrol listesi
   kullanılabilir (B5). Varsayılan (Suite8): kontrol listesi isteğe bağlıdır.
-- **OOO ve OOS.** İçeride misafiri olan ya da o dönemde odası atanmış rezervasyonu olan odaya OOO girilemez. OOS girilebilir ve müsaitlikten düşmez.
+- **OOO ve OOS.** İçeride misafiri olan (çıkışı bugün olup henüz çıkmamış olan dahil), o gün günübirlik misafiri olan ya da o dönemde odası atanmış
+  rezervasyonu olan odaya OOO girilemez. Henüz başlamamış kayıt kaldırılınca kat durumu değişmez. OOS girilebilir ve müsaitlikten düşmez.
   Sebepler Oda durum sebeplerinden seçilir (B7).
 - **Oda değişimi.** Eski oda Vacant ve Dirty olur, MUR / DND kalkar. Yeni odanın HK durumu değişmez (SORU-7).
 - **HK panosu süzgeçleri.** VD, VC, OD, OC, INS, Arrivals, Departures, OOO/OOS, MUR ve DND var. Pick Up odaları kirli sayılır.

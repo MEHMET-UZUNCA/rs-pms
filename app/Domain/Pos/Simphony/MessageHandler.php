@@ -2,6 +2,7 @@
 
 namespace App\Domain\Pos\Simphony;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\NightAuditRunningException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
@@ -341,17 +342,18 @@ class MessageHandler
 
         try {
             DB::transaction(function () use ($base, $reservation, $folio, $req, $outlet, $lines) {
+                ReservationLock::rows([$reservation->id]);   // çek satırının yabancı anahtar kilidi sonradan yükseltilmesin
                 $posId = DB::table('pms_pos_postings')->insertGetId($base + ['room_number' => (string) $reservation->room?->number,
                     'reservation_id' => $reservation->id, 'folio_id' => $folio->id, 'status' => 'accepted']);
                 $posted = [];
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
                     $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, [
                         'idempotency_key' => $req->idempotencyKey().':'.$n, 'source' => 'simphony', 'outlet_id' => $outlet?->id,
-                        'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId,
+                        'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId, 'amount_is_gross' => true,
                     ] + $foreign);
                 }
                 app(AllowanceService::class)->consume($posted, $reservation->id);   // paket harcama hakkı (çekin neti)
-            });
+            }, PostingService::ATTEMPTS);   // satır anahtarları tekil: yineleme çift yazmaz
         } catch (NightAuditRunningException) {
             return $reject(NightAuditRunningException::CODE, self::AUDIT_RETRY_TEXT);
         } catch (PostingException $e) {
@@ -391,12 +393,13 @@ class MessageHandler
 
         try {
             DB::transaction(function () use ($base, $folio, $tender, $req, $outlet, $propertyId) {
+                $this->lockAccount($folio);
                 $posId = DB::table('pms_pos_postings')->insertGetId($base + ['room_number' => $folio->folio_number, 'folio_id' => $folio->id, 'status' => 'accepted']);
                 $attributes = fn (string $n) => ['idempotency_key' => $req->idempotencyKey().':'.$n, 'source' => 'simphony', 'outlet_id' => $outlet?->id,
                     'reference' => 'CHK '.$req->check.' RVC '.$req->rvc, 'pos_check_number' => $req->check, 'pos_posting_id' => $posId];
                 $lines = $this->converted($propertyId, $this->lines($propertyId, $outlet, $req));
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
-                    $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
+                    $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);
                 }
                 if (abs($req->amount) >= 0.005) {
                     // Satırlar dövizden çevrildiyse ödeme de aynı kurla (çevrilmiş toplam) yazılır
@@ -405,7 +408,7 @@ class MessageHandler
                     $this->postings->payment($folio, TransactionCode::findOrFail($tender->transaction_code_id), $payment, null, $attributes('pay')
                         + ($foreign ? ['foreign_currency' => $foreign['foreign_currency'], 'foreign_amount' => -round($req->amount, 2), 'exchange_rate' => $foreign['exchange_rate']] : []));
                 }
-            });
+            }, PostingService::ATTEMPTS);   // satır anahtarları tekil: yineleme çift yazmaz
         } catch (PostingException $e) {
             $audit = $e instanceof NightAuditRunningException;
             DB::table('pms_pos_postings')->insert($base + ['room_number' => $folio->folio_number, 'status' => 'rejected', 'reject_reason' => $audit ? NightAuditRunningException::CODE : 'posting_error']);
@@ -417,6 +420,13 @@ class MessageHandler
         }
 
         return $frame->reply('IFC_CHG_PST', ['N', 'P', str_pad(Str::limit($label, 30, ''), 30), self::money($req->amount), (string) $folio->id]);
+    }
+
+    /** Ödeme tipinin sanal hesabı: rezervasyon (varsa) ve folyo, çek satırından önce kilitlenir. */
+    private function lockAccount(Folio $folio): void
+    {
+        ReservationLock::rows([$folio->reservation_id]);
+        DB::table('pms_folios')->where('id', $folio->id)->lockForUpdate()->value('id');
     }
 
     /**
@@ -441,14 +451,15 @@ class MessageHandler
                     return $note($reservation ? 'no_open_folio' : 'room_not_found');
                 }
                 DB::transaction(function () use ($lines, $folio, $attributes, $posId, $reservation) {
+                    ReservationLock::rows([$reservation->id]);   // çek satırının yabancı anahtar kilidi sonradan yükseltilmesin
                     // neden (bekliyor / kapanışta tutuldu) folyo kaydıyla aynı işlemde silinir (denetim 7)
                     DB::table('pms_pos_postings')->where('id', $posId)->update(['reservation_id' => $reservation->id, 'folio_id' => $folio->id, 'reject_reason' => null]);
                     $posted = [];
                     foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
-                        $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
+                        $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);
                     }
                     app(AllowanceService::class)->consume($posted, $reservation->id);   // paket harcama hakkı (çekin neti)
-                });
+                }, PostingService::ATTEMPTS);   // satır anahtarları tekil: yineleme çift yazmaz
 
                 return true;
             }
@@ -459,9 +470,10 @@ class MessageHandler
                 return $note('no_tender_mapping');
             }
             DB::transaction(function () use ($lines, $folio, $attributes, $posId, $tender, $req) {
+                $this->lockAccount($folio);
                 DB::table('pms_pos_postings')->where('id', $posId)->update(['folio_id' => $folio->id, 'reject_reason' => null]);
                 foreach ($lines as $n => [$code, $amount, $label, $foreign]) {
-                    $this->postings->charge($folio, $code, $amount, 1, null, $attributes((string) $n) + $foreign);
+                    $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);
                 }
                 if (abs($req->amount) >= 0.005) {
                     $foreign = collect($lines)->pluck(3)->first(fn ($f) => $f !== []);
@@ -469,7 +481,7 @@ class MessageHandler
                     $this->postings->payment($folio, TransactionCode::findOrFail($tender->transaction_code_id), $payment, null, $attributes('pay')
                         + ($foreign ? ['foreign_currency' => $foreign['foreign_currency'], 'foreign_amount' => -round($req->amount, 2), 'exchange_rate' => $foreign['exchange_rate']] : []));
                 }
-            });
+            }, PostingService::ATTEMPTS);   // satır anahtarları tekil: yineleme çift yazmaz
 
             return true;
         } catch (PostingException $e) {

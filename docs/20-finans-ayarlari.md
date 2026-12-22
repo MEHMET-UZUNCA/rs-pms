@@ -374,6 +374,11 @@ Varsayılan (Suite8; otel kararı gelene kadar). Kasa → misafir folyosu → **
   - Faturalanmamış kayıt ters kayıtla çevrilir (bağlı indirim de, docs/20 §5); aktarılmışsa hedef folyodaki kopyası çevrilir.
   - Faturalanmış kayıt değiştirilemez: aynı departman koduyla eksi **düzeltme** satırı (`kind = adjustment`, kaynak `advance_bill`) yazılır;
     kesilmiş fatura değişmez, düzeltme sonraki faturada / iade faturasında (Credit Bill) görünür.
+  - Kısmi düzeltilmiş (Adjust) kayıt **neti kadar** geri alınır (FD-8): faturasızsa düzeltmeler ve kayıt çevrilir, faturalıysa kalan net
+    tutar kadar düzeltme satırı yazılır (vergi ve döviz aslıyla orantılı). Düzeltme satırı kayda bağlıdır: gece yeniden ön faturalanıp yine
+    çözülürse eski kayıt ikinci kez geri verilmez.
+  - Gecenin paket satırıyla açılan **harcama hakkı** da kalkar (FD-7, `AllowanceService::revoke`, durum `revoked`): kullanılmayan kısım için
+    yazılmış alacak geri alınır, kullanılmış kısım harcamanın koduyla misafire yazılır. Paket satırı folyoda elle düzeltilince de aynısı olur.
   - Folyoda oluşan alacak kasadan iade edilir. Denetim `advance_bill_released` (gece, çevrilen, düzeltilen tutar).
   - Mali kayıtlar değişmez ve geceye bağlı kalır: gece silinmez, **iptal** edilir; aynı tarih yeniden konaklamaya girerse (uzatma) o
     satır yeniden kullanılır ve gece kapanışı ya da yeni ön fatura onu yazar.
@@ -454,3 +459,37 @@ işaretliyse zorunlu.
   satırların toplamıdır (HATA-121). **Kur farkı (550) faturaya girmez** (satış değildir, yalnız folyoda kalır); faturadaki "Ödenen" kur
   farkı düşülerek yazılır, toplam ile ödenen tutarlı kalır. Varsayılan (Suite8). Kur sonradan değişse de fatura kendi kuruyla basılır; iade faturası aslının
   dövizini ve kurunu taşır. Varsayılan (Suite8): otel para birimi; döviz fiyatlı rezervasyonda rezervasyonun dövizi önerilir.
+
+## 14. Yönlendirme kuralı (Suite8 Routing / Billing Instruction) — FD-2
+
+Tek kural `PostingService::routedFolio`: elle kayıt, Simphony, gece kapanışı, ön fatura ve günübirlik çıkış aynı yerden sorar.
+
+- Kural yalnız kapsadığı kodu taşır: departman kodu, kod grubu ya da fatura talimatının kodları (`*` = hepsi). Birden çok kural uyarsa en son
+  eklenen geçerlidir. Kodu olmayan fatura talimatı hiçbir kaydı taşımaz.
+- Gece satırlarında (oda, pansiyon, ek paket) her satır kendi koduyla ve **gecenin tarihine** göre yönlenir. Hedef pencere, başka rezervasyon
+  ya da finansal hesap olabilir.
+- Kapsamı boş kural (kod, grup ve talimat yok — grup ana hesabı) yalnız gece satırlarının tamamını taşır; ekstralar misafirde kalır.
+- Hedef hesap kapalıysa kural atlanır, kayıt misafirin 1. penceresinde kalır.
+- Paketin harcama hakkı her durumda gecenin misafirine açılır (FD-15); kullanılmayan `credit` hakkın alacağı ücretin yazıldığı folyoya gider.
+
+## 15. Vergi hariç departman kodu (FD-9)
+
+Departman kodunda "Tutar vergi dahil girilir" kapalıysa girilen fiyat vergisizdir: folyoya **net + vergi** yazılır (önceden yalnız net yazılıyor,
+vergi hiç tahsil edilmiyordu). Folyo bakiyesi, fatura toplamı, günlük gelir ve vergi raporu aynı toplamı verir; kredi limiti de vergili tutarla
+denetlenir. Elle kayıt, gece ücreti, paket, sabit ücret, minibar ve santral ücreti bu kurala uyar; döviz tutarı aynı oranda büyür. Muaf folyoda
+vergi eklenmez.
+
+Tutarı zaten vergili toplam olan kayıtlarda (`amount_is_gross`) vergi içinden ayrılır, tutar değişmez: Simphony çeki, indirim (Rebate), harcama
+hakkı kayıtları, hediye çeki satışı, güvence depozitosu kesintisi, kur farkı, Fidelio devir bakiyesi. Önceden yazılmış kayıtlar değişmez.
+
+## 16. Kapalı departman kodları, ikinci fatura, hesap kapatma (FD-12, FD-14, FD-16)
+
+- **Kapalı bayrakları** (departman kodu kartı) yalnız listede değil sunucuda da uygulanır: *Ödemelerde* folyo tahsilatı, cari tahsilat ve
+  hediye çeki satışı; *Cari hesapta* cari tahsilat; *Folyoda* elle masraf; *Ön kayıtta* henüz giriş yapmamış rezervasyonun folyosuna elle masraf ve
+  tahsilat. Otomatik kayıtları (gece kapanışı, POS) etkilemez.
+- **İkinci fatura:** folyonun ödemeleri önce daha önce kesilmiş (iade edilmemiş) faturalara sayılır; yeni faturanın "ödenen" tutarı kalandır.
+- **Hesap kapatma ve çıkış:** folyo kilitlenir, bakiye kilit altında yeniden okunur; o sırada yazılan masraf kapalı folyoda kalmaz.
+- **Aktarılan / bölünen kayıt izlenir:** ön fatura çözülürken ve iptal / no-show cezası aranırken kaydın bugünkü hali kullanılır — aktarılmış
+  kopya ve bölünmüş parçalar, her sırayla (`Posting::lineage`).
+- **Ücreti yazılmamış geceler** (gece kapanışı kontrolü) rezervasyon numarası, gece ve elle yazılacak tutarla yazar: "30.11.2026: 4.100,00 TRY
+  (100,00 EUR)"; kapanışın kaydında da kalır. Ücretsiz ve house use geceler listelenmez. Tutar oda, pansiyon ve ek paketlerin vergi dahil toplamıdır.

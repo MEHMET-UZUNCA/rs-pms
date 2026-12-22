@@ -2,6 +2,7 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Models\Property;
@@ -22,6 +23,7 @@ class FolioService
         }
 
         return DB::transaction(function () use ($reservation, $window) {
+            ReservationLock::rows([$reservation->id]);   // rezervasyon folyodan önce
             $existing = Folio::query()->where('reservation_id', $reservation->id)->where('window', $window)->lockForUpdate()->first();
             if ($existing) {
                 return $existing;

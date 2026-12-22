@@ -22,10 +22,11 @@
                     <td class="font-semibold">{{ $r->room ?? '—' }}</td><td>{{ $guests[$r->reservation_id] ?? '' }}</td><td>{{ $r->code }}</td><td>{{ $r->name }}</td>
                     <td class="text-right">{{ $r->quantity }}</td><td>{{ $t['cycles'][$r->cycle] ?? $r->cycle }}</td><td>{{ $r->department ? __('pms.codes.values.'.$r->department) : '' }}</td>
                     <td @class(['font-semibold', 'text-ok' => $r->status === 'delivered'])>{{ $t['statuses'][$r->status] ?? $r->status }}</td>
-                    <td>@if ($r->status === 'pending')
-                            <form method="POST" action="{{ route('amenities.update', $r->id) }}">@csrf<input type="hidden" name="status" value="delivered"><button class="btn !h-7">{{ $t['deliver'] }}</button></form>
+                    <td>@if ($r->cycle === 'daily' && $date->gt($businessDate)) {{-- ileri gün: teslim o gün işaretlenir --}}
+                        @elseif ($r->status === 'pending')
+                            <form method="POST" action="{{ route('amenities.update', $r->id) }}">@csrf<input type="hidden" name="date" value="{{ $date->toDateString() }}"><input type="hidden" name="status" value="delivered"><button class="btn !h-7">{{ $t['deliver'] }}</button></form>
                         @elseif ($r->status === 'delivered')
-                            <form method="POST" action="{{ route('amenities.update', $r->id) }}">@csrf<input type="hidden" name="status" value="pending"><button class="btn !h-7">{{ $t['undo'] }}</button></form>
+                            <form method="POST" action="{{ route('amenities.update', $r->id) }}">@csrf<input type="hidden" name="date" value="{{ $date->toDateString() }}"><input type="hidden" name="status" value="pending"><button class="btn !h-7">{{ $t['undo'] }}</button></form>
                         @endif</td>
                 </tr>
             @empty

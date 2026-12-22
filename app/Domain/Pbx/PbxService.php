@@ -367,7 +367,7 @@ class PbxService
                     'idempotency_key' => 'pbx:'.$interface->id.':'.($seq ?: md5($in->text())).':'.$callAt,
                 ]);
                 DB::table('pms_pbx_calls')->insert($log + ['status' => 'posted', 'posting_id' => $posting->id]);
-            });
+            }, PostingService::ATTEMPTS);
         } catch (NightAuditRunningException) {
             return $reject(NightAuditRunningException::CODE, 'NA');   // FIAS AS=NA: gece kapanışı, santral sonra yeniden gönderir
         } catch (PostingException $e) {

@@ -40,6 +40,100 @@
     - `.env` için `chmod 600` eklendi.
 
   Test: `ResetScriptTest`, `RealRecordsTest`, `QueueHeartbeatTest`.
+- **İptal penceresindeki ceza folyoya yazılan tutardır:** vergi hariç ceza kodunda pencere net tutarı gösteriyor, folyoya vergi eklenerek yazılıyordu.
+  Pencere artık vergi dahil toplamı "(vergi dahil)" etiketiyle gösterir; elle yazılan tutar da vergi dahildir ve folyoya aynen geçer. Web API ve
+  gece kapanışı aynı tutarı kullanır. Belge: docs/03. Test: `CancellationPolicyTest`.
+- **No-show cezası yalnız no-show rezervasyona:** kapanışın listesinden sonra yeniden etkinleştirilen rezervasyona ceza yazılmaz (durum kilit
+  altında okunur). Test: `NoShowPenaltyTest`.
+- **Yarıda kalan göç yeniden çalıştırılabilir:** cari fatura bağı, planlanan çıkış, günlük ikram teslimi ve web numarası göçleri yapılmış adımı atlar
+  (MariaDB DDL'i geri almaz); bağlanmış fatura, taşınmış teslim ve verilmiş web numarası ikinci çalıştırmada değişmez. Test: `RerunnableMigrationsTest`.
+- **Kilitlenme (MariaDB 1213) giderildi:** gece fiyatı ve pansiyon değişikliği, blok kotası / bırakma ve folyo kaydı (Simphony dahil) artık çıkış, iptal ve
+  tarih değişikliğiyle aynı sırada kilitler (rezervasyon → oda → oda tipi → kota → folyo). Folyo kaydı yine de kilitlenirse işlem baştan
+  denenir; satır anahtarı tekil olduğundan çift yazılmaz. Simphony çeki rezervasyonu / hesabı çek satırından önce kilitler. Belge: docs/03. Test: `ConcurrencyTest`.
+- **No-show adımı sürerken değişen rezervasyon kapanışı durdurmaz:** bu arada iptal edilen, giriş yapan ya da kesinleşen rezervasyon atlanır, sayılmaz
+  (bekleme listesi iptalinde de). Kat durumu no-show gerçekleşince değişir. Kapanıştaki her hata 500 sayfası yerine ileti verir. Belge: docs/03.
+  Test: `NightAuditNoShowTest`, `ConcurrencyTest`.
+- **Uçtan uca testte "database is locked" giderildi:** DEFERRED SQLite işlemi okuduktan sonra yazmaya geçerken bekleme süresine bakılmadan
+  reddediliyordu; e2e sunucusu IMMEDIATE işlem ve 10 sn bekleme kullanır (`DB_TRANSACTION_MODE`, `DB_BUSY_TIMEOUT`; varsayılanlar değişmedi).
+  Laravel bu ayarı PHP 8.4'ten önce yok saydığından PHP 8.3'te işlem boş bir yazmayla başlatılır.
+- **Blok kotasında paylaşımlı oda tek oda sayılır:** odayı paylaşan üyeler kotadan kişi başına oda düşüyordu; göç eski sayıları yeniler. Kota doluyken
+  paylaşımdan ayrılma reddedilir. Belge: docs/03. Test: `BlockScenarioTest`.
+- **Sistem rolünün izinlerini yalnız sınırsız kullanıcı (admin / SUP) değiştirir;** IT1 kendinde olan izni de `admin` / `SUP` rolünden kaldıramaz.
+  Belge: docs/27. Test: `RoleEscalationTest`.
+- **Harcama hakkı ve web iptali tutarları:** folyoda elle çevrilmiş hak kullanımı, gece çözülünce misafire ikinci kez yazılmaz. Web API iptali, vergi
+  hariç ceza kodunda da folyoya yazılan (vergili) tutarı bildirir. Test: `FinanceFixesTest`, `WebApiTest`.
+- **Birleştirme (finans + rezervasyon): kapanış denetimi ile oda kilidi aynı sırada.** "Dolu odaların durumu" ayarı açıkken gece kapanışının iş gününü
+  ilerletmesi, aynı anda yapılan rezervasyon değişikliğiyle birbirini kilitleyebiliyordu (MariaDB 1213); kapanış da önce odaları kilitler. Blok
+  üyesinde ve tip değişikliğinde bütün oda tipleri baştan kilitlenir. Kapanış yarıdayken eşitlemenin girişi uygulanmaz, "başarısız" olarak
+  raporlanır ve sonraki turda uygulanır. Test: `ConcurrencyTest`, `ParallelPeriodFixesTest`.
+- **Rezervasyon, profil, oda ve rol denetimi: 26 bulgu (Geliştirici 4).** Belge: docs/03 (Rezervasyon ve oda kuralları), 11, 22, 25, 27.
+  - **Çıkışı / girişi geri alma:** çıkış anındaki planlanan tarih geri gelir (`planned_departure_date`), gecesiz uzama yok; oda başkasına verilmiş ya da
+    arızalıysa reddedilir; erken çıkışta toplam kalınan gecelerdir; girişi geri alınan opsiyon opsiyon kalır. Test: `UndoCheckOutRestoreTest`.
+  - **Oda kilidi:** atama, tarih değişikliği, paylaşım, çıkış ve arıza kaydı aynı sırayla kilitler (rezervasyon → oda → oda tipi).
+    Test: `ConcurrencyTest` (MariaDB, ayrı bağlantılar).
+  - **Tarih kuralları:** geçmiş geliş ve içeridekine geçmiş çıkış reddedilir; elle fiyatlı kart kaydı ön faturayı geri alır ve overbooking'i denetler;
+    arızalı odaya uzatılamaz. Eşitleme geçmiş çıkışı uygular. Test: `ReservationDateRulesTest`, `ParallelPeriodScenarioTest`.
+  - **Arıza kaydı:** çıkışı bugün olan / günübirlik misafirli odaya girilemez; başlamamış kaydı kaldırmak odayı kirletmez. Test: `RoomOutageOccupancyTest`.
+  - **No-show:** gelişi geçmiş rezervasyon da kapanışta listelenir ("Gelişi geçmiş") ve no-show olur; blok kotası ve depozito talebi kapanır.
+    İptal ve çıkışta elle açılmış bekleyen depozito talebi de kapanır. Test: `NightAuditNoShowTest`.
+  - **Paylaşım:** farklı odalarda içeridekiler paylaşamaz; ayrılmada müsaitlik denetlenir; ekranlarda tek oda sayılır. Test: `ShareRoomRulesTest`.
+  - **Kart:** çocuk yaş bantları korunur, pazar segmenti gelmemiş gecelere geçer. Test: `ReservationCardKeepTest`.
+  - **Roller:** `admin` / `SUP` kodu değişmez ve alınamaz; "ADMIN" olmuş kod göçle düzelir. Test: `RoleEscalationTest`.
+  - **Web API:** aynı e-postada soyad da eşleşmeli; eşzamanlı tekrar istek tek rezervasyon açar (`web_reference` tekil); ceza yazılamazsa 409;
+    pasif oda tipi ve en çok yetişkin kuralı bütün uçlarda aynı. Test: `WebReservationRulesTest`, `ConcurrencyTest`.
+  - **Diğer:** profil birleştirme dosyaları da taşır (`ProfileMergeAttachmentTest`); her gün tekrarlanan ikram her gün teslim edilir
+    (`DailyAmenityDeliveryTest`).
+- **FD-8: aktarıldıktan sonra bölünen ön fatura satırı da geri alınır:** erken çıkışta misafir kalmadığı gecenin ücretini ödüyordu. Aynı düzeltme
+  aktarılıp bölünen iptal / no-show cezasında. Eski kayıtlar için göç gerekmez.
+- **FD-3: "ücreti yazılmamış geceler" kontrolü** rezervasyon numarası, gece ve elle yazılacak tutarı (otel para birimi, dövizi parantezde) yazar;
+  kapanışın kaydında da kalır. Ücretsiz / house use geceler listelenmez.
+- **Test:** profil konaklama geçmişi testi, FD-11 ile eklenen döviz ve tarih sütunlarını da okur.
+- **FD-12: aynı folyodaki ikinci fatura birincinin ödemesini yeniden göstermez;** ödemeler önce kesilmiş faturalara sayılır, kalan yazılır.
+- **FD-14: hesap kapatma folyoyu kilitleyip bakiyeyi yeniden okur;** o sırada yazılan masraf kapalı hesapta ödenmemiş kalmaz. Aynı düzeltme
+  misafir çıkışında.
+- **FD-16: departman kodunun "Kapalı" bayrakları sunucuda da uygulanır:** Ödemelerde (folyo, cari hesap, hediye çeki satışı), Cari hesapta ve
+  Ön kayıtta — son ikisi ayarda vardı ama hiçbir yerde okunmuyordu. Belge: docs/20. Test: `FinanceFixesTest`.
+- **FD-10: proforma gece kapanışının yazacağı tutarları gösterir:** dövizli geceler 1:1 TL sayılıyor, ek paketler ve ayrıca ücretlendirilen
+  pansiyon hiç görünmüyordu. Artık gece kapanışıyla aynı hesap (`PackagePosting::nightCharges`); kuru girilmemiş dövizde tutar boş, belgede not.
+- **FD-11: tahmin raporları dövizli geceleri otel para birimine çevirir:** farklı dövizler tek toplamda toplanıyordu. Occupancy Forecast,
+  History & Forecast, bireysel / grup tahmini, acente özeti, iptal ve no-show raporları; aynı hata House Status ortalamaları, oda ve profil
+  geçmişi, iptal / no-show cezası, depozito politikası ve kart provizyonu önerisinde de düzeltildi. Kuru olmayan döviz toplama girmez, rapor
+  altında not çıkar. Belge: docs/10. Test: `FinanceFixesTest`.
+- **FD-9: vergi hariç departman kodunda vergi folyoya yazılır:** "Tutar vergi dahil girilir" kapalı kodda folyoya yalnız net tutar yazılıyor,
+  vergi tahsil edilmiyordu. Folyo, fatura, günlük gelir ve kredi limiti artık net + vergi üzerinden; Simphony çeki gibi zaten vergili
+  tutarlar büyümez. Eski kayıtlar değişmez. Belge: docs/20 §15. Test: `FinanceFixesTest`.
+- **FD-7: ön faturası çözülen gecenin harcama hakkı da kalkar:** erken çıkışta gecenin ücreti geri alınıyor, hakkı açık kalıp çıkışta ikinci
+  kez alacak yazılıyordu. Paket satırı geri alınınca hak kapanır; yazılmış alacak geri alınır, kullanılmış kısım misafire yazılır. Folyoda
+  elle düzeltilen paket satırında da aynı.
+- **FD-8: düzeltilmiş ön fatura gecesi neti kadar geri alınır:** kısmi düzeltme (Adjust) olan gecede konaklama kısaltılamıyor, faturalıysa
+  fazla alacak yazılıyordu. Fatura düzeltme satırı artık döviz ve vergiyi aslıyla orantılı taşır; aynı gece iki kez ön faturalanıp çözülünce
+  eski kayıt ikinci kez geri verilmez. Belge: docs/20 §9. Test: `FinanceFixesTest`.
+- **FD-4: folyoda düzeltilen şehir hesabı (City Ledger) ödemesi cari faturayı da kapatır:** ödeme düzeltilince cari hesaptaki fatura açık
+  kalıyordu. Kayıt faturaya bağlanır (`pms_ar_invoices.posting_id`, göç eski kayıtları da bağlar); ikisi aynı işlemde çevrilir. Fatura
+  ödenmiş, dağıtılmış, silinmiş ya da aktarılmışsa düzeltme açıklamayla reddedilir. Bu sürümden önce düzeltilmiş ödemelerin açık kalmış cari
+  faturaları kendiliğinden kapanmaz; cari hesapta elle düzeltilir.
+- **FD-5: cari hesap yalnız otel para biriminde:** şehir hesabı tutarı dövizli cari hesaba çevrilmeden yazılıyordu. Yeni hesapta başka para
+  birimi seçilemez, eski dövizli hesaba şehir hesabı aktarımı reddedilir.
+- **FD-13: bir tahsilat iki kez iptal edilemez:** aynı anda gelen iki istek tahsilatı iki kez çevirebiliyordu. Tahsilat kilitlenir, denetim
+  kilit altında yapılır, veritabanında da tekil dizin vardır. Göç eski çift iptallerden ilkini bırakır; fazlasını silmez, bağını kaldırıp
+  açıklamasına "Çift iptal" yazar (bakiye değişmez, hesapta görülüp düzeltilir). Belge: docs/17. Test: `FinanceFixesTest`.
+- **FD-3: gece kapanışı bitmeden giriş yapılmaz (Suite8):** kapanış no-show adımından sonra yarıda kalmışken giriş yapan misafirin o gecesi hiç
+  ücretlendirilmiyordu. O günün kapanışı çalışırken ya da no-show adımından sonra yarıdayken giriş, girişi / çıkışı geri alma, yazılmamış gecesi
+  olan misafirin çıkışı ve o geceyi değiştiren işlemler (tarih, fiyat, pansiyon, paket, sabit ücret, kalem) "önce kapanışı tamamlayın"
+  iletisiyle reddedilir. Yeni ön kontrol "Ücreti yazılmamış gecesi olan içerideki misafirler" eskiden kaybolan geceleri de gösterir (kapanışı
+  durdurmaz). Belge: docs/03. Test: `FinanceFixesTest`.
+- **FD-2: fatura talimatı gece kapanışında da yalnız kendi kodlarını taşır:** finansal hesaba giden her talimat ("Yalnız telefon" bile) gece
+  kapanışında bütün oda ve pansiyonu hesaba yazıyordu. Gece kapanışı, ön fatura ve günübirlik çıkış artık gündüzle aynı kuralı kullanır
+  (`PostingService::routedFolio`), her satır kendi departman koduyla ve gecenin tarihine göre yönlenir; hedef pencere ve hedef rezervasyon da
+  geçerlidir. Kapsamı boş grup ana hesabı kuralı eskisi gibi oda ve pansiyonun tamamını alır. Belge: docs/20. Test: `FinanceFixesTest`.
+- **FD-15: ücreti grup hesabına yönlenen misafirin harcama hakkı açılır:** hak gecenin rezervasyonuna yazılır (kullanılmayan "credit" hak
+  ücreti ödeyen hesaba döner). Test: `FinanceFixesTest`.
+- **FD-1: iptal edilen para vardiyanın beklenen kasasından düşer:** folyodaki ters kayıt vardiyasız yazılıyordu, iptal edilen nakit kasa
+  kapanışında eksik görünüyordu. Ters kayıt artık işlemi yapanın açık vardiyasına, döviz tutarıyla yazılır (aslının vardiyası kapalıysa da).
+  Aktarılmış ödeme kopyası, bölünen paid-out ve paid-out düzeltmesi de aynı kuralda. Belge: docs/19. Test: `FinanceFixesTest`.
+- **FD-6: ters kayıt ve aktarım dövizi taşır:** ters kayıt, aktarım, bölme ve düzeltme satırları para birimini, döviz tutarını ve kuru
+  kaybediyordu; iptal edilen EUR depozito iade edilebiliyor, elde duran TRY depozito iade edilemiyordu. Girişte depozito → misafir defteri
+  aktarımı da para birimi başına yazılır. İade sınırı çevrilmiş ödemeyi alınmış saymaz (düzeltmeden önceki kayıtlarda da). Test: `FinanceFixesTest`.
 - **Denetim 8 (ek): santral dinleyicisi açık işlem varken veritabanı bağlantısını bırakmaz; testler MariaDB'de de geçer:** dinleyici
   MariaDB zaman aşımına karşı her turda bağlantıyı bırakıyor. Açık bir işlem varken bırakmak işlemi sessizce geri alır. Artık yalnız
   işlem yokken bırakılır; dinleyicide tur sonunda işlem açık kalmaz, davranış değişmez. MariaDB'de testin işlemi geri alınıyordu ve

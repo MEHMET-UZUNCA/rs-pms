@@ -2,6 +2,8 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
@@ -35,17 +37,31 @@ class FixedChargeService
             throw new ReservationException(__('pms.err.fixed_dates', ['from' => $reservation->arrival_date->format('d.m.Y'), 'to' => $lastNight->format('d.m.Y')]));
         }
 
-        return DB::table('pms_fixed_charges')->insertGetId([
-            'reservation_id' => $reservation->id, 'transaction_code_id' => $data['transaction_code_id'], 'description' => $data['description'] ?? null,
-            'quantity' => $data['quantity'], 'amount' => $data['amount'], 'frequency' => $data['frequency'],
-            'date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'folio_window' => $data['folio_window'] ?? 1,
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        return DB::transaction(function () use ($reservation, $data, $from, $to) {
+            ReservationLock::rows([$reservation->id]);   // tek kilit sırası: rezervasyon otel satırından önce
+            if ($reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from->toDateString(), $to->toDateString());   // FD-3
+            }
+
+            return DB::table('pms_fixed_charges')->insertGetId([
+                'reservation_id' => $reservation->id, 'transaction_code_id' => $data['transaction_code_id'], 'description' => $data['description'] ?? null,
+                'quantity' => $data['quantity'], 'amount' => $data['amount'], 'frequency' => $data['frequency'],
+                'date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'folio_window' => $data['folio_window'] ?? 1,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
     }
 
     public function delete(Reservation $reservation, int $id): void
     {
-        DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $id)->delete();
+        DB::transaction(function () use ($reservation, $id) {
+            ReservationLock::rows([$reservation->id]);   // tek kilit sırası: rezervasyon otel satırından önce
+            $row = DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $id)->first();
+            if ($row && $reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, (string) $row->date_from, (string) $row->date_to);   // FD-3
+            }
+            DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $id)->delete();
+        });
     }
 
     /** Ücret bu gece yazılacak mı? */
@@ -86,10 +102,9 @@ class FixedChargeService
             $folio = Folio::query()->where('reservation_id', $reservation->id)->where('window', $charge->folio_window)->where('status', 'open')->first()
                 ?? $this->folios->window($reservation, (int) $charge->folio_window);
             $code = TransactionCode::query()->findOrFail($charge->transaction_code_id);
-            $amount = round((float) $charge->amount * (float) $charge->quantity, 2);
-            $this->postings->charge($folio, $code, (float) $charge->amount, (float) $charge->quantity, $charge->description ?: $code->name, [
+            $amount = (float) $this->postings->charge($folio, $code, (float) $charge->amount, (float) $charge->quantity, $charge->description ?: $code->name, [
                 'source' => 'fixed_charge', 'posted_by' => $userId, 'stay_date' => $businessDate, 'idempotency_key' => "fixed:{$businessDate}:{$charge->id}",
-            ]);
+            ])->amount;
             DB::table('pms_fixed_charges')->where('id', $charge->id)->update(['last_posted_date' => $businessDate, 'updated_at' => now()]);
             $count++;
             $total += $amount;

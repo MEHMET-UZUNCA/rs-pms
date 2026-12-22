@@ -69,7 +69,10 @@ class NightAuditPostingGateTest extends DomainTestCase
 
         // bir adımda beklenmeyen hata: kapanış "failed" olur, adım hatasıyla; kayıtlar yeniden açılır
         NightAuditAnswers::save($this->property, array_fill_keys(array_keys(NightAuditAnswers::get($this->property)), 'continue'), null);
-        $this->mock(PostingService::class, fn ($m) => $m->shouldReceive('charge')->andThrow(new \RuntimeException('disk dolu')));
+        $this->mock(PostingService::class, function ($m) {
+            $m->shouldReceive('routedFolio')->andReturn(null);
+            $m->shouldReceive('charge')->andThrow(new \RuntimeException('disk dolu'));
+        });
         try {
             $audit();
             $this->fail('crash expected');

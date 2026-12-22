@@ -186,3 +186,15 @@ paylaş**. Kayıt `pms_saved_reports` (rapor anahtarı `dataset`, süzgeçler `f
   görünmez. Paylaşmak ve paylaşılanı silmek `reports.saved_share` (SUP, IT1, FOM, GMH, ACC); herkes kendi favorisini siler. Başkasının
   özel favorisi görünmez.
 - Gece kapanışı rapor paketine favori eklemek bu partide yok (paket sabit listeyle: `ReportCatalog::NIGHT_AUDIT_PACK`).
+
+## Dövizli fiyatlar (FD-10, FD-11)
+
+Gelir toplayan raporlarda dövizli gece fiyatı **otel para birimine çevrilir**: yazılmış gecede kaydın kuru, diğer gecelerde gecenin tarihindeki
+(yoksa öncesindeki son) fiyat kodu kuru, o yoksa folyo kuru — gece kapanışıyla aynı kural (`ExchangeRateService::rateCodeRate`). Occupancy
+Forecast, History & Forecast, bireysel / grup tahmini, acente özeti, iptal ve no-show raporları; House Status ortalamaları, oda geçmişi ve
+profil geçmişindeki planlanan gelir de böyledir. Kuru hiç girilmemiş dövizdeki tutar toplama girmez (1:1 sayılmaz); raporun altında not çıkar
+(CSV'de son satır). Fiyat koduna / segmente göre istatistikler döviz sütunuyla ayrı satırda kalır.
+
+Proforma, gece kapanışının yazacağı satırları gösterir: dövizli gece çevrilmiş tutarla (döviz tutarı parantezde), ayrıca ücretlendirilen
+pansiyon ve ek paketler kendi satırında. İptal / no-show cezası ve depozito politikası da dövizli geceyi çevirerek hesaplanır; kur yoksa ceza
+metninde yazar, yeni depozito isteği açılmaz, bekleyen istek değişmez.

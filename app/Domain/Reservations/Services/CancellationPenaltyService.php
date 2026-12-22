@@ -2,6 +2,10 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Core\Services\TaxCalculator;
+use App\Domain\Cashiering\Services\TaxExemptionService;
+use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
@@ -38,6 +42,8 @@ class CancellationPenaltyService
     }
 
     /**
+     * amount = folyoya yazılacak tutar: vergi hariç ceza kodunda vergi dahil toplam.
+     *
      * @return array{amount: float, currency: string, policy: string, rule: string, rule_id: int}|null politika ya da geçerli kural yoksa null
      */
     public function penalty(Reservation $reservation, bool $noShow = false, ?CarbonImmutable $at = null): ?array
@@ -66,7 +72,12 @@ class CancellationPenaltyService
         // HATA-102: etkin rezervasyonda kısaltmada kalan ön faturalı (iptal) geceler sayılmaz; iptal / no-show rezervasyonun bütün geceleri iptaldir
         $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)
             ->when(! in_array($reservation->status, ['cancelled', 'no_show'], true), fn ($q) => $q->where('status', '<>', 'cancelled'))
-            ->orderBy('stay_date')->pluck('amount')->map(fn ($a) => (float) $a);
+            ->orderBy('stay_date')->get(['amount', 'currency_code']);
+        // FD-11: ceza otel para birimindedir; dövizli gece fiyat kodu kuruyla çevrilir. Kuru girilmemiş gece hesaba girmez ve kural metninde yazar
+        $rates = app(ExchangeRateService::class);
+        $currencies = $nights->pluck('currency_code')->unique()->mapWithKeys(fn ($c) => [(string) $c => $rates->rateCodeRate((int) $property->id, $c, $at->toDateString())]);
+        $missing = ! in_array($rule->penalty_type, ['nights', 'percent'], true) ? '' : $currencies->filter(fn ($rate) => $rate === null)->keys()->implode(', ');
+        $nights = $nights->map(fn ($n) => round((float) $n->amount * (float) $currencies[(string) $n->currency_code], 2));
         $amount = match ($rule->penalty_type) {
             'nights' => $nights->take(max(0, (int) round((float) $rule->penalty_value)))->sum(),
             'percent' => $nights->sum() * (float) $rule->penalty_value / 100,
@@ -74,10 +85,33 @@ class CancellationPenaltyService
         };
 
         return [
-            'amount' => round($amount, 2), 'currency' => $property->base_currency, 'policy' => trim($policy->code.' '.$policy->name), 'rule_id' => (int) $rule->id,
+            'amount' => $this->folioAmount($reservation, round($amount, 2)), 'currency' => $property->base_currency, 'policy' => trim($policy->code.' '.$policy->name), 'rule_id' => (int) $rule->id,
             'rule' => __('pms.pol.rule_text', ['days' => (int) $rule->days_before_arrival, 'hour' => $rule->hour ? substr((string) $rule->hour, 0, 5) : '00:00',
-                'penalty' => $this->penaltyText($rule->penalty_type, (float) $rule->penalty_value, $property->base_currency)]),
+                'penalty' => $this->penaltyText($rule->penalty_type, (float) $rule->penalty_value, $property->base_currency)])
+                .($missing !== '' ? ' — '.__('pms.pol.no_rate', ['currency' => $missing]) : ''),
         ];
+    }
+
+    private function folioAmount(Reservation $reservation, float $amount): float
+    {
+        $code = $this->code((int) $reservation->property_id);
+
+        return $code ? app(PostingService::class)->chargeTotal($this->guestFolio($reservation), $code, $amount) : $amount;
+    }
+
+    /** Ceza folyoda vergili mi (pencerede "vergi dahil" yazar): kodun vergisi var ve rezervasyon bu koddan muaf değil. */
+    public function taxIncluded(Reservation $reservation): bool
+    {
+        $code = $this->code((int) $reservation->property_id);
+
+        return $code && ! app(TaxExemptionService::class)->applicable($this->guestFolio($reservation), $code)
+            && app(TaxCalculator::class)->split($code, 100, Property::query()->findOrFail($reservation->property_id)->current_business_date)['tax'] > 0;
+    }
+
+    /** Yalnız vergi / muafiyet hesabı için; pencere açmaz. */
+    private function guestFolio(Reservation $reservation): Folio
+    {
+        return (new Folio)->forceFill(['property_id' => $reservation->property_id, 'reservation_id' => $reservation->id, 'window' => 1]);
     }
 
     public function penaltyText(string $type, float $value, string $currency): string
@@ -93,7 +127,7 @@ class CancellationPenaltyService
 
     /**
      * Cezayı rezervasyonun 1. penceresine yazar. $computed hesaplanan tutardır: kullanıcı değiştirdiyse (ya da sıfırladıysa) neden zorunludur
-     * ve denetim kaydına ikisi birlikte yazılır. Tutar 0 ise kayıt atılmaz, yalnız denetim kaydı kalır.
+     * ve denetim kaydına ikisi birlikte yazılır. Tutar vergi dahildir, folyoya aynen geçer. Tutar 0 ise kayıt atılmaz, yalnız denetim kaydı kalır.
      *
      * @param  'cancellation'|'no_show'  $type
      * @param  ?string  $via  kayıt nereden geldi (ör. 'api': Web API iptali); denetim kaydına ve kaydın notuna yazılır
@@ -124,6 +158,7 @@ class CancellationPenaltyService
             $text = __('pms.pol.posting_'.$type, ['no' => $reservation->confirmation_number]);
             $posting = app(PostingService::class)->charge($folio, $code, $amount, 1, $text, [
                 'source' => self::SOURCES[$type], 'posted_by' => $userId, 'note' => $changed ? $reason : ($via ? 'via '.$via : null), 'no_rebate' => true, 'no_routing' => true,
+                'amount_is_gross' => true,   // tutar ekrandaki gibi folyo toplamıdır (vergi dahil)
             ]);
         }
         Audit::record('reservation', $reservation->id, $type.'_penalty', $changed ? ['computed' => $computed] : null,
@@ -133,7 +168,7 @@ class CancellationPenaltyService
     }
 
     /**
-     * Rezervasyonda geçerli (çevrilmemiş) ceza kayıtları. Başka pencereye / hesaba aktarılan ceza aktarım zinciri boyunca izlenir (aktarımda
+     * Rezervasyonda geçerli (çevrilmemiş) ceza kayıtları. Başka pencereye / hesaba aktarılan ya da bölünen ceza izlenir (aktarımda
      * kaynak kayıt ters kayıtla kapanır, kopyanın source alanı boştur); düzeltmeyle çevrilmiş ceza geçersizdir. Döner: geçerli kopyalar.
      *
      * @param  list<'cancellation'|'no_show'>  $types
@@ -143,31 +178,9 @@ class CancellationPenaltyService
     {
         $ids = DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $reservation->id)
             ->whereIn('p.source', array_map(fn ($t) => self::SOURCES[$t], $types))->where('p.amount', '>', 0)->whereNull('p.reversal_of_id')->pluck('p.id');
-        $live = [];
-        foreach ($ids as $id) {
-            if ($found = $this->live((int) $id)) {
-                $live[] = $found;
-            }
-        }
+        $live = Posting::query()->whereIn('id', $ids)->get()->flatMap(fn (Posting $p) => $p->lineage())->whereNull('reversed_by_id')->pluck('id');
 
-        return Posting::query()->whereIn('id', $live ?: [0])->orderBy('id')->get();
-    }
-
-    private function live(int $id, int $depth = 0): ?int
-    {
-        $row = DB::table('pms_postings')->where('id', $id)->first(['id', 'reversed_by_id']);
-        if (! $row || $depth > 20) {
-            return null;
-        }
-        if (! $row->reversed_by_id) {
-            return (int) $row->id;
-        }
-        if (DB::table('pms_postings')->where('id', $row->reversed_by_id)->value('kind') !== 'transfer') {
-            return null;
-        }
-        $copy = DB::table('pms_postings')->where('transfer_from_id', $row->id)->value('id');
-
-        return $copy ? $this->live((int) $copy, $depth + 1) : null;
+        return Posting::query()->whereIn('id', $live)->orderBy('id')->get();
     }
 
     /** Ceza departman kodu: Genel ayarlar → Kasa → ceza kodu; yoksa ilk etkin no-show kodu. */

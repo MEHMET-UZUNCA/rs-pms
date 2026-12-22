@@ -530,6 +530,13 @@ Uygulamaya geçiş:
 2. Uçtan uca testler (tests/e2e) `CSP_ENFORCE=true` ile çalıştırılır; tarayıcı konsolunda CSP hatası olmamalı.
 3. İkisi de temizse `.env` `CSP_ENFORCE=true`, `php artisan config:cache`.
 
+## Sistem rolleri (admin, SUP)
+
+- `admin` ve `SUP` rolleri sınırsızdır; yetki sınırı bunları koddan tanır (`UserAdminService::SYSTEM_ROLES`, harf farkına bakmaz).
+- Kodları değişmez, silinmezler; başka rol bu kodları alamaz. Adları düzenlenebilir; izinlerini yalnız sınırsız (admin / SUP) kullanıcı değiştirir.
+- Sınırsız rolü yalnız sınırsız kullanıcı verir; izin satırları azaltılmış olması bunu değiştirmez.
+- Kullanıcı yönetme sınırı hedefin **bütün tesislerdeki** rollerine bakar (hesap ve şifre ortaktır).
+
 ## 27.8 Bağımlılıklar ve vekil sunucu (TrustProxies)
 
 **Bağımlılık güvenlik uyarıları (22.12.2026).** `composer audit` kilitli sürümlerde 10 pakette 51 uyarı buldu (yüksek: guzzle,
