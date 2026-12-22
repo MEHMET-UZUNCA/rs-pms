@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **eslesme.json ile eşlenmiş eksik kod**: Fidelio kodu eslesme.json ile çevrildiyse (RACK → BAR) eksik kod listesi, hata notu, aktarım
+  raporu, "Tanımı aç" ve bekleyen kodlar artık eşlenmiş RS PMS kodunu (BAR) kullanır; ekran ikisini "RACK → BAR" diye gösterir. Önceden
+  Fidelio kodu açılıyor, aktarım yine eşlenmiş kodu arayıp bulamıyordu. Yeni sütun `pms_legacy_missing_codes.source_code`. (M.U)
 - **Atlanan devir bakiyesi ayrı raporlanır**: Fidelio yerel birimi tutmayan rezervasyonun devri aktarılmaz; atlanan tutar artık para
   birimine göre ayrı toplamda ve rezervasyon sayısıyla sonuçta, panelde ve komut çıktısında görünür ("Fidelio = aktarılan" eşitliği onu
   gizlemez). Mutabakat o rezervasyon için "devir aktarılmadı" satırı yazar, ötekileri karşılaştırmayı sürdürür (önceden bütün bakiye

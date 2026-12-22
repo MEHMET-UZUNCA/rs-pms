@@ -143,7 +143,7 @@
                         {{-- Eksik kod varken rezervasyon aktarımı başlamadan açık uyarı (bu kodlu rezervasyonlar aktarılmaz) --}}
                         <div class="flash flash-error mx-3 mt-2" data-sync-missing-codes="{{ $missingCodes->count() }}">
                             {{ __('pms.migration.missing.warning', ['count' => $missingCodes->count(),
-                                'codes' => $missingCodes->take(10)->map(fn ($m) => __('pms.migration.missing.kinds.'.$m->kind).' '.$m->code)->implode(', ').($missingCodes->count() > 10 ? ' …' : '')]) }}
+                                'codes' => $missingCodes->take(10)->map(fn ($m) => __('pms.migration.missing.kinds.'.$m->kind).' '.$m->label)->implode(', ').($missingCodes->count() > 10 ? ' …' : '')]) }}
                             <a class="underline" href="{{ route('setup.migration') }}#missing-codes">{{ __('pms.migration.missing.title') }}</a>
                         </div>
                     @endif

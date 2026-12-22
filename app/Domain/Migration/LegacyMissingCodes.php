@@ -33,7 +33,9 @@ final class LegacyMissingCodes
     /**
      * Aktarımın gördüğü eksik kodlar: tür → kod → [count, desc, currency]. Bilinmeyen tür yazılmaz (ülke / dil profil raporunda).
      *
-     * @param  array<string, array<string, array{count: int, desc?: ?string, currency?: ?string}>>  $seen
+     * Kod, eslesme.json çevirisinden sonra RS PMS'te aranan koddur; çevrilmişse Fidelio kodu source_code'da (ekranda "AAA → BBB").
+     *
+     * @param  array<string, array<string, array{count: int, desc?: ?string, currency?: ?string, source?: ?string}>>  $seen
      */
     public static function record(int $propertyId, array $seen, string $system = FidelioImporter::SYSTEM): void
     {
@@ -44,15 +46,16 @@ final class LegacyMissingCodes
                 if ($code === '') {
                     continue;
                 }
+                $source = isset($info['source']) && trim((string) $info['source']) !== '' ? mb_substr(trim((string) $info['source']), 0, 50) : null;
                 $desc = isset($info['desc']) && trim((string) $info['desc']) !== '' ? mb_substr(trim((string) $info['desc']), 0, 120) : null;
                 $key = ['property_id' => $propertyId, 'legacy_system' => $system, 'kind' => $kind, 'code' => $code];
-                $row = DB::table('pms_legacy_missing_codes')->where($key)->first(['id', 'description', 'currency_code']);
+                $row = DB::table('pms_legacy_missing_codes')->where($key)->first(['id', 'description', 'currency_code', 'source_code']);
                 if ($row) {
                     DB::table('pms_legacy_missing_codes')->where('id', $row->id)->update(['occurrences' => DB::raw('occurrences + '.max(1, (int) $info['count'])),
                         'description' => $row->description ?? $desc, 'currency_code' => $row->currency_code ?? ($info['currency'] ?? null),
-                        'last_seen_at' => $now, 'updated_at' => $now]);
+                        'source_code' => $source ?? $row->source_code, 'last_seen_at' => $now, 'updated_at' => $now]);
                 } else {
-                    DB::table('pms_legacy_missing_codes')->insertOrIgnore($key + ['description' => $desc, 'currency_code' => $info['currency'] ?? null,
+                    DB::table('pms_legacy_missing_codes')->insertOrIgnore($key + ['description' => $desc, 'currency_code' => $info['currency'] ?? null, 'source_code' => $source,
                         'occurrences' => max(1, (int) $info['count']), 'first_seen_at' => $now, 'last_seen_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
                 }
             }
@@ -76,6 +79,7 @@ final class LegacyMissingCodes
             return ! isset($existing[$r->kind][Str::upper($r->code)]);
         })->map(function ($r) {
             $r->openable = isset(self::OPENABLE[$r->kind]);
+            $r->label = FidelioImporter::mappedLabel((string) $r->code, $r->source_code ?? null);   // "AAA → BBB" (Fidelio → RS PMS)
 
             return $r;
         })->values();
@@ -110,7 +114,7 @@ final class LegacyMissingCodes
                 throw new \InvalidArgumentException(__('pms.migration.missing.too_long', ['code' => $m->code, 'max' => $max]));
             }
             $name = mb_substr($m->description ?: $m->code, 0, ColumnLengths::of($table)['name'] ?? 100);
-            $values = ['property_id' => $propertyId, 'code' => $m->code, 'name' => $name, 'is_active' => true, 'legacy_id' => $m->code,
+            $values = ['property_id' => $propertyId, 'code' => $m->code, 'name' => $name, 'is_active' => true, 'legacy_id' => $m->source_code ?: $m->code,
                 'legacy_opened_at' => now(), 'created_at' => now(), 'updated_at' => now()];
             if ($table === 'pms_rate_codes') {
                 $room = DB::table('pms_transaction_codes')->where('property_id', $propertyId)->where('code', self::ROOM_REVENUE_CODE)->value('id');

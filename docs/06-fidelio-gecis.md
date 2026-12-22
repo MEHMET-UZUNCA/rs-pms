@@ -75,6 +75,10 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 { "rate_codes": { "RACK": "BAR" }, "market_segments": { "IN": "IND" }, "reservation_types": { "6PM": "OPT" }, "countries": { "XX": "CY" } }
 ```
 
+Eşlenmiş kod RS PMS'te yoksa eksik olan eşlenmiş koddur (`RACK → BAR`'da `BAR`): Geçiş Merkezi'nin eksik kod listesi, hata notu, aktarım
+raporu ve "Tanımı aç" onu kullanır (açılan tanımın `legacy_id`'si Fidelio kodu `RACK`); ekran ikisini birlikte "RACK → BAR" diye gösterir
+(`pms_legacy_missing_codes.source_code`). Eşleme yalnız klasörden (CSV) aktarımda okunur.
+
 Döviz: otelin ödeme dövizleri EUP ("Pay Euro") ve USP ("Pay US Dollar") RS PMS'te ayrı satırdır (2 hane, Fidelio kimliği `legacy_id`'ye
 yazılabilir); EUR / USD'ye çevrilmez. Bankadaki karşılıkları kur kuralında (`source_currency_code` EUR / USD; kur elle, otomatik değil)
 durur; dış çıktılar (Logo fişinde `CURR_TRANS`) bu karşılığı kullanır (`App\Support\CurrencyIso`). TRL → TRY gibi eski kod eşlemesi

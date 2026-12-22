@@ -1548,7 +1548,7 @@ class FidelioImporter
         foreach (['room_types' => $roomTypeId, 'rate_codes' => $rateCodeId, 'market_segments' => $marketId, 'source_codes' => $sourceId] as $kind => $found) {
             if ($found === null) {
                 $code = $this->s($head, $required[$kind]);
-                $absent[] = self::codeNote($kind, $code);
+                $absent[] = $code === null ? self::codeNote($kind, null) : self::codeNote($kind, (string) ($this->map[$kind][$code] ?? $code), $code);   // eslesme.json: AAA → BBB
             }
         }
         if ($absent) {
@@ -2071,9 +2071,17 @@ class FidelioImporter
      * Eksik / boş kod notu (MigrationNote: ekranın dilinde, kod görünür). Serbest metin "'KOD' RS PMS'te yok" SafeError'da tırnak içi
      * kişisel veri sayılıp "'…'" olarak maskeleniyordu; hata listesinde hangi kodun eksik olduğu görünmüyordu (prova bulgusu).
      */
-    private static function codeNote(string $kind, ?string $code): string
+    /** Eksik kod notu; eslesme.json ile çevrilmişse aranan (RS PMS) kod ve Fidelio kodu birlikte: "AAA → BBB" */
+    private static function codeNote(string $kind, ?string $code, ?string $source = null): string
     {
-        return $code === null ? MigrationNote::make('pms.migration.code_empty', ['kind' => $kind]) : MigrationNote::make('pms.migration.code_missing', ['kind' => $kind, 'code' => $code]);
+        return $code === null ? MigrationNote::make('pms.migration.code_empty', ['kind' => $kind])
+            : MigrationNote::make('pms.migration.code_missing', ['kind' => $kind, 'code' => self::mappedLabel($code, $source)]);
+    }
+
+    /** Eslesme.json ile çevrilmiş kodun gösterimi: "AAA → BBB" (Fidelio → RS PMS); çevrilmemişse kod. */
+    public static function mappedLabel(string $code, ?string $source): string
+    {
+        return $source !== null && $source !== '' && Str::upper($source) !== Str::upper($code) ? $source.' → '.$code : $code;
     }
 
     /** Kod → id; eslesme.json çevirisi uygulanır. Bulunamayan zorunlu kod hata, isteğe bağlı kod rapora "eksik kod" olarak yazılır. */
@@ -2096,21 +2104,24 @@ class FidelioImporter
         }
         $id = $this->lookups[$table][Str::upper($mapped)] ?? null;
         if ($id === null) {
-            $this->report['missing_codes'][$kind][$code] = ($this->report['missing_codes'][$kind][$code] ?? 0) + 1;
-            $this->issues[] = [$kind, 'unknown_code', $code];
-            $this->seen($kind, $code, $desc, $currency);
+            // Eksik olan eşlenmiş (RS PMS'te aranan) koddur: liste, "Tanımı aç" ve pending() onu kullanır; Fidelio kodu yanında gösterilir
+            $label = self::mappedLabel($mapped, $code);
+            $this->report['missing_codes'][$kind][$label] = ($this->report['missing_codes'][$kind][$label] ?? 0) + 1;
+            $this->issues[] = [$kind, 'unknown_code', $label];
+            $this->seen($kind, $mapped, $desc, $currency, $mapped !== $code ? $code : null);
             if ($required) {
-                throw new \RuntimeException(self::codeNote($kind, $code));
+                throw new \RuntimeException(self::codeNote($kind, $mapped, $code));
             }
         }
 
         return $id;
     }
 
-    private function seen(string $kind, string $code, ?string $desc = null, ?string $currency = null): void
+    private function seen(string $kind, string $code, ?string $desc = null, ?string $currency = null, ?string $source = null): void
     {
-        $s = $this->missingSeen[$kind][$code] ?? ['count' => 0, 'desc' => null, 'currency' => null];
-        $this->missingSeen[$kind][$code] = ['count' => $s['count'] + 1, 'desc' => $s['desc'] ?? $desc, 'currency' => $s['currency'] ?? $currency];
+        $s = $this->missingSeen[$kind][$code] ?? ['count' => 0, 'desc' => null, 'currency' => null, 'source' => null];
+        $this->missingSeen[$kind][$code] = ['count' => $s['count'] + 1, 'desc' => $s['desc'] ?? $desc, 'currency' => $s['currency'] ?? $currency,
+            'source' => $s['source'] ?? $source];
     }
 
     /**
@@ -2160,8 +2171,9 @@ class FidelioImporter
         $mapped = (string) ($this->map['countries'][$code] ?? $code);
         $found = $this->lookups['countries'][Str::upper($mapped)] ?? null;
         if ($found === null) {
-            $this->report['missing_codes']['countries'][$code] = ($this->report['missing_codes']['countries'][$code] ?? 0) + 1;
-            $this->issues[] = ['countries', 'unknown_code', $code];
+            $label = self::mappedLabel($mapped, $code);
+            $this->report['missing_codes']['countries'][$label] = ($this->report['missing_codes']['countries'][$label] ?? 0) + 1;
+            $this->issues[] = ['countries', 'unknown_code', $label];
         }
 
         return $found;
@@ -2179,8 +2191,9 @@ class FidelioImporter
         $mapped = Str::upper((string) ($this->map['languages'][$code] ?? $code));
         $found = self::LANGUAGES[$mapped] ?? (in_array(Str::lower($mapped), self::ISO_LANGUAGES, true) ? Str::lower($mapped) : null);
         if ($found === null) {
-            $this->report['missing_codes']['languages'][$code] = ($this->report['missing_codes']['languages'][$code] ?? 0) + 1;
-            $this->issues[] = ['languages', 'unknown_code', $code];
+            $label = self::mappedLabel($mapped, $code);
+            $this->report['missing_codes']['languages'][$label] = ($this->report['missing_codes']['languages'][$label] ?? 0) + 1;
+            $this->issues[] = ['languages', 'unknown_code', $label];
         }
 
         return $found;

@@ -168,7 +168,7 @@
                             @foreach ($missingCodes as $mc)
                                 <tr data-missing-code="{{ $mc->kind }}:{{ $mc->code }}">
                                     <td class="whitespace-nowrap">{{ $m['missing']['kinds'][$mc->kind] ?? $mc->kind }}</td>
-                                    <td class="font-mono whitespace-pre">{{ $mc->code }}</td>
+                                    <td class="font-mono whitespace-pre" @if ($mc->source_code) data-missing-source="{{ $mc->source_code }}" @endif>{{ $mc->label }}</td>
                                     <td>{{ $mc->description }}</td>
                                     <td class="text-right" title="{{ $m['missing']['last_seen'] }}: {{ $dt($mc->last_seen_at) }}">{{ $mc->occurrences }}</td>
                                     <td class="text-right whitespace-nowrap">

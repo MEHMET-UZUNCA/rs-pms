@@ -3,6 +3,7 @@
 namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\Center\LiveSyncService;
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Migration\FidelioCurrency;
 use App\Domain\Migration\FidelioImporter;
@@ -181,6 +182,52 @@ class FidelioReservationCodesTest extends DomainTestCase
         SyncContext::run('fidelio', fn () => $svc->changeDates($casino->fresh(), $this->d(5), $this->d(7), $admin->id));
         $this->assertSame([180.0, 180.0], DB::table('pms_reservation_nights')->where('reservation_id', $casino->id)->where('status', '<>', 'cancelled')
             ->orderBy('stay_date')->pluck('amount')->map(fn ($v) => (float) $v)->all());
+    }
+
+    /**
+     * eslesme.json Fidelio kodunu RS PMS koduna çevirdiyse (DAV CASINO → DAVC) eksik olan RS PMS'te aranan koddur: liste, hata notu,
+     * "Tanımı aç" ve pending() eşlenmiş kodu kullanır; ekran ikisini birlikte gösterir (Yazılımcı 1 incelemesi, bulgu 2).
+     */
+    public function test_mapped_missing_code_uses_the_rs_pms_code_and_shows_the_fidelio_code(): void
+    {
+        $admin = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $dir = sys_get_temp_dir().'/fidelio-map-'.uniqid();
+        mkdir($dir);
+        $rows = $this->rows('831', 'YMF', 'DAV CASINO', 'CAS', 'DIR', 'USP', ['FOREIGNRATECODEAMOUNT' => '180']);
+        $h = fopen($dir.'/PRO_ISV_RESERVATIONINFO.csv', 'w');
+        fputcsv($h, array_keys($rows[0]), ';', '"', '');
+        foreach ($rows as $r) {
+            fputcsv($h, array_values($r), ';', '"', '');
+        }
+        fclose($h);
+        file_put_contents($dir.'/eslesme.json', json_encode(['rate_codes' => ['DAV CASINO' => 'DAVC']]));
+        $run = fn () => app(FidelioImporter::class)->run($this->property, $dir, ['only' => ['reservations'], 'from' => $this->d(-60)], $admin->id);
+
+        try {
+            $report = $run();
+            $this->assertNull($this->res('831'));
+            $this->assertSame(['DAV CASINO → DAVC'], array_keys($report['missing_codes']['rate_codes'] ?? []), json_encode($report['missing_codes']));
+            $note = MigrationNote::render((string) DB::table('pms_legacy_import_errors')->where('legacy_id', '831')->value('error'));
+            $this->assertStringContainsString('DAV CASINO → DAVC', (string) $note);
+
+            $pending = LegacyMissingCodes::pending($this->property)->keyBy(fn ($m) => $m->kind.':'.$m->code);
+            $this->assertSame(['rate_codes:DAVC'], $pending->keys()->all());
+            $this->assertSame(['DAV CASINO', 'DAV CASINO → DAVC'], [$pending['rate_codes:DAVC']->source_code, $pending['rate_codes:DAVC']->label]);
+            $this->actingAs($admin)->get(route('setup.migration'))->assertOk()->assertSee('data-missing-code="rate_codes:DAVC"', false)
+                ->assertSee('data-missing-source="DAV CASINO"', false)->assertSee('DAV CASINO → DAVC');
+
+            // "Tanımı aç" eşlenmiş kodu açar (Fidelio kodu legacy_id'de); liste boşalır, yeniden aktarım geçer
+            $this->actingAs($admin)->post(route('setup.migration.missing.open', $pending['rate_codes:DAVC']->id))->assertSessionHas('status');
+            $this->assertSame('DAV CASINO', DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', 'DAVC')->value('legacy_id'));
+            $this->assertFalse(DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', 'DAV CASINO')->exists());
+            $this->assertCount(0, LegacyMissingCodes::pending($this->property));
+            $run();
+            $this->assertSame('DAVC', DB::table('pms_rate_codes')->where('id', $this->res('831')?->rate_code_id)->value('code'));
+        } finally {
+            array_map('unlink', glob($dir.'/*'));
+            rmdir($dir);
+        }
     }
 
     public function test_reservation_raw_record_keeps_every_read_column_with_night_changes_apart(): void
