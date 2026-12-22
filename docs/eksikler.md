@@ -130,6 +130,7 @@ Güncel öncelik listesi: **docs/14-genel-kontrol.md** (27.11.2026 genel kontrol
 3. Raporlar (docs/10-raporlar.md başlangıç seti)
 4. Simphony'de tek kayıt yolu (ChatGPT'nin yerel kodu gelince), Logo aktarımı
 5. Değişiklik kaydı (audit log), servis mesajlarının dil dosyasına taşınması, Reinstate / Undo Check-in, depozito takibi
+6. H2-11 (ertelendi): web API anahtarları (`pms_api_clients`) yalnız komut satırından (`pms:api-client`) yönetiliyor; Ayarlar'da anahtar listesi, yeni anahtar, iptal ve hız sınırı ekranı yok (QA Tester 2, 20.12.2026)
 
 Yapılanlar (özet): rezervasyon kartının 10 sekmesi, Simphony dinleyicisi, folyo (8 pencere, routing, fatura, döviz, kasa), vergiler, oda planı
 (sürükle-bırak, hızlı kayıt), gece kapanışı, multiboard, bloklar / gruplar, müsaitlik, overbooking, misafir istekleri, profil birleştirme, web API.

@@ -172,4 +172,33 @@ class SecurityHardeningTest extends DomainTestCase
         DB::table('pms_role_permissions')->where('role_id', $role)->where('permission_id', $view)->delete();
         $this->actingAs($user)->get('/reservations')->assertForbidden();
     }
+
+    /** H2-12: /up düz metin, dış kaynak yok (CSP engellemez), oturum çerezi yok; veritabanı / tanı hatasında 503. */
+    public function test_health_check_is_self_contained(): void
+    {
+        $res = $this->get('/up')->assertOk()->assertSee('OK');
+        $this->assertStringStartsWith('text/plain', (string) $res->headers->get('Content-Type'));
+        $body = (string) $res->getContent();
+        foreach (['<script', '<link', 'http://', 'https://', 'cdn'] as $needle) {
+            $this->assertStringNotContainsString($needle, $body);
+        }
+        $this->assertEmpty($res->headers->getCookies());
+
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Foundation\Events\DiagnosingHealth::class, fn () => throw new \RuntimeException('kuyruk yok'));
+        $this->get('/up')->assertStatus(503)->assertSee('FAIL');
+    }
+
+    /** docs/27 §27.8: tek sunucu, vekile güvenilmez; X-Forwarded-For ile giriş sınırının IP'si değiştirilemez. */
+    public function test_forwarded_headers_are_not_trusted(): void
+    {
+        \Illuminate\Support\Facades\RateLimiter::clear('login:ip:10.9.9.9');
+        $this->withServerVariables(['REMOTE_ADDR' => '10.9.9.9'])
+            ->withHeaders(['X-Forwarded-For' => '6.6.6.6', 'X-Forwarded-Host' => 'evil.example', 'X-Forwarded-Proto' => 'https'])
+            ->post('/login', ['login' => 'YOKBOYLEBIRI', 'password' => 'yanlis'])->assertSessionHasErrors('login');
+
+        $this->assertSame(1, \Illuminate\Support\Facades\RateLimiter::attempts('login:ip:10.9.9.9'));
+        $this->assertSame(0, \Illuminate\Support\Facades\RateLimiter::attempts('login:ip:6.6.6.6'));
+        $this->assertNotSame('evil.example', request()->getHost());
+        $this->assertFalse(request()->isSecure());
+    }
 }

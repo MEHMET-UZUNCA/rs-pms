@@ -9,6 +9,7 @@ use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -244,6 +245,25 @@ class ScanInboxTest extends DomainTestCase
             array_intersect_key(json_decode($row->suggestions, true)[0], ['profile_id' => 1, 'reservation_id' => 1, 'score' => 1]));
         Storage::disk('local')->assertExists($row->file_path);
         $this->assertSame(0, DB::table('pms_attachments')->count());   // otomatik eşleştirme kapalı
+    }
+
+    /** Denetim 18: kayıt yazılamazsa (veritabanı hatası) taranan dosya silinmez; kopya geri alınır, sonraki turda yeniden denenir. */
+    public function test_source_file_is_kept_when_the_row_cannot_be_written(): void
+    {
+        $this->fakeOcr(null);
+        $file = $this->drop('kayit.png');
+        $service = app(ScanInboxService::class);
+        try {
+            $service->ingest(999999, $file, false);   // böyle tesis yok: ekleme yabancı anahtardan düşer
+            $this->fail('ekleme hatası beklenirdi');
+        } catch (QueryException) {
+        }
+        $this->assertFileExists($file);
+        $this->assertSame([], Storage::disk('local')->allFiles('scans'));
+
+        $this->assertSame('imported', $service->ingest($this->property, $file, false));
+        $this->assertFileDoesNotExist($file);
+        $this->assertSame(1, DB::table('pms_scan_inbox')->count());
     }
 
     public function test_auto_link_only_with_valid_mrz_high_score_and_setting(): void

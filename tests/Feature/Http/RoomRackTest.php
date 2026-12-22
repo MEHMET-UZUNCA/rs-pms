@@ -93,6 +93,23 @@ class RoomRackTest extends DomainTestCase
         $this->assertTrue($listed($rooms('vacant=1')), 'çıkış yapınca oda boş');
     }
 
+    /** H2-4 — Varsayılan (Suite8): çıkışı bugün (ya da geçmiş) olan, henüz çıkmamış misafir iş günü sütununda çizilir (örn. 1106). */
+    public function test_in_house_guest_due_out_is_drawn_on_the_business_date(): void
+    {
+        $room = DB::table('pms_rooms')->where('number', '1106')->value('id');
+        $res = DB::table('pms_reservations')->where('room_id', $room)->orderByDesc('id')->value('id');
+        $flat = fn (string $q = '') => preg_replace('/\s+/', ' ', $this->actingAs($this->user)->get('/room-rack'.$q)->assertOk()->getContent());
+        foreach (['2026-12-01', '2026-11-30'] as $departure) {
+            DB::table('pms_reservations')->where('id', $res)->update(['status' => 'in_house', 'arrival_date' => '2026-11-28', 'departure_date' => $departure]);
+            DB::table('pms_rooms')->where('id', $room)->update(['fo_status' => 'occupied']);
+            $this->assertMatchesRegularExpression('/data-bar="'.$res.'"[^>]*data-status="in_house"[^>]*grid-column: 2 \/ span 1;/', $flat(), "çıkışı {$departure}: 01.12 sütunu boş");
+        }
+        // Dönem ileride başlıyorsa çizilmez; çıkış yapılınca çizilmez
+        $this->assertStringNotContainsString('data-bar="'.$res.'"', $flat('?from=02.12.2026'));
+        DB::table('pms_reservations')->where('id', $res)->update(['status' => 'checked_out']);
+        $this->assertStringNotContainsString('data-bar="'.$res.'"', $flat());
+    }
+
     public function test_day_use_reservation_shows_on_its_day_without_resize(): void
     {
         $id = DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')->where('p.last_name', 'Petrov')->value('r.id');

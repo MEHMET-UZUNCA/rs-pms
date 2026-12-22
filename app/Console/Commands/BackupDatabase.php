@@ -10,7 +10,8 @@ use Symfony\Component\Process\Process;
 /**
  * Veritabanı yedeği: MySQL / MariaDB'de mysqldump (--single-transaction, tutarlı ve kilitsiz), SQLite'ta dosya kopyası; gzip'lenir,
  * BACKUP_PATH'e (varsayılan storage/app/backups) yazılır, BACKUP_COPY_PATH verilmişse (ör. ağ paylaşımı / ikinci disk) oraya da kopyalanır,
- * BACKUP_KEEP_DAYS'ten eski yedekler silinir (config/backup.php; canlıda yapılandırma önbellekli olduğundan env() kullanılmaz). Parola komut satırına değil geçici seçenek dosyasına yazılır.
+ * BACKUP_KEEP_DAYS'ten eski yedekler iki yerde de silinir (config/backup.php; canlıda yapılandırma önbellekli olduğundan env() kullanılmaz).
+ * Kopya alınamazsa komut başarısız döner (yerel yedek kalır; denetim 19). Parola komut satırına değil geçici seçenek dosyasına yazılır.
  * --files: storage/app/private (ekler, kimlik taramaları, aktarım dosyaları; geçici "tmp" hariç) da aynı zaman damgasıyla
  * rs-pms_files_{zaman}.tar.gz olarak yedeklenir (gece 04:15 yedeği; geri yükleme scripts/geri-yukle.sh, docs/15 §15.6).
  */
@@ -42,12 +43,28 @@ class BackupDatabase extends Command
             file_put_contents($cnf, "[client]\nuser=\"{$db['username']}\"\npassword=\"{$db['password']}\"\nhost=\"{$db['host']}\"\nport=\"{$db['port']}\"\n");
             chmod($cnf, 0600);
             $dump = (new ExecutableFinder)->find('mysqldump') ?? (new ExecutableFinder)->find('mariadb-dump');
-            $process = Process::fromShellCommandline('"$DUMP" --defaults-extra-file="$CNF" --single-transaction --routines --triggers --hex-blob --default-character-set=utf8mb4 "$DB" | gzip -6 > "$OUT"');
-            $process->setTimeout(3600)->run(null, ['DUMP' => $dump, 'CNF' => $cnf, 'DB' => $db['database'], 'OUT' => $file]);
+            // Denetim 1: borunun çıkış kodu gzip'inkidir (sh'ta pipefail yok); döküm yarıda kesilse de "başarılı" görünürdü.
+            // mysqldump'ın kendi çıkış kodu ayrı dosyaya yazılır ve dökümün sonundaki "-- Dump completed" satırı aranır. Sunucunun my.cnf'i
+            // [mysqldump] skip-comments / compact verse bu satır yazılmaz: --skip-compact --comments komut satırında açıkça verilir (my.cnf'i
+            // ezer; compact seçenekler okunduktan sonra uygulandığı için yalnız --comments yetmez — MariaDB 10.11 ile denendi).
+            // --no-tablespaces: MySQL 8'de PROCESS yetkisi olmayan kullanıcıda döküm tam olsa da çıkış kodu hata olurdu (tablo alanı bilgisi gerekmez).
+            $rc = tempnam(sys_get_temp_dir(), 'rspmsrc');
+            $process = Process::fromShellCommandline('{ "$DUMP" --defaults-extra-file="$CNF" --single-transaction --no-tablespaces --routines --triggers --hex-blob --default-character-set=utf8mb4 --skip-compact --comments "$DB"; echo $? > "$RC"; } | gzip -6 > "$OUT"');
+            $process->setTimeout(3600)->run(null, ['DUMP' => (string) $dump, 'CNF' => $cnf, 'DB' => $db['database'], 'OUT' => $file, 'RC' => $rc]);
+            $dumpExit = trim((string) @file_get_contents($rc));
             @unlink($cnf);
-            if (! $process->isSuccessful() || filesize($file) < 100) {
+            @unlink($rc);
+            $reason = match (true) {
+                ! $dump => 'mysqldump / mariadb-dump bulunamadı',
+                $dumpExit !== '0' => 'mysqldump çıkış kodu '.($dumpExit === '' ? '?' : $dumpExit),
+                ! $process->isSuccessful() => 'gzip çıkış kodu '.$process->getExitCode(),
+                ! is_file($file) || filesize($file) < 100 => 'dosya boş',
+                ! self::dumpCompleted($file) => 'döküm tamamlanmamış ("-- Dump completed" satırı yok)',
+                default => null,
+            };
+            if ($reason !== null) {
                 @unlink($file);
-                $this->error('Yedek alınamadı: '.trim($process->getErrorOutput()));
+                $this->error('Yedek alınamadı: '.$reason.'. '.trim($process->getErrorOutput()));
 
                 return self::FAILURE;
             }
@@ -68,14 +85,25 @@ class BackupDatabase extends Command
             $files[] = $archive;
         }
 
-        if ($copy = config('backup.copy_path')) {
+        $copyFailed = false;
+        $copy = rtrim((string) config('backup.copy_path'), '/');
+        if ($copy !== '') {
             // Düşük (b) güvenlik: kopya da 0640 (tam döküm ve kimlik taramaları); umask kopyalama anında da başkasına açmaz
-            File::ensureDirectoryExists($copy, 0750);
             $umask = umask(0027);
             try {
-                foreach ($files as $f) {
-                    $target = rtrim($copy, '/').'/'.basename($f);
-                    File::copy($f, $target) && chmod($target, 0640) ? $this->info('Kopya: '.$target) : $this->warn('Kopyalanamadı: '.$copy);
+                if (! is_dir($copy) && ! @mkdir($copy, 0750, true) && ! is_dir($copy)) {
+                    $copyFailed = true;
+                    $this->error('Kopya klasörü açılamadı: '.$copy.' (ağ paylaşımı / ikinci disk bağlı mı?)');
+                }
+                foreach ($copyFailed ? [] : $files as $f) {
+                    $target = $copy.'/'.basename($f);
+                    if (@copy($f, $target) && @filesize($target) === filesize($f) && @chmod($target, 0640)) {
+                        $this->info('Kopya: '.$target);
+                    } else {
+                        $copyFailed = true;
+                        @unlink($target);
+                        $this->error('Kopyalanamadı: '.$target);
+                    }
                 }
             } finally {
                 umask($umask);
@@ -83,15 +111,46 @@ class BackupDatabase extends Command
         }
 
         $keep = (int) ($this->option('keep') ?: config('backup.keep_days', 30));
+        $this->prune($dir, $keep);
+        if ($copy !== '' && is_dir($copy)) {
+            $this->prune($copy, $keep);   // ikinci kopya da dolmasın (denetim 19)
+        }
+
+        return $copyFailed ? self::FAILURE : self::SUCCESS;
+    }
+
+    /** Klasördeki keep günden eski yedekleri (rs-pms_*) siler. */
+    private function prune(string $dir, int $keep): void
+    {
         $deleted = 0;
         foreach (glob("{$dir}/rs-pms_*") ?: [] as $old) {
-            if (filemtime($old) < now()->subDays($keep)->getTimestamp() && @unlink($old)) {
+            if (is_file($old) && filemtime($old) < now()->subDays($keep)->getTimestamp() && @unlink($old)) {
                 $deleted++;
             }
         }
-        $deleted && $this->line("{$deleted} eski yedek silindi ({$keep} günden eski).");
+        $deleted && $this->line("{$dir}: {$deleted} eski yedek silindi ({$keep} günden eski).");
+    }
 
-        return self::SUCCESS;
+    /** mysqldump / mariadb-dump başarıyla biterse dökümün son satırı "-- Dump completed on …" olur (yarıda kesilen dökümde yoktur). */
+    public static function dumpCompleted(string $gzFile): bool
+    {
+        $gz = @gzopen($gzFile, 'rb');
+        if (! $gz) {
+            return false;
+        }
+        $tail = '';
+        while (! gzeof($gz)) {
+            $chunk = gzread($gz, 1 << 20);
+            if ($chunk === false) {
+                gzclose($gz);
+
+                return false;
+            }
+            $tail = substr($tail.$chunk, -4096);
+        }
+        gzclose($gz);
+
+        return (bool) preg_match('/^-- Dump completed\b/m', $tail);
     }
 
     /** storage/app/private → rs-pms_files_{zaman}.tar.gz (göreli yollar "private/…"; geçici klasör hariç). */

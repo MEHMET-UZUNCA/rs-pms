@@ -70,6 +70,11 @@ class ExchangeRateService
             if (! $rule->is_auto || ! $bankRates) {
                 continue;
             }
+            // Denetim 20: günün elle girilen kuru korunur (öğleden sonraki çekim ezmez); ertesi gün yine bankadan
+            if (ExchangeRate::query()->where('property_id', $propertyId)->where('currency_code', $rule->currency_code)->whereDate('business_date', $date)
+                ->where('rate_type', 'day')->where('source', 'manual')->exists()) {
+                continue;
+            }
             $this->store($propertyId, $rule, $bankRates, $date, $source, $userId);
             $count++;
         }

@@ -79,11 +79,16 @@ class RoomRackController extends Controller
             ->where('res.property_id', $property->id)->whereIn('res.room_id', $rooms->pluck('id'))
             ->whereIn('res.status', ['confirmed', 'tentative', 'waitlist', 'in_house'])
             ->where('res.arrival_date', '<', $end->toDateString())
-            ->where(fn ($q) => $q->where('res.departure_date', '>', $start->toDateString())->orWhere(fn ($d) => $d->where('res.is_day_use', true)->where('res.arrival_date', '>=', $start->toDateString())))
+            ->where(fn ($q) => $q->where('res.departure_date', '>', $start->toDateString())->orWhere(fn ($d) => $d->where('res.is_day_use', true)->where('res.arrival_date', '>=', $start->toDateString()))
+                ->orWhere('res.status', 'in_house'))   // H2-4: çıkışı bugün / geçmiş, henüz çıkmamış misafir
             ->get(['res.id', 'res.room_id', 'res.status', 'res.arrival_date', 'res.departure_date', 'res.is_day_use', 'res.adults', 'res.children', 'p.display_name'])
-            ->each(function ($r) use (&$bars, $bar, $date) {
+            ->each(function ($r) use (&$bars, $bar, $date, $bd) {
                 // günübirlik (geliş = çıkış): Suite8 Room Plan'daki gibi o günün hücresinde görünür
                 $to = $r->is_day_use && $r->departure_date <= $r->arrival_date ? $date($r->arrival_date)->addDay()->toDateString() : $r->departure_date;
+                // H2-4 — Varsayılan (Suite8): içerideki misafir çıkış yapılana dek oda onundur; çıkışı bugün ya da geçmişse çubuk iş günü sütununu da kaplar
+                if ($r->status === 'in_house' && substr((string) $to, 0, 10) <= $bd->toDateString()) {
+                    $to = $bd->addDay()->toDateString();
+                }
                 if ($b = $bar($r->arrival_date, $to)) {
                     $bars[$r->room_id][] = $b + ['kind' => $r->status === 'in_house' ? 'in_house' : ($r->status === 'confirmed' ? 'confirmed' : 'tentative'),
                         'label' => $r->display_name, 'id' => $r->id, 'status' => $r->status, 'day_use' => (bool) $r->is_day_use, 'arrival' => substr((string) $r->arrival_date, 0, 10),

@@ -62,6 +62,27 @@ class HealthCheckTest extends DomainTestCase
         $this->assertArrayNotHasKey('Tarama klasörü (RCK)', $checks);
     }
 
+    /**
+     * Denetim 21: santral dinleyicisi çalışıyor (istemci kipinde bağlanmadan da sinyal verir) ama hat kapalıysa sağlık raporu bunu
+     * gösterir; hat açıkken TAMAM.
+     */
+    public function test_interface_link_status_is_reported(): void
+    {
+        $this->healthyServicesAndBackups();
+        DB::table('pms_pbx_interfaces')->where('property_id', $this->property)->where('kind', 'pbx')
+            ->update(['is_active' => true, 'link_status' => 'down', 'last_seen_at' => now()->subHours(3)]);
+        Heartbeat::beat('interface-pbx', 0);
+
+        $check = collect($this->health()[1])->first(fn ($c, $k) => str_starts_with($k, 'Servis: interface-pbx'));
+        $this->assertSame('warn', $check['status']);
+        $this->assertStringContainsString('bağlantı yok', $check['detail']);
+
+        DB::table('pms_pbx_interfaces')->where('property_id', $this->property)->where('kind', 'pbx')->update(['link_status' => 'up', 'last_seen_at' => now()]);
+        $check = collect($this->health()[1])->first(fn ($c, $k) => str_starts_with($k, 'Servis: interface-pbx'));
+        $this->assertSame('ok', $check['status']);
+        $this->assertStringContainsString('bağlantı açık', $check['detail']);
+    }
+
     public function test_stopped_services_missing_backup_and_overdue_audit_fail(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-02 07:30:00', 'Asia/Nicosia'));

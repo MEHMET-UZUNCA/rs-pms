@@ -75,6 +75,28 @@ class ProfileScreenTest extends DomainTestCase
             ->assertSee(number_format($after['total_revenue'], 2, ',', '.'))->assertSee('Cancellations');
     }
 
+    /** H2-6 — Varsayılan (Suite8): geçmişte oda geliri kaydedilmiş tutar (istatistik satırıyla aynı kaynak), gelecekte planlanan tutar. */
+    public function test_stay_history_room_revenue_matches_statistics(): void
+    {
+        $yilmaz = Profile::where('last_name', 'Yılmaz')->firstOrFail();
+        $r = Reservation::where('profile_id', $yilmaz->id)->where('status', 'in_house')->firstOrFail();
+        $r->update(['total_room_amount' => 9999]);   // planlanan tutar kaydedilenden farklı
+        $folio = app(FolioService::class)->window($r, 1);
+        $room = TransactionCode::where('property_id', $this->property)->where('code', '100')->firstOrFail();
+        app(PostingService::class)->charge($folio, $room, 1234.5, 1, 'Room');
+        $future = Reservation::where('status', 'confirmed')->where('profile_id', '<>', $yilmaz->id)->firstOrFail();
+        $future->update(['profile_id' => $yilmaz->id, 'total_room_amount' => 777]);
+
+        $stats = ProfileStatistics::for($yilmaz->id);
+        $html = $this->actingAs($this->user)->get("/profiles/{$yilmaz->id}/summary")->assertOk()->getContent();
+        $money = fn (float $v) => number_format($v, 2, ',', '.');
+        $this->assertMatchesRegularExpression('#data-room-revenue="posted"[^>]*>'.preg_quote($money($stats['room_revenue'])).'<#', $html);   // içerideki: kaydedilen
+        $this->assertStringNotContainsString($money(9999), $html);
+        $this->assertMatchesRegularExpression('#data-room-revenue="planned"[^>]*>'.preg_quote($money(777)).'<#', $html);   // gelecek: planlanan
+        $rows = ProfileStatistics::withRoomRevenue(DB::table('pms_reservations')->where('profile_id', $yilmaz->id)->get(['id', 'status', 'total_room_amount']));
+        $this->assertSame($stats['room_revenue'], round($rows->where('revenue_posted', true)->sum('room_revenue'), 2));
+    }
+
     /** EKSIK-51: TC kimlik / pasaport no ile tam eşleşme (özet üzerinden); kısmi numara bulmaz. */
     public function test_search_by_identity_document_number(): void
     {

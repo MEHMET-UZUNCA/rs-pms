@@ -18,6 +18,18 @@ ve **Odaya gönder** (yetki, mesaj lambası, rahatsız etmeyin, TV yetkisi). Yet
 *PMS santrale bağlanır* (istemci): adres santralin IP'si; bağlantı koparsa 10 sn'de bir yeniden dener. Bağlantıda `LS` gönderilir, karşı taraf
 `LA` gönderince (ya da 5 sn sonra) kuyruktaki mesajlar sırayla gider. Bağlantı yokken olan check-in / check-out'lar kaybolmaz, kuyrukta bekler.
 
+Bir mesaj ancak bütün baytları sokete yazılınca **gönderildi** sayılır (denetim 8).
+
+- Santral okumazsa dinleyici en çok 15 sn bekler. Sonra bağlantıyı kapatır, çünkü yarım çerçeve hattı bozar. O mesaj ve sonrakiler kuyrukta kalır, yeni bağlantıda baştan gider.
+- Kopan bir bağlantıdan sonra hat yeniden açılınca bütün odalar bir kez yeniden eşitlenir (`DS`, odalar, `DE`). Kopmadan hemen önce gönderilenlerin santrale ulaşıp ulaşmadığı bilinemez.
+- Dinleyici hat açıkken düşüp cron'la yeniden başlarsa da eşitlenir. Santral kendisi `DR` isterse ayrıca eşitlenmez.
+
+Bozuk kayıt dinleyiciyi durdurmaz (denetim 12):
+
+- Santral UTF-8 göndermez. Geçersiz baytlar Windows-1254 (Türkçe) olarak okunur, denetim karakterleri atılır.
+- Alanlar sütun boylarına kısaltılır: oda 10, sıra 20, aranan numara 40 karakter.
+- Bir kayıt işlenirken hata olursa hata raporlanır ve sonraki kayda geçilir. Eskiden süreç düşüyordu; santral aynı kaydı yeniden gönderince yine düşüyordu.
+
 ## IFC8 loglarıyla doğrulama (FIAS_IPN, SERV_PMS1 — 19.11–01.12.2026)
 
 Fidelio IFC8 santrale FIAS ile bağlanıyor; RS PMS aynı kayıtları aynı sırayla ve aynı alanlarla gönderir:

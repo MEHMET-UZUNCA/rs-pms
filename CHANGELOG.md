@@ -108,6 +108,113 @@
   - **Menü ve yetki:** Ayarlar menüsünde "Veri aktarımı (Fidelio)". Ekran `setup.options` yerine `setup.migration` yetkisine bağlandı (yönetici, SUP, IT1);
     bağlantı şifresi ve toplu aktarım Geçiş Merkezi yetkisinde. Komut satırı gerekmez.
   - Belge: docs/06 §6.6 (operatör kılavuzu: düşük başlayın, sistem kendisi hızlanır), docs/27. Test: FidelioSyncTest.
+- **Denetim 8 (ek): santral dinleyicisi açık işlem varken veritabanı bağlantısını bırakmaz; testler MariaDB'de de geçer:** dinleyici
+  MariaDB zaman aşımına karşı her turda bağlantıyı bırakıyor. Açık bir işlem varken bırakmak işlemi sessizce geri alır. Artık yalnız
+  işlem yokken bırakılır; dinleyicide tur sonunda işlem açık kalmaz, davranış değişmez. MariaDB'de testin işlemi geri alınıyordu ve
+  yeniden eşitleme testi bu yüzden kalıyordu. Tam yazma testi de 60 KB yerine sütun sınırındaki (1000 karakter) 3500 mesajla
+  arabellekleri doldurur. Test: `InterfaceListenReconnectTest`.
+- **Denetim 2 (ek): güncellemedeki tanım seeder'ı vergilerin Fidelio departman numarasını yalnız boşsa doldurur:** departman kodu içe
+  aktarıcısı, "var olana dokunma" kipinde de vergilerin `legacy_department_number` değerini her çalışmada yeniden yazıyordu. Ayarlar →
+  Departman Kodları'ndan değiştirilen numara güncellemede geri dönüyordu. Artık bu kipte yalnız boş numara doldurulur. Eski sürümle
+  tohumlanan veritabanında vergiler içe aktarıcıdan sonra açıldığı için numaralar boştur; ilk güncellemede doldurulur. Elle içe aktarma
+  (`pms:import-fidelio-department-codes`) eskisi gibi günceller. Canlı veritabanı kopyasıyla ilk güncelleme provasında bulundu.
+  Test: `ReferenceSeederRerunTest`.
+- **Denetim 9 (ek): saat dilimi kesimini güncelleme betiği kaydeder, elle `git pull` kesimi bozmaz:** kesim yalnız göç adımında
+  kaydediliyordu. Göç canlıdaki önbellekli yapılandırmayı (`app.timezone` UTC) gördüğü için kaydı atlıyordu. Eski dinleyicilerin göçten
+  sonraki UTC kayıtları da kesimden sonra kalıyordu. Artık:
+  - `scripts/guncelle.sh` kesimi eski dinleyiciler durduktan hemen sonra, site açılmadan kaydeder (`pms:timezone-shift --record-cutover`).
+  - Elle `git pull`'dan sonra yeni kod eski önbellekle UTC yazdığı için bu an doğrudur. Önbellek yoksa betik kodun çekildiği anı verir
+    (`git reflog`).
+  - Göç (`2026_12_27_120000`, adı Yazılımcı 1'in aynı anlı göçünden ayrılsın diye değişti) yalnız eski betik çalışırsa yedek kayıttır.
+    Önbelleğe bakmaz; önbellek yoksa reflog anını (`git reflog`, kaydın zamanı; commit tarihi değil) kullanır. `composer install`
+    önbelleği sildiği için betikle güncellemede bu yol seçilir; betik bu güncellemede yazılan yedek kaydın yerine geçer.
+  - Kesimden önce yerel farkla yazılmış kalp atışı varsa kayıt yapılmaz.
+
+  Bu güncellemede önerilen komut: `git pull && bash scripts/guncelle.sh`. Belge: docs/28 §28.1a. Test: `TimezoneTest`, `UpdateScriptTest`.
+- **Denetim 1 (ek): yorumları kapalı sunucuda geçerli yedek reddedilmez:** `my.cnf`'te `skip-comments` / `compact` varsa mysqldump
+  "-- Dump completed" satırını yazmaz; doğru yedek "tamamlanmamış" sayılırdı. Artık:
+  - `pms:backup` `--skip-compact --comments` verir; komut satırı `my.cnf`'i ezer. MariaDB 10.11 ile denendi, yalnız `--comments` yetmiyor.
+  - `--no-tablespaces` verilir: MySQL 8'de `PROCESS` yetkisi olmayan kullanıcının tam yedeği hata sayılmaz.
+  - `geri-yukle.sh` yorumsuz dökümü son satırından (oturum ayarını geri alan `SET`) tanır. Başında yorum olup sonunda satır olmayan
+    döküm yine reddedilir. `--compact` döküm yalnız `--sonu-denetlenmeden` ile yüklenir.
+
+  Belge: docs/15 §15.6. Test: `BackupCommandTest`, `RestoreScriptTest`.
+- **Denetim 21: sağlık raporu santral / TV hattının açık olup olmadığını gösterir:** istemci kipindeki dinleyici bağlanmadan önce de sinyal
+  verdiği için, santrale saatlerce bağlanamasa da `pms:health` "TAMAM" diyordu. Artık dinleyici çalışırken hat (`link_status`) açık
+  değilse satır UYARI olur. Karşı tarafın en son görüldüğü an ve kuyrukta bekleyen mesaj sayısı yazılır. Belge: docs/15 §15.12. Test:
+  `HealthCheckTest`.
+- **Denetim 20: günün elle girilen döviz kuru otomatik çekimde ezilmez:** otomatik çekim açık dövizde 15:40 çekimi aynı gün elle girilen
+  kuru bankanınkiyle değiştiriyordu. Varsayılan (Suite8): o günün elle kuru (`source = manual`) korunur, çekim o dövizi atlar; ertesi gün
+  kur yine bankadan alınır. Belge: docs/24. Test: `ExchangeRateTest`.
+- **Denetim 19: ikinci yedek kopyası da temizlenir, kopya alınamazsa yedek başarısız sayılır:** `pms:backup` `BACKUP_COPY_PATH`'teki eski
+  yedekleri hiç silmiyordu; ikinci disk / paylaşım doluyordu. Kopyalanamayan yedek de "başarılı" dönüyordu. Gün içi yedek `--keep=30` ile
+  otelin `BACKUP_KEEP_DAYS` ayarını eziyordu. Artık eski yedekler iki yerde de silinir. Kopya klasörü açılamazsa ya da kopyanın boyutu
+  tutmazsa komut hata verir; yerel yedek kalır. Zamanlanmış yedekler `--keep` vermez. Belge: docs/15 §15.6. Test: `BackupCommandTest`.
+- **Denetim 18: taranan belge, kaydı yazılmadan klasörden silinmez:** tarama kutusu kaynağı satırı eklemeden önce siliyordu. Ekleme
+  hatasında (veritabanı) belge kayboluyordu. Artık önce kayıt yazılır, sonra kaynak silinir. Kayıt yazılamazsa kopya geri alınır, dosya
+  klasörde kalır ve sonraki turda yeniden alınır. Belge: docs/23. Test: `ScanInboxTest`.
+- **Denetim 14: zamanlanmış işlerin üst üste binme kilidi kısa sürer:** `withoutOverlapping()` varsayılan 24 saatlik kilitle
+  kullanılıyordu (dakikalık `pms:scheduled-tasks` dahil). Yeniden başlatma ya da öldürülen bir çalışma, raporları bir güne kadar
+  durdurabiliyordu. Artık her işin kilidi kısa sürede düşer: dakikalık görevler 15 dk, döviz 30 dk, doğum günü 30 dk, günlük temizlik 60 dk,
+  gün içi yedek 60 dk, gece yedeği ve anonimleştirme 120 dk. Belge: docs/15 §15.9. Test: `ScheduleOverlapTest`.
+- **Denetim 12: tek bozuk santral / Simphony kaydı dinleyiciyi durdurmaz:** geçersiz UTF-8 ya da 10 karakterden uzun oda alanı MariaDB katı
+  kipte eklemeyi düşürüyordu. Hata yakalanmadığı için süreç çıkıyordu; santral kaydı yeniden gönderince yine düşüyordu. Simphony'de ham kayıt
+  `try` dışındaydı. Artık:
+  - FIAS kaydı UTF-8 değilse Windows-1254 olarak okunur ve denetim karakterleri atılır.
+  - Oda, sıra ve numara alanları sütun boylarına kısaltılır.
+  - Hata kayıt başına yakalanıp raporlanır, sonraki kayda geçilir.
+  - Simphony ham kaydı temizlenir; kayıt hatası çerçeveyi düşürmez.
+
+  Belge: docs/16, docs/04 §4.5. Test: `InterfaceScenarioTest`, `InterfaceListenReconnectTest`, `SimphonyProtocolTest`.
+- **Denetim 8: santral / TV mesajı bütün baytları yazılınca "gönderildi" olur:** bloklamayan sokette `fwrite` hiç ya da eksik yazdığında
+  da başarı sayılıyordu. Santral okumadığında check-in, check-out ve uyandırma mesajları kaybolabiliyordu. Artık dinleyici bütün baytlar
+  gidene dek yazar. Santral 15 sn okumazsa bağlantıyı kapatır; mesaj ve sonrakiler kuyrukta kalır. Kopan bağlantıdan sonra hat açılınca
+  odalar bir kez yeniden eşitlenir (`DS` / odalar / `DE`). Belge: docs/16. Test: `InterfaceListenReconnectTest`.
+- **Denetim 7: IFC8 çekinin folyoya yazılması yarıda kalırsa yeniden denenir:** çek satırı folyo kaydından önce yazılıyordu. Yazma
+  yarıda kalınca (veritabanı hatası, süreç düştü) sonraki okuma satırı "çift" sayıp atlıyordu ve çek folyoya hiç yazılmıyordu. Kapanışta
+  tutulan çekin yeniden yazılmasında da neden önce siliniyordu. Artık çek satırı isteğiyle birlikte "bekliyor" (`not_posted:pending`) yazılır.
+  Bu işaret folyo kaydıyla aynı işlemde silinir. Bekleyen ve kapanışta tutulan çekler her okumada yeniden yazılır; idempotency anahtarı iki
+  kez yazmayı engeller. Beklenmeyen hata raporlanır, okumayı durdurmaz. Belge: docs/04 §4.7. Test: `Ifc8LogImportTest`.
+- **Denetim 9: saat dilimi çevirmesi kesim anıyla, bakım modunda ve kaldığı yerden:** `pms:timezone-shift` bütün satırları eski (UTC) sayıyordu;
+  yeni kod canlıda çalışmışsa otel saatiyle yazılmış satırları da kaydırırdı, yarıda kalınca yeniden çalıştırma çevrilmiş satırları ikinci
+  kez kaydırırdı. Artık kesim anı (`--before`, otel saati; ya da eski koddan geçen güncellemenin göç adımında kaydedilen
+  `timezone_shift.cutover`, göç `2026_12_27_120000_record_timezone_cutover`) verilir; yalnız ondan önce yazılan satır (`updated_at`, yoksa
+  `created_at`) çevrilir, sonra değişmiş satırda yalnız eski `created_at`. Yazma saati sütunu olmayan tablo "karar yok" listelenir, tahmin
+  edilmez. Kesim yokken karışık veri işareti (yerel farklı kalp atışı, UTC'ye göre gelecekte kayıt) varsa reddeder. Deneme yalnız okur:
+  tablo tablo taşınacak / kesim sonrası sayıları ve kişisel veri içermeyen örnekler. Gerçek çalıştırma bakım modu ve durmuş servisler ister;
+  ilerleme (tablo, son id) her dilimle aynı işlemde yazılır, yeniden çalıştırma kaldığı yerden sürer. Belge: docs/28 §28.1a. Test:
+  `TimezoneTest`.
+- **Denetim 10: yarım kalan güncelleme siteyi yarım şemayla açmaz:** `guncelle.sh` her hatada `artisan up` çalıştırıyordu (başlık "bakımda
+  kalır" diyordu), yedek alınamazsa yalnız uyarıp devam ediyordu. Artık yedek alınamazsa hiçbir şey yapmadan durur (`--yedeksiz` ile bilerek
+  geçilir); göçten önceki hatada site eski kodla açılır, göç başladıktan sonraki hatada bakım modunda kalır. MariaDB DDL'i geri almadığı
+  için `2026_12_16_130000_single_open_cashier_shift` ve `2026_12_18_200000_room_service_flags_and_hk_reports` her adımı (sütun, dizin, tablo)
+  var mı diye bakarak yapar: yarıda durunca yeniden çalıştırılabilir. Belge: docs/15 §15.7. Test: `UpdateScriptTest`,
+  `RerunnableMigrationsTest`.
+- **Denetim 11: canlı geri yükleme dinleyicileri ve kuyruğu durdurur, cron'u engeller:** `geri-yukle.sh --canli` yalnız bakım moduna
+  alıyordu; Simphony / santral / TV dinleyicileri ve kuyruk işçisi bakım modunu dinlemez, cron (`flock -n`) da her dakika yeniden başlatır.
+  Güvenlik yedeğinden sonra kabul edilen Simphony çeki kayboluyor, yükleme sırasında yazma olabiliyordu. Artık sıra: bakım modu → servisler
+  ve dakikalık arka plan işleri durdurulur, cron kilit dosyaları betik bitene kadar betikte tutulur (yeniden başlatılan olursa tekrar
+  durdurulur; Supervisor yeniden başlatırsa veritabanına dokunmadan durur) → güvenlik yedeği → yükleme. Betik çıkınca kilitler bırakılır.
+  Belge: docs/15 §15.6. Test: `RestoreScriptTest::test_live_restore_stops_services_and_holds_cron_locks`.
+- **Denetim 1: yarıda kalan döküm iyi yedek sayılmıyor:** `pms:backup` `mysqldump | gzip` borusunun yalnız gzip çıkış kodunu ve 100 bayt alt
+  sınırını denetliyordu; bağlantı koparsa yarım döküm "başarılı" yedek oluyordu ve `geri-yukle.sh` (yalnız `gzip -t`) canlı tabloları silip
+  onu yüklerdi. Artık mysqldump'ın kendi çıkış kodu (sh'ta pipefail olmadan, ayrı dosyaya) ve dökümün sonundaki `-- Dump completed` satırı
+  aranır; biri yoksa dosya silinir, komut hata verir. Geri yükleme de bu satırı görmeden hiçbir tabloyu silmez. Belge: docs/15 §15.6.
+  Test: `BackupCommandTest::test_failed_or_truncated_dump_is_not_a_backup`, `RestoreScriptTest` (sahte istemciyle).
+- **Denetim 2: güncelleme otelin tanımlarını ezmez, kaldırılan yetkiyi geri vermez:** `scripts/guncelle.sh` her güncellemede
+  `RocksHotelReferenceSeeder` çalıştırıyordu; oda tipi adı / kapasitesi, odanın tipi / sigara / etkinliği, outlet adı / etkinliği, POS ve ödeme
+  eşlemeleri, departman kodu adı / grubu / gelir kovası / ödeme türü, döviz, tesis ve rol adı seed değerine dönüyor, FOM'dan kaldırılan
+  `setup.rooms` gibi yetkiler geri veriliyordu. Seeder artık yalnız eksik kaydı ekler; sınıflandırma (gelir kovası, ödeme türü, vergi, outlet,
+  indirim bağı) yalnız o çalıştırmada açılan departman kodlarına uygulanır (`FidelioDepartmentCodeImporter::import(updateExisting: false)`);
+  POS eşlemeleri ve oda özellikleri yalnız yeni outlet / odaya. Yetki rollere — admin dahil, `ModuleDefaultsSeeder`'da da — yalnız sisteme
+  ilk eklendiğinde verilir; rol yalnız ilk açıldığında başlangıç yetkilerini alır. Eski değer düzeltmeleri (TU adı, çocuk yaş aralığı, OOO/OOS
+  sebepleri) bir kez (`reference.legacy_fixes`). Boş veritabanında sonuç öncekiyle aynı (tablo tablo karşılaştırıldı). Belge: docs/15 §15.7.
+  Test: `ReferenceSeederRerunTest`.
+- **Bağımlılık güvenlik uyarıları kapatıldı:** `composer audit` 10 pakette 51 uyarı (yüksek: guzzle, laravel/framework, symfony/http-foundation,
+  http-kernel, mime) → 0. Aynı ana sürümde güncellendi, `composer.json` değişmedi: laravel/framework 13.48.0, guzzle 8.8.1, symfony 7.4.26–27,
+  league/commonmark 2.11.1, nesbot/carbon 3.16.1 (bağımlılıklarıyla). PHP 8.3 ve `composer install --no-dev` ile kuruluyor. Davranış
+  değişiklikleri (doğrulama, URL/vekil, oturum, posta, Carbon) ve TrustProxies kararı (vekile güvenilmez, `'*'` yok) docs/27 §27.8'de.
+  Test: `SecurityHardeningTest::test_forwarded_headers_are_not_trusted`.
 - **Fidelio aktarımı yeniden eskiye, küçük partilerle — ADAY 1: motor + profiller + rezervasyonlar (Geliştirici 1):** Yarım aylık dilim planı
   (eskiden yeniye, ay ay) kaldırıldı. Yerine varlık başına imleç geldi (`pms_fidelio_sync_cursors`; eski `pms_fidelio_sync_chunks` silindi,
   durum ters yöne çevrilemediği için taşınmadı, yeniden aktarım çift kayıt üretmez).
@@ -126,6 +233,31 @@
   - **Kapsam dışı:** çıkmış konaklama tarihçesi, kayıt arşivi ve fiyat adımı ADAY 2'de.
   - Belge: docs/06 §6.6 (operatör kılavuzu dahil), docs/18, docs/27. Test: FidelioSyncTest (yeniden yazıldı).
   - Göç geri alınınca eski dilim tablosu boş olarak geri gelir (önceki göçler geri alınabilsin; StageOneSchemaTest).
+- **H2-12: `/up` sağlık denetimi kendi içinde:** Laravel'in hazır `/up` sayfası dışarıdan CDN (Tailwind) yüklüyordu, CSP engelliyordu. Artık
+  `HealthController`: web ara katman grubu dışında, oturumsuz, düz metin, dış kaynak yok. Veritabanı yanıt verir ve `DiagnosingHealth` dinleyicileri
+  hata atmazsa 200 "OK", yoksa 503 "FAIL"; bakım modunda 503. Belge: docs/27. Test: `SecurityHardeningTest::test_health_check_is_self_contained`.
+  H2-11 (API anahtarları yalnız komut satırından) docs/eksikler'e yazıldı, ertelendi.
+- **H2-10: Ayarlar ağacı yeniden gruplandı ve eksik ekranlar eklendi — Varsayılan (Suite8):** Fiyat kısıtları Kasa altında duruyordu; Promosyonlar,
+  İptal ve depozito politikaları, Değişiklik kaydı, Geçiş merkezi ve Tarama klasörü ağaçta yoktu. Fiyat kısıtları ve Promosyonlar Fiyat yönetiminde,
+  Politikalar Rezervasyonda, Geçiş merkezi / Tarama klasörü / Değişiklik kaydı Sistemde. Ağaç tek tablodan çizilir; her satır `RouteAccess::allows()`
+  ile süzülür ve `<x-route-link>` ile verilir (açılamayan ekran ve boş grup başlığı görünmez; eski soluk "yakında" satırları kalktı).
+  Test: `SetupCatalogTest::test_setup_tree_groups_and_permissions`.
+- **H2-7: profil bağlantı seçicisi bağlantı türüne göre süzülür — Varsayılan (Suite8):** firma ya da acente isteyen bağlantı türünde
+  ("Çalıştığı firma", "Rezervasyon yapan") seçici kişi profillerini öneriyor, kayıt reddediyordu. Seçici seçili türü arama isteğine ekler
+  (`/profiles/search?relation=`); kişi profilleri önerilmez. Kayıt ve seçici tek kural (`ProfileExtrasService::excludedTypes`); tür değişince
+  seçim temizlenir. Belge: docs/26. Test: `ProfileExtrasTest` (bağlantı türüne göre öneriler).
+- **H2-6: profil konaklama geçmişinde oda geliri istatistikle aynı kaynaktan — Varsayılan (Suite8):** geçmiş listesi planlanan tutarı,
+  istatistik satırı kaydedilen geliri gösteriyordu. Artık içeride, çıkış yapmış ve no-show konaklamada kaydedilmiş oda geliri (istatistik
+  satırıyla aynı sorgu), gelecek konaklamada planlanan tutar gösterilir (soluk, ipucunda "Planlanan"). Belge: docs/26.
+  Test: `ProfileScreenTest::test_stay_history_room_revenue_matches_statistics`.
+- **H2-2 yeniden denetim: folyo ve fiyat kodu yan panelleri:** 1366x768'de folyo (`/folios/reservations/N`, `/folios/account/N`: Folyo yazdır,
+  Fatura, Kapat, Hesabı düzenle) H2-1'deki `.btn-side` düzeltmesiyle zaten tam boy. Fiyat kodu düzenlemede (`/settings/rate-codes/N/edit`) yeni
+  detay / düzenle / kopyala / kapat düzgündü, ama `.btn-side` olmayan OK (F10) düğmesi 22 px'e büzülüyordu. `.btn-side` içeren yan panelin bütün
+  doğrudan çocukları artık `shrink-0` (formdaki düğmeler, OK). e2e `04-rooms › yan panel düğmeleri büzülmez (H2-1, H2-2)` bu üç sayfayı da
+  1366x768 ve 1366x600'de ölçer (en az 28 px; düzeltme öncesi fiyat kodu sayfasında kalıyordu).
+- **H2-4: Room Rack'te çıkışı bugün olan içerideki misafir iş günü sütununda — Varsayılan (Suite8):** içeride olup çıkışı bugün (ya da geçmiş)
+  olan misafirin çubuğu çizilmiyordu (örn. 1106 dolu görünüyor, hücre boş). Artık çıkış yapılana dek çubuk iş günü sütununu da kaplar; dönem
+  ileride başlıyorsa ya da çıkış yapılınca çizilmez. Test: `RoomRackTest::test_in_house_guest_due_out_is_drawn_on_the_business_date`.
 - **Düşük v ek: aynı gün rezervasyon penceresi ortak kuralla:** HouseStatusService iş günü penceresini kendi sorgusu yerine
   `BusinessDayWindow::start()` ile alır (düşük z ile tek kural). Davranış değişmedi; test: `HouseStatusTest::test_same_day_reservations_follow_the_business_day`.
 - **Düşük z: "Bugün iptal edilenler" iş gününe bağlı — Varsayılan (Suite8) (Geliştirici 1):** Rezervasyon Navigatörünün iptal görünümü
