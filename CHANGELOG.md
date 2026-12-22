@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Fidelio geçmiş konaklamaları profil kartında**: RS PMS'e alınmayan çıkmış, no-show ve iptal Fidelio rezervasyonları artık profil
+  kartının "Konaklama geçmişi" listesinde RS PMS konaklamalarıyla birlikte, "Fidelio" etiketiyle, en yeni önce ve sayfalı görünür
+  (oda, gece, fiyat kodu, tutar + para birimi, durum); satır "Fidelio kaydı" ekranını açar. Salt okunurdur, RS PMS rezervasyonu olmaz:
+  doluluk, müsaitlik, istatistik, kasa ve gece kapanışı görmez, istatistik toplamları çift saymaz. Ek misafirin ve şirket / acenta
+  kartında da görünür; aynı rezervasyon RS PMS'te varsa RS PMS kaydı kazanır. Birleştirmede taşınır, anonimleştirmede silinir. Daha önce
+  aktarılmış kayıtlar için `php artisan pms:legacy-stays` Fidelio'ya bağlanmadan ham kayıtlardan kurar. (M.U)
 - **Profil durumu "Sonlandırılmış"**: Fidelio'dan sonlandırılmış (ACTIVE_STATUS 3) gelen profil listede ve kartta adıyla görünür; başka alanı
   düzenlenip kaydedilince artık sessizce aktif olmaz (birleştirilmiş durum da). *Aktif* kutusu işaretlenirse aktif olur. (M.U)
 - **Fidelio'da geri alınan birleştirme**: MERGEDTO boşalır ya da değişirse aktarımın kurduğu birleştirme bağı kaldırılır / yeni hedefe
