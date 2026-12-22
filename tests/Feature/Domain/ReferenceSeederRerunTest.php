@@ -40,6 +40,11 @@ class ReferenceSeederRerunTest extends DomainTestCase
         $tax = DB::table('pms_transaction_codes')->where('property_id', $p)->where('code', '320')->value('id');
         DB::table('pms_transaction_code_taxes')->where('transaction_code_id', $tax)->delete();
         DB::table('pms_currencies')->where('code', 'JPY')->update(['is_active' => false]);
+        // Fidelio departman numarası bağlanan iki vergi: biri ekrandan değiştirilmiş, öteki eski sürümde boş kalmış (ilk tohumlamada vergiler
+        // içe aktarıcıdan sonra açılıyordu)
+        [$vat, $unlinked] = DB::table('pms_taxes')->where('property_id', $p)->whereNotNull('legacy_department')->orderBy('id')->limit(2)->pluck('id')->all();
+        DB::table('pms_taxes')->where('id', $vat)->update(['legacy_department_number' => 9999]);
+        DB::table('pms_taxes')->where('id', $unlinked)->update(['legacy_department_number' => null]);
         DB::table('pms_properties')->where('id', $p)->update(['name' => 'Rocks Hotel & Casino']);
         DB::table('pms_roles')->where('code', 'FOA')->update(['name' => 'Resepsiyon']);
         $this->revoke('FOM', 'setup.rooms');                   // RocksHotelReferenceSeeder'ın sonradan verdiği yetki
@@ -63,6 +68,8 @@ class ReferenceSeederRerunTest extends DomainTestCase
         $this->assertSame(['Konaklama', 'other'], [$c->name, $c->revenue_bucket]);
         $this->assertSame(0, DB::table('pms_transaction_code_taxes')->where('transaction_code_id', $tax)->count());
         $this->assertFalse((bool) DB::table('pms_currencies')->where('code', 'JPY')->value('is_active'));
+        $this->assertSame(9999, (int) DB::table('pms_taxes')->where('id', $vat)->value('legacy_department_number'));
+        $this->assertNotNull(DB::table('pms_taxes')->where('id', $unlinked)->value('legacy_department_number'));   // boşsa doldurulur
         $this->assertSame('Rocks Hotel & Casino', DB::table('pms_properties')->where('id', $p)->value('name'));
         $this->assertSame('Resepsiyon', DB::table('pms_roles')->where('code', 'FOA')->value('name'));
         foreach ([['FOM', 'setup.rooms'], ['FOM', 'reports.finance'], ['admin', 'setup.users'], ['HKS', 'housekeeping.inspect'], ['admin', 'housekeeping.inspect'],

@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Denetim 2 (ek): güncellemedeki tanım seeder'ı vergilerin Fidelio departman numarasını yalnız boşsa doldurur:** departman kodu içe
+  aktarıcısı, "var olana dokunma" kipinde de vergilerin `legacy_department_number` değerini her çalışmada yeniden yazıyordu. Ayarlar →
+  Departman Kodları'ndan değiştirilen numara güncellemede geri dönüyordu. Artık bu kipte yalnız boş numara doldurulur. Eski sürümle
+  tohumlanan veritabanında vergiler içe aktarıcıdan sonra açıldığı için numaralar boştur; ilk güncellemede doldurulur. Elle içe aktarma
+  (`pms:import-fidelio-department-codes`) eskisi gibi günceller. Canlı veritabanı kopyasıyla ilk güncelleme provasında bulundu.
+  Test: `ReferenceSeederRerunTest`.
 - **Denetim 9 (ek): saat dilimi kesimini güncelleme betiği kaydeder, elle `git pull` kesimi bozmaz:** kesim yalnız göç adımında
   kaydediliyordu. Göç canlıdaki önbellekli yapılandırmayı (`app.timezone` UTC) gördüğü için kaydı atlıyordu. Eski dinleyicilerin göçten
   sonraki UTC kayıtları da kesimden sonra kalıyordu. Artık:

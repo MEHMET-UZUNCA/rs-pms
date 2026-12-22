@@ -19,7 +19,7 @@ class FidelioDepartmentCodeImporter
     /**
      * @param  array<int, array{no:string, code:string, description:string, manual:bool, group:string}>  $rows
      * @param  bool  $updateExisting  false: var olan koda dokunmaz, yalnız eksik kodu ekler (güncellemede çalışan tanım seeder'ı;
-     *                                  ad, grup ve elle kayıt ayarı otelin ekrandan değiştirdiği gibi kalır)
+     *                                ad, grup ve elle kayıt ayarı otelin ekrandan değiştirdiği gibi kalır)
      * @return array{created:int, updated:int, tax_departments:int, discount_links:int}
      */
     public function import(int $propertyId, array $rows, bool $updateExisting = true): array
@@ -32,6 +32,7 @@ class FidelioDepartmentCodeImporter
                 if (strtoupper($row['group']) === 'TAX' || str_starts_with(strtoupper($row['code']), 'TX')) {
                     $updated = DB::table('pms_taxes')->where('property_id', $propertyId)
                         ->whereRaw('UPPER(REPLACE(legacy_department, \' \', \'\')) = ?', [strtoupper(str_replace(' ', '', $row['description']))])
+                        ->when(! $updateExisting, fn ($q) => $q->whereNull('legacy_department_number'))   // güncellemede yalnız boşsa
                         ->update(['legacy_department_number' => (int) $row['no']]);
                     $stats['tax_departments'] += $updated > 0 ? 1 : 0;
 
