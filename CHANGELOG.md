@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Denetim 9: saat dilimi çevirmesi kesim anıyla, bakım modunda ve kaldığı yerden:** `pms:timezone-shift` bütün satırları eski (UTC) sayıyordu;
+  yeni kod canlıda çalışmışsa otel saatiyle yazılmış satırları da kaydırırdı, yarıda kalınca yeniden çalıştırma çevrilmiş satırları ikinci
+  kez kaydırırdı. Artık kesim anı (`--before`, otel saati; ya da eski koddan geçen güncellemenin göç adımında kaydedilen
+  `timezone_shift.cutover`, göç `2026_12_27_100000_record_timezone_cutover`) verilir; yalnız ondan önce yazılan satır (`updated_at`, yoksa
+  `created_at`) çevrilir, sonra değişmiş satırda yalnız eski `created_at`. Yazma saati sütunu olmayan tablo "karar yok" listelenir, tahmin
+  edilmez. Kesim yokken karışık veri işareti (yerel farklı kalp atışı, UTC'ye göre gelecekte kayıt) varsa reddeder. Deneme yalnız okur:
+  tablo tablo taşınacak / kesim sonrası sayıları ve kişisel veri içermeyen örnekler. Gerçek çalıştırma bakım modu ve durmuş servisler ister;
+  ilerleme (tablo, son id) her dilimle aynı işlemde yazılır, yeniden çalıştırma kaldığı yerden sürer. Belge: docs/28 §28.1a. Test:
+  `TimezoneTest`.
 - **Denetim 10: yarım kalan güncelleme siteyi yarım şemayla açmaz:** `guncelle.sh` her hatada `artisan up` çalıştırıyordu (başlık "bakımda
   kalır" diyordu), yedek alınamazsa yalnız uyarıp devam ediyordu. Artık yedek alınamazsa hiçbir şey yapmadan durur (`--yedeksiz` ile bilerek
   geçilir); göçten önceki hatada site eski kodla açılır, göç başladıktan sonraki hatada bakım modunda kalır. MariaDB DDL'i geri almadığı

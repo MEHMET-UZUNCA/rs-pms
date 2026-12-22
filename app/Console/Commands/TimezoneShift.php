@@ -11,42 +11,64 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * HATA-142: uygulama UTC'den otel yerel saatine (config app.timezone) geçerken eski kayıtların zaman damgaları bir kez çevrilir
- * (docs/28 runbook: önce yedek). Her TIMESTAMP / DATETIME sütunu eski oturumla (veritabanının varsayılan saat dilimi, eski uygulama
- * bunu kullanıyordu) okunur, UTC anı yerel saate çevrilir (yaz / kış saati satır satır doğru) ve yeni oturumla (DbTimezone) yazılır.
+ * HATA-142 / denetim 9: uygulama UTC'den otel yerel saatine (config app.timezone) geçerken ESKİ kodun yazdığı zaman damgaları bir kez
+ * çevrilir (docs/28 §28.1a; önce yedek). Eski kod metni UTC olarak, veritabanının varsayılan oturumuyla (@@global.time_zone) yazıyordu;
+ * yeni kod yerel saati yerel oturumla (DbTimezone) yazar.
  *
- * MySQL / MariaDB TIMESTAMP değerini içeride UTC saklar: sunucunun varsayılan saat dilimi UTC ise (önerilen; @@global.time_zone) eski
- * kayıtlar zaten doğru andır, yeni oturum onları yerel saatle okur; bu durumda yalnız yerel saat sütunları yeniden yazılır (mali kayıt
- * tablolarına dokunulmaz). Sunucu başka bir dilimdeyse ve SQLite'ta anlar tek tek çevrilir; mali kayıt koruması (FinancialRecordGuard)
- * olan tablo değiştirilemez, çevrilmeden bırakılır ve uyarılır (yalnız oluşturma saatleri; iş günü sütunları tarih olduğu için etkilenmez).
+ * Kesim anı (cut-over): yeni kodun yazmaya başladığı an. Bundan sonra yazılan satır zaten doğrudur, çevrilmez. Sırası:
+ *   --before (otel saati) → yarım kalan çevirmenin kesimi → güncellemenin kaydettiği an (göç 2026_12_27_100000: eski koddan yeni koda
+ *   geçen güncellemenin göç adımı, bakım modunda; yeni kod daha önce yazmışsa kaydetmez) → hiçbiri yoksa: karışık veri işareti varsa
+ *   REDDEDER (yeni kodun kalp atışı yerel farkla yazılmış, ya da UTC'ye göre gelecekte kayıt var), yoksa bütün satırlar eskidir.
+ * Satır kararı yazma saatiyle (updated_at, yoksa created_at; eski oturumla okunan metin, kesimin UTC metniyle karşılaştırılır):
+ *   kesimden önce → bütün sütunları çevrilir; sonra → yalnız kesimden önceki created_at çevrilir (oluşturma saati bir kez yazılır).
+ *   Yazma saati sütunu olmayan tablo, kesim verilmişse "karar yok" olarak listelenir ve çevrilmez (tahmin edilmez).
  *
- * Kullanıcının yerel saat olarak girdiği sütunlar (uyandırma saati, santral çağrı saati, transfer, etkinlik saatleri, görev son saati)
- * zaten yerel saattir; değerleri aynı kalır. Denetim kaydının JSON eski / yeni değerleri ve dosya adlarındaki saatler değişmez.
- * İkinci kez çalışmaz (pms_settings "timezone_shift"); --force ile yeniden.
+ * MySQL / MariaDB TIMESTAMP içeride UTC saklar: varsayılan oturum UTC ise (önerilen) eski anlar zaten doğrudur; yalnız kullanıcının yerel
+ * saat olarak girdiği sütunlar (WALL_CLOCK) aynı metinle yeni oturumda yeniden yazılır. Başka dilimde ve SQLite'ta (ve DATETIME
+ * sütunlarında) anlar satır satır UTC → yerel çevrilir (yaz / kış doğru). Mali kayıt koruması olan tablo değiştirilemez, uyarılır.
+ *
+ * Gerçek çalıştırma bakım modunda ve bu projenin servisleri (dinleyiciler, kuyruk, dakikalık işler) dururken yapılır. İlerleme
+ * (tablo ve son id) her dilimle AYNI işlemde pms_settings "timezone_shift.progress"e yazılır: yarıda kalırsa yeniden çalıştırma kaldığı
+ * yerden devam eder, çevrilmiş satır ikinci kez kaymaz. Bitince "timezone_shift" işareti; sonra komut çalışmaz.
+ * --dry-run hiçbir şey yazmaz (yalnız SELECT), otel çalışırken de güvenlidir: tablo tablo taşınacak / kesim sonrası satır sayıları ve
+ * birkaç örnek (yalnız id ve saat; kişisel veri yok).
  */
 class TimezoneShift extends Command
 {
-    protected $signature = 'pms:timezone-shift {--from=UTC : Eski uygulama saat dilimi (yalnız UTC)} {--dry-run : Yalnız sayıları ve örnekleri göster}
-        {--force : Daha önce çalıştıysa da çalıştır} {--allow-offset-session : Veritabanında saat dilimi tabloları yokken de yaz (önerilmez)}';
+    protected $signature = 'pms:timezone-shift {--from=UTC : Eski uygulama saat dilimi (yalnız UTC)}
+        {--before= : Kesim anı, otel saatiyle (ör. "2026-12-20 03:10"; sonunda Z / +00:00 varsa o bölge): bundan sonra yazılan satır çevrilmez}
+        {--dry-run : Hiçbir şey yazmadan tablo tablo sayılar ve örnekler}
+        {--allow-offset-session : Veritabanında saat dilimi tabloları yokken de çalış (önerilmez)}';
 
-    protected $description = 'Eski UTC zaman damgalarını otel yerel saatine bir kez çevir (HATA-142; önce yedek alın)';
+    protected $description = 'Eski UTC zaman damgalarını otel yerel saatine bir kez çevir (HATA-142; önce yedek, bakım modu)';
 
-    /** Kullanıcının yerel saat olarak girdiği (çevrilmeyen) sütunlar */
+    /** Kullanıcının yerel saat olarak girdiği (değeri aynı kalan) sütunlar */
     public const WALL_CLOCK = [
         'pms_wakeup_calls' => ['call_at'], 'pms_pbx_calls' => ['call_at'], 'pms_reservation_transports' => ['pickup_at'],
         'pms_events' => ['start_at', 'end_at'], 'pms_event_menus' => ['serve_at'], 'pms_event_tasks' => ['due_at'], 'pms_hk_assignments' => ['due_by'],
     ];
 
+    /** Bu projenin çalışırken veritabanına yazan servisleri (docs/15 §15.9 cron satırları, routes/console.php) */
+    public const SERVICES = ['pms:simphony-listen', 'pms:interface-listen', 'queue:work', 'pms:simphony-ifc8-import', 'pms:migration-live',
+        'pms:fidelio-sync', 'pms:scan-inbox', 'pms:scheduled-tasks'];
+
     /** Saat değil sayı tutan ya da geçici çerçeve tabloları */
     private const SKIP_TABLES = ['migrations', 'jobs', 'job_batches', 'cache', 'cache_locks', 'sessions'];
 
-    private const MARK = 'timezone_shift';
+    public const MARK = 'timezone_shift';
+
+    public const CUTOVER = 'timezone_shift.cutover';
+
+    public const PROGRESS = 'timezone_shift.progress';
+
+    private const CHUNK = 500;
+
+    private bool $mysql = false;
 
     public function handle(): int
     {
-        $from = (string) $this->option('from');
         $to = (string) config('app.timezone');
-        if (strtoupper($from) !== 'UTC') {
+        if (strtoupper((string) $this->option('from')) !== 'UTC') {
             $this->error('Yalnız --from=UTC desteklenir.');
 
             return self::FAILURE;
@@ -56,145 +78,391 @@ class TimezoneShift extends Command
 
             return self::FAILURE;
         }
-        $db = DB::connection();
-        $mysql = in_array($db->getDriverName(), ['mysql', 'mariadb'], true);
+        $this->mysql = in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true);
         $state = DbTimezone::state();
-        if ($mysql && ! $state['named'] && ! $this->option('allow-offset-session')) {
+        if ($this->mysql && ! $state['named'] && ! $this->option('allow-offset-session')) {
             $this->error('Veritabanında saat dilimi tabloları yok (oturum '.$state['zone'].'). Önce yükleyin: mariadb-tzinfo-to-sql /usr/share/zoneinfo | mariadb -u root mysql (docs/28).');
 
             return self::FAILURE;
         }
-        $done = DB::table('pms_settings')->whereNull('property_id')->where('key', self::MARK)->value('value');
-        if ($done && ! $this->option('force') && ! $this->option('dry-run')) {
-            $this->error('Zaman damgaları daha önce çevrildi: '.$done.' (yeniden çalıştırmak için --force).');
+        $dry = (bool) $this->option('dry-run');
+        if ($done = $this->setting(self::MARK)) {
+            $this->line('Zaman damgaları daha önce çevrildi: '.$done);
+            if ($dry) {
+                return self::SUCCESS;
+            }
+            $this->error('İkinci kez çalışmaz (saatler iki kez kayardı). Geri almak gerekirse yedekten dönülür (docs/15 §15.6).');
 
             return self::FAILURE;
         }
 
-        $columns = $this->columns();
-        $dry = (bool) $this->option('dry-run');
-        $storedUtc = $mysql && $this->globalIsUtc();
-        if ($storedUtc) {
-            $this->info('Veritabanı varsayılan saat dilimi UTC: eski anlar zaten doğru, yalnız yerel saat sütunları yeniden yazılır.');
+        $progress = json_decode((string) $this->setting(self::PROGRESS), true) ?: null;
+        $cut = $this->cutover($progress);
+        if ($cut === null) {
+            return self::FAILURE;
         }
-        $rows = [];
-        $guarded = [];
-        $total = 0;
-        foreach ($columns as $table => $cols) {
-            $wall = self::WALL_CLOCK[$table] ?? [];
-            $shift = $storedUtc ? [] : array_values(array_diff($cols, $wall));
-            $keep = array_values(array_intersect($cols, $wall));
-            $count = 0;
-            if ($shift !== [] || ($mysql && $keep !== [])) {
-                try {
-                    $count = $dry ? $this->count($table, $shift ?: $keep) : $this->shiftTable($table, array_merge($shift, $mysql ? $keep : []), $wall, $to, $mysql);
-                } catch (QueryException $e) {
-                    if (! str_contains($e->getMessage(), FinancialRecordGuard::MESSAGE)) {
-                        throw $e;
-                    }
-                    $guarded[] = $table;
-                    $shift = [];
-                }
+        [$cutover, $source] = $cut;
+        if (! $dry) {
+            if (! app()->isDownForMaintenance()) {
+                $this->error('Önce bakım modu: php artisan down (deneme için --dry-run).');
+
+                return self::FAILURE;
             }
-            $total += $count;
-            $rows[] = [$table, implode(', ', $shift) ?: '—', implode(', ', $keep) ?: '—', $count];
-        }
-        $this->table(['Tablo', 'Çevrilen sütunlar', 'Yerel saat (aynı kalır)', $dry ? 'Dolu satır' : 'Güncellenen satır'], $rows);
-        if ($guarded !== []) {
-            $this->warn('Mali kayıt koruması: '.implode(', ', $guarded).' çevrilmedi (oluşturma saatleri UTC kalır).');
-        }
-        if ($dry) {
-            $this->info("Deneme: {$total} satır çevrilecek (UTC → {$to}). Örnek: ".CarbonImmutable::parse('2026-07-01 09:00:00', 'UTC')->setTimezone($to)->format('Y-m-d H:i')
-                .' / '.CarbonImmutable::parse('2026-12-01 09:00:00', 'UTC')->setTimezone($to)->format('Y-m-d H:i').' (UTC 09:00 yaz / kış).');
+            if ($running = $this->runningServices()) {
+                $this->error('Bu projenin servisleri çalışıyor; önce durdurun (docs/28 §28.1a): '.implode(', ', $running));
 
-            return self::SUCCESS;
+                return self::FAILURE;
+            }
         }
-        DB::table('pms_settings')->updateOrInsert(['property_id' => null, 'key' => self::MARK],
-            ['value' => json_encode(['from' => 'UTC', 'to' => $to, 'at' => now()->toIso8601String(), 'rows' => $total]), 'updated_at' => now(), 'created_at' => now()]);
-        $this->info("{$total} satırın zaman damgası UTC → {$to} çevrildi.");
 
-        return self::SUCCESS;
+        $storedUtc = $this->mysql && $this->globalIsUtc();
+        $this->info(match ($source) {
+            'option' => "Kesim (--before): {$cutover} UTC = ".$this->local($cutover, $to).' otel saati. Bundan sonra yazılan satır çevrilmez.',
+            'progress' => "Yarım kalan çevirme sürüyor; kesim {$cutover} UTC.",
+            'recorded' => "Kesim (eski koddan geçen güncellemenin göç adımında kaydedilen): {$cutover} UTC = ".$this->local($cutover, $to).' otel saati.',
+            default => 'Kesim verilmedi, karışık veri işareti yok: bütün satırlar eski koddan.',
+        });
+        if ($storedUtc) {
+            $this->info('Veritabanı varsayılan saat dilimi UTC: TIMESTAMP anları zaten doğru; yalnız yerel saat sütunları (ve DATETIME) yeniden yazılır.');
+        }
+
+        $plans = $this->plans($storedUtc, $source);
+
+        return $dry ? $this->dryRun($plans, $cutover, $to) : $this->shiftAll($plans, $cutover, $source, $to, $progress);
     }
 
-    /** @return array<string, list<string>> tablo => zaman damgası sütunları (yalnız "id" anahtarlı tablolar) */
-    private function columns(): array
+    /**
+     * @param  array<string, mixed>|null  $progress
+     * @return array{0: string, 1: string}|null [kesim UTC metni, kaynak]
+     */
+    private function cutover(?array $progress): ?array
     {
-        $out = [];
+        $option = $this->option('before');
+        if ($option !== null && $option !== '') {
+            try {
+                $cut = CarbonImmutable::parse((string) $option, (string) config('app.timezone'))->utc()->format('Y-m-d H:i:s');
+            } catch (\Throwable) {
+                $this->error('--before okunamadı: '.$option.' (ör. "2026-12-20 03:10", otel saati).');
+
+                return null;
+            }
+            if ($progress && ($progress['cutover'] ?? null) !== $cut) {
+                $this->error("Yarım kalan çevirme başka kesimle başladı ({$progress['cutover']} UTC); aynı kesimle devam edin (--before'u verin ya da kaldırın).");
+
+                return null;
+            }
+
+            return [$cut, 'option'];
+        }
+        if ($progress) {
+            return [(string) $progress['cutover'], ($progress['source'] ?? '') === 'none' ? 'none' : 'progress'];
+        }
+        if ($recorded = json_decode((string) $this->setting(self::CUTOVER), true)) {
+            return [(string) $recorded['utc'], 'recorded'];
+        }
+        if ($signs = self::mixedDataSigns()) {
+            $this->error('Karışık veri işareti: yeni (yerel saatli) kod bu veritabanına yazmış. Kesim anını verin: --before="YYYY-MM-DD SS:DD" (yeni kodun canlıya girdiği an, otel saati).');
+            foreach ($signs as $sign) {
+                $this->line('  - '.$sign);
+            }
+
+            return null;
+        }
+
+        return [now()->utc()->format('Y-m-d H:i:s'), 'none'];
+    }
+
+    /**
+     * Yeni (yerel saatli) kodun bu veritabanına yazdığını gösteren işaretler: yerel farkla yazılmış kalp atışı (Heartbeat ISO 8601 yazar;
+     * eski kod +00:00), ya da eski oturumla okununca UTC'ye göre gelecekte kalan created_at (yerel metin). Göç de kullanır.
+     *
+     * @return list<string>
+     */
+    public static function mixedDataSigns(): array
+    {
+        $signs = [];
+        foreach (DB::table('pms_settings')->whereNull('property_id')->where('key', 'like', 'heartbeat.%')->pluck('value', 'key') as $key => $value) {
+            $stamp = (string) json_decode((string) $value);
+            if (preg_match('/([+-]\d\d:\d\d)$/', $stamp, $m) && $m[1] !== '+00:00') {
+                $signs[] = "{$key} = {$stamp} (yerel farkla yazılmış kalp atışı)";
+            }
+        }
+        $limit = now()->utc()->addMinutes(10)->format('Y-m-d H:i:s');
+        self::withOldSession(function () use (&$signs, $limit) {
+            foreach (Schema::getTables() as $t) {
+                if (in_array($t['name'], self::SKIP_TABLES, true) || ! Schema::hasColumn($t['name'], 'created_at')) {
+                    continue;
+                }
+                $max = DB::table($t['name'])->max('created_at');
+                if ($max !== null && substr((string) $max, 0, 19) > $limit) {
+                    $signs[] = "{$t['name']}: created_at {$max} UTC'ye göre gelecekte (yerel saatle yazılmış)";
+                }
+            }
+        });
+
+        return array_slice($signs, 0, 10);
+    }
+
+    /**
+     * @return array<string, array{convert: list<string>, rewrite: list<string>, write: ?string, created: bool, undecided: bool}>
+     */
+    private function plans(bool $storedUtc, string $source): array
+    {
+        $plans = [];
         foreach (Schema::getTables() as $t) {
             $table = $t['name'];
             if (in_array($table, self::SKIP_TABLES, true)) {
                 continue;
             }
             $all = Schema::getColumns($table);
-            $cols = array_values(array_map(fn ($c) => $c['name'], array_filter($all, fn ($c) => in_array(strtolower((string) $c['type_name']), ['timestamp', 'datetime'], true))));
-            if ($cols === []) {
+            $names = array_column($all, 'name');
+            $wall = self::WALL_CLOCK[$table] ?? [];
+            $convert = [];
+            $rewrite = [];
+            foreach ($all as $c) {
+                $type = strtolower((string) $c['type_name']);
+                if (! in_array($type, ['timestamp', 'datetime'], true)) {
+                    continue;
+                }
+                if (in_array($c['name'], $wall, true)) {
+                    // yerel saat: metin aynı; MySQL TIMESTAMP'te yalnız oturum farkı için yeniden yazılır
+                    if ($this->mysql && $type === 'timestamp') {
+                        $rewrite[] = $c['name'];
+                    }
+
+                    continue;
+                }
+                if ($storedUtc && $type === 'timestamp') {
+                    continue;   // TIMESTAMP içeride UTC: an zaten doğru
+                }
+                $convert[] = $c['name'];
+            }
+            if ($convert === [] && $rewrite === []) {
                 continue;
             }
-            if (! in_array('id', array_column($all, 'name'), true)) {
-                $this->warn("{$table}: id sütunu yok, atlandı (".implode(', ', $cols).')');
+            if (! in_array('id', $names, true)) {
+                $this->warn("{$table}: id sütunu yok, atlandı (".implode(', ', array_merge($convert, $rewrite)).')');
 
                 continue;
             }
-            $out[$table] = $cols;
+            $write = in_array('updated_at', $names, true) ? 'updated_at' : (in_array('created_at', $names, true) ? 'created_at' : null);
+            $plans[$table] = ['convert' => $convert, 'rewrite' => $rewrite, 'write' => $write, 'created' => in_array('created_at', $convert, true),
+                'undecided' => $write === null && $source !== 'none'];
         }
-        ksort($out);
+        ksort($plans);
 
-        return $out;
+        return $plans;
     }
 
-    /** Eski oturum (sunucunun varsayılanı) şu an UTC mi: TIMESTAMP değerleri UTC metinle yazılmış ve doğru an olarak saklanmış. */
-    private function globalIsUtc(): bool
+    /** @param array<string, array<string, mixed>> $plans */
+    private function dryRun(array $plans, string $cutover, string $to): int
+    {
+        $rows = [];
+        $examples = [];
+        $undecided = [];
+        $total = 0;
+        $this->oldSession(function () use ($plans, $cutover, $to, &$rows, &$examples, &$undecided, &$total) {
+            foreach ($plans as $table => $plan) {
+                $cols = array_merge($plan['convert'], $plan['rewrite']);
+                $filled = fn () => DB::table($table)->where(fn ($q) => array_map(fn ($c) => $q->orWhereNotNull($c), $cols));
+                if ($plan['undecided']) {
+                    $undecided[] = $table;
+                    $rows[] = [$table, implode(', ', $plan['convert']) ?: '—', implode(', ', $plan['rewrite']) ?: '—', '—', '—', '—', $filled()->count().' (karar yok)'];
+
+                    continue;
+                }
+                $w = $plan['write'];
+                $before = $w ? $filled()->where($w, '<', $cutover)->count() : $filled()->count();
+                $after = $w ? $filled()->where($w, '>=', $cutover)->count() : 0;
+                $createdOnly = $w && $plan['created'] ? $filled()->where($w, '>=', $cutover)->where('created_at', '<', $cutover)->count() : 0;
+                $noTime = $w ? $filled()->whereNull($w)->count() : 0;
+                $total += $before + $createdOnly;
+                $rows[] = [$table, implode(', ', $plan['convert']) ?: '—', implode(', ', $plan['rewrite']) ?: '—', $before, $after, $createdOnly, $noTime ?: '—'];
+                $sample = $filled()->when($w, fn ($q) => $q->where($w, '<', $cutover))->orderBy('id')->limit(2)->get(array_merge(['id'], $cols));
+                foreach ($sample as $row) {   // tablo başına en çok iki satır; çevrilen ve yerel saat sütunundan birer örnek (yalnız id ve saat)
+                    $parts = [];
+                    foreach ([$plan['convert'], $plan['rewrite']] as $kind => $list) {
+                        foreach ($list as $c) {
+                            if ($row->{$c} !== null) {
+                                $old = substr((string) $row->{$c}, 0, 19);
+                                $parts[] = "{$c} {$old} → ".($kind === 1 ? $old.' (yerel, aynı)' : $this->local($old, $to));
+
+                                break;
+                            }
+                        }
+                    }
+                    $parts && $examples[] = "{$table} #{$row->id} ".implode('; ', $parts);
+                }
+            }
+        });
+        $this->table(['Tablo', 'Çevrilen sütunlar', 'Yerel saat (metin aynı)', 'Taşınacak satır', 'Kesimden sonra (dokunulmaz)',
+            'Yalnız created_at', 'Yazma saati boş / karar yok'], $rows);
+        if ($examples) {
+            $this->line('Örnekler (eski metin → yeni):');
+            foreach ($examples as $e) {
+                $this->line('  '.$e);
+            }
+        }
+        if ($undecided) {
+            $this->warn('Karar yok (yazma saati sütunu yok, kesimle ayrılamıyor; çevrilmez, elle bakılır): '.implode(', ', $undecided));
+        }
+        $this->info("Deneme: {$total} satır çevrilecek (UTC → {$to}); hiçbir şey yazılmadı.");
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $plans
+     * @param  array<string, mixed>|null  $progress
+     */
+    private function shiftAll(array $plans, string $cutover, string $source, string $to, ?array $progress): int
+    {
+        $progress ??= ['cutover' => $cutover, 'source' => $source, 'started' => now()->toIso8601String(), 'tables' => [], 'done' => [], 'guarded' => [], 'undecided' => [], 'rows' => 0];
+        $save = fn () => DB::table('pms_settings')->updateOrInsert(['property_id' => null, 'key' => self::PROGRESS],
+            ['value' => json_encode($progress), 'updated_at' => now(), 'created_at' => now()]);
+        DB::transaction($save);
+        foreach ($plans as $table => $plan) {
+            if (in_array($table, $progress['done'], true) || in_array($table, $progress['guarded'], true)) {
+                continue;
+            }
+            if ($plan['undecided']) {
+                $progress['undecided'] = array_values(array_unique([...$progress['undecided'], $table]));
+                DB::transaction($save);
+
+                continue;
+            }
+            $cols = array_merge($plan['convert'], $plan['rewrite']);
+            $lastId = (int) ($progress['tables'][$table] ?? 0);
+            while (true) {
+                $chunk = $this->oldSession(fn () => DB::table($table)->where('id', '>', $lastId)->orderBy('id')->limit(self::CHUNK)
+                    ->get(array_values(array_unique(array_filter(['id', ...$cols, $plan['write'], $plan['created'] ? 'created_at' : null])))));
+                try {
+                    DB::transaction(function () use ($chunk, $table, $plan, $cols, $cutover, $to, &$progress, &$lastId, $save) {
+                        foreach ($chunk as $row) {
+                            $set = [];
+                            foreach ($this->columnsToShift($row, $plan, $cols, $cutover) as $c) {
+                                $value = substr((string) $row->{$c}, 0, 19);
+                                $set[$c] = in_array($c, $plan['rewrite'], true) ? $value : $this->local($value, $to);
+                            }
+                            if ($set !== []) {
+                                DB::table($table)->where('id', $row->id)->update($set);
+                                $progress['rows']++;
+                            }
+                        }
+                        if ($chunk->isEmpty()) {
+                            $progress['done'][] = $table;
+                            unset($progress['tables'][$table]);
+                        } else {
+                            $lastId = (int) $chunk->last()->id;
+                            $progress['tables'][$table] = $lastId;
+                        }
+                        $save();   // ilerleme dilimle aynı işlemde
+                    });
+                } catch (QueryException $e) {
+                    if (! str_contains($e->getMessage(), FinancialRecordGuard::MESSAGE)) {
+                        throw $e;
+                    }
+                    $progress = json_decode((string) $this->setting(self::PROGRESS), true);   // geri alınan dilimin sayaçları
+                    $progress['guarded'][] = $table;
+                    DB::transaction($save);
+                    $this->warn("{$table}: mali kayıt koruması, çevrilmedi.");
+
+                    break;
+                }
+                if ($chunk->isEmpty()) {
+                    break;
+                }
+            }
+        }
+        DB::table('pms_settings')->updateOrInsert(['property_id' => null, 'key' => self::MARK], ['updated_at' => now(), 'created_at' => now(),
+            'value' => json_encode(['from' => 'UTC', 'to' => $to, 'at' => now()->toIso8601String(), 'cutover_utc' => $cutover, 'source' => $source,
+                'rows' => $progress['rows'], 'guarded' => $progress['guarded'], 'undecided' => $progress['undecided']])]);
+        if ($progress['guarded']) {
+            $this->warn('Mali kayıt koruması: '.implode(', ', $progress['guarded']).' çevrilmedi (oluşturma saatleri UTC kalır).');
+        }
+        if ($progress['undecided']) {
+            $this->warn('Karar yok, çevrilmedi (yazma saati sütunu yok): '.implode(', ', $progress['undecided']));
+        }
+        $this->info("{$progress['rows']} satırın zaman damgası UTC → {$to} çevrildi (kesim {$cutover} UTC).");
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, mixed>  $plan
+     * @param  list<string>  $cols
+     * @return list<string>
+     */
+    private function columnsToShift(object $row, array $plan, array $cols, string $cutover): array
+    {
+        $before = fn (?string $c) => $c !== null && $row->{$c} !== null && substr((string) $row->{$c}, 0, 19) < $cutover;
+        $shift = $plan['write'] === null || $before($plan['write'])
+            ? $cols
+            : ($plan['created'] && $before('created_at') ? ['created_at'] : []);   // kesimden sonra değişmiş satır: yalnız oluşturma saati
+
+        return array_values(array_filter($shift, fn ($c) => $row->{$c} !== null));
+    }
+
+    private function local(string $utc, string $to): string
+    {
+        return CarbonImmutable::parse($utc, 'UTC')->setTimezone($to)->format('Y-m-d H:i:s');
+    }
+
+    private function oldSession(callable $read): mixed
+    {
+        return self::withOldSession($read);
+    }
+
+    /** Eski uygulamanın oturumuyla (sunucunun varsayılanı) okur; sonra yeni oturuma döner (SQLite'ta oturum yok). */
+    private static function withOldSession(callable $read): mixed
     {
         $db = DB::connection();
+        if (! in_array($db->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return $read();
+        }
         $db->statement('SET time_zone = @@global.time_zone');
         try {
-            return (int) $db->selectOne('SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS d')->d === 0;
+            return $read();
         } finally {
             DbTimezone::apply($db);
         }
     }
 
-    private function count(string $table, array $cols): int
+    /** Eski oturum (sunucunun varsayılanı) UTC mi: TIMESTAMP değerleri UTC metinle yazılmış ve doğru an olarak saklanmış. */
+    private function globalIsUtc(): bool
     {
-        return DB::table($table)->where(fn ($q) => array_map(fn ($c) => $q->orWhereNotNull($c), $cols))->count();
+        return (bool) $this->oldSession(fn () => (int) DB::selectOne('SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS d')->d === 0);
     }
 
-    /** Eski oturumla okur, UTC → yerel çevirir, yeni oturumla yazar; yerel saat sütunları aynı metinle yeniden yazılır (oturum farkı için). */
-    private function shiftTable(string $table, array $cols, array $wall, string $to, bool $mysql): int
+    /** @return list<string> bu proje klasöründen çalışan servisler ("pid komut") */
+    private function runningServices(): array
     {
-        $db = DB::connection();
-        $updated = 0;
-        $lastId = 0;
-        while (true) {
-            if ($mysql) {
-                $db->statement('SET time_zone = @@global.time_zone');   // eski uygulamanın oturumu
+        $base = realpath(base_path()) ?: base_path();
+        $found = [];
+        foreach (glob('/proc/[0-9]*') ?: [] as $proc) {
+            $pid = (int) basename($proc);
+            if ($pid === getmypid()) {
+                continue;
             }
-            $chunk = DB::table($table)->where('id', '>', $lastId)->orderBy('id')->limit(500)->get(array_merge(['id'], $cols));
-            if ($mysql) {
-                DbTimezone::apply($db);
-            }
-            if ($chunk->isEmpty()) {
-                break;
-            }
-            $db->transaction(function () use ($chunk, $table, $cols, $wall, $to, &$updated) {
-                foreach ($chunk as $row) {
-                    $set = [];
-                    foreach ($cols as $c) {
-                        if ($row->{$c} === null) {
-                            continue;
-                        }
-                        $value = substr((string) $row->{$c}, 0, 19);
-                        $set[$c] = in_array($c, $wall, true) ? $value : CarbonImmutable::parse($value, 'UTC')->setTimezone($to)->format('Y-m-d H:i:s');
-                    }
-                    if ($set !== []) {
-                        DB::table($table)->where('id', $row->id)->update($set);
-                        $updated++;
-                    }
+            $cmd = str_replace("\0", ' ', (string) @file_get_contents("{$proc}/cmdline"));
+            foreach (self::SERVICES as $service) {
+                if (! str_contains($cmd, 'artisan '.$service)) {
+                    continue;
                 }
-            });
-            $lastId = (int) $chunk->last()->id;
+                $cwd = @readlink("{$proc}/cwd");
+                if (str_contains($cmd, $base.'/artisan '.$service) || ($cwd !== false && (realpath($cwd) ?: $cwd) === $base)) {
+                    $found[] = "{$pid} {$service}";
+                }
+            }
         }
 
-        return $updated;
+        return $found;
+    }
+
+    private function setting(string $key): ?string
+    {
+        $value = DB::table('pms_settings')->whereNull('property_id')->where('key', $key)->value('value');
+
+        return $value === null ? null : (string) $value;
     }
 }

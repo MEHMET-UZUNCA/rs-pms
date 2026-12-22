@@ -94,24 +94,68 @@ Elle bakılacaklar:
   `pms:health` bu durumda **UYARI** verir ("Saat dilimi" satırı). Tesisin saat dilimi farklıysa da uyarır; uygulama UTC ise HATA verir.
 - İş günü (business date) saatten bağımsızdır, gece kapanışı tesis saat dilimini kullanır.
 
-UAT ya da canlıdan önce, uygulama daha önce UTC ile çalıştıysa, bir kez yapılır:
+Uygulama daha önce UTC ile çalıştıysa (HATA-142'den önceki kod), eski kayıtların saatleri bir kez çevrilir. Bu sırada iki durum olabilir:
+
+- **Yeni kod henüz canlıda değil:** bütün kayıtlar eski (UTC).
+- **Yeni kod canlıda çalışmış:** veritabanı karışıktır. Eski satırlar UTC, sonrakiler otel saatiyle yazılmıştır.
+
+İkisini ayıran **kesim anıdır** (cut-over): yeni kodun yazmaya başladığı an. Komut yalnız bundan **önce** yazılan satırları çevirir.
+
+**Kesim nereden gelir** (öncelik sırasıyla):
+
+1. `--before="YYYY-MM-DD SS:DD"` seçeneği. Otel saatiyle yazılır; sonuna `Z` eklenirse UTC kabul edilir.
+2. Yarım kalan çevirmenin kesimi.
+3. Güncellemenin kaydettiği an. Eski koddan yeni koda geçen `scripts/guncelle.sh`, göç adımında bu anı kaydeder (`pms_settings` `timezone_shift.cutover`).
+   - Bu adım bakım modunda ve servisler yeni kodla başlamadan çalışır.
+   - Yeni kod bu veritabanına daha önce yazmışsa kayıt yapılmaz.
+4. Hiçbiri yoksa komut **karışık veri işareti** arar ve bulursa durur, `--before` ister. İşaretler:
+   - kalp atışlarının (`heartbeat.*`, zamanlayıcı her dakika yazar) yerel farkla yazılmış olması;
+   - eski oturumla okununca UTC'ye göre gelecekte kalan `created_at`.
+
+   İşaret yoksa bütün satırlar eski sayılır.
+
+**Satır kararı** satırın yazma saatine göre verilir: `updated_at`, yoksa `created_at`.
+
+- Kesimden önce yazılmış satırın bütün saatleri çevrilir.
+- Kesimden sonra değişmiş satırda yalnız kesimden önceki `created_at` çevrilir; diğer sütunlara dokunulmaz.
+- Yazma saati sütunu olmayan tablo tahmin edilmez. Denemede **"karar yok"** olarak listelenir, çevrilmez ve gerekirse elle bakılır.
+
+**Kesim anını bulmak** (yeni kod canlıdaysa):
+
+- `git reflog` ya da `storage/logs` içindeki güncelleme saati, `fb3bd38` veya sonrasının alındığı an.
+- Emin olunamıyorsa, güncellemenin başladığı an. Bakım modu süresince yeni kayıt yazılmaz.
+- Eski kodun dinleyicileri güncellemenin sonuna kadar çalışır (Simphony, santral, kuyruk). Bu birkaç dakikada yazdıkları satırlar kesimden sonra görünür ve çevrilmez. Deneme çıktısındaki "Kesimden sonra" sayısı bunu gösterir.
+
+**Sıra:**
 
 1. **Yedek:** `php artisan pms:backup`.
 2. **Saat dilimi tabloları:** `mariadb-tzinfo-to-sql /usr/share/zoneinfo | mariadb -u root mysql`.
-   Sonra `SELECT CONVERT_TZ('2026-07-01 09:00','UTC','Europe/Nicosia');` sorgusu `2026-07-01 12:00:00` vermelidir.
-   Sunucunun varsayılanı UTC kalır (`@@global.time_zone`; `default_time_zone` değiştirilmez).
-3. **`.env`:** `APP_TIMEZONE=Europe/Nicosia`. Sonra `php artisan config:cache` çalıştırılır ve servisler (kuyruk, dinleyiciler) yeniden başlatılır.
-4. **Deneme:** `php artisan pms:timezone-shift --from=UTC --dry-run`. Tablo / sütun / satır sayılarını ve bir yaz-kış örneğini basar, hiçbir şey yazmaz.
-5. **Çevirme:** `php artisan pms:timezone-shift --from=UTC`.
-   - Sunucunun varsayılanı UTC ise eski kayıtlar zaten doğru andır; MariaDB TIMESTAMP'i içeride UTC saklar ve yeni oturum yerel okur.
-     Bu durumda yalnız kullanıcının yerel saat olarak girdiği sütunlar aynı metinle yeniden yazılır:
-     uyandırma, santral çağrı saati, transfer, etkinlik / menü / görev saatleri, HK görev son saati.
+   - Sonra `SELECT CONVERT_TZ('2026-07-01 09:00','UTC','Europe/Nicosia');` sorgusu `2026-07-01 12:00:00` vermelidir.
+   - Sunucunun varsayılanı UTC kalır (`@@global.time_zone`; `default_time_zone` değiştirilmez).
+3. **`.env`:** `APP_TIMEZONE=Europe/Nicosia` (varsayılan), sonra `php artisan config:cache`.
+4. **Deneme**, otel çalışırken de yapılabilir:
+
+   ```
+   php artisan pms:timezone-shift --from=UTC --dry-run [--before="2026-12-20 03:10"]
+   ```
+
+   - Yalnız okur (SELECT); hiçbir şey yazmaz.
+   - Tablo tablo gösterir: çevrilen ve yerel saat sütunları, taşınacak satır, kesimden sonraki (dokunulmayan) satır, yalnız `created_at`'i çevrilecek satır, yazma saati boş ya da karar yok.
+   - Her tablodan en çok iki örnek basar: yalnız kayıt numarası ve saat (eski metin → yeni), kişisel veri yok.
+5. **Bakım ve servisler:** `php artisan down`, sonra dinleyiciler, kuyruk ve dakikalık işler durdurulur. `scripts/geri-yukle.sh`'taki gibi cron kilitleri tutulur ya da cron kısa süre kapatılır (docs/15 §15.6, §15.9).
+   - Komut bakım modu yoksa ya da bu proje klasöründen çalışan bir servis görürse (`pms:simphony-listen`, `pms:interface-listen`, `queue:work`, …) **çalışmaz**.
+6. **Çevirme:** `php artisan pms:timezone-shift --from=UTC [--before="…"]`.
+   - Sunucunun varsayılanı UTC ise eski kayıtlar zaten doğru andır: MariaDB TIMESTAMP'i içeride UTC saklar, yeni oturum yerel okur. Bu durumda yalnız kullanıcının yerel saat olarak girdiği sütunlar aynı metinle yeniden yazılır: uyandırma, santral çağrı saati, transfer, etkinlik / menü / görev saatleri, HK görev son saati.
    - Sunucu başka bir dilimdeyse anlar satır satır çevrilir (yaz / kış doğru).
-     Mali kayıt koruması olan tablolar (folyo hareketleri vb.) değiştirilemez; bunlar uyarıyla atlanır ve oluşturma saatleri UTC kalır.
+   - Mali kayıt koruması olan tablolar (folyo hareketleri vb.) değiştirilemez. Bunlar uyarıyla atlanır ve oluşturma saatleri UTC kalır.
    - Denetim kaydının JSON eski / yeni değerleri çevrilmez.
-   - İkinci kez çalışmaz (`pms_settings` `timezone_shift`; gerekirse `--force`).
+   - **İlerleme:** tablo ve son kayıt numarası, her 500 satırlık dilimle **aynı işlemde** `pms_settings` `timezone_shift.progress`'e yazılır.
+     - Yarıda kalırsa (elektrik, hata) komut yeniden çalıştırılır. Kaldığı yerden sürer; çevrilmiş satır ikinci kez kaymaz.
+     - Başka bir kesimle devam etmeyi reddeder.
+   - Bitince `timezone_shift` işareti yazılır (kesim, satır sayısı, atlanan ve karar verilemeyen tablolar). **İkinci kez çalışmaz.** Geri almak gerekirse 1. adımdaki yedekten dönülür.
    - Saat dilimi tabloları yoksa reddeder (`--allow-offset-session` yalnız deneme ortamı için).
-6. **Doğrulama:** `pms:health` "Saat dilimi" TAMAM. Bilinen bir kaydın saati (rezervasyon değişiklik geçmişi, uyandırma listesi) otel saatiyle aynı.
+7. **Servisler ve açılış:** `php artisan up`. Cron kilitleri bırakılınca servisler bir dakika içinde başlar.
+8. **Doğrulama:** `pms:health` "Saat dilimi" satırı TAMAM olmalı. Bilinen bir kaydın saati (rezervasyon değişiklik geçmişi, uyandırma listesi) otel saatiyle aynı olmalı.
 
 ## 28.2 Geçiş gecesi — sıra
 
