@@ -141,7 +141,8 @@ ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bank
   geceler, iki onay numarası; `DoubleOccupancy`). Yalnız gelecek ve içerideki konaklayan + konaklayan uyarıdır; günübirlik + konaklayan,
   ortak paylaşım grubu, geçmiş ya da iptal gece uyarı değildir (Varsayılan (Suite8)). Canlı eşitleme sonra gelen yeni içerideki misafiri
   "oda dolu" diye bekletir, beklenenin girişini işlemez: sonuç hata değil `waiting` ("oda bekliyor"); her turda yeniden denenir, kayıt
-  başına tek satırın sayacı artar (×n), hata sayacı şişmez; Geçiş Merkezi'nde "N kayıt odanın boşalmasını bekliyor", oda boşalınca
+  başına tek satırın sayacı artar (×n), hata sayacı şişmez; Geçiş Merkezi'nde "N kayıt odanın boşalmasını bekliyor"
+  (son başarılı turda bekleyen rezervasyonlar, her biri bir kez; Değişiklik kaydı özeti de aynı sayı), oda boşalınca
   kendiliğinden işlenir, kayıt kaybolmaz. Günübirlik istisnası (`checkInLocked`) yalnız eşitleme bağlamında (SyncContext) geçerlidir:
   ekran, blok girişi ve öteki girişler dolu odaya giriş yapamaz.
 
@@ -631,8 +632,11 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   tutar (`profile_legacy_id`): profil anonimleştirilince RS PMS'te rezervasyonu olmayan bu kayıtlar da silinir. Ölçüm (1000 geçmiş
   rezervasyon, ortalama 4 gece, kolonların ~%60'ı dolu): ~2,5 KB / rezervasyon, tablo MariaDB'de ~3,8 MB; yazım MariaDB ~1,7–2 sn,
   SQLite ~0,4 sn.
-  Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin
-  ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
+  Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin,
+  ona birleştirilmiş bütün profillerin ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
+- **Fidelio birleştirmesi (MERGEDTO_PROFILE_ID → `merged_into_id`):** sonraki okumada boşalır ya da değişirse bağ kaldırılır / yeni hedefe
+  geçer, profil özetleri ayrılır. Yalnız kaynağı kesin bağda: önceki ham kayıttaki MERGEDTO bugünkü bağın hedefidir ve profilin değişiklik
+  kaydında RS PMS birleştirmesi (`merged_into_id`) yoktur. Ötekine dokunulmaz; var olan bağın üstüne de yazılmaz. Anonim profile bağlanmaz.
 - **Geçmiş konaklamalar (`pms_legacy_stays`, salt okunur):** RS PMS'e alınmayan çıkmış (5 / 6 / 9), no-show (13) ve iptal (12)
   rezervasyonların sorgulanabilir özeti: Fidelio no (= onay no), CRS no, profil, geliş / ayrılış, gece, oda, oda tipi, fiyat kodu,
   yetişkin / çocuk, tutar + para birimi, acenta / şirket, durum. Ham kayıtla aynı partide yazılır (sonuçta `history`); bu sürümden önce

@@ -258,6 +258,11 @@
     @endforeach
 @endif
 @if ($profile->exists && $individual)
-    <form method="POST" action="{{ route('profiles.anonymize', $profile) }}" id="anonymize-form" hidden data-confirm="{{ __('pms.kvkk.confirm', ['name' => $profile->display_name]) }}">@csrf</form>
+    @php
+        $chain = $merged ? collect() : \App\Domain\Profiles\Services\ProfileAnonymizer::mergedProfiles($profile->id);
+        $ask = __('pms.kvkk.confirm', ['name' => $profile->display_name]).($chain->isEmpty() ? '' : "\n\n".__('pms.kvkk.confirm_merged', ['count' => $chain->count()])
+            .$chain->map(fn ($c) => "\n- ".$c->display_name.' (#'.$c->id.($c->legacy_id ? ', Fidelio '.$c->legacy_id : '').')')->implode(''));
+    @endphp
+    <form method="POST" action="{{ route('profiles.anonymize', $profile) }}" id="anonymize-form" hidden data-confirm="{{ $ask }}">@csrf</form>
 @endif
 @endsection

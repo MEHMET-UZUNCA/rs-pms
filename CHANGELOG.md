@@ -13,6 +13,22 @@
   doluluk, müsaitlik, istatistik, kasa ve gece kapanışı görmez, istatistik toplamları çift saymaz. Ek misafirin ve şirket / acenta
   kartında da görünür; aynı rezervasyon RS PMS'te varsa RS PMS kaydı kazanır. Birleştirmede taşınır, anonimleştirmede silinir. Daha önce
   aktarılmış kayıtlar için `php artisan pms:legacy-stays` Fidelio'ya bağlanmadan ham kayıtlardan kurar. (M.U)
+- **Anonimleştirme birleştirilmiş profillerin eski PMS verisini de siler (KVKK)**: anonimleştirilen profile birleştirilmiş bütün
+  profillerin (zincir; RS PMS'te ya da Fidelio'da birleştirilmiş) ve rezervasyonlarının Fidelio ham kaydı, veri farkı değerleri ve
+  örnekleri de silinir; önceden yalnız kalan profilinki siliniyordu. Birleştirilmiş profillerin kendi
+  kayıtları (ad, doğum tarihi, iletişim, belge) ve birleştirme denetim kaydındaki ad da aynı kurallarla temizlenir; birleştirilmiş
+  profilde etkin rezervasyon varsa anonimleştirme yapılmaz, yakın tarihli konaklama varsa toplu işlem o misafiri atlar. Birleştirilmiş profil Fidelio'dan yeniden okunursa atlanır, ham
+  verisi geri gelmez. Zincire yalnız bireysel profiller girer; onay penceresi birlikte temizlenecek profilleri ad ve no ile listeler;
+  denetim kaydına bu profillerin no'ları ve silinen kayıt sayıları yazılır (kişisel veri yok). Anonim profil birleştirmede kalan profil
+  olamaz. (M.U)
+- **Fidelio'da geri alınan birleştirme**: MERGEDTO boşalır ya da değişirse aktarımın kurduğu birleştirme bağı kaldırılır / yeni hedefe
+  geçer ve konaklama özetleri ayrılır. RS PMS'te elle yapılan ya da kaynağı belirsiz birleştirmeye dokunulmaz;
+  kaynak `merged_at` ile Fidelio MERGETIME karşılaştırılarak ayırt edilir, eski değişiklik kaydı silinse de geçerlidir. CSV aktarımı
+  birleştirme hedefini kilitleyip anonimlik denetimini ondan sonra yapar. (M.U)
+- **"Oda bekliyor" sayacı ve büyük CSV (Yazılımcı 3 incelemesi)**: Geçiş Merkezi'ndeki sayaç bekleyeni ilk turda da gösterir, eşitleme
+  aralığı uzunken turlar arasında 0'a düşmez, oda boşalınca sonraki turda azalır ve rezervasyonu bir kez sayar. Değişiklik kaydı
+  ekranının özeti aynı sayıyı kullanır: bir günden uzun süren bekleme artık 0 görünmez. Çift doluluk uyarısı rezervasyonları 1000'erlik
+  parçalarla sorar; çok büyük CSV aktarımı veritabanının parametre sınırına takılmaz. (M.U)
 - **Aynı oda / aynı gece iki konaklayan uyarısı**: parti aktarımı SHARENUMBER'sız aynı odaya yazılmış iki konaklayanı yine yazar ama artık
   uyarır (sonuçta sayı, panelde uyarı) ve Mutabakat'ta yeni "Aynı odada iki konaklayan" bölümü oda, geceler ve iki onay numarasını
   listeler (yalnız gelecek / içeride; günübirlik + konaklayan ve geçmiş uyarı değil). Canlı eşitlemenin "oda dolu" beklemesi hata değil

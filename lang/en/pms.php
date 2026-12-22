@@ -660,6 +660,7 @@ Müller, Anna
         'user' => 'User', 'none' => 'No room moves in this period.', 'saved' => 'Reason saved.', 'type_changed' => 'type changed',
     ],
     'merge' => [
+        'keep_anonymous' => 'An anonymised profile cannot be the kept profile; choose the other profile as the one to keep.',
         'title' => 'Merge Profiles', 'button' => 'Merge', 'search' => 'Find another profile by name', 'candidates' => 'Possible duplicates',
         'hint' => 'Reservations, folios, invoices and history of the merged profile move to the kept profile; missing contact details, addresses and documents are added, empty fields are filled. The merged profile is hidden and points to the kept one.',
         'match' => 'Match', 'reasons' => ['name' => 'same name', 'birth_date' => 'last name + birth date', 'contact' => 'same phone / e-mail', 'document' => 'same ID document', 'search' => 'search'],
@@ -798,6 +799,8 @@ Müller, Anna
         'confirm' => 'Delete the personal data of :name permanently? Name, contact, address, documents and card are removed; this cannot be undone.',
         'done' => 'The personal data was deleted; the profile remains as "Anonymous".', 'only_individual' => 'Only guest (individual) profiles can be anonymised.',
         'has_active' => 'The guest has a current or future reservation (as main guest or accompanying guest); anonymise after check-out.',
+        'confirm_merged' => ':count profiles merged into this guest are anonymised too. Check that they are the same person:',
+        'busy' => 'Other profiles are being merged into this guest right now; nothing was deleted. Try again.',
     ],
 
     'reports' => [

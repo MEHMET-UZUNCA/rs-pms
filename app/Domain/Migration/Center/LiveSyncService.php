@@ -751,6 +751,7 @@ class LiveSyncService
 
                 return;
             }
+            $row['last_seen_at'] = now();   // ilk görülme de görülmedir: sayaçlar ikinci turu beklemez
         }
         DB::table('pms_migration_changes')->insert($row);
     }

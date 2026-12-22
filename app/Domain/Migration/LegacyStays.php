@@ -214,11 +214,18 @@ final class LegacyStays
         return $ids;
     }
 
-    /** Anonimleştirme: profilin (ve ona birleştirilmişlerin) geçmiş satırları silinir. */
-    public static function forgetProfile(int $propertyId, int $profileId, array $legacyIds): int
+    /**
+     * Anonimleştirme: verilen profillerin (anonimleştirme zinciri, ProfileMergeService::chainIds — yalnız bireysel) geçmiş satırları, profil
+     * eşleşmesi yazılmamış olanlar Fidelio numaralarıyla.
+     *
+     * @param  list<int>  $profileIds
+     */
+    public static function forgetProfile(int $propertyId, array $profileIds): int
     {
+        $legacyIds = DB::table('pms_profiles')->whereIn('id', $profileIds)->whereNotNull('legacy_id')->pluck('legacy_id')->map(fn ($v) => (string) $v)->all();
+
         return DB::table(self::TABLE)->where('property_id', $propertyId)
-            ->where(fn ($q) => $q->whereIn('profile_id', self::mergedIds($profileId))->when($legacyIds, fn ($w) => $w->orWhereIn('profile_legacy_id', $legacyIds)))->delete();
+            ->where(fn ($q) => $q->whereIn('profile_id', $profileIds)->when($legacyIds, fn ($w) => $w->orWhereIn('profile_legacy_id', $legacyIds)))->delete();
     }
 
     /**

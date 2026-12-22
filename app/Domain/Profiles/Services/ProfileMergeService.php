@@ -114,6 +114,23 @@ class ProfileMergeService
         DB::table('pms_profiles')->whereIn('id', $profileIds)->orderBy('id')->lockForUpdate()->pluck('id');
     }
 
+    /**
+     * Profil ve ona (doğrudan ya da zincirle; RS PMS'te ya da Fidelio'da) birleştirilmiş bütün bireysel profiller. Bireysel olmayan
+     * (yanlış birleştirilmiş şirket / acenta) ve onun altındakiler zincire girmez.
+     *
+     * @return list<int>
+     */
+    public static function chainIds(int $profileId): array
+    {
+        $ids = $level = [$profileId];
+        while ($level) {
+            $level = DB::table('pms_profiles')->whereIn('merged_into_id', $level)->where('type', 'individual')->whereNotIn('id', $ids)->orderBy('id')->pluck('id')->map(fn ($v) => (int) $v)->all();
+            array_push($ids, ...$level);
+        }
+
+        return $ids;
+    }
+
     /** $drop profilini $keep içine birleştirir. @return array<string, int> tablo => taşınan satır */
     public function merge(Profile $keep, Profile $drop, ?int $userId): array
     {
@@ -126,9 +143,16 @@ class ProfileMergeService
         if ($keep->merged_into_id || $drop->merged_into_id) {
             throw new RuntimeException(__('pms.merge.already'));
         }
+        $anonymous = fn () => DB::table('pms_profiles')->where('id', $keep->id)->whereNotNull('anonymized_at')->exists();
+        if ($anonymous()) {   // KVKK: başka kişinin verisi silinmiş profile yeniden dolmaz
+            throw new RuntimeException(__('pms.merge.keep_anonymous'));
+        }
 
-        return DB::transaction(function () use ($keep, $drop, $userId) {
+        return DB::transaction(function () use ($keep, $drop, $userId, $anonymous) {
             self::lockWithReservations([$keep->id, $drop->id]);
+            if ($anonymous()) {   // kilit beklenirken anonimleştirilmiş olabilir
+                throw new RuntimeException(__('pms.merge.keep_anonymous'));
+            }
             $moved = [];
             // Boş alanları doldur
             $fill = [];
