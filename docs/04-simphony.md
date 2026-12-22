@@ -266,6 +266,10 @@ Simphony 18 ──► R&A (Reporting & Analytics) ──(BI API, REST)──► 
   indirim için kodun düzeltme kodu (Adjustment Dept). Gerçek TCP bağlantısıyla, logdaki diyalog oynatılarak denendi.
 - Eski not: Dinleyici: `php artisan pms:simphony-listen` (Supervisor altında sürekli çalışır). Standart ve Enhanced protokolü konuşur; ping'e
   cevap verir; aynı sıra numarası + `R` gelirse son cevabı tekrarlar. Her mesaj önce `pms_pos_messages`'a ham olarak yazılır, sonra işlenir.
+- Bozuk çerçeve dinleyiciyi durdurmaz (denetim 12):
+  - Geçersiz UTF-8 ham kayıtta Windows-1254 olarak okunur.
+  - Kayıt hatası raporlanır, çerçeve yine cevaplanır.
+  - Bir çerçevede beklenmeyen hata olursa o çerçeve atlanır, sonraki işlenir.
 - Satış aktarımı: `php artisan pms:simphony-sync` (zamanlanmış görev; BI API).
 - Cevap süresi hedefi: < 1 saniye (Simphony'nin zaman aşımı içinde). İşlem tek veritabanı işlemiyle yapılır, Redis kilidi folyo bazında.
 - Bağlantı canlılık mesajları (heartbeat) `last_heartbeat_at`'i günceller; 5 dakika gelmezse yönetici ekranında uyarı.

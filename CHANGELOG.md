@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Denetim 12: tek bozuk santral / Simphony kaydı dinleyiciyi durdurmaz:** geçersiz UTF-8 ya da 10 karakterden uzun oda alanı MariaDB katı
+  kipte eklemeyi düşürüyordu. Hata yakalanmadığı için süreç çıkıyordu; santral kaydı yeniden gönderince yine düşüyordu. Simphony'de ham kayıt
+  `try` dışındaydı. Artık:
+  - FIAS kaydı UTF-8 değilse Windows-1254 olarak okunur ve denetim karakterleri atılır.
+  - Oda, sıra ve numara alanları sütun boylarına kısaltılır.
+  - Hata kayıt başına yakalanıp raporlanır, sonraki kayda geçilir.
+  - Simphony ham kaydı temizlenir; kayıt hatası çerçeveyi düşürmez.
+
+  Belge: docs/16, docs/04 §4.5. Test: `InterfaceScenarioTest`, `InterfaceListenReconnectTest`, `SimphonyProtocolTest`.
 - **Denetim 8: santral / TV mesajı bütün baytları yazılınca "gönderildi" olur:** bloklamayan sokette `fwrite` hiç ya da eksik yazdığında
   da başarı sayılıyordu. Santral okumadığında check-in, check-out ve uyandırma mesajları kaybolabiliyordu. Artık dinleyici bütün baytlar
   gidene dek yazar. Santral 15 sn okumazsa bağlantıyı kapatır; mesaj ve sonrakiler kuyrukta kalır. Kopan bağlantıdan sonra hat açılınca

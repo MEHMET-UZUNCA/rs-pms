@@ -187,7 +187,15 @@ class InterfaceListen extends Command
             if ($record->type === 'DR') {
                 $this->resync = false;   // santral eşitlemeyi kendisi istedi: cevap DS / GI / DE
             }
-            $replies = $pbx->handle($this->interface((int) $interface->id) ?? $interface, $record);
+            try {
+                $replies = $pbx->handle($this->interface((int) $interface->id) ?? $interface, $record);
+            } catch (\Throwable $e) {
+                // Denetim 12: tek bozuk kayıt dinleyiciyi düşürmez (cron yeniden başlatsa santral aynı kaydı yeniden gönderir, yine düşerdi)
+                report($e);
+                $this->warn('Kayıt işlenemedi ('.$record->type.'): '.$e->getMessage());
+
+                continue;
+            }
             $declared = json_decode((string) DB::table('pms_pbx_interfaces')->where('id', $interface->id)->value('link_records'), true) ?: [];
             foreach ($replies as $reply) {
                 if (! $this->send($stream, PbxService::conform($reply, $declared))) {

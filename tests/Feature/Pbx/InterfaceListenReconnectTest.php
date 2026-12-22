@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Pbx;
 
+use App\Domain\Pbx\FiasRecord;
+use App\Domain\Pbx\PbxService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -133,5 +135,45 @@ class InterfaceListenReconnectTest extends DomainTestCase
         $interface = DB::table('pms_pbx_interfaces')->where('property_id', $this->property)->where('kind', 'pbx')->value('id');
         $this->assertSame(1, DB::table('pms_pbx_messages')->where('pbx_interface_id', $interface)->where('record_type', 'DS')->count());
         $this->assertSame(1, DB::table('pms_pbx_messages')->where('pbx_interface_id', $interface)->where('record_type', 'DE')->count());
+    }
+
+    /** Denetim 12: işlenirken hata veren bir kayıt dinleyiciyi durdurmaz; hata raporlanır, sonraki kayıt işlenir. */
+    public function test_one_failing_record_does_not_stop_the_listener(): void
+    {
+        if (! function_exists('pcntl_fork') || ! function_exists('posix_kill')) {
+            $this->markTestSkipped('pcntl/posix yok');
+        }
+        $port = 20000 + random_int(0, 9999);
+        DB::table('pms_pbx_interfaces')->where('property_id', $this->property)->where('kind', 'pbx')
+            ->update(['is_active' => true, 'mode' => 'server', 'host' => '127.0.0.1', 'port' => $port, 'allowed_ips' => null, 'link_status' => 'down']);
+        $seen = [];
+        $this->partialMock(PbxService::class, function ($m) use (&$seen) {
+            $m->shouldReceive('handle')->andReturnUsing(function ($interface, FiasRecord $r) use (&$seen) {
+                $seen[] = $r->type;
+                if ($r->type === 'PS') {
+                    throw new \RuntimeException('veritabanı reddetti');
+                }
+
+                return [];
+            });
+        });
+        $parent = getmypid();
+        $pid = pcntl_fork();
+        if ($pid === 0) {
+            usleep(400000);
+            $s = @stream_socket_client("tcp://127.0.0.1:{$port}", $errno, $error, 2);
+            if ($s) {
+                fwrite($s, "\x02PS|RN1102|TA100|\x03");
+                usleep(300000);
+                fwrite($s, "\x02RE|RN1102|RS1|\x03");
+                usleep(800000);
+            }
+            posix_kill($parent, SIGTERM);
+            posix_kill(getmypid(), SIGKILL);
+        }
+        $code = Artisan::call('pms:interface-listen', ['--kind' => 'pbx']);
+        pcntl_waitpid($pid, $status);
+        $this->assertSame(0, $code);
+        $this->assertSame(['PS', 'RE'], $seen);
     }
 }
