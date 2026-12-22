@@ -1395,7 +1395,7 @@ class FidelioReviewFixesTest extends DomainTestCase
         $set = fn (array $v) => DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update($v);
         $set(['batch_size' => 40, 'start_batch' => 40, 'min_batch' => 20, 'max_batch' => 40, 'span' => 1000, 'adaptive' => true, 'target_seconds' => 1, 'slow_seconds' => 60, 'strategy' => 'id']);
         DB::listen(function ($q) {   // yazma yavaş: her profil eklemesi 40 ms (40 profil 1,6 sn > hedef 1 sn)
-            if (str_contains($q->sql, 'insert into "pms_profiles"')) {
+            if (preg_match('/^insert into ["`]pms_profiles["`]/', $q->sql)) {   // SQLite çift tırnak, MariaDB ters tırnak
                 usleep(40_000);
             }
         });

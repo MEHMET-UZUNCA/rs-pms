@@ -106,8 +106,8 @@ class FidelioProfileCodesTest extends DomainTestCase
             ColumnLengths::fake(['pms_profiles' => ['display_name' => 200, 'last_name' => 100, 'company_name' => 150]]);
         }
         try {
-            $this->import([$this->row('1', ['NAME1' => str_repeat('Ç', 90), 'NAME2' => str_repeat('Ş', 150)])]);
-            $this->assertSame(200, mb_strlen($this->profile('1')->display_name));
+            $this->import([$this->row('1', ['NAME1' => str_repeat('Ç', 90), 'NAME2' => str_repeat('Ş', 300)])]);
+            $this->assertSame(ColumnLengths::of('pms_profiles')['display_name'], mb_strlen($this->profile('1')->display_name));   // MariaDB 250
             $this->assertSame(1, DB::table('pms_legacy_field_gaps')->where('kind', 'truncated')->where('column_name', 'pms_profiles.display_name')->value('non_empty'));
         } finally {
             ColumnLengths::fake(null);

@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Testler MariaDB'de de yeşil**: görünen ad uzunluk testi kolonun gerçek uzunluğuna (MariaDB 250) bakar; okuma süresi testindeki
+  yavaşlatma MariaDB'nin ters tırnaklı SQL'ini de tanır. (M.U)
 - **EUP / USP ödeme dövizleri ayrı satır**: "Pay Euro" (EUP) ve "Pay US Dollar" (USP), 2 hane, `legacy_id` yazılabilir; EUR / USD'ye
   çevrilmez (yeniden çalıştırılabilir migration + seeder). Kur kuralında bankadaki karşılık EUR / USD (elle kur); Logo XML'inde
   `CURR_TRANS` ISO karşılığıyla yazılır (`CurrencyIso`). (M.U)
