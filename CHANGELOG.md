@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio ham kaydı saklanır (profil)**: her profilin Fidelio'dan okunan bütün satırı düz JSON (`pms_legacy_raw_records`,
+  `LegacyRawRecords`; rezervasyon da aynı biçimi kullanır: ortak kolonlar bir kez, gece başına değişenler ayrı). Boş değer yazılmaz,
+  kart numarasına benzeyen değer maskelenir; RS PMS'te değişen kayıtta da her okumada güncellenir, veri farkı sayacını etkilemez;
+  anonimleştirme siler, deneme partisi iz bırakmaz. Ekranı ikinci yayında. (M.U)
 - **VIP 11 ve 13**: Fidelio'da pasif, eski profil ve rezervasyonlarda kullanılan kodlar RS PMS'te pasif satır ("VIP 11", "VIP 13";
   yeniden çalıştırılabilir migration + seeder): aktarımda bulunur, eksik kod olmaz, yeni seçimde çıkmaz. (M.U)
 - **Fidelio uzunluk denetimi: sessiz kısaltma yok**: profilin görünen adı merkezi kesmeden (fit) geçer, aşarsa "kesildi" raporlanır;

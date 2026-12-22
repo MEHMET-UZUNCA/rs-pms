@@ -523,6 +523,13 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   KVKK: anonimleştirilmiş profilin rezervasyonlarında fark yine sayılır ama ham değer (BOOKER, misafir adı …) ne kayda ne örneklere yazılır.
   Profil anonimleştirilirken profilin ve rezervasyonlarının ham değerleri `pms_legacy_extras`'tan silinir, aynı değerler kolon
   örneklerinden çıkarılır (sayım değişmez). Başka otomatik silme yoktur.
+- **Ham kayıt (bütün satır):** veri farkından ayrı olarak her profilin Fidelio'dan okunan bütün satırı `pms_legacy_raw_records`'ta düz
+  JSON durur (`App\Domain\Migration\LegacyRawRecords`; varlıktan bağımsız, rezervasyon da kullanır). Biçim `{"view", "common", "rows"}`:
+  tek satırlı kayıtta (profil, 52 kolon) dolu kolonlar `common`'da; çok satırlıda (rezervasyon geceleri) her satırda aynı olanlar bir kez
+  `common`'da, değişenler gece sırasıyla `rows`'ta. Boş değer yazılmaz; kart numarasına benzeyen değer (13–19 hane, Luhn) maskelenir.
+  Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin
+  ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz. Ekranı ("Fidelio kaydı")
+  ikinci yayındadır.
 - **Ekran:** kolon, tür, kayıt sayısı, doluluk (kayıt / görülen kayıt), en uzun değer, en çok 3 örnek, ilk / son görülme.
   Tür süzgeci, "Gerek yok" denenleri gizleme, CSV indir (`;` ayraçlı, Excel için BOM'lu).
 - **Alan açılsın mı?** Her satırda karar: *Evet, alan açılsın* / *Gerek yok* / karar yok. Karar yalnız rapor içindir; alanı geliştirici açar.

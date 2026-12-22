@@ -3,6 +3,9 @@
 namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\LegacyRawRecords;
+use App\Domain\Profiles\Models\Profile;
+use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use App\Support\Database\ColumnLengths;
@@ -126,5 +129,51 @@ class FidelioProfileCodesTest extends DomainTestCase
         $this->assertSame(['VIP 11', 'VIP 13', null], [$vip('1'), $vip('2'), $vip('3')]);
         $this->assertSame(['12' => 1], $result['missing_codes']['vip_levels']);
         $this->assertSame(0, DB::table('pms_vip_levels')->where('property_id', $this->property)->whereIn('code', ['11', '13'])->where('is_active', true)->count());
+    }
+
+    /**
+     * Profil ham kaydı: 52 kolonun dolu olanları düz JSON (boş yazılmaz), kart numarasına benzeyen maskeli; RS PMS'te değişen ve
+     * yazılmayan kayıtta da yeniden okumada güncellenir; veri farkı sayacı bozulmaz; anonimleştirme siler.
+     */
+    public function test_profile_raw_record_is_kept_updated_and_anonymized(): void
+    {
+        $row = $this->row('1', ['NAME1' => 'DEMIR', 'NAME2' => 'ALI', 'OCCUPATION' => '', 'PROFILELANGUAGE' => 'NULL', 'ANAADI' => 'AYSE',
+            'COMMENTS' => 'kart 4111 1111 1111 1111 ile ödedi', 'EMAIL' => 'demir@example.test']);
+        $this->import([$row]);
+        $raw = LegacyRawRecords::get($this->property, 'profiles', '1');
+        $this->assertSame('PRO_ISV_PROFILEINFO', $raw['view']);
+        $this->assertArrayNotHasKey('rows', $raw);
+        $this->assertSame(['DEMIR', 'AYSE'], [$raw['common']['NAME1'], $raw['common']['ANAADI']]);
+        $this->assertArrayNotHasKey('OCCUPATION', $raw['common']);
+        $this->assertArrayNotHasKey('PROFILELANGUAGE', $raw['common']);
+        $this->assertSame('kart ••••••••••••1111 ile ödedi', $raw['common']['COMMENTS']);
+        $seen = fn () => (int) DB::table('pms_legacy_field_gaps')->where('column_name', '*')->where('kind', 'seen')->value('non_empty');
+        $this->assertSame(1, $seen());
+
+        // Personel profili değiştirdi: kayıt yazılmaz, ham kayıt güncellenir; sayaç çift saymaz
+        $this->actingAs(User::create(['username' => 'FO1', 'name' => 'Ön büro', 'email' => 'fo1@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]));
+        $id = (int) $this->profile('1')->id;
+        DB::table('pms_profiles')->where('id', $id)->update(['display_name' => 'DEMIR, ALİ']);
+        Audit::record('profile', $id, 'updated', ['display_name' => 'DEMIR, ALI'], ['display_name' => 'DEMIR, ALİ'], null, $this->property);
+        $this->import([array_merge($row, ['NAME2' => 'ALI RIZA'])]);
+        $this->assertSame('DEMIR, ALİ', $this->profile('1')->display_name);
+        $this->assertSame('ALI RIZA', LegacyRawRecords::get($this->property, 'profiles', '1')['common']['NAME2']);
+        $this->assertSame(1, $seen());
+
+        app(ProfileAnonymizer::class)->anonymize(Profile::query()->findOrFail($id), null);
+        $this->assertNull(LegacyRawRecords::get($this->property, 'profiles', '1'));
+        $this->import([$row]);   // anonim profil yeniden okunmaz
+        $this->assertNull(LegacyRawRecords::get($this->property, 'profiles', '1'));
+    }
+
+    /** Çok satırlı kayıt (rezervasyon geceleri): ortak kolonlar bir kez, değişenler gece başına. */
+    public function test_raw_record_keeps_common_columns_once_and_varying_ones_per_row(): void
+    {
+        $raw = LegacyRawRecords::compose('PRO_ISV_RESERVATIONINFO', [
+            ['RESERVATION_ID' => '7', 'RATECODE' => 'BAR', 'RESDETAIL_DATE' => '2025-01-01', 'PRICE' => '100', 'NOTE' => ''],
+            ['RESERVATION_ID' => '7', 'RATECODE' => 'BAR', 'RESDETAIL_DATE' => '2025-01-02', 'PRICE' => '120', 'NOTE' => ' '],
+        ]);
+        $this->assertSame(['RESERVATION_ID' => '7', 'RATECODE' => 'BAR'], $raw['common']);
+        $this->assertSame([['RESDETAIL_DATE' => '2025-01-01', 'PRICE' => '100'], ['RESDETAIL_DATE' => '2025-01-02', 'PRICE' => '120']], $raw['rows']);
     }
 }

@@ -304,6 +304,8 @@ class FidelioImporter
 
                     continue;
                 }
+                // Ham kayıt her okumada güncellenir: kayıt RS PMS'teki değişiklik yüzünden yazılmasa da
+                LegacyRawRecords::store($this->propertyId, 'profiles', 'PRO_ISV_PROFILEINFO', $legacy, [$row]);
                 [$id, $created] = DB::transaction(fn () => $this->saveProfile($legacy, $row));
                 if ($created === null) {   // RS PMS'te elle değiştirilmiş ya da birleştirilmiş: üzerine yazılmaz
                     $stats['skipped']++;
