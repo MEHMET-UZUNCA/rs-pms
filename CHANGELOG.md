@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Denetim 8 (ek): santral dinleyicisi açık işlem varken veritabanı bağlantısını bırakmaz; testler MariaDB'de de geçer:** dinleyici
+  MariaDB zaman aşımına karşı her turda bağlantıyı bırakıyor. Açık bir işlem varken bırakmak işlemi sessizce geri alır. Artık yalnız
+  işlem yokken bırakılır; dinleyicide tur sonunda işlem açık kalmaz, davranış değişmez. MariaDB'de testin işlemi geri alınıyordu ve
+  yeniden eşitleme testi bu yüzden kalıyordu. Tam yazma testi de 60 KB yerine sütun sınırındaki (1000 karakter) 3500 mesajla
+  arabellekleri doldurur. Test: `InterfaceListenReconnectTest`.
 - **Denetim 2 (ek): güncellemedeki tanım seeder'ı vergilerin Fidelio departman numarasını yalnız boşsa doldurur:** departman kodu içe
   aktarıcısı, "var olana dokunma" kipinde de vergilerin `legacy_department_number` değerini her çalışmada yeniden yazıyordu. Ayarlar →
   Departman Kodları'ndan değiştirilen numara güncellemede geri dönüyordu. Artık bu kipte yalnız boş numara doldurulur. Eski sürümle

@@ -279,10 +279,13 @@ class InterfaceListen extends Command
         DB::table('pms_pbx_interfaces')->where('id', $interface->id)->update(['link_status' => 'down']);
     }
 
-    /** Uzun süren süreçte bağlantıyı her turda bırakır (MariaDB zaman aşımı); bellek içi test veritabanı korunur. */
+    /**
+     * Uzun süren süreçte bağlantıyı her turda bırakır (MariaDB zaman aşımı). Açık işlem varken bırakmaz: bağlantıyı kesmek işlemi sessizce
+     * geri alırdı (dinleyicide tur sonunda işlem açık kalmaz; testlerin işlemi de korunur). Bellek içi test veritabanı korunur.
+     */
     private function release(): void
     {
-        if (DB::getDatabaseName() !== ':memory:') {
+        if (DB::getDatabaseName() !== ':memory:' && DB::transactionLevel() === 0) {
             DB::disconnect();
         }
     }

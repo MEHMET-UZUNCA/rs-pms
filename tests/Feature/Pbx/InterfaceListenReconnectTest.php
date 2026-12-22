@@ -55,11 +55,12 @@ class InterfaceListenReconnectTest extends DomainTestCase
             ->update(['is_active' => true, 'mode' => 'server', 'host' => '127.0.0.1', 'port' => $port, 'allowed_ips' => null, 'link_status' => 'down']);
         $interface = DB::table('pms_pbx_interfaces')->where('property_id', $this->property)->where('kind', 'pbx')->first();
         $rows = [];
-        for ($i = 1; $i <= 100; $i++) {   // 6 MB: yerel soket arabelleklerinden (~3 MB) büyük
+        $count = 3500;   // ~3,4 MB: yerel soket arabelleklerinden (~3 MB) büyük; mesaj sütunu 1000 karakter
+        for ($i = 1; $i <= $count; $i++) {
             $rows[] = ['pbx_interface_id' => $interface->id, 'direction' => 'out', 'record_type' => 'GC', 'status' => 'pending', 'room_number' => (string) $i,
-                'payload' => 'GC|RN'.$i.'|GN'.str_repeat('X', 60000).'|', 'created_at' => now(), 'updated_at' => now()];
+                'payload' => 'GC|RN'.$i.'|GN'.str_repeat('X', 950).'|', 'created_at' => now(), 'updated_at' => now()];
         }
-        foreach (array_chunk($rows, 100) as $chunk) {
+        foreach (array_chunk($rows, 500) as $chunk) {
             DB::table('pms_pbx_messages')->insert($chunk);
         }
         $result = storage_path('framework/testing/pbx-recv-'.getmypid());
@@ -71,14 +72,18 @@ class InterfaceListenReconnectTest extends DomainTestCase
             $s = socket_create(AF_INET, SOCK_STREAM, SOL_TCP);
             socket_set_option($s, SOL_SOCKET, SO_RCVBUF, 4096);   // küçük alma arabelleği: santral yavaş / okumuyor
             if (@socket_connect($s, '127.0.0.1', $port)) {
-                socket_write($s, "\x02LA|DA261201|TI030000|\x03");
-                sleep(2);   // okumaz: dinleyicinin yazdıkları arabellekte birikir, fazlası yazılamaz
+                // okumaz: dinleyicinin yazdıkları arabellekte birikir, fazlası yazılamaz. Arada LA gönderir: dinleyicinin döngüsü her
+                // kayıtta döner ve her turda 50 mesaj yazar (yoksa tur başına 1 sn bekler)
+                for ($k = 0; $k < 250; $k++) {
+                    @socket_write($s, "\x02LA|DA261201|TI030000|\x03");
+                    usleep(20000);
+                }
                 $got = '';
                 $frames = 0;
-                $until = microtime(true) + 40;   // hepsi gelince erken biter
+                $until = microtime(true) + 60;   // hepsi gelince erken biter
                 socket_set_option($s, SOL_SOCKET, SO_RCVBUF, 1 << 20);
                 socket_set_nonblock($s);
-                while (microtime(true) < $until && $frames < 100) {
+                while (microtime(true) < $until && $frames < $count) {
                     $r = [$s];
                     $w = $e = null;
                     if (@socket_select($r, $w, $e, 0, 200000)) {
@@ -87,7 +92,7 @@ class InterfaceListenReconnectTest extends DomainTestCase
                         $got .= $chunk;
                     }
                 }
-                preg_match_all('/\x02GC\|RN(\d+)\|GNX{60000}\|/', $got, $m);   // yalnız eksiksiz çerçeveler
+                preg_match_all('/\x02GC\|RN(\d+)\|GNX{950}\|/', $got, $m);   // yalnız eksiksiz çerçeveler
                 file_put_contents($result, json_encode($m[1]));
             }
             posix_kill($parent, SIGTERM);
