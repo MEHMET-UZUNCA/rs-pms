@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio içerideki misafir aralığı Fidelio'nun kesimine göre**: geliş aralığı (−60 / +2 gün) RS iş gününden değil Fidelio'nun son
+  kapanan günü + 1'den hesaplanır; paralel dönemde RS iş günü geride kalsa da son günlerde gelen içerideki misafir ilk geçişte gelir.
+  Kapanan gün okunamazsa RS iş günü ile otelin bugününden ileri olanı. (M.U)
 - **Fidelio: izsiz profilde okunamayan belge numarası onarılır** (eski 3 düzeltmesi): anahtarı kayıp (okunamayan) kimlik numarası RS PMS
   değeri sayılmaz; izsiz profilde de Fidelio'nun numarası yerine yazılır. (M.U)
 - **Fidelio işlemleri web isteğinde çalışmaz: istek sırası** (yeniden inceleme Y2, Y4, Y5, eski 11): *Şimdi bir parti aktar*, *Deneme

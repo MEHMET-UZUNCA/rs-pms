@@ -659,7 +659,7 @@ class FidelioSyncTest extends DomainTestCase
         $c = $this->sync->runBatch($this->property, 'reservations');
         $this->assertSame(['id', 1, null, null, null], [$c->phase, (int) $c->last_rows, $c->last_key, $c->last_id, $c->in_house_ids]);   // 9002, aşama bitti
         $bd = (string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date');
-        $this->assertSame([[60, substr($bd, 0, 10)]], $this->source->inHouseReads);   // ikinci parti Fidelio'yu yeniden taramadı
+        $this->assertSame([[60, max(substr($bd, 0, 10), now()->toDateString())]], $this->source->inHouseReads);   // ikinci parti Fidelio'yu yeniden taramadı (kapanan gün yok: iş günü / bugün)
         $this->assertSame([['reservations', 2], ['reservations', 1]], array_values(array_filter($this->source->byIds, fn ($b) => $b[0] === 'reservations')));
     }
 

@@ -747,9 +747,8 @@ class FidelioSyncService
         $ids = $c->in_house_ids !== null ? (array) json_decode((string) $c->in_house_ids, true) : null;
         $windowMs = 0;
         if ($ids === null) {
-            $bd = (string) (DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date') ?: now()->toDateString());
             $started = hrtime(true);
-            $ids = $source->inHouseIds((int) $c->in_house_days, substr($bd, 0, 10));
+            $ids = $source->inHouseIds((int) $c->in_house_days, $this->inHouseReference($propertyId, $source));
             $windowMs = (int) round((hrtime(true) - $started) / 1_000_000);
             $update += ['in_house_ids' => json_encode(array_values($ids)), 'last_window_ms' => $windowMs,
                 'window_ms_total' => (int) $c->window_ms_total + $windowMs, 'windows' => (int) $c->windows + 1];
@@ -1044,7 +1043,16 @@ class FidelioSyncService
     /**
      * Kesim günü: Fidelio'nun açık iş günü (son kapanan gün + 1); okunamazsa RS PMS iş günü. Okunan gün ayarlarda gösterilmek üzere saklanır.
      */
-    private function cutoff(int $propertyId, FidelioSource $source): string
+    /**
+     * İçerideki misafir aralığının referans günü: Fidelio'nun son kapanan günü + 1 (paralel dönemde RS iş günü geride kalır, son günlerde
+     * gelenler dışarıda kalmasın). Okunamazsa RS iş günü ile otelin bugününden ileri olanı.
+     */
+    private function inHouseReference(int $propertyId, FidelioSource $source): string
+    {
+        return $this->cutoff($propertyId, $source, true);
+    }
+
+    private function cutoff(int $propertyId, FidelioSource $source, bool $latest = false): string
     {
         try {
             $closed = $source->closedDate();
@@ -1058,8 +1066,9 @@ class FidelioSyncService
 
             return CarbonImmutable::parse($closed)->addDay()->toDateString();
         }
+        $bd = substr((string) DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date'), 0, 10);
 
-        return substr((string) DB::table('pms_properties')->where('id', $propertyId)->value('current_business_date'), 0, 10);
+        return $latest ? max($bd, now()->toDateString()) : $bd;
     }
 
     /**

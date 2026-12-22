@@ -173,8 +173,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     profiller kimlik penceresiyle okunur.
   - Rezervasyon gece başına satırdır: pencere `GROUP BY RESERVATION_ID` ile rezervasyon kimliklerini seçer, geceleri sonra kimlikle okunur.
   - **İçerideki misafirler** (rezervasyonun ilk geçişi): durum kolonunun (`CALCULATEDSTATUS IN (2, 3, 4, 8)`) kullanılabilir indeksi
-    olmayabilir; tek başına her sayfada view'ın tamamını tarar. Bu yüzden yanına seçici bir geliş aralığı eklenir: iş gününden
-    *İçeridekiler: son kaç günün gelişleri* (varsayılan 60) gün öncesinden yarına dek. Kimlik listesi ilk partide **bir kez** okunur,
+    olmayabilir; tek başına her sayfada view'ın tamamını tarar. Bu yüzden yanına seçici bir geliş aralığı eklenir: referans günden
+    *İçeridekiler: son kaç günün gelişleri* (varsayılan 60) gün öncesinden yarına dek. Referans gün Fidelio'nun son kapanan günü + 1'dir
+    (paralel dönemde RS iş günü geride kalır, son günlerde gelen içerideki misafir dışarıda kalmasın); okunamazsa RS iş günü ile otelin
+    bugününden ileri olanı. Kimlik listesi ilk partide **bir kez** okunur,
     imleçte tutulur (`in_house_ids`); partiler bu listeden yürür, geceler kimlik listesiyle okunur.
     - Daha önce gelmiş uzun konaklamalar kaybolmaz: kimlik pencereleri bütün rezervasyonları zaten getirir, yalnız daha sonra.
     - Liste okuma süresi pencere süresi olarak ekrandadır. Yavaşsa yönetici *İçeridekileri atla* ile geçişi atlar; kimlik pencereleri sürer.

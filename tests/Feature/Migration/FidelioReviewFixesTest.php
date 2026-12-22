@@ -1154,4 +1154,28 @@ class FidelioReviewFixesTest extends DomainTestCase
             FidelioSyncService::$isolate = null;
         }
     }
+
+    /**
+     * İçerideki misafir geçişinin geliş aralığı Fidelio'nun kesimine göre (son kapanan gün + 1): paralel dönemde RS iş günü geride kalsa da
+     * son günlerde gelen içerideki misafir ilk geçişte gelir. Kapanan gün okunamazsa RS iş günü ile otelin bugününden ileri olanı.
+     */
+    public function test_in_house_window_follows_fidelio_cutoff_not_the_lagging_business_date(): void
+    {
+        $this->profileRow();
+        $src = $this->source;
+        $src->closed = $this->d(3);   // Fidelio 3 gün ileride kapandı; RS iş günü geride
+        $src->reservations = $this->rows('760', $this->d(4), $this->d(7), 2, null, ['PROFILE_ID' => 1002]);   // kesim gününde geldi, içeride
+        $this->assertSame('done', $this->batchUntilDone('reservations')->status);
+        $this->assertSame($this->d(4), $src->inHouseReads[0][1]);
+        $this->assertSame('in_house', $this->res('760')->status);
+
+        // Kapanan gün okunamıyor: RS iş günü (10 gün geride) ile otelin bugününden ileri olanı
+        $today = now()->toDateString();
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => date('Y-m-d', strtotime($today.' -10 days'))]);
+        $src->closed = null;
+        $src->inHouseReads = [];
+        $this->restart('reservations');
+        $this->batchUntilDone('reservations');
+        $this->assertSame($today, $src->inHouseReads[0][1]);
+    }
 }
