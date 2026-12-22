@@ -10,6 +10,9 @@
   verisi geri gelmez. Zincire yalnız bireysel profiller girer; onay penceresi birlikte temizlenecek profilleri ad ve no ile listeler;
   denetim kaydına bu profillerin no'ları ve silinen kayıt sayıları yazılır (kişisel veri yok). Anonim profil birleştirmede kalan profil
   olamaz. (M.U)
+- **Anonimleştirme refakatçi adını rezervasyonun değişiklik kaydından da siler (KVKK)**: "refakatçi eklendi / çıkarıldı" satırlarında
+  ad "Anonim #no" olur; satır, zamanı ve yapan kullanıcı kalır, öteki misafirler değişmez. Eşleşme profil no iledir (birleştirilmiş
+  profiller dahil); no yoksa ad yalnız o kişinin kendi rezervasyonunda, aynı adlı başka misafir yoksa aranır. (M.U)
 - **Fidelio'da geri alınan birleştirme**: MERGEDTO boşalır ya da değişirse aktarımın kurduğu birleştirme bağı kaldırılır / yeni hedefe
   geçer ve konaklama özetleri ayrılır. RS PMS'te elle yapılan ya da kaynağı belirsiz birleştirmeye dokunulmaz;
   kaynak `merged_at` ile Fidelio MERGETIME karşılaştırılarak ayırt edilir, eski değişiklik kaydı silinse de geçerlidir. CSV aktarımı

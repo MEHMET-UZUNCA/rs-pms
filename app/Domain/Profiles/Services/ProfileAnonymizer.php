@@ -67,7 +67,7 @@ class ProfileAnonymizer
         if ($this->onActiveReservation($profile->id)) {   // kilit beklenirken rezervasyon gelmiş olabilir (aktarım, eşitleme)
             throw new RuntimeException(__('pms.kvkk.has_active'));
         }
-        $deleted = [];
+        $deleted = ['companion_audit' => $this->scrubCompanionAudit($profile, $chain)];   // ad, profil temizlenmeden önce okunur
         // Birleştirilmiş profiller aynı kişidir: kendi kayıtları da aynı kurallarla temizlenir ("birleştirildi" bağı kalır)
         foreach (Profile::withTrashed()->whereIn('id', $chain)->where('id', '!=', $profile->id)->orderBy('id')->get() as $merged) {
             $this->scrubPerson($merged, $userId, $deleted);
@@ -103,6 +103,124 @@ class ProfileAnonymizer
         // Güvenlik G-3: profile bağlı taramaların okunan MRZ'si, tanı metni ve önerileri (belge no, ad, doğum tarihi) silinir
         $count('scans', DB::table('pms_scan_inbox')->where('profile_id', $profile->id)->update(['mrz' => null, 'ocr_excerpt' => null, 'suggestions' => null, 'updated_at' => now()]));
         DB::table('pms_reservations')->where('profile_id', $profile->id)->update(['booker_name' => null]);
+    }
+
+    /**
+     * Rezervasyonun değişiklik kaydındaki "refakatçi eklendi / çıkarıldı" satırlarında ad "Anonim #no" olur; satır, zamanı ve yapan kullanıcı
+     * kalır, öteki misafirler değişmez. Eşleşme profil no iledir. Satırda no yoksa ad yalnız bu kişinin kendi rezervasyonlarında aranır;
+     * aynı rezervasyonda aynı adlı başka misafir varsa kime ait olduğu belli değildir, dokunulmaz.
+     *
+     * @param  list<int>  $chain
+     */
+    private function scrubCompanionAudit(Profile $profile, array $chain): int
+    {
+        $rows = fn () => DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->whereIn('action', ['companion_added', 'companion_removed']);
+        $columns = ['id', 'auditable_id', 'old_values', 'new_values'];
+        $byId = $rows()->where(fn ($w) => $w->where('property_id', $profile->property_id)->orWhereNull('property_id'))->where(function ($w) use ($chain) {
+            foreach ($chain as $id) {   // kaba süzgeç (12, 123'ü de bulur); kesin denetim aşağıda
+                foreach ([':', ': ', ':"', ': "'] as $sep) {
+                    $w->orWhere('old_values', 'like', '%"profile_id"'.$sep.$id.'%')->orWhere('new_values', 'like', '%"profile_id"'.$sep.$id.'%');
+                }
+            }
+        })->get($columns)->filter(fn ($row) => array_filter(self::auditGuests($row), fn ($g) => in_array($g['id'], $chain, true)) !== []);
+
+        $reservations = DB::table('pms_reservations')->whereIn('profile_id', $chain)->pluck('id')
+            ->merge(DB::table('pms_reservation_guests')->whereIn('profile_id', $chain)->pluck('reservation_id'))
+            ->merge($byId->pluck('auditable_id'))->map(fn ($v) => (int) $v)->unique()->values();
+        $names = [];
+        foreach (Profile::withTrashed()->whereIn('id', $chain)->orderBy('id')->get() as $p) {
+            foreach ([(string) $p->display_name, ...$this->nameVariants($p)] as $name) {
+                $names[self::fold($name)] ??= (int) $p->id;
+            }
+        }
+        unset($names['']);
+
+        $changed = 0;
+        foreach ($reservations->chunk(500) as $ids) {
+            foreach ($rows()->whereIn('auditable_id', $ids)->orderBy('id')->get($columns)->groupBy('auditable_id') as $reservationId => $logs) {
+                $others = null;
+                $mask = function (?int $id, string $name) use ($chain, $names, $logs, $reservationId, &$others): ?int {
+                    if ($id !== null) {
+                        return in_array($id, $chain, true) ? $id : null;
+                    }
+                    if (($member = $names[self::fold($name)] ?? null) === null) {
+                        return null;
+                    }
+                    $others ??= $this->otherGuestNames((int) $reservationId, $chain, $logs);
+
+                    return isset($others[self::fold($name)]) ? null : $member;
+                };
+                foreach ($logs as $row) {
+                    $update = [];
+                    foreach (['old_values', 'new_values'] as $column) {
+                        $values = json_decode((string) $row->{$column}, true);
+                        if (is_array($values) && ($clean = self::maskGuests($values, $mask)) !== $values) {
+                            $update[$column] = json_encode($clean, JSON_UNESCAPED_UNICODE);
+                        }
+                    }
+                    if ($update) {
+                        $changed += DB::table('pms_audit_logs')->where('id', $row->id)->update($update);
+                    }
+                }
+            }
+        }
+
+        return $changed;
+    }
+
+    /** Aynı rezervasyondaki öteki misafirlerin (ana misafir, refakatçi, kayıtta no ile geçen) adları. @param list<int> $chain @return array<string, true> */
+    private function otherGuestNames(int $reservationId, array $chain, Collection $logs): array
+    {
+        $ids = DB::table('pms_reservations')->where('id', $reservationId)->pluck('profile_id')
+            ->merge(DB::table('pms_reservation_guests')->where('reservation_id', $reservationId)->pluck('profile_id'))->map(fn ($v) => (int) $v)->diff($chain);
+        $out = [];
+        foreach (Profile::withTrashed()->whereIn('id', $ids)->get() as $p) {
+            foreach ([(string) $p->display_name, ...$this->nameVariants($p)] as $name) {
+                $out[self::fold($name)] = true;
+            }
+        }
+        foreach ($logs as $row) {
+            foreach (self::auditGuests($row) as $guest) {
+                if ($guest['id'] !== null && ! in_array($guest['id'], $chain, true)) {
+                    $out[self::fold($guest['name'])] = true;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** Değişiklik kaydı satırında adı geçen misafirler. @return list<array{id: ?int, name: string}> */
+    private static function auditGuests(object $row): array
+    {
+        $out = [];
+        foreach ([$row->old_values, $row->new_values] as $json) {
+            self::maskGuests((array) json_decode((string) $json, true), function (?int $id, string $name) use (&$out) {
+                $out[] = ['id' => $id, 'name' => $name];
+
+                return null;
+            });
+        }
+
+        return $out;
+    }
+
+    /** "name" taşıyan her misafir (iç içe liste dahil) için $mask(no, ad); no dönerse ad "Anonim #no" olur. */
+    private static function maskGuests(array $values, callable $mask): array
+    {
+        if (is_string($values['name'] ?? null)) {
+            $id = is_numeric($values['profile_id'] ?? null) ? (int) $values['profile_id'] : null;
+            if (($member = $mask($id, $values['name'])) !== null) {
+                $values['name'] = 'Anonim #'.$member;
+            }
+        }
+
+        return array_map(fn ($v) => is_array($v) ? self::maskGuests($v, $mask) : $v, $values);
+    }
+
+    private static function fold(string $name): string
+    {
+        return mb_strtolower(trim($name));
     }
 
     /**
