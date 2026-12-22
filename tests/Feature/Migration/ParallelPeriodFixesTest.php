@@ -406,7 +406,7 @@ class ParallelPeriodFixesTest extends DomainTestCase
             'start_date' => $this->d(2), 'end_date' => $this->d(4), 'rate_code_id' => $r->rate_code_id, 'market_segment_id' => $r->market_segment_id, 'source_code_id' => $r->source_code_id],
             [$this->type => 1], null, null);
         foreach (['9801', '9802'] as $legacy) {
-            $this->assertSame([], app(BlockService::class)->attach($this->res($legacy), $block->id, false, $this->user->id));
+            $this->assertSame([], app(BlockService::class)->attach($this->res($legacy), $block->id, false, $this->user->id)['warnings']);
         }
         $picked = fn () => DB::table('pms_block_inventory')->where('block_id', $block->id)->orderBy('date')->pluck('picked_up')->map(fn ($n) => (int) $n)->all();
         $this->assertSame([1, 1], $picked());

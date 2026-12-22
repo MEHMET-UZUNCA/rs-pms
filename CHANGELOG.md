@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Blok üyesinin uzatılması uyarır, kaydeder (HATA-149, SORU-42):** üyenin yeni gecelerinde blok kotası yetmezse ya da konaklama blok
+  tarihini aşarsa sarı uyarı çıkar, kayıt yapılır; blok dışı geceler kotaya yazılmaz. Tarih dışı üyesi olan blok artık düzenlenir ve kesine
+  çevrilir; yalnız bloğun tarihini daraltmak reddedilir. Otelin overbooking kuralı değişmedi. Aşılmış kota artırılabilir. Bağlama ve
+  çıkarma iletisi gerçekte olanı söyler (paylaşımlı odada "kota değişmedi"). (M.U)
 - **Profilde boşaltılan adres silinir (SORU-39):** adresin alanları boşaltılıp kaydedilince boşalır, hepsi boşsa adres silinir; önceden ülke
   seçili kalınca eski sokak ve şehir sessizce duruyordu. Eski hâli değişiklik kaydında kalır, Fidelio aktarımı geri getirmez. (M.U)
 - **"Fidelio kaydı" ekranı bütün view'ları gösterir (SORU-38):** profilde kimlik bildirimi, bağlı profiller ve üyelik kartları, rezervasyonda ek

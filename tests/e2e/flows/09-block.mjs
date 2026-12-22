@@ -41,6 +41,11 @@ export default {
         await t.ok('added to block E2EBAG');
         t.assert(await p.inputValue('select[name=rate_code_id]') === rate, 'fiyat kodu kendiliğinden değişti');
         await t.see('E2EBAG', '[data-block]');
+        // Blok bitişini aşan uzatma: uyarır, kaydeder
+        const extend = async (n) => { await t.goto(url); await p.fill('[name=departure_date]', day(n)); await t.submit('form[data-tabs]'); };
+        await extend(34);
+        await t.see('goes beyond the dates of block E2EBAG', '.flash-warn');
+        await extend(32);
         // Çıkar: blok yine seçilebilir, kota geri döndü
         await t.clickNav('[data-block-detach]');
         await t.ok('removed from block E2EBAG');

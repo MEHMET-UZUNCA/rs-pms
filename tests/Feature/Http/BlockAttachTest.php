@@ -183,6 +183,92 @@ class BlockAttachTest extends ReservationFixtureTestCase
         $this->assertSame([0, 0, 1], $this->state($block));
     }
 
+    /** SORU-42: uzatmada kota yetmezse uyarır, kaydeder; HATA-149: blok bitişini aşan geceler uyarılır, kotaya yazılmaz, sonraki kayıtta tekrar uyarmaz. */
+    public function test_extension_over_the_allotment_or_block_end_warns_and_saves(): void
+    {
+        $this->actingAs($this->user());
+        DB::table('pms_rooms')->insert(['property_id' => $this->property, 'room_type_id' => $this->type, 'number' => 'DBL3']);
+        [$a, $b] = [$this->book('2026-12-10', '2026-12-12'), $this->book('2026-12-10', '2026-12-11')];
+        $block = $this->block(1, ['status' => 'tentative', 'block_status' => 'TEN']);
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', '2026-12-10')->update(['allotted' => 2]);
+        foreach ([$a, $b] as $r) {
+            $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+            $this->assertSame([], session('warning'));
+        }
+        // 11.12 gecesinde kota 1, dolu; 12.12 gecesi blok dışında
+        $this->put(route('reservations.update', $b), $this->cardPayload($b->fresh(), ['departure_date' => '13.12.2026']))->assertSessionHasNoErrors();
+        $this->assertSame([__('pms.block.stay_outside', ['block' => 'KONGRE', 'from' => '10.12.2026', 'to' => '12.12.2026', 'dates' => '12.12.2026']),
+            __('pms.block.stay_over', ['block' => 'KONGRE', 'dates' => '11.12.2026'])], session('warning'));
+        $this->assertSame(['2026-12-13', 2, 2], [$b->fresh()->departure_date->toDateString(), $this->state($block, '2026-12-11')[1],
+            DB::table('pms_block_inventory')->where('block_id', $block->id)->count()]);
+        $this->put(route('reservations.update', $b), $this->cardPayload($b->fresh(), ['adults' => 1]))->assertSessionHasNoErrors()->assertSessionHas('warning', []);
+
+        // Elle fiyatlı tarih değişikliğinde aynı kural
+        $this->svc->changeDates($b->fresh(), '2026-12-10', '2026-12-11');
+        $this->svc->update($b->fresh(), ['departure_date' => '2026-12-13', 'manual_amount' => 500]);
+        $this->assertCount(2, $this->svc->takeWarnings());
+
+        // Otel toplamı overbooking kuralı değişmez: otelde oda yoksa uzatma reddedilir, kota da değişmez
+        $this->svc->changeDates($b->fresh(), '2026-12-10', '2026-12-11');
+        $this->book('2026-12-11', '2026-12-12');
+        $this->book('2026-12-11', '2026-12-12');
+        $this->from('/x')->put(route('reservations.update', $b), $this->cardPayload($b->fresh(), ['departure_date' => '12.12.2026']))->assertSessionHasErrors('reservation');
+        $this->assertSame(['2026-12-11', 1], [$b->fresh()->departure_date->toDateString(), $this->state($block, '2026-12-11')[1]]);
+
+        // Kota alınanın altına indirilemez (HATA-107)
+        $this->assertRefused(fn () => app(BlockService::class)->saveInventory($block->fresh(), [$this->type => ['2026-12-10' => 1]]), '10.12.2026');
+    }
+
+    /** HATA-149: tarih dışı üyesi olan blok düzenlenir ve kesine çevrilir; tarih daraltma reddedilir; kesinleşen üyenin blok dışı gecesi otelden düşer. */
+    public function test_block_with_a_member_beyond_its_dates_can_be_edited_but_not_narrowed(): void
+    {
+        $this->actingAs($this->user());
+        $r = $this->book('2026-12-10', '2026-12-12', ['status' => 'tentative']);
+        $block = $this->block(1, ['status' => 'tentative', 'block_status' => 'TEN']);
+        $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+        $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-13');
+        $data = fn (array $x = []) => $x + ['code' => 'KONGRE', 'name' => 'Kongre', 'type' => 'group', 'block_status' => 'TEN', 'profile_id' => $block->profile_id, 'start_date' => '10.12.2026',
+            'end_date' => '12.12.2026', 'rate_code_id' => $this->rate, 'market_segment_id' => $block->market_segment_id, 'source_code_id' => $block->source_code_id, 'rooms' => [$this->type => 1]];
+        $url = "/blocks/{$block->id}";
+
+        $this->put($url, $data(['name' => 'Yeni']))->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame('Yeni', $block->fresh()->name);
+        foreach ([['end_date' => '11.12.2026'], ['start_date' => '11.12.2026']] as $narrow) {
+            $this->from($url)->put($url, $data($narrow))->assertSessionHas('error', __('pms.err.block_outside'));
+        }
+        // Kesine çevirme: blok dışı gecede otel doluysa blok kapasitesiyle aynı onay istenir
+        $this->book('2026-12-12', '2026-12-13');
+        $this->book('2026-12-12', '2026-12-13');
+        $this->from($url)->put($url, $data(['block_status' => 'DEF']))->assertSessionHas('error', fn ($m) => str_contains($m, '12.12.2026 DBL: requested 1, available 0'));
+        $this->assertSame(['tentative', 'tentative'], [$block->fresh()->status, $r->fresh()->status]);
+        $this->put($url, $data(['block_status' => 'DEF', 'overbook_reason' => 'Onay']))->assertSessionMissing('error');
+        $this->assertSame(['definite', 'confirmed', -1], [$block->fresh()->status, $r->fresh()->status, (int) $this->inventory('2026-12-12')->available]);
+        // Uzatma üyeyi kapsar: blok tarihi genişletilebilir
+        $this->put($url, $data(['block_status' => 'DEF', 'end_date' => '13.12.2026', 'overbook_reason' => 'Onay']))->assertSessionMissing('error');
+        $this->assertSame(1, $this->state($block, '2026-12-12')[1]);
+    }
+
+    /** İleti gerçekte olanı söyler: paylaşan rezervasyon zaten bloktaysa kota değişmez; kota kısmen yetiyorsa düşen gece sayısı. */
+    public function test_messages_say_what_happened_to_the_allotment(): void
+    {
+        $this->actingAs($this->user());
+        [$a, $b] = [$this->book('2026-12-10', '2026-12-12'), $this->book('2026-12-10', '2026-12-12')];
+        $this->svc->share($a, $b);
+        $block = $this->block(1, ['status' => 'tentative', 'block_status' => 'TEN']);
+        $say = fn (string $key, array $x = []) => __('pms.block.'.$key, ['block' => 'KONGRE'] + $x);
+        $this->post("/reservations/{$a->id}/block", ['block_id' => $block->id])->assertSessionHas('status', $say('attached'));
+        $this->post("/reservations/{$b->id}/block", ['block_id' => $block->id])->assertSessionHas('status', $say('attached_shared'))->assertSessionHas('warning', []);
+        $this->assertSame(1, $this->state($block)[1]);
+        $this->delete("/reservations/{$b->id}/block")->assertSessionHas('status', $say('detached_shared'));
+        $this->delete("/reservations/{$a->id}/block")->assertSessionHas('status', $say('detached'));
+
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', '2026-12-11')->update(['allotted' => 0]);
+        $this->post("/reservations/{$a->id}/block", ['block_id' => $block->id])->assertSessionHas('status', $say('attached_part', ['n' => 1, 'total' => 2]))->assertSessionHas('warning', fn ($w) => count($w) === 1);
+        $this->delete("/reservations/{$a->id}/block")->assertSessionHas('status', $say('detached_only'));
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->update(['allotted' => 0]);
+        $this->post("/reservations/{$a->id}/block", ['block_id' => $block->id])->assertSessionHas('status', $say('attached_only'));
+    }
+
     public function test_permission_property_and_sync(): void
     {
         $r = $this->book('2026-12-10', '2026-12-11');
@@ -195,7 +281,6 @@ class BlockAttachTest extends ReservationFixtureTestCase
         $svc = app(BlockService::class);
         $svc->attach($r->fresh(), $block->id, false, null);
         $svc->attach($this->book('2026-12-11', '2026-12-12'), $block->id, false, null);
-        $this->assertRefused(fn () => $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-12'), '11.12.2026');
         SyncContext::run('live', fn () => $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-12', nightPrices: ['2026-12-11' => 1000.0]));
         $this->assertSame([0, 2, 0], $this->state($block, '2026-12-11'));
         $this->assertSame(2, Reservation::query()->where('block_id', $block->id)->count());

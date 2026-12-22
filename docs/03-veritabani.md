@@ -822,13 +822,18 @@ Kurallar (Suite8 davranışı):
   kapasite yeniden denetlenmez, kalan kota denetlenir.
 - **Kotadan alım** blok satırı kilitlenerek yapılır; kalan kilit altında sayılır, eşzamanlı iki alım kotayı aşamaz.
 - **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
-  kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini ya da tarihini dolu kotaya taşımak iletiyle reddedilir; işlem geri
-  alınır. Kalan hesapları (müsaitlik, blok özeti, bırakma) eski veride alınan > kota olsa da eksiye düşmez (MariaDB unsigned).
+  kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini dolu kotaya taşımak iletiyle reddedilir; işlem geri
+  alınır. Aşılmış kota artırılabilir. Kalan hesapları (müsaitlik, blok özeti, bırakma) eski veride alınan > kota olsa da eksiye düşmez (MariaDB unsigned).
 - **Bloğa bağla / bloktan çıkar (var olan rezervasyon, kartta "Blok" satırı, `BlockService::attach` / `detach`, yetki `reservations.edit`):**
   - Listelenen bloklar: iptal olmayan, durum kodu alıma açık, tarihleri konaklamayı kapsayan ve oda tipinin her gecesinde kota satırı olan.
     Opsiyon, kesin ve içerideki rezervasyon bağlanır; bekleme listesi ve günübirlik bağlanamaz. Başka bloktaki önce oradan çıkarılır.
   - Oda kotadan düşer (alınan artar). **Kota yetmezse uyarır, kaydeder** (SORU-36 gibi); kota sayısı kendiliğinden artmaz, alınan kotayı aşar.
-    Kotadan alım ve üyenin sonraki tarih / tip değişikliği yukarıdaki HATA-107 kuralında kalır.
+    Kotadan alım ve üyenin sonraki oda tipi değişikliği yukarıdaki HATA-107 kuralında kalır. İleti gerçekte olanı söyler: odayı
+    paylaşan rezervasyon zaten bloktaysa "kota değişmedi", kota kısmen yetiyorsa düşen gece sayısı.
+  - **Üyenin tarihi değişince (SORU-42, HATA-149, otel kararı):** eklenen gecede kota yetmezse ya da gece blok tarihinin dışındaysa sarı
+    uyarı, kayıt yapılır. Blok dışı gece kotaya yazılmaz. Otel toplamı overbooking kuralıyla ayrıca denetlenir. Blok düzenlemede yalnız
+    tarihi daraltmak üyeyi dışarıda bırakıyorsa reddedilir; tarih dışı üye öteki düzenlemeleri (ör. TEN → DEF) durdurmaz. Kesinleşen
+    üyenin blok dışı ya da kotayı aşan gecesi otelde yer yoksa bloğun kapasite onayına girer.
   - Fiyat kodu, geceler, pazar ve acenta değişmez. *Blok fiyatını uygula* işaretlenirse rezervasyon bloğun fiyat koduna geçer, gelmemiş geceler
     blok gece fiyatıyla yeniden fiyatlanır (elle fiyatlı gece kalır). İşaretlenmezse sonraki tarih / kişi değişikliğinde de blok gece
     fiyatına geçmez (`uses_block_rate` = false; fiyat kodu bloğunkiyle aynı olsa bile). Kotadan alınan ve göçten önceki üyeler true.
