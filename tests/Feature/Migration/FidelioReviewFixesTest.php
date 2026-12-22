@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Migration;
 
+use Illuminate\Database\QueryException;
+use App\Domain\Migration\Center\Adapters\FidelioSuite8Adapter;
+use App\Support\SafeError;
 use App\Domain\Core\Services\Scan\ScanInboxService;
 use App\Domain\Migration\Center\LiveSyncService;
 use App\Domain\Migration\Center\MigrationSettings;
@@ -1437,5 +1440,79 @@ class FidelioReviewFixesTest extends DomainTestCase
         DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
             ->update(['last_run_at' => now()->subMinute(), 'last_duration_ms' => 10_000]);
         $this->assertNull($sync->runDue($this->property));
+    }
+
+    /** Hata metni: Windows-1254 bayt metni silinmez, çevrilir; boşsa genel metin; kesme işaretli ad sızmaz. */
+    public function test_safe_error_handles_encoding_empty_text_and_apostrophes(): void
+    {
+        $cp = fn (string $s) => mb_convert_encoding($s, 'Windows-1254', 'UTF-8');
+        $this->assertSame('ORA-01017: geçersiz kullanıcı şifresi', SafeError::of(new \RuntimeException($cp('ORA-01017: geçersiz kullanıcı şifresi'))));
+        $this->assertStringContainsString('RuntimeException', SafeError::of(new \RuntimeException('')));
+        $this->assertSame('', SafeError::text(''));
+        foreach ([
+            "Duplicate entry 'O'Brien Patrick' for key 'pms_profiles.x_unique'", "Duplicate entry 'Dias' Maria for key Lopes' for key 'x'", "Duplicate entry 'O'Brien Pat",
+            "Incorrect string value: 'O'Brien' Patrick' for column `db`.`t`.`first_name` at row 1", "Incorrect integer value: 'O'Brien Patrick' for column 'adults' at row 1",
+            "Profil 'O'Brien Patrick' yazılamadı", $cp("Profil 'O'Brien Şükrü Patrick' yazılamadı"),
+        ] as $text) {
+            $safe = SafeError::text($text);
+            $this->assertNotSame('', $safe);
+            $this->assertDoesNotMatchRegularExpression('/Brien|Patrick|Pat\b|Şükrü|Maria|Lopes|Dias/u', $safe, $safe);
+        }
+        $pdo = new \PDOException("SQLSTATE[23000]: 1062 Duplicate entry 'key O'Brien' for key 'pms_profiles_legacy_unique'");
+        $pdo->errorInfo = ['23000', 1062, "Duplicate entry 'key O'Brien' for key 'pms_profiles_legacy_unique'"];
+        $safe = SafeError::of(new QueryException('mysql', 'insert into `pms_profiles` (`last_name`) values (?)', ["O'Brien"], $pdo));
+        $this->assertStringContainsString('SQLSTATE[23000] 1062 tablo pms_profiles kolon pms_profiles_legacy_unique', $safe);
+        $this->assertStringNotContainsString('Brien', $safe);
+    }
+
+    /** Canlı istekte kaynağın hatası (Windows-1254 ya da boş metin) isteği "bitti" göstermez; Geçiş Merkezi'nde de hata kalır. */
+    public function test_a_source_exception_always_fails_the_request(): void
+    {
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        foreach ([mb_convert_encoding('ORA-00942: tablo ya da görünüm yok: şema', 'Windows-1254', 'UTF-8') => 'görünüm yok', '' => 'RuntimeException'] as $message => $expected) {
+            $this->mock(FidelioSuite8Adapter::class, function ($m) use ($message) {
+                $m->shouldReceive('legacySystem')->andReturn('fidelio');
+                $m->shouldReceive('syncSource')->andReturn('fidelio');
+                $m->shouldReceive('liveReservations')->andThrow(new \RuntimeException((string) $message));
+            });
+            $r = app(FidelioRequests::class)->runNow($this->property, 'live');
+            $this->assertSame('failed', $r->status);
+            $this->assertStringContainsString($expected, (string) $r->error);
+            $this->assertNotEmpty(json_decode((string) $r->result, true));
+            $this->assertStringContainsString($expected, (string) (MigrationSettings::state($this->property, 'live_sync')['last_error'] ?? ''));
+        }
+    }
+
+    /** En büyük parti (5000): yarım parti izi sığar (MariaDB'de text 64 KB idi, 1406). */
+    public function test_pending_mark_fits_the_largest_batch(): void
+    {
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        $ids = range(1000001, 1000000 + FidelioSyncService::MAX_BATCH);
+        foreach (array_chunk($ids, 500) as $part) {
+            DB::table('pms_profiles')->insert(array_map(fn ($id) => ['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'A', 'display_name' => 'A',
+                'legacy_system' => 'fidelio', 'legacy_id' => (string) $id, 'created_at' => now(), 'updated_at' => now()], $part));
+        }
+        $c = $sync->cursor($this->property, 'profiles');
+        (fn () => $this->beginWrite((int) $c->property_id, $c, array_map(fn ($id) => ['PROFILE_ID' => $id], $ids)))->call($sync);
+        $pending = json_decode((string) $sync->cursor($this->property, 'profiles')->pending, true);
+        $this->assertSame([5000, 5000], [count($pending['ids']), count($pending['before'])]);
+    }
+
+    /** Geçici yavaşlıkla küçülmüş parti başlangıç büyüklüğüne ikiye katlanarak döner; başlangıcın üstünde adım kadar büyür, tavanı aşmaz. */
+    public function test_shrunken_batch_doubles_back_to_the_start_size(): void
+    {
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        $c = $sync->cursor($this->property, 'profiles');
+        $size = function (int $from, int $start, int $max, int $ms = 1000) use ($sync, $c): int {
+            $cursor = (object) (['batch_size' => $from, 'start_batch' => $start, 'max_batch' => $max, 'min_batch' => 20, 'step' => 10, 'adaptive' => 1, 'target_seconds' => 20,
+                'slow_seconds' => 60, 'phase' => 'id'] + (array) $c);
+
+            return (fn () => $this->resize($cursor, $ms, true, $from)['batch_size'])->call($sync);
+        };
+        $this->assertSame([1000, 1000, 250, 500, 1000], [$size(500, 1000, 1000), $size(750, 1000, 1000), $size(125, 1000, 1000), $size(250, 1000, 1000), $size(500, 1000, 2000)]);
+        $this->assertSame([510, 1000, 600], [$size(500, 500, 1000), $size(995, 500, 1000), $size(300, 1000, 600)]);
+        $this->assertSame([375, 250], [$size(500, 1000, 1000, 21_000), $size(500, 1000, 1000, 61_000)], 'küçülme kuralı aynı');
     }
 }

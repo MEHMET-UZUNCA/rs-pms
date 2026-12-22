@@ -34,6 +34,10 @@ class ProfileAnonymizer
             throw new RuntimeException(__('pms.kvkk.has_active'));
         }
         DB::transaction(function () use ($profile, $userId, $reason) {
+            ProfileMergeService::lockWithReservations([$profile->id]);
+            if ($this->onActiveReservation($profile->id)) {   // kilit beklenirken rezervasyon gelmiş olabilir (aktarım, eşitleme)
+                throw new RuntimeException(__('pms.kvkk.has_active'));
+            }
             $this->scrubInterfaceLogs($profile);   // SORU-27: ad, profil temizlenmeden önce okunur
             $profile->update(array_fill_keys(self::CLEAR, null) + ['last_name' => 'Anonim', 'display_name' => 'Anonim #'.$profile->id,
                 'store_private_data' => false, 'marketing_consent' => false, 'no_mailing' => true, 'no_emailing' => true, 'updated_by' => $userId,

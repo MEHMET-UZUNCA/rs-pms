@@ -176,9 +176,22 @@
 - **FD-6: ters kayıt ve aktarım dövizi taşır:** ters kayıt, aktarım, bölme ve düzeltme satırları para birimini, döviz tutarını ve kuru
   kaybediyordu; iptal edilen EUR depozito iade edilebiliyor, elde duran TRY depozito iade edilemiyordu. Girişte depozito → misafir defteri
   aktarımı da para birimi başına yazılır. İade sınırı çevrilmiş ödemeyi alınmış saymaz (düzeltmeden önceki kayıtlarda da). Test: `FinanceFixesTest`.
+- **CurrencyIso önbelleksiz**: uzun yaşayan kuyruk sürecinde kur kuralı değişince eski karşılık kalmaz; Logo dışa aktarımı haritayı
+  aktarım başına bir kez okur. (M.U)
 - **e2e Fidelio paneli adımı**: zamanlayıcının çalışmadığı test ortamında ekranın zamanlayıcı uyarısı hata sayılmaz. (M.U)
 - **Testler MariaDB'de de yeşil**: görünen ad uzunluk testi kolonun gerçek uzunluğuna (MariaDB 250) bakar; okuma süresi testindeki
   yavaşlatma MariaDB'nin ters tırnaklı SQL'ini de tanır. (M.U)
+- **Fidelio aktarımı: ekranla kilitlenme yok, anonim profile hiçbir adım yazmaz**: 25 kayıtlık dilim rezervasyonları (paylaşım grupları,
+  oda kardeşleri), odaları (hedef oda dahil), oda tiplerini ve profilleri baştan, id sırasıyla kilitler; aynı anda çıkış / harcama / yeni
+  rezervasyon yapan ekran yalnız bekler, 1213 almaz. Onay numarası serisi dilimden önce, ilk folyo dilimden sonra yazılır. Profil,
+  kimlik, bağ, kart ve ham kayıt yazımında anonimlik kilitten sonra denetlenir. Birleştirme ve anonimleştirme aynı kilit sırasında.
+  MariaDB'de iki bağlantılı testler. (M.U)
+- **Fidelio hata metni**: Windows-1254 gelen Oracle iletisi çevrilir, boş ileti genel metin olur; hatalı istek her zaman "hata" olarak
+  biter (önceden boş metinle "bitti" görünüyordu). Kesme işaretli adlar (O'Brien) da gizlenir. (M.U)
+- **Fidelio göçleri**: yarım parti izi (`pending`) mediumText (5000'lik parti sığmıyordu; kurulu sistemde de genişler). Pencereli sayfalama
+  göçü yarıda kalırsa yeniden çalıştırma imleç sıfırlamasını da yapar. (M.U)
+- **Fidelio parti büyüklüğü**: geçici yavaşlıkla küçülen parti başlangıç büyüklüğüne ikiye katlanarak döner (500 → 1000 tek parti; önceden
+  10'ar artıyordu). (M.U)
 - **EUP / USP ödeme dövizleri ayrı satır**: "Pay Euro" (EUP) ve "Pay US Dollar" (USP), 2 hane, `legacy_id` yazılabilir; EUR / USD'ye
   çevrilmez (yeniden çalıştırılabilir migration + seeder). Kur kuralında bankadaki karşılık EUR / USD (elle kur); Logo XML'inde
   `CURR_TRANS` ISO karşılığıyla yazılır (`CurrencyIso`). (M.U)
