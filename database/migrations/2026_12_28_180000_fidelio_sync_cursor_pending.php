@@ -1,8 +1,8 @@
 <?php
 
+use App\Support\Database\MigrationSteps;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Yarım kalan partinin izi (inceleme A8): dilimli yazımda parti yarıda kalırsa önceki dilimler kalır. Yazmadan önce partinin kimlikleri
@@ -13,15 +13,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('pms_fidelio_sync_cursors', function (Blueprint $table) {
-            $table->text('pending')->nullable();
-        });
+        MigrationSteps::addColumns('pms_fidelio_sync_cursors', ['pending' => fn (Blueprint $t) => $t->text('pending')->nullable()]);
     }
 
     public function down(): void
     {
-        Schema::table('pms_fidelio_sync_cursors', function (Blueprint $table) {
-            $table->dropColumn('pending');
-        });
+        MigrationSteps::dropColumns('pms_fidelio_sync_cursors', ['pending']);
     }
 };

@@ -1,10 +1,10 @@
 <?php
 
+use App\Support\Database\MigrationSteps;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Profilde (tesis, eski sistem, eski kimlik) tekil (docs/06): aynı Fidelio profili iki kez açılamaz (parti ile canlı eşitleme yarışı).
@@ -43,17 +43,14 @@ return new class extends Migration
             $this->saveReport($all);
             Log::warning('Tekrarlanan eski PMS profilleri ayrıldı (silinmedi, birleştirilmedi)', ['count' => count($report)]);
         }
-        Schema::table('pms_profiles', function (Blueprint $table) {
-            $table->unique(['property_id', 'legacy_system', 'legacy_id'], 'pms_profiles_legacy_unique');
-        });
+        MigrationSteps::index('pms_profiles', 'pms_profiles_legacy_unique',   // yarıda kaldıysa: ayırma yeniden koşar (tekrarsız), dizin sonra
+            fn (Blueprint $t) => $t->unique(['property_id', 'legacy_system', 'legacy_id'], 'pms_profiles_legacy_unique'));
     }
 
     /** Ayrılanlar eski hâline döner (raporda bu göçün ayırdığı satırlar); dönenler rapordan çıkar. */
     public function down(): void
     {
-        Schema::table('pms_profiles', function (Blueprint $table) {
-            $table->dropUnique('pms_profiles_legacy_unique');
-        });
+        MigrationSteps::dropIndex('pms_profiles', 'pms_profiles_legacy_unique');
         $old = (array) (json_decode((string) DB::table('pms_settings')->whereNull('property_id')->where('key', self::KEY)->value('value'), true)['duplicates'] ?? []);
         $left = [];
         foreach ($old as $o) {

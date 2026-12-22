@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\MigrationSteps;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -13,20 +14,26 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('pms_legacy_late_stays', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('property_id')->constrained('pms_properties')->cascadeOnDelete();
-            $table->foreignId('profile_id')->constrained('pms_profiles')->cascadeOnDelete();   // Fidelio profiline karşılık gelen (birleşmiş olabilir)
-            $table->string('reservation_legacy_id', 50);
-            $table->unsignedInteger('nights')->default(0);
-            $table->date('arrival_date')->nullable();
-            $table->date('departure_date')->nullable();
-            $table->decimal('room_revenue', 14, 2)->default(0);
-            $table->decimal('other_revenue', 14, 2)->default(0);
-            $table->timestamp('updated_at')->nullable();
-            $table->unique(['property_id', 'reservation_legacy_id']);
-            $table->index('profile_id');
-        });
+        $table = 'pms_legacy_late_stays';
+        if (! Schema::hasTable($table)) {
+            Schema::create($table, function (Blueprint $t) {
+                $t->id();
+                $t->unsignedBigInteger('property_id');
+                $t->unsignedBigInteger('profile_id');   // Fidelio profiline karşılık gelen (birleşmiş olabilir)
+                $t->string('reservation_legacy_id', 50);
+                $t->unsignedInteger('nights')->default(0);
+                $t->date('arrival_date')->nullable();
+                $t->date('departure_date')->nullable();
+                $t->decimal('room_revenue', 14, 2)->default(0);
+                $t->decimal('other_revenue', 14, 2)->default(0);
+                $t->timestamp('updated_at')->nullable();
+            });
+        }
+        MigrationSteps::index($table, 'pms_legacy_late_stays_property_id_reservation_legacy_id_unique',
+            fn (Blueprint $t) => $t->unique(['property_id', 'reservation_legacy_id'], 'pms_legacy_late_stays_property_id_reservation_legacy_id_unique'));
+        MigrationSteps::index($table, 'pms_legacy_late_stays_profile_id_index', fn (Blueprint $t) => $t->index('profile_id', 'pms_legacy_late_stays_profile_id_index'));
+        MigrationSteps::foreign($table, ['property_id'], fn (Blueprint $t) => $t->foreign('property_id')->references('id')->on('pms_properties')->cascadeOnDelete());
+        MigrationSteps::foreign($table, ['profile_id'], fn (Blueprint $t) => $t->foreign('profile_id')->references('id')->on('pms_profiles')->cascadeOnDelete());
     }
 
     public function down(): void

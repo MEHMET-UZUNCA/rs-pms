@@ -1,8 +1,8 @@
 <?php
 
+use App\Support\Database\MigrationSteps;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * İmleç sürümü (docs/06): en yeniden başlatma, başlangıç kimliği / tarihi, strateji gibi konum değişiklikleri sürümü artırır. Parti
@@ -12,15 +12,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('pms_fidelio_sync_cursors', function (Blueprint $table) {
-            $table->unsignedInteger('version')->default(0);
-        });
+        MigrationSteps::addColumns('pms_fidelio_sync_cursors', ['version' => fn (Blueprint $t) => $t->unsignedInteger('version')->default(0)]);
     }
 
     public function down(): void
     {
-        Schema::table('pms_fidelio_sync_cursors', function (Blueprint $table) {
-            $table->dropColumn('version');
-        });
+        MigrationSteps::dropColumns('pms_fidelio_sync_cursors', ['version']);
     }
 };

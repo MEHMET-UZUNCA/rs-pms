@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio göçleri yarıda kalınca kaldığı yerden sürer**: 2026_12_27_110000 ve sonraki göçlerde her sütun, tablo, dizin ve yabancı
+  anahtar ayrı adım (`MigrationSteps`: hasTable / hasColumn / hasIndex / yabancı anahtar denetimi); doldurmalar yeniden çalıştırılabilir,
+  down() yarımdan çalışır. Her ara adımdan sürdürme testi (SQLite ve MariaDB). (M.U)
 - **Fidelio istekleri: gerçek eşzamanlılık testi** (son kontrol A6): MariaDB'de altı süreç aynı anda aynı isteği açar, tek açık satır
   kalır. (M.U)
 - **Fidelio aktarımı: önce kilit, sonra denetim, sonra yazma** (son kontrol A2): profil ve alt kayıtları (adres, iletişim, belge, iz)

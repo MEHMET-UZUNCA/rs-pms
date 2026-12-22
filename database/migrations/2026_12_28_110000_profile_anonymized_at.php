@@ -1,9 +1,9 @@
 <?php
 
+use App\Support\Database\MigrationSteps;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Anonimleştirilmiş profil işareti (KVKK): Fidelio aktarımı, canlı eşitleme, tarama ve belge ekleme bu profili yeniden doldurmaz.
@@ -13,9 +13,8 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('pms_profiles', function (Blueprint $table) {
-            $table->timestamp('anonymized_at')->nullable();
-        });
+        MigrationSteps::addColumns('pms_profiles', ['anonymized_at' => fn (Blueprint $t) => $t->timestamp('anonymized_at')->nullable()]);
+        // Doldurma yeniden çalıştırılabilir: yalnız boş olanlar
         DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('action', 'anonymized')->orderBy('id')
             ->select(['id', 'auditable_id', 'created_at'])->chunkById(500, function ($rows) {
                 foreach ($rows as $r) {
@@ -26,8 +25,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('pms_profiles', function (Blueprint $table) {
-            $table->dropColumn('anonymized_at');
-        });
+        MigrationSteps::dropColumns('pms_profiles', ['anonymized_at']);
     }
 };
