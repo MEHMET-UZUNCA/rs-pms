@@ -105,6 +105,7 @@ class FidelioImporter
         'rate' => ['rate_code_id', 'currency_code', 'is_rate_overridden', 'total_room_amount', 'total_package_amount', 'is_complimentary', 'is_house_use'],
         'status' => ['status', 'cancelled_at', 'checked_in_at', 'check_in_business_date'],
         'comments' => ['guest_comments'],
+        'share' => ['share_group_id'],
     ];
 
     /** Gece satırında fiyat grubunun alanları. */
@@ -370,9 +371,9 @@ class FidelioImporter
                 $this->lockProfiles($values('MULTIGUEST_PROFILE_ID'), null);
                 break;
             case 'reservations':
-                $shares = array_map('intval', array_filter($values('SHARENUMBER'), 'ctype_digit'));
                 $ids = $this->reservationIds($values('RESERVATION_ID'));
-                if ($shares) {   // gelen paylaşım grubunun RS PMS'teki üyeleri de
+                // Gelen paylaşım numaralarının (gece başına) RS PMS'teki gruplarının üyeleri de: grup birleşmesi onlara da yazar
+                if ($shares = self::shareGroupsOf($this->propertyId, self::shareNumbers($rows))) {
                     $ids = array_merge($ids, DB::table('pms_reservations')->where('property_id', $this->propertyId)->whereIn('share_group_id', $shares)->pluck('id')->map(fn ($v) => (int) $v)->all());
                 }
                 $numbers = array_map(fn ($n) => Str::upper((string) ($this->map['rooms'][$n] ?? $n)), $values('ROOMNUMBER'));
@@ -797,20 +798,6 @@ class FidelioImporter
      * @param  list<int>  $ids
      * @return list<int>
      */
-    /**
-     * Fidelio paylaşım numarası (SHARENUMBER) → RS PMS paylaşım grubu. RS PMS'te elle kurulan grup, gruptaki en küçük rezervasyon id'sini
-     * alır (ReservationService::share); Fidelio numarası olduğu gibi yazılsaydı, aynı sayıdaki RS PMS grubuyla birleşip ilgisiz
-     * rezervasyonları aynı odaya bağlardı (prova bulgusu). Fidelio grupları ayrı sayı aralığında tutulur.
-     */
-    public const SHARE_OFFSET = 9_000_000_000;
-
-    public static function shareGroup(mixed $raw): ?int
-    {
-        $raw = trim((string) $raw);
-
-        return ctype_digit($raw) && (int) $raw > 0 ? self::SHARE_OFFSET + (int) $raw : null;
-    }
-
     private function anonymized(array $ids): array
     {
         return DB::table('pms_profiles')->whereIn('id', $ids)->whereNotNull('anonymized_at')->pluck('id')->map(fn ($v) => (int) $v)->all();
@@ -854,6 +841,102 @@ class FidelioImporter
         }
 
         return $n;
+    }
+
+    /**
+     * Fidelio paylaşım numarası (SHARENUMBER) → RS PMS paylaşım grubu.
+     *
+     * - Fidelio numarayı GECEYE verir (oda-gecesi kimliği; canlı veri 22.12.2026: iki ortak konaklamada her gece ayrı numara). Bir
+     *   rezervasyonun bütün gecelerindeki numaralar okunur; herhangi bir numarası ortak olanlar aynı gruptur (geliş günleri farklı olsa da).
+     *   Numara → grup eşlemesi pms_legacy_share_numbers'ta: sonraki partide gelen ilk gelenin grubuna katılır, zincir (A–B, B–C) birleşir.
+     * - Grup numarası ayrı aralıkta (SHARE_OFFSET + ilk numara): RS PMS'te elle kurulan grup en küçük rezervasyon id'sini alır
+     *   (ReservationService::share); aynı sayı olsa ilgisiz rezervasyonlar birleşirdi.
+     */
+    public const SHARE_OFFSET = 9_000_000_000;
+
+    public const SHARE_TABLE = 'pms_legacy_share_numbers';
+
+    /** Günübirlik: Fidelio CALCULATEDSTATUS 7 / 8 ya da geliş = ayrılış. */
+    public static function dayUse(int $calc, ?string $arrival, ?string $departure): bool
+    {
+        return in_array($calc, [7, 8], true) || ($arrival !== null && $arrival === $departure);
+    }
+
+    /** @param list<array<string, mixed>> $rows gece satırları @return list<int> */
+    public static function shareNumbers(array $rows): array
+    {
+        $out = [];
+        foreach ($rows as $row) {
+            $v = trim((string) ($row['SHARENUMBER'] ?? ''));
+            if (ctype_digit($v) && (int) $v > 0) {
+                $out[(int) $v] = true;
+            }
+        }
+        $out = array_keys($out);
+        sort($out);
+
+        return $out;
+    }
+
+    /**
+     * Numaraların RS PMS'teki grupları (yazmaz).
+     *
+     * @param  list<int>  $numbers
+     * @return list<int>
+     */
+    public static function shareGroupsOf(int $propertyId, array $numbers, string $system = self::SYSTEM): array
+    {
+        $out = [];
+        foreach (array_chunk($numbers, 500) as $part) {
+            array_push($out, ...DB::table(self::SHARE_TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)->whereIn('share_number', $part)
+                ->pluck('share_group_id')->map(fn ($v) => (int) $v)->all());
+        }
+        $out = array_values(array_unique($out));
+        sort($out);
+
+        return $out;
+    }
+
+    /** Satırların paylaşım grubu, yazmadan (canlı eşitlemede oda doluluk denetimi): var olan grup ya da yazılınca alacağı numara. */
+    public static function shareGroupFor(int $propertyId, array $rows, string $system = self::SYSTEM): ?int
+    {
+        $numbers = self::shareNumbers($rows);
+
+        return $numbers ? (self::shareGroupsOf($propertyId, $numbers, $system)[0] ?? self::SHARE_OFFSET + $numbers[0]) : null;
+    }
+
+    /**
+     * Grubu bulur / açar ve eşlemeyi yazar; birden çok grup birleşiyorsa (zincir) en küçüğünde toplanır, öteki grupların rezervasyonları
+     * da taşınır (dilimde lockSlice bunları baştan kilitler).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function claimShareGroup(array $rows): ?int
+    {
+        $numbers = self::shareNumbers($rows);
+        if (! $numbers) {
+            return null;
+        }
+        $groups = self::shareGroupsOf($this->propertyId, $numbers);
+        $group = $groups[0] ?? self::SHARE_OFFSET + $numbers[0];
+        if ($merge = array_values(array_diff($groups, [$group]))) {
+            DB::table('pms_reservations')->where('property_id', $this->propertyId)->whereIn('share_group_id', $merge)->update(['share_group_id' => $group, 'updated_at' => now()]);
+            DB::table(self::SHARE_TABLE)->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('share_group_id', $merge)
+                ->update(['share_group_id' => $group]);
+        }
+        $known = [];
+        foreach (array_chunk($numbers, 500) as $part) {
+            foreach (DB::table(self::SHARE_TABLE)->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('share_number', $part)->pluck('share_number') as $n) {
+                $known[(int) $n] = true;
+            }
+        }
+        $new = array_map(fn ($n) => ['property_id' => $this->propertyId, 'legacy_system' => self::SYSTEM, 'share_number' => $n, 'share_group_id' => $group],
+            array_values(array_filter($numbers, fn ($n) => ! isset($known[$n]))));
+        foreach (array_chunk($new, 500) as $part) {
+            DB::table(self::SHARE_TABLE)->insert($part);
+        }
+
+        return $group;
     }
 
     /** Rezervasyonun misafiri anonim mi: Fidelio profili ya da daha önce aktarılmış rezervasyonun bağlı profili. */
@@ -1376,7 +1459,7 @@ class FidelioImporter
         $head = $rows[0];
         $arrival = self::date($this->s($head, 'ARRIVALDATE')) ?? self::date($this->s($head, 'DETAIL_DATE'));
         $departure = self::date($this->s($head, 'DEPARTUREDATE'));
-        $dayUse = in_array($calc, [7, 8], true) || $arrival === $departure;
+        $dayUse = self::dayUse($calc, $arrival, $departure);
         $profileLegacy = $this->s($head, 'PROFILE_ID');
         $profileId = $this->current($profileLegacy);
         if (! $profileId) {
@@ -1468,7 +1551,7 @@ class FidelioImporter
             'company_profile_id' => $this->linkedProfile($this->s($head, 'COMPANYNAME_ID')),
             'agent_profile_id' => $this->linkedProfile($this->s($head, 'AGENTNAME_ID')),
             'source_profile_id' => $this->namedProfile('source', $this->s($head, 'SOURCENAME')),
-            'share_group_id' => self::shareGroup($this->s($head, 'SHARENUMBER')),
+            'share_group_id' => null,   // kilitten sonra: claimShareGroup
             'booker_name' => $this->s($head, 'BOOKER'),
             'arrival_date' => $arrival, 'departure_date' => $departure,
             'original_departure_date' => self::date($this->s($head, 'ORIGINAL_DEPARTUREDATE')) ?? $departure,
@@ -1517,6 +1600,7 @@ class FidelioImporter
         if ($this->anonymized([$profileId])) {   // KVKK; kilitten sonra
             $header['booker_name'] = null;
         }
+        $header['share_group_id'] = $this->claimShareGroup($rows);   // gecelerdeki SHARENUMBER'lar (kilitten sonra; grup birleşmesi başka kayda yazar)
         if ($existing && DB::table('pms_postings')->whereIn('reservation_id', array_values($existing))->where('source', '<>', 'import')->exists()) {
             return null;   // RS PMS'te işlem görmüş: üzerine yazılmaz
         }

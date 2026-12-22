@@ -108,8 +108,9 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
                 'CA3' => 1, 'CHILDREN' => 1]),                                                                            // gelecek, EUP
             $this->res('5005', 4, 6, 12, '1005', ['RESERVATIONSTATUS' => 3]),                                              // iptal (hiç aktarılmamış): aktarılmaz
             $this->res('5006', -1, 1, 13, '1006'),                                                                         // no-show: aktarılmaz
-            $this->res('5007', -1, 3, 3, '1007', ['ROOMNUMBER' => $r3, 'SHARENUMBER' => '77']),                            // paylaşımlı oda
-            $this->res('5008', -1, 3, 3, '1008', ['ROOMNUMBER' => $r3, 'SHARENUMBER' => '77', 'RATECODEAMOUNT' => '0']),
+            // paylaşımlı oda: Fidelio SHARENUMBER'ı gece başına verir (oda-gecesi kimliği); 5008 bir gün sonra geldi
+            $this->res('5007', -1, 3, 3, '1007', ['ROOMNUMBER' => $r3], $this->nightly([771, 772, 773, 774])),
+            $this->res('5008', 0, 3, 3, '1008', ['ROOMNUMBER' => $r3, 'RATECODEAMOUNT' => '0'], $this->nightly([772, 773, 774])),
             $this->res('5009', 6, 9, 0, '1009', ['NOOFROOMS' => 2], [[], ['RATECODE' => '27IND/A', 'MARKETCODE' => 'IND', 'RATECODEAMOUNT' => '4800']]),   // çok odalı
             $this->res('5010', 2, 4, 0, '1001', ['RATECODE' => 'DAV CASINO', 'SOURCECODE' => 'CAS', 'MARKETCODE' => 'CAS', 'CURRENCY' => 'USP',
                 'EXCHANGERATE' => '34.1', 'FOREIGNRATECODEAMOUNT' => '180']),                                              // eksik kodlu
@@ -256,7 +257,7 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->assertSame('9', $r['common']['CALCULATEDSTATUS']);
         // Rezervasyon listesine, gecelere, müsaitliğe girmez
         $this->assertSame(0, DB::table('pms_reservations')->whereIn('legacy_id', array_merge(array_keys($past), ['5001', '5005', '5006']))->count());
-        $this->assertSame(0, DB::table('pms_reservation_nights')->where('date', '<', $this->d(-2))->count());
+        $this->assertSame(0, DB::table('pms_reservation_nights')->where('stay_date', '<', $this->d(-2))->count());
         $this->assertSame($before['profiles'], $this->snapshot()['profiles'], 'geçmiş kayıt profil getirmedi');
         $this->assertSame($this->expected(), $this->actual(), 'geçmiş kayıtlar toplamlara girmedi');
 
@@ -273,6 +274,157 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         app(ProfileAnonymizer::class)->anonymize($guest, null);
         $this->assertSame([], array_values(array_intersect($raw(), array_map('strval', $his))));
         $this->assertContains('3980', $raw(), 'başka misafirin kaydı kalır');
+    }
+
+    /** Yalnız yeni rezervasyonlar: rehearsal satırları olmadan. */
+    private function only(array ...$sets): void
+    {
+        $this->source->reservations = array_merge(...$sets);
+    }
+
+    private function liveRun(array ...$sets): array
+    {
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        $this->source->live = array_merge(...$sets);
+        $this->source->reservations = array_merge($this->source->reservations, $this->source->live);
+
+        return app(LiveSyncService::class)->run($this->property, $this->user->id);
+    }
+
+    private function state(string ...$ids): array
+    {
+        return DB::table('pms_reservations as r')->leftJoin('pms_rooms as m', 'm.id', '=', 'r.room_id')->whereIn('r.legacy_id', $ids)->orderBy('r.legacy_id')
+            ->get(['r.legacy_id', 'r.status', 'm.number', 'r.share_group_id'])->map(fn ($r) => $r->legacy_id.':'.$r->status.':'.($r->number ?? '-'))->all();
+    }
+
+    private function failures(): array
+    {
+        return DB::table('pms_migration_changes')->where('result', 'failed')->orderBy('id')->get(['legacy_id', 'field', 'note'])
+            ->map(fn ($c) => $c->legacy_id.' '.$c->field.' '.MigrationNote::render((string) $c->note))->all();
+    }
+
+    /**
+     * SHARENUMBER boşken aynı oda / aynı gece iki etkin rezervasyon (canlı veri: gerçek ortak odaların hepsi işaretli; işaretsizlerin hepsi
+     * günübirlik). Parti aktarımı ikisini de yazar; canlı eşitleme günübirliği oda dolu saymaz, gerçek çakışmada kaydı düşürmez: oda
+     * boşalana dek "oda dolu" diye bekletir, boşalınca aktarır.
+     */
+    public function test_same_room_same_night_without_share_number_and_day_use(): void
+    {
+        $this->runUntilDone('profiles');
+        [$room, $room2, $room3, $room4, $room5] = $this->rooms;
+        // A: parti aktarımı, iki içerideki, aynı oda, SHARENUMBER yok: ikisi de yazılır, hata yok (bugünkü davranış; uyarı yok)
+        $this->only($this->res('7001', -1, 2, 3, '1001', ['ROOMNUMBER' => $room]), $this->res('7002', -1, 2, 3, '1002', ['ROOMNUMBER' => $room]));
+        $this->runUntilDone('reservations');
+        $this->assertSame(["7001:in_house:{$room}", "7002:in_house:{$room}"], $this->state('7001', '7002'));
+        $this->assertSame(0, DB::table('pms_legacy_import_errors')->count());
+
+        // B: canlı eşitleme, dolu odaya yeni içerideki: yazılmaz, "oda dolu" (her turda yeniden denenir); oda boşalınca aktarılır
+        $b1 = $this->res('7003', -1, 2, 3, '1003', ['ROOMNUMBER' => $room2]);
+        $b2 = $this->res('7004', 0, 2, 3, '1004', ['ROOMNUMBER' => $room2]);
+        $this->liveRun($b1);
+        $this->liveRun($b1, $b2);
+        $this->assertSame(["7003:in_house:{$room2}"], $this->state('7003', '7004'));
+        $this->assertStringContainsString('7004 status Room occupied', implode('|', $this->failures()));
+        $this->liveRun($this->res('7003', -1, 0, 6, '1003', ['ROOMNUMBER' => $room2]), $b2);   // 7003 çıktı
+        $this->assertSame(["7003:checked_out:{$room2}", "7004:in_house:{$room2}"], $this->state('7003', '7004'), 'kayıt kaybolmaz');
+
+        // C: günübirlik içeride; aynı gün aynı odaya konaklayan beklenenden giriş (oda 3) ya da yeni içerideki (oda 5) olarak gelir
+        $day = fn (string $id, string $p, int $calc = 8, ?string $r = null) => $this->res($id, 0, 1, $calc, $p, ['ROOMNUMBER' => $r ?? $room3, 'DEPARTUREDATE' => $this->d(0)]);
+        $this->liveRun($day('7005', '1005'), $this->res('7011', 0, 2, 0, '1007', ['ROOMNUMBER' => $room3]), $day('7013', '1002', 8, $room5));
+        $stats = $this->liveRun($day('7005', '1005'), $this->res('7011', 0, 2, 3, '1007', ['ROOMNUMBER' => $room3]), $day('7013', '1002', 8, $room5),
+            $this->res('7006', 0, 2, 3, '1006', ['ROOMNUMBER' => $room5]));
+        $this->assertSame(0, $stats['failed'], json_encode($this->failures()));
+        $this->assertSame(["7005:in_house:{$room3}", "7006:in_house:{$room5}", "7011:in_house:{$room3}", "7013:in_house:{$room5}"], $this->state('7005', '7006', '7011', '7013'));
+
+        // D: aynı odada üç günübirlik (ayrı turlarda), sonra konaklayanın odasına günübirlik girişi
+        $this->liveRun($day('7008', '1008', 8, $room4));
+        $this->liveRun($day('7008', '1008', 8, $room4), $day('7009', '1009', 8, $room4), $day('7012', '1004', 7, $room3));
+        $stats = $this->liveRun($day('7008', '1008', 8, $room4), $day('7009', '1009', 8, $room4), $day('7010', '1001', 8, $room4), $day('7012', '1004', 8, $room3));
+        $this->assertSame(0, $stats['failed'], json_encode($this->failures()));
+        $this->assertSame(["7008:in_house:{$room4}", "7009:in_house:{$room4}", "7010:in_house:{$room4}", "7012:in_house:{$room3}"], $this->state('7008', '7009', '7010', '7012'));
+    }
+
+    /** Gece başına SHARENUMBER (canlı veri: oda-gecesi kimliği). */
+    private function nightly(array $numbers): array
+    {
+        return array_map(fn ($n) => ['SHARENUMBER' => (string) $n], $numbers);
+    }
+
+    private function group(string $id): ?int
+    {
+        $g = DB::table('pms_reservations')->where('legacy_id', $id)->value('share_group_id');
+
+        return $g === null ? null : (int) $g;
+    }
+
+    private function reimport(array ...$sets): void
+    {
+        $this->source->reservations = array_merge(...$sets);
+        $this->sync->control($this->property, 'reservations', 'restart');
+        $this->runUntilDone('reservations');
+    }
+
+    /**
+     * SHARENUMBER gece başınadır: rezervasyonun bütün gecelerindeki numaralardan biri ortaksa aynı grup (geliş günleri farklı da olsa);
+     * sonraki partide gelen ilk gelenin grubuna katılır, zincirde gruplar birleşir; RS PMS'te elle kurulan / çözülen paylaşım ezilmez;
+     * canlı eşitlemede ortağın odası dolu sayılmaz.
+     */
+    public function test_share_numbers_are_per_night_join_across_batches_merge_chains_and_keep_manual_changes(): void
+    {
+        $this->runUntilDone('profiles');
+        [$r1, $r2, $r3] = $this->rooms;
+        $a = $this->res('7101', -1, 2, 3, '1001', ['ROOMNUMBER' => $r1], $this->nightly([501, 502, 503]));
+        $b = $this->res('7102', 0, 2, 3, '1002', ['ROOMNUMBER' => $r1], $this->nightly([502, 503]));   // bir gün sonra geldi
+        $c = $this->res('7103', 2, 4, 0, '1003', ['ROOMNUMBER' => $r2], $this->nightly([601, 602]));
+        $d = $this->res('7104', 4, 6, 0, '1004', ['ROOMNUMBER' => $r2], $this->nightly([603, 604]));
+        $e = $this->res('7105', 3, 5, 0, '1005', ['ROOMNUMBER' => $r2], $this->nightly([602, 603]));   // C ile D'yi bağlar
+        $f = $this->res('7106', 2, 4, 0, '1006');                                                       // numarasız
+
+        $this->reimport($a, $c, $d, $f);
+        $this->assertSame(FidelioImporter::SHARE_OFFSET + 501, $this->group('7101'));
+        $this->assertNotSame($this->group('7103'), $this->group('7104'));
+        $this->reimport($a, $b, $c, $d, $e, $f);
+        $this->assertSame($this->group('7101'), $this->group('7102'), 'sonra gelen ilk gelenin grubuna katılır');
+        $this->assertSame([FidelioImporter::SHARE_OFFSET + 601], array_values(array_unique([$this->group('7103'), $this->group('7104'), $this->group('7105')])), 'zincir birleşir');
+        $this->assertNull($this->group('7106'));
+
+        // RS PMS'te elle: F C'nin grubuna katılır, E paylaşımdan çıkarılır; yeniden aktarım ikisini de ezmez
+        $res = app(ReservationService::class);
+        $res->share(Reservation::query()->where('legacy_id', '7106')->firstOrFail(), Reservation::query()->where('legacy_id', '7103')->firstOrFail(), $this->user->id);
+        $res->unshare(Reservation::query()->where('legacy_id', '7105')->firstOrFail(), $this->user->id);
+        $this->reimport($a, $b, $c, $d, $e, $f);
+        $this->assertNull($this->group('7105'), 'elle çözülen paylaşım kalır');
+        $this->assertSame($this->group('7103'), $this->group('7106'), 'elle kurulan paylaşım kalır');
+
+        // Canlı eşitleme: ortak numaralı yeni içerideki, ortağının odasına "oda dolu" almadan girer
+        $g = $this->res('7107', -1, 2, 3, '1007', ['ROOMNUMBER' => $r3], $this->nightly([701, 702, 703]));
+        $this->reimport($a, $b, $c, $d, $e, $f, $g);
+        $stats = $this->liveRun($g, $this->res('7108', 0, 2, 3, '1008', ['ROOMNUMBER' => $r3], $this->nightly([702, 703])));
+        $this->assertSame(0, $stats['failed'], json_encode($this->failures()));
+        $this->assertSame($this->group('7107'), $this->group('7108'));
+        $this->assertSame(["7107:in_house:{$r3}", "7108:in_house:{$r3}"], $this->state('7107', '7108'));
+    }
+
+    /** Paylaşım yalnız bazı gecelerdeyse (biri erken çıkar / geç gelir) müsaitlik gece gece doğru: ortak gecede tek oda, kalanında kendi odası. */
+    public function test_partial_share_counts_one_room_only_on_shared_nights(): void
+    {
+        $this->runUntilDone('profiles');
+        $type = (int) DB::table('pms_room_types')->where('property_id', $this->property)->where('code', 'EMF')->value('id');
+        $sold = fn () => array_map(fn ($d) => (int) DB::table('pms_inventory_daily')->where('room_type_id', $type)->where('date', $d)->value('sold_definite'),
+            [$this->d(10), $this->d(11), $this->d(12), $this->d(13)]);
+        [, , , $r4] = $this->rooms;
+        $this->reimport([]);
+        $base = $sold();
+        // Kısa olan (B, iki gece) önce aktarılır (küçük id), uzun olan (A, üç gece) sonra; ikisi de 1. ve 2. gecede ortak
+        $b = $this->res('7202', 10, 12, 0, '1002', ['ROOMNUMBER' => $r4], $this->nightly([801, 802]));
+        $a = $this->res('7201', 10, 13, 0, '1001', ['ROOMNUMBER' => $r4], $this->nightly([801, 802, 803]));
+        $this->reimport($b);
+        $this->reimport($b, $a);
+        $this->assertSame($this->group('7201'), $this->group('7202'));
+        $this->assertSame([$base[0] + 1, $base[1] + 1, $base[2] + 1, $base[3]], $sold(), 'ortak gecede tek oda, A\'nın son gecesinde de bir oda');
+        // B erken çıkar (tek gece): 2. gece de yalnız A
+        $this->reimport($this->res('7202', 10, 11, 0, '1002', ['ROOMNUMBER' => $r4], $this->nightly([801])), $a);
+        $this->assertSame([$base[0] + 1, $base[1] + 1, $base[2] + 1, $base[3]], $sold());
     }
 
     private function rateCodeId(): int
@@ -300,7 +452,7 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
             ->first(['n.children', 'n.child_band_1', 'n.child_band_2', 'n.child_band_3', 'n.child_other']);
         $this->assertSame([3, 1, 1, 0], [(int) $kids->children, (int) $kids->child_band_1, (int) $kids->child_band_2, (int) $kids->child_band_3]);
         $share = DB::table('pms_reservations')->whereIn('legacy_id', ['5007', '5008'])->pluck('share_group_id')->unique()->values()->all();
-        $this->assertSame([FidelioImporter::SHARE_OFFSET + 77], array_map('intval', $share), 'paylaşımlı oda tek grupta, Fidelio aralığında');
+        $this->assertSame([FidelioImporter::SHARE_OFFSET + 771], array_map('intval', $share), 'paylaşımlı oda tek grupta, Fidelio aralığında');
         $this->assertSame(['5010'], DB::table('pms_legacy_import_errors')->distinct()->pluck('legacy_id')->all(), 'yalnız eksik kodlu rezervasyon hatalı');
         // Bulgu: eksik kod hatası kodu göstermeli (önceden SafeError tırnak içini "'…'" diye maskeliyordu)
         $error = MigrationNote::render((string) DB::table('pms_legacy_import_errors')->where('legacy_id', '5010')->value('error'));
@@ -335,8 +487,8 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
             $this->res('5002', -1, 3, 3, '1002', ['ROOMNUMBER' => $this->rooms[0], 'CHILDREN' => 3, 'CA1' => 1, 'CA2' => 1]),   // uzatma (+1 gece)
             $this->res('5003', -2, 3, 3, '1003', ['ROOMNUMBER' => $r5, 'CURRENCY' => 'EUR', 'EXCHANGERATE' => '38.5', 'RATECODE' => '27BOOKING',
                 'MARKETCODE' => 'IND', 'FOREIGNRATECODEAMOUNT' => '120', 'RATECODEAMOUNT' => '4620']),                         // oda değişimi
-            $this->res('5007', -1, 0, 6, '1007', ['ROOMNUMBER' => $this->rooms[2], 'SHARENUMBER' => '77']),                    // erken çıkış
-            $this->res('5008', -1, 3, 3, '1008', ['ROOMNUMBER' => $this->rooms[2], 'SHARENUMBER' => '77', 'RATECODEAMOUNT' => '0']),   // değişmedi
+            $this->res('5007', -1, 0, 6, '1007', ['ROOMNUMBER' => $this->rooms[2]], $this->nightly([771])),                    // erken çıkış
+            $this->res('5008', 0, 3, 3, '1008', ['ROOMNUMBER' => $this->rooms[2], 'RATECODEAMOUNT' => '0'], $this->nightly([772, 773, 774])),   // değişmedi
             $this->res('5011', 0, 2, 3, '1005', ['ROOMNUMBER' => $r4]),                                                          // giriş
             $this->res('5004', 3, 5, 12, '1004', ['RESERVATIONSTATUS' => 3, 'CURRENCY' => 'EUP', 'EXCHANGERATE' => '38.75',
                 'FOREIGNRATECODEAMOUNT' => '200', 'RATECODEAMOUNT' => '7750']),                                                   // iptal

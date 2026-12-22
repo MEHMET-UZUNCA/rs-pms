@@ -662,9 +662,14 @@ class ReservationService
             $room = Room::query()->whereKey($reservation->room_id)->lockForUpdate()->firstOrFail();
             $partnerInRoom = $reservation->share_group_id && $room->current_reservation_id
                 && Reservation::query()->whereKey($room->current_reservation_id)->where('share_group_id', $reservation->share_group_id)->where('status', 'in_house')->exists();
-            if ($room->fo_status === 'occupied' && (int) $room->current_reservation_id !== (int) $reservation->id && ! $partnerInRoom) {
+            // Eski PMS'ten eşitlemede günübirlik oda dolu sayılmaz: Fidelio'da günübirlik ile aynı gün gelen konaklayan, birden çok günübirlik
+            // aynı odada olur (canlı veri 22.12.2026); giriş orada yapıldı. Odanın "şimdiki" misafiri konaklayan kalır.
+            $dayUseInRoom = $sync && $room->current_reservation_id && ($reservation->is_day_use
+                || Reservation::query()->whereKey($room->current_reservation_id)->where('status', 'in_house')->where('is_day_use', true)->exists());
+            if ($room->fo_status === 'occupied' && (int) $room->current_reservation_id !== (int) $reservation->id && ! $partnerInRoom && ! $dayUseInRoom) {
                 throw new ReservationException(__('pms.err.room_occupied', ['room' => $room->number]));
             }
+            $keepCurrent = $partnerInRoom || ($dayUseInRoom && $reservation->is_day_use && $room->fo_status === 'occupied');
             $dirtyMode = ReservationOptions::get($reservation->property_id)['dirty_room_check_in'];
             $dirty = ! $sync && in_array($room->hk_status, ['dirty', 'pickup'], true);
             if ($dirty && $dirtyMode === 'block') {
@@ -682,7 +687,7 @@ class ReservationService
             $reservation->update(['status' => 'in_house', 'checked_in_at' => now(), 'checked_in_by' => $userId, 'queued_at' => null,
                 'check_in_business_date' => $sync ? $reservation->arrival_date->toDateString() : $today->toDateString()]);
             ReservationGuestService::stamp($reservation->id, 'check_in');
-            $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $partnerInRoom ? $room->current_reservation_id : $reservation->id]
+            $room->update(['fo_status' => 'occupied', 'current_reservation_id' => $keepCurrent ? $room->current_reservation_id : $reservation->id]
                 + (($status = ReservationOptions::roomStatus($reservation->property_id, 'status_after_check_in')) ? ['hk_status' => $status, 'hk_status_changed_at' => now()] : []));
             if (! $reservation->folios()->where('window', 1)->exists()) {
                 Folio::create([
@@ -1158,6 +1163,8 @@ class ReservationService
             $group = $reservation->share_group_id ?: ($partner->share_group_id ?: min($reservation->id, $partner->id));
             $members = Reservation::query()->whereIn('share_group_id', array_filter([$reservation->share_group_id, $partner->share_group_id]))->pluck('id')
                 ->push($reservation->id, $partner->id)->unique();
+            $this->auditShare(Reservation::query()->whereIn('id', $members)->where(fn ($q) => $q->whereNull('share_group_id')->orWhere('share_group_id', '<>', $group))
+                ->pluck('share_group_id', 'id')->all(), $group, (int) $reservation->property_id);
             Reservation::query()->whereIn('id', $members)->update(['share_group_id' => $group, 'updated_by' => $userId]);
 
             // Oda: odası olanın odası diğerine de atanır (paylaşım grubu çakışma sayılmaz)
@@ -1173,6 +1180,19 @@ class ReservationService
                 $this->refreshAvailability($m, $m->arrival_date->toImmutable(), $m->departure_date->toImmutable());
             }
         });
+    }
+
+    /**
+     * Toplu güncellemede model olayı yok: paylaşım değişikliği her rezervasyon için denetim kaydına yazılır. Eski PMS aktarımı elle kurulan /
+     * çözülen paylaşımı buradan tanır, ezmez (ManualChanges "share").
+     *
+     * @param  array<int, int|null>  $old  rezervasyon id → eski grup
+     */
+    private function auditShare(array $old, ?int $group, int $propertyId): void
+    {
+        foreach ($old as $id => $was) {
+            Audit::record('reservation', (int) $id, 'updated', ['share_group_id' => $was], ['share_group_id' => $group], null, $propertyId);
+        }
     }
 
     /** Paylaşımdan çıkar. İçeride değilse oda ataması kaldırılır (oda diğer misafirde kalır); grupta tek kişi kalırsa grup çözülür. */
@@ -1194,6 +1214,7 @@ class ReservationService
             }
             $reservation->update($values);
             if ((clone $others)->count() === 1) {
+                $this->auditShare((clone $others)->pluck('share_group_id', 'id')->all(), null, (int) $reservation->property_id);
                 $others->update(['share_group_id' => null]);
             }
             $this->refreshAvailability($reservation, $reservation->arrival_date->toImmutable(), $reservation->departure_date->toImmutable());

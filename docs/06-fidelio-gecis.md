@@ -106,10 +106,22 @@ kod listesine yazılır (para birimi tanımlanıp yeniden okunur); devirde o rez
 ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bankadaki döviz"le yazar (EUP → EUR, USP → USD;
 `pms_exchange_rate_rules.source_currency_code`).
 
-**Paylaşımlı oda (SHARENUMBER):** Fidelio paylaşım numarası RS PMS'te ayrı sayı aralığına yazılır (`share_group_id` =
-9 000 000 000 + SHARENUMBER, `FidelioImporter::shareGroup`). RS PMS'te elle kurulan grup en küçük rezervasyon id'sini alır; numara olduğu
-gibi yazılsaydı aynı sayıdaki RS PMS grubuyla birleşirdi (2. yayın provası bulgusu). Eksik kod hatası kodla birlikte yazılır
-("rate_codes DAV CASINO RS PMS'te yok"; önceden kod "'…'" diye maskeleniyordu).
+**Paylaşımlı oda (SHARENUMBER):** Fidelio numarayı konaklamaya değil **geceye** verir (oda-gecesi kimliği; canlı veri 22.12.2026, 90 gün:
+8323 gece satırının 12'sinde dolu, 6 farklı numara; iki ortak konaklamanın her gecesi ayrı numara, o gecenin iki kaydında aynı).
+- Rezervasyonun bütün gecelerindeki numaralar okunur; herhangi bir numarası ortak olanlar aynı paylaşım grubudur (geliş günleri farklı
+  olsa da). Numara → grup eşlemesi `pms_legacy_share_numbers`'ta: sonraki partide gelen ilk gelenin grubuna katılır, zincirde (A–B, B–C)
+  gruplar en küçük grupta birleşir. Dilim kilidi (lockSlice) gelen numaraların gruplarının bütün üyelerini baştan kilitler.
+- Grup numarası ayrı aralıkta: 9 000 000 000 + ilk numara. RS PMS'te elle kurulan grup en küçük rezervasyon id'sini alır; aynı sayı olsa
+  ilgisiz rezervasyonlar birleşirdi.
+- RS PMS'te elle kurulan ya da çözülen paylaşım (Rezervasyon → Paylaş / Paylaşımdan çıkar, denetim kaydı) aktarımda ve canlı eşitlemede
+  ezilmez (ManualChanges "share").
+- Müsaitlik gece gecedir: paylaşım yalnız bazı gecelerdeyse (biri erken çıkar, geç gelir) ortak gecede tek oda, kalan gecelerde kendi odası.
+- **SHARENUMBER'sız aynı oda / aynı gece:** canlı veride hepsi günübirlik ("Day use history": günübirlik + konaklayan ya da birden çok
+  günübirlik). Canlı eşitleme günübirliği oda dolu saymaz (gelen günübirlik de, içerideki günübirlik de); giriş Fidelio'da yapılmıştır.
+  Konaklayan iki misafir numarasız aynı odadaysa: parti aktarımı ikisini de yazar (uyarısız); canlı eşitleme sonra gelen yeni içerideki
+  misafiri "oda dolu" diye bekletir (her turda yeniden denenir, oda boşalınca aktarılır; kayıt kaybolmaz), beklenenin girişini işlemez.
+
+Eksik kod hatası kodla birlikte yazılır ("rate_codes DAV CASINO RS PMS'te yok"; önceden kod "'…'" diye maskeleniyordu).
 
 **"Seçilmedi" yer tutucuları:** `CHANNELCODE` " No Channel Code" ve `GUARANTEECODE` "Not selected" kod değildir: boş sayılır, eksik kod
 listesine girmez (rezervasyon tipi varsayılana düşer).
@@ -281,7 +293,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - en eski tarih (daha eskisi okunmaz);
   - saat penceresi (ör. yalnız gece 22:00–07:00).
 - **Uyarlanır parti büyüklüğü** (Varsayılan (Suite8), otel kararı: düşük başla, ölçülen hıza göre büyü). Her partiden sonra:
-  - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek. Başlangıç
+  - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek;
+    okuma hedefin yarısından kısaysa ikiye katlanır (rezervasyonda 500 → 1000 tek partide; ölçüm: 1000 rezervasyon ~8 sn). Başlangıç
     büyüklüğünün altına küçülmüş parti başlangıca dek her seferinde ikiye katlanır (250 → 500 → 1000);
   - hedef süreyi aşan parti: ×0,75;
   - yavaş parti sınırını aşan parti: yarıya;

@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Paylaşımlı oda: Fidelio SHARENUMBER gece başına; günübirlik oda dolu sayılmaz**: canlı veride (22.12.2026, 90 gün) SHARENUMBER
+  konaklamaya değil geceye verilir. Rezervasyonun bütün gecelerindeki numaralardan biri ortaksa aynı grup (geliş günleri farklı da olsa);
+  sonraki partide gelen ilk gelenin grubuna katılır, zincirde gruplar birleşir (numara → grup eşlemesi). Dilim kilidi grubun bütün
+  üyelerini baştan kilitler; canlı eşitleme ortağın odasını dolu saymaz. RS PMS'te elle kurulan / çözülen paylaşım ezilmez. Paylaşım
+  yalnız bazı gecelerdeyse müsaitlik gece gece doğru. Canlı eşitlemede günübirlik (gelen ya da içerideki) oda dolu sayılmaz; numarasız
+  iki konaklayan aynı odadaysa sonra gelen "oda dolu" diye bekler, oda boşalınca aktarılır (kayıt kaybolmaz). (M.U)
 - **Geçmiş, çıkmış, no-show ve iptal rezervasyonların ham kaydı**: RS PMS'e rezervasyon olarak alınmayanlar da gece satırlarıyla ham
   kayıt olarak saklanır (Fidelio yeniden okunmaz, parti en eskiye kadar ilerler); listeye, müsaitliğe, istatistiğe girmez. Anonim
   misafirinki yazılmaz; misafir sonradan anonimleştirilince silinir (ham kayıtta misafirin Fidelio profil numarası). 1000 kayıt

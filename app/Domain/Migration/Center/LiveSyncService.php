@@ -489,7 +489,7 @@ class LiveSyncService
             return null;
         }
         $m = $this->manual($r);
-        $keep = array_keys(array_filter(['dates' => $m['dates'], 'room' => $m['room'], 'pax' => $m['pax'], 'rate' => $m['rate'], 'comments' => $m['comments']]));
+        $keep = array_keys(array_filter(['dates' => $m['dates'], 'room' => $m['room'], 'pax' => $m['pax'], 'rate' => $m['rate'], 'comments' => $m['comments'], 'share' => $m['share'] ?? false]));
         // HATA-50: kaynak satırı ve korunan alanlar son aktarımdakiyle aynıysa yeniden aktarılmaz (RS PMS'te elle değişiklik özeti siler)
         if ($r->legacy_hash !== null && hash_equals($r->legacy_hash, self::hash($rec + ['keep' => $keep]))) {
             return null;
@@ -569,18 +569,25 @@ class LiveSyncService
         return $out;
     }
 
-    /** Odadaki (başka) içerideki misafir: paylaşım (share) ortağı ve bu turda odasından çıkan sayılmaz. */
+    /**
+     * Odadaki (başka) içerideki misafir: paylaşım (share) ortağı, bu turda odasından çıkan ve günübirlik sayılmaz; gelen kayıt günübirlikse
+     * oda dolu sayılmaz (Fidelio'da günübirlik ile konaklayan, birden çok günübirlik aynı odada aynı gün olur; canlı veri 22.12.2026).
+     * Paylaşım grubu kaynağın bütün gecelerindeki SHARENUMBER'lardan (FidelioImporter::shareGroupFor).
+     */
     private function occupant(int $propertyId, ?int $roomId, ?Reservation $r, array $rec): ?object
     {
-        if (! $roomId) {
+        $raw = (array) ($rec['raw'] ?? []);
+        $head = $raw[0] ?? [];
+        if (! $roomId || ($head && FidelioImporter::dayUse((int) ($head['CALCULATEDSTATUS'] ?? 0), FidelioImporter::date((string) ($head['ARRIVALDATE'] ?? '')),
+            FidelioImporter::date((string) ($head['DEPARTUREDATE'] ?? ''))))) {
             return null;
         }
-        $share = $r?->share_group_id ?? FidelioImporter::shareGroup($rec['raw'][0]['SHARENUMBER'] ?? null);
+        $shares = array_values(array_filter([$r?->share_group_id, FidelioImporter::shareGroupFor($propertyId, $raw)]));
 
-        return DB::table('pms_reservations')->where('property_id', $propertyId)->where('room_id', $roomId)->where('status', 'in_house')
+        return DB::table('pms_reservations')->where('property_id', $propertyId)->where('room_id', $roomId)->where('status', 'in_house')->where('is_day_use', false)
             ->when($r, fn ($q) => $q->where('id', '<>', $r->id))->when($this->vacating, fn ($q) => $q->whereNotIn('id', $this->vacating))
             ->where(fn ($q) => $q->whereNull('legacy_id')->orWhere('legacy_id', '<>', (string) $rec['id']))
-            ->when($share, fn ($q) => $q->where(fn ($w) => $w->whereNull('share_group_id')->orWhere('share_group_id', '<>', $share)))
+            ->when($shares, fn ($q) => $q->where(fn ($w) => $w->whereNull('share_group_id')->orWhereNotIn('share_group_id', $shares)))
             ->first(['id', 'confirmation_number', 'legacy_id']);
     }
 
