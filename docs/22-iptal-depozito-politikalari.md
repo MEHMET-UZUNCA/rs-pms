@@ -265,6 +265,8 @@ Uygulama (`PromotionService`, `ReservationService::buildNights`):
   kodunda pansiyon payı ücretlenir.
 - Gece başına indirim `pms_reservation_night_promotions`'a yazılır (gece silinince silinir); gecenin `amount`'u indirimli tutardır,
   gece kapanışı bunu yazar.
+- Fidelio'dan gelen gece promosyonu satırları (kural / döviz tutarı dolu ya da rezervasyonun kendi promosyonu değil) bilgidir: gece fiyatını
+  ve toplamı değiştirmez, yeniden fiyatlamada kalır; yalnız RS PMS'in kendi satırı yenilenir (HATA-150).
 - Fiyat kodu değişip promosyon yeni fiyat kodunda geçerli değilse promosyon bağlı kalır, indirim uygulanmaz.
 - Silme yumuşak silmedir (etkinlik kapanır); önceden indirilmiş geceler değişmez.
 

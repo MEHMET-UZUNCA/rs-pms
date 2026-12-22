@@ -206,6 +206,32 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertNotNull($r->fresh()->legacy_hash);
     }
 
+    /** HATA-150: eşitlemenin sildiği gece ve değişen DETAIL_ID, promosyonlarıyla değişiklik kaydında kalır; süren gece yerinde. */
+    public function test_sync_traces_removed_nights_and_changed_detail_ids(): void
+    {
+        $this->source->live = $this->rows('8852', $this->d(2), $this->d(5), 0);
+        $this->sync();
+        $r = $this->res('8852');
+        $nights = fn () => DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->orderBy('stay_date')->get(['id', 'legacy_id'])->map(fn ($n) => [(int) $n->id, (string) $n->legacy_id])->all();
+        $first = $nights();
+        $promo = DB::table('pms_promotions')->insertGetId(['property_id' => $r->property_id, 'code' => 'FID', 'name' => 'FID', 'rule_type' => 'percent', 'value' => 0, 'is_active' => false]);
+        foreach ($first as [$id]) {
+            DB::table('pms_reservation_night_promotions')->insert(['reservation_night_id' => $id, 'promotion_id' => $promo, 'rule_code' => 'R1', 'amount' => 245]);
+        }
+        $rows = $this->rows('8852', $this->d(2), $this->d(4), 0);   // son gece kalktı, ilk gece Fidelio'da yeniden açılmış
+        $rows[0]['DETAIL_ID'] = '990001';
+        $this->source->live = $rows;
+        $this->sync();
+        $this->assertSame([[$first[0][0], '990001'], $first[1]], $nights());
+        $this->assertSame(2, DB::table('pms_reservation_night_promotions')->count());
+        $logs = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->where('old_values', 'like', '%pms_reservation_nights%')->orderBy('id')
+            ->get(['action', 'old_values'])->mapWithKeys(fn ($l) => [$l->action => json_decode($l->old_values, true)])->all();
+        $this->assertSame([$first[0][1]], array_column($logs['updated']['pms_reservation_nights'], 'legacy_id'));
+        $this->assertSame([$first[2][1]], array_column($logs['row_deleted']['pms_reservation_nights'], 'legacy_id'));
+        $this->assertEquals([245], array_column($logs['row_deleted']['pms_reservation_night_promotions'], 'amount'));
+        $this->assertNotContains(true, app(LiveSyncService::class)->manual($r->fresh()), 'iz elle değişiklik sayılmaz');
+    }
+
     public function test_manual_pax_is_kept_while_dates_follow_fidelio(): void
     {
         $this->source->live = $this->rows('8801', $this->d(2), $this->d(4), 0);

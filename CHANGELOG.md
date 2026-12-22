@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **HATA-150 — yeniden fiyatlanan rezervasyonda Fidelio gece bağı ve gece promosyonları kaybolmaz:** kişi sayısı, fiyat kodu, oda tipi
+  (paylaşımcılar dahil), promosyon, elle fiyat, tarih değişikliği ve iptalin geri alınmasında tarihi süren gece silinip yeniden açılmaz,
+  yerinde güncellenir (id, `legacy_id`, Fidelio promosyonları kalır; fiyat yeni hesaptan; eski döviz tutarı yeni fiyatla kalmaz). Gerçekten
+  kalkan gece promosyonlarıyla, eşitlemenin değiştirdiği DETAIL_ID eskisiyle değişiklik kaydına yazılır. RS PMS'in kendi promosyon satırı
+  yenilenir. Fidelio promosyon tutarı yeni toplamı etkilemez. Folyoya işlenmiş gece değişmez. EN + TR. Belge: docs/06, docs/22.
+  Test: `NightRowsKeptTest`, `ParallelPeriodFixesTest`. (M.U)
 - **Tamamlama: geçmiş konaklamaların promosyon / sanal numarası, envanter en eski güne kadar, boş kimlikli satır (Dev2 incelemesi):**
   rezervasyona alınmamış Fidelio konaklamalarının (geçmiş konaklama ham kayıtları) gece promosyonları ve sanal numaraları yeni *geçmiş
   konaklama* aşamasında okunur, ham kayıtta saklanır. Envanter boş dilimde değil Fidelio'nun en eski gününde (MIN(DDATE), turda bir kez)
