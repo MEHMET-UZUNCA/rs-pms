@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **No-show cezası yalnız no-show rezervasyona:** kapanışın listesinden sonra yeniden etkinleştirilen rezervasyona ceza yazılmaz (durum kilit
+  altında okunur). Test: `NoShowPenaltyTest`.
 - **Yarıda kalan göç yeniden çalıştırılabilir:** cari fatura bağı, planlanan çıkış, günlük ikram teslimi ve web numarası göçleri yapılmış adımı atlar
   (MariaDB DDL'i geri almaz); bağlanmış fatura, taşınmış teslim ve verilmiş web numarası ikinci çalıştırmada değişmez. Test: `RerunnableMigrationsTest`.
 - **Kilitlenme (MariaDB 1213) giderildi:** gece fiyatı ve pansiyon değişikliği, blok kotası / bırakma ve folyo kaydı (Simphony dahil) artık çıkış, iptal ve
