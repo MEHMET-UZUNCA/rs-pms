@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Denetim 20: günün elle girilen döviz kuru otomatik çekimde ezilmez:** otomatik çekim açık dövizde 15:40 çekimi aynı gün elle girilen
+  kuru bankanınkiyle değiştiriyordu. Varsayılan (Suite8): o günün elle kuru (`source = manual`) korunur, çekim o dövizi atlar; ertesi gün
+  kur yine bankadan alınır. Belge: docs/24. Test: `ExchangeRateTest`.
 - **Denetim 19: ikinci yedek kopyası da temizlenir, kopya alınamazsa yedek başarısız sayılır:** `pms:backup` `BACKUP_COPY_PATH`'teki eski
   yedekleri hiç silmiyordu; ikinci disk / paylaşım doluyordu. Kopyalanamayan yedek de "başarılı" dönüyordu. Gün içi yedek `--keep=30` ile
   otelin `BACKUP_KEEP_DAYS` ayarını eziyordu. Artık eski yedekler iki yerde de silinir. Kopya klasörü açılamazsa ya da kopyanın boyutu

@@ -4,6 +4,7 @@ namespace Tests\Feature\Http;
 
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -98,5 +99,24 @@ class ExchangeRateTest extends DomainTestCase
         $this->assertSame('67.00000000', (string) app(ExchangeRateService::class)->current($this->property, 'GBP')->posting_rate);
 
         $this->actingAs($this->user)->put('/settings/exchange-rates/GBP', ['base' => 'x'])->assertSessionHasErrors('base');
+    }
+
+    /** Denetim 20: otomatik çekim açıkken de günün elle girilen kuru öğleden sonraki (15:40) çekimde ezilmez; ertesi gün yine bankadan. */
+    public function test_scheduled_fetch_keeps_a_manual_rate_of_the_day(): void
+    {
+        $svc = app(ExchangeRateService::class);
+        $svc->fetch($this->property, $this->xml());
+        $svc->manual($this->property, 'GBP', ['posting_rate' => 67.0, 'cash_rate' => 64.0], $this->user->id);
+        $this->assertTrue((bool) DB::table('pms_exchange_rate_rules')->where('property_id', $this->property)->where('currency_code', 'GBP')->value('is_auto'));
+
+        $svc->fetch($this->property, $this->xml());   // 15:40 çekimi
+        $gbp = $svc->current($this->property, 'GBP');
+        $this->assertSame(['67.00000000', 'manual'], [(string) $gbp->posting_rate, $gbp->source]);
+        $this->assertNotSame('manual', $svc->current($this->property, 'EUR')->source);   // diğer dövizler güncellenir
+
+        $next = CarbonImmutable::parse(DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'))->addDay()->toDateString();
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => $next]);
+        $svc->fetch($this->property, $this->xml());   // ertesi gün: banka kuru
+        $this->assertNotSame('manual', $svc->current($this->property, 'GBP', $next)->source);
     }
 }
