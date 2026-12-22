@@ -70,7 +70,8 @@
                                 <td class="text-right">{{ $fmt($g->non_empty) }}</td>
                                 <td class="text-right">{{ $g->fill !== null ? number_format($g->fill, 1, ',', '.').' %' : '—' }}</td>
                                 <td class="text-right">{{ $g->max_length ?: '—' }}</td>
-                                <td class="max-w-[22rem]">@foreach ($g->examples as $e)<div class="truncate font-mono" title="{{ $e }}">{{ $e }}</div>@endforeach</td>
+                                <td class="max-w-[22rem]">@if ($g->private)<span class="text-muted italic" data-gap-private>{{ __('pms.fidelio_gaps.unused_private') }}</span>@else
+                                    @foreach ($g->examples as $e)<div class="truncate font-mono" title="{{ $e }}">{{ $e }}</div>@endforeach @endif</td>
                                 <td class="whitespace-nowrap text-muted">{{ $at($g->first_seen_at) }}<br>{{ $at($g->last_seen_at) }}</td>
                                 <td>
                                     <form method="POST" action="{{ route('setup.fidelio-sync.gaps.decide', $g->id) }}" class="flex items-center gap-1" data-gap-decide>

@@ -593,7 +593,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   değişir (çift sayım yok). Değer Fidelio'da düzelirse sayaç düşer, ham değer silinir. "Görülen kayıt" (`seen`) her kayıt için bir kez
   artar: yeni kayıtta da, rapordan önce aktarılmış olup yeniden aktarılanda da; farksız kaydın da boş iz satırı kalır, ikinci kez sayılmaz.
 - **Ham değer:** kayıt başına `pms_legacy_extras.data` (kolon → Fidelio'daki değer, kesilmeden). Kişisel veri içerebilir: ekran ve CSV
-  yalnız geçiş yetkisiyle açılır, örnekler maskesizdir (kolonun ne taşıdığını görmek için). Tek istisna kart numarası: 13-19 haneli
+  yalnız geçiş yetkisiyle açılır. Kişisel veri olabilecek kolonun (ad, iletişim, kimlik, adres, doğum, not …; `LegacyGapRecorder::personal`)
+  örneği ekranın üst grubunda, ana tabloda ve CSV'de gösterilmez ("kişisel veri olabilir, gösterilmez"); yalnız gösterimdir, saklanan örnek
+  ve ham kayıt değişmez. Öteki kolonların örnekleri maskesizdir (kolonun ne taşıdığını görmek için). Kart numarası: 13-19 haneli
   (boşluk / tire ayraçlı olabilir) ve Luhn denetiminden geçen rakam dizisi saklanmadan önce maskelenir, son 4 hane kalır
   (üyelik kartı numaraları hariç). CSV'de `=`, `+`, `-`, `@` ile başlayan hücre `'` ile başlar (formül enjeksiyonu).
   KVKK: anonimleştirilmiş profilin rezervasyonlarında fark yine sayılır ama ham değer (BOOKER, misafir adı …) ne kayda ne örneklere yazılır.

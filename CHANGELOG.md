@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Veri farkı: kişisel kolon örnekleri her yerde gizli**: kişisel veri olabilecek kolonun örnekleri artık yalnız üstteki "kullanılmıyor"
+  grubunda değil, ana tabloda ve CSV'de de gösterilmez ("kişisel veri olabilir, gösterilmez"). Yalnız gösterim; saklanan örnek değişmez. (M.U)
 - **eslesme.json ile eşlenmiş eksik kod**: Fidelio kodu eslesme.json ile çevrildiyse (RACK → BAR) eksik kod listesi, hata notu, aktarım
   raporu, "Tanımı aç" ve bekleyen kodlar artık eşlenmiş RS PMS kodunu (BAR) kullanır; ekran ikisini "RACK → BAR" diye gösterir. Önceden
   Fidelio kodu açılıyor, aktarım yine eşlenmiş kodu arayıp bulamıyordu. Yeni sütun `pms_legacy_missing_codes.source_code`. (M.U)

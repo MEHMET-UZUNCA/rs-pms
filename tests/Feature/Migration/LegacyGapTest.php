@@ -111,6 +111,15 @@ class LegacyGapTest extends DomainTestCase
         $this->assertStringContainsString(";\"'=HYPERLINK(\"\"x\"\") | Golf\";", $csv);
         $this->assertStringNotContainsString('5500000000000004', $csv);
 
+        // Kişisel veri olabilecek kolon (NOTE1, NAME1 kesildi): örnek ana tabloda ve CSV'de gösterilmez, saklanan örnek değişmez (Yazılımcı 1 bulgu 3)
+        $this->assertStringNotContainsString('0004', $csv);
+        $this->assertStringContainsString('PRO_ISV_PROFILEINFO;NOTE1;unmapped;2;3;66.7;', $csv);
+        $this->assertStringContainsString(__('pms.fidelio_gaps.unused_private'), $csv);
+        $page = $this->get(route('setup.fidelio-sync.gaps', ['show' => 'all']))->assertOk()->assertSee('data-gap-private', false)->assertSee('HYPERLINK');
+        $this->assertStringNotContainsString('0004', (string) $page->getContent());
+        $this->assertStringNotContainsString('05331234567', (string) $page->getContent());
+        $this->assertStringContainsString('0004', (string) DB::table('pms_legacy_field_gaps')->where('column_name', 'NOTE1')->value('examples'));
+
         // Tarih kolonu: çevrilir; okunamayan atlanır. Sayı kolonu: sayı olmayan atlanır. Komut yarıda durmaz.
         $this->artisan('pms:legacy-promote', ['--field' => 'wedding_date', '--from' => 'WEDDING'])->assertSuccessful()->expectsOutputToContain('bilinmiyor');
         $this->assertSame(['2001-06-12', null], [substr((string) DB::table('pms_profiles')->where('legacy_id', '2')->value('wedding_date'), 0, 10),
