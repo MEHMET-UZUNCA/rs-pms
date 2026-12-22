@@ -1007,4 +1007,43 @@ class FidelioReviewFixesTest extends DomainTestCase
     {
         $this->assertSame([], ProfileMergeService::unreviewedReferences(), 'ProfileMergeService::SPECIAL ya da MOVE listesine ekleyin');
     }
+
+    /**
+     * Eski 3: izi olmayan (iz öncesi aktarılmış) profilde RS PMS değeri Fidelio'dan farklıysa korunur ve veri farkı raporuna yazılır; aynıysa iz
+     * benimsenir (sonraki Fidelio değişikliği gelir). Silinmiş bağ / kart izsiz profilde geri eklenmez, raporlanır.
+     */
+    public function test_unmarked_children_keep_rs_pms_values_and_adopt_equal_ones(): void
+    {
+        $src = $this->profileSource(['1002', '63'], ['1002' => ['EMAIL' => 'a@rocks.test', 'TELEPHONE' => '+90 392 111 11 11']]);
+        $src->cards = [['PROFILE_ID' => 1002, 'CARDROLE' => 4, 'CARDVALUE' => 'LOY-1', 'SHORTDESC' => 'LOY']];
+        $src->links = [['PROFILE_ID' => 1002, 'LINKED_PROFILE_ID' => 63, 'LINK_TYPE' => 'SPOUSE']];
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $p = (int) DB::table('pms_profiles')->where('legacy_id', '1002')->value('id');
+        $this->assertSame([1, 1], [DB::table('pms_profile_memberships')->where('profile_id', $p)->count(), DB::table('pms_profile_relations')->where('profile_id', $p)->count()]);
+
+        // İz öncesi hâl: iz yok; personel e-postayı değiştirmiş, kartı ve bağı silmiş
+        DB::table('pms_legacy_child_marks')->where('profile_id', $p)->delete();
+        DB::table('pms_profile_communications')->where('profile_id', $p)->where('type', 'email')->update(['value' => 'staff@rocks.test', 'value_normalized' => 'staff@rocks.test']);
+        DB::table('pms_profile_memberships')->where('profile_id', $p)->delete();
+        DB::table('pms_profile_relations')->where('profile_id', $p)->delete();
+        $email = fn () => DB::table('pms_profile_communications')->where('profile_id', $p)->where('type', 'email')->value('value');
+        $phone = fn () => DB::table('pms_profile_communications')->where('profile_id', $p)->where('type', 'phone')->value('value');
+
+        $this->restart('profiles');
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $this->assertSame('staff@rocks.test', $email());
+        $this->assertSame([0, 0], [DB::table('pms_profile_memberships')->where('profile_id', $p)->count(), DB::table('pms_profile_relations')->where('profile_id', $p)->count()]);
+        $this->assertTrue(DB::table('pms_legacy_field_gaps')->where('column_name', 'EMAIL')->where('kind', 'kept_rs_pms')->exists(), 'rapora yazılır');
+        $this->assertNotNull(DB::table('pms_legacy_child_marks')->where('profile_id', $p)->where('kind', 'comm_phone')->value('hash'), 'eşit değerin izi benimsenir');
+        $this->assertNull(DB::table('pms_legacy_child_marks')->where('profile_id', $p)->where('kind', 'comm_email')->value('hash'), 'farklı değer izlenmez (bir sonraki aktarım da ezmez)');
+
+        // Fidelio'da telefon ve e-posta değişti: benimsenen telefon gelir, izsiz farklı e-posta yine korunur
+        $src = $this->profileSource(['1002', '63'], ['1002' => ['EMAIL' => 'b@rocks.test', 'TELEPHONE' => '+90 392 222 22 22']]);
+        $src->cards = [['PROFILE_ID' => 1002, 'CARDROLE' => 4, 'CARDVALUE' => 'LOY-1', 'SHORTDESC' => 'LOY']];
+        $src->links = [['PROFILE_ID' => 1002, 'LINKED_PROFILE_ID' => 63, 'LINK_TYPE' => 'SPOUSE']];
+        $this->restart('profiles');
+        $this->batchUntilDone('profiles');
+        $this->assertSame(['+90 392 222 22 22', 'staff@rocks.test'], [$phone(), $email()]);
+        $this->assertSame([0, 0], [DB::table('pms_profile_memberships')->where('profile_id', $p)->count(), DB::table('pms_profile_relations')->where('profile_id', $p)->count()]);
+    }
 }

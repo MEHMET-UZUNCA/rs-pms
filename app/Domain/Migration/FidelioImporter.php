@@ -124,10 +124,37 @@ class FidelioImporter
         $this->issues = [];
         $this->read = [];
         $this->guarded = [];
+        $this->kept = [];
     }
 
     /** @var list<string> kaydın RS PMS'te değiştiği için yazılmayan alt türleri (deneme partisi "korunan" sayar) */
     private array $guarded = [];
+
+    /** @var list<string> izsiz (iz öncesi aktarılmış) profilde RS PMS değeri Fidelio'dan farklı olduğu için korunan türler (eski 3) */
+    private array $kept = [];
+
+    /**
+     * Alt kayıt türü yazılabilir mi. İz varsa: RS PMS'teki hâl izle aynıysa. İz yoksa: ilk aktarımda ($fresh) ya da RS PMS değeri Fidelio'yla
+     * aynıysa ($same: yazılır, iz benimsenir); farklıysa RS PMS değeri korunur ve veri farkı raporuna "RS PMS korundu" yazılır (eski 3).
+     */
+    private function childWritable(int $id, string $kind, bool $fresh, bool $same, string $column, ?string $value): bool
+    {
+        if ($this->marks->marked($id, $kind)) {
+            if ($this->marks->writable($id, $kind)) {
+                return true;
+            }
+            $this->guarded[] = $kind;
+
+            return false;
+        }
+        if ($fresh || $same) {
+            return true;
+        }
+        $this->kept[] = $kind;
+        $this->issues[] = [$column, 'kept_rs_pms', (string) $value];
+
+        return false;
+    }
 
     /** @var array<string, string> okunan değer → Fidelio kolonu (kesilen değerin kaynağı veri farkı raporuna bununla yazılır) */
     private array $read = [];
@@ -276,7 +303,8 @@ class FidelioImporter
                     continue;
                 }
                 $stats[$created ? 'created' : 'updated']++;
-                $stats['protected'] += $this->guarded ? 1 : 0;   // alt kaydı RS PMS'te değişmiş, o kısım yazılmadı
+                $stats['protected'] += $this->guarded || $this->kept ? 1 : 0;   // alt kaydı RS PMS'te değişmiş / izsiz farklı, o kısım yazılmadı
+                $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + ($this->kept ? 1 : 0);
                 $stats['truncated'] += in_array('truncated', array_column($this->issues, 1), true) ? 1 : 0;
                 $type = DB::table('pms_profiles')->where('id', $id)->value('type');
                 $stats['by_type'][$type] = ($stats['by_type'][$type] ?? 0) + 1;
@@ -395,9 +423,9 @@ class FidelioImporter
         ], fn ($v) => $v !== null);
         // Alt kayıtlar yalnız RS PMS'te değişmemişse yazılır (LegacyChildMarks: personel, tarama, birleştirme, API değişikliği korunur)
         $address = $this->fit('pms_profile_addresses', $address);
-        if ($address && ! $this->marks->writable($id, 'address')) {
-            $this->guarded[] = 'address';
-        } elseif ($address) {
+        $ours = $address && ! $created ? (array) DB::table('pms_profile_addresses')->where('profile_id', $id)->where('is_primary', true)->first() : [];
+        $same = $ours && array_filter($address, fn ($v, $k) => (string) ($ours[$k] ?? '') !== (string) $v, ARRAY_FILTER_USE_BOTH) === [];
+        if ($address && $this->childWritable($id, 'address', $created, $same, 'STREET1', implode(', ', $address))) {
             $existing = DB::table('pms_profile_addresses')->where('profile_id', $id)->where('is_primary', true)->value('id');
             $existing
                 ? DB::table('pms_profile_addresses')->where('id', $existing)->update($address + ['updated_at' => now()])
@@ -411,13 +439,12 @@ class FidelioImporter
             if ($value === null) {
                 continue;
             }
-            if (! $this->marks->writable($id, 'comm_'.$kind)) {
-                $this->guarded[] = 'comm_'.$kind;
-
-                continue;
-            }
             $values = ['value' => $this->cut($value, 150, $column), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : Phone::normalize($value, $this->propertyId),
                 'is_primary' => true, 'updated_at' => now()];
+            $same = ! $created && DB::table('pms_profile_communications')->where('profile_id', $id)->where('type', $kind)->orderByDesc('is_primary')->value('value_normalized') === $values['value_normalized'];
+            if (! $this->childWritable($id, 'comm_'.$kind, $created, $same, $column, $value)) {
+                continue;
+            }
             $values = $this->fit('pms_profile_communications', $values);
             $existing = DB::table('pms_profile_communications')->where('profile_id', $id)->where('type', $kind)->orderByDesc('is_primary')->value('id');
             $existing
@@ -434,16 +461,19 @@ class FidelioImporter
         if ($number = $this->s($row, 'TCIDNO')) {
             $documents[] = ['tc_id', $number];
         }
-        if ($documents && ! $this->marks->writable($id, 'documents')) {
-            $this->guarded[] = 'documents';
-        } elseif ($documents) {
+        $same = ! $created && $documents && count($documents) === DB::table('pms_profile_identities')->where('profile_id', $id)
+            ->whereIn('document_number_hash', array_map(fn ($d) => ProfileService::documentHash($d[1]), $documents))->distinct()->count('document_number_hash');
+        if ($documents && $this->childWritable($id, 'documents', $created, $same, 'PERSONAL_DOC_NUMBER', implode(', ', array_column($documents, 1)))) {
             foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
                 ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code']]);
             }
             $this->marks->save($id, 'documents');
         }
         foreach (array_merge(['address', 'documents', 'memberships', 'relations'], array_map(fn ($k) => 'comm_'.$k, ['email', 'phone', 'mobile', 'fax', 'web'])) as $kind) {
-            $this->marks->init($id, $kind);   // Fidelio'da boş tür de izlenir: sonradan RS PMS'te eklenen korunur
+            // Bağ ve kartı profil satırı bilmez: izsiz eski profilde onların izi kendi adımında (Fidelio'yla karşılaştırılarak) konur
+            if (! in_array($kind, $this->kept, true) && ($created || ! in_array($kind, ['relations', 'memberships'], true))) {
+                $this->marks->init($id, $kind, $created);   // Fidelio'da boş tür de izlenir: sonradan RS PMS'te eklenen korunur
+            }
         }
 
         return [$id, $created];
@@ -511,7 +541,11 @@ class FidelioImporter
             }
             $stats['profiles']++;
             $tc = preg_replace('/\D/', '', (string) $this->s($row, 'TCKIMLIKNO', ''));
-            if (strlen($tc) === 11 && $tc[0] !== '0' && $this->marks->writable($id, 'documents')) {
+            $marked = $this->marks->marked($id, 'documents');
+            $has = strlen($tc) === 11 && DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', ProfileService::documentHash($tc))->exists();
+            if (strlen($tc) === 11 && $tc[0] !== '0' && ! $marked && ! $has) {   // izsiz profil (eski 3): RS PMS'te yoksa eklenmez, raporlanır
+                $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + 1;
+            } elseif (strlen($tc) === 11 && $tc[0] !== '0' && $this->marks->writable($id, 'documents')) {
                 if (ProfileService::storeDocument($id, 'tc_id', $tc, ['issuing_country' => 'TR'])) {
                     $stats['tc_added']++;
                 }
@@ -562,6 +596,17 @@ class FidelioImporter
             $stats['types'][$raw === '' ? '—' : $raw] = ($stats['types'][$raw === '' ? '—' : $raw] ?? 0) + 1;
             if (! $this->marks->writable($from, 'relations')) {   // RS PMS'te değişmiş (silinen bağ geri gelmez)
                 $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+
+                continue;
+            }
+            if (! $this->marks->marked($from, 'relations')) {   // izsiz (iz öncesi aktarılmış) profil: silinmiş bağ geri eklenmez, raporlanır (eski 3)
+                if (DB::table('pms_profile_relations')->where('profile_id', $from)->where('related_profile_id', $to)->where('relation', $relation)->exists()) {
+                    $stats['existing']++;
+                    $this->marks->save($from, 'relations');   // aynı: iz benimsenir
+                } else {
+                    $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+                    $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + 1;
+                }
 
                 continue;
             }
@@ -622,6 +667,17 @@ class FidelioImporter
                     'name' => Str::limit((string) ($this->s($row, 'LONGDESC') ?? $code), 100, ''), 'role' => $role, 'created_at' => now(), 'updated_at' => now()]);
             if (! $this->marks->writable($id, 'memberships')) {   // RS PMS'te değişmiş (silinen kart geri gelmez)
                 $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+
+                continue;
+            }
+            if (! $this->marks->marked($id, 'memberships')) {   // izsiz profil: silinmiş kart geri eklenmez, raporlanır (eski 3)
+                if (DB::table('pms_profile_memberships')->where('profile_id', $id)->where('membership_type_id', $typeId)->where('number', Str::limit($number, 100, ''))->exists()) {
+                    $stats['existing']++;
+                    $this->marks->save($id, 'memberships');
+                } else {
+                    $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+                    $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + 1;
+                }
 
                 continue;
             }

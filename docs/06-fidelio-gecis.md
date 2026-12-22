@@ -305,6 +305,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     özetle tutmuyorsa (personel düzenledi, ekledi ya da sildi; tarama, birleştirme ya da API değiştirdi) o tür yazılmaz, silinen bağ /
     kart geri gelmez; dokunulmamış türler Fidelio'dan güncellenir. Fidelio'da boş olan tür de izlenir (sonradan RS PMS'te eklenen korunur).
     Profil kartının kendisi ayrıca değişiklik kaydıyla korunur (elle düzenlenmiş profil hiç yazılmaz).
+  - **İzsiz profil** (izden önce aktarılmış): ilk aktarım değilse ve türün izi yoksa RS PMS'teki değer Fidelio'nunkiyle karşılaştırılır.
+    Aynıysa iz benimsenir (sonraki Fidelio değişikliği gelir). Farklıysa RS PMS değeri korunur, iz konmaz ve veri farkı raporuna
+    "RS PMS korundu" (`kept_rs_pms`) yazılır; partide "korunan" ve `kept_unmarked` sayılır. İzsiz profilde RS PMS'te olmayan bağ / kart /
+    TC kimlik geri eklenmez (silinmiş olabilir), sayılır; varsa iz benimsenir.
   - **Anonimleştirilmiş profil (KVKK) hiçbir yoldan yeniden dolmaz** (`pms_profiles.anonymized_at`): parti, canlı eşitleme ve eksik
     profil getirme profili atlar ("anonimleştirilmiş" sayılır); kimlik bildirimi, bağ ve kart okumaları ona yazmaz, bağ kurmaz;
     rezervasyonda rezervasyonu yapan adı boş kalır; tarama aday göstermez, belge eklenmez. Konaklama geçmişi özeti (kişisel olmayan

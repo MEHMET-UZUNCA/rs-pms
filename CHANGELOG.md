@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio: izsiz profilde RS PMS değeri korunur** (yeniden inceleme, eski 3): izden önce aktarılmış profilde alt kayıt türünün izi
+  yoksa RS PMS değeri Fidelio'yla karşılaştırılır; aynıysa iz benimsenir, farklıysa korunur ve veri farkı raporuna "RS PMS korundu"
+  yazılır. İzsiz profilde silinmiş bağ / kart / TC kimlik geri eklenmez, sayılır. (M.U)
 - **Profil birleştirme Fidelio izlerini kaynakta bırakır** (yeniden inceleme, eski 8): `pms_legacy_profile_stats`, `pms_legacy_late_stays`
   ve `pms_legacy_child_marks` birleştirmede taşınmaz (taşınınca yinelenen özet silinir, tek profilin yeniden aktarımında toplam düşerdi).
   `pms_profiles`'a bağlanan her tablo `SPECIAL` ya da `MOVE` listesinde olmalı; olmayan yeni tablo testte yakalanır. (M.U)

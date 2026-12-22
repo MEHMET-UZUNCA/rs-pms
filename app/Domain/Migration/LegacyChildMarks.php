@@ -34,10 +34,19 @@ class LegacyChildMarks
         DB::table('pms_legacy_child_marks')->updateOrInsert(['profile_id' => $profileId, 'kind' => $kind], ['hash' => $hash, 'updated_at' => now()]);
     }
 
-    /** İz yoksa şimdiki hâli iz yap (yeni profil: aktarım bu türü yazmasa da sonradan personelin eklediği korunur). */
-    public function init(int $profileId, string $kind): void
+    /** Bu tür için iz var mı (yoksa: ilk aktarım ya da iz öncesi aktarılmış profil). */
+    public function marked(int $profileId, string $kind): bool
     {
-        if ($this->mark($profileId, $kind) === null) {
+        return $this->mark($profileId, $kind) !== null;
+    }
+
+    /**
+     * İz yoksa şimdiki hâli iz yap (yeni profil: aktarım bu türü yazmasa da sonradan personelin eklediği korunur). İz öncesi aktarılmış
+     * profilde ($fresh false) yalnız tür RS PMS'te boşsa: dolu değer Fidelio'yla karşılaştırılmadan iz olmaz (eski 3).
+     */
+    public function init(int $profileId, string $kind, bool $fresh = true): void
+    {
+        if ($this->mark($profileId, $kind) === null && ($fresh || $this->hash($profileId, $kind) === sha1('[]'))) {
             $this->save($profileId, $kind);
         }
     }
