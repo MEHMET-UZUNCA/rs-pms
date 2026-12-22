@@ -316,9 +316,9 @@ class FidelioSyncTest extends DomainTestCase
         $set(['slow_seconds' => 0]);     // yavaş parti sınırı: yarıya
         $this->assertSame(50, (int) $this->sync->runBatch($this->property, 'profiles')->batch_size);
         $set(['target_seconds' => 20, 'slow_seconds' => 60, 'min_batch' => 30]);
-        $this->source->failAfter = 0;    // hata: yarıya, alt sınırın altına inmez
-        $this->assertSame([30, 1], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, (int) $c->failures_in_row]);
-        $this->assertSame(30, (int) $this->sync->runBatch($this->property, 'profiles')->batch_size);
+        $this->source->failAfter = 0;    // hata: ilkinde aynı büyüklükle yeniden, tekrarında yarıya; alt sınırın altına inmez
+        $this->assertSame([50, 1], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, (int) $c->failures_in_row]);
+        $this->assertSame([30, 2], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, (int) $c->failures_in_row]);
     }
 
     public function test_no_growth_on_partial_batch_and_fixed_size_when_adaptive_is_off(): void

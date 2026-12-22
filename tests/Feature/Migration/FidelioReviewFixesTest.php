@@ -7,8 +7,10 @@ use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
+use App\Domain\Migration\Sync\OdbcFidelioSource;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -141,5 +143,107 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertSame('cancelled', $this->res('701')->status);
         $this->assertSame('confirmed', $this->res('702')->status);   // Fidelio hâlâ opsiyon: elle kesinleşen korunur
         $this->assertSame(0, $this->sold($this->d(3)) - 1);   // yalnız 700 (701 iptal)
+    }
+
+    /** @param list<string> $ids */
+    private function profileSource(array $ids, array $extra = []): FakeFidelioSource
+    {
+        $this->source = new FakeFidelioSource(array_map(fn ($id) => array_merge(['PROFILE_ID' => $id, 'NAME1' => 'AD'.$id, 'NAME2' => 'TEST', 'PROFILE_INTERNALCATEGORY' => '4',
+            'CREATIONDATE' => '2024-01-15 10:00:00', 'NATION' => 'TR', 'COUNTRY' => 'TR', 'ACTIVE_STATUS' => '1'], $extra[$id] ?? []), $ids));
+        $this->app->instance(FidelioSource::class, $this->source);
+
+        return $this->source;
+    }
+
+    private function cursor(string $entity): object
+    {
+        return app(FidelioSyncService::class)->cursor($this->property, $entity);
+    }
+
+    /** 2: alt okuma geçici hata verirse parti geri alınır, imleç ilerlemez, yeniden denenir; tekrarında yarıya, üçüncüde duraklar. */
+    public function test_failed_sub_read_rolls_back_and_retries_then_halves_and_pauses(): void
+    {
+        $src = $this->profileSource(['11', '12', '13', '14']);
+        $src->links = [['PROFILE_ID' => 14, 'LINKED_PROFILE_ID' => 13, 'LINK_TYPE' => 'SPOUSE']];
+        $src->identities = [['PROFILE_ID' => 14, 'TCKIMLIKNO' => '12345678901']];
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 10, 'start_batch' => 10, 'min_batch' => 5, 'adaptive' => false]);
+
+        $src->failSub = ['links' => 1];
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame([1, null, 10, 0], [(int) $c->failures_in_row, $c->last_id, (int) $c->batch_size, DB::table('pms_profiles')->count()]);   // hiçbir şey yazılmadı
+        $this->assertStringContainsString('ORA-03113', (string) $c->last_error);
+        $c = $sync->runBatch($this->property, 'profiles');   // yeniden: bu kez başarılı
+        $this->assertSame([0, 4], [(int) $c->failures_in_row, DB::table('pms_profiles')->count()]);
+        $this->assertSame(1, DB::table('pms_profile_relations')->count());
+        $this->assertSame(1, DB::table('pms_profile_identities')->count());
+
+        // Tekrarlayan hata: ikincide yarıya, üçüncüde duraklar
+        $this->restart('profiles');
+        $src->failSub = ['stats' => 3];
+        $sync->runBatch($this->property, 'profiles');
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame([2, 5], [(int) $c->failures_in_row, (int) $c->batch_size]);
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(['paused', 0], [$c->status, (int) $c->processed]);
+
+        // Yalnız view yokluğu geçilir ve ekranda kalır
+        $sync->control($this->property, 'profiles', 'resume');
+        $src->failCards = true;
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame([0, 4], [(int) $c->failures_in_row, (int) $c->processed]);
+        $this->assertArrayHasKey('cards', $sync->settings($this->property)['missing_views']);
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-missing-views', false)->assertSee('PRO_ISV_MEMBERCARDINFO');
+    }
+
+    /** 2: tavan aşımında kimlik listesi bölünür; tek profil tavanı aşarsa bağları sayfa sayfa okunur (ODBC kaynağı). */
+    public function test_row_cap_splits_ids_and_pages_a_single_profile(): void
+    {
+        $links = [];
+        foreach (range(1, 450) as $n) {
+            $links[] = ['PROFILE_ID' => '5', 'LINKED_PROFILE_ID' => (string) (1000 + $n), 'LINK_TYPE' => 'CONTACT'];
+        }
+        foreach (['6', '7', '8'] as $p) {
+            foreach (range(1, 30) as $n) {
+                $links[] = ['PROFILE_ID' => $p, 'LINKED_PROFILE_ID' => (string) (5000 + $n), 'LINK_TYPE' => 'FAMILY'];
+            }
+        }
+        $odbc = new class(['schema' => 'V8LIVE'], $links) extends OdbcFidelioSource
+        {
+            /** @var list<string> */
+            public array $sql = [];
+
+            public function __construct(array $config, private readonly array $data)
+            {
+                parent::__construct($config);
+            }
+
+            protected function rows(string $sql): array
+            {
+                OdbcFidelioSource::assertBounded($sql);
+                $this->sql[] = $sql;
+                preg_match('/PROFILE_ID IN \(([\d, ]+)\)/', $sql, $m);
+                $ids = array_map('trim', explode(',', $m[1]));
+                $rows = array_values(array_filter($this->data, fn ($r) => in_array($r['PROFILE_ID'], $ids, true)));
+                if (preg_match("/LINKED_PROFILE_ID > '(\d+)'/", $sql, $a)) {
+                    $rows = array_values(array_filter($rows, fn ($r) => (int) $r['LINKED_PROFILE_ID'] > (int) $a[1]));
+                }
+                if (str_contains($sql, 'ORDER BY LINKED_PROFILE_ID')) {
+                    usort($rows, fn ($x, $y) => (int) $x['LINKED_PROFILE_ID'] <=> (int) $y['LINKED_PROFILE_ID']);
+                }
+                preg_match('/ROWNUM <= (\d+)$/', $sql, $c);
+
+                return array_slice($rows, 0, (int) $c[1]);
+            }
+        };
+        $got = iterator_to_array($odbc->rowsByIds('links', ['5', '6', '7', '8']), false);
+        $this->assertCount(450 + 90, $got);
+        $this->assertSame(450, count(array_filter($got, fn ($r) => $r['PROFILE_ID'] === '5')));
+        $this->assertCount(450 + 90, array_unique(array_map(fn ($r) => $r['PROFILE_ID'].'-'.$r['LINKED_PROFILE_ID'], $got)));
+        $this->assertSame(3, count(array_filter($odbc->sql, fn ($q) => str_contains($q, 'ORDER BY LINKED_PROFILE_ID'))));   // 200 + 200 + 50
     }
 }

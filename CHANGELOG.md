@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio alt okuma hatası imleci ilerletmez** (inceleme 2): parti tek işlemdir; kimlik, bağ, kart, ek misafir ya da konaklama
+  geçmişi okuması hata verirse ya da satır tavanına değerse hiçbir şey yazılmaz, parti yeniden denenir (ikincide yarıya, üçüncüde
+  durur). Tavanda kimlik listesi bölünür, tek profil tavanı aşarsa bağları / kartları sayfa sayfa okunur. Yalnız view yokluğu
+  (ORA-00942) geçilir ve ekranda kalıcı uyarı olur. (M.U)
 - **Fidelio parti aktarımı personelin işini ezmez** (inceleme 1): içeridekiler ve pencere partileri canlı eşitlemeyle aynı kuralı
   kullanır (elle tarih, oda, kişi, fiyat korunur; elle kesinleşen opsiyonun durumu kalır; elle iptal / giriş / çıkış yapılana dokunulmaz). (M.U)
 - **Şifresiz veri ve veri farkı: ek düzeltmeler.**

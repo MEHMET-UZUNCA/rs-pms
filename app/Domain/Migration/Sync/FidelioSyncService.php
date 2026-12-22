@@ -85,7 +85,7 @@ class FidelioSyncService
     /** @var array<string, mixed> */
     public const DEFAULTS = ['dsn' => null, 'username' => null, 'password' => null, 'schema' => 'V8LIVE', 'encoding' => 'auto',
         'with_cancelled' => false, 'balance_code' => '879', 'auto' => false, 'balances_result' => null, 'every_minutes' => 10, 'last_run_at' => null,
-        'fidelio_closed_date' => null];
+        'fidelio_closed_date' => null, 'missing_views' => []];
 
     public function __construct(private readonly FidelioImporter $importer) {}
 
@@ -373,7 +373,7 @@ class FidelioSyncService
             }
             $ms = (int) round((hrtime(true) - $started) / 1_000_000);
             $update += ['last_duration_ms' => $ms, 'duration_ms_total' => (int) $c->duration_ms_total + $ms, 'last_run_at' => now(), 'running_since' => null, 'updated_at' => now()];
-            $update += $this->resize($c, $ms, ! isset($update['failures_in_row']) || $update['failures_in_row'] === 0, (int) ($update['last_rows'] ?? 0));
+            $update += $this->resize($c, $ms, ! isset($update['failures_in_row']) || $update['failures_in_row'] === 0, (int) ($update['last_rows'] ?? 0), (int) ($update['failures_in_row'] ?? 0));
             // Parti sürerken duraklatıldıysa duraklatılmış kalır
             if (($update['status'] ?? null) === 'active' && DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->value('status') === 'stopped') {
                 $update['status'] = 'stopped';
@@ -395,7 +395,7 @@ class FidelioSyncService
      *
      * @return array<string, mixed> imleç güncellemesi
      */
-    private function resize(object $c, int $ms, bool $ok, int $rows): array
+    private function resize(object $c, int $ms, bool $ok, int $rows, int $failures = 0): array
     {
         $n = (int) $c->batch_size;
         $min = max(self::MIN_BATCH, (int) $c->min_batch);
@@ -405,7 +405,8 @@ class FidelioSyncService
         $streak = 0;
         $every = (int) $c->every_minutes;
         $to = $n;
-        if (($adaptive && ! $ok) || $ms > (int) $c->slow_seconds * 1000) {
+        // Hata: ilk seferde aynı büyüklükle yeniden denenir, tekrarında yarıya (satır tavanı / zaman aşımı küçük partide geçer)
+        if ((! $ok && $failures >= 2) || $ms > (int) $c->slow_seconds * 1000) {
             $to = intdiv($n, 2);
         } elseif ($adaptive && $ms > $target) {
             $to = (int) round($n * 0.75);
@@ -417,7 +418,7 @@ class FidelioSyncService
             }
         }
         if ($to !== $n) {
-            $to = max($min, min($max, $to));
+            $to = $to < $n ? min($n, max($min, $to)) : max($min, min($max, $to));   // küçülme hiçbir zaman büyütmez (alt sınırın altındaki elle parti)
         }
         $out = ['batch_size' => $to, 'fast_streak' => $streak, 'every_minutes' => max(1, $every), 'trend' => $to > $n ? 'up' : ($to < $n ? 'down' : 'same')];
         $seconds = round($ms / 1000, 1);
@@ -482,11 +483,13 @@ class FidelioSyncService
         $windowMs = (int) round((hrtime(true) - $started) / 1_000_000);
         $label = 'odbc:'.$c->entity.':'.$phase.':'.json_encode(array_filter($window, fn ($v) => $v !== null && $v !== false));
 
-        [$stats, $details] = match ($c->entity) {
+        // Parti tek işlem: bir alt okuma (kimlik, bağ, kart, ek misafir, istatistik) ya da satır tavanı hata verirse hiçbir şey yazılmaz,
+        // imleç ilerlemez; parti yeniden denenir (ikinci hatada yarıya, üçüncüde duraklar). Yalnız view yokluğu (ORA-00942) geçilir.
+        [$stats, $details] = DB::transaction(fn () => match ($c->entity) {
             'profiles' => $this->profilePage($propertyId, $source, $rows, $label, $userId),
             'reservations' => $this->importRows($propertyId, $rows, $label, $userId),
             default => $this->entityPage($propertyId, $c->entity, $rows, $label, $userId),
-        };
+        });
         $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
         $meta = $this->meta($c->entity, $rows);
         $records = $meta['records'];
@@ -560,7 +563,7 @@ class FidelioSyncService
             $rows[] = $row;
         }
         $label = 'odbc:reservations:in_house:'.count($take).'/'.count($ids);
-        [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);
+        [$stats, $details] = DB::transaction(fn () => $this->importRows($propertyId, $rows, $label, $userId));
         $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
         $records = count($take);
         $update += ['batches' => (int) $c->batches + 1, 'processed' => (int) $c->processed + $records, 'last_rows' => $records,
@@ -656,8 +659,28 @@ class FidelioSyncService
 
             return array_filter(['tc_added' => $s['tc_added'], 'nationality_set' => $s['nationality_set']]);
         } catch (Throwable $e) {
-            return ['identities_error' => Str::limit($e->getMessage(), 200, '')];
+            return $this->missingView($propertyId, 'identities', $e);
         }
+    }
+
+    /**
+     * Alt okuma hatası: yalnız view yokluğu (ORA-00942, kurulumda verilmemiş izin / eski sürüm) geçilir; ekranda kalıcı uyarı olur
+     * (ayarlarda "missing_views"). Diğer her hata partiyi geri alır (imleç ilerlemez, yeniden denenir).
+     *
+     * @return array<string, string>
+     */
+    private function missingView(int $propertyId, string $part, Throwable $e): array
+    {
+        if (! str_contains($e->getMessage(), 'ORA-00942')) {
+            throw $e;
+        }
+        $views = (array) $this->settings($propertyId)['missing_views'];
+        if (! isset($views[$part])) {
+            $views[$part] = now()->toDateTimeString();
+            $this->remember($propertyId, ['missing_views' => $views]);
+        }
+
+        return [$part.'_error' => Str::limit($e->getMessage(), 200, '')];
     }
 
     /** @var array<int, string> tesis → kesim günü (istek başına bir kez okunur) */
@@ -684,14 +707,14 @@ class FidelioSyncService
             $s = $links ? $this->importer->importFrom('links', $propertyId, $links, $label.':links', [], $userId) : ['added' => 0, 'types' => []];
             $out += array_filter(['links_added' => $s['added'], 'link_profiles_fetched' => $fetched, 'link_types' => $s['types'] ?? []]);
         } catch (Throwable $e) {
-            $out['links_error'] = Str::limit($e->getMessage(), 200, '');
+            $out += $this->missingView($propertyId, 'links', $e);
         }
         try {
             $cards = iterator_to_array($source->rowsByIds('cards', $ids), false);
             $s = $cards ? $this->importer->importFrom('cards', $propertyId, $cards, $label.':cards', [], $userId) : ['added' => 0, 'taken' => 0];
             $out += array_filter(['cards_added' => $s['added'], 'cards_taken' => $s['taken']]);
         } catch (Throwable $e) {
-            $out['cards_error'] = Str::limit($e->getMessage(), 200, '');
+            $out += $this->missingView($propertyId, 'cards', $e);
         }
         try {
             $this->cutoffs[$propertyId] ??= $this->cutoff($propertyId, $source);   // istek başına bir kez
@@ -699,7 +722,7 @@ class FidelioSyncService
             $s = $rows ? $this->importer->importFrom('stats', $propertyId, $rows, $label.':stats', [], $userId) : ['profiles' => 0];
             $out += array_filter(['stats_profiles' => $s['profiles']]);
         } catch (Throwable $e) {
-            $out['stats_error'] = Str::limit($e->getMessage(), 200, '');
+            $out += $this->missingView($propertyId, 'stats', $e);
         }
 
         return $out;

@@ -71,6 +71,9 @@ class FakeFidelioSource implements FidelioSource
     /** @var list<array<string, mixed>> PRO_ISV_IND_FAM_LINKS */
     public array $links = [];
 
+    /** @var array<string, int> alt okuma → kalan geçici hata sayısı */
+    public array $failSub = [];
+
     /** Kart view'ı okunamıyor (izin yok) */
     public bool $failCards = false;
 
@@ -86,6 +89,10 @@ class FakeFidelioSource implements FidelioSource
     public function profileStats(array $ids, string $before): array
     {
         $this->statsReads[] = $before;
+        if (($this->failSub['stats'] ?? 0) > 0) {
+            $this->failSub['stats']--;
+            throw new \RuntimeException('ORA-03113: end-of-file on communication channel');
+        }
 
         return array_values(array_filter(array_map(fn ($id) => isset($this->stats[(string) $id]) ? ['PROFILE_ID' => (string) $id] + $this->stats[(string) $id] : null, $ids)));
     }
@@ -185,6 +192,10 @@ class FakeFidelioSource implements FidelioSource
         $this->byIds[] = [$entity, count($ids)];
         if ($entity === 'cards' && $this->failCards) {
             throw new \RuntimeException('ORA-00942: table or view does not exist');
+        }
+        if (($this->failSub[$entity] ?? 0) > 0) {   // geçici hata (bağlantı koptu) ya da satır tavanı
+            $this->failSub[$entity]--;
+            throw new \RuntimeException('ORA-03113: end-of-file on communication channel');
         }
         if ($entity === 'reservations') {   // OdbcFidelioSource gibi: geceler rezervasyon, gece sırasıyla
             $rows = array_values(array_filter($this->reservations, fn ($r) => in_array((string) $r['RESERVATION_ID'], array_map('strval', $ids), true)));

@@ -193,8 +193,88 @@ class OdbcFidelioSource implements FidelioSource
         $ids = array_values(array_unique(array_filter(array_map('strval', $ids), fn ($id) => ctype_digit($id))));
         $order = $this->view($entity)[2];
         foreach (array_chunk($ids, self::IDS_PER_QUERY) as $part) {
-            yield from self::sortRows(iterator_to_array($this->fetchCapped($this->idsSql($entity, $part)), false), $order);
+            yield from self::sortRows($this->readIds($entity, $part), $order);
         }
+    }
+
+    /** Tek kimlikte tavan aşılırsa sayfa sayfa okunan alt view'lar: varlık → [sıralama anahtarları] (keyset, yalnız o kimliğin satırları) */
+    public const PAGE_KEYS = ['links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE']];
+
+    /** Sayfa büyüklüğü (tek kimliğin alt satırları) */
+    public const SUB_PAGE = 200;
+
+    /**
+     * Kimlik listesinin satırları. Satır tavanına değilirse liste ikiye bölünüp yeniden okunur; tek kimlik tavanı aşıyorsa (çok bağlı
+     * acenta) bağ / kart satırları anahtar sırasıyla sayfa sayfa okunur, kimlik bildiriminde yalnız en son geliş gerekir (ilk satır).
+     * Başka varlıkta tek kimlik tavanı aşarsa hata kalır (parti yeniden denenir, sonra duraklar; veri sessizce kesilmez).
+     *
+     * @param  list<string>  $ids
+     * @return list<array<string, mixed>>
+     */
+    protected function readIds(string $entity, array $ids): array
+    {
+        try {
+            return $this->capped($this->idsSql($entity, $ids));
+        } catch (RowCapException $e) {
+            if (count($ids) > 1) {
+                $half = (int) ceil(count($ids) / 2);
+
+                return array_merge($this->readIds($entity, array_slice($ids, 0, $half)), $this->readIds($entity, array_slice($ids, $half)));
+            }
+            if ($entity === 'identities') {
+                return $this->rows($this->firstRowSql($entity, $ids[0]));
+            }
+            if (! isset(self::PAGE_KEYS[$entity])) {
+                throw $e;
+            }
+            $out = [];
+            $after = null;
+            do {
+                $page = $this->rows($this->subPageSql($entity, $ids[0], $after));
+                array_push($out, ...$page);
+                $last = end($page);
+                $after = $last ? array_map(fn ($k) => (string) ($last[$k] ?? ''), self::PAGE_KEYS[$entity]) : null;
+            } while (count($page) === self::SUB_PAGE);
+
+            return $out;
+        }
+    }
+
+    /** Tek kimliğin alt satırlarından bir sayfa: yalnız o kimlik süzülür, ORDER BY yalnız onun satırlarında. */
+    public function subPageSql(string $entity, string $id, ?array $after): string
+    {
+        [$view, , , $idColumn] = $this->view($entity);
+        $keys = self::PAGE_KEYS[$entity] ?? throw new RuntimeException('Sayfalanamaz: '.$entity);
+        if (! ctype_digit($id)) {
+            throw new RuntimeException('Geçersiz kimlik: '.$id);
+        }
+        $q = fn (string $v) => "'".str_replace("'", "''", $v)."'";
+        $cond = '';
+        if ($after !== null) {   // (k1, k2) > (a1, a2) keyset
+            $parts = [];
+            foreach ($keys as $i => $k) {
+                $eq = [];
+                for ($j = 0; $j < $i; $j++) {
+                    $eq[] = $keys[$j].' = '.$q((string) $after[$j]);
+                }
+                $parts[] = '('.implode(' AND ', array_merge($eq, [$k.' > '.$q((string) $after[$i])])).')';
+            }
+            $cond = ' AND ('.implode(' OR ', $parts).')';
+        }
+
+        return 'SELECT * FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.')'.$cond.' ORDER BY '.implode(', ', $keys).')'
+            .' WHERE ROWNUM <= '.self::SUB_PAGE;
+    }
+
+    /** Tek kimliğin view sırasındaki ilk satırı (kimlik bildiriminde en son geliş). */
+    public function firstRowSql(string $entity, string $id): string
+    {
+        [$view, , $order, $idColumn] = $this->view($entity);
+        if (! ctype_digit($id)) {
+            throw new RuntimeException('Geçersiz kimlik: '.$id);
+        }
+
+        return 'SELECT * FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.') ORDER BY '.$order.') WHERE ROWNUM <= 1';
     }
 
     /**
@@ -395,12 +475,29 @@ class OdbcFidelioSource implements FidelioSource
      */
     private function fetchCapped(string $sql): \Generator
     {
+        yield from $this->capped($sql);
+    }
+
+    /** @return list<array<string, mixed>> */
+    protected function capped(string $sql): array
+    {
         $cap = preg_match('/ROWNUM <= (\d+)$/', $sql, $m) ? (int) $m[1] : PHP_INT_MAX;
-        $rows = iterator_to_array($this->fetch($sql), false);
+        $rows = $this->rows($sql);
         if (count($rows) >= $cap) {
-            throw new RuntimeException('Fidelio sorgusu satır tavanına değdi ('.$cap.'); parti küçültülüp yeniden denenecek.');
+            throw new RowCapException('Fidelio sorgusu satır tavanına değdi ('.$cap.'); parti küçültülüp yeniden denenecek.');
         }
-        yield from $rows;
+
+        return $rows;
+    }
+
+    /**
+     * Sorgunun bütün satırları (sınır denetimiyle). Testte alt sınıf yerine koyar.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function rows(string $sql): array
+    {
+        return iterator_to_array($this->fetch($sql), false);
     }
 
     /** @return \Generator<int, array<string, mixed>> */

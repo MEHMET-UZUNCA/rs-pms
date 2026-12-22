@@ -207,11 +207,13 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Uyarlanır parti büyüklüğü** (Varsayılan (Suite8), otel kararı: düşük başla, ölçülen hıza göre büyü). Her partiden sonra:
   - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek;
   - hedef süreyi aşan parti: ×0,75;
-  - yavaş parti sınırını aşan parti ya da hata: yarıya;
+  - yavaş parti sınırını aşan parti: yarıya;
+  - hata: parti tek işlemdir, hiçbir şey yazılmaz, imleç ilerlemez. İlk hatada aynı büyüklükle yeniden denenir, ikincide yarıya,
+    üçüncüde varlık duraklar (uyarlama kapalıyken de);
   - büyüklük hiçbir zaman en küçüğün altına inmez. Eksik parti (veri bitti) büyütmez.
   - Büyüklük en büyükteyken art arda 3 hızlı dolu partide aralık bir dakika kısalır (en kısa aralığa dek).
   - Her değişiklik ekrana ve günlüğe not düşer ("Parti boyu 100 → 110 (8 sn)"). Şimdiki büyüklük ve yön (↑ / ↓ / =) ekrandadır.
-  - Uyarlama kapalıyken büyüklük başlangıç değerinde sabittir; yalnız yavaş parti sınırı koruma için yarıya indirir.
+  - Uyarlama kapalıyken büyüklük başlangıç değerinde sabittir; yalnız yavaş parti sınırı ve tekrarlayan hata koruma için yarıya indirir.
   - *En yeniden başla* büyüklüğü başlangıca döndürür.
 - **Ana anahtarlar:** ekranın üstünde *Otomatik aktarımı aç / kapat* ve *Tümünü duraklat*.
   Otomatik açık ama Geçiş Merkezi gölge kipte değilse ekran uyarır (zamanlayıcı çalışmaz).
@@ -227,7 +229,11 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - Rezervasyon: RS PMS'te işlem görmüş rezervasyon.
   - Profil: personelin düzenlediği profil (değişiklik kaydı elle) ya da Fidelio'da değil RS PMS'te birleştirilmiş profil.
 - **Profil partisi:** birleştirme hedefi ve ana kişi çoğu kez daha eski bir profildir. Partide yoksa önce kimlikle getirilir, bağlantı kopmaz.
-- **Profil ayrıntısı** (her partide, yalnız partinin kimlikleriyle; her parça ayrı denenir, view okunamazsa parti durmaz, nota düşer):
+- **Profil ayrıntısı** (her partide, yalnız partinin kimlikleriyle). Bir alt okuma (kimlik bildirimi, bağ, kart, ek misafir, konaklama
+  geçmişi) hata verirse ya da satır tavanına değerse bütün parti geri alınır ve yeniden denenir (yukarıdaki hata kuralı). Tavanda kimlik
+  listesi ikiye bölünüp okunur; tek profil tavanı aşarsa (çok bağlı acenta) bağları ve kartları anahtar sırasıyla 200'lük sayfalarla,
+  kimlik bildiriminde yalnız en son geliş okunur. Yalnız view yokluğu (ORA-00942: kurulmamış ya da izin verilmemiş) geçilir:
+  ekranın üstünde kalıcı uyarı olur, izin verilince profiller en yeniden başlatılır.
   - `PRO_ISV_PROFILEINFO`: 52 kolonun 48'i alana yazılır (docs/fidelio/kolon-kolon.md). Yazılmayan 4 kolon türetilir:
     `GUESTFULLNAME_BYFIRST` (ad sırasıyla tam ad), `STATE_LONGDESC`, `COUNTRY_LONGDESC`, `NATION_LONGDESC` (kod tablolarından).
   - `PRO_GIYKIMBIL`: TC kimlik no ve uyruk (profil başına en son geliş).

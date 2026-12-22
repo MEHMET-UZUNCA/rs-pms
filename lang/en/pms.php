@@ -1169,6 +1169,8 @@ Müller, Anna
         'done_skip_in_house' => ':entity: in-house pass skipped; continuing with the ID windows.',
         'err_skip_in_house' => 'The in-house pass is already over.',
         'detail_counts' => 'Details: :links links · :cards membership cards · :documents ID documents · :stats with Fidelio stay history',
+        'missing_views' => 'These Fidelio views cannot be read (ORA-00942: missing or no permission), so their data is not imported: :views. Ask the Fidelio administrator for read access, then restart the profiles.',
+        'parts' => ['identities' => 'ID notifications (PRO_GIYKIMBIL)', 'links' => 'profile links (PRO_ISV_IND_FAM_LINKS)', 'cards' => 'membership cards (PRO_ISV_MEMBERCARDINFO)', 'stats' => 'stay history (PRO_ISV_RESERVATIONREVENUE)'],
     ],
 
     'services' => ['via_scheduler' => 'Run by the scheduler — no line of its own', 'title' => 'Cron / Background Services', 'subtitle' => 'Server crontab lines and whether each service is running', 'service' => 'Service', 'last' => 'Last sign of life',
