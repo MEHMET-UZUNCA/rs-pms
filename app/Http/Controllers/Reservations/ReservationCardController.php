@@ -468,7 +468,11 @@ class ReservationCardController extends Controller
         try {
             $service->unshare($reservation, $request->user()->id);
         } catch (ReservationException $e) {
-            return back()->with('error', $e->getMessage());
+            // Ayrılan misafir bir oda daha tutar: overbooking'e düşerse yetkili "yine de" ile onaylar
+            $retry = str_starts_with($e->getMessage(), self::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
+                ? route('reservations.unshare', $reservation) : null;
+
+            return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('overbook_method', $retry ? 'DELETE' : null);
         }
 
         return back()->with('status', __('pms.share.removed'));

@@ -1284,10 +1284,15 @@ class ReservationService
             $group = $reservation->share_group_id ?: ($partner->share_group_id ?: min($reservation->id, $partner->id));
             $members = Reservation::query()->whereIn('share_group_id', array_filter([$reservation->share_group_id, $partner->share_group_id]))->pluck('id')
                 ->push($reservation->id, $partner->id)->unique();
+            // Farklı odalarda içerideki misafirler paylaşamaz: iki oda dolu kalır ama biri satılabilir görünürdü. Önce oda değiştirilir.
+            $occupied = Reservation::query()->whereIn('id', $members)->where('status', 'in_house')->whereNotNull('room_id')->orderBy('id')->get(['id', 'room_id']);
+            if ($occupied->pluck('room_id')->unique()->count() > 1) {
+                throw new ReservationException(__('pms.share.err_in_house_rooms', ['rooms' => Room::query()->whereIn('id', $occupied->pluck('room_id'))->orderBy('number')->pluck('number')->implode(', ')]));
+            }
             Reservation::query()->whereIn('id', $members)->update(['share_group_id' => $group, 'updated_by' => $userId]);
 
-            // Oda: odası olanın odası diğerine de atanır (paylaşım grubu çakışma sayılmaz)
-            $withRoom = $reservation->fresh()->room_id ? $reservation->fresh() : ($partner->fresh()->room_id ? $partner->fresh() : null);
+            // Oda: odası olanın odası diğerine de atanır (paylaşım grubu çakışma sayılmaz); içerideki misafir varsa onun odası
+            $withRoom = $occupied->isNotEmpty() ? Reservation::query()->findOrFail($occupied->first()->id) : ($reservation->fresh()->room_id ? $reservation->fresh() : ($partner->fresh()->room_id ? $partner->fresh() : null));
             if ($withRoom) {
                 foreach (Reservation::query()->whereIn('id', $members)->where('id', '<>', $withRoom->id)->get() as $m) {
                     if ((int) $m->room_id !== (int) $withRoom->room_id && $m->status !== 'in_house') {
@@ -1301,7 +1306,10 @@ class ReservationService
         });
     }
 
-    /** Paylaşımdan çıkar. İçeride değilse oda ataması kaldırılır (oda diğer misafirde kalır); grupta tek kişi kalırsa grup çözülür. */
+    /**
+     * Paylaşımdan çıkar. İçeride değilse oda ataması kaldırılır (oda diğer misafirde kalır); grupta tek kişi kalırsa grup çözülür. Ayrılan
+     * misafir bir oda daha tutar: ortak gecelerde müsaitlik denetlenir (overbooking sınırı; yetkili "yine de" ile geçer).
+     */
     public function unshare(Reservation $reservation, ?int $userId = null): void
     {
         DB::transaction(function () use ($reservation, $userId) {
@@ -1314,6 +1322,8 @@ class ReservationService
             if ($reservation->status === 'in_house' && (clone $others)->where('status', 'in_house')->where('room_id', $reservation->room_id)->exists()) {
                 throw new ReservationException(__('pms.share.err_both_in_house'));
             }
+            $shared = (clone $others)->whereIn('status', ['inquiry', 'tentative', 'confirmed', 'in_house'])->where('arrival_date', '<', $reservation->departure_date->toDateString())
+                ->where('departure_date', '>', $reservation->arrival_date->toDateString())->selectRaw('MIN(arrival_date) AS f, MAX(departure_date) AS t')->first();
             $values = ['share_group_id' => null, 'updated_by' => $userId];
             if ($reservation->status !== 'in_house' && $reservation->room_id && (clone $others)->where('room_id', $reservation->room_id)->exists()) {
                 $values += ['room_id' => null];
@@ -1324,6 +1334,10 @@ class ReservationService
                 $others->update(['share_group_id' => null]);
             }
             $this->refreshAvailability($reservation, $reservation->arrival_date->toImmutable(), $reservation->departure_date->toImmutable());
+            if ($shared?->f) {
+                $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toImmutable();
+                app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($shared->f)->max($bd), CarbonImmutable::parse($shared->t));
+            }
         });
     }
 

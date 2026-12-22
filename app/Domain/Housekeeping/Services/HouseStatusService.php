@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
  *    aynı gün rezervasyonlar, oda değişiklikleri, erken çıkışlar, şu anki doluluk — her biri oda / kişi / çocuk.
  *  - Housekeeping: temiz / kirli (dolu / boş), arızalı (OOO), hizmet dışı (OOS), bekleyen odalar (Queue).
  *  - End of Day: bu geceki ortalama oda fiyatı (brüt / net), bu gece boş, blok / grup / bireysel kırılımı, bu gece içeride.
+ * Odayı paylaşan misafirler tek oda, ayrı kişi sayılır (müsaitlikle aynı kural); ortalama fiyat odanın toplam ücretinden.
  * Seçenekler: çocuklar kişi sayısına eklensin mi, günübirlikler dahil mi.
  */
 class HouseStatusService
@@ -35,7 +36,7 @@ class HouseStatusService
         $res = fn () => DB::table('pms_reservations')->where('property_id', $propertyId)
             ->when(! $includeDayUse, fn ($q) => $q->where('is_day_use', false));
         $count = function ($query) use ($childrenInPax) {
-            $row = $query->selectRaw('COUNT(*) AS rooms, COALESCE(SUM(adults), 0) AS adults, COALESCE(SUM(children + infants), 0) AS children')->first();
+            $row = $query->selectRaw('COUNT(DISTINCT CASE WHEN share_group_id IS NULL THEN -id ELSE share_group_id END) AS rooms, COALESCE(SUM(adults), 0) AS adults, COALESCE(SUM(children + infants), 0) AS children')->first();
 
             return ['rooms' => (int) $row->rooms, 'pax' => (int) $row->adults + ($childrenInPax ? (int) $row->children : 0), 'children' => (int) $row->children];
         };
@@ -83,13 +84,14 @@ class HouseStatusService
             ->where('n.property_id', $propertyId)->where('n.stay_date', $bd)->where('n.status', '!=', 'cancelled')
             ->whereIn('r.status', ['confirmed', 'tentative', 'in_house'])->when(! $includeDayUse, fn ($q) => $q->where('r.is_day_use', false));
         $tonightCount = function ($query) use ($childrenInPax) {
-            $row = $query->selectRaw('COUNT(*) AS rooms, COALESCE(SUM(n.adults), 0) AS adults, COALESCE(SUM(n.children), 0) AS children')->first();
+            $row = $query->selectRaw('COUNT(DISTINCT CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END) AS rooms, COALESCE(SUM(n.adults), 0) AS adults, COALESCE(SUM(n.children), 0) AS children')->first();
 
             return ['rooms' => (int) $row->rooms, 'pax' => (int) $row->adults + ($childrenInPax ? (int) $row->children : 0), 'children' => (int) $row->children];
         };
         $paid = (clone $tonight())->where('n.is_complimentary', false)->where('n.is_house_use', false);
-        $avg = (clone $paid)->selectRaw('AVG(n.amount) AS gross, AVG(n.net_amount) AS net, AVG(n.amount / (n.adults + 0.0)) AS gross_pp, AVG(n.net_amount / (n.adults + 0.0)) AS net_pp')
-            ->where('n.adults', '>', 0)->first();
+        $byRoom = (clone $paid)->where('n.adults', '>', 0)->groupByRaw('CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END')
+            ->selectRaw('SUM(n.amount) AS gross, SUM(n.net_amount) AS net, SUM(n.amount) / (SUM(n.adults) + 0.0) AS gross_pp, SUM(n.net_amount) / (SUM(n.adults) + 0.0) AS net_pp')->get();
+        $avg = (object) ['gross' => $byRoom->avg('gross'), 'net' => $byRoom->avg('net'), 'gross_pp' => $byRoom->avg('gross_pp'), 'net_pp' => $byRoom->avg('net_pp')];
         $inHouse = $tonightCount($tonight());
         $endOfDay = [
             'adr_gross' => round((float) ($avg->gross ?? 0), 2), 'adr_gross_pp' => round((float) ($avg->gross_pp ?? 0), 2),
