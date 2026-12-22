@@ -17,13 +17,18 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('pms_ar_invoices', function (Blueprint $table) {
-            $table->unsignedBigInteger('posting_id')->nullable();
-            $table->unique('posting_id', 'pms_ar_invoices_posting_unique');
-        });
+        // MariaDB DDL'i geri almaz: yarıda kalan göç yeniden çalıştırılınca yapılmış adım atlanır
+        if (! Schema::hasColumn('pms_ar_invoices', 'posting_id')) {
+            Schema::table('pms_ar_invoices', fn (Blueprint $table) => $table->unsignedBigInteger('posting_id')->nullable());
+        }
+        if (! Schema::hasIndex('pms_ar_invoices', 'pms_ar_invoices_posting_unique')) {
+            Schema::table('pms_ar_invoices', fn (Blueprint $table) => $table->unique('posting_id', 'pms_ar_invoices_posting_unique'));
+        }
         $this->linkExisting();
         $this->detachDuplicateReversals();
-        Schema::table('pms_ar_payments', fn (Blueprint $table) => $table->unique('reversal_of_id', 'pms_ar_payments_reversal_unique'));
+        if (! Schema::hasIndex('pms_ar_payments', 'pms_ar_payments_reversal_unique')) {
+            Schema::table('pms_ar_payments', fn (Blueprint $table) => $table->unique('reversal_of_id', 'pms_ar_payments_reversal_unique'));
+        }
     }
 
     public function down(): void
@@ -46,12 +51,14 @@ return new class extends Migration
     {
         $key = fn ($r, float $amount) => $r->folio_id.'|'.substr((string) $r->business_date, 0, 10).'|'.number_format($amount, 2, '.', '');
         $postings = DB::table('pms_postings as p')->join('pms_transaction_codes as t', 't.id', '=', 'p.transaction_code_id')->where('t.payment_kind', 'city_ledger')
-            ->whereNull('p.reversal_of_id')->whereNull('p.transfer_from_id')->orderBy('p.id')->get(['p.id', 'p.folio_id', 'p.business_date', 'p.amount'])
+            ->whereNull('p.reversal_of_id')->whereNull('p.transfer_from_id')
+            ->whereNotExists(fn ($q) => $q->from('pms_ar_invoices as i')->whereColumn('i.posting_id', 'p.id'))   // önceki denemede bağlanmış
+            ->orderBy('p.id')->get(['p.id', 'p.folio_id', 'p.business_date', 'p.amount'])
             ->groupBy(fn ($p) => $key($p, -(float) $p->amount));
         if ($postings->isEmpty()) {
             return;
         }
-        foreach (DB::table('pms_ar_invoices')->where('kind', 'invoice')->whereNotNull('folio_id')->orderBy('id')->get(['id', 'folio_id', 'business_date', 'amount']) as $inv) {
+        foreach (DB::table('pms_ar_invoices')->where('kind', 'invoice')->whereNotNull('folio_id')->whereNull('posting_id')->orderBy('id')->get(['id', 'folio_id', 'business_date', 'amount']) as $inv) {
             if ($posting = $postings->get($key($inv, (float) $inv->amount))?->shift()) {
                 DB::table('pms_ar_invoices')->where('id', $inv->id)->update(['posting_id' => $posting->id]);
             }

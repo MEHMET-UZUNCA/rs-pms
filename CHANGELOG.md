@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Yarıda kalan göç yeniden çalıştırılabilir:** cari fatura bağı, planlanan çıkış, günlük ikram teslimi ve web numarası göçleri yapılmış adımı atlar
+  (MariaDB DDL'i geri almaz); bağlanmış fatura, taşınmış teslim ve verilmiş web numarası ikinci çalıştırmada değişmez. Test: `RerunnableMigrationsTest`.
 - **Kilitlenme (MariaDB 1213) giderildi:** gece fiyatı ve pansiyon değişikliği, blok kotası / bırakma ve folyo kaydı (Simphony dahil) artık çıkış, iptal ve
   tarih değişikliğiyle aynı sırada kilitler (rezervasyon → oda → oda tipi → kota → folyo). Folyo kaydı yine de kilitlenirse işlem baştan
   denenir; satır anahtarı tekil olduğundan çift yazılmaz. Simphony çeki rezervasyonu / hesabı çek satırından önce kilitler. Belge: docs/03. Test: `ConcurrencyTest`.

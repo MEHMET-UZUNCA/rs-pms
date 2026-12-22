@@ -12,6 +12,9 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasColumn('pms_reservations', 'planned_departure_date')) {
+            return;   // yeniden çalıştırma
+        }
         Schema::table('pms_reservations', fn (Blueprint $t) => $t->date('planned_departure_date')->nullable()->after('original_departure_date'));
     }
 

@@ -4,6 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * Web sitesinin rezervasyon numarası tesiste tekildir: aynı anda gelen iki tekrar istek iki rezervasyon açamaz. external_reference tekil
@@ -14,13 +15,22 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('pms_reservations', fn (Blueprint $t) => $t->string('web_reference', 100)->nullable()->after('external_reference'));
-        DB::table('pms_reservations')->where('external_reference', 'like', 'WEB:%')
+        // MariaDB DDL'i geri almaz: yarıda kalan göç yeniden çalıştırılınca yapılmış adım atlanır
+        if (! Schema::hasColumn('pms_reservations', 'web_reference')) {
+            Schema::table('pms_reservations', fn (Blueprint $t) => $t->string('web_reference', 100)->nullable()->after('external_reference'));
+        }
+        // MariaDB'de tekil anahtar büyük / küçük harfe duyarsızdır
+        $key = fn (int $property, string $ref) => $property.'|'.Str::lower(Str::ascii(rtrim($ref)));
+        $taken = DB::table('pms_reservations')->whereNotNull('web_reference')->get(['property_id', 'web_reference'])   // önceki denemede verilmiş numaralar
+            ->mapWithKeys(fn ($r) => [$key((int) $r->property_id, $r->web_reference) => true]);
+        DB::table('pms_reservations')->where('external_reference', 'like', 'WEB:%')->whereNull('web_reference')
             ->orderByRaw("CASE WHEN status IN ('cancelled', 'no_show') THEN 1 ELSE 0 END")->orderBy('id')->get(['id', 'property_id', 'external_reference'])
-            // MariaDB'de tekil anahtar büyük / küçük harfe duyarsızdır
-            ->unique(fn ($r) => $r->property_id.'|'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii(rtrim((string) $r->external_reference))))
+            ->unique(fn ($r) => $key((int) $r->property_id, $r->external_reference))
+            ->reject(fn ($r) => $taken->has($key((int) $r->property_id, $r->external_reference)))
             ->each(fn ($r) => DB::table('pms_reservations')->where('id', $r->id)->update(['web_reference' => $r->external_reference]));
-        Schema::table('pms_reservations', fn (Blueprint $t) => $t->unique(['property_id', 'web_reference'], 'pms_reservations_web_reference_unique'));
+        if (! Schema::hasIndex('pms_reservations', 'pms_reservations_web_reference_unique')) {
+            Schema::table('pms_reservations', fn (Blueprint $t) => $t->unique(['property_id', 'web_reference'], 'pms_reservations_web_reference_unique'));
+        }
     }
 
     public function down(): void

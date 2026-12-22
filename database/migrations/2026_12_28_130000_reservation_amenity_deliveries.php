@@ -13,18 +13,31 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('pms_reservation_amenity_deliveries', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('reservation_amenity_id')->constrained('pms_reservation_amenities', 'id', 'pms_res_amenity_deliv_fk')->cascadeOnDelete();
-            $table->date('service_date');
-            $table->foreignId('delivered_by')->nullable()->constrained('pms_users', 'id', 'pms_res_amenity_deliv_user_fk')->nullOnDelete();
-            $table->timestamp('delivered_at')->nullable();
-            $table->unique(['reservation_amenity_id', 'service_date'], 'pms_res_amenity_deliv_unique');
-        });
+        // MariaDB DDL'i geri almaz: yarıda kalan göç yeniden çalıştırılınca yapılmış adım atlanır
+        $table = 'pms_reservation_amenity_deliveries';
+        if (! Schema::hasTable($table)) {
+            Schema::create($table, function (Blueprint $t) {
+                $t->id();
+                $t->unsignedBigInteger('reservation_amenity_id');
+                $t->date('service_date');
+                $t->unsignedBigInteger('delivered_by')->nullable();
+                $t->timestamp('delivered_at')->nullable();
+            });
+        }
+        $foreign = array_column(Schema::getForeignKeys($table), 'columns');
+        if (! in_array(['reservation_amenity_id'], $foreign, true)) {
+            Schema::table($table, fn (Blueprint $t) => $t->foreign('reservation_amenity_id', 'pms_res_amenity_deliv_fk')->references('id')->on('pms_reservation_amenities')->cascadeOnDelete());
+        }
+        if (! in_array(['delivered_by'], $foreign, true)) {
+            Schema::table($table, fn (Blueprint $t) => $t->foreign('delivered_by', 'pms_res_amenity_deliv_user_fk')->references('id')->on('pms_users')->nullOnDelete());
+        }
+        if (! Schema::hasIndex($table, 'pms_res_amenity_deliv_unique')) {
+            Schema::table($table, fn (Blueprint $t) => $t->unique(['reservation_amenity_id', 'service_date'], 'pms_res_amenity_deliv_unique'));
+        }
         DB::table('pms_reservation_amenities')->where('cycle', 'daily')->where('status', 'delivered')->orderBy('id')->each(function ($row) {
             $posted = DB::table('pms_reservation_amenity_postings')->where('reservation_amenity_id', $row->id)->max('service_date');
             $date = max(substr((string) $row->deliver_date, 0, 10), substr((string) ($posted ?? $row->delivered_at ?? $row->updated_at ?? $row->deliver_date), 0, 10));
-            DB::table('pms_reservation_amenity_deliveries')->insert(['reservation_amenity_id' => $row->id, 'service_date' => $date,
+            DB::table('pms_reservation_amenity_deliveries')->insertOrIgnore(['reservation_amenity_id' => $row->id, 'service_date' => $date,
                 'delivered_by' => $row->delivered_by, 'delivered_at' => $row->delivered_at]);
         });
         DB::table('pms_reservation_amenities')->where('cycle', 'daily')->where('status', 'delivered')
