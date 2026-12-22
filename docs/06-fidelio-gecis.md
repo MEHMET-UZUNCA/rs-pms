@@ -274,6 +274,12 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   partinin kimlikleri ve RS PMS'te zaten olanları imleçte tutulur (`pending`; çocuk süreç öldürülse de kalır): yeniden denemede yarım
   denemenin açtığı kayıtlar "yeni" sayılır, "güncellenen" sayacı şişmez. Veri farkı sayaçları kayıt başına bir kez sayar. Canlı eşitleme ve
   içerideki misafirler de aynı yoldan yazar.
+  Her kaydın yazma işlemi önce satırı kilitler, sonra denetler, sonra yazar (rezervasyon → oda → … sırası; profilde profil → adres →
+  iletişim → belge → iz): korunacak alanlar (elle değişen gruplar) ve durum kararı kilitten sonra yeniden bulunur; canlı eşitlemenin
+  okumadan önce hesapladığı liste bunun üstüne eklenir, yerine geçmez. Oracle okuması sürerken personelin değiştirdiği kişi sayısı, yaptığı
+  iptal ya da kaydettiği adres ezilmez. Canlı eşitlemenin giriş / çıkış / iptal / no-show, oda ve çıkış tarihi uygulamaları da işlemin
+  içinde kilitle yeniden bakar; bu arada elle değişmişse geri alınır, "elle korundu" yazılır. Kilit bekleme / kilitlenme (1205 / 1213)
+  kayıt hatası sayılmaz, parti yeniden denenir. Ekrandan profil kaydı da profil satırını önce kilitler.
   Hata metinleri (aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı eşitleme notu, günlük) kişisel veri taşımaz: sorgu
   hatasında SQLSTATE, sürücü kodu, tablo ve kolon adı ile eski kimlik yazılır, SQL ve bağlı değerler yazılmaz; diğer hatalarda tırnak
   içindeki değerler, e-posta ve uzun numaralar "…" olur. Profil anonimleştirilince o profilin eski hata kayıtlarındaki metin de

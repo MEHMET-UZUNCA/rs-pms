@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio / canlı eşitleme: personelin okuma sırasındaki değişikliği ezilmez** (son kontrol A1): korunacak alanlar ve durum kararı
+  yazma işleminin içinde, rezervasyon satırı kilitlendikten sonra yeniden bulunur; canlı eşitlemenin okumadan önce hesapladığı liste
+  bunun üstüne eklenir. Giriş / çıkış / iptal / no-show, oda ve çıkış tarihi uygulamaları da kilitle yeniden bakar; bu arada elle
+  değişmişse geri alınır, "elle korundu" yazılır. (M.U)
 - **Fidelio çocuk süreç sinyalle ölürse hata sayılır** (son kontrol A3): `ProcessSignaledException` yakalanır, 128 + sinyal (kill -9 →
   137) çıkış kodu sayılır; imleç ve istek "çalışıyor"da kalmaz, hemen kapanır. Gerçek `kill -9` ile test. (M.U)
 - **Fidelio hata metinlerinde kişisel veri yok** (son kontrol A4): aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı

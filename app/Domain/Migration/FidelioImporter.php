@@ -1057,17 +1057,20 @@ class FidelioImporter
         for ($i = 2; $i <= $rooms; $i++) {
             $keys[] = $legacy.'-'.$i;
         }
+        // A1 / A2: önce satır kilidi (rezervasyon → oda → … sırası; kimlik sırasıyla), sonra denetim, sonra yazma; hepsi bu işlemde.
+        // Oracle okuması bitmişken personelin yaptığı değişiklik (iptal, kişi sayısı) kilitten sonra görülür, ezilmez.
         $existing = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
-            ->whereIn('legacy_id', $keys)->pluck('id', 'legacy_id')->all();
+            ->whereIn('legacy_id', $keys)->orderBy('id')->lockForUpdate()->pluck('id', 'legacy_id')->all();
         if ($existing && DB::table('pms_postings')->whereIn('reservation_id', array_values($existing))->where('source', '<>', 'import')->exists()) {
             return null;   // RS PMS'te işlem görmüş: üzerine yazılmaz
         }
-        // Personelin elle yaptığı değişiklikler (canlı eşitlemeyle ortak kural, ManualChanges): verilmediyse her kayıt için bulunur.
+        // Personelin elle yaptığı değişiklikler (canlı eşitlemeyle ortak kural, ManualChanges): kilitten sonra, her kayıt için yeniden bulunur;
+        // çağıranın okuma öncesi hesapladığı liste (canlı eşitleme) bunun üstüne eklenir, yerine geçmez (A1).
         // Elle iptal / giriş / çıkış / no-show yapılmışsa rezervasyona hiç dokunulmaz; elle kesinleşen opsiyonda durum korunur.
         $manualKeep = [];
         foreach ($existing ? DB::table('pms_reservations')->whereIn('id', array_values($existing))->get(['id', 'legacy_id', 'status', 'room_assigned_by']) : [] as $r) {
-            $groups = array_key_exists($legacy, (array) ($this->options['keep'] ?? []))
-                ? (array) $this->options['keep'][$legacy] : ManualChanges::keep((int) $r->id, $r->room_assigned_by !== null ? (int) $r->room_assigned_by : null);
+            $groups = array_values(array_unique(array_merge((array) ($this->options['keep'][$legacy] ?? []),
+                ManualChanges::keep((int) $r->id, $r->room_assigned_by !== null ? (int) $r->room_assigned_by : null))));
             if (in_array('status', $groups, true) && ! in_array($r->status, ['tentative', 'confirmed', 'waitlist', 'inquiry'], true)) {
                 return null;
             }
