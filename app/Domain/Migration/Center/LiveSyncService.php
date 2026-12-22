@@ -3,9 +3,12 @@
 namespace App\Domain\Migration\Center;
 
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Migration\Sync\FidelioSyncService;
+use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -36,11 +39,7 @@ class LiveSyncService
     private const RANK = ['inquiry' => 0, 'waitlist' => 0, 'tentative' => 0, 'confirmed' => 0, 'in_house' => 1, 'checked_out' => 2, 'cancelled' => 2, 'no_show' => 2];
 
     /** Alan düzeyi elle değişiklik: grup → değişiklik kaydında (pms_audit_logs) aranan rezervasyon alanları. */
-    public const MANUAL_FIELDS = [
-        'dates' => ['arrival_date', 'departure_date'],
-        'pax' => ['adults', 'children', 'free_children', 'child_band_1', 'child_band_2', 'child_band_3', 'child_other'],
-        'rate' => ['rate_code_id', 'is_rate_overridden', 'currency_code'],
-    ];
+    public const MANUAL_FIELDS = ManualChanges::FIELDS;
 
     /** @var array<string, int> */
     private array $stats = [];
@@ -71,8 +70,43 @@ class LiveSyncService
         return $this->run($propertyId);
     }
 
+    /**
+     * Fidelio parti aktarımıyla aynı kilit (FidelioSyncService::lockKey): parti sürerken bu tur atlanır ("busy"), son çalışma zamanı
+     * yazılmaz, sonraki zamanlayıcı turunda yeniden denenir.
+     *
+     * @return array<string, int|string>
+     */
+    public function run(int $propertyId, ?int $userId = null, ?string $owner = null): array
+    {
+        // $owner: ayrı süreçte (pms:fidelio-request), üst sürecin aldığı kilit devralınır, bırakılmaz (kesin süre sınırı, docs/06 §6.6)
+        $lock = $owner !== null ? Cache::restoreLock(FidelioSyncService::lockKey($propertyId), $owner)
+            : Cache::lock(FidelioSyncService::lockKey($propertyId), FidelioSyncService::LOCK_SECONDS);
+        if ($owner !== null ? ! $lock->isOwnedByCurrentProcess() : ! $lock->get()) {
+            return ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'failed' => 0, 'flagged' => 0, 'imported' => 0, 'busy' => 1];
+        }
+        try {
+            return $this->runLocked($propertyId, $userId);
+        } finally {
+            if ($owner === null) {
+                $lock->release();
+            }
+        }
+    }
+
+    /** Zamanlayıcıya göre sırası geldi mi (modül açık ve aralık doldu); runDue'nun okumasız denetimi. */
+    public function due(int $propertyId): bool
+    {
+        $settings = MigrationSettings::for($propertyId);
+        if (! $settings->active('live_sync')) {
+            return false;
+        }
+        $last = MigrationSettings::state($propertyId, 'live_sync')['last_run_at'] ?? null;
+
+        return ! ($last && CarbonImmutable::parse($last)->gt(now()->subMinutes(max(1, (int) $settings->get('live_sync', 'every_minutes')))->addSeconds(20)));
+    }
+
     /** @return array<string, int|string> */
-    public function run(int $propertyId, ?int $userId = null): array
+    private function runLocked(int $propertyId, ?int $userId): array
     {
         $settings = MigrationSettings::for($propertyId);
         $adapter = SourceRegistry::pms($settings->pmsSource());
@@ -84,12 +118,14 @@ class LiveSyncService
             usort($records, fn ($a, $b) => (self::ORDER[$a['status']] ?? 9) <=> (self::ORDER[$b['status']] ?? 9));
             $existing = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', $adapter->legacySystem())
                 ->whereIn('legacy_id', array_column($records, 'id'))->pluck('id', 'legacy_id')->all();
+            // Çok odalı kaynak rezervasyonu RS PMS'te X, X-2, X-3 …: durum değişikliği hepsine işler (denetim bulgu 3)
+            $siblings = $this->siblings($propertyId, $adapter->legacySystem(), array_keys($existing));
             $import = [];
             // HATA-50: rezervasyonlar, elle değişiklik bayrakları ve oda numaraları tek seferde okunur (kayıt başına sorgu yok)
-            $models = Reservation::query()->whereIn('id', array_values($existing) ?: [0])->get()->keyBy('id');
+            $models = Reservation::query()->whereIn('id', array_merge(array_values($existing), array_merge([0], ...array_values(array_map('array_values', $siblings)))))->get()->keyBy('id');
             $this->preloadManual($models);
             $this->roomIds = DB::table('pms_rooms')->where('property_id', $propertyId)->pluck('id', 'number')->map(fn ($id) => (int) $id)->all();
-            SyncContext::run($adapter->syncSource(), function () use ($records, $existing, $propertyId, $userId, &$import, $adapter, $models) {
+            SyncContext::run($adapter->syncSource(), function () use ($records, $existing, $siblings, $propertyId, $userId, &$import, $adapter, $models) {
                 // İki tur: oda takası (A ↔ B) ilk turda çakışırsa ikinci turda yerine oturur
                 $retry = [];
                 $this->vacating = $this->vacating($propertyId, $records, $existing, $models);
@@ -106,6 +142,15 @@ class LiveSyncService
                     $rest = $this->apply($propertyId, $r, $rec, $userId, false);
                     if ($rest) {
                         $retry[] = [$id, $rec];
+                    }
+                    // Kardeşler: aynı durum (oda kaynakta yalnız başta); oda sayısı düştüyse fazlası iptal
+                    $rooms = max(1, (int) ($rec['rooms'] ?? 1));
+                    foreach ($siblings[$rec['id']] ?? [] as $n => $sid) {
+                        // Kendi kimliğiyle günlüğe: odasız kardeşin girişi yapılamazsa hata her turda yeni satır değil, tekrar sayısı olur
+                        $sib = ['id' => $rec['id'].'-'.$n, 'room' => null, 'status' => $n > $rooms ? 'cancelled' : $rec['status']] + $rec;
+                        if ($this->apply($propertyId, $models[$sid] ?? Reservation::query()->findOrFail($sid), $sib, $userId, false)) {
+                            $retry[] = [$sid, $sib];
+                        }
                     }
                     if (($keep = $this->refreshable($r, $rec)) !== null) {
                         $import[] = $rec + ['keep' => $keep];
@@ -143,7 +188,7 @@ class LiveSyncService
         $roomId = $rec['room'] ? ($this->roomIds[(string) $rec['room']] ?? DB::table('pms_rooms')->where('property_id', $propertyId)->where('number', $rec['room'])->value('id')) : null;
         $retry = false;
 
-        if ($target !== $r->status && ! ($target === 'confirmed' && $r->status === 'tentative')) {
+        if ($target !== $r->status) {
             // Elle yapılan geçiş korunur; kaynak yaşam döngüsünde ilerideyse (yeni olay) kaynağınki uygulanır (HATA-30)
             $ahead = (self::RANK[$target] ?? 0) > (self::RANK[$r->status] ?? 0);
             if ($manual['status'] && ! $ahead) {
@@ -198,6 +243,44 @@ class LiveSyncService
         return $retry;
     }
 
+    private function setOption(Reservation $r, string $target, ?int $userId): void
+    {
+        $from = $r->status;
+        $r->update(['status' => $target, 'updated_by' => $userId]);
+        DB::table('pms_reservation_status_logs')->insert(['reservation_id' => $r->id, 'from_status' => $from, 'to_status' => $target,
+            'business_date' => DB::table('pms_properties')->where('id', $r->property_id)->value('current_business_date'), 'user_id' => $userId, 'created_at' => now()]);
+        app(AvailabilityService::class)->rebuild((int) $r->property_id, $r->arrival_date, $r->departure_date->subDay()->max($r->arrival_date));
+    }
+
+    /**
+     * Çok odalı rezervasyonların kardeşleri: kaynak kimliği → [oda sırası (2, 3, …) → RS PMS kimliği].
+     *
+     * @param  list<string>  $legacyIds
+     * @return array<string, array<int, int>>
+     */
+    private function siblings(int $propertyId, string $system, array $legacyIds): array
+    {
+        $out = [];
+        foreach (array_chunk(array_map('strval', $legacyIds), 200) as $part) {
+            $rows = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', $system)
+                ->where(function ($q) use ($part) {
+                    foreach ($part as $id) {
+                        $q->orWhere('legacy_id', 'like', $id.'-%');
+                    }
+                })->get(['id', 'legacy_id']);
+            foreach ($rows as $row) {
+                if (preg_match('/^(.+)-(\d+)$/', (string) $row->legacy_id, $m) && in_array($m[1], $part, true)) {
+                    $out[$m[1]][(int) $m[2]] = (int) $row->id;
+                }
+            }
+        }
+        foreach ($out as &$list) {
+            ksort($list);
+        }
+
+        return $out;
+    }
+
     private function releaseAuthorizations(Reservation $r): Reservation
     {
         app(\App\Domain\Reservations\Services\ReservationOptionsService::class)->releaseAuthorizations($r);
@@ -210,6 +293,8 @@ class LiveSyncService
         $room = fn () => $roomId && (int) $r->room_id !== (int) $roomId
             ? $this->reservations->assignRoom($r, Room::query()->findOrFail($roomId), $userId) : $r;
         match (true) {
+            // Opsiyon ↔ kesin (denetim bulgu 4): yalnız durum; satış türü değiştiği için envanter yeniden sayılır
+            in_array($target, ['confirmed', 'tentative'], true) && in_array($r->status, ['confirmed', 'tentative'], true) => $this->setOption($r, $target, $userId),
             $target === 'in_house' && in_array($r->status, ['confirmed', 'tentative'], true) => $this->reservations->checkIn($room(), $userId),
             $target === 'in_house' && in_array($r->status, ['cancelled', 'no_show'], true) => (function () use ($r, $room, $userId) {
                 $this->reservations->reinstate($r, $userId);
@@ -245,6 +330,7 @@ class LiveSyncService
 
             return true;
         } catch (Throwable $e) {
+            \App\Support\Database\LockConflict::rethrow($e);   // 1205 / 1213: tur geri alınır, yeniden denenir
             if ($deferOnClash) {
                 return null;
             }
@@ -266,20 +352,7 @@ class LiveSyncService
         if (isset($this->manualCache[$r->id])) {
             return ['room' => $this->manualCache[$r->id]['room'] || $r->room_assigned_by !== null] + $this->manualCache[$r->id];
         }
-        $out = [
-            'status' => DB::table('pms_reservation_status_logs')->where('reservation_id', $r->id)->where('source', 'manual')->whereNotNull('from_status')->exists(),
-            'room' => $r->room_assigned_by !== null
-                || DB::table('pms_reservation_room_moves')->where('reservation_id', $r->id)->where('source', 'manual')->exists(),
-        ] + array_fill_keys(array_keys(self::MANUAL_FIELDS), false);
-        $logs = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->whereIn('action', ['updated', 'status_changed'])
-            ->where(fn ($q) => $q->where('source', 'manual')->orWhere(fn ($w) => $w->whereNull('source')->whereNotNull('user_id')))
-            ->pluck('new_values');
-        foreach ($logs as $json) {
-            $changed = array_keys((array) json_decode((string) $json, true));
-            foreach (self::MANUAL_FIELDS as $group => $fields) {
-                $out[$group] = $out[$group] || array_intersect($fields, $changed) !== [];
-            }
-        }
+        $out = ManualChanges::of((int) $r->id, $r->room_assigned_by);   // parti aktarımıyla ortak kural
 
         return $out;
     }
@@ -350,6 +423,7 @@ class LiveSyncService
 
             return $v;
         };
+        unset($rec['rooms']);   // türetilmiş (NOOFROOMS ham satırda); önceki özetler geçerli kalsın
         $rec = $norm($rec);
         if (isset($rec['raw']) && is_array($rec['raw'])) {
             // Satır başına bir kez kodlanır, sonra sıralanır (karşılaştırmada her seferinde json_encode yok)
@@ -377,7 +451,7 @@ class LiveSyncService
             return null;
         }
         $m = $this->manual($r);
-        $keep = array_keys(array_filter(['dates' => $m['dates'], 'room' => $m['room'], 'pax' => $m['pax'], 'rate' => $m['rate']]));
+        $keep = array_keys(array_filter(['dates' => $m['dates'], 'room' => $m['room'], 'pax' => $m['pax'], 'rate' => $m['rate'], 'comments' => $m['comments']]));
         // HATA-50: kaynak satırı ve korunan alanlar son aktarımdakiyle aynıysa yeniden aktarılmaz (RS PMS'te elle değişiklik özeti siler)
         if ($r->legacy_hash !== null && hash_equals($r->legacy_hash, self::hash($rec + ['keep' => $keep]))) {
             return null;
@@ -536,6 +610,7 @@ class LiveSyncService
         try {
             $result = $adapter->import($propertyId, $records, $userId);
         } catch (Throwable $e) {
+            \App\Support\Database\LockConflict::rethrow($e);   // 1205 / 1213: tur geri alınır, yeniden denenir
             $this->stats['failed']++;
             $this->record(['property_id' => $propertyId, 'field' => 'import', 'result' => 'failed',
                 'note' => Str::limit($e->getMessage(), 300, ''), 'source' => SyncContext::source(), 'created_at' => now()]);

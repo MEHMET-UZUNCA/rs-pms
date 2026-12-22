@@ -7,8 +7,8 @@ use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
+use App\Support\PlainData;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -35,9 +35,9 @@ class ReservationGuestService
 
         return $rows->each(function ($g) use ($docs) {
             $d = $docs[$g->profile_id][0] ?? null;
-            $number = $d ? rescue(fn () => Crypt::decryptString($d->document_number), '', false) : '';
+            $number = $d ? PlainData::read($d->document_number) : '';
             $g->document_type = $d?->document_type;
-            $g->document = $number !== '' ? self::mask($number) : null;
+            $g->document = $number !== '' ? self::mask($number) : ($d && PlainData::unreadable($d->document_number) ? __('pms.prof.doc_unreadable') : null);
         });
     }
 

@@ -5,8 +5,8 @@ namespace App\Domain\Core\Services\Scan;
 use App\Domain\Core\Services\AttachmentService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Support\Audit\Audit;
+use App\Support\PlainData;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -33,17 +33,17 @@ class ScanInboxService
     public function __construct(private readonly AttachmentService $attachments, private readonly MrzReader $reader) {}
 
     /**
-     * Güvenlik G-3: okunan MRZ (belge no, ad, doğum tarihi) veritabanında şifreli durur (pms_scan_inbox.mrz, APP_KEY ile).
+     * Okunan MRZ (belge no, ad, doğum tarihi) pms_scan_inbox.mrz'de düz JSON durur (otel kararı, docs/27 §27.9; G-3 şifrelemesi kaldırıldı).
      *
      * @param  array<string, mixed>|null  $mrz
      */
     public static function sealMrz(?array $mrz): ?string
     {
-        return $mrz ? Crypt::encryptString(json_encode($mrz, JSON_UNESCAPED_UNICODE)) : null;
+        return $mrz ? (string) json_encode($mrz, JSON_UNESCAPED_UNICODE) : null;
     }
 
     /**
-     * Taramanın MRZ'si (şifre çözülür; göç öncesi düz JSON da okunur).
+     * Taramanın MRZ'si (düz JSON; göçün çözemediği şifreli değer de okunmaya çalışılır).
      *
      * @return array<string, mixed>|null
      */
@@ -53,7 +53,7 @@ class ScanInboxService
         if ($raw === '') {
             return null;
         }
-        $json = str_starts_with($raw, '{') ? $raw : rescue(fn () => Crypt::decryptString($raw), '', false);
+        $json = PlainData::read($raw);
         $mrz = json_decode($json, true);
 
         return is_array($mrz) ? $mrz : null;
@@ -232,7 +232,8 @@ class ScanInboxService
         $scores = [];
         $unverified = [];
         $norm = fn (?string $s) => preg_replace('/[^A-Z]/', '', strtoupper(Str::ascii((string) $s)));
-        $own = fn ($q) => $q->where(fn ($w) => $w->where('p.property_id', $propertyId)->orWhereNull('p.property_id'))->whereNull('p.deleted_at')->whereNull('p.merged_into_id');
+        $own = fn ($q) => $q->where(fn ($w) => $w->where('p.property_id', $propertyId)->orWhereNull('p.property_id'))->whereNull('p.deleted_at')->whereNull('p.merged_into_id')
+            ->whereNull('p.anonymized_at');   // KVKK: anonim profil aday olmaz
         if (($mrz['document_number'] ?? '') !== '') {
             $rows = DB::table('pms_profile_identities as i')->join('pms_profiles as p', 'p.id', '=', 'i.profile_id')->where($own)
                 ->where('i.document_number_hash', ProfileService::documentHash((string) $mrz['document_number']))->get(['p.id', 'p.last_name', 'p.birth_date']);
@@ -334,16 +335,11 @@ class ScanInboxService
     /** @param array<string, mixed> $mrz */
     private function fillIdentity(int $profileId, array $mrz): void
     {
-        $hash = ProfileService::documentHash((string) $mrz['document_number']);
-        if (DB::table('pms_profile_identities')->where('profile_id', $profileId)->where('document_number_hash', $hash)->exists()) {
-            return;
-        }
         $country = $mrz['issuing_country'] ? DB::table('pms_countries')->where('iso3', $mrz['issuing_country'])->value('code') : null;
-        DB::table('pms_profile_identities')->insert([
-            'profile_id' => $profileId, 'document_type' => $mrz['document_type'] === 'passport' ? 'passport' : 'id_card',
-            'document_number' => Crypt::encryptString((string) $mrz['document_number']), 'document_number_hash' => $hash,
-            'issuing_country' => $country, 'expiry_date' => $mrz['expiry_date'] ?? null, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        if (! ProfileService::storeDocument($profileId, $mrz['document_type'] === 'passport' ? 'passport' : 'id_card', (string) $mrz['document_number'],
+            ['issuing_country' => $country, 'expiry_date' => $mrz['expiry_date'] ?? null])) {
+            return;   // aynı belge var; okunamayan eski numara varsa yenisiyle değişti
+        }
         Audit::record('profile', $profileId, 'identity_from_scan', null, ['document_type' => $mrz['document_type'], 'issuing_country' => $country,
             'expiry_date' => $mrz['expiry_date'] ?? null], null, null);
     }

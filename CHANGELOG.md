@@ -160,6 +160,153 @@
 - **FD-6: ters kayıt ve aktarım dövizi taşır:** ters kayıt, aktarım, bölme ve düzeltme satırları para birimini, döviz tutarını ve kuru
   kaybediyordu; iptal edilen EUR depozito iade edilebiliyor, elde duran TRY depozito iade edilemiyordu. Girişte depozito → misafir defteri
   aktarımı da para birimi başına yazılır. İade sınırı çevrilmiş ödemeyi alınmış saymaz (düzeltmeden önceki kayıtlarda da). Test: `FinanceFixesTest`.
+- **Fidelio içerideki misafir aralığı Fidelio'nun kesimine göre**: geliş aralığı (−60 / +2 gün) RS iş gününden değil Fidelio'nun son
+  kapanan günü + 1'den hesaplanır; paralel dönemde RS iş günü geride kalsa da son günlerde gelen içerideki misafir ilk geçişte gelir.
+  Kapanan gün okunamazsa RS iş günü ile otelin bugününden ileri olanı. (M.U)
+- **Fidelio: izsiz profilde okunamayan belge numarası onarılır** (eski 3 düzeltmesi): anahtarı kayıp (okunamayan) kimlik numarası RS PMS
+  değeri sayılmaz; izsiz profilde de Fidelio'nun numarası yerine yazılır. (M.U)
+- **Fidelio işlemleri web isteğinde çalışmaz: istek sırası** (yeniden inceleme Y2, Y4, Y5, eski 11): *Şimdi bir parti aktar*, *Deneme
+  partisi*, bağlantı denemesi, *Toplamı say*, açık bakiyeler ve *Şimdi eşitle* yalnız istek kaydı bırakır (`pms_fidelio_sync_requests`);
+  dakikalık zamanlayıcı her birini ayrı süreçte (`pms:fidelio-request`) kesin süre sınırı ve kilit altında çalıştırır. Ekran sırada /
+  çalışıyor / sonuç gösterir, zamanlayıcı nabzı yoksa uyarır. Canlı eşitlemenin zamanlayıcı turu ve `--balances` da aynı yoldan.
+  Çocuğun PHP'si `PhpExecutableFinder` ile bulunur, `PMS_PHP_BINARY` (config/services.php) ile verilebilir. Sıfırdan farklı her çıkış
+  (çökme, sinyal) hata sayılır: sayaç, yarıya, üçte duraklama, ekranda metin; imleç "çalışıyor"da kalmaz. Kilit süresi her yerde kesin
+  sınırdan uzun (deneme partisi dahil). (M.U)
+- **Fidelio: izsiz profilde RS PMS değeri korunur** (yeniden inceleme, eski 3): izden önce aktarılmış profilde alt kayıt türünün izi
+  yoksa RS PMS değeri Fidelio'yla karşılaştırılır; aynıysa iz benimsenir, farklıysa korunur ve veri farkı raporuna "RS PMS korundu"
+  yazılır. İzsiz profilde silinmiş bağ / kart / TC kimlik geri eklenmez, sayılır. (M.U)
+- **Profil birleştirme Fidelio izlerini kaynakta bırakır** (yeniden inceleme, eski 8): `pms_legacy_profile_stats`, `pms_legacy_late_stays`
+  ve `pms_legacy_child_marks` birleştirmede taşınmaz (taşınınca yinelenen özet silinir, tek profilin yeniden aktarımında toplam düşerdi).
+  `pms_profiles`'a bağlanan her tablo `SPECIAL` ya da `MOVE` listesinde olmalı; olmayan yeni tablo testte yakalanır. (M.U)
+- **Fidelio: personelin değiştirdiği misafir notu korunur** (yeniden inceleme, eski 1): `guest_comments` elle değiştiyse parti aktarımı
+  ve canlı eşitleme Fidelio `REMARKS`'ı yazmaz (ManualChanges `comments` grubu); değişmemişse Fidelio'dan güncellenir. (M.U)
+- **Fidelio alt sayfası NULL'a dayanıklı** (yeniden inceleme, subPageSql): tek profilin bağları / kartları sayfalanırken Oracle boş metni
+  NULL saydığından `k > ''` satır vermiyordu. Sıra `NVL(TO_CHAR(k), CHR(1))` ile, sayfa ROWNUM aralığıyla (10.2) alınır; boş ya da eş
+  anahtarlı satır kaybolmaz. (M.U)
+- **Fidelio "En yeniden başla" gerçekten en yeniden başlar** (yeniden inceleme): elle verilmiş başlangıç kimliği / tarihi de silinir,
+  en büyük kimlik yeniden okunur. (M.U)
+- **Fidelio: profil ve rezervasyon geçişi aynı istatistik kesimini kullanır** (yeniden inceleme Y8): rezervasyon partileri, içerideki
+  misafirler ve canlı eşitleme de donmuş `stats_cutoff`'u kullanır. Kesimden sonra ayrılıp Fidelio'da çıkış yapmış, RS PMS'e gelmemiş
+  konaklamalar rezervasyon başına özetle `pms_legacy_late_stays`'e yazılıp profil özetine eklenir: arada ayrılan misafir ne kaybolur ne
+  çift sayılır; yeniden aktarım ve kesimin ileri alınması toplamı değiştirmez. (M.U)
+- **Fidelio okumaları yazma işleminin dışında, yazma kısa dilimlerle** (yeniden inceleme Y1, engelleyen): parti (profil, rezervasyon,
+  içerideki misafirler), canlı eşitleme ve bakiye önce bütün Oracle okumalarını (ana, eksik profil, kimlik, bağ, kart, ek misafir,
+  istatistik) işlem dışında belleğe alır, sonra 25 kayıtlık kısa işlemlerle yazar; yavaş Fidelio'da onay numarası, müsaitlik ve oda
+  satırları kilitli kalmaz. Dilim hatasında imleç ilerlemez, yeniden çalıştırma idempotent. Test kaynağı işlem içinde okunursa hata verir. (M.U)
+- **KVKK: anonimleştirilmiş profilin ham Fidelio değerleri veri farkından çıkar** (yeniden inceleme Y6): anonim profilin rezervasyonunda
+  fark sayılır ama ham değer (BOOKER, misafir adı …) `pms_legacy_extras`'a ve kolon örneklerine yazılmaz; anonimleştirme profilin ve
+  rezervasyonlarının var olan ham değerlerini siler, örneklerden çıkarır (sayım değişmez). (M.U)
+- **Fidelio aktarımında kilit çakışması kayıt hatası sayılmaz** (yeniden inceleme Y7): 1205 (kilit beklemesi) ve 1213 (kilitlenme)
+  aktarımda ve canlı eşitlemede yukarı iletilir; parti / tur geri alınır, imleç ilerlemez, hata sayılıp yeniden denenir. (M.U)
+- **Tekil profil göçü 3+ kopyada da çalışır** (yeniden inceleme Y3): ayrılan her tekrar kendi değerini alır (`<eski kimlik>#<profil id>`,
+  1062 yok); yeniden çalıştırmada önceki tekrar raporu ezilmez; geri alma ayrılanları eski sistem / kimliğe döndürür. Göç henüz yayında
+  değildi ve 3+ kopyada yarıda kalıyordu; yerinde düzeltildi (ilk sürümün ayırdıkları da geri alınabilir). (M.U)
+- **Fidelio deneme partisi** (inceleme): *Ayarlar → Fidelio aktarımı → Bağlantı → Deneme partisi* en yeni 100 profili gerçek aktarım
+  yolundan geçirip geri alır; okunan, yeni, güncellenen, korunan (RS PMS'te değişmiş), kesilen ve hatalı sayısını gösterir, hiçbir şey
+  yazmaz. Aktarım ya da canlı eşitleme sürerken çalışmaz. (M.U)
+- **Fidelio bağlantı denemesi Türkçe karakterleri denetler; NLS_LANG kurulum adımı** (inceleme 15): *Bağlantıyı dene* Oracle'da UNISTR
+  ile "şğİçöüı" üretip DUAL'dan geri okur ve veritabanı karakter kümesini gösterir; karakterler bozuk gelirse bağlantı çalışsa da hata
+  verir. docs/06'ya web (PHP-FPM) ve zamanlayıcı / kuyruk (cron, supervisor) kullanıcısı için NLS_LANG adımları eklendi. (M.U)
+- **Fidelio ODBC istemci sürümü düzeltildi** (inceleme 14, docs/06): Oracle'ın Instant Client sayfasına göre 19.x istemci yalnız 11.2 ve
+  üstü sunucuya bağlanır; Fidelio'nun 10.2 sunucusu için kurulum adımları 11.2.0.4 (gerekirse 10.2.0.5) Instant Client'a çevrildi, tam
+  çizelge için MOS Doc ID 207303.1 belirtildi. (M.U)
+- **Veri farkı "görülen" sayacı ve "Yenileri al"** (inceleme 12): görülen kayıt sayısı yeniden aktarılan (rapordan önce gelmiş) kayıtları da
+  bir kez sayar, çift saymaz; *Yenileri al* servis tarafında da yalnız bitmiş varlıkta çalışır. (M.U)
+- **Fidelio partisi ayrı süreçte, kesin süre sınırıyla** (inceleme 11): `pdo_odbc` sorgu zaman aşımını uygulamaz (docs/06 düzeltildi).
+  Her parti kendi PHP sürecinde (`pms:fidelio-batch`) 900 sn sınırla çalışır; aşılırsa süreç durdurulur, hiçbir şey yazılmaz, parti
+  yarıya iner. Kilit üst süreçte, süreç yaşadıkça tutulur (çocuk sahip anahtarıyla devralır). Oracle profil sınırı
+  (CPU_PER_CALL / LOGICAL_READS_PER_CALL) Fidelio yöneticisi için isteğe bağlı adım olarak yazıldı. (M.U)
+- **Fidelio imleç sürümü** (inceleme 10): en yeniden başlatma, başlangıç kimliği / tarihi, strateji gibi konum değişiklikleri imleç
+  sürümünü artırır; parti bitince imleci yalnız başladığı sürüm duruyorsa yazar, parti sürerken yapılan değişiklik kazanır. (M.U)
+- **Fidelio profilinde tekil anahtar, ortak kilit** (inceleme 9): `pms_profiles` (tesis, eski sistem, eski kimlik) tekil. Göç var olan
+  tekrarları silmez / birleştirmez: en eskisi bağlı kalır, diğerleri `fidelio_dup`'a ayrılır, raporlanır ve ekranda uyarılır. Çakışmada
+  aktarım var olan satırı kullanır; parti ve canlı eşitleme aynı kilidi bekler (parti sürerken eşitleme turu atlanır). (M.U)
+- **Fidelio alt okumaları ve istatistik birleştirmeyi izler** (inceleme 8): birleştirilmiş profilin kimlik bildirimi, bağı, kartı,
+  rezervasyonu kalan profile yazılır; konaklama özeti kaynak profil başına tutulur (`pms_legacy_profile_stats`), kalan profilde toplanır.
+  Birleştirilmiş profili yeniden aktarmak toplamları değiştirmez. (M.U)
+- **Fidelio konaklama geçmişi kesimi donar, çift sayım yok** (inceleme 7): kesim günü aktarım başına bir kez okunup profiller imlecinde
+  durur (`stats_cutoff`); kesimden önce ayrılmış ama RS PMS'te olan konaklamalar Fidelio özetinden düşülür. (M.U)
+- **Fidelio penceresi sıklığa göre daralır, "dolu" satırla anlaşılır** (inceleme 6 ve 13): dolu gelen kimlik penceresinin genişliği ve
+  tarih penceresinin gün sayısı görülen sıklığa (kapladığı aralığın iki katı) iner; pencere, sorgunun döndürdüğü satır ROWNUM tavanına
+  değdiyse dolu sayılır (aynı kimliğin birden çok satırı kalan kimlikleri atlatmaz). (M.U)
+- **Fidelio aktarımında uzun değer kaydı düşürmez** (inceleme 5): profil, adres, iletişim, rezervasyon ve booking satırındaki her metin
+  tek merkezde kolonun gerçek uzunluğuna (MariaDB) kesilir, veri farkına ham hâliyle "kesildi" yazılır. MariaDB'de sınandı. (M.U)
+- **Anonimleştirilmiş profil Fidelio'dan yeniden dolmaz** (inceleme 4): `pms_profiles.anonymized_at` (eski anonimleştirmeler değişiklik
+  kaydından işaretlenir). Parti, canlı eşitleme, eksik profil getirme, kimlik / bağ / kart okumaları profili atlar; rezervasyonu yapan adı
+  yazılmaz; tarama aday göstermez ve belge eklenmez. (M.U)
+- **Fidelio aktarımı RS PMS'te değişen profil alt kayıtlarını ezmez** (inceleme 3): adres, iletişim türleri, kimlik belgeleri,
+  üyelik kartları ve bağlar için son aktarımın özeti tutulur (`pms_legacy_child_marks`); personel, tarama, birleştirme ya da API
+  değiştirdiyse / sildiyse yeniden aktarım o türe dokunmaz, silinen bağ ve kart geri gelmez. (M.U)
+- **Fidelio alt okuma hatası imleci ilerletmez** (inceleme 2): parti tek işlemdir; kimlik, bağ, kart, ek misafir ya da konaklama
+  geçmişi okuması hata verirse ya da satır tavanına değerse hiçbir şey yazılmaz, parti yeniden denenir (ikincide yarıya, üçüncüde
+  durur). Tavanda kimlik listesi bölünür, tek profil tavanı aşarsa bağları / kartları sayfa sayfa okunur. Yalnız view yokluğu
+  (ORA-00942) geçilir ve ekranda kalıcı uyarı olur. (M.U)
+- **Fidelio parti aktarımı personelin işini ezmez** (inceleme 1): içeridekiler ve pencere partileri canlı eşitlemeyle aynı kuralı
+  kullanır (elle tarih, oda, kişi, fiyat korunur; elle kesinleşen opsiyonun durumu kalır; elle iptal / giriş / çıkış yapılana dokunulmaz). (M.U)
+- **Şifresiz veri ve veri farkı: ek düzeltmeler.**
+  - Okunamayan (eski anahtarla şifreli) kimlik numarası profil ekranında, ek misafirde ve kayıt kartında "okunamadı" yazar; boş form
+    değeriyle silinmez / ezilmez. Fidelio aktarımı ya da tarama aynı türde yeni numara getirirse onun yerine yazılır.
+  - Veri farkının ham değerlerinde kart numarası (13-19 hane, Luhn) maskelenir, son 4 hane kalır (üyelik kartı hariç).
+  - Veri farkı CSV'sinde `=`, `+`, `-`, `@` ile başlayan hücre etkisizleştirilir.
+  - `pms:legacy-promote`: tarih / sayı çevrilir; uzun ya da türü uymayan değer atlanır, sayılır ve listelenir (yarıda durmaz).
+  - Güvenlik belgesinde bölüm 27.9 oldu. (M.U)
+- **Veri farkı ekranı: doğrulama alanlarının etiketleri** (süzgeç ve karar hatası ekrandaki adla). (M.U)
+- **Otel kararı: misafir verisi şifresiz.** Kimlik / pasaport numarası ve tarama MRZ'si artık düz saklanır; göç mevcut şifreli değerleri
+  yerinde çözer (çözülemeyen satır olduğu gibi kalır, sayılır, raporlanır; yeniden çalıştırmak güvenli; geri alma yeniden şifreler).
+  Arama özeti (HMAC) kalır. ODBC / SMTP / Logo şifreleri, API anahtarları ve kart saklama değişmedi (docs/27 §27.9). (M.U)
+- **Fidelio veri farkı raporu.** Ayarlar → Fidelio aktarımı → *Veri farkı*: Fidelio'da dolu olup RS PMS'te saklanmayan kolonlar ve
+  değer kayıpları (kesildi, tanınmayan kod, okunamadı, birden çok değer), Fidelio şema değişikliği uyarısı. Kayıt başına bir kez sayılır
+  (yeniden aktarım çift saymaz); doluluk, en uzun değer, örnekler, "Alan açılsın mı?" kararı, CSV. Ham değer kayıt başına saklanır;
+  alan açılınca `pms:legacy-promote --field=… --from=…` boş alanlara taşır. (M.U)
+- **Fidelio profil ayrıntısı.** Her profil partisinde yalnız partinin kimlikleriyle: bağlı profiller (IND_FAM_LINKS → profil bağları; bağlı
+  profil yoksa önce getirilir), üyelik kartları (MEMBERCARDINFO → A/R no, IATA, vergi no, sadakat, firma no), Fidelio konaklama / gelir
+  geçmişi (kesimden önce ayrılanlar → profil istatistiğine eklenir, çift sayım yok). Parça okunamazsa parti durmaz; ekranda alt sayılar. (M.U)
+- **Canlı eşitleme: odasız kardeşin girişi günlüğü doldurmaz.** Kardeş kendi kimliğiyle (X-2) yazılır; yapılamayan giriş bir kez "hata"
+  olarak düşer, sonraki turlar tekrar sayısını artırır. (M.U)
+- **Fidelio denetim bulguları 3–6.**
+  - Çok odalı rezervasyon (X, X-2, X-3): canlı eşitlemede iptal, no-show, giriş ve çıkış bütün kardeşlere işler; oda sayısı düşünce
+    fazla kardeşler iptal edilir (canlı eşitleme ve parti aktarımı).
+  - Fidelio'da kesinleşen opsiyon artık donmaz: durum uyar, envanter yeniden sayılır, tarihler tazelenir. Mutabakat opsiyon ↔ kesin çiftini fark sayar.
+  - Parti aktarımı daha önce aktarılmış ve Fidelio'da iptal edilmiş rezervasyonu iptal eder (iptaller varsayılan yine aktarılmaz).
+  - Bakiye aktarımı yeniden çalışınca: devir kaydı yeniden yazılmaz; bakiye değiştiyse "bakiye değişti" hatası, rapordaki toplam folyodaki gerçek tutar.
+  - Tarih değişince eski ve yeni aralığın envanteri yeniden sayılır.
+  - docs/06, docs/18. (M.U)
+- **Fidelio aktarımı: içerideki misafir geçişi ve canlı eşitleme Fidelio'yu taramaz.** Durum süzgeci (`CALCULATEDSTATUS`) indekssizse her
+  sayfada view'ın tamamını tarıyordu.
+  - İçerideki misafirler: yanına geliş aralığı (iş gününden 60 gün geriye – yarın; ekrandan ayarlanır). Kimlik listesi bir kez okunur,
+    imleçte tutulur; partiler listeden yürür. Daha eski gelişler kimlik pencereleriyle gelir, kimse kaybolmaz.
+    Liste okuma süresi ekranda; yönetici *İçeridekileri atla* ile geçişi atlayabilir.
+  - Canlı eşitleme: tek OR süzgeci yerine her biri kendi aralığıyla dört sorgu (içeride, gelişler, çıkışlar, son değişenler); kimlikler PHP'de birleşir.
+  - Koruma: yalnız durum süzgeçli sorgu artık reddedilir. Geçiş `2026_12_27_130000`. docs/06 §6.6. (M.U)
+- **Fidelio aktarımı: pencereli sayfalama (kimlik aralığı varsayılan, tarih penceresi seçenek).** Canlıda view'ın tamamını sıralayan sorgu
+  1 satır için ~20 sn sürdü; artık her parti küçük bir pencere süzer, `ORDER BY` yalnız pencerenin içinde.
+  - Kimlik aralığı: `PROFILE_ID < üst AND PROFILE_ID >= üst − genişlik`, en büyükten. Başlangıç `MAX(PROFILE_ID)` bir kez okunur
+    (ekranda *Başlangıç ID* ile elle de). Genişlik 200; az kayıtta ikiye katlanır, yavaşsa yarıya iner. Rezervasyon `RESERVATION_ID` penceresiyle.
+  - Tarih penceresi (seçenek): 7 günlük pencere geriye, pencere içinde (tarih, kimlik) keyset; tarihi boşlar sonda kimlik penceresiyle.
+  - Alt okumalarda (kimlik listesi) de `ORDER BY` yok; sıra PHP'de.
+  - Koruma genişledi: her sorguda pencere süzgeci şart; ADAY 1'in bütün view'ı sıralayan sorgusu reddedilir.
+  - Ekranda pencere, son / ortalama pencere süresi (ms) ve sayımsız tahmini bitiş (kalan kimliklerden).
+  - *Yenileri al*: aktarım sürerken açılan kayıtlar (önceki başlangıcın üstü).
+  - Geçiş `2026_12_27_120000`: imleç en büyük kimlikten yeniden başlar (yeniden aktarım çift kayıt üretmez). docs/06 §6.6. (M.U)
+- **Fidelio aktarımı: Oracle'a sınırsız sorgu yok (Geliştirici 1):** Kullanıcı: "veri süzmeden okursa çöker."
+  - Her satır sorgusunda seçici WHERE ve ROWNUM tavanı var. `OdbcFidelioSource::assertBounded` ikisi olmayan sorguyu göndermeden reddeder.
+  - İçerideki misafirler de sayfalı (kimlik sırasıyla).
+  - Kimlik sorguları en çok 100 kimlik içerir; satır tavanı kimlik × beklenen satır. Tavana değilirse veri sessizce kesilmez: parti hata verir, küçülür, yeniden dener.
+  - Canlı eşitleme ve günün kayıtları da sayfalı. Kesim günü sorgusu 7 gün / 50.000 satırla sınırlı.
+  - *Bağlantıyı dene* ve Geçiş Merkezi denetimi artık saymaz: DUAL'dan ve profil view'ından tek satır okur.
+    Toplam yalnız *Toplamı say* ile ve uyarıyla sayılır; sayılmamışsa ekranda "toplam bilinmiyor" yazar.
+  - Test: FidelioSyncTest (her yolun SQL'i, koruma, sayımsız deneme, içerideki sayfası, yalnız partinin kimlikleri).
+- **Fidelio aktarımı ADAY 1b-a: ekrandan yönetim ve uyarlanır parti büyüklüğü — Varsayılan (Suite8) (Geliştirici 1):**
+  - **Uyarlanır parti:** 100'den başlar; dolu ve hedef süreden (20 sn) kısa her partiden sonra 10 artar (100 → 110 → 120 …), en büyüğe dek.
+    Hedefi aşınca ×0,75, yavaş parti sınırını (60 sn) aşınca ya da hata olunca yarıya iner; en küçüğün (20) altına inmez. Eksik parti büyütmez.
+    En büyükteyken art arda 3 hızlı partide aralık bir dakika kısalır (en kısa aralık 2 dk).
+  - Varlık başına ayarlar ekrandan: açık / kapalı, başlangıç, artış adımı, en küçük, en büyük (2000), hedef süre, yavaş parti sınırı, aralık, en kısa aralık.
+    Uyarlama kapalıyken büyüklük sabit. Ekranda şimdiki parti, yön (↑ / ↓ / =) ve not ("Parti boyu 100 → 110 (8 sn)").
+  - **Ana anahtarlar:** *Otomatik aktarımı aç / kapat* ve *Tümünü duraklat*. Otomatik açık ama Geçiş Merkezi gölge kipte değilse uyarı.
+    Parti sürerken duraklatılan varlık parti bitince duraklatılmış kalır.
+  - **Menü ve yetki:** Ayarlar menüsünde "Veri aktarımı (Fidelio)". Ekran `setup.options` yerine `setup.migration` yetkisine bağlandı (yönetici, SUP, IT1);
+    bağlantı şifresi ve toplu aktarım Geçiş Merkezi yetkisinde. Komut satırı gerekmez.
+  - Belge: docs/06 §6.6 (operatör kılavuzu: düşük başlayın, sistem kendisi hızlanır), docs/27. Test: FidelioSyncTest.
 - **Denetim 8 (ek): santral dinleyicisi açık işlem varken veritabanı bağlantısını bırakmaz; testler MariaDB'de de geçer:** dinleyici
   MariaDB zaman aşımına karşı her turda bağlantıyı bırakıyor. Açık bir işlem varken bırakmak işlemi sessizce geri alır. Artık yalnız
   işlem yokken bırakılır; dinleyicide tur sonunda işlem açık kalmaz, davranış değişmez. MariaDB'de testin işlemi geri alınıyordu ve

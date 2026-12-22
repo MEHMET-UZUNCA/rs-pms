@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Support\Like;
-use App\Domain\Migration\Center\LiveSyncService;
+use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Center\MigrationCenter;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\SourceRegistry;
@@ -110,15 +110,16 @@ class MigrationCenterController extends Controller
         return back()->with('migration_checks', $this->center->prerequisites(app(Property::class)->id, true));
     }
 
-    public function live(Request $request, LiveSyncService $live): RedirectResponse
+    /** Şimdi eşitle: web isteği Fidelio okumaz; istek sıraya girer, zamanlayıcı ayrı süreçte kesin sınırla çalıştırır (docs/06 §6.6). */
+    public function live(Request $request, FidelioRequests $requests): RedirectResponse
     {
         $p = app(Property::class);
         if (! MigrationSettings::for($p->id)->shadow()) {
             return back()->with('error', __('pms.migration.err_mode'));
         }
-        $r = $live->run($p->id, $request->user()->id);
+        $r = $requests->queue($p->id, 'live', null, $request->user()->id);
 
-        return back()->with(isset($r['error']) ? 'error' : 'status', isset($r['error']) ? __('pms.migration.live_failed', ['error' => $r['error']]) : __('pms.migration.live_done', $r));
+        return back()->with('status', __($r->duplicate ? 'pms.fidelio_sync.already_queued' : 'pms.fidelio_sync.queued'));
     }
 
     /** SORU-12: anlaşmalı fiyatlar eski PMS'in CSV dışa aktarımından (profil eski no, fiyat kodu, başlangıç, bitiş, sıra). */

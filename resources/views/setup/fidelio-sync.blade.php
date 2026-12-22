@@ -16,17 +16,79 @@
     <div class="flex flex-1 min-h-0">
         <aside class="w-52 shrink-0 border-r border-line p-2 overflow-auto max-lg:hidden">@include('setup._tree')</aside>
         <div class="flex-1 min-w-0 overflow-auto p-4 flex flex-col gap-4">
+            @include('setup._fidelio-tabs', ['active' => 'sync'])
             @if ($errors->any())<div class="flash flash-error max-w-6xl" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
             @unless ($odbc)<div class="flash flash-error max-w-6xl" data-no-odbc>{{ __('pms.fidelio_sync.no_odbc') }}</div>@endunless
+            @if ($duplicates)
+                <div class="flash flash-error max-w-6xl" data-legacy-duplicates>{{ __('pms.fidelio_sync.duplicates', ['count' => count($duplicates), 'list' => collect($duplicates)->take(20)->map(fn ($d) => $d['legacy_id'].' (#'.$d['kept'].' ← #'.implode(', #', $d['detached']).')')->implode('; ')]) }}</div>
+            @endif
+            @if ($settings['missing_views'])
+                <div class="flash flash-error max-w-6xl" data-missing-views>{{ __('pms.fidelio_sync.missing_views', ['views' => implode(', ', array_map(fn ($v) => __('pms.fidelio_sync.parts.'.$v), array_keys($settings['missing_views'])))]) }}</div>
+            @endif
 
-            <div class="flex flex-wrap items-center gap-3 text-[13px]" data-sync-status>
+            @unless ($heartbeat)<div class="flash flash-error max-w-6xl" data-no-heartbeat>{{ __('pms.fidelio_sync.no_heartbeat', ['minutes' => \App\Domain\Migration\Sync\FidelioSyncService::HEARTBEAT_MINUTES]) }}</div>@endunless
+            @if ($requests->isNotEmpty())
+                <div class="win !min-h-fit max-w-6xl text-[13px]" data-sync-requests>
+                    <div class="px-3 py-2 border-b border-line font-semibold">{{ __('pms.fidelio_sync.requests_title') }}
+                        <span class="font-normal text-muted text-[12px]">{{ __('pms.fidelio_sync.requests_hint', ['seconds' => \App\Domain\Migration\Sync\FidelioSyncService::HARD_SECONDS]) }}</span></div>
+                    <table class="w-full">
+                        <tbody>
+                        @foreach ($requests as $r)
+                            @php $res = (array) json_decode((string) $r->result, true); @endphp
+                            <tr class="border-b border-line last:border-0" data-request="{{ $r->kind }}" data-request-state="{{ $r->status }}">
+                                <td class="px-3 py-1">{{ __('pms.fidelio_sync.request_kinds.'.$r->kind) }}@if ($r->entity) · {{ __('pms.fidelio_sync.entities.'.$r->entity) }}@endif</td>
+                                <td class="px-3 py-1"><span @class(['rounded px-2 py-0.5 text-[12px] font-semibold', 'bg-ok/15 text-ok' => $r->status === 'done',
+                                    'bg-brand-50 text-brand-600' => in_array($r->status, ['queued', 'running'], true), 'bg-danger/10 text-danger' => $r->status === 'failed'])>{{ __('pms.fidelio_sync.request_states.'.$r->status) }}</span></td>
+                                <td class="px-3 py-1 text-muted whitespace-nowrap">{{ $at($r->created_at) }}@if ($r->finished_at) → {{ $at($r->finished_at) }}@endif</td>
+                                <td class="px-3 py-1 w-full">
+                                    @if ($r->status === 'failed')<span class="text-danger">{{ $r->error }}</span>
+                                    @elseif ($r->status === 'done')
+                                        @switch($r->kind)
+                                            @case('test'){{ $res['message'] ?? '' }}@break
+                                            @case('estimate'){{ __('pms.fidelio_sync.estimated', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'count' => $fmt($res['count'] ?? 0)]) }}@break
+                                            @case('batch'){{ __('pms.fidelio_sync.batch_done', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'rows' => $res['rows'] ?? 0, 'created' => $res['created'] ?? 0, 'updated' => $res['updated'] ?? 0, 'seconds' => $res['seconds'] ?? 0]) }}@break
+                                            @case('balances'){{ __('pms.fidelio_sync.balances_done', ['windows' => $res['windows'] ?? 0, 'posted' => $res['posted'] ?? 0, 'fidelio' => $money($res['fidelio_balance'] ?? 0), 'imported' => $money($res['imported_balance'] ?? 0), 'failed' => $res['failed'] ?? 0]) }}@break
+                                            @case('live'){{ __('pms.migration.live_done', $res + ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'flagged' => 0, 'imported' => 0, 'failed' => 0]) }}@break
+                                            @default{{ __('pms.fidelio_sync.trial_read') }}: {{ $fmt($res['read'] ?? 0) }}
+                                        @endswitch
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+
+            @if ($trial)
+                <div class="win !min-h-fit p-3 max-w-6xl text-[13px]" data-trial-result>
+                    <div class="font-semibold">{{ __('pms.fidelio_sync.trial_title', ['at' => $at($trial['at'] ?? null), 'seconds' => number_format(($trial['ms'] ?? 0) / 1000, 1, ',', '.')]) }}</div>
+                    <div class="flex flex-wrap gap-4 mt-1">
+                        @foreach (['read', 'created', 'updated', 'protected', 'truncated', 'failed'] as $k)
+                            <span data-trial="{{ $k }}">{{ __('pms.fidelio_sync.trial_'.$k) }}: <b>{{ $fmt($trial[$k] ?? 0) }}</b></span>
+                        @endforeach
+                    </div>
+                    @foreach ($trial['errors'] ?? [] as $e)<div class="text-danger text-[12px]">{{ $e }}</div>@endforeach
+                    <p class="text-[12px] text-muted mt-1">{{ __('pms.fidelio_sync.trial_hint') }}</p>
+                </div>
+            @endif
+
+            <div class="flex flex-wrap items-center gap-3 text-[13px] max-w-6xl" data-sync-status>
                 <span @class(['rounded px-2 py-0.5 font-semibold', 'bg-ok/15 text-ok' => $settings['auto'], 'bg-panel text-muted' => ! $settings['auto']])>
                     {{ $settings['auto'] ? __('pms.fidelio_sync.auto_on') : __('pms.fidelio_sync.auto_off') }}</span>
+                <form method="POST" action="{{ route('setup.fidelio-sync.master', $settings['auto'] ? 'auto_off' : 'auto_on') }}" data-sync-master="auto">@csrf
+                    <button @class(['btn !h-7', 'btn-primary' => ! $settings['auto']])>{{ $settings['auto'] ? __('pms.fidelio_sync.auto_off_button') : __('pms.fidelio_sync.auto_on_button') }}</button></form>
+                <form method="POST" action="{{ route('setup.fidelio-sync.master', 'pause_all') }}" data-sync-master="pause_all">@csrf
+                    <button class="btn !h-7">{{ __('pms.fidelio_sync.pause_all') }}</button></form>
                 <span class="text-muted">{{ __('pms.fidelio_sync.last_run') }}: {{ $at($settings['last_run_at']) }}</span>
                 @if ($settings['fidelio_closed_date'])
                     <span class="text-muted">· {{ __('pms.fidelio_sync.closed_date') }}: {{ \Illuminate\Support\Carbon::parse($settings['fidelio_closed_date'])->format('d.m.Y') }}</span>
                 @endif
             </div>
+            @if ($settings['auto'] && ! $shadow)
+                <div class="flash flash-error max-w-6xl" data-sync-not-shadow>{{ __('pms.fidelio_sync.not_shadow') }}
+                    @can('permission', 'setup.migration')<a class="underline" href="{{ route('setup.migration') }}">{{ __('pms.menu.migration_center') }}</a>@endcan</div>
+            @endif
 
             @foreach ($cursors as $entity => $row)
                 @php
@@ -51,10 +113,17 @@
                             @elseif ($c->status === 'paused')
                                 <form method="POST" action="{{ $act('resume') }}">@csrf<button class="btn btn-primary !h-7" data-sync-resume>{{ __('pms.fidelio_sync.resume') }}</button></form>
                             @endif
+                            @if ($c->phase === 'in_house')
+                                <form method="POST" action="{{ $act('skip_in_house') }}" onsubmit="return confirm(@js(__('pms.fidelio_sync.skip_in_house_confirm')))">@csrf
+                                    <button class="btn !h-7" data-sync-skip-in-house>{{ __('pms.fidelio_sync.skip_in_house') }}</button></form>
+                            @endif
+                            @if ($c->status === 'done' && $c->strategy === 'id' && $c->start_id !== null)
+                                <form method="POST" action="{{ $act('catchup') }}">@csrf<button class="btn btn-primary !h-7" data-sync-catchup>{{ __('pms.fidelio_sync.catchup') }}</button></form>
+                            @endif
                             @if ($c->status !== 'done')
                                 <form method="POST" action="{{ $act('run') }}">@csrf<button class="btn !h-7" data-sync-run>{{ __('pms.fidelio_sync.run') }}</button></form>
                             @endif
-                            <form method="POST" action="{{ $act('estimate') }}">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.estimate') }}</button></form>
+                            <form method="POST" action="{{ $act('estimate') }}" onsubmit="return confirm(@js(__('pms.fidelio_sync.estimate_confirm')))">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.estimate') }}</button></form>
                             <form method="POST" action="{{ $act('restart') }}" onsubmit="return confirm(@js(__('pms.fidelio_sync.restart_confirm')))">@csrf
                                 <button class="btn !h-7">{{ __('pms.fidelio_sync.restart') }}</button></form>
                         </div>
@@ -72,13 +141,35 @@
                             <div class="text-muted">{{ __('pms.fidelio_sync.counts', ['processed' => $fmt($c->processed), 'created' => $fmt($c->created), 'updated' => $fmt($c->updated),
                                 'skipped' => $fmt($c->skipped), 'failed' => $fmt($c->failed)]) }} · {{ __('pms.fidelio_sync.batches', ['count' => $fmt($c->batches)]) }}</div>
                             <div class="text-muted">{{ __('pms.fidelio_sync.imported_'.$entity, ['count' => $fmt($imported[$entity])]) }}</div>
+                            @if ($entity === 'profiles')
+                                <div class="text-muted" data-sync-details>{{ __('pms.fidelio_sync.detail_counts', ['links' => $fmt($detailCounts['links']), 'cards' => $fmt($detailCounts['cards']),
+                                    'documents' => $fmt($detailCounts['documents']), 'stats' => $fmt($detailCounts['stats'])]) }}</div>
+                            @endif
                             <div>{{ __('pms.fidelio_sync.phase') }}: {{ __('pms.fidelio_sync.phases.'.$c->phase) }}
                                 · {{ __('pms.fidelio_sync.oldest') }}: <b data-sync-oldest>{{ $p['oldest'] ? \Illuminate\Support\Carbon::parse($p['oldest'])->format('d.m.Y') : '—' }}</b></div>
+                            <div data-sync-window="{{ $c->strategy }}">{{ __('pms.fidelio_sync.strategies.'.$c->strategy) }}:
+                                @if ($c->phase === 'in_house')
+                                    {{ __('pms.fidelio_sync.window_in_house', ['days' => $c->in_house_days, 'count' => $c->in_house_ids !== null ? count((array) json_decode($c->in_house_ids, true)) : '—']) }}
+                                @elseif ($c->phase === 'dated')
+                                    {{ __('pms.fidelio_sync.window_date', ['to' => $c->window_to ? \Illuminate\Support\Carbon::parse($c->window_to)->format('d.m.Y') : '—', 'days' => $c->window_days]) }}
+                                @elseif ($c->phase !== 'in_house')
+                                    {{ __('pms.fidelio_sync.window_id', ['start' => $c->start_id ?? '—', 'upper' => $c->last_id ?? '—', 'span' => $fmt($c->span)]) }}@if ($c->floor_id) · {{ __('pms.fidelio_sync.floor', ['id' => $c->floor_id]) }}@endif
+                                @endif
+                                @if ($c->last_window_ms !== null)
+                                    · <span data-sync-window-ms>{{ __('pms.fidelio_sync.window_ms', ['ms' => $fmt($c->last_window_ms), 'avg' => $fmt($p['window_ms_avg'])]) }}</span>
+                                @endif
+                            </div>
+                            <div data-sync-size>{{ __('pms.fidelio_sync.current_size', ['count' => $fmt($c->batch_size)]) }}
+                                <span @class(['font-semibold', 'text-ok' => $c->trend === 'up', 'text-danger' => $c->trend === 'down', 'text-muted' => $c->trend !== 'up' && $c->trend !== 'down'])
+                                      data-sync-trend="{{ $c->trend ?? 'same' }}" title="{{ __('pms.fidelio_sync.trend.'.($c->trend ?? 'same')) }}">{{ ['up' => '↑', 'down' => '↓'][$c->trend] ?? '=' }}</span>
+                                · {{ $c->adaptive ? __('pms.fidelio_sync.adaptive_on', ['min' => $c->min_batch, 'max' => $c->max_batch]) : __('pms.fidelio_sync.adaptive_off') }}
+                                · {{ __('pms.fidelio_sync.every_n', ['minutes' => $c->every_minutes]) }}</div>
                             <div>{{ __('pms.fidelio_sync.per_hour', ['count' => $fmt($p['per_hour'])]) }}
                                 @if ($p['measured_per_hour']) · <span class="text-muted">{{ __('pms.fidelio_sync.measured', ['count' => $fmt($p['measured_per_hour'])]) }}</span>@endif</div>
                             @if ($p['eta_hours'] !== null)
                                 <div data-sync-eta>{{ $p['eta_hours'] > 48 ? __('pms.fidelio_sync.eta_days', ['days' => number_format($p['eta_hours'] / 24, 1, ',', '.')])
-                                    : __('pms.fidelio_sync.eta', ['hours' => number_format($p['eta_hours'], 1, ',', '.')]) }}</div>
+                                    : __('pms.fidelio_sync.eta', ['hours' => number_format($p['eta_hours'], 1, ',', '.')]) }}
+                                    @if ($p['from_ids'])<span class="text-muted">({{ __('pms.fidelio_sync.eta_from_ids', ['count' => $fmt($p['remaining'])]) }})</span>@endif</div>
                             @endif
                             @if ($c->last_run_at)
                                 <div>{{ __('pms.fidelio_sync.last_batch', ['at' => $at($c->last_run_at), 'rows' => $fmt($c->last_rows), 'seconds' => number_format(((int) $c->last_duration_ms) / 1000, 1, ',', '.')]) }}</div>
@@ -90,8 +181,8 @@
                             @if ($c->status === 'paused')<div class="text-danger">{{ __('pms.fidelio_sync.paused_hint', ['max' => $max]) }}</div>@endif
                             @if ($d)
                                 <div class="text-muted">{{ __('pms.fidelio_sync.details') }}:
-                                    @foreach (['guests', 'profiles_fetched', 'nights', 'tc_added', 'nationality_set'] as $k)@if (! empty($d[$k]))<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $fmt($d[$k])]) }}</span> @endif @endforeach
-                                    @if (! empty($d['identities_error']))<span class="text-danger">{{ __('pms.fidelio_sync.detail.identities_error', ['count' => $d['identities_error']]) }}</span> @endif
+                                    @foreach (['guests', 'profiles_fetched', 'nights', 'tc_added', 'nationality_set', 'links_added', 'link_profiles_fetched', 'cards_added', 'cards_taken', 'stats_profiles'] as $k)@if (! empty($d[$k]))<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $fmt($d[$k])]) }}</span> @endif @endforeach
+                                    @foreach (['identities_error', 'links_error', 'cards_error', 'stats_error'] as $k)@if (! empty($d[$k]))<span class="text-danger">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $d[$k]]) }}</span> @endif @endforeach
                                     @foreach ($d['skipped'] ?? [] as $why => $n)<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.skipped', ['reason' => $why, 'count' => $n]) }}</span> @endforeach
                                     @foreach ($d['missing_codes'] ?? [] as $kind => $codes)<span class="whitespace-nowrap text-danger">{{ __('pms.fidelio_sync.missing', ['kind' => $kind, 'codes' => implode(', ', array_keys((array) $codes))]) }}</span> @endforeach
                                 </div>
@@ -100,14 +191,40 @@
                         <form method="POST" action="{{ route('setup.fidelio-sync.entity', $entity) }}" class="grid grid-cols-2 gap-x-3 gap-y-2 content-start" data-sync-settings="{{ $entity }}">
                             @csrf
                             <div class="col-span-2 font-semibold">{{ __('pms.fidelio_sync.settings') }}</div>
-                            <div><label class="field-label" for="{{ $entity }}-batch">{{ __('pms.fidelio_sync.batch_size') }}</label>
-                                <input id="{{ $entity }}-batch" name="batch_size" value="{{ $c->batch_size }}" inputmode="numeric" class="input"></div>
-                            <div><label class="field-label" for="{{ $entity }}-every">{{ __('pms.fidelio_sync.every') }} … {{ __('pms.fidelio_sync.minutes') }}</label>
-                                <input id="{{ $entity }}-every" name="every_minutes" value="{{ $c->every_minutes }}" inputmode="numeric" class="input"></div>
-                            <div><label class="field-label" for="{{ $entity }}-stop">{{ __('pms.fidelio_sync.stop_at') }}</label>
+                            <label class="col-span-2 flex items-center gap-2"><input type="checkbox" name="adaptive" value="1" @checked($c->adaptive)> {{ __('pms.fidelio_sync.adaptive') }}</label>
+                            <div><label class="field-label" for="{{ $entity }}-start_batch">{{ __('pms.fidelio_sync.start_batch') }}</label>
+                                <input id="{{ $entity }}-start_batch" name="start_batch" value="{{ old('start_batch', $c->start_batch) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-step">{{ __('pms.fidelio_sync.step') }}</label>
+                                <input id="{{ $entity }}-step" name="step" value="{{ old('step', $c->step) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-min_batch">{{ __('pms.fidelio_sync.min_batch') }}</label>
+                                <input id="{{ $entity }}-min_batch" name="min_batch" value="{{ old('min_batch', $c->min_batch) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-max_batch">{{ __('pms.fidelio_sync.max_batch') }}</label>
+                                <input id="{{ $entity }}-max_batch" name="max_batch" value="{{ old('max_batch', $c->max_batch) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-target_seconds">{{ __('pms.fidelio_sync.target_seconds') }}</label>
+                                <input id="{{ $entity }}-target_seconds" name="target_seconds" value="{{ old('target_seconds', $c->target_seconds) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-slow_seconds">{{ __('pms.fidelio_sync.slow_seconds') }}</label>
+                                <input id="{{ $entity }}-slow_seconds" name="slow_seconds" value="{{ old('slow_seconds', $c->slow_seconds) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-every_minutes">{{ __('pms.fidelio_sync.every_minutes') }}</label>
+                                <input id="{{ $entity }}-every_minutes" name="every_minutes" value="{{ old('every_minutes', $c->every_minutes) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-min_every_minutes">{{ __('pms.fidelio_sync.min_every_minutes') }}</label>
+                                <input id="{{ $entity }}-min_every_minutes" name="min_every_minutes" value="{{ old('min_every_minutes', $c->min_every_minutes) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-strategy">{{ __('pms.fidelio_sync.strategy') }}</label>
+                                <select id="{{ $entity }}-strategy" name="strategy" class="input">@foreach (\App\Domain\Migration\Sync\FidelioSyncService::STRATEGIES as $st)
+                                    <option value="{{ $st }}" @selected(old('strategy', $c->strategy) === $st)>{{ __('pms.fidelio_sync.strategies.'.$st) }}</option>@endforeach</select></div>
+                            <div><label class="field-label" for="{{ $entity }}-start_id">{{ __('pms.fidelio_sync.start_id') }}</label>
+                                <input id="{{ $entity }}-start_id" name="start_id" value="{{ old('start_id', $c->start_id) }}" inputmode="numeric" class="input" placeholder="MAX"></div>
+                            <div><label class="field-label" for="{{ $entity }}-span">{{ __('pms.fidelio_sync.span') }}</label>
+                                <input id="{{ $entity }}-span" name="span" value="{{ old('span', $c->span) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-start_date">{{ __('pms.fidelio_sync.start_date') }}</label>
+                                <input id="{{ $entity }}-start_date" name="start_date" type="date" value="{{ old('start_date', $c->start_date ? substr((string) $c->start_date, 0, 10) : '') }}" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-window_days">{{ __('pms.fidelio_sync.window_days') }}</label>
+                                <input id="{{ $entity }}-window_days" name="window_days" value="{{ old('window_days', $c->window_days) }}" inputmode="numeric" class="input"></div>
+                            @if ($entity === 'reservations')
+                                <div><label class="field-label" for="{{ $entity }}-in_house_days">{{ __('pms.fidelio_sync.in_house_days') }}</label>
+                                    <input id="{{ $entity }}-in_house_days" name="in_house_days" value="{{ old('in_house_days', $c->in_house_days) }}" inputmode="numeric" class="input"></div>
+                            @endif
+                            <div class="col-span-2"><label class="field-label" for="{{ $entity }}-stop">{{ __('pms.fidelio_sync.stop_at') }}</label>
                                 <input id="{{ $entity }}-stop" name="stop_at" type="date" value="{{ $c->stop_at ? substr((string) $c->stop_at, 0, 10) : '' }}" class="input"></div>
-                            <div><label class="field-label" for="{{ $entity }}-slow">{{ __('pms.fidelio_sync.slow_seconds') }}</label>
-                                <input id="{{ $entity }}-slow" name="slow_seconds" value="{{ $c->slow_seconds }}" inputmode="numeric" class="input"></div>
                             <div class="col-span-2 flex items-end gap-2">
                                 <div><label class="field-label" for="{{ $entity }}-qf">{{ __('pms.fidelio_sync.quiet_from') }}</label>
                                     <input id="{{ $entity }}-qf" name="quiet_from" type="time" value="{{ $c->quiet_from }}" class="input"></div>
@@ -115,7 +232,7 @@
                                 <div><label class="field-label sr-only" for="{{ $entity }}-qt">{{ __('pms.fidelio_sync.quiet_to') }}</label>
                                     <input id="{{ $entity }}-qt" name="quiet_to" type="time" value="{{ $c->quiet_to }}" class="input"></div>
                             </div>
-                            <p class="col-span-2 text-muted">{{ __('pms.fidelio_sync.stop_at_hint') }} {{ __('pms.fidelio_sync.quiet_hint') }}</p>
+                            <p class="col-span-2 text-muted">{{ __('pms.fidelio_sync.adaptive_hint') }} {{ __('pms.fidelio_sync.window_hint') }} {{ __('pms.fidelio_sync.stop_at_hint') }} {{ __('pms.fidelio_sync.quiet_hint') }}</p>
                             <div class="col-span-2"><button class="btn">{{ __('pms.fidelio_sync.save_entity') }}</button></div>
                         </form>
                     </div>
@@ -143,7 +260,8 @@
                     <div class="flex items-center gap-2"><label class="field-label !mb-0" for="balance_code">{{ __('pms.fidelio_sync.balance_code') }}</label>
                         <input id="balance_code" name="balance_code" value="{{ $v('balance_code') }}" maxlength="10" class="input !w-20"></div>
                     <div class="col-span-2 flex items-center gap-2"><button class="btn btn-primary">{{ __('pms.common.save') }}</button>
-                        <button class="btn" formaction="{{ route('setup.fidelio-sync.test') }}" formnovalidate>{{ __('pms.fidelio_sync.test') }}</button></div>
+                        <button class="btn" formaction="{{ route('setup.fidelio-sync.test') }}" formnovalidate>{{ __('pms.fidelio_sync.test') }}</button>
+                        <button class="btn" formaction="{{ route('setup.fidelio-sync.trial') }}" formnovalidate data-sync-trial>{{ __('pms.fidelio_sync.trial') }}</button></div>
                     <p class="col-span-2 text-[12px] text-muted">{{ __('pms.fidelio_sync.test_hint') }}</p>
                 </form>
 

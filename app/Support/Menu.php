@@ -92,6 +92,7 @@ class Menu
                 ['global_settings', $can('setup.options') ? route('setup.global') : null],
                 ['services', $can('setup.options') ? route('setup.services') : null],
                 ['migration_center', $can('setup.migration') ? route('setup.migration') : null],
+                ['fidelio_import', $can('setup.migration') ? route('setup.fidelio-sync') : null],
             ],
         ];
     }

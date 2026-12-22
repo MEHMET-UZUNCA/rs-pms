@@ -12,7 +12,7 @@ düzeltildi. Sunucu tarafı başlık önerileri docs/15 §15.3'te.
 |---|---|---|---|
 | G-1 | Düşük | Kuyruğa alma / çıkarma (Queue Rooms) yalnız `reservations.view` istiyordu; görüntüleme yetkilisi rezervasyonu kuyruğa alabiliyordu | `reservations.checkin` gerekir; düğmeler yetkisize görünmez |
 | G-2 | Düşük | Girişte bilinmeyen, pasif ya da kilitli kullanıcıda şifre özeti denetlenmiyordu; cevap süresinden kullanıcı adının varlığı / durumu anlaşılabiliyordu | Şifre her durumda bcrypt ile denetlenir (bilinmeyende sahte özet) |
-| G-3 | Orta | Tarama kutusunda okunan MRZ (belge no, ad, doğum tarihi) `pms_scan_inbox.mrz` sütununda düz JSON duruyordu; KVKK anonimleştirmesi taramalardaki MRZ ve tanı metnini silmiyordu | MRZ APP_KEY ile şifreli (göç eski kayıtları şifreler, sütun metin); anonimleştirme bağlı taramaların MRZ, tanı metni ve önerilerini siler |
+| G-3 | Orta | Tarama kutusunda okunan MRZ (belge no, ad, doğum tarihi) `pms_scan_inbox.mrz` sütununda düz JSON duruyordu; KVKK anonimleştirmesi taramalardaki MRZ ve tanı metnini silmiyordu | Anonimleştirme bağlı taramaların MRZ, tanı metni ve önerilerini siler. MRZ şifrelemesi otel kararıyla kaldırıldı (§27.9) |
 | G-4 | Orta | Kimlik / pasaport numarası arama özeti düz SHA-256 idi; veritabanı sızarsa 11 haneli kimlik numaraları denenerek bulunabilirdi | Özet APP_KEY’e bağlı HMAC-SHA-256; göç var olan özetleri yeniden hesaplar; APP_KEY değişirse `pms:rehash-documents` |
 | G-5 | Orta | Web API anahtarlarının bitiş süresi yoktu; sızan anahtar kapatılana kadar sonsuza dek geçerliydi | `pms_api_clients.expires_at`; yeni anahtar varsayılan 365 gün (`--days`, 0 = süresiz), süresi dolan 401; `--list` bitişi gösterir. Kapsam (web / rooms) zaten vardı |
 | G-6 | Orta | Oturum çerezinin `Secure` bayrağı yalnız `SESSION_SECURE_COOKIE` girilirse açılıyordu; "Beni hatırla" çerezi Laravel varsayılanı ~400 gün geçerliydi (ortak ön büro bilgisayarı) | `APP_URL` https ise çerez varsayılan Secure; "Beni hatırla" 12 saat (`AUTH_REMEMBER_MINUTES`). HttpOnly ve SameSite=Lax zaten açık |
@@ -288,12 +288,13 @@ Eski Türkçe adreslerin 301 yönlendirmeleri (`LegacyRedirectController`) ve sa
 | PUT | `/settings/exchange-rates/source` | setup.exchange.source | setup.exchange_rates |
 | PUT | `/settings/exchange-rates/{currency}` | setup.exchange.update | setup.exchange_rates |
 | GET | `/settings/exchange-rates/{currency}/edit` | setup.exchange.edit | setup.exchange_rates |
-| GET | `/settings/fidelio-import` | setup.fidelio-sync | setup.options |
-| POST | `/settings/fidelio-import` | setup.fidelio-sync.save | setup.options |
-| POST | `/settings/fidelio-import/balances` | setup.fidelio-sync.balances | setup.options |
-| POST | `/settings/fidelio-import/entity/{entity}` | setup.fidelio-sync.entity | setup.options |
-| POST | `/settings/fidelio-import/entity/{entity}/{action}` | setup.fidelio-sync.control | setup.options |
-| POST | `/settings/fidelio-import/test` | setup.fidelio-sync.test | setup.options |
+| GET | `/settings/fidelio-import` | setup.fidelio-sync | setup.migration |
+| POST | `/settings/fidelio-import` | setup.fidelio-sync.save | setup.migration |
+| POST | `/settings/fidelio-import/balances` | setup.fidelio-sync.balances | setup.migration |
+| POST | `/settings/fidelio-import/entity/{entity}` | setup.fidelio-sync.entity | setup.migration |
+| POST | `/settings/fidelio-import/entity/{entity}/{action}` | setup.fidelio-sync.control | setup.migration |
+| POST | `/settings/fidelio-import/master/{action}` | setup.fidelio-sync.master | setup.migration |
+| POST | `/settings/fidelio-import/test` | setup.fidelio-sync.test | setup.migration |
 | GET | `/settings/general` | setup.global | setup.options |
 | POST | `/settings/general/{tab}` | setup.global.update | setup.options |
 | GET | `/settings/inspection-checklists` | setup.inspection-checklists.index | setup.rooms |
@@ -511,8 +512,9 @@ bağlantı olmadığını denetler.
 ## 27.6 Gizli bilgiler
 
 - Loglarda kart numarası, kimlik numarası, şifre yok (log çağrıları tarandı). CSP bildirimi adreslerin sorgu dizesini atar.
-- Şifreli alanlar (`Crypt::encryptString`, APP_KEY): kimlik / pasaport numarası, tarama MRZ'si (G-3), Fidelio ODBC şifresi. Belge araması
-  HMAC özetiyle (G-4). Kartta yalnız son 4 hane ve ödeme sağlayıcısının belirteci; kart numarası saklanmaz.
+- Şifreli alanlar (`Crypt::encryptString`, APP_KEY): Fidelio ODBC şifresi, SMTP / Logo / arayüz şifreleri ve API anahtarları.
+  Kimlik / pasaport numarası ve tarama MRZ'si otel kararıyla düz (§27.9). Belge araması HMAC özetiyle (G-4).
+  Kartta yalnız son 4 hane ve ödeme sağlayıcısının belirteci; kart numarası saklanmaz.
 - Logo: otel bilgileri verene kadar hiçbir kimlik bilgisi yok; girilecek şifre ekrandan, şifreli saklanacak.
 - `.gitignore`: `.env`, `/phpunit*.local.xml`, `storage/app/private`.
 - APP_KEY değişirse: şifreli alanlar okunamaz; belge özetleri `php artisan pms:rehash-documents` ile yenilenir (docs/03).
@@ -566,3 +568,23 @@ ya da ters vekil yok. Uygulamada `trustProxies()` çağrısı ve `trustedproxy` 
 `X-Forwarded-For/Host/Proto` yok sayılır, istemci IP'si `REMOTE_ADDR`'dir (giriş sınırı ve değişiklik kaydı bu IP'yi kullanır). `'*'`
 kullanılmaz. Otel ileride önüne vekil koyarsa yalnız o vekilin IP'si `bootstrap/app.php` içinde `$middleware->trustProxies(at: ['10.0.0.5'])`
 ile verilir. Test: `SecurityHardeningTest::test_forwarded_headers_are_not_trusted`. (Laravel 13.45 `'*'` için "her adrese güven" davranışını geri aldı; `'*'` yine yalnız çağıran adrese güvenir.)
+
+## 27.9 Otel kararı: veriler şifresiz
+
+Otel kararı: misafir ve profil verisi veritabanında **şifresiz** durur (raporlar, Fidelio karşılaştırması ve yedekten okunabilirlik için).
+Koruma veritabanı erişimiyle (kullanıcı, ağ, yedek şifrelemesi) ve ekran izinleriyle sağlanır.
+
+- **Düz tutulan kolonlar:** `pms_profile_identities.document_number` (kimlik / pasaport no), `pms_scan_inbox.mrz` (tarama MRZ'si, G-3
+  şifrelemesi kaldırıldı). Diğer misafir alanları (ad, adres, iletişim, doğum tarihi) zaten düzdü.
+- **Şifreli kalanlar:** kullanıcı şifre özetleri (bcrypt), Fidelio ODBC / SMTP / Logo / arayüz şifreleri, API anahtarları, APP_KEY.
+  Kart saklama değişmedi: yalnız maskeli numara ve sağlayıcı belirteci.
+- **Arama özeti kalır:** `document_number_hash` (HMAC, G-4) eşleştirme ve tekrar profil bulmada kullanılır.
+- **Göç (`2026_12_27_150000_plain_guest_data`):** şifreli değerleri yerinde çözer. APP_KEY değişmiş olduğu için çözülemeyen satır olduğu
+  gibi kalır, boşaltılmaz; sayılır ve `pms_settings` → `plain_data_report` (tablo → satır kimlikleri) ile log uyarısına yazılır.
+  Yarıda kesilirse yeniden çalıştırmak güvenli (düz değere dokunulmaz). Geri alma (`migrate:rollback`) yeniden şifreler.
+- **Okunamayan numara:** `App\Support\PlainData::read` her iki biçimi okur. Çözülemeyen numara profil ekranında, ek misafir listesinde
+  ve kayıt kartında "okunamadı" yazar (boş basılmaz). Profil kaydedilirken boş bırakılan numara okunamayan kaydı silmez, ezmez;
+  satır ✕ ile kaldırılırsa silinir, yeni numara yazılırsa değişir. Fidelio aktarımı ya da tarama aynı türde yeni numara getirirse
+  okunamayan kaydın yerine yazılır. Eski anahtar bulunursa
+  `.env`'e geçici olarak `APP_PREVIOUS_KEYS` eklenip göç yeniden çalıştırılır.
+- KVKK anonimleştirmesi değişmedi: belgeler silinir, taramaların MRZ'si boşaltılır.

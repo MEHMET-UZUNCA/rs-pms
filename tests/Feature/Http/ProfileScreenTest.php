@@ -156,7 +156,7 @@ class ProfileScreenTest extends DomainTestCase
         $this->assertSame('+905331234567', $p->communications()->where('type', 'mobile')->value('value_normalized'));
         $doc = DB::table('pms_profile_identities')->where('profile_id', $p->id)->sole();
         $this->assertSame('passport', $doc->document_type);
-        $this->assertStringNotContainsString('1234567', $doc->document_number);   // şifreli
+        $this->assertSame('U 1234567', $doc->document_number);   // düz (otel kararı, docs/27 §27.9)
         $this->assertSame(ProfileService::documentHash('u1234567'), $doc->document_number_hash);
         $this->assertNotSame(hash('sha256', 'U1234567'), $doc->document_number_hash);   // Güvenlik G-4: anahtarlı özet (HMAC)
         $this->actingAs($this->user)->get("/profiles/{$p->id}/edit")->assertOk()->assertSee('U 1234567')->assertSee('Lefkoşa');

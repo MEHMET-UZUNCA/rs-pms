@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\GlobalSettings;
 use Database\Seeders\DemoDataSeeder;
 use Database\Seeders\ModuleDefaultsSeeder;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,17 @@ class RegistrationCardTest extends DomainTestCase
         $this->admin = User::create(['username' => 'ADMIN', 'name' => 'ADMIN', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $this->admin->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
         $this->res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();
+    }
+
+    public function test_unreadable_document_number_prints_a_marker_not_an_empty_field(): void
+    {
+        DB::table('pms_profiles')->where('id', $this->res->profile_id)->update(['language_code' => 'tr']);
+        DB::table('pms_profile_identities')->insert(['profile_id' => $this->res->profile_id, 'document_type' => 'passport',
+            'document_number' => (new Encrypter(random_bytes(32), 'aes-256-cbc'))->encryptString('U12345678'),
+            'document_number_hash' => 'eski', 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->admin)->get("/reservations/{$this->res->id}/registration-card")->assertOk()
+            ->assertSee('data-doc-unreadable', false)->assertSee(__('pms.prof.doc_unreadable', [], 'tr'));
+        $this->actingAs($this->admin)->get("/profiles/{$this->res->profile_id}/edit")->assertOk()->assertSee('data-doc-unreadable', false);
     }
 
     public function test_single_card_uses_template_with_fields_and_document_number_setting(): void

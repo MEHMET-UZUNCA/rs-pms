@@ -54,7 +54,8 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
             $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => $s['dsn'] ? __('pms.fidelio_sync.err_no_odbc') : __('pms.fidelio_sync.err_no_dsn')];
         } else {
             try {
-                $checks[] = ['key' => 'source_connection', 'ok' => true, 'detail' => __('pms.fidelio_sync.test_ok', ['count' => number_format($this->sync->estimate($propertyId, 'profiles'), 0, ',', '.')])];
+                $this->sync->ping($propertyId);   // sayım yok (docs/06 §6.6)
+                $checks[] = ['key' => 'source_connection', 'ok' => true, 'detail' => __('pms.fidelio_sync.test_ok')];
             } catch (Throwable $e) {
                 $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => Str::limit($e->getMessage(), 200)];
             }
@@ -117,7 +118,7 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
             $room = trim((string) ($current['ROOMNUMBER'] ?? ''));
             $out[] = ['id' => (string) $id, 'status' => self::status($head), 'room' => $room !== '' ? $room : null,
                 'arrival' => FidelioImporter::date((string) ($head['ARRIVALDATE'] ?? '')), 'departure' => FidelioImporter::date((string) ($head['DEPARTUREDATE'] ?? '')),
-                'name' => trim((string) ($head['GUESTNAME'] ?? '')) ?: null, 'raw' => $rows];
+                'name' => trim((string) ($head['GUESTNAME'] ?? '')) ?: null, 'rooms' => max(1, (int) ($head['NOOFROOMS'] ?? 1)), 'raw' => $rows];
         }
 
         return $out;
@@ -156,7 +157,7 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
             return [];
         }
         [$stats] = $this->sync->importRows($propertyId, $rows, 'live:'.now()->format('Y-m-d H:i'), $userId, null, $keep);
-        $errors = DB::table('pms_legacy_import_errors')->where('batch_id', $stats['batch_id'] ?? 0)->pluck('error', 'legacy_id')->all();
+        $errors = DB::table('pms_legacy_import_errors')->whereIn('batch_id', $stats['batch_ids'] ?? [$stats['batch_id'] ?? 0])->pluck('error', 'legacy_id')->all();
 
         return $stats + ['errors' => $errors];
     }

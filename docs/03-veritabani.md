@@ -17,7 +17,7 @@ Laravel'in kendi tabloları (`users`, `jobs`, `cache`, `sessions`, `failed_jobs`
 | Mali tablolar | `pms_postings`, `pms_posting_taxes`, `pms_invoices`, `pms_invoice_lines`, `pms_ar_*`, `pms_logo_export_*`: **silme yok, değiştirme yok**; yalnız ters kayıt |
 | Dış kaynaklı kayıt | `idempotency_key VARCHAR(100) UNIQUE NULL` |
 | Eski sistem | Fidelio'dan aktarılan her kayıtta `legacy_system VARCHAR(20)`, `legacy_id VARCHAR(50)` + birleşik indeks. Zorunlu tablolar: profiller, rezervasyonlar, gecelik satırlar, folyolar, kayıtlar, işlem kodları, fiyat kodları, oda tipleri, odalar, para birimleri, cari hesaplar, bloklar |
-| Kişisel veri | Kimlik no, kart bilgisi şifreli (`encrypted` cast); aranacak alanların yanında `*_hash` (APP_KEY'e bağlı HMAC-SHA-256 — Güvenlik G-4; APP_KEY değişirse `pms:rehash-documents`) |
+| Kişisel veri | Kimlik no düz (otel kararı, docs/27 §27.9), kart bilgisi yalnız maskeli + belirteç; aranacak alanların yanında `*_hash` (APP_KEY'e bağlı HMAC-SHA-256 — Güvenlik G-4; APP_KEY değişirse `pms:rehash-documents`) |
 
 > **Fidelio uyumu:** Bu tasarım, otelin Suite8 veritabanındaki view'lar (`V8LIVE.PRO_*`) ve canlı departman kodlarıyla karşılaştırılarak düzenlendi.
 > Fidelio karşılığı olan alanlar `‹F: …›` ile işaretlidir. Ayrıntılı eşleme: [fidelio/eslesme.md](fidelio/eslesme.md).
@@ -331,6 +331,7 @@ photo_path           VARCHAR(500)  null
 privacy_notice_at    TIMESTAMP     null      — Aydınlatma metni onayı
 rsone_client_id      BIGINT        null      — RS ONE clients.id
 merged_into_id       FK self       null      — Birleştirilen mükerrer kayıt ‹F: MERGEDTO_PROFILE_ID›
+anonymized_at        TIMESTAMP     null      — KVKK anonimleştirme zamanı: aktarım, eşitleme, tarama, belge ekleme bir daha doldurmaz
 merged_at            TIMESTAMP     null      ‹F: MERGETIME›
 primary_contact_profile_id FK self null      — Şirketin ana irtibat kişisi ‹F: PRIMARY_CONTACT_ID›
 wedding_date         DATE          null      ‹F: WEDDINGDAY›
@@ -356,7 +357,7 @@ pms_profile_communications: id, profile_id FK, type (mobile/phone/email/fax/web)
                             value_normalized  — E.164 telefon / küçük harf e-posta (RS ONE eşleşmesi)
                             is_primary, marketing_allowed                          IX(value_normalized)
 pms_profile_identities:     id, profile_id FK, document_type (kktc_id/tc_id/passport/id_card/driving_license),
-                            document_number (şifreli), document_number_hash, serial_number null ‹F: KIMLIKSERINO›,
+                            document_number (düz, docs/27 §27.9), document_number_hash, serial_number null ‹F: KIMLIKSERINO›,
                             issuing_country, issue_place null,
                             registry JSON null  — Nüfus kaydı: il, ilçe, mahalle, cilt, aile sıra, sıra no ‹F: NUFUS*›
                             issue_date null, expiry_date null, file_path null (şifreli depolama),
@@ -719,7 +720,7 @@ pms_reservation_guests:     id, reservation_id FK, profile_id FK, role (primary/
                             age TINYINT null, checked_in_at null, checked_out_at null
                             — Kimlik bildirimi her kişi için ayrı
                             — Kartta Profiller (Alt+3) → Beraberindeki misafirler: ekle (var olan kişi profili ya da yeni profil: ad, uyruk, doğum
-                              tarihi, kimlik — numara şifreli `pms_profile_identities`), çıkar (emniyet bildirimi varsa engellenir); rol accompanying / child
+                              tarihi, kimlik — numara `pms_profile_identities`), çıkar (emniyet bildirimi varsa engellenir); rol accompanying / child
                               ve yaş. İçerideki rezervasyona eklenen kişi girişli; giriş / çıkış ve geri alınmaları zamanları günceller
                               (`ReservationGuestService::stamp`). Sicil kartı, içerideki misafirler raporu, Simphony ad sorgusu, PROISV listeleri.
 pms_reservation_packages:   id, reservation_id FK, package_id FK, quantity, date_from, date_to, amount_override null
@@ -1224,6 +1225,17 @@ pms_guest_registrations:  id, property_id, reservation_id FK, reservation_guest_
 pms_legacy_import_batches: id, entity, source (fidelio), parameters JSON null (ör. tarih aralığı), started_at, finished_at null,
                           total, imported, skipped, failed, log_path null, run_by
 pms_legacy_import_errors: id, batch_id FK, legacy_id, error TEXT, payload JSON
+pms_legacy_profile_stats: id, profile_id FK unique (Fidelio profiline karşılık gelen), stays, nights, first_stay_date, last_stay_date,
+                          room_revenue, other_revenue, updated_at — kaynak başına Fidelio konaklama özeti; pms_profile_stats kalan
+                          profilde bunların toplamıdır (birleştirmeye dayanıklı yeniden aktarım, docs/06)
+pms_legacy_late_stays:    id, property_id FK, profile_id FK, reservation_legacy_id (tesis içinde tekil), nights, arrival_date,
+                          departure_date, room_revenue, other_revenue, updated_at — istatistik kesiminden sonra Fidelio'da çıkış yapmış,
+                          RS PMS'e gelmemiş konaklama; kalan profilin özetine eklenir (docs/06 §6.6)
+pms_fidelio_sync_requests: id, property_id FK, kind (batch/trial/test/estimate/balances/live), entity null, user_id FK null,
+                          status (queued/running/done/failed), result JSON metin, error, created_at, started_at, finished_at —
+                          ekranın Fidelio işlem istekleri; zamanlayıcı ayrı süreçte kesin sınırla çalıştırır (docs/06 §6.6)
+pms_legacy_child_marks:   id, profile_id FK, kind (address/comm_<tür>/documents/memberships/relations), hash, updated_at
+                          — aktarılan profil alt kayıtlarının son aktarımdaki özeti; tutmazsa RS PMS'te değişmiştir, yazılmaz (docs/06)
 ```
 API kimlik doğrulama: Laravel Sanctum (`personal_access_tokens`); RS ONE ve Simphony yardımcı servisleri için ayrı jeton.
 
@@ -1691,7 +1703,7 @@ Kurallar:
   `pro_isv_reservationrevenue` kayıtlardan (posting) üretilir, `pro_isv_promotions` canlanan gecede yeniden yazılır.
 - **Sunucu:** `database/sql/proisv-schema.sql` bir kez çalıştırılarak Fidelio'daki gibi ayrı bir `proisv` şeması
   (büyük harfli `PRO_ISV_*` adlarıyla) ve yalnız okuma yetkili `proisv_okuma` kullanıcısı açılır.
-- **Kişisel veri:** Kimlik numarası şifreli saklandığı için `TCKIMLIKNO`, `TCIDNO`, `PERSONAL_DOC_NUMBER` kolonları view'da boş döner;
+- **Kişisel veri:** `TCKIMLIKNO`, `TCIDNO`, `PERSONAL_DOC_NUMBER` kolonları view'da boş döner (numara düz olsa da, docs/27 §27.9, salt okur kullanıcıya açılmaz);
   kimlik bildirimi gibi işler bu numarayı uygulama üzerinden (yetki kontrolüyle) alır.
 - **Doğrulanacak kodlar:** `POSTING_LEDGERSTATUS` (aktarılan kayıtlarda Fidelio'nun ham değeri döner), `KIMLIKBELGESITURU`, `RATECODE_BOARDTYPE`
   değer listeleri Fidelio'daki gerçek değerlerle paralel çalışmada karşılaştırılacak.

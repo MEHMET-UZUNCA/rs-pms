@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -23,22 +24,30 @@ class FidelioSync extends Command
         $properties = DB::table('pms_properties')->when($this->option('property'), fn ($q, $c) => $q->where('code', $c))->pluck('id');
         foreach ($properties as $propertyId) {
             $propertyId = (int) $propertyId;
-            if ($this->option('balances')) {
-                $r = $sync->balances($propertyId);
+            if ($this->option('balances')) {   // ayrı süreçte, kesin sınır ve kilit altında (ekrandaki düğmeyle aynı yol)
+                $req = app(FidelioRequests::class)->runNow($propertyId, 'balances');
+                $r = (array) json_decode((string) $req->result, true);
+                if ($req->status !== 'done') {
+                    $this->error('Bakiye: '.($req->error ?? __('pms.fidelio_sync.request_states.'.$req->status)));
+
+                    return self::FAILURE;
+                }
                 $this->line("Bakiye: {$r['windows']} pencere, {$r['posted']} devir kaydı, Fidelio {$r['fidelio_balance']}, aktarılan {$r['imported_balance']}, hatalı {$r['failed']}");
 
                 continue;
             }
             if ($this->option('next')) {
                 $entity = $this->option('entity') ?: $sync->cursors($propertyId)->first(fn ($c) => $c->status !== 'done')?->entity;
-                $c = $entity ? $sync->runBatch($propertyId, (string) $entity) : null;
+                $c = $entity ? $sync->runIsolated($propertyId, (string) $entity) : null;
                 if (! $entity) {
                     $this->line('Aktarılacak varlık kalmadı.');
                 } elseif (! $c) {
                     $this->line('Başka bir parti sürüyor.');
                 }
             } else {
-                $c = $sync->runDue($propertyId);
+                $sync->beat($propertyId);   // zamanlayıcı nabzı: ekran yoksa uyarır
+                $done = app(FidelioRequests::class)->process($propertyId);   // ekranın bıraktığı istekler (ayrı süreç, kesin sınır)
+                $c = $done ? null : $sync->runDue($propertyId);
             }
             if ($c) {
                 $this->line(now()->format('Y-m-d H:i:s')." {$c->entity} ({$c->phase}): {$c->status}, partide {$c->last_rows}, toplam {$c->processed}, yeni {$c->created},"

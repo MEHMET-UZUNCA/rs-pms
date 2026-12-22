@@ -97,7 +97,7 @@ class ReconciliationService
 
                     continue;
                 }
-                if ($r->status !== $rec['status'] && ! ($r->status === 'tentative' && $rec['status'] === 'confirmed')) {
+                if ($r->status !== $rec['status']) {   // opsiyon ↔ kesin de farktır (denetim bulgu 4)
                     $this->line('movements', 'diff', isset($r->room) ? $label($r) : '#'.$id, __('pms.recon.status_differs',
                         ['rs' => __('pms.res.statuses.'.$r->status), 'source' => __('pms.res.statuses.'.$rec['status'])]));
                 } else {

@@ -7,14 +7,19 @@ use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
+use App\Domain\Migration\Center\ManualChanges;
 use App\Domain\Migration\Center\MigrationNote;
+use App\Domain\Profiles\Services\ProfileExtrasService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
+use App\Support\Database\ColumnLengths;
+use App\Support\Database\LockConflict;
 use App\Support\Phone;
+use App\Support\PlainData;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Crypt;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -28,7 +33,7 @@ use Throwable;
  * PRO_ISV_MULTIGUEST_LIST.csv, PRO_ISV_POSTINGS.csv. İsteğe bağlı eslesme.json Fidelio kodlarını RS PMS kodlarına çevirir.
  *
  * Aktarılanlar:
- *  1. Profiller (+ birincil adres, iletişim, kimlik belgesi — şifreli), birleştirilmiş / ana kişi bağlantıları
+ *  1. Profiller (+ birincil adres, iletişim, kimlik belgesi), birleştirilmiş / ana kişi bağlantıları
  *  2. Kesim tarihinden sonra ayrılan rezervasyonlar (beklenen, içerideki, bekleme listesi, teklif; istenirse iptaller) + gecelik satırlar
  *  3. Ek misafirler
  *  4. İçerideki misafirlerin açık bakiyeleri: pencere başına tek "devir" kaydı (varsayılan departman kodu 879)
@@ -90,6 +95,8 @@ class FidelioImporter
         'room' => ['room_id'],
         'pax' => ['adults', 'children', 'free_children', 'child_band_1', 'child_band_2', 'child_band_3', 'child_other'],
         'rate' => ['rate_code_id', 'currency_code', 'is_rate_overridden', 'total_room_amount', 'total_package_amount', 'is_complimentary', 'is_house_use'],
+        'status' => ['status', 'cancelled_at', 'checked_in_at', 'check_in_business_date'],
+        'comments' => ['guest_comments'],
     ];
 
     /** Gece satırında fiyat grubunun alanları. */
@@ -101,7 +108,89 @@ class FidelioImporter
         private readonly AvailabilityService $availability,
         private readonly FolioService $folios,
         private readonly PostingService $postings,
+        private readonly LegacyGapRecorder $gaps,
+        private readonly LegacyChildMarks $marks,
     ) {}
+
+    /** @var array<string, true> veri farkı: kayıt için okunan kolonlar (s() izler) */
+    private array $touched = [];
+
+    /** @var list<array{0: string, 1: string, 2: string}> veri farkı: kayıt için değer kayıpları [kolon, tür, ham değer] */
+    private array $issues = [];
+
+    /** Veri farkı için kaydı başlatır. */
+    private function track(): void
+    {
+        $this->touched = [];
+        $this->issues = [];
+        $this->read = [];
+        $this->guarded = [];
+        $this->kept = [];
+    }
+
+    /** @var list<string> kaydın RS PMS'te değiştiği için yazılmayan alt türleri (deneme partisi "korunan" sayar) */
+    private array $guarded = [];
+
+    /** @var list<string> izsiz (iz öncesi aktarılmış) profilde RS PMS değeri Fidelio'dan farklı olduğu için korunan türler (eski 3) */
+    private array $kept = [];
+
+    /**
+     * Alt kayıt türü yazılabilir mi. İz varsa: RS PMS'teki hâl izle aynıysa. İz yoksa: ilk aktarımda ($fresh) ya da RS PMS değeri Fidelio'yla
+     * aynıysa ($same: yazılır, iz benimsenir); farklıysa RS PMS değeri korunur ve veri farkı raporuna "RS PMS korundu" yazılır (eski 3).
+     */
+    private function childWritable(int $id, string $kind, bool $fresh, bool $same, string $column, ?string $value): bool
+    {
+        if ($this->marks->marked($id, $kind)) {
+            if ($this->marks->writable($id, $kind)) {
+                return true;
+            }
+            $this->guarded[] = $kind;
+
+            return false;
+        }
+        if ($fresh || $same) {
+            return true;
+        }
+        $this->kept[] = $kind;
+        $this->issues[] = [$column, 'kept_rs_pms', (string) $value];
+
+        return false;
+    }
+
+    /** @var array<string, string> okunan değer → Fidelio kolonu (kesilen değerin kaynağı veri farkı raporuna bununla yazılır) */
+    private array $read = [];
+
+    /**
+     * Tek merkez: yazılacak satırdaki her metni kolonun gerçek uzunluğuna keser (ColumnLengths, MariaDB'den). Uzun değer profili ya da
+     * rezervasyonu düşürmez; kesilen değer veri farkı raporuna "kesildi" olarak ham hâliyle yazılır (kaynak Fidelio kolonu, bilinmiyorsa
+     * tablo.kolon).
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function fit(string $table, array $values): array
+    {
+        $lengths = ColumnLengths::of($table);
+        foreach ($values as $column => $value) {
+            $max = $lengths[$column] ?? null;
+            if ($max !== null && is_string($value) && mb_strlen($value) > $max) {
+                $this->issues[] = [$this->read[$value] ?? $table.'.'.$column, 'truncated', $value];
+                $values[$column] = mb_substr($value, 0, $max);
+            }
+        }
+
+        return $values;
+    }
+
+    /** Alan uzunluğuna kesilen değer veri farkına "kesildi" olarak yazılır (ham değer saklanır). */
+    private function cut(?string $value, int $length, string $column): ?string
+    {
+        if ($value !== null && mb_strlen($value) > $length) {
+            $this->issues[] = [$column, 'truncated', $value];
+        }
+
+        return $value === null ? null : Str::limit($value, $length, '');
+    }
 
     /**
      * @param  array{dry_run?: bool, only?: list<string>, from?: ?string, with_cancelled?: bool, balance_code?: string, ledgers?: list<string>}  $options
@@ -121,7 +210,7 @@ class FidelioImporter
         $this->report = ['property' => $this->property->code, 'directory' => $this->dir, 'dry_run' => (bool) $this->options['dry_run'],
             'cutoff' => $this->options['from'], 'started_at' => now()->toDateTimeString(), 'entities' => [], 'missing_codes' => [], 'totals' => []];
 
-        $this->profiles = DB::table('pms_profiles')->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
+        $this->profiles = DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
 
         DB::beginTransaction();
         try {
@@ -174,10 +263,10 @@ class FidelioImporter
         $this->report = ['entities' => [], 'missing_codes' => [], 'errors' => []];
         $this->lookups = [];
         $this->reservations = [];
-        $this->profiles = DB::table('pms_profiles')->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
+        $this->profiles = DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
         $method = match ($entity) {
             'profiles' => 'importProfileRows', 'reservations' => 'importReservationRows', 'guests' => 'importGuestRows', 'balances' => 'importBalanceRows',
-            'identities' => 'importIdentityRows',
+            'identities' => 'importIdentityRows', 'links' => 'importLinkRows', 'cards' => 'importCardRows', 'stats' => 'importStatRows', 'late_stays' => 'importLateStayRows',
             default => throw new \InvalidArgumentException('Bilinmeyen varlık: '.$entity),
         };
 
@@ -188,7 +277,7 @@ class FidelioImporter
     private function importProfileRows(iterable $rows, string $file): array
     {
         $batch = $this->batch('profiles', $file);
-        $stats = ['read' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'by_type' => [], 'skipped_reasons' => []];
+        $stats = ['read' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'protected' => 0, 'truncated' => 0, 'by_type' => [], 'skipped_reasons' => []];
         $links = [];
         foreach ($rows as $row) {
             $stats['read']++;
@@ -199,6 +288,14 @@ class FidelioImporter
                 continue;
             }
             try {
+                $this->track();
+                $this->touched['PROFILE_ID'] = true;
+                if (isset($this->profiles[$legacy]) && in_array($this->profiles[$legacy], $this->anonymized([$this->profiles[$legacy]]), true)) {
+                    $stats['skipped']++;   // KVKK: anonimleştirilmiş profil yeniden doldurulmaz
+                    $stats['skipped_reasons']['anonymized'] = ($stats['skipped_reasons']['anonymized'] ?? 0) + 1;
+
+                    continue;
+                }
                 [$id, $created] = DB::transaction(fn () => $this->saveProfile($legacy, $row));
                 if ($created === null) {   // RS PMS'te elle değiştirilmiş ya da birleştirilmiş: üzerine yazılmaz
                     $stats['skipped']++;
@@ -207,6 +304,9 @@ class FidelioImporter
                     continue;
                 }
                 $stats[$created ? 'created' : 'updated']++;
+                $stats['protected'] += $this->guarded || $this->kept ? 1 : 0;   // alt kaydı RS PMS'te değişmiş / izsiz farklı, o kısım yazılmadı
+                $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + ($this->kept ? 1 : 0);
+                $stats['truncated'] += in_array('truncated', array_column($this->issues, 1), true) ? 1 : 0;
                 $type = DB::table('pms_profiles')->where('id', $id)->value('type');
                 $stats['by_type'][$type] = ($stats['by_type'][$type] ?? 0) + 1;
                 foreach (['merged_into_id' => 'MERGEDTO_PROFILE_ID', 'primary_contact_profile_id' => 'PRIMARY_CONTACT_ID'] as $column => $source) {
@@ -214,7 +314,9 @@ class FidelioImporter
                         $links[] = [$id, $column, $target];
                     }
                 }
+                $this->gaps->record($this->propertyId, 'profiles', 'PRO_ISV_PROFILEINFO', $legacy, [$row], $this->touched, $created, $this->issues);
             } catch (Throwable $e) {
+                LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                 if (isset($this->profiles[$legacy]) && ! DB::table('pms_profiles')->where('id', $this->profiles[$legacy])->exists()) {
                     unset($this->profiles[$legacy]);   // geri alınan yeni kayıt
                 }
@@ -231,6 +333,7 @@ class FidelioImporter
             }
         }
         $stats['links'] = $linked;
+        $this->gaps->flush();
         $this->finish($batch, $stats);
         $stats['batch_id'] = $batch;
 
@@ -240,7 +343,7 @@ class FidelioImporter
     /** @return array{0: int, 1: ?bool} profil id, yeni mi (null: RS PMS'te işlem görmüş, yazılmadı) */
     private function saveProfile(string $legacy, array $row): array
     {
-        $existing = $this->profiles[$legacy] ?? null;
+        $existing = $this->profiles[$legacy] ?? $this->existingProfile($legacy);   // eşleme okunduktan sonra (canlı eşitleme) açılmış olabilir
         if ($existing !== null && $this->changedInPms($existing, $this->s($row, 'MERGEDTO_PROFILE_ID') !== null)) {
             return [$existing, null];
         }
@@ -267,10 +370,10 @@ class FidelioImporter
 
         $data = [
             'property_id' => $this->propertyId, 'type' => $type, 'status' => $status,
-            'last_name' => $individual ? Str::limit((string) $name1, 100, '') ?: null : null,
+            'last_name' => $individual ? $this->cut($name1, 100, 'NAME1') : null,
             'first_name' => $individual ? $name2 : null,
             'middle_name' => $individual ? $middle : null,
-            'company_name' => $individual ? null : Str::limit($display, 150, ''),
+            'company_name' => $individual ? null : $this->cut($display, 150, 'NAME1'),
             'display_name' => Str::limit($display, 200, ''),
             'salutation' => $this->s($row, 'ADDRESSGREETING'),
             'letter_greeting' => $this->s($row, 'LETTERGREETING'),
@@ -296,12 +399,20 @@ class FidelioImporter
             'updated_at' => self::dateTime($this->s($row, 'LASTUPDATETIME')) ?? now(),
         ];
 
-        $id = $this->profiles[$legacy] ?? null;
+        $data = $this->fit('pms_profiles', $data);
+        $id = $existing;
         $created = $id === null;
         if ($created) {
-            $id = (int) DB::table('pms_profiles')->insertGetId($data + ['created_at' => self::dateTime($this->s($row, 'CREATIONDATE')) ?? now(), 'created_by' => $this->userId]);
+            try {
+                $id = (int) DB::table('pms_profiles')->insertGetId($data + ['created_at' => self::dateTime($this->s($row, 'CREATIONDATE')) ?? now(), 'created_by' => $this->userId]);
+            } catch (UniqueConstraintViolationException) {   // (tesis, sistem, eski kimlik) tekil: yarışta var olan satır kullanılır
+                $id = (int) $this->existingProfile($legacy);
+                $created = false;
+                DB::table('pms_profiles')->where('id', $id)->update($data);
+            }
             $this->profiles[$legacy] = $id;
         } else {
+            $this->profiles[$legacy] = $id;
             DB::table('pms_profiles')->where('id', $id)->update($data);
         }
 
@@ -311,11 +422,16 @@ class FidelioImporter
             'city' => $this->s($row, 'CITY'), 'postal_code' => $this->s($row, 'ZIPCODE'), 'state' => $this->s($row, 'STATE_SHORTDESC'),
             'country_code' => $this->country($this->s($row, 'COUNTRY')),
         ], fn ($v) => $v !== null);
-        if ($address) {
+        // Alt kayıtlar yalnız RS PMS'te değişmemişse yazılır (LegacyChildMarks: personel, tarama, birleştirme, API değişikliği korunur)
+        $address = $this->fit('pms_profile_addresses', $address);
+        $ours = $address && ! $created ? (array) DB::table('pms_profile_addresses')->where('profile_id', $id)->where('is_primary', true)->first() : [];
+        $same = $ours && array_filter($address, fn ($v, $k) => (string) ($ours[$k] ?? '') !== (string) $v, ARRAY_FILTER_USE_BOTH) === [];
+        if ($address && $this->childWritable($id, 'address', $created, $same, 'STREET1', implode(', ', $address))) {
             $existing = DB::table('pms_profile_addresses')->where('profile_id', $id)->where('is_primary', true)->value('id');
             $existing
                 ? DB::table('pms_profile_addresses')->where('id', $existing)->update($address + ['updated_at' => now()])
                 : DB::table('pms_profile_addresses')->insert($address + ['profile_id' => $id, 'type' => $individual ? 'home' : 'business', 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]);
+            $this->marks->save($id, 'address');
         }
 
         // İletişim: her tür için birincil kayıt
@@ -324,15 +440,21 @@ class FidelioImporter
             if ($value === null) {
                 continue;
             }
-            $values = ['value' => Str::limit($value, 150, ''), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : Phone::normalize($value, $this->propertyId),
+            $values = ['value' => $this->cut($value, 150, $column), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : Phone::normalize($value, $this->propertyId),
                 'is_primary' => true, 'updated_at' => now()];
+            $same = ! $created && DB::table('pms_profile_communications')->where('profile_id', $id)->where('type', $kind)->orderByDesc('is_primary')->value('value_normalized') === $values['value_normalized'];
+            if (! $this->childWritable($id, 'comm_'.$kind, $created, $same, $column, $value)) {
+                continue;
+            }
+            $values = $this->fit('pms_profile_communications', $values);
             $existing = DB::table('pms_profile_communications')->where('profile_id', $id)->where('type', $kind)->orderByDesc('is_primary')->value('id');
             $existing
                 ? DB::table('pms_profile_communications')->where('id', $existing)->update($values)
                 : DB::table('pms_profile_communications')->insert($values + ['profile_id' => $id, 'type' => $kind, 'created_at' => now()]);
+            $this->marks->save($id, 'comm_'.$kind);
         }
 
-        // Kimlik belgeleri (şifreli; aynı numara ikinci kez eklenmez)
+        // Kimlik belgeleri (düz, docs/27 §27.9; aynı numara ikinci kez eklenmez, özetle bulunur)
         $documents = [];
         if ($number = $this->s($row, 'PERSONAL_DOC_NUMBER')) {
             $documents[] = [$this->documentType($this->s($row, 'PERSONAL_DOC_TYPE')), $number];
@@ -340,15 +462,41 @@ class FidelioImporter
         if ($number = $this->s($row, 'TCIDNO')) {
             $documents[] = ['tc_id', $number];
         }
-        foreach ($documents as [$docType, $number]) {
-            $hash = ProfileService::documentHash($number);
-            if (! DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', $hash)->exists()) {
-                DB::table('pms_profile_identities')->insert(['profile_id' => $id, 'document_type' => $docType, 'document_number' => Crypt::encryptString($number),
-                    'document_number_hash' => $hash, 'issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code'], 'created_at' => now(), 'updated_at' => now()]);
+        $same = ! $created && $documents && (count($documents) === DB::table('pms_profile_identities')->where('profile_id', $id)
+            ->whereIn('document_number_hash', array_map(fn ($d) => ProfileService::documentHash($d[1]), $documents))->distinct()->count('document_number_hash')
+            || DB::table('pms_profile_identities')->where('profile_id', $id)->pluck('document_number')->contains(fn ($n) => PlainData::unreadable($n)));   // okunamayan numara onarılır
+        if ($documents && $this->childWritable($id, 'documents', $created, $same, 'PERSONAL_DOC_NUMBER', implode(', ', array_column($documents, 1)))) {
+            foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
+                ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code']]);
+            }
+            $this->marks->save($id, 'documents');
+        }
+        foreach (array_merge(['address', 'documents', 'memberships', 'relations'], array_map(fn ($k) => 'comm_'.$k, ['email', 'phone', 'mobile', 'fax', 'web'])) as $kind) {
+            // Bağ ve kartı profil satırı bilmez: izsiz eski profilde onların izi kendi adımında (Fidelio'yla karşılaştırılarak) konur
+            if (! in_array($kind, $this->kept, true) && ($created || ! in_array($kind, ['relations', 'memberships'], true))) {
+                $this->marks->init($id, $kind, $created);   // Fidelio'da boş tür de izlenir: sonradan RS PMS'te eklenen korunur
             }
         }
 
         return [$id, $created];
+    }
+
+    private function existingProfile(string $legacy): ?int
+    {
+        $id = DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->where('legacy_id', $legacy)->value('id');
+
+        return $id === null ? null : (int) $id;
+    }
+
+    /**
+     * Listeden anonimleştirilmiş profiller (KVKK: hiçbir aktarım yolu yeniden doldurmaz).
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    private function anonymized(array $ids): array
+    {
+        return DB::table('pms_profiles')->whereIn('id', $ids)->whereNotNull('anonymized_at')->pluck('id')->map(fn ($v) => (int) $v)->all();
     }
 
     /**
@@ -382,21 +530,30 @@ class FidelioImporter
                 continue;
             }
             $seen[$legacy] = true;
-            $id = $this->profiles[$legacy] ?? null;
+            $id = $this->current($legacy);
             if ($id === null) {
                 $stats['unknown_profile']++;
 
                 continue;
             }
+            if ($this->anonymized([$id])) {
+                $stats['anonymized'] = ($stats['anonymized'] ?? 0) + 1;
+
+                continue;
+            }
             $stats['profiles']++;
             $tc = preg_replace('/\D/', '', (string) $this->s($row, 'TCKIMLIKNO', ''));
-            if (strlen($tc) === 11 && $tc[0] !== '0') {
-                $hash = ProfileService::documentHash($tc);
-                if (! DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', $hash)->exists()) {
-                    DB::table('pms_profile_identities')->insert(['profile_id' => $id, 'document_type' => 'tc_id', 'document_number' => Crypt::encryptString($tc),
-                        'document_number_hash' => $hash, 'issuing_country' => 'TR', 'created_at' => now(), 'updated_at' => now()]);
+            $marked = $this->marks->marked($id, 'documents');
+            $has = strlen($tc) === 11 && (DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', ProfileService::documentHash($tc))->exists()
+                || DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_type', 'tc_id')->pluck('document_number')
+                    ->contains(fn ($n) => PlainData::unreadable($n)));   // okunamayan (anahtarı kayıp) numara: RS PMS değeri yok sayılır, onarılır
+            if (strlen($tc) === 11 && $tc[0] !== '0' && ! $marked && ! $has) {   // izsiz profil (eski 3): RS PMS'te yoksa eklenmez, raporlanır
+                $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + 1;
+            } elseif (strlen($tc) === 11 && $tc[0] !== '0' && $this->marks->writable($id, 'documents')) {
+                if (ProfileService::storeDocument($id, 'tc_id', $tc, ['issuing_country' => 'TR'])) {
                     $stats['tc_added']++;
                 }
+                $this->marks->save($id, 'documents');
             }
             $nation = $this->s($row, 'UYRUGU');
             if ($nation !== null && preg_match('/^(T\.?C\.?|TÜRK|TURK|TÜRKİYE|TURKIYE)$/u', Str::upper($nation))) {
@@ -409,6 +566,239 @@ class FidelioImporter
         }
 
         return $stats + ['batch_id' => null];
+    }
+
+    /**
+     * PRO_ISV_IND_FAM_LINKS: profil bağları (pms_profile_relations). LINK_TYPE değer listesi Fidelio'da serbest; metinden tanınır, tanınmayan
+     * Varsayılan (Suite8) "family" olur ve ham değer sayılır (veri farkı raporu). Bağlı profil RS PMS'te yoksa (önce getirilmeliydi) atlanır.
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     */
+    private function importLinkRows(iterable $rows, string $file): array
+    {
+        $stats = ['read' => 0, 'added' => 0, 'existing' => 0, 'unknown_profile' => 0, 'types' => []];
+        foreach ($rows as $row) {
+            $stats['read']++;
+            $from = $this->current((string) $this->s($row, 'PROFILE_ID', ''));
+            $to = $this->current((string) $this->s($row, 'LINKED_PROFILE_ID', ''));
+            if (! $from || ! $to || $from === $to) {
+                $stats['unknown_profile']++;
+
+                continue;
+            }
+            if ($this->anonymized([$from, $to])) {   // KVKK: anonim profile bağ kurulmaz
+                $stats['anonymized'] = ($stats['anonymized'] ?? 0) + 1;
+
+                continue;
+            }
+            $raw = (string) $this->s($row, 'LINK_TYPE', '');
+            $relation = self::linkType($raw);
+            if (in_array($relation, ProfileExtrasService::FIRM_RELATIONS, true)
+                && in_array(DB::table('pms_profiles')->where('id', $to)->value('type'), ProfileService::PERSON_TYPES, true)) {
+                $relation = 'family';   // firma bağı yalnız firmaya (RS PMS kuralı); kişi ↔ kişi bağı aile sayılır
+            }
+            $stats['types'][$raw === '' ? '—' : $raw] = ($stats['types'][$raw === '' ? '—' : $raw] ?? 0) + 1;
+            if (! $this->marks->writable($from, 'relations')) {   // RS PMS'te değişmiş (silinen bağ geri gelmez)
+                $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+
+                continue;
+            }
+            if (! $this->marks->marked($from, 'relations')) {   // izsiz (iz öncesi aktarılmış) profil: silinmiş bağ geri eklenmez, raporlanır (eski 3)
+                if (DB::table('pms_profile_relations')->where('profile_id', $from)->where('related_profile_id', $to)->where('relation', $relation)->exists()) {
+                    $stats['existing']++;
+                    $this->marks->save($from, 'relations');   // aynı: iz benimsenir
+                } else {
+                    $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+                    $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + 1;
+                }
+
+                continue;
+            }
+            $added = DB::table('pms_profile_relations')->insertOrIgnore(['profile_id' => $from, 'related_profile_id' => $to, 'relation' => $relation,
+                'created_at' => now(), 'updated_at' => now()]);
+            $stats[$added ? 'added' : 'existing']++;
+            $this->marks->save($from, 'relations');
+        }
+
+        return $stats + ['batch_id' => null];
+    }
+
+    public static function linkType(string $raw): string
+    {
+        $v = Str::upper($raw);
+
+        $is = fn (string $words) => (bool) preg_match('/(^|[^\\p{L}])('.$words.')([^\\p{L}]|$)/u', $v);
+
+        return match (true) {
+            $is('SPOUSE|WIFE|HUSBAND|EŞ|EŞİ') => 'spouse',
+            $is('CHILD|SON|DAUGHTER|ÇOCUK|ÇOCUĞU|OĞLU|KIZI') => 'child',
+            $is('ASSISTANT|ASİSTAN|SEKRETER|SECRETARY') => 'assistant',
+            $is('BOOKER') => 'booker_for',
+            $is('EMPLOYEE|EMPLOYER|CONTACT|ÇALIŞAN') => 'employee_of',
+            default => 'family',
+        };
+    }
+
+    /**
+     * PRO_ISV_MEMBERCARDINFO: üyelik kartları (pms_profile_memberships). CARDROLE 1 A/R no, 2 IATA, 3 vergi no, 4 sadakat, 5 firma no.
+     * Kart tipi SHORTDESC ile bulunur, yoksa açılır. IATA ve vergi no profilde boşsa oraya da yazılır. Aynı tipte aynı numara başka profildeyse
+     * eklenmez, sayılır (RS PMS kuralı: kart tekil).
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     */
+    private function importCardRows(iterable $rows, string $file): array
+    {
+        $stats = ['read' => 0, 'added' => 0, 'existing' => 0, 'taken' => 0, 'unknown_profile' => 0, 'iata_set' => 0, 'tax_set' => 0];
+        $roles = [1 => 'ar_number', 2 => 'iata', 3 => 'vat', 4 => 'loyalty', 5 => 'corporate_id'];
+        foreach ($rows as $row) {
+            $stats['read']++;
+            $id = $this->current((string) $this->s($row, 'PROFILE_ID', ''));
+            $number = ProfileExtrasService::normalizeMembership((string) $this->s($row, 'CARDVALUE', ''));
+            if (! $id || $number === '') {
+                $stats['unknown_profile'] += $id ? 0 : 1;
+
+                continue;
+            }
+            if ($this->anonymized([$id])) {
+                $stats['anonymized'] = ($stats['anonymized'] ?? 0) + 1;
+
+                continue;
+            }
+            $role = $roles[(int) $this->s($row, 'CARDROLE', '0')] ?? 'other';
+            $code = Str::upper(Str::limit((string) ($this->s($row, 'SHORTDESC') ?? $role), 3, ''));
+            $typeId = DB::table('pms_membership_types')->where('property_id', $this->propertyId)->where('code', $code)->value('id')
+                ?? DB::table('pms_membership_types')->insertGetId(['property_id' => $this->propertyId, 'code' => $code,
+                    'name' => Str::limit((string) ($this->s($row, 'LONGDESC') ?? $code), 100, ''), 'role' => $role, 'created_at' => now(), 'updated_at' => now()]);
+            if (! $this->marks->writable($id, 'memberships')) {   // RS PMS'te değişmiş (silinen kart geri gelmez)
+                $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+
+                continue;
+            }
+            if (! $this->marks->marked($id, 'memberships')) {   // izsiz profil: silinmiş kart geri eklenmez, raporlanır (eski 3)
+                if (DB::table('pms_profile_memberships')->where('profile_id', $id)->where('membership_type_id', $typeId)->where('number', Str::limit($number, 100, ''))->exists()) {
+                    $stats['existing']++;
+                    $this->marks->save($id, 'memberships');
+                } else {
+                    $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+                    $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + 1;
+                }
+
+                continue;
+            }
+            $owner = DB::table('pms_profile_memberships')->where('membership_type_id', $typeId)->where('number', Str::limit($number, 100, ''))->value('profile_id');
+            if ($owner !== null) {
+                $stats[(int) $owner === $id ? 'existing' : 'taken']++;
+            } else {
+                DB::table('pms_profile_memberships')->insert(['profile_id' => $id, 'membership_type_id' => $typeId, 'number' => Str::limit($number, 100, ''),
+                    'created_at' => now(), 'updated_at' => now()]);
+                $stats['added']++;
+                $this->marks->save($id, 'memberships');
+            }
+            if ($role === 'iata') {
+                $stats['iata_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('iata_code')->update(['iata_code' => Str::limit($number, 20, '')]);
+            } elseif ($role === 'vat') {
+                $stats['tax_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('tax_number')->update(['tax_number' => Str::limit($number, 30, '')]);
+            }
+        }
+
+        return $stats + ['batch_id' => null];
+    }
+
+    /**
+     * Fidelio konaklama / gelir özeti → pms_profile_stats (yalnız Fidelio geçmişi: kesimden önce ayrılanlar). Profil istatistiği
+     * (ProfileStatistics) bunu RS PMS'teki konaklamalara ekler. Yeniden aktarımda üzerine yazılır (çift sayım yok).
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     */
+    private function importStatRows(iterable $rows, string $file): array
+    {
+        $stats = ['read' => 0, 'profiles' => 0, 'unknown_profile' => 0];
+        foreach ($rows as $row) {
+            $stats['read']++;
+            $source = $this->profiles[(string) $this->s($row, 'PROFILE_ID', '')] ?? null;
+            if (! $source) {
+                $stats['unknown_profile']++;
+
+                continue;
+            }
+            // Kaynak profil başına saklanır; kalan profilin özeti kendisine birleşen bütün kaynakların toplamıdır (yeniden aktarım aynı toplamı verir)
+            DB::table('pms_legacy_profile_stats')->updateOrInsert(['profile_id' => $source], [
+                'first_stay_date' => self::date($this->s($row, 'FIRST_STAY')), 'last_stay_date' => self::date($this->s($row, 'LAST_STAY')),
+                'stays' => (int) $this->s($row, 'STAYS', '0'), 'nights' => (int) $this->s($row, 'NIGHTS', '0'),
+                'room_revenue' => round(self::number($this->s($row, 'ROOM_REVENUE')) ?? 0.0, 2),
+                'other_revenue' => round(self::number($this->s($row, 'OTHER_REVENUE')) ?? 0.0, 2), 'updated_at' => now(),
+            ]);
+            $this->restat($this->current((string) $this->s($row, 'PROFILE_ID', '')));
+            $stats['profiles']++;
+        }
+
+        return $stats + ['batch_id' => null];
+    }
+
+    /**
+     * İstatistik kesiminden sonra Fidelio'da çıkış yapmış, RS PMS'e gelmemiş konaklamalar (inceleme Y8): rezervasyon başına saklanır,
+     * kalan profilin özetine eklenir (restat). Yeniden aktarım aynı satırı günceller.
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     */
+    private function importLateStayRows(iterable $rows, string $file): array
+    {
+        $stats = ['read' => 0, 'stays' => 0, 'unknown_profile' => 0];
+        $targets = [];
+        foreach ($rows as $row) {
+            $stats['read']++;
+            $legacy = (string) $this->s($row, 'PROFILE_ID', '');
+            $source = $this->profiles[$legacy] ?? null;
+            $res = (string) $this->s($row, 'RESERVATION_ID', '');
+            if (! $source || $res === '') {
+                $stats['unknown_profile']++;
+
+                continue;
+            }
+            DB::table('pms_legacy_late_stays')->updateOrInsert(['property_id' => $this->propertyId, 'reservation_legacy_id' => $res], [
+                'profile_id' => $source, 'nights' => (int) $this->s($row, 'NIGHTS', '0'),
+                'arrival_date' => self::date($this->s($row, 'FIRST_STAY')), 'departure_date' => self::date($this->s($row, 'LAST_STAY')),
+                'room_revenue' => round(self::number($this->s($row, 'ROOM_REVENUE')) ?? 0.0, 2),
+                'other_revenue' => round(self::number($this->s($row, 'OTHER_REVENUE')) ?? 0.0, 2), 'updated_at' => now(),
+            ]);
+            $targets[$this->current($legacy)] = true;
+            $stats['stays']++;
+        }
+        foreach (array_keys($targets) as $t) {
+            $this->restat((int) $t);
+        }
+
+        return $stats + ['batch_id' => null];
+    }
+
+    /**
+     * Kalan profilin Fidelio özeti = kendisi ve ona birleşmiş profillerin kaynak satırlarının toplamı; birleşmiş profillerde satır kalmaz.
+     * Kesimden sonra ayrılıp RS PMS'e gelmemiş konaklamalar (pms_legacy_late_stays, ayrılışı geçerli kesimden sonra olanlar) eklenir.
+     */
+    private function restat(int $target): void
+    {
+        $members = [$target];
+        for ($i = 0, $level = [$target]; $level && $i < 10; $i++) {
+            $level = DB::table('pms_profiles')->whereIn('merged_into_id', $level)->pluck('id')->map(fn ($v) => (int) $v)->all();
+            $members = array_merge($members, $level);
+        }
+        $rows = DB::table('pms_legacy_profile_stats')->whereIn('profile_id', $members)->get();
+        $cutoff = DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->propertyId)->where('entity', 'profiles')->value('stats_cutoff');
+        $late = DB::table('pms_legacy_late_stays')->whereIn('profile_id', $members)
+            ->when($cutoff, fn ($q) => $q->where('departure_date', '>=', substr((string) $cutoff, 0, 10)))   // kesimden öncesi özetin içinde
+            ->get()->map(fn ($l) => (object) ['stays' => 1, 'nights' => $l->nights, 'first_stay_date' => $l->arrival_date, 'last_stay_date' => $l->departure_date,
+                'room_revenue' => $l->room_revenue, 'other_revenue' => $l->other_revenue]);
+        $rows = $rows->concat($late);
+        $room = round((float) $rows->sum('room_revenue'), 2);
+        $other = round((float) $rows->sum('other_revenue'), 2);
+        $old = DB::table('pms_profile_stats')->where('profile_id', $target)->first();
+        DB::table('pms_profile_stats')->updateOrInsert(['profile_id' => $target], [
+            'first_stay_date' => $rows->pluck('first_stay_date')->filter()->min(), 'last_stay_date' => $rows->pluck('last_stay_date')->filter()->max(),
+            'stays' => (int) $rows->sum('stays'), 'nights' => (int) $rows->sum('nights'),
+            'room_revenue' => $room, 'other_revenue' => $other, 'total_revenue' => round($room + $other, 2),
+            'cancellations' => (int) ($old->cancellations ?? 0), 'no_shows' => (int) ($old->no_shows ?? 0), 'updated_at' => now(),
+        ]);
+        DB::table('pms_profile_stats')->whereIn('profile_id', array_diff($members, [$target]))->delete();
     }
 
     private function documentType(?string $value): string
@@ -459,6 +849,7 @@ class FidelioImporter
         $min = $max = null;
         foreach ($groups as $legacy => $rows) {
             $stats['reservations']++;
+            $this->track();
             usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
             $head = $rows[0];
             $calc = (int) $this->s($head, 'CALCULATEDSTATUS', '0');
@@ -476,7 +867,10 @@ class FidelioImporter
                 12 => 'cancelled',
                 default => null,   // 5, 6, 9 çıkmış · 13 no-show: aktarılmaz (arşiv)
             };
-            if ($status === null || ($status === 'cancelled' && ! $this->options['with_cancelled'])) {
+            // İptal varsayılan aktarılmaz; ama daha önce aktarılmış rezervasyon (ve kardeşleri) Fidelio'da iptal edildiyse iptal işlenir
+            $known = $status === 'cancelled' && ! $this->options['with_cancelled'] && DB::table('pms_reservations')->where('property_id', $this->propertyId)
+                ->where('legacy_system', self::SYSTEM)->where('legacy_id', (string) $legacy)->exists();
+            if ($status === null || ($status === 'cancelled' && ! $this->options['with_cancelled'] && ! $known)) {
                 $stats['skipped']++;
                 $reason = $status === 'cancelled' ? 'cancelled' : ($calc === 13 ? 'no_show' : 'status_'.$calc);
                 $stats['skipped_reasons'][$reason] = ($stats['skipped_reasons'][$reason] ?? 0) + 1;
@@ -492,6 +886,9 @@ class FidelioImporter
                     continue;
                 }
                 [$ids, $created, $nights, $amount, $from, $to] = $result;
+                $this->gaps->record($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows,
+                    $this->touched + ['RESERVATION_ID' => true, 'DEPARTUREDATE' => true, 'CALCULATEDSTATUS' => true], $created, $this->issues,
+                    (bool) $this->anonymized(DB::table('pms_reservations')->whereIn('id', $ids)->whereNotNull('profile_id')->pluck('profile_id')->map(fn ($v) => (int) $v)->all()));   // KVKK: ham ad yazılmaz
                 $stats[$created ? 'created' : 'updated'] += count($ids);
                 $stats['by_status'][$status] = ($stats['by_status'][$status] ?? 0) + count($ids);
                 $stats['nights'] += $nights;
@@ -499,6 +896,7 @@ class FidelioImporter
                 $min = $min === null || $from < $min ? $from : $min;
                 $max = $max === null || $to > $max ? $to : $max;
             } catch (Throwable $e) {
+                LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                 $stats['failed']++;
                 $this->error($batch, (string) $legacy, $e->getMessage(), ['RATECODE' => $this->s($head, 'RATECODE'), 'ROOMTYPE' => $this->s($head, 'ROOMTYPE'),
                     'MARKETCODE' => $this->s($head, 'MARKETCODE'), 'SOURCECODE' => $this->s($head, 'SOURCECODE'), 'GUARANTEECODE' => $this->s($head, 'GUARANTEECODE')]);
@@ -517,6 +915,7 @@ class FidelioImporter
         if ($min !== null) {
             $this->availability->rebuild($this->propertyId, CarbonImmutable::parse($min), CarbonImmutable::parse($max));
         }
+        $this->gaps->flush();
         $this->finish($batch, $stats + ['total' => $stats['reservations']]);
         $stats['batch_id'] = $batch;
 
@@ -534,7 +933,7 @@ class FidelioImporter
         $departure = self::date($this->s($head, 'DEPARTUREDATE'));
         $dayUse = in_array($calc, [7, 8], true) || $arrival === $departure;
         $profileLegacy = $this->s($head, 'PROFILE_ID');
-        $profileId = $profileLegacy !== null ? ($this->profiles[$profileLegacy] ?? null) : null;
+        $profileId = $this->current($profileLegacy);
         if (! $profileId) {
             throw new \RuntimeException(MigrationNote::make('pms.migration.profile_missing', ['id' => (string) $profileLegacy]));
         }
@@ -602,7 +1001,7 @@ class FidelioImporter
             'agent_profile_id' => $this->linkedProfile($this->s($head, 'AGENTNAME_ID')),
             'source_profile_id' => $this->namedProfile('source', $this->s($head, 'SOURCENAME')),
             'share_group_id' => ctype_digit((string) $this->s($head, 'SHARENUMBER')) ? (int) $this->s($head, 'SHARENUMBER') : null,
-            'booker_name' => $this->s($head, 'BOOKER'),
+            'booker_name' => $profileId && $this->anonymized([$profileId]) ? null : $this->s($head, 'BOOKER'),   // KVKK
             'arrival_date' => $arrival, 'departure_date' => $departure,
             'original_departure_date' => self::date($this->s($head, 'ORIGINAL_DEPARTUREDATE')) ?? $departure,
             'nights' => $dayUse ? 0 : count($nightRows),
@@ -623,7 +1022,7 @@ class FidelioImporter
             'channel_code_id' => $this->lookup('channel_codes', 'pms_channel_codes', $this->s($head, 'CHANNELCODE'), false),
             'vip_level_id' => $this->lookup('vip_levels', 'pms_vip_levels', $this->s($head, 'VIPCODE'), false),
             'credit_limit' => self::number($this->s($head, 'CREDITLIMIT')),
-            'payment_instructions' => Str::limit((string) $this->s($head, 'BILLINGINFO'), 500, '') ?: null,
+            'payment_instructions' => $this->cut($this->s($head, 'BILLINGINFO'), 500, 'BILLINGINFO'),
             'pos_discount_code' => $this->s($head, 'POSDISCOUNT'),
             'external_reference' => $this->s($head, 'CRSRESNR'),
             'guest_comments' => $this->s($head, 'REMARKS'),
@@ -634,6 +1033,7 @@ class FidelioImporter
             'legacy_updated_by' => $this->s($head, 'LASTUPDATE_USERNAME') ?? $this->s($head, 'LASTUPDATE_USER'),
             'updated_at' => now(),
         ];
+        $header = $this->fit('pms_reservations', $header);
 
         // Fidelio'da çok odalı satır: oda sayısı kadar rezervasyon, ortak booking
         $keys = [$legacy];
@@ -645,12 +1045,37 @@ class FidelioImporter
         if ($existing && DB::table('pms_postings')->whereIn('reservation_id', array_values($existing))->where('source', '<>', 'import')->exists()) {
             return null;   // RS PMS'te işlem görmüş: üzerine yazılmaz
         }
+        // Personelin elle yaptığı değişiklikler (canlı eşitlemeyle ortak kural, ManualChanges): verilmediyse her kayıt için bulunur.
+        // Elle iptal / giriş / çıkış / no-show yapılmışsa rezervasyona hiç dokunulmaz; elle kesinleşen opsiyonda durum korunur.
+        $manualKeep = [];
+        foreach ($existing ? DB::table('pms_reservations')->whereIn('id', array_values($existing))->get(['id', 'legacy_id', 'status', 'room_assigned_by']) : [] as $r) {
+            $groups = array_key_exists($legacy, (array) ($this->options['keep'] ?? []))
+                ? (array) $this->options['keep'][$legacy] : ManualChanges::keep((int) $r->id, $r->room_assigned_by !== null ? (int) $r->room_assigned_by : null);
+            if (in_array('status', $groups, true) && ! in_array($r->status, ['tentative', 'confirmed', 'waitlist', 'inquiry'], true)) {
+                return null;
+            }
+            $manualKeep[(string) $r->legacy_id] = array_values(array_intersect($groups, array_keys(self::KEEP)));
+        }
+        // Önceki tarihler: tarih değişirse eski geceler de envanterde yeniden sayılır (denetim bulgu 6)
+        $old = $existing ? DB::table('pms_reservations')->whereIn('id', array_values($existing))->selectRaw('MIN(arrival_date) AS a, MAX(departure_date) AS d')->first() : null;
+        // Oda sayısı düştüyse fazla kardeşler (X-k, k > oda sayısı) iptal edilir (denetim bulgu 3)
+        $dropped = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
+            ->where('legacy_id', 'like', $legacy.'-%')->whereNotIn('legacy_id', $keys)->get(['id', 'legacy_id', 'status', 'arrival_date', 'departure_date'])
+            ->filter(fn ($r) => preg_match('/^'.preg_quote($legacy, '/').'-\d+$/', (string) $r->legacy_id));
+        foreach ($dropped as $r) {
+            if (in_array($r->status, ['tentative', 'confirmed', 'waitlist', 'inquiry'], true)) {
+                DB::table('pms_reservations')->where('id', $r->id)->update(['status' => 'cancelled', 'cancelled_at' => now(), 'room_id' => null, 'updated_at' => now()]);
+                DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->update(['status' => 'cancelled', 'room_id' => null, 'updated_at' => now()]);
+                DB::table('pms_reservation_status_logs')->insert(['reservation_id' => $r->id, 'from_status' => $r->status, 'to_status' => 'cancelled',
+                    'business_date' => $this->property->current_business_date->toDateString(), 'user_id' => $this->userId, 'created_at' => now()]);
+            }
+        }
         $bookingId = null;
         if ($rooms > 1) {
             $bookingId = DB::table('pms_reservations')->whereIn('id', array_values($existing) ?: [0])->value('booking_id')
-                ?? DB::table('pms_bookings')->insertGetId(['property_id' => $this->propertyId, 'booking_number' => $this->numbers->next($this->propertyId, 'booking'),
+                ?? DB::table('pms_bookings')->insertGetId($this->fit('pms_bookings', ['property_id' => $this->propertyId, 'booking_number' => $this->numbers->next($this->propertyId, 'booking'),
                     'name' => $this->s($head, 'PARTY_LONGDESC') ?? DB::table('pms_profiles')->where('id', $profileId)->value('display_name'),
-                    'booker_name' => $this->s($head, 'BOOKER'), 'legacy_id' => $legacy, 'created_at' => now(), 'updated_at' => now()]);
+                    'booker_name' => $header['booker_name'], 'legacy_id' => $legacy, 'created_at' => now(), 'updated_at' => now()]));
         }
 
         $ids = [];
@@ -660,7 +1085,7 @@ class FidelioImporter
                 $values['room_id'] = null;   // ek odalara oda RS PMS'te atanır
             }
             $nights = array_map(fn ($night) => array_merge($night, ['room_id' => $i === 0 ? $night['room_id'] : null, 'legacy_id' => $i === 0 ? $night['legacy_id'] : null]), $nightRows);
-            $keep = isset($existing[$key]) ? array_values(array_intersect((array) ($this->options['keep'][$legacy] ?? []), array_keys(self::KEEP))) : [];
+            $keep = isset($existing[$key]) ? ($manualKeep[$key] ?? []) : [];
             if (isset($existing[$key]) && $keep) {
                 $id = (int) $existing[$key];
                 [$values, $nights] = $this->keepManual($id, $values, $nights, $keep);
@@ -696,10 +1121,14 @@ class FidelioImporter
         }
         $this->reservations[$legacy] = $ids;
         $to = $dayUse ? $arrival : CarbonImmutable::parse($departure)->subDay()->toDateString();
-        if (isset($this->options['keep'][$legacy])) {   // korunan tarihler müsaitlik aralığına girsin
+        if (array_filter($manualKeep)) {   // korunan tarihler müsaitlik aralığına girsin
             $range = DB::table('pms_reservations')->whereIn('id', $ids)->selectRaw('MIN(arrival_date) AS a, MAX(departure_date) AS d')->first();
             $arrival = min($arrival, substr((string) $range->a, 0, 10));
             $to = max($to, CarbonImmutable::parse(substr((string) $range->d, 0, 10))->subDay()->toDateString());
+        }
+        foreach (array_merge($old && $old->a ? [$old] : [], $dropped->map(fn ($r) => (object) ['a' => $r->arrival_date, 'd' => $r->departure_date])->all()) as $range) {
+            $arrival = min($arrival, substr((string) $range->a, 0, 10));   // eski tarihler / iptal edilen kardeşler de yeniden sayılır
+            $to = max($to, substr((string) $range->d, 0, 10));
         }
 
         return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to)];
@@ -785,6 +1214,9 @@ class FidelioImporter
         }
         foreach ($nights as &$night) {
             $was = $old[$night['stay_date']] ?? null;
+            if (in_array('status', $keep, true)) {   // elle kesinleşen / iptal edilen: gecenin durumu RS PMS'teki gibi
+                $night['status'] = $was->status ?? ($current['status'] === 'cancelled' ? 'cancelled' : 'expected');
+            }
             if (in_array('room', $keep, true)) {
                 $night['room_id'] = $current['room_id'];
             }
@@ -823,7 +1255,25 @@ class FidelioImporter
 
     private function linkedProfile(?string $legacy): ?int
     {
-        return $legacy !== null ? ($this->profiles[$legacy] ?? null) : null;
+        return $this->current($legacy);
+    }
+
+    /**
+     * Fidelio kimliğinin RS PMS'teki güncel profili: RS PMS'te (ya da Fidelio'da) birleştirildiyse kalan profil (merged_into_id zinciri).
+     * Alt okumalar (kimlik bildirimi, bağ, kart, istatistik) ve rezervasyonlar buna yazılır; birleşmiş profil yeniden dolmaz.
+     */
+    private function current(?string $legacy): ?int
+    {
+        $id = $legacy !== null && $legacy !== '' ? ($this->profiles[$legacy] ?? null) : null;
+        for ($i = 0; $id !== null && $i < 10; $i++) {
+            $next = DB::table('pms_profiles')->where('id', $id)->value('merged_into_id');
+            if ($next === null) {
+                break;
+            }
+            $id = (int) $next;
+        }
+
+        return $id;
     }
 
     private function namedProfile(string $type, ?string $name): ?int
@@ -854,7 +1304,7 @@ class FidelioImporter
         foreach ($rows as $row) {
             $stats['read']++;
             $resIds = $this->reservations[(string) $this->s($row, 'RESERVATION_ID')] ?? [];
-            $profileId = $this->profiles[(string) $this->s($row, 'MULTIGUEST_PROFILE_ID')] ?? null;
+            $profileId = $this->current((string) $this->s($row, 'MULTIGUEST_PROFILE_ID'));
             if (! $resIds || ! $profileId) {
                 $stats['skipped']++;
 
@@ -887,7 +1337,7 @@ class FidelioImporter
     private function importBalanceRows(iterable $rows, string $file): array
     {
         $batch = $this->batch('balances', $file);
-        $stats = ['read' => 0, 'used' => 0, 'windows' => 0, 'posted' => 0, 'skipped_ledger' => 0, 'not_in_house' => 0, 'failed' => 0,
+        $stats = ['read' => 0, 'used' => 0, 'windows' => 0, 'posted' => 0, 'already' => 0, 'mismatch' => 0, 'skipped_ledger' => 0, 'not_in_house' => 0, 'failed' => 0,
             'fidelio_balance' => 0.0, 'imported_balance' => 0.0];
         $this->loadReservationMap();
         $code = TransactionCode::query()->where('property_id', $this->propertyId)->where('code', $this->options['balance_code'])->first();
@@ -936,6 +1386,22 @@ class FidelioImporter
                 if (abs($amount) < 0.005) {
                     continue;
                 }
+                // Yeniden çalıştırma (denetim bulgu 5): devir kaydı bir kez yazılır. Varsa yazılmaz; bakiye değiştiyse fark raporlanır,
+                // folyodaki gerçek tutar toplanır (yanlış toplam gösterilmez). Fark elle düzeltilir (docs/06 §6.6).
+                $previous = DB::table('pms_postings')->where('idempotency_key', 'fidelio-balance-'.$res.'-'.$windowId)->first(['id', 'amount', 'reversed_by_id']);
+                if ($previous) {
+                    $onFolio = $previous->reversed_by_id ? 0.0 : round((float) $previous->amount, 2);
+                    $stats['imported_balance'] = round($stats['imported_balance'] + $onFolio, 2);
+                    if (abs($onFolio - $amount) < 0.005) {
+                        $stats['already']++;
+                    } else {
+                        $stats['mismatch']++;
+                        $this->error($batch, $res.'/'.$windowId, MigrationNote::make('pms.migration.balance_mismatch',
+                            ['folio' => number_format($onFolio, 2, '.', ''), 'source' => number_format($amount, 2, '.', '')]));
+                    }
+
+                    continue;
+                }
                 try {
                     $reservation = Reservation::query()->findOrFail((int) $inHouse[$res]);
                     $folio = $this->folios->window($reservation, $number);
@@ -948,6 +1414,7 @@ class FidelioImporter
                     $stats['posted']++;
                     $stats['imported_balance'] = round($stats['imported_balance'] + $amount, 2);
                 } catch (Throwable $e) {
+                    LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                     $stats['failed']++;
                     $this->error($batch, $res.'/'.$windowId, $e->getMessage());
                 }
@@ -992,6 +1459,7 @@ class FidelioImporter
         $id = $this->lookups[$table][Str::upper($mapped)] ?? null;
         if ($id === null) {
             $this->report['missing_codes'][$kind][$code] = ($this->report['missing_codes'][$kind][$code] ?? 0) + 1;
+            $this->issues[] = [$kind, 'unknown_code', $code];
             if ($required) {
                 throw new \RuntimeException("{$kind}: '{$code}' RS PMS'te yok");
             }
@@ -1011,6 +1479,7 @@ class FidelioImporter
         $found = $this->lookups['countries'][Str::upper($mapped)] ?? null;
         if ($found === null) {
             $this->report['missing_codes']['countries'][$code] = ($this->report['missing_codes']['countries'][$code] ?? 0) + 1;
+            $this->issues[] = ['countries', 'unknown_code', $code];
         }
 
         return $found;
@@ -1029,7 +1498,11 @@ class FidelioImporter
     /** Satırdan değer (boş → $default). */
     private function s(array $row, string $column, ?string $default = null): ?string
     {
+        $this->touched[$column] = true;
         $v = isset($row[$column]) ? trim((string) $row[$column]) : '';
+        if (strlen($v) > 20) {
+            $this->read[$v] = $column;
+        }
 
         return $v === '' || Str::upper($v) === 'NULL' ? $default : $v;
     }

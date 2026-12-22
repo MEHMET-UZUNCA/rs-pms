@@ -65,8 +65,16 @@ MigrationSettings::for($propertyId)->silenced('pbx')
 Santral ve TV kuyruğu (`PbxService`), onay mektubu, cari ekstre e-postası ve gece kapanışı bu servise bakar.
 
 **Canlı durum eşitlemesi** (`pms:migration-live`). Zamanlayıcı her dakika çağırır; ayarlanan aralık dolunca çalışır. Ekrandan
-*Şimdi eşitle* ile de çalıştırılır. `--now` yalnız aralığı atlar: kip veri aktarımı ya da paralel dönem olmalı ve modül açık olmalı.
+*Şimdi eşitle* ile de istenir: web isteği Fidelio okumaz, istek sıraya girer; zamanlayıcı ayrı süreçte kesin süre sınırıyla
+çalıştırır, sonuç Fidelio aktarımı ekranının *İstekler* listesindedir (docs/06 §6.6). Zamanlayıcı turu da aynı yoldan çalışır. `--now` yalnız aralığı atlar: kip veri aktarımı ya da paralel dönem olmalı ve modül açık olmalı.
 Geçiş tamamlandıysa (`done`) ya da kip kapalıysa komut hiçbir tesiste eşitleme yapmaz.
+
+- *Çok odalı rezervasyon.* Fidelio'da NOOFROOMS > 1 olan rezervasyon RS PMS'te X, X-2, X-3 … olur. İptal, no-show, giriş ve çıkış
+  bütün kardeşlere işler (oda kaynakta yalnız X'tedir; odasız kardeşin girişi yapılamazsa hata olarak mutabakatta görünür).
+  Oda sayısı düşerse fazla kardeşler iptal edilir.
+- *Opsiyon ↔ kesin.* RS PMS'te opsiyon, Fidelio'da kesin (ya da tersi) olan rezervasyonun durumu kaynağa uyar, envanter yeniden sayılır,
+  sonra tarihler ve geceler tazelenir. Personel durumu RS PMS'te elle değiştirdiyse korunur ("korundu"). Mutabakat bu çifti fark sayar.
+- Eşitleme bir RS PMS kuralına takılırsa (dolu oda, servis dışı oda, kapasite) değişiklik yapılmaz; "hata" olarak günlüğe ve mutabakata düşer.
 
 *Değişmeyen kayıt atlanır (HATA-50).* Her aktarılan rezervasyonun kaynak satırlarının özeti (`pms_reservations.legacy_hash`,
 sha1: alanlar ve gece satırları sıralı, korunan alan grupları dahil) saklanır. Sonraki turda özet aynıysa rezervasyon yeniden
@@ -107,6 +115,7 @@ değişse de rezervasyon yeniden aktarılmaz. Gece fiyatı ya da gece sayısı d
   | Tarihler | geliş / çıkış tarihi | değişiklik kaydı (`pms_audit_logs`, `source = manual`) |
   | Kişi sayısı | yetişkin, çocuk, çocuk bantları | değişiklik kaydı |
   | Fiyat | fiyat kodu, elle fiyat, para birimi | değişiklik kaydı |
+  | Misafir notu | `guest_comments` (Fidelio `REMARKS`) | değişiklik kaydı |
 
   Tarihler korunursa geceler RS PMS'teki gibi kalır (gece fiyatları da). Değişiklik kaydında `source` sütunu öncesinden kalan satırlar,
   bir kullanıcı yaptıysa elle sayılır. Fark değişiklik kaydına "korundu" olarak yazılır.
