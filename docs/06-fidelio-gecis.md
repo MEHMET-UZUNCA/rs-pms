@@ -244,7 +244,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - en eski tarih (daha eskisi okunmaz);
   - saat penceresi (ör. yalnız gece 22:00–07:00).
 - **Uyarlanır parti büyüklüğü** (Varsayılan (Suite8), otel kararı: düşük başla, ölçülen hıza göre büyü). Her partiden sonra:
-  - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek;
+  - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek. Başlangıç
+    büyüklüğünün altına küçülmüş parti başlangıca dek her seferinde ikiye katlanır (250 → 500 → 1000);
   - hedef süreyi aşan parti: ×0,75;
   - yavaş parti sınırını aşan parti: yarıya;
   - hata: yarıdaki dilim geri alınır, önceki dilimler kalır, imleç ilerlemez (yeniden çalıştırmak güvenli). İlk hatada aynı büyüklükle yeniden denenir, ikincide yarıya,
@@ -297,16 +298,22 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   partinin kimlikleri ve RS PMS'te zaten olanları imleçte tutulur (`pending`; çocuk süreç öldürülse de kalır): yeniden denemede yarım
   denemenin açtığı kayıtlar "yeni" sayılır, "güncellenen" sayacı şişmez. Veri farkı sayaçları kayıt başına bir kez sayar. Canlı eşitleme ve
   içerideki misafirler de aynı yoldan yazar.
-  Her kaydın yazma işlemi önce satırı kilitler, sonra denetler, sonra yazar (ekranla aynı sıra: rezervasyon ve paylaşım grubunun bütün
-  üyeleri id sırasıyla → oda → …; profilde profil → adres →
-  iletişim → belge → iz): korunacak alanlar (elle değişen gruplar) ve durum kararı kilitten sonra yeniden bulunur; canlı eşitlemenin
+  **Kilit sırası:** 25 kayıtlık dilim, yazacağı bütün satırları baştan ve tek sırayla kilitler: rezervasyonlar (paylaşım grupları ve oda
+  kardeşleriyle) → odalar (şimdiki ve Fidelio'daki hedef) → oda tipleri → profiller, her adımda id sırasıyla. Ekran da rezervasyon → oda →
+  oda tipi sırasıyla kilitler; aynı anda çalışan ekran işlemi dilim bitene dek bekler, kilitlenme (1213) almaz. Onay numarası serisi
+  dilimden önce, içerideki misafirin ilk folyosu dilimden sonra, ayrı kısa işlemlerde yazılır (seri satırı dilim boyunca kilitli kalmaz).
+  Profil dilimleri (profil, kimlik bildirimi, bağ, kart, özet) ilgili profilleri id sırasıyla kilitler; profil birleştirme ve
+  anonimleştirme de önce rezervasyonları, sonra profilleri id sırasıyla kilitler. Anonimlik denetimi her adımda kilitten sonradır:
+  anonim profile alan, belge, bağ, kart ve ham kayıt yazılmaz.
+  Her kayıtta denetim kilitten sonra, yazma denetimden sonradır (profilde profil → adres → iletişim → belge → kart → bağ → iz): korunacak alanlar (elle değişen gruplar) ve durum kararı kilitten sonra yeniden bulunur; canlı eşitlemenin
   okumadan önce hesapladığı liste bunun üstüne eklenir, yerine geçmez. Oracle okuması sürerken personelin değiştirdiği kişi sayısı, yaptığı
   iptal ya da kaydettiği adres ezilmez. Canlı eşitlemenin giriş / çıkış / iptal / no-show, oda ve çıkış tarihi uygulamaları da işlemin
   içinde kilitle yeniden bakar; bu arada elle değişmişse geri alınır, "elle korundu" yazılır. Kilit bekleme / kilitlenme (1205 / 1213)
   kayıt hatası sayılmaz, parti yeniden denenir. Ekrandan profil kaydı da profil satırını önce kilitler.
   Hata metinleri (aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı eşitleme notu, günlük) kişisel veri taşımaz: sorgu
   hatasında SQLSTATE, sürücü kodu, tablo ve kolon adı ile eski kimlik yazılır, SQL ve bağlı değerler yazılmaz; diğer hatalarda tırnak
-  içindeki değerler, e-posta ve uzun numaralar "…" olur. Profil anonimleştirilince o profilin eski hata kayıtlarındaki metin de
+  içindeki değerler (kesme işaretli adlar dahil), e-posta ve uzun numaralar "…" olur. Windows-1254 gelen metin UTF-8'e çevrilir; ileti boşsa
+  genel metin yazılır, istek yine "hata" olur. Profil anonimleştirilince o profilin eski hata kayıtlarındaki metin de
   temizlenir, ham satır silinir.
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
   sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır. Kilit beklemesi aşımı (1205) ve kilitlenme (1213) satır hatası

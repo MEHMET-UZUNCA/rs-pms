@@ -638,7 +638,7 @@ class FidelioSyncService
 
     /**
      * Uyarlanır parti büyüklüğü (docs/06 §6.6). Varsayılan (Suite8): hızlı (hedef süreden kısa) ve dolu partiden sonra adım kadar büyür
-     * (üst sınıra dek); hedefi aşınca ×0,75; yavaş parti sınırını aşınca ya da hata olunca yarıya; hiçbir zaman alt sınırın altına inmez.
+     * (üst sınıra dek; küçülmüş parti başlangıç büyüklüğüne dek ikiye katlanır); hedefi aşınca ×0,75; yavaş parti sınırını aşınca ya da hata olunca yarıya; hiçbir zaman alt sınırın altına inmez.
      * Uyarlama kapalıyken büyüklük sabittir; yalnız yavaş parti sınırı yarıya indirir (koruma). Büyüklük üst sınırdayken art arda
      * hızlı partilerde aralık bir dakika kısalır (en kısa aralığa dek).
      *
@@ -661,7 +661,9 @@ class FidelioSyncService
         } elseif ($adaptive && $read > $target) {
             $to = (int) round($n * 0.75);
         } elseif ($adaptive && $ok && $read < $target && $rows >= $n && $c->phase !== 'in_house') {
-            $to = $n + max(1, (int) $c->step);
+            // Küçülmüş parti başlangıç büyüklüğüne ikiye katlanarak döner (geçici yavaşlık günlerce sürmesin), üstüne adım adım çıkar
+            $start = min($max, (int) $c->start_batch);
+            $to = $n < $start ? min($start, $n * 2) : $n + max(1, (int) $c->step);
             if ($n >= $max && ($streak = (int) $c->fast_streak + 1) >= self::FAST_STREAK && $every > (int) $c->min_every_minutes) {
                 $every--;
                 $streak = 0;
