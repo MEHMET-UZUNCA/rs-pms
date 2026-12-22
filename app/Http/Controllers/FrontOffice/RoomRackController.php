@@ -167,6 +167,7 @@ class RoomRackController extends Controller
         $changeType = $request->boolean('change_room_type');   // HATA-140: kullanıcı oda tipinin değişmesini onayladı
         try {
             DB::transaction(function () use ($reservation, $room, $arrival, $departure, $service, $user, $changeType) {
+                $service->lockForWrite($reservation, [$room->id]);   // hedef oda, müsaitlik yenilenmeden önce (tek kilit sırası)
                 if (! $arrival->isSameDay($reservation->arrival_date) || ! $departure->isSameDay($reservation->departure_date)) {
                     if ($reservation->status === 'in_house' && ! $arrival->isSameDay($reservation->arrival_date)) {
                         throw new ReservationException(__('pms.rack.in_house_arrival'));

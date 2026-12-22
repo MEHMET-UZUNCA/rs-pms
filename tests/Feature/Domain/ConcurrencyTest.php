@@ -8,6 +8,9 @@ use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Housekeeping\Exceptions\HousekeepingException;
+use App\Domain\Housekeeping\Services\HousekeepingService;
+use App\Domain\Inventory\Models\Room;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
@@ -71,7 +74,7 @@ class ConcurrencyTest extends TestCase
                     usleep(max(0, (int) (($start - microtime(true)) * 1e6)));
                     $job();
                     $result = 'ok';
-                } catch (ReservationException|PostingException) {
+                } catch (ReservationException|PostingException|HousekeepingException) {
                     $result = 'refused';
                 } catch (\Throwable $e) {
                     $result = 'error '.get_class($e).': '.$e->getMessage();
@@ -190,5 +193,93 @@ class ConcurrencyTest extends TestCase
         $this->assertSame([1, 2], [$this->tally($results, 'ok'), $this->tally($results, 'refused')], implode(' | ', $results));
         $this->assertSame(1, DB::table('pms_folios')->where('reservation_id', $reservation->id)->where('window', 1)->count());
         $this->assertSame(1, DB::table('pms_reservation_status_logs')->where('reservation_id', $reservation->id)->where('to_status', 'in_house')->count());
+    }
+
+    /** @return array{type: int, rooms: list<int>, book: \Closure(string, string, array=): Reservation} üç odalı tip ve rezervasyon açan yardımcı */
+    private function raceRooms(): array
+    {
+        $p = $this->property;
+        $type = DB::table('pms_room_types')->insertGetId(['property_id' => $p, 'code' => 'RACE', 'name' => 'Race', 'beds' => 2, 'is_bookable_online' => true]);
+        $rooms = array_map(fn ($n) => DB::table('pms_rooms')->insertGetId(['property_id' => $p, 'room_type_id' => $type, 'number' => 'RACE'.$n, 'hk_status' => 'inspected']), [1, 2, 3]);
+        $rate = DB::table('pms_rate_codes')->insertGetId(['property_id' => $p, 'code' => 'RACE', 'name' => 'Race', 'currency_code' => 'TRY', 'is_public' => true,
+            'room_transaction_code_id' => DB::table('pms_transaction_codes')->where('property_id', $p)->where('code', '100')->value('id')]);
+        DB::table('pms_rate_amounts')->insert(['rate_code_id' => $rate, 'room_type_id' => $type, 'date_from' => '2026-11-01', 'date_to' => '2027-03-31', 'price_1' => 100, 'price_2' => 100]);
+        $id = fn (string $t) => DB::table($t)->where('property_id', $p)->value('id');
+        $book = fn (string $from, string $to, array $x = []) => app(ReservationService::class)->create($x + ['property_id' => $p,
+            'profile_id' => DB::table('pms_profiles')->insertGetId(['property_id' => $p, 'type' => 'individual', 'display_name' => 'Yarış, Misafir']),
+            'room_type_id' => $type, 'rate_code_id' => $rate, 'arrival_date' => $from, 'departure_date' => $to, 'adults' => 2,
+            'reservation_type_id' => DB::table('pms_reservation_types')->where('property_id', $p)->where('deducts_inventory', true)->value('id'),
+            'market_segment_id' => $id('pms_market_segments'), 'source_code_id' => $id('pms_source_codes')]);
+
+        return ['type' => $type, 'rooms' => $rooms, 'book' => $book];
+    }
+
+    /** Aynı odaya aynı anda iki atama: biri olur, diğeri reddedilir (denetim ile yazma arasında oda kilitli). */
+    public function test_parallel_assignment_of_the_same_room(): void
+    {
+        ['rooms' => $rooms, 'book' => $book] = $this->raceRooms();
+        for ($round = 0; $round < 5; $round++) {
+            $from = CarbonImmutable::parse('2027-01-01')->addDays($round * 3);
+            $ids = array_map(fn () => $book($from->toDateString(), $from->addDays(2)->toDateString())->id, [1, 2, 3]);
+            $results = $this->race(array_map(fn ($id) => fn () => app(ReservationService::class)->assignRoom(Reservation::query()->findOrFail($id), Room::query()->findOrFail($rooms[0])), $ids));
+            $this->assertSame([1, 2], [$this->tally($results, 'ok'), $this->tally($results, 'refused')], implode(' | ', $results));
+            $this->assertSame(1, DB::table('pms_reservations')->whereIn('id', $ids)->where('room_id', $rooms[0])->count());
+        }
+    }
+
+    /** Oda atama ile arıza (OOO) kaydı aynı anda: ikisi birden olamaz. */
+    public function test_parallel_assignment_and_outage(): void
+    {
+        ['rooms' => $rooms, 'book' => $book] = $this->raceRooms();
+        $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'room_status')->value('id');
+        for ($round = 0; $round < 5; $round++) {
+            $from = CarbonImmutable::parse('2027-01-01')->addDays($round * 3);
+            $id = $book($from->toDateString(), $from->addDays(2)->toDateString())->id;
+            $results = $this->race([
+                fn () => app(ReservationService::class)->assignRoom(Reservation::query()->findOrFail($id), Room::query()->findOrFail($rooms[0])),
+                fn () => app(HousekeepingService::class)->putOutOfOrder($this->property, $rooms[0], 'ooo', $from->toDateString(), $from->addDays(2)->toDateString(), $reason, null, null),
+            ]);
+            $assigned = DB::table('pms_reservations')->where('id', $id)->where('room_id', $rooms[0])->count();
+            $outage = DB::table('pms_room_outages')->where('room_id', $rooms[0])->where('date_from', $from->toDateString())->count();
+            $this->assertSame(1, $assigned + $outage, implode(' | ', $results));
+            $this->assertSame([1, 1], [$this->tally($results, 'ok'), $this->tally($results, 'refused')], implode(' | ', $results));
+        }
+    }
+
+    /** Tek kilit sırası (rezervasyon → oda → oda tipi): tarih + oda taşıma, arıza, kaldırma, paylaşım ve giriş birlikte kilitlenmez (deadlock yok). */
+    public function test_mixed_room_operations_do_not_deadlock(): void
+    {
+        ['rooms' => $rooms, 'book' => $book] = $this->raceRooms();
+        $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'room_status')->value('id');
+        $svc = fn () => app(ReservationService::class);
+        $a = $book('2026-12-01', '2026-12-04')->id;
+        $b = $book('2026-12-01', '2026-12-04')->id;
+        $c = $book('2027-01-10', '2027-01-12')->id;
+        $svc()->assignRoom(Reservation::query()->findOrFail($a), Room::query()->findOrFail($rooms[0]));
+        $loop = fn (callable $f) => function () use ($f) {
+            for ($i = 0; $i < 15; $i++) {
+                try {
+                    $f($i);
+                } catch (ReservationException|HousekeepingException) {
+                }
+            }
+        };
+        $results = $this->race([
+            $loop(fn ($i) => DB::transaction(function () use ($svc, $a, $rooms, $i) {
+                $r = Reservation::query()->findOrFail($a);
+                $svc()->lockForWrite($r, [$rooms[$i % 3]]);
+                $svc()->changeDates($r, '2026-12-01', $i % 2 ? '2026-12-04' : '2026-12-05');
+                $svc()->assignRoom($r->fresh(), Room::query()->findOrFail($rooms[$i % 3]));
+            })),
+            $loop(function ($i) use ($rooms, $reason) {
+                $id = app(HousekeepingService::class)->putOutOfOrder($this->property, $rooms[$i % 3], 'ooo', '2027-02-01', '2027-02-03', $reason, null, null);
+                app(HousekeepingService::class)->release($this->property, $id, null);
+            }),
+            $loop(function ($i) use ($svc, $a, $b) {
+                $i % 2 ? $svc()->unshare(Reservation::query()->findOrFail($b)) : $svc()->share(Reservation::query()->findOrFail($b), Reservation::query()->findOrFail($a));
+            }),
+            $loop(fn ($i) => $svc()->update(Reservation::query()->findOrFail($c), ['room_id' => $rooms[2 - $i % 3], 'departure_date' => $i % 2 ? '2027-01-12' : '2027-01-13', 'arrival_date' => '2027-01-10'])),
+        ]);
+        $this->assertSame(4, $this->tally($results, 'ok'), implode(' | ', $results));
     }
 }

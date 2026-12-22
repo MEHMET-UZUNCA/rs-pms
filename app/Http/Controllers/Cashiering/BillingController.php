@@ -377,6 +377,7 @@ class BillingController extends Controller
         }
         try {
             DB::transaction(function () use ($request, $reservation, $service, $opt, $options, &$account) {
+                $service->lockForWrite($reservation);
                 // Fidelio "Check-out without closing folio" + "automatic FA creation upon check-out": bakiye yeni hesaba (FA) aktarılır
                 $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->get();
                 if ($open->isNotEmpty() && $request->boolean('to_account') && $opt['checkout_without_closing_folio'] && $opt['auto_fa_on_checkout']) {

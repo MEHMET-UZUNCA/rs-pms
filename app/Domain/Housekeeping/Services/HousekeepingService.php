@@ -4,6 +4,7 @@ namespace App\Domain\Housekeeping\Services;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Housekeeping\Exceptions\HousekeepingException;
+use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Rates\Services\AvailabilityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ class HousekeepingService
 
         return DB::transaction(function () use ($propertyId, $roomIds, $status, $userId, $checklistDone) {
             $count = 0;
-            $rooms = DB::table('pms_rooms')->where('property_id', $propertyId)->whereIn('id', $roomIds)->lockForUpdate()->get();
+            $rooms = DB::table('pms_rooms')->where('property_id', $propertyId)->whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get();
             if ($status->kind !== 'flag' && $status->maps_to === 'inspected' && ! $checklistDone) {
                 // B5: kontrol listesi zorunluysa Inspected yalnız geçen kontrolle (Kat Hizmetleri → Kontrol)
                 $missing = InspectionService::missing($propertyId, $rooms->where('hk_status', '!=', 'inspected'));
@@ -155,12 +156,13 @@ class HousekeepingService
         $count = 0;
         foreach (DB::table('pms_room_outages')->where('property_id', $propertyId)->whereNull('released_at')->where('date_to', '<=', $today)->orderBy('date_to')->get() as $outage) {
             DB::transaction(function () use ($propertyId, $outage, $userId, $source, &$count) {
+                RoomLock::rooms([$outage->room_id]);
                 $done = DB::table('pms_room_outages')->where('id', $outage->id)->whereNull('released_at')->update(['released_at' => now(), 'updated_at' => now()]);
                 if (! $done) {
                     return;
                 }
                 $count++;
-                $room = DB::table('pms_rooms')->lockForUpdate()->find($outage->room_id);
+                $room = DB::table('pms_rooms')->find($outage->room_id);
                 if ($room && $outage->return_hk_status && $room->hk_status !== $outage->return_hk_status) {
                     DB::table('pms_rooms')->where('id', $room->id)->update(['hk_status' => $outage->return_hk_status, 'hk_status_changed_at' => now(), 'updated_at' => now()]);
                     $this->log($propertyId, $room->id, 'hk_status', $room->hk_status, $outage->return_hk_status, $userId, $source);

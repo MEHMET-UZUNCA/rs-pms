@@ -29,6 +29,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use App\Domain\Inventory\Support\RoomConnections;
+use App\Domain\Inventory\Support\RoomLock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -106,6 +107,7 @@ class ReservationCardController extends Controller
                 if ($request->boolean('waitlist') && ! empty($data['room_id'])) {   // HATA-123: bekleme listesine oda verilmez
                     throw new ReservationException(__('pms.res.err_waitlist_room'));
                 }
+                RoomLock::rooms([$data['room_id'] ?? null]);   // tek kilit sırası: oda, müsaitlikten önce
                 $reservation = $service->create(array_merge($this->fields($data), $request->boolean('waitlist') ? ['status' => 'waitlist'] : [], [
                     'property_id' => $property->id, 'profile_id' => $profileId,
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
@@ -148,6 +150,7 @@ class ReservationCardController extends Controller
             $priceBefore = $priceKey($reservation);
             $advanced = app(AdvanceBillService::class)->advancedNights($reservation, app(Property::class)->current_business_date->toDateString());
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
+                $service->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $oldNights = $this->expectedAmounts($reservation);
                 $oldLimit = [$reservation->credit_limit, (bool) $reservation->credit_limit_unlimited];

@@ -11,6 +11,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
@@ -60,6 +61,36 @@ class ReservationService
         private readonly AvailabilityService $availability,
         private readonly NumberSequenceService $numbers,
     ) {}
+
+    /**
+     * Tek kilit sırası: rezervasyon(lar; paylaşım grubu dahil, id sırasıyla) → oda(lar) → oda tipi (müsaitlik). İşlemin başında çağrılır;
+     * verilen modeller kilit altındaki güncel değerleri alır (bayat durum / oda ile karar verilmez). Bkz. RoomLock.
+     *
+     * @param  Reservation|iterable<Reservation>  $reservations
+     * @param  array<int|string|null>  $roomIds  rezervasyonların şimdiki odalarına ek olarak kilitlenecek (hedef) odalar
+     * @param  array<int|string|null>  $roomTypeIds  ek (hedef) oda tipleri
+     */
+    public function lockForWrite(Reservation|iterable $reservations, array $roomIds = [], array $roomTypeIds = []): void
+    {
+        $models = collect($reservations instanceof Reservation ? [$reservations] : $reservations)->keyBy('id');
+        $ids = $models->keys();
+        if ($ids->isNotEmpty()) {
+            $groups = Reservation::query()->whereIn('id', $ids)->whereNotNull('share_group_id')->distinct()->pluck('share_group_id');
+            $ids = $groups->isEmpty() ? $ids : $ids->merge(Reservation::query()->whereIn('share_group_id', $groups)->pluck('id'));
+        }
+        foreach ($ids->map(fn ($id) => (int) $id)->unique()->sort() as $id) {
+            $row = Reservation::query()->whereKey($id)->lockForUpdate()->first();
+            $roomIds[] = $row?->room_id;
+            array_push($roomTypeIds, $row?->room_type_id, $row?->charge_room_type_id);
+            if ($row && isset($models[$id]) && ! $models[$id]->isDirty()) {
+                $models[$id]->setRawAttributes($row->getAttributes(), true);
+            }
+        }
+        RoomLock::rooms($roomIds);
+        // Tip kilidi gece eklenmeden önce: ekleme, yabancı anahtar için tipte paylaşımlı kilit alır; iki işlem sonra müsaitlikte yazma kilidine
+        // geçerken birbirini bekler (deadlock).
+        RoomLock::types([...$roomTypeIds, ...DB::table('pms_rooms')->whereIn('id', array_filter($roomIds))->pluck('room_type_id')]);
+    }
 
     /**
      * @param  array<string,mixed>  $data  property_id, profile_id, room_type_id, rate_code_id, arrival_date, departure_date, adults,
@@ -202,6 +233,7 @@ class ReservationService
     public function update(Reservation $reservation, array $data, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $data, $userId) {
+            $this->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
             $this->assertActive($reservation);
             [$oldRoomType, $oldBlock, $oldResType] = [(int) $reservation->room_type_id, (int) $reservation->block_id, (int) $reservation->reservation_type_id];
             $bands = $data['child_bands'] ?? [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
@@ -338,6 +370,7 @@ class ReservationService
     public function cancel(Reservation $reservation, int $reasonCodeId, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $reasonCodeId, $userId) {
+            $this->lockForWrite($reservation);
             if (! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) {
                 throw new ReservationException(__('pms.err.cancel_status'));
             }
@@ -387,6 +420,7 @@ class ReservationService
     public function reinstate(Reservation $reservation, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             if (! in_array($reservation->status, ['cancelled', 'no_show'], true)) {
                 throw new ReservationException(__('pms.res.err_reinstate_status'));
             }
@@ -427,6 +461,7 @@ class ReservationService
     public function undoCheckIn(Reservation $reservation, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
             if ($reservation->status !== 'in_house' || substr((string) $reservation->check_in_business_date, 0, 10) !== $bd) {
                 throw new ReservationException(__('pms.res.err_undo_day'));
@@ -471,6 +506,8 @@ class ReservationService
     public function assignRoom(Reservation $reservation, Room $room, ?int $userId = null, ?int $moveReasonId = null, array $vacating = [], bool $changeType = false): Reservation
     {
         return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating, $changeType) {
+            $this->lockForWrite($reservation, [$room->id]);   // çakışma / arıza denetimi ile yazma arasına başka atama ya da OOO giremez
+            $room->refresh();
             $group = SyncContext::syncing() ? collect() : $this->roomSharers($reservation);
             $sharers = $group->filter(fn (Reservation $m) => (int) $m->room_id !== (int) $room->id);
             // HATA-140, Varsayılan (Suite8): başka tipteki odaya taşımada oda tipinin değişmesi sorulur; onaylanınca rezervasyonun ve bütün
@@ -706,6 +743,7 @@ class ReservationService
         $this->settleAllowances($reservation, $userId);
 
         return DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             if ($reservation->status !== 'in_house') {
                 throw new ReservationException(__('pms.err.checkout_status'));
             }
@@ -825,6 +863,7 @@ class ReservationService
     public function undoCheckOut(Reservation $reservation, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
             if ($reservation->status !== 'checked_out' || substr((string) $reservation->check_out_business_date, 0, 10) !== $bd) {
                 throw new ReservationException(__('pms.res.err_undo_checkout_day'));
@@ -1144,6 +1183,7 @@ class ReservationService
     public function share(Reservation $reservation, Reservation $partner, ?int $userId = null): void
     {
         DB::transaction(function () use ($reservation, $partner, $userId) {
+            $this->lockForWrite([$reservation, $partner], [$reservation->room_id, $partner->room_id]);
             foreach ([$reservation, $partner] as $r) {
                 if (! in_array($r->status, ['confirmed', 'tentative', 'waitlist', 'in_house'], true)) {
                     throw new ReservationException(__('pms.share.err_status', ['no' => $r->confirmation_number]));
@@ -1179,6 +1219,7 @@ class ReservationService
     public function unshare(Reservation $reservation, ?int $userId = null): void
     {
         DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             $group = $reservation->share_group_id;
             if (! $group) {
                 return;

@@ -464,6 +464,7 @@ class NightAuditService
         $current = null;
         try {
             DB::transaction(function () use ($property, $reservations, $bd, $next, $userId, $reason, &$extended, &$current) {
+                app(ReservationService::class)->lockForWrite($reservations);   // tek kilit sırası: önce bütün rezervasyon ve odalar, sonra oda tipi
                 foreach ($reservations as $reservation) {
                     $current = $reservation;
                     $old = ['departure_date' => $reservation->departure_date->toDateString(), 'is_day_use' => (bool) $reservation->is_day_use];
