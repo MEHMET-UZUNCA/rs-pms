@@ -7,8 +7,6 @@ use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
-use App\Domain\Profiles\Models\Profile;
-use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -95,7 +93,7 @@ class FidelioCompletionTest extends DomainTestCase
         $p2 = $this->profileId('3002');
         $this->assertSame(['+90 532 000 00 01'], DB::table('pms_profile_communications')->where('profile_id', $p2)->where('type', 'phone')->pluck('value')->all());
         $this->assertSame(1, DB::table('pms_profile_communications')->where('profile_id', $p2)->where('type', 'mobile')->count());
-        $this->assertNull(DB::table('pms_profiles')->where('id', $p2)->value('marital_status'));
+        $this->assertNull(DB::table('pms_profiles')->where('id', $p2)->value('marital_status'), 'Fidelio kodu tahmin edilmez');
 
         // Ham kayıt: profilin bütün bildirim satırları, bütün kolonlarıyla
         $raw = LegacyRawRecords::get($this->property, 'identities', '3001');
@@ -119,7 +117,7 @@ class FidelioCompletionTest extends DomainTestCase
         $this->assertSame(1, DB::table('pms_legacy_raw_records')->where('entity', 'identities')->where('legacy_id', '3001')->count());
     }
 
-    public function test_links_and_cards_are_kept_raw_and_anonymizing_removes_them(): void
+    public function test_links_and_cards_are_kept_raw_with_every_column(): void
     {
         $this->source->links = [['PROFILE_ID' => '3001', 'PROFILE_GLOBAL_ID' => 'G1', 'LINKED_PROFILE_ID' => '3002', 'LINKED_PROFILE_GLOBAL_ID' => 'G2', 'LINK_TYPE' => 'SPOUSE',
             'LP_ACTIVE_STATUS' => '1', 'LP_NAME1' => 'KAYA', 'LP_FORMATTEDNAME' => 'KAYA, ALI', 'EXTRA_COL' => 'yeni']];
@@ -128,13 +126,10 @@ class FidelioCompletionTest extends DomainTestCase
 
         $links = LegacyRawRecords::get($this->property, 'links', '3001');
         $this->assertSame(['PROFILE_ID' => '3001', 'PROFILE_GLOBAL_ID' => 'G1', 'LINKED_PROFILE_ID' => '3002', 'LINKED_PROFILE_GLOBAL_ID' => 'G2', 'LINK_TYPE' => 'SPOUSE',
-            'EXTRA_COL' => 'yeni'], $links['common'], 'bağlı profilin adı saklanmaz (kendi kaydında)');
+            'LP_ACTIVE_STATUS' => '1', 'LP_NAME1' => 'KAYA', 'LP_FORMATTEDNAME' => 'KAYA, ALI', 'EXTRA_COL' => 'yeni'], $links['common'], 'bütün kolonlar ham kayıtta');
         $this->assertSame('4111111111111111', LegacyRawRecords::get($this->property, 'cards', '3001')['common']['CARDVALUE'], 'kart view\'ı maskelenmez');
         $gaps = DB::table('pms_legacy_field_gaps')->where('view_name', 'PRO_ISV_IND_FAM_LINKS')->where('kind', 'unmapped')->pluck('column_name')->all();
-        $this->assertSame(['EXTRA_COL'], $gaps);
-
-        app(ProfileAnonymizer::class)->anonymize(Profile::query()->findOrFail($this->profileId('3001')), null);
-        $this->assertSame(0, DB::table('pms_legacy_raw_records')->where('legacy_id', '3001')->count());
+        $this->assertSame(['EXTRA_COL'], $gaps, 'bağlı profilin adı / durumu türetilir, fark sayılmaz');
     }
 
     public function test_completion_cursor_adds_identity_links_and_cards_to_imported_profiles_in_batches_and_can_pause(): void

@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **proisv-tam düzeltmeleri (main bdf18bdb birleştirildi):** profile bağlı view'ların ham kaydını silen anonimleştirme kodu çıkarıldı.
+  Bağ view'ında bağlı profilin adı ve durumu (`LP_NAME1`, `LP_FORMATTEDNAME`, `LP_ACTIVE_STATUS`) da ham kayıtta durur. Profil kartına
+  medeni hal eklendi (bekâr, evli, dul, boşanmış; doğrulamalı, EN + TR). Fidelio kimlik bildiriminde yalnız E / B eşlenir; başka kod
+  tahmin edilmez, Veri farkı'nda "tanınmayan kod" olarak görülünce eşlenir. Belge: docs/06 §6.10, docs/07, kolon-kolon.md.
+  Test: `FidelioCompletionTest`, `ProfileScreenTest`. (M.U)
 - **Profile bağlı PROISV view'ları ve tamamlama imleci (proisv-tam 1. parça):** kimlik bildirimi (`PRO_GIYKIMBIL`), profil bağları ve
   kartların her satırı bütün kolonlarıyla profil başına ham kayıtta durur, okunmayan dolu kolon Veri farkında görünür (anonimleştirmede
   silinir). Kimlik bildirimi RS PMS'te yalnız boş olanı doldurur: baba / ana adı, doğum yeri ve tarihi, cinsiyet, medeni hal, meslek,

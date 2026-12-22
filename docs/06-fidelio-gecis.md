@@ -708,13 +708,14 @@ kurunu kullandığından varsayılan kaynak **KKTC Merkez Bankası**'dır (`http
 Profil partisi kimlik bildirimini (`PRO_GIYKIMBIL`), profil bağlarını (`PRO_ISV_IND_FAM_LINKS`) ve kartları (`PRO_ISV_MEMBERCARDINFO`) profil
 kimliğiyle okur (§6.6). Bu üç view'ın her satırı, bütün kolonlarıyla, profil başına ham kayıtta durur (`pms_legacy_raw_records`, entity
 `identities` / `links` / `cards`). Okunmayan dolu kolon ya da yeni kolon §6.8 veri farkında görünür. Kart view'ı maskelenmez (kart numarası
-değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Bağ satırında bağlı profilin adı (`LP_NAME1`, `LP_FORMATTEDNAME`,
-`LP_ACTIVE_STATUS`) saklanmaz, o profilin kendi kaydındadır. Profil anonimleştirilince bu üç ham kayıt da silinir.
+değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Bağ satırındaki bağlı profilin adı ve durumu (`LP_NAME1`,
+`LP_FORMATTEDNAME`, `LP_ACTIVE_STATUS`) da ham kayıtta durur; RS PMS'te türetildiği için fark sayılmaz.
 
 **Kimlik bildirimi RS PMS'te yalnız boş olanı doldurur**, dolu değerin üstüne yazmaz:
 
 - Profil: baba / ana adı, doğum yeri ve tarihi (`DOGUMTARIHI2`, yoksa `DOGUMTARIHI`), cinsiyet (`CINSIYET` E / K), medeni hal (`MEDENIHALI`
-  E evli / B bekâr; başka değer "tanınmayan kod" olarak veri farkına), meslek (`ISI`). Profilin en yeni bildirimi kullanılır.
+  E evli / B bekâr; dul / boşanmış kodu tahmin edilmez, gerçek kod veri farkında "tanınmayan kod" olarak görülünce eşlenir. Fidelio değeri
+  ham kayıtta aynen durur), meslek (`ISI`). Profilin en yeni bildirimi kullanılır.
 - TC kimlik belgesi: seri no (`KIMLIKSERINO`) ve nüfus kaydı (il, ilçe, mahalle, cilt, aile sıra, sıra no, HES kodu) belge boşsa.
 - İkamet adresi: profilin hiç adresi yoksa ev adresi (`line1`). Telefon ve cep: o tür hiç yoksa. Alt kayıt izi (`pms_legacy_child_marks`)
   RS PMS'te değişmişse (personel sildiyse) eklenmez.

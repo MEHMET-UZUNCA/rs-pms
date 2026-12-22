@@ -67,9 +67,7 @@ class ProfileAnonymizer
         $legacyIds = [];
         foreach (DB::table('pms_profiles')->whereIn('id', $chain)->whereNotNull('legacy_system')->whereNotNull('legacy_id')->get(['legacy_system', 'legacy_id']) as $p) {
             $legacyIds[(string) $p->legacy_system][] = (string) $p->legacy_id;
-            foreach (['profiles', ...LegacyRawRecords::PROFILE_CHILDREN] as $entity) {   // profile bağlı view'lar: kimlik bildirimi, bağ, kart
-                $refs[] = [$entity, (string) $p->legacy_id];
-            }
+            $refs[] = ['profiles', (string) $p->legacy_id];
         }
         foreach (DB::table('pms_reservations')->whereIn('profile_id', $chain)->whereNotNull('legacy_id')->pluck('legacy_id') as $legacy) {
             $refs[] = ['reservations', preg_replace('/-\d+$/', '', (string) $legacy)];
@@ -89,7 +87,7 @@ class ProfileAnonymizer
         }
         $values = [];
         // Ham kayıt (LegacyRawRecords): değerleri rapor örneklerinden de çıkarılır, kayıt silinir
-        foreach (['profiles', ...LegacyRawRecords::PROFILE_CHILDREN, 'reservations'] as $entity) {
+        foreach (['profiles', 'reservations'] as $entity) {
             $ids = array_values(array_unique(array_column(array_filter($refs, fn ($r) => $r[0] === $entity), 1)));
             foreach (LegacyRawRecords::values((int) $profile->property_id, $entity, $ids) as $v) {
                 if (trim($v) !== '') {

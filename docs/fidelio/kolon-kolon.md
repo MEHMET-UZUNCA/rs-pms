@@ -85,7 +85,7 @@ Toplam **13 view, 391 kolon**.
 | 22 | NUFUSAILESIRA | pms_profile_identities.registry.aile_sira |
 | 23 | NUFUSSIRANO | pms_profile_identities.registry.sira_no |
 | 24 | CINSIYET | pms_profiles.gender (E erkek / K kadın; boşsa) |
-| 25 | MEDENIHALI | pms_profiles.marital_status (E evli / B bekâr; boşsa) |
+| 25 | MEDENIHALI | pms_profiles.marital_status (E evli / B bekâr; boşsa; diğer kod görülünce: widowed / divorced) |
 | 26 | ISI | pms_profiles.occupation |
 | 27 | IKAMETADRESI | pms_profile_addresses (home; profilin adresi yoksa) |
 | 28 | TELEPHONE | pms_profile_communications (phone; yoksa) |
@@ -120,7 +120,7 @@ Toplam **13 view, 391 kolon**.
 | 2 | PROFILE_GLOBAL_ID | pms_profiles.legacy_global_id |
 | 3 | LINKED_PROFILE_ID | pms_profile_relations.related_profile_id |
 | 4 | LINKED_PROFILE_GLOBAL_ID | pms_profiles.legacy_global_id |
-| 5 | LP_ACTIVE_STATUS | Türetilir (bağlı profilin kaydında) |
+| 5 | LP_ACTIVE_STATUS | Türetilir (ham kayıtta durur) |
 | 6 | LP_NAME1 | Türetilir |
 | 7 | LP_FORMATTEDNAME | Türetilir |
 | 8 | LINK_TYPE | pms_profile_relations.relation |
