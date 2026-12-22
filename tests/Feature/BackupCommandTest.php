@@ -61,4 +61,37 @@ class BackupCommandTest extends TestCase
             exec('rm -rf '.escapeshellarg($base));
         }
     }
+
+    /** Denetim 1: mysqldump hata verip yarıda kalırsa (gzip yine 0 döner) yedek başarılı sayılmaz; tamamlanma satırı da aranır. */
+    public function test_failed_or_truncated_dump_is_not_a_backup(): void
+    {
+        $base = sys_get_temp_dir().'/rspms-backup-dump-'.uniqid();
+        mkdir("{$base}/bin", 0777, true);
+        $path = getenv('PATH');
+        putenv("PATH={$base}/bin:{$path}");
+        config(['database.connections.backup_my' => ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => 3306, 'database' => 'rs', 'username' => 'u', 'password' => 'p'],
+            'backup.path' => "{$base}/out", 'backup.copy_path' => null]);
+        $fake = function (string $body) use ($base) {
+            file_put_contents("{$base}/bin/mysqldump", "#!/bin/sh\necho 'INSERT INTO t VALUES'\nhead -c 3000 /dev/urandom | base64\n".$body);
+            chmod("{$base}/bin/mysqldump", 0755);
+        };
+        try {
+            $fake("echo 'mysqldump: Lost connection' >&2\nexit 3\n");   // bağlantı koptu
+            $this->assertSame(1, Artisan::call('pms:backup', ['--connection' => 'backup_my']));
+            $this->assertStringContainsString('mysqldump çıkış kodu 3', Artisan::output());
+            $this->assertSame([], glob("{$base}/out/rs-pms_*"));
+
+            $fake("exit 0\n");                                              // çıkış 0 ama döküm sonu yok
+            $this->assertSame(1, Artisan::call('pms:backup', ['--connection' => 'backup_my']));
+            $this->assertStringContainsString('Dump completed', Artisan::output());
+            $this->assertSame([], glob("{$base}/out/rs-pms_*"));
+
+            $fake("echo '-- Dump completed on 2026-12-22  4:15:01'\n");
+            $this->assertSame(0, Artisan::call('pms:backup', ['--connection' => 'backup_my']));
+            $this->assertCount(1, glob("{$base}/out/rs-pms_backup_my_*.sql.gz"));
+        } finally {
+            putenv("PATH={$path}");
+            exec('rm -rf '.escapeshellarg($base));
+        }
+    }
 }

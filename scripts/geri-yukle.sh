@@ -93,6 +93,9 @@ sql() { "$CLIENT" --defaults-extra-file="$CNF" "$@"; }
 
 echo "== Yedek dosyaları"
 gzip -t "$DB_FILE" || { echo "HATA: veritabanı yedeği bozuk (gzip -t)." >&2; exit 1; }
+# Denetim 1: yarıda kesilmiş döküm de geçerli gzip'tir; mysqldump'ın son satırı yoksa hiçbir tablo silinmeden durulur
+gunzip -c "$DB_FILE" | tail -c 4096 | grep -q '^-- Dump completed' \
+    || { echo "HATA: veritabanı yedeği tamamlanmamış (sonunda \"-- Dump completed\" satırı yok); bu dosyayla yükleme yapılmaz." >&2; exit 1; }
 echo "Veritabanı: $DB_FILE ($(du -h "$DB_FILE" | cut -f1))"
 if [ -n "$FILES_FILE" ]; then
     tar -tzf "$FILES_FILE" > /dev/null || { echo "HATA: dosya yedeği bozuk (tar -t)." >&2; exit 1; }

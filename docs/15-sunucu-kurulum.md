@@ -182,6 +182,9 @@ sudo ufw allow from 192.168.200.11 to any port 5010 proto tcp && sudo ufw allow 
 yazar ve `BACKUP_COPY_PATH`'e kopyalar. `BACKUP_KEEP_DAYS`'ten eski yedekleri siler. Değerler `config/backup.php`
 üzerinden okunur; `.env` değişince `php artisan optimize` (yapılandırma önbelleği) yeniden çalıştırılır.
 
+Yedek yalnız mysqldump'ın kendi çıkış kodu 0 ise ve dökümün son satırı `-- Dump completed …` ise başarılı sayılır (denetim 1); bağlantı
+yarıda koparsa dosya silinir ve komut hata verir. `scripts/geri-yukle.sh` de bu satırı görmeden hiçbir tabloyu silmez.
+
 Yedek dosyaları ve ikinci kopyaları `0640` izinle yazılır (yalnız sahip ve grup okur; tam veritabanı dökümü ve kimlik taramaları), yedek
 klasörleri `0750`. Bu düzeltmeden önce alınmış kopyalar `0644` olabilir; bir kez düzeltin:
 

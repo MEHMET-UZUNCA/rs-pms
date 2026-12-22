@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Denetim 1: yarıda kalan döküm iyi yedek sayılmıyor:** `pms:backup` `mysqldump | gzip` borusunun yalnız gzip çıkış kodunu ve 100 bayt alt
+  sınırını denetliyordu; bağlantı koparsa yarım döküm "başarılı" yedek oluyordu ve `geri-yukle.sh` (yalnız `gzip -t`) canlı tabloları silip
+  onu yüklerdi. Artık mysqldump'ın kendi çıkış kodu (sh'ta pipefail olmadan, ayrı dosyaya) ve dökümün sonundaki `-- Dump completed` satırı
+  aranır; biri yoksa dosya silinir, komut hata verir. Geri yükleme de bu satırı görmeden hiçbir tabloyu silmez. Belge: docs/15 §15.6.
+  Test: `BackupCommandTest::test_failed_or_truncated_dump_is_not_a_backup`, `RestoreScriptTest` (sahte istemciyle).
 - **Denetim 2: güncelleme otelin tanımlarını ezmez, kaldırılan yetkiyi geri vermez:** `scripts/guncelle.sh` her güncellemede
   `RocksHotelReferenceSeeder` çalıştırıyordu; oda tipi adı / kapasitesi, odanın tipi / sigara / etkinliği, outlet adı / etkinliği, POS ve ödeme
   eşlemeleri, departman kodu adı / grubu / gelir kovası / ödeme türü, döviz, tesis ve rol adı seed değerine dönüyor, FOM'dan kaldırılan

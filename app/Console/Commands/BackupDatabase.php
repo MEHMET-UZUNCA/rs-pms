@@ -42,12 +42,25 @@ class BackupDatabase extends Command
             file_put_contents($cnf, "[client]\nuser=\"{$db['username']}\"\npassword=\"{$db['password']}\"\nhost=\"{$db['host']}\"\nport=\"{$db['port']}\"\n");
             chmod($cnf, 0600);
             $dump = (new ExecutableFinder)->find('mysqldump') ?? (new ExecutableFinder)->find('mariadb-dump');
-            $process = Process::fromShellCommandline('"$DUMP" --defaults-extra-file="$CNF" --single-transaction --routines --triggers --hex-blob --default-character-set=utf8mb4 "$DB" | gzip -6 > "$OUT"');
-            $process->setTimeout(3600)->run(null, ['DUMP' => $dump, 'CNF' => $cnf, 'DB' => $db['database'], 'OUT' => $file]);
+            // Denetim 1: borunun çıkış kodu gzip'inkidir (sh'ta pipefail yok); döküm yarıda kesilse de "başarılı" görünürdü.
+            // mysqldump'ın kendi çıkış kodu ayrı dosyaya yazılır ve dökümün sonundaki "-- Dump completed" satırı aranır.
+            $rc = tempnam(sys_get_temp_dir(), 'rspmsrc');
+            $process = Process::fromShellCommandline('{ "$DUMP" --defaults-extra-file="$CNF" --single-transaction --routines --triggers --hex-blob --default-character-set=utf8mb4 "$DB"; echo $? > "$RC"; } | gzip -6 > "$OUT"');
+            $process->setTimeout(3600)->run(null, ['DUMP' => (string) $dump, 'CNF' => $cnf, 'DB' => $db['database'], 'OUT' => $file, 'RC' => $rc]);
+            $dumpExit = trim((string) @file_get_contents($rc));
             @unlink($cnf);
-            if (! $process->isSuccessful() || filesize($file) < 100) {
+            @unlink($rc);
+            $reason = match (true) {
+                ! $dump => 'mysqldump / mariadb-dump bulunamadı',
+                $dumpExit !== '0' => 'mysqldump çıkış kodu '.($dumpExit === '' ? '?' : $dumpExit),
+                ! $process->isSuccessful() => 'gzip çıkış kodu '.$process->getExitCode(),
+                ! is_file($file) || filesize($file) < 100 => 'dosya boş',
+                ! self::dumpCompleted($file) => 'döküm tamamlanmamış ("-- Dump completed" satırı yok)',
+                default => null,
+            };
+            if ($reason !== null) {
                 @unlink($file);
-                $this->error('Yedek alınamadı: '.trim($process->getErrorOutput()));
+                $this->error('Yedek alınamadı: '.$reason.'. '.trim($process->getErrorOutput()));
 
                 return self::FAILURE;
             }
@@ -92,6 +105,28 @@ class BackupDatabase extends Command
         $deleted && $this->line("{$deleted} eski yedek silindi ({$keep} günden eski).");
 
         return self::SUCCESS;
+    }
+
+    /** mysqldump / mariadb-dump başarıyla biterse dökümün son satırı "-- Dump completed on …" olur (yarıda kesilen dökümde yoktur). */
+    public static function dumpCompleted(string $gzFile): bool
+    {
+        $gz = @gzopen($gzFile, 'rb');
+        if (! $gz) {
+            return false;
+        }
+        $tail = '';
+        while (! gzeof($gz)) {
+            $chunk = gzread($gz, 1 << 20);
+            if ($chunk === false) {
+                gzclose($gz);
+
+                return false;
+            }
+            $tail = substr($tail.$chunk, -4096);
+        }
+        gzclose($gz);
+
+        return (bool) preg_match('/^-- Dump completed\b/m', $tail);
     }
 
     /** storage/app/private → rs-pms_files_{zaman}.tar.gz (göreli yollar "private/…"; geçici klasör hariç). */
