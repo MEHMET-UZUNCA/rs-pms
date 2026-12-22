@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Denetim 19: ikinci yedek kopyası da temizlenir, kopya alınamazsa yedek başarısız sayılır:** `pms:backup` `BACKUP_COPY_PATH`'teki eski
+  yedekleri hiç silmiyordu; ikinci disk / paylaşım doluyordu. Kopyalanamayan yedek de "başarılı" dönüyordu. Gün içi yedek `--keep=30` ile
+  otelin `BACKUP_KEEP_DAYS` ayarını eziyordu. Artık eski yedekler iki yerde de silinir. Kopya klasörü açılamazsa ya da kopyanın boyutu
+  tutmazsa komut hata verir; yerel yedek kalır. Zamanlanmış yedekler `--keep` vermez. Belge: docs/15 §15.6. Test: `BackupCommandTest`.
 - **Denetim 18: taranan belge, kaydı yazılmadan klasörden silinmez:** tarama kutusu kaynağı satırı eklemeden önce siliyordu. Ekleme
   hatasında (veritabanı) belge kayboluyordu. Artık önce kayıt yazılır, sonra kaynak silinir. Kayıt yazılamazsa kopya geri alınır, dosya
   klasörde kalır ve sonraki turda yeniden alınır. Belge: docs/23. Test: `ScanInboxTest`.

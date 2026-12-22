@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 class BackupCommandTest extends TestCase
@@ -31,6 +33,44 @@ class BackupCommandTest extends TestCase
         $this->assertFileDoesNotExist("{$base}/out/rs-pms_old.sql.gz");   // 30 günden eski silindi
 
         array_map('unlink', array_merge(glob("{$base}/*/*"), [$db]));
+    }
+
+    /**
+     * Denetim 19: ikinci kopyadaki eski yedekler de BACKUP_KEEP_DAYS'e göre silinir (disk dolmaz); kopya alınamazsa komut başarısız döner
+     * (yerel yedek kalır); zamanlanmış yedek --keep ile otelin ayarını ezmez.
+     */
+    public function test_copy_is_pruned_and_a_failed_copy_fails_the_backup(): void
+    {
+        $base = sys_get_temp_dir().'/rspms-backup-test-'.uniqid();
+        mkdir($base);
+        $db = "{$base}/db.sqlite";
+        (new \PDO("sqlite:{$db}"))->exec('CREATE TABLE t (x TEXT)');
+        config(['database.connections.backup_test' => ['driver' => 'sqlite', 'database' => $db, 'prefix' => ''],
+            'backup.path' => "{$base}/out", 'backup.copy_path' => "{$base}/copy", 'backup.keep_days' => 7]);
+        mkdir("{$base}/copy");
+        touch("{$base}/copy/rs-pms_old.sql.gz", strtotime('-10 days'));
+        touch("{$base}/copy/rs-pms_recent.sql.gz", strtotime('-3 days'));
+        touch("{$base}/copy/baska-dosya.txt", strtotime('-10 days'));
+
+        $this->assertSame(0, Artisan::call('pms:backup', ['--connection' => 'backup_test']));
+        $this->assertFileDoesNotExist("{$base}/copy/rs-pms_old.sql.gz");
+        $this->assertFileExists("{$base}/copy/rs-pms_recent.sql.gz");
+        $this->assertFileExists("{$base}/copy/baska-dosya.txt");   // yalnız yedek dosyaları
+
+        // Kopya yeri yazılamıyor (ağ paylaşımı bağlı değil ve yolun yerinde dosya var): başarısız, yerel yedek durur
+        $this->travel(2)->seconds();   // yeni yedek adı (saniyeli zaman damgası)
+        file_put_contents("{$base}/engel", 'x');
+        config(['backup.copy_path' => "{$base}/engel/copy"]);
+        $this->assertSame(1, Artisan::call('pms:backup', ['--connection' => 'backup_test']));
+        $this->assertStringContainsString('Kopya', Artisan::output());
+        $this->assertCount(2, glob("{$base}/out/rs-pms_backup_test_*.sqlite.gz"));
+
+        foreach (app(Schedule::class)->events() as $event) {
+            if (str_contains((string) $event->command, 'pms:backup')) {
+                $this->assertStringNotContainsString('--keep', (string) $event->command);
+            }
+        }
+        File::deleteDirectory($base);
     }
 
     /** Ops: --files ekleri / taramaları (storage/app/private) tar.gz olarak yanına koyar, geçici klasör dışarıda kalır. */

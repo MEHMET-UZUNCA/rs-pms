@@ -10,7 +10,8 @@ use Symfony\Component\Process\Process;
 /**
  * Veritabanı yedeği: MySQL / MariaDB'de mysqldump (--single-transaction, tutarlı ve kilitsiz), SQLite'ta dosya kopyası; gzip'lenir,
  * BACKUP_PATH'e (varsayılan storage/app/backups) yazılır, BACKUP_COPY_PATH verilmişse (ör. ağ paylaşımı / ikinci disk) oraya da kopyalanır,
- * BACKUP_KEEP_DAYS'ten eski yedekler silinir (config/backup.php; canlıda yapılandırma önbellekli olduğundan env() kullanılmaz). Parola komut satırına değil geçici seçenek dosyasına yazılır.
+ * BACKUP_KEEP_DAYS'ten eski yedekler iki yerde de silinir (config/backup.php; canlıda yapılandırma önbellekli olduğundan env() kullanılmaz).
+ * Kopya alınamazsa komut başarısız döner (yerel yedek kalır; denetim 19). Parola komut satırına değil geçici seçenek dosyasına yazılır.
  * --files: storage/app/private (ekler, kimlik taramaları, aktarım dosyaları; geçici "tmp" hariç) da aynı zaman damgasıyla
  * rs-pms_files_{zaman}.tar.gz olarak yedeklenir (gece 04:15 yedeği; geri yükleme scripts/geri-yukle.sh, docs/15 §15.6).
  */
@@ -81,14 +82,25 @@ class BackupDatabase extends Command
             $files[] = $archive;
         }
 
-        if ($copy = config('backup.copy_path')) {
+        $copyFailed = false;
+        $copy = rtrim((string) config('backup.copy_path'), '/');
+        if ($copy !== '') {
             // Düşük (b) güvenlik: kopya da 0640 (tam döküm ve kimlik taramaları); umask kopyalama anında da başkasına açmaz
-            File::ensureDirectoryExists($copy, 0750);
             $umask = umask(0027);
             try {
-                foreach ($files as $f) {
-                    $target = rtrim($copy, '/').'/'.basename($f);
-                    File::copy($f, $target) && chmod($target, 0640) ? $this->info('Kopya: '.$target) : $this->warn('Kopyalanamadı: '.$copy);
+                if (! is_dir($copy) && ! @mkdir($copy, 0750, true) && ! is_dir($copy)) {
+                    $copyFailed = true;
+                    $this->error('Kopya klasörü açılamadı: '.$copy.' (ağ paylaşımı / ikinci disk bağlı mı?)');
+                }
+                foreach ($copyFailed ? [] : $files as $f) {
+                    $target = $copy.'/'.basename($f);
+                    if (@copy($f, $target) && @filesize($target) === filesize($f) && @chmod($target, 0640)) {
+                        $this->info('Kopya: '.$target);
+                    } else {
+                        $copyFailed = true;
+                        @unlink($target);
+                        $this->error('Kopyalanamadı: '.$target);
+                    }
                 }
             } finally {
                 umask($umask);
@@ -96,15 +108,24 @@ class BackupDatabase extends Command
         }
 
         $keep = (int) ($this->option('keep') ?: config('backup.keep_days', 30));
+        $this->prune($dir, $keep);
+        if ($copy !== '' && is_dir($copy)) {
+            $this->prune($copy, $keep);   // ikinci kopya da dolmasın (denetim 19)
+        }
+
+        return $copyFailed ? self::FAILURE : self::SUCCESS;
+    }
+
+    /** Klasördeki keep günden eski yedekleri (rs-pms_*) siler. */
+    private function prune(string $dir, int $keep): void
+    {
         $deleted = 0;
         foreach (glob("{$dir}/rs-pms_*") ?: [] as $old) {
-            if (filemtime($old) < now()->subDays($keep)->getTimestamp() && @unlink($old)) {
+            if (is_file($old) && filemtime($old) < now()->subDays($keep)->getTimestamp() && @unlink($old)) {
                 $deleted++;
             }
         }
-        $deleted && $this->line("{$deleted} eski yedek silindi ({$keep} günden eski).");
-
-        return self::SUCCESS;
+        $deleted && $this->line("{$dir}: {$deleted} eski yedek silindi ({$keep} günden eski).");
     }
 
     /** mysqldump / mariadb-dump başarıyla biterse dökümün son satırı "-- Dump completed on …" olur (yarıda kesilen dökümde yoktur). */

@@ -179,8 +179,14 @@ sudo ufw allow from 192.168.200.11 to any port 5010 proto tcp && sudo ufw allow 
 ## 15.6 Yedekleme ve geri yükleme
 
 `pms:backup` veritabanının tutarlı bir dökümünü alır: `--single-transaction` ile, tablo kilitlemeden. Dökümü gzip'ler, `BACKUP_PATH`'e
-yazar ve `BACKUP_COPY_PATH`'e kopyalar. `BACKUP_KEEP_DAYS`'ten eski yedekleri siler. Değerler `config/backup.php`
-üzerinden okunur; `.env` değişince `php artisan optimize` (yapılandırma önbelleği) yeniden çalıştırılır.
+yazar ve `BACKUP_COPY_PATH`'e kopyalar. `BACKUP_KEEP_DAYS`'ten eski yedekleri **iki yerde de** siler.
+
+Denetim 19:
+
+- Kopya alınamazsa (paylaşım bağlı değil, disk dolu, boyut tutmuyor) komut hata verir. Yerel yedek kalır. `scripts/guncelle.sh` bu durumda durur (`--yedeksiz` ile bilerek geçilir).
+- Zamanlanmış yedekler `--keep` vermez; süre yalnız `BACKUP_KEEP_DAYS`'ten gelir.
+
+Değerler `config/backup.php` üzerinden okunur; `.env` değişince `php artisan optimize` (yapılandırma önbelleği) yeniden çalıştırılır.
 
 Yedek yalnız mysqldump'ın kendi çıkış kodu 0 ise ve dökümün son satırı `-- Dump completed …` ise başarılı sayılır (denetim 1); bağlantı
 yarıda koparsa dosya silinir ve komut hata verir. `scripts/geri-yukle.sh` de bu satırı görmeden hiçbir tabloyu silmez.
