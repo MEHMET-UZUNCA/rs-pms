@@ -404,6 +404,11 @@ Ayarlar → **Cron / Arka plan servisleri** sayfasındadır (kopyala düğmeli).
 `flock -n`: dinleyici çalışıyorsa bir şey yapmaz; düşmüşse en geç bir dakikada yeniden başlatır (Supervisor yerine). Santral (`--kind=pbx`) ve
 Playroom IPTV (`--kind=tv`) ayrı servislerdir, ayrı kilit dosyası ve logla çalışır; arayüz Ayarlar → Arayüzler'den kapalıysa sessizce çıkar (docs/16-arayuzler.md).
 
+`schedule:run`'ın işleri aynı işin üst üste binmesini kilitle önler (denetim 14).
+
+- Kilit, işin en uzun çalışmasından biraz uzun sürer: dakikalık zamanlanmış görevler 15 dk, IFC8 okuma 5 dk, döviz kuru 30 dk, yedek 60–120 dk (`routes/console.php`).
+- Laravel'in varsayılanı 24 saattir; sunucu yeniden başlarsa ya da süreç öldürülürse iş bir gün dururdu. Artık kilit en geç bu sürede kendiliğinden düşer.
+
 **root — güvenlik duvarı (CSF):** Simphony dinleyicisinin portu yalnız Simphony sunucusuna açılır; `/etc/csf/csf.allow`'a
 `tcp|in|d=5010|s=192.168.200.11` eklenip `csf -r`.
 

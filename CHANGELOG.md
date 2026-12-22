@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Denetim 14: zamanlanmış işlerin üst üste binme kilidi kısa sürer:** `withoutOverlapping()` varsayılan 24 saatlik kilitle
+  kullanılıyordu (dakikalık `pms:scheduled-tasks` dahil). Yeniden başlatma ya da öldürülen bir çalışma, raporları bir güne kadar
+  durdurabiliyordu. Artık her işin kilidi kısa sürede düşer: dakikalık görevler 15 dk, döviz 30 dk, doğum günü 30 dk, günlük temizlik 60 dk,
+  gün içi yedek 60 dk, gece yedeği ve anonimleştirme 120 dk. Belge: docs/15 §15.9. Test: `ScheduleOverlapTest`.
 - **Denetim 12: tek bozuk santral / Simphony kaydı dinleyiciyi durdurmaz:** geçersiz UTF-8 ya da 10 karakterden uzun oda alanı MariaDB katı
   kipte eklemeyi düşürüyordu. Hata yakalanmadığı için süreç çıkıyordu; santral kaydı yeniden gönderince yine düşüyordu. Simphony'de ham kayıt
   `try` dışındaydı. Artık:
