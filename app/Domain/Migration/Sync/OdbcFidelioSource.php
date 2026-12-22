@@ -27,6 +27,9 @@ class OdbcFidelioSource implements FidelioSource
         // Profil ayrıntısı: bağlı profiller (aile / kişi bağları) ve üyelik kartları (A/R no, IATA, vergi no, sadakat)
         'links' => ['PRO_ISV_IND_FAM_LINKS', null, 'PROFILE_ID, LINKED_PROFILE_ID', 'PROFILE_ID'],
         'cards' => ['PRO_ISV_MEMBERCARDINFO', null, 'PROFILE_ID, CARDROLE', 'PROFILE_ID'],
+        // Folyo arşivi (§6.11): gece başına gelir, rezervasyonun ya da (rezervasyonsuz) hesabın bütün satırları bir arada
+        'revenue' => ['PRO_ISV_RESERVATIONREVENUE', null, 'RESERVATION_ID, DDATE', 'RESERVATION_ID'],
+        'revenue_fa' => ['PRO_ISV_RESERVATIONREVENUE', null, 'FA_ID, DDATE', 'FA_ID'],
     ];
 
     /** Pencereli sayfa: varlık → [view, tarih kolonu, tarih penceresinde seçilen kolonlar, kimlik kolonu] */
@@ -34,7 +37,15 @@ class OdbcFidelioSource implements FidelioSource
         'profiles' => ['PRO_ISV_PROFILEINFO', 'CREATIONDATE', '*', 'PROFILE_ID'],
         'reservations' => ['PRO_ISV_RESERVATIONINFO', 'ARRIVALDATE', 'ARRIVALDATE, RESERVATION_ID', 'RESERVATION_ID'],
         'postings' => ['PRO_ISV_POSTINGS', 'POSTING_DATE', '*', 'POSTING_ID'],
+        'revenue' => ['PRO_ISV_RESERVATIONREVENUE', 'DDATE', 'RESERVATION_ID', 'RESERVATION_ID'],
+        'revenue_fa' => ['PRO_ISV_RESERVATIONREVENUE', 'DDATE', 'FA_ID', 'FA_ID'],
     ];
+
+    /** Kimlik sayfası alınıp satırları kimlikle okunan (kimlik başına çok satırlı) varlıklar */
+    public const GROUPED = ['reservations', 'revenue', 'revenue_fa'];
+
+    /** Varlığa eklenen süzgeç (pencere ve kimlik sorgusunda): rezervasyonsuz hesabın gelir satırları */
+    public const FILTER = ['revenue_fa' => 'RESERVATION_ID IS NULL'];
 
     /** İçerideki (Fidelio CALCULATEDSTATUS): giriş yapılmış, günübirlik içeride */
     private const IN_HOUSE = 'CALCULATEDSTATUS IN (2, 3, 4, 8)';
@@ -43,7 +54,7 @@ class OdbcFidelioSource implements FidelioSource
     public const IDS_PER_QUERY = 100;
 
     /** Kimlik başına en çok satır (sorgunun ROWNUM tavanı = kimlik sayısı × bu); tavana değilirse sorgu hata verir, parti küçülür */
-    public const ROWS_PER_ID = ['profiles' => 1, 'reservations' => 400, 'guests' => 20, 'balances' => 500, 'identities' => 50, 'links' => 50, 'cards' => 50];
+    public const ROWS_PER_ID = ['profiles' => 1, 'reservations' => 400, 'guests' => 20, 'balances' => 500, 'identities' => 50, 'links' => 50, 'cards' => 50, 'revenue' => 2000, 'revenue_fa' => 4000];
 
     /** Canlı eşitleme / içerideki misafir listesinde sorgu başına en çok rezervasyon (tavana değilirse hata, veri kesilmez) */
     public const LIVE_CAP = 5000;
@@ -147,12 +158,13 @@ class OdbcFidelioSource implements FidelioSource
         $sql = $this->pageSql($entity, $window, $limit);
         $rows = $this->rows($sql);
         $this->windowRows = count($rows);
-        if ($entity !== 'reservations') {
+        if (! in_array($entity, self::GROUPED, true)) {
             return $rows;
         }
-        $ids = array_map(fn ($row) => (string) $row['RESERVATION_ID'], $rows);
+        $id = self::WINDOW[$entity][3];
+        $ids = array_map(fn ($row) => (string) $row[$id], $rows);
 
-        return $ids ? $this->rowsByIds('reservations', $ids) : [];
+        return $ids ? $this->rowsByIds($entity, $ids) : [];
     }
 
     private int $windowRows = 0;
@@ -184,15 +196,16 @@ class OdbcFidelioSource implements FidelioSource
                 if (isset($window['floor'])) {
                     $lower = max($lower, (int) $int($window['floor'], 'taban') + 1);
                 }
-                $where = ["{$idColumn} < {$upper} AND {$idColumn} >= {$lower}"];
+                $where = ["{$idColumn} < {$upper} AND {$idColumn} >= {$lower}", ...(isset(self::FILTER[$entity]) ? [self::FILTER[$entity]] : [])];
                 if (! empty($window['null_dates'])) {
                     $where[] = "{$keyColumn} IS NULL";
                 } elseif (! empty($window['stop_at'])) {
                     $this->checkDate($window['stop_at']);
                     $where[] = "({$keyColumn} >= TO_DATE('{$window['stop_at']}', 'YYYY-MM-DD') OR {$keyColumn} IS NULL)";
                 }
-                $select = $entity === 'reservations' ? 'RESERVATION_ID' : '*';
-                $group = $entity === 'reservations' ? ' GROUP BY RESERVATION_ID' : '';
+                $grouped = in_array($entity, self::GROUPED, true);
+                $select = $grouped ? $idColumn : '*';
+                $group = $grouped ? ' GROUP BY '.$idColumn : '';
 
                 return 'SELECT * FROM (SELECT '.$select.' FROM '.$table.' WHERE '.implode(' AND ', $where).$group.' ORDER BY '.$idColumn.' DESC) WHERE ROWNUM <= '.$limit;
             case 'date':
@@ -335,7 +348,7 @@ class OdbcFidelioSource implements FidelioSource
         }
 
         return 'SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.implode(', ', $ids).')'
-            .' AND ROWNUM <= '.(count($ids) * (self::ROWS_PER_ID[$entity] ?? 50) + 1);   // +1: tavana değen satır taşmayı gösterir
+            .(isset(self::FILTER[$entity]) ? ' AND '.self::FILTER[$entity] : '').' AND ROWNUM <= '.(count($ids) * (self::ROWS_PER_ID[$entity] ?? 50) + 1);   // +1: tavana değen satır taşmayı gösterir
     }
 
     /**

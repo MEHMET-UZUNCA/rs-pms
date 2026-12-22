@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Domain\Migration\Center\MigrationNote;
+use App\Domain\Migration\Sync\FidelioFolioArchive;
+use App\Domain\Migration\Sync\FidelioRequests;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Folyo arşivi imleci (Ayarlar → Fidelio aktarımı → Folyo arşivi): Fidelio'nun bütün folyo hareketlerini ve gece başına gelirini salt
+ * okunur arşive yazar. Zamanlayıcı her dakika çağırır; imleç çalışıyorsa bir pencere (ayrı süreçte, aktarımla aynı kilit). --start /
+ * --pause / --resume / --restart durumu değiştirir. docs/06-fidelio-gecis.md §6.11.
+ */
+class FidelioFolio extends Command
+{
+    protected $signature = 'pms:fidelio-folio {--property= : Tesis kodu} {--start} {--pause} {--resume} {--restart}
+        {--batch= : Pencere başına en çok satır (hareket) / kimlik (gelir)}';
+
+    protected $description = 'Fidelio folyo hareketlerini ve gece gelirini salt okunur arşive parti parti yazar';
+
+    public function handle(FidelioFolioArchive $archive, FidelioRequests $requests): int
+    {
+        $action = collect(FidelioFolioArchive::ACTIONS)->first(fn ($a) => $this->option($a));
+        $batch = $this->option('batch') !== null ? (int) $this->option('batch') : null;
+        if ($action === null && $batch !== null) {
+            $this->error('--batch yalnız --start, --resume ya da --restart ile verilir.');
+
+            return self::FAILURE;
+        }
+        $properties = DB::table('pms_properties')->when($this->option('property'), fn ($q, $c) => $q->where('code', $c))->pluck('id');
+        foreach ($properties as $propertyId) {
+            $propertyId = (int) $propertyId;
+            if ($action !== null) {
+                try {
+                    $s = $archive->control($propertyId, $action, null, $batch);
+                } catch (\InvalidArgumentException $e) {
+                    $this->error($e->getMessage());
+
+                    return self::FAILURE;
+                }
+                $this->line(__('pms.fidelio_folio.states.'.$s['status']).' — '.$s['batch']);
+                if ($action === 'pause') {
+                    continue;
+                }
+            }
+            if ($archive->state($propertyId)['status'] !== 'running') {
+                continue;
+            }
+            $req = $requests->runNow($propertyId, 'folio');
+            $s = $archive->state($propertyId);
+            $this->line(now()->format('Y-m-d H:i:s').' '.__('pms.fidelio_folio.states.'.$s['status']).' ('.$s['phase']."): partide {$s['last_rows']},"
+                ." hareket {$s['postings']}, gelir satırı {$s['revenue']}"
+                .($req->status === 'failed' ? ' — '.MigrationNote::render((string) $req->error) : ''));
+            if ($req->status === 'failed') {
+                return self::FAILURE;
+            }
+        }
+
+        return self::SUCCESS;
+    }
+}

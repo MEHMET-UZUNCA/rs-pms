@@ -296,6 +296,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::post('/master/{action}', [FidelioSyncController::class, 'master'])->whereIn('action', FidelioSyncController::MASTER)->name('.master');
         Route::post('/balances', [FidelioSyncController::class, 'balances'])->name('.balances');
         Route::post('/completion/{action}', [FidelioSyncController::class, 'completion'])->whereIn('action', \App\Domain\Migration\Sync\FidelioCompletion::ACTIONS)->name('.completion');
+        Route::post('/folio/{action}', [FidelioSyncController::class, 'folio'])->whereIn('action', \App\Domain\Migration\Sync\FidelioFolioArchive::ACTIONS)->name('.folio');
         Route::get('/gaps', [\App\Http\Controllers\Setup\LegacyGapController::class, 'index'])->name('.gaps');
         Route::get('/gaps/export', [\App\Http\Controllers\Setup\LegacyGapController::class, 'export'])->name('.gaps.export');
         Route::post('/gaps/{gap}', [\App\Http\Controllers\Setup\LegacyGapController::class, 'decide'])->whereNumber('gap')->name('.gaps.decide');

@@ -5,57 +5,59 @@ Toplam **13 view, 391 kolon**.
 
 - `Türetilir`: Kolon başka alanlardan hesaplanır, ayrıca saklanmaz.
 - `Kullanılmaz`: Fidelio'ya özel gösterim/hız alanı; karşılığı gerekmez.
+- `PRO_ISV_POSTINGS`, `PRO_ISV_RESERVATIONREVENUE`: her kolon ayrıca salt okunur folyo arşivinde aynı adlı (küçük harf) tipli kolonda durur
+  (`pms_legacy_postings`, `pms_legacy_revenue`; RS PMS folyosuna / istatistiğine karışmaz, docs/06 §6.11).
 - `PRO_GIYKIMBIL`, `PRO_ISV_IND_FAM_LINKS`, `PRO_ISV_MEMBERCARDINFO`: her satır bütün kolonlarıyla profil başına ham kayıtta da durur; RS PMS'te dolu alanın üstüne yazılmaz (docs/06 §6.10).
 
 ## PRO_ISV_POSTINGS (45 kolon)
 
 | # | Fidelio kolonu | RS PMS |
 |---|---|---|
-| 1 | POSTING_ID | pms_postings.legacy_id |
-| 2 | CASHIER_ID | pms_cashiers.legacy_id |
-| 3 | CASHIER_NUMBER | pms_cashiers.number |
-| 4 | CASHIER_INITIALS | pms_cashiers.initials |
-| 5 | POSTING_DATE | pms_postings.business_date |
-| 6 | POSTING_PCDATE | pms_postings.created_at |
-| 7 | POSTING_QUANTITY | pms_postings.quantity |
-| 8 | POSTING_UNITPRICE | pms_postings.unit_price |
-| 9 | POSTING_SUMUPAMOUNT | pms_postings.amount |
-| 10 | POSTING_FOREIGNPRICE | pms_postings.foreign_unit_price |
-| 11 | POSTING_FOREIGNSUMUPAMOUNT | pms_postings.foreign_amount |
-| 12 | POSTING_CURRENCY | pms_postings.foreign_currency (FidelioCurrency; bilinmeyen kod eksik kod raporuna) |
-| 13 | POSTING_EXCHRATE | pms_postings.exchange_rate |
-| 14 | POSTING_CURRENCY_ID | pms_currencies.legacy_id |
-| 15 | CDT | pms_postings.kind (1 harcama, 5 ödeme) |
-| 16 | PAYMENT_TYPE | pms_transaction_codes.payment_kind |
-| 17 | POSTING_LEDGERSTATUS | pms_postings.ledger + legacy_ledger_status (ham değer) |
-| 18 | POSTING_WINDOW_ID | pms_folios.legacy_id |
-| 19 | POSTING_DC_DESCRIPTION | pms_postings.description / pms_transaction_codes.name |
-| 20 | POSTING_DC_NUMBER | pms_transaction_codes.code |
-| 21 | POSTING_DC_ID | pms_transaction_codes.legacy_id |
-| 22 | POSTING_FA_ID | pms_folios.legacy_id (rezervasyonsuz hesap) |
-| 23 | POSTING_FA_LONGDESC | pms_folios.name |
-| 24 | POSTING_FA_ACTVALIDFROM | pms_folios.actual_from |
-| 25 | POSTING_FA_ACTVALIDUNTIL | pms_folios.actual_until |
-| 26 | POSTING_FA_EXPVALIDFROM | pms_folios.valid_from |
-| 27 | POSTING_FA_EXPVALIDUNTIL | pms_folios.valid_until |
-| 28 | ROOMNUMBER | pms_postings.room_id |
-| 29 | POSTING_RES_ID | pms_postings.reservation_id |
-| 30 | POSTING_RES_ACTARRTIME | Türetilir (pms_reservations.checked_in_at) |
-| 31 | POSTING_RES_ACTDEPTIME | Türetilir (pms_reservations.checked_out_at) |
-| 32 | POSTING_RES_EXPARRTIME | Türetilir (pms_reservations.eta) |
-| 33 | POSTING_RES_EXPDEPTIME | Türetilir (pms_reservations.etd) |
-| 34 | POSTING_RES_ROOMNUMBER | Türetilir (pms_reservations.room_id) |
-| 35 | POSTING_PROFILE_ID | pms_folios.payee_profile_id |
-| 36 | POSTING_ORG_PROFILE_ID | pms_postings.origin_profile_id |
-| 37 | POSTING_ORG_RES_ID | pms_postings.origin_reservation_id |
-| 38 | POSTING_ORG_FA_ID | pms_postings.origin_folio_id |
-| 39 | POSTING_COMMENT | pms_postings.note |
-| 40 | AGENCY_NAME | Türetilir (profil adı) |
-| 41 | AGENCY_ID | pms_reservations.agent_profile_id |
-| 42 | COMPANY_NAME | Türetilir (profil adı) |
-| 43 | COMPANY_ID | pms_reservations.company_profile_id |
-| 44 | POSTING_RESSTATUS | Türetilir (pms_reservations.status) |
-| 45 | BASECURRENCY | pms_properties.base_currency (FidelioCurrency: TRL → TRY; tutmazsa devir / mutabakat yapılmaz, rapora) |
+| 1 | POSTING_ID | pms_postings.legacy_id · arşiv `pms_legacy_postings.posting_id` |
+| 2 | CASHIER_ID | pms_cashiers.legacy_id · arşiv `pms_legacy_postings.cashier_id` |
+| 3 | CASHIER_NUMBER | pms_cashiers.number · arşiv `pms_legacy_postings.cashier_number` |
+| 4 | CASHIER_INITIALS | pms_cashiers.initials · arşiv `pms_legacy_postings.cashier_initials` |
+| 5 | POSTING_DATE | pms_postings.business_date · arşiv `pms_legacy_postings.posting_date` |
+| 6 | POSTING_PCDATE | pms_postings.created_at · arşiv `pms_legacy_postings.posting_pcdate` |
+| 7 | POSTING_QUANTITY | pms_postings.quantity · arşiv `pms_legacy_postings.posting_quantity` |
+| 8 | POSTING_UNITPRICE | pms_postings.unit_price · arşiv `pms_legacy_postings.posting_unitprice` |
+| 9 | POSTING_SUMUPAMOUNT | pms_postings.amount · arşiv `pms_legacy_postings.posting_sumupamount` |
+| 10 | POSTING_FOREIGNPRICE | pms_postings.foreign_unit_price · arşiv `pms_legacy_postings.posting_foreignprice` |
+| 11 | POSTING_FOREIGNSUMUPAMOUNT | pms_postings.foreign_amount · arşiv `pms_legacy_postings.posting_foreignsumupamount` |
+| 12 | POSTING_CURRENCY | pms_postings.foreign_currency (FidelioCurrency; bilinmeyen kod eksik kod raporuna) · arşiv `pms_legacy_postings.posting_currency` |
+| 13 | POSTING_EXCHRATE | pms_postings.exchange_rate · arşiv `pms_legacy_postings.posting_exchrate` |
+| 14 | POSTING_CURRENCY_ID | pms_currencies.legacy_id · arşiv `pms_legacy_postings.posting_currency_id` |
+| 15 | CDT | pms_postings.kind (1 harcama, 5 ödeme) · arşiv `pms_legacy_postings.cdt` |
+| 16 | PAYMENT_TYPE | pms_transaction_codes.payment_kind · arşiv `pms_legacy_postings.payment_type` |
+| 17 | POSTING_LEDGERSTATUS | pms_postings.ledger + legacy_ledger_status (ham değer) · arşiv `pms_legacy_postings.posting_ledgerstatus` |
+| 18 | POSTING_WINDOW_ID | pms_folios.legacy_id · arşiv `pms_legacy_postings.posting_window_id` |
+| 19 | POSTING_DC_DESCRIPTION | pms_postings.description / pms_transaction_codes.name · arşiv `pms_legacy_postings.posting_dc_description` |
+| 20 | POSTING_DC_NUMBER | pms_transaction_codes.code · arşiv `pms_legacy_postings.posting_dc_number` |
+| 21 | POSTING_DC_ID | pms_transaction_codes.legacy_id · arşiv `pms_legacy_postings.posting_dc_id` |
+| 22 | POSTING_FA_ID | pms_folios.legacy_id (rezervasyonsuz hesap) · arşiv `pms_legacy_postings.posting_fa_id` |
+| 23 | POSTING_FA_LONGDESC | pms_folios.name · arşiv `pms_legacy_postings.posting_fa_longdesc` |
+| 24 | POSTING_FA_ACTVALIDFROM | pms_folios.actual_from · arşiv `pms_legacy_postings.posting_fa_actvalidfrom` |
+| 25 | POSTING_FA_ACTVALIDUNTIL | pms_folios.actual_until · arşiv `pms_legacy_postings.posting_fa_actvaliduntil` |
+| 26 | POSTING_FA_EXPVALIDFROM | pms_folios.valid_from · arşiv `pms_legacy_postings.posting_fa_expvalidfrom` |
+| 27 | POSTING_FA_EXPVALIDUNTIL | pms_folios.valid_until · arşiv `pms_legacy_postings.posting_fa_expvaliduntil` |
+| 28 | ROOMNUMBER | pms_postings.room_id · arşiv `pms_legacy_postings.roomnumber` |
+| 29 | POSTING_RES_ID | pms_postings.reservation_id · arşiv `pms_legacy_postings.posting_res_id` |
+| 30 | POSTING_RES_ACTARRTIME | Türetilir (pms_reservations.checked_in_at) · arşiv `pms_legacy_postings.posting_res_actarrtime` |
+| 31 | POSTING_RES_ACTDEPTIME | Türetilir (pms_reservations.checked_out_at) · arşiv `pms_legacy_postings.posting_res_actdeptime` |
+| 32 | POSTING_RES_EXPARRTIME | Türetilir (pms_reservations.eta) · arşiv `pms_legacy_postings.posting_res_exparrtime` |
+| 33 | POSTING_RES_EXPDEPTIME | Türetilir (pms_reservations.etd) · arşiv `pms_legacy_postings.posting_res_expdeptime` |
+| 34 | POSTING_RES_ROOMNUMBER | Türetilir (pms_reservations.room_id) · arşiv `pms_legacy_postings.posting_res_roomnumber` |
+| 35 | POSTING_PROFILE_ID | pms_folios.payee_profile_id · arşiv `pms_legacy_postings.posting_profile_id` |
+| 36 | POSTING_ORG_PROFILE_ID | pms_postings.origin_profile_id · arşiv `pms_legacy_postings.posting_org_profile_id` |
+| 37 | POSTING_ORG_RES_ID | pms_postings.origin_reservation_id · arşiv `pms_legacy_postings.posting_org_res_id` |
+| 38 | POSTING_ORG_FA_ID | pms_postings.origin_folio_id · arşiv `pms_legacy_postings.posting_org_fa_id` |
+| 39 | POSTING_COMMENT | pms_postings.note · arşiv `pms_legacy_postings.posting_comment` |
+| 40 | AGENCY_NAME | Türetilir (profil adı) · arşiv `pms_legacy_postings.agency_name` |
+| 41 | AGENCY_ID | pms_reservations.agent_profile_id · arşiv `pms_legacy_postings.agency_id` |
+| 42 | COMPANY_NAME | Türetilir (profil adı) · arşiv `pms_legacy_postings.company_name` |
+| 43 | COMPANY_ID | pms_reservations.company_profile_id · arşiv `pms_legacy_postings.company_id` |
+| 44 | POSTING_RESSTATUS | Türetilir (pms_reservations.status) · arşiv `pms_legacy_postings.posting_resstatus` |
+| 45 | BASECURRENCY | pms_properties.base_currency (FidelioCurrency: TRL → TRY; tutmazsa devir / mutabakat yapılmaz, rapora) · arşiv `pms_legacy_postings.basecurrency` |
 
 ## PRO_GIYKIMBIL (38 kolon)
 
@@ -358,92 +360,92 @@ Toplam **13 view, 391 kolon**.
 
 | # | Fidelio kolonu | RS PMS |
 |---|---|---|
-| 1 | RESERVATION_ID | Türetilir (rezervasyon/gecelik satır) |
-| 2 | FA_ID | pms_folios.legacy_id |
-| 3 | DDATE | Türetilir (rezervasyon/gecelik satır) |
-| 4 | CDAY | Türetilir (rezervasyon/gecelik satır) |
-| 5 | CMONTH | Türetilir (rezervasyon/gecelik satır) |
-| 6 | CYEAR | Türetilir (rezervasyon/gecelik satır) |
-| 7 | PROFILE_ID | Türetilir (rezervasyon/gecelik satır) |
-| 8 | DETAIL_ID | Türetilir (rezervasyon/gecelik satır) |
-| 9 | ROOMTYPE_ID | Türetilir (rezervasyon/gecelik satır) |
-| 10 | ROOMTYPE | Türetilir (rezervasyon/gecelik satır) |
-| 11 | RATEROOMTYPE | Türetilir (rezervasyon/gecelik satır) |
-| 12 | ROOMTYPE_SEGMENT | pms_room_classes (otel segmenti) |
-| 13 | RATEROOMTYPE_SEGMENT | pms_room_classes (otel segmenti) |
-| 14 | CURRENCY | Türetilir (rezervasyon/gecelik satır) |
-| 15 | EXCHANGERATE | Türetilir (rezervasyon/gecelik satır) |
-| 16 | GUESTNAME | Türetilir (rezervasyon/gecelik satır) |
-| 17 | ARRDATE | Türetilir (rezervasyon/gecelik satır) |
-| 18 | ARRTIME | Türetilir (rezervasyon/gecelik satır) |
-| 19 | DEPDATE | Türetilir (rezervasyon/gecelik satır) |
-| 20 | DEPTIME | Türetilir (rezervasyon/gecelik satır) |
-| 21 | ARRIVALTIME | Türetilir |
-| 22 | DEPARTURETIME | Türetilir |
-| 23 | ARRIVALDATETIME | Türetilir |
-| 24 | DEPARTUREDATETIME | Türetilir |
-| 25 | RESERVATION_STATUS | Türetilir (rezervasyon/gecelik satır) |
-| 26 | RESERVATIONSTATUSTEXT | Türetilir |
-| 27 | CALCSTATUS | Türetilir (rezervasyon/gecelik satır) |
-| 28 | CALCULATEDSTATUSTEXT | Türetilir |
-| 29 | NOOFROOMS | Türetilir (rezervasyon/gecelik satır) |
-| 30 | NOOFADULTS | Türetilir (rezervasyon/gecelik satır) |
-| 31 | CHILDREN | Türetilir (rezervasyon/gecelik satır) |
-| 32 | FREECHILD | Türetilir (rezervasyon/gecelik satır) |
-| 33 | CA1 | Türetilir (rezervasyon/gecelik satır) |
-| 34 | CA2 | Türetilir (rezervasyon/gecelik satır) |
-| 35 | CA3 | Türetilir (rezervasyon/gecelik satır) |
-| 36 | OTHERCA | Türetilir (rezervasyon/gecelik satır) |
-| 37 | CH | Türetilir (rezervasyon/gecelik satır) |
-| 38 | MARKETCODE | Türetilir (rezervasyon/gecelik satır) |
-| 39 | MAINMARKETCODE | Türetilir |
-| 40 | SOURCECODE | Türetilir (rezervasyon/gecelik satır) |
-| 41 | CHANNELCODE | Türetilir (rezervasyon/gecelik satır) |
-| 42 | RATECODE | Türetilir (rezervasyon/gecelik satır) |
-| 43 | ROOMNUMBER | Türetilir (rezervasyon/gecelik satır) |
-| 44 | AGENTNAME | Türetilir (rezervasyon/gecelik satır) |
-| 45 | COMPANYNAME | Türetilir (rezervasyon/gecelik satır) |
-| 46 | SOURCENAME | Türetilir (rezervasyon/gecelik satır) |
-| 47 | GROUPNAME | Türetilir (rezervasyon/gecelik satır) |
-| 48 | BLOCK_ID | pms_blocks.legacy_id |
-| 49 | BLOCK_NAME | pms_blocks.code |
-| 50 | NATION | Türetilir (rezervasyon/gecelik satır) |
-| 51 | NATION_LONGDESC | Türetilir (rezervasyon/gecelik satır) |
-| 52 | VIPCODE | Türetilir (rezervasyon/gecelik satır) |
-| 53 | BOARDTYPE | Türetilir (rezervasyon/gecelik satır) |
-| 54 | BOARDTYPETEXT | Türetilir |
-| 55 | POSDISCOUNT | Türetilir (rezervasyon/gecelik satır) |
-| 56 | POSTAMOUNT | Türetilir (rezervasyon/gecelik satır) |
-| 57 | NETPOSTAMOUNT | Türetilir (rezervasyon/gecelik satır) |
-| 58 | RATECODEAMOUNT | Türetilir (rezervasyon/gecelik satır) |
-| 59 | NETRATECODEAMOUNT | Türetilir (rezervasyon/gecelik satır) |
-| 60 | GROSSROOM | pms_daily_revenue → revenue_bucket=room (brüt); geçmiş: pms_daily_statistics |
-| 61 | GROSSFB | pms_daily_revenue → revenue_bucket=fb (brüt); geçmiş: pms_daily_statistics |
-| 62 | GROSSMINIBAR | pms_daily_revenue → revenue_bucket=minibar (brüt); geçmiş: pms_daily_statistics |
-| 63 | GROSSTELEPHONE | pms_daily_revenue → revenue_bucket=telephone (brüt); geçmiş: pms_daily_statistics |
-| 64 | GROSSMISC | pms_daily_revenue → revenue_bucket=misc (brüt); geçmiş: pms_daily_statistics |
-| 65 | GROSSBREAKFAST | pms_daily_revenue → revenue_bucket=breakfast (brüt); geçmiş: pms_daily_statistics |
-| 66 | GROSSLUNCH | pms_daily_revenue → revenue_bucket=lunch (brüt); geçmiş: pms_daily_statistics |
-| 67 | GROSSDINNER | pms_daily_revenue → revenue_bucket=dinner (brüt); geçmiş: pms_daily_statistics |
-| 68 | GROSSALLINCFOOD | pms_daily_revenue → revenue_bucket=allinc_food (brüt) |
-| 69 | GROSSALLINCBVRG | pms_daily_revenue → revenue_bucket=allinc_beverage (brüt) |
-| 70 | NETROOM | pms_daily_revenue → revenue_bucket=room (net); geçmiş: pms_daily_statistics |
-| 71 | NETFB | pms_daily_revenue → revenue_bucket=fb (net); geçmiş: pms_daily_statistics |
-| 72 | NETMINIBAR | pms_daily_revenue → revenue_bucket=minibar (net); geçmiş: pms_daily_statistics |
-| 73 | NETTELEPHONE | pms_daily_revenue → revenue_bucket=telephone (net); geçmiş: pms_daily_statistics |
-| 74 | NETMISC | pms_daily_revenue → revenue_bucket=misc (net); geçmiş: pms_daily_statistics |
-| 75 | NETBREAKFAST | pms_daily_revenue → revenue_bucket=breakfast (net); geçmiş: pms_daily_statistics |
-| 76 | NETLUNCH | pms_daily_revenue → revenue_bucket=lunch (net); geçmiş: pms_daily_statistics |
-| 77 | NETDINNER | pms_daily_revenue → revenue_bucket=dinner (net); geçmiş: pms_daily_statistics |
-| 78 | NETALLINCFOOD | pms_daily_revenue → revenue_bucket=allinc_food (net) |
-| 79 | NETALLINCBVRG | pms_daily_revenue → revenue_bucket=allinc_beverage (net) |
-| 80 | CREATED_DATE | Türetilir (rezervasyon/gecelik satır) |
-| 81 | BOOKING_DATE | pms_reservations.sale_date (satış tarihi yoksa) |
-| 82 | CREATED_USER_ID | Türetilir (rezervasyon/gecelik satır) |
-| 83 | CREATED_USER | Türetilir (rezervasyon/gecelik satır) |
-| 84 | COUNTRY | Türetilir (rezervasyon/gecelik satır) |
-| 85 | COUNTRY_LONGDESC | Türetilir (rezervasyon/gecelik satır) |
-| 86 | PROFILE_TYPE | Türetilir (rezervasyon/gecelik satır) |
+| 1 | RESERVATION_ID | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.reservation_id` |
+| 2 | FA_ID | pms_folios.legacy_id · arşiv `pms_legacy_revenue.fa_id` |
+| 3 | DDATE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.ddate` |
+| 4 | CDAY | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.cday` |
+| 5 | CMONTH | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.cmonth` |
+| 6 | CYEAR | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.cyear` |
+| 7 | PROFILE_ID | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.profile_id` |
+| 8 | DETAIL_ID | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.detail_id` |
+| 9 | ROOMTYPE_ID | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.roomtype_id` |
+| 10 | ROOMTYPE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.roomtype` |
+| 11 | RATEROOMTYPE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.rateroomtype` |
+| 12 | ROOMTYPE_SEGMENT | pms_room_classes (otel segmenti) · arşiv `pms_legacy_revenue.roomtype_segment` |
+| 13 | RATEROOMTYPE_SEGMENT | pms_room_classes (otel segmenti) · arşiv `pms_legacy_revenue.rateroomtype_segment` |
+| 14 | CURRENCY | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.currency` |
+| 15 | EXCHANGERATE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.exchangerate` |
+| 16 | GUESTNAME | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.guestname` |
+| 17 | ARRDATE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.arrdate` |
+| 18 | ARRTIME | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.arrtime` |
+| 19 | DEPDATE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.depdate` |
+| 20 | DEPTIME | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.deptime` |
+| 21 | ARRIVALTIME | Türetilir · arşiv `pms_legacy_revenue.arrivaltime` |
+| 22 | DEPARTURETIME | Türetilir · arşiv `pms_legacy_revenue.departuretime` |
+| 23 | ARRIVALDATETIME | Türetilir · arşiv `pms_legacy_revenue.arrivaldatetime` |
+| 24 | DEPARTUREDATETIME | Türetilir · arşiv `pms_legacy_revenue.departuredatetime` |
+| 25 | RESERVATION_STATUS | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.reservation_status` |
+| 26 | RESERVATIONSTATUSTEXT | Türetilir · arşiv `pms_legacy_revenue.reservationstatustext` |
+| 27 | CALCSTATUS | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.calcstatus` |
+| 28 | CALCULATEDSTATUSTEXT | Türetilir · arşiv `pms_legacy_revenue.calculatedstatustext` |
+| 29 | NOOFROOMS | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.noofrooms` |
+| 30 | NOOFADULTS | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.noofadults` |
+| 31 | CHILDREN | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.children` |
+| 32 | FREECHILD | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.freechild` |
+| 33 | CA1 | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.ca1` |
+| 34 | CA2 | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.ca2` |
+| 35 | CA3 | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.ca3` |
+| 36 | OTHERCA | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.otherca` |
+| 37 | CH | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.ch` |
+| 38 | MARKETCODE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.marketcode` |
+| 39 | MAINMARKETCODE | Türetilir · arşiv `pms_legacy_revenue.mainmarketcode` |
+| 40 | SOURCECODE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.sourcecode` |
+| 41 | CHANNELCODE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.channelcode` |
+| 42 | RATECODE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.ratecode` |
+| 43 | ROOMNUMBER | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.roomnumber` |
+| 44 | AGENTNAME | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.agentname` |
+| 45 | COMPANYNAME | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.companyname` |
+| 46 | SOURCENAME | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.sourcename` |
+| 47 | GROUPNAME | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.groupname` |
+| 48 | BLOCK_ID | pms_blocks.legacy_id · arşiv `pms_legacy_revenue.block_id` |
+| 49 | BLOCK_NAME | pms_blocks.code · arşiv `pms_legacy_revenue.block_name` |
+| 50 | NATION | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.nation` |
+| 51 | NATION_LONGDESC | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.nation_longdesc` |
+| 52 | VIPCODE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.vipcode` |
+| 53 | BOARDTYPE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.boardtype` |
+| 54 | BOARDTYPETEXT | Türetilir · arşiv `pms_legacy_revenue.boardtypetext` |
+| 55 | POSDISCOUNT | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.posdiscount` |
+| 56 | POSTAMOUNT | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.postamount` |
+| 57 | NETPOSTAMOUNT | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.netpostamount` |
+| 58 | RATECODEAMOUNT | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.ratecodeamount` |
+| 59 | NETRATECODEAMOUNT | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.netratecodeamount` |
+| 60 | GROSSROOM | pms_daily_revenue → revenue_bucket=room (brüt); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.grossroom` |
+| 61 | GROSSFB | pms_daily_revenue → revenue_bucket=fb (brüt); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.grossfb` |
+| 62 | GROSSMINIBAR | pms_daily_revenue → revenue_bucket=minibar (brüt); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.grossminibar` |
+| 63 | GROSSTELEPHONE | pms_daily_revenue → revenue_bucket=telephone (brüt); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.grosstelephone` |
+| 64 | GROSSMISC | pms_daily_revenue → revenue_bucket=misc (brüt); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.grossmisc` |
+| 65 | GROSSBREAKFAST | pms_daily_revenue → revenue_bucket=breakfast (brüt); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.grossbreakfast` |
+| 66 | GROSSLUNCH | pms_daily_revenue → revenue_bucket=lunch (brüt); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.grosslunch` |
+| 67 | GROSSDINNER | pms_daily_revenue → revenue_bucket=dinner (brüt); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.grossdinner` |
+| 68 | GROSSALLINCFOOD | pms_daily_revenue → revenue_bucket=allinc_food (brüt) · arşiv `pms_legacy_revenue.grossallincfood` |
+| 69 | GROSSALLINCBVRG | pms_daily_revenue → revenue_bucket=allinc_beverage (brüt) · arşiv `pms_legacy_revenue.grossallincbvrg` |
+| 70 | NETROOM | pms_daily_revenue → revenue_bucket=room (net); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.netroom` |
+| 71 | NETFB | pms_daily_revenue → revenue_bucket=fb (net); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.netfb` |
+| 72 | NETMINIBAR | pms_daily_revenue → revenue_bucket=minibar (net); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.netminibar` |
+| 73 | NETTELEPHONE | pms_daily_revenue → revenue_bucket=telephone (net); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.nettelephone` |
+| 74 | NETMISC | pms_daily_revenue → revenue_bucket=misc (net); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.netmisc` |
+| 75 | NETBREAKFAST | pms_daily_revenue → revenue_bucket=breakfast (net); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.netbreakfast` |
+| 76 | NETLUNCH | pms_daily_revenue → revenue_bucket=lunch (net); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.netlunch` |
+| 77 | NETDINNER | pms_daily_revenue → revenue_bucket=dinner (net); geçmiş: pms_daily_statistics · arşiv `pms_legacy_revenue.netdinner` |
+| 78 | NETALLINCFOOD | pms_daily_revenue → revenue_bucket=allinc_food (net) · arşiv `pms_legacy_revenue.netallincfood` |
+| 79 | NETALLINCBVRG | pms_daily_revenue → revenue_bucket=allinc_beverage (net) · arşiv `pms_legacy_revenue.netallincbvrg` |
+| 80 | CREATED_DATE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.created_date` |
+| 81 | BOOKING_DATE | pms_reservations.sale_date (satış tarihi yoksa) · arşiv `pms_legacy_revenue.booking_date` |
+| 82 | CREATED_USER_ID | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.created_user_id` |
+| 83 | CREATED_USER | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.created_user` |
+| 84 | COUNTRY | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.country` |
+| 85 | COUNTRY_LONGDESC | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.country_longdesc` |
+| 86 | PROFILE_TYPE | Türetilir (rezervasyon/gecelik satır) · arşiv `pms_legacy_revenue.profile_type` |
 
 ## PRO_ISV_SAMPLE_INHOUSE (5 kolon)
 

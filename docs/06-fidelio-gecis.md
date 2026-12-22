@@ -731,3 +731,48 @@ yeniden okumadan yalnız bu üç view'ı okuyarak ekler.
   imleç duraklar. View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
 - Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* yazılanı
   silmez, profilleri yeniden gezer.
+
+## 6.11 Folyo arşivi (PRO_ISV_POSTINGS, PRO_ISV_RESERVATIONREVENUE)
+
+Fidelio'nun **bütün** folyo hareketleri ve gece başına geliri, view'ların bütün kolonlarıyla, salt okunur iki arşiv tablosuna yazılır
+(kullanıcı isteği: PROISV'deki bütün veri alınır). Bu geçmiş hareketler RS PMS'in canlı folyosuna (`pms_postings`, `pms_folios`), defterine,
+gün sonuna, istatistiğine (`pms_daily_revenue`, `pms_daily_statistics`) ve Logo'ya **karışmaz**: arşivi yalnız bu imleç yazar, yalnız profil
+kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, §6.6) ve rezervasyon / profil imleçleri ayrıdır, değişmez.
+
+| Tablo | Kaynak | Satır | Tekil anahtar |
+|---|---|---|---|
+| `pms_legacy_postings` | `PRO_ISV_POSTINGS` (45 kolon) | hareket başına | `property_id, posting_id` |
+| `pms_legacy_revenue` | `PRO_ISV_RESERVATIONREVENUE` (86 kolon) | rezervasyon (ya da rezervasyonsuz hesap) × gün | `property_id, row_key` |
+
+- **Tipli kolon, JSON değil.** Her view kolonu kendi tipinde bir tablo kolonudur; adı Fidelio kolonunun küçük harflisidir (`POSTING_SUMUPAMOUNT`
+  → `posting_sumupamount`). Tipler: kimlik `bigint`, sayı `int`, tutar `decimal(18,4)`, miktar `decimal(14,3)`, kur `decimal(18,8)`, tarih,
+  tarih-saat, metin (kolona göre 10–1000 karakter). Bütün `*_ID` değerleri **Fidelio** kimliğidir; RS PMS tablolarına yabancı anahtar yoktur.
+- **Hiçbir değer kaybolmaz:** tipe uymayan (sayı olmayan kimlik, okunamayan tarih, ölçeği aşan ondalık) ya da kolon boyunu aşan değer, ve view'a
+  sonradan eklenmiş kolon, satırın `extra` kolonunda ham (maskeli) değeriyle durur; yeni kolon panelde not olarak görünür.
+- **Kart numarası maskeli:** bütün metin kolonlarında 13–19 haneli, Luhn'a uyan değer `••••1111` biçimine çevrilir (§6.8 ile aynı kural).
+- **Gelir satırı anahtarı:** `RESERVATION_ID | DETAIL_ID | DDATE`; rezervasyonsuz hesapta `F` + `FA_ID`. Aynı anahtarlı birden çok satır
+  bütün değerlerine göre sıralanıp `#2`, `#3` … ile ayrılır.
+- **Silinmez:** yeniden okuma satırı günceller; Fidelio'dan kalkmış hareket arşivde kalır.
+
+**İmleç** (Ayarlar → Fidelio aktarımı → *Folyo arşivi*; `php artisan pms:fidelio-folio`): konum `pms_settings` (`fidelio_folio_archive`).
+
+- Üç aşama sırayla: folyo hareketleri (`POSTING_ID`), rezervasyon geliri (`RESERVATION_ID`), rezervasyonsuz hesap geliri (`FA_ID`, yalnız
+  `RESERVATION_ID IS NULL`). Her aşama en büyük kimlikten (bir kez `MAX`) aşağı kimlik pencereleriyle iner; yalnız `SELECT`, pencere süzgeci
+  ve `ROWNUM` tavanı (§6.6 sınır koruması). Gelirde pencere önce kimlikleri seçer (`GROUP BY`), satırlar sonra kimlik listesiyle okunur:
+  bir rezervasyonun bütün geceleri aynı partide gelir.
+- Pencere başına en çok 1000 (50–5000, `--batch`) hareket ya da gelir kimliği. Pencere dolu dönerse sonraki üst sınır okunan en küçük
+  kimliktir ve genişlik yarıya iner; boş pencerede genişlik ikiye katlanır (seyrek kimlik aralıkları hızla geçilir).
+- *Başlat* / *Duraklat* / *Sürdür* / *Baştan* (`--start`, `--pause`, `--resume`, `--restart`). Bittikten sonra *Başlat* bütün view'ları
+  yeniden gezer (geçiş gecesi son tur); satırlar güncellenir, çift kayıt olmaz. Zamanlayıcı her dakika, imleç çalışıyorsa bir pencere
+  çalıştırır; pencere §6.6 istek sırasından (`folio`), ayrı süreçte ve aktarım kilidi altında koşar.
+- **Başlatma koşulları:** rezervasyon imleci bitmiş (`done`) olmalı; bitmeden ya da sonradan baştan alınırsa imleç okumaz, duraklar ve kartta
+  nedenini gösterir. `postings` hazırlanan varlık (`FidelioSyncService::PREPARING`, ikinci yayın) olduğu sürece panelden ve zamanlayıcıdan
+  başlatılamaz.
+- Okuma önce (yazma işlemi açık değilken), yazma sonra 1000 satırlık kısa işlemlerle. Okuma hatasında konum ilerlemez, üç hatada imleç
+  duraklar. View yoksa (ORA-00942) o aşama atlanır, kartta not.
+
+**Ölçüm** (MariaDB 10.11, 100 000 hareket + 100 000 gelir satırı, uydurma veri): yazma 34 sn (yaklaşık 6 000 satır/sn; asıl sınır Fidelio'nun
+okuma hızıdır), rezervasyon başına liste sorgusu 1 ms. Hareket satırı ortalama 315 bayt veri + 135 bayt dizin; gelir satırı (test verisinde
+kolonların yarısı boş) 272 + 155 bayt. **1 milyon satır tahmini:** `pms_legacy_postings` yaklaşık 300 MB veri + 130 MB dizin (≈ 430 MB);
+`pms_legacy_revenue` dolu kolonlarla yaklaşık 400 MB veri + 150 MB dizin (≈ 550 MB). Dizinler yalnız okuma yollarına: rezervasyon
+(`posting_res_id, posting_window_id` / `reservation_id, ddate`), hesap (`posting_fa_id` / `fa_id`) ve iş günü (`posting_date` / `ddate`).

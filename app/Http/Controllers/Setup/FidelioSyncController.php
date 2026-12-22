@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Setup;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Sync\FidelioCompletion;
+use App\Domain\Migration\Sync\FidelioFolioArchive;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Http\Controllers\Controller;
@@ -46,6 +47,9 @@ class FidelioSyncController extends Controller
             'detailCounts' => self::detailCounts($p->id),
             'completion' => app(FidelioCompletion::class)->state($p->id),
             'completionProgress' => app(FidelioCompletion::class)->progress($p->id),
+            'folio' => app(FidelioFolioArchive::class)->state($p->id),
+            'folioProgress' => app(FidelioFolioArchive::class)->progress($p->id),
+            'folioBlocker' => app(FidelioFolioArchive::class)->blocker($p->id),
             // ODBC seçiliyse CLI'nin son bileşen denetimine göre (web sürecinin PHP'sine bakılmaz)
             'odbc' => ($settings['driver'] ?? 'jdbc') !== 'odbc' || (app(\App\Domain\Migration\Sync\Connection\ConnectionCheck::class)->lastRows($p->id)['odbc']['state'] ?? 'ok') !== 'missing',
             'shadow' => MigrationSettings::for($p->id)->shadow(),
@@ -170,6 +174,18 @@ class FidelioSyncController extends Controller
         $completion->control(app(Property::class)->id, $action, $request->user()?->id);
 
         return back()->with('status', __('pms.fidelio_completion.done_'.$action));
+    }
+
+    /** Folyo arşivi imleci: başlat / duraklat / sürdür / baştan (pencereleri zamanlayıcı çalıştırır; docs/06 §6.11). */
+    public function folio(Request $request, FidelioFolioArchive $archive, string $action): RedirectResponse
+    {
+        try {
+            $archive->control(app(Property::class)->id, $action, $request->user()?->id);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['folio' => $e->getMessage()]);
+        }
+
+        return back()->with('status', __('pms.fidelio_folio.done_'.$action));
     }
 
     /** Geçiş gecesi: içerideki misafirlerin Fidelio açık bakiyeleri. */

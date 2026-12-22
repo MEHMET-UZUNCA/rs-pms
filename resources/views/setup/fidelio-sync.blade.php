@@ -363,6 +363,39 @@
                         @endif
                     </div>
                 </div>
+
+                {{-- Folyo arşivi imleci: bütün folyo hareketleri ve gece geliri salt okunur arşive (RS PMS folyosuna karışmaz; docs/06 §6.11) --}}
+                <div class="win !min-h-fit p-3 flex flex-col gap-2" data-folio="{{ $folio['status'] }}">
+                    <div class="font-semibold text-[13px]">{{ __('pms.fidelio_folio.title') }}
+                        <span class="{{ $folio['status'] === 'paused' ? 'text-danger' : 'text-muted' }}">— {{ __('pms.fidelio_folio.states.'.$folio['status']) }}</span></div>
+                    <p class="text-[12px] text-muted">{{ __('pms.fidelio_folio.hint') }}</p>
+                    <p class="text-[12px]" data-folio-progress>{{ __('pms.fidelio_folio.progress', ['postings' => number_format($folioProgress['postings'], 0, ',', '.'),
+                        'revenue' => number_format($folioProgress['revenue'], 0, ',', '.'), 'p1' => $folioProgress['percent']['postings'], 'p2' => $folioProgress['percent']['revenue'],
+                        'p3' => $folioProgress['percent']['revenue_fa']]) }}@if ($folio['status'] === 'running') · {{ __('pms.fidelio_folio.phases.'.$folio['phase']) }}@endif
+                        @if ($folio['last_run_at']) · {{ $at($folio['last_run_at']) }}@endif</p>
+                    @if ($folioBlocker && $folio['status'] !== 'running')
+                        <p class="text-[12px] text-muted" data-folio-blocker>{{ __($folioBlocker) }}</p>
+                    @endif
+                    @if ($folio['last_error'])
+                        <p class="text-danger text-[12px]" data-folio-error>{{ \App\Domain\Migration\Center\MigrationNote::render((string) $folio['last_error']) }}</p>
+                    @endif
+                    @foreach ((array) $folio['notes'] as $note)
+                        <p class="text-[12px] text-muted">{{ \App\Domain\Migration\Center\MigrationNote::render((string) $note) }}</p>
+                    @endforeach
+                    <div class="flex items-center gap-2">
+                        @if (in_array($folio['status'], ['idle', 'done'], true))
+                            <form method="POST" action="{{ route('setup.fidelio-sync.folio', 'start') }}">@csrf<button class="btn btn-primary !h-7" @disabled($folioBlocker)>{{ __('pms.fidelio_folio.start') }}</button></form>
+                        @elseif ($folio['status'] === 'running')
+                            <form method="POST" action="{{ route('setup.fidelio-sync.folio', 'pause') }}">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.pause') }}</button></form>
+                        @else
+                            <form method="POST" action="{{ route('setup.fidelio-sync.folio', 'resume') }}">@csrf<button class="btn btn-primary !h-7" @disabled($folioBlocker)>{{ __('pms.fidelio_sync.resume') }}</button></form>
+                        @endif
+                        @if ($folio['status'] !== 'idle')
+                            <form method="POST" action="{{ route('setup.fidelio-sync.folio', 'restart') }}" onsubmit="return confirm(@js(__('pms.fidelio_folio.restart_confirm')))">@csrf
+                                <button class="btn !h-7" @disabled($folioBlocker)>{{ __('pms.fidelio_folio.restart') }}</button></form>
+                        @endif
+                    </div>
+                </div>
             </div>
         </div>
     </div>

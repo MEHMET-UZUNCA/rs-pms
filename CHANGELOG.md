@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Fidelio folyo arşivi (PRO_ISV_POSTINGS, PRO_ISV_RESERVATIONREVENUE)**: bütün geçmiş folyo hareketleri (45 kolon) ve gece başına gelir
+  (86 kolon) salt okunur iki arşiv tablosunda (`pms_legacy_postings`, `pms_legacy_revenue`), her kolon tipli; RS PMS folyosuna, defterine,
+  gün sonuna, istatistiğe ve Logo'ya karışmaz, açık bakiye devri değişmez. Ayrı imleç (Ayarlar → Fidelio aktarımı → *Folyo arşivi*,
+  `pms:fidelio-folio`): kimlik pencereleriyle en büyükten küçüğe, yalnız SELECT, tekil, başlat / duraklat / sürdür / baştan; rezervasyon
+  aktarımı bitmeden ve hazırlanan varlıkken başlamaz. Kart numaraları maskeli; tipe uymayan ve yeni kolon değerleri `extra`'da. 1 milyon satır
+  tahmini docs/06 §6.11. (M.U)
 - **Profile bağlı PROISV view'ları ve tamamlama imleci (proisv-tam 1. parça):** kimlik bildirimi (`PRO_GIYKIMBIL`), profil bağları ve
   kartların her satırı bütün kolonlarıyla profil başına ham kayıtta durur, okunmayan dolu kolon Veri farkında görünür (anonimleştirmede
   silinir). Kimlik bildirimi RS PMS'te yalnız boş olanı doldurur: baba / ana adı, doğum yeri ve tarihi, cinsiyet, medeni hal, meslek,
