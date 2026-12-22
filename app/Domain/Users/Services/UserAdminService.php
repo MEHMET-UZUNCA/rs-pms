@@ -166,6 +166,9 @@ class UserAdminService
         // Kendinde olmayan izni ekleyemez / kaldıramaz (HATA-45; admin / SUP hariç)
         $before = $roleId ? DB::table('pms_role_permissions')->where('role_id', $roleId)->pluck('permission_id')->map(fn ($v) => (int) $v)->all() : [];
         $wanted = array_map('intval', $permissionIds);
+        if (self::isSystemRole($current) && (array_diff($wanted, $before) || array_diff($before, $wanted)) && ! $this->unlimited($actorId, $propertyId)) {
+            throw new UserAdminException(__('pms.roles.err_system_permissions', ['code' => $current]));   // kendinde olan izni de kaldıramaz
+        }
         if ($missing = $this->beyondActor(array_merge(array_diff($wanted, $before), array_diff($before, $wanted)), $actorId, $propertyId)) {
             throw new UserAdminException(__('pms.roles.err_exceeds', ['codes' => implode(', ', $missing)]));
         }

@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Sistem rolünün izinlerini yalnız sınırsız kullanıcı (admin / SUP) değiştirir;** IT1 kendinde olan izni de `admin` / `SUP` rolünden kaldıramaz.
+  Belge: docs/27. Test: `RoleEscalationTest`.
 - **Harcama hakkı ve web iptali tutarları:** folyoda elle çevrilmiş hak kullanımı, gece çözülünce misafire ikinci kez yazılmaz. Web API iptali, vergi
   hariç ceza kodunda da folyoya yazılan (vergili) tutarı bildirir. Test: `FinanceFixesTest`, `WebApiTest`.
 - **Birleştirme (finans + rezervasyon): kapanış denetimi ile oda kilidi aynı sırada.** "Dolu odaların durumu" ayarı açıkken gece kapanışının iş gününü

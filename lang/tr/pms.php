@@ -357,6 +357,7 @@ return [
         'new_title' => 'Yeni rol', 'edit_title' => ':name rolünü düzenle', 'select_all' => 'Tümünü seç',
         'hint' => 'Bu rolün yetkilerini işaretleyin. Değişiklik bu roldeki bütün kullanıcılara bir sonraki ekranda uygulanır.',
         'delete_confirm' => 'Seçili rol silinsin mi? Kullanıcıya verilmiş rol silinemez.',
+        'err_system_permissions' => ':code sistem rolünün izinlerini yalnız yönetici (admin ya da SUP) değiştirebilir.',
         'err_system_code' => ':code sistem rolüdür; kodu değiştirilemez.', 'err_reserved_code' => ':code kodu sistem rolüne ayrılmıştır.', 'system_code_hint' => 'Sınırsız yetkili sistem rolü: kodu değiştirilemez.',
         'err_admin' => 'Sistem rolleri (admin, SUP) silinemez.', 'err_in_use' => 'Bu rol kullanıcılara verilmiş; önce kullanıcıların rolünü değiştirin.',
         'err_self_permission' => 'Kendi rolünüzde Kullanıcılar ve Roller yetkisi kalmalı.',

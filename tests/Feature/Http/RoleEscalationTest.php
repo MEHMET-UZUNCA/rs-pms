@@ -87,4 +87,23 @@ class RoleEscalationTest extends ReservationFixtureTestCase
         $this->assertSame('admin', DB::table('pms_roles')->where('id', $id)->value('code'));
         $this->assertInstanceOf(User::class, $admin);
     }
+
+    /** Sistem rolünün izinlerini yalnız sınırsız kullanıcı değiştirir: IT1 kendinde olan izni de ekleyemez / kaldıramaz. */
+    public function test_only_unlimited_users_change_system_role_permissions(): void
+    {
+        $it = $this->permissions($this->role('IT1'));
+        $users = ['IT1' => $this->user('IT1'), 'SUP' => $this->user('SUP')];
+        foreach (['SUP', 'admin'] as $code) {
+            $role = $this->role($code);
+            $before = $this->permissions($role);
+            $less = array_values(array_diff($before, [array_values(array_intersect($before, $it))[0]]));
+            $this->actingAs($users['IT1']);
+            $this->saveRole($role, $code, $less)->assertSessionHasErrors(['permissions' => __('pms.roles.err_system_permissions', ['code' => $code])]);
+            $this->assertEqualsCanonicalizing($before, $this->permissions($role));
+            $this->saveRole($role, $code, $before)->assertSessionHasNoErrors();   // ad düzenleme serbest
+        }
+        $this->actingAs($users['SUP']);
+        $this->saveRole($this->role('admin'), 'admin', $less)->assertSessionHasNoErrors();
+        $this->assertEqualsCanonicalizing($less, $this->permissions($this->role('admin')));
+    }
 }

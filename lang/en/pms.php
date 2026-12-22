@@ -357,6 +357,7 @@ return [
         'new_title' => 'New Role', 'edit_title' => 'Edit Role :name', 'select_all' => 'Select all',
         'hint' => 'Tick the permissions of this role. A change applies to every user with this role at their next screen.',
         'delete_confirm' => 'Delete the selected role? A role given to users cannot be deleted.',
+        'err_system_permissions' => 'Only an administrator (admin or SUP) can change the permissions of the system role :code.',
         'err_system_code' => 'Role :code is a system role; its code cannot be changed.', 'err_reserved_code' => 'Code :code is reserved for a system role.', 'system_code_hint' => 'System role with unlimited rights: the code cannot be changed.',
         'err_admin' => 'System roles (admin, SUP) cannot be deleted.', 'err_in_use' => 'This role is given to users; change their role first.',
         'err_self_permission' => 'Your own role must keep the Users and Roles permission.',

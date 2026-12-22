@@ -533,6 +533,6 @@ Uygulamaya geçiş:
 ## Sistem rolleri (admin, SUP)
 
 - `admin` ve `SUP` rolleri sınırsızdır; yetki sınırı bunları koddan tanır (`UserAdminService::SYSTEM_ROLES`, harf farkına bakmaz).
-- Kodları değişmez, silinmezler; başka rol bu kodları alamaz. Ad ve izinler düzenlenebilir.
+- Kodları değişmez, silinmezler; başka rol bu kodları alamaz. Adları düzenlenebilir; izinlerini yalnız sınırsız (admin / SUP) kullanıcı değiştirir.
 - Sınırsız rolü yalnız sınırsız kullanıcı verir; izin satırları azaltılmış olması bunu değiştirmez.
 - Kullanıcı yönetme sınırı hedefin **bütün tesislerdeki** rollerine bakar (hesap ve şifre ortaktır).
