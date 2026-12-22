@@ -11,7 +11,8 @@
   - Tarih otelin bugününden ileri olamaz; geri alınırken sonraki güne yazılmış aktarım kaydı varsa ret. Bakım modu ister, gece kapanışı
     kilidini ve otel satırını kilitler, engelleri kilit altında yeniden sayar.
   - Eski → yeni tarihi ve etkilenen rezervasyonları gösterir: yeni günde gelen, içeride, çıkışı geçmiş içeride, gelişi geçmiş kesin /
-    opsiyon (hiçbir kapanışta no-show olmaz, uyarılır). Onay ister; `--dry-run`; denetim kaydı (`business_date_set`).
+    opsiyon (rezervasyon dalının no-show adımıyla ilk kapanışta no-show olur, cezasız). Onay ister; `--dry-run`; denetim kaydı
+    (`business_date_set`).
   - Müsaitlik, biten arızalar ve blok bırakma yeni güne göre yenilenir. İstatistik, sıra numarası ve kur yenilenmez; gerekçesi docs/28 §28.3
     tablosunda.
   - docs/28 §28.2 adım 4a ve §28.3 "İş günü hizalama", "Paralel dönemde iş günü"; docs/15 §15.14 bağlandı.

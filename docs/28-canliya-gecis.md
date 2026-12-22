@@ -235,8 +235,8 @@ Komut yalnız şu durumda çalışır (yoksa nedeniyle reddeder, zorlama seçene
 
 Gösterilenler: eski → yeni tarih; yeni günde gelen kesin / opsiyon (giriş yapmazlarsa ilk kapanışta no-show olur); içerideki misafir;
 çıkışı yeni günden önce olan içerideki (ilk kapanışı "çıkış yapılmamış" diye durdurur: düzeltin); **gelişi geçmiş kesin / opsiyon**
-(gece kapanışı yalnız kapanan günün gelişlerini no-show yapar, bunlar hiçbir kapanışta işlenmez: Fidelio'daki durumlarıyla eşitleyin ya
-da elle no-show / iptal). Geçiş Merkezi kipi hâlâ paralel / eşitlemeyse uyarır. Değişiklik denetim kaydına yazılır
+(gece kapanışı gelişi kapanan güne kadar olan bütün kesin / opsiyonları no-show yapar: bunlar ilk kapanışta no-show olur, **cezasız**,
+çünkü no-show cezası yalnız kapanan günün gelişlerine yazılır. Fidelio'da giriş yapmış ya da iptal edilmişlerse önce durumlarını eşitleyin). Geçiş Merkezi kipi hâlâ paralel / eşitlemeyse uyarır. Değişiklik denetim kaydına yazılır
 (`pms_audit_logs`, işlem `business_date_set`, kaynak `console`, eski ve yeni tarih).
 
 Tarihe bağlı türetilenler (hepsi tarandı):

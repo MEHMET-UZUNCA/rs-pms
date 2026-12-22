@@ -2,6 +2,10 @@
 
 namespace Tests\Feature\Domain;
 
+use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Support\GlobalSettings;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -88,6 +92,33 @@ class SetBusinessDateTest extends DomainTestCase
         $this->assertSame('console', $log->source);
         // Müsaitlik yeni günden yeniden kuruldu
         $this->assertTrue(DB::table('pms_inventory_daily')->where('property_id', $this->property)->where('room_type_id', $type)->where('date', '2026-12-02')->exists());
+    }
+
+    /** gelistirme/rezervasyon: no-show adımı geliş ≤ kapanan gün; ceza yalnız kapanan günün gelişine. */
+    public function test_past_arrivals_become_no_show_without_penalty_on_the_first_audit(): void
+    {
+        $type = $this->roomType();
+        $rate = $this->rateCode();
+        $past = $this->reservation($type, $rate, '2026-11-28', 6);
+        $today = $this->reservation($type, $rate, '2026-12-02', 2, 'tentative');
+        $this->artisan('pms:set-business-date', ['date' => '2026-12-02', '--dry-run' => true])
+            ->expectsOutputToContain('ilk gece kapanışında no-show olur (cezasız')->assertExitCode(0);
+        $this->inMaintenance(fn () => $this->artisan('pms:set-business-date', ['date' => '2026-12-02'])
+            ->expectsConfirmation('İş günü 2026-12-02 olarak ayarlansın mı?', 'yes')->assertExitCode(0));
+
+        $policy = DB::table('pms_cancellation_policies')->insertGetId(['property_id' => $this->property, 'code' => 'NS', 'name' => 'No-show']);
+        DB::table('pms_cancellation_policy_rules')->insert(['policy_id' => $policy, 'days_before_arrival' => 0, 'penalty_type' => 'amount', 'penalty_value' => 50, 'applies_to_no_show' => true]);
+        DB::table('pms_reservations')->whereIn('id', [$past, $today])->update(['cancellation_policy_id' => $policy]);
+        DB::table('pms_reservation_types')->update(['is_guaranteed' => true]);
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 03:00:00', 'Europe/Nicosia'));
+        GlobalSettings::save($this->property, 'billing', ['night_audit_no_show_penalty' => true], null);
+        NightAuditAnswers::save($this->property, ['arrivals_pending' => 'continue'], null);
+        app(NightAuditService::class)->run($this->property);
+
+        $this->assertSame(['no_show', 'no_show'], DB::table('pms_reservations')->whereIn('id', [$past, $today])->orderBy('id')->pluck('status')->all());
+        $this->assertSame('2026-12-03', $this->bd());
+        // no-show cezası yalnız kapanan günün (02.12) gelişine; gelişi geçmiş olana yazılmaz
+        $this->assertSame([$today], DB::table('pms_postings')->where('source', 'no_show_penalty')->pluck('reservation_id')->map(fn ($id) => (int) $id)->all());
     }
 
     public function test_declined_confirmation_changes_nothing(): void

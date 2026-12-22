@@ -222,8 +222,8 @@ class SetBusinessDate extends Command
         }
         $this->line('Yeni günde gelenler giriş yapmazsa ilk gece kapanışında no-show olur (Suite8).');
         if ($rows['Gelişi geçmiş kesin / opsiyon'] > 0) {
-            $this->warn('Gelişi geçmiş kesin / opsiyon: gece kapanışı yalnız kapanan günün gelişlerini no-show yapar, bunlara dokunmaz. '
-                .'Fidelio\'daki durumlarını aktarımla eşitleyin ya da elle no-show / iptal edin.');
+            $this->warn('Gelişi geçmiş kesin / opsiyon: ilk gece kapanışında no-show olur (cezasız: no-show cezası yalnız kapanan günün gelişlerine). '
+                .'Fidelio\'da girmiş ya da iptal edilmişlerse önce durumlarını eşitleyin.');
         }
         if ($rows['Çıkışı yeni günden önce olan içerideki'] > 0) {
             $this->warn('Çıkışı geçmiş içerideki misafir ilk gece kapanışını durdurur ("çıkış yapılmamış"); çıkışlarını ya da tarihlerini düzeltin.');
