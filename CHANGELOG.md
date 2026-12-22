@@ -28,6 +28,7 @@
 - **Denetim 1 (ek): yorumları kapalı sunucuda geçerli yedek reddedilmez:** `my.cnf`'te `skip-comments` / `compact` varsa mysqldump
   "-- Dump completed" satırını yazmaz; doğru yedek "tamamlanmamış" sayılırdı. Artık:
   - `pms:backup` `--skip-compact --comments` verir; komut satırı `my.cnf`'i ezer. MariaDB 10.11 ile denendi, yalnız `--comments` yetmiyor.
+  - `--no-tablespaces` verilir: MySQL 8'de `PROCESS` yetkisi olmayan kullanıcının tam yedeği hata sayılmaz.
   - `geri-yukle.sh` yorumsuz dökümü son satırından (oturum ayarını geri alan `SET`) tanır. Başında yorum olup sonunda satır olmayan
     döküm yine reddedilir. `--compact` döküm yalnız `--sonu-denetlenmeden` ile yüklenir.
 

@@ -47,8 +47,9 @@ class BackupDatabase extends Command
             // mysqldump'ın kendi çıkış kodu ayrı dosyaya yazılır ve dökümün sonundaki "-- Dump completed" satırı aranır. Sunucunun my.cnf'i
             // [mysqldump] skip-comments / compact verse bu satır yazılmaz: --skip-compact --comments komut satırında açıkça verilir (my.cnf'i
             // ezer; compact seçenekler okunduktan sonra uygulandığı için yalnız --comments yetmez — MariaDB 10.11 ile denendi).
+            // --no-tablespaces: MySQL 8'de PROCESS yetkisi olmayan kullanıcıda döküm tam olsa da çıkış kodu hata olurdu (tablo alanı bilgisi gerekmez).
             $rc = tempnam(sys_get_temp_dir(), 'rspmsrc');
-            $process = Process::fromShellCommandline('{ "$DUMP" --defaults-extra-file="$CNF" --single-transaction --routines --triggers --hex-blob --default-character-set=utf8mb4 --skip-compact --comments "$DB"; echo $? > "$RC"; } | gzip -6 > "$OUT"');
+            $process = Process::fromShellCommandline('{ "$DUMP" --defaults-extra-file="$CNF" --single-transaction --no-tablespaces --routines --triggers --hex-blob --default-character-set=utf8mb4 --skip-compact --comments "$DB"; echo $? > "$RC"; } | gzip -6 > "$OUT"');
             $process->setTimeout(3600)->run(null, ['DUMP' => (string) $dump, 'CNF' => $cnf, 'DB' => $db['database'], 'OUT' => $file, 'RC' => $rc]);
             $dumpExit = trim((string) @file_get_contents($rc));
             @unlink($cnf);
