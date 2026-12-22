@@ -167,7 +167,9 @@ class AllowanceService
             if (abs((float) $row->used) >= 0.005) {
                 $folio = Folio::query()->where('reservation_id', $row->reservation_id)->where('status', 'open')->orderBy('window')->first() ?? $fallback;
                 // Kullanım kayıtlarının anahtarı: allowance:{harcama}:{hak}; iptallerle birlikte kod başına net tutar
-                foreach (Posting::query()->where('idempotency_key', 'like', 'allowance:%:'.$row->id)->get()->groupBy('transaction_code_id') as $codeId => $covers) {
+                // (elle çevrilmiş kullanım sayılmaz: harcama zaten misafire dönmüştür)
+                $used = Posting::query()->where('idempotency_key', 'like', 'allowance:%:'.$row->id)->get()->filter(fn (Posting $p) => $p->live() !== null);
+                foreach ($used->groupBy('transaction_code_id') as $codeId => $covers) {
                     $amount = -round($covers->sum(fn (Posting $p) => (float) $p->amount), 2);
                     if (abs($amount) < 0.005) {
                         continue;

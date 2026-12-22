@@ -139,7 +139,7 @@ class ReservationApiController extends Controller
         $amount = (float) ($penalty['amount'] ?? 0);
         try {
             $id = $reservation->id;
-            $reservation = DB::transaction(function () use ($service, $penalties, $id, $reason, $amount) {
+            $reservation = DB::transaction(function () use ($service, $penalties, $id, $reason, &$amount) {
                 // aynı anda iki istek: ikincisi kilitten sonra iptal edilmiş kaydı görür, ceza yeniden yazılmaz
                 $reservation = Reservation::query()->lockForUpdate()->findOrFail($id);
                 if ($reservation->status === 'cancelled') {
@@ -147,7 +147,8 @@ class ReservationApiController extends Controller
                 }
                 $cancelled = $service->cancel($reservation, (int) $reason, null);
                 if ($amount > 0) {
-                    $penalties->post($cancelled, 'cancellation', $amount, $amount, null, null, 'api');
+                    // folyoya yazılan tutar bildirilir (vergi hariç ceza kodunda vergi eklenir)
+                    $amount = (float) ($penalties->post($cancelled, 'cancellation', $amount, $amount, null, null, 'api')?->amount ?? $amount);
                 }
 
                 return $cancelled;

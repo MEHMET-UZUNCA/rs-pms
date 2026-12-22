@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Harcama hakkı ve web iptali tutarları:** folyoda elle çevrilmiş hak kullanımı, gece çözülünce misafire ikinci kez yazılmaz. Web API iptali, vergi
+  hariç ceza kodunda da folyoya yazılan (vergili) tutarı bildirir. Test: `FinanceFixesTest`, `WebApiTest`.
 - **Birleştirme (finans + rezervasyon): kapanış denetimi ile oda kilidi aynı sırada.** "Dolu odaların durumu" ayarı açıkken gece kapanışının iş gününü
   ilerletmesi, aynı anda yapılan rezervasyon değişikliğiyle birbirini kilitleyebiliyordu (MariaDB 1213); kapanış da önce odaları kilitler. Blok
   üyesinde ve tip değişikliğinde bütün oda tipleri baştan kilitlenir. Kapanış yarıdayken eşitlemenin girişi uygulanmaz, "başarısız" olarak
