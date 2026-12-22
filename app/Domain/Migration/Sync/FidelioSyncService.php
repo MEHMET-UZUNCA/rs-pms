@@ -868,7 +868,8 @@ class FidelioSyncService
             'reservations' => $this->importRows($propertyId, $rows, $label, $userId),
             default => $this->entityPage($propertyId, $c->entity, $rows, $label, $userId),
         };
-        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
+        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? [],
+            'double_booked' => $stats['double_booked'] ?? 0]);   // aynı oda / aynı gece iki konaklayan: uyarı, liste mutabakatta
         $stats = $this->endWrite($c, $rows, $stats);
         $meta = $this->meta($c->entity, $rows);
         $records = $meta['records'];
@@ -958,7 +959,8 @@ class FidelioSyncService
         $this->beginWrite($propertyId, $c, $rows);
         [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);   // okuma, sonra kısa yazma işlemleri
         $stats = $this->endWrite($c, $rows, $stats);
-        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
+        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? [],
+            'double_booked' => $stats['double_booked'] ?? 0]);   // aynı oda / aynı gece iki konaklayan: uyarı, liste mutabakatta
         $records = count($take);
         $update += ['batches' => (int) $c->batches + 1, 'processed' => (int) $c->processed + $records, 'last_rows' => $records,
             'created' => (int) $c->created + (int) ($stats['created'] ?? 0), 'updated' => (int) $c->updated + (int) ($stats['updated'] ?? 0),

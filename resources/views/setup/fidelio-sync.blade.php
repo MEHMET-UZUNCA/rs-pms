@@ -54,7 +54,7 @@
                                             @case('estimate'){{ __('pms.fidelio_sync.estimated', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'count' => $fmt($res['count'] ?? 0)]) }}@break
                                             @case('batch'){{ __('pms.fidelio_sync.batch_done', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'rows' => $res['rows'] ?? 0, 'created' => $res['created'] ?? 0, 'updated' => $res['updated'] ?? 0, 'seconds' => $res['seconds'] ?? 0]) }}@break
                                             @case('balances'){{ __('pms.fidelio_sync.balances_done', ['windows' => $res['windows'] ?? 0, 'posted' => $res['posted'] ?? 0, 'fidelio' => $money($res['fidelio_balance'] ?? 0), 'imported' => $money($res['imported_balance'] ?? 0), 'failed' => $res['failed'] ?? 0]) }}@if (($res['skipped_reservations'] ?? 0) > 0) <span class="text-danger" data-balances-skipped="{{ $res['skipped_reservations'] }}">{{ $skippedText($res) }}</span>@endif @break
-                                            @case('live'){{ __('pms.migration.live_done', $res + ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'flagged' => 0, 'imported' => 0, 'failed' => 0]) }}@break
+                                            @case('live'){{ __('pms.migration.live_done', $res + ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'flagged' => 0, 'imported' => 0, 'failed' => 0]) }}@if (($res['waiting'] ?? 0) > 0) <span class="text-amber-800" data-live-waiting="{{ $res['waiting'] }}">{{ __('pms.migration.live_waiting', ['count' => $res['waiting']]) }}</span>@endif @break
                                             @default{{ __('pms.fidelio_sync.trial_read') }}: {{ $fmt($res['read'] ?? 0) }}
                                         @endswitch
                                     @endif
@@ -215,6 +215,7 @@
                                     @foreach (['guests', 'profiles_fetched', 'nights', 'tc_added', 'nationality_set', 'links_added', 'link_profiles_fetched', 'cards_added', 'cards_taken', 'cards_truncated', 'stats_profiles'] as $k)@if (! empty($d[$k]))<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $fmt($d[$k])]) }}</span> @endif @endforeach
                                     @foreach (['identities_error', 'links_error', 'cards_error', 'stats_error'] as $k)@if (! empty($d[$k]))<span class="text-danger">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $d[$k]]) }}</span> @endif @endforeach
                                     @foreach ($d['skipped'] ?? [] as $why => $n)<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.skipped', ['reason' => $why, 'count' => $n]) }}</span> @endforeach
+                                    @if (! empty($d['double_booked']))<span class="whitespace-nowrap text-amber-800" data-sync-double="{{ $d['double_booked'] }}">{{ __('pms.fidelio_sync.detail.double_booked', ['count' => $d['double_booked']]) }}</span> @endif
                                     @foreach ($d['missing_codes'] ?? [] as $kind => $codes)<span class="whitespace-nowrap text-danger">{{ __('pms.fidelio_sync.missing', ['kind' => $kind, 'codes' => implode(', ', array_keys((array) $codes))]) }}</span> @endforeach
                                 </div>
                             @endif

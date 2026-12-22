@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration\Center;
 
+use App\Domain\Migration\DoubleOccupancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -17,13 +18,14 @@ use Throwable;
  *  revenue    oda geliri: RS PMS ↔ eski PMS (Fidelio DC 100)
  *  manual     personelin RS PMS'te elle yaptığı giriş / çıkış / iptal (deneme): eski PMS'le tutarlıysa başarılı
  *  sync       canlı eşitlemenin o gün işleyemediği (ör. "oda dolu") ya da işaretlediği (açık bakiyeyle çıkış) kayıtlar
+ *  double     aynı oda / aynı gece iki konaklayan (paylaşım numarası yok; DoubleOccupancy): o günden itibaren gelecek ve içerideki geceler
  *
  * Eski PMS'in canlı penceresi dün–bugündür (içerideki misafir, gelişler / çıkışlar, bakiye): daha eski bir gün için bu bölümler
  * karşılaştırılmaz, uyarı verilir (HATA-33). POS, oda geliri ve eşitleme sorunları tarihe göre okunduğundan her gün çalışır.
  */
 class ReconciliationService
 {
-    public const SECTIONS = ['in_house', 'movements', 'balances', 'pos', 'revenue', 'manual', 'sync'];
+    public const SECTIONS = ['in_house', 'movements', 'balances', 'pos', 'revenue', 'manual', 'sync', 'double'];
 
     /** @var list<array{section: string, kind: string, ref: string, detail: string}> */
     private array $lines = [];
@@ -213,7 +215,7 @@ class ReconciliationService
         // Eşitleme sorunları: o gün işlenemeyen (ör. dolu oda) ya da işaretlenen (açık bakiyeyle çıkış) kayıtlar — tekrarlar bir kez
         $issues = DB::table('pms_migration_changes as c')->leftJoin('pms_reservations as r', 'r.id', '=', 'c.reservation_id')
             ->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')->leftJoin('pms_profiles as p', 'p.id', '=', 'r.profile_id')
-            ->where('c.property_id', $propertyId)->whereIn('c.result', ['failed', 'flagged'])
+            ->where('c.property_id', $propertyId)->whereIn('c.result', ['failed', 'waiting', 'flagged'])
             ->where(fn ($q) => $q->whereBetween('c.created_at', $utc)->orWhereBetween('c.last_seen_at', $utc))->orderBy('c.id')
             ->get(['c.legacy_id', 'c.field', 'c.result', 'c.new_value', 'c.note', 'c.repeat_count', 'rm.number as room', 'p.display_name']);
         $times = $issues->groupBy(fn ($c) => $c->legacy_id.'|'.$c->field.'|'.$c->result.'|'.$c->note)->map(fn ($g) => $g->sum(fn ($c) => (int) ($c->repeat_count ?? 1)));
@@ -223,6 +225,12 @@ class ReconciliationService
             $field = __('pms.migration.fields.'.$c->field);
             $this->line('sync', 'diff', $ref ?: '—', (is_string($field) && ! str_starts_with($field, 'pms.') ? $field : $c->field).': '
                 .trim((MigrationNote::render($c->note) ?? '').($c->result === 'flagged' && $c->new_value ? ' ('.$c->new_value.')' : '')).($n > 1 ? ' ×'.$n : ''));
+        }
+
+        // Aynı odada iki konaklayan: parti aktarımı yazdı ama uyardı; o günden ileriye bütün çiftler (oda, geceler, iki onay numarası)
+        foreach (DoubleOccupancy::find($propertyId, $date) as $d) {
+            $this->line('double', 'diff', $d['room'], __('pms.recon.double_booked', ['a' => $d['a'], 'b' => $d['b'], 'nights' => $d['nights'],
+                'from' => CarbonImmutable::parse($d['from'])->format('d.m.Y'), 'to' => CarbonImmutable::parse($d['to'])->format('d.m.Y')]));
         }
 
         foreach ($this->lines as $l) {

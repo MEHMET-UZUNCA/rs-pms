@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Aynı oda / aynı gece iki konaklayan uyarısı**: parti aktarımı SHARENUMBER'sız aynı odaya yazılmış iki konaklayanı yine yazar ama artık
+  uyarır (sonuçta sayı, panelde uyarı) ve Mutabakat'ta yeni "Aynı odada iki konaklayan" bölümü oda, geceler ve iki onay numarasını
+  listeler (yalnız gelecek / içeride; günübirlik + konaklayan ve geçmiş uyarı değil). Canlı eşitlemenin "oda dolu" beklemesi hata değil
+  "oda bekliyor" sayılır: her turda yeniden denenir, hata sayacı şişmez, Geçiş Merkezi'nde ayrı gösterilir. Günübirlik giriş istisnasının
+  yalnız eşitlemede geçtiği ekran isteğiyle de sınandı. (M.U)
 - **Atlanan devir ve döviz satırı mutabakatı (Yazılımcı 3 incelemesi)**: devri aktarılmamış rezervasyonun mutabakat satırı RS PMS bakiyesini
   de yazar; sıfırsa "devir aktarılmadı", değilse "elle girilmiş, tutarı kontrol edin" der, birimler farklı olduğu için satır kendiliğinden
   kapanmaz. Karışık birimli rezervasyonda yerel satır panelle aynı kodla (TRY). Önceki aktarımda devri yazılmış, sonra birimi uyuşmayan

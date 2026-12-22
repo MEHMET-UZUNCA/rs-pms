@@ -135,8 +135,14 @@ ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bank
 - Müsaitlik gece gecedir: paylaşım yalnız bazı gecelerdeyse (biri erken çıkar, geç gelir) ortak gecede tek oda, kalan gecelerde kendi odası.
 - **SHARENUMBER'sız aynı oda / aynı gece:** canlı veride hepsi günübirlik ("Day use history": günübirlik + konaklayan ya da birden çok
   günübirlik). Canlı eşitleme günübirliği oda dolu saymaz (gelen günübirlik de, içerideki günübirlik de); giriş Fidelio'da yapılmıştır.
-  Konaklayan iki misafir numarasız aynı odadaysa: parti aktarımı ikisini de yazar (uyarısız); canlı eşitleme sonra gelen yeni içerideki
-  misafiri "oda dolu" diye bekletir (her turda yeniden denenir, oda boşalınca aktarılır; kayıt kaybolmaz), beklenenin girişini işlemez.
+  Konaklayan iki misafir numarasız aynı odadaysa: parti aktarımı ikisini de yazar (engellemez) ama sessiz geçmez: partinin sonucunda
+  uyarı ve sayı (`double_booked`, panelde "aynı oda / aynı gece iki konaklayan"), Mutabakat'ta "Aynı odada iki konaklayan" bölümü (oda,
+  geceler, iki onay numarası; `DoubleOccupancy`). Yalnız gelecek ve içerideki konaklayan + konaklayan uyarıdır; günübirlik + konaklayan,
+  ortak paylaşım grubu, geçmiş ya da iptal gece uyarı değildir (Varsayılan (Suite8)). Canlı eşitleme sonra gelen yeni içerideki misafiri
+  "oda dolu" diye bekletir, beklenenin girişini işlemez: sonuç hata değil `waiting` ("oda bekliyor"); her turda yeniden denenir, kayıt
+  başına tek satırın sayacı artar (×n), hata sayacı şişmez; Geçiş Merkezi'nde "N kayıt odanın boşalmasını bekliyor", oda boşalınca
+  kendiliğinden işlenir, kayıt kaybolmaz. Günübirlik istisnası (`checkInLocked`) yalnız eşitleme bağlamında (SyncContext) geçerlidir:
+  ekran, blok girişi ve öteki girişler dolu odaya giriş yapamaz.
 
 Eksik kod hatası kodla birlikte yazılır ("rate_codes DAV CASINO RS PMS'te yok"; önceden kod "'…'" diye maskeleniyordu).
 

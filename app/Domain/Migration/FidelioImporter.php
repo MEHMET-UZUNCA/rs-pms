@@ -1360,7 +1360,8 @@ class FidelioImporter
     {
         $batch = $this->batch('reservations', $file);
         $stats = ['read_rows' => 0, 'reservations' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0,
-            'by_status' => [], 'nights' => 0, 'room_amount' => [], 'skipped_reasons' => []];   // room_amount: para birimi → tutar (karışık toplam yok)
+            'by_status' => [], 'nights' => 0, 'room_amount' => [], 'skipped_reasons' => [], 'double_booked' => 0, 'double_booked_list' => []];
+        $saved = [];   // room_amount: para birimi → tutar (karışık toplam yok)
         $cutoff = $this->options['from'];
 
         // Rezervasyon × gün satırlarını grupla; kesimden önce ayrılanlar (geçmiş) rezervasyon olarak yazılmaz, yalnız ham kaydı yazılır.
@@ -1432,6 +1433,7 @@ class FidelioImporter
                     $this->touched + ['RESERVATION_ID' => true, 'DEPARTUREDATE' => true, 'CALCULATEDSTATUS' => true], $created, $this->issues,
                     (bool) $this->anonymized(DB::table('pms_reservations')->whereIn('id', $ids)->whereNotNull('profile_id')->pluck('profile_id')->map(fn ($v) => (int) $v)->all()));   // KVKK: ham ad yazılmaz
                 $stats[$created ? 'created' : 'updated'] += count($ids);
+                array_push($saved, ...$ids);
                 $stats['by_status'][$status] = ($stats['by_status'][$status] ?? 0) + count($ids);
                 $stats['nights'] += $nights;
                 $stats['room_amount'][$currency] = round(($stats['room_amount'][$currency] ?? 0.0) + $amount, 2);
@@ -1447,6 +1449,10 @@ class FidelioImporter
         }
 
         $stats['raw_only'] = $this->storeRawOnly($past);
+        // Aynı oda / aynı gece iki konaklayan (SHARENUMBER yok): yazılır ama uyarılır; liste mutabakatta (DoubleOccupancy)
+        $double = DoubleOccupancy::find($this->propertyId, $this->property->current_business_date->toDateString(), $saved);
+        $stats['double_booked'] = count($double);
+        $stats['double_booked_list'] = array_slice($double, 0, 20);
 
         // Onay numarası serisi aktarılan Fidelio numaralarının üstünden devam eder (dilimde: dilimden önce, raiseConfirmation)
         if ($maxNumber = $this->maxConfirmation()) {
