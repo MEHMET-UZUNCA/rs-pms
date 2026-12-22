@@ -278,7 +278,199 @@ class FidelioImporter
             default => throw new \InvalidArgumentException('Bilinmeyen varlık: '.$entity),
         };
 
-        return DB::transaction(fn () => $this->{$method}($rows, $label) + ['missing_codes' => $this->report['missing_codes'], 'errors' => $this->report['errors']]);
+        $rows = is_array($rows) ? $rows : iterator_to_array($rows, false);
+        $this->folioless = [];
+        $this->sliced = true;
+        try {
+            if ($entity === 'reservations') {
+                $this->raiseConfirmation($rows);
+            }
+            $result = DB::transaction(function () use ($method, $rows, $label, $entity) {
+                $this->lockSlice($entity, $rows);
+
+                return $this->{$method}($rows, $label) + ['missing_codes' => $this->report['missing_codes'], 'errors' => $this->report['errors']];
+            });
+            $this->openFolios();
+
+            return $result;
+        } finally {
+            $this->sliced = false;
+        }
+    }
+
+    /** Dilim (importFrom) içinde mi: seri numarası ve folyo açma dilim işleminin dışında yapılır. */
+    private bool $sliced = false;
+
+    /** @var list<int> dilimde içeride olup ilk penceresi (folyosu) olmayan rezervasyonlar */
+    private array $folioless = [];
+
+    /**
+     * Dilimin bütün satır kilitleri baştan ve tek sırayla: rezervasyonlar (paylaşım grupları, oda kardeşleri) → odalar (şimdiki ve hedef) →
+     * oda tipleri → profiller; her adımda id sırasıyla. Ekran işlemleri de rezervasyon → oda → oda tipi sırasıyla kilitler, bu yüzden
+     * birbirini yalnız beklerler, kilitlenme (1213) olmaz. Kilitler dilim bitene dek (WRITE_CHUNK kayıt) sürer. Açık bakiyede kilit yok: ekrandaki
+     * harcama gibi folyo → rezervasyon sırasıyla yazar.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function lockSlice(string $entity, array $rows): void
+    {
+        $values = function (string ...$columns) use ($rows): array {
+            $out = [];
+            foreach ($rows as $row) {
+                foreach ($columns as $column) {
+                    $v = trim((string) ($row[$column] ?? ''));
+                    if ($v !== '' && Str::upper($v) !== 'NULL') {
+                        $out[$v] = true;
+                    }
+                }
+            }
+
+            return array_map('strval', array_keys($out));
+        };
+        switch ($entity) {
+            case 'profiles':
+                $this->lockProfiles($values('PROFILE_ID', 'MERGEDTO_PROFILE_ID', 'PRIMARY_CONTACT_ID'), $values('PROFILE_ID'));
+                break;
+            case 'identities': case 'cards': case 'stats': case 'late_stays':
+                $this->lockProfiles($legacy = $values('PROFILE_ID'), $legacy);
+                break;
+            case 'links':
+                $this->lockProfiles($values('PROFILE_ID', 'LINKED_PROFILE_ID'), $values('PROFILE_ID'));
+                break;
+            case 'guests':
+                self::lockReservations($this->reservationIds($values('RESERVATION_ID')));
+                $this->lockProfiles($values('MULTIGUEST_PROFILE_ID'), null);
+                break;
+            case 'reservations':
+                $shares = array_map('intval', array_filter($values('SHARENUMBER'), 'ctype_digit'));
+                $ids = $this->reservationIds($values('RESERVATION_ID'));
+                if ($shares) {   // gelen paylaşım grubunun RS PMS'teki üyeleri de
+                    $ids = array_merge($ids, DB::table('pms_reservations')->where('property_id', $this->propertyId)->whereIn('share_group_id', $shares)->pluck('id')->map(fn ($v) => (int) $v)->all());
+                }
+                $numbers = array_map(fn ($n) => Str::upper((string) ($this->map['rooms'][$n] ?? $n)), $values('ROOMNUMBER'));
+                $rooms = $numbers ? DB::table('pms_rooms')->where('property_id', $this->propertyId)->pluck('id', 'number')
+                    ->filter(fn ($id, $number) => in_array(Str::upper((string) $number), $numbers, true))->values()->all() : [];
+                self::lockReservations($ids, $rooms);
+                // Tip kilidi yazmadan önce: ekleme yabancı anahtar için tipte paylaşımlı kilit alır, sonra müsaitlikte yazma kilidine geçmek kilitlenmedir
+                AvailabilityService::lockRoomTypes($this->propertyId);
+                $this->lockProfiles($values('PROFILE_ID', 'COMPANYNAME_ID', 'AGENTNAME_ID'), null);
+                break;
+        }
+    }
+
+    /**
+     * Fidelio rezervasyon kimliklerinin RS PMS'teki kayıtları, oda kardeşleri (X-2, X-3, … oda sayısı düştüğü için fazla kalanlar da) dahil.
+     *
+     * @param  list<string>  $legacy
+     * @return list<int>
+     */
+    private function reservationIds(array $legacy): array
+    {
+        if (! $legacy) {
+            return [];
+        }
+
+        return DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
+            ->where(function ($q) use ($legacy) {
+                $q->whereIn('legacy_id', $legacy);
+                foreach ($legacy as $id) {
+                    $q->orWhere('legacy_id', 'like', $id.'-%');
+                }
+            })->pluck('id')->map(fn ($v) => (int) $v)->all();
+    }
+
+    /**
+     * Profil satırlarını id sırasıyla kilitler; sonraki anonimlik / elle değişiklik denetimi dilim bitene dek geçerli kalır. Birleştirilmiş
+     * profilin kalan profili de kilitlenir. $full: alt kayıtlarıyla yazma kilidi alınacaklar; null: hepsi yalnız paylaşımlı kilit
+     * (rezervasyon profili yalnız gösterir, profil ekranı da rezervasyona dokunmaz).
+     *
+     * @param  list<string>  $legacy
+     * @param  list<string>|null  $full
+     */
+    private function lockProfiles(array $legacy, ?array $full): void
+    {
+        foreach (array_chunk(array_values(array_filter($legacy, fn ($l) => ! isset($this->profiles[$l]))), 500) as $part) {   // eşleme okunduktan sonra açılmış
+            $this->profiles += DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
+                ->whereIn('legacy_id', $part)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
+        }
+        $children = [];
+        foreach ($full ?? [] as $l) {
+            foreach ([$this->profiles[$l] ?? null, $this->current($l)] as $id) {
+                $children[$id ?? 0] = true;
+            }
+        }
+        $locked = [];
+        for ($round = 0; $round < 3; $round++) {   // kilit beklenirken birleştirildiyse yeni kalan profil de
+            $ids = [];
+            foreach ($legacy as $l) {
+                array_push($ids, $this->profiles[$l] ?? 0, $this->current($l) ?? 0);
+            }
+            $ids = array_diff(array_unique(array_filter($ids)), $locked);
+            if (! $ids) {
+                return;
+            }
+            sort($ids);
+            foreach ($ids as $id) {
+                $row = DB::table('pms_profiles')->where('id', $id);
+                $full === null ? $row->sharedLock()->value('id') : $row->lockForUpdate()->value('id');
+                $locked[] = $id;
+            }
+            foreach ($ids as $id) {
+                if (isset($children[$id])) {
+                    $this->lockProfile($id);
+                }
+            }
+        }
+    }
+
+    /**
+     * Onay numarası serisi gelen Fidelio numaralarının üstüne, dilimden önce ve ayrı kısa işlemde taşınır: seri satırı dilim boyunca kilitli
+     * kalsaydı, numarayı önce alıp oda tipini bekleyen yeni rezervasyon ekranıyla kilitlenirdi.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function raiseConfirmation(array $rows): void
+    {
+        $max = $this->maxConfirmation();
+        foreach ($rows as $row) {
+            $departure = self::date($this->s($row, 'DEPARTUREDATE'));
+            if ($departure !== null && ($departure >= $this->options['from'] || in_array((int) $this->s($row, 'CALCULATEDSTATUS', '0'), [2, 3, 4, 8], true))) {
+                $max = max($max, (int) $this->s($row, 'RESERVATION_ID', '0'));
+            }
+        }
+        if ($max) {
+            DB::transaction(fn () => $this->bumpConfirmation($max));
+        }
+    }
+
+    private function maxConfirmation(): int
+    {
+        return (int) DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
+            ->pluck('confirmation_number')->map(fn ($n) => (int) preg_replace('/\D.*$/', '', (string) $n))->max();
+    }
+
+    private function bumpConfirmation(int $max): void
+    {
+        $sequence = fn () => DB::table('pms_number_sequences')->where('property_id', $this->propertyId)->where('type', 'confirmation');
+        if (! $sequence()->exists()) {
+            $this->numbers->next($this->propertyId, 'confirmation');   // seri yoksa açılır
+        }
+        $sequence()->where('next_number', '<=', $max)->update(['next_number' => $max + 1]);
+    }
+
+    /**
+     * İçeride olup folyosu olmayan rezervasyonların ilk penceresi, dilim bittikten sonra kısa işlemlerle: folyo numarası serisi dilim boyunca
+     * kilitli kalırsa aynı anda harcama yazan / giriş yapan ekranla kilitlenme olur. Yarıda kalırsa rezervasyonun sonraki okunuşunda açılır.
+     */
+    private function openFolios(): void
+    {
+        foreach (array_unique($this->folioless) as $id) {
+            $reservation = Reservation::query()->find($id);
+            if ($reservation && ! DB::table('pms_folios')->where('reservation_id', $id)->where('window', 1)->exists()) {
+                $this->folios->window($reservation, 1);
+            }
+        }
+        $this->folioless = [];
     }
 
     /** @param iterable<array<string, mixed>> $rows */
@@ -298,7 +490,11 @@ class FidelioImporter
             try {
                 $this->track();
                 $this->touched['PROFILE_ID'] = true;
-                if (isset($this->profiles[$legacy]) && in_array($this->profiles[$legacy], $this->anonymized([$this->profiles[$legacy]]), true)) {
+                $known = $this->profiles[$legacy] ?? $this->existingProfile($legacy);
+                if ($known !== null) {
+                    $this->lockProfile($known);   // önce kilit, sonra anonimlik denetimi, sonra ham kayıt ve yazma
+                }
+                if ($known !== null && $this->anonymized([$known])) {
                     $stats['skipped']++;   // KVKK: anonimleştirilmiş profil yeniden doldurulmaz
                     $stats['skipped_reasons']['anonymized'] = ($stats['skipped_reasons']['anonymized'] ?? 0) + 1;
 
@@ -497,13 +693,14 @@ class FidelioImporter
     }
 
     /**
-     * Profil ve alt kayıtlarının satır kilidi (profil → adres → iletişim → belge → iz sırası; ekrandan kayıt da profil satırını önce kilitler).
+     * Profil ve alt kayıtlarının satır kilidi (profil → adres → iletişim → belge → kart → bağ → iz sırası; ekrandan kayıt da profil satırını önce
+     * kilitler). Kilit dilim işleminin sonuna dek sürer.
      * Denetim (elle değişiklik, iz) bu kilitten sonra okunur: arada personelin kaydettiği değişiklik görülür, ezilmez (inceleme A2).
      */
     private function lockProfile(int $id): void
     {
         DB::table('pms_profiles')->where('id', $id)->lockForUpdate()->value('id');
-        foreach (['pms_profile_addresses', 'pms_profile_communications', 'pms_profile_identities', 'pms_legacy_child_marks'] as $table) {
+        foreach (['pms_profile_addresses', 'pms_profile_communications', 'pms_profile_identities', 'pms_profile_memberships', 'pms_profile_relations', 'pms_legacy_child_marks'] as $table) {
             DB::table($table)->where('profile_id', $id)->orderBy('id')->lockForUpdate()->pluck('id');
         }
     }
@@ -513,17 +710,14 @@ class FidelioImporter
      * sırasıyla. Yalnız tek satırı kilitlemek paylaşımlı odada ekranla ters sıra (1213) doğurur.
      *
      * @param  list<int>  $ids
+     * @param  list<int>  $rooms  ek (hedef) odalar
      */
-    public static function lockReservations(array $ids): void
+    public static function lockReservations(array $ids, array $rooms = []): void
     {
-        if (! $ids) {
-            return;
-        }
-        $groups = DB::table('pms_reservations')->whereIn('id', $ids)->whereNotNull('share_group_id')->distinct()->pluck('share_group_id')->all();
+        $groups = ! $ids ? [] : DB::table('pms_reservations')->whereIn('id', $ids)->whereNotNull('share_group_id')->distinct()->pluck('share_group_id')->all();
         $all = $groups ? array_merge($ids, DB::table('pms_reservations')->whereIn('share_group_id', $groups)->pluck('id')->all()) : $ids;
         $all = array_unique(array_map('intval', $all));
         sort($all);
-        $rooms = [];
         foreach ($all as $id) {
             $rooms[] = DB::table('pms_reservations')->where('id', $id)->lockForUpdate()->value('room_id');
         }
@@ -583,13 +777,13 @@ class FidelioImporter
                 continue;
             }
             $seen[$legacy] = true;
-            $id = $this->current($legacy);
+            $id = $this->lockCurrent($legacy);
             if ($id === null) {
                 $stats['unknown_profile']++;
 
                 continue;
             }
-            if ($this->anonymized([$id])) {
+            if ($this->anonymized([$id])) {   // kilitten sonra: anonimleştirme beklenirken bitmiş olabilir
                 $stats['anonymized'] = ($stats['anonymized'] ?? 0) + 1;
 
                 continue;
@@ -632,8 +826,7 @@ class FidelioImporter
         $stats = ['read' => 0, 'added' => 0, 'existing' => 0, 'unknown_profile' => 0, 'types' => []];
         foreach ($rows as $row) {
             $stats['read']++;
-            $from = $this->current((string) $this->s($row, 'PROFILE_ID', ''));
-            $to = $this->current((string) $this->s($row, 'LINKED_PROFILE_ID', ''));
+            [$from, $to] = [$this->lockCurrent((string) $this->s($row, 'PROFILE_ID', '')), $this->lockCurrent((string) $this->s($row, 'LINKED_PROFILE_ID', ''))];
             if (! $from || ! $to || $from === $to) {
                 $stats['unknown_profile']++;
 
@@ -705,7 +898,7 @@ class FidelioImporter
         $roles = [1 => 'ar_number', 2 => 'iata', 3 => 'vat', 4 => 'loyalty', 5 => 'corporate_id'];
         foreach ($rows as $row) {
             $stats['read']++;
-            $id = $this->current((string) $this->s($row, 'PROFILE_ID', ''));
+            $id = $this->lockCurrent((string) $this->s($row, 'PROFILE_ID', ''));
             $number = ProfileExtrasService::normalizeMembership((string) $this->s($row, 'CARDVALUE', ''));
             if (! $id || $number === '') {
                 $stats['unknown_profile'] += $id ? 0 : 1;
@@ -1005,13 +1198,11 @@ class FidelioImporter
             }
         }
 
-        // Onay numarası serisi aktarılan Fidelio numaralarının üstünden devam eder
-        $maxNumber = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
-            ->pluck('confirmation_number')->map(fn ($n) => (int) preg_replace('/\D.*$/', '', (string) $n))->max();
-        if ($maxNumber) {
-            $this->numbers->next($this->propertyId, 'confirmation');   // seri yoksa açılır
-            DB::table('pms_number_sequences')->where('property_id', $this->propertyId)->where('type', 'confirmation')
-                ->where('next_number', '<=', $maxNumber)->update(['next_number' => $maxNumber + 1]);
+        // Onay numarası serisi aktarılan Fidelio numaralarının üstünden devam eder (dilimde: dilimden önce, raiseConfirmation)
+        if ($maxNumber = $this->maxConfirmation()) {
+            if (! $this->sliced) {
+                $this->bumpConfirmation($maxNumber);
+            }
             $stats['confirmation_sequence_next'] = (int) DB::table('pms_number_sequences')->where('property_id', $this->propertyId)->where('type', 'confirmation')->value('next_number');
         }
         if ($min !== null) {
@@ -1103,7 +1294,7 @@ class FidelioImporter
             'agent_profile_id' => $this->linkedProfile($this->s($head, 'AGENTNAME_ID')),
             'source_profile_id' => $this->namedProfile('source', $this->s($head, 'SOURCENAME')),
             'share_group_id' => ctype_digit((string) $this->s($head, 'SHARENUMBER')) ? (int) $this->s($head, 'SHARENUMBER') : null,
-            'booker_name' => $profileId && $this->anonymized([$profileId]) ? null : $this->s($head, 'BOOKER'),   // KVKK
+            'booker_name' => $this->s($head, 'BOOKER'),
             'arrival_date' => $arrival, 'departure_date' => $departure,
             'original_departure_date' => self::date($this->s($head, 'ORIGINAL_DEPARTUREDATE')) ?? $departure,
             'nights' => $dayUse ? 0 : count($nightRows),
@@ -1146,7 +1337,11 @@ class FidelioImporter
         // Oracle okuması bitmişken personelin yaptığı değişiklik (iptal, kişi sayısı) kilitten sonra görülür, ezilmez.
         $existing = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
             ->whereIn('legacy_id', $keys)->pluck('id', 'legacy_id')->all();
-        self::lockReservations(array_values($existing));
+        self::lockReservations($this->reservationIds([$legacy]), array_filter([$header['room_id']]));
+        DB::table('pms_profiles')->where('id', $profileId)->sharedLock()->value('id');
+        if ($this->anonymized([$profileId])) {   // KVKK; kilitten sonra
+            $header['booker_name'] = null;
+        }
         if ($existing && DB::table('pms_postings')->whereIn('reservation_id', array_values($existing))->where('source', '<>', 'import')->exists()) {
             return null;   // RS PMS'te işlem görmüş: üzerine yazılmaz
         }
@@ -1221,7 +1416,10 @@ class FidelioImporter
                 if ($values['room_id']) {
                     DB::table('pms_rooms')->where('id', $values['room_id'])->update(['fo_status' => 'occupied', 'current_reservation_id' => $id]);
                 }
-                $this->folios->window(Reservation::query()->findOrFail($id), 1);
+                // Var olan folyo kilitlenmez: harcama yazan ekran folyoyu tutup rezervasyonu bekler (kilitlenme)
+                if (! DB::table('pms_folios')->where('reservation_id', $id)->where('window', 1)->exists()) {
+                    $this->sliced ? $this->folioless[] = $id : $this->folios->window(Reservation::query()->findOrFail($id), 1);
+                }
             }
             $ids[] = $id;
         }
@@ -1379,6 +1577,20 @@ class FidelioImporter
                 break;
             }
             $id = (int) $next;
+        }
+
+        return $id;
+    }
+
+    /** current(), satır kilidiyle (dilimde zaten alınmıştır, lockSlice): anonimlik ve elle değişiklik denetimi bundan sonra yapılır. */
+    private function lockCurrent(string $legacy): ?int
+    {
+        $id = $this->current($legacy);
+        if ($id !== null) {
+            DB::table('pms_profiles')->where('id', $id)->lockForUpdate()->value('id');
+            if (($now = $this->current($legacy)) !== $id) {   // kilit beklenirken birleştirildi
+                DB::table('pms_profiles')->where('id', $id = $now)->lockForUpdate()->value('id');
+            }
         }
 
         return $id;
