@@ -26,22 +26,35 @@ class FidelioRequests
 
     public function __construct(private readonly FidelioSyncService $sync) {}
 
-    /** İsteği sıraya koyar; aynı tür (ve varlık) zaten sıradaysa ya da çalışıyorsa onu döndürür (duplicate = true). */
+    /** Sırada bu kadar bekleyen istek çalıştırılmaz, "süresi doldu" olur (dakika; zamanlayıcı yokken birikenler sonradan koşmasın) */
+    public const EXPIRE_MINUTES = 60;
+
+    /** Açık isteğin tekil anahtarı (tür ve varlık başına bir açık istek) */
+    public static function openKey(int $propertyId, string $kind, ?string $entity): string
+    {
+        return $propertyId.':'.$kind.':'.($entity ?? '-');
+    }
+
+    /**
+     * İsteği sıraya koyar; aynı tür (ve varlık) zaten sıradaysa ya da çalışıyorsa onu döndürür (duplicate = true). Tekilliği benzersiz
+     * anahtar sağlar (open_key): eşzamanlı tıklamalar yarışsa da ikinci açık satır olmaz (inceleme A6).
+     */
     public function queue(int $propertyId, string $kind, ?string $entity, ?int $userId): object
     {
         if (! in_array($kind, self::KINDS, true)) {
             throw new \InvalidArgumentException('Bilinmeyen istek: '.$kind);
         }
-        $open = DB::table('pms_fidelio_sync_requests')->where('property_id', $propertyId)->where('kind', $kind)
-            ->where(fn ($q) => $entity === null ? $q->whereNull('entity') : $q->where('entity', $entity))
-            ->whereIn('status', ['queued', 'running'])->orderBy('id')->first();
-        if ($open) {
-            return (object) ((array) $open + ['duplicate' => true]);
-        }
-        $id = DB::table('pms_fidelio_sync_requests')->insertGetId(['property_id' => $propertyId, 'kind' => $kind, 'entity' => $entity,
-            'user_id' => $userId, 'status' => 'queued', 'created_at' => now()]);
+        $key = self::openKey($propertyId, $kind, $entity);
+        $added = DB::table('pms_fidelio_sync_requests')->insertOrIgnore(['property_id' => $propertyId, 'kind' => $kind, 'entity' => $entity,
+            'user_id' => $userId, 'status' => 'queued', 'open_key' => $key, 'created_at' => now()]);
 
-        return (object) ((array) DB::table('pms_fidelio_sync_requests')->find($id) + ['duplicate' => false]);
+        return (object) ((array) DB::table('pms_fidelio_sync_requests')->where('open_key', $key)->first() + ['duplicate' => $added === 0]);
+    }
+
+    /** İsteği kapatır: sonuç yazılır, açık anahtar boşalır (aynı tür yeniden istenebilir). @param array<string, mixed> $values */
+    private function finish(int $id, array $values): void
+    {
+        DB::table('pms_fidelio_sync_requests')->where('id', $id)->update($values + ['open_key' => null, 'finished_at' => now()]);
     }
 
     /** @return Collection<int, object> ekran için son istekler */
@@ -62,7 +75,11 @@ class FidelioRequests
     {
         DB::table('pms_fidelio_sync_requests')->where('property_id', $propertyId)->where('status', 'running')
             ->where('started_at', '<', now()->subSeconds(FidelioSyncService::LOCK_SECONDS))
-            ->update(['status' => 'failed', 'error' => __('pms.fidelio_sync.request_lost'), 'finished_at' => now()]);
+            ->update(['status' => 'failed', 'error' => __('pms.fidelio_sync.request_lost'), 'open_key' => null, 'finished_at' => now()]);
+        // Süresi dolan (zamanlayıcı yokken birikmiş) istek çalışmaz (inceleme A7)
+        DB::table('pms_fidelio_sync_requests')->where('property_id', $propertyId)->where('status', 'queued')
+            ->where('created_at', '<', now()->subMinutes(self::EXPIRE_MINUTES))
+            ->update(['status' => 'expired', 'error' => __('pms.fidelio_sync.request_expired', ['minutes' => self::EXPIRE_MINUTES]), 'open_key' => null, 'finished_at' => now()]);
         $started = time();
         $n = 0;
         while (time() - $started < self::TURN_SECONDS) {
@@ -80,7 +97,7 @@ class FidelioRequests
     public function runNow(int $propertyId, string $kind, ?string $entity = null, ?int $userId = null): object
     {
         $r = $this->queue($propertyId, $kind, $entity, $userId);
-        if ($r->status === 'queued') {
+        if ($r->status === 'queued') {   // yeni ya da sırada bekleyen
             $this->run(DB::table('pms_fidelio_sync_requests')->find($r->id));
         }
 
@@ -107,9 +124,9 @@ class FidelioRequests
                 $error = $r->kind === 'batch' && $r->entity
                     ? $this->sync->childFailed((int) $r->property_id, (string) $r->entity, $code)
                     : ($code === null ? __('pms.fidelio_sync.hard_limit', ['seconds' => FidelioSyncService::HARD_SECONDS]) : __('pms.fidelio_sync.child_failed', ['code' => $code]));
-                DB::table('pms_fidelio_sync_requests')->where('id', $r->id)->update(['status' => 'failed', 'error' => Str::limit($error, 490, ''), 'finished_at' => now()]);
+                $this->finish((int) $r->id, ['status' => 'failed', 'error' => Str::limit($error, 490, '')]);
             } elseif ($now->status === 'running') {   // çocuk sonuç yazmadan çıktı
-                DB::table('pms_fidelio_sync_requests')->where('id', $r->id)->update(['status' => 'failed', 'error' => __('pms.fidelio_sync.request_lost'), 'finished_at' => now()]);
+                $this->finish((int) $r->id, ['status' => 'failed', 'error' => __('pms.fidelio_sync.request_lost')]);
             }
 
             return true;
@@ -141,11 +158,11 @@ class FidelioRequests
                 'live' => $this->live($p, $user, $owner),
             };
             $error = $result['error'] ?? (isset($result['busy']) ? __('pms.fidelio_sync.locked') : null);
-            DB::table('pms_fidelio_sync_requests')->where('id', $id)->update(['status' => $error ? 'failed' : 'done',
-                'result' => json_encode($result, JSON_UNESCAPED_UNICODE), 'error' => $error ? Str::limit((string) $error, 490, '') : null, 'finished_at' => now()]);
+            $this->finish($id, ['status' => $error ? 'failed' : 'done',
+                'result' => json_encode($result, JSON_UNESCAPED_UNICODE), 'error' => $error ? Str::limit((string) $error, 490, '') : null]);
         } catch (Throwable $e) {
             Log::warning('Fidelio isteği '.$r->kind.' hata verdi: '.$e->getMessage());
-            DB::table('pms_fidelio_sync_requests')->where('id', $id)->update(['status' => 'failed', 'error' => Str::limit($e->getMessage(), 490, ''), 'finished_at' => now()]);
+            $this->finish($id, ['status' => 'failed', 'error' => Str::limit($e->getMessage(), 490, '')]);
         }
 
         return 0;

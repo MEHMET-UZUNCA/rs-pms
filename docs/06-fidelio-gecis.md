@@ -241,7 +241,9 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - **Web isteği Fidelio okumaz, süreç başlatmaz.** *Şimdi bir parti aktar*, *Deneme partisi*, *Bağlantıyı dene*, *Toplamı say*,
     *Açık bakiyeleri aktar* ve Geçiş Merkezi'nin *Şimdi eşitle*'si yalnız istek kaydı bırakır (`pms_fidelio_sync_requests`). Dakikalık
     zamanlayıcı (`pms:fidelio-sync`, CLI) sıradaki istekleri sırayla (turda en çok 45 sn başlatır) ayrı süreçte çalıştırır. Ekranda
-    *İstekler* listesi: sırada / çalışıyor / bitti (sonuç) / hata (metin). Aynı istek sıradayken ikincisi eklenmez.
+    *İstekler* listesi: sırada / çalışıyor / bitti (sonuç) / hata (metin) / süresi doldu. Tür (ve varlık) başına tek açık istek vardır:
+    benzersiz anahtar (`open_key`, bitince boşalır) eşzamanlı tıklamalarda da ikinci satırı engeller. Sırada 60 dakikadan uzun bekleyen
+    istek (zamanlayıcı yokken birikmiş) çalıştırılmaz, "süresi doldu" olur.
   - Zamanlayıcı her dakika nabız yazar (`heartbeat_at`); 3 dakikadır yoksa ekran uyarır: istekler sırada bekler.
   - Canlı eşitlemenin zamanlayıcı turu (`pms:migration-live`) ve `--balances` da aynı yoldan (ayrı süreç, kilit, kesin sınır) çalışır.
   - Çocuk sürecin PHP'si `config/services.php` → `fidelio_sync.php_binary` (`.env`: `PMS_PHP_BINARY`); boşsa `PhpExecutableFinder`

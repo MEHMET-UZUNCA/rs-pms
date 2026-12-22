@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio istekleri: tür başına tek açık istek, süresi dolan çalışmaz** (son kontrol A6, A7): açık istekte benzersiz `open_key`
+  (bitince boşalır), eşzamanlı tıklamalar ikinci satır açamaz. Sırada 60 dakikadan uzun bekleyen istek çalıştırılmaz, ekranda
+  "Süresi doldu". (M.U)
 - **Fidelio yarım parti: sayaçlar şişmez, metin doğru** (son kontrol A8): dilimli yazımda yarıda kalan partinin önceki dilimleri kalır;
   yazmadan önce partinin kimlikleri ve RS PMS'te zaten olanları imleçte (`pending`) tutulur, yeniden denemede yarım denemenin açtığı
   kayıtlar "yeni" sayılır (güncellenen şişmez; çocuk süreç öldürülse de). Hata metinleri (TR / EN) "hiçbir şey yazılmadı" yerine

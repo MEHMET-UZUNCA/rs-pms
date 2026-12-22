@@ -1204,4 +1204,41 @@ class FidelioReviewFixesTest extends DomainTestCase
             (int) DB::table('pms_legacy_field_gaps')->where('entity', 'profiles')->where('kind', 'seen')->sum('non_empty')]);
         $this->assertSame([60, 60, 0], [(int) $c->processed, (int) $c->created, (int) $c->updated], 'sayaçlar şişmez');
     }
+
+    /** A6: tür (ve varlık) başına tek açık istek: denetim ile ekleme arasına giren ikinci tıklama da yeni satır açamaz (benzersiz anahtar). */
+    public function test_one_open_request_per_kind_even_under_a_race(): void
+    {
+        $requests = app(FidelioRequests::class);
+        $first = $requests->queue($this->property, 'trial', null, null);
+        // Başka bağlantı aynı anda eklemiş gibi: doğrudan açık satır eklemek benzersiz anahtara takılır
+        $this->expectException(UniqueConstraintViolationException::class);
+        try {
+            $this->assertTrue($requests->queue($this->property, 'trial', null, null)->duplicate);
+            $this->assertSame(1, DB::table('pms_fidelio_sync_requests')->where('kind', 'trial')->count());
+            $this->assertFalse($requests->queue($this->property, 'batch', 'profiles', null)->duplicate);   // başka tür ayrı
+            $this->assertFalse($requests->queue($this->property, 'batch', 'reservations', null)->duplicate);
+            DB::table('pms_fidelio_sync_requests')->where('id', $first->id)->update(['status' => 'done', 'open_key' => null]);
+            $this->assertFalse($requests->queue($this->property, 'trial', null, null)->duplicate);   // biten tekrar istenebilir
+        } catch (UniqueConstraintViolationException $e) {
+            $this->fail('queue benzersiz anahtar çakışmasını yakalamalı: '.$e->getMessage());
+        }
+        DB::table('pms_fidelio_sync_requests')->insert(['property_id' => $this->property, 'kind' => 'trial', 'status' => 'queued',
+            'open_key' => FidelioRequests::openKey($this->property, 'trial', null), 'created_at' => now()]);
+    }
+
+    /** A7: süresi dolan istek (60 dk sırada beklemiş) çalışmaz, "süresi doldu" görünür. */
+    public function test_expired_request_does_not_run(): void
+    {
+        $requests = app(FidelioRequests::class);
+        $r = $requests->queue($this->property, 'test', null, null);
+        DB::table('pms_fidelio_sync_requests')->where('id', $r->id)->update(['created_at' => now()->subMinutes(FidelioRequests::EXPIRE_MINUTES + 1)]);
+        $this->artisan('pms:fidelio-sync')->assertSuccessful();
+        $this->assertSame(0, $this->source->pings, 'süresi dolan istek çalışmadı');
+        $row = DB::table('pms_fidelio_sync_requests')->find($r->id);
+        $this->assertSame(['expired', null], [$row->status, $row->open_key]);
+        $this->assertFalse($requests->queue($this->property, 'test', null, null)->duplicate, 'yeniden istenebilir');
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertSee(__('pms.fidelio_sync.request_states.expired'));
+    }
 }

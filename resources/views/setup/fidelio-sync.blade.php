@@ -38,10 +38,11 @@
                             <tr class="border-b border-line last:border-0" data-request="{{ $r->kind }}" data-request-state="{{ $r->status }}">
                                 <td class="px-3 py-1">{{ __('pms.fidelio_sync.request_kinds.'.$r->kind) }}@if ($r->entity) · {{ __('pms.fidelio_sync.entities.'.$r->entity) }}@endif</td>
                                 <td class="px-3 py-1"><span @class(['rounded px-2 py-0.5 text-[12px] font-semibold', 'bg-ok/15 text-ok' => $r->status === 'done',
-                                    'bg-brand-50 text-brand-600' => in_array($r->status, ['queued', 'running'], true), 'bg-danger/10 text-danger' => $r->status === 'failed'])>{{ __('pms.fidelio_sync.request_states.'.$r->status) }}</span></td>
+                                    'bg-brand-50 text-brand-600' => in_array($r->status, ['queued', 'running'], true), 'bg-danger/10 text-danger' => $r->status === 'failed', 'bg-panel text-muted' => $r->status === 'expired'])>{{ __('pms.fidelio_sync.request_states.'.$r->status) }}</span></td>
                                 <td class="px-3 py-1 text-muted whitespace-nowrap">{{ $at($r->created_at) }}@if ($r->finished_at) → {{ $at($r->finished_at) }}@endif</td>
                                 <td class="px-3 py-1 w-full">
                                     @if ($r->status === 'failed')<span class="text-danger">{{ $r->error }}</span>
+                                    @elseif ($r->status === 'expired')<span class="text-muted">{{ $r->error }}</span>
                                     @elseif ($r->status === 'done')
                                         @switch($r->kind)
                                             @case('test'){{ $res['message'] ?? '' }}@break

@@ -1191,9 +1191,9 @@ Müller, Anna
         'no_heartbeat' => 'The scheduler has not run for :minutes minutes (cron: php artisan schedule:run). Requests wait in the queue and no automatic import runs.',
         'requests_title' => 'Requests',
         'requests_hint' => 'Operations that read Fidelio do not run in the web request: the scheduler runs each in a separate process for at most :seconds s.',
-        'request_states' => ['queued' => 'Queued', 'running' => 'Running', 'done' => 'Done', 'failed' => 'Failed'],
+        'request_states' => ['queued' => 'Queued', 'running' => 'Running', 'done' => 'Done', 'failed' => 'Failed', 'expired' => 'Expired'],
         'request_kinds' => ['batch' => 'Run one batch now', 'trial' => 'Trial batch', 'test' => 'Connection test', 'estimate' => 'Count total', 'balances' => 'Open balances', 'live' => 'Live sync'],
-        'request_lost' => 'The process ended without writing a result or was cut off; request it again.',
+        'request_expired' => 'Waited in the queue for more than :minutes minutes (the scheduler was not running); it was not run. Request it again if needed.', 'request_lost' => 'The process ended without writing a result or was cut off; request it again.',
         'child_failed' => 'The separate process ended with exit code :code (crash or signal); the batch counted as failed. The unfinished slice was rolled back, earlier slices remain; the cursor did not move and running it again is safe.',
     ],
 
