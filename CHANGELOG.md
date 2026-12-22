@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio uzunluk denetimi: sessiz kısaltma yok**: profilin görünen adı merkezi kesmeden (fit) geçer, aşarsa "kesildi" raporlanır;
+  üyelik kartı kodu / adı / numarası, IATA ve vergi no kesilirse parti ayrıntısında "kart alanı kesildi" sayılır (numara rapora
+  yazılmaz). Uzun değer kaydı düşürmez. (M.U)
 - **Fidelio profil kodları** (otelin verisi): dil tek harf T/E/R/G/F/I → tr/en/ru/de/fr/it, bilinmeyen dil kodu eksik kod olarak
   raporlanır; KKTC ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; migration + seeder); belge türü IDC uyruğa göre KKTC / TC kimliği
   (geçerli TC, TCIDNO ile tek kayıt), PAS pasaport; cinsiyet 3 bilinmiyor. Kod eklenip yeniden okununca boş alan dolar (personelin

@@ -5,6 +5,7 @@ namespace Tests\Feature\Migration;
 use App\Domain\Migration\FidelioImporter;
 use App\Models\User;
 use App\Support\Audit\Audit;
+use App\Support\Database\ColumnLengths;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -93,5 +94,27 @@ class FidelioProfileCodesTest extends DomainTestCase
         $this->assertArrayNotHasKey('countries', $again['missing_codes']);
         $this->assertSame('QZ', $this->profile('1')->nationality_code);
         $this->assertSame('DE', $this->profile('2')->nationality_code, 'personelin değişikliği korunur');
+    }
+
+    /** Uzunluk: sessiz kısaltma yok. Görünen ad alanı aşarsa kesilir ve "kesildi" raporlanır; kart kodu / adı / numarası kesilir ve sayılır. */
+    public function test_long_display_name_and_card_fields_are_cut_and_reported(): void
+    {
+        if (DB::getDriverName() === 'sqlite') {   // SQLite uzunluk saklamaz: MariaDB uzunlukları
+            ColumnLengths::fake(['pms_profiles' => ['display_name' => 200, 'last_name' => 100, 'company_name' => 150]]);
+        }
+        try {
+            $this->import([$this->row('1', ['NAME1' => str_repeat('Ç', 90), 'NAME2' => str_repeat('Ş', 150)])]);
+            $this->assertSame(200, mb_strlen($this->profile('1')->display_name));
+            $this->assertSame(1, DB::table('pms_legacy_field_gaps')->where('kind', 'truncated')->where('column_name', 'pms_profiles.display_name')->value('non_empty'));
+        } finally {
+            ColumnLengths::fake(null);
+        }
+
+        $cards = app(FidelioImporter::class)->importFrom('cards', $this->property, [
+            ['PROFILE_ID' => '1', 'CARDROLE' => '4', 'SHORTDESC' => 'LOYALTY', 'LONGDESC' => str_repeat('Sadakat ', 20), 'CARDVALUE' => str_repeat('7', 120)],
+        ], 'test:cards');
+        $this->assertSame(['SHORTDESC' => 1, 'LONGDESC' => 1, 'CARDVALUE' => 1], $cards['truncated']);
+        $this->assertSame('LOY', DB::table('pms_membership_types')->where('property_id', $this->property)->where('role', 'loyalty')->value('code'));
+        $this->assertSame(100, mb_strlen((string) DB::table('pms_profile_memberships')->where('profile_id', $this->profile('1')->id)->value('number')));
     }
 }

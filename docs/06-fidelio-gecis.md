@@ -75,6 +75,10 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 { "rate_codes": { "RACK": "BAR" }, "market_segments": { "IN": "IND" }, "reservation_types": { "6PM": "OPT" }, "countries": { "XX": "CY" } }
 ```
 
+Uzunluk: alanından uzun değer kaydı düşürmez; kolonun uzunluğuna kesilir ve veri farkı raporuna "kesildi" olarak yazılır (görünen ad
+dahil, sessiz kısaltma yok). Üyelik kartında kod (3), ad (100), numara (100), IATA (20) ve vergi no (30) kesilirse partinin ayrıntısında
+"kart alanı kesildi" sayılır (kart numarası rapora yazılmaz).
+
 Uyruk / ülke: KKTC Fidelio'da `KK`; RS PMS'te ayrı ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; Kıbrıs `CY` değildir). Dil: tek harfli
 kodlar (T, E, R, G, F, I → tr, en, ru, de, fr, it), üç harfli kodlar ve geçerli iki harfli kodlar; `eslesme.json` `languages` önce bakılır.
 Bulunamayan uyruk / ülke / dil kodu boş bırakılır ve eksik kod olarak raporlanır; kod eklenip kayıt yeniden okununca (personel o alanı
