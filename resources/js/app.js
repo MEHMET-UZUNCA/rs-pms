@@ -118,6 +118,17 @@ function initGrid(grid) {
         }, 120);
     }
 
+    // Alt paneldeki sayfa bağlantıları (data-detail-link, ör. profil geçmişi sayfaları) paneli yerinde yeniler
+    detail?.addEventListener('click', async (e) => {
+        const link = e.target.closest('a[data-detail-link]');
+        if (!link) return;
+        e.preventDefault();
+        try {
+            const res = await fetch(link.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            detail.innerHTML = res.ok ? await res.text() : `<p class="p-3 text-danger">${T.notLoaded}</p>`;
+        } catch { detail.innerHTML = `<p class="p-3 text-danger">${T.connection}</p>`; }
+    });
+
     function select(row, scroll = true) {
         grid.querySelectorAll('tr.is-selected').forEach((r) => r.classList.remove('is-selected'));
         if (row) {

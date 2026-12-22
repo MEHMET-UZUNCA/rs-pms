@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **Fidelio geçmiş konaklamaları profil kartında**: RS PMS'e alınmayan çıkmış, no-show ve iptal Fidelio rezervasyonları artık profil
+  kartının "Konaklama geçmişi" listesinde RS PMS konaklamalarıyla birlikte, "Fidelio" etiketiyle, en yeni önce ve sayfalı görünür
+  (oda, gece, fiyat kodu, tutar + para birimi, durum); satır "Fidelio kaydı" ekranını açar. Salt okunurdur, RS PMS rezervasyonu olmaz:
+  doluluk, müsaitlik, istatistik, kasa ve gece kapanışı görmez, istatistik toplamları çift saymaz. Ek misafirin ve şirket / acenta
+  kartında da görünür; aynı rezervasyon RS PMS'te varsa RS PMS kaydı kazanır. Birleştirmede taşınır, anonimleştirmede silinir. Daha önce
+  aktarılmış kayıtlar için `php artisan pms:legacy-stays` Fidelio'ya bağlanmadan ham kayıtlardan kurar. (M.U)
 - **Aynı oda / aynı gece iki konaklayan uyarısı**: parti aktarımı SHARENUMBER'sız aynı odaya yazılmış iki konaklayanı yine yazar ama artık
   uyarır (sonuçta sayı, panelde uyarı) ve Mutabakat'ta yeni "Aynı odada iki konaklayan" bölümü oda, geceler ve iki onay numarasını
   listeler (yalnız gelecek / içeride; günübirlik + konaklayan ve geçmiş uyarı değil). Canlı eşitlemenin "oda dolu" beklemesi hata değil

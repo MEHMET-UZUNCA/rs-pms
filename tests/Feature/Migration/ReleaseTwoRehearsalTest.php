@@ -14,6 +14,8 @@ use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileAnonymizer;
+use App\Domain\Profiles\Services\ProfileMergeService;
+use App\Domain\Profiles\Services\ProfileStatistics;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
@@ -276,6 +278,107 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         app(ProfileAnonymizer::class)->anonymize($guest, null);
         $this->assertSame([], array_values(array_intersect($raw(), array_map('strval', $his))));
         $this->assertContains('3980', $raw(), 'başka misafirin kaydı kalır');
+    }
+
+    /**
+     * Fidelio geçmiş konaklamaları (pms_legacy_stays): ham kayıtla aynı partide yazılır; RS PMS rezervasyonu olmaz (doluluk / istatistik görmez),
+     * profil kartında RS PMS konaklamalarıyla tek listede "Fidelio" etiketiyle, en yeni önce, sayfalı. Ek misafire de yazılır; RS PMS'te olan
+     * kayıt kazanır; birleştirmede taşınır, anonimleştirmede silinir; ham kayıtlardan Fidelio'ya gitmeden yeniden kurulur.
+     */
+    public function test_fidelio_past_stays_show_on_the_profile_card_without_entering_rs_pms(): void
+    {
+        $this->runUntilDone('profiles');
+        [$room] = $this->rooms;
+        $sets = [$this->reservations(),
+            $this->res('6001', -40, -37, 6, '1001', ['ROOMNUMBER' => $room, 'CURRENCY' => 'EUR', 'EXCHANGERATE' => '38', 'FOREIGNRATECODEAMOUNT' => '100', 'RATECODEAMOUNT' => '3800'],
+                [['FOREIGNRATEMANUAL' => '90']]),                                                                    // EUR, ilk gece elle tutar
+            $this->res('6002', -20, -18, 13, '1001'),                                                               // no-show
+            $this->res('6003', -10, -8, 12, '1001', ['RESERVATIONSTATUS' => 3])];                                  // iptal
+        for ($i = 0; $i < 22; $i++) {   // sayfalama: 1002'nin 22 geçmiş konaklaması
+            $sets[] = $this->res((string) (6100 + $i), -100 - 3 * $i, -99 - 3 * $i, 6, '1002');
+        }
+        $this->source->reservations = array_merge(...$sets);
+        $this->source->guests = [['RESERVATION_ID' => '6001', 'MULTIGUEST_PROFILE_ID' => '1003']];   // ek misafir (RS PMS'te rezervasyonu yok)
+        $statsBefore = fn () => [ProfileStatistics::for($this->profileId('1001')), DB::table('pms_reservations')->count(), DB::table('pms_reservation_nights')->count()];
+        $this->runUntilDone('reservations');
+
+        $stay = fn (string $legacy, string $profile = '1001') => DB::table('pms_legacy_stays')->where('legacy_id', $legacy)->where('profile_legacy_id', $profile)->first();
+        $s = $stay('6001');
+        $this->assertSame(['checked_out', 3, 'EUR', 290.0, (string) $room, '27AGY/A', 2, 'guest', $this->profileId('1001')],
+            [$s->status, (int) $s->nights, $s->currency_code, (float) $s->amount, (string) $s->room_number, $s->rate_code, (int) $s->adults, $s->role, (int) $s->profile_id]);
+        $this->assertSame(['no_show', 'cancelled', 'checked_out'], [$stay('6002')->status, $stay('6003')->status, $stay('5001')->status]);
+        $this->assertSame(18000.0, (float) $stay('5001')->amount, '4 gece × 4500 TL');
+        $this->assertSame('TRY', $stay('5001')->currency_code);
+        $this->assertSame('2001', $stay('5001')->agent_legacy_id);
+        $this->assertSame(['accompanying', $this->profileId('1003')], [$stay('6001', '1003')->role, (int) $stay('6001', '1003')->profile_id]);
+        $this->assertNull($stay('5002'), 'RS PMS rezervasyonu: geçmiş satırı yok');
+        // RS PMS'e girmez: rezervasyon / gece yok, profil istatistiği geçmiş satırlarından toplanmaz
+        $this->assertSame(0, DB::table('pms_reservations')->where('legacy_id', 'like', '6%')->count());
+        $with = $statsBefore();
+        DB::table('pms_legacy_stays')->update(['updated_at' => now()]);
+        $saved = DB::table('pms_legacy_stays')->get()->map(fn ($r) => (array) $r)->all();
+        DB::table('pms_legacy_stays')->delete();
+        $this->assertSame($with, $statsBefore(), 'istatistik, doluluk ve geceler geçmiş satırından bağımsız');
+        DB::table('pms_legacy_stays')->insert($saved);
+
+        // Profil kartı: Fidelio satırları en yeni önce; iptal / no-show sayılmaz (gece —)
+        $guest = Profile::query()->findOrFail($this->profileId('1001'));
+        $page = $this->actingAs($this->user)->get(route('profiles.summary', $guest))->assertOk();
+        $html = $page->getContent();
+        preg_match_all('/data-history-source="(\w+)"\s*(?:data-history-legacy="(\d+)")?/', $html, $m);
+        $this->assertSame(['fidelio', 'fidelio', 'fidelio', 'fidelio'], $m[1]);
+        $this->assertSame(['5001', '6003', '6002', '6001'], $m[2]);
+        $this->assertStringContainsString('data-history-total>4<', $html);
+        $page->assertSee(route('profiles.fidelio-stay', [$guest, '6001']), false)->assertSee('290,00 EUR')->assertSee(__('pms.prof.legacy_stay_source'));
+        // Fidelio kaydı: yalnız listedeki satır
+        $this->actingAs($this->user)->get(route('profiles.fidelio-stay', [$guest, '6001']))->assertOk()->assertSee('FOREIGNRATEMANUAL');
+        $this->actingAs($this->user)->get(route('profiles.fidelio-stay', [$guest, '6100']))->assertNotFound();
+        // Ek misafirin kartında da görünür, RS PMS konaklamasıyla (5003, içeride) tek listede; acentenin kartında misafir satırları (ek misafir satırı ikinci kez sayılmaz)
+        preg_match_all('/data-history-source="(\w+)"/', $this->actingAs($this->user)->get(route('profiles.summary', $this->profileId('1003')))->getContent(), $m);
+        $this->assertSame(['rs', 'fidelio'], $m[1]);
+        $agent = $this->actingAs($this->user)->get(route('profiles.summary', $this->profileId('2001')))->getContent();
+        $this->assertSame(1, substr_count($agent, 'data-history-legacy="6001"'));
+        // Sayfalama: 22 Fidelio + RS PMS satırları; 2. sayfa daha eski
+        $p1 = $this->actingAs($this->user)->get(route('profiles.summary', $this->profileId('1002')))->getContent();
+        $this->assertSame(20, substr_count($p1, 'data-history-source='));
+        $this->assertStringContainsString('data-detail-link', $p1);
+        $p2 = $this->actingAs($this->user)->get(route('profiles.summary', [$this->profileId('1002'), 'hpage' => 2]))->getContent();
+        $this->assertStringContainsString('data-history-legacy="6121"', $p2, 'en eski son sayfada');
+        $this->assertStringNotContainsString('data-history-legacy="6100"', $p2);
+
+        // RS PMS kazanır: içeride aktarılmış 5002 sonradan geçmiş olarak okunursa geçmiş satırı yazılmaz
+        foreach ($this->source->reservations as &$row) {
+            if ($row['RESERVATION_ID'] === '5002') {
+                $row['CALCULATEDSTATUS'] = 6;
+            }
+        }
+        unset($row);
+        $this->sync->control($this->property, 'reservations', 'restart');
+        $this->runUntilDone('reservations');
+        $this->assertNull($stay('5002'));
+        $this->assertSame(29, DB::table('pms_legacy_stays')->count(), 'ikinci tur satır sayısını değiştirmez (5001, 5005, 5006, 6001 ×2, 6002, 6003, 22 × 1002)');
+
+        // Ham kayıtlardan yeniden kurulur (Fidelio okunmaz)
+        $reads = count($this->source->statsReads);
+        DB::table('pms_legacy_stays')->delete();
+        $this->artisan('pms:legacy-stays')->assertSuccessful();
+        $this->assertSame(28, DB::table('pms_legacy_stays')->count(), 'ek misafir satırı ham kayıtta yok (yeniden kurulmaz), gerisi aynı');
+        $this->assertSame(290.0, (float) $stay('6001')->amount);
+        $this->assertSame($reads, count($this->source->statsReads));
+
+        // Birleştirme: 1001, 1006'ya (yalnız no-show geçmişi var) birleşir, satırları taşınır; anonimleştirmede silinir
+        $keep = Profile::query()->findOrFail($this->profileId('1006'));
+        app(ProfileMergeService::class)->merge($keep, $guest, null);
+        $this->assertSame(5, DB::table('pms_legacy_stays')->where('profile_id', $keep->id)->count(), '4 taşınan + kendi no-show satırı');
+        $this->assertStringContainsString('data-history-legacy="6001"', $this->actingAs($this->user)->get(route('profiles.summary', $keep))->getContent());
+        app(ProfileAnonymizer::class)->anonymize($keep->fresh(), null);
+        $this->assertSame(0, DB::table('pms_legacy_stays')->whereIn('profile_legacy_id', ['1001', '1006'])->count());
+        $this->assertSame(1, DB::table('pms_legacy_stays')->where('legacy_id', '6100')->count(), 'başka misafirinki kalır');
+    }
+
+    private function profileId(string $legacy): int
+    {
+        return (int) DB::table('pms_profiles')->where('legacy_id', $legacy)->value('id');
     }
 
     /** Yalnız yeni rezervasyonlar: rehearsal satırları olmadan. */
