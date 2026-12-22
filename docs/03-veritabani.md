@@ -447,6 +447,13 @@ Türetilmiş fiyat kodunda tablo boşsa üst koddan hesaplanır.
 ```
 id, property_id, band TINYINT (1-3), age_from TINYINT, age_to TINYINT, name     UQ(property_id, band)
 ```
+**Çocuk dağılımı** (`ChildCategories`, `Reservation::childBands()`): CA1–CA3 bu tablodan, Other CA (`child_other`) hiçbir kategoriye girmeyen çocuk.
+`children` dördünün toplamıdır ve geceye de yazılır. Kategorisi yazılmamış çocuk (toplam > kategoriler: eski kayıt, aktarım) Other CA sayılır.
+- Fiyat: CA1–CA3 fiyat satırındaki kendi tutarıyla; dağılım değişince geceler yeniden fiyatlanır. Other CA'nın fiyat kodunda alanı yoktur, oda ücreti 0'dır.
+  Kişi sayısına (kapasite, kahvaltı, raporlar) ve çocuk başına paket tutarlarına bütün çocuklar girer.
+- Ekran: pasif kategori yalnız doluysa görünür. Doğum tarihi olan misafir / refakatçiden geliş tarihindeki yaşla dağılım önerilir (18 yaşından küçük ve
+  kategorisi yoksa Other CA; doğum tarihi olmayan çocuklar yerinde kalır); "Uygula" alanları doldurur, kayıt F10 iledir.
+- Yalnız `children` gönderen istek: sayı değişmediyse dağılım korunur, değiştiyse hepsi CA1.
 
 ### pms_packages / pms_package_elements — Pansiyon ve ek paketler
 ```
@@ -777,6 +784,12 @@ Kurallar (Suite8 davranışı):
   attrition % (cezasız düşülebilecek oda oranı, 0–100; şimdilik bilgi amaçlı). Gece gece kotada **gece fiyatı** (rate_override):
   doluysa üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.
   Değiştirilen gece fiyatı yeni alınan ya da yeniden fiyatlanan gecelere uygulanır, var olan üyelerin gecelerini kendiliğinden değiştirmez.
+- **Kapasite (otel kararı):** müsaitlikten düşen kesin blokta bir gecede bir oda tipi için tutulan oda (kota − bırakılan), otelin satılabilir odasını
+  (`available` + overbooking sınırı, bloğun kendi odası hariç) aşarsa `reservations.overbooking` yetkisi olan gerekçe yazarak onaylar
+  (`pms_audit_logs`: block / `overbooking_approved`, geceler + gerekçe); yetkisi olmayan ya da gerekçesiz kayıt reddedilir. Yeni blok, kesine çevirme,
+  tarih / sayı düzenleme ve gece gece kota aynı denetimden geçer; oda tipi kilidi altında, müsaitlik yenilendikten sonra. Yalnız iş gününden sonraki
+  ve bu kayıtta artan geceler denetlenir (onaylı aşım yeniden sorulmaz). Opsiyon blokta yalnız uyarı. Kesin bloktan alımda oda zaten ayrılmıştır:
+  kapasite yeniden denetlenmez, kalan kota denetlenir.
 - **Kotadan alım** blok satırı kilitlenerek yapılır; kalan kilit altında sayılır, eşzamanlı iki alım kotayı aşamaz.
 - **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
   kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini ya da tarihini dolu kotaya taşımak iletiyle reddedilir; işlem geri

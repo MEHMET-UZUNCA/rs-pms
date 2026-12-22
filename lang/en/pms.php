@@ -587,7 +587,17 @@ return [
         'no_audit' => 'No night audit has been closed yet.', 'list_arrivals' => 'Arrivals today', 'list_departures' => 'Departures today', 'pax_short' => 'Pax',
         'queued' => 'Queue', 'overdue' => 'Overdue',
     ],
+    'child' => [
+        'other' => 'Other CA', 'other_hint' => 'Children in no age category. They count as persons; the rate code has no price for them.', 'other_free' => 'no charge',
+        'suggest' => 'By profile birth dates on arrival: :list', 'apply' => 'Apply', 'err_total' => 'At most :max children per reservation.',
+        'note' => 'No rate is defined for Other CA: these children count as persons and are free of charge.',
+    ],
     'block' => [
+        'over_item' => ':date :type: requested :requested, available :available', 'over_more' => '(and :count more nights)',
+        'over_warning' => 'Warning: the tentative block exceeds the rooms the hotel can sell: :list. Making it definite will need a supervisor.',
+        'over_approve' => 'The definite block exceeds the rooms the hotel can sell: :list. Reduce the rooms, or enter a reason to approve.',
+        'over_denied' => 'The definite block exceeds the rooms the hotel can sell: :list. Only a supervisor (overbooking permission) can approve it.',
+        'over_reason' => 'Overbooking approval: reason',
         'err_start' => 'A new block cannot start with status :code.', 'err_pickup' => 'Block status :code is not open for pickup.',
         'title' => 'Blocks and Groups', 'subtitle' => 'Group reservations and allotments', 'filters' => ['active' => 'Current', 'past' => 'Past', 'cancelled' => 'Cancelled'],
         'search_hint' => 'Code, name or agent', 'types' => ['group' => 'Group', 'allotment' => 'Allotment'],

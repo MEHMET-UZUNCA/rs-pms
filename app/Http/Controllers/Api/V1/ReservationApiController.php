@@ -15,6 +15,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Domain\Reservations\Support\ReservationOptions;
+use App\Domain\Reservations\Support\ChildCategories;
 use App\Http\Controllers\Controller;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -81,7 +82,7 @@ class ReservationApiController extends Controller
         if ($free < 1) {
             return $duplicate() ?? response()->json(['error' => 'not_available', 'message' => 'The room type is not available for these dates.'], 409);
         }
-        $bands = $this->childBands($p->id, $ages);
+        $bands = ChildCategories::fromAges($p->id, $ages);
         for ($day = $arrival; $day->lt($departure); $day = $day->addDay()) {
             if (! $calculator->quote($rate, (int) $type->id, $day, (int) $data['adults'], $bands)->found()) {
                 return response()->json(['error' => 'no_rate', 'message' => 'No price for '.$day->toDateString().'.'], 409);
@@ -230,18 +231,6 @@ class ReservationApiController extends Controller
         }
 
         return $id;
-    }
-
-    private function childBands(int $propertyId, array $ages): array
-    {
-        $bands = DB::table('pms_child_age_bands')->where('property_id', $propertyId)->orderBy('band')->get();
-        $counts = [];
-        foreach ($ages as $age) {
-            $band = $bands->first(fn ($b) => $age >= $b->age_from && $age <= $b->age_to)?->band ?? $bands->last()?->band ?? 1;
-            $counts[$band] = ($counts[$band] ?? 0) + 1;
-        }
-
-        return $counts;
     }
 
     private function fail(string $message): JsonResponse

@@ -83,7 +83,7 @@ Anahtar yoksa ya da kapatılmışsa cevap `401 {"error": "unauthorized"}`.
 | `arrival` | evet | Giriş tarihi (`2027-03-10`); bugünden önce olamaz |
 | `departure` | evet | Çıkış tarihi; girişten sonra, en çok 30 gece |
 | `adults` | evet | Yetişkin sayısı (1–8) |
-| `children` | hayır | Çocuk yaşları, virgülle (`5,9`); yaş kategorisine (CA1, CA2) PMS çevirir |
+| `children` | hayır | Çocuk yaşları, virgülle (`5,9`); yaş kategorisine (CA1, CA2, CA3) PMS çevirir; kategorisi olmayan yaş en büyük kategoriye sayılır |
 | `room_type` | hayır | Yalnız bu oda tipi (`YMF`) |
 | `rate_code` | hayır | Yalnız bu fiyat kodu |
 

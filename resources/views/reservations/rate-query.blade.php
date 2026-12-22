@@ -11,7 +11,7 @@
         <label class="flex flex-col"><span class="field-label">{{ __('pms.res.arrival') }}</span><input name="arrival" value="{{ $arrival->format('d.m.Y') }}" class="input w-28" autocomplete="off" autofocus></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.res.cols.nights') }}</span><input name="nights" value="{{ $nights }}" inputmode="numeric" class="input w-16 text-right"></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.card.adults') }}</span><input name="adults" value="{{ $adults }}" inputmode="numeric" class="input w-16 text-right"></label>
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.children') }}</span><input name="children" value="{{ $children }}" inputmode="numeric" class="input w-16 text-right"></label>
+        @foreach ($childInputs as $c)<label class="flex flex-col" title="{{ $c->hint }}"><span class="field-label">{{ $c->label }}</span><input name="{{ $c->field }}" value="{{ $c->count }}" inputmode="numeric" class="input w-14 text-right"></label>@endforeach
         <label class="flex flex-col"><span class="field-label">{{ __('pms.ratequery.category') }}</span>
             <select name="category" class="input w-48"><option value="">{{ __('pms.ratequery.all_categories') }}</option>
                 @foreach ($categories as $c)<option value="{{ $c->id }}" @selected($category === $c->id)>{{ $c->code }} — {{ $c->name }}</option>@endforeach</select></label>
@@ -43,7 +43,7 @@
                             <td @class(['text-right tabular-nums p-0', 'bg-red-50 text-danger' => $c->issues !== [], 'text-muted' => $c->issues === [] && ! $c->ok]) title="{{ $title }}"
                                 data-cell="{{ $r->code }}/{{ $t->code }}" data-ok="{{ $c->ok ? 1 : 0 }}"@if ($c->occupancy) data-occupancy-rate @endif>
                                 @if ($canEdit)
-                                    <a class="block px-2 py-1 hover:bg-brand-100" href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $t->id, 'rate' => $r->id, 'adults' => $adults, 'children' => $children]) }}">{{ $money($c->total) }}@if ($c->occupancy)<span class="text-[11px]" aria-hidden="true"> *</span>@endif</a>
+                                    <a class="block px-2 py-1 hover:bg-brand-100" href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $t->id, 'rate' => $r->id, 'adults' => $adults, ...$childQuery]) }}">{{ $money($c->total) }}@if ($c->occupancy)<span class="text-[11px]" aria-hidden="true"> *</span>@endif</a>
                                 @else
                                     <span class="block px-2 py-1">{{ $money($c->total) }}@if ($c->occupancy)<span class="text-[11px]" aria-hidden="true"> *</span>@endif</span>
                                 @endif

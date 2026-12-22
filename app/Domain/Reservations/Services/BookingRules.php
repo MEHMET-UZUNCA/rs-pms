@@ -43,6 +43,19 @@ class BookingRules
         }
     }
 
+    private static int $heldByBlock = 0;
+
+    /** Oda müsaitlikten düşen kesin bloğun kotasından alınıyor: müsaitliği değiştirmez, kapasite yeniden denetlenmez (diğer kurallar geçerli). */
+    public static function heldByBlock(\Closure $callback): mixed
+    {
+        self::$heldByBlock++;
+        try {
+            return $callback();
+        } finally {
+            self::$heldByBlock--;
+        }
+    }
+
     public static function exempted(): bool
     {
         return self::$exempt > 0 || SyncContext::syncing();
@@ -132,7 +145,7 @@ class BookingRules
     public function assertCapacity(Reservation $reservation, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): void
     {
         // HATA-123: bekleme listesi envanter düşmez, kapasiteye takılmaz (kesinleştirmede denetlenir)
-        if (self::exempted() || ! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'in_house'], true)) {
+        if (self::exempted() || self::$heldByBlock > 0 || ! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'in_house'], true)) {
             return;
         }
         if ($reservation->reservation_type_id && ! DB::table('pms_reservation_types')->where('id', $reservation->reservation_type_id)->value('deducts_inventory')) {

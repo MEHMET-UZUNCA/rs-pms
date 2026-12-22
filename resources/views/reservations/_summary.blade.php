@@ -19,7 +19,7 @@
         <div><div class="text-muted">{{ __('pms.res.stay') }}</div><div class="font-semibold">{{ $r->arrival_date?->format('d.m.Y') }} – {{ $r->departure_date?->format('d.m.Y') }} ({{ __('pms.res.nights_count', ['n' => $r->nights]) }})</div></div>
         <div><div class="text-muted">{{ __('pms.res.rate_code') }}</div><div class="font-semibold">{{ $r->rateCode?->code }} · {{ $money($r->total_room_amount) }} {{ $r->currency_code }}</div></div>
         <div><div class="text-muted">{{ __('pms.common.balance') }}</div><div class="font-semibold">{{ $money($r->folios->sum('balance')) }}</div></div>
-        <div><div class="text-muted">{{ __('pms.res.pax') }}</div><div class="font-semibold">{{ trans_choice('pms.res.adults', $r->adults) }}@if ($r->children) + {{ trans_choice('pms.res.children', $r->children) }}@endif</div></div>
+        <div><div class="text-muted">{{ __('pms.res.pax') }}</div><div class="font-semibold">{{ trans_choice('pms.res.adults', $r->adults) }}@if ($r->children) + {{ trans_choice('pms.res.children', $r->children) }} <span class="font-normal text-muted">({{ \App\Domain\Reservations\Support\ChildCategories::label((int) $r->property_id, $r->childBands()) }})</span>@endif</div></div>
         <div><div class="text-muted">{{ __('pms.res.status') }}</div><div class="font-semibold">{{ $statusLabel }} · {{ $r->reservationType?->name }}</div></div>
         <div><div class="text-muted">{{ __('pms.res.conf_no') }}</div><div class="font-semibold">{{ $r->confirmation_number }}</div></div>
         <div><div class="text-muted">{{ __('pms.res.simphony') }}</div><div class="font-semibold">{{ $r->room_charges_allowed ? __('pms.res.room_charges_open') : __('pms.res.room_charges_closed') }}</div></div>

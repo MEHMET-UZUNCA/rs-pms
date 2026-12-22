@@ -26,6 +26,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
+use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
@@ -101,7 +102,7 @@ class ReservationService
     /**
      * @param  array<string,mixed>  $data  property_id, profile_id, room_type_id, rate_code_id, arrival_date, departure_date, adults,
      *                                     reservation_type_id, market_segment_id, source_code_id + isteğe bağlı diğer rezervasyon alanları,
-     *                                     child_bands [1=>n,2=>n,3=>n], extra_beds, manual_amount (tüm geceler için elle fiyat)
+     *                                     child_bands [1=>n,2=>n,3=>n,4=>Other CA], extra_beds, manual_amount (tüm geceler için elle fiyat)
      */
     public function create(array $data, ?int $userId = null, bool $allowPast = false): Reservation
     {
@@ -119,7 +120,7 @@ class ReservationService
             }
             // lockForWrite'taki gibi, geceler eklenmeden önce
             empty($data['block_id']) ? RoomLock::types([$data['room_type_id'], $data['charge_room_type_id'] ?? null]) : AvailabilityService::lockRoomTypes((int) $data['property_id']);
-            $bands = $data['child_bands'] ?? [];
+            $bands = ChildCategories::normalize($data['child_bands'] ?? []);
             $manual = $data['manual_amount'] ?? null;
             $manualReason = isset($data['manual_reason_code_id']) ? (int) $data['manual_reason_code_id'] : null;
             unset($data['child_bands'], $data['manual_amount'], $data['manual_reason_code_id']);
@@ -141,7 +142,7 @@ class ReservationService
                 'charge_room_type_id' => $data['room_type_id'],
                 'currency_code' => $rateCode->currency_code,
                 'children' => (int) array_sum($bands),
-                'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0), 'child_band_3' => (int) ($bands[3] ?? 0),
+                ...ChildCategories::columns($bands),
                 'sale_date' => Property::query()->find($data['property_id'])->current_business_date,
                 'created_by' => $userId, 'updated_by' => $userId,
             ], $data));
@@ -225,7 +226,7 @@ class ReservationService
             $meta = $this->overrideMeta($reservation);
             $this->dropNights($reservation, ['expected']);   // HATA-101
             $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to), 'updated_by' => $userId]);
-            $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
+            $bands = $reservation->childBands();
             $overrides = $kept->map(fn ($n) => (float) $n->amount)->all();
             $this->lastFixedExtension = null;
             if ($fixedStay) {   // sabit (elle) fiyatlı rezervasyon: yeni geceler aynı fiyatla (SORU-2, otel kararı)
@@ -275,7 +276,8 @@ class ReservationService
             $this->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
             $this->assertActive($reservation);
             [$oldRoomType, $oldBlock, $oldResType] = [(int) $reservation->room_type_id, (int) $reservation->block_id, (int) $reservation->reservation_type_id];
-            $bands = $data['child_bands'] ?? [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
+            $bands = isset($data['child_bands']) ? ChildCategories::normalize($data['child_bands']) : $reservation->childBands();
+            $bandsChanged = $bands !== $reservation->childBands();   // toplam aynı kalsa da kategori dağılımı fiyatı değiştirir
             $manual = array_key_exists('manual_amount', $data) ? $data['manual_amount'] : null;
             $manualReason = isset($data['manual_reason_code_id']) ? (int) $data['manual_reason_code_id'] : null;
             unset($data['manual_reason_code_id']);
@@ -287,7 +289,7 @@ class ReservationService
             $pricing = ['room_type_id', 'rate_code_id', 'adults', 'promotion_id'];
             $oldPromotion = $reservation->promotion_id ? (int) $reservation->promotion_id : null;
             $repricing = $manual !== null || collect($pricing)->contains(fn ($f) => array_key_exists($f, $data) && (string) $data[$f] !== (string) $reservation->{$f})
-                || (int) array_sum($bands) !== (int) $reservation->children;
+                || $bandsChanged;
             if ($repricing) {
                 $this->assertAuditAllows($reservation);
             }
@@ -324,10 +326,7 @@ class ReservationService
                 }
             }
             $marketChanged = array_key_exists('market_segment_id', $data) && (int) $data['market_segment_id'] !== (int) $reservation->market_segment_id;
-            $reservation->update(array_merge($data, [
-                'children' => (int) array_sum($bands), 'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0),
-                'child_band_3' => (int) ($bands[3] ?? 0), 'updated_by' => $userId,
-            ]));
+            $reservation->update(array_merge($data, $bandsChanged ? ['children' => array_sum($bands)] + ChildCategories::columns($bands) : [], ['updated_by' => $userId]));
             if ($marketChanged) {   // gelir ve istatistik gecenin segmentinden okunur: gelmemiş geceler başlığı izler, yazılmışlar değişmez
                 $reservation->nightRows()->where('status', 'expected')->update(['market_segment_id' => $data['market_segment_id']]);
             }
@@ -486,7 +485,7 @@ class ReservationService
             $this->dropNights($reservation, ['cancelled', 'expected']);   // HATA-101
             $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null, 'no_show_fee_method' => null, 'cancellation_number' => null,
                 'arrival_date' => $arrival->toDateString(), 'nights' => $arrival->diffInDays($reservation->departure_date), 'updated_by' => $userId]);
-            $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
+            $bands = $reservation->childBands();
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards, $meta);
             $this->log($reservation, $from, $status, $userId, null, $cancellationNo);
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
@@ -1049,7 +1048,7 @@ class ReservationService
         $boards = $this->nightBoards($reservation);
         $meta = $this->overrideMeta($reservation);
         $this->dropNights($reservation, ['expected']);
-        $this->buildNights($reservation->fresh(), [1 => (int) $reservation->child_band_1, 2 => (int) $reservation->child_band_2, 3 => (int) $reservation->child_band_3],
+        $this->buildNights($reservation->fresh(), $reservation->childBands(),
             (int) $reservation->extra_beds, null, $kept, $boards, $meta);
     }
 
@@ -1160,7 +1159,7 @@ class ReservationService
                 'reservation_id' => $reservation->id, 'property_id' => $reservation->property_id, 'stay_date' => $day->toDateString(),
                 'room_type_id' => $reservation->room_type_id, 'charge_room_type_id' => $reservation->charge_room_type_id, 'room_id' => $reservation->room_id,
                 'rate_code_id' => $rateCode->id, 'package_id' => $packageId, 'adults' => $reservation->adults, 'children' => $children,
-                'free_children' => (int) $reservation->free_children, 'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0), 'child_band_3' => (int) ($bands[3] ?? 0),
+                'free_children' => (int) $reservation->free_children, ...ChildCategories::columns($bands),
                 'amount' => $amount, 'net_amount' => $net, 'package_amount' => $packageAmount, 'package_included_amount' => $included,
                 'manual_amount' => $override, 'is_overridden' => $override !== null, 'override_source' => $source, 'override_reason_code_id' => $reason,
                 'currency_code' => $reservation->currency_code, 'market_segment_id' => $reservation->market_segment_id,
@@ -1215,7 +1214,7 @@ class ReservationService
         // HATA-92: eski konaklamanın geceleri (silinmeden önce okunur) yeni gece sayılmaz
         // nights:all — HATA-92: var olan her tarih (iptal gece dahil) yeni gece sayılmaz
         $existing = array_merge($oldDates, $reservation->nightRows()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all());
-        $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
+        $bands = $reservation->childBands();
         $prices = [];
         for ($d = $from; $d->lt($to); $d = $d->addDay()) {
             $date = $d->toDateString();

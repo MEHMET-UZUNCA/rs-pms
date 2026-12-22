@@ -683,6 +683,26 @@ document.addEventListener('click', (e) => {
     select.focus();
 });
 
+// Rezervasyon kartı: çocuk toplamı yaş kategorilerinin toplamıdır; doğum tarihinden önerilen dağılım "uygula" ile alanlara yazılır (F10 ile kaydedilir)
+const childTotal = () => {
+    const out = document.querySelector('[data-child-total]');
+    const note = document.querySelector('[data-child-other-note]');
+    if (note) note.hidden = !(parseInt(document.querySelector('[data-child-band][name=child_other]')?.value, 10) > 0);
+    if (out) out.textContent = [...document.querySelectorAll('[data-child-band]')].reduce((sum, i) => sum + (parseInt(i.value, 10) || 0), 0);
+};
+document.addEventListener('input', (e) => { if (e.target.matches('[data-child-band]')) childTotal(); });
+document.addEventListener('click', (e) => {
+    const box = e.target.closest('[data-child-apply]')?.closest('[data-child-suggest]');
+    if (!box) return;
+    Object.entries(JSON.parse(box.dataset.childSuggest)).forEach(([name, count]) => {
+        const input = document.querySelector(`[data-child-band][name="${name}"]`);
+        if (input) { input.value = count; input.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+    childTotal();
+    box.remove();
+    document.querySelector('[data-child-band]')?.focus();
+});
+
 // Tümünü seç (Kat Hizmetleri oda listesi)
 document.querySelectorAll('[data-check-all]').forEach((all) => all.addEventListener('change', () => {
     all.closest('table').querySelectorAll('tbody input[type=checkbox]').forEach((box) => { box.checked = all.checked; });

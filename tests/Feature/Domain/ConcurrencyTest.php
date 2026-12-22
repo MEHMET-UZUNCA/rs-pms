@@ -409,6 +409,22 @@ class ConcurrencyTest extends TestCase
         $this->assertSame(['ok', 'ok'], $results, implode(' | ', $results));
     }
 
+    /** Blok kapasitesi kilit altında: 3 odaya aynı anda 2'şer odalı iki kesin blok ya da kota artışı; toplam satılabilir odayı aşamaz. */
+    public function test_parallel_definite_blocks_cannot_exceed_capacity(): void
+    {
+        ['type' => $type, 'book' => $book] = $this->raceRooms();
+        $r = $book('2027-02-20', '2027-02-21');
+        for ($round = 0; $round < 5; $round++) {
+            $from = CarbonImmutable::parse('2027-01-01')->addDays($round * 3);
+            $save = fn (string $code) => fn () => app(BlockService::class)->save($this->property, ['profile_id' => $r->profile_id, 'code' => $code.$round, 'name' => $code, 'type' => 'allotment', 'status' => 'definite',
+                'start_date' => $from->toDateString(), 'end_date' => $from->addDays(2)->toDateString(), 'rate_code_id' => $r->rate_code_id, 'market_segment_id' => $r->market_segment_id, 'source_code_id' => $r->source_code_id],
+                [$type => 2], null, null);
+            $results = $this->race([$save('RA'), $save('RB')]);
+            $this->assertSame([1, 1], [$this->tally($results, 'ok'), $this->tally($results, 'refused')], implode(' | ', $results));
+            $this->assertSame(2, (int) DB::table('pms_block_inventory')->where('room_type_id', $type)->where('date', $from->toDateString())->sum('allotted'));
+        }
+    }
+
     /** Folyo kaydı (rezervasyon → folyo) ile çıkış aynı sırada kilitler. Dış işlem yinelemeyi kapatır: gizli kilitlenme de görünür. */
     public function test_posting_and_check_out_do_not_deadlock(): void
     {

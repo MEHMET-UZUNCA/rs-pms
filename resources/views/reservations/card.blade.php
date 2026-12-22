@@ -95,8 +95,21 @@
                     <input id="departure_date" name="departure_date" value="{{ old('departure_date', $date($r->departure_date)) }}" class="input @error('departure_date') input-error @enderror" required data-date></div>
                 <div><label class="field-label" for="adults">{{ __('pms.card.adults') }} *</label>
                     <input id="adults" name="adults" type="number" min="1" max="20" value="{{ $v('adults', 2) }}" class="input" required></div>
-                <div><label class="field-label" for="children">{{ __('pms.card.children') }}</label>
-                    <input id="children" name="children" type="number" min="0" max="20" value="{{ $v('children', 0) }}" class="input"></div>
+                <div class="flex flex-col"><span class="field-label">{{ __('pms.card.children') }}</span>
+                    <output class="input !flex items-center bg-surface text-muted" data-child-total>{{ collect($childInputs)->sum(fn ($c) => (int) old($c->field, $c->count)) }}</output></div>
+                {{-- Çocuk yaş kategorileri (Fidelio CA1 / CA2 / CA3 / Other CA); toplam çocuk bunların toplamıdır --}}
+                <div class="col-span-2 md:col-span-4 grid grid-cols-2 md:grid-cols-4 gap-2" data-child-bands>
+                    @foreach ($childInputs as $c)
+                        <div><label class="field-label" for="{{ $c->field }}">{{ $c->label }} <span class="text-muted font-normal">{{ $c->band === \App\Domain\Reservations\Support\ChildCategories::OTHER ? __('pms.child.other_free') : $c->hint }}</span></label>
+                            <input id="{{ $c->field }}" name="{{ $c->field }}" type="number" min="0" max="20" value="{{ old($c->field, $c->count) }}" class="input @error('children') input-error @enderror" title="{{ $c->hint }}" data-child-band></div>
+                    @endforeach
+                    <p class="col-span-full text-[12px] text-muted" data-child-other-note @if (! collect($childInputs)->firstWhere('field', 'child_other')->count) hidden @endif>{{ __('pms.child.note') }}</p>
+                    @if ($childSuggest)
+                        <div class="col-span-full flex flex-wrap items-center gap-2 text-[12px] text-brand-700" data-child-suggest="{{ json_encode($childSuggest) }}">
+                            <span>{{ __('pms.child.suggest', ['list' => \App\Domain\Reservations\Support\ChildCategories::label((int) $r->property_id, array_combine([1, 2, 3, 4], array_values($childSuggest)))]) }}</span>
+                            <button type="button" class="btn !h-6 !px-2" data-child-apply>{{ __('pms.child.apply') }}</button></div>
+                    @endif
+                </div>
                 @php $lateCo = $v('etd') && substr((string) $v('etd'), 0, 5) > $checkOutTime; @endphp
                 <div><label class="field-label" for="eta">{{ __('pms.card.eta') }}</label>
                     <input id="eta" name="eta" type="time" value="{{ substr((string) $v('eta'), 0, 5) }}" class="input @error('eta') input-error @enderror"></div>

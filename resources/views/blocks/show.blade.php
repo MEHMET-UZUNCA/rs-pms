@@ -67,6 +67,7 @@
                     @php $dates = $grid->first()->keys(); @endphp
                     <div class="flex items-center gap-2 mb-1"><b>{{ __('pms.block.grid') }}</b><span class="text-[12px] text-muted">{{ __('pms.block.grid_hint') }}</span>
                         @if ($canEdit && $open)<button class="btn btn-primary ml-auto" data-hotkey="alt+q">{{ __('pms.common.save') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">Alt+Q</span></button>@endif</div>
+                    @include('blocks._overbook-approval', ['where' => 'grid'])
                     <div class="overflow-x-auto"><table class="grid-table text-[12.5px]">
                         <thead><tr><th class="sticky left-0 bg-panel">{{ __('pms.res.room_type') }}</th>
                             @foreach ($dates as $date)<th class="text-center whitespace-nowrap px-1">{{ \Illuminate\Support\Carbon::parse($date)->format('d.m') }}<br><span class="font-normal text-muted">{{ \Illuminate\Support\Carbon::parse($date)->translatedFormat('D') }}</span></th>@endforeach</tr></thead>
@@ -76,8 +77,8 @@
                                 @foreach ($dates as $date)
                                     @php $c = $days[$date] ?? null; @endphp
                                     <td class="text-center px-1">@if ($c)
-                                        <input name="q[{{ $typeId }}][{{ $date }}]" value="{{ $c->allotted }}" inputmode="numeric" class="input w-12 h-7 text-center px-1" @disabled(! $canEdit || ! $open || $date < $bd->toDateString()) aria-label="{{ $date }}">
-                                        <input name="rate[{{ $typeId }}][{{ $date }}]" value="{{ $c->rate_override !== null ? number_format((float) $c->rate_override, 2, ',', '') : '' }}" inputmode="decimal" placeholder="{{ __('pms.block.rate_ph') }}"
+                                        <input name="q[{{ $typeId }}][{{ $date }}]" value="{{ old('q.'.$typeId.'.'.$date, $c->allotted) }}" inputmode="numeric" class="input w-12 h-7 text-center px-1" @disabled(! $canEdit || ! $open || $date < $bd->toDateString()) aria-label="{{ $date }}">
+                                        <input name="rate[{{ $typeId }}][{{ $date }}]" value="{{ old('rate.'.$typeId.'.'.$date, $c->rate_override !== null ? number_format((float) $c->rate_override, 2, ',', '') : '') }}" inputmode="decimal" placeholder="{{ __('pms.block.rate_ph') }}"
                                             class="input w-16 h-6 text-right px-1 mt-0.5 text-[11px]" data-block-rate @disabled(! $canEdit || ! $open || $date < $bd->toDateString()) aria-label="{{ __('pms.block.night_rate') }} {{ $date }}">
                                         <div class="text-[11px] text-muted">{{ $c->picked_up }}@if ($c->released) · <span class="text-danger" title="{{ __('pms.block.released') }}">−{{ $c->released }}</span>@endif</div>
                                     @endif</td>

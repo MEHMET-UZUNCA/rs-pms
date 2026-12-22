@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Reservations;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Reservations\Exceptions\BlockOverbookingException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Services\BlockService;
@@ -172,14 +173,17 @@ class BlockController extends Controller
         $rates = array_map(fn ($days) => array_map(fn ($v) => trim((string) $v) === '' ? '' : AmountInput::normalize(trim((string) $v)), (array) $days), (array) $request->input('rate', []));
         $request->merge(['rate' => $rates]);
         $data = $request->validate(['q' => ['required', 'array'], 'q.*' => ['array'], 'q.*.*' => ['nullable', 'integer', 'min:0', 'max:999'],
-            'rate' => ['nullable', 'array'], 'rate.*' => ['array'], 'rate.*.*' => ['nullable', 'numeric', 'min:0', 'max:9999999']], [], ['rate.*.*' => __('pms.block.night_rate')]);
+            'rate' => ['nullable', 'array'], 'rate.*' => ['array'], 'rate.*.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'overbook_reason' => ['nullable', 'string', 'max:200']], [], ['rate.*.*' => __('pms.block.night_rate')]);
         try {
-            $changed = $this->blocks->saveInventory($block, $data['q'], $data['rate'] ?? []);
+            $changed = $this->blocks->saveInventory($block, $data['q'], $data['rate'] ?? [], $data['overbook_reason'] ?? null);
+        } catch (BlockOverbookingException $e) {
+            return back()->withInput()->with('error', $e->getMessage())->with('block_overbook', 'grid');
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('status', __('pms.block.grid_saved', ['count' => $changed]));
+        return back()->with('status', implode(' ', [__('pms.block.grid_saved', ['count' => $changed]), ...$this->blocks->takeWarnings()]));
     }
 
     private function save(Request $request, ?Block $block): RedirectResponse
@@ -202,6 +206,7 @@ class BlockController extends Controller
             'source_code_id' => ['required', 'integer', $own('pms_source_codes')], 'contract_number' => ['nullable', 'string', 'max:50'], 'notes' => ['nullable', 'string', 'max:2000'],
             'rooms' => ['nullable', 'array'], 'rooms.*' => ['nullable', 'integer', 'min:0', 'max:500'],
             'rooming_list_due' => ['nullable', 'date'], 'deposit_due_date' => ['nullable', 'date'], 'attrition_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'overbook_reason' => ['nullable', 'string', 'max:200'],
         ], [], ['code' => __('pms.common.code'), 'name' => __('pms.common.name'), 'profile_id' => __('pms.block.agent'), 'end_date' => __('pms.block.end'),
             'rooming_list_due' => __('pms.block.rooming_due'), 'deposit_due_date' => __('pms.block.deposit_due'), 'attrition_pct' => __('pms.block.attrition')]);
         // Fidelio Block Status: kodun rezervasyon durumu bloğun durumunu ve müsaitlikten düşüp düşmeyeceğini belirler
@@ -216,15 +221,18 @@ class BlockController extends Controller
         $rooms = array_map('intval', array_filter($data['rooms'] ?? [], fn ($n) => (int) $n > 0));
         $validTypes = DB::table('pms_room_types')->where('property_id', $p->id)->pluck('id')->all();
         $rooms = array_intersect_key($rooms, array_flip($validTypes));
-        unset($data['rooms']);
+        $reason = $data['overbook_reason'] ?? null;
+        unset($data['rooms'], $data['overbook_reason']);
         $data['release_days'] = (int) ($data['release_days'] ?? 0);
         try {
-            $saved = $this->blocks->save($p->id, $data, $rooms, $block, $request->user()->id);
+            $saved = $this->blocks->save($p->id, $data, $rooms, $block, $request->user()->id, $reason);
+        } catch (BlockOverbookingException $e) {
+            return back()->withInput()->with('error', $e->getMessage())->with('block_overbook', 'form');
         } catch (ReservationException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('blocks.show', $saved)->with('status', __('pms.common.saved', ['name' => $saved->code]));
+        return redirect()->route('blocks.show', $saved)->with('status', implode(' ', [__('pms.common.saved', ['name' => $saved->code]), ...$this->blocks->takeWarnings()]));
     }
 
     private function form(Block $block, array $rooms): View
