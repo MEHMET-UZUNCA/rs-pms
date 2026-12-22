@@ -1,0 +1,131 @@
+<?php
+
+namespace Tests\Feature\Migration;
+
+use App\Domain\Migration\FidelioImporter;
+use App\Domain\Profiles\Models\Profile;
+use App\Domain\Reservations\Models\Reservation;
+use App\Models\User;
+use Database\Seeders\RocksHotelReferenceSeeder;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * Son kontrol A2: Fidelio aktarımı önce satırı kilitler, sonra denetler, sonra yazar. İki gerçek bağlantı (pcntl_fork): personel
+ * işlemi kaydını değiştirip henüz bitirmemişken aktarım gelir; aktarım kilidi bekler, personelin değişikliğini görür ve ezmez.
+ * Yalnız MariaDB / MySQL (SQLite tek yazar). Veriler gerçekten kaydedildiği için test kendi şemasını kurar ve sonunda temizler.
+ */
+class FidelioLockRaceTest extends TestCase
+{
+    private int $property;
+
+    private User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) || ! function_exists('pcntl_fork')) {
+            $this->markTestSkipped('MariaDB / MySQL ve pcntl gerekir.');
+        }
+        Artisan::call('migrate:fresh', ['--force' => true]);
+        $this->seed(RocksHotelReferenceSeeder::class);
+        $this->property = (int) DB::table('pms_properties')->where('code', 'RCK')->value('id');
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-01']);
+        $this->user = User::create(['username' => 'ONBURO', 'name' => 'Ön Büro', 'email' => 'fo@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+    }
+
+    protected function tearDown(): void
+    {
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            DB::reconnect();
+            Artisan::call('migrate:fresh', ['--force' => true]);
+        }
+        parent::tearDown();
+    }
+
+    /** Personel işlemi ayrı süreçte (ayrı bağlantı): değişikliği yapar, 2 sn açık tutar, bitirir. Bu sırada $import çalışır. */
+    private function whileStaffHolds(\Closure $staff, \Closure $import): string
+    {
+        $file = sys_get_temp_dir().'/rs-lock-'.getmypid().'-'.uniqid();
+        DB::disconnect();
+        $pid = pcntl_fork();
+        if ($pid === 0) {
+            $result = 'error';
+            try {
+                DB::reconnect();
+                Auth::setUser($this->user);
+                DB::transaction(function () use ($staff) {
+                    $staff();
+                    usleep(2_000_000);
+                });
+                $result = 'ok';
+            } catch (\Throwable $e) {
+                $result = 'error '.$e->getMessage();
+            }
+            file_put_contents($file, $result);
+            posix_kill(getmypid(), SIGKILL);
+        }
+        DB::reconnect();
+        usleep(700_000);   // personel işlemi kilidi almış olsun
+        $import();
+        pcntl_waitpid($pid, $status);
+        $result = (string) @file_get_contents($file);
+        @unlink($file);
+
+        return $result;
+    }
+
+    private function profileRow(array $extra = []): array
+    {
+        return array_merge(['PROFILE_ID' => '1002', 'NAME1' => 'KAYA', 'NAME2' => 'AYSE', 'PROFILE_INTERNALCATEGORY' => '4', 'CREATIONDATE' => '2024-01-15 10:00:00',
+            'NATION' => 'TR', 'COUNTRY' => 'TR', 'CITY' => 'Lefkoşa', 'STREET1' => 'Eski Sokak 1', 'ACTIVE_STATUS' => '1'], $extra);
+    }
+
+    private function rows(string $id, string $arr, string $dep, array $extra = []): array
+    {
+        $code = fn (string $t) => (string) DB::table($t)->where('property_id', $this->property)->orderBy('id')->value('code');
+        $out = [];
+        for ($n = $arr; $n < $dep; $n = date('Y-m-d', strtotime($n.' +1 day'))) {
+            $out[] = array_merge(['RESERVATION_ID' => $id, 'DETAIL_ID' => (int) $id * 100 + (int) substr($n, -2), 'DETAIL_DATE' => $n, 'ARRIVALDATE' => $arr,
+                'DEPARTUREDATE' => $dep, 'ROOMNUMBER' => '', 'ROOMTYPE' => $code('pms_room_types'), 'RATEROOMTYPE' => $code('pms_room_types'), 'NOOFROOMS' => 1,
+                'NOOFADULTS' => 2, 'CHILDREN' => 0, 'RATECODE' => $code('pms_rate_codes'), 'MARKETCODE' => $code('pms_market_segments'),
+                'SOURCECODE' => $code('pms_source_codes'), 'CURRENCY' => 'TRY', 'RATECODEAMOUNT' => '4500', 'PROFILE_ID' => 1002, 'AGENTNAME_ID' => '',
+                'RESERVATIONSTATUS' => 1, 'CALCULATEDSTATUS' => 0, 'GUESTNAME' => 'KAYA AYSE'], $extra);
+        }
+
+        return $out;
+    }
+
+    public function test_reservation_import_waits_for_the_staff_transaction_and_keeps_its_change(): void
+    {
+        $importer = fn () => app(FidelioImporter::class);
+        $importer()->importFrom('profiles', $this->property, [$this->profileRow()], 'test:profiles');
+        $importer()->importFrom('reservations', $this->property, $this->rows('901', '2026-12-05', '2026-12-07'), 'test:res', ['from' => '2026-11-01']);
+        $id = (int) DB::table('pms_reservations')->where('legacy_id', '901')->value('id');
+        $this->assertGreaterThan(0, $id);
+
+        $staff = $this->whileStaffHolds(
+            fn () => Reservation::query()->whereKey($id)->lockForUpdate()->firstOrFail()->update(['adults' => 3]),
+            fn () => app(FidelioImporter::class)->importFrom('reservations', $this->property, $this->rows('901', '2026-12-05', '2026-12-08'), 'test:res', ['from' => '2026-11-01']),
+        );
+        $this->assertSame('ok', $staff);
+        $r = Reservation::query()->findOrFail($id);
+        $this->assertSame([3, '2026-12-08'], [(int) $r->adults, $r->departure_date->toDateString()], 'kişi sayısı personelin, tarih Fidelio\'nun');
+    }
+
+    public function test_profile_import_waits_for_the_staff_transaction_and_keeps_its_address(): void
+    {
+        app(FidelioImporter::class)->importFrom('profiles', $this->property, [$this->profileRow()], 'test:profiles');
+        $profile = Profile::query()->where('legacy_id', '1002')->firstOrFail();
+
+        // Yalnız alt kayıt değişir (adres kartı, tarama, API): profil satırına dokunulmaz, kilidi aktarımın alt kayıt kilidi sağlar
+        $staff = $this->whileStaffHolds(
+            fn () => DB::table('pms_profile_addresses')->where('profile_id', $profile->id)->where('is_primary', true)->update(['line1' => 'Yeni Sokak 7', 'city' => 'Girne']),
+            fn () => app(FidelioImporter::class)->importFrom('profiles', $this->property, [$this->profileRow(['STREET1' => 'Fidelio Sokak 9'])], 'test:profiles'),
+        );
+        $this->assertSame('ok', $staff);
+        $this->assertSame('Yeni Sokak 7', DB::table('pms_profile_addresses')->where('profile_id', $profile->id)->where('is_primary', true)->value('line1'));
+    }
+}

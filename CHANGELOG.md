@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı: önce kilit, sonra denetim, sonra yazma** (son kontrol A2): profil ve alt kayıtları (adres, iletişim, belge, iz)
+  denetimden önce kilitlenir (profil → alt kayıt sırası; ekrandan profil kaydı da profil satırını önce kilitler), rezervasyon satırları
+  kimlik sırasıyla. 1205 / 1213 parti yeniden denemesine gider. MariaDB'de iki gerçek bağlantıyla test. (M.U)
 - **Fidelio / canlı eşitleme: personelin okuma sırasındaki değişikliği ezilmez** (son kontrol A1): korunacak alanlar ve durum kararı
   yazma işleminin içinde, rezervasyon satırı kilitlendikten sonra yeniden bulunur; canlı eşitlemenin okumadan önce hesapladığı liste
   bunun üstüne eklenir. Giriş / çıkış / iptal / no-show, oda ve çıkış tarihi uygulamaları da kilitle yeniden bakar; bu arada elle

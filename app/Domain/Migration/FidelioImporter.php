@@ -345,6 +345,9 @@ class FidelioImporter
     private function saveProfile(string $legacy, array $row): array
     {
         $existing = $this->profiles[$legacy] ?? $this->existingProfile($legacy);   // eşleme okunduktan sonra (canlı eşitleme) açılmış olabilir
+        if ($existing !== null) {
+            $this->lockProfile($existing);   // A2: önce kilit, sonra denetim, sonra yazma
+        }
         if ($existing !== null && $this->changedInPms($existing, $this->s($row, 'MERGEDTO_PROFILE_ID') !== null)) {
             return [$existing, null];
         }
@@ -480,6 +483,18 @@ class FidelioImporter
         }
 
         return [$id, $created];
+    }
+
+    /**
+     * Profil ve alt kayıtlarının satır kilidi (profil → adres → iletişim → belge → iz sırası; ekrandan kayıt da profil satırını önce kilitler).
+     * Denetim (elle değişiklik, iz) bu kilitten sonra okunur: arada personelin kaydettiği değişiklik görülür, ezilmez (inceleme A2).
+     */
+    private function lockProfile(int $id): void
+    {
+        DB::table('pms_profiles')->where('id', $id)->lockForUpdate()->value('id');
+        foreach (['pms_profile_addresses', 'pms_profile_communications', 'pms_profile_identities', 'pms_legacy_child_marks'] as $table) {
+            DB::table($table)->where('profile_id', $id)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
     }
 
     private function existingProfile(string $legacy): ?int
