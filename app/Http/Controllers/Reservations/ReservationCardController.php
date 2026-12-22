@@ -518,6 +518,32 @@ class ReservationCardController extends Controller
                 ->get(['r.id', 'r.confirmation_number', 'r.status', 'r.arrival_date', 'r.departure_date', 'g.display_name'])])->values()->all();
     }
 
+    /**
+     * Başka rezervasyona atanmış odalar (oda listesinde "atanmış" görünür, seçilemez; tarih değişince ekranda yeniden süzülür). Kayıttaki
+     * denetimle aynı kural (ReservationService::assignRoom): iptal edilmemiş gece, rezervasyon onaylı / içeride / kesin olmayan; aynı
+     * paylaşım grubu sayılmaz. İş gününden sonraki 400 gün.
+     *
+     * @return array<int, list<array{0: string, 1: string, 2: string}>> oda → [ilk gece, son gece, onay no]
+     */
+    private function bookedRooms(int $propertyId, Reservation $reservation): array
+    {
+        $bd = app(Property::class)->current_business_date->toDateString();
+        $rows = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->where('r.property_id', $propertyId)->whereNotNull('n.room_id')->where('n.status', '<>', 'cancelled')
+            ->whereIn('r.status', ['confirmed', 'in_house', 'tentative'])
+            ->whereBetween('n.stay_date', [$bd, CarbonImmutable::parse($bd)->addDays(400)->toDateString()])
+            ->when($reservation->exists, fn ($q) => $q->where('r.id', '<>', $reservation->id))
+            ->when($reservation->share_group_id, fn ($q) => $q->where(fn ($w) => $w->whereNull('r.share_group_id')->orWhere('r.share_group_id', '<>', $reservation->share_group_id)))
+            ->groupBy('n.room_id', 'r.id', 'r.confirmation_number')
+            ->selectRaw('n.room_id, r.confirmation_number, MIN(n.stay_date) AS first_night, MAX(n.stay_date) AS last_night')->get();
+        $out = [];
+        foreach ($rows as $row) {
+            $out[(int) $row->room_id][] = [substr((string) $row->first_night, 0, 10), substr((string) $row->last_night, 0, 10), (string) $row->confirmation_number];
+        }
+
+        return $out;
+    }
+
     private function card(Reservation $reservation): View
     {
         $p = app(Property::class)->id;
@@ -536,6 +562,7 @@ class ReservationCardController extends Controller
             'pbxDefault' => ($pbx = DB::table('pms_pbx_interfaces')->where('property_id', $p)->where('is_active', true)->first(['checkin_right'])) ? (string) $pbx->checkin_right : null,
             'discounts' => DB::table('pms_pos_discounts')->where('property_id', $p)->where('is_active', true)->orderBy('sort')->get(['code', 'name']),
             'rooms' => DB::table('pms_rooms')->where('property_id', $p)->where('is_active', true)->orderBy('number')->get(['id', 'number', 'room_type_id', 'fo_status', 'hk_status']),
+            'booked' => $this->bookedRooms($p, $reservation),
             'connections' => RoomConnections::map($p),   // B6: bağlantılı odalar
             'connectedStays' => $this->connectedStays($p, $reservation),
             'countries' => DB::table('pms_countries')->orderBy('code')->get(['code', 'name_en', 'name_tr']),

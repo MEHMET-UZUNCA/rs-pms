@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Rezervasyon ekranı küçük hataları (ekran turu, birleşik 9b8c04c):**
+  - Form sunucu hatasıyla geri dönünce Geliş / Çıkış 2026-12-21 biçiminde geliyordu; artık yazılan biçimde (21.12.2026). Tek ara katman (`KeepTypedDateInput`):
+    tarihi ISO'ya çeviren bütün formlarda (blok, paket, kayıp eşya, kat hizmetleri …) aynı düzeltme.
+  - Oda listesi seçilen tarihlerde başka rezervasyona atanmış odayı "Boş / Temiz" diye öneriyordu; artık "atanmış (onay no)" yazar ve seçilemez,
+    geliş / çıkış değişince ekranda yenilenir (kayıttaki çakışma kuralı: iptal olmayan gece, aynı paylaşım grubu hariç, çıkış günü boş).
+  - Kart → Profiller ipucundaki "kimlik no profilde şifreli tutulur" cümlesi çıkarıldı (EN + TR); veri düz tutuluyor.
+  Belge: docs/07. Test: `ReservationScreenFixesTest`. (M.U)
 - **Çocuk yaş kategorisinde "Free of charge" uygulanır:** işaret hiçbir yerde okunmuyordu. Açık kategorideki çocuk kişi sayısına girer,
   fiyat satırında tutarı olsa da ücretlenmez (yeni kayıt, kart, hızlı rezervasyon, fiyat sorgusu, Web API; no-show esası gece tutarıdır).
   Fiyat satırında o kategoriye tutar varsa "ücretsiz kategori, uygulanmaz" ipucu. Aktarılan (Fidelio) gece tutarları değişmez.

@@ -312,6 +312,25 @@ if (roomType && roomSelect) {
     };
     roomType.addEventListener('change', filterRooms);
     filterRooms();
+    // Seçilen tarihlerde başka rezervasyona atanmış oda "atanmış" yazar ve seçilemez; geliş / çıkış değişince yenilenir
+    const iso = (v) => { const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec((v || '').trim()); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
+    const arrival = document.querySelector('#arrival_date');
+    const departure = document.querySelector('#departure_date');
+    const markBooked = () => {
+        const from = iso(arrival?.value);
+        const to = iso(departure?.value);
+        if (!from || !to) return;
+        const last = new Date(to + 'T00:00:00Z');
+        last.setUTCDate(last.getUTCDate() - 1);
+        const lastNight = [last.toISOString().slice(0, 10), from].sort()[1];
+        roomSelect.querySelectorAll('option[data-label]').forEach((o) => {
+            const hit = JSON.parse(o.dataset.booked || '[]').find((b) => b[0] <= lastNight && b[1] >= from);
+            o.disabled = !!hit;   // kendi rezervasyonunun gecesi listeye girmez (sunucu)
+            o.textContent = hit ? `${o.dataset.label.split(' · ')[0]} · ${roomSelect.dataset.assignedText.replace('#', hit[2])}${o.dataset.label.includes(' · ⇄') ? ' · ⇄' + o.dataset.label.split(' · ⇄')[1] : ''}` : o.dataset.label;
+        });
+        if (roomSelect.selectedOptions[0]?.disabled) roomSelect.value = '';
+    };
+    [arrival, departure].forEach((i) => i?.addEventListener('change', markBooked));
 }
 
 // Profil arama: soyad yazılır, var olan profil seçilirse yeni misafir alanları gizlenir

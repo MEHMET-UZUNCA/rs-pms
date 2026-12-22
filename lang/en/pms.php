@@ -171,6 +171,7 @@ return [
     ],
     'rules' => ['negotiated' => 'negotiated rate: the guest, company or agent has no agreement valid on the arrival date', 'not_sellable' => 'Rate code :code is not available: :reasons. Choose another rate code or confirm below.', 'not_sellable_denied' => 'Rate code :code is not available: :reasons. Only an authorised user can save anyway.', 'override' => 'Save anyway (rate code rules)', 'inactive' => 'the rate code is inactive', 'sell_period' => 'sell period :from – :to', 'min_los' => 'min. :n nights', 'max_los' => 'max. :n nights', 'min_advance' => 'book at least :n days ahead', 'max_advance' => 'book at most :n days ahead'],
     'card' => [
+        'room_assigned' => 'assigned (:no)',
         'fixed_extended' => 'The fixed price was carried to the new nights (:nights nights); room total :total.',
         'pos_discount' => 'Oracle Discount',
         'overbooking_denied' => 'Overbooking: no free :type room on :dates and the overbooking limit is reached. Only a supervisor can book over the limit.',
@@ -1350,7 +1351,7 @@ Müller, Anna
     'companion' => ['title' => 'Accompanying guests', 'name' => 'Name', 'document' => 'ID', 'role' => 'Type', 'stay' => 'Stay', 'none' => 'No accompanying guests.',
         'existing' => 'Existing profile', 'or_new' => 'or new:', 'age' => 'Age', 'add' => 'Add', 'roles' => ['accompanying' => 'Accompanying', 'child' => 'Child'],
         'in' => 'in house', 'out' => 'checked out', 'remove_confirm' => 'Remove this person from the reservation?', 'added' => 'Accompanying guest added.', 'removed' => 'Accompanying guest removed.',
-        'hint' => 'Search and pick an existing profile, or create a new one by last name. They appear on the registration card, the in-house report and the Simphony name lookup; the ID number is stored encrypted on the profile.',
+        'hint' => 'Search and pick an existing profile, or create a new one by last name. They appear on the registration card, the in-house report and the Simphony name lookup.',
         'err_closed' => 'Guests cannot be added to a cancelled, no-show or checked-out reservation.', 'err_profile' => 'Profile not found (person profiles only).',
         'err_primary' => 'This person is the main guest of the reservation.', 'err_duplicate' => ':name is already on this reservation.', 'err_registered' => 'This person has a police registration; they cannot be removed.'],
     'share' => ['title' => 'Share', 'partner' => 'Share with reservation', 'add' => 'Share', 'remove' => 'Leave share', 'remove_confirm' => 'Remove this reservation from the shared room?',

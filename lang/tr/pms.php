@@ -171,6 +171,7 @@ return [
     ],
     'rules' => ['negotiated' => 'anlaşmalı fiyat: misafir, firma ya da acentanın geliş gününde geçerli anlaşması yok', 'not_sellable' => 'Fiyat kodu :code uygun değil: :reasons. Başka fiyat kodu seçin ya da aşağıdan onaylayın.', 'not_sellable_denied' => 'Fiyat kodu :code uygun değil: :reasons. Yalnız yetkili kullanıcı yine de kaydedebilir.', 'override' => 'Yine de kaydet (fiyat kodu kuralları)', 'inactive' => 'fiyat kodu pasif', 'sell_period' => 'satış dönemi :from – :to', 'min_los' => 'en az :n gece', 'max_los' => 'en çok :n gece', 'min_advance' => 'en az :n gün önceden', 'max_advance' => 'en çok :n gün önceden'],
     'card' => [
+        'room_assigned' => 'atanmış (:no)',
         'fixed_extended' => 'Sabit fiyat yeni gecelere taşındı (:nights gece); oda toplamı :total.',
         'pos_discount' => 'Oracle indirimi',
         'overbooking_denied' => 'Overbooking: :dates tarihlerinde boş :type odası yok ve overbooking sınırı doldu. Sınır üstü kaydı yalnız yetkili (supervisor) yapabilir.',
@@ -1350,7 +1351,7 @@ Kaya, Ayşe
     'companion' => ['title' => 'Beraberindeki misafirler', 'name' => 'Ad', 'document' => 'Kimlik', 'role' => 'Tür', 'stay' => 'Konaklama', 'none' => 'Beraberinde misafir yok.',
         'existing' => 'Var olan profil', 'or_new' => 'ya da yeni:', 'age' => 'Yaş', 'add' => 'Ekle', 'roles' => ['accompanying' => 'Beraberinde', 'child' => 'Çocuk'],
         'in' => 'içeride', 'out' => 'çıktı', 'remove_confirm' => 'Bu kişi rezervasyondan çıkarılsın mı?', 'added' => 'Beraberindeki misafir eklendi.', 'removed' => 'Beraberindeki misafir çıkarıldı.',
-        'hint' => 'Var olan profili arayıp seçin ya da soyadıyla yeni profil açın. Kişiler sicil kartında, içerideki misafirler raporunda ve Simphony ad sorgusunda görünür; kimlik no profilde şifreli tutulur.',
+        'hint' => 'Var olan profili arayıp seçin ya da soyadıyla yeni profil açın. Kişiler sicil kartında, içerideki misafirler raporunda ve Simphony ad sorgusunda görünür.',
         'err_closed' => 'İptal, gelmedi ya da çıkmış rezervasyona misafir eklenmez.', 'err_profile' => 'Profil bulunamadı (yalnız kişi profilleri).',
         'err_primary' => 'Bu kişi rezervasyonun ana misafiri.', 'err_duplicate' => ':name zaten bu rezervasyonda.', 'err_registered' => 'Bu kişinin emniyet bildirimi var; rezervasyondan çıkarılamaz.'],
     'share' => ['title' => 'Paylaşımlı oda', 'partner' => 'Odayı paylaşacak rezervasyon', 'add' => 'Paylaş', 'remove' => 'Paylaşımdan çık', 'remove_confirm' => 'Bu rezervasyon paylaşımlı odadan çıkarılsın mı?',

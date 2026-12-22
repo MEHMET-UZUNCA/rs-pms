@@ -208,6 +208,9 @@ Navigatörde `Ctrl+N` (ya da `Alt+N`) yeni kart, `Enter` / çift tık / `Alt+E` 
 `Alt+3` Profiller, `Alt+5` Gece fiyatları, `Alt+9` Notlar — diğerleri sırası gelince. Profil kartı sekmeleri de `Alt+1 … Alt+6`.
 Misafir: soyadla var olan profil aranır ya da yeni misafir yazılır. Tarih kutuları Fidelio girişini kabul eder (`+2`, `25.11`).
 Oda listesi seçili oda tipine göre süzülür ve odanın durumunu gösterir (Vacant / Dirty …). `F10` kaydet, `Esc` kapat.
+Seçilen tarihlerde başka rezervasyona atanmış oda listede "atanmış (onay no)" yazar ve seçilemez (kayıttaki çakışma denetimiyle aynı kural;
+çıkış günü boştur); geliş / çıkış değişince liste ekranda yenilenir. Form sunucu hatasıyla geri dönünce tarih alanları yazılan biçimde
+(21.12.2026) gelir: `KeepTypedDateInput` ara katmanı, denetleyicinin ISO'ya çevirdiği eski girdiyi kullanıcının yazdığıyla değiştirir (bütün formlar).
 Kayıt rezervasyon servisinden geçer: onay numarası, gece fiyatları (elle fiyat korunur), müsaitlik, oda çakışması ve arıza kontrolü.
 
 ### Profil ekleri (Parti 4, Suite8 Profile options)
