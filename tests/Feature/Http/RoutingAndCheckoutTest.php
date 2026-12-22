@@ -122,14 +122,14 @@ class RoutingAndCheckoutTest extends DomainTestCase
         $this->assertSame('inspected', DB::table('pms_rooms')->where('number', '1101')->value('hk_status'));
     }
 
-    public function test_daily_housekeeping_deletes_old_logs_and_inactivates_old_guests(): void
+    public function test_daily_housekeeping_deletes_old_logs_and_never_touches_guests(): void
     {
         DB::table('pms_audit_logs')->insert(['property_id' => $this->property, 'auditable_type' => 'x', 'auditable_id' => 1, 'action' => 'updated', 'created_at' => now()->subDays(1200)]);
         $old = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'display_name' => 'Old, Guest', 'status' => 'active',
             'created_at' => now()->subDays(400), 'updated_at' => now()->subDays(400)]);
         $this->artisan('pms:daily-housekeeping')->assertSuccessful();
         $this->assertSame(0, DB::table('pms_audit_logs')->where('created_at', '<', now()->subDays(999))->count());
-        $this->assertSame('inactive', DB::table('pms_profiles')->where('id', $old)->value('status'));
+        $this->assertSame('active', DB::table('pms_profiles')->where('id', $old)->value('status'));   // otel kararı: kimse pasife alınmaz
         $this->assertSame('active', DB::table('pms_profiles')->where('id', $this->guest()->profile_id)->value('status'));   // içerideki misafir değil
     }
 }

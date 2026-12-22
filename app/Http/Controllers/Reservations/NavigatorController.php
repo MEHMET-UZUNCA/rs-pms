@@ -11,6 +11,7 @@ use App\Domain\Reservations\Exceptions\DirtyRoomException;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
+use App\Domain\Reservations\Services\ManualNoShow;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -25,6 +26,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -298,7 +300,7 @@ class NavigatorController extends Controller
 
         return view('reservations._cancel-penalty', [
             'penalty' => $penalties->penalty($reservation), 'canOverride' => Gate::allows('permission', 'reservations.cancel_penalty'),
-            'currency' => Property::query()->findOrFail($reservation->property_id)->base_currency,
+            'taxIncluded' => $penalties->taxIncluded($reservation), 'currency' => Property::query()->findOrFail($reservation->property_id)->base_currency,
         ]);
     }
 
@@ -349,6 +351,45 @@ class NavigatorController extends Controller
 
         return back()->with('status', __('pms.res.cancelled_ok', ['name' => $reservation->profile?->display_name, 'no' => $reservation->cancellation_number]))
             ->with('selected', $reservation->id);
+    }
+
+    /** No-show penceresinin içeriği (navigatör ve kart). */
+    public function noShowForm(Reservation $reservation, ManualNoShow $noShow): View
+    {
+        $this->authorizeProperty($reservation->property_id);
+        $blocker = $noShow->blocker($reservation);
+
+        return view('reservations._no-show-form', ['r' => $reservation, 'blocker' => $blocker, 'quote' => $blocker ? null : $noShow->quote($reservation),
+            'canOverride' => Gate::allows('permission', 'reservations.cancel_penalty')]);
+    }
+
+    /** Elle no-show (Fidelio No Show): ücreti personel belirler, sunucu yeniden hesaplar (ManualNoShow). */
+    public function noShow(Request $request, Reservation $reservation, ManualNoShow $noShow): RedirectResponse
+    {
+        $this->authorizeProperty($reservation->property_id);
+        foreach (['fee_percent', 'fee_amount'] as $field) {
+            $request->merge([$field => AmountInput::normalize(trim((string) $request->input($field)))]);
+        }
+        $data = $request->validate([
+            'fee_method' => ['nullable', Rule::in(ManualNoShow::METHODS)],
+            'fee_percent' => ['nullable', 'required_if:fee_method,percent', 'numeric', 'between:0,100', 'decimal:0,2'],
+            'fee_basis' => ['nullable', 'required_if:fee_method,percent', Rule::in(ManualNoShow::BASES)],
+            'fee_amount' => ['nullable', 'required_if:fee_method,amount', 'numeric', 'gt:0', 'max:9999999', 'decimal:0,2'],
+            'fee_reason' => ['nullable', 'string', 'max:200'], 'fee_shown' => ['nullable', 'integer'],
+        ], ['fee_percent.required_if' => __('pms.nsh.err_percent'), 'fee_basis.required_if' => __('pms.nsh.err_basis'), 'fee_amount.required_if' => __('pms.nsh.err_amount')],
+            collect(['method', 'percent', 'basis', 'amount', 'reason', 'shown'])->mapWithKeys(fn ($f) => ['fee_'.$f => __('pms.nsh.fields.'.$f)])->all());
+        try {
+            $fee = $noShow->mark($reservation, ['method' => $data['fee_method'] ?? null, 'percent' => $data['fee_percent'] ?? null, 'basis' => $data['fee_basis'] ?? null,
+                'amount' => $data['fee_amount'] ?? null, 'reason' => $data['fee_reason'] ?? null, 'shown' => $data['fee_shown'] ?? null],
+                Gate::allows('permission', 'reservations.cancel_penalty'), $request->user()->id);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors())->with('selected', $reservation->id);
+        } catch (ReservationException|PostingException $e) {
+            return back()->with('error', $e->getMessage())->with('selected', $reservation->id);
+        }
+
+        return back()->with('status', __($fee['posting'] ? 'pms.nsh.done_fee' : 'pms.nsh.done', ['name' => $reservation->profile?->display_name, 'no' => $reservation->confirmation_number,
+            'amount' => number_format($fee['amount'], 2, ',', '.').' '.$fee['currency']]))->with('selected', $reservation->id);
     }
 
     private function reservations(int $propertyId, ?string $filter, CarbonImmutable $bd, Request $request, ?CarbonImmutable $arrival, ?CarbonImmutable $departure)

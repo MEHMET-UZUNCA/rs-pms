@@ -3,6 +3,7 @@
 namespace App\Domain\Migration\Center;
 
 use App\Domain\Migration\DoubleOccupancy;
+use App\Domain\Pos\Simphony\Ifc8LogImporter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -155,13 +156,15 @@ class ReconciliationService
         }
         foreach ($pos->groupBy('room_number') as $room => $checks) {
             $ifc8 = round((float) $checks->sum('total_amount'), 2);
-            $rsAmount = round((float) $checks->sum(fn ($c) => (float) ($rsPosted[$c->id] ?? 0)), 2);
-            $notPosted = $checks->filter(fn ($c) => ! isset($rsPosted[$c->id]));
+            // Paralel dönemde RS PMS folyosuna bilerek yazılmayan çek (Ifc8LogImporter::PARALLEL) folyo karşılaştırmasına girmez
+            $toRs = $checks->reject(fn ($c) => $c->reject_reason === Ifc8LogImporter::PARALLEL);
+            $rsAmount = round((float) $toRs->sum(fn ($c) => (float) ($rsPosted[$c->id] ?? 0)), 2);
+            $notPosted = $toRs->filter(fn ($c) => ! isset($rsPosted[$c->id]));
             $problems = [];
             if ($notPosted->isNotEmpty()) {
                 $problems[] = __('pms.recon.pos_not_posted', ['checks' => $notPosted->pluck('check_number')->implode(', ')]);
-            } elseif (abs($ifc8 - $rsAmount) >= 0.01) {
-                $problems[] = __('pms.recon.pos_amount', ['ifc8' => self::money($ifc8), 'rs' => self::money($rsAmount)]);
+            } elseif (abs(round((float) $toRs->sum('total_amount'), 2) - $rsAmount) >= 0.01) {
+                $problems[] = __('pms.recon.pos_amount', ['ifc8' => self::money(round((float) $toRs->sum('total_amount'), 2)), 'rs' => self::money($rsAmount)]);
             }
             if ($sourcePostings !== null) {
                 $src = round((float) $sourcePostings->where('room', (string) $room)->filter(fn ($p) => $codes ? in_array($p['dc'], $codes, true) : (int) $p['dc'] < 900 && ! in_array($p['dc'], $adapter->roomRevenueCodes(), true))->sum('amount'), 2);

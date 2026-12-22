@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Cashiering;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\CreditLimitException;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Exceptions\RefundCapException;
@@ -112,8 +113,9 @@ class BillingController extends Controller
 
         return $this->run($request, function (Folio $folio) use ($code, $data, $request, $override, $amount, $quantity, $attributes, $property) {
             // Kredi limiti (SORU-19 / 2): yönlendirme varsa kaydın gideceği folyo denetlenir; aşımda amir onayı (yetki + neden) gerekir
-            app(CreditLimitService::class)->assertWithinLimit($this->postings->routedFolio($folio, $code, open: false) ?? $folio,
-                round($amount * $quantity, 2), $override, $request->user()->id);
+            self::assertPreArrival($folio, $code);
+            $target = $this->postings->routedFolio($folio, $code, open: false) ?? $folio;
+            app(CreditLimitService::class)->assertWithinLimit($target, $this->postings->chargeTotal($target, $code, $amount * $quantity), $override, $request->user()->id);
             $posting = $this->postings->charge($folio, $code, $amount, $quantity, ($data['description'] ?? null) ?: null,
                 $attributes + ['posted_by' => $request->user()->id, 'source' => 'manual', 'cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);
             // Paid-out makbuzu (Suite8 "Print petty cash receipt by default"): ayar açıksa makbuz bağlantısı gösterilir
@@ -138,6 +140,9 @@ class BillingController extends Controller
             'ar_account_id' => ['nullable', 'integer'], 'voucher_number' => ['nullable', 'string', 'max:40'],
         ], [], ['payment_code_id' => __('pms.billing.payment_code'), 'amount' => __('pms.billing.amount'), 'voucher_number' => __('pms.vch.number')]);
         $code = TransactionCode::where('property_id', $property->id)->whereKey($data['payment_code_id'])->whereIn('type', ['payment', 'deposit'])->where('is_active', true)->firstOrFail();
+        if ($code->disabled_in_payments) {   // FD-16: listede yok; elle gönderilen istek de reddedilir
+            return back()->withInput()->withErrors(['payment_code_id' => __('pms.billing.err_code_disabled', ['code' => $code->code, 'where' => __('pms.dc.in_payments')])]);
+        }
         $currency = strtoupper($data['currency_code'] ?? '') ?: ($code->currency_code ?: $property->base_currency);
         if ($code->payment_kind === 'voucher' && blank($data['voucher_number'] ?? null)) {   // hediye çeki: numara zorunlu
             return back()->withInput()->withErrors(['voucher_number' => __('pms.vch.err_number_required')]);
@@ -163,6 +168,7 @@ class BillingController extends Controller
         }
 
         return $this->run($request, function (Folio $folio) use ($code, $data, $request, $amount, $attributes, $label, $currency, $voucherAmount, $property) {
+            self::assertPreArrival($folio, $code);
             if ($code->type === 'payment' && $amount < 0) {   // SORU-35: iade alacak bakiyesiyle sınırlı (depozito iadesi ayrı, HATA-120)
                 app(RefundCapService::class)->assert($request, $folio, $currency, $property->base_currency, round(abs($voucherAmount), 2), (float) ($attributes['exchange_rate'] ?? 1.0));
             }
@@ -177,7 +183,7 @@ class BillingController extends Controller
                 $attributes + ['cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);
             if ($account) {
                 try {
-                    app(ArService::class)->cityLedger($account, $folio->id, $amount, $folio->folio_number.' '.($folio->name ?: $folio->reservation?->profile?->display_name), $request->user()->id);
+                    app(ArService::class)->cityLedger($account, $posting, $folio->folio_number.' '.($folio->name ?: $folio->reservation?->profile?->display_name), $request->user()->id);
                 } catch (\RuntimeException $e) {
                     throw new PostingException($e->getMessage());
                 }
@@ -256,20 +262,22 @@ class BillingController extends Controller
             $ids = collect($data['posting_ids'] ?? [])->map(fn ($id) => (int) $id)->push((int) $posting->id)->unique()->sort()->values();
             $before = $limits->exceeds($target);
             [$count, $amount] = DB::transaction(function () use ($ids, $source, $target, $request) {
+                ReservationLock::rows([$source->reservation_id, $target->reservation_id]);   // iki yönlü eşzamanlı aktarım kilitlenmez
                 $rows = Posting::query()->whereIn('id', $ids)->where('folio_id', $source->id)->whereNull('reversal_of_id')->orderBy('id')->get();
                 if ($rows->count() !== $ids->count()) {
                     throw new PostingException(__('pms.billing.err_transfer_rows'));
                 }
                 $count = 0;
-                $amount = 0.0;
+                $balance = fn () => (float) DB::table('pms_folios')->where('id', $target->id)->value('balance');
+                $amount = -$balance();   // birlikte taşınan indirim ve düzeltmeler dahil net
                 foreach ($rows as $row) {
-                    if ($row->fresh()->reversed_by_id && $row->kind === 'discount') {
+                    if ($row->fresh()->reversed_by_id && ($row->kind === 'discount' || $row->adjustment_of_id)) {
                         continue;   // harcamasıyla birlikte zaten taşındı
                     }
-                    $moved = $this->postings->transfer($row, $target, $request->user()->id);
+                    $this->postings->transfer($row, $target, $request->user()->id);
                     $count++;
-                    $amount += (float) $moved->amount;
                 }
+                $amount += $balance();
                 Audit::record('folio', (int) $source->id, 'postings_transferred', null, ['to_folio_id' => (int) $target->id, 'to_folio' => $target->folio_number,
                     'posting_ids' => $ids->all(), 'count' => $count, 'amount' => round($amount, 2)], null, (int) $source->property_id);
 
@@ -377,6 +385,7 @@ class BillingController extends Controller
         }
         try {
             DB::transaction(function () use ($request, $reservation, $service, $opt, $options, &$account) {
+                $service->lockForWrite($reservation);
                 // Fidelio "Check-out without closing folio" + "automatic FA creation upon check-out": bakiye yeni hesaba (FA) aktarılır
                 $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->get();
                 if ($open->isNotEmpty() && $request->boolean('to_account') && $opt['checkout_without_closing_folio'] && $opt['auto_fa_on_checkout']) {
@@ -438,7 +447,7 @@ class BillingController extends Controller
             $postings = Posting::query()->where('folio_id', $folio->id)->whereNull('reversed_by_id')->whereNull('reversal_of_id')->orderBy('id')->get();
             foreach ($postings as $posting) {
                 if (Posting::query()->whereKey($posting->id)->value('reversed_by_id')) {
-                    continue;   // bağlı indirim harcamasıyla birlikte zaten aktarıldı
+                    continue;   // bağlı indirim ve düzeltme harcamasıyla birlikte zaten aktarıldı
                 }
                 $this->postings->transfer($posting, $account, $userId);
             }
@@ -469,6 +478,19 @@ class BillingController extends Controller
         $code = $id ? DB::table('pms_tax_exemptions')->where('id', $id)->value('code') : null;
 
         return back()->with('status', $code ? __('pms.tax_ex.applied', ['code' => $code]) : __('pms.tax_ex.removed'));
+    }
+
+    /** FD-16: "Ön kayıtta kapalı" kod, misafir girmeden rezervasyonun folyosuna yazılmaz. */
+    private static function assertPreArrival(Folio $folio, TransactionCode $code): void
+    {
+        if ($code->disabled_in_prearrival && self::preArrival($folio->reservation)) {
+            throw new PostingException(__('pms.billing.err_code_disabled', ['code' => $code->code, 'where' => __('pms.dc.in_prearrival')]));
+        }
+    }
+
+    private static function preArrival(?Reservation $reservation): bool
+    {
+        return in_array($reservation?->status, ['tentative', 'confirmed', 'waitlist'], true);
     }
 
     /** Hedef folyo: FA ise folio_id, rezervasyonsa rezervasyon + pencere (pencere yoksa açılır). */
@@ -518,7 +540,7 @@ class BillingController extends Controller
             'adjustReasons' => Gate::allows('permission', 'cashiering.adjust') || Gate::allows('permission', 'cashiering.reverse') ? DB::table('pms_reason_codes')->where('property_id', $p)->where('category', 'correction')
                 ->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']) : collect(),   // Suite8 Adjust
             'paymentCodes' => TransactionCode::where('property_id', $p)->whereIn('type', ['payment', 'deposit'])->where('is_active', true)
-                ->where('disabled_in_payments', false)->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
+                ->where('disabled_in_payments', false)->when(self::preArrival($reservation), fn ($q) => $q->where('disabled_in_prearrival', false))->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'currencies' => DB::table('pms_exchange_rates as e')->where('e.property_id', $p)->where('e.rate_type', 'day')->distinct()->orderBy('e.currency_code')->pluck('e.currency_code'),
             'baseCurrency' => app(Property::class)->base_currency,
             'billTo' => $folio ? app(InvoiceService::class)->defaultBillTo($folio) : null,
@@ -534,7 +556,8 @@ class BillingController extends Controller
             'exemptions' => $folio && TaxExemptionService::enabled($p) && Gate::allows('permission', 'cashiering.tax_exemption_apply')
                 ? TaxExemptionService::options($p, app(TaxExemptionService::class)->forFolio($folio)) : collect(),
             'manualCodes' => TransactionCode::where('property_id', $p)->whereNotIn('type', ['payment', 'deposit'])->where('is_active', true)
-                ->where('manual_post_allowed', true)->where('disabled_in_billing', false)->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']),
+                ->where('manual_post_allowed', true)->where('disabled_in_billing', false)
+                ->when(self::preArrival($reservation), fn ($q) => $q->where('disabled_in_prearrival', false))->orderByRaw('CAST(code AS UNSIGNED)')->get(['code', 'name']),
         ]);
     }
 

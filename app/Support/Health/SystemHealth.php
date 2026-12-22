@@ -3,6 +3,8 @@
 namespace App\Support\Health;
 
 use App\Domain\Core\Services\Scan\ScanInboxSettings;
+use App\Domain\Migration\Center\MigrationCenter;
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Support\BackgroundServices;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  * Canlı sistem sağlık denetimleri (docs/15 §15.12): `pms:health` ve `pms:golive-check` (docs/28) aynı satırları kullanır.
  *  - Zamanlayıcı, kuyruk ve arayüz dinleyicileri (Simphony, santral, TV): Heartbeat kaydı (Ayarlar → Arka plan servisleri ile aynı sınırlar).
  *  - Gece kapanışı (tesis başına): takılı / yarıda kalmış / hata vermiş çalışma, ya da iş günü sabah (night_audit.health_due_hour) hâlâ açık.
+ *    Paralel dönemde (RS PMS'te kapanış kapalı) geride kalan iş günü bilgi satırıdır: RS ve eski PMS'in açık günü.
  *  - Disk: storage ve yedek klasörlerinde boş alan (min-free-gb altı HATA, iki katının altı UYARI).
  *  - Yedek: son veritabanı yedeği 26 saatten, son dosya yedeği 50 saatten eski değil; ikinci kopya klasörü var (config/backup.php).
  *  - Saat dilimi (HATA-142): uygulama otel saatinde, veritabanı oturumu adlı bölgede, tesis saat dilimi aynı.
@@ -168,6 +171,14 @@ class SystemHealth
         }
         if ($run && $run->status === 'failed') {
             $this->add($check, 'fail', "{$bd} kapanışı hata verdi (adım {$run->current_step}): ".mb_substr((string) $run->notes, 0, 120));
+
+            return;
+        }
+        // Paralel dönem (docs/28 §28.3): eski PMS asıl sistem, RS PMS'te kapanış kapalı; geride kalan iş günü hata değil bilgidir
+        $migration = MigrationSettings::for((int) $p->id);
+        if ($migration->shadow() && ! $migration->nightAuditAllowed()) {
+            $legacy = MigrationCenter::legacyOpenDay((int) $p->id);
+            $this->add($check, 'ok', "paralel dönem: RS {$bd}, Fidelio açık günü ".($legacy ?? 'bilinmiyor').'; RS PMS\'te gece kapanışı kapalı, iş günü geçişte pms:set-business-date ile eşitlenir');
 
             return;
         }

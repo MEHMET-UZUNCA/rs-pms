@@ -8,7 +8,7 @@
         <label class="flex flex-col"><span class="field-label">{{ __('pms.res.arrival') }}</span><input name="arrival" value="{{ $arrival->format('d.m.Y') }}" class="input w-28" autocomplete="off" autofocus></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.res.cols.nights') }}</span><input name="nights" value="{{ $nights }}" inputmode="numeric" class="input w-16 text-right"></label>
         <label class="flex flex-col"><span class="field-label">{{ __('pms.card.adults') }}</span><input name="adults" value="{{ $adults }}" inputmode="numeric" class="input w-16 text-right"></label>
-        <label class="flex flex-col"><span class="field-label">{{ __('pms.card.children') }}</span><input name="children" value="{{ $children }}" inputmode="numeric" class="input w-16 text-right"></label>
+        @foreach ($childInputs as $c)<label class="flex flex-col" title="{{ $c->hint }}"><span class="field-label">{{ $c->label }}</span><input name="{{ $c->field }}" value="{{ $c->count }}" inputmode="numeric" class="input w-14 text-right"></label>@endforeach
         <label class="flex flex-col"><span class="field-label">{{ __('pms.res.rate_code') }}</span>
             <select name="rate" class="input w-56">@foreach ($rateCodes as $rc)<option value="{{ $rc->id }}" @selected($rateCode?->id === $rc->id)>{{ $rc->code }} — {{ $rc->name }} ({{ $rc->currency_code }})</option>@endforeach</select></label>
         <button class="btn btn-primary" data-hotkey="f3">{{ __('pms.common.search') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F3</span></button>
@@ -29,7 +29,7 @@
                         @if ($r->occupancy)<div class="text-[11px] font-normal text-muted" data-quick-occupancy="{{ $r->code }}">{{ __('pms.occrate.applied') }}</div>@endif</td>
                     {{-- Suite8: tarih için fiyatı olmayan fiyat kodu satırı "müsait değil", rezervasyon düğmesi yok (kart zaten reddeder) --}}
                     <td>@if (! $priced)<span class="text-[12px] text-danger" data-quick-unpriced="{{ $r->code }}">{{ __('pms.quickres.no_price') }}</span>@else @can('permission', 'reservations.edit')
-                        <a href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $r->id, 'rate' => $rateCode?->id, 'adults' => $adults, 'children' => $children]) }}"
+                        <a href="{{ route('reservations.create', ['arrival' => $arrival->format('d.m.Y'), 'departure' => $departure->format('d.m.Y'), 'room_type' => $r->id, 'rate' => $rateCode?->id, 'adults' => $adults, ...$childQuery]) }}"
                            @class(['btn !h-7', 'btn-primary' => $ok]) data-quick-book="{{ $r->code }}">{{ __('pms.quickres.book') }}</a>@endcan @endif</td>
                 </tr>
             @endforeach

@@ -44,7 +44,8 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   - Elle açılan talebe (kuralı boş) dokunulmaz.
   - Artık gerekmeyen bekleyen talep silinir.
 - Değişiklik varsa denetim kaydı `deposit_policy_applied` yazılır. Değişiklik yoksa hiçbir şey yazılmaz.
-- İptalde politikadan gelen bekleyen talepler `cancelled` olur; kısmi ödenmiş olan ödenen kadarıyla "ödendi" kapanır.
+- Rezervasyon kapanınca (iptal, no-show, çıkış) bekleyen bütün talepler, elle açılmış olanlar da, `cancelled` olur; kısmi ödenmiş olan ödenen
+  kadarıyla "ödendi" kapanır.
 - Eski PMS aktarımı ve eşitleme (`BookingRules::exempted()`) politika uygulamaz; talepler kaynaktan gelir.
 - Ödeme eşleştirmesi (HATA-87, `DepositService::recompute`): rezervasyon folyolarındaki çevrilmemiş depozito ödemelerinin toplamı
   bekleyen / ödenmiş taleplere en erken son tarihten başlayarak dağıtılır. Talep tutarı kadar ödenmişse "ödendi", azsa "bekliyor" kalır
@@ -92,6 +93,29 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   "Yine de kaydet" çıkar.
   Kayıt notu `via api`, denetimde `via: api`. Yanıtta `penalty_amount` döner (docs/11). Kanal (OTA) cezası kanal sözleşmesine göre
   ayrıca işlenir.
+
+## Elle no-show (`ManualNoShow`)
+
+- Navigatörde ve rezervasyon kartında "No-show" (`Alt+H`; `GET` / `POST /reservations/{id}/no-show`, yetki iptaldeki gibi `reservations.edit`).
+  Yalnız kesin / opsiyon ve gelişi iş günü ya da öncesi olan rezervasyonda. Gelişi ileride olanda pencere sebebi yazar, onaylanamaz.
+- Ücreti her seferinde personel seçer; seçim yapılmadan onaylanamaz:
+  - **Yüzde** (0–100, en çok iki ondalık): ilk gecenin ya da toplam konaklamanın yüzdesi. Esas, gece kapanışının yazacağı tutardır
+    (`ProformaService::nightTotals`: oda, pansiyon, ek paket, vergi dahil). Dövizli gece kendi gününün kuruyla çevrilir; kur yoksa o esas
+    seçilemez. Ücretsiz (complimentary) ve önceden faturalanmış geceler esasa girmez.
+  - **Tutar:** otel para biriminde, vergi dahil.
+  - **Ücretsiz.**
+- Politika (no-show'da da geçerli kural) varsa tutarı dolu gelir. Farklı ücrette neden zorunludur ve `reservations.cancel_penalty` yetkisi aranır;
+  yetkisi olmayanda politika tutarı yazılır. Politika yoksa not isteğe bağlıdır. Garantisiz rezervasyona politika uygulanmaz (kapanıştaki kural):
+  "Ücretsiz" önerilir, istenirse ücret yazılır.
+- Sunucu ücreti kilit altında yeniden hesaplar. Pencere açıldıktan sonra tutar değiştiyse işlem reddedilir; ekrandaki tutar folyodaki tutardır.
+- Tek işlemde: durum, geceler, oda (seçeneklerdeki "no-show sonrası oda durumu"), müsaitlik, blok kotası, bekleyen depozito talebi, folyo kaydı
+  (1. pencere, no-show kodu, `source = no_show_penalty`; yöntem, yüzde ve esas notta) ve denetim kaydı `manual_no_show`.
+- Karar `pms_reservations.no_show_fee_method` sütunundadır: `percent`, `amount`, `free`, `policy` (yetkisizde politika tutarı), `kept` (geri alınan
+  rezervasyondan kalan ceza folyoda; ikinci ceza yazılmaz). Dolu olan rezervasyona gece kapanışı ceza yazmaz; ücret sonradan çevrilse de. Kapanışın
+  kendi no-show'larında boştur.
+- Alınmış depozito iptaldeki gibi folyoda kalır, ücret bakiyeden düşer; kalan, folyodan iade edilir. Folyo ve ödeme açık kalır.
+- Geri alma iptaldekiyle aynıdır (yukarıda): ceza sorulur, karar silinir. Gece kapanışı çalışırken ya da no-show adımından sonra yarıdayken elle
+  no-show yapılmaz. Canlı eşitleme elle no-show'u ezmez.
 
 ## No-show cezası
 

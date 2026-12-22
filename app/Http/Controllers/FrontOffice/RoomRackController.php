@@ -118,13 +118,13 @@ class RoomRackController extends Controller
         $days = [];
         $active = DB::table('pms_reservations')->where('property_id', $property->id)->whereIn('status', ['confirmed', 'tentative', 'waitlist', 'in_house'])
             ->where('arrival_date', '<', $end->toDateString())->where('departure_date', '>', $start->toDateString())
-            ->get(['room_id', 'arrival_date', 'departure_date']);
+            ->get(['id', 'room_id', 'share_group_id', 'arrival_date', 'departure_date']);
         $total = DB::table('pms_rooms')->where('property_id', $property->id)->where('is_active', true)->where('is_pseudo', false)->count();
         for ($i = 0; $i < $span; $i++) {
             $d = $start->addDays($i)->toDateString();
             $on = $active->filter(fn ($r) => $r->arrival_date <= $d && $r->departure_date > $d);
-            $occupied = $on->whereNotNull('room_id')->count();
-            $days[] = ['date' => $start->addDays($i), 'occupied' => $occupied, 'unassigned' => $on->whereNull('room_id')->count(),
+            $occupied = $on->whereNotNull('room_id')->unique('room_id')->count();   // odayı paylaşanlar tek oda
+            $days[] = ['date' => $start->addDays($i), 'occupied' => $occupied, 'unassigned' => $on->whereNull('room_id')->unique(fn ($r) => $r->share_group_id ?: -$r->id)->count(),
                 'pct' => $total ? round($occupied * 100 / $total) : 0];
         }
 
@@ -167,6 +167,7 @@ class RoomRackController extends Controller
         $changeType = $request->boolean('change_room_type');   // HATA-140: kullanıcı oda tipinin değişmesini onayladı
         try {
             DB::transaction(function () use ($reservation, $room, $arrival, $departure, $service, $user, $changeType) {
+                $service->lockForWrite($reservation, [$room->id]);   // hedef oda, müsaitlik yenilenmeden önce (tek kilit sırası)
                 if (! $arrival->isSameDay($reservation->arrival_date) || ! $departure->isSameDay($reservation->departure_date)) {
                     if ($reservation->status === 'in_house' && ! $arrival->isSameDay($reservation->arrival_date)) {
                         throw new ReservationException(__('pms.rack.in_house_arrival'));

@@ -41,10 +41,10 @@ class ProfileHistory
         $page = max(1, $page);
 
         $rs->select([DB::raw("'rs' AS source"), 'r.id', 'r.confirmation_number', DB::raw('NULL AS legacy_id'), DB::raw('1 AS rooms'), 'r.arrival_date', 'r.departure_date', 'r.nights', 'r.status',
-            'r.total_room_amount', DB::raw('NULL AS amount'), DB::raw('NULL AS currency_code'), 'g.display_name', 'rm.number AS room', 'rc.code AS rate_code']);
+            'r.total_room_amount', DB::raw('NULL AS amount'), 'r.currency_code', 'g.display_name', 'rm.number AS room', 'rc.code AS rate_code', 'r.property_id']);
         if ($legacy) {
             $legacy->select([DB::raw("'fidelio' AS source"), 's.id', 's.confirmation_number', 's.legacy_id', 's.rooms', 's.arrival_date', 's.departure_date', 's.nights', 's.status',
-                DB::raw('0 AS total_room_amount'), 's.amount', 's.currency_code', 'g.display_name', 's.room_number AS room', 's.rate_code']);
+                DB::raw('0 AS total_room_amount'), 's.amount', 's.currency_code', 'g.display_name', 's.room_number AS room', 's.rate_code', 's.property_id']);
             $rs->unionAll($legacy);
         }
         $rows = DB::query()->fromSub($rs, 'h')->orderByDesc('arrival_date')->orderBy('source')->orderByDesc('id')

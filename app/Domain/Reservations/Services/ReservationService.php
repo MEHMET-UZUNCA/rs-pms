@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\AdvanceBillService;
 use App\Domain\Cashiering\Services\CommissionService;
@@ -11,7 +12,9 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
@@ -23,6 +26,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Exceptions\RoomTypeChangeRequired;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
+use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
@@ -62,13 +66,47 @@ class ReservationService
     ) {}
 
     /**
+     * Tek kilit sırası: rezervasyon(lar; paylaşım grubu dahil, id sırasıyla) → oda(lar) → oda tipi (müsaitlik). İşlemin başında çağrılır;
+     * verilen modeller kilit altındaki güncel değerleri alır (bayat durum / oda ile karar verilmez). Bkz. RoomLock.
+     *
+     * @param  Reservation|iterable<Reservation>  $reservations
+     * @param  array<int|string|null>  $roomIds  rezervasyonların şimdiki odalarına ek olarak kilitlenecek (hedef) odalar
+     * @param  array<int|string|null>  $roomTypeIds  ek (hedef) oda tipleri
+     */
+    public function lockForWrite(Reservation|iterable $reservations, array $roomIds = [], array $roomTypeIds = []): void
+    {
+        $models = collect($reservations instanceof Reservation ? [$reservations] : $reservations)->keyBy('id');
+        $ids = $models->keys();
+        if ($ids->isNotEmpty()) {
+            $groups = Reservation::query()->whereIn('id', $ids)->whereNotNull('share_group_id')->distinct()->pluck('share_group_id');
+            $ids = $groups->isEmpty() ? $ids : $ids->merge(Reservation::query()->whereIn('share_group_id', $groups)->pluck('id'));
+        }
+        foreach ($ids->map(fn ($id) => (int) $id)->unique()->sort() as $id) {
+            $row = Reservation::query()->whereKey($id)->lockForUpdate()->first();
+            $roomIds[] = $row?->room_id;
+            array_push($roomTypeIds, $row?->room_type_id, $row?->charge_room_type_id);
+            $propertyId = $row->property_id ?? $propertyId ?? null;
+            $inBlock = ($inBlock ?? false) || $row?->block_id;
+            if ($row && isset($models[$id]) && ! $models[$id]->isDirty()) {
+                $models[$id]->setRawAttributes($row->getAttributes(), true);
+            }
+        }
+        RoomLock::rooms($roomIds);
+        // Tip kilidi gece eklenmeden önce: ekleme, yabancı anahtar için tipte paylaşımlı kilit alır; iki işlem sonra müsaitlikte yazma kilidine
+        // geçerken birbirini bekler (deadlock).
+        // Blok üyesi ya da tip değişikliği bütün tiplerin müsaitliğini yeniler: hepsi baştan, id sırasıyla kilitlenir.
+        $types = collect([...$roomTypeIds, ...DB::table('pms_rooms')->whereIn('id', array_filter($roomIds))->pluck('room_type_id')])->filter()->map(fn ($id) => (int) $id)->unique();
+        isset($propertyId) && (($inBlock ?? false) || $types->count() > 1) ? AvailabilityService::lockRoomTypes((int) $propertyId) : RoomLock::types($types);
+    }
+
+    /**
      * @param  array<string,mixed>  $data  property_id, profile_id, room_type_id, rate_code_id, arrival_date, departure_date, adults,
      *                                     reservation_type_id, market_segment_id, source_code_id + isteğe bağlı diğer rezervasyon alanları,
-     *                                     child_bands [1=>n,2=>n,3=>n], extra_beds, manual_amount (tüm geceler için elle fiyat)
+     *                                     child_bands [1=>n,2=>n,3=>n,4=>Other CA], extra_beds, manual_amount (tüm geceler için elle fiyat)
      */
-    public function create(array $data, ?int $userId = null): Reservation
+    public function create(array $data, ?int $userId = null, bool $allowPast = false): Reservation
     {
-        return DB::transaction(function () use ($data, $userId) {
+        return DB::transaction(function () use ($data, $userId, $allowPast) {
             $arrival = CarbonImmutable::parse($data['arrival_date']);
             $departure = CarbonImmutable::parse($data['departure_date']);
             if ($departure->lte($arrival) && empty($data['is_day_use'])) {
@@ -77,7 +115,12 @@ class ReservationService
             if (! empty($data['is_day_use']) && ! $departure->isSameDay($arrival)) {   // EKSIK-105: günübirlikte çıkış = giriş
                 throw new ReservationException(__('pms.err.day_use_same_day'));
             }
-            $bands = $data['child_bands'] ?? [];
+            if (! $allowPast) {
+                $this->assertArrivalNotPast((int) $data['property_id'], $arrival);
+            }
+            // lockForWrite'taki gibi, geceler eklenmeden önce
+            empty($data['block_id']) ? RoomLock::types([$data['room_type_id'], $data['charge_room_type_id'] ?? null]) : AvailabilityService::lockRoomTypes((int) $data['property_id']);
+            $bands = ChildCategories::normalize($data['child_bands'] ?? []);
             $manual = $data['manual_amount'] ?? null;
             $manualReason = isset($data['manual_reason_code_id']) ? (int) $data['manual_reason_code_id'] : null;
             unset($data['child_bands'], $data['manual_amount'], $data['manual_reason_code_id']);
@@ -99,7 +142,7 @@ class ReservationService
                 'charge_room_type_id' => $data['room_type_id'],
                 'currency_code' => $rateCode->currency_code,
                 'children' => (int) array_sum($bands),
-                'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0), 'child_band_3' => (int) ($bands[3] ?? 0),
+                ...ChildCategories::columns($bands),
                 'sale_date' => Property::query()->find($data['property_id'])->current_business_date,
                 'created_by' => $userId, 'updated_by' => $userId,
             ], $data));
@@ -117,28 +160,56 @@ class ReservationService
         }, 3);   // HATA-53: oda tipi kilidinde kilitlenme döngüsü olursa (en dış işlemde) yeniden denenir
     }
 
+    /** Geçmiş geliş tarihi: girişi yapılamaz, envanteri tutar. Kural her çağıranda geçerlidir; yalnız `allowPast` ile kapatılır. */
+    private function assertArrivalNotPast(int $propertyId, CarbonImmutable $arrival): void
+    {
+        $bd = Property::query()->findOrFail($propertyId)->current_business_date;
+        if ($arrival->toDateString() < $bd->toDateString()) {
+            throw new ReservationException(__('pms.err.arrival_past', ['date' => $arrival->format('d.m.Y'), 'bd' => $bd->format('d.m.Y')]));
+        }
+    }
+
+    /** Tarih değişikliğinin kuralları (kart, elle fiyatlı kart kaydı, Room Rack, blok): bütün yollar aynı denetimden geçer. */
+    private function assertDates(Reservation $reservation, CarbonImmutable $from, CarbonImmutable $to, bool $allowPast = false): void
+    {
+        $inHouse = $reservation->status === 'in_house';
+        if ($inHouse && ! $from->isSameDay($reservation->arrival_date)) {
+            throw new ReservationException(__('pms.err.inhouse_arrival'));
+        }
+        if ($to->lte($from) && ! ($reservation->is_day_use && $to->isSameDay($from))) {   // EKSIK-105: günübirlikte çıkış = giriş
+            throw new ReservationException(__('pms.err.departure_after'));
+        }
+        if ($reservation->is_day_use && ! $to->isSameDay($from)) {
+            throw new ReservationException(__('pms.err.day_use_same_day'));
+        }
+        if (! $allowPast && ! $inHouse && ! $from->isSameDay($reservation->arrival_date)) {
+            $this->assertArrivalNotPast((int) $reservation->property_id, $from);
+        }
+        if ($inHouse && ! $allowPast) {   // misafir hâlâ odada: çıkış iş gününden önce olamaz
+            $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date;
+            if ($to->toDateString() < $bd->toDateString()) {
+                throw new ReservationException(__('pms.err.inhouse_departure_past', ['date' => $to->format('d.m.Y'), 'bd' => $bd->format('d.m.Y')]));
+            }
+        }
+    }
+
     /** Tarih değişikliği: kalan gecelerin elle fiyatı korunur, yeni geceler fiyat kodundan hesaplanır. */
     /**
      * @param  array<string, float>|null  $nightPrices  gece fiyatları (tarih → tutar, elle fiyat olarak): eski PMS eşitlemesi kaynağın gece
      *                                                  tutarını verir, fiyat kodunun RS PMS'te tutarı olmasa da işlem yapılır (HATA-31)
+     * @param  bool  $allowPast  iş gününden önceki geliş / çıkış kabul edilir: yalnız eski PMS eşitlemesi (kaynakta olmuş işlemi yansıtır)
      */
-    public function changeDates(Reservation $reservation, string $arrival, string $departure, ?int $userId = null, ?array $nightPrices = null): Reservation
+    public function changeDates(Reservation $reservation, string $arrival, string $departure, ?int $userId = null, ?array $nightPrices = null, bool $allowPast = false): Reservation
     {
-        return DB::transaction(function () use ($reservation, $arrival, $departure, $userId, $nightPrices) {
+        return DB::transaction(function () use ($reservation, $arrival, $departure, $userId, $nightPrices, $allowPast) {
+            $this->lockForWrite($reservation);
             $this->assertActive($reservation);
+            $this->assertAuditAllows($reservation);
             $oldFrom = $reservation->arrival_date;
             $oldTo = $reservation->departure_date;
             $from = CarbonImmutable::parse($arrival);
             $to = CarbonImmutable::parse($departure);
-            if ($reservation->status === 'in_house' && ! $from->isSameDay($reservation->arrival_date)) {
-                throw new ReservationException(__('pms.err.inhouse_arrival'));
-            }
-            if ($to->lte($from) && ! ($reservation->is_day_use && $to->isSameDay($from))) {   // EKSIK-105: günübirlikte çıkış = giriş
-                throw new ReservationException(__('pms.err.departure_after'));
-            }
-            if ($reservation->is_day_use && ! $to->isSameDay($from)) {
-                throw new ReservationException(__('pms.err.day_use_same_day'));
-            }
+            $this->assertDates($reservation, $from, $to, $allowPast);
 
             if ($reservation->status === 'in_house') {   // SORU-19 / 4: kısalınca kalmayacağı gecelerin ön fatura kayıtları geri alınır
                 app(AdvanceBillService::class)->release($reservation, $to->toDateString(), $userId);
@@ -155,7 +226,7 @@ class ReservationService
             $meta = $this->overrideMeta($reservation);
             $this->dropNights($reservation, ['expected']);   // HATA-101
             $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to), 'updated_by' => $userId]);
-            $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
+            $bands = $reservation->childBands();
             $overrides = $kept->map(fn ($n) => (float) $n->amount)->all();
             $this->lastFixedExtension = null;
             if ($fixedStay) {   // sabit (elle) fiyatlı rezervasyon: yeni geceler aynı fiyatla (SORU-2, otel kararı)
@@ -202,9 +273,11 @@ class ReservationService
     public function update(Reservation $reservation, array $data, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $data, $userId) {
+            $this->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
             $this->assertActive($reservation);
             [$oldRoomType, $oldBlock, $oldResType] = [(int) $reservation->room_type_id, (int) $reservation->block_id, (int) $reservation->reservation_type_id];
-            $bands = $data['child_bands'] ?? [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
+            $bands = isset($data['child_bands']) ? ChildCategories::normalize($data['child_bands']) : $reservation->childBands();
+            $bandsChanged = $bands !== $reservation->childBands();   // toplam aynı kalsa da kategori dağılımı fiyatı değiştirir
             $manual = array_key_exists('manual_amount', $data) ? $data['manual_amount'] : null;
             $manualReason = isset($data['manual_reason_code_id']) ? (int) $data['manual_reason_code_id'] : null;
             unset($data['manual_reason_code_id']);
@@ -216,7 +289,10 @@ class ReservationService
             $pricing = ['room_type_id', 'rate_code_id', 'adults', 'promotion_id'];
             $oldPromotion = $reservation->promotion_id ? (int) $reservation->promotion_id : null;
             $repricing = $manual !== null || collect($pricing)->contains(fn ($f) => array_key_exists($f, $data) && (string) $data[$f] !== (string) $reservation->{$f})
-                || (int) array_sum($bands) !== (int) $reservation->children;
+                || $bandsChanged;
+            if ($repricing) {
+                $this->assertAuditAllows($reservation);
+            }
 
             $rateChanged = array_key_exists('rate_code_id', $data) && (string) $data['rate_code_id'] !== (string) $reservation->rate_code_id;
             if (isset($data['rate_code_id'])) {
@@ -249,10 +325,11 @@ class ReservationService
                     $data['tax_exemption_id'] = $inherited;
                 }
             }
-            $reservation->update(array_merge($data, [
-                'children' => (int) array_sum($bands), 'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0),
-                'child_band_3' => (int) ($bands[3] ?? 0), 'updated_by' => $userId,
-            ]));
+            $marketChanged = array_key_exists('market_segment_id', $data) && (int) $data['market_segment_id'] !== (int) $reservation->market_segment_id;
+            $reservation->update(array_merge($data, $bandsChanged ? ['children' => array_sum($bands)] + ChildCategories::columns($bands) : [], ['updated_by' => $userId]));
+            if ($marketChanged) {   // gelir ve istatistik gecenin segmentinden okunur: gelmemiş geceler başlığı izler, yazılmışlar değişmez
+                $reservation->nightRows()->where('status', 'expected')->update(['market_segment_id' => $data['market_segment_id']]);
+            }
             if (array_key_exists('promotion_id', $data)) {   // SORU-19 / 3b
                 app(PromotionService::class)->change($reservation, $oldPromotion, $data['promotion_id'] ? (int) $data['promotion_id'] : null, $userId);
             }
@@ -265,24 +342,14 @@ class ReservationService
                     $reservation = $this->changeDates($reservation->fresh(), $from->toDateString(), $to->toDateString(), $userId);
                 } else {
                     // Elle fiyat verildi: tarihler değişir, bütün gelmemiş geceler aşağıda bu fiyatla yeniden kurulur.
-                    if ($reservation->status === 'in_house' && ! $from->isSameDay($oldFrom)) {
-                        throw new ReservationException(__('pms.err.inhouse_arrival'));
-                    }
-                    if ($to->lte($from) && ! ($reservation->is_day_use && $to->isSameDay($from))) {   // EKSIK-105: günübirlikte çıkış = giriş
-                        throw new ReservationException(__('pms.err.departure_after'));
-                    }
-                    if ($reservation->is_day_use && ! $to->isSameDay($from)) {
-                        throw new ReservationException(__('pms.err.day_use_same_day'));
-                    }
+                    $this->assertDates($reservation, $from, $to);
                     $manualOldDates = $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
+                    if ($reservation->status === 'in_house') {   // changeDates ile aynı: kalmayacağı gecelerin ön fatura kayıtları geri alınır
+                        app(AdvanceBillService::class)->release($reservation, $to->toDateString(), $userId);
+                    }
                     $reservation->update(['arrival_date' => $from->toDateString(), 'departure_date' => $to->toDateString(), 'nights' => $from->diffInDays($to)]);
                     $end = $reservation->is_day_use ? $to->addDay() : $to;   // günübirlik: tek gece giriş günü
-                    $reservation->nightRows()->where('status', 'expected')->where(fn ($q) => $q->where('stay_date', '<', $from->toDateString())
-                        ->orWhere('stay_date', '>=', $end->toDateString()))->delete();
-                    $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
-                    app(BookingRules::class)->assertCapacity($reservation->fresh(), $from, CarbonImmutable::parse($oldFrom));
-                    app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($oldTo), $to);
-                    app(BookingRules::class)->assertRate($reservation->fresh(), Property::query()->find($reservation->property_id)->current_business_date->toImmutable());   // HATA-141
+                    $this->dropNights($reservation, ['expected'], fn ($q) => $q->where('stay_date', '<', $from->toDateString())->orWhere('stay_date', '>=', $end->toDateString()));
                 }
             }
             if ($repricing) {
@@ -297,8 +364,15 @@ class ReservationService
             }
 
             $reservation = $reservation->fresh();
-            if (isset($manualOldDates) && $roomId === $reservation->room_id) {
-                $this->assertRoomFreeOn($reservation, $manualOldDates);   // HATA-114 (elle fiyatlı tarih değişikliği)
+            if (isset($manualOldDates)) {   // elle fiyatlı tarih değişikliği: denetimler yeni geceler kurulduktan sonra (changeDates ile aynı)
+                if ($roomId === $reservation->room_id) {
+                    $this->assertRoomFreeOn($reservation, $manualOldDates);   // HATA-114
+                }
+                $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo));
+                $rules = app(BookingRules::class);
+                $rules->assertCapacity($reservation, $from, CarbonImmutable::parse($oldFrom));
+                $rules->assertCapacity($reservation, CarbonImmutable::parse($oldTo), $to);
+                $rules->assertRate($reservation, Property::query()->find($reservation->property_id)->current_business_date->toImmutable());   // HATA-141
             }
             if ($roomId !== $reservation->room_id) {
                 if ($roomId) {
@@ -321,7 +395,7 @@ class ReservationService
                     throw new ReservationException(__('pms.err.inhouse_room'));
                 }
             }
-            $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date, $oldRoomType, $oldBlock);
+            $this->refreshAvailability($reservation, $from->min($oldFrom), $to->max($oldTo), $oldRoomType, $oldBlock);   // eski tipin bırakılan geceleri de
             foreach ($typeSharers as $m) {
                 $this->refreshAvailability($m->fresh(), $m->arrival_date, $m->departure_date, $oldRoomType);
             }
@@ -338,6 +412,7 @@ class ReservationService
     public function cancel(Reservation $reservation, int $reasonCodeId, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $reasonCodeId, $userId) {
+            $this->lockForWrite($reservation);
             if (! in_array($reservation->status, ['inquiry', 'tentative', 'confirmed', 'waitlist'], true)) {
                 throw new ReservationException(__('pms.err.cancel_status'));
             }
@@ -387,6 +462,7 @@ class ReservationService
     public function reinstate(Reservation $reservation, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             if (! in_array($reservation->status, ['cancelled', 'no_show'], true)) {
                 throw new ReservationException(__('pms.res.err_reinstate_status'));
             }
@@ -407,9 +483,9 @@ class ReservationService
             $boards = $this->nightBoards($reservation, true);
             $meta = $this->overrideMeta($reservation);
             $this->dropNights($reservation, ['cancelled', 'expected']);   // HATA-101
-            $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null, 'cancellation_number' => null,
+            $reservation->update(['status' => $status, 'cancelled_at' => null, 'cancelled_by' => null, 'cancel_reason_code_id' => null, 'no_show_at' => null, 'no_show_fee_method' => null, 'cancellation_number' => null,
                 'arrival_date' => $arrival->toDateString(), 'nights' => $arrival->diffInDays($reservation->departure_date), 'updated_by' => $userId]);
-            $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
+            $bands = $reservation->childBands();
             $this->buildNights($reservation->fresh(), $bands, (int) $reservation->extra_beds, null, $kept, $boards, $meta);
             $this->log($reservation, $from, $status, $userId, null, $cancellationNo);
             $this->refreshAvailability($reservation, $arrival, $reservation->departure_date);
@@ -421,16 +497,18 @@ class ReservationService
     }
 
     /**
-     * Undo Check-in (Fidelio): yanlış girişi geri alır — yalnız giriş günü içinde ve folyolarda kayıt yoksa. Rezervasyon kesine döner,
-     * oda boşalır (kat durumu değişmez).
+     * Undo Check-in (Fidelio): yanlış girişi geri alır — yalnız giriş günü içinde ve folyolarda kayıt yoksa. Rezervasyon girişten önceki
+     * durumuna (kesin / opsiyon) döner, oda boşalır (kat durumu değişmez).
      */
     public function undoCheckIn(Reservation $reservation, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
             if ($reservation->status !== 'in_house' || substr((string) $reservation->check_in_business_date, 0, 10) !== $bd) {
                 throw new ReservationException(__('pms.res.err_undo_day'));
             }
+            NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);   // FD-3
             // Depozito defteri kayıtları ve girişteki depozito aktarımı (ve ters kayıtları) girişi geri almayı engellemez
             $folioIds = $reservation->folios()->pluck('id');
             $transfers = DB::table('pms_postings')->whereIn('folio_id', $folioIds)->where('kind', 'deposit_transfer')->pluck('id');
@@ -439,14 +517,20 @@ class ReservationService
                 throw new ReservationException(__('pms.res.err_undo_postings'));
             }
             app(DepositService::class)->reverseGuestLedgerTransfer($reservation, $userId);
-            $reservation->update(['status' => 'confirmed', 'checked_in_at' => null, 'checked_in_by' => null, 'check_in_business_date' => null, 'updated_by' => $userId]);
+            // Girişten önceki durum geçmişten okunur (eski giriş kayıtlarında from_status hep "confirmed" yazılmıştı; to_status doğru)
+            $previous = DB::table('pms_reservation_status_logs')->where('reservation_id', $reservation->id)->whereIn('to_status', ['confirmed', 'tentative'])
+                ->orderByDesc('id')->value('to_status') ?? 'confirmed';
+            $reservation->update(['status' => $previous, 'checked_in_at' => null, 'checked_in_by' => null, 'check_in_business_date' => null, 'updated_by' => $userId]);
             ReservationGuestService::stamp($reservation->id, 'undo_check_in');
             if ($reservation->room_id) {
                 $other = $this->otherInRoom($reservation);
                 Room::query()->whereKey($reservation->room_id)->where('current_reservation_id', $reservation->id)
                     ->update($other ? ['current_reservation_id' => $other->id] : ['fo_status' => 'vacant', 'current_reservation_id' => null]);
             }
-            $this->log($reservation, 'in_house', 'confirmed', $userId);
+            $this->log($reservation, 'in_house', $previous, $userId);
+            if ($previous !== 'confirmed') {   // opsiyon kesin satıştan düşer
+                $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
+            }
 
             return $reservation->fresh();
         });
@@ -471,6 +555,8 @@ class ReservationService
     public function assignRoom(Reservation $reservation, Room $room, ?int $userId = null, ?int $moveReasonId = null, array $vacating = [], bool $changeType = false): Reservation
     {
         return DB::transaction(function () use ($reservation, $room, $userId, $moveReasonId, $vacating, $changeType) {
+            $this->lockForWrite($reservation, [$room->id]);   // çakışma / arıza denetimi ile yazma arasına başka atama ya da OOO giremez
+            $room->refresh();
             $group = SyncContext::syncing() ? collect() : $this->roomSharers($reservation);
             $sharers = $group->filter(fn (Reservation $m) => (int) $m->room_id !== (int) $room->id);
             // HATA-140, Varsayılan (Suite8): başka tipteki odaya taşımada oda tipinin değişmesi sorulur; onaylanınca rezervasyonun ve bütün
@@ -567,6 +653,8 @@ class ReservationService
 
             // HATA-117: günübirlikte tek gece giriş günüdür (çıkış = giriş); denetim iki yönde de aynı
             $dayUse = (bool) $reservation->is_day_use;
+            // Günübirlik ve çıkışı bugün olan misafir de bugün odayı kullanır: arıza denetimi en az bir gün (eşitlemede eski PMS ana kaynak)
+            $outageTo = SyncContext::syncing() ? $to : max($to, CarbonImmutable::parse($from)->addDay()->toDateString());
             $clashes = ReservationNight::query()->active()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
                 ->when($vacating, fn ($q) => $q->whereNotIn('reservation_id', $vacating))
                 ->whereBetween('stay_date', [$from, $dayUse ? $from : CarbonImmutable::parse($to)->subDay()->toDateString()])
@@ -585,7 +673,7 @@ class ReservationService
                 $this->warnings[] = __('pms.err.day_use_shared_room', ['room' => $room->number, 'date' => $n->stay_date->format('d.m.Y'), 'res' => $n->reservation->confirmation_number]);
             }
             $outage = DB::table('pms_room_outages')->where('room_id', $room->id)->where('type', 'ooo')->whereNull('released_at')
-                ->where('date_from', '<', $to)->where('date_to', '>', $from)->exists();
+                ->where('date_from', '<', $outageTo)->where('date_to', '>', $from)->exists();
             if ($outage) {
                 throw new ReservationException(__('pms.err.room_ooo', ['room' => $room->number]));
             }
@@ -646,12 +734,14 @@ class ReservationService
     {
         return DB::transaction(function () use ($reservation, $userId, $dirtyApproved) {
             // Satır kilitlenir ve durum kilit altında yeniden okunur: ikinci eşzamanlı giriş "zaten içeride" iletisini alır
+            $this->lockForWrite($reservation);   // oda ve tip de, kapanış denetiminden (otel satırı) önce
             $reservation->setRawAttributes(Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
             $property = Property::query()->findOrFail($reservation->property_id);
             $today = $property->current_business_date;
             if (! in_array($reservation->status, ['confirmed', 'tentative'], true)) {
                 throw new ReservationException(__('pms.err.checkin_status', ['status' => __('pms.res.statuses.'.$reservation->status)]));
             }
+            $before = $reservation->status;
             $sync = SyncContext::syncing();   // eski PMS'ten eşitleme: giriş eski PMS'te yapıldı, iş günü ve kirli oda kuralı uygulanmaz
             if (! $sync && ! $reservation->arrival_date->isSameDay($today)) {
                 throw new ReservationException(__('pms.err.checkin_day'));
@@ -659,6 +749,7 @@ class ReservationService
             if (! $reservation->room_id) {
                 throw new ReservationException(__('pms.err.checkin_room'));
             }
+            NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);   // FD-3
             $room = Room::query()->whereKey($reservation->room_id)->lockForUpdate()->firstOrFail();
             $partnerInRoom = $reservation->share_group_id && $room->current_reservation_id
                 && Reservation::query()->whereKey($room->current_reservation_id)->where('share_group_id', $reservation->share_group_id)->where('status', 'in_house')->exists();
@@ -699,7 +790,10 @@ class ReservationService
             }
             // SORU-6: depozito defteri bakiyesi misafir folyosuna (misafir defterine) aktarılır
             app(DepositService::class)->transferToGuestLedger($reservation, $userId);
-            $this->log($reservation, 'confirmed', 'in_house', $userId);
+            $this->log($reservation, $before, 'in_house', $userId);
+            if ($before !== 'confirmed') {   // opsiyon girişle kesin satış olur
+                $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
+            }
 
             return $reservation->fresh();
         });
@@ -711,8 +805,14 @@ class ReservationService
         $this->settleAllowances($reservation, $userId);
 
         return DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             if ($reservation->status !== 'in_house') {
                 throw new ReservationException(__('pms.err.checkout_status'));
+            }
+            // FD-3: bu gece yazılmamış (ya da ön faturalı) ise çıkış geceyi iptal eder; yazılmış gecede çıkış serbest
+            if ($reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString())->exists()
+                || app(AdvanceBillService::class)->advancedNights($reservation, Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString()) > 0) {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);
             }
             $sync = SyncContext::syncing();   // eski PMS'te çıkış yapıldı: ödeme istenmez, bakiye olduğu gibi kalır
             // SORU-19 / 4: erken çıkışta kalmayacağı gecelerin ön fatura kayıtları geri alınır; alacak oluşursa önce iade edilmeli
@@ -720,10 +820,12 @@ class ReservationService
             // HATA-116: günübirlikte bugünün gecesi kalınmış gecedir (ön faturası geri alınmaz)
             $releaseFrom = $reservation->is_day_use ? CarbonImmutable::parse($bdNow)->addDay()->toDateString() : $bdNow;
             $released = $sync ? ['nights' => 0] : app(AdvanceBillService::class)->release($reservation, $releaseFrom, $userId);
-            if ($released['nights'] > 0 && $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->exists()) {
+            // FD-14: folyolar kilitlenir, bakiye kilit altında okunur; o sırada yazılan kayıt kapanan folyoda ödenmemiş kalmaz
+            $unpaid = $reservation->folios()->where('status', 'open')->lockForUpdate()->get()->filter(fn ($f) => (float) $f->balance != 0.0);
+            if ($released['nights'] > 0 && $unpaid->isNotEmpty()) {
                 throw new ReservationException(__('pms.adv.err_checkout_balance', ['n' => $released['nights']]));
             }
-            $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->pluck('folio_number');
+            $open = $unpaid->pluck('folio_number');
             if (! $sync && $open->isNotEmpty()) {
                 throw new ReservationException(__('pms.err.checkout_balance', ['folios' => $open->implode(', ')]));
             }
@@ -734,14 +836,17 @@ class ReservationService
             }
 
             $oldDeparture = $reservation->departure_date->toImmutable();
-            $early = $oldDeparture->toDateString() > $today;   // erken çıkış: çıkış tarihi bugüne çekilir (asıl tarih original_departure_date'te)
-            $reservation->update(['status' => 'checked_out', 'checked_out_at' => now(), 'checked_out_by' => $userId, 'check_out_business_date' => $today]
+            $early = $oldDeparture->toDateString() > $today;   // erken çıkış: çıkış tarihi bugüne çekilir (planlanan tarih planned_departure_date'te)
+            $reservation->update(['status' => 'checked_out', 'checked_out_at' => now(), 'checked_out_by' => $userId, 'check_out_business_date' => $today,
+                'planned_departure_date' => $oldDeparture->toDateString()]
                 + ($early ? ['departure_date' => $today, 'nights' => max(0, (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($today)))] : []));
             ReservationGuestService::stamp($reservation->id, 'check_out');
             // Eşitlemeyle çıkışta bakiyesi olan folyo açık kalır (eski PMS ana kaynak; mutabakatta işaretlenir — HATA-30)
             $reservation->folios()->where('status', 'open')->when($sync, fn ($q) => $q->where('balance', 0))
                 ->update(['status' => 'closed', 'closed_business_date' => $today, 'closed_by' => $userId, 'closed_source' => SyncContext::source()]);
             $reservation->nightRows()->where('status', 'expected')->where('stay_date', '>=', $today)->update(['status' => 'cancelled']); // erken çıkış
+            $this->refreshTotals($reservation);
+            app(DepositPolicyService::class)->cancelPending($reservation);   // HATA-96: kapanmış rezervasyonda bekleyen talep kalmaz
             if ($reservation->room_id) {
                 $other = $this->otherInRoom($reservation);
                 if ($other) {   // odada içeride başka misafir (paylaşım ortağı, eşitlemede günübirlik / konaklayan): oda dolu kalır, şimdiki misafir ona geçer
@@ -792,7 +897,10 @@ class ReservationService
         }
         $balance = fn () => (float) $reservation->folios()->sum('balance');
         $before = $balance();
-        DB::transaction(fn () => app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId));
+        DB::transaction(function () use ($reservation, $userId) {
+            ReservationLock::rows([$reservation->id]);   // rezervasyon haklardan önce (çek kaydıyla aynı sıra)
+            app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId);
+        });
 
         return round($balance() - $before, 2);
     }
@@ -833,10 +941,12 @@ class ReservationService
     public function undoCheckOut(Reservation $reservation, ?int $userId = null): Reservation
     {
         return DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString();
             if ($reservation->status !== 'checked_out' || substr((string) $reservation->check_out_business_date, 0, 10) !== $bd) {
                 throw new ReservationException(__('pms.res.err_undo_checkout_day'));
             }
+            NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);   // FD-3
             if ($reservation->room_id) {
                 $occupant = Reservation::query()->where('room_id', $reservation->room_id)->where('status', 'in_house')->where('id', '<>', $reservation->id)
                     ->when($reservation->share_group_id, fn ($q) => $q->where(fn ($w) => $w->whereNull('share_group_id')->orWhere('share_group_id', '<>', $reservation->share_group_id)))
@@ -845,17 +955,25 @@ class ReservationService
                     throw new ReservationException(__('pms.err.room_occupied_by', ['res' => $occupant->confirmation_number]));
                 }
             }
-            // SORU-11: erken çıkış geri alınınca asıl çıkış tarihi (bugünden sonraysa) geri gelir; iptal edilen geceler eski fiyat ve durumuyla
-            // açılır, müsaitlik yeniden hesaplanır, overbooking sınırı uygulanır. Asıl tarih bugün ya da geçmişse çıkış bugün kalır.
-            $original = $reservation->original_departure_date?->toDateString();
-            $restore = $original && $original > $bd && $reservation->departure_date->toDateString() === $bd && ! $reservation->is_day_use;
-            $reservation->update(['status' => 'in_house', 'checked_out_at' => null, 'checked_out_by' => null, 'check_out_business_date' => null, 'updated_by' => $userId]
-                + ($restore ? ['departure_date' => $original, 'nights' => (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($original))] : []));
+            // SORU-11: erken çıkış geri alınınca çıkış anındaki planlanan tarih (bugünden sonraysa) geri gelir; iptal edilen geceler eski fiyat
+            // ve durumuyla açılır, müsaitlik yeniden hesaplanır, overbooking sınırı uygulanır. Planlanan tarih bugün ya da geçmişse çıkış bugün kalır.
+            $planned = $this->plannedDeparture($reservation, $bd);
+            $restore = $planned !== null && $planned > $bd && $reservation->departure_date->toDateString() === $bd && ! $reservation->is_day_use;
+            $oldDates = $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all();
+            $reservation->update(['status' => 'in_house', 'checked_out_at' => null, 'checked_out_by' => null, 'check_out_business_date' => null,
+                'planned_departure_date' => null, 'updated_by' => $userId]
+                + ($restore ? ['departure_date' => $planned, 'nights' => (int) $reservation->arrival_date->diffInDays(CarbonImmutable::parse($planned))] : []));
             ReservationGuestService::stamp($reservation->id, 'undo_check_out');   // beraberindeki misafirler
             if ($restore) {
-                $reservation->nightRows()->where('status', 'cancelled')->where('stay_date', '>=', $bd)->where('stay_date', '<', $original)->update(['status' => 'expected']);
-                $this->refreshAvailability($reservation, CarbonImmutable::parse($bd), CarbonImmutable::parse($original));
-                app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($bd), CarbonImmutable::parse($original));
+                $reservation->nightRows()->where('status', 'cancelled')->where('stay_date', '>=', $bd)->where('stay_date', '<', $planned)
+                    ->update(['status' => 'expected', 'room_id' => $reservation->room_id]);
+                $this->refreshTotals($reservation);
+            }
+            // Oda bu arada başka rezervasyona verilmiş ya da arızaya alınmışsa çıkış geri alınamaz (bugün: misafir odaya döner)
+            $this->assertRoomFreeOn($reservation->fresh(), $oldDates, $bd);
+            if ($restore) {
+                $this->refreshAvailability($reservation, CarbonImmutable::parse($bd), CarbonImmutable::parse($planned));
+                app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($bd), CarbonImmutable::parse($planned));
             }
             $reservation->folios()->where('status', 'closed')->where('closed_business_date', $bd)
                 ->update(['status' => 'open', 'closed_business_date' => null, 'closed_by' => null, 'closed_source' => null]);
@@ -870,21 +988,58 @@ class ReservationService
         });
     }
 
-    /** No-show (eski PMS'ten eşitleme ya da gece kapanışı dışında): oda boşalır, beklenen geceler iptal. */
-    public function noShow(Reservation $reservation, ?int $userId = null): Reservation
+    /**
+     * Çıkış anında planlanan çıkış tarihi (planned_departure_date). Sütun eklenmeden önceki çıkışta boştur: o zaman ilk planlanan tarih,
+     * yalnız bugünden o tarihe kadar her gecenin iptal satırı duruyorsa kullanılır (arada kısaltılmış konaklama gecesiz uzamaz).
+     */
+    private function plannedDeparture(Reservation $reservation, string $bd): ?string
     {
-        return DB::transaction(function () use ($reservation, $userId) {
+        if ($reservation->planned_departure_date) {
+            return $reservation->planned_departure_date->toDateString();
+        }
+        $original = $reservation->original_departure_date?->toDateString();
+        if (! $original || $original <= $bd) {
+            return null;
+        }
+        // nights:all — çıkışta iptal edilen geceler sayılır
+        $nights = $reservation->nightRows()->where('status', 'cancelled')->where('stay_date', '>=', $bd)->where('stay_date', '<', $original)->count();
+
+        return $nights === (int) CarbonImmutable::parse($bd)->diffInDays(CarbonImmutable::parse($original)) ? $original : null;
+    }
+
+    /** No-show (gece kapanışı ve eski PMS'ten eşitleme): oda boşalır, beklenen geceler iptal, bekleyen depozito talepleri kapanır, blok kotası yenilenir. */
+    public function noShow(Reservation $reservation, ?int $userId = null, ?string $source = null): Reservation
+    {
+        return DB::transaction(function () use ($reservation, $userId, $source) {
+            $this->lockForWrite($reservation);
             if (! in_array($reservation->status, ['confirmed', 'tentative'], true)) {
                 throw new ReservationException(__('pms.err.closed_reservation', ['status' => __('pms.res.statuses.'.$reservation->status)]));
             }
             $from = $reservation->status;
             $reservation->update(['status' => 'no_show', 'no_show_at' => now(), 'room_id' => null, 'updated_by' => $userId]);
             $reservation->nightRows()->where('status', 'expected')->update(['status' => 'cancelled', 'room_id' => null]);
-            $this->log($reservation, $from, 'no_show', $userId);
+            $this->log($reservation, $from, 'no_show', $userId, source: $source);   // night_audit: eşitleme bunu elle değişiklik saymaz
+            app(DepositPolicyService::class)->cancelPending($reservation);
             $this->refreshAvailability($reservation, $reservation->arrival_date, $reservation->departure_date);
 
             return $reservation->fresh();
         });
+    }
+
+    /** Rezervasyon seçeneklerindeki "no-show sonrası oda durumu": no-show'un boşalttığı odaya (yalnız boşsa) uygulanır. */
+    public function roomAfterNoShow(int $propertyId, ?int $roomId): void
+    {
+        if ($roomId && ($status = ReservationOptions::roomStatus($propertyId, 'status_after_no_show'))) {
+            DB::table('pms_rooms')->where('id', $roomId)->where('fo_status', 'vacant')->update(['hk_status' => $status, 'hk_status_changed_at' => now()]);
+        }
+    }
+
+    /** FD-3: içerideki misafirin kapanmakta olan gecesi değişecekse gece kapanışının bitmesi beklenir. */
+    private function assertAuditAllows(Reservation $reservation): void
+    {
+        if ($reservation->status === 'in_house') {
+            NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id);
+        }
     }
 
     /**
@@ -901,15 +1056,15 @@ class ReservationService
         $boards = $this->nightBoards($reservation);
         $meta = $this->overrideMeta($reservation);
         $this->dropNights($reservation, ['expected']);
-        $this->buildNights($reservation->fresh(), [1 => (int) $reservation->child_band_1, 2 => (int) $reservation->child_band_2, 3 => (int) $reservation->child_band_3],
+        $this->buildNights($reservation->fresh(), $reservation->childBands(),
             (int) $reservation->extra_beds, null, $kept, $boards, $meta);
     }
 
-    private function dropNights(Reservation $reservation, array $statuses): void
+    private function dropNights(Reservation $reservation, array $statuses, ?\Closure $only = null): void
     {
         $linked = fn ($q) => $q->from('pms_postings as p')->whereColumn('p.reservation_night_id', 'pms_reservation_nights.id');
-        $reservation->nightRows()->whereIn('status', $statuses)->whereNotExists($linked)->delete();
-        $reservation->nightRows()->whereIn('status', $statuses)->whereExists($linked)
+        $reservation->nightRows()->whereIn('status', $statuses)->when($only, fn ($q) => $q->where($only))->whereNotExists($linked)->delete();
+        $reservation->nightRows()->whereIn('status', $statuses)->when($only, fn ($q) => $q->where($only))->whereExists($linked)
             ->update(['status' => 'cancelled', 'room_id' => null, 'posted_posting_id' => null]);
     }
 
@@ -1012,7 +1167,7 @@ class ReservationService
                 'reservation_id' => $reservation->id, 'property_id' => $reservation->property_id, 'stay_date' => $day->toDateString(),
                 'room_type_id' => $reservation->room_type_id, 'charge_room_type_id' => $reservation->charge_room_type_id, 'room_id' => $reservation->room_id,
                 'rate_code_id' => $rateCode->id, 'package_id' => $packageId, 'adults' => $reservation->adults, 'children' => $children,
-                'free_children' => (int) $reservation->free_children, 'child_band_1' => (int) ($bands[1] ?? 0), 'child_band_2' => (int) ($bands[2] ?? 0), 'child_band_3' => (int) ($bands[3] ?? 0),
+                'free_children' => (int) $reservation->free_children, ...ChildCategories::columns($bands),
                 'amount' => $amount, 'net_amount' => $net, 'package_amount' => $packageAmount, 'package_included_amount' => $included,
                 'manual_amount' => $override, 'is_overridden' => $override !== null, 'override_source' => $source, 'override_reason_code_id' => $reason,
                 'currency_code' => $reservation->currency_code, 'market_segment_id' => $reservation->market_segment_id,
@@ -1036,8 +1191,14 @@ class ReservationService
             DB::table('pms_reservation_night_promotions')->insert($promoRows);
         }
 
-        $totals = $reservation->nightRows()->where('status', '<>', 'cancelled');
-        $reservation->update(['total_room_amount' => (float) $totals->sum('amount'), 'total_package_amount' => (float) $reservation->nightRows()->where('status', '<>', 'cancelled')->sum('package_amount')]);
+        $this->refreshTotals($reservation);
+    }
+
+    /** Rezervasyondaki oda ve pansiyon toplamı = iptal olmayan gecelerin toplamı. */
+    private function refreshTotals(Reservation $reservation): void
+    {
+        $active = fn () => $reservation->nightRows()->where('status', '<>', 'cancelled');
+        $reservation->update(['total_room_amount' => (float) $active()->sum('amount'), 'total_package_amount' => (float) $active()->sum('package_amount')]);
     }
 
     /**
@@ -1061,7 +1222,7 @@ class ReservationService
         // HATA-92: eski konaklamanın geceleri (silinmeden önce okunur) yeni gece sayılmaz
         // nights:all — HATA-92: var olan her tarih (iptal gece dahil) yeni gece sayılmaz
         $existing = array_merge($oldDates, $reservation->nightRows()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->all());
-        $bands = [1 => $reservation->child_band_1, 2 => $reservation->child_band_2, 3 => $reservation->child_band_3];
+        $bands = $reservation->childBands();
         $prices = [];
         for ($d = $from; $d->lt($to); $d = $d->addDay()) {
             $date = $d->toDateString();
@@ -1100,16 +1261,24 @@ class ReservationService
     /**
      * HATA-114 (Suite8): odası atanmış rezervasyonun (içerideki dahil) uzatılan / taşınan yeni gecelerinde oda başka (paylaşım dışı) etkin
      * rezervasyonda ise işlem reddedilir; iki rezervasyon aynı odayı tutamaz. Kullanıcı önce oda değiştirir. Eski PMS eşitlemesinde
-     * (kaynak ana) denetlenmez.
+     * (kaynak ana) denetlenmez. Oda yeni gecelerden birinde arızalıysa (OOO) da reddedilir. Çağıran oda satırını kilitlemiştir.
      *
      * @param  list<string>  $oldDates  değişiklikten önceki gece tarihleri (bunlar denetlenmez)
+     * @param  ?string  $today  verilirse arıza bu gün için de denetlenir (çıkışı geri alınan misafir bugün odaya döner)
      */
-    private function assertRoomFreeOn(Reservation $reservation, array $oldDates): void
+    private function assertRoomFreeOn(Reservation $reservation, array $oldDates, ?string $today = null): void
     {
         if (! $reservation->room_id || SyncContext::syncing()) {
             return;
         }
         $new = $reservation->activeNights()->pluck('stay_date')->map(fn ($d) => $d->toDateString())->diff($oldDates)->values()->all();
+        foreach (array_unique(array_filter([...$new, $today])) as $date) {
+            if (DB::table('pms_room_outages')->where('room_id', $reservation->room_id)->where('type', 'ooo')->whereNull('released_at')
+                ->where('date_from', '<=', $date)->where('date_to', '>', $date)->exists()) {
+                throw new ReservationException(__('pms.err.room_ooo_on', ['room' => Room::query()->whereKey($reservation->room_id)->value('number'),
+                    'date' => CarbonImmutable::parse($date)->format('d.m.Y')]));
+            }
+        }
         if (! $new) {
             return;
         }
@@ -1152,6 +1321,7 @@ class ReservationService
     public function share(Reservation $reservation, Reservation $partner, ?int $userId = null): void
     {
         DB::transaction(function () use ($reservation, $partner, $userId) {
+            $this->lockForWrite([$reservation, $partner], [$reservation->room_id, $partner->room_id]);
             foreach ([$reservation, $partner] as $r) {
                 if (! in_array($r->status, ['confirmed', 'tentative', 'waitlist', 'in_house'], true)) {
                     throw new ReservationException(__('pms.share.err_status', ['no' => $r->confirmation_number]));
@@ -1166,12 +1336,17 @@ class ReservationService
             $group = $reservation->share_group_id ?: ($partner->share_group_id ?: min($reservation->id, $partner->id));
             $members = Reservation::query()->whereIn('share_group_id', array_filter([$reservation->share_group_id, $partner->share_group_id]))->pluck('id')
                 ->push($reservation->id, $partner->id)->unique();
+            // Farklı odalarda içerideki misafirler paylaşamaz: iki oda dolu kalır ama biri satılabilir görünürdü. Önce oda değiştirilir.
+            $occupied = Reservation::query()->whereIn('id', $members)->where('status', 'in_house')->whereNotNull('room_id')->orderBy('id')->get(['id', 'room_id']);
+            if ($occupied->pluck('room_id')->unique()->count() > 1) {
+                throw new ReservationException(__('pms.share.err_in_house_rooms', ['rooms' => Room::query()->whereIn('id', $occupied->pluck('room_id'))->orderBy('number')->pluck('number')->implode(', ')]));
+            }
             $this->auditShare(Reservation::query()->whereIn('id', $members)->where(fn ($q) => $q->whereNull('share_group_id')->orWhere('share_group_id', '<>', $group))
                 ->pluck('share_group_id', 'id')->all(), $group, (int) $reservation->property_id);
             Reservation::query()->whereIn('id', $members)->update(['share_group_id' => $group, 'updated_by' => $userId]);
 
-            // Oda: odası olanın odası diğerine de atanır (paylaşım grubu çakışma sayılmaz)
-            $withRoom = $reservation->fresh()->room_id ? $reservation->fresh() : ($partner->fresh()->room_id ? $partner->fresh() : null);
+            // Oda: odası olanın odası diğerine de atanır (paylaşım grubu çakışma sayılmaz); içerideki misafir varsa onun odası
+            $withRoom = $occupied->isNotEmpty() ? Reservation::query()->findOrFail($occupied->first()->id) : ($reservation->fresh()->room_id ? $reservation->fresh() : ($partner->fresh()->room_id ? $partner->fresh() : null));
             if ($withRoom) {
                 foreach (Reservation::query()->whereIn('id', $members)->where('id', '<>', $withRoom->id)->get() as $m) {
                     if ((int) $m->room_id !== (int) $withRoom->room_id && $m->status !== 'in_house') {
@@ -1198,10 +1373,14 @@ class ReservationService
         }
     }
 
-    /** Paylaşımdan çıkar. İçeride değilse oda ataması kaldırılır (oda diğer misafirde kalır); grupta tek kişi kalırsa grup çözülür. */
+    /**
+     * Paylaşımdan çıkar. İçeride değilse oda ataması kaldırılır (oda diğer misafirde kalır); grupta tek kişi kalırsa grup çözülür. Ayrılan
+     * misafir bir oda daha tutar: ortak gecelerde müsaitlik denetlenir (overbooking sınırı; yetkili "yine de" ile geçer).
+     */
     public function unshare(Reservation $reservation, ?int $userId = null): void
     {
         DB::transaction(function () use ($reservation, $userId) {
+            $this->lockForWrite($reservation);
             $group = $reservation->share_group_id;
             if (! $group) {
                 return;
@@ -1210,6 +1389,8 @@ class ReservationService
             if ($reservation->status === 'in_house' && (clone $others)->where('status', 'in_house')->where('room_id', $reservation->room_id)->exists()) {
                 throw new ReservationException(__('pms.share.err_both_in_house'));
             }
+            $shared = (clone $others)->whereIn('status', ['inquiry', 'tentative', 'confirmed', 'in_house'])->where('arrival_date', '<', $reservation->departure_date->toDateString())
+                ->where('departure_date', '>', $reservation->arrival_date->toDateString())->selectRaw('MIN(arrival_date) AS f, MAX(departure_date) AS t')->first();
             $values = ['share_group_id' => null, 'updated_by' => $userId];
             if ($reservation->status !== 'in_house' && $reservation->room_id && (clone $others)->where('room_id', $reservation->room_id)->exists()) {
                 $values += ['room_id' => null];
@@ -1221,6 +1402,10 @@ class ReservationService
                 $others->update(['share_group_id' => null]);
             }
             $this->refreshAvailability($reservation, $reservation->arrival_date->toImmutable(), $reservation->departure_date->toImmutable());
+            if ($shared?->f) {
+                $bd = Property::query()->findOrFail($reservation->property_id)->current_business_date->toImmutable();
+                app(BookingRules::class)->assertCapacity($reservation->fresh(), CarbonImmutable::parse($shared->f)->max($bd), CarbonImmutable::parse($shared->t));
+            }
         });
     }
 
@@ -1235,12 +1420,12 @@ class ReservationService
             ->orderBy('is_day_use')->orderBy('id')->first();
     }
 
-    private function log(Reservation $reservation, ?string $from, string $to, ?int $userId, ?int $reasonCodeId = null, ?string $note = null): void
+    private function log(Reservation $reservation, ?string $from, string $to, ?int $userId, ?int $reasonCodeId = null, ?string $note = null, ?string $source = null): void
     {
         DB::table('pms_reservation_status_logs')->insert([
             'reservation_id' => $reservation->id, 'from_status' => $from, 'to_status' => $to, 'reason_code_id' => $reasonCodeId, 'note' => $note,
             'business_date' => Property::query()->find($reservation->property_id)->current_business_date->toDateString(),
-            'user_id' => $userId, 'source' => SyncContext::source(), 'created_at' => now(),
+            'user_id' => $userId, 'source' => $source ?? SyncContext::source(), 'created_at' => now(),
         ]);
     }
 }

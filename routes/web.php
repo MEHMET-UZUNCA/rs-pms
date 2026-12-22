@@ -226,7 +226,6 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::put('/{profile}', [ProfileController::class, 'update'])->whereNumber('profile')->name('update');
             Route::get('/{profile}/merge', [ProfileController::class, 'mergeForm'])->whereNumber('profile')->name('merge-form');
             Route::post('/{profile}/merge', [ProfileController::class, 'merge'])->whereNumber('profile')->name('merge');
-            Route::post('/{profile}/anonymize', [ProfileController::class, 'anonymize'])->whereNumber('profile')->middleware('permission:profiles.anonymize')->name('anonymize');
             // Profil ekleri (Suite8 Preferences, Links, Membership, Negotiated Rates, Marketing)
             Route::get('/search', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'lookup'])->name('lookup');
             Route::post('/{profile}/extras/{kind}', [\App\Http\Controllers\Profiles\ProfileExtrasController::class, 'store'])->whereNumber('profile')
@@ -666,6 +665,10 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::delete('/{type}/{id}/rules/{rule}', [\App\Http\Controllers\Setup\PolicyController::class, 'deleteRule'])->whereIn('type', ['cancellation', 'deposit'])->whereNumber(['id', 'rule'])->name('rules.destroy');
     });
     Route::middleware('permission:reservations.edit')->get('/reservations/{reservation}/cancel-penalty', [NavigatorController::class, 'penalty'])->whereNumber('reservation')->name('reservations.cancel-penalty');
+    Route::middleware('permission:reservations.edit')->prefix('reservations/{reservation}/no-show')->whereNumber('reservation')->group(function () {
+        Route::get('/', [NavigatorController::class, 'noShowForm'])->name('reservations.no-show-form');
+        Route::post('/', [NavigatorController::class, 'noShow'])->name('reservations.no-show');
+    });
     Route::middleware(['permission:reservations.edit', 'permission:reservations.rate_override'])->post('/reservations/{reservation}/night-prices', [\App\Http\Controllers\Reservations\NightPriceController::class, 'update'])->whereNumber('reservation')->name('reservations.night-prices');
     Route::middleware('permission:cashiering.billing')->get('/cashier/credit-limits', [\App\Http\Controllers\Cashiering\CreditLimitController::class, 'index'])->name('cashiering.credit-limits');
     Route::middleware('permission:setup.rates')->prefix('settings/day-types')->name('setup.day-types.')->group(function () {

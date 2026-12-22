@@ -198,7 +198,8 @@ Chrome/Edge "uygulama olarak yükle") çalıştırılır. Bu modda bütün Fidel
 
 Sorgu: Ad (`Alt+A`), oda, rezervasyon no, şirket/acente, geliş, çıkış, durum; `F3` ara. Tarih kutusu Fidelio gibi: `t` iş günü,
 `+1` / `-7`, `25.11`, `25.11.2026`. Hızlı filtreler `Alt+1 … Alt+0` (yukarıdaki tablo). `↑/↓` satır seçer; seçili kaydın ağacı
-(iletişim, adres, profiller, folyolar, geçmiş) ve bilgi paneli altta sayfa yenilenmeden açılır. `Alt+G` giriş (check-in).
+(iletişim, adres, profiller, folyolar, geçmiş) ve bilgi paneli altta sayfa yenilenmeden açılır. `Alt+G` giriş (check-in),
+`Alt+X` iptal, `Alt+H` no-show (kartta da; ücret yüzde / tutar / ücretsiz, docs/22).
 
 ### Rezervasyon Kartı (yapıldı)
 

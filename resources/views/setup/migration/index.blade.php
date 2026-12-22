@@ -66,7 +66,7 @@
                 {!! $row('ifc8') !!}</tr>
             <tr data-module="post_to_folio"><td>{{ $m['mod']['post_to_folio'] }}</td>
                 <td><input type="hidden" name="folio_enabled" value="0"><input type="checkbox" name="folio_enabled" value="1" @checked($ifc8 && $pos->log_post_to_folio) @disabled(! $ifc8)></td>
-                <td class="text-[12px]">{{ $m['folio_help'] }}</td>
+                <td class="text-[12px]">@if ($settings->holdsInterfaceCharges())<span class="text-amber-800" data-folio-held>{{ __('pms.simphony.post_to_folio_parallel') }}</span>@else{{ $m['folio_help'] }}@endif</td>
                 {!! $row('post_to_folio') !!}</tr>
             @foreach (\App\Domain\Migration\Center\MigrationSettings::CHANNELS as $ch)
                 <tr data-module="silence_{{ $ch }}"><td>{{ $m['mod']['silence_'.$ch] }}</td>
@@ -198,6 +198,14 @@
                         <td class="w-8"><form method="POST" action="{{ route('setup.migration.toggle', $step->id) }}">@csrf
                             <button class="btn !h-7 !px-2" title="{{ $step->done_at ? $m['undo'] : $m['mark_done'] }}">{{ $step->done_at ? '✓' : '○' }}</button></form></td>
                         <td>{{ $step->title ?: ($m['steps'][$step->step_key] ?? $step->step_key) }}
+                            @if ($step->step_key === 'business_date')
+                                @php
+                                    $legacyDay = \App\Domain\Migration\Center\MigrationCenter::legacyOpenDay(app(\App\Domain\Core\Models\Property::class)->id);
+                                    $rsDay = app(\App\Domain\Core\Models\Property::class)->current_business_date;
+                                @endphp
+                                <div @class(['text-[12px] mt-1', 'text-ok' => $legacyDay === $rsDay->toDateString(), 'text-muted' => $legacyDay !== $rsDay->toDateString()]) data-business-date-step>{{ __('pms.migration.business_date_now', ['rs' => $rsDay->format('d.m.Y'),
+                                    'legacy' => $legacyDay ? \Illuminate\Support\Carbon::parse($legacyDay)->format('d.m.Y') : $m['legacy_unknown']]) }}</div>
+                            @endif
                             @if ($step->step_key === 'interfaces_live' && $step->done_at && $interfaces->isNotEmpty() && Gate::allows('permission', 'setup.interfaces'))
                                 <div class="flex flex-wrap items-center gap-2 mt-1 text-[12px]" data-interfaces-resync><span class="text-muted">{{ $m['resync_help'] }}</span>
                                     @foreach ($interfaces as $if)

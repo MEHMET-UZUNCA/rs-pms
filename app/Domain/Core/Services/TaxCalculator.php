@@ -13,9 +13,11 @@ use Carbon\CarbonInterface;
 class TaxCalculator
 {
     /**
+     * $amountIsGross: tutar vergi hariç kodda da vergili toplamdır (POS çeki, hak alacağı, indirim …), içinden ayrılır.
+     *
      * @return array{gross: float, net: float, tax: float, lines: array<int, array{tax_id:int, rate:float, base:float, amount:float}>}
      */
-    public function split(TransactionCode $code, float $amount, ?CarbonInterface $date = null): array
+    public function split(TransactionCode $code, float $amount, ?CarbonInterface $date = null, bool $amountIsGross = false): array
     {
         $day = ($date ?? now())->toDateString();
         $taxes = $code->taxes()
@@ -28,7 +30,7 @@ class TaxCalculator
             ->get();
 
         $totalRate = (float) $taxes->sum(fn ($t) => (float) $t->rate);
-        if ($code->is_tax_inclusive) {
+        if ($code->is_tax_inclusive || $amountIsGross) {
             $gross = round($amount, 2);
             $net = $totalRate > 0 ? round($gross / (1 + $totalRate / 100), 2) : $gross;
         } else {

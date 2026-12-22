@@ -75,6 +75,10 @@ yeniden gelince yazılır; arayüz NS–NE arasında ücretleri kendi tamponunda
 kapanış yeniden NS ve bitince NE gönderir. Bağlantı yokken iki kayıt da kuyrukta bekler, sırayla gider. Paralel dönemde (Geçiş Merkezi)
 diğer mesajlar gibi `suppressed` saklanır.
 
+Paralel dönemde (Geçiş Merkezi veri aktarımı / paralel kipi) santral ve TV ücreti (`PS`) RS PMS folyosuna yazılmaz: asıl folyo eski
+PMS'tedir. Kayıt `pms_pbx_calls`'ta `rejected` / `parallel_period` olarak tutulur, arayüze `PA AS=NG` döner. Geçiş tamamlanınca ücretler
+kendiliğinden yazılır; paralelde gelen kayıt (aynı `P#`) sonradan yazılmaz.
+
 Genel Ayarlar → Gece kapanışı → **Gece kapanışı başı / sonu arayüzlere bildirilir** (`night_audit.interface_signal`):
 
 | Değer | Davranış |

@@ -5,7 +5,7 @@
     <input type="hidden" name="penalty_shown" value="1">
     @if ($penalty)
         <p class="text-[12.5px]">{{ $penalty['policy'] }} · {{ $penalty['rule'] }}</p>
-        <p><b data-penalty-amount>{{ $money($penalty['amount']) }} {{ $penalty['currency'] }}</b></p>
+        <p><b data-penalty-amount>{{ $money($penalty['amount']) }} {{ $penalty['currency'] }}</b>@if ($penalty['amount'] > 0) @if ($taxIncluded)<span class="text-[12px] text-muted">{{ __('pms.pol.tax_included') }}</span>@endif @endif</p>
     @else
         <p class="text-[12.5px] text-muted">{{ __('pms.pol.no_penalty') }}</p>
     @endif
@@ -15,7 +15,7 @@
     @endif
     @if ($canOverride)
         <div class="grid grid-cols-[9rem_1fr] gap-x-2 gap-y-1.5 items-center">
-            <label for="penalty_amount">{{ __('pms.pol.penalty_amount') }} ({{ $currency }})</label>
+            <label for="penalty_amount">{{ __('pms.pol.penalty_amount') }} ({{ $currency }}) @if ($taxIncluded)<span class="text-[12px] text-muted">{{ __('pms.pol.tax_included') }}</span>@endif</label>
             <input id="penalty_amount" name="penalty_amount" value="{{ $penalty ? $money($penalty['amount']) : '' }}" inputmode="decimal" class="input text-right w-32">
             <label for="penalty_reason">{{ __('pms.pol.penalty_reason') }}</label>
             <input id="penalty_reason" name="penalty_reason" maxlength="200" class="input">

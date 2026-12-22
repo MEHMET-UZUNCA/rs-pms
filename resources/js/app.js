@@ -58,18 +58,60 @@ document.addEventListener('click', (e) => {
 });
 // Pencere içindeki [data-remote="x"]: açılınca gridde seçili satırın data-url-x adresinden HTML bölümü yüklenir (ör. iptal cezası).
 async function loadRemote(modal) {
+    const submit = modal.querySelector('[data-modal-submit]');   // bölümsüz ya da [data-blocks-submit] varken onaylanamaz
+    if (submit) submit.disabled = true;
     for (const box of modal.querySelectorAll('[data-remote]')) {
         box.innerHTML = '';
         const key = box.dataset.remote;
         const row = document.getElementById(box.dataset.remoteGrid)?.querySelector('tr.is-selected');
-        const url = row?.dataset[`url${key[0].toUpperCase()}${key.slice(1)}`];
+        const url = box.dataset.remoteUrl ?? row?.dataset[`url${key[0].toUpperCase()}${key.slice(1)}`];
+        box.dataset.loading = url ?? '';
         if (!url) continue;
         try {
             const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-            if (res.ok) box.innerHTML = await res.text();
-        } catch { /* bölüm yüklenmezse pencere bölümsüz çalışır */ }
+            const html = res.ok ? await res.text() : '';
+            if (box.dataset.loading !== url) return;   // bu arada başka rezervasyon için açılmış: geç gelen yanıt yok sayılır
+            if (res.ok) {
+                box.innerHTML = html;
+                box.querySelectorAll('[data-fee-form]').forEach(updateFee);
+                box.querySelector('[data-autofocus]')?.focus();
+                if (submit) submit.disabled = !!box.querySelector('[data-blocks-submit]');
+            } else if (submit) box.textContent = T.notLoaded;
+        } catch { if (submit) box.textContent = T.connection; /* iptal penceresi bölümsüz de çalışır */ }
     }
 }
+
+// No-show ücreti ([data-fee-form]): seçilen yöntemin alanları açılır, folyoya yazılacak tutar anında görünür. Kuruş ve yüzdebir tamsayılarıyla
+// hesaplanır (ManualNoShow::percentOf ile aynı yuvarlama); ekrandaki tutar fee_shown ile gider, sunucu yeniden hesaplayıp karşılaştırır.
+function hundredths(value) {   // App\Support\AmountInput ile aynı kural: "1.250,50", "1250.5", "1.000" (bin)
+    let v = value.replace(/[\s\u00A0\u202F₺$€£]/g, '');
+    const comma = v.lastIndexOf(','), dot = v.lastIndexOf('.');
+    if (comma >= 0 && dot >= 0) v = comma > dot ? v.replaceAll('.', '').replace(',', '.') : v.replaceAll(',', '');
+    else if (comma >= 0) v = v.split(',').length > 2 ? v.replaceAll(',', '') : v.replace(',', '.');
+    else if (v.split('.').length > 2 || /^[1-9]\d{0,2}\.\d{3}$/.test(v)) v = v.replaceAll('.', '');
+    return /^\d*\.?\d*$/.test(v) && /\d/.test(v) ? Math.round(Number(v) * 100) : null;
+}
+function updateFee(form) {
+    const field = (name) => form.querySelector(`[name=${name}]`);
+    const shown = field('fee_shown'), result = form.querySelector('[data-fee-result]');
+    if (!shown || !result) return;
+    const method = form.querySelector('[name=fee_method]:checked')?.value;
+    form.querySelectorAll('[data-fee-part]').forEach((part) => {
+        part.hidden = part.dataset.feePart !== method;
+        part.classList.toggle('hidden', part.hidden);
+        part.querySelectorAll('input').forEach((i) => { i.disabled = part.hidden || (i.name === 'fee_basis' && i.dataset.basisCents === undefined); });
+    });
+    let cents = null;
+    if (method === 'free') cents = 0;
+    if (method === 'amount') cents = hundredths(field('fee_amount').value);
+    if (method === 'percent') {
+        const basis = form.querySelector('[name=fee_basis]:checked')?.dataset.basisCents, percent = hundredths(field('fee_percent').value);
+        if (basis !== undefined && percent !== null && percent <= 10000) cents = Math.floor((Number(basis) * percent + 5000) / 10000);
+    }
+    shown.value = cents ?? '';
+    result.textContent = cents === null ? '—' : `${(cents / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${form.dataset.currency}`;
+}
+document.addEventListener('input', (e) => { const form = e.target.closest?.('[data-fee-form]'); if (form) updateFee(form); });
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches?.('select[data-submit-on-enter]')) { e.preventDefault(); e.target.form.requestSubmit(); }
 });
@@ -650,6 +692,26 @@ document.addEventListener('click', (e) => {
     select.dispatchEvent(new Event('change', { bubbles: true }));
     document.querySelector('[data-tab-button="reservation"]')?.click();
     select.focus();
+});
+
+// Rezervasyon kartı: çocuk toplamı yaş kategorilerinin toplamıdır; doğum tarihinden önerilen dağılım "uygula" ile alanlara yazılır (F10 ile kaydedilir)
+const childTotal = () => {
+    const out = document.querySelector('[data-child-total]');
+    const note = document.querySelector('[data-child-other-note]');
+    if (note) note.hidden = !(parseInt(document.querySelector('[data-child-band][name=child_other]')?.value, 10) > 0);
+    if (out) out.textContent = [...document.querySelectorAll('[data-child-band]')].reduce((sum, i) => sum + (parseInt(i.value, 10) || 0), 0);
+};
+document.addEventListener('input', (e) => { if (e.target.matches('[data-child-band]')) childTotal(); });
+document.addEventListener('click', (e) => {
+    const box = e.target.closest('[data-child-apply]')?.closest('[data-child-suggest]');
+    if (!box) return;
+    Object.entries(JSON.parse(box.dataset.childSuggest)).forEach(([name, count]) => {
+        const input = document.querySelector(`[data-child-band][name="${name}"]`);
+        if (input) { input.value = count; input.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+    childTotal();
+    box.remove();
+    document.querySelector('[data-child-band]')?.focus();
 });
 
 // Tümünü seç (Kat Hizmetleri oda listesi)

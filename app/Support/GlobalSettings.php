@@ -81,7 +81,7 @@ class GlobalSettings
             'slip_type' => ['int', 4], 'division' => ['text:10', null], 'department' => ['text:10', null],
         ],
         'profile' => [
-            'default_language' => ['lang', 'tr'], 'default_country' => ['country', 'TR'], 'inactive_after_days' => ['int', 90],
+            'default_language' => ['lang', 'tr'], 'default_country' => ['country', 'TR'],
             'zip_upper_case' => ['bool', true], 'duplicate_search' => ['bool', true], 'check_duplicates_after_edit' => ['bool', true], 'duplicate_search_name_only' => ['bool', true], 'phone_country_code' => ['text:5', '90'],
             'show_more_fields' => ['bool', true], 'no_mailing_on_new_profile' => ['bool', false],
         ],

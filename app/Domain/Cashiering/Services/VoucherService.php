@@ -90,7 +90,7 @@ class VoucherService
                 'valid_from' => $bd, 'valid_until' => $bd, 'actual_from' => $bd, 'opened_business_date' => $bd, 'opened_by' => $userId,
             ]);
             $sale = $this->postings->charge($folio, TransactionCode::query()->findOrFail($saleCodeId), (float) $v->amount, 1, 'Voucher '.$v->number,
-                ['posted_by' => $userId, 'no_routing' => true, 'reference' => $v->number]);
+                ['posted_by' => $userId, 'no_routing' => true, 'reference' => $v->number, 'amount_is_gross' => true]);
             $this->postings->payment($folio, $paymentCode, (float) $v->amount, $paymentCode->name.' — Voucher '.$v->number,
                 ['posted_by' => $userId, 'cashier_shift_id' => $shiftId, 'reference' => $v->number]);
             $folio->refresh()->update(['status' => 'closed', 'closed_business_date' => $bd, 'closed_by' => $userId, 'actual_until' => $bd]);

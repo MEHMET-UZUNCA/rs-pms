@@ -5,6 +5,7 @@ namespace Tests\Feature\Http;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\FolioService;
+use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Models\TransactionCode;
@@ -32,11 +33,11 @@ class PostingAdjustTest extends DomainTestCase
         $this->res = Reservation::whereHas('profile', fn ($q) => $q->where('last_name', 'Yılmaz'))->firstOrFail();
     }
 
-    private function charge(float $amount): Posting
+    private function charge(float $amount, array $extra = []): Posting
     {
         $folio = app(FolioService::class)->window($this->res, 1);
 
-        return app(PostingService::class)->charge($folio, TransactionCode::query()->findOrFail($this->code('100')), $amount, 1, null, ['no_routing' => true, 'posted_by' => $this->admin->id]);
+        return app(PostingService::class)->charge($folio, TransactionCode::query()->findOrFail($this->code('100')), $amount, 1, null, ['no_routing' => true, 'posted_by' => $this->admin->id] + $extra);
     }
 
     private function reason(string $code): int
@@ -109,5 +110,70 @@ class PostingAdjustTest extends DomainTestCase
         DB::table('pms_reason_codes')->where('id', $this->reason('OTHER'))->update(['requires_note' => true]);
         $this->expectException(PostingException::class);
         $postings->adjust($copy, 10, $this->reason('OTHER'), ' ', $this->admin->id);
+    }
+
+    private function live(int $folio): array
+    {
+        return Posting::query()->where('folio_id', $folio)->whereNull('reversed_by_id')->whereNull('reversal_of_id')->orderBy('id')->pluck('amount')->map(fn ($a) => (float) $a)->all();
+    }
+
+    /** Aktarılan kayıt düzeltmeleriyle birlikte gider: eski pencere boşalır, hedefte net tutar (vergi ve döviz aslıyla) kalır; art arda ve geri aktarmada da. */
+    public function test_adjustments_move_with_the_posting(): void
+    {
+        $postings = app(PostingService::class);
+        $w = fn (int $n) => app(FolioService::class)->window($this->res, $n);
+        $c = $this->charge(1000, ['foreign_currency' => 'EUR', 'foreign_amount' => 20, 'exchange_rate' => 50]);
+        [$one, $before] = [$this->live($w(1)->id), (float) $w(1)->balance];
+        $postings->adjust($c->fresh(), 100, $this->reason('GOOD'), 'ilk', $this->admin->id);
+        $postings->adjust($c->fresh(), 50, $this->reason('PRICE'), null, $this->admin->id);
+
+        // ekrandan: düzeltme de seçiliyse ikinci kez aktarılmaya çalışılmaz; iletide net tutar
+        $adj = Posting::query()->where('adjustment_of_id', $c->id)->orderBy('id')->pluck('id')->all();
+        $this->actingAs($this->admin)->post("/folios/postings/{$c->id}/transfer", ['window' => 2, 'posting_ids' => [$c->id, $adj[0]]])->assertSessionHas('status', fn ($m) => ! str_contains($m, '1.000,00'));
+        $this->assertSame([1000.0, -100.0, -50.0], $this->live($w(2)->id));
+        $this->assertSame([850.0, $before - 1000], [(float) $w(2)->balance, (float) $w(1)->balance]);
+        $this->assertSame(array_slice($one, 0, -1), $this->live($w(1)->id));
+
+        $copy = $c->fresh()->live();
+        $rows = Posting::query()->where('folio_id', $w(2)->id)->get();
+        $this->assertEqualsWithDelta(17.0, $rows->sum(fn ($p) => (float) $p->foreign_amount), 0.001);
+        $this->assertEqualsWithDelta((float) $c->tax_amount * 0.85, $rows->sum(fn ($p) => (float) $p->tax_amount), 0.021);
+        $first = $rows->firstWhere('amount', -100);
+        $this->assertSame([$c->id, $this->reason('GOOD'), 'ilk', $adj[0]], [(int) $first->adjustment_of_id, (int) $first->reason_code_id, $first->note, (int) $first->transfer_from_id]);
+
+        $third = $postings->transfer($copy, $w(3), $this->admin->id);
+        $this->assertSame([[], [1000.0, -100.0, -50.0], -150.0], [$this->live($w(2)->id), $this->live($w(3)->id), $postings->adjustedTotal($third)]);
+        $back = $postings->transfer($third, $w(1), $this->admin->id);
+        $this->assertSame([$before - 150, 0.0, 0.0], [(float) $w(1)->balance, (float) $w(2)->balance, (float) $w(3)->balance]);
+        // sınır ve düzeltmeyi çevirme kopyada da çalışır
+        foreach ($postings->adjustmentsOf($back) as $a) {
+            $postings->reverse($a, null, null, $this->admin->id);
+        }
+        $postings->reverse($back->fresh(), null, null, $this->admin->id);
+        $this->assertSame($before - 1000, (float) $w(1)->balance);
+        // rapor düzeltmeyi yapıldığı folyoda bir kez sayar
+        $property = Property::findOrFail($this->property);
+        $day = $property->current_business_date->toImmutable();
+        $this->assertCount(2, collect(app(ReportBuilder::class)->run('adjustments', $property, ['from' => $day, 'to' => $day])['rows'])->where('kind', 'Partial adjustment'));
+    }
+
+    /** Daha önce tek başına başka pencereye alınmış düzeltme de kaydın yeni penceresine gelir; faturalı düzeltme varsa kayıt aktarılmaz. */
+    public function test_separated_adjustment_follows_and_invoiced_adjustment_blocks(): void
+    {
+        $postings = app(PostingService::class);
+        $w = fn (int $n) => app(FolioService::class)->window($this->res, $n);
+        $c = $this->charge(400);
+        $postings->transfer($postings->adjust($c, 100, $this->reason('GOOD'), null, $this->admin->id), $w(3), $this->admin->id);
+        $postings->transfer($c->fresh(), $w(2), $this->admin->id);
+        $this->assertSame([[400.0, -100.0], []], [$this->live($w(2)->id), $this->live($w(3)->id)]);
+
+        $live = Posting::query()->where('folio_id', $w(2)->id)->where('amount', -100)->sole();
+        $postings->charge($w(4), TransactionCode::query()->findOrFail($this->code('100')), 10, 1, null, ['no_routing' => true, 'posted_by' => $this->admin->id]);
+        $invoices = app(InvoiceService::class);
+        $invoice = $invoices->issue($w(4), $invoices->defaultBillTo($w(4)), $this->admin->id);
+        DB::table('pms_postings')->where('id', $live->id)->update(['invoice_id' => $invoice]);
+        $before = Posting::query()->count();
+        $this->actingAs($this->admin)->post('/folios/postings/'.$c->fresh()->live()->id.'/transfer', ['window' => 1])->assertSessionHas('error', __('pms.adjust.err_transfer_invoiced'));
+        $this->assertSame([$before, [400.0, -100.0]], [Posting::query()->count(), $this->live($w(2)->id)]);
     }
 }

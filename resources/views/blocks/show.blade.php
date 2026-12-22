@@ -52,7 +52,7 @@
                         <div><label class="field-label" for="pu-adults">{{ __('pms.card.adults') }}</label><input id="pu-adults" name="adults" type="number" min="1" max="6" value="{{ old('adults', 2) }}" class="input text-right"></div>
                         <div><label class="field-label" for="pu-type2">{{ __('pms.card.reservation_type') }}</label>
                             <select id="pu-type2" name="reservation_type_id" class="input">@foreach ($types as $t)<option value="{{ $t->id }}" @selected((int) old('reservation_type_id') === (int) $t->id)>{{ $t->code }} {{ $t->name }}</option>@endforeach</select></div>
-                        <div><label class="field-label" for="pu-arr">{{ __('pms.res.arrival') }}</label><input id="pu-arr" name="arrival_date" value="{{ old('arrival_date', $d($block->start_date)) }}" class="input" autocomplete="off"></div>
+                        <div><label class="field-label" for="pu-arr">{{ __('pms.res.arrival') }}</label><input id="pu-arr" name="arrival_date" value="{{ old('arrival_date', $d($block->start_date->lt($bd) ? $bd : $block->start_date)) }}" class="input" autocomplete="off"></div>
                         <div><label class="field-label" for="pu-dep">{{ __('pms.res.departure') }}</label><input id="pu-dep" name="departure_date" value="{{ old('departure_date', $d($block->end_date)) }}" class="input" autocomplete="off"></div>
                         <div class="col-span-full"><label class="field-label" for="pu-names">{{ __('pms.block.rooming_list') }}</label>
                             <textarea id="pu-names" name="names" rows="3" class="input !h-auto py-1" placeholder="{{ __('pms.block.rooming_hint') }}">{{ old('names') }}</textarea></div>
@@ -67,6 +67,7 @@
                     @php $dates = $grid->first()->keys(); @endphp
                     <div class="flex items-center gap-2 mb-1"><b>{{ __('pms.block.grid') }}</b><span class="text-[12px] text-muted">{{ __('pms.block.grid_hint') }}</span>
                         @if ($canEdit && $open)<button class="btn btn-primary ml-auto" data-hotkey="alt+q">{{ __('pms.common.save') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">Alt+Q</span></button>@endif</div>
+                    @include('blocks._overbook-approval', ['where' => 'grid'])
                     <div class="overflow-x-auto"><table class="grid-table text-[12.5px]">
                         <thead><tr><th class="sticky left-0 bg-panel">{{ __('pms.res.room_type') }}</th>
                             @foreach ($dates as $date)<th class="text-center whitespace-nowrap px-1">{{ \Illuminate\Support\Carbon::parse($date)->format('d.m') }}<br><span class="font-normal text-muted">{{ \Illuminate\Support\Carbon::parse($date)->translatedFormat('D') }}</span></th>@endforeach</tr></thead>
@@ -76,8 +77,8 @@
                                 @foreach ($dates as $date)
                                     @php $c = $days[$date] ?? null; @endphp
                                     <td class="text-center px-1">@if ($c)
-                                        <input name="q[{{ $typeId }}][{{ $date }}]" value="{{ $c->allotted }}" inputmode="numeric" class="input w-12 h-7 text-center px-1" @disabled(! $canEdit || ! $open || $date < $bd->toDateString()) aria-label="{{ $date }}">
-                                        <input name="rate[{{ $typeId }}][{{ $date }}]" value="{{ $c->rate_override !== null ? number_format((float) $c->rate_override, 2, ',', '') : '' }}" inputmode="decimal" placeholder="{{ __('pms.block.rate_ph') }}"
+                                        <input name="q[{{ $typeId }}][{{ $date }}]" value="{{ old('q.'.$typeId.'.'.$date, $c->allotted) }}" inputmode="numeric" class="input w-12 h-7 text-center px-1" @disabled(! $canEdit || ! $open || $date < $bd->toDateString()) aria-label="{{ $date }}">
+                                        <input name="rate[{{ $typeId }}][{{ $date }}]" value="{{ old('rate.'.$typeId.'.'.$date, $c->rate_override !== null ? number_format((float) $c->rate_override, 2, ',', '') : '') }}" inputmode="decimal" placeholder="{{ __('pms.block.rate_ph') }}"
                                             class="input w-16 h-6 text-right px-1 mt-0.5 text-[11px]" data-block-rate @disabled(! $canEdit || ! $open || $date < $bd->toDateString()) aria-label="{{ __('pms.block.night_rate') }} {{ $date }}">
                                         <div class="text-[11px] text-muted">{{ $c->picked_up }}@if ($c->released) · <span class="text-danger" title="{{ __('pms.block.released') }}">−{{ $c->released }}</span>@endif</div>
                                     @endif</td>

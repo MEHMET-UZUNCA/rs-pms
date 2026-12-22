@@ -251,7 +251,7 @@ class LiveSyncService
                             throw new KeptManual;
                         }
                         $this->reservations->changeDates($r, $r->arrival_date->toDateString(), (string) $rec['departure'], $userId,
-                            $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure'], $r));
+                            $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure'], $r), allowPast: true);
                     }, false);
                 $r->refresh();
             }

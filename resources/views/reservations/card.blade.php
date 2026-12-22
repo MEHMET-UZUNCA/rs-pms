@@ -8,6 +8,7 @@
     $tabs = ['reservation' => '1', 'inventory' => '2', 'profiles' => '3', 'packages' => '4', 'rates' => '5', 'features' => '6',
         'credit_card' => '7', 'fixed_charges' => '8', 'notes' => '9', 'meal_plan' => '0', 'options' => 'alt+o'];
     $locked = in_array($r->status, ['cancelled', 'no_show', 'checked_out'], true);
+    $canNoShow = ! $new && in_array($r->status, ['confirmed', 'tentative'], true) && \Illuminate\Support\Facades\Gate::allows('permission', 'reservations.edit');
 @endphp
 @section('title', $title)
 @section('content')
@@ -94,8 +95,21 @@
                     <input id="departure_date" name="departure_date" value="{{ old('departure_date', $date($r->departure_date)) }}" class="input @error('departure_date') input-error @enderror" required data-date></div>
                 <div><label class="field-label" for="adults">{{ __('pms.card.adults') }} *</label>
                     <input id="adults" name="adults" type="number" min="1" max="20" value="{{ $v('adults', 2) }}" class="input" required></div>
-                <div><label class="field-label" for="children">{{ __('pms.card.children') }}</label>
-                    <input id="children" name="children" type="number" min="0" max="20" value="{{ $v('children', 0) }}" class="input"></div>
+                <div class="flex flex-col"><span class="field-label">{{ __('pms.card.children') }}</span>
+                    <output class="input !flex items-center bg-surface text-muted" data-child-total>{{ collect($childInputs)->sum(fn ($c) => (int) old($c->field, $c->count)) }}</output></div>
+                {{-- Çocuk yaş kategorileri (Fidelio CA1 / CA2 / CA3 / Other CA); toplam çocuk bunların toplamıdır --}}
+                <div class="col-span-2 md:col-span-4 grid grid-cols-2 md:grid-cols-4 gap-2" data-child-bands>
+                    @foreach ($childInputs as $c)
+                        <div><label class="field-label" for="{{ $c->field }}">{{ $c->label }} <span class="text-muted font-normal">{{ $c->band === \App\Domain\Reservations\Support\ChildCategories::OTHER ? __('pms.child.other_free') : $c->hint }}</span></label>
+                            <input id="{{ $c->field }}" name="{{ $c->field }}" type="number" min="0" max="20" value="{{ old($c->field, $c->count) }}" class="input @error('children') input-error @enderror" title="{{ $c->hint }}" data-child-band></div>
+                    @endforeach
+                    <p class="col-span-full text-[12px] text-muted" data-child-other-note @if (! collect($childInputs)->firstWhere('field', 'child_other')->count) hidden @endif>{{ __('pms.child.note') }}</p>
+                    @if ($childSuggest)
+                        <div class="col-span-full flex flex-wrap items-center gap-2 text-[12px] text-brand-700" data-child-suggest="{{ json_encode($childSuggest) }}">
+                            <span>{{ __('pms.child.suggest', ['list' => \App\Domain\Reservations\Support\ChildCategories::label((int) $r->property_id, array_combine([1, 2, 3, 4], array_values($childSuggest)))]) }}</span>
+                            <button type="button" class="btn !h-6 !px-2" data-child-apply>{{ __('pms.child.apply') }}</button></div>
+                    @endif
+                </div>
                 @php $lateCo = $v('etd') && substr((string) $v('etd'), 0, 5) > $checkOutTime; @endphp
                 <div><label class="field-label" for="eta">{{ __('pms.card.eta') }}</label>
                     <input id="eta" name="eta" type="time" value="{{ substr((string) $v('eta'), 0, 5) }}" class="input @error('eta') input-error @enderror"></div>
@@ -664,10 +678,12 @@
         @if (! $new && \Illuminate\Support\Facades\Gate::allows('permission', 'cashiering.billing') && \App\Support\GlobalSettings::value((int) $r->property_id, 'billing', 'proforma_invoice'))<a href="{{ route('reservations.proforma', $r) }}" class="btn" data-proforma-link>{{ __('pms.proforma.button') }}</a>@endif
         @if (! $new && \App\Domain\Migration\LegacyRawRecordView::forReservation($r) !== null)<a href="{{ route('reservations.fidelio', $r) }}" class="btn" data-legacy-record-link>{{ __('pms.legacy_record.button') }}</a>@endif
         @if (! $new && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))<a href="{{ route('attachments.index', ['reservations', $r->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) $r->property_id, 'reservation', (int) $r->id)]) }}</a>@endif
+        @if ($canNoShow)<button type="button" class="btn" data-modal-open="no-show-dialog" data-hotkey="alt+h">{{ __('pms.nsh.button') }} <span class="kbd">Alt+H</span></button>@endif
         @unless ($locked)<button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.card.save') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>@endunless
         <a href="{{ route('reservations.navigator', $new ? [] : ['selected' => $r->id, 'no' => $r->confirmation_number]) }}" @class(['btn', 'ml-auto' => $locked]) data-hotkey="escape">{{ __('pms.common.close') }} <span class="kbd">Esc</span></a>
     </div>
 </form>
+@if ($canNoShow) @include('reservations._no-show-dialog', ['reservation' => $r]) @endif
 @unless ($new)
     <form method="POST" action="{{ route('reservations.board', $r) }}" id="board-form" hidden>@csrf</form>
     <form method="POST" action="{{ route('reservations.fixed-charges.store', $r) }}" id="fixed-charge-form" hidden>@csrf</form>

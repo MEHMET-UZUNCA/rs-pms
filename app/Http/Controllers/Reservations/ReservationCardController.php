@@ -19,6 +19,7 @@ use App\Domain\Reservations\Services\BookingRules;
 use App\Domain\Reservations\Services\ReservationExtrasService;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\ChildCategories;
 use App\Domain\Reservations\Support\ReservationOptions;
 use App\Http\Controllers\Controller;
 use App\Rules\NotMergedProfile;
@@ -29,6 +30,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use App\Domain\Inventory\Support\RoomConnections;
+use App\Domain\Inventory\Support\RoomLock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -61,13 +63,14 @@ class ReservationCardController extends Controller
             if (! $request->query('departure')) {
                 $departure = $arrival->addDays(max(1, (int) $copy->nights));
             }
-            $copied = array_filter($copy->only(['profile_id', 'room_type_id', 'rate_code_id', 'adults', 'children', 'reservation_type_id', 'market_segment_id',
+            $copied = array_filter($copy->only(['profile_id', 'room_type_id', 'rate_code_id', 'adults', 'reservation_type_id', 'market_segment_id',
                 'source_code_id', 'company_profile_id', 'agent_profile_id', 'guarantee_type']), fn ($v) => $v !== null);
         }
+        $bands = $copy ? $copy->childBands() : ChildCategories::fromQuery($request);
 
         return $this->card(new Reservation(($copied ?? []) + array_filter([
             'arrival_date' => $arrival, 'departure_date' => $departure, 'nights' => $arrival->diffInDays($departure),
-            'adults' => max(1, min(9, (int) $request->query('adults', 2))), 'children' => max(0, min(9, (int) $request->query('children', 0))),
+            'adults' => max(1, min(9, (int) $request->query('adults', 2))), 'children' => array_sum($bands), ...ChildCategories::columns($bands),
             'rate_code_id' => DB::table('pms_rate_codes')->where('property_id', $property->id)->where('id', (int) $request->query('rate'))->value('id'),
             'room_charges_allowed' => true, 'guarantee_type' => 'none', 'status' => 'confirmed', 'is_walk_in' => $request->boolean('walkin'),
             'room_id' => $room?->id,
@@ -106,10 +109,11 @@ class ReservationCardController extends Controller
                 if ($request->boolean('waitlist') && ! empty($data['room_id'])) {   // HATA-123: bekleme listesine oda verilmez
                     throw new ReservationException(__('pms.res.err_waitlist_room'));
                 }
+                RoomLock::rooms([$data['room_id'] ?? null]);   // tek kilit sırası: oda, müsaitlikten önce
                 $reservation = $service->create(array_merge($this->fields($data), $request->boolean('waitlist') ? ['status' => 'waitlist'] : [], [
                     'property_id' => $property->id, 'profile_id' => $profileId,
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
-                    'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'manual_amount' => $data['manual_amount'],
+                    'child_bands' => $this->childBands($data, null), 'manual_amount' => $data['manual_amount'],
                     'manual_reason_code_id' => $data['manual_reason_code_id'] ?? null,
                 ]), $request->user()->id);
                 $this->auditManual($reservation, [], $data);
@@ -144,10 +148,11 @@ class ReservationCardController extends Controller
                 (int) $x->room_type_id];   // parti 6: günlük kısıtlama oda tipine bağlı olabilir
             $before = $key($reservation);
             // Düşük (a): ön faturalı (yazılmış) gecelere dokunulmaz; fiyatı etkileyen alan değişirse kullanıcı uyarılır
-            $priceKey = fn (Reservation $x) => [(int) $x->adults, (int) $x->children, (int) $x->child_band_1, (int) $x->rate_code_id, (int) $x->room_type_id];
+            $priceKey = fn (Reservation $x) => [(int) $x->adults, $x->childBands(), (int) $x->rate_code_id, (int) $x->room_type_id];
             $priceBefore = $priceKey($reservation);
             $advanced = app(AdvanceBillService::class)->advancedNights($reservation, app(Property::class)->current_business_date->toDateString());
             DB::transaction(function () use ($service, $reservation, $data, $request, $before, $key) {
+                $service->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
                 RecordLock::assertUnchanged($request, $reservation);   // HATA-9: başka kullanıcı arada kaydettiyse kaydetme
                 $oldNights = $this->expectedAmounts($reservation);
                 $oldLimit = [$reservation->credit_limit, (bool) $reservation->credit_limit_unlimited];
@@ -157,8 +162,8 @@ class ReservationCardController extends Controller
                 }
                 $service->update($reservation, array_merge($this->fields($data), [
                     'arrival_date' => $data['arrival_date'], 'departure_date' => $data['departure_date'],
-                    'child_bands' => [1 => (int) ($data['children'] ?? 0)], 'room_id' => $data['room_id'] ?? null,
-                    'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
+                    'room_id' => $data['room_id'] ?? null, 'room_move_reason_id' => $data['room_move_reason_id'] ?? null,
+                    'child_bands' => $this->childBands($data, $reservation),
                 ] + ($data['manual_amount'] !== null ? ['manual_amount' => $data['manual_amount'], 'manual_reason_code_id' => $data['manual_reason_code_id']] : [])), $request->user()->id);
                 // Suite8 "Do not move": işaretleme oda değişikliğinden sonra uygulanır (aynı kayıtta işaretleyip oda değiştirmek engellenmez)
                 if ($request->has('is_room_locked') && (bool) $reservation->fresh()->is_room_locked !== $request->boolean('is_room_locked')) {
@@ -283,6 +288,8 @@ class ReservationCardController extends Controller
             'departure_date' => ['required', 'date', 'after_or_equal:arrival_date'],
             'adults' => ['required', 'integer', 'min:1', 'max:20'],
             'children' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'child_band_1' => ['nullable', 'integer', 'min:0', 'max:20'], 'child_band_2' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'child_band_3' => ['nullable', 'integer', 'min:0', 'max:20'], 'child_other' => ['nullable', 'integer', 'min:0', 'max:20'],
             'room_type_id' => ['required', 'integer', $active('pms_room_types', 'room_type_id')],
             'room_id' => ['nullable', 'integer', $own('pms_rooms'), function ($attribute, $value, $fail) use ($request) {
                 // Oda, kartta seçili oda tipinden olmalı (ekrandaki liste de tipe göre süzülür)
@@ -325,6 +332,10 @@ class ReservationCardController extends Controller
         ]) + ['manual_amount' => null, 'manual_reason_code_id' => null, 'room_charges_allowed' => $request->boolean('room_charges_allowed'), 'is_walk_in' => $request->boolean('is_walk_in'),
             'is_day_use' => $request->boolean('is_day_use'), 'features_sent' => $request->boolean('features_sent'), 'card_remove' => $request->boolean('card_remove')];
 
+        if (array_sum(ChildCategories::fromInput($data) ?? []) > 20) {
+            throw ValidationException::withMessages(['children' => __('pms.child.err_total', ['max' => 20])]);
+        }
+
         if (($data['wants_turndown'] ?? null) === null) {
             unset($data['wants_turndown']);
         } else {
@@ -357,6 +368,20 @@ class ReservationCardController extends Controller
         }
 
         return $data;
+    }
+
+    /**
+     * Karttan gelen çocuk dağılımı. Yalnız çocuk sayısı gönderen eski istek: sayı değişmediyse dağılım korunur, değiştiyse (yaş
+     * bilinmediğinden) hepsi CA1.
+     *
+     * @return array<int, int>
+     */
+    private function childBands(array $data, ?Reservation $reservation): array
+    {
+        $current = $reservation?->childBands() ?? [];
+
+        return ChildCategories::fromInput($data, $current)
+            ?? ((int) ($data['children'] ?? 0) === array_sum($current) ? $current : [1 => (int) ($data['children'] ?? 0)]);
     }
 
     /** Kartta düzenlenen rezervasyon alanları (tarih, oda ve fiyat servis tarafından işlenir). */
@@ -465,7 +490,11 @@ class ReservationCardController extends Controller
         try {
             $service->unshare($reservation, $request->user()->id);
         } catch (ReservationException $e) {
-            return back()->with('error', $e->getMessage());
+            // Ayrılan misafir bir oda daha tutar: overbooking'e düşerse yetkili "yine de" ile onaylar
+            $retry = str_starts_with($e->getMessage(), self::OVERBOOK_MARK) && Gate::allows('permission', 'reservations.overbooking')
+                ? route('reservations.unshare', $reservation) : null;
+
+            return back()->with('error', $e->getMessage())->with('overbook_retry', $retry)->with('overbook_method', $retry ? 'DELETE' : null);
         }
 
         return back()->with('status', __('pms.share.removed'));
@@ -499,6 +528,7 @@ class ReservationCardController extends Controller
 
         return view('reservations.card', [
             'r' => $reservation,
+            'childInputs' => ChildCategories::inputs($p, $reservation->childBands()), 'childSuggest' => ChildCategories::suggest($reservation),
             'roomTypes' => $list('pms_room_types', 'sort', 'room_type_id'), 'rateCodes' => $list('pms_rate_codes', 'code', 'rate_code_id'),
             'promotions' => $list('pms_promotions', 'code', 'promotion_id'), 'types' => $list('pms_reservation_types', 'code', 'reservation_type_id'),
             'segments' => $list('pms_market_segments'), 'sources' => $list('pms_source_codes'),
@@ -599,7 +629,8 @@ class ReservationCardController extends Controller
             'specials' => DB::table('pms_reservation_special_requests as x')->join('pms_special_requests as s', 's.id', '=', 'x.special_request_id')
                 ->where('x.reservation_id', $r->id)->orderBy('s.code')->get(['x.id', 'x.note', 's.code', 's.name']),
             'amenities' => DB::table('pms_reservation_amenities as x')->join('pms_amenities as a', 'a.id', '=', 'x.amenity_id')
-                ->where('x.reservation_id', $r->id)->orderBy('x.deliver_date')->get(['x.*', 'a.code', 'a.name']),
+                ->where('x.reservation_id', $r->id)->orderBy('x.deliver_date')->get(['x.*', 'a.code', 'a.name'])
+                ->each(fn ($x) => $x->today = app(ReservationOptionsService::class)->amenityDayStatus($r, $x)),
             'transports' => DB::table('pms_reservation_transports as x')->join('pms_transport_types as t', 't.id', '=', 'x.transport_type_id')
                 ->where('x.reservation_id', $r->id)->orderBy('x.direction')->orderBy('x.pickup_at')->get(['x.*', 't.code', 't.name']),
             'authorizations' => DB::table('pms_billing_authorizations')->where('reservation_id', $r->id)->orderBy('id')->get(),

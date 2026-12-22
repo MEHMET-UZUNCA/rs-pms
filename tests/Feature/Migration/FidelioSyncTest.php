@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Migration;
 
+use App\Domain\Migration\Center\MigrationCenter;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioSource;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Setup\FidelioSyncController;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -540,6 +542,14 @@ class FidelioSyncTest extends DomainTestCase
         $comp = DB::table('pms_reservations')->where('legacy_id', '9006')->value('id');
         $this->assertTrue((bool) DB::table('pms_reservation_nights')->where('reservation_id', $comp)->value('is_complimentary'));
         $this->assertSame($bd->subDay()->toDateString(), $this->sync->settings($this->property)['fidelio_closed_date']);
+
+        // Yazan (aktarım) ile okuyanlar aynı anahtarı kullanır: Geçiş Merkezi'nin eski PMS açık günü ve pms:health paralel dönem satırı
+        $this->assertSame($bd->toDateString(), MigrationCenter::legacyOpenDay($this->property));
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        MigrationSettings::forget($this->property);
+        Artisan::call('pms:health', ['--json' => true, '--min-free-gb' => 0.1]);
+        $audit = collect(json_decode(Artisan::output(), true)['checks'])->firstWhere('check', 'Gece kapanışı (RCK)');
+        $this->assertStringContainsString('Fidelio açık günü '.$bd->toDateString(), $audit['detail']);
     }
 
     public function test_settings_screen_saves_encrypted_password_settings_and_controls(): void

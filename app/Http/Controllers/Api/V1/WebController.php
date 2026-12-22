@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Inventory\Models\RoomType;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\RateCalculator;
+use App\Domain\Reservations\Support\ChildCategories;
 use App\Http\Controllers\Controller;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -25,8 +27,7 @@ class WebController extends Controller
     public function roomTypes(): JsonResponse
     {
         $p = app(Property::class);
-        $types = DB::table('pms_room_types')->where('property_id', $p->id)->where('is_pseudo', false)->where('is_bookable_online', true)->whereNull('deleted_at')
-            ->orderBy('sort')->get();
+        $types = RoomType::query()->online($p->id)->orderBy('sort')->get();
         // Oda tipinin özellikleri: o tipteki odalarda bulunan özellikler (Sea View, French Bed …)
         $features = DB::table('pms_room_feature_room as rf')->join('pms_room_features as f', 'f.id', '=', 'rf.room_feature_id')
             ->join('pms_rooms as r', 'r.id', '=', 'rf.room_id')->whereIn('r.room_type_id', $types->pluck('id'))
@@ -72,10 +73,10 @@ class WebController extends Controller
             return response()->json(['error' => 'validation', 'message' => 'Arrival is in the past.'], 422);
         }
         $ages = $data['children'] ?? null ? array_map('intval', explode(',', $data['children'])) : [];
-        $bands = $this->childBands($p->id, $ages);
+        $bands = ChildCategories::fromAges($p->id, $ages);
         $adults = (int) $data['adults'];
 
-        $types = DB::table('pms_room_types')->where('property_id', $p->id)->where('is_pseudo', false)->where('is_bookable_online', true)->whereNull('deleted_at')
+        $types = RoomType::query()->online($p->id)
             ->when($data['room_type'] ?? null, fn ($q, $c) => $q->where('code', $c))->orderBy('sort')->get();
         $lastNight = $departure->subDay();
         $availability->rebuild($p->id, $arrival, $lastNight);
@@ -84,7 +85,7 @@ class WebController extends Controller
 
         $result = [];
         foreach ($types as $type) {
-            if ($adults + count($ages) > (int) $type->max_occupancy || $adults > max(1, (int) $type->max_adults)) {
+            if (! $type->fits($adults, count($ages))) {
                 continue;
             }
             $available = (int) DB::table('pms_inventory_daily')->where('property_id', $p->id)->where('room_type_id', $type->id)
@@ -127,18 +128,5 @@ class WebController extends Controller
     {
         return RateCode::where('property_id', app(Property::class)->id)->where('is_active', true)->where('is_public', true)
             ->with('package:id,code,name')->orderBy('sort')->orderBy('code')->get();
-    }
-
-    /** Çocuk yaşları → yaş kategorisi sayıları (CA1, CA2 …). Kategorisi olmayan yaş en büyük kategoriye sayılır. */
-    private function childBands(int $propertyId, array $ages): array
-    {
-        $bands = DB::table('pms_child_age_bands')->where('property_id', $propertyId)->orderBy('band')->get();
-        $counts = [];
-        foreach ($ages as $age) {
-            $band = $bands->first(fn ($b) => $age >= $b->age_from && $age <= $b->age_to)?->band ?? $bands->last()?->band ?? 1;
-            $counts[$band] = ($counts[$band] ?? 0) + 1;
-        }
-
-        return $counts;
     }
 }

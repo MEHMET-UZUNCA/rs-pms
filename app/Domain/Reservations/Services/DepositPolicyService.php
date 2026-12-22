@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
@@ -39,9 +40,22 @@ class DepositPolicyService
         $today = CarbonImmutable::parse(Property::query()->findOrFail($reservation->property_id)->current_business_date->toDateString());
         $arrival = CarbonImmutable::parse($reservation->arrival_date->toDateString());
         $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)->where('status', '!=', 'cancelled')
-            ->orderBy('stay_date')->pluck('amount')->map(fn ($a) => (float) $a);
+            ->orderBy('stay_date')->get(['amount', 'currency_code']);
+        // FD-11: istek otel para birimindedir; dövizli gece günün fiyat kodu kuruyla çevrilir
+        $rates = app(ExchangeRateService::class);
+        $currencies = $nights->pluck('currency_code')->unique()->mapWithKeys(fn ($c) => [(string) $c => $rates->rateCodeRate((int) $reservation->property_id, $c)]);
+        $noRate = $currencies->contains(null);
+        $nights = $nights->map(fn ($n) => round((float) $n->amount * (float) $currencies[(string) $n->currency_code], 2));
         $out = [];
         foreach (DB::table('pms_deposit_policy_rules')->where('policy_id', $policyId)->orderBy('id')->get() as $rule) {
+            if ($noRate && in_array($rule->amount_type, ['percent', 'nights'], true)) {   // kur girilmemiş: tutar hesaplanamaz, bekleyen istek olduğu gibi kalır
+                $pending = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('deposit_rule_id', $rule->id)->where('status', 'pending')->first(['due_date', 'amount']);
+                if ($pending) {
+                    $out[] = ['rule_id' => (int) $rule->id, 'due_date' => substr((string) $pending->due_date, 0, 10), 'amount' => (float) $pending->amount];
+                }
+
+                continue;
+            }
             $due = $rule->due_type === 'days_before_arrival' ? $arrival->subDays((int) $rule->due_days) : $today;
             $amount = match ($rule->amount_type) {
                 'percent' => $nights->sum() * (float) $rule->amount_value / 100,
@@ -114,13 +128,13 @@ class DepositPolicyService
         return true;
     }
 
-    /** İptalde politikadan gelen bekleyen talepler iptal olur (ödenmiş ve elle açılmış talep kalır; kısmi ödenmiş talep ödenen kadarıyla kapanır). */
+    /** Rezervasyon kapanınca (iptal, no-show, çıkış) bekleyen bütün talepler, elle açılmış olanlar da, iptal olur (HATA-96); ödenmiş talep kalır, kısmi ödenmiş talep ödenen kadarıyla kapanır. */
     public function cancelPending(Reservation $reservation): void
     {
-        $q = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->whereNotNull('deposit_rule_id')->where('status', 'pending');
+        $q = DB::table('pms_deposit_requests')->where('reservation_id', $reservation->id)->where('status', 'pending');
         $n = (clone $q)->where('paid_amount', '>', 0)->update(['status' => 'paid', 'amount' => DB::raw('paid_amount'), 'updated_at' => now()]);   // HATA-87: ödenen kısım kalır
         $n += (clone $q)->update(['status' => 'cancelled', 'updated_at' => now()]);
-        if ($n) {
+        if ($n || (float) $reservation->deposit_required != 0.0) {
             app(DepositService::class)->refresh($reservation);
         }
     }

@@ -11,6 +11,8 @@ use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Migration\DoubleOccupancy;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\BlockService;
+use App\Domain\Reservations\Services\ManualNoShow;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -297,6 +299,117 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertSame(['kept_manual'], array_slice($this->results('9101', 'room'), -1));
         $failed = DB::table('pms_migration_changes')->where('legacy_id', '9102')->where('field', 'room')->where('result', 'waiting')->value('note');
         $this->assertSame('Room occupied: '.$this->res('9101')->confirmation_number, MigrationNote::render($failed));
+    }
+
+    /** FD-3 eşitlemede de geçerli: kapanış yarıdayken giriş uygulanmaz ama raporlanır; kapanış tamamlanınca sonraki turda uygulanır. */
+    public function test_check_in_during_an_unfinished_audit_is_reported_and_applied_later(): void
+    {
+        $this->source->live = $this->rows('8901', $this->d(0), $this->d(3), 0, 'DBL3');
+        $this->sync();
+        $run = DB::table('pms_night_audit_runs')->insertGetId(['property_id' => $this->property, 'business_date' => $this->bd, 'status' => 'failed', 'trigger' => 'manual',
+            'started_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_night_audit_steps')->insert(['run_id' => $run, 'code' => 'no_shows', 'sequence' => 1, 'status' => 'done', 'started_at' => now()]);
+        $this->source->live = $this->rows('8901', $this->d(0), $this->d(3), 3, 'DBL3', ['RESERVATIONSTATUS' => 2]);
+        $this->assertSame(1, $this->sync()['failed']);
+        $this->assertSame('confirmed', $this->res('8901')->status);
+        $this->assertSame(['failed'], $this->results('8901', 'status'));
+
+        DB::table('pms_night_audit_runs')->where('id', $run)->update(['status' => 'completed']);
+        $this->sync();
+        $this->assertSame('in_house', $this->res('8901')->status, json_encode(DB::table('pms_migration_changes')->get(['field', 'result', 'note'])));
+        $this->assertSame(['failed', 'applied'], $this->results('8901', 'status'));
+    }
+
+    /** @return array{0: list<int>, 1: list<list<int|float>>} başlık ve geceler: CA1, CA2, CA3, Other CA, toplam (gecede ayrıca tutar) */
+    private function childCounts(string $legacy): array
+    {
+        $cols = ['child_band_1', 'child_band_2', 'child_band_3', 'child_other', 'children'];
+        $r = $this->res($legacy);
+        $nights = DB::table('pms_reservation_nights')->where('reservation_id', $r->id)->where('status', '<>', 'cancelled')->orderBy('stay_date')->get([...$cols, 'amount']);
+
+        return [array_map(fn ($c) => (int) $r->{$c}, $cols), $nights->map(fn ($n) => array_map(fn ($v) => (float) $v, array_values((array) $n)))->all()];
+    }
+
+    /**
+     * Kaynakta kategorisi yazılmamış çocuk Other CA'ya gelir, toplam = kategorilerin toplamı (başlık ve gece). Tutar hep kaynağınkidir: yeniden
+     * aktarım, uzatma ve karttan fiyat dışı kayıt yeniden fiyatlamaz.
+     */
+    public function test_children_without_a_category_arrive_as_other_and_amounts_stay(): void
+    {
+        DB::table('pms_rate_amounts')->update(['child_band_1' => 700, 'child_band_2' => 300]);
+        $kids = [
+            '8911' => [['CHILDREN' => 2], [0, 0, 0, 2, 2]],
+            '8912' => [['CHILDREN' => 3, 'CA2' => 1, 'OTHERCA' => 1], [0, 1, 0, 2, 3]],
+            '8913' => [['CHILDREN' => 1, 'CA1' => 1, 'CA2' => 1], [1, 1, 0, 0, 2]],
+            '8914' => [['CHILDREN' => 2, 'CA1' => 1, 'OTHERCA' => 1], [1, 0, 0, 1, 2]],
+        ];
+        $live = function (int $nights, int $calc = 0, array $extra = []) use ($kids) {
+            $this->source->live = [];
+            $room = 1;
+            foreach ($kids as $id => [$x]) {
+                $this->source->live = array_merge($this->source->live, $this->rows((string) $id, $this->d(0), $this->d($nights), $calc, 'DBL'.($room++), $x + $extra));
+            }
+            $this->sync();
+        };
+        $check = function (int $nights, string $step) use ($kids) {
+            foreach ($kids as $id => [, $want]) {
+                $this->assertSame([$want, array_fill(0, $nights, array_map('floatval', [...$want, 4500]))], $this->childCounts((string) $id), "$id $step");
+                $this->assertEquals($nights * 4500, $this->res((string) $id)->total_room_amount, "$id $step");
+            }
+        };
+        $live(2);
+        $check(2, 'ilk aktarım');
+        $live(2, 0, ['REMARKS' => 'Geç gelecek']);   // yeniden aktarım
+        $this->assertSame('Geç gelecek', $this->res('8911')->guest_comments);
+        $check(2, 'yeniden aktarım');
+        foreach (array_keys($kids) as $id) {
+            app(ReservationService::class)->update($this->res((string) $id), ['vip_level_id' => null, 'adults' => 2], $this->user->id);
+        }
+        $check(2, 'karttan kayıt');
+        $live(3);   // geliş öncesi uzatma
+        $check(3, 'tarih değişikliği');
+        $live(3, 3, ['RESERVATIONSTATUS' => 2]);
+        $this->assertSame('in_house', $this->res('8911')->status);
+        $live(4, 3, ['RESERVATIONSTATUS' => 2]);   // içeride uzatma
+        $check(4, 'içeride uzatma');
+    }
+
+    /** Kesin blok kapasiteyi doldurmuş ya da aşmış olsa da aktarım rezervasyonu yazar; onay istenmez, bloğun kaydı aşım artmadıkça sorulmaz. */
+    public function test_definite_block_over_capacity_does_not_stop_the_transfer(): void
+    {
+        $id = fn (string $t) => (int) DB::table($t)->where('property_id', $this->property)->value('id');
+        $blocks = app(BlockService::class);
+        $data = ['code' => 'KONGRE', 'name' => 'Kongre', 'type' => 'group', 'status' => 'definite', 'start_date' => $this->d(0), 'end_date' => $this->d(3),
+            'rate_code_id' => $id('pms_rate_codes'), 'market_segment_id' => $id('pms_market_segments'), 'source_code_id' => $id('pms_source_codes'), 'profile_id' => $id('pms_profiles')];
+        $block = SyncContext::run('live_sync', fn () => $blocks->save($this->property, $data, [$this->type => 20], null, null));   // 8 oda var
+        $this->assertSame('definite', $block->status);
+
+        $this->source->live = $this->rows('8921', $this->d(0), $this->d(2), 0, 'DBL3');
+        $this->sync();
+        $this->source->live = $this->rows('8921', $this->d(0), $this->d(2), 3, 'DBL3', ['RESERVATIONSTATUS' => 2]);
+        $this->sync();
+        $this->source->live = $this->rows('8921', $this->d(0), $this->d(4), 3, 'DBL3', ['RESERVATIONSTATUS' => 2]);
+        $this->assertSame(0, $this->sync()['failed'] ?? 0);
+        $this->assertSame(['in_house', $this->d(4)], [$this->res('8921')->status, $this->res('8921')->departure_date->toDateString()]);
+
+        $this->assertSame('Kongre 2', $blocks->save($this->property, ['name' => 'Kongre 2'] + $data, [$this->type => 20], $block, null)->name);
+        $this->assertSame(0, DB::table('pms_audit_logs')->where('action', 'overbooking_approved')->count());
+    }
+
+    /** Elle no-show personel değişikliğidir: kaynak hâlâ "rezerve" ya da "içeride" derken eşitleme ezmez, ücret kararı durur. */
+    public function test_manual_no_show_is_not_overwritten(): void
+    {
+        $this->source->live = $this->rows('8901', $this->bd, $this->d(3), 0);
+        $this->sync();
+        $r = $this->res('8901');
+        $this->assertSame('confirmed', $r->status);
+        app(ManualNoShow::class)->mark($r, ['method' => 'amount', 'amount' => 700.0], true, $this->user->id);
+        foreach ([0, 3] as $calculated) {   // rezerve, içeride
+            $this->source->live = $this->rows('8901', $this->bd, $this->d(4), $calculated, 'DBL3');
+            $this->sync();
+            $this->assertSame(['no_show', null, 'amount'], [$this->res('8901')->status, $this->res('8901')->room_id, $this->res('8901')->no_show_fee_method]);
+        }
+        $this->assertSame([700.0], DB::table('pms_postings')->where('reservation_id', $r->id)->pluck('amount')->map(fn ($a) => (float) $a)->all());
     }
 
     /**

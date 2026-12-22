@@ -339,6 +339,9 @@ class PbxService
         if (! $reservation) {
             return $reject('room_not_occupied', 'UR');
         }
+        if (MigrationSettings::for((int) $interface->property_id)->holdsInterfaceCharges()) {
+            return $reject('parallel_period', 'NG');   // paralel dönem: asıl folyo eski PMS'te, ücret oraya yazılır (çift olmasın)
+        }
         if (! $reservation->room_charges_allowed) {
             return $reject('no_post', 'NG');
         }
@@ -367,7 +370,7 @@ class PbxService
                     'idempotency_key' => 'pbx:'.$interface->id.':'.($seq ?: md5($in->text())).':'.$callAt,
                 ]);
                 DB::table('pms_pbx_calls')->insert($log + ['status' => 'posted', 'posting_id' => $posting->id]);
-            });
+            }, PostingService::ATTEMPTS);
         } catch (NightAuditRunningException) {
             return $reject(NightAuditRunningException::CODE, 'NA');   // FIAS AS=NA: gece kapanışı, santral sonra yeniden gönderir
         } catch (PostingException $e) {

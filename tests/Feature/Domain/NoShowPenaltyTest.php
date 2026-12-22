@@ -90,4 +90,17 @@ class NoShowPenaltyTest extends DomainTestCase
         $this->assertFalse($service->posted(Reservation::query()->findOrFail($this->res->id)));
         $this->assertNull($service->apply(Reservation::query()->findOrFail($this->res->id)));
     }
+
+    /** No-show adımı ile ceza arasında yeniden etkinleştirilen (ya da hiç no-show olmamış) rezervasyona ceza yazılmaz. */
+    public function test_reservation_that_is_not_a_no_show_any_more_gets_no_penalty(): void
+    {
+        $this->policy(true);
+        DB::table('pms_reservations')->where('id', $this->res->id)->update(['status' => 'no_show']);
+        $stale = $this->res->fresh();   // kapanışın listesi
+        foreach (['confirmed', 'tentative', 'waitlist', 'inquiry'] as $status) {
+            DB::table('pms_reservations')->where('id', $stale->id)->update(['status' => $status]);
+            $this->assertNull(app(NoShowPenalty::class)->apply($stale), $status);
+        }
+        $this->assertSame([], $this->penalties());
+    }
 }

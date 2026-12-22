@@ -119,6 +119,7 @@ return [
     // Alan adı etiketleri (HATA-135 / düşük h, j): denetleyicide etiket verilmemiş her doğrulanan alan; metin ekrandaki alan adıyla aynı
     // (yazım ve büyük harf). ValidationAttributeLabelsTest denetler.
     'attributes' => [
+        'overbook_reason' => 'Overbooking reason',
         'action' => 'Action',
         'address.city' => 'City',
         'address.country_code' => 'Country',
@@ -179,6 +180,10 @@ return [
         'check_out_time' => 'Check-out time',
         'checkin_right' => 'Check-in telephone right',
         'checkout_right' => 'Check-out telephone right',
+        'child_band_1' => 'CA1',
+        'child_band_2' => 'CA2',
+        'child_band_3' => 'CA3',
+        'child_other' => 'Other CA',
         'children' => 'Children',
         'code' => 'Code',
         'codes' => 'Codes',
@@ -364,7 +369,6 @@ return [
         'price' => 'Price',
         'prices' => 'Prices',
         'priority' => 'Priority',
-        'privacy_retention_years' => 'Keep guest data for (years)',
         'profile_id' => 'Profile',
         'profiles' => 'Profiles',
         'profiles.*' => 'Profile',

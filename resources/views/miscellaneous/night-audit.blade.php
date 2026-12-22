@@ -36,7 +36,9 @@
                         <table class="grid-table mt-2"><tbody>
                             @foreach ($check['items'] as $r)
                                 <tr><td class="w-14 font-semibold">{{ $r->room?->number }}</td><td>{{ $r->profile?->display_name }}</td>
-                                    <td class="text-muted">{{ $r->arrival_date->format('d.m') }}–{{ $r->departure_date->format('d.m') }}</td>
+                                    @php $past = in_array($code, ['arrivals_pending', 'no_show_balance'], true) && $r->arrival_date->lt($auditDate); @endphp
+                                    <td class="text-muted" @if ($past) data-past-arrival @endif>{{ $r->arrival_date->format($past ? 'd.m.Y' : 'd.m') }}–{{ $r->departure_date->format($past ? 'd.m.Y' : 'd.m') }}@if ($past) <span class="px-1.5 rounded bg-danger text-white text-[11px]">{{ __('pms.audit.past_arrival') }}</span>@endif</td>
+                                    @if ($code === 'unposted_nights')<td class="font-semibold" data-unposted>{{ implode('; ', \App\Domain\NightAudit\Services\NightAuditService::unpostedText($r, app(\App\Domain\Core\Models\Property::class)->base_currency)) }}</td>@endif
                                     <td class="text-muted">{{ $r->confirmation_number }}</td>
                                     <td class="text-right"><x-route-link class="text-brand-600 hover:underline" :href="route('billing.reservation', $r)" data-audit-folio-link>{{ __('pms.res.folio') }}</x-route-link></td></tr>
                             @endforeach
@@ -74,11 +76,14 @@
                 {{-- HATA-128: iş günü ilerledikten sonra kesilen kapanış; çalıştır / devral o günün kalan adımlarını sürdürür, yeni günü kapatmaz --}}
                 <p class="rounded border border-danger/40 bg-danger/5 text-[13px] px-3 py-2 mt-2" role="alert" data-audit-interrupted="{{ \Illuminate\Support\Carbon::parse($interrupted->business_date)->toDateString() }}">{{ __('pms.audit.interrupted', ['date' => \Illuminate\Support\Carbon::parse($interrupted->business_date)->format('d.m.Y'), 'next' => $businessDate->format('d.m.Y'), 'step' => __('pms.audit.step.'.($interrupted->current_step ?: 'advance_date'))]) }}</p>
             @endif
+            @if ($blocked)
+                <p class="rounded bg-amber-50 text-amber-800 text-[13px] px-3 py-2 mt-2" role="status" data-audit-blocked>{{ $blocked }}</p>
+            @endif
             @unless ($canClose)
                 <p class="rounded bg-amber-50 text-amber-800 text-[13px] px-3 py-2 mt-2" role="status" data-audit-future>{{ __('pms.err.audit_future', ['date' => $businessDate->format('d.m.Y'), 'today' => \Illuminate\Support\Carbon::parse($today)->format('d.m.Y')]) }}</p>
             @endunless
             @can('permission', 'night_audit.run')
-                <button class="btn btn-primary justify-center mt-2" data-hotkey="f10" @disabled(! $canClose || ($blocking->isNotEmpty() && ! $canOverride))>
+                <button class="btn btn-primary justify-center mt-2" data-hotkey="f10" @disabled($blocked || ! $canClose || ($blocking->isNotEmpty() && ! $canOverride))>
                     {{ $current && in_array($current->status, ['held', 'failed'], true) ? __('pms.audit.continue') : __('pms.audit.run') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span>
                 </button>
                 @if ($stale)
@@ -100,7 +105,7 @@
                     <label class="flex items-center gap-2 text-[12px]">
                         <span class="flex-1">{{ __('pms.audit.check.'.$code) }}</span>
                         @if (in_array($code, \App\Domain\NightAudit\Support\NightAuditAnswers::FIXED, true) || ! $canOverride)
-                            <span class="shrink-0 text-right font-semibold" style="width: 9rem" title="{{ $code === 'departures_pending' ? __('pms.audit.answer_due_outs') : (in_array($code, \App\Domain\NightAudit\Support\NightAuditAnswers::FIXED, true) ? __('pms.audit.answer_fixed') : '') }}">{{ __('pms.audit.answer.'.$answer) }}</span>
+                            <span class="shrink-0 text-right font-semibold" style="width: 9rem" title="{{ $code === 'unposted_nights' ? __('pms.audit.answer_report') : ($code === 'departures_pending' ? __('pms.audit.answer_due_outs') : (in_array($code, \App\Domain\NightAudit\Support\NightAuditAnswers::FIXED, true) ? __('pms.audit.answer_fixed') : '')) }}">{{ __('pms.audit.answer.'.$answer) }}</span>
                         @else
                             <select name="answer[{{ $code }}]" form="na-answers" class="input shrink-0" style="width: 9rem">
                                 @foreach (\App\Domain\NightAudit\Support\NightAuditAnswers::ANSWERS as $option)

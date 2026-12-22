@@ -17,9 +17,6 @@ Artisan::command('inspire', function () {
 Schedule::command('pms:fetch-exchange-rates')->dailyAt('09:05')->timezone('Europe/Istanbul')->withoutOverlapping(30);
 Schedule::command('pms:fetch-exchange-rates')->dailyAt('15:40')->timezone('Europe/Istanbul')->withoutOverlapping(30);
 
-// KVKK: saklama süresi dolan misafir profilleri (Rezervasyon seçeneklerinde süre girilmişse) her ayın 1'inde gece anonimleştirilir
-Schedule::command('pms:anonymize-profiles')->monthlyOn(1, '03:30')->timezone('Asia/Nicosia')->withoutOverlapping(120);
-
 // Veritabanı yedeği: her gece 04:15 (gece kapanışından sonra; ekler ve taramalar da, --files) ve gün içinde 4 saatte bir (docs/15-sunucu-kurulum.md)
 Schedule::command('pms:backup --files')->dailyAt('04:15')->timezone('Asia/Nicosia')->withoutOverlapping(120);
 Schedule::command('pms:backup')->cron('0 8,12,16,20 * * *')->timezone('Asia/Nicosia')->withoutOverlapping(60);
@@ -30,11 +27,12 @@ Schedule::command('pms:birthday-traces')->dailyAt('06:10')->timezone('Asia/Nicos
 // Zamanlanmış görevler (Fidelio Scheduled tasks): zamanı gelen raporlar e-posta / dosya olarak
 Schedule::command('pms:scheduled-tasks')->everyMinute()->withoutOverlapping(15);
 
-// Arka plan servisleri ekranı için "çalışıyorum" kayıtları: zamanlayıcı her dakika, kuyruk işçisi 5 dakikada bir (sunucudaki queue:work database'i dinler)
+// Arka plan servisleri ekranı için "çalışıyorum" kayıtları: zamanlayıcı her dakika, kuyruk işçisi 5 dakikada bir. Kalp atışı uygulamanın
+// kuyruğuna (QUEUE_CONNECTION) konur, işçi onu dinler: CWP'de database (crontab queue:work database), Ubuntu'da redis (Supervisor queue:work)
 Schedule::call(fn () => Heartbeat::beat('scheduler', 0))->everyMinute()->name('heartbeat-scheduler');
-Schedule::job(new QueueHeartbeat, 'default', 'database')->everyFiveMinutes()->name('heartbeat-queue');
+Schedule::job(new QueueHeartbeat)->everyFiveMinutes()->name('heartbeat-queue');
 
-// Genel ayarlar: eski günlükleri sil, uzun süredir gelmeyen misafiri pasif yap (Fidelio)
+// Genel ayarlar: eski kayıt günlüklerini sil (Fidelio); misafir profiline dokunmaz
 Schedule::command('pms:daily-housekeeping')->dailyAt('05:20')->timezone('Asia/Nicosia')->withoutOverlapping(60);
 
 // Simphony IFC8 log klasörü (Ayarlar → Simphony, kaynak "IFC8 log"): her dakika başlar, dakika boyunca 10 saniyede bir okur. Kaynak doğrudansa hemen çıkar.

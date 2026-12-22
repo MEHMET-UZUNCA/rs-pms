@@ -447,6 +447,18 @@ Türetilmiş fiyat kodunda tablo boşsa üst koddan hesaplanır.
 ```
 id, property_id, band TINYINT (1-3), age_from TINYINT, age_to TINYINT, name     UQ(property_id, band)
 ```
+**Çocuk dağılımı** (`ChildCategories`, `Reservation::childBands()`): CA1–CA3 bu tablodan, Other CA (`child_other`) hiçbir kategoriye girmeyen çocuk.
+Fidelio aktarımı da aynı kuralla yazar: `CHILDREN` kategorilerin toplamından büyükse fark Other CA'dır, toplam kategorilerin toplamıdır.
+`children` dördünün toplamıdır ve geceye de yazılır. Kategorisi yazılmamış çocuk (toplam > kategoriler: eski kayıt, aktarım) Other CA sayılır.
+- Fiyat: CA1–CA3 fiyat satırındaki kendi tutarıyla; dağılım değişince geceler yeniden fiyatlanır. Other CA'nın fiyat kodunda alanı yoktur, oda ücreti 0'dır.
+  Kategoride "Free of charge" açıksa o kategorideki çocuk kişi sayısına girer ama ücretlenmez (`RateCalculator::freeBands`; yeni kayıt, kart,
+  hızlı rezervasyon, fiyat sorgusu, Web API ve dolayısıyla no-show esası). Fiyat satırında o kategoriye tutar girilmişse ekranda
+  "ücretsiz kategori, uygulanmaz" ipucu çıkar. Aktarılmış (Fidelio) gece tutarları yeniden fiyatlanmadığından değişmez.
+  Kişi sayısına (kapasite, kahvaltı, raporlar) ve çocuk başına paket tutarlarına bütün çocuklar girer.
+- Ekran: pasif kategori yalnız doluysa görünür. Doğum tarihi olan misafir / refakatçiden geliş tarihindeki yaşla, doğum tarihi yoksa
+  refakatçiye elle yazılan yaşla (`pms_reservation_guests.age`) dağılım önerilir (18 ve üstü yetişkin; 18'den küçük ve kategorisi yoksa Other CA; yaşı
+  bilinmeyen çocuklar yerinde kalır); "Uygula" alanları doldurur, kayıt F10 iledir.
+- Yalnız `children` gönderen istek: sayı değişmediyse dağılım korunur, değiştiyse hepsi CA1.
 
 ### pms_packages / pms_package_elements — Pansiyon ve ek paketler
 ```
@@ -460,7 +472,7 @@ pms_package_elements: id, package_id FK, transaction_code_id FK  — Kahvaltı g
                       outlet_id FK null             — Hakkın kullanılabileceği outlet (boşsa elemanın kodu)
                       allowance_unused              — forfeit (otelde kalır, Varsayılan (Suite8)) / credit (misafire alacak)
 pms_reservation_allowances: id, property_id, reservation_id, folio_id, package_id, package_element_id, transaction_code_id, outlet_id,
-                      posting_id UQ (hakkı veren gece kaydı), stay_date, amount, used, unused_action, status (open/settled),
+                      posting_id UQ (hakkı veren gece kaydı), stay_date, amount, used, unused_action, status (open/settled/revoked),
                       settled_amount, settled_posting_id, settled_at
 ```
 Gece kapanışında paketli oda ücreti: *oda geliri = gecelik fiyat − paket elemanları*; her eleman kendi işlem koduna ayrı kayıt.
@@ -567,6 +579,7 @@ property_id          FK
 booking_id           FK            null
 confirmation_number  VARCHAR(20)             UQ(property_id, confirmation_number)
 external_reference   VARCHAR(100)  null      — Acente voucher / OTA no ‹F: CRSRESNR›
+web_reference        VARCHAR(100)  null      — Web sitesinin numarası (WEB:…), tesiste tekil: eşzamanlı tekrar istek ikinci rezervasyon açamaz
 status               VARCHAR(20)             — inquiry / tentative / confirmed / waitlist / in_house /
                                                checked_out / cancelled / no_show
                                                ‹F: RESERVATIONSTATUS + CALCULATEDSTATUS 0–13›
@@ -584,6 +597,7 @@ booker_name          VARCHAR(150)  null      ‹F: BOOKER›
 arrival_date         DATE
 departure_date       DATE
 original_departure_date DATE                — İlk planlanan çıkış (erken çıkış/uzatma raporu) ‹F: ORIGINAL_DEPARTUREDATE›
+planned_departure_date DATE          null      — Çıkış anındaki planlanan çıkış; çıkışı geri alma ve erken çıkış sayısı buna bakar (içerideyken boş)
 nights               SMALLINT
 sale_date            DATE          null      — Satış tarihi ‹F: SALEDATE›
 eta, etd             TIME          null
@@ -633,6 +647,7 @@ cancelled_by         FK            null
 cancel_reason_code_id FK           null
 cancellation_number  VARCHAR(20)   null
 no_show_at           TIMESTAMP     null
+no_show_fee_method   VARCHAR(10)   null      — Elle no-show'da ücret kararı (percent / amount / free / policy / kept); doluysa gece kapanışı ceza yazmaz (docs/22)
 waitlist_priority    SMALLINT      null
 -- Diğer
 is_walk_in, is_day_use BOOLEAN
@@ -686,6 +701,31 @@ Fiyat, müsaitlik ve istatistik bu tablodan okunur (OCA/pms `reservation_line`, 
 **Oda çakışması (HATA-114, Suite8):** odası atanmış rezervasyonun (içerideki dahil, ön faturalı ya da değil) tarihi uzatılır / kaydırılırsa
 yeni gecelerde oda başka (paylaşım dışı) etkin rezervasyonda mı denetlenir; öyleyse işlem "Oda X, tarih gecesi başka rezervasyonda (no)"
 iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştirilir. Eski PMS eşitlemesi (kaynak ana) denetlenmez.
+
+**Rezervasyon ve oda kuralları (denetim, Geliştirici 4).** Kurallar `ReservationService` içindedir; kart, Room Rack, blok ve API aynı denetimden geçer.
+
+- **Kilit sırası:** rezervasyon(lar; paylaşım grubu dahil) → oda(lar) → oda tipi (`AvailabilityService`) → blok kotası / geceler → vardiya → folyo
+  → otel satırı, her adımda id sırasıyla. Oda değiştirmeyen yollar (folyo kaydı, fatura, sabit ücret, paket) yalnız rezervasyonu kilitler:
+  `ReservationLock::rows`. Folyo kaydı kilitlenmede en çok üç kez baştan denenir (`PostingService::ATTEMPTS`).
+  `ReservationService::lockForWrite` işlemin başında çağrılır; `RoomLock::rooms` yalnız oda kilitler. Oda atama ve arıza (OOO) kaydı aynı oda
+  satırını kilitler, ikisi birden aynı geceye yazılamaz. Yeni bir yazma yolu bu sırayı bozmamalıdır (deadlock).
+- **Geçmiş tarih:** geliş iş gününden önce olamaz (yeni kayıt ve geliş değişikliği). İçerideki misafirin çıkışı iş gününden önce olamaz, bugün
+  olabilir. Yalnız eski PMS eşitlemesi `allowPast: true` ile muaftır; toplu aktarım satırları doğrudan yazar. Gelişi geçmiş eski kayıt
+  gelişi değişmeden düzenlenebilir.
+- **Arızalı oda:** uzatılan gecede oda OOO ise işlem reddedilir (gece kapanışının bir gece uzatması dahil: kapanış durur, oda değiştirilir ya da
+  arıza kaldırılır).
+- **Çıkışı geri alma:** `planned_departure_date` geri gelir, iptal edilen geceler odasıyla açılır. Oda başka rezervasyona verilmiş ya da
+  arızalıysa geri alınamaz. Erken çıkışta toplam yalnız kalınan geceleri içerir.
+- **Girişi geri alma:** rezervasyon girişten önceki durumuna (kesin / opsiyon) döner.
+- **Paylaşım:** farklı odalarda içerideki misafirler paylaşamaz. Paylaşımdan ayrılan bir oda daha tutar: müsaitlik denetlenir, yetkili "yine de"
+  ile geçer. Paylaşımlı oda Kat Hizmetleri, House Status ve Room Rack özetinde bir oda sayılır.
+- **Gece kapanışında no-show:** gelişi kapanan gün **ya da daha önce** olan kesin / opsiyon rezervasyon. Oda, geceler, blok kotası ve bekleyen
+  depozito talebi birlikte kapanır. No-show cezası yalnız gelişi kapanan gün olana yazılır. İptal / no-show cezasında gösterilen, elle
+  yazılan ve denetim kaydına geçen tutar vergi dahildir ve folyoya aynen yazılır (gece tutarları vergi dahildir: ceza kodu "vergi hariç" olsa da vergi ikinci kez eklenmez, tutar net + KDV olarak ayrışır; HATA-145.
+  Gece kapanışının no-show cezası, Web API iptali, iptal penceresi ve elle ceza aynı yoldan; sabit tutarlı kuralda tutar vergi dahildir). Gelişi geçmiş no-show raporlarda (No-Show Report,
+  günlük istatistik) kapanan günde değil, **kendi geliş tarihinde** görünür. Adım sürerken iptal edilen ya da giriş yapan rezervasyon atlanır.
+- **Pazar segmenti** kartta değişince gelmemiş gecelere de geçer; yazılmış geceler değişmez.
+- **Her gün tekrarlanan ikram** gün başına teslim edilir: `pms_reservation_amenity_deliveries` (ikram + gün tekil). İptal kalan günleri kapatır.
 
 ### Rezervasyon alt tabloları
 ```
@@ -745,11 +785,17 @@ pms_block_inventory: id, block_id FK, room_type_id FK, date DATE,
 
 Kurallar (Suite8 davranışı):
 - **Alınan (picked_up)** üyenin her değişikliğinde hemen yeniden sayılır: iptal, no-show, tarih değişikliği / kısaltma, oda tipi değişikliği,
-  geri alma (reinstate), erken çıkış. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
+  geri alma (reinstate), erken çıkış, paylaşım. Odayı paylaşan üyeler **bir oda** sayılır; dolu kotada paylaşımdan ayrılma reddedilir. Bırakılan oda **bloğa döner**, genel müsaitliğe değil (kalan kota artar).
 - **Blok ekranı alanları:** isim listesi son tarihi (rooming_list_due; geçmişse kırmızı), depozito son tarihi (deposit_due_date),
   attrition % (cezasız düşülebilecek oda oranı, 0–100; şimdilik bilgi amaçlı). Gece gece kotada **gece fiyatı** (rate_override):
   doluysa üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.
   Değiştirilen gece fiyatı yeni alınan ya da yeniden fiyatlanan gecelere uygulanır, var olan üyelerin gecelerini kendiliğinden değiştirmez.
+- **Kapasite (otel kararı):** müsaitlikten düşen kesin blokta bir gecede bir oda tipi için tutulan oda (kota − bırakılan), otelin satılabilir odasını
+  (`available` + overbooking sınırı, bloğun kendi odası hariç) aşarsa `reservations.overbooking` yetkisi olan gerekçe yazarak onaylar
+  (`pms_audit_logs`: block / `overbooking_approved`, geceler + gerekçe); yetkisi olmayan ya da gerekçesiz kayıt reddedilir. Yeni blok, kesine çevirme,
+  tarih / sayı düzenleme ve gece gece kota aynı denetimden geçer; oda tipi kilidi altında, müsaitlik yenilendikten sonra. Yalnız iş gününden sonraki
+  ve bu kayıtta artan geceler denetlenir (onaylı aşım yeniden sorulmaz). Opsiyon blokta yalnız uyarı. Kesin bloktan alımda oda zaten ayrılmıştır:
+  kapasite yeniden denetlenmez, kalan kota denetlenir.
 - **Kotadan alım** blok satırı kilitlenerek yapılır; kalan kilit altında sayılır, eşzamanlı iki alım kotayı aşamaz.
 - **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
   kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini ya da tarihini dolu kotaya taşımak iletiyle reddedilir; işlem geri
@@ -974,13 +1020,14 @@ pms_ar_accounts:    id, property_id, account_number UQ, profile_id FK (şirket/a
                     currency_code, statement_email null, logo_cari_code VARCHAR(30) — Logo cari kodu,
                     contact_name, contact_phone, notes, withholding_rate DECIMAL(5,2) null,
                     withholding_basis (net/tax/gross, varsayılan net) — stopaj önerisi (docs/20), timestamps, deleted_at
-pms_ar_invoices:    id, property_id, ar_account_id FK, invoice_id FK null, folio_id FK null,
+pms_ar_invoices:    id, property_id, ar_account_id FK, invoice_id FK null, folio_id FK null, posting_id UQ null (şehir hesabı kaydı),
                     business_date, document_date, due_date, amount, open_amount (önbellek), currency_code,
-                    status (open/partially_paid/paid/disputed/written_off), reference null,
+                    status (open/partially_paid/paid/disputed/written_off/transferred/reversed), reference null,
+                    kind (invoice/write_off/transfer_out/transfer_in/reversal), adjusts_invoice_id null,
                     dispute_note null, created_by, timestamps
 pms_ar_payments:    id, property_id, ar_account_id FK, business_date, payment_date,
                     transaction_code_id FK, amount, unallocated_amount, currency_code, exchange_rate null,
-                    reference null, cashier_shift_id FK null, posted_by, reversal_of_id FK self null, created_at
+                    reference null, cashier_shift_id FK null, posted_by, reversal_of_id FK self null UQ, created_at
 pms_ar_allocations: id, ar_payment_id FK, ar_invoice_id FK, amount, allocated_by, created_at,
                     reversed_at null, reversed_by null
 pms_ar_statements:  id, ar_account_id FK, statement_date, period_from, period_to,
@@ -1071,6 +1118,12 @@ pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar
 | 8 | Raporlar | Rapor paketini (`report_pack`) üretir |
 | 9 | Logo | Günün aktarım partilerini kuyruğa atar |
 | 10 | İş günü | `current_business_date` +1, yeni `pms_business_dates` kaydı |
+
+**Bitmemiş kapanış ve o gece (FD-3, Suite8):** iş gününün kapanışı çalışırken ya da no-show adımına girdikten sonra yarıda kalmışken giriş,
+girişi / çıkışı geri alma, yazılmamış gecesi olan misafirin çıkışı ve içeridekinin o geceyi değiştiren işlemleri (tarih, fiyat, kişi,
+pansiyon, paket, sabit ücret, kalem) reddedilir (`NightAuditGate::assertNightChangeAllowed`): önce kapanış tamamlanır. Kontrolde duran
+kapanış (henüz bir şey yazılmadı) engellemez. Ön kontrol **unposted_nights** (yalnız bildirir): RS PMS'te kapanmış bir güne ait, hâlâ
+`expected` gecesi olan içerideki misafirler ve tutarları. Gece kendiliğinden yazılmaz; ücret folyoya elle girilir, satır misafir çıkana dek listede kalır.
 
 Her adım kaldığı yerden devam edebilir (yarıda kesilirse tekrar çalıştırmak çift kayıt üretmez — `idempotency_key = audit:{tarih}:{rezervasyon}:{gece}`).
 

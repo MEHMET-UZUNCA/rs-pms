@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Miscellaneous;
 
+use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
 use App\Domain\NightAudit\Support\NightAuditGate;
+use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Http\Controllers\Controller;
 use App\Support\BusinessDateInput;
 use Carbon\CarbonImmutable;
@@ -47,6 +49,7 @@ class NightAuditController extends Controller
         return view('miscellaneous.night-audit', [
             'businessDate' => $property->current_business_date,
             'canClose' => $interrupted || NightAuditService::canCloseToday($property), 'today' => NightAuditService::today($property),
+            'blocked' => NightAuditService::blockedReason($property),   // paralel dönem: kapanış kapalı, nedeni ekranda
             'auditDate' => $interrupted ? CarbonImmutable::parse($interrupted->business_date) : $property->current_business_date,
             'interrupted' => $interrupted,
             'checks' => $interrupted ? [] : $this->audit->preview($property->id),
@@ -103,6 +106,12 @@ class NightAuditController extends Controller
         } catch (NightAuditException $e) {
             // HATA-130: ileti hiçbir zaman boş kalmaz
             return back()->with('error', __('pms.audit.held').' '.(trim($e->getMessage()) !== '' ? $e->getMessage() : __('pms.audit.failed_unknown')));
+        } catch (ReservationException|PostingException $e) {   // adımda iş kuralı: kapanış "hata"da durdu, ileti gösterilir
+            return back()->with('error', __('pms.audit.held').' '.(trim($e->getMessage()) !== '' ? $e->getMessage().' ' : '').__('pms.audit.failed_unknown'));
+        } catch (\Throwable $e) {   // beklenmeyen hata: ayrıntı günlükte ve adım listesinde
+            report($e);
+
+            return back()->with('error', __('pms.audit.held').' '.__('pms.audit.failed_unknown'));
         }
         // HATA-79: yazılamayıp atlanan hizmet ücretleri tamamlanma iletisinde (sayı) ve ekranda (liste)
         $skipped = self::skipped(DB::table('pms_night_audit_steps')->where('run_id', $runId)->get());

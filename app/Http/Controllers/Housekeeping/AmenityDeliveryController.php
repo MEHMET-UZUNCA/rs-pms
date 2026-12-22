@@ -40,12 +40,14 @@ class AmenityDeliveryController extends Controller
     public function update(Request $request, int $id): RedirectResponse
     {
         $p = app(Property::class);
-        $status = $request->validate(['status' => ['required', Rule::in(['delivered', 'pending'])]])['status'];
+        $data = $request->validate(['status' => ['required', Rule::in(['delivered', 'pending'])], 'date' => ['nullable', 'date_format:Y-m-d']],
+            [], ['date' => __('pms.common.date')]);
+        $status = $data['status'];
         $row = DB::table('pms_reservation_amenities as x')->join('pms_reservations as r', 'r.id', '=', 'x.reservation_id')
             ->where('x.id', $id)->where('r.property_id', $p->id)->first(['x.id', 'x.reservation_id']);
         abort_unless($row, 404);
         try {
-            $this->options->setAmenityStatus(Reservation::query()->findOrFail($row->reservation_id), (int) $row->id, $status, $request->user()->id);
+            $this->options->setAmenityStatus(Reservation::query()->findOrFail($row->reservation_id), (int) $row->id, $status, $request->user()->id, $data['date'] ?? null);
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage());
         }

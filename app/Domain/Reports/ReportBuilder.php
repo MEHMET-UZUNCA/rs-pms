@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reports;
 
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Cashiering\Services\CreditLimitService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Housekeeping\Services\RoomDiscrepancyService;
@@ -42,6 +43,9 @@ class ReportBuilder
     /** @var array{from: CarbonImmutable, to: CarbonImmutable, room_type: ?int, user: ?int, unassigned: bool, clean: bool} */
     private array $f;
 
+    /** @var array{note?: string} rapora eklenen not (noRateNote) */
+    private array $extra = [];
+
     /**
      * @param  array{from: CarbonImmutable, to: CarbonImmutable, room_type?: ?int, user?: ?int, unassigned?: bool, clean?: bool}  $filters
      * @return array{columns: list<array{0: string, 1: string}>, rows: list<array<string, mixed>>, totals: ?array<string, mixed>}
@@ -49,9 +53,39 @@ class ReportBuilder
     public function run(string $key, Property $property, array $filters): array
     {
         $this->property = $property;
+        $this->extra = [];
         $this->f = $filters + ['room_type' => null, 'user' => null, 'unassigned' => false, 'clean' => false];
 
         return $this->{ReportCatalog::REPORTS[$key]['method']}();
+    }
+
+    /** FD-11: gece fiyatının otel para birimindeki tutarı (yazılmış gecede kaydın kuru, diğerinde gecenin tarihindeki fiyat kodu kuru; kuru yoksa 0). */
+    private function nightRevenue(): string
+    {
+        return 'COALESCE(ROUND(n.amount * ('.$this->nightRateSql().'), 2), 0)';
+    }
+
+    private function nightRateSql(): string
+    {
+        return ExchangeRateService::rateCodeRateSql($this->property->id, 'n.currency_code', 'n.stay_date', "CASE WHEN n.status = 'posted' THEN NULLIF(n.exchange_rate, 0) END");
+    }
+
+    /** Rezervasyonun oda toplamı otel para biriminde: geliş tarihindeki fiyat kodu kuruyla. */
+    private function stayRevenue(): string
+    {
+        return '(CASE WHEN r.currency_code IS NULL OR r.currency_code = '.DB::getPdo()->quote($this->property->base_currency).' THEN r.total_room_amount
+            ELSE COALESCE(ROUND(r.total_room_amount * ('.ExchangeRateService::rateCodeRateSql($this->property->id, 'r.currency_code', 'r.arrival_date').'), 2), 0) END)';
+    }
+
+    /** Kuru girilmemiş döviz varsa raporun altına not (o tutarlar toplama girmez; 1:1 sayılmaz). $rows: gece (n) ya da rezervasyon (r) sorgusu. */
+    private function noteMissingRates(Builder $rows, bool $stays = false): void
+    {
+        [$currency, $rate] = $stays ? ['r.currency_code', ExchangeRateService::rateCodeRateSql($this->property->id, 'r.currency_code', 'r.arrival_date')]
+            : ['n.currency_code', $this->nightRateSql()];
+        $missing = $rows->whereRaw("({$rate}) IS NULL")->distinct()->pluck($currency)->filter()->sort()->values();
+        if ($missing->isNotEmpty()) {
+            $this->extra = ['note' => __('pms.reports.no_rate', ['currency' => $missing->implode(', ')])];
+        }
     }
 
     // ------------------------------------------------------------ Ön büro
@@ -131,8 +165,10 @@ class ReportBuilder
         $rows = $this->reservations()->leftJoin('pms_reason_codes as rs', 'rs.id', '=', 'r.cancel_reason_code_id')->leftJoin('pms_users as u', 'u.id', '=', 'r.cancelled_by')
             ->where(fn ($q) => $q->where(fn ($q) => $q->where('r.status', 'cancelled')->whereBetween('r.cancelled_at', [$from.' 00:00:00', $to.' 23:59:59']))
                 ->orWhere(fn ($q) => $q->where('r.status', 'no_show')->whereBetween('r.arrival_date', [$from, $to])))
-            ->orderBy('r.arrival_date')->get(['r.status', 'r.confirmation_number', 'p.display_name as guest', 'r.arrival_date', 'r.nights', 'rt.code as room_type', 'r.cancelled_at',
-                'r.cancellation_number', 'rs.name as reason', 'u.username', 'ag.display_name as agent', 'r.total_room_amount']);
+            ->orderBy('r.arrival_date')->get(['r.id', 'r.status', 'r.confirmation_number', 'p.display_name as guest', 'r.arrival_date', 'r.nights', 'rt.code as room_type', 'r.cancelled_at',
+                'r.cancellation_number', 'rs.name as reason', 'u.username', 'ag.display_name as agent', DB::raw($this->stayRevenue().' AS total_room_amount')]);
+
+        $this->noteMissingRates(DB::table('pms_reservations as r')->whereIntegerInRaw('r.id', $rows->pluck('id')), true);
 
         return $this->result([['status', 'text'], ['confirmation', 'text'], ['guest', 'text'], ['arrival', 'date'], ['nights', 'int'], ['room_type', 'text'], ['agent_company', 'text'],
             ['cancelled_at', 'text'], ['reason', 'text'], ['user', 'text'], ['revenue', 'money']],
@@ -215,8 +251,9 @@ class ReportBuilder
             ->where('r.status', 'no_show')->where('r.arrival_date', $date)
             ->orderBy('p.display_name')->get(['r.id', 'r.confirmation_number', 'p.display_name as guest', 'r.arrival_date', 'r.departure_date', 'r.nights',
                 'rt.code as room_type', 'rc.code as rate_code', 'ty.code as res_type', 'ag.display_name as agent', 'co.display_name as company', 'r.adults', 'r.children',
-                'r.total_room_amount']);
+                DB::raw($this->stayRevenue().' AS total_room_amount')]);
         $balances = $this->balances($rows->pluck('id'));
+        $this->noteMissingRates(DB::table('pms_reservations as r')->whereIntegerInRaw('r.id', $rows->pluck('id')), true);
         // Gece kapanışının yazdığı no-show cezası (NoShowPenalty; çevrilmemiş kayıtlar)
         $penalties = DB::table('pms_postings as po')->join('pms_folios as f', 'f.id', '=', 'po.folio_id')->whereIn('f.reservation_id', $rows->pluck('id'))
             ->where('po.source', CancellationPenaltyService::SOURCES['no_show'])->whereNull('po.reversal_of_id')->whereNull('po.reversed_by_id')
@@ -325,8 +362,9 @@ class ReportBuilder
             ->where('r.property_id', $this->property->id)->whereBetween('n.stay_date', [$from, $to])->where('n.status', '<>', 'cancelled')->where('r.is_day_use', false)
             ->whereIn('r.status', array_merge(self::SOLD, ['tentative']))->groupBy('n.stay_date')
             ->selectRaw("n.stay_date, SUM(CASE WHEN r.status = 'tentative' THEN 0 ELSE ".self::primary()." END) AS sold, SUM(CASE WHEN r.status = 'tentative' THEN ".self::primary()." ELSE 0 END) AS tentative,
-                SUM(CASE WHEN r.status = 'tentative' THEN 0 ELSE n.adults + n.children END) AS persons, SUM(CASE WHEN r.status = 'tentative' THEN 0 ELSE n.amount END) AS revenue")
+                SUM(CASE WHEN r.status = 'tentative' THEN 0 ELSE n.adults + n.children END) AS persons, SUM(CASE WHEN r.status = 'tentative' THEN 0 ELSE ".$this->nightRevenue()." END) AS revenue")
             ->get()->keyBy(fn ($r) => substr((string) $r->stay_date, 0, 10));
+        $this->noteMissingRates($this->nights()->where('r.is_day_use', false)->whereIn('r.status', self::SOLD));
         $moves = fn (string $column) => DB::table('pms_reservations')->where('property_id', $this->property->id)->whereBetween($column, [$from, $to])
             ->whereIn('status', array_merge(self::SOLD, ['tentative']))->groupBy($column)->selectRaw("{$column} AS d, COUNT(*) AS c")->pluck('c', 'd')
             ->mapWithKeys(fn ($c, $d) => [substr((string) $d, 0, 10) => (int) $c]);
@@ -773,7 +811,8 @@ class ReportBuilder
         $bd = $this->property->current_business_date->toDateString();
         $rooms = (int) DB::table('pms_rooms')->where('property_id', $this->property->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')->count();
         $sold = $this->nights()->where('r.is_day_use', false)->whereIn('r.status', self::SOLD)->groupBy('n.stay_date')
-            ->selectRaw('n.stay_date AS d, SUM('.self::primary().') AS c, SUM(n.adults + n.children) AS p, SUM(n.amount) AS amt')->get()->keyBy(fn ($r) => substr((string) $r->d, 0, 10));
+            ->selectRaw('n.stay_date AS d, SUM('.self::primary().') AS c, SUM(n.adults + n.children) AS p, SUM('.$this->nightRevenue().') AS amt')->get()->keyBy(fn ($r) => substr((string) $r->d, 0, 10));
+        $this->noteMissingRates($this->nights()->where('r.is_day_use', false)->whereIn('r.status', self::SOLD)->where('n.stay_date', '>=', $bd));
         $posted = $this->postings()->where('t.type', 'revenue')->where('t.revenue_bucket', 'room')->groupBy('p.business_date')
             ->selectRaw('p.business_date AS d, SUM(p.net_amount) AS net')->pluck('net', 'd')->mapWithKeys(fn ($v, $d) => [substr((string) $d, 0, 10) => (float) $v]);
         $rows = collect(CarbonPeriod::create($from, $to))->map(function ($day) use ($rooms, $sold, $posted, $bd) {
@@ -819,9 +858,10 @@ class ReportBuilder
     /** Doluluk ve ortalama fiyat tahmini, bireysel / grup (blok) ayrımıyla (Fidelio P4473). */
     private function forecastSegment(): array
     {
+        $this->noteMissingRates($this->nights()->where('r.is_day_use', false)->whereIn('r.status', self::SOLD));
         $data = $this->nights()->where('r.is_day_use', false)->whereIn('r.status', self::SOLD)->groupBy('n.stay_date')
-            ->selectRaw('n.stay_date AS d, SUM(CASE WHEN r.block_id IS NULL THEN '.self::primary().' ELSE 0 END) AS ind, SUM(CASE WHEN r.block_id IS NULL THEN n.amount ELSE 0 END) AS ind_amt,
-                SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE '.self::primary().' END) AS grp, SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE n.amount END) AS grp_amt')
+            ->selectRaw('n.stay_date AS d, SUM(CASE WHEN r.block_id IS NULL THEN '.self::primary().' ELSE 0 END) AS ind, SUM(CASE WHEN r.block_id IS NULL THEN '.$this->nightRevenue().' ELSE 0 END) AS ind_amt,
+                SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE '.self::primary().' END) AS grp, SUM(CASE WHEN r.block_id IS NULL THEN 0 ELSE '.$this->nightRevenue().' END) AS grp_amt')
             ->get()->keyBy(fn ($r) => substr((string) $r->d, 0, 10));
         $rows = collect(CarbonPeriod::create($this->f['from'], $this->f['to']))->map(function ($day) use ($data) {
             $x = $data[$day->toDateString()] ?? null;
@@ -840,11 +880,12 @@ class ReportBuilder
     /** Acente / şirket / grup bazında, gelişi tarih aralığında olan rezervasyonların özeti (Fidelio P4333). */
     private function acgSummary(): array
     {
-        $rows = DB::table('pms_reservations as r')->leftJoin('pms_profiles as a', 'a.id', '=', DB::raw('COALESCE(r.agent_profile_id, r.company_profile_id, r.group_profile_id)'))
-            ->where('r.property_id', $this->property->id)->whereBetween('r.arrival_date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])
-            ->whereIn('r.status', array_merge(self::SOLD, ['tentative']))
+        $stays = fn () => DB::table('pms_reservations as r')->where('r.property_id', $this->property->id)
+            ->whereBetween('r.arrival_date', [$this->f['from']->toDateString(), $this->f['to']->toDateString()])->whereIn('r.status', array_merge(self::SOLD, ['tentative']));
+        $this->noteMissingRates($stays(), true);
+        $rows = $stays()->leftJoin('pms_profiles as a', 'a.id', '=', DB::raw('COALESCE(r.agent_profile_id, r.company_profile_id, r.group_profile_id)'))
             ->groupBy('a.id', 'a.display_name', 'a.type')
-            ->selectRaw('a.display_name, a.type, COUNT(*) AS res, SUM(r.nights) AS nights, SUM(r.adults + r.children) AS persons, SUM(r.total_room_amount) AS revenue')
+            ->selectRaw('a.display_name, a.type, COUNT(*) AS res, SUM(r.nights) AS nights, SUM(r.adults + r.children) AS persons, SUM('.$this->stayRevenue().') AS revenue')
             ->orderByDesc('revenue')->get();
 
         return $this->result([['agent_company', 'text'], ['type', 'text'], ['reservations', 'int'], ['room_nights', 'int'], ['persons', 'int'], ['revenue', 'money'], ['adr', 'money']],
@@ -1062,6 +1103,6 @@ class ReportBuilder
 
     private function result(array $columns, iterable $rows, ?array $totals): array
     {
-        return ['columns' => $columns, 'rows' => collect($rows)->values()->all(), 'totals' => $totals];
+        return ['columns' => $columns, 'rows' => collect($rows)->values()->all(), 'totals' => $totals] + $this->extra;
     }
 }

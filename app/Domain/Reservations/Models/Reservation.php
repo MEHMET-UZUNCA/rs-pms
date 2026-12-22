@@ -11,6 +11,7 @@ use App\Domain\Rates\Models\RateCode;
 use App\Support\Audit\Audited;
 use App\Support\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
+use App\Domain\Reservations\Support\ChildCategories;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -46,6 +47,7 @@ class Reservation extends Model
             'arrival_date' => DateOnly::class,
             'departure_date' => DateOnly::class,
             'original_departure_date' => DateOnly::class,
+            'planned_departure_date' => DateOnly::class,
             'deposit_due_date' => DateOnly::class,
             'sale_date' => DateOnly::class,
             'option_date' => DateOnly::class,
@@ -66,6 +68,18 @@ class Reservation extends Model
             'room_charges_allowed' => 'boolean',
             'child_ages' => 'array',
         ];
+    }
+
+    /**
+     * Çocuk dağılımı [1 => CA1, 2 => CA2, 3 => CA3, 4 => Other CA]. Kategorisi yazılmamış çocuk (eski kayıt, aktarım: toplam > kategoriler)
+     * Other CA sayılır, kaybolmaz.
+     *
+     * @return array{1: int, 2: int, 3: int, 4: int}
+     */
+    public function childBands(): array
+    {
+        return ChildCategories::complete([1 => $this->child_band_1, 2 => $this->child_band_2, 3 => $this->child_band_3, ChildCategories::OTHER => $this->child_other],
+            (int) $this->children);
     }
 
     public function profile(): BelongsTo

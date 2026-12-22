@@ -41,9 +41,10 @@
                 <select id="role_id" name="role_id" class="input @error('role_id') input-error @enderror" required>
                     <option value=""></option>
                     @foreach ($roles as $role)
-                        <option value="{{ $role->id }}" @selected((int) old('role_id', $roleId) === (int) $role->id)>{{ $role->code }} — {{ $role->name }}</option>
+                        <option value="{{ $role->id }}" @selected((int) old('role_id', $roleId) === (int) $role->id) @disabled(! $role->assignable)>{{ $role->code }} — {{ $role->name }}</option>
                     @endforeach
                 </select>
+                @if ($roles->contains('assignable', false))<p class="text-[12px] text-muted">{{ __('pms.users.role_hint') }}</p>@endif
             </div>
             <div>
                 <label class="field-label" for="locale">{{ __('pms.language') }}</label>

@@ -40,7 +40,7 @@ Anahtar yoksa ya da kapatılmışsa cevap `401 {"error": "unauthorized"}`.
 
 ## 11.2 Neler döner
 
-- **Oda tipleri:** PMS'te "online satılabilir" işaretli, sanal olmayan oda tipleri.
+- **Oda tipleri:** PMS'te "online satılabilir" işaretli, aktif, sanal olmayan oda tipleri (liste, müsaitlik ve rezervasyon uçlarında aynı kural).
 - **Fiyat kodları:** Ayarlar → Fiyat kodları'nda **"Online / Web (OTA)"** işaretli ve aktif kodlar. Online'a ayrı fiyat
   (ör. `27WEB`) tanımlanır ve yalnız o işaretlenir; acenta / şirket / complimentary kodları web'de görünmez.
 - **Fiyat:** PMS'in rezervasyonda kullandığı hesapla aynıdır (dönem, oda tipi, kişi sayısı, Default, hafta sonu fiyatı, çocuk yaş kategorisi).
@@ -83,7 +83,7 @@ Anahtar yoksa ya da kapatılmışsa cevap `401 {"error": "unauthorized"}`.
 | `arrival` | evet | Giriş tarihi (`2027-03-10`); bugünden önce olamaz |
 | `departure` | evet | Çıkış tarihi; girişten sonra, en çok 30 gece |
 | `adults` | evet | Yetişkin sayısı (1–8) |
-| `children` | hayır | Çocuk yaşları, virgülle (`5,9`); yaş kategorisine (CA1, CA2) PMS çevirir |
+| `children` | hayır | Çocuk yaşları, virgülle (`5,9`); yaş kategorisine (CA1, CA2, CA3) PMS çevirir; kategorisi olmayan yaş en büyük kategoriye sayılır |
 | `room_type` | hayır | Yalnız bu oda tipi (`YMF`) |
 | `rate_code` | hayır | Yalnız bu fiyat kodu |
 
@@ -171,8 +171,10 @@ Cevap `201`:
 - **Fiyat PMS'te hesaplanır**; web'in tutarı gönderilmez / kullanılmaz. `total` PMS'in kesin tutarıdır, web sitesi bunu gösterir.
 - `external_reference` web sitesinin kendi rezervasyon numarasıdır; aynı numarayla tekrar gelirse yeni rezervasyon açılmaz, aynısı `200`
   ve `"duplicate": true` ile döner (bağlantı koparsa web sitesi güvenle yeniden dener).
-- Aynı e-postayla kayıtlı bireysel profil varsa o kullanılır, yoksa yeni profil açılır.
-- Kurallar: oda tipi online satılabilir, fiyat kodu "Online / Web" işaretli ve aktif, kişi sayısı oda kapasitesi içinde, geçmiş tarih ve 30 geceden uzun olamaz,
+- Aynı e-posta **ve aynı soyadla** (büyük / küçük harf ve aksan farkı yok) kayıtlı bireysel profil varsa o kullanılır, yoksa yeni profil açılır.
+  Aynı adresle başkası adına yapılan rezervasyon o kişinin profiline yazılmaz.
+- Aynı `external_reference` ile aynı anda gelen istekler de tek rezervasyon açar (tekil anahtar `web_reference`).
+- Kurallar: oda tipi online satılabilir, fiyat kodu "Online / Web" işaretli ve aktif, kişi sayısı oda kapasitesi içinde (en çok yetişkin ve toplam kişi), geçmiş tarih ve 30 geceden uzun olamaz,
   oda tipinde müsait oda olmalı, her gece fiyatı bulunmalı.
 
 ### GET /api/v1/reservations/{onay no}?last_name=Weber
@@ -182,6 +184,7 @@ Rezervasyonun güncel durumu (aynı biçim). Soyad eşleşmezse ya da rezervasyo
 ### POST /api/v1/reservations/{onay no}/cancel
 
 Gövde: `{"last_name": "Weber"}`. Giriş gününden önce iptal edilir (iptal nedeni "Misafir iptal etti", iptal numarası verilir).
+Ceza folyoya yazılamazsa iptal de yapılmaz: `409 {"error": "rejected"}`.
 Giriş günü ve sonrasında `409 {"error": "too_late"}` — otel iptal eder.
 Zaten iptal edilmiş rezervasyon yeniden iptal edilirse `409 {"error": "already_cancelled", "message": "...", "cancellation_number": "..."}`
 döner; ceza / ödeme yeniden yazılmaz (aynı anda gelen iki istekte de ikincisi bu cevabı alır).

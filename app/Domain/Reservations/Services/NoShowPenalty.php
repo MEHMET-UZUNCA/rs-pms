@@ -13,19 +13,18 @@ use Illuminate\Support\Facades\DB;
  *  - Yazılan tutar hesaplanan tutardır (neden gerekmez); 1. pencereye, ceza departman koduyla, source = no_show_penalty.
  *  - Tekrar çağrı güvenlidir: rezervasyonda çevrilmemiş no-show cezası varsa yeni kayıt atılmaz. Ceza çevrildiyse (elle kaldırıldıysa)
  *    sonraki çağrı yeniden yazar. Rezervasyon satırı kilitlenir; aynı anda iki çağrı tek kayıt atar.
- *  - Ceza yoksa (politika / kural yok, tutar 0) ya da rezervasyon içeride / çıkmış / iptal ise hiçbir şey yazılmaz, null döner.
+ *  - Ceza yoksa (politika / kural yok, tutar 0) ya da rezervasyon kilit altında artık no-show değilse (yeniden etkinleştirilmiş, iptal …) hiçbir şey yazılmaz, null döner.
+ *    Çağıran önce durumu no_show yapar.
  */
 class NoShowPenalty
 {
-    public const SKIP_STATUSES = ['in_house', 'checked_out', 'cancelled'];
-
     public function __construct(private readonly CancellationPenaltyService $penalties) {}
 
     public function apply(Reservation $reservation, ?int $userId = null): ?Posting
     {
         return DB::transaction(function () use ($reservation, $userId) {
             $r = Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail();
-            if (in_array($r->status, self::SKIP_STATUSES, true) || $this->posted($r)) {
+            if ($r->status !== 'no_show' || $this->posted($r)) {
                 return null;
             }
             $penalty = $this->penalties->penalty($r, true);

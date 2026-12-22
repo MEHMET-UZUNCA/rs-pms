@@ -106,9 +106,12 @@ Paketin ayar dosyası (`CONTENT_EnhIFC_Config`) — Rocks Hotel'deki değerler:
 
 `SendAllDtls=1` önemli: Simphony'de nakit/kart ödeme tipleri de arayüze bağlanırsa bütün çek detayları gelir (bkz. §4.3 yöntem B).
 
-**Paralel deneme:** Simphony birden çok arayüz kaydı tutabilir (RVC başına 16 bağlantı numarası). Canlı #101'e dokunmadan
-ikinci bir kayıt (#102, RS PMS adresi) açılır; ayrı bir bağlantı numarasına, **ayrı bir test ödeme tipine** ("Oda Hesabı TEST") ve
-bir test kasasındaki düğmeye bağlanır. Böylece aynı çek iki sisteme birden gitmez: hangi ödeme tipi seçilirse o arayüze gider.
+**Doğrudan bağlantı denemesi (aktarımdan önce):** Simphony birden çok arayüz kaydı tutabilir (RVC başına 16 bağlantı numarası). Canlı
+#101'e dokunmadan ikinci bir kayıt (#102, RS PMS adresi) açılır; ayrı bir bağlantı numarasına, **ayrı bir test ödeme tipine** ("Oda Hesabı
+TEST") ve bir test kasasındaki düğmeye bağlanır. Böylece aynı çek iki sisteme birden gitmez: hangi ödeme tipi seçilirse o arayüze gider.
+Bu deneme RS PMS'te folyo kaydı açar; bu yüzden **Fidelio aktarımı başlamadan** yapılır, bitince `scripts/sifirla.sh` (docs/15 §15.14 a),
+sonra aktarım başlar. Aktarım başladıktan sonra (paralel dönem dahil) canlı veritabanında doğrudan bağlantı denemesi yapılmaz: RS PMS'te
+doğmuş kayıt geçişteki iş günü hizalamasını (`pms:set-business-date`) kalıcı olarak engeller (docs/28 §28.3).
 
 ### Simphony EMC'de yapılacak değişiklik (geçiş gecesi)
 1. *Setup → Interfaces* → mevcut PMS arayüzü kaydı → *Options*: **TCP Host Name** = RS PMS sunucusunun IP'si, **TCP Port** = RS PMS'te ayarlanan port.
@@ -324,8 +327,12 @@ kendiliğinden folyoya yazılır (aynı idempotency anahtarı: iki kez yazılmaz
 folyo kapısıyla aynı kurala bağlıdır (HATA-128): yalnız otelin şimdiki iş gününü kapatan kapanış bekletir; iş günü ilerledikten sonra kesilen
 kapanış ya da takılı kapanış (`stale_allows_postings` açık) çekleri tutmaz.
 
-**Gölge çalışma (paralel dönem).** Fidelio Simphony'ye cevap vermeye devam eder; RS PMS yalnız logu okur ve *Folyoya yaz* açıksa aynı çeki
-RS PMS folyosuna yazar. Mutabakat (Miscellaneous → Mutabakat, *POS çekleri*) oda başına üç toplamı karşılaştırır:
+**Gölge çalışma (paralel dönem).** Fidelio Simphony'ye cevap vermeye devam eder; RS PMS yalnız logu okur. Geçiş Merkezi kipi veri
+aktarımı ya da paralel dönemken *Folyoya yaz* açık olsa da çek RS PMS folyosuna **yazılmaz**: asıl folyo Fidelio'dadır, bakiye oradan
+aktarılır; yazılsaydı çift olurdu. Çek kabul kalır, nedeni `not_posted:parallel` (ayar ekranında ve Geçiş Merkezi'nde nedeni yazar).
+Geçiş tamamlanınca yeni çekler kendiliğinden yazılır; paralelde okunan çekler (o sırada bekleyen kalanlar dahil) sonradan toplu
+yazılmaz. Mutabakat (Miscellaneous → Mutabakat, *POS çekleri*) oda başına üç toplamı karşılaştırır (paralel dönemin çekleri RS PMS
+folyosuyla karşılaştırılmaz):
 
 - IFC8'de kabul edilen çek;
 - RS PMS folyosuna yazılan;

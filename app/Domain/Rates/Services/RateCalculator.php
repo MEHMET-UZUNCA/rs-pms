@@ -39,6 +39,8 @@ class RateCalculator
         if ($row) {
             $weekend = ((int) $rateCode->weekend_days & (1 << ($date->dayOfWeekIso - 1))) !== 0;
 
+            $childBands = array_diff_key($childBands, array_flip(self::freeBands((int) $rateCode->property_id)));   // ücretsiz kategori fiyatlanmaz
+
             return new RateQuote($this->priceFromRow($row, $adults, $childBands, $extraBeds, $weekend), $package, $row->id, 'table');
         }
 
@@ -83,6 +85,19 @@ class RateCalculator
                 fn ($a, $b) => $b->id <=> $a->id,
             ])
             ->first();
+    }
+
+    /**
+     * "Free of charge" işaretli çocuk yaş kategorileri (Fidelio Child Age Categories): bu kategorideki çocuk kişi sayısına girer, fiyat
+     * satırında tutarı olsa da ücretlenmez. Yeni kayıt, kart, hızlı rezervasyon, fiyat sorgusu ve Web API bu hesaptan geçer; aktarılan
+     * (Fidelio) gece tutarları yeniden fiyatlanmadığından değişmez.
+     *
+     * @return list<int>
+     */
+    public static function freeBands(int $propertyId): array
+    {
+        return DB::table('pms_child_age_bands')->where('property_id', $propertyId)->whereBetween('band', [1, 3])->where('free_of_charge', true)
+            ->pluck('band')->map(fn ($b) => (int) $b)->all();
     }
 
     /** "1322, 2410" → ["1322", "2410"] */

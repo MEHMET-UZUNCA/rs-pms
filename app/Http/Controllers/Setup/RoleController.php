@@ -102,14 +102,14 @@ class RoleController extends Controller
             return back()->withInput()->withErrors(['permissions' => $e->getMessage()]);
         }
 
-        return redirect()->route('setup.roles.index')->with('status', __('pms.common.saved', ['name' => $data['code']]))->with('selected', $id);
+        return redirect()->route('setup.roles.index')->with('status', __('pms.common.saved', ['name' => DB::table('pms_roles')->where('id', $id)->value('code')]))->with('selected', $id);
     }
 
     /** @param array<int> $assigned */
     private function form(object $role, array $assigned): View
     {
         return view('setup.roles.form', [
-            'role' => $role, 'assigned' => $assigned,
+            'role' => $role, 'assigned' => $assigned, 'readOnly' => $role->id && ! $this->users->canEditRole($role->code, (int) auth()->id(), app(Property::class)->id),
             'permissions' => DB::table('pms_permissions')->orderBy('group')->orderBy('id')->get(['id', 'code', 'name', 'group'])->groupBy('group'),
         ]);
     }
