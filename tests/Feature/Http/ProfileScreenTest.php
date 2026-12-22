@@ -251,7 +251,6 @@ class ProfileScreenTest extends DomainTestCase
         $this->actingAs($this->user)->put("/profiles/{$dup->id}", ['last_name' => 'Değişti', 'active' => '1'])->assertForbidden();
         $this->assertSame('Yılmaz', $dup->fresh()->last_name);
         $this->actingAs($this->user)->post("/profiles/{$dup->id}/extras/preference", ['code' => 'X'])->assertForbidden();
-        $this->actingAs($this->user)->post("/profiles/{$dup->id}/anonymize")->assertForbidden();
         $r = Reservation::where('profile_id', $yilmaz->id)->firstOrFail();
         $this->actingAs($this->user)->put("/reservations/{$r->id}", [
             'profile_id' => $dup->id, 'arrival_date' => $r->arrival_date->format('d.m.Y'), 'departure_date' => $r->departure_date->format('d.m.Y'), 'adults' => $r->adults,

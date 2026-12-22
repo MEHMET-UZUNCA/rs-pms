@@ -415,7 +415,6 @@ return [
         'price' => 'Fiyat',
         'prices' => 'Fiyatlar',
         'priority' => 'Öncelik',
-        'privacy_retention_years' => 'Kişisel veri saklama süresi (yıl)',
         'profile_id' => 'Profil',
         'profiles' => 'Profiller',
         'profiles.*' => 'Profil',

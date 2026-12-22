@@ -68,7 +68,6 @@ Elle bakılacaklar:
 - [ ] Kullanıcılar ve roller (IT + FOM):
   - Her personelin tek kullanıcısı ve doğru rolü var; tesis ataması yapıldı.
   - Kullanıcı yönetimi yalnız SUP / IT1'de (G-9).
-  - Anonimleştirme yetkisi (`profiles.anonymize`) yalnız SUP / IT1'de.
   - Ayrılan personelin hesabı pasif.
 - [ ] Web API anahtarları (varsa) süreli ve yalnız gereken kapsamla verildi: `pms:api-client --list` (docs/11, G-5).
 - [ ] Genel ayarlar otelle birlikte gözden geçirildi; "Varsayılan (Suite8)" kararları docs/24–26'da.

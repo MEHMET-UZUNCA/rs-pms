@@ -193,8 +193,6 @@ class ModuleDefaultsSeeder extends Seeder
         $this->permission('front_office.logbook', 'Logbook (devir defteri)', 'front_office', array_merge($front, ['HKS', 'HKT', 'ACC', 'SLM', 'SPA']));
         $this->permission('front_office.undo_checkout', 'Çıkışı geri al (Reinstate Departed Guest)', 'front_office', ['SUP', 'FOM', 'FOS']);
         $this->permission('front_office.luggage', 'Bagaj emanet', 'front_office', $front);
-        // SORU-27: KVKK anonimleştirme geri alınamaz — yalnız SUP / IT1
-        $this->permission('profiles.anonymize', 'Misafir profilini anonimleştirme (KVKK)', 'profiles', ['SUP', 'IT1']);
         // Fidelio "Turnaway Reasons"
         $this->codes('turnaway', [['NOAV', 'No availability / Yer yok'], ['RATE', 'Rate too high / Fiyat yüksek'], ['RTYP', 'Room type not available / Oda tipi yok'],
             ['LOC', 'Location / Konum'], ['RES', 'Restrictions (min. stay) / Kısıt'], ['COMP', 'Booked competitor / Rakip otel'], ['OTH', 'Other / Diğer']]);

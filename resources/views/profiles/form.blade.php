@@ -233,9 +233,6 @@
         @if ($profile->exists && \Illuminate\Support\Facades\Gate::allows('permission', 'attachments.view'))
             <a href="{{ route('attachments.index', ['profiles', $profile->id]) }}" class="btn" data-attachments-link>{{ __('pms.attach.button', ['count' => \App\Domain\Core\Services\AttachmentService::countFor((int) app(\App\Domain\Core\Models\Property::class)->id, 'profile', (int) $profile->id)]) }}</a>
         @endif
-        @if ($profile->exists && ! $merged && $individual && $profile->last_name !== 'Anonim' && \Illuminate\Support\Facades\Gate::allows('permission', 'profiles.anonymize'))
-            <button form="anonymize-form" class="btn" title="{{ __('pms.kvkk.button_hint') }}">{{ __('pms.kvkk.button') }}</button>
-        @endif
         @if ($merged)<span class="ml-auto"></span>@else
         <button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.common.ok') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>@endif
         <a href="{{ route('profiles.index', ['type' => $profile->type, 'selected' => $profile->id]) }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
@@ -253,8 +250,5 @@
     @foreach ($extras['negotiated'] as $row)
         <form method="POST" action="{{ route('profiles.extras.store', [$profile, 'negotiated_sort']) }}" id="pext-nsort-{{ $row->id }}" hidden>@csrf<input type="hidden" name="id" value="{{ $row->id }}"></form>
     @endforeach
-@endif
-@if ($profile->exists && $individual)
-    <form method="POST" action="{{ route('profiles.anonymize', $profile) }}" id="anonymize-form" hidden data-confirm="{{ __('pms.kvkk.confirm', ['name' => $profile->display_name]) }}">@csrf</form>
 @endif
 @endsection
