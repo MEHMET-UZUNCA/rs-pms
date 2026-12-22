@@ -340,6 +340,9 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 1. Sunucuya ODBC sürücüsünü ve DSN'i kurun (aşağıda). Ekranın üstünde sürücü uyarısı kalmamalı.
 2. **Ayarlar → Fidelio aktarımı → Bağlantı:** DSN, kullanıcı, şifre, şema `V8LIVE` girilir; *Kaydet*, sonra *Bağlantıyı dene*.
    Sayım yapılmaz (Fidelio yorulmasın); toplam gerekirse *Toplamı say* ile bir kez sayılır.
+   *Deneme partisi* en yeni 100 profili gerçek aktarım yolundan (profil, kimlik, bağ, kart, istatistik) geçirir ve hepsini geri alır:
+   okunan, yeni, güncellenen, korunan (profil ya da alt kaydı RS PMS'te değişmiş), kesilen (alan uzunluğunu aşan) ve hatalı sayısı ile
+   ilk hatalar gösterilir. Kayıt, imleç, veri farkı ya da aktarım kaydı kalmaz. Aktarım ya da canlı eşitleme sürerken çalışmaz (aynı kilit).
 3. **Profiller → Başlat**, üstte *Otomatik aktarımı aç*. Geçiş Merkezi *Veri aktarımı* kipinde olmalıdır.
    İlk partiyi beklemeden görmek için *Şimdi bir parti aktar*.
 4. **Düşük başlayın, sistem kendisi hızlanır.** Parti 100'den başlar; hızlı ve dolu her partiden sonra 10 artar, yavaşlarsa küçülür.

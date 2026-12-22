@@ -26,6 +26,19 @@
                 <div class="flash flash-error max-w-6xl" data-missing-views>{{ __('pms.fidelio_sync.missing_views', ['views' => implode(', ', array_map(fn ($v) => __('pms.fidelio_sync.parts.'.$v), array_keys($settings['missing_views'])))]) }}</div>
             @endif
 
+            @if ($trial = session('fidelio_trial'))
+                <div class="win !min-h-fit p-3 max-w-6xl text-[13px]" data-trial-result>
+                    <div class="font-semibold">{{ __('pms.fidelio_sync.trial_title', ['at' => $at($trial['at'] ?? null), 'seconds' => number_format(($trial['ms'] ?? 0) / 1000, 1, ',', '.')]) }}</div>
+                    <div class="flex flex-wrap gap-4 mt-1">
+                        @foreach (['read', 'created', 'updated', 'protected', 'truncated', 'failed'] as $k)
+                            <span data-trial="{{ $k }}">{{ __('pms.fidelio_sync.trial_'.$k) }}: <b>{{ $fmt($trial[$k] ?? 0) }}</b></span>
+                        @endforeach
+                    </div>
+                    @foreach ($trial['errors'] ?? [] as $e)<div class="text-danger text-[12px]">{{ $e }}</div>@endforeach
+                    <p class="text-[12px] text-muted mt-1">{{ __('pms.fidelio_sync.trial_hint') }}</p>
+                </div>
+            @endif
+
             <div class="flex flex-wrap items-center gap-3 text-[13px] max-w-6xl" data-sync-status>
                 <span @class(['rounded px-2 py-0.5 font-semibold', 'bg-ok/15 text-ok' => $settings['auto'], 'bg-panel text-muted' => ! $settings['auto']])>
                     {{ $settings['auto'] ? __('pms.fidelio_sync.auto_on') : __('pms.fidelio_sync.auto_off') }}</span>
@@ -213,7 +226,8 @@
                     <div class="flex items-center gap-2"><label class="field-label !mb-0" for="balance_code">{{ __('pms.fidelio_sync.balance_code') }}</label>
                         <input id="balance_code" name="balance_code" value="{{ $v('balance_code') }}" maxlength="10" class="input !w-20"></div>
                     <div class="col-span-2 flex items-center gap-2"><button class="btn btn-primary">{{ __('pms.common.save') }}</button>
-                        <button class="btn" formaction="{{ route('setup.fidelio-sync.test') }}" formnovalidate>{{ __('pms.fidelio_sync.test') }}</button></div>
+                        <button class="btn" formaction="{{ route('setup.fidelio-sync.test') }}" formnovalidate>{{ __('pms.fidelio_sync.test') }}</button>
+                        <button class="btn" formaction="{{ route('setup.fidelio-sync.trial') }}" formnovalidate data-sync-trial>{{ __('pms.fidelio_sync.trial') }}</button></div>
                     <p class="col-span-2 text-[12px] text-muted">{{ __('pms.fidelio_sync.test_hint') }}</p>
                 </form>
 

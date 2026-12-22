@@ -284,6 +284,7 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/', [FidelioSyncController::class, 'index'])->name('');
         Route::post('/', [FidelioSyncController::class, 'save'])->name('.save');
         Route::post('/test', [FidelioSyncController::class, 'test'])->name('.test');
+        Route::post('/trial', [FidelioSyncController::class, 'trial'])->name('.trial');
         Route::post('/entity/{entity}', [FidelioSyncController::class, 'entity'])->whereIn('entity', ['profiles', 'reservations'])->name('.entity');
         Route::post('/entity/{entity}/{action}', [FidelioSyncController::class, 'control'])->whereIn('entity', ['profiles', 'reservations'])
             ->whereIn('action', FidelioSyncController::ACTIONS)->name('.control');

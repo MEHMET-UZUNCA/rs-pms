@@ -359,6 +359,59 @@ class FidelioSyncService
         return 'fidelio-sync:'.$propertyId;
     }
 
+    /** Deneme partisinde okunan profil sayısı */
+    public const TRIAL_ROWS = 100;
+
+    /**
+     * Deneme partisi: en yeni TRIAL_ROWS profili okur ve gerçek partinin yolundan (profil, kimlik, bağ, kart, istatistik) aktarır, sonra
+     * tüm işlemi geri alır. Hiçbir şey yazılmaz (imleç, veri farkı, aktarım kaydı dahil). Sonuç: okunan, yeni, güncellenen, korunan
+     * (RS PMS'te değişmiş: profil ya da alt kaydı), kesilen, hatalı ve ilk hatalar. Aktarım ya da canlı eşitleme sürerken çalışmaz.
+     *
+     * @return array<string, mixed>
+     */
+    public function trial(int $propertyId, ?int $userId = null): array
+    {
+        $lock = Cache::lock(self::lockKey($propertyId), 600);
+        if (! $lock->get()) {
+            return ['busy' => true];
+        }
+        try {
+            $source = $this->source($propertyId);
+            $c = $this->cursor($propertyId, 'profiles');
+            $rows = [];
+            $start = $source->maxId('profiles');
+            $upper = $start === null ? null : (string) ((int) $start + 1);
+            $span = max(self::MIN_SPAN, (int) $c->span);
+            for ($i = 0; $upper !== null && (int) $upper > 0 && count($rows) < self::TRIAL_ROWS && $i < 20; $i++) {   // en çok 20 pencere
+                foreach ($source->page('profiles', ['strategy' => 'id', 'upper' => $upper, 'span' => $span], self::TRIAL_ROWS - count($rows)) as $row) {
+                    $rows[] = $row;
+                }
+                $upper = (string) ((int) $upper - $span);
+                $span = min(self::MAX_SPAN, $span * 2);
+            }
+            $started = hrtime(true);
+            $out = ['read' => count($rows), 'created' => 0, 'updated' => 0, 'protected' => 0, 'truncated' => 0, 'failed' => 0, 'errors' => []];
+            DB::beginTransaction();
+            try {
+                [$stats, $details] = $this->profilePage($propertyId, $source, $rows, 'trial:profiles', $userId);
+                $out = ['read' => count($rows), 'created' => (int) $stats['created'], 'updated' => (int) $stats['updated'],
+                    'protected' => (int) ($stats['protected'] ?? 0) + (int) ($stats['skipped_reasons']['changed_in_rs_pms'] ?? 0),
+                    'truncated' => (int) ($stats['truncated'] ?? 0), 'failed' => (int) $stats['failed'],
+                    'skipped' => (int) $stats['skipped'] - (int) ($stats['skipped_reasons']['changed_in_rs_pms'] ?? 0),
+                    'errors' => array_slice($stats['errors'] ?? [], 0, 5), 'details' => array_filter($details)];
+            } catch (Throwable $e) {
+                $out['failed'] = count($rows);
+                $out['errors'] = [Str::limit($e->getMessage(), 300)];
+            } finally {
+                DB::rollBack();   // deneme: hiçbir şey kalmaz
+            }
+
+            return $out + ['ms' => (int) round((hrtime(true) - $started) / 1_000_000), 'at' => now()->toDateTimeString()];
+        } finally {
+            $lock->release();
+        }
+    }
+
     /** Bir partinin kesin süre sınırı (sn): ayrı süreç bu sürede bitmezse durdurulur. pdo_odbc sorgu zaman aşımını uygulamaz (docs/06). */
     public const HARD_SECONDS = 900;
 

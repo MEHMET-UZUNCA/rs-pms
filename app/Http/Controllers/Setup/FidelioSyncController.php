@@ -92,6 +92,21 @@ class FidelioSyncController extends Controller
         return back()->with('status', __('pms.fidelio_sync.test_ok').' '.__('pms.fidelio_sync.charset_ok', ['got' => $got, 'cs' => $cs]));
     }
 
+    /** Deneme partisi: ilk 100 profil okunur, sonuç gösterilir, hiçbir şey yazılmaz (FidelioSyncService::trial). */
+    public function trial(Request $request, FidelioSyncService $sync): RedirectResponse
+    {
+        try {
+            $result = $sync->trial(app(Property::class)->id, $request->user()?->id);
+        } catch (Throwable $e) {
+            return back()->withErrors(['dsn' => __('pms.fidelio_sync.test_failed', ['error' => $e->getMessage()])]);
+        }
+        if ($result['busy'] ?? false) {
+            return back()->withErrors(['dsn' => __('pms.fidelio_sync.trial_busy')]);
+        }
+
+        return back()->with('fidelio_trial', $result);
+    }
+
     /** Varlığın ayarları: uyarlanır parti (başlangıç, adım, alt / üst sınır, hedef süre), yavaş parti sınırı, aralık, en eski tarih, saat penceresi. */
     public function entity(Request $request, FidelioSyncService $sync, string $entity): RedirectResponse
     {

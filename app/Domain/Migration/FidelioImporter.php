@@ -121,7 +121,11 @@ class FidelioImporter
         $this->touched = [];
         $this->issues = [];
         $this->read = [];
+        $this->guarded = [];
     }
+
+    /** @var list<string> kaydın RS PMS'te değiştiği için yazılmayan alt türleri (deneme partisi "korunan" sayar) */
+    private array $guarded = [];
 
     /** @var array<string, string> okunan değer → Fidelio kolonu (kesilen değerin kaynağı veri farkı raporuna bununla yazılır) */
     private array $read = [];
@@ -243,7 +247,7 @@ class FidelioImporter
     private function importProfileRows(iterable $rows, string $file): array
     {
         $batch = $this->batch('profiles', $file);
-        $stats = ['read' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'by_type' => [], 'skipped_reasons' => []];
+        $stats = ['read' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'protected' => 0, 'truncated' => 0, 'by_type' => [], 'skipped_reasons' => []];
         $links = [];
         foreach ($rows as $row) {
             $stats['read']++;
@@ -270,6 +274,8 @@ class FidelioImporter
                     continue;
                 }
                 $stats[$created ? 'created' : 'updated']++;
+                $stats['protected'] += $this->guarded ? 1 : 0;   // alt kaydı RS PMS'te değişmiş, o kısım yazılmadı
+                $stats['truncated'] += in_array('truncated', array_column($this->issues, 1), true) ? 1 : 0;
                 $type = DB::table('pms_profiles')->where('id', $id)->value('type');
                 $stats['by_type'][$type] = ($stats['by_type'][$type] ?? 0) + 1;
                 foreach (['merged_into_id' => 'MERGEDTO_PROFILE_ID', 'primary_contact_profile_id' => 'PRIMARY_CONTACT_ID'] as $column => $source) {
@@ -386,7 +392,9 @@ class FidelioImporter
         ], fn ($v) => $v !== null);
         // Alt kayıtlar yalnız RS PMS'te değişmemişse yazılır (LegacyChildMarks: personel, tarama, birleştirme, API değişikliği korunur)
         $address = $this->fit('pms_profile_addresses', $address);
-        if ($address && $this->marks->writable($id, 'address')) {
+        if ($address && ! $this->marks->writable($id, 'address')) {
+            $this->guarded[] = 'address';
+        } elseif ($address) {
             $existing = DB::table('pms_profile_addresses')->where('profile_id', $id)->where('is_primary', true)->value('id');
             $existing
                 ? DB::table('pms_profile_addresses')->where('id', $existing)->update($address + ['updated_at' => now()])
@@ -397,7 +405,12 @@ class FidelioImporter
         // İletişim: her tür için birincil kayıt
         foreach (['email' => 'EMAIL', 'phone' => 'TELEPHONE', 'mobile' => 'MOBILETELEPHONE', 'fax' => 'FAX', 'web' => 'WEBSITE'] as $kind => $column) {
             $value = $this->s($row, $column);
-            if ($value === null || ! $this->marks->writable($id, 'comm_'.$kind)) {
+            if ($value === null) {
+                continue;
+            }
+            if (! $this->marks->writable($id, 'comm_'.$kind)) {
+                $this->guarded[] = 'comm_'.$kind;
+
                 continue;
             }
             $values = ['value' => $this->cut($value, 150, $column), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : Phone::normalize($value, $this->propertyId),
@@ -418,7 +431,9 @@ class FidelioImporter
         if ($number = $this->s($row, 'TCIDNO')) {
             $documents[] = ['tc_id', $number];
         }
-        if ($documents && $this->marks->writable($id, 'documents')) {
+        if ($documents && ! $this->marks->writable($id, 'documents')) {
+            $this->guarded[] = 'documents';
+        } elseif ($documents) {
             foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
                 ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code']]);
             }

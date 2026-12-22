@@ -678,4 +678,48 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->source->charset = ['TR' => 's?I???i', 'CS' => 'WE8ISO8859P9'];   // NLS_LANG yok: karakterler bozuk
         $this->actingAs($user)->post(route('setup.fidelio-sync.test'))->assertSessionHasErrors(['dsn' => __('pms.fidelio_sync.charset_bad', ['got' => 's?I???i', 'expected' => 'şğİçöüı', 'cs' => 'WE8ISO8859P9'])]);
     }
+
+    /** Deneme partisi: ilk 100 profili okur; yeni / güncellenen / korunan / kesilen / hatalı sayılarını gösterir, hiçbir şey yazmaz. */
+    public function test_trial_batch_reports_outcomes_without_writing(): void
+    {
+        if (DB::getDriverName() === 'sqlite') {
+            ColumnLengths::fake(['pms_profiles' => ['first_name' => 100]]);
+        }
+        try {
+            $long = str_repeat('Uzun ad ', 20);
+            $this->profileSource(['41', '42', '43'], ['43' => ['NAME2' => $long], '42' => ['EMAIL' => 'eski@ornek.test']]);
+            $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+            $p42 = (int) DB::table('pms_profiles')->where('legacy_id', '42')->value('id');
+            DB::table('pms_profile_communications')->where('profile_id', $p42)->where('type', 'email')->update(['value' => 'personel@ornek.test']);   // personel düzeltti
+            $source = $this->profileSource(['41', '42', '43', '44', '45'], ['43' => ['NAME2' => $long], '42' => ['EMAIL' => 'eski@ornek.test']]);
+            $sync = app(FidelioSyncService::class);
+            $this->restart('profiles');
+
+            $tables = ['pms_profiles', 'pms_profile_communications', 'pms_legacy_extras', 'pms_legacy_field_gaps', 'pms_legacy_import_batches', 'pms_legacy_child_marks', 'pms_fidelio_sync_cursors'];
+            $snapshot = fn () => collect($tables)->mapWithKeys(fn ($t) => [$t => DB::table($t)->orderBy(DB::raw('1'))->get()->map(fn ($r) => (array) $r)->all()])->all();
+            $before = $snapshot();
+            $t = $sync->trial($this->property);
+            $this->assertSame(['read' => 5, 'created' => 2, 'updated' => 3, 'protected' => 1, 'truncated' => 1, 'failed' => 0], array_intersect_key($t, array_flip(['read', 'created', 'updated', 'protected', 'truncated', 'failed'])));
+            $this->assertSame($before, $snapshot(), 'deneme partisi hiçbir şey yazmamalı');
+            $this->assertSame('personel@ornek.test', DB::table('pms_profile_communications')->where('profile_id', $p42)->where('type', 'email')->value('value'));
+
+            // Ekrandan
+            $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+            DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+            $this->actingAs($user)->post(route('setup.fidelio-sync.trial'))->assertRedirect()->assertSessionHas('fidelio_trial', fn ($v) => $v['created'] === 2 && $v['protected'] === 1);
+            $this->actingAs($user)->withSession(['fidelio_trial' => $t])->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-trial-result', false);
+            $this->assertSame(3, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());   // ekrandaki deneme de yazmadı
+
+            // Aktarım sürerken (kilit) deneme yapılmaz
+            $lock = Cache::lock(FidelioSyncService::lockKey($this->property), 60);
+            $lock->get();
+            try {
+                $this->assertSame(['busy' => true], $sync->trial($this->property));
+            } finally {
+                $lock->release();
+            }
+        } finally {
+            ColumnLengths::fake(null);
+        }
+    }
 }

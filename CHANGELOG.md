@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio deneme partisi** (inceleme): *Ayarlar → Fidelio aktarımı → Bağlantı → Deneme partisi* en yeni 100 profili gerçek aktarım
+  yolundan geçirip geri alır; okunan, yeni, güncellenen, korunan (RS PMS'te değişmiş), kesilen ve hatalı sayısını gösterir, hiçbir şey
+  yazmaz. Aktarım ya da canlı eşitleme sürerken çalışmaz. (M.U)
 - **Fidelio bağlantı denemesi Türkçe karakterleri denetler; NLS_LANG kurulum adımı** (inceleme 15): *Bağlantıyı dene* Oracle'da UNISTR
   ile "şğİçöüı" üretip DUAL'dan geri okur ve veritabanı karakter kümesini gösterir; karakterler bozuk gelirse bağlantı çalışsa da hata
   verir. docs/06'ya web (PHP-FPM) ve zamanlayıcı / kuyruk (cron, supervisor) kullanıcısı için NLS_LANG adımları eklendi. (M.U)
