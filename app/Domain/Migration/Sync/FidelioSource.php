@@ -5,20 +5,23 @@ namespace App\Domain\Migration\Sync;
 /** Fidelio veritabanından satır okuyan kaynak (canlıda ODBC; testte sahte). Kolon adları büyük harf (PROISV). */
 interface FidelioSource
 {
-    /** Bağlantıyı dener; varlığın toplam kayıt sayısı. */
+    /** Varlığın toplam kayıt sayısı (rezervasyonda rezervasyon, gece değil). Ağır sorgu: yalnız "Bağlantıyı dene" ve istekle. */
     public function count(string $entity): int;
 
     /**
-     * Dilimin satırları.
-     *  - profiles: oluşturulma tarihi [from, to); ikisi null ise tarihi boş olanlar.
-     *  - reservations: geliş tarihi [from, to) ve kesimden (cutoff) sonra ayrılan ya da içeride olanlar; ikisi null ise yalnız içeridekiler.
+     * Bir parti, yeniden eskiye (Oracle ROWNUM keyset; docs/06 §6.6). İmleçten (anahtar + kimlik) kesin daha eski en çok $limit kayıt.
+     *  - profiles / dated: CREATIONDATE DESC, PROFILE_ID DESC · undated: tarihi boş olanlar, PROFILE_ID DESC.
+     *  - reservations / in_house: içerideki misafirlerin bütün gece satırları (sınırsız, otel büyüklüğü kadar) ·
+     *    keyed: ARRIVALDATE DESC, RESERVATION_ID DESC ile seçilen $limit rezervasyonun bütün gece satırları.
+     *  - postings / keyed: POSTING_DATE DESC, POSTING_ID DESC.
+     * $stopAt (Y-m-d) verilirse anahtarı bu tarihten eski kayıt okunmaz.
      *
      * @return iterable<array<string, mixed>>
      */
-    public function rows(string $entity, ?string $from, ?string $to, ?string $cutoff = null): iterable;
+    public function page(string $entity, string $phase, ?string $afterKey, ?string $afterId, int $limit, ?string $stopAt = null): iterable;
 
     /**
-     * Kimlik listesine göre satırlar: profiles ve identities (PROFILE_ID), guests (RESERVATION_ID), balances (POSTING_RES_ID).
+     * Kimlik listesine göre satırlar: profiles ve identities (PROFILE_ID), reservations ve guests (RESERVATION_ID), balances (POSTING_RES_ID).
      *
      * @param  list<string>  $ids
      * @return iterable<array<string, mixed>>

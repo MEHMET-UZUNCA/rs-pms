@@ -284,9 +284,9 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::get('/', [FidelioSyncController::class, 'index'])->name('');
         Route::post('/', [FidelioSyncController::class, 'save'])->name('.save');
         Route::post('/test', [FidelioSyncController::class, 'test'])->name('.test');
-        Route::post('/plan', [FidelioSyncController::class, 'plan'])->name('.plan');
-        Route::post('/run', [FidelioSyncController::class, 'run'])->name('.run');
-        Route::post('/reset', [FidelioSyncController::class, 'reset'])->name('.reset');
+        Route::post('/entity/{entity}', [FidelioSyncController::class, 'entity'])->whereIn('entity', ['profiles', 'reservations'])->name('.entity');
+        Route::post('/entity/{entity}/{action}', [FidelioSyncController::class, 'control'])->whereIn('entity', ['profiles', 'reservations'])
+            ->whereIn('action', FidelioSyncController::ACTIONS)->name('.control');
         Route::post('/balances', [FidelioSyncController::class, 'balances'])->name('.balances');
     });
     // Geçiş Merkezi (docs/18-gecis-merkezi.md) ve mutabakat

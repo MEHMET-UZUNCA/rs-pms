@@ -16,9 +16,9 @@ değiştirir; ayrı bir ayar tutmaz.
    *Ön koşullar → Kod eşleşmesi* aktarım hatalarında görülen ama RS PMS'te olmayan kodları listeler.
 2. **Bağlantı.** Kaynağın ayar ekranında (Fidelio: Ayarlar → Fidelio aktarımı). *Ön koşullar → Şimdi denetle* ODBC sürücüsünü ve
    bağlantıyı dener.
-3. **Kip: Veri aktarımı.** Profil ve rezervasyon dilimleri planlanır, *Profil ve rezervasyon aktarımı* modülü açılır. Bu kipte personel
+3. **Kip: Veri aktarımı.** Profiller ve rezervasyonlar küçük partilerle, yeniden eskiye aktarılır (docs/06 §6.6); *Profil ve rezervasyon aktarımı* modülü açılır. Bu kipte personel
    eski PMS'te çalışır. RS PMS arayüzlere ve misafire bir şey göndermez.
-4. **Kip: Paralel dönem.** Dilimler bitince açılır. Bu kipte:
+4. **Kip: Paralel dönem.** İçerideki ve gelecek rezervasyonlar aktarılınca açılır (eski kayıtların partileri sürebilir). Bu kipte:
    - Canlı durum eşitlemesi açılır (§3).
    - IFC8 log okuma ve *Folyoya yaz* açılır.
    - Personel RS PMS'te deneme yapar.
@@ -46,7 +46,7 @@ ve son 10 dakikanın sayacı yer alır.
 
 | Modül | Ayarlar | Nerede saklanır |
 |---|---|---|
-| Profil ve rezervasyon aktarımı | aralık (dk) | kaynağın ayarı (`fidelio.sync`: otomatik, aralık) |
+| Profil ve rezervasyon aktarımı | aralık (dk; bütün varlıklara yazılır) | kaynağın ayarı (`fidelio.sync`: otomatik) ve varlık imleçleri (`pms_fidelio_sync_cursors`: parti, aralık, pencere). Sayaç: okunan kayıt ve biten varlık |
 | Canlı durum eşitlemesi | aralık (varsayılan 10 dk), gün ileri (varsayılan 3) | `migration.center` |
 | IFC8 log okuma | — (klasör Simphony ayarında) | Simphony arayüz kaydı (`is_active`) |
 | POS çeklerini folyoya yaz | — | Simphony arayüz kaydı (`log_post_to_folio`) |

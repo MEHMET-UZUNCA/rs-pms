@@ -78,6 +78,24 @@
   league/commonmark 2.11.1, nesbot/carbon 3.16.1 (bağımlılıklarıyla). PHP 8.3 ve `composer install --no-dev` ile kuruluyor. Davranış
   değişiklikleri (doğrulama, URL/vekil, oturum, posta, Carbon) ve TrustProxies kararı (vekile güvenilmez, `'*'` yok) docs/27 §27.8'de.
   Test: `SecurityHardeningTest::test_forwarded_headers_are_not_trusted`.
+- **Fidelio aktarımı yeniden eskiye, küçük partilerle — ADAY 1: motor + profiller + rezervasyonlar (Geliştirici 1):** Yarım aylık dilim planı
+  (eskiden yeniye, ay ay) kaldırıldı. Yerine varlık başına imleç geldi (`pms_fidelio_sync_cursors`; eski `pms_fidelio_sync_chunks` silindi,
+  durum ters yöne çevrilemediği için taşınmadı, yeniden aktarım çift kayıt üretmez).
+  - **Sayfa:** Oracle 10.2 uyumlu keyset (`ROWNUM`, `OFFSET` yok). Aynı andaki kayıtları kimlik ayırır.
+    - Profiller: `CREATIONDATE DESC, PROFILE_ID DESC`, sonra tarihsizler.
+    - Rezervasyonlar: önce içerideki misafirler tek partide, sonra `ARRIVALDATE DESC, RESERVATION_ID DESC` (rezervasyon başına, bütün geceleriyle).
+  - **Zamanlayıcı:** Varsayılan (Suite8) 10 dakikada bir 100 kayıt. Her dakika sırası gelen tek varlığın bir partisi çalışır.
+    Aynı anda tek parti (kilit). Varlık başına parti büyüklüğü, aralık, en eski tarih, saat penceresi ve yavaş parti sınırı ayarlanır.
+  - **Yavaşlık ve hata:** 60 sn'yi aşan partiden sonra parti yarıya iner (en az 20) ve not düşülür. Okuma koparsa hiçbir şey yazılmaz.
+    Art arda 3 hatada varlık duraklar; *Tekrar dene* ile sürer. Takılan parti 30 dakika sonra yarıda kalmış sayılır.
+  - **Toplam:** her partide COUNT sorulmaz. *Bağlantıyı dene* / *Toplamı say* toplamı bir kez sayıp saklar.
+  - **Ekran:** varlık başına durum, ulaşılan en eski tarih, sayaçlar, son parti, saatlik hız ve tahmini bitiş.
+    Düğmeler: Başlat / Duraklat / Tekrar dene / Şimdi bir parti aktar / Toplamı say / En yeniden başla. Geçiş Merkezi sayacı okunan kayıt gösterir.
+  - **Korunanlar:** RS PMS'te düzenlenen ya da RS PMS'te birleştirilen profilin üzerine yazılmaz ("changed_in_rs_pms").
+    Profil partisinde birleştirme hedefi ve ana kişi partide yoksa kimlikle getirilir.
+  - **Kapsam dışı:** çıkmış konaklama tarihçesi, kayıt arşivi ve fiyat adımı ADAY 2'de.
+  - Belge: docs/06 §6.6 (operatör kılavuzu dahil), docs/18, docs/27. Test: FidelioSyncTest (yeniden yazıldı).
+  - Göç geri alınınca eski dilim tablosu boş olarak geri gelir (önceki göçler geri alınabilsin; StageOneSchemaTest).
 - **H2-12: `/up` sağlık denetimi kendi içinde:** Laravel'in hazır `/up` sayfası dışarıdan CDN (Tailwind) yüklüyordu, CSP engelliyordu. Artık
   `HealthController`: web ara katman grubu dışında, oturumsuz, düz metin, dış kaynak yok. Veritabanı yanıt verir ve `DiagnosingHealth` dinleyicileri
   hata atmazsa 200 "OK", yoksa 503 "FAIL"; bakım modunda 503. Belge: docs/27. Test: `SecurityHardeningTest::test_health_check_is_self_contained`.

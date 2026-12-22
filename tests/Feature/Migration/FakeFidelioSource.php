@@ -32,30 +32,67 @@ class FakeFidelioSource implements FidelioSource
     /** @param list<array<string, mixed>> $profiles */
     public function __construct(private readonly array $profiles) {}
 
+    /** Okunan satır sayısı (parti boyu denetimi) */
+    public int $read = 0;
+
+    /** Her parti okumasında bekleme (yavaş parti denemesi) */
+    public int $sleepMs = 0;
+
     public function count(string $entity): int
     {
-        return count($this->profiles);
+        return $entity === 'reservations' ? count(array_unique(array_column($this->reservations, 'RESERVATION_ID'))) : count($this->profiles);
     }
 
-    public function rows(string $entity, ?string $from, ?string $to, ?string $cutoff = null): iterable
+    /** OdbcFidelioSource::pageSql ile aynı sıralama ve süzme, PHP'de. */
+    public function page(string $entity, string $phase, ?string $afterKey, ?string $afterId, int $limit, ?string $stopAt = null): iterable
+    {
+        if ($this->sleepMs > 0) {
+            usleep($this->sleepMs * 1000);
+        }
+        $key = fn ($v) => $v === null || $v === '' ? null : (strlen((string) $v) === 10 ? $v.' 00:00:00' : substr((string) $v, 0, 19));
+        if ($entity === 'reservations' && $phase === 'in_house') {
+            $rows = array_values(array_filter($this->reservations, fn ($r) => in_array((int) $r['CALCULATEDSTATUS'], [2, 3, 4, 8], true)));
+            usort($rows, fn ($a, $b) => [(int) $a['RESERVATION_ID'], $a['DETAIL_DATE']] <=> [(int) $b['RESERVATION_ID'], $b['DETAIL_DATE']]);
+
+            return $this->emit($rows);
+        }
+        [$list, $keyColumn, $idColumn] = match ($entity) {
+            'profiles' => [$this->profiles, 'CREATIONDATE', 'PROFILE_ID'],
+            'reservations' => [array_values(array_column(array_map(fn ($r) => ['ARRIVALDATE' => $r['ARRIVALDATE'], 'RESERVATION_ID' => $r['RESERVATION_ID']], $this->reservations), null, 'RESERVATION_ID')), 'ARRIVALDATE', 'RESERVATION_ID'],
+            'postings' => [$this->postings, 'POSTING_DATE', 'POSTING_ID'],
+        };
+        $undated = $entity === 'profiles' && $phase === 'undated';
+        $keep = array_filter($list, function ($r) use ($key, $keyColumn, $idColumn, $undated, $afterKey, $afterId, $stopAt) {
+            $k = $key($r[$keyColumn] ?? null);
+            $id = (int) $r[$idColumn];
+            if ($undated) {
+                return $k === null && ($afterId === null || $id < (int) $afterId);
+            }
+
+            return $k !== null && ($stopAt === null || $k >= $stopAt.' 00:00:00')
+                && ($afterKey === null || $k < $afterKey || ($afterId !== null && $k === $afterKey && $id < (int) $afterId));
+        });
+        usort($keep, fn ($a, $b) => [$key($b[$keyColumn] ?? null), (int) $b[$idColumn]] <=> [$key($a[$keyColumn] ?? null), (int) $a[$idColumn]]);
+        $keep = array_slice($keep, 0, $limit);
+        if ($entity === 'reservations') {
+            $ids = array_map(fn ($r) => (string) $r['RESERVATION_ID'], $keep);
+            $keep = array_values(array_filter($this->reservations, fn ($r) => in_array((string) $r['RESERVATION_ID'], $ids, true)));
+        }
+
+        return $this->emit($keep);
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    private function emit(array $rows): \Generator
     {
         $n = 0;
-        $inRange = fn (?string $d) => $from === null && $to === null ? $d === null : ($d !== null && $d >= $from && $d < $to);
-        foreach ($entity === 'profiles' ? $this->profiles : $this->reservations as $p) {
-            if ($entity === 'profiles') {
-                $in = $inRange($p['CREATIONDATE'] ? substr($p['CREATIONDATE'], 0, 10) : null);
-            } else {
-                $inHouse = in_array((int) $p['CALCULATEDSTATUS'], [2, 3, 4, 8], true);
-                $in = $from === null && $to === null ? $inHouse : ($inRange($p['ARRIVALDATE']) && ($p['DEPARTUREDATE'] >= $cutoff || $inHouse));
-            }
-            if (! $in) {
-                continue;
-            }
+        foreach ($rows as $r) {
             if ($this->failAfter !== null && $n >= $this->failAfter) {
                 throw new \RuntimeException('ORA-03113: bağlantı koptu');
             }
             $n++;
-            yield $p;
+            $this->read++;
+            yield $r;
         }
     }
 

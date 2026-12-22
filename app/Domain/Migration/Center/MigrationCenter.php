@@ -63,13 +63,14 @@ class MigrationCenter
             : ($error ? 'error' : ($last && strtotime($last) >= now()->subMinutes($withinMinutes)->getTimestamp() ? 'running' : 'stopped'));
         $since = now()->subMinutes(10);
 
-        // Profil / rezervasyon dilim aktarımı
+        // Profil / rezervasyon parti aktarımı (yeniden eskiye, varlık başına imleç)
         $transfer = $adapter->transfer($propertyId);
-        $chunks = DB::table('pms_fidelio_sync_chunks')->where('property_id', $propertyId);
-        $failed = (clone $chunks)->where('status', 'failed')->orderByDesc('id')->value('error');
-        $last = (clone $chunks)->max('finished_at');
+        $cursors = DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->get();
+        $failed = $cursors->first(fn ($c) => $c->status === 'paused' || $c->failures_in_row > 0)?->last_error;
+        $last = $cursors->max('last_run_at');
         $out['transfer'] = ['state' => $state($transfer['enabled'] && $s->shadow(), $failed, $last, max(30, $transfer['every_minutes'] * 3)), 'last' => $last, 'error' => $failed,
-            'counter' => __('pms.migration.counter_chunks', ['done' => (clone $chunks)->where('status', 'done')->count(), 'all' => (clone $chunks)->count()])];
+            'counter' => __('pms.migration.counter_batches', ['count' => number_format((int) $cursors->sum('processed'), 0, ',', '.'),
+                'done' => $cursors->where('status', 'done')->count(), 'all' => $cursors->count()])];
 
         // Canlı eşitleme
         $live = MigrationSettings::state($propertyId, 'live_sync');
