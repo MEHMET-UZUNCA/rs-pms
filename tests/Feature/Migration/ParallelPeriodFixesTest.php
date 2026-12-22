@@ -8,6 +8,7 @@ use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Migration\Center\SyncContext;
+use App\Domain\Migration\DoubleOccupancy;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
@@ -394,5 +395,31 @@ class ParallelPeriodFixesTest extends DomainTestCase
         $this->assertSame('in_house', $this->res('8802')?->status);
         $this->assertSame([1, 0], [$row()->count(), $center->waiting($this->property)]);
         $this->assertSame(0, (int) $this->get(route('setup.migration.changes'))->viewData('counts')['waiting']);
+    }
+
+    /** Büyük CSV: id listesi parçalara bölünür; üyeleri ayrı parçada kalan çift bir kez ve doğru gece sayısıyla gelir. */
+    public function test_double_occupancy_splits_a_large_id_list(): void
+    {
+        $rate = (int) DB::table('pms_rate_codes')->where('property_id', $this->property)->value('id');
+        $room = $this->room('DBL2');
+        $a = $this->reservation($this->type, $rate, $this->bd, 2);
+        $b = $this->reservation($this->type, $rate, $this->bd, 2);
+        foreach ([$a, $b] as $r) {
+            DB::table('pms_reservation_nights')->where('reservation_id', $r)->update(['room_id' => $room]);
+        }
+        $expected = DoubleOccupancy::find($this->property, $this->bd, [$a, $b]);
+        $conf = fn (int $id) => (string) DB::table('pms_reservations')->where('id', $id)->value('confirmation_number');
+        $this->assertSame([[2, $conf($a), $conf($b)]], array_map(fn ($d) => [$d['nights'], $d['a'], $d['b']], $expected));
+
+        $ids = array_merge([$a], range(1_000_000, 1_034_999), [$b]);
+        $bindings = [];
+        DB::listen(function ($q) use (&$bindings) {
+            $bindings[] = count($q->bindings);
+        });
+        $this->assertSame($expected, DoubleOccupancy::find($this->property, $this->bd, $ids));
+        $this->assertCount(36, $bindings);
+        $this->assertLessThan(2100, max($bindings));
+        $this->assertSame($expected, DoubleOccupancy::find($this->property, $this->bd), 'null: hepsi');
+        $this->assertSame([], DoubleOccupancy::find($this->property, $this->bd, []));
     }
 }
