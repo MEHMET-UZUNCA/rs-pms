@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **Fidelio köprüsü UTC'de çalışır; güncelleme köprüyü kendisi derler**: köprü komutuna `-Duser.timezone=UTC` eklendi (sunucunun saat
+  dilimi adını Oracle 19c tanımazsa ORA-01882 olurdu). Tarihler zaten UTC takvimle okunuyor; test, JVM Berlin'deyken de değerlerin
+  değişmediğini gösterir. `scripts/fidelio-surucu.sh --derle` yeni: indirmeden, yalnız kaynak değiştiyse köprüyü yeniden derler; sürücü
+  kurulu değilse atlar. `scripts/guncelle.sh` bunu her güncellemede çağırır; derlenemezse güncelleme durmaz, uyarı verir. Köprü sürüm 2
+  (deneme cevabında `tz`). Belgeler: docs/06 §6.6, docs/15. (M.U)
 - **Fidelio profil kodları** (otelin verisi): dil tek harf T/E/R/G/F/I → tr/en/ru/de/fr/it, bilinmeyen dil kodu eksik kod olarak
   raporlanır; KKTC ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; migration + seeder); belge türü IDC uyruğa göre KKTC / TC kimliği
   (geçerli TC, TCIDNO ile tek kayıt), PAS pasaport; cinsiyet 3 bilinmiyor. Kod eklenip yeniden okununca boş alan dolar (personelin

@@ -27,6 +27,8 @@ class UpdateScriptTest extends TestCase
         foreach (['composer', 'npm', 'pkill'] as $tool) {
             $this->bin($tool, "echo \"{$tool} \$*\" >> {$log}\nexit 0\n");
         }
+        // Sahte sürücü betiği (gerçeği FidelioBridgeTest'te): çağrıyı günlüğe yazar, FAIL_BRIDGE ile düşer
+        file_put_contents("{$this->base}/proj/scripts/fidelio-surucu.sh", "echo \"fidelio-surucu \$*\" >> {$log}\n[ -n \"\${FAIL_BRIDGE:-}\" ] && exit 1\nexit 0\n");
     }
 
     protected function tearDown(): void
@@ -102,5 +104,23 @@ class UpdateScriptTest extends TestCase
         [$code, $out, $log] = $this->script([], ['FAKE_PULLED' => $pulled]);
         $this->assertSame(0, $code, $out);
         $this->assertNotEmpty(array_filter($log, fn ($l) => str_contains($l, '--record-cutover='.gmdate('Y-m-d H:i:s', (int) $pulled))));
+    }
+
+    /** Fidelio köprüsü her güncellemede (kuruluysa, kaynak değiştiyse) yeniden derlenir; derlenemezse güncelleme sürer, uyarı verilir. */
+    public function test_bridge_is_recompiled_after_the_build_and_a_failure_only_warns(): void
+    {
+        [$code, $out, $log] = $this->script();
+        $this->assertSame(0, $code, $out);
+        $at = array_search('fidelio-surucu --derle', $log);
+        $this->assertNotFalse($at);
+        $this->assertGreaterThan(array_search('php artisan migrate --force', $log), $at);
+        $this->assertLessThan(array_search('php artisan optimize', $log), $at);
+        $this->assertStringNotContainsString('UYARI: Fidelio', $out);
+
+        [$code, $out, $log] = $this->script([], ['FAIL_BRIDGE' => '1']);
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('UYARI: Fidelio köprüsü derlenemedi', $out);
+        $this->assertGreaterThan(array_search('fidelio-surucu --derle', $log), array_search('php artisan up', $log));
+        $this->assertStringNotContainsString('BAKIM', $out);
     }
 }
