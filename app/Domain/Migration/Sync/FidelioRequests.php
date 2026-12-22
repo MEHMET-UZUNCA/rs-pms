@@ -4,6 +4,7 @@ namespace App\Domain\Migration\Sync;
 
 use App\Domain\Migration\Center\LiveSyncService;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Support\SafeError;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -161,8 +162,9 @@ class FidelioRequests
             $this->finish($id, ['status' => $error ? 'failed' : 'done',
                 'result' => json_encode($result, JSON_UNESCAPED_UNICODE), 'error' => $error ? Str::limit((string) $error, 490, '') : null]);
         } catch (Throwable $e) {
-            Log::warning('Fidelio isteği '.$r->kind.' hata verdi: '.$e->getMessage());
-            $this->finish($id, ['status' => 'failed', 'error' => Str::limit($e->getMessage(), 490, '')]);
+            $safe = SafeError::of($e);   // kişisel veri yok (inceleme A4)
+            Log::warning('Fidelio isteği '.$r->kind.' hata verdi: '.$safe);
+            $this->finish($id, ['status' => 'failed', 'error' => Str::limit($safe, 490, '')]);
         }
 
         return 0;

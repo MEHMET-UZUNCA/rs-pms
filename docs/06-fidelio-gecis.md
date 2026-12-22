@@ -273,6 +273,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   partinin kimlikleri ve RS PMS'te zaten olanları imleçte tutulur (`pending`; çocuk süreç öldürülse de kalır): yeniden denemede yarım
   denemenin açtığı kayıtlar "yeni" sayılır, "güncellenen" sayacı şişmez. Veri farkı sayaçları kayıt başına bir kez sayar. Canlı eşitleme ve
   içerideki misafirler de aynı yoldan yazar.
+  Hata metinleri (aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı eşitleme notu, günlük) kişisel veri taşımaz: sorgu
+  hatasında SQLSTATE, sürücü kodu, tablo ve kolon adı ile eski kimlik yazılır, SQL ve bağlı değerler yazılmaz; diğer hatalarda tırnak
+  içindeki değerler, e-posta ve uzun numaralar "…" olur. Profil anonimleştirilince o profilin eski hata kayıtlarındaki metin de
+  temizlenir, ham satır silinir.
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
   sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır. Kilit beklemesi aşımı (1205) ve kilitlenme (1213) satır hatası
   sayılmaz: anlık çakışmadır, parti (canlı eşitlemede tur) geri alınır, imleç ilerlemez ve parti hata sayılıp yeniden denenir.

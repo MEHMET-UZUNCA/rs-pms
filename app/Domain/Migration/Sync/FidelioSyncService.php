@@ -5,6 +5,7 @@ namespace App\Domain\Migration\Sync;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\FidelioImporter;
 use App\Support\Audit\Audit;
+use App\Support\SafeError;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -416,7 +417,7 @@ class FidelioSyncService
                     'errors' => array_slice($stats['errors'] ?? [], 0, 5), 'details' => array_filter($details)];
             } catch (Throwable $e) {
                 $out['failed'] = count($rows);
-                $out['errors'] = [Str::limit($e->getMessage(), 300)];
+                $out['errors'] = [Str::limit(SafeError::of($e), 300)];
             } finally {
                 DB::rollBack();   // deneme: hiçbir şey kalmaz
             }
@@ -546,9 +547,9 @@ class FidelioSyncService
                     'status' => ($update['status'] ?? null) === 'done' ? 'done' : ($before === 'stopped' ? 'stopped' : 'active')];
             } catch (Throwable $e) {
                 $failures = (int) $c->failures_in_row + 1;
-                $update = ['failures_in_row' => $failures, 'last_error' => Str::limit($e->getMessage(), 490, ''),
+                $update = ['failures_in_row' => $failures, 'last_error' => Str::limit(SafeError::of($e), 490, ''),
                     'status' => $failures >= self::MAX_FAILURES ? 'paused' : ($before === 'stopped' ? 'stopped' : 'active')];
-                Log::warning('Fidelio aktarımı: '.$entity.' partisi hata verdi ('.$failures.'/'.self::MAX_FAILURES.'): '.$e->getMessage());
+                Log::warning('Fidelio aktarımı: '.$entity.' partisi hata verdi ('.$failures.'/'.self::MAX_FAILURES.'): '.SafeError::of($e));
             }
             $ms = (int) round((hrtime(true) - $started) / 1_000_000);
             $update += ['last_duration_ms' => $ms, 'duration_ms_total' => (int) $c->duration_ms_total + $ms, 'last_run_at' => now(), 'running_since' => null, 'updated_at' => now()];
@@ -1060,7 +1061,7 @@ class FidelioSyncService
             $this->remember($propertyId, ['missing_views' => $views]);
         }
 
-        return [$part.'_error' => Str::limit($e->getMessage(), 200, '')];
+        return [$part.'_error' => Str::limit(SafeError::of($e), 200, '')];
     }
 
     /**

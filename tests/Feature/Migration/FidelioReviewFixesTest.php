@@ -24,6 +24,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Feature\Domain\DomainTestCase;
 
 /**
@@ -1271,5 +1272,50 @@ class FidelioReviewFixesTest extends DomainTestCase
         DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['stats_cutoff' => $this->d(-7)]);
         $this->batchUntilDone('profiles');
         $this->assertSame(2, ProfileStatistics::for($p)['stays']);
+    }
+
+    /**
+     * A4: hata metinleri kişisel veri taşımaz (aktarım hata kaydı, imleç, istek sonucu, günlük): sorgu istisnasında SQLSTATE, tablo / kolon,
+     * eski kimlik; bağlı değerler yok. Anonimleştirme eski hata kayıtlarını da temizler.
+     */
+    public function test_error_texts_carry_no_personal_data(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Tetikleyiciyle hata benzetimi yalnız SQLite');
+        }
+        Log::spy();
+        $this->profileSource(['77', '78'], ['77' => ['NAME1' => 'ZEYNEPOVA', 'NAME2' => 'GIZEMLI'], '78' => ['NAME1' => 'KARAKAYALI', 'NAME2' => 'BURCU']]);
+        // Kayıt hatası (satır düzeyi) ve parti hatası (kilitlenme): ikisinin de iletisinde SQL ve misafir adı var
+        DB::statement("CREATE TRIGGER fail_77 BEFORE INSERT ON pms_profiles WHEN NEW.legacy_id = '77' BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: last_name'); END");
+        $this->batchUntilDone('profiles');
+        DB::statement('DROP TRIGGER fail_77');
+        $err = (string) DB::table('pms_legacy_import_errors')->where('legacy_id', '77')->value('error');
+        $this->assertStringContainsString('pms_profiles', $err);
+        $this->assertStringNotContainsString('ZEYNEPOVA', $err);
+
+        DB::statement("CREATE TRIGGER dl_78 BEFORE UPDATE ON pms_profiles WHEN NEW.legacy_id = '78' BEGIN SELECT RAISE(ABORT, 'SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction'); END");
+        $this->restart('profiles');
+        $req = app(FidelioRequests::class)->queue($this->property, 'batch', 'profiles', null);
+        $this->artisan('pms:fidelio-sync');
+        DB::statement('DROP TRIGGER dl_78');
+        $c = app(FidelioSyncService::class)->cursor($this->property, 'profiles');
+        $r = DB::table('pms_fidelio_sync_requests')->find($req->id);
+        foreach (['cursor' => (string) $c->last_error, 'request' => $r->error.' '.$r->result] as $where => $text) {
+            $this->assertNotSame('', trim($text), $where);
+            $this->assertStringNotContainsString('KARAKAYALI', $text, $where);
+            $this->assertStringNotContainsString('BURCU', $text, $where);
+        }
+        $this->assertStringContainsString('1213', (string) $c->last_error);
+        Log::shouldNotHaveReceived('warning', [\Mockery::on(fn ($m) => str_contains((string) $m, 'KARAKAYALI') || str_contains((string) $m, 'ZEYNEPOVA'))]);
+
+        // Eski (önceki sürümün yazdığı) hata kaydı: anonimleştirme temizler
+        $batch = (int) DB::table('pms_legacy_import_errors')->where('legacy_id', '77')->value('batch_id');
+        DB::table('pms_legacy_import_errors')->insert(['batch_id' => $batch, 'legacy_id' => '78', 'created_at' => now(),
+            'error' => 'SQLSTATE[23000]: Integrity constraint violation: 19 UNIQUE constraint failed (Connection: sqlite, SQL: update "pms_profiles" set "last_name" = KARAKAYALI, "first_name" = BURCU where "id" = 2)',
+            'payload' => json_encode(['NAME1' => 'KARAKAYALI'])]);
+        app(ProfileAnonymizer::class)->anonymize(Profile::query()->where('legacy_id', '78')->firstOrFail(), null);
+        $old = DB::table('pms_legacy_import_errors')->where('legacy_id', '78')->get();
+        $this->assertStringNotContainsString('KARAKAYALI', $old->pluck('error')->implode(' ').$old->pluck('payload')->implode(' '));
+        $this->assertStringContainsString('SQLSTATE[23000]', $old->pluck('error')->implode(' '));
     }
 }

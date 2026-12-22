@@ -5,6 +5,7 @@ namespace App\Domain\Migration\Center\Adapters;
 use App\Domain\Migration\Center\PmsSourceAdapter;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioSyncService;
+use App\Support\SafeError;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -57,7 +58,7 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
                 $this->sync->ping($propertyId);   // sayım yok (docs/06 §6.6)
                 $checks[] = ['key' => 'source_connection', 'ok' => true, 'detail' => __('pms.fidelio_sync.test_ok')];
             } catch (Throwable $e) {
-                $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => Str::limit($e->getMessage(), 200)];
+                $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => Str::limit(SafeError::of($e), 200)];
             }
         }
         $checks[] = $this->mappings($propertyId);

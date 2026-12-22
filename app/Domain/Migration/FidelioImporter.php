@@ -18,6 +18,7 @@ use App\Support\Database\ColumnLengths;
 use App\Support\Database\LockConflict;
 use App\Support\Phone;
 use App\Support\PlainData;
+use App\Support\SafeError;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -321,7 +322,7 @@ class FidelioImporter
                     unset($this->profiles[$legacy]);   // geri alınan yeni kayıt
                 }
                 $stats['failed']++;
-                $this->error($batch, $legacy, $e->getMessage());
+                $this->error($batch, $legacy, SafeError::of($e));
             }
         }
         // İkinci geçiş: birleştirilmiş profilin hedefi, şirketin ana kişisi (hedef bu dosyada / dilimde ya da daha önce aktarılmışsa)
@@ -914,7 +915,7 @@ class FidelioImporter
             } catch (Throwable $e) {
                 LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                 $stats['failed']++;
-                $this->error($batch, (string) $legacy, $e->getMessage(), ['RATECODE' => $this->s($head, 'RATECODE'), 'ROOMTYPE' => $this->s($head, 'ROOMTYPE'),
+                $this->error($batch, (string) $legacy, SafeError::of($e), ['RATECODE' => $this->s($head, 'RATECODE'), 'ROOMTYPE' => $this->s($head, 'ROOMTYPE'),
                     'MARKETCODE' => $this->s($head, 'MARKETCODE'), 'SOURCECODE' => $this->s($head, 'SOURCECODE'), 'GUARANTEECODE' => $this->s($head, 'GUARANTEECODE')]);
             }
         }
@@ -1433,7 +1434,7 @@ class FidelioImporter
                 } catch (Throwable $e) {
                     LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                     $stats['failed']++;
-                    $this->error($batch, $res.'/'.$windowId, $e->getMessage());
+                    $this->error($batch, $res.'/'.$windowId, SafeError::of($e));
                 }
             }
         }

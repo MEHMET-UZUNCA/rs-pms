@@ -168,8 +168,8 @@ class LiveSyncService
             MigrationSettings::remember($propertyId, 'live_sync', ['last_ok_at' => now()->toDateTimeString(), 'last_error' => null, 'last_stats' => $this->stats]);
         } catch (Throwable $e) {
             $this->manualCache = [];
-            MigrationSettings::remember($propertyId, 'live_sync', ['last_error' => Str::limit($e->getMessage(), 300, ''), 'last_error_at' => now()->toDateTimeString()]);
-            $this->stats['error'] = Str::limit($e->getMessage(), 300, '');
+            MigrationSettings::remember($propertyId, 'live_sync', ['last_error' => Str::limit(\App\Support\SafeError::of($e), 300, ''), 'last_error_at' => now()->toDateTimeString()]);
+            $this->stats['error'] = Str::limit(\App\Support\SafeError::of($e), 300, '');
         }
 
         return $this->stats;
@@ -334,7 +334,7 @@ class LiveSyncService
             if ($deferOnClash) {
                 return null;
             }
-            $this->log($r, $legacy, $field, $old, $new, 'failed', $e->getMessage());
+            $this->log($r, $legacy, $field, $old, $new, 'failed', \App\Support\SafeError::of($e));
 
             return false;
         }
@@ -558,7 +558,7 @@ class LiveSyncService
         } catch (\RuntimeException $e) {
             $this->stats['failed']++;
             $this->record(['property_id' => $propertyId, 'reservation_id' => $r?->id, 'legacy_id' => Str::limit((string) $rec['id'], 50, ''),
-                'field' => 'status', 'old_value' => null, 'new_value' => 'in_house', 'result' => 'failed', 'note' => Str::limit($e->getMessage(), 300, ''),
+                'field' => 'status', 'old_value' => null, 'new_value' => 'in_house', 'result' => 'failed', 'note' => Str::limit(\App\Support\SafeError::of($e), 300, ''),
                 'source' => SyncContext::source(), 'created_at' => now()]);
 
             return false;
@@ -613,7 +613,7 @@ class LiveSyncService
             \App\Support\Database\LockConflict::rethrow($e);   // 1205 / 1213: tur geri alınır, yeniden denenir
             $this->stats['failed']++;
             $this->record(['property_id' => $propertyId, 'field' => 'import', 'result' => 'failed',
-                'note' => Str::limit($e->getMessage(), 300, ''), 'source' => SyncContext::source(), 'created_at' => now()]);
+                'note' => Str::limit(\App\Support\SafeError::of($e), 300, ''), 'source' => SyncContext::source(), 'created_at' => now()]);
 
             return;
         }

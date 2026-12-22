@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio hata metinlerinde kişisel veri yok** (son kontrol A4): aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı
+  eşitleme notu ve günlük `SafeError` ile yazılır: sorgu hatasında SQLSTATE / sürücü kodu / tablo / kolon, SQL ve bağlı değerler yok;
+  diğer iletilerde tırnaklı değerler, e-posta ve uzun numaralar gizlenir. Anonimleştirme eski hata kayıtlarını da temizler. (M.U)
 - **Fidelio geç konaklama RS PMS'e gelince bir kez sayılır** (son kontrol A5): `pms_legacy_late_stays`'e yazılmış konaklama sonradan RS
   PMS'e rezervasyon olarak gelirse geç satır düşer ve özet yeniden kurulur; özet yeniden okunsa da RS PMS'te olan rezervasyonun geç
   satırı sayılmaz. (M.U)

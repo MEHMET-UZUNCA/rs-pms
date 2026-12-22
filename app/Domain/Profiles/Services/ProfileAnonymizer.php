@@ -6,6 +6,7 @@ use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
 use App\Support\Like;
+use App\Support\SafeError;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +62,13 @@ class ProfileAnonymizer
         }
         foreach (DB::table('pms_reservations')->where('profile_id', $profile->id)->whereNotNull('legacy_id')->pluck('legacy_id') as $legacy) {
             $refs[] = ['reservations', preg_replace('/-\d+$/', '', (string) $legacy)];
+        }
+        // Önceki sürümün aktarım hata kayıtları: iletideki SQL / değerler ve ham satır atılır (kod, tablo, eski kimlik kalır; inceleme A4)
+        foreach (array_chunk(array_values(array_unique(array_column($refs, 1))), 500) as $ids) {
+            DB::table('pms_legacy_import_errors')->where(fn ($q) => $q->whereIn('legacy_id', $ids)
+                ->orWhere(fn ($w) => collect($ids)->each(fn ($id) => $w->orWhere('legacy_id', 'like', $id.'/%'))))
+                ->orderBy('id')->get(['id', 'error'])->each(fn ($row) => DB::table('pms_legacy_import_errors')->where('id', $row->id)
+                ->update(['error' => SafeError::text((string) $row->error), 'payload' => null]));
         }
         $values = [];
         foreach ($refs as [$entity, $legacy]) {
