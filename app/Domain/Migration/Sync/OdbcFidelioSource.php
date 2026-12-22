@@ -17,6 +17,9 @@ class OdbcFidelioSource implements FidelioSource
 {
     /** Varlık → [view, tarih kolonu, sıra, kimlik kolonu] */
     public const VIEWS = [
+        // Tamamlama imleci (docs/06 §6.10): gece promosyonları (gece kimliğiyle) ve sanal dahili numaralar (rezervasyon kimliğiyle)
+        'promotions' => ['PRO_ISV_PROMOTIONS', null, 'RESDETAIL_ID, PROM_SHORTDESC', 'RESDETAIL_ID'],
+        'virtual_numbers' => ['PRO_ISV_VIRTUALNUMBERS', null, 'RESERVATION_ID, VIRTUALNUMBER', 'RESERVATION_ID'],
         'profiles' => ['PRO_ISV_PROFILEINFO', 'CREATIONDATE', 'PROFILE_ID', 'PROFILE_ID'],
         'reservations' => ['PRO_ISV_RESERVATIONINFO', 'ARRIVALDATE', 'RESERVATION_ID, DETAIL_DATE', 'RESERVATION_ID'],
         'postings' => ['PRO_ISV_POSTINGS', 'POSTING_DATE', 'POSTING_ID', 'POSTING_ID'],
@@ -57,7 +60,13 @@ class OdbcFidelioSource implements FidelioSource
     public const IDS_PER_QUERY = 100;
 
     /** Kimlik başına en çok satır (sorgunun ROWNUM tavanı = kimlik sayısı × bu); tavana değilirse sorgu hata verir, parti küçülür */
-    public const ROWS_PER_ID = ['profiles' => 1, 'reservations' => 400, 'guests' => 20, 'balances' => 500, 'identities' => 50, 'links' => 50, 'cards' => 50, 'revenue' => 2000, 'revenue_fa' => 4000];
+    public const ROWS_PER_ID = ['promotions' => 20, 'virtual_numbers' => 20, 'profiles' => 1, 'reservations' => 400, 'guests' => 20, 'balances' => 500, 'identities' => 50, 'links' => 50, 'cards' => 50, 'revenue' => 2000, 'revenue_fa' => 4000];
+
+    /** Gün aralığıyla okunan PROISV view'ları (tamamlama imleci): varlık → [view, tarih kolonu]. Oda tipi × gün satırları. */
+    public const BY_DATE = ['room_beds' => ['PRO_ISV_DAILY_ROOMBED_RMTYP', 'DDATE'], 'ooo_beds' => ['PRO_ISV_OOOROOMBEDS_ROOMTYPE', 'DDATE']];
+
+    /** Gün aralığı okumasında günde en çok satır (oda tipi başına bir); tavana değilirse aralık ikiye bölünür */
+    public const ROWS_PER_DAY = 200;
 
     /** Canlı eşitleme / içerideki misafir listesinde sorgu başına en çok rezervasyon (tavana değilirse hata, veri kesilmez) */
     public const LIVE_CAP = 5000;
@@ -245,8 +254,35 @@ class OdbcFidelioSource implements FidelioSource
         }
     }
 
+    public function rowsByDate(string $entity, string $from, string $to): iterable
+    {
+        try {
+            return $this->capped($this->dateSql($entity, $from, $to));
+        } catch (RowCapException $e) {
+            $days = (int) round((strtotime($to) - strtotime($from)) / 86400);
+            if ($days <= 1) {
+                throw $e;
+            }
+            $mid = date('Y-m-d', strtotime($from) + intdiv($days, 2) * 86400);
+
+            return array_merge($this->rowsByDate($entity, $from, $mid), $this->rowsByDate($entity, $mid, $to));
+        }
+    }
+
+    /** [from, to) gün aralığının satırları; ORDER BY yok, ROWNUM tavanı gün × ROWS_PER_DAY (+1: taşmayı gösterir). */
+    public function dateSql(string $entity, string $from, string $to): string
+    {
+        [$view, $column] = self::BY_DATE[$entity] ?? throw new RuntimeException('Bilinmeyen varlık: '.$entity);
+        $this->checkDate($from);
+        $this->checkDate($to);
+        $days = max(1, (int) round((strtotime($to) - strtotime($from)) / 86400));
+
+        return 'SELECT * FROM '.$this->table($view)." WHERE {$column} >= TO_DATE('{$from}', 'YYYY-MM-DD') AND {$column} < TO_DATE('{$to}', 'YYYY-MM-DD')"
+            .' AND ROWNUM <= '.($days * self::ROWS_PER_DAY + 1);
+    }
+
     /** Tek kimlikte tavan aşılırsa sayfa sayfa okunan alt view'lar: varlık → [sıralama anahtarları] (NULL'a dayanıklı sıra, ROWNUM aralığı) */
-    public const PAGE_KEYS = ['links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE'],
+    public const PAGE_KEYS = ['identities' => ['GELISTARIHI2', 'YDET_ID'], 'links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE'],
         // Gelir: çok gecelik / çok satırlı hesap (ör. kurumsal hesap) satırları; sıra tarih, detay, tutarlar, oluşturma (eş satırlar aynı içerikte)
         'revenue' => ['DDATE', 'DETAIL_ID', 'POSTAMOUNT', 'NETPOSTAMOUNT', 'GROSSROOM', 'RATECODE', 'CREATED_DATE'],
         'revenue_fa' => ['DDATE', 'DETAIL_ID', 'POSTAMOUNT', 'NETPOSTAMOUNT', 'GROSSROOM', 'RATECODE', 'CREATED_DATE']];
@@ -256,7 +292,9 @@ class OdbcFidelioSource implements FidelioSource
 
     /**
      * Kimlik listesinin satırları. Satır tavanına değilirse liste ikiye bölünüp yeniden okunur; tek kimlik tavanı aşıyorsa (çok bağlı
-     * acenta, uzun süreli hesap) bağ / kart / gelir satırları anahtar sırasıyla sayfa sayfa okunur, kimlik bildiriminde yalnız en son geliş gerekir (ilk satır).
+     * acenta, çok gelişli misafir, uzun süreli hesap) kimlik bildirimi / bağ / kart / gelir satırları anahtar sırasıyla sayfa sayfa okunur:
+     * bütün satırlar ham kayda (gelirde arşive) girer ve her satırın plakası yazılır (inceleme Dev3-4; eskiden kimlik bildiriminde yalnız ilk
+     * satır okunuyordu).
      * Başka varlıkta tek kimlik tavanı aşarsa hata kalır (parti yeniden denenir, sonra duraklar; veri sessizce kesilmez).
      *
      * @param  list<string>  $ids
@@ -271,9 +309,6 @@ class OdbcFidelioSource implements FidelioSource
                 $half = (int) ceil(count($ids) / 2);
 
                 return array_merge($this->readIds($entity, array_slice($ids, 0, $half)), $this->readIds($entity, array_slice($ids, $half)));
-            }
-            if ($entity === 'identities') {
-                return $this->rows($this->firstRowSql($entity, $ids[0]));
             }
             if (! isset(self::PAGE_KEYS[$entity])) {
                 throw $e;
@@ -311,17 +346,6 @@ class OdbcFidelioSource implements FidelioSource
 
         return 'SELECT * FROM (SELECT T.*, ROWNUM AS PAGE_RN FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.')'.$filter
             .' ORDER BY '.$order.') T WHERE ROWNUM <= '.$hi.') WHERE PAGE_RN > '.$offset;
-    }
-
-    /** Tek kimliğin view sırasındaki ilk satırı (kimlik bildiriminde en son geliş). */
-    public function firstRowSql(string $entity, string $id): string
-    {
-        [$view, , $order, $idColumn] = $this->view($entity);
-        if (! ctype_digit($id)) {
-            throw new RuntimeException('Geçersiz kimlik: '.$id);
-        }
-
-        return 'SELECT * FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.') ORDER BY '.$order.') WHERE ROWNUM <= 1';
     }
 
     /**

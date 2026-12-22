@@ -287,7 +287,10 @@ class FidelioImporter
         $this->report = ['entities' => [], 'missing_codes' => [], 'errors' => []];
         $this->lookups = [];
         $this->reservations = [];
-        $this->profiles = DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
+        // Alt view'lar (kimlik bildirimi, bağ, kart) yalnız dilimin profillerini ister: lockProfiles onları okur. Bütün eşlemeyi her dilimde
+        // okumak 317 bin profilde dilim başına ~0,4 sn ve ~250 MB idi (inceleme Dev3-5).
+        $this->profiles = in_array($entity, ['identities', 'links', 'cards'], true) ? []
+            : DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
         $method = match ($entity) {
             'profiles' => 'importProfileRows', 'reservations' => 'importReservationRows', 'guests' => 'importGuestRows', 'balances' => 'importBalanceRows',
             'identities' => 'importIdentityRows', 'links' => 'importLinkRows', 'cards' => 'importCardRows', 'stats' => 'importStatRows', 'late_stays' => 'importLateStayRows',
@@ -364,7 +367,22 @@ class FidelioImporter
             case 'profiles':
                 $this->lockProfiles($values('PROFILE_ID', 'MERGEDTO_PROFILE_ID', 'PRIMARY_CONTACT_ID'), $values('PROFILE_ID'));
                 break;
-            case 'identities': case 'cards': case 'stats': case 'late_stays':
+            case 'identities':
+                // Plakanın yazılacağı rezervasyonlar profillerden önce (ortak sıra: rezervasyon → oda → oda tipi → profil; inceleme Dev3-1).
+                // Gece kimliğiyle tek sorgu (pms_res_nights_legacy_idx); eşleme dilim boyunca plaka yazımında kullanılır.
+                $nights = [];
+                foreach ($rows as $row) {
+                    $night = trim((string) ($row['YDET_ID'] ?? ''));
+                    if ($night !== '' && trim((string) ($row['ARACPLAKANO'] ?? '')) !== '') {
+                        $nights[$night] = true;
+                    }
+                }
+                $this->plateReservations = $nights ? DB::table('pms_reservation_nights')->where('property_id', $this->propertyId)
+                    ->whereIn('legacy_id', array_map('strval', array_keys($nights)))->pluck('reservation_id', 'legacy_id')->map(fn ($v) => (int) $v)->all() : [];
+                self::lockReservations(array_values(array_unique($this->plateReservations)));
+                $this->lockProfiles($legacy = $values('PROFILE_ID'), $legacy);
+                break;
+            case 'cards': case 'stats': case 'late_stays':
                 $this->lockProfiles($legacy = $values('PROFILE_ID'), $legacy);
                 break;
             case 'links':
@@ -1183,6 +1201,9 @@ class FidelioImporter
         return $stats + ['batch_id' => null];
     }
 
+    /** @var array<string, int> kimlik bildirimi diliminde gece kimliği → plakası yazılacak rezervasyon (lockSlice) */
+    private array $plateReservations = [];
+
     /** GIYKIMBIL'de RS PMS'te başka yerden gelen ya da türetilen kolonlar (docs/fidelio/kolon-kolon.md): veri farkında "saklanmıyor" sayılmaz. */
     private const KBS_COMPARED = ['SIRANO', 'SOYADI', 'ADI', 'XCMS_XCOU_ID_NATION', 'UYRUK_KODU', 'GELISTARIHI', 'GELISTARIHI2',
         'AYRILISTARIHI', 'AYRILISTARIHI2', 'VERILENODANO', 'RESORT', 'YCAD_ID', 'YCAD_LONGDESC'];
@@ -1314,8 +1335,7 @@ class FidelioImporter
             if ($plate === null || $night === null) {
                 continue;
             }
-            $reservation = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
-                ->where('r.property_id', $this->propertyId)->where('n.legacy_id', $night)->value('r.id');
+            $reservation = $this->plateReservations[$night] ?? null;   // lockSlice'ta kilitlenen (dilimin geceleri)
             if ($reservation !== null) {
                 $n += DB::table('pms_reservations')->where('id', $reservation)->where(fn ($q) => $q->whereNull('vehicle_plate')->orWhere('vehicle_plate', ''))
                     ->update($this->fit('pms_reservations', ['vehicle_plate' => $plate]));

@@ -104,6 +104,29 @@ class FakeFidelioSource implements FidelioSource
         return $ids ? (string) max($ids) : null;
     }
 
+    /** @var list<array<string, mixed>> PRO_ISV_PROMOTIONS */
+    public array $promotions = [];
+
+    /** @var list<array<string, mixed>> PRO_ISV_VIRTUALNUMBERS */
+    public array $virtualNumbers = [];
+
+    /** @var array<string, list<array<string, mixed>>> room_beds / ooo_beds → oda tipi × gün satırları */
+    public array $byDate = ['room_beds' => [], 'ooo_beds' => []];
+
+    /** @var list<array{0: string, 1: string, 2: string}> okunan gün aralıkları */
+    public array $dateReads = [];
+
+    public function rowsByDate(string $entity, string $from, string $to): iterable
+    {
+        $this->dateReads[] = [$entity, $from, $to];
+        if (($this->failSub[$entity] ?? 0) > 0) {
+            $this->failSub[$entity]--;
+            throw new \RuntimeException('ORA-03113: end-of-file on communication channel');
+        }
+
+        return array_values(array_filter($this->byDate[$entity] ?? [], fn ($r) => substr((string) $r['DDATE'], 0, 10) >= $from && substr((string) $r['DDATE'], 0, 10) < $to));
+    }
+
     /** @var list<array<string, mixed>> PRO_ISV_IND_FAM_LINKS */
     public array $links = [];
 
@@ -303,10 +326,16 @@ class FakeFidelioSource implements FidelioSource
     /** @var list<array{0: string, 1: int}> kimlik sorguları: varlık, kimlik sayısı */
     public array $byIds = [];
 
+    /** Alt view okunurken (ör. o sırada ekranda "Baştan") @var (\Closure(string): void)|null */
+    public ?\Closure $onIds = null;
+
     public function rowsByIds(string $entity, array $ids): iterable
     {
         $this->guard('rowsByIds');
         $this->byIds[] = [$entity, count($ids)];
+        if ($this->onIds) {
+            ($this->onIds)($entity);
+        }
         if ($entity === 'cards' && $this->failCards) {
             throw new \RuntimeException('ORA-00942: table or view does not exist');
         }
@@ -327,6 +356,8 @@ class FakeFidelioSource implements FidelioSource
             'guests' => [$this->guests, 'RESERVATION_ID'],
             'balances' => [$this->postings, 'POSTING_RES_ID'],
             'identities' => [$this->identities, 'PROFILE_ID'],
+            'promotions' => [$this->promotions, 'RESDETAIL_ID'],
+            'virtual_numbers' => [$this->virtualNumbers, 'RESERVATION_ID'],
             'links' => [$this->links, 'PROFILE_ID'],
             'cards' => [$this->cards, 'PROFILE_ID'],
             'revenue' => [$this->list('revenue'), 'RESERVATION_ID'],
