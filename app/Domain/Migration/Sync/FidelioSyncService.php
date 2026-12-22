@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
@@ -507,7 +508,10 @@ class FidelioSyncService
         $this->remember($propertyId, ['heartbeat_at' => now()->toDateTimeString()]);
     }
 
-    /** @param list<string> $cmd @return ?int çıkış kodu; süre aşıldıysa null (süreç durduruldu) */
+    /**
+     * @param  list<string>  $cmd
+     * @return ?int çıkış kodu; süre aşıldıysa null (süreç durduruldu); sinyalle öldüyse 128 + sinyal (kill -9 → 137, inceleme A3)
+     */
     protected function spawn(array $cmd, int $seconds): ?int
     {
         if (self::$runner) {
@@ -518,6 +522,8 @@ class FidelioSyncService
             return $process->run();
         } catch (ProcessTimedOutException) {
             return null;   // run() süreci durdurdu (SIGTERM, sonra SIGKILL)
+        } catch (ProcessSignaledException $e) {
+            return 128 + $e->getSignal();   // dışarıdan öldürüldü (OOM, kill -9): hata, imleç ve istek hemen kapanır
         }
     }
 

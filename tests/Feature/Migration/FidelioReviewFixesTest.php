@@ -1318,4 +1318,34 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertStringNotContainsString('KARAKAYALI', $old->pluck('error')->implode(' ').$old->pluck('payload')->implode(' '));
         $this->assertStringContainsString('SQLSTATE[23000]', $old->pluck('error')->implode(' '));
     }
+
+    /** A3: çocuk süreç sinyalle ölürse (gerçek kill -9) parti hatalı sayılır; imleç ve istek "çalışıyor"da kalmaz, hemen kapanır. */
+    public function test_child_killed_by_a_signal_is_a_failure(): void
+    {
+        if (! function_exists('posix_getpid') || PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('POSIX sinyali gerekir');
+        }
+        $this->source = new FakeFidelioSource($this->dense(10));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $script = tempnam(sys_get_temp_dir(), 'kill9');
+        file_put_contents($script, "#!/bin/sh\nkill -9 \$\$\n");
+        chmod($script, 0700);
+        config(['services.fidelio_sync.php_binary' => $script]);
+        FidelioSyncService::$isolate = true;
+        try {
+            app(FidelioSyncService::class)->cursors($this->property);
+            $req = app(FidelioRequests::class)->queue($this->property, 'batch', 'profiles', null);
+            $this->artisan('pms:fidelio-sync')->assertSuccessful();
+            $c = app(FidelioSyncService::class)->cursor($this->property, 'profiles');
+            $this->assertSame([1, null], [(int) $c->failures_in_row, $c->running_since]);
+            $this->assertNotSame('running', $c->status);
+            $this->assertStringContainsString('137', (string) $c->last_error);
+            $r = DB::table('pms_fidelio_sync_requests')->find($req->id);
+            $this->assertSame(['failed', null], [$r->status, $r->open_key]);
+            $this->assertNotNull($r->finished_at);
+        } finally {
+            FidelioSyncService::$isolate = null;
+            @unlink($script);
+        }
+    }
 }

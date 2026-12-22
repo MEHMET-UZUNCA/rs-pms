@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio çocuk süreç sinyalle ölürse hata sayılır** (son kontrol A3): `ProcessSignaledException` yakalanır, 128 + sinyal (kill -9 →
+  137) çıkış kodu sayılır; imleç ve istek "çalışıyor"da kalmaz, hemen kapanır. Gerçek `kill -9` ile test. (M.U)
 - **Fidelio hata metinlerinde kişisel veri yok** (son kontrol A4): aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı
   eşitleme notu ve günlük `SafeError` ile yazılır: sorgu hatasında SQLSTATE / sürücü kodu / tablo / kolon, SQL ve bağlı değerler yok;
   diğer iletilerde tırnaklı değerler, e-posta ve uzun numaralar gizlenir. Anonimleştirme eski hata kayıtlarını da temizler. (M.U)

@@ -251,7 +251,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - Kesin sınır 900 sn (`FidelioSyncService::HARD_SECONDS`). Süreç bu sürede bitmezse durdurulur (SIGTERM, sonra SIGKILL); açık
     veritabanı işlemi (yarıdaki dilim) geri alınır, önceki dilimler kalır, imleç ilerlemez. Hata sayılır, sıradaki parti yarıya iner, 3 hatada varlık durur.
   - Sıfırdan farklı her çıkış (çökme, bellek, sinyal) da aynı hatadır: sayaç, yarıya, üçte duraklama, ekranda "Ayrı süreç N çıkış
-    koduyla bitti"; imleç "çalışıyor"da kalmaz. Partinin kendi hatası çocukta imlece yazılır, süreç 0 ile biter (iki kez sayılmaz).
+    koduyla bitti"; imleç "çalışıyor"da kalmaz. Dışarıdan sinyalle öldürülen süreç (OOM, `kill -9`) 128 + sinyal kodu sayılır
+    (kill -9 → 137); imleç ve istek hemen kapanır, sınırı beklemez. Partinin kendi hatası çocukta imlece yazılır, süreç 0 ile biter (iki kez sayılmaz).
   - Kilit (`fidelio-sync:<tesis>`) üst süreçte alınır; süresi her yerde sınırdan uzundur (`LOCK_SECONDS` = 900 + 300 sn). Çocuk süreç kilidi sahip anahtarıyla
     devralır, kendisi almaz ve bırakmaz; üst süreç çocuk bitince bırakır. Üst süreç düşerse çocuk süreç sınırdan 60 sn sonra kendini
     sonlandırır (SIGALRM), kilit o ana dek tutulur. Böylece süreç yaşadıkça başka parti ya da canlı eşitleme başlamaz.
