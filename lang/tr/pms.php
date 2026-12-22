@@ -1133,7 +1133,7 @@ Kaya, Ayşe
         'total' => 'yaklaşık :total kaydın :done kadarı', 'total_unknown' => 'Toplam henüz sayılmadı', 'oldest' => 'Ulaşılan en eski tarih', 'phase' => 'Adım',
         'per_hour' => 'bu ayarlarla saatte yaklaşık :count kayıt', 'measured' => 'ölçülen: sorgu süresinin saatinde :count kayıt',
         'eta' => 'Tahmini bitiş: :hours saat', 'eta_days' => 'Tahmini bitiş: :days gün',
-        'last_batch' => 'Son parti: :at · :rows kayıt · :seconds sn', 'last_error' => 'Son hata (:count / :max)',
+        'last_batch' => 'Son parti: :at · :rows kayıt · :seconds sn', 'last_batch_bad' => 'Son parti: :at · :result · :rows kayıt yazıldı · :seconds sn', 'last_error' => 'Son hata (:count / :max)',
         'paused_hint' => 'Art arda :max hatadan sonra durdu. Bağlantıyı denetleyip Tekrar dene\'ye basın.',
         'settings' => 'Ayarlar', 'stop_at' => 'En eski tarih', 'stop_at_hint' => 'Bu tarihten eski kayıtlar aktarılmaz (boş: hepsi).',
         'quiet_from' => 'Yalnız şu saatler arasında', 'quiet_to' => 've', 'quiet_hint' => 'ör. yalnız gece için 22:00 – 07:00; boş: her saat.',
@@ -1240,7 +1240,7 @@ Kaya, Ayşe
         'next_batch' => 'Sıradaki parti: :at',
         'batches_title' => 'Son partiler (:count)',
         'batch_cols' => ['at' => 'Saat', 'range' => 'Kimlik aralığı', 'read' => 'Okunan', 'created' => 'Yeni', 'updated' => 'Güncellenen', 'failed' => 'Hatalı', 'read_ms' => 'Fidelio okuma (sn)', 'total_ms' => 'Toplam (sn)', 'result' => 'Sonuç'],
-        'batch_results' => ['ok' => 'Tamam', 'failed' => 'Hata', 'discarded' => 'Atıldı (ayar değişti)'],
+        'batch_results' => ['ok' => 'Tamam', 'failed' => 'Hata', 'aborted' => 'Yarım kaldı', 'discarded' => 'Atıldı (ayar değişti)'],
     ],
 
     'services' => ['via_scheduler' => 'Zamanlayıcı çalıştırır — ayrı satır gerekmez', 'title' => 'Cron / Arka plan servisleri', 'subtitle' => 'Sunucu crontab satırları ve her servisin çalışıp çalışmadığı', 'service' => 'Servis', 'last' => 'Son çalışma işareti',

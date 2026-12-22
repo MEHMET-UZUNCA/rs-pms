@@ -1133,7 +1133,7 @@ Müller, Anna
         'total' => ':done of about :total', 'total_unknown' => 'Total not counted yet', 'oldest' => 'Reached back to', 'phase' => 'Step',
         'per_hour' => 'about :count records / hour with these settings', 'measured' => 'measured :count records / hour of query time',
         'eta' => 'Estimated finish in :hours hours', 'eta_days' => 'Estimated finish in :days days',
-        'last_batch' => 'Last batch: :at · :rows records · :seconds s', 'last_error' => 'Last error (:count / :max)',
+        'last_batch' => 'Last batch: :at · :rows records · :seconds s', 'last_batch_bad' => 'Last batch: :at · :result · :rows records written · :seconds s', 'last_error' => 'Last error (:count / :max)',
         'paused_hint' => 'Stopped after :max errors in a row. Check the connection, then press Retry.',
         'settings' => 'Settings', 'stop_at' => 'Stop at date', 'stop_at_hint' => 'Records older than this date are not imported (empty: all).',
         'quiet_from' => 'Only between', 'quiet_to' => 'and', 'quiet_hint' => 'e.g. 22:00 – 07:00 for night only; empty: any time.',
@@ -1240,7 +1240,7 @@ Müller, Anna
         'next_batch' => 'Next batch: :at',
         'batches_title' => 'Last batches (:count)',
         'batch_cols' => ['at' => 'Time', 'range' => 'ID range', 'read' => 'Read', 'created' => 'New', 'updated' => 'Updated', 'failed' => 'Failed', 'read_ms' => 'Fidelio read (s)', 'total_ms' => 'Total (s)', 'result' => 'Result'],
-        'batch_results' => ['ok' => 'OK', 'failed' => 'Failed', 'discarded' => 'Discarded (settings changed)'],
+        'batch_results' => ['ok' => 'OK', 'failed' => 'Failed', 'aborted' => 'Interrupted', 'discarded' => 'Discarded (settings changed)'],
     ],
 
     'services' => ['via_scheduler' => 'Run by the scheduler — no line of its own', 'title' => 'Cron / Background Services', 'subtitle' => 'Server crontab lines and whether each service is running', 'service' => 'Service', 'last' => 'Last sign of life',

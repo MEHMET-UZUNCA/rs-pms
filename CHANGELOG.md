@@ -13,6 +13,10 @@
   rezervasyon ayrıca sayılır. Günün hareketlerinde yerel birimi tutmayan tek satır artık POS / oda geliri karşılaştırmasını durdurmaz:
   birimiyle ayrı fark satırı olur, kalan karşılaştırılır. Veri farkında HES kodu, medeni hal, gerekçe metni ve iletişim değeri de kişisel
   sayılır (örnek gösterilmez). (M.U)
+- **Fidelio aktarımı: hata veren / yarım kalan parti doğru görünür (test bulgusu af):** hata veren parti kartta önceki partinin
+  "1.000 kayıt"ıyla başarılı görünüyordu; öldürülen (kill, kesin sınır) ya da takılı kalan parti "Son partiler"de hiç yoktu. Artık
+  listede *Hata* ya da *Yarım kaldı* olarak, okunan ve yeni sayısı o denemenin gerçekten yaptığıyla (yazma izinden) yer alır; kartın
+  "Son parti" satırı sonucu ve yazılan kayıt sayısını gösterir. Belge: docs/06. Test: `FidelioSyncTest`. (M.U)
 - **eslesme.json: ham kayda ham değer**: eşlenmiş bilinmeyen kodda veri farkının ham kaydına ve örneklerine yeniden Fidelio'nun ham
   değeri yazılır ("RACK → BAR" etiketi yalnız rapor ve ekranda; 49b90ac etiketi ham kayda da yazıyordu). (M.U)
 - **Aktarım oda geliri para birimine göre**: rezervasyon aktarımı sonucundaki oda geliri toplamı (`room_amount`) artık para birimine göre

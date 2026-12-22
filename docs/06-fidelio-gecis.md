@@ -508,7 +508,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
    *Başlat*; profil 1000'er, 5 dakikada bir gider. Fidelio okuması yavaşlarsa parti küçülür, sonra 1000'e geri büyür.
    Profil kartında: parti büyüklüğü, aktarılan / kalan, yüzde çubuğu, sıradaki parti saati, saatlik hız ve tahmini bitiş; altında
    son 20 parti (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma sn, toplam sn, sonuç; `pms_fidelio_sync_batches`,
-   varlık başına son 500 satır tutulur). Rezervasyon ve folyo aktarımı ikinci yayına dek *Hazırlanıyor*: panelden başlatılamaz,
+   varlık başına son 500 satır tutulur). Sonuç *Tamam*, *Hata* (parti hata verdi) ya da *Yarım kaldı* (süreç öldürüldü, kesin sınır
+   aşıldı ya da takılı kaldı). Hata veren / yarım kalan partide okunan ve yeni, o denemenin gerçekten yaptığıdır (yazma izinden: okunan
+   kimlikler ve o denemede açılan kayıtlar; güncellenen ayırt edilemez, 0); kartın "Son parti" satırı da sonucu ve yazılan kayıt sayısını
+   gösterir (önceki partinin sayısı kalmaz). Rezervasyon ve folyo aktarımı ikinci yayına dek *Hazırlanıyor*: panelden başlatılamaz,
    zamanlayıcı da çalıştırmaz.
 5. **Sınır koyun.** Fidelio kullanıcıları gündüz yavaşlık hissederse *En büyük parti*yi düşürün ya da saat penceresini gece yapın.
    Gece daha hızlı gitsin isterseniz *En büyük parti*yi artırın (ör. 1000–2000).

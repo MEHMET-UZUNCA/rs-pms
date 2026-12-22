@@ -771,6 +771,70 @@ class FidelioSyncTest extends DomainTestCase
     }
 
     /**
+     * af (test bulgusu): hata veren parti kartta önceki partinin "1.000 kayıt"ıyla başarılı görünmez; öldürülen / kesin sınırı aşan /
+     * takılı kalan parti "Son partiler"de "yarım kaldı" olarak, gerçekten yazılan kayıt sayısıyla listelenir.
+     */
+    public function test_failed_and_interrupted_batches_are_listed_with_what_they_really_wrote(): void
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user);
+        $this->batchSize('profiles', 2);
+        $this->sync->control($this->property, 'profiles', 'start');
+        $this->sync->runBatch($this->property, 'profiles');
+        $this->assertSame(2, (int) $this->cursor('profiles')->last_rows);
+
+        // Uygulama içinde hata (okuma koptu, hiçbir şey yazılmadı): kart "Hata · 0 kayıt yazıldı", liste "Hata"
+        $this->source->failAfter = 0;
+        $this->sync->runBatch($this->property, 'profiles');
+        $this->source->failAfter = null;
+        $this->assertSame(0, (int) $this->cursor('profiles')->last_rows);
+        $last = DB::table('pms_fidelio_sync_batches')->orderByDesc('id')->first();
+        $this->assertSame(['failed', 0, 0], [$last->result, (int) $last->rows_read, (int) $last->created]);
+        $this->get(route('setup.fidelio-sync'))->assertSee('data-sync-last-batch="failed"', false)->assertSee(__('pms.fidelio_sync.batch_results.failed'));
+
+        // Ayrı süreç öldürüldü (kill -9 → 137) iki kayıt açtıktan sonra: "yarım kaldı", okunan 3, yeni 2
+        $before = $this->cursor('profiles')->pending;
+        FidelioSyncService::$isolate = true;
+        try {
+            FidelioSyncService::$runner = function () {
+                $c = $this->cursor('profiles');
+                DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['status' => 'running', 'running_since' => now()->subSeconds(5),
+                    'pending' => json_encode(['ids' => ['1001', '1002', '1003'], 'before' => ['1003'], 'carry' => []])]);
+                foreach (['1001', '1002'] as $id) {
+                    DB::table('pms_profiles')->where('legacy_system', 'fidelio')->where('legacy_id', $id)->delete();
+                    DB::table('pms_profiles')->insert(['property_id' => $this->property, 'type' => 'individual', 'last_name' => 'X'.$id, 'display_name' => 'X'.$id,
+                        'legacy_system' => 'fidelio', 'legacy_id' => $id]);
+                }
+
+                return 137;
+            };
+            $this->sync->runIsolated($this->property, 'profiles');
+        } finally {
+            FidelioSyncService::$runner = null;
+            FidelioSyncService::$isolate = null;
+        }
+        $this->assertNotSame($before, $this->cursor('profiles')->pending);
+        $last = DB::table('pms_fidelio_sync_batches')->orderByDesc('id')->first();
+        $this->assertSame(['aborted', 3, 2, '1001', '1003'], [$last->result, (int) $last->rows_read, (int) $last->created, $last->id_from, $last->id_to]);
+        $this->assertSame([2, 'active'], [(int) $this->cursor('profiles')->last_rows, $this->cursor('profiles')->status]);
+        $page = $this->get(route('setup.fidelio-sync'))->assertOk();
+        $page->assertSee('data-sync-last-batch="aborted"', false)->assertSee('data-sync-batch-row="aborted"', false)
+            ->assertSee(__('pms.fidelio_sync.batch_results.aborted'));
+        $this->assertSame(3, substr_count($page->getContent(), 'data-sync-batch-row'));
+
+        // Takılı kalan (süreç düştü, imleç "çalışıyor"da kaldı) parti de zamanlayıcıda "yarım kaldı" olarak listelenir
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['status' => 'running', 'running_since' => now()->subMinutes(FidelioSyncService::STALE_MINUTES + 1), 'pending' => null]);
+        (new \ReflectionMethod($this->sync, 'releaseStale'))->invoke($this->sync, $this->property);
+        $this->assertSame(['aborted', 'active'], [DB::table('pms_fidelio_sync_batches')->orderByDesc('id')->value('result'), $this->cursor('profiles')->status]);
+
+        // Başarılı parti yine "tamam" ve normal satır
+        $this->sync->runBatch($this->property, 'profiles');
+        $this->get(route('setup.fidelio-sync'))->assertSee('data-sync-last-batch="ok"', false);
+    }
+
+    /**
      * Otel 5: profil kartında parti büyüklüğü, aktarılan / kalan, yüzde çubuğu, sıradaki parti saati, tahmini bitiş ve son partiler listesi
      * (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma, toplam, sonuç). Rezervasyon ve folyo hazırlanıyor:
      * panelden başlatılamaz, zamanlayıcı da çalıştırmaz.

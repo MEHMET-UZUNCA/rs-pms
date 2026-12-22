@@ -203,7 +203,11 @@
                                     @if ($p['from_ids'])<span class="text-muted">({{ __('pms.fidelio_sync.eta_from_ids', ['count' => $fmt($p['remaining'])]) }})</span>@endif</div>
                             @endif
                             @if ($c->last_run_at)
-                                <div>{{ __('pms.fidelio_sync.last_batch', ['at' => $at($c->last_run_at), 'rows' => $fmt($c->last_rows), 'seconds' => number_format(((int) $c->last_duration_ms) / 1000, 1, ',', '.')]) }}</div>
+                                {{-- af: son parti hata verdiyse / yarıda kaldıysa sonucu ve gerçekten yazılan kayıt sayısı --}}
+                                @php $lastResult = in_array($row->batches->first()?->result, ['failed', 'aborted'], true) ? $row->batches->first()->result : null; @endphp
+                                <div @class(['text-danger' => $lastResult]) data-sync-last-batch="{{ $lastResult ?? 'ok' }}">{{ $lastResult
+                                    ? __('pms.fidelio_sync.last_batch_bad', ['at' => $at($c->last_run_at), 'result' => __('pms.fidelio_sync.batch_results.'.$lastResult), 'rows' => $fmt($c->last_rows), 'seconds' => number_format(((int) $c->last_duration_ms) / 1000, 1, ',', '.')])
+                                    : __('pms.fidelio_sync.last_batch', ['at' => $at($c->last_run_at), 'rows' => $fmt($c->last_rows), 'seconds' => number_format(((int) $c->last_duration_ms) / 1000, 1, ',', '.')]) }}</div>
                             @endif
                             @if ($c->last_note)<div class="text-amber-800" data-sync-note>{{ $c->last_note }}</div>@endif
                             @if ($c->last_error)
@@ -288,7 +292,7 @@
                                             <td @class(['pr-3', 'text-danger' => $b->failed > 0])>{{ $fmt($b->failed) }}</td>
                                             <td class="pr-3">{{ number_format($b->read_ms / 1000, 1, ',', '.') }}</td>
                                             <td class="pr-3">{{ number_format($b->total_ms / 1000, 1, ',', '.') }}</td>
-                                            <td @class(['text-danger' => $b->result === 'failed']) title="{{ $b->note }}">{{ __('pms.fidelio_sync.batch_results.'.$b->result) }}</td>
+                                            <td @class(['text-danger' => in_array($b->result, ['failed', 'aborted'], true)]) title="{{ $b->note }}">{{ __('pms.fidelio_sync.batch_results.'.$b->result) }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>
