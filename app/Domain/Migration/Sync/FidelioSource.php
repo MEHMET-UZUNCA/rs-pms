@@ -5,8 +5,11 @@ namespace App\Domain\Migration\Sync;
 /** Fidelio veritabanından satır okuyan kaynak (canlıda ODBC; testte sahte). Kolon adları büyük harf (PROISV). */
 interface FidelioSource
 {
-    /** Varlığın toplam kayıt sayısı (rezervasyonda rezervasyon, gece değil). Ağır sorgu: yalnız "Bağlantıyı dene" ve istekle. */
+    /** Varlığın toplam kayıt sayısı (rezervasyonda rezervasyon, gece değil). Ağır sorgu: yalnız ekrandaki *Toplamı say* ile. */
     public function count(string $entity): int;
+
+    /** Hafif bağlantı denemesi (sayım yok): bağlanır ve tek satır okur; olmazsa hata verir. */
+    public function ping(): void;
 
     /**
      * Bir parti, yeniden eskiye (Oracle ROWNUM keyset; docs/06 §6.6). İmleçten (anahtar + kimlik) kesin daha eski en çok $limit kayıt.

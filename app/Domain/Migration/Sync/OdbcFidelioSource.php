@@ -26,11 +26,26 @@ class OdbcFidelioSource implements FidelioSource
     /** İçerideki (Fidelio CALCULATEDSTATUS): giriş yapılmış, günübirlik içeride */
     private const IN_HOUSE = 'CALCULATEDSTATUS IN (2, 3, 4, 8)';
 
+    /** Kimlik listesi sorgusunda en çok kimlik (IN listesi küçük kalır; parti 100'ken bir sorgu) */
+    public const IDS_PER_QUERY = 100;
+
+    /** Kimlik başına en çok satır (sorgunun ROWNUM tavanı = kimlik sayısı × bu); tavana değilirse sorgu hata verir, parti küçülür */
+    public const ROWS_PER_ID = ['profiles' => 1, 'reservations' => 400, 'guests' => 20, 'balances' => 500, 'identities' => 50];
+
+    /** Canlı eşitleme ve günün kayıtları sayfa büyüklüğü (rezervasyon / kayıt) */
+    public const LIVE_PAGE = 200;
+
+    public const POSTINGS_PAGE = 1000;
+
     private ?PDO $pdo = null;
 
     /** @param array{dsn: string, username?: ?string, password?: ?string, schema?: ?string, encoding?: ?string, timeout?: ?int} $config */
     public function __construct(private readonly array $config) {}
 
+    /**
+     * Toplam sayım: tek sınırsız sorgu, yalnız ekrandaki *Toplamı say* düğmesiyle (büyük view'da yavaş olabilir). Bağlantı denemesi,
+     * Geçiş Merkezi denetimi ve partiler saymaz.
+     */
     public function count(string $entity): int
     {
         $what = $entity === 'reservations' ? 'COUNT(DISTINCT RESERVATION_ID)' : 'COUNT(*)';
@@ -38,10 +53,35 @@ class OdbcFidelioSource implements FidelioSource
         return (int) $this->pdo()->query('SELECT '.$what.' FROM '.$this->table($this->view($entity)[0]))->fetchColumn();
     }
 
+    /** Hafif bağlantı denemesi: DUAL ve profil view'ından tek satır (sayım yok). */
+    public function ping(): void
+    {
+        foreach ($this->pingSql() as $sql) {
+            iterator_to_array($this->fetch($sql));
+        }
+    }
+
+    /** @return list<string> */
+    public function pingSql(): array
+    {
+        return ['SELECT 1 AS OK FROM DUAL WHERE ROWNUM <= 1', 'SELECT PROFILE_ID FROM '.$this->table('PRO_ISV_PROFILEINFO').' WHERE ROWNUM <= 1'];
+    }
+
+    /**
+     * Sınırsız okuma koruması: Fidelio'ya giden her satır sorgusunda seçici WHERE ve ROWNUM tavanı olmalı (docs/06 §6.6).
+     * Yoksa sorgu gönderilmeden reddedilir; sonradan sınırsız sorgu eklenemez.
+     */
+    public static function assertBounded(string $sql): void
+    {
+        if (! preg_match('/\bWHERE\b/i', $sql) || ! preg_match('/\bROWNUM\s*<=\s*\d+/i', $sql)) {
+            throw new RuntimeException('Sınırsız Fidelio sorgusu reddedildi (WHERE ve ROWNUM gerekli): '.substr($sql, 0, 200));
+        }
+    }
+
     public function page(string $entity, string $phase, ?string $afterKey, ?string $afterId, int $limit, ?string $stopAt = null): iterable
     {
         $sql = $this->pageSql($entity, $phase, $afterKey, $afterId, $limit, $stopAt);
-        if ($entity !== 'reservations' || $phase === 'in_house') {
+        if ($entity !== 'reservations') {
             return $this->fetch($sql);
         }
         // Rezervasyon gece başına satırdır: önce sıradaki $limit rezervasyonun anahtarları, sonra bütün geceleri
@@ -74,7 +114,9 @@ class OdbcFidelioSource implements FidelioSource
         };
         $table = $this->table($view);
         if ($entity === 'reservations' && $phase === 'in_house') {
-            return 'SELECT * FROM '.$table.' WHERE '.self::IN_HOUSE.' ORDER BY RESERVATION_ID, DETAIL_DATE';
+            // İçerideki misafirler de sayfalı: kimlik sırasıyla (büyükten küçüğe) en çok $limit rezervasyon, geceleri sonra kimlikle
+            return 'SELECT * FROM (SELECT RESERVATION_ID FROM '.$table.' WHERE '.self::IN_HOUSE.($afterId !== null ? " AND RESERVATION_ID < {$afterId}" : '')
+                .' GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID DESC) WHERE ROWNUM <= '.$limit;
         }
         if ($entity === 'profiles' && $phase === 'undated') {
             $where = ["{$keyColumn} IS NULL"];
@@ -102,32 +144,86 @@ class OdbcFidelioSource implements FidelioSource
 
     public function rowsByIds(string $entity, array $ids): iterable
     {
-        [$view, , $order, $idColumn] = $this->view($entity);
         $ids = array_values(array_unique(array_filter(array_map('strval', $ids), fn ($id) => ctype_digit($id))));
-        foreach (array_chunk($ids, 500) as $part) {   // Oracle IN listesi en çok 1000
-            yield from $this->fetch('SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.implode(', ', $part).') ORDER BY '.$order);
+        foreach (array_chunk($ids, self::IDS_PER_QUERY) as $part) {
+            yield from $this->fetchCapped($this->idsSql($entity, $part));
         }
     }
 
+    /**
+     * Kimlik listesi sorgusu: yalnız bu kimlikler (en çok IDS_PER_QUERY), iç sorgu sıralar, ROWNUM tavanı kimlik × ROWS_PER_ID.
+     *
+     * @param  list<string>  $ids
+     */
+    public function idsSql(string $entity, array $ids): string
+    {
+        [$view, , $order, $idColumn] = $this->view($entity);
+        $ids = array_values(array_filter(array_map('strval', $ids), fn ($id) => ctype_digit($id)));
+        if (! $ids || count($ids) > self::IDS_PER_QUERY) {
+            throw new RuntimeException('Kimlik listesi boş ya da '.self::IDS_PER_QUERY.'\'den uzun.');
+        }
+
+        return 'SELECT * FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.implode(', ', $ids).') ORDER BY '.$order.')'
+            .' WHERE ROWNUM <= '.(count($ids) * (self::ROWS_PER_ID[$entity] ?? 50) + 1);   // +1: tavana değen satır taşmayı gösterir
+    }
+
+    /** Canlı eşitleme: pencere (içeride, dün–N gün geliş / çıkış, son dakikalarda değişen) sayfa sayfa, rezervasyon kimliği sırasıyla. */
     public function live(int $daysAhead, int $changedMinutes): iterable
+    {
+        $after = null;
+        do {
+            $ids = [];
+            foreach ($this->fetch($this->liveSql($daysAhead, $changedMinutes, $after, self::LIVE_PAGE)) as $row) {
+                $ids[] = (string) $row['RESERVATION_ID'];
+            }
+            if ($ids) {
+                yield from $this->rowsByIds('reservations', $ids);
+                $after = end($ids);
+            }
+        } while (count($ids) === self::LIVE_PAGE);
+    }
+
+    public function liveSql(int $daysAhead, int $changedMinutes, ?string $afterId, int $limit): string
     {
         $days = max(0, $daysAhead) + 1;
         $minutes = max(1, $changedMinutes);
+        if ($afterId !== null && ! ctype_digit($afterId)) {
+            throw new RuntimeException('Geçersiz kimlik: '.$afterId);
+        }
         // Sabit SYSDATE sınırları: PROISV view'ında indeks kullanılsın diye alt sorgu yok
-        $where = ' WHERE '.self::IN_HOUSE
+        $window = '('.self::IN_HOUSE
             ." OR (ARRIVALDATE >= TRUNC(SYSDATE) - 1 AND ARRIVALDATE < TRUNC(SYSDATE) + {$days})"
             ." OR (DEPARTUREDATE >= TRUNC(SYSDATE) - 1 AND DEPARTUREDATE < TRUNC(SYSDATE) + {$days})"
-            ." OR LASTUPDATETIME >= SYSDATE - {$minutes} / 1440";
+            ." OR LASTUPDATETIME >= SYSDATE - {$minutes} / 1440)";
 
-        return $this->fetch('SELECT * FROM '.$this->table('PRO_ISV_RESERVATIONINFO').$where.' ORDER BY RESERVATION_ID, DETAIL_DATE');
+        return 'SELECT * FROM (SELECT RESERVATION_ID FROM '.$this->table('PRO_ISV_RESERVATIONINFO').' WHERE '.$window
+            .($afterId !== null ? " AND RESERVATION_ID > {$afterId}" : '').' GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID) WHERE ROWNUM <= '.max(1, min(5000, $limit));
     }
 
+    /** Mutabakat: günün kayıtları, POSTING_ID sırasıyla sayfa sayfa. */
     public function postingsOn(string $date): iterable
     {
-        $this->checkDate($date);
+        $after = null;
+        do {
+            $n = 0;
+            foreach ($this->fetch($this->postingsSql($date, $after, self::POSTINGS_PAGE)) as $row) {
+                $n++;
+                $after = (string) $row['POSTING_ID'];
+                yield $row;
+            }
+        } while ($n === self::POSTINGS_PAGE);
+    }
 
-        return $this->fetch('SELECT * FROM '.$this->table('PRO_ISV_POSTINGS')
-            ." WHERE POSTING_DATE >= TO_DATE('{$date}', 'YYYY-MM-DD') AND POSTING_DATE < TO_DATE('{$date}', 'YYYY-MM-DD') + 1 ORDER BY POSTING_ID");
+    public function postingsSql(string $date, ?string $afterId, int $limit): string
+    {
+        $this->checkDate($date);
+        if ($afterId !== null && ! ctype_digit($afterId)) {
+            throw new RuntimeException('Geçersiz kimlik: '.$afterId);
+        }
+
+        return 'SELECT * FROM (SELECT * FROM '.$this->table('PRO_ISV_POSTINGS')
+            ." WHERE POSTING_DATE >= TO_DATE('{$date}', 'YYYY-MM-DD') AND POSTING_DATE < TO_DATE('{$date}', 'YYYY-MM-DD') + 1"
+            .($afterId !== null ? " AND POSTING_ID > {$afterId}" : '').' ORDER BY POSTING_ID) WHERE ROWNUM <= '.max(1, min(5000, $limit));
     }
 
     /**
@@ -136,15 +232,40 @@ class OdbcFidelioSource implements FidelioSource
      */
     public function closedDate(): ?string
     {
-        $v = $this->pdo()->query("SELECT TO_CHAR(MAX(TRUNC(POSTING_DATE)), 'YYYY-MM-DD') AS D FROM ".$this->table('PRO_ISV_POSTINGS')
-            .' WHERE POSTING_DC_NUMBER = 100 AND POSTING_DATE >= TRUNC(SYSDATE) - 7 AND POSTING_PCDATE >= TRUNC(POSTING_DATE) + 1')->fetchColumn();
+        $v = null;
+        foreach ($this->fetch($this->closedSql()) as $row) {
+            $v = $row['D'] ?? null;
+        }
 
         return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
+    }
+
+    /** Son 7 gün, en çok 50.000 satır taranır (tek satır sonuç). */
+    public function closedSql(): string
+    {
+        return "SELECT TO_CHAR(MAX(TRUNC(POSTING_DATE)), 'YYYY-MM-DD') AS D FROM ".$this->table('PRO_ISV_POSTINGS')
+            .' WHERE POSTING_DC_NUMBER = 100 AND POSTING_DATE >= TRUNC(SYSDATE) - 7 AND POSTING_PCDATE >= TRUNC(POSTING_DATE) + 1 AND ROWNUM <= 50000';
+    }
+
+    /**
+     * Tavanlı okuma: tavana değilirse (kimlik başına beklenenden çok satır) hata verir; veri sessizce kesilmez, parti küçülüp yeniden denenir.
+     *
+     * @return \Generator<int, array<string, mixed>>
+     */
+    private function fetchCapped(string $sql): \Generator
+    {
+        $cap = preg_match('/ROWNUM <= (\d+)$/', $sql, $m) ? (int) $m[1] : PHP_INT_MAX;
+        $rows = iterator_to_array($this->fetch($sql), false);
+        if (count($rows) >= $cap) {
+            throw new RuntimeException('Fidelio sorgusu satır tavanına değdi ('.$cap.'); parti küçültülüp yeniden denenecek.');
+        }
+        yield from $rows;
     }
 
     /** @return \Generator<int, array<string, mixed>> */
     private function fetch(string $sql): \Generator
     {
+        self::assertBounded($sql);
         $stmt = $this->pdo()->query($sql);
         $encoding = $this->config['encoding'] ?? 'auto';
         while (($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {

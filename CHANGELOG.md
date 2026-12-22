@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı: Oracle'a sınırsız sorgu yok (Geliştirici 1):** Kullanıcı: "veri süzmeden okursa çöker."
+  - Her satır sorgusunda seçici WHERE ve ROWNUM tavanı var. `OdbcFidelioSource::assertBounded` ikisi olmayan sorguyu göndermeden reddeder.
+  - İçerideki misafirler de sayfalı (kimlik sırasıyla).
+  - Kimlik sorguları en çok 100 kimlik içerir; satır tavanı kimlik × beklenen satır. Tavana değilirse veri sessizce kesilmez: parti hata verir, küçülür, yeniden dener.
+  - Canlı eşitleme ve günün kayıtları da sayfalı. Kesim günü sorgusu 7 gün / 50.000 satırla sınırlı.
+  - *Bağlantıyı dene* ve Geçiş Merkezi denetimi artık saymaz: DUAL'dan ve profil view'ından tek satır okur.
+    Toplam yalnız *Toplamı say* ile ve uyarıyla sayılır; sayılmamışsa ekranda "toplam bilinmiyor" yazar.
+  - Test: FidelioSyncTest (her yolun SQL'i, koruma, sayımsız deneme, içerideki sayfası, yalnız partinin kimlikleri).
 - **Fidelio aktarımı ADAY 1b-a: ekrandan yönetim ve uyarlanır parti büyüklüğü — Varsayılan (Suite8) (Geliştirici 1):**
   - **Uyarlanır parti:** 100'den başlar; dolu ve hedef süreden (20 sn) kısa her partiden sonra 10 artar (100 → 110 → 120 …), en büyüğe dek.
     Hedefi aşınca ×0,75, yavaş parti sınırını (60 sn) aşınca ya da hata olunca yarıya iner; en küçüğün (20) altına inmez. Eksik parti büyütmez.

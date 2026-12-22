@@ -54,7 +54,8 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
             $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => $s['dsn'] ? __('pms.fidelio_sync.err_no_odbc') : __('pms.fidelio_sync.err_no_dsn')];
         } else {
             try {
-                $checks[] = ['key' => 'source_connection', 'ok' => true, 'detail' => __('pms.fidelio_sync.test_ok', ['count' => number_format($this->sync->estimate($propertyId, 'profiles'), 0, ',', '.')])];
+                $this->sync->ping($propertyId);   // sayım yok (docs/06 §6.6)
+                $checks[] = ['key' => 'source_connection', 'ok' => true, 'detail' => __('pms.fidelio_sync.test_ok')];
             } catch (Throwable $e) {
                 $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => Str::limit($e->getMessage(), 200)];
             }

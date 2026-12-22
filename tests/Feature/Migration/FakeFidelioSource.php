@@ -38,8 +38,23 @@ class FakeFidelioSource implements FidelioSource
     /** Her parti okumasında bekleme (yavaş parti denemesi) */
     public int $sleepMs = 0;
 
+    /** Sayım ve bağlantı denemesi sayacı */
+    public int $counts = 0;
+
+    public int $pings = 0;
+
+    public function ping(): void
+    {
+        $this->pings++;
+        if ($this->failAfter === 0) {
+            throw new \RuntimeException('ORA-12541: dinleyici yok');
+        }
+    }
+
     public function count(string $entity): int
     {
+        $this->counts++;
+
         return $entity === 'reservations' ? count(array_unique(array_column($this->reservations, 'RESERVATION_ID'))) : count($this->profiles);
     }
 
@@ -51,7 +66,12 @@ class FakeFidelioSource implements FidelioSource
         }
         $key = fn ($v) => $v === null || $v === '' ? null : (strlen((string) $v) === 10 ? $v.' 00:00:00' : substr((string) $v, 0, 19));
         if ($entity === 'reservations' && $phase === 'in_house') {
-            $rows = array_values(array_filter($this->reservations, fn ($r) => in_array((int) $r['CALCULATEDSTATUS'], [2, 3, 4, 8], true)));
+            // OdbcFidelioSource gibi: içerideki rezervasyon kimlikleri büyükten küçüğe, imleçten küçük, en çok $limit; sonra bütün geceleri
+            $ids = array_values(array_unique(array_map(fn ($r) => (int) $r['RESERVATION_ID'],
+                array_filter($this->reservations, fn ($r) => in_array((int) $r['CALCULATEDSTATUS'], [2, 3, 4, 8], true) && ($afterId === null || (int) $r['RESERVATION_ID'] < (int) $afterId)))));
+            rsort($ids);
+            $ids = array_slice($ids, 0, $limit);
+            $rows = array_values(array_filter($this->reservations, fn ($r) => in_array((int) $r['RESERVATION_ID'], $ids, true)));
             usort($rows, fn ($a, $b) => [(int) $a['RESERVATION_ID'], $a['DETAIL_DATE']] <=> [(int) $b['RESERVATION_ID'], $b['DETAIL_DATE']]);
 
             return $this->emit($rows);
@@ -96,8 +116,12 @@ class FakeFidelioSource implements FidelioSource
         }
     }
 
+    /** @var list<array{0: string, 1: int}> kimlik sorguları: varlık, kimlik sayısı */
+    public array $byIds = [];
+
     public function rowsByIds(string $entity, array $ids): iterable
     {
+        $this->byIds[] = [$entity, count($ids)];
         [$list, $column] = match ($entity) {
             'profiles' => [array_merge($this->profiles, $this->lateProfiles), 'PROFILE_ID'],
             'guests' => [$this->guests, 'RESERVATION_ID'],

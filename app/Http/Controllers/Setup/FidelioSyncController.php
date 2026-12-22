@@ -51,16 +51,16 @@ class FidelioSyncController extends Controller
         return redirect()->route('setup.fidelio-sync')->with('status', __('pms.fidelio_sync.saved'));
     }
 
-    /** Bağlantıyı dener; profil sayısı saklanır (her partide COUNT sorulmaz). */
+    /** Hafif bağlantı denemesi: bağlanır, tek satır okur; sayım yapmaz (toplam yalnız *Toplamı say* ile). */
     public function test(FidelioSyncService $sync): RedirectResponse
     {
         try {
-            $count = $sync->estimate(app(Property::class)->id, 'profiles');
+            $sync->ping(app(Property::class)->id);
         } catch (Throwable $e) {
             return back()->withErrors(['dsn' => __('pms.fidelio_sync.test_failed', ['error' => $e->getMessage()])]);
         }
 
-        return back()->with('status', __('pms.fidelio_sync.test_ok', ['count' => number_format($count, 0, ',', '.')]));
+        return back()->with('status', __('pms.fidelio_sync.test_ok'));
     }
 
     /** Varlığın ayarları: uyarlanır parti (başlangıç, adım, alt / üst sınır, hedef süre), yavaş parti sınırı, aralık, en eski tarih, saat penceresi. */

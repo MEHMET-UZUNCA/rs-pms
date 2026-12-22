@@ -380,9 +380,12 @@ class FidelioSyncTest extends DomainTestCase
         $this->post(route('setup.fidelio-sync.save'), ['dsn' => 'FIDELIO', 'username' => 'proisv', 'password' => '', 'schema' => 'V8LIVE', 'encoding' => 'auto', 'balance_code' => '879']);
         $this->assertSame('deneme-sifre', $this->sync->settings($this->property)['password']);   // boş bırakılınca korunur
 
-        // Bağlantı denemesi profil toplamını saklar (her partide COUNT yok)
-        $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', __('pms.fidelio_sync.test_ok', ['count' => 6]));
-        $this->assertSame(6, (int) $this->cursor('profiles')->estimated_total);
+        // Bağlantı denemesi hafiftir: sayım yok; toplam yalnız *Toplamı say* ile
+        $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', __('pms.fidelio_sync.test_ok'));
+        $this->assertSame([1, 0, null], [$this->source->pings, $this->source->counts, $this->cursor('profiles')->estimated_total]);
+        $this->get(route('setup.fidelio-sync'))->assertSee(__('pms.fidelio_sync.total_unknown'));
+        $this->post(route('setup.fidelio-sync.control', ['profiles', 'estimate']))->assertSessionHas('status');
+        $this->assertSame([1, 6], [$this->source->counts, (int) $this->cursor('profiles')->estimated_total]);
 
         $form = ['adaptive' => '1', 'start_batch' => 50, 'step' => 10, 'min_batch' => 20, 'max_batch' => 2000, 'target_seconds' => 20, 'slow_seconds' => 90,
             'every_minutes' => 5, 'min_every_minutes' => 2, 'stop_at' => '', 'quiet_from' => '22:00', 'quiet_to' => '07:00'];
@@ -439,7 +442,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->get(route('home'))->assertDontSee(__('pms.menu.fidelio_import'));
     }
 
-    public function test_oracle_page_sql_uses_rownum_keyset(): void
+    public function test_every_oracle_query_is_filtered_and_capped(): void
     {
         $odbc = new OdbcFidelioSource(['schema' => 'V8LIVE']);
         $this->assertSame("SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE CREATIONDATE IS NOT NULL AND (CREATIONDATE < TO_DATE('2024-01-16 00:00:00', 'YYYY-MM-DD HH24:MI:SS')"
@@ -449,9 +452,53 @@ class FidelioSyncTest extends DomainTestCase
             $odbc->pageSql('profiles', 'undated', '2024-01-03 10:00:00', '77', 20));
         $this->assertSame('SELECT * FROM (SELECT ARRIVALDATE, RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE ARRIVALDATE IS NOT NULL GROUP BY ARRIVALDATE, RESERVATION_ID'
             .' ORDER BY ARRIVALDATE DESC, RESERVATION_ID DESC) WHERE ROWNUM <= 5000', $odbc->pageSql('reservations', 'keyed', null, null, 99999));
-        $this->assertStringStartsWith('SELECT * FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE ', $odbc->pageSql('reservations', 'in_house', null, null, 100));
-        $this->expectException(\RuntimeException::class);
-        $odbc->pageSql('profiles', 'dated', "2024-01-01' OR 1=1 --", '1', 100);
+        $this->assertSame('SELECT * FROM (SELECT RESERVATION_ID FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE CALCULATEDSTATUS IN (2, 3, 4, 8) AND RESERVATION_ID < 900'
+            .' GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID DESC) WHERE ROWNUM <= 100', $odbc->pageSql('reservations', 'in_house', null, '900', 100));
+        $this->assertSame('SELECT * FROM (SELECT * FROM V8LIVE.PRO_GIYKIMBIL WHERE PROFILE_ID IN (1, 2) ORDER BY PROFILE_ID, GELISTARIHI2 DESC) WHERE ROWNUM <= 101',
+            $odbc->idsSql('identities', ['1', '2']));
+        $this->assertSame('SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_RESERVATIONINFO WHERE RESERVATION_ID IN (7) ORDER BY RESERVATION_ID, DETAIL_DATE) WHERE ROWNUM <= 401',
+            $odbc->idsSql('reservations', ['7']));
+        $live = $odbc->liveSql(3, 15, '42', 200);
+        $this->assertStringContainsString('WHERE (CALCULATEDSTATUS IN (2, 3, 4, 8) OR (ARRIVALDATE >= TRUNC(SYSDATE) - 1 AND ARRIVALDATE < TRUNC(SYSDATE) + 4)', $live);
+        $this->assertStringContainsString('OR LASTUPDATETIME >= SYSDATE - 15 / 1440) AND RESERVATION_ID > 42 GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID) WHERE ROWNUM <= 200', $live);
+        $this->assertSame("SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_POSTINGS WHERE POSTING_DATE >= TO_DATE('2026-12-01', 'YYYY-MM-DD') AND POSTING_DATE < TO_DATE('2026-12-01', 'YYYY-MM-DD') + 1"
+            .' AND POSTING_ID > 5 ORDER BY POSTING_ID) WHERE ROWNUM <= 1000', $odbc->postingsSql('2026-12-01', '5', 1000));
+        $this->assertStringEndsWith('AND ROWNUM <= 50000', $odbc->closedSql());
+        $this->assertSame(['SELECT 1 AS OK FROM DUAL WHERE ROWNUM <= 1', 'SELECT PROFILE_ID FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE ROWNUM <= 1'], $odbc->pingSql());
+
+        // Koruma: her yol geçer, WHERE ya da ROWNUM'suz sorgu reddedilir
+        foreach ([$odbc->pageSql('profiles', 'dated', null, null, 100), $odbc->pageSql('reservations', 'in_house', null, null, 100), $odbc->idsSql('guests', ['1']),
+            $live, $odbc->postingsSql('2026-12-01', null, 10), $odbc->closedSql(), ...$odbc->pingSql()] as $sql) {
+            OdbcFidelioSource::assertBounded($sql);
+        }
+        foreach (['SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO', 'SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE PROFILE_ID > 1',
+            'SELECT * FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE ROWNUM < 5'] as $sql) {
+            try {
+                OdbcFidelioSource::assertBounded($sql);
+                $this->fail('Sınırsız sorgu geçti: '.$sql);
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('Sınırsız', $e->getMessage());
+            }
+        }
+        $this->expectException(\RuntimeException::class);   // kimlik listesi en çok 100
+        $odbc->idsSql('profiles', array_map('strval', range(1, 101)));
+    }
+
+    public function test_sub_fetches_use_only_the_batch_ids_and_in_house_is_paged(): void
+    {
+        $this->batchSize('profiles', 2);
+        $this->sync->runBatch($this->property, 'profiles');
+        $this->assertSame([['profiles', 1], ['identities', 2]], $this->source->byIds);   // birleştirme hedefi 1001 ve partinin 2 profili
+
+        // İçerideki misafirler partiye sığmazsa kimlik sırasıyla sayfalanır
+        $this->reservationRows();
+        $extra = fn (int $id) => array_map(fn ($r) => array_merge($r, ['RESERVATION_ID' => $id, 'ROOMNUMBER' => '']), array_slice($this->source->reservations, 0, 3));
+        $this->source->reservations = array_merge($this->source->reservations, $extra(9010), $extra(9011));
+        $this->batchSize('reservations', 2);
+        $c = $this->sync->runBatch($this->property, 'reservations');
+        $this->assertSame(['in_house', 2, null, '9010'], [$c->phase, (int) $c->last_rows, $c->last_key, $c->last_id]);   // 9011, 9010
+        $c = $this->sync->runBatch($this->property, 'reservations');
+        $this->assertSame(['keyed', 1, null, null], [$c->phase, (int) $c->last_rows, $c->last_key, $c->last_id]);        // 9002, aşama bitti
     }
 
     public function test_odbc_source_reports_missing_driver_or_dsn(): void

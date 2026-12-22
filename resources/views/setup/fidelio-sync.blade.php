@@ -62,7 +62,7 @@
                             @if ($c->status !== 'done')
                                 <form method="POST" action="{{ $act('run') }}">@csrf<button class="btn !h-7" data-sync-run>{{ __('pms.fidelio_sync.run') }}</button></form>
                             @endif
-                            <form method="POST" action="{{ $act('estimate') }}">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.estimate') }}</button></form>
+                            <form method="POST" action="{{ $act('estimate') }}" onsubmit="return confirm(@js(__('pms.fidelio_sync.estimate_confirm')))">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.estimate') }}</button></form>
                             <form method="POST" action="{{ $act('restart') }}" onsubmit="return confirm(@js(__('pms.fidelio_sync.restart_confirm')))">@csrf
                                 <button class="btn !h-7">{{ __('pms.fidelio_sync.restart') }}</button></form>
                         </div>

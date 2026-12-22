@@ -192,7 +192,13 @@ class FidelioSyncService
         Audit::record('settings', $propertyId, 'fidelio_sync_'.$action, null, ['entity' => $entity], self::KEY, $propertyId);
     }
 
-    /** Toplam kayıt sayısı (ağır sorgu: yalnız istekle). */
+    /** Hafif bağlantı denemesi (sayım yok). */
+    public function ping(int $propertyId): void
+    {
+        $this->source($propertyId)->ping();
+    }
+
+    /** Toplam kayıt sayısı (ağır sorgu: yalnız ekrandaki *Toplamı say* ile). */
     public function estimate(int $propertyId, string $entity): int
     {
         $n = $this->source($propertyId)->count($entity);
@@ -387,7 +393,7 @@ class FidelioSyncService
 
         [$stats, $details, $records, $last] = match ($c->entity) {
             'profiles' => $this->profilePage($propertyId, $source, $rows, $phase, $label, $userId),
-            'reservations' => $this->reservationPage($propertyId, $rows, $label, $userId),
+            'reservations' => $this->reservationPage($propertyId, $rows, $phase, $label, $userId),
             default => $this->entityPage($propertyId, $c->entity, $rows, $label, $userId),
         };
         $details += array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
@@ -396,8 +402,8 @@ class FidelioSyncService
             'created' => (int) $c->created + (int) ($stats['created'] ?? 0), 'updated' => (int) $c->updated + (int) ($stats['updated'] ?? 0),
             'skipped' => (int) $c->skipped + (int) ($stats['skipped'] ?? 0), 'failed' => (int) $c->failed + (int) ($stats['failed'] ?? 0),
             'last_batch_id' => $stats['batch_id'] ?? null, 'details' => $details ? json_encode($details) : null];
-        // İçeridekiler tek partide biter; diğer aşamalarda partiden az kayıt geldiyse aşama bitti
-        $finished = $phase === 'in_house' || $records < $limit;
+        // Partiden az kayıt geldiyse aşama bitti (içeridekiler de sayfalı)
+        $finished = $records < $limit;
         [$key, $id] = $last;
         if ($phase === 'undated' || $key === null) {
             $key = $c->last_key;   // tarihsiz aşama kimlikle ilerler; ulaşılan en eski tarih ekranda kalır
@@ -447,7 +453,7 @@ class FidelioSyncService
      * @param  list<array<string, mixed>>  $rows
      * @return array{0: array<string, mixed>, 1: array<string, mixed>, 2: int, 3: array{0: ?string, 1: ?string}}
      */
-    private function reservationPage(int $propertyId, array $rows, string $label, ?int $userId): array
+    private function reservationPage(int $propertyId, array $rows, string $phase, string $label, ?int $userId): array
     {
         $keys = [];
         foreach ($rows as $r) {
@@ -460,6 +466,11 @@ class FidelioSyncService
             return [['created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0], [], 0, [null, null]];
         }
         [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);
+        if ($phase === 'in_house') {   // içeridekiler kimlik sırasıyla sayfalanır: imleç en küçük kimlik
+            $ids = array_map('intval', array_keys($keys));
+
+            return [$stats, $details, count($keys), [null, (string) min($ids)]];
+        }
         uksort($keys, fn ($a, $b) => [$keys[$a], strlen($a), $a] <=> [$keys[$b], strlen($b), $b]);
         $oldest = array_key_first($keys);
 
