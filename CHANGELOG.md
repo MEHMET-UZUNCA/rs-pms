@@ -12,7 +12,9 @@
   olamaz. (M.U)
 - **Anonimleştirme refakatçi adını rezervasyonun değişiklik kaydından da siler (KVKK)**: "refakatçi eklendi / çıkarıldı" satırlarında
   ad "Anonim #no" olur; satır, zamanı ve yapan kullanıcı kalır, öteki misafirler değişmez. Eşleşme profil no iledir (birleştirilmiş
-  profiller dahil); no yoksa ad yalnız o kişinin kendi rezervasyonunda, aynı adlı başka misafir yoksa aranır. (M.U)
+  profiller dahil); no yoksa ad yalnız o kişinin kendi rezervasyonunda, aynı adlı başka misafir yoksa aranır. Rezervasyonda boşaltılan
+  `booker_name`, aynı rezervasyonun değişiklik kaydındaki eski / yeni değerden de silinir. Toplu çalışmada refakatçi kayıtları misafir
+  başına değil bir kez taranır. (M.U)
 - **Fidelio'da geri alınan birleştirme**: MERGEDTO boşalır ya da değişirse aktarımın kurduğu birleştirme bağı kaldırılır / yeni hedefe
   geçer ve konaklama özetleri ayrılır. RS PMS'te elle yapılan ya da kaynağı belirsiz birleştirmeye dokunulmaz;
   kaynak `merged_at` ile Fidelio MERGETIME karşılaştırılarak ayırt edilir, eski değişiklik kaydı silinse de geçerlidir. CSV aktarımı

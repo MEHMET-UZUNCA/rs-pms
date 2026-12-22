@@ -8,6 +8,7 @@ use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
 use App\Support\Like;
 use App\Support\SafeError;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,7 @@ class ProfileAnonymizer
         if ($this->onActiveReservation($profile->id)) {
             throw new RuntimeException(__('pms.kvkk.has_active'));
         }
+        $this->indexCompanionAudit();   // uzun olabilen ilk okuma kilitlerden önce
         // Zincir kilitten önce okunur; kilit beklenirken başka profil birleştirildiyse hiçbir şey yazılmadan yeni zincirle baştan alınır
         // (eksik profili sonradan kilitlemek id sırasını bozar, 1213 doğurur)
         for ($round = 0; $round < self::LOCK_ROUNDS; $round++) {
@@ -67,7 +69,7 @@ class ProfileAnonymizer
         if ($this->onActiveReservation($profile->id)) {   // kilit beklenirken rezervasyon gelmiş olabilir (aktarım, eşitleme)
             throw new RuntimeException(__('pms.kvkk.has_active'));
         }
-        $deleted = ['companion_audit' => $this->scrubCompanionAudit($profile, $chain)];   // ad, profil temizlenmeden önce okunur
+        $deleted = ['companion_audit' => $this->scrubCompanionAudit($chain), 'booker_audit' => $this->scrubBookerAudit($chain)];   // ad, profil temizlenmeden önce okunur
         // Birleştirilmiş profiller aynı kişidir: kendi kayıtları da aynı kurallarla temizlenir ("birleştirildi" bağı kalır)
         foreach (Profile::withTrashed()->whereIn('id', $chain)->where('id', '!=', $profile->id)->orderBy('id')->get() as $merged) {
             $this->scrubPerson($merged, $userId, $deleted);
@@ -112,21 +114,13 @@ class ProfileAnonymizer
      *
      * @param  list<int>  $chain
      */
-    private function scrubCompanionAudit(Profile $profile, array $chain): int
+    private function scrubCompanionAudit(array $chain): int
     {
-        $rows = fn () => DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->whereIn('action', ['companion_added', 'companion_removed']);
-        $columns = ['id', 'auditable_id', 'old_values', 'new_values'];
-        $byId = $rows()->where(fn ($w) => $w->where('property_id', $profile->property_id)->orWhereNull('property_id'))->where(function ($w) use ($chain) {
-            foreach ($chain as $id) {   // kaba süzgeç (12, 123'ü de bulur); kesin denetim aşağıda
-                foreach ([':', ': ', ':"', ': "'] as $sep) {
-                    $w->orWhere('old_values', 'like', '%"profile_id"'.$sep.$id.'%')->orWhere('new_values', 'like', '%"profile_id"'.$sep.$id.'%');
-                }
-            }
-        })->get($columns)->filter(fn ($row) => array_filter(self::auditGuests($row), fn ($g) => in_array($g['id'], $chain, true)) !== []);
-
+        $this->indexCompanionAudit();
         $reservations = DB::table('pms_reservations')->whereIn('profile_id', $chain)->pluck('id')
             ->merge(DB::table('pms_reservation_guests')->whereIn('profile_id', $chain)->pluck('reservation_id'))
-            ->merge($byId->pluck('auditable_id'))->map(fn ($v) => (int) $v)->unique()->values();
+            ->merge(array_keys(array_replace([], ...array_values(array_intersect_key($this->companionAudit, array_flip($chain))))))
+            ->map(fn ($v) => (int) $v)->unique()->values();
         $names = [];
         foreach (Profile::withTrashed()->whereIn('id', $chain)->orderBy('id')->get() as $p) {
             foreach ([(string) $p->display_name, ...$this->nameVariants($p)] as $name) {
@@ -137,7 +131,7 @@ class ProfileAnonymizer
 
         $changed = 0;
         foreach ($reservations->chunk(500) as $ids) {
-            foreach ($rows()->whereIn('auditable_id', $ids)->orderBy('id')->get($columns)->groupBy('auditable_id') as $reservationId => $logs) {
+            foreach (self::companionLogs()->whereIn('auditable_id', $ids)->orderBy('id')->get(['id', 'auditable_id', 'old_values', 'new_values'])->groupBy('auditable_id') as $reservationId => $logs) {
                 $others = null;
                 $mask = function (?int $id, string $name) use ($chain, $names, $logs, $reservationId, &$others): ?int {
                     if ($id !== null) {
@@ -161,6 +155,61 @@ class ProfileAnonymizer
                     if ($update) {
                         $changed += DB::table('pms_audit_logs')->where('id', $row->id)->update($update);
                     }
+                }
+            }
+        }
+
+        return $changed;
+    }
+
+    /** @var array<int, array<int, true>> refakatçi kayıtlarında no ile geçen profil → rezervasyonlar */
+    private array $companionAudit = [];
+
+    private int $companionAuditUpTo = 0;
+
+    /**
+     * Rezervasyondan çıkarılmış refakatçinin rezervasyonla tek bağı değişiklik kaydıdır. Toplu çalışmada kayıt misafir başına yeniden taranmaz:
+     * refakatçi satırları bir kez okunur, sonra yalnız yeni satırlara bakılır (son 1000 no da: geç tamamlanan işlemin satırı).
+     */
+    private function indexCompanionAudit(): void
+    {
+        $max = (int) DB::table('pms_audit_logs')->max('id');
+        foreach (self::companionLogs()->where('id', '>', max(0, $this->companionAuditUpTo - 1000))->where('id', '<=', $max)->get(['auditable_id', 'old_values', 'new_values']) as $row) {
+            foreach (self::auditGuests($row) as $guest) {
+                if ($guest['id'] !== null) {
+                    $this->companionAudit[$guest['id']][(int) $row->auditable_id] = true;
+                }
+            }
+        }
+        $this->companionAuditUpTo = $max;
+    }
+
+    private static function companionLogs(): Builder
+    {
+        return DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->whereIn('action', ['companion_added', 'companion_removed']);
+    }
+
+    /**
+     * booker_name'i boşaltılan rezervasyonların (scrubPerson) değişiklik kaydında da yalnız o alanın eski / yeni değeri boşalır.
+     *
+     * @param  list<int>  $chain
+     */
+    private function scrubBookerAudit(array $chain): int
+    {
+        $changed = 0;
+        foreach (DB::table('pms_reservations')->whereIn('profile_id', $chain)->pluck('id')->chunk(500) as $ids) {
+            $rows = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->whereIn('auditable_id', $ids)
+                ->where(fn ($w) => $w->where('old_values', 'like', '%"booker_name"%')->orWhere('new_values', 'like', '%"booker_name"%'))->get(['id', 'old_values', 'new_values']);
+            foreach ($rows as $row) {
+                $update = [];
+                foreach (['old_values', 'new_values'] as $column) {
+                    $values = json_decode((string) $row->{$column}, true);
+                    if (is_array($values) && isset($values['booker_name'])) {
+                        $update[$column] = json_encode(array_replace($values, ['booker_name' => null]), JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+                    }
+                }
+                if ($update) {
+                    $changed += DB::table('pms_audit_logs')->where('id', $row->id)->update($update);
                 }
             }
         }
