@@ -357,7 +357,21 @@ class FinanceFixesTest extends DomainTestCase
 
         $check = $audit->preview($this->property)['unposted_nights'];
         $this->assertSame(['warn', [$this->res->id]], [$check['severity'], $check['items']->pluck('id')->all()]);
-        $this->get('/night-audit')->assertOk()->assertSee('data-unposted', false)->assertSee('30.11');
+        // rezervasyon, gece ve elle yazılacak tutar: ekranda ve kapanışın kaydında
+        DB::table('pms_exchange_rates')->update(['business_date' => '2026-11-01']);
+        $night = fn (array $values) => ReservationNight::query()->where('reservation_id', $this->res->id)->where('stay_date', '2026-11-30')->update($values);
+        $night(['currency_code' => 'EUR', 'amount' => 100]);
+        $text = '30.11.2026: 4.100,00 TRY (100,00 EUR)';
+        $this->get('/night-audit')->assertOk()->assertSee('data-unposted', false)->assertSee($text)->assertSee($this->res->confirmation_number);
+        $this->travelTo('2026-12-02 03:00');
+        try {
+            $audit->run($this->property, $this->user->id);
+        } catch (\RuntimeException) {   // başka kontrolde dursa da kayıt yazılmıştır
+        }
+        $items = json_decode((string) DB::table('pms_night_audit_checks')->where('code', 'unposted_nights')->value('items'), true);
+        $this->assertSame([$this->res->confirmation_number.' — '.$text], $items);
+        $night(['is_complimentary' => true]);   // ücretsiz gecede yazılacak bir şey yok
+        $this->assertCount(0, $audit->preview($this->property)['unposted_nights']['items']);
     }
 
     // ---- 4 / 5 / 13: cari hesap ----
@@ -580,6 +594,65 @@ class FinanceFixesTest extends DomainTestCase
         $advance->post($this->res->fresh());
         $advance->release($this->res->fresh(), '2026-12-01');
         $this->assertSame($before, $this->guestBalance());
+    }
+
+    /** Aktarılıp bölünen ön fatura satırı da çözülünce geri alınır (parçalarda gece bağı yok). */
+    public function test_transferred_then_split_advance_lines_are_released(): void
+    {
+        $advance = app(AdvanceBillService::class);
+        $total = fn () => round((float) Folio::query()->where('property_id', $this->property)->sum('balance'), 2);
+        $window = fn (int $n) => app(FolioService::class)->window($this->res, $n);
+        $before = $total();
+        $scenarios = [
+            'transfer, split' => function (Posting $room) use ($window) {
+                $this->postings()->split($this->postings()->transfer($room, $window(2)), 'amount', 300);
+            },
+            'split, transfer, split, transfer' => function (Posting $room) use ($window) {
+                [$a] = $this->postings()->split($room, 'percent', 40);
+                [, $b] = $this->postings()->split($this->postings()->transfer($a, $window(2)), 'percent', 50);
+                $this->postings()->transfer($b, $window(3));
+            },
+            'transfer, split, adjust one part, invoice the other window' => function (Posting $room) use ($window) {
+                [$a, $b] = $this->postings()->split($this->postings()->transfer($room, $window(2)), 'amount', 300);
+                $this->postings()->adjust($a, 100, $this->reasonId());
+                $this->postings()->transfer($b, $window(3));
+                app(InvoiceService::class)->issue($window(3)->fresh(), ['name' => 'Ön'], null, true);
+            },
+        ];
+        foreach ($scenarios as $name => $change) {
+            $advance->post($this->res->fresh());
+            $change(Posting::query()->where('idempotency_key', 'like', 'advance:%:room')->orderByDesc('id')->firstOrFail());
+            $advance->release($this->res->fresh(), '2026-12-01');
+            $this->assertSame($before, $total(), $name);
+            ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', 'cancelled')->update(['status' => 'expected']);
+        }
+    }
+
+    public function test_discount_of_a_transferred_and_split_advance_line_is_released_too(): void
+    {
+        $advance = app(AdvanceBillService::class);
+        $total = fn () => round((float) Folio::query()->where('property_id', $this->property)->sum('balance'), 2);
+        $before = $total();
+        foreach ([2, 3] as $discountWindow) {   // 3: indirim harcamadan ayrı folyoya aktarılmış (bölmede kalır)
+            $advance->post($this->res->fresh());
+            $room = Posting::query()->where('idempotency_key', 'like', 'advance:%:room')->orderByDesc('id')->firstOrFail();
+            $discount = $this->postings()->charge($room->folio, $room->transactionCode, -500, 1, 'İndirim', ['kind' => 'discount', 'discount_of_id' => $room->id,
+                'no_routing' => true, 'no_rebate' => true]);
+            if ($discountWindow === 3) {
+                $this->postings()->transfer($discount, app(FolioService::class)->window($this->res, 3));
+            }
+            $this->postings()->split($this->postings()->transfer($room->fresh(), app(FolioService::class)->window($this->res, 2)), 'percent', 30);
+            $advance->release($this->res->fresh(), '2026-12-01');
+            $this->assertSame($before, $total(), "window {$discountWindow}");
+            ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', 'cancelled')->update(['status' => 'expected']);
+        }
+    }
+
+    public function test_transferred_then_split_penalty_is_still_found(): void
+    {
+        $penalty = $this->postings()->charge($this->window1(), $this->tc('400'), 900, 1, 'Ceza', ['source' => CancellationPenaltyService::SOURCES['no_show'], 'no_routing' => true]);
+        $parts = $this->postings()->split($this->postings()->transfer($penalty, app(FolioService::class)->window($this->res, 2)), 'amount', 300);
+        $this->assertSame(array_map(fn ($p) => $p->id, $parts), app(CancellationPenaltyService::class)->livePostings($this->res)->pluck('id')->all());
     }
 
     // ---- 9: vergi hariç departman kodu ----

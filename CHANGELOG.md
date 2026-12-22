@@ -31,6 +31,10 @@
     pasif oda tipi ve en çok yetişkin kuralı bütün uçlarda aynı. Test: `WebReservationRulesTest`, `ConcurrencyTest`.
   - **Diğer:** profil birleştirme dosyaları da taşır (`ProfileMergeAttachmentTest`); her gün tekrarlanan ikram her gün teslim edilir
     (`DailyAmenityDeliveryTest`).
+- **FD-8: aktarıldıktan sonra bölünen ön fatura satırı da geri alınır:** erken çıkışta misafir kalmadığı gecenin ücretini ödüyordu. Aynı düzeltme
+  aktarılıp bölünen iptal / no-show cezasında. Eski kayıtlar için göç gerekmez.
+- **FD-3: "ücreti yazılmamış geceler" kontrolü** rezervasyon numarası, gece ve elle yazılacak tutarı (otel para birimi, dövizi parantezde) yazar;
+  kapanışın kaydında da kalır. Ücretsiz / house use geceler listelenmez.
 - **Test:** profil konaklama geçmişi testi, FD-11 ile eklenen döviz ve tarih sütunlarını da okur.
 - **FD-12: aynı folyodaki ikinci fatura birincinin ödemesini yeniden göstermez;** ödemeler önce kesilmiş faturalara sayılır, kalan yazılır.
 - **FD-14: hesap kapatma folyoyu kilitleyip bakiyeyi yeniden okur;** o sırada yazılan masraf kapalı hesapta ödenmemiş kalmaz. Aynı düzeltme

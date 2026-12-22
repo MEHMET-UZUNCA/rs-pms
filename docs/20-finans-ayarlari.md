@@ -489,3 +489,7 @@ hakkı kayıtları, hediye çeki satışı, güvence depozitosu kesintisi, kur f
   tahsilat. Otomatik kayıtları (gece kapanışı, POS) etkilemez.
 - **İkinci fatura:** folyonun ödemeleri önce daha önce kesilmiş (iade edilmemiş) faturalara sayılır; yeni faturanın "ödenen" tutarı kalandır.
 - **Hesap kapatma ve çıkış:** folyo kilitlenir, bakiye kilit altında yeniden okunur; o sırada yazılan masraf kapalı folyoda kalmaz.
+- **Aktarılan / bölünen kayıt izlenir:** ön fatura çözülürken ve iptal / no-show cezası aranırken kaydın bugünkü hali kullanılır — aktarılmış
+  kopya ve bölünmüş parçalar, her sırayla (`Posting::lineage`).
+- **Ücreti yazılmamış geceler** (gece kapanışı kontrolü) rezervasyon numarası, gece ve elle yazılacak tutarla yazar: "30.11.2026: 4.100,00 TRY
+  (100,00 EUR)"; kapanışın kaydında da kalır. Ücretsiz ve house use geceler listelenmez. Tutar oda, pansiyon ve ek paketlerin vergi dahil toplamıdır.

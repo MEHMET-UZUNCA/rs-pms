@@ -140,7 +140,7 @@ class CancellationPenaltyService
     }
 
     /**
-     * Rezervasyonda geçerli (çevrilmemiş) ceza kayıtları. Başka pencereye / hesaba aktarılan ceza aktarım zinciri boyunca izlenir (aktarımda
+     * Rezervasyonda geçerli (çevrilmemiş) ceza kayıtları. Başka pencereye / hesaba aktarılan ya da bölünen ceza izlenir (aktarımda
      * kaynak kayıt ters kayıtla kapanır, kopyanın source alanı boştur); düzeltmeyle çevrilmiş ceza geçersizdir. Döner: geçerli kopyalar.
      *
      * @param  list<'cancellation'|'no_show'>  $types
@@ -150,31 +150,9 @@ class CancellationPenaltyService
     {
         $ids = DB::table('pms_postings as p')->join('pms_folios as f', 'f.id', '=', 'p.folio_id')->where('f.reservation_id', $reservation->id)
             ->whereIn('p.source', array_map(fn ($t) => self::SOURCES[$t], $types))->where('p.amount', '>', 0)->whereNull('p.reversal_of_id')->pluck('p.id');
-        $live = [];
-        foreach ($ids as $id) {
-            if ($found = $this->live((int) $id)) {
-                $live[] = $found;
-            }
-        }
+        $live = Posting::query()->whereIn('id', $ids)->get()->flatMap(fn (Posting $p) => $p->lineage())->whereNull('reversed_by_id')->pluck('id');
 
-        return Posting::query()->whereIn('id', $live ?: [0])->orderBy('id')->get();
-    }
-
-    private function live(int $id, int $depth = 0): ?int
-    {
-        $row = DB::table('pms_postings')->where('id', $id)->first(['id', 'reversed_by_id']);
-        if (! $row || $depth > 20) {
-            return null;
-        }
-        if (! $row->reversed_by_id) {
-            return (int) $row->id;
-        }
-        if (DB::table('pms_postings')->where('id', $row->reversed_by_id)->value('kind') !== 'transfer') {
-            return null;
-        }
-        $copy = DB::table('pms_postings')->where('transfer_from_id', $row->id)->value('id');
-
-        return $copy ? $this->live((int) $copy, $depth + 1) : null;
+        return Posting::query()->whereIn('id', $live)->orderBy('id')->get();
     }
 
     /** Ceza departman kodu: Genel ayarlar → Kasa → ceza kodu; yoksa ilk etkin no-show kodu. */
