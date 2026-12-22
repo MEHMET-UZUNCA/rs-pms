@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **SORU-36: oda tipi kapasitesi aşılınca rezervasyon ekranı uyarır, kaydeder.** Uyarı oda tipini, izin verileni ve girileni söyler
+  (yetişkin, çocuk, toplam). Yeni kayıt, kart, hızlı rezervasyon ve oda planında oda tipi değişikliğinde çıkar; kişi sayısı ya da oda tipi
+  değişmeyen kayıtta tekrar çıkmaz. Engel, gerekçe ya da ek onay yok. Tek kural `RoomType::exceeded`: Web API (reddeder), fiyat sorgusu ve
+  hızlı rezervasyon da bunu kullanır. Yeni: en çok çocuk sınırı (0 ise ayrı sınır yok, toplam geçerli) Web API'de de denetlenir.
+  Fidelio aktarımı ve canlı eşitleme uyarmaz. EN + TR. Belge: docs/07, docs/11. Test: `CapacityWarningTest`. (M.U)
 - **Rezervasyon ekranı küçük hataları (ekran turu, birleşik 9b8c04c):**
   - Form sunucu hatasıyla geri dönünce Geliş / Çıkış 2026-12-21 biçiminde geliyordu; artık yazılan biçimde (21.12.2026). Tek ara katman (`KeepTypedDateInput`):
     tarihi ISO'ya çeviren bütün formlarda (blok, paket, kayıp eşya, kat hizmetleri …) aynı düzeltme.

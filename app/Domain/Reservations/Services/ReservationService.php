@@ -12,6 +12,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Inventory\Models\RoomType;
 use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Migration\Center\SyncContext;
 use App\Domain\NightAudit\Support\NightAuditGate;
@@ -43,6 +44,22 @@ class ReservationService
 {
     /** HATA-117: kaydı durdurmayan uyarılar (ör. günübirlikle aynı gün gelen konaklama); çağıran ekran iletiye ekler. */
     private array $warnings = [];
+
+    /**
+     * SORU-36: kişi sayısı oda tipi kapasitesini aşınca ekran uyarır ama kayıt durmaz (engel, gerekçe, ek onay yok). Kural RoomType::exceeded
+     * (Web API aynı kuralla reddeder). Yalnız yeni kayıtta ya da kişi sayısı / oda tipi değişince çağrılır. Fidelio aktarımı ve eşitleme uyarmaz.
+     */
+    private function warnOverCapacity(Reservation $reservation): void
+    {
+        if (SyncContext::syncing()) {
+            return;
+        }
+        $type = DB::table('pms_room_types')->where('id', $reservation->room_type_id)->first(['code', 'max_adults', 'max_children', 'max_occupancy']);
+        $over = $type ? RoomType::exceeded($type, (int) $reservation->adults, (int) $reservation->children) : null;
+        if ($over) {
+            $this->warnings[] = __('pms.res.capacity_'.$over[0], ['type' => $type->code, 'allowed' => $over[1], 'given' => $over[2]]);
+        }
+    }
 
     /** @return list<string> */
     public function takeWarnings(): array
@@ -155,6 +172,7 @@ class ReservationService
             $this->refreshAvailability($reservation, $arrival, $departure);
             app(BookingRules::class)->assertCapacity($reservation->fresh());   // HATA-26: her yol aynı sınır
             app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);   // SORU-19: depozito politikası talepleri
+            $this->warnOverCapacity($reservation->fresh());
 
             return $reservation->fresh(['nightRows']);
         }, 3);   // HATA-53: oda tipi kilidinde kilitlenme döngüsü olursa (en dış işlemde) yeniden denenir
@@ -276,6 +294,8 @@ class ReservationService
             $this->lockForWrite($reservation, [$data['room_id'] ?? null], [$data['room_type_id'] ?? null, $data['charge_room_type_id'] ?? null]);
             $this->assertActive($reservation);
             [$oldRoomType, $oldBlock, $oldResType] = [(int) $reservation->room_type_id, (int) $reservation->block_id, (int) $reservation->reservation_type_id];
+            $people = fn (Reservation $x) => [(int) $x->room_type_id, (int) $x->adults, (int) $x->children];   // SORU-36
+            $peopleBefore = $people($reservation);
             $bands = isset($data['child_bands']) ? ChildCategories::normalize($data['child_bands']) : $reservation->childBands();
             $bandsChanged = $bands !== $reservation->childBands();   // toplam aynı kalsa da kategori dağılımı fiyatı değiştirir
             $manual = array_key_exists('manual_amount', $data) ? $data['manual_amount'] : null;
@@ -404,6 +424,9 @@ class ReservationService
                 app(BookingRules::class)->assertCapacity($reservation->fresh());
             }
             app(DepositPolicyService::class)->sync($reservation->fresh(), $userId);   // fiyat kodu / tarih / fiyat değişince
+            if ($people($reservation->fresh()) !== $peopleBefore) {
+                $this->warnOverCapacity($reservation->fresh());
+            }
 
             return $reservation->fresh(['nightRows']);
         });
@@ -579,6 +602,7 @@ class ReservationService
                 foreach ($group->push($result) as $m) {
                     $this->keepRateChangeType($m->fresh(), (int) $room->room_type_id, $room->number, $userId);
                 }
+                $this->warnOverCapacity($result->fresh());
             }
 
             return $result->fresh();

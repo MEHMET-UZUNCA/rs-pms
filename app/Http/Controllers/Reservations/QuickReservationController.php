@@ -37,7 +37,7 @@ class QuickReservationController extends Controller
         $availability->rebuild($p->id, $arrival, $departure->subDay());   // yeni kurulumda / ileri tarihte tablo boş olabilir
 
         $types = DB::table('pms_room_types')->where('property_id', $p->id)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')
-            ->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name', 'max_adults', 'max_occupancy']);
+            ->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name', 'max_adults', 'max_children', 'max_occupancy']);
         $avail = DB::table('pms_inventory_daily')->where('property_id', $p->id)->where('date', '>=', $arrival->toDateString())->where('date', '<', $departure->toDateString())
             ->groupBy('room_type_id')->selectRaw('room_type_id, MIN(available) AS a, COUNT(*) AS days')->get()->keyBy('room_type_id');
 
@@ -61,7 +61,7 @@ class QuickReservationController extends Controller
 
             return (object) ['id' => $t->id, 'code' => $t->code, 'name' => $t->name,
                 'available' => $a && (int) $a->days === $nights ? (int) $a->a : null,
-                'fits' => $adults <= (int) $t->max_adults && $adults + $children <= (int) $t->max_occupancy,
+                'fits' => \App\Domain\Inventory\Models\RoomType::exceeded($t, $adults, $children) === null,   // SORU-36: tek kural
                 'total' => $total !== null ? round($total, 2) : null, 'average' => $total !== null ? round($total / $nights, 2) : null, 'occupancy' => $occupancy,
                 'restricted' => $rateCode ? implode('; ', $rules->rateIssues($rateCode, $bd, $arrival, $nights, (int) $t->id)) : ''];   // parti 6: fiyat kısıtlaması
         });

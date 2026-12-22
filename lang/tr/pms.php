@@ -159,6 +159,9 @@ return [
         'err_room_locked' => 'Bu rezervasyonda :room odası "Oda değiştirilmez" işaretli. Önce karttaki işareti kaldırın.',
         'err_share_room_locked' => 'Oda paylaşımlı: paylaşımdaki :no rezervasyonunda :room odası "Oda değiştirilmez" işaretli. Paylaşımdaki bütün misafirler birlikte taşınır; önce o karttaki işareti kaldırın.',
         'err_share_inhouse' => 'Oda paylaşımlı: paylaşımdaki :no rezervasyonu içeride; odanın ataması kaldırılamaz. Oda değiştirin ya da önce paylaşımdan çıkarın.',
+        'capacity_adults' => 'Kapasite uyarısı: :type oda tipinde en çok :allowed yetişkin kalabilir, :given girildi.',
+        'capacity_children' => 'Kapasite uyarısı: :type oda tipinde en çok :allowed çocuk kalabilir, :given girildi.',
+        'capacity_total' => 'Kapasite uyarısı: :type oda tipinde en çok :allowed kişi kalabilir, :given girildi.',
         'err_room_type_change' => ':room odası :type tipinde, rezervasyon :current tipinde. Taşımak için oda tipini değiştirmeyi onaylayın.',
     ],
 

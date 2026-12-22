@@ -158,6 +158,9 @@ return [
         'err_room_locked' => 'Room :room is marked "Do not move" on this reservation. Clear the mark on the card first.',
         'err_share_room_locked' => 'The room is shared: room :room is marked "Do not move" on sharer :no. All sharers move together; clear the mark on that card first.',
         'err_share_inhouse' => 'The room is shared: sharer :no is in house, so the room cannot be removed. Move the room or take the reservation out of the share first.',
+        'capacity_adults' => 'Capacity warning: room type :type allows at most :allowed adults, :given entered.',
+        'capacity_children' => 'Capacity warning: room type :type allows at most :allowed children, :given entered.',
+        'capacity_total' => 'Capacity warning: room type :type allows at most :allowed persons, :given entered.',
         'err_room_type_change' => 'Room :room is of type :type and the reservation is :current. Confirm the room type change to move it.',
     ],
 
