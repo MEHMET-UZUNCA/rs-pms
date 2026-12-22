@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Aktarımda kategorisi yazılmamış çocuk Other CA:** Fidelio'da toplam (`CHILDREN`) CA1–CA3 ve Other CA'dan büyükse fark Other CA'ya yazılır,
+  toplam her gecede kategorilerin toplamıdır. Tutar Fidelio'nunkidir; yeniden aktarım, uzatma ve karttan kayıt yeniden fiyatlamaz.
+  Belge: docs/03. Test: `ParallelPeriodFixesTest`, `ManualNoShowTest`.
 - **Kısmi düzeltmeler kayıtla birlikte aktarılır:** düzeltilmiş kayıt başka pencereye / hesaba aktarılınca düzeltme satırı eski pencerede kalıyordu.
   Artık hepsi birlikte gider, hedefte net tutar kalır (vergi, döviz, neden aynen). Düzeltmelerden biri faturalıysa aktarım iletiyle reddedilir.
   Belge: docs/20 §12. Test: `PostingAdjustTest`, `FinanceFixesTest`.

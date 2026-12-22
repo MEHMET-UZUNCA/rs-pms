@@ -78,10 +78,8 @@ class Reservation extends Model
      */
     public function childBands(): array
     {
-        $bands = ChildCategories::normalize([1 => $this->child_band_1, 2 => $this->child_band_2, 3 => $this->child_band_3]);
-        $bands[ChildCategories::OTHER] = max((int) $this->child_other, (int) $this->children - array_sum($bands));
-
-        return $bands;
+        return ChildCategories::complete([1 => $this->child_band_1, 2 => $this->child_band_2, 3 => $this->child_band_3, ChildCategories::OTHER => $this->child_other],
+            (int) $this->children);
     }
 
     public function profile(): BelongsTo

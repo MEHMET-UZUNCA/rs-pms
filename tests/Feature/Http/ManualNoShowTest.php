@@ -93,6 +93,26 @@ class ManualNoShowTest extends ReservationFixtureTestCase
         $this->assertSame([1000.0], $this->fees($b));
     }
 
+    /** Other CA oda fiyatına girmez ama kişi başı pansiyonda çocuktur: yüzdenin esası gece kapanışının yazacağı tutarla aynı. */
+    public function test_basis_counts_other_children_like_the_night_audit(): void
+    {
+        DB::table('pms_rate_amounts')->update(['child_band_2' => 300]);
+        $package = DB::table('pms_packages')->insertGetId(['property_id' => $this->property, 'code' => 'EXT', 'name' => 'Kahvaltı', 'is_included_in_rate' => false]);
+        DB::table('pms_package_elements')->insert(['package_id' => $package, 'transaction_code_id' => $this->code('110'), 'calc' => 'per_person', 'amount_adult' => 100, 'amount_child' => 50]);
+        DB::table('pms_rate_codes')->where('id', $this->rate)->update(['package_id' => $package]);
+        $book = fn () => $this->book('2026-12-01', '2026-12-03', ['child_bands' => [2 => 1, 4 => 1]]);
+        $r = $book();
+        $this->assertSame([1, 2], [(int) $r->fresh()->child_other, (int) $r->fresh()->children]);
+        $night = 1000 + 300 + 2 * 100 + 2 * 50;   // Other CA: oda 0, pansiyon çocuk payı
+        $this->dialog($r)->assertSee('data-first="'.($night * 100).'"', false)->assertSee('data-total="'.($night * 200).'"', false);
+        $this->submit($r, ['fee_method' => 'percent', 'fee_percent' => '50', 'fee_basis' => 'total'])->assertSessionHas('status');
+        $this->assertSame([(float) $night], $this->fees($r));
+
+        $stay = $this->checkIn($book(), 'DBL1');
+        $this->audit();
+        $this->assertEquals($night, DB::table('pms_postings')->where('reservation_id', $stay->id)->where('business_date', '2026-12-01')->sum('amount'));
+    }
+
     public function test_room_takes_the_configured_status(): void
     {
         $r = $this->assign($this->book('2026-12-01', '2026-12-03'), 'DBL1');

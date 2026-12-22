@@ -14,6 +14,7 @@ use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\ChildCategories;
 use App\Support\Database\ColumnLengths;
 use App\Support\Database\LockConflict;
 use App\Support\Phone;
@@ -962,6 +963,9 @@ class FidelioImporter
             $ch = (int) $this->s($r, 'CH', '0');
             $chText = Str::upper((string) $this->s($r, 'CHTEXT', ''));
             $ch = $ch ?: (str_contains($chText, 'COMPLIMENT') ? 1 : (str_contains($chText, 'HOUSE') ? 2 : 0));
+            // Kategorisi yazılmamış çocuk Other CA; toplam her zaman kategorilerin toplamı (docs/06)
+            $bands = ChildCategories::complete([1 => $this->s($r, 'CA1', '0'), 2 => $this->s($r, 'CA2', '0'), 3 => $this->s($r, 'CA3', '0'),
+                ChildCategories::OTHER => $this->s($r, 'OTHERCA', '0')], (int) $this->s($r, 'CHILDREN', '0'));
             $nightRows[$date] = [
                 'stay_date' => $date,
                 'room_type_id' => $this->lookup('room_types', 'pms_room_types', $this->s($r, 'ROOMTYPE'), false) ?? $roomTypeId,
@@ -972,9 +976,7 @@ class FidelioImporter
                 'package_id' => $this->ratePackage($nightRate),
                 'market_segment_id' => $this->lookup('market_segments', 'pms_market_segments', $this->s($r, 'MARKETCODE'), false) ?? $marketId,
                 'adults' => (int) $this->s($r, 'NOOFADULTS', '1'),
-                'children' => (int) $this->s($r, 'CHILDREN', '0'), 'free_children' => (int) $this->s($r, 'FREECHILD', '0'),
-                'child_band_1' => (int) $this->s($r, 'CA1', '0'), 'child_band_2' => (int) $this->s($r, 'CA2', '0'),
-                'child_band_3' => (int) $this->s($r, 'CA3', '0'), 'child_other' => (int) $this->s($r, 'OTHERCA', '0'),
+                'children' => array_sum($bands), 'free_children' => (int) $this->s($r, 'FREECHILD', '0'), ...ChildCategories::columns($bands),
                 'amount' => round($amount, 2),
                 'net_amount' => round(self::number($this->s($r, $foreign ? 'FOREIGNNETRATECODEAMOUNT' : 'NETRATECODEAMOUNT')) ?? $amount, 2),
                 'package_amount' => self::number($this->s($r, $foreign ? 'PACKAGEFOREIGNAMOUNT' : 'PACKAGEAMOUNT')) ?? 0,

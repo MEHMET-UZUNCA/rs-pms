@@ -29,6 +29,15 @@ class ChildCategories
         return array_map(fn ($band) => max(0, (int) ($bands[$band] ?? 0)), array_combine(array_keys(self::FIELDS), array_keys(self::FIELDS)));
     }
 
+    /** Kategorisi yazılmamış çocuk (toplam > kategoriler) Other CA sayılır, kaybolmaz. @return array{1: int, 2: int, 3: int, 4: int} */
+    public static function complete(array $bands, int $children): array
+    {
+        $bands = self::normalize($bands);
+        $bands[self::OTHER] = max($bands[self::OTHER], $children - $bands[1] - $bands[2] - $bands[3]);
+
+        return $bands;
+    }
+
     /** @return array<string, int> kolon => sayı */
     public static function columns(array $bands): array
     {
