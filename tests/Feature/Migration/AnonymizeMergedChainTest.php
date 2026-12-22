@@ -269,6 +269,67 @@ class AnonymizeMergedChainTest extends DomainTestCase
         $this->assertSame('3005', $into('3002'));
     }
 
+    /** Birleştirmenin kaynağı merged_at ile ayırt edilir: değişiklik kaydı saklama süresi dolup silinse de elle birleştirme geri alınmaz. */
+    public function test_the_merge_source_is_known_after_the_audit_log_is_pruned(): void
+    {
+        $time = '2025-03-01 09:30:00';
+        foreach (['3003', '3005', '3001', '3002'] as $id) {
+            $this->import('profiles', $this->profileRow($id));
+        }
+        $merge = fn (string $l, ?string $to, ?string $at) => $this->import('profiles', $this->profileRow($l, ['MERGEDTO_PROFILE_ID' => $to, 'MERGETIME' => $at]));
+        $into = fn (string $l) => $this->profile($l)->merged_into_id;
+        app(ProfileMergeService::class)->merge($this->profile('3003'), $this->profile('3001'), null);
+        $mergedAt = (string) $this->profile('3001')->merged_at;
+        DB::table('pms_audit_logs')->delete();
+        // Fidelio aynı hedefi kendi MERGETIME değeriyle gösterir (işaret ezilmez), sonra değiştirir, sonra boşaltır
+        foreach ([['3003', $time], ['3003', null], ['3005', $time], [null, null]] as [$to, $at]) {
+            $merge('3001', $to, $at);
+            $this->assertSame([$this->profile('3003')->id, $mergedAt, 'merged'], [$into('3001'), (string) $this->profile('3001')->merged_at, $this->profile('3001')->status]);
+        }
+
+        // Fidelio birleştirmesi, MERGETIME dolu: hedef ve zaman değişir, sonra geri alınır
+        $merge('3002', '3003', $time);
+        $this->assertSame([$this->profile('3003')->id, $time], [$into('3002'), (string) $this->profile('3002')->merged_at]);
+        $merge('3002', '3003', '2025-03-02 10:00:00');
+        $merge('3002', '3005', '2025-03-03 10:00:00');
+        $this->assertSame($this->profile('3005')->id, $into('3002'));
+        $merge('3002', null, null);
+        $this->assertSame([null, null, 'active'], [$into('3002'), $this->profile('3002')->merged_at, $this->profile('3002')->status]);
+
+        // 1. yayınla aktarılmış, merged_at boş (MERGETIME yok), değişiklik kaydı yok: Fidelio birleştirmesi sayılır
+        $merge('3002', '3003', null);
+        $this->assertSame([$this->profile('3003')->id, null], [$into('3002'), $this->profile('3002')->merged_at]);
+        $this->assertSame(1, $merge('3002', null, null)['unmerged']);
+        $this->assertNull($into('3002'));
+    }
+
+    /** CSV yolunda birleştirme hedefi kilitlenir, anonimlik sonra okunur: kilit beklenirken anonimleşen profile bağ kurulmaz. */
+    public function test_csv_import_does_not_link_to_a_target_anonymised_while_waiting_for_its_lock(): void
+    {
+        foreach (['3003', '3005'] as $id) {
+            $this->import('profiles', $this->profileRow($id));
+        }
+        $target = $this->profile('3003')->id;
+        $locked = false;
+        DB::listen(function ($q) use (&$locked, $target) {
+            if (! $locked && preg_match('/^select .?id.? from .?pms_profiles.? where .?id.? in \([?, ]+\) order by .?id.? asc/', $q->sql) && array_map('intval', $q->bindings) === [$target]) {
+                $locked = true;
+                DB::table('pms_profiles')->where('id', $target)->update(['anonymized_at' => now()]);
+            }
+        });
+        $row = $this->profileRow('3005', ['MERGEDTO_PROFILE_ID' => '3003'])[0];
+        $dir = sys_get_temp_dir().'/rk-csv-t-'.getmypid();
+        @mkdir($dir);
+        try {
+            file_put_contents($dir.'/PRO_ISV_PROFILEINFO.csv', implode(';', array_keys($row))."\n".implode(';', $row)."\n");
+            app(FidelioImporter::class)->run($this->property, $dir, ['only' => ['profiles']]);
+        } finally {
+            @unlink($dir.'/PRO_ISV_PROFILEINFO.csv');
+            @rmdir($dir);
+        }
+        $this->assertSame([true, null], [$locked, $this->profile('3005')->merged_into_id]);
+    }
+
     /** Anonim profil kalan profil olamaz: ekranda anlaşılır hata, aktarımda bağ kurulmaz. */
     public function test_an_anonymous_profile_cannot_be_the_kept_profile(): void
     {

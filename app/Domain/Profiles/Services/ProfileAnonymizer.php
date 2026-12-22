@@ -344,6 +344,7 @@ class ProfileAnonymizer
     public function candidates(int $propertyId, int $years): Collection
     {
         $limit = now()->subYears($years)->toDateString();
+        $keeps = DB::table('pms_profiles')->where('property_id', $propertyId)->whereNotNull('merged_into_id')->distinct()->pluck('merged_into_id')->flip();
 
         return DB::table('pms_profiles as p')->where('p.property_id', $propertyId)->where('p.type', 'individual')->whereNull('p.merged_into_id')
             ->where('p.last_name', '!=', 'Anonim')->where('p.created_at', '<', $limit)
@@ -353,7 +354,10 @@ class ProfileAnonymizer
                 ->whereColumn('g.profile_id', 'p.id')
                 ->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', self::ACTIVE_STATUSES)))
             ->orderBy('p.id')->pluck('p.id')
-            ->reject(function ($id) use ($limit) {   // birleştirilmiş profilde kalmış yakın tarihli konaklama da korur
+            ->reject(function ($id) use ($limit, $keeps) {   // birleştirilmiş profilde kalmış yakın tarihli konaklama da korur
+                if (! $keeps->has($id)) {
+                    return false;   // birleştirilmiş profili yok: aday başına sorgu yapılmaz
+                }
                 $merged = array_slice(ProfileMergeService::chainIds((int) $id), 1);
                 $recent = fn ($q) => $q->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', self::ACTIVE_STATUSES));
 
