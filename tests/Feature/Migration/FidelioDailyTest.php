@@ -143,6 +143,8 @@ class FidelioDailyTest extends ReservationFixtureTestCase
             self::rate('2026-11-19', 1, 'TRL', '1'), self::rate('2026-11-19', 4, 'CDN', '1'), self::rate('2026-11-19', 5, 'EUP', '55'), self::rate('2026-11-19', 9, 'UST', '32.4'),
             self::rate('2026-11-19', 3, 'SFR', '1'), self::rate('2026-11-19', 6, 'JPY', '0.319'), self::rate('2026-11-19', 7, 'USD', '51.4406'),
         ];
+        DB::table('pms_exchange_rate_rules')->where('currency_code', 'EUP')->delete();   // bu testte otelde EUP satırı yok
+        DB::table('pms_currencies')->where('code', 'EUP')->delete();
         $before = [app(ExchangeRateService::class)->current($this->property, 'EUR')->posting_rate, app(ExchangeRateService::class)->current($this->property, 'JPY')];
         $this->run_('20261101-20261231');
 
@@ -315,7 +317,7 @@ class FidelioDailyTest extends ReservationFixtureTestCase
         };
         $this->migration('parallel');
         $this->assertSame(0, $nightly(), 'bağlantı girilmemiş');
-        app(FidelioSyncService::class)->save($this->property, ['dsn' => 'FIDELIO'], null);
+        app(FidelioSyncService::class)->save($this->property, ['driver' => 'odbc', 'dsn' => 'FIDELIO'], null);
         $this->migration('done');
         $this->assertSame(0, $nightly());
         $this->migration('sync', false);
