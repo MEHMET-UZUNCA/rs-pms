@@ -718,7 +718,8 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
   ile geçer. Paylaşımlı oda Kat Hizmetleri, House Status ve Room Rack özetinde bir oda sayılır.
 - **Gece kapanışında no-show:** gelişi kapanan gün **ya da daha önce** olan kesin / opsiyon rezervasyon. Oda, geceler, blok kotası ve bekleyen
   depozito talebi birlikte kapanır. No-show cezası yalnız gelişi kapanan gün olana yazılır. İptal / no-show cezasında gösterilen, elle
-  yazılan ve denetim kaydına geçen tutar vergi dahildir ve folyoya aynen yazılır (vergi hariç ceza kodunda politika tutarına vergi eklenir). Gelişi geçmiş no-show raporlarda (No-Show Report,
+  yazılan ve denetim kaydına geçen tutar vergi dahildir ve folyoya aynen yazılır (gece tutarları vergi dahildir: ceza kodu "vergi hariç" olsa da vergi ikinci kez eklenmez, tutar net + KDV olarak ayrışır; HATA-145.
+  Gece kapanışının no-show cezası, Web API iptali, iptal penceresi ve elle ceza aynı yoldan; sabit tutarlı kuralda tutar vergi dahildir). Gelişi geçmiş no-show raporlarda (No-Show Report,
   günlük istatistik) kapanan günde değil, **kendi geliş tarihinde** görünür. Adım sürerken iptal edilen ya da giriş yapan rezervasyon atlanır.
 - **Pazar segmenti** kartta değişince gelmemiş gecelere de geçer; yazılmış geceler değişmez.
 - **Her gün tekrarlanan ikram** gün başına teslim edilir: `pms_reservation_amenity_deliveries` (ikram + gün tekil). İptal kalan günleri kapatır.

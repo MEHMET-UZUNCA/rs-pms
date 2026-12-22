@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **HATA-145: ceza vergisi ikinci kez eklenmez:** ceza kodu (105) "vergi hariç" yapılınca politika cezası vergiyi gecenin vergi dahil
+  tutarına bir daha ekliyordu (2.500 → 2.625). Ceza artık gecenin vergi dahil tutarıdır, kodun ayarı ne olursa olsun aynen yazılır,
+  net + KDV olarak ayrışır. İptal penceresi, elle ceza, gece kapanışının no-show cezası ve Web API iptali aynı yoldan; sabit tutarlı
+  kuralda ekranda görünen = folyoya yazılan. Belge: docs/03. Test: `CancellationPolicyTest`, `WebApiTest`. (M.U)
 - **Aktarımda kategorisi yazılmamış çocuk Other CA:** Fidelio'da toplam (`CHILDREN`) CA1–CA3 ve Other CA'dan büyükse fark Other CA'ya yazılır,
   toplam her gecede kategorilerin toplamıdır. Tutar Fidelio'nunkidir; yeniden aktarım, uzatma ve karttan kayıt yeniden fiyatlamaz.
   Belge: docs/03. Test: `ParallelPeriodFixesTest`, `ManualNoShowTest`.

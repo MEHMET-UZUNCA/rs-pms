@@ -157,6 +157,8 @@ class WebApiTest extends DomainTestCase
         // Gelişten 200 gün önceye kadar ücretsiz değil: her iptalde ilk gece
         DB::table('pms_cancellation_policy_rules')->insert(['policy_id' => $policy, 'days_before_arrival' => 200, 'penalty_type' => 'nights', 'penalty_value' => 1, 'applies_to_no_show' => false]);
         DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', '27IND')->update(['cancellation_policy_id' => $policy]);
+        // HATA-145: ceza kodu "vergi hariç" olsa da ceza gecenin vergi dahil tutarıdır (vergi ikinci kez eklenmez)
+        app(\App\Domain\Reservations\Services\CancellationPenaltyService::class)->code($this->property)->update(['is_tax_inclusive' => false]);
         $cancel = fn (string $no) => $this->withHeader('Authorization', 'Bearer '.$this->token)->postJson("/api/v1/reservations/{$no}/cancel", ['last_name' => 'Weber']);
         $book = fn (string $ref, string $from, string $to) => $this->withHeader('Authorization', 'Bearer '.$this->token)->postJson('/api/v1/reservations', ['external_reference' => $ref,
             'arrival' => $from, 'departure' => $to, 'adults' => 2, 'room_type' => 'YMF', 'rate_code' => '27IND', 'guest' => ['last_name' => 'Weber', 'first_name' => 'Anna', 'email' => 'anna@example.com', 'phone' => '+49 151 000 000', 'nationality' => 'DE']])
