@@ -103,9 +103,13 @@ class LegacyGapRecorder
     /** Sayaçları yazar (parti sonunda, aynı işlemde). */
     public function flush(): void
     {
+        // Satırlar id sırasıyla kilitlenir: anonimleştirme de örnekleri bu sırayla temizler (ters sıra kilitlenme doğurur); yeniler sonda
+        $ids = $this->delta ? DB::table('pms_legacy_field_gaps')->where('property_id', $this->propertyId)->get(['id', 'view_name', 'column_name', 'kind'])
+            ->mapWithKeys(fn ($r) => [$r->view_name.'|'.$r->column_name.'|'.$r->kind => (int) $r->id])->all() : [];
+        uksort($this->delta, fn ($a, $b) => ($ids[$a] ?? PHP_INT_MAX) <=> ($ids[$b] ?? PHP_INT_MAX));
         foreach ($this->delta as $d) {
             $key = ['property_id' => $this->propertyId, 'entity' => $d['entity'], 'view_name' => $d['view'], 'column_name' => $d['column'], 'kind' => $d['kind']];
-            $row = DB::table('pms_legacy_field_gaps')->where($key)->first();
+            $row = DB::table('pms_legacy_field_gaps')->where($key)->lockForUpdate()->first();   // kilitle: arada temizlenen örnek geri yazılmaz
             if (! $row) {
                 if ($d['n'] <= 0 && ! str_starts_with($d['kind'], 'schema_')) {
                     continue;

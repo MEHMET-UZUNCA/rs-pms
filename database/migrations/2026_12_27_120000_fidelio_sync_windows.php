@@ -19,8 +19,7 @@ return new class extends Migration
 
     public function up(): void
     {
-        $fresh = ! Schema::hasColumn(self::TABLE, 'strategy');   // imleç sıfırlaması yalnız ilk koşuda (yeniden çalıştırma ilerlemeyi silmez)
-        MigrationSteps::addColumns(self::TABLE, [
+        $columns = [
             'strategy' => fn (Blueprint $t) => $t->string('strategy', 4)->default('id')->after('direction'),
             'start_id' => fn (Blueprint $t) => $t->string('start_id', 30)->nullable()->after('strategy'),      // en büyük kimlik (bir kez okunur ya da elle)
             'floor_id' => fn (Blueprint $t) => $t->string('floor_id', 30)->nullable()->after('start_id'),      // "yenileri al" geçişinde alt sınır
@@ -31,10 +30,15 @@ return new class extends Migration
             'last_window_ms' => fn (Blueprint $t) => $t->unsignedInteger('last_window_ms')->nullable()->after('last_duration_ms'),
             'window_ms_total' => fn (Blueprint $t) => $t->unsignedBigInteger('window_ms_total')->default(0)->after('last_window_ms'),
             'windows' => fn (Blueprint $t) => $t->unsignedInteger('windows')->default(0)->after('window_ms_total'),
-        ]);
-        if ($fresh) {
+        ];
+        // İmleç sıfırlaması son eksik sütundan önce: göç herhangi bir adımda durduysa yeniden çalıştırma sıfırlamayı da yapar;
+        // bütün sütunlar varsa göç bitmiştir, ilerleme silinmez
+        $last = array_key_last(array_filter($columns, fn (string $name) => ! Schema::hasColumn(self::TABLE, $name), ARRAY_FILTER_USE_KEY));
+        MigrationSteps::addColumns(self::TABLE, array_diff_key($columns, [$last => true]));
+        if ($last !== null) {
             DB::table(self::TABLE)->where('entity', 'profiles')->update(['phase' => 'id', 'last_key' => null, 'last_id' => null]);
             DB::table(self::TABLE)->where('entity', '<>', 'profiles')->where('phase', '<>', 'in_house')->update(['phase' => 'id', 'last_key' => null, 'last_id' => null]);
+            MigrationSteps::addColumns(self::TABLE, [$last => $columns[$last]]);
         }
     }
 

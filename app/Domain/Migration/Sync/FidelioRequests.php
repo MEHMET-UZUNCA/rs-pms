@@ -160,9 +160,14 @@ class FidelioRequests
                 'balances' => $this->sync->balances($p, $user),
                 'live' => $this->live($p, $user, $owner),
             };
-            $error = $result['error'] ?? (isset($result['busy']) ? __('pms.fidelio_sync.locked') : null);
-            $this->finish($id, ['status' => $error ? 'failed' : 'done',
-                'result' => json_encode($result, JSON_UNESCAPED_UNICODE), 'error' => $error ? Str::limit((string) $error, 490, '') : null]);
+            // Hata anahtarının varlığı yeter: metni boş olsa da istek "bitti" sayılmaz, genel metin yazılır
+            $failed = array_key_exists('error', $result) || isset($result['busy']);
+            $error = trim((string) ($result['error'] ?? (isset($result['busy']) ? __('pms.fidelio_sync.locked') : '')));
+            if ($failed && $error === '') {
+                $error = __('pms.fidelio_sync.unknown_error', ['type' => $r->kind]);
+            }
+            $this->finish($id, ['status' => $failed ? 'failed' : 'done',
+                'result' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 'error' => $failed ? Str::limit($error, 490, '') : null]);
         } catch (Throwable $e) {
             $safe = SafeError::of($e);   // kişisel veri yok (inceleme A4)
             Log::warning('Fidelio isteği '.$r->kind.' hata verdi: '.$safe);
