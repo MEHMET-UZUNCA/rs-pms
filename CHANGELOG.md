@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **2. yayın provası ve bulguları**: profil → rezervasyon (geçmiş, içeride, gelecek, iptal, no-show, paylaşımlı, çok odalı, EUR / EUP /
+  TRL, eksik kodlu, CA1–CA3 ve kategorisiz çocuk) → devir bakiyesi (EUP ve USP ödeme, düzeltme, vergi hariç kod, kapanmış defter) →
+  canlı eşitleme (yeni, uzatma, giriş, çıkış, iptal, oda değişimi) → mutabakat; her adımda kaynakla kayıt / gece / tutar / bakiye
+  toplamı aynı, ikinci tur hiçbir toplamı değiştirmez (SQLite ve MariaDB). Düzeltilenler:
+  - Fidelio paylaşım numarası (SHARENUMBER) RS PMS'te elle kurulan paylaşım grubuyla çakışabiliyordu (grup = en küçük rezervasyon
+    id'si): ilgisiz rezervasyonlar aynı gruba düşerdi. Fidelio grupları ayrı sayı aralığında.
+  - Eksik kod hatası kodu göstermiyordu ("'…'" diye maskeleniyordu); artık "rate_codes DAV CASINO RS PMS'te yok".
+  - docs/28 §28.7: 2. yayının ilk günü, ne beklenir, ne olursa durulur. (M.U)
 - **Fidelio kaydı ekranı, veri farkında "kullanılmıyor" grubu, zamanlayıcıda adil sıra**:
   - Profil ve rezervasyon kartında *Fidelio kaydı* (salt okunur): Fidelio'dan okunan her kolon, değeri, RS PMS karşılığı
     (docs/fidelio/kolon-kolon.md) ve "Kullanılmıyor" işareti; rezervasyonda gece gece değişenler ayrı tabloda. Yetki kartınki, kart

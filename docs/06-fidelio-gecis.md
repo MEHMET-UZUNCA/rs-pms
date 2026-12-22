@@ -106,6 +106,11 @@ kod listesine yazılır (para birimi tanımlanıp yeniden okunur); devirde o rez
 ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bankadaki döviz"le yazar (EUP → EUR, USP → USD;
 `pms_exchange_rate_rules.source_currency_code`).
 
+**Paylaşımlı oda (SHARENUMBER):** Fidelio paylaşım numarası RS PMS'te ayrı sayı aralığına yazılır (`share_group_id` =
+9 000 000 000 + SHARENUMBER, `FidelioImporter::shareGroup`). RS PMS'te elle kurulan grup en küçük rezervasyon id'sini alır; numara olduğu
+gibi yazılsaydı aynı sayıdaki RS PMS grubuyla birleşirdi (2. yayın provası bulgusu). Eksik kod hatası kodla birlikte yazılır
+("rate_codes DAV CASINO RS PMS'te yok"; önceden kod "'…'" diye maskeleniyordu).
+
 **"Seçilmedi" yer tutucuları:** `CHANNELCODE` " No Channel Code" ve `GUARANTEECODE` "Not selected" kod değildir: boş sayılır, eksik kod
 listesine girmez (rezervasyon tipi varsayılana düşer).
 

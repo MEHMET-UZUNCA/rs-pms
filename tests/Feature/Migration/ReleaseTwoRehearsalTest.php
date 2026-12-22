@@ -1,0 +1,313 @@
+<?php
+
+namespace Tests\Feature\Migration;
+
+use App\Domain\Migration\Center\LiveSyncService;
+use App\Domain\Migration\Center\MigrationNote;
+use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Center\ReconciliationService;
+use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\LegacyMissingCodes;
+use App\Domain\Migration\Sync\FidelioSource;
+use App\Domain\Migration\Sync\FidelioSyncService;
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\ReservationService;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\DomainTestCase;
+
+/**
+ * 2. yayın uçtan uca provası (docs/28): sıfırdan kurulmuş veritabanına Fidelio'dan (FakeFidelioSource, gerçekçi satırlar) profil →
+ * rezervasyon → devir bakiyesi → canlı eşitleme → mutabakat. Her adımda kaynakla satır / gece / tutar / bakiye toplamı karşılaştırılır;
+ * aynı adım ikinci kez çalışınca hiçbir toplam değişmez. MariaDB'de de koşar (phpunit-mysql).
+ */
+class ReleaseTwoRehearsalTest extends DomainTestCase
+{
+    private FakeFidelioSource $source;
+
+    private FidelioSyncService $sync;
+
+    private User $user;
+
+    private string $bd;
+
+    /** @var list<string> boş oda numaraları (EMF) */
+    private array $rooms;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->bd = substr((string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'), 0, 10);
+        $this->user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $this->user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $type = DB::table('pms_room_types')->where('property_id', $this->property)->where('code', 'EMF')->value('id');
+        $this->rooms = DB::table('pms_rooms')->where('property_id', $this->property)->where('room_type_id', $type)->whereNull('current_reservation_id')
+            ->orderBy('id')->limit(6)->pluck('number')->map(fn ($n) => (string) $n)->all();
+        $this->source = new FakeFidelioSource($this->profiles());
+        $this->source->reservations = $this->reservations();
+        $this->source->postings = $this->postings();
+        $this->app->instance(FidelioSource::class, $this->source);
+        $this->sync = new class(app(FidelioImporter::class)) extends FidelioSyncService
+        {
+            protected function preparing(string $entity): bool
+            {
+                return false;   // 2. yayında açılır
+            }
+        };
+        $this->app->instance(FidelioSyncService::class, $this->sync);
+    }
+
+    private function d(int $days): string
+    {
+        return date('Y-m-d', strtotime($this->bd." {$days} day"));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function profiles(): array
+    {
+        $out = [];
+        foreach (['KAYA AYSE', 'DEMIR ALI', 'SMITH JOHN', 'MULLER HANS', 'OZ CAN', 'YILMAZ EMRE', 'PETROV IVAN', 'ROSSI LUCA', 'KARA DENIZ'] as $i => $name) {
+            [$last, $first] = explode(' ', $name);
+            $out[] = ['PROFILE_ID' => (string) (1001 + $i), 'NAME1' => $last, 'NAME2' => $first, 'PROFILE_INTERNALCATEGORY' => '4', 'NATION' => 'TR', 'COUNTRY' => 'TR',
+                'ACTIVE_STATUS' => '1', 'CREATIONDATE' => '2025-0'.(1 + $i % 9).'-10 10:00:00', 'EMAIL' => strtolower($first).'@example.test'];
+        }
+        $out[] = ['PROFILE_ID' => '2001', 'NAME1' => 'ACME TUR', 'PROFILE_INTERNALCATEGORY' => '2', 'ACTIVE_STATUS' => '1', 'CREATIONDATE' => '2024-05-01 09:00:00'];
+
+        return $out;
+    }
+
+    /** Bir Fidelio rezervasyonunun gece satırları. */
+    private function res(string $id, int $from, int $to, int $calc, string $profile, array $extra = [], array $perNight = []): array
+    {
+        $out = [];
+        for ($n = $from, $i = 0; $n < $to; $n++, $i++) {
+            $out[] = array_merge(['RESERVATION_ID' => $id, 'DETAIL_ID' => (int) $id * 100 + $i, 'DETAIL_DATE' => $this->d($n), 'ARRIVALDATE' => $this->d($from),
+                'DEPARTUREDATE' => $this->d($to), 'ROOMNUMBER' => '', 'ROOMTYPE' => 'EMF', 'RATEROOMTYPE' => 'EMF', 'NOOFROOMS' => 1, 'NOOFADULTS' => 2,
+                'CHILDREN' => 0, 'RATECODE' => '27AGY/A', 'MARKETCODE' => 'AGI', 'SOURCECODE' => 'DIR', 'CURRENCY' => 'TRL', 'EXCHANGERATE' => '1',
+                'RATECODEAMOUNT' => '4500', 'PROFILE_ID' => $profile, 'AGENTNAME_ID' => '2001', 'RESERVATIONSTATUS' => 1, 'CALCULATEDSTATUS' => $calc,
+                'CHANNELCODE' => ' No Channel Code', 'GUARANTEECODE' => 'Not selected', 'BASECURRENCY' => 'TRL'], $extra, $perNight[$i] ?? []);
+        }
+
+        return $out;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function reservations(): array
+    {
+        [$r1, $r2, $r3, $r4] = $this->rooms;
+
+        return array_merge(
+            $this->res('5001', -6, -2, 6, '1001'),                                                                        // geçmiş (çıkmış): aktarılmaz
+            $this->res('5002', -1, 2, 3, '1002', ['ROOMNUMBER' => $r1, 'CHILDREN' => 3, 'CA1' => 1, 'CA2' => 1]),        // içeride, TL, 1 kategorisiz çocuk
+            $this->res('5003', -2, 3, 3, '1003', ['ROOMNUMBER' => $r2, 'CURRENCY' => 'EUR', 'EXCHANGERATE' => '38.5', 'RATECODE' => '27BOOKING',
+                'MARKETCODE' => 'IND', 'FOREIGNRATECODEAMOUNT' => '120', 'RATECODEAMOUNT' => '4620']),                     // içeride, EUR
+            $this->res('5004', 3, 5, 0, '1004', ['CURRENCY' => 'EUP', 'EXCHANGERATE' => '38.75', 'FOREIGNRATECODEAMOUNT' => '200', 'RATECODEAMOUNT' => '7750',
+                'CA3' => 1, 'CHILDREN' => 1]),                                                                            // gelecek, EUP
+            $this->res('5005', 4, 6, 12, '1005', ['RESERVATIONSTATUS' => 3]),                                              // iptal (hiç aktarılmamış): aktarılmaz
+            $this->res('5006', -1, 1, 13, '1006'),                                                                         // no-show: aktarılmaz
+            $this->res('5007', -1, 3, 3, '1007', ['ROOMNUMBER' => $r3, 'SHARENUMBER' => '77']),                            // paylaşımlı oda
+            $this->res('5008', -1, 3, 3, '1008', ['ROOMNUMBER' => $r3, 'SHARENUMBER' => '77', 'RATECODEAMOUNT' => '0']),
+            $this->res('5009', 6, 9, 0, '1009', ['NOOFROOMS' => 2], [[], ['RATECODE' => '27IND/A', 'MARKETCODE' => 'IND', 'RATECODEAMOUNT' => '4800']]),   // çok odalı
+            $this->res('5010', 2, 4, 0, '1001', ['RATECODE' => 'DAV CASINO', 'SOURCECODE' => 'CAS', 'MARKETCODE' => 'CAS', 'CURRENCY' => 'USP',
+                'EXCHANGERATE' => '34.1', 'FOREIGNRATECODEAMOUNT' => '180']),                                              // eksik kodlu
+            $this->res('5011', 0, 2, 0, '1005', ['ROOMNUMBER' => $r4]),                                                     // bugün gelecek
+        );
+    }
+
+    /** @return list<array<string, mixed>> folyo hareketleri (devir bakiyesi kaynağı) */
+    private function postings(): array
+    {
+        $p = fn (int $id, string $res, int $window, string $dc, int $cdt, string $amount, array $extra = []) => array_merge(['POSTING_ID' => $id, 'POSTING_RES_ID' => $res,
+            'POSTING_WINDOW_ID' => $window, 'POSTING_DC_NUMBER' => $dc, 'CDT' => $cdt, 'POSTING_SUMUPAMOUNT' => $amount, 'POSTING_LEDGERSTATUS' => 0,
+            'POSTING_DATE' => $this->d(-1), 'BASECURRENCY' => 'TRL', 'POSTING_CURRENCY' => 'TRL', 'ROOMNUMBER' => ''], $extra);
+
+        return [
+            $p(1, '5002', 71, '100', 1, '4500'), $p(2, '5002', 71, '210', 1, '850.50'),                                    // oda + bar
+            $p(3, '5002', 71, '955', 5, '2000', ['POSTING_CURRENCY' => 'EUP']),                                             // EUP ödeme
+            $p(4, '5002', 71, '210', 1, '-150'),                                                                            // düzeltme (eksi harcama)
+            $p(5, '5002', 72, '310', 1, '250'),                                                                             // vergi hariç kod, ikinci pencere
+            $p(6, '5003', 81, '100', 1, '9240'), $p(7, '5003', 81, '956', 5, '3410', ['POSTING_CURRENCY' => 'USP']),        // USP ödeme
+            $p(8, '5007', 91, '100', 1, '4500'), $p(9, '5008', 92, '210', 1, '300'),
+            $p(10, '5002', 71, '210', 1, '99', ['POSTING_LEDGERSTATUS' => 1]),                                              // kapanmış defter: sayılmaz
+        ];
+    }
+
+    private function runUntilDone(string $entity): void
+    {
+        $this->sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', $entity)
+            ->update(['status' => 'active', 'batch_size' => 4, 'start_batch' => 4, 'adaptive' => false]);
+        for ($i = 0; $i < 40; $i++) {
+            $c = $this->sync->runBatch($this->property, $entity);
+            $this->assertSame(0, (int) $c->failures_in_row, (string) $c->last_error);
+            if ($c->status === 'done') {
+                return;
+            }
+        }
+        $this->fail($entity.' bitmedi');
+    }
+
+    /** Kaynağın beklenen toplamları (aktarılabilir rezervasyonlar, oda sayısıyla çarpılmış). */
+    private function expected(): array
+    {
+        $by = collect($this->source->reservations)->groupBy('RESERVATION_ID');
+        $out = ['reservations' => 0, 'nights' => 0, 'amount' => []];
+        foreach ($by as $id => $rows) {
+            $h = $rows[0];
+            if (! in_array((int) $h['CALCULATEDSTATUS'], [0, 1, 2, 3, 4, 7, 8], true) || $h['RATECODE'] === 'DAV CASINO') {
+                continue;
+            }
+            $rooms = (int) $h['NOOFROOMS'];
+            $out['reservations'] += $rooms;
+            $out['nights'] += $rooms * count($rows);
+            $currency = ['TRL' => 'TRY'][$h['CURRENCY']] ?? $h['CURRENCY'];
+            foreach ($rows as $r) {
+                $amount = $currency === 'TRY' ? (float) $r['RATECODEAMOUNT'] : (float) $r['FOREIGNRATECODEAMOUNT'];
+                $out['amount'][$currency] = round(($out['amount'][$currency] ?? 0) + $rooms * $amount, 2);
+            }
+        }
+        ksort($out['amount']);
+
+        return $out;
+    }
+
+    private function actual(): array
+    {
+        $res = DB::table('pms_reservations')->where('property_id', $this->property)->where('legacy_system', 'fidelio');
+        $nights = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+            ->where('r.property_id', $this->property)->where('r.legacy_system', 'fidelio');
+        $amount = (clone $nights)->selectRaw('n.currency_code AS c, SUM(n.amount) AS a')->groupBy('n.currency_code')->pluck('a', 'c')
+            ->map(fn ($v) => round((float) $v, 2))->sortKeys()->all();
+
+        return ['reservations' => (clone $res)->count(), 'nights' => (clone $nights)->count(), 'amount' => $amount];
+    }
+
+    private function snapshot(): array
+    {
+        return [
+            'profiles' => DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count(),
+            'res' => $this->actual(),
+            'statuses' => DB::table('pms_reservations')->where('legacy_system', 'fidelio')->orderBy('legacy_id')->pluck('status', 'legacy_id')->all(),
+            'postings' => DB::table('pms_postings')->where('property_id', $this->property)->count(),
+            'balance' => round((float) DB::table('pms_folios as f')->join('pms_reservations as r', 'r.id', '=', 'f.reservation_id')
+                ->where('r.legacy_system', 'fidelio')->sum('f.balance'), 2),
+            'folios' => DB::table('pms_folios')->count(),
+            'raw' => DB::table('pms_legacy_raw_records')->count(),
+            'missing' => DB::table('pms_legacy_missing_codes')->sum('occurrences') > 0 ? DB::table('pms_legacy_missing_codes')->count() : 0,
+        ];
+    }
+
+    /** Bulgu: Fidelio SHARENUMBER RS PMS'te kurulan paylaşım grubuyla (en küçük rezervasyon id'si) çakışmaz. */
+    public function test_fidelio_share_number_does_not_join_a_share_group_made_in_rs_pms(): void
+    {
+        $type = (int) DB::table('pms_room_types')->where('property_id', $this->property)->where('code', 'EMF')->value('id');
+        $a = Reservation::query()->findOrFail($this->reservation($type, $this->rateCodeId(), $this->d(10), 2));
+        $b = Reservation::query()->findOrFail($this->reservation($type, $this->rateCodeId(), $this->d(10), 2));
+        app(ReservationService::class)->share($a, $b, $this->user->id);
+        $group = (int) $a->fresh()->share_group_id;
+        $this->runUntilDone('profiles');
+        $this->source->reservations = array_merge($this->res('6001', 10, 12, 0, '1001', ['SHARENUMBER' => (string) $group]),
+            $this->res('6002', 10, 12, 0, '1002', ['SHARENUMBER' => (string) $group]));
+        $this->runUntilDone('reservations');
+        $this->assertSame(2, DB::table('pms_reservations')->where('share_group_id', $group)->count(), 'RS PMS grubu iki kişi kalır');
+        $this->assertSame(2, DB::table('pms_reservations')->where('share_group_id', FidelioImporter::SHARE_OFFSET + $group)->count());
+    }
+
+    private function rateCodeId(): int
+    {
+        return (int) DB::table('pms_rate_codes')->where('property_id', $this->property)->where('code', '27AGY/A')->value('id');
+    }
+
+    public function test_release_two_rehearsal_from_profiles_to_reconciliation_twice(): void
+    {
+        $this->assertCount(6, $this->rooms);
+        MigrationSettings::for($this->property)->update(['mode' => 'shadow'], null);
+
+        // 1. Profiller
+        $this->runUntilDone('profiles');
+        $this->assertSame(count($this->source->profiles ?? $this->profiles()), DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());
+
+        // 2. Rezervasyonlar
+        $this->runUntilDone('reservations');
+        $exp = $this->expected();
+        $this->assertSame($exp, $this->actual(), 'rezervasyon / gece / tutar kaynakla aynı değil');
+        $statuses = DB::table('pms_reservations')->where('legacy_system', 'fidelio')->orderBy('legacy_id')->pluck('status', 'legacy_id')->all();
+        $this->assertSame(['5002' => 'in_house', '5003' => 'in_house', '5004' => 'confirmed', '5007' => 'in_house', '5008' => 'in_house',
+            '5009' => 'confirmed', '5009-2' => 'confirmed', '5011' => 'confirmed'], $statuses);
+        $kids = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')->where('r.legacy_id', '5002')
+            ->first(['n.children', 'n.child_band_1', 'n.child_band_2', 'n.child_band_3', 'n.child_other']);
+        $this->assertSame([3, 1, 1, 0], [(int) $kids->children, (int) $kids->child_band_1, (int) $kids->child_band_2, (int) $kids->child_band_3]);
+        $share = DB::table('pms_reservations')->whereIn('legacy_id', ['5007', '5008'])->pluck('share_group_id')->unique()->values()->all();
+        $this->assertSame([FidelioImporter::SHARE_OFFSET + 77], array_map('intval', $share), 'paylaşımlı oda tek grupta, Fidelio aralığında');
+        $this->assertSame(['5010'], DB::table('pms_legacy_import_errors')->distinct()->pluck('legacy_id')->all(), 'yalnız eksik kodlu rezervasyon hatalı');
+        // Bulgu: eksik kod hatası kodu göstermeli (önceden SafeError tırnak içini "'…'" diye maskeliyordu)
+        $error = MigrationNote::render((string) DB::table('pms_legacy_import_errors')->where('legacy_id', '5010')->value('error'));
+        $this->assertStringContainsString('DAV CASINO', $error);
+        $this->assertStringContainsString('CAS', $error);
+        $this->assertEqualsCanonicalizing(['rate_codes:DAV CASINO', 'source_codes:CAS'],
+            LegacyMissingCodes::pending($this->property)->map(fn ($m) => $m->kind.':'.$m->code)->all());
+
+        // 3. Devir bakiyesi
+        $b = $this->sync->balances($this->property, $this->user->id);
+        $this->assertSame([], $b['errors'] ?? [], json_encode($b));
+        $this->assertSame($b['fidelio_balance'], $b['imported_balance'], json_encode($b));
+        // kaynak: 4500 + 850.50 − 2000 − 150 + 250 (5002) + 9240 − 3410 (5003) + 4500 (5007) + 300 (5008); kapanmış defter sayılmaz
+        $this->assertSame(14080.5, round((float) $b['fidelio_balance'], 2));
+        $first = $this->snapshot();
+        $this->assertSame(14080.5, $first['balance'], 'folyo bakiyeleri toplamı');
+
+        // 4. İkinci tur: aynı adımlar, hiçbir toplam değişmez
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->update(['status' => 'paused']);
+        $this->sync->control($this->property, 'profiles', 'restart');
+        $this->runUntilDone('profiles');
+        $this->sync->control($this->property, 'reservations', 'restart');
+        $this->runUntilDone('reservations');
+        $b2 = $this->sync->balances($this->property, $this->user->id);
+        $this->assertSame([0, 14080.5], [(int) $b2['posted'], round((float) $b2['imported_balance'], 2)], json_encode($b2));
+        $this->assertSame($first, $this->snapshot(), 'ikinci tur bir toplamı değiştirdi');
+
+        // 5. Canlı eşitleme (paralel dönem): yeni kayıt, uzatma, giriş, çıkış, iptal, oda değişimi
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        [, , , $r4, $r5, $r6] = $this->rooms;
+        $live = array_merge(
+            $this->res('5002', -1, 3, 3, '1002', ['ROOMNUMBER' => $this->rooms[0], 'CHILDREN' => 3, 'CA1' => 1, 'CA2' => 1]),   // uzatma (+1 gece)
+            $this->res('5003', -2, 3, 3, '1003', ['ROOMNUMBER' => $r5, 'CURRENCY' => 'EUR', 'EXCHANGERATE' => '38.5', 'RATECODE' => '27BOOKING',
+                'MARKETCODE' => 'IND', 'FOREIGNRATECODEAMOUNT' => '120', 'RATECODEAMOUNT' => '4620']),                         // oda değişimi
+            $this->res('5007', -1, 0, 6, '1007', ['ROOMNUMBER' => $this->rooms[2], 'SHARENUMBER' => '77']),                    // erken çıkış
+            $this->res('5008', -1, 3, 3, '1008', ['ROOMNUMBER' => $this->rooms[2], 'SHARENUMBER' => '77', 'RATECODEAMOUNT' => '0']),   // değişmedi
+            $this->res('5011', 0, 2, 3, '1005', ['ROOMNUMBER' => $r4]),                                                          // giriş
+            $this->res('5004', 3, 5, 12, '1004', ['RESERVATIONSTATUS' => 3, 'CURRENCY' => 'EUP', 'EXCHANGERATE' => '38.75',
+                'FOREIGNRATECODEAMOUNT' => '200', 'RATECODEAMOUNT' => '7750']),                                                   // iptal
+            $this->res('5012', 0, 3, 0, '1006', ['ROOMNUMBER' => $r6]),                                                          // yeni kayıt
+        );
+        $this->source->live = $live;
+        $stats = app(LiveSyncService::class)->run($this->property, $this->user->id);
+        $this->assertArrayNotHasKey('error', $stats, json_encode($stats));
+        $failed = DB::table('pms_migration_changes')->where('result', 'failed')->get(['legacy_id', 'field', 'note'])->all();
+        $this->assertSame([], $failed, json_encode($failed));
+        $st = fn (string $id) => DB::table('pms_reservations')->where('legacy_id', $id)->first(['status', 'departure_date', 'room_id']);
+        $room = fn (string $n) => (int) DB::table('pms_rooms')->where('property_id', $this->property)->where('number', $n)->value('id');
+        $this->assertSame($this->d(3), substr((string) $st('5002')->departure_date, 0, 10), 'uzatma');
+        $this->assertSame($room($r5), (int) $st('5003')->room_id, 'oda değişimi');
+        $this->assertSame('checked_out', $st('5007')->status, 'çıkış');
+        $this->assertSame('in_house', $st('5011')->status, 'giriş');
+        $this->assertSame('cancelled', $st('5004')->status, 'iptal');
+        $this->assertNotNull($st('5012'), 'yeni kayıt');
+        $changes = DB::table('pms_migration_changes')->count();
+        $before = $this->snapshot();
+        $this->assertSame([], array_values(array_filter((array) app(LiveSyncService::class)->run($this->property, $this->user->id), fn ($v, $k) => $k === 'error', ARRAY_FILTER_USE_BOTH)));
+        $this->assertSame($changes, DB::table('pms_migration_changes')->count(), 'değişmeyen ikinci eşitleme iz yazdı');
+        $this->assertSame($before, $this->snapshot(), 'değişmeyen ikinci eşitleme bir toplamı değiştirdi');
+
+        // 6. Mutabakat: kaynak canlı penceresi = eşitlenen satırlar
+        $this->source->reservations = array_merge(
+            array_values(array_filter($this->source->reservations, fn ($r) => ! in_array((string) $r['RESERVATION_ID'], ['5002', '5003', '5004', '5007', '5008', '5011'], true))),
+            $live);
+        $this->source->postings[] = ['POSTING_ID' => 20, 'POSTING_RES_ID' => '5011', 'POSTING_WINDOW_ID' => 111, 'POSTING_DC_NUMBER' => '100', 'CDT' => 1,
+            'POSTING_SUMUPAMOUNT' => '0', 'POSTING_LEDGERSTATUS' => 0, 'POSTING_DATE' => $this->bd, 'BASECURRENCY' => 'TRL'];
+        $rec = app(ReconciliationService::class)->run($this->property, $this->bd);
+        $this->assertNull($rec['error'], (string) $rec['error']);
+        $diffs = array_values(array_filter($rec['lines'], fn ($l) => $l['kind'] === 'diff' && in_array($l['section'], ['in_house', 'movements', 'balances'], true)));
+        $this->assertSame([], $diffs, json_encode($diffs, JSON_UNESCAPED_UNICODE));
+    }
+}
