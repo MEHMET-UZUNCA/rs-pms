@@ -86,6 +86,10 @@ Elle bakılacaklar:
 
 ### 28.1a Saat dilimi: bir kerelik çevirme (HATA-142)
 
+> **Canlı sıfırdan kuruluyor (22.12.2026):** canlıda veri yok, kurulum git ile sıfırdan yapılır (docs/15 §15.14). Aşağıdaki çevirme
+> (`pms:timezone-shift`) bu durumda **gerekmez**; yalnız saat dilimi tabloları (aşağıda "Sıra" 2. adım) root ile bir kez yüklenir.
+> Bölüm, UTC ile çalışmış eski bir veritabanı için kalır.
+
 **Varsayılan (Suite8): her şey otel yerel saatinde.** Uygulama `APP_TIMEZONE` ile çalışır (varsayılan `Europe/Nicosia`, `config/app.php`):
 
 - Ekranlar, uyandırma saati denetimi, santral / TV'ye giden tarih-saat (`DA` / `TI`), raporlar ve zamanlanmış işler bu saattedir.
@@ -179,13 +183,14 @@ kaydedilir. Sıra:
 | 2 | **Fidelio'da son gece kapanışı** | Gece | Fidelio'nun son iş günü kapanır. Kapanış raporları (trial balance, in-house, A/R) basılıp saklanır |
 | 3 | **Dondurma:** Fidelio'ya yeni kayıt girilmez | FOM | Fidelio kullanıcıları yalnız okuma. Bu andan sonra her işlem RS PMS'te. Simphony çekleri bu arada IFC8'de kuyruğa girer ya da kısa süre elle tutulur |
 | 4 | **Veri aktarımı** — *yer tutucu* | IT | Son rezervasyon eşitlemesi, açık bakiyeler, A/R. Ayrıntılar §28.3 |
+| 4a | **İş günü hizalama:** `php artisan down`, `php artisan pms:set-business-date <Fidelio'nun açık günü> --dry-run`, sonra `--dry-run`'sız (onay), `php artisan up` | IT | RS PMS iş günü = Fidelio'nun son kapanışı + 1. RS PMS'te ilk kayıttan (folyo kaydı, fatura, kasa vardiyası) ÖNCE yapılır; sonra komut reddeder. Ayrıntılar §28.3 "İş günü hizalama" |
 | 5 | **Mutabakat temiz** | FOM + Muhasebe | İçerideki misafirler, odalar, folyo bakiyeleri Fidelio listeleriyle aynı (docs/18 §5). Fark varsa burada düzeltilir; geçilmez |
 | 6 | **Arayüzler RS PMS'e** | IT | §28.4 |
 | 7 | **Kip: Geçiş tamamlandı** | IT | Geçiş Merkezi. Eşitleme durur, santral / TV / e-posta canlı (docs/18 §2) |
 | 8 | **`pms:golive-check`** yeniden | IT | HATA yok |
 | 9 | **RS PMS'te ilk gece kapanışı** | Gece | Ertesi gece, normal saatte. Raporları Fidelio'nun son kapanışıyla karşılaştırılır (oda geliri, doluluk) |
 
-## 28.3 Veri aktarımı (yer tutucu)
+## 28.3 Veri aktarımı (yer tutucu) ve iş günü hizalama
 
 Fidelio'dan günlük veri aktarımı **ayrı ve daha sonraki bir aşamadır**. Bu aşamayı kullanıcı yönetir: kapsamı, zamanlaması ve hangi
 verinin hangi gün aktarılacağı o aşamada belirlenip buraya yazılacak.
@@ -195,6 +200,92 @@ Bugün bilinen araçlar:
 - **Tanımlar ve geçmiş:** `pms:import-fidelio` ve Ayarlar → Fidelio aktarımı (docs/06 §6.4–6.6).
 - **Profil ve rezervasyon:** Geçiş Merkezi veri aktarımı ve canlı eşitleme (docs/18 §1–3).
 - **Geçiş gecesi:** kontrol listesindeki "Son rezervasyon eşitlemesi" ve "Açık bakiyelerin aktarımı" adımları (docs/18 §6).
+
+### İş günü hizalama: `pms:set-business-date`
+
+Aktarım günler sürer; RS PMS'in iş günü bu sürede kurulum gününde kalır (gece kapanışı yapılmaz). Geçiş gecesi, Fidelio'nun son gece
+kapanışından (§28.2 adım 2) ve son aktarımdan (adım 4) sonra RS PMS iş günü **Fidelio'nun açık iş gününe (son kapanan gün + 1)** bir
+kez eşitlenir (adım 4a). Boş gece kapanışı çalıştırılmaz: her biri o günün kapanış raporunu, istatistiğini ve oda ücretlerini üretirdi.
+Varsayılan (Suite8): yeni bir otelde iş günü kurulumda bir kez verilir, sonra yalnız gece kapanışıyla ilerler. Kurulumdan sonra yeniden
+sıfırlama (docs/15 §15.14 a) **yapılmaz**.
+
+```bash
+php artisan down
+php artisan pms:set-business-date 2027-01-15 --dry-run   # eski → yeni, engeller, etkilenen rezervasyonlar
+php artisan pms:set-business-date 2027-01-15             # onay ister
+php artisan up
+```
+
+Komut yalnız şu durumda çalışır (yoksa nedeniyle reddeder, zorlama seçeneği yoktur):
+
+- RS PMS **hiç gece kapanışı yapmamış** (`pms_night_audit_runs` boş, `pms_business_dates`'te kapanmış gün yok). Bir kez kapanış
+  yapıldıysa iş günü yalnız kapanışla ilerler.
+- RS PMS'te **doğmuş** mali kayıt yok. Aktarımla gelen kayıt engel değildir; ayrım var olan alanlardan yapılır, belirsizse ret:
+
+  | Kayıt | Aktarımla gelmiş sayılır | RS PMS'te doğmuş / belirsiz (ret) |
+  |---|---|---|
+  | Folyo kaydı (`pms_postings`) | `source = import` **ve** `legacy_id` dolu (Fidelio bakiye aktarımı) | Başka her kaynak (elle, Simphony, santral, gece kapanışı …), `legacy_id`'siz import |
+  | Fatura (`pms_invoices`), cari fatura (`pms_ar_invoices`) | `legacy_id` dolu | `legacy_id` boş |
+  | Cari tahsilat (`pms_ar_payments`), kasa vardiyası (`pms_cashier_shifts`) | — (eski kimlik alanı yok) | Her kayıt |
+
+- Tarih otelin bugününden ileri değil (gece kapanışıyla aynı kural: Fidelio gece yarısından önce kapandıysa gece yarısını bekleyin).
+  Geri alınırken yeni günden sonraki iş gününe yazılmış folyo kaydı / fatura varsa ret.
+- Bakım modu (`--dry-run` istemez). Komut gece kapanışı kilidini (`pms:night-audit:{id}`) ve otel satırını kilitler, engelleri kilit
+  altında yeniden sayar. Birden çok tesis varsa `--property=KOD`.
+
+Gösterilenler: eski → yeni tarih; yeni günde gelen kesin / opsiyon (giriş yapmazlarsa ilk kapanışta no-show olur); içerideki misafir;
+çıkışı yeni günden önce olan içerideki (ilk kapanışı "çıkış yapılmamış" diye durdurur: düzeltin); **gelişi geçmiş kesin / opsiyon**
+(gece kapanışı gelişi kapanan güne kadar olan bütün kesin / opsiyonları no-show yapar: bunlar ilk kapanışta no-show olur, **cezasız**,
+çünkü no-show cezası yalnız kapanan günün gelişlerine yazılır. Fidelio'da giriş yapmış ya da iptal edilmişlerse önce durumlarını eşitleyin). Geçiş Merkezi kipi hâlâ paralel / eşitlemeyse uyarır. Değişiklik denetim kaydına yazılır
+(`pms_audit_logs`, işlem `business_date_set`, kaynak `console`, eski ve yeni tarih).
+
+Tarihe bağlı türetilenler (hepsi tarandı):
+
+| Türetilen | Komut | Neden |
+|---|---|---|
+| `pms_properties.current_business_date` | Yeni tarih | Asıl iş |
+| `pms_business_dates` | Yeni gün `open` yazılır; atlanan günler yazılmaz | Kapanmış gün yalnız gece kapanışıyla yazılır; atlanan günleri Fidelio kapattı. Folyo kaydı yalnız iş gününün `closed` satırına bakar |
+| Müsaitlik (`pms_inventory_daily`) | Eski / yeni günün küçüğünden pencere sonuna (`availability_forecast_days`) yeniden kurulur | Pencere her gece kapanışta bir gün kayar; ekran GET'te hesaplamaz (EKSIK-47) |
+| Biten arıza (OOO / OOS), odanın hizmet durumu | Yeni güne kadar bitenler kapanır, odalar eşitlenir | Gece kapanışının "yeni gün" adımıyla aynı |
+| Blok bırakma (opsiyon / bırakma günü) | Yeni güne göre bırakılır | Aynı |
+| İstatistik (`pms_daily_statistics`, gelir, boyut), defter bakiyesi, kapanış raporları | Yenilenmez | Kapanan gün için üretilir; atlanan günlerin kaydı Fidelio'dadır. İlk kapanışta defter açılışı, önceki satır yoksa yeni günden önceki kayıtların toplamıdır: aktarılan bakiyeler açılışa girer |
+| Sıra numaraları (`pms_number_sequences`) | Değişmez | Yıl, numara alındığı andaki iş gününden okunur; RS PMS henüz fatura kesmedi (fatura serisi zaten yıllık sıfırlanmaz) |
+| Kur (`pms_exchange_rates`) | Çekilmez (ağ) | O günün kuru yoksa son kur kullanılır; `php artisan up` sonrası `php artisan pms:fetch-exchange-rates` ya da zamanlanmış çekim |
+| İş günü penceresi (`BusinessDayWindow`) | — | Tamamlanmış kapanış yokken pencere iş gününün 00:00'ından başlar: kendiliğinden doğru |
+| Aktarılan kayıtların tarihleri (giriş iş günü, durum kayıtları, opsiyon / depozito tarihleri) | Değişmez | Fidelio'daki tarihlerdir |
+
+Geçiş Merkezi kontrol listesinde (docs/18 §6) ayrı adımdır: **İş günü eşit** (açık bakiyelerden sonra, mutabakattan önce). Adımın
+yanında RS PMS iş günü ve eski PMS'in açık günü yazar; ikisi aynıysa yeşildir.
+
+Komut paralel dönemde de gerektiğinde yeniden çalıştırılabilir (aynı koşullarla); iş günü kendiliğinden izlenmez.
+
+### Paralel dönemde iş günü
+
+Paralel / eşitleme kipinde Fidelio asıl sistemdir ve RS PMS'in iş günü kurulum gününde kalır (RS PMS'te gece kapanışı varsayılan
+kapalı). Etkileri:
+
+- **Canlı eşitleme** (`LiveSyncService`): giriş eşitlemesi iş günü kuralını atlar (sorun yok). Çıkışta çıkış iş günü, çıkış tarihi
+  bugünden ileri değilse eski PMS'inkidir; değilse RS iş günüdür, folyo kapanış günü ve durum kayıtları RS'in geride kalan gününü taşır
+  (yalnız kayıt tarihi, engel değil). Canlı eşitlemenin Fidelio sorguları `SYSDATE`'e bağlıdır, RS iş gününe değil.
+- **Aktarım kesim günü**: Fidelio'nun kapanan günü okunabildikçe ondan alınır; okunamazsa RS iş günü kullanılır (daha çok geçmiş
+  rezervasyon gelir, zararsız).
+- **İçerideki misafir aktarımı** (Fidelio dilim aktarımı, ilk geçiş): geliş aralığı RS iş gününden 60 gün geri ile 2 gün ileridir. RS
+  iş günü geride kaldıkça son günlerde gelen içerideki misafirler bu geçişe girmez (olağan kimlik pencereleriyle gelirler, ama ilk
+  geçişin amacı olan "önce içeridekiler" bozulur).
+- **Tarih denetimleri ve ekranlar**: "bugün" iş günüdür (gelişler, giriş, opsiyon kesinleştirme, geri alma, fiyat kuralları, raporların
+  varsayılan günü). RS iş günü gerideyse bu ekranlar eski günü gösterir; paralel dönemde RS'te elle iş yapılmadığı sürece engel değildir.
+- **İçerideki misafir aktarımının** referans günü Fidelio'nun açık günü olacak (Yazılımcı 1).
+- **`pms:health`**: paralel dönemde (RS PMS'te kapanış kapalıyken) gece kapanışı satırı hata değil bilgidir: "paralel dönem: RS
+  2026-12-01, Fidelio açık günü 2026-12-06" (Fidelio'nun günü aktarımın son okuduğu kapanış + 1; okunmadıysa "bilinmiyor"). Takılı /
+  yarıda kalmış / hatalı kapanış yine HATA'dır. Geçiş tamamlanınca bugünkü kural (sabah hâlâ açıksa HATA) geçerlidir.
+- **RS PMS'te gece kapanışı paralel dönemde varsayılan kapalıdır** (Geçiş Merkezi → Modüller → *RS PMS'te gece kapanışı*). Ekran
+  kapat düğmesini kapatır ve nedenini yazar; servis aynı iletiyle reddeder (ekran, ileride eklenecek zamanlayıcı ya da komut aynı
+  denetimden geçer: `NightAuditService::blockedReason`). Anahtar açıkça açılırsa çalışır; ama bir kez çalıştırılırsa `pms:set-business-date`
+  artık çalışmaz ve kapanış oda ücretlerini RS folyolarına da yazar. Geçiş tamamlanınca anahtar yok sayılır.
+- **Arayüz ücretleri RS folyosuna yazılmaz**: IFC8 log *Folyoya yaz* (açık olsa da), santral ve TV ücretleri. Asıl folyo Fidelio'dadır,
+  bakiye oradan aktarılır; yazılsaydı çift olurdu (ve `pms:set-business-date` bu kayıtlar yüzünden reddederdi). Geçiş tamamlanınca
+  kendiliğinden yazılır; paralelde okunan çekler sonradan toplu yazılmaz. Simphony doğrudan bağlantısı (paralel denemede ayrı arayüz
+  ve ayrı test ödeme tipi, docs/04 §4.1) değişmedi: o kayıtlar RS PMS'te doğar ve iş günü hizalamasını engeller.
 
 ## 28.4 Arayüzlerin RS PMS'e çevrilmesi
 

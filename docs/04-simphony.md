@@ -324,8 +324,12 @@ kendiliğinden folyoya yazılır (aynı idempotency anahtarı: iki kez yazılmaz
 folyo kapısıyla aynı kurala bağlıdır (HATA-128): yalnız otelin şimdiki iş gününü kapatan kapanış bekletir; iş günü ilerledikten sonra kesilen
 kapanış ya da takılı kapanış (`stale_allows_postings` açık) çekleri tutmaz.
 
-**Gölge çalışma (paralel dönem).** Fidelio Simphony'ye cevap vermeye devam eder; RS PMS yalnız logu okur ve *Folyoya yaz* açıksa aynı çeki
-RS PMS folyosuna yazar. Mutabakat (Miscellaneous → Mutabakat, *POS çekleri*) oda başına üç toplamı karşılaştırır:
+**Gölge çalışma (paralel dönem).** Fidelio Simphony'ye cevap vermeye devam eder; RS PMS yalnız logu okur. Geçiş Merkezi kipi veri
+aktarımı ya da paralel dönemken *Folyoya yaz* açık olsa da çek RS PMS folyosuna **yazılmaz**: asıl folyo Fidelio'dadır, bakiye oradan
+aktarılır; yazılsaydı çift olurdu. Çek kabul kalır, nedeni `not_posted:parallel` (ayar ekranında ve Geçiş Merkezi'nde nedeni yazar).
+Geçiş tamamlanınca yeni çekler kendiliğinden yazılır; paralelde okunan çekler (o sırada bekleyen kalanlar dahil) sonradan toplu
+yazılmaz. Mutabakat (Miscellaneous → Mutabakat, *POS çekleri*) oda başına üç toplamı karşılaştırır (paralel dönemin çekleri RS PMS
+folyosuyla karşılaştırılmaz):
 
 - IFC8'de kabul edilen çek;
 - RS PMS folyosuna yazılan;

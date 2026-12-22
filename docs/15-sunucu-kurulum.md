@@ -354,6 +354,8 @@ Canlıdan sonra her gün ve izleme cron'unda `pms:health` kullanılır.
 
 ## 15.9 CentOS Web Panel (CWP) üzerinde, `pms` hesabının altına kurulum
 
+Canlıya ilk kurulum için sıralı, denenmiş adımlar: §15.14 (Sıfırdan kurulum). Bu bölüm CWP'ye özgü ayrıntıları ve güncellemeyi anlatır.
+
 Otel sunucusunda CWP var ve `pms` adlı hesap açıldı. Kurulum bu hesabın evine (`/home/pms`) yapılır; root yalnız iki üç iş için gerekir
 (aşağıda **root** diye işaretli). Redis ve Supervisor kullanılmaz: oturum, önbellek ve kuyruk veritabanında; sürekli çalışan işlemler cron + `flock` ile.
 
@@ -386,7 +388,7 @@ ssh-keygen -t ed25519 -C "rs-pms sunucu" -f ~/.ssh/id_ed25519 -N "" && cat ~/.ss
 git clone git@github.com:MEHMET-UZUNCA/rs-pms.git ~/rs-pms && cd ~/rs-pms && ~/bin/composer install --no-dev --optimize-autoloader
 ```
 ```bash
-cp .env.example .env && php artisan key:generate && nano .env
+cp .env.example .env && chmod 600 .env && php artisan key:generate && nano .env
 ```
 `.env`'de: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=...`, `DB_DATABASE=pms_rspms`, `DB_USERNAME=pms_rspms`, `DB_PASSWORD=...`,
 `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database`, `LOG_CHANNEL=daily`, `BACKUP_PATH=/home/pms/yedek`.
@@ -398,9 +400,10 @@ php artisan migrate --force && php artisan db:seed --class=RocksHotelReferenceSe
 php artisan pms:create-user MU "M.U" kullanici@ornek.com --role=admin && php artisan optimize
 ```
 
-**Site kökü:** Laravel'in açılan klasörü `public`'tir. `public_html` boşsa yerine bağlantı konur (doluysa önce içine bakılır):
+**Site kökü:** Laravel'in açılan klasörü `public`'tir. `public_html` boşsa yerine bağlantı konur (`rmdir` yalnız boş klasörü siler;
+doluysa durur, önce içine bakılır):
 ```bash
-ls -A ~/public_html && rm -rf ~/public_html && ln -s ~/rs-pms/public ~/public_html
+rmdir ~/public_html && ln -s ~/rs-pms/public ~/public_html
 ```
 Panelden alan adı / SSL (AutoSSL ya da otelin sertifikası) ayarlanır; `public/.htaccess` Apache yönlendirmesini yapar.
 
@@ -563,7 +566,7 @@ geçişe özgü denetimleri ekler. Yedek yolları `config/backup.php`'den okunur
 |---|---|
 | Servis: scheduler / queue | Zamanlayıcının son sinyali 3 dk'dan, kuyruk işçisinin sinyali 12 dk'dan eski. Sınırlar Ayarlar → Arka plan servisleri ekranıyla aynıdır. |
 | Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. Santral / TV dinleyicisi çalışıyor ama hat açık değilse (`link_status`) **UYARI**: karşı tarafın en son görüldüğü an ve kuyruktaki mesaj sayısı yazılır. İstemci kipindeki dinleyici bağlanmayı beklerken de sinyal verir (denetim 21). |
-| Gece kapanışı (tesis) | Kapanış takılı (süreç yok ya da `stale_minutes` boyunca sinyal yok), yarıda kalmış (iş günü ilerledi, `new_day` bitmedi; HATA-128) ya da hata vermiş. Ya da iş günü otel saatiyle sabah `night_audit.health_due_hour`'da hâlâ açık. |
+| Gece kapanışı (tesis) | Kapanış takılı (süreç yok ya da `stale_minutes` boyunca sinyal yok), yarıda kalmış (iş günü ilerledi, `new_day` bitmedi; HATA-128) ya da hata vermiş. Ya da iş günü otel saatiyle sabah `night_audit.health_due_hour`'da hâlâ açık. Paralel dönemde (Geçiş Merkezi, RS PMS'te kapanış kapalı) geride kalan iş günü hata değil bilgidir: "paralel dönem: RS …, Fidelio açık günü …" (docs/28 §28.3). |
 | Disk | `storage`, `BACKUP_PATH` ya da `BACKUP_COPY_PATH`'te boş alan `--min-free-gb` (varsayılan 5 GB) altında; iki katının altı UYARI. Klasör yoksa da HATA. |
 | Yedek | Son veritabanı yedeği 26 saatten eski; ikinci kopya klasörü yok ya da içindeki son kopya 26 saatten eski. Dosya yedeği 50 saatten eskiyse UYARI. |
 | Tarama klasörü (tesis) | Ayarı açıkken klasör yok ya da okunamıyor. Ya da klasör bir ağ paylaşımı (cifs / nfs) olarak bağlı değil: paylaşım düşünce `/mnt/scan-inbox` sunucu diskinde boş bir klasör olarak kalır. Ya da son tarama hata verdi (docs/23). |
@@ -613,3 +616,212 @@ E2E_CSP_ENFORCE=0 npm run e2e    # CSP yalnız rapor kipinde (canlının bugünk
   Playwright ayrıntısını yazar.
 - **Yeni akış:** `tests/e2e/flows/NN-ad.mjs` dosyası `export default { async 'adım adı'(t) { … } }` verir (adımlar yazıldığı sırayla
   çalışır); `t.goto`, `t.clickNav`, `t.submit`, `t.see`, `t.ok`, `t.assert` yardımcıları `tests/e2e/lib/smoke.mjs`'tedir.
+
+## 15.14 Sıfırdan kurulum (canlı, CWP)
+
+Canlı sunucuda henüz veri yok; RS PMS git ile sıfırdan kurulur, Fidelio aktarımı ancak bundan sonra başlar. Bu yüzden saat dilimi
+çevirmesi (`pms:timezone-shift`, docs/28 §28.1a) **gerekmez**: yeni kurulum baştan otel saatiyle yazar. Göçün yazdığı kesim kaydı
+(`timezone_shift.cutover`) zararsızdır; `pms:timezone-shift --dry-run` "0 satır" der, hiçbir yerde uyarı üretmez.
+
+İki yol var:
+
+- **(b) Yeni klasöre tam kurulum** (aşağıdaki adımlar): sunucuda RS PMS hiç yoksa.
+- **(a) Yalnız veritabanını sıfırlama** (`scripts/sifirla.sh`, en altta): klasör, `.env` ve dosyalar dururken veritabanı baştan kurulur.
+
+Adımlar 22.12.2026'da ayrı bir klasörde ve ayrı bir MariaDB veritabanında baştan sona denendi. Veritabanı kullanıcısının yetkisi canlıdaki
+gibi yalnız kendi veritabanıydı; `APP_ENV=production`, root olmayan hesap kullanıldı. Sonuçlar bölümün sonunda.
+
+### Root (bir kez)
+
+**Panelde (CWP yönetici):**
+
+1. User Accounts → `pms` → **Shell access: bash** (jailed değil).
+2. PHP **8.3** ve eklentileri: `bcmath intl mbstring gd zip pdo_mysql opcache fileinfo`. Hesabın PHP sürümü 8.3 seçilir.
+
+**SSH ile root:**
+
+```bash
+dnf install -y git && mysqldump --version
+```
+```bash
+mariadb-tzinfo-to-sql /usr/share/zoneinfo | mariadb -u root mysql
+```
+```bash
+mariadb -u root -e "SELECT CONVERT_TZ('2026-07-01 09:00','UTC','Europe/Nicosia')"
+```
+Son komut `2026-07-01 12:00:00` vermelidir. Saat dilimi tabloları olmadan veritabanı oturumu sabit farkla çalışır, yaz / kış geçişinde
+saatler bir saat kayar; `pms:health` "Saat dilimi" satırında UYARI verir. Sunucunun varsayılan saat dilimi değiştirilmez.
+
+Güvenlik duvarı (CSF): `/etc/csf/csf.allow`'a `tcp|in|d=5010|s=192.168.200.11` (Simphony), sonra `csf -r`.
+
+**Panelde (pms kullanıcısı) → MySQL Manager:** veritabanı `rspms` ve kullanıcı `rspms`. CWP önek ekler: **`pms_rspms`** / **`pms_rspms`**.
+Kullanıcının yetkisi yalnız bu veritabanıdır; ek yetki (PROCESS, SUPER) gerekmez. Yedek `--no-tablespaces` ile alınır, görünümler ve
+tetikleyiciler bu yetkiyle oluşturulur.
+
+### pms kullanıcısı
+
+```bash
+su -s /bin/bash - pms
+```
+```bash
+php -v
+```
+8.3 değilse aşağıda `php` yazan yerlere CLI'nin tam yolu konur (ör. `/opt/alt/php-fpm83/usr/bin/php`).
+
+```bash
+cd ~ && curl -sS https://getcomposer.org/installer | php && mkdir -p ~/bin && mv composer.phar ~/bin/composer
+```
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash && source ~/.bashrc && nvm install 20
+```
+```bash
+ssh-keygen -t ed25519 -C "rs-pms sunucu" -f ~/.ssh/id_ed25519 -N "" && cat ~/.ssh/id_ed25519.pub
+```
+Çıkan satır GitHub → rs-pms → Settings → Deploy keys'e eklenir (yazma izni verilmez).
+
+```bash
+git clone git@github.com:MEHMET-UZUNCA/rs-pms.git ~/rs-pms && cd ~/rs-pms
+```
+```bash
+~/bin/composer install --no-dev --optimize-autoloader --no-interaction
+```
+```bash
+cp .env.example .env && chmod 600 .env && php artisan key:generate && nano .env
+```
+
+`.env` değerleri (parola yalnız sunucuda; depoya, sohbete, e-postaya yazılmaz). `APP_TIMEZONE=Europe/Nicosia` olduğu gibi kalır:
+
+```
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://pms.rocks.local
+DB_DATABASE=pms_rspms
+DB_USERNAME=pms_rspms
+DB_PASSWORD=...
+SESSION_DRIVER=database
+SESSION_LIFETIME=30
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+LOG_CHANNEL=daily
+BACKUP_PATH=/home/pms/yedek
+BACKUP_COPY_PATH=/mnt/yedek/rs-pms
+MAIL_HOST=...                 # onay mektubu (SMTP); boşsa "E-postayla gönder" kapalı
+```
+
+`QUEUE_CONNECTION=database` olmalıdır: crontab'daki işçi `queue:work database`'i dinler. `APP_KEY` bir kez üretilir ve değişmez
+(değişirse şifrelenmiş alanlar ve oturumlar okunamaz); `.env` yalnız sahibinin okuyabildiği `0600` iznindedir.
+
+```bash
+php artisan migrate --force && php artisan db:seed --class=RocksHotelReferenceSeeder --force
+```
+```bash
+RAYON_NUM_THREADS=2 npm ci && RAYON_NUM_THREADS=2 npm run build
+```
+```bash
+php artisan pms:create-user MU "M.U" kullanici@ornek.com --role=admin
+```
+Şifre sorulur (en az 8 karakter); komut satırına yazılmaz. Diğer kullanıcılar sonra `pms:import-users` ya da Ayarlar → Kullanıcılar'dan.
+
+```bash
+php artisan optimize && bash scripts/yedek.sh
+```
+İlk tam yedek; `BACKUP_PATH` klasörünü kendisi açar (`0750`), dosyalar `0640`.
+
+```bash
+rmdir ~/public_html && ln -s ~/rs-pms/public ~/public_html
+```
+`rmdir` yalnız boş klasörü siler; `public_html` doluysa durur, içine bakılır. Alan adı ve SSL panelden.
+
+```bash
+crontab -e
+```
+§15.9'daki beş satır eklenir (zamanlayıcı, Simphony, santral, TV, kuyruk). Güncel hâli uygulamada Ayarlar → Cron / Arka plan servisleri.
+
+### Kurulumdan sonra denetim
+
+```bash
+cd ~/rs-pms && php artisan pms:real-records && php artisan schedule:list
+```
+"Gerçek kayıt yok." (tanımlar sayılmaz) ve zamanlanmış işlerin listesi.
+
+```bash
+php artisan pms:health
+```
+Cron başladıktan sonra (kuyruğun kalp atışı 5 dakikada bir) "sorun yok" vermelidir: saat dilimi otel saati, zamanlayıcı ve kuyruk TAMAM,
+gece kapanışı "iş günü …; hiç kapanış yok", yedek TAMAM.
+
+```bash
+php artisan pms:golive-check
+```
+Kurulumdan hemen sonra beklenen HATA / UYARI'lar otelin gireceği bilgilerdir: `BACKUP_COPY_PATH`, Simphony / santral / TV arayüz
+kayıtları, kullanıcılar, Logo firma / dönem, tarama klasörü, CSP (önce yalnız rapor). Geçişten önce bunlar kapanır (§15.8, docs/28).
+
+Tarayıcıda: giriş, ana sayfa ve menüdeki ekranlar açılmalı. Miscellaneous → Night Audit'te ön kontrol boş gelir. Gece kapanışı ancak iş
+gününden sonraki gece yarısından sonra çalışır ("may not go beyond today").
+
+### İlk iş günü nasıl belirlenir
+
+- Tanım seeder'ı tesisi ilk kez açarken iş günü (`pms_properties.current_business_date`) **o anki otel tarihidir** (`Europe/Nicosia`).
+  Kurulum ya da sıfırlama (a) hangi gün yapıldıysa ilk iş günü odur; seeder sonraki çalışmalarda (güncelleme) iş gününe dokunmaz.
+- İş günü yalnız gece kapanışıyla birer gün ilerler. Kapanış iş gününü bugünün ilerisine götürmez (bugünün iş günü ancak gece yarısından
+  sonra kapanır); iş günü bugünden gerideyse kapanışlar art arda yapılarak bugüne getirilir. Ekranda iş gününü değiştiren bir alan yoktur.
+- İlk gece kapanışı (ilk iş günü kapanınca) `pms_business_dates`'e ilk satırı yazar; o zamana kadar tablo boştur.
+- Fidelio'dan geçişte RS PMS'in iş günü, Fidelio'nun açık iş günüyle (son kapanış + 1) aynı olmalıdır. Kurulum geçiş gününden önce
+  yapılır ve aktarım günler sürer; iş günü bu sürede kurulum gününde kalır. Geçiş gecesi `php artisan pms:set-business-date YYYY-AA-GG`
+  ile bir kez eşitlenir (bakım modunda, yalnız hiç gece kapanışı yapılmamış ve RS PMS'te doğmuş kayıt yokken): docs/28 §28.2 adım 4a,
+  §28.3 "İş günü hizalama". Bunun için sıfırlama (a) **yapılmaz**.
+
+### (a) Veritabanını sıfırlama: `scripts/sifirla.sh`
+
+Klasör, kod ve `.env` dururken yalnız veritabanını baştan kurar.
+
+```bash
+cd ~/rs-pms && bash scripts/sifirla.sh --yonetici MU --ad "M.U" --eposta kullanici@ornek.com
+```
+
+**Korunur:**
+
+- `.env`: `APP_KEY` ve veritabanı parolası.
+- `storage/app/private`: ekler, taramalar, parola / personel dosyaları.
+- Kod ve derlenmiş ekranlar.
+
+**Silinir:** veritabanındaki her şey (tablolar, görünümler, tetikleyiciler), kullanıcılar, ayarlar ve ekrandan değiştirilen tanımlar dahil.
+Demo veri yazılmaz.
+
+Betik sırasıyla şunları yapar:
+
+1. **Gerçek kayıt denetimi** (`pms:real-records`): rezervasyon, folyo kaydı, fatura, cari fatura, profil ve gece kapanışı sayıları.
+   - Kayıt **varsa** sayılar gösterilir ve betik durur. Devam için `KAYITLARI SIL` yazılmalıdır; `--evet` bunu geçmez.
+   - Kayıt yoksa `SIFIRLA` onayı istenir; `--evet` bu onayı atlar.
+2. Bakım modu.
+3. Servisler durur (Simphony / santral / TV dinleyicileri, kuyruk, dakikalık işler) ve cron kilitleri betik bitene kadar tutulur
+   (`scripts/geri-yukle.sh` ile aynı). Supervisor kullanılıyorsa önce `sudo supervisorctl stop rs-pms-simphony rs-pms-queue`.
+4. **Yedek:** `pms:backup --files`, servisler durmuşken. Alınamazsa betik durur, veritabanına dokunulmaz, site açılır.
+5. Veritabanı boşaltılır (`db:wipe --drop-views`), sonra `migrate` ve `RocksHotelReferenceSeeder` çalışır.
+6. İlk yönetici açılır: `pms:create-user … --role=admin`, şifre sorulur.
+7. `optimize:clear` ve `optimize`, sonra site açılır. Kilitler bırakılır; cron servisleri bir dakika içinde başlatır.
+
+Boşaltmadan sonraki bir adım hata verirse site **bakım modunda kalır**. Ekranda az önce alınan yedeğin geri yükleme komutu yazar
+(`bash scripts/geri-yukle.sh --canli --db … --dosyalar …`). Betik yeniden de çalıştırılabilir.
+
+### Prova sonuçları (22.12.2026, 75da021)
+
+- **(b) Tam kurulum:**
+  - Ayrı klasör, root olmayan hesap, yalnız kendi veritabanında yetkili kullanıcı, `APP_ENV=production`.
+  - Göçler, tanımlar, ekran derlemesi, ilk yönetici, `optimize` ve ilk yedek (`--files` dahil, PROCESS yetkisi olmadan) çalıştı.
+  - `pms:health` sorun yok. Saat dilimi: uygulama ve veritabanı oturumu `Europe/Nicosia`.
+  - Roller ve izinler tam: 18 rol, 86 izin; admin ve SUP bütün izinlerde. Kodda kullanılan her izin veritabanında var. IFC
+    (Fidelio Interface Group) bilerek izinsiz.
+  - Girişten sonra parametresiz bütün GET ekranları (178) 200 ya da yönlendirme verdi. İki 404 tasarım gereği: giriş görseli
+    yüklenmemiş, Turndown kapalı. `laravel.log` boş kaldı.
+  - Gece kapanışı ön kontrolü boş. Zamanlayıcı (`schedule:run`, 16 iş) ve kuyruk (`queue:work database`) kalp atışı TAMAM.
+- **(a) Sıfırlama:**
+  - Bir profil (gerçek kayıt) ve ekrandan değiştirilmiş bir oda tipiyle denendi. Betik sayıları gösterip durdu; `KAYITLARI SIL` ile devam etti.
+  - Çalışan kuyruk işçisi durduruldu, yedek alındı, 13 görünüm ve 10 tetikleyici yeniden kuruldu, yönetici açıldı.
+  - `.env` ve `APP_KEY` aynı kaldı. `storage/app/private`'taki dosya yerinde ve yedekte.
+  - Profil silindi, oda tipi tanım değerine döndü; giriş ve ekranlar yine 200. Süre ~40 sn.
+- **Düzeltilen:**
+  - Kuyruğun kalp atışı sabit `database` bağlantısına konuyordu. Redis'li kurulumda (§15.2 / §15.5) iş hiç alınmıyor, `pms:health`
+    kuyruğu hep "durmuş" sayıyordu. Artık uygulamanın kuyruğuna (`QUEUE_CONNECTION`) konur.
+  - §15.9'daki `ls -A ~/public_html && rm -rf …` satırı klasör doluyken de siliyordu; `rmdir` ile değiştirildi.
+  - `.env` için `chmod 600` ve root'un saat dilimi tabloları adımı eklendi.

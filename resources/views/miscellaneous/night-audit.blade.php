@@ -76,11 +76,14 @@
                 {{-- HATA-128: iş günü ilerledikten sonra kesilen kapanış; çalıştır / devral o günün kalan adımlarını sürdürür, yeni günü kapatmaz --}}
                 <p class="rounded border border-danger/40 bg-danger/5 text-[13px] px-3 py-2 mt-2" role="alert" data-audit-interrupted="{{ \Illuminate\Support\Carbon::parse($interrupted->business_date)->toDateString() }}">{{ __('pms.audit.interrupted', ['date' => \Illuminate\Support\Carbon::parse($interrupted->business_date)->format('d.m.Y'), 'next' => $businessDate->format('d.m.Y'), 'step' => __('pms.audit.step.'.($interrupted->current_step ?: 'advance_date'))]) }}</p>
             @endif
+            @if ($blocked)
+                <p class="rounded bg-amber-50 text-amber-800 text-[13px] px-3 py-2 mt-2" role="status" data-audit-blocked>{{ $blocked }}</p>
+            @endif
             @unless ($canClose)
                 <p class="rounded bg-amber-50 text-amber-800 text-[13px] px-3 py-2 mt-2" role="status" data-audit-future>{{ __('pms.err.audit_future', ['date' => $businessDate->format('d.m.Y'), 'today' => \Illuminate\Support\Carbon::parse($today)->format('d.m.Y')]) }}</p>
             @endunless
             @can('permission', 'night_audit.run')
-                <button class="btn btn-primary justify-center mt-2" data-hotkey="f10" @disabled(! $canClose || ($blocking->isNotEmpty() && ! $canOverride))>
+                <button class="btn btn-primary justify-center mt-2" data-hotkey="f10" @disabled($blocked || ! $canClose || ($blocking->isNotEmpty() && ! $canOverride))>
                     {{ $current && in_array($current->status, ['held', 'failed'], true) ? __('pms.audit.continue') : __('pms.audit.run') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span>
                 </button>
                 @if ($stale)

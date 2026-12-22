@@ -164,6 +164,24 @@ class InterfaceScenarioTest extends DomainTestCase
         $this->assertNotEmpty(array_filter($pending, fn ($m) => str_starts_with($m, 'GO|RN1102|')), 'resync: çıkan odanın GO\'su yok');
     }
 
+    /** Paralel dönem: santral / TV ücreti RS PMS folyosuna yazılmaz (asıl folyo eski PMS'te); geçiş tamamlanınca yazılır. */
+    public function test_parallel_period_does_not_post_call_charges_to_rs_folios(): void
+    {
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        MigrationSettings::forget($this->property);
+        $n = DB::table('pms_postings')->count();
+        $call = fn (string $seq) => app(PbxService::class)->handle($this->pbx, new FiasRecord('PS', ['RN' => '1102', 'TA' => '500', 'DD' => '0212', 'DU' => '000100',
+            'DA' => now()->format('ymd'), 'TI' => '101800', 'P#' => $seq]));
+        $this->assertSame('NG', $call('904')[0]->get('AS'));
+        $this->assertSame($n, DB::table('pms_postings')->count());
+        $this->assertSame(['rejected', 'parallel_period'], [DB::table('pms_pbx_calls')->where('sequence', '904')->value('status'), DB::table('pms_pbx_calls')->where('sequence', '904')->value('reject_reason')]);
+
+        MigrationSettings::for($this->property)->update(['mode' => 'done'], null);
+        MigrationSettings::forget($this->property);
+        $this->assertSame('OK', $call('905')[0]->get('AS'));
+        $this->assertSame($n + 1, DB::table('pms_postings')->count());
+    }
+
     public function test_call_after_checkout_is_rejected_and_not_posted(): void
     {
         $r = $this->guest();

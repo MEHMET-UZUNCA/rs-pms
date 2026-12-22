@@ -12,6 +12,60 @@
   dahil anında görünür, folyoya aynen yazılır; yöntem, yüzde ve esas kaydın notunda ve denetim kaydındadır. Politika varsa öneri olarak gelir, sapınca
   neden ister. Gece kapanışı elle işaretlenen rezervasyona ceza yazmaz, eşitleme ezmez. Yeni sütun `pms_reservations.no_show_fee_method`.
   Belge: docs/22. Test: `ManualNoShowTest`, `ConcurrencyTest`, `ParallelPeriodFixesTest`.
+- **Paralel dönemde iş günü ve arayüz ücretleri (docs/28 §28.3):** eski PMS asıl sistemken RS PMS'in kapanışı ve ücret yazması kapatıldı.
+  Varsayılan (Suite8): geçişten önce asıl folyo ve gece kapanışı eski PMS'tedir.
+  - RS PMS'te gece kapanışı veri aktarımı / paralel kipte **varsayılan kapalı**; anahtar açıkça açılırsa çalışır, geçiş tamamlanınca anahtar
+    yok sayılır. Night Audit ekranı düğmeyi kapatır ve nedenini yazar; servis aynı iletiyle reddeder (`NightAuditService::blockedReason`,
+    EN + TR). Zamanlanmış kapanış ya da kapanış komutu yok; eklenirse aynı denetimden geçer.
+  - `pms:health`: paralel dönemde (kapanış kapalıyken) gece kapanışı satırı bilgi olur: "paralel dönem: RS …, Fidelio açık günü …".
+    Takılı / yarıda kalmış / hatalı kapanış ve canlı kipte sabah hâlâ açık iş günü yine HATA.
+  - IFC8 log *Folyoya yaz*, santral ve TV ücretleri paralel dönemde RS PMS folyosuna yazılmaz (açık olsa da; çift olurdu). Çek kabul kalır,
+    nedeni `not_posted:parallel`; santral / TV kaydı `parallel_period`, arayüze NG. Ayar ekranı ve Geçiş Merkezi nedenini gösterir. Geçiş
+    tamamlanınca yeni ücretler kendiliğinden yazılır; paralelde okunanlar (bekleyen kalanlar dahil) sonradan toplu yazılmaz. Mutabakat bu
+    çekleri RS folyosuyla karşılaştırmaz. Simphony doğrudan bağlantısı değişmedi.
+  - Geçiş gecesi kontrol listesine "İş günü eşit" adımı (açık bakiyelerden sonra); yanında RS ve eski PMS'in açık günü yazar. Önceden
+    kopyalanmış listelere de eklenir.
+
+  Test: `ParallelBusinessDayTest`, `Ifc8LogImportTest`, `InterfaceScenarioTest`.
+- **Canlıya geçişte iş günü hizalama: `pms:set-business-date YYYY-AA-GG`:** aktarım günler sürer, RS PMS iş günü kurulum gününde kalır.
+  Geçiş gecesi Fidelio'nun açık iş gününe (son kapanış + 1) bir kez eşitlenir; boş gece kapanışı çalıştırılmaz, yeniden sıfırlama
+  yapılmaz. Varsayılan (Suite8).
+  - Yalnız RS PMS hiç gece kapanışı yapmamışken ve RS PMS'te doğmuş kayıt yokken çalışır; zorlama seçeneği yok. Aktarımla gelen kayıt
+    engel değildir: folyo kaydı `source = import` ve `legacy_id` dolu, fatura / cari fatura `legacy_id` dolu. Belirsiz olan (ör.
+    `legacy_id`'siz import, Simphony kaydı, cari tahsilat, kasa vardiyası) reddedilir.
+  - Tarih otelin bugününden ileri olamaz; geri alınırken sonraki güne yazılmış aktarım kaydı varsa ret. Bakım modu ister, gece kapanışı
+    kilidini ve otel satırını kilitler, engelleri kilit altında yeniden sayar.
+  - Eski → yeni tarihi ve etkilenen rezervasyonları gösterir: yeni günde gelen, içeride, çıkışı geçmiş içeride, gelişi geçmiş kesin /
+    opsiyon (rezervasyon dalının no-show adımıyla ilk kapanışta no-show olur, cezasız). Onay ister; `--dry-run`; denetim kaydı
+    (`business_date_set`).
+  - Müsaitlik, biten arızalar ve blok bırakma yeni güne göre yenilenir. İstatistik, sıra numarası ve kur yenilenmez; gerekçesi docs/28 §28.3
+    tablosunda.
+  - docs/28 §28.2 adım 4a ve §28.3 "İş günü hizalama", "Paralel dönemde iş günü"; docs/15 §15.14 bağlandı.
+
+  Test: `SetBusinessDateTest`.
+- **Sıfırdan kurulum provası ve `scripts/sifirla.sh`:** canlı git ile sıfırdan kurulacak (henüz veri yok, Fidelio aktarımı sonra).
+  docs/15 baştan sona denendi: ayrı klasör, root olmayan hesap, yalnız kendi veritabanında yetkili MariaDB kullanıcısı,
+  `APP_ENV=production`.
+  - Yeni bölüm docs/15 §15.14 "Sıfırdan kurulum":
+    - root ile pms kullanıcısının adımları ayrı, sırayla ve kopyalanabilir; CWP'ye uygun.
+    - Saat dilimi tabloları root adımına eklendi.
+    - Kurulumdan sonraki denetimler ve ilk iş gününün nasıl belirlendiği yazıldı: tanımlar yazılırken otelin o günkü tarihi; yalnız gece
+      kapanışı ilerletir.
+    - Prova sonuçları eklendi.
+  - Saat dilimi çevirmesi (`pms:timezone-shift`) yeni kurulumda gerekmez (docs/28 §28.1a notu). Göçün kesim kaydı uyarı üretmez.
+  - Yeni `scripts/sifirla.sh` (a): klasör, `.env` (`APP_KEY`) ve `storage/app/private` dururken yalnız veritabanını baştan kurar.
+    - Önce `pms:real-records` ile gerçek kayıtlara bakar: rezervasyon, folyo kaydı, fatura, cari fatura, profil, gece kapanışı. Kayıt varsa
+      sayıları gösterip durur; devam için `KAYITLARI SIL` yazılmalı.
+    - Bakım modu, servisler ve cron kilitleri durur; sonra yedek alınır (alınamazsa durur, veritabanına dokunmaz).
+    - Sonra `db:wipe --drop-views`, migrate, tanımlar, ilk yönetici ve önbellek. Demo veri yazmaz. Hata olursa bakımda kalır ve geri
+      yükleme komutunu gösterir.
+  - Düzeltilenler:
+    - Kuyruğun kalp atışı sabit `database` bağlantısına konuyordu. Redis'li kurulumda `pms:health` kuyruğu hep "durmuş" sayıyordu; artık
+      `QUEUE_CONNECTION`'a konur.
+    - §15.9'daki `ls -A … && rm -rf ~/public_html` dolu klasörü de siliyordu; yerine `rmdir`.
+    - `.env` için `chmod 600` eklendi.
+
+  Test: `ResetScriptTest`, `RealRecordsTest`, `QueueHeartbeatTest`.
 - **İptal penceresindeki ceza folyoya yazılan tutardır:** vergi hariç ceza kodunda pencere net tutarı gösteriyor, folyoya vergi eklenerek yazılıyordu.
   Pencere artık vergi dahil toplamı "(vergi dahil)" etiketiyle gösterir; elle yazılan tutar da vergi dahildir ve folyoya aynen geçer. Web API ve
   gece kapanışı aynı tutarı kullanır. Belge: docs/03. Test: `CancellationPolicyTest`.

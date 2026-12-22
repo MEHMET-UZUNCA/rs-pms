@@ -4,6 +4,7 @@ namespace App\Domain\Pos\Simphony;
 
 use App\Domain\Cashiering\Exceptions\NightAuditRunningException;
 use App\Domain\Core\Models\Property;
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Support\Heartbeat;
 use Carbon\CarbonImmutable;
@@ -19,6 +20,7 @@ use Illuminate\Support\Str;
  *    Cevabı henüz gelmemiş istek bir sonraki tura saklanır. GuestCheckdetail (fiş) çeke eklenir.
  *  - Her istek bir kez kaydedilir (idempotency: çek tarihi/saati + kasa + sıra + çek no + ödeme tipi + tutar + log zamanı) — pms_pos_postings, kaynak "ifc8".
  *  - "Folyoya da yaz" açıksa kabul edilen oda hesabı (601) kayıtları misafirin folyosuna Simphony doğrudan bağlantısındaki kurallarla yazılır.
+ *    Paralel dönemde yazılmaz (not_posted:parallel; asıl folyo eski PMS'te); geçiş tamamlanınca yeni çekler kendiliğinden yazılır.
  *  - Folyoya yazılacak çek satırı "bekliyor" (not_posted:pending) ve isteğiyle birlikte yazılır; folyo kaydıyla aynı işlemde temizlenir
  *    (denetim 7). Yazma yarıda kalırsa (veritabanı hatası, süreç düştü) satır bekleyen kalır ve sonraki okumada yeniden yazılır; aynı log
  *    yeniden okunduğunda "çift" sayılıp sessizce atlanmaz. Folyo satırlarının idempotency anahtarı iki kez yazmayı engeller.
@@ -34,6 +36,12 @@ class Ifc8LogImporter
 
     /** Folyoya yazılacak, henüz yazılmadı (denetim 7): yazma folyo kaydıyla aynı işlemde temizler; kalırsa yeniden denenir. */
     public const PENDING = 'not_posted:pending';
+
+    /**
+     * Paralel dönem (Geçiş Merkezi aktarım / paralel kipi): "Folyoya yaz" açık olsa da RS PMS folyosuna yazılmaz; asıl folyo eski PMS'te,
+     * bakiye oradan aktarılır (docs/04 §4.7). Neden yeniden denenmez: geçişten sonra da bu çekler toplu yazılmaz.
+     */
+    public const PARALLEL = 'not_posted:parallel';
 
     private int $posted = 0;
 
@@ -157,7 +165,11 @@ class Ifc8LogImporter
             'status' => $ok ? 'accepted' : 'rejected', 'reject_reason' => $ok ? null : Str::limit((string) ($answer['ClearText'] ?? ''), 30, ''),
             'idempotency_key' => $key, 'created_at' => now(),
         ];
-        $toFolio = $ok && $interface->log_post_to_folio;
+        $held = $ok && $interface->log_post_to_folio && MigrationSettings::for((int) $p->id)->holdsInterfaceCharges();
+        $toFolio = $ok && $interface->log_post_to_folio && ! $held;
+        if ($held) {
+            $row['reject_reason'] = self::PARALLEL;
+        }
         if ($toFolio) {   // istek satırla birlikte saklanır: yazma yarıda kalırsa retryUnposted yeniden yazar
             $row['reject_reason'] = self::PENDING;
             $row['subtotals'] = json_encode(json_decode($row['subtotals'], true) + ['ifc8_retry' => ['req' => $req, 'answer' => $answer]]);
@@ -181,6 +193,13 @@ class Ifc8LogImporter
     private function retryUnposted(object $interface): void
     {
         if (! $interface->log_post_to_folio) {
+            return;
+        }
+        if (MigrationSettings::for((int) $interface->property_id)->holdsInterfaceCharges()) {
+            // Paralel dönemde bekleyen kalmış çek (eski sürüm ya da kip sonradan değişti) paralelin çekidir: geçişte toplu yazılmasın
+            DB::table('pms_pos_postings')->where('interface_id', $interface->id)->where('status', 'accepted')->whereIn('reject_reason', [self::AUDIT_HELD, self::PENDING])
+                ->update(['reject_reason' => self::PARALLEL]);
+
             return;
         }
         $rows = DB::table('pms_pos_postings')->where('interface_id', $interface->id)->where('status', 'accepted')->whereIn('reject_reason', [self::AUDIT_HELD, self::PENDING])

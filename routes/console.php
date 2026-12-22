@@ -30,9 +30,10 @@ Schedule::command('pms:birthday-traces')->dailyAt('06:10')->timezone('Asia/Nicos
 // Zamanlanmış görevler (Fidelio Scheduled tasks): zamanı gelen raporlar e-posta / dosya olarak
 Schedule::command('pms:scheduled-tasks')->everyMinute()->withoutOverlapping(15);
 
-// Arka plan servisleri ekranı için "çalışıyorum" kayıtları: zamanlayıcı her dakika, kuyruk işçisi 5 dakikada bir (sunucudaki queue:work database'i dinler)
+// Arka plan servisleri ekranı için "çalışıyorum" kayıtları: zamanlayıcı her dakika, kuyruk işçisi 5 dakikada bir. Kalp atışı uygulamanın
+// kuyruğuna (QUEUE_CONNECTION) konur, işçi onu dinler: CWP'de database (crontab queue:work database), Ubuntu'da redis (Supervisor queue:work)
 Schedule::call(fn () => Heartbeat::beat('scheduler', 0))->everyMinute()->name('heartbeat-scheduler');
-Schedule::job(new QueueHeartbeat, 'default', 'database')->everyFiveMinutes()->name('heartbeat-queue');
+Schedule::job(new QueueHeartbeat)->everyFiveMinutes()->name('heartbeat-queue');
 
 // Genel ayarlar: eski günlükleri sil, uzun süredir gelmeyen misafiri pasif yap (Fidelio)
 Schedule::command('pms:daily-housekeeping')->dailyAt('05:20')->timezone('Asia/Nicosia')->withoutOverlapping(60);

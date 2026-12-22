@@ -40,7 +40,9 @@ class MigrationSettings
         'silence_tv' => ['enabled' => true],
         'silence_lock' => ['enabled' => true],
         'silence_email' => ['enabled' => true],
-        'night_audit' => ['enabled' => true],
+        // Varsayılan kapalı (docs/28 §28.3): eski PMS asıl sistemken RS PMS'te yapılan kapanış oda ücretlerini RS folyolarına da yazar ve
+        // geçişteki iş günü hizalamasını (pms:set-business-date) kalıcı olarak engeller. İş günü geçiş gecesi o komutla eşitlenir.
+        'night_audit' => ['enabled' => false],
         'recon_email' => ['enabled' => false, 'recipients' => '', 'run_time' => '07:30'],
     ];
 
@@ -112,10 +114,23 @@ class MigrationSettings
         return $this->active('silence_'.$channel);
     }
 
-    /** RS PMS'te gece kapanışı yapılabilir mi (eski PMS canlıyken anahtarla kapatılabilir). */
+    /**
+     * RS PMS'te gece kapanışı yapılabilir mi: eski PMS canlıyken (aktarım / paralel dönem) yalnız anahtar açıkça açılmışsa (varsayılan kapalı).
+     * Ekran ve servis (NightAuditService::blockedReason) bu denetimden geçer.
+     */
     public function nightAuditAllowed(): bool
     {
         return ! $this->shadow() || $this->enabled('night_audit');
+    }
+
+    /**
+     * Arayüz ücretleri (Simphony IFC8 log "folyoya yaz", santral ve TV ücretleri) RS PMS folyosuna yazılmıyor mu: eski PMS canlıyken asıl
+     * folyo oradadır, bakiye oradan aktarılır; yazılırsa çift olur. Anahtar yok: geçiş tamamlanınca kendiliğinden yazılır. Simphony doğrudan
+     * bağlantısı bundan etkilenmez (paralel denemede ayrı arayüz ve ayrı test ödeme tipiyle çalışır, docs/04 §4.1).
+     */
+    public function holdsInterfaceCharges(): bool
+    {
+        return $this->shadow();
     }
 
     /** @return array<string, array<string, mixed>> */

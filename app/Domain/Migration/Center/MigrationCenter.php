@@ -17,7 +17,10 @@ use Throwable;
 class MigrationCenter
 {
     /** Geçiş gecesi adımları (şablon); tesis ilk açtığında kendi listesine kopyalanır, sonra düzenlenebilir. */
-    public const CHECKLIST = ['last_audit', 'final_sync', 'balances', 'reconciliation_clean', 'pos_switch', 'parallel_off', 'interfaces_live'];
+    public const CHECKLIST = ['last_audit', 'final_sync', 'balances', 'business_date', 'reconciliation_clean', 'pos_switch', 'parallel_off', 'interfaces_live'];
+
+    /** Eski PMS'in (Fidelio) son kapanan gününün saklandığı ayar: Fidelio dilim aktarımı okudukça yazar (FidelioSyncService::KEY). */
+    private const LEGACY_STATE = 'fidelio.sync';
 
     public const RECON_TASK = 'migration_reconciliation';
 
@@ -88,7 +91,8 @@ class MigrationCenter
             'last' => $ifc8 ? ($pos->log_last_read_at ?? null) : null, 'error' => $ifc8 ? ($pos->log_error ?? null) : null,
             'counter' => __('pms.migration.counter_checks', ['count' => $pos ? DB::table('pms_pos_postings')->where('interface_id', $pos->id)->where('created_at', '>=', $since)->count() : 0])];
         $lastPost = DB::table('pms_postings')->where('property_id', $propertyId)->where('source', 'simphony')->max('created_at');
-        $out['post_to_folio'] = ['state' => $state($ifc8 && (bool) $pos->is_active && (bool) ($pos->log_post_to_folio ?? false), null, $lastPost, 24 * 60), 'last' => $lastPost, 'error' => null,
+        // Paralel dönemde anahtar açık olsa da yazılmaz (MigrationSettings::holdsInterfaceCharges): durum "kapalı"
+        $out['post_to_folio'] = ['state' => $state($ifc8 && (bool) $pos->is_active && (bool) ($pos->log_post_to_folio ?? false) && ! $s->holdsInterfaceCharges(), null, $lastPost, 24 * 60), 'last' => $lastPost, 'error' => null,
             'counter' => __('pms.migration.counter_postings', ['count' => DB::table('pms_postings')->where('property_id', $propertyId)->where('source', 'simphony')->where('created_at', '>=', $since)->count()])];
 
         // Sessiz kanallar: son 24 saatte gönderilmeyen mesaj
@@ -114,14 +118,34 @@ class MigrationCenter
     /** @return Collection<int, object> tesisin listesi (yoksa şablondan kopyalanır) */
     public function checklist(int $propertyId)
     {
+        $existing = DB::table('pms_migration_checklist')->where('property_id', $propertyId)->whereNotNull('step_key')->pluck('sort', 'step_key');
         if (! DB::table('pms_migration_checklist')->where('property_id', $propertyId)->exists()) {
             foreach (self::CHECKLIST as $i => $step) {
                 DB::table('pms_migration_checklist')->insert(['property_id' => $propertyId, 'sort' => ($i + 1) * 10, 'step_key' => $step, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        } else {
+            // Şablona sonradan eklenen adım (ör. "iş günü eşit") daha önce kopyalanmış listeye önceki adımın hemen arkasına eklenir
+            $previous = 0;
+            foreach (self::CHECKLIST as $step) {
+                if (! isset($existing[$step])) {
+                    DB::table('pms_migration_checklist')->insert(['property_id' => $propertyId, 'sort' => $previous + 5, 'step_key' => $step, 'created_at' => now(), 'updated_at' => now()]);
+                    $existing[$step] = $previous + 5;
+                }
+                $previous = (int) $existing[$step];
             }
         }
 
         return DB::table('pms_migration_checklist as c')->leftJoin('pms_users as u', 'u.id', '=', 'c.done_by')->where('c.property_id', $propertyId)
             ->orderBy('c.sort')->orderBy('c.id')->get(['c.*', 'u.username']);
+    }
+
+    /** Eski PMS'in açık iş günü (son kapanan gün + 1, Y-m-d); aktarım henüz okumadıysa null. */
+    public static function legacyOpenDay(int $propertyId): ?string
+    {
+        $state = json_decode((string) DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::LEGACY_STATE)->value('value'), true);
+        $closed = is_array($state) ? ($state['fidelio_closed_date'] ?? null) : null;
+
+        return $closed ? Carbon::parse($closed)->addDay()->toDateString() : null;
     }
 
     public function toggle(int $propertyId, int $id, ?int $userId, ?string $note): void

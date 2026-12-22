@@ -2,19 +2,19 @@
 
 namespace App\Domain\NightAudit\Services;
 
-use App\Domain\Cashiering\Services\ProformaService;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Cashiering\Services\ProformaService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Housekeeping\Services\HousekeepingService;
 use App\Domain\Housekeeping\Services\RoomServiceFlagService;
+use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\Logo\LogoExportService;
 use App\Domain\Logo\LogoMappings;
 use App\Domain\Migration\Center\MigrationSettings;
-use App\Domain\Inventory\Support\RoomLock;
 use App\Domain\NightAudit\Exceptions\NightAuditException;
 use App\Domain\NightAudit\Exceptions\NightAuditStaleException;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
@@ -165,6 +165,15 @@ class NightAuditService
         return $property->current_business_date->toDateString() < self::today($property);
     }
 
+    /**
+     * Kapanışı engelleyen geçiş kuralı (null: serbest). Ekran, servis ve ileride eklenecek zamanlayıcı / komut aynı denetimden geçer: eski PMS
+     * canlıyken (Geçiş Merkezi aktarım / paralel dönem) RS PMS'te kapanış varsayılan kapalıdır, ileti nedenini söyler (docs/28 §28.3).
+     */
+    public static function blockedReason(Property $property): ?string
+    {
+        return MigrationSettings::for($property->id)->nightAuditAllowed() ? null : __('pms.migration.err_audit_off');
+    }
+
     public static function today(Property $property): string
     {
         return now($property->timezone ?: config('app.timezone'))->toDateString();
@@ -271,8 +280,8 @@ class NightAuditService
             throw new NightAuditException(__('pms.err.audit_date_changed', ['date' => CarbonImmutable::parse($expectedDate)->format('d.m.Y'),
                 'current' => $property->current_business_date->format('d.m.Y')]));
         }
-        if (! MigrationSettings::for($propertyId)->nightAuditAllowed()) {
-            throw new NightAuditException(__('pms.migration.err_audit_off'));
+        if ($blocked = self::blockedReason($property)) {
+            throw new NightAuditException($blocked);
         }
         if (! self::canCloseToday($property)) {
             throw new NightAuditException(__('pms.err.audit_future', ['date' => $property->current_business_date->format('d.m.Y'),
