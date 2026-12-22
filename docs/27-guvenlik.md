@@ -529,3 +529,10 @@ Uygulamaya geçiş:
 1. Canlıda Report-Only ile bir süre çalışılır, log izlenir.
 2. Uçtan uca testler (tests/e2e) `CSP_ENFORCE=true` ile çalıştırılır; tarayıcı konsolunda CSP hatası olmamalı.
 3. İkisi de temizse `.env` `CSP_ENFORCE=true`, `php artisan config:cache`.
+
+## Sistem rolleri (admin, SUP)
+
+- `admin` ve `SUP` rolleri sınırsızdır; yetki sınırı bunları koddan tanır (`UserAdminService::SYSTEM_ROLES`, harf farkına bakmaz).
+- Kodları değişmez, silinmezler; başka rol bu kodları alamaz. Ad ve izinler düzenlenebilir.
+- Sınırsız rolü yalnız sınırsız kullanıcı verir; izin satırları azaltılmış olması bunu değiştirmez.
+- Kullanıcı yönetme sınırı hedefin **bütün tesislerdeki** rollerine bakar (hesap ve şifre ortaktır).

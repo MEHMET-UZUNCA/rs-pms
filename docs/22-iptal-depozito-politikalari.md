@@ -44,7 +44,8 @@ iptal ekranında ceza hesaplanıp gösterilir ve kullanıcı onaylarsa folyoya y
   - Elle açılan talebe (kuralı boş) dokunulmaz.
   - Artık gerekmeyen bekleyen talep silinir.
 - Değişiklik varsa denetim kaydı `deposit_policy_applied` yazılır. Değişiklik yoksa hiçbir şey yazılmaz.
-- İptalde politikadan gelen bekleyen talepler `cancelled` olur; kısmi ödenmiş olan ödenen kadarıyla "ödendi" kapanır.
+- Rezervasyon kapanınca (iptal, no-show, çıkış) bekleyen bütün talepler, elle açılmış olanlar da, `cancelled` olur; kısmi ödenmiş olan ödenen
+  kadarıyla "ödendi" kapanır.
 - Eski PMS aktarımı ve eşitleme (`BookingRules::exempted()`) politika uygulamaz; talepler kaynaktan gelir.
 - Ödeme eşleştirmesi (HATA-87, `DepositService::recompute`): rezervasyon folyolarındaki çevrilmemiş depozito ödemelerinin toplamı
   bekleyen / ödenmiş taleplere en erken son tarihten başlayarak dağıtılır. Talep tutarı kadar ödenmişse "ödendi", azsa "bekliyor" kalır

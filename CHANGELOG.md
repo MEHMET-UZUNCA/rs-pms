@@ -2,6 +2,23 @@
 
 ## Geliştirme
 
+- **Rezervasyon, profil, oda ve rol denetimi: 26 bulgu (Geliştirici 4).** Belge: docs/03 (Rezervasyon ve oda kuralları), 11, 22, 25, 27.
+  - **Çıkışı / girişi geri alma:** çıkış anındaki planlanan tarih geri gelir (`planned_departure_date`), gecesiz uzama yok; oda başkasına verilmiş ya da
+    arızalıysa reddedilir; erken çıkışta toplam kalınan gecelerdir; girişi geri alınan opsiyon opsiyon kalır. Test: `UndoCheckOutRestoreTest`.
+  - **Oda kilidi:** atama, tarih değişikliği, paylaşım, çıkış ve arıza kaydı aynı sırayla kilitler (rezervasyon → oda → oda tipi).
+    Test: `ConcurrencyTest` (MariaDB, ayrı bağlantılar).
+  - **Tarih kuralları:** geçmiş geliş ve içeridekine geçmiş çıkış reddedilir; elle fiyatlı kart kaydı ön faturayı geri alır ve overbooking'i denetler;
+    arızalı odaya uzatılamaz. Eşitleme geçmiş çıkışı uygular. Test: `ReservationDateRulesTest`, `ParallelPeriodScenarioTest`.
+  - **Arıza kaydı:** çıkışı bugün olan / günübirlik misafirli odaya girilemez; başlamamış kaydı kaldırmak odayı kirletmez. Test: `RoomOutageOccupancyTest`.
+  - **No-show:** gelişi geçmiş rezervasyon da kapanışta listelenir ("Gelişi geçmiş") ve no-show olur; blok kotası ve depozito talebi kapanır.
+    İptal ve çıkışta elle açılmış bekleyen depozito talebi de kapanır. Test: `NightAuditNoShowTest`.
+  - **Paylaşım:** farklı odalarda içeridekiler paylaşamaz; ayrılmada müsaitlik denetlenir; ekranlarda tek oda sayılır. Test: `ShareRoomRulesTest`.
+  - **Kart:** çocuk yaş bantları korunur, pazar segmenti gelmemiş gecelere geçer. Test: `ReservationCardKeepTest`.
+  - **Roller:** `admin` / `SUP` kodu değişmez ve alınamaz; "ADMIN" olmuş kod göçle düzelir. Test: `RoleEscalationTest`.
+  - **Web API:** aynı e-postada soyad da eşleşmeli; eşzamanlı tekrar istek tek rezervasyon açar (`web_reference` tekil); ceza yazılamazsa 409;
+    pasif oda tipi ve en çok yetişkin kuralı bütün uçlarda aynı. Test: `WebReservationRulesTest`, `ConcurrencyTest`.
+  - **Diğer:** profil birleştirme dosyaları da taşır (`ProfileMergeAttachmentTest`); her gün tekrarlanan ikram her gün teslim edilir
+    (`DailyAmenityDeliveryTest`).
 - **Fidelio aktarımı yeniden eskiye, küçük partilerle — ADAY 1: motor + profiller + rezervasyonlar (Geliştirici 1):** Yarım aylık dilim planı
   (eskiden yeniye, ay ay) kaldırıldı. Yerine varlık başına imleç geldi (`pms_fidelio_sync_cursors`; eski `pms_fidelio_sync_chunks` silindi,
   durum ters yöne çevrilemediği için taşınmadı, yeniden aktarım çift kayıt üretmez).
