@@ -660,6 +660,7 @@ Kaya, Ayşe
         'user' => 'Kullanıcı', 'none' => 'Bu dönemde oda değişimi yok.', 'saved' => 'Neden kaydedildi.', 'type_changed' => 'tip değişti',
     ],
     'merge' => [
+        'keep_anonymous' => 'Anonimleştirilmiş profil kalan profil olamaz; kalan olarak öteki profili seçin.',
         'title' => 'Profil Birleştir', 'button' => 'Birleştir', 'search' => 'Başka bir profili adla bul', 'candidates' => 'Olası mükerrer profiller',
         'hint' => 'Birleşen profilin rezervasyonları, folyoları, faturaları ve geçmişi kalan profile taşınır; eksik iletişim, adres ve belgeler eklenir, boş alanlar doldurulur. Birleşen profil gizlenir ve kalan profili gösterir.',
         'match' => 'Eşleşme', 'reasons' => ['name' => 'aynı ad', 'birth_date' => 'soyad + doğum tarihi', 'contact' => 'aynı telefon / e-posta', 'document' => 'aynı kimlik belgesi', 'search' => 'arama'],
@@ -798,6 +799,8 @@ Kaya, Ayşe
         'confirm' => ':name kişisel bilgileri kalıcı olarak silinsin mi? Ad, iletişim, adres, belgeler ve kart silinir; geri alınamaz.',
         'done' => 'Kişisel bilgiler silindi; profil "Anonim" olarak kaldı.', 'only_individual' => 'Yalnız misafir (bireysel) profili anonimleştirilir.',
         'has_active' => 'Misafirin (ana misafir ya da refakatçi olarak) güncel ya da ileri tarihli rezervasyonu var; çıkıştan sonra anonimleştirin.',
+        'confirm_merged' => 'Bu misafire birleştirilmiş :count profil de anonimleştirilir. Aynı kişi olduklarını denetleyin:',
+        'busy' => 'Şu anda bu misafire başka profil birleştiriliyor; hiçbir şey silinmedi. Yeniden deneyin.',
     ],
 
     'reports' => [

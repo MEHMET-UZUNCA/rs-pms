@@ -633,6 +633,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   SQLite ~0,4 sn.
   Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin,
   ona birleştirilmiş bütün profillerin ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
+- **Fidelio birleştirmesi (MERGEDTO_PROFILE_ID → `merged_into_id`):** sonraki okumada boşalır ya da değişirse bağ kaldırılır / yeni hedefe
+  geçer, profil özetleri ayrılır. Yalnız kaynağı kesin bağda: önceki ham kayıttaki MERGEDTO bugünkü bağın hedefidir ve profilin değişiklik
+  kaydında RS PMS birleştirmesi (`merged_into_id`) yoktur. Ötekine dokunulmaz; var olan bağın üstüne de yazılmaz. Anonim profile bağlanmaz.
 - **"Fidelio kaydı" ekranı (profil ve rezervasyon kartı → *Fidelio kaydı* düğmesi, salt okunur):** ham kayıttaki her kolon, değeri,
   RS PMS karşılığı (`App\Domain\Migration\FidelioColumns`, docs/fidelio/kolon-kolon.md'nin kopyası; eşitliğini test denetler) ve
   **Kullanılmıyor** işareti (aktarımın o kayıtta okumadığı dolu kolon — veri farkı kaydı — ya da belgede "Kullanılmaz"). Belgede olmayan

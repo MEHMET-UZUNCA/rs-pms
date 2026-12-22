@@ -547,14 +547,22 @@ class FidelioImporter
                 $this->touched['PROFILE_ID'] = true;
                 $known = $this->profiles[$legacy] ?? $this->existingProfile($legacy);
                 if ($known !== null) {
-                    $this->lockProfile($known);   // önce kilit, sonra anonimlik denetimi, sonra ham kayıt ve yazma
+                    $this->profiles[$legacy] = $known;
+                    $this->lockWithSurvivor($known);   // önce kilit, sonra anonimlik denetimi, sonra ham kayıt ve yazma
+                    $this->lockProfile($known);
                 }
                 // Birleştirildiği profil anonimse de: aynı kişi, ham verisi geri gelmez
-                if ($known !== null && $this->anonymizedLocked(array_filter([$known, $this->current($legacy)]))) {
+                if ($known !== null && $this->anonymizedPerson($known)) {
                     $stats['skipped']++;   // KVKK: anonimleştirilmiş profil yeniden doldurulmaz
                     $stats['skipped_reasons']['anonymized'] = ($stats['skipped_reasons']['anonymized'] ?? 0) + 1;
 
                     continue;
+                }
+                if ($known !== null && $this->unlinkFidelioMerge($known, $legacy, $target = $this->s($row, 'MERGEDTO_PROFILE_ID'))) {
+                    $stats['unmerged'] = ($stats['unmerged'] ?? 0) + 1;
+                    if ($target !== null && $target !== $legacy) {
+                        $links[] = [$known, 'merged_into_id', $target];   // profil RS PMS'te değişmiş diye yazılmasa da yeni hedef
+                    }
                 }
                 // Ham kayıt her okumada güncellenir: kayıt RS PMS'teki değişiklik yüzünden yazılmasa da
                 LegacyRawRecords::store($this->propertyId, 'profiles', 'PRO_ISV_PROFILEINFO', $legacy, [$row]);
@@ -590,6 +598,9 @@ class FidelioImporter
         $linked = 0;
         foreach ($links as [$id, $column, $target]) {
             if (isset($this->profiles[$target])) {
+                if ($column === 'merged_into_id' && ! $this->mergeable((int) $id, $target)) {
+                    continue;
+                }
                 DB::table('pms_profiles')->where('id', $id)->update([$column => $this->profiles[$target]]);
                 $linked++;
             }
@@ -767,6 +778,85 @@ class FidelioImporter
         if ($this->sliced) {
             $this->lockedProfiles[$id] = true;
         }
+    }
+
+    /**
+     * Profil ve birleştirildiği profil(ler) tek sorguyla, id sırasıyla (anonimleştirme ve birleştirmeyle aynı sıra). Kilit beklenirken
+     * başka profile birleştirildiyse yeni kalan profil de (en çok 3 tur). Dilimde lockSlice zaten kilitlemiştir.
+     */
+    private function lockWithSurvivor(int $id): void
+    {
+        $locked = [];
+        for ($round = 0; $round < 3; $round++) {
+            $ids = array_values(array_diff([$id, ...$this->survivorsOf($id)], $locked, array_keys($this->lockedProfiles)));
+            if (! $ids) {
+                return;
+            }
+            sort($ids);
+            DB::table('pms_profiles')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->pluck('id');
+            array_push($locked, ...$ids);
+        }
+    }
+
+    /** @return list<int> birleştirildiği profil(ler), sonuncusu kalan profil */
+    private function survivorsOf(int $id): array
+    {
+        $out = [];
+        while (($next = DB::table('pms_profiles')->where('id', $id)->value('merged_into_id')) !== null && ! in_array((int) $next, $out, true)) {
+            $out[] = $id = (int) $next;
+        }
+
+        return $out;
+    }
+
+    /** Profil anonim mi; bireyselse birleştirildiği profil de (aynı kişi). Çağıran kilitlemiştir (lockWithSurvivor). */
+    private function anonymizedPerson(int $id): bool
+    {
+        $individual = DB::table('pms_profiles')->where('id', $id)->value('type') === 'individual';
+
+        return $this->anonymized($individual ? [$id, ...$this->survivorsOf($id)] : [$id]) !== [];
+    }
+
+    /**
+     * Fidelio'da birleştirme geri alındı ya da hedefi değişti (MERGEDTO_PROFILE_ID): aktarımın kurduğu bağ kaldırılır, yeni hedef varsa
+     * ikinci geçişte bağlanır. Yalnız kaynağı kesinse: önceki okumanın ham kaydındaki MERGEDTO bugünkü bağın hedefi ve RS PMS'te
+     * birleştirme izi (değişiklik kaydı) yok. Elle yapılan ya da kaynağı belirsiz bağa dokunulmaz.
+     */
+    private function unlinkFidelioMerge(int $id, string $legacy, ?string $target): bool
+    {
+        $linked = DB::table('pms_profiles')->where('id', $id)->value('merged_into_id');
+        if ($linked === null) {
+            return false;
+        }
+        $before = trim((string) (LegacyRawRecords::get($this->propertyId, 'profiles', $legacy)['common']['MERGEDTO_PROFILE_ID'] ?? ''));
+        if ($before === '' || $before === (string) $target || ($this->profiles[$before] ?? $this->existingProfile($before)) !== (int) $linked || $this->mergedInPms($id)) {
+            return false;
+        }
+        $survivors = $this->survivorsOf($id);
+        DB::table('pms_profiles')->where('id', $id)->update(['merged_into_id' => null, 'merged_at' => null]);
+        DB::table('pms_profiles')->where('id', $id)->where('status', 'merged')->update(['status' => 'active']);
+        // Özetler ayrılır: eski kalan profilden düşer, profilin kendisine döner
+        if (DB::table('pms_legacy_profile_stats')->where('profile_id', $id)->exists() || DB::table('pms_legacy_late_stays')->where('profile_id', $id)->exists()) {
+            $this->restat((int) end($survivors));
+            $this->restat($id);
+        }
+
+        return true;
+    }
+
+    /** RS PMS ekranında birleştirilmiş mi: birleştirme, düşen profilin değişiklik kaydına merged_into_id yazar (aktarım yazmaz). */
+    private function mergedInPms(int $id): bool
+    {
+        return DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $id)->where('new_values', 'like', '%"merged_into_id"%')->exists();
+    }
+
+    /** Fidelio birleştirmesi bağlanabilir mi: var olan bağ (ör. RS PMS'te elle) ezilmez; anonim profil kalan profil olamaz (KVKK). */
+    private function mergeable(int $id, string $target): bool
+    {
+        $linked = DB::table('pms_profiles')->where('id', $id)->value('merged_into_id');
+        $to = $this->profiles[$target];
+
+        return ($linked === null || (int) $linked === $to) && $this->anonymized([$to, ...$this->survivorsOf($to)]) === [];
     }
 
     /**

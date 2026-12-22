@@ -109,11 +109,14 @@ class LegacyRawRecords
         return $out;
     }
 
-    /** @param list<string> $legacyIds */
-    public static function forget(int $propertyId, string $entity, array $legacyIds, string $system = 'fidelio'): void
+    /** @param list<string> $legacyIds @return int silinen kayıt */
+    public static function forget(int $propertyId, string $entity, array $legacyIds, string $system = 'fidelio'): int
     {
+        $deleted = 0;
         foreach (array_chunk($legacyIds, 500) as $ids) {
-            DB::table(self::TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)->where('entity', $entity)->whereIn('legacy_id', $ids)->delete();
+            $deleted += DB::table(self::TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)->where('entity', $entity)->whereIn('legacy_id', $ids)->delete();
         }
+
+        return $deleted;
     }
 }

@@ -33,34 +33,86 @@ class ProfileAnonymizer
         if ($this->onActiveReservation($profile->id)) {
             throw new RuntimeException(__('pms.kvkk.has_active'));
         }
-        DB::transaction(function () use ($profile, $userId, $reason) {
-            ProfileMergeService::lockWithReservations(ProfileMergeService::chainIds($profile->id));   // birleştirilmişler de: ham verileri silinir
-            if ($this->onActiveReservation($profile->id)) {   // kilit beklenirken rezervasyon gelmiş olabilir (aktarım, eşitleme)
-                throw new RuntimeException(__('pms.kvkk.has_active'));
+        // Zincir kilitten önce okunur; kilit beklenirken başka profil birleştirildiyse hiçbir şey yazılmadan yeni zincirle baştan alınır
+        // (eksik profili sonradan kilitlemek id sırasını bozar, 1213 doğurur)
+        for ($round = 0; $round < self::LOCK_ROUNDS; $round++) {
+            if (DB::transaction(fn () => $this->anonymizeChain($profile, $userId, $reason))) {
+                return;
             }
-            $this->scrubInterfaceLogs($profile);   // SORU-27: ad, profil temizlenmeden önce okunur
-            $profile->update(array_fill_keys(self::CLEAR, null) + ['last_name' => 'Anonim', 'display_name' => 'Anonim #'.$profile->id,
-                'store_private_data' => false, 'marketing_consent' => false, 'no_mailing' => true, 'no_emailing' => true, 'updated_by' => $userId,
-                'anonymized_at' => now()]);   // aktarım, eşitleme, tarama bir daha doldurmaz (isAnonymized)
-            DB::table('pms_profile_communications')->where('profile_id', $profile->id)->delete();
-            DB::table('pms_profile_addresses')->where('profile_id', $profile->id)->delete();
-            DB::table('pms_profile_identities')->where('profile_id', $profile->id)->delete();
-            // Güvenlik G-3: profile bağlı taramaların okunan MRZ'si, tanı metni ve önerileri (belge no, ad, doğum tarihi) silinir
-            DB::table('pms_scan_inbox')->where('profile_id', $profile->id)->update(['mrz' => null, 'ocr_excerpt' => null, 'suggestions' => null, 'updated_at' => now()]);
-            DB::table('pms_payment_tokens')->where('profile_id', $profile->id)->delete();
-            DB::table('pms_reservations')->where('profile_id', $profile->id)->update(['booker_name' => null]);
-            DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profile->id)->update(['old_values' => null, 'new_values' => null]);
-            $this->scrubLegacyRaw($profile);
-            Audit::record('profile', $profile->id, 'anonymized', null, ['reason' => $reason], null, $profile->property_id);
-        });
+        }
+        throw new RuntimeException(__('pms.kvkk.busy'));
+    }
+
+    /** Zincir kilit beklenirken değişirse en çok kaç kez baştan alınır. */
+    private const LOCK_ROUNDS = 3;
+
+    /**
+     * Anonimleştirmede birlikte temizlenecek birleştirilmiş profiller (onay penceresi).
+     *
+     * @return Collection<int, object{id: int, display_name: string, legacy_id: ?string}>
+     */
+    public static function mergedProfiles(int $profileId): Collection
+    {
+        return DB::table('pms_profiles')->whereIn('id', array_slice(ProfileMergeService::chainIds($profileId), 1))->orderBy('id')->get(['id', 'display_name', 'legacy_id']);
+    }
+
+    /** İşlem içinde; zincir kilit beklenirken değiştiyse yazmadan false. */
+    private function anonymizeChain(Profile $profile, ?int $userId, string $reason): bool
+    {
+        $chain = ProfileMergeService::chainIds($profile->id);
+        ProfileMergeService::lockWithReservations($chain);   // birleştirilmişler de; rezervasyonlar, sonra profiller, id sırasıyla
+        if (ProfileMergeService::chainIds($profile->id) !== $chain) {
+            return false;
+        }
+        if ($this->onActiveReservation($profile->id)) {   // kilit beklenirken rezervasyon gelmiş olabilir (aktarım, eşitleme)
+            throw new RuntimeException(__('pms.kvkk.has_active'));
+        }
+        $deleted = [];
+        // Birleştirilmiş profiller aynı kişidir: kendi kayıtları da aynı kurallarla temizlenir ("birleştirildi" bağı kalır)
+        foreach (Profile::withTrashed()->whereIn('id', $chain)->where('id', '!=', $profile->id)->orderBy('id')->get() as $merged) {
+            $this->scrubPerson($merged, $userId, $deleted);
+        }
+        $this->scrubPerson($profile, $userId, $deleted);
+        // Değişiklik kaydındaki değerler (birleştirme kaydındaki ad dahil)
+        DB::table('pms_audit_logs')->where('auditable_type', 'profile')->whereIn('auditable_id', $chain)->update(['old_values' => null, 'new_values' => null]);
+        $this->scrubLegacyRaw($profile, $deleted);
+        // Yalnız profil no'ları ve sayılar: kişisel veri yok
+        Audit::record('profile', $profile->id, 'anonymized', null, ['reason' => $reason, 'merged_profiles' => array_slice($chain, 1), 'deleted' => array_filter($deleted)], null, $profile->property_id);
+
+        return true;
+    }
+
+    /**
+     * Tek profilin kişisel alanları ve alt kayıtları (kilit ve denetim çağıranda).
+     *
+     * @param  array<string, int>  $deleted  silinen / temizlenen kayıt sayıları (eklenir)
+     */
+    private function scrubPerson(Profile $profile, ?int $userId, array &$deleted): void
+    {
+        $count = function (string $key, int $n) use (&$deleted) {
+            $deleted[$key] = ($deleted[$key] ?? 0) + $n;
+        };
+        $count('interface_logs', $this->scrubInterfaceLogs($profile));   // SORU-27: ad, profil temizlenmeden önce okunur
+        $profile->update(array_fill_keys(self::CLEAR, null) + ['last_name' => 'Anonim', 'display_name' => 'Anonim #'.$profile->id,
+            'store_private_data' => false, 'marketing_consent' => false, 'no_mailing' => true, 'no_emailing' => true, 'updated_by' => $userId,
+            'anonymized_at' => now()]);   // aktarım, eşitleme, tarama bir daha doldurmaz (isAnonymized)
+        foreach (['communications' => 'pms_profile_communications', 'addresses' => 'pms_profile_addresses', 'identities' => 'pms_profile_identities',
+            'payment_tokens' => 'pms_payment_tokens'] as $key => $table) {
+            $count($key, DB::table($table)->where('profile_id', $profile->id)->delete());
+        }
+        // Güvenlik G-3: profile bağlı taramaların okunan MRZ'si, tanı metni ve önerileri (belge no, ad, doğum tarihi) silinir
+        $count('scans', DB::table('pms_scan_inbox')->where('profile_id', $profile->id)->update(['mrz' => null, 'ocr_excerpt' => null, 'suggestions' => null, 'updated_at' => now()]));
+        DB::table('pms_reservations')->where('profile_id', $profile->id)->update(['booker_name' => null]);
     }
 
     /**
      * Eski PMS veri farkı raporundaki ham değerler (docs/06 §6.8): profilin, ona birleştirilmiş profillerin ve rezervasyonlarının
      * ham kaydı ile pms_legacy_extras.data değerleri silinir
      * (fark listesi ve "görüldü" izi kalır, sayım değişmez), bu değerler pms_legacy_field_gaps.examples'tan çıkarılır.
+     *
+     * @param  array<string, int>  $deleted  silinen kayıt sayıları (eklenir)
      */
-    private function scrubLegacyRaw(Profile $profile): void
+    private function scrubLegacyRaw(Profile $profile, array &$deleted): void
     {
         $refs = [];
         $chain = ProfileMergeService::chainIds($profile->id);   // aynı kişi: Fidelio numarası birleştirilen profilde kalır
@@ -94,7 +146,7 @@ class ProfileAnonymizer
                     $values[trim($v)] = true;
                 }
             }
-            LegacyRawRecords::forget((int) $profile->property_id, $entity, $ids);
+            $deleted['raw_'.$entity] = LegacyRawRecords::forget((int) $profile->property_id, $entity, $ids);
         }
         foreach ($refs as [$entity, $legacy]) {
             $q = DB::table('pms_legacy_extras')->where('property_id', $profile->property_id)->where('entity', $entity)->where('legacy_id', $legacy);
@@ -105,7 +157,7 @@ class ProfileAnonymizer
                     }
                 }
             }
-            $q->update(['data' => '{}', 'updated_at' => now()]);
+            $deleted['legacy_extras'] = ($deleted['legacy_extras'] ?? 0) + (clone $q)->whereNotIn('data', ['{}', '[]'])->update(['data' => '{}', 'updated_at' => now()]);
         }
         if (! $values) {
             return;
@@ -152,12 +204,14 @@ class ProfileAnonymizer
     /** Etkin durumlar: gelecek / bekleyen geliş ve konaklayan (HATA-132). */
     public const ACTIVE_STATUSES = ['confirmed', 'tentative', 'waitlist', 'inquiry', 'in_house'];
 
-    /** HATA-132: profil etkin bir rezervasyonda ana misafir ya da refakatçi (pms_reservation_guests) mi. */
+    /** HATA-132: profil (ya da ona birleştirilmiş profil) etkin bir rezervasyonda ana misafir ya da refakatçi (pms_reservation_guests) mi. */
     public function onActiveReservation(int $profileId): bool
     {
-        return DB::table('pms_reservations')->where('profile_id', $profileId)->whereIn('status', self::ACTIVE_STATUSES)->exists()
+        $chain = ProfileMergeService::chainIds($profileId);   // Fidelio'da birleştirilenin rezervasyonu kendi profilinde kalır
+
+        return DB::table('pms_reservations')->whereIn('profile_id', $chain)->whereIn('status', self::ACTIVE_STATUSES)->exists()
             || DB::table('pms_reservation_guests as g')->join('pms_reservations as r', 'r.id', '=', 'g.reservation_id')
-                ->where('g.profile_id', $profileId)->whereIn('r.status', self::ACTIVE_STATUSES)->exists();
+                ->whereIn('g.profile_id', $chain)->whereIn('r.status', self::ACTIVE_STATUSES)->exists();
     }
 
     public function scrubInterfaceLogs(Profile $profile): int
@@ -298,6 +352,13 @@ class ProfileAnonymizer
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pms_reservation_guests as g')->join('pms_reservations as r', 'r.id', '=', 'g.reservation_id')
                 ->whereColumn('g.profile_id', 'p.id')
                 ->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', self::ACTIVE_STATUSES)))
-            ->orderBy('p.id')->pluck('p.id');
+            ->orderBy('p.id')->pluck('p.id')
+            ->reject(function ($id) use ($limit) {   // birleştirilmiş profilde kalmış yakın tarihli konaklama da korur
+                $merged = array_slice(ProfileMergeService::chainIds((int) $id), 1);
+                $recent = fn ($q) => $q->where(fn ($w) => $w->where('r.departure_date', '>=', $limit)->orWhereIn('r.status', self::ACTIVE_STATUSES));
+
+                return $merged && ($recent(DB::table('pms_reservations as r')->whereIn('r.profile_id', $merged))->exists()
+                    || $recent(DB::table('pms_reservation_guests as g')->join('pms_reservations as r', 'r.id', '=', 'g.reservation_id')->whereIn('g.profile_id', $merged))->exists());
+            })->values();
     }
 }
