@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Tekil profil göçü 3+ kopyada da çalışır** (yeniden inceleme Y3): ayrılan her tekrar kendi değerini alır (`<eski kimlik>#<profil id>`,
+  1062 yok); yeniden çalıştırmada önceki tekrar raporu ezilmez; geri alma ayrılanları eski sistem / kimliğe döndürür. Göç henüz yayında
+  değildi ve 3+ kopyada yarıda kalıyordu; yerinde düzeltildi (ilk sürümün ayırdıkları da geri alınabilir). (M.U)
 - **Fidelio deneme partisi** (inceleme): *Ayarlar → Fidelio aktarımı → Bağlantı → Deneme partisi* en yeni 100 profili gerçek aktarım
   yolundan geçirip geri alır; okunan, yeni, güncellenen, korunan (RS PMS'te değişmiş), kesilen ve hatalı sayısını gösterir, hiçbir şey
   yazmaz. Aktarım ya da canlı eşitleme sürerken çalışmaz. (M.U)

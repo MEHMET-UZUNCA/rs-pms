@@ -205,7 +205,9 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     değişikliği kazanır (parti imleci ilerletmez, okuduğu kayıtlar yazılmış olur, notta yazar).
   - Profilde (tesis, eski sistem, eski kimlik) tekildir (`pms_profiles_legacy_unique`). Yine de yarışta aynı profil açılmışsa aktarım var
     olan satırı günceller. Göç öncesi var olan tekrarlar silinmez, birleştirilmez: en eskisi bağlı kalır, diğerleri `fidelio_dup` sistemine
-    ayrılır ve raporlanır (pms_settings `legacy_duplicate_profiles`); ekran personel Profiller'den birleştirene dek uyarır.
+    `<eski kimlik>#<profil id>` ile ayrılır (3 ve daha çok kopyada da her biri tekil) ve raporlanır (pms_settings `legacy_duplicate_profiles`;
+    yeniden çalıştırmada önceki rapor ezilmez, eklenir). Ekran personel Profiller'den birleştirene dek uyarır. Göç geri alınırsa
+    ayrılanlar eski sistem / kimliğe döner.
   - 30 dakikadan uzun süren parti yarıda kalmış sayılır ve sonraki turda yeniden denenir.
 - **Varlık ayarları** (hepsi ekrandan; komut satırı gerekmez):
   - uyarlanır parti büyüklüğü açık / kapalı (varsayılan açık);

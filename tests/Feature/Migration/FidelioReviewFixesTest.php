@@ -548,18 +548,31 @@ class FidelioReviewFixesTest extends DomainTestCase
     {
         $migration = require base_path('database/migrations/2026_12_28_140000_profile_legacy_unique.php');
         $migration->down();
-        $ins = fn (string $name) => DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'status' => 'active',
-            'last_name' => $name, 'display_name' => $name, 'legacy_system' => 'fidelio', 'legacy_id' => '81', 'created_at' => now(), 'updated_at' => now()]);
+        $ins = fn (string $name, string $legacy = '81') => DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'status' => 'active',
+            'last_name' => $name, 'display_name' => $name, 'legacy_system' => 'fidelio', 'legacy_id' => $legacy, 'created_at' => now(), 'updated_at' => now()]);
         $first = $ins('BIR');
         $second = $ins('IKI');
+        $third = $ins('UC');   // 3+ kopya: ayrılanlar da birbirinden farklı olmalı (1062 yok)
+        // Önceki koşudan kalan rapor ezilmez
+        DB::table('pms_settings')->insert(['property_id' => null, 'key' => 'legacy_duplicate_profiles', 'created_at' => now(), 'updated_at' => now(),
+            'value' => json_encode(['duplicates' => [['property_id' => $this->property, 'legacy_id' => '70', 'kept' => 1, 'detached' => [2]]], 'at' => '2026-12-01 10:00:00'])]);
         $migration->up();
-        $this->assertSame([['fidelio', '81'], ['fidelio_dup', '81']], DB::table('pms_profiles')->whereIn('id', [$first, $second])->orderBy('id')->get()
-            ->map(fn ($r) => [$r->legacy_system, $r->legacy_id])->all());
+        $rows = DB::table('pms_profiles')->whereIn('id', [$first, $second, $third])->orderBy('id')->get()->map(fn ($r) => [$r->legacy_system, $r->legacy_id])->all();
+        $this->assertSame([['fidelio', '81'], ['fidelio_dup', '81#'.$second], ['fidelio_dup', '81#'.$third]], $rows);
         $report = json_decode((string) DB::table('pms_settings')->whereNull('property_id')->where('key', 'legacy_duplicate_profiles')->value('value'), true);
-        $this->assertSame([['property_id' => $this->property, 'legacy_id' => '81', 'kept' => $first, 'detached' => [$second]]], $report['duplicates']);
+        $this->assertSame([['property_id' => $this->property, 'legacy_id' => '70', 'kept' => 1, 'detached' => [2]],
+            ['property_id' => $this->property, 'legacy_system' => 'fidelio', 'legacy_id' => '81', 'kept' => $first, 'detached' => [$second, $third]]], $report['duplicates']);
         $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
-        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-legacy-duplicates', false)->assertSee('#'.$first.' ← #'.$second, false);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-legacy-duplicates', false)->assertSee('#'.$first.' ← #'.$second.', #'.$third, false);
+
+        // Geri alma ayrılanları eski hâline döndürür; yeniden çalıştırma aynı sonucu verir, raporda çift kayıt olmaz
+        $migration->down();
+        $this->assertSame(3, DB::table('pms_profiles')->whereIn('id', [$first, $second, $third])->where('legacy_system', 'fidelio')->where('legacy_id', '81')->count());
+        $migration->up();
+        $report = json_decode((string) DB::table('pms_settings')->whereNull('property_id')->where('key', 'legacy_duplicate_profiles')->value('value'), true);
+        $this->assertCount(2, $report['duplicates']);
+        $this->assertSame(2, DB::table('pms_profiles')->whereIn('id', [$second, $third])->where('legacy_system', 'fidelio_dup')->count());
     }
 
     /** 10: parti sürerken yapılan en yeniden başlatma, başlangıç kimliği ya da strateji değişikliği kazanır (imleç sürümü). */
