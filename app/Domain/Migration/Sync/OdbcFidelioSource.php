@@ -126,15 +126,21 @@ class OdbcFidelioSource implements FidelioSource
     public function page(string $entity, array $window, int $limit): iterable
     {
         $sql = $this->pageSql($entity, $window, $limit);
+        $rows = $this->rows($sql);
+        $this->windowRows = count($rows);
         if ($entity !== 'reservations') {
-            return $this->fetch($sql);
+            return $rows;
         }
-        $ids = [];
-        foreach ($this->fetch($sql) as $row) {
-            $ids[] = (string) $row['RESERVATION_ID'];
-        }
+        $ids = array_map(fn ($row) => (string) $row['RESERVATION_ID'], $rows);
 
         return $ids ? $this->rowsByIds('reservations', $ids) : [];
+    }
+
+    private int $windowRows = 0;
+
+    public function windowRows(): int
+    {
+        return $this->windowRows;
     }
 
     /** @param array<string, mixed> $window */

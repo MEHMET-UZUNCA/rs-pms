@@ -357,4 +357,62 @@ class FidelioReviewFixesTest extends DomainTestCase
             ColumnLengths::fake(null);
         }
     }
+
+    /** @return list<array<string, mixed>> $n profil, saatte bir, kimlik 5001.. */
+    private function dense(int $n, int $everyHours = 1): array
+    {
+        $base = strtotime('2020-01-01 08:00:00');
+
+        return array_map(fn ($i) => ['PROFILE_ID' => (string) (5000 + $i), 'NAME1' => 'AD'.$i, 'NAME2' => 'TEST', 'PROFILE_INTERNALCATEGORY' => '4',
+            'CREATIONDATE' => date('Y-m-d H:i:s', $base + $i * 3600 * $everyHours), 'ACTIVE_STATUS' => '1'], range(1, $n));
+    }
+
+    /** 6: dolu gelen pencere görülen sıklığa küçülür (kimlik genişliği ve gün sayısı); seyrekte büyür. */
+    public function test_full_window_shrinks_to_the_density_seen(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(300));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        $set = fn (array $v) => DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update($v);
+        $set(['batch_size' => 50, 'start_batch' => 50, 'adaptive' => false, 'span' => 100000, 'strategy' => 'id']);
+        $c = $sync->runBatch($this->property, 'profiles');   // 5001..5300 yoğun: 50 kayıt 50 kimliğe sığar
+        $this->assertSame(50, (int) $c->last_rows);
+        $this->assertLessThanOrEqual(200, (int) $c->span, 'genişlik sıklığa inmeli (kapladığı aralığın iki katı)');
+        $this->assertGreaterThanOrEqual(50, (int) $c->span);
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame([50, 5201], [(int) $c->last_rows, (int) $c->last_id]);   // atlama yok
+        $this->assertLessThanOrEqual(200, max(array_map(fn ($w) => (int) ($w['span'] ?? 0), array_slice($this->source->windows, 1))));   // Oracle'a dar pencere
+
+        // Tarih penceresi: saatte bir profil, 366 günlük pencere dolu gelir → gün sayısı gördüğü 2-3 güne iner
+        $sync->configure($this->property, 'profiles', ['strategy' => 'date', 'start_date' => '2020-01-14']);
+        $sync->control($this->property, 'profiles', 'restart');
+        $set(['window_days' => 366]);
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(50, (int) $c->last_rows);
+        $this->assertLessThanOrEqual(6, (int) $c->window_days);   // 50 kayıt ≈ 2-3 gün; iki katı
+        for ($i = 0; $i < 60 && $c->status !== 'done' && $c->phase === 'dated'; $i++) {
+            $c = $sync->runBatch($this->property, 'profiles');
+        }
+        $this->assertSame(300, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());   // pencere küçülse de hiçbir gün atlanmadı
+    }
+
+    /** 13: "dolu" satır sayısıyla anlaşılır (aynı kimliğin birden çok satırı pencereyi doldurduğunda geri kalan kimlikler atlanmaz). */
+    public function test_full_is_judged_by_rows_not_distinct_ids(): void
+    {
+        $rows = [];
+        foreach ($this->dense(12) as $r) {
+            $rows[] = $r;
+            $rows[] = $r;   // view aynı profili iki satır döndürüyor (ör. birleşik kolon)
+        }
+        $this->source = new FakeFidelioSource($rows);
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 6, 'start_batch' => 6, 'adaptive' => false, 'span' => 100, 'strategy' => 'id']);
+        for ($i = 0; $i < 20 && ($c = $sync->runBatch($this->property, 'profiles'))->status !== 'done'; $i++) {
+        }
+        $this->assertSame(12, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());
+    }
 }

@@ -25,6 +25,12 @@ interface FidelioSource
     public function page(string $entity, array $window, int $limit): iterable;
 
     /**
+     * Son page() çağrısında pencere sorgusunun döndürdüğü satır sayısı (ROWNUM tavanıyla karşılaştırılır). "Dolu" buna göre anlaşılır,
+     * ayrık kimlik sayısına göre değil: aynı kimliğin birden çok satırı pencereyi doldurduğunda geri kalan kimlikler atlanmasın.
+     */
+    public function windowRows(): int;
+
+    /**
      * Profil başına Fidelio konaklama / gelir özeti (kimlik listesiyle): PROFILE_ID, STAYS, NIGHTS, FIRST_STAY, LAST_STAY, ROOM_REVENUE,
      * OTHER_REVENUE; yalnız $before'dan önce ayrılanlar.
      *

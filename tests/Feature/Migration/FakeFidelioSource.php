@@ -123,6 +123,13 @@ class FakeFidelioSource implements FidelioSource
         };
     }
 
+    public int $windowRows = 0;
+
+    public function windowRows(): int
+    {
+        return $this->windowRows;
+    }
+
     /** OdbcFidelioSource::pageSql ile aynı pencere, süzme ve sıralama, PHP'de. */
     public function page(string $entity, array $window, int $limit): iterable
     {
@@ -161,6 +168,7 @@ class FakeFidelioSource implements FidelioSource
             ? [$key($b[$keyColumn]), (int) $b[$idColumn]] <=> [$key($a[$keyColumn]), (int) $a[$idColumn]]
             : (int) $b[$idColumn] <=> (int) $a[$idColumn]);
         $keep = array_slice($keep, 0, $limit);
+        $this->windowRows = count($keep);
         if ($entity === 'reservations') {
             $ids = array_map(fn ($r) => (string) $r['RESERVATION_ID'], $keep);
             $keep = array_values(array_filter($this->reservations, fn ($r) => in_array((string) $r['RESERVATION_ID'], $ids, true)));

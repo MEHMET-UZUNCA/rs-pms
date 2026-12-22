@@ -503,7 +503,7 @@ class FidelioSyncService
             $update['last_key'] = $meta['oldest'];
         }
 
-        $full = $records >= $limit;
+        $full = $source->windowRows() >= $limit;   // satırla (ayrık kimlikle değil): tavana değen pencere hep dolu sayılır
         $slowWindow = $windowMs > (int) $c->target_seconds * 1000;
         $next = $phase === 'dated' && $c->entity === 'profiles' ? 'undated' : null;
 
@@ -511,6 +511,12 @@ class FidelioSyncService
             if ($full) {
                 $update['last_key'] = $meta['last_key'];
                 $update['last_id'] = $meta['last_id'];
+                // Dolu: gün sayısı görülen sıklığa iner (pencere üstünden okunan en eski kayda kadarın iki katı: parti büyüyebilsin;
+                // pencere başı imlecin gerisine düşmez)
+                if ($meta['last_key'] !== null) {
+                    $seen = (int) ceil((strtotime($window['to'].' 00:00:00') - strtotime((string) $meta['last_key'])) / 86400);
+                    $update['window_days'] = max(self::MIN_DAYS, min($days, 2 * $seen));
+                }
             } else {
                 $from = $window['from'];
                 $update = ['window_to' => $from, 'last_id' => null, 'window_days' => $slowWindow ? max(self::MIN_DAYS, intdiv($days, 2))
@@ -526,7 +532,11 @@ class FidelioSyncService
             $floor = $c->floor_id !== null ? (int) $c->floor_id + 1 : 1;
             $nextUpper = $full ? (int) $meta['min_id'] : max($lower, $floor);
             $update['last_id'] = (string) $nextUpper;
-            $update['span'] = $slowWindow ? max(self::MIN_SPAN, intdiv($span, 2)) : (! $full && $records < $limit / 2 ? min(self::MAX_SPAN, $span * 2) : $span);
+            // Dolu: genişlik görülen sıklığa iner (bu partinin kapladığı kimlik aralığının iki katı: parti büyüyebilsin); seyrek: ikiye
+            // katlanır; yavaş: yarıya
+            $seen = $full && $meta['min_id'] !== null ? 2 * ((int) $window['upper'] - (int) $meta['min_id']) : $span;
+            $update['span'] = $slowWindow ? max(self::MIN_SPAN, min(intdiv($span, 2), max(self::MIN_SPAN, $seen)))
+                : ($full ? max(self::MIN_SPAN, min($span, $seen)) : ($records < $limit / 2 ? min(self::MAX_SPAN, $span * 2) : $span));
             if ($nextUpper <= $floor) {
                 $update['status'] = 'done';
             }

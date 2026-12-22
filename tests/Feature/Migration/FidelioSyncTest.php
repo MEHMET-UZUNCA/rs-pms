@@ -91,10 +91,10 @@ class FidelioSyncTest extends DomainTestCase
             $seen[] = [(int) $c->last_rows, $c->phase, $c->last_id, (int) $c->span, $c->status, array_values(array_diff($this->legacyIds(), $before))];
         }
         $this->assertSame([
-            [2, 'id', '1005', 200, 'active', ['1005', '1006']],            // en büyük kimlik 1006 bir kez okundu; pencere [807, 1007)
-            [2, 'id', '1003', 200, 'active', ['1001', '1003', '1004']],    // 1004'ün birleştirme hedefi 1001 kimlikle getirildi
-            [2, 'id', '1001', 200, 'active', ['1002']],
-            [0, 'id', '801', 400, 'active', []],                           // boş pencere: altına geçilir, pencere genişler
+            [2, 'id', '1005', 50, 'active', ['1005', '1006']],             // en büyük kimlik 1006 bir kez okundu; pencere [807, 1007) dolu: sıklığa iner
+            [2, 'id', '1003', 50, 'active', ['1001', '1003', '1004']],     // 1004'ün birleştirme hedefi 1001 kimlikle getirildi
+            [2, 'id', '1001', 50, 'active', ['1002']],
+            [0, 'id', '951', 100, 'active', []],                           // boş pencere: altına geçilir, pencere genişler
         ], $seen);
         $this->assertSame('1006', $this->cursor('profiles')->start_id);
         $this->assertSame([['strategy' => 'id', 'upper' => '1007', 'span' => 200, 'floor' => null, 'null_dates' => false, 'stop_at' => null]], array_slice($this->source->windows, 0, 1));
@@ -182,9 +182,9 @@ class FidelioSyncTest extends DomainTestCase
         DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update(['span' => 400, 'target_seconds' => 0]);   // her pencere "yavaş"
         $this->source->sleepMs = 5;
         $c = $this->sync->runBatch($this->property, 'profiles');
-        $this->assertSame([2, 200, '1005'], [(int) $c->last_rows, (int) $c->span, $c->last_id]);
+        $this->assertSame([2, 50, '1005'], [(int) $c->last_rows, (int) $c->span, $c->last_id]);   // yavaş ve dolu: yarıya ve sıklığa (en az 50)
         $c = $this->sync->runBatch($this->property, 'profiles');
-        $this->assertSame([100, '1003'], [(int) $c->span, $c->last_id]);
+        $this->assertSame([50, '1003'], [(int) $c->span, $c->last_id]);
         $this->assertNotNull($c->last_window_ms);
         $this->assertSame(2, (int) $c->windows);
         $this->source->sleepMs = 0;
@@ -211,11 +211,13 @@ class FidelioSyncTest extends DomainTestCase
         }
         $this->assertSame([
             [1, 'dated', '2024-02-29 12:00:00', null, '2024-01-31', 30],                    // [31.01, 01.03): 1004; pencere bitti
-            [2, 'dated', '2024-01-15 23:59:00', '1006', '2024-01-31', 30],                  // 1003, sonra aynı anda büyük kimlik 1006
+            [2, 'dated', '2024-01-15 23:59:00', '1006', '2024-01-31', 30],                  // 1003, sonra aynı anda büyük kimlik 1006 (dolu; görülen sıklık ×2 = 32 ≥ 30)
             [2, 'dated', '2024-01-03 10:00:00', '1001', '2024-01-31', 30],                  // 1002, 1001 (pencere içinde keyset)
             [0, 'dated', '2024-01-01 00:00:00', null, '2024-01-01', 60],                    // boş pencere: geriye geçer, pencere genişler
         ], $seen);
-        $c = $this->sync->runBatch($this->property, 'profiles');   // [01.12.2023 (durma tarihi), 01.01.2024): boş, sınıra değdi → tarihsizler
+        for ($i = 0; $i < 6 && $c->phase === 'dated'; $i++) {   // boş pencereler 01.12.2023'e (durma tarihi) dek, sınıra değince → tarihsizler
+            $c = $this->sync->runBatch($this->property, 'profiles');
+        }
         $this->assertSame(['undated', '2023-12-01'], [$c->phase, substr((string) $c->window_to, 0, 10)]);
         foreach ($this->source->windows as $w) {   // pencere hep sınırlı
             $this->assertTrue($w['strategy'] === 'id' || ($w['from'] >= '2023-12-01' && $w['to'] > $w['from']));

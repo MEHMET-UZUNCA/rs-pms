@@ -159,11 +159,15 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
       yazılır (`start_id`); ekrandaki *Başlangıç ID* ile elle de girilebilir. *En yeniden başla* aynı başlangıçtan başlar;
       alan boşaltılıp kaydedilirse en büyük kimlik yeniden okunur.
     - Parti dolarsa sıradaki pencerenin üstü okunan en küçük kimliktir; dolmazsa pencerenin altına geçilir. Kimlik 1'e inince *Bitti*.
+      "Dolu" pencere sorgusunun döndürdüğü satır sayısıyla anlaşılır (ROWNUM tavanına değdi mi), ayrık kimlik sayısıyla değil: view aynı
+      kimliği birden çok satırla döndürse de pencerenin geri kalanı atlanmaz.
     - Genişlik başlangıçta 200 (100'lük parti için). Pencere yarıdan az kayıt getirirse (kimlik boşlukları) ikiye katlanır (en çok 100.000);
-      pencere okuması hedef süreyi aşarsa yarıya iner (en az 50).
+      dolu gelirse görülen sıklığa iner (partinin kapladığı kimlik aralığının iki katı: yoğun bölgede Oracle geniş aralığı taramaz, parti
+      yine büyüyebilir); pencere okuması hedef süreyi aşarsa yarıya iner (en az 50).
     - Tarihi boş profiller de aynı pencerede gelir; ayrı adım yok. *En eski tarih* verilirse daha eski tarihli profiller pencerede süzülür.
   - **Tarih penceresi** (seçenek): `CREATIONDATE >= :başlangıç AND CREATIONDATE < :bitiş` (varsayılan 7 gün), pencere içinde
-    `(CREATIONDATE, PROFILE_ID)` keyset. Pencere bitince geriye kayar; az kayıtta gün sayısı ikiye katlanır (en çok 366), yavaşsa yarıya iner.
+    `(CREATIONDATE, PROFILE_ID)` keyset. Pencere bitince geriye kayar; az kayıtta gün sayısı ikiye katlanır (en çok 366), yavaşsa yarıya iner,
+    dolu gelirse görülen sıklığa iner (pencere üstünden okunan en eski kayda kadarki günlerin iki katı; pencere başı imlecin gerisine düşmez).
     İlk pencerenin üstü *Başlangıç tarihi* (boşsa yarın; rezervasyonda 3 yıl sonrası). *En eski tarihe* ya da 1990'a inince tarihi boş
     profiller kimlik penceresiyle okunur.
   - Rezervasyon gece başına satırdır: pencere `GROUP BY RESERVATION_ID` ile rezervasyon kimliklerini seçer, geceleri sonra kimlikle okunur.
