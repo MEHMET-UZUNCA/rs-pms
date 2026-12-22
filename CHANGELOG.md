@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **FD-12: aynı folyodaki ikinci fatura birincinin ödemesini yeniden göstermez;** ödemeler önce kesilmiş faturalara sayılır, kalan yazılır.
+- **FD-14: hesap kapatma folyoyu kilitleyip bakiyeyi yeniden okur;** o sırada yazılan masraf kapalı hesapta ödenmemiş kalmaz. Aynı düzeltme
+  misafir çıkışında.
+- **FD-16: departman kodunun "Kapalı" bayrakları sunucuda da uygulanır:** Ödemelerde (folyo, cari hesap, hediye çeki satışı), Cari hesapta ve
+  Ön kayıtta — son ikisi ayarda vardı ama hiçbir yerde okunmuyordu. Belge: docs/20. Test: `FinanceFixesTest`.
 - **FD-10: proforma gece kapanışının yazacağı tutarları gösterir:** dövizli geceler 1:1 TL sayılıyor, ek paketler ve ayrıca ücretlendirilen
   pansiyon hiç görünmüyordu. Artık gece kapanışıyla aynı hesap (`PackagePosting::nightCharges`); kuru girilmemiş dövizde tutar boş, belgede not.
 - **FD-11: tahmin raporları dövizli geceleri otel para birimine çevirir:** farklı dövizler tek toplamda toplanıyordu. Occupancy Forecast,

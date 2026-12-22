@@ -727,10 +727,12 @@ class ReservationService
             // HATA-116: günübirlikte bugünün gecesi kalınmış gecedir (ön faturası geri alınmaz)
             $releaseFrom = $reservation->is_day_use ? CarbonImmutable::parse($bdNow)->addDay()->toDateString() : $bdNow;
             $released = $sync ? ['nights' => 0] : app(AdvanceBillService::class)->release($reservation, $releaseFrom, $userId);
-            if ($released['nights'] > 0 && $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->exists()) {
+            // FD-14: folyolar kilitlenir, bakiye kilit altında okunur; o sırada yazılan kayıt kapanan folyoda ödenmemiş kalmaz
+            $unpaid = $reservation->folios()->where('status', 'open')->lockForUpdate()->get()->filter(fn ($f) => (float) $f->balance != 0.0);
+            if ($released['nights'] > 0 && $unpaid->isNotEmpty()) {
                 throw new ReservationException(__('pms.adv.err_checkout_balance', ['n' => $released['nights']]));
             }
-            $open = $reservation->folios()->where('status', 'open')->where('balance', '<>', 0)->pluck('folio_number');
+            $open = $unpaid->pluck('folio_number');
             if (! $sync && $open->isNotEmpty()) {
                 throw new ReservationException(__('pms.err.checkout_balance', ['folios' => $open->implode(', ')]));
             }

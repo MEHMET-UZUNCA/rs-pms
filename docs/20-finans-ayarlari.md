@@ -481,3 +481,11 @@ vergi eklenmez.
 
 Tutarı zaten vergili toplam olan kayıtlarda (`amount_is_gross`) vergi içinden ayrılır, tutar değişmez: Simphony çeki, indirim (Rebate), harcama
 hakkı kayıtları, hediye çeki satışı, güvence depozitosu kesintisi, kur farkı, Fidelio devir bakiyesi. Önceden yazılmış kayıtlar değişmez.
+
+## 16. Kapalı departman kodları, ikinci fatura, hesap kapatma (FD-12, FD-14, FD-16)
+
+- **Kapalı bayrakları** (departman kodu kartı) yalnız listede değil sunucuda da uygulanır: *Ödemelerde* folyo tahsilatı, cari tahsilat ve
+  hediye çeki satışı; *Cari hesapta* cari tahsilat; *Folyoda* elle masraf; *Ön kayıtta* henüz giriş yapmamış rezervasyonun folyosuna elle masraf ve
+  tahsilat. Otomatik kayıtları (gece kapanışı, POS) etkilemez.
+- **İkinci fatura:** folyonun ödemeleri önce daha önce kesilmiş (iade edilmemiş) faturalara sayılır; yeni faturanın "ödenen" tutarı kalandır.
+- **Hesap kapatma ve çıkış:** folyo kilitlenir, bakiye kilit altında yeniden okunur; o sırada yazılan masraf kapalı folyoda kalmaz.

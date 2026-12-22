@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Domain;
 
+use Illuminate\Http\Request;
+use App\Http\Controllers\Cashiering\QuickPostingController;
 use App\Domain\Reservations\Services\DepositPolicyService;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Cashiering\Services\ProformaService;
@@ -723,5 +725,69 @@ class FinanceFixesTest extends DomainTestCase
         $this->assertSame(0.0, $penalty['amount']);
         $this->assertStringContainsString('EUR', $penalty['rule']);
         $this->assertSame([], app(DepositPolicyService::class)->required($this->res->fresh()));
+    }
+
+    // ---- 12: ikinci faturada yalnız kalan ödeme ----
+
+    public function test_second_invoice_does_not_repeat_the_payment_of_the_first(): void
+    {
+        $folio = app(FolioService::class)->window($this->res, 4);
+        $invoices = app(InvoiceService::class);
+        $paid = fn (int $id) => (float) DB::table('pms_invoices')->where('id', $id)->value('total_paid');
+        $this->postings()->charge($folio, $this->tc('400'), 300, 1, null, ['no_routing' => true]);
+        $this->postings()->payment($folio, $this->tc('900'), 350);
+        $first = $invoices->issue($folio->fresh(), ['name' => 'A'], $this->user->id, true);
+        $this->postings()->charge($folio, $this->tc('400'), 120, 1, null, ['no_routing' => true]);
+        $second = $invoices->issue($folio->fresh(), ['name' => 'A'], $this->user->id, true);
+        $this->assertSame([350.0, 50.0], [$paid($first), $paid($second)]);
+
+        // iade edilen fatura ödemeyi serbest bırakır
+        $invoices->credit($first, $this->user->id);
+        $this->assertSame(230.0, $paid($invoices->issue($folio->fresh(), ['name' => 'A'], $this->user->id, true)));
+    }
+
+    // ---- 14: hesap kapatma kilit altında ----
+
+    public function test_account_with_a_charge_posted_meanwhile_is_not_closed(): void
+    {
+        $this->post('/cashier/passer-by', ['name' => 'Yoldan geçen']);
+        $stale = Folio::query()->where('type', 'passer_by')->latest('id')->firstOrFail();
+        $this->assertSame(0.0, (float) $stale->balance);
+        $this->postings()->charge(Folio::query()->findOrFail($stale->id), $this->tc('400'), 75);   // istek folyoyu okuduktan sonra yazılan kayıt
+
+        $request = Request::create('/');
+        $request->setUserResolver(fn () => $this->user);
+        app(QuickPostingController::class)->closeAccount($request, $stale);
+        $this->assertSame('open', Folio::query()->whereKey($stale->id)->value('status'));
+    }
+
+    // ---- 16: "kapalı" bayrakları sunucuda ----
+
+    public function test_disabled_flags_are_enforced_on_the_server(): void
+    {
+        $flag = fn (string $code, array $flags) => DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('code', $code)->update($flags);
+        $count = fn () => Posting::query()->count();
+        $before = $count();
+        $flag('900', ['disabled_in_payments' => true]);
+        $this->pay('900', 50)->assertSessionHasErrors('payment_code_id');
+        $account = $this->arAccount();
+        $ar = fn () => $this->post("/accounts-receivable/{$account->id}/payments", ['transaction_code_id' => $this->code('900'), 'amount' => 10]);
+        $ar()->assertSessionHasErrors('transaction_code_id');
+        $flag('900', ['disabled_in_payments' => false, 'disabled_in_ar' => true]);
+        $ar()->assertSessionHasErrors('transaction_code_id');
+        $flag('900', ['disabled_in_ar' => false]);
+        $ar()->assertSessionHasNoErrors();
+        $this->assertSame($before, $count());
+
+        // ön kayıtta kapalı: rezervasyonda reddedilir, içerideki misafirde yazılır
+        $flag('900', ['disabled_in_prearrival' => true]);
+        $flag('400', ['disabled_in_prearrival' => true]);
+        $future = Reservation::query()->where('status', 'confirmed')->firstOrFail();
+        $this->post('/folios/payments', ['reservation_id' => $future->id, 'window' => 1, 'payment_code_id' => $this->code('900'), 'amount' => '50'])->assertSessionHas('error', __('pms.billing.err_code_disabled', ['code' => '900', 'where' => __('pms.dc.in_prearrival')]));
+        $this->post('/folios/postings', ['reservation_id' => $future->id, 'window' => 1, 'code' => '400', 'amount' => '50'])->assertSessionHas('error', __('pms.billing.err_code_disabled', ['code' => '400', 'where' => __('pms.dc.in_prearrival')]));
+        $this->assertSame($before, $count());
+        $this->pay('900', 50)->assertSessionHas('status');
+        $this->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '400', 'amount' => '50'])->assertSessionHas('status');
+        $this->assertSame($before + 2, $count());
     }
 }

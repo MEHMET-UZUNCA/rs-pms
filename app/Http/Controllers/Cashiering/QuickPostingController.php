@@ -159,14 +159,23 @@ class QuickPostingController extends Controller
     public function closeAccount(Request $request, Folio $folio): RedirectResponse
     {
         abort_unless((int) $folio->property_id === (int) app(Property::class)->id && ! $folio->reservation_id, 404);
-        if ($folio->status !== 'open') {
-            return back()->with('error', __('pms.passer.already_closed'));
+        // FD-14: folyo kilitlenir, durum ve bakiye kilit altında yeniden okunur; o sırada yazılan kayıt kapalı hesapta kalmaz
+        $error = DB::transaction(function () use ($request, $folio) {
+            $locked = Folio::query()->whereKey($folio->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'open') {
+                return __('pms.passer.already_closed');
+            }
+            if (abs((float) $locked->balance) >= 0.005) {
+                return __('pms.passer.balance', ['balance' => number_format((float) $locked->balance, 2, ',', '.')]);
+            }
+            $bd = app(Property::class)->current_business_date->toDateString();
+            $locked->update(['status' => 'closed', 'closed_business_date' => $bd, 'closed_by' => $request->user()->id, 'actual_until' => $bd]);
+
+            return null;
+        });
+        if ($error) {
+            return back()->with('error', $error);
         }
-        if (abs((float) $folio->balance) >= 0.005) {
-            return back()->with('error', __('pms.passer.balance', ['balance' => number_format((float) $folio->balance, 2, ',', '.')]));
-        }
-        $bd = app(Property::class)->current_business_date->toDateString();
-        $folio->update(['status' => 'closed', 'closed_business_date' => $bd, 'closed_by' => $request->user()->id, 'actual_until' => $bd]);
 
         return redirect()->route($folio->type === 'passer_by' ? 'cashiering.passer-by' : 'reservations.navigator', $folio->type === 'passer_by' ? [] : ['f' => 'fa'])
             ->with('status', __('pms.passer.closed', ['number' => $folio->folio_number]));

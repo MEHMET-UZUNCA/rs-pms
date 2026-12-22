@@ -227,6 +227,7 @@ return [
         'transfer' => 'Transfer', 'to_window' => 'to window', 'check_out' => 'Check Out', 'check_out_confirm' => 'Check out this guest?',
         'posted' => 'Posted: :code :name :amount', 'paid' => 'Payment posted: :amount', 'reversed_ok' => 'Posting reversed.',
         'transferred' => 'Posting transferred to window :n.', 'checked_out' => ':name checked out.', 'unknown_code' => 'Department code :code not found.',
+        'err_code_disabled' => 'Department code :code is disabled :where.',
         'not_manual' => 'Department code :code is not allowed for manual posting.', 'guest' => 'Guest', 'room' => 'Room', 'stay' => 'Stay',
         'rate' => 'Rate', 'closed' => 'Closed', 'net' => 'Net', 'tax' => 'Tax',
         'transfer_pick' => 'Tick the postings to transfer (the selected row is transferred too)',

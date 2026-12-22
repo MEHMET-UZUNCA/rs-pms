@@ -227,6 +227,7 @@ return [
         'transfer' => 'Transfer', 'to_window' => 'pencereye', 'check_out' => 'Çıkış', 'check_out_confirm' => 'Misafirin çıkışı yapılsın mı?',
         'posted' => 'Kaydedildi: :code :name :amount', 'paid' => 'Ödeme alındı: :amount', 'reversed_ok' => 'Kayıt ters çevrildi.',
         'transferred' => 'Kayıt :n. pencereye aktarıldı.', 'checked_out' => ':name çıkış yaptı.', 'unknown_code' => ':code departman kodu bulunamadı.',
+        'err_code_disabled' => ':code departman kodu kapalı: :where.',
         'not_manual' => ':code departman koduna elle kayıt atılamaz.', 'guest' => 'Misafir', 'room' => 'Oda', 'stay' => 'Konaklama',
         'rate' => 'Fiyat', 'closed' => 'Kapalı', 'net' => 'Net', 'tax' => 'Vergi',
         'transfer_pick' => 'Aktarılacak kayıtları işaretleyin (seçili satır da aktarılır)',

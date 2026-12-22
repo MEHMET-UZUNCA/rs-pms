@@ -102,6 +102,8 @@ class InvoiceService
             // Kur farkı faturada yok: ödemeden düşülür ki ödenen / kalan, fatura satırlarıyla tutarlı kalsın (HATA-121)
             $paid -= (float) DB::table('pms_postings')->where('folio_id', $folio->id)->where('kind', 'exchange_difference')
                 ->whereNull('reversed_by_id')->whereNull('reversal_of_id')->sum('amount');
+            // FD-12: folyonun ödemeleri önce daha önce kesilmiş (iade edilmemiş) faturaları kapatır; bu faturada yalnız kalanı görünür
+            $paid -= (float) DB::table('pms_invoices')->where('folio_id', $folio->id)->where('type', 'invoice')->where('status', 'issued')->sum('total_gross');
             $id = DB::table('pms_invoices')->insertGetId([
                 'property_id' => $property->id, 'invoice_number' => $this->numbers->next($property->id, 'invoice'), 'type' => 'invoice', 'status' => 'issued',
                 'folio_id' => $folio->id, 'reservation_id' => $folio->reservation_id, 'bill_to_profile_id' => $billTo['profile_id'] ?? null,

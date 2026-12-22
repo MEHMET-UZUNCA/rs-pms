@@ -117,6 +117,7 @@ class ArController extends Controller
             'type' => DB::table('pms_ar_account_types')->where('id', $a->ar_account_type_id)->first(),
             'profile' => DB::table('pms_profiles')->where('id', $a->profile_id)->first(['id', 'display_name', 'type']),
             'paymentCodes' => DB::table('pms_transaction_codes')->where('property_id', $p->id)->where('type', 'payment')->where('is_active', true)
+                ->where('disabled_in_ar', false)->where('disabled_in_payments', false)   // FD-16
                 ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))
                 ->where('code', '<>', self::depositAppliedCode($p->id))->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']),
             'reminders' => DB::table('pms_ar_reminders')->where('ar_account_id', $id)->orderByDesc('id')->limit(5)->get(),
@@ -144,6 +145,7 @@ class ArController extends Controller
         $a = $this->account($id);
         $data = $request->validate([
             'transaction_code_id' => ['required', 'integer', Rule::exists('pms_transaction_codes', 'id')->where('property_id', $p->id)->where('type', 'payment')
+                ->where('is_active', true)->where('disabled_in_ar', false)->where('disabled_in_payments', false)   // FD-16
                 ->where(fn ($q) => $q->whereNull('payment_kind')->orWhereNotIn('payment_kind', self::EXCLUDED_PAYMENT_KINDS))
                 ->whereNot('code', self::depositAppliedCode($p->id))],   // HATA-85; 905 güvence depozitosu mahsubu cari tahsilat değildir
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999'], 'payment_date' => ['nullable', 'string'], 'reference' => ['nullable', 'string', 'max:100'],
