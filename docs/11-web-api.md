@@ -174,7 +174,7 @@ Cevap `201`:
 - Aynı e-posta **ve aynı soyadla** (büyük / küçük harf ve aksan farkı yok) kayıtlı bireysel profil varsa o kullanılır, yoksa yeni profil açılır.
   Aynı adresle başkası adına yapılan rezervasyon o kişinin profiline yazılmaz.
 - Aynı `external_reference` ile aynı anda gelen istekler de tek rezervasyon açar (tekil anahtar `web_reference`).
-- Kurallar: oda tipi online satılabilir, fiyat kodu "Online / Web" işaretli ve aktif, kişi sayısı oda kapasitesi içinde (en çok yetişkin ve toplam kişi), geçmiş tarih ve 30 geceden uzun olamaz,
+- Kurallar: oda tipi online satılabilir, fiyat kodu "Online / Web" işaretli ve aktif, kişi sayısı oda kapasitesi içinde (en çok yetişkin, en çok çocuk — 0 ise ayrı sınır yok — ve toplam kişi; tek kural `RoomType::exceeded`, ekranlar aynı kuralla yalnız uyarır), geçmiş tarih ve 30 geceden uzun olamaz,
   oda tipinde müsait oda olmalı, her gece fiyatı bulunmalı.
 
 ### GET /api/v1/reservations/{onay no}?last_name=Weber

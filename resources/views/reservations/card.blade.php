@@ -120,10 +120,23 @@
                         @foreach ($roomTypes as $t)<option value="{{ $t->id }}" @selected((int) $v('room_type_id') === (int) $t->id)>{{ $t->code }} — {{ $t->name }}</option>@endforeach
                     </select></div>
                 <div class="col-span-2"><label class="field-label" for="room_id">{{ __('pms.card.room') }}</label>
-                    <select id="room_id" name="room_id" class="input" data-room-select>
+                    <select id="room_id" name="room_id" class="input" data-room-select data-assigned-text="{{ __('pms.card.room_assigned', ['no' => '#']) }}">
                         <option value="">{{ __('pms.card.no_room') }}</option>
+                        @php
+                            // Seçilen tarihlerde başka rezervasyona atanmış oda: "atanmış" yazar, seçilemez (tarih değişince ekranda yenilenir)
+                            $from = old('arrival_date') ? \App\Support\BusinessDateInput::parse((string) old('arrival_date'), app(\App\Domain\Core\Models\Property::class)->current_business_date->toImmutable())?->toDateString() : $r->arrival_date?->toDateString();
+                            $to = old('departure_date') ? \App\Support\BusinessDateInput::parse((string) old('departure_date'), app(\App\Domain\Core\Models\Property::class)->current_business_date->toImmutable())?->toDateString() : $r->departure_date?->toDateString();
+                            $lastNight = $from && $to ? max($from, \Carbon\CarbonImmutable::parse($to)->subDay()->toDateString()) : null;
+                            $takenBy = fn ($id) => $from ? collect($booked[$id] ?? [])->first(fn ($b) => $b[0] <= $lastNight && $b[1] >= $from)[2] ?? null : null;
+                        @endphp
                         @foreach ($rooms as $room)
-                            <option value="{{ $room->id }}" data-type="{{ $room->room_type_id }}" @selected((int) $v('room_id') === (int) $room->id)>{{ $room->number }} · {{ __('pms.hk.fo_status.'.$room->fo_status) }} / {{ __('pms.hk.hk_status.'.$room->hk_status) }}@if (isset($connections[$room->id])) · ⇄{{ $connections[$room->id]->pluck('number')->implode(',') }}@endif</option>
+                            @php
+                                $taken = (int) $v('room_id') === (int) $room->id ? null : $takenBy($room->id);
+                                $link = isset($connections[$room->id]) ? ' · ⇄'.$connections[$room->id]->pluck('number')->implode(',') : '';
+                                $label = $room->number.' · '.__('pms.hk.fo_status.'.$room->fo_status).' / '.__('pms.hk.hk_status.'.$room->hk_status).$link;
+                            @endphp
+                            <option value="{{ $room->id }}" data-type="{{ $room->room_type_id }}" data-label="{{ $label }}" @isset($booked[$room->id]) data-booked="{{ json_encode($booked[$room->id]) }}" @endisset
+                                    @selected((int) $v('room_id') === (int) $room->id) @disabled($taken !== null)>{{ $taken !== null ? $room->number.' · '.__('pms.card.room_assigned', ['no' => $taken]).$link : $label }}</option>
                         @endforeach
                     </select>
                     @if ($connectedStays)

@@ -7,6 +7,18 @@
   antetinde otelin logosu zaten var. Zamanlanmış raporun HTML eki artık kendi başına açılır: logo gömülü, iç adres ve araç çubuğu yok.
   *Setup → Logo ve giriş ekranı*'ndan ikisi de değiştirilir ya da varsayılana döner (JPG / PNG / WebP; yeniden kodlanır; SVG yok). Dosyalar yedeğe
   girer, `scripts/sifirla.sh`'tan sonra kalır. Belge: docs/07, docs/27. Test: `LoginScreenTest`, `UploadSecurityScenarioTest`, e2e 01.
+- **SORU-36: oda tipi kapasitesi aşılınca rezervasyon ekranı uyarır, kaydeder.** Uyarı oda tipini, izin verileni ve girileni söyler
+  (yetişkin, çocuk, toplam). Yeni kayıt, kart, hızlı rezervasyon ve oda planında oda tipi değişikliğinde çıkar; kişi sayısı ya da oda tipi
+  değişmeyen kayıtta tekrar çıkmaz. Engel, gerekçe ya da ek onay yok. Tek kural `RoomType::exceeded`: Web API (reddeder), fiyat sorgusu ve
+  hızlı rezervasyon da bunu kullanır. Yeni: en çok çocuk sınırı (0 ise ayrı sınır yok, toplam geçerli) Web API'de de denetlenir.
+  Fidelio aktarımı ve canlı eşitleme uyarmaz. EN + TR. Belge: docs/07, docs/11. Test: `CapacityWarningTest`. (M.U)
+- **Rezervasyon ekranı küçük hataları (ekran turu, birleşik 9b8c04c):**
+  - Form sunucu hatasıyla geri dönünce Geliş / Çıkış 2026-12-21 biçiminde geliyordu; artık yazılan biçimde (21.12.2026). Tek ara katman (`KeepTypedDateInput`):
+    tarihi ISO'ya çeviren bütün formlarda (blok, paket, kayıp eşya, kat hizmetleri …) aynı düzeltme.
+  - Oda listesi seçilen tarihlerde başka rezervasyona atanmış odayı "Boş / Temiz" diye öneriyordu; artık "atanmış (onay no)" yazar ve seçilemez,
+    geliş / çıkış değişince ekranda yenilenir (kayıttaki çakışma kuralı: iptal olmayan gece, aynı paylaşım grubu hariç, çıkış günü boş).
+  - Kart → Profiller ipucundaki "kimlik no profilde şifreli tutulur" cümlesi çıkarıldı (EN + TR); veri düz tutuluyor.
+  Belge: docs/07. Test: `ReservationScreenFixesTest`. (M.U)
 - **Çocuk yaş kategorisinde "Free of charge" uygulanır:** işaret hiçbir yerde okunmuyordu. Açık kategorideki çocuk kişi sayısına girer,
   fiyat satırında tutarı olsa da ücretlenmez (yeni kayıt, kart, hızlı rezervasyon, fiyat sorgusu, Web API; no-show esası gece tutarıdır).
   Fiyat satırında o kategoriye tutar varsa "ücretsiz kategori, uygulanmaz" ipucu. Aktarılan (Fidelio) gece tutarları değişmez.

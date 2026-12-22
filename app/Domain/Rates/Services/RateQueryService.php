@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rates\Services;
 
+use App\Domain\Inventory\Models\RoomType;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Reservations\Services\BookingRules;
 use Carbon\CarbonImmutable;
@@ -28,7 +29,7 @@ class RateQueryService
         $this->availability->rebuild($propertyId, $arrival, $departure->subDay());   // ileri tarihte tablo boş olabilir
 
         $types = DB::table('pms_room_types')->where('property_id', $propertyId)->where('is_active', true)->where('is_pseudo', false)->whereNull('deleted_at')
-            ->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name', 'max_adults', 'max_occupancy']);
+            ->orderBy('sort')->orderBy('code')->get(['id', 'code', 'name', 'max_adults', 'max_children', 'max_occupancy']);
         $avail = DB::table('pms_inventory_daily')->where('property_id', $propertyId)->where('date', '>=', $arrival->toDateString())->where('date', '<', $departure->toDateString())
             ->groupBy('room_type_id')->selectRaw('room_type_id, MIN(available) AS a, COUNT(*) AS days')->get()->keyBy('room_type_id');
         $available = $types->mapWithKeys(fn ($t) => [$t->id => isset($avail[$t->id]) && (int) $avail[$t->id]->days === $nights ? (int) $avail[$t->id]->a : null])->all();
@@ -54,7 +55,7 @@ class RateQueryService
                     continue;
                 }
                 $issues = $this->rules->rateIssues($rate, $today, $arrival, $nights, (int) $t->id);
-                $fits = $adults <= (int) $t->max_adults && $adults + $children <= (int) $t->max_occupancy;
+                $fits = RoomType::exceeded($t, $adults, $children) === null;   // SORU-36: tek kural
                 $cells[$t->id] = (object) ['total' => round($total, 2), 'average' => round($total / $nights, 2), 'issues' => $issues, 'fits' => $fits, 'occupancy' => $occupancy,
                     'ok' => $issues === [] && $fits && ($available[$t->id] ?? 0) > 0];
             }
