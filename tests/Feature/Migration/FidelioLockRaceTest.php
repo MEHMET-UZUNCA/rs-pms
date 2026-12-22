@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Migration;
 
+use App\Domain\Migration\Center\LiveSyncService;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Profiles\Models\Profile;
@@ -164,5 +165,62 @@ class FidelioLockRaceTest extends TestCase
         sort($results);
         $this->assertSame(['dup', 'dup', 'dup', 'dup', 'dup', 'new'], $results);
         $this->assertSame(1, DB::table('pms_fidelio_sync_requests')->where('kind', 'trial')->count());
+    }
+
+    /**
+     * Ortak kilit sırası: paylaşımlı odada ekran işlemi grubu id sırasıyla kilitler (önce küçük id). Aktarım ve canlı eşitleme de aynı sırayla
+     * kilitlemeli: büyük id'yi önce alırsa ekran ikinciyi alamaz (gerçekte 1213). Ekran ikinci satırı NOWAIT ile ister: alabilmeli.
+     */
+    public function test_shared_room_import_and_live_sync_lock_the_share_group_in_id_order(): void
+    {
+        if (version_compare(DB::selectOne('SELECT VERSION() AS v')->v, '10.3', '<')) {
+            $this->markTestSkipped('NOWAIT gerekir');
+        }
+        $importer = fn () => app(FidelioImporter::class);
+        $importer()->importFrom('profiles', $this->property, [$this->profileRow()], 'test:profiles');
+        $importer()->importFrom('reservations', $this->property, array_merge($this->rows('911', '2026-12-05', '2026-12-07'), $this->rows('912', '2026-12-05', '2026-12-07')), 'test:res', ['from' => '2026-11-01']);
+        [$a, $b] = DB::table('pms_reservations')->whereIn('legacy_id', ['911', '912'])->orderBy('id')->pluck('id')->map(fn ($v) => (int) $v)->all();
+        DB::table('pms_reservations')->whereIn('id', [$a, $b])->update(['share_group_id' => $a]);
+        $bLegacy = (string) DB::table('pms_reservations')->where('id', $b)->value('legacy_id');
+
+        foreach ([
+            'aktarım' => fn () => app(FidelioImporter::class)->importFrom('reservations', $this->property, $this->rows($bLegacy, '2026-12-05', '2026-12-08'), 'test:res', ['from' => '2026-11-01']),
+            'canlı' => function () use ($b) {
+                $live = app(LiveSyncService::class);
+                $r = Reservation::query()->findOrFail($b);
+                (fn () => $this->relock($r))->call($live);
+            },
+        ] as $label => $writer) {
+            DB::table('pms_reservations')->whereIn('id', [$a, $b])->update(['share_group_id' => $a]);
+            $file = sys_get_temp_dir().'/rs-share-'.getmypid().'-'.uniqid();
+            DB::disconnect();
+            $pid = pcntl_fork();
+            if ($pid === 0) {
+                $result = 'error';
+                try {
+                    DB::reconnect();
+                    DB::transaction(function () use ($a, $b) {
+                        DB::select('SELECT id FROM pms_reservations WHERE id = ? FOR UPDATE', [$a]);   // ekran: küçük id önce
+                        usleep(1_200_000);
+                        DB::select('SELECT id FROM pms_reservations WHERE id = ? FOR UPDATE NOWAIT', [$b]);
+                    });
+                    $result = 'ok';
+                } catch (\Throwable $e) {
+                    $result = 'blocked '.$e->getMessage();
+                }
+                file_put_contents($file, $result);
+                posix_kill(getmypid(), SIGKILL);
+            }
+            DB::reconnect();
+            usleep(400_000);
+            DB::transaction(function () use ($writer) {   // yazanın kilitleri ekran ikinci satırı isteyene dek sürsün
+                $writer();
+                usleep(1_500_000);
+            });
+            pcntl_waitpid($pid, $status);
+            $result = (string) @file_get_contents($file);
+            @unlink($file);
+            $this->assertSame('ok', $result, $label.': ekran ikinci satırı alabilmeli (aynı kilit sırası)');
+        }
     }
 }

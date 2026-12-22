@@ -497,6 +497,32 @@ class FidelioImporter
         }
     }
 
+    /**
+     * Ortak kilit sırası (ekran işlemleriyle aynı): rezervasyonlar ve paylaşım gruplarının bütün üyeleri id sırasıyla, sonra odaları id
+     * sırasıyla. Yalnız tek satırı kilitlemek paylaşımlı odada ekranla ters sıra (1213) doğurur.
+     *
+     * @param  list<int>  $ids
+     */
+    public static function lockReservations(array $ids): void
+    {
+        if (! $ids) {
+            return;
+        }
+        $groups = DB::table('pms_reservations')->whereIn('id', $ids)->whereNotNull('share_group_id')->distinct()->pluck('share_group_id')->all();
+        $all = $groups ? array_merge($ids, DB::table('pms_reservations')->whereIn('share_group_id', $groups)->pluck('id')->all()) : $ids;
+        $all = array_unique(array_map('intval', $all));
+        sort($all);
+        $rooms = [];
+        foreach ($all as $id) {
+            $rooms[] = DB::table('pms_reservations')->where('id', $id)->lockForUpdate()->value('room_id');
+        }
+        $rooms = array_unique(array_map('intval', array_filter($rooms)));
+        sort($rooms);
+        foreach ($rooms as $room) {
+            DB::table('pms_rooms')->where('id', $room)->lockForUpdate()->value('id');
+        }
+    }
+
     private function existingProfile(string $legacy): ?int
     {
         $id = DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->where('legacy_id', $legacy)->value('id');
@@ -1075,7 +1101,8 @@ class FidelioImporter
         // A1 / A2: önce satır kilidi (rezervasyon → oda → … sırası; kimlik sırasıyla), sonra denetim, sonra yazma; hepsi bu işlemde.
         // Oracle okuması bitmişken personelin yaptığı değişiklik (iptal, kişi sayısı) kilitten sonra görülür, ezilmez.
         $existing = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)
-            ->whereIn('legacy_id', $keys)->orderBy('id')->lockForUpdate()->pluck('id', 'legacy_id')->all();
+            ->whereIn('legacy_id', $keys)->pluck('id', 'legacy_id')->all();
+        self::lockReservations(array_values($existing));
         if ($existing && DB::table('pms_postings')->whereIn('reservation_id', array_values($existing))->where('source', '<>', 'import')->exists()) {
             return null;   // RS PMS'te işlem görmüş: üzerine yazılmaz
         }

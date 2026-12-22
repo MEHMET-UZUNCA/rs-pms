@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio / canlı eşitleme: paylaşımlı odada ekranla aynı kilit sırası**: aktarım ve canlı eşitleme yalnız ilgili rezervasyonu değil,
+  paylaşım grubunun bütün üyelerini id sırasıyla, sonra odaları kilitler (`ReservationService::lockForWrite` varsa o). Ters sıra
+  kaynaklı 1213 olmaz; MariaDB'de iki bağlantılı paylaşımlı oda testi. (M.U)
 - **Fidelio göçleri yarıda kalınca kaldığı yerden sürer**: 2026_12_27_110000 ve sonraki göçlerde her sütun, tablo, dizin ve yabancı
   anahtar ayrı adım (`MigrationSteps`: hasTable / hasColumn / hasIndex / yabancı anahtar denetimi); doldurmalar yeniden çalıştırılabilir,
   down() yarımdan çalışır. Her ara adımdan sürdürme testi (SQLite ve MariaDB). (M.U)

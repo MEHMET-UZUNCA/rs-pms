@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration\Center;
 
+use App\Domain\Migration\FidelioImporter;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Rates\Services\AvailabilityService;
@@ -360,10 +361,20 @@ class LiveSyncService
         }
     }
 
-    /** Rezervasyon satırını kilitler ve modeli kilitli (son) hâliyle tazeler: denetim ve yazma aynı işlemde (inceleme A1, A2). */
+    /**
+     * Rezervasyonu ortak kilit sırasıyla kilitler ve modeli kilitli (son) hâliyle tazeler: denetim ve yazma aynı işlemde (inceleme A1, A2).
+     * Ekran işlemleriyle aynı sıra: paylaşım grubunun bütün rezervasyonları id sırasıyla (yalnız bu satır değil; paylaşımlı odada ters sıra
+     * 1213 doğurur), sonra oda. ReservationService::lockForWrite varsa (birleşik dal) o kullanılır.
+     */
     private function relock(Reservation $r): void
     {
-        $r->setRawAttributes(Reservation::query()->whereKey($r->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
+        if (method_exists($this->reservations, 'lockForWrite')) {
+            $this->reservations->lockForWrite($r);
+
+            return;
+        }
+        FidelioImporter::lockReservations([(int) $r->id]);
+        $r->setRawAttributes(Reservation::query()->whereKey($r->id)->firstOrFail()->getAttributes(), true);
     }
 
     /**
