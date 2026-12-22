@@ -99,10 +99,9 @@ class FixedChargeService
             $folio = Folio::query()->where('reservation_id', $reservation->id)->where('window', $charge->folio_window)->where('status', 'open')->first()
                 ?? $this->folios->window($reservation, (int) $charge->folio_window);
             $code = TransactionCode::query()->findOrFail($charge->transaction_code_id);
-            $amount = round((float) $charge->amount * (float) $charge->quantity, 2);
-            $this->postings->charge($folio, $code, (float) $charge->amount, (float) $charge->quantity, $charge->description ?: $code->name, [
+            $amount = (float) $this->postings->charge($folio, $code, (float) $charge->amount, (float) $charge->quantity, $charge->description ?: $code->name, [
                 'source' => 'fixed_charge', 'posted_by' => $userId, 'stay_date' => $businessDate, 'idempotency_key' => "fixed:{$businessDate}:{$charge->id}",
-            ]);
+            ])->amount;
             DB::table('pms_fixed_charges')->where('id', $charge->id)->update(['last_posted_date' => $businessDate, 'updated_at' => now()]);
             $count++;
             $total += $amount;

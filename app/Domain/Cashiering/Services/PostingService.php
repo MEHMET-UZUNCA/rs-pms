@@ -2,6 +2,8 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use Carbon\CarbonInterface;
+use Carbon\CarbonImmutable;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
@@ -27,10 +29,15 @@ use Illuminate\Support\Facades\DB;
  */
 class PostingService
 {
+    /** Vergi hesaplanmayan kod türleri. */
+    private const UNTAXED_TYPES = ['payment', 'deposit', 'paid_out', 'ar_transfer', 'internal'];
+
     public function __construct(private readonly TaxCalculator $taxes) {}
 
     /**
-     * Harcama kaydı. $amount brüt, pozitif (iade/indirim için negatif verilebilir).
+     * Harcama kaydı. $amount birim fiyat, pozitif (iade/indirim için negatif verilebilir). Vergiye dahil kodda brüttür; vergi hariç kodda
+     * (is_tax_inclusive kapalı) vergi üstüne eklenir ve folyoya net + vergi yazılır (FD-9). Tutar zaten vergili toplamsa (Simphony çeki,
+     * indirim, hak, mahsup …) `amount_is_gross` verilir: vergi içinden ayrılır, tutar değişmez.
      *
      * @param  array<string,mixed>  $attributes  reference, note, stay_date, reservation_night_id, outlet_id, source, cashier_shift_id, posted_by, idempotency_key …
      */
@@ -58,6 +65,17 @@ class PostingService
 
             return $posting;
         });
+    }
+
+    /** charge() bu tutarla folyoya ne kadar yazar (vergi hariç kodda vergi dahil toplam; muaf folyoda verginsiz): kredi limiti, proforma. */
+    public function chargeTotal(Folio $folio, TransactionCode $code, float $amount, ?CarbonInterface $date = null): float
+    {
+        if ($code->is_tax_inclusive || in_array($code->type, self::UNTAXED_TYPES, true) || app(TaxExemptionService::class)->applicable($folio, $code)) {
+            return round($amount, 2);
+        }
+        $date ??= CarbonImmutable::parse(Property::query()->whereKey($code->property_id)->value('current_business_date'));
+
+        return ($amount < 0 ? -1 : 1) * $this->taxes->split($code, abs($amount), $date)['gross'];
     }
 
     /**
@@ -381,7 +399,7 @@ class PostingService
 
         return $this->charge($folio, $code, -$base, 1, __('pms.fx_diff.description', ['currency' => $currency]), [
             'kind' => 'exchange_difference', 'posted_by' => $userId, 'no_routing' => true, 'no_rebate' => true,
-            'foreign_currency' => $currency, 'foreign_amount' => 0, 'exchange_rate' => null,
+            'foreign_currency' => $currency, 'foreign_amount' => 0, 'exchange_rate' => null, 'amount_is_gross' => true,
         ]);
     }
 
@@ -493,8 +511,17 @@ class PostingService
             $mirror = $attributes['tax_from'] ?? null;
             // SORU-13: muafiyet kapsamındaki koda vergi atılmaz; ters kayıt / aktarım aslının vergisini ve muafiyetini aynen taşır
             $exemption = $mirror ? $mirror->tax_exemption_id : app(TaxExemptionService::class)->applicable($locked, $code);
-            [$net, $tax, $lines] = $attributes['tax_parts'] ?? ($exemption && ! $mirror ? [$amount, 0.0, []] : $this->taxParts($code, $amount, $mirror, $businessDate));
-            unset($attributes['skip_tax'], $attributes['tax_from'], $attributes['tax_parts']);   // tax_parts: bölmede hesaplanmış [net, vergi, satırlar]
+            $parts = $attributes['tax_parts'] ?? null;   // bölmede hesaplanmış [net, vergi, satırlar]
+            [$net, $tax, $lines] = $parts ?? ($exemption && ! $mirror ? [$amount, 0.0, []]
+                : $this->taxParts($code, $amount, $mirror, $businessDate, ! empty($attributes['amount_is_gross'])));
+            if (! $mirror && ! $parts && abs($total = round($net + $tax, 2)) >= 0.005 && $total !== round($amount, 2)) {
+                // FD-9: vergi hariç kodda folyoya net + vergi yazılır (döviz tutarı da aynı oranda)
+                foreach (array_intersect(['foreign_amount', 'foreign_unit_price'], array_keys(array_filter($attributes, fn ($v) => $v !== null))) as $field) {
+                    $attributes[$field] = round((float) $attributes[$field] * $total / $amount, 2);
+                }
+                $amount = $total;
+            }
+            unset($attributes['skip_tax'], $attributes['tax_from'], $attributes['tax_parts'], $attributes['amount_is_gross']);
 
             $posting = Posting::create(array_merge([
                 'property_id' => $property->id,
@@ -527,7 +554,7 @@ class PostingService
     }
 
     /** @return array{0: float, 1: float, 2: array<int, array{tax_id:int, rate:float, base:float, amount:float}>} */
-    private function taxParts(TransactionCode $code, float $amount, ?Posting $mirror, $date): array
+    private function taxParts(TransactionCode $code, float $amount, ?Posting $mirror, $date, bool $gross = false): array
     {
         if ($mirror) {
             $factor = (float) $mirror->amount != 0.0 ? $amount / (float) $mirror->amount : 0;
@@ -537,10 +564,10 @@ class PostingService
 
             return [round((float) $mirror->net_amount * $factor, 2), round((float) $mirror->tax_amount * $factor, 2), $lines];
         }
-        if (in_array($code->type, ['payment', 'deposit', 'paid_out', 'ar_transfer', 'internal'], true)) {
+        if (in_array($code->type, self::UNTAXED_TYPES, true)) {
             return [$amount, 0.0, []];
         }
-        $split = $this->taxes->split($code, abs($amount), $date);
+        $split = $this->taxes->split($code, abs($amount), $date, $gross);
         $sign = $amount < 0 ? -1 : 1;
         $lines = array_map(fn ($l) => array_merge($l, ['base' => $sign * $l['base'], 'amount' => $sign * $l['amount']]), $split['lines']);
 

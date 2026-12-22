@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **FD-9: vergi hariç departman kodunda vergi folyoya yazılır:** "Tutar vergi dahil girilir" kapalı kodda folyoya yalnız net tutar yazılıyor,
+  vergi tahsil edilmiyordu. Folyo, fatura, günlük gelir ve kredi limiti artık net + vergi üzerinden; Simphony çeki gibi zaten vergili
+  tutarlar büyümez. Eski kayıtlar değişmez. Belge: docs/20 §15. Test: `FinanceFixesTest`.
 - **FD-7: ön faturası çözülen gecenin harcama hakkı da kalkar:** erken çıkışta gecenin ücreti geri alınıyor, hakkı açık kalıp çıkışta ikinci
   kez alacak yazılıyordu. Paket satırı geri alınınca hak kapanır; yazılmış alacak geri alınır, kullanılmış kısım misafire yazılır. Folyoda
   elle düzeltilen paket satırında da aynı.

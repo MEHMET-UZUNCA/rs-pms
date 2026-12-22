@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Domain;
 
+use App\Domain\Rates\Models\RateCode;
+use App\Domain\NightAudit\Services\DailyStatistics;
+use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\Rates\Services\AllowanceService;
 use App\Domain\Cashiering\Services\InvoiceService;
 use App\Domain\Cashiering\Exceptions\PostingException;
@@ -554,5 +557,68 @@ class FinanceFixesTest extends DomainTestCase
         $advance->post($this->res->fresh());
         $advance->release($this->res->fresh(), '2026-12-01');
         $this->assertSame($before, $this->guestBalance());
+    }
+
+    // ---- 9: vergi hariç departman kodu ----
+
+    /** @return float kodun vergi oranı */
+    private function exclusive(string $code): float
+    {
+        $tc = $this->tc($code);
+        $tc->update(['is_tax_inclusive' => false]);
+        $rate = app(TaxCalculator::class)->split($tc->fresh(), 1000, CarbonImmutable::parse('2026-12-01'));
+        $this->assertGreaterThan(0.0, $rate['tax'], 'kodun vergisi olmalı');
+
+        return $rate['tax'] / 1000;
+    }
+
+    public function test_tax_exclusive_code_charges_net_plus_tax_everywhere(): void
+    {
+        $rate = $this->exclusive('400');
+        $gross = round(200 * (1 + $rate), 2);
+        $before = $this->guestBalance();
+        $this->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '400', 'amount' => '100', 'quantity' => 2])
+            ->assertSessionHasNoErrors()->assertSessionHas('status');
+        $p = Posting::query()->latest('id')->firstOrFail();
+        $this->assertSame([$gross, 200.0, round($gross - 200, 2), 100.0], [(float) $p->amount, (float) $p->net_amount, (float) $p->tax_amount, (float) $p->unit_price]);
+        $this->assertSame(round($before + $gross, 2), $this->guestBalance());
+        $this->assertSame($gross, $this->postings()->chargeTotal($this->window1(), $this->tc('400'), 200));
+
+        // fatura ve günlük gelir aynı toplamı verir
+        $folio = $this->account();
+        $this->postings()->charge($folio, $this->tc('400'), 200);
+        $invoice = DB::table('pms_invoices')->find(app(InvoiceService::class)->issue($folio->fresh(), ['name' => 'X'], null, true));
+        $this->assertSame([200.0, round($gross - 200, 2), $gross], [(float) $invoice->total_net, (float) $invoice->total_tax, (float) $invoice->total_gross]);
+        app(DailyStatistics::class)->writeRevenue($this->property, '2026-12-01');
+        $row = DB::table('pms_daily_revenue')->where('transaction_code_id', $this->code('400'))->selectRaw('SUM(net_amount) n, SUM(tax_amount) t, SUM(gross_amount) g')->first();
+        $this->assertEqualsWithDelta((float) $row->g, (float) $row->n + (float) $row->t, 0.001);
+
+        $this->postings()->reverse($p);   // ters kayıt aslının aynısı
+        $this->assertSame($before, $this->guestBalance());
+    }
+
+    public function test_tax_exclusive_foreign_night_and_amounts_that_already_include_tax(): void
+    {
+        $room = RateCode::query()->findOrFail($this->res->rate_code_id)->roomTransactionCode;
+        $rate = $this->exclusive((string) $room->code);
+        $night = ReservationNight::query()->where('reservation_id', $this->res->id)->where('stay_date', '2026-12-01')->firstOrFail();
+        $night->update(['currency_code' => 'EUR', 'amount' => 100, 'package_id' => null]);
+        $this->postNight();
+        $p = Posting::query()->where('transaction_code_id', $room->id)->latest('id')->firstOrFail();
+        $this->assertEqualsWithDelta((float) $p->amount, (float) $p->foreign_amount * 41, 0.5);
+        $this->assertEqualsWithDelta((float) $p->net_amount * (1 + $rate), (float) $p->amount, 0.01);
+
+        // toplamı belli tutar (Simphony çeki, indirim, hak …) büyümez; vergi içinden ayrılır
+        $this->exclusive('400');
+        $check = $this->postings()->charge($this->window1(), $this->tc('400'), 100, 1, null, ['amount_is_gross' => true]);
+        $this->assertSame([100.0, 100.0], [(float) $check->amount, round((float) $check->net_amount + (float) $check->tax_amount, 2)]);
+        $this->assertGreaterThan(0.0, (float) $check->tax_amount);
+    }
+
+    public function test_credit_limit_counts_the_tax_of_an_exclusive_code(): void
+    {
+        $this->exclusive('400');
+        $this->res->update(['credit_limit' => $this->guestBalance() + 100]);
+        $this->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '400', 'amount' => '100'])->assertSessionHas('credit_limit', true);
     }
 }

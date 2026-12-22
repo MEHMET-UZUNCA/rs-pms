@@ -82,7 +82,7 @@ class AllowanceService
             $line = $lines->first(fn (Posting $p) => (float) $p->amount * $sign > 0);
             $code = TransactionCode::query()->findOrFail($line->transaction_code_id);
             $this->postings->charge(Folio::query()->findOrFail($line->folio_id), $code, -$sign * $take, 1, __('pms.allowance.used', ['code' => $code->code]), [
-                'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'source' => $line->source, 'outlet_id' => $line->outlet_id,
+                'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'amount_is_gross' => true, 'source' => $line->source, 'outlet_id' => $line->outlet_id,
                 'posted_by' => $userId, 'reference' => $line->reference, 'pos_check_number' => $line->pos_check_number,
                 'idempotency_key' => 'allowance:'.$line->id.':'.$row->id,
             ]);
@@ -130,7 +130,7 @@ class AllowanceService
                 if ($folio) {
                     $code = TransactionCode::query()->findOrFail($row->transaction_code_id);
                     $postingId = $this->postings->charge($folio, $code, -$unused, 1, __('pms.allowance.unused_credit', ['code' => $code->code]), [
-                        'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'source' => 'allowance', 'posted_by' => $userId,
+                        'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'amount_is_gross' => true, 'source' => 'allowance', 'posted_by' => $userId,
                         'stay_date' => $row->stay_date, 'idempotency_key' => 'allowance-settle:'.$row->id,
                     ])->id;
                 }
@@ -174,7 +174,7 @@ class AllowanceService
                     }
                     $code = TransactionCode::query()->findOrFail($codeId);
                     $this->postings->charge($folio, $code, $amount, 1, __('pms.allowance.used_revoked', ['code' => $code->code]), [
-                        'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'source' => 'allowance', 'posted_by' => $userId,
+                        'kind' => 'allowance', 'no_routing' => true, 'no_rebate' => true, 'amount_is_gross' => true, 'source' => 'allowance', 'posted_by' => $userId,
                         'outlet_id' => $covers->first()->outlet_id, 'stay_date' => $row->stay_date, 'idempotency_key' => "allowance-revoke:{$row->id}:{$codeId}",
                     ]);
                 }

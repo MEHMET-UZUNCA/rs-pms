@@ -112,8 +112,8 @@ class BillingController extends Controller
 
         return $this->run($request, function (Folio $folio) use ($code, $data, $request, $override, $amount, $quantity, $attributes, $property) {
             // Kredi limiti (SORU-19 / 2): yönlendirme varsa kaydın gideceği folyo denetlenir; aşımda amir onayı (yetki + neden) gerekir
-            app(CreditLimitService::class)->assertWithinLimit($this->postings->routedFolio($folio, $code, open: false) ?? $folio,
-                round($amount * $quantity, 2), $override, $request->user()->id);
+            $target = $this->postings->routedFolio($folio, $code, open: false) ?? $folio;
+            app(CreditLimitService::class)->assertWithinLimit($target, $this->postings->chargeTotal($target, $code, $amount * $quantity), $override, $request->user()->id);
             $posting = $this->postings->charge($folio, $code, $amount, $quantity, ($data['description'] ?? null) ?: null,
                 $attributes + ['posted_by' => $request->user()->id, 'source' => 'manual', 'cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);
             // Paid-out makbuzu (Suite8 "Print petty cash receipt by default"): ayar açıksa makbuz bağlantısı gösterilir

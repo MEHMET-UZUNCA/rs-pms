@@ -941,6 +941,7 @@ class FidelioImporter
                     $folio = $this->folios->window($reservation, $number);
                     Folio::query()->whereKey($folio->id)->update(['legacy_id' => (string) $windowId]);
                     $this->postings->charge($folio, $code, $amount, 1, 'Fidelio devir bakiyesi', [
+                        'amount_is_gross' => true,
                         'source' => 'import', 'legacy_id' => 'BAL-'.$res.'-'.$windowId, 'idempotency_key' => 'fidelio-balance-'.$res.'-'.$windowId,
                         'posted_by' => $this->userId, 'note' => 'Fidelio pencere '.$windowId,
                     ]);

@@ -471,3 +471,13 @@ Tek kural `PostingService::routedFolio`: elle kayıt, Simphony, gece kapanışı
 - Kapsamı boş kural (kod, grup ve talimat yok — grup ana hesabı) yalnız gece satırlarının tamamını taşır; ekstralar misafirde kalır.
 - Hedef hesap kapalıysa kural atlanır, kayıt misafirin 1. penceresinde kalır.
 - Paketin harcama hakkı her durumda gecenin misafirine açılır (FD-15); kullanılmayan `credit` hakkın alacağı ücretin yazıldığı folyoya gider.
+
+## 15. Vergi hariç departman kodu (FD-9)
+
+Departman kodunda "Tutar vergi dahil girilir" kapalıysa girilen fiyat vergisizdir: folyoya **net + vergi** yazılır (önceden yalnız net yazılıyor,
+vergi hiç tahsil edilmiyordu). Folyo bakiyesi, fatura toplamı, günlük gelir ve vergi raporu aynı toplamı verir; kredi limiti de vergili tutarla
+denetlenir. Elle kayıt, gece ücreti, paket, sabit ücret, minibar ve santral ücreti bu kurala uyar; döviz tutarı aynı oranda büyür. Muaf folyoda
+vergi eklenmez.
+
+Tutarı zaten vergili toplam olan kayıtlarda (`amount_is_gross`) vergi içinden ayrılır, tutar değişmez: Simphony çeki, indirim (Rebate), harcama
+hakkı kayıtları, hediye çeki satışı, güvence depozitosu kesintisi, kur farkı, Fidelio devir bakiyesi. Önceden yazılmış kayıtlar değişmez.
