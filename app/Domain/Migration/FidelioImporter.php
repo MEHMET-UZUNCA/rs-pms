@@ -1679,7 +1679,11 @@ class FidelioImporter
             }
             if ($status === 'in_house') {
                 if ($values['room_id']) {
-                    DB::table('pms_rooms')->where('id', $values['room_id'])->update(['fo_status' => 'occupied', 'current_reservation_id' => $id]);
+                    // Odanın şimdiki misafiri: odada içeride konaklayan varken günübirlik onun yerine geçmez (aynı oda / aynı gün, docs/06)
+                    $current = DB::table('pms_rooms')->where('id', $values['room_id'])->value('current_reservation_id');
+                    $keep = $current && (int) $current !== $id && ! empty($values['is_day_use'])
+                        && DB::table('pms_reservations')->where('id', $current)->where('status', 'in_house')->where('room_id', $values['room_id'])->exists();
+                    DB::table('pms_rooms')->where('id', $values['room_id'])->update(['fo_status' => 'occupied'] + ($keep ? [] : ['current_reservation_id' => $id]));
                 }
                 // Var olan folyo kilitlenmez: harcama yazan ekran folyoyu tutup rezervasyonu bekler (kilitlenme)
                 if (! DB::table('pms_folios')->where('reservation_id', $id)->where('window', 1)->exists()) {

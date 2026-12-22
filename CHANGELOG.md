@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Çıkışta oda, içeride kalan misafire geçer**: paylaşım ortağı olsun olmasın, odada içeride başka misafir varken (eşitlemede günübirlik
+  + konaklayan) çıkış ya da giriş geri alma odayı boşaltmaz, şimdiki misafiri ona verir; oda son çıkanla boşalır. Aktarım, odada
+  konaklayan varken günübirliği odanın şimdiki misafiri yapmaz. Günübirlik istisnası yalnız eşitlemede (ekrandan dolu odaya giriş yok). (M.U)
 - **Fidelio partisi hızlıysa ikiye katlanır**: okuma hedef sürenin yarısından kısaysa parti başlangıçtan tavana da ikiye katlanır
   (rezervasyonda 500 → 1000 tek partide; önceden 10'ar adımla 50 parti). Daha yavaşsa adım kadar büyür. (M.U)
 - **Paylaşımlı oda: Fidelio SHARENUMBER gece başına; günübirlik oda dolu sayılmaz**: canlı veride (22.12.2026, 90 gün) SHARENUMBER

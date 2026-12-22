@@ -342,6 +342,34 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $stats = $this->liveRun($day('7008', '1008', 8, $room4), $day('7009', '1009', 8, $room4), $day('7010', '1001', 8, $room4), $day('7012', '1004', 8, $room3));
         $this->assertSame(0, $stats['failed'], json_encode($this->failures()));
         $this->assertSame(["7008:in_house:{$room4}", "7009:in_house:{$room4}", "7010:in_house:{$room4}", "7012:in_house:{$room3}"], $this->state('7008', '7009', '7010', '7012'));
+
+        // Çıkış: odada içeride başka misafir varken oda dolu kalır, şimdiki misafir ona geçer; son çıkan boşaltır. İki sıra:
+        // oda 3: önce günübirlikler (7005, 7012), sonra konaklayan (7011); oda 5: önce konaklayan (7006), sonra günübirlik (7013)
+        $roomRow = fn (string $n) => DB::table('pms_rooms')->where('property_id', $this->property)->where('number', $n)->first(['fo_status', 'current_reservation_id']);
+        $resId = fn (string $legacy) => (int) DB::table('pms_reservations')->where('legacy_id', $legacy)->value('id');
+        $out = fn (string $id, string $p, ?string $r, int $from = 0, int $to = 1, array $extra = []) => $this->res($id, $from, $to, 6, $p, ['ROOMNUMBER' => $r] + $extra);
+        $stay3 = $this->res('7011', 0, 2, 3, '1007', ['ROOMNUMBER' => $room3]);
+        $stay5 = $this->res('7006', 0, 2, 3, '1006', ['ROOMNUMBER' => $room5]);
+        $dayOut = fn (string $id, string $p, string $r) => $out($id, $p, $r, 0, 1, ['DEPARTUREDATE' => $this->d(0)]);
+        $this->liveRun($dayOut('7005', '1005', $room3), $dayOut('7012', '1004', $room3), $stay3, $day('7013', '1002', 8, $room5), $out('7006', '1006', $room5, 0, 2));
+        $this->assertSame(['occupied', $resId('7011')], [$roomRow($room3)->fo_status, (int) $roomRow($room3)->current_reservation_id], 'günübirlikler çıktı, konaklayan içeride');
+        $this->assertSame(['occupied', $resId('7013')], [$roomRow($room5)->fo_status, (int) $roomRow($room5)->current_reservation_id], 'konaklayan çıktı, günübirlik içeride');
+        $this->liveRun($out('7011', '1007', $room3, 0, 2), $dayOut('7013', '1002', $room5));
+        $this->assertSame(['vacant', null], [$roomRow($room3)->fo_status, $roomRow($room3)->current_reservation_id], 'son çıkan boşaltır');
+        $this->assertSame(['vacant', null], [$roomRow($room5)->fo_status, $roomRow($room5)->current_reservation_id]);
+
+        // İstisna yalnız eşitlemede: ekrandan (ve ekranla aynı servisi kullanan blok girişinden) günübirlik içerideyken odaya giriş yapılamaz
+        $this->liveRun($day('7014', '1008', 8, $room3));
+        $type = (int) DB::table('pms_room_types')->where('property_id', $this->property)->where('code', 'EMF')->value('id');
+        $walk = Reservation::query()->findOrFail($this->reservation($type, $this->rateCodeId(), $this->bd, 1));
+        DB::table('pms_reservations')->where('id', $walk->id)->update(['room_id' => DB::table('pms_rooms')->where('property_id', $this->property)->where('number', $room3)->value('id')]);
+        try {
+            app(ReservationService::class)->checkIn($walk->fresh(), $this->user->id);
+            $this->fail('ekrandan dolu odaya giriş yapılmamalı');
+        } catch (\App\Domain\Reservations\Exceptions\ReservationException $e) {
+            $this->assertStringContainsString((string) $room3, $e->getMessage());
+        }
+        $this->assertSame('confirmed', $walk->fresh()->status);
     }
 
     /** Gece başına SHARENUMBER (canlı veri: oda-gecesi kimliği). */
@@ -403,6 +431,7 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->assertSame(0, $stats['failed'], json_encode($this->failures()));
         $this->assertSame($this->group('7107'), $this->group('7108'));
         $this->assertSame(["7107:in_house:{$r3}", "7108:in_house:{$r3}"], $this->state('7107', '7108'));
+
     }
 
     /** Paylaşım yalnız bazı gecelerdeyse (biri erken çıkar / geç gelir) müsaitlik gece gece doğru: ortak gecede tek oda, kalanında kendi odası. */
