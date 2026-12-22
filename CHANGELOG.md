@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Canlı eşitleme: odasız kardeşin girişi günlüğü doldurmaz.** Kardeş kendi kimliğiyle (X-2) yazılır; yapılamayan giriş bir kez "hata"
+  olarak düşer, sonraki turlar tekrar sayısını artırır. (M.U)
 - **Fidelio denetim bulguları 3–6.**
   - Çok odalı rezervasyon (X, X-2, X-3): canlı eşitlemede iptal, no-show, giriş ve çıkış bütün kardeşlere işler; oda sayısı düşünce
     fazla kardeşler iptal edilir (canlı eşitleme ve parti aktarımı).

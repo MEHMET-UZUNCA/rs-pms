@@ -117,6 +117,16 @@ class FidelioAuditFixesTest extends DomainTestCase
         $this->source->live = $this->rows('8703', $this->d(0), $this->d(2), 13, null, ['NOOFROOMS' => 2, 'CALCULATEDSTATUSTEXT' => 'NO SHOW']);
         $this->sync();
         $this->assertSame(['8703' => 'no_show', '8703-2' => 'no_show'], $this->statuses('8703'));
+
+        // Odasız kardeşin girişi yapılamaz: hata kardeşin kendi kimliğiyle bir kez yazılır, sonraki turlar tekrar sayar
+        $this->source->live = $this->rows('8704', $this->d(0), $this->d(2), 0, null, ['NOOFROOMS' => 2]);
+        $this->sync();
+        $this->source->live = $this->rows('8704', $this->d(0), $this->d(2), 3, 'DBL3', ['NOOFROOMS' => 2]);
+        $this->sync();
+        $this->sync();
+        $this->assertSame(['8704' => 'in_house', '8704-2' => 'confirmed'], $this->statuses('8704'));
+        $failed = DB::table('pms_migration_changes')->where('legacy_id', '8704-2')->where('result', 'failed')->get();
+        $this->assertSame([1, 2], [$failed->count(), (int) $failed->first()->repeat_count]);
     }
 
     /** Bulgu 3, parti aktarımı (pencereli): kardeşlerin durumu başla birlikte, oda sayısı düşünce fazlası iptal. */

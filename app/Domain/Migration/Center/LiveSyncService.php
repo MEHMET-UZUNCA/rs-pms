@@ -113,7 +113,8 @@ class LiveSyncService
                     // Kardeşler: aynı durum (oda kaynakta yalnız başta); oda sayısı düştüyse fazlası iptal
                     $rooms = max(1, (int) ($rec['rooms'] ?? 1));
                     foreach ($siblings[$rec['id']] ?? [] as $n => $sid) {
-                        $sib = ['room' => null, 'status' => $n > $rooms ? 'cancelled' : $rec['status']] + $rec;
+                        // Kendi kimliğiyle günlüğe: odasız kardeşin girişi yapılamazsa hata her turda yeni satır değil, tekrar sayısı olur
+                        $sib = ['id' => $rec['id'].'-'.$n, 'room' => null, 'status' => $n > $rooms ? 'cancelled' : $rec['status']] + $rec;
                         if ($this->apply($propertyId, $models[$sid] ?? Reservation::query()->findOrFail($sid), $sib, $userId, false)) {
                             $retry[] = [$sid, $sib];
                         }
