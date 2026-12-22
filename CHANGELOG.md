@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Folyo arşivi inceleme düzeltmeleri (docs/06 §6.11).**
+  - Gelir satırı anahtarı artık sahibin bütün satırlarıyla, yazma dilimlerine bölünmeden önce belirlenir. Anahtar: sahip | detay | gün | içerik özeti. Bütünüyle aynı satırlar 1000. / 1001. sırada olsa da ikisi de kalır.
+  - Rezervasyonu ve hesabı olmayan gelir satırları da alınır: dördüncü aşama, `DDATE` tarih pencereleri; 1990 öncesi ve tarihsiz satırlar son pencerede.
+  - Yeniden okumada Fidelio'dan kalkan hareket ya da gelir satırı silinmez. `removed_at` ile "Fidelio'da artık yok" işaretlenir; profil kartında ayrı listede durur, toplamlara girmez. Geri gelirse işaret kalkar.
+  - Pencere genişliği aktarım imlecinin kuralını izler: yarıdan az satırda iki katı, dolu pencerede görülen sıklık. Bir çalıştırma yaklaşık 40 sn'lik süre bütçesince art arda pencere okur; Fidelio'ya aynı anda tek sorgu gider. Kart son hızı gösterir.
+  - Pencere sürerken *Baştan* ya da parti büyüklüğü değişikliği artık ezilmez (sürüm numarası, satır kilidi). Pencere başlamadan hata sayacı artar: çöken ya da süre sınırına takılan pencere de hata sayılır, üçte imleç duraklar.
+  - Tek hesabın gelir satırları satır tavanını aşarsa sayfa sayfa okunur; arşiv durmaz.
+  - Profil kartındaki listede miktar ondalığıyla görünür. (M.U)
 - **Profil kartında Fidelio "Folyo hareketleri"**: geçmiş konaklama listesinde arşivde hareketi olan Fidelio konaklamasından salt okunur
   folyo hareketleri ve gece geliri sayfası (kart numarası maskeli, `cashiering.billing` yetkisiyle, yalnız profilin kendi konaklaması). (M.U)
 - **Fidelio folyo arşivi (PRO_ISV_POSTINGS, PRO_ISV_RESERVATIONREVENUE)**: bütün geçmiş folyo hareketleri (45 kolon) ve gece başına gelir

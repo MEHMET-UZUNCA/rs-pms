@@ -1271,12 +1271,14 @@ pms_legacy_child_marks:   id, profile_id FK, kind (address/comm_<tür>/documents
                           — aktarılan profil alt kayıtlarının son aktarımdaki özeti; tutmazsa RS PMS'te değişmiştir, yazılmaz (docs/06)
 pms_legacy_postings:      id, property_id, PRO_ISV_POSTINGS'in 45 kolonu tipli (posting_id, posting_date, posting_sumupamount
                           DECIMAL(18,4), posting_res_id, posting_window_id, posting_fa_id, posting_comment …; adı Fidelio kolonunun küçük
-                          harflisi, *_ID Fidelio kimliği, FK yok), extra TEXT null (tipe uymayan / yeni kolon, maskeli), timestamps —
+                          harflisi, *_ID Fidelio kimliği, FK yok), extra TEXT null (tipe uymayan / yeni kolon, maskeli), read_run BIGINT null (son
+                          okunduğu pencere), removed_at null (Fidelio'da artık yok; satır silinmez), timestamps —
                           UQ(property_id, posting_id); IX(property_id, posting_res_id, posting_window_id), (property_id, posting_fa_id),
                           (property_id, posting_date). Fidelio geçmiş folyo hareketleri, salt okunur; canlı folyo / defter / gün sonu /
                           Logo'ya girmez (docs/06 §6.11)
-pms_legacy_revenue:       id, property_id, row_key (RESERVATION_ID ya da F+FA_ID | DETAIL_ID | DDATE [#sıra]), PRO_ISV_RESERVATIONREVENUE'nun
-                          86 kolonu tipli (reservation_id, fa_id, ddate, grossroom … netallincbvrg DECIMAL(18,4) …), extra, timestamps —
+pms_legacy_revenue:       id, property_id, row_key (RESERVATION_ID, F+FA_ID ya da - | DETAIL_ID | DDATE | içerik özeti [#sıra]),
+                          PRO_ISV_RESERVATIONREVENUE'nun 86 kolonu tipli (reservation_id, fa_id, ddate, grossroom … netallincbvrg
+                          DECIMAL(18,4) …), extra, read_run, removed_at, timestamps —
                           UQ(property_id, row_key); IX(property_id, reservation_id, ddate), (property_id, fa_id), (property_id, ddate).
                           Gece başına Fidelio geliri, salt okunur; istatistiğe girmez (docs/06 §6.11)
 ```

@@ -4,6 +4,7 @@
 @section('content')
 @php
     $n = fn ($v, int $d = 2) => $v === null ? '' : number_format((float) $v, $d, ',', '.');
+    $q = fn ($v) => $v === null ? '' : rtrim(rtrim(number_format((float) $v, 3, ',', '.'), '0'), ',');   // miktar: ondalığı varsa görünür
     $d = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('d.m.Y') : '';
     $dt = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('d.m.Y H:i') : '';
 @endphp
@@ -31,7 +32,7 @@
                                 <td class="whitespace-nowrap text-muted">{{ $dt($p->posting_pcdate) }}</td>
                                 <td class="font-mono">{{ $p->posting_dc_number }}</td>
                                 <td>{{ $p->posting_dc_description }}@if ((int) $p->cdt === 5) <span class="text-[11px]">({{ __('pms.legacy_folio.payment') }})</span>@endif</td>
-                                <td class="text-right tabular-nums">{{ $n($p->posting_quantity, 0) }}</td>
+                                <td class="text-right tabular-nums">{{ $q($p->posting_quantity) }}</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">{{ $n($p->posting_sumupamount) }} {{ $p->basecurrency }}</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@if ($p->posting_foreignsumupamount !== null && $p->posting_currency && $p->posting_currency !== $p->basecurrency){{ $n($p->posting_foreignsumupamount) }} {{ $p->posting_currency }}@endif</td>
                                 <td>{{ $p->roomnumber }}</td>
@@ -64,6 +65,30 @@
                                 <td class="text-right tabular-nums">{{ $n((float) $r->grossminibar + (float) $r->grosstelephone + (float) $r->grossmisc) }}</td>
                                 <td>{{ $r->currency }}</td>
                             </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @endif
+        @if ($removedPostings->isNotEmpty() || $removedRevenue->isNotEmpty())
+            <section data-legacy-removed>
+                <h2 class="font-semibold text-[13px] mb-1">{{ __('pms.legacy_folio.removed', ['count' => $removedPostings->count() + $removedRevenue->count()]) }}</h2>
+                <p class="text-muted text-[12px] mb-1">{{ __('pms.legacy_folio.removed_hint') }}</p>
+                <div class="overflow-x-auto">
+                    <table class="grid-table text-[12px] text-muted">
+                        <thead><tr><th>{{ __('pms.legacy_folio.date') }}</th><th>{{ __('pms.legacy_folio.description') }}</th><th class="text-right">{{ __('pms.legacy_folio.amount') }}</th>
+                            <th>{{ __('pms.legacy_folio.removed_at') }}</th></tr></thead>
+                        <tbody>
+                        @foreach ($removedPostings as $p)
+                            <tr data-legacy-removed-posting="{{ $p->posting_id }}"><td class="whitespace-nowrap">{{ $d($p->posting_date) }}</td>
+                                <td>{{ $p->posting_dc_number }} {{ $p->posting_dc_description }}</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">{{ $n($p->posting_sumupamount) }} {{ $p->basecurrency }}</td><td class="whitespace-nowrap">{{ $dt($p->removed_at) }}</td></tr>
+                        @endforeach
+                        @foreach ($removedRevenue as $r)
+                            <tr data-legacy-removed-revenue="{{ $r->row_key }}"><td class="whitespace-nowrap">{{ $d($r->ddate) }}</td>
+                                <td>{{ __('pms.legacy_folio.night') }} · {{ $r->ratecode }}</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">{{ $n($r->grossroom) }} {{ $r->currency }}</td><td class="whitespace-nowrap">{{ $dt($r->removed_at) }}</td></tr>
                         @endforeach
                         </tbody>
                     </table>

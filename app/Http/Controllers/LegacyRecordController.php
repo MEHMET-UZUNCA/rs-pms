@@ -58,8 +58,12 @@ class LegacyRecordController extends Controller
         $postings = LegacyFolio::postingsOf((int) $profile->property_id, $legacy);
         $revenue = LegacyFolio::revenueOf((int) $profile->property_id, $legacy);
         abort_if($postings->isEmpty() && $revenue->isEmpty(), 404);
+        // Fidelio'dan sonradan kalkan satırlar silinmez: ayrı listede, toplamlara girmez
+        [$removedPostings, $postings] = $postings->partition(fn ($p) => $p->removed_at !== null);
+        [$removedRevenue, $revenue] = $revenue->partition(fn ($r) => $r->removed_at !== null);
 
-        return view('legacy-folio', ['postings' => $postings, 'revenue' => $revenue, 'back' => route('profiles.edit', $profile),
+        return view('legacy-folio', ['postings' => $postings->values(), 'revenue' => $revenue->values(), 'removedPostings' => $removedPostings->values(),
+            'removedRevenue' => $removedRevenue->values(), 'back' => route('profiles.edit', $profile),
             'label' => $legacy.' — '.$profile->display_name]);
     }
 }

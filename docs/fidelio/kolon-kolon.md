@@ -6,7 +6,8 @@ Toplam **13 view, 391 kolon**.
 - `Türetilir`: Kolon başka alanlardan hesaplanır, ayrıca saklanmaz.
 - `Kullanılmaz`: Fidelio'ya özel gösterim/hız alanı; karşılığı gerekmez.
 - `PRO_ISV_POSTINGS`, `PRO_ISV_RESERVATIONREVENUE`: her kolon ayrıca salt okunur folyo arşivinde aynı adlı (küçük harf) tipli kolonda durur
-  (`pms_legacy_postings`, `pms_legacy_revenue`; RS PMS folyosuna / istatistiğine karışmaz, docs/06 §6.11).
+  (`pms_legacy_postings`, `pms_legacy_revenue`; RS PMS folyosuna / istatistiğine karışmaz, docs/06 §6.11). Rezervasyonu ve hesabı olmayan
+  gelir satırları da (tarih pencereleriyle) alınır; Fidelio'dan sonradan kalkan satır silinmez, `removed_at` ile ayrılır.
 - `PRO_GIYKIMBIL`, `PRO_ISV_IND_FAM_LINKS`, `PRO_ISV_MEMBERCARDINFO`: her satır bütün kolonlarıyla profil başına ham kayıtta da durur; RS PMS'te dolu alanın üstüne yazılmaz (docs/06 §6.10).
 
 ## PRO_ISV_POSTINGS (45 kolon)

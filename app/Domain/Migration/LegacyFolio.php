@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration;
 
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -77,12 +78,14 @@ final class LegacyFolio
     }
 
     /**
-     * Hareketleri yazar (POSTING_ID ile tekil). Kimliksiz satır atlanır.
+     * Hareketleri yazar (POSTING_ID ile tekil). Kimliksiz satır atlanır. $range verilirse bu kimlik aralığı Fidelio'da bütünüyle okunmuştur:
+     * aralıkta olup bu okumada gelmeyen hareket silinmez, removed_at ile "Fidelio'da artık yok" işaretlenir (gelen satırın işareti kalkar).
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{written: int, skipped: int, extra: list<string>} extra: view'da olup bilinmeyen kolonlar
+     * @param  array{0: int, 1: int}|null  $range  [alt (dahil), üst (hariç)]
+     * @return array{written: int, skipped: int, removed: int, extra: list<string>} extra: view'da olup bilinmeyen kolonlar
      */
-    public static function storePostings(int $propertyId, array $rows): array
+    public static function storePostings(int $propertyId, array $rows, ?array $range = null, int $run = 0): array
     {
         $out = [];
         $skipped = 0;
@@ -95,46 +98,60 @@ final class LegacyFolio
 
                 continue;
             }
-            $out[(int) $values['posting_id']] = ['property_id' => $propertyId] + $values;   // aynı partide iki kez gelen: sonuncusu
+            $out[(int) $values['posting_id']] = ['property_id' => $propertyId] + $values + ['read_run' => $run, 'removed_at' => null];   // aynı partide iki kez gelen: sonuncusu
         }
         self::upsert(self::POSTINGS, array_values($out), ['property_id', 'posting_id']);
+        $removed = $range === null ? 0 : self::markRemoved(self::POSTINGS, $propertyId, $run,
+            fn ($q) => $q->where('posting_id', '>=', $range[0])->where('posting_id', '<', $range[1]));
 
-        return ['written' => count($out), 'skipped' => $skipped, 'extra' => array_keys($unknown)];
+        return ['written' => count($out), 'skipped' => $skipped, 'removed' => $removed, 'extra' => array_keys($unknown)];
     }
 
     /**
-     * Gelir satırlarını yazar. Anahtar: RESERVATION_ID (yoksa F + FA_ID) | DETAIL_ID | DDATE; aynı anahtarlı satırlar bütün değerlerine göre
-     * sıralanıp #2, #3 … ile ayrılır (aynı kayıt her okumada aynı sırayı alır). Rezervasyonun ya da hesabın satırları aynı partide okunur.
+     * Gelir satırlarını yazar. Anahtar: sahip (RESERVATION_ID; yoksa F + FA_ID; ikisi de yoksa -) | DETAIL_ID | DDATE | satırın bütün
+     * kolonlarının özeti; bütünüyle aynı satırlar okuma sırasıyla #2, #3 … alır. Değişmeyen satır her okumada aynı anahtarı alır; değişen satır
+     * yeni anahtarla yazılır, eskisi silinmez. $scope okunan bütün aralığı süzer (sahibin bütün satırları birlikte okunur): aralıkta olup bu
+     * okumada gelmeyen satır removed_at ile ayrılır, ekranda ve toplamlarda yer almaz.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{written: int, skipped: int, extra: list<string>}
+     * @param  (\Closure(Builder): mixed)|null  $scope
+     * @return array{written: int, skipped: int, removed: int, extra: list<string>}
      */
-    public static function storeRevenue(int $propertyId, array $rows): array
+    public static function storeRevenue(int $propertyId, array $rows, ?\Closure $scope = null, int $run = 0): array
     {
-        $groups = [];
-        $skipped = 0;
+        $out = [];
+        $seen = [];
         $unknown = [];
         foreach ($rows as $row) {
             [$values, $new] = self::convert($row, self::REVENUE_COLUMNS);
             $unknown += array_fill_keys($new, true);
-            $owner = $values['reservation_id'] !== null ? (string) $values['reservation_id'] : ($values['fa_id'] !== null ? 'F'.$values['fa_id'] : null);
-            if ($owner === null) {
-                $skipped++;
-
-                continue;
-            }
-            $groups[$owner.'|'.($values['detail_id'] ?? '').'|'.($values['ddate'] ?? '')][] = $values;
-        }
-        $out = [];
-        foreach ($groups as $key => $list) {
-            usort($list, fn ($a, $b) => strcmp(json_encode($a), json_encode($b)));
-            foreach ($list as $i => $values) {
-                $out[] = ['property_id' => $propertyId, 'row_key' => $i === 0 ? $key : $key.'#'.($i + 1)] + $values;
-            }
+            $owner = $values['reservation_id'] !== null ? (string) $values['reservation_id'] : ($values['fa_id'] !== null ? 'F'.$values['fa_id'] : '-');
+            $key = $owner.'|'.($values['detail_id'] ?? '').'|'.($values['ddate'] ?? '').'|'.self::digest($values);
+            $n = $seen[$key] = ($seen[$key] ?? 0) + 1;
+            $out[] = ['property_id' => $propertyId, 'row_key' => $n === 1 ? $key : $key.'#'.$n] + $values + ['read_run' => $run, 'removed_at' => null];
         }
         self::upsert(self::REVENUE, $out, ['property_id', 'row_key']);
+        $removed = $scope === null ? 0 : self::markRemoved(self::REVENUE, $propertyId, $run, $scope);
 
-        return ['written' => count($out), 'skipped' => $skipped, 'extra' => array_keys($unknown)];
+        return ['written' => count($out), 'skipped' => 0, 'removed' => $removed, 'extra' => array_keys($unknown)];
+    }
+
+    /** Satır içeriğinin özeti: tipli değerler ve view kolonlarının extra'daki ham değeri (sonradan eklenen kolon özeti değiştirmez). */
+    private static function digest(array $values): string
+    {
+        $extra = array_intersect_key((array) json_decode((string) $values['extra'], true), self::REVENUE_COLUMNS);
+        unset($values['extra']);
+        ksort($extra);
+
+        return substr(hash('sha256', json_encode([$values, $extra], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)), 0, 16);
+    }
+
+    /** Okunan aralıkta bu okumada gelmeyen (read_run eski) satırları işaretler; daha önce işaretlenmiş olan tarihini korur. */
+    private static function markRemoved(string $table, int $propertyId, int $run, \Closure $scope): int
+    {
+        return DB::table($table)->where('property_id', $propertyId)->where($scope)->whereNull('removed_at')
+            ->where(fn ($q) => $q->whereNull('read_run')->orWhere('read_run', '<>', $run))
+            ->update(['removed_at' => now()]);
     }
 
     /** @param list<array<string, mixed>> $rows @param list<string> $unique */

@@ -200,12 +200,13 @@ class FakeFidelioSource implements FidelioSource
             'profiles' => $this->profiles, 'reservations' => $this->reservations, 'postings' => $this->postings,
             'revenue' => array_values(array_filter($this->revenue, fn ($r) => ($r['RESERVATION_ID'] ?? null) !== null)),
             'revenue_fa' => array_values(array_filter($this->revenue, fn ($r) => ($r['RESERVATION_ID'] ?? null) === null && ($r['FA_ID'] ?? null) !== null)),
+            'revenue_none' => array_values(array_filter($this->revenue, fn ($r) => ($r['RESERVATION_ID'] ?? null) === null && ($r['FA_ID'] ?? null) === null)),
         };
     }
 
     private function missing(string $entity): void
     {
-        if (in_array($entity === 'revenue_fa' ? 'revenue' : $entity, $this->missingViews, true)) {
+        if (in_array(in_array($entity, ['revenue_fa', 'revenue_none'], true) ? 'revenue' : $entity, $this->missingViews, true)) {
             throw new \RuntimeException('ORA-00942: table or view does not exist');
         }
     }
@@ -238,7 +239,7 @@ class FakeFidelioSource implements FidelioSource
         $key = fn ($v) => $v === null || $v === '' ? null : (strlen((string) $v) === 10 ? $v.' 00:00:00' : substr((string) $v, 0, 19));
         $this->missing($entity);
         [$keyColumn, $idColumn] = ['profiles' => ['CREATIONDATE', 'PROFILE_ID'], 'reservations' => ['ARRIVALDATE', 'RESERVATION_ID'], 'postings' => ['POSTING_DATE', 'POSTING_ID'],
-            'revenue' => ['DDATE', 'RESERVATION_ID'], 'revenue_fa' => ['DDATE', 'FA_ID']][$entity];
+            'revenue' => ['DDATE', 'RESERVATION_ID'], 'revenue_fa' => ['DDATE', 'FA_ID'], 'revenue_none' => ['DDATE', 'DETAIL_ID']][$entity];
         $list = $this->list($entity);
         if (in_array($entity, ['revenue', 'revenue_fa'], true)) {   // kimlik başına bir satır (OdbcFidelioSource GROUPED), satırlar sonra
             $list = array_values(array_column(array_map(fn ($r) => [$idColumn => $r[$idColumn], $keyColumn => null], $list), null, $idColumn));
@@ -261,11 +262,15 @@ class FakeFidelioSource implements FidelioSource
                     && (empty($window['null_dates']) ? (empty($window['stop_at']) || $k === null || $k >= $window['stop_at'].' 00:00:00') : $k === null);
             }
 
+            if (! empty($window['rest'])) {   // son pencere: bitişten eski ve tarihi boş
+                return $k === null || $k < $window['to'].' 00:00:00';
+            }
+
             return $k !== null && $k >= $window['from'].' 00:00:00' && $k < $window['to'].' 00:00:00'
                 && (($window['key'] ?? null) === null || $k < $window['key'] || (isset($window['id']) && $k === $window['key'] && $id < (int) $window['id']));
         }));
         usort($keep, fn ($a, $b) => $strategy === 'date'
-            ? [$key($b[$keyColumn]), (int) $b[$idColumn]] <=> [$key($a[$keyColumn]), (int) $a[$idColumn]]
+            ? [$key($b[$keyColumn] ?? null), (int) ($b[$idColumn] ?? 0)] <=> [$key($a[$keyColumn] ?? null), (int) ($a[$idColumn] ?? 0)]
             : (int) $b[$idColumn] <=> (int) $a[$idColumn]);
         $keep = array_slice($keep, 0, $limit);
         $this->windowRows = count($keep);

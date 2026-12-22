@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
  * (86 kolon) → pms_legacy_revenue. Her view kolonu tipli kolon (adı Fidelio kolonunun küçük harflisi, *_ID değerleri Fidelio kimliği);
  * tipe uymayan ya da sonradan eklenen kolon extra'da. RS PMS folyosuna, defterine, gün sonuna, istatistiğe, Logo'ya girmez; yabancı anahtar
  * yok (RS PMS tablolarına bağlanmaz). Satır milyonları bulabilir: dizinler yalnız okuma yollarına (rezervasyon, hesap, iş günü).
- * Ölçüm (1 milyon satır tahmini) docs/06 §6.11'de.
+ * Fidelio'dan kalkan satır silinmez: removed_at ile ayrılır (misafir verisi silinmez). Ölçüm (1 milyon satır tahmini) docs/06 §6.11'de.
  */
 return new class extends Migration
 {
@@ -159,6 +159,8 @@ return new class extends Migration
                 $t->unsignedBigInteger('property_id');
                 self::columns($t, self::POSTINGS);
                 $t->text('extra')->nullable();
+                $t->unsignedBigInteger('read_run')->nullable();   // son okunduğu pencere (imleç sayacı)
+                $t->timestamp('removed_at')->nullable();   // okunan aralıkta Fidelio'da artık yok: satır silinmez, ayrılır
                 $t->timestamps();
                 $t->unique(['property_id', 'posting_id']);
                 $t->index(['property_id', 'posting_res_id', 'posting_window_id'], 'pms_legacy_postings_res_index');
@@ -170,9 +172,11 @@ return new class extends Migration
             Schema::create('pms_legacy_revenue', function (Blueprint $t) {
                 $t->id();
                 $t->unsignedBigInteger('property_id');
-                $t->string('row_key', 80);   // RESERVATION_ID (ya da F + FA_ID) | DETAIL_ID | DDATE [#sıra]
+                $t->string('row_key', 80);   // RESERVATION_ID (ya da F + FA_ID, ya da -) | DETAIL_ID | DDATE | içerik özeti [#sıra]
                 self::columns($t, self::REVENUE);
                 $t->text('extra')->nullable();
+                $t->unsignedBigInteger('read_run')->nullable();   // son okunduğu pencere (imleç sayacı)
+                $t->timestamp('removed_at')->nullable();   // okunan aralıkta Fidelio'da artık yok: satır silinmez, ayrılır
                 $t->timestamps();
                 $t->unique(['property_id', 'row_key']);
                 $t->index(['property_id', 'reservation_id', 'ddate'], 'pms_legacy_revenue_res_index');

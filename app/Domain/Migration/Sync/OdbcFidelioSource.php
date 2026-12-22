@@ -30,6 +30,8 @@ class OdbcFidelioSource implements FidelioSource
         // Folyo arşivi (§6.11): gece başına gelir, rezervasyonun ya da (rezervasyonsuz) hesabın bütün satırları bir arada
         'revenue' => ['PRO_ISV_RESERVATIONREVENUE', null, 'RESERVATION_ID, DDATE', 'RESERVATION_ID'],
         'revenue_fa' => ['PRO_ISV_RESERVATIONREVENUE', null, 'FA_ID, DDATE', 'FA_ID'],
+        // Ne rezervasyonu ne hesabı olan gelir satırları: tarih pencereleriyle (kimlik yok)
+        'revenue_none' => ['PRO_ISV_RESERVATIONREVENUE', null, 'DDATE', 'DDATE'],
     ];
 
     /** Pencereli sayfa: varlık → [view, tarih kolonu, tarih penceresinde seçilen kolonlar, kimlik kolonu] */
@@ -39,13 +41,14 @@ class OdbcFidelioSource implements FidelioSource
         'postings' => ['PRO_ISV_POSTINGS', 'POSTING_DATE', '*', 'POSTING_ID'],
         'revenue' => ['PRO_ISV_RESERVATIONREVENUE', 'DDATE', 'RESERVATION_ID', 'RESERVATION_ID'],
         'revenue_fa' => ['PRO_ISV_RESERVATIONREVENUE', 'DDATE', 'FA_ID', 'FA_ID'],
+        'revenue_none' => ['PRO_ISV_RESERVATIONREVENUE', 'DDATE', '*', 'DETAIL_ID'],
     ];
 
     /** Kimlik sayfası alınıp satırları kimlikle okunan (kimlik başına çok satırlı) varlıklar */
     public const GROUPED = ['reservations', 'revenue', 'revenue_fa'];
 
     /** Varlığa eklenen süzgeç (pencere ve kimlik sorgusunda): rezervasyonsuz hesabın gelir satırları */
-    public const FILTER = ['revenue_fa' => 'RESERVATION_ID IS NULL'];
+    public const FILTER = ['revenue_fa' => 'RESERVATION_ID IS NULL', 'revenue_none' => 'RESERVATION_ID IS NULL AND FA_ID IS NULL'];
 
     /** İçerideki (Fidelio CALCULATEDSTATUS): giriş yapılmış, günübirlik içeride */
     private const IN_HOUSE = 'CALCULATEDSTATUS IN (2, 3, 4, 8)';
@@ -138,6 +141,7 @@ class OdbcFidelioSource implements FidelioSource
         $window = preg_match('/\b\w+_ID < \d+ AND \w+_ID >= -?\d+/', $sql)                          // kimlik aralığı
             || preg_match("/\\b(\\w+) >= TO_DATE\\('[^']+', '[^']+'\\) AND \\1 < TO_DATE/", $sql)      // tarih aralığı
             || preg_match('/\b\w+_ID IN \(\d/', $sql)                                                  // kimlik listesi
+            || preg_match("/\\((\\w+) < TO_DATE\\('[^']+', '[^']+'\\) OR \\1 IS NULL\\) AND \\w+_ID IS NULL/", $sql)   // folyo arşivi son penceresi (turda bir kez)
             || preg_match('/\b\w+ >= (TRUNC\()?SYSDATE\)? - /', $sql)                                // canlı / kesim penceresi (SYSDATE'ten geriye)
             || preg_match('/ FROM DUAL WHERE ROWNUM <= 1$|WHERE ROWNUM <= 1$/', $sql);                 // bağlantı denemesi: tek satır
         if (! preg_match('/\bWHERE\b/i', $sql) || ! preg_match('/\bROWNUM\s*<=\s*\d+/i', $sql) || ! $window) {
@@ -212,6 +216,12 @@ class OdbcFidelioSource implements FidelioSource
                 $this->checkDate($window['from'] ?? '');
                 $this->checkDate($window['to'] ?? '');
                 $where = ["{$keyColumn} >= TO_DATE('{$window['from']}', 'YYYY-MM-DD') AND {$keyColumn} < TO_DATE('{$window['to']}', 'YYYY-MM-DD')"];
+                if (! empty($window['rest'])) {   // son pencere: bitişten eski ve tarihi boş satırlar
+                    $where = ["({$keyColumn} < TO_DATE('{$window['to']}', 'YYYY-MM-DD') OR {$keyColumn} IS NULL)"];
+                }
+                if (isset(self::FILTER[$entity])) {
+                    $where[] = self::FILTER[$entity];
+                }
                 if (($key = $window['key'] ?? null) !== null) {
                     $this->checkKey($key);
                     $date = "TO_DATE('{$key}', 'YYYY-MM-DD HH24:MI:SS')";
@@ -236,14 +246,17 @@ class OdbcFidelioSource implements FidelioSource
     }
 
     /** Tek kimlikte tavan aşılırsa sayfa sayfa okunan alt view'lar: varlık → [sıralama anahtarları] (NULL'a dayanıklı sıra, ROWNUM aralığı) */
-    public const PAGE_KEYS = ['links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE']];
+    public const PAGE_KEYS = ['links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE'],
+        // Gelir: çok gecelik / çok satırlı hesap (ör. kurumsal hesap) satırları; sıra tarih, detay, tutarlar, oluşturma (eş satırlar aynı içerikte)
+        'revenue' => ['DDATE', 'DETAIL_ID', 'POSTAMOUNT', 'NETPOSTAMOUNT', 'GROSSROOM', 'RATECODE', 'CREATED_DATE'],
+        'revenue_fa' => ['DDATE', 'DETAIL_ID', 'POSTAMOUNT', 'NETPOSTAMOUNT', 'GROSSROOM', 'RATECODE', 'CREATED_DATE']];
 
     /** Sayfa büyüklüğü (tek kimliğin alt satırları) */
     public const SUB_PAGE = 200;
 
     /**
      * Kimlik listesinin satırları. Satır tavanına değilirse liste ikiye bölünüp yeniden okunur; tek kimlik tavanı aşıyorsa (çok bağlı
-     * acenta) bağ / kart satırları anahtar sırasıyla sayfa sayfa okunur, kimlik bildiriminde yalnız en son geliş gerekir (ilk satır).
+     * acenta, uzun süreli hesap) bağ / kart / gelir satırları anahtar sırasıyla sayfa sayfa okunur, kimlik bildiriminde yalnız en son geliş gerekir (ilk satır).
      * Başka varlıkta tek kimlik tavanı aşarsa hata kalır (parti yeniden denenir, sonra duraklar; veri sessizce kesilmez).
      *
      * @param  list<string>  $ids
@@ -294,7 +307,9 @@ class OdbcFidelioSource implements FidelioSource
         $order = implode(', ', array_map(fn ($k) => 'NVL(TO_CHAR('.$k.'), CHR(1))', $keys));
         $hi = $offset + self::SUB_PAGE;
 
-        return 'SELECT * FROM (SELECT T.*, ROWNUM AS PAGE_RN FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.')'
+        $filter = isset(self::FILTER[$entity]) ? ' AND '.self::FILTER[$entity] : '';
+
+        return 'SELECT * FROM (SELECT T.*, ROWNUM AS PAGE_RN FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.')'.$filter
             .' ORDER BY '.$order.') T WHERE ROWNUM <= '.$hi.') WHERE PAGE_RN > '.$offset;
     }
 
