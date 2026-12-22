@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio geç konaklama RS PMS'e gelince bir kez sayılır** (son kontrol A5): `pms_legacy_late_stays`'e yazılmış konaklama sonradan RS
+  PMS'e rezervasyon olarak gelirse geç satır düşer ve özet yeniden kurulur; özet yeniden okunsa da RS PMS'te olan rezervasyonun geç
+  satırı sayılmaz. (M.U)
 - **Fidelio istekleri: tür başına tek açık istek, süresi dolan çalışmaz** (son kontrol A6, A7): açık istekte benzersiz `open_key`
   (bitince boşalır), eşzamanlı tıklamalar ikinci satır açamaz. Sırada 60 dakikadan uzun bekleyen istek çalıştırılmaz, ekranda
   "Süresi doldu". (M.U)

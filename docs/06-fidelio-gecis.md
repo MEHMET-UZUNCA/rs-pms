@@ -306,7 +306,9 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     (ayrılışı kesimden önce olan alınmaz). Kesimden sonra ayrılıp rezervasyon geçişine gelene dek Fidelio'da çıkış yapmış (durum 5, 6, 9)
     ve RS PMS'te olmayan konaklamalar kaybolmaz: rezervasyon başına özet (`PRO_ISV_RESERVATIONREVENUE`, `stayStats`)
     `pms_legacy_late_stays`'e yazılır ve profilin özetine eklenir. Kesim *En yeniden başla* ile ileri alınırsa bu satırlardan yeni kesimden
-    önce ayrılanlar artık Fidelio özetinin içindedir, ayrıca sayılmaz. Çift sayım yok, yeniden aktarım aynı satırı günceller.
+    önce ayrılanlar artık Fidelio özetinin içindedir, ayrıca sayılmaz. Çift sayım yok, yeniden aktarım aynı satırı günceller. Konaklama
+    sonradan RS PMS'e rezervasyon olarak gelirse geç satır düşer ve özet yeniden kurulur; özet yeniden okunsa da RS PMS'te olan
+    rezervasyonun geç satırı sayılmaz (RS PMS'te bir kez sayılır).
   - **Birleştirilmiş profil:** RS PMS'te (ya da Fidelio'da) başka profile birleştirilmiş profilin kimlik bildirimi, bağları, kartları,
     rezervasyonları ve ek misafirlikleri kalan profile yazılır (`merged_into_id` zinciri). Konaklama özeti kaynak profil başına
     `pms_legacy_profile_stats`'ta durur; kalan profilin `pms_profile_stats` satırı kendisine birleşen bütün kaynakların toplamıdır, birleşmiş

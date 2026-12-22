@@ -1241,4 +1241,35 @@ class FidelioReviewFixesTest extends DomainTestCase
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
         $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertSee(__('pms.fidelio_sync.request_states.expired'));
     }
+
+    /** A5: geç konaklama satırına yazılmış rezervasyon sonradan RS PMS'e gelip çıkış yaparsa bir kez sayılır; özet yeniden kurulsa da. */
+    public function test_late_stay_is_dropped_when_the_reservation_reaches_rs_pms(): void
+    {
+        $src = $this->profileSource(['1002']);
+        $src->closed = $this->d(-8);
+        $src->statStays = [
+            ['PROFILE_ID' => '1002', 'RESERVATION_ID' => '740', 'ARR' => $this->d(-12), 'DEP' => $this->d(-10), 'ROOM' => 1000, 'OTHER' => 100],
+            ['PROFILE_ID' => '1002', 'RESERVATION_ID' => '741', 'ARR' => $this->d(-6), 'DEP' => $this->d(-4), 'ROOM' => 500, 'OTHER' => 20],
+        ];
+        $this->batchUntilDone('profiles');
+        $p = (int) DB::table('pms_profiles')->where('legacy_id', '1002')->value('id');
+        $src->closed = $this->d(-1);
+        $src->reservations = $this->rows('741', $this->d(-6), $this->d(-4), 6, null, ['PROFILE_ID' => 1002]);
+        $this->batchUntilDone('reservations');
+        $this->assertSame(2, ProfileStatistics::for($p)['stays']);   // 740 özet + 741 geç kayıt
+
+        // 741 sonradan RS PMS'e gelir (ör. Fidelio'da çıkış geri alındı, içeride aktarıldı) ve RS PMS'te çıkış yapar
+        app(FidelioImporter::class)->importFrom('reservations', $this->property, $this->rows('741', $this->d(-6), $this->d(-4), 2, null, ['PROFILE_ID' => 1002]), 'test', ['from' => $this->d(-60)]);
+        DB::table('pms_reservations')->where('legacy_id', '741')->update(['status' => 'checked_out']);
+        $this->assertSame(0, DB::table('pms_legacy_late_stays')->where('reservation_legacy_id', '741')->count(), 'geç kayıt düşer');
+        $this->assertSame(2, ProfileStatistics::for($p)['stays'], '741 bir kez');
+
+        // Özet yeniden kurulsa da (geç kayıt yeniden okunsa da) bir kez
+        DB::table('pms_legacy_late_stays')->insert(['property_id' => $this->property, 'profile_id' => $p, 'reservation_legacy_id' => '741', 'nights' => 2,
+            'arrival_date' => $this->d(-6), 'departure_date' => $this->d(-4), 'room_revenue' => 500, 'other_revenue' => 20, 'updated_at' => now()]);
+        $this->restart('profiles');
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['stats_cutoff' => $this->d(-7)]);
+        $this->batchUntilDone('profiles');
+        $this->assertSame(2, ProfileStatistics::for($p)['stays']);
+    }
 }

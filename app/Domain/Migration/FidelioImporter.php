@@ -771,6 +771,20 @@ class FidelioImporter
         return $stats + ['batch_id' => null];
     }
 
+    /** Rezervasyon RS PMS'e geldi: geç konaklama satırı düşer, profilin özeti yeniden kurulur (çift sayım yok, inceleme A5). */
+    private function dropLateStay(string $legacy): void
+    {
+        $late = DB::table('pms_legacy_late_stays')->where('property_id', $this->propertyId)->where('reservation_legacy_id', $legacy)->get(['id', 'profile_id']);
+        foreach ($late as $l) {
+            DB::table('pms_legacy_late_stays')->where('id', $l->id)->delete();
+            $target = (int) $l->profile_id;
+            for ($i = 0; $i < 10 && ($next = DB::table('pms_profiles')->where('id', $target)->value('merged_into_id')) !== null; $i++) {
+                $target = (int) $next;
+            }
+            $this->restat($target);
+        }
+    }
+
     /**
      * Kalan profilin Fidelio özeti = kendisi ve ona birleşmiş profillerin kaynak satırlarının toplamı; birleşmiş profillerde satır kalmaz.
      * Kesimden sonra ayrılıp RS PMS'e gelmemiş konaklamalar (pms_legacy_late_stays, ayrılışı geçerli kesimden sonra olanlar) eklenir.
@@ -786,6 +800,8 @@ class FidelioImporter
         $cutoff = DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->propertyId)->where('entity', 'profiles')->value('stats_cutoff');
         $late = DB::table('pms_legacy_late_stays')->whereIn('profile_id', $members)
             ->when($cutoff, fn ($q) => $q->where('departure_date', '>=', substr((string) $cutoff, 0, 10)))   // kesimden öncesi özetin içinde
+            ->whereNotExists(fn ($q) => $q->from('pms_reservations as r')->whereColumn('r.property_id', 'pms_legacy_late_stays.property_id')
+                ->where('r.legacy_system', self::SYSTEM)->whereColumn('r.legacy_id', 'pms_legacy_late_stays.reservation_legacy_id'))   // RS PMS'te: orada sayılır
             ->get()->map(fn ($l) => (object) ['stays' => 1, 'nights' => $l->nights, 'first_stay_date' => $l->arrival_date, 'last_stay_date' => $l->departure_date,
                 'room_revenue' => $l->room_revenue, 'other_revenue' => $l->other_revenue]);
         $rows = $rows->concat($late);
@@ -1130,6 +1146,8 @@ class FidelioImporter
             $arrival = min($arrival, substr((string) $range->a, 0, 10));   // eski tarihler / iptal edilen kardeşler de yeniden sayılır
             $to = max($to, substr((string) $range->d, 0, 10));
         }
+
+        $this->dropLateStay($legacy);   // konaklama artık RS PMS'te sayılır (inceleme A5)
 
         return [$ids, ! $existing, count($nightRows) * count($ids), (float) $header['total_room_amount'] * count($ids), $arrival, max($arrival, $to)];
     }
