@@ -676,7 +676,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
 - **"Fidelio kaydı" ekranı (profil ve rezervasyon kartı → *Fidelio kaydı* düğmesi, salt okunur):** ham kayıttaki her kolon, değeri,
   RS PMS karşılığı (`App\Domain\Migration\FidelioColumns`, docs/fidelio/kolon-kolon.md'nin kopyası; eşitliğini test denetler) ve
   **Kullanılmıyor** işareti (aktarımın o kayıtta okumadığı dolu kolon — veri farkı kaydı — ya da belgede "Kullanılmaz"). Belgede olmayan
-  kolon "Fidelio'da yeni kolon" diye görünür. Rezervasyonda ortak kolonlar bir tabloda, gece gece değişenler gece başına satırda; çok
+  kolon "Fidelio'da yeni kolon" diye görünür. Aynı kimlikle saklanan bütün view'lar ayrı bölümdür (`LegacyRawRecordView::ENTITIES`): profilde
+  `identities` / `links` / `cards`, rezervasyonda `guests`; ham kaydı olmayanın bölümü çıkmaz. İngilizce ekranda karşılık açıklamaları
+  İngilizcedir (`FidelioColumns::EN`; yeni açıklamanın İngilizcesini test ister). Rezervasyonda ortak kolonlar bir tabloda, gece gece değişenler gece başına satırda; çok
   odalı rezervasyonun her odası ana RESERVATION_ID'nin kaydını gösterir. Yetki kartınki (`profiles.edit` / `reservations.edit`); kart
   numaraları maskeli kalır; anonim profilde ve misafiri anonim rezervasyonda düğme yok, adres 404.
 - **Ekranın üstü — "Fidelio'da dolu, RS PMS'te kullanılmıyor":** türü *Saklanmıyor* olan kolonlar, kolon başına kaç kayıtta dolu ve
