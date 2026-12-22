@@ -97,6 +97,7 @@ class RegistrationCardService
         }
         $number = PlainData::read($d->document_number);
         $d->number = $mask && $number !== '' ? str_repeat('•', max(0, mb_strlen($number) - 4)).mb_substr($number, -4) : $number;
+        $d->unreadable = PlainData::unreadable($d->document_number);   // kartta "okunamadı" yazar, boş basılmaz
         unset($d->document_number);
 
         return $d;

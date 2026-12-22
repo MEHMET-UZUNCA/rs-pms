@@ -115,20 +115,43 @@ class ProfileService
         return $result;
     }
 
+    /**
+     * Dışarıdan gelen belge (Fidelio aktarımı, tarama): aynı numara varsa eklenmez; aynı türde okunamayan (anahtar değişmiş) numara
+     * varsa yenisiyle değiştirilir, yoksa eklenir. Eklendi / değişti → true.
+     *
+     * @param  array<string, mixed>  $extra  issuing_country, expiry_date …
+     */
+    public static function storeDocument(int $profileId, string $type, string $number, array $extra = []): bool
+    {
+        $hash = self::documentHash($number);
+        if (DB::table('pms_profile_identities')->where('profile_id', $profileId)->where('document_number_hash', $hash)->exists()) {
+            return false;
+        }
+        $values = ['document_type' => $type, 'document_number' => $number, 'document_number_hash' => $hash, 'updated_at' => now()] + $extra;
+        $lost = DB::table('pms_profile_identities')->where('profile_id', $profileId)->where('document_type', $type)->orderBy('id')->get(['id', 'document_number'])
+            ->first(fn ($d) => PlainData::unreadable($d->document_number));
+        $lost
+            ? DB::table('pms_profile_identities')->where('id', $lost->id)->update($values)
+            : DB::table('pms_profile_identities')->insert($values + ['profile_id' => $profileId, 'created_at' => now()]);
+
+        return true;
+    }
+
     public static function looksLikeDocument(string $q): bool
     {
         return (bool) preg_match('/\d/', $q) && mb_strlen(preg_replace('/\s+/', '', $q)) >= 5;
     }
 
     /**
-     * Profilin kişisel belgeleri (numara düz, docs/27 §27.8; özet aramada kullanılır).
+     * Profilin kişisel belgeleri (numara düz, docs/27 §27.9; özet aramada kullanılır).
      *
      * @return list<array{id: int, type: string, number: string}>
      */
     public function documents(Profile $profile): array
     {
         return DB::table('pms_profile_identities')->where('profile_id', $profile->id)->orderBy('id')->get(['id', 'document_type', 'document_number'])
-            ->map(fn ($d) => ['id' => (int) $d->id, 'type' => $d->document_type, 'number' => PlainData::read($d->document_number)])->all();
+            ->map(fn ($d) => ['id' => (int) $d->id, 'type' => $d->document_type, 'number' => PlainData::read($d->document_number),
+                'unreadable' => PlainData::unreadable($d->document_number)])->all();
     }
 
     /**
@@ -195,6 +218,12 @@ class ProfileService
         $keep = [];
         foreach ($rows as $row) {
             $number = trim((string) ($row['number'] ?? ''));
+            $existing = (int) ($row['id'] ?? 0);
+            if ($number === '' && $existing && PlainData::unreadable(DB::table('pms_profile_identities')->where('id', $existing)->where('profile_id', $profile->id)->value('document_number'))) {
+                $keep[] = $existing;   // okunamayan numara boş form değeriyle silinmez (docs/27 §27.9)
+
+                continue;
+            }
             if ($number === '' || ! in_array($row['type'] ?? null, self::DOCUMENT_TYPES, true)) {
                 continue;
             }

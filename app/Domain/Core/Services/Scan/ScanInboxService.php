@@ -33,7 +33,7 @@ class ScanInboxService
     public function __construct(private readonly AttachmentService $attachments, private readonly MrzReader $reader) {}
 
     /**
-     * Okunan MRZ (belge no, ad, doğum tarihi) pms_scan_inbox.mrz'de düz JSON durur (otel kararı, docs/27 §27.8; G-3 şifrelemesi kaldırıldı).
+     * Okunan MRZ (belge no, ad, doğum tarihi) pms_scan_inbox.mrz'de düz JSON durur (otel kararı, docs/27 §27.9; G-3 şifrelemesi kaldırıldı).
      *
      * @param  array<string, mixed>|null  $mrz
      */
@@ -326,16 +326,11 @@ class ScanInboxService
     /** @param array<string, mixed> $mrz */
     private function fillIdentity(int $profileId, array $mrz): void
     {
-        $hash = ProfileService::documentHash((string) $mrz['document_number']);
-        if (DB::table('pms_profile_identities')->where('profile_id', $profileId)->where('document_number_hash', $hash)->exists()) {
-            return;
-        }
         $country = $mrz['issuing_country'] ? DB::table('pms_countries')->where('iso3', $mrz['issuing_country'])->value('code') : null;
-        DB::table('pms_profile_identities')->insert([
-            'profile_id' => $profileId, 'document_type' => $mrz['document_type'] === 'passport' ? 'passport' : 'id_card',
-            'document_number' => (string) $mrz['document_number'], 'document_number_hash' => $hash,
-            'issuing_country' => $country, 'expiry_date' => $mrz['expiry_date'] ?? null, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        if (! ProfileService::storeDocument($profileId, $mrz['document_type'] === 'passport' ? 'passport' : 'id_card', (string) $mrz['document_number'],
+            ['issuing_country' => $country, 'expiry_date' => $mrz['expiry_date'] ?? null])) {
+            return;   // aynı belge var; okunamayan eski numara varsa yenisiyle değişti
+        }
         Audit::record('profile', $profileId, 'identity_from_scan', null, ['document_type' => $mrz['document_type'], 'issuing_country' => $country,
             'expiry_date' => $mrz['expiry_date'] ?? null], null, null);
     }

@@ -360,7 +360,7 @@ class FidelioImporter
                 : DB::table('pms_profile_communications')->insert($values + ['profile_id' => $id, 'type' => $kind, 'created_at' => now()]);
         }
 
-        // Kimlik belgeleri (düz, docs/27 §27.8; aynı numara ikinci kez eklenmez, özetle bulunur)
+        // Kimlik belgeleri (düz, docs/27 §27.9; aynı numara ikinci kez eklenmez, özetle bulunur)
         $documents = [];
         if ($number = $this->s($row, 'PERSONAL_DOC_NUMBER')) {
             $documents[] = [$this->documentType($this->s($row, 'PERSONAL_DOC_TYPE')), $number];
@@ -368,12 +368,8 @@ class FidelioImporter
         if ($number = $this->s($row, 'TCIDNO')) {
             $documents[] = ['tc_id', $number];
         }
-        foreach ($documents as [$docType, $number]) {
-            $hash = ProfileService::documentHash($number);
-            if (! DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', $hash)->exists()) {
-                DB::table('pms_profile_identities')->insert(['profile_id' => $id, 'document_type' => $docType, 'document_number' => $number,
-                    'document_number_hash' => $hash, 'issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code'], 'created_at' => now(), 'updated_at' => now()]);
-            }
+        foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
+            ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code']]);
         }
 
         return [$id, $created];
@@ -419,10 +415,7 @@ class FidelioImporter
             $stats['profiles']++;
             $tc = preg_replace('/\D/', '', (string) $this->s($row, 'TCKIMLIKNO', ''));
             if (strlen($tc) === 11 && $tc[0] !== '0') {
-                $hash = ProfileService::documentHash($tc);
-                if (! DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', $hash)->exists()) {
-                    DB::table('pms_profile_identities')->insert(['profile_id' => $id, 'document_type' => 'tc_id', 'document_number' => $tc,
-                        'document_number_hash' => $hash, 'issuing_country' => 'TR', 'created_at' => now(), 'updated_at' => now()]);
+                if (ProfileService::storeDocument($id, 'tc_id', $tc, ['issuing_country' => 'TR'])) {
                     $stats['tc_added']++;
                 }
             }

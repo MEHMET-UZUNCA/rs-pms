@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Migration;
 
+use App\Console\Commands\LegacyPromote;
 use App\Domain\Migration\FidelioImporter;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -91,5 +92,34 @@ class LegacyGapTest extends DomainTestCase
         $this->assertSame('open', DB::table('pms_legacy_field_gaps')->where('id', $id)->value('decision'));
         $this->artisan('pms:legacy-promote', ['--field' => 'legacy_id', '--from' => 'HOBBY'])->assertFailed();
         $this->artisan('pms:legacy-promote', ['--field' => 'no_such_column', '--from' => 'HOBBY'])->assertFailed();
+    }
+
+    public function test_card_numbers_masked_csv_cells_neutralised_and_promote_skips_unfit_values(): void
+    {
+        $this->import([self::row('1', ['HOBBY' => '=HYPERLINK("x")', 'NOTE1' => 'kart 4111 1111 1111 1111 tel 05331234567']),
+            self::row('2', ['HOBBY' => 'Golf', 'NOTE1' => '5500000000000004', 'WEDDING' => '12.06.2001', 'SCORE' => 'çok']),
+            self::row('3', ['WEDDING' => 'bilinmiyor', 'SCORE' => '42'])]);
+        $raw = DB::table('pms_legacy_extras')->pluck('data')->implode(' ');
+        $this->assertStringNotContainsString('4111 1111 1111 1111', $raw);
+        $this->assertStringNotContainsString('5500000000000004', $raw);
+        $this->assertSame('kart ••••••••••••1111 tel 05331234567', json_decode(DB::table('pms_legacy_extras')->where('legacy_id', '1')->value('data'), true)['NOTE1']);
+        $this->assertStringContainsString('••••••••••••0004', (string) DB::table('pms_legacy_field_gaps')->where('column_name', 'NOTE1')->value('examples'));
+
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $csv = $this->actingAs($user)->get(route('setup.fidelio-sync.gaps.export'))->assertOk()->streamedContent();
+        $this->assertStringContainsString(";\"'=HYPERLINK(\"\"x\"\") | Golf\";", $csv);
+        $this->assertStringNotContainsString('5500000000000004', $csv);
+
+        // Tarih kolonu: çevrilir; okunamayan atlanır. Sayı kolonu: sayı olmayan atlanır. Komut yarıda durmaz.
+        $this->artisan('pms:legacy-promote', ['--field' => 'wedding_date', '--from' => 'WEDDING'])->assertSuccessful()->expectsOutputToContain('bilinmiyor');
+        $this->assertSame(['2001-06-12', null], [substr((string) DB::table('pms_profiles')->where('legacy_id', '2')->value('wedding_date'), 0, 10),
+            DB::table('pms_profiles')->where('legacy_id', '3')->value('wedding_date')]);
+        $this->artisan('pms:legacy-promote', ['--field' => 'commission_pct', '--from' => 'SCORE'])->assertSuccessful();
+        $this->assertSame([null, 42.0], [DB::table('pms_profiles')->where('legacy_id', '2')->value('commission_pct'),
+            (float) DB::table('pms_profiles')->where('legacy_id', '3')->value('commission_pct')]);
+        // Uzunluk sınırı (yalnız uzunluğu bilinen veritabanında: MariaDB varchar)
+        $this->assertSame(['xxxxx', 'uzun (5 > 3)'], LegacyPromote::fit('xxxxx', ['type_name' => 'varchar', 'type' => 'varchar(3)']));
+        $this->assertSame(['abc', null], LegacyPromote::fit('abc', ['type_name' => 'varchar', 'type' => 'varchar(3)']));
     }
 }

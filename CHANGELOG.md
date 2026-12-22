@@ -2,10 +2,17 @@
 
 ## Geliştirme
 
+- **Şifresiz veri ve veri farkı: ek düzeltmeler.**
+  - Okunamayan (eski anahtarla şifreli) kimlik numarası profil ekranında, ek misafirde ve kayıt kartında "okunamadı" yazar; boş form
+    değeriyle silinmez / ezilmez. Fidelio aktarımı ya da tarama aynı türde yeni numara getirirse onun yerine yazılır.
+  - Veri farkının ham değerlerinde kart numarası (13-19 hane, Luhn) maskelenir, son 4 hane kalır (üyelik kartı hariç).
+  - Veri farkı CSV'sinde `=`, `+`, `-`, `@` ile başlayan hücre etkisizleştirilir.
+  - `pms:legacy-promote`: tarih / sayı çevrilir; uzun ya da türü uymayan değer atlanır, sayılır ve listelenir (yarıda durmaz).
+  - Güvenlik belgesinde bölüm 27.9 oldu. (M.U)
 - **Veri farkı ekranı: doğrulama alanlarının etiketleri** (süzgeç ve karar hatası ekrandaki adla). (M.U)
 - **Otel kararı: misafir verisi şifresiz.** Kimlik / pasaport numarası ve tarama MRZ'si artık düz saklanır; göç mevcut şifreli değerleri
   yerinde çözer (çözülemeyen satır olduğu gibi kalır, sayılır, raporlanır; yeniden çalıştırmak güvenli; geri alma yeniden şifreler).
-  Arama özeti (HMAC) kalır. ODBC / SMTP / Logo şifreleri, API anahtarları ve kart saklama değişmedi (docs/27 §27.8). (M.U)
+  Arama özeti (HMAC) kalır. ODBC / SMTP / Logo şifreleri, API anahtarları ve kart saklama değişmedi (docs/27 §27.9). (M.U)
 - **Fidelio veri farkı raporu.** Ayarlar → Fidelio aktarımı → *Veri farkı*: Fidelio'da dolu olup RS PMS'te saklanmayan kolonlar ve
   değer kayıpları (kesildi, tanınmayan kod, okunamadı, birden çok değer), Fidelio şema değişikliği uyarısı. Kayıt başına bir kez sayılır
   (yeniden aktarım çift saymaz); doluluk, en uzun değer, örnekler, "Alan açılsın mı?" kararı, CSV. Ham değer kayıt başına saklanır;

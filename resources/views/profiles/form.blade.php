@@ -181,7 +181,8 @@
                             <td><input type="hidden" name="documents[{{ $i }}][id]" value="{{ $d['id'] ?? '' }}">
                                 <select name="documents[{{ $i }}][type]" class="input @error('documents.'.$i.'.type') input-error @enderror" aria-label="{{ __('pms.prof.doc_type') }}"><option value=""></option>
                                 @foreach ($docTypes as $t)<option value="{{ $t }}" @selected(($d['type'] ?? '') === $t)>{{ __('pms.prof.doc_types.'.$t) }}</option>@endforeach</select></td>
-                            <td><input name="documents[{{ $i }}][number]" value="{{ $d['number'] ?? '' }}" maxlength="40" class="input" autocomplete="off" aria-label="{{ __('pms.prof.doc_number') }}"></td>
+                            <td><input name="documents[{{ $i }}][number]" value="{{ $d['number'] ?? '' }}" maxlength="40" class="input" autocomplete="off" aria-label="{{ __('pms.prof.doc_number') }}"
+                                @if (! empty($d['unreadable'])) placeholder="{{ __('pms.prof.doc_unreadable') }}" data-doc-unreadable @endif></td>
                             <td><button type="button" class="btn !h-6 !px-2" data-row-remove title="{{ __('pms.common.delete') }}">✕</button></td>
                         </tr>
                     @endforeach

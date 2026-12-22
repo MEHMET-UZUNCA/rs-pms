@@ -17,7 +17,7 @@ Laravel'in kendi tabloları (`users`, `jobs`, `cache`, `sessions`, `failed_jobs`
 | Mali tablolar | `pms_postings`, `pms_posting_taxes`, `pms_invoices`, `pms_invoice_lines`, `pms_ar_*`, `pms_logo_export_*`: **silme yok, değiştirme yok**; yalnız ters kayıt |
 | Dış kaynaklı kayıt | `idempotency_key VARCHAR(100) UNIQUE NULL` |
 | Eski sistem | Fidelio'dan aktarılan her kayıtta `legacy_system VARCHAR(20)`, `legacy_id VARCHAR(50)` + birleşik indeks. Zorunlu tablolar: profiller, rezervasyonlar, gecelik satırlar, folyolar, kayıtlar, işlem kodları, fiyat kodları, oda tipleri, odalar, para birimleri, cari hesaplar, bloklar |
-| Kişisel veri | Kimlik no düz (otel kararı, docs/27 §27.8), kart bilgisi yalnız maskeli + belirteç; aranacak alanların yanında `*_hash` (APP_KEY'e bağlı HMAC-SHA-256 — Güvenlik G-4; APP_KEY değişirse `pms:rehash-documents`) |
+| Kişisel veri | Kimlik no düz (otel kararı, docs/27 §27.9), kart bilgisi yalnız maskeli + belirteç; aranacak alanların yanında `*_hash` (APP_KEY'e bağlı HMAC-SHA-256 — Güvenlik G-4; APP_KEY değişirse `pms:rehash-documents`) |
 
 > **Fidelio uyumu:** Bu tasarım, otelin Suite8 veritabanındaki view'lar (`V8LIVE.PRO_*`) ve canlı departman kodlarıyla karşılaştırılarak düzenlendi.
 > Fidelio karşılığı olan alanlar `‹F: …›` ile işaretlidir. Ayrıntılı eşleme: [fidelio/eslesme.md](fidelio/eslesme.md).
@@ -356,7 +356,7 @@ pms_profile_communications: id, profile_id FK, type (mobile/phone/email/fax/web)
                             value_normalized  — E.164 telefon / küçük harf e-posta (RS ONE eşleşmesi)
                             is_primary, marketing_allowed                          IX(value_normalized)
 pms_profile_identities:     id, profile_id FK, document_type (kktc_id/tc_id/passport/id_card/driving_license),
-                            document_number (düz, docs/27 §27.8), document_number_hash, serial_number null ‹F: KIMLIKSERINO›,
+                            document_number (düz, docs/27 §27.9), document_number_hash, serial_number null ‹F: KIMLIKSERINO›,
                             issuing_country, issue_place null,
                             registry JSON null  — Nüfus kaydı: il, ilçe, mahalle, cilt, aile sıra, sıra no ‹F: NUFUS*›
                             issue_date null, expiry_date null, file_path null (şifreli depolama),
@@ -1657,7 +1657,7 @@ Kurallar:
   `pro_isv_reservationrevenue` kayıtlardan (posting) üretilir, `pro_isv_promotions` canlanan gecede yeniden yazılır.
 - **Sunucu:** `database/sql/proisv-schema.sql` bir kez çalıştırılarak Fidelio'daki gibi ayrı bir `proisv` şeması
   (büyük harfli `PRO_ISV_*` adlarıyla) ve yalnız okuma yetkili `proisv_okuma` kullanıcısı açılır.
-- **Kişisel veri:** `TCKIMLIKNO`, `TCIDNO`, `PERSONAL_DOC_NUMBER` kolonları view'da boş döner (numara düz olsa da, docs/27 §27.8, salt okur kullanıcıya açılmaz);
+- **Kişisel veri:** `TCKIMLIKNO`, `TCIDNO`, `PERSONAL_DOC_NUMBER` kolonları view'da boş döner (numara düz olsa da, docs/27 §27.9, salt okur kullanıcıya açılmaz);
   kimlik bildirimi gibi işler bu numarayı uygulama üzerinden (yetki kontrolüyle) alır.
 - **Doğrulanacak kodlar:** `POSTING_LEDGERSTATUS` (aktarılan kayıtlarda Fidelio'nun ham değeri döner), `KIMLIKBELGESITURU`, `RATECODE_BOARDTYPE`
   değer listeleri Fidelio'daki gerçek değerlerle paralel çalışmada karşılaştırılacak.

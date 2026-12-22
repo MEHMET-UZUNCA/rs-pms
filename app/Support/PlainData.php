@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Otel kararı (docs/27 §27.x "Veriler şifresiz"): misafir ve profil verisi veritabanında düz durur. Şifreli kalanlar: kullanıcı şifre
+ * Otel kararı (docs/27 §27.9 "Veriler şifresiz"): misafir ve profil verisi veritabanında düz durur. Şifreli kalanlar: kullanıcı şifre
  * özetleri, ODBC / SMTP / Logo / arayüz şifreleri, API anahtarları, APP_KEY ve kart saklama (maskeli, ReservationExtrasService).
  *
  * Göç (2026_12_27_150000) şifreli misafir kolonlarını yerinde çözer. Çözülemeyen satır (APP_KEY değişmiş) olduğu gibi kalır, sayılır ve
@@ -40,6 +40,12 @@ class PlainData
         }
 
         return (string) rescue(fn () => Crypt::decryptString((string) $value), '', false);
+    }
+
+    /** Göçün çözemediği (anahtar değişmiş) değer: boş form değeriyle ezilmez / silinmez, ekranda "okunamadı" yazar. */
+    public static function unreadable(?string $value): bool
+    {
+        return self::isEncrypted($value) && self::read($value) === '';
     }
 
     /**

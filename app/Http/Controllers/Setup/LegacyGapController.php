@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Setup;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\LegacyGapRecorder;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\ReportController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -37,10 +38,11 @@ class LegacyGapController extends Controller
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\u{FEFF}");
-            fputcsv($out, ['entity', 'view', 'column', 'kind', 'non_empty', 'seen', 'fill_pct', 'max_length', 'examples', 'decision', 'first_seen_at', 'last_seen_at'], ';');
+            fputcsv($out, ['entity', 'view', 'column', 'kind', 'non_empty', 'seen', 'fill_pct', 'max_length', 'examples', 'decision', 'first_seen_at', 'last_seen_at'], ';', '"', '');
+            $cell = fn ($v) => ReportController::safeCell((string) $v);   // Fidelio serbest metni: formül enjeksiyonu (= + - @)
             foreach ($rows as $r) {
-                fputcsv($out, [$r->entity, $r->view_name, $r->column_name, $r->kind, $r->non_empty, $r->seen, $r->fill, $r->max_length,
-                    implode(' | ', $r->examples), $r->decision, $r->first_seen_at, $r->last_seen_at], ';');
+                fputcsv($out, [$r->entity, $r->view_name, $cell($r->column_name), $r->kind, $r->non_empty, $r->seen, $r->fill, $r->max_length,
+                    $cell(implode(' | ', $r->examples)), $r->decision, $r->first_seen_at, $r->last_seen_at], ';', '"', '');
             }
             fclose($out);
         }, 'fidelio-veri-farki-'.now()->format('Ymd-Hi').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

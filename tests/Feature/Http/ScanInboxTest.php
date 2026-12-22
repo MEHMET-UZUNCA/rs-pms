@@ -149,7 +149,7 @@ class ScanInboxTest extends DomainTestCase
         $row = DB::table('pms_scan_inbox')->first();
         $this->assertSame(['pending', 70], [$row->status, (int) $row->score]);   // HATA-99: otomatik bağlanmaz
         $this->assertTrue(json_decode($row->suggestions, true)[0]['unverified']);
-        // Otel kararı (docs/27 §27.8): MRZ veritabanında düz JSON, ekranda okunur
+        // Otel kararı (docs/27 §27.9): MRZ veritabanında düz JSON, ekranda okunur
         $this->assertSame('L898902C3', json_decode((string) $row->mrz, true)['document_number']);
         $this->assertSame('L898902C3', ScanInboxService::mrzOf($row)['document_number']);
         Process::assertRan(fn ($process) => is_array($process->command) && $process->command[0] === 'tesseract' && in_array('stdout', $process->command, true)

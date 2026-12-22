@@ -31,12 +31,12 @@
             <tr><td class="l">{{ $t('rate_code') }}</td><td>{{ $r->rateCode?->code }}</td><td class="l">{{ $t('company_agent') }}</td><td>{{ trim($c['vars']['company'].' '.$c['vars']['agent']) }}</td></tr>
             <tr><td class="l">{{ $t('last_name') }}</td><td>{{ $p?->last_name }}</td><td class="l">{{ $t('first_name') }}</td><td>{{ $p?->first_name }}</td></tr>
             <tr><td class="l">{{ $t('birth') }}</td><td>{{ $d($p?->birth_date) }} {{ $p?->birth_place }}</td><td class="l">{{ $t('nationality') }}</td><td>{{ $c['nationality'] }}</td></tr>
-            <tr><td class="l">{{ $t('document') }}</td><td>@if ($doc){{ __('pms.prof.doc_types.'.$doc->document_type, [], $c['lang']) }} {{ $doc->number }}@endif</td>
+            <tr><td class="l">{{ $t('document') }}</td><td>@if ($doc){{ __('pms.prof.doc_types.'.$doc->document_type, [], $c['lang']) }} @if ($doc->unreadable ?? false)<span data-doc-unreadable>{{ __('pms.prof.doc_unreadable', [], $c['lang']) }}</span>@else{{ $doc->number }}@endif @endif</td>
                 <td class="l">{{ $t('valid_until') }}</td><td>{{ $doc ? $d($doc->expiry_date) : '' }}</td></tr>
             <tr><td class="l">{{ $t('address') }}</td><td colspan="3">@if ($a){{ collect([$a->line1, $a->line2, $a->postal_code.' '.$a->city, $a->country_code])->map(fn ($x) => trim((string) $x))->filter()->implode(', ') }}@endif</td></tr>
             <tr><td class="l">{{ $t('phone') }}</td><td>{{ $c['phone'] }}</td><td class="l">{{ $t('email') }}</td><td>{{ $c['email'] }}</td></tr>
             @foreach ($c['companions'] as $g)
-                <tr><td class="l">{{ $t('companion') }}</td><td colspan="3">{{ $g->display_name }} @if ($g->birth_date)· {{ $d($g->birth_date) }}@endif @if ($g->nationality_code)· {{ $g->nationality_code }}@endif @if ($g->document)· {{ __('pms.prof.doc_types.'.$g->document->document_type, [], $c['lang']) }} {{ $g->document->number }}@endif</td></tr>
+                <tr><td class="l">{{ $t('companion') }}</td><td colspan="3">{{ $g->display_name }} @if ($g->birth_date)· {{ $d($g->birth_date) }}@endif @if ($g->nationality_code)· {{ $g->nationality_code }}@endif @if ($g->document)· {{ __('pms.prof.doc_types.'.$g->document->document_type, [], $c['lang']) }} @if ($g->document->unreadable ?? false){{ __('pms.prof.doc_unreadable', [], $c['lang']) }}@else{{ $g->document->number }}@endif @endif</td></tr>
             @endforeach
             </tbody>
         </table>

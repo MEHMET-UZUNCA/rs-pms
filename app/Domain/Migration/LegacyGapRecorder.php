@@ -75,6 +75,9 @@ class LegacyGapRecorder
         foreach ($issues as [$column, $kind, $v]) {
             $now[$column.'|'.$kind] ??= $v;
         }
+        if ($view !== 'PRO_ISV_MEMBERCARDINFO') {   // ham değerde kart numarası saklanmaz, gösterilmez (üyelik kartı numarası hariç)
+            $now = array_map(self::maskCards(...), $now);
+        }
 
         $old = DB::table('pms_legacy_extras')->where('property_id', $propertyId)->where('entity', $entity)->where('legacy_id', $legacyId)->first();
         $before = $old ? array_flip((array) json_decode((string) $old->issues, true)) : [];
@@ -126,6 +129,30 @@ class LegacyGapRecorder
                 'max_length' => max((int) $row->max_length, $d['max']), 'examples' => json_encode($examples, JSON_UNESCAPED_UNICODE), 'last_seen_at' => now()]);
         }
         $this->delta = [];
+    }
+
+    /** 13-19 haneli (boşluk / tire ayraçlı olabilir) ve Luhn denetiminden geçen rakam dizisi: son 4 hane kalır. */
+    public static function maskCards(string $value): string
+    {
+        return (string) preg_replace_callback('/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/', function ($m) {
+            $digits = preg_replace('/\D/', '', $m[0]);
+            if (strlen($digits) < 13 || strlen($digits) > 19 || ! self::luhn($digits)) {
+                return $m[0];
+            }
+
+            return str_repeat('•', strlen($digits) - 4).substr($digits, -4);
+        }, $value);
+    }
+
+    private static function luhn(string $digits): bool
+    {
+        $sum = 0;
+        foreach (array_reverse(str_split($digits)) as $i => $d) {
+            $d = (int) $d * ($i % 2 ? 2 : 1);
+            $sum += $d > 9 ? $d - 9 : $d;
+        }
+
+        return $sum % 10 === 0;
     }
 
     public static function derived(string $column): bool

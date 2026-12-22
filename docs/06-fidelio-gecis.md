@@ -35,7 +35,7 @@ Her aktarım `pms_legacy_import_batches`'e kaydedilir; aktarılan her kayıt `le
 
 19 yıllık kimlik ve iletişim verisi KKTC kişisel verilerin korunması mevzuatı açısından gözden geçirilmeli:
 saklama süresi, aydınlatma metni, pazarlama izni olmayan kayıtların pazarlamada kullanılmaması.
-Kimlik numaraları düz tutulur (otel kararı, docs/27 §27.8); arama özeti (HMAC) yanında durur.
+Kimlik numaraları düz tutulur (otel kararı, docs/27 §27.9); arama özeti (HMAC) yanında durur.
 
 ## 6.4 Aktarım komutu (`pms:import-fidelio`)
 
@@ -350,7 +350,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
 - **Sayım:** kayıt başına bir kez. Kaydın fark listesi `pms_legacy_extras.issues`'ta durur; yeniden aktarımda sayaç yalnız farkla
   değişir (çift sayım yok). Değer Fidelio'da düzelirse sayaç düşer, ham kayıt silinir.
 - **Ham değer:** kayıt başına `pms_legacy_extras.data` (kolon → Fidelio'daki değer, kesilmeden). Kişisel veri içerebilir: ekran ve CSV
-  yalnız geçiş yetkisiyle açılır, örnekler maskesizdir (kolonun ne taşıdığını görmek için).
+  yalnız geçiş yetkisiyle açılır, örnekler maskesizdir (kolonun ne taşıdığını görmek için). Tek istisna kart numarası: 13-19 haneli
+  (boşluk / tire ayraçlı olabilir) ve Luhn denetiminden geçen rakam dizisi saklanmadan önce maskelenir, son 4 hane kalır
+  (üyelik kartı numaraları hariç). CSV'de `=`, `+`, `-`, `@` ile başlayan hücre `'` ile başlar (formül enjeksiyonu).
 - **Ekran:** kolon, tür, kayıt sayısı, doluluk (kayıt / görülen kayıt), en uzun değer, en çok 3 örnek, ilk / son görülme.
   Tür süzgeci, "Gerek yok" denenleri gizleme, CSV indir (`;` ayraçlı, Excel için BOM'lu).
 - **Alan açılsın mı?** Her satırda karar: *Evet, alan açılsın* / *Gerek yok* / karar yok. Karar yalnız rapor içindir; alanı geliştirici açar.
@@ -363,4 +365,6 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
 4. Alan açıldıktan sonra saklanan ham değerler taşınır (yalnız boş alanlar dolar, RS PMS'te girilmiş değer ezilmez; yeniden çalıştırmak güvenli):
    `php artisan pms:legacy-promote --field=occupation --from=PROFESSION --entity=profiles --dry-run` ile sayın, sonra `--dry-run` olmadan
    çalıştırın. Çok odalı rezervasyonda kardeşlerin (X-2, X-3) hepsine yazılır. Kimlik, bağ ve durum kolonlarına yazılmaz.
+   Tarih ve sayı kolonuna değer çevrilerek yazılır; kolondan uzun ya da türü uymayan değer atlanır, sayılır ve kayıt kimliğiyle
+   listelenir (komut yarıda durmaz).
 5. *Fidelio'da yeni kolon* uyarısı Fidelio sürüm / view değişikliği demektir: geliştiriciye bildirin.

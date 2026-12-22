@@ -37,7 +37,7 @@ class ReservationGuestService
             $d = $docs[$g->profile_id][0] ?? null;
             $number = $d ? PlainData::read($d->document_number) : '';
             $g->document_type = $d?->document_type;
-            $g->document = $number !== '' ? self::mask($number) : null;
+            $g->document = $number !== '' ? self::mask($number) : ($d && PlainData::unreadable($d->document_number) ? __('pms.prof.doc_unreadable') : null);
         });
     }
 
