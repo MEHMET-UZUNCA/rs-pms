@@ -8,7 +8,8 @@
   profil (adres, iletişim, belge, tercih, üyelik, ilişki, pazarlama kodu), blok (kota geceleri, yönlendirme), kayıp eşya, geri çevrilen talep,
   vardiya defteri, kayıtlı rapor, tanımlar (oda, oda tipi, paket, kalem, outlet, sezon, kategori, grup, politika, komisyon, indirim, muafiyet, kontrol
   listesi, rol, Logo eşlemesi, geçiş adımı), fiyat kodu ve vergi bağları; fiyat kısıtlaması, overbooking ve gün tipi takviminde ezilen eski satırlar.
-  Parola, kart ve anahtar alanları yazılmaz. Ekranlar değişmedi. Ayrıntı: docs/03 `pms_audit_logs`. (M.U)
+  Profil birleştirmede silinen yineleyen satırlar ve toplanan istatistikler birleştirme kaydındadır. Parola, kart ve anahtar alanları yazılmaz.
+  Ekranlar değişmedi. Ayrıntı: docs/03 `pms_audit_logs`. (M.U)
 - **Anonimleştirme kodu kaldırıldı, Fidelio birleştirmesi geri alınınca geçmiş konaklama döner**: `ProfileAnonymizer` yalnız okuma
   (önceki sürümde anonimleştirilmiş profile aktarım / tarama yazmaz) kısmına indi; silen / boşaltan metotlar ve testleri kalktı. Fidelio'da
   birleştirme geri alınır ya da hedefi değişirse, birleşikken eski kalan profile yazılmış geçmiş konaklama satırları profile döner ve
