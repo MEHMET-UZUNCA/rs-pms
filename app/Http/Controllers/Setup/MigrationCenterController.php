@@ -211,8 +211,9 @@ class MigrationCenterController extends Controller
             ->select('c.*', 'pr.display_name')->orderByDesc('c.id')->paginate(100)->withQueryString();
 
         return view('setup.migration.changes', ['rows' => $rows, 'result' => $result, 'search' => $search,
+            // Bekleyen: son 24 saatte başlayan değil, şu an süren (tekrarlar aynı satırda kalır, created_at eskir)
             'counts' => DB::table('pms_migration_changes')->where('property_id', $p->id)->where('created_at', '>=', now()->subDay())
-                ->selectRaw('result, COUNT(*) AS n')->groupBy('result')->pluck('n', 'result')]);
+                ->selectRaw('result, COUNT(*) AS n')->groupBy('result')->pluck('n', 'result')->put('waiting', app(MigrationCenter::class)->waiting($p->id))]);
     }
 
     /** @return list<string> */

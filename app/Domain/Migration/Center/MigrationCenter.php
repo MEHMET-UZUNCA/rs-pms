@@ -22,6 +22,23 @@ class MigrationCenter
     public const RECON_TASK = 'migration_reconciliation';
 
     /**
+     * Şu an odanın boşalmasını bekleyen rezervasyon sayısı: son başarılı canlı eşitleme turunda "oda dolu" görülenler, rezervasyon başına
+     * bir kez. Beklemenin ne zaman başladığına bakılmaz. Tur sürerken ya da son tur hatalıysa önceki başarılı turdan bir eşitleme aralığı
+     * geriye bakılır (sayaç turlar arasında 0'a düşmez); oda boşalınca kayıt sonraki turda sayımdan çıkar.
+     */
+    public function waiting(int $propertyId): int
+    {
+        $live = MigrationSettings::state($propertyId, 'live_sync');
+        $run = $live['last_run_at'] ?? null;
+        $ok = $live['last_ok_at'] ?? null;
+        $since = $run && $ok && $ok >= $run ? Carbon::parse($run)
+            : ($ok ? Carbon::parse($ok) : now())->subMinutes(max(1, (int) MigrationSettings::for($propertyId)->get('live_sync', 'every_minutes')));
+
+        return DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('result', 'waiting')
+            ->whereRaw('COALESCE(last_seen_at, created_at) >= ?', [$since->toDateTimeString()])->distinct()->count('legacy_id');
+    }
+
+    /**
      * Ön koşullar. Kaynağa bağlantı denemesi yalnız $deep ile (ekrandaki "Denetle" düğmesi) yapılır.
      *
      * @return list<array{key: string, ok: ?bool, detail: string}>
@@ -80,8 +97,8 @@ class MigrationCenter
             'counter' => __('pms.migration.counter_changes', ['applied' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'applied')->count(),
                 'kept' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'kept_manual')->count(),
                 'failed' => DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('created_at', '>=', $since)->where('result', 'failed')->count()])
-                // "Oda dolu": hata değil, oda boşalmayı bekleyen kayıt (her turda yeniden denenir; kayıt başına tek satır, ×n)
-                .(($waiting = DB::table('pms_migration_changes')->where('property_id', $propertyId)->where('result', 'waiting')->where('last_seen_at', '>=', $since)->count())
+                // "Oda dolu": hata değil, oda boşalmayı bekleyen kayıt (her turda yeniden denenir; rezervasyon başına bir kez)
+                .(($waiting = $this->waiting($propertyId))
                     ? ' · '.__('pms.migration.counter_waiting', ['count' => $waiting]) : '')];
 
         // POS: IFC8 log ve folyoya yazma
