@@ -42,11 +42,13 @@ class FidelioFolioArchiveTest extends DomainTestCase
         app(FidelioSyncService::class)->cursors($this->property);
         $this->reservationsDone(true);
         FidelioFolioArchive::$budgetSeconds = 0;   // bir çalıştırma bir pencere (süre bütçesi testi ayrı)
+        FidelioFolioArchive::$startDelaySeconds = 0;
     }
 
     protected function tearDown(): void
     {
         FidelioFolioArchive::$budgetSeconds = 40.0;
+        FidelioFolioArchive::$startDelaySeconds = 10;
         parent::tearDown();
     }
 
@@ -123,14 +125,14 @@ class FidelioFolioArchiveTest extends DomainTestCase
             OdbcFidelioSource::assertBounded($sql);
             $this->assertStringStartsWith('SELECT', $sql);
         }
-        $this->assertStringContainsString('RESERVATION_ID IS NULL', $odbc->pageSql('revenue_fa', ['strategy' => 'id', 'upper' => 50, 'span' => 10], 10));
+        $this->assertStringContainsString('NVL(RESERVATION_ID, 0) <= 0', $odbc->pageSql('revenue_fa', ['strategy' => 'id', 'upper' => 50, 'span' => 10], 10));
         $this->assertStringContainsString('GROUP BY RESERVATION_ID', $odbc->pageSql('revenue', ['strategy' => 'id', 'upper' => 50, 'span' => 10], 10));
-        $this->assertStringContainsString('RESERVATION_ID IS NULL', $odbc->idsSql('revenue_fa', ['7']));
+        $this->assertStringContainsString('NVL(RESERVATION_ID, 0) <= 0', $odbc->idsSql('revenue_fa', ['7']));
         // Sahipsiz gelir: tarih penceresi, yalnız rezervasyonu ve hesabı olmayan satırlar; son pencere daha eski ve tarihi boş olanlar
         foreach ([['from' => '2024-01-01', 'to' => '2024-02-01'], ['from' => '1990-01-01', 'to' => '1990-01-01', 'rest' => true]] as $w) {
             $sql = $odbc->pageSql('revenue_none', ['strategy' => 'date'] + $w, 100);
             OdbcFidelioSource::assertBounded($sql);
-            $this->assertStringContainsString('RESERVATION_ID IS NULL AND FA_ID IS NULL', $sql);
+            $this->assertStringContainsString('NVL(RESERVATION_ID, 0) <= 0 AND NVL(FA_ID, 0) <= 0', $sql);
         }
         $this->assertStringContainsString('DDATE IS NULL', $odbc->pageSql('revenue_none', ['strategy' => 'date', 'from' => '1990-01-01', 'to' => '1990-01-01', 'rest' => true], 100));
     }
@@ -146,6 +148,12 @@ class FidelioFolioArchiveTest extends DomainTestCase
         }
         $this->reservationsDone(true);
         $this->assertNull($this->archive()->blocker($this->property));
+        // Bittikten sonra "Yenileri al" (paralel dönem / geçiş gecesi): rezervasyon imleci yeniden çalışır, arşiv durmaz
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'reservations')->update(['status' => 'active', 'floor_id' => 9000]);   // catchup'ın yazdığı
+        $this->assertNull($this->archive()->blocker($this->property));
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'reservations')->update(['floor_id' => null]);   // baştan alındı
+        $this->assertSame('pms.fidelio_folio.blocked_reservations', $this->archive()->blocker($this->property));
+        $this->reservationsDone(true);
 
         // Gerçek sınıf: 'postings' hazırlanan varlık (ikinci yayın) olduğu sürece başlatılamaz
         $real = new FidelioFolioArchive(app(FidelioSyncService::class));
@@ -478,7 +486,7 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $got = iterator_to_array($odbc->rowsByIds('revenue_fa', ['501']), false);
         $this->assertCount(450, $got);
         $this->assertCount(450, array_unique(array_column($got, 'N')));
-        $this->assertStringContainsString('RESERVATION_ID IS NULL', $odbc->sql[0]);
+        $this->assertStringContainsString('NVL(RESERVATION_ID, 0) <= 0', $odbc->sql[0]);
         $this->assertStringContainsString('NVL(TO_CHAR(DDATE), CHR(1))', $odbc->sql[0]);
     }
 
@@ -491,23 +499,77 @@ class FidelioFolioArchiveTest extends DomainTestCase
         }
         $rows[] = self::revenue(null, '1985-06-01', ['GROSSMISC' => '1']);
         $rows[] = array_merge(self::revenue(null, '2024-01-01', ['GROSSMISC' => '2']), ['DDATE' => null]);
+        $rows[] = self::revenue(null, now()->addYears(2)->toDateString(), ['GROSSMISC' => '3']);   // ileri tarihli
+        $rows[] = self::revenue(null, '2024-03-03', ['RESERVATION_ID' => '0', 'FA_ID' => '0', 'GROSSMISC' => '4']);   // kimlik 0: sahipsiz
+        $rows[] = self::revenue(null, '2024-03-04', ['RESERVATION_ID' => '0', 'FA_ID' => '502', 'GROSSMISC' => '5']);   // rezervasyon 0: hesap geliri
         $rows[] = self::revenue(7001, '2024-05-02');
         $this->source->revenue = $rows;
         $this->archive()->control($this->property, 'start', null, 50);
         $s = $this->runUntilDone();
         $this->assertSame(['done', 0], [$s['status'], $s['failures']], (string) $s['last_error']);
         $none = fn () => DB::table(LegacyFolio::REVENUE)->whereNull('reservation_id')->whereNull('fa_id');
-        $this->assertSame(62, $none()->count());
+        $this->assertSame(63, $none()->count());
         $this->assertSame(1, $none()->whereNull('ddate')->count());
-        $this->assertSame(63, DB::table(LegacyFolio::REVENUE)->count());
+        $this->assertSame(1, DB::table(LegacyFolio::REVENUE)->where('reservation_id', 0)->where('fa_id', 0)->count());
+        $this->assertStringStartsWith('F502|', (string) DB::table(LegacyFolio::REVENUE)->where('fa_id', 502)->value('row_key'));
+        $this->assertSame(1, DB::table(LegacyFolio::REVENUE)->where('ddate', '>', now()->toDateString())->count());
+        $this->assertSame(66, DB::table(LegacyFolio::REVENUE)->count());
         $this->assertSame(100.0, $this->archive()->progress($this->property)['percent']['revenue_none']);
 
-        array_pop($this->source->revenue);
+        array_pop($this->source->revenue);   // rezervasyon gelirinin tek satırı: view boş görünür
         array_shift($this->source->revenue);   // sahipsiz bir satır kalktı
         $this->archive()->control($this->property, 'start', null, 50);
-        $this->runUntilDone();
-        $this->assertSame(63, DB::table(LegacyFolio::REVENUE)->count());
+        $s = $this->runUntilDone();
+        $this->assertSame(66, DB::table(LegacyFolio::REVENUE)->count());
         $this->assertSame(1, $none()->whereNotNull('removed_at')->count());
-        $this->assertSame(1, DB::table(LegacyFolio::REVENUE)->where('reservation_id', 7001)->whereNotNull('removed_at')->count());
+        $this->assertSame(0, DB::table(LegacyFolio::REVENUE)->where('reservation_id', 7001)->whereNotNull('removed_at')->count(),
+            'boş dönen view arşivi "Fidelio\'da artık yok" yapmaz');
+        $this->assertStringContainsString('fidelio_folio.view_empty', (string) ($s['notes']['revenue'] ?? ''));
+    }
+
+    /** Kilit paylaşımı: aktarım imlecinin sırası geldiyse ya da başka istek bekliyorsa arşiv yol verir (canlı eşitleme gecikmez). */
+    public function test_archive_yields_to_waiting_sync_requests(): void
+    {
+        $this->source->postings = array_map(fn ($i) => self::posting($i, 7001), range(1, 20));
+        $this->archive()->control($this->property, 'start');
+        FidelioFolioArchive::$budgetSeconds = 60;
+        DB::table('pms_fidelio_sync_requests')->insert(['property_id' => $this->property, 'kind' => 'live', 'status' => 'queued', 'created_at' => now()]);
+        $s = $this->archive()->runBatch($this->property);
+        $this->assertSame([[], 0], [$this->source->windows, DB::table(LegacyFolio::POSTINGS)->count()], 'bekleyen istek varken Fidelio okunmaz');
+        $this->assertSame('running', $s['status']);
+        DB::table('pms_fidelio_sync_requests')->where('kind', 'live')->delete();
+        $this->assertSame('done', $this->archive()->runBatch($this->property)['status']);
+        $this->assertSame(20, DB::table(LegacyFolio::POSTINGS)->count());
+    }
+
+    /** Gelirde sayfa sırası bütün kolonlarla: yalnız sıra dışı bir kolonu farklı satırlar sayfa sınırında yer değiştiremez. */
+    public function test_revenue_sub_pages_order_by_every_column(): void
+    {
+        $sql = (new OdbcFidelioSource(['schema' => 'PROISV']))->subPageSql('revenue', '7', 200);
+        foreach (['GROSSMISC', 'GROSSFB', 'PROFILE_ID', 'PROFILE_TYPE'] as $column) {
+            $this->assertStringContainsString('NVL(TO_CHAR('.$column.'), CHR(1))', $sql);
+        }
+        OdbcFidelioSource::assertBounded($sql);
+    }
+
+    /** Önceden dolu aralık ya da aşama bütünüyle boş dönerse (geçici okuma sorunu) arşiv toptan "artık yok" işaretlenmez, not yazılır. */
+    public function test_an_empty_window_or_view_never_marks_the_archive_wholesale(): void
+    {
+        $this->source->postings = [self::posting(1, 7001), self::posting(2, 7001), self::posting(3, 7001), self::posting(900000, 7002)];
+        $this->archive()->control($this->property, 'start');
+        $this->runUntilDone();
+        $this->assertSame(4, DB::table(LegacyFolio::POSTINGS)->whereNull('removed_at')->count());
+
+        $this->source->postings = [self::posting(900000, 7002)];   // alt aralık boş döndü
+        $this->archive()->control($this->property, 'start');
+        $s = $this->runUntilDone();
+        $this->assertSame(4, DB::table(LegacyFolio::POSTINGS)->whereNull('removed_at')->count());
+        $this->assertStringContainsString('fidelio_folio.window_empty', (string) ($s['notes']['postings_empty'] ?? ''));
+
+        $this->source->postings = [];   // view boş: MAX null
+        $this->archive()->control($this->property, 'start');
+        $s = $this->runUntilDone();
+        $this->assertSame(4, DB::table(LegacyFolio::POSTINGS)->whereNull('removed_at')->count());
+        $this->assertStringContainsString('fidelio_folio.view_empty', (string) ($s['notes']['postings'] ?? ''));
     }
 }

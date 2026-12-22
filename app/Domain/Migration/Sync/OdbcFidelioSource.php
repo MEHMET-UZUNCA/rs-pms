@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration\Sync;
 
+use App\Domain\Migration\LegacyFolio;
 use App\Domain\Migration\Sync\Connection\FidelioTransport;
 use App\Domain\Migration\Sync\Connection\JdbcTransport;
 use App\Domain\Migration\Sync\Connection\OdbcTransport;
@@ -51,7 +52,7 @@ class OdbcFidelioSource implements FidelioSource
     public const GROUPED = ['reservations', 'revenue', 'revenue_fa'];
 
     /** Varlığa eklenen süzgeç (pencere ve kimlik sorgusunda): rezervasyonsuz hesabın gelir satırları */
-    public const FILTER = ['revenue_fa' => 'RESERVATION_ID IS NULL', 'revenue_none' => 'RESERVATION_ID IS NULL AND FA_ID IS NULL'];
+    public const FILTER = ['revenue_fa' => 'NVL(RESERVATION_ID, 0) <= 0', 'revenue_none' => 'NVL(RESERVATION_ID, 0) <= 0 AND NVL(FA_ID, 0) <= 0'];
 
     /** İçerideki (Fidelio CALCULATEDSTATUS): giriş yapılmış, günübirlik içeride */
     private const IN_HOUSE = 'CALCULATEDSTATUS IN (2, 3, 4, 8)';
@@ -150,7 +151,7 @@ class OdbcFidelioSource implements FidelioSource
         $window = preg_match('/\b\w+_ID < \d+ AND \w+_ID >= -?\d+/', $sql)                          // kimlik aralığı
             || preg_match("/\\b(\\w+) >= TO_DATE\\('[^']+', '[^']+'\\) AND \\1 < TO_DATE/", $sql)      // tarih aralığı
             || preg_match('/\b\w+_ID IN \(\d/', $sql)                                                  // kimlik listesi
-            || preg_match("/\\((\\w+) < TO_DATE\\('[^']+', '[^']+'\\) OR \\1 IS NULL\\) AND \\w+_ID IS NULL/", $sql)   // folyo arşivi son penceresi (turda bir kez)
+            || preg_match("/\\((\\w+) < TO_DATE\\('[^']+', '[^']+'\\) OR \\1 IS NULL\\) AND NVL\\(\\w+_ID, 0\\) <= 0/", $sql)   // folyo arşivi son penceresi (turda bir kez)
             || preg_match('/\b\w+ >= (TRUNC\()?SYSDATE\)? - /', $sql)                                // canlı / kesim penceresi (SYSDATE'ten geriye)
             || preg_match('/ FROM DUAL WHERE ROWNUM <= 1$|WHERE ROWNUM <= 1$/', $sql);                 // bağlantı denemesi: tek satır
         if (! preg_match('/\bWHERE\b/i', $sql) || ! preg_match('/\bROWNUM\s*<=\s*\d+/i', $sql) || ! $window) {
@@ -334,6 +335,9 @@ class OdbcFidelioSource implements FidelioSource
     {
         [$view, , , $idColumn] = $this->view($entity);
         $keys = self::PAGE_KEYS[$entity] ?? throw new RuntimeException('Sayfalanamaz: '.$entity);
+        if (in_array($entity, ['revenue', 'revenue_fa'], true)) {   // gelirde bütün kolonlar: sayfa sınırında eşit sıralı farklı satır kalmaz
+            $keys = array_keys(LegacyFolio::REVENUE_COLUMNS);
+        }
         if (! ctype_digit($id)) {
             throw new RuntimeException('Geçersiz kimlik: '.$id);
         }

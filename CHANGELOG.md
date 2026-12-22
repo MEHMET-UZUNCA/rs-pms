@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **Folyo arşivi, ikinci inceleme (docs/06 §6.11):** kimliği 0 olan gelir satırları sahipsiz / hesap geliri sayılır ve okunur; ileri tarihli sahipsiz satırlar ilk pencerede; önceden dolu aralık ya da view boş dönerse arşiv toptan "Fidelio'da artık yok" işaretlenmez, not çıkar; büyük hesabın sayfaları bütün kolonlarla sıralanır; arşiv sırası gelen aktarım partisine ve canlı eşitlemeye yol verir; rezervasyonlarda *Yenileri al* arşivi durdurmaz. (M.U)
 - **Folyo arşivi inceleme düzeltmeleri (docs/06 §6.11).**
   - Gelir satırı anahtarı artık sahibin bütün satırlarıyla, yazma dilimlerine bölünmeden önce belirlenir. Anahtar: sahip | detay | gün | içerik özeti. Bütünüyle aynı satırlar 1000. / 1001. sırada olsa da ikisi de kalır.
   - Rezervasyonu ve hesabı olmayan gelir satırları da alınır: dördüncü aşama, `DDATE` tarih pencereleri; 1990 öncesi ve tarihsiz satırlar son pencerede.

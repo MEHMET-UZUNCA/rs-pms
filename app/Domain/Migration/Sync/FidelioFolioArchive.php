@@ -67,10 +67,16 @@ class FidelioFolioArchive
 
     public const FLOOR_DATE = '1990-01-01';
 
+    /** İleri tarihli satırların penceresinin üst sınırı */
+    public const FUTURE_DATE = '2100-01-01';
+
     public const MAX_FAILURES = 3;
 
     /** Bir çalıştırmanın süre bütçesi (sn): bu süre dolana dek art arda pencere (istek turu 45 sn, zamanlayıcı dakikada bir). Testler 0 yapar. */
     public static float $budgetSeconds = 40.0;
+
+    /** Zamanlayıcıdan başlarken bekleme (sn): aynı dakikada başlayan aktarım partisi ve canlı eşitleme kilidi önce alsın. Testler 0 yapar. */
+    public static int $startDelaySeconds = 10;
 
     public function __construct(private readonly FidelioSyncService $sync) {}
 
@@ -130,9 +136,10 @@ class FidelioFolioArchive
         if ($this->preparing()) {
             return 'pms.fidelio_folio.blocked_preparing';
         }
-        $status = DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('entity', 'reservations')->value('status');
+        $c = DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('entity', 'reservations')->first(['status', 'floor_id']);
 
-        return $status === 'done' ? null : 'pms.fidelio_folio.blocked_reservations';
+        // Bitmiş ya da bittikten sonra "Yenileri al" (floor_id: önceki turun başlangıcı) ile yeni kayıtları alıyor: arşiv sürer
+        return $c !== null && ($c->status === 'done' || $c->floor_id !== null) ? null : 'pms.fidelio_folio.blocked_reservations';
     }
 
     /** Hazırlanan varlık (ikinci yayın): başlatılamaz, zamanlayıcı çalıştırmaz. Testler alt sınıfta açar. */
@@ -213,10 +220,15 @@ class FidelioFolioArchive
         try {
             $began = microtime(true);
             $rows = 0;
-            do {
+            $s = $this->state($propertyId);
+            // Aktarım partisi, canlı eşitleme ya da ekran isteği bekliyorsa yol verilir (kilit bırakılır; arşiv sonraki dakikada sürer)
+            while ($s['status'] === 'running' && ! $this->othersWaiting($propertyId)) {
                 $s = $this->window($propertyId, $userId);
                 $rows += (int) $s['last_rows'];
-            } while ($s['status'] === 'running' && (int) $s['failures'] === 0 && microtime(true) - $began < self::$budgetSeconds);
+                if ((int) $s['failures'] !== 0 || microtime(true) - $began >= self::$budgetSeconds) {
+                    break;
+                }
+            }
             $seconds = round(microtime(true) - $began, 1);
 
             return $rows > 0 ? $this->mutate($propertyId, fn (array $now) => ['run_rows' => $rows, 'run_seconds' => $seconds] + $now, $userId)
@@ -226,6 +238,13 @@ class FidelioFolioArchive
                 $lock->release();
             }
         }
+    }
+
+    /** Sırası gelmiş aktarım imleci ya da sırada bekleyen başka istek (canlı eşitleme, ekran) var mı. */
+    protected function othersWaiting(int $propertyId): bool
+    {
+        return DB::table('pms_fidelio_sync_requests')->where('property_id', $propertyId)->where('status', 'queued')->where('kind', '<>', 'folio')->exists()
+            || $this->sync->dueCursor($propertyId) !== null;
     }
 
     /** @return array<string, mixed> bir pencereden sonraki durum */
@@ -317,9 +336,11 @@ class FidelioFolioArchive
         }
         $column = $phase === 'postings' ? null : ($phase === 'revenue' ? 'reservation_id' : 'fa_id');
         $scope = fn (int $low, int $high) => $column === null ? [$low, $high]
-            : fn ($q) => $q->where($column, '>=', $low)->where($column, '<', $high)->when($phase === 'revenue_fa', fn ($q) => $q->whereNull('reservation_id'));
-        if (isset($starting)) {   // en büyük kimliğin üstü (Fidelio'da artık yok) ve aşamada hiç satır yoksa hepsi
-            $s = $this->write($propertyId, $s, self::PHASES[$phase], [], $scope(max(1, $upper), PHP_INT_MAX));
+            : fn ($q) => $q->where($column, '>=', $low)->where($column, '<', $high)->when($phase === 'revenue_fa', fn ($q) => LegacyFolio::noOwner($q, 'reservation_id'));
+        if (isset($starting) && $upper > 0) {   // en büyük kimliğin üstü: Fidelio'da artık yok
+            $s = $this->write($propertyId, $s, self::PHASES[$phase], [], $scope($upper, PHP_INT_MAX), true);
+        } elseif (isset($starting)) {   // view boş döndü (yetki / şema sorunu olabilir): arşiv işaretlenmez, aşama notla geçilir
+            $s['notes'][$phase] = MigrationNote::make('pms.fidelio_folio.view_empty', ['view' => LegacyFolio::VIEWS[self::PHASES[$phase]]]);
         }
         if ($upper <= 0) {
             return $this->next($s, $phase);
@@ -351,22 +372,27 @@ class FidelioFolioArchive
      */
     private function dated(int $propertyId, array $s, FidelioSource $source, int $batch): array
     {
-        $to = $s['to'] ?? now()->addDay()->toDateString();
+        $none = fn ($q) => LegacyFolio::noOwner(LegacyFolio::noOwner($q, 'reservation_id'), 'fa_id');
+        $tomorrow = now()->addDay()->toDateString();
+        if ($s['to'] === null) {   // ilk pencere: ileri tarihli satırlar (yarından sonrası, tek pencere)
+            $rows = $this->readAll($source, ['strategy' => 'date', 'from' => $tomorrow, 'to' => self::FUTURE_DATE], $batch, $tomorrow.' sonrasında');
+            $s = $this->write($propertyId, $s, 'revenue', $rows, fn ($q) => $none($q)->where('ddate', '>=', $tomorrow));
+
+            return ['to' => $tomorrow] + $s;
+        }
+        $to = (string) $s['to'];
         $rest = $to <= self::FLOOR_DATE;
         $days = max(1, min(self::MAX_DAYS, (int) $s['days']));
         $from = $rest ? self::FLOOR_DATE : max(self::FLOOR_DATE, now()->parse($to)->subDays($days)->toDateString());
         $window = ['strategy' => 'date', 'from' => $from, 'to' => $to] + ($rest ? ['rest' => true] : []);
-        $rows = iterator_to_array($source->page(self::DATED, $window, $batch), false);
-        if ($source->windowRows() >= $batch && $days > 1 && ! $rest) {
-            return ['to' => $to, 'days' => max(1, intdiv($days, 2)), 'last_rows' => 0] + $s;
+        if ($days > 1 && ! $rest) {
+            $rows = iterator_to_array($source->page(self::DATED, $window, $batch), false);
+            if ($source->windowRows() >= $batch) {   // tavana değdi: yazılmaz, gün sayısı yarıya
+                return ['days' => max(1, intdiv($days, 2)), 'last_rows' => 0] + $s;
+            }
+        } else {
+            $rows = $this->readAll($source, $window, $batch, $rest ? $to.' öncesinde' : $from.' gününde');
         }
-        if ($source->windowRows() >= $batch && $batch < self::MAX_BATCH) {   // tek gün (ya da son pencere): en büyük partiyle
-            $rows = iterator_to_array($source->page(self::DATED, $window, self::MAX_BATCH), false);
-        }
-        if ($source->windowRows() >= self::MAX_BATCH) {   // veri kesilmez: hata, üç denemede duraklar
-            throw new RuntimeException('PRO_ISV_RESERVATIONREVENUE: '.($rest ? $to.' öncesinde' : $from.' gününde').' '.self::MAX_BATCH.'\'den çok sahipsiz gelir satırı');
-        }
-        $none = fn ($q) => $q->whereNull('reservation_id')->whereNull('fa_id');
         $s = $this->write($propertyId, $s, 'revenue', $rows, $rest
             ? fn ($q) => $none($q)->where(fn ($q) => $q->where('ddate', '<', $to)->orWhereNull('ddate'))
             : fn ($q) => $none($q)->where('ddate', '>=', $from)->where('ddate', '<', $to));
@@ -380,15 +406,45 @@ class FidelioFolioArchive
     }
 
     /**
+     * Pencerenin bütün satırları: parti tavanına değerse en büyük partiyle yeniden okunur, o da dolarsa hata (veri kesilmez, üç denemede duraklar).
+     *
+     * @param  array<string, mixed>  $window
+     * @return list<array<string, mixed>>
+     */
+    private function readAll(FidelioSource $source, array $window, int $batch, string $where): array
+    {
+        $rows = iterator_to_array($source->page(self::DATED, $window, $batch), false);
+        if ($source->windowRows() >= $batch && $batch < self::MAX_BATCH) {
+            $rows = iterator_to_array($source->page(self::DATED, $window, self::MAX_BATCH), false);
+        }
+        if ($source->windowRows() >= self::MAX_BATCH) {
+            throw new RuntimeException('PRO_ISV_RESERVATIONREVENUE: '.$where.' '.self::MAX_BATCH.'\'den çok sahipsiz gelir satırı');
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param  array<string, mixed>  $s
      * @param  list<array<string, mixed>>  $rows
      * @param  array{0: int, 1: int}|\Closure  $read  bütünüyle okunan aralık: hareketlerde kimlik aralığı, gelirde süzgeç (gelmeyen satır
      *                                                "Fidelio'da artık yok" işaretlenir, silinmez)
      * @return array<string, mixed>
      */
-    private function write(int $propertyId, array $s, string $target, array $rows, array|\Closure $read): array
+    private function write(int $propertyId, array $s, string $target, array $rows, array|\Closure $read, bool $markEmpty = false): array
     {
         $run = (int) $s['run'];
+        if ($rows === [] && ! $markEmpty) {   // önceden dolu aralık bütünüyle boş döndü: geçici okuma sorunu olabilir, işaretlenmez, not yazılır
+            $table = $target === 'postings' ? LegacyFolio::POSTINGS : LegacyFolio::REVENUE;
+            $live = DB::table($table)->where('property_id', $propertyId)->whereNull('removed_at')
+                ->where(is_array($read) ? fn ($q) => $q->where('posting_id', '>=', $read[0])->where('posting_id', '<', $read[1]) : $read)->count();
+            if ($live > 0) {
+                $s['notes'][$target.'_empty'] = MigrationNote::make('pms.fidelio_folio.window_empty', ['view' => LegacyFolio::VIEWS[$target], 'rows' => $live]);
+            }
+            $s['last_rows'] = 0;
+
+            return $s;
+        }
         $r = DB::transaction(fn () => $target === 'postings' ? LegacyFolio::storePostings($propertyId, $rows, $read, $run)
             : LegacyFolio::storeRevenue($propertyId, $rows, $read, $run));
         if ($r['extra']) {   // view'a eklenmiş kolon: değeri extra'da, panelde not

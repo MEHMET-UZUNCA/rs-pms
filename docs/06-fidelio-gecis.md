@@ -816,6 +816,11 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
   satırları ya da tarih penceresi; aşama başında en büyük kimliğin üstü) bu okumada gelmeyen satır silinmez, `removed_at` ile
   *Fidelio'da artık yok* işaretlenir (`read_run`: satırın son okunduğu pencere). İşaretli satır profil kartında ayrı listede durur; listeye ve
   toplamlara girmez. Satır yeniden gelirse işaret kalkar. Panelde *Fidelio'da artık yok* sayısı görünür.
+- **Toptan işaretleme yok:** arşivde satırı olan bir aralık bütünüyle boş dönerse ya da view'ın `MAX`'ı boş dönerse (yetki / şema / geçici
+  okuma sorunu olabilir) hiçbir satır işaretlenmez; kartta not çıkar (*aralık boş döndü* / *view boş döndü*). Yalnız satır gelen aralıklarda
+  ve en büyük kimliğin üstünde işaretlenir.
+- **Kimlik 0:** `RESERVATION_ID` ya da `FA_ID` 0 (ya da negatif) sahipsiz sayılır (`NVL(…, 0) <= 0`): rezervasyonu 0, hesabı dolu satır
+  hesap gelirine; ikisi de boş / 0 olan sahipsiz gelire düşer.
 
 **İmleç** (Ayarlar → Fidelio aktarımı → *Folyo arşivi*; `php artisan pms:fidelio-folio`): konum `pms_settings` (`fidelio_folio_archive`).
 
@@ -823,9 +828,10 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
   `RESERVATION_ID IS NULL`), **sahipsiz gelir** (ne rezervasyonu ne hesabı olan satırlar, `DDATE` pencereleri). Kimlik aşamaları en büyük
   kimlikten (bir kez `MAX`) aşağı iner; yalnız `SELECT`, pencere süzgeci ve `ROWNUM` tavanı (§6.6 sınır koruması). Gelirde pencere önce
   kimlikleri seçer (`GROUP BY`), satırlar sonra kimlik listesiyle okunur: bir rezervasyonun bütün geceleri aynı pencerede gelir. Tek kimliğin
-  satırları tavanı aşarsa (çok uzun açık hesap) satırlar `DDATE, DETAIL_ID, tutarlar, CREATED_DATE` sırasıyla 200'lük sayfalarla okunur;
-  arşiv durmaz.
-- Sahipsiz gelir: yarından 1990'a tarih pencereleri (ilk 31 gün; yarıdan az satırda iki katı, en çok 366 gün). Pencere parti tavanına
+  satırları tavanı aşarsa (çok uzun açık hesap) satırlar view'ın **bütün kolonlarıyla** sıralanıp 200'lük sayfalarla okunur (sıra
+  kolonları eşit olup başka kolonu farklı satır sayfa sınırında yer değiştiremez; bütünüyle aynı satırlar birbirinin yerine geçer, sayı
+  değişmez); arşiv durmaz.
+- Sahipsiz gelir: önce ileri tarihli satırlar (yarından 2100'e tek pencere), sonra yarından 1990'a tarih pencereleri (ilk 31 gün; yarıdan az satırda iki katı, en çok 366 gün). Pencere parti tavanına
   değerse yazılmaz, gün sayısı yarıya iner; tek günde tavan aşılırsa 5000'lik partiyle okunur, o da aşılırsa hata (veri kesilmez, üç
   denemede duraklar). Son pencere 1990'dan eski ve tarihsiz sahipsiz satırları okur (turda bir kez).
 - Pencere başına en çok 1000 (50–5000, `--batch`) hareket ya da gelir kimliği. Pencere genişliği aktarım imleciyle aynı kurala uyar: dolu
@@ -834,7 +840,9 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
 - *Başlat* / *Duraklat* / *Sürdür* / *Baştan* (`--start`, `--pause`, `--resume`, `--restart`). Bittikten sonra *Başlat* bütün view'ları
   yeniden gezer (geçiş gecesi son tur); satırlar güncellenir, çift kayıt olmaz. Zamanlayıcı her dakika, imleç çalışıyorsa §6.6 istek
   sırasından (`folio`) ayrı süreçte ve aktarım kilidi altında bir çalıştırma başlatır: yaklaşık 40 saniyelik süre bütçesi dolana dek art
-  arda pencere okur (istek turu 45 sn). Fidelio'ya aynı anda tek sorgu gider. Kart son çalıştırmanın satır sayısını, süresini ve dakikalık
+  arda pencere okur (istek turu 45 sn). Fidelio'ya aynı anda tek sorgu gider. **Yol verme:** zamanlayıcıdan 10 sn geç başlar (aynı
+  dakikada başlayan profil / rezervasyon partisi ve canlı eşitleme kilidi önce alır); her pencereden önce sırası gelmiş aktarım imleci ya da
+  sırada bekleyen başka istek (canlı eşitleme, ekran) varsa durur, kilidi bırakır. Kart son çalıştırmanın satır sayısını, süresini ve dakikalık
   hızını gösterir.
 - **Süre tahmini:** bir pencere (1000 hareket) Fidelio'dan okunup yazılırken asıl süre okumadır. Dakikada 40 sn çalışmayla, pencere 2 sn
   sürerse dakikada yaklaşık 20 000, 5 sn sürerse 8 000 hareket: 1 milyon hareket 1–2 saatte (hedef ≤ 4 saat; pencere 9 sn'yi aşarsa hedef
@@ -842,7 +850,7 @@ kartındaki *Folyo hareketleri* listesi okur. Açık bakiye devri (`balances`, �
 - **Eşzamanlılık:** ekrandan *Baştan* sürüm numarasını artırır; süren pencere bitince sürüm değiştiyse kendi konumunu yazmaz (yeni konum ve
   parti büyüklüğü kalır). Durum satır kilidiyle (`lockForUpdate`) okunup yazılır.
 - **Başlatma koşulları:** rezervasyon imleci bitmiş (`done`) olmalı; bitmeden ya da sonradan baştan alınırsa imleç okumaz, duraklar ve kartta
-  nedenini gösterir. `postings` hazırlanan varlık (`FidelioSyncService::PREPARING`, ikinci yayın) olduğu sürece panelden ve zamanlayıcıdan
+  nedenini gösterir. Bittikten sonra *Yenileri al* (paralel dönem, geçiş gecesi) arşivi durdurmaz. `postings` hazırlanan varlık (`FidelioSyncService::PREPARING`, ikinci yayın) olduğu sürece panelden ve zamanlayıcıdan
   başlatılamaz.
 - Okuma önce (yazma işlemi açık değilken), yazma sonra pencere başına bir işlemle (upsert 200'lük dilimlerle). Pencere başlamadan hata
   sayacı artırılır ve başlangıç anı yazılır: süreç çöker ya da süre sınırına takılırsa pencere hata sayılmış kalır, sonraki çalıştırma

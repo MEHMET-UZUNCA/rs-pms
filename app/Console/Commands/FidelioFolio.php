@@ -48,6 +48,9 @@ class FidelioFolio extends Command
             if ($archive->state($propertyId)['status'] !== 'running') {
                 continue;
             }
+            if ($action === null && FidelioFolioArchive::$startDelaySeconds > 0) {   // zamanlayıcı: aynı dakikadaki aktarım / eşitleme önce
+                sleep(FidelioFolioArchive::$startDelaySeconds);
+            }
             $req = $requests->runNow($propertyId, 'folio');
             $s = $archive->state($propertyId);
             $this->line(now()->format('Y-m-d H:i:s').' '.__('pms.fidelio_folio.states.'.$s['status']).' ('.$s['phase']."): partide {$s['last_rows']},"

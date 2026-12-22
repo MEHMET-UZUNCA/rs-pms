@@ -125,7 +125,7 @@ final class LegacyFolio
         foreach ($rows as $row) {
             [$values, $new] = self::convert($row, self::REVENUE_COLUMNS);
             $unknown += array_fill_keys($new, true);
-            $owner = $values['reservation_id'] !== null ? (string) $values['reservation_id'] : ($values['fa_id'] !== null ? 'F'.$values['fa_id'] : '-');
+            $owner = (int) $values['reservation_id'] > 0 ? (string) $values['reservation_id'] : ((int) $values['fa_id'] > 0 ? 'F'.$values['fa_id'] : '-');
             $key = $owner.'|'.($values['detail_id'] ?? '').'|'.($values['ddate'] ?? '').'|'.self::digest($values);
             $n = $seen[$key] = ($seen[$key] ?? 0) + 1;
             $out[] = ['property_id' => $propertyId, 'row_key' => $n === 1 ? $key : $key.'#'.$n] + $values + ['read_run' => $run, 'removed_at' => null];
@@ -134,6 +134,12 @@ final class LegacyFolio
         $removed = $scope === null ? 0 : self::markRemoved(self::REVENUE, $propertyId, $run, $scope);
 
         return ['written' => count($out), 'skipped' => 0, 'removed' => $removed, 'extra' => array_keys($unknown)];
+    }
+
+    /** Sahibi yok sayılan kimlik: boş ya da 0 / negatif (Fidelio'da 0 ile de gelebilir; OdbcFidelioSource::FILTER ile aynı kural) */
+    public static function noOwner($query, string $column)
+    {
+        return $query->where(fn ($q) => $q->whereNull($column)->orWhere($column, '<=', 0));
     }
 
     /** Satır içeriğinin özeti: tipli değerler ve view kolonlarının extra'daki ham değeri (sonradan eklenen kolon özeti değiştirmez). */

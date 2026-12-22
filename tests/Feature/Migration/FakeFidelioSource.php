@@ -221,9 +221,9 @@ class FakeFidelioSource implements FidelioSource
     {
         return match ($entity) {
             'profiles' => $this->profiles, 'reservations' => $this->reservations, 'postings' => $this->postings,
-            'revenue' => array_values(array_filter($this->revenue, fn ($r) => ($r['RESERVATION_ID'] ?? null) !== null)),
-            'revenue_fa' => array_values(array_filter($this->revenue, fn ($r) => ($r['RESERVATION_ID'] ?? null) === null && ($r['FA_ID'] ?? null) !== null)),
-            'revenue_none' => array_values(array_filter($this->revenue, fn ($r) => ($r['RESERVATION_ID'] ?? null) === null && ($r['FA_ID'] ?? null) === null)),
+            'revenue' => array_values(array_filter($this->revenue, fn ($r) => (int) ($r['RESERVATION_ID'] ?? 0) > 0)),
+            'revenue_fa' => array_values(array_filter($this->revenue, fn ($r) => (int) ($r['RESERVATION_ID'] ?? 0) <= 0 && (int) ($r['FA_ID'] ?? 0) > 0)),
+            'revenue_none' => array_values(array_filter($this->revenue, fn ($r) => (int) ($r['RESERVATION_ID'] ?? 0) <= 0 && (int) ($r['FA_ID'] ?? 0) <= 0)),
         };
     }
 
