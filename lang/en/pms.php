@@ -600,6 +600,14 @@ return [
         'note' => 'No rate is defined for Other CA: these children count as persons and are free of charge.',
     ],
     'block' => [
+        'attach_title' => 'Block', 'attach' => 'Add to block', 'detach' => 'Remove from block', 'attach_to' => 'Block to add to', 'choice_left' => ':n left',
+        'no_choices' => 'No block fits these dates and this room type.', 'use_rate' => 'Use the block rate',
+        'use_rate_hint' => 'If ticked, the rate code becomes the block\'s and nights not yet stayed are re-priced; manually priced nights do not change. If not ticked, the price stays as it is.',
+        'attached' => 'Reservation added to block :block; the room was taken from the block allotment.', 'attach_over' => 'Warning: the allotment of block :block is not enough on these nights: :dates. The reservation was added anyway.',
+        'detached' => 'Reservation removed from block :block; the room went back to the block allotment, the price did not change.',
+        'detach_confirm' => 'Remove the reservation from the block? The room goes back to the block allotment and routing to the master account ends; the price does not change.',
+        'err_in_block' => 'The reservation is already in a block; remove it from the block first.', 'err_no_block' => 'The reservation is not in a block.',
+        'err_attach_status' => 'A reservation with status :status cannot be added to a block.', 'err_not_suitable' => 'The selected block does not fit this reservation: the dates, room type or block status may have changed. Reload the page.',
         'over_item' => ':date :type: requested :requested, available :available', 'over_more' => '(and :count more nights)',
         'over_warning' => 'Warning: the tentative block exceeds the rooms the hotel can sell: :list. Making it definite will need a supervisor.',
         'over_approve' => 'The definite block exceeds the rooms the hotel can sell: :list. Reduce the rooms, or enter a reason to approve.',
@@ -732,6 +740,7 @@ Müller, Anna
             'room' => 'Room', 'room_type' => 'Room type', 'package' => 'Package', 'item' => 'Inventory item', 'outlet' => 'Outlet', 'season' => 'Rate season', 'rate_category' => 'Rate category', 'transaction_code_group' => 'Department code group', 'rate_restriction' => 'Rate restriction', 'lost_found' => 'Lost & found', 'turnaway' => 'Turnaway', 'logbook_entry' => 'Logbook entry', 'saved_report' => 'Saved report', 'logo_mapping' => 'Logo account mapping', 'migration_step' => 'Migration step'],
         'actions' => [
             'negotiated_rate_removed' => 'Negotiated rate removed', 'companion_removed' => 'Additional guest removed', 'attachment_deleted' => 'Attachment deleted',
+            'block_attached' => 'Added to block', 'block_detached' => 'Removed from block',
             'day_type_deleted' => 'Day type deleted',
             'row_deleted' => 'Row deleted', 'created' => 'Created', 'updated' => 'Changed', 'deleted' => 'Deleted', 'status_changed' => 'Status changed', 'role_changed' => 'Role changed',
             'password_reset' => 'Password reset', 'permissions_changed' => 'Permissions changed', 'merged' => 'Merged'],
@@ -750,6 +759,7 @@ Müller, Anna
             'pms_turndowns' => 'Turndown records', 'pms_cancellation_policy_rules' => 'Cancellation policy rules', 'pms_deposit_policy_rules' => 'Deposit policy rules',
         ],
         'fields' => [
+            'uses_block_rate' => 'On the block rate', 'block' => 'Block', 'over_quota' => 'Nights over the allotment',
             'id' => 'Record no.', 'allotted' => 'Allotted rooms', 'picked_up' => 'Picked up', 'released' => 'Released', 'rate_override' => 'Night rate',
             'block_id' => 'Block', 'checklist_template_id' => 'Checklist', 'sequence' => 'Order', 'instruction' => 'Instruction', 'is_blocking' => 'Blocking',
             'due_offset_days' => 'Due (days)', 'property_id' => 'Property', 'created_at' => 'Created at', 'updated_at' => 'Last changed at',

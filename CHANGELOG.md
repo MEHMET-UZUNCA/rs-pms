@@ -9,6 +9,15 @@
 - **Değişiklik kaydında tam metin (HATA-148):** silinen satırın eski hâli ve uzun değerler 60 karakterde kesiliyordu; tıklanınca bütün alanlar
   tam metniyle açılır. Tablo ve bilinen alan adları Türkçe / İngilizcedir, JSON ve sınıf adı görünmez. Silinen kimlik belgesinin numarası
   izde kalır (SORU-40). (M.U)
+- **Bloğa bağla / bloktan çıkar:** var olan bireysel rezervasyon, kartındaki *Blok* satırından tarihi ve oda tipi uyan bir bloğa bağlanır; oda
+  blok kotasından düşer. Kota yetmezse uyarılır ama kaydedilir. Fiyat kendiliğinden değişmez; *Blok fiyatını uygula* işaretlenirse bloğun
+  fiyatı gelir. Çıkarılınca oda kotaya döner, ana hesaba yönlendirmesi kalkar. İki işlem de değişiklik kaydındadır. İşaretlenmeden bağlanan
+  rezervasyon sonraki değişikliklerde de blok fiyatına geçmez (`pms_reservations.uses_block_rate`; var olan üyeler etkilenmez). Canlıya geçişte bloklar opsiyon açılıp üyeler bağlanır (docs/28 4b). (M.U)
+- **Uyarılar ayrı sarı kutuda:** kişi kapasitesi (SORU-36), blok kotası / kapasitesi ve günübirlik oda uyarısı artık yeşil "kaydedildi"
+  kutusunun içinde değil, altında sarı uyarı kutusunda görünür. (M.U)
+- **Sağlık denetimi:** döviz kurunun "son çekim" saati ekranda ve `pms:health`'te aynı, otelin saatiyle; Fidelio sürücüsü satırında ham
+  anahtar yerine çevrilmiş metin. (M.U)
+- **Eksikler listesi düzeltildi:** bütçe, elle istatistik ve kayıtlı raporların ekranları vardır. (M.U)
 - **Silinen verinin izi süresiz kalır:** eski kayıt temizliği (Kayıt günlüğünü sil, gün sonra) silinen satırın verisini taşıyan değişiklik
   kayıtlarını (silme, profil birleştirme, ezilen takvim günleri) silmez. Öteki kayıtlar eskisi gibi temizlenir. (M.U)
 - **Silinen satır değişiklik kaydında kalır:** ekrandan silinen (ya da kaydederken listeden çıkarılan) satır, silinmeden önce alt satırlarıyla

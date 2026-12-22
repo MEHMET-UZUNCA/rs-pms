@@ -38,8 +38,8 @@ class BlockCapacityTest extends ReservationFixtureTestCase
     {
         $this->actingAs($this->user());
         $block = $this->tentative(3);   // 2 oda var
-        $this->assertStringContainsString('10.12.2026 DBL', (string) session('status'));
-        $this->assertStringContainsString('requested 3, available 2', (string) session('status'));
+        $this->assertStringContainsString('10.12.2026 DBL', implode(' ', session('warning')));
+        $this->assertStringContainsString('requested 3, available 2', implode(' ', session('warning')));
 
         $url = "/blocks/{$block->id}";
         $def = $this->payload(['block_status' => 'DEF', 'rooms' => [$this->type => 3]]);

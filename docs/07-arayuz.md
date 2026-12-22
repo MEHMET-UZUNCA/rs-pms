@@ -100,6 +100,10 @@ Kaynak: Oracle *Suite8 Quick Keys / Introduction / Reservations / Cashiering / F
 
 Rezervasyon sekmesinde **Oda değiştirilmez** (Suite8 *Do Not Move*, `is_room_locked`): işaretliyken atanmış oda Room Rack'ten, oda değişiminden
 ya da karttan değiştirilemez ve kaldırılamaz; önce işaret kaldırılır. İşaret aynı kayıtta oda değişikliğinden sonra uygulanır. Eski PMS aktarımı etkilenmez.
+**Bloğa bağla:** kartın Rezervasyon sekmesinde *Blok* satırı, tarihi ve oda tipi uyan blokları kalan odasıyla listeler. *Bloğa bağla* odayı
+kotadan düşer; kota yetmezse uyarır ama kaydeder. Fiyat değişmez, istenirse *Blok fiyatını uygula* işaretlenir. Bloktaki rezervasyonda
+*Bloktan çıkar* odayı kotaya döndürür. Kurallar: docs/03 blok kuralları.
+
 **Paylaşımlı oda (HATA-136, Suite8):** oda değişikliği bütün paylaşım grubuna uygulanır. Room Rack'te taşıma, kartta oda değişikliği,
 içerideki misafirin oda değişimi ve oda tipi değişikliği aynı odadaki (ya da hep birlikte odasız) açık paylaşımcıları da yeni odaya / tipe
 geçirir (içeridekilere ayrı oda değişim kaydı yazılır). Kartta oda tipi değişince fiyat oda tipi, ana rezervasyondaki kuralla (içeride
@@ -208,8 +212,8 @@ Navigatörde `Ctrl+N` (ya da `Alt+N`) yeni kart, `Enter` / çift tık / `Alt+E` 
 `Alt+3` Profiller, `Alt+5` Gece fiyatları, `Alt+9` Notlar — diğerleri sırası gelince. Profil kartı sekmeleri de `Alt+1 … Alt+6`.
 Misafir: soyadla var olan profil aranır ya da yeni misafir yazılır. Tarih kutuları Fidelio girişini kabul eder (`+2`, `25.11`).
 Oda listesi seçili oda tipine göre süzülür ve odanın durumunu gösterir (Vacant / Dirty …). `F10` kaydet, `Esc` kapat.
-Kapasite (SORU-36): kişi sayısı oda tipinin en çok yetişkin / çocuk / toplam kişi sınırını aşarsa kayıt yapılır, iletiye "Kapasite uyarısı: DBL oda
-tipinde en çok 3 yetişkin kalabilir, 4 girildi." eklenir (engel, gerekçe ya da ek onay yok). Yeni kayıt, kart, hızlı rezervasyon ve oda planında
+Kapasite (SORU-36): kişi sayısı oda tipinin en çok yetişkin / çocuk / toplam kişi sınırını aşarsa kayıt yapılır, ayrı sarı uyarı kutusunda "Kapasite uyarısı: DBL oda
+tipinde en çok 3 yetişkin kalabilir, 4 girildi." görünür (engel, gerekçe ya da ek onay yok). Yeni kayıt, kart, hızlı rezervasyon ve oda planında
 oda tipi değişikliğinde; kişi sayısı ya da oda tipi değişmeyen kayıtta tekrar çıkmaz. Kural Web API'nin reddettiği kuralla aynıdır
 (`RoomType::exceeded`); Fidelio aktarımı ve canlı eşitleme uyarmaz.
 Seçilen tarihlerde başka rezervasyona atanmış oda listede "atanmış (onay no)" yazar ve seçilemez (kayıttaki çakışma denetimiyle aynı kural;

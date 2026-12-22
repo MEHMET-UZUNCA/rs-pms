@@ -46,7 +46,7 @@ class AuditText
         if ($value === null || $value === '') {
             return '—';
         }
-        if (is_bool($value) || (preg_match('/^(is|closed|includes)_|_allowed$/', $field) && in_array((string) $value, ['0', '1'], true))) {
+        if (is_bool($value) || (preg_match('/^(is|closed|includes|uses)_|_allowed$/', $field) && in_array((string) $value, ['0', '1'], true))) {
             return __($value ? 'pms.common.yes' : 'pms.common.no');
         }
         if (is_string($value) && str_starts_with($value, 'App\\')) {   // App\Domain\Reservations\Models\Reservation → Rezervasyon

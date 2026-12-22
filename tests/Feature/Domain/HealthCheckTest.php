@@ -4,6 +4,9 @@ namespace Tests\Feature\Domain;
 
 use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Services\Scan\ScanInboxSettings;
+use App\Domain\Migration\Center\MigrationNote;
+use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Sync\Connection\ConnectionCheck;
 use App\Support\Health\SystemHealth;
 use App\Support\Heartbeat;
 use Carbon\CarbonImmutable;
@@ -73,6 +76,35 @@ class HealthCheckTest extends DomainTestCase
         DB::table('pms_settings')->where('key', ExchangeRateService::LAST_FETCH)->delete();
         ExchangeRateService::setSource($this->property, 'manual', null);
         $this->assertStringContainsString('kaynak elle', $state()['detail']);
+    }
+
+    /** Son çekim saati otelin saatiyle (kışın Lefkoşa İstanbul'dan bir saat geri), ekranla aynı; gecikme kuralı İstanbul gününe göre kalır. */
+    public function test_last_fetch_time_is_shown_in_hotel_time(): void
+    {
+        $this->healthyServicesAndBackups();
+        DB::table('pms_properties')->where('id', $this->property)->update(['timezone' => 'Europe/Nicosia']);
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 10:00:00', 'Europe/Nicosia'));
+        $this->fetched(CarbonImmutable::parse('2026-12-02 09:15:00', 'Europe/Nicosia'));
+        $this->assertStringContainsString('son çekim 02.12.2026 09:15', $this->health()[1]['Döviz kurları (RCK)']['detail']);
+        $this->assertSame('02.12.2026 09:15', ExchangeRateService::lastFetch($this->property)['at']->format('d.m.Y H:i'));
+        // 23:30 Lefkoşa = ertesi gün 00:30 İstanbul: o günün çekimi sayılır
+        $this->fetched(CarbonImmutable::parse('2026-12-01 23:30:00', 'Europe/Nicosia'));
+        $this->assertFalse(ExchangeRateService::lastFetch($this->property)['overdue']);
+    }
+
+    /** Köprü sürümü ve ayrıntısı kodlu nottur: ham anahtar değil Türkçe metin yazılır. */
+    public function test_driver_row_translates_coded_notes(): void
+    {
+        $this->healthyServicesAndBackups();
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        $this->mock(ConnectionCheck::class)->shouldReceive('parts')->andReturn([
+            'java' => ['state' => 'ok', 'version' => '17.0.9', 'detail' => null],
+            'driver' => ['state' => 'missing', 'version' => null, 'detail' => MigrationNote::make('pms.migration.comp.no_driver')],
+            'bridge' => ['state' => 'ok', 'version' => MigrationNote::make('pms.migration.comp.bridge_version', ['bridge' => '1.4', 'java' => '17']), 'detail' => null]]);
+        $detail = $this->health()[1]['Fidelio bağlantı sürücüsü (RCK)']['detail'];
+        $this->assertStringContainsString('köprü 1.4 · Java 17', $detail);
+        $this->assertStringContainsString(__('pms.migration.comp.no_driver', [], 'tr'), $detail);
+        $this->assertStringNotContainsString('@{', $detail);
     }
 
     public function test_healthy_system_exits_zero(): void

@@ -1,0 +1,203 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use App\Domain\Migration\Center\SyncContext;
+use App\Domain\Reservations\Models\Block;
+use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Services\BlockService;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Domain\ReservationFixtureTestCase;
+
+/** Var olan bireysel rezervasyonu bloğa bağlama / bloktan çıkarma (kart): 2 odalı DBL, 10–12.12.2026. */
+class BlockAttachTest extends ReservationFixtureTestCase
+{
+    private function block(int $rooms, array $x = []): Block
+    {
+        $id = fn (string $table) => (int) DB::table($table)->where('property_id', $this->property)->value('id');
+        $agent = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'travel_agent', 'display_name' => 'Tur']);
+
+        return app(BlockService::class)->save($this->property, $x + ['code' => 'KONGRE', 'name' => 'Kongre', 'type' => 'group', 'block_status' => 'DEF', 'status' => 'definite', 'profile_id' => $agent,
+            'start_date' => '2026-12-10', 'end_date' => '2026-12-12', 'rate_code_id' => $this->rate, 'market_segment_id' => $id('pms_market_segments'), 'source_code_id' => $id('pms_source_codes')],
+            [$this->type => $rooms], null, null);
+    }
+
+    /** @return list<int> 10.12 gecesi: [müsait, alınan, bırakılan] */
+    private function state(Block $block, string $date = '2026-12-10'): array
+    {
+        $row = DB::table('pms_block_inventory')->where('block_id', $block->id)->where('room_type_id', $this->type)->where('date', $date)->first();
+
+        return [(int) $this->inventory($date)->available, (int) $row->picked_up, (int) $row->released];
+    }
+
+    public function test_attach_takes_the_room_from_the_allotment_and_keeps_the_price(): void
+    {
+        $this->actingAs($this->user());
+        $r = $this->book('2026-12-10', '2026-12-12');
+        $block = $this->block(1);
+        $this->assertSame([0, 0, 0], $this->state($block), 'iki kez düşülmüş: rezervasyon + blok');
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->update(['rate_override' => 700]);
+
+        $this->get("/reservations/{$r->id}")->assertOk()->assertSee('data-block-attach', false)->assertSee('KONGRE · Kongre · 10.12.2026–12.12.2026');
+        $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertSessionMissing('error')->assertSessionHas('status');
+        $this->assertSame([], session('warning'));
+        $r = $r->fresh();
+        $this->assertSame([$block->id, (int) $block->group_profile_id, 2000.0], [(int) $r->block_id, (int) $r->group_profile_id, (float) $r->total_room_amount]);
+        $this->assertSame([1, 1, 0], $this->state($block));
+        $log = DB::table('pms_audit_logs')->where('auditable_type', 'reservation')->where('auditable_id', $r->id)->where('action', 'block_attached')->first();
+        $this->assertSame(['block' => 'KONGRE'], json_decode($log->new_values, true));
+        $this->assertNotNull($log->user_id);
+
+        // İkinci kez bağlanamaz; bloktan çıkınca kota geri döner, fiyat aynı kalır
+        $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertSessionHas('error');
+        $this->get("/reservations/{$r->id}")->assertOk()->assertSee('data-block-detach', false)->assertDontSee('data-block-attach', false)->assertSee('On the block rate');
+        $this->delete("/reservations/{$r->id}/block")->assertSessionMissing('error')->assertSessionHas('status');
+        $r = $r->fresh();
+        $this->assertSame([null, null, 2000.0], [$r->block_id, $r->group_profile_id, (float) $r->total_room_amount]);
+        $this->assertSame([0, 0, 0], $this->state($block));
+        $this->assertSame(1, DB::table('pms_audit_logs')->where('auditable_id', $r->id)->where('action', 'block_detached')->count());
+        $this->delete("/reservations/{$r->id}/block")->assertSessionHas('error');
+    }
+
+    public function test_block_rate_is_used_only_when_asked(): void
+    {
+        $this->actingAs($this->user());
+        $own = $this->rateCode('KENDI');
+        DB::table('pms_rate_amounts')->insert(['rate_code_id' => $own, 'room_type_id' => $this->type, 'date_from' => '2026-11-01', 'date_to' => '2026-12-31', 'price_1' => 1500, 'price_2' => 1500]);
+        DB::table('pms_rooms')->insert(['property_id' => $this->property, 'room_type_id' => $this->type, 'number' => 'DBL3']);
+        [$keep, $take, $same] = [$this->book('2026-12-10', '2026-12-11', ['rate_code_id' => $own]), $this->book('2026-12-10', '2026-12-12', ['rate_code_id' => $own]), $this->book('2026-12-11', '2026-12-12')];
+        $block = $this->block(2, ['status' => 'tentative', 'block_status' => 'TEN']);
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', '2026-12-11')->update(['rate_override' => 700]);
+
+        $this->post("/reservations/{$keep->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+        $this->assertSame([$own, 1500.0], [(int) $keep->fresh()->rate_code_id, (float) $keep->fresh()->total_room_amount]);
+        // Kendi fiyat kodunu koruyan üye uzayınca da blok gece fiyatını almaz
+        $this->svc->changeDates($keep->fresh(), '2026-12-10', '2026-12-12');
+        $this->assertSame(3000.0, (float) $keep->fresh()->total_room_amount);
+        $this->svc->changeDates($keep->fresh(), '2026-12-10', '2026-12-11');
+
+        $this->post("/reservations/{$take->id}/block", ['block_id' => $block->id, 'use_block_rate' => 1])->assertSessionMissing('error');
+        $this->assertSame([$this->rate, 1700.0], [(int) $take->fresh()->rate_code_id, (float) $take->fresh()->total_room_amount]);   // 1000 + blok gece fiyatı 700
+        // Fiyat kodu aynı: işaretlenirse blok gece fiyatı yine uygulanır
+        $this->post("/reservations/{$same->id}/block", ['block_id' => $block->id, 'use_block_rate' => 1])->assertSessionMissing('error');
+        $this->assertSame(700.0, (float) $same->fresh()->total_room_amount);
+    }
+
+    /** Blok fiyatında olma bilgisi fiyat kodundan tahmin edilmez: bloğun fiyat kodu değişse de üye anlaşmalı fiyatta kalır, işaretsiz bağlanan hiç geçmez. */
+    public function test_block_rate_membership_is_kept_both_ways(): void
+    {
+        $this->actingAs($this->user());
+        DB::table('pms_rooms')->insert(['property_id' => $this->property, 'room_type_id' => $this->type, 'number' => 'DBL3']);
+        [$with, $without] = [$this->book('2026-12-10', '2026-12-11'), $this->book('2026-12-10', '2026-12-11')];   // fiyat kodu bloğunkiyle aynı
+        $block = $this->block(3, ['status' => 'tentative', 'block_status' => 'TEN']);
+        DB::table('pms_block_inventory')->where('block_id', $block->id)->update(['rate_override' => 700]);
+        $this->post("/reservations/{$with->id}/block", ['block_id' => $block->id, 'use_block_rate' => 1])->assertSessionMissing('error');
+        $this->post("/reservations/{$without->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+        app(BlockService::class)->pickUp($block->fresh(), $this->type, 1, [], ['reservation_type_id' => $with->reservation_type_id, 'arrival_date' => '2026-12-10', 'departure_date' => '2026-12-11'], null);
+        $picked = Reservation::query()->where('block_id', $block->id)->whereNotIn('id', [$with->id, $without->id])->firstOrFail();
+        $this->assertSame([true, false, true], [(bool) $with->fresh()->uses_block_rate, (bool) $without->fresh()->uses_block_rate, (bool) $picked->uses_block_rate]);
+
+        DB::table('pms_blocks')->where('id', $block->id)->update(['rate_code_id' => $this->rateCode('YENI')]);
+        foreach ([$with, $without, $picked] as $r) {
+            $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-12');
+            $this->svc->update($r->fresh(), ['adults' => 1]);
+        }
+        $this->assertSame([1400.0, 1600.0, 1400.0], array_map(fn ($r) => (float) $r->fresh()->total_room_amount, [$with, $without, $picked]));   // 2 × 700 · 2 × 800 (tek kişi) · 2 × 700
+
+        // Çıkıp işaretleyerek yeniden bağlanınca blok fiyatına geçer
+        DB::table('pms_blocks')->where('id', $block->id)->update(['rate_code_id' => $this->rate]);
+        $this->delete("/reservations/{$without->id}/block")->assertSessionMissing('error');
+        $this->assertSame(1600.0, (float) $without->fresh()->total_room_amount);
+        $this->post("/reservations/{$without->id}/block", ['block_id' => $block->id, 'use_block_rate' => 1])->assertSessionMissing('error');
+        $this->assertSame(1400.0, (float) $without->fresh()->total_room_amount);
+    }
+
+    public function test_short_allotment_warns_and_saves(): void
+    {
+        $this->actingAs($this->user());
+        [$a, $b] = [$this->book('2026-12-10', '2026-12-12'), $this->book('2026-12-10', '2026-12-11')];
+        $block = $this->block(1, ['status' => 'tentative', 'block_status' => 'TEN']);
+        $this->post("/reservations/{$a->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+        $this->get("/reservations/{$b->id}")->assertOk()->assertSee('0 left');
+        $this->post("/reservations/{$b->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+        $this->assertStringContainsString('10.12.2026', implode(' ', session('warning')));
+        $this->assertStringNotContainsString('11.12.2026', implode(' ', session('warning')));
+        $this->assertSame([$block->id, [0, 2, 0]], [(int) $b->fresh()->block_id, $this->state($block)]);
+        $this->assertSame(['2026-12-10'], json_decode(DB::table('pms_audit_logs')->where('auditable_id', $b->id)->where('action', 'block_attached')->value('new_values'), true)['over_quota']);
+        // Kota aşılmışken üyenin başka değişikliği ve kesine çevirme engellenmez; kotadan alım yine reddedilir
+        $this->svc->update($b->fresh(), ['adults' => 1]);
+        $this->assertRefused(fn () => app(BlockService::class)->pickUp($block->fresh(), $this->type, 1, [], ['reservation_type_id' => $a->reservation_type_id, 'arrival_date' => '2026-12-10', 'departure_date' => '2026-12-11'], null), '0');
+        $this->delete("/reservations/{$b->id}/block")->assertSessionMissing('error');
+        $this->assertSame([0, 1, 0], $this->state($block));
+    }
+
+    public function test_only_fitting_blocks_and_open_reservations(): void
+    {
+        $this->actingAs($this->user());
+        $block = $this->block(1, ['status' => 'tentative', 'block_status' => 'TEN']);
+        $long = $this->book('2026-12-09', '2026-12-11');   // blok tarihinin dışına taşar
+        $other = $this->roomType('TPL', 1);
+        DB::table('pms_rate_amounts')->insert(['rate_code_id' => $this->rate, 'room_type_id' => $other, 'date_from' => '2026-11-01', 'date_to' => '2026-12-31', 'price_1' => 1, 'price_2' => 1]);
+        $type = $this->book('2026-12-10', '2026-12-11', ['room_type_id' => $other]);
+        $waiting = $this->book('2026-12-10', '2026-12-11', ['status' => 'waitlist']);
+        $day = $this->book('2026-12-10', '2026-12-10', ['is_day_use' => true]);
+        foreach ([$long, $type, $waiting, $day] as $r) {
+            $this->get("/reservations/{$r->id}")->assertOk()->assertDontSee('data-block-attach', false);
+            $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertSessionHas('error');
+            $this->assertNull($r->fresh()->block_id);
+        }
+        $ok = $this->book('2026-12-10', '2026-12-11');
+        DB::table('pms_block_statuses')->where('code', 'TEN')->update(['open_for_pickup' => false]);   // durum alıma kapalı
+        $this->post("/reservations/{$ok->id}/block", ['block_id' => $block->id])->assertSessionHas('error');
+        $this->post("/reservations/{$ok->id}/block", [])->assertSessionHasErrors('block_id');
+    }
+
+    public function test_tentative_guest_becomes_confirmed_in_a_definite_block(): void
+    {
+        $this->actingAs($this->user());
+        $r = $this->book('2026-12-10', '2026-12-12', ['status' => 'tentative']);
+        $block = $this->block(2);
+        $this->assertSame([0, 0, 0], $this->state($block));
+        $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+        $this->assertSame(['confirmed', [0, 1, 0]], [$r->fresh()->status, $this->state($block)]);
+        $this->assertSame(1, DB::table('pms_reservation_status_logs')->where('reservation_id', $r->id)->where('from_status', 'tentative')->where('to_status', 'confirmed')->count());
+    }
+
+    /** Çıkarılınca oda kesin bloğa geri ayrılır, otel bir oda daha tutar: yer yoksa yetkili "yine de" ile geçer. Bırakılmış gecede oda otele döner. */
+    public function test_detach_checks_capacity_and_routing_and_released_nights(): void
+    {
+        $this->actingAs($this->user());
+        $r = $this->book('2026-12-10', '2026-12-12');
+        $block = $this->block(1);
+        $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+        app(BlockService::class)->routeToMaster($block->fresh(), [$r->id], null);
+        $this->book('2026-12-10', '2026-12-12');   // son oda
+        $this->from("/reservations/{$r->id}")->delete("/reservations/{$r->id}/block")->assertSessionHas('error')->assertSessionHas('overbook_method', 'DELETE');
+        $this->assertSame([$block->id, 1], [(int) $r->fresh()->block_id, DB::table('pms_routing_rules')->where('source_reservation_id', $r->id)->count()], 'reddedilince hiçbir şey değişmez');
+        $this->delete("/reservations/{$r->id}/block", ['overbook' => 1])->assertSessionMissing('error');
+        $this->assertSame([null, 0, [-1, 0, 0]], [$r->fresh()->block_id, DB::table('pms_routing_rules')->where('source_reservation_id', $r->id)->count(), $this->state($block)]);
+
+        $this->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertSessionMissing('error');
+        DB::table('pms_blocks')->where('id', $block->id)->update(['cutoff_date' => '2026-11-30']);   // opsiyon geçti: boşalan oda otele
+        $this->delete("/reservations/{$r->id}/block")->assertSessionMissing('error');
+        $this->assertSame([0, 0, 1], $this->state($block));
+    }
+
+    public function test_permission_property_and_sync(): void
+    {
+        $r = $this->book('2026-12-10', '2026-12-11');
+        $block = $this->block(1, ['status' => 'tentative', 'block_status' => 'TEN']);
+        $this->actingAs($this->user('HKA'))->post("/reservations/{$r->id}/block", ['block_id' => $block->id])->assertForbidden();
+        $this->delete("/reservations/{$r->id}/block")->assertForbidden();
+        $this->assertNull($r->fresh()->block_id);
+
+        // Paralel dönem: bağlanmış Fidelio rezervasyonunun kaynakta uzaması dolu kotada da reddedilmez
+        $svc = app(BlockService::class);
+        $svc->attach($r->fresh(), $block->id, false, null);
+        $svc->attach($this->book('2026-12-11', '2026-12-12'), $block->id, false, null);
+        $this->assertRefused(fn () => $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-12'), '11.12.2026');
+        SyncContext::run('live', fn () => $this->svc->changeDates($r->fresh(), '2026-12-10', '2026-12-12', nightPrices: ['2026-12-11' => 1000.0]));
+        $this->assertSame([0, 2, 0], $this->state($block, '2026-12-11'));
+        $this->assertSame(2, Reservation::query()->where('block_id', $block->id)->count());
+    }
+}

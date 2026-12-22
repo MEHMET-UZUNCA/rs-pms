@@ -183,7 +183,7 @@ class BlockController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('status', implode(' ', [__('pms.block.grid_saved', ['count' => $changed]), ...$this->blocks->takeWarnings()]));
+        return back()->with('status', __('pms.block.grid_saved', ['count' => $changed]))->with('warning', $this->blocks->takeWarnings());
     }
 
     private function save(Request $request, ?Block $block): RedirectResponse
@@ -232,7 +232,7 @@ class BlockController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('blocks.show', $saved)->with('status', implode(' ', [__('pms.common.saved', ['name' => $saved->code]), ...$this->blocks->takeWarnings()]));
+        return redirect()->route('blocks.show', $saved)->with('status', __('pms.common.saved', ['name' => $saved->code]))->with('warning', $this->blocks->takeWarnings());
     }
 
     private function form(Block $block, array $rooms): View

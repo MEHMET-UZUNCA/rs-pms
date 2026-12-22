@@ -21,7 +21,7 @@
                 <span class="text-[12px] text-muted">{{ __('pms.exchange.schedule_hint') }}</span>
             </form>
             @if ($last['overdue'])
-                <div class="flash flash-error m-3 mb-0" role="alert" data-rates-overdue>{{ __('pms.exchange.overdue', ['source' => __('pms.exchange.sources.'.$source), 'at' => $last['at']?->setTimezone(config('app.timezone'))->format('d.m.Y H:i') ?? __('pms.exchange.never')]) }}</div>
+                <div class="flash flash-error m-3 mb-0" role="alert" data-rates-overdue>{{ __('pms.exchange.overdue', ['source' => __('pms.exchange.sources.'.$source), 'at' => $last['at']?->format('d.m.Y H:i') ?? __('pms.exchange.never')]) }}</div>
             @endif
             <div class="flex-1 min-h-0 overflow-auto">
                 <table class="grid-table" id="fx-grid" data-grid data-selected="{{ $selected }}">
