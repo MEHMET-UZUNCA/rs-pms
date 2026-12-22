@@ -2,6 +2,7 @@
 
 namespace App\Domain\Logo\Transport;
 
+use App\Domain\Migration\FidelioCurrency;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use XMLWriter;
@@ -54,7 +55,8 @@ class XmlFileTransport implements LogoTransport
             $el('LINENO', (int) $l->line_no);
             $el('DESCRIPTION', mb_substr((string) $l->description, 0, 50));
             if ($l->foreign_amount !== null && $l->currency_code !== ($settings['base_currency'] ?? null)) {
-                $el('CURR_TRANS', $l->currency_code);
+                // Logo ISO kod ister: otelin ayrı kurlu birimi (EUP / USP) kur kuralındaki bankadaki karşılığıyla (EUR / USD) yazılır
+                $el('CURR_TRANS', isset($batch->property_id) ? FidelioCurrency::iso((string) $l->currency_code, (int) $batch->property_id) : $l->currency_code);
                 $el('TC_XRATE', $l->exchange_rate !== null ? rtrim(rtrim(number_format((float) $l->exchange_rate, 6, '.', ''), '0'), '.') : null);
                 $el('TC_AMOUNT', self::money(abs((float) $l->foreign_amount)));
             }

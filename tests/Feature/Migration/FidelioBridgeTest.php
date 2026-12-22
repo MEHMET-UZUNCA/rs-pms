@@ -45,6 +45,7 @@ class FidelioBridgeTest extends TestCase
     protected function tearDown(): void
     {
         @unlink($this->sqlFile ?? '');
+        @unlink(substr($this->sqlFile ?? '', 0, -4));   // tempnam'ın açtığı uzantısız dosya
         parent::tearDown();
     }
 
@@ -64,6 +65,7 @@ class FidelioBridgeTest extends TestCase
         }
         $dir = sys_get_temp_dir().'/fidelio-bridge-test-'.getmypid();
         @mkdir($dir.'/bridge', 0777, true);
+        register_shutdown_function(fn () => exec('rm -rf '.escapeshellarg($dir)));
         $p = new Process([$javac, '--release', '11', '-encoding', 'UTF-8', '-nowarn', '-d', $dir.'/bridge', base_path(BridgeRuntime::SOURCE)]);
         $p->run();
         $this->assertFileExists($dir.'/bridge/FidelioBridge.class', $p->getErrorOutput());

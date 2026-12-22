@@ -308,6 +308,8 @@ Route::middleware(['auth', 'property'])->group(function () {
         Route::delete('/steps/{id}', [MigrationCenterController::class, 'deleteStep'])->whereNumber('id')->name('.step.delete');
         Route::get('/changes', [MigrationCenterController::class, 'changes'])->name('.changes');
         Route::post('/negotiated-rates', [MigrationCenterController::class, 'negotiatedRates'])->name('.negotiated');
+        Route::post('/missing-codes/open-all', [MigrationCenterController::class, 'openAllMissing'])->name('.missing.open-all');
+        Route::post('/missing-codes/{id}', [MigrationCenterController::class, 'openMissing'])->whereNumber('id')->name('.missing.open');
     });
     Route::get('/reconciliation', [ReconciliationController::class, 'index'])->middleware('permission:migration.reconcile')->name('migration.reconciliation');
     Route::get('/settings/services', [ServicesController::class, 'index'])->middleware('permission:setup.options')->name('setup.services');

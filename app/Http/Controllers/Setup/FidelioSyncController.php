@@ -35,6 +35,7 @@ class FidelioSyncController extends Controller
             'settings' => $settings,
             // İstekler (sırada / çalışıyor / sonuç) ve zamanlayıcı nabzı: yoksa istekler sırada bekler
             'requests' => $requests->recent($p->id),
+            'missingCodes' => \App\Domain\Migration\LegacyMissingCodes::pending($p->id),
             'trial' => $trial && $trial->status === 'done' ? (array) json_decode((string) $trial->result, true) : null,
             'heartbeat' => $settings['heartbeat_at'] && Carbon::parse($settings['heartbeat_at'])->gt(now()->subMinutes(FidelioSyncService::HEARTBEAT_MINUTES)),
             'cursors' => $sync->cursors($p->id)->map(fn ($c) => (object) ['c' => $c, 'progress' => FidelioSyncService::progress($c), 'batches' => $sync->recentBatches($p->id, $c->entity),

@@ -136,6 +136,14 @@
                                 <button class="btn !h-7">{{ __('pms.fidelio_sync.restart') }}</button></form>
                         </div>
                     </div>
+                    @if ($entity === 'reservations' && $missingCodes->isNotEmpty())
+                        {{-- Eksik kod varken rezervasyon aktarımı başlamadan açık uyarı (bu kodlu rezervasyonlar aktarılmaz) --}}
+                        <div class="flash flash-error mx-3 mt-2" data-sync-missing-codes="{{ $missingCodes->count() }}">
+                            {{ __('pms.migration.missing.warning', ['count' => $missingCodes->count(),
+                                'codes' => $missingCodes->take(10)->map(fn ($m) => __('pms.migration.missing.kinds.'.$m->kind).' '.$m->code)->implode(', ').($missingCodes->count() > 10 ? ' …' : '')]) }}
+                            <a class="underline" href="{{ route('setup.migration') }}#missing-codes">{{ __('pms.migration.missing.title') }}</a>
+                        </div>
+                    @endif
                     <div class="grid gap-4 p-3 lg:grid-cols-2 text-[12px]">
                         <div class="flex flex-col gap-1" data-sync-progress>
                             <div class="text-[13px]">

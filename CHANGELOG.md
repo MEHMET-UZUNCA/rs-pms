@@ -2,6 +2,18 @@
 
 ## Geliştirme
 
+- **Fidelio rezervasyon aktarımı: tek para birimi eşlemesi, "seçilmedi" kodları, eksik kodların Geçiş Merkezi'nden açılması**:
+  - Para birimi tek yerden (`FidelioCurrency`): TRL → TRY (yerel), SFR → CHF, CDN → CAD; EUP ve USP kendi kodlarıyla ayrı birim. Bugün TL
+    rezervasyon (TRL) yabancı sayılıp yabancı anahtara takılıyordu. Rezervasyon, folyo devri (BASECURRENCY / POSTING_CURRENCY), ham değer
+    taşıma, fiyat CSV'si, canlı eşitleme (dövizli rezervasyonda dövizli gece fiyatı) ve mutabakat aynı eşlemeyi kullanır. Kur rezervasyonun
+    kendi gece satırından. Bilinmeyen kod tahmin edilmez: satır rapora ve eksik kod listesine. Logo otelin birimini kur kuralındaki
+    bankadaki dövizle (EUP → EUR) yazar.
+  - CHANNELCODE " No Channel Code" ve GUARANTEECODE "Not selected" boş sayılır.
+  - Geçiş Merkezi → Ön koşullar → **Eksik kodlar**: aktarımın gördüğü, RS PMS'te olmayan kodlar; fiyat / kaynak / pazar / VIP için
+    *Tanımı aç* ve *Hepsini aç* (ad Fidelio açıklaması ya da kod, "Fidelio'dan açıldı" işareti, legacy_id, denetim izi). Oda tipi, kanal,
+    rezervasyon tipi, para birimi elle. Açılan fiyat kodu yeni satışa kapalı ve fiyatsız: gece tutarı Fidelio'dan, "eski PMS fiyatı",
+    fiyat motoru yeniden hesaplamaz. Eksik kod varken Fidelio aktarımı ekranında rezervasyon kartında açık uyarı. Bir rezervasyonun bütün
+    eksik kodları tek turda listelenir. Belgeler: docs/06 §6.4, docs/fidelio/kolon-kolon.md. (M.U)
 - **Fidelio köprüsü UTC'de çalışır; güncelleme köprüyü kendisi derler**: köprü komutuna `-Duser.timezone=UTC` eklendi (sunucunun saat
   dilimi adını Oracle 19c tanımazsa ORA-01882 olurdu). Tarihler zaten UTC takvimle okunuyor; test, JVM Berlin'deyken de değerlerin
   değişmediğini gösterir. `scripts/fidelio-surucu.sh --derle` yeni: indirmeden, yalnız kaynak değiştiyse köprüyü yeniden derler; sürücü

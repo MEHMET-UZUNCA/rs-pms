@@ -4,6 +4,7 @@ namespace App\Domain\Migration\Center;
 
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Migration\FidelioCurrency;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
@@ -250,7 +251,7 @@ class LiveSyncService
                             throw new KeptManual;
                         }
                         $this->reservations->changeDates($r, $r->arrival_date->toDateString(), (string) $rec['departure'], $userId,
-                            $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure']));
+                            $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure'], $r));
                     }, false);
                 $r->refresh();
             }
@@ -502,17 +503,27 @@ class LiveSyncService
 
     /**
      * Kaynağın gece fiyatları (tarih → tutar): elle fiyat, yoksa fiyat kodu tutarı. Kaynakta satırı olmayan geceye son bilinen tutar.
+     * Dövizli rezervasyonda (CURRENCY → FidelioCurrency, yerel değil) dövizli kolonlar (FOREIGNRATEMANUAL / FOREIGNRATECODEAMOUNT): gece
+     * tutarı rezervasyonun para birimindedir (aktarımla aynı kural). TRL yerel sayılır (TRY).
      *
      * @param  array<string, mixed>  $rec
      * @return array<string, float>
      */
-    private function sourcePrices(array $rec, string $from, string $to): array
+    private function sourcePrices(array $rec, string $from, string $to, ?Reservation $r = null): array
     {
         $byDate = [];
+        $fx = new FidelioCurrency;
+        $base = $r ? (string) DB::table('pms_properties')->where('id', $r->property_id)->value('base_currency') : null;
         foreach ((array) ($rec['raw'] ?? []) as $row) {
             $date = substr((string) ($row['DETAIL_DATE'] ?? ''), 0, 10);
-            $amount = $row['RATEMANUAL'] ?? null;
-            $amount = $amount === null || $amount === '' ? ($row['RATECODEAMOUNT'] ?? null) : $amount;
+            $raw = trim((string) ($row['CURRENCY'] ?? ''));
+            $currency = $raw === '' ? ($r?->currency_code ?? $base) : $fx->code($raw);
+            if ($currency === null) {
+                continue;   // bilinmeyen para birimi: tahmin yok, gece fiyatı verilmez (fiyat kodundan hesaplanır ya da işlem hata verir)
+            }
+            $foreign = $base !== null && $currency !== $base;
+            $amount = $row[$foreign ? 'FOREIGNRATEMANUAL' : 'RATEMANUAL'] ?? null;
+            $amount = $amount === null || $amount === '' ? ($row[$foreign ? 'FOREIGNRATECODEAMOUNT' : 'RATECODEAMOUNT'] ?? null) : $amount;
             if ($date !== '' && is_numeric(str_replace(',', '.', (string) $amount))) {
                 $byDate[$date] = round((float) str_replace(',', '.', (string) $amount), 2);
             }

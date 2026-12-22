@@ -81,7 +81,32 @@ Bulunamayan uyruk / ülke / dil kodu boş bırakılır ve eksik kod olarak rapor
 değiştirmediyse) dolar.
 
 Oda tipi, fiyat kodu, pazar, kaynak bulunamazsa rezervasyon aktarılmaz ve hata olarak yazılır; rezervasyon tipi bulunamazsa
-garantili / opsiyon varsayılanı kullanılır. Rapor (`storage/app/private/imports/fidelio-….txt`, kişisel veri yok): bölüm bölüm okunan / yeni /
+garantili / opsiyon varsayılanı kullanılır. Bir rezervasyonun bütün kodları (gece gece fiyat kodu ve pazar, VIP, kanal dahil) yazmadan önce
+aranır; eksiklerin hepsi tek turda listeye düşer.
+
+**Para birimi (tek eşleme, `App\Domain\Migration\FidelioCurrency`).** Varsayılan (Suite8): Fidelio eski kodları kullanır: **TRL → TRY**
+(yerel), **SFR → CHF**, **CDN → CAD**; başka kod aynı kodla aranır. **EUP** ("Pay Euro") ve **USP** ("Pay Dollar") otelin ayrı kurlu para
+birimleridir, kendi kodlarıyla ayrı satırdır (EUR / USD'ye çevrilmez; satırları göçle gelir). Eşleme rezervasyonda (`CURRENCY`; yerel değilse
+gece tutarı dövizli kolonlardan, kur `EXCHANGERATE` rezervasyonun kendi gece satırından), folyo devrinde (`BASECURRENCY` otelin yerel birimi
+olmalı, `POSTING_CURRENCY` denetlenir), `pms:legacy-promote`'ta (para birimi alanı), fiyat CSV'sinde (`pms:import-fidelio-rates`), canlı
+eşitlemede (gece fiyatları) ve mutabakatta (yerel birim) aynıdır. **Bilinmeyen kod tahmin edilmez:** rezervasyon aktarılmaz, hata ve eksik
+kod listesine yazılır (para birimi tanımlanıp yeniden okunur); devirde o rezervasyon devir almaz; mutabakat karşılaştırmaz, hata gösterir.
+ISO kod isteyen dış çıkışlar (Logo) otelin birimini kur kuralındaki "bankadaki döviz"le yazar (EUP → EUR, USP → USD;
+`pms_exchange_rate_rules.source_currency_code`).
+
+**"Seçilmedi" yer tutucuları:** `CHANNELCODE` " No Channel Code" ve `GUARANTEECODE` "Not selected" kod değildir: boş sayılır, eksik kod
+listesine girmez (rezervasyon tipi varsayılana düşer).
+
+**Eksik kodlar (Geçiş Merkezi → Ön koşullar → Eksik kodlar).** Aktarımın gördüğü ama RS PMS'te olmayan kodlar `pms_legacy_missing_codes`'a
+yazılır (tür, kod, Fidelio açıklaması varsa — pazarda `MARKETCODE_LONG`, oda tipinde `ROOMTYPE_LONGDESC` —, görülme sayısı, son görülme).
+Fiyat, kaynak, pazar ve VIP kodu **Tanımı aç** / **Hepsini aç** ile açılır (Varsayılan (Suite8)): ad Fidelio açıklaması, yoksa kod;
+`legacy_id` kod; "Fidelio'dan açıldı" işareti (`legacy_opened_at`); denetim izi (`legacy_opened`, açan kişi). Oda tipi, kanal, rezervasyon
+tipi ve para birimi elle tanımlanır (listede "Elle tanımlanır"). Açılan **fiyat kodu** yeni satışa kapalıdır (pasif, herkese açık değil;
+personelin tarih değişikliği yetkili onayı ister) ve fiyatsızdır (tutar satırı yok): rezervasyonun gece tutarı Fidelio'dan gelir ve gece
+"eski PMS fiyatı" olarak yazılır, fiyat motoru yeniden hesaplamaz (uzatmada yeni gece aynı tutarla). Kodun para birimi ilk görüldüğü
+rezervasyonunki. Eksik kod varken Fidelio aktarımı ekranında rezervasyon kartının üstünde açık uyarı durur (bu kodlu rezervasyonlar
+aktarılmaz). Otelin bilinen eksikleri: fiyat 27AGY/B, 27IND/B, MEUR, DAV CASINO, 26PROM, AGYNY26, INDNY26, 26BOOKING, IHLAMUR, BRIANKATZ,
+DAVOY, 26COMP, 26HUSE, BB TRY, 26AGY; kaynak AGT, CAS, INT. Rapor (`storage/app/private/imports/fidelio-….txt`, kişisel veri yok): bölüm bölüm okunan / yeni /
 güncellenen / atlanan / hatalı sayıları, duruma göre rezervasyon sayısı, gece sayısı ve oda geliri toplamı, Fidelio bakiye toplamı ile aktarılan
 bakiye toplamı, RS PMS'te bulunmayan kodlar (kaç kayıtta), ilk 50 hata. Her bölüm `pms_legacy_import_batches`'e, hatalar `pms_legacy_import_errors`'a yazılır.
 
