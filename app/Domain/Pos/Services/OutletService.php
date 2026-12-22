@@ -3,6 +3,7 @@
 namespace App\Domain\Pos\Services;
 
 use App\Domain\Pos\Models\Outlet;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -78,8 +79,9 @@ class OutletService
         }
 
         DB::transaction(function () use ($outlet) {
+            $codes = DB::table('pms_transaction_codes')->where('outlet_id', $outlet->id)->orderBy('id')->pluck('id')->all();   // bağı boşalan departman kodları
             DB::table('pms_transaction_codes')->where('outlet_id', $outlet->id)->update(['outlet_id' => null, 'updated_at' => now()]);
-            $outlet->delete();
+            DeletedRows::record('outlet', $outlet->id, (int) $outlet->property_id, ['transaction_code_ids' => $codes], DB::table('pms_outlets')->where('id', $outlet->id));
         });
     }
 

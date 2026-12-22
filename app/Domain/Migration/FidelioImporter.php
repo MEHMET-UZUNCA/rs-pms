@@ -1130,7 +1130,8 @@ class FidelioImporter
             return true;
         }
 
-        return DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profileId)->where('action', '<>', 'created')
+        return DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profileId)
+            ->whereNotIn('action', ['created', 'row_deleted'])   // silinen alt satırın izi (DeletedRows) profil alanı değişikliği değildir
             ->where(fn ($q) => $q->whereNull('source')->orWhere('source', 'manual'))->whereNotNull('user_id')->exists();
     }
 

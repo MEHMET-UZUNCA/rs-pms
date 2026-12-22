@@ -7,6 +7,7 @@ use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -165,8 +166,11 @@ class RebateService
     {
         $link = DB::table('pms_reservation_rebates as rr')->join('pms_rebate_codes as c', 'c.id', '=', 'rr.rebate_code_id')
             ->where('rr.reservation_id', $reservation->id)->where('rr.id', $linkId)->first(['rr.*', 'c.code']) ?? abort(404);
-        DB::table('pms_reservation_rebates')->where('id', $linkId)->delete();
-        Audit::record('reservation', $reservation->id, 'updated', ['rebate' => $link->code], null, null, (int) $reservation->property_id);
+        DB::transaction(function () use ($reservation, $linkId, $link) {
+            $q = DB::table('pms_reservation_rebates')->where('id', $linkId);
+            Audit::recordOrFail('reservation', $reservation->id, 'updated', ['rebate' => $link->code] + DeletedRows::snapshot($q), null, null, (int) $reservation->property_id);
+            $q->delete();
+        });
     }
 
     /** Ücretsiz adet hakkı: kilitli okunur, sınır dolmadıysa bir artırılır. */

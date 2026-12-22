@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,8 +70,7 @@ class PackageController extends Controller
             || DB::table('pms_reservation_packages')->where('package_id', $id)->exists()) {
             return back()->with('error', __('pms.catalog.in_use', ['code' => $row->code]));
         }
-        DB::table('pms_package_elements')->where('package_id', $id)->delete();
-        DB::table('pms_packages')->where('id', $id)->delete();
+        DeletedRows::record('package', $id, app(Property::class)->id, DB::table('pms_package_elements')->where('package_id', $id), DB::table('pms_packages')->where('id', $id));
 
         return redirect()->route('setup.packages.index')->with('status', __('pms.catalog.deleted', ['code' => $row->code]));
     }
@@ -103,7 +103,7 @@ class PackageController extends Controller
     {
         abort_unless(DB::table('pms_packages')->where('id', $id)->where('property_id', app(Property::class)->id)->exists(), 404);
         abort_unless(DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id)->exists(), 404);   // Düşük (b)
-        DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id)->delete();
+        DeletedRows::of('package', $id, app(Property::class)->id, DB::table('pms_package_elements')->where('id', $element)->where('package_id', $id));
 
         return redirect()->route('setup.packages.index', ['package' => $id])->with('status', __('pms.catalog.element_deleted'));
     }

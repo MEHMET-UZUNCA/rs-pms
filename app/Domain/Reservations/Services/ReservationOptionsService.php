@@ -2,7 +2,6 @@
 
 namespace App\Domain\Reservations\Services;
 
-use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\CashierService;
@@ -14,7 +13,9 @@ use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Models\User;
+use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -116,7 +117,7 @@ class ReservationOptionsService
 
     public function deleteNote(Reservation $r, int $id): void
     {
-        DB::table('pms_notes')->where('notable_type', Reservation::class)->where('notable_id', $r->id)->where('id', $id)->delete()
+        DeletedRows::of('reservation', $r->id, (int) $r->property_id, DB::table('pms_notes')->where('notable_type', Reservation::class)->where('notable_id', $r->id)->where('id', $id))
             ?: throw new ReservationException(__('pms.opt.not_found'));
     }
 
@@ -130,7 +131,7 @@ class ReservationOptionsService
 
     public function removeSpecial(Reservation $r, int $id): void
     {
-        DB::table('pms_reservation_special_requests')->where('reservation_id', $r->id)->where('id', $id)->delete()
+        DeletedRows::of('reservation', $r->id, (int) $r->property_id, DB::table('pms_reservation_special_requests')->where('reservation_id', $r->id)->where('id', $id))
             ?: throw new ReservationException(__('pms.opt.not_found'));
     }
 
@@ -194,10 +195,10 @@ class ReservationOptionsService
         if ($date > $bd || ! $this->amenityDue($r, $row, $date)) {
             throw new ReservationException(__('pms.opt.err_amenity_date', ['date' => CarbonImmutable::parse($date)->format('d.m.Y')]));
         }
-        DB::transaction(function () use ($row, $status, $userId, $date) {
+        DB::transaction(function () use ($r, $row, $status, $userId, $date) {
             $table = DB::table('pms_reservation_amenity_deliveries');
             if ($status === 'pending') {
-                $table->where('reservation_amenity_id', $row->id)->where('service_date', $date)->delete();
+                DeletedRows::of('reservation', $r->id, (int) $r->property_id, $table->where('reservation_amenity_id', $row->id)->where('service_date', $date));
 
                 return;
             }

@@ -2,6 +2,16 @@
 
 ## Geliştirme
 
+- **Silinen verinin izi süresiz kalır:** eski kayıt temizliği (Kayıt günlüğünü sil, gün sonra) silinen satırın verisini taşıyan değişiklik
+  kayıtlarını (silme, profil birleştirme, ezilen takvim günleri) silmez. Öteki kayıtlar eskisi gibi temizlenir. (M.U)
+- **Silinen satır değişiklik kaydında kalır:** ekrandan silinen (ya da kaydederken listeden çıkarılan) satır, silinmeden önce alt satırlarıyla
+  birlikte bütün kolonlarıyla değişiklik kaydının eski değerlerine yazılır (işlem *Satır silindi* / *Silindi*), aynı işlemde: iz yazılamazsa
+  silme de olmaz. Rezervasyon (not, özel istek, ikram teslimi, sabit ücret, ek paket, kalem, oda özelliği, turndown, indirim bağı, garanti kartı),
+  profil (adres, iletişim, belge, tercih, üyelik, ilişki, pazarlama kodu), blok (kota geceleri, yönlendirme), kayıp eşya, geri çevrilen talep,
+  vardiya defteri, kayıtlı rapor, tanımlar (oda, oda tipi, paket, kalem, outlet, sezon, kategori, grup, politika, komisyon, indirim, muafiyet, kontrol
+  listesi, rol, Logo eşlemesi, geçiş adımı), fiyat kodu ve vergi bağları; fiyat kısıtlaması, overbooking ve gün tipi takviminde ezilen eski satırlar.
+  Profil birleştirmede silinen yineleyen satırlar ve toplanan istatistikler birleştirme kaydındadır. Parola, kart ve anahtar alanları yazılmaz.
+  Ekranlar değişmedi. Ayrıntı: docs/03 `pms_audit_logs`. (M.U)
 - **Anonimleştirme kodu kaldırıldı, Fidelio birleştirmesi geri alınınca geçmiş konaklama döner**: `ProfileAnonymizer` yalnız okuma
   (önceki sürümde anonimleştirilmiş profile aktarım / tarama yazmaz) kısmına indi; silen / boşaltan metotlar ve testleri kalktı. Fidelio'da
   birleştirme geri alınır ya da hedefi değişirse, birleşikken eski kalan profile yazılmış geçmiş konaklama satırları profile döner ve

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +51,7 @@ class ItemController extends Controller
         if (DB::table('pms_reservation_items')->where('item_id', $item)->exists()) {
             return back()->with('error', __('pms.items.in_use'));
         }
-        DB::table('pms_items')->where('id', $item)->delete();
+        DeletedRows::record('item', $item, $p, DB::table('pms_items')->where('id', $item));
 
         return back()->with('status', __('pms.items.deleted'));
     }

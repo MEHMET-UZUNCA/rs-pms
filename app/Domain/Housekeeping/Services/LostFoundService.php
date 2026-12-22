@@ -4,6 +4,7 @@ namespace App\Domain\Housekeeping\Services;
 
 use App\Domain\Core\Services\NumberSequenceService;
 use App\Domain\Housekeeping\Models\LostFoundItem;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -98,7 +99,7 @@ class LostFoundService
         if ($item->matched_id || $item->isResolved()) {
             throw new RuntimeException(__('pms.lf.err_delete'));
         }
-        $item->delete();
+        DeletedRows::record('lost_found', $item->id, (int) $item->property_id, DB::table('pms_lost_found_actions')->where('lost_found_id', $item->id), DB::table('pms_lost_found')->where('id', $item->id));
     }
 
     private function log(LostFoundItem $item, string $action, ?string $note, ?int $userId, ?int $categoryId = null): void

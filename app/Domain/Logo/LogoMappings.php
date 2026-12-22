@@ -2,6 +2,7 @@
 
 namespace App\Domain\Logo;
 
+use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,9 @@ class LogoMappings
             ? ['mappable_id' => null, 'logo_key' => (string) $key] : ['mappable_id' => (int) $key, 'logo_key' => null]);
         $account = trim((string) $account);
         if ($account === '') {
-            DB::table('pms_logo_account_mappings')->where($where)->delete();
+            if ($id = DB::table('pms_logo_account_mappings')->where($where)->value('id')) {
+                DeletedRows::record('logo_mapping', (int) $id, $propertyId, DB::table('pms_logo_account_mappings')->where($where));
+            }
 
             return;
         }

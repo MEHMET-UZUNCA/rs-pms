@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Setup;
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -64,9 +65,13 @@ class DayTypeController extends Controller
             return back()->with('error', __('pms.daytype.in_use', ['code' => $row->code]));
         }
         DB::transaction(function () use ($id, $p, $row) {
-            $days = DB::table('pms_day_type_calendar')->where('property_id', $p)->where('day_type_id', $id)->delete();   // sayı yalnız bu tesisin günleri
-            DB::table('pms_day_types')->where('id', $id)->delete();
-            Audit::record('property', $p, 'day_type_deleted', ['code' => $row->code, 'name' => $row->name, 'days' => $days], null, null, $p);
+            $calendar = DB::table('pms_day_type_calendar')->where('property_id', $p)->where('day_type_id', $id);
+            $type = DB::table('pms_day_types')->where('id', $id);
+            $rows = DeletedRows::snapshot($calendar, $type);
+            Audit::recordOrFail('property', $p, 'day_type_deleted', ['code' => $row->code, 'name' => $row->name,
+                'days' => count($rows['pms_day_type_calendar'] ?? [])] + $rows, null, null, $p);   // sayı yalnız bu tesisin günleri
+            $calendar->delete();
+            $type->delete();
         });
 
         return back()->with('status', __('pms.catalog.deleted', ['code' => $row->code]));
@@ -98,13 +103,15 @@ class DayTypeController extends Controller
         }
         $typeId = $data['day_type_id'] ?? null;
         DB::transaction(function () use ($p, $dates, $typeId, $data, $weekdays) {
-            DB::table('pms_day_type_calendar')->where('property_id', $p->id)->whereIn('date', $dates)->delete();
+            $calendar = DB::table('pms_day_type_calendar')->where('property_id', $p->id)->whereIn('date', $dates);
+            $old = DeletedRows::snapshot($calendar);
+            $calendar->delete();
             if ($typeId) {
                 foreach (array_chunk($dates, 200) as $chunk) {
                     DB::table('pms_day_type_calendar')->insert(array_map(fn ($d) => ['property_id' => $p->id, 'date' => $d, 'day_type_id' => $typeId], $chunk));
                 }
             }
-            Audit::record('property', $p->id, 'day_type_calendar', null, ['from' => $data['date_from'], 'to' => $data['date_to'],
+            Audit::recordOrFail('property', $p->id, 'day_type_calendar', $old, ['from' => $data['date_from'], 'to' => $data['date_to'],
                 'weekdays' => array_values($weekdays), 'day_type_id' => $typeId, 'days' => count($dates)], null, $p->id);
         });
 

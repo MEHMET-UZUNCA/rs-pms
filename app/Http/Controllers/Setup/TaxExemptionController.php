@@ -6,6 +6,7 @@ use App\Domain\Cashiering\Services\TaxExemptionService;
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -85,11 +86,7 @@ class TaxExemptionController extends Controller
         if ($used) {
             return back()->with('error', __('pms.tax_ex.in_use', ['code' => $row->code]));
         }
-        DB::transaction(function () use ($id) {
-            DB::table('pms_tax_exemption_codes')->where('tax_exemption_id', $id)->delete();
-            DB::table('pms_tax_exemptions')->where('id', $id)->delete();
-        });
-        Audit::record('tax_exemption', $id, 'deleted', (array) $row, null, null, $p);
+        DeletedRows::record('tax_exemption', $id, $p, DB::table('pms_tax_exemption_codes')->where('tax_exemption_id', $id), DB::table('pms_tax_exemptions')->where('id', $id));
 
         return redirect()->route('setup.tax-exemptions.index')->with('status', __('pms.catalog.deleted', ['code' => $row->code]));
     }

@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers\Reservations;
 
-use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationExtrasService;
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Http\Controllers\Controller;
+use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,7 @@ class ReservationItemController extends Controller
         $row = (clone $query)->first();
         try {
             if ($row) {
-                $this->guarded($reservation, (string) $row->date_from, (string) $row->date_to, fn () => $query->delete());
+                $this->guarded($reservation, (string) $row->date_from, (string) $row->date_to, fn () => DeletedRows::of('reservation', $reservation->id, (int) $reservation->property_id, $query));
             }
         } catch (ReservationException $e) {
             return back()->with('error', $e->getMessage());
