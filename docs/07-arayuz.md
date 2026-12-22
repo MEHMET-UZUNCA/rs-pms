@@ -459,8 +459,10 @@ Dil seçicisi (üst çubuk, giriş ekranı, kullanıcı kartı) `config('app.loc
   `public/favicon.svg` ve `favicon.ico`.
 - **Nerede görünür:** giriş ve şifre değiştirme ekranı (tam ekran fotoğraf, örtü, ortada logo ve kutu); üst çubuk; ana sayfanın arkasında çok soluk
   (yazdırılmaz); `layouts/print` kullanan bütün belgeler (folyo, fatura, proforma, depozito, makbuz, vardiya, komisyon, ekstre, kayıt kartı, rapor
-  çıktısı). Onay mektubunun kendi başlığı (`public/img/letter`) vardır, logo eklenmez. Ekran raporlarında logo yoktur.
-- **PDF:** RS PMS sunucuda PDF üretmez; çıktı tarayıcının yazdırmasıdır ve SVG'yi basar. E-postayla giden ekstrede logo belgenin içine gömülüdür.
+  çıktısı). Onay mektubunun kendi başlığı (`public/img/letter`) vardır, ikinci logo eklenmez.
+  Toplu kayıt kartında logo her kartın başındadır. Gece kapanışı arşivi rapor çıktısıyla aynı sayfadan basılır. Ekran raporlarında logo yoktur.
+- **PDF:** RS PMS sunucuda PDF üretmez; çıktı tarayıcının yazdırmasıdır ve SVG'yi basar. E-postayla giden ekstre ve zamanlanmış rapor ekinde logo belgenin
+  içine gömülüdür (dışarıdaki alıcı iç adrese ulaşamaz).
 - **Yükleme:** JPG / PNG / WebP (SVG yok: betik taşıyabilir); fotoğraf en çok 8 MB ve en az 800 × 450, logo en çok 2 MB ve en az 100 × 100, ikisi de en çok
   25 megapiksel. Resim çözülüp yeniden kodlanır (logo PNG, en uzun kenar 1200; fotoğraf JPEG, 2560). Değişiklik denetim kaydına yazılır.
 - **Dosyalar** `storage/app/private/branding/` altında sabit adladır (`logo.png`, `login-background.jpg`): gece yedeğine girer, `scripts/sifirla.sh`'tan

@@ -111,6 +111,8 @@ class RegistrationCardTest extends DomainTestCase
         $day = Carbon::parse($date)->format('d.m.Y');
         $html = $this->actingAs($this->admin)->get('/registration-cards?date='.$day)->assertOk()->getContent();
         $this->assertSame($expected->count(), substr_count($html, 'data-registration-card="'));
+        $this->assertGreaterThan(1, $expected->count());
+        $this->assertSame($expected->count(), substr_count($html, 'data-doc-logo'));   // her kart ayrı misafire verilir: logo hepsinde
         $this->assertSame($expected->count(), DB::table('pms_documents')->where('type', 'registration_card')->count());
         $this->assertStringNotContainsString('data-registration-card="'.$this->res->id.'"', $html);   // içerideki misafir gelişler listesinde yok
         $this->actingAs($this->admin)->get('/registration-cards?date=01.01.2030')->assertOk()->assertSee(__('pms.regc.none'));

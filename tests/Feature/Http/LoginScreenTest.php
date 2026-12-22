@@ -116,6 +116,32 @@ class LoginScreenTest extends DomainTestCase
         $this->assertSame([2560, 1280], array_slice(getimagesizefromstring(Storage::disk(Branding::DISK)->get('branding/login-background.jpg')), 0, 2));
     }
 
+    public function test_phone_photo_is_turned_upright_and_webp_is_accepted(): void
+    {
+        // EXIF yönü 6 (telefon dik tutulmuş): saklanan resimde yön bilgisi kalmaz, pikseller döndürülür
+        $img = imagecreatetruecolor(1200, 800);
+        imagefilledrectangle($img, 0, 0, 599, 799, imagecolorallocate($img, 255, 0, 0));
+        ob_start();
+        imagejpeg($img);
+        $tiff = "MM\0*".pack('N', 8).pack('n', 1).pack('nnN', 0x0112, 3, 1).pack('nn', 6, 0).pack('N', 0);
+        $app1 = "Exif\0\0".$tiff;
+        $jpeg = ob_get_clean();
+        $jpeg = substr($jpeg, 0, 2)."\xFF\xE1".pack('n', strlen($app1) + 2).$app1.substr($jpeg, 2);
+        $this->save(['image' => UploadedFile::fake()->createWithContent('telefon.jpg', $jpeg)])->assertSessionHasNoErrors();
+        $stored = Storage::disk(Branding::DISK)->get('branding/login-background.jpg');
+        $this->assertStringNotContainsString('Exif', $stored);
+        $out = imagecreatefromstring($stored);
+        $this->assertSame([800, 1200], [imagesx($out), imagesy($out)]);
+        $red = fn (int $y) => (imagecolorat($out, 400, $y) >> 16) & 0xFF;
+        $this->assertGreaterThan(200, $red(100));   // sol yarı üste gelir
+        $this->assertLessThan(60, $red(1100));
+
+        ob_start();
+        imagewebp(imagecreatetruecolor(300, 400));
+        $this->save(['logo' => UploadedFile::fake()->createWithContent('logo.webp', ob_get_clean())])->assertSessionHasNoErrors();
+        $this->assertSame([300, 400, IMAGETYPE_PNG], array_slice(getimagesizefromstring(Storage::disk(Branding::DISK)->get('branding/logo.png')), 0, 3));
+    }
+
     public function test_svg_and_disguised_logo_are_refused_and_a_broken_picture_keeps_the_old_one(): void
     {
         $this->save(['logo' => UploadedFile::fake()->image('logo.png', 300, 400)])->assertSessionHasNoErrors();

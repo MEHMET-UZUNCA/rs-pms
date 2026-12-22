@@ -52,6 +52,14 @@ class ScheduledTaskTest extends DomainTestCase
         Mail::assertSent(ScheduledReportMail::class, fn ($m) => $m->hasTo('gm@rockshotel.com') && count($m->files) === 2
             && str_starts_with(array_key_first($m->files), 'freerooms-') && str_starts_with($m->files[array_key_first($m->files)], "\xEF\xBB\xBF"));
         $task = DB::table('pms_scheduled_tasks')->where('id', $task->id)->first();
+        Mail::assertSent(ScheduledReportMail::class, function ($m) {   // ek dışarıda açılır: logo gömülü, iç adres / betik yok
+            $html = collect($m->files)->first(fn ($c, $name) => str_ends_with($name, '.html'));
+            $this->assertStringContainsString('src="data:image/svg+xml;base64,', $html);
+            $this->assertStringNotContainsString('<script', $html);
+            $this->assertDoesNotMatchRegularExpression('/(src|href)="(?!data:)/', $html);
+
+            return true;
+        });
         $this->assertSame('ok', $task->last_status);
         $this->assertSame(now('Asia/Nicosia')->addDay()->setTime(8, 0)->setTimezone(config('app.timezone'))->toDateTimeString(), (string) $task->next_run_at);
         $this->assertSame(1, DB::table('pms_scheduled_task_runs')->where('scheduled_task_id', $task->id)->count());

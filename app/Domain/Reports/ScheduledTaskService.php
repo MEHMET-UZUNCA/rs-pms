@@ -77,7 +77,7 @@ class ScheduledTaskService
             }
             if (in_array($task->format, ['html', 'both'], true)) {
                 $attachments[$base.'.html'] = view('reports.print', ['key' => $task->report, 'report' => $report, 'filters' => $filters, 'result' => $result,
-                    'base' => $property->base_currency, 'archive' => null])->render();
+                    'base' => $property->base_currency, 'archive' => null, 'standalone' => true])->render();   // e-posta eki: logo gömülü, iç adres ve araç çubuğu yok
             }
             $dir = 'scheduled/'.$stamp->format('Y-m-d');
             foreach ($attachments as $name => $content) {
