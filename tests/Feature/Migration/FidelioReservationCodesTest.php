@@ -29,10 +29,7 @@ class FidelioReservationCodesTest extends DomainTestCase
         parent::setUp();
         $this->bd = substr((string) DB::table('pms_properties')->where('id', $this->property)->value('current_business_date'), 0, 10);
         // Oda tipleri (EMF / YMF / YMT), fiyat kodları (27AGY/A, 27BOOKING, 27PRO, 27IND), pazarlar (AGI, IND, CAS), kaynak DIR, VIP 1–6 / 11:
-        // otelin tanımları (RocksHotelReferenceSeeder). EUP / USP satırlarını Yazılımcı 1 ekliyor; burada test için.
-        foreach (['EUP' => 'Pay Euro', 'USP' => 'Pay Dollar', 'CHF' => 'İsviçre Frangı', 'CAD' => 'Kanada Doları'] as $c => $n) {
-            DB::table('pms_currencies')->updateOrInsert(['code' => $c], ['name' => $n]);
-        }
+        // otelin tanımları (RocksHotelReferenceSeeder; CHF, CAD, EUP / USP ve kur kuralındaki EUR / USD karşılığı dahil).
         app(FidelioImporter::class)->importFrom('profiles', $this->property, [['PROFILE_ID' => '1002', 'NAME1' => 'KAYA', 'NAME2' => 'AYSE',
             'PROFILE_INTERNALCATEGORY' => '4', 'NATION' => 'TR', 'ACTIVE_STATUS' => '1', 'CREATIONDATE' => '2024-01-15 10:00:00']], 'test:profiles');
     }
@@ -95,8 +92,7 @@ class FidelioReservationCodesTest extends DomainTestCase
         $this->assertSame(['currencies:XYZ'], LegacyMissingCodes::pending($this->property)->map(fn ($m) => $m->kind.':'.$m->code)->all());
 
         // Logo (ISO isteyen dış çıkış): EUP kur kuralındaki bankadaki karşılığıyla
-        DB::table('pms_exchange_rate_rules')->insert(['property_id' => $this->property, 'currency_code' => 'EUP', 'source_currency_code' => 'EUR']);
-        $this->assertSame(['EUR', 'USP', 'TRY'], [FidelioCurrency::iso('EUP', $this->property), FidelioCurrency::iso('USP', $this->property), FidelioCurrency::iso('TRY', $this->property)]);
+        $this->assertSame(['EUR', 'USD', 'TRY'], [FidelioCurrency::iso('EUP', $this->property), FidelioCurrency::iso('USP', $this->property), FidelioCurrency::iso('TRY', $this->property)]);
         $this->assertSame(['TRY', 'CHF', 'CAD', 'EUP', null], array_map(fn ($c) => (new FidelioCurrency)->code($c), ['trl ', 'SFR', 'CDN', 'EUP', 'XYZ']));
     }
 

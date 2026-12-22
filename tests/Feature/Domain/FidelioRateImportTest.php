@@ -61,7 +61,6 @@ class FidelioRateImportTest extends DomainTestCase
     public function test_headerless_tab_paste_and_usd_pegged_codes(): void
     {
         // Tek para birimi eşlemesi (FidelioCurrency): TRL yerel, USP otelin ayrı kurlu birimi (EUR / USD'ye çevrilmez), bilinmeyen atlanır
-        DB::table('pms_currencies')->updateOrInsert(['code' => 'USP'], ['name' => 'Pay Dollar']);
         // Oracle çıktısından yapıştırılan (başlıksız, sekmeli) satırlar; BRIANKATZ USP: dövizli tutar 9. kolonda
         $paste = implode("\n", [
             "AGHBNEW\tYMF\t2\t0\tTRL\t2026-01-04\t24000.00\t2",

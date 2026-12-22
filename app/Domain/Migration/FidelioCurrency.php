@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration;
 
+use App\Support\CurrencyIso;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -36,7 +37,6 @@ final class FidelioCurrency
     /** ISO 4217 karşılığı (Logo vb.): kur kuralındaki bankadaki döviz (EUP → EUR), yoksa kendisi. */
     public static function iso(string $code, int $propertyId): string
     {
-        return (string) (DB::table('pms_exchange_rate_rules')->where('property_id', $propertyId)
-            ->where('currency_code', $code)->value('source_currency_code') ?: $code);
+        return (string) CurrencyIso::code($propertyId, $code);   // Yazılımcı 1'in genel çeviricisi (Logo da onu kullanır)
     }
 }
