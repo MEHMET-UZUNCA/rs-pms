@@ -27,7 +27,9 @@ class LegacyGapController extends Controller
         $data = $request->validate(['kind' => ['nullable', Rule::in(LegacyGapRecorder::KINDS)], 'show' => ['nullable', Rule::in(['all', 'open'])]],
             [], ['kind' => __('pms.fidelio_gaps.kind'), 'show' => __('pms.fidelio_gaps.show')]);
 
-        return view('setup.fidelio-gaps', ['gaps' => self::rows(app(Property::class)->id, $data['kind'] ?? null, $data['show'] ?? null),
+        $p = app(Property::class)->id;
+
+        return view('setup.fidelio-gaps', ['gaps' => self::rows($p, $data['kind'] ?? null, $data['show'] ?? null), 'unused' => self::unused($p),
             'kind' => $data['kind'] ?? null, 'show' => $data['show'] ?? null]);
     }
 
@@ -54,6 +56,23 @@ class LegacyGapController extends Controller
         DB::table('pms_legacy_field_gaps')->where('property_id', app(Property::class)->id)->where('id', $gap)->update(['decision' => $data['decision'] ?? null]);
 
         return back()->with('status', __('pms.fidelio_gaps.saved'));
+    }
+
+    /**
+     * Raporun üstündeki grup: "Fidelio'da dolu, RS PMS'te kullanılmıyor" (tür unmapped), kolon başına kaç kayıtta dolu. Karar süzgeci uygulanmaz
+     * (bütün resim). Kişisel veri olabilecek kolonda (LegacyGapRecorder::personal) örnek boşaltılır, `private` işaretlenir.
+     *
+     * @return Collection<int, object>
+     */
+    public static function unused(int $propertyId): Collection
+    {
+        return self::rows($propertyId, 'unmapped', 'all')->map(function ($r) {
+            $r = clone $r;
+            $r->private = LegacyGapRecorder::personal((string) $r->column_name);
+            $r->examples = $r->private ? [] : $r->examples;
+
+            return $r;
+        })->values();
     }
 
     /**

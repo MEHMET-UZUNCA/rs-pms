@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Domain\Core\Models\Property;
+use App\Domain\Migration\LegacyRawRecordView;
+use App\Domain\Profiles\Models\Profile;
+use App\Domain\Reservations\Models\Reservation;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+/**
+ * Profil / rezervasyon kartı → "Fidelio kaydı" (salt okunur): Fidelio'dan okunan bütün kolonlar, değer, RS PMS karşılığı, "kullanılmıyor".
+ * Yetki kartınki (rotalar kart grubunda). Anonim profilde / misafiri anonim rezervasyonda ve ham kaydı olmayan kayıtta 404.
+ */
+class LegacyRecordController extends Controller
+{
+    public function reservation(Reservation $reservation): View
+    {
+        abort_unless((int) $reservation->property_id === (int) app(Property::class)->id, 404);
+        $record = LegacyRawRecordView::forReservation($reservation);
+        abort_if($record === null, 404);
+
+        return view('legacy-record', ['record' => $record, 'back' => route('reservations.edit', $reservation),
+            'label' => $reservation->confirmation_number.' — '.DB::table('pms_profiles')->where('id', $reservation->profile_id)->value('display_name')]);
+    }
+
+    public function profile(Profile $profile): View
+    {
+        abort_unless((int) $profile->property_id === (int) app(Property::class)->id, 404);
+        $record = LegacyRawRecordView::forProfile($profile);
+        abort_if($record === null, 404);
+
+        return view('legacy-record', ['record' => $record, 'back' => route('profiles.edit', $profile), 'label' => $profile->display_name]);
+    }
+}

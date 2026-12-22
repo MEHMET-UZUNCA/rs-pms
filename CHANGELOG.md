@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **Fidelio kaydı ekranı, veri farkında "kullanılmıyor" grubu, zamanlayıcıda adil sıra**:
+  - Profil ve rezervasyon kartında *Fidelio kaydı* (salt okunur): Fidelio'dan okunan her kolon, değeri, RS PMS karşılığı
+    (docs/fidelio/kolon-kolon.md) ve "Kullanılmıyor" işareti; rezervasyonda gece gece değişenler ayrı tabloda. Yetki kartınki, kart
+    numaraları maskeli, anonim profilde görünmez.
+  - Veri farkı raporunun üstünde "Fidelio'da dolu, RS PMS'te kullanılmıyor": kolon başına kaç kayıtta dolu; kişisel veri olabilecek
+    kolonlarda örnek gösterilmez.
+  - Zamanlayıcı vadesi gelenlerden en uzun bekleyeni çalıştırır (önce hep profil gidiyordu; profil partisi uzun sürünce rezervasyon aç
+    kalıyordu). Profili gelmemiş rezervasyon profilini yine kimliğiyle getirir.
+  - E2E: Fidelio aktarımı panelinde zamanlayıcı nabız uyarısı beklenen uyarı sayılır; başka hata uyarısı yine hata. Belge: docs/06. (M.U)
 - **Fidelio rezervasyon ham kaydı**: her okunan rezervasyonun bütün kolonları profille aynı biçimde (`LegacyRawRecords`, düz JSON)
   saklanır: ortak kolonlar bir kez, gece gece değişenler (fiyat kodu, pazar, tutar …) ayrı. Yazılamayan (eksik kodlu) rezervasyonun da
   ham kaydı tutulur; anonim misafirin rezervasyonunda yazılmaz. Ekranı ("Fidelio kaydı") ikinci yayında. Parti 500'den, en çok 1000 (öntanımlı); 1000 gerçekçi rezervasyonun

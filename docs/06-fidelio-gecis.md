@@ -571,8 +571,16 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   kodu / pazar / tutar gibi gece gece değişenler `rows`'ta; eksik kod ya da başka hata yüzünden yazılamayan rezervasyonun da ham kaydı
   tutulur (neden geçmediği görülür). Misafiri anonim profil olan rezervasyonun ham kaydı yazılmaz.
   Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin
-  ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz. Ekranı ("Fidelio kaydı")
-  ikinci yayındadır.
+  ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
+- **"Fidelio kaydı" ekranı (profil ve rezervasyon kartı → *Fidelio kaydı* düğmesi, salt okunur):** ham kayıttaki her kolon, değeri,
+  RS PMS karşılığı (`App\Domain\Migration\FidelioColumns`, docs/fidelio/kolon-kolon.md'nin kopyası; eşitliğini test denetler) ve
+  **Kullanılmıyor** işareti (aktarımın o kayıtta okumadığı dolu kolon — veri farkı kaydı — ya da belgede "Kullanılmaz"). Belgede olmayan
+  kolon "Fidelio'da yeni kolon" diye görünür. Rezervasyonda ortak kolonlar bir tabloda, gece gece değişenler gece başına satırda; çok
+  odalı rezervasyonun her odası ana RESERVATION_ID'nin kaydını gösterir. Yetki kartınki (`profiles.edit` / `reservations.edit`); kart
+  numaraları maskeli kalır; anonim profilde ve misafiri anonim rezervasyonda düğme yok, adres 404.
+- **Ekranın üstü — "Fidelio'da dolu, RS PMS'te kullanılmıyor":** türü *Saklanmıyor* olan kolonlar, kolon başına kaç kayıtta dolu ve
+  doluluk (karar süzgecinden bağımsız, bütün resim). Kişisel veri olabilecek kolonda (ad, iletişim, kimlik, adres, doğum, serbest not,
+  kullanıcı adı; `LegacyGapRecorder::personal`) örnek gösterilmez ("kişisel veri olabilir").
 - **Ekran:** kolon, tür, kayıt sayısı, doluluk (kayıt / görülen kayıt), en uzun değer, en çok 3 örnek, ilk / son görülme.
   Tür süzgeci, "Gerek yok" denenleri gizleme, CSV indir (`;` ayraçlı, Excel için BOM'lu).
 - **Alan açılsın mı?** Her satırda karar: *Evet, alan açılsın* / *Gerek yok* / karar yok. Karar yalnız rapor içindir; alanı geliştirici açar.

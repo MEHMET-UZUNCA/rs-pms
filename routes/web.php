@@ -161,6 +161,7 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/profiles', [ReservationCardController::class, 'profiles'])->name('profiles');
             Route::get('/negotiated-rates', [ReservationCardController::class, 'negotiated'])->name('negotiated');
             Route::get('/{reservation}', [ReservationCardController::class, 'edit'])->whereNumber('reservation')->name('edit');
+            Route::get('/{reservation}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'reservation'])->whereNumber('reservation')->name('fidelio');   // kartın yetkisi
             Route::put('/{reservation}', [ReservationCardController::class, 'update'])->whereNumber('reservation')->name('update');
             Route::post('/{reservation}/share', [ReservationCardController::class, 'share'])->whereNumber('reservation')->name('share');
             Route::delete('/{reservation}/share', [ReservationCardController::class, 'unshare'])->whereNumber('reservation')->name('unshare');
@@ -219,6 +220,7 @@ Route::middleware(['auth', 'property'])->group(function () {
             Route::get('/new/{type}', [ProfileController::class, 'create'])->name('create');
             Route::post('/new/{type}', [ProfileController::class, 'store'])->name('store');
             Route::get('/{profile}/edit', [ProfileController::class, 'edit'])->whereNumber('profile')->name('edit');
+            Route::get('/{profile}/fidelio', [\App\Http\Controllers\LegacyRecordController::class, 'profile'])->whereNumber('profile')->name('fidelio');   // kartın yetkisi
             Route::put('/{profile}', [ProfileController::class, 'update'])->whereNumber('profile')->name('update');
             Route::get('/{profile}/merge', [ProfileController::class, 'mergeForm'])->whereNumber('profile')->name('merge-form');
             Route::post('/{profile}/merge', [ProfileController::class, 'merge'])->whereNumber('profile')->name('merge');
