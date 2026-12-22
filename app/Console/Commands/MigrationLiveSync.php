@@ -35,7 +35,7 @@ class MigrationLiveSync extends Command
                 continue;
             }
             $this->line(now()->format('Y-m-d H:i:s')." okunan {$r['read']}, işlenen {$r['applied']}, yeni {$r['imported']}, elle korunan {$r['kept_manual']}, elle sonrası işlenen ".($r['applied_after_manual'] ?? 0).', işaretlenen '.($r['flagged'] ?? 0).", hatalı {$r['failed']}"
-                .(isset($r['error']) ? ' — '.$r['error'] : ''));
+                .(isset($r['error']) ? ' — '.$r['error'] : '').(isset($r['busy']) ? ' — Fidelio aktarım partisi sürüyor, sonraki tura kaldı' : ''));
             $failed = $failed || isset($r['error']);
         }
 

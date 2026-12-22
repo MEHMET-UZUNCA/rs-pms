@@ -342,13 +342,19 @@ class FidelioSyncService
             ->update(['status' => 'active', 'running_since' => null, 'last_error' => 'Yarıda kaldı (zaman aşımı)', 'updated_at' => now()]);
     }
 
+    /** Parti aktarımı ve canlı eşitleme (Geçiş Merkezi) aynı kilidi kullanır: aynı tesiste ikisi aynı anda yazmaz. */
+    public static function lockKey(int $propertyId): string
+    {
+        return 'fidelio-sync:'.$propertyId;
+    }
+
     /**
      * Bir parti (zamanlayıcı ya da ekrandan "Şimdi bir parti aktar"). Kilit alınamazsa (başka parti sürüyor) null.
      * Satırlar önce okunur, sonra yazılır: okuma yarıda koparsa hiçbir şey yazılmaz ve imleç ilerlemez.
      */
     public function runBatch(int $propertyId, string $entity, ?int $userId = null): ?object
     {
-        $lock = Cache::lock('fidelio-sync:'.$propertyId, self::STALE_MINUTES * 60);
+        $lock = Cache::lock(self::lockKey($propertyId), self::STALE_MINUTES * 60);
         if (! $lock->get()) {
             return null;
         }

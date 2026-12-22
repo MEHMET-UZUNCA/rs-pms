@@ -17,6 +17,7 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Support\Database\ColumnLengths;
 use App\Support\Phone;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -175,7 +176,7 @@ class FidelioImporter
         $this->report = ['property' => $this->property->code, 'directory' => $this->dir, 'dry_run' => (bool) $this->options['dry_run'],
             'cutoff' => $this->options['from'], 'started_at' => now()->toDateTimeString(), 'entities' => [], 'missing_codes' => [], 'totals' => []];
 
-        $this->profiles = DB::table('pms_profiles')->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
+        $this->profiles = DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
 
         DB::beginTransaction();
         try {
@@ -228,7 +229,7 @@ class FidelioImporter
         $this->report = ['entities' => [], 'missing_codes' => [], 'errors' => []];
         $this->lookups = [];
         $this->reservations = [];
-        $this->profiles = DB::table('pms_profiles')->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
+        $this->profiles = DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all();
         $method = match ($entity) {
             'profiles' => 'importProfileRows', 'reservations' => 'importReservationRows', 'guests' => 'importGuestRows', 'balances' => 'importBalanceRows',
             'identities' => 'importIdentityRows', 'links' => 'importLinkRows', 'cards' => 'importCardRows', 'stats' => 'importStatRows',
@@ -304,7 +305,7 @@ class FidelioImporter
     /** @return array{0: int, 1: ?bool} profil id, yeni mi (null: RS PMS'te işlem görmüş, yazılmadı) */
     private function saveProfile(string $legacy, array $row): array
     {
-        $existing = $this->profiles[$legacy] ?? null;
+        $existing = $this->profiles[$legacy] ?? $this->existingProfile($legacy);   // eşleme okunduktan sonra (canlı eşitleme) açılmış olabilir
         if ($existing !== null && $this->changedInPms($existing, $this->s($row, 'MERGEDTO_PROFILE_ID') !== null)) {
             return [$existing, null];
         }
@@ -361,12 +362,19 @@ class FidelioImporter
         ];
 
         $data = $this->fit('pms_profiles', $data);
-        $id = $this->profiles[$legacy] ?? null;
+        $id = $existing;
         $created = $id === null;
         if ($created) {
-            $id = (int) DB::table('pms_profiles')->insertGetId($data + ['created_at' => self::dateTime($this->s($row, 'CREATIONDATE')) ?? now(), 'created_by' => $this->userId]);
+            try {
+                $id = (int) DB::table('pms_profiles')->insertGetId($data + ['created_at' => self::dateTime($this->s($row, 'CREATIONDATE')) ?? now(), 'created_by' => $this->userId]);
+            } catch (UniqueConstraintViolationException) {   // (tesis, sistem, eski kimlik) tekil: yarışta var olan satır kullanılır
+                $id = (int) $this->existingProfile($legacy);
+                $created = false;
+                DB::table('pms_profiles')->where('id', $id)->update($data);
+            }
             $this->profiles[$legacy] = $id;
         } else {
+            $this->profiles[$legacy] = $id;
             DB::table('pms_profiles')->where('id', $id)->update($data);
         }
 
@@ -421,6 +429,13 @@ class FidelioImporter
         }
 
         return [$id, $created];
+    }
+
+    private function existingProfile(string $legacy): ?int
+    {
+        $id = DB::table('pms_profiles')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->where('legacy_id', $legacy)->value('id');
+
+        return $id === null ? null : (int) $id;
     }
 
     /**

@@ -19,6 +19,9 @@
             @include('setup._fidelio-tabs', ['active' => 'sync'])
             @if ($errors->any())<div class="flash flash-error max-w-6xl" role="alert">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
             @unless ($odbc)<div class="flash flash-error max-w-6xl" data-no-odbc>{{ __('pms.fidelio_sync.no_odbc') }}</div>@endunless
+            @if ($duplicates)
+                <div class="flash flash-error max-w-6xl" data-legacy-duplicates>{{ __('pms.fidelio_sync.duplicates', ['count' => count($duplicates), 'list' => collect($duplicates)->take(20)->map(fn ($d) => $d['legacy_id'].' (#'.$d['kept'].' ← #'.implode(', #', $d['detached']).')')->implode('; ')]) }}</div>
+            @endif
             @if ($settings['missing_views'])
                 <div class="flash flash-error max-w-6xl" data-missing-views>{{ __('pms.fidelio_sync.missing_views', ['views' => implode(', ', array_map(fn ($v) => __('pms.fidelio_sync.parts.'.$v), array_keys($settings['missing_views'])))]) }}</div>
             @endif

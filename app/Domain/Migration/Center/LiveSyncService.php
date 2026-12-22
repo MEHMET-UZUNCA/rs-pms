@@ -3,10 +3,12 @@
 namespace App\Domain\Migration\Center;
 
 use App\Domain\Inventory\Models\Room;
+use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -68,8 +70,27 @@ class LiveSyncService
         return $this->run($propertyId);
     }
 
-    /** @return array<string, int|string> */
+    /**
+     * Fidelio parti aktarımıyla aynı kilit (FidelioSyncService::lockKey): parti sürerken bu tur atlanır ("busy"), son çalışma zamanı
+     * yazılmaz, sonraki zamanlayıcı turunda yeniden denenir.
+     *
+     * @return array<string, int|string>
+     */
     public function run(int $propertyId, ?int $userId = null): array
+    {
+        $lock = Cache::lock(FidelioSyncService::lockKey($propertyId), FidelioSyncService::STALE_MINUTES * 60);
+        if (! $lock->get()) {
+            return ['read' => 0, 'applied' => 0, 'applied_after_manual' => 0, 'kept_manual' => 0, 'failed' => 0, 'flagged' => 0, 'imported' => 0, 'busy' => 1];
+        }
+        try {
+            return $this->runLocked($propertyId, $userId);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** @return array<string, int|string> */
+    private function runLocked(int $propertyId, ?int $userId): array
     {
         $settings = MigrationSettings::for($propertyId);
         $adapter = SourceRegistry::pms($settings->pmsSource());

@@ -37,6 +37,9 @@ class FidelioSyncController extends Controller
             'detailCounts' => self::detailCounts($p->id),
             'odbc' => in_array('odbc', \PDO::getAvailableDrivers(), true),
             'shadow' => MigrationSettings::for($p->id)->shadow(),
+            // Tekil anahtar göçünde ayrılan tekrar profiller (silinmedi, birleştirilmedi): personel birleştirene dek uyarı
+            'duplicates' => collect(json_decode((string) DB::table('pms_settings')->whereNull('property_id')->where('key', 'legacy_duplicate_profiles')->value('value'), true)['duplicates'] ?? [])
+                ->filter(fn ($d) => (int) $d['property_id'] === $p->id && DB::table('pms_profiles')->whereIn('id', $d['detached'])->whereNull('merged_into_id')->exists())->values()->all(),
         ]);
     }
 

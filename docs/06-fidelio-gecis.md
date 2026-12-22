@@ -198,7 +198,11 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Zamanlayıcı** (`pms:fidelio-sync`, her dakika) şu koşullarda çalışır: *Otomatik aktar* açık ve Geçiş Merkezi gölge kipte olmalı.
   - Sırası gelen ilk varlığın bir partisini aktarır. Sıra önce profiller, sonra rezervasyonlardır.
   - Sırası gelmek için varlık *Çalışıyor* olmalı, aralığı dolmuş olmalı ve saat penceresinin içinde olunmalı.
-  - Aynı anda tek parti çalışır (kilit `fidelio-sync:<tesis>`). Başka parti sürüyorsa tur boş geçer.
+  - Aynı anda tek parti çalışır (kilit `fidelio-sync:<tesis>`). Başka parti sürüyorsa tur boş geçer. Canlı eşitleme (Geçiş Merkezi)
+    aynı kilidi kullanır: parti sürerken eşitleme turu atlanır ("parti sürüyor"), sonraki turda yapılır; ikisi aynı profili iki kez açamaz.
+  - Profilde (tesis, eski sistem, eski kimlik) tekildir (`pms_profiles_legacy_unique`). Yine de yarışta aynı profil açılmışsa aktarım var
+    olan satırı günceller. Göç öncesi var olan tekrarlar silinmez, birleştirilmez: en eskisi bağlı kalır, diğerleri `fidelio_dup` sistemine
+    ayrılır ve raporlanır (pms_settings `legacy_duplicate_profiles`); ekran personel Profiller'den birleştirene dek uyarır.
   - 30 dakikadan uzun süren parti yarıda kalmış sayılır ve sonraki turda yeniden denenir.
 - **Varlık ayarları** (hepsi ekrandan; komut satırı gerekmez):
   - uyarlanır parti büyüklüğü açık / kapalı (varsayılan açık);

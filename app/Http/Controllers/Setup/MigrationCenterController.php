@@ -117,6 +117,9 @@ class MigrationCenterController extends Controller
             return back()->with('error', __('pms.migration.err_mode'));
         }
         $r = $live->run($p->id, $request->user()->id);
+        if (isset($r['busy'])) {
+            return back()->with('error', __('pms.migration.live_busy'));
+        }
 
         return back()->with(isset($r['error']) ? 'error' : 'status', isset($r['error']) ? __('pms.migration.live_failed', ['error' => $r['error']]) : __('pms.migration.live_done', $r));
     }

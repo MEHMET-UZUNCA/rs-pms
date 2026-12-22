@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio profilinde tekil anahtar, ortak kilit** (inceleme 9): `pms_profiles` (tesis, eski sistem, eski kimlik) tekil. Göç var olan
+  tekrarları silmez / birleştirmez: en eskisi bağlı kalır, diğerleri `fidelio_dup`'a ayrılır, raporlanır ve ekranda uyarılır. Çakışmada
+  aktarım var olan satırı kullanır; parti ve canlı eşitleme aynı kilidi bekler (parti sürerken eşitleme turu atlanır). (M.U)
 - **Fidelio alt okumaları ve istatistik birleştirmeyi izler** (inceleme 8): birleştirilmiş profilin kimlik bildirimi, bağı, kartı,
   rezervasyonu kalan profile yazılır; konaklama özeti kaynak profil başına tutulur (`pms_legacy_profile_stats`), kalan profilde toplanır.
   Birleştirilmiş profili yeniden aktarmak toplamları değiştirmez. (M.U)

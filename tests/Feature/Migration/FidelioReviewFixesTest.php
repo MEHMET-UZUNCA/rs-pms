@@ -18,6 +18,8 @@ use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use App\Support\Database\ColumnLengths;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -512,5 +514,50 @@ class FidelioReviewFixesTest extends DomainTestCase
         // Rezervasyon da kalan profile yazılır
         app(FidelioImporter::class)->importFrom('reservations', $this->property, $this->rows('740', $this->d(3), $this->d(5), 0, null, ['PROFILE_ID' => 62]), 'test', ['from' => $this->d(-60)]);
         $this->assertSame($keep->id, (int) DB::table('pms_reservations')->where('legacy_id', '740')->value('profile_id'));
+    }
+
+    /** 9: profilde (tesis, sistem, eski kimlik) tekil; çakışmada var olan satır kullanılır; parti ve canlı eşitleme aynı kilitte. */
+    public function test_profile_legacy_key_is_unique_conflict_uses_existing_row_and_one_lock(): void
+    {
+        $src = $this->profileSource(['71']);
+        // Canlı eşitleme profil eşlemesi okunduktan sonra aynı profili açmış (yarış): aktarım var olan satırı günceller
+        $rows = (function () use ($src) {
+            DB::table('pms_profiles')->insert(['property_id' => $this->property, 'type' => 'individual', 'status' => 'active', 'last_name' => 'ESKI',
+                'display_name' => 'ESKI', 'legacy_system' => 'fidelio', 'legacy_id' => '71', 'created_at' => now(), 'updated_at' => now()]);
+            yield $src->rowsOf('71');
+        })();
+        $stats = app(FidelioImporter::class)->importFrom('profiles', $this->property, $rows, 'test');
+        $this->assertSame([0, 1, 0], [$stats['created'], $stats['updated'], $stats['failed']], json_encode($stats));
+        $this->assertSame(['AD71'], DB::table('pms_profiles')->where('legacy_id', '71')->pluck('last_name')->all());
+
+        // Parti sürerken canlı eşitleme aynı kilidi bekler: bu tur atlanır, sonraki tura kalır
+        $lock = Cache::lock(FidelioSyncService::lockKey($this->property), 60);
+        $this->assertTrue($lock->get());
+        $this->assertSame(1, app(LiveSyncService::class)->run($this->property)['busy'] ?? 0);
+        $lock->release();
+
+        // Veritabanı da ikinci satırı reddeder
+        $this->expectException(UniqueConstraintViolationException::class);
+        DB::table('pms_profiles')->insert(['property_id' => $this->property, 'type' => 'individual', 'status' => 'active', 'last_name' => 'IKINCI',
+            'display_name' => 'IKINCI', 'legacy_system' => 'fidelio', 'legacy_id' => '71', 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** 9: göç var olan tekrarları silmez / birleştirmez: en eskisi kalır, diğerleri ayrılır ("fidelio_dup") ve raporlanır. */
+    public function test_unique_migration_reports_existing_duplicates(): void
+    {
+        $migration = require base_path('database/migrations/2026_12_28_140000_profile_legacy_unique.php');
+        $migration->down();
+        $ins = fn (string $name) => DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'individual', 'status' => 'active',
+            'last_name' => $name, 'display_name' => $name, 'legacy_system' => 'fidelio', 'legacy_id' => '81', 'created_at' => now(), 'updated_at' => now()]);
+        $first = $ins('BIR');
+        $second = $ins('IKI');
+        $migration->up();
+        $this->assertSame([['fidelio', '81'], ['fidelio_dup', '81']], DB::table('pms_profiles')->whereIn('id', [$first, $second])->orderBy('id')->get()
+            ->map(fn ($r) => [$r->legacy_system, $r->legacy_id])->all());
+        $report = json_decode((string) DB::table('pms_settings')->whereNull('property_id')->where('key', 'legacy_duplicate_profiles')->value('value'), true);
+        $this->assertSame([['property_id' => $this->property, 'legacy_id' => '81', 'kept' => $first, 'detached' => [$second]]], $report['duplicates']);
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-legacy-duplicates', false)->assertSee('#'.$first.' ← #'.$second, false);
     }
 }
