@@ -2,6 +2,15 @@
 
 ## Geliştirme
 
+- **FD-4: folyoda düzeltilen şehir hesabı (City Ledger) ödemesi cari faturayı da kapatır:** ödeme düzeltilince cari hesaptaki fatura açık
+  kalıyordu. Kayıt faturaya bağlanır (`pms_ar_invoices.posting_id`, göç eski kayıtları da bağlar); ikisi aynı işlemde çevrilir. Fatura
+  ödenmiş, dağıtılmış, silinmiş ya da aktarılmışsa düzeltme açıklamayla reddedilir. Bu sürümden önce düzeltilmiş ödemelerin açık kalmış cari
+  faturaları kendiliğinden kapanmaz; cari hesapta elle düzeltilir.
+- **FD-5: cari hesap yalnız otel para biriminde:** şehir hesabı tutarı dövizli cari hesaba çevrilmeden yazılıyordu. Yeni hesapta başka para
+  birimi seçilemez, eski dövizli hesaba şehir hesabı aktarımı reddedilir.
+- **FD-13: bir tahsilat iki kez iptal edilemez:** aynı anda gelen iki istek tahsilatı iki kez çevirebiliyordu. Tahsilat kilitlenir, denetim
+  kilit altında yapılır, veritabanında da tekil dizin vardır. Göç eski çift iptallerden ilkini bırakır; fazlasını silmez, bağını kaldırıp
+  açıklamasına "Çift iptal" yazar (bakiye değişmez, hesapta görülüp düzeltilir). Belge: docs/17. Test: `FinanceFixesTest`.
 - **FD-3: gece kapanışı bitmeden giriş yapılmaz (Suite8):** kapanış no-show adımından sonra yarıda kalmışken giriş yapan misafirin o gecesi hiç
   ücretlendirilmiyordu. O günün kapanışı çalışırken ya da no-show adımından sonra yarıdayken giriş, girişi / çıkışı geri alma, yazılmamış gecesi
   olan misafirin çıkışı ve o geceyi değiştiren işlemler (tarih, fiyat, pansiyon, paket, sabit ücret, kalem) "önce kapanışı tamamlayın"

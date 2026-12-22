@@ -2,6 +2,8 @@
 
 namespace App\Domain\Receivables;
 
+use App\Domain\Cashiering\Exceptions\PostingException;
+use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\NumberSequenceService;
@@ -34,6 +36,9 @@ class ArService
     /** Stopaj tahsilat kodu: kasaya girmez, A/R tahsilat kodu listesinde görünmez. */
     public const WITHHOLDING_CODE = '906';
 
+    /** Faturayı kapatan eksi satırlar: kendi vadesi ve açığı yok, bağlı faturaya sayılır. */
+    public const ADJUSTING = ['write_off', 'transfer_out', 'reversal'];
+
     public const WITHHOLDING_BASES = ['net', 'tax', 'gross'];
 
     public function __construct(private readonly NumberSequenceService $numbers) {}
@@ -41,6 +46,11 @@ class ArService
     /** @param array<string, mixed> $data */
     public function saveAccount(int $propertyId, array $data, ?object $account, ?int $userId): int
     {
+        // FD-5: cari hesap yalnız otel para biriminde (folyo tutarı çevrilmeden cariye geçiyordu); eski dövizli hesap kendi dövizinde kalır
+        $base = self::baseCurrency($propertyId);
+        if (isset($data['currency_code']) && $data['currency_code'] !== $base && $data['currency_code'] !== ($account->currency_code ?? null)) {
+            throw new RuntimeException(__('pms.ar.err_currency', ['currency' => $data['currency_code'], 'base' => $base]));
+        }
         $ar = GlobalSettings::get($propertyId, 'ar');
         $number = trim((string) ($data['account_number'] ?? ''));
         if ($number === '' && ! $account) {
@@ -83,11 +93,22 @@ class ArService
         return DB::table('pms_ar_accounts')->find($id);
     }
 
-    /** Folyodan şehir hesabına (City Ledger) aktarılan tutar → cari fatura. */
-    public function cityLedger(object $account, int $folioId, float $amount, ?string $reference, ?int $userId): int
+    private static function baseCurrency(int $propertyId): string
     {
+        return (string) Property::query()->whereKey($propertyId)->value('base_currency');
+    }
+
+    /** Folyodan şehir hesabına (City Ledger) aktarılan tutar → cari fatura. FD-4: folyo kaydına bağlanır; kayıt çevrilince fatura da kapanır. */
+    public function cityLedger(object $account, Posting $posting, ?string $reference, ?int $userId): int
+    {
+        $amount = round(-(float) $posting->amount, 2);
+        $folioId = (int) $posting->folio_id;
         if ($account->status !== 'active') {
             throw new RuntimeException(__('pms.ar.err_status', ['number' => $account->account_number]));
+        }
+        $base = self::baseCurrency((int) $account->property_id);
+        if ($account->currency_code !== $base) {   // FD-5
+            throw new RuntimeException(__('pms.ar.err_city_ledger_currency', ['number' => $account->account_number, 'currency' => $account->currency_code, 'base' => $base]));
         }
         if ($account->credit_limit !== null && GlobalSettings::value((int) $account->property_id, 'ar', 'check_credit_limit_on_checkout')
             && $this->balance((int) $account->id) + $amount > (float) $account->credit_limit + 0.005) {
@@ -97,10 +118,40 @@ class ArService
         $invoiceId = DB::table('pms_invoices')->where('folio_id', $folioId)->whereNotIn('status', ['cancelled', 'void'])->orderByDesc('id')->value('id');
 
         return DB::table('pms_ar_invoices')->insertGetId(['property_id' => $account->property_id, 'ar_account_id' => $account->id, 'invoice_id' => $invoiceId,
-            'folio_id' => $folioId, 'business_date' => $bd->toDateString(), 'document_date' => $bd->toDateString(),
+            'folio_id' => $folioId, 'posting_id' => $posting->id, 'business_date' => $bd->toDateString(), 'document_date' => $bd->toDateString(),
             'due_date' => $bd->addDays((int) $account->payment_terms_days)->toDateString(), 'amount' => round($amount, 2), 'open_amount' => round($amount, 2),
             'currency_code' => $account->currency_code, 'status' => 'open', 'reference' => $reference ? mb_substr($reference, 0, 100) : null,
             'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /**
+     * FD-4: folyoda çevrilen şehir hesabı ödemesinin cari faturası da çevrilir (aynı işlemde; PostingService::reverse çağırır): eksi satır
+     * (kind reversal) faturaya bağlanır, faturanın açığı kapanır. Faturaya tahsilat / alacak uygulanmış, bir kısmı silinmiş ya da fatura
+     * başka hesaba aktarılmışsa folyo kaydı da çevrilmez; önce cari hesapta o işlem geri alınır. Aktarılmış folyo kaydında asıl kayda bakılır.
+     */
+    public function reverseCityLedger(Posting $posting, ?int $userId): void
+    {
+        $ids = [(int) $posting->id];
+        for ($p = $posting, $n = 0; $p?->transfer_from_id && $n < 50; $n++) {
+            $ids[] = (int) $p->transfer_from_id;
+            $p = Posting::query()->find($p->transfer_from_id);
+        }
+        $inv = DB::table('pms_ar_invoices')->whereIn('posting_id', $ids)->lockForUpdate()->first();
+        if (! $inv) {
+            return;   // cari faturası olmayan kayıt (eski PMS'ten aktarılmış)
+        }
+        if (abs((float) $inv->amount - (float) $inv->open_amount) >= 0.005) {
+            throw new PostingException(__('pms.ar.err_posting_settled', ['status' => __('pms.ar.inv_statuses.'.$inv->status),
+                'number' => DB::table('pms_ar_accounts')->where('id', $inv->ar_account_id)->value('account_number')]));
+        }
+        $bd = self::businessDate((int) $inv->property_id);
+        DB::table('pms_ar_invoices')->insert(['property_id' => $inv->property_id, 'ar_account_id' => $inv->ar_account_id, 'folio_id' => $inv->folio_id,
+            'business_date' => $bd, 'document_date' => $bd, 'due_date' => $bd, 'amount' => -(float) $inv->amount, 'open_amount' => 0, 'currency_code' => $inv->currency_code,
+            'status' => 'paid', 'kind' => 'reversal', 'adjusts_invoice_id' => $inv->id, 'reference' => $inv->reference,
+            'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_ar_invoices')->where('id', $inv->id)->update(['open_amount' => 0, 'status' => 'reversed', 'updated_at' => now()]);
+        Audit::record('ar_invoice', (int) $inv->id, 'reversed_with_posting', ['open_amount' => (float) $inv->open_amount, 'status' => $inv->status],
+            ['posting_id' => (int) $posting->id], null, (int) $inv->property_id);
     }
 
     /** Elle borç (açılış bakiyesi, düzeltme): folyosuz cari fatura. */
@@ -324,14 +375,15 @@ class ArService
     /** Tahsilat iptali: ters kayıt (eksi tutar), dağıtımlar geri alınır, faturalar yeniden açılır. */
     public function reversePayment(object $payment, ?int $userId, ?int $shiftId = null): int
     {
-        if ($payment->reversal_of_id || DB::table('pms_ar_payments')->where('reversal_of_id', $payment->id)->exists()) {
-            throw new RuntimeException(__('pms.ar.err_reversed'));
-        }
-
         // HATA-84: ters kayıt aslı gibi: vardiyasız (stopaj 906, kasasız kod) satırın tersi kasa vardiyasına yazılmaz
         $shiftId = $payment->cashier_shift_id ? $shiftId : null;
 
         return DB::transaction(function () use ($payment, $userId, $shiftId) {
+            // FD-13: tahsilat kilitlenir, "zaten iptal" kilit altında denetlenir; veritabanında da reversal_of_id tekildir
+            $payment = DB::table('pms_ar_payments')->lockForUpdate()->find($payment->id);
+            if ($payment->reversal_of_id || DB::table('pms_ar_payments')->where('reversal_of_id', $payment->id)->lockForUpdate()->exists()) {
+                throw new RuntimeException(__('pms.ar.err_reversed'));
+            }
             if ($shiftId) {
                 CashierService::lockOpen($shiftId);   // HATA-65
             }
@@ -536,8 +588,8 @@ class ArService
             $paid[$c->ar_invoice_id] = ($paid[$c->ar_invoice_id] ?? 0.0) + (float) $c->amount;
             $paid[$c->credit_ar_invoice_id] = ($paid[$c->credit_ar_invoice_id] ?? 0.0) - (float) $c->amount;
         }
-        // Silme ve dışarı aktarım: kendi kovası yok, ait olduğu faturanın açığını düşürür
-        foreach (DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->whereIn('kind', ['write_off', 'transfer_out'])->where('document_date', '<=', $day)
+        // Silme, dışarı aktarım ve folyodan çevrilme (FD-4): kendi kovası yok, ait olduğu faturanın açığını düşürür
+        foreach (DB::table('pms_ar_invoices')->where('ar_account_id', $accountId)->whereIn('kind', self::ADJUSTING)->where('document_date', '<=', $day)
             ->get(['adjusts_invoice_id', 'amount']) as $adj) {
             $paid[$adj->adjusts_invoice_id] = ($paid[$adj->adjusts_invoice_id] ?? 0.0) - (float) $adj->amount;
         }
@@ -577,7 +629,7 @@ class ArService
         $invoices = DB::table('pms_ar_invoices as i')->leftJoin('pms_invoices as inv', 'inv.id', '=', 'i.invoice_id')->leftJoin('pms_folios as f', 'f.id', '=', 'i.folio_id')
             ->where('i.ar_account_id', $accountId)->whereBetween('i.document_date', [$from->toDateString(), $to->toDateString()])
             ->get(['i.id', 'i.kind', 'i.document_date as date', 'i.due_date', 'i.amount', 'i.reference', 'inv.invoice_number', 'f.folio_number'])
-            ->map(fn ($r) => in_array($r->kind, ['write_off', 'transfer_out'], true)
+            ->map(fn ($r) => in_array($r->kind, self::ADJUSTING, true)
                 ? (object) ['date' => $r->date, 'kind' => 'invoice', 'document' => __('pms.ar.kinds.'.$r->kind), 'reference' => $r->reference, 'due_date' => null,
                     'debit' => 0.0, 'credit' => -(float) $r->amount]
                 : (object) ['date' => $r->date, 'kind' => 'invoice', 'document' => $r->invoice_number ?: $r->folio_number, 'reference' => $r->reference,

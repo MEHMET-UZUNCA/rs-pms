@@ -427,7 +427,8 @@ class ArController extends Controller
             'profiles' => DB::table('pms_profiles')->where('property_id', $p->id)->whereIn('type', ['company', 'travel_agent', 'source', 'individual'])
                 ->where('status', '!=', 'inactive')->whereNull('merged_into_id')->when($a->profile_id, fn ($q) => $q->orWhere('id', $a->profile_id))
                 ->orderByRaw("CASE type WHEN 'individual' THEN 1 ELSE 0 END")->orderBy('display_name')->limit(2000)->get(['id', 'display_name', 'type']),
-            'currencies' => DB::table('pms_currencies')->orderBy('code')->pluck('code')]);
+            // FD-5: yalnız otel para birimi; eskiden dövizli açılmış hesapta kendi para birimi de görünür
+            'currencies' => collect([$p->base_currency, $a->currency_code ?? null])->filter()->unique()->values()]);
     }
 
     private function types()

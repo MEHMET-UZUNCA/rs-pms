@@ -9,8 +9,14 @@ Fidelio Accounts Receivable karşılığı. Menü: **Cashiering → Cari hesapla
    açıksa açılır (tip profil türünden: şirket CMP, acenta / kaynak AGT, bireysel IND; numara otomatik). Tutar folyoyu kapatır, cari hesaba
    **fatura** olarak düşer (vade = hesabın vade günü). Askıdaki / kapalı hesaba ve — "Check credit limit upon check out" açıksa — kredi limitini
    aşacak tutara aktarılmaz (ödeme de yazılmaz).
+   **Folyodaki ödemeyi düzeltme (FD-4):** ödeme kaydı ile cari fatura bağlıdır (`pms_ar_invoices.posting_id`). Ödeme folyoda düzeltilince
+   fatura da aynı işlemde kapanır: eksi satır (`kind reversal`, "Folyoda çevrildi") yazılır, fatura `reversed` olur. Faturaya tahsilat ya da
+   alacak uygulanmış, bir kısmı silinmiş veya fatura başka hesaba aktarılmışsa düzeltme reddedilir; önce cari hesapta o işlem geri alınır.
+   **Para birimi (FD-5):** cari hesap yalnız otel para biriminde açılır; dövizli hesap seçilemez. Eskiden dövizli açılmış hesap düzenlenebilir
+   ama şehir hesabı aktarımı kabul etmez (tutar çevrilmeden geçiyordu).
 2. **Tahsilat:** Hesap ekranında ödeme kodu (nakit, kart, banka …), tutar, tarih, açıklama. İşaretlenen faturalar, işaret yoksa en eski açık
    faturalar kapanır; artan "dağıtılmamış" kalır. Tahsilat silinmez, **İptal** ters kayıt yazar ve faturaları yeniden açar.
+   Bir tahsilat yalnız bir kez iptal edilir (FD-13: satır kilitlenir, `reversal_of_id` tekildir).
    Ödeme kodu listesinde şehir hesabı, stopaj (906) ve hediye çeki türündeki kodlar yoktur; sunucu da reddeder (HATA-85: hediye çeki
    numarasıyla folyoda kullanılır). Güvence depozitosundan mahsup kodu (Rezervasyon seçenekleri → mahsup kodu, varsayılan 905) da yoktur ve
    reddedilir: bu kod yalnız folyoda depozito kesintisinde yazılır.

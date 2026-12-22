@@ -177,7 +177,7 @@ class BillingController extends Controller
                 $attributes + ['cashier_shift_id' => $this->cashiers->shiftFor($folio->property_id, $request->user())->id]);
             if ($account) {
                 try {
-                    app(ArService::class)->cityLedger($account, $folio->id, $amount, $folio->folio_number.' '.($folio->name ?: $folio->reservation?->profile?->display_name), $request->user()->id);
+                    app(ArService::class)->cityLedger($account, $posting, $folio->folio_number.' '.($folio->name ?: $folio->reservation?->profile?->display_name), $request->user()->id);
                 } catch (\RuntimeException $e) {
                     throw new PostingException($e->getMessage());
                 }

@@ -9,6 +9,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Core\Services\TaxCalculator;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationOptionsService;
 use App\Models\User;
@@ -172,6 +173,7 @@ class PostingService
             $original->update(['reversed_by_id' => $reversal->id]);
             // HATA-55: güvence depozitosu kesintisinin gelir / mahsup çifti birlikte çevrilir, kesinti geri alınır
             app(ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
+            app(ArService::class)->reverseCityLedger($original, $userId);   // FD-4: şehir hesabı ödemesinin cari faturası
             app(VoucherService::class)->onPostingReversed((int) $original->id, $userId);   // çekle alınan ödeme çevrilince çek yeniden etkin
             app(RebateService::class)->onPostingReversed($original, $userId);   // harcama çevrilince indirimi de çevrilir
             if ($original->kind === 'deposit' && $original->folio->reservation_id) {   // HATA-87: depozito ödemesi çevrilince istekler yeniden hesaplanır

@@ -162,7 +162,7 @@ class InvoiceService
             if (! $inv || $inv->type !== 'invoice' || $inv->status !== 'issued') {
                 throw new PostingException(__('pms.invoice.err_credit_status'));
             }
-            if (DB::table('pms_ar_invoices')->where('invoice_id', $inv->id)->exists()) {
+            if (DB::table('pms_ar_invoices')->where('invoice_id', $inv->id)->where('status', '<>', 'reversed')->exists()) {
                 throw new PostingException(__('pms.invoice.err_credit_ar'));
             }
             $property = Property::query()->findOrFail($inv->property_id);

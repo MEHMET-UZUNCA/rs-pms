@@ -11,9 +11,11 @@ use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Cashiering\Services\RefundCapService;
 use App\Domain\Core\Models\Property;
+use App\Domain\NightAudit\Services\LedgerBalanceService;
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Inventory\Models\Room;
 use App\Domain\Rates\Models\TransactionCode;
+use App\Domain\Receivables\ArService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\DepositService;
@@ -23,6 +25,8 @@ use App\Domain\Reservations\Services\NightPriceService;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /** Kod denetimi finans bulguları (FD-1 … FD-16): her bulgunun kalıcı testi. */
@@ -342,5 +346,117 @@ class FinanceFixesTest extends DomainTestCase
         $check = $audit->preview($this->property)['unposted_nights'];
         $this->assertSame(['warn', [$this->res->id]], [$check['severity'], $check['items']->pluck('id')->all()]);
         $this->get('/night-audit')->assertOk()->assertSee('data-unposted', false)->assertSee('30.11');
+    }
+
+    // ---- 4 / 5 / 13: cari hesap ----
+
+    private function arAccount(string $currency = 'TRY'): object
+    {
+        $profile = DB::table('pms_profiles')->insertGetId(['property_id' => $this->property, 'type' => 'company', 'company_name' => 'Örnek Tur', 'display_name' => 'Örnek Tur',
+            'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $id = app(ArService::class)->saveAccount($this->property, ['profile_id' => $profile, 'name' => 'Örnek Tur', 'payment_terms_days' => 30, 'currency_code' => 'TRY',
+            'status' => 'active'], null, null);
+        DB::table('pms_ar_accounts')->where('id', $id)->update(['currency_code' => $currency]);   // eskiden açılmış dövizli hesap
+
+        return DB::table('pms_ar_accounts')->find($id);
+    }
+
+    private function cityLedger(object $account, float $amount): Posting
+    {
+        $code = DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('payment_kind', 'city_ledger')->value('code');
+        $this->pay((string) $code, $amount, ['ar_account_id' => $account->id])->assertSessionHas('status');
+
+        return Posting::query()->latest('id')->firstOrFail();
+    }
+
+    private function arBalances(int $id): array
+    {
+        $ar = app(ArService::class);
+        $day = CarbonImmutable::parse('2026-12-01');
+
+        return [$ar->balance($id), $ar->aging($id, $day)['total'], $ar->statement($id, $day->subMonth(), $day)['closing'],
+            app(LedgerBalanceService::class)->compute($this->property, '2026-12-01', 'ar')['closing']];
+    }
+
+    public function test_city_ledger_correction_closes_the_ar_invoice(): void
+    {
+        $account = $this->arAccount();
+        $this->cityLedger($account, 500);
+        $posting = $this->cityLedger($account, 1000);
+        $this->assertSame([1500.0, 1500.0, 1500.0, 1500.0], $this->arBalances($account->id));
+
+        $this->post("/folios/postings/{$posting->id}/correct")->assertSessionHas('status');
+        $this->assertSame([500.0, 500.0, 500.0, 500.0], $this->arBalances($account->id));
+        $this->assertSame(['open', 'reversed', 'paid'], DB::table('pms_ar_invoices')->where('ar_account_id', $account->id)->orderBy('id')->pluck('status')->all());
+        $this->get("/accounts-receivable/{$account->id}")->assertOk()->assertSee(__('pms.ar.inv_statuses.reversed'));
+        // geçmiş tarihli yaşlandırma (ertesi gün, dünün sonucu) aynı
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-02']);
+        $this->assertSame(500.0, app(ArService::class)->aging($account->id, CarbonImmutable::parse('2026-12-01'))['total']);
+    }
+
+    public function test_settled_city_ledger_posting_cannot_be_corrected(): void
+    {
+        $account = $this->arAccount();
+        $ar = app(ArService::class);
+        $posting = $this->cityLedger($account, 1000);
+        $payment = $ar->payment($account, $this->code('900'), 400, '2026-12-01', null, null);
+        $this->post("/folios/postings/{$posting->id}/correct")->assertSessionHas('error');
+        $this->assertNull($posting->fresh()->reversed_by_id);
+        $this->assertSame(600.0, $ar->balance($account->id));
+
+        // tahsilat iptal edilince çevrilir; başka pencereye aktarılmış ödemede de asıl fatura bulunur
+        $ar->reversePayment(DB::table('pms_ar_payments')->find($payment), null);
+        $moved = $this->postings()->transfer($posting->fresh(), app(FolioService::class)->window($this->res, 2));
+        $this->assertSame(1000.0, $ar->balance($account->id));
+        $this->postings()->reverse($moved);
+        $this->assertSame([0.0, 0.0, 0.0, 0.0], $this->arBalances($account->id));
+    }
+
+    public function test_ar_accounts_only_in_the_hotel_currency(): void
+    {
+        $eur = $this->arAccount('EUR');
+        $code = (string) DB::table('pms_transaction_codes')->where('property_id', $this->property)->where('payment_kind', 'city_ledger')->value('code');
+        $this->pay($code, 4100, ['ar_account_id' => $eur->id])->assertSessionHas('error', __('pms.ar.err_city_ledger_currency',
+            ['number' => $eur->account_number, 'currency' => 'EUR', 'base' => 'TRY']));
+        $this->assertSame(0, DB::table('pms_ar_invoices')->count());
+
+        $data = ['profile_id' => $eur->profile_id, 'name' => 'Yeni', 'status' => 'active', 'payment_terms_days' => 30];
+        $count = DB::table('pms_ar_accounts')->count();
+        $this->post('/accounts-receivable', $data + ['currency_code' => 'EUR'])->assertSessionHas('error', __('pms.ar.err_currency', ['currency' => 'EUR', 'base' => 'TRY']));
+        $this->assertSame($count, DB::table('pms_ar_accounts')->count());
+        $this->put("/accounts-receivable/{$eur->id}", $data + ['currency_code' => 'EUR'])->assertSessionHas('status');   // eski hesap düzenlenebilir
+        $this->get('/accounts-receivable/new')->assertOk()->assertSee('<option value="TRY"', false)->assertDontSee('<option value="EUR"', false);
+    }
+
+    public function test_ar_payment_is_reversed_once_even_with_a_stale_copy(): void
+    {
+        $account = $this->arAccount();
+        $ar = app(ArService::class);
+        $row = DB::table('pms_ar_payments')->find($ar->payment($account, $this->code('900'), 400, '2026-12-01', null, null));
+        $ar->reversePayment($row, null);
+        try {
+            $ar->reversePayment($row, null);
+            $this->fail('ikinci kez çevrildi');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('pms.ar.err_reversed'), $e->getMessage());
+        }
+        $this->expectException(UniqueConstraintViolationException::class);   // paralel istek: veritabanı da reddeder
+        DB::table('pms_ar_payments')->insert(['reversal_of_id' => $row->id, 'amount' => -400] + collect((array) $row)->except('id')->all());
+    }
+
+    public function test_link_migration_copes_with_existing_rows(): void
+    {
+        $account = $this->arAccount();
+        $posting = $this->cityLedger($account, 1000);
+        $payment = DB::table('pms_ar_payments')->find(app(ArService::class)->payment($account, $this->code('900'), 400, '2026-12-01', null, null));
+        $migration = require database_path('migrations/2026_12_28_100000_ar_city_ledger_link.php');
+        $migration->down();
+        $extra = fn () => DB::table('pms_ar_payments')->insertGetId(['reversal_of_id' => $payment->id, 'amount' => -400, 'unallocated_amount' => 0]
+            + collect((array) $payment)->except('id')->all());
+        [$first, $second] = [$extra(), $extra()];
+        $migration->up();
+        $this->assertSame($posting->id, (int) DB::table('pms_ar_invoices')->where('ar_account_id', $account->id)->value('posting_id'));
+        $this->assertSame([$payment->id, null], [(int) DB::table('pms_ar_payments')->where('id', $first)->value('reversal_of_id'),
+            DB::table('pms_ar_payments')->where('id', $second)->value('reversal_of_id')]);
     }
 }
