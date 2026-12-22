@@ -142,7 +142,7 @@ class FidelioSyncController extends Controller
         } catch (Throwable $e) {
             return back()->withErrors(['sync' => __('pms.fidelio_sync.test_failed', ['error' => $e->getMessage()])]);
         }
-        $c = $sync->runBatch($p->id, $entity, $request->user()?->id);
+        $c = $sync->runIsolated($p->id, $entity, $request->user()?->id);
         if (! $c) {
             return back()->withErrors(['sync' => __('pms.fidelio_sync.locked')]);
         }

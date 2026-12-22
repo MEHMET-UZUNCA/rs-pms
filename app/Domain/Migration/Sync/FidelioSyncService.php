@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
@@ -333,7 +335,7 @@ class FidelioSyncService
         foreach ($this->cursors($propertyId) as $c) {
             $due = ! $c->last_run_at || CarbonImmutable::parse($c->last_run_at)->lte(now()->subMinutes(max(1, (int) $c->every_minutes)));
             if ($c->status === 'active' && $due && self::inWindow($c->quiet_from, $c->quiet_to)) {
-                return $this->runBatch($propertyId, $c->entity, $userId);
+                return $this->runIsolated($propertyId, $c->entity, $userId);
             }
         }
 
@@ -357,15 +359,75 @@ class FidelioSyncService
         return 'fidelio-sync:'.$propertyId;
     }
 
+    /** Bir partinin kesin süre sınırı (sn): ayrı süreç bu sürede bitmezse durdurulur. pdo_odbc sorgu zaman aşımını uygulamaz (docs/06). */
+    public const HARD_SECONDS = 900;
+
+    /** Testte süreç yerine çağrılan (komut, süre) → çıkış kodu, zaman aşımında null */
+    public static ?\Closure $runner = null;
+
+    /** Partiyi ayrı süreçte çalıştır (testte kapalı; elle açılabilir) */
+    public static ?bool $isolate = null;
+
+    /**
+     * Partiyi kendi PHP sürecinde, kesin süre sınırıyla çalıştırır (zamanlayıcı, ekrandaki "Şimdi bir parti aktar", --next). Kilit bu
+     * süreçte alınır ve çocuk süreç yaşadıkça tutulur: kilit süresi kesin sınırdan uzundur, çocuk kilidi sahip anahtarıyla devralır
+     * (kendisi almaz, bırakmaz). Sınır aşılırsa süreç durdurulur, açık işlem veritabanınca geri alınır, imlece hata yazılır.
+     */
+    public function runIsolated(int $propertyId, string $entity, ?int $userId = null): ?object
+    {
+        if (! (self::$isolate ?? ! app()->runningUnitTests())) {
+            return $this->runBatch($propertyId, $entity, $userId);
+        }
+        $lock = Cache::lock(self::lockKey($propertyId), self::HARD_SECONDS + 300);
+        if (! $lock->get()) {
+            return null;
+        }
+        try {
+            $cmd = [PHP_BINARY, base_path('artisan'), 'pms:fidelio-batch', (string) $propertyId, $entity, '--owner='.$lock->owner()];
+            if ($userId) {
+                $cmd[] = '--user='.$userId;
+            }
+            $code = $this->spawn($cmd, self::HARD_SECONDS);
+            if ($code === null) {   // kesin sınır aşıldı: süreç durduruldu
+                $c = $this->cursor($propertyId, $entity);
+                $failures = (int) $c->failures_in_row + 1;
+                DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['failures_in_row' => $failures, 'running_since' => null, 'last_run_at' => now(),
+                    'status' => $failures >= self::MAX_FAILURES ? 'paused' : ($c->status === 'stopped' ? 'stopped' : 'active'),
+                    'batch_size' => max(max(self::MIN_BATCH, (int) $c->min_batch), min((int) $c->batch_size, intdiv((int) $c->batch_size, 2))),
+                    'last_error' => __('pms.fidelio_sync.hard_limit', ['seconds' => self::HARD_SECONDS]), 'updated_at' => now()]);
+                Log::warning('Fidelio aktarımı: '.$entity.' partisi '.self::HARD_SECONDS.' sn sınırını aştı, süreç durduruldu');
+            }
+
+            return $this->cursor($propertyId, $entity);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** @param list<string> $cmd @return ?int çıkış kodu; süre aşıldıysa null (süreç durduruldu) */
+    protected function spawn(array $cmd, int $seconds): ?int
+    {
+        if (self::$runner) {
+            return (self::$runner)($cmd, $seconds);
+        }
+        $process = new Process($cmd, base_path(), null, null, $seconds);
+        try {
+            return $process->run();
+        } catch (ProcessTimedOutException) {
+            return null;   // run() süreci durdurdu (SIGTERM, sonra SIGKILL)
+        }
+    }
+
     /**
      * Bir parti (zamanlayıcı ya da ekrandan "Şimdi bir parti aktar"). Kilit alınamazsa (başka parti sürüyor) null.
      * Satırlar önce okunur, sonra yazılır: okuma yarıda koparsa hiçbir şey yazılmaz ve imleç ilerlemez.
+     * $owner: ayrı süreçte, üst sürecin aldığı kilidin sahip anahtarı (kilit devralınır, bırakılmaz).
      */
-    public function runBatch(int $propertyId, string $entity, ?int $userId = null): ?object
+    public function runBatch(int $propertyId, string $entity, ?int $userId = null, ?string $owner = null): ?object
     {
-        $lock = Cache::lock(self::lockKey($propertyId), self::STALE_MINUTES * 60);
-        if (! $lock->get()) {
-            return null;
+        $lock = $owner !== null ? Cache::restoreLock(self::lockKey($propertyId), $owner) : Cache::lock(self::lockKey($propertyId), self::STALE_MINUTES * 60);
+        if ($owner !== null ? ! $lock->isOwnedByCurrentProcess() : ! $lock->get()) {
+            return null;   // kilit yok ya da başkasının
         }
         try {
             $c = $this->cursor($propertyId, $entity);
@@ -404,7 +466,9 @@ class FidelioSyncService
 
             return DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->first();
         } finally {
-            $lock->release();
+            if ($owner === null) {
+                $lock->release();   // devralınan kilidi üst süreç bırakır
+            }
         }
     }
 

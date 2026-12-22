@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio partisi ayrı süreçte, kesin süre sınırıyla** (inceleme 11): `pdo_odbc` sorgu zaman aşımını uygulamaz (docs/06 düzeltildi).
+  Her parti kendi PHP sürecinde (`pms:fidelio-batch`) 900 sn sınırla çalışır; aşılırsa süreç durdurulur, hiçbir şey yazılmaz, parti
+  yarıya iner. Kilit üst süreçte, süreç yaşadıkça tutulur (çocuk sahip anahtarıyla devralır). Oracle profil sınırı
+  (CPU_PER_CALL / LOGICAL_READS_PER_CALL) Fidelio yöneticisi için isteğe bağlı adım olarak yazıldı. (M.U)
 - **Fidelio imleç sürümü** (inceleme 10): en yeniden başlatma, başlangıç kimliği / tarihi, strateji gibi konum değişiklikleri imleç
   sürümünü artırır; parti bitince imleci yalnız başladığı sürüm duruyorsa yazar, parti sürerken yapılan değişiklik kazanır. (M.U)
 - **Fidelio profilinde tekil anahtar, ortak kilit** (inceleme 9): `pms_profiles` (tesis, eski sistem, eski kimlik) tekil. Göç var olan

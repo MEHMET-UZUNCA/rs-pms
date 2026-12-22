@@ -230,8 +230,24 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   Otomatik açık ama Geçiş Merkezi gölge kipte değilse ekran uyarır (zamanlayıcı çalışmaz).
 - **Yetki:** Ayarlar menüsünde "Veri aktarımı (Fidelio)", `setup.migration` (Geçiş Merkezi yetkisi: yönetici, SUP, IT1).
   Zamanlayıcı cron'dadır (`guncelle.sh`); DSN kurulduktan sonra komut satırında yapılacak bir şey yoktur.
-- **Yavaşlık:** bağlantıya sorgu zaman aşımı verilir (`PDO::ATTR_TIMEOUT`, 300 sn). Sürücü
-  desteklemiyorsa etkisizdir; o zaman takılan parti 30 dakika sonra yarıda kalmış sayılır.
+- **Yavaşlık ve kesin süre sınırı:** `pdo_odbc` sorgu zaman aşımını uygulamaz (`PDO::ATTR_TIMEOUT` bu sürücüde etkisizdir; Oracle
+  ODBC sürücüsünün sorgu zaman aşımı da PDO'dan verilemez). Bu yüzden her parti kendi PHP sürecinde çalışır (`pms:fidelio-batch`;
+  zamanlayıcı, *Şimdi bir parti aktar* ve `--next` başlatır):
+  - Kesin sınır 900 sn (`FidelioSyncService::HARD_SECONDS`). Süreç bu sürede bitmezse durdurulur (SIGTERM, sonra SIGKILL); açık
+    veritabanı işlemi geri alınır, hiçbir şey yazılmaz, imleç ilerlemez. Hata sayılır, sıradaki parti yarıya iner, 3 hatada varlık durur.
+  - Kilit (`fidelio-sync:<tesis>`) üst süreçte alınır; süresi sınırdan uzundur (900 + 300 sn). Çocuk süreç kilidi sahip anahtarıyla
+    devralır, kendisi almaz ve bırakmaz; üst süreç çocuk bitince bırakır. Üst süreç düşerse çocuk süreç sınırdan 60 sn sonra kendini
+    sonlandırır (SIGALRM), kilit o ana dek tutulur. Böylece süreç yaşadıkça başka parti ya da canlı eşitleme başlamaz.
+  - Takılı kalmış imleç (süreç bile kalmadıysa) 30 dakika sonra yarıda kalmış sayılır.
+- **İsteğe bağlı, Fidelio yöneticisi için (Oracle tarafında sınır):** aktarım kullanıcısına sorgu başına kaynak sınırı konabilir; sınırı
+  aşan sorgu Oracle'da kesilir (ORA-02393 / ORA-02394), parti hata sayılıp küçülür. Fidelio'nun kendi kullanıcılarına dokunulmaz.
+  `RESOURCE_LIMIT` açık olmalıdır. Örnek (değerler yüke göre; CPU_PER_CALL saniyenin yüzde biri cinsindendir):
+
+  ```
+  ALTER SYSTEM SET RESOURCE_LIMIT = TRUE SCOPE = BOTH;
+  CREATE PROFILE RSPMS_READ LIMIT CPU_PER_CALL 6000 LOGICAL_READS_PER_CALL 2000000;   -- 60 sn CPU, 2 milyon blok okuma
+  ALTER USER RSPMS_RO PROFILE RSPMS_READ;   -- RSPMS_RO: RS PMS'in bağlandığı salt okunur kullanıcı (adı örnek)
+  ```
 - **Hata:** parti önce bütünüyle okunur, sonra yazılır. Okuma koparsa hiçbir şey yazılmaz ve imleç ilerlemez.
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
   sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır.

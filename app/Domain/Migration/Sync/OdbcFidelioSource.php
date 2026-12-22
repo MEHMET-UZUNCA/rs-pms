@@ -592,7 +592,7 @@ class OdbcFidelioSource implements FidelioSource
         $dsn = str_contains($dsn, '=') ? $dsn : 'DSN='.$dsn;
 
         $pdo = new PDO('odbc:'.$dsn, $this->config['username'] ?? null, $this->config['password'] ?? null,
-            // Sorgu zaman aşımı (sürücü destekliyorsa; yavaş Fidelio veritabanında parti asılı kalmasın, docs/06 §6.6)
+            // pdo_odbc ATTR_TIMEOUT'u uygulamaz (zararsız bırakıldı); kesin sınır partinin ayrı sürecindedir (pms:fidelio-batch, docs/06 §6.6)
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_CASE => PDO::CASE_UPPER, PDO::ATTR_STRINGIFY_FETCHES => true,
                 PDO::ATTR_TIMEOUT => max(10, (int) ($this->config['timeout'] ?? 300))]);
         // Tarihler sabit biçimde metin gelsin (saat kayması / gün-ay karışması olmasın), ondalık ayırıcı nokta

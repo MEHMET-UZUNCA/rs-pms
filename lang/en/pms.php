@@ -1173,6 +1173,7 @@ Müller, Anna
         'parts' => ['identities' => 'ID notifications (PRO_GIYKIMBIL)', 'links' => 'profile links (PRO_ISV_IND_FAM_LINKS)', 'cards' => 'membership cards (PRO_ISV_MEMBERCARDINFO)', 'stats' => 'stay history (PRO_ISV_RESERVATIONREVENUE)'],
         'duplicates' => ':count Fidelio profiles existed twice in RS PMS. The oldest copy stays linked; the others were detached (legacy system "fidelio_dup"), not deleted or merged: :list. Merge them in Profiles.',
         'discarded' => 'The position was changed on the screen during the batch (restart, start or strategy): the batch did not move the cursor; the records it read were written.',
+        'hard_limit' => 'The batch exceeded the :seconds s hard limit; its process was stopped and nothing was written. The next batch is halved.',
     ],
 
     'services' => ['via_scheduler' => 'Run by the scheduler — no line of its own', 'title' => 'Cron / Background Services', 'subtitle' => 'Server crontab lines and whether each service is running', 'service' => 'Service', 'last' => 'Last sign of life',

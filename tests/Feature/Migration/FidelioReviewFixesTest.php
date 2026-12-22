@@ -19,6 +19,7 @@ use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use App\Support\Database\ColumnLengths;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
@@ -587,5 +588,46 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->source->onPage = fn () => $sync->configure($this->property, 'profiles', ['strategy' => 'date']);
         $c = $sync->runBatch($this->property, 'profiles');
         $this->assertSame(['date', 'dated', null], [$c->strategy, $c->phase, $c->last_id]);
+    }
+
+    /** 11: parti ayrı süreçte, kesin süre sınırıyla; kilit süreç yaşadıkça üst süreçte tutulur, çocuk sahip anahtarıyla devralır. */
+    public function test_batch_runs_in_its_own_process_with_a_hard_limit_under_the_lock(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(30));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 20, 'start_batch' => 20, 'min_batch' => 5, 'adaptive' => false, 'strategy' => 'id']);
+        $key = FidelioSyncService::lockKey($this->property);
+        $seen = [];
+        FidelioSyncService::$isolate = true;
+        try {
+            // Çocuk süreç: kilit alınamaz (üst süreçte), komut sahip anahtarıyla devralıp partiyi yazar
+            FidelioSyncService::$runner = function (array $cmd, int $seconds) use (&$seen, $key) {
+                $seen[] = [array_slice($cmd, 2, 3), $seconds, Cache::lock($key, 10)->get()];
+                $owner = substr((string) collect($cmd)->first(fn ($a) => str_starts_with($a, '--owner=')), 8);
+
+                return Artisan::call('pms:fidelio-batch', ['property' => $cmd[3], 'entity' => $cmd[4], '--owner' => $owner]);
+            };
+            $c = $sync->runIsolated($this->property, 'profiles');
+            $this->assertSame([[['pms:fidelio-batch', (string) $this->property, 'profiles'], FidelioSyncService::HARD_SECONDS, false]], $seen);
+            $this->assertSame([20, '5011'], [(int) $c->processed, $c->last_id]);
+            $this->assertTrue(Cache::lock($key, 10)->get(), 'kilit süreç bitince bırakılır');
+            Cache::lock($key)->forceRelease();
+
+            // Sahipsiz çocuk çalışmaz
+            $this->assertSame(1, Artisan::call('pms:fidelio-batch', ['property' => $this->property, 'entity' => 'profiles', '--owner' => 'baskasi']));
+
+            // Kesin sınır aşıldı: süreç durduruldu → hata sayılır, parti yarıya, kilit bırakılır, imleç ilerlemez
+            FidelioSyncService::$runner = fn () => null;
+            $c = $sync->runIsolated($this->property, 'profiles');
+            $this->assertSame([1, 10, '5011'], [(int) $c->failures_in_row, (int) $c->batch_size, $c->last_id]);
+            $this->assertStringContainsString((string) FidelioSyncService::HARD_SECONDS, (string) $c->last_error);
+            $this->assertTrue(Cache::lock($key, 10)->get());
+        } finally {
+            FidelioSyncService::$runner = null;
+            FidelioSyncService::$isolate = null;
+        }
     }
 }
