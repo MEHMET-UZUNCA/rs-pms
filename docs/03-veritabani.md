@@ -781,6 +781,12 @@ Kurallar (Suite8 davranışı):
   attrition % (cezasız düşülebilecek oda oranı, 0–100; şimdilik bilgi amaçlı). Gece gece kotada **gece fiyatı** (rate_override):
   doluysa üyenin o gecesi fiyat kodu yerine bu fiyatla yazılır (elle fiyat sayılmaz, promosyon uygulanmaz); boş = fiyat kodu.
   Değiştirilen gece fiyatı yeni alınan ya da yeniden fiyatlanan gecelere uygulanır, var olan üyelerin gecelerini kendiliğinden değiştirmez.
+- **Kapasite (otel kararı):** müsaitlikten düşen kesin blokta bir gecede bir oda tipi için tutulan oda (kota − bırakılan), otelin satılabilir odasını
+  (`available` + overbooking sınırı, bloğun kendi odası hariç) aşarsa `reservations.overbooking` yetkisi olan gerekçe yazarak onaylar
+  (`pms_audit_logs`: block / `overbooking_approved`, geceler + gerekçe); yetkisi olmayan ya da gerekçesiz kayıt reddedilir. Yeni blok, kesine çevirme,
+  tarih / sayı düzenleme ve gece gece kota aynı denetimden geçer; oda tipi kilidi altında, müsaitlik yenilendikten sonra. Yalnız iş gününden sonraki
+  ve bu kayıtta artan geceler denetlenir (onaylı aşım yeniden sorulmaz). Opsiyon blokta yalnız uyarı. Kesin bloktan alımda oda zaten ayrılmıştır:
+  kapasite yeniden denetlenmez, kalan kota denetlenir.
 - **Kotadan alım** blok satırı kilitlenerek yapılır; kalan kilit altında sayılır, eşzamanlı iki alım kotayı aşamaz.
 - **Alınan kotayı aşamaz (HATA-107, Varsayılan (Suite8): reddedilir):** kotayı alınanın altına indirmek (başlık ya da gece gece),
   kota doluyken iptal / no-show üyeyi geri almak, üyenin oda tipini ya da tarihini dolu kotaya taşımak iletiyle reddedilir; işlem geri

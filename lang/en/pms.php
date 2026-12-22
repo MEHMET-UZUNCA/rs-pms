@@ -589,6 +589,11 @@ return [
         'note' => 'No rate is defined for Other CA: these children count as persons and are free of charge.',
     ],
     'block' => [
+        'over_item' => ':date :type: requested :requested, available :available', 'over_more' => '(and :count more nights)',
+        'over_warning' => 'Warning: the tentative block exceeds the rooms the hotel can sell: :list. Making it definite will need a supervisor.',
+        'over_approve' => 'The definite block exceeds the rooms the hotel can sell: :list. Reduce the rooms, or enter a reason to approve.',
+        'over_denied' => 'The definite block exceeds the rooms the hotel can sell: :list. Only a supervisor (overbooking permission) can approve it.',
+        'over_reason' => 'Overbooking approval: reason',
         'err_start' => 'A new block cannot start with status :code.', 'err_pickup' => 'Block status :code is not open for pickup.',
         'title' => 'Blocks and Groups', 'subtitle' => 'Group reservations and allotments', 'filters' => ['active' => 'Current', 'past' => 'Past', 'cancelled' => 'Cancelled'],
         'search_hint' => 'Code, name or agent', 'types' => ['group' => 'Group', 'allotment' => 'Allotment'],

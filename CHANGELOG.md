@@ -7,6 +7,10 @@
   Misafir / refakatçi doğum tarihinden geliş günündeki yaşa göre kategori önerilir ("Uygula"), kendiliğinden yazılmaz. Quick Reservation, Rate Query ve
   kopyalama dağılımı taşır; yalnız çocuk sayısı gönderen istek eskisi gibi CA1 sayılır. **Hata:** aktarımla gelen Other CA, kart kaydında, tarih / fiyat
   değişikliğinde, geri almada ve paylaşımcının oda tipi değişince siliniyordu. Belge: docs/03, 08, 11. Test: `ChildAgeCategoryTest`.
+- **Blok kapasite aşımı amir onayı ister:** kesin blokta (yeni, kesine çevirme, düzenleme, gece gece kota) istenen oda satılabilir odayı (oda − arızalı −
+  satılan − diğer kesin bloklar + overbooking sınırı) aşarsa `reservations.overbooking` yetkisi olan gerekçe yazarak geçer (denetim kaydı
+  `overbooking_approved`), olmayan tarih / tip / istenen / uygun bilgisiyle reddedilir. Opsiyon blokta yalnız uyarı. Denetim oda tipi kilidi altındadır.
+  Kesin bloktan alım kendi kotası için ikinci kez kapasiteye takılmaz. Belge: docs/03. Test: `BlockCapacityTest`, `ConcurrencyTest`.
 - **Kilitlenme (MariaDB 1213) giderildi:** gece fiyatı ve pansiyon değişikliği, blok kotası / bırakma ve folyo kaydı (Simphony dahil) artık çıkış, iptal ve
   tarih değişikliğiyle aynı sırada kilitler (rezervasyon → oda → oda tipi → kota → folyo). Folyo kaydı yine de kilitlenirse işlem baştan
   denenir; satır anahtarı tekil olduğundan çift yazılmaz. Simphony çeki rezervasyonu / hesabı çek satırından önce kilitler. Belge: docs/03. Test: `ConcurrencyTest`.

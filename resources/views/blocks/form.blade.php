@@ -52,6 +52,7 @@
         </section>
     </div>
     <div class="flex items-center gap-2 px-3 py-2 border-t border-line">
+        @include('blocks._overbook-approval', ['where' => 'form'])
         <button class="btn btn-primary ml-auto" data-hotkey="f10 ctrl+enter">{{ __('pms.common.ok') }} <span class="kbd !text-brand-100 !bg-transparent !border-brand-200">F10</span></button>
         <a href="{{ $block->exists ? route('blocks.show', $block) : route('blocks.index') }}" class="btn" data-hotkey="escape">{{ __('pms.common.cancel') }} <span class="kbd">Esc</span></a>
     </div>

@@ -589,6 +589,11 @@ return [
         'note' => 'Other CA için fiyat kodunda tutar yok: bu çocuklar kişi sayısına girer, ücretsizdir.',
     ],
     'block' => [
+        'over_item' => ':date :type: istenen :requested, uygun :available', 'over_more' => '(ve :count gece daha)',
+        'over_warning' => 'Uyarı: opsiyon blok otelin satabileceği odayı aşıyor: :list. Kesine çevirmek için amir onayı gerekir.',
+        'over_approve' => 'Kesin blok otelin satabileceği odayı aşıyor: :list. Oda sayısını azaltın ya da onaylamak için gerekçe yazın.',
+        'over_denied' => 'Kesin blok otelin satabileceği odayı aşıyor: :list. Yalnız amir (overbooking yetkisi) onaylayabilir.',
+        'over_reason' => 'Overbooking onayı: gerekçe',
         'err_start' => 'Yeni blok :code durumuyla açılamaz.', 'err_pickup' => ':code blok durumunda rezervasyon alınamaz (pickup kapalı).',
         'title' => 'Bloklar ve Gruplar', 'subtitle' => 'Grup rezervasyonları ve kontenjanlar', 'filters' => ['active' => 'Güncel', 'past' => 'Geçmiş', 'cancelled' => 'İptal'],
         'search_hint' => 'Kod, ad ya da acenta', 'types' => ['group' => 'Grup', 'allotment' => 'Kontenjan'],
