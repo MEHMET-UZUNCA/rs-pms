@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Silinen satır değişiklik kaydında kalır:** ekrandan silinen (ya da kaydederken listeden çıkarılan) satır, silinmeden önce alt satırlarıyla
+  birlikte bütün kolonlarıyla değişiklik kaydının eski değerlerine yazılır (işlem *Satır silindi* / *Silindi*), aynı işlemde: iz yazılamazsa
+  silme de olmaz. Rezervasyon (not, özel istek, ikram teslimi, sabit ücret, ek paket, kalem, oda özelliği, turndown, indirim bağı, garanti kartı),
+  profil (adres, iletişim, belge, tercih, üyelik, ilişki, pazarlama kodu), blok (kota geceleri, yönlendirme), kayıp eşya, geri çevrilen talep,
+  vardiya defteri, kayıtlı rapor, tanımlar (oda, oda tipi, paket, kalem, outlet, sezon, kategori, grup, politika, komisyon, indirim, muafiyet, kontrol
+  listesi, rol, Logo eşlemesi, geçiş adımı), fiyat kodu ve vergi bağları; fiyat kısıtlaması, overbooking ve gün tipi takviminde ezilen eski satırlar.
+  Parola, kart ve anahtar alanları yazılmaz. Ekranlar değişmedi. Ayrıntı: docs/03 `pms_audit_logs`. (M.U)
 - **Kur çekilemezse:** banka (varsayılan KKTC Merkez Bankası) cevap vermezse başka kaynağa kendiliğinden geçilmez, son kur geçerli kalır; Ayarlar →
   Döviz kurları artık `pms:health` ile aynı kuralla uyarır (son başarılı çekim saatiyle). Elle giriş açıktır. Test: `ExchangeRateTest`.
 - **Logo ve giriş fotoğrafı:** giriş ve şifre değiştirme ekranı otel fotoğrafıyla tam ekran, ortada logo ve kutu; üst çubukta küçük logo, ana sayfanın

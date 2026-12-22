@@ -3,6 +3,7 @@
 namespace App\Domain\Rates\Services;
 
 use App\Domain\Rates\Models\TransactionCode;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -59,9 +60,14 @@ class TransactionCodeService
                 'sort' => (int) DB::table('pms_transaction_codes')->where('property_id', $propertyId)->max('sort') + 1]);
             $code->fill($data)->save();
 
-            DB::table('pms_transaction_code_taxes')->where('transaction_code_id', $code->id)->delete();
-            foreach ($rows as $i => $row) {
-                DB::table('pms_transaction_code_taxes')->insert($row + ['transaction_code_id' => $code->id, 'sequence' => $i + 1, 'calc_base' => 'net']);
+            $day = fn ($v) => $v === null ? null : substr((string) $v, 0, 10);
+            $links = DB::table('pms_transaction_code_taxes')->where('transaction_code_id', $code->id);
+            $before = (clone $links)->orderBy('sequence')->orderBy('id')->get()->map(fn ($t) => [(int) $t->tax_id, $day($t->valid_from), $day($t->valid_to), $t->calc_base])->all();
+            if ($before !== array_map(fn ($r) => [$r['tax_id'], $day($r['valid_from']), $day($r['valid_to']), 'net'], $rows)) {   // vergiler değişmediyse satırlar kalır
+                DeletedRows::of('transaction_code', $code->id, $propertyId, $links);
+                foreach ($rows as $i => $row) {
+                    DB::table('pms_transaction_code_taxes')->insert($row + ['transaction_code_id' => $code->id, 'sequence' => $i + 1, 'calc_base' => 'net']);
+                }
             }
 
             return $code->refresh();
@@ -110,7 +116,7 @@ class TransactionCodeService
 
         try {
             DB::transaction(function () use ($code) {
-                DB::table('pms_transaction_code_taxes')->where('transaction_code_id', $code->id)->delete();
+                DeletedRows::of('transaction_code', $code->id, (int) $code->property_id, DB::table('pms_transaction_code_taxes')->where('transaction_code_id', $code->id));
                 $code->forceDelete();
             });
         } catch (QueryException) {

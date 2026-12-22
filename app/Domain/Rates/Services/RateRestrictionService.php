@@ -3,6 +3,7 @@
 namespace App\Domain\Rates\Services;
 
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -136,6 +137,7 @@ class RateRestrictionService
 
         return DB::transaction(function () use ($propertyId, $rateCodeId, $roomTypeId, $from, $to, $weekdays, $row, $empty, $userId) {
             $count = 0;
+            $old = [];   // ezilen ve silinen satırlar
             for ($day = $from; $day->lte($to); $day = $day->addDay()) {
                 if (! in_array($day->isoWeekday(), $weekdays, true)) {
                     continue;
@@ -143,7 +145,9 @@ class RateRestrictionService
                 $scope = DB::table('pms_rate_restrictions')->where('property_id', $propertyId)->where('date', $day->toDateString())
                     ->when($rateCodeId, fn ($q) => $q->where('rate_code_id', $rateCodeId), fn ($q) => $q->whereNull('rate_code_id'))
                     ->when($roomTypeId, fn ($q) => $q->where('room_type_id', $roomTypeId), fn ($q) => $q->whereNull('room_type_id'));
-                $existing = (clone $scope)->lockForUpdate()->orderBy('id')->pluck('id');
+                $rows = DeletedRows::snapshot((clone $scope)->orderBy('id'))['pms_rate_restrictions'] ?? [];
+                array_push($old, ...$rows);
+                $existing = collect($rows)->pluck('id');
                 if ($empty) {
                     $count += (clone $scope)->delete();   // silmede sayı silinen satır (kısıtlaması olmayan gün sayılmaz)
 
@@ -157,7 +161,7 @@ class RateRestrictionService
                 }
                 $count++;
             }
-            Audit::record('rate_restriction', $rateCodeId ?? 0, $empty ? 'deleted' : 'updated', null, $row + [
+            Audit::recordOrFail('rate_restriction', $rateCodeId ?? 0, $empty ? 'deleted' : 'updated', $old ? ['pms_rate_restrictions' => $old] : null, $row + [
                 'room_type_id' => $roomTypeId, 'from' => $from->toDateString(), 'to' => $to->toDateString(), 'weekdays' => implode(',', $weekdays), 'days' => $count,
             ], null, $propertyId);
 

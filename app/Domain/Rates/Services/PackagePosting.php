@@ -2,12 +2,13 @@
 
 namespace App\Domain\Rates\Services;
 
-use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
+use App\Domain\Reservations\Support\ReservationLock;
+use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -175,7 +176,7 @@ class PackagePosting
             if ($row && $reservation->status === 'in_house') {
                 NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, (string) $row->date_from, (string) $row->date_to);   // FD-3
             }
-            DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $id)->delete();
+            DeletedRows::of('reservation', $reservation->id, (int) $reservation->property_id, DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $id));
         });
     }
 }

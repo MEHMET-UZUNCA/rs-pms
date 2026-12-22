@@ -6,6 +6,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Housekeeping\Services\InspectionService;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,14 +59,16 @@ class InspectionChecklistController extends Controller
             if ($row) {
                 DB::table('pms_checklist_templates')->where('id', $row->id)->update($values);
                 $id = (int) $row->id;
-                DB::table('pms_checklist_steps')->where('checklist_template_id', $id)->delete();
+                $old = DB::table('pms_checklist_steps')->where('checklist_template_id', $id)->orderBy('sequence');
+                $before = DeletedRows::snapshot($old)['pms_checklist_steps'] ?? [];
+                $old->delete();
             } else {
                 $id = (int) DB::table('pms_checklist_templates')->insertGetId($values + ['property_id' => $p, 'key' => InspectionService::KEY, 'department' => 'housekeeping', 'created_at' => now()]);
             }
             foreach ($steps as $i => $s) {
                 DB::table('pms_checklist_steps')->insert(['checklist_template_id' => $id, 'sequence' => $i + 1, 'title' => $s['text'], 'is_blocking' => $s['required']]);
             }
-            Audit::record('checklist_template', $id, $row ? 'updated' : 'created', $row ? (array) $row : null, $values + ['steps' => $steps->all()], null, $p);
+            Audit::recordOrFail('checklist_template', $id, $row ? 'updated' : 'created', $row ? (array) $row + ['steps' => $before] : null, $values + ['steps' => $steps->all()], null, $p);
 
             return $id;
         });
@@ -76,9 +79,10 @@ class InspectionChecklistController extends Controller
     public function destroy(int $id): RedirectResponse
     {
         $p = app(Property::class)->id;
-        $row = DB::table('pms_checklist_templates')->where('property_id', $p)->where('key', InspectionService::KEY)->where('id', $id)->first() ?? abort(404);
-        DB::table('pms_checklist_templates')->where('id', $id)->delete();   // yapılmış kontroller adımlarıyla kalır (template_id boşalır)
-        Audit::record('checklist_template', $id, 'deleted', (array) $row, null, null, $p);
+        DB::table('pms_checklist_templates')->where('property_id', $p)->where('key', InspectionService::KEY)->where('id', $id)->exists() || abort(404);
+        // Yapılmış kontroller adımlarıyla kalır; boşalan template_id bağı izde
+        DeletedRows::record('checklist_template', $id, $p, DB::table('pms_checklist_steps')->where('checklist_template_id', $id),
+            ['room_inspection_ids' => DB::table('pms_room_inspections')->where('template_id', $id)->orderBy('id')->pluck('id')->all()], DB::table('pms_checklist_templates')->where('id', $id));
 
         return redirect()->route('setup.inspection-checklists.index')->with('status', __('pms.insp.deleted'));
     }
