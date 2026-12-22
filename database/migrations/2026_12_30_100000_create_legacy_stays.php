@@ -38,7 +38,8 @@ return new class extends Migration
                 $t->string('rate_code', 50)->nullable();
                 $t->unsignedSmallInteger('adults')->default(0);
                 $t->unsignedSmallInteger('children')->default(0);
-                $t->decimal('amount', 14, 2)->default(0);           // gece tutarları toplamı, rezervasyonun para biriminde
+                $t->unsignedSmallInteger('rooms')->default(1);     // NOOFROOMS (çok odalı konaklama tek satır)
+                $t->decimal('amount', 14, 2)->default(0);           // gece tutarları toplamı × oda sayısı, rezervasyonun para biriminde
                 $t->string('currency_code', 10)->nullable();        // FidelioCurrency (TRL → TRY); bilinmeyen kod olduğu gibi
                 $t->string('agent_legacy_id', 50)->nullable();
                 $t->string('agent_name', 150)->nullable();
@@ -48,6 +49,8 @@ return new class extends Migration
                 $t->timestamps();
             });
         }
+        // Önceki sürümle kurulmuş tabloya (inceleme): oda sayısı
+        MigrationSteps::addColumns(self::TABLE, ['rooms' => fn (Blueprint $t) => $t->unsignedSmallInteger('rooms')->default(1)->after('children')]);
         MigrationSteps::index(self::TABLE, 'pms_legacy_stays_key_unique',
             fn (Blueprint $t) => $t->unique(['property_id', 'legacy_system', 'legacy_id', 'profile_legacy_id'], 'pms_legacy_stays_key_unique'));
         MigrationSteps::index(self::TABLE, 'pms_legacy_stays_profile_index', fn (Blueprint $t) => $t->index(['profile_id', 'arrival_date'], 'pms_legacy_stays_profile_index'));

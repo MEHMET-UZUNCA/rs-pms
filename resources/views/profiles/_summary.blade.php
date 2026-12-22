@@ -37,12 +37,12 @@
             @forelse ($history as $h)
                 @php $fid = $h->source === 'fidelio'; $counted = ! in_array($h->status, ['cancelled', 'no_show'], true); @endphp
                 <tr data-history-source="{{ $h->source }}" @if ($fid) data-history-legacy="{{ $h->legacy_id }}" @endif @class(['text-muted' => ! $counted])>
-                    <td>@if ($fid)@if ($editProfile)<a class="text-brand-600 hover:underline" href="{{ route('profiles.fidelio-stay', [$profile, $h->legacy_id]) }}" title="{{ __('pms.prof.legacy_stay_open') }}">{{ $h->confirmation_number }}</a>@else{{ $h->confirmation_number }}@endif
+                    <td>@if ($fid)@if ($editProfile && $h->has_raw)<a class="text-brand-600 hover:underline" href="{{ route('profiles.fidelio-stay', [$profile, $h->legacy_id]) }}" title="{{ __('pms.prof.legacy_stay_open') }}">{{ $h->confirmation_number }}</a>@else{{ $h->confirmation_number }}@endif
                         <span class="ml-1 rounded border border-line px-1 text-[10px] uppercase text-muted" title="{{ __('pms.prof.legacy_stay_hint') }}">{{ __('pms.prof.legacy_stay_source') }}</span>
                         @elseif ($editRes)<a class="text-brand-600 hover:underline" href="{{ route('reservations.edit', $h->id) }}">{{ $h->confirmation_number }}</a>@else{{ $h->confirmation_number }}@endif</td>
                     @if ($profile->type !== 'individual')<td>{{ $h->display_name }}</td>@endif
                     <td>{{ \Illuminate\Support\Carbon::parse($h->arrival_date)->format('d.m.Y') }}</td><td>{{ \Illuminate\Support\Carbon::parse($h->departure_date)->format('d.m.Y') }}</td>
-                    <td class="text-right">{{ $counted ? $h->nights : '—' }}</td><td>{{ $h->room }}</td><td>{{ $h->rate_code }}</td>
+                    <td class="text-right">{{ $counted ? $h->nights : '—' }}</td><td>{{ $h->room }}@if ((int) $h->rooms > 1) <span class="text-muted text-[11px]" data-history-rooms>{{ __('pms.prof.legacy_stay_rooms', ['n' => $h->rooms]) }}</span>@endif</td><td>{{ $h->rate_code }}</td>
                     @if ($fid)
                         <td class="text-right tabular-nums" data-room-revenue="legacy" title="{{ __('pms.prof.legacy_stay_amount') }}">@if ($counted){{ $money($h->room_revenue) }} {{ $h->currency_code }}@else—@endif</td>
                     @else

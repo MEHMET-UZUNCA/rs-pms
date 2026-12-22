@@ -376,6 +376,76 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->assertSame(1, DB::table('pms_legacy_stays')->where('legacy_id', '6100')->count(), 'başka misafirinki kalır');
     }
 
+    /**
+     * Geçmiş konaklama incelemesi (Yazılımcı 3): durum aktarımla aynı kuraldan (metin / RESERVATIONSTATUS); Fidelio'da misafiri değişen
+     * rezervasyonun eski misafir satırı kalkar; çok odalıda oda sayısı ve bütün odaların tutarı; Fidelio'da birleşmiş profil, RS PMS'te
+     * açılmış acentaya birleşen Fidelio acentası, asıl + ek misafir birleşmesi; ham kaydı silinmiş satırda "Fidelio kaydı" bağlantısı yok.
+     */
+    public function test_fidelio_past_stays_review_fixes(): void
+    {
+        $this->runUntilDone('profiles');
+        $this->only(
+            $this->res('6401', -30, -28, 5, '1001', ['RESERVATIONSTATUS' => 3, 'CALCULATEDSTATUSTEXT' => 'CANCELLED']),   // çıkmış kodu, iptal
+            $this->res('6402', -27, -25, 6, '1001', ['CALCULATEDSTATUSTEXT' => 'NO SHOW']),                                 // çıkmış kodu, no-show
+            $this->res('6403', -24, -22, 1, '1001', ['RESERVATIONSTATUS' => 3]),                                            // kesimden önce, iptal
+            $this->res('6404', 5, 7, 0, '1001', ['RESERVATIONSTATUS' => 3]),                                                // kesimden sonra, iptal
+            $this->res('6301', -20, -18, 6, '1001'),                                                                         // misafiri sonra değişecek
+            $this->res('6501', -15, -13, 6, '1006', ['NOOFROOMS' => 3]),                                                     // çok odalı
+            $this->res('6601', -12, -10, 6, '1008'),                                                                         // Fidelio'da birleşecek
+            $this->res('6701', -9, -7, 6, '1004'),                                                                           // ek misafiri 1003
+            $this->res('6801', -6, -4, 6, '1006'),                                                                           // ek misafiri 1009; 1006 anonim olacak
+        );
+        $this->source->guests = [['RESERVATION_ID' => '6701', 'MULTIGUEST_PROFILE_ID' => '1003'], ['RESERVATION_ID' => '6801', 'MULTIGUEST_PROFILE_ID' => '1009']];
+        $this->runUntilDone('reservations');
+        $status = fn (string $legacy) => DB::table('pms_legacy_stays')->where('legacy_id', $legacy)->where('role', 'guest')->value('status');
+        // 1) Durum: aktarımın kuralı (FidelioImporter::statusCalc)
+        $this->assertSame(['cancelled', 'no_show', 'cancelled', 'cancelled'], [$status('6401'), $status('6402'), $status('6403'), $status('6404')]);
+        // Çok odalı: 3 oda, tutar bütün odalar (2 gece × 4500 × 3)
+        $multi = DB::table('pms_legacy_stays')->where('legacy_id', '6501')->first();
+        $this->assertSame([3, 27000.0], [(int) $multi->rooms, (float) $multi->amount]);
+        $this->actingAs($this->user)->get(route('profiles.summary', $this->profileId('1006')))->assertOk()->assertSee(__('pms.prof.legacy_stay_rooms', ['n' => 3]));
+
+        // 2) Fidelio'da 6301'in misafiri 1001 → 1002: eski misafirin satırı kalkar, acenta kartında bir kez
+        foreach ($this->source->reservations as &$row) {
+            if ($row['RESERVATION_ID'] === '6301') {
+                $row['PROFILE_ID'] = '1002';
+            }
+        }
+        unset($row);
+        $this->sync->control($this->property, 'reservations', 'restart');
+        $this->runUntilDone('reservations');
+        $this->assertSame(['1002'], DB::table('pms_legacy_stays')->where('legacy_id', '6301')->pluck('profile_legacy_id')->all());
+        $old = Profile::query()->findOrFail($this->profileId('1001'));
+        $this->actingAs($this->user)->get(route('profiles.fidelio-stay', [$old, '6301']))->assertNotFound();
+        $this->assertSame(1, substr_count($this->actingAs($this->user)->get(route('profiles.summary', $this->profileId('2001')))->getContent(), 'data-history-legacy="6301"'));
+        $this->artisan('pms:legacy-stays')->assertSuccessful();
+        $this->assertSame(['1002'], DB::table('pms_legacy_stays')->where('legacy_id', '6301')->pluck('profile_legacy_id')->all(), 'yeniden kurma da tek misafir');
+
+        // 3) Fidelio'da birleşmiş profil (aktarım merged_into_id yazar, satırı taşımaz): kalan profilin kartında
+        DB::table('pms_profiles')->where('id', $this->profileId('1008'))->update(['merged_into_id' => $this->profileId('1007'), 'status' => 'merged']);
+        $this->assertStringContainsString('data-history-legacy="6601"', $this->actingAs($this->user)->get(route('profiles.summary', $this->profileId('1007')))->getContent());
+
+        // 4) RS PMS'te açılmış acentaya Fidelio acentası birleşir: geçmiş kaybolmaz
+        $agent = Profile::query()->create(['property_id' => $this->property, 'type' => 'travel_agent', 'last_name' => 'YENI ACENTA', 'display_name' => 'YENI ACENTA', 'status' => 'active']);
+        app(ProfileMergeService::class)->merge($agent, Profile::query()->findOrFail($this->profileId('2001')), null);
+        $this->assertStringContainsString('data-history-legacy="6301"', $this->actingAs($this->user)->get(route('profiles.summary', $agent))->getContent());
+
+        // 5) Asıl misafir (1004) ile ek misafiri (1003) birleşir: aynı konaklama kartta bir satır (misafir satırı)
+        $keep = Profile::query()->findOrFail($this->profileId('1004'));
+        app(ProfileMergeService::class)->merge($keep, Profile::query()->findOrFail($this->profileId('1003')), null);
+        $this->assertSame(['guest'], DB::table('pms_legacy_stays')->where('legacy_id', '6701')->where('profile_id', $keep->id)->pluck('role')->all());
+        $this->assertSame(1, substr_count($this->actingAs($this->user)->get(route('profiles.summary', $keep))->getContent(), 'data-history-legacy="6701"'));
+
+        // 7) Asıl misafir (1006) anonimleşir: ek misafirin (1009) satırı kalır, ham kayıt silindiği için "Fidelio kaydı" bağlantısı yok
+        app(ProfileAnonymizer::class)->anonymize(Profile::query()->findOrFail($this->profileId('1006')), null);
+        $this->assertNull(LegacyRawRecords::get($this->property, 'reservations', '6801'));
+        $card = $this->actingAs($this->user)->get(route('profiles.summary', $this->profileId('1009')))->getContent();
+        $this->assertStringContainsString('data-history-legacy="6801"', $card);
+        $this->assertStringNotContainsString(route('profiles.fidelio-stay', [$this->profileId('1009'), '6801']), $card);
+        $this->artisan('pms:legacy-stays')->assertSuccessful();
+        $this->assertSame(['1009'], DB::table('pms_legacy_stays')->where('legacy_id', '6801')->pluck('profile_legacy_id')->all(), 'yeniden kurma misafir satırını geri yazmaz');
+    }
+
     private function profileId(string $legacy): int
     {
         return (int) DB::table('pms_profiles')->where('legacy_id', $legacy)->value('id');

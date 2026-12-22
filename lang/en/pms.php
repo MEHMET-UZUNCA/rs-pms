@@ -555,7 +555,7 @@ return [
         'vip_code' => 'VIP Code', 'wedding_date' => 'Wedding day', 'documents' => 'Personal Documents', 'doc_type' => 'Type', 'doc_number' => 'Number',
         'doc_types' => ['passport' => 'Passport', 'id_card' => 'ID card', 'kktc_id' => 'TRNC ID card', 'tc_id' => 'Turkish ID card', 'driving_license' => 'Driving licence'],
         'created_at' => 'Created',
-        'history' => 'Stay history', 'no_history' => 'No reservations yet.', 'legacy_stay_source' => 'Fidelio', 'legacy_stay_hint' => 'Past stay from Fidelio (read only, not an RS PMS reservation; not counted in occupancy or availability)', 'legacy_stay_open' => 'Open the Fidelio record', 'legacy_stay_amount' => 'Total of the night rates in Fidelio, in the reservation currency', 'history_prev' => 'Newer', 'history_next' => 'Older', 'history_page' => 'Page :page / :pages', 'revenue_posted' => 'Posted room revenue', 'revenue_planned' => 'Planned room revenue (not yet posted)',
+        'history' => 'Stay history', 'no_history' => 'No reservations yet.', 'legacy_stay_source' => 'Fidelio', 'legacy_stay_rooms' => ':n rooms', 'legacy_stay_hint' => 'Past stay from Fidelio (read only, not an RS PMS reservation; not counted in occupancy or availability)', 'legacy_stay_open' => 'Open the Fidelio record', 'legacy_stay_amount' => 'Total of the night rates in Fidelio (all rooms), in the reservation currency', 'history_prev' => 'Newer', 'history_next' => 'Older', 'history_page' => 'Page :page / :pages', 'revenue_posted' => 'Posted room revenue', 'revenue_planned' => 'Planned room revenue (not yet posted)',
         'dup_title' => 'Similar profiles found. Use an existing profile or save as a new profile anyway.',
         'dup_use' => 'Use existing',
         'dup_save_anyway' => 'Save anyway',
