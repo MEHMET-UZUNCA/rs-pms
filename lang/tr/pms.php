@@ -1164,6 +1164,7 @@ Kaya, Ayşe
             'link_profiles_fetched' => ':count bağlı profil getirildi',
             'cards_added' => ':count üyelik kartı',
             'cards_taken' => ':count kart başka profilde',
+            'cards_truncated' => ':count kart alanı uzun, kesildi',
             'stats_profiles' => ':count konaklama geçmişi',
             'links_error' => 'Bağlar okunamadı: :count',
             'cards_error' => 'Üyelik kartları okunamadı: :count',

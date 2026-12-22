@@ -305,6 +305,8 @@ class FidelioImporter
 
                     continue;
                 }
+                // Ham kayıt her okumada güncellenir: kayıt RS PMS'teki değişiklik yüzünden yazılmasa da
+                LegacyRawRecords::store($this->propertyId, 'profiles', 'PRO_ISV_PROFILEINFO', $legacy, [$row]);
                 [$id, $created] = DB::transaction(fn () => $this->saveProfile($legacy, $row));
                 if ($created === null) {   // RS PMS'te elle değiştirilmiş ya da birleştirilmiş: üzerine yazılmaz
                     $stats['skipped']++;
@@ -386,7 +388,7 @@ class FidelioImporter
             'first_name' => $individual ? $name2 : null,
             'middle_name' => $individual ? $middle : null,
             'company_name' => $individual ? null : $this->cut($display, 150, 'NAME1'),
-            'display_name' => Str::limit($display, 200, ''),
+            'display_name' => $display,   // uzunsa fit() keser ve "kesildi" raporlar (sessiz kısaltma yok)
             'salutation' => $this->s($row, 'ADDRESSGREETING'),
             'letter_greeting' => $this->s($row, 'LETTERGREETING'),
             'gender' => $sex === 1 ? 'male' : ($sex === 2 ? 'female' : null),
@@ -717,17 +719,26 @@ class FidelioImporter
                 continue;
             }
             $role = $roles[(int) $this->s($row, 'CARDROLE', '0')] ?? 'other';
-            $code = Str::upper(Str::limit((string) ($this->s($row, 'SHORTDESC') ?? $role), 3, ''));
+            // Uzun değer kesilir ve sayılır (kart numarası ham hâliyle rapora yazılmaz: yalnız kolon ve sayı)
+            $cut = function (string $value, int $length, string $column) use (&$stats): string {
+                if (mb_strlen($value) > $length) {
+                    $stats['truncated'][$column] = ($stats['truncated'][$column] ?? 0) + 1;
+                }
+
+                return mb_substr($value, 0, $length);
+            };
+            $code = Str::upper($cut((string) ($this->s($row, 'SHORTDESC') ?? $role), 3, 'SHORTDESC'));
             $typeId = DB::table('pms_membership_types')->where('property_id', $this->propertyId)->where('code', $code)->value('id')
                 ?? DB::table('pms_membership_types')->insertGetId(['property_id' => $this->propertyId, 'code' => $code,
-                    'name' => Str::limit((string) ($this->s($row, 'LONGDESC') ?? $code), 100, ''), 'role' => $role, 'created_at' => now(), 'updated_at' => now()]);
+                    'name' => $cut((string) ($this->s($row, 'LONGDESC') ?? $code), 100, 'LONGDESC'), 'role' => $role, 'created_at' => now(), 'updated_at' => now()]);
+            $number = $cut($number, 100, 'CARDVALUE');
             if (! $this->marks->writable($id, 'memberships')) {   // RS PMS'te değişmiş (silinen kart geri gelmez)
                 $stats['protected'] = ($stats['protected'] ?? 0) + 1;
 
                 continue;
             }
             if (! $this->marks->marked($id, 'memberships')) {   // izsiz profil: silinmiş kart geri eklenmez, raporlanır (eski 3)
-                if (DB::table('pms_profile_memberships')->where('profile_id', $id)->where('membership_type_id', $typeId)->where('number', Str::limit($number, 100, ''))->exists()) {
+                if (DB::table('pms_profile_memberships')->where('profile_id', $id)->where('membership_type_id', $typeId)->where('number', $number)->exists()) {
                     $stats['existing']++;
                     $this->marks->save($id, 'memberships');
                 } else {
@@ -737,19 +748,19 @@ class FidelioImporter
 
                 continue;
             }
-            $owner = DB::table('pms_profile_memberships')->where('membership_type_id', $typeId)->where('number', Str::limit($number, 100, ''))->value('profile_id');
+            $owner = DB::table('pms_profile_memberships')->where('membership_type_id', $typeId)->where('number', $number)->value('profile_id');
             if ($owner !== null) {
                 $stats[(int) $owner === $id ? 'existing' : 'taken']++;
             } else {
-                DB::table('pms_profile_memberships')->insert(['profile_id' => $id, 'membership_type_id' => $typeId, 'number' => Str::limit($number, 100, ''),
+                DB::table('pms_profile_memberships')->insert(['profile_id' => $id, 'membership_type_id' => $typeId, 'number' => $number,
                     'created_at' => now(), 'updated_at' => now()]);
                 $stats['added']++;
                 $this->marks->save($id, 'memberships');
             }
             if ($role === 'iata') {
-                $stats['iata_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('iata_code')->update(['iata_code' => Str::limit($number, 20, '')]);
+                $stats['iata_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('iata_code')->update(['iata_code' => $cut($number, 20, 'CARDVALUE:iata_code')]);
             } elseif ($role === 'vat') {
-                $stats['tax_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('tax_number')->update(['tax_number' => Str::limit($number, 30, '')]);
+                $stats['tax_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('tax_number')->update(['tax_number' => $cut($number, 30, 'CARDVALUE:tax_number')]);
             }
         }
 

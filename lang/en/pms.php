@@ -1164,6 +1164,7 @@ Müller, Anna
             'link_profiles_fetched' => ':count linked profiles fetched',
             'cards_added' => ':count membership cards',
             'cards_taken' => ':count cards already on another profile',
+            'cards_truncated' => ':count card fields too long, cut',
             'stats_profiles' => ':count stay histories',
             'links_error' => 'Links not read: :count',
             'cards_error' => 'Membership cards not read: :count',

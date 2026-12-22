@@ -39,7 +39,9 @@ export default {
     },
     async 'Fidelio aktarımı paneli'(t) {
         const p = t.page;
-        await t.goto('/settings/fidelio-import');
+        // e2e ortamında zamanlayıcı (cron) yok: ekranın "zamanlayıcı çalışmıyor" uyarısı beklenir, hata sayılmaz
+        const r = await p.goto(t.base + '/settings/fidelio-import');
+        t.assert(r && r.status() === 200, 'Fidelio aktarımı ekranı açılmadı');
         t.assert(await p.locator('[data-sync-cursor=profiles] [data-sync-remaining]').count() === 1, 'profil kartında aktarılan / kalan yok');
         t.assert(await p.locator('[data-sync-preparing=reservations]').count() === 1, 'rezervasyon "hazırlanıyor" görünmüyor');
         t.assert(await p.locator('[data-sync-cursor=reservations] [data-sync-run]').count() === 0, 'hazırlanan rezervasyon aktarımı başlatılabiliyor');

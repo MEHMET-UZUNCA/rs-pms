@@ -1095,6 +1095,7 @@ class FidelioSyncService
             'tc_added' => $r['identities']['tc_added'] ?? 0, 'nationality_set' => $r['identities']['nationality_set'] ?? 0,
             'links_added' => $r['links']['added'] ?? 0, 'link_types' => $r['links']['types'] ?? [],
             'cards_added' => $r['cards']['added'] ?? 0, 'cards_taken' => $r['cards']['taken'] ?? 0,
+            'cards_truncated' => array_sum((array) ($r['cards']['truncated'] ?? [])),
             'stats_profiles' => $r['stats']['profiles'] ?? 0, 'guests' => $r['guests']['created'] ?? 0,
         ]);
         if (isset($r['link_profiles']['created']) && $r['link_profiles']['created']) {
