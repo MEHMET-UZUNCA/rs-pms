@@ -968,6 +968,24 @@ class FidelioImporter
     public const SHARE_TABLE = 'pms_legacy_share_numbers';
 
     /** Günübirlik: Fidelio CALCULATEDSTATUS 7 / 8 ya da geliş = ayrılış. */
+    /**
+     * Rezervasyonun etkin Fidelio durumu: durum metninde NO SHOW → 13; RESERVATIONSTATUS 3 ya da metinde CANCEL → 12 (Fidelio iptal);
+     * yoksa CALCULATEDSTATUS. Aktarım ve geçmiş konaklama (LegacyStays) aynı kuralı kullanır.
+     */
+    public static function statusCalc(?string $calc, ?string $text, ?string $reservationStatus): int
+    {
+        $text = Str::upper(trim((string) $text));
+        if (preg_match('/NO[\s_-]?SHOW/', $text)) {
+            return 13;
+        }
+        $rs = trim((string) $reservationStatus);
+        if (($rs !== '' && (int) $rs === 3) || str_contains($text, 'CANCEL')) {
+            return 12;
+        }
+
+        return (int) trim((string) $calc);
+    }
+
     public static function dayUse(int $calc, ?string $arrival, ?string $departure): bool
     {
         return in_array($calc, [7, 8], true) || ($arrival !== null && $arrival === $departure);
@@ -1494,13 +1512,7 @@ class FidelioImporter
             $this->track();
             usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
             $head = $rows[0];
-            $calc = (int) $this->s($head, 'CALCULATEDSTATUS', '0');
-            $text = Str::upper((string) $this->s($head, 'CALCULATEDSTATUSTEXT', ''));
-            if (preg_match('/NO[\s_-]?SHOW/', $text)) {
-                $calc = 13;
-            } elseif ((int) $this->s($head, 'RESERVATIONSTATUS', '-1') === 3 || str_contains($text, 'CANCEL')) {
-                $calc = 12;   // Fidelio iptal: RESERVATIONSTATUS 3 ya da durum metninde CANCEL
-            }
+            $calc = self::statusCalc($this->s($head, 'CALCULATEDSTATUS'), $this->s($head, 'CALCULATEDSTATUSTEXT'), $this->s($head, 'RESERVATIONSTATUS'));
             $status = match ($calc) {
                 0, 1, 7 => (int) $this->s($head, 'RESERVATIONSTATUS', '1') === 0 ? 'tentative' : 'confirmed',
                 2, 3, 4, 8 => 'in_house',

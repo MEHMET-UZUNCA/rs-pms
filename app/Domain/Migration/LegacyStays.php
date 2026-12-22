@@ -20,7 +20,7 @@ final class LegacyStays
 {
     public const TABLE = 'pms_legacy_stays';
 
-    /** Fidelio CALCULATEDSTATUS → geçmiş durumu */
+    /** Fidelio etkin durumu (FidelioImporter::statusCalc, aktarımla aynı kural) → geçmiş durumu */
     public const STATUSES = [5 => 'checked_out', 6 => 'checked_out', 9 => 'checked_out', 13 => 'no_show', 12 => 'cancelled'];
 
     /**
@@ -40,7 +40,7 @@ final class LegacyStays
             return $v === '' || Str::upper($v) === 'NULL' ? null : $v;
         };
         $head = $rows[0];
-        $calc = (int) $s($head, 'CALCULATEDSTATUS');
+        $calc = FidelioImporter::statusCalc($s($head, 'CALCULATEDSTATUS'), $s($head, 'CALCULATEDSTATUSTEXT'), $s($head, 'RESERVATIONSTATUS'));
         $status = self::STATUSES[$calc] ?? null;
         $arrival = FidelioImporter::date($s($head, 'ARRIVALDATE'));
         $departure = FidelioImporter::date($s($head, 'DEPARTUREDATE'));
@@ -64,6 +64,7 @@ final class LegacyStays
         }
         ksort($nights);
         $rooms = array_values(array_filter(array_column($nights, 'room')));
+        $count = max(1, (int) $s($head, 'NOOFROOMS'));   // çok odalı: tutar bütün odaların (gece tutarı oda başınadır)
         $cut = fn (?string $v, int $n) => $v === null ? null : mb_substr($v, 0, $n);
 
         return [
@@ -75,17 +76,24 @@ final class LegacyStays
             'room_number' => $cut($rooms ? end($rooms) : $s($head, 'ROOMNUMBER'), 20),
             'room_type_code' => $cut($s($head, 'ROOMTYPE'), 20), 'rate_code' => $cut($s($head, 'RATECODE'), 50),
             'adults' => (int) $s($head, 'NOOFADULTS'), 'children' => (int) $s($head, 'CHILDREN'),
-            'amount' => round(array_sum(array_column($nights, 'amount')), 2), 'currency_code' => $cut($currency, 10),
+            'rooms' => $count, 'amount' => round(array_sum(array_column($nights, 'amount')) * $count, 2), 'currency_code' => $cut($currency, 10),
             'agent_legacy_id' => $cut($s($head, 'AGENTNAME_ID'), 50), 'agent_name' => $cut($s($head, 'AGENTNAME') ?? $s($head, 'DISPAGENTNAME'), 150),
             'company_legacy_id' => $cut($s($head, 'COMPANYNAME_ID'), 50), 'company_name' => $cut($s($head, 'COMPANYNAME') ?? $s($head, 'DISPCOMPANYNAME'), 150),
             'status' => $status,
         ];
     }
 
-    /** Satırı yazar (aynı rezervasyon + profil varsa günceller). */
+    /**
+     * Satırı yazar (aynı rezervasyon + profil varsa günceller). Misafir satırında rezervasyonun misafiri Fidelio'da değiştiyse eski misafirin
+     * satırı silinir (rezervasyon başına tek misafir satırı).
+     */
     public static function store(array $values, ?int $profileId): void
     {
         $key = array_intersect_key($values, array_flip(['property_id', 'legacy_system', 'legacy_id', 'profile_legacy_id']));
+        if (($values['role'] ?? 'guest') === 'guest') {
+            DB::table(self::TABLE)->where('property_id', $key['property_id'])->where('legacy_system', $key['legacy_system'])->where('legacy_id', $key['legacy_id'])
+                ->where('role', 'guest')->where('profile_legacy_id', '<>', $key['profile_legacy_id'])->delete();
+        }
         $values = ['profile_id' => $profileId, 'updated_at' => now()] + $values;
         $id = DB::table(self::TABLE)->where($key)->value('id');
         $id ? DB::table(self::TABLE)->where('id', $id)->update($values) : DB::table(self::TABLE)->insert($values + ['created_at' => now()]);
@@ -127,14 +135,26 @@ final class LegacyStays
                     $legacy = (string) $rec->legacy_id;
                     $values = isset($known[$legacy]) ? null : self::values($propertyId, $legacy, self::expand((array) json_decode((string) $rec->data, true)), $base, $system);
                     $profileId = $values ? self::profileOf($propertyId, (string) $values['profile_legacy_id'], $system) : null;
-                    if ($values === null || ($profileId && DB::table('pms_profiles')->where('id', $profileId)->whereNotNull('anonymized_at')->exists())) {
-                        $out['removed'] += DB::table(self::TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)->where('legacy_id', $legacy)->delete();
-                        $out['skipped']++;
+                    // Anonimlik işlem içinde, profil kilitlenip ham kayıt yeniden bakılarak denetlenir: araya giren anonimleştirme satırı geri yazdırmaz
+                    $written = DB::transaction(function () use ($values, $profileId, $propertyId, $system, $legacy) {
+                        $anonymous = $profileId && DB::table('pms_profiles')->where('id', $profileId)->sharedLock()->value('anonymized_at') !== null;
+                        $raw = DB::table(LegacyRawRecords::TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)
+                            ->where('entity', 'reservations')->where('legacy_id', $legacy)->sharedLock()->exists();
+                        if ($values === null || $anonymous || ! $raw) {
+                            // RS PMS'te var ya da geçmiş değil: bütün satırlar; anonim misafir / ham kayıt yok: yalnız misafir satırı (ek misafirinki kalır)
+                            return -DB::table(self::TABLE)->where('property_id', $propertyId)->where('legacy_system', $system)->where('legacy_id', $legacy)
+                                ->when($values !== null, fn ($q) => $q->where('role', 'guest'))->delete();
+                        }
+                        self::store($values, $profileId);
 
-                        continue;
+                        return true;
+                    });
+                    if ($written === true) {
+                        $out['written']++;
+                    } else {
+                        $out['removed'] -= (int) $written;
+                        $out['skipped']++;
                     }
-                    DB::transaction(fn () => self::store($values, $profileId));
-                    $out['written']++;
                 }
             });
 
@@ -172,6 +192,18 @@ final class LegacyStays
      */
     public static function legacyIdsOf(int $profileId): array
     {
+        return DB::table('pms_profiles')->whereIn('id', self::mergedIds($profileId))->whereNotNull('legacy_id')->pluck('legacy_id')
+            ->map(fn ($v) => (string) $v)->unique()->values()->all();
+    }
+
+    /**
+     * Profil ve ona birleştirilmiş profiller (zincir). RS PMS birleştirmesi satırları taşır; Fidelio'daki birleştirme (MERGEDTO_PROFILE_ID,
+     * aktarımda merged_into_id) taşımaz: satır düşen profilde kalır, bu kimliklerle bulunur.
+     *
+     * @return list<int>
+     */
+    public static function mergedIds(int $profileId): array
+    {
         $ids = [$profileId];
         $frontier = [$profileId];
         for ($i = 0; $frontier && $i < 10; $i++) {
@@ -179,13 +211,30 @@ final class LegacyStays
             array_push($ids, ...$frontier);
         }
 
-        return DB::table('pms_profiles')->whereIn('id', $ids)->whereNotNull('legacy_id')->pluck('legacy_id')->map(fn ($v) => (string) $v)->unique()->values()->all();
+        return $ids;
     }
 
     /** Anonimleştirme: profilin (ve ona birleştirilmişlerin) geçmiş satırları silinir. */
     public static function forgetProfile(int $propertyId, int $profileId, array $legacyIds): int
     {
         return DB::table(self::TABLE)->where('property_id', $propertyId)
-            ->where(fn ($q) => $q->where('profile_id', $profileId)->when($legacyIds, fn ($w) => $w->orWhereIn('profile_legacy_id', $legacyIds)))->delete();
+            ->where(fn ($q) => $q->whereIn('profile_id', self::mergedIds($profileId))->when($legacyIds, fn ($w) => $w->orWhereIn('profile_legacy_id', $legacyIds)))->delete();
+    }
+
+    /**
+     * Birleştirmeden sonra: aynı konaklamanın profilde iki satırı kaldıysa (asıl misafir + ek misafir birleşti) misafir satırı kalır.
+     */
+    public static function dedupe(int $profileId): int
+    {
+        $n = 0;
+        $dupes = DB::table(self::TABLE)->where('profile_id', $profileId)->groupBy('property_id', 'legacy_system', 'legacy_id')->havingRaw('COUNT(*) > 1')
+            ->get(['property_id', 'legacy_system', 'legacy_id']);
+        foreach ($dupes as $d) {
+            $rows = DB::table(self::TABLE)->where('profile_id', $profileId)->where('property_id', $d->property_id)->where('legacy_system', $d->legacy_system)
+                ->where('legacy_id', $d->legacy_id)->orderByRaw("CASE WHEN role = 'guest' THEN 0 ELSE 1 END")->orderBy('id')->pluck('id')->all();
+            $n += DB::table(self::TABLE)->whereIn('id', array_slice($rows, 1))->delete();
+        }
+
+        return $n;
     }
 }
