@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **FD-1: iptal edilen para vardiyanın beklenen kasasından düşer:** folyodaki ters kayıt vardiyasız yazılıyordu, iptal edilen nakit kasa
+  kapanışında eksik görünüyordu. Ters kayıt artık işlemi yapanın açık vardiyasına, döviz tutarıyla yazılır (aslının vardiyası kapalıysa da).
+  Aktarılmış ödeme kopyası, bölünen paid-out ve paid-out düzeltmesi de aynı kuralda. Belge: docs/19. Test: `FinanceFixesTest`.
+- **FD-6: ters kayıt ve aktarım dövizi taşır:** ters kayıt, aktarım, bölme ve düzeltme satırları para birimini, döviz tutarını ve kuru
+  kaybediyordu; iptal edilen EUR depozito iade edilebiliyor, elde duran TRY depozito iade edilemiyordu. Girişte depozito → misafir defteri
+  aktarımı da para birimi başına yazılır. İade sınırı çevrilmiş ödemeyi alınmış saymaz (düzeltmeden önceki kayıtlarda da). Test: `FinanceFixesTest`.
 - **Fidelio aktarımı yeniden eskiye, küçük partilerle — ADAY 1: motor + profiller + rezervasyonlar (Geliştirici 1):** Yarım aylık dilim planı
   (eskiden yeniye, ay ay) kaldırıldı. Yerine varlık başına imleç geldi (`pms_fidelio_sync_cursors`; eski `pms_fidelio_sync_chunks` silindi,
   durum ters yöne çevrilemediği için taşınmadı, yeniden aktarım çift kayıt üretmez).

@@ -11,6 +11,7 @@ use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationOptionsService;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -117,7 +118,8 @@ class PostingService
         if ($kind === 'deposit' && $amount < 0 && ! \App\Domain\Migration\Center\SyncContext::syncing()) {
             $base = (string) \App\Domain\Core\Models\Property::query()->whereKey($folio->property_id)->value('base_currency');
             $currency = (string) (($attributes['foreign_currency'] ?? null) ?: $base);
-            $held = DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'deposit');
+            // çevrilmiş kayıt ve tersi net sıfırdır, sayılmaz (eski ters kayıtlar döviz taşımaz)
+            $held = DB::table('pms_postings')->where('folio_id', $folio->id)->where('ledger', 'deposit')->whereNull('reversed_by_id')->whereNull('reversal_of_id');
             if ($currency !== $base) {
                 $held = round(-(float) $held->where('foreign_currency', $currency)->sum('foreign_amount'), 2);
                 $refund = round(abs((float) ($attributes['foreign_amount'] ?? $amount)), 2);
@@ -164,7 +166,8 @@ class PostingService
                     'kind' => 'adjustment', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'reason_code_id' => $reasonCodeId,
                     'note' => $note, 'posted_by' => $userId, 'stay_date' => $original->stay_date, 'outlet_id' => $original->outlet_id,
                     'market_segment_id' => $original->market_segment_id, 'skip_tax' => true, 'tax_from' => $original,
-                ]);
+                    'cashier_shift_id' => $this->counterShift($original, $userId),
+                ] + self::foreignOf($original, -1));
             $original->update(['reversed_by_id' => $reversal->id]);
             // HATA-55: güvence depozitosu kesintisinin gelir / mahsup çifti birlikte çevrilir, kesinti geri alınır
             app(ReservationOptionsService::class)->onPostingReversed((int) $original->id, $userId);
@@ -199,7 +202,7 @@ class PostingService
                 'Aktarıldı: '.$original->description, [
                     'kind' => 'transfer', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'posted_by' => $userId,
                     'stay_date' => $original->stay_date, 'skip_tax' => true, 'tax_from' => $original,
-                ]);
+                ] + self::foreignOf($original, -1));
             $original->update(['reversed_by_id' => $out->id]);
 
             $moved = $this->write($target, $original->transactionCode, (float) $original->amount, (float) $original->quantity, $original->description, [
@@ -209,7 +212,7 @@ class PostingService
                 'origin_folio_id' => $original->origin_folio_id ?? $original->folio_id,
                 'origin_profile_id' => $original->origin_profile_id ?? $original->folio->payee_profile_id,
                 'skip_tax' => true, 'tax_from' => $original,
-            ] + ($original->kind === 'discount' ? ['discount_of_id' => $discountOfId ?? $original->discount_of_id,   // L1: indirim kodu ve notu (ücretsiz adet) kopyada kalır
+            ] + self::foreignOf($original) + ($original->kind === 'discount' ? ['discount_of_id' => $discountOfId ?? $original->discount_of_id,   // L1: indirim kodu ve notu (ücretsiz adet) kopyada kalır
                 'rebate_code_id' => $original->rebate_code_id, 'note' => $original->note] : [])
               + ($original->adjustment_of_id ? ['adjustment_of_id' => $original->adjustment_of_id, 'reason_code_id' => $original->reason_code_id, 'note' => $original->note] : []));
             if ($discount && (int) $discount->folio_id === (int) $original->folio_id && ! $discount->invoice_id) {
@@ -305,7 +308,8 @@ class PostingService
                 'outlet_id' => $original->outlet_id, 'market_segment_id' => $original->market_segment_id, 'package_id' => $original->package_id,
                 'origin_reservation_id' => $original->origin_reservation_id, 'origin_folio_id' => $original->origin_folio_id,
                 'origin_profile_id' => $original->origin_profile_id, 'skip_tax' => true, 'tax_from' => $original,
-            ]);
+                'cashier_shift_id' => $this->counterShift($original, $userId),   // paid-out düzeltmesi: geri alınan nakit kasaya girer
+            ] + self::foreignOf($original, $signed / $total));
         });
     }
 
@@ -351,6 +355,38 @@ class PostingService
         ]);
     }
 
+    /**
+     * Kasaya girmiş (vardiyalı) bir kaydın tersi / düzeltmesi hangi vardiyaya yazılır: kaydı yapan kullanıcının açık vardiyası — para o
+     * çekmeceden çıkar ya da girer; aslının vardiyası kapanmış olsa da kapanış belgesi değişmez. Aktarılmış kopyanın kendi vardiyası yoktur,
+     * aktarım zincirindeki asla bakılır. Vardiyasız kayıt (gece kapanışı, Simphony, eski sistem) vardiyasız kalır. Kullanıcısı olmayan işlemde
+     * aslının vardiyası kullanılır; o da kapalıysa kayıt reddedilir (lockOpen).
+     */
+    private function counterShift(Posting $original, ?int $userId): ?int
+    {
+        $shift = $original->cashier_shift_id;
+        for ($p = $original, $n = 0; ! $shift && $p?->transfer_from_id && $n < 50; $n++) {
+            $p = Posting::query()->find($p->transfer_from_id);
+            $shift = $p?->cashier_shift_id;
+        }
+        if (! $shift) {
+            return null;
+        }
+        $user = ($id = $userId ?? auth()->id()) ? User::query()->find($id) : null;
+
+        return $user ? (int) app(CashierService::class)->shiftFor((int) $original->property_id, $user)->id : (int) $shift;
+    }
+
+    /** Döviz alanları (para birimi, birim fiyat, tutar, kur) karşı kayda taşınır; tutar $factor ile (ters kayıtta −1). */
+    private static function foreignOf(Posting $original, float $factor = 1): array
+    {
+        if (! $original->foreign_currency) {
+            return [];
+        }
+
+        return ['foreign_currency' => $original->foreign_currency, 'foreign_unit_price' => $original->foreign_unit_price, 'exchange_rate' => $original->exchange_rate,
+            'foreign_amount' => $original->foreign_amount === null ? null : round((float) $original->foreign_amount * $factor, 2)];
+    }
+
     private function assertNotAdjusted(Posting $original): void
     {
         if (in_array($original->kind, ['charge', 'paid_out'], true) && abs($this->adjustedTotal($original)) >= 0.005) {
@@ -362,10 +398,11 @@ class PostingService
     private function splitRow(Posting $original, float $first, float $q1, float $q2, ?int $userId, array $extra): array
     {
         $code = $original->transactionCode;
+        $shift = ['cashier_shift_id' => $this->counterShift($original, $userId)];   // üç satır aynı vardiyada: net sıfır, parça sonradan çevrilebilir
         $out = $this->write($original->folio, $code, -(float) $original->amount, (float) $original->quantity, 'Bölündü: '.$original->description, [
             'kind' => 'split', 'ledger' => $original->ledger, 'reversal_of_id' => $original->id, 'posted_by' => $userId, 'stay_date' => $original->stay_date,
             'skip_tax' => true, 'tax_from' => $original,
-        ]);
+        ] + $shift + self::foreignOf($original, -1));
         $original->update(['reversed_by_id' => $out->id]);
 
         $total = (float) $original->amount;
@@ -381,14 +418,14 @@ class PostingService
         $foreign = $original->foreign_amount !== null ? round((float) $original->foreign_amount * $first / $total, 2) : null;
         $parts = [];
         foreach ([0, 1] as $i) {
-            $parts[] = $this->write($original->folio, $code, $amounts[$i], $i === 0 ? $q1 : $q2, $original->description, $extra[$i] + [
+            $parts[] = $this->write($original->folio, $code, $amounts[$i], $i === 0 ? $q1 : $q2, $original->description, $extra[$i] + $shift + [
                 'kind' => $original->kind, 'ledger' => $original->ledger, 'posted_by' => $userId, 'source' => $original->source, 'reference' => $original->reference,
                 'stay_date' => $original->stay_date, 'reservation_night_id' => $original->reservation_night_id, 'outlet_id' => $original->outlet_id,
                 'market_segment_id' => $original->market_segment_id, 'package_id' => $original->package_id, 'note' => $original->note,
                 'rebate_code_id' => $original->rebate_code_id, 'discount_of_id' => $original->discount_of_id,
                 'origin_reservation_id' => $original->origin_reservation_id, 'origin_folio_id' => $original->origin_folio_id, 'origin_profile_id' => $original->origin_profile_id,
                 'tax_exemption_id' => $original->tax_exemption_id, 'tax_parts' => $taxes[$i],
-                'foreign_currency' => $original->foreign_currency, 'exchange_rate' => $original->exchange_rate,
+                'foreign_currency' => $original->foreign_currency, 'foreign_unit_price' => $original->foreign_unit_price, 'exchange_rate' => $original->exchange_rate,
                 'foreign_amount' => $foreign === null ? null : ($i === 0 ? $foreign : round((float) $original->foreign_amount - $foreign, 2)),
             ]);
         }

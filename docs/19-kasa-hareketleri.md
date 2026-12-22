@@ -68,3 +68,10 @@ gece kapanışı ekranındaki "Oda ücretleri" adımının altında atlanan sat�
 Misafir adına kasadan verilen nakit (ör. taksi, kargo) paid-out tipindeki departman koduyla (Fidelio 800) folyoya borç yazılır
 (Kasa → Harcama; vergisiz). Kasa kapanışında ayrı sayılacak satır açılmaz: tutar nakit ödeme kodunun (900) TL satırından düşer
 ve vardiyanın harcama listesinde görünür. Kasiyer raporu (Raporlar → Kasa) paid-out kodunu ayrı satırda gösterir.
+
+## Kasaya girmiş kaydın iptali ve düzeltmesi (FD-1)
+
+- Vardiyalı bir ödeme, depozito ya da paid-out ters kayıtla çevrilince ters kayıt **işlemi yapan kullanıcının açık vardiyasına** yazılır
+  (yoksa açılır) ve beklenen kasadan döviziyle düşer. Aslının vardiyası kapanmışsa da böyledir: kapanış raporu değişmez, para bugün çıkar.
+- Başka pencereye aktarılmış ödemenin kopyası çevrilince de kasadan düşer (aktarım zincirindeki asla bakılır). Aktarımın kendisi kasayı değiştirmez.
+- Paid-out bölme ve kısmi düzeltme (Adjust) aynı kurala uyar. Vardiyasız kayıtlar (gece kapanışı, Simphony, eski sistem) vardiyasız çevrilir.
