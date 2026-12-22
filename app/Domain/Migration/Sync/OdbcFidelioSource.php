@@ -259,14 +259,15 @@ class OdbcFidelioSource implements FidelioSource
     }
 
     /** Tek kimlikte tavan aşılırsa sayfa sayfa okunan alt view'lar: varlık → [sıralama anahtarları] (NULL'a dayanıklı sıra, ROWNUM aralığı) */
-    public const PAGE_KEYS = ['links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE']];
+    public const PAGE_KEYS = ['identities' => ['GELISTARIHI2', 'YDET_ID'], 'links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE']];
 
     /** Sayfa büyüklüğü (tek kimliğin alt satırları) */
     public const SUB_PAGE = 200;
 
     /**
      * Kimlik listesinin satırları. Satır tavanına değilirse liste ikiye bölünüp yeniden okunur; tek kimlik tavanı aşıyorsa (çok bağlı
-     * acenta) bağ / kart satırları anahtar sırasıyla sayfa sayfa okunur, kimlik bildiriminde yalnız en son geliş gerekir (ilk satır).
+     * acenta, çok gelişli misafir) kimlik bildirimi / bağ / kart satırları anahtar sırasıyla sayfa sayfa okunur: bütün satırlar ham kayda girer
+     * ve her satırın plakası yazılır (inceleme Dev3-4; eskiden kimlik bildiriminde yalnız ilk satır okunuyordu).
      * Başka varlıkta tek kimlik tavanı aşarsa hata kalır (parti yeniden denenir, sonra duraklar; veri sessizce kesilmez).
      *
      * @param  list<string>  $ids
@@ -281,9 +282,6 @@ class OdbcFidelioSource implements FidelioSource
                 $half = (int) ceil(count($ids) / 2);
 
                 return array_merge($this->readIds($entity, array_slice($ids, 0, $half)), $this->readIds($entity, array_slice($ids, $half)));
-            }
-            if ($entity === 'identities') {
-                return $this->rows($this->firstRowSql($entity, $ids[0]));
             }
             if (! isset(self::PAGE_KEYS[$entity])) {
                 throw $e;
@@ -319,17 +317,6 @@ class OdbcFidelioSource implements FidelioSource
 
         return 'SELECT * FROM (SELECT T.*, ROWNUM AS PAGE_RN FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.')'
             .' ORDER BY '.$order.') T WHERE ROWNUM <= '.$hi.') WHERE PAGE_RN > '.$offset;
-    }
-
-    /** Tek kimliğin view sırasındaki ilk satırı (kimlik bildiriminde en son geliş). */
-    public function firstRowSql(string $entity, string $id): string
-    {
-        [$view, , $order, $idColumn] = $this->view($entity);
-        if (! ctype_digit($id)) {
-            throw new RuntimeException('Geçersiz kimlik: '.$id);
-        }
-
-        return 'SELECT * FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.$id.') ORDER BY '.$order.') WHERE ROWNUM <= 1';
     }
 
     /**

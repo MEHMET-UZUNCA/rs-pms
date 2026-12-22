@@ -33,7 +33,8 @@ class FidelioCompletion
 
     public const ACTIONS = ['start', 'pause', 'resume', 'restart'];
 
-    public const DEFAULT_BATCH = 200;
+    /** 317 bin profilde dakikada bir partiyle tur ~5,5 saat (200 ile ~26 saat; inceleme Dev3-5) */
+    public const DEFAULT_BATCH = 1000;
 
     public const MIN_BATCH = 10;
 
@@ -67,7 +68,7 @@ class FidelioCompletion
 
         return array_merge(['status' => 'idle', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'inventory_to' => null, 'inventory_done' => false,
             'batch' => self::DEFAULT_BATCH, 'failures' => 0, 'last_error' => null, 'last_rows' => 0, 'last_run_at' => null, 'notes' => [],
-            'started_at' => null, 'finished_at' => null] + array_fill_keys(self::COUNTERS, 0), (array) json_decode((string) $raw, true));
+            'started_at' => null, 'finished_at' => null, 'round' => 0] + array_fill_keys(self::COUNTERS, 0), (array) json_decode((string) $raw, true));
     }
 
     /** Ekrandaki ilerleme: aktarılmış profil / rezervasyon sayısı ve kalan */
@@ -107,22 +108,40 @@ class FidelioCompletion
         if (! in_array($action, self::ACTIONS, true)) {
             throw new \InvalidArgumentException('Bilinmeyen işlem: '.$action);
         }
-        $s = $this->state($propertyId);
-        $s = match ($action) {
+
+        return DB::transaction(function () use ($propertyId, $action, $userId, $batch) {
+            $this->lockRow($propertyId);
+            $s = $this->state($propertyId);
+            $s = $this->apply($s, $action);
+            if ($batch !== null) {
+                $s['batch'] = max(self::MIN_BATCH, min(self::MAX_BATCH, $batch));
+            }
+            $this->put($propertyId, $s, $userId);
+
+            return $s;
+        });
+    }
+
+    /** Ayar satırını kilitler (yoksa açar): denetim ve parti sonu yazımı sırayla. */
+    private function lockRow(int $propertyId): void
+    {
+        DB::table('pms_settings')->insertOrIgnore(['property_id' => $propertyId, 'key' => self::KEY, 'value' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::KEY)->lockForUpdate()->value('id');
+    }
+
+    /** @param array<string, mixed> $s @return array<string, mixed> */
+    private function apply(array $s, string $action): array
+    {
+        return match ($action) {
             'start' => ['status' => 'running', 'phase' => $s['status'] === 'done' ? 'profiles' : $s['phase'], 'failures' => 0, 'finished_at' => null,
                 'started_at' => $s['started_at'] ?? now()->toDateTimeString()] + $s,
             'resume' => ['status' => 'running', 'failures' => 0, 'finished_at' => null, 'started_at' => $s['started_at'] ?? now()->toDateTimeString()] + $s,
             'pause' => ['status' => $s['status'] === 'running' ? 'paused' : $s['status']] + $s,
-            'restart' => ['status' => 'running', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'inventory_to' => null, 'inventory_done' => false,
+            // Tur numarası: sürmekte olan parti sonunda eski konumu yazmaz (inceleme Dev3-3)
+            'restart' => ['round' => (int) $s['round'] + 1, 'status' => 'running', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'inventory_to' => null, 'inventory_done' => false,
                 'failures' => 0, 'last_error' => null, 'notes' => [], 'started_at' => now()->toDateTimeString(), 'finished_at' => null]
                 + array_fill_keys(self::COUNTERS, 0) + $s,
         };
-        if ($batch !== null) {
-            $s['batch'] = max(self::MIN_BATCH, min(self::MAX_BATCH, $batch));
-        }
-        $this->put($propertyId, $s, $userId);
-
-        return $s;
     }
 
     /**
@@ -156,13 +175,23 @@ class FidelioCompletion
                 Log::warning('Fidelio tamamlama partisi ('.$s['phase'].') hata verdi ('.$failures.'/'.self::MAX_FAILURES.'): '.SafeError::of($e));
             }
             $s['last_run_at'] = now()->toDateTimeString();
-            // Parti sürerken duraklatıldıysa duraklatılmış kalır
-            if ($this->state($propertyId)['status'] === 'paused') {
-                $s['status'] = 'paused';
-            }
-            $this->put($propertyId, $s, $userId);
 
-            return $s;
+            return DB::transaction(function () use ($propertyId, $s, $userId) {
+                // Parti sürerken verilen denetim korunur: baştan alındıysa (tur değişti) bu partinin ilerlemesi yazılmaz; duraklatma ve parti
+                // büyüklüğü ekrandaki gibi kalır.
+                $this->lockRow($propertyId);
+                $now = $this->state($propertyId);
+                if ((int) $now['round'] !== (int) $s['round']) {
+                    return $now;
+                }
+                $s['batch'] = $now['batch'];
+                if ($now['status'] === 'paused') {
+                    $s['status'] = 'paused';
+                }
+                $this->put($propertyId, $s, $userId);
+
+                return $s;
+            });
         } finally {
             if ($owner === null) {
                 $lock->release();

@@ -296,10 +296,16 @@ class FakeFidelioSource implements FidelioSource
     /** @var list<array{0: string, 1: int}> kimlik sorguları: varlık, kimlik sayısı */
     public array $byIds = [];
 
+    /** Alt view okunurken (ör. o sırada ekranda "Baştan") @var (\Closure(string): void)|null */
+    public ?\Closure $onIds = null;
+
     public function rowsByIds(string $entity, array $ids): iterable
     {
         $this->guard('rowsByIds');
         $this->byIds[] = [$entity, count($ids)];
+        if ($this->onIds) {
+            ($this->onIds)($entity);
+        }
         if ($entity === 'cards' && $this->failCards) {
             throw new \RuntimeException('ORA-00942: table or view does not exist');
         }

@@ -403,8 +403,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Profil partisi:** birleştirme hedefi ve ana kişi çoğu kez daha eski bir profildir. Partide yoksa önce kimlikle getirilir, bağlantı kopmaz.
 - **Profil ayrıntısı** (her partide, yalnız partinin kimlikleriyle). Bir alt okuma (kimlik bildirimi, bağ, kart, ek misafir, konaklama
   geçmişi) hata verirse ya da satır tavanına değerse bütün parti geri alınır ve yeniden denenir (yukarıdaki hata kuralı). Tavanda kimlik
-  listesi ikiye bölünüp okunur; tek profil tavanı aşarsa (çok bağlı acenta) bağları ve kartları anahtar sırasıyla 200'lük sayfalarla,
-  kimlik bildiriminde yalnız en son geliş okunur. Sayfa NULL'a dayanıklıdır: Oracle boş metni NULL saydığı için sıra
+  listesi ikiye bölünüp okunur; tek profil tavanı aşarsa (çok bağlı acenta, çok gelişli misafir) bağları, kartları ve kimlik
+  bildirimleri (`GELISTARIHI2`, `YDET_ID` sırasıyla) anahtar sırasıyla 200'lük sayfalarla okunur; hiçbir satır kesilmez. Sayfa NULL'a dayanıklıdır: Oracle boş metni NULL saydığı için sıra
   `NVL(TO_CHAR(anahtar), CHR(1))` ile, sayfa ROWNUM aralığıyla (`… ROWNUM AS PAGE_RN … WHERE ROWNUM <= üst) WHERE PAGE_RN > alt`; OFFSET
   kullanılmaz) alınır; boş değerli ya da eş anahtarlı satırlar sayfa sınırında kaybolmaz. Yalnız view yokluğu (ORA-00942: kurulmamış ya da izin verilmemiş) geçilir:
   ekranın üstünde kalıcı uyarı olur, izin verilince profiller en yeniden başlatılır.
@@ -738,7 +738,8 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
 **Tamamlama imleci** (Ayarlar → Fidelio aktarımı → *Tamamlama*; `php artisan pms:fidelio-complete`): daha önce aktarılmış profillere ve
 rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. Üç aşama sırayla:
 
-1. Profiller: RS PMS profilleri id sırasıyla, partide en çok 200 (10–1000, `--batch`); kimlik bildirimi, bağ, kart.
+1. Profiller: RS PMS profilleri id sırasıyla, partide en çok 1000 (10–1000, `--batch`); kimlik bildirimi, bağ, kart. Dakikada bir partiyle
+   317 bin profil ~5,5 saatte gezilir (200'lük partiyle ~26 saat). Alt view dilimi bütün profil eşlemesini okumaz, yalnız dilimin profillerini.
 2. Rezervasyonlar: aktarılmış rezervasyonlar id sırasıyla; gecelerinin promosyonları ve sanal numaraları.
 3. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler; iki view'da da satır gelmeyen ilk dilimde biter, sonra yeniden okunmaz.
 
@@ -748,4 +749,10 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
 - Önce view'lar okunur, sonra kısa işlemlerle (25 profil, 100 gece / rezervasyon) yazılır. Okuma hata verirse hiçbir şey yazılmaz, konum ilerlemez; üç hatadan sonra
   imleç duraklar. View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
 - Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* yazılanı
-  silmez, profilleri yeniden gezer.
+  silmez, profilleri yeniden gezer. Denetim (başlat, duraklat, baştan, parti büyüklüğü) ayar satırının kilidi altında yazılır; parti sonu
+  durumu kilit altında yeniden okur, yalnız kendi ilerlemesini yazar. Parti sürerken *Baştan* basılırsa (tur numarası değişir) o partinin
+  ilerlemesi yazılmaz, eski konum geri gelmez.
+- Kilit sırası ekranlarla ortaktır (rezervasyon → oda → oda tipi → profil): kimlik bildirimi dilimi plakasını yazacağı rezervasyonları
+  profillerden önce kilitler. Rezervasyonlar gece kimliğiyle (`pms_reservation_nights.legacy_id`, dizin `pms_res_nights_legacy_idx`) tek
+  sorguda bulunur. Dizin yeniden çalıştırılabilir göçle, MariaDB'de çevrimiçi (`ALGORITHM=INPLACE, LOCK=NONE`) eklenir; yerel ölçüm:
+  1 milyon gecede 1,3 sn (EXPLAIN: type=ref, dizin kullanılıyor; önce type=ALL).

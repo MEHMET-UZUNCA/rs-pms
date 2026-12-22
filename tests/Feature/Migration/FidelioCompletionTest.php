@@ -224,4 +224,41 @@ class FidelioCompletionTest extends DomainTestCase
         $this->actingAs($user)->post(route('setup.fidelio-sync.completion', 'pause'))->assertRedirect();
         $this->assertSame('paused', app(FidelioCompletion::class)->state($this->property)['status']);
     }
+
+    /** İnceleme Dev3-3: parti sürerken "Baştan" basılırsa parti sonu eski konumu yazmaz; o sırada verilen parti büyüklüğü de kalır. */
+    public function test_restart_during_a_batch_is_not_overwritten_by_the_batch_end(): void
+    {
+        $this->importProfiles();
+        $completion = app(FidelioCompletion::class);
+        $this->assertSame(1000, $completion->state($this->property)['batch'], 'varsayılan parti 1000 (317 bin profil ≤ 6 saat)');
+        $completion->control($this->property, 'start', null, 10);
+
+        $this->source->onIds = function (string $part) use ($completion) {
+            if ($part === 'identities') {
+                $this->source->onIds = null;
+                $completion->control($this->property, 'restart', null, 50);
+            }
+        };
+        $s = $completion->runBatch($this->property);
+        $this->assertSame([0, 0, 'profiles', 50, 1], [$s['last_id'], $s['processed'], $s['phase'], $s['batch'], $s['round']]);
+        $this->assertSame($s, $completion->state($this->property));
+    }
+
+    /** İnceleme Dev3-5: alt view dilimi bütün profil eşlemesini okumaz (dilimin profilleri kilitlenirken okunur). */
+    public function test_child_slices_read_only_the_profiles_they_touch(): void
+    {
+        $this->importProfiles();
+        $this->source->identities = [self::kbs('3001', '10000000146', '2024-05-01')];
+        $full = 0;
+        DB::listen(function ($q) use (&$full) {
+            if (preg_match('/from .pms_profiles. where .property_id. = \\? and .legacy_system. = \\?$/i', $q->sql)) {
+                $full++;
+            }
+        });
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $completion->runBatch($this->property);
+        $this->assertSame(0, $full);
+        $this->assertSame('FATMA', DB::table('pms_profiles')->where('id', $this->profileId('3001'))->value('mother_name'));
+    }
 }

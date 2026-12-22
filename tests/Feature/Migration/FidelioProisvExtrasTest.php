@@ -10,6 +10,7 @@ use App\Domain\NightAudit\Services\DailyStatistics;
 use App\Domain\Rates\Services\AvailabilityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Domain\DomainTestCase;
 
 /**
@@ -140,7 +141,7 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $this->assertNotNull(LegacyRawRecords::get($this->property, 'ooo_beds', '2026-11-19'));
         $this->assertNull(LegacyRawRecords::get($this->property, 'ooo_beds', '2026-12-05'), 'RS PMS\'in kendi günleri okunmaz');
         $gaps = DB::table('pms_legacy_field_gaps')->whereIn('view_name', ['PRO_ISV_DAILY_ROOMBED_RMTYP', 'PRO_ISV_OOOROOMBEDS_ROOMTYPE'])
-            ->whereNotIn('kind', ['columns', 'seen'])->orderBy('column_name')->get(['column_name', 'kind', 'n'])->map(fn ($g) => $g->column_name.':'.$g->kind)->all();
+            ->whereNotIn('kind', ['columns', 'seen'])->orderBy('column_name')->get(['column_name', 'kind'])->map(fn ($g) => $g->column_name.':'.$g->kind)->all();
         $this->assertSame(['NOOFBEDS:differs', 'ROOMTYPE_ID:unknown_code'], $gaps);
 
         // İstatistik bu envanterden hesaplanır (pms:statistics-backfill yolu)
@@ -180,5 +181,40 @@ class FidelioProisvExtrasTest extends DomainTestCase
         }
         OdbcFidelioSource::assertBounded($odbc->idsSql('promotions', ['800001', '800002']));
         $this->assertStringContainsString('PRO_ISV_VIRTUALNUMBERS WHERE RESERVATION_ID IN (9001)', $odbc->idsSql('virtual_numbers', ['9001']));
+    }
+
+    /** İnceleme Dev3-4: tek profilin bildirimi satır tavanını aşarsa bütün satırlar sayfa sayfa okunur (eskiden yalnız ilki). */
+    public function test_identity_rows_over_the_cap_are_paged_not_cut(): void
+    {
+        $odbc = new class(['schema' => 'PROISV']) extends OdbcFidelioSource
+        {
+            public array $sql = [];
+
+            protected function rows(string $sql): array
+            {
+                $this->sql[] = $sql;
+                $all = array_map(fn ($i) => ['PROFILE_ID' => '3001', 'GELISTARIHI2' => sprintf('2020-01-%02d', $i % 28 + 1), 'YDET_ID' => (string) (5000 + $i)], range(1, 260));
+                if (preg_match('/PAGE_RN > (\d+)/', $sql, $m)) {
+                    return array_map(fn ($r) => $r + ['PAGE_RN' => 0], array_slice($all, (int) $m[1], self::SUB_PAGE));
+                }
+
+                return $all;   // kimlik listesi sorgusu: tavan (50 + 1) aşılır
+            }
+        };
+        $rows = iterator_to_array($odbc->rowsByIds('identities', ['3001']), false);
+        $this->assertCount(260, $rows);
+        $this->assertCount(260, array_unique(array_column($rows, 'YDET_ID')));
+        $this->assertArrayNotHasKey('PAGE_RN', $rows[0]);
+        $this->assertStringContainsString('ORDER BY NVL(TO_CHAR(GELISTARIHI2), CHR(1)), NVL(TO_CHAR(YDET_ID), CHR(1))', $odbc->sql[1]);
+        $this->assertSame('2020-01-28', $rows[0]['GELISTARIHI2'], 'en son geliş önde (view sırası)');
+    }
+
+    /** İnceleme Dev3-2: gece kimliği dizini (yeniden çalıştırılabilir göç) */
+    public function test_reservation_night_legacy_id_is_indexed(): void
+    {
+        $this->assertTrue(Schema::hasIndex('pms_reservation_nights', 'pms_res_nights_legacy_idx'));
+        $migration = require base_path('database/migrations/2026_12_30_100000_reservation_night_legacy_id_index.php');
+        $migration->up();   // ikinci kez: geçilir
+        $this->assertTrue(Schema::hasIndex('pms_reservation_nights', ['property_id', 'legacy_id']));
     }
 }

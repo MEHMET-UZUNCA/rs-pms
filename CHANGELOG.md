@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Tamamlama imleci inceleme düzeltmeleri (Dev3, 0b1d5e7c):** kimlik bildirimi dilimi plakasını yazacağı rezervasyonları profillerden
+  önce kilitler (ortak sıra rezervasyon → oda → oda tipi → profil; ekranla 1213 yok). `pms_reservation_nights` (property_id, legacy_id)
+  dizini (yeniden çalıştırılabilir, MariaDB'de çevrimiçi; 1 milyon gecede 1,3 sn) ve dilimin gecelerini tek sorguda bulma. Denetim ve parti
+  sonu ayar satırının kilidi altında; parti sürerken *Baştan* basılırsa parti sonu eski konumu yazmaz (tur numarası), o sırada verilen
+  parti büyüklüğü kalır. Tek profilin 50'den çok kimlik bildirimi sayfa sayfa okunur (eskiden yalnız ilki). Alt view dilimi bütün profil
+  eşlemesini okumaz; varsayılan parti 1000 (317 bin profil ~5,5 saat). Belge: docs/06 §6.6, §6.10. Test: `FidelioCompletionTest`,
+  `FidelioProisvExtrasTest`, `FidelioLockRaceTest` (MariaDB). (M.U)
 - **Gece promosyonları, sanal dahili numaralar ve geçmiş oda / OOO envanteri (proisv-tam 2. parça):** tamamlama imlecine iki aşama
   eklendi. Rezervasyonlar: `PRO_ISV_PROMOTIONS` geceye bağlanır (tutarlar olduğu gibi; gece fiyatı ve folyo değişmez; yeni promosyon
   kodu pasif ve 0 değerli açılır, var olana dokunulmaz; kural kodu / adı / türü aynen, Veri farkı'nda "Eşleme doğrulanacak"),

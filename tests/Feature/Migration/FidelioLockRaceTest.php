@@ -388,4 +388,31 @@ class FidelioLockRaceTest extends TestCase
             $this->assertSame($big->id, (int) DB::table('pms_profiles')->where('id', $small->id)->value('merged_into_id'));
         }
     }
+
+    /**
+     * Kimlik bildirimi dilimi plakayı rezervasyona yazar: rezervasyonu profilden önce kilitler (ortak sıra; inceleme Dev3-1). Ekran gibi önce
+     * rezervasyonu, sonra profili kilitleyen işlem yalnız bekler (eskiden dilim profili tutarken rezervasyonu istiyordu: 1213).
+     */
+    public function test_identity_slice_locks_the_plate_reservation_before_the_profile(): void
+    {
+        $this->listen();
+        $importer = fn (string $entity, array $rows) => app(FidelioImporter::class)->importFrom($entity, $this->property, $rows, 'test', ['from' => '2026-11-01']);
+        $importer('profiles', [$this->profileRow()]);
+        $importer('reservations', $this->rows('905', '2026-12-05', '2026-12-07'));
+        $res = (int) DB::table('pms_reservations')->where('legacy_id', '905')->value('id');
+        $profile = (int) DB::table('pms_profiles')->where('legacy_id', '1002')->value('id');
+        $night = (string) DB::table('pms_reservation_nights')->where('reservation_id', $res)->orderBy('stay_date')->value('legacy_id');
+        $this->assertNotSame('', $night);
+        $kbs = ['PROFILE_ID' => '1002', 'GELISTARIHI2' => '2026-12-05', 'GELISTARIHI' => '2026-12-05', 'YDET_ID' => $night, 'ARACPLAKANO' => 'LK 905', 'BABAADI' => 'ALI'];
+
+        $this->assertSame(['ok', 'ok'], $this->duringImport('/pms_profiles.*for update/i', fn () => $importer('identities', [$kbs]), function () use ($res, $profile) {
+            DB::transaction(function () use ($res, $profile) {
+                DB::table('pms_reservations')->where('id', $res)->lockForUpdate()->value('id');
+                usleep(300_000);
+                DB::table('pms_profiles')->where('id', $profile)->lockForUpdate()->value('id');
+                DB::table('pms_reservations')->where('id', $res)->update(['adults' => 3]);
+            });
+        }));
+        $this->assertSame(['LK 905', 3], [DB::table('pms_reservations')->where('id', $res)->value('vehicle_plate'), (int) DB::table('pms_reservations')->where('id', $res)->value('adults')]);
+    }
 }
