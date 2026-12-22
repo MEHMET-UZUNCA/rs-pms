@@ -390,8 +390,9 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertLessThanOrEqual(200, max(array_map(fn ($w) => (int) ($w['span'] ?? 0), array_slice($this->source->windows, 1))));   // Oracle'a dar pencere
 
         // Tarih penceresi: saatte bir profil, 366 günlük pencere dolu gelir → gün sayısı gördüğü 2-3 güne iner
-        $sync->configure($this->property, 'profiles', ['strategy' => 'date', 'start_date' => '2020-01-14']);
-        $sync->control($this->property, 'profiles', 'restart');
+        $sync->configure($this->property, 'profiles', ['strategy' => 'date']);
+        $sync->control($this->property, 'profiles', 'restart');   // en yeniden başlatma başlangıç tarihini de siler: tarih sonra verilir
+        $sync->configure($this->property, 'profiles', ['start_date' => '2020-01-14']);
         $set(['window_days' => 366]);
         $c = $sync->runBatch($this->property, 'profiles');
         $this->assertSame(50, (int) $c->last_rows);
@@ -879,5 +880,23 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->batchUntilDone('profiles');
         $this->assertSame($this->d(0), substr((string) $sync->cursor($this->property, 'profiles')->stats_cutoff, 0, 10));
         $this->assertSame(3, ProfileStatistics::for($p)['stays']);
+    }
+
+    /** "En yeniden başla": elle verilmiş başlangıç kimliği sıfırlanır, gerçekten en yeni kayıttan başlar. */
+    public function test_restart_from_newest_resets_the_start_id(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(40));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 10, 'start_batch' => 10, 'min_batch' => 5, 'adaptive' => false, 'strategy' => 'id']);
+        $sync->configure($this->property, 'profiles', ['start_id' => '5020']);
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(['5020', '5011'], [$c->start_id, $c->last_id]);
+        $sync->control($this->property, 'profiles', 'restart');
+        $this->assertNull($sync->cursor($this->property, 'profiles')->start_id);
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(['5040', '5031'], [$c->start_id, $c->last_id]);   // en yeni kayıttan
     }
 }

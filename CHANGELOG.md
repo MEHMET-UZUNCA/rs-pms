@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio "En yeniden başla" gerçekten en yeniden başlar** (yeniden inceleme): elle verilmiş başlangıç kimliği / tarihi de silinir,
+  en büyük kimlik yeniden okunur. (M.U)
 - **Fidelio: profil ve rezervasyon geçişi aynı istatistik kesimini kullanır** (yeniden inceleme Y8): rezervasyon partileri, içerideki
   misafirler ve canlı eşitleme de donmuş `stats_cutoff`'u kullanır. Kesimden sonra ayrılıp Fidelio'da çıkış yapmış, RS PMS'e gelmemiş
   konaklamalar rezervasyon başına özetle `pms_legacy_late_stays`'e yazılıp profil özetine eklenir: arada ayrılan misafir ne kaybolur ne

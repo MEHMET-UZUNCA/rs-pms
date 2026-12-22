@@ -234,7 +234,9 @@ class FidelioSyncService
             'catchup' => $c->status === 'done' && $c->strategy === 'id' && $c->start_id !== null   // yalnız bitmiş varlıkta (ekranla aynı kural)
                 ? ['status' => 'active', 'phase' => 'id', 'floor_id' => $c->start_id, 'start_id' => null, 'last_id' => null, 'failures_in_row' => 0, 'last_error' => null]
                 : throw new \InvalidArgumentException(__('pms.fidelio_sync.err_catchup')),
+            // En yeniden: elle verilmiş başlangıç kimliği / tarihi de silinir, en büyük kimlik (en yeni tarih) yeniden okunur
             'restart' => ['status' => $c->status === 'stopped' ? 'stopped' : 'active', 'phase' => self::firstPhase($entity, (string) $c->strategy), 'last_key' => null, 'last_id' => null,
+                'start_id' => null, 'start_date' => null,
                 'window_to' => null, 'floor_id' => null, 'windows' => 0, 'window_ms_total' => 0, 'in_house_ids' => null,
                 'failures_in_row' => 0, 'last_error' => null, 'last_note' => null, 'batches' => 0, 'processed' => 0, 'created' => 0, 'updated' => 0,
                 'skipped' => 0, 'failed' => 0, 'duration_ms_total' => 0, 'details' => null, 'batch_size' => max((int) $c->min_batch, min((int) $c->max_batch, (int) $c->start_batch)),

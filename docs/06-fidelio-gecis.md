@@ -156,8 +156,9 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   sıralama yalnız pencerenin içinde yapılır, dış sorgu `ROWNUM <= n` ile keser. Strateji varlık başına seçilir:
   - **Kimlik aralığı** (varsayılan, otel kararı): `… WHERE PROFILE_ID < :üst AND PROFILE_ID >= :üst − :genişlik ORDER BY PROFILE_ID DESC) WHERE ROWNUM <= 100`.
     - Başlangıç en büyük kimliktir (`SELECT MAX(PROFILE_ID)`, birincil anahtar indeksinden; canlıda 217594). Bir kez okunur, imlece
-      yazılır (`start_id`); ekrandaki *Başlangıç ID* ile elle de girilebilir. *En yeniden başla* aynı başlangıçtan başlar;
-      alan boşaltılıp kaydedilirse en büyük kimlik yeniden okunur.
+      yazılır (`start_id`); ekrandaki *Başlangıç ID* ile elle de girilebilir. *En yeniden başla* başlangıcı da
+      siler (elle girilmiş başlangıç ID / tarihi dahil) ve gerçekten en yeni kayıttan başlar: en büyük kimlik yeniden okunur. Alan boşaltılıp
+      kaydedilirse de aynısı olur.
     - Parti dolarsa sıradaki pencerenin üstü okunan en küçük kimliktir; dolmazsa pencerenin altına geçilir. Kimlik 1'e inince *Bitti*.
       "Dolu" pencere sorgusunun döndürdüğü satır sayısıyla anlaşılır (ROWNUM tavanına değdi mi), ayrık kimlik sayısıyla değil: view aynı
       kimliği birden çok satırla döndürse de pencerenin geri kalanı atlanmaz.
