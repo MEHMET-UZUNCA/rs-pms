@@ -188,7 +188,107 @@ final class FidelioColumns
             'GENDER' => 'Türetilir (pms_profiles.gender)',
             'BIRTHDAY' => 'Türetilir (pms_profiles.birth_date)',
         ],
+        'PRO_GIYKIMBIL' => [
+            'SIRANO' => 'Kullanılmaz (liste sıra no)',
+            'PROFILE_ID' => 'pms_profiles.legacy_id',
+            'YDET_ID' => 'pms_reservation_nights.legacy_id',
+            'TCKIMLIKNO' => 'pms_profile_identities.document_number',
+            'HES_CODE' => 'pms_profile_identities.registry.hes_code (geçmiş kayıt)',
+            'SOYADI' => 'pms_profiles.last_name',
+            'ADI' => 'pms_profiles.first_name',
+            'BABAADI' => 'pms_profiles.father_name',
+            'ANAADI' => 'pms_profiles.mother_name',
+            'DOGUMYERI' => 'pms_profiles.birth_place',
+            'DOGUMTARIHI' => 'pms_profiles.birth_date',
+            'DOGUMTARIHI2' => 'Türetilir',
+            'XCMS_XCOU_ID_NATION' => 'pms_countries.legacy_id',
+            'UYRUGU' => 'pms_profiles.nationality_code',
+            'UYRUK_KODU' => 'pms_countries.kbs_code',
+            'KIMLIKBELGESITURU' => 'Ham kayıt (belge türü kodları görülünce eşlenecek)',
+            'KIMLIKSERINO' => 'pms_profile_identities.serial_number',
+            'NUFUSAKAYITLIOLDUGUIL' => 'pms_profile_identities.registry.il',
+            'NUFUSAKAYITLIOLDUGUILCE' => 'pms_profile_identities.registry.ilce',
+            'NUFUSAKAYITLIOLDUGUMAHALLE' => 'pms_profile_identities.registry.mahalle',
+            'NUFUSCILT' => 'pms_profile_identities.registry.cilt',
+            'NUFUSAILESIRA' => 'pms_profile_identities.registry.aile_sira',
+            'NUFUSSIRANO' => 'pms_profile_identities.registry.sira_no',
+            'CINSIYET' => 'pms_profiles.gender (E erkek / K kadın; boşsa)',
+            'MEDENIHALI' => 'pms_profiles.marital_status (E evli / B bekâr; boşsa; diğer kod görülünce: widowed / divorced)',
+            'ISI' => 'pms_profiles.occupation',
+            'IKAMETADRESI' => 'pms_profile_addresses (home; profilin adresi yoksa)',
+            'TELEPHONE' => 'pms_profile_communications (phone; yoksa)',
+            'MOBILETELEPHONE' => 'pms_profile_communications (mobile; yoksa)',
+            'GELISTARIHI' => 'Türetilir (checked_in_at)',
+            'GELISTARIHI2' => 'Türetilir (checked_in_at)',
+            'AYRILISTARIHI' => 'Türetilir (checked_out_at)',
+            'AYRILISTARIHI2' => 'Türetilir (checked_out_at)',
+            'VERILENODANO' => 'Türetilir (room_id)',
+            'ARACPLAKANO' => 'pms_reservations.vehicle_plate (YDET_ID gecesinin rezervasyonu; boşsa)',
+            'RESORT' => 'pms_properties.code',
+            'YCAD_ID' => 'pms_room_classes.legacy_id',
+            'YCAD_LONGDESC' => 'pms_room_classes.name',
+        ],
+        'PRO_ISV_IND_FAM_LINKS' => [
+            'PROFILE_ID' => 'pms_profile_relations.profile_id',
+            'PROFILE_GLOBAL_ID' => 'pms_profiles.legacy_global_id',
+            'LINKED_PROFILE_ID' => 'pms_profile_relations.related_profile_id',
+            'LINKED_PROFILE_GLOBAL_ID' => 'pms_profiles.legacy_global_id',
+            'LP_ACTIVE_STATUS' => 'Türetilir (ham kayıtta durur)',
+            'LP_NAME1' => 'Türetilir',
+            'LP_FORMATTEDNAME' => 'Türetilir',
+            'LINK_TYPE' => 'pms_profile_relations.relation',
+        ],
+        'PRO_ISV_MEMBERCARDINFO' => [
+            'PROFILE_ID' => 'pms_profile_memberships.profile_id',
+            'CARDROLE' => 'pms_membership_types.role (1 A/R no, 2 IATA, 3 vergi no, 4 sadakat, 5 kurum kimliği; başkası other)',
+            'SHORTDESC' => 'pms_membership_types.code',
+            'LONGDESC' => 'pms_membership_types.name',
+            'CARDVALUE' => 'pms_profile_memberships.number',
+        ],
+        'PRO_ISV_MULTIGUEST_LIST' => [
+            'RESERVATION_ID' => 'pms_reservation_guests.reservation_id',
+            'MULTIGUEST_PROFILE_ID' => 'pms_reservation_guests.profile_id',
+        ],
     ];
+
+    /** İngilizce ekranda açıklamalı karşılıklar; burada olmayanın yalnız ilk sözcüğü (Türetilir / Kullanılmaz) çevrilir. */
+    private const EN = [
+        'pms_profiles.gender (1 erkek, 2 kadın; 3 ve başkası bilinmiyor → boş)' => 'pms_profiles.gender (1 male, 2 female; 3 and others unknown → empty)',
+        'pms_profiles.language_code (tek harf T/E/R/G/F/I → tr/en/ru/de/fr/it; üç harfli ve geçerli iki harfli kod; bilinmeyen boş + eksik kod)' => 'pms_profiles.language_code (single letter T/E/R/G/F/I → tr/en/ru/de/fr/it; three-letter and valid two-letter codes; unknown → empty + missing code)',
+        'pms_profile_identities.document_type (PAS pasaport; IDC: uyruk KK → KKTC kimliği, uyruk TR ve geçerli TC → TC kimliği (TCIDNO ile tek kayıt), başkası kimlik kartı)' => 'pms_profile_identities.document_type (PAS passport; IDC: nationality KK → TRNC ID, nationality TR with a valid Turkish ID number → Turkish ID (one record with TCIDNO), otherwise ID card)',
+        'pms_reservations (gün bazında oda sayısı; >1 ise bölünür)' => 'pms_reservations (rooms per day; split when >1)',
+        'pms_reservations (oda sayısı kadar kayıt) + pms_bookings' => 'pms_reservations (one record per room) + pms_bookings',
+        'Türetilir (CH metni)' => 'Derived (CH text)',
+        'pms_reservations.channel_code_id (" No Channel Code" → boş)' => 'pms_reservations.channel_code_id (" No Channel Code" → empty)',
+        'pms_reservation_nights.currency_code (FidelioCurrency: TRL → TRY, SFR → CHF, CDN → CAD, EUP / USP kendisi; bilinmeyen → rezervasyon rapora)' => 'pms_reservation_nights.currency_code (FidelioCurrency: TRL → TRY, SFR → CHF, CDN → CAD, EUP / USP as they are; unknown → reservation goes to the report)',
+        'Türetilir (gece kaydının foreign_amount toplamı)' => 'Derived (sum of foreign_amount of the night postings)',
+        'Türetilir (gece kaydı pms_postings.amount)' => 'Derived (night posting pms_postings.amount)',
+        'pms_reservations.reservation_type_id ("Not selected" → boş, varsayılan tip)' => 'pms_reservations.reservation_type_id ("Not selected" → empty, default type)',
+        'Kullanılmaz (Jülyen gösterim)' => 'Not used (Julian format)',
+        'Kullanılmaz (Fidelio hız alanı)' => 'Not used (Fidelio performance field)',
+        'Kullanılmaz (liste sıra no)' => 'Not used (list row number)',
+        'Türetilir (istatistik)' => 'Derived (statistics)',
+        'pms_profile_identities.registry.hes_code (geçmiş kayıt)' => 'pms_profile_identities.registry.hes_code (past record)',
+        'pms_membership_types.role (1 A/R no, 2 IATA, 3 vergi no, 4 sadakat, 5 kurum kimliği; başkası other)' => 'pms_membership_types.role (1 A/R no, 2 IATA, 3 tax no, 4 loyalty, 5 corporate ID; otherwise other)',
+        'Ham kayıt (belge türü kodları görülünce eşlenecek)' => 'Raw record (to be mapped once the document type codes are seen)',
+        'pms_profiles.gender (E erkek / K kadın; boşsa)' => 'pms_profiles.gender (E male / K female; when empty)',
+        'pms_profiles.marital_status (E evli / B bekâr; boşsa; diğer kod görülünce: widowed / divorced)' => 'pms_profiles.marital_status (E married / B single; when empty; once other codes are seen: widowed / divorced)',
+        'pms_profile_addresses (home; profilin adresi yoksa)' => 'pms_profile_addresses (home; when the profile has no address)',
+        'pms_profile_communications (phone; yoksa)' => 'pms_profile_communications (phone; when missing)',
+        'pms_profile_communications (mobile; yoksa)' => 'pms_profile_communications (mobile; when missing)',
+        'pms_reservations.vehicle_plate (YDET_ID gecesinin rezervasyonu; boşsa)' => 'pms_reservations.vehicle_plate (reservation of the YDET_ID night; when empty)',
+        'Türetilir (ham kayıtta durur)' => 'Derived (kept in the raw record)',
+    ];
+
+    /** Karşılığın ekrandaki metni: Türkçede belgedeki gibi, öteki dillerde İngilizce. */
+    public static function label(?string $target, ?string $locale = null): ?string
+    {
+        if ($target === null || ($locale ?? app()->getLocale()) === 'tr') {
+            return $target;
+        }
+
+        return self::EN[$target] ?? preg_replace(['/^Türetilir\b/u', '/^Kullanılmaz\b/u'], ['Derived', 'Not used'], $target);
+    }
 
     /** Belgedeki karşılık; bilinmeyen kolon (şemaya sonradan eklenen) null. */
     public static function target(string $view, string $column): ?string

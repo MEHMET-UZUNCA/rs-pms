@@ -1101,6 +1101,8 @@ Kaya, Ayşe
         'hint' => 'Fidelio\'dan okunan satır (salt okunur, her okumada güncellenir). "RS PMS karşılığı" kolonun aktarımda yazıldığı yer; "Kullanılmıyor" olan kolon RS PMS\'te saklanmaz (veri farkı raporu). Kart numaraları maskelidir.',
         'read_at' => 'Son okuma: :at', 'view' => 'Kaynak: :view', 'unused_count' => ':count kolon kullanılmıyor',
         'common' => 'Kayıt', 'varying' => 'Gece gece değişenler (:count gece)', 'night' => 'Gece',
+        'varying_rows' => 'Satır satır değişenler (:count satır)', 'row' => 'Satır',
+        'entities' => ['profiles' => 'Profil', 'reservations' => 'Rezervasyon', 'identities' => 'Kimlik bildirimi', 'links' => 'Bağlı profiller', 'cards' => 'Üyelik kartları', 'guests' => 'Ek misafirler'],
         'column' => 'Kolon', 'value' => 'Değer', 'target' => 'RS PMS karşılığı', 'unused' => 'Kullanılmıyor', 'unknown_target' => 'Belgede yok (Fidelio\'da yeni kolon)',
         'back' => 'Karta dön'],
     'legacy_stays' => ['rebuilt' => 'Fidelio geçmiş konaklamaları ham kayıtlardan kuruldu: :written yazıldı, :skipped atlandı (RS PMS\'te var ya da geçmiş değil). Hiçbir satır silinmez.'],

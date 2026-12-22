@@ -1101,6 +1101,8 @@ Müller, Anna
         'hint' => 'The row read from Fidelio (read only, refreshed on every read). "RS PMS field" is where the import writes the column; a column marked "Not used" is not stored in RS PMS (data gap report). Card numbers are masked.',
         'read_at' => 'Last read: :at', 'view' => 'Source: :view', 'unused_count' => ':count columns not used',
         'common' => 'Record', 'varying' => 'Changing night by night (:count nights)', 'night' => 'Night',
+        'varying_rows' => 'Changing row by row (:count rows)', 'row' => 'Row',
+        'entities' => ['profiles' => 'Profile', 'reservations' => 'Reservation', 'identities' => 'Identity notification', 'links' => 'Linked profiles', 'cards' => 'Membership cards', 'guests' => 'Additional guests'],
         'column' => 'Column', 'value' => 'Value', 'target' => 'RS PMS field', 'unused' => 'Not used', 'unknown_target' => 'Not in the mapping (new column in Fidelio)',
         'back' => 'Back to the card'],
     'legacy_stays' => ['rebuilt' => 'Fidelio past stays rebuilt from raw records: :written written, :skipped skipped (in RS PMS or not a past stay). No row is deleted.'],

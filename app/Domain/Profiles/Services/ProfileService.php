@@ -4,6 +4,7 @@ namespace App\Domain\Profiles\Services;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
+use App\Support\Audit\Audit;
 use App\Support\Audit\DeletedRows;
 use App\Support\PlainData;
 use Illuminate\Support\Collection;
@@ -157,6 +158,36 @@ class ProfileService
     }
 
     /**
+     * Birincil adres ekrandaki gibi kaydedilir (Suite8): boşaltılan alan boşalır, hepsi boşsa adres silinir. Boşaltılan ya da silinen adresin
+     * eski hâli silme izine yazılır. Fidelio aktarımı değişen adrese yazmaz (LegacyChildMarks), silinen geri gelmez.
+     *
+     * @param  array<string, mixed>  $address  ekrandan gelen alanlar; boşu null
+     */
+    private function saveAddress(Profile $profile, array $address): void
+    {
+        $primary = $profile->addresses()->where('is_primary', true)->first() ?? $profile->addresses()->first();
+        $filled = array_filter($address, fn ($v) => $v !== null);
+        if (! $primary) {
+            $filled && $profile->addresses()->create($filled + ['type' => 'home', 'is_primary' => true]);
+
+            return;
+        }
+        $row = DB::table('pms_profile_addresses')->where('id', $primary->id);
+        if (! $filled) {
+            DeletedRows::of('profile', $profile->id, (int) $profile->property_id, $row);
+
+            return;
+        }
+        if (array_keys($filled) === ['country_code']) {
+            $address += ['line3' => null];   // yalnız ülke kaldı: ekranda görünmeyen üçüncü satır da eski adrestendir
+        }
+        if (array_filter($address, fn ($v, $k) => $v === null && (string) $primary->{$k} !== '', ARRAY_FILTER_USE_BOTH)) {
+            Audit::recordOrFail('profile', $profile->id, 'row_deleted', DeletedRows::snapshot($row), null, null, (int) $profile->property_id);
+        }
+        $primary->update($address + ['is_primary' => true]);
+    }
+
+    /**
      * @param  array<string, mixed>  $data  profil alanları + address[...] + phone / mobile / email
      */
     public function save(int $propertyId, array $data, ?Profile $profile, ?int $userId): Profile
@@ -165,7 +196,7 @@ class ProfileService
             if ($profile) {   // Fidelio aktarımıyla aynı sıra: önce profil satırı, sonra alt kayıtlar (inceleme A2)
                 DB::table('pms_profiles')->where('id', $profile->id)->lockForUpdate()->value('id');
             }
-            $address = array_filter($data['address'] ?? [], fn ($v) => $v !== null && $v !== '');
+            $address = array_map(fn ($v) => $v === '' ? null : $v, (array) ($data['address'] ?? []));
             $comms = array_intersect_key($data, array_flip(self::COMMUNICATIONS));
             $documents = array_key_exists('documents', $data) ? $data['documents'] : null;
             unset($data['address'], $data['phone'], $data['mobile'], $data['email'], $data['documents']);
@@ -185,12 +216,7 @@ class ProfileService
             }
 
             // Birincil adres
-            $primary = $profile->addresses()->where('is_primary', true)->first() ?? $profile->addresses()->first();
-            if ($address) {
-                $primary ? $primary->update($address + ['is_primary' => true]) : $profile->addresses()->create($address + ['type' => 'home', 'is_primary' => true]);
-            } elseif ($primary) {
-                DeletedRows::of('profile', $profile->id, (int) $profile->property_id, DB::table('pms_profile_addresses')->where('id', $primary->id));
-            }
+            $this->saveAddress($profile, $address);
 
             // Birincil iletişim bilgileri: her tür için bir kayıt
             foreach (self::COMMUNICATIONS as $type) {
