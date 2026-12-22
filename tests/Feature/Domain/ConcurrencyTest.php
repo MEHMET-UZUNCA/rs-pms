@@ -4,6 +4,11 @@ namespace Tests\Feature\Domain;
 
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
+use App\Domain\Core\Models\Property;
+use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\Reservations\Models\Block;
+use App\Domain\Reservations\Services\BlockService;
+use App\Domain\Reservations\Services\NightPriceService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\InvoiceService;
@@ -316,11 +321,11 @@ class ConcurrencyTest extends TestCase
         DB::table('pms_rooms')->whereIn('id', $rooms)->update(['fo_status' => 'occupied']);
         $run = DB::table('pms_night_audit_runs')->insertGetId(['property_id' => $this->property, 'business_date' => '2026-12-01', 'status' => 'completed', 'trigger' => 'manual',
             'started_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
-        $audit = new \ReflectionMethod(\App\Domain\NightAudit\Services\NightAuditService::class, 'advance');
+        $audit = new \ReflectionMethod(NightAuditService::class, 'advance');
         $results = $this->race([
             function () use ($audit, $run) {
                 for ($i = 0; $i < 40; $i++) {
-                    $audit->invoke(app(\App\Domain\NightAudit\Services\NightAuditService::class), \App\Domain\Core\Models\Property::query()->findOrFail($this->property), '2026-12-01', $run, null);
+                    $audit->invoke(app(NightAuditService::class), Property::query()->findOrFail($this->property), '2026-12-01', $run, null);
                     DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-01']);
                 }
             },
@@ -334,5 +339,91 @@ class ConcurrencyTest extends TestCase
             },
         ]);
         $this->assertSame(['ok', 'ok'], $results, implode(' | ', $results));
+    }
+
+    /** @param  callable(int): void  $job  $times kez çalışır; iş kuralı reddi sayılmaz, kilitlenme (deadlock) hatadır */
+    private function repeat(callable $job, int $times = 25): \Closure
+    {
+        return function () use ($job, $times) {
+            for ($i = 0; $i < $times; $i++) {
+                try {
+                    $job($i);
+                } catch (ReservationException|PostingException|HousekeepingException) {
+                }
+            }
+        };
+    }
+
+    /** Gece fiyatı (rezervasyon → geceler) ile tarih değişikliği aynı sırada kilitler. */
+    public function test_night_price_and_date_change_do_not_deadlock(): void
+    {
+        $id = $this->raceRooms()['book']('2026-12-05', '2026-12-08')->id;
+        $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->value('id');
+        $results = $this->race([
+            $this->repeat(fn ($i) => app(NightPriceService::class)->change(Reservation::query()->findOrFail($id), ['2026-12-05' => 200 + $i, '2026-12-06' => 300 + $i], $reason)),
+            $this->repeat(fn ($i) => app(ReservationService::class)->changeDates(Reservation::query()->findOrFail($id), '2026-12-05', $i % 2 ? '2026-12-08' : '2026-12-09')),
+        ]);
+        $this->assertSame(['ok', 'ok'], $results, implode(' | ', $results));
+    }
+
+    /** No-show adımı sürerken gelen iptal / girişler kapanışı durdurmaz; her rezervasyon tek sonuç alır. */
+    public function test_no_show_step_with_parallel_cancellations(): void
+    {
+        ['rooms' => $rooms, 'book' => $book] = $this->raceRooms();
+        DB::table('pms_reservations')->where('property_id', $this->property)->where('arrival_date', '<=', '2026-12-01')->whereIn('status', ['confirmed', 'tentative'])->update(['arrival_date' => '2026-12-20', 'departure_date' => '2026-12-21']);
+        DB::table('pms_overbooking_limits')->insert(['property_id' => $this->property, 'room_type_id' => DB::table('pms_rooms')->where('id', $rooms[0])->value('room_type_id'), 'date' => '2026-12-01', 'limit' => 50]);
+        $ids = array_map(fn () => $book('2026-12-01', '2026-12-02')->id, range(1, 12));
+        $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+        $step = new \ReflectionMethod(NightAuditService::class, 'noShows');
+        $results = $this->race([
+            fn () => file_put_contents(sys_get_temp_dir().'/rs-race-noshow', (string) $step->invoke(app(NightAuditService::class), Property::query()->findOrFail($this->property), '2026-12-01', null)['no_shows']),
+            $this->repeat(fn ($i) => app(ReservationService::class)->cancel(Reservation::query()->findOrFail($ids[11 - $i]), $reason), 12),
+        ]);
+        $this->assertSame(['ok', 'ok'], $results, implode(' | ', $results));
+        $status = DB::table('pms_reservations')->whereIn('id', $ids)->pluck('status')->countBy();
+        $this->assertSame(12, ($status['no_show'] ?? 0) + ($status['cancelled'] ?? 0));
+        $this->assertSame((int) file_get_contents(sys_get_temp_dir().'/rs-race-noshow'), $status['no_show'] ?? 0);
+        @unlink(sys_get_temp_dir().'/rs-race-noshow');
+    }
+
+    /** Blok kotası (oda tipi → kota) ile üye iptali / geri alma aynı sırada kilitler. */
+    public function test_block_grid_and_member_cancel_do_not_deadlock(): void
+    {
+        ['type' => $type, 'book' => $book] = $this->raceRooms();
+        $r = $book('2027-01-10', '2027-01-13');
+        $block = Block::query()->create(['property_id' => $this->property, 'profile_id' => $r->profile_id, 'code' => 'RACE', 'name' => 'Race', 'type' => 'group', 'status' => 'definite',
+            'start_date' => '2027-01-10', 'end_date' => '2027-01-13', 'rate_code_id' => $r->rate_code_id, 'market_segment_id' => $r->market_segment_id, 'source_code_id' => $r->source_code_id]);
+        foreach (['2027-01-10', '2027-01-11', '2027-01-12'] as $d) {
+            DB::table('pms_block_inventory')->insert(['block_id' => $block->id, 'room_type_id' => $type, 'date' => $d, 'allotted' => 2, 'picked_up' => 1, 'released' => 0]);
+        }
+        DB::table('pms_reservations')->where('id', $r->id)->update(['block_id' => $block->id]);
+        $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
+        $svc = fn () => app(ReservationService::class);
+        $results = $this->race([
+            $this->repeat(fn ($i) => app(BlockService::class)->saveInventory(Block::query()->findOrFail($block->id), [$type => ['2027-01-10' => 2 + $i % 2, '2027-01-12' => 3 - $i % 2]])),
+            $this->repeat(fn ($i) => $i % 2 ? $svc()->reinstate(Reservation::query()->findOrFail($r->id)) : $svc()->cancel(Reservation::query()->findOrFail($r->id), $reason)),
+        ]);
+        $this->assertSame(['ok', 'ok'], $results, implode(' | ', $results));
+    }
+
+    /** Folyo kaydı (rezervasyon → folyo) ile çıkış aynı sırada kilitler. Dış işlem yinelemeyi kapatır: gizli kilitlenme de görünür. */
+    public function test_posting_and_check_out_do_not_deadlock(): void
+    {
+        ['rooms' => $rooms, 'book' => $book] = $this->raceRooms();
+        $id = $book('2026-12-01', '2026-12-02')->id;
+        app(ReservationService::class)->assignRoom(Reservation::query()->findOrFail($id), Room::query()->findOrFail($rooms[0]));
+        app(ReservationService::class)->checkIn(Reservation::query()->findOrFail($id));
+        $folio = Folio::query()->where('reservation_id', $id)->where('window', 1)->firstOrFail();
+        $code = TransactionCode::query()->where('property_id', $this->property)->where('code', '400')->firstOrFail();
+        $first = app(PostingService::class)->charge($folio, $code, 10);
+        $post = fn () => DB::transaction(fn () => app(PostingService::class)->charge(Folio::query()->findOrFail($folio->id), $code, 10));
+        $results = $this->race([
+            $this->repeat($post, 60), $this->repeat($post, 60),
+            $this->repeat(fn () => app(ReservationService::class)->checkOut(Reservation::query()->findOrFail($id)), 60),   // bakiye var: kilitleri alır, reddedilir
+            $this->repeat(fn ($i) => DB::transaction(fn () => app(PostingService::class)->split(app(PostingService::class)->charge(Folio::query()->findOrFail($folio->id), $code, 10), 'percent', 50)), 20),
+        ]);
+        $this->assertSame(['ok', 'ok', 'ok', 'ok'], $results, implode(' | ', $results));
+        $this->assertSame(1410.0, (float) DB::table('pms_folios')->where('id', $folio->id)->value('balance'));
+        $this->assertSame(1410.0, (float) DB::table('pms_postings')->where('folio_id', $first->folio_id)->sum('amount'));
     }
 }

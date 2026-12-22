@@ -2,6 +2,7 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Core\Models\Property;
@@ -86,6 +87,7 @@ class AdvanceBillService
         }
 
         return DB::transaction(function () use ($reservation, $nights, $userId, $out) {
+            ReservationLock::rows([$reservation->id]);
             foreach ($nights as $night) {
                 $note = __('pms.adv.release_note', ['date' => $night->stay_date->format('d.m.Y')]);
                 $charges = Posting::query()->where('reservation_night_id', $night->id)->where('source', self::SOURCE)->whereNull('reversal_of_id')

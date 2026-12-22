@@ -2,6 +2,7 @@
 
 namespace App\Domain\Cashiering\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Core\Models\Property;
@@ -90,6 +91,7 @@ class InvoiceService
         $print = self::printRate((int) $folio->property_id, $printCurrency);
 
         return DB::transaction(function () use ($folio, $billTo, $userId, $print) {
+            ReservationLock::rows([$folio->reservation_id]);   // rezervasyon folyodan önce
             // HATA-64: aynı folyoya eşzamanlı iki fatura isteği sırayla işlenir; ikincisi kilit altında bekleyen kayıtları yeniden okur
             DB::table('pms_folios')->where('id', $folio->id)->lockForUpdate()->first();
             $lines = $this->pending($folio);

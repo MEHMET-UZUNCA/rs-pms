@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\AdvanceBillService;
 use App\Domain\Cashiering\Services\CommissionService;
@@ -889,7 +890,10 @@ class ReservationService
         }
         $balance = fn () => (float) $reservation->folios()->sum('balance');
         $before = $balance();
-        DB::transaction(fn () => app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId));
+        DB::transaction(function () use ($reservation, $userId) {
+            ReservationLock::rows([$reservation->id]);   // rezervasyon haklardan önce (çek kaydıyla aynı sıra)
+            app(\App\Domain\Rates\Services\AllowanceService::class)->settle(null, $reservation->id, null, $userId);
+        });
 
         return round($balance() - $before, 2);
     }

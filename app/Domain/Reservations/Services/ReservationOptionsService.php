@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\CashierService;
@@ -451,6 +452,7 @@ class ReservationOptionsService
         }
 
         return DB::transaction(function () use ($r, $id, $action, $amount, $text, $user, $shift, $withholdCodeId) {
+            ReservationLock::rows([$r->id]);   // rezervasyon vardiyadan ve depozitodan önce
             if ($shift) {
                 $shift = CashierService::lockOpen((int) $shift->id);   // HATA-65
             }

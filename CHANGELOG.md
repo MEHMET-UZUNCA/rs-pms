@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Kilitlenme (MariaDB 1213) giderildi:** gece fiyatı ve pansiyon değişikliği, blok kotası / bırakma ve folyo kaydı (Simphony dahil) artık çıkış, iptal ve
+  tarih değişikliğiyle aynı sırada kilitler (rezervasyon → oda → oda tipi → kota → folyo). Folyo kaydı yine de kilitlenirse işlem baştan
+  denenir; satır anahtarı tekil olduğundan çift yazılmaz. Belge: docs/03. Test: `ConcurrencyTest`.
 - **No-show adımı sürerken değişen rezervasyon kapanışı durdurmaz:** bu arada iptal edilen, giriş yapan ya da kesinleşen rezervasyon atlanır, sayılmaz
   (bekleme listesi iptalinde de). Kat durumu no-show gerçekleşince değişir. Kapanıştaki her hata 500 sayfası yerine ileti verir. Belge: docs/03.
   Test: `NightAuditNoShowTest`, `ConcurrencyTest`.

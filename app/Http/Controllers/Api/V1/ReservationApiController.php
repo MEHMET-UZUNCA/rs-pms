@@ -141,7 +141,7 @@ class ReservationApiController extends Controller
             $id = $reservation->id;
             $reservation = DB::transaction(function () use ($service, $penalties, $id, $reason, &$amount) {
                 // aynı anda iki istek: ikincisi kilitten sonra iptal edilmiş kaydı görür, ceza yeniden yazılmaz
-                $reservation = Reservation::query()->lockForUpdate()->findOrFail($id);
+                $service->lockForWrite($reservation = Reservation::query()->findOrFail($id));
                 if ($reservation->status === 'cancelled') {
                     return null;
                 }

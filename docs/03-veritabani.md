@@ -690,7 +690,9 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
 
 **Rezervasyon ve oda kuralları (denetim, Geliştirici 4).** Kurallar `ReservationService` içindedir; kart, Room Rack, blok ve API aynı denetimden geçer.
 
-- **Kilit sırası:** rezervasyon(lar; paylaşım grubu dahil) → oda(lar) → oda tipi (`AvailabilityService`), her adımda id sırasıyla.
+- **Kilit sırası:** rezervasyon(lar; paylaşım grubu dahil) → oda(lar) → oda tipi (`AvailabilityService`) → blok kotası / geceler → vardiya → folyo
+  → otel satırı, her adımda id sırasıyla. Oda değiştirmeyen yollar (folyo kaydı, fatura, sabit ücret, paket) yalnız rezervasyonu kilitler:
+  `ReservationLock::rows`. Folyo kaydı kilitlenmede en çok üç kez baştan denenir (`PostingService::ATTEMPTS`).
   `ReservationService::lockForWrite` işlemin başında çağrılır; `RoomLock::rooms` yalnız oda kilitler. Oda atama ve arıza (OOO) kaydı aynı oda
   satırını kilitler, ikisi birden aynı geceye yazılamaz. Yeni bir yazma yolu bu sırayı bozmamalıdır (deadlock).
 - **Geçmiş tarih:** geliş iş gününden önce olamaz (yeni kayıt ve geliş değişikliği). İçerideki misafirin çıkışı iş gününden önce olamaz, bugün

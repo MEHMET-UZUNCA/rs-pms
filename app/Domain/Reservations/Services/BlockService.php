@@ -45,6 +45,11 @@ class BlockService
     public function save(int $propertyId, array $data, array $rooms, ?Block $block, ?int $userId): Block
     {
         return DB::transaction(function () use ($propertyId, $data, $rooms, $block, $userId) {
+            // Kilit sırası: üyeler (blok kesinleşirken durumları değişir) → oda tipleri → kota
+            if ($block?->exists && $block->status !== 'definite' && ($data['status'] ?? null) === 'definite') {
+                $this->reservations->lockForWrite(Reservation::query()->where('block_id', $block->id)->where('status', 'tentative')->get());
+            }
+            AvailabilityService::lockRoomTypes($propertyId);
             $from = CarbonImmutable::parse($data['start_date']);
             $to = CarbonImmutable::parse($data['end_date']);   // çıkış günü (son gece = bir önceki gün)
             if ($to->lte($from)) {
@@ -311,6 +316,7 @@ class BlockService
     public function saveInventory(Block $block, array $grid, array $rates = []): int
     {
         return DB::transaction(function () use ($block, $grid, $rates) {
+            AvailabilityService::lockRoomTypes((int) $block->property_id);   // iptal / tarih değişikliği gibi: oda tipi kotadan önce
             $this->recountPickup($block);
             $rows = DB::table('pms_block_inventory')->where('block_id', $block->id)->get()->keyBy(fn ($r) => $r->room_type_id.'|'.substr((string) $r->date, 0, 10));
             $changed = 0;
@@ -363,17 +369,20 @@ class BlockService
         $count = 0;
         $rooms = 0;
         foreach ($blocks as $block) {
-            $this->recountPickup($block);
-            $until = $block->cutoff_date && $block->cutoff_date->toImmutable()->lt($bd) ? $block->end_date->toImmutable() : $bd->addDays((int) $block->release_days);
-            $released = (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', '>=', $businessDate)->where('date', '<=', $until->toDateString())
-                ->whereRaw('allotted > picked_up + released')->sum(DB::raw('allotted - picked_up - released'));
-            if ($released > 0) {
-                DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', '>=', $businessDate)->where('date', '<=', $until->toDateString())
-                    ->whereRaw('allotted > picked_up + released')->update(['released' => DB::raw('allotted - picked_up')]);
-                $this->availability->rebuild($propertyId, $bd, $block->end_date->toImmutable());
-                $count++;
-                $rooms += $released;
-            }
+            DB::transaction(function () use ($block, $propertyId, $businessDate, $bd, &$count, &$rooms) {
+                AvailabilityService::lockRoomTypes($propertyId);   // oda tipi kotadan önce
+                $this->recountPickup($block);
+                $until = $block->cutoff_date && $block->cutoff_date->toImmutable()->lt($bd) ? $block->end_date->toImmutable() : $bd->addDays((int) $block->release_days);
+                $released = (int) DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', '>=', $businessDate)->where('date', '<=', $until->toDateString())
+                    ->whereRaw('allotted > picked_up + released')->sum(DB::raw('allotted - picked_up - released'));
+                if ($released > 0) {
+                    DB::table('pms_block_inventory')->where('block_id', $block->id)->where('date', '>=', $businessDate)->where('date', '<=', $until->toDateString())
+                        ->whereRaw('allotted > picked_up + released')->update(['released' => DB::raw('allotted - picked_up')]);
+                    $this->availability->rebuild($propertyId, $bd, $block->end_date->toImmutable());
+                    $count++;
+                    $rooms += $released;
+                }
+            });
         }
 
         return ['blocks_released' => $count, 'rooms_released' => $rooms];

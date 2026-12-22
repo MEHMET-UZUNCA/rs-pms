@@ -343,7 +343,7 @@ class MessageHandler
                     ] + $foreign);
                 }
                 app(AllowanceService::class)->consume($posted, $reservation->id);   // paket harcama hakkı (çekin neti)
-            });
+            }, PostingService::ATTEMPTS);   // satır anahtarları tekil: yineleme çift yazmaz
         } catch (NightAuditRunningException) {
             return $reject(NightAuditRunningException::CODE, self::AUDIT_RETRY_TEXT);
         } catch (PostingException $e) {
@@ -397,7 +397,7 @@ class MessageHandler
                     $this->postings->payment($folio, TransactionCode::findOrFail($tender->transaction_code_id), $payment, null, $attributes('pay')
                         + ($foreign ? ['foreign_currency' => $foreign['foreign_currency'], 'foreign_amount' => -round($req->amount, 2), 'exchange_rate' => $foreign['exchange_rate']] : []));
                 }
-            });
+            }, PostingService::ATTEMPTS);   // satır anahtarları tekil: yineleme çift yazmaz
         } catch (PostingException $e) {
             $audit = $e instanceof NightAuditRunningException;
             DB::table('pms_pos_postings')->insert($base + ['room_number' => $folio->folio_number, 'status' => 'rejected', 'reject_reason' => $audit ? NightAuditRunningException::CODE : 'posting_error']);
@@ -439,7 +439,7 @@ class MessageHandler
                         $posted[] = $this->postings->charge($folio, $code, $amount, 1, null, ['amount_is_gross' => true] + $attributes((string) $n) + $foreign);
                     }
                     app(AllowanceService::class)->consume($posted, $reservation->id);   // paket harcama hakkı (çekin neti)
-                });
+                }, PostingService::ATTEMPTS);   // satır anahtarları tekil: yineleme çift yazmaz
 
                 return true;
             }
@@ -460,7 +460,7 @@ class MessageHandler
                     $this->postings->payment($folio, TransactionCode::findOrFail($tender->transaction_code_id), $payment, null, $attributes('pay')
                         + ($foreign ? ['foreign_currency' => $foreign['foreign_currency'], 'foreign_amount' => -round($req->amount, 2), 'exchange_rate' => $foreign['exchange_rate']] : []));
                 }
-            });
+            }, PostingService::ATTEMPTS);   // satır anahtarları tekil: yineleme çift yazmaz
 
             return true;
         } catch (PostingException $e) {

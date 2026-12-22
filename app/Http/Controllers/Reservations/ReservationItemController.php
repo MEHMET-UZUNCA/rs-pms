@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Reservations;
 
+use App\Domain\Reservations\Support\ReservationLock;
 use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Reservations\Exceptions\ReservationException;
@@ -66,6 +67,7 @@ class ReservationItemController extends Controller
     private function guarded(Reservation $reservation, string $from, string $to, \Closure $change): void
     {
         DB::transaction(function () use ($reservation, $from, $to, $change) {
+            ReservationLock::rows([$reservation->id]);   // tek kilit sırası: rezervasyon otel satırından önce
             if ($reservation->status === 'in_house') {
                 NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from, $to);
             }
