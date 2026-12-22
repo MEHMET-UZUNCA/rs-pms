@@ -770,6 +770,9 @@ gününden sonraki gece yarısından sonra çalışır ("may not go beyond today
   yapılır ve aktarım günler sürer; iş günü bu sürede kurulum gününde kalır. Geçiş gecesi `php artisan pms:set-business-date YYYY-AA-GG`
   ile bir kez eşitlenir (bakım modunda, yalnız hiç gece kapanışı yapılmamış ve RS PMS'te doğmuş kayıt yokken): docs/28 §28.2 adım 4a,
   §28.3 "İş günü hizalama". Bunun için sıfırlama (a) **yapılmaz**.
+- Sıra: Simphony doğrudan bağlantı denemesi ve folyo kaydı / ödeme / kasa vardiyası açan her eğitim **Fidelio aktarımı başlamadan**
+  yapılır; bitince sıfırlama (a), sonra aktarım. Aktarım başladıktan sonra canlı veritabanında böyle deneme yapılmaz: RS PMS'te doğmuş
+  kayıt `pms:set-business-date`'i kalıcı olarak engeller (docs/28 §28.3).
 
 ### (a) Veritabanını sıfırlama: `scripts/sifirla.sh`
 

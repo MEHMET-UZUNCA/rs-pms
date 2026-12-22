@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Belge: denemeler Fidelio aktarımından önce.** Simphony doğrudan bağlantı denemesi ve RS PMS'te folyo kaydı / ödeme / kasa vardiyası
+  açan her eğitim aktarım başlamadan yapılır; bitince `scripts/sifirla.sh`, sonra aktarım. Aktarım başladıktan sonra canlı veritabanında
+  böyle deneme yapılmaz (RS PMS'te doğmuş kayıt `pms:set-business-date`'i kalıcı engeller). Paralel dönemde personel yalnız rezervasyon
+  işlemlerini dener. docs/28 §28.3, docs/04 §4.1, docs/15 §15.14, docs/18 §1.
 - **Paralel dönemde iş günü ve arayüz ücretleri (docs/28 §28.3):** eski PMS asıl sistemken RS PMS'in kapanışı ve ücret yazması kapatıldı.
   Varsayılan (Suite8): geçişten önce asıl folyo ve gece kapanışı eski PMS'tedir.
   - RS PMS'te gece kapanışı veri aktarımı / paralel kipte **varsayılan kapalı**; anahtar açıkça açılırsa çalışır, geçiş tamamlanınca anahtar
