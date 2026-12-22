@@ -248,6 +248,11 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
     olmaz. `pms_profile_stats`'a yazılır (yeniden aktarımda üzerine); profil istatistiği bunu RS PMS'teki konaklamalara ekler.
     İptal ve no-show sayısı gelir view'ında yok, geçmiş için 0 (rezervasyon geçmişi adımıyla gelecek).
   - Ekranda profiller satırında toplam: bağ, üyelik kartı, kimlik belgesi, konaklama geçmişi olan profil.
+  - **RS PMS'teki değişiklik korunur** (alt kayıtlar): adres, her iletişim türü (e-posta, telefon, cep, faks, web), kimlik belgeleri,
+    üyelik kartları ve bağlar için aktarım, yazdığı hâlin özetini `pms_legacy_child_marks`'ta tutar. Yeniden aktarımda RS PMS'teki hâl
+    özetle tutmuyorsa (personel düzenledi, ekledi ya da sildi; tarama, birleştirme ya da API değiştirdi) o tür yazılmaz, silinen bağ /
+    kart geri gelmez; dokunulmamış türler Fidelio'dan güncellenir. Fidelio'da boş olan tür de izlenir (sonradan RS PMS'te eklenen korunur).
+    Profil kartının kendisi ayrıca değişiklik kaydıyla korunur (elle düzenlenmiş profil hiç yazılmaz).
 - **Rezervasyon partisi:**
   - Misafir, şirket, acenta ya da ek misafir profili RS PMS'te yoksa önce o profiller kimlikle getirilir.
   - İleri tarihli iptaller ayara bağlıdır (varsayılan alınmaz). No-show alınmaz.

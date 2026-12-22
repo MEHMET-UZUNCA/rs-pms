@@ -8,6 +8,7 @@ use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
+use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
@@ -245,5 +246,42 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertSame(450, count(array_filter($got, fn ($r) => $r['PROFILE_ID'] === '5')));
         $this->assertCount(450 + 90, array_unique(array_map(fn ($r) => $r['PROFILE_ID'].'-'.$r['LINKED_PROFILE_ID'], $got)));
         $this->assertSame(3, count(array_filter($odbc->sql, fn ($q) => str_contains($q, 'ORDER BY LINKED_PROFILE_ID'))));   // 200 + 200 + 50
+    }
+
+    /** 3: personelin telefon, e-posta, adres, belge, üyelik ve bağ değişiklikleri (silme dahil) yeniden aktarımda korunur. */
+    public function test_staff_changes_to_profile_child_rows_survive_reimport(): void
+    {
+        $row = fn (string $phone, string $street) => ['TELEPHONE' => $phone, 'EMAIL' => 'eski@example.test', 'FAX' => '0392 000 00 00', 'STREET1' => $street, 'CITY' => 'Girne',
+            'TCIDNO' => '10000000146'];
+        $src = $this->profileSource(['21', '22'], ['21' => $row('0392 111 11 11', 'Eski Sok. 1')]);
+        $src->links = [['PROFILE_ID' => 21, 'LINKED_PROFILE_ID' => 22, 'LINK_TYPE' => 'SPOUSE']];
+        $src->cards = [['PROFILE_ID' => 21, 'CARDROLE' => 4, 'CARDVALUE' => 'LOY-1', 'SHORTDESC' => 'LOY']];
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $p = (int) DB::table('pms_profiles')->where('legacy_id', '21')->value('id');
+        $comm = fn (string $type) => DB::table('pms_profile_communications')->where('profile_id', $p)->where('type', $type)->value('value');
+        $this->assertSame(['0392 111 11 11', 1, 1, 1], [$comm('phone'), DB::table('pms_profile_relations')->where('profile_id', $p)->count(),
+            DB::table('pms_profile_memberships')->where('profile_id', $p)->count(), DB::table('pms_profile_identities')->where('profile_id', $p)->count()]);
+
+        // Personel (ya da tarama, birleştirme, API): telefonu ve adresi değiştirdi, e-postayı sildi, bağı ve kartı kaldırdı, belgeyi değiştirdi
+        DB::table('pms_profile_communications')->where('profile_id', $p)->where('type', 'phone')->update(['value' => '0533 999 99 99']);
+        DB::table('pms_profile_communications')->where('profile_id', $p)->where('type', 'email')->delete();
+        DB::table('pms_profile_addresses')->where('profile_id', $p)->update(['line1' => 'Yeni Cad. 5']);
+        DB::table('pms_profile_relations')->where('profile_id', $p)->delete();
+        DB::table('pms_profile_memberships')->where('profile_id', $p)->delete();
+        DB::table('pms_profile_identities')->where('profile_id', $p)->delete();
+        ProfileService::storeDocument($p, 'passport', 'U1234567', []);
+
+        // Fidelio'da da değişti; yeniden aktarım
+        [$links, $cards] = [$src->links, $src->cards];
+        $src = $this->profileSource(['21', '22'], ['21' => ['FAX' => '0392 333 33 33'] + $row('0392 222 22 22', 'Fidelio Sok. 9')]);
+        [$src->links, $src->cards] = [$links, $cards];
+        $this->restart('profiles');
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $this->assertSame('0533 999 99 99', $comm('phone'));
+        $this->assertNull($comm('email'));
+        $this->assertSame('0392 333 33 33', $comm('fax'));   // personelin dokunmadığı tür Fidelio'dan güncellenir
+        $this->assertSame('Yeni Cad. 5', DB::table('pms_profile_addresses')->where('profile_id', $p)->value('line1'));
+        $this->assertSame([0, 0], [DB::table('pms_profile_relations')->where('profile_id', $p)->count(), DB::table('pms_profile_memberships')->where('profile_id', $p)->count()]);
+        $this->assertSame(['passport'], DB::table('pms_profile_identities')->where('profile_id', $p)->pluck('document_type')->all());
     }
 }

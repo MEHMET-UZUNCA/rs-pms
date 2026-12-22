@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı RS PMS'te değişen profil alt kayıtlarını ezmez** (inceleme 3): adres, iletişim türleri, kimlik belgeleri,
+  üyelik kartları ve bağlar için son aktarımın özeti tutulur (`pms_legacy_child_marks`); personel, tarama, birleştirme ya da API
+  değiştirdiyse / sildiyse yeniden aktarım o türe dokunmaz, silinen bağ ve kart geri gelmez. (M.U)
 - **Fidelio alt okuma hatası imleci ilerletmez** (inceleme 2): parti tek işlemdir; kimlik, bağ, kart, ek misafir ya da konaklama
   geçmişi okuması hata verirse ya da satır tavanına değerse hiçbir şey yazılmaz, parti yeniden denenir (ikincide yarıya, üçüncüde
   durur). Tavanda kimlik listesi bölünür, tek profil tavanı aşarsa bağları / kartları sayfa sayfa okunur. Yalnız view yokluğu

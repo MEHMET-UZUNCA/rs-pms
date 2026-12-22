@@ -104,6 +104,7 @@ class FidelioImporter
         private readonly FolioService $folios,
         private readonly PostingService $postings,
         private readonly LegacyGapRecorder $gaps,
+        private readonly LegacyChildMarks $marks,
     ) {}
 
     /** @var array<string, true> veri farkı: kayıt için okunan kolonlar (s() izler) */
@@ -341,17 +342,19 @@ class FidelioImporter
             'city' => $this->s($row, 'CITY'), 'postal_code' => $this->s($row, 'ZIPCODE'), 'state' => $this->s($row, 'STATE_SHORTDESC'),
             'country_code' => $this->country($this->s($row, 'COUNTRY')),
         ], fn ($v) => $v !== null);
-        if ($address) {
+        // Alt kayıtlar yalnız RS PMS'te değişmemişse yazılır (LegacyChildMarks: personel, tarama, birleştirme, API değişikliği korunur)
+        if ($address && $this->marks->writable($id, 'address')) {
             $existing = DB::table('pms_profile_addresses')->where('profile_id', $id)->where('is_primary', true)->value('id');
             $existing
                 ? DB::table('pms_profile_addresses')->where('id', $existing)->update($address + ['updated_at' => now()])
                 : DB::table('pms_profile_addresses')->insert($address + ['profile_id' => $id, 'type' => $individual ? 'home' : 'business', 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]);
+            $this->marks->save($id, 'address');
         }
 
         // İletişim: her tür için birincil kayıt
         foreach (['email' => 'EMAIL', 'phone' => 'TELEPHONE', 'mobile' => 'MOBILETELEPHONE', 'fax' => 'FAX', 'web' => 'WEBSITE'] as $kind => $column) {
             $value = $this->s($row, $column);
-            if ($value === null) {
+            if ($value === null || ! $this->marks->writable($id, 'comm_'.$kind)) {
                 continue;
             }
             $values = ['value' => $this->cut($value, 150, $column), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : Phone::normalize($value, $this->propertyId),
@@ -360,6 +363,7 @@ class FidelioImporter
             $existing
                 ? DB::table('pms_profile_communications')->where('id', $existing)->update($values)
                 : DB::table('pms_profile_communications')->insert($values + ['profile_id' => $id, 'type' => $kind, 'created_at' => now()]);
+            $this->marks->save($id, 'comm_'.$kind);
         }
 
         // Kimlik belgeleri (düz, docs/27 §27.9; aynı numara ikinci kez eklenmez, özetle bulunur)
@@ -370,8 +374,14 @@ class FidelioImporter
         if ($number = $this->s($row, 'TCIDNO')) {
             $documents[] = ['tc_id', $number];
         }
-        foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
-            ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code']]);
+        if ($documents && $this->marks->writable($id, 'documents')) {
+            foreach ($documents as [$docType, $number]) {   // okunamayan eski numara yenisiyle değişir
+                ProfileService::storeDocument($id, $docType, $number, ['issuing_country' => $docType === 'tc_id' ? 'TR' : $data['nationality_code']]);
+            }
+            $this->marks->save($id, 'documents');
+        }
+        foreach (array_merge(['address', 'documents', 'memberships', 'relations'], array_map(fn ($k) => 'comm_'.$k, ['email', 'phone', 'mobile', 'fax', 'web'])) as $kind) {
+            $this->marks->init($id, $kind);   // Fidelio'da boş tür de izlenir: sonradan RS PMS'te eklenen korunur
         }
 
         return [$id, $created];
@@ -416,10 +426,11 @@ class FidelioImporter
             }
             $stats['profiles']++;
             $tc = preg_replace('/\D/', '', (string) $this->s($row, 'TCKIMLIKNO', ''));
-            if (strlen($tc) === 11 && $tc[0] !== '0') {
+            if (strlen($tc) === 11 && $tc[0] !== '0' && $this->marks->writable($id, 'documents')) {
                 if (ProfileService::storeDocument($id, 'tc_id', $tc, ['issuing_country' => 'TR'])) {
                     $stats['tc_added']++;
                 }
+                $this->marks->save($id, 'documents');
             }
             $nation = $this->s($row, 'UYRUGU');
             if ($nation !== null && preg_match('/^(T\.?C\.?|TÜRK|TURK|TÜRKİYE|TURKIYE)$/u', Str::upper($nation))) {
@@ -459,9 +470,15 @@ class FidelioImporter
                 $relation = 'family';   // firma bağı yalnız firmaya (RS PMS kuralı); kişi ↔ kişi bağı aile sayılır
             }
             $stats['types'][$raw === '' ? '—' : $raw] = ($stats['types'][$raw === '' ? '—' : $raw] ?? 0) + 1;
+            if (! $this->marks->writable($from, 'relations')) {   // RS PMS'te değişmiş (silinen bağ geri gelmez)
+                $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+
+                continue;
+            }
             $added = DB::table('pms_profile_relations')->insertOrIgnore(['profile_id' => $from, 'related_profile_id' => $to, 'relation' => $relation,
                 'created_at' => now(), 'updated_at' => now()]);
             $stats[$added ? 'added' : 'existing']++;
+            $this->marks->save($from, 'relations');
         }
 
         return $stats + ['batch_id' => null];
@@ -508,6 +525,11 @@ class FidelioImporter
             $typeId = DB::table('pms_membership_types')->where('property_id', $this->propertyId)->where('code', $code)->value('id')
                 ?? DB::table('pms_membership_types')->insertGetId(['property_id' => $this->propertyId, 'code' => $code,
                     'name' => Str::limit((string) ($this->s($row, 'LONGDESC') ?? $code), 100, ''), 'role' => $role, 'created_at' => now(), 'updated_at' => now()]);
+            if (! $this->marks->writable($id, 'memberships')) {   // RS PMS'te değişmiş (silinen kart geri gelmez)
+                $stats['protected'] = ($stats['protected'] ?? 0) + 1;
+
+                continue;
+            }
             $owner = DB::table('pms_profile_memberships')->where('membership_type_id', $typeId)->where('number', Str::limit($number, 100, ''))->value('profile_id');
             if ($owner !== null) {
                 $stats[(int) $owner === $id ? 'existing' : 'taken']++;
@@ -515,6 +537,7 @@ class FidelioImporter
                 DB::table('pms_profile_memberships')->insert(['profile_id' => $id, 'membership_type_id' => $typeId, 'number' => Str::limit($number, 100, ''),
                     'created_at' => now(), 'updated_at' => now()]);
                 $stats['added']++;
+                $this->marks->save($id, 'memberships');
             }
             if ($role === 'iata') {
                 $stats['iata_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('iata_code')->update(['iata_code' => Str::limit($number, 20, '')]);

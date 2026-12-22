@@ -1190,6 +1190,8 @@ pms_guest_registrations:  id, property_id, reservation_id FK, reservation_guest_
 pms_legacy_import_batches: id, entity, source (fidelio), parameters JSON null (ör. tarih aralığı), started_at, finished_at null,
                           total, imported, skipped, failed, log_path null, run_by
 pms_legacy_import_errors: id, batch_id FK, legacy_id, error TEXT, payload JSON
+pms_legacy_child_marks:   id, profile_id FK, kind (address/comm_<tür>/documents/memberships/relations), hash, updated_at
+                          — aktarılan profil alt kayıtlarının son aktarımdaki özeti; tutmazsa RS PMS'te değişmiştir, yazılmaz (docs/06)
 ```
 API kimlik doğrulama: Laravel Sanctum (`personal_access_tokens`); RS ONE ve Simphony yardımcı servisleri için ayrı jeton.
 
