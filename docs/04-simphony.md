@@ -106,9 +106,12 @@ Paketin ayar dosyası (`CONTENT_EnhIFC_Config`) — Rocks Hotel'deki değerler:
 
 `SendAllDtls=1` önemli: Simphony'de nakit/kart ödeme tipleri de arayüze bağlanırsa bütün çek detayları gelir (bkz. §4.3 yöntem B).
 
-**Paralel deneme:** Simphony birden çok arayüz kaydı tutabilir (RVC başına 16 bağlantı numarası). Canlı #101'e dokunmadan
-ikinci bir kayıt (#102, RS PMS adresi) açılır; ayrı bir bağlantı numarasına, **ayrı bir test ödeme tipine** ("Oda Hesabı TEST") ve
-bir test kasasındaki düğmeye bağlanır. Böylece aynı çek iki sisteme birden gitmez: hangi ödeme tipi seçilirse o arayüze gider.
+**Doğrudan bağlantı denemesi (aktarımdan önce):** Simphony birden çok arayüz kaydı tutabilir (RVC başına 16 bağlantı numarası). Canlı
+#101'e dokunmadan ikinci bir kayıt (#102, RS PMS adresi) açılır; ayrı bir bağlantı numarasına, **ayrı bir test ödeme tipine** ("Oda Hesabı
+TEST") ve bir test kasasındaki düğmeye bağlanır. Böylece aynı çek iki sisteme birden gitmez: hangi ödeme tipi seçilirse o arayüze gider.
+Bu deneme RS PMS'te folyo kaydı açar; bu yüzden **Fidelio aktarımı başlamadan** yapılır, bitince `scripts/sifirla.sh` (docs/15 §15.14 a),
+sonra aktarım başlar. Aktarım başladıktan sonra (paralel dönem dahil) canlı veritabanında doğrudan bağlantı denemesi yapılmaz: RS PMS'te
+doğmuş kayıt geçişteki iş günü hizalamasını (`pms:set-business-date`) kalıcı olarak engeller (docs/28 §28.3).
 
 ### Simphony EMC'de yapılacak değişiklik (geçiş gecesi)
 1. *Setup → Interfaces* → mevcut PMS arayüzü kaydı → *Options*: **TCP Host Name** = RS PMS sunucusunun IP'si, **TCP Port** = RS PMS'te ayarlanan port.

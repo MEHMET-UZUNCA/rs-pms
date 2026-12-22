@@ -203,6 +203,12 @@ Bugün bilinen araçlar:
 
 ### İş günü hizalama: `pms:set-business-date`
 
+**Sıra kuralı: denemeler aktarımdan önce.** Simphony doğrudan bağlantı denemesi ve RS PMS'te folyo kaydı, ödeme ya da kasa vardiyası
+açan her eğitim **Fidelio aktarımı başlamadan** yapılır. Bitince `scripts/sifirla.sh` (docs/15 §15.14 a), sonra aktarım başlar.
+Aktarım başladıktan sonra canlı veritabanında böyle bir deneme yapılmaz: RS PMS'te doğmuş tek bir kayıt `pms:set-business-date`'i
+kalıcı olarak engeller (aktarım günler sürdüğü için o noktada sıfırlama yapılmaz). Paralel dönemde personel yalnız rezervasyon
+işlemlerini dener (giriş, çıkış, oda, iptal); folyoya kayıt, ödeme ve kasa vardiyası yoktur.
+
 Aktarım günler sürer; RS PMS'in iş günü bu sürede kurulum gününde kalır (gece kapanışı yapılmaz). Geçiş gecesi, Fidelio'nun son gece
 kapanışından (§28.2 adım 2) ve son aktarımdan (adım 4) sonra RS PMS iş günü **Fidelio'nun açık iş gününe (son kapanan gün + 1)** bir
 kez eşitlenir (adım 4a). Boş gece kapanışı çalıştırılmaz: her biri o günün kapanış raporunu, istatistiğini ve oda ücretlerini üretirdi.
@@ -284,8 +290,8 @@ kapalı). Etkileri:
   artık çalışmaz ve kapanış oda ücretlerini RS folyolarına da yazar. Geçiş tamamlanınca anahtar yok sayılır.
 - **Arayüz ücretleri RS folyosuna yazılmaz**: IFC8 log *Folyoya yaz* (açık olsa da), santral ve TV ücretleri. Asıl folyo Fidelio'dadır,
   bakiye oradan aktarılır; yazılsaydı çift olurdu (ve `pms:set-business-date` bu kayıtlar yüzünden reddederdi). Geçiş tamamlanınca
-  kendiliğinden yazılır; paralelde okunan çekler sonradan toplu yazılmaz. Simphony doğrudan bağlantısı (paralel denemede ayrı arayüz
-  ve ayrı test ödeme tipi, docs/04 §4.1) değişmedi: o kayıtlar RS PMS'te doğar ve iş günü hizalamasını engeller.
+  kendiliğinden yazılır; paralelde okunan çekler sonradan toplu yazılmaz. Simphony doğrudan bağlantısı değişmedi: denemesi
+  aktarımdan önce yapılır (yukarıdaki sıra kuralı, docs/04 §4.1); aktarım başladıktan sonra doğrudan bağlantıyla deneme yapılmaz.
 
 ## 28.4 Arayüzlerin RS PMS'e çevrilmesi
 

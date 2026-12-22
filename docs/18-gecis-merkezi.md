@@ -21,7 +21,8 @@ değiştirir; ayrı bir ayar tutmaz.
 4. **Kip: Paralel dönem.** İçerideki ve gelecek rezervasyonlar aktarılınca açılır (eski kayıtların partileri sürebilir). Bu kipte:
    - Canlı durum eşitlemesi açılır (§3).
    - IFC8 log okuma açılır. *Folyoya yaz* açık olsa da bu kipte RS PMS folyosuna yazılmaz (asıl folyo eski PMS'te; §3).
-   - Personel RS PMS'te deneme yapar.
+   - Personel RS PMS'te yalnız rezervasyon işlemlerini dener (giriş, çıkış, oda, iptal). Folyoya kayıt, ödeme, kasa vardiyası ve
+     Simphony doğrudan bağlantı denemesi bu kipte yapılmaz: bunlar aktarım başlamadan yapılır, sonra sıfırlanır (docs/28 §28.3).
    - Her sabah mutabakat okunur (§5).
 5. **Geçiş gecesi.** Kontrol listesi (§6) sırayla işaretlenir.
 6. **Kip: Geçiş tamamlandı.** Eşitleme durur. Arayüzler ve e-postalar canlıya geçer.
