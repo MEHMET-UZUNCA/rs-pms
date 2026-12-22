@@ -553,7 +553,7 @@ geçişe özgü denetimleri ekler. Yedek yolları `config/backup.php`'den okunur
 | Denetim | HATA ne zaman |
 |---|---|
 | Servis: scheduler / queue | Zamanlayıcının son sinyali 3 dk'dan, kuyruk işçisinin sinyali 12 dk'dan eski. Sınırlar Ayarlar → Arka plan servisleri ekranıyla aynıdır. |
-| Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. |
+| Servis: simphony / interface-pbx / interface-tv | Arayüz açık ve son sinyal 2 dk'dan eski. Kapalı arayüz denetlenmez. Santral / TV dinleyicisi çalışıyor ama hat açık değilse (`link_status`) **UYARI**: karşı tarafın en son görüldüğü an ve kuyruktaki mesaj sayısı yazılır. İstemci kipindeki dinleyici bağlanmayı beklerken de sinyal verir (denetim 21). |
 | Gece kapanışı (tesis) | Kapanış takılı (süreç yok ya da `stale_minutes` boyunca sinyal yok), yarıda kalmış (iş günü ilerledi, `new_day` bitmedi; HATA-128) ya da hata vermiş. Ya da iş günü otel saatiyle sabah `night_audit.health_due_hour`'da hâlâ açık. |
 | Disk | `storage`, `BACKUP_PATH` ya da `BACKUP_COPY_PATH`'te boş alan `--min-free-gb` (varsayılan 5 GB) altında; iki katının altı UYARI. Klasör yoksa da HATA. |
 | Yedek | Son veritabanı yedeği 26 saatten eski; ikinci kopya klasörü yok ya da içindeki son kopya 26 saatten eski. Dosya yedeği 50 saatten eskiyse UYARI. |

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Denetim 21: sağlık raporu santral / TV hattının açık olup olmadığını gösterir:** istemci kipindeki dinleyici bağlanmadan önce de sinyal
+  verdiği için, santrale saatlerce bağlanamasa da `pms:health` "TAMAM" diyordu. Artık dinleyici çalışırken hat (`link_status`) açık
+  değilse satır UYARI olur. Karşı tarafın en son görüldüğü an ve kuyrukta bekleyen mesaj sayısı yazılır. Belge: docs/15 §15.12. Test:
+  `HealthCheckTest`.
 - **Denetim 20: günün elle girilen döviz kuru otomatik çekimde ezilmez:** otomatik çekim açık dövizde 15:40 çekimi aynı gün elle girilen
   kuru bankanınkiyle değiştiriyordu. Varsayılan (Suite8): o günün elle kuru (`source = manual`) korunur, çekim o dövizi atlar; ertesi gün
   kur yine bankadan alınır. Belge: docs/24. Test: `ExchangeRateTest`.
