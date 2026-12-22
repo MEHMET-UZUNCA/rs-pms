@@ -34,6 +34,8 @@ class MigrationCenterController extends Controller
         return view('setup.migration.index', [
             'settings' => $settings, 'adapter' => $adapter, 'transfer' => $adapter->transfer($p->id), 'pos' => SourceRegistry::posInterface($p->id),
             'statuses' => $this->center->statuses($p->id), 'checks' => $checks, 'checklist' => $this->center->checklist($p->id),
+            // Kurulacak bileşenler (CLI'nin son denetimi + zamanlayıcı nabzı + son bağlantı denemesi)
+            'components' => $settings->pmsSource() === 'fidelio_suite8' ? app(\App\Domain\Migration\Sync\Connection\ConnectionCheck::class)->panel($p->id) : null,
             'changes' => DB::table('pms_migration_changes')->where('property_id', $p->id)->orderByDesc('id')->limit(8)->get(),
             // "Arayüzler canlı" adımında: santral / TV'ye dolu odaları yeniden gönder (paralel dönemde susturulanlar)
             'interfaces' => DB::table('pms_pbx_interfaces')->where('property_id', $p->id)->where('is_active', true)->orderBy('id')->get(['id', 'name', 'kind']),
@@ -105,9 +107,20 @@ class MigrationCenterController extends Controller
         return back()->with('status', $changed ? __('pms.migration.saved') : __('pms.migration.unchanged'));
     }
 
-    public function check(): RedirectResponse
+    /**
+     * Şimdi denetle: kurulacak bileşenler (Java, Oracle sürücüsü, köprü) ve Fidelio bağlantısı CLI'de denetlenir: istek sıraya girer, zamanlayıcı
+     * sonucu yazar (web süreci Java çalıştırmaz, Fidelio'ya bağlanmaz). Diğer ön koşullar hemen yenilenir.
+     */
+    public function check(Request $request, FidelioRequests $requests): RedirectResponse
     {
-        return back()->with('migration_checks', $this->center->prerequisites(app(Property::class)->id, true));
+        $p = app(Property::class);
+        $status = null;
+        if (MigrationSettings::for($p->id)->pmsSource() === 'fidelio_suite8') {
+            $r = $requests->queue($p->id, 'components', null, $request->user()?->id);
+            $status = __($r->duplicate ? 'pms.fidelio_sync.already_queued' : 'pms.migration.comp.queued');
+        }
+
+        return back()->with('migration_checks', $this->center->prerequisites($p->id, true))->with('status', $status);
     }
 
     /** Şimdi eşitle: web isteği Fidelio okumaz; istek sıraya girer, zamanlayıcı ayrı süreçte kesin sınırla çalıştırır (docs/06 §6.6). */

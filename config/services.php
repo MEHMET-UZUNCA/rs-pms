@@ -38,6 +38,13 @@ return [
     // Fidelio aktarımının ayrı süreçleri (docs/06 §6.6): boşsa PHP yolu PhpExecutableFinder ile bulunur (PHP-FPM'in değil, CLI'nin yolu)
     'fidelio_sync' => [
         'php_binary' => env('PMS_PHP_BINARY'),
+        // JDBC köprüsü (scripts/fidelio-surucu.sh kurar): Java yolu (boşsa PATH), sürücü klasörü (boşsa storage/app/fidelio; depoya girmez)
+        'java_binary' => env('PMS_JAVA_BINARY'),
+        'driver_dir' => env('PMS_FIDELIO_DRIVER_DIR'),
+        // Sorgu zaman aşımı (köprü uygular, sn), bağlantı zaman aşımı (sn), satır okuma paketi (fetch size)
+        'query_timeout' => (int) env('PMS_FIDELIO_QUERY_TIMEOUT', 300),
+        'login_timeout' => (int) env('PMS_FIDELIO_LOGIN_TIMEOUT', 20),
+        'fetch_size' => (int) env('PMS_FIDELIO_FETCH_SIZE', 500),
     ],
 
 ];

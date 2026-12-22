@@ -4,16 +4,14 @@ namespace App\Domain\Migration\Center\Adapters;
 
 use App\Domain\Migration\Center\PmsSourceAdapter;
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\Sync\Connection\ConnectionCheck;
 use App\Domain\Migration\Sync\FidelioSyncService;
-use App\Support\SafeError;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use PDO;
-use Throwable;
 
 /**
- * Fidelio Suite8 (Oracle, ODBC — PROISV view'ları). Bağlantı ve parti aktarımı (yeniden eskiye) Ayarlar → Fidelio aktarımı'nda (fidelio.sync);
+ * Fidelio Suite8 (Oracle 19c; JDBC köprüsü, seçenek ODBC — PROISV view'ları). Bağlantı ve parti aktarımı (yeniden eskiye) Ayarlar → Fidelio aktarımı'nda (fidelio.sync);
  * canlı eşitleme pencereyi sabit SYSDATE sınırlarıyla okur (indeks kullanılsın diye).
  */
 class FidelioSuite8Adapter implements PmsSourceAdapter
@@ -44,23 +42,24 @@ class FidelioSuite8Adapter implements PmsSourceAdapter
         return route('setup.fidelio-sync');
     }
 
+    /**
+     * Oracle bağlantı sürücüsü ve Fidelio bağlantısı: CLI'nin son denetiminden (Kurulacak bileşenler, ConnectionCheck). Web süreci Java'yı
+     * çalıştırmaz, Fidelio'ya bağlanmaz ($deep yalnız "Şimdi denetle" isteğinin sıraya girdiğini gösterir; sonucu zamanlayıcı yazar).
+     */
     public function prerequisites(int $propertyId, bool $deep): array
     {
-        $s = $this->sync->settings($propertyId);
-        $driver = in_array('odbc', PDO::getAvailableDrivers(), true);
-        $checks = [['key' => 'odbc_driver', 'ok' => $driver, 'detail' => $driver ? 'pdo_odbc' : __('pms.fidelio_sync.err_no_odbc')]];
-        if (! $deep) {
-            $checks[] = ['key' => 'source_connection', 'ok' => null, 'detail' => __('pms.migration.press_check')];
-        } elseif (! $driver || ! $s['dsn']) {
-            $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => $s['dsn'] ? __('pms.fidelio_sync.err_no_odbc') : __('pms.fidelio_sync.err_no_dsn')];
-        } else {
-            try {
-                $this->sync->ping($propertyId);   // sayım yok (docs/06 §6.6)
-                $checks[] = ['key' => 'source_connection', 'ok' => true, 'detail' => __('pms.fidelio_sync.test_ok')];
-            } catch (Throwable $e) {
-                $checks[] = ['key' => 'source_connection', 'ok' => false, 'detail' => Str::limit(SafeError::of($e), 200)];
-            }
-        }
+        $panel = app(ConnectionCheck::class)->panel($propertyId);
+        $rows = collect($panel['rows'])->keyBy('key');
+        $odbc = ($this->sync->settings($propertyId)['driver'] ?? 'jdbc') === 'odbc';
+        $parts = $rows->only($odbc ? ['odbc'] : ['java', 'driver', 'bridge']);
+        $states = $parts->pluck('state')->unique()->values()->all();
+        $driverOk = $states === ['ok'] ? true : (in_array('unknown', $states, true) && count($states) === 1 ? null : false);
+        $detail = $driverOk === null ? __('pms.migration.comp.not_checked')
+            : $parts->map(fn ($r) => __('pms.migration.comp.rows.'.$r['key']).': '.__('pms.migration.comp.states.'.$r['state']).($r['version'] ? ' ('.$r['version'].')' : ''))->implode(' · ');
+        $checks = [['key' => 'oracle_driver', 'ok' => $driverOk, 'detail' => $detail]];
+        $c = $rows->get('connection');
+        $checks[] = ['key' => 'source_connection', 'ok' => $c['state'] === 'ok' ? true : ($c['state'] === 'failed' ? false : null),
+            'detail' => $c['state'] === 'unknown' ? (string) $c['detail'] : Str::limit(($c['version'] ? $c['version'].' — ' : '').$c['detail'], 240)];
         $checks[] = $this->mappings($propertyId);
 
         return $checks;

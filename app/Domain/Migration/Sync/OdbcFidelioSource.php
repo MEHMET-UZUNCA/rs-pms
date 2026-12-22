@@ -2,13 +2,16 @@
 
 namespace App\Domain\Migration\Sync;
 
-use PDO;
+use App\Domain\Migration\Sync\Connection\FidelioTransport;
+use App\Domain\Migration\Sync\Connection\JdbcTransport;
+use App\Domain\Migration\Sync\Connection\OdbcTransport;
 use RuntimeException;
 
 /**
- * Fidelio Suite8 (Oracle) veritabanı, ODBC üzerinden (PDO_ODBC). Sunucuda unixODBC + Oracle Instant Client ODBC sürücüsü ve
- * php-odbc (pdo_odbc) kurulu olmalı; DSN /etc/odbc.ini'de ya da bağlantı dizesi olarak verilir. Yalnız okuma (SELECT) yapılır.
- * Sorgular PROISV view'larından (V8LIVE.PRO_ISV_*): Fidelio'nun dış sistemlere açtığı, sürümden bağımsız görünümler.
+ * Fidelio Suite8 (Oracle 19c) veritabanı. SQL üretimi, sınır denetimi ve satır tavanları burada; sorguyu çalıştıran taşıyıcıdır
+ * (Connection\FidelioTransport): varsayılan Oracle'ın resmî JDBC thin sürücüsüyle Java köprüsü (JdbcTransport), seçenek ODBC
+ * (OdbcTransport, PDO_ODBC). Yalnız okuma (SELECT) yapılır. Sorgular PROISV view'larından (PROISV.PRO_ISV_*): Fidelio'nun dış sistemlere
+ * açtığı, sürümden bağımsız görünümler. Sınıf adı geçmişten kalır (ODBC ile başladı).
  */
 class OdbcFidelioSource implements FidelioSource
 {
@@ -50,10 +53,16 @@ class OdbcFidelioSource implements FidelioSource
 
     public const POSTINGS_PAGE = 1000;
 
-    private ?PDO $pdo = null;
+    private ?FidelioTransport $transport = null;
 
-    /** @param array{dsn: string, username?: ?string, password?: ?string, schema?: ?string, encoding?: ?string, timeout?: ?int} $config */
-    public function __construct(private readonly array $config) {}
+    /**
+     * @param  array{driver?: ?string, host?: ?string, port?: int|string|null, service?: ?string, service_form?: ?string, dsn?: ?string, username?: ?string,
+     *     password?: ?string, schema?: ?string, encoding?: ?string, timeout?: ?int}  $config  driver: jdbc (varsayılan) / odbc
+     */
+    public function __construct(private readonly array $config, ?FidelioTransport $transport = null)
+    {
+        $this->transport = $transport;
+    }
 
     /**
      * Toplam sayım: tek sınırsız sorgu, yalnız ekrandaki *Toplamı say* düğmesiyle (büyük view'da yavaş olabilir). Bağlantı denemesi,
@@ -63,7 +72,7 @@ class OdbcFidelioSource implements FidelioSource
     {
         $what = $entity === 'reservations' ? 'COUNT(DISTINCT RESERVATION_ID)' : 'COUNT(*)';
 
-        return (int) $this->pdo()->query('SELECT '.$what.' FROM '.$this->table($this->view($entity)[0]))->fetchColumn();
+        return (int) $this->scalar('SELECT '.$what.' FROM '.$this->table($this->view($entity)[0]));
     }
 
     /** Hafif bağlantı denemesi: DUAL ve profil view'ından tek satır (sayım yok). */
@@ -96,7 +105,7 @@ class OdbcFidelioSource implements FidelioSource
      */
     public function maxId(string $entity): ?string
     {
-        $v = $this->pdo()->query($this->maxIdSql($entity))->fetchColumn();
+        $v = $this->scalar($this->maxIdSql($entity));
 
         return is_numeric($v) ? (string) (int) $v : null;
     }
@@ -268,7 +277,7 @@ class OdbcFidelioSource implements FidelioSource
             throw new RuntimeException('Geçersiz kimlik: '.$id);
         }
         // Oracle boş metni NULL sayar: anahtar karşılaştırması (k > '') satır vermezdi. Sıra NULL'a dayanıklı ifadeyle, sayfa ROWNUM
-        // aralığıyla (10.2: iç içe ROWNUM; OFFSET yok); eş anahtarlı satırlar da sayfa sınırında kaybolmaz.
+        // aralığıyla (iç içe ROWNUM: 19c OFFSET bilir ama sorgular sürümden bağımsız kalsın); eş anahtarlı satırlar da sayfa sınırında kaybolmaz.
         $order = implode(', ', array_map(fn ($k) => 'NVL(TO_CHAR('.$k.'), CHR(1))', $keys));
         $hi = $offset + self::SUB_PAGE;
 
@@ -564,16 +573,30 @@ class OdbcFidelioSource implements FidelioSource
     private function fetch(string $sql): \Generator
     {
         self::assertBounded($sql);
-        $stmt = $this->pdo()->query($sql);
-        $encoding = $this->config['encoding'] ?? 'auto';
-        while (($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
-            foreach ($row as $k => $v) {
-                if (is_string($v) && $v !== '' && ($encoding === 'Windows-1254' || ($encoding === 'auto' && ! mb_check_encoding($v, 'UTF-8')))) {
-                    $row[$k] = mb_convert_encoding($v, 'UTF-8', 'Windows-1254');
-                }
-            }
-            yield array_change_key_case($row, CASE_UPPER);
+        yield from $this->transport()->select($sql);
+    }
+
+    /** Tek değerlik sorgu (sayım, en büyük kimlik): sınır denetiminin bilinçli istisnası, tek satır döner. */
+    private function scalar(string $sql): mixed
+    {
+        foreach ($this->transport()->select($sql) as $row) {
+            return array_values($row)[0] ?? null;
         }
+
+        return null;
+    }
+
+    /** Bağlantı bilgisi (bağlanır): sürücü, veritabanı sürümü, bağlanılan biçim (servis adı / SID) */
+    public function transportInfo(): array
+    {
+        return $this->transport()->info();
+    }
+
+    public function transport(): FidelioTransport
+    {
+        return $this->transport ??= ($this->config['driver'] ?? 'jdbc') === 'odbc'
+            ? new OdbcTransport($this->config)
+            : JdbcTransport::fromSettings($this->config);
     }
 
     private function checkDate(?string $d): void
@@ -604,32 +627,5 @@ class OdbcFidelioSource implements FidelioSource
         }
 
         return ($schema !== '' ? $schema.'.' : '').$view;
-    }
-
-    private function pdo(): PDO
-    {
-        if ($this->pdo) {
-            return $this->pdo;
-        }
-        if (! in_array('odbc', PDO::getAvailableDrivers(), true)) {
-            throw new RuntimeException(__('pms.fidelio_sync.err_no_odbc'));
-        }
-        $dsn = trim($this->config['dsn'] ?? '');
-        if ($dsn === '') {
-            throw new RuntimeException(__('pms.fidelio_sync.err_no_dsn'));
-        }
-        // "FIDELIO" gibi yalnız DSN adı verilirse "DSN=FIDELIO"; sürücü dizesi (Driver=…;Dbq=…) aynen
-        $dsn = str_contains($dsn, '=') ? $dsn : 'DSN='.$dsn;
-
-        $pdo = new PDO('odbc:'.$dsn, $this->config['username'] ?? null, $this->config['password'] ?? null,
-            // pdo_odbc ATTR_TIMEOUT'u uygulamaz (zararsız bırakıldı); kesin sınır partinin ayrı sürecindedir (pms:fidelio-batch, docs/06 §6.6)
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_CASE => PDO::CASE_UPPER, PDO::ATTR_STRINGIFY_FETCHES => true,
-                PDO::ATTR_TIMEOUT => max(10, (int) ($this->config['timeout'] ?? 300))]);
-        // Tarihler sabit biçimde metin gelsin (saat kayması / gün-ay karışması olmasın), ondalık ayırıcı nokta
-        foreach (["NLS_DATE_FORMAT = 'YYYY-MM-DD HH24:MI:SS'", "NLS_TIMESTAMP_FORMAT = 'YYYY-MM-DD HH24:MI:SS'", "NLS_NUMERIC_CHARACTERS = '.,'"] as $nls) {
-            $pdo->exec('ALTER SESSION SET '.$nls);
-        }
-
-        return $this->pdo = $pdo;
     }
 }

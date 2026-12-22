@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', __('pms.fidelio_sync.title'))
 @section('content')
-{{-- Ayarlar → Fidelio aktarımı: ODBC bağlantısı, varlık başına yeniden eskiye parti aktarımı, geçiş gecesi bakiyeler (docs/06-fidelio-gecis.md §6.6) --}}
+{{-- Ayarlar → Fidelio aktarımı: bağlantı özeti (Bağlantı sekmesi), varlık başına yeniden eskiye parti aktarımı, geçiş gecesi bakiyeler (docs/06-fidelio-gecis.md §6.6) --}}
 @php
     $v = fn (string $f) => old($f, $settings[$f] ?? null);
     $fmt = fn ($n) => number_format((int) $n, 0, ',', '.');
@@ -46,6 +46,7 @@
                                     @elseif ($r->status === 'done')
                                         @switch($r->kind)
                                             @case('test'){{ $res['message'] ?? '' }}@break
+                                            @case('components'){{ __('pms.migration.comp.checked') }}@break
                                             @case('estimate'){{ __('pms.fidelio_sync.estimated', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'count' => $fmt($res['count'] ?? 0)]) }}@break
                                             @case('batch'){{ __('pms.fidelio_sync.batch_done', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'rows' => $res['rows'] ?? 0, 'created' => $res['created'] ?? 0, 'updated' => $res['updated'] ?? 0, 'seconds' => $res['seconds'] ?? 0]) }}@break
                                             @case('balances'){{ __('pms.fidelio_sync.balances_done', ['windows' => $res['windows'] ?? 0, 'posted' => $res['posted'] ?? 0, 'fidelio' => $money($res['fidelio_balance'] ?? 0), 'imported' => $money($res['imported_balance'] ?? 0), 'failed' => $res['failed'] ?? 0]) }}@break
@@ -244,24 +245,15 @@
                 <form method="POST" action="{{ route('setup.fidelio-sync.save') }}" class="win !min-h-fit p-3 grid grid-cols-2 gap-x-3 gap-y-2 content-start" data-sync-connection>
                     @csrf
                     <div class="col-span-2 font-semibold text-[13px]">{{ __('pms.fidelio_sync.connection') }}</div>
-                    <div class="col-span-2"><label class="field-label" for="dsn">{{ __('pms.fidelio_sync.dsn') }}</label>
-                        <input id="dsn" name="dsn" value="{{ $v('dsn') }}" maxlength="500" class="input font-mono" placeholder="FIDELIO">
-                        <p class="text-[12px] text-muted mt-1">{{ __('pms.fidelio_sync.dsn_hint') }}</p></div>
-                    <div><label class="field-label" for="username">{{ __('pms.fidelio_sync.username') }}</label>
-                        <input id="username" name="username" value="{{ $v('username') }}" maxlength="100" class="input" autocomplete="off"></div>
-                    <div><label class="field-label" for="password">{{ __('pms.fidelio_sync.password') }}</label>
-                        <input id="password" name="password" type="password" maxlength="200" class="input" autocomplete="new-password"
-                               placeholder="{{ $settings['password'] ? __('pms.fidelio_sync.password_kept') : '' }}"></div>
-                    <div><label class="field-label" for="schema">{{ __('pms.fidelio_sync.schema') }}</label>
-                        <input id="schema" name="schema" value="{{ $v('schema') }}" maxlength="30" class="input font-mono"></div>
-                    <div><label class="field-label" for="encoding">{{ __('pms.fidelio_sync.encoding') }}</label>
-                        <select id="encoding" name="encoding" class="input">@foreach (['auto', 'UTF-8', 'Windows-1254'] as $e)<option value="{{ $e }}" @selected($v('encoding') === $e)>{{ $e === 'auto' ? __('pms.fidelio_sync.encoding_auto') : $e }}</option>@endforeach</select></div>
+                    {{-- Bağlantı bilgileri Bağlantı sekmesinde (sunucu, servis adı, kullanıcı, şifre; ODBC seçeneği) --}}
+                    <p class="col-span-2 text-[12px]" data-sync-connection-summary>{{ ($settings['driver'] ?? 'jdbc') === 'odbc' ? 'ODBC · '.($settings['dsn'] ?: '—')
+                        : 'Oracle JDBC · '.($settings['host'] ? $settings['host'].':'.$settings['port'].' / '.$settings['service'] : '—') }}
+                        · <a href="{{ route('setup.fidelio-sync.connection') }}" class="text-brand-600 underline">{{ __('pms.fidelio_sync.edit_connection') }}</a></p>
                     <label class="col-span-2 flex items-center gap-2"><input type="checkbox" name="auto" value="1" @checked($v('auto'))> {{ __('pms.fidelio_sync.auto') }}</label>
                     <label class="flex items-center gap-2"><input type="checkbox" name="with_cancelled" value="1" @checked($v('with_cancelled'))> {{ __('pms.fidelio_sync.with_cancelled') }}</label>
                     <div class="flex items-center gap-2"><label class="field-label !mb-0" for="balance_code">{{ __('pms.fidelio_sync.balance_code') }}</label>
                         <input id="balance_code" name="balance_code" value="{{ $v('balance_code') }}" maxlength="10" class="input !w-20"></div>
                     <div class="col-span-2 flex items-center gap-2"><button class="btn btn-primary">{{ __('pms.common.save') }}</button>
-                        <button class="btn" formaction="{{ route('setup.fidelio-sync.test') }}" formnovalidate>{{ __('pms.fidelio_sync.test') }}</button>
                         <button class="btn" formaction="{{ route('setup.fidelio-sync.trial') }}" formnovalidate data-sync-trial>{{ __('pms.fidelio_sync.trial') }}</button></div>
                     <p class="col-span-2 text-[12px] text-muted">{{ __('pms.fidelio_sync.test_hint') }}</p>
                 </form>

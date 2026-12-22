@@ -192,6 +192,9 @@ verinin hangi gün aktarılacağı o aşamada belirlenip buraya yazılacak.
 
 Bugün bilinen araçlar:
 
+- **Bağlantı:** Fidelio veritabanı Oracle 19c; RS PMS Oracle JDBC thin sürücüsüyle bağlanır (root: `dnf install -y java-17-openjdk-devel`;
+  pms: `bash scripts/fidelio-surucu.sh`). Ayarlar → Fidelio aktarımı → Bağlantı → *Bağlantıyı dene*; Geçiş Merkezi → *Kurulacak
+  bileşenler* bütün satırlarda "kurulu" (docs/06 §6.6).
 - **Tanımlar ve geçmiş:** `pms:import-fidelio` ve Ayarlar → Fidelio aktarımı (docs/06 §6.4–6.6).
 - **Profil ve rezervasyon:** Geçiş Merkezi veri aktarımı ve canlı eşitleme (docs/18 §1–3).
 - **Geçiş gecesi:** kontrol listesindeki "Son rezervasyon eşitlemesi" ve "Açık bakiyelerin aktarımı" adımları (docs/18 §6).
