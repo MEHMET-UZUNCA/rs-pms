@@ -3,6 +3,7 @@
 namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
@@ -127,5 +128,41 @@ class FidelioLockRaceTest extends TestCase
         );
         $this->assertSame('ok', $staff);
         $this->assertSame('Yeni Sokak 7', DB::table('pms_profile_addresses')->where('profile_id', $profile->id)->where('is_primary', true)->value('line1'));
+    }
+
+    /** Son kontrol A6: aynı anda altı tıklama (altı süreç, altı bağlantı) tek açık istek açar. */
+    public function test_six_concurrent_clicks_open_one_request(): void
+    {
+        $dir = sys_get_temp_dir().'/rs-queue-'.getmypid().'-'.uniqid();
+        @mkdir($dir);
+        DB::disconnect();
+        $start = microtime(true) + 1.0;
+        $pids = [];
+        for ($i = 0; $i < 6; $i++) {
+            $pid = pcntl_fork();
+            if ($pid === 0) {
+                $result = 'error';
+                try {
+                    DB::reconnect();
+                    usleep(max(0, (int) (($start - microtime(true)) * 1e6)));
+                    $result = app(FidelioRequests::class)->queue($this->property, 'trial', null, null)->duplicate ? 'dup' : 'new';
+                } catch (\Throwable $e) {
+                    $result = 'error '.$e->getMessage();
+                }
+                file_put_contents("$dir/$i", $result);
+                posix_kill(getmypid(), SIGKILL);
+            }
+            $pids[] = $pid;
+        }
+        foreach ($pids as $pid) {
+            pcntl_waitpid($pid, $status);
+        }
+        DB::reconnect();
+        $results = array_map(fn ($f) => (string) file_get_contents($f), glob("$dir/*"));
+        array_map('unlink', glob("$dir/*"));
+        @rmdir($dir);
+        sort($results);
+        $this->assertSame(['dup', 'dup', 'dup', 'dup', 'dup', 'new'], $results);
+        $this->assertSame(1, DB::table('pms_fidelio_sync_requests')->where('kind', 'trial')->count());
     }
 }

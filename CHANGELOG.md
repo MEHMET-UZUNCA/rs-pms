@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio istekleri: gerçek eşzamanlılık testi** (son kontrol A6): MariaDB'de altı süreç aynı anda aynı isteği açar, tek açık satır
+  kalır. (M.U)
 - **Fidelio aktarımı: önce kilit, sonra denetim, sonra yazma** (son kontrol A2): profil ve alt kayıtları (adres, iletişim, belge, iz)
   denetimden önce kilitlenir (profil → alt kayıt sırası; ekrandan profil kaydı da profil satırını önce kilitler), rezervasyon satırları
   kimlik sırasıyla. 1205 / 1213 parti yeniden denemesine gider. MariaDB'de iki gerçek bağlantıyla test. (M.U)
