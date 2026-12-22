@@ -2,6 +2,7 @@
 
 namespace App\Domain\Inventory\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,6 +24,18 @@ class RoomType extends Model
             'is_active' => 'boolean',
             'is_bookable_online' => 'boolean',
         ];
+    }
+
+    /** Web sitesinde satılabilen oda tipleri: liste, müsaitlik ve rezervasyon uçlarının ortak kuralı. */
+    public function scopeOnline(Builder $query, int $propertyId): void
+    {
+        $query->where('property_id', $propertyId)->where('is_active', true)->where('is_pseudo', false)->where('is_bookable_online', true);
+    }
+
+    /** Kişi sayısı oda tipine sığar mı (en çok yetişkin ve toplam kişi). */
+    public function fits(int $adults, int $children): bool
+    {
+        return $adults <= max(1, (int) $this->max_adults) && $adults + $children <= (int) $this->max_occupancy;
     }
 
     public function roomClass(): BelongsTo

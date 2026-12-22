@@ -3,6 +3,10 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Core\Models\Property;
+use App\Domain\Cashiering\Exceptions\PostingException;
+use App\Domain\Inventory\Models\RoomType;
+use App\Domain\Profiles\Services\ProfileDuplicateService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Rates\Services\RateCalculator;
@@ -45,8 +49,11 @@ class ReservationApiController extends Controller
             'eta' => ['nullable', 'date_format:H:i'], 'comments' => ['nullable', 'string', 'max:1000'],
         ]);
         $reference = 'WEB:'.$data['external_reference'];
-        if ($existing = Reservation::query()->where('property_id', $p->id)->where('external_reference', $reference)->first()) {
-            return response()->json(['data' => $this->present($existing), 'duplicate' => true]);
+        // Aynı numara: var olan rezervasyon döner. Eşzamanlı iki istekte ikincisi tekil anahtara (web_reference) takılır; ret yanıtlarından önce de bakılır.
+        $duplicate = fn (): ?JsonResponse => ($existing = Reservation::query()->where('property_id', $p->id)->where('web_reference', $reference)->first())
+            ? response()->json(['data' => $this->present($existing), 'duplicate' => true]) : null;
+        if ($found = $duplicate()) {
+            return $found;
         }
 
         $arrival = CarbonImmutable::parse($data['arrival']);
@@ -55,7 +62,7 @@ class ReservationApiController extends Controller
         if ($arrival->lt($today) || $arrival->diffInDays($departure) > 30) {
             return $this->fail('Arrival is in the past or the stay is longer than 30 nights.');
         }
-        $type = DB::table('pms_room_types')->where('property_id', $p->id)->where('code', $data['room_type'])->where('is_bookable_online', true)->whereNull('deleted_at')->first();
+        $type = RoomType::query()->online($p->id)->where('code', $data['room_type'])->first();
         $rate = RateCode::query()->where('property_id', $p->id)->where('code', $data['rate_code'])->where('is_active', true)->where('is_public', true)->first();
         if (! $type || ! $rate) {
             return $this->fail('Unknown room type or rate code.');
@@ -65,14 +72,14 @@ class ReservationApiController extends Controller
             return response()->json(['error' => 'not_sellable', 'message' => 'The rate code cannot be sold for these dates.'], 409);
         }
         $ages = array_map('intval', $data['children'] ?? []);
-        if ((int) $data['adults'] + count($ages) > (int) $type->max_occupancy) {
+        if (! $type->fits((int) $data['adults'], count($ages))) {
             return $this->fail('Too many guests for this room type.');
         }
         $availability->rebuild($p->id, $arrival, $departure->subDay(), (int) $type->id);
         $free = (int) DB::table('pms_inventory_daily')->where('property_id', $p->id)->where('room_type_id', $type->id)
             ->whereBetween('date', [$arrival->toDateString(), $departure->subDay()->toDateString()])->min('available');
         if ($free < 1) {
-            return response()->json(['error' => 'not_available', 'message' => 'The room type is not available for these dates.'], 409);
+            return $duplicate() ?? response()->json(['error' => 'not_available', 'message' => 'The room type is not available for these dates.'], 409);
         }
         $bands = $this->childBands($p->id, $ages);
         for ($day = $arrival; $day->lt($departure); $day = $day->addDay()) {
@@ -89,12 +96,14 @@ class ReservationApiController extends Controller
                     'property_id' => $p->id, 'profile_id' => $profileId, 'room_type_id' => $type->id, 'rate_code_id' => $rate->id,
                     'arrival_date' => $arrival->toDateString(), 'departure_date' => $departure->toDateString(), 'adults' => (int) $data['adults'],
                     'child_bands' => $bands, 'reservation_type_id' => $codes['type'], 'market_segment_id' => $codes['market'], 'source_code_id' => $codes['source'],
-                    'status' => $codes['status'], 'external_reference' => $reference, 'eta' => $data['eta'] ?? null, 'guest_comments' => $data['comments'] ?? null,
+                    'status' => $codes['status'], 'external_reference' => $reference, 'web_reference' => $reference, 'eta' => $data['eta'] ?? null, 'guest_comments' => $data['comments'] ?? null,
                     'booker_name' => 'Web',
                 ], null);
-            });
+            }, 3);   // create() ile aynı: kilitlenme döngüsünde en dış işlem yeniden denenir
+        } catch (UniqueConstraintViolationException $e) {
+            return $duplicate() ?? throw $e;
         } catch (ReservationException $e) {
-            return response()->json(['error' => 'rejected', 'message' => $e->getMessage()], 409);
+            return $duplicate() ?? response()->json(['error' => 'rejected', 'message' => $e->getMessage()], 409);
         }
 
         return response()->json(['data' => $this->present($reservation)], 201);
@@ -143,7 +152,7 @@ class ReservationApiController extends Controller
 
                 return $cancelled;
             });
-        } catch (ReservationException $e) {
+        } catch (ReservationException|PostingException $e) {   // ceza yazılamadı (kod yok, folyo kapalı …): iptal de geri alındı
             return response()->json(['error' => 'rejected', 'message' => $e->getMessage()], 409);
         }
         if ($reservation === null) {
@@ -191,18 +200,23 @@ class ReservationApiController extends Controller
         return in_array(null, $codes, true) ? null : $codes + ['status' => ($o['web_status'] ?? 'confirmed') === 'tentative' ? 'tentative' : 'confirmed'];
     }
 
-    /** Misafir profili: aynı e-postalı bireysel profil varsa o, yoksa yeni. */
+    /**
+     * Misafir profili: aynı e-posta ve aynı soyadlı (büyük / küçük harf, aksan farkı yok) bireysel profil varsa o, yoksa yeni. Aynı adresle
+     * başkası (eş, asistan, acenta) rezervasyon yaparsa onun profiline yazılmaz. Birden çok aday varsa adı da eşleşen öne alınır.
+     */
     private function guestProfile(int $propertyId, array $guest): int
     {
         $email = mb_strtolower(trim($guest['email']));
-        $existing = DB::table('pms_profiles as p')->join('pms_profile_communications as c', 'c.profile_id', '=', 'p.id')
-            ->where('p.property_id', $propertyId)->where('p.type', 'individual')->whereNull('p.merged_into_id')->where('c.type', 'email')->where('c.value_normalized', $email)
-            ->value('p.id');
-        if ($existing) {
-            return (int) $existing;
-        }
+        $candidates = DB::table('pms_profiles as p')->join('pms_profile_communications as c', 'c.profile_id', '=', 'p.id')
+            ->where('p.property_id', $propertyId)->where('p.type', 'individual')->whereNull('p.merged_into_id')->whereNull('p.deleted_at')->where('c.type', 'email')->where('c.value_normalized', $email)
+            ->orderBy('p.id')->get(['p.id', 'p.last_name', 'p.first_name']);
         $last = trim($guest['last_name']);
         $first = trim((string) ($guest['first_name'] ?? ''));
+        $same = fn (?string $a, ?string $b) => ProfileDuplicateService::fold($a) === ProfileDuplicateService::fold($b);
+        $named = $candidates->filter(fn ($c) => $same($c->last_name, $last));
+        if ($existing = $named->first(fn ($c) => $same($c->first_name, $first)) ?? $named->first()) {
+            return (int) $existing->id;
+        }
         $id = DB::table('pms_profiles')->insertGetId([
             'property_id' => $propertyId, 'type' => 'individual', 'last_name' => $last, 'first_name' => $first ?: null,
             'display_name' => $first ? "{$last}, {$first}" : $last, 'nationality_code' => $guest['nationality'] ?? null, 'language_code' => $guest['language'] ?? null,

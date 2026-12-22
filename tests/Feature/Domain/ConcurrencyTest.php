@@ -14,6 +14,7 @@ use App\Domain\Inventory\Models\Room;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Domain\Reservations\Support\ReservationOptions;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
@@ -281,5 +282,27 @@ class ConcurrencyTest extends TestCase
             $loop(fn ($i) => $svc()->update(Reservation::query()->findOrFail($c), ['room_id' => $rooms[2 - $i % 3], 'departure_date' => $i % 2 ? '2027-01-12' : '2027-01-13', 'arrival_date' => '2027-01-10'])),
         ]);
         $this->assertSame(4, $this->tally($results, 'ok'), implode(' | ', $results));
+    }
+
+    /** Aynı web numarasıyla eşzamanlı tekrar istekler: tek rezervasyon, hepsi onun onay numarasını alır (son odada da). */
+    public function test_parallel_web_retries_make_one_reservation(): void
+    {
+        $this->raceRooms();
+        ReservationOptions::save($this->property, ['web_reservation_type' => 'GTD', 'web_market' => DB::table('pms_market_segments')->where('property_id', $this->property)->value('code'),
+            'web_source' => DB::table('pms_source_codes')->where('property_id', $this->property)->value('code')], null);
+        DB::table('pms_room_types')->where('code', 'RACE')->update(['max_adults' => 2, 'max_occupancy' => 2]);
+        DB::table('pms_rooms')->whereIn('number', ['RACE2', 'RACE3'])->update(['is_active' => false]);   // tek oda
+        Artisan::call('pms:api-client', ['name' => 'Web']);
+        preg_match('/(rspms_\w+)/', Artisan::output(), $m);
+        $send = function () use ($m) {
+            $res = $this->withHeader('Authorization', 'Bearer '.$m[1])->postJson('/api/v1/reservations', ['external_reference' => 'W-RACE', 'arrival' => '2027-01-10',
+                'departure' => '2027-01-12', 'adults' => 2, 'room_type' => 'RACE', 'rate_code' => 'RACE', 'guest' => ['last_name' => 'Weber', 'email' => 'w@example.com']]);
+            if (! in_array($res->status(), [200, 201], true)) {
+                throw new \RuntimeException($res->status().' '.$res->getContent());
+            }
+        };
+        $results = $this->race([$send, $send, $send, $send]);
+        $this->assertSame(4, $this->tally($results, 'ok'), implode(' | ', $results));
+        $this->assertSame(1, DB::table('pms_reservations')->where('external_reference', 'WEB:W-RACE')->count());
     }
 }
