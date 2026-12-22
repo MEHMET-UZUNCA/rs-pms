@@ -563,6 +563,18 @@ class FidelioImporter
         return DB::table('pms_profiles')->whereIn('id', $ids)->whereNotNull('anonymized_at')->pluck('id')->map(fn ($v) => (int) $v)->all();
     }
 
+    /** Rezervasyonun misafiri anonim mi: Fidelio profili ya da daha önce aktarılmış rezervasyonun bağlı profili. */
+    private function anonymizedReservation(string $legacy, ?string $profileLegacy): bool
+    {
+        $ids = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->where('legacy_id', $legacy)
+            ->whereNotNull('profile_id')->pluck('profile_id')->map(fn ($v) => (int) $v)->all();
+        if ($profileLegacy !== null && ($current = $this->current($profileLegacy)) !== null) {
+            $ids[] = $current;
+        }
+
+        return $ids !== [] && $this->anonymized($ids) !== [];
+    }
+
     /**
      * Profil RS PMS'te işlem gördü mü: personel düzenlemesi / birleştirme (değişiklik kaydı, kaynak elle) ya da Fidelio'da değil RS PMS'te
      * başka profile birleştirilmiş. Öyleyse yeniden aktarım üzerine yazmaz (Varsayılan (Suite8): canlı sistemdeki iş korunur).
@@ -991,6 +1003,11 @@ class FidelioImporter
                 continue;
             }
             try {
+                // Ham kayıt (LegacyRawRecords, profille aynı biçim): bütün okunan kolonlar, gece gece değişenler ayrı. Her okumada güncellenir,
+                // rezervasyon hatalı ya da RS PMS'te değiştirildiği için yazılmasa da. KVKK: anonim profilin rezervasyonunda yazılmaz.
+                if (! $this->anonymizedReservation((string) $legacy, $this->s($rows[0], 'PROFILE_ID'))) {
+                    LegacyRawRecords::store($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows);
+                }
                 $result = DB::transaction(fn () => $this->saveReservation((string) $legacy, $rows, $status, $calc));
                 if ($result === null) {
                     $stats['skipped']++;

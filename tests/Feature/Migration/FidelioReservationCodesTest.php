@@ -7,6 +7,7 @@ use App\Domain\Migration\Center\SyncContext;
 use App\Domain\Migration\FidelioCurrency;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\LegacyMissingCodes;
+use App\Domain\Migration\LegacyRawRecords;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
@@ -184,6 +185,30 @@ class FidelioReservationCodesTest extends DomainTestCase
         SyncContext::run('fidelio', fn () => $svc->changeDates($casino->fresh(), $this->d(5), $this->d(7), $admin->id));
         $this->assertSame([180.0, 180.0], DB::table('pms_reservation_nights')->where('reservation_id', $casino->id)->where('status', '<>', 'cancelled')
             ->orderBy('stay_date')->pluck('amount')->map(fn ($v) => (float) $v)->all());
+    }
+
+    public function test_reservation_raw_record_keeps_every_read_column_with_night_changes_apart(): void
+    {
+        $rows = $this->rows('851', 'YMT', '27PRO', 'AGI', 'DIR', 'TRL', ['GUESTNAME' => 'Örnek', 'BOOKER' => '  ', 'COMMENTS' => 'NULL'],
+            [['RATECODE' => '27PRO', 'RATECODEAMOUNT' => '4000'], ['RATECODE' => '27IND', 'MARKETCODE' => 'IND', 'RATECODEAMOUNT' => '4200']]);
+        $this->import($rows, $this->rows('852', 'YMT', 'NOPE26', 'AGI', 'DIR', 'TRL'));   // 852 eksik fiyat koduyla yazılmaz
+
+        $raw = LegacyRawRecords::get($this->property, 'reservations', '851');
+        $this->assertSame('PRO_ISV_RESERVATIONINFO', $raw['view']);
+        $this->assertSame(['851', 'Örnek', 'TRL', 'YMT'], [$raw['common']['RESERVATION_ID'], $raw['common']['GUESTNAME'], $raw['common']['CURRENCY'], $raw['common']['ROOMTYPE']]);
+        $this->assertArrayNotHasKey('BOOKER', $raw['common']);   // boş ve "NULL" yazılmaz
+        $this->assertArrayNotHasKey('COMMENTS', $raw['common']);
+        $this->assertCount(2, $raw['rows']);
+        $this->assertSame(['27PRO', '27IND'], array_column($raw['rows'], 'RATECODE'));
+        $this->assertSame(['AGI', 'IND'], array_column($raw['rows'], 'MARKETCODE'));
+        $this->assertArrayNotHasKey('RATECODE', $raw['common']);
+        $this->assertNotNull(LegacyRawRecords::get($this->property, 'reservations', '852'));   // yazılamayan rezervasyonun da ham kaydı var
+
+        // KVKK: anonimleştirilen misafirin rezervasyonu yeniden okununca ham kaydı yazılmaz
+        DB::table('pms_profiles')->where('id', $this->res('851')->profile_id)->update(['anonymized_at' => now()]);
+        LegacyRawRecords::forget($this->property, 'reservations', ['851']);
+        $this->import($rows);
+        $this->assertNull(LegacyRawRecords::get($this->property, 'reservations', '851'));
     }
 
     public function test_live_sync_reads_foreign_night_prices_for_foreign_reservations(): void

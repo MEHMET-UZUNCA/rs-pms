@@ -252,7 +252,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Varlık ayarları** (hepsi ekrandan; komut satırı gerekmez):
   - uyarlanır parti büyüklüğü açık / kapalı (varsayılan açık);
   - başlangıç büyüklüğü: profil 1000 (en büyük 1000: kendiliğinden büyümez, yavaşlarsa küçülür ve 1000'e geri büyür), rezervasyon ve
-    folyo 500 (en büyük 1000); artış adımı 10, en küçük 20 (mutlak sınırlar 5–5000);
+    folyo 500 (en büyük 1000); artış adımı 10, en küçük 20 (mutlak sınırlar 5–5000). Ölçüm (geliştirme makinesi, MariaDB, aralık 2026):
+    1000 gerçekçi rezervasyon (1–7 gece, toplam ~4000 gece; TL ve EUR, gece gece fiyat kodu / pazar değişimi, ham kayıt dahil) tek
+    partide **~8 sn** yazılır, yeniden okuma (güncelleme, 2 × 500) ~7,5 sn; SQLite'ta ~4 sn. 1000'lik parti yavaş parti sınırının (60 sn)
+    çok altında kalır;
   - hedef süre (varsayılan 20 sn): **Fidelio okuma süresiyle** (ana satırlar ve alt okumalar; yazma hariç) karşılaştırılır, yazma
     uzun sürse de Fidelio'ya yük olmadığı için parti küçülmez. Yavaş parti sınırı (varsayılan 60 sn, hedeften büyük olmalı) toplam
     süreyle (okuma + yazma) karşılaştırılır ve kesin sınırın (900 sn) altında kalır;
@@ -559,6 +562,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   JSON durur (`App\Domain\Migration\LegacyRawRecords`; varlıktan bağımsız, rezervasyon da kullanır). Biçim `{"view", "common", "rows"}`:
   tek satırlı kayıtta (profil, 52 kolon) dolu kolonlar `common`'da; çok satırlıda (rezervasyon geceleri) her satırda aynı olanlar bir kez
   `common`'da, değişenler gece sırasıyla `rows`'ta. Boş değer yazılmaz; kart numarasına benzeyen değer (13–19 hane, Luhn) maskelenir.
+  Rezervasyonda (`entity` reservations, view PRO_ISV_RESERVATIONINFO, `legacy_id` ana RESERVATION_ID) satırlar gece satırlarıdır: fiyat
+  kodu / pazar / tutar gibi gece gece değişenler `rows`'ta; eksik kod ya da başka hata yüzünden yazılamayan rezervasyonun da ham kaydı
+  tutulur (neden geçmediği görülür). Misafiri anonim profil olan rezervasyonun ham kaydı yazılmaz.
   Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin
   ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz. Ekranı ("Fidelio kaydı")
   ikinci yayındadır.

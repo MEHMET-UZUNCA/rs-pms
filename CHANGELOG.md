@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio rezervasyon ham kaydı**: her okunan rezervasyonun bütün kolonları profille aynı biçimde (`LegacyRawRecords`, düz JSON)
+  saklanır: ortak kolonlar bir kez, gece gece değişenler (fiyat kodu, pazar, tutar …) ayrı. Yazılamayan (eksik kodlu) rezervasyonun da
+  ham kaydı tutulur; anonim misafirin rezervasyonunda yazılmaz. Ekranı ("Fidelio kaydı") ikinci yayında. Parti 500'den, en çok 1000 (öntanımlı); 1000 gerçekçi rezervasyonun
+  (~4000 gece) yazımı MariaDB'de ~8 sn ölçüldü (docs/06). (M.U)
 - **Fidelio rezervasyon aktarımı: tek para birimi eşlemesi, "seçilmedi" kodları, eksik kodların Geçiş Merkezi'nden açılması**:
   - Para birimi tek yerden (`FidelioCurrency`): TRL → TRY (yerel), SFR → CHF, CDN → CAD; EUP ve USP kendi kodlarıyla ayrı birim. Bugün TL
     rezervasyon (TRL) yabancı sayılıp yabancı anahtara takılıyordu. Rezervasyon, folyo devri (BASECURRENCY / POSTING_CURRENCY), ham değer
