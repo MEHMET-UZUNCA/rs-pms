@@ -800,6 +800,7 @@ Müller, Anna
     ],
 
     'reports' => [
+        'no_rate' => 'No exchange rate for :currency has been entered. Amounts in this currency are not included in the totals.',
         'actual' => 'Actual', 'forecast_kind' => 'Forecast', 'rate_fields' => ['rate_code_id' => 'Rate code', 'is_rate_overridden' => 'Manual rate', 'total_room_amount' => 'Room total', 'currency_code' => 'Currency'], 'title' => 'Reports', 'search' => 'Search report…', 'pick' => 'Choose a report on the left (type to search, Enter opens the first match).',
         'hint' => 'Set the filters and press F10. Dates: t = business date, +1, 25.11.', 'show' => 'Show', 'total' => 'Total', 'revenue_total' => 'Revenue total',
         'archive' => 'Night audit archive', 'archive_hint' => 'Business date', 'open' => 'Open', 'live' => 'Back to live reports', 'archive_short' => 'Saved at night audit', 'archive_banner' => 'Night audit archive :date — saved :time, as at the close of the day; later corrections do not change it.', 'archive_missing' => 'No completed night audit for :date.', 'archive_no_report' => 'This report was not saved for that day.', 'unassigned' => 'Without room only', 'clean_only' => 'Clean / inspected only', 'due_out' => 'Due out', 'arrival_today' => 'Arrival',
@@ -1390,6 +1391,7 @@ Müller, Anna
         'err_min_advance_days' => 'book at least :n days ahead (restriction :date)', 'err_max_advance_days' => 'book at most :n days ahead (restriction :date)',
     ],
     'pol' => [
+        'no_rate' => 'no exchange rate for :currency, nights in this currency are not counted',
         'title' => 'Cancellation & Deposit Policies', 'subtitle' => 'Suite8 cancellation policies and deposit rules; chosen on the rate code.',
         'types' => ['cancellation' => 'Cancellation policies', 'deposit' => 'Deposit policies'],
         'none' => 'No policies yet.', 'rules' => 'Rules', 'rule_added' => 'Rule added.', 'rule_deleted' => 'Rule deleted.',
@@ -1544,6 +1546,7 @@ Müller, Anna
         'err_mismatch' => 'The file extension does not match the content; the content is :kind.',
     ],
     'proforma' => [
+        'no_rate' => 'No exchange rate for :currency: nights in this currency are not included in the totals.',
         'title' => 'Information Invoice', 'button' => 'Proforma', 'not_fiscal' => 'Proforma — not a fiscal document', 'conf_no' => 'Conf. no',
         'guest' => 'Guest', 'room' => 'Room', 'stay' => 'Stay', 'rate_code' => 'Rate code', 'address' => 'Address',
         'date' => 'Date', 'code' => 'Code', 'description' => 'Description', 'qty' => 'Qty', 'charges' => 'Charges', 'payments' => 'Payments',

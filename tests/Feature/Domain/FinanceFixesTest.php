@@ -2,6 +2,11 @@
 
 namespace Tests\Feature\Domain;
 
+use App\Domain\Reservations\Services\DepositPolicyService;
+use App\Domain\Reservations\Services\CancellationPenaltyService;
+use App\Domain\Cashiering\Services\ProformaService;
+use App\Domain\Rates\Services\PackagePosting;
+use App\Domain\Reports\ReportBuilder;
 use App\Domain\Rates\Models\RateCode;
 use App\Domain\NightAudit\Services\DailyStatistics;
 use App\Domain\Core\Services\TaxCalculator;
@@ -620,5 +625,103 @@ class FinanceFixesTest extends DomainTestCase
         $this->exclusive('400');
         $this->res->update(['credit_limit' => $this->guestBalance() + 100]);
         $this->post('/folios/postings', ['reservation_id' => $this->res->id, 'window' => 1, 'code' => '400', 'amount' => '100'])->assertSessionHas('credit_limit', true);
+    }
+
+    // ---- 10 / 11: dövizli geceler proforma ve tahmin raporlarında ----
+
+    private function eurNights(float $amount = 100): int
+    {
+        $this->res->update(['currency_code' => 'EUR', 'total_room_amount' => $amount * $this->res->nights]);
+
+        return ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', 'expected')->where('stay_date', '>=', '2026-12-01')
+            ->update(['currency_code' => 'EUR', 'amount' => $amount]);
+    }
+
+    private function report(string $key, string $from = '2026-12-01', string $to = '2026-12-02'): array
+    {
+        return app(ReportBuilder::class)->run($key, Property::query()->findOrFail($this->property), ['from' => CarbonImmutable::parse($from), 'to' => CarbonImmutable::parse($to)]);
+    }
+
+    public function test_proforma_equals_what_the_night_audit_will_post(): void
+    {
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('stay_date', '<', '2026-12-01')->update(['status' => 'cancelled']);
+        $this->eurNights();
+        $package = $this->boardPackage(['amount_adult' => 10]);
+        DB::table('pms_packages')->where('id', $package)->update(['is_included_in_rate' => false]);   // ayrıca ücretlendirilen pansiyon
+        $addon = DB::table('pms_packages')->insertGetId(['property_id' => $this->property, 'code' => 'SPA', 'name' => 'Spa', 'type' => 'extra', 'posting_rhythm' => 'every_night', 'is_included_in_rate' => false]);
+        DB::table('pms_package_elements')->insert(['package_id' => $addon, 'transaction_code_id' => $this->code('400'), 'calc' => 'per_room', 'amount_adult' => 5, 'amount_child' => 0]);
+        PackagePosting::attach($this->res->fresh(), ['package_id' => $addon, 'date_from' => '2026-12-01', 'date_to' => '2026-12-01']);
+        $this->exclusive('400');
+
+        $pro = app(ProformaService::class)->build($this->res->fresh());
+        $first = collect($pro['expected'])->where('date', '2026-12-01');
+        $this->assertCount(3, $first);
+        $this->assertSame(['currency' => 'EUR', 'amount' => 100.0], $first->first()['foreign']);
+        $before = $this->guestBalance();
+        $this->postNight();
+        $this->assertSame(round($this->guestBalance() - $before, 2), round($first->sum('amount'), 2));
+        $this->get("/reservations/{$this->res->id}/proforma")->assertOk()->assertSee('EUR 100,00')->assertDontSee('data-proforma-no-rate', false);
+    }
+
+    public function test_proforma_without_a_rate_leaves_the_amount_open_instead_of_1_to_1(): void
+    {
+        $nights = $this->eurNights();
+        DB::table('pms_exchange_rates')->delete();
+        $pro = app(ProformaService::class)->build($this->res->fresh());
+        $this->assertSame([['EUR'], 0.0], [$pro['no_rate'], round(collect($pro['expected'])->where('foreign', '!=', null)->sum('amount'), 2)]);
+        $this->assertGreaterThan(0, $nights);
+        $this->get("/reservations/{$this->res->id}/proforma")->assertOk()->assertSee('data-proforma-no-rate', false);
+    }
+
+    public function test_forecast_reports_convert_foreign_nights(): void
+    {
+        $sums = fn () => collect(['forecast', 'history_forecast', 'forecast_segment'])->mapWithKeys(fn ($k) => [$k => (float) $this->report($k)['totals']['revenue']]);
+        $before = $sums();
+        $old = (float) ReservationNight::query()->where('reservation_id', $this->res->id)->whereBetween('stay_date', ['2026-12-01', '2026-12-02'])->where('status', 'expected')->sum('amount');
+        $nights = $this->eurNights();
+        foreach ($sums() as $key => $value) {
+            $this->assertEqualsWithDelta($before[$key] - $old + $nights * 4100, $value, 0.01, $key);   // 100 EUR × 41
+        }
+        $this->assertArrayNotHasKey('note', $this->report('forecast'));
+
+        // fiyat kodu kuru (Ratecode Rate) varsa o; yazılmış gecede kaydın kuru
+        DB::table('pms_exchange_rates')->update(['ratecode_rate' => 50]);
+        $this->assertEqualsWithDelta($before['forecast'] - $old + $nights * 5000, $sums()['forecast'], 0.01);
+        $this->postNight();
+        DB::table('pms_exchange_rates')->update(['ratecode_rate' => 60]);
+        $this->assertEqualsWithDelta($before['forecast'] - $old + 5000 + ($nights - 1) * 6000, $sums()['forecast'], 0.01);
+
+        DB::table('pms_exchange_rates')->delete();
+        $result = $this->report('forecast');
+        $this->assertEqualsWithDelta($before['forecast'] - $old + 5000, (float) $result['totals']['revenue'], 0.01);
+        $this->assertStringContainsString('EUR', $result['note']);
+        $this->get('/reports?report=forecast&from=2026-12-01&to=2026-12-02')->assertOk();
+    }
+
+    public function test_stay_totals_penalty_and_deposit_are_in_the_hotel_currency(): void
+    {
+        $acg = (float) $this->report('acg_summary', '2026-01-01', '2026-12-31')['totals']['revenue'];
+        $old = (float) $this->res->total_room_amount;
+        $this->eurNights();
+        $total = 100 * $this->res->nights;
+        DB::table('pms_exchange_rates')->update(['business_date' => '2026-01-01']);
+        $this->assertEqualsWithDelta($acg - $old + $total * 41, (float) $this->report('acg_summary', '2026-01-01', '2026-12-31')['totals']['revenue'], 0.01);
+
+        $policy = DB::table('pms_cancellation_policies')->insertGetId(['property_id' => $this->property, 'code' => 'FDX', 'name' => 'x']);
+        DB::table('pms_cancellation_policy_rules')->insert(['policy_id' => $policy, 'days_before_arrival' => 365, 'penalty_type' => 'percent', 'penalty_value' => 100, 'applies_to_no_show' => true]);
+        $this->res->update(['cancellation_policy_id' => $policy]);
+        ReservationNight::query()->where('reservation_id', $this->res->id)->where('currency_code', '<>', 'EUR')->update(['status' => 'cancelled']);
+        $nights = ReservationNight::query()->where('reservation_id', $this->res->id)->where('status', '<>', 'cancelled')->count();
+        $this->assertSame($nights * 4100.0, app(CancellationPenaltyService::class)->penalty($this->res->fresh())['amount']);
+        $deposit = DB::table('pms_deposit_policies')->insertGetId(['property_id' => $this->property, 'code' => 'FDX', 'name' => 'x']);
+        DB::table('pms_deposit_policy_rules')->insert(['policy_id' => $deposit, 'due_type' => 'on_booking', 'due_days' => 0, 'amount_type' => 'nights', 'amount_value' => 1]);
+        DB::table('pms_rate_codes')->where('id', $this->res->rate_code_id)->update(['deposit_policy_id' => $deposit]);
+        $this->assertSame(4100.0, app(DepositPolicyService::class)->required($this->res->fresh())[0]['amount']);
+
+        DB::table('pms_exchange_rates')->delete();
+        $penalty = app(CancellationPenaltyService::class)->penalty($this->res->fresh());
+        $this->assertSame(0.0, $penalty['amount']);
+        $this->assertStringContainsString('EUR', $penalty['rule']);
+        $this->assertSame([], app(DepositPolicyService::class)->required($this->res->fresh()));
     }
 }

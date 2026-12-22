@@ -800,6 +800,7 @@ Kaya, Ayşe
     ],
 
     'reports' => [
+        'no_rate' => ':currency kuru girilmemiş. Bu dövizdeki tutarlar toplamlara dahil değildir.',
         'actual' => 'Gerçekleşen', 'forecast_kind' => 'Tahmin', 'rate_fields' => ['rate_code_id' => 'Fiyat kodu', 'is_rate_overridden' => 'Elle fiyat', 'total_room_amount' => 'Oda toplamı', 'currency_code' => 'Döviz'], 'title' => 'Raporlar', 'search' => 'Rapor ara…', 'pick' => 'Soldan bir rapor seçin (yazarak arayın, Enter ilk raporu açar).',
         'hint' => 'Süzgeçleri girip F10\'a basın. Tarih: t = iş günü, +1, 25.11.', 'show' => 'Göster', 'total' => 'Toplam', 'revenue_total' => 'Gelir toplamı',
         'archive' => 'Gece kapanışı arşivi', 'archive_hint' => 'İş günü', 'open' => 'Aç', 'live' => 'Güncel raporlara dön', 'archive_short' => 'Gece kapanışında saklanan', 'archive_banner' => 'Gece kapanışı arşivi :date — :time\'da gün kapanırken saklandı; sonradan yapılan düzeltmeler değiştirmez.', 'archive_missing' => ':date için tamamlanmış gece kapanışı yok.', 'archive_no_report' => 'Bu rapor o gün için saklanmadı.', 'unassigned' => 'Yalnız odası atanmamış', 'clean_only' => 'Yalnız temiz / kontrollü', 'due_out' => 'Çıkacak', 'arrival_today' => 'Gelecek',
@@ -1390,6 +1391,7 @@ Kaya, Ayşe
         'err_min_advance_days' => 'en az :n gün önceden (:date kısıtlaması)', 'err_max_advance_days' => 'en çok :n gün önceden (:date kısıtlaması)',
     ],
     'pol' => [
+        'no_rate' => ':currency kuru girilmemiş, bu dövizdeki geceler sayılmadı',
         'title' => 'İptal ve Depozito Politikaları', 'subtitle' => 'Suite8 iptal politikaları ve depozito kuralları; fiyat kodunda seçilir.',
         'types' => ['cancellation' => 'İptal politikaları', 'deposit' => 'Depozito politikaları'],
         'none' => 'Henüz politika yok.', 'rules' => 'Kurallar', 'rule_added' => 'Kural eklendi.', 'rule_deleted' => 'Kural silindi.',
@@ -1544,6 +1546,7 @@ Kaya, Ayşe
         'err_mismatch' => 'Dosya uzantısı içerikle uyuşmuyor; içerik :kind.',
     ],
     'proforma' => [
+        'no_rate' => ':currency kuru girilmemiş: bu dövizdeki geceler toplama dahil değildir.',
         'title' => 'Bilgi Faturası', 'button' => 'Proforma', 'not_fiscal' => 'Proforma — mali değeri yoktur', 'conf_no' => 'Rez. no',
         'guest' => 'Misafir', 'room' => 'Oda', 'stay' => 'Konaklama', 'rate_code' => 'Fiyat kodu', 'address' => 'Adres',
         'date' => 'Tarih', 'code' => 'Kod', 'description' => 'Açıklama', 'qty' => 'Adet', 'charges' => 'Borç', 'payments' => 'Alacak',

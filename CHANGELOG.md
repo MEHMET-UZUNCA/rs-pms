@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **FD-10: proforma gece kapanışının yazacağı tutarları gösterir:** dövizli geceler 1:1 TL sayılıyor, ek paketler ve ayrıca ücretlendirilen
+  pansiyon hiç görünmüyordu. Artık gece kapanışıyla aynı hesap (`PackagePosting::nightCharges`); kuru girilmemiş dövizde tutar boş, belgede not.
+- **FD-11: tahmin raporları dövizli geceleri otel para birimine çevirir:** farklı dövizler tek toplamda toplanıyordu. Occupancy Forecast,
+  History & Forecast, bireysel / grup tahmini, acente özeti, iptal ve no-show raporları; aynı hata House Status ortalamaları, oda ve profil
+  geçmişi, iptal / no-show cezası, depozito politikası ve kart provizyonu önerisinde de düzeltildi. Kuru olmayan döviz toplama girmez, rapor
+  altında not çıkar. Belge: docs/10. Test: `FinanceFixesTest`.
 - **FD-9: vergi hariç departman kodunda vergi folyoya yazılır:** "Tutar vergi dahil girilir" kapalı kodda folyoya yalnız net tutar yazılıyor,
   vergi tahsil edilmiyordu. Folyo, fatura, günlük gelir ve kredi limiti artık net + vergi üzerinden; Simphony çeki gibi zaten vergili
   tutarlar büyümez. Eski kayıtlar değişmez. Belge: docs/20 §15. Test: `FinanceFixesTest`.

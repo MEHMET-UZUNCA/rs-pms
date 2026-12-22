@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Cashiering\Models\Posting;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
@@ -66,7 +67,12 @@ class CancellationPenaltyService
         // HATA-102: etkin rezervasyonda kısaltmada kalan ön faturalı (iptal) geceler sayılmaz; iptal / no-show rezervasyonun bütün geceleri iptaldir
         $nights = DB::table('pms_reservation_nights')->where('reservation_id', $reservation->id)
             ->when(! in_array($reservation->status, ['cancelled', 'no_show'], true), fn ($q) => $q->where('status', '<>', 'cancelled'))
-            ->orderBy('stay_date')->pluck('amount')->map(fn ($a) => (float) $a);
+            ->orderBy('stay_date')->get(['amount', 'currency_code']);
+        // FD-11: ceza otel para birimindedir; dövizli gece fiyat kodu kuruyla çevrilir. Kuru girilmemiş gece hesaba girmez ve kural metninde yazar
+        $rates = app(ExchangeRateService::class);
+        $currencies = $nights->pluck('currency_code')->unique()->mapWithKeys(fn ($c) => [(string) $c => $rates->rateCodeRate((int) $property->id, $c, $at->toDateString())]);
+        $missing = ! in_array($rule->penalty_type, ['nights', 'percent'], true) ? '' : $currencies->filter(fn ($rate) => $rate === null)->keys()->implode(', ');
+        $nights = $nights->map(fn ($n) => round((float) $n->amount * (float) $currencies[(string) $n->currency_code], 2));
         $amount = match ($rule->penalty_type) {
             'nights' => $nights->take(max(0, (int) round((float) $rule->penalty_value)))->sum(),
             'percent' => $nights->sum() * (float) $rule->penalty_value / 100,
@@ -76,7 +82,8 @@ class CancellationPenaltyService
         return [
             'amount' => round($amount, 2), 'currency' => $property->base_currency, 'policy' => trim($policy->code.' '.$policy->name), 'rule_id' => (int) $rule->id,
             'rule' => __('pms.pol.rule_text', ['days' => (int) $rule->days_before_arrival, 'hour' => $rule->hour ? substr((string) $rule->hour, 0, 5) : '00:00',
-                'penalty' => $this->penaltyText($rule->penalty_type, (float) $rule->penalty_value, $property->base_currency)]),
+                'penalty' => $this->penaltyText($rule->penalty_type, (float) $rule->penalty_value, $property->base_currency)])
+                .($missing !== '' ? ' — '.__('pms.pol.no_rate', ['currency' => $missing]) : ''),
         ];
     }
 

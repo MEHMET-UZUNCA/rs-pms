@@ -2,6 +2,7 @@
 
 namespace App\Domain\Housekeeping\Services;
 
+use App\Domain\Core\Services\ExchangeRateService;
 use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Support\BusinessDayWindow;
 use Illuminate\Support\Facades\DB;
@@ -86,7 +87,9 @@ class HouseStatusService
             return ['rooms' => (int) $row->rooms, 'pax' => (int) $row->adults + ($childrenInPax ? (int) $row->children : 0), 'children' => (int) $row->children];
         };
         $paid = (clone $tonight())->where('n.is_complimentary', false)->where('n.is_house_use', false);
-        $avg = (clone $paid)->selectRaw('AVG(n.amount) AS gross, AVG(n.net_amount) AS net, AVG(n.amount / (n.adults + 0.0)) AS gross_pp, AVG(n.net_amount / (n.adults + 0.0)) AS net_pp')
+        // FD-11: dövizli gece otel para birimine çevrilir; kuru girilmemiş gece ortalamaya girmez
+        $rate = '('.ExchangeRateService::rateCodeRateSql($propertyId, 'n.currency_code', 'n.stay_date', "CASE WHEN n.status = 'posted' THEN NULLIF(n.exchange_rate, 0) END").')';
+        $avg = (clone $paid)->selectRaw("AVG(n.amount * {$rate}) AS gross, AVG(n.net_amount * {$rate}) AS net, AVG(n.amount * {$rate} / (n.adults + 0.0)) AS gross_pp, AVG(n.net_amount * {$rate} / (n.adults + 0.0)) AS net_pp")
             ->where('n.adults', '>', 0)->first();
         $inHouse = $tonightCount($tonight());
         $endOfDay = [

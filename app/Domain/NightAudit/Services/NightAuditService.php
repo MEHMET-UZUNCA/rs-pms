@@ -641,34 +641,19 @@ class NightAuditService
         // Multiboard: pansiyon gecenin özelliğidir (Suite8) — gecenin pansiyonu yazılır; gecede yoksa fiyat kodunun pansiyonu
         $package = $night->package_id ? Package::query()->with('elements')->find($night->package_id) : $rateCode->package;
         // HATA-115: paket ritmi (her gece / geliş / çıkış / bir kez), dahil olmayan pansiyon ve ek paketler — PackagePosting
-        $packageLines = PackagePosting::lines($night, $reservation, $package);
-        $lines = $packageLines['included'];   // anahtar => [element, tutar, anahtar eki, paket id]
-        $packagePart = round(array_sum(array_column($lines, 1)), 2);
-        $nightAmount = round((float) $night->amount, 2);
-        $roomAmount = round($nightAmount - $packagePart, 2);
-        if ($roomAmount < 0) {
-            // HATA-93: gece fiyatı pansiyon payının altındaysa misafirin borcu gece fiyatını geçmez: oda 0, pansiyon satırları
-            // gece fiyatına sığacak oranda küçültülür (kuruş farkı son satıra), toplam = gece fiyatı. Uyarı ve denetim kaydı.
-            $ratio = $packagePart > 0 ? $nightAmount / $packagePart : 0.0;
-            $done = 0.0;
-            $lastId = array_key_last($lines);
-            foreach ($lines as $id => [$element, $amount]) {
-                $lines[$id][1] = $id === $lastId ? round($nightAmount - $done, 2) : round($amount * $ratio, 2);
-                $done = round($done + $lines[$id][1], 2);
-            }
+        ['included' => $lines, 'extra' => $extra, 'room' => $roomAmount, 'clamped' => $clamped] = PackagePosting::nightCharges($night, $reservation, $package);
+        if ($clamped) {   // HATA-93: gece fiyatı pansiyon payının altında. Uyarı ve denetim kaydı.
             Log::warning('Gece kapanışı: gece fiyatı pansiyon payından düşük, pansiyon oranlandı', ['reservation' => $reservation->id, 'night' => $night->id,
-                'amount' => $nightAmount, 'package' => $packagePart, 'ratio' => round($ratio, 6)]);
-            Audit::record('reservation', $reservation->id, 'room_charge_clamped', ['room_amount' => $roomAmount, 'package_amount' => $packagePart],
-                ['stay_date' => $bd, 'night_amount' => $nightAmount, 'package_amount' => $packagePart, 'ratio' => round($ratio, 6), 'room_amount' => 0.0,
-                    'package_lines' => array_map(fn ($l) => $l[1], $lines)],
+                'amount' => $clamped['night_amount'], 'package' => $clamped['package_amount'], 'ratio' => $clamped['ratio']]);
+            Audit::record('reservation', $reservation->id, 'room_charge_clamped', ['room_amount' => round($clamped['night_amount'] - $clamped['package_amount'], 2),
+                'package_amount' => $clamped['package_amount']], ['stay_date' => $bd] + $clamped + ['room_amount' => 0.0, 'package_lines' => array_map(fn ($l) => $l[1], $lines)],
                 'Gece fiyatı pansiyon payından düşük; oda 0, pansiyon gece fiyatına oranlandı', $property->id);
-            $roomAmount = 0.0;
         }
         // Döviz fiyatlı gece (Suite8): tutarlar gecenin dövizinde; günün fiyat kodu kuruyla otel para birimine çevrilir, döviz tutarı ve kur kayda yazılır
         $fx = $this->nightRate($property, $night, $bd);
         $convert = fn (float $amount) => $fx ? [round($amount * $fx[1], 2), ['foreign_currency' => $fx[0], 'foreign_amount' => $amount,
             'foreign_unit_price' => $amount, 'exchange_rate' => $fx[1]]] : [$amount, []];
-        foreach (array_merge(array_values($lines), array_values($packageLines['extra'])) as [$element, $amount, $suffix, $packageId]) {
+        foreach (array_merge(array_values($lines), array_values($extra)) as [$element, $amount, $suffix, $packageId]) {
             if ($amount <= 0) {
                 continue;
             }
@@ -706,9 +691,8 @@ class NightAuditService
         if ($currency === '' || $currency === $property->base_currency) {
             return null;
         }
-        $rate = app(ExchangeRateService::class)->current((int) $property->id, $currency, $bd);
-        $value = (float) ($rate?->ratecode_rate ?: $rate?->posting_rate ?: 0);
-        if ($value <= 0) {
+        $value = app(ExchangeRateService::class)->rateCodeRate((int) $property->id, $currency, $bd);
+        if (! $value) {
             throw new PostingException(__('pms.fx_diff.err_no_rate', ['currency' => $currency]));
         }
 

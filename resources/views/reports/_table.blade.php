@@ -13,3 +13,4 @@
         <tfoot><tr class="font-semibold">@foreach ($result['columns'] as $c)<td @class(['r text-right tabular-nums whitespace-nowrap' => $num($c)])>@include('reports._cell', ['col' => $c, 'row' => $result['totals']])</td>@endforeach</tr></tfoot>
     @endif
 </table>
+@if (! empty($result['note']))<p class="px-3 py-2 text-[13px] font-semibold" data-report-note>{{ $result['note'] }}</p>@endif
