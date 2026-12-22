@@ -129,6 +129,8 @@ class ProfileMergeService
                     $moved[$table.'.'.$column] = $n;
                 }
             }
+            // Dosyalar (kimlik fotokopisi …) yabancı anahtarsız bağlıdır (attachable_type / id): silinmişler de taşınır
+            $moved['pms_attachments'] = DB::table('pms_attachments')->where('attachable_type', 'profile')->where('attachable_id', $drop->id)->update(['attachable_id' => $keep->id]);
             // keep ↔ drop bağlantısı keep → keep olmaz
             DB::table('pms_profile_relations')->where('profile_id', $keep->id)->whereColumn('profile_id', 'related_profile_id')->delete();
             DB::table('pms_profile_communications')->where('profile_id', $drop->id)->delete();
