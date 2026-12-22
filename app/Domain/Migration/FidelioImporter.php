@@ -1606,7 +1606,6 @@ class FidelioImporter
         if ($this->anonymized([$profileId])) {   // KVKK; kilitten sonra
             $header['booker_name'] = null;
         }
-        $header['share_group_id'] = $this->claimShareGroup($rows);   // gecelerdeki SHARENUMBER'lar (kilitten sonra; grup birleşmesi başka kayda yazar)
         if ($existing && DB::table('pms_postings')->whereIn('reservation_id', array_values($existing))->where('source', '<>', 'import')->exists()) {
             return null;   // RS PMS'te işlem görmüş: üzerine yazılmaz
         }
@@ -1622,6 +1621,8 @@ class FidelioImporter
             }
             $manualKeep[(string) $r->legacy_id] = array_values(array_intersect($groups, array_keys(self::KEEP)));
         }
+        // Gecelerdeki SHARENUMBER'lar: kilitten ve "işlem görmüş / elle durum" dönüşlerinden sonra (atlanan kayıt eşleme yazmaz, grup birleştirmez)
+        $header['share_group_id'] = $this->claimShareGroup($rows);
         // Önceki tarihler: tarih değişirse eski geceler de envanterde yeniden sayılır (denetim bulgu 6)
         $old = $existing ? DB::table('pms_reservations')->whereIn('id', array_values($existing))->selectRaw('MIN(arrival_date) AS a, MAX(departure_date) AS d')->first() : null;
         // Oda sayısı düştüyse fazla kardeşler (X-k, k > oda sayısı) iptal edilir (denetim bulgu 3)

@@ -13,6 +13,7 @@ use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileAnonymizer;
+use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
@@ -366,7 +367,7 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         try {
             app(ReservationService::class)->checkIn($walk->fresh(), $this->user->id);
             $this->fail('ekrandan dolu odaya giriş yapılmamalı');
-        } catch (\App\Domain\Reservations\Exceptions\ReservationException $e) {
+        } catch (ReservationException $e) {
             $this->assertStringContainsString((string) $room3, $e->getMessage());
         }
         $this->assertSame('confirmed', $walk->fresh()->status);
@@ -432,6 +433,14 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->assertSame($this->group('7107'), $this->group('7108'));
         $this->assertSame(["7107:in_house:{$r3}", "7108:in_house:{$r3}"], $this->state('7107', '7108'));
 
+        // Elle iptal edilmiş (aktarımın dokunmadığı) kayıt eşleme yazmaz, grup birleştirmez: D'nin yeni numarası 7101'inkine bağlansa da
+        $dId = (int) DB::table('pms_reservations')->where('legacy_id', '7104')->value('id');
+        DB::table('pms_reservations')->where('id', $dId)->update(['status' => 'cancelled']);
+        DB::table('pms_reservation_status_logs')->insert(['reservation_id' => $dId, 'from_status' => 'confirmed', 'to_status' => 'cancelled', 'source' => 'manual',
+            'business_date' => $this->bd, 'user_id' => $this->user->id, 'created_at' => now()]);
+        $groupsBefore = [$this->group('7101'), $this->group('7103')];
+        $this->reimport($a, $b, $c, $this->res('7104', 4, 6, 0, '1004', ['ROOMNUMBER' => $r2], $this->nightly([603, 501])), $e, $f, $g);
+        $this->assertSame($groupsBefore, [$this->group('7101'), $this->group('7103')], 'atlanan kayıt grupları birleştirmedi');
     }
 
     /** Paylaşım yalnız bazı gecelerdeyse (biri erken çıkar / geç gelir) müsaitlik gece gece doğru: ortak gecede tek oda, kalanında kendi odası. */
