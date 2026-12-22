@@ -106,8 +106,14 @@ class HousekeepingService
             $room = DB::table('pms_rooms')->where('property_id', $propertyId)->where('id', $roomId)->lockForUpdate()->first()
                 ?? throw new HousekeepingException(__('pms.err.room_not_found'));
             if ($type === 'ooo') {
+                $today = Property::query()->findOrFail($propertyId)->current_business_date;
                 $clash = DB::table('pms_reservations')->where('room_id', $roomId)->whereIn('status', ['confirmed', 'tentative', 'in_house'])
-                    ->where('arrival_date', '<', $t->toDateString())->where('departure_date', '>', $f->toDateString())->value('confirmation_number');
+                    ->where('arrival_date', '<', $t->toDateString())
+                    // Çıkış günü boştur; ama çıkışı yapılmamış misafir (çıkışı bugün / geçmiş) bugün, günübirlik misafir giriş günü odadadır
+                    ->where(fn ($q) => $q->where('departure_date', '>', $f->toDateString())
+                        ->orWhere(fn ($w) => $w->where('is_day_use', true)->where('arrival_date', '>=', $f->toDateString()))
+                        ->when($f->lte($today) && $t->gt($today), fn ($w) => $w->orWhere('status', 'in_house')))
+                    ->value('confirmation_number');
                 if ($clash) {
                     throw new HousekeepingException(__('pms.err.outage_reserved', ['room' => $room->number, 'no' => $clash]));
                 }
@@ -133,9 +139,14 @@ class HousekeepingService
         DB::transaction(function () use ($propertyId, $outageId, $userId) {
             $outage = DB::table('pms_room_outages')->where('property_id', $propertyId)->where('id', $outageId)->whereNull('released_at')->first()
                 ?? throw new HousekeepingException(__('pms.err.outage_not_found'));
-            DB::table('pms_room_outages')->where('id', $outageId)->update(['released_at' => now(), 'released_by' => $userId, 'updated_at' => now()]);
+            RoomLock::rooms([$outage->room_id]);   // kayıt açma ile aynı sıra: oda → arıza kaydı
+            if (! DB::table('pms_room_outages')->where('id', $outageId)->whereNull('released_at')->update(['released_at' => now(), 'released_by' => $userId, 'updated_at' => now()])) {
+                throw new HousekeepingException(__('pms.err.outage_not_found'));   // arada başkası kaldırdı
+            }
             $room = DB::table('pms_rooms')->find($outage->room_id);
-            if ($outage->return_hk_status && $room->hk_status !== $outage->return_hk_status) {
+            // Dönüş durumu yalnız başlamış arızada: henüz başlamamış dönem kaldırılınca oda hiç kapanmamıştır, kat durumu değişmez
+            $started = substr((string) $outage->date_from, 0, 10) <= Property::query()->findOrFail($propertyId)->current_business_date->toDateString();
+            if ($started && $outage->return_hk_status && $room->hk_status !== $outage->return_hk_status) {
                 DB::table('pms_rooms')->where('id', $room->id)->update(['hk_status' => $outage->return_hk_status, 'hk_status_changed_at' => now(), 'updated_at' => now()]);
                 $this->log($propertyId, $room->id, 'hk_status', $room->hk_status, $outage->return_hk_status, $userId);
             }

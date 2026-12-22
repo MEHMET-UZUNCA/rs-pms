@@ -638,6 +638,8 @@ class ReservationService
 
             // HATA-117: günübirlikte tek gece giriş günüdür (çıkış = giriş); denetim iki yönde de aynı
             $dayUse = (bool) $reservation->is_day_use;
+            // Günübirlik ve çıkışı bugün olan misafir de bugün odayı kullanır: arıza denetimi en az bir gün (eşitlemede eski PMS ana kaynak)
+            $outageTo = SyncContext::syncing() ? $to : max($to, CarbonImmutable::parse($from)->addDay()->toDateString());
             $clashes = ReservationNight::query()->active()->where('room_id', $room->id)->where('reservation_id', '<>', $reservation->id)
                 ->when($vacating, fn ($q) => $q->whereNotIn('reservation_id', $vacating))
                 ->whereBetween('stay_date', [$from, $dayUse ? $from : CarbonImmutable::parse($to)->subDay()->toDateString()])
@@ -656,7 +658,7 @@ class ReservationService
                 $this->warnings[] = __('pms.err.day_use_shared_room', ['room' => $room->number, 'date' => $n->stay_date->format('d.m.Y'), 'res' => $n->reservation->confirmation_number]);
             }
             $outage = DB::table('pms_room_outages')->where('room_id', $room->id)->where('type', 'ooo')->whereNull('released_at')
-                ->where('date_from', '<', $to)->where('date_to', '>', $from)->exists();
+                ->where('date_from', '<', $outageTo)->where('date_to', '>', $from)->exists();
             if ($outage) {
                 throw new ReservationException(__('pms.err.room_ooo', ['room' => $room->number]));
             }
