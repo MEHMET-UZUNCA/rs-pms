@@ -8,8 +8,11 @@ use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\ReconciliationService;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\LegacyMissingCodes;
+use App\Domain\Migration\LegacyRawRecords;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
+use App\Domain\Profiles\Models\Profile;
+use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
@@ -211,6 +214,65 @@ class ReleaseTwoRehearsalTest extends DomainTestCase
         $this->runUntilDone('reservations');
         $this->assertSame(2, DB::table('pms_reservations')->where('share_group_id', $group)->count(), 'RS PMS grubu iki kişi kalır');
         $this->assertSame(2, DB::table('pms_reservations')->where('share_group_id', FidelioImporter::SHARE_OFFSET + $group)->count());
+    }
+
+    /**
+     * Geçmiş (kesimden önce ayrılmış), çıkmış, no-show ve alınmayan iptal rezervasyonların ham kaydı gece satırlarıyla yazılır; rezervasyon,
+     * gece, müsaitlik ve istatistiğe girmez. Parti en yeniden en eskiye ilerler; ikinci tur ham kayıt sayısını değiştirmez. Anonim
+     * misafirin geçmişi yazılmaz; sonradan anonimleştirilen misafirin geçmiş ham kayıtları silinir.
+     */
+    public function test_past_cancelled_and_no_show_reservations_keep_only_their_raw_record_back_to_the_oldest(): void
+    {
+        $this->runUntilDone('profiles');
+        // Yalnız geçmiş kaydı olan iki misafir: 1101 aktarımdan önce, 1102 sonra anonimleştirilir
+        app(FidelioImporter::class)->importFrom('profiles', $this->property, [
+            ['PROFILE_ID' => '1101', 'NAME1' => 'GIZLI', 'NAME2' => 'BIR', 'PROFILE_INTERNALCATEGORY' => '4', 'ACTIVE_STATUS' => '1', 'CREATIONDATE' => '2023-01-01 10:00:00'],
+            ['PROFILE_ID' => '1102', 'NAME1' => 'ESKI', 'NAME2' => 'MISAFIR', 'PROFILE_INTERNALCATEGORY' => '4', 'ACTIVE_STATUS' => '1', 'CREATIONDATE' => '2023-01-01 10:00:00'],
+        ], 'test');
+        $anonymous = Profile::query()->where('legacy_id', '1101')->firstOrFail();
+        app(ProfileAnonymizer::class)->anonymize($anonymous, null);
+        $past = [];
+        for ($i = 0; $i < 24; $i++) {   // 2 yıl geriye, ayda bir; durumlar sırayla çıkmış / no-show / iptal / çıkmış (9)
+            $id = (string) (4000 - $i * 10);
+            $from = -30 * ($i + 1);
+            [$calc, $extra] = [[6, []], [13, []], [12, ['RESERVATIONSTATUS' => 3]], [9, []]][$i % 4];
+            $profile = $i === 5 ? '1101' : ($i % 6 === 0 ? '1102' : (string) (1001 + $i % 8));
+            $past[$id] = ['nights' => 2 + $i % 3, 'profile' => $profile];
+            $this->source->reservations = array_merge($this->source->reservations, $this->res($id, $from, $from + 2 + $i % 3, $calc, $profile, $extra));
+        }
+        $before = $this->snapshot();
+
+        $this->runUntilDone('reservations');
+        $raw = fn () => DB::table('pms_legacy_raw_records')->where('entity', 'reservations')->pluck('legacy_id')->map(fn ($v) => (string) $v)->all();
+        $stored = array_values(array_intersect($raw(), array_map('strval', array_keys($past))));
+        $this->assertCount(23, $stored, 'anonim misafirinki hariç bütün geçmiş kayıtlar');
+        $this->assertNotContains('3950', $stored, 'anonim misafirin geçmişi yazılmaz');
+        $this->assertContains('3770', $stored, 'en eski kayda kadar indi');
+        foreach (['3990', '3980', '3970', '5001', '5005', '5006'] as $id) {   // no-show, iptal, çıkmış (rehearsal satırları da)
+            $this->assertContains($id, $raw(), $id);
+        }
+        $r = LegacyRawRecords::get($this->property, 'reservations', '3770');
+        $this->assertCount($past['3770']['nights'], $r['rows'], 'gece satırları');
+        $this->assertSame('9', $r['common']['CALCULATEDSTATUS']);
+        // Rezervasyon listesine, gecelere, müsaitliğe girmez
+        $this->assertSame(0, DB::table('pms_reservations')->whereIn('legacy_id', array_merge(array_keys($past), ['5001', '5005', '5006']))->count());
+        $this->assertSame(0, DB::table('pms_reservation_nights')->where('date', '<', $this->d(-2))->count());
+        $this->assertSame($before['profiles'], $this->snapshot()['profiles'], 'geçmiş kayıt profil getirmedi');
+        $this->assertSame($this->expected(), $this->actual(), 'geçmiş kayıtlar toplamlara girmedi');
+
+        // İkinci tur: ham kayıt sayısı değişmez
+        $count = DB::table('pms_legacy_raw_records')->count();
+        $this->sync->control($this->property, 'reservations', 'restart');
+        $this->runUntilDone('reservations');
+        $this->assertSame($count, DB::table('pms_legacy_raw_records')->count());
+        $this->assertNotContains('3950', $raw());
+
+        // Sonradan anonimleştirilen misafir: RS PMS'te rezervasyonu olmayan geçmiş ham kayıtları da silinir
+        $guest = Profile::query()->where('legacy_id', '1102')->firstOrFail();
+        $his = array_keys(array_filter($past, fn ($p) => $p['profile'] === $guest->legacy_id));
+        app(ProfileAnonymizer::class)->anonymize($guest, null);
+        $this->assertSame([], array_values(array_intersect($raw(), array_map('strval', $his))));
+        $this->assertContains('3980', $raw(), 'başka misafirin kaydı kalır');
     }
 
     private function rateCodeId(): int

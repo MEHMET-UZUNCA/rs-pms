@@ -579,6 +579,12 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   Rezervasyonda (`entity` reservations, view PRO_ISV_RESERVATIONINFO, `legacy_id` ana RESERVATION_ID) satırlar gece satırlarıdır: fiyat
   kodu / pazar / tutar gibi gece gece değişenler `rows`'ta; eksik kod ya da başka hata yüzünden yazılamayan rezervasyonun da ham kaydı
   tutulur (neden geçmediği görülür). Misafiri anonim profil olan rezervasyonun ham kaydı yazılmaz.
+  **RS PMS'e alınmayan rezervasyonlar** (kesimden önce ayrılmış, çıkmış 5/6/9, no-show 13, alınmayan iptal) de okunur ve yalnız ham
+  kaydı gece satırlarıyla yazılır: parti en yeniden en eskiye ilerler, Fidelio bunlar için yeniden okunmaz. Rezervasyon listesine,
+  geceye, müsaitliğe, istatistiğe girmez; partinin sonucunda `raw_only` sayılır. Ham kayıt misafirin Fidelio profil numarasını da
+  tutar (`profile_legacy_id`): profil anonimleştirilince RS PMS'te rezervasyonu olmayan bu kayıtlar da silinir. Ölçüm (1000 geçmiş
+  rezervasyon, ortalama 4 gece, kolonların ~%60'ı dolu): ~2,5 KB / rezervasyon, tablo MariaDB'de ~3,8 MB; yazım MariaDB ~1,7–2 sn,
+  SQLite ~0,4 sn.
   Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin
   ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
 - **"Fidelio kaydı" ekranı (profil ve rezervasyon kartı → *Fidelio kaydı* düğmesi, salt okunur):** ham kayıttaki her kolon, değeri,

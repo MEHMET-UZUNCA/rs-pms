@@ -577,6 +577,46 @@ class FidelioImporter
         return DB::table('pms_profiles')->whereIn('id', $ids)->whereNotNull('anonymized_at')->pluck('id')->map(fn ($v) => (int) $v)->all();
     }
 
+    /**
+     * RS PMS'e rezervasyon olarak alınmayanların (kesimden önce ayrılmış, çıkmış 5/6/9, no-show 13, alınmayan iptal) ham kaydı, gece
+     * satırlarıyla: Fidelio bu kayıtlar için yeniden okunmaz, parti geçmişe doğru boşuna ilerlemez. Rezervasyon listesine, müsaitliğe,
+     * istatistiğe girmez. KVKK: misafiri anonim olanın ham kaydı yazılmaz (anonimleştirmede misafir profilinden bulunup silinir).
+     *
+     * @param  array<string, list<array<string, mixed>>>  $past
+     */
+    private function storeRawOnly(array $past): int
+    {
+        if (! $past) {
+            return 0;
+        }
+        // KVKK denetimi profil başına bir kez (birleştirilmiş profil kalan profile izlenir); RS PMS'te daha önce aktarılmış olanlar ayrıca
+        // bağlı profilleriyle (anonymizedReservation)
+        $anonymous = [];
+        foreach (array_unique(array_map(fn ($rows) => (string) $this->s($rows[0], 'PROFILE_ID'), $past)) as $profile) {
+            $current = $profile !== '' ? $this->current($profile) : null;
+            $anonymous[$profile] = $current !== null && $this->anonymized([$current]) !== [];
+        }
+        $known = [];
+        foreach (array_chunk(array_map('strval', array_keys($past)), 500) as $part) {
+            foreach (DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('legacy_id', $part)
+                ->pluck('legacy_id') as $legacy) {
+                $known[(string) $legacy] = true;
+            }
+        }
+        $n = 0;
+        foreach ($past as $legacy => $rows) {
+            $profile = (string) $this->s($rows[0], 'PROFILE_ID');
+            if ($anonymous[$profile] || (isset($known[(string) $legacy]) && $this->anonymizedReservation((string) $legacy, $profile))) {
+                continue;
+            }
+            usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
+            LegacyRawRecords::store($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows);
+            $n++;
+        }
+
+        return $n;
+    }
+
     /** Rezervasyonun misafiri anonim mi: Fidelio profili ya da daha önce aktarılmış rezervasyonun bağlı profili. */
     private function anonymizedReservation(string $legacy, ?string $profileLegacy): bool
     {
@@ -968,8 +1008,8 @@ class FidelioImporter
             'by_status' => [], 'nights' => 0, 'room_amount' => 0.0, 'skipped_reasons' => []];
         $cutoff = $this->options['from'];
 
-        // Rezervasyon × gün satırlarını grupla; kesimden önce ayrılanlar (geçmiş) baştan atlanır — onlar arşive gider.
-        $groups = [];
+        // Rezervasyon × gün satırlarını grupla; kesimden önce ayrılanlar (geçmiş) rezervasyon olarak yazılmaz, yalnız ham kaydı yazılır.
+        $groups = $past = [];
         foreach ($rows as $row) {
             $stats['read_rows']++;
             $id = $this->s($row, 'RESERVATION_ID');
@@ -980,6 +1020,8 @@ class FidelioImporter
             }
             $inHouse = in_array($calc, [2, 3, 4, 8], true);
             if (! $inHouse && $departure < $cutoff) {
+                $past[$id][] = $row;   // geçmiş: yalnız ham kayıt
+
                 continue;
             }
             $groups[$id][] = $row;
@@ -1013,6 +1055,7 @@ class FidelioImporter
                 $stats['skipped']++;
                 $reason = $status === 'cancelled' ? 'cancelled' : ($calc === 13 ? 'no_show' : 'status_'.$calc);
                 $stats['skipped_reasons'][$reason] = ($stats['skipped_reasons'][$reason] ?? 0) + 1;
+                $past[$legacy] = $rows;   // çıkmış, no-show, alınmayan iptal: yalnız ham kayıt
 
                 continue;
             }
@@ -1047,6 +1090,8 @@ class FidelioImporter
                     'CURRENCY' => $this->s($head, 'CURRENCY')]);
             }
         }
+
+        $stats['raw_only'] = $this->storeRawOnly($past);
 
         // Onay numarası serisi aktarılan Fidelio numaralarının üstünden devam eder
         $maxNumber = DB::table('pms_reservations')->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)

@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Geçmiş, çıkmış, no-show ve iptal rezervasyonların ham kaydı**: RS PMS'e rezervasyon olarak alınmayanlar da gece satırlarıyla ham
+  kayıt olarak saklanır (Fidelio yeniden okunmaz, parti en eskiye kadar ilerler); listeye, müsaitliğe, istatistiğe girmez. Anonim
+  misafirinki yazılmaz; misafir sonradan anonimleştirilince silinir (ham kayıtta misafirin Fidelio profil numarası). 1000 kayıt
+  ~2,5 MB. (M.U)
 - **2. yayın provası ve bulguları**: profil → rezervasyon (geçmiş, içeride, gelecek, iptal, no-show, paylaşımlı, çok odalı, EUR / EUP /
   TRL, eksik kodlu, CA1–CA3 ve kategorisiz çocuk) → devir bakiyesi (EUP ve USP ödeme, düzeltme, vergi hariç kod, kapanmış defter) →
   canlı eşitleme (yeni, uzatma, giriş, çıkış, iptal, oda değişimi) → mutabakat; her adımda kaynakla kayıt / gece / tutar / bakiye
