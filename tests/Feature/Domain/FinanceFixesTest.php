@@ -12,10 +12,15 @@ use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Cashiering\Services\RefundCapService;
 use App\Domain\Core\Models\Property;
 use App\Domain\NightAudit\Services\NightAuditService;
+use App\Domain\Inventory\Models\Room;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\DepositService;
+use App\Domain\Reservations\Services\FixedChargeService;
+use App\Domain\Reservations\Services\MealPlanService;
+use App\Domain\Reservations\Services\NightPriceService;
+use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -253,5 +258,89 @@ class FinanceFixesTest extends DomainTestCase
         $this->assertSame(4200.0, (float) $master->fresh()->balance);
         $allowance = DB::table('pms_reservation_allowances')->sole();
         $this->assertSame([$this->res->id, $master->id, 300.0], [(int) $allowance->reservation_id, (int) $allowance->folio_id, (float) $allowance->amount]);
+    }
+
+    // ---- 3: gece kapanışı bitmeden o gece değişmez; yazılmamış geceler bildirilir ----
+
+    private function brokenAudit(string $status = 'failed', array $steps = ['checks', 'no_shows', 'accounts', 'room_charges'], string $date = '2026-12-01'): void
+    {
+        $run = DB::table('pms_night_audit_runs')->insertGetId(['property_id' => $this->property, 'business_date' => $date, 'status' => $status, 'trigger' => 'manual',
+            'started_at' => now(), 'heartbeat_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        foreach ($steps as $i => $code) {
+            DB::table('pms_night_audit_steps')->insert(['run_id' => $run, 'code' => $code, 'sequence' => $i + 1, 'status' => 'done', 'started_at' => now()]);
+        }
+    }
+
+    private function arrival(): Reservation
+    {
+        $res = Reservation::query()->where('status', 'confirmed')->where('arrival_date', '2026-12-01')->firstOrFail();
+        if (! $res->room_id) {
+            $res = app(ReservationService::class)->assignRoom($res, Room::query()->where('room_type_id', $res->room_type_id)->where('fo_status', 'vacant')->firstOrFail());
+        }
+        DB::table('pms_rooms')->where('id', $res->room_id)->update(['hk_status' => 'inspected', 'fo_status' => 'vacant', 'current_reservation_id' => null]);
+
+        return $res->fresh();
+    }
+
+    public function test_check_in_waits_for_an_unfinished_audit(): void
+    {
+        $res = $this->arrival();
+        $this->brokenAudit();
+        $message = __('pms.err.audit_night_blocked', ['date' => '01.12.2026']);
+        $this->post("/reservations/{$res->id}/check-in")->assertSessionHas('error', $message);
+        $this->assertSame('confirmed', $res->fresh()->status);
+
+        DB::table('pms_night_audit_steps')->delete();   // çalışan kapanışta adımdan bağımsız
+        DB::table('pms_night_audit_runs')->update(['status' => 'running', 'host' => null, 'pid' => null]);
+        $this->post("/reservations/{$res->id}/check-in")->assertSessionHas('error', $message);
+
+        DB::table('pms_night_audit_runs')->update(['status' => 'held']);   // kontrolde durmuş kapanış: henüz hiçbir şey yazılmadı
+        $this->post("/reservations/{$res->id}/check-in")->assertSessionMissing('error');
+        $this->assertSame('in_house', $res->fresh()->status);
+    }
+
+    public function test_changes_to_the_night_being_closed_wait_for_the_audit(): void
+    {
+        $this->brokenAudit();
+        $service = app(ReservationService::class);
+        $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->value('id');
+        $code = $this->code('400');
+        $charge = fn (string $from) => ['transaction_code_id' => $code, 'quantity' => 1, 'amount' => 10, 'frequency' => 'daily', 'date_from' => $from, 'date_to' => '2026-12-02'];
+        $blocked = [
+            'dates' => fn () => $service->changeDates($this->res->fresh(), $this->res->arrival_date->toDateString(), '2026-12-02'),
+            'rate' => fn () => $service->update($this->res->fresh(), ['adults' => 1]),
+            'price' => fn () => app(NightPriceService::class)->change($this->res->fresh(), ['2026-12-01' => 5000], $reason),
+            'board' => fn () => app(MealPlanService::class)->changeBoard($this->res->fresh(), '2026-12-01', '2026-12-02', null),
+            'fixed charge' => fn () => app(FixedChargeService::class)->add($this->res->fresh(), $charge('2026-12-01')),
+            'check-out' => fn () => $service->checkOut($this->res->fresh()),
+        ];
+        foreach ($blocked as $name => $action) {
+            try {
+                $action();
+                $this->fail($name.' was accepted');
+            } catch (\RuntimeException $e) {
+                $this->assertSame(__('pms.err.audit_night_blocked', ['date' => '01.12.2026']), $e->getMessage(), $name);
+            }
+        }
+        // ileri tarihli gece ve ileri tarihli rezervasyon serbest
+        app(NightPriceService::class)->change($this->res->fresh(), ['2026-12-02' => 5000], $reason);
+        $this->assertGreaterThan(0, app(FixedChargeService::class)->add($this->res->fresh(), $charge('2026-12-02')));
+        $future = Reservation::query()->where('status', 'confirmed')->where('arrival_date', '>', '2026-12-01')->first();
+        if ($future) {
+            $this->assertSame('confirmed', $service->update($future, ['adults' => 1])->status);
+        }
+    }
+
+    public function test_audit_reports_nights_that_were_never_charged(): void
+    {
+        $audit = app(NightAuditService::class);
+        $this->assertCount(0, $audit->preview($this->property)['unposted_nights']['items']);   // aktarımla gelen eski geceler sayılmaz
+
+        DB::table('pms_business_dates')->updateOrInsert(['property_id' => $this->property, 'business_date' => '2026-11-30'], ['status' => 'closed']);
+        ReservationNight::query()->where('property_id', $this->property)->where('stay_date', '2026-11-30')->where('reservation_id', '<>', $this->res->id)->update(['status' => 'posted']);
+
+        $check = $audit->preview($this->property)['unposted_nights'];
+        $this->assertSame(['warn', [$this->res->id]], [$check['severity'], $check['items']->pluck('id')->all()]);
+        $this->get('/night-audit')->assertOk()->assertSee('data-unposted', false)->assertSee('30.11');
     }
 }

@@ -116,10 +116,20 @@ class NightAuditService
             'no_show_balance' => $arrivals()->whereHas('folios', $withBalance),
             'due_out_accounts' => $accounts()->whereNotNull('valid_until')->where('valid_until', '<=', $bd),
             'expected_accounts' => $accounts()->whereNull('actual_from')->whereNotNull('valid_from')->where('valid_from', '<=', $bd),
+            // FD-3: RS PMS'te kapanmış bir güne ait, ücreti hiç yazılmamış gecesi olan içerideki misafir (aktarımla gelen eski geceler hariç)
+            'unposted_nights' => $res()->where('status', 'in_house')->whereHas('nightRows', self::unpostedNights($propertyId, $bd))
+                ->with(['nightRows' => self::unpostedNights($propertyId, $bd)]),
             'open_cashier_shifts' => DB::table('pms_cashier_shifts')->where('property_id', $propertyId)->where('status', 'open')->where('business_date', '<=', $bd),
         ] + (GlobalSettings::value($propertyId, 'night_audit', 'country_mandatory') || GlobalSettings::value($propertyId, 'night_audit', 'nationality_mandatory')
             // Fidelio "Country code mandatory for in house guests": uyruğu boş içerideki misafir kapanışı durdurur
             ? ['missing_country' => $res()->where('status', 'in_house')->whereHas('profile', fn ($q) => $q->whereNull('nationality_code')->orWhere('nationality_code', ''))] : []);
+    }
+
+    private static function unpostedNights(int $propertyId, string $bd): \Closure
+    {
+        return fn ($q) => $q->where('pms_reservation_nights.status', 'expected')->where('pms_reservation_nights.stay_date', '<', $bd)
+            ->whereExists(fn ($d) => $d->from('pms_business_dates as d')->where('d.property_id', $propertyId)->where('d.status', 'closed')
+                ->whereColumn('d.business_date', 'pms_reservation_nights.stay_date'));
     }
 
     /**

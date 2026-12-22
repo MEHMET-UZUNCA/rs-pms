@@ -2,6 +2,7 @@
 
 namespace App\Domain\Reservations\Services;
 
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
@@ -35,17 +36,29 @@ class FixedChargeService
             throw new ReservationException(__('pms.err.fixed_dates', ['from' => $reservation->arrival_date->format('d.m.Y'), 'to' => $lastNight->format('d.m.Y')]));
         }
 
-        return DB::table('pms_fixed_charges')->insertGetId([
-            'reservation_id' => $reservation->id, 'transaction_code_id' => $data['transaction_code_id'], 'description' => $data['description'] ?? null,
-            'quantity' => $data['quantity'], 'amount' => $data['amount'], 'frequency' => $data['frequency'],
-            'date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'folio_window' => $data['folio_window'] ?? 1,
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        return DB::transaction(function () use ($reservation, $data, $from, $to) {
+            if ($reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from->toDateString(), $to->toDateString());   // FD-3
+            }
+
+            return DB::table('pms_fixed_charges')->insertGetId([
+                'reservation_id' => $reservation->id, 'transaction_code_id' => $data['transaction_code_id'], 'description' => $data['description'] ?? null,
+                'quantity' => $data['quantity'], 'amount' => $data['amount'], 'frequency' => $data['frequency'],
+                'date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'folio_window' => $data['folio_window'] ?? 1,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
     }
 
     public function delete(Reservation $reservation, int $id): void
     {
-        DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $id)->delete();
+        DB::transaction(function () use ($reservation, $id) {
+            $row = DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $id)->first();
+            if ($row && $reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, (string) $row->date_from, (string) $row->date_to);   // FD-3
+            }
+            DB::table('pms_fixed_charges')->where('reservation_id', $reservation->id)->where('id', $id)->delete();
+        });
     }
 
     /** Ücret bu gece yazılacak mı? */

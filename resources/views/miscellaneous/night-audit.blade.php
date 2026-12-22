@@ -37,6 +37,7 @@
                             @foreach ($check['items'] as $r)
                                 <tr><td class="w-14 font-semibold">{{ $r->room?->number }}</td><td>{{ $r->profile?->display_name }}</td>
                                     <td class="text-muted">{{ $r->arrival_date->format('d.m') }}–{{ $r->departure_date->format('d.m') }}</td>
+                                    @if ($code === 'unposted_nights')<td class="font-semibold" data-unposted>{{ $r->nightRows->map(fn ($n) => $n->stay_date->format('d.m').' ('.number_format((float) $n->amount, 2, ',', '.').' '.$n->currency_code.')')->implode(', ') }}</td>@endif
                                     <td class="text-muted">{{ $r->confirmation_number }}</td>
                                     <td class="text-right"><x-route-link class="text-brand-600 hover:underline" :href="route('billing.reservation', $r)" data-audit-folio-link>{{ __('pms.res.folio') }}</x-route-link></td></tr>
                             @endforeach
@@ -100,7 +101,7 @@
                     <label class="flex items-center gap-2 text-[12px]">
                         <span class="flex-1">{{ __('pms.audit.check.'.$code) }}</span>
                         @if (in_array($code, \App\Domain\NightAudit\Support\NightAuditAnswers::FIXED, true) || ! $canOverride)
-                            <span class="shrink-0 text-right font-semibold" style="width: 9rem" title="{{ $code === 'departures_pending' ? __('pms.audit.answer_due_outs') : (in_array($code, \App\Domain\NightAudit\Support\NightAuditAnswers::FIXED, true) ? __('pms.audit.answer_fixed') : '') }}">{{ __('pms.audit.answer.'.$answer) }}</span>
+                            <span class="shrink-0 text-right font-semibold" style="width: 9rem" title="{{ $code === 'unposted_nights' ? __('pms.audit.answer_report') : ($code === 'departures_pending' ? __('pms.audit.answer_due_outs') : (in_array($code, \App\Domain\NightAudit\Support\NightAuditAnswers::FIXED, true) ? __('pms.audit.answer_fixed') : '')) }}">{{ __('pms.audit.answer.'.$answer) }}</span>
                         @else
                             <select name="answer[{{ $code }}]" form="na-answers" class="input shrink-0" style="width: 9rem">
                                 @foreach (\App\Domain\NightAudit\Support\NightAuditAnswers::ANSWERS as $option)

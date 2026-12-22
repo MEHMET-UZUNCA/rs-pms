@@ -1071,6 +1071,12 @@ pms_ledger_balances:    id, property_id, business_date, ledger (guest/deposit/ar
 | 9 | Logo | Günün aktarım partilerini kuyruğa atar |
 | 10 | İş günü | `current_business_date` +1, yeni `pms_business_dates` kaydı |
 
+**Bitmemiş kapanış ve o gece (FD-3, Suite8):** iş gününün kapanışı çalışırken ya da no-show adımına girdikten sonra yarıda kalmışken giriş,
+girişi / çıkışı geri alma, yazılmamış gecesi olan misafirin çıkışı ve içeridekinin o geceyi değiştiren işlemleri (tarih, fiyat, kişi,
+pansiyon, paket, sabit ücret, kalem) reddedilir (`NightAuditGate::assertNightChangeAllowed`): önce kapanış tamamlanır. Kontrolde duran
+kapanış (henüz bir şey yazılmadı) engellemez. Ön kontrol **unposted_nights** (yalnız bildirir): RS PMS'te kapanmış bir güne ait, hâlâ
+`expected` gecesi olan içerideki misafirler ve tutarları. Gece kendiliğinden yazılmaz; ücret folyoya elle girilir, satır misafir çıkana dek listede kalır.
+
 Her adım kaldığı yerden devam edebilir (yarıda kesilirse tekrar çalıştırmak çift kayıt üretmez — `idempotency_key = audit:{tarih}:{rezervasyon}:{gece}`).
 
 ---

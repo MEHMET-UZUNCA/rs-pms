@@ -2,6 +2,11 @@
 
 ## Geliştirme
 
+- **FD-3: gece kapanışı bitmeden giriş yapılmaz (Suite8):** kapanış no-show adımından sonra yarıda kalmışken giriş yapan misafirin o gecesi hiç
+  ücretlendirilmiyordu. O günün kapanışı çalışırken ya da no-show adımından sonra yarıdayken giriş, girişi / çıkışı geri alma, yazılmamış gecesi
+  olan misafirin çıkışı ve o geceyi değiştiren işlemler (tarih, fiyat, pansiyon, paket, sabit ücret, kalem) "önce kapanışı tamamlayın"
+  iletisiyle reddedilir. Yeni ön kontrol "Ücreti yazılmamış gecesi olan içerideki misafirler" eskiden kaybolan geceleri de gösterir (kapanışı
+  durdurmaz). Belge: docs/03. Test: `FinanceFixesTest`.
 - **FD-2: fatura talimatı gece kapanışında da yalnız kendi kodlarını taşır:** finansal hesaba giden her talimat ("Yalnız telefon" bile) gece
   kapanışında bütün oda ve pansiyonu hesaba yazıyordu. Gece kapanışı, ön fatura ve günübirlik çıkış artık gündüzle aynı kuralı kullanır
   (`PostingService::routedFolio`), her satır kendi departman koduyla ve gecenin tarihine göre yönlenir; hedef pencere ve hedef rezervasyon da

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rates\Services;
 
+use App\Domain\NightAudit\Support\NightAuditGate;
 use App\Domain\Rates\Models\Package;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Reservation;
@@ -121,16 +122,28 @@ class PackagePosting
         }
         $override = $data['amount_override'] ?? null;
 
-        return DB::table('pms_reservation_packages')->insertGetId([
-            'reservation_id' => $reservation->id, 'package_id' => (int) $data['package_id'], 'quantity' => max(1, (int) ($data['quantity'] ?? 1)),
-            'date_from' => $from, 'date_to' => $to, 'amount_override' => $override === null || $override === '' ? null : round((float) $override, 2),
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        return DB::transaction(function () use ($reservation, $data, $from, $to, $override) {
+            if ($reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, $from, $to);   // FD-3
+            }
+
+            return DB::table('pms_reservation_packages')->insertGetId([
+                'reservation_id' => $reservation->id, 'package_id' => (int) $data['package_id'], 'quantity' => max(1, (int) ($data['quantity'] ?? 1)),
+                'date_from' => $from, 'date_to' => $to, 'amount_override' => $override === null || $override === '' ? null : round((float) $override, 2),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
     }
 
     /** Ek paketi kaldırır; yazılmış geceler folyoda kalır (düzeltme folyodan). */
     public static function detach(Reservation $reservation, int $id): void
     {
-        DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $id)->delete();
+        DB::transaction(function () use ($reservation, $id) {
+            $row = DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $id)->first();
+            if ($row && $reservation->status === 'in_house') {
+                NightAuditGate::assertNightChangeAllowed((int) $reservation->property_id, (string) $row->date_from, (string) $row->date_to);   // FD-3
+            }
+            DB::table('pms_reservation_packages')->where('reservation_id', $reservation->id)->where('id', $id)->delete();
+        });
     }
 }
