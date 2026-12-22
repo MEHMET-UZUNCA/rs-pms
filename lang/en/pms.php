@@ -435,7 +435,9 @@ return [
     'exchange' => [
         'title' => 'Exchange Rates', 'subtitle' => 'Rates for business date :date', 'source' => 'Source',
         'sources' => ['tcmb' => 'TCMB (Central Bank of Turkey)', 'kktcmb' => 'KKTC Central Bank', 'manual' => 'Manual', 'central_bank' => 'Central bank', 'fidelio' => 'Fidelio'],
-        'schedule_hint' => 'The server fetches the rates every day at 09:05 and 15:40.', 'source_saved' => 'Exchange rate source saved.',
+        'schedule_hint' => 'The server fetches the rates every day at 09:05 and 15:40.',
+        'overdue' => 'Today\'s rates have not been received from :source (last successful fetch: :at). The last rates stay in use. Try “Fetch now”, enter the rates by hand (Edit) or choose another source.', 'never' => 'never',
+        'source_saved' => 'Exchange rate source saved.',
         'rate' => 'Rate', 'cash_rate' => 'Cash Rate', 'ratecode_rate' => 'Ratecode Rate', 'base' => 'Based on', 'margins' => 'Margin R / C / RC',
         'bank_forex' => 'Bank buy / sell', 'bank_cash' => 'Bank cash buy / sell',
         'bases' => ['forex_buy' => 'Forex buying', 'forex_sell' => 'Forex selling', 'cash_buy' => 'Banknote buying', 'cash_sell' => 'Banknote selling'],

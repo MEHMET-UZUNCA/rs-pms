@@ -195,9 +195,6 @@ class SystemHealth
             : $this->add($check, 'ok', "iş günü {$bd}; {$lastText}");
     }
 
-    /** Sabah çekimi 09:05'te (İstanbul, routes/console.php); bu saatten sonra bugünün çekimi beklenir */
-    private const RATES_DUE = '09:30';
-
     private function exchangeRates(object $p): void
     {
         $check = "Döviz kurları ({$p->code})";
@@ -216,16 +213,14 @@ class SystemHealth
 
             return;
         }
-        $last = (array) json_decode((string) DB::table('pms_settings')->where('property_id', $p->id)->where('key', ExchangeRateService::LAST_FETCH)->value('value'), true);
-        $at = isset($last['at']) ? CarbonImmutable::parse($last['at'])->setTimezone('Europe/Istanbul') : null;
-        $now = CarbonImmutable::now('Europe/Istanbul');
-        $expected = $now->format('H:i') >= self::RATES_DUE ? $now->toDateString() : $now->subDay()->toDateString();
-        if (! $at || $at->toDateString() < $expected) {
-            $this->add($check, 'fail', 'bugünün kuru alınamadı ('.$source.'); son çekim '.($at ? $at->format('d.m.Y H:i') : 'hiç yok').'; php artisan pms:fetch-exchange-rates ile deneyin ya da Ayarlar → Döviz kurları\'ndan elle girin');
+        $last = ExchangeRateService::lastFetch((int) $p->id);
+        $at = $last['at'];
+        if ($last['overdue']) {
+            $this->add($check, 'fail', 'bugünün kuru alınamadı ('.$source.'); son çekim '.($at ? $at->format('d.m.Y H:i') : 'hiç yok').'; php artisan pms:fetch-exchange-rates ile deneyin (son kur geçerli kalır) ya da Ayarlar → Döviz kurları\'ndan elle girin');
 
             return;
         }
-        $this->add($check, $stale->isEmpty() && ((int) $last['count'] > 0 || $missing->count() < $rules->count()) ? 'ok' : 'warn', "son çekim {$at->format('d.m.Y H:i')} ({$source}, {$last['count']} döviz){$note}");
+        $this->add($check, $stale->isEmpty() && ($last['count'] > 0 || $missing->count() < $rules->count()) ? 'ok' : 'warn', "son çekim {$at->format('d.m.Y H:i')} ({$source}, {$last['count']} döviz){$note}");
     }
 
     private function disk(): void

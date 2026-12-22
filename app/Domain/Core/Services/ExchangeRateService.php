@@ -4,6 +4,7 @@ namespace App\Domain\Core\Services;
 
 use App\Domain\Core\Models\ExchangeRate;
 use App\Domain\Core\Models\Property;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -48,6 +49,27 @@ class ExchangeRateService
     {
         DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => self::SETTING],
             ['value' => json_encode($source), 'updated_by' => $userId, 'updated_at' => now(), 'created_at' => now()]);
+    }
+
+    /** Sabah çekimi (routes/console.php 09:05 İstanbul) bu saate dek bitmiş olmalı */
+    private const DUE = '09:30';
+
+    /**
+     * Son başarılı çekim ve gecikme: saat 09:30'dan (İstanbul) sonra bugün, öncesinde dünden beri çekim yoksa gecikmiştir. Kaynak elleyse
+     * çekim beklenmez. Sağlık denetimi ve kur ekranı aynı kuralı kullanır. Banka cevap vermezse başka kaynağa geçilmez: son kur geçerli
+     * kalır, kaynağı değiştirmek ya da kuru elle girmek personelin kararıdır.
+     *
+     * @return array{at: ?CarbonImmutable, source: string, count: int, overdue: bool}
+     */
+    public static function lastFetch(int $propertyId): array
+    {
+        $source = self::source($propertyId);
+        $last = (array) json_decode((string) DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::LAST_FETCH)->value('value'), true);
+        $at = isset($last['at']) ? CarbonImmutable::parse($last['at'])->setTimezone('Europe/Istanbul') : null;
+        $now = CarbonImmutable::now('Europe/Istanbul');
+        $expected = ($now->format('H:i') >= self::DUE ? $now : $now->subDay())->toDateString();
+
+        return ['at' => $at, 'source' => $source, 'count' => (int) ($last['count'] ?? 0), 'overdue' => $source !== 'manual' && (! $at || $at->toDateString() < $expected)];
     }
 
     /** Bankadan kurları indirir (ya da verilen XML'i kullanır), kurallara göre otel kurlarını yazar. Yazılan döviz sayısı. */

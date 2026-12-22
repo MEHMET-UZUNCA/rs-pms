@@ -7,6 +7,8 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoDataSeeder;
 use Database\Seeders\RocksHotelReferenceSeeder;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\Domain\DomainTestCase;
@@ -108,6 +110,42 @@ class ExchangeRateTest extends DomainTestCase
         $this->artisan('pms:fetch-exchange-rates')->assertSuccessful();
         Http::assertSent(fn ($r) => $r->url() === 'https://mb.gov.ct.tr/kur/gunluk.xml');
         $this->assertSame(['51.44060000', 'kktcmb'], [(string) ($r = app(ExchangeRateService::class)->current($this->property, 'USD'))->posting_rate, $r->source]);
+    }
+
+    /** Banka cevap vermezse başka kaynağa geçilmez: son kur geçerli kalır, ekran ve pms:health uyarır, elle giriş çalışır. */
+    public function test_unreachable_bank_keeps_the_last_rate_warns_and_never_switches_source(): void
+    {
+        DB::table('pms_settings')->where('key', ExchangeRateService::SETTING)->delete();   // varsayılan: KKTC Merkez Bankası
+        $svc = app(ExchangeRateService::class);
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 09:10:00', 'Europe/Istanbul'));
+        $svc->fetch($this->property, $this->xml());
+        $before = DB::table('pms_exchange_rates')->orderBy('id')->get()->all();
+        $usd = (string) $svc->current($this->property, 'USD')->posting_rate;
+        $this->actingAs($this->user)->get('/settings/exchange-rates')->assertOk()->assertDontSee('data-rates-overdue', false);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 10:00:00', 'Europe/Istanbul'));
+        DB::table('pms_properties')->where('id', $this->property)->update(['current_business_date' => '2026-12-02']);
+        foreach ([fn () => Http::response('', 503), fn () => throw new ConnectionException('cURL error 28: timed out'), fn () => Http::response('<html>bakım</html>')] as $answer) {
+            Http::swap(new Factory);
+            \Illuminate\Support\Sleep::fake();
+            Http::fake(['mb.gov.ct.tr/*' => $answer, '*' => Http::response($this->xml())]);
+            $this->artisan('pms:fetch-exchange-rates')->assertFailed();
+            $this->post('/settings/exchange-rates/fetch')->assertSessionHas('error');
+            Http::assertNotSent(fn ($r) => ! str_starts_with($r->url(), 'https://mb.gov.ct.tr/'));
+        }
+        $this->assertEquals($before, DB::table('pms_exchange_rates')->orderBy('id')->get()->all());
+        $this->assertSame('kktcmb', ExchangeRateService::source($this->property));
+        $this->assertSame($usd, (string) $svc->current($this->property, 'USD')->posting_rate);
+
+        $this->get('/settings/exchange-rates')->assertOk()->assertSee('data-rates-overdue', false)->assertSee('KKTC Central Bank')->assertSee('01.12.2026');
+        $health = collect((new \App\Support\Health\SystemHealth)->run())->firstWhere('check', 'Döviz kurları (RCK)');
+        $this->assertSame('fail', $health['status']);
+        $this->assertStringContainsString('kktcmb', $health['detail']);
+
+        $this->put('/settings/exchange-rates/USD', ['base' => 'forex_sell', 'is_auto' => '1', 'posting_rate' => '52,5'])->assertSessionHasNoErrors();
+        $this->assertSame(['52.50000000', 'manual'], [(string) ($r = $svc->current($this->property, 'USD'))->posting_rate, $r->source]);
+        ExchangeRateService::setSource($this->property, 'manual', $this->user->id);
+        $this->get('/settings/exchange-rates')->assertDontSee('data-rates-overdue', false);
     }
 
     public function test_new_rule_starts_from_the_selling_rate(): void

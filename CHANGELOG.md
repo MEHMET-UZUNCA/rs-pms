@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Kur çekilemezse:** banka (varsayılan KKTC Merkez Bankası) cevap vermezse başka kaynağa kendiliğinden geçilmez, son kur geçerli kalır; Ayarlar →
+  Döviz kurları artık `pms:health` ile aynı kuralla uyarır (son başarılı çekim saatiyle). Elle giriş açıktır. Test: `ExchangeRateTest`.
 - **Logo ve giriş fotoğrafı:** giriş ve şifre değiştirme ekranı otel fotoğrafıyla tam ekran, ortada logo ve kutu; üst çubukta küçük logo, ana sayfanın
   arkasında çok soluk logo, yazdırılan bütün belgelerin başında logo + tesis adı (toplu kayıt kartında her kartta), sekme simgesi. Onay mektubunun
   antetinde otelin logosu zaten var. Zamanlanmış raporun HTML eki artık kendi başına açılır: logo gömülü, iç adres ve araç çubuğu yok.

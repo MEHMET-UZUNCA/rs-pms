@@ -78,7 +78,7 @@ Kayıtta tutarsız görünen, otelde Fidelio'ya bakılıp doğrulanacak bilgiler
 
 ## Döviz kurları
 
-- KKTC Merkez Bankası (mb.gov.ct.tr/kur/gunluk.xml) geliştirme ortamından erişilemedi (yurt dışı IP'lere kapalı görünüyor); otel sunucusunda denenecek. Okuyucu Türkçe etiketleri (Sembol, Birim, Doviz_Alis, Efektif_Satis …) tanıyor; gerçek dosyadan bir örnek alınınca test eklenecek. Varsayılan kaynak KKTC Merkez Bankası'dır; çekilemezse `pms:health` HATA verir, Ayarlar → Döviz kurları'ndan TCMB seçilebilir.
+- KKTC Merkez Bankası (mb.gov.ct.tr/kur/gunluk.xml) geliştirme ortamından erişilemedi (yurt dışı IP'lere kapalı görünüyor); otel sunucusunda denenecek. Okuyucu Türkçe etiketleri (Sembol, Birim, Doviz_Alis, Efektif_Satis …) tanıyor; gerçek dosyadan bir örnek alınınca test eklenecek. Varsayılan kaynak KKTC Merkez Bankası'dır (otel kararı). Çekilemezse başka kaynağa kendiliğinden geçilmez: son kur geçerli kalır, `pms:health` HATA verir, Ayarlar → Döviz kurları uyarır; kur elle girilir ya da kaynak ekrandan değiştirilir.
 - EUP / USP: EUR / USD satış kurunun 2 ondalığa yuvarlanmışı, kural hazır (docs/06 §6.9). UST ve STR sabit kurludur; anlamları ve RS PMS'te gerekip gerekmedikleri otelden bekleniyor.
 - Sunucuda zamanlayıcı için cron gerekli: `* * * * * cd /var/www/rs-pms && php artisan schedule:run`.
 

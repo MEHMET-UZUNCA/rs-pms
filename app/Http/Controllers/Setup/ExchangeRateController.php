@@ -31,7 +31,7 @@ class ExchangeRateController extends Controller
         });
 
         return view('setup.exchange.index', [
-            'rows' => $rows, 'source' => ExchangeRateService::source($p->id), 'businessDate' => $p->current_business_date,
+            'rows' => $rows, 'source' => ExchangeRateService::source($p->id), 'last' => ExchangeRateService::lastFetch($p->id), 'businessDate' => $p->current_business_date,
             'selected' => (int) $request->query('selected', session('selected', 0)),
         ]);
     }

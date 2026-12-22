@@ -435,7 +435,9 @@ return [
     'exchange' => [
         'title' => 'Döviz kurları', 'subtitle' => ':date iş gününün kurları', 'source' => 'Kaynak',
         'sources' => ['tcmb' => 'TCMB (T.C. Merkez Bankası)', 'kktcmb' => 'KKTC Merkez Bankası', 'manual' => 'Elle', 'central_bank' => 'Merkez bankası', 'fidelio' => 'Fidelio'],
-        'schedule_hint' => 'Sunucu kurları her gün 09:05 ve 15:40\'ta çeker.', 'source_saved' => 'Kur kaynağı kaydedildi.',
+        'schedule_hint' => 'Sunucu kurları her gün 09:05 ve 15:40\'ta çeker.',
+        'overdue' => 'Bugünün kurları alınamadı: :source (son başarılı çekim: :at). Son kurlar geçerli kalır. “Şimdi çek” ile deneyin, kuru elle girin (Düzelt) ya da başka kaynak seçin.', 'never' => 'hiç yok',
+        'source_saved' => 'Kur kaynağı kaydedildi.',
         'rate' => 'Kur (Rate)', 'cash_rate' => 'Nakit kur (Cash Rate)', 'ratecode_rate' => 'Fiyat kodu kuru', 'base' => 'Dayanak', 'margins' => 'Kâr payı R / N / F',
         'bank_forex' => 'Banka alış / satış', 'bank_cash' => 'Banka efektif alış / satış',
         'bases' => ['forex_buy' => 'Döviz alış', 'forex_sell' => 'Döviz satış', 'cash_buy' => 'Efektif alış', 'cash_sell' => 'Efektif satış'],
