@@ -23,6 +23,13 @@ class OdbcFidelioSource implements FidelioSource
         'identities' => ['PRO_GIYKIMBIL', null, 'PROFILE_ID, GELISTARIHI2 DESC', 'PROFILE_ID'],
     ];
 
+    /** Pencereli sayfa: varlık → [view, tarih kolonu, tarih penceresinde seçilen kolonlar, kimlik kolonu] */
+    public const WINDOW = [
+        'profiles' => ['PRO_ISV_PROFILEINFO', 'CREATIONDATE', '*', 'PROFILE_ID'],
+        'reservations' => ['PRO_ISV_RESERVATIONINFO', 'ARRIVALDATE', 'ARRIVALDATE, RESERVATION_ID', 'RESERVATION_ID'],
+        'postings' => ['PRO_ISV_POSTINGS', 'POSTING_DATE', '*', 'POSTING_ID'],
+    ];
+
     /** İçerideki (Fidelio CALCULATEDSTATUS): giriş yapılmış, günübirlik içeride */
     private const IN_HOUSE = 'CALCULATEDSTATUS IN (2, 3, 4, 8)';
 
@@ -68,23 +75,55 @@ class OdbcFidelioSource implements FidelioSource
     }
 
     /**
-     * Sınırsız okuma koruması: Fidelio'ya giden her satır sorgusunda seçici WHERE ve ROWNUM tavanı olmalı (docs/06 §6.6).
-     * Yoksa sorgu gönderilmeden reddedilir; sonradan sınırsız sorgu eklenemez.
+     * En büyük kimlik (kimlik penceresinin başlangıcı; bir kez okunur). Birincil anahtar indeksinden gelir, canlıda hızlı
+     * (PROFILE_ID: 217594). count() gibi korumanın bilinçli istisnasıdır: tek değer döner, satır taramaz.
+     */
+    public function maxId(string $entity): ?string
+    {
+        $v = $this->pdo()->query($this->maxIdSql($entity))->fetchColumn();
+
+        return is_numeric($v) ? (string) (int) $v : null;
+    }
+
+    public function maxIdSql(string $entity): string
+    {
+        [$view, , , $id] = self::WINDOW[$entity] ?? throw new RuntimeException('Bilinmeyen varlık: '.$entity);
+
+        return 'SELECT MAX('.$id.') AS M FROM '.$this->table($view);
+    }
+
+    /**
+     * Sınırsız okuma koruması: Fidelio'ya giden her satır sorgusunda bir pencere süzgeci (kimlik aralığı, tarih aralığı, kimlik listesi,
+     * içerideki misafirler ya da SYSDATE penceresi) ve ROWNUM tavanı olmalı (docs/06 §6.6). Yoksa sorgu gönderilmeden reddedilir.
      */
     public static function assertBounded(string $sql): void
     {
-        if (! preg_match('/\bWHERE\b/i', $sql) || ! preg_match('/\bROWNUM\s*<=\s*\d+/i', $sql)) {
-            throw new RuntimeException('Sınırsız Fidelio sorgusu reddedildi (WHERE ve ROWNUM gerekli): '.substr($sql, 0, 200));
+        $window = preg_match('/\b\w+_ID < \d+ AND \w+_ID >= -?\d+/', $sql)                          // kimlik aralığı
+            || preg_match("/\\b(\\w+) >= TO_DATE\\('[^']+', '[^']+'\\) AND \\1 < TO_DATE/", $sql)      // tarih aralığı
+            || preg_match('/\b\w+_ID IN \(\d/', $sql)                                                  // kimlik listesi
+            || str_contains($sql, self::IN_HOUSE)                                                     // içerideki misafirler
+            || str_contains($sql, 'SYSDATE')                                                          // canlı / kesim penceresi
+            || preg_match('/ FROM DUAL WHERE ROWNUM <= 1$|WHERE ROWNUM <= 1$/', $sql);                 // bağlantı denemesi: tek satır
+        if (! preg_match('/\bWHERE\b/i', $sql) || ! preg_match('/\bROWNUM\s*<=\s*\d+/i', $sql) || ! $window) {
+            throw new RuntimeException('Sınırsız Fidelio sorgusu reddedildi (pencere süzgeci ve ROWNUM gerekli): '.substr($sql, 0, 200));
         }
     }
 
-    public function page(string $entity, string $phase, ?string $afterKey, ?string $afterId, int $limit, ?string $stopAt = null): iterable
+    /**
+     * Bir pencere (docs/06 §6.6). View'ın tamamı hiçbir zaman sıralanmaz: önce pencere süzülür, ORDER BY yalnız pencerenin içinde.
+     *  - id: KİMLİK < üst AND KİMLİK >= üst − genişlik (en az taban + 1), büyükten küçüğe; null_dates: yalnız tarihi boş olanlar.
+     *  - date: TARİH >= başlangıç AND TARİH < bitiş, pencere içinde (anahtar, kimlik) keyset.
+     *  - in_house: içerideki rezervasyonlar, kimlik keyset.
+     * Rezervasyon gece başına satırdır: pencere rezervasyon kimliklerini seçer, geceleri sonra kimlikle okunur.
+     *
+     * @param  array<string, mixed>  $window
+     */
+    public function page(string $entity, array $window, int $limit): iterable
     {
-        $sql = $this->pageSql($entity, $phase, $afterKey, $afterId, $limit, $stopAt);
+        $sql = $this->pageSql($entity, $window, $limit);
         if ($entity !== 'reservations') {
             return $this->fetch($sql);
         }
-        // Rezervasyon gece başına satırdır: önce sıradaki $limit rezervasyonun anahtarları, sonra bütün geceleri
         $ids = [];
         foreach ($this->fetch($sql) as $row) {
             $ids[] = (string) $row['RESERVATION_ID'];
@@ -93,78 +132,114 @@ class OdbcFidelioSource implements FidelioSource
         return $ids ? $this->rowsByIds('reservations', $ids) : [];
     }
 
-    /**
-     * Oracle 10.2 uyumlu keyset sayfası (FETCH FIRST / OFFSET yok): iç sorgu sıralar, dış sorgu ROWNUM ile keser. Anahtar ve kimlik
-     * metne gömülmeden önce biçimce denetlenir (tarih Y-m-d H:i:s, kimlik yalnız rakam, sayı tam sayı).
-     */
-    public function pageSql(string $entity, string $phase, ?string $afterKey, ?string $afterId, int $limit, ?string $stopAt = null): string
+    /** @param array<string, mixed> $window */
+    public function pageSql(string $entity, array $window, int $limit): string
     {
         $limit = max(1, min(5000, $limit));
-        $this->checkKey($afterKey);
-        if ($afterId !== null && ! ctype_digit($afterId)) {
-            throw new RuntimeException('Geçersiz kimlik: '.$afterId);
-        }
-        $this->checkDate($stopAt);
-        $date = fn (string $v) => "TO_DATE('{$v}', 'YYYY-MM-DD HH24:MI:SS')";
-        [$view, $keyColumn, $select, $idColumn] = match ($entity) {
-            'profiles' => ['PRO_ISV_PROFILEINFO', 'CREATIONDATE', '*', 'PROFILE_ID'],
-            'reservations' => ['PRO_ISV_RESERVATIONINFO', 'ARRIVALDATE', 'ARRIVALDATE, RESERVATION_ID', 'RESERVATION_ID'],
-            'postings' => ['PRO_ISV_POSTINGS', 'POSTING_DATE', '*', 'POSTING_ID'],
-            default => throw new RuntimeException('Bilinmeyen varlık: '.$entity),
-        };
+        [$view, $keyColumn, $select, $idColumn] = self::WINDOW[$entity] ?? throw new RuntimeException('Bilinmeyen varlık: '.$entity);
         $table = $this->table($view);
-        if ($entity === 'reservations' && $phase === 'in_house') {
-            // İçerideki misafirler de sayfalı: kimlik sırasıyla (büyükten küçüğe) en çok $limit rezervasyon, geceleri sonra kimlikle
-            return 'SELECT * FROM (SELECT RESERVATION_ID FROM '.$table.' WHERE '.self::IN_HOUSE.($afterId !== null ? " AND RESERVATION_ID < {$afterId}" : '')
-                .' GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID DESC) WHERE ROWNUM <= '.$limit;
-        }
-        if ($entity === 'profiles' && $phase === 'undated') {
-            $where = ["{$keyColumn} IS NULL"];
-            if ($afterId !== null) {
-                $where[] = "{$idColumn} < {$afterId}";
+        $int = function ($v, string $what): string {
+            $v = (string) $v;
+            if (! preg_match('/^-?\d+$/', $v)) {
+                throw new RuntimeException('Geçersiz '.$what.': '.$v);
             }
-            $order = "{$idColumn} DESC";
-        } else {
-            $where = ["{$keyColumn} IS NOT NULL"];
-            if ($afterKey !== null) {
-                $where[] = $afterId !== null
-                    ? "({$keyColumn} < {$date($afterKey)} OR ({$keyColumn} = {$date($afterKey)} AND {$idColumn} < {$afterId}))"
-                    : "{$keyColumn} < {$date($afterKey)}";
-            }
-            if ($stopAt !== null) {
-                $where[] = "{$keyColumn} >= TO_DATE('{$stopAt}', 'YYYY-MM-DD')";
-            }
-            $order = "{$keyColumn} DESC, {$idColumn} DESC";
-        }
-        // Rezervasyonda gece başına satır: anahtar başına bir satır (GROUP BY), sonra geceler kimlikle okunur
-        $group = $entity === 'reservations' ? ' GROUP BY ARRIVALDATE, RESERVATION_ID' : '';
 
-        return 'SELECT * FROM (SELECT '.$select.' FROM '.$table.' WHERE '.implode(' AND ', $where).$group.' ORDER BY '.$order.') WHERE ROWNUM <= '.$limit;
+            return $v;
+        };
+        $group = $entity === 'reservations' ? ' GROUP BY '.$select : '';
+        switch ($window['strategy'] ?? null) {
+            case 'in_house':
+                if ($entity !== 'reservations') {
+                    throw new RuntimeException('İçerideki misafir penceresi yalnız rezervasyonda.');
+                }
+                $after = isset($window['id']) ? ' AND RESERVATION_ID < '.$int($window['id'], 'kimlik') : '';
+
+                return 'SELECT * FROM (SELECT RESERVATION_ID FROM '.$table.' WHERE '.self::IN_HOUSE.$after
+                    .' GROUP BY RESERVATION_ID ORDER BY RESERVATION_ID DESC) WHERE ROWNUM <= '.$limit;
+            case 'id':
+                $upper = (int) $int($window['upper'] ?? '', 'üst sınır');
+                $lower = $upper - max(1, (int) ($window['span'] ?? 200));
+                if (isset($window['floor'])) {
+                    $lower = max($lower, (int) $int($window['floor'], 'taban') + 1);
+                }
+                $where = ["{$idColumn} < {$upper} AND {$idColumn} >= {$lower}"];
+                if (! empty($window['null_dates'])) {
+                    $where[] = "{$keyColumn} IS NULL";
+                } elseif (! empty($window['stop_at'])) {
+                    $this->checkDate($window['stop_at']);
+                    $where[] = "({$keyColumn} >= TO_DATE('{$window['stop_at']}', 'YYYY-MM-DD') OR {$keyColumn} IS NULL)";
+                }
+                $select = $entity === 'reservations' ? 'RESERVATION_ID' : '*';
+                $group = $entity === 'reservations' ? ' GROUP BY RESERVATION_ID' : '';
+
+                return 'SELECT * FROM (SELECT '.$select.' FROM '.$table.' WHERE '.implode(' AND ', $where).$group.' ORDER BY '.$idColumn.' DESC) WHERE ROWNUM <= '.$limit;
+            case 'date':
+                $this->checkDate($window['from'] ?? '');
+                $this->checkDate($window['to'] ?? '');
+                $where = ["{$keyColumn} >= TO_DATE('{$window['from']}', 'YYYY-MM-DD') AND {$keyColumn} < TO_DATE('{$window['to']}', 'YYYY-MM-DD')"];
+                if (($key = $window['key'] ?? null) !== null) {
+                    $this->checkKey($key);
+                    $date = "TO_DATE('{$key}', 'YYYY-MM-DD HH24:MI:SS')";
+                    $where[] = isset($window['id'])
+                        ? "({$keyColumn} < {$date} OR ({$keyColumn} = {$date} AND {$idColumn} < ".$int($window['id'], 'kimlik').'))'
+                        : "{$keyColumn} < {$date}";
+                }
+
+                return 'SELECT * FROM (SELECT '.$select.' FROM '.$table.' WHERE '.implode(' AND ', $where).$group." ORDER BY {$keyColumn} DESC, {$idColumn} DESC) WHERE ROWNUM <= ".$limit;
+            default:
+                throw new RuntimeException('Bilinmeyen pencere: '.json_encode($window));
+        }
     }
 
     public function rowsByIds(string $entity, array $ids): iterable
     {
         $ids = array_values(array_unique(array_filter(array_map('strval', $ids), fn ($id) => ctype_digit($id))));
+        $order = $this->view($entity)[2];
         foreach (array_chunk($ids, self::IDS_PER_QUERY) as $part) {
-            yield from $this->fetchCapped($this->idsSql($entity, $part));
+            yield from self::sortRows(iterator_to_array($this->fetchCapped($this->idsSql($entity, $part)), false), $order);
         }
     }
 
     /**
-     * Kimlik listesi sorgusu: yalnız bu kimlikler (en çok IDS_PER_QUERY), iç sorgu sıralar, ROWNUM tavanı kimlik × ROWS_PER_ID.
+     * Kimlik listesinin satırları PHP'de sıralanır (Oracle'da ORDER BY yok): "KOLON [DESC], ..." sırası; sayısal kolonlar sayı olarak,
+     * Fidelio tarihleri metin olarak (YYYY-MM-DD... biçimi sıralanabilir).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    public static function sortRows(array $rows, string $order): array
+    {
+        $keys = array_map(fn ($part) => preg_split('/\s+/', trim($part)), explode(',', $order));
+        usort($rows, function ($a, $b) use ($keys) {
+            foreach ($keys as $k) {
+                [$x, $y] = [$a[$k[0]] ?? null, $b[$k[0]] ?? null];
+                $cmp = is_numeric($x) && is_numeric($y) ? (float) $x <=> (float) $y : strcmp((string) $x, (string) $y);
+                if ($cmp !== 0) {
+                    return strtoupper($k[1] ?? '') === 'DESC' ? -$cmp : $cmp;
+                }
+            }
+
+            return 0;
+        });
+
+        return $rows;
+    }
+
+    /**
+     * Kimlik listesi sorgusu: yalnız bu kimlikler (en çok IDS_PER_QUERY), ORDER BY yok (sıra PHP'de), ROWNUM tavanı kimlik × ROWS_PER_ID.
      *
      * @param  list<string>  $ids
      */
     public function idsSql(string $entity, array $ids): string
     {
-        [$view, , $order, $idColumn] = $this->view($entity);
+        [$view, , , $idColumn] = $this->view($entity);
         $ids = array_values(array_filter(array_map('strval', $ids), fn ($id) => ctype_digit($id)));
         if (! $ids || count($ids) > self::IDS_PER_QUERY) {
             throw new RuntimeException('Kimlik listesi boş ya da '.self::IDS_PER_QUERY.'\'den uzun.');
         }
 
-        return 'SELECT * FROM (SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.implode(', ', $ids).') ORDER BY '.$order.')'
-            .' WHERE ROWNUM <= '.(count($ids) * (self::ROWS_PER_ID[$entity] ?? 50) + 1);   // +1: tavana değen satır taşmayı gösterir
+        return 'SELECT * FROM '.$this->table($view).' WHERE '.$idColumn.' IN ('.implode(', ', $ids).')'
+            .' AND ROWNUM <= '.(count($ids) * (self::ROWS_PER_ID[$entity] ?? 50) + 1);   // +1: tavana değen satır taşmayı gösterir
     }
 
     /** Canlı eşitleme: pencere (içeride, dün–N gün geliş / çıkış, son dakikalarda değişen) sayfa sayfa, rezervasyon kimliği sırasıyla. */

@@ -58,45 +58,69 @@ class FakeFidelioSource implements FidelioSource
         return $entity === 'reservations' ? count(array_unique(array_column($this->reservations, 'RESERVATION_ID'))) : count($this->profiles);
     }
 
-    /** OdbcFidelioSource::pageSql ile aynı sıralama ve süzme, PHP'de. */
-    public function page(string $entity, string $phase, ?string $afterKey, ?string $afterId, int $limit, ?string $stopAt = null): iterable
+    /** @var list<array<string, mixed>> okunan pencereler (sınamada pencere izlenir) */
+    public array $windows = [];
+
+    public function maxId(string $entity): ?string
     {
+        $ids = array_map(fn ($r) => (int) $r[['profiles' => 'PROFILE_ID', 'reservations' => 'RESERVATION_ID', 'postings' => 'POSTING_ID'][$entity]], $this->list($entity));
+
+        return $ids ? (string) max($ids) : null;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function list(string $entity): array
+    {
+        return match ($entity) {
+            'profiles' => $this->profiles, 'reservations' => $this->reservations, 'postings' => $this->postings,
+        };
+    }
+
+    /** OdbcFidelioSource::pageSql ile aynı pencere, süzme ve sıralama, PHP'de. */
+    public function page(string $entity, array $window, int $limit): iterable
+    {
+        $this->windows[] = $window;
+        if ($this->failAfter === 0) {
+            throw new \RuntimeException('ORA-12541: dinleyici yok');
+        }
         if ($this->sleepMs > 0) {
             usleep($this->sleepMs * 1000);
         }
         $key = fn ($v) => $v === null || $v === '' ? null : (strlen((string) $v) === 10 ? $v.' 00:00:00' : substr((string) $v, 0, 19));
-        if ($entity === 'reservations' && $phase === 'in_house') {
-            // OdbcFidelioSource gibi: içerideki rezervasyon kimlikleri büyükten küçüğe, imleçten küçük, en çok $limit; sonra bütün geceleri
-            $ids = array_values(array_unique(array_map(fn ($r) => (int) $r['RESERVATION_ID'],
-                array_filter($this->reservations, fn ($r) => in_array((int) $r['CALCULATEDSTATUS'], [2, 3, 4, 8], true) && ($afterId === null || (int) $r['RESERVATION_ID'] < (int) $afterId)))));
-            rsort($ids);
-            $ids = array_slice($ids, 0, $limit);
-            $rows = array_values(array_filter($this->reservations, fn ($r) => in_array((int) $r['RESERVATION_ID'], $ids, true)));
-            usort($rows, fn ($a, $b) => [(int) $a['RESERVATION_ID'], $a['DETAIL_DATE']] <=> [(int) $b['RESERVATION_ID'], $b['DETAIL_DATE']]);
-
-            return $this->emit($rows);
+        [$keyColumn, $idColumn] = ['profiles' => ['CREATIONDATE', 'PROFILE_ID'], 'reservations' => ['ARRIVALDATE', 'RESERVATION_ID'], 'postings' => ['POSTING_DATE', 'POSTING_ID']][$entity];
+        $list = $this->list($entity);
+        if ($entity === 'reservations') {   // rezervasyon başına bir satır (gece satırları sonra)
+            $list = array_values(array_column(array_map(fn ($r) => ['ARRIVALDATE' => $r['ARRIVALDATE'], 'RESERVATION_ID' => $r['RESERVATION_ID'],
+                'CALCULATEDSTATUS' => $r['CALCULATEDSTATUS']], $list), null, 'RESERVATION_ID'));
         }
-        [$list, $keyColumn, $idColumn] = match ($entity) {
-            'profiles' => [$this->profiles, 'CREATIONDATE', 'PROFILE_ID'],
-            'reservations' => [array_values(array_column(array_map(fn ($r) => ['ARRIVALDATE' => $r['ARRIVALDATE'], 'RESERVATION_ID' => $r['RESERVATION_ID']], $this->reservations), null, 'RESERVATION_ID')), 'ARRIVALDATE', 'RESERVATION_ID'],
-            'postings' => [$this->postings, 'POSTING_DATE', 'POSTING_ID'],
-        };
-        $undated = $entity === 'profiles' && $phase === 'undated';
-        $keep = array_filter($list, function ($r) use ($key, $keyColumn, $idColumn, $undated, $afterKey, $afterId, $stopAt) {
+        $strategy = $window['strategy'];
+        $keep = array_values(array_filter($list, function ($r) use ($window, $strategy, $key, $keyColumn, $idColumn) {
             $k = $key($r[$keyColumn] ?? null);
             $id = (int) $r[$idColumn];
-            if ($undated) {
-                return $k === null && ($afterId === null || $id < (int) $afterId);
+            if ($strategy === 'in_house') {
+                return in_array((int) $r['CALCULATEDSTATUS'], [2, 3, 4, 8], true) && (! isset($window['id']) || $id < (int) $window['id']);
+            }
+            if ($strategy === 'id') {
+                $lower = (int) $window['upper'] - (int) $window['span'];
+                if (isset($window['floor'])) {
+                    $lower = max($lower, (int) $window['floor'] + 1);
+                }
+
+                return $id < (int) $window['upper'] && $id >= $lower
+                    && (empty($window['null_dates']) ? (empty($window['stop_at']) || $k === null || $k >= $window['stop_at'].' 00:00:00') : $k === null);
             }
 
-            return $k !== null && ($stopAt === null || $k >= $stopAt.' 00:00:00')
-                && ($afterKey === null || $k < $afterKey || ($afterId !== null && $k === $afterKey && $id < (int) $afterId));
-        });
-        usort($keep, fn ($a, $b) => [$key($b[$keyColumn] ?? null), (int) $b[$idColumn]] <=> [$key($a[$keyColumn] ?? null), (int) $a[$idColumn]]);
+            return $k !== null && $k >= $window['from'].' 00:00:00' && $k < $window['to'].' 00:00:00'
+                && (($window['key'] ?? null) === null || $k < $window['key'] || (isset($window['id']) && $k === $window['key'] && $id < (int) $window['id']));
+        }));
+        usort($keep, fn ($a, $b) => $strategy === 'date'
+            ? [$key($b[$keyColumn]), (int) $b[$idColumn]] <=> [$key($a[$keyColumn]), (int) $a[$idColumn]]
+            : (int) $b[$idColumn] <=> (int) $a[$idColumn]);
         $keep = array_slice($keep, 0, $limit);
         if ($entity === 'reservations') {
             $ids = array_map(fn ($r) => (string) $r['RESERVATION_ID'], $keep);
             $keep = array_values(array_filter($this->reservations, fn ($r) => in_array((string) $r['RESERVATION_ID'], $ids, true)));
+            usort($keep, fn ($a, $b) => [(int) $a['RESERVATION_ID'], $a['DETAIL_DATE']] <=> [(int) $b['RESERVATION_ID'], $b['DETAIL_DATE']]);
         }
 
         return $this->emit($keep);

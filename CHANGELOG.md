@@ -2,6 +2,16 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımı: pencereli sayfalama (kimlik aralığı varsayılan, tarih penceresi seçenek).** Canlıda view'ın tamamını sıralayan sorgu
+  1 satır için ~20 sn sürdü; artık her parti küçük bir pencere süzer, `ORDER BY` yalnız pencerenin içinde.
+  - Kimlik aralığı: `PROFILE_ID < üst AND PROFILE_ID >= üst − genişlik`, en büyükten. Başlangıç `MAX(PROFILE_ID)` bir kez okunur
+    (ekranda *Başlangıç ID* ile elle de). Genişlik 200; az kayıtta ikiye katlanır, yavaşsa yarıya iner. Rezervasyon `RESERVATION_ID` penceresiyle.
+  - Tarih penceresi (seçenek): 7 günlük pencere geriye, pencere içinde (tarih, kimlik) keyset; tarihi boşlar sonda kimlik penceresiyle.
+  - Alt okumalarda (kimlik listesi) de `ORDER BY` yok; sıra PHP'de.
+  - Koruma genişledi: her sorguda pencere süzgeci şart; ADAY 1'in bütün view'ı sıralayan sorgusu reddedilir.
+  - Ekranda pencere, son / ortalama pencere süresi (ms) ve sayımsız tahmini bitiş (kalan kimliklerden).
+  - *Yenileri al*: aktarım sürerken açılan kayıtlar (önceki başlangıcın üstü).
+  - Geçiş `2026_12_27_120000`: imleç en büyük kimlikten yeniden başlar (yeniden aktarım çift kayıt üretmez). docs/06 §6.6. (M.U)
 - **Fidelio aktarımı: Oracle'a sınırsız sorgu yok (Geliştirici 1):** Kullanıcı: "veri süzmeden okursa çöker."
   - Her satır sorgusunda seçici WHERE ve ROWNUM tavanı var. `OdbcFidelioSource::assertBounded` ikisi olmayan sorguyu göndermeden reddeder.
   - İçerideki misafirler de sayfalı (kimlik sırasıyla).

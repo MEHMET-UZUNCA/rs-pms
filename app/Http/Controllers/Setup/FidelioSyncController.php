@@ -20,7 +20,7 @@ use Throwable;
  */
 class FidelioSyncController extends Controller
 {
-    public const ACTIONS = ['start', 'pause', 'resume', 'restart', 'run', 'estimate'];
+    public const ACTIONS = ['start', 'pause', 'resume', 'restart', 'run', 'estimate', 'catchup'];
 
     public const MASTER = ['auto_on', 'auto_off', 'pause_all'];
 
@@ -79,8 +79,13 @@ class FidelioSyncController extends Controller
             'every_minutes' => ['required', 'integer', 'between:1,1440'],
             'min_every_minutes' => ['required', 'integer', 'between:1,1440', 'lte:every_minutes'],
             'stop_at' => ['nullable', 'date_format:Y-m-d'],
+            'strategy' => ['required', Rule::in(FidelioSyncService::STRATEGIES)],
+            'start_id' => ['nullable', 'regex:/^\d{1,18}$/'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'span' => ['required', 'integer', 'between:'.FidelioSyncService::MIN_SPAN.','.FidelioSyncService::MAX_SPAN],
+            'window_days' => ['required', 'integer', 'between:'.FidelioSyncService::MIN_DAYS.','.FidelioSyncService::MAX_DAYS],
             'quiet_from' => ['nullable', 'date_format:H:i', 'required_with:quiet_to'], 'quiet_to' => ['nullable', 'date_format:H:i', 'required_with:quiet_from'],
-        ], [], collect(['min_batch', 'max_batch', 'start_batch', 'step', 'target_seconds', 'slow_seconds', 'every_minutes', 'min_every_minutes', 'stop_at'])
+        ], [], collect(['min_batch', 'max_batch', 'start_batch', 'step', 'target_seconds', 'slow_seconds', 'every_minutes', 'min_every_minutes', 'stop_at', 'strategy', 'start_id', 'start_date', 'span', 'window_days'])
             ->mapWithKeys(fn ($f) => [$f => __('pms.fidelio_sync.'.$f)])->all() + ['quiet_from' => __('pms.fidelio_sync.quiet_window'), 'quiet_to' => __('pms.fidelio_sync.quiet_window')]);
         $sync->configure(app(Property::class)->id, $entity, $data + ['adaptive' => $request->boolean('adaptive')], $request->user()?->id);
 
@@ -110,6 +115,8 @@ class FidelioSyncController extends Controller
 
                 return back()->with('status', __('pms.fidelio_sync.done_'.$action, ['entity' => $name]));
             }
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['sync' => $e->getMessage()]);
         } catch (Throwable $e) {
             return back()->withErrors(['sync' => __('pms.fidelio_sync.test_failed', ['error' => $e->getMessage()])]);
         }

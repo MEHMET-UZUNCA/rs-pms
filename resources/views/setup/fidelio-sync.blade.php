@@ -59,6 +59,9 @@
                             @elseif ($c->status === 'paused')
                                 <form method="POST" action="{{ $act('resume') }}">@csrf<button class="btn btn-primary !h-7" data-sync-resume>{{ __('pms.fidelio_sync.resume') }}</button></form>
                             @endif
+                            @if ($c->status === 'done' && $c->strategy === 'id' && $c->start_id !== null)
+                                <form method="POST" action="{{ $act('catchup') }}">@csrf<button class="btn btn-primary !h-7" data-sync-catchup>{{ __('pms.fidelio_sync.catchup') }}</button></form>
+                            @endif
                             @if ($c->status !== 'done')
                                 <form method="POST" action="{{ $act('run') }}">@csrf<button class="btn !h-7" data-sync-run>{{ __('pms.fidelio_sync.run') }}</button></form>
                             @endif
@@ -82,6 +85,16 @@
                             <div class="text-muted">{{ __('pms.fidelio_sync.imported_'.$entity, ['count' => $fmt($imported[$entity])]) }}</div>
                             <div>{{ __('pms.fidelio_sync.phase') }}: {{ __('pms.fidelio_sync.phases.'.$c->phase) }}
                                 · {{ __('pms.fidelio_sync.oldest') }}: <b data-sync-oldest>{{ $p['oldest'] ? \Illuminate\Support\Carbon::parse($p['oldest'])->format('d.m.Y') : '—' }}</b></div>
+                            <div data-sync-window="{{ $c->strategy }}">{{ __('pms.fidelio_sync.strategies.'.$c->strategy) }}:
+                                @if ($c->phase === 'dated')
+                                    {{ __('pms.fidelio_sync.window_date', ['to' => $c->window_to ? \Illuminate\Support\Carbon::parse($c->window_to)->format('d.m.Y') : '—', 'days' => $c->window_days]) }}
+                                @elseif ($c->phase !== 'in_house')
+                                    {{ __('pms.fidelio_sync.window_id', ['start' => $c->start_id ?? '—', 'upper' => $c->last_id ?? '—', 'span' => $fmt($c->span)]) }}@if ($c->floor_id) · {{ __('pms.fidelio_sync.floor', ['id' => $c->floor_id]) }}@endif
+                                @endif
+                                @if ($c->last_window_ms !== null)
+                                    · <span data-sync-window-ms>{{ __('pms.fidelio_sync.window_ms', ['ms' => $fmt($c->last_window_ms), 'avg' => $fmt($p['window_ms_avg'])]) }}</span>
+                                @endif
+                            </div>
                             <div data-sync-size>{{ __('pms.fidelio_sync.current_size', ['count' => $fmt($c->batch_size)]) }}
                                 <span @class(['font-semibold', 'text-ok' => $c->trend === 'up', 'text-danger' => $c->trend === 'down', 'text-muted' => $c->trend !== 'up' && $c->trend !== 'down'])
                                       data-sync-trend="{{ $c->trend ?? 'same' }}" title="{{ __('pms.fidelio_sync.trend.'.($c->trend ?? 'same')) }}">{{ ['up' => '↑', 'down' => '↓'][$c->trend] ?? '=' }}</span>
@@ -91,7 +104,8 @@
                                 @if ($p['measured_per_hour']) · <span class="text-muted">{{ __('pms.fidelio_sync.measured', ['count' => $fmt($p['measured_per_hour'])]) }}</span>@endif</div>
                             @if ($p['eta_hours'] !== null)
                                 <div data-sync-eta>{{ $p['eta_hours'] > 48 ? __('pms.fidelio_sync.eta_days', ['days' => number_format($p['eta_hours'] / 24, 1, ',', '.')])
-                                    : __('pms.fidelio_sync.eta', ['hours' => number_format($p['eta_hours'], 1, ',', '.')]) }}</div>
+                                    : __('pms.fidelio_sync.eta', ['hours' => number_format($p['eta_hours'], 1, ',', '.')]) }}
+                                    @if ($p['from_ids'])<span class="text-muted">({{ __('pms.fidelio_sync.eta_from_ids', ['count' => $fmt($p['remaining'])]) }})</span>@endif</div>
                             @endif
                             @if ($c->last_run_at)
                                 <div>{{ __('pms.fidelio_sync.last_batch', ['at' => $at($c->last_run_at), 'rows' => $fmt($c->last_rows), 'seconds' => number_format(((int) $c->last_duration_ms) / 1000, 1, ',', '.')]) }}</div>
@@ -130,6 +144,17 @@
                                 <input id="{{ $entity }}-every_minutes" name="every_minutes" value="{{ old('every_minutes', $c->every_minutes) }}" inputmode="numeric" class="input"></div>
                             <div><label class="field-label" for="{{ $entity }}-min_every_minutes">{{ __('pms.fidelio_sync.min_every_minutes') }}</label>
                                 <input id="{{ $entity }}-min_every_minutes" name="min_every_minutes" value="{{ old('min_every_minutes', $c->min_every_minutes) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-strategy">{{ __('pms.fidelio_sync.strategy') }}</label>
+                                <select id="{{ $entity }}-strategy" name="strategy" class="input">@foreach (\App\Domain\Migration\Sync\FidelioSyncService::STRATEGIES as $st)
+                                    <option value="{{ $st }}" @selected(old('strategy', $c->strategy) === $st)>{{ __('pms.fidelio_sync.strategies.'.$st) }}</option>@endforeach</select></div>
+                            <div><label class="field-label" for="{{ $entity }}-start_id">{{ __('pms.fidelio_sync.start_id') }}</label>
+                                <input id="{{ $entity }}-start_id" name="start_id" value="{{ old('start_id', $c->start_id) }}" inputmode="numeric" class="input" placeholder="MAX"></div>
+                            <div><label class="field-label" for="{{ $entity }}-span">{{ __('pms.fidelio_sync.span') }}</label>
+                                <input id="{{ $entity }}-span" name="span" value="{{ old('span', $c->span) }}" inputmode="numeric" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-start_date">{{ __('pms.fidelio_sync.start_date') }}</label>
+                                <input id="{{ $entity }}-start_date" name="start_date" type="date" value="{{ old('start_date', $c->start_date ? substr((string) $c->start_date, 0, 10) : '') }}" class="input"></div>
+                            <div><label class="field-label" for="{{ $entity }}-window_days">{{ __('pms.fidelio_sync.window_days') }}</label>
+                                <input id="{{ $entity }}-window_days" name="window_days" value="{{ old('window_days', $c->window_days) }}" inputmode="numeric" class="input"></div>
                             <div class="col-span-2"><label class="field-label" for="{{ $entity }}-stop">{{ __('pms.fidelio_sync.stop_at') }}</label>
                                 <input id="{{ $entity }}-stop" name="stop_at" type="date" value="{{ $c->stop_at ? substr((string) $c->stop_at, 0, 10) : '' }}" class="input"></div>
                             <div class="col-span-2 flex items-end gap-2">
@@ -139,7 +164,7 @@
                                 <div><label class="field-label sr-only" for="{{ $entity }}-qt">{{ __('pms.fidelio_sync.quiet_to') }}</label>
                                     <input id="{{ $entity }}-qt" name="quiet_to" type="time" value="{{ $c->quiet_to }}" class="input"></div>
                             </div>
-                            <p class="col-span-2 text-muted">{{ __('pms.fidelio_sync.adaptive_hint') }} {{ __('pms.fidelio_sync.stop_at_hint') }} {{ __('pms.fidelio_sync.quiet_hint') }}</p>
+                            <p class="col-span-2 text-muted">{{ __('pms.fidelio_sync.adaptive_hint') }} {{ __('pms.fidelio_sync.window_hint') }} {{ __('pms.fidelio_sync.stop_at_hint') }} {{ __('pms.fidelio_sync.quiet_hint') }}</p>
                             <div class="col-span-2"><button class="btn">{{ __('pms.fidelio_sync.save_entity') }}</button></div>
                         </form>
                     </div>

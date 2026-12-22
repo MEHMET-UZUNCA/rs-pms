@@ -33,8 +33,22 @@ class FidelioSyncService
     /** Öncelik sırası (turda ilk uygun olan çalışır). */
     public const ENTITIES = ['profiles', 'reservations'];
 
-    /** Varlığın ilk aşaması (imleç başlangıcı) */
-    public const FIRST_PHASE = ['profiles' => 'dated', 'reservations' => 'in_house', 'postings' => 'keyed'];
+    /** Pencere stratejileri: kimlik aralığı (varsayılan; canlıda 200 kimlik 0,8 sn) ve tarih penceresi */
+    public const STRATEGIES = ['id', 'date'];
+
+    /** Varlığın kimlik ve tarih kolonu (pencere ve imleç) */
+    public const COLUMNS = ['profiles' => ['PROFILE_ID', 'CREATIONDATE'], 'reservations' => ['RESERVATION_ID', 'ARRIVALDATE'], 'postings' => ['POSTING_ID', 'POSTING_DATE']];
+
+    /** Kimlik penceresi genişliği sınırları; tarih penceresi gün sınırları; tarih penceresinin indiği en eski gün */
+    public const MIN_SPAN = 50;
+
+    public const MAX_SPAN = 100000;
+
+    public const MIN_DAYS = 1;
+
+    public const MAX_DAYS = 366;
+
+    public const FLOOR_DATE = '1990-01-01';
 
     public const MAX_FAILURES = 3;
 
@@ -51,7 +65,19 @@ class FidelioSyncService
 
     /** Ekrandan ayarlanan varlık alanları */
     public const ENTITY_FIELDS = ['adaptive', 'start_batch', 'step', 'min_batch', 'max_batch', 'target_seconds', 'slow_seconds', 'every_minutes',
-        'min_every_minutes', 'stop_at', 'quiet_from', 'quiet_to'];
+        'min_every_minutes', 'stop_at', 'quiet_from', 'quiet_to', 'strategy', 'start_id', 'start_date', 'span', 'window_days'];
+
+    /** Varlığın ilk aşaması: rezervasyonda önce içerideki misafirler; sonra stratejinin aşaması (kimlik: id, tarih: dated) */
+    public static function firstPhase(string $entity, string $strategy = 'id'): string
+    {
+        return $entity === 'reservations' ? 'in_house' : ($strategy === 'date' ? 'dated' : 'id');
+    }
+
+    /** Tarih stratejisinde ilk pencerenin (hariç) üst sınırı: elle girilmediyse yarın; rezervasyonda gelecek gelişler için 3 yıl sonrası */
+    public static function defaultStartDate(string $entity): string
+    {
+        return ($entity === 'reservations' ? now()->addYears(3) : now()->addDay())->toDateString();
+    }
 
     /** "running" bu kadar dakikadan eskiyse yarıda kalmış sayılır */
     public const STALE_MINUTES = 30;
@@ -117,7 +143,7 @@ class FidelioSyncService
     {
         $every = max(1, (int) $this->settings($propertyId)['every_minutes']);
         foreach (static::ENTITIES as $entity) {
-            DB::table('pms_fidelio_sync_cursors')->insertOrIgnore(['property_id' => $propertyId, 'entity' => $entity, 'phase' => self::FIRST_PHASE[$entity],
+            DB::table('pms_fidelio_sync_cursors')->insertOrIgnore(['property_id' => $propertyId, 'entity' => $entity, 'phase' => self::firstPhase($entity),
                 'every_minutes' => $every, 'max_batch' => self::DEFAULT_MAX[$entity] ?? 2000, 'created_at' => now(), 'updated_at' => now()]);
         }
 
@@ -155,6 +181,16 @@ class FidelioSyncService
             $size = (int) ($values['start_batch'] ?? $c->start_batch);
         }
         $values['batch_size'] = max($min, min($max, $size));
+        // Strateji değişirse konum baştan; başlangıç kimliği / tarihi değişirse pencere oradan
+        if (in_array('strategy', $changed, true)) {
+            $values += ['phase' => self::firstPhase($entity, (string) $values['strategy']), 'last_key' => null, 'last_id' => null, 'window_to' => null];
+        }
+        if (in_array('start_id', $changed, true) && in_array($c->phase, ['id', 'undated'], true)) {
+            $values += ['last_id' => null];
+        }
+        if (in_array('start_date', $changed, true) && $c->phase === 'dated') {
+            $values += ['window_to' => null, 'last_key' => null, 'last_id' => null];
+        }
         if ($changed) {
             Audit::record('settings', $propertyId, 'updated', null, ['entity' => $entity, 'changed' => $changed], self::KEY, $propertyId);
         }
@@ -179,7 +215,12 @@ class FidelioSyncService
         $update = match ($action) {
             'start', 'resume' => ['status' => 'active', 'failures_in_row' => 0, 'last_error' => null],
             'pause' => ['status' => 'stopped'],
-            'restart' => ['status' => $c->status === 'stopped' ? 'stopped' : 'active', 'phase' => self::FIRST_PHASE[$entity], 'last_key' => null, 'last_id' => null,
+            // Yenileri al: önceki başlangıçtan büyük (aktarım sürerken açılmış) kayıtlar; en büyük kimlik yeniden okunur
+            'catchup' => $c->strategy === 'id' && $c->start_id !== null
+                ? ['status' => 'active', 'phase' => 'id', 'floor_id' => $c->start_id, 'start_id' => null, 'last_id' => null, 'failures_in_row' => 0, 'last_error' => null]
+                : throw new \InvalidArgumentException(__('pms.fidelio_sync.err_catchup')),
+            'restart' => ['status' => $c->status === 'stopped' ? 'stopped' : 'active', 'phase' => self::firstPhase($entity, (string) $c->strategy), 'last_key' => null, 'last_id' => null,
+                'window_to' => null, 'floor_id' => null, 'windows' => 0, 'window_ms_total' => 0,
                 'failures_in_row' => 0, 'last_error' => null, 'last_note' => null, 'batches' => 0, 'processed' => 0, 'created' => 0, 'updated' => 0,
                 'skipped' => 0, 'failed' => 0, 'duration_ms_total' => 0, 'details' => null, 'batch_size' => max((int) $c->min_batch, min((int) $c->max_batch, (int) $c->start_batch)),
                 'fast_streak' => 0, 'trend' => null],
@@ -218,12 +259,23 @@ class FidelioSyncService
         $window = self::windowHours($c->quiet_from, $c->quiet_to);
         $perHour = $c->batch_size * (60 / max(1, (int) $c->every_minutes)) * ($window / 24);
         $remaining = $c->estimated_total !== null ? max(0, (int) $c->estimated_total - (int) $c->processed) : null;
+        $fromIds = false;
+        // Sayım yoksa kimlik penceresinde kalan kimliklerden tahmin: taranan aralıktaki doluluk oranıyla (sayım sorgusu yok)
+        if ($remaining === null && $c->start_id !== null && in_array($c->phase, ['id', 'undated'], true) && $c->status !== 'done') {
+            $floor = $c->floor_id !== null ? (int) $c->floor_id : 0;
+            $upper = $c->last_id !== null ? (int) $c->last_id : (int) $c->start_id + 1;
+            $scanned = (int) $c->start_id + 1 - $upper;
+            $density = $scanned > 0 && (int) $c->processed > 0 ? min(1.0, (int) $c->processed / $scanned) : 1.0;
+            $remaining = (int) round(max(0, $upper - 1 - $floor) * $density);
+            $fromIds = true;
+        }
 
         return [
-            'per_hour' => round($perHour, 1), 'remaining' => $remaining, 'window_hours' => $window,
+            'per_hour' => round($perHour, 1), 'remaining' => $remaining, 'window_hours' => $window, 'from_ids' => $fromIds,
             'eta_hours' => $remaining !== null && $perHour > 0 && $c->status !== 'done' ? round($remaining / $perHour, 1) : null,
             'measured_per_hour' => $c->duration_ms_total > 0 ? round($c->processed / ($c->duration_ms_total / 3_600_000)) : null,
-            'oldest' => $c->last_key ? substr((string) $c->last_key, 0, 10) : null,
+            'window_ms_avg' => (int) $c->windows > 0 ? (int) round((int) $c->window_ms_total / (int) $c->windows) : null,
+            'oldest' => $c->last_key ? substr((string) $c->last_key, 0, 10) : ($c->phase === 'dated' && $c->window_to ? substr((string) $c->window_to, 0, 10) : null),
         ];
     }
 
@@ -382,50 +434,129 @@ class FidelioSyncService
     private function batch(int $propertyId, object $c, ?int $userId): array
     {
         $source = $this->source($propertyId);
-        $phase = $c->phase ?: self::FIRST_PHASE[$c->entity];
+        $strategy = in_array($c->strategy, self::STRATEGIES, true) ? $c->strategy : 'id';
+        $phase = $c->phase ?: self::firstPhase($c->entity, $strategy);
         $limit = (int) $c->batch_size;
         $stopAt = $c->stop_at ? substr((string) $c->stop_at, 0, 10) : null;
+        $update = [];
+
+        // Pencere
+        $span = max(self::MIN_SPAN, (int) $c->span);
+        $days = max(self::MIN_DAYS, (int) $c->window_days);
+        if ($phase === 'in_house') {
+            $window = ['strategy' => 'in_house', 'id' => $c->last_id];
+        } elseif ($phase === 'dated') {
+            $to = $c->window_to ? substr((string) $c->window_to, 0, 10) : ($c->start_date ? substr((string) $c->start_date, 0, 10) : self::defaultStartDate($c->entity));
+            $from = max(CarbonImmutable::parse($to)->subDays($days)->toDateString(), $stopAt ?? self::FLOOR_DATE, self::FLOOR_DATE);
+            $window = ['strategy' => 'date', 'from' => $from, 'to' => $to, 'key' => $c->last_key, 'id' => $c->last_id];
+            $update['window_to'] = $to;
+        } else {   // id / undated: kimlik aralığı
+            $upper = $c->last_id;
+            if ($upper === null) {
+                $start = $c->start_id ?? $source->maxId($c->entity);
+                if ($start === null) {
+                    return ['status' => 'done', 'last_rows' => 0, 'batches' => (int) $c->batches + 1];   // view boş
+                }
+                $update['start_id'] = $start;
+                $upper = (string) ((int) $start + 1);
+            }
+            $window = ['strategy' => 'id', 'upper' => $upper, 'span' => $span, 'floor' => $c->floor_id, 'null_dates' => $phase === 'undated', 'stop_at' => $stopAt];
+        }
+
+        $started = hrtime(true);
         $rows = [];
-        foreach ($source->page($c->entity, $phase, $c->last_key, $c->last_id, $limit, $stopAt) as $row) {
+        foreach ($source->page($c->entity, $window, $limit) as $row) {
             $rows[] = $row;
         }
-        $label = 'odbc:'.$c->entity.':'.$phase.($c->last_key ? ':<'.$c->last_key : '').($c->last_id ? '#'.$c->last_id : '');
+        $windowMs = (int) round((hrtime(true) - $started) / 1_000_000);
+        $label = 'odbc:'.$c->entity.':'.$phase.':'.json_encode(array_filter($window, fn ($v) => $v !== null && $v !== false));
 
-        [$stats, $details, $records, $last] = match ($c->entity) {
-            'profiles' => $this->profilePage($propertyId, $source, $rows, $phase, $label, $userId),
-            'reservations' => $this->reservationPage($propertyId, $rows, $phase, $label, $userId),
+        [$stats, $details] = match ($c->entity) {
+            'profiles' => $this->profilePage($propertyId, $source, $rows, $label, $userId),
+            'reservations' => $this->importRows($propertyId, $rows, $label, $userId),
             default => $this->entityPage($propertyId, $c->entity, $rows, $label, $userId),
         };
-        $details += array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
-
-        $update = ['batches' => (int) $c->batches + 1, 'processed' => (int) $c->processed + $records, 'last_rows' => $records,
+        $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
+        $meta = $this->meta($c->entity, $rows);
+        $records = $meta['records'];
+        $update += ['batches' => (int) $c->batches + 1, 'processed' => (int) $c->processed + $records, 'last_rows' => $records,
             'created' => (int) $c->created + (int) ($stats['created'] ?? 0), 'updated' => (int) $c->updated + (int) ($stats['updated'] ?? 0),
             'skipped' => (int) $c->skipped + (int) ($stats['skipped'] ?? 0), 'failed' => (int) $c->failed + (int) ($stats['failed'] ?? 0),
-            'last_batch_id' => $stats['batch_id'] ?? null, 'details' => $details ? json_encode($details) : null];
-        // Partiden az kayıt geldiyse aşama bitti (içeridekiler de sayfalı)
-        $finished = $records < $limit;
-        [$key, $id] = $last;
-        if ($phase === 'undated' || $key === null) {
-            $key = $c->last_key;   // tarihsiz aşama kimlikle ilerler; ulaşılan en eski tarih ekranda kalır
+            'last_batch_id' => $stats['batch_id'] ?? null, 'details' => $details ? json_encode($details) : null,
+            'last_window_ms' => $windowMs, 'window_ms_total' => (int) $c->window_ms_total + $windowMs, 'windows' => (int) $c->windows + 1];
+        // Ulaşılan en eski tarih (ekran)
+        if ($meta['oldest'] !== null && ($c->last_key === null || $phase === 'dated' || $meta['oldest'] < $c->last_key)) {
+            $update['last_key'] = $meta['oldest'];
         }
-        if (! $finished) {
-            $update += ['last_key' => $key, 'last_id' => $id];
-        } elseif ($next = ['dated' => 'undated', 'in_house' => 'keyed'][$phase] ?? null) {
-            $update += ['phase' => $next, 'last_id' => null, 'last_key' => $phase === 'dated' ? $key : null];
+
+        $full = $records >= $limit;
+        $slowWindow = $windowMs > (int) $c->target_seconds * 1000;
+        $next = $c->entity === 'reservations' && $phase === 'in_house' ? ($strategy === 'date' ? 'dated' : 'id') : ($phase === 'dated' && $c->entity === 'profiles' ? 'undated' : null);
+
+        if ($phase === 'in_house') {
+            $update = $full ? ['last_id' => $meta['min_id']] + $update : ['phase' => $next, 'last_id' => null, 'last_key' => null] + $update;
+        } elseif ($phase === 'dated') {
+            if ($full) {
+                $update['last_key'] = $meta['last_key'];
+                $update['last_id'] = $meta['last_id'];
+            } else {
+                $from = $window['from'];
+                $update = ['window_to' => $from, 'last_id' => null, 'window_days' => $slowWindow ? max(self::MIN_DAYS, intdiv($days, 2))
+                    : ($records < $limit / 2 ? min(self::MAX_DAYS, $days * 2) : $days)] + $update;
+                $update['last_key'] = $meta['oldest'] ?? $from.' 00:00:00';
+                if ($from <= self::FLOOR_DATE || ($stopAt !== null && $from <= $stopAt)) {
+                    $update = $next ? ['phase' => $next, 'last_id' => null] + $update : ['status' => 'done'] + $update;
+                    $update['last_id'] = null;
+                }
+            }
         } else {
-            $update += ['status' => 'done', 'last_key' => $key];
+            $lower = (int) $window['upper'] - $span;
+            $floor = $c->floor_id !== null ? (int) $c->floor_id + 1 : 1;
+            $nextUpper = $full ? (int) $meta['min_id'] : max($lower, $floor);
+            $update['last_id'] = (string) $nextUpper;
+            $update['span'] = $slowWindow ? max(self::MIN_SPAN, intdiv($span, 2)) : (! $full && $records < $limit / 2 ? min(self::MAX_SPAN, $span * 2) : $span);
+            if ($nextUpper <= $floor) {
+                $update['status'] = 'done';
+            }
         }
 
         return $update;
     }
 
     /**
+     * Partinin özeti: kayıt sayısı (rezervasyonda rezervasyon), en küçük kimlik, en eski tarih ve (tarih, kimlik) sırasında en eski kayıt.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array{records: int, min_id: ?string, oldest: ?string, last_key: ?string, last_id: ?string}
+     */
+    private function meta(string $entity, array $rows): array
+    {
+        [$idColumn, $keyColumn] = self::COLUMNS[$entity];
+        $keys = [];
+        foreach ($rows as $r) {
+            $id = trim((string) ($r[$idColumn] ?? ''));
+            if ($id !== '') {
+                $keys[$id] = FidelioImporter::dateTime((string) ($r[$keyColumn] ?? ''));
+            }
+        }
+        if (! $keys) {
+            return ['records' => 0, 'min_id' => null, 'oldest' => null, 'last_key' => null, 'last_id' => null];
+        }
+        $dated = array_filter($keys);
+        uksort($dated, fn ($a, $b) => [$dated[$a], (int) $a] <=> [$dated[$b], (int) $b]);
+        $lastId = array_key_first($dated);
+
+        return ['records' => count($keys), 'min_id' => (string) min(array_map('intval', array_keys($keys))), 'oldest' => $dated ? min($dated) : null,
+            'last_key' => $lastId !== null ? $dated[$lastId] : null, 'last_id' => $lastId !== null ? (string) $lastId : null];
+    }
+
+    /**
      * Profil partisi + bu profillerin kimlik bildirimleri (TC kimlik no, uyruk).
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{0: array<string, mixed>, 1: array<string, mixed>, 2: int, 3: array{0: ?string, 1: ?string}}
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
      */
-    private function profilePage(int $propertyId, FidelioSource $source, array $rows, string $phase, string $label, ?int $userId): array
+    private function profilePage(int $propertyId, FidelioSource $source, array $rows, string $label, ?int $userId): array
     {
         // Yeniden eskiye giderken birleştirme hedefi / ana kişi çoğu kez daha eskidir: partide yoksa önce kimlikle getirilir (bağlantı kopmasın)
         $inPage = array_flip(array_map(fn ($r) => trim((string) ($r['PROFILE_ID'] ?? '')), $rows));
@@ -441,47 +572,15 @@ class FidelioSyncService
         $fetched = $refs ? $this->fetchMissingProfiles($propertyId, $source, $refs, ['ID'], $label, $userId) : 0;
         $stats = $this->importer->importFrom('profiles', $propertyId, $rows, $label, [], $userId);
         $details = array_filter(['profiles_fetched' => $fetched]) + $this->identities($propertyId, $source, array_column($rows, 'PROFILE_ID'), $label, $userId);
-        $last = end($rows) ?: [];
-        $key = $phase === 'dated' && $last ? FidelioImporter::dateTime((string) ($last['CREATIONDATE'] ?? '')) : null;
 
-        return [$stats, $details, count($rows), [$key, $last ? (string) $last['PROFILE_ID'] : null]];
-    }
-
-    /**
-     * Rezervasyon partisi (gece başına satır): rezervasyon sayısı ve en eski (geliş, kimlik) imleci.
-     *
-     * @param  list<array<string, mixed>>  $rows
-     * @return array{0: array<string, mixed>, 1: array<string, mixed>, 2: int, 3: array{0: ?string, 1: ?string}}
-     */
-    private function reservationPage(int $propertyId, array $rows, string $phase, string $label, ?int $userId): array
-    {
-        $keys = [];
-        foreach ($rows as $r) {
-            $id = trim((string) ($r['RESERVATION_ID'] ?? ''));
-            if ($id !== '') {
-                $keys[$id] = FidelioImporter::dateTime((string) ($r['ARRIVALDATE'] ?? '')) ?? '0000-00-00 00:00:00';
-            }
-        }
-        if (! $keys) {
-            return [['created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0], [], 0, [null, null]];
-        }
-        [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);
-        if ($phase === 'in_house') {   // içeridekiler kimlik sırasıyla sayfalanır: imleç en küçük kimlik
-            $ids = array_map('intval', array_keys($keys));
-
-            return [$stats, $details, count($keys), [null, (string) min($ids)]];
-        }
-        uksort($keys, fn ($a, $b) => [$keys[$a], strlen($a), $a] <=> [$keys[$b], strlen($b), $b]);
-        $oldest = array_key_first($keys);
-
-        return [$stats, $details, count($keys), [$keys[$oldest], (string) $oldest]];
+        return [$stats, $details];
     }
 
     /**
      * Sonraki varlıklar (kayıt arşivi) için yer: alt sınıf ya da sonraki sürüm.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{0: array<string, mixed>, 1: array<string, mixed>, 2: int, 3: array{0: ?string, 1: ?string}}
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
      */
     protected function entityPage(int $propertyId, string $entity, array $rows, string $label, ?int $userId): array
     {

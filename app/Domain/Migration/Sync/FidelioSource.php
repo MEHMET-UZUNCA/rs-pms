@@ -12,16 +12,21 @@ interface FidelioSource
     public function ping(): void;
 
     /**
-     * Bir parti, yeniden eskiye (Oracle ROWNUM keyset; docs/06 §6.6). İmleçten (anahtar + kimlik) kesin daha eski en çok $limit kayıt.
-     *  - profiles / dated: CREATIONDATE DESC, PROFILE_ID DESC · undated: tarihi boş olanlar, PROFILE_ID DESC.
-     *  - reservations / in_house: içerideki misafirlerin bütün gece satırları (sınırsız, otel büyüklüğü kadar) ·
-     *    keyed: ARRIVALDATE DESC, RESERVATION_ID DESC ile seçilen $limit rezervasyonun bütün gece satırları.
-     *  - postings / keyed: POSTING_DATE DESC, POSTING_ID DESC.
-     * $stopAt (Y-m-d) verilirse anahtarı bu tarihten eski kayıt okunmaz.
+     * Bir pencere, yeniden eskiye (docs/06 §6.6). View'ın tamamı sıralanmaz: önce pencere süzülür, sıralama yalnız pencerenin içinde,
+     * en çok $limit kayıt (rezervasyonda rezervasyon; geceleri bütünüyle).
+     *  - ['strategy' => 'id', 'upper' => üst (hariç), 'span' => genişlik, 'floor' => ?taban (hariç), 'null_dates' => bool, 'stop_at' => ?Y-m-d]:
+     *    kimlik aralığı, kimlik büyükten küçüğe.
+     *  - ['strategy' => 'date', 'from' => Y-m-d, 'to' => Y-m-d (hariç), 'key' => ?Y-m-d H:i:s, 'id' => ?kimlik]: tarih penceresi,
+     *    (tarih, kimlik) büyükten küçüğe, pencere içinde keyset.
+     *  - ['strategy' => 'in_house', 'id' => ?kimlik]: içerideki rezervasyonlar, kimlik büyükten küçüğe.
      *
+     * @param  array<string, mixed>  $window
      * @return iterable<array<string, mixed>>
      */
-    public function page(string $entity, string $phase, ?string $afterKey, ?string $afterId, int $limit, ?string $stopAt = null): iterable;
+    public function page(string $entity, array $window, int $limit): iterable;
+
+    /** En büyük kimlik (kimlik penceresinin başlangıcı); view boşsa null. */
+    public function maxId(string $entity): ?string;
 
     /**
      * Kimlik listesine göre satırlar: profiles ve identities (PROFILE_ID), reservations ve guests (RESERVATION_ID), balances (POSTING_RES_ID).
