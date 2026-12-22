@@ -9,7 +9,8 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Tamamlama imleci (Ayarlar → Fidelio aktarımı → Tamamlama): aktarılmış profillere kimlik bildirimi, bağ ve kart view'larını ekler.
+ * Tamamlama imleci (Ayarlar → Fidelio aktarımı → Tamamlama): aktarılmış profillere ve rezervasyonlara bağlı view'ları, sonra geçmiş
+ * günlerin oda / OOO envanterini ekler.
  * Zamanlayıcı her dakika çağırır; imleç çalışıyorsa bir parti (ayrı süreçte, aktarımla aynı kilit). --start / --pause / --resume /
  * --restart durumu değiştirir. docs/06-fidelio-gecis.md §6.10.
  */
@@ -45,8 +46,9 @@ class FidelioComplete extends Command
             $req = $requests->runNow($propertyId, 'complete');
             $r = (array) json_decode((string) $req->result, true);
             $s = $completion->state($propertyId);
-            $this->line(now()->format('Y-m-d H:i:s').' '.__('pms.fidelio_completion.states.'.$s['status']).": partide {$s['last_rows']}, toplam {$s['processed']},"
-                ." doldurulan {$s['filled']}, TC {$s['tc_added']}, bağ {$s['links_added']}, kart {$s['cards_added']}"
+            $this->line(now()->format('Y-m-d H:i:s').' '.__('pms.fidelio_completion.states.'.$s['status']).' ('.$s['phase']."): partide {$s['last_rows']}, profil {$s['processed']},"
+                ." doldurulan {$s['filled']}, TC {$s['tc_added']}, bağ {$s['links_added']}, kart {$s['cards_added']}, rezervasyon {$s['reservations_processed']},"
+                ." promosyon {$s['promotions_added']}, sanal numara {$s['virtual_added']}, envanter {$s['inventory_written']} satır / {$s['days_read']} gün"
                 .($req->status === 'failed' ? ' — '.MigrationNote::render((string) $req->error) : ($r === [] ? ' ('.__('pms.fidelio_sync.request_states.'.$req->status).')' : '')));
             if ($req->status === 'failed') {
                 return self::FAILURE;

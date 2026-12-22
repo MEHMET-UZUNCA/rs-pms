@@ -152,6 +152,10 @@ class FidelioCompletionTest extends DomainTestCase
         $this->assertSame('FATMA', DB::table('pms_profiles')->where('id', $this->profileId('3001'))->value('mother_name'));
         $this->assertSame(1, DB::table('pms_profile_relations')->where('profile_id', $this->profileId('3003'))->count());
         $this->assertSame(['3001', '3003'], DB::table('pms_legacy_raw_records')->where('entity', 'identities')->orderBy('legacy_id')->pluck('legacy_id')->all());
+        // Sonraki aşamalar (rezervasyon, envanter) boş: her parti bir aşama ilerler
+        $s = $completion->runBatch($this->property);
+        $this->assertSame(['running', 'reservations'], [$s['status'], $s['phase']]);
+        $completion->runBatch($this->property);
         $this->assertSame('done', $completion->runBatch($this->property)['status']);
 
         // Baştan: tekrar çalışınca çift kayıt yok
@@ -163,7 +167,7 @@ class FidelioCompletionTest extends DomainTestCase
         $completion->control($this->property, 'resume');
         $s = $completion->runBatch($this->property);
         $this->assertSame([3, 0], [$s['processed'], $s['failures']], (string) $s['last_error']);
-        $completion->runBatch($this->property);
+        for ($i = 0; $i < 5 && $completion->runBatch($this->property)['status'] === 'running'; $i++);
         $this->assertSame('done', $completion->state($this->property)['status']);
         $this->assertSame($before, [DB::table('pms_profile_relations')->count(), DB::table('pms_profile_memberships')->count(), DB::table('pms_profile_addresses')->count(),
             DB::table('pms_profile_communications')->count(), DB::table('pms_legacy_raw_records')->count()]);

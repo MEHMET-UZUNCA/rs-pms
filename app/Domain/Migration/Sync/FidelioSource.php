@@ -88,6 +88,13 @@ interface FidelioSource
      */
     public function postingsOn(string $date): iterable;
 
+    /**
+     * Gün aralığıyla okunan view'ın (OdbcFidelioSource::BY_DATE: room_beds, ooo_beds) [from, to) satırları.
+     *
+     * @return iterable<array<string, mixed>>
+     */
+    public function rowsByDate(string $entity, string $from, string $to): iterable;
+
     /** Fidelio'nun son kapanan günü (Y-m-d; gün sonu kuralıyla), bulunamazsa null. */
     public function closedDate(): ?string;
 }

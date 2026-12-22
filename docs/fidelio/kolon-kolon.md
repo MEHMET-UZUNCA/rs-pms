@@ -5,6 +5,7 @@ Toplam **13 view, 391 kolon**.
 
 - `Türetilir`: Kolon başka alanlardan hesaplanır, ayrıca saklanmaz.
 - `Kullanılmaz`: Fidelio'ya özel gösterim/hız alanı; karşılığı gerekmez.
+- `PRO_ISV_PROMOTIONS`, `PRO_ISV_VIRTUALNUMBERS`, `PRO_ISV_DAILY_ROOMBED_RMTYP`, `PRO_ISV_OOOROOMBEDS_ROOMTYPE`: tamamlama imleciyle; her satır bütün kolonlarıyla ham kayıtta (docs/06 §6.10). Günlük oda / OOO view'ları yalnız RS PMS'in ilk kendi gününden önceki, satırı olmayan günlerin `pms_inventory_daily`'sine yazılır.
 - `PRO_GIYKIMBIL`, `PRO_ISV_IND_FAM_LINKS`, `PRO_ISV_MEMBERCARDINFO`: her satır bütün kolonlarıyla profil başına ham kayıtta da durur; RS PMS'te dolu alanın üstüne yazılmaz (docs/06 §6.10).
 
 ## PRO_ISV_POSTINGS (45 kolon)
@@ -105,12 +106,12 @@ Toplam **13 view, 391 kolon**.
 | # | Fidelio kolonu | RS PMS |
 |---|---|---|
 | 1 | ROOMTYPE_ID | pms_room_types.legacy_id |
-| 2 | DDATE | pms_daily_statistics.business_date |
+| 2 | DDATE | pms_inventory_daily.date (yalnız RS PMS'in ilk kendi gününden önce, satırı olmayan gün) |
 | 3 | HOTELSEGMENT | pms_room_classes.code |
 | 4 | ROOMTYPE_SHORTDESC | pms_room_types.code |
 | 5 | ROOMTYPE_LONGDESC | pms_room_types.name |
-| 6 | NOOFROOMS | pms_daily_statistics.rooms_available |
-| 7 | NOOFBEDS | pms_daily_statistics.beds_available |
+| 6 | NOOFROOMS | pms_inventory_daily.physical_rooms → istatistikte rooms_available |
+| 7 | NOOFBEDS | Ham kayıt (istatistikte beds_available oda × oda tipinin yatağı; farklıysa Veri farkı'nda) |
 
 ## PRO_ISV_IND_FAM_LINKS (8 kolon)
 
@@ -147,14 +148,14 @@ Toplam **13 view, 391 kolon**.
 | # | Fidelio kolonu | RS PMS |
 |---|---|---|
 | 1 | ROOMTYPE_ID | pms_room_types.legacy_id |
-| 2 | DDATE | pms_daily_statistics.business_date |
+| 2 | DDATE | pms_inventory_daily.date (yalnız RS PMS'in ilk kendi gününden önce, satırı olmayan gün) |
 | 3 | HOTELSEGMENT | pms_room_classes.code |
 | 4 | ROOMTYPE_SHORTDESC | pms_room_types.code |
 | 5 | ROOMTYPE_LONGDESC | pms_room_types.name |
-| 6 | OOSROOMS | pms_daily_statistics.rooms_oos |
-| 7 | OOSBEDS | pms_daily_statistics.beds_oos |
-| 8 | OOOROOMS | pms_daily_statistics.rooms_ooo |
-| 9 | OOOBEDS | pms_daily_statistics.beds_ooo |
+| 6 | OOSROOMS | pms_inventory_daily.out_of_service → istatistikte rooms_oos |
+| 7 | OOSBEDS | Ham kayıt (oda × oda tipinin yatağından farklıysa Veri farkı'nda) |
+| 8 | OOOROOMS | pms_inventory_daily.out_of_order → istatistikte rooms_ooo |
+| 9 | OOOBEDS | Ham kayıt (oda × oda tipinin yatağından farklıysa Veri farkı'nda) |
 
 ## PRO_ISV_PROFILEINFO (52 kolon)
 
@@ -217,14 +218,14 @@ Toplam **13 view, 391 kolon**.
 
 | # | Fidelio kolonu | RS PMS |
 |---|---|---|
-| 1 | RESDETAIL_ID | pms_reservation_night_promotions.reservation_night_id |
+| 1 | RESDETAIL_ID | pms_reservation_night_promotions.reservation_night_id (pms_reservation_nights.legacy_id) |
 | 2 | RESDETAIL_DATE | Türetilir |
-| 3 | PROM_SHORTDESC | pms_promotions.code |
+| 3 | PROM_SHORTDESC | pms_promotions.code (RS PMS'te varsa ona bağlanır, dokunulmaz; yoksa pasif, değer 0) |
 | 4 | PROM_LONGDESC | pms_promotions.name |
-| 5 | RULE_SHORTDESC | pms_promotions.rule_code |
-| 6 | RULE_LONGDESC | pms_promotions.rule_name |
-| 7 | RULE_TYPE | pms_promotions.rule_type |
-| 8 | LOCAL_AMOUNT | pms_reservation_night_promotions.amount |
+| 5 | RULE_SHORTDESC | pms_promotions.rule_code (aynen; Veri farkı'nda doğrulanacak) |
+| 6 | RULE_LONGDESC | pms_promotions.rule_name (aynen; Veri farkı'nda doğrulanacak) |
+| 7 | RULE_TYPE | pms_promotions.rule_type (aynen, eşleme doğrulanmadı; Veri farkı'nda doğrulanacak) |
+| 8 | LOCAL_AMOUNT | pms_reservation_night_promotions.amount (gece fiyatı ve folyo değişmez) |
 | 9 | FOREIGN_AMOUNT | pms_reservation_night_promotions.foreign_amount |
 
 ## PRO_ISV_RESERVATIONINFO (122 kolon)
@@ -461,7 +462,7 @@ Toplam **13 view, 391 kolon**.
 |---|---|---|
 | 1 | RESERVATION_ID | pms_virtual_number_assignments.reservation_id |
 | 2 | VIRTUALNUMBER | pms_virtual_numbers.number |
-| 3 | ISINUSE | pms_virtual_number_assignments.is_active |
+| 3 | ISINUSE | pms_virtual_number_assignments.is_active (1 kullanımda) |
 
 # V8LIVE ek kaynakları (karşılaştırma, kur, oda tipi tanımı)
 

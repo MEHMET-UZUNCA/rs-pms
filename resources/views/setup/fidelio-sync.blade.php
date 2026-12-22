@@ -343,6 +343,12 @@
                     <p class="text-[12px]" data-completion-progress>{{ __('pms.fidelio_completion.progress', ['done' => $completionProgress['total'] - $completionProgress['left'],
                         'total' => $completionProgress['total'], 'filled' => $completion['filled'], 'tc' => $completion['tc_added'], 'links' => $completion['links_added'],
                         'cards' => $completion['cards_added']]) }}@if ($completion['last_run_at']) · {{ $at($completion['last_run_at']) }}@endif</p>
+                    <p class="text-[12px]" data-completion-reservations>{{ __('pms.fidelio_completion.progress_reservations', ['done' => $completionProgress['reservations'] - $completionProgress['reservations_left'],
+                        'total' => $completionProgress['reservations'], 'promotions' => $completion['promotions_added'], 'virtual' => $completion['virtual_added'],
+                        'inventory' => $completion['inventory_written'], 'days' => $completion['days_read']]) }}</p>
+                    @if ($completion['status'] === 'running' || $completion['status'] === 'paused')
+                        <p class="text-[12px] text-muted" data-completion-phase="{{ $completion['phase'] }}">{{ __('pms.fidelio_completion.phase', ['phase' => __('pms.fidelio_completion.phases.'.$completion['phase'])]) }}</p>
+                    @endif
                     @if ($completion['last_error'])
                         <p class="text-danger text-[12px]" data-completion-error>{{ \App\Domain\Migration\Center\MigrationNote::render((string) $completion['last_error']) }}</p>
                     @endif

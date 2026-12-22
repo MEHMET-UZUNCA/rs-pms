@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Gece promosyonları, sanal dahili numaralar ve geçmiş oda / OOO envanteri (proisv-tam 2. parça):** tamamlama imlecine iki aşama
+  eklendi. Rezervasyonlar: `PRO_ISV_PROMOTIONS` geceye bağlanır (tutarlar olduğu gibi; gece fiyatı ve folyo değişmez; yeni promosyon
+  kodu pasif ve 0 değerli açılır, var olana dokunulmaz; kural kodu / adı / türü aynen, Veri farkı'nda "Eşleme doğrulanacak"),
+  `PRO_ISV_VIRTUALNUMBERS` numara ve atama olarak. Envanter: `PRO_ISV_DAILY_ROOMBED_RMTYP` ve `PRO_ISV_OOOROOMBEDS_ROOMTYPE` yalnız RS PMS'in
+  ilk kendi gününden önceki, satırı olmayan günlerin `pms_inventory_daily`'sine (iş günü ve sonrası, müsaitlik, kapatılmış günün
+  istatistiği değişmez); istatistik `pms:statistics-backfill` ile bundan hesaplanır. Yatak sayıları ham kayıtta, hesaplanandan farklıysa
+  Veri farkı'nda. Her satır ham kayıtta; tekrarında çift kayıt yok. Veri farkına iki yeni tür. EN + TR. Belge: docs/06 §6.10,
+  docs/fidelio/kolon-kolon.md, README. Test: `FidelioProisvExtrasTest`, `FidelioCompletionTest`. (M.U)
 - **proisv-tam düzeltmeleri (main bdf18bdb birleştirildi):** profile bağlı view'ların ham kaydını silen anonimleştirme kodu çıkarıldı.
   Bağ view'ında bağlı profilin adı ve durumu (`LP_NAME1`, `LP_FORMATTEDNAME`, `LP_ACTIVE_STATUS`) da ham kayıtta durur. Profil kartına
   medeni hal eklendi (bekâr, evli, dul, boşanmış; doğrulamalı, EN + TR). Fidelio kimlik bildiriminde yalnız E / B eşlenir; başka kod

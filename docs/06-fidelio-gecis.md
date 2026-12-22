@@ -722,13 +722,30 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
 - Araç plakası: bildirimin gecesinin (`YDET_ID` → `pms_reservation_nights.legacy_id`) rezervasyonunda plaka boşsa; her bildirim satırı kendi gecesine.
 - Belge türü (`KIMLIKBELGESITURU`) yazılmaz, ham kayıtta kalır.
 
-**Tamamlama imleci** (Ayarlar → Fidelio aktarımı → *Tamamlama*; `php artisan pms:fidelio-complete`): daha önce aktarılmış profillere, profilleri
-yeniden okumadan yalnız bu üç view'ı okuyarak ekler.
+**Rezervasyona ve güne bağlı view'lar** (her satır bütün kolonlarıyla ham kayıtta ve veri farkında):
 
-- RS PMS profilleri id sırasıyla, partide en çok 200 (10–1000, `--batch`) profil. Konum `pms_settings` (`fidelio_completion`) içindedir.
+- `PRO_ISV_PROMOTIONS` (gece başına, `RESDETAIL_ID` = gecenin `legacy_id`'si) → `pms_reservation_night_promotions` (gecenin tutarları olduğu
+  gibi; gece fiyatı ve folyo değişmez). Promosyon kodu RS PMS'te varsa ona bağlanır, dokunulmaz; yoksa **pasif** ve değeri 0 açılır (yeni
+  rezervasyona uygulanmaz). Kural kodu, adı ve türü aynen saklanır; türün eşlemesi doğrulanmadığından veri farkında "Eşleme doğrulanacak".
+- `PRO_ISV_VIRTUALNUMBERS` → `pms_virtual_numbers` (tesiste tekil) ve atama (rezervasyon + numara başına bir; `ISINUSE` 1 kullanımda).
+- `PRO_ISV_DAILY_ROOMBED_RMTYP` (oda) ve `PRO_ISV_OOOROOMBEDS_ROOMTYPE` (OOO / OOS oda) → `pms_inventory_daily` (`physical_rooms`,
+  `out_of_order`, `out_of_service`). Yalnız **RS PMS'in ilk kendi gününden** (ilk gece kapanışının iş günü, yoksa iş günü) önceki ve o oda
+  tipinde satırı olmayan günler yazılır: iş günü ve sonrası, müsaitlik ve RS PMS'in kapattığı günün istatistiği değişmez. Geçmiş günün
+  istatistiği bu envanterden `pms:statistics-backfill` ile hesaplanır (yatak = oda × oda tipinin yatağı). Fidelio'nun yatak sayıları
+  (`NOOFBEDS`, `OOOBEDS`, `OOSBEDS`) ham kayıtta kalır; hesaplanandan farklıysa veri farkında "RS PMS hesabından farklı". RS PMS'te
+  bulunmayan oda tipi "tanınmayan kod".
+
+**Tamamlama imleci** (Ayarlar → Fidelio aktarımı → *Tamamlama*; `php artisan pms:fidelio-complete`): daha önce aktarılmış profillere ve
+rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. Üç aşama sırayla:
+
+1. Profiller: RS PMS profilleri id sırasıyla, partide en çok 200 (10–1000, `--batch`); kimlik bildirimi, bağ, kart.
+2. Rezervasyonlar: aktarılmış rezervasyonlar id sırasıyla; gecelerinin promosyonları ve sanal numaraları.
+3. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler; iki view'da da satır gelmeyen ilk dilimde biter, sonra yeniden okunmaz.
+
+- Konum `pms_settings` (`fidelio_completion`) içindedir. *Başlat* bittikten sonra yeni aktarılan profil ve rezervasyonlarla kaldığı yerden sürer.
 - *Başlat* / *Duraklat* / *Sürdür* / *Baştan* (`--start`, `--pause`, `--resume`, `--restart`). Zamanlayıcı her dakika, imleç çalışıyorsa bir
   parti çalıştırır. Parti §6.6'daki istek sırasından (`complete`), ayrı süreçte ve aktarım kilidi altında koşar; aktarım partisi sürerken bekler.
-- Önce üç view okunur, sonra 25 profillik kısa işlemlerle yazılır. Okuma hata verirse hiçbir şey yazılmaz, konum ilerlemez; üç hatadan sonra
+- Önce view'lar okunur, sonra kısa işlemlerle (25 profil, 100 gece / rezervasyon) yazılır. Okuma hata verirse hiçbir şey yazılmaz, konum ilerlemez; üç hatadan sonra
   imleç duraklar. View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
 - Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* yazılanı
   silmez, profilleri yeniden gezer.
