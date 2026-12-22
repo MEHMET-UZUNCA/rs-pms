@@ -44,6 +44,7 @@
 - **Misafir verisi silinmez (otel kararı):** anonimleştirme kaldırıldı: profil kartındaki düğme, adres, `pms:anonymize-profiles` komutu, aylık
   görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır. Silen kod da kalktı (`ProfileAnonymizer`
   yalnız önceden işaretlenmiş profili tanır; ham kayıt silme yolu yok).
+  Yükseltmede kullanılmayan `profiles.anonymize` yetki satırı ve rol bağları kalkar (`2026_12_30_110000`).
   Belge: docs/15, docs/27. Test: `PrivacyTest`. (M.U)
 - **Misafir kendiliğinden pasife alınmaz (otel kararı):** "gelmeyen misafiri pasif yap" (90 gün) ayarı ve gece işi kaldırıldı. Aktarılan
   profil Fidelio'daki açılış tarihini taşıdığından aktarımın ertesi gecesi eski misafirlerin hepsi pasife düşüp aramada gizlenirdi.
