@@ -1172,6 +1172,7 @@ Kaya, Ayşe
         'missing_views' => 'Bu Fidelio view\'ları okunamıyor (ORA-00942: yok ya da izin verilmemiş), verileri aktarılmıyor: :views. Fidelio yöneticisinden okuma izni isteyin, sonra profilleri en yeniden başlatın.',
         'parts' => ['identities' => 'kimlik bildirimleri (PRO_GIYKIMBIL)', 'links' => 'profil bağları (PRO_ISV_IND_FAM_LINKS)', 'cards' => 'üyelik kartları (PRO_ISV_MEMBERCARDINFO)', 'stats' => 'konaklama geçmişi (PRO_ISV_RESERVATIONREVENUE)'],
         'duplicates' => ':count Fidelio profili RS PMS\'te iki kez vardı. En eski kopya bağlı kaldı, diğerleri ayrıldı (eski sistem "fidelio_dup"), silinmedi ve birleştirilmedi: :list. Profiller ekranından birleştirin.',
+        'discarded' => 'Parti sürerken konum ekrandan değişti (en yeniden başlatma, başlangıç ya da strateji): parti imleci ilerletmedi; okuduğu kayıtlar yazıldı.',
     ],
 
     'services' => ['via_scheduler' => 'Zamanlayıcı çalıştırır — ayrı satır gerekmez', 'title' => 'Cron / Arka plan servisleri', 'subtitle' => 'Sunucu crontab satırları ve her servisin çalışıp çalışmadığı', 'service' => 'Servis', 'last' => 'Son çalışma işareti',

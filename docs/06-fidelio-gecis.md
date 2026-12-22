@@ -200,6 +200,9 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - Sırası gelmek için varlık *Çalışıyor* olmalı, aralığı dolmuş olmalı ve saat penceresinin içinde olunmalı.
   - Aynı anda tek parti çalışır (kilit `fidelio-sync:<tesis>`). Başka parti sürüyorsa tur boş geçer. Canlı eşitleme (Geçiş Merkezi)
     aynı kilidi kullanır: parti sürerken eşitleme turu atlanır ("parti sürüyor"), sonraki turda yapılır; ikisi aynı profili iki kez açamaz.
+  - İmleç sürümü (`version`): en yeniden başlatma, *Yenileri al*, içeridekileri atla, başlangıç kimliği / tarihi, strateji ve içeride gün
+    sayısı değişikliği sürümü artırır. Parti bitince imleci yalnız başladığı sürüm duruyorsa yazar; parti sürerken ekrandan yapılan konum
+    değişikliği kazanır (parti imleci ilerletmez, okuduğu kayıtlar yazılmış olur, notta yazar).
   - Profilde (tesis, eski sistem, eski kimlik) tekildir (`pms_profiles_legacy_unique`). Yine de yarışta aynı profil açılmışsa aktarım var
     olan satırı günceller. Göç öncesi var olan tekrarlar silinmez, birleştirilmez: en eskisi bağlı kalır, diğerleri `fidelio_dup` sistemine
     ayrılır ve raporlanır (pms_settings `legacy_duplicate_profiles`); ekran personel Profiller'den birleştirene dek uyarır.

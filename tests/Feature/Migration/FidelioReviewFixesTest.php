@@ -560,4 +560,32 @@ class FidelioReviewFixesTest extends DomainTestCase
         DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
         $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertOk()->assertSee('data-legacy-duplicates', false)->assertSee('#'.$first.' ← #'.$second, false);
     }
+
+    /** 10: parti sürerken yapılan en yeniden başlatma, başlangıç kimliği ya da strateji değişikliği kazanır (imleç sürümü). */
+    public function test_restart_or_position_change_during_a_batch_wins(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(40));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 10, 'start_batch' => 10, 'min_batch' => 5, 'adaptive' => false, 'strategy' => 'id']);
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(['5031', 10], [$c->last_id, (int) $c->processed]);
+
+        $this->source->onPage = fn () => $sync->control($this->property, 'profiles', 'restart');
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame([null, 0, 0, 'stopped'], [$c->last_id, (int) $c->processed, (int) $c->batches, $c->status]);   // parti imleci ezmedi (elle parti: durdurulmuş kalır)
+        $this->assertStringContainsString(__('pms.fidelio_sync.discarded'), (string) $c->last_note);
+
+        $this->source->onPage = fn () => $sync->configure($this->property, 'profiles', ['start_id' => '5020']);
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame([null, '5020'], [$c->last_id, $c->start_id]);
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame('5011', $c->last_id);   // yeni başlangıçtan: 5020..5011
+
+        $this->source->onPage = fn () => $sync->configure($this->property, 'profiles', ['strategy' => 'date']);
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(['date', 'dated', null], [$c->strategy, $c->phase, $c->last_id]);
+    }
 }

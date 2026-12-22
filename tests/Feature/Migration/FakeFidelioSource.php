@@ -151,6 +151,9 @@ class FakeFidelioSource implements FidelioSource
 
     public int $windowRows = 0;
 
+    /** Bir kez, pencere okunurken çağrılır */
+    public ?\Closure $onPage = null;
+
     public function windowRows(): int
     {
         return $this->windowRows;
@@ -160,6 +163,10 @@ class FakeFidelioSource implements FidelioSource
     public function page(string $entity, array $window, int $limit): iterable
     {
         $this->windows[] = $window;
+        if ($this->onPage) {   // parti sürerken ekrandan yapılan değişiklik (yarış)
+            [$hook, $this->onPage] = [$this->onPage, null];
+            $hook();
+        }
         if ($this->failAfter === 0) {
             throw new \RuntimeException('ORA-12541: dinleyici yok');
         }

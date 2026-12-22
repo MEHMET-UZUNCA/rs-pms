@@ -200,6 +200,9 @@ class FidelioSyncService
         if ($changed) {
             Audit::record('settings', $propertyId, 'updated', null, ['entity' => $entity, 'changed' => $changed], self::KEY, $propertyId);
         }
+        if (array_intersect(array_keys($values), self::POSITION)) {   // konum değişti: süren parti imleci ezmez
+            $values['version'] = (int) $c->version + 1;
+        }
         DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update($values + ['updated_at' => now()]);
     }
 
@@ -238,6 +241,9 @@ class FidelioSyncService
         };
         if ($c->status === 'running' && $action !== 'pause') {
             unset($update['status']);   // süren parti bitince durumu kendisi yazar
+        }
+        if (array_intersect(array_keys($update), self::POSITION)) {
+            $update['version'] = DB::raw('version + 1');   // süren parti imleci ezmez
         }
         DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update($update + ['updated_at' => now()]);
         Audit::record('settings', $propertyId, 'fidelio_sync_'.$action, null, ['entity' => $entity], self::KEY, $propertyId);
@@ -342,6 +348,9 @@ class FidelioSyncService
             ->update(['status' => 'active', 'running_since' => null, 'last_error' => 'Yarıda kaldı (zaman aşımı)', 'updated_at' => now()]);
     }
 
+    /** Bu kolonlardan biri ekrandan değişirse imleç sürümü artar (konum / sayaç) */
+    private const POSITION = ['phase', 'last_key', 'last_id', 'window_to', 'floor_id', 'start_id', 'in_house_ids', 'strategy', 'processed'];
+
     /** Parti aktarımı ve canlı eşitleme (Geçiş Merkezi) aynı kilidi kullanır: aynı tesiste ikisi aynı anda yazmaz. */
     public static function lockKey(int $propertyId): string
     {
@@ -384,7 +393,13 @@ class FidelioSyncService
             if (($update['status'] ?? null) === 'active' && DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->value('status') === 'stopped') {
                 $update['status'] = 'stopped';
             }
-            DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update($update);
+            // Yalnız okunan sürüm duruyorsa: parti sürerken en yeniden başlatma / başlangıç / strateji değiştiyse o kazanır, parti imleci ezmez
+            if (DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->where('version', (int) $c->version)->update($update) === 0) {
+                $now = DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->first();
+                DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['running_since' => null, 'last_run_at' => now(), 'updated_at' => now(),
+                    'status' => $now->status === 'running' ? ($before === 'stopped' ? 'stopped' : 'active') : $now->status,
+                    'last_note' => __('pms.fidelio_sync.discarded')]);
+            }
             $this->remember($propertyId, ['last_run_at' => now()->toDateTimeString()]);
 
             return DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->first();
