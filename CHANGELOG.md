@@ -2,6 +2,14 @@
 
 ## Geliştirme
 
+- **Tamamlama: geçmiş konaklamaların promosyon / sanal numarası, envanter en eski güne kadar, boş kimlikli satır (Dev2 incelemesi):**
+  rezervasyona alınmamış Fidelio konaklamalarının (geçmiş konaklama ham kayıtları) gece promosyonları ve sanal numaraları yeni *geçmiş
+  konaklama* aşamasında okunur, ham kayıtta saklanır. Envanter boş dilimde değil Fidelio'nun en eski gününde (MIN(DDATE), turda bir kez)
+  biter; okunamazsa 12 boş dilim / 1990. Kimliği ya da günü boş satır içeriğiyle (özet anahtarıyla) ham kayıtta, veri farkında. Tek
+  gecenin promosyonu ve sanal numarası tavanı aşarsa sayfalanır. `available` eksiye düşmez; tamamlamanın yazdığı gün (`legacy_system`)
+  yeniden okumada güncellenir, RS PMS satırı korunur. Gece promosyon satırı promosyon + kural koduyla (harfe duyarlı) eşlenir: kural adı
+  değişince çift satır olmaz (Dev3). `kept_rs_pms` veri farkı türlerinde. EN + TR. Belge: docs/03, docs/06 §6.10. Test:
+  `FidelioProisvExtrasTest`, `FidelioCompletionTest`. (M.U)
 - **Gece promosyonu, envanter ve kilit sırası düzeltmeleri (Dev3 incelemesi, f880ed0b):** gecede aynı promosyonun her kuralı ayrı satır
   (kural kodu / adı / türü gece satırında; aynı kural iki kez gelirse tutar toplanır, hiçbir tutar kaybolmaz); promosyon ve kural kodu
   kesilmez (3 → 20; tanım ekranı da 20), promosyon Fidelio kodunun tamamıyla bulunur, ayrı kodlar birleşmez, RS PMS'in kodu yalnız aynı

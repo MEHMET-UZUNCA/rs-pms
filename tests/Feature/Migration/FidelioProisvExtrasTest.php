@@ -150,8 +150,8 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $this->assertSame([3, 1, 1, 6], array_map('intval', array_values((array) DB::table('pms_daily_statistics')->where('business_date', '2026-10-01')
             ->where('dimension_key', 'DBL')->first(['rooms_available', 'rooms_ooo', 'rooms_oos', 'beds_available']))));
 
-        // Pencereler RS PMS'in ilk gününden geriye 31 gün; satırsız ilk dilimde biter. Tekrarında çift kayıt yok
-        $this->assertSame([['room_beds', '2026-10-20', '2026-11-20'], ['room_beds', '2026-09-19', '2026-10-20'], ['room_beds', '2026-08-19', '2026-09-19']],
+        // En eski gün bir kez okunur; pencereler RS PMS'in ilk gününden geriye 31 gün, Fidelio'nun en eski gününde biter. Tekrarında çift kayıt yok
+        $this->assertSame([['room_beds', 'oldest', '2026-11-20'], ['room_beds', '2026-10-20', '2026-11-20'], ['room_beds', '2026-10-01', '2026-10-20']],
             array_values(array_filter($this->source->dateReads, fn ($r) => $r[0] === 'room_beds')));
         $before = DB::table('pms_inventory_daily')->count();
         $completion->control($this->property, 'restart');
@@ -291,5 +291,107 @@ class FidelioProisvExtrasTest extends DomainTestCase
         }
         $this->assertSame([1, 1, 1], $sizes, '2 gece | 2001 gece (tek başına) | 1 gece');
         $this->assertSame(3, $completion->state($this->property)['reservations_processed']);
+    }
+
+    /** İnceleme Dev3 (4bb6b875): kural adı Fidelio'da değişirse aynı satır güncellenir; R1 ile r1 ayrı kural (veritabanının harf karşılaştırması karışmaz). */
+    public function test_rule_rename_updates_the_same_line_and_rule_codes_are_case_sensitive(): void
+    {
+        $extras = app(FidelioProisvExtras::class);
+        $row = fn ($rule, $name, $local) => ['RESDETAIL_ID' => '800001', 'PROM_SHORTDESC' => 'LNG', 'RULE_SHORTDESC' => $rule, 'RULE_LONGDESC' => $name, 'RULE_TYPE' => '1', 'LOCAL_AMOUNT' => $local];
+        $extras->promotions($this->property, [$row('R1', 'Kural', '100'), $row('r1', 'Kural', '30'), $row('O1', 'K', '7'), $row('Ö1', 'K', '8')]);
+        $extras->promotions($this->property, [$row('R1', 'Kural yeni ad', '100'), $row('r1', 'Kural', '30'), $row('O1', 'K', '7'), $row('Ö1', 'K', '8')]);
+        $this->assertSame(145.0, (float) DB::table('pms_reservation_night_promotions')->sum('amount'));
+        $this->assertSame(4, DB::table('pms_reservation_night_promotions')->count());
+        $this->assertSame('Kural yeni ad', DB::table('pms_reservation_night_promotions')->where('amount', 100)->value('rule_name'));
+    }
+
+    /** İnceleme Dev2: rezervasyona alınmamış Fidelio konaklamasının promosyon ve sanal numarası da okunur, ham kayıtta saklanır. */
+    public function test_promotions_and_virtual_numbers_of_past_stays_are_kept_raw(): void
+    {
+        LegacyRawRecords::store($this->property, 'reservations', 'PRO_ISV_RESERVATIONINFO', '7001',
+            [['RESERVATION_ID' => '7001', 'DETAIL_ID' => '990001', 'PROFILE_ID' => '1'], ['RESERVATION_ID' => '7001', 'DETAIL_ID' => '990002', 'PROFILE_ID' => '1']]);
+        LegacyRawRecords::store($this->property, 'reservations', 'PRO_ISV_RESERVATIONINFO', '9001', [['RESERVATION_ID' => '9001', 'DETAIL_ID' => '800001']]);
+        $this->source->promotions = [['RESDETAIL_ID' => '990002', 'PROM_SHORTDESC' => 'OLD', 'RULE_SHORTDESC' => 'R9', 'RULE_TYPE' => '3', 'LOCAL_AMOUNT' => '12']];
+        $this->source->virtualNumbers = [['RESERVATION_ID' => '7001', 'VIRTUALNUMBER' => '7333', 'ISINUSE' => '0']];
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $s = $this->runUntilDone($completion);
+        $this->assertSame(1, $s['history_processed'], 'RS PMS\'te rezervasyonu olan 9001 geçmiş aşamasında okunmaz');
+        $this->assertSame('12', LegacyRawRecords::get($this->property, 'promotions', '990002')['rows'][0]['LOCAL_AMOUNT'] ?? LegacyRawRecords::get($this->property, 'promotions', '990002')['common']['LOCAL_AMOUNT']);
+        $this->assertNotNull(LegacyRawRecords::get($this->property, 'virtual_numbers', '7001'));
+        $this->assertSame(0, DB::table('pms_virtual_numbers')->where('number', '7333')->count(), 'RS PMS\'te rezervasyon yok: tabloya yazılmaz');
+    }
+
+    /** İnceleme Dev2: kimliği / günü boş satır kaybolmaz; içeriğiyle, özet anahtarıyla ham kayıtta (tekrarında tek kayıt), veri farkında. */
+    public function test_rows_without_a_key_are_kept_with_their_content(): void
+    {
+        $extras = app(FidelioProisvExtras::class);
+        $row = ['RESDETAIL_ID' => '', 'PROM_SHORTDESC' => 'LNG', 'LOCAL_AMOUNT' => '9'];
+        $this->assertSame(1, $extras->promotions($this->property, [$row])['no_key']);
+        $extras->promotions($this->property, [$row]);
+        $extras->virtualNumbers($this->property, [['RESERVATION_ID' => null, 'VIRTUALNUMBER' => '7444']]);
+        $extras->inventory($this->property, [['ROOMTYPE_ID' => '41', 'DDATE' => '', 'NOOFROOMS' => '3']], [], '2026-11-20');
+        $keys = DB::table('pms_legacy_raw_records')->where('legacy_id', 'like', 'bos:%')->orderBy('entity')->get(['entity', 'legacy_id', 'data']);
+        $this->assertSame(['promotions', 'room_beds', 'virtual_numbers'], $keys->pluck('entity')->all());
+        $this->assertStringContainsString('LNG', (string) $keys[0]->data);
+        $this->assertSame(1, DB::table('pms_legacy_field_gaps')->where('view_name', 'PRO_ISV_PROMOTIONS')->where('column_name', 'RESDETAIL_ID')->where('kind', 'unparseable')->count());
+    }
+
+    /** İnceleme Dev2: available eksiye düşmez; önceki turun yazdığı gün Fidelio'daki düzeltmeyle güncellenir, RS PMS satırı korunur. */
+    public function test_inventory_refreshes_its_own_rows_and_never_goes_negative(): void
+    {
+        $extras = app(FidelioProisvExtras::class);
+        $beds = fn ($rooms) => [['ROOMTYPE_ID' => '41', 'DDATE' => '2026-10-05', 'NOOFROOMS' => $rooms], ['ROOMTYPE_ID' => '41', 'DDATE' => '2026-10-06', 'NOOFROOMS' => $rooms]];
+        $ooo = [['ROOMTYPE_ID' => '41', 'DDATE' => '2026-10-05', 'OOOROOMS' => '3', 'OOSROOMS' => '0']];
+        DB::table('pms_inventory_daily')->insert(['property_id' => $this->property, 'room_type_id' => $this->type, 'date' => '2026-10-06', 'physical_rooms' => 9, 'available' => 9]);
+        $this->assertSame([1, 0, 1], array_values(array_intersect_key($extras->inventory($this->property, $beds('1'), $ooo, '2026-11-20'), array_flip(['written', 'updated', 'kept']))));
+        $this->assertSame([1, 3, 0], array_map('intval', array_values((array) DB::table('pms_inventory_daily')->where('date', '2026-10-05')->first(['physical_rooms', 'out_of_order', 'available']))));
+        $r = $extras->inventory($this->property, $beds('5'), $ooo, '2026-11-20');
+        $this->assertSame([0, 1, 1], [$r['written'], $r['updated'], $r['kept']]);
+        $this->assertSame([5, 2], array_map('intval', array_values((array) DB::table('pms_inventory_daily')->where('date', '2026-10-05')->first(['physical_rooms', 'available']))));
+        $this->assertSame(9, (int) DB::table('pms_inventory_daily')->where('date', '2026-10-06')->value('physical_rooms'));
+    }
+
+    /** İnceleme Dev2: envanter boş dilimde değil Fidelio'nun en eski gününde biter; en eski gün okunamazsa 12 boş dilime kadar iner. */
+    public function test_inventory_goes_back_to_the_oldest_fidelio_day_across_empty_months(): void
+    {
+        DB::table('pms_night_audit_runs')->insert(['property_id' => $this->property, 'business_date' => '2026-11-20', 'status' => 'completed']);
+        $this->source->byDate['room_beds'] = [['ROOMTYPE_ID' => '41', 'DDATE' => '2026-11-01', 'NOOFROOMS' => '3'], ['ROOMTYPE_ID' => '41', 'DDATE' => '2026-03-01', 'NOOFROOMS' => '3']];
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $s = $this->runUntilDone($completion);
+        $this->assertSame([true, 2, '2026-03-01'], [$s['inventory_done'], $s['inventory_written'], $s['inventory_floor']]);
+        $this->assertCount(2, array_filter($this->source->dateReads, fn ($r) => $r[1] === 'oldest'), 'turda bir kez (iki view)');
+
+        // En eski gün okunamaz: yedek, art arda 12 boş dilim (Kasım → Mart arası 7 boş dilim geçilir)
+        $this->source->oldestFails = true;
+        $this->source->byDate['room_beds'][] = ['ROOMTYPE_ID' => '41', 'DDATE' => '2025-01-01', 'NOOFROOMS' => '3'];   // Mart'tan 14 dilim geride: okunmaz
+        DB::table('pms_inventory_daily')->where('legacy_system', 'fidelio')->delete();
+        $completion->control($this->property, 'restart');
+        $s = $this->runUntilDone($completion);
+        $this->assertSame(['fallback', true, 2], [$s['inventory_floor'], $s['inventory_done'], $s['inventory_written']]);
+        $this->assertSame(0, DB::table('pms_inventory_daily')->where('date', '2025-01-01')->count());
+    }
+
+    /** İnceleme Dev2: tek gecenin promosyonu satır tavanını aşarsa anahtar sırasıyla sayfa sayfa okunur (imleç durmaz). */
+    public function test_promotion_rows_over_the_cap_are_paged(): void
+    {
+        $this->assertSame(['PROM_SHORTDESC', 'RULE_SHORTDESC', 'LOCAL_AMOUNT'], OdbcFidelioSource::PAGE_KEYS['promotions']);
+        $this->assertArrayHasKey('virtual_numbers', OdbcFidelioSource::PAGE_KEYS);
+        $odbc = new class(['schema' => 'PROISV']) extends OdbcFidelioSource
+        {
+            protected function rows(string $sql): array
+            {
+                $all = array_map(fn ($i) => ['RESDETAIL_ID' => '800001', 'PROM_SHORTDESC' => 'P'.$i, 'LOCAL_AMOUNT' => '1'], range(1, 45));
+                if (preg_match('/PAGE_RN > (\\d+)/', $sql, $m)) {
+                    return array_map(fn ($r) => $r + ['PAGE_RN' => 0], array_slice($all, (int) $m[1], self::SUB_PAGE));
+                }
+
+                return $all;
+            }
+        };
+        $this->assertCount(45, iterator_to_array($odbc->rowsByIds('promotions', ['800001']), false));
+        $this->assertStringContainsString("SELECT * FROM (SELECT MIN(DDATE) AS OLDEST FROM PROISV.PRO_ISV_OOOROOMBEDS_ROOMTYPE WHERE DDATE >= TO_DATE('1900-01-01'", $odbc->oldestSql('ooo_beds', '2026-11-20'));
+        OdbcFidelioSource::assertBounded($odbc->oldestSql('room_beds', '2026-11-20'));
     }
 }

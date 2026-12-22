@@ -108,6 +108,23 @@ class FakeFidelioSource implements FidelioSource
     /** @var list<array{0: string, 1: string, 2: string}> okunan gün aralıkları */
     public array $dateReads = [];
 
+    public function oldestDate(string $entity, string $before): ?string
+    {
+        $this->dateReads[] = [$entity, 'oldest', $before];
+        if (in_array($entity, $this->missingDate, true)) {
+            throw new \RuntimeException('ORA-00942: table or view does not exist');
+        }
+        if ($this->oldestFails) {
+            throw new \RuntimeException('ORA-01652: unable to extend temp segment');
+        }
+        $days = array_filter(array_map(fn ($r) => substr((string) $r['DDATE'], 0, 10), $this->byDate[$entity] ?? []), fn ($d) => $d < $before);
+
+        return $days ? min($days) : null;
+    }
+
+    /** En eski gün sorgusu hata verir (yedek: art arda boş dilim / 1990) */
+    public bool $oldestFails = false;
+
     /** @var list<string> okunamayan (ORA-00942) günlük view'lar */
     public array $missingDate = [];
 

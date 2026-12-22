@@ -5,6 +5,8 @@ namespace App\Domain\Migration\Sync;
 use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\FidelioProisvExtras;
+use App\Domain\Migration\LegacyRawRecords;
+use App\Domain\Migration\LegacyStays;
 use App\Support\SafeError;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -29,7 +31,12 @@ class FidelioCompletion
 
     public const STATES = ['idle', 'running', 'paused', 'done'];
 
-    public const PHASES = ['profiles', 'reservations', 'inventory'];
+    public const PHASES = ['profiles', 'reservations', 'history', 'inventory'];
+
+    /** En eski gün okunamazsa envanter art arda bu kadar boş dilimde ya da INVENTORY_FLOOR'da biter */
+    public const EMPTY_WINDOWS = 12;
+
+    public const INVENTORY_FLOOR = '1990-01-01';
 
     public const ACTIONS = ['start', 'pause', 'resume', 'restart'];
 
@@ -62,7 +69,7 @@ class FidelioCompletion
     public const DATE_PARTS = ['room_beds', 'ooo_beds'];
 
     /** Sayaçlar (ekran ve komut) */
-    public const COUNTERS = ['processed', 'filled', 'tc_added', 'links_added', 'cards_added', 'reservations_processed', 'promotions_added',
+    public const COUNTERS = ['processed', 'filled', 'tc_added', 'links_added', 'cards_added', 'reservations_processed', 'history_processed', 'promotions_added',
         'virtual_added', 'inventory_written', 'days_read'];
 
     public function __construct(private readonly FidelioSyncService $sync, private readonly FidelioImporter $importer, private readonly FidelioProisvExtras $extras) {}
@@ -72,7 +79,7 @@ class FidelioCompletion
     {
         $raw = DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::KEY)->value('value');
 
-        return array_merge(['status' => 'idle', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'inventory_to' => null, 'inventory_done' => false,
+        return array_merge(['status' => 'idle', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'last_history_id' => 0, 'inventory_to' => null, 'inventory_floor' => null, 'inventory_empty' => 0, 'inventory_done' => false,
             'batch' => self::DEFAULT_BATCH, 'failures' => 0, 'last_error' => null, 'last_rows' => 0, 'last_run_at' => null, 'notes' => [],
             'started_at' => null, 'finished_at' => null, 'round' => 0, 'in_flight' => null] + array_fill_keys(self::COUNTERS, 0), (array) json_decode((string) $raw, true));
     }
@@ -144,7 +151,7 @@ class FidelioCompletion
             'resume' => ['in_flight' => null, 'status' => 'running', 'failures' => 0, 'finished_at' => null, 'started_at' => $s['started_at'] ?? now()->toDateTimeString()] + $s,
             'pause' => ['status' => $s['status'] === 'running' ? 'paused' : $s['status']] + $s,
             // Tur numarası: sürmekte olan parti sonunda eski konumu yazmaz (inceleme Dev3-3)
-            'restart' => ['in_flight' => null, 'round' => (int) $s['round'] + 1, 'status' => 'running', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'inventory_to' => null, 'inventory_done' => false,
+            'restart' => ['in_flight' => null, 'round' => (int) $s['round'] + 1, 'status' => 'running', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'last_history_id' => 0, 'inventory_to' => null, 'inventory_floor' => null, 'inventory_empty' => 0, 'inventory_done' => false,
                 'failures' => 0, 'last_error' => null, 'notes' => [], 'started_at' => now()->toDateTimeString(), 'finished_at' => null]
                 + array_fill_keys(self::COUNTERS, 0) + $s,
         };
@@ -181,6 +188,7 @@ class FidelioCompletion
             try {
                 $s = match ($s['phase']) {
                     'reservations' => $this->reservationBatch($propertyId, $s, $userId),
+                    'history' => $this->historyBatch($propertyId, $s),
                     'inventory' => $this->inventoryBatch($propertyId, $s),
                     default => $this->profileBatch($propertyId, $s, $userId),
                 };
@@ -301,39 +309,135 @@ class FidelioCompletion
             'last_rows' => $reservations->count()] + $s;
     }
 
-    /** @param array<string, mixed> $s @return array<string, mixed> */
+    /**
+     * Rezervasyona alınmamış Fidelio konaklamaları (rezervasyon ham kaydı olup RS PMS'te rezervasyonu olmayan; geçmiş konaklama listesi
+     * bunlardan kurulur): gecelerinin promosyonları ve sanal numaraları okunur, ham kayda ve veri farkına yazılır (RS PMS'te gece /
+     * rezervasyon olmadığı için tabloya yazılmaz). Ham kayıt id sırasıyla; gece bütçesi rezervasyon aşamasıyla aynı (inceleme Dev2).
+     *
+     * @param  array<string, mixed>  $s
+     * @return array<string, mixed>
+     */
+    private function historyBatch(int $propertyId, array $s): array
+    {
+        $records = DB::table(LegacyRawRecords::TABLE)->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)
+            ->where('entity', 'reservations')->where('id', '>', (int) $s['last_history_id'])
+            ->whereNotExists(fn ($q) => $q->from('pms_reservations as r')->where('r.property_id', $propertyId)->where('r.legacy_system', FidelioImporter::SYSTEM)
+                ->whereColumn('r.legacy_id', LegacyRawRecords::TABLE.'.legacy_id'))
+            ->orderBy('id')->limit((int) $s['batch'])->get(['id', 'legacy_id', 'data']);
+        if ($records->isEmpty()) {
+            return $this->next($s);
+        }
+        $ids = $nights = [];
+        $total = $taken = 0;
+        $last = (int) $s['last_history_id'];
+        foreach ($records as $rec) {
+            $own = [];
+            foreach (LegacyStays::expand((array) json_decode((string) $rec->data, true)) as $row) {
+                $n = trim((string) ($row['DETAIL_ID'] ?? ''));
+                if (ctype_digit($n)) {
+                    $own[$n] = true;
+                }
+            }
+            if ($taken && $total + count($own) > self::MAX_NIGHTS) {
+                break;
+            }
+            $taken++;
+            $total += count($own);
+            $nights += $own;
+            if (ctype_digit(trim((string) $rec->legacy_id))) {
+                $ids[] = trim((string) $rec->legacy_id);
+            }
+            $last = (int) $rec->id;
+        }
+        $read = $this->read($propertyId, ['promotions'], array_map('strval', array_keys($nights)), $s) + $this->read($propertyId, ['virtual_numbers'], $ids, $s);
+        foreach ($this->chunks($read['promotions'], 'RESDETAIL_ID', 100) as $chunk) {
+            $this->extras->promotions($propertyId, $chunk);
+        }
+        foreach ($this->chunks($read['virtual_numbers'], 'RESERVATION_ID', 100) as $chunk) {
+            $this->extras->virtualNumbers($propertyId, $chunk);
+        }
+
+        return ['last_history_id' => $last, 'history_processed' => (int) $s['history_processed'] + $taken, 'last_rows' => $taken] + $s;
+    }
+
+    /**
+     * Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler, Fidelio'nun en eski gününe kadar (iki view'ın MIN(DDATE)'i turda bir
+     * kez okunur). En eski gün okunamazsa art arda EMPTY_WINDOWS boş dilimde ya da INVENTORY_FLOOR'da biter. Boş dilimler aynı partide
+     * geçilir (en çok EMPTY_WINDOWS). Bir view okunamıyorsa (izin yok) aşama bu turda atlanır: konum ilerlemez, "bitti" yazılmaz (inceleme Dev2 / Dev3).
+     *
+     * @param  array<string, mixed>  $s
+     * @return array<string, mixed>
+     */
     private function inventoryBatch(int $propertyId, array $s): array
     {
         $before = self::firstOwnDay($propertyId);
-        $to = $s['inventory_to'] !== null ? min((string) $s['inventory_to'], $before) : $before;
-        $from = CarbonImmutable::parse($to)->subDays(self::INVENTORY_DAYS)->toDateString();
         $source = $this->sync->source($propertyId);
-        $rows = [];
         $missing = false;
-        foreach (self::DATE_PARTS as $part) {
+        $guard = function (string $part, \Closure $read) use (&$s, &$missing) {
             try {
-                $rows[$part] = iterator_to_array($source->rowsByDate($part, $from, $to), false);
+                $out = $read();
                 unset($s['notes'][$part]);
+
+                return $out;
             } catch (Throwable $e) {
                 if (! str_contains($e->getMessage(), 'ORA-00942')) {
                     throw $e;
                 }
                 $missing = true;
                 $s['notes'][$part] = MigrationNote::make('pms.fidelio_completion.view_missing', ['part' => '@pms.fidelio_completion.parts.'.$part]);
+
+                return null;
+            }
+        };
+        if ($s['inventory_floor'] === null) {   // turda bir kez: Fidelio'nun en eski günü
+            $oldest = [];
+            try {
+                foreach (self::DATE_PARTS as $part) {
+                    $oldest[] = $guard($part, fn () => $source->oldestDate($part, $before));
+                }
+                $s['inventory_floor'] = $missing ? null : (array_filter($oldest) ? min(array_filter($oldest)) : $before);
+                $s['inventory_empty'] = 0;
+            } catch (Throwable $e) {   // okunamadı (zaman aşımı vb.): yedek sınır
+                Log::warning('Fidelio en eski envanter günü okunamadı, yedek sınır: '.SafeError::of($e));
+                $s['inventory_floor'] = 'fallback';
+                $s['inventory_empty'] = 0;
+            }
+            if ($missing) {
+                return $this->next($s);
             }
         }
-        // View'lardan biri okunamıyorsa (izin yok) aşama bu turda atlanır: konum ilerlemez, "bitti" yazılmaz; izin verilince Başlat yeniden
-        // okur (inceleme Dev3). Yalnız biri eksikken pencereler ilerleyip o günler yazılmadan geçilmez.
-        if ($missing) {
-            return $this->next($s);
-        }
-        if (! $rows['room_beds'] && ! $rows['ooo_beds']) {   // satırsız ilk dilim: geçmiş bitti
-            return $this->next(['inventory_done' => true, 'inventory_to' => $to] + $s);
-        }
-        $r = $this->extras->inventory($propertyId, $rows['room_beds'], $rows['ooo_beds'], $before);
+        $fallback = $s['inventory_floor'] === 'fallback';
+        $floor = $fallback ? self::INVENTORY_FLOOR : (string) $s['inventory_floor'];
+        $to = $s['inventory_to'] !== null ? min((string) $s['inventory_to'], $before) : $before;
+        for ($w = 0; $w < self::EMPTY_WINDOWS; $w++) {
+            if ($to <= $floor) {
+                return $this->next(['inventory_done' => true, 'inventory_to' => $to] + $s);
+            }
+            $from = max($floor, CarbonImmutable::parse($to)->subDays(self::INVENTORY_DAYS)->toDateString());
+            $rows = [];
+            foreach (self::DATE_PARTS as $part) {
+                $rows[$part] = $guard($part, fn () => iterator_to_array($source->rowsByDate($part, $from, $to), false)) ?? [];
+            }
+            // Yalnız biri eksikken pencereler ilerleyip o günler yazılmadan geçilmez
+            if ($missing) {
+                return $this->next($s);
+            }
+            if (! $rows['room_beds'] && ! $rows['ooo_beds']) {
+                $s['inventory_empty'] = (int) $s['inventory_empty'] + 1;
+                $s['inventory_to'] = $to = $from;
+                if ($fallback && $s['inventory_empty'] >= self::EMPTY_WINDOWS) {
+                    return $this->next(['inventory_done' => true] + $s);
+                }
 
-        return ['inventory_to' => $from, 'inventory_written' => (int) $s['inventory_written'] + $r['written'], 'days_read' => (int) $s['days_read'] + $r['days'],
-            'last_rows' => $r['days']] + $s;
+                continue;
+            }
+            $r = $this->extras->inventory($propertyId, $rows['room_beds'], $rows['ooo_beds'], $before);
+
+            return ['inventory_to' => $from, 'inventory_empty' => 0, 'inventory_written' => (int) $s['inventory_written'] + $r['written'] + $r['updated'],
+                'days_read' => (int) $s['days_read'] + $r['days'], 'last_rows' => $r['days']] + $s;
+        }
+
+        return ['last_rows' => 0] + $s;
     }
 
     /**

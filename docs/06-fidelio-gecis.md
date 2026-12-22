@@ -763,22 +763,33 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
   gibi; gece fiyatı ve folyo değişmez). Promosyon önce Fidelio kodunun tamamıyla (`legacy_id`), sonra RS PMS'in aynı kodlu promosyonuyla
   bulunur (dokunulmaz); yoksa **pasif** ve değeri 0 açılır (yeni rezervasyona uygulanmaz). Kod kesilmez (20 karakter); ayrı Fidelio kodları
   birleşmez. Gecede aynı promosyonun her kuralı ayrı satırdır: kural kodu, adı ve türü gece satırında aynen saklanır (türün eşlemesi
-  doğrulanmadığından veri farkında "Eşleme doğrulanacak"); aynı kural iki kez gelirse tutarlar toplanır, hiçbir tutar kaybolmaz.
+  doğrulanmadığından veri farkında "Eşleme doğrulanacak"). Gece satırının anahtarı promosyon + kural kodudur (harfe duyarlı; kuralın adı
+  ya da türü Fidelio'da değişirse aynı satır güncellenir; kod yoksa promosyon + ad + tür); aynı kural iki kez gelirse tutarlar toplanır,
+  hiçbir tutar kaybolmaz. Tek gecenin satırları tavanı aşarsa anahtar sırasıyla (`PROM_SHORTDESC`, `RULE_SHORTDESC`, `LOCAL_AMOUNT`)
+  sayfalanır.
+- Kimliği ya da günü boş satır kaybolmaz: içeriğiyle ham kayda yazılır (anahtar `bos:` + satır içeriğinin özeti; yeniden okununca aynı
+  kayıt), veri farkında "Okunamadı".
 - `PRO_ISV_VIRTUALNUMBERS` → `pms_virtual_numbers` (tesiste tekil) ve atama (rezervasyon + numara başına bir; `ISINUSE` 1 kullanımda).
 - `PRO_ISV_DAILY_ROOMBED_RMTYP` (oda) ve `PRO_ISV_OOOROOMBEDS_ROOMTYPE` (OOO / OOS oda) → `pms_inventory_daily` (`physical_rooms`,
   `out_of_order`, `out_of_service`). Yalnız **RS PMS'in ilk kendi gününden** (ilk gece kapanışının iş günü, yoksa iş günü) önceki ve o oda
-  tipinde satırı olmayan günler yazılır: iş günü ve sonrası, müsaitlik ve RS PMS'in kapattığı günün istatistiği değişmez. Geçmiş günün
+  tipinde RS PMS satırı olmayan günler yazılır: iş günü ve sonrası, müsaitlik ve RS PMS'in kapattığı günün istatistiği değişmez. Tamamlamanın
+  yazdığı satır (`legacy_system` = fidelio) yeniden okumada Fidelio'daki düzeltmeyle güncellenir; RS PMS'in satırına dokunulmaz.
+  `available` = oda − OOO, eksiye düşmez. Geçmiş günün
   istatistiği bu envanterden `pms:statistics-backfill` ile hesaplanır (yatak = oda × oda tipinin yatağı). Fidelio'nun yatak sayıları
   (`NOOFBEDS`, `OOOBEDS`, `OOSBEDS`) ham kayıtta kalır; hesaplanandan farklıysa veri farkında "RS PMS hesabından farklı". RS PMS'te
   bulunmayan oda tipi "tanınmayan kod".
 
 **Tamamlama imleci** (Ayarlar → Fidelio aktarımı → *Tamamlama*; `php artisan pms:fidelio-complete`): daha önce aktarılmış profillere ve
-rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. Üç aşama sırayla:
+rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. Dört aşama sırayla:
 
 1. Profiller: RS PMS profilleri id sırasıyla, partide en çok 1000 (10–1000, `--batch`); kimlik bildirimi, bağ, kart. Dakikada bir partiyle
    317 bin profil ~5,5 saatte gezilir (200'lük partiyle ~26 saat). Alt view dilimi bütün profil eşlemesini okumaz, yalnız dilimin profillerini.
 2. Rezervasyonlar: aktarılmış rezervasyonlar id sırasıyla; gecelerinin promosyonları ve sanal numaraları.
-3. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler; iki view'da da satır gelmeyen ilk dilimde biter, sonra yeniden okunmaz.
+3. Geçmiş konaklamalar: rezervasyon ham kaydı olup RS PMS'te rezervasyonu olmayan Fidelio konaklamaları (geçmiş konaklama listesinin
+   kaynağı); gecelerinin (ham kayıttaki `DETAIL_ID`) promosyonları ve sanal numaraları okunur, ham kayda ve veri farkına yazılır.
+4. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler, Fidelio'nun en eski gününe kadar (iki view'ın `MIN(DDATE)`'i turda bir
+   kez okunur; kapalı sezon gibi boş aylar geçilir, bir partide en çok 12 boş dilim). En eski gün okunamazsa art arda 12 boş dilimde ya da
+   1990-01-01'de biter. Biten envanter sonraki *Başlat*'ta yeniden okunmaz (*Baştan* okur).
    View'lardan biri okunamıyorsa (ORA-00942) aşama o turda atlanır ("atlandı" notu), konum ilerlemez ve "bitti" yazılmaz; izin verilince
    *Başlat* envanteri yeniden okur.
 

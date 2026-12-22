@@ -47,7 +47,7 @@ class FidelioComplete extends Command
             $r = (array) json_decode((string) $req->result, true);
             $s = $completion->state($propertyId);
             $this->line(now()->format('Y-m-d H:i:s').' '.__('pms.fidelio_completion.states.'.$s['status']).' ('.$s['phase']."): partide {$s['last_rows']}, profil {$s['processed']},"
-                ." doldurulan {$s['filled']}, TC {$s['tc_added']}, bağ {$s['links_added']}, kart {$s['cards_added']}, rezervasyon {$s['reservations_processed']},"
+                ." doldurulan {$s['filled']}, TC {$s['tc_added']}, bağ {$s['links_added']}, kart {$s['cards_added']}, rezervasyon {$s['reservations_processed']}, geçmiş konaklama {$s['history_processed']},"
                 ." promosyon {$s['promotions_added']}, sanal numara {$s['virtual_added']}, envanter {$s['inventory_written']} satır / {$s['days_read']} gün"
                 .($req->status === 'failed' ? ' — '.MigrationNote::render((string) $req->error) : ($r === [] ? ' ('.__('pms.fidelio_sync.request_states.'.$req->status).')' : '')));
             if ($req->status === 'failed') {

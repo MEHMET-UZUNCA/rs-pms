@@ -153,9 +153,10 @@ class FidelioCompletionTest extends DomainTestCase
         $this->assertSame('FATMA', DB::table('pms_profiles')->where('id', $this->profileId('3001'))->value('mother_name'));
         $this->assertSame(1, DB::table('pms_profile_relations')->where('profile_id', $this->profileId('3003'))->count());
         $this->assertSame(['3001', '3003'], DB::table('pms_legacy_raw_records')->where('entity', 'identities')->orderBy('legacy_id')->pluck('legacy_id')->all());
-        // Sonraki aşamalar (rezervasyon, envanter) boş: her parti bir aşama ilerler
+        // Sonraki aşamalar (rezervasyon, geçmiş konaklama, envanter) boş: her parti bir aşama ilerler
         $s = $completion->runBatch($this->property);
         $this->assertSame(['running', 'reservations'], [$s['status'], $s['phase']]);
+        $this->assertSame('history', $completion->runBatch($this->property)['phase']);
         $completion->runBatch($this->property);
         $this->assertSame('done', $completion->runBatch($this->property)['status']);
 
