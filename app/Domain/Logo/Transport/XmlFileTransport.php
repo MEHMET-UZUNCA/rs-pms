@@ -44,6 +44,7 @@ class XmlFileTransport implements LogoTransport
         $el('DOC_NUMBER', 'PMS-'.$batch->id);
         $el('TOTAL_DEBIT', self::money($batch->total_debit));
         $el('TOTAL_CREDIT', self::money($batch->total_credit));
+        $iso = CurrencyIso::map((int) $batch->property_id);   // dışa aktarım başına bir kez (önbellek yok)
         $x->startElement('TRANSACTIONS');
         foreach ($lines as $l) {
             $x->startElement('TRANSACTION');
@@ -55,7 +56,7 @@ class XmlFileTransport implements LogoTransport
             $el('LINENO', (int) $l->line_no);
             $el('DESCRIPTION', mb_substr((string) $l->description, 0, 50));
             if ($l->foreign_amount !== null && $l->currency_code !== ($settings['base_currency'] ?? null)) {
-                $el('CURR_TRANS', CurrencyIso::code((int) $batch->property_id, $l->currency_code));   // EUP / USP → EUR / USD
+                $el('CURR_TRANS', CurrencyIso::code((int) $batch->property_id, $l->currency_code, $iso));   // EUP / USP → EUR / USD
                 $el('TC_XRATE', $l->exchange_rate !== null ? rtrim(rtrim(number_format((float) $l->exchange_rate, 6, '.', ''), '0'), '.') : null);
                 $el('TC_AMOUNT', self::money(abs((float) $l->foreign_amount)));
             }

@@ -42,7 +42,8 @@ class CancellationPenaltyService
     }
 
     /**
-     * amount = folyoya yazılacak tutar: vergi hariç ceza kodunda vergi dahil toplam.
+     * amount = folyoya yazılacak tutar. Gece tutarları vergi dahildir; ceza da vergi dahil tutardır ve ceza kodunun ayarı ne olursa olsun
+     * aynen yazılır (vergi içinden ayrılır; HATA-145: vergi hariç kodda vergi ikinci kez eklenmez). Sabit tutar da vergi dahildir.
      *
      * @return array{amount: float, currency: string, policy: string, rule: string, rule_id: int}|null politika ya da geçerli kural yoksa null
      */
@@ -85,18 +86,11 @@ class CancellationPenaltyService
         };
 
         return [
-            'amount' => $this->folioAmount($reservation, round($amount, 2)), 'currency' => $property->base_currency, 'policy' => trim($policy->code.' '.$policy->name), 'rule_id' => (int) $rule->id,
+            'amount' => round($amount, 2), 'currency' => $property->base_currency, 'policy' => trim($policy->code.' '.$policy->name), 'rule_id' => (int) $rule->id,
             'rule' => __('pms.pol.rule_text', ['days' => (int) $rule->days_before_arrival, 'hour' => $rule->hour ? substr((string) $rule->hour, 0, 5) : '00:00',
                 'penalty' => $this->penaltyText($rule->penalty_type, (float) $rule->penalty_value, $property->base_currency)])
                 .($missing !== '' ? ' — '.__('pms.pol.no_rate', ['currency' => $missing]) : ''),
         ];
-    }
-
-    private function folioAmount(Reservation $reservation, float $amount): float
-    {
-        $code = $this->code((int) $reservation->property_id);
-
-        return $code ? app(PostingService::class)->chargeTotal($this->guestFolio($reservation), $code, $amount) : $amount;
     }
 
     /** Ceza folyoda vergili mi (pencerede "vergi dahil" yazar): kodun vergisi var ve rezervasyon bu koddan muaf değil. */

@@ -94,6 +94,25 @@ class ProfileMergeService
         });
     }
 
+    /**
+     * Profili ve rezervasyonlarını birlikte değiştiren işlemin (birleştirme, anonimleştirme) kilit sırası, Fidelio aktarımıyla aynı:
+     * rezervasyonlar, sonra profiller, her adımda id sırasıyla. Ters sıra kilitlenme (1213) doğurur. İşlem içinde çağrılır.
+     *
+     * @param  list<int>  $profileIds
+     */
+    public static function lockWithReservations(array $profileIds): void
+    {
+        $ids = DB::table('pms_reservations')->where(function ($q) use ($profileIds) {
+            foreach (['profile_id', 'company_profile_id', 'agent_profile_id', 'source_profile_id'] as $column) {
+                $q->orWhereIn($column, $profileIds);
+            }
+        })->orderBy('id')->pluck('id')->all();
+        foreach (array_chunk($ids, 500) as $part) {
+            DB::table('pms_reservations')->whereIn('id', $part)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
+        DB::table('pms_profiles')->whereIn('id', $profileIds)->orderBy('id')->lockForUpdate()->pluck('id');
+    }
+
     /** $drop profilini $keep içine birleştirir. @return array<string, int> tablo => taşınan satır */
     public function merge(Profile $keep, Profile $drop, ?int $userId): array
     {
@@ -108,6 +127,7 @@ class ProfileMergeService
         }
 
         return DB::transaction(function () use ($keep, $drop, $userId) {
+            self::lockWithReservations([$keep->id, $drop->id]);
             $moved = [];
             // Boş alanları doldur
             $fill = [];

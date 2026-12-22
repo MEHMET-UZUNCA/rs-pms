@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Database;
 
+use App\Domain\Migration\Sync\FidelioSyncService;
 use Database\Seeders\RocksHotelReferenceSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
@@ -186,5 +187,57 @@ class FidelioMigrationsRerunTest extends TestCase
         Schema::table('pms_profiles', fn (Blueprint $t) => $t->dropIndex('pms_profiles_legacy_unique'));
         $m->down();   // yarımdan (dizinsiz) geri alma
         $this->assertSame([$a => '77', $b => '77'], DB::table('pms_profiles')->whereIn('id', [$a, $b])->pluck('legacy_id', 'id')->all());
+    }
+
+    /** Pencereli sayfalama göçü hangi sütunda durursa dursun yeniden çalıştırma imleci sıfırlar; bitmiş göç ilerlemeyi silmez. */
+    public function test_windows_migration_resets_the_cursor_after_any_partial_run(): void
+    {
+        $p = $this->property();
+        $m = $this->migration('2026_12_27_120000_fidelio_sync_windows.php');
+        app(FidelioSyncService::class)->cursors($p);
+        $columns = ['strategy' => 'string', 'start_id' => 'string', 'floor_id' => 'string', 'start_date' => 'date', 'span' => 'integer', 'window_days' => 'integer',
+            'window_to' => 'date', 'last_window_ms' => 'integer', 'window_ms_total' => 'integer'];
+        $q = fn (string $entity) => DB::table('pms_fidelio_sync_cursors')->where('property_id', $p)->where('entity', $entity);
+        for ($k = 0; $k <= count($columns); $k++) {
+            $m->down();
+            foreach (array_slice($columns, 0, $k) as $name => $type) {   // ilk k sütun eklendi, göç durdu
+                Schema::table('pms_fidelio_sync_cursors', fn (Blueprint $t) => $t->{$type}($name)->nullable());
+            }
+            $q('profiles')->update(['phase' => 'dated', 'last_key' => '2025-01-01', 'last_id' => '555']);
+            $q('reservations')->update(['phase' => 'in_house', 'last_id' => '777']);
+            $m->up();
+            $c = $q('profiles')->first();
+            $this->assertSame(['id', null, null], [$c->phase, $c->last_key, $c->last_id], "ilk $k sütun");
+            $this->assertSame(['in_house', '777'], [$q('reservations')->value('phase'), $q('reservations')->value('last_id')]);
+            $q('profiles')->update(['last_id' => '900']);
+            $m->up();
+            $this->assertSame('900', $q('profiles')->value('last_id'), 'bitmiş göç ilerlemeyi silmez');
+        }
+    }
+
+    /** Yarım parti izi: text açılmış kurulumda da mediumText olur, var olan değer kalır; yeniden çalıştırma ve yeni kurulum zararsız. */
+    public function test_pending_is_widened_on_installed_systems(): void
+    {
+        $p = $this->property();
+        app(FidelioSyncService::class)->cursors($p);
+        $mysql = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true);
+        $type = fn () => Schema::getColumnType('pms_fidelio_sync_cursors', 'pending');
+        if ($mysql) {
+            $this->assertSame('mediumtext', $type(), 'yeni kurulum');
+            Schema::table('pms_fidelio_sync_cursors', fn (Blueprint $t) => $t->text('pending')->nullable()->change());   // eski kurulum
+            $this->assertSame('text', $type());
+        }
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $p)->update(['pending' => '{"ids":["1"]}']);
+        $m = $this->migration('2026_12_28_250000_widen_fidelio_sync_cursor_pending.php');
+        foreach ([1, 2] as $_) {
+            $m->up();
+            $mysql && $this->assertSame('mediumtext', $type());
+            $this->assertSame('{"ids":["1"]}', DB::table('pms_fidelio_sync_cursors')->where('property_id', $p)->value('pending'));
+        }
+        $long = json_encode(['ids' => $ids = array_map('strval', range(1000001, 1005000)), 'before' => $ids, 'carry' => $ids]);   // en büyük parti
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $p)->update(['pending' => $long]);
+        $this->assertSame($long, DB::table('pms_fidelio_sync_cursors')->where('property_id', $p)->value('pending'));
+        $m->down();
+        $this->assertSame($long, DB::table('pms_fidelio_sync_cursors')->where('property_id', $p)->value('pending'), 'geri alma izi kesmez');
     }
 }

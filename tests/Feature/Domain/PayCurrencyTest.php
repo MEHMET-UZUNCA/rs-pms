@@ -21,9 +21,13 @@ class PayCurrencyTest extends DomainTestCase
         DB::table('pms_currencies')->where('code', 'EUP')->update(['legacy_id' => '17']);   // Fidelio kimliği yazılabilir
         $this->assertTrue(DB::table('pms_currencies')->where('code', 'EUR')->exists(), 'EUR ayrı kalır');
 
-        CurrencyIso::flush();
         $this->assertSame(['EUR', 'USD', 'GBP', null], [CurrencyIso::code($this->property, 'EUP'), CurrencyIso::code($this->property, 'USP'),
             CurrencyIso::code($this->property, 'GBP'), CurrencyIso::code($this->property, null)]);
+
+        // Önbellek yok: kural değişince (başka süreçte kaydedilse de) sonraki çağrı yeni karşılığı görür
+        DB::table('pms_exchange_rate_rules')->where('property_id', $this->property)->where('currency_code', 'USP')->update(['source_currency_code' => 'EUR']);
+        $this->assertSame('EUR', CurrencyIso::code($this->property, 'USP'));
+        DB::table('pms_exchange_rate_rules')->where('property_id', $this->property)->where('currency_code', 'USP')->update(['source_currency_code' => 'USD']);
 
         $batch = (object) ['id' => 9, 'property_id' => $this->property, 'business_date' => '2026-12-01', 'type' => 'daily_revenue', 'total_debit' => 100, 'total_credit' => 100];
         $line = fn (string $cur) => (object) ['account_code' => '100', 'cost_center' => null, 'debit' => 50, 'credit' => 0, 'line_no' => 1, 'description' => 'x',

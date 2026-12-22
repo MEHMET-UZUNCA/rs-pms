@@ -194,4 +194,37 @@ class ChildAgeCategoryTest extends ReservationFixtureTestCase
         // Kişi sınırı toplam çocukla (Other CA dahil)
         $this->get('/quick-reservation'.$q.'&child_band_2=1&child_other=3')->assertOk()->assertSee(__('pms.quickres.too_many'));
     }
+
+    /**
+     * "Free of charge" kategori: çocuk kişi sayısına girer, fiyat satırında tutarı olsa da ücretlenmez (kart, yeni kayıt, fiyat sorgusu,
+     * hızlı rezervasyon; hepsi RateCalculator). Aktarılmış gece tutarı değişmez; fiyat satırında "uygulanmaz" ipucu.
+     */
+    public function test_free_of_charge_category_is_not_priced(): void
+    {
+        $this->actingAs($admin = $this->user());
+        $imported = $this->book('2026-12-05', '2026-12-07', ['child_bands' => [2 => 1]]);
+        $this->assertEquals(2 * 1300, $imported->total_room_amount);
+        DB::table('pms_child_age_bands')->where('property_id', $this->property)->where('band', 2)->update(['free_of_charge' => true]);
+
+        // yeni kayıt ve kart
+        $r = $this->book('2026-12-10', '2026-12-12', ['child_bands' => [2 => 1, 3 => 1]]);
+        $this->assertEquals(2 * 1500, $r->total_room_amount, 'CA2 ücretsiz, CA3 500');
+        $this->save($r, ['child_band_2' => 2, 'child_band_3' => 0]);
+        $this->assertEquals(2 * 1000, $r->fresh()->total_room_amount);
+        $this->assertSame([0, 2, 0, 0, 2], $this->counts($r));
+
+        // fiyat sorgusu ve hızlı rezervasyon
+        $q = '?arrival=05.12.2026&nights=2&adults=2&rate='.$this->rate;
+        $this->get('/quick-reservation'.$q.'&child_band_2=1')->assertOk()->assertSee('2.000,00');
+        $this->get(route('reservations.rate-query').$q.'&child_band_2=1&child_band_3=1')->assertOk()->assertSee('3.000,00');
+
+        // önceden fiyatlanmış (aktarılmış) gece tutarı değişmez
+        $this->save($imported, ['guest_comments' => 'x']);
+        $this->assertEquals(2 * 1300, $imported->fresh()->total_room_amount);
+
+        // fiyat satırında ipucu
+        $detail = DB::table('pms_rate_amounts')->where('rate_code_id', $this->rate)->value('id');
+        $this->actingAs($admin)->get(route('setup.rates.details.edit', [$this->rate, $detail]))->assertOk()
+            ->assertSee('data-free-band="2"', false)->assertSee(__('pms.rates.free_band_hint'))->assertDontSee('data-free-band="3"', false);
+    }
 }

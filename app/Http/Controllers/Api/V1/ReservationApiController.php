@@ -148,7 +148,7 @@ class ReservationApiController extends Controller
                 }
                 $cancelled = $service->cancel($reservation, (int) $reason, null);
                 if ($amount > 0) {
-                    // folyoya yazılan tutar bildirilir (vergi hariç ceza kodunda vergi eklenir)
+                    // folyoya yazılan tutar bildirilir (vergi dahil; HATA-145)
                     $amount = (float) ($penalties->post($cancelled, 'cancellation', $amount, $amount, null, null, 'api')?->amount ?? $amount);
                 }
 
