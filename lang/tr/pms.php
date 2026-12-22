@@ -429,7 +429,7 @@ return [
 
     'exchange' => [
         'title' => 'Döviz kurları', 'subtitle' => ':date iş gününün kurları', 'source' => 'Kaynak',
-        'sources' => ['tcmb' => 'TCMB (T.C. Merkez Bankası)', 'kktcmb' => 'KKTC Merkez Bankası', 'manual' => 'Elle', 'central_bank' => 'Merkez bankası'],
+        'sources' => ['tcmb' => 'TCMB (T.C. Merkez Bankası)', 'kktcmb' => 'KKTC Merkez Bankası', 'manual' => 'Elle', 'central_bank' => 'Merkez bankası', 'fidelio' => 'Fidelio'],
         'schedule_hint' => 'Sunucu kurları her gün 09:05 ve 15:40\'ta çeker.', 'source_saved' => 'Kur kaynağı kaydedildi.',
         'rate' => 'Kur (Rate)', 'cash_rate' => 'Nakit kur (Cash Rate)', 'ratecode_rate' => 'Fiyat kodu kuru', 'base' => 'Dayanak', 'margins' => 'Kâr payı R / N / F',
         'bank_forex' => 'Banka alış / satış', 'bank_cash' => 'Banka efektif alış / satış',
@@ -437,8 +437,8 @@ return [
         'fetch' => 'Şimdi çek', 'fetched' => ':count döviz kuru güncellendi.', 'fetch_failed' => 'Kurlar çekilemedi: :error',
         'edit_title' => ':code kuru', 'rule' => 'Otel kuru kuralı', 'source_currency' => 'Bankadaki döviz',
         'rate_margin_pct' => 'Kur kâr payı %', 'cash_margin_pct' => 'Nakit kur kâr payı %', 'ratecode_margin_pct' => 'Fiyat kodu kuru kâr payı %',
-        'auto' => 'Her gün otomatik güncelle',
-        'rule_hint' => 'Otel kuru = banka kuru × (1 + kâr payı %). Eksi kâr payı kuru düşürür (ör. nakit kur −%5).',
+        'auto' => 'Her gün otomatik güncelle', 'round_decimals' => 'Yuvarlama (ondalık)', 'no_rounding' => 'Yuvarlama yok',
+        'rule_hint' => 'Otel kuru = banka kuru × (1 + kâr payı %), ondalık seçildiyse sonra yuvarlanır. Eksi kâr payı kuru düşürür (ör. nakit kur −%5). Elle girilen otel kuru yuvarlanmaz.',
         'manual' => ':date için elle kur', 'manual_hint' => 'İsteğe bağlı. Banka kurlarını girin (otel kurları hesaplanır) ya da otel kurlarını doğrudan yazın; boş alan mevcut değeri korur.',
     ],
 

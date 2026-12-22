@@ -388,6 +388,7 @@ return [
         'ratecode_margin_pct' => 'Rate code margin %',
         'ratecode_rate' => 'Rate code rate',
         'reason_code_id' => 'Reason',
+        'round_decimals' => 'Rounding (decimals)',
         'recon_enabled' => 'Reconciliation',
         'recon_recipients' => 'Reconciliation recipients',
         'recon_time' => 'Reconciliation time',

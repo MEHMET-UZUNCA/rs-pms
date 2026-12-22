@@ -293,6 +293,13 @@ class RocksHotelReferenceSeeder extends Seeder
             DB::table('pms_exchange_rate_rules')->insertOrIgnore(['property_id' => $propertyId, 'currency_code' => $currency, 'base' => 'forex_sell',
                 'rate_margin_pct' => 0, 'cash_margin_pct' => -5, 'ratecode_margin_pct' => 0, 'is_auto' => true, 'created_at' => now(), 'updated_at' => now()]);
         }
+        // Fidelio'nun ödeme dövizleri: EUP / USP = bankanın EUR / USD satış kuru, 2 ondalığa yuvarlı. Para birimi satırı yoksa kural açılmaz.
+        foreach (['EUP' => 'EUR', 'USP' => 'USD'] as $currency => $bank) {
+            if (DB::table('pms_currencies')->where('code', $currency)->exists()) {
+                DB::table('pms_exchange_rate_rules')->insertOrIgnore(['property_id' => $propertyId, 'currency_code' => $currency, 'source_currency_code' => $bank, 'base' => 'forex_sell',
+                    'rate_margin_pct' => 0, 'cash_margin_pct' => 0, 'ratecode_margin_pct' => 0, 'round_decimals' => 2, 'is_auto' => true, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
 
         // Fiyat tanımları (Fidelio Rates, 26.11.2026). Pansiyon tipleri (Board type): No Board = paket yok.
         // Öğünler: B kahvaltı, L öğle, D akşam (Multiboard öğün sayıları buna göre)

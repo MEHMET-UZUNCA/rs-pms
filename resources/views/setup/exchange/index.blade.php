@@ -25,7 +25,7 @@
                     <thead><tr>
                         <th>{{ __('pms.common.code') }}</th><th>{{ __('pms.common.description') }}</th><th>{{ __('pms.common.date') }}</th>
                         <th class="text-right">{{ __('pms.exchange.rate') }}</th><th class="text-right">{{ __('pms.exchange.cash_rate') }}</th><th class="text-right">{{ __('pms.exchange.ratecode_rate') }}</th>
-                        <th>{{ __('pms.exchange.base') }}</th><th class="text-right">{{ __('pms.exchange.margins') }}</th>
+                        <th>{{ __('pms.exchange.base') }}</th><th class="text-right">{{ __('pms.exchange.margins') }}</th><th class="text-right">{{ __('pms.exchange.round_decimals') }}</th>
                         <th class="text-right">{{ __('pms.exchange.bank_forex') }}</th><th class="text-right">{{ __('pms.exchange.bank_cash') }}</th><th>{{ __('pms.exchange.source') }}</th>
                     </tr></thead>
                     <tbody>
@@ -40,6 +40,7 @@
                             <td class="text-right tabular-nums">{{ $r4($rate?->ratecode_rate) }}</td>
                             <td>{{ __('pms.exchange.bases.'.$row->base) }}</td>
                             <td class="text-right tabular-nums text-[12px]">{{ (float) $row->rate_margin_pct }} / {{ (float) $row->cash_margin_pct }} / {{ (float) $row->ratecode_margin_pct }} %</td>
+                            <td class="text-right tabular-nums text-[12px]">{{ $row->round_decimals ?? '—' }}</td>
                             <td class="text-right tabular-nums text-[12px] text-muted">{{ $r4($rate?->buy_rate) }} / {{ $r4($rate?->sell_rate) }}</td>
                             <td class="text-right tabular-nums text-[12px] text-muted">{{ $r4($rate?->cash_buy_rate) }} / {{ $r4($rate?->cash_sell_rate) }}</td>
                             <td class="text-[12px]">{{ $rate ? __('pms.exchange.sources.'.$rate->source) : '' }}</td>

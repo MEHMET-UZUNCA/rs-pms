@@ -28,6 +28,11 @@
                 <label class="field-label !mb-0" for="{{ $field }}">{{ __('pms.exchange.'.$field) }}</label>
                 <input id="{{ $field }}" name="{{ $field }}" value="{{ $v($field, (float) $rule->{$field}) }}" class="input text-right" inputmode="decimal">
             @endforeach
+            <label class="field-label !mb-0" for="round_decimals">{{ __('pms.exchange.round_decimals') }}</label>
+            <select id="round_decimals" name="round_decimals" class="input">
+                <option value="">{{ __('pms.exchange.no_rounding') }}</option>
+                @foreach (range(0, 6) as $d)<option value="{{ $d }}" @selected((string) $v('round_decimals', $rule->round_decimals) === (string) $d)>{{ $d }}</option>@endforeach
+            </select>
             <span></span>
             <label class="flex items-center gap-2"><input type="hidden" name="is_auto" value="0"><input type="checkbox" name="is_auto" value="1" @checked($v('is_auto', $rule->is_auto))> {{ __('pms.exchange.auto') }}</label>
             <p class="col-span-2 text-[12px] text-muted">{{ __('pms.exchange.rule_hint') }}</p>

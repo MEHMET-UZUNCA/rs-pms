@@ -81,6 +81,7 @@ class ExchangeRateController extends Controller
             'source_currency_code' => ['nullable', Rule::exists('pms_currencies', 'code')],
             'rate_margin_pct' => ['nullable', 'numeric', 'between:-50,50'], 'cash_margin_pct' => ['nullable', 'numeric', 'between:-50,50'],
             'ratecode_margin_pct' => ['nullable', 'numeric', 'between:-50,50'], 'is_auto' => ['boolean'],
+            'round_decimals' => ['nullable', 'integer', 'between:0,6'],
             'forex_buy' => $rate, 'forex_sell' => $rate, 'cash_buy' => $rate, 'cash_sell' => $rate,
             'posting_rate' => $rate, 'cash_rate' => $rate, 'ratecode_rate' => $rate,
         ]);
@@ -88,7 +89,7 @@ class ExchangeRateController extends Controller
         DB::table('pms_exchange_rate_rules')->where('id', $ruleId)->update([
             'base' => $data['base'], 'source_currency_code' => ($data['source_currency_code'] ?? null) ?: null,
             'rate_margin_pct' => $data['rate_margin_pct'] ?? 0, 'cash_margin_pct' => $data['cash_margin_pct'] ?? 0, 'ratecode_margin_pct' => $data['ratecode_margin_pct'] ?? 0,
-            'is_auto' => $request->boolean('is_auto'), 'updated_by' => $request->user()->id, 'updated_at' => now(),
+            'round_decimals' => $data['round_decimals'] ?? null, 'is_auto' => $request->boolean('is_auto'), 'updated_by' => $request->user()->id, 'updated_at' => now(),
         ]);
 
         $manual = array_filter(array_intersect_key($data, array_flip(['forex_buy', 'forex_sell', 'cash_buy', 'cash_sell', 'posting_rate', 'cash_rate', 'ratecode_rate'])), fn ($v) => $v !== null);

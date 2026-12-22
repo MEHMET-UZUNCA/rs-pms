@@ -13,7 +13,8 @@ use SimpleXMLElement;
  * Döviz kurları: KKTC Merkez Bankası günlük kurları (XML) → otel kurları. PMS kurları her zaman kendi veritabanından okur
  * (pms_exchange_rates); banka yalnız günlük servis (pms:fetch-exchange-rates) tarafından okunur.
  *
- * Otel kuru = dayanak banka kuru (döviz/efektif alış/satış) × (1 + kâr payı / 100). Kâr payı eksi olabilir.
+ * Otel kuru = dayanak banka kuru (döviz/efektif alış/satış) × (1 + kâr payı / 100), sonra kuralın ondalığına yuvarlanır (boşsa yuvarlanmaz).
+ * Kâr payı eksi olabilir. Doğrudan girilen otel kuru yuvarlanmaz.
  * Fidelio'daki üç kur: Rate (folyo kuru), Cash Rate (nakit döviz alırken), Ratecode Rate (döviz fiyat kodları).
  */
 class ExchangeRateService
@@ -90,8 +91,8 @@ class ExchangeRateService
      */
     public function manual(int $propertyId, string $currency, array $rates, ?int $userId, string $source = 'manual'): ExchangeRate
     {
-        $rule = $this->rules($propertyId)->firstWhere('currency_code', $currency) ?? (object) ['currency_code' => $currency, 'base' => 'forex_buy',
-            'rate_margin_pct' => 0, 'cash_margin_pct' => 0, 'ratecode_margin_pct' => 0];
+        $rule = $this->rules($propertyId)->firstWhere('currency_code', $currency) ?? (object) ['currency_code' => $currency, 'base' => 'forex_sell',
+            'rate_margin_pct' => 0, 'cash_margin_pct' => 0, 'ratecode_margin_pct' => 0, 'round_decimals' => null];
         $date = Property::query()->findOrFail($propertyId)->current_business_date->toDateString();
 
         return $this->store($propertyId, $rule, array_filter([
@@ -221,7 +222,7 @@ class ExchangeRateService
     private function store(int $propertyId, object $rule, array $bank, string $date, string $source, ?int $userId, array $fixed = []): ExchangeRate
     {
         $base = $bank[$rule->base] ?? $bank['forex_buy'] ?? $bank['forex_sell'] ?? $bank['cash_buy'] ?? $bank['cash_sell'] ?? null;
-        $calc = fn (float $pct) => $base !== null ? round($base * (1 + $pct / 100), 6) : null;
+        $calc = fn (float $pct) => $base !== null ? round($base * (1 + $pct / 100), $rule->round_decimals === null ? 6 : (int) $rule->round_decimals) : null;
         $posting = $fixed['posting_rate'] ?? $calc((float) $rule->rate_margin_pct);
         if ($posting === null) {
             throw new RuntimeException(__('pms.err.fx_missing', ['currency' => $rule->currency_code]));

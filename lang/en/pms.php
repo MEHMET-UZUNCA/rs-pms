@@ -429,7 +429,7 @@ return [
 
     'exchange' => [
         'title' => 'Exchange Rates', 'subtitle' => 'Rates for business date :date', 'source' => 'Source',
-        'sources' => ['tcmb' => 'TCMB (Central Bank of Turkey)', 'kktcmb' => 'KKTC Central Bank', 'manual' => 'Manual', 'central_bank' => 'Central bank'],
+        'sources' => ['tcmb' => 'TCMB (Central Bank of Turkey)', 'kktcmb' => 'KKTC Central Bank', 'manual' => 'Manual', 'central_bank' => 'Central bank', 'fidelio' => 'Fidelio'],
         'schedule_hint' => 'The server fetches the rates every day at 09:05 and 15:40.', 'source_saved' => 'Exchange rate source saved.',
         'rate' => 'Rate', 'cash_rate' => 'Cash Rate', 'ratecode_rate' => 'Ratecode Rate', 'base' => 'Based on', 'margins' => 'Margin R / C / RC',
         'bank_forex' => 'Bank buy / sell', 'bank_cash' => 'Bank cash buy / sell',
@@ -437,8 +437,8 @@ return [
         'fetch' => 'Fetch now', 'fetched' => ':count exchange rates updated.', 'fetch_failed' => 'Rates could not be fetched: :error',
         'edit_title' => 'Exchange Rate :code', 'rule' => 'Hotel rate rule', 'source_currency' => 'Bank currency',
         'rate_margin_pct' => 'Rate margin %', 'cash_margin_pct' => 'Cash Rate margin %', 'ratecode_margin_pct' => 'Ratecode Rate margin %',
-        'auto' => 'Update automatically every day',
-        'rule_hint' => 'Hotel rate = bank rate × (1 + margin %). A negative margin lowers the rate (e.g. Cash Rate −5 %).',
+        'auto' => 'Update automatically every day', 'round_decimals' => 'Rounding (decimals)', 'no_rounding' => 'No rounding',
+        'rule_hint' => 'Hotel rate = bank rate × (1 + margin %), then rounded if decimals are chosen. A negative margin lowers the rate (e.g. Cash Rate −5 %). Hotel rates entered by hand are not rounded.',
         'manual' => 'Manual rate for :date', 'manual_hint' => 'Optional. Enter bank rates (hotel rates are calculated) or the hotel rates directly; empty fields keep the current value.',
     ],
 

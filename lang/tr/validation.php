@@ -434,6 +434,7 @@ return [
         'ratecode_margin_pct' => 'Fiyat kodu marj yüzdesi',
         'ratecode_rate' => 'Fiyat kodu kuru',
         'reason_code_id' => 'Sebep',
+        'round_decimals' => 'Yuvarlama (ondalık)',
         'recon_enabled' => 'Mutabakat',
         'recon_recipients' => 'Mutabakat alıcıları',
         'recon_time' => 'Mutabakat saati',
