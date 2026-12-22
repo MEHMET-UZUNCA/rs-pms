@@ -562,14 +562,15 @@ pms_deposit_policy_rules:       id, policy_id FK, due_type (on_booking/days_befo
 
 ### pms_promotions / pms_reservation_night_promotions — Promosyonlar ‹F: PRO_ISV_PROMOTIONS›
 ```
-pms_promotions:                   id, property_id, code VARCHAR(3), name,
+pms_promotions:                   id, property_id, code VARCHAR(20), name,
                                   promo_code VARCHAR(30) null — Çevrimiçi indirim kodu, max_uses null, times_used,
-                                  rule_code VARCHAR(3), rule_name,
+                                  rule_code VARCHAR(20), rule_name, legacy_id (Fidelio kodunun tamamı),
                                   rule_type (free_nights/percent/amount)  — Suite8: 1 Aksiyon (gün indirimi), 2 Erken rezervasyon (%)
                                   value DECIMAL(14,2), stay_from, stay_to, booking_from, booking_to DATE null,
                                   min_nights SMALLINT null, is_active, timestamps, deleted_at
 pms_reservation_night_promotions: id, reservation_night_id FK, promotion_id FK,
-                                  amount DECIMAL(14,2), foreign_amount DECIMAL(14,2) null
+                                  amount DECIMAL(14,2), foreign_amount DECIMAL(14,2) null,
+                                  rule_code VARCHAR(20) / rule_name / rule_type null — Fidelio satırında gecenin kuralı (kural başına ayrı satır)
 ```
 
 ### pms_rebate_codes / pms_rebate_code_rules / pms_reservation_rebates — İndirim kuralları ‹F: ZRDF, Rebate›

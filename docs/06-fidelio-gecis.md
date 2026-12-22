@@ -760,8 +760,10 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
 **Rezervasyona ve güne bağlı view'lar** (her satır bütün kolonlarıyla ham kayıtta ve veri farkında):
 
 - `PRO_ISV_PROMOTIONS` (gece başına, `RESDETAIL_ID` = gecenin `legacy_id`'si) → `pms_reservation_night_promotions` (gecenin tutarları olduğu
-  gibi; gece fiyatı ve folyo değişmez). Promosyon kodu RS PMS'te varsa ona bağlanır, dokunulmaz; yoksa **pasif** ve değeri 0 açılır (yeni
-  rezervasyona uygulanmaz). Kural kodu, adı ve türü aynen saklanır; türün eşlemesi doğrulanmadığından veri farkında "Eşleme doğrulanacak".
+  gibi; gece fiyatı ve folyo değişmez). Promosyon önce Fidelio kodunun tamamıyla (`legacy_id`), sonra RS PMS'in aynı kodlu promosyonuyla
+  bulunur (dokunulmaz); yoksa **pasif** ve değeri 0 açılır (yeni rezervasyona uygulanmaz). Kod kesilmez (20 karakter); ayrı Fidelio kodları
+  birleşmez. Gecede aynı promosyonun her kuralı ayrı satırdır: kural kodu, adı ve türü gece satırında aynen saklanır (türün eşlemesi
+  doğrulanmadığından veri farkında "Eşleme doğrulanacak"); aynı kural iki kez gelirse tutarlar toplanır, hiçbir tutar kaybolmaz.
 - `PRO_ISV_VIRTUALNUMBERS` → `pms_virtual_numbers` (tesiste tekil) ve atama (rezervasyon + numara başına bir; `ISINUSE` 1 kullanımda).
 - `PRO_ISV_DAILY_ROOMBED_RMTYP` (oda) ve `PRO_ISV_OOOROOMBEDS_ROOMTYPE` (OOO / OOS oda) → `pms_inventory_daily` (`physical_rooms`,
   `out_of_order`, `out_of_service`). Yalnız **RS PMS'in ilk kendi gününden** (ilk gece kapanışının iş günü, yoksa iş günü) önceki ve o oda
@@ -777,6 +779,12 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
    317 bin profil ~5,5 saatte gezilir (200'lük partiyle ~26 saat). Alt view dilimi bütün profil eşlemesini okumaz, yalnız dilimin profillerini.
 2. Rezervasyonlar: aktarılmış rezervasyonlar id sırasıyla; gecelerinin promosyonları ve sanal numaraları.
 3. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler; iki view'da da satır gelmeyen ilk dilimde biter, sonra yeniden okunmaz.
+   View'lardan biri okunamıyorsa (ORA-00942) aşama o turda atlanır ("atlandı" notu), konum ilerlemez ve "bitti" yazılmaz; izin verilince
+   *Başlat* envanteri yeniden okur.
+
+- Rezervasyon partisi gece bütçesiyle de sınırlıdır (en çok 2000 gece; tek rezervasyon bütçeyi aşsa da okunur): parti ~20 promosyon + ~10
+  rezervasyon sorgusu yapar, canlı eşitleme kilidi uzun beklemez. Promosyon ve sanal numara yazımı rezervasyonları ortak sırayla (id,
+  paylaşım grubu, oda) kilitler, sonra geceleri id sırasıyla.
 
 - Konum `pms_settings` (`fidelio_completion`) içindedir. *Başlat* bittikten sonra yeni aktarılan profil ve rezervasyonlarla kaldığı yerden sürer.
 - *Başlat* / *Duraklat* / *Sürdür* / *Baştan* (`--start`, `--pause`, `--resume`, `--restart`). Zamanlayıcı her dakika, imleç çalışıyorsa bir

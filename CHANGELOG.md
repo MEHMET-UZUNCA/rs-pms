@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Gece promosyonu, envanter ve kilit sırası düzeltmeleri (Dev3 incelemesi, f880ed0b):** gecede aynı promosyonun her kuralı ayrı satır
+  (kural kodu / adı / türü gece satırında; aynı kural iki kez gelirse tutar toplanır, hiçbir tutar kaybolmaz); promosyon ve kural kodu
+  kesilmez (3 → 20; tanım ekranı da 20), promosyon Fidelio kodunun tamamıyla bulunur, ayrı kodlar birleşmez, RS PMS'in kodu yalnız aynı
+  kodda bağlanır. PROISV view'ı gece satırının kuralını verir. Günlük oda / OOO view'ı okunamazsa envanter aşaması o turda atlanır,
+  "bitti" yazılmaz; izin gelince *Başlat* yeniden okur. Promosyon ve sanal numara yazımı rezervasyonları ortak sırayla (id) kilitler.
+  Rezervasyon partisi en çok 2000 gece. Belge: docs/03, docs/06 §6.10, kolon-kolon.md. Test: `FidelioProisvExtrasTest`,
+  `FidelioLockRaceTest` (MariaDB). (M.U)
 - **Ek misafir satırları ham kayıtta, geçmiş konaklama yeniden kurulunca ek misafirler döner (Dev4 incelemesi):** `PRO_ISV_MULTIGUEST_LIST`
   satırları rezervasyon başına ham kayda yazılır; `pms:legacy-stays` misafir satırlarından sonra bu ham kayıtlardan ek misafir
   (`accompanying`) satırlarını da kurar (anonimleştirilmiş profile yazılmaz, hiçbir satır silinmez) ve sayısını söyler. EN + TR.

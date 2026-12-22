@@ -40,6 +40,12 @@ class FidelioCompletion
 
     public const MAX_BATCH = 1000;
 
+    /**
+     * Rezervasyon aşamasında bir partinin gece bütçesi: promosyonlar gece kimliğiyle 100'lük sorgularla okunur; parti en çok ~20 gece +
+     * ~10 rezervasyon sorgusu yapar, canlı eşitleme aynı kilidi uzun beklemez (inceleme Dev3). Tek rezervasyon bütçeyi aşsa da okunur.
+     */
+    public const MAX_NIGHTS = 2000;
+
     /** Envanter aşamasında bir partide okunan gün */
     public const INVENTORY_DAYS = 31;
 
@@ -267,6 +273,19 @@ class FidelioCompletion
         if ($reservations->isEmpty()) {
             return $this->next($s);
         }
+        $counts = DB::table('pms_reservation_nights')->whereIn('reservation_id', $reservations->keys()->all())->whereNotNull('legacy_id')
+            ->groupBy('reservation_id')->selectRaw('reservation_id, COUNT(*) AS c')->pluck('c', 'reservation_id')->all();
+        // Id sırasıyla ardışık önek: gece bütçesi aşılınca kalanlar sonraki partide
+        $keep = [];
+        $total = 0;
+        foreach ($reservations as $id => $legacy) {
+            $total += (int) ($counts[$id] ?? 0);
+            if ($keep && $total > self::MAX_NIGHTS) {
+                break;
+            }
+            $keep[$id] = $legacy;
+        }
+        $reservations = collect($keep);
         $ids = array_values(array_unique(array_filter(array_map(fn ($v) => trim((string) $v), $reservations->all()), 'ctype_digit')));
         $nights = DB::table('pms_reservation_nights')->whereIn('reservation_id', $reservations->keys()->all())->whereNotNull('legacy_id')->pluck('legacy_id')
             ->map(fn ($v) => trim((string) $v))->filter(fn ($v) => ctype_digit($v))->unique()->values()->all();
@@ -290,16 +309,23 @@ class FidelioCompletion
         $from = CarbonImmutable::parse($to)->subDays(self::INVENTORY_DAYS)->toDateString();
         $source = $this->sync->source($propertyId);
         $rows = [];
+        $missing = false;
         foreach (self::DATE_PARTS as $part) {
             try {
                 $rows[$part] = iterator_to_array($source->rowsByDate($part, $from, $to), false);
+                unset($s['notes'][$part]);
             } catch (Throwable $e) {
                 if (! str_contains($e->getMessage(), 'ORA-00942')) {
                     throw $e;
                 }
-                $rows[$part] = [];
+                $missing = true;
                 $s['notes'][$part] = MigrationNote::make('pms.fidelio_completion.view_missing', ['part' => '@pms.fidelio_completion.parts.'.$part]);
             }
+        }
+        // View'lardan biri okunamıyorsa (izin yok) aşama bu turda atlanır: konum ilerlemez, "bitti" yazılmaz; izin verilince Başlat yeniden
+        // okur (inceleme Dev3). Yalnız biri eksikken pencereler ilerleyip o günler yazılmadan geçilmez.
+        if ($missing) {
+            return $this->next($s);
         }
         if (! $rows['room_beds'] && ! $rows['ooo_beds']) {   // satırsız ilk dilim: geçmiş bitti
             return $this->next(['inventory_done' => true, 'inventory_to' => $to] + $s);
@@ -326,6 +352,7 @@ class FidelioCompletion
         foreach ($parts as $part) {
             try {
                 $read[$part] = $ids ? iterator_to_array($source->rowsByIds($part, $ids), false) : [];
+                unset($s['notes'][$part]);
             } catch (Throwable $e) {
                 if (! str_contains($e->getMessage(), 'ORA-00942')) {
                     throw $e;

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Migration;
 
+use App\Domain\Migration\FidelioProisvExtras;
 use App\Domain\Migration\LegacyRawRecords;
 use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\Migration\Sync\FidelioSource;
@@ -216,5 +217,79 @@ class FidelioProisvExtrasTest extends DomainTestCase
         $migration = require base_path('database/migrations/2026_12_30_100000_reservation_night_legacy_id_index.php');
         $migration->up();   // ikinci kez: geçilir
         $this->assertTrue(Schema::hasIndex('pms_reservation_nights', ['property_id', 'legacy_id']));
+    }
+
+    /**
+     * İnceleme Dev3-1: gecede aynı promosyonun her kuralı ayrı satır, kod kesilmez (EARLY ile EARTH birleşmez, RS PMS'in EAR'ına bağlanmaz),
+     * aynı kural iki kez gelirse tutar toplanır: hiçbir tutar kaybolmaz.
+     */
+    public function test_each_rule_is_its_own_night_row_and_codes_are_not_cut(): void
+    {
+        $ear = DB::table('pms_promotions')->insertGetId(['property_id' => $this->property, 'code' => 'EAR', 'name' => 'RS PMS', 'rule_type' => 'percent',
+            'value' => 5, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $row = fn ($code, $rule, $local, $foreign = null) => ['RESDETAIL_ID' => '800001', 'PROM_SHORTDESC' => $code, 'PROM_LONGDESC' => $code,
+            'RULE_SHORTDESC' => $rule, 'RULE_LONGDESC' => 'Kural '.$rule, 'RULE_TYPE' => '2', 'LOCAL_AMOUNT' => $local, 'FOREIGN_AMOUNT' => $foreign];
+        $rows = [$row('LONGSTAY', 'R1', '50'), $row('LONGSTAY', 'R2', '30'), $row('LONGSTAY', 'R2', '5', '1.5'), $row('EARLY', 'R1', '10'), $row('EARTH', 'R1', '20')];
+        app(FidelioProisvExtras::class)->promotions($this->property, $rows);
+        app(FidelioProisvExtras::class)->promotions($this->property, $rows);   // tekrarı: aynı satırlar
+
+        $lines = DB::table('pms_reservation_night_promotions as np')->join('pms_promotions as p', 'p.id', '=', 'np.promotion_id')
+            ->orderBy('p.code')->orderBy('np.rule_code')->get(['p.code', 'np.rule_code', 'np.amount', 'np.foreign_amount'])
+            ->map(fn ($r) => [$r->code, $r->rule_code, (float) $r->amount, $r->foreign_amount === null ? null : (float) $r->foreign_amount])->all();
+        $this->assertSame([['EARLY', 'R1', 10.0, null], ['EARTH', 'R1', 20.0, null], ['LONGSTAY', 'R1', 50.0, null], ['LONGSTAY', 'R2', 35.0, 1.5]], $lines);
+        $this->assertSame(115.0, (float) DB::table('pms_reservation_night_promotions')->sum('amount'), 'okunan tutarların toplamı');
+        $this->assertSame(0, DB::table('pms_reservation_night_promotions')->where('promotion_id', $ear)->count());
+        $this->assertSame(['EARLY', 'EARTH'], DB::table('pms_promotions')->whereIn('legacy_id', ['EARLY', 'EARTH'])->orderBy('code')->pluck('code')->all());
+        // PROISV view'ı gece satırının kuralını verir
+        $this->assertSame(['R1', 'R2'], collect(DB::select("SELECT RULE_SHORTDESC FROM pro_isv_promotions WHERE PROM_SHORTDESC = 'LONGSTAY' ORDER BY RULE_SHORTDESC"))->pluck('RULE_SHORTDESC')->all());
+    }
+
+    /** İnceleme Dev3-2: günlük view'a izin yoksa envanter aşaması "atlandı" kalır; izin gelince Başlat yeniden okur ve yazar. */
+    public function test_missing_daily_view_skips_inventory_without_marking_it_done(): void
+    {
+        DB::table('pms_night_audit_runs')->insert(['property_id' => $this->property, 'business_date' => '2026-11-20', 'status' => 'completed']);
+        $this->source->byDate['room_beds'][] = ['ROOMTYPE_ID' => '41', 'DDATE' => '2026-11-10', 'ROOMTYPE_SHORTDESC' => 'DBL', 'NOOFROOMS' => '3', 'NOOFBEDS' => '6'];
+        $this->source->missingDate = ['ooo_beds'];
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $s = $this->runUntilDone($completion);
+        $this->assertSame(['done', false, null, 0], [$s['status'], $s['inventory_done'], $s['inventory_to'], $s['inventory_written']]);
+        $this->assertArrayHasKey('ooo_beds', $s['notes']);
+        $this->assertSame(0, DB::table('pms_inventory_daily')->where('date', '2026-11-10')->count(), 'yarım okumayla gün geçilmez');
+
+        $this->source->missingDate = [];
+        $completion->control($this->property, 'start');
+        $s = $this->runUntilDone($completion);
+        $this->assertSame([true, 1], [$s['inventory_done'], $s['inventory_written']]);
+        $this->assertArrayNotHasKey('ooo_beds', $s['notes']);
+    }
+
+    /** İnceleme Dev3-4: rezervasyon partisi gece bütçesiyle sınırlı (Fidelio sorgusu ve kilit süresi); tek büyük rezervasyon yine okunur. */
+    public function test_reservation_batch_is_limited_by_its_night_budget(): void
+    {
+        $big = $this->reservation($this->type, (int) DB::table('pms_rate_codes')->value('id'), '2020-01-01', 1);
+        $small = $this->reservation($this->type, (int) DB::table('pms_rate_codes')->value('id'), '2026-10-05', 1);
+        DB::table('pms_reservations')->where('id', $big)->update(['legacy_system' => 'fidelio', 'legacy_id' => '9002']);
+        DB::table('pms_reservations')->where('id', $small)->update(['legacy_system' => 'fidelio', 'legacy_id' => '9003']);
+        $night = (array) DB::table('pms_reservation_nights')->where('reservation_id', $big)->first();
+        unset($night['id']);
+        $extra = [];
+        for ($i = 0; $i < FidelioCompletion::MAX_NIGHTS; $i++) {
+            $extra[] = ['stay_date' => date('Y-m-d', strtotime('2020-01-02 +'.$i.' day')), 'legacy_id' => (string) (700000 + $i)] + $night;
+        }
+        foreach (array_chunk($extra, 200) as $chunk) {
+            DB::table('pms_reservation_nights')->insert($chunk);
+        }
+        DB::table('pms_reservation_nights')->where('reservation_id', $small)->update(['legacy_id' => '800010']);
+
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $completion->runBatch($this->property);   // profiller: boş, rezervasyon aşamasına geçer
+        $sizes = [];
+        for ($i = 0; $i < 3; $i++) {
+            $sizes[] = $completion->runBatch($this->property)['last_rows'];
+        }
+        $this->assertSame([1, 1, 1], $sizes, '2 gece | 2001 gece (tek başına) | 1 gece');
+        $this->assertSame(3, $completion->state($this->property)['reservations_processed']);
     }
 }

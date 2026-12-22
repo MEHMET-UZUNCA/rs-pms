@@ -220,12 +220,12 @@ Toplam **13 view, 391 kolon**.
 |---|---|---|
 | 1 | RESDETAIL_ID | pms_reservation_night_promotions.reservation_night_id (pms_reservation_nights.legacy_id) |
 | 2 | RESDETAIL_DATE | Türetilir |
-| 3 | PROM_SHORTDESC | pms_promotions.code (RS PMS'te varsa ona bağlanır, dokunulmaz; yoksa pasif, değer 0) |
+| 3 | PROM_SHORTDESC | pms_promotions.code (20, kesilmez) ve legacy_id (önce bununla bulunur; RS PMS'in aynı kodlusuna dokunulmaz; yoksa pasif, değer 0) |
 | 4 | PROM_LONGDESC | pms_promotions.name |
-| 5 | RULE_SHORTDESC | pms_promotions.rule_code (aynen; Veri farkı'nda doğrulanacak) |
-| 6 | RULE_LONGDESC | pms_promotions.rule_name (aynen; Veri farkı'nda doğrulanacak) |
-| 7 | RULE_TYPE | pms_promotions.rule_type (aynen, eşleme doğrulanmadı; Veri farkı'nda doğrulanacak) |
-| 8 | LOCAL_AMOUNT | pms_reservation_night_promotions.amount (gece fiyatı ve folyo değişmez) |
+| 5 | RULE_SHORTDESC | pms_reservation_night_promotions.rule_code (gecede kural başına ayrı satır; aynen; Veri farkı'nda doğrulanacak) |
+| 6 | RULE_LONGDESC | pms_reservation_night_promotions.rule_name (aynen; Veri farkı'nda doğrulanacak) |
+| 7 | RULE_TYPE | pms_reservation_night_promotions.rule_type (aynen, eşleme doğrulanmadı; Veri farkı'nda doğrulanacak) |
+| 8 | LOCAL_AMOUNT | pms_reservation_night_promotions.amount (aynı gece + promosyon + kural toplanır; gece fiyatı ve folyo değişmez) |
 | 9 | FOREIGN_AMOUNT | pms_reservation_night_promotions.foreign_amount |
 
 ## PRO_ISV_RESERVATIONINFO (122 kolon)

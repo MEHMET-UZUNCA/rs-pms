@@ -108,9 +108,15 @@ class FakeFidelioSource implements FidelioSource
     /** @var list<array{0: string, 1: string, 2: string}> okunan gün aralıkları */
     public array $dateReads = [];
 
+    /** @var list<string> okunamayan (ORA-00942) günlük view'lar */
+    public array $missingDate = [];
+
     public function rowsByDate(string $entity, string $from, string $to): iterable
     {
         $this->dateReads[] = [$entity, $from, $to];
+        if (in_array($entity, $this->missingDate, true)) {   // izin verilmemiş view
+            throw new \RuntimeException('ORA-00942: table or view does not exist');
+        }
         if (($this->failSub[$entity] ?? 0) > 0) {
             $this->failSub[$entity]--;
             throw new \RuntimeException('ORA-03113: end-of-file on communication channel');
