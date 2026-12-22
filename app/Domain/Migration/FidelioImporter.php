@@ -15,6 +15,7 @@ use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Database\ColumnLengths;
+use App\Support\Database\LockConflict;
 use App\Support\Phone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -285,6 +286,7 @@ class FidelioImporter
                 }
                 $this->gaps->record($this->propertyId, 'profiles', 'PRO_ISV_PROFILEINFO', $legacy, [$row], $this->touched, $created, $this->issues);
             } catch (Throwable $e) {
+                LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                 if (isset($this->profiles[$legacy]) && ! DB::table('pms_profiles')->where('id', $this->profiles[$legacy])->exists()) {
                     unset($this->profiles[$legacy]);   // geri alınan yeni kayıt
                 }
@@ -787,6 +789,7 @@ class FidelioImporter
                 $min = $min === null || $from < $min ? $from : $min;
                 $max = $max === null || $to > $max ? $to : $max;
             } catch (Throwable $e) {
+                LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                 $stats['failed']++;
                 $this->error($batch, (string) $legacy, $e->getMessage(), ['RATECODE' => $this->s($head, 'RATECODE'), 'ROOMTYPE' => $this->s($head, 'ROOMTYPE'),
                     'MARKETCODE' => $this->s($head, 'MARKETCODE'), 'SOURCECODE' => $this->s($head, 'SOURCECODE'), 'GUARANTEECODE' => $this->s($head, 'GUARANTEECODE')]);
@@ -1303,6 +1306,7 @@ class FidelioImporter
                     $stats['posted']++;
                     $stats['imported_balance'] = round($stats['imported_balance'] + $amount, 2);
                 } catch (Throwable $e) {
+                    LockConflict::rethrow($e);   // 1205 / 1213: kayıt hatası değil, parti geri alınır ve yeniden denenir
                     $stats['failed']++;
                     $this->error($batch, $res.'/'.$windowId, $e->getMessage());
                 }

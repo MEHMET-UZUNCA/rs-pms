@@ -735,4 +735,27 @@ class FidelioReviewFixesTest extends DomainTestCase
             ColumnLengths::fake(null);
         }
     }
+
+    /** Y7: kilit beklemesi / kilitlenme (1205 / 1213) kayıt hatası sayılmaz: parti geri alınır, imleç ilerlemez, yeniden denenir. */
+    public function test_lock_conflict_is_not_a_record_error_and_retries(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Tetikleyiciyle kilitlenme benzetimi yalnız SQLite (MariaDB\'de tetikleyici DDL işlemi kapatır)');
+        }
+        $this->profileSource(['41', '42', '43']);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 50, 'start_batch' => 50, 'adaptive' => false, 'strategy' => 'id']);
+        DB::statement("CREATE TRIGGER deadlock_43 BEFORE INSERT ON pms_profiles WHEN NEW.legacy_id = '43' BEGIN SELECT RAISE(ABORT, 'SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction'); END");
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame([1, 0, null], [(int) $c->failures_in_row, (int) $c->failed, $c->last_id]);
+        $this->assertStringContainsString('Deadlock', (string) $c->last_error);
+        $this->assertFalse(DB::table('pms_legacy_import_errors')->where('legacy_id', '43')->exists(), 'kayıt hatası yazılmamalı');
+        $this->assertFalse(DB::table('pms_profiles')->where('legacy_id', '43')->exists());
+        DB::statement('DROP TRIGGER deadlock_43');
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame([0, 0], [(int) $c->failures_in_row, (int) $c->failed]);
+        $this->assertSame(3, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->whereIn('legacy_id', ['41', '42', '43'])->count());
+    }
 }

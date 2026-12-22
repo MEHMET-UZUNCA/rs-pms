@@ -314,6 +314,7 @@ class LiveSyncService
 
             return true;
         } catch (Throwable $e) {
+            \App\Support\Database\LockConflict::rethrow($e);   // 1205 / 1213: tur geri alınır, yeniden denenir
             if ($deferOnClash) {
                 return null;
             }
@@ -593,6 +594,7 @@ class LiveSyncService
         try {
             $result = $adapter->import($propertyId, $records, $userId);
         } catch (Throwable $e) {
+            \App\Support\Database\LockConflict::rethrow($e);   // 1205 / 1213: tur geri alınır, yeniden denenir
             $this->stats['failed']++;
             $this->record(['property_id' => $propertyId, 'field' => 'import', 'result' => 'failed',
                 'note' => Str::limit($e->getMessage(), 300, ''), 'source' => SyncContext::source(), 'created_at' => now()]);

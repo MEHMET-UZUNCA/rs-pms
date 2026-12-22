@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımında kilit çakışması kayıt hatası sayılmaz** (yeniden inceleme Y7): 1205 (kilit beklemesi) ve 1213 (kilitlenme)
+  aktarımda ve canlı eşitlemede yukarı iletilir; parti / tur geri alınır, imleç ilerlemez, hata sayılıp yeniden denenir. (M.U)
 - **Tekil profil göçü 3+ kopyada da çalışır** (yeniden inceleme Y3): ayrılan her tekrar kendi değerini alır (`<eski kimlik>#<profil id>`,
   1062 yok); yeniden çalıştırmada önceki tekrar raporu ezilmez; geri alma ayrılanları eski sistem / kimliğe döndürür. Göç henüz yayında
   değildi ve 3+ kopyada yarıda kalıyordu; yerinde düzeltildi (ilk sürümün ayırdıkları da geri alınabilir). (M.U)

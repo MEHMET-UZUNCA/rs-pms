@@ -252,7 +252,8 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   ```
 - **Hata:** parti önce bütünüyle okunur, sonra yazılır. Okuma koparsa hiçbir şey yazılmaz ve imleç ilerlemez.
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
-  sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır.
+  sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır. Kilit beklemesi aşımı (1205) ve kilitlenme (1213) satır hatası
+  sayılmaz: anlık çakışmadır, parti (canlı eşitlemede tur) geri alınır, imleç ilerlemez ve parti hata sayılıp yeniden denenir.
 - **Yeniden aktarım:** aynı kayıt tekrar gelirse güncellenir, çift kayıt olmaz. *En yeniden başla* imleci ve sayaçları sıfırlar.
   RS PMS'te işlem görmüş kayıtların üzerine yazılmaz; sayıları ayrıntıda "changed_in_rs_pms" olarak görünür.
   - Rezervasyon: RS PMS'te işlem görmüş rezervasyon.
