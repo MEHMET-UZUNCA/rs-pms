@@ -11,6 +11,7 @@ use App\Domain\Pos\Models\Outlet;
 use App\Domain\Pos\Services\OutletService;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileExtrasService;
+use App\Domain\Profiles\Services\ProfileMergeService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Models\RateAmount;
 use App\Domain\Rates\Models\RateCode;
@@ -226,6 +227,38 @@ class DeletedRowsAuditTest extends DomainTestCase
         $p->fresh()->update(['last_name' => 'ELLE']);
         $import('UCUNCU');
         $this->assertSame('ELLE', $p->fresh()->last_name);
+    }
+
+    /** Birleştirmede silinen satırlar (yineleyen iletişim, belge, tercih, aralarındaki bağlantı) ve toplanan istatistikler birleştirme kaydında; taşınanlar değil. */
+    public function test_a_profile_merge_keeps_every_deleted_row(): void
+    {
+        $service = app(ProfileService::class);
+        $data = ['type' => 'individual', 'last_name' => 'Kaya', 'documents' => [['type' => 'passport', 'number' => 'U7654321']], 'email' => 'kaya@example.test'];
+        $keep = $service->save($this->property, $data + ['first_name' => 'Ali'], null, $this->admin->id);
+        $drop = $service->save($this->property, $data + ['first_name' => 'A.', 'phone' => '+90 392 4445566'], null, $this->admin->id);
+        [$both, $only] = [$this->own('pms_special_requests', 'YASTIK'), $this->own('pms_special_requests', 'KATLAR')];
+        $this->row('pms_profile_preferences', ['profile_id' => $keep->id, 'special_request_id' => $both, 'note' => 'yumuşak']);
+        $dup = $this->row('pms_profile_preferences', ['profile_id' => $drop->id, 'special_request_id' => $both, 'note' => 'sert']);
+        $this->row('pms_profile_preferences', ['profile_id' => $drop->id, 'special_request_id' => $only]);
+        $relation = $this->row('pms_profile_relations', ['profile_id' => $drop->id, 'related_profile_id' => $keep->id, 'relation' => 'spouse']);
+        foreach ([$keep->id => 3, $drop->id => 4] as $id => $stays) {
+            DB::table('pms_profile_stats')->insert(['profile_id' => $id, 'stays' => $stays]);
+        }
+        $expected = ['merged_profile' => $drop->id, 'name' => $drop->display_name,
+            'pms_profile_relations' => $this->rows('pms_profile_relations', 'id', $relation), 'pms_profile_preferences' => $this->rows('pms_profile_preferences', 'id', $dup),
+            'pms_profile_stats' => [...$this->rows('pms_profile_stats', 'profile_id', $keep->id), ...$this->rows('pms_profile_stats', 'profile_id', $drop->id)],
+            'pms_profile_communications' => array_values(array_filter($this->rows('pms_profile_communications', 'profile_id', $drop->id), fn ($c) => $c['type'] === 'email')),
+            'pms_profile_identities' => $this->rows('pms_profile_identities', 'profile_id', $drop->id)];
+        app(ProfileMergeService::class)->merge($keep, $drop, $this->admin->id);
+        $log = DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $keep->id)->where('action', 'merged')->sole();
+        $this->assertEquals($expected, json_decode($log->old_values, true));
+        $this->assertSame([0, 0, 0, 2, 7], [$this->left('pms_profile_relations', $keep->id), $this->left('pms_profile_preferences', $drop->id), $this->left('pms_profile_identities', $drop->id),
+            $this->left('pms_profile_preferences', $keep->id), (int) DB::table('pms_profile_stats')->where('profile_id', $keep->id)->value('stays')]);
+    }
+
+    private function left(string $table, int $profile): int
+    {
+        return DB::table($table)->where('profile_id', $profile)->count();
     }
 
     public function test_block_rows(): void

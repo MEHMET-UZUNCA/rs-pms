@@ -165,6 +165,7 @@ kayıtlarda `Audit::record` asıl işlemi durdurmaz).
 | `row_deleted` | var olan kaydın alt satırı (rezervasyonun notu, profilin adresi, bloğun kota gecesi …); tür ve no üst kaydındır | `{"tablo": [satır, …]}` |
 | `deleted` | kaydın kendisi (oda, paket, politika, kayıp eşya …) | kaydın kolonları düz + alt satırlar `"tablo": [satır, …]` + bağı boşalan kayıtların no'ları |
 | `updated`, `day_type_calendar`, `day_type_deleted`, `rate_restriction` / `overbooking` kaydı | toplu yazılan takvim | ezilen ve silinen günler `{"tablo": [satır, …]}` |
+| `merged` (profil birleştirme, kalan profilde) | kalan profilde aynısı olduğu için silinen iletişim, belge, tercih, üyelik …; iki profil arasındaki bağlantı; toplanmadan önceki istatistikler | düşen profilin no'su ve adı + `"tablo": [satır, …]` |
 
 - `Audit::SECRET` kolonları (parola, erişim anahtarı, garanti kartının token, marka, son dört hane, son kullanma, ad alanları) ize yazılmaz.
 - Yeni bir silme eklenirken `DB::table(...)->delete()` yerine `DeletedRows::of` (alt satır) ya da `DeletedRows::record` (kaydın kendisi) kullanılır;
