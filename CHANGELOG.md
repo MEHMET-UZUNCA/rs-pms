@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio paneli: profil ilerleme kartı ve son partiler** (otel 5): parti büyüklüğü, aktarılan / kalan, yüzde çubuğu, sıradaki parti
+  saati, tahmini bitiş; son 20 parti (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma ve toplam sn, sonuç).
+  Rezervasyon ve folyo aktarımı ikinci yayına dek "Hazırlanıyor": panelden başlatılamaz, zamanlayıcı çalıştırmaz. TR / EN, e2e. (M.U)
 - **Fidelio aktarımı otelin ölçümüne göre** (otel kararı): şema varsayılanı `PROISV` (kayıtlı ayar değişmez). Profil 5 dakikada bir
   1000'er (en büyük 1000, aralık kısalmaz; yavaşlarsa küçülür, 1000'e geri büyür); rezervasyon ve folyo 500'den, en çok 1000. Aralık
   tek yerden (Geçiş Merkezi, varsayılan 5 dk) ve partinin başından sayılır: uzun parti sürerken ikincisi başlamaz, bitince sıradaki

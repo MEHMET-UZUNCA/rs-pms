@@ -76,6 +76,12 @@ class FidelioSyncService
     /** Yeni imleçte ve parti büyüklüğü değişince kimlik penceresi en az bu kadar × parti (boşuna küçük pencere okunmaz) */
     public const SPAN_PER_BATCH = 2;
 
+    /**
+     * Hazırlanan varlıklar: para birimi eşlemesi, eksik kodları panelden açma ve ham kayıt bitene dek (ikinci yayın) panelden
+     * başlatılamaz, zamanlayıcı da çalıştırmaz.
+     */
+    public const PREPARING = ['reservations', 'postings'];
+
     /** Son partiler listesinde varlık başına tutulan satır */
     public const BATCH_LOG_KEEP = 500;
 
@@ -239,6 +245,14 @@ class FidelioSyncService
         DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update($values + ['updated_at' => now()]);
     }
 
+    /** Hazırlanan varlık başlatılamaz (başlat, sürdür, şimdi bir parti, yenileri al). */
+    public static function assertReady(string $entity, string $action): void
+    {
+        if (in_array($entity, self::PREPARING, true) && in_array($action, ['start', 'resume', 'run', 'catchup'], true)) {
+            throw new \InvalidArgumentException(__('pms.fidelio_sync.preparing', ['entity' => __('pms.fidelio_sync.entities.'.$entity)]));
+        }
+    }
+
     /** Ana anahtarlar: otomatik aktarım açık / kapalı, bütün varlıkları duraklat. */
     public function master(int $propertyId, string $action, ?int $userId = null): void
     {
@@ -253,6 +267,7 @@ class FidelioSyncService
     /** Başlat / duraklat / sürdür (Tekrar dene) / en yeniden yeniden başlat. */
     public function control(int $propertyId, string $entity, string $action, ?int $userId = null): void
     {
+        self::assertReady($entity, $action);
         $c = $this->cursor($propertyId, $entity);
         $update = match ($action) {
             'start', 'resume' => ['status' => 'active', 'failures_in_row' => 0, 'last_error' => null],
@@ -321,7 +336,13 @@ class FidelioSyncService
             $fromIds = true;
         }
 
+        $began = $c->last_run_at ? CarbonImmutable::parse($c->last_run_at)->subMilliseconds((int) $c->last_duration_ms) : null;
+
         return [
+            'percent' => $remaining !== null && (int) $c->processed + $remaining > 0 ? round(100 * (int) $c->processed / ((int) $c->processed + $remaining), 1) : ($c->status === 'done' ? 100.0 : null),
+            // Sıradaki parti: başlangıçtan aralık sonra (zamanlayıcı dakikada bir bakar); durmuş / bitmiş / hazırlanan varlıkta yok
+            'next_at' => in_array($c->status, ['active', 'running'], true) && ! in_array($c->entity, self::PREPARING, true)
+                ? ($began ? $began->addMinutes(max(1, (int) $c->every_minutes))->max(now()) : now()) : null,
             'per_hour' => round($perHour, 1), 'remaining' => $remaining, 'window_hours' => $window, 'from_ids' => $fromIds,
             'eta_hours' => $remaining !== null && $perHour > 0 && $c->status !== 'done' ? round($remaining / $perHour, 1) : null,
             'measured_per_hour' => $c->duration_ms_total > 0 ? round($c->processed / ($c->duration_ms_total / 3_600_000)) : null,
@@ -369,7 +390,7 @@ class FidelioSyncService
             // Aralık partinin başından sayılır: aralıktan uzun süren parti bitince sıradaki dakikada başlar (sürerken kilit ikincisini engeller)
             $began = $c->last_run_at ? CarbonImmutable::parse($c->last_run_at)->subMilliseconds((int) $c->last_duration_ms) : null;
             $due = ! $began || $began->lte(now()->subMinutes(max(1, (int) $c->every_minutes))->addSeconds(20));
-            if ($c->status === 'active' && $due && self::inWindow($c->quiet_from, $c->quiet_to)) {
+            if ($c->status === 'active' && $due && self::inWindow($c->quiet_from, $c->quiet_to) && ! in_array($c->entity, self::PREPARING, true)) {
                 return $this->runIsolated($propertyId, $c->entity, $userId);
             }
         }

@@ -37,7 +37,7 @@ class FidelioSyncController extends Controller
             'requests' => $requests->recent($p->id),
             'trial' => $trial && $trial->status === 'done' ? (array) json_decode((string) $trial->result, true) : null,
             'heartbeat' => $settings['heartbeat_at'] && Carbon::parse($settings['heartbeat_at'])->gt(now()->subMinutes(FidelioSyncService::HEARTBEAT_MINUTES)),
-            'cursors' => $sync->cursors($p->id)->map(fn ($c) => (object) ['c' => $c, 'progress' => FidelioSyncService::progress($c),
+            'cursors' => $sync->cursors($p->id)->map(fn ($c) => (object) ['c' => $c, 'progress' => FidelioSyncService::progress($c), 'batches' => $sync->recentBatches($p->id, $c->entity),
                 'details' => json_decode((string) $c->details, true) ?: []]),
             'imported' => ['profiles' => DB::table('pms_profiles')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count(),
                 'reservations' => DB::table('pms_reservations')->where('property_id', $p->id)->where('legacy_system', 'fidelio')->count()],
@@ -141,6 +141,11 @@ class FidelioSyncController extends Controller
         abort_unless(in_array($entity, FidelioSyncService::ENTITIES, true), 404);
         $p = app(Property::class);
         $name = __('pms.fidelio_sync.entities.'.$entity);
+        try {
+            FidelioSyncService::assertReady($entity, $action);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['sync' => $e->getMessage()]);
+        }
         if (in_array($action, ['estimate', 'run'], true)) {   // Fidelio'yu okur: sıraya girer
             return $this->queued(app(FidelioRequests::class)->queue($p->id, $action === 'run' ? 'batch' : 'estimate', $entity, $request->user()?->id));
         }

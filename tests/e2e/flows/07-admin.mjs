@@ -37,6 +37,13 @@ export default {
         await t.goto(url.pathname + url.search);
         await t.see('E2E Seyahat Ltd');
     },
+    async 'Fidelio aktarımı paneli'(t) {
+        const p = t.page;
+        await t.goto('/settings/fidelio-import');
+        t.assert(await p.locator('[data-sync-cursor=profiles] [data-sync-remaining]').count() === 1, 'profil kartında aktarılan / kalan yok');
+        t.assert(await p.locator('[data-sync-preparing=reservations]').count() === 1, 'rezervasyon "hazırlanıyor" görünmüyor');
+        t.assert(await p.locator('[data-sync-cursor=reservations] [data-sync-run]').count() === 0, 'hazırlanan rezervasyon aktarımı başlatılabiliyor');
+    },
     async 'kullanıcılar'(t) {
         await t.goto('/settings/users');
         await t.see(t.user);

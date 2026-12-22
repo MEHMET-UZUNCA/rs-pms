@@ -407,7 +407,10 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
    İlk partiyi beklemeden görmek için *Şimdi bir parti aktar*.
 4. **İlk gün sırası: deneme 100 → sonuç kontrolü → 1000 ile başlat.** *Deneme partisi* (100 profil, iz bırakmaz) sonucu temizse
    *Başlat*; profil 1000'er, 5 dakikada bir gider. Fidelio okuması yavaşlarsa parti küçülür, sonra 1000'e geri büyür.
-   Şimdiki parti, yönü (↑ / ↓ / =), son parti süresi, saatlik hız ve tahmini bitiş ekrandadır.
+   Profil kartında: parti büyüklüğü, aktarılan / kalan, yüzde çubuğu, sıradaki parti saati, saatlik hız ve tahmini bitiş; altında
+   son 20 parti (saat, kimlik aralığı, okunan, yeni, güncellenen, hatalı, Fidelio okuma sn, toplam sn, sonuç; `pms_fidelio_sync_batches`,
+   varlık başına son 500 satır tutulur). Rezervasyon ve folyo aktarımı ikinci yayına dek *Hazırlanıyor*: panelden başlatılamaz,
+   zamanlayıcı da çalıştırmaz.
 5. **Sınır koyun.** Fidelio kullanıcıları gündüz yavaşlık hissederse *En büyük parti*yi düşürün ya da saat penceresini gece yapın.
    Gece daha hızlı gitsin isterseniz *En büyük parti*yi artırın (ör. 1000–2000).
 6. Profiller bitince ya da yeterince ilerleyince **Rezervasyonlar → Başlat.** İlk parti içerideki misafirlerdir.
