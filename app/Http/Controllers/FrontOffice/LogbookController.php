@@ -3,9 +3,10 @@
 namespace App\Http\Controllers\FrontOffice;
 
 use App\Domain\Core\Models\Property;
-use App\Support\Like;
 use App\Http\Controllers\Controller;
+use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -87,7 +88,7 @@ class LogbookController extends Controller
         if ((int) $row->created_by !== (int) $request->user()->id || $row->business_date !== $p->current_business_date->toDateString()) {
             return back()->with('error', __('pms.logbook.err_delete'));
         }
-        DB::table('pms_logbook_entries')->where('id', $id)->delete();
+        DeletedRows::record('logbook_entry', $id, $p->id, DB::table('pms_logbook_entries')->where('id', $id));
 
         return back()->with('status', __('pms.logbook.deleted'));
     }

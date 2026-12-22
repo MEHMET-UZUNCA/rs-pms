@@ -78,6 +78,9 @@ class FidelioImporter
     /** @var array<string, mixed> */
     private array $options;
 
+    /** storeRawOnly'nin bu partide yazdığı geçmiş konaklama satırı */
+    private int $historyWritten = 0;
+
     /** @var array<string, array<string, string>> eslesme.json */
     private array $map = [];
 
@@ -566,18 +569,26 @@ class FidelioImporter
                 $this->touched['PROFILE_ID'] = true;
                 $known = $this->profiles[$legacy] ?? $this->existingProfile($legacy);
                 if ($known !== null) {
-                    $this->lockProfile($known);   // önce kilit, sonra anonimlik denetimi, sonra ham kayıt ve yazma
+                    $this->profiles[$legacy] = $known;
+                    $this->lockWithSurvivor($known);   // önce kilit, sonra anonimlik denetimi, sonra ham kayıt ve yazma
+                    $this->lockProfile($known);
                 }
-                // Birleştirildiği profil anonimse de: aynı kişi, ham verisi geri gelmez
-                if ($known !== null && $this->anonymizedLocked(array_filter([$known, $this->current($legacy)]))) {
+                if ($known !== null && $this->anonymized([$known])) {
                     $stats['skipped']++;   // KVKK: anonimleştirilmiş profil yeniden doldurulmaz
                     $stats['skipped_reasons']['anonymized'] = ($stats['skipped_reasons']['anonymized'] ?? 0) + 1;
 
                     continue;
                 }
+                $manual = $known !== null && $this->mergedInPms($known, $legacy);   // ham kayıt yenilenmeden önce
+                if ($known !== null && ! $manual && $this->unlinkFidelioMerge($known, $legacy, $target = $this->s($row, 'MERGEDTO_PROFILE_ID'), $this->s($row, 'MERGETIME'))) {
+                    $stats['unmerged'] = ($stats['unmerged'] ?? 0) + 1;
+                    if ($target !== null && $target !== $legacy) {
+                        $links[] = [$known, 'merged_into_id', $target];   // profil RS PMS'te değişmiş diye yazılmasa da yeni hedef
+                    }
+                }
                 // Ham kayıt her okumada güncellenir: kayıt RS PMS'teki değişiklik yüzünden yazılmasa da
                 LegacyRawRecords::store($this->propertyId, 'profiles', 'PRO_ISV_PROFILEINFO', $legacy, [$row]);
-                [$id, $created] = DB::transaction(fn () => $this->saveProfile($legacy, $row));
+                [$id, $created] = DB::transaction(fn () => $this->saveProfile($legacy, $row, $manual));
                 if ($created === null) {   // RS PMS'te elle değiştirilmiş ya da birleştirilmiş: üzerine yazılmaz
                     $stats['skipped']++;
                     $stats['skipped_reasons']['changed_in_rs_pms'] = ($stats['skipped_reasons']['changed_in_rs_pms'] ?? 0) + 1;
@@ -609,6 +620,9 @@ class FidelioImporter
         $linked = 0;
         foreach ($links as [$id, $column, $target]) {
             if (isset($this->profiles[$target])) {
+                if ($column === 'merged_into_id' && ! $this->mergeable((int) $id, $target)) {
+                    continue;
+                }
                 DB::table('pms_profiles')->where('id', $id)->update([$column => $this->profiles[$target]]);
                 $linked++;
             }
@@ -622,13 +636,13 @@ class FidelioImporter
     }
 
     /** @return array{0: int, 1: ?bool} profil id, yeni mi (null: RS PMS'te işlem görmüş, yazılmadı) */
-    private function saveProfile(string $legacy, array $row): array
+    private function saveProfile(string $legacy, array $row, bool $manual = false): array
     {
         $existing = $this->profiles[$legacy] ?? $this->existingProfile($legacy);   // eşleme okunduktan sonra (canlı eşitleme) açılmış olabilir
         if ($existing !== null) {
             $this->lockProfile($existing);   // A2: önce kilit, sonra denetim, sonra yazma
         }
-        if ($existing !== null && $this->changedInPms($existing, $this->s($row, 'MERGEDTO_PROFILE_ID') !== null)) {
+        if ($existing !== null && ($manual || $this->changedInPms($existing, $this->s($row, 'MERGEDTO_PROFILE_ID') !== null))) {
             return [$existing, null];
         }
         $category = (int) $this->s($row, 'PROFILE_INTERNALCATEGORY');
@@ -794,6 +808,97 @@ class FidelioImporter
     }
 
     /**
+     * Profil ve birleştirildiği profil(ler) tek sorguyla, id sırasıyla (birleştirmeyle aynı sıra). Kilit beklenirken
+     * başka profile birleştirildiyse yeni kalan profil de (en çok 3 tur). Dilimde lockSlice zaten kilitlemiştir.
+     */
+    private function lockWithSurvivor(int $id): void
+    {
+        $locked = [];
+        for ($round = 0; $round < 3; $round++) {
+            $ids = array_values(array_diff([$id, ...$this->survivorsOf($id)], $locked, array_keys($this->lockedProfiles)));
+            if (! $ids) {
+                return;
+            }
+            sort($ids);
+            DB::table('pms_profiles')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->pluck('id');
+            array_push($locked, ...$ids);
+        }
+    }
+
+    /** @return list<int> birleştirildiği profil(ler), sonuncusu kalan profil */
+    private function survivorsOf(int $id): array
+    {
+        $out = [];
+        while (($next = DB::table('pms_profiles')->where('id', $id)->value('merged_into_id')) !== null && ! in_array((int) $next, $out, true)) {
+            $out[] = $id = (int) $next;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Fidelio'da birleştirme geri alındı ya da hedefi değişti (MERGEDTO_PROFILE_ID): aktarımın kurduğu bağ kaldırılır, yeni hedef varsa
+     * ikinci geçişte bağlanır. Yalnız kaynağı kesinse: önceki okumanın ham kaydındaki MERGEDTO bugünkü bağın hedefi. Çağıran RS PMS'te
+     * birleştirilmediğini denetlemiştir (mergedInPms). Elle yapılan ya da kaynağı belirsiz bağa dokunulmaz.
+     */
+    private function unlinkFidelioMerge(int $id, string $legacy, ?string $target, ?string $mergeTime): bool
+    {
+        $linked = DB::table('pms_profiles')->where('id', $id)->value('merged_into_id');
+        if ($linked === null) {
+            return false;
+        }
+        $before = trim((string) (LegacyRawRecords::get($this->propertyId, 'profiles', $legacy)['common']['MERGEDTO_PROFILE_ID'] ?? ''));
+        if ($before === '' || $before === (string) $target || ($this->profiles[$before] ?? $this->existingProfile($before)) !== (int) $linked) {
+            return false;
+        }
+        $survivors = $this->survivorsOf($id);
+        DB::table('pms_profiles')->where('id', $id)->update(['merged_into_id' => null, 'merged_at' => self::dateTime($mergeTime)]);
+        DB::table('pms_profiles')->where('id', $id)->where('status', 'merged')->update(['status' => 'active']);
+        // Fidelio geçmiş konaklamaları: zincir izlenerek eski kalan profile yazılmış satırlar bu profile döner (kendisinin ve ona
+        // birleştirilmişlerin Fidelio numaralarıyla); yeni hedefe bağlanırsa kart okuma anında izler (ProfileHistory). Satır silinmez.
+        if ($survivors && ($numbers = LegacyStays::legacyIdsOf($id))) {
+            DB::table(LegacyStays::TABLE)->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('profile_legacy_id', $numbers)
+                ->whereIn('profile_id', $survivors)->update(['profile_id' => $id, 'updated_at' => now()]);
+        }
+        // Özetler ayrılır: eski kalan profilden düşer, profilin kendisine döner
+        if (DB::table('pms_legacy_profile_stats')->where('profile_id', $id)->exists() || DB::table('pms_legacy_late_stays')->where('profile_id', $id)->exists()) {
+            $this->restat((int) end($survivors));
+            $this->restat($id);
+        }
+
+        return true;
+    }
+
+    /**
+     * RS PMS ekranında birleştirilmiş mi. Kalıcı işaret merged_at: ekran birleştirme anını, aktarım Fidelio'nun MERGETIME değerini (boşsa boş)
+     * yazar; önceki ham kayıttaki MERGETIME'dan farklıysa birleştirme RS PMS'indir. Değişiklik kaydı da bakılır, ama saklama süresi dolunca
+     * silinir (DailyHousekeeping).
+     */
+    private function mergedInPms(int $id, string $legacy): bool
+    {
+        $profile = DB::table('pms_profiles')->where('id', $id)->first(['merged_into_id', 'merged_at']);
+        if ($profile?->merged_into_id === null) {
+            return false;
+        }
+        $fidelio = self::dateTime(LegacyRawRecords::get($this->propertyId, 'profiles', $legacy)['common']['MERGETIME'] ?? null);
+        if ($profile->merged_at !== null && self::dateTime((string) $profile->merged_at) !== $fidelio) {
+            return true;
+        }
+
+        return DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $id)->where('new_values', 'like', '%"merged_into_id"%')->exists();
+    }
+
+    /** Fidelio birleştirmesi bağlanabilir mi: var olan bağ (ör. RS PMS'te elle) ezilmez. */
+    private function mergeable(int $id, string $target): bool
+    {
+        $to = $this->profiles[$target];
+        $this->lockWithSurvivor($to);   // CSV yolunda hedef kilitli değil: ekranda süren birleştirmenin bitmesi beklenir
+        $linked = DB::table('pms_profiles')->where('id', $id)->value('merged_into_id');
+
+        return $linked === null || (int) $linked === $to;
+    }
+
+    /**
      * Ortak kilit sırası (ekran işlemleriyle aynı): rezervasyonlar ve paylaşım gruplarının bütün üyeleri id sırasıyla, sonra odaları id
      * sırasıyla. Yalnız tek satırı kilitlemek paylaşımlı odada ekranla ters sıra (1213) doğurur.
      *
@@ -868,6 +973,11 @@ class FidelioImporter
             }
             usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
             LegacyRawRecords::store($this->propertyId, 'reservations', 'PRO_ISV_RESERVATIONINFO', (string) $legacy, $rows);
+            // Geçmiş konaklama (salt okunur, profil kartında): RS PMS'te rezervasyonu varsa o kazanır, yazılmaz
+            if (! isset($known[(string) $legacy]) && ($stay = LegacyStays::values($this->propertyId, (string) $legacy, $rows, $this->property->base_currency))) {
+                LegacyStays::store($stay, $this->current($profile));
+                $this->historyWritten++;
+            }
             $n++;
         }
 
@@ -886,6 +996,24 @@ class FidelioImporter
     public const SHARE_OFFSET = 9_000_000_000;
 
     public const SHARE_TABLE = 'pms_legacy_share_numbers';
+
+    /**
+     * Rezervasyonun etkin Fidelio durumu: durum metninde NO SHOW → 13; RESERVATIONSTATUS 3 ya da metinde CANCEL → 12 (Fidelio iptal);
+     * yoksa CALCULATEDSTATUS. Aktarım ve geçmiş konaklama (LegacyStays) aynı kuralı kullanır.
+     */
+    public static function statusCalc(?string $calc, ?string $text, ?string $reservationStatus): int
+    {
+        $text = Str::upper(trim((string) $text));
+        if (preg_match('/NO[\s_-]?SHOW/', $text)) {
+            return 13;
+        }
+        $rs = trim((string) $reservationStatus);
+        if (($rs !== '' && (int) $rs === 3) || str_contains($text, 'CANCEL')) {
+            return 12;
+        }
+
+        return (int) trim((string) $calc);
+    }
 
     /** Günübirlik: Fidelio CALCULATEDSTATUS 7 / 8 ya da geliş = ayrılış. */
     public static function dayUse(int $calc, ?string $arrival, ?string $departure): bool
@@ -1020,7 +1148,8 @@ class FidelioImporter
             return true;
         }
 
-        return DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profileId)->where('action', '<>', 'created')
+        return DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profileId)
+            ->whereNotIn('action', ['created', 'row_deleted'])   // silinen alt satırın izi (DeletedRows) profil alanı değişikliği değildir
             ->where(fn ($q) => $q->whereNull('source')->orWhere('source', 'manual'))->whereNotNull('user_id')->exists();
     }
 
@@ -1606,13 +1735,7 @@ class FidelioImporter
             $this->track();
             usort($rows, fn ($a, $b) => strcmp((string) self::date($this->s($a, 'DETAIL_DATE')), (string) self::date($this->s($b, 'DETAIL_DATE'))));
             $head = $rows[0];
-            $calc = (int) $this->s($head, 'CALCULATEDSTATUS', '0');
-            $text = Str::upper((string) $this->s($head, 'CALCULATEDSTATUSTEXT', ''));
-            if (preg_match('/NO[\s_-]?SHOW/', $text)) {
-                $calc = 13;
-            } elseif ((int) $this->s($head, 'RESERVATIONSTATUS', '-1') === 3 || str_contains($text, 'CANCEL')) {
-                $calc = 12;   // Fidelio iptal: RESERVATIONSTATUS 3 ya da durum metninde CANCEL
-            }
+            $calc = self::statusCalc($this->s($head, 'CALCULATEDSTATUS'), $this->s($head, 'CALCULATEDSTATUSTEXT'), $this->s($head, 'RESERVATIONSTATUS'));
             $status = match ($calc) {
                 0, 1, 7 => (int) $this->s($head, 'RESERVATIONSTATUS', '1') === 0 ? 'tentative' : 'confirmed',
                 2, 3, 4, 8 => 'in_house',
@@ -1665,7 +1788,9 @@ class FidelioImporter
             }
         }
 
+        $this->historyWritten = 0;
         $stats['raw_only'] = $this->storeRawOnly($past);
+        $stats['history'] = $this->historyWritten;
         // Aynı oda / aynı gece iki konaklayan (SHARENUMBER yok): yazılır ama uyarılır; liste mutabakatta (DoubleOccupancy)
         $double = DoubleOccupancy::find($this->propertyId, $this->property->current_business_date->toDateString(), $saved);
         $stats['double_booked'] = count($double);
@@ -2129,6 +2254,12 @@ class FidelioImporter
             $stats['read']++;
             $resIds = $this->reservations[(string) $this->s($row, 'RESERVATION_ID')] ?? [];
             $profileId = $this->current((string) $this->s($row, 'MULTIGUEST_PROFILE_ID'));
+            if (! $resIds && $profileId && ! $this->anonymized([$profileId])
+                && LegacyStays::accompany($this->propertyId, (string) $this->s($row, 'RESERVATION_ID'), (string) $this->s($row, 'MULTIGUEST_PROFILE_ID'), $profileId)) {
+                $stats['history'] = ($stats['history'] ?? 0) + 1;   // RS PMS'te olmayan geçmiş konaklamanın ek misafiri: profil kartında geçmişi
+
+                continue;
+            }
             if (! $resIds || ! $profileId) {
                 $stats['skipped']++;
 

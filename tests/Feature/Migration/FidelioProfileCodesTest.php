@@ -4,8 +4,6 @@ namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\LegacyRawRecords;
-use App\Domain\Profiles\Models\Profile;
-use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use App\Support\Database\ColumnLengths;
@@ -133,9 +131,9 @@ class FidelioProfileCodesTest extends DomainTestCase
 
     /**
      * Profil ham kaydı: 52 kolonun dolu olanları düz JSON (boş yazılmaz), kart numarasına benzeyen maskeli; RS PMS'te değişen ve
-     * yazılmayan kayıtta da yeniden okumada güncellenir; veri farkı sayacı bozulmaz; anonimleştirme siler.
+     * yazılmayan kayıtta da yeniden okumada güncellenir; veri farkı sayacı bozulmaz.
      */
-    public function test_profile_raw_record_is_kept_updated_and_anonymized(): void
+    public function test_profile_raw_record_is_kept_and_updated(): void
     {
         $row = $this->row('1', ['NAME1' => 'DEMIR', 'NAME2' => 'ALI', 'OCCUPATION' => '', 'PROFILELANGUAGE' => 'NULL', 'ANAADI' => 'AYSE',
             'COMMENTS' => 'kart 4111 1111 1111 1111 ile ödedi', 'EMAIL' => 'demir@example.test']);
@@ -159,11 +157,6 @@ class FidelioProfileCodesTest extends DomainTestCase
         $this->assertSame('DEMIR, ALİ', $this->profile('1')->display_name);
         $this->assertSame('ALI RIZA', LegacyRawRecords::get($this->property, 'profiles', '1')['common']['NAME2']);
         $this->assertSame(1, $seen());
-
-        app(ProfileAnonymizer::class)->anonymize(Profile::query()->findOrFail($id), null);
-        $this->assertNull(LegacyRawRecords::get($this->property, 'profiles', '1'));
-        $this->import([$row]);   // anonim profil yeniden okunmaz
-        $this->assertNull(LegacyRawRecords::get($this->property, 'profiles', '1'));
     }
 
     /** Çok satırlı kayıt (rezervasyon geceleri): ortak kolonlar bir kez, değişenler gece başına. */

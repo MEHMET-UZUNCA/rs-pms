@@ -4,6 +4,7 @@ namespace App\Domain\Profiles\Services;
 
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -36,7 +37,7 @@ class ProfileMergeService
      * bu listeye ya da SPECIAL'a bilinçli eklenir (test: test_every_table_referencing_profiles_is_reviewed_for_merge).
      */
     public const MOVE = ['pms_ar_accounts', 'pms_blocks', 'pms_bookings', 'pms_commissions', 'pms_currency_exchanges', 'pms_event_bookings', 'pms_folios',
-        'pms_guest_registrations', 'pms_invoices', 'pms_lost_found', 'pms_luggage', 'pms_payment_tokens', 'pms_postings', 'pms_profile_marketing_codes',
+        'pms_guest_registrations', 'pms_invoices', 'pms_legacy_stays', 'pms_lost_found', 'pms_luggage', 'pms_payment_tokens', 'pms_postings', 'pms_profile_marketing_codes',
         'pms_profile_memberships', 'pms_profile_negotiated_rates', 'pms_profile_preferences', 'pms_profile_relations', 'pms_profile_stats',
         'pms_reservation_guests', 'pms_reservations', 'pms_scan_inbox', 'pms_security_deposits', 'pms_turnaways', 'pms_vouchers'];
 
@@ -113,22 +114,6 @@ class ProfileMergeService
         DB::table('pms_profiles')->whereIn('id', $profileIds)->orderBy('id')->lockForUpdate()->pluck('id');
     }
 
-    /**
-     * Profil ve ona (doğrudan ya da zincirle; RS PMS'te ya da Fidelio'da) birleştirilmiş bütün profiller.
-     *
-     * @return list<int>
-     */
-    public static function chainIds(int $profileId): array
-    {
-        $ids = $level = [$profileId];
-        while ($level) {
-            $level = DB::table('pms_profiles')->whereIn('merged_into_id', $level)->whereNotIn('id', $ids)->pluck('id')->map(fn ($v) => (int) $v)->all();
-            array_push($ids, ...$level);
-        }
-
-        return $ids;
-    }
-
     /** $drop profilini $keep içine birleştirir. @return array<string, int> tablo => taşınan satır */
     public function merge(Profile $keep, Profile $drop, ?int $userId): array
     {
@@ -187,11 +172,22 @@ class ProfileMergeService
             // Diğer bütün bağlantılar: pms_profiles'a işaret eden yabancı anahtarlar
             // Kalan profilde aynı kayıt zaten varsa (aynı rezervasyonda iki kişi, aynı üyelik) yalnız o yineleyen satır silinir, gerisi taşınır
             // (HATA-14: önceden tablodaki bütün satırlar siliniyordu). İstatistikler toplanır.
+            // Silinen satırların tamamı birleştirme kaydına yazılır. keep ↔ drop bağlantısı taşınınca değişeceği için önceden okunur
+            $deleted = [];
+            $keepDeleted = function (array $rows) use (&$deleted) {
+                foreach ($rows as $table => $list) {
+                    $deleted[$table] = array_values(array_unique(array_merge($deleted[$table] ?? [], $list), SORT_REGULAR));
+                }
+            };
+            $keepDeleted(DeletedRows::snapshot(DB::table('pms_profile_relations')->whereIn('profile_id', [$keep->id, $drop->id])->whereIn('related_profile_id', [$keep->id, $drop->id])));
             foreach ($this->references() as [$table, $column]) {
                 if ($table === 'pms_profile_stats') {
+                    if (DB::table($table)->where('profile_id', $drop->id)->exists()) {   // toplanmadan önceki iki satır
+                        $keepDeleted(DeletedRows::snapshot(DB::table($table)->whereIn('profile_id', [$keep->id, $drop->id])->orderBy('profile_id')));
+                    }
                     $n = $this->mergeStats($keep->id, $drop->id);
                 } else {
-                    $this->dropDuplicates($table, $column, $keep->id, $drop->id);
+                    $keepDeleted($this->dropDuplicates($table, $column, $keep->id, $drop->id));
                     $n = DB::table($table)->where($column, $drop->id)->update([$column => $keep->id]);
                 }
                 if ($n) {
@@ -202,11 +198,14 @@ class ProfileMergeService
             $moved['pms_attachments'] = DB::table('pms_attachments')->where('attachable_type', 'profile')->where('attachable_id', $drop->id)->update(['attachable_id' => $keep->id]);
             // keep ↔ drop bağlantısı keep → keep olmaz
             DB::table('pms_profile_relations')->where('profile_id', $keep->id)->whereColumn('profile_id', 'related_profile_id')->delete();
-            DB::table('pms_profile_communications')->where('profile_id', $drop->id)->delete();
-            DB::table('pms_profile_identities')->where('profile_id', $drop->id)->delete();
+            $left = [DB::table('pms_profile_communications')->where('profile_id', $drop->id), DB::table('pms_profile_identities')->where('profile_id', $drop->id)];
+            $keepDeleted(DeletedRows::snapshot(...$left));   // kalan profilde aynısı olan iletişim ve belgeler
+            foreach ($left as $q) {
+                $q->delete();
+            }
 
             $drop->update(['merged_into_id' => $keep->id, 'merged_at' => now(), 'status' => 'merged', 'updated_by' => $userId]);
-            Audit::record('profile', $keep->id, 'merged', ['merged_profile' => $drop->id, 'name' => $drop->display_name], $moved, null, $keep->property_id);
+            Audit::recordOrFail('profile', $keep->id, 'merged', ['merged_profile' => $drop->id, 'name' => $drop->display_name] + $deleted, $moved, null, $keep->property_id);
 
             return array_filter($moved);
         });
@@ -221,7 +220,7 @@ class ProfileMergeService
                 ->when($row->valid_to, fn ($q) => $q->where(fn ($w) => $w->whereNull('valid_from')->orWhere('valid_from', '<=', $row->valid_to)))->exists();
             if ($overlap) {
                 DB::table('pms_profile_negotiated_rates')->where('id', $row->id)->delete();
-                Audit::record('profile', $keep->id, 'negotiated_rate_removed', (array) $row, null, 'merge: profil '.$dropId.' (kalan profilde çakışan aralık)', $keep->property_id);
+                Audit::recordOrFail('profile', $keep->id, 'negotiated_rate_removed', (array) $row, null, 'merge: profil '.$dropId.' (kalan profilde çakışan aralık)', $keep->property_id);
                 $dropped++;
             }
         }
@@ -229,9 +228,18 @@ class ProfileMergeService
         return $dropped;
     }
 
-    /** Düşen profilin, kalan profilde benzersiz anahtarın geri kalanı aynı olan satırlarını siler (yalnız çakışanlar). */
-    private function dropDuplicates(string $table, string $column, int $keepId, int $dropId): void
+    /**
+     * Düşen profilin, kalan profilde benzersiz anahtarın geri kalanı aynı olan satırlarını siler (yalnız çakışanlar).
+     *
+     * @return array<string, list<array<string, mixed>>> silinen satırlar
+     */
+    private function dropDuplicates(string $table, string $column, int $keepId, int $dropId): array
     {
+        $deleted = [];
+        $drop = function ($q) use (&$deleted, $table) {
+            array_push($deleted, ...(DeletedRows::snapshot($q)[$table] ?? []));
+            $q->delete();
+        };
         foreach (Schema::getIndexes($table) as $index) {
             if (! ($index['unique'] ?? false) || ! in_array($column, $index['columns'], true)) {
                 continue;
@@ -239,7 +247,7 @@ class ProfileMergeService
             $others = array_values(array_diff($index['columns'], [$column]));
             if (! $others) {
                 if (DB::table($table)->where($column, $keepId)->exists()) {
-                    DB::table($table)->where($column, $dropId)->delete();
+                    $drop(DB::table($table)->where($column, $dropId));
                 }
 
                 continue;
@@ -248,10 +256,12 @@ class ProfileMergeService
                 $key = array_combine($others, array_map(fn ($c) => $row->{$c}, $others));
                 $match = fn ($q) => collect($key)->each(fn ($v, $c) => $v === null ? $q->whereNull($c) : $q->where($c, $v));
                 if (DB::table($table)->where($column, $keepId)->where($match)->exists()) {
-                    DB::table($table)->where($column, $dropId)->where($match)->delete();
+                    $drop(DB::table($table)->where($column, $dropId)->where($match));
                 }
             }
         }
+
+        return $deleted ? [$table => $deleted] : [];
     }
 
     /** Konaklama istatistikleri: kalan profile eklenir (ilk / son konaklama genişler), düşen profilin satırı silinir. */

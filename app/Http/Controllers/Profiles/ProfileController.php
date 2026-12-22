@@ -7,6 +7,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileDuplicateService;
 use App\Domain\Profiles\Services\ProfileExtrasService;
+use App\Domain\Profiles\Services\ProfileHistory;
 use App\Domain\Profiles\Services\ProfileMergeService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Profiles\Services\ProfileStatistics;
@@ -74,19 +75,15 @@ class ProfileController extends Controller
     }
 
     /** Seçili profilin özeti ve konaklama geçmişi (alt panel). */
-    public function summary(Profile $profile): View
+    public function summary(Request $request, Profile $profile): View
     {
         $this->own($profile);
-        $column = match ($profile->type) {
-            'company' => 'company_profile_id', 'travel_agent' => 'agent_profile_id', 'source' => 'source_profile_id', 'group' => 'group_profile_id', default => 'profile_id'
-        };
+        $column = ProfileHistory::column($profile);
 
         return view('profiles._summary', [
             'profile' => $profile->load(['addresses', 'communications']),
-            'history' => ProfileStatistics::withRoomRevenue(DB::table('pms_reservations as r')->join('pms_profiles as g', 'g.id', '=', 'r.profile_id')->leftJoin('pms_rooms as rm', 'rm.id', '=', 'r.room_id')
-                ->leftJoin('pms_rate_codes as rc', 'rc.id', '=', 'r.rate_code_id')->where('r.'.$column, $profile->id)
-                ->orderByDesc('r.arrival_date')->limit(30)
-                ->get(['r.id', 'r.confirmation_number', 'r.arrival_date', 'r.departure_date', 'r.nights', 'r.status', 'r.property_id', 'r.currency_code', 'r.total_room_amount', 'g.display_name', 'rm.number as room', 'rc.code as rate_code'])),   // H2-6: geçmişte kaydedilmiş, gelecekte planlanan
+            // RS PMS rezervasyonları + Fidelio geçmiş konaklamaları (salt okunur), en yeni önce, sayfalı; H2-6: geçmişte kaydedilmiş, gelecekte planlanan
+            'history' => ProfileHistory::page($profile, (int) $request->query(ProfileHistory::PAGE, 1))->withPath(route('profiles.summary', $profile)),
             'extras' => app(ProfileExtrasService::class)->data($profile),
             'stats' => ProfileStatistics::for($profile->id, $column),   // Suite8 profil istatistiği
             'country' => fn (?string $code) => $code ? DB::table('pms_countries')->where('code', $code)->value(app()->getLocale() === 'tr' ? 'name_tr' : 'name_en') : null,
@@ -202,8 +199,14 @@ class ProfileController extends Controller
         if (! empty($data['address']['postal_code']) && GlobalSettings::value($p->id, 'profile', 'zip_upper_case')) {
             $data['address']['postal_code'] = mb_strtoupper($data['address']['postal_code']);
         }
-        // Kara liste (nedeni zorunlu) > Active? kutusu. Kara listeden çıkınca neden silinir.
-        $data['status'] = $request->boolean('blacklisted') ? 'blacklisted' : ($request->boolean('active') ? 'active' : 'inactive');
+        // Kara liste (nedeni zorunlu) > Active? kutusu. Kara listeden çıkınca neden silinir. Kutu işaretlenmedikçe Fidelio'dan gelen
+        // sonlandırılmış / birleştirilmiş durum korunur (ikisi de kutuda "aktif değil" görünür).
+        $data['status'] = match (true) {
+            $request->boolean('blacklisted') => 'blacklisted',
+            $request->boolean('active') => 'active',
+            in_array($profile?->status, ['terminated', 'merged'], true) => $profile->status,
+            default => 'inactive',
+        };
         if ($data['status'] !== 'blacklisted') {
             $data['blacklist_reason'] = null;
         }

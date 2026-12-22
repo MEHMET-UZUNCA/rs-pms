@@ -13,7 +13,8 @@ Fidelio'da yaklaşık **19 yıllık** veri var. Tamamı yeni sistemin canlı tab
 | İçerideki misafirler (geçiş anı) | `pms_reservations` (in_house) + açılış bakiyesi kaydı | Folyo bakiyesi tek "devir" kaydı olarak (`source = import`) |
 | Açık cari bakiyeler | `pms_ar_invoices` (açık kalemler) | Logo ile karşılaştırılarak |
 | Alınmış depozitolar | `pms_postings` (`ledger = deposit`) | |
-| Geçmiş konaklamalar, folyolar, faturalar | **Arşiv veritabanı** `rs_pms_archive` (salt okunur) | Misafir kartında "geçmiş konaklamalar" arşivden okunur |
+| Geçmiş konaklamalar | `pms_legacy_stays` (salt okunur, RS PMS rezervasyonu değil) | Profil kartında "Konaklama geçmişi" listesinde "Fidelio" etiketiyle (§ Geçmiş konaklamalar) |
+| Geçmiş folyolar, faturalar | **Arşiv veritabanı** `rs_pms_archive` (salt okunur) | |
 | Konaklama istatistikleri | `pms_profile_stats` (özet) + arşiv | |
 | Geçmiş muhasebe | Aktarılmaz | Zaten Logo'da |
 
@@ -381,7 +382,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   oda tipi sırasıyla kilitler; aynı anda çalışan ekran işlemi dilim bitene dek bekler, kilitlenme (1213) almaz. Onay numarası serisi
   dilimden önce, içerideki misafirin ilk folyosu dilimden sonra, ayrı kısa işlemlerde yazılır (seri satırı dilim boyunca kilitli kalmaz).
   Profil dilimleri (profil, kimlik bildirimi, bağ, kart, özet) ilgili profilleri id sırasıyla kilitler; profil birleştirme ve
-  anonimleştirme de önce rezervasyonları, sonra profilleri id sırasıyla kilitler. Anonimlik denetimi her adımda kilitten sonradır:
+  profil birleştirme de önce rezervasyonları, sonra profilleri id sırasıyla kilitler. Anonimlik denetimi her adımda kilitten sonradır:
   anonim profile alan, belge, bağ, kart ve ham kayıt yazılmaz.
   Her kayıtta denetim kilitten sonra, yazma denetimden sonradır (profilde profil → adres → iletişim → belge → iz; kart ve bağ kendi adımlarında): korunacak alanlar (elle değişen gruplar) ve durum kararı kilitten sonra yeniden bulunur; canlı eşitlemenin
   okumadan önce hesapladığı liste bunun üstüne eklenir, yerine geçmez. Oracle okuması sürerken personelin değiştirdiği kişi sayısı, yaptığı
@@ -391,8 +392,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   Hata metinleri (aktarım hata kaydı, imlecin son hatası, istek sonucu, canlı eşitleme notu, günlük) kişisel veri taşımaz: sorgu
   hatasında SQLSTATE, sürücü kodu, tablo ve kolon adı ile eski kimlik yazılır, SQL ve bağlı değerler yazılmaz; diğer hatalarda tırnak
   içindeki değerler (kesme işaretli adlar dahil), e-posta ve uzun numaralar "…" olur. Windows-1254 gelen metin UTF-8'e çevrilir; ileti boşsa
-  genel metin yazılır, istek yine "hata" olur. Profil anonimleştirilince o profilin eski hata kayıtlarındaki metin de
-  temizlenir, ham satır silinir.
+  genel metin yazılır, istek yine "hata" olur. (Önceki sürümün anonimleştirmede hata kaydı temizliği kaldırıldı; misafir verisi silinmez.)
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
   sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır. Kilit beklemesi aşımı (1205) ve kilitlenme (1213) satır hatası
   sayılmaz: anlık çakışmadır, parti (canlı eşitlemede tur) geri alınır, imleç ilerlemez ve parti hata sayılıp yeniden denenir.
@@ -454,7 +454,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Rezervasyon partisi:**
   - Misafir, şirket, acenta ya da ek misafir profili RS PMS'te yoksa önce o profiller kimlikle getirilir.
   - İleri tarihli iptaller ayara bağlıdır (varsayılan alınmaz). No-show alınmaz.
-  - Kesim gününden önce ayrılmış konaklamalar şimdilik okunur ama yazılmaz. Geçmiş konaklamalar salt okunur tarihçe olarak ayrı adımda gelecek.
+  - Kesim gününden önce ayrılmış konaklamalar rezervasyon olarak yazılmaz: ham kaydı ve salt okunur geçmiş satırı yazılır (aşağıda).
   - Personelin işi ezilmez (canlı eşitlemeyle aynı kural, `ManualChanges`): elle değişen tarih, oda, kişi sayısı ve fiyat korunur;
     elle kesinleşen opsiyonun durumu kalır; elle iptal / giriş / çıkış / no-show yapılmış rezervasyona hiç dokunulmaz. RS PMS'te
     hareket görmüş (aktarım dışı kayıt) rezervasyon da yazılmaz.
@@ -623,8 +623,8 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   (boşluk / tire ayraçlı olabilir) ve Luhn denetiminden geçen rakam dizisi saklanmadan önce maskelenir, son 4 hane kalır
   (üyelik kartı numaraları hariç). CSV'de `=`, `+`, `-`, `@` ile başlayan hücre `'` ile başlar (formül enjeksiyonu).
   KVKK: anonimleştirilmiş profilin rezervasyonlarında fark yine sayılır ama ham değer (BOOKER, misafir adı …) ne kayda ne örneklere yazılır.
-  Profil anonimleştirilirken profilin ve rezervasyonlarının ham değerleri `pms_legacy_extras`'tan silinir, aynı değerler kolon
-  örneklerinden çıkarılır (sayım değişmez). Başka otomatik silme yoktur.
+  Anonimleştirme kaldırıldı (kullanıcı kararı: misafir verisi hiçbir yoldan silinmez); önceki sürümde anonimleştirilmiş profile ve
+  rezervasyonlarına ham değer yine yazılmaz. Otomatik silme yoktur.
 - **Ham kayıt (bütün satır):** veri farkından ayrı olarak her profilin Fidelio'dan okunan bütün satırı `pms_legacy_raw_records`'ta düz
   JSON durur (`App\Domain\Migration\LegacyRawRecords`; varlıktan bağımsız, rezervasyon da kullanır). Biçim `{"view", "common", "rows"}`:
   tek satırlı kayıtta (profil, 52 kolon) dolu kolonlar `common`'da; çok satırlıda (rezervasyon geceleri) her satırda aynı olanlar bir kez
@@ -635,11 +635,44 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   **RS PMS'e alınmayan rezervasyonlar** (kesimden önce ayrılmış, çıkmış 5/6/9, no-show 13, alınmayan iptal) de okunur ve yalnız ham
   kaydı gece satırlarıyla yazılır: parti en yeniden en eskiye ilerler, Fidelio bunlar için yeniden okunmaz. Rezervasyon listesine,
   geceye, müsaitliğe, istatistiğe girmez; partinin sonucunda `raw_only` sayılır. Ham kayıt misafirin Fidelio profil numarasını da
-  tutar (`profile_legacy_id`): profil anonimleştirilince RS PMS'te rezervasyonu olmayan bu kayıtlar da silinir. Ölçüm (1000 geçmiş
+  tutar (`profile_legacy_id`). Ölçüm (1000 geçmiş
   rezervasyon, ortalama 4 gece, kolonların ~%60'ı dolu): ~2,5 KB / rezervasyon, tablo MariaDB'de ~3,8 MB; yazım MariaDB ~1,7–2 sn,
   SQLite ~0,4 sn.
-  Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Anonimleştirmede profilin,
-  ona birleştirilmiş bütün profillerin ve rezervasyonlarının ham kaydı silinir, değerleri kolon örneklerinden çıkarılır; deneme partisi iz bırakmaz.
+  Her okumada güncellenir, kayıt RS PMS'teki değişiklik yüzünden yazılmasa da; veri farkı sayaçlarını etkilemez. Deneme partisi iz bırakmaz.
+- **Fidelio birleştirmesi (MERGEDTO_PROFILE_ID → `merged_into_id`):** sonraki okumada boşalır ya da değişirse bağ kaldırılır / yeni hedefe
+  geçer, profil özetleri ayrılır. Yalnız kaynağı kesin bağda: önceki ham kayıttaki MERGEDTO bugünkü bağın hedefidir ve birleştirme RS PMS'te
+  yapılmamıştır (`merged_at` ham kayıttaki MERGETIME'a eşit ya da boş, değişiklik kaydında RS PMS birleştirmesi yok). Ötekine dokunulmaz;
+  var olan bağın üstüne de yazılmaz.
+- **Geçmiş konaklamalar (`pms_legacy_stays`, salt okunur):** RS PMS'e alınmayan çıkmış (5 / 6 / 9), no-show (13) ve iptal (12)
+  rezervasyonların sorgulanabilir özeti: Fidelio no (= onay no), CRS no, profil, geliş / ayrılış, gece, oda, oda tipi, fiyat kodu,
+  yetişkin / çocuk, tutar + para birimi, acenta / şirket, durum. Ham kayıtla aynı partide yazılır (sonuçta `history`); bu sürümden önce
+  aktarılmış ham kayıtlar için `php artisan pms:legacy-stays` Fidelio'ya bağlanmadan ham kayıtlardan kurar (yeniden çalıştırmak güvenli).
+  - RS PMS rezervasyonu değildir: `pms_reservations` / gece / folyo yazılmaz; doluluk, müsaitlik, istatistik, kasa, gece kapanışı ve
+    Simphony ad araması görmez. Profil istatistik satırı Fidelio toplamlarını zaten `pms_profile_stats`'tan alır: buradan toplanmaz.
+  - Durum aktarımla aynı kuraldan (`FidelioImporter::statusCalc`): durum metninde NO SHOW → no-show; RESERVATIONSTATUS 3 ya da
+    metinde CANCEL → iptal; yoksa CALCULATEDSTATUS.
+  - Tutar: gece tutarları toplamı (elle tutar önce) × oda sayısı (NOOFROOMS; çok odalı konaklama tek satır, kartta "3 oda"),
+    rezervasyonun para biriminde (yerel değilse dövizli kolonlar); iptal / no-show satırında tutar ve gece gösterilmez, konaklama
+    sayılmaz (Varsayılan (Suite8)).
+  - **Geçmiş kayıt hiçbir yoldan silinmez** (kullanıcı kararı; anonimleştirme yok). Rezervasyon başına tek görünen misafir satırı:
+    Fidelio'da misafir (PROFILE_ID) değişirse eski misafirin satırı `replaced` olur, kartlarda görünmez (misafir geri dönerse yeniden görünür).
+  - Aynı Fidelio rezervasyonu RS PMS'te varsa (ör. içeride aktarılıp eşitlemeyle çıkış yapmış) RS PMS kaydı kazanır: satır yazılmaz,
+    önceden yazılmışsa listede gösterilmez.
+  - Ek misafir (PRO_ISV_MULTIGUEST_LIST) geçmiş konaklamada kendi profiline `accompanying` satırı alır; paylaşan misafir zaten kendi
+    rezervasyonuyla gelir. Ek misafir satırı ham kayıtta olmadığı için `pms:legacy-stays` yeniden kurmaz, sonraki aktarım turu yazar.
+  - Profil kartı (yetki kartınki): RS PMS konaklamalarıyla tek liste, en yeni önce, 20'şer sayfa; Fidelio satırı etiketli, onay no
+    "Fidelio kaydı" ekranını açar (yalnız o profilin satırı). Şirket / acenta kartında Fidelio şirket / acenta numarasıyla misafir
+    satırları; grup / kaynak profilinde kaynakta bilgi yok.
+  - RS PMS birleştirmesinde kalan profile taşınır (asıl misafir ile ek misafiri birleşirse iki satır da kalır, kartta misafir satırı görünür). Fidelio'daki
+    birleştirme (merged_into_id) satırı taşımaz: kart ona birleştirilmiş profillerin satırlarını okuma anında bulur. Aktarım birleşik
+    profilin satırını kalan profile yazar; Fidelio birleştirmeyi geri alır ya da hedefini değiştirirse (`unlinkFidelioMerge`) satır
+    profile döner, yeni hedefin kartında okuma anında görünür. RS PMS'te açılmış şirket / acentaya birleştirilen Fidelio şirketi / acentasının numaralarıyla da aranır.
+  - Ham kaydı olmayan satırda "Fidelio kaydı" bağlantısı gösterilmez. Aktarım anonim işaretli profilin geçmişini yazmaz (önceki sürüm).
+  - Kartta RS PMS konaklamasının altında o konaklamanın trace / misafir istekleri (`pms_traces`), özel istekleri
+    (`pms_reservation_special_requests`) ve notları (açıklama, iç not, rezervasyon notları) görünür: misafir yeniden geldiğinde geçmiş
+    istekleri görülür. Fidelio'nun trace / tercih görünümleri henüz bilinmiyor; Fidelio satırında yok, aktarımı tahminle yazılmadı.
+  - Ölçüm (1000 geçmiş rezervasyon, 1–7 gece, TL / EUR, 200 profil): ham kayıt + geçmiş satırı birlikte MariaDB ~1,6 sn, SQLite
+    ~0,6 sn; `pms:legacy-stays` 1000 kayıt MariaDB ~1,5 sn; tablo ~96 KB; kart sayfası ~3 ms.
 - **"Fidelio kaydı" ekranı (profil ve rezervasyon kartı → *Fidelio kaydı* düğmesi, salt okunur):** ham kayıttaki her kolon, değeri,
   RS PMS karşılığı (`App\Domain\Migration\FidelioColumns`, docs/fidelio/kolon-kolon.md'nin kopyası; eşitliğini test denetler) ve
   **Kullanılmıyor** işareti (aktarımın o kayıtta okumadığı dolu kolon — veri farkı kaydı — ya da belgede "Kullanılmaz"). Belgede olmayan

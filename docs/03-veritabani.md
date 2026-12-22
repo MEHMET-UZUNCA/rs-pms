@@ -149,12 +149,31 @@ kbs_code VARCHAR(10) null ‹F: UYRUK_KODU›, phone_prefix, legacy_id ‹F: XCO
 ```
 id, property_id null, user_id null,
 auditable_type VARCHAR(100), auditable_id BIGINT,
-action               VARCHAR(30)             — created / updated / deleted / status_changed / reversed / printed / exported
+action               VARCHAR(30)             — created / updated / deleted / row_deleted / status_changed / reversed / printed / exported
 old_values, new_values JSON null
 reason_code_id FK null, note VARCHAR(500) null,
 business_date DATE null, ip VARCHAR(45), user_agent VARCHAR(255), created_at
 IX(auditable_type, auditable_id), IX(property_id, created_at)
 ```
+
+**Silinen satırın izi (`App\Support\Audit\DeletedRows`):** ekrandan silinen veri "silindi" kolonu taşımaz; silinmeden önce satırın bütün
+kolonları `old_values`'a yazılır. Okuma (kilitli), iz ve silme tek işlemdedir; iz yazılamazsa silme de geri alınır (`Audit::recordOrFail`; öteki
+kayıtlarda `Audit::record` asıl işlemi durdurmaz).
+
+| İşlem | Ne zaman | `old_values` |
+|---|---|---|
+| `row_deleted` | var olan kaydın alt satırı (rezervasyonun notu, profilin adresi, bloğun kota gecesi …); tür ve no üst kaydındır | `{"tablo": [satır, …]}` |
+| `deleted` | kaydın kendisi (oda, paket, politika, kayıp eşya …) | kaydın kolonları düz + alt satırlar `"tablo": [satır, …]` + bağı boşalan kayıtların no'ları |
+| `updated`, `day_type_calendar`, `day_type_deleted`, `rate_restriction` / `overbooking` kaydı | toplu yazılan takvim | ezilen ve silinen günler `{"tablo": [satır, …]}` |
+| `merged` (profil birleştirme, kalan profilde) | kalan profilde aynısı olduğu için silinen iletişim, belge, tercih, üyelik …; iki profil arasındaki bağlantı; toplanmadan önceki istatistikler | düşen profilin no'su ve adı + `"tablo": [satır, …]` |
+
+- `Audit::SECRET` kolonları (parola, erişim anahtarı, garanti kartının token, marka, son dört hane, son kullanma, ad alanları) ize yazılmaz.
+- Yeni bir silme eklenirken `DB::table(...)->delete()` yerine `DeletedRows::of` (alt satır) ya da `DeletedRows::record` (kaydın kendisi) kullanılır;
+  veritabanının CASCADE ile sileceği alt tablolar da sorgu olarak, üst kayıttan önce verilir.
+- `row_deleted` profili "RS PMS'te değişmiş" saymaz: Fidelio'dan yeniden okuma eskisi gibi sürer.
+- Hesapla yeniden üretilen satırlar (konaklama geceleri, gün sonu istatistiği, eşitleme partisi) bu kuralın dışındadır. Silinen veriyi taşıyan
+  kayıtlar (yukarıdaki işlemler) `delete_logs_after_days` temizliğinden muaftır (`DeletedRows::except`), süresiz kalır; öteki kayıtlar süresi dolunca silinir.
+  Yeni bir silme işlemi adı eklenirse `DeletedRows::ACTIONS`'a da eklenir.
 
 ---
 
@@ -1254,6 +1273,12 @@ pms_legacy_profile_stats: id, profile_id FK unique (Fidelio profiline karşılı
 pms_legacy_late_stays:    id, property_id FK, profile_id FK, reservation_legacy_id (tesis içinde tekil), nights, arrival_date,
                           departure_date, room_revenue, other_revenue, updated_at — istatistik kesiminden sonra Fidelio'da çıkış yapmış,
                           RS PMS'e gelmemiş konaklama; kalan profilin özetine eklenir (docs/06 §6.6)
+pms_legacy_stays:         id, property_id FK, legacy_system, legacy_id (Fidelio RESERVATION_ID), confirmation_number, external_reference,
+                          profile_legacy_id, profile_id FK null (birleştirmede taşınır), role (guest/accompanying/replaced), arrival_date,
+                          departure_date, nights, is_day_use, room_number, room_type_code, rate_code, adults, children, rooms, amount,
+                          currency_code, agent_legacy_id, agent_name, company_legacy_id, company_name, status (checked_out/no_show/
+                          cancelled), timestamps; unique (property_id, legacy_system, legacy_id, profile_legacy_id) — Fidelio geçmiş
+                          konaklaması, salt okunur, hiç silinmez; profil kartında listelenir, doluluk / istatistik / kasa görmez (docs/06)
 pms_fidelio_sync_requests: id, property_id FK, kind (batch/trial/test/estimate/balances/live/daily), entity null, user_id FK null,
                           status (queued/running/done/failed), result JSON metin, error, created_at, started_at, finished_at —
                           ekranın Fidelio işlem istekleri; zamanlayıcı ayrı süreçte kesin sınırla çalıştırır (docs/06 §6.6)

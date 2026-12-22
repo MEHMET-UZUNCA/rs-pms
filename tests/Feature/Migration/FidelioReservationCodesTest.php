@@ -251,7 +251,7 @@ class FidelioReservationCodesTest extends DomainTestCase
 
         // KVKK: anonimleştirilen misafirin rezervasyonu yeniden okununca ham kaydı yazılmaz
         DB::table('pms_profiles')->where('id', $this->res('851')->profile_id)->update(['anonymized_at' => now()]);
-        LegacyRawRecords::forget($this->property, 'reservations', ['851']);
+        DB::table(LegacyRawRecords::TABLE)->where('entity', 'reservations')->where('legacy_id', '851')->delete();
         $this->import($rows);
         $this->assertNull(LegacyRawRecords::get($this->property, 'reservations', '851'));
     }

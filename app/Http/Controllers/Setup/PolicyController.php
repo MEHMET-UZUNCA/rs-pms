@@ -8,6 +8,7 @@ use App\Domain\Reservations\Services\DepositPolicyService;
 use App\Http\Controllers\Controller;
 use App\Support\AmountInput;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -66,15 +67,14 @@ class PolicyController extends Controller
 
     public function destroy(string $type, int $id): RedirectResponse
     {
-        [$table, , $column] = self::TABLES[$type];
+        [$table, $rulesTable, $column] = self::TABLES[$type];
         $row = $this->policy($type, $id);
         $used = DB::table('pms_rate_codes')->where($column, $id)->exists() || DB::table('pms_event_bookings')->where($column, $id)->exists()
             || ($type === 'cancellation' && DB::table('pms_reservations')->where($column, $id)->exists());
         if ($used) {
             return back()->with('error', __('pms.pol.in_use', ['code' => $row->code]));
         }
-        DB::table($table)->where('id', $id)->delete();   // kurallar cascade
-        Audit::record($type.'_policy', $id, 'deleted', (array) $row, null, null, $this->p());
+        DeletedRows::record($type.'_policy', $id, $this->p(), DB::table($rulesTable)->where('policy_id', $id), DB::table($table)->where('id', $id));
 
         return redirect()->route('setup.policies.index', ['type' => $type])->with('status', __('pms.catalog.deleted', ['code' => $row->code]));
     }

@@ -13,7 +13,7 @@
     $languages = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'ru' => 'Русский', 'he' => 'עברית', 'ar' => 'العربية'];
     $docs = old('documents', $documents);
     $docTypes = \App\Domain\Profiles\Services\ProfileService::DOCUMENT_TYPES;
-    $active = old('active', $profile->status !== 'inactive' ? '1' : '0') === '1';
+    $active = old('active', ! in_array($profile->status, ['inactive', 'terminated', 'merged'], true) ? '1' : '0') === '1';
     $extraCount = $extras ? ['preference' => count($extras['preferences']), 'relation' => count($extras['relations']), 'membership' => count($extras['memberships']),
         'negotiated' => count($extras['negotiated']), 'marketing' => count($extras['marketing'])] : [];
     $blacklisted = old('blacklisted', $profile->status === 'blacklisted' ? '1' : '0') === '1';
@@ -111,7 +111,7 @@
         <div class="grid gap-3 content-start">
         <section class="win !min-h-fit p-3 grid grid-cols-[9rem_1fr] gap-x-2 gap-y-1.5 items-center content-start">
             <label for="active">{{ __('pms.prof.active') }}</label>
-            <label class="flex items-center gap-2"><input type="hidden" name="active" value="0"><input type="checkbox" id="active" name="active" value="1" @checked($active)></label>
+            <label class="flex items-center gap-2"><input type="hidden" name="active" value="0"><input type="checkbox" id="active" name="active" value="1" @checked($active)>@if (in_array($profile->status, ['terminated', 'merged'], true))<span class="text-muted" data-profile-status="{{ $profile->status }}">{{ __('pms.prof.statuses.'.$profile->status) }}</span>@endif</label>
             <label for="blacklisted" class="text-danger font-semibold">{{ __('pms.prof.statuses.blacklisted') }}</label>
             <label class="flex items-center gap-2"><input type="hidden" name="blacklisted" value="0"><input type="checkbox" id="blacklisted" name="blacklisted" value="1" @checked($blacklisted)></label>
             <label for="blacklist_reason">{{ __('pms.prof.blacklist_reason') }}</label>

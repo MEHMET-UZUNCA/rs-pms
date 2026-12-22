@@ -350,7 +350,7 @@ Canlıdan sonra her gün ve izleme cron'unda `pms:health` kullanılır.
 - [ ] Önbellek ortak: `CACHE_STORE=redis` ya da `database` (`array` olursa giriş sınırı, hesap kilidi ve API sınırı çalışmaz;
       Geçiş Merkezi → Ön koşullar "Ortak önbellek" ✓)
 - [ ] SMTP denendi (onay mektubu)
-- [ ] Rezervasyon seçenekleri, web kodları, KVKK saklama süresi, overbooking sınırları otelle girildi
+- [ ] Rezervasyon seçenekleri, web kodları, overbooking sınırları otelle girildi
 - [ ] Ekran ve klavye kabul testi (docs/13) otel bilgisayarlarında çalıştırıldı
 
 ## 15.9 CentOS Web Panel (CWP) üzerinde, `pms` hesabının altına kurulum
@@ -610,7 +610,7 @@ E2E_CSP_ENFORCE=0 npm run e2e    # CSP yalnız rapor kipinde (canlının bugünk
   ödeme; folyo yazdırma; çıkış; günübirlik çıkış (oda ücreti çıkışta yazılır); harcama hakkı alacaklı çıkış; Room Rack süzgeçleri (oda
   tipi, HK durumu, yalnız boş, dönem değişince süzgeç korunur); kat hizmeti durumu Dirty → Clean; Turndown listesi; kasa kapatma; gece
   kapanışı (amir onaylarıyla; SORU-31 uzatması dahil); kapanış rapor paketinin bütün raporları; Logo partisi indirme; kartta refakatçi
-  (çocuk, yaş); yeni profil; içerideki misafirin profilinde anonimleştirme reddi (KVKK); A/R hesabı ve ekstresi; kullanıcı listesi; genel
+  (çocuk, yaş); yeni profil; A/R hesabı ve ekstresi; kullanıcı listesi; genel
   ayarların bütün sekmeleri ve gece kapanışı sekmesinin değiştirilmeden kaydı.
 - **Her sayfada denetlenen:** belge yanıtı 200 (ya da yönlendirme), hiçbir istek 5xx değil, tarayıcı konsolunda hata ve sayfa
   (JavaScript) hatası yok, ekranda hata iletisi yok. CSP: herhangi bir konsol iletisinde "Content Security Policy" geçerse (uygulama

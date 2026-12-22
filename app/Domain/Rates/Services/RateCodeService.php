@@ -4,6 +4,7 @@ namespace App\Domain\Rates\Services;
 
 use App\Domain\Rates\Models\RateAmount;
 use App\Domain\Rates\Models\RateCode;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -67,8 +68,9 @@ class RateCodeService
             throw new RuntimeException(__('pms.rates.err_in_use'));
         }
         DB::transaction(function () use ($rate) {
-            $rate->amounts()->delete();
-            DB::table('pms_rate_code_room_types')->where('rate_code_id', $rate->id)->delete();
+            $amounts = DB::table('pms_rate_amounts')->where('rate_code_id', $rate->id);
+            DeletedRows::of('rate_code', $rate->id, (int) $rate->property_id, DB::table('pms_rate_amount_room_types')->whereIn('rate_amount_id', (clone $amounts)->pluck('id')), $amounts,
+                DB::table('pms_rate_code_room_types')->where('rate_code_id', $rate->id), DB::table('pms_promotion_rate_codes')->where('rate_code_id', $rate->id));
             $rate->forceDelete();
         });
     }
@@ -86,6 +88,7 @@ class RateCodeService
             } else {
                 $detail = RateAmount::create($data + ['rate_code_id' => $rate->id, 'created_by' => $userId]);
             }
+            DeletedRows::of('rate_amount', $detail->id, (int) $rate->property_id, DB::table('pms_rate_amount_room_types')->where('rate_amount_id', $detail->id)->whereNotIn('room_type_id', $roomTypeIds));
             $detail->roomTypes()->sync($roomTypeIds);
 
             return $detail->fresh('roomTypes');

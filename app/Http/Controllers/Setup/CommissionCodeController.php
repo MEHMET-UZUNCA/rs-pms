@@ -6,6 +6,7 @@ use App\Domain\Cashiering\Services\CommissionService;
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -67,11 +68,7 @@ class CommissionCodeController extends Controller
         if (DB::table('pms_profiles')->where('commission_code_id', $id)->exists() || DB::table('pms_commissions')->where('commission_code_id', $id)->exists()) {
             return back()->with('error', __('pms.comm.code_in_use', ['code' => $row->code]));
         }
-        DB::transaction(function () use ($id) {
-            DB::table('pms_commission_rules')->where('commission_code_id', $id)->delete();
-            DB::table('pms_commission_codes')->where('id', $id)->delete();
-        });
-        Audit::record('commission_code', $id, 'deleted', (array) $row, null, null, $p);
+        DeletedRows::record('commission_code', $id, $p, DB::table('pms_commission_rules')->where('commission_code_id', $id), DB::table('pms_commission_codes')->where('id', $id));
 
         return redirect()->route('setup.commission-codes.index')->with('status', __('pms.catalog.deleted', ['code' => $row->code]));
     }

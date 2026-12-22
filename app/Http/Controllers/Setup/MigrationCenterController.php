@@ -3,14 +3,15 @@
 namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
-use App\Support\Like;
-use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Center\MigrationCenter;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Center\SourceRegistry;
 use App\Domain\Migration\LegacyMissingCodes;
+use App\Domain\Migration\Sync\FidelioRequests;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -195,7 +196,8 @@ class MigrationCenterController extends Controller
 
     public function deleteStep(int $id): RedirectResponse
     {
-        DB::table('pms_migration_checklist')->where('property_id', app(Property::class)->id)->where('id', $id)->delete() ?: abort(404);
+        $p = app(Property::class)->id;
+        DeletedRows::record('migration_step', $id, $p, DB::table('pms_migration_checklist')->where('property_id', $p)->where('id', $id)) ?: abort(404);
 
         return back()->with('status', __('pms.migration.step_deleted'));
     }

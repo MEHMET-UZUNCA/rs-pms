@@ -29,6 +29,36 @@
   Yeni *Tamamlama* imleci (Ayarlar → Fidelio aktarımı; `pms:fidelio-complete`) aktarılmış profillere profilleri yeniden okumadan
   yalnız bu view'ları ekler: parti, duraklat / sürdür / baştan, aktarım kilidi altında, tekrarında çift kayıt yok. EN + TR.
   Belge: docs/06 §6.10, docs/fidelio/kolon-kolon.md. Test: `FidelioCompletionTest`. (M.U)
+- **Silinen verinin izi süresiz kalır:** eski kayıt temizliği (Kayıt günlüğünü sil, gün sonra) silinen satırın verisini taşıyan değişiklik
+  kayıtlarını (silme, profil birleştirme, ezilen takvim günleri) silmez. Öteki kayıtlar eskisi gibi temizlenir. (M.U)
+- **Silinen satır değişiklik kaydında kalır:** ekrandan silinen (ya da kaydederken listeden çıkarılan) satır, silinmeden önce alt satırlarıyla
+  birlikte bütün kolonlarıyla değişiklik kaydının eski değerlerine yazılır (işlem *Satır silindi* / *Silindi*), aynı işlemde: iz yazılamazsa
+  silme de olmaz. Rezervasyon (not, özel istek, ikram teslimi, sabit ücret, ek paket, kalem, oda özelliği, turndown, indirim bağı, garanti kartı),
+  profil (adres, iletişim, belge, tercih, üyelik, ilişki, pazarlama kodu), blok (kota geceleri, yönlendirme), kayıp eşya, geri çevrilen talep,
+  vardiya defteri, kayıtlı rapor, tanımlar (oda, oda tipi, paket, kalem, outlet, sezon, kategori, grup, politika, komisyon, indirim, muafiyet, kontrol
+  listesi, rol, Logo eşlemesi, geçiş adımı), fiyat kodu ve vergi bağları; fiyat kısıtlaması, overbooking ve gün tipi takviminde ezilen eski satırlar.
+  Profil birleştirmede silinen yineleyen satırlar ve toplanan istatistikler birleştirme kaydındadır. Parola, kart ve anahtar alanları yazılmaz.
+  Ekranlar değişmedi. Ayrıntı: docs/03 `pms_audit_logs`. (M.U)
+- **Anonimleştirme kodu kaldırıldı, Fidelio birleştirmesi geri alınınca geçmiş konaklama döner**: `ProfileAnonymizer` yalnız okuma
+  (önceki sürümde anonimleştirilmiş profile aktarım / tarama yazmaz) kısmına indi; silen / boşaltan metotlar ve testleri kalktı. Fidelio'da
+  birleştirme geri alınır ya da hedefi değişirse, birleşikken eski kalan profile yazılmış geçmiş konaklama satırları profile döner ve
+  doğru kartta görünür (Yazılımcı 3 incelemesi). (M.U)
+- **Geçmiş konaklamada istekler ve notlar; geçmiş kayıt silinmez**: profil kartının konaklama geçmişinde RS PMS konaklamasının altında
+  o konaklamanın trace / misafir istekleri, özel istekleri ve notları görünür (misafir yeniden geldiğinde "geçen sefer sert yastık
+  istedi" görülür). Fidelio geçmiş konaklama satırı hiçbir yoldan silinmez: Fidelio'da misafiri değişen rezervasyonun eski satırı
+  gizlenir, birleşen asıl + ek misafirin iki satırı da kalır (kartta bir kez), RS PMS'e alınan kaydın satırı listede gösterilmez.
+  Fidelio'nun trace / tercih aktarımı görünümleri bilinince ayrıca gelecek. (M.U)
+- **Fidelio geçmiş konaklamaları (Yazılımcı 3 incelemesi)**: durum aktarımla aynı kuraldan gelir (metinde NO SHOW / CANCEL ya da
+  RESERVATIONSTATUS 3 artık çıkmış görünmez); çok odalı konaklamada oda sayısı ve bütün odaların tutarı gösterilir; Fidelio'da misafiri
+  değişen rezervasyon eski misafirin kartında kalmaz; Fidelio'da birleşmiş profilin ve RS PMS'te açılmış acentaya birleşen Fidelio
+  acentasının geçmişi kaybolmaz; asıl misafir ile ek misafiri birleşince konaklama bir kez görünür; ham kaydı silinmiş satırda "Fidelio
+  kaydı" bağlantısı yok. (M.U)
+- **Fidelio geçmiş konaklamaları profil kartında**: RS PMS'e alınmayan çıkmış, no-show ve iptal Fidelio rezervasyonları artık profil
+  kartının "Konaklama geçmişi" listesinde RS PMS konaklamalarıyla birlikte, "Fidelio" etiketiyle, en yeni önce ve sayfalı görünür
+  (oda, gece, fiyat kodu, tutar + para birimi, durum); satır "Fidelio kaydı" ekranını açar. Salt okunurdur, RS PMS rezervasyonu olmaz:
+  doluluk, müsaitlik, istatistik, kasa ve gece kapanışı görmez, istatistik toplamları çift saymaz. Ek misafirin ve şirket / acenta
+  kartında da görünür; aynı rezervasyon RS PMS'te varsa RS PMS kaydı kazanır. Birleştirmede taşınır, geçmiş kayıt hiçbir yoldan silinmez. Daha önce
+  aktarılmış kayıtlar için `php artisan pms:legacy-stays` Fidelio'ya bağlanmadan ham kayıtlardan kurar. (M.U)
 - **Kur çekilemezse:** banka (varsayılan KKTC Merkez Bankası) cevap vermezse başka kaynağa kendiliğinden geçilmez, son kur geçerli kalır; Ayarlar →
   Döviz kurları artık `pms:health` ile aynı kuralla uyarır (son başarılı çekim saatiyle). Elle giriş açıktır. Test: `ExchangeRateTest`.
 - **Logo ve giriş fotoğrafı:** giriş ve şifre değiştirme ekranı otel fotoğrafıyla tam ekran, ortada logo ve kutu; üst çubukta küçük logo, ana sayfanın
@@ -49,7 +79,9 @@
   - Kart → Profiller ipucundaki "kimlik no profilde şifreli tutulur" cümlesi çıkarıldı (EN + TR); veri düz tutuluyor.
   Belge: docs/07. Test: `ReservationScreenFixesTest`. (M.U)
 - **Misafir verisi silinmez (otel kararı):** anonimleştirme kaldırıldı: profil kartındaki düğme, adres, `pms:anonymize-profiles` komutu, aylık
-  görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır.
+  görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır. Silen kod da kalktı (`ProfileAnonymizer`
+  yalnız önceden işaretlenmiş profili tanır; ham kayıt silme yolu yok).
+  Yükseltmede kullanılmayan `profiles.anonymize` yetki satırı ve rol bağları kalkar (`2026_12_30_110000`).
   Belge: docs/15, docs/27. Test: `PrivacyTest`. (M.U)
 - **Misafir kendiliğinden pasife alınmaz (otel kararı):** "gelmeyen misafiri pasif yap" (90 gün) ayarı ve gece işi kaldırıldı. Aktarılan
   profil Fidelio'daki açılış tarihini taşıdığından aktarımın ertesi gecesi eski misafirlerin hepsi pasife düşüp aramada gizlenirdi.
@@ -251,10 +283,12 @@
 - **FD-6: ters kayıt ve aktarım dövizi taşır:** ters kayıt, aktarım, bölme ve düzeltme satırları para birimini, döviz tutarını ve kuru
   kaybediyordu; iptal edilen EUR depozito iade edilebiliyor, elde duran TRY depozito iade edilemiyordu. Girişte depozito → misafir defteri
   aktarımı da para birimi başına yazılır. İade sınırı çevrilmiş ödemeyi alınmış saymaz (düzeltmeden önceki kayıtlarda da). Test: `FinanceFixesTest`.
-- **Anonimleştirme birleştirilmiş profillerin eski PMS verisini de siler (KVKK)**: anonimleştirilen profile birleştirilmiş bütün
-  profillerin (zincir; RS PMS'te ya da Fidelio'da birleştirilmiş) ve rezervasyonlarının Fidelio ham kaydı, veri farkı değerleri ve
-  örnekleri de silinir; önceden yalnız kalan profilinki siliniyordu. Birleştirilmiş profil Fidelio'dan yeniden okunursa atlanır, ham
-  verisi geri gelmez. (M.U)
+- **Profil durumu "Sonlandırılmış"**: Fidelio'dan sonlandırılmış (ACTIVE_STATUS 3) gelen profil listede ve kartta adıyla görünür; başka alanı
+  düzenlenip kaydedilince artık sessizce aktif olmaz (birleştirilmiş durum da). *Aktif* kutusu işaretlenirse aktif olur. (M.U)
+- **Fidelio'da geri alınan birleştirme**: MERGEDTO boşalır ya da değişirse aktarımın kurduğu birleştirme bağı kaldırılır / yeni hedefe
+  geçer ve konaklama özetleri ayrılır. RS PMS'te elle yapılan ya da kaynağı belirsiz birleştirmeye dokunulmaz; kaynak `merged_at` ile
+  Fidelio MERGETIME karşılaştırılarak ayırt edilir, eski değişiklik kaydı silinse de geçerlidir. CSV aktarımı profili, kalan profili ve
+  birleştirme hedefini id sırasıyla kilitler. (M.U)
 - **"Oda bekliyor" sayacı ve büyük CSV (Yazılımcı 3 incelemesi)**: Geçiş Merkezi'ndeki sayaç bekleyeni ilk turda da gösterir, eşitleme
   aralığı uzunken turlar arasında 0'a düşmez, oda boşalınca sonraki turda azalır ve rezervasyonu bir kez sayar. Değişiklik kaydı
   ekranının özeti aynı sayıyı kullanır: bir günden uzun süren bekleme artık 0 görünmez. Çift doluluk uyarısı rezervasyonları 1000'erlik
