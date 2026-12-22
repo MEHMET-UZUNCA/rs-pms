@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Veri farkı "görülen" sayacı ve "Yenileri al"** (inceleme 12): görülen kayıt sayısı yeniden aktarılan (rapordan önce gelmiş) kayıtları da
+  bir kez sayar, çift saymaz; *Yenileri al* servis tarafında da yalnız bitmiş varlıkta çalışır. (M.U)
 - **Fidelio partisi ayrı süreçte, kesin süre sınırıyla** (inceleme 11): `pdo_odbc` sorgu zaman aşımını uygulamaz (docs/06 düzeltildi).
   Her parti kendi PHP sürecinde (`pms:fidelio-batch`) 900 sn sınırla çalışır; aşılırsa süreç durdurulur, hiçbir şey yazılmaz, parti
   yarıya iner. Kilit üst süreçte, süreç yaşadıkça tutulur (çocuk sahip anahtarıyla devralır). Oracle profil sınırı

@@ -231,7 +231,7 @@ class FidelioSyncService
                 ? ['phase' => self::firstPhase('profiles', (string) $c->strategy), 'last_id' => null, 'last_key' => null, 'in_house_ids' => null]
                 : throw new \InvalidArgumentException(__('pms.fidelio_sync.err_skip_in_house')),
             // Yenileri al: önceki başlangıçtan büyük (aktarım sürerken açılmış) kayıtlar; en büyük kimlik yeniden okunur
-            'catchup' => $c->strategy === 'id' && $c->start_id !== null
+            'catchup' => $c->status === 'done' && $c->strategy === 'id' && $c->start_id !== null   // yalnız bitmiş varlıkta (ekranla aynı kural)
                 ? ['status' => 'active', 'phase' => 'id', 'floor_id' => $c->start_id, 'start_id' => null, 'last_id' => null, 'failures_in_row' => 0, 'last_error' => null]
                 : throw new \InvalidArgumentException(__('pms.fidelio_sync.err_catchup')),
             'restart' => ['status' => $c->status === 'stopped' ? 'stopped' : 'active', 'phase' => self::firstPhase($entity, (string) $c->strategy), 'last_key' => null, 'last_id' => null,

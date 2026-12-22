@@ -630,4 +630,35 @@ class FidelioReviewFixesTest extends DomainTestCase
             FidelioSyncService::$isolate = null;
         }
     }
+
+    /** 12: "görülen" yeniden aktarılan (veri farkı raporundan önce gelmiş) kayıtları da bir kez sayar; "Yenileri al" yalnız bitmiş varlıkta. */
+    public function test_seen_counts_reimported_records_once_and_catchup_requires_done(): void
+    {
+        $this->source = new FakeFidelioSource($this->dense(12));
+        $this->app->instance(FidelioSource::class, $this->source);
+        $seen = fn () => (int) DB::table('pms_legacy_field_gaps')->where('entity', 'profiles')->where('kind', 'seen')->sum('non_empty');
+        $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+        $this->assertSame(12, $seen());
+        // Rapor gelmeden önce aktarılmış gibi: sayaç ve kayıt izleri yok
+        DB::table('pms_legacy_field_gaps')->where('entity', 'profiles')->delete();
+        DB::table('pms_legacy_extras')->where('entity', 'profiles')->delete();
+        $this->restart('profiles');
+        $this->batchUntilDone('profiles');
+        $this->assertSame(12, $seen());   // güncellenenler de bir kez
+        $this->restart('profiles');
+        $this->batchUntilDone('profiles');
+        $this->assertSame(12, $seen());   // yeniden aktarım çift saymaz
+
+        $sync = app(FidelioSyncService::class);
+        $this->restart('profiles');
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['batch_size' => 5]);
+        $sync->runBatch($this->property, 'profiles');
+        $this->assertNotSame('done', $sync->cursor($this->property, 'profiles')->status);
+        try {
+            $sync->control($this->property, 'profiles', 'catchup');
+            $this->fail('bitmemiş varlıkta yenileri al reddedilmeli');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame(__('pms.fidelio_sync.err_catchup'), $e->getMessage());
+        }
+    }
 }

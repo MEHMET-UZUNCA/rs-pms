@@ -188,7 +188,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   bütün view'ı sıralayan sorgu da reddedilir. İstisnalar bilinçlidir ve tek değer döner: `MAX(kimlik)` (başlangıç, bir kez) ve elle
   *Toplamı say* (`COUNT`, onaylı). *Bağlantıyı dene* sayım yapmaz: `SELECT 1 FROM DUAL WHERE ROWNUM <= 1` ve profil view'ından tek satır.
 - **Aktarım sürerken açılan kayıtlar:** başlangıçtaki en büyük kimlikten sonra Fidelio'da açılan profiller ilk geçişte gelmez. Basit yol:
-  varlık *Bitti* olunca *Yenileri al* önceki başlangıcı taban yapar, en büyük kimliği yeniden okur ve yalnız aradaki kimlikleri aktarır.
+  varlık *Bitti* olunca (yalnız o zaman; servis de denetler) *Yenileri al* önceki başlangıcı taban yapar, en büyük kimliği yeniden okur ve yalnız aradaki kimlikleri aktarır.
   Geçiş gecesine dek değişen kayıtları canlı eşitleme (Geçiş Merkezi, §6.7) ve geçiş gecesinin son *Yenileri al* turu getirir.
 - **Canlı eşitlemenin Fidelio sorguları** sık çalışır. Tek bir `OR` süzgeci (içeride OR geliş OR çıkış OR değişen) indeks kullanamaz ve her
   turda view'ı tarar; bu yüzden dört ayrı sorgu, her biri kendi aralığıyla: içeridekiler (geliş son 60 gün), dün–N gün gelişler,
@@ -401,7 +401,8 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   - *Birden çok değer:* e-postada iki `@`, telefon / faksta `;`, `,` ya da ` / `.
   - *Fidelio'da yeni kolon / Fidelio'dan kalkan kolon:* view'ın kolon listesi ilk görüldüğünde saklanır, sonra değişirse uyarı.
 - **Sayım:** kayıt başına bir kez. Kaydın fark listesi `pms_legacy_extras.issues`'ta durur; yeniden aktarımda sayaç yalnız farkla
-  değişir (çift sayım yok). Değer Fidelio'da düzelirse sayaç düşer, ham kayıt silinir.
+  değişir (çift sayım yok). Değer Fidelio'da düzelirse sayaç düşer, ham değer silinir. "Görülen kayıt" (`seen`) her kayıt için bir kez
+  artar: yeni kayıtta da, rapordan önce aktarılmış olup yeniden aktarılanda da; farksız kaydın da boş iz satırı kalır, ikinci kez sayılmaz.
 - **Ham değer:** kayıt başına `pms_legacy_extras.data` (kolon → Fidelio'daki değer, kesilmeden). Kişisel veri içerebilir: ekran ve CSV
   yalnız geçiş yetkisiyle açılır, örnekler maskesizdir (kolonun ne taşıdığını görmek için). Tek istisna kart numarası: 13-19 haneli
   (boşluk / tire ayraçlı olabilir) ve Luhn denetiminden geçen rakam dizisi saklanmadan önce maskelenir, son 4 hane kalır

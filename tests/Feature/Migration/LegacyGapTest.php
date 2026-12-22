@@ -47,14 +47,14 @@ class LegacyGapTest extends DomainTestCase
             json_decode(DB::table('pms_legacy_extras')->where('legacy_id', '1')->value('data'), true));
         $this->assertSame(120, mb_strlen(json_decode(DB::table('pms_legacy_extras')->where('legacy_id', '2')->value('data'), true)['NAME1']));   // ham değer tam
 
-        // Yeniden aktarım çift saymaz; değer düzelince sayaç düşer, ham kayıt silinir
+        // Yeniden aktarım çift saymaz; değer düzelince sayaç düşer, ham değer silinir ("görüldü" izi boş kalır)
         $this->import($rows);
         $this->assertSame($expected, $this->gaps());
         $rows[0] = self::row('1');
         $this->import($rows);
         $this->assertSame(1, $this->gaps()['HOBBY|unmapped']);
         $this->assertSame(0, $this->gaps()['EMAIL|multi_value']);
-        $this->assertFalse(DB::table('pms_legacy_extras')->where('legacy_id', '1')->exists());
+        $this->assertSame(['{}', '[]'], array_values((array) DB::table('pms_legacy_extras')->where('legacy_id', '1')->first(['data', 'issues'])));
 
         // Fidelio'da kolon eklenir / kalkar: şema uyarısı
         $this->app->forgetInstance(FidelioImporter::class);

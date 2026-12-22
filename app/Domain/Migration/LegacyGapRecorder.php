@@ -44,7 +44,8 @@ class LegacyGapRecorder
             return;
         }
         $this->schema($entity, $view, array_keys($rows[0]));
-        if ($created) {
+        $old = DB::table('pms_legacy_extras')->where('property_id', $propertyId)->where('entity', $entity)->where('legacy_id', $legacyId)->first();
+        if (! $old) {   // kayıt başına bir kez (yeni ya da rapordan önce aktarılmış): iz satırı farksız kayıtta da kalır
             $this->add($entity, $view, '*', 'seen', '', 1);
         }
         $values = [];
@@ -79,7 +80,6 @@ class LegacyGapRecorder
             $now = array_map(self::maskCards(...), $now);
         }
 
-        $old = DB::table('pms_legacy_extras')->where('property_id', $propertyId)->where('entity', $entity)->where('legacy_id', $legacyId)->first();
         $before = $old ? array_flip((array) json_decode((string) $old->issues, true)) : [];
         foreach ($now as $key => $v) {
             [$column, $kind] = explode('|', $key, 2);
@@ -89,19 +89,12 @@ class LegacyGapRecorder
             [$column, $kind] = explode('|', (string) $key, 2);
             $this->add($entity, $view, $column, $kind, '', -1);
         }
-        if (! $now) {
-            if ($old) {
-                DB::table('pms_legacy_extras')->where('id', $old->id)->delete();
-            }
-
-            return;
-        }
         $data = [];
         foreach ($now as $key => $v) {
             $data[explode('|', $key, 2)[0]] = $v;
         }
-        DB::table('pms_legacy_extras')->updateOrInsert(['property_id' => $propertyId, 'entity' => $entity, 'legacy_id' => $legacyId],
-            ['data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'issues' => json_encode(array_keys($now)), 'updated_at' => now()]);
+        DB::table('pms_legacy_extras')->updateOrInsert(['property_id' => $propertyId, 'entity' => $entity, 'legacy_id' => $legacyId],   // farksızda boş: "görüldü" izi
+            ['data' => json_encode((object) $data, JSON_UNESCAPED_UNICODE), 'issues' => json_encode(array_keys($now)), 'updated_at' => now()]);
     }
 
     /** Sayaçları yazar (parti sonunda, aynı işlemde). */
