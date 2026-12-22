@@ -92,8 +92,11 @@ class HouseStatusService
         $paid = (clone $tonight())->where('n.is_complimentary', false)->where('n.is_house_use', false);
         // FD-11: dövizli gece otel para birimine çevrilir; kuru girilmemiş gece ortalamaya girmez. Paylaşımlı oda tek oda (oda başına toplam).
         $rate = '('.ExchangeRateService::rateCodeRateSql($propertyId, 'n.currency_code', 'n.stay_date', "CASE WHEN n.status = 'posted' THEN NULLIF(n.exchange_rate, 0) END").')';
-        $byRoom = (clone $paid)->where('n.adults', '>', 0)->whereRaw("{$rate} IS NOT NULL")->groupByRaw('CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END')
-            ->selectRaw("SUM(n.amount * {$rate}) AS gross, SUM(n.net_amount * {$rate}) AS net, SUM(n.amount * {$rate}) / (SUM(n.adults) + 0.0) AS gross_pp, SUM(n.net_amount * {$rate}) / (SUM(n.adults) + 0.0) AS net_pp")->get();
+        // Kur alt sorgusu önce gece başına hesaplanır: MariaDB (ONLY_FULL_GROUP_BY) onu oda gruplaması içinde kabul etmez.
+        $nights = (clone $paid)->where('n.adults', '>', 0)
+            ->selectRaw("CASE WHEN r.share_group_id IS NULL THEN -r.id ELSE r.share_group_id END AS room_key, n.amount, n.net_amount, n.adults, {$rate} AS rate");
+        $byRoom = DB::query()->fromSub($nights, 'x')->whereNotNull('x.rate')->groupBy('x.room_key')
+            ->selectRaw('SUM(x.amount * x.rate) AS gross, SUM(x.net_amount * x.rate) AS net, SUM(x.amount * x.rate) / (SUM(x.adults) + 0.0) AS gross_pp, SUM(x.net_amount * x.rate) / (SUM(x.adults) + 0.0) AS net_pp')->get();
         $avg = (object) ['gross' => $byRoom->avg('gross'), 'net' => $byRoom->avg('net'), 'gross_pp' => $byRoom->avg('gross_pp'), 'net_pp' => $byRoom->avg('net_pp')];
         $inHouse = $tonightCount($tonight());
         $endOfDay = [
