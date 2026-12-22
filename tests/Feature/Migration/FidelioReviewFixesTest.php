@@ -15,7 +15,6 @@ use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
 use App\Domain\Migration\Sync\RowCapException;
 use App\Domain\Profiles\Models\Profile;
-use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Domain\Profiles\Services\ProfileMergeService;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Profiles\Services\ProfileStatistics;
@@ -308,8 +307,12 @@ class FidelioReviewFixesTest extends DomainTestCase
         $src->identities = [['PROFILE_ID' => 31, 'TCKIMLIKNO' => '10000000146', 'UYRUGU' => 'TC']];
         $this->assertSame('done', $this->batchUntilDone('profiles')->status);
         $profile = Profile::query()->where('legacy_id', '31')->firstOrFail();
-        app(ProfileAnonymizer::class)->anonymize($profile, null);
         $p = $profile->id;
+        // Önceki sürümde anonimleştirilmiş profil (anonimleştirme kaldırıldı): kişisel alanları ve alt kayıtları boş, anonymized_at dolu
+        DB::table('pms_profiles')->where('id', $p)->update(['last_name' => 'Anonim', 'first_name' => null, 'birth_date' => null, 'tax_number' => null, 'anonymized_at' => now()]);
+        foreach (['pms_profile_communications', 'pms_profile_addresses', 'pms_profile_identities', 'pms_profile_memberships'] as $t) {
+            DB::table($t)->where('profile_id', $p)->delete();
+        }
         DB::table('pms_profile_relations')->where(fn ($q) => $q->where('profile_id', $p)->orWhere('related_profile_id', $p))->delete();   // personel bağları da kaldırdı
 
         $src->cards = [['PROFILE_ID' => 31, 'CARDROLE' => 3, 'CARDVALUE' => 'VAT-9', 'SHORTDESC' => 'VAT']];
@@ -774,28 +777,22 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertSame(3, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->whereIn('legacy_id', ['41', '42', '43'])->count());
     }
 
-    /** Y6: anonimleştirilmiş profilin rezervasyonundaki ad içeren ham alanlar veri farkına yazılmaz; anonimleştirme var olanları temizler. */
+    /** Y6: anonimleştirilmiş (önceki sürüm) profilin rezervasyonundaki ad içeren ham alanlar veri farkına yazılmaz. */
     public function test_anonymized_profile_raw_values_leave_the_gap_report(): void
     {
         $this->profileSource(['31'], ['31' => ['HOBBYNOTE' => 'Ayşe Yılmaz notu']]);
         $this->assertSame('done', $this->batchUntilDone('profiles')->status);
         $rows = fn () => $this->rows('711', $this->d(-20), $this->d(-18), 0, null, ['PROFILE_ID' => 31, 'BOOKER' => 'Ayşe Yılmaz', 'GUESTNAMEX' => 'Ayşe Yılmaz (ikinci)']);
-        app(FidelioImporter::class)->importFrom('reservations', $this->property, $rows(), 'test', ['from' => $this->d(-60)]);
         $raw = fn () => DB::table('pms_legacy_extras')->where('property_id', $this->property)->pluck('data')->implode(' ')
             .' '.DB::table('pms_legacy_field_gaps')->where('property_id', $this->property)->pluck('examples')->implode(' ');
-        $this->assertStringContainsString('Yılmaz', self::plain($raw()));   // önce: ham değer var
-
         $profile = Profile::query()->where('legacy_id', '31')->firstOrFail();
-        DB::table('pms_reservations')->where('profile_id', $profile->id)->update(['status' => 'checked_out']);
-        app(ProfileAnonymizer::class)->anonymize($profile, null);
-        $this->assertStringNotContainsString('Yılmaz', self::plain($raw()), 'anonimleştirme ham değerleri temizler');
-        $this->assertSame(1, (int) DB::table('pms_legacy_field_gaps')->where('column_name', 'GUESTNAMEX')->where('kind', 'unmapped')->value('non_empty'));   // sayım kalır
+        DB::table('pms_profiles')->where('id', $profile->id)->update(['anonymized_at' => now()]);   // önceki sürümde anonimleştirilmiş
 
-        // Yeniden aktarım ham değeri geri yazmaz
         app(FidelioImporter::class)->importFrom('reservations', $this->property, $rows(), 'test', ['from' => $this->d(-60)]);
+        $this->assertStringNotContainsString('Yılmaz (ikinci)', self::plain($raw()), 'anonim profilin rezervasyonunda ham ad yazılmaz');
         $this->restart('profiles');
         $this->batchUntilDone('profiles');
-        $this->assertStringNotContainsString('Yılmaz', self::plain($raw()));
+        $this->assertStringNotContainsString('Yılmaz (ikinci)', self::plain($raw()));
     }
 
     private static function plain(string $s): string
@@ -1310,16 +1307,6 @@ class FidelioReviewFixesTest extends DomainTestCase
         }
         $this->assertStringContainsString('1213', (string) $c->last_error);
         Log::shouldNotHaveReceived('warning', [\Mockery::on(fn ($m) => str_contains((string) $m, 'KARAKAYALI') || str_contains((string) $m, 'ZEYNEPOVA'))]);
-
-        // Eski (önceki sürümün yazdığı) hata kaydı: anonimleştirme temizler
-        $batch = (int) DB::table('pms_legacy_import_errors')->where('legacy_id', '77')->value('batch_id');
-        DB::table('pms_legacy_import_errors')->insert(['batch_id' => $batch, 'legacy_id' => '78', 'created_at' => now(),
-            'error' => 'SQLSTATE[23000]: Integrity constraint violation: 19 UNIQUE constraint failed (Connection: sqlite, SQL: update "pms_profiles" set "last_name" = KARAKAYALI, "first_name" = BURCU where "id" = 2)',
-            'payload' => json_encode(['NAME1' => 'KARAKAYALI'])]);
-        app(ProfileAnonymizer::class)->anonymize(Profile::query()->where('legacy_id', '78')->firstOrFail(), null);
-        $old = DB::table('pms_legacy_import_errors')->where('legacy_id', '78')->get();
-        $this->assertStringNotContainsString('KARAKAYALI', $old->pluck('error')->implode(' ').$old->pluck('payload')->implode(' '));
-        $this->assertStringContainsString('SQLSTATE[23000]', $old->pluck('error')->implode(' '));
     }
 
     /** A3: çocuk süreç sinyalle ölürse (gerçek kill -9) parti hatalı sayılır; imleç ve istek "çalışıyor"da kalmaz, hemen kapanır. */

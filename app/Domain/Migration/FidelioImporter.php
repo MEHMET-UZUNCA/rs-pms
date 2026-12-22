@@ -831,6 +831,12 @@ class FidelioImporter
         $survivors = $this->survivorsOf($id);
         DB::table('pms_profiles')->where('id', $id)->update(['merged_into_id' => null, 'merged_at' => self::dateTime($mergeTime)]);
         DB::table('pms_profiles')->where('id', $id)->where('status', 'merged')->update(['status' => 'active']);
+        // Fidelio geçmiş konaklamaları: zincir izlenerek eski kalan profile yazılmış satırlar bu profile döner (kendisinin ve ona
+        // birleştirilmişlerin Fidelio numaralarıyla); yeni hedefe bağlanırsa kart okuma anında izler (ProfileHistory). Satır silinmez.
+        if ($survivors && ($numbers = LegacyStays::legacyIdsOf($id))) {
+            DB::table(LegacyStays::TABLE)->where('property_id', $this->propertyId)->where('legacy_system', self::SYSTEM)->whereIn('profile_legacy_id', $numbers)
+                ->whereIn('profile_id', $survivors)->update(['profile_id' => $id, 'updated_at' => now()]);
+        }
         // Özetler ayrılır: eski kalan profilden düşer, profilin kendisine döner
         if (DB::table('pms_legacy_profile_stats')->where('profile_id', $id)->exists() || DB::table('pms_legacy_late_stays')->where('profile_id', $id)->exists()) {
             $this->restat((int) end($survivors));
@@ -968,7 +974,6 @@ class FidelioImporter
 
     public const SHARE_TABLE = 'pms_legacy_share_numbers';
 
-    /** Günübirlik: Fidelio CALCULATEDSTATUS 7 / 8 ya da geliş = ayrılış. */
     /**
      * Rezervasyonun etkin Fidelio durumu: durum metninde NO SHOW → 13; RESERVATIONSTATUS 3 ya da metinde CANCEL → 12 (Fidelio iptal);
      * yoksa CALCULATEDSTATUS. Aktarım ve geçmiş konaklama (LegacyStays) aynı kuralı kullanır.
@@ -987,6 +992,7 @@ class FidelioImporter
         return (int) trim((string) $calc);
     }
 
+    /** Günübirlik: Fidelio CALCULATEDSTATUS 7 / 8 ya da geliş = ayrılış. */
     public static function dayUse(int $calc, ?string $arrival, ?string $departure): bool
     {
         return in_array($calc, [7, 8], true) || ($arrival !== null && $arrival === $departure);

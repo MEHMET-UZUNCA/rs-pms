@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 /**
  * Fidelio geçmiş konaklamalarını (pms_legacy_stays) var olan ham kayıtlardan kurar: Fidelio'ya bağlanmaz, yeniden okuma gerekmez.
  * Bu sürümden önce aktarılmış geçmiş / çıkmış / no-show / iptal rezervasyonlar için bir kez çalıştırılır; yeniden çalıştırmak güvenli
- * (satır güncellenir; RS PMS'te rezervasyonu olan ya da profili anonim olan kaydın satırı silinir).
+ * (satır güncellenir; RS PMS'te rezervasyonu olan kayıt yazılmaz; hiçbir satır silinmez).
  */
 class LegacyStaysRebuild extends Command
 {

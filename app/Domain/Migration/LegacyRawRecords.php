@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  * - Kart numarasına benzeyen değer (13–19 hane, Luhn) maskelenir (üyelik kartı view'ı hariç).
  * - Her okumada güncellenir; kayıt RS PMS'teki değişiklik yüzünden yazılmasa da (ekran "Fidelio'da ne var" gösterir).
  *   Veri farkı sayaçlarından (LegacyGapRecorder, pms_legacy_extras) ayrıdır: ham kaydın yazılması sayaçları etkilemez.
- * - Anonimleştirilen profilin ve rezervasyonlarının ham kaydı silinir (ProfileAnonymizer); anonim profil yeniden okunmaz.
+ * - Anonimleştirme kaldırıldı (kullanıcı kararı: misafir verisi silinmez); önceki sürümde anonimleştirilmiş profil yeniden okunmaz.
  */
 class LegacyRawRecords
 {

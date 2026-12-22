@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Anonimleştirme kodu kaldırıldı, Fidelio birleştirmesi geri alınınca geçmiş konaklama döner**: `ProfileAnonymizer` yalnız okuma
+  (önceki sürümde anonimleştirilmiş profile aktarım / tarama yazmaz) kısmına indi; silen / boşaltan metotlar ve testleri kalktı. Fidelio'da
+  birleştirme geri alınır ya da hedefi değişirse, birleşikken eski kalan profile yazılmış geçmiş konaklama satırları profile döner ve
+  doğru kartta görünür (Yazılımcı 3 incelemesi). (M.U)
 - **Geçmiş konaklamada istekler ve notlar; geçmiş kayıt silinmez**: profil kartının konaklama geçmişinde RS PMS konaklamasının altında
   o konaklamanın trace / misafir istekleri, özel istekleri ve notları görünür (misafir yeniden geldiğinde "geçen sefer sert yastık
   istedi" görülür). Fidelio geçmiş konaklama satırı hiçbir yoldan silinmez: Fidelio'da misafiri değişen rezervasyonun eski satırı
