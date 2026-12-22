@@ -21,6 +21,29 @@
   `pms:fidelio-folio`): kimlik pencereleriyle en büyükten küçüğe, yalnız SELECT, tekil, başlat / duraklat / sürdür / baştan; rezervasyon
   aktarımı bitmeden ve hazırlanan varlıkken başlamaz. Kart numaraları maskeli; tipe uymayan ve yeni kolon değerleri `extra`'da. 1 milyon satır
   tahmini docs/06 §6.11. (M.U)
+- **Tamamlama: geçmiş konaklamaların promosyon / sanal numarası, envanter en eski güne kadar, boş kimlikli satır (Dev2 incelemesi):**
+  rezervasyona alınmamış Fidelio konaklamalarının (geçmiş konaklama ham kayıtları) gece promosyonları ve sanal numaraları yeni *geçmiş
+  konaklama* aşamasında okunur, ham kayıtta saklanır. Envanter boş dilimde değil Fidelio'nun en eski gününde (MIN(DDATE), turda bir kez)
+  biter; okunamazsa 12 boş dilim / 1990. Kimliği ya da günü boş satır içeriğiyle (özet anahtarıyla) ham kayıtta, veri farkında. Tek
+  gecenin promosyonu ve sanal numarası tavanı aşarsa sayfalanır. `available` eksiye düşmez; tamamlamanın yazdığı gün (`legacy_system`)
+  yeniden okumada güncellenir, RS PMS satırı korunur. Gece promosyon satırı promosyon + kural koduyla (harfe duyarlı) eşlenir: kural adı
+  değişince çift satır olmaz (Dev3). `kept_rs_pms` veri farkı türlerinde. EN + TR. Belge: docs/03, docs/06 §6.10. Test:
+  `FidelioProisvExtrasTest`, `FidelioCompletionTest`. (M.U)
+- **Gece promosyonu, envanter ve kilit sırası düzeltmeleri (Dev3 incelemesi, f880ed0b):** gecede aynı promosyonun her kuralı ayrı satır
+  (kural kodu / adı / türü gece satırında; aynı kural iki kez gelirse tutar toplanır, hiçbir tutar kaybolmaz); promosyon ve kural kodu
+  kesilmez (3 → 20; tanım ekranı da 20), promosyon Fidelio kodunun tamamıyla bulunur, ayrı kodlar birleşmez, RS PMS'in kodu yalnız aynı
+  kodda bağlanır. PROISV view'ı gece satırının kuralını verir. Günlük oda / OOO view'ı okunamazsa envanter aşaması o turda atlanır,
+  "bitti" yazılmaz; izin gelince *Başlat* yeniden okur. Promosyon ve sanal numara yazımı rezervasyonları ortak sırayla (id) kilitler.
+  Rezervasyon partisi en çok 2000 gece. Belge: docs/03, docs/06 §6.10, kolon-kolon.md. Test: `FidelioProisvExtrasTest`,
+  `FidelioLockRaceTest` (MariaDB). (M.U)
+- **Ek misafir satırları ham kayıtta, geçmiş konaklama yeniden kurulunca ek misafirler döner (Dev4 incelemesi):** `PRO_ISV_MULTIGUEST_LIST`
+  satırları rezervasyon başına ham kayda yazılır; `pms:legacy-stays` misafir satırlarından sonra bu ham kayıtlardan ek misafir
+  (`accompanying`) satırlarını da kurar (anonimleştirilmiş profile yazılmaz, hiçbir satır silinmez) ve sayısını söyler. EN + TR.
+  Belge: docs/06, kolon-kolon.md, README. Test: `ReleaseTwoRehearsalTest`. (M.U)
+- **Tamamlama imleci: yarıda kalan parti hata sayılır; testçi düzeltmeleri:** parti başlamadan durum satırına işaret yazılır; süreç
+  parti bitmeden sonlanırsa (çökme, süre sınırı) sonraki parti bunu hata sayar, üçüncüde imleç duraklar ve aynı parti sonsuz denenmez
+  (Dev4 incelemesi). HATA-147: istek sırasında `complete` türünün adı (TR / EN). Kimlik bildiriminde `DOGUMTARIHI` (DOGUMTARIHI2'nin
+  yedeği) Veri farkı'nda "Saklanmıyor" görünmez. Belge: docs/06 §6.10, kolon-kolon.md. Test: `FidelioCompletionTest`. (M.U)
 - **Tamamlama imleci inceleme düzeltmeleri (Dev3, 0b1d5e7c):** kimlik bildirimi dilimi plakasını yazacağı rezervasyonları profillerden
   önce kilitler (ortak sıra rezervasyon → oda → oda tipi → profil; ekranla 1213 yok). `pms_reservation_nights` (property_id, legacy_id)
   dizini (yeniden çalıştırılabilir, MariaDB'de çevrimiçi; 1 milyon gecede 1,3 sn) ve dilimin gecelerini tek sorguda bulma. Denetim ve parti
@@ -48,6 +71,23 @@
   Yeni *Tamamlama* imleci (Ayarlar → Fidelio aktarımı; `pms:fidelio-complete`) aktarılmış profillere profilleri yeniden okumadan
   yalnız bu view'ları ekler: parti, duraklat / sürdür / baştan, aktarım kilidi altında, tekrarında çift kayıt yok. EN + TR.
   Belge: docs/06 §6.10, docs/fidelio/kolon-kolon.md. Test: `FidelioCompletionTest`. (M.U)
+- **Profilde boşaltılan adres silinir (SORU-39):** adresin alanları boşaltılıp kaydedilince boşalır, hepsi boşsa adres silinir; önceden ülke
+  seçili kalınca eski sokak ve şehir sessizce duruyordu. Eski hâli değişiklik kaydında kalır, Fidelio aktarımı geri getirmez. (M.U)
+- **"Fidelio kaydı" ekranı bütün view'ları gösterir (SORU-38):** profilde kimlik bildirimi, bağlı profiller ve üyelik kartları, rezervasyonda ek
+  misafirler ayrı bölümdür (ham kaydı varsa). İngilizce ekranda RS PMS karşılığı açıklamaları İngilizcedir. (M.U)
+- **Değişiklik kaydında tam metin (HATA-148):** silinen satırın eski hâli ve uzun değerler 60 karakterde kesiliyordu; tıklanınca bütün alanlar
+  tam metniyle açılır. Tablo ve bilinen alan adları Türkçe / İngilizcedir, JSON ve sınıf adı görünmez. Silinen kimlik belgesinin numarası
+  izde kalır (SORU-40). (M.U)
+- **Silinen verinin izi süresiz kalır:** eski kayıt temizliği (Kayıt günlüğünü sil, gün sonra) silinen satırın verisini taşıyan değişiklik
+  kayıtlarını (silme, profil birleştirme, ezilen takvim günleri) silmez. Öteki kayıtlar eskisi gibi temizlenir. (M.U)
+- **Silinen satır değişiklik kaydında kalır:** ekrandan silinen (ya da kaydederken listeden çıkarılan) satır, silinmeden önce alt satırlarıyla
+  birlikte bütün kolonlarıyla değişiklik kaydının eski değerlerine yazılır (işlem *Satır silindi* / *Silindi*), aynı işlemde: iz yazılamazsa
+  silme de olmaz. Rezervasyon (not, özel istek, ikram teslimi, sabit ücret, ek paket, kalem, oda özelliği, turndown, indirim bağı, garanti kartı),
+  profil (adres, iletişim, belge, tercih, üyelik, ilişki, pazarlama kodu), blok (kota geceleri, yönlendirme), kayıp eşya, geri çevrilen talep,
+  vardiya defteri, kayıtlı rapor, tanımlar (oda, oda tipi, paket, kalem, outlet, sezon, kategori, grup, politika, komisyon, indirim, muafiyet, kontrol
+  listesi, rol, Logo eşlemesi, geçiş adımı), fiyat kodu ve vergi bağları; fiyat kısıtlaması, overbooking ve gün tipi takviminde ezilen eski satırlar.
+  Profil birleştirmede silinen yineleyen satırlar ve toplanan istatistikler birleştirme kaydındadır. Parola, kart ve anahtar alanları yazılmaz.
+  Ekranlar değişmedi. Ayrıntı: docs/03 `pms_audit_logs`. (M.U)
 - **Anonimleştirme kodu kaldırıldı, Fidelio birleştirmesi geri alınınca geçmiş konaklama döner**: `ProfileAnonymizer` yalnız okuma
   (önceki sürümde anonimleştirilmiş profile aktarım / tarama yazmaz) kısmına indi; silen / boşaltan metotlar ve testleri kalktı. Fidelio'da
   birleştirme geri alınır ya da hedefi değişirse, birleşikken eski kalan profile yazılmış geçmiş konaklama satırları profile döner ve
@@ -91,6 +131,7 @@
   görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır. Silen kod da kalktı (`ProfileAnonymizer`
   yalnız önceden işaretlenmiş profili tanır; ham kayıt silme yolu yok).
   görev, saklama süresi ayarı ve `profiles.anonymize` yetkisi yok. Eski kayıt günlüğünün temizliği (Genel ayarlar) aynen kalır.
+  Yükseltmede kullanılmayan `profiles.anonymize` yetki satırı ve rol bağları kalkar (`2026_12_30_110000`).
   Belge: docs/15, docs/27. Test: `PrivacyTest`. (M.U)
 - **Misafir kendiliğinden pasife alınmaz (otel kararı):** "gelmeyen misafiri pasif yap" (90 gün) ayarı ve gece işi kaldırıldı. Aktarılan
   profil Fidelio'daki açılış tarihini taşıdığından aktarımın ertesi gecesi eski misafirlerin hepsi pasife düşüp aramada gizlenirdi.

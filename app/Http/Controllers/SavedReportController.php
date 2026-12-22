@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Reports\ReportCatalog;
+use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -91,7 +92,7 @@ class SavedReportController extends Controller
         if (! $own && ! ($row->is_shared && Gate::allows('permission', 'reports.saved_share'))) {
             return back()->with('error', __('pms.saved.err_delete'));
         }
-        DB::table('pms_saved_reports')->where('id', $id)->delete();
+        DeletedRows::record('saved_report', $id, $p->id, DB::table('pms_saved_reports')->where('id', $id));
 
         return redirect()->route('reports.index', ['r' => $row->dataset])->with('status', __('pms.saved.deleted', ['title' => $row->title]));
     }

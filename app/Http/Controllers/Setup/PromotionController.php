@@ -48,7 +48,7 @@ class PromotionController extends Controller
             $request->merge([$f => $raw === '' ? null : (BusinessDateInput::parse($raw, $bd)?->toDateString() ?? 'x')]);
         }
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:3', Rule::unique('pms_promotions', 'code')->where('property_id', $p)->ignore($id)],
+            'code' => ['required', 'string', 'max:20', Rule::unique('pms_promotions', 'code')->where('property_id', $p)->ignore($id)],
             'name' => ['required', 'string', 'max:100'],
             'promo_code' => ['nullable', 'string', 'max:30'],
             'rule_type' => ['required', Rule::in(PromotionService::TYPES)],

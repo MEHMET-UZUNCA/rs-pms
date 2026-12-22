@@ -19,44 +19,74 @@ class FidelioProisvExtras
     private array $issues = [];
 
     /**
-     * PRO_ISV_PROMOTIONS (gece başına promosyon satırı, RESDETAIL_ID = pms_reservation_nights.legacy_id). Promosyon kodu RS PMS'te yoksa
-     * pasif açılır (yeni rezervasyona uygulanmaz, değer 0); varsa dokunulmaz, yalnız bağlanır. Kural kodu / adı / türü aynen saklanır,
-     * türün eşlemesi doğrulanmadığı için veri farkında "doğrulanacak". Gecenin tutarları olduğu gibi yazılır; gece fiyatı ve folyo değişmez.
+     * PRO_ISV_PROMOTIONS (gece başına promosyon satırı, RESDETAIL_ID = pms_reservation_nights.legacy_id). Promosyon Fidelio kodunun tamamıyla
+     * (legacy_id) bulunur; yoksa RS PMS'in aynı kodlu promosyonuna bağlanır (dokunulmaz); o da yoksa pasif açılır (yeni rezervasyona
+     * uygulanmaz, değer 0). Kod kesilmez (20 karakter); ayrı Fidelio kodları birleşmez. Gecede aynı promosyonun her kuralı ayrı satırdır
+     * (kural kodu / adı / türü gece satırında aynen; eşleme doğrulanmadığı için veri farkında "doğrulanacak"); kural + promosyon aynıysa
+     * tutarlar toplanır: hiçbir tutar kaybolmaz. Gecenin tutarları olduğu gibi yazılır; gece fiyatı ve folyo değişmez. Kilit sırası ortak:
+     * önce gecelerin rezervasyonları (FidelioImporter::lockReservations), sonra geceler id sırasıyla (inceleme Dev3).
      *
      * @param  list<array<string, mixed>>  $rows
      * @return array{read: int, nights: int, added: int, updated: int, promotions_created: int, unknown_night: int}
      */
     public function promotions(int $propertyId, array $rows): array
     {
-        $stats = ['read' => count($rows), 'nights' => 0, 'added' => 0, 'updated' => 0, 'promotions_created' => 0, 'unknown_night' => 0];
+        $stats = ['read' => count($rows), 'nights' => 0, 'added' => 0, 'updated' => 0, 'promotions_created' => 0, 'unknown_night' => 0, 'no_key' => 0];
         $groups = [];
         foreach ($rows as $row) {
             $key = self::v($row, 'RESDETAIL_ID');
             if ($key !== null) {
                 $groups[$key][] = $row;
+            } else {
+                $this->orphan($propertyId, 'promotions', 'PRO_ISV_PROMOTIONS', $row, 'RESDETAIL_ID');
+                $stats['no_key']++;
             }
         }
         DB::transaction(function () use ($propertyId, $groups, &$stats) {
+            $nights = $groups ? DB::table('pms_reservation_nights')->where('property_id', $propertyId)->whereIn('legacy_id', array_map('strval', array_keys($groups)))
+                ->get(['id', 'reservation_id', 'legacy_id'])->keyBy(fn ($n) => (string) $n->legacy_id) : collect();
+            FidelioImporter::lockReservations($nights->pluck('reservation_id')->map(fn ($v) => (int) $v)->unique()->values()->all());
+            DB::table('pms_reservation_nights')->whereIn('id', $nights->pluck('id')->all())->orderBy('id')->lockForUpdate()->pluck('id');
             foreach ($groups as $legacy => $list) {
                 $legacy = (string) $legacy;
                 $this->issues = [];
-                $night = DB::table('pms_reservation_nights')->where('property_id', $propertyId)->where('legacy_id', $legacy)->lockForUpdate()->value('id');
+                $night = $nights[$legacy]->id ?? null;
                 if ($night === null) {
                     $stats['unknown_night']++;
                 } else {
                     $stats['nights']++;
+                    $lines = [];
                     foreach ($list as $row) {
                         $promotion = $this->promotion($propertyId, $row, $stats);
                         if ($promotion === null) {
                             continue;
                         }
-                        $values = ['amount' => FidelioImporter::number(self::v($row, 'LOCAL_AMOUNT')) ?? 0.0,
-                            'foreign_amount' => FidelioImporter::number(self::v($row, 'FOREIGN_AMOUNT'))];
-                        $existing = DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $night)->where('promotion_id', $promotion)->value('id');
-                        $existing
-                            ? $stats['updated'] += DB::table('pms_reservation_night_promotions')->where('id', $existing)->update($values)
-                            : DB::table('pms_reservation_night_promotions')->insert($values + ['reservation_night_id' => $night, 'promotion_id' => $promotion]);
-                        $stats['added'] += $existing ? 0 : 1;
+                        $rule = ['rule_code' => ($r = self::v($row, 'RULE_SHORTDESC')) !== null ? $this->cut('pms_reservation_night_promotions', 'rule_code', $r, 'RULE_SHORTDESC', 20) : null,
+                            'rule_name' => ($r = self::v($row, 'RULE_LONGDESC')) !== null ? $this->cut('pms_reservation_night_promotions', 'rule_name', $r, 'RULE_LONGDESC', 100) : null,
+                            'rule_type' => ($r = self::v($row, 'RULE_TYPE')) !== null ? $this->cut('pms_reservation_night_promotions', 'rule_type', $r, 'RULE_TYPE', 20) : null];
+                        $k = self::lineKey($promotion, $rule);
+                        $foreign = FidelioImporter::number(self::v($row, 'FOREIGN_AMOUNT'));
+                        $lines[$k] ??= ['promotion_id' => $promotion] + $rule + ['amount' => 0.0, 'foreign_amount' => null];
+                        $lines[$k]['amount'] = round($lines[$k]['amount'] + (FidelioImporter::number(self::v($row, 'LOCAL_AMOUNT')) ?? 0.0), 2);
+                        if ($foreign !== null) {
+                            $lines[$k]['foreign_amount'] = round(($lines[$k]['foreign_amount'] ?? 0.0) + $foreign, 2);
+                        }
+                    }
+                    // Gecenin var olan satırları bir kez okunur, eşleme PHP'de aynı anahtarla (veritabanı harf / aksan karşılaştırması karışmaz)
+                    $have = [];
+                    foreach (DB::table('pms_reservation_night_promotions')->where('reservation_night_id', $night)->orderBy('id')
+                        ->get(['id', 'promotion_id', 'rule_code', 'rule_name', 'rule_type']) as $r) {
+                        $have[self::lineKey((int) $r->promotion_id, (array) $r)] ??= (int) $r->id;
+                    }
+                    foreach ($lines as $k => $line) {
+                        $existing = $have[$k] ?? null;
+                        $values = ['amount' => $line['amount'], 'foreign_amount' => $line['foreign_amount'], 'rule_name' => $line['rule_name'], 'rule_type' => $line['rule_type']];
+                        if ($existing) {
+                            $stats['updated'] += DB::table('pms_reservation_night_promotions')->where('id', $existing)->update($values);
+                        } else {
+                            DB::table('pms_reservation_night_promotions')->insert($line + ['reservation_night_id' => $night]);
+                            $stats['added']++;
+                        }
                     }
                 }
                 foreach ($list as $row) {   // kural eşlemesi Fidelio belgesiyle doğrulanmadı: değer aynen saklanır, raporda doğrulanacak
@@ -77,51 +107,67 @@ class FidelioProisvExtras
         return $stats;
     }
 
-    /** Promosyon kodu (PROM_SHORTDESC): RS PMS'te varsa o (silinmiş dahil, dokunulmaz), yoksa pasif açılır. */
+    /**
+     * Promosyon: Fidelio kodunun tamamıyla (legacy_id) açılmış olan; yoksa RS PMS'in aynı kodlu promosyonu (silinmiş dahil, dokunulmaz);
+     * yoksa pasif açılır. Kod 20 karakteri aşarsa kesilir ("kesildi") ve kesilmiş kod başka promosyona aitse sonuna ~2, ~3 … eklenir:
+     * ayrı Fidelio kodları birleşmez.
+     */
     private function promotion(int $propertyId, array $row, array &$stats): ?int
     {
         $raw = self::v($row, 'PROM_SHORTDESC');
         if ($raw === null) {
             return null;
         }
-        $code = Str::upper($this->cut('pms_promotions', 'code', $raw, 'PROM_SHORTDESC', 3));
-        $id = DB::table('pms_promotions')->where('property_id', $propertyId)->where('code', $code)->value('id');
+        $legacy = Str::limit($raw, 50, '');
+        $id = DB::table('pms_promotions')->where('property_id', $propertyId)->where('legacy_id', $legacy)->value('id')
+            ?? DB::table('pms_promotions')->where('property_id', $propertyId)->where('code', Str::upper($raw))->whereNull('legacy_id')->value('id');
         if ($id !== null) {
             return (int) $id;
+        }
+        $code = Str::upper($this->cut('pms_promotions', 'code', $raw, 'PROM_SHORTDESC', 20));
+        $max = ColumnLengths::of('pms_promotions')['code'] ?? 20;
+        for ($n = 2; DB::table('pms_promotions')->where('property_id', $propertyId)->where('code', $code)->exists(); $n++) {
+            $code = mb_substr(Str::upper($raw), 0, $max - strlen('~'.$n)).'~'.$n;
         }
         $stats['promotions_created']++;
 
         return (int) DB::table('pms_promotions')->insertGetId([
             'property_id' => $propertyId, 'code' => $code, 'name' => $this->cut('pms_promotions', 'name', self::v($row, 'PROM_LONGDESC') ?? $raw, 'PROM_LONGDESC', 100),
-            'rule_code' => ($r = self::v($row, 'RULE_SHORTDESC')) !== null ? $this->cut('pms_promotions', 'rule_code', $r, 'RULE_SHORTDESC', 3) : null,
+            'rule_code' => ($r = self::v($row, 'RULE_SHORTDESC')) !== null ? $this->cut('pms_promotions', 'rule_code', $r, 'RULE_SHORTDESC', 20) : null,
             'rule_name' => ($r = self::v($row, 'RULE_LONGDESC')) !== null ? $this->cut('pms_promotions', 'rule_name', $r, 'RULE_LONGDESC', 100) : null,
             'rule_type' => $this->cut('pms_promotions', 'rule_type', self::v($row, 'RULE_TYPE') ?? '', 'RULE_TYPE', 20),
-            'value' => 0, 'is_active' => false, 'legacy_id' => Str::limit($raw, 50, ''), 'created_at' => now(), 'updated_at' => now(),
+            'value' => 0, 'is_active' => false, 'legacy_id' => $legacy, 'created_at' => now(), 'updated_at' => now(),
         ]);
     }
 
     /**
      * PRO_ISV_VIRTUALNUMBERS (rezervasyon başına sanal dahili numara). Numara tesiste tekildir; atama rezervasyon + numara başına bir satır,
-     * ISINUSE olduğu gibi (1 kullanımda). Rezervasyonu RS PMS'te olmayan satır yalnız ham kayıtta kalır.
+     * ISINUSE olduğu gibi (1 kullanımda). Rezervasyonu RS PMS'te olmayan satır yalnız ham kayıtta kalır. Dilimin rezervasyonları önce,
+     * ortak sırayla (id sırası, paylaşım grubu ve odalarıyla) kilitlenir (inceleme Dev3).
      *
      * @param  list<array<string, mixed>>  $rows
      * @return array{read: int, added: int, updated: int, numbers_created: int, unknown_reservation: int}
      */
     public function virtualNumbers(int $propertyId, array $rows): array
     {
-        $stats = ['read' => count($rows), 'added' => 0, 'updated' => 0, 'numbers_created' => 0, 'unknown_reservation' => 0];
+        $stats = ['read' => count($rows), 'added' => 0, 'updated' => 0, 'numbers_created' => 0, 'unknown_reservation' => 0, 'no_key' => 0];
         $groups = [];
         foreach ($rows as $row) {
             if (($key = self::v($row, 'RESERVATION_ID')) !== null) {
                 $groups[$key][] = $row;
+            } else {
+                $this->orphan($propertyId, 'virtual_numbers', 'PRO_ISV_VIRTUALNUMBERS', $row, 'RESERVATION_ID');
+                $stats['no_key']++;
             }
         }
         DB::transaction(function () use ($propertyId, $groups, &$stats) {
+            $reservations = $groups ? DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)
+                ->whereIn('legacy_id', array_map('strval', array_keys($groups)))->pluck('id', 'legacy_id')->map(fn ($v) => (int) $v)->all() : [];
+            FidelioImporter::lockReservations(array_values($reservations));
             foreach ($groups as $legacy => $list) {
                 $legacy = (string) $legacy;
                 $this->issues = [];
-                $reservation = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)
-                    ->where('legacy_id', $legacy)->lockForUpdate()->value('id');
+                $reservation = $reservations[$legacy] ?? null;
                 if ($reservation === null) {
                     $stats['unknown_reservation']++;
                 }
@@ -170,7 +216,7 @@ class FidelioProisvExtras
      */
     public function inventory(int $propertyId, array $beds, array $ooo, string $before): array
     {
-        $stats = ['days' => 0, 'written' => 0, 'kept' => 0, 'unknown_room_type' => 0];
+        $stats = ['days' => 0, 'written' => 0, 'updated' => 0, 'kept' => 0, 'unknown_room_type' => 0, 'no_key' => 0];
         $types = DB::table('pms_room_types')->where('property_id', $propertyId)->get(['id', 'code', 'legacy_id', 'beds']);
         $byLegacy = $types->filter(fn ($t) => $t->legacy_id !== null && $t->legacy_id !== '')->keyBy(fn ($t) => (string) $t->legacy_id);
         $byCode = $types->keyBy(fn ($t) => Str::upper((string) $t->code));
@@ -182,7 +228,10 @@ class FidelioProisvExtras
         foreach (['room_beds' => $beds, 'ooo_beds' => $ooo] as $entity => $rows) {
             foreach ($rows as $row) {
                 $d = $day($row);
-                if ($d === null) {
+                if ($d === null) {   // günü boş / okunamayan satır: içeriğiyle ham kayıtta (özet anahtarıyla)
+                    $this->orphan($propertyId, $entity, $entity === 'room_beds' ? 'PRO_ISV_DAILY_ROOMBED_RMTYP' : 'PRO_ISV_OOOROOMBEDS_ROOMTYPE', $row, 'DDATE');
+                    $stats['no_key']++;
+
                     continue;
                 }
                 $raw[$entity][$d][] = $row;
@@ -201,17 +250,23 @@ class FidelioProisvExtras
         }
         DB::transaction(function () use ($propertyId, $plan, $raw, $type, $before, &$stats) {
             foreach ($plan as $d => $perType) {
-                $have = DB::table('pms_inventory_daily')->where('property_id', $propertyId)->where('date', $d)->pluck('room_type_id')->map(fn ($v) => (int) $v)->flip();
+                $have = DB::table('pms_inventory_daily')->where('property_id', $propertyId)->where('date', $d)->get(['id', 'room_type_id', 'legacy_system'])
+                    ->keyBy(fn ($r) => (int) $r->room_type_id);
                 foreach ($perType as $typeId => $v) {
-                    if (isset($have[$typeId]) || $v['rooms'] === null) {   // RS PMS'in satırı (ya da oda sayısı gelmeyen tip) korunur
-                        $stats['kept']++;
-
+                    if ($v['rooms'] === null) {   // oda sayısı gelmeyen tip: yazılmaz (yalnız OOO satırı geldi)
                         continue;
                     }
-                    DB::table('pms_inventory_daily')->insert(['property_id' => $propertyId, 'room_type_id' => $typeId, 'date' => $d,
-                        'physical_rooms' => max(0, $v['rooms']), 'out_of_order' => max(0, $v['ooo']), 'out_of_service' => max(0, $v['oos']),
-                        'available' => $v['rooms'] - $v['ooo'], 'updated_at' => now()]);
-                    $stats['written']++;
+                    $values = ['physical_rooms' => max(0, $v['rooms']), 'out_of_order' => max(0, $v['ooo']), 'out_of_service' => max(0, $v['oos']),
+                        'available' => max(0, $v['rooms'] - $v['ooo']), 'updated_at' => now()];
+                    $row = $have[$typeId] ?? null;
+                    if ($row === null) {
+                        DB::table('pms_inventory_daily')->insert(['property_id' => $propertyId, 'room_type_id' => $typeId, 'date' => $d, 'legacy_system' => FidelioImporter::SYSTEM] + $values);
+                        $stats['written']++;
+                    } elseif ($row->legacy_system === FidelioImporter::SYSTEM) {   // önceki turun yazdığı: Fidelio'daki düzeltme gelir
+                        $stats['updated'] += DB::table('pms_inventory_daily')->where('id', $row->id)->update($values);
+                    } else {   // RS PMS'in satırı korunur
+                        $stats['kept']++;
+                    }
                 }
             }
             $views = ['room_beds' => 'PRO_ISV_DAILY_ROOMBED_RMTYP', 'ooo_beds' => 'PRO_ISV_OOOROOMBEDS_ROOMTYPE'];
@@ -261,6 +316,31 @@ class FidelioProisvExtras
         $this->issues[] = [$source, 'truncated', $value];
 
         return mb_substr($value, 0, $max);
+    }
+
+    /**
+     * Gece satırının anahtarı: kural kodu varsa promosyon + kural kodu (kuralın adı / türü Fidelio'da değişirse aynı satır güncellenir);
+     * kod yoksa promosyon + ad + tür. Harfe duyarlı (R1 ile r1 ayrı kural).
+     *
+     * @param  array<string, mixed>  $rule
+     */
+    private static function lineKey(int $promotion, array $rule): string
+    {
+        $code = $rule['rule_code'] ?? null;
+
+        return $code !== null ? $promotion."\0C\0".$code : $promotion."\0N\0".($rule['rule_name'] ?? '')."\0".($rule['rule_type'] ?? '');
+    }
+
+    /**
+     * Kimlik / gün kolonu boş satır: kaybolmaz, içeriğiyle ham kayda yazılır. Anahtar satır içeriğinin özetidir ("bos:" + 16 hane; aynı satır
+     * yeniden okununca aynı kayıt, çift yok). Veri farkında "okunamadı".
+     */
+    private function orphan(int $propertyId, string $entity, string $view, array $row, string $keyColumn): void
+    {
+        ksort($row);
+        $key = 'bos:'.substr(hash('sha256', json_encode(array_map(fn ($v) => $v === null ? null : trim((string) $v), $row), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)), 0, 16);
+        LegacyRawRecords::store($propertyId, $entity, $view, $key, [$row]);
+        $this->gaps->record($propertyId, $entity, $view, $key, [$row], array_fill_keys(array_keys($row), true), false, [[$keyColumn, 'unparseable', '']]);
     }
 
     private static function v(array $row, string $column): ?string

@@ -3,6 +3,7 @@
 namespace App\Domain\Reservations\Services;
 
 use App\Domain\Reservations\Models\Reservation;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -21,10 +22,14 @@ class ReservationExtrasService
     /** @param list<int> $featureIds */
     public function syncFeatures(Reservation $reservation, array $featureIds): void
     {
-        DB::table('pms_reservation_features')->where('reservation_id', $reservation->id)->delete();
-        foreach (array_unique(array_map('intval', $featureIds)) as $id) {
-            DB::table('pms_reservation_features')->insert(['reservation_id' => $reservation->id, 'room_feature_id' => $id]);
-        }
+        $featureIds = array_values(array_unique(array_map('intval', $featureIds)));
+        DB::transaction(function () use ($reservation, $featureIds) {
+            DeletedRows::of('reservation', $reservation->id, (int) $reservation->property_id,
+                DB::table('pms_reservation_features')->where('reservation_id', $reservation->id)->whereNotIn('room_feature_id', $featureIds));
+            foreach (array_diff($featureIds, $this->features($reservation)) as $id) {
+                DB::table('pms_reservation_features')->insert(['reservation_id' => $reservation->id, 'room_feature_id' => $id]);
+            }
+        });
     }
 
     /** @return list<int> */
@@ -71,8 +76,10 @@ class ReservationExtrasService
         $current = $reservation->payment_token_id ? DB::table('pms_payment_tokens')->where('id', $reservation->payment_token_id)->first() : null;
         if (! empty($data['card_remove'])) {
             if ($current) {
-                $reservation->update(['payment_token_id' => null]);
-                DB::table('pms_payment_tokens')->where('id', $current->id)->delete();
+                DB::transaction(function () use ($reservation, $current) {
+                    $reservation->update(['payment_token_id' => null]);
+                    DeletedRows::of('reservation', $reservation->id, (int) $reservation->property_id, DB::table('pms_payment_tokens')->where('id', $current->id));   // kart bilgisi ize yazılmaz (Audit::SECRET)
+                });
             }
 
             return;

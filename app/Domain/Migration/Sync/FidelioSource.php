@@ -95,6 +95,9 @@ interface FidelioSource
      */
     public function rowsByDate(string $entity, string $from, string $to): iterable;
 
+    /** Günlük view'ın $before'dan önceki en eski günü (YYYY-MM-DD) ya da satır yoksa null. Envanter geçmişinin sınırı (tek sorgu). */
+    public function oldestDate(string $entity, string $before): ?string;
+
     /** Fidelio'nun son kapanan günü (Y-m-d; gün sonu kuralıyla), bulunamazsa null. */
     public function closedDate(): ?string;
 }

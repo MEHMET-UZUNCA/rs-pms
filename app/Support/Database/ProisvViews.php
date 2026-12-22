@@ -503,10 +503,15 @@ class ProisvViews
 
     private function promotions(): string
     {
+        // Fidelio'dan gelen gece satırı kendi kuralını taşır (2026_12_30_120000); öncesindeki göçler view'ı o sütunlar yokken de kurar
+        $own = Schema::hasColumn('pms_reservation_night_promotions', 'rule_code');
+        $type = "CASE pm.rule_type WHEN 'free_nights' THEN '1' WHEN 'percent' THEN '2' ELSE '3' END";
+        [$code, $name, $type] = $own ? ['COALESCE(np.rule_code, pm.rule_code)', 'COALESCE(np.rule_name, pm.rule_name)', "COALESCE(np.rule_type, $type)"]
+            : ['pm.rule_code', 'pm.rule_name', $type];
+
         return "SELECT
             COALESCE(n.legacy_id, n.id) AS RESDETAIL_ID, n.stay_date AS RESDETAIL_DATE,
-            pm.code AS PROM_SHORTDESC, pm.name AS PROM_LONGDESC, pm.rule_code AS RULE_SHORTDESC, pm.rule_name AS RULE_LONGDESC,
-            CASE pm.rule_type WHEN 'free_nights' THEN 1 WHEN 'percent' THEN 2 ELSE 3 END AS RULE_TYPE,
+            pm.code AS PROM_SHORTDESC, pm.name AS PROM_LONGDESC, $code AS RULE_SHORTDESC, $name AS RULE_LONGDESC, $type AS RULE_TYPE,
             np.amount AS LOCAL_AMOUNT, np.foreign_amount AS FOREIGN_AMOUNT
         FROM pms_reservation_night_promotions np
         JOIN pms_reservation_nights n ON n.id = np.reservation_night_id

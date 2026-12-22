@@ -270,6 +270,24 @@ class OdbcFidelioSource implements FidelioSource
         }
     }
 
+    public function oldestDate(string $entity, string $before): ?string
+    {
+        $row = $this->rows($this->oldestSql($entity, $before))[0] ?? [];
+        $v = trim((string) ($row['OLDEST'] ?? ''));
+
+        return $v === '' ? null : substr($v, 0, 10);
+    }
+
+    /** En eski gün: tek satır (MIN), tarih penceresi 1900 → $before; ROWNUM dış sorguda (toplamdan önce kesmesin). */
+    public function oldestSql(string $entity, string $before): string
+    {
+        [$view, $column] = self::BY_DATE[$entity] ?? throw new RuntimeException('Bilinmeyen varlık: '.$entity);
+        $this->checkDate($before);
+
+        return 'SELECT * FROM (SELECT MIN('.$column.') AS OLDEST FROM '.$this->table($view)." WHERE {$column} >= TO_DATE('1900-01-01', 'YYYY-MM-DD')"
+            ." AND {$column} < TO_DATE('{$before}', 'YYYY-MM-DD')) WHERE ROWNUM <= 1";
+    }
+
     /** [from, to) gün aralığının satırları; ORDER BY yok, ROWNUM tavanı gün × ROWS_PER_DAY (+1: taşmayı gösterir). */
     public function dateSql(string $entity, string $from, string $to): string
     {
@@ -283,7 +301,8 @@ class OdbcFidelioSource implements FidelioSource
     }
 
     /** Tek kimlikte tavan aşılırsa sayfa sayfa okunan alt view'lar: varlık → [sıralama anahtarları] (NULL'a dayanıklı sıra, ROWNUM aralığı) */
-    public const PAGE_KEYS = ['identities' => ['GELISTARIHI2', 'YDET_ID'], 'links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE'],
+    public const PAGE_KEYS = ['promotions' => ['PROM_SHORTDESC', 'RULE_SHORTDESC', 'LOCAL_AMOUNT'], 'virtual_numbers' => ['VIRTUALNUMBER', 'ISINUSE'],
+        'identities' => ['GELISTARIHI2', 'YDET_ID'], 'links' => ['LINKED_PROFILE_ID', 'LINK_TYPE'], 'cards' => ['CARDROLE', 'CARDVALUE'],
         // Gelir: çok gecelik / çok satırlı hesap (ör. kurumsal hesap) satırları; sıra tarih, detay, tutarlar, oluşturma (eş satırlar aynı içerikte)
         'revenue' => ['DDATE', 'DETAIL_ID', 'POSTAMOUNT', 'NETPOSTAMOUNT', 'GROSSROOM', 'RATECODE', 'CREATED_DATE'],
         'revenue_fa' => ['DDATE', 'DETAIL_ID', 'POSTAMOUNT', 'NETPOSTAMOUNT', 'GROSSROOM', 'RATECODE', 'CREATED_DATE']];

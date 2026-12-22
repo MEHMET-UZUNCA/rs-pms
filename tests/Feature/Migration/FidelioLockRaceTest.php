@@ -369,4 +369,34 @@ class FidelioLockRaceTest extends TestCase
         }));
         $this->assertSame(['LK 905', 3], [DB::table('pms_reservations')->where('id', $res)->value('vehicle_plate'), (int) DB::table('pms_reservations')->where('id', $res)->value('adults')]);
     }
+
+    /**
+     * Sanal numara ve gece promosyonu dilimi rezervasyonları ortak sırayla (RS PMS id) kilitler, Fidelio sırasıyla değil (inceleme Dev3-3).
+     * 920 önce açıldı (küçük id); dilimde 910 önce gelir. Ekran gibi id sırasıyla iki rezervasyonu kilitleyen işlem yalnız bekler.
+     */
+    public function test_virtual_number_and_promotion_slices_lock_reservations_in_id_order(): void
+    {
+        $this->listen();
+        $importer = fn (string $entity, array $rows) => app(FidelioImporter::class)->importFrom($entity, $this->property, $rows, 'test', ['from' => '2026-11-01']);
+        $importer('profiles', [$this->profileRow()]);
+        $importer('reservations', array_merge($this->rows('920', '2026-12-05', '2026-12-07'), $this->rows('910', '2026-12-05', '2026-12-07')));
+        [$a, $b] = [(int) DB::table('pms_reservations')->where('legacy_id', '920')->value('id'), (int) DB::table('pms_reservations')->where('legacy_id', '910')->value('id')];
+        $this->assertLessThan($b, $a);
+        $staff = function () use ($a, $b) {
+            DB::transaction(function () use ($a, $b) {
+                DB::table('pms_reservations')->where('id', $a)->lockForUpdate()->value('id');
+                usleep(300_000);
+                DB::table('pms_reservations')->where('id', $b)->lockForUpdate()->value('id');
+            });
+        };
+        $extras = app(\App\Domain\Migration\FidelioProisvExtras::class);
+        $this->assertSame(['ok', 'ok'], $this->duringImport('/pms_reservations.*for update/i', fn () => $extras->virtualNumbers($this->property,
+            [['RESERVATION_ID' => '910', 'VIRTUALNUMBER' => '7101', 'ISINUSE' => '1'], ['RESERVATION_ID' => '920', 'VIRTUALNUMBER' => '7102', 'ISINUSE' => '1']]), $staff), 'sanal numara');
+        $this->assertSame(2, DB::table('pms_virtual_number_assignments')->count());
+
+        $night = fn (int $res) => (string) DB::table('pms_reservation_nights')->where('reservation_id', $res)->orderBy('stay_date')->value('legacy_id');
+        $promo = fn (string $n) => ['RESDETAIL_ID' => $n, 'PROM_SHORTDESC' => 'LNG', 'RULE_SHORTDESC' => 'R1', 'RULE_TYPE' => '1', 'LOCAL_AMOUNT' => '10'];
+        $this->assertSame(['ok', 'ok'], $this->duringImport('/pms_reservations.*for update/i', fn () => $extras->promotions($this->property, [$promo($night($b)), $promo($night($a))]), $staff), 'promosyon');
+        $this->assertSame(2, DB::table('pms_reservation_night_promotions')->count());
+    }
 }

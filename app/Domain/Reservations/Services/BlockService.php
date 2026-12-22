@@ -14,6 +14,7 @@ use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Block;
 use App\Domain\Reservations\Models\Reservation;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -104,9 +105,8 @@ class BlockService
                 }
             }
             // Kota: blok dışındaki geceler silinir, her tip için her gece aynı sayı
-            DB::table('pms_block_inventory')->where('block_id', $block->id)
-                ->where(fn ($q) => $q->where('date', '<', $from->toDateString())->orWhere('date', '>=', $to->toDateString())->orWhereNotIn('room_type_id', array_keys(array_filter($rooms)) ?: [0]))
-                ->delete();
+            DeletedRows::of('block', $block->id, $propertyId, DB::table('pms_block_inventory')->where('block_id', $block->id)
+                ->where(fn ($q) => $q->where('date', '<', $from->toDateString())->orWhere('date', '>=', $to->toDateString())->orWhereNotIn('room_type_id', array_keys(array_filter($rooms)) ?: [0])));
             // Başlıktaki sayı değişmediyse gece gece düzenlenmiş kota korunur; yalnız yeni geceler eklenir
             $before = self::headerCounts($block->id);
             foreach (array_filter($rooms) as $typeId => $count) {
@@ -609,8 +609,8 @@ class BlockService
     {
         $master = $this->master($block);
 
-        return $master ? DB::table('pms_routing_rules')->whereIn('source_reservation_id', $this->members($block, $ids)->pluck('id'))
-            ->where('target_folio_id', $master->id)->delete() : 0;
+        return $master ? DeletedRows::of('block', $block->id, (int) $block->property_id, DB::table('pms_routing_rules')
+            ->whereIn('source_reservation_id', $this->members($block, $ids)->pluck('id'))->where('target_folio_id', $master->id)) : 0;
     }
 
     public function master(Block $block): ?Folio

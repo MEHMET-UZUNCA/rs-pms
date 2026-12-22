@@ -332,6 +332,7 @@
                     <p class="text-[12px]" data-completion-reservations>{{ __('pms.fidelio_completion.progress_reservations', ['done' => $completionProgress['reservations'] - $completionProgress['reservations_left'],
                         'total' => $completionProgress['reservations'], 'promotions' => $completion['promotions_added'], 'virtual' => $completion['virtual_added'],
                         'inventory' => $completion['inventory_written'], 'days' => $completion['days_read']]) }}</p>
+                    <p class="text-[12px]" data-completion-history>{{ __('pms.fidelio_completion.progress_history', ['count' => $completion['history_processed']]) }}</p>
                     @if ($completion['status'] === 'running' || $completion['status'] === 'paused')
                         <p class="text-[12px] text-muted" data-completion-phase="{{ $completion['phase'] }}">{{ __('pms.fidelio_completion.phase', ['phase' => __('pms.fidelio_completion.phases.'.$completion['phase'])]) }}</p>
                     @endif

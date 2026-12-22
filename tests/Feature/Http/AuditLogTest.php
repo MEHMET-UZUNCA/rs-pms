@@ -4,8 +4,12 @@ namespace Tests\Feature\Http;
 
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use App\Support\Audit\Audit;
+use App\Support\Audit\AuditText;
+use App\Support\Audit\DeletedRows;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Domain\DomainTestCase;
 
 class AuditLogTest extends DomainTestCase
@@ -61,5 +65,44 @@ class AuditLogTest extends DomainTestCase
         $clerk = User::create(['username' => 'ON', 'name' => 'Ön', 'email' => 'on@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
         DB::table('pms_user_properties')->insert(['user_id' => $clerk->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'FOA')->value('id')]);
         $this->actingAs($clerk)->get('/settings/audit-log')->assertForbidden();
+    }
+
+    /** HATA-148: silinen satırın eski hâli kesilmeden okunur; tablo ve alan adları ekran dilinde, JSON ve sınıf adı görünmez. */
+    public function test_deleted_rows_and_long_values_are_shown_in_full_with_readable_names(): void
+    {
+        $long = 'Uzun Mahalle Adı, '.str_repeat('Çiçek Sokağı ', 12).'No: 5/A "Köşk"';
+        $profile = (int) DB::table('pms_profiles')->value('id');
+        DB::table('pms_profile_addresses')->where('profile_id', $profile)->delete();
+        DB::table('pms_profile_addresses')->insert(['profile_id' => $profile, 'type' => 'home', 'line1' => $long, 'city' => 'Girne', 'is_primary' => 1]);
+        DB::table('pms_profile_identities')->insert(['profile_id' => $profile, 'document_type' => 'passport', 'document_number' => 'U7654321', 'document_number_hash' => str_repeat('a', 64),
+            'registry' => '{"il":"Lefkoşa","cilt":"12/3"}']);
+        DeletedRows::of('profile', $profile, $this->property, DB::table('pms_profile_addresses')->where('profile_id', $profile), DB::table('pms_profile_identities')->where('profile_id', $profile));
+        Audit::record('reservation', 1, 'updated', ['notable_type' => Reservation::class, 'guest_comments' => $long], ['notable_type' => null, 'guest_comments' => 'kısa', 'bilinmeyen_alan' => 'a/b'], null, $this->property);
+
+        foreach (['en' => ['Address:', 'Address line 1', 'Identity documents:', 'Document number', 'Reservation', 'Yes'], 'tr' => ['Adres:', 'Adres satırı 1', 'Kimlik belgeleri:', 'Belge numarası', 'Rezervasyon', 'Evet']] as $locale => $texts) {
+            $this->user->update(['locale' => $locale]);
+            $html = $this->actingAs($this->user->fresh())->get('/settings/audit-log')->assertOk()->assertSeeInOrder([$texts[0], $texts[1], $long])
+                ->assertSee($texts[2])->assertSeeInOrder([$texts[3], 'U7654321'])->assertSee($texts[4])->assertSee($texts[5])->assertSee('bilinmeyen_alan')->assertSee('a/b')
+                ->assertSee('cilt: 12/3')->getContent();
+            $this->assertSame(2, substr_count($html, 'data-audit-rows="1"'));
+            $this->assertSame(2, substr_count($html, e($long)), 'silinen adres ve değişen not tam metin');
+            foreach (['pms_profile_addresses:', 'App\\Domain', '\\/', '&quot;il&quot;'] as $raw) {
+                $this->assertStringNotContainsString($raw, $html);
+            }
+        }
+    }
+
+    /** Silme izine giren her tablonun adı iki dilde de var. */
+    public function test_every_traced_table_has_a_readable_name(): void
+    {
+        foreach (['en', 'tr'] as $locale) {
+            app()->setLocale($locale);
+            foreach (array_keys(__('pms.audit_log.tables')) as $table) {
+                $this->assertTrue(Schema::hasTable($table), $table);
+                $this->assertNotSame($table, AuditText::label($table));
+            }
+        }
+        $this->assertSame('Adres · Profil', AuditText::label('pms_profile_addresses.profile_id'));
+        $this->assertSame('bilinmeyen_alan', AuditText::label('bilinmeyen_alan'));
     }
 }

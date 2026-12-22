@@ -6,6 +6,7 @@ use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -79,17 +80,22 @@ class OverbookingController extends Controller
         if (! $rows) {
             return back();
         }
-        DB::transaction(function () use ($rows, $p, $request) {
+        $dates = array_column($rows, 1);
+        DB::transaction(function () use ($rows, $p, $request, $dates) {
+            // Ezilen ve silinen sınırların eski satırları (yalnız girilen tip + gün)
+            $keys = array_flip(array_map(fn ($r) => $r[0].'|'.$r[1], $rows));
+            $old = array_values(array_filter(DeletedRows::snapshot(DB::table('pms_overbooking_limits')->where('property_id', $p->id)
+                ->whereIn('room_type_id', array_unique(array_column($rows, 0)))->whereBetween('date', [min($dates), max($dates)]))['pms_overbooking_limits'] ?? [],
+                fn ($r) => isset($keys[$r['room_type_id'].'|'.substr((string) $r['date'], 0, 10)])));
             foreach ($rows as [$typeId, $date, $value]) {
                 $key = ['property_id' => $p->id, 'room_type_id' => $typeId, 'date' => $date];
                 $value > 0
                     ? DB::table('pms_overbooking_limits')->updateOrInsert($key, ['limit' => $value, 'created_by' => $request->user()->id, 'updated_at' => now(), 'created_at' => now()])
                     : DB::table('pms_overbooking_limits')->where($key)->delete();
             }
+            Audit::recordOrFail('overbooking', $p->id, 'updated', $old ? ['pms_overbooking_limits' => $old] : null, ['days' => count($rows), 'from' => min($dates), 'to' => max($dates),
+                'values' => array_values(array_unique(array_column($rows, 2)))], null, $p->id);
         });
-        $dates = array_column($rows, 1);
-        Audit::record('overbooking', $p->id, 'updated', null, ['days' => count($rows), 'from' => min($dates), 'to' => max($dates),
-            'values' => array_values(array_unique(array_column($rows, 2)))], null, $p->id);
         $availability->rebuild($p->id, CarbonImmutable::parse(min($dates)), CarbonImmutable::parse(max($dates)));
 
         return back()->with('status', __('pms.ob.saved', ['count' => count($rows)]));

@@ -6,6 +6,7 @@ use App\Domain\Cashiering\Services\RebateService;
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,11 +70,7 @@ class RebateCodeController extends Controller
         if (DB::table('pms_reservation_rebates')->where('rebate_code_id', $id)->exists() || DB::table('pms_postings')->where('rebate_code_id', $id)->exists()) {
             return back()->with('error', __('pms.rbt.code_in_use', ['code' => $row->code]));
         }
-        DB::transaction(function () use ($id) {
-            DB::table('pms_rebate_code_rules')->where('rebate_code_id', $id)->delete();
-            DB::table('pms_rebate_codes')->where('id', $id)->delete();
-        });
-        Audit::record('rebate_code', $id, 'deleted', (array) $row, null, null, $p);
+        DeletedRows::record('rebate_code', $id, $p, DB::table('pms_rebate_code_rules')->where('rebate_code_id', $id), DB::table('pms_rebate_codes')->where('id', $id));
 
         return redirect()->route('setup.rebate-codes.index')->with('status', __('pms.catalog.deleted', ['code' => $row->code]));
     }

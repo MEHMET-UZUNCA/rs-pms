@@ -1148,7 +1148,8 @@ class FidelioImporter
             return true;
         }
 
-        return DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profileId)->where('action', '<>', 'created')
+        return DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $profileId)
+            ->whereNotIn('action', ['created', 'row_deleted'])   // silinen alt satırın izi (DeletedRows) profil alanı değişikliği değildir
             ->where(fn ($q) => $q->whereNull('source')->orWhere('source', 'manual'))->whereNotNull('user_id')->exists();
     }
 
@@ -1205,7 +1206,7 @@ class FidelioImporter
     private array $plateReservations = [];
 
     /** GIYKIMBIL'de RS PMS'te başka yerden gelen ya da türetilen kolonlar (docs/fidelio/kolon-kolon.md): veri farkında "saklanmıyor" sayılmaz. */
-    private const KBS_COMPARED = ['SIRANO', 'SOYADI', 'ADI', 'XCMS_XCOU_ID_NATION', 'UYRUK_KODU', 'GELISTARIHI', 'GELISTARIHI2',
+    private const KBS_COMPARED = ['DOGUMTARIHI', 'SIRANO', 'SOYADI', 'ADI', 'XCMS_XCOU_ID_NATION', 'UYRUK_KODU', 'GELISTARIHI', 'GELISTARIHI2',
         'AYRILISTARIHI', 'AYRILISTARIHI2', 'VERILENODANO', 'RESORT', 'YCAD_ID', 'YCAD_LONGDESC'];
 
     /** KBS medeni hali (RS PMS'in kendi PROISV view'ı gibi: E evli, B bekâr); tanınmayan değer veri farkına "tanınmayan kod" yazılır. */
@@ -2249,6 +2250,18 @@ class FidelioImporter
         $batch = $this->batch('guests', $file);
         $stats = ['read' => 0, 'created' => 0, 'skipped' => 0, 'failed' => 0];
         $this->loadReservationMap();
+        // Ek misafir satırları rezervasyon başına ham kayıtta (inceleme Dev4): geçmiş konaklama tablosu yeniden kurulunca
+        // (pms:legacy-stays) ek misafirler de buradan döner, Fidelio'ya gidilmez. Satırda yalnız iki numara var, kişisel veri yok.
+        $rows = is_array($rows) ? $rows : iterator_to_array($rows, false);
+        $byReservation = [];
+        foreach ($rows as $row) {
+            $byReservation[(string) $this->s($row, 'RESERVATION_ID', '')][] = $row;
+        }
+        foreach ($byReservation as $legacy => $list) {
+            if ($legacy !== '') {
+                LegacyRawRecords::store($this->propertyId, 'guests', self::FILES['guests'], $legacy, $list);
+            }
+        }
         foreach ($rows as $row) {
             $stats['read']++;
             $resIds = $this->reservations[(string) $this->s($row, 'RESERVATION_ID')] ?? [];

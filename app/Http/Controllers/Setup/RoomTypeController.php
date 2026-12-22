@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Setup;
 use App\Domain\Core\Models\Property;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Http\Controllers\Controller;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,8 +63,10 @@ class RoomTypeController extends Controller
         if ($used) {
             return back()->with('error', __('pms.rtypes.in_use', ['code' => $row->code]));
         }
-        DB::table('pms_inventory_daily')->where('room_type_id', $type)->delete();
-        DB::table('pms_room_types')->where('id', $type)->delete();
+        DeletedRows::record('room_type', $type, $p, DB::table('pms_inventory_daily')->where('room_type_id', $type), DB::table('pms_rate_code_room_types')->where('room_type_id', $type),
+            DB::table('pms_rate_amount_room_types')->where('room_type_id', $type),
+            ['checklist_template_ids' => DB::table('pms_checklist_templates')->where('room_type_id', $type)->orderBy('id')->pluck('id')->all()],   // bağı boşalan listeler
+            DB::table('pms_room_types')->where('id', $type));
 
         return back()->with('status', __('pms.rtypes.deleted', ['code' => $row->code]));
     }

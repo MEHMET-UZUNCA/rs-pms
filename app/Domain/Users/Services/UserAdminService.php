@@ -2,10 +2,11 @@
 
 namespace App\Domain\Users\Services;
 
-use App\Support\PermissionSet;
 use App\Console\Commands\ImportFidelioUsers;
 use App\Models\User;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
+use App\Support\PermissionSet;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -213,8 +214,7 @@ class UserAdminService
         if (DB::table('pms_user_properties')->where('role_id', $roleId)->exists()) {
             throw new UserAdminException(__('pms.roles.err_in_use'));
         }
-        Audit::record('role', $roleId, 'deleted', ['code' => DB::table('pms_roles')->where('id', $roleId)->value('code')]);
-        DB::table('pms_roles')->where('id', $roleId)->delete();
+        DeletedRows::record('role', $roleId, null, DB::table('pms_role_permissions')->where('role_id', $roleId), DB::table('pms_roles')->where('id', $roleId));
     }
 
     private function roleHas(int $roleId, string $permission): bool

@@ -103,6 +103,7 @@ class FidelioCompletionTest extends DomainTestCase
         // Veri farkı: okunmayan dolu kolon (belge türü) yazılmıyor; tanınmayan medeni hal
         $gaps = DB::table('pms_legacy_field_gaps')->where('view_name', 'PRO_GIYKIMBIL')->where('kind', '!=', 'columns')->pluck('kind', 'column_name')->all();
         $this->assertSame('unmapped', $gaps['KIMLIKBELGESITURU'] ?? null);
+        $this->assertArrayNotHasKey('DOGUMTARIHI', $gaps, 'DOGUMTARIHI2\'nin yedeği: saklanmıyor görünmez (testçi ah)');
         $this->assertSame('unknown_code', $gaps['MEDENIHALI'] ?? null);
         $this->assertArrayNotHasKey('BABAADI', $gaps);
         $this->assertArrayNotHasKey('SOYADI', $gaps);
@@ -152,9 +153,10 @@ class FidelioCompletionTest extends DomainTestCase
         $this->assertSame('FATMA', DB::table('pms_profiles')->where('id', $this->profileId('3001'))->value('mother_name'));
         $this->assertSame(1, DB::table('pms_profile_relations')->where('profile_id', $this->profileId('3003'))->count());
         $this->assertSame(['3001', '3003'], DB::table('pms_legacy_raw_records')->where('entity', 'identities')->orderBy('legacy_id')->pluck('legacy_id')->all());
-        // Sonraki aşamalar (rezervasyon, envanter) boş: her parti bir aşama ilerler
+        // Sonraki aşamalar (rezervasyon, geçmiş konaklama, envanter) boş: her parti bir aşama ilerler
         $s = $completion->runBatch($this->property);
         $this->assertSame(['running', 'reservations'], [$s['status'], $s['phase']]);
+        $this->assertSame('history', $completion->runBatch($this->property)['phase']);
         $completion->runBatch($this->property);
         $this->assertSame('done', $completion->runBatch($this->property)['status']);
 
@@ -260,5 +262,34 @@ class FidelioCompletionTest extends DomainTestCase
         $completion->runBatch($this->property);
         $this->assertSame(0, $full);
         $this->assertSame('FATMA', DB::table('pms_profiles')->where('id', $this->profileId('3001'))->value('mother_name'));
+    }
+
+    /** İnceleme Dev4: parti bitmeden süreç sonlanırsa (çökme, süre sınırı) hata sayılır; üçüncüde imleç duraklar, aynı parti sonsuz denenmez. */
+    public function test_a_batch_killed_midway_counts_as_a_failure_and_pauses_after_three(): void
+    {
+        $this->importProfiles();
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $crashed = null;
+        $this->source->onIds = function () use (&$crashed, $completion) {
+            $crashed ??= $completion->state($this->property);   // süreç burada ölür: kalan durum budur
+        };
+        for ($i = 1; $i <= 3; $i++) {
+            $crashed = null;
+            $completion->runBatch($this->property);
+            $this->assertNotNull($crashed['in_flight']);
+            DB::table('pms_settings')->where('property_id', $this->property)->where('key', FidelioCompletion::KEY)->update(['value' => json_encode($crashed)]);
+        }
+        $s = $completion->runBatch($this->property);
+        $this->assertSame(['paused', 3, 0], [$s['status'], $s['failures'], $s['processed']]);
+        $this->assertSame(__('pms.fidelio_completion.interrupted', ['at' => now()->toDateTimeString()]), $s['last_error']);
+        $this->assertNull($s['in_flight']);
+
+        // Sürdürünce işaret kalkar, parti biter, sayaç sıfırlanır
+        $this->source->onIds = null;
+        $completion->control($this->property, 'resume');
+        $s = $completion->runBatch($this->property);
+        $this->assertSame(['running', 0, 3, null], [$s['status'], $s['failures'], $s['processed'], $s['in_flight']]);
+        $this->assertSame(['Tamamlama partisi', 'Completion batch'], [__('pms.fidelio_sync.request_kinds.complete', [], 'tr'), __('pms.fidelio_sync.request_kinds.complete', [], 'en')], 'HATA-147');
     }
 }

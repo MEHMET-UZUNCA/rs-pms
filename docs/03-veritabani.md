@@ -149,12 +149,31 @@ kbs_code VARCHAR(10) null ‹F: UYRUK_KODU›, phone_prefix, legacy_id ‹F: XCO
 ```
 id, property_id null, user_id null,
 auditable_type VARCHAR(100), auditable_id BIGINT,
-action               VARCHAR(30)             — created / updated / deleted / status_changed / reversed / printed / exported
+action               VARCHAR(30)             — created / updated / deleted / row_deleted / status_changed / reversed / printed / exported
 old_values, new_values JSON null
 reason_code_id FK null, note VARCHAR(500) null,
 business_date DATE null, ip VARCHAR(45), user_agent VARCHAR(255), created_at
 IX(auditable_type, auditable_id), IX(property_id, created_at)
 ```
+
+**Silinen satırın izi (`App\Support\Audit\DeletedRows`):** ekrandan silinen veri "silindi" kolonu taşımaz; silinmeden önce satırın bütün
+kolonları `old_values`'a yazılır. Okuma (kilitli), iz ve silme tek işlemdedir; iz yazılamazsa silme de geri alınır (`Audit::recordOrFail`; öteki
+kayıtlarda `Audit::record` asıl işlemi durdurmaz).
+
+| İşlem | Ne zaman | `old_values` |
+|---|---|---|
+| `row_deleted` | var olan kaydın alt satırı (rezervasyonun notu, profilin adresi, bloğun kota gecesi …); tür ve no üst kaydındır | `{"tablo": [satır, …]}` |
+| `deleted` | kaydın kendisi (oda, paket, politika, kayıp eşya …) | kaydın kolonları düz + alt satırlar `"tablo": [satır, …]` + bağı boşalan kayıtların no'ları |
+| `updated`, `day_type_calendar`, `day_type_deleted`, `rate_restriction` / `overbooking` kaydı | toplu yazılan takvim | ezilen ve silinen günler `{"tablo": [satır, …]}` |
+| `merged` (profil birleştirme, kalan profilde) | kalan profilde aynısı olduğu için silinen iletişim, belge, tercih, üyelik …; iki profil arasındaki bağlantı; toplanmadan önceki istatistikler | düşen profilin no'su ve adı + `"tablo": [satır, …]` |
+
+- `Audit::SECRET` kolonları (parola, erişim anahtarı, garanti kartının token, marka, son dört hane, son kullanma, ad alanları) ize yazılmaz.
+- Yeni bir silme eklenirken `DB::table(...)->delete()` yerine `DeletedRows::of` (alt satır) ya da `DeletedRows::record` (kaydın kendisi) kullanılır;
+  veritabanının CASCADE ile sileceği alt tablolar da sorgu olarak, üst kayıttan önce verilir.
+- `row_deleted` profili "RS PMS'te değişmiş" saymaz: Fidelio'dan yeniden okuma eskisi gibi sürer.
+- Hesapla yeniden üretilen satırlar (konaklama geceleri, gün sonu istatistiği, eşitleme partisi) bu kuralın dışındadır. Silinen veriyi taşıyan
+  kayıtlar (yukarıdaki işlemler) `delete_logs_after_days` temizliğinden muaftır (`DeletedRows::except`), süresiz kalır; öteki kayıtlar süresi dolunca silinir.
+  Yeni bir silme işlemi adı eklenirse `DeletedRows::ACTIONS`'a da eklenir.
 
 ---
 
@@ -524,6 +543,7 @@ block_remaining_tentative SMALLINT           — Opsiyon blokta kalan ‹F: TENT
 overbooking_limit    SMALLINT
 out_of_service       SMALLINT                — Bilgi (envanterden düşmez) ‹F: OOSROOMS›
 available            SMALLINT                — physical − ooo − definite − block_remaining_definite
+legacy_system        VARCHAR(20) null        — 'fidelio': geçmiş günü Fidelio tamamlama imleci yazdı (yeniden okumada güncellenir)
 updated_at
 UQ(property_id, room_type_id, date)
 ```
@@ -543,14 +563,15 @@ pms_deposit_policy_rules:       id, policy_id FK, due_type (on_booking/days_befo
 
 ### pms_promotions / pms_reservation_night_promotions — Promosyonlar ‹F: PRO_ISV_PROMOTIONS›
 ```
-pms_promotions:                   id, property_id, code VARCHAR(3), name,
+pms_promotions:                   id, property_id, code VARCHAR(20), name,
                                   promo_code VARCHAR(30) null — Çevrimiçi indirim kodu, max_uses null, times_used,
-                                  rule_code VARCHAR(3), rule_name,
+                                  rule_code VARCHAR(20), rule_name, legacy_id (Fidelio kodunun tamamı),
                                   rule_type (free_nights/percent/amount)  — Suite8: 1 Aksiyon (gün indirimi), 2 Erken rezervasyon (%)
                                   value DECIMAL(14,2), stay_from, stay_to, booking_from, booking_to DATE null,
                                   min_nights SMALLINT null, is_active, timestamps, deleted_at
 pms_reservation_night_promotions: id, reservation_night_id FK, promotion_id FK,
-                                  amount DECIMAL(14,2), foreign_amount DECIMAL(14,2) null
+                                  amount DECIMAL(14,2), foreign_amount DECIMAL(14,2) null,
+                                  rule_code VARCHAR(20) / rule_name / rule_type null — Fidelio satırında gecenin kuralı (kural başına ayrı satır)
 ```
 
 ### pms_rebate_codes / pms_rebate_code_rules / pms_reservation_rebates — İndirim kuralları ‹F: ZRDF, Rebate›

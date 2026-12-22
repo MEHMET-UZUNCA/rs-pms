@@ -4,6 +4,7 @@ namespace Tests\Feature\Http;
 
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
+use App\Domain\Migration\FidelioImporter;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Profiles\Services\ProfileStatistics;
@@ -272,5 +273,40 @@ class ProfileScreenTest extends DomainTestCase
         $this->artisan('pms:rehash-documents')->assertSuccessful();
         $this->assertSame(ProfileService::documentHash('K7654321'), DB::table('pms_profile_identities')->where('profile_id', $p->id)->value('document_number_hash'));
         $this->actingAs($this->user)->getJson('/reservations/profiles?q=K7654321')->assertOk()->assertJsonFragment(['id' => $p->id]);
+    }
+
+    /** SORU-39: adres boşaltılıp kaydedilince silinir (ülke seçili kalsa da metni gider), eski hâli izde; Fidelio aktarımı geri getirmez. */
+    public function test_an_emptied_address_is_removed_traced_and_not_restored_by_the_import(): void
+    {
+        $row = ['PROFILE_ID' => '7001', 'NAME1' => 'KAYA', 'NAME2' => 'AYSE', 'PROFILE_INTERNALCATEGORY' => '4', 'NATION' => 'TR', 'ACTIVE_STATUS' => '1', 'CREATIONDATE' => '2024-01-15 10:00:00',
+            'STREET1' => 'Eski Sokak 1', 'STREET3' => 'Kat 3', 'CITY' => 'Girne', 'ZIPCODE' => '99300', 'COUNTRY' => 'TR'];
+        $import = fn () => app(FidelioImporter::class)->importFrom('profiles', $this->property, [$row], 'test');
+        $import();
+        $id = (int) DB::table('pms_profiles')->where('legacy_id', '7001')->value('id');
+        $address = fn () => (array) DB::table('pms_profile_addresses')->where('profile_id', $id)->first(['line1', 'line3', 'city', 'postal_code', 'country_code']);
+        $traces = fn () => DB::table('pms_audit_logs')->where('auditable_type', 'profile')->where('auditable_id', $id)->where('action', 'row_deleted')->orderBy('id')->pluck('old_values')
+            ->map(fn ($v) => json_decode($v, true)['pms_profile_addresses'][0])->all();
+        $save = fn (array $a) => $this->actingAs($this->user)->put(route('profiles.update', $id), ['type' => 'individual', 'last_name' => 'KAYA', 'first_name' => 'AYSE', 'address' => $a])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $empty = ['line1' => '', 'line2' => '', 'postal_code' => '', 'city' => '', 'state' => '', 'country_code' => ''];
+
+        // Bir alan boşaltılır: yalnız o boşalır
+        $save(['line1' => 'Eski Sokak 1', 'city' => 'Girne', 'country_code' => 'TR'] + $empty);
+        $this->assertSame(['line1' => 'Eski Sokak 1', 'line3' => 'Kat 3', 'city' => 'Girne', 'postal_code' => null, 'country_code' => 'TR'], $address());
+        $this->assertSame(['99300'], array_column($traces(), 'postal_code'));
+        // Metin boşaltılır, ülke seçili kalır: ekranda görünmeyen üçüncü satır da gider
+        $save(['country_code' => 'TR'] + $empty);
+        $this->assertSame(['line1' => null, 'line3' => null, 'city' => null, 'postal_code' => null, 'country_code' => 'TR'], $address());
+        $this->assertSame(['Eski Sokak 1', 'Kat 3', 'Girne'], [$traces()[1]['line1'], $traces()[1]['line3'], $traces()[1]['city']]);
+        $import();
+        $this->assertNull($address()['line1'], 'aktarım boşaltılan adresi geri getirmez');
+        // Hepsi boş: adres silinir
+        $save($empty);
+        $this->assertSame([], $address());
+        $this->assertCount(3, $traces());
+        $import();
+        $this->assertSame([], $address(), 'aktarım silinen adresi geri getirmez');
+        $save($empty);
+        $this->assertCount(3, $traces(), 'boş adres iz bırakmaz');
     }
 }

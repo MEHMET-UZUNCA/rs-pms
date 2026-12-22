@@ -664,7 +664,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
   - Aynı Fidelio rezervasyonu RS PMS'te varsa (ör. içeride aktarılıp eşitlemeyle çıkış yapmış) RS PMS kaydı kazanır: satır yazılmaz,
     önceden yazılmışsa listede gösterilmez.
   - Ek misafir (PRO_ISV_MULTIGUEST_LIST) geçmiş konaklamada kendi profiline `accompanying` satırı alır; paylaşan misafir zaten kendi
-    rezervasyonuyla gelir. Ek misafir satırı ham kayıtta olmadığı için `pms:legacy-stays` yeniden kurmaz, sonraki aktarım turu yazar.
+    rezervasyonuyla gelir. Ek misafir satırları rezervasyon başına ham kayıtta (`guests`) durur; `pms:legacy-stays` önce misafir
+    satırlarını, sonra bu ham kayıtlardan ek misafir satırlarını kurar (anonimleştirilmiş profile yazılmaz). Bu sürümden önce okunmuş ek
+    misafirlerin ham kaydı yoktur: ek misafir aktarımının bir turu ham kaydı yazar.
   - Profil kartı (yetki kartınki): RS PMS konaklamalarıyla tek liste, en yeni önce, 20'şer sayfa; Fidelio satırı etiketli, onay no
     "Fidelio kaydı" ekranını açar (yalnız o profilin satırı). Şirket / acenta kartında Fidelio şirket / acenta numarasıyla misafir
     satırları; grup / kaynak profilinde kaynakta bilgi yok.
@@ -681,7 +683,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
 - **"Fidelio kaydı" ekranı (profil ve rezervasyon kartı → *Fidelio kaydı* düğmesi, salt okunur):** ham kayıttaki her kolon, değeri,
   RS PMS karşılığı (`App\Domain\Migration\FidelioColumns`, docs/fidelio/kolon-kolon.md'nin kopyası; eşitliğini test denetler) ve
   **Kullanılmıyor** işareti (aktarımın o kayıtta okumadığı dolu kolon — veri farkı kaydı — ya da belgede "Kullanılmaz"). Belgede olmayan
-  kolon "Fidelio'da yeni kolon" diye görünür. Rezervasyonda ortak kolonlar bir tabloda, gece gece değişenler gece başına satırda; çok
+  kolon "Fidelio'da yeni kolon" diye görünür. Aynı kimlikle saklanan bütün view'lar ayrı bölümdür (`LegacyRawRecordView::ENTITIES`): profilde
+  `identities` / `links` / `cards`, rezervasyonda `guests`; ham kaydı olmayanın bölümü çıkmaz. İngilizce ekranda karşılık açıklamaları
+  İngilizcedir (`FidelioColumns::EN`; yeni açıklamanın İngilizcesini test ister). Rezervasyonda ortak kolonlar bir tabloda, gece gece değişenler gece başına satırda; çok
   odalı rezervasyonun her odası ana RESERVATION_ID'nin kaydını gösterir. Yetki kartınki (`profiles.edit` / `reservations.edit`); kart
   numaraları maskeli kalır; anonim profilde ve misafiri anonim rezervasyonda düğme yok, adres 404.
 - **Ekranın üstü — "Fidelio'da dolu, RS PMS'te kullanılmıyor":** türü *Saklanmıyor* olan kolonlar, kolon başına kaç kayıtta dolu ve
@@ -763,29 +767,50 @@ değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Ba�
 **Rezervasyona ve güne bağlı view'lar** (her satır bütün kolonlarıyla ham kayıtta ve veri farkında):
 
 - `PRO_ISV_PROMOTIONS` (gece başına, `RESDETAIL_ID` = gecenin `legacy_id`'si) → `pms_reservation_night_promotions` (gecenin tutarları olduğu
-  gibi; gece fiyatı ve folyo değişmez). Promosyon kodu RS PMS'te varsa ona bağlanır, dokunulmaz; yoksa **pasif** ve değeri 0 açılır (yeni
-  rezervasyona uygulanmaz). Kural kodu, adı ve türü aynen saklanır; türün eşlemesi doğrulanmadığından veri farkında "Eşleme doğrulanacak".
+  gibi; gece fiyatı ve folyo değişmez). Promosyon önce Fidelio kodunun tamamıyla (`legacy_id`), sonra RS PMS'in aynı kodlu promosyonuyla
+  bulunur (dokunulmaz); yoksa **pasif** ve değeri 0 açılır (yeni rezervasyona uygulanmaz). Kod kesilmez (20 karakter); ayrı Fidelio kodları
+  birleşmez. Gecede aynı promosyonun her kuralı ayrı satırdır: kural kodu, adı ve türü gece satırında aynen saklanır (türün eşlemesi
+  doğrulanmadığından veri farkında "Eşleme doğrulanacak"). Gece satırının anahtarı promosyon + kural kodudur (harfe duyarlı; kuralın adı
+  ya da türü Fidelio'da değişirse aynı satır güncellenir; kod yoksa promosyon + ad + tür); aynı kural iki kez gelirse tutarlar toplanır,
+  hiçbir tutar kaybolmaz. Tek gecenin satırları tavanı aşarsa anahtar sırasıyla (`PROM_SHORTDESC`, `RULE_SHORTDESC`, `LOCAL_AMOUNT`)
+  sayfalanır.
+- Kimliği ya da günü boş satır kaybolmaz: içeriğiyle ham kayda yazılır (anahtar `bos:` + satır içeriğinin özeti; yeniden okununca aynı
+  kayıt), veri farkında "Okunamadı".
 - `PRO_ISV_VIRTUALNUMBERS` → `pms_virtual_numbers` (tesiste tekil) ve atama (rezervasyon + numara başına bir; `ISINUSE` 1 kullanımda).
 - `PRO_ISV_DAILY_ROOMBED_RMTYP` (oda) ve `PRO_ISV_OOOROOMBEDS_ROOMTYPE` (OOO / OOS oda) → `pms_inventory_daily` (`physical_rooms`,
   `out_of_order`, `out_of_service`). Yalnız **RS PMS'in ilk kendi gününden** (ilk gece kapanışının iş günü, yoksa iş günü) önceki ve o oda
-  tipinde satırı olmayan günler yazılır: iş günü ve sonrası, müsaitlik ve RS PMS'in kapattığı günün istatistiği değişmez. Geçmiş günün
+  tipinde RS PMS satırı olmayan günler yazılır: iş günü ve sonrası, müsaitlik ve RS PMS'in kapattığı günün istatistiği değişmez. Tamamlamanın
+  yazdığı satır (`legacy_system` = fidelio) yeniden okumada Fidelio'daki düzeltmeyle güncellenir; RS PMS'in satırına dokunulmaz.
+  `available` = oda − OOO, eksiye düşmez. Geçmiş günün
   istatistiği bu envanterden `pms:statistics-backfill` ile hesaplanır (yatak = oda × oda tipinin yatağı). Fidelio'nun yatak sayıları
   (`NOOFBEDS`, `OOOBEDS`, `OOSBEDS`) ham kayıtta kalır; hesaplanandan farklıysa veri farkında "RS PMS hesabından farklı". RS PMS'te
   bulunmayan oda tipi "tanınmayan kod".
 
 **Tamamlama imleci** (Ayarlar → Fidelio aktarımı → *Tamamlama*; `php artisan pms:fidelio-complete`): daha önce aktarılmış profillere ve
-rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. Üç aşama sırayla:
+rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. Dört aşama sırayla:
 
 1. Profiller: RS PMS profilleri id sırasıyla, partide en çok 1000 (10–1000, `--batch`); kimlik bildirimi, bağ, kart. Dakikada bir partiyle
    317 bin profil ~5,5 saatte gezilir (200'lük partiyle ~26 saat). Alt view dilimi bütün profil eşlemesini okumaz, yalnız dilimin profillerini.
 2. Rezervasyonlar: aktarılmış rezervasyonlar id sırasıyla; gecelerinin promosyonları ve sanal numaraları.
-3. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler; iki view'da da satır gelmeyen ilk dilimde biter, sonra yeniden okunmaz.
+3. Geçmiş konaklamalar: rezervasyon ham kaydı olup RS PMS'te rezervasyonu olmayan Fidelio konaklamaları (geçmiş konaklama listesinin
+   kaynağı); gecelerinin (ham kayıttaki `DETAIL_ID`) promosyonları ve sanal numaraları okunur, ham kayda ve veri farkına yazılır.
+4. Envanter: RS PMS'in ilk kendi gününden geriye 31 günlük dilimler, Fidelio'nun en eski gününe kadar (iki view'ın `MIN(DDATE)`'i turda bir
+   kez okunur; kapalı sezon gibi boş aylar geçilir, bir partide en çok 12 boş dilim). En eski gün okunamazsa art arda 12 boş dilimde ya da
+   1990-01-01'de biter. Biten envanter sonraki *Başlat*'ta yeniden okunmaz (*Baştan* okur).
+   View'lardan biri okunamıyorsa (ORA-00942) aşama o turda atlanır ("atlandı" notu), konum ilerlemez ve "bitti" yazılmaz; izin verilince
+   *Başlat* envanteri yeniden okur.
+
+- Rezervasyon partisi gece bütçesiyle de sınırlıdır (en çok 2000 gece; tek rezervasyon bütçeyi aşsa da okunur): parti ~20 promosyon + ~10
+  rezervasyon sorgusu yapar, canlı eşitleme kilidi uzun beklemez. Promosyon ve sanal numara yazımı rezervasyonları ortak sırayla (id,
+  paylaşım grubu, oda) kilitler, sonra geceleri id sırasıyla.
 
 - Konum `pms_settings` (`fidelio_completion`) içindedir. *Başlat* bittikten sonra yeni aktarılan profil ve rezervasyonlarla kaldığı yerden sürer.
 - *Başlat* / *Duraklat* / *Sürdür* / *Baştan* (`--start`, `--pause`, `--resume`, `--restart`). Zamanlayıcı her dakika, imleç çalışıyorsa bir
   parti çalıştırır. Parti §6.6'daki istek sırasından (`complete`), ayrı süreçte ve aktarım kilidi altında koşar; aktarım partisi sürerken bekler.
 - Önce view'lar okunur, sonra kısa işlemlerle (25 profil, 100 gece / rezervasyon) yazılır. Okuma hata verirse hiçbir şey yazılmaz, konum ilerlemez; üç hatadan sonra
-  imleç duraklar. View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
+  imleç duraklar. Süreç parti bitmeden sonlanırsa (çökme, süre sınırı, bellek) bu da hata sayılır: parti başlamadan önce durum satırına
+  işaret yazılır, sonraki parti işareti görünce hata sayacını artırır; üçüncüde imleç duraklar (aynı parti her dakika sonsuz denenmez).
+  View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
 - Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* yazılanı
   silmez, profilleri yeniden gezer. Denetim (başlat, duraklat, baştan, parti büyüklüğü) ayar satırının kilidi altında yazılır; parti sonu
   durumu kilit altında yeniden okur, yalnız kendi ilerlemesini yazar. Parti sürerken *Baştan* basılırsa (tur numarası değişir) o partinin

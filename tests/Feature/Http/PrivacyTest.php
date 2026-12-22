@@ -32,4 +32,23 @@ class PrivacyTest extends DomainTestCase
         $this->assertSame([], array_filter($scheduled, fn (string $command) => str_contains($command, 'anonym')));
         $this->assertFalse(DB::table('pms_permissions')->where('code', 'profiles.anonymize')->exists());
     }
+
+    /** 1. yayından yükseltme: kullanılmayan yetki ve rol bağları kalkar, başka yetki ve bağ değişmez; ikinci çalıştırma bir şey yapmaz. */
+    public function test_upgrade_drops_the_unused_anonymize_permission(): void
+    {
+        $state = fn () => [DB::table('pms_permissions')->orderBy('id')->get()->all(),
+            DB::table('pms_role_permissions')->orderBy('role_id')->orderBy('permission_id')->get()->all()];
+        $before = $state();
+        $this->assertNotEmpty($before[1]);
+        $id = DB::table('pms_permissions')->insertGetId(['code' => 'profiles.anonymize', 'name' => 'Eski yetki', 'group' => 'profiles', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (DB::table('pms_roles')->pluck('id') as $role) {
+            DB::table('pms_role_permissions')->insert(['role_id' => $role, 'permission_id' => $id]);
+        }
+
+        $migration = require database_path('migrations/2026_12_30_110000_drop_anonymize_permission.php');
+        $migration->up();
+        $this->assertEquals($before, $state());
+        $migration->up();
+        $this->assertEquals($before, $state());
+    }
 }

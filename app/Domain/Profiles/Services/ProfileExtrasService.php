@@ -5,6 +5,7 @@ namespace App\Domain\Profiles\Services;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -153,8 +154,9 @@ class ProfileExtrasService
     {
         $ids = DB::table('pms_marketing_codes')->where('property_id', $p->property_id)->whereIn('id', $ids ?: [0])->pluck('id')->all();
         DB::transaction(function () use ($p, $ids) {
-            DB::table('pms_profile_marketing_codes')->where('profile_id', $p->id)->delete();
-            DB::table('pms_profile_marketing_codes')->insert(array_map(fn ($id) => ['profile_id' => $p->id, 'marketing_code_id' => $id], $ids));
+            DeletedRows::of('profile', $p->id, (int) $p->property_id, DB::table('pms_profile_marketing_codes')->where('profile_id', $p->id)->whereNotIn('marketing_code_id', $ids));
+            $new = array_diff($ids, DB::table('pms_profile_marketing_codes')->where('profile_id', $p->id)->pluck('marketing_code_id')->all());
+            DB::table('pms_profile_marketing_codes')->insert(array_values(array_map(fn ($id) => ['profile_id' => $p->id, 'marketing_code_id' => $id], $new)));
         });
     }
 
@@ -164,10 +166,15 @@ class ProfileExtrasService
         $q = DB::table($table)->where('id', $id);
         $kind === 'relation' ? $q->where(fn ($w) => $w->where('profile_id', $p->id)->orWhere('related_profile_id', $p->id)) : $q->where('profile_id', $p->id);
         $row = (clone $q)->first() ?? throw new ReservationException(__('pms.opt.not_found'));
-        $q->delete();
-        if ($kind === 'negotiated') {
-            Audit::record('profile', $p->id, 'negotiated_rate_removed', (array) $row, null, null, $p->property_id);
+        if ($kind !== 'negotiated') {
+            DeletedRows::of('profile', $p->id, (int) $p->property_id, $q);
+
+            return;
         }
+        DB::transaction(function () use ($q, $p, $row) {
+            Audit::recordOrFail('profile', $p->id, 'negotiated_rate_removed', (array) $row, null, null, $p->property_id);
+            $q->delete();
+        });
     }
 
     /**

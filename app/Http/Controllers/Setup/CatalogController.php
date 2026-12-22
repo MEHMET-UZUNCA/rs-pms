@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Setup;
 use App\Domain\Core\Models\Property;
 use App\Http\Controllers\Controller;
 use App\Support\Audit\Audit;
+use App\Support\Audit\DeletedRows;
 use App\Support\BusinessDateInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -70,7 +71,7 @@ class CatalogController extends Controller
         if (DB::table('pms_rate_codes')->where('rate_category_id', $id)->exists()) {
             return back()->with('error', __('pms.catalog.in_use', ['code' => $row->code]));
         }
-        DB::table('pms_rate_categories')->where('id', $id)->delete();
+        DeletedRows::record('rate_category', $id, $this->p(), DB::table('pms_rate_categories')->where('id', $id));
 
         return back()->with('status', __('pms.catalog.deleted', ['code' => $row->code]));
     }
@@ -112,8 +113,7 @@ class CatalogController extends Controller
         if (DB::table('pms_rate_amounts')->where('season_id', $id)->exists()) {
             return back()->with('error', __('pms.catalog.in_use', ['code' => $row->code]));
         }
-        DB::table('pms_season_dates')->where('season_id', $id)->delete();
-        DB::table('pms_seasons')->where('id', $id)->delete();
+        DeletedRows::record('season', $id, $this->p(), DB::table('pms_season_dates')->where('season_id', $id), DB::table('pms_seasons')->where('id', $id));
 
         return back()->with('status', __('pms.catalog.deleted', ['code' => $row->code]));
     }
@@ -144,7 +144,7 @@ class CatalogController extends Controller
     public function deleteSeasonDates(int $id, int $range): RedirectResponse
     {
         abort_unless(DB::table('pms_seasons')->where('id', $id)->where('property_id', $this->p())->exists(), 404);
-        DB::table('pms_season_dates')->where('id', $range)->where('season_id', $id)->delete();
+        DeletedRows::of('season', $id, $this->p(), DB::table('pms_season_dates')->where('id', $range)->where('season_id', $id));
 
         return back()->with('status', __('pms.catalog.dates_deleted'));
     }
@@ -191,7 +191,7 @@ class CatalogController extends Controller
         if (DB::table('pms_transaction_codes')->where('group_id', $id)->exists() || DB::table('pms_transaction_code_groups')->where('parent_id', $id)->exists()) {
             return back()->with('error', __('pms.catalog.in_use', ['code' => $row->code]));
         }
-        DB::table('pms_transaction_code_groups')->where('id', $id)->delete();
+        DeletedRows::record('transaction_code_group', $id, $this->p(), DB::table('pms_transaction_code_groups')->where('id', $id));
 
         return back()->with('status', __('pms.catalog.deleted', ['code' => $row->code]));
     }
