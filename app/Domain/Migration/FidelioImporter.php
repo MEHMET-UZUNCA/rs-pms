@@ -14,6 +14,7 @@ use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Rates\Services\AvailabilityService;
 use App\Domain\Reservations\Models\Reservation;
+use App\Support\Database\ColumnLengths;
 use App\Support\Phone;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -118,6 +119,32 @@ class FidelioImporter
     {
         $this->touched = [];
         $this->issues = [];
+        $this->read = [];
+    }
+
+    /** @var array<string, string> okunan değer → Fidelio kolonu (kesilen değerin kaynağı veri farkı raporuna bununla yazılır) */
+    private array $read = [];
+
+    /**
+     * Tek merkez: yazılacak satırdaki her metni kolonun gerçek uzunluğuna keser (ColumnLengths, MariaDB'den). Uzun değer profili ya da
+     * rezervasyonu düşürmez; kesilen değer veri farkı raporuna "kesildi" olarak ham hâliyle yazılır (kaynak Fidelio kolonu, bilinmiyorsa
+     * tablo.kolon).
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function fit(string $table, array $values): array
+    {
+        $lengths = ColumnLengths::of($table);
+        foreach ($values as $column => $value) {
+            $max = $lengths[$column] ?? null;
+            if ($max !== null && is_string($value) && mb_strlen($value) > $max) {
+                $this->issues[] = [$this->read[$value] ?? $table.'.'.$column, 'truncated', $value];
+                $values[$column] = mb_substr($value, 0, $max);
+            }
+        }
+
+        return $values;
     }
 
     /** Alan uzunluğuna kesilen değer veri farkına "kesildi" olarak yazılır (ham değer saklanır). */
@@ -333,6 +360,7 @@ class FidelioImporter
             'updated_at' => self::dateTime($this->s($row, 'LASTUPDATETIME')) ?? now(),
         ];
 
+        $data = $this->fit('pms_profiles', $data);
         $id = $this->profiles[$legacy] ?? null;
         $created = $id === null;
         if ($created) {
@@ -349,6 +377,7 @@ class FidelioImporter
             'country_code' => $this->country($this->s($row, 'COUNTRY')),
         ], fn ($v) => $v !== null);
         // Alt kayıtlar yalnız RS PMS'te değişmemişse yazılır (LegacyChildMarks: personel, tarama, birleştirme, API değişikliği korunur)
+        $address = $this->fit('pms_profile_addresses', $address);
         if ($address && $this->marks->writable($id, 'address')) {
             $existing = DB::table('pms_profile_addresses')->where('profile_id', $id)->where('is_primary', true)->value('id');
             $existing
@@ -365,6 +394,7 @@ class FidelioImporter
             }
             $values = ['value' => $this->cut($value, 150, $column), 'value_normalized' => in_array($kind, ['email', 'web'], true) ? Str::lower($value) : Phone::normalize($value, $this->propertyId),
                 'is_primary' => true, 'updated_at' => now()];
+            $values = $this->fit('pms_profile_communications', $values);
             $existing = DB::table('pms_profile_communications')->where('profile_id', $id)->where('type', $kind)->orderByDesc('is_primary')->value('id');
             $existing
                 ? DB::table('pms_profile_communications')->where('id', $existing)->update($values)
@@ -841,6 +871,7 @@ class FidelioImporter
             'legacy_updated_by' => $this->s($head, 'LASTUPDATE_USERNAME') ?? $this->s($head, 'LASTUPDATE_USER'),
             'updated_at' => now(),
         ];
+        $header = $this->fit('pms_reservations', $header);
 
         // Fidelio'da çok odalı satır: oda sayısı kadar rezervasyon, ortak booking
         $keys = [$legacy];
@@ -880,9 +911,9 @@ class FidelioImporter
         $bookingId = null;
         if ($rooms > 1) {
             $bookingId = DB::table('pms_reservations')->whereIn('id', array_values($existing) ?: [0])->value('booking_id')
-                ?? DB::table('pms_bookings')->insertGetId(['property_id' => $this->propertyId, 'booking_number' => $this->numbers->next($this->propertyId, 'booking'),
+                ?? DB::table('pms_bookings')->insertGetId($this->fit('pms_bookings', ['property_id' => $this->propertyId, 'booking_number' => $this->numbers->next($this->propertyId, 'booking'),
                     'name' => $this->s($head, 'PARTY_LONGDESC') ?? DB::table('pms_profiles')->where('id', $profileId)->value('display_name'),
-                    'booker_name' => $this->s($head, 'BOOKER'), 'legacy_id' => $legacy, 'created_at' => now(), 'updated_at' => now()]);
+                    'booker_name' => $header['booker_name'], 'legacy_id' => $legacy, 'created_at' => now(), 'updated_at' => now()]));
         }
 
         $ids = [];
@@ -1287,6 +1318,9 @@ class FidelioImporter
     {
         $this->touched[$column] = true;
         $v = isset($row[$column]) ? trim((string) $row[$column]) : '';
+        if (strlen($v) > 20) {
+            $this->read[$v] = $column;
+        }
 
         return $v === '' || Str::upper($v) === 'NULL' ? $default : $v;
     }

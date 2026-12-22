@@ -15,6 +15,7 @@ use App\Domain\Profiles\Services\ProfileService;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
+use App\Support\Database\ColumnLengths;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Domain\DomainTestCase;
 
@@ -322,5 +323,38 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->assertFalse(ProfileService::storeDocument($p, 'passport', 'U7654321', []));
         $cands = app(ScanInboxService::class)->candidates($this->property, ['document_number' => '', 'last_name' => 'Anonim', 'birth_date' => '1980-01-01']);
         $this->assertSame([], $cands);
+    }
+
+    /** 5: çok uzun değer profili / rezervasyonu düşürmez; kolon uzunluğuna kesilir, veri farkına ham hâliyle "kesildi" yazılır (MariaDB'de gerçek uzunluk). */
+    public function test_too_long_values_are_cut_centrally_and_reported(): void
+    {
+        if (DB::getDriverName() === 'sqlite') {   // SQLite uzunluk saklamaz: MariaDB uzunlukları
+            ColumnLengths::fake(['pms_profiles' => ['first_name' => 100, 'occupation' => 100], 'pms_profile_addresses' => ['city' => 100],
+                'pms_reservations' => ['external_reference' => 100, 'pos_discount_code' => 30]]);
+        }
+        try {
+            $long = str_repeat('Çok uzun ad ', 20);   // 240 karakter
+            $this->profileSource(['41'], ['41' => ['NAME2' => $long, 'OCCUPATION' => str_repeat('Ş', 150), 'CITY' => str_repeat('Girne', 30)]]);
+            $this->assertSame('done', $this->batchUntilDone('profiles')->status);
+            $p = DB::table('pms_profiles')->where('legacy_id', '41')->first();
+            $this->assertNotNull($p, 'profil düşmemeli');
+            $this->assertSame([100, 100], [mb_strlen($p->first_name), mb_strlen($p->occupation)]);
+            $this->assertSame(100, mb_strlen((string) DB::table('pms_profile_addresses')->where('profile_id', $p->id)->value('city')));
+            $gaps = DB::table('pms_legacy_field_gaps')->where('entity', 'profiles')->where('kind', 'truncated')->pluck('column_name')->all();
+            $this->assertEqualsCanonicalizing(['NAME2', 'OCCUPATION', 'CITY'], array_values(array_intersect($gaps, ['NAME2', 'OCCUPATION', 'CITY'])));
+            $raw = json_decode((string) DB::table('pms_legacy_extras')->where('entity', 'profiles')->where('legacy_id', '41')->value('data'), true);
+            $this->assertSame(trim($long), $raw['NAME2']);   // ham değer saklı
+
+            // Rezervasyon alanları
+            $rows = $this->rows('720', $this->d(5), $this->d(7), 0, null, ['PROFILE_ID' => 41, 'CRSRESNR' => str_repeat('R', 140), 'POSDISCOUNT' => str_repeat('İ', 40)]);
+            $stats = app(FidelioImporter::class)->importFrom('reservations', $this->property, $rows, 'test', ['from' => $this->d(-60)]);
+            $this->assertSame(0, $stats['failed'] ?? 0, json_encode($stats));
+            $r = DB::table('pms_reservations')->where('legacy_id', '720')->first();
+            $this->assertSame([100, 30], [mb_strlen($r->external_reference), mb_strlen($r->pos_discount_code)]);
+            $this->assertSame(2, DB::table('pms_legacy_field_gaps')->where('entity', 'reservations')->where('kind', 'truncated')
+                ->whereIn('column_name', ['CRSRESNR', 'POSDISCOUNT'])->count());
+        } finally {
+            ColumnLengths::fake(null);
+        }
     }
 }

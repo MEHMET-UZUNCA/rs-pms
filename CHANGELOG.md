@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio aktarımında uzun değer kaydı düşürmez** (inceleme 5): profil, adres, iletişim, rezervasyon ve booking satırındaki her metin
+  tek merkezde kolonun gerçek uzunluğuna (MariaDB) kesilir, veri farkına ham hâliyle "kesildi" yazılır. MariaDB'de sınandı. (M.U)
 - **Anonimleştirilmiş profil Fidelio'dan yeniden dolmaz** (inceleme 4): `pms_profiles.anonymized_at` (eski anonimleştirmeler değişiklik
   kaydından işaretlenir). Parti, canlı eşitleme, eksik profil getirme, kimlik / bağ / kart okumaları profili atlar; rezervasyonu yapan adı
   yazılmaz; tarama aday göstermez ve belge eklenmez. (M.U)

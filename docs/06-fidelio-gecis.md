@@ -360,7 +360,9 @@ gelmiyor?" sorusunu veriyle yanıtlamak.
 - **Türler:**
   - *Saklanmıyor:* importer'ın o kayıtta hiç okumadığı dolu kolon. Açıklama kolonları (`*_LONGDESC`, `*_SHORTDESC`, `*_DESC`) ve
     türetilen ad kolonları sayılmaz (kod tablosundan / addan gelir).
-  - *Kesildi:* alan uzunluğunu aşan değer (soyad 100, firma adı 150, iletişim 150, ödeme talimatı 500).
+  - *Kesildi:* alan uzunluğunu aşan değer. Tek merkezde (`FidelioImporter::fit`) profil, adres, iletişim, rezervasyon ve
+    booking satırındaki her metin kolonun gerçek uzunluğuna (MariaDB `information_schema`) kesilir; uzun değer profili ya da
+    rezervasyonu düşürmez. Kaynak Fidelio kolonu bilinmiyorsa satır `tablo.kolon` adıyla görünür.
   - *Tanınmayan kod:* RS PMS kod tablolarında olmayan kod (kolon adı yerine kod türü yazılır: `countries`, `rate_codes`…).
   - *Okunamadı:* `…DATE` kolonunda tarihe çevrilemeyen değer.
   - *Birden çok değer:* e-postada iki `@`, telefon / faksta `;`, `,` ya da ` / `.
