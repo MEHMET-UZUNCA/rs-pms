@@ -2,6 +2,7 @@
 
 ## Geliştirme
 
+- **Test:** profil konaklama geçmişi testi, FD-11 ile eklenen döviz ve tarih sütunlarını da okur.
 - **FD-12: aynı folyodaki ikinci fatura birincinin ödemesini yeniden göstermez;** ödemeler önce kesilmiş faturalara sayılır, kalan yazılır.
 - **FD-14: hesap kapatma folyoyu kilitleyip bakiyeyi yeniden okur;** o sırada yazılan masraf kapalı hesapta ödenmemiş kalmaz. Aynı düzeltme
   misafir çıkışında.
