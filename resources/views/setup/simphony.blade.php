@@ -83,7 +83,10 @@
                         @endif
                     </div>
                     <label class="col-span-2 flex items-start gap-2"><input type="checkbox" name="log_post_to_folio" value="1" class="mt-1" @checked($v('log_post_to_folio'))>
-                        <span>{{ __('pms.simphony.post_to_folio') }}<br><span class="text-[12px] text-muted">{{ __('pms.simphony.post_to_folio_hint') }}</span></span></label>
+                        <span>{{ __('pms.simphony.post_to_folio') }}<br><span class="text-[12px] text-muted">{{ __('pms.simphony.post_to_folio_hint') }}</span>
+                            @if (\App\Domain\Migration\Center\MigrationSettings::for(app(\App\Domain\Core\Models\Property::class)->id)->holdsInterfaceCharges())
+                                <br><span class="text-[12px] text-amber-800" data-folio-held>{{ __('pms.simphony.post_to_folio_parallel') }}</span>
+                            @endif</span></label>
                 </div>
 
                 <label class="flex items-center gap-2"><input type="checkbox" name="is_active" value="1" @checked($v('is_active'))> {{ __('pms.simphony.active') }}</label>

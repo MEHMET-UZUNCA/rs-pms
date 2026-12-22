@@ -254,11 +254,15 @@ Tarihe bağlı türetilenler (hepsi tarandı):
 | İş günü penceresi (`BusinessDayWindow`) | — | Tamamlanmış kapanış yokken pencere iş gününün 00:00'ından başlar: kendiliğinden doğru |
 | Aktarılan kayıtların tarihleri (giriş iş günü, durum kayıtları, opsiyon / depozito tarihleri) | Değişmez | Fidelio'daki tarihlerdir |
 
-Bu adım Geçiş Merkezi kontrol listesinde (docs/18 §6) henüz ayrı bir satır değildir; adım 4'ün içinde işaretlenir.
+Geçiş Merkezi kontrol listesinde (docs/18 §6) ayrı adımdır: **İş günü eşit** (açık bakiyelerden sonra, mutabakattan önce). Adımın
+yanında RS PMS iş günü ve eski PMS'in açık günü yazar; ikisi aynıysa yeşildir.
+
+Komut paralel dönemde de gerektiğinde yeniden çalıştırılabilir (aynı koşullarla); iş günü kendiliğinden izlenmez.
 
 ### Paralel dönemde iş günü
 
-Paralel / eşitleme kipinde Fidelio asıl sistemdir ve RS PMS'in iş günü kurulum gününde kalır (gece kapanışı yapılmazsa). Etkileri:
+Paralel / eşitleme kipinde Fidelio asıl sistemdir ve RS PMS'in iş günü kurulum gününde kalır (RS PMS'te gece kapanışı varsayılan
+kapalı). Etkileri:
 
 - **Canlı eşitleme** (`LiveSyncService`): giriş eşitlemesi iş günü kuralını atlar (sorun yok). Çıkışta çıkış iş günü, çıkış tarihi
   bugünden ileri değilse eski PMS'inkidir; değilse RS iş günüdür, folyo kapanış günü ve durum kayıtları RS'in geride kalan gününü taşır
@@ -270,9 +274,18 @@ Paralel / eşitleme kipinde Fidelio asıl sistemdir ve RS PMS'in iş günü kuru
   geçişin amacı olan "önce içeridekiler" bozulur).
 - **Tarih denetimleri ve ekranlar**: "bugün" iş günüdür (gelişler, giriş, opsiyon kesinleştirme, geri alma, fiyat kuralları, raporların
   varsayılan günü). RS iş günü gerideyse bu ekranlar eski günü gösterir; paralel dönemde RS'te elle iş yapılmadığı sürece engel değildir.
-- **`pms:health`**: iş günü dünden eskiyse "iş günü … hâlâ açık" hatası verir; paralel dönemde sürekli kırmızıdır (gerçek sorunu gizler).
-- **RS PMS gece kapanışı paralel dönemde açıktır** (Geçiş Merkezi `night_audit` modülü varsayılan açık). Bir kez çalıştırılırsa
-  `pms:set-business-date` artık çalışmaz; kapanış oda ücretlerini de RS folyolarına yazar.
+- **İçerideki misafir aktarımının** referans günü Fidelio'nun açık günü olacak (Yazılımcı 1).
+- **`pms:health`**: paralel dönemde (RS PMS'te kapanış kapalıyken) gece kapanışı satırı hata değil bilgidir: "paralel dönem: RS
+  2026-12-01, Fidelio açık günü 2026-12-06" (Fidelio'nun günü aktarımın son okuduğu kapanış + 1; okunmadıysa "bilinmiyor"). Takılı /
+  yarıda kalmış / hatalı kapanış yine HATA'dır. Geçiş tamamlanınca bugünkü kural (sabah hâlâ açıksa HATA) geçerlidir.
+- **RS PMS'te gece kapanışı paralel dönemde varsayılan kapalıdır** (Geçiş Merkezi → Modüller → *RS PMS'te gece kapanışı*). Ekran
+  kapat düğmesini kapatır ve nedenini yazar; servis aynı iletiyle reddeder (ekran, ileride eklenecek zamanlayıcı ya da komut aynı
+  denetimden geçer: `NightAuditService::blockedReason`). Anahtar açıkça açılırsa çalışır; ama bir kez çalıştırılırsa `pms:set-business-date`
+  artık çalışmaz ve kapanış oda ücretlerini RS folyolarına da yazar. Geçiş tamamlanınca anahtar yok sayılır.
+- **Arayüz ücretleri RS folyosuna yazılmaz**: IFC8 log *Folyoya yaz* (açık olsa da), santral ve TV ücretleri. Asıl folyo Fidelio'dadır,
+  bakiye oradan aktarılır; yazılsaydı çift olurdu (ve `pms:set-business-date` bu kayıtlar yüzünden reddederdi). Geçiş tamamlanınca
+  kendiliğinden yazılır; paralelde okunan çekler sonradan toplu yazılmaz. Simphony doğrudan bağlantısı (paralel denemede ayrı arayüz
+  ve ayrı test ödeme tipi, docs/04 §4.1) değişmedi: o kayıtlar RS PMS'te doğar ve iş günü hizalamasını engeller.
 
 ## 28.4 Arayüzlerin RS PMS'e çevrilmesi
 

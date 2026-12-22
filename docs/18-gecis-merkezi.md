@@ -20,7 +20,7 @@ değiştirir; ayrı bir ayar tutmaz.
    eski PMS'te çalışır. RS PMS arayüzlere ve misafire bir şey göndermez.
 4. **Kip: Paralel dönem.** İçerideki ve gelecek rezervasyonlar aktarılınca açılır (eski kayıtların partileri sürebilir). Bu kipte:
    - Canlı durum eşitlemesi açılır (§3).
-   - IFC8 log okuma ve *Folyoya yaz* açılır.
+   - IFC8 log okuma açılır. *Folyoya yaz* açık olsa da bu kipte RS PMS folyosuna yazılmaz (asıl folyo eski PMS'te; §3).
    - Personel RS PMS'te deneme yapar.
    - Her sabah mutabakat okunur (§5).
 5. **Geçiş gecesi.** Kontrol listesi (§6) sırayla işaretlenir.
@@ -49,11 +49,11 @@ ve son 10 dakikanın sayacı yer alır.
 | Profil ve rezervasyon aktarımı | aralık (dk; bütün varlıklara yazılır) | kaynağın ayarı (`fidelio.sync`: otomatik) ve varlık imleçleri (`pms_fidelio_sync_cursors`: parti, aralık, pencere). Sayaç: okunan kayıt ve biten varlık |
 | Canlı durum eşitlemesi | aralık (varsayılan 10 dk), gün ileri (varsayılan 3) | `migration.center` |
 | IFC8 log okuma | — (klasör Simphony ayarında) | Simphony arayüz kaydı (`is_active`) |
-| POS çeklerini folyoya yaz | — | Simphony arayüz kaydı (`log_post_to_folio`) |
+| POS çeklerini folyoya yaz | — (veri aktarımı / paralel dönemde açık olsa da etkisiz: çek `not_posted:parallel`, ekranda nedeni yazar; geçiş tamamlanınca kendiliğinden yazılır, paralelde okunanlar sonradan yazılmaz) | Simphony arayüz kaydı (`log_post_to_folio`) |
 | Arayüz sessizliği: santral / TV | her biri ayrı | `migration.center` |
 | Arayüz sessizliği: kapı kilidi | — ("arayüz yok": RS PMS kapı kilidine bağlı değil, anahtar gösterilmez) | — |
 | Misafir e-postaları sessiz | — | `migration.center` |
-| RS PMS'te gece kapanışı | — | `migration.center` |
+| RS PMS'te gece kapanışı | — (**varsayılan kapalı**: eski PMS canlıyken kapanış yapılamaz, Night Audit ekranı nedenini yazar; iş günü geçişte `pms:set-business-date` ile eşitlenir, docs/28 §28.3) | `migration.center` |
 | Mutabakat raporu e-postası | alıcılar, saat | `migration.center` + Zamanlanmış görevler'de "Mutabakat" görevi |
 
 Kod tarafında ayarlar tek servisten okunur:
@@ -146,7 +146,7 @@ düzeltilmez.
 | İçerideki misafirler | yalnız eski PMS'te / yalnız RS PMS'te / farklı oda |
 | Gelişler ve çıkışlar | günün geliş ve çıkışlarında farklı durum |
 | Folyo bakiyeleri | içerideki rezervasyon başına eski PMS bakiyesi (Fidelio `PRO_ISV_POSTINGS`, pencereler toplamı) ↔ RS PMS folyoları |
-| POS çekleri | oda başına: IFC8'de kabul edilen çek ↔ RS PMS folyo kaydı ↔ eski PMS kaydı. Folyoya yazılmamış çek, farklı tutar |
+| POS çekleri | oda başına: IFC8'de kabul edilen çek ↔ RS PMS folyo kaydı ↔ eski PMS kaydı. Folyoya yazılmamış çek, farklı tutar. Paralel dönemde bilerek yazılmayan çek (`not_posted:parallel`) folyo karşılaştırmasına girmez |
 | Oda geliri | RS PMS gece kapanışı ↔ eski PMS (Fidelio DC 100). RS PMS'te kapanış yapılmadıysa bilgi satırı |
 | Elle işlemler (deneme) | personelin RS PMS'te yaptığı giriş / çıkış / iptal. Eski PMS ile tutarlıysa ✓ başarılı |
 | Eşitleme sorunları | o gün eşitlemenin işleyemediği (ör. "oda dolu") ya da işaretlediği (açık bakiyeyle çıkış) kayıtlar; tekrarlar bir kez. "Gün" tesisin yerel günüdür (saat dilimi tesis ayarından, Lefkoşa); kayıtlar UTC tutulur ve aralık çevrilir |
@@ -165,10 +165,12 @@ Varsayılan adımlar:
 1. Eski PMS'te son gece kapanışı.
 2. Son rezervasyon eşitlemesi.
 3. Açık bakiyelerin aktarımı.
-4. Mutabakat temiz.
-5. Simphony #101 arayüzünü RS PMS'e çevir (docs/04 §4.1).
-6. Paralel dönemi kapat.
-7. Arayüzler canlı (santral, TV). Adım işaretlenince yanında her etkin santral / TV arayüzü için *Dolu odaları yeniden gönder* düğmesi
+4. İş günü eşit: `pms:set-business-date` (eski PMS'in açık günü; docs/28 §28.3). Yanında RS PMS iş günü ve eski PMS'in açık günü
+   yazar. Bu sürümden önce kopyalanmış listeye de kendiliğinden eklenir.
+5. Mutabakat temiz.
+6. Simphony #101 arayüzünü RS PMS'e çevir (docs/04 §4.1).
+7. Paralel dönemi kapat.
+8. Arayüzler canlı (santral, TV). Adım işaretlenince yanında her etkin santral / TV arayüzü için *Dolu odaları yeniden gönder* düğmesi
    çıkar: paralel dönemde susturulan giriş / ad / yetki bilgileri arayüze bir kez daha gönderilir.
 
 Liste şablondan tesisin kendi listesine kopyalanır; tesis adım ekleyip silebilir. İşaretlenen adımda kimin, ne zaman işaretlediği görünür.

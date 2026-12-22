@@ -339,6 +339,9 @@ class PbxService
         if (! $reservation) {
             return $reject('room_not_occupied', 'UR');
         }
+        if (MigrationSettings::for((int) $interface->property_id)->holdsInterfaceCharges()) {
+            return $reject('parallel_period', 'NG');   // paralel dönem: asıl folyo eski PMS'te, ücret oraya yazılır (çift olmasın)
+        }
         if (! $reservation->room_charges_allowed) {
             return $reject('no_post', 'NG');
         }

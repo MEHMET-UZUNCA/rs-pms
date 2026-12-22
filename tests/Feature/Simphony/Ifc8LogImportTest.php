@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Simphony;
 
+use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Pos\Simphony\Ifc8LogImporter;
 use App\Domain\Pos\Simphony\Ifc8LogReader;
 use App\Domain\Pos\Simphony\MessageHandler;
@@ -151,6 +152,55 @@ class Ifc8LogImportTest extends DomainTestCase
         DB::table('pms_settings')->where('key', Ifc8LogImporter::STATE)->delete();
         $this->import();
         $this->assertSame(5, DB::table('pms_postings')->where('source', 'simphony')->count());
+    }
+
+    /**
+     * Paralel dönem: asıl folyo Fidelio'da (bakiye oradan aktarılır); "Folyoya yaz" açık olsa da RS PMS folyosuna yazılmaz, neden satırda
+     * görünür. Geçişte kendiliğinden etkinleşir; paralelde kaydedilen çekler (eski sürümün "bekliyor" bıraktıkları dahil) toplu yazılmaz.
+     */
+    public function test_parallel_period_keeps_checks_off_rs_folios_and_cutover_does_not_post_them(): void
+    {
+        DB::table('pms_pos_interfaces')->where('id', $this->interface->id)->update(['log_post_to_folio' => true]);
+        MigrationSettings::for($this->property)->update(['mode' => 'parallel'], null);
+        MigrationSettings::forget($this->property);
+        $res = Reservation::whereHas('room', fn ($q) => $q->where('number', '1102'))->firstOrFail();
+        $before = (float) $res->folios()->sum('balance');
+
+        $this->write(self::roomCharge().self::CASH_AND_NG.self::TICK);
+        $this->assertSame(0, $this->import()['posted']);
+        $this->assertSame($before, (float) $res->folios()->sum('balance'));
+        $this->assertSame(0, DB::table('pms_postings')->where('source', 'simphony')->count());
+        $row = DB::table('pms_pos_postings')->where('check_number', '3013')->first();
+        $this->assertSame(['accepted', Ifc8LogImporter::PARALLEL], [$row->status, $row->reject_reason]);
+
+        // Eski sürümün paralelde "bekliyor" bıraktığı satır: paralelde yazılmaz, nedeni paralel olur
+        DB::table('pms_pos_postings')->where('id', $row->id)->update(['reject_reason' => Ifc8LogImporter::PENDING,
+            'subtotals' => json_encode(['ifc8_retry' => ['req' => ['RoomNum' => '1102', 'TotalAmount' => '60000', 'PaymentMethod' => '601', 'SalesOutlet' => '15', 'CheckNum' => '3013'], 'answer' => ['AnswerStat' => 'OK']]])]);
+        $this->assertSame(0, $this->import()['posted']);
+        $this->assertSame(Ifc8LogImporter::PARALLEL, DB::table('pms_pos_postings')->where('id', $row->id)->value('reject_reason'));
+
+        // Ekran: ayar açık ama etkisiz, nedeni yazar
+        $this->withoutVite();
+        $this->actingAs($this->admin())->get(route('setup.simphony'))->assertOk()->assertSee(__('pms.simphony.post_to_folio_parallel'));
+        $this->get(route('setup.migration'))->assertOk()->assertSee(__('pms.simphony.post_to_folio_parallel'));
+
+        // Geçiş tamamlandı: paralelde kaydedilenler toplu yazılmaz, yeni çek yazılır
+        MigrationSettings::for($this->property)->update(['mode' => 'done'], null);
+        MigrationSettings::forget($this->property);
+        $this->assertSame(0, $this->import()['posted']);
+        $this->assertSame($before, (float) $res->folios()->sum('balance'));
+        $this->write(self::roomCharge().self::CASH_AND_NG.self::roomCharge('3020', '000000006', '05 ').self::TICK);
+        $this->assertSame(1, $this->import()['posted']);
+        $this->assertSame($before + 600, (float) $res->folios()->sum('balance'));
+        $this->assertSame(Ifc8LogImporter::PARALLEL, DB::table('pms_pos_postings')->where('id', $row->id)->value('reject_reason'));
+    }
+
+    private function admin(): User
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'ADMIN', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+
+        return $user;
     }
 
     public function test_check_held_by_night_audit_is_posted_after_the_audit(): void

@@ -84,7 +84,7 @@ class SetBusinessDate extends Command
         try {
             $this->info("{$property->code}: iş günü {$old} → {$date}".($date < $old ? ' (geri)' : ''));
             if (MigrationSettings::for($property->id)->shadow()) {
-                $this->warn('Geçiş Merkezi kipi hâlâ paralel / eşitleme: canlı eşitleme açıksa önce durdurun, kipi "Geçiş tamamlandı" yapın (docs/28 §28.3).');
+                $this->warn('Geçiş Merkezi kipi paralel / eşitleme: iş günü eski PMS\'inkine eşitlenir, eski PMS asıl sistem kalır. Geçiş gecesiyse sonra kipi "Geçiş tamamlandı" yapın (docs/28 §28.3).');
             }
             if (! $this->allowed($property->id, $date)) {
                 return self::FAILURE;

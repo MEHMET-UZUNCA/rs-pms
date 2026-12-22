@@ -2,6 +2,21 @@
 
 ## Geliştirme
 
+- **Paralel dönemde iş günü ve arayüz ücretleri (docs/28 §28.3):** eski PMS asıl sistemken RS PMS'in kapanışı ve ücret yazması kapatıldı.
+  Varsayılan (Suite8): geçişten önce asıl folyo ve gece kapanışı eski PMS'tedir.
+  - RS PMS'te gece kapanışı veri aktarımı / paralel kipte **varsayılan kapalı**; anahtar açıkça açılırsa çalışır, geçiş tamamlanınca anahtar
+    yok sayılır. Night Audit ekranı düğmeyi kapatır ve nedenini yazar; servis aynı iletiyle reddeder (`NightAuditService::blockedReason`,
+    EN + TR). Zamanlanmış kapanış ya da kapanış komutu yok; eklenirse aynı denetimden geçer.
+  - `pms:health`: paralel dönemde (kapanış kapalıyken) gece kapanışı satırı bilgi olur: "paralel dönem: RS …, Fidelio açık günü …".
+    Takılı / yarıda kalmış / hatalı kapanış ve canlı kipte sabah hâlâ açık iş günü yine HATA.
+  - IFC8 log *Folyoya yaz*, santral ve TV ücretleri paralel dönemde RS PMS folyosuna yazılmaz (açık olsa da; çift olurdu). Çek kabul kalır,
+    nedeni `not_posted:parallel`; santral / TV kaydı `parallel_period`, arayüze NG. Ayar ekranı ve Geçiş Merkezi nedenini gösterir. Geçiş
+    tamamlanınca yeni ücretler kendiliğinden yazılır; paralelde okunanlar (bekleyen kalanlar dahil) sonradan toplu yazılmaz. Mutabakat bu
+    çekleri RS folyosuyla karşılaştırmaz. Simphony doğrudan bağlantısı değişmedi.
+  - Geçiş gecesi kontrol listesine "İş günü eşit" adımı (açık bakiyelerden sonra); yanında RS ve eski PMS'in açık günü yazar. Önceden
+    kopyalanmış listelere de eklenir.
+
+  Test: `ParallelBusinessDayTest`, `Ifc8LogImportTest`, `InterfaceScenarioTest`.
 - **Canlıya geçişte iş günü hizalama: `pms:set-business-date YYYY-AA-GG`:** aktarım günler sürer, RS PMS iş günü kurulum gününde kalır.
   Geçiş gecesi Fidelio'nun açık iş gününe (son kapanış + 1) bir kez eşitlenir; boş gece kapanışı çalıştırılmaz, yeniden sıfırlama
   yapılmaz. Varsayılan (Suite8).
