@@ -2,7 +2,9 @@
 
 namespace App\Domain\Migration\Sync;
 
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Center\NotedException;
 use App\Domain\Migration\FidelioImporter;
 use App\Support\Audit\Audit;
 use App\Support\SafeError;
@@ -421,9 +423,42 @@ class FidelioSyncService
     /** Takılı kalmış partiyi (çalışan süreç düştü) yarıda kalmış sayar. */
     private function releaseStale(int $propertyId): void
     {
-        DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('status', 'running')
-            ->where('running_since', '<', now()->subMinutes(self::STALE_MINUTES))
-            ->update(['status' => 'active', 'running_since' => null, 'last_error' => 'Yarıda kaldı (zaman aşımı)', 'updated_at' => now()]);
+        $stale = DB::table('pms_fidelio_sync_cursors')->where('property_id', $propertyId)->where('status', 'running')
+            ->where('running_since', '<', now()->subMinutes(self::STALE_MINUTES))->get();
+        foreach ($stale as $c) {   // af: yarıda kalan parti "Son partiler"de "yarım kaldı" olarak, gerçekten yazdığıyla
+            $w = $this->attemptWritten($propertyId, $c, null);
+            DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->where('status', 'running')
+                ->update(['status' => 'active', 'running_since' => null, 'last_error' => MigrationNote::make('pms.fidelio_sync.stale_released', ['minutes' => self::STALE_MINUTES]), 'last_rows' => $w['created'], 'updated_at' => now()]);
+            $this->range = $w['range'];
+            $this->readMs = 0;
+            $this->logBatch($propertyId, $c, CarbonImmutable::parse($c->running_since), ['last_error' => MigrationNote::make('pms.fidelio_sync.stale_released', ['minutes' => self::STALE_MINUTES])],
+                (int) CarbonImmutable::parse($c->running_since)->diffInMilliseconds(now(), true), false, $w, 'aborted');
+        }
+    }
+
+    /**
+     * af: hata veren ya da yarıda kalan denemenin gerçekten yaptığı (beginWrite izinden): okunan kimlik sayısı, bu denemede açılan kayıt
+     * sayısı (iz yazıldığında RS PMS'te olmayıp şimdi olanlar) ve kimlik aralığı. Yazmaya başlamadan biten denemede sıfır. Güncellenen
+     * kayıtlar ayırt edilemez (önceden de vardı); sayılmaz.
+     *
+     * @return array{read: int, created: int, range: array{0: ?string, 1: ?string}}
+     */
+    private function attemptWritten(int $propertyId, object $c, ?string $pendingBefore): array
+    {
+        $none = ['read' => 0, 'created' => 0, 'range' => [null, null]];
+        $now = DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->value('pending');
+        if ($now === null || $now === $pendingBefore) {
+            return $none;
+        }
+        $p = (array) json_decode((string) $now, true);
+        $ids = array_values(array_map('strval', (array) ($p['ids'] ?? [])));
+        if (! $ids) {
+            return $none;
+        }
+        $created = count(array_diff($this->existingLegacy($propertyId, $c->entity, $ids), array_map('strval', (array) ($p['before'] ?? []))));
+        $numbers = array_map('intval', array_filter($ids, 'ctype_digit'));
+
+        return ['read' => count($ids), 'created' => $created, 'range' => $numbers ? [(string) min($numbers), (string) max($numbers)] : [null, null]];
     }
 
     /** Bu kolonlardan biri ekrandan değişirse imleç sürümü artar (konum / sayaç) */
@@ -526,9 +561,10 @@ class FidelioSyncService
             return null;
         }
         try {
+            $pending = $this->cursor($propertyId, $entity)->pending;   // af: çocuk ölürse bu denemenin yazdığı izden bulunur
             $code = $this->child(['pms:fidelio-batch', (string) $propertyId, $entity, '--owner='.$lock->owner()] + ($userId ? [4 => '--user='.$userId] : []));
             if ($code !== 0) {
-                $this->childFailed($propertyId, $entity, $code);
+                $this->childFailed($propertyId, $entity, $code, $pending);
             }
 
             return $this->cursor($propertyId, $entity);
@@ -541,17 +577,23 @@ class FidelioSyncService
      * Ayrı sürecin başarısız bitişi (Y4): kesin sınır (null), çökme ya da sinyal (sıfırdan farklı her kod) partinin hatası sayılır:
      * sayaç artar, parti yarıya iner, üçüncüde duraklar, metin ekrana yazılır; imleç "çalışıyor"da kalmaz, konumu ilerlemez.
      */
-    public function childFailed(int $propertyId, string $entity, ?int $code): string
+    public function childFailed(int $propertyId, string $entity, ?int $code, ?string $pendingBefore = null): string
     {
-        $message = $code === null ? __('pms.fidelio_sync.hard_limit', ['seconds' => self::HARD_SECONDS]) : __('pms.fidelio_sync.child_failed', ['code' => $code]);
+        $message = $code === null ? MigrationNote::make('pms.fidelio_sync.hard_limit', ['seconds' => self::HARD_SECONDS]) : MigrationNote::make('pms.fidelio_sync.child_failed', ['code' => $code]);
         $c = $this->cursor($propertyId, $entity);
         $failures = (int) $c->failures_in_row + 1;
         $before = $c->status === 'running' ? 'active' : $c->status;
+        // af: kesin sınır ya da sinyal (öldürüldü: 128 + sinyal) yarım kaldı, başka çıkış kodu hata; kayıt sayısı gerçekten yazılan
+        $w = $this->attemptWritten($propertyId, $c, $pendingBefore);
+        $startedAt = $c->running_since ? CarbonImmutable::parse($c->running_since) : CarbonImmutable::now();
+        $ms = (int) $startedAt->diffInMilliseconds(now(), true);
         DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['failures_in_row' => $failures, 'running_since' => null, 'last_run_at' => now(),
             'status' => $failures >= self::MAX_FAILURES ? 'paused' : (in_array($before, ['stopped', 'done'], true) ? $before : 'active'),
             'batch_size' => max(max(self::MIN_BATCH, (int) $c->min_batch), min((int) $c->batch_size, intdiv((int) $c->batch_size, 2))),
-            'last_error' => $message, 'updated_at' => now()]);
-        Log::warning('Fidelio aktarımı: '.$entity.' partisinin süreci başarısız bitti: '.$message);
+            'last_error' => $message, 'last_rows' => $w['created'], 'last_duration_ms' => $ms, 'updated_at' => now()]);
+        [$this->range, $this->readMs] = [$w['range'], 0];
+        $this->logBatch($propertyId, $c, $startedAt, ['last_error' => $message], $ms, false, $w, $code === null || $code >= 128 ? 'aborted' : 'failed');
+        Log::warning('Fidelio aktarımı: '.$entity.' partisinin süreci başarısız bitti: '.MigrationNote::render($message));
 
         return $message;
     }
@@ -616,6 +658,7 @@ class FidelioSyncService
             $started = hrtime(true);
             $startedAt = now();
             $update = [];
+            $written = null;
             [$this->readMs, $this->range] = [0, [null, null]];
             try {
                 $update = $this->batch($propertyId, $c, $userId);
@@ -623,7 +666,10 @@ class FidelioSyncService
                     'status' => ($update['status'] ?? null) === 'done' ? 'done' : ($before === 'stopped' ? 'stopped' : 'active')];
             } catch (Throwable $e) {
                 $failures = (int) $c->failures_in_row + 1;
-                $update = ['failures_in_row' => $failures, 'last_error' => Str::limit(SafeError::of($e), 490, ''),
+                $this->writing = null;
+                $written = $this->attemptWritten($propertyId, $c, $c->pending);   // af: kartta önceki partinin sayısı kalmasın; yazılan kadar
+                $this->range = $this->range[0] !== null ? $this->range : $written['range'];
+                $update = ['failures_in_row' => $failures, 'last_error' => Str::limit(SafeError::of($e), 490, ''), 'last_rows' => $written['created'],
                     'status' => $failures >= self::MAX_FAILURES ? 'paused' : ($before === 'stopped' ? 'stopped' : 'active')];
                 Log::warning('Fidelio aktarımı: '.$entity.' partisi hata verdi ('.$failures.'/'.self::MAX_FAILURES.'): '.SafeError::of($e));
             }
@@ -640,10 +686,10 @@ class FidelioSyncService
                 $now = DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->first();
                 DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['running_since' => null, 'last_run_at' => now(), 'updated_at' => now(),
                     'status' => $now->status === 'running' ? ($before === 'stopped' ? 'stopped' : 'active') : $now->status,
-                    'last_note' => __('pms.fidelio_sync.discarded')]);
+                    'last_note' => MigrationNote::make('pms.fidelio_sync.discarded')]);
                 $ok = null;
             }
-            $this->logBatch($propertyId, $c, $startedAt, $update, $ms, $ok);
+            $this->logBatch($propertyId, $c, $startedAt, $update, $ms, $ok, $written);
             $this->remember($propertyId, ['last_run_at' => now()->toDateTimeString()]);
 
             return DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->first();
@@ -695,11 +741,11 @@ class FidelioSyncService
         $seconds = round($ms / 1000, 1);
         $notes = [];
         if ($to !== $n) {
-            $notes[] = __('pms.fidelio_sync.resized', ['from' => $n, 'to' => $to, 'seconds' => $seconds, 'read' => round($read / 1000, 1)]);
+            $notes[] = MigrationNote::make('pms.fidelio_sync.resized', ['from' => $n, 'to' => $to, 'seconds' => $seconds, 'read' => round($read / 1000, 1)]);
             Log::notice('Fidelio aktarımı: '.$c->entity.' partisi '.$seconds.' sn; parti '.$n.' → '.$to);
         }
         if ($every !== (int) $c->every_minutes) {
-            $notes[] = __('pms.fidelio_sync.interval_shortened', ['from' => $c->every_minutes, 'to' => $every]);
+            $notes[] = MigrationNote::make('pms.fidelio_sync.interval_shortened', ['from' => $c->every_minutes, 'to' => $every]);
         }
         if ($notes) {
             $out['last_note'] = implode(' ', $notes);
@@ -729,16 +775,21 @@ class FidelioSyncService
      * Son partiler listesi: parti başına bir satır (saat, kimlik aralığı, sayılar, Fidelio okuma ve toplam süre, sonuç). Varlık başına son
      * BATCH_LOG_KEEP satır tutulur.
      *
+     * af: hata veren / yarıda kalan partinin satırında okunan ve yeni, o denemenin gerçekten yaptığıdır ($written, attemptWritten);
+     * sonuç "failed" (hata) ya da "aborted" (yarım kaldı: öldürüldü, kesin sınır, takılı kaldı).
+     *
      * @param  array<string, mixed>  $update
+     * @param  ?array{read: int, created: int, range: array{0: ?string, 1: ?string}}  $written
      */
-    private function logBatch(int $propertyId, object $c, \DateTimeInterface $startedAt, array $update, int $ms, ?bool $ok): void
+    private function logBatch(int $propertyId, object $c, \DateTimeInterface $startedAt, array $update, int $ms, ?bool $ok, ?array $written = null, ?string $result = null): void
     {
         $id = DB::table('pms_fidelio_sync_batches')->insertGetId(['property_id' => $propertyId, 'entity' => $c->entity, 'phase' => $c->phase,
             'started_at' => $startedAt, 'finished_at' => now(), 'id_from' => $this->range[0], 'id_to' => $this->range[1], 'batch_size' => (int) $c->batch_size,
-            'rows_read' => (int) ($update['last_rows'] ?? 0),
-            'created' => max(0, (int) ($update['created'] ?? $c->created) - (int) $c->created), 'updated' => max(0, (int) ($update['updated'] ?? $c->updated) - (int) $c->updated),
+            'rows_read' => $written !== null ? $written['read'] : (int) ($update['last_rows'] ?? 0),
+            'created' => $written !== null ? $written['created'] : max(0, (int) ($update['created'] ?? $c->created) - (int) $c->created),
+            'updated' => $written !== null ? 0 : max(0, (int) ($update['updated'] ?? $c->updated) - (int) $c->updated),
             'failed' => max(0, (int) ($update['failed'] ?? $c->failed) - (int) $c->failed), 'read_ms' => $this->readMs, 'total_ms' => $ms,
-            'result' => $ok === null ? 'discarded' : ($ok ? 'ok' : 'failed'),
+            'result' => $result ?? ($ok === null ? 'discarded' : ($ok ? 'ok' : 'failed')),
             'note' => $ok === false ? Str::limit((string) ($update['last_error'] ?? ''), 490, '') : (isset($update['last_note']) ? Str::limit((string) $update['last_note'], 490, '') : null)]);
         $keepFrom = DB::table('pms_fidelio_sync_batches')->where('property_id', $propertyId)->where('entity', $c->entity)
             ->orderByDesc('id')->skip(self::BATCH_LOG_KEEP)->value('id');
@@ -1412,7 +1463,7 @@ class FidelioSyncService
         $ids = DB::table('pms_reservations')->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)->where('status', 'in_house')
             ->pluck('legacy_id')->map(fn ($id) => preg_replace('/-\d+$/', '', (string) $id))->unique()->values()->all();
         if (! $ids) {
-            throw new \RuntimeException(__('pms.fidelio_sync.err_no_in_house'));
+            throw new NotedException('pms.fidelio_sync.err_no_in_house');
         }
         $s = $this->settings($propertyId);
         $rows = iterator_to_array($this->source($propertyId)->rowsByIds('balances', $ids), false);   // önce okuma (işlem dışında), sonra yazma

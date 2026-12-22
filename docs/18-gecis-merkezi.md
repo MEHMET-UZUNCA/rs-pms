@@ -129,6 +129,10 @@ değişse de rezervasyon yeniden aktarılmaz. Gece fiyatı ya da gece sayısı d
   sonuç (işlendi / elle yapılandan sonra işlendi / korundu / işaretlendi / hata), kaynak.
   - Notlar (ör. "oda dolu", "profil aktarılmamış") metin olarak değil anahtar + parametre olarak saklanır ve ekranın dilinde gösterilir;
     zamanlayıcının (komut satırı) dili önemli değildir. Eski serbest metin notlar olduğu gibi görünür.
+  - Fidelio aktarımının sakladığı hata ve notlar da öyle (HATA-146): imlecin son hatası / notu (parti boyu değişti, kesin sınır, süreç
+    hatası, yarıda kaldı, atıldı), parti satırının notu, isteklerin hatası ve sonucu (bağlantı denemesi, bileşen denetimi), köprü (ORA)
+    ve ODBC hataları. Bilinen hata `NotedError` (köprü, `NotedException`) ise `SafeError::of` anahtarı yazar; anında gösterim ve günlük
+    `getMessage()` ile o anki dilde kalır. Bilinmeyen sürücü iletisi düz metindir.
   - Korundu / hata / işaretlendi satırı, aynı rezervasyonun aynı alanındaki son satırla birebir aynıysa her turda yeni satır açılmaz:
     satırdaki sayaç artar ve son görülme zamanı yazılır (ekranda "×3 (son 15.12.2026 10:40)").
 - **Dolu oda:** eşitleme ve elle taşıma, içerideki misafirin odasına paylaşım dışı ikinci içerideki misafiri koymaz ("Oda dolu: <rez>",

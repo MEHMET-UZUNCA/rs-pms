@@ -3,6 +3,7 @@
 namespace App\Domain\Migration\Sync;
 
 use App\Domain\Migration\Center\LiveSyncService;
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Sync\Connection\ConnectionCheck;
 use App\Support\SafeError;
@@ -77,11 +78,11 @@ class FidelioRequests
     {
         DB::table('pms_fidelio_sync_requests')->where('property_id', $propertyId)->where('status', 'running')
             ->where('started_at', '<', now()->subSeconds(FidelioSyncService::LOCK_SECONDS))
-            ->update(['status' => 'failed', 'error' => __('pms.fidelio_sync.request_lost'), 'open_key' => null, 'finished_at' => now()]);
+            ->update(['status' => 'failed', 'error' => MigrationNote::make('pms.fidelio_sync.request_lost'), 'open_key' => null, 'finished_at' => now()]);
         // Süresi dolan (zamanlayıcı yokken birikmiş) istek çalışmaz (inceleme A7)
         DB::table('pms_fidelio_sync_requests')->where('property_id', $propertyId)->where('status', 'queued')
             ->where('created_at', '<', now()->subMinutes(self::EXPIRE_MINUTES))
-            ->update(['status' => 'expired', 'error' => __('pms.fidelio_sync.request_expired', ['minutes' => self::EXPIRE_MINUTES]), 'open_key' => null, 'finished_at' => now()]);
+            ->update(['status' => 'expired', 'error' => MigrationNote::make('pms.fidelio_sync.request_expired', ['minutes' => self::EXPIRE_MINUTES]), 'open_key' => null, 'finished_at' => now()]);
         $started = time();
         $n = 0;
         while (time() - $started < self::TURN_SECONDS) {
@@ -125,10 +126,10 @@ class FidelioRequests
             if ($code !== 0) {
                 $error = $r->kind === 'batch' && $r->entity
                     ? $this->sync->childFailed((int) $r->property_id, (string) $r->entity, $code)
-                    : ($code === null ? __('pms.fidelio_sync.hard_limit', ['seconds' => FidelioSyncService::HARD_SECONDS]) : __('pms.fidelio_sync.child_failed', ['code' => $code]));
+                    : ($code === null ? MigrationNote::make('pms.fidelio_sync.hard_limit', ['seconds' => FidelioSyncService::HARD_SECONDS]) : MigrationNote::make('pms.fidelio_sync.child_failed', ['code' => $code]));
                 $this->finish((int) $r->id, ['status' => 'failed', 'error' => Str::limit($error, 490, '')]);
             } elseif ($now->status === 'running') {   // çocuk sonuç yazmadan çıktı
-                $this->finish((int) $r->id, ['status' => 'failed', 'error' => __('pms.fidelio_sync.request_lost')]);
+                $this->finish((int) $r->id, ['status' => 'failed', 'error' => MigrationNote::make('pms.fidelio_sync.request_lost')]);
             }
 
             return true;
@@ -163,9 +164,9 @@ class FidelioRequests
             };
             // Hata anahtarının varlığı yeter: metni boş olsa da istek "bitti" sayılmaz, genel metin yazılır
             $failed = array_key_exists('error', $result) || isset($result['busy']);
-            $error = trim((string) ($result['error'] ?? (isset($result['busy']) ? __('pms.fidelio_sync.locked') : '')));
+            $error = trim((string) ($result['error'] ?? (isset($result['busy']) ? MigrationNote::make('pms.fidelio_sync.locked') : '')));
             if ($failed && $error === '') {
-                $error = __('pms.fidelio_sync.unknown_error', ['type' => $r->kind]);
+                $error = MigrationNote::make('pms.fidelio_sync.unknown_error', ['type' => $r->kind]);
             }
             $this->finish($id, ['status' => $failed ? 'failed' : 'done',
                 'result' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 'error' => $failed ? Str::limit($error, 490, '') : null]);
@@ -194,7 +195,7 @@ class FidelioRequests
     private function live(int $propertyId, ?int $userId, string $owner): array
     {
         if (! MigrationSettings::for($propertyId)->shadow()) {
-            return ['error' => __('pms.migration.err_mode')];
+            return ['error' => MigrationNote::make('pms.migration.err_mode')];
         }
 
         return app(LiveSyncService::class)->run($propertyId, $userId, $owner);

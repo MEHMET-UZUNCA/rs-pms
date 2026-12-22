@@ -231,12 +231,23 @@
   listeler (yalnız gelecek / içeride; günübirlik + konaklayan ve geçmiş uyarı değil). Canlı eşitlemenin "oda dolu" beklemesi hata değil
   "oda bekliyor" sayılır: her turda yeniden denenir, hata sayacı şişmez, Geçiş Merkezi'nde ayrı gösterilir. Günübirlik giriş istisnasının
   yalnız eşitlemede geçtiği ekran isteğiyle de sınandı. (M.U)
+- **Fidelio hataları kullanıcının dilinde (HATA-146):** zamanlayıcı İngilizce çalıştığı için aktarım ekranında hatalar ve notlar İngilizce
+  kalıyordu. Artık imlecin son hatası / notu, "Son partiler" notu, isteklerin hatası ve bağlantı denemesi / bileşen denetimi sonucu,
+  köprü (ORA) ve ODBC hataları anahtar + parametre (MigrationNote) olarak saklanır ve ekranın dilinde gösterilir. Eski düz metin
+  kayıtlar olduğu gibi görünür. Belge: docs/18. Test: `FidelioSyncTest`. (M.U)
 - **Atlanan devir ve döviz satırı mutabakatı (Yazılımcı 3 incelemesi)**: devri aktarılmamış rezervasyonun mutabakat satırı RS PMS bakiyesini
   de yazar; sıfırsa "devir aktarılmadı", değilse "elle girilmiş, tutarı kontrol edin" der, birimler farklı olduğu için satır kendiliğinden
   kapanmaz. Karışık birimli rezervasyonda yerel satır panelle aynı kodla (TRY). Önceki aktarımda devri yazılmış, sonra birimi uyuşmayan
   rezervasyon ayrıca sayılır. Günün hareketlerinde yerel birimi tutmayan tek satır artık POS / oda geliri karşılaştırmasını durdurmaz:
   birimiyle ayrı fark satırı olur, kalan karşılaştırılır. Veri farkında HES kodu, medeni hal, gerekçe metni ve iletişim değeri de kişisel
   sayılır (örnek gösterilmez). (M.U)
+- **Fidelio: tanınmayan belge türü sessizce kimlik kartı olmaz (test bulgusu ae):** bilinmeyen `PERSONAL_DOC_TYPE` (ör. XX) belgesi yine
+  kimlik kartı olarak yazılır, ama veri farkına "Tanınmayan kod" olarak ham koduyla düşer. `eslesme.json` `document_types` ile
+  eşlenince yeniden okumada belge doğru türe geçer (çift belge açılmaz), fark kalkar. Belge: docs/06. Test: `LegacyGapTest`. (M.U)
+- **Fidelio aktarımı: hata veren / yarım kalan parti doğru görünür (test bulgusu af):** hata veren parti kartta önceki partinin
+  "1.000 kayıt"ıyla başarılı görünüyordu; öldürülen (kill, kesin sınır) ya da takılı kalan parti "Son partiler"de hiç yoktu. Artık
+  listede *Hata* ya da *Yarım kaldı* olarak, okunan ve yeni sayısı o denemenin gerçekten yaptığıyla (yazma izinden) yer alır; kartın
+  "Son parti" satırı sonucu ve yazılan kayıt sayısını gösterir. Belge: docs/06. Test: `FidelioSyncTest`. (M.U)
 - **eslesme.json: ham kayda ham değer**: eşlenmiş bilinmeyen kodda veri farkının ham kaydına ve örneklerine yeniden Fidelio'nun ham
   değeri yazılır ("RACK → BAR" etiketi yalnız rapor ve ekranda; 49b90ac etiketi ham kayda da yazıyordu). (M.U)
 - **Aktarım oda geliri para birimine göre**: rezervasyon aktarımı sonucundaki oda geliri toplamı (`room_amount`) artık para birimine göre

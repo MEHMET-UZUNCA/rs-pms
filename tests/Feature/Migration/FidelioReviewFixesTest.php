@@ -596,7 +596,7 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->source->onPage = fn () => $sync->control($this->property, 'profiles', 'restart');
         $c = $sync->runBatch($this->property, 'profiles');
         $this->assertSame([null, 0, 0, 'stopped'], [$c->last_id, (int) $c->processed, (int) $c->batches, $c->status]);   // parti imleci ezmedi (elle parti: durdurulmuş kalır)
-        $this->assertStringContainsString(__('pms.fidelio_sync.discarded'), (string) $c->last_note);
+        $this->assertStringContainsString(__('pms.fidelio_sync.discarded'), (string) \App\Domain\Migration\Center\MigrationNote::render($c->last_note));
 
         $this->source->onPage = fn () => $sync->configure($this->property, 'profiles', ['start_id' => '5020']);
         $c = $sync->runBatch($this->property, 'profiles');
@@ -700,8 +700,8 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->source->charset = ['TR' => 's?I???i', 'CS' => 'WE8ISO8859P9'];   // NLS_LANG yok: karakterler bozuk
         $this->actingAs($user)->post(route('setup.fidelio-sync.test'));
         $this->artisan('pms:fidelio-sync');
-        $this->assertSame(['failed', __('pms.fidelio_sync.charset_bad', ['got' => 's?I???i', 'expected' => 'şğİçöüı', 'cs' => 'WE8ISO8859P9'])], [$last()->status, $last()->error]);
-        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertSee($last()->error);
+        $this->assertSame(['failed', __('pms.fidelio_sync.charset_bad', ['got' => 's?I???i', 'expected' => 'şğİçöüı', 'cs' => 'WE8ISO8859P9'])], [$last()->status, \App\Domain\Migration\Center\MigrationNote::render($last()->error)]);
+        $this->actingAs($user)->get(route('setup.fidelio-sync'))->assertSee((string) \App\Domain\Migration\Center\MigrationNote::render($last()->error));
     }
 
     /** Deneme partisi: ilk 100 profili okur; yeni / güncellenen / korunan / kesilen / hatalı sayılarını gösterir, hiçbir şey yazmaz. */
@@ -1109,7 +1109,7 @@ class FidelioReviewFixesTest extends DomainTestCase
             $this->assertStringContainsString('şğİçöüı', (string) json_decode((string) $req('test')->result, true)['message']);
             $this->assertSame(30, json_decode((string) $req('trial')->result, true)['read']);
             $this->assertSame([20, 30], [(int) $sync->cursor($this->property, 'profiles')->processed, (int) $sync->cursor($this->property, 'profiles')->estimated_total]);
-            $this->assertSame(['failed', __('pms.fidelio_sync.err_no_in_house')], [$req('balances')->status, $req('balances')->error]);
+            $this->assertSame(['failed', __('pms.fidelio_sync.err_no_in_house')], [$req('balances')->status, \App\Domain\Migration\Center\MigrationNote::render($req('balances')->error)]);
             $this->assertSame('done', $req('live')->status);
             $this->assertTrue(FidelioSyncService::LOCK_SECONDS > FidelioSyncService::HARD_SECONDS, 'kilit süresi kesin sınırdan uzun');
 
