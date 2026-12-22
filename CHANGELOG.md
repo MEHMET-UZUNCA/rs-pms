@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Fidelio yarım parti: sayaçlar şişmez, metin doğru** (son kontrol A8): dilimli yazımda yarıda kalan partinin önceki dilimleri kalır;
+  yazmadan önce partinin kimlikleri ve RS PMS'te zaten olanları imleçte (`pending`) tutulur, yeniden denemede yarım denemenin açtığı
+  kayıtlar "yeni" sayılır (güncellenen şişmez; çocuk süreç öldürülse de). Hata metinleri (TR / EN) "hiçbir şey yazılmadı" yerine
+  "yarıdaki dilim geri alındı, önceki dilimler kaldı; yeniden çalıştırmak güvenli". (M.U)
 - **Fidelio içerideki misafir aralığı Fidelio'nun kesimine göre**: geliş aralığı (−60 / +2 gün) RS iş gününden değil Fidelio'nun son
   kapanan günü + 1'den hesaplanır; paralel dönemde RS iş günü geride kalsa da son günlerde gelen içerideki misafir ilk geçişte gelir.
   Kapanan gün okunamazsa RS iş günü ile otelin bugününden ileri olanı. (M.U)

@@ -1178,4 +1178,30 @@ class FidelioReviewFixesTest extends DomainTestCase
         $this->batchUntilDone('reservations');
         $this->assertSame($today, $src->inHouseReads[0][1]);
     }
+
+    /** A8: dilimli yazımda yarıda kalan parti yeniden çalışınca yeni / güncellenen ve eşlenmemiş alan sayaçları şişmez. */
+    public function test_half_written_batch_rerun_does_not_inflate_counters(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Tetikleyiciyle hata benzetimi yalnız SQLite');
+        }
+        $rows = array_map(fn ($r) => $r + ['HOBBYNOTE' => 'not '.$r['PROFILE_ID']], $this->dense(60));
+        $this->source = new FakeFidelioSource($rows);
+        $this->app->instance(FidelioSource::class, $this->source);
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')
+            ->update(['batch_size' => 60, 'start_batch' => 60, 'min_batch' => 5, 'adaptive' => false, 'strategy' => 'id', 'span' => 1000]);
+        DB::statement("CREATE TRIGGER fail_5010 BEFORE INSERT ON pms_profiles WHEN NEW.legacy_id = '5010' BEGIN SELECT RAISE(ABORT, 'SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction'); END");
+        $c = $sync->runBatch($this->property, 'profiles');
+        DB::statement('DROP TRIGGER fail_5010');
+        $this->assertSame(1, (int) $c->failures_in_row);
+        $this->assertGreaterThan(0, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count(), 'önceki dilimler kaldı');
+        $c = $sync->runBatch($this->property, 'profiles');
+        $this->assertSame(0, (int) $c->failures_in_row, (string) $c->last_error);
+        $this->assertSame(60, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());
+        $this->assertSame([60, 60], [(int) DB::table('pms_legacy_field_gaps')->where('column_name', 'HOBBYNOTE')->where('kind', 'unmapped')->value('non_empty'),
+            (int) DB::table('pms_legacy_field_gaps')->where('entity', 'profiles')->where('kind', 'seen')->sum('non_empty')]);
+        $this->assertSame([60, 60, 0], [(int) $c->processed, (int) $c->created, (int) $c->updated], 'sayaçlar şişmez');
+    }
 }

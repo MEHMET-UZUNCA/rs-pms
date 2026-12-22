@@ -244,7 +244,7 @@ class FidelioSyncService
                 'window_to' => null, 'floor_id' => null, 'windows' => 0, 'window_ms_total' => 0, 'in_house_ids' => null,
                 'failures_in_row' => 0, 'last_error' => null, 'last_note' => null, 'batches' => 0, 'processed' => 0, 'created' => 0, 'updated' => 0,
                 'skipped' => 0, 'failed' => 0, 'duration_ms_total' => 0, 'details' => null, 'batch_size' => max((int) $c->min_batch, min((int) $c->max_batch, (int) $c->start_batch)),
-                'fast_streak' => 0, 'trend' => null, 'stats_cutoff' => null],   // yeni aktarım: konaklama geçmişi kesimi yeniden okunur
+                'fast_streak' => 0, 'trend' => null, 'stats_cutoff' => null, 'pending' => null],   // yeni aktarım: konaklama geçmişi kesimi yeniden okunur
             default => throw new \InvalidArgumentException('Bilinmeyen işlem: '.$action),
         };
         if ($c->status === 'running' && $action !== 'pause') {
@@ -624,6 +624,64 @@ class FidelioSyncService
         return $out;
     }
 
+    /** @var array{ids: list<string>, carry: list<string>}|null bu partinin yazma izi (beginWrite / endWrite) */
+    private ?array $writing = null;
+
+    /**
+     * Yazmadan önce (Oracle okumaları bitti): partinin ana kimlikleri ve bunlardan RS PMS'te zaten olanlar imlece yazılır (inceleme A8).
+     * Önceki deneme yarıda kaldıysa, o denemenin açtığı kayıtlar (şimdi var, o gün yoktu) "taşınan" olarak saklanır: bu parti onları
+     * "güncellenen" değil "yeni" sayar. Çocuk süreç öldürülse de iz imleçte kalır.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function beginWrite(int $propertyId, object $c, array $rows): void
+    {
+        $prev = $c->pending ? (array) json_decode((string) $c->pending, true) : [];
+        $carry = array_values(array_unique(array_merge((array) ($prev['carry'] ?? []),
+            array_diff($this->existingLegacy($propertyId, $c->entity, (array) ($prev['ids'] ?? [])), (array) ($prev['before'] ?? [])))));
+        $ids = array_values(array_unique(array_filter(array_map(fn ($r) => trim((string) ($r[$c->entity === 'profiles' ? 'PROFILE_ID' : 'RESERVATION_ID'] ?? '')), $rows))));
+        $this->writing = ['ids' => $ids, 'carry' => $carry];
+        DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['pending' => json_encode(['ids' => $ids,
+            'before' => $this->existingLegacy($propertyId, $c->entity, $ids), 'carry' => $carry])]);
+    }
+
+    /**
+     * Yazma bitti: önceki yarım denemenin açtığı bu partideki kayıtlar yeni sayılır (güncellenen sayacından düşer); iz temizlenir.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  array<string, mixed>  $stats
+     * @return array<string, mixed>
+     */
+    private function endWrite(object $c, array $rows, array $stats): array
+    {
+        $w = $this->writing ?? ['ids' => [], 'carry' => []];
+        $this->writing = null;
+        $moved = array_intersect($w['carry'], $w['ids']);
+        $n = min(count($moved), (int) ($stats['updated'] ?? 0));
+        $stats['created'] = (int) ($stats['created'] ?? 0) + $n;
+        $stats['updated'] = (int) ($stats['updated'] ?? 0) - $n;
+        $rest = array_values(array_diff($w['carry'], $moved));
+        DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['pending' => $rest ? json_encode(['ids' => [], 'before' => [], 'carry' => $rest]) : null]);
+
+        return $stats;
+    }
+
+    /** @param list<string> $ids @return list<string> RS PMS'te bu Fidelio kimlikleriyle olanlar */
+    private function existingLegacy(int $propertyId, string $entity, array $ids): array
+    {
+        if (! $ids) {
+            return [];
+        }
+        $table = $entity === 'profiles' ? 'pms_profiles' : 'pms_reservations';
+        $out = [];
+        foreach (array_chunk($ids, 500) as $part) {
+            array_push($out, ...DB::table($table)->where('property_id', $propertyId)->where('legacy_system', FidelioImporter::SYSTEM)
+                ->whereIn('legacy_id', array_map('strval', $part))->pluck('legacy_id')->map(fn ($v) => (string) $v)->all());
+        }
+
+        return array_values(array_unique($out));
+    }
+
     /**
      * Partiyi okur, yazar ve imleci ilerletir.
      *
@@ -670,6 +728,7 @@ class FidelioSyncService
         $windowMs = (int) round((hrtime(true) - $started) / 1_000_000);
         $label = 'odbc:'.$c->entity.':'.$phase.':'.json_encode(array_filter($window, fn ($v) => $v !== null && $v !== false));
 
+        $this->beginWrite($propertyId, $c, $rows);
         // Önce bütün Oracle okumaları (ana, alt, istatistik; hiçbir yazma işlemi açık değilken), sonra kısa yazma işlemleri (inceleme Y1).
         // Bir alt okuma (kimlik, bağ, kart, ek misafir, istatistik) ya da satır tavanı hata verirse hiçbir şey yazılmaz, imleç ilerlemez;
         // parti yeniden denenir (ikinci hatada yarıya, üçüncüde duraklar). Yalnız view yokluğu (ORA-00942) geçilir.
@@ -679,6 +738,7 @@ class FidelioSyncService
             default => $this->entityPage($propertyId, $c->entity, $rows, $label, $userId),
         };
         $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
+        $stats = $this->endWrite($c, $rows, $stats);
         $meta = $this->meta($c->entity, $rows);
         $records = $meta['records'];
         $update += ['batches' => (int) $c->batches + 1, 'processed' => (int) $c->processed + $records, 'last_rows' => $records,
@@ -760,7 +820,9 @@ class FidelioSyncService
             $rows[] = $row;
         }
         $label = 'odbc:reservations:in_house:'.count($take).'/'.count($ids);
+        $this->beginWrite($propertyId, $c, $rows);
         [$stats, $details] = $this->importRows($propertyId, $rows, $label, $userId);   // okuma, sonra kısa yazma işlemleri
+        $stats = $this->endWrite($c, $rows, $stats);
         $details = array_filter($details) + array_filter(['missing_codes' => $stats['missing_codes'] ?? [], 'skipped' => $stats['skipped_reasons'] ?? []]);
         $records = count($take);
         $update += ['batches' => (int) $c->batches + 1, 'processed' => (int) $c->processed + $records, 'last_rows' => $records,

@@ -224,7 +224,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - dolu (parti büyüklüğü kadar kayıt gelen) ve hedef süreden kısa parti: büyüklük adım kadar artar (100 → 110 → 120 …), en büyüğe dek;
   - hedef süreyi aşan parti: ×0,75;
   - yavaş parti sınırını aşan parti: yarıya;
-  - hata: parti tek işlemdir, hiçbir şey yazılmaz, imleç ilerlemez. İlk hatada aynı büyüklükle yeniden denenir, ikincide yarıya,
+  - hata: yarıdaki dilim geri alınır, önceki dilimler kalır, imleç ilerlemez (yeniden çalıştırmak güvenli). İlk hatada aynı büyüklükle yeniden denenir, ikincide yarıya,
     üçüncüde varlık duraklar (uyarlama kapalıyken de);
   - büyüklük hiçbir zaman en küçüğün altına inmez. Eksik parti (veri bitti) büyütmez.
   - Büyüklük en büyükteyken art arda 3 hızlı dolu partide aralık bir dakika kısalır (en kısa aralığa dek).
@@ -247,7 +247,7 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   - Çocuk sürecin PHP'si `config/services.php` → `fidelio_sync.php_binary` (`.env`: `PMS_PHP_BINARY`); boşsa `PhpExecutableFinder`
     (PHP-FPM altında `PHP_BINARY` CLI değildir).
   - Kesin sınır 900 sn (`FidelioSyncService::HARD_SECONDS`). Süreç bu sürede bitmezse durdurulur (SIGTERM, sonra SIGKILL); açık
-    veritabanı işlemi geri alınır, hiçbir şey yazılmaz, imleç ilerlemez. Hata sayılır, sıradaki parti yarıya iner, 3 hatada varlık durur.
+    veritabanı işlemi (yarıdaki dilim) geri alınır, önceki dilimler kalır, imleç ilerlemez. Hata sayılır, sıradaki parti yarıya iner, 3 hatada varlık durur.
   - Sıfırdan farklı her çıkış (çökme, bellek, sinyal) da aynı hatadır: sayaç, yarıya, üçte duraklama, ekranda "Ayrı süreç N çıkış
     koduyla bitti"; imleç "çalışıyor"da kalmaz. Partinin kendi hatası çocukta imlece yazılır, süreç 0 ile biter (iki kez sayılmaz).
   - Kilit (`fidelio-sync:<tesis>`) üst süreçte alınır; süresi her yerde sınırdan uzundur (`LOCK_SECONDS` = 900 + 300 sn). Çocuk süreç kilidi sahip anahtarıyla
@@ -267,7 +267,9 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
   ek misafir, konaklama özeti, bakiye) hiçbir RS PMS yazma işlemi açık değilken yapılır: yavaş Fidelio sorgusu sürerken onay numarası,
   müsaitlik (`pms_inventory_daily`) ve oda satırları kilitli kalmaz, resepsiyon rezervasyon açabilir. Okuma koparsa hiçbir şey yazılmaz
   ve imleç ilerlemez. Yazma 25 kayıtlık (rezervasyonda 25 rezervasyonluk) kısa işlemlerle yapılır; bir dilim hata verirse önceki dilimler
-  kalır ama imleç ilerlemez, parti yeniden denenir ve aynı kayıtlar güncellenir (çift kayıt, çift sayım yok). Canlı eşitleme ve
+  kalır ama imleç ilerlemez, parti yeniden denenir ve aynı kayıtlar güncellenir (çift kayıt, çift sayım yok). Yazmadan önce
+  partinin kimlikleri ve RS PMS'te zaten olanları imleçte tutulur (`pending`; çocuk süreç öldürülse de kalır): yeniden denemede yarım
+  denemenin açtığı kayıtlar "yeni" sayılır, "güncellenen" sayacı şişmez. Veri farkı sayaçları kayıt başına bir kez sayar. Canlı eşitleme ve
   içerideki misafirler de aynı yoldan yazar.
   Art arda 3 hatada varlık *Hatalar nedeniyle duraklatıldı* olur; *Tekrar dene* sürdürür. Satır hataları partiyi durdurmaz:
   sayıları ekranda, ayrıntıları `pms_legacy_import_errors`'tadır. Kilit beklemesi aşımı (1205) ve kilitlenme (1213) satır hatası
