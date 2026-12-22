@@ -47,6 +47,9 @@ class FidelioRequests
         if (! in_array($kind, self::KINDS, true)) {
             throw new \InvalidArgumentException('Bilinmeyen istek: '.$kind);
         }
+        if ($kind === 'balances') {
+            app(FidelioBalancesGate::class)->assertOpen($propertyId);   // geçiş gecesi değilse sıraya bile girmez
+        }
         $key = self::openKey($propertyId, $kind, $entity);
         $added = DB::table('pms_fidelio_sync_requests')->insertOrIgnore(['property_id' => $propertyId, 'kind' => $kind, 'entity' => $entity,
             'user_id' => $userId, 'status' => 'queued', 'open_key' => $key, 'created_at' => now()]);
@@ -158,7 +161,7 @@ class FidelioRequests
                 'test' => app(ConnectionCheck::class)->test($p),   // bağlantı denemesi (sürüm, Türkçe harf, 1000 profil süresi)
                 'components' => app(ConnectionCheck::class)->components($p),   // Geçiş Merkezi: kurulacak bileşenler (CLI'de denetlenir)
                 'estimate' => ['count' => $this->sync->estimate($p, (string) $r->entity)],
-                'balances' => $this->sync->balances($p, $user),
+                'balances' => $this->balances($p, $user),
                 'live' => $this->live($p, $user, $owner),
                 'daily' => app(\App\Domain\Migration\Daily\FidelioDailyService::class)->run($p, $r->entity),   // entity: aralık ya da boş (docs/06 §6.9)
                 'complete' => $this->complete($p, $user, $owner),   // tamamlama imleci: bir parti (docs/06 §6.10)
@@ -179,6 +182,14 @@ class FidelioRequests
         }
 
         return 0;
+    }
+
+    /** @return array<string, mixed> sırada beklerken koşul değişmiş olabilir (işaret geri alındı, rezervasyon aktarımı yeniden başladı) */
+    private function balances(int $propertyId, ?int $userId): array
+    {
+        app(FidelioBalancesGate::class)->assertOpen($propertyId);
+
+        return $this->sync->balances($propertyId, $userId);
     }
 
     /** @return array<string, mixed> */

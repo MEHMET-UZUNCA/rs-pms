@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Setup;
 
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Sync\FidelioBalancesGate;
 use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\Migration\Sync\FidelioFolioArchive;
 use App\Domain\Migration\Sync\FidelioRequests;
@@ -50,6 +51,7 @@ class FidelioSyncController extends Controller
             'folio' => app(FidelioFolioArchive::class)->state($p->id),
             'folioProgress' => app(FidelioFolioArchive::class)->progress($p->id),
             'folioBlocker' => app(FidelioFolioArchive::class)->blocker($p->id),
+            'balancesBlocker' => app(FidelioBalancesGate::class)->message($p->id),   // yalnız geçiş gecesi açık (docs/28 §28.8)
             // ODBC seçiliyse CLI'nin son bileşen denetimine göre (web sürecinin PHP'sine bakılmaz)
             'odbc' => ($settings['driver'] ?? 'jdbc') !== 'odbc' || (app(\App\Domain\Migration\Sync\Connection\ConnectionCheck::class)->lastRows($p->id)['odbc']['state'] ?? 'ok') !== 'missing',
             'shadow' => MigrationSettings::for($p->id)->shadow(),
@@ -189,8 +191,12 @@ class FidelioSyncController extends Controller
     }
 
     /** Geçiş gecesi: içerideki misafirlerin Fidelio açık bakiyeleri. */
-    public function balances(Request $request, FidelioRequests $requests): RedirectResponse
+    public function balances(Request $request, FidelioRequests $requests, FidelioBalancesGate $gate): RedirectResponse
     {
+        if ($why = $gate->message(app(Property::class)->id)) {
+            return back()->withErrors(['sync' => $why]);
+        }
+
         return $this->queued($requests->queue(app(Property::class)->id, 'balances', null, $request->user()?->id));
     }
 }

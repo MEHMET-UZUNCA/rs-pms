@@ -3,6 +3,7 @@
 namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\LegacyFolio;
+use App\Domain\Migration\Sync\FidelioCompletion;
 use App\Domain\Migration\Sync\FidelioFolioArchive;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSource;
@@ -571,5 +572,42 @@ class FidelioFolioArchiveTest extends DomainTestCase
         $s = $this->runUntilDone();
         $this->assertSame(4, DB::table(LegacyFolio::POSTINGS)->whereNull('removed_at')->count());
         $this->assertStringContainsString('fidelio_folio.view_empty', (string) ($s['notes']['postings'] ?? ''));
+    }
+
+    /** Panel: elle duraklatılan kart "Sürdür", hatayla duran kart "Tekrar dene" (varlık, tamamlama, folyo arşivi). */
+    public function test_resume_label_tells_a_manual_pause_from_an_error_stop(): void
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $button = function (string $attr) use ($user): string {
+            preg_match('/'.$attr.'[^>]*>([^<]+)</s', (string) $this->actingAs($user)->get(route('setup.fidelio-sync'))->getContent(), $m);
+
+            return trim($m[1] ?? '');
+        };
+        $state = fn (string $key, array $values) => DB::table('pms_settings')->where('property_id', $this->property)->where('key', $key)
+            ->update(['value' => json_encode(array_replace((array) json_decode((string) DB::table('pms_settings')->where('property_id', $this->property)->where('key', $key)->value('value'), true), $values))]);
+        // Folyo arşivi
+        $this->archive()->control($this->property, 'start');
+        $this->archive()->control($this->property, 'pause');
+        $this->assertSame(__('pms.fidelio_sync.continue'), $button('data-folio-resume'));
+        $state(FidelioFolioArchive::KEY, ['failures' => FidelioFolioArchive::MAX_FAILURES, 'last_error' => 'x']);
+        $this->assertSame(__('pms.fidelio_sync.resume'), $button('data-folio-resume'));
+
+        // Tamamlama
+        $completion = app(FidelioCompletion::class);
+        $completion->control($this->property, 'start');
+        $completion->control($this->property, 'pause');
+        $this->assertSame(__('pms.fidelio_sync.continue'), $button('data-completion-resume'));
+        $state(FidelioCompletion::KEY, ['failures' => FidelioCompletion::MAX_FAILURES, 'last_error' => 'x']);
+        $this->assertSame(__('pms.fidelio_sync.resume'), $button('data-completion-resume'));
+
+        // Varlık kartı: hiç çalışmamış "Başlat", elle duraklatılmış "Sürdür", hatayla duran (paused) "Tekrar dene"
+        $profiles = fn (array $v) => DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update($v);
+        $profiles(['status' => 'stopped', 'last_run_at' => null]);
+        $this->assertSame(__('pms.fidelio_sync.start'), $button('data-sync-cursor="profiles".*?data-sync-start'));
+        $profiles(['status' => 'stopped', 'last_run_at' => now()]);
+        $this->assertSame(__('pms.fidelio_sync.continue'), $button('data-sync-cursor="profiles".*?data-sync-start'));
+        $profiles(['status' => 'paused', 'failures_in_row' => 3, 'last_error' => 'x']);
+        $this->assertSame(__('pms.fidelio_sync.resume'), $button('data-sync-cursor="profiles".*?data-sync-resume'));
     }
 }

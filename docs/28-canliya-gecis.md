@@ -402,8 +402,8 @@ der ve hiçbiri başlatılamaz; bu bölümün 4–7. adımları uygulanamaz.
 5 tamamlama yeniden (promosyon, sanal numara, geçmiş envanter) → 6 folyo arşivi → paralel dönem → 7 geçiş gecesi: yenileri al, açık
 bakiyeler, son turlar.
 
-> **Panelde sıra:** kartlar bu sırada dizilmez. *Açık bakiyeler (geçiş gecesi)* kartı *Tamamlama* ve *Folyo arşivi* kartlarının **üstündedir**
-> ve her zaman basılabilir. Yalnız geçiş gecesinde, 7. adımda basılır (bkz. sondaki bulgular).
+> **Panelde sıra:** *Açık bakiyeler (geçiş gecesi)* kartı en alttadır ve düğmesi yalnız geçiş gecesi koşullarında açıktır (7.3); değilse
+> kartta nedeni yazar. Düğme adları: hiç çalışmamış kart *Başlat*, elle duraklatılmış kart *Sürdür*, üst üste hatayla duran kart *Tekrar dene*.
 
 ### Adım 0 — Sayım ve disk (IT, bir gece önce)
 
@@ -454,7 +454,7 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 | 1.1 | **Profiller → Duraklat** | Kart *Duraklatıldı*; "Son parti" satırı *Tamam* (süren parti biter, yarıda kesilmez) | Kart *Çalışıyor*da kalıyorsa son partinin bitmesi beklenir (en çok 15 dk, kesin sınır); 30 dk sonra yarıda kalmış sayılır |
 | 1.2 | `bash scripts/guncelle.sh` | Yedek, bakım kipi, göçler (folyo arşivi tabloları, gece kimliği dizini çevrimiçi), derleme, köprü | Betik hata verirse veritabanı değişmez, site açılır; çıktı geliştiriciye. Bakım kipinde zamanlayıcı yeni parti başlatmaz |
 | 1.3 | Bağlantı → *Bağlantıyı dene* | Yeşil, köprü "kaynakla aynı" | Kırmızı: §6.6 bilinen hatalar |
-| 1.4 | **Profiller → Tekrar dene** (duraklatılmış kartın sürdürme düğmesi) | Kart *Çalışıyor*; sıradaki parti saati; *Rezervasyonlar* kartında *Hazırlanıyor* rozeti **yok** (2. yayında kalkar) | Rozet duruyorsa yanlış sürüm kurulmuştur: güncelleme yinelenmez, geliştiriciye |
+| 1.4 | **Profiller → Sürdür** (elle duraklatılmış kart; hatayla durmuşsa düğmenin adı *Tekrar dene*) | Kart *Çalışıyor*; sıradaki parti saati; *Rezervasyonlar* kartında *Hazırlanıyor* rozeti **yok** (2. yayında kalkar) | Rozet duruyorsa yanlış sürüm kurulmuştur: güncelleme yinelenmez, geliştiriciye |
 
 ### Adım 2 — Profillerin bitmesi
 
@@ -494,8 +494,8 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 ### Adım 6 — Folyo arşivi
 
 - **Ne zaman:** rezervasyon kartı *Bitti* iken **Folyo arşivi → Başlat** (öncesinde düğme kapalıdır, kartta "rezervasyon aktarımı bitince").
-  Bittikten sonraki *Yenileri al* arşivi durdurmaz; rezervasyonlar *Yeniden başlat* ile baştan alınırsa arşiv duraklar, rezervasyon bitince
-  *Tekrar dene*.
+  Bittikten sonraki *Yenileri al* arşivi durdurmaz; rezervasyonlar *Yeniden başlat* ile baştan alınırsa arşiv duraklar (hata sayılmaz), rezervasyon bitince
+  *Sürdür*.
 - **Panel:** hareket / gelir satırı sayısı, dört aşamanın yüzdesi (hareketler, rezervasyon geliri, hesap geliri, sahipsiz gelir),
   *Fidelio'da artık yok* sayısı, son çalıştırmanın satır / süre / dakikalık hızı, notlar.
 - **Süre:** zamanlayıcı her dakika ~40 sn art arda pencere okur. Panelde dakikalık hız görülünce: **(H + G) / dakikalık hız**. Pencere başına
@@ -519,17 +519,17 @@ tutar. Yer yetmiyorsa aktarıma başlamadan açılır (`df -h`).
 |---|---|---|---|
 | 7.1 | Profiller ve Rezervasyonlar → *Yenileri al* | Kart *Çalışıyor*, sonra *Bitti*; yeni = son kayıtlar | Hatalı satır: §28.7 adım 7 |
 | 7.2 | Miscellaneous → Mutabakat | İçerideki ve hareketler temiz | Temiz değilse 7.3'e geçilmez (§28.2) |
-| 7.3 | **Açık bakiyeler → Açık bakiyeleri aktar** (yalnız bir kez) | "Fidelio bakiyesi" = "aktarılan bakiye"; pencere başına bir devir kaydı | §28.7 adım 13–14 |
+| 7.3 | Önce Geçiş Merkezi → kontrol listesinde *Eski PMS'te son gece kapanışı* ve *Son rezervasyon eşitlemesi* işaretlenir; sonra **Açık bakiyeler → Açık bakiyeleri aktar** (yalnız bir kez) | Düğme açık; sonra "Fidelio bakiyesi" = "aktarılan bakiye"; pencere başına bir devir kaydı | Düğme kapalıysa kartta nedeni yazar: kip *Veri aktarımı* / *Paralel dönem* değil, rezervasyon aktarımı bitmemiş (7.1 sürüyor), ya da iki işaret yok / 12 saatten eski (eski provadan kalan işaret sayılmaz; geri alınıp yeniden işaretlenir). Sırada beklerken koşul bozulursa iş çalışmaz, nedeni istek listesinde görünür. §28.7 adım 13–14 |
 | 7.4 | **Folyo arşivi → Başlat** (son tur) ve **Tamamlama → Başlat** | Arşiv baştan gezer, satırlar güncellenir, çift kayıt yok; Fidelio'dan kalkanlar *Fidelio'da artık yok* | Kapanışı beklemez: canlıya geçtikten sonraki günlerde de sürebilir (RS PMS folyosuna, gün sonuna karışmaz) |
 
 ### Bu yönerge yazılırken bulunanlar (panel)
 
-1. *Açık bakiyeler (geçiş gecesi)* kartı ekranda tamamlama ve folyo arşivinin üstündedir ve düğmesi her zaman açıktır (onay penceresi var;
-   kip, rezervasyon aktarımının bitmesi ya da hazırlanma denetlenmez). Gün içinde basılırsa devir kayıtları canlı folyolara yazılır (aynı
-   pencereye ikinci kez yazılmaz). Öneri: kart en alta, düğme yalnız Geçiş Merkezi geçiş gecesi adımındayken açık.
+1. ~~*Açık bakiyeler* kartı tamamlama ve folyo arşivinin üstündeydi, düğmesi her zaman açıktı.~~ Düzeltildi: kart en altta; düğme, adres,
+   istek kuyruğu (sıraya girerken ve çalışırken) ve `pms:fidelio-sync --balances` yalnız geçiş gecesi koşullarında açık (7.3), değilse
+   nedeni yazılır.
 2. Tamamlamanın rezervasyon aşaması rezervasyon aktarımını beklemez; erken başlatılırsa *Bitti* der ve rezervasyonlar bitince yeniden
    *Başlat* gerekir. Panelde bunu söyleyen bir not yok.
 3. Folyo arşivi rezervasyonlarda *Yenileri al* basılınca duraklıyordu: düzeltildi (bitmiş imlecin yenileri alması arşivi durdurmaz).
-4. Elle duraklatılan her kartın (profil, rezervasyon, tamamlama, folyo arşivi) sürdürme düğmesinin adı *Tekrar dene*dir (ortak metin
-   `fidelio_sync.resume`); hata olmadan duraklatılmışken *Sürdür* beklenir. Bu yönerge düğmeyi ekrandaki adıyla anar.
+4. ~~Elle duraklatılan kartın sürdürme düğmesi de *Tekrar dene* yazıyordu.~~ Düzeltildi: elle duraklatılan kart *Sürdür*, üst üste hatayla
+   duran kart *Tekrar dene* (profil, rezervasyon, tamamlama, folyo arşivi).
 5. Tamamlamanın envanteri ilk boş 31 günlük dilimde biter (Dev1'e bildirildi): kapalı sezondan öncesi alınmaz.

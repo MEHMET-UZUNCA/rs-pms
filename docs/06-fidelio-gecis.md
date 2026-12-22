@@ -486,6 +486,11 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Paralel dönem ve geçiş:** Fidelio canlıyken rezervasyonlar değişir. Değişenleri Geçiş Merkezi'nin canlı eşitlemesi taşır (§6.7).
   - Geçiş gecesi, Fidelio'nun son gece kapanışından sonra *Açık bakiyeleri aktar* (ya da `php artisan pms:fidelio-sync --balances`) çalıştırılır.
   - Devir kodu ekrandan seçilir (varsayılan 879). Devredilmiş pencere ikinci kez yazılmaz.
+  - **Kapı** (`FidelioBalancesGate`): düğme, adres, istek kuyruğu (sıraya girerken ve çalışırken) ve `--balances` yalnız şu koşullarda
+    açıktır; değilse kartta (komutta, istekte) nedeni yazılır: kip *Veri aktarımı* ya da *Paralel dönem*; rezervasyon aktarımı hazırlık
+    listesinde değil; rezervasyon aktarımı bir kez sonuna dek bitti (*Bitti* ya da sonradan *Yenileri al*); Geçiş Merkezi kontrol listesinde
+    *Eski PMS'te son gece kapanışı* ve *Son rezervasyon eşitlemesi* son 12 saatte işaretli (eski provanın işareti kapıyı açmaz). Kart
+    panelin en altındadır (docs/28 §28.8, 7.3).
 - **Bağlantı:** ekranda şunlar girilir: DSN (ör. `FIDELIO`) ya da bağlantı dizesi, kullanıcı, şifre, şema ve karakter kümesi.
   - Şifre yalnız bu ekrandan girilir; şifreli saklanır ve ekranda gösterilmez. Depoda ve dosyalarda şifre yoktur.
   - Fidelio'da yalnız PROISV view'larını okuyabilen bir kullanıcı önerilir.
