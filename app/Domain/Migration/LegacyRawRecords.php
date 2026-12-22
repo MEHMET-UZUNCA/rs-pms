@@ -14,11 +14,14 @@ use Illuminate\Support\Str;
  * - Kart numarasına benzeyen değer (13–19 hane, Luhn) maskelenir (üyelik kartı view'ı hariç).
  * - Her okumada güncellenir; kayıt RS PMS'teki değişiklik yüzünden yazılmasa da (ekran "Fidelio'da ne var" gösterir).
  *   Veri farkı sayaçlarından (LegacyGapRecorder, pms_legacy_extras) ayrıdır: ham kaydın yazılması sayaçları etkilemez.
- * - Anonimleştirilen profilin ve rezervasyonlarının ham kaydı silinir (ProfileAnonymizer); anonim profil yeniden okunmaz.
+ * - Profile bağlı view'lar (PROFILE_CHILDREN) profil kimliğiyle ayrı kayıttır. Anonimleştirilen profilin, bu kayıtlarının ve rezervasyonlarının ham kaydı silinir (ProfileAnonymizer); anonim profil yeniden okunmaz.
  */
 class LegacyRawRecords
 {
     public const TABLE = 'pms_legacy_raw_records';
+
+    /** Profil kimliğiyle (PROFILE_ID) saklanan, profile bağlı view'lar: kimlik bildirimi, bağlar, kartlar (anonimleştirmede profille silinir) */
+    public const PROFILE_CHILDREN = ['identities', 'links', 'cards'];
 
     /** @param list<array<string, mixed>> $rows kaydın satırları (rezervasyonda gece satırları) */
     public static function store(int $propertyId, string $entity, string $view, string $legacyId, array $rows, string $system = 'fidelio'): void

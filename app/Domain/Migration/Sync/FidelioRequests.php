@@ -22,7 +22,7 @@ use Throwable;
  */
 class FidelioRequests
 {
-    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live', 'components', 'daily'];
+    public const KINDS = ['batch', 'trial', 'test', 'estimate', 'balances', 'live', 'components', 'daily', 'complete'];
 
     /** Zamanlayıcı turunda istek işlemeye ayrılan süre (sn): sonrakiler bir sonraki dakikaya kalır */
     public const TURN_SECONDS = 45;
@@ -161,6 +161,7 @@ class FidelioRequests
                 'balances' => $this->sync->balances($p, $user),
                 'live' => $this->live($p, $user, $owner),
                 'daily' => app(\App\Domain\Migration\Daily\FidelioDailyService::class)->run($p, $r->entity),   // entity: aralık ya da boş (docs/06 §6.9)
+                'complete' => $this->complete($p, $user, $owner),   // tamamlama imleci: bir parti (docs/06 §6.10)
             };
             // Hata anahtarının varlığı yeter: metni boş olsa da istek "bitti" sayılmaz, genel metin yazılır
             $failed = array_key_exists('error', $result) || isset($result['busy']);
@@ -189,6 +190,18 @@ class FidelioRequests
 
         return ['rows' => (int) $c->last_rows, 'created' => (int) $c->created, 'updated' => (int) $c->updated, 'seconds' => round(((int) $c->last_duration_ms) / 1000, 1)]
             + ((int) $c->failures_in_row > 0 ? ['error' => (string) $c->last_error] : []);
+    }
+
+    /** @return array<string, mixed> */
+    private function complete(int $propertyId, ?int $userId, string $owner): array
+    {
+        $s = app(FidelioCompletion::class)->runBatch($propertyId, $userId, $owner);
+        if ($s === null) {
+            return ['busy' => 1];
+        }
+
+        return ['rows' => (int) $s['last_rows'], 'processed' => (int) $s['processed'], 'filled' => (int) $s['filled'], 'status' => $s['status']]
+            + ((int) $s['failures'] > 0 ? ['error' => (string) $s['last_error']] : []);
     }
 
     /** @return array<string, mixed> */

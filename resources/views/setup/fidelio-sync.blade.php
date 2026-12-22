@@ -334,6 +334,35 @@
                     @endif
                     <div><button class="btn">{{ __('pms.fidelio_sync.balances_run') }}</button></div>
                 </form>
+
+                {{-- Tamamlama imleci: aktarılmış profillere kimlik bildirimi, bağ, kart (profiller yeniden okunmaz; docs/06 §6.10) --}}
+                <div class="win !min-h-fit p-3 flex flex-col gap-2" data-completion="{{ $completion['status'] }}">
+                    <div class="font-semibold text-[13px]">{{ __('pms.fidelio_completion.title') }}
+                        <span class="{{ $completion['status'] === 'paused' ? 'text-danger' : 'text-muted' }}">— {{ __('pms.fidelio_completion.states.'.$completion['status']) }}</span></div>
+                    <p class="text-[12px] text-muted">{{ __('pms.fidelio_completion.hint') }}</p>
+                    <p class="text-[12px]" data-completion-progress>{{ __('pms.fidelio_completion.progress', ['done' => $completionProgress['total'] - $completionProgress['left'],
+                        'total' => $completionProgress['total'], 'filled' => $completion['filled'], 'tc' => $completion['tc_added'], 'links' => $completion['links_added'],
+                        'cards' => $completion['cards_added']]) }}@if ($completion['last_run_at']) · {{ $at($completion['last_run_at']) }}@endif</p>
+                    @if ($completion['last_error'])
+                        <p class="text-danger text-[12px]" data-completion-error>{{ \App\Domain\Migration\Center\MigrationNote::render((string) $completion['last_error']) }}</p>
+                    @endif
+                    @foreach ((array) $completion['notes'] as $note)
+                        <p class="text-[12px] text-muted">{{ \App\Domain\Migration\Center\MigrationNote::render((string) $note) }}</p>
+                    @endforeach
+                    <div class="flex items-center gap-2">
+                        @if (in_array($completion['status'], ['idle', 'done'], true))
+                            <form method="POST" action="{{ route('setup.fidelio-sync.completion', 'start') }}">@csrf<button class="btn btn-primary !h-7">{{ __('pms.fidelio_completion.start') }}</button></form>
+                        @elseif ($completion['status'] === 'running')
+                            <form method="POST" action="{{ route('setup.fidelio-sync.completion', 'pause') }}">@csrf<button class="btn !h-7">{{ __('pms.fidelio_sync.pause') }}</button></form>
+                        @else
+                            <form method="POST" action="{{ route('setup.fidelio-sync.completion', 'resume') }}">@csrf<button class="btn btn-primary !h-7">{{ __('pms.fidelio_sync.resume') }}</button></form>
+                        @endif
+                        @if ($completion['status'] !== 'idle')
+                            <form method="POST" action="{{ route('setup.fidelio-sync.completion', 'restart') }}" onsubmit="return confirm(@js(__('pms.fidelio_completion.restart_confirm')))">@csrf
+                                <button class="btn !h-7">{{ __('pms.fidelio_completion.restart') }}</button></form>
+                        @endif
+                    </div>
+                </div>
             </div>
         </div>
     </div>

@@ -702,3 +702,32 @@ girilen otel kuru yuvarlanmaz (banka kuru elle girilirse otel kuru kuralla hesap
 kaynağı USD, döviz satış, oran 0, 2 ondalık; var olan kural ezilmez, kural para birimi satırı açıksa oluşur. 1. yayında elle
 ve yuvarlamasız açılmış EUP / USP kuralını `2026_12_29_120000` göçü bu değerlere çevirir; personelin değiştirdiği kurala dokunmaz. Fidelio KKTC Merkez Bankası satış
 kurunu kullandığından varsayılan kaynak **KKTC Merkez Bankası**'dır (`https://mb.gov.ct.tr/kur/gunluk.xml`); ekrandan seçilmiş kaynak korunur.
+
+## 6.10 Profile bağlı view'lar ve tamamlama imleci
+
+Profil partisi kimlik bildirimini (`PRO_GIYKIMBIL`), profil bağlarını (`PRO_ISV_IND_FAM_LINKS`) ve kartları (`PRO_ISV_MEMBERCARDINFO`) profil
+kimliğiyle okur (§6.6). Bu üç view'ın her satırı, bütün kolonlarıyla, profil başına ham kayıtta durur (`pms_legacy_raw_records`, entity
+`identities` / `links` / `cards`). Okunmayan dolu kolon ya da yeni kolon §6.8 veri farkında görünür. Kart view'ı maskelenmez (kart numarası
+değil, üyelik numarasıdır); diğer view'larda kart numarası maskelidir. Bağ satırında bağlı profilin adı (`LP_NAME1`, `LP_FORMATTEDNAME`,
+`LP_ACTIVE_STATUS`) saklanmaz, o profilin kendi kaydındadır. Profil anonimleştirilince bu üç ham kayıt da silinir.
+
+**Kimlik bildirimi RS PMS'te yalnız boş olanı doldurur**, dolu değerin üstüne yazmaz:
+
+- Profil: baba / ana adı, doğum yeri ve tarihi (`DOGUMTARIHI2`, yoksa `DOGUMTARIHI`), cinsiyet (`CINSIYET` E / K), medeni hal (`MEDENIHALI`
+  E evli / B bekâr; başka değer "tanınmayan kod" olarak veri farkına), meslek (`ISI`). Profilin en yeni bildirimi kullanılır.
+- TC kimlik belgesi: seri no (`KIMLIKSERINO`) ve nüfus kaydı (il, ilçe, mahalle, cilt, aile sıra, sıra no, HES kodu) belge boşsa.
+- İkamet adresi: profilin hiç adresi yoksa ev adresi (`line1`). Telefon ve cep: o tür hiç yoksa. Alt kayıt izi (`pms_legacy_child_marks`)
+  RS PMS'te değişmişse (personel sildiyse) eklenmez.
+- Araç plakası: bildirimin gecesinin (`YDET_ID` → `pms_reservation_nights.legacy_id`) rezervasyonunda plaka boşsa; her bildirim satırı kendi gecesine.
+- Belge türü (`KIMLIKBELGESITURU`) yazılmaz, ham kayıtta kalır.
+
+**Tamamlama imleci** (Ayarlar → Fidelio aktarımı → *Tamamlama*; `php artisan pms:fidelio-complete`): daha önce aktarılmış profillere, profilleri
+yeniden okumadan yalnız bu üç view'ı okuyarak ekler.
+
+- RS PMS profilleri id sırasıyla, partide en çok 200 (10–1000, `--batch`) profil. Konum `pms_settings` (`fidelio_completion`) içindedir.
+- *Başlat* / *Duraklat* / *Sürdür* / *Baştan* (`--start`, `--pause`, `--resume`, `--restart`). Zamanlayıcı her dakika, imleç çalışıyorsa bir
+  parti çalıştırır. Parti §6.6'daki istek sırasından (`complete`), ayrı süreçte ve aktarım kilidi altında koşar; aktarım partisi sürerken bekler.
+- Önce üç view okunur, sonra 25 profillik kısa işlemlerle yazılır. Okuma hata verirse hiçbir şey yazılmaz, konum ilerlemez; üç hatadan sonra
+  imleç duraklar. View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
+- Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* yazılanı
+  silmez, profilleri yeniden gezer.

@@ -2,6 +2,13 @@
 
 ## Geliştirme
 
+- **Profile bağlı PROISV view'ları ve tamamlama imleci (proisv-tam 1. parça):** kimlik bildirimi (`PRO_GIYKIMBIL`), profil bağları ve
+  kartların her satırı bütün kolonlarıyla profil başına ham kayıtta durur, okunmayan dolu kolon Veri farkında görünür (anonimleştirmede
+  silinir). Kimlik bildirimi RS PMS'te yalnız boş olanı doldurur: baba / ana adı, doğum yeri ve tarihi, cinsiyet, medeni hal, meslek,
+  TC belgesinin seri no ve nüfus kaydı, adresi yoksa ikamet adresi, yoksa telefon / cep, gecenin rezervasyonunda boşsa araç plakası.
+  Yeni *Tamamlama* imleci (Ayarlar → Fidelio aktarımı; `pms:fidelio-complete`) aktarılmış profillere profilleri yeniden okumadan
+  yalnız bu view'ları ekler: parti, duraklat / sürdür / baştan, aktarım kilidi altında, tekrarında çift kayıt yok. EN + TR.
+  Belge: docs/06 §6.10, docs/fidelio/kolon-kolon.md. Test: `FidelioCompletionTest`. (M.U)
 - **Kur çekilemezse:** banka (varsayılan KKTC Merkez Bankası) cevap vermezse başka kaynağa kendiliğinden geçilmez, son kur geçerli kalır; Ayarlar →
   Döviz kurları artık `pms:health` ile aynı kuralla uyarır (son başarılı çekim saatiyle). Elle giriş açıktır. Test: `ExchangeRateTest`.
 - **Logo ve giriş fotoğrafı:** giriş ve şifre değiştirme ekranı otel fotoğrafıyla tam ekran, ortada logo ve kutu; üst çubukta küçük logo, ana sayfanın

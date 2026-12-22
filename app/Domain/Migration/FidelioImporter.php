@@ -351,7 +351,7 @@ class FidelioImporter
             return array_map('strval', array_keys($out));
         };
         $this->childTables = match ($entity) {
-            'identities' => ['pms_profile_identities', 'pms_legacy_child_marks'],
+            'identities' => ['pms_profile_identities', 'pms_profile_addresses', 'pms_profile_communications', 'pms_legacy_child_marks'],
             'cards' => ['pms_profile_memberships', 'pms_legacy_child_marks'],
             'links' => ['pms_profile_relations', 'pms_legacy_child_marks'],
             'stats', 'late_stays' => [],
@@ -1007,58 +1007,194 @@ class FidelioImporter
     }
 
     /**
-     * PRO_GIYKIMBIL (giriş kimlik bildirimi): profil başına en son geliş kaydındaki TC kimlik no ve uyruk.
-     * Satırlar PROFILE_ID, GELISTARIHI2 DESC sıralı gelir; profilin ilk satırı kullanılır. Uyruk yalnız profilde boşsa yazılır.
+     * PRO_GIYKIMBIL (giriş kimlik bildirimi): profil başına en son geliş kaydındaki TC kimlik no ve uyruk; RS PMS'te boş olan kimlik
+     * ayrıntıları da (proisv-tam): baba / ana adı, doğum yeri ve tarihi, medeni hal, meslek (profil), seri no ve nüfus kaydı (TC belgesi),
+     * ikamet adresi, telefon ve cep (alt kayıt izi yazılabilirse), araç plakası (o gecenin rezervasyonu). Dolu değerin üstüne yazılmaz.
+     * Satırlar PROFILE_ID, GELISTARIHI2 DESC sıralı gelir; profilin ilk satırı kullanılır, plaka her satırın gecesine. Profilin bütün
+     * bildirim satırları ham kayıtta (pms_legacy_raw_records, entity identities) ve veri farkında kalır.
      *
      * @param  iterable<array<string, mixed>>  $rows
      */
     private function importIdentityRows(iterable $rows, string $file): array
     {
-        $stats = ['read' => 0, 'profiles' => 0, 'tc_added' => 0, 'nationality_set' => 0, 'unknown_profile' => 0];
-        $seen = [];
+        $stats = ['read' => 0, 'profiles' => 0, 'tc_added' => 0, 'nationality_set' => 0, 'unknown_profile' => 0, 'filled' => 0];
+        $groups = [];
         foreach ($rows as $row) {
             $stats['read']++;
-            $legacy = (string) $this->s($row, 'PROFILE_ID', '');
-            if ($legacy === '' || isset($seen[$legacy])) {
-                continue;
+            $legacy = trim((string) ($row['PROFILE_ID'] ?? ''));
+            if ($legacy !== '' && Str::upper($legacy) !== 'NULL') {
+                $groups[$legacy][] = $row;
             }
-            $seen[$legacy] = true;
+        }
+        foreach ($groups as $legacy => $list) {
+            $legacy = (string) $legacy;
+            $this->track();
+            $row = $list[0];
+            $this->s($row, 'PROFILE_ID');
             $id = $this->lockCurrent($legacy);
-            if ($id === null) {
-                $stats['unknown_profile']++;
-
-                continue;
-            }
-            if ($this->anonymized([$id])) {   // kilitten sonra: anonimleştirme beklenirken bitmiş olabilir
+            if ($id !== null && $this->anonymized([$id])) {   // kilitten sonra: anonimleştirme beklenirken bitmiş olabilir; ham kayıt da yazılmaz
                 $stats['anonymized'] = ($stats['anonymized'] ?? 0) + 1;
 
                 continue;
             }
-            $stats['profiles']++;
-            $tc = preg_replace('/\D/', '', (string) $this->s($row, 'TCKIMLIKNO', ''));
-            $marked = $this->marks->marked($id, 'documents');
-            $has = strlen($tc) === 11 && (DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', ProfileService::documentHash($tc))->exists()
-                || DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_type', 'tc_id')->pluck('document_number')
-                    ->contains(fn ($n) => PlainData::unreadable($n)));   // okunamayan (anahtarı kayıp) numara: RS PMS değeri yok sayılır, onarılır
-            if (strlen($tc) === 11 && $tc[0] !== '0' && ! $marked && ! $has) {   // izsiz profil (eski 3): RS PMS'te yoksa eklenmez, raporlanır
-                $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + 1;
-            } elseif (strlen($tc) === 11 && $tc[0] !== '0' && $this->marks->writable($id, 'documents')) {
-                if (ProfileService::storeDocument($id, 'tc_id', $tc, ['issuing_country' => 'TR'])) {
-                    $stats['tc_added']++;
-                }
-                $this->marks->save($id, 'documents');
+            if ($id === null) {
+                $stats['unknown_profile']++;
+            } else {
+                $stats['profiles']++;
+                $this->storeTcAndNation($id, $row, $stats);
+                $stats['filled'] += $this->fillFromKbs($id, $list);
             }
-            $nation = $this->s($row, 'UYRUGU');
-            if ($nation !== null && preg_match('/^(T\.?C\.?|TÜRK|TURK|TÜRKİYE|TURKIYE)$/u', Str::upper($nation))) {
-                $nation = 'TR';
+            foreach (self::KBS_COMPARED as $column) {   // gösterim / türetilen kolonlar: profilde ya da rezervasyonda var, fark sayılmaz
+                $this->touched[$column] = true;
             }
-            $code = $this->country($nation);
-            if ($code !== null) {
-                $stats['nationality_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('nationality_code')->update(['nationality_code' => $code, 'updated_at' => now()]);
+            LegacyRawRecords::store($this->propertyId, 'identities', 'PRO_GIYKIMBIL', $legacy, $list);
+            $this->gaps->record($this->propertyId, 'identities', 'PRO_GIYKIMBIL', $legacy, $list, $this->touched, false, $this->issues);
+        }
+        $this->gaps->flush();
+
+        return $stats + ['batch_id' => null];
+    }
+
+    /** GIYKIMBIL'de RS PMS'te başka yerden gelen ya da türetilen kolonlar (docs/fidelio/kolon-kolon.md): veri farkında "saklanmıyor" sayılmaz. */
+    private const KBS_COMPARED = ['SIRANO', 'SOYADI', 'ADI', 'XCMS_XCOU_ID_NATION', 'UYRUK_KODU', 'GELISTARIHI', 'GELISTARIHI2',
+        'AYRILISTARIHI', 'AYRILISTARIHI2', 'VERILENODANO', 'RESORT', 'YCAD_ID', 'YCAD_LONGDESC'];
+
+    /** KBS medeni hali (RS PMS'in kendi PROISV view'ı gibi: E evli, B bekâr); tanınmayan değer veri farkına "tanınmayan kod" yazılır. */
+    private function kbsMarital(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $v = Str::upper(Str::ascii($raw));
+        $code = in_array($v, ['E', 'EVLI', 'MARRIED'], true) ? 'married' : (in_array($v, ['B', 'BEKAR', 'SINGLE'], true) ? 'single' : null);
+        if ($code === null) {
+            $this->issues[] = ['MEDENIHALI', 'unknown_code', $raw];
+        }
+
+        return $code;
+    }
+
+    /** KBS cinsiyeti (E / ERKEK, K / KADIN; RS PMS'in PROISV view'ı da E / K yazar); tanınmayan değer veri farkına "tanınmayan kod" yazılır. */
+    private function kbsGender(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $v = Str::upper(Str::ascii($raw));
+        if (in_array($v, ['E', 'ERKEK', 'M', 'MALE'], true)) {
+            return 'male';
+        }
+        if (in_array($v, ['K', 'KADIN', 'F', 'FEMALE'], true)) {
+            return 'female';
+        }
+        $this->issues[] = ['CINSIYET', 'unknown_code', $raw];
+
+        return null;
+    }
+
+    /** @param array<string, mixed> $row @param array<string, mixed> $stats */
+    private function storeTcAndNation(int $id, array $row, array &$stats): void
+    {
+        $tc = preg_replace('/\D/', '', (string) $this->s($row, 'TCKIMLIKNO', ''));
+        $marked = $this->marks->marked($id, 'documents');
+        $has = strlen($tc) === 11 && (DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', ProfileService::documentHash($tc))->exists()
+            || DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_type', 'tc_id')->pluck('document_number')
+                ->contains(fn ($n) => PlainData::unreadable($n)));   // okunamayan (anahtarı kayıp) numara: RS PMS değeri yok sayılır, onarılır
+        if (strlen($tc) === 11 && $tc[0] !== '0' && ! $marked && ! $has) {   // izsiz profil (eski 3): RS PMS'te yoksa eklenmez, raporlanır
+            $stats['kept_unmarked'] = ($stats['kept_unmarked'] ?? 0) + 1;
+        } elseif (strlen($tc) === 11 && $tc[0] !== '0' && $this->marks->writable($id, 'documents')) {
+            if (ProfileService::storeDocument($id, 'tc_id', $tc, ['issuing_country' => 'TR'])) {
+                $stats['tc_added']++;
+            }
+            $this->marks->save($id, 'documents');
+        }
+        $nation = $this->s($row, 'UYRUGU');
+        if ($nation !== null && preg_match('/^(T\.?C\.?|TÜRK|TURK|TÜRKİYE|TURKIYE)$/u', Str::upper($nation))) {
+            $nation = 'TR';
+        }
+        $code = $this->country($nation);
+        if ($code !== null) {
+            $stats['nationality_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('nationality_code')->update(['nationality_code' => $code, 'updated_at' => now()]);
+        }
+    }
+
+    /**
+     * Kimlik bildiriminden RS PMS'te boş olan alanlar (proisv-tam). Profil alanı yalnız boşsa; TC belgesinin seri no / nüfus kaydı yalnız
+     * boşsa; adres / telefon yalnız o tür hiç yoksa ve alt kayıt izi yazılabilirse (silinen geri gelmez); plaka yalnız rezervasyonda boşsa.
+     *
+     * @param  list<array<string, mixed>>  $list  profilin bildirim satırları, en yeni önce
+     * @return int doldurulan alan sayısı
+     */
+    private function fillFromKbs(int $id, array $list): int
+    {
+        $row = $list[0];
+        $n = 0;
+        $profile = array_filter([
+            'father_name' => $this->s($row, 'BABAADI'), 'mother_name' => $this->s($row, 'ANAADI'), 'birth_place' => $this->s($row, 'DOGUMYERI'),
+            'birth_date' => self::date($this->s($row, 'DOGUMTARIHI2')) ?? self::date($this->s($row, 'DOGUMTARIHI')), 'gender' => $this->kbsGender($this->s($row, 'CINSIYET')),
+            'marital_status' => $this->kbsMarital($this->s($row, 'MEDENIHALI')), 'occupation' => $this->s($row, 'ISI'),
+        ], fn ($v) => $v !== null);
+        foreach ($this->fit('pms_profiles', $profile) as $column => $value) {
+            // Tarih kolonu boş metinle karşılaştırılmaz (MariaDB katı kipte UPDATE'te 1292 verir)
+            $n += DB::table('pms_profiles')->where('id', $id)->where(fn ($q) => $column === 'birth_date' ? $q->whereNull($column) : $q->whereNull($column)->orWhere($column, ''))
+                ->update([$column => $value]);
+        }
+
+        // TC belgesi: seri no ve nüfus kaydı (yalnız boşsa)
+        $tc = preg_replace('/\D/', '', (string) $this->s($row, 'TCKIMLIKNO', ''));
+        $doc = strlen($tc) === 11 ? DB::table('pms_profile_identities')->where('profile_id', $id)->where('document_number_hash', ProfileService::documentHash($tc))->first(['id', 'serial_number', 'registry']) : null;
+        if ($doc) {
+            $registry = array_filter(['il' => $this->s($row, 'NUFUSAKAYITLIOLDUGUIL'), 'ilce' => $this->s($row, 'NUFUSAKAYITLIOLDUGUILCE'),
+                'mahalle' => $this->s($row, 'NUFUSAKAYITLIOLDUGUMAHALLE'), 'cilt' => $this->s($row, 'NUFUSCILT'), 'aile_sira' => $this->s($row, 'NUFUSAILESIRA'),
+                'sira_no' => $this->s($row, 'NUFUSSIRANO'), 'hes_code' => $this->s($row, 'HES_CODE')], fn ($v) => $v !== null);
+            $serial = $this->s($row, 'KIMLIKSERINO');
+            $values = array_filter(['serial_number' => $doc->serial_number === null || $doc->serial_number === '' ? $serial : null,
+                'registry' => $registry && ($doc->registry === null || $doc->registry === '' || $doc->registry === '[]' || $doc->registry === '{}')
+                    ? json_encode($registry, JSON_UNESCAPED_UNICODE) : null], fn ($v) => $v !== null);
+            if ($values) {
+                $n += count($values);
+                DB::table('pms_profile_identities')->where('id', $doc->id)->update($this->fit('pms_profile_identities', $values) + ['updated_at' => now()]);
+            }
+        } else {
+            $this->s($row, 'KIMLIKSERINO');   // TC belgesi yoksa yeri belirsiz: ham kayıtta kalır
+        }
+
+        // İkamet adresi: profilin hiç adresi yoksa ev adresi
+        if (($address = $this->s($row, 'IKAMETADRESI')) !== null && $this->marks->marked($id, 'address') && $this->marks->writable($id, 'address')
+            && ! DB::table('pms_profile_addresses')->where('profile_id', $id)->exists()) {
+            DB::table('pms_profile_addresses')->insert($this->fit('pms_profile_addresses', ['line1' => $address]) + ['profile_id' => $id, 'type' => 'home', 'is_primary' => true,
+                'created_at' => now(), 'updated_at' => now()]);
+            $this->marks->save($id, 'address');
+            $n++;
+        }
+        // Telefon ve cep: o tür hiç yoksa
+        foreach (['phone' => 'TELEPHONE', 'mobile' => 'MOBILETELEPHONE'] as $kind => $column) {
+            $value = $this->s($row, $column);
+            if ($value === null || ! $this->marks->marked($id, 'comm_'.$kind) || ! $this->marks->writable($id, 'comm_'.$kind)
+                || DB::table('pms_profile_communications')->where('profile_id', $id)->where('type', $kind)->exists()) {
+                continue;
+            }
+            DB::table('pms_profile_communications')->insert($this->fit('pms_profile_communications', ['value' => $value, 'value_normalized' => Phone::normalize($value, $this->propertyId)])
+                + ['profile_id' => $id, 'type' => $kind, 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]);
+            $this->marks->save($id, 'comm_'.$kind);
+            $n++;
+        }
+        // Araç plakası: bildirimin gecesinin (YDET_ID) rezervasyonunda boşsa
+        foreach ($list as $r) {
+            $plate = $this->s($r, 'ARACPLAKANO');
+            $night = $this->s($r, 'YDET_ID');
+            if ($plate === null || $night === null) {
+                continue;
+            }
+            $reservation = DB::table('pms_reservation_nights as n')->join('pms_reservations as r', 'r.id', '=', 'n.reservation_id')
+                ->where('r.property_id', $this->propertyId)->where('n.legacy_id', $night)->value('r.id');
+            if ($reservation !== null) {
+                $n += DB::table('pms_reservations')->where('id', $reservation)->where(fn ($q) => $q->whereNull('vehicle_plate')->orWhere('vehicle_plate', ''))
+                    ->update($this->fit('pms_reservations', ['vehicle_plate' => $plate]));
             }
         }
 
-        return $stats + ['batch_id' => null];
+        return $n;
     }
 
     /**
@@ -1070,7 +1206,9 @@ class FidelioImporter
     private function importLinkRows(iterable $rows, string $file): array
     {
         $stats = ['read' => 0, 'added' => 0, 'existing' => 0, 'unknown_profile' => 0, 'types' => []];
+        $all = [];
         foreach ($rows as $row) {
+            $all[] = $row;
             $stats['read']++;
             [$from, $to] = [$this->lockCurrent((string) $this->s($row, 'PROFILE_ID', '')), $this->lockCurrent((string) $this->s($row, 'LINKED_PROFILE_ID', ''))];
             if (! $from || ! $to || $from === $to) {
@@ -1111,8 +1249,38 @@ class FidelioImporter
             $stats[$added ? 'added' : 'existing']++;
             $this->marks->save($from, 'relations');
         }
+        $this->storeChildRaw('links', 'PRO_ISV_IND_FAM_LINKS', $all, ['PROFILE_ID', 'PROFILE_GLOBAL_ID', 'LINKED_PROFILE_ID', 'LINKED_PROFILE_GLOBAL_ID', 'LINK_TYPE'],
+            ['LP_NAME1', 'LP_FORMATTEDNAME', 'LP_ACTIVE_STATUS']);
 
         return $stats + ['batch_id' => null];
+    }
+
+    /**
+     * Profile bağlı view'ın (bağ, kart) satırları profil başına ham kayda ve veri farkına (proisv-tam): yeni kolon ya da okunmayan dolu
+     * kolon kaybolmaz. Anonim profilin ham kaydı yazılmaz. $drop: başka profilin gösterim kolonları (bağlı profilin adı), saklanmaz.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<string>  $used  RS PMS'e yazılan kolonlar
+     * @param  list<string>  $drop
+     */
+    private function storeChildRaw(string $entity, string $view, array $rows, array $used, array $drop = []): void
+    {
+        $groups = [];
+        foreach ($rows as $row) {
+            $legacy = trim((string) ($row['PROFILE_ID'] ?? ''));
+            if ($legacy !== '' && Str::upper($legacy) !== 'NULL') {
+                $groups[$legacy][] = array_diff_key($row, array_flip($drop));
+            }
+        }
+        foreach ($groups as $legacy => $list) {
+            $id = $this->current((string) $legacy);
+            if ($id !== null && $this->anonymized([$id])) {
+                continue;
+            }
+            LegacyRawRecords::store($this->propertyId, $entity, $view, (string) $legacy, $list);
+            $this->gaps->record($this->propertyId, $entity, $view, (string) $legacy, $list, array_fill_keys(array_merge($used, $drop), true), false);
+        }
+        $this->gaps->flush();
     }
 
     public static function linkType(string $raw): string
@@ -1142,7 +1310,9 @@ class FidelioImporter
     {
         $stats = ['read' => 0, 'added' => 0, 'existing' => 0, 'taken' => 0, 'unknown_profile' => 0, 'iata_set' => 0, 'tax_set' => 0];
         $roles = [1 => 'ar_number', 2 => 'iata', 3 => 'vat', 4 => 'loyalty', 5 => 'corporate_id'];
+        $all = [];
         foreach ($rows as $row) {
+            $all[] = $row;
             $stats['read']++;
             $id = $this->lockCurrent((string) $this->s($row, 'PROFILE_ID', ''));
             $number = ProfileExtrasService::normalizeMembership((string) $this->s($row, 'CARDVALUE', ''));
@@ -1201,6 +1371,7 @@ class FidelioImporter
                 $stats['tax_set'] += DB::table('pms_profiles')->where('id', $id)->whereNull('tax_number')->update(['tax_number' => $cut($number, 30, 'CARDVALUE:tax_number')]);
             }
         }
+        $this->storeChildRaw('cards', 'PRO_ISV_MEMBERCARDINFO', $all, ['PROFILE_ID', 'CARDROLE', 'SHORTDESC', 'LONGDESC', 'CARDVALUE']);
 
         return $stats + ['batch_id' => null];
     }

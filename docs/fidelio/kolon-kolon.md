@@ -5,6 +5,7 @@ Toplam **13 view, 391 kolon**.
 
 - `Türetilir`: Kolon başka alanlardan hesaplanır, ayrıca saklanmaz.
 - `Kullanılmaz`: Fidelio'ya özel gösterim/hız alanı; karşılığı gerekmez.
+- `PRO_GIYKIMBIL`, `PRO_ISV_IND_FAM_LINKS`, `PRO_ISV_MEMBERCARDINFO`: her satır bütün kolonlarıyla profil başına ham kayıtta da durur; RS PMS'te dolu alanın üstüne yazılmaz (docs/06 §6.10).
 
 ## PRO_ISV_POSTINGS (45 kolon)
 
@@ -75,7 +76,7 @@ Toplam **13 view, 391 kolon**.
 | 13 | XCMS_XCOU_ID_NATION | pms_countries.legacy_id |
 | 14 | UYRUGU | pms_profiles.nationality_code |
 | 15 | UYRUK_KODU | pms_countries.kbs_code |
-| 16 | KIMLIKBELGESITURU | pms_profile_identities.document_type |
+| 16 | KIMLIKBELGESITURU | Ham kayıt (belge türü kodları görülünce eşlenecek) |
 | 17 | KIMLIKSERINO | pms_profile_identities.serial_number |
 | 18 | NUFUSAKAYITLIOLDUGUIL | pms_profile_identities.registry.il |
 | 19 | NUFUSAKAYITLIOLDUGUILCE | pms_profile_identities.registry.ilce |
@@ -83,18 +84,18 @@ Toplam **13 view, 391 kolon**.
 | 21 | NUFUSCILT | pms_profile_identities.registry.cilt |
 | 22 | NUFUSAILESIRA | pms_profile_identities.registry.aile_sira |
 | 23 | NUFUSSIRANO | pms_profile_identities.registry.sira_no |
-| 24 | CINSIYET | pms_profiles.gender |
-| 25 | MEDENIHALI | pms_profiles.marital_status |
+| 24 | CINSIYET | pms_profiles.gender (E erkek / K kadın; boşsa) |
+| 25 | MEDENIHALI | pms_profiles.marital_status (E evli / B bekâr; boşsa) |
 | 26 | ISI | pms_profiles.occupation |
-| 27 | IKAMETADRESI | pms_profile_addresses (home) |
-| 28 | TELEPHONE | pms_profile_communications (phone) |
-| 29 | MOBILETELEPHONE | pms_profile_communications (mobile) |
+| 27 | IKAMETADRESI | pms_profile_addresses (home; profilin adresi yoksa) |
+| 28 | TELEPHONE | pms_profile_communications (phone; yoksa) |
+| 29 | MOBILETELEPHONE | pms_profile_communications (mobile; yoksa) |
 | 30 | GELISTARIHI | Türetilir (checked_in_at) |
 | 31 | GELISTARIHI2 | Türetilir (checked_in_at) |
 | 32 | AYRILISTARIHI | Türetilir (checked_out_at) |
 | 33 | AYRILISTARIHI2 | Türetilir (checked_out_at) |
 | 34 | VERILENODANO | Türetilir (room_id) |
-| 35 | ARACPLAKANO | pms_reservations.vehicle_plate |
+| 35 | ARACPLAKANO | pms_reservations.vehicle_plate (YDET_ID gecesinin rezervasyonu; boşsa) |
 | 36 | RESORT | pms_properties.code |
 | 37 | YCAD_ID | pms_room_classes.legacy_id |
 | 38 | YCAD_LONGDESC | pms_room_classes.name |
@@ -119,7 +120,7 @@ Toplam **13 view, 391 kolon**.
 | 2 | PROFILE_GLOBAL_ID | pms_profiles.legacy_global_id |
 | 3 | LINKED_PROFILE_ID | pms_profile_relations.related_profile_id |
 | 4 | LINKED_PROFILE_GLOBAL_ID | pms_profiles.legacy_global_id |
-| 5 | LP_ACTIVE_STATUS | Türetilir |
+| 5 | LP_ACTIVE_STATUS | Türetilir (bağlı profilin kaydında) |
 | 6 | LP_NAME1 | Türetilir |
 | 7 | LP_FORMATTEDNAME | Türetilir |
 | 8 | LINK_TYPE | pms_profile_relations.relation |
