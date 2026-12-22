@@ -2,6 +2,9 @@
 export default {
     async 'yanlış şifre reddedilir'(t) {
         await t.goto('/login');
+        for (const pic of ['[data-login-background]', '[data-brand-mark]']) {
+            t.assert(await t.page.locator(pic).evaluate((i) => i.complete && i.naturalWidth > 0), pic + ' yüklenmedi');
+        }
         await t.page.fill('[name=login]', t.user);
         await t.page.fill('[name=password]', 'yanlis-sifre');
         await t.clickNav('form.login-card button.btn-primary', { allowError: true });

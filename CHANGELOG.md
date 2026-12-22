@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Logo ve giriş fotoğrafı:** giriş ve şifre değiştirme ekranı otel fotoğrafıyla tam ekran, ortada logo ve kutu; üst çubukta küçük logo, ana sayfanın
+  arkasında çok soluk logo, yazdırılan bütün belgelerin başında logo + tesis adı (onay mektubunun kendi başlığı var, eklenmedi), sekme simgesi.
+  *Setup → Logo ve giriş ekranı*'ndan ikisi de değiştirilir ya da varsayılana döner (JPG / PNG / WebP; yeniden kodlanır; SVG yok). Dosyalar yedeğe
+  girer, `scripts/sifirla.sh`'tan sonra kalır. Belge: docs/07, docs/27. Test: `LoginScreenTest`, `UploadSecurityScenarioTest`, e2e 01.
 - **Aktarımda kategorisi yazılmamış çocuk Other CA:** Fidelio'da toplam (`CHILDREN`) CA1–CA3 ve Other CA'dan büyükse fark Other CA'ya yazılır,
   toplam her gecede kategorilerin toplamıdır. Tutar Fidelio'nunkidir; yeniden aktarım, uzatma ve karttan kayıt yeniden fiyatlamaz.
   Belge: docs/03. Test: `ParallelPeriodFixesTest`, `ManualNoShowTest`.

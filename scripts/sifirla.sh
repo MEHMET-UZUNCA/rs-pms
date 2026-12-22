@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Veritabanını SIFIRDAN kurar; aynı klasör ve .env kalır (docs/15 §15.14). pms kullanıcısıyla, proje klasöründen çalıştırılır:
 #   cd /home/pms/rs-pms && bash scripts/sifirla.sh --yonetici MU --ad "M.U" --eposta kullanici@ornek.com
-# Korunur: .env (APP_KEY, veritabanı parolası), storage/app/private (ekler, taramalar, personel dosyaları), kod ve derlenmiş ekranlar.
+# Korunur: .env (APP_KEY, veritabanı parolası), storage/app/private (ekler, taramalar, personel dosyaları, yüklenen logo ve giriş fotoğrafı), kod ve derlenmiş ekranlar.
 # Silinir: veritabanındaki her şey (tablolar, görünümler, tetikleyiciler); kullanıcılar, ayarlar ve ekrandan değiştirilen tanımlar dahil.
 # Sırası: gerçek kayıt denetimi (rezervasyon, folyo kaydı, fatura, profil, gece kapanışı; varsa sayılar gösterilir ve açık onay istenir)
 #   → onay → bakım modu → servisler durur, cron kilitleri tutulur → yedek (pms:backup --files; alınamazsa durur, veritabanına dokunulmaz,

@@ -10,6 +10,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#14284b">
     <title>{{ __('pms.minibar.title') }}@if ($room) {{ $room->number }}@endif — {{ $currentProperty->name }}</title>
+    @include('partials.favicon')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-full bg-surface text-[15px]">

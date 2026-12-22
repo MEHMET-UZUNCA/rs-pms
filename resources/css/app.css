@@ -73,6 +73,7 @@
     .tree a { @apply hover:bg-brand-50; }
     .tree a.is-current { @apply bg-row-selected font-semibold; }
     .tree span.is-soon { @apply text-muted/70; }
+    [data-home] .win { background: rgb(255 255 255 / .8); }   /* ana sayfadaki soluk logo kutuların arkasından hafifçe görünür */
     .flash { @apply px-3 py-1.5 rounded border text-[13.5px]; }
     .flash-ok { @apply border-ok/30 bg-ok/10 text-ok; }
     .flash-error { @apply border-danger/30 bg-danger/10 text-danger; }

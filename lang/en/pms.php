@@ -17,7 +17,7 @@ return [
         'pbx' => 'Interfaces (PBX, TV)',
         'audit_log' => 'Audit Log',
         'overbooking' => 'Overbooking',
-        'room_types' => 'Room Types', 'rooms_setup' => 'Rooms', 'login_screen' => 'Login Screen', 'code_tables' => 'Code Tables', 'items' => 'Inventory Items',
+        'room_types' => 'Room Types', 'rooms_setup' => 'Rooms', 'login_screen' => 'Logo and login screen', 'code_tables' => 'Code Tables', 'items' => 'Inventory Items',
         'guest_requests' => 'Guest Requests',
         'room_moves' => 'Room Moves',
         'reservation' => 'Reservation', 'front_office' => 'Front Desk', 'cashiering' => 'Cashiering', 'housekeeping' => 'Rooms Management',
@@ -932,8 +932,10 @@ Müller, Anna
     ],
 
     'loginscreen' => [
-        'title' => 'Login Screen', 'image' => 'Background image', 'image_hint' => 'JPG, PNG or WebP, at least 800 × 500 px, up to 8 MB. A wide landscape photo (e.g. 2400 × 1350) looks best.',
-        'remove' => 'Remove the image (use the default background)', 'overlay' => 'Darkening', 'overlay_hint' => 'Darkens the photo so the text stays readable.',
+        'title' => 'Logo and login screen', 'logo' => 'Logo', 'logo_hint' => 'JPG, PNG or WebP (transparent PNG looks best), at least 100 × 100 px, up to 2 MB. Shown on the login screen, in the top bar and on printed documents. SVG is not accepted.',
+        'remove_logo' => 'Remove the logo (use the default one)', 'err_image' => 'The picture could not be read or is too large (at most 25 megapixels).',
+        'image' => 'Background image', 'image_hint' => 'JPG, PNG or WebP, at least 800 × 450 px, up to 8 MB. A wide landscape photo (e.g. 2400 × 1350) looks best.',
+        'remove' => 'Remove the photo (use the default one)', 'overlay' => 'Darkening', 'overlay_hint' => 'Darkens the photo so the text stays readable.',
         'welcome_title' => 'Welcome title', 'welcome_text' => 'Welcome text', 'preview' => 'Preview', 'open' => 'Open the login screen', 'open_hint' => 'opens in a new tab (log out to see it)',
         'saved' => 'Login screen saved.', 'default_subtitle' => 'Property management system — front office, reservations, cashiering and housekeeping in one place.',
         'welcome' => 'Welcome', 'sign_in_hint' => 'Sign in with your user name', 'show' => 'Show', 'hide' => 'Hide', 'caps_lock' => 'Caps Lock is on.',

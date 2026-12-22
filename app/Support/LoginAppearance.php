@@ -5,22 +5,20 @@ namespace App\Support;
 use App\Domain\Core\Models\Property;
 use App\Support\Audit\Audit;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
- * Giriş ekranının görünümü (Ayarlar → Giriş ekranı): arka plan görseli, karartma oranı, karşılama başlığı ve metni.
- * Görsel storage/app/private/branding/ altında durur, herkese açık /giris/arka-plan adresinden verilir (storage:link gerekmez).
- * pms_settings "login.appearance" anahtarında.
+ * Giriş ekranının görünümü (Ayarlar → Logo ve giriş ekranı): karartma oranı, karşılama başlığı ve metni; pms_settings "login.appearance"
+ * anahtarında. Fotoğraf ve logo dosyaları: Branding.
  */
 class LoginAppearance
 {
     public const KEY = 'login.appearance';
 
-    public const DISK = 'local';
+    public const DISK = Branding::DISK;
 
-    public const DIR = 'branding';
+    public const DIR = Branding::DIR;
 
-    public const DEFAULTS = ['image' => null, 'image_version' => null, 'overlay' => 45, 'title' => null, 'subtitle' => null];
+    public const DEFAULTS = ['overlay' => 45, 'title' => null, 'subtitle' => null];
 
     /** Giriş ekranında tesis henüz seçilmemiştir; tek tesisli kurulumda ilk tesis. */
     public static function property(): ?Property
@@ -34,22 +32,27 @@ class LoginAppearance
         $propertyId ??= self::property()?->id;
         $stored = $propertyId ? DB::table('pms_settings')->where('property_id', $propertyId)->where('key', self::KEY)->value('value') : null;
         $stored = is_string($stored) ? (array) json_decode($stored, true) : [];
-        $value = array_replace(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
-        if ($value['image'] && ! Storage::disk(self::DISK)->exists($value['image'])) {
-            $value['image'] = null;
-        }
 
-        return $value;
+        return array_replace(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
     }
 
-    /** @param array<string, mixed> $values */
-    public static function save(int $propertyId, array $values, ?int $userId): void
+    /** @return array<string, ?string> yüklenmiş dosyaların sürümü (null: varsayılan) */
+    public static function files(): array
+    {
+        return ['logo' => Branding::version('logo'), 'background' => Branding::version('background')];
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @param  array<string, ?string>  $oldFiles  yüklemeden önceki files(): değişen logo / fotoğraf da denetim kaydına girer
+     */
+    public static function save(int $propertyId, array $values, ?int $userId, array $oldFiles): void
     {
         $old = self::get($propertyId);
         $value = array_replace($old, array_intersect_key($values, self::DEFAULTS));
-        $changed = array_filter($value, fn ($v, $k) => ($old[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH);
+        $changed = array_filter($value + self::files(), fn ($v, $k) => (($old + $oldFiles)[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH);
         if ($changed) {
-            Audit::record('settings', $propertyId, 'updated', array_intersect_key($old, $changed), $changed, self::KEY, $propertyId);
+            Audit::record('settings', $propertyId, 'updated', array_intersect_key($old + $oldFiles, $changed), $changed, self::KEY, $propertyId);
         }
         DB::table('pms_settings')->updateOrInsert(['property_id' => $propertyId, 'key' => self::KEY],
             ['value' => json_encode($value), 'updated_by' => $userId, 'updated_at' => now(), 'created_at' => now()]);

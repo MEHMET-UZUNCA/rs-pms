@@ -450,3 +450,18 @@ Formların POST alanları da yeni adları kullanır (ör. onay mektubu `lang`, c
 
 Dil seçicisi (üst çubuk, giriş ekranı, kullanıcı kartı) `config('app.locales')` listesini gösterir; liste `lang/` altındaki
 `pms.php` içeren klasörlerden kurulur (`App\Support\Locales`), İngilizce hep ilk sıradadır.
+
+## Logo ve giriş fotoğrafı
+
+`App\Support\Branding`; ekran: *Setup → Logo ve giriş ekranı* (`setup.options`).
+
+- **Varsayılanlar** `public/img/brand/` altındadır: `logo.svg`, koyu zemin için `logo-light.svg`, giriş fotoğrafı `login.jpg`; sekme simgesi
+  `public/favicon.svg` ve `favicon.ico`.
+- **Nerede görünür:** giriş ve şifre değiştirme ekranı (tam ekran fotoğraf, örtü, ortada logo ve kutu); üst çubuk; ana sayfanın arkasında çok soluk
+  (yazdırılmaz); `layouts/print` kullanan bütün belgeler (folyo, fatura, proforma, depozito, makbuz, vardiya, komisyon, ekstre, kayıt kartı, rapor
+  çıktısı). Onay mektubunun kendi başlığı (`public/img/letter`) vardır, logo eklenmez. Ekran raporlarında logo yoktur.
+- **PDF:** RS PMS sunucuda PDF üretmez; çıktı tarayıcının yazdırmasıdır ve SVG'yi basar. E-postayla giden ekstrede logo belgenin içine gömülüdür.
+- **Yükleme:** JPG / PNG / WebP (SVG yok: betik taşıyabilir); fotoğraf en çok 8 MB ve en az 800 × 450, logo en çok 2 MB ve en az 100 × 100, ikisi de en çok
+  25 megapiksel. Resim çözülüp yeniden kodlanır (logo PNG, en uzun kenar 1200; fotoğraf JPEG, 2560). Değişiklik denetim kaydına yazılır.
+- **Dosyalar** `storage/app/private/branding/` altında sabit adladır (`logo.png`, `login-background.jpg`): gece yedeğine girer, `scripts/sifirla.sh`'tan
+  sonra da kalır. Oturumsuz yalnız `/login/logo` ve `/login/background` verilir; adreste dosya adı yoktur.

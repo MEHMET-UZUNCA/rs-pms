@@ -19,6 +19,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    @include('partials.favicon')
     <title>{{ $t('title_1') }} {{ $t('title_2') }} — {{ $r->confirmation_number }}</title>
     <style>
         @page { size: A4; margin: 0; }
