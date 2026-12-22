@@ -46,7 +46,7 @@
                 $row = function (string $key) use ($statuses, $stateClass, $dt, $m) {
                     $s = $statuses[$key] ?? ['state' => 'off', 'last' => null, 'error' => null, 'counter' => null];
                     return '<td><span class="px-1.5 rounded text-[12px] '.$stateClass($s['state']).'" data-module-state="'.$key.'">'.e($m['states'][$s['state']]).'</span>'
-                        .($s['error'] ? '<div class="text-danger text-[12px] max-w-xs truncate" title="'.e($s['error']).'">'.e($s['error']).'</div>' : '').'</td>'
+                        .($s['error'] ? '<div class="text-danger text-[12px] max-w-xs truncate" title="'.e(\App\Domain\Migration\Center\MigrationNote::render($s['error'])).'">'.e(\App\Domain\Migration\Center\MigrationNote::render($s['error'])).'</div>' : '').'</td>'
                         .'<td class="whitespace-nowrap">'.e($dt($s['last'])).'</td><td class="text-[12px]">'.e($s['counter'] ?? '').'</td>';
                 };
             @endphp
@@ -109,7 +109,7 @@
                 @foreach ($checks as $c)
                     <li class="flex gap-2" data-check="{{ $c['key'] }}">
                         <span @class(['font-bold w-4', 'text-ok' => $c['ok'] === true, 'text-danger' => $c['ok'] === false, 'text-muted' => $c['ok'] === null])>{{ $c['ok'] === true ? '✓' : ($c['ok'] === false ? '✗' : '–') }}</span>
-                        <span><b>{{ $m['checks'][$c['key']] ?? $c['key'] }}</b> <span class="text-[12px] text-muted">{{ $c['detail'] }}</span></span>
+                        <span><b>{{ $m['checks'][$c['key']] ?? $c['key'] }}</b> <span class="text-[12px] text-muted">{{ \App\Domain\Migration\Center\MigrationNote::render($c['detail']) }}</span></span>
                     </li>
                 @endforeach
             </ul>

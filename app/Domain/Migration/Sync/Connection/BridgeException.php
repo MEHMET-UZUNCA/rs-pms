@@ -2,6 +2,8 @@
 
 namespace App\Domain\Migration\Sync\Connection;
 
+use App\Domain\Migration\Center\MigrationNote;
+use App\Support\NotedError;
 use App\Support\SafeError;
 use RuntimeException;
 
@@ -9,7 +11,7 @@ use RuntimeException;
  * Köprünün (ya da kurulumun) hatası: ORA kodu ayrı alanda, ileti değer taşımaz. getMessage() personelin okuyacağı açıklamadır (EN / TR,
  * pms.fidelio_sync.bridge.*): bilinen ORA kodları (12514, 12505, 01017, 28000, 00942, 12541), ağ hatası, zaman aşımı, eksik kurulum.
  */
-class BridgeException extends RuntimeException
+class BridgeException extends RuntimeException implements NotedError
 {
     /** Açıklaması olan ORA kodları */
     public const KNOWN = [12514, 12505, 1017, 28000, 28001, 942, 12541, 12170, 1013];
@@ -57,6 +59,25 @@ class BridgeException extends RuntimeException
         $key = self::keyFor($kind, $ora, $code, $detail);
         $prefix = $ora !== null ? sprintf('ORA-%05d: ', $ora) : '';
 
-        return $prefix.__('pms.fidelio_sync.bridge.'.$key, ['detail' => $detail !== '' ? $detail : '—', 'code' => $code ?? '—']);
+        return $prefix.__('pms.fidelio_sync.bridge.'.$key, self::params($detail, $code));
+    }
+
+    /** Saklanan metin (HATA-146): ORA kodu ve anahtar + parametre; ekran kendi dilinde çevirir. "@pms.…" ayrıntı da çevrilir. */
+    public function note(): string
+    {
+        $prefix = $this->ora !== null ? sprintf('ORA-%05d: ', $this->ora) : '';
+
+        return $prefix.MigrationNote::make('pms.fidelio_sync.bridge.'.$this->key(), self::params($this->detail, $this->driverCode, false));
+    }
+
+    /** @return array{detail: string, code: string} */
+    private static function params(string $detail, ?int $code, bool $translate = true): array
+    {
+        $detail = $detail !== '' ? mb_substr($detail, 0, 300) : '—';
+        if ($translate && preg_match('/^@pms\.[A-Za-z0-9_.]+$/', $detail)) {
+            $detail = (string) __(substr($detail, 1));
+        }
+
+        return ['detail' => $detail, 'code' => (string) ($code ?? '—')];
     }
 }

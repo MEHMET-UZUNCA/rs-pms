@@ -2,8 +2,8 @@
 
 namespace App\Domain\Migration\Sync\Connection;
 
+use App\Domain\Migration\Center\NotedException;
 use PDO;
-use RuntimeException;
 
 /**
  * Seçenek: ODBC (PDO_ODBC). Sunucuda unixODBC, Oracle ODBC sürücüsü ve php-odbc (pdo_odbc) kurulu olmalı; DSN /etc/odbc.ini'de ya da bağlantı
@@ -53,11 +53,11 @@ class OdbcTransport implements FidelioTransport
             return $this->pdo;
         }
         if (! in_array('odbc', PDO::getAvailableDrivers(), true)) {
-            throw new RuntimeException(__('pms.fidelio_sync.err_no_odbc'));
+            throw new NotedException('pms.fidelio_sync.err_no_odbc');
         }
         $dsn = trim($this->config['dsn'] ?? '');
         if ($dsn === '') {
-            throw new RuntimeException(__('pms.fidelio_sync.err_no_dsn'));
+            throw new NotedException('pms.fidelio_sync.err_no_dsn');
         }
         // "FIDELIO" gibi yalnız DSN adı verilirse "DSN=FIDELIO"; sürücü dizesi (Driver=…;Dbq=…) aynen
         $dsn = str_contains($dsn, '=') ? $dsn : 'DSN='.$dsn;

@@ -7,6 +7,10 @@
   listeler (yalnız gelecek / içeride; günübirlik + konaklayan ve geçmiş uyarı değil). Canlı eşitlemenin "oda dolu" beklemesi hata değil
   "oda bekliyor" sayılır: her turda yeniden denenir, hata sayacı şişmez, Geçiş Merkezi'nde ayrı gösterilir. Günübirlik giriş istisnasının
   yalnız eşitlemede geçtiği ekran isteğiyle de sınandı. (M.U)
+- **Fidelio hataları kullanıcının dilinde (HATA-146):** zamanlayıcı İngilizce çalıştığı için aktarım ekranında hatalar ve notlar İngilizce
+  kalıyordu. Artık imlecin son hatası / notu, "Son partiler" notu, isteklerin hatası ve bağlantı denemesi / bileşen denetimi sonucu,
+  köprü (ORA) ve ODBC hataları anahtar + parametre (MigrationNote) olarak saklanır ve ekranın dilinde gösterilir. Eski düz metin
+  kayıtlar olduğu gibi görünür. Belge: docs/18. Test: `FidelioSyncTest`. (M.U)
 - **Atlanan devir ve döviz satırı mutabakatı (Yazılımcı 3 incelemesi)**: devri aktarılmamış rezervasyonun mutabakat satırı RS PMS bakiyesini
   de yazar; sıfırsa "devir aktarılmadı", değilse "elle girilmiş, tutarı kontrol edin" der, birimler farklı olduğu için satır kendiliğinden
   kapanmaz. Karışık birimli rezervasyonda yerel satır panelle aynı kodla (TRY). Önceki aktarımda devri yazılmış, sonra birimi uyuşmayan

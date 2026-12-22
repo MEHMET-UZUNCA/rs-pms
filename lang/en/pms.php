@@ -1183,6 +1183,7 @@ Müller, Anna
         'every_minutes' => 'Interval (minutes)',
         'min_every_minutes' => 'Shortest interval (minutes)',
         'unknown_error' => 'Unknown error (:type); no message from the source.',
+        'stale_released' => 'Interrupted (timed out): the process had not responded for :minutes minutes.',
         'resized' => 'Batch size :from → :to (total :seconds s, Fidelio read :read s).',
         'interval_shortened' => 'Interval :from → :to min.',
         'strategy' => 'Window',

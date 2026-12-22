@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration\Sync\Connection;
 
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
@@ -60,12 +61,12 @@ class ConnectionCheck
         $ms = (int) round((hrtime(true) - $started) / 1_000_000);
         $result = ['at' => now()->toDateTimeString(), 'driver' => $info['driver'] ?? null, 'version' => $info['version'] ?? null, 'form' => $info['form'] ?? null,
             'tr_ok' => $got === OdbcFidelioSource::TR_PROBE, 'cs' => $cs, 'max_profile' => $max, 'read' => $read, 'ms' => $ms];
-        $result['message'] = __('pms.fidelio_sync.test_ok').' '.__('pms.fidelio_sync.test_details', ['version' => $result['version'] ?? '—',
-            'form' => $result['form'] ? __('pms.fidelio_sync.forms.'.$result['form']) : '—', 'max' => $max ?? '—', 'read' => $read, 'ms' => $ms]);
+        $result['message'] = MigrationNote::make('pms.fidelio_sync.test_ok').' '.MigrationNote::make('pms.fidelio_sync.test_details', ['version' => $result['version'] ?? '—',
+            'form' => $result['form'] ? '@pms.fidelio_sync.forms.'.$result['form'] : '—', 'max' => $max ?? '—', 'read' => $read, 'ms' => $ms]);
         if (! $result['tr_ok']) {
-            $result['error'] = __('pms.fidelio_sync.charset_bad', ['got' => $got, 'expected' => OdbcFidelioSource::TR_PROBE, 'cs' => $cs]);
+            $result['error'] = MigrationNote::make('pms.fidelio_sync.charset_bad', ['got' => $got, 'expected' => OdbcFidelioSource::TR_PROBE, 'cs' => $cs]);
         } else {
-            $result['message'] .= ' '.__('pms.fidelio_sync.charset_ok', ['got' => $got, 'cs' => $cs]);
+            $result['message'] .= ' '.MigrationNote::make('pms.fidelio_sync.charset_ok', ['got' => $got, 'cs' => $cs]);
         }
 
         return $result;
@@ -114,9 +115,9 @@ class ConnectionCheck
         $version = $java ? self::javaVersion($java, $rt) : null;
         $major = $version !== null ? (int) (str_starts_with($version, '1.') ? explode('.', $version)[1] : explode('.', $version)[0]) : null;
         $rows['java'] = match (true) {
-            $java === null => ['state' => 'missing', 'version' => null, 'detail' => __('pms.migration.comp.no_java')],
-            $major === null || $major < BridgeRuntime::MIN_JAVA => ['state' => 'stale', 'version' => $version, 'detail' => __('pms.migration.comp.java_old', ['min' => BridgeRuntime::MIN_JAVA])],
-            $rt->javac() === null => ['state' => 'missing', 'version' => $version, 'detail' => __('pms.migration.comp.no_javac')],
+            $java === null => ['state' => 'missing', 'version' => null, 'detail' => MigrationNote::make('pms.migration.comp.no_java')],
+            $major === null || $major < BridgeRuntime::MIN_JAVA => ['state' => 'stale', 'version' => $version, 'detail' => MigrationNote::make('pms.migration.comp.java_old', ['min' => BridgeRuntime::MIN_JAVA])],
+            $rt->javac() === null => ['state' => 'missing', 'version' => $version, 'detail' => MigrationNote::make('pms.migration.comp.no_javac')],
             default => ['state' => 'ok', 'version' => $version, 'detail' => null],
         };
 
@@ -127,27 +128,27 @@ class ConnectionCheck
         $unverified = array_values(array_filter($files, fn ($f) => ! $f['verified']));
         $label = implode(' + ', array_map(fn ($f) => $f['verified'] ? $f['name'].' '.$f['version'] : $f['file'], $files)) ?: null;
         $rows['driver'] = match (true) {
-            ! $files || ! $ojdbc => ['state' => 'missing', 'version' => $label, 'detail' => __('pms.migration.comp.no_driver')],
-            ! $i18n => ['state' => 'missing', 'version' => $label, 'detail' => __('pms.migration.comp.no_orai18n')],
-            (bool) $unverified => ['state' => 'stale', 'version' => $label, 'detail' => __('pms.migration.comp.unverified', ['files' => implode(', ', array_column($unverified, 'file'))])],
-            count($ojdbc) > 1 || count($i18n) > 1 || $ojdbc[0]['version'] !== $i18n[0]['version'] => ['state' => 'stale', 'version' => $label, 'detail' => __('pms.migration.comp.mixed')],
-            default => ['state' => 'ok', 'version' => $label, 'detail' => $ojdbc[0]['name'] !== BridgeRuntime::DEFAULT_DRIVER ? __('pms.migration.comp.fallback') : null],
+            ! $files || ! $ojdbc => ['state' => 'missing', 'version' => $label, 'detail' => MigrationNote::make('pms.migration.comp.no_driver')],
+            ! $i18n => ['state' => 'missing', 'version' => $label, 'detail' => MigrationNote::make('pms.migration.comp.no_orai18n')],
+            (bool) $unverified => ['state' => 'stale', 'version' => $label, 'detail' => MigrationNote::make('pms.migration.comp.unverified', ['files' => implode(', ', array_column($unverified, 'file'))])],
+            count($ojdbc) > 1 || count($i18n) > 1 || $ojdbc[0]['version'] !== $i18n[0]['version'] => ['state' => 'stale', 'version' => $label, 'detail' => MigrationNote::make('pms.migration.comp.mixed')],
+            default => ['state' => 'ok', 'version' => $label, 'detail' => $ojdbc[0]['name'] !== BridgeRuntime::DEFAULT_DRIVER ? MigrationNote::make('pms.migration.comp.fallback') : null],
         };
 
         // Köprü: derlenmiş, kaynakla aynı sürüm, sürücüyü yükleyebiliyor
         $source = BridgeRuntime::sourceHash();
         if (! $rt->compiled()) {
-            $rows['bridge'] = ['state' => 'missing', 'version' => null, 'detail' => __('pms.migration.comp.no_bridge')];
+            $rows['bridge'] = ['state' => 'missing', 'version' => null, 'detail' => MigrationNote::make('pms.migration.comp.no_bridge')];
         } elseif ($rt->compiledHash() !== $source) {
-            $rows['bridge'] = ['state' => 'stale', 'version' => null, 'detail' => __('pms.migration.comp.bridge_old')];
+            $rows['bridge'] = ['state' => 'stale', 'version' => null, 'detail' => MigrationNote::make('pms.migration.comp.bridge_old')];
         } elseif ($java === null) {
-            $rows['bridge'] = ['state' => 'missing', 'version' => null, 'detail' => __('pms.migration.comp.no_java')];
+            $rows['bridge'] = ['state' => 'missing', 'version' => null, 'detail' => MigrationNote::make('pms.migration.comp.no_java')];
         } else {
             try {
                 $p = self::probe($rt);
-                $rows['bridge'] = ['state' => 'ok', 'version' => __('pms.migration.comp.bridge_version', ['bridge' => $p['bridge'] ?? '?', 'java' => $p['java'] ?? '?']), 'detail' => null];
+                $rows['bridge'] = ['state' => 'ok', 'version' => MigrationNote::make('pms.migration.comp.bridge_version', ['bridge' => $p['bridge'] ?? '?', 'java' => $p['java'] ?? '?']), 'detail' => null];
                 if ($rows['driver']['state'] === 'ok' && (empty($p['driver']) || empty($p['orai18n']))) {
-                    $rows['driver'] = ['state' => 'failed', 'version' => $label, 'detail' => __('pms.migration.comp.driver_not_loaded')];
+                    $rows['driver'] = ['state' => 'failed', 'version' => $label, 'detail' => MigrationNote::make('pms.migration.comp.driver_not_loaded')];
                 }
             } catch (Throwable $e) {
                 $rows['bridge'] = ['state' => 'failed', 'version' => null, 'detail' => SafeError::of($e)];
@@ -158,7 +159,7 @@ class ConnectionCheck
         if (($settings['driver'] ?? 'jdbc') === 'odbc') {
             $odbc = in_array('odbc', \PDO::getAvailableDrivers(), true);
             $rows['odbc'] = ['state' => $odbc ? 'ok' : 'missing', 'version' => $odbc ? 'pdo_odbc '.(phpversion('pdo_odbc') ?: '') : null,
-                'detail' => $odbc ? null : __('pms.fidelio_sync.err_no_odbc')];
+                'detail' => $odbc ? null : MigrationNote::make('pms.fidelio_sync.err_no_odbc')];
         }
 
         return $rows;
@@ -201,6 +202,9 @@ class ConnectionCheck
                 $row = ['state' => 'stale', 'version' => $row['version'], 'detail' => __('pms.migration.comp.bridge_old')];
             }
             [$as, $command] = self::COMMANDS[$key] ?? [null, null];
+            // HATA-146: CLI'de (zamanlayıcı dilinde) yazılan denetim satırı ve hata, ekranın dilinde
+            $row['detail'] = MigrationNote::render(isset($row['detail']) ? (string) $row['detail'] : null);
+            $row['version'] = MigrationNote::render(isset($row['version']) ? (string) $row['version'] : null);
             $out[] = ['key' => $key] + $row + ['as' => in_array($row['state'], ['ok', 'unknown'], true) ? null : $as,
                 'command' => in_array($row['state'], ['ok', 'unknown'], true) ? null : $command];
         }
@@ -289,7 +293,7 @@ class ConnectionCheck
         proc_close($proc);
         $r = json_decode(strtok($buf, "\n") ?: '', true);
         if (! is_array($r) || ($r['ok'] ?? null) !== 'probe') {
-            throw new BridgeException('died', null, null, __('pms.migration.comp.probe_failed'));
+            throw new BridgeException('died', null, null, '@pms.migration.comp.probe_failed');
         }
 
         return $r;

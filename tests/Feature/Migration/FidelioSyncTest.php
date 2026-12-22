@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Migration;
 
+use App\Domain\Migration\Center\MigrationNote;
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\Center\NotedException;
 use App\Domain\Migration\FidelioImporter;
+use App\Domain\Migration\Sync\Connection\BridgeException;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
@@ -11,6 +14,7 @@ use App\Domain\Profiles\Services\ProfileStatistics;
 use App\Http\Controllers\Setup\FidelioSyncController;
 use App\Models\User;
 use App\Support\Audit\Audit;
+use App\Support\SafeError;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -313,7 +317,7 @@ class FidelioSyncTest extends DomainTestCase
         }
         // Okuma hedefin yarısından kısa: ikiye katlanır, üst sınırda durur (adım kuralı: FidelioReviewFixesTest); son parti eksik
         $this->assertSame([[100, 120, 'up'], [120, 120, 'same'], [120, 120, 'same'], [100, 120, 'same']], $seen);
-        $this->assertStringContainsString('100 → 120', (string) $this->cursor('profiles')->last_note);
+        $this->assertStringContainsString('100 → 120', (string) MigrationNote::render($this->cursor('profiles')->last_note));
 
         // Üst sınırda art arda üç hızlı dolu parti: aralık bir dakika kısalır (en kısa aralığa dek)
         $this->sync->configure($this->property, 'profiles', ['min_batch' => 5, 'max_batch' => 5, 'start_batch' => 5, 'every_minutes' => 3, 'min_every_minutes' => 2]);
@@ -323,7 +327,7 @@ class FidelioSyncTest extends DomainTestCase
             $every[] = (int) $this->sync->runBatch($this->property, 'profiles')->every_minutes;
         }
         $this->assertSame([3, 3, 2, 2], $every);
-        $this->assertStringContainsString('3 → 2', (string) $this->cursor('profiles')->last_note);
+        $this->assertStringContainsString('3 → 2', (string) MigrationNote::render($this->cursor('profiles')->last_note));
     }
 
     public function test_adaptive_batch_shrinks_on_slow_batches_and_errors_never_below_min(): void
@@ -333,7 +337,7 @@ class FidelioSyncTest extends DomainTestCase
         $set = fn (array $v) => DB::table('pms_fidelio_sync_cursors')->where('entity', 'profiles')->update($v);
         $set(['target_seconds' => 0]);   // hedef aşıldı: ×0,75
         $this->assertSame([75, 'down'], [(int) ($c = $this->sync->runBatch($this->property, 'profiles'))->batch_size, $c->trend]);
-        $this->assertStringContainsString('100 → 75', (string) $c->last_note);
+        $this->assertStringContainsString('100 → 75', (string) MigrationNote::render($c->last_note));
         $this->sync->control($this->property, 'profiles', 'restart');   // başlangıca (100) döner
         $set(['slow_seconds' => 0]);     // yavaş parti sınırı: yarıya
         $this->assertSame(50, (int) $this->sync->runBatch($this->property, 'profiles')->batch_size);
@@ -560,7 +564,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', __('pms.fidelio_sync.queued'));   // sıraya girer (ayrı süreç)
         $this->artisan('pms:fidelio-sync')->assertSuccessful();
         $this->assertSame([1, 0, null], [$this->source->pings, $this->source->counts, $this->cursor('profiles')->estimated_total]);
-        $this->assertStringStartsWith(__('pms.fidelio_sync.test_ok'), (string) json_decode((string) DB::table('pms_fidelio_sync_requests')->where('kind', 'test')->value('result'), true)['message']);
+        $this->assertStringStartsWith(__('pms.fidelio_sync.test_ok'), (string) MigrationNote::render(json_decode((string) DB::table('pms_fidelio_sync_requests')->where('kind', 'test')->value('result'), true)['message']));
         $this->get(route('setup.fidelio-sync'))->assertSee(__('pms.fidelio_sync.total_unknown'));
         $this->post(route('setup.fidelio-sync.control', ['profiles', 'estimate']))->assertSessionHas('status');
         $this->artisan('pms:fidelio-sync');
@@ -768,6 +772,48 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame([1, 6], [(int) $this->cursor('profiles')->batches, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count()]);
         $this->artisan('pms:fidelio-sync --next --entity=reservations')->assertSuccessful();
         $this->assertSame(1, (int) $this->cursor('reservations')->batches);
+    }
+
+    /**
+     * HATA-146: zamanlayıcı (İngilizce) hata ve notları metin değil anahtar + parametre olarak yazar; ekran kullanıcının dilinde gösterir.
+     * Köprü (ORA) ve ODBC istisnaları da öyle saklanır. Eski düz metin kayıtlar olduğu gibi görünür.
+     */
+    public function test_stored_sync_errors_are_shown_in_the_users_language(): void
+    {
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_users')->where('id', $user->id)->update(['locale' => 'tr']);
+        $user->refresh();
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->batchSize('profiles', 2);
+        $this->sync->control($this->property, 'profiles', 'start');
+
+        app()->setLocale('en');   // zamanlayıcı
+        FidelioSyncService::$isolate = true;
+        try {
+            FidelioSyncService::$runner = fn () => null;   // kesin sınır
+            $this->sync->runIsolated($this->property, 'profiles');
+        } finally {
+            FidelioSyncService::$runner = null;
+            FidelioSyncService::$isolate = null;
+        }
+        $stored = (string) $this->cursor('profiles')->last_error;
+        $this->assertStringStartsWith('@{"k":"pms.fidelio_sync.hard_limit"', $stored);
+        $ora = SafeError::of(new BridgeException('connect', 12514));
+        $this->assertStringStartsWith('ORA-12514: @{"k":"pms.fidelio_sync.bridge.ora_12514"', $ora);
+        $this->assertStringStartsWith('@{"k":"pms.fidelio_sync.err_no_odbc"', SafeError::of(new NotedException('pms.fidelio_sync.err_no_odbc')));
+        $this->assertSame('ORA-12514: '.__('pms.fidelio_sync.bridge.ora_12514', [], 'en'), (new BridgeException('connect', 12514))->getMessage());   // anında gösterim / günlük
+        DB::table('pms_fidelio_sync_requests')->insert(['property_id' => $this->property, 'kind' => 'test', 'status' => 'failed', 'error' => $ora,
+            'created_at' => now(), 'finished_at' => now()]);
+
+        $this->actingAs($user);
+        $page = $this->get(route('setup.fidelio-sync'))->assertOk();
+        $page->assertSee(__('pms.fidelio_sync.hard_limit', ['seconds' => FidelioSyncService::HARD_SECONDS], 'tr'))
+            ->assertDontSee(__('pms.fidelio_sync.hard_limit', ['seconds' => FidelioSyncService::HARD_SECONDS], 'en'))
+            ->assertSee('ORA-12514: '.__('pms.fidelio_sync.bridge.ora_12514', [], 'tr'))->assertDontSee('@{&quot;k&quot;', false)->assertDontSee('@{"k"', false);
+
+        // Eski düz metin kayıt olduğu gibi
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['last_error' => 'Yarıda kaldı (zaman aşımı)']);
+        $this->get(route('setup.fidelio-sync'))->assertSee('Yarıda kaldı (zaman aşımı)');
     }
 
     /**

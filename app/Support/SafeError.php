@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Domain\Migration\Center\MigrationNote;
 use Illuminate\Database\QueryException;
 use Throwable;
 
@@ -15,6 +16,9 @@ final class SafeError
 {
     public static function of(Throwable $e): string
     {
+        if ($e instanceof NotedError) {   // HATA-146: anahtar + parametre saklanır, ekranın dilinde gösterilir
+            return self::text($e->note());
+        }
         $q = $e instanceof QueryException ? $e : ($e->getPrevious() instanceof QueryException ? $e->getPrevious() : null);
         if ($q === null) {
             $text = self::text($e->getMessage());
@@ -34,7 +38,7 @@ final class SafeError
 
     private static function unknown(?Throwable $e = null): string
     {
-        return __('pms.fidelio_sync.unknown_error', ['type' => $e ? class_basename($e) : '?']);
+        return MigrationNote::make('pms.fidelio_sync.unknown_error', ['type' => $e ? class_basename($e) : '?']);   // HATA-146: ekranın dilinde
     }
 
     private static function utf8(string $text): string

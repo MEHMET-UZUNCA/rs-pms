@@ -45,11 +45,11 @@
                                     'bg-brand-50 text-brand-600' => in_array($r->status, ['queued', 'running'], true), 'bg-danger/10 text-danger' => $r->status === 'failed', 'bg-panel text-muted' => $r->status === 'expired'])>{{ __('pms.fidelio_sync.request_states.'.$r->status) }}</span></td>
                                 <td class="px-3 py-1 text-muted whitespace-nowrap">{{ $at($r->created_at) }}@if ($r->finished_at) → {{ $at($r->finished_at) }}@endif</td>
                                 <td class="px-3 py-1 w-full">
-                                    @if ($r->status === 'failed')<span class="text-danger">{{ $r->error }}</span>
-                                    @elseif ($r->status === 'expired')<span class="text-muted">{{ $r->error }}</span>
+                                    @if ($r->status === 'failed')<span class="text-danger">{{ \App\Domain\Migration\Center\MigrationNote::render($r->error) }}</span>
+                                    @elseif ($r->status === 'expired')<span class="text-muted">{{ \App\Domain\Migration\Center\MigrationNote::render($r->error) }}</span>
                                     @elseif ($r->status === 'done')
                                         @switch($r->kind)
-                                            @case('test'){{ $res['message'] ?? '' }}@break
+                                            @case('test'){{ \App\Domain\Migration\Center\MigrationNote::render($res['message'] ?? '') }}@break
                                             @case('components'){{ __('pms.migration.comp.checked') }}@break
                                             @case('estimate'){{ __('pms.fidelio_sync.estimated', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'count' => $fmt($res['count'] ?? 0)]) }}@break
                                             @case('batch'){{ __('pms.fidelio_sync.batch_done', ['entity' => __('pms.fidelio_sync.entities.'.$r->entity), 'rows' => $res['rows'] ?? 0, 'created' => $res['created'] ?? 0, 'updated' => $res['updated'] ?? 0, 'seconds' => $res['seconds'] ?? 0]) }}@break
@@ -209,9 +209,9 @@
                                     ? __('pms.fidelio_sync.last_batch_bad', ['at' => $at($c->last_run_at), 'result' => __('pms.fidelio_sync.batch_results.'.$lastResult), 'rows' => $fmt($c->last_rows), 'seconds' => number_format(((int) $c->last_duration_ms) / 1000, 1, ',', '.')])
                                     : __('pms.fidelio_sync.last_batch', ['at' => $at($c->last_run_at), 'rows' => $fmt($c->last_rows), 'seconds' => number_format(((int) $c->last_duration_ms) / 1000, 1, ',', '.')]) }}</div>
                             @endif
-                            @if ($c->last_note)<div class="text-amber-800" data-sync-note>{{ $c->last_note }}</div>@endif
+                            @if ($c->last_note)<div class="text-amber-800" data-sync-note>{{ \App\Domain\Migration\Center\MigrationNote::render($c->last_note) }}</div>@endif
                             @if ($c->last_error)
-                                <div class="text-danger break-all" data-sync-error>{{ __('pms.fidelio_sync.last_error', ['count' => $c->failures_in_row, 'max' => $max]) }}: {{ $c->last_error }}</div>
+                                <div class="text-danger break-all" data-sync-error>{{ __('pms.fidelio_sync.last_error', ['count' => $c->failures_in_row, 'max' => $max]) }}: {{ \App\Domain\Migration\Center\MigrationNote::render($c->last_error) }}</div>
                             @endif
                             @if ($c->status === 'paused')<div class="text-danger">{{ __('pms.fidelio_sync.paused_hint', ['max' => $max]) }}</div>@endif
                             @if ($d)
@@ -292,7 +292,7 @@
                                             <td @class(['pr-3', 'text-danger' => $b->failed > 0])>{{ $fmt($b->failed) }}</td>
                                             <td class="pr-3">{{ number_format($b->read_ms / 1000, 1, ',', '.') }}</td>
                                             <td class="pr-3">{{ number_format($b->total_ms / 1000, 1, ',', '.') }}</td>
-                                            <td @class(['text-danger' => in_array($b->result, ['failed', 'aborted'], true)]) title="{{ $b->note }}">{{ __('pms.fidelio_sync.batch_results.'.$b->result) }}</td>
+                                            <td @class(['text-danger' => in_array($b->result, ['failed', 'aborted'], true)]) title="{{ \App\Domain\Migration\Center\MigrationNote::render($b->note) }}">{{ __('pms.fidelio_sync.batch_results.'.$b->result) }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

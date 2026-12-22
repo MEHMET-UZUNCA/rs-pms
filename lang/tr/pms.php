@@ -1183,6 +1183,7 @@ Kaya, Ayşe
         'every_minutes' => 'Aralık (dakika)',
         'min_every_minutes' => 'En kısa aralık (dakika)',
         'unknown_error' => 'Bilinmeyen hata (:type); kaynaktan ileti gelmedi.',
+        'stale_released' => 'Yarıda kaldı (zaman aşımı): süreç :minutes dakikadır yanıt vermiyordu.',
         'resized' => 'Parti boyu :from → :to (toplam :seconds sn, Fidelio okuma :read sn).',
         'interval_shortened' => 'Aralık :from → :to dk.',
         'strategy' => 'Pencere',

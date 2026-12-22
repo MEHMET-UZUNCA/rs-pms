@@ -83,7 +83,7 @@
                                 <dd data-result="sample">{{ __('pms.fidelio_sync.result.sample_value', ['read' => $r['read'] ?? 0, 'ms' => number_format((int) ($r['ms'] ?? 0), 0, ',', '.')]) }}</dd>
                             </dl>
                         @endif
-                        @if ($last->status !== 'done')<p class="text-danger" data-result="error">{{ $last->error }}</p>@endif
+                        @if ($last->status !== 'done')<p class="text-danger" data-result="error">{{ \App\Domain\Migration\Center\MigrationNote::render($last->error) }}</p>@endif
                     @endif
                     <p class="text-[12px] text-muted">{{ __('pms.fidelio_sync.components_hint') }} <a href="{{ route('setup.migration') }}" class="text-brand-600 underline">{{ __('pms.migration.title') }}</a></p>
                 </div>
