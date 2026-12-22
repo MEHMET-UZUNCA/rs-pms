@@ -619,8 +619,11 @@ class NightAuditService
     {
         $bd = $night->stay_date->toDateString();
         $reservation = $night->reservation;
-        $folio = $this->routedFolio($reservation->id, $bd)
-            ?? Folio::query()->where('reservation_id', $reservation->id)->where('window', 1)->where('status', 'open')->firstOrFail();
+        // FD-2: her satır kendi departman koduyla, gecenin tarihine göre yönlenir (PostingService::routedFolio — tek kural); kural yoksa 1. pencere
+        $window1 = Folio::query()->where('reservation_id', $reservation->id)->where('window', 1)->orderByRaw("CASE WHEN status = 'open' THEN 0 ELSE 1 END")->first()
+            ?? new Folio(['property_id' => $property->id, 'reservation_id' => $reservation->id, 'window' => 1, 'status' => 'closed', 'folio_number' => '-']);
+        $folioFor = fn (TransactionCode $code) => $this->postings->routedFolio($window1, $code, true, $bd, true)
+            ?? ($window1->status === 'open' ? $window1 : throw new PostingException(__('pms.err.folio_closed', ['folio' => $window1->folio_number])));
         $rateCode = RateCode::query()->with('package.elements', 'roomTransactionCode')->findOrFail($night->rate_code_id);
         $key = $keyPrefix ?? "audit:{$bd}:{$night->id}";
         $common = ['source' => $source, 'posted_by' => $userId, 'stay_date' => $bd, 'reservation_night_id' => $night->id, 'market_segment_id' => $night->market_segment_id];
@@ -660,9 +663,10 @@ class NightAuditService
                 continue;
             }
             [$baseAmount, $fxAttributes] = $convert($amount);
-            $line = $this->postings->charge($folio, TransactionCode::query()->findOrFail($element->transaction_code_id), $baseAmount, 1, null,
-                array_merge($common, $fxAttributes, ['package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
-            app(AllowanceService::class)->grant($line, $element, $packageId);   // harcama hakkı elemanı
+            $code = TransactionCode::query()->findOrFail($element->transaction_code_id);
+            $line = $this->postings->charge($folioFor($code), $code, $baseAmount, 1, null,
+                array_merge($common, $fxAttributes, ['no_routing' => true, 'package_id' => $packageId, 'idempotency_key' => $key.':'.$suffix]));
+            app(AllowanceService::class)->grant($line, $element, $packageId, (int) $reservation->id);   // harcama hakkı elemanı
         }
         [$baseAmount, $fxAttributes] = $convert($roomAmount);
         // Düşük 2: tutarı 0 olan oda satırı (0 fiyat, ya da gece fiyatının tamamı pansiyon payı) yazılmaz — Varsayılan (Suite8);
@@ -673,8 +677,8 @@ class NightAuditService
 
             return null;
         }
-        $posting = $this->postings->charge($folio, $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
-            array_merge($common, $fxAttributes, ['idempotency_key' => $key.':room']));
+        $posting = $this->postings->charge($folioFor($rateCode->roomTransactionCode), $rateCode->roomTransactionCode, $baseAmount, 1, $rateCode->roomTransactionCode->name.' '.CarbonImmutable::parse($bd)->format('d.m.Y'),
+            array_merge($common, $fxAttributes, ['no_routing' => true, 'idempotency_key' => $key.':room']));
         $night->update(['status' => 'posted', 'posted_posting_id' => $posting->id] + ($fx ? ['exchange_rate' => $fx[1]] : []));
 
         return $posting;
@@ -699,20 +703,6 @@ class NightAuditService
         }
 
         return [$currency, $value];
-    }
-
-    /**
-     * Oda ve pansiyon ücretinin yönlendirildiği hesap (Routing): rezervasyonun etkin, tarihi uyan, tüm kodları kapsayan
-     * (kod / grup boş) "folio" kuralı — ör. grup üyelerinin ücretleri grup ana hesabına. Hesap kapalıysa yönlendirilmez.
-     */
-    private function routedFolio(int $reservationId, string $bd): ?Folio
-    {
-        $target = DB::table('pms_routing_rules')->where('source_reservation_id', $reservationId)->where('is_active', true)->where('target_type', 'folio')
-            ->whereNull('transaction_code_id')->whereNull('transaction_code_group_id')
-            ->where(fn ($q) => $q->whereNull('date_from')->orWhere('date_from', '<=', $bd))->where(fn ($q) => $q->whereNull('date_to')->orWhere('date_to', '>=', $bd))
-            ->orderByDesc('id')->value('target_folio_id');
-
-        return $target ? Folio::query()->whereKey($target)->where('status', 'open')->first() : null;
     }
 
     private function statistics(Property $property, string $bd): array

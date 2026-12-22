@@ -454,3 +454,15 @@ işaretliyse zorunlu.
   satırların toplamıdır (HATA-121). **Kur farkı (550) faturaya girmez** (satış değildir, yalnız folyoda kalır); faturadaki "Ödenen" kur
   farkı düşülerek yazılır, toplam ile ödenen tutarlı kalır. Varsayılan (Suite8). Kur sonradan değişse de fatura kendi kuruyla basılır; iade faturası aslının
   dövizini ve kurunu taşır. Varsayılan (Suite8): otel para birimi; döviz fiyatlı rezervasyonda rezervasyonun dövizi önerilir.
+
+## 14. Yönlendirme kuralı (Suite8 Routing / Billing Instruction) — FD-2
+
+Tek kural `PostingService::routedFolio`: elle kayıt, Simphony, gece kapanışı, ön fatura ve günübirlik çıkış aynı yerden sorar.
+
+- Kural yalnız kapsadığı kodu taşır: departman kodu, kod grubu ya da fatura talimatının kodları (`*` = hepsi). Birden çok kural uyarsa en son
+  eklenen geçerlidir. Kodu olmayan fatura talimatı hiçbir kaydı taşımaz.
+- Gece satırlarında (oda, pansiyon, ek paket) her satır kendi koduyla ve **gecenin tarihine** göre yönlenir. Hedef pencere, başka rezervasyon
+  ya da finansal hesap olabilir.
+- Kapsamı boş kural (kod, grup ve talimat yok — grup ana hesabı) yalnız gece satırlarının tamamını taşır; ekstralar misafirde kalır.
+- Hedef hesap kapalıysa kural atlanır, kayıt misafirin 1. penceresinde kalır.
+- Paketin harcama hakkı her durumda gecenin misafirine açılır (FD-15); kullanılmayan `credit` hakkın alacağı ücretin yazıldığı folyoya gider.

@@ -5,12 +5,16 @@ namespace Tests\Feature\Domain;
 use App\Domain\Cashiering\Exceptions\PostingException;
 use App\Domain\Cashiering\Models\Folio;
 use App\Domain\Cashiering\Models\Posting;
+use App\Domain\Cashiering\Services\AdvanceBillService;
 use App\Domain\Cashiering\Services\CashierService;
 use App\Domain\Cashiering\Services\FolioService;
 use App\Domain\Cashiering\Services\PostingService;
 use App\Domain\Cashiering\Services\RefundCapService;
+use App\Domain\Core\Models\Property;
+use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\Rates\Models\TransactionCode;
 use App\Domain\Reservations\Models\Reservation;
+use App\Domain\Reservations\Models\ReservationNight;
 use App\Domain\Reservations\Services\DepositService;
 use App\Models\User;
 use Database\Seeders\DemoDataSeeder;
@@ -177,5 +181,77 @@ class FinanceFixesTest extends DomainTestCase
         $rows = DB::table('pms_postings')->where('kind', 'deposit_transfer')->where('ledger', 'guest')->orderBy('amount')->get();
         $this->assertSame([[-3900.0, 'EUR', -100.0], [-500.0, null, 0.0]], $rows->map(fn ($r) => [(float) $r->amount, $r->foreign_currency, (float) $r->foreign_amount])->all());
         $this->assertSame(0.0, app(DepositService::class)->transferToGuestLedger($this->res));
+    }
+
+    // ---- 2 ve 15: gece satırlarının yönlendirmesi, hak kime açılır ----
+
+    private function account(string $number = '999001'): Folio
+    {
+        return Folio::create(['property_id' => $this->property, 'folio_number' => $number, 'type' => 'account', 'name' => 'Company', 'window' => 1, 'opened_business_date' => '2026-12-01']);
+    }
+
+    private function route(array $rule): void
+    {
+        DB::table('pms_routing_rules')->insert($rule + ['property_id' => $this->property, 'source_reservation_id' => $this->res->id, 'target_type' => 'folio', 'is_active' => true]);
+    }
+
+    private function instruction(string $code, ?string $codes): int
+    {
+        return DB::table('pms_billing_instruction_codes')->insertGetId(['property_id' => $this->property, 'code' => $code, 'name' => $code, 'department_codes' => $codes]);
+    }
+
+    /** Fiyata dahil paket: 820 koduna gecelik 300, geri kalanı oda (100). */
+    private function boardPackage(array $element = []): int
+    {
+        $id = DB::table('pms_packages')->insertGetId(['property_id' => $this->property, 'code' => 'ALW', 'name' => 'A', 'type' => 'board', 'posting_rhythm' => 'every_night', 'is_included_in_rate' => true]);
+        DB::table('pms_package_elements')->insert($element + ['package_id' => $id, 'transaction_code_id' => $this->code('820'), 'calc' => 'per_room', 'amount_adult' => 300, 'amount_child' => 0]);
+        ReservationNight::query()->where('reservation_id', $this->res->id)->update(['package_id' => $id]);
+
+        return $id;
+    }
+
+    private function postNight(string $date = '2026-12-01'): void
+    {
+        $night = ReservationNight::query()->where('reservation_id', $this->res->id)->where('stay_date', $date)->with('reservation')->firstOrFail();
+        app(NightAuditService::class)->postNight(Property::query()->findOrFail($this->property), $night, null);
+    }
+
+    public function test_billing_instruction_to_an_account_takes_only_its_own_codes_at_night(): void
+    {
+        $this->boardPackage();
+        $phone = $this->account();
+        $this->route(['billing_instruction_code_id' => $this->instruction('TELX', '400'), 'target_folio_id' => $phone->id]);
+        $this->route(['billing_instruction_code_id' => $this->instruction('NONE', null), 'target_folio_id' => $phone->id]);
+        $board = $this->account('999002');
+        $this->route(['billing_instruction_code_id' => $this->instruction('BRDX', '820'), 'target_folio_id' => $board->id]);
+        $before = (float) $this->window1()->balance;
+
+        $this->postNight();
+
+        $this->assertSame([3900.0, 0.0, 300.0], [(float) $this->window1()->balance - $before, (float) $phone->fresh()->balance, (float) $board->fresh()->balance]);
+    }
+
+    public function test_advance_bill_routes_each_night_by_its_own_date(): void
+    {
+        $company = $this->account();
+        $this->route(['billing_instruction_code_id' => $this->instruction('ROOMX', '100'), 'target_folio_id' => $company->id, 'date_from' => '2026-12-02']);
+        $before = (float) $this->window1()->balance;
+
+        app(AdvanceBillService::class)->post($this->res->fresh(), $this->user->id);   // 01.12 ve 02.12
+
+        $this->assertSame([4200.0, 4200.0], [(float) $this->window1()->balance - $before, (float) $company->fresh()->balance]);
+    }
+
+    public function test_group_master_rule_still_takes_room_and_board_and_the_allowance_belongs_to_the_guest(): void
+    {
+        $this->boardPackage(['is_allowance' => true, 'allowance_unused' => 'credit']);
+        $master = $this->account();
+        $this->route(['target_folio_id' => $master->id]);
+
+        $this->postNight();
+
+        $this->assertSame(4200.0, (float) $master->fresh()->balance);
+        $allowance = DB::table('pms_reservation_allowances')->sole();
+        $this->assertSame([$this->res->id, $master->id, 300.0], [(int) $allowance->reservation_id, (int) $allowance->folio_id, (float) $allowance->amount]);
     }
 }

@@ -25,14 +25,14 @@ class AllowanceService
 {
     public function __construct(private readonly PostingService $postings) {}
 
-    /** Gece kaydı hak elemanıysa hak açar (aynı kayda bir kez). */
-    public function grant(Posting $posting, object $element, ?int $packageId): void
+    /** Gece kaydı hak elemanıysa hak açar (aynı kayda bir kez). Hak gecenin rezervasyonunundur: ücret grup hesabına / başka odaya yönlense de (FD-15). */
+    public function grant(Posting $posting, object $element, ?int $packageId, int $reservationId): void
     {
-        if (! $element->is_allowance || (float) $posting->amount <= 0 || ! $posting->reservation_id) {
+        if (! $element->is_allowance || (float) $posting->amount <= 0) {
             return;
         }
         DB::table('pms_reservation_allowances')->insertOrIgnore([
-            'property_id' => $posting->property_id, 'reservation_id' => $posting->reservation_id, 'folio_id' => $posting->folio_id,
+            'property_id' => $posting->property_id, 'reservation_id' => $reservationId, 'folio_id' => $posting->folio_id,
             'package_id' => $packageId, 'package_element_id' => $element->id, 'transaction_code_id' => $element->transaction_code_id,
             'outlet_id' => $element->outlet_id ?? null, 'posting_id' => $posting->id, 'stay_date' => ($posting->stay_date ?? $posting->business_date)->toDateString(),
             'amount' => (float) $posting->amount, 'unused_action' => $element->allowance_unused ?? 'forfeit', 'created_at' => now(), 'updated_at' => now(),

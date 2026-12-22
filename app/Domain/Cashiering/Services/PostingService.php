@@ -60,26 +60,27 @@ class PostingService
     /**
      * Rezervasyonun 1. penceresine gelen harcamanın yönlendirileceği folyo (Fidelio Routing + Billing Instruction Codes): etkin, tarihi uyan,
      * departman kodunu, grubunu ya da fatura talimatının kodlarını (HB = 130, 110, 100; A = *) kapsayan en son kural. Kapsamı boş kurallar
-     * (grup ana hesabı) yalnız oda ücretinde gece kapanışınca uygulanır, burada değil.
-     */
-    /**
+     * (kod, grup ve fatura talimatı yok: grup ana hesabı) yalnız gecenin oda / pansiyon satırlarında uygulanır ($nightLine; FD-2: gece
+     * kapanışı, ön fatura ve günübirlik çıkış aynı kuralı buradan kullanır). $date: kuralın tarihi (yoksa iş günü) — gecenin tarihi.
+     *
      * $open = false: hedef pencere henüz açılmamışsa açılmaz, kaydedilmemiş (bakiyesi 0) bir pencere döner. Yalnız denetim içindir
      * (kredi limiti, Simphony dryRun); reddedilen işlem boş pencere bırakmaz. Pencereyi gerçek kayıt (charge) açar.
      */
-    public function routedFolio(Folio $folio, TransactionCode $code, bool $open = true): ?Folio
+    public function routedFolio(Folio $folio, TransactionCode $code, bool $open = true, ?string $date = null, bool $nightLine = false): ?Folio
     {
         if (! $folio->reservation_id || (int) $folio->window !== 1) {
             return null;
         }
-        $bd = Property::query()->whereKey($folio->property_id)->value('current_business_date');
+        $bd = $date ?? Property::query()->whereKey($folio->property_id)->value('current_business_date');
         $rules = DB::table('pms_routing_rules as r')->leftJoin('pms_billing_instruction_codes as b', 'b.id', '=', 'r.billing_instruction_code_id')
             ->where('r.source_reservation_id', $folio->reservation_id)->where('r.is_active', true)
-            ->where(fn ($q) => $q->whereNotNull('r.transaction_code_id')->orWhereNotNull('r.transaction_code_group_id')->orWhereNotNull('r.billing_instruction_code_id'))
+            ->when(! $nightLine, fn ($w) => $w->where(fn ($q) => $q->whereNotNull('r.transaction_code_id')->orWhereNotNull('r.transaction_code_group_id')->orWhereNotNull('r.billing_instruction_code_id')))
             ->where(fn ($q) => $q->whereNull('r.date_from')->orWhere('r.date_from', '<=', $bd))->where(fn ($q) => $q->whereNull('r.date_to')->orWhere('r.date_to', '>=', $bd))
             ->orderByDesc('r.id')->get(['r.*', 'b.department_codes']);
         foreach ($rules as $rule) {
             $codes = array_filter(array_map('trim', explode(',', (string) $rule->department_codes)));
-            $match = ((int) $rule->transaction_code_id === (int) $code->id) || ($rule->transaction_code_group_id && (int) $rule->transaction_code_group_id === (int) $code->group_id)
+            $match = (! $rule->transaction_code_id && ! $rule->transaction_code_group_id && ! $rule->billing_instruction_code_id)   // kapsamı boş ($nightLine)
+                || ((int) $rule->transaction_code_id === (int) $code->id) || ($rule->transaction_code_group_id && (int) $rule->transaction_code_group_id === (int) $code->group_id)
                 || ($rule->billing_instruction_code_id && (in_array('*', $codes, true) || in_array((string) $code->code, $codes, true)));
             if (! $match) {
                 continue;

@@ -2,6 +2,12 @@
 
 ## Geliştirme
 
+- **FD-2: fatura talimatı gece kapanışında da yalnız kendi kodlarını taşır:** finansal hesaba giden her talimat ("Yalnız telefon" bile) gece
+  kapanışında bütün oda ve pansiyonu hesaba yazıyordu. Gece kapanışı, ön fatura ve günübirlik çıkış artık gündüzle aynı kuralı kullanır
+  (`PostingService::routedFolio`), her satır kendi departman koduyla ve gecenin tarihine göre yönlenir; hedef pencere ve hedef rezervasyon da
+  geçerlidir. Kapsamı boş grup ana hesabı kuralı eskisi gibi oda ve pansiyonun tamamını alır. Belge: docs/20. Test: `FinanceFixesTest`.
+- **FD-15: ücreti grup hesabına yönlenen misafirin harcama hakkı açılır:** hak gecenin rezervasyonuna yazılır (kullanılmayan "credit" hak
+  ücreti ödeyen hesaba döner). Test: `FinanceFixesTest`.
 - **FD-1: iptal edilen para vardiyanın beklenen kasasından düşer:** folyodaki ters kayıt vardiyasız yazılıyordu, iptal edilen nakit kasa
   kapanışında eksik görünüyordu. Ters kayıt artık işlemi yapanın açık vardiyasına, döviz tutarıyla yazılır (aslının vardiyası kapalıysa da).
   Aktarılmış ödeme kopyası, bölünen paid-out ve paid-out düzeltmesi de aynı kuralda. Belge: docs/19. Test: `FinanceFixesTest`.
