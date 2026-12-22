@@ -704,7 +704,8 @@ iletisiyle reddedilir — önce bu ya da diğer rezervasyonun odası değiştiri
 - **Paylaşım:** farklı odalarda içerideki misafirler paylaşamaz. Paylaşımdan ayrılan bir oda daha tutar: müsaitlik denetlenir, yetkili "yine de"
   ile geçer. Paylaşımlı oda Kat Hizmetleri, House Status ve Room Rack özetinde bir oda sayılır.
 - **Gece kapanışında no-show:** gelişi kapanan gün **ya da daha önce** olan kesin / opsiyon rezervasyon. Oda, geceler, blok kotası ve bekleyen
-  depozito talebi birlikte kapanır. No-show cezası yalnız gelişi kapanan gün olana yazılır.
+  depozito talebi birlikte kapanır. No-show cezası yalnız gelişi kapanan gün olana yazılır. Gelişi geçmiş no-show raporlarda (No-Show Report,
+  günlük istatistik) kapanan günde değil, **kendi geliş tarihinde** görünür. Adım sürerken iptal edilen ya da giriş yapan rezervasyon atlanır.
 - **Pazar segmenti** kartta değişince gelmemiş gecelere de geçer; yazılmış geceler değişmez.
 - **Her gün tekrarlanan ikram** gün başına teslim edilir: `pms_reservation_amenity_deliveries` (ikram + gün tekil). İptal kalan günleri kapatır.
 

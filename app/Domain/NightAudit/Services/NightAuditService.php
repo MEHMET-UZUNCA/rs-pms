@@ -535,11 +535,22 @@ class NightAuditService
     {
         $waitlist = $this->expireWaitlist($property, $bd, $userId);
         $reservations = Reservation::query()->where('property_id', $property->id)->whereIn('status', ['confirmed', 'tentative'])->where('arrival_date', '<=', $bd)->orderBy('id')->get();
+        $service = app(ReservationService::class);
+        $count = 0;
         foreach ($reservations as $reservation) {
-            if ($reservation->room_id && ($status = ReservationOptions::roomStatus($property->id, 'status_after_no_show'))) {
-                DB::table('pms_rooms')->where('id', $reservation->room_id)->where('fo_status', 'vacant')->update(['hk_status' => $status, 'hk_status_changed_at' => now()]);
-            }
-            app(ReservationService::class)->noShow($reservation, $userId, 'night_audit');   // oda, geceler, blok kotası, depozito talebi, müsaitlik
+            $count += DB::transaction(function () use ($service, $reservation, $property, $bd, $userId) {
+                $service->lockForWrite($reservation);
+                if (! in_array($reservation->status, ['confirmed', 'tentative'], true) || $reservation->arrival_date->toDateString() > $bd) {
+                    return 0;   // bu arada iptal edilmiş, giriş yapmış ya da ertelenmiş
+                }
+                $roomId = $reservation->room_id;
+                $service->noShow($reservation, $userId, 'night_audit');   // oda, geceler, blok kotası, depozito talebi, müsaitlik
+                if ($roomId && ($status = ReservationOptions::roomStatus($property->id, 'status_after_no_show'))) {
+                    DB::table('pms_rooms')->where('id', $roomId)->where('fo_status', 'vacant')->update(['hk_status' => $status, 'hk_status_changed_at' => now()]);
+                }
+
+                return 1;
+            }, 3);
         }
 
         // No-show cezası (SORU-19/8; Varsayılan (Suite8): politika varsa yazılır, Genel ayarlar → Billing ile kapatılır). O günün bütün
@@ -564,7 +575,7 @@ class NightAuditService
             }
         }
 
-        return ['no_shows' => $reservations->count(), 'penalties' => $penalties, 'penalty_total' => round($penaltyTotal, 2), 'penalty_not_guaranteed' => $notGuaranteed,
+        return ['no_shows' => $count, 'penalties' => $penalties, 'penalty_total' => round($penaltyTotal, 2), 'penalty_not_guaranteed' => $notGuaranteed,
             'waitlist_cancelled' => $waitlist];
     }
 
@@ -589,7 +600,18 @@ class NightAuditService
         $service = app(ReservationService::class);
         $numbers = [];
         foreach ($expired as $reservation) {
-            $service->cancel($reservation, (int) $reason, $userId);
+            $cancelled = DB::transaction(function () use ($service, $reservation, $reason, $bd, $userId) {
+                $service->lockForWrite($reservation);
+                if ($reservation->status !== 'waitlist' || $reservation->arrival_date->toDateString() > $bd) {
+                    return false;   // bu arada kesinleştirilmiş, iptal edilmiş ya da ertelenmiş
+                }
+                $service->cancel($reservation, (int) $reason, $userId);
+
+                return true;
+            }, 3);
+            if (! $cancelled) {
+                continue;
+            }
             $numbers[] = (string) ($reservation->confirmation_number ?: '#'.$reservation->id);
         }
 

@@ -4,8 +4,11 @@ namespace Tests\Feature\Domain;
 
 use App\Domain\NightAudit\Services\NightAuditService;
 use App\Domain\NightAudit\Support\NightAuditAnswers;
+use App\Domain\Reservations\Exceptions\ReservationException;
 use App\Domain\Reservations\Models\Block;
+use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\DepositService;
+use App\Domain\Reservations\Support\ReservationOptions;
 use Illuminate\Support\Facades\DB;
 
 /** Gece kapanışında no-show: gelişi geçmiş rezervasyon, blok kotası, depozito talebi ve durum geçmişi. */
@@ -64,5 +67,51 @@ class NightAuditNoShowTest extends ReservationFixtureTestCase
         $reason = (int) DB::table('pms_reason_codes')->where('property_id', $this->property)->where('category', 'cancellation')->value('id');
         $this->svc->cancel($r->fresh(), $reason);
         $this->assertSame('cancelled', DB::table('pms_deposit_requests')->where('reservation_id', $r->id)->value('status'));
+    }
+
+    /** No-show adımı sürerken kullanıcının iptal ettiği / giriş yaptırdığı / kesinleştirdiği rezervasyon atlanır ve sayılmaz; kapanış sürer. */
+    public function test_reservations_changed_during_the_step_are_skipped(): void
+    {
+        $gone = $this->book('2026-12-01', '2026-12-03');
+        $this->assign($gone, 'DBL1');
+        $stays = $this->book('2026-12-01', '2026-12-03');
+        $wait = [$this->book('2026-12-10', '2026-12-12')->id, $this->book('2026-12-10', '2026-12-12')->id];
+        DB::table('pms_reservations')->whereIn('id', $wait)->update(['status' => 'waitlist', 'arrival_date' => '2026-12-01']);
+        DB::table('pms_reservation_nights')->whereIn('reservation_id', $wait)->delete();
+        ReservationOptions::save($this->property, ['status_after_no_show' => 'dirty'] + ReservationOptions::get($this->property), null);
+        $hk = DB::table('pms_rooms')->where('number', 'DBL1')->value('hk_status');
+        // liste okunduktan sonra, kilitten önce "başka kullanıcı"
+        $once = false;
+        Reservation::retrieved(function (Reservation $r) use ($gone, $wait, &$once) {
+            if (! $once && $r->status === 'waitlist' && self::inStep()) {
+                $once = true;
+                DB::table('pms_reservations')->where('id', $wait[1])->update(['status' => 'cancelled']);
+            }
+            if ($r->id === $gone->id && $r->status === 'confirmed' && self::inStep()) {
+                DB::table('pms_reservations')->where('id', $gone->id)->update(['status' => 'cancelled']);
+            }
+        });
+
+        $this->audit();
+        $this->assertSame(['cancelled', 'no_show', 'cancelled', 'cancelled'], array_map(fn ($id) => DB::table('pms_reservations')->where('id', $id)->value('status'), [$gone->id, $stays->id, ...$wait]));
+        $result = json_decode((string) DB::table('pms_night_audit_steps')->where('code', 'no_shows')->value('result'), true);
+        $this->assertSame([1, 1], [$result['no_shows'], count($result['waitlist_cancelled'])]);
+        $this->assertSame($hk, DB::table('pms_rooms')->where('number', 'DBL1')->value('hk_status'));
+    }
+
+    public static function inStep(): bool
+    {
+        return DB::table('pms_night_audit_steps')->where('code', 'no_shows')->where('status', 'running')->exists();
+    }
+
+    /** Beklenmeyen hata ve adımdaki iş kuralı 500 sayfası değil, iletidir; çalışma "hata"da kalır ve yeniden çalıştırılabilir. */
+    public function test_any_failure_of_a_run_shows_a_message(): void
+    {
+        $this->actingAs($this->user());
+        $this->mock(NightAuditService::class, fn ($m) => $m->shouldReceive('run')->andThrowExceptions([new \TypeError('gizli ayrıntı'), new ReservationException('Kota dolu')]));
+        foreach (['', ' Kota dolu'] as $detail) {
+            $this->from(route('night-audit.index'))->post(route('night-audit.run'), ['business_date' => '2026-12-01'])
+                ->assertRedirect(route('night-audit.index'))->assertSessionHas('error', __('pms.audit.held').$detail.' '.__('pms.audit.failed_unknown'));
+        }
     }
 }

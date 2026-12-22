@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **No-show adımı sürerken değişen rezervasyon kapanışı durdurmaz:** bu arada iptal edilen, giriş yapan ya da kesinleşen rezervasyon atlanır, sayılmaz
+  (bekleme listesi iptalinde de). Kat durumu no-show gerçekleşince değişir. Kapanıştaki her hata 500 sayfası yerine ileti verir. Belge: docs/03.
+  Test: `NightAuditNoShowTest`, `ConcurrencyTest`.
 - **Uçtan uca testte "database is locked" giderildi:** DEFERRED SQLite işlemi okuduktan sonra yazmaya geçerken bekleme süresine bakılmadan
   reddediliyordu; e2e sunucusu IMMEDIATE işlem ve 10 sn bekleme kullanır (`DB_TRANSACTION_MODE`, `DB_BUSY_TIMEOUT`; varsayılanlar değişmedi).
 - **Blok kotasında paylaşımlı oda tek oda sayılır:** odayı paylaşan üyeler kotadan kişi başına oda düşüyordu; göç eski sayıları yeniler. Kota doluyken
