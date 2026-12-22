@@ -19,6 +19,15 @@
   değişmediğini gösterir. `scripts/fidelio-surucu.sh --derle` yeni: indirmeden, yalnız kaynak değiştiyse köprüyü yeniden derler; sürücü
   kurulu değilse atlar. `scripts/guncelle.sh` bunu her güncellemede çağırır; derlenemezse güncelleme durmaz, uyarı verir. Köprü sürüm 2
   (deneme cevabında `tz`). Belgeler: docs/06 §6.6, docs/15. (M.U)
+- **Fidelio ham kaydı saklanır (profil)**: her profilin Fidelio'dan okunan bütün satırı düz JSON (`pms_legacy_raw_records`,
+  `LegacyRawRecords`; rezervasyon da aynı biçimi kullanır: ortak kolonlar bir kez, gece başına değişenler ayrı). Boş değer yazılmaz,
+  kart numarasına benzeyen değer maskelenir; RS PMS'te değişen kayıtta da her okumada güncellenir, veri farkı sayacını etkilemez;
+  anonimleştirme siler, deneme partisi iz bırakmaz. Ekranı ikinci yayında. (M.U)
+- **VIP 11 ve 13**: Fidelio'da pasif, eski profil ve rezervasyonlarda kullanılan kodlar RS PMS'te pasif satır ("VIP 11", "VIP 13";
+  yeniden çalıştırılabilir migration + seeder): aktarımda bulunur, eksik kod olmaz, yeni seçimde çıkmaz. (M.U)
+- **Fidelio uzunluk denetimi: sessiz kısaltma yok**: profilin görünen adı merkezi kesmeden (fit) geçer, aşarsa "kesildi" raporlanır;
+  üyelik kartı kodu / adı / numarası, IATA ve vergi no kesilirse parti ayrıntısında "kart alanı kesildi" sayılır (numara rapora
+  yazılmaz). Uzun değer kaydı düşürmez. (M.U)
 - **Fidelio profil kodları** (otelin verisi): dil tek harf T/E/R/G/F/I → tr/en/ru/de/fr/it, bilinmeyen dil kodu eksik kod olarak
   raporlanır; KKTC ülke satırı (`KK`, Fidelio kodu `KK`, ISO3 boş; migration + seeder); belge türü IDC uyruğa göre KKTC / TC kimliği
   (geçerli TC, TCIDNO ile tek kayıt), PAS pasaport; cinsiyet 3 bilinmiyor. Kod eklenip yeniden okununca boş alan dolar (personelin

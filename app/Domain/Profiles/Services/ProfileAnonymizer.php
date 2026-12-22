@@ -2,6 +2,7 @@
 
 namespace App\Domain\Profiles\Services;
 
+use App\Domain\Migration\LegacyRawRecords;
 use App\Domain\Pbx\PbxService;
 use App\Domain\Profiles\Models\Profile;
 use App\Support\Audit\Audit;
@@ -71,6 +72,16 @@ class ProfileAnonymizer
                 ->update(['error' => SafeError::text((string) $row->error), 'payload' => null]));
         }
         $values = [];
+        // Ham kayıt (LegacyRawRecords): değerleri rapor örneklerinden de çıkarılır, kayıt silinir
+        foreach (['profiles', 'reservations'] as $entity) {
+            $ids = array_values(array_unique(array_column(array_filter($refs, fn ($r) => $r[0] === $entity), 1)));
+            foreach (LegacyRawRecords::values((int) $profile->property_id, $entity, $ids) as $v) {
+                if (trim($v) !== '') {
+                    $values[trim($v)] = true;
+                }
+            }
+            LegacyRawRecords::forget((int) $profile->property_id, $entity, $ids);
+        }
         foreach ($refs as [$entity, $legacy]) {
             $q = DB::table('pms_legacy_extras')->where('property_id', $profile->property_id)->where('entity', $entity)->where('legacy_id', $legacy);
             foreach ((clone $q)->pluck('data') as $data) {

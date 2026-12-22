@@ -717,7 +717,7 @@ class FidelioReviewFixesTest extends DomainTestCase
             $sync = app(FidelioSyncService::class);
             $this->restart('profiles');
 
-            $tables = ['pms_profiles', 'pms_profile_communications', 'pms_legacy_extras', 'pms_legacy_field_gaps', 'pms_legacy_import_batches', 'pms_legacy_child_marks', 'pms_fidelio_sync_cursors'];
+            $tables = ['pms_profiles', 'pms_profile_communications', 'pms_legacy_extras', 'pms_legacy_raw_records', 'pms_legacy_field_gaps', 'pms_legacy_import_batches', 'pms_legacy_child_marks', 'pms_fidelio_sync_cursors'];
             $snapshot = fn () => collect($tables)->mapWithKeys(fn ($t) => [$t => DB::table($t)->orderBy(DB::raw('1'))->get()->map(fn ($r) => (array) $r)->all()])->all();
             $before = $snapshot();
             $t = $sync->trial($this->property);

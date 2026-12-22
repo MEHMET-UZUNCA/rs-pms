@@ -208,7 +208,7 @@
                             @if ($c->status === 'paused')<div class="text-danger">{{ __('pms.fidelio_sync.paused_hint', ['max' => $max]) }}</div>@endif
                             @if ($d)
                                 <div class="text-muted">{{ __('pms.fidelio_sync.details') }}:
-                                    @foreach (['guests', 'profiles_fetched', 'nights', 'tc_added', 'nationality_set', 'links_added', 'link_profiles_fetched', 'cards_added', 'cards_taken', 'stats_profiles'] as $k)@if (! empty($d[$k]))<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $fmt($d[$k])]) }}</span> @endif @endforeach
+                                    @foreach (['guests', 'profiles_fetched', 'nights', 'tc_added', 'nationality_set', 'links_added', 'link_profiles_fetched', 'cards_added', 'cards_taken', 'cards_truncated', 'stats_profiles'] as $k)@if (! empty($d[$k]))<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $fmt($d[$k])]) }}</span> @endif @endforeach
                                     @foreach (['identities_error', 'links_error', 'cards_error', 'stats_error'] as $k)@if (! empty($d[$k]))<span class="text-danger">{{ __('pms.fidelio_sync.detail.'.$k, ['count' => $d[$k]]) }}</span> @endif @endforeach
                                     @foreach ($d['skipped'] ?? [] as $why => $n)<span class="whitespace-nowrap">{{ __('pms.fidelio_sync.skipped', ['reason' => $why, 'count' => $n]) }}</span> @endforeach
                                     @foreach ($d['missing_codes'] ?? [] as $kind => $codes)<span class="whitespace-nowrap text-danger">{{ __('pms.fidelio_sync.missing', ['kind' => $kind, 'codes' => implode(', ', array_keys((array) $codes))]) }}</span> @endforeach
