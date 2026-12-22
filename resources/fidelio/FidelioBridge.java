@@ -37,7 +37,7 @@ import java.util.regex.Pattern;
  * (ojdbc8 19.x ya da ojdbc6 11.2 + orai18n) sınıf yolundadır. Tek dosya, bağımlılık yok; scripts/fidelio-surucu.sh derler.
  *
  * Protokol: stdin'den satır başına bir JSON nesnesi, stdout'a satır başına bir JSON değeri (yalnız ASCII; Türkçe harfler \\u kaçışlı).
- *   {"op":"probe"}                                → {"ok":"probe","bridge":..,"java":..,"driver":..,"orai18n":true|false}
+ *   {"op":"probe"}                                → {"ok":"probe","bridge":..,"java":..,"tz":..,"driver":..,"orai18n":true|false}
  *   {"op":"connect","host","port","service","form":"auto|service|sid","user","password","login_timeout"}
  *                                                 → {"ok":"connected","version":..,"form":"service|sid","driver":..}
  *   {"op":"query","sql","timeout","fetch"}        → {"cols":[..]}, satır başına [..] dizisi, {"end":satır,"ms":süre}
@@ -50,7 +50,7 @@ import java.util.regex.Pattern;
  * kapanınca ya da üst süreç ölünce köprü kendini hemen sonlandırır (kill -9 sonrası artık süreç kalmaz).
  */
 public final class FidelioBridge {
-    static final String VERSION = "1";
+    static final String VERSION = "2";
 
     private static PrintStream out;
     private static volatile String secret = "";
@@ -165,6 +165,7 @@ public final class FidelioBridge {
         r.put("ok", "probe");
         r.put("bridge", VERSION);
         r.put("java", System.getProperty("java.version"));
+        r.put("tz", TimeZone.getDefault().getID());
         String driver = null;
         try {
             java.sql.Driver d = (java.sql.Driver) Class.forName("oracle.jdbc.OracleDriver").getDeclaredConstructor().newInstance();
