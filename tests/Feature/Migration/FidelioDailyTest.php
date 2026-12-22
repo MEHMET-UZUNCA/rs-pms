@@ -9,6 +9,8 @@ use App\Domain\Migration\Daily\FidelioDailyService;
 use App\Domain\Migration\Daily\V8LiveSource;
 use App\Domain\Migration\Sync\FidelioRequests;
 use App\Domain\Migration\Sync\FidelioSyncService;
+use App\Models\User;
+use Database\Seeders\RocksHotelReferenceSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -380,5 +382,52 @@ class FidelioDailyTest extends ReservationFixtureTestCase
         $this->assertTrue(Schema::hasColumns('pms_room_types', ['min_persons', 'not_sold_alone', 'is_suite']) && Schema::hasTable('pms_fidelio_daily_totals')
             && Schema::hasColumn('pms_exchange_rate_rules', 'round_decimals'));
         $this->assertGreaterThan(0, DB::table('pms_exchange_rate_rules')->count());
+    }
+
+    /** 1. yayında elle ve yuvarlamasız açılan EUP / USP kuralı otomatik olur; personelin dokunduğu kural değişmez; göç yeniden çalışabilir. */
+    public function test_pay_currency_rules_become_automatic_unless_staff_changed_them(): void
+    {
+        $m = require database_path('migrations/2026_12_29_120000_pay_currency_rules_auto.php');
+        foreach (['EUP', 'USP'] as $code) {
+            DB::table('pms_currencies')->insertOrIgnore(['code' => $code, 'name' => $code, 'is_active' => true]);
+        }
+        $user = User::create(['username' => 'KUR', 'name' => 'Kur', 'email' => 'kur@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true])->id;
+        $q = fn (string $code) => DB::table('pms_exchange_rate_rules')->where('property_id', $this->property)->where('currency_code', $code);
+        $open = function (string $code, string $bank, array $extra = []) use ($q) {   // 2026_12_28_240000'in açtığı hâl
+            $q($code)->delete();
+            DB::table('pms_exchange_rate_rules')->insert($extra + ['property_id' => $this->property, 'currency_code' => $code, 'source_currency_code' => $bank, 'base' => 'forex_buy',
+                'is_auto' => false, 'created_at' => '2026-12-20 10:00:00', 'updated_at' => '2026-12-20 10:00:01']);
+        };
+        $rule = function (string $code) use ($q): array {
+            $r = $q($code)->first();
+
+            return [(bool) $r->is_auto, $r->base, $r->round_decimals === null ? null : (int) $r->round_decimals, (float) $r->rate_margin_pct, (float) $r->cash_margin_pct, (float) $r->ratecode_margin_pct];
+        };
+        $auto = [true, 'forex_sell', 2, 0.0, 0.0, 0.0];
+        $open('EUP', 'EUR');
+        $open('USP', 'USD');
+        $m->up();
+        $this->assertSame([$auto, $auto], [$rule('EUP'), $rule('USP')]);
+
+        // Personel sonra elleye alırsa yeniden çalıştırma dokunmaz
+        $q('EUP')->update(['is_auto' => false, 'round_decimals' => null, 'updated_by' => $user, 'updated_at' => '2026-12-22 09:00:00']);
+        $m->up();
+        $this->assertFalse($rule('EUP')[0]);
+        $q('EUP')->update(['updated_by' => null]);   // kaydeden kullanıcı silindi
+        $m->up();
+        $this->assertFalse($rule('EUP')[0]);
+        foreach ([['cash_margin_pct' => -5], ['round_decimals' => 4], ['source_currency_code' => 'GBP']] as $changed) {
+            $open('EUP', 'EUR', $changed);
+            $before = $rule('EUP');
+            $m->up();
+            $this->assertSame($before, $rule('EUP'));
+        }
+
+        // Yeni kurulum: seeder aynı değerleri açar
+        $q('EUP')->delete();
+        $q('USP')->delete();
+        $this->seed(RocksHotelReferenceSeeder::class);
+        $this->assertSame([$auto, $auto], [$rule('EUP'), $rule('USP')]);
+        $this->assertSame(['EUR', 'USD'], [$q('EUP')->value('source_currency_code'), $q('USP')->value('source_currency_code')]);
     }
 }

@@ -294,6 +294,7 @@ class RocksHotelReferenceSeeder extends Seeder
                 'rate_margin_pct' => 0, 'cash_margin_pct' => -5, 'ratecode_margin_pct' => 0, 'is_auto' => true, 'created_at' => now(), 'updated_at' => now()]);
         }
         // Fidelio'nun ödeme dövizleri: EUP / USP = bankanın EUR / USD satış kuru, 2 ondalığa yuvarlı. Para birimi satırı yoksa kural açılmaz.
+        // EUP / USP kuralının tek yeri burası; 1. yayında elle açılmış kuralı 2026_12_29_120000 göçü otomatiğe çevirir.
         foreach (['EUP' => 'EUR', 'USP' => 'USD'] as $currency => $bank) {
             if (DB::table('pms_currencies')->where('code', $currency)->exists()) {
                 DB::table('pms_exchange_rate_rules')->insertOrIgnore(['property_id' => $propertyId, 'currency_code' => $currency, 'source_currency_code' => $bank, 'base' => 'forex_sell',

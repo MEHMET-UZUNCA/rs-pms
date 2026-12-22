@@ -527,5 +527,6 @@ ayrı süreçte ve aktarım kilidi altında çalışır.
 
 Ayarlar → Döviz kurları → kural: kaynak kur → oran (%) → **yuvarlama (ondalık)**. Üç otel kuruna da uygulanır; boşsa yuvarlanmaz. Doğrudan elle
 girilen otel kuru yuvarlanmaz (banka kuru elle girilirse otel kuru kuralla hesaplanır ve yuvarlanır). Kurulum değerleri: EUP kaynağı EUR, USP
-kaynağı USD, döviz satış, oran 0, 2 ondalık; var olan kural ezilmez, kural para birimi satırı açıksa oluşur. Fidelio KKTC Merkez Bankası satış
+kaynağı USD, döviz satış, oran 0, 2 ondalık; var olan kural ezilmez, kural para birimi satırı açıksa oluşur. 1. yayında elle
+ve yuvarlamasız açılmış EUP / USP kuralını `2026_12_29_120000` göçü bu değerlere çevirir; personelin değiştirdiği kurala dokunmaz. Fidelio KKTC Merkez Bankası satış
 kurunu kullandığından varsayılan kaynak **KKTC Merkez Bankası**'dır (`https://mb.gov.ct.tr/kur/gunluk.xml`); ekrandan seçilmiş kaynak korunur.

@@ -13,6 +13,8 @@
   durur, istatistiklere karışmaz. Kapsamı belirsiz kolon "doğrulanmadı" görünür. Okuma düğmeyle ya da `pms:fidelio-daily` ile. Aynı turda Fidelio'nun
   geçmiş kurları yazılır (elle / banka kuru ezilmez, bugünün kuru değişmez), oda tipi ve sınıfı tanımları eşlenir, farklar raporlanır.
   Rezervasyon listesine `stay` (o gece konaklayanlar) süzgeci eklendi. Belge: docs/06 §6.9, docs/18 §5, docs/fidelio. Test: `FidelioDailyTest`.
+- **EUP / USP kuru otomatik:** 1. yayında elle ve yuvarlamasız açılan kural, personel değiştirmediyse otomatik olur (bankanın EUR / USD döviz satışı,
+  2 ondalık, oran 0; yeniden çalışabilir göç). Belge: docs/06 §6.9. Test: `FidelioDailyTest`. (M.U)
 - **Otel kurunda yuvarlama (EUP / USP):** kur kuralına ondalık eklendi: banka kuru → oran → yuvarlama; boşsa eskisi gibi. EUP / USP günlük çekimde
   EUR / USD satış kurundan 2 ondalıkla üretilir. Yeni kuralın dayanağı artık döviz satış. Belge: docs/06 §6.9. Test: `ExchangeRateTest`.
 - **Kısmi düzeltmeler kayıtla birlikte aktarılır:** düzeltilmiş kayıt başka pencereye / hesaba aktarılınca düzeltme satırı eski pencerede kalıyordu.
