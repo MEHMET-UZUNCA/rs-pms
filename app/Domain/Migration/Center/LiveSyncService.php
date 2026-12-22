@@ -190,7 +190,7 @@ class LiveSyncService
                 // Gece fiyatı kaynağınki (RATECODEAMOUNT / elle fiyat): RS PMS'te fiyat kodunun tutarı olmasa da uzatma işlenir (HATA-31)
                 $this->attempt($r, (string) $rec['id'], 'departure', $r->departure_date->toDateString(), (string) $rec['departure'],
                     fn () => $this->reservations->changeDates($r, $r->arrival_date->toDateString(), (string) $rec['departure'], $userId,
-                        $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure'])), false);
+                        $this->sourcePrices($rec, $r->arrival_date->toDateString(), (string) $rec['departure']), allowPast: true), false);
                 $r->refresh();
             }
         }
