@@ -3,6 +3,7 @@
 namespace Tests\Feature\Migration;
 
 use App\Domain\Migration\Center\MigrationSettings;
+use App\Domain\Migration\FidelioImporter;
 use App\Domain\Migration\Sync\FidelioSource;
 use App\Domain\Migration\Sync\FidelioSyncService;
 use App\Domain\Migration\Sync\OdbcFidelioSource;
@@ -413,6 +414,46 @@ class FidelioSyncTest extends DomainTestCase
         $post = fn ($id, $cdt, $amount, $window = 77) => ['POSTING_ID' => $id, 'POSTING_RES_ID' => 9002, 'POSTING_WINDOW_ID' => $window, 'CDT' => $cdt,
             'POSTING_SUMUPAMOUNT' => $amount, 'POSTING_LEDGERSTATUS' => 0];
         $this->source->postings = [$post(1, 1, '4500'), $post(2, 5, '3000'), $post(3, 1, '250.50', 78)];
+    }
+
+    /**
+     * Zamanlayıcı adil sıra: vadesi gelenlerden en uzun bekleyen çalışır; profil partisi aralığından uzun sürse de rezervasyon aç kalmaz.
+     * Bağımlılık korunur: profil dilimi daha bitmemişken çalışan rezervasyon partisi, profili gelmemiş rezervasyonun profilini kimliğiyle
+     * Fidelio'dan okur (profil sırasını beklemeden), sonraki profil partisi aynı profili ikinci kez açmaz.
+     */
+    public function test_scheduler_runs_the_entity_waiting_longest_and_a_reservation_still_brings_its_missing_profile(): void
+    {
+        $this->reservationRows();
+        $this->sync = new class(app(FidelioImporter::class)) extends FidelioSyncService
+        {
+            protected function preparing(string $entity): bool
+            {
+                return false;   // rezervasyon ikinci yayında açılır; sıra burada denenir
+            }
+        };
+        $this->sync->save($this->property, ['auto' => true, 'every_minutes' => 5], null);
+        $this->batchSize('profiles', 2);
+        $this->batchSize('reservations', 10);
+        $this->sync->control($this->property, 'profiles', 'start');
+        $this->startPreparing('reservations');
+
+        $first = $this->sync->runDue($this->property);   // ikisi de hiç çalışmadı: eşit bekleme, ENTITIES sırası
+        $this->assertSame('profiles', $first->entity);
+        $this->assertSame(0, DB::table('pms_profiles')->where('legacy_id', '1002')->count(), 'profil dilimi 1002\'ye gelmedi');
+        // Profil partisi aralıktan uzun sürdü (6 dk > 5 dk): eski sırada her dakika yine profil vadeliydi
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['last_duration_ms' => 6 * 60_000]);
+        $this->travel(1)->minutes();
+        $res = $this->sync->runDue($this->property);
+        $this->assertSame('reservations', $res->entity, 'en uzun bekleyen rezervasyon');
+        $this->assertSame(0, (int) $res->failures_in_row, (string) $res->last_error);
+        $this->assertGreaterThan(0, (int) (json_decode((string) $res->details, true)['profiles_fetched'] ?? 0), 'eksik profil kimliğiyle getirildi');
+        $guest = DB::table('pms_reservations')->where('legacy_system', 'fidelio')->where('legacy_id', '9002')->value('profile_id');
+        $this->assertSame((int) DB::table('pms_profiles')->where('legacy_id', '1002')->value('id'), (int) $guest);
+
+        $this->travel(1)->minutes();
+        $this->assertSame('profiles', $this->sync->runDue($this->property)->entity, 'rezervasyonun aralığı dolmadı: sıra profilde');
+        $this->runUntilDone('profiles');
+        $this->assertSame(1, DB::table('pms_profiles')->where('legacy_id', '1002')->count(), 'profil ikinci kez açılmaz');
     }
 
     public function test_reservations_in_house_first_then_newest_arrival_with_guests_and_late_profiles(): void

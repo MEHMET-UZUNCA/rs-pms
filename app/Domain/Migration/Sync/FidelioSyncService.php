@@ -35,7 +35,7 @@ class FidelioSyncService
 {
     public const KEY = 'fidelio.sync';
 
-    /** Öncelik sırası (turda ilk uygun olan çalışır). */
+    /** Eşitlik sırası (runDue en uzun bekleyeni çalıştırır; eşit beklemede ilk). */
     public const ENTITIES = ['profiles', 'reservations'];
 
     /** Pencere stratejileri: kimlik aralığı (varsayılan; canlıda 200 kimlik 0,8 sn) ve tarih penceresi */
@@ -378,8 +378,13 @@ class FidelioSyncService
     // ---------------------------------------------------------------- çalıştırma
 
     /**
-     * Zamanlayıcıdan (her dakika): Geçiş Merkezi gölge kipte ve otomatik açıkken, aralığı dolmuş ve penceresi açık ilk etkin varlığın
-     * bir partisi. Aynı anda tek parti (kilit); başka parti sürüyorsa hiçbir şey yapmaz.
+     * Zamanlayıcıdan (her dakika): Geçiş Merkezi gölge kipte ve otomatik açıkken, aralığı dolmuş ve penceresi açık etkin varlıklardan
+     * **en uzun süredir bekleyenin** bir partisi. Aynı anda tek parti (kilit); başka parti sürüyorsa hiçbir şey yapmaz.
+     *
+     * Adil sıra: vadesi gelen ilk varlık hep profil olsaydı, profil partisi aralığından uzun sürdüğünde (5 dk'da 1000 profil) her dakika
+     * yine profil vadeli olur, rezervasyon ve folyo aç kalırdı. Bekleme = şimdi − (son partinin başı + aralık); hiç çalışmamış varlık en
+     * çok beklemiş sayılır; eşitlikte ENTITIES sırası (profil önce). Bağımlılık sırayla değil aktarımın kendisiyle korunur: profili henüz
+     * gelmemiş rezervasyon profilini Fidelio'dan kimliğiyle okur (readMissingProfiles), önce rezervasyon çalışması bir şey bozmaz.
      */
     public function runDue(int $propertyId, ?int $userId = null): ?object
     {
@@ -388,16 +393,29 @@ class FidelioSyncService
             return null;
         }
         $this->releaseStale($propertyId);
-        foreach ($this->cursors($propertyId) as $c) {
+        $best = null;
+        $bestWait = null;
+        foreach ($this->cursors($propertyId)->values() as $c) {
             // Aralık partinin başından sayılır: aralıktan uzun süren parti bitince sıradaki dakikada başlar (sürerken kilit ikincisini engeller)
             $began = $c->last_run_at ? CarbonImmutable::parse($c->last_run_at)->subMilliseconds((int) $c->last_duration_ms) : null;
-            $due = ! $began || $began->lte(now()->subMinutes(max(1, (int) $c->every_minutes))->addSeconds(20));
-            if ($c->status === 'active' && $due && self::inWindow($c->quiet_from, $c->quiet_to) && ! in_array($c->entity, self::PREPARING, true)) {
-                return $this->runIsolated($propertyId, $c->entity, $userId);
+            $dueAt = $began?->addMinutes(max(1, (int) $c->every_minutes))->subSeconds(20);
+            $due = $dueAt === null || $dueAt->lte(now());
+            if ($c->status !== 'active' || ! $due || ! self::inWindow($c->quiet_from, $c->quiet_to) || $this->preparing($c->entity)) {
+                continue;
+            }
+            $wait = $dueAt === null ? PHP_INT_MAX : (int) $dueAt->diffInSeconds(now(), true);
+            if ($bestWait === null || $wait > $bestWait) {   // eşitlikte önceki (ENTITIES sırası) kalır
+                [$best, $bestWait] = [$c, $wait];
             }
         }
 
-        return null;
+        return $best ? $this->runIsolated($propertyId, $best->entity, $userId) : null;
+    }
+
+    /** Hazırlanan varlık (ikinci yayın): zamanlayıcı çalıştırmaz. Testler sırayı denemek için alt sınıfta açar. */
+    protected function preparing(string $entity): bool
+    {
+        return in_array($entity, self::PREPARING, true);
     }
 
     /** Takılı kalmış partiyi (çalışan süreç düştü) yarıda kalmış sayar. */

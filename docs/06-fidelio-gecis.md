@@ -241,7 +241,11 @@ gelirse güncellenir, çift kayıt olmaz. RS PMS'te işlem görmüş rezervasyon
 - **Toplam:** her partide `COUNT(*)` sorulmaz. *Toplamı say* (onaylı) varlığın toplamını bir kez sayar ve saklar.
   Rezervasyonda sayılan rezervasyondur (`COUNT(DISTINCT RESERVATION_ID)`), gece değil.
 - **Zamanlayıcı** (`pms:fidelio-sync`, her dakika) şu koşullarda çalışır: *Otomatik aktar* açık ve Geçiş Merkezi gölge kipte olmalı.
-  - Sırası gelen ilk varlığın bir partisini aktarır. Sıra önce profiller, sonra rezervasyonlardır.
+  - Vadesi gelen varlıklardan **en uzun süredir bekleyenin** bir partisini aktarır (Varsayılan (Suite8) değil, RS PMS kararı: adil sıra).
+    Bekleme = şimdi − (son partinin başı + aralık); hiç çalışmamış varlık en çok beklemiş sayılır; eşitlikte profil önce. Önceden sıra
+    hep profil önceydi: profil partisi aralığından uzun sürünce (5 dk'da 1000 profil) her dakika yine profil vadeli olur, rezervasyon ve
+    folyo aç kalırdı. Bağımlılık sırayla değil aktarımın kendisiyle korunur: profili henüz gelmemiş rezervasyon profilini Fidelio'dan
+    kimliğiyle okur (ayrıntıda "profil getirildi"), sonraki profil partisi aynı profili ikinci kez açmaz (test: FidelioSyncTest).
   - Sırası gelmek için varlık *Çalışıyor* olmalı, aralığı dolmuş olmalı ve saat penceresinin içinde olunmalı.
   - Aynı anda tek parti çalışır (kilit `fidelio-sync:<tesis>`). Başka parti sürüyorsa tur boş geçer. Canlı eşitleme (Geçiş Merkezi)
     aynı kilidi kullanır: parti sürerken eşitleme turu atlanır ("parti sürüyor"), sonraki turda yapılır; ikisi aynı profili iki kez açamaz.
