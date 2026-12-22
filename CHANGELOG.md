@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **Fidelio konaklama geçmişi kesimi donar, çift sayım yok** (inceleme 7): kesim günü aktarım başına bir kez okunup profiller imlecinde
+  durur (`stats_cutoff`); kesimden önce ayrılmış ama RS PMS'te olan konaklamalar Fidelio özetinden düşülür. (M.U)
 - **Fidelio penceresi sıklığa göre daralır, "dolu" satırla anlaşılır** (inceleme 6 ve 13): dolu gelen kimlik penceresinin genişliği ve
   tarih penceresinin gün sayısı görülen sıklığa (kapladığı aralığın iki katı) iner; pencere, sorgunun döndürdüğü satır ROWNUM tavanına
   değdiyse dolu sayılır (aynı kimliğin birden çok satırı kalan kimlikleri atlatmaz). (M.U)

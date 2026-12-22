@@ -12,6 +12,7 @@ use App\Domain\Migration\Sync\OdbcFidelioSource;
 use App\Domain\Profiles\Models\Profile;
 use App\Domain\Profiles\Services\ProfileAnonymizer;
 use App\Domain\Profiles\Services\ProfileService;
+use App\Domain\Profiles\Services\ProfileStatistics;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
 use App\Models\User;
@@ -414,5 +415,67 @@ class FidelioReviewFixesTest extends DomainTestCase
         for ($i = 0; $i < 20 && ($c = $sync->runBatch($this->property, 'profiles'))->status !== 'done'; $i++) {
         }
         $this->assertSame(12, DB::table('pms_profiles')->where('legacy_system', 'fidelio')->count());
+    }
+
+    /** 7: istatistik kesim günü aktarım başına bir kez donar (imleçte); RS PMS'te olan konaklama Fidelio özetinden düşülür (çift sayım yok). */
+    public function test_stats_cutoff_is_frozen_and_stays_in_rs_pms_are_excluded(): void
+    {
+        $src = $this->profileSource(['1002', '51']);
+        $src->closed = $this->d(-7);   // 731 aktarılırken henüz ayrılmamıştı
+        $src->statStays = [
+            ['PROFILE_ID' => '1002', 'RESERVATION_ID' => '730', 'ARR' => $this->d(-30), 'DEP' => $this->d(-28), 'ROOM' => 9000, 'OTHER' => 100],
+            ['PROFILE_ID' => '1002', 'RESERVATION_ID' => '731', 'ARR' => $this->d(-5), 'DEP' => $this->d(-3), 'ROOM' => 9000, 'OTHER' => 50],
+        ];
+        // 731 RS PMS'e (o zaman içerideydi) aktarılmış
+        app(FidelioImporter::class)->importFrom('profiles', $this->property, [array_merge($src->rowsOf('1002'), [])], 'test');
+        app(FidelioImporter::class)->importFrom('reservations', $this->property, $this->rows('731', $this->d(-5), $this->d(-3), 0), 'test', ['from' => $this->d(-60)]);
+        $this->assertSame(1, DB::table('pms_reservations')->where('legacy_id', '731')->count());
+        DB::table('pms_reservations')->where('legacy_id', '731')->update(['status' => 'checked_out']);   // konaklama RS PMS'te tamamlandı
+        $src->closed = $this->d(-1);
+
+        $sync = app(FidelioSyncService::class);
+        $sync->cursors($this->property);
+        DB::table('pms_fidelio_sync_cursors')->where('property_id', $this->property)->where('entity', 'profiles')->update(['batch_size' => 1, 'start_batch' => 1, 'adaptive' => false]);
+        $sync->runBatch($this->property, 'profiles');   // 51
+        $src->closed = $this->d(0);                     // Fidelio gün sonu yaptı: kesim kaymamalı
+        $sync->runBatch($this->property, 'profiles');   // 1002
+        $this->assertSame([$this->d(0)], array_values(array_unique($src->statsReads)));
+        $this->assertSame($this->d(0), substr((string) $sync->cursor($this->property, 'profiles')->stats_cutoff, 0, 10));
+
+        $p = (int) DB::table('pms_profiles')->where('legacy_id', '1002')->value('id');
+        $legacy = DB::table('pms_profile_stats')->where('profile_id', $p)->first();
+        $this->assertSame([1, 2, 9000.0], [(int) $legacy->stays, (int) $legacy->nights, (float) $legacy->room_revenue]);   // yalnız 730
+        $this->assertSame(2, ProfileStatistics::for($p)['stays']);   // 730 (Fidelio) + 731 (RS PMS)
+
+        // Yeniden başlatma yeni aktarımdır: kesim yeniden okunur, yine çift sayım yok
+        $this->restart('profiles');
+        $this->assertNull($sync->cursor($this->property, 'profiles')->stats_cutoff);
+        $this->batchUntilDone('profiles', 1);
+        $this->assertSame(1, (int) DB::table('pms_profile_stats')->where('profile_id', $p)->value('stays'));
+    }
+
+    /** 7: ODBC kaynağı RS PMS'teki konaklamaları aynı özet sorgusuyla okuyup düşer (sınırlı sorgu). */
+    public function test_odbc_stats_subtracts_stays_in_rs_pms(): void
+    {
+        $odbc = new class(['schema' => 'V8LIVE']) extends OdbcFidelioSource
+        {
+            /** @var list<string> */
+            public array $sql = [];
+
+            protected function rows(string $sql): array
+            {
+                OdbcFidelioSource::assertBounded($sql);
+                $this->sql[] = $sql;
+
+                return str_contains($sql, 'RESERVATION_ID IN (731)')
+                    ? [['PROFILE_ID' => '1002', 'STAYS' => '1', 'NIGHTS' => '2', 'ROOM_REVENUE' => '9000', 'OTHER_REVENUE' => '50']]
+                    : [['PROFILE_ID' => '1002', 'STAYS' => '2', 'NIGHTS' => '4', 'FIRST_STAY' => '2026-01-01', 'LAST_STAY' => '2026-02-01', 'ROOM_REVENUE' => '18000', 'OTHER_REVENUE' => '150'],
+                        ['PROFILE_ID' => '1003', 'STAYS' => '1', 'NIGHTS' => '1', 'ROOM_REVENUE' => '100', 'OTHER_REVENUE' => '0']];
+            }
+        };
+        $rows = $odbc->profileStats(['1002', '1003'], '2026-03-01', ['731']);
+        $this->assertSame([[1.0, 2.0, 9000.0, 100.0], [1.0, 1.0, 100.0, 0.0]], array_map(fn ($r) => [(float) $r['STAYS'], (float) $r['NIGHTS'], (float) $r['ROOM_REVENUE'], (float) $r['OTHER_REVENUE']], $rows));
+        $this->assertCount(2, $odbc->sql);
+        $this->assertStringContainsString("PROFILE_ID IN (1002, 1003) AND RESERVATION_ID IN (731) AND DEPDATE < TO_DATE('2026-03-01', 'YYYY-MM-DD')", $odbc->sql[1]);
     }
 }

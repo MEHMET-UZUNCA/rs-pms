@@ -32,12 +32,13 @@ interface FidelioSource
 
     /**
      * Profil başına Fidelio konaklama / gelir özeti (kimlik listesiyle): PROFILE_ID, STAYS, NIGHTS, FIRST_STAY, LAST_STAY, ROOM_REVENUE,
-     * OTHER_REVENUE; yalnız $before'dan önce ayrılanlar.
+     * OTHER_REVENUE; yalnız $before'dan önce ayrılanlar. $exclude'daki rezervasyonlar (RS PMS'te olanlar) özetten düşülür (çift sayım yok).
      *
      * @param  list<string>  $ids
+     * @param  list<string>  $exclude  RESERVATION_ID
      * @return list<array<string, mixed>>
      */
-    public function profileStats(array $ids, string $before): array;
+    public function profileStats(array $ids, string $before, array $exclude = []): array;
 
     /** En büyük kimlik (kimlik penceresinin başlangıcı); view boşsa null. */
     public function maxId(string $entity): ?string;

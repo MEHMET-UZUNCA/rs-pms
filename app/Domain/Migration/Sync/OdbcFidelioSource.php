@@ -398,20 +398,39 @@ class OdbcFidelioSource implements FidelioSource
      * @param  list<string>  $ids
      * @return list<array<string, mixed>>
      */
-    public function profileStats(array $ids, string $before): array
+    public function profileStats(array $ids, string $before, array $exclude = []): array
     {
         $out = [];
+        $exclude = array_values(array_unique(array_filter(array_map('strval', $exclude), 'ctype_digit')));
         foreach (array_chunk(array_values(array_filter(array_map('strval', $ids), 'ctype_digit')), self::IDS_PER_QUERY) as $part) {
+            $rows = [];
             foreach ($this->fetchCapped($this->statsSql($part, $before)) as $row) {
-                $out[] = $row;
+                $rows[(string) $row['PROFILE_ID']] = $row;
             }
+            // RS PMS'te olan konaklamalar (kesimden önce ayrılmış ama aktarılmış): aynı özet yalnız onlar için okunup düşülür.
+            // İlk / son konaklama düşülmez: RS PMS'teki aynı konaklama birleşik istatistikte aynı tarihi verir.
+            foreach (array_chunk($exclude, self::IDS_PER_QUERY) as $res) {
+                foreach ($this->fetchCapped($this->statsSql($part, $before, $res)) as $minus) {
+                    $p = (string) $minus['PROFILE_ID'];
+                    if (! isset($rows[$p])) {
+                        continue;
+                    }
+                    foreach (['STAYS', 'NIGHTS', 'ROOM_REVENUE', 'OTHER_REVENUE'] as $k) {
+                        $rows[$p][$k] = (float) ($rows[$p][$k] ?? 0) - (float) ($minus[$k] ?? 0);
+                    }
+                    if ($rows[$p]['STAYS'] <= 0) {
+                        unset($rows[$p]);
+                    }
+                }
+            }
+            array_push($out, ...array_values($rows));
         }
 
         return $out;
     }
 
     /** @param list<string> $ids */
-    public function statsSql(array $ids, string $before): string
+    public function statsSql(array $ids, string $before, array $reservations = []): string
     {
         $this->checkDate($before);
         $ids = array_values(array_filter(array_map('strval', $ids), 'ctype_digit'));
@@ -419,11 +438,16 @@ class OdbcFidelioSource implements FidelioSource
             throw new RuntimeException('Kimlik listesi boş ya da '.self::IDS_PER_QUERY.'\'den uzun.');
         }
         $other = 'NVL(GROSSFB, 0) + NVL(GROSSMINIBAR, 0) + NVL(GROSSTELEPHONE, 0) + NVL(GROSSMISC, 0)';
+        $reservations = array_values(array_filter(array_map('strval', $reservations), 'ctype_digit'));
+        if (count($reservations) > self::IDS_PER_QUERY) {
+            throw new RuntimeException('Rezervasyon listesi '.self::IDS_PER_QUERY.'\'den uzun.');
+        }
+        $only = $reservations ? ' AND RESERVATION_ID IN ('.implode(', ', $reservations).')' : '';
 
         return 'SELECT * FROM (SELECT PROFILE_ID, COUNT(DISTINCT RESERVATION_ID) AS STAYS, COUNT(*) AS NIGHTS,'
             ." TO_CHAR(MIN(ARRDATE), 'YYYY-MM-DD') AS FIRST_STAY, TO_CHAR(MAX(DEPDATE), 'YYYY-MM-DD') AS LAST_STAY,"
             ." SUM(NVL(GROSSROOM, 0)) AS ROOM_REVENUE, SUM({$other}) AS OTHER_REVENUE FROM ".$this->table('PRO_ISV_RESERVATIONREVENUE')
-            .' WHERE PROFILE_ID IN ('.implode(', ', $ids).") AND DEPDATE < TO_DATE('{$before}', 'YYYY-MM-DD') GROUP BY PROFILE_ID)"
+            .' WHERE PROFILE_ID IN ('.implode(', ', $ids).')'.$only." AND DEPDATE < TO_DATE('{$before}', 'YYYY-MM-DD') GROUP BY PROFILE_ID)"
             .' WHERE ROWNUM <= '.(count($ids) + 1);
     }
 

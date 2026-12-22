@@ -233,7 +233,7 @@ class FidelioSyncService
                 'window_to' => null, 'floor_id' => null, 'windows' => 0, 'window_ms_total' => 0, 'in_house_ids' => null,
                 'failures_in_row' => 0, 'last_error' => null, 'last_note' => null, 'batches' => 0, 'processed' => 0, 'created' => 0, 'updated' => 0,
                 'skipped' => 0, 'failed' => 0, 'duration_ms_total' => 0, 'details' => null, 'batch_size' => max((int) $c->min_batch, min((int) $c->max_batch, (int) $c->start_batch)),
-                'fast_streak' => 0, 'trend' => null],
+                'fast_streak' => 0, 'trend' => null, 'stats_cutoff' => null],   // yeni aktarım: konaklama geçmişi kesimi yeniden okunur
             default => throw new \InvalidArgumentException('Bilinmeyen işlem: '.$action),
         };
         if ($c->status === 'running' && $action !== 'pause') {
@@ -693,8 +693,36 @@ class FidelioSyncService
         return [$part.'_error' => Str::limit($e->getMessage(), 200, '')];
     }
 
-    /** @var array<int, string> tesis → kesim günü (istek başına bir kez okunur) */
-    private array $cutoffs = [];
+    /**
+     * Konaklama geçmişi kesim günü: aktarım başına bir kez okunur ve profiller imlecinde durur (Fidelio gün sonu yapsa da aktarım boyunca
+     * kaymaz; *En yeniden başla* yeniden okutur).
+     */
+    private function statsCutoff(int $propertyId, FidelioSource $source): string
+    {
+        $c = $this->cursor($propertyId, 'profiles');
+        if ($c->stats_cutoff) {
+            return substr((string) $c->stats_cutoff, 0, 10);
+        }
+        $cutoff = $this->cutoff($propertyId, $source);
+        DB::table('pms_fidelio_sync_cursors')->where('id', $c->id)->update(['stats_cutoff' => $cutoff]);
+
+        return $cutoff;
+    }
+
+    /**
+     * Bu profillerin RS PMS'te olan Fidelio rezervasyonları (kesimden önce gelmiş): Fidelio özetinden düşülür, istatistikte iki kez sayılmaz.
+     * Çok odalı kardeşler ("X-2") Fidelio'daki X'tir.
+     *
+     * @param  list<string>  $ids  Fidelio profil kimlikleri
+     * @return list<string> RESERVATION_ID
+     */
+    private function staysInPms(int $propertyId, array $ids, string $cutoff): array
+    {
+        return DB::table('pms_reservations as r')->join('pms_profiles as p', 'p.id', '=', 'r.profile_id')
+            ->where('r.property_id', $propertyId)->where('r.legacy_system', FidelioImporter::SYSTEM)->where('p.legacy_system', FidelioImporter::SYSTEM)
+            ->whereIn('p.legacy_id', $ids)->where('r.arrival_date', '<', $cutoff)->pluck('r.legacy_id')
+            ->map(fn ($v) => explode('-', (string) $v)[0])->filter(fn ($v) => ctype_digit($v))->unique()->values()->all();
+    }
 
     /**
      * Profil ayrıntısı (yalnız partinin kimlikleriyle, docs/06 §6.6): bağlı profiller (IND_FAM_LINKS; bağlı profil yoksa önce kimlikle getirilir),
@@ -727,8 +755,8 @@ class FidelioSyncService
             $out += $this->missingView($propertyId, 'cards', $e);
         }
         try {
-            $this->cutoffs[$propertyId] ??= $this->cutoff($propertyId, $source);   // istek başına bir kez
-            $rows = $source->profileStats($ids, $this->cutoffs[$propertyId]);
+            $cutoff = $this->statsCutoff($propertyId, $source);
+            $rows = $source->profileStats($ids, $cutoff, $this->staysInPms($propertyId, $ids, $cutoff));
             $s = $rows ? $this->importer->importFrom('stats', $propertyId, $rows, $label.':stats', [], $userId) : ['profiles' => 0];
             $out += array_filter(['stats_profiles' => $s['profiles']]);
         } catch (Throwable $e) {

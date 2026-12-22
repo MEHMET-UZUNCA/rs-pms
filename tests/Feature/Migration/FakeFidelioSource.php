@@ -86,7 +86,7 @@ class FakeFidelioSource implements FidelioSource
     /** @var list<string> okunan istatistik kesim günleri */
     public array $statsReads = [];
 
-    public function profileStats(array $ids, string $before): array
+    public function profileStats(array $ids, string $before, array $exclude = []): array
     {
         $this->statsReads[] = $before;
         if (($this->failSub['stats'] ?? 0) > 0) {
@@ -94,7 +94,33 @@ class FakeFidelioSource implements FidelioSource
             throw new \RuntimeException('ORA-03113: end-of-file on communication channel');
         }
 
+        if ($this->statStays) {   // konaklama başına satırlardan (OdbcFidelioSource gibi: kesimden önce ayrılanlar, RS PMS'tekiler hariç)
+            $out = [];
+            foreach ($this->statStays as $st) {
+                if (! in_array($st['PROFILE_ID'], array_map('strval', $ids), true) || $st['DEP'] >= $before || in_array($st['RESERVATION_ID'], $exclude, true)) {
+                    continue;
+                }
+                $o = &$out[$st['PROFILE_ID']];
+                $nights = (int) round((strtotime($st['DEP']) - strtotime($st['ARR'])) / 86400);
+                $o = ['PROFILE_ID' => $st['PROFILE_ID'], 'STAYS' => ($o['STAYS'] ?? 0) + 1, 'NIGHTS' => ($o['NIGHTS'] ?? 0) + $nights,
+                    'FIRST_STAY' => min($o['FIRST_STAY'] ?? '9999', $st['ARR']), 'LAST_STAY' => max($o['LAST_STAY'] ?? '0000', $st['DEP']),
+                    'ROOM_REVENUE' => ($o['ROOM_REVENUE'] ?? 0) + $st['ROOM'], 'OTHER_REVENUE' => ($o['OTHER_REVENUE'] ?? 0) + $st['OTHER']];
+                unset($o);
+            }
+
+            return array_values($out);
+        }
+
         return array_values(array_filter(array_map(fn ($id) => isset($this->stats[(string) $id]) ? ['PROFILE_ID' => (string) $id] + $this->stats[(string) $id] : null, $ids)));
+    }
+
+    /** @var list<array{PROFILE_ID: string, RESERVATION_ID: string, ARR: string, DEP: string, ROOM: float|int, OTHER: float|int}> konaklama başına gelir */
+    public array $statStays = [];
+
+    /** @return array<string, mixed> profil satırı */
+    public function rowsOf(string $id): array
+    {
+        return collect($this->profiles)->firstWhere('PROFILE_ID', $id);
     }
 
     /** @var list<array{0: int, 1: string}> okunan içerideki misafir listeleri (gün, iş günü) */
