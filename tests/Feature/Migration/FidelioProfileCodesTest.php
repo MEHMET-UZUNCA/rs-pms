@@ -117,4 +117,14 @@ class FidelioProfileCodesTest extends DomainTestCase
         $this->assertSame('LOY', DB::table('pms_membership_types')->where('property_id', $this->property)->where('role', 'loyalty')->value('code'));
         $this->assertSame(100, mb_strlen((string) DB::table('pms_profile_memberships')->where('profile_id', $this->profile('1')->id)->value('number')));
     }
+
+    /** Fidelio'da pasif VIP 11 ve 13 eski kayıtlarda var: pasif satır olarak bulunur, eksik kod olmaz; yeni seçimde (etkin liste) çıkmaz. */
+    public function test_legacy_vip_codes_11_and_13_are_found(): void
+    {
+        $result = $this->import([$this->row('1', ['VIPCODE' => '11']), $this->row('2', ['VIPCODE' => '13']), $this->row('3', ['VIPCODE' => '12'])]);
+        $vip = fn (string $id) => DB::table('pms_vip_levels')->where('id', $this->profile($id)->vip_level_id)->value('name');
+        $this->assertSame(['VIP 11', 'VIP 13', null], [$vip('1'), $vip('2'), $vip('3')]);
+        $this->assertSame(['12' => 1], $result['missing_codes']['vip_levels']);
+        $this->assertSame(0, DB::table('pms_vip_levels')->where('property_id', $this->property)->whereIn('code', ['11', '13'])->where('is_active', true)->count());
+    }
 }

@@ -2,6 +2,8 @@
 
 ## Geliştirme
 
+- **VIP 11 ve 13**: Fidelio'da pasif, eski profil ve rezervasyonlarda kullanılan kodlar RS PMS'te pasif satır ("VIP 11", "VIP 13";
+  yeniden çalıştırılabilir migration + seeder): aktarımda bulunur, eksik kod olmaz, yeni seçimde çıkmaz. (M.U)
 - **Fidelio uzunluk denetimi: sessiz kısaltma yok**: profilin görünen adı merkezi kesmeden (fit) geçer, aşarsa "kesildi" raporlanır;
   üyelik kartı kodu / adı / numarası, IATA ve vergi no kesilirse parti ayrıntısında "kart alanı kesildi" sayılır (numara rapora
   yazılmaz). Uzun değer kaydı düşürmez. (M.U)

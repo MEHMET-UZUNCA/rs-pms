@@ -75,6 +75,9 @@ Kodlar (oda tipi, fiyat kodu, pazar, kaynak, rezervasyon tipi, kanal, VIP) RS PM
 { "rate_codes": { "RACK": "BAR" }, "market_segments": { "IN": "IND" }, "reservation_types": { "6PM": "OPT" }, "countries": { "XX": "CY" } }
 ```
 
+VIP: Fidelio'da etkin 1–6; pasif 11 ("VIP 11") ve 13 ("VIP 13") eski profil ve rezervasyonlarda kullanıldığı için RS PMS'te pasif satırdır
+(aktarımda bulunur, yeni seçimde çıkmaz).
+
 Uzunluk: alanından uzun değer kaydı düşürmez; kolonun uzunluğuna kesilir ve veri farkı raporuna "kesildi" olarak yazılır (görünen ad
 dahil, sessiz kısaltma yok). Üyelik kartında kod (3), ad (100), numara (100), IATA (20) ve vergi no (30) kesilirse partinin ayrıntısında
 "kart alanı kesildi" sayılır (kart numarası rapora yazılmaz).
