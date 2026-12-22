@@ -780,7 +780,9 @@ rezervasyonlara, onları yeniden okumadan yalnız bu view'ları okuyarak ekler. 
 - *Başlat* / *Duraklat* / *Sürdür* / *Baştan* (`--start`, `--pause`, `--resume`, `--restart`). Zamanlayıcı her dakika, imleç çalışıyorsa bir
   parti çalıştırır. Parti §6.6'daki istek sırasından (`complete`), ayrı süreçte ve aktarım kilidi altında koşar; aktarım partisi sürerken bekler.
 - Önce view'lar okunur, sonra kısa işlemlerle (25 profil, 100 gece / rezervasyon) yazılır. Okuma hata verirse hiçbir şey yazılmaz, konum ilerlemez; üç hatadan sonra
-  imleç duraklar. View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
+  imleç duraklar. Süreç parti bitmeden sonlanırsa (çökme, süre sınırı, bellek) bu da hata sayılır: parti başlamadan önce durum satırına
+  işaret yazılır, sonraki parti işareti görünce hata sayacını artırır; üçüncüde imleç duraklar (aynı parti her dakika sonsuz denenmez).
+  View yoksa (ORA-00942) o bilgi atlanır ve kartta not olarak görünür.
 - Tekrar çalışınca çift kayıt olmaz: bağ ve kart tekildir, alanlar yalnız boşsa dolar, ham kayıt profil başına tek satırdır. *Baştan* yazılanı
   silmez, profilleri yeniden gezer. Denetim (başlat, duraklat, baştan, parti büyüklüğü) ayar satırının kilidi altında yazılır; parti sonu
   durumu kilit altında yeniden okur, yalnız kendi ilerlemesini yazar. Parti sürerken *Baştan* basılırsa (tur numarası değişir) o partinin

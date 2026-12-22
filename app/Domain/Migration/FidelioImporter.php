@@ -1206,7 +1206,7 @@ class FidelioImporter
     private array $plateReservations = [];
 
     /** GIYKIMBIL'de RS PMS'te başka yerden gelen ya da türetilen kolonlar (docs/fidelio/kolon-kolon.md): veri farkında "saklanmıyor" sayılmaz. */
-    private const KBS_COMPARED = ['SIRANO', 'SOYADI', 'ADI', 'XCMS_XCOU_ID_NATION', 'UYRUK_KODU', 'GELISTARIHI', 'GELISTARIHI2',
+    private const KBS_COMPARED = ['DOGUMTARIHI', 'SIRANO', 'SOYADI', 'ADI', 'XCMS_XCOU_ID_NATION', 'UYRUK_KODU', 'GELISTARIHI', 'GELISTARIHI2',
         'AYRILISTARIHI', 'AYRILISTARIHI2', 'VERILENODANO', 'RESORT', 'YCAD_ID', 'YCAD_LONGDESC'];
 
     /** KBS medeni hali (RS PMS'in kendi PROISV view'ı gibi: E evli, B bekâr); tanınmayan değer veri farkına "tanınmayan kod" yazılır. */

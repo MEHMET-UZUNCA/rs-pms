@@ -68,7 +68,7 @@ class FidelioCompletion
 
         return array_merge(['status' => 'idle', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'inventory_to' => null, 'inventory_done' => false,
             'batch' => self::DEFAULT_BATCH, 'failures' => 0, 'last_error' => null, 'last_rows' => 0, 'last_run_at' => null, 'notes' => [],
-            'started_at' => null, 'finished_at' => null, 'round' => 0] + array_fill_keys(self::COUNTERS, 0), (array) json_decode((string) $raw, true));
+            'started_at' => null, 'finished_at' => null, 'round' => 0, 'in_flight' => null] + array_fill_keys(self::COUNTERS, 0), (array) json_decode((string) $raw, true));
     }
 
     /** Ekrandaki ilerleme: aktarılmış profil / rezervasyon sayısı ve kalan */
@@ -133,12 +133,12 @@ class FidelioCompletion
     private function apply(array $s, string $action): array
     {
         return match ($action) {
-            'start' => ['status' => 'running', 'phase' => $s['status'] === 'done' ? 'profiles' : $s['phase'], 'failures' => 0, 'finished_at' => null,
+            'start' => ['in_flight' => null, 'status' => 'running', 'phase' => $s['status'] === 'done' ? 'profiles' : $s['phase'], 'failures' => 0, 'finished_at' => null,
                 'started_at' => $s['started_at'] ?? now()->toDateTimeString()] + $s,
-            'resume' => ['status' => 'running', 'failures' => 0, 'finished_at' => null, 'started_at' => $s['started_at'] ?? now()->toDateTimeString()] + $s,
+            'resume' => ['in_flight' => null, 'status' => 'running', 'failures' => 0, 'finished_at' => null, 'started_at' => $s['started_at'] ?? now()->toDateTimeString()] + $s,
             'pause' => ['status' => $s['status'] === 'running' ? 'paused' : $s['status']] + $s,
             // Tur numarası: sürmekte olan parti sonunda eski konumu yazmaz (inceleme Dev3-3)
-            'restart' => ['round' => (int) $s['round'] + 1, 'status' => 'running', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'inventory_to' => null, 'inventory_done' => false,
+            'restart' => ['in_flight' => null, 'round' => (int) $s['round'] + 1, 'status' => 'running', 'phase' => 'profiles', 'last_id' => 0, 'last_reservation_id' => 0, 'inventory_to' => null, 'inventory_done' => false,
                 'failures' => 0, 'last_error' => null, 'notes' => [], 'started_at' => now()->toDateTimeString(), 'finished_at' => null]
                 + array_fill_keys(self::COUNTERS, 0) + $s,
         };
@@ -161,6 +161,17 @@ class FidelioCompletion
             if ($s['status'] !== 'running') {
                 return $s;
             }
+            // Önceki parti bitmeden süreç sonlandı (çökme, süre sınırı, bellek): hata sayılır, üçüncüde imleç duraklar (inceleme Dev4).
+            // İşaret partiden önce kaydedilir; parti hangi yoldan biterse bitsin sonunda kalkar.
+            if ($s['in_flight'] !== null) {
+                $s = ['failures' => (int) $s['failures'] + 1, 'in_flight' => null, 'last_rows' => 0,
+                    'last_error' => __('pms.fidelio_completion.interrupted', ['at' => $s['in_flight']])] + $s;
+                Log::warning('Fidelio tamamlama partisi ('.$s['phase'].') yarıda kesilmiş ('.$s['failures'].'/'.self::MAX_FAILURES.').');
+                if ($s['failures'] >= self::MAX_FAILURES) {
+                    return $this->finish($propertyId, ['status' => 'paused'] + $s, $userId);
+                }
+            }
+            $s = $this->finish($propertyId, ['in_flight' => now()->toDateTimeString()] + $s, $userId);
             try {
                 $s = match ($s['phase']) {
                     'reservations' => $this->reservationBatch($propertyId, $s, $userId),
@@ -176,27 +187,39 @@ class FidelioCompletion
             }
             $s['last_run_at'] = now()->toDateTimeString();
 
-            return DB::transaction(function () use ($propertyId, $s, $userId) {
-                // Parti sürerken verilen denetim korunur: baştan alındıysa (tur değişti) bu partinin ilerlemesi yazılmaz; duraklatma ve parti
-                // büyüklüğü ekrandaki gibi kalır.
-                $this->lockRow($propertyId);
-                $now = $this->state($propertyId);
-                if ((int) $now['round'] !== (int) $s['round']) {
-                    return $now;
-                }
-                $s['batch'] = $now['batch'];
-                if ($now['status'] === 'paused') {
-                    $s['status'] = 'paused';
-                }
-                $this->put($propertyId, $s, $userId);
-
-                return $s;
-            });
+            return $this->finish($propertyId, ['in_flight' => null] + $s, $userId);
         } finally {
             if ($owner === null) {
                 $lock->release();
             }
         }
+    }
+
+    /**
+     * Partinin durumunu yazar. Parti sürerken verilen denetim korunur: baştan alındıysa (tur değişti) bu partinin ilerlemesi yazılmaz;
+     * duraklatma ve parti büyüklüğü ekrandaki gibi kalır.
+     *
+     * @param  array<string, mixed>  $s
+     * @return array<string, mixed>
+     */
+    private function finish(int $propertyId, array $s, ?int $userId): array
+    {
+        return DB::transaction(function () use ($propertyId, $s, $userId) {
+            // Parti sürerken verilen denetim korunur: baştan alındıysa (tur değişti) bu partinin ilerlemesi yazılmaz; duraklatma ve parti
+            // büyüklüğü ekrandaki gibi kalır.
+            $this->lockRow($propertyId);
+            $now = $this->state($propertyId);
+            if ((int) $now['round'] !== (int) $s['round']) {
+                return $now;
+            }
+            $s['batch'] = $now['batch'];
+            if ($now['status'] === 'paused') {
+                $s['status'] = 'paused';
+            }
+            $this->put($propertyId, $s, $userId);
+
+            return $s;
+        });
     }
 
     /** Sonraki aşama (envanter bittiyse yeniden okunmaz) ya da bitti. @param array<string, mixed> $s */

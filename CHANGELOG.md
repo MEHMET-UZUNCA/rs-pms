@@ -2,6 +2,10 @@
 
 ## Geliştirme
 
+- **Tamamlama imleci: yarıda kalan parti hata sayılır; testçi düzeltmeleri:** parti başlamadan durum satırına işaret yazılır; süreç
+  parti bitmeden sonlanırsa (çökme, süre sınırı) sonraki parti bunu hata sayar, üçüncüde imleç duraklar ve aynı parti sonsuz denenmez
+  (Dev4 incelemesi). HATA-147: istek sırasında `complete` türünün adı (TR / EN). Kimlik bildiriminde `DOGUMTARIHI` (DOGUMTARIHI2'nin
+  yedeği) Veri farkı'nda "Saklanmıyor" görünmez. Belge: docs/06 §6.10, kolon-kolon.md. Test: `FidelioCompletionTest`. (M.U)
 - **Tamamlama imleci inceleme düzeltmeleri (Dev3, 0b1d5e7c):** kimlik bildirimi dilimi plakasını yazacağı rezervasyonları profillerden
   önce kilitler (ortak sıra rezervasyon → oda → oda tipi → profil; ekranla 1213 yok). `pms_reservation_nights` (property_id, legacy_id)
   dizini (yeniden çalıştırılabilir, MariaDB'de çevrimiçi; 1 milyon gecede 1,3 sn) ve dilimin gecelerini tek sorguda bulma. Denetim ve parti

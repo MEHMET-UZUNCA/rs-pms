@@ -72,8 +72,8 @@ Toplam **13 view, 391 kolon**.
 | 8 | BABAADI | pms_profiles.father_name |
 | 9 | ANAADI | pms_profiles.mother_name |
 | 10 | DOGUMYERI | pms_profiles.birth_place |
-| 11 | DOGUMTARIHI | pms_profiles.birth_date |
-| 12 | DOGUMTARIHI2 | Türetilir |
+| 11 | DOGUMTARIHI | pms_profiles.birth_date (DOGUMTARIHI2 okunamazsa yedek; veri farkında sayılmaz) |
+| 12 | DOGUMTARIHI2 | pms_profiles.birth_date (önce bu) |
 | 13 | XCMS_XCOU_ID_NATION | pms_countries.legacy_id |
 | 14 | UYRUGU | pms_profiles.nationality_code |
 | 15 | UYRUK_KODU | pms_countries.kbs_code |
