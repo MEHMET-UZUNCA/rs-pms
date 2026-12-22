@@ -1174,6 +1174,8 @@ Kaya, Ayşe
         'duplicates' => ':count Fidelio profili RS PMS\'te iki kez vardı. En eski kopya bağlı kaldı, diğerleri ayrıldı (eski sistem "fidelio_dup"), silinmedi ve birleştirilmedi: :list. Profiller ekranından birleştirin.',
         'discarded' => 'Parti sürerken konum ekrandan değişti (en yeniden başlatma, başlangıç ya da strateji): parti imleci ilerletmedi; okuduğu kayıtlar yazıldı.',
         'hard_limit' => 'Parti :seconds sn kesin sınırını aştı; süreci durduruldu, hiçbir şey yazılmadı. Sıradaki parti yarıya iner.',
+        'charset_ok' => 'Türkçe karakterler bozulmadan geliyor: :got (veritabanı karakter kümesi :cs).',
+        'charset_bad' => 'Bağlantı çalışıyor ama Türkçe karakterler bozuk geliyor: ":expected" yerine ":got" (veritabanı karakter kümesi :cs). Web sunucusu ve zamanlayıcı / kuyruk kullanıcısı için NLS_LANG ayarlayın (ör. AMERICAN_AMERICA.AL32UTF8) ve yeniden başlatın; bkz. docs/06.',
     ],
 
     'services' => ['via_scheduler' => 'Zamanlayıcı çalıştırır — ayrı satır gerekmez', 'title' => 'Cron / Arka plan servisleri', 'subtitle' => 'Sunucu crontab satırları ve her servisin çalışıp çalışmadığı', 'service' => 'Servis', 'last' => 'Son çalışma işareti',

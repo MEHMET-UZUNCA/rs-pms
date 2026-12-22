@@ -381,6 +381,22 @@ ServerName = //FIDELIO-DB:1521/FIDELIO
 
 Ekranda DSN `FIDELIO` yazılır; eklenti yoksa ekran üstte uyarı gösterir.
 
+**NLS_LANG (Türkçe karakterler).** Oracle istemcisi karakterleri `NLS_LANG`'a göre çevirir; tanımsızsa ş, ğ, İ `?` ya da bozuk gelir.
+PHP'ye UTF-8 gelmesi için `AMERICAN_AMERICA.AL32UTF8` verilir (ekrandaki *Karakter kümesi* yalnız gelen baytı yorumlar, istemcinin
+çevirisini düzeltmez). Fidelio'ya bağlanan **her** süreçte tanımlı olmalıdır:
+
+- **Web kullanıcısı** (*Bağlantıyı dene*, *Şimdi bir parti aktar*): PHP-FPM havuzuna `env[NLS_LANG] = AMERICAN_AMERICA.AL32UTF8`
+  (sitenin PHP-FPM havuz dosyasına; CWP'de yolu PHP sürümüne göre değişir), sonra PHP-FPM yeniden başlatılır.
+- **Zamanlayıcı ve kuyruk kullanıcısı** (`schedule:run` cron'u ve `pms:fidelio-batch` alt süreçleri; alt süreç ortamı üst süreçten alır):
+  crontab'ın başına `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`; supervisor programlarına (docs/15) `environment=NLS_LANG="AMERICAN_AMERICA.AL32UTF8"`,
+  sonra `supervisorctl reread && supervisorctl update`.
+- Komut satırında elle: `export NLS_LANG=AMERICAN_AMERICA.AL32UTF8` (ya da kullanıcının `~/.bashrc`'sine).
+
+Denetim: *Bağlantıyı dene* Oracle'da `UNISTR` ile "şğİçöüı" üretip (`SELECT … FROM DUAL`) geri okur ve veritabanı karakter kümesini
+(`NLS_DATABASE_PARAMETERS`) gösterir. Karakterler aynı gelmezse bağlantı çalışsa da hata verir ve NLS_LANG'ı hatırlatır.
+Ekran web kullanıcısının ortamını denetler; zamanlayıcı ve kuyruk ortamı yukarıdaki satırlarla aynı yapılır. Zamanlayıcının aktardığı
+profillerde Türkçe adlar bozuk görünürse ilk bakılacak yer cron / supervisor ortamıdır.
+
 ## 6.7 Paralel dönem (Fidelio canlıyken RS PMS gölgede)
 
 Otel Fidelio'yu kapatmadan RS PMS'i dener. Simphony → IFC8 → Fidelio yoluna dokunulmaz. Ayrıntı ve genel sıra: **docs/18-gecis-merkezi.md**.

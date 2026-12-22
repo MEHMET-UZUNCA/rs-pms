@@ -67,17 +67,27 @@ class OdbcFidelioSource implements FidelioSource
     }
 
     /** Hafif bağlantı denemesi: DUAL ve profil view'ından tek satır (sayım yok). */
-    public function ping(): void
+    public function ping(): array
     {
+        $out = ['TR' => null, 'CS' => null];
         foreach ($this->pingSql() as $sql) {
-            iterator_to_array($this->fetch($sql));
+            foreach ($this->fetch($sql) as $row) {
+                $out = array_intersect_key($row, $out) + $out;
+            }
         }
+
+        return $out;
     }
+
+    /** Türkçe karakter denemesi: ş ğ İ ç ö ü ı (UNISTR: istemci / sunucu karakter kümesinden bağımsız üretilir) */
+    public const TR_PROBE = 'şğİçöüı';
 
     /** @return list<string> */
     public function pingSql(): array
     {
-        return ['SELECT 1 AS OK FROM DUAL WHERE ROWNUM <= 1', 'SELECT PROFILE_ID FROM '.$this->table('PRO_ISV_PROFILEINFO').' WHERE ROWNUM <= 1'];
+        return ['SELECT 1 AS OK FROM DUAL WHERE ROWNUM <= 1', 'SELECT PROFILE_ID FROM '.$this->table('PRO_ISV_PROFILEINFO').' WHERE ROWNUM <= 1',
+            "SELECT TO_CHAR(UNISTR('\\015F\\011F\\0130\\00E7\\00F6\\00FC\\0131')) AS TR FROM DUAL WHERE ROWNUM <= 1",
+            "SELECT VALUE AS CS FROM (SELECT VALUE FROM NLS_DATABASE_PARAMETERS WHERE PARAMETER = 'NLS_CHARACTERSET') WHERE ROWNUM <= 1"];
     }
 
     /**

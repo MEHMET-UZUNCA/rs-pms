@@ -496,7 +496,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame('deneme-sifre', $this->sync->settings($this->property)['password']);   // boş bırakılınca korunur
 
         // Bağlantı denemesi hafiftir: sayım yok; toplam yalnız *Toplamı say* ile
-        $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', __('pms.fidelio_sync.test_ok'));
+        $this->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', fn ($m) => str_starts_with($m, __('pms.fidelio_sync.test_ok')));
         $this->assertSame([1, 0, null], [$this->source->pings, $this->source->counts, $this->cursor('profiles')->estimated_total]);
         $this->get(route('setup.fidelio-sync'))->assertSee(__('pms.fidelio_sync.total_unknown'));
         $this->post(route('setup.fidelio-sync.control', ['profiles', 'estimate']))->assertSessionHas('status');
@@ -606,7 +606,7 @@ class FidelioSyncTest extends DomainTestCase
         $this->assertSame("SELECT * FROM (SELECT * FROM V8LIVE.PRO_ISV_POSTINGS WHERE POSTING_DATE >= TO_DATE('2026-12-01', 'YYYY-MM-DD') AND POSTING_DATE < TO_DATE('2026-12-01', 'YYYY-MM-DD') + 1"
             .' AND POSTING_ID > 5 ORDER BY POSTING_ID) WHERE ROWNUM <= 1000', $odbc->postingsSql('2026-12-01', '5', 1000));
         $this->assertStringEndsWith('AND ROWNUM <= 50000', $odbc->closedSql());
-        $this->assertSame(['SELECT 1 AS OK FROM DUAL WHERE ROWNUM <= 1', 'SELECT PROFILE_ID FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE ROWNUM <= 1'], $odbc->pingSql());
+        $this->assertSame(['SELECT 1 AS OK FROM DUAL WHERE ROWNUM <= 1', 'SELECT PROFILE_ID FROM V8LIVE.PRO_ISV_PROFILEINFO WHERE ROWNUM <= 1'], array_slice($odbc->pingSql(), 0, 2));
 
         // Koruma: her yol geçer, WHERE ya da ROWNUM'suz sorgu reddedilir
         foreach ([$odbc->pageSql('profiles', ['strategy' => 'id', 'upper' => '10', 'span' => 200], 100), $odbc->inHouseSql(60, '2026-12-22'),

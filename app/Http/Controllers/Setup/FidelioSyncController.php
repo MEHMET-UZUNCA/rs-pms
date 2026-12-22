@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Setup;
 use App\Domain\Core\Models\Property;
 use App\Domain\Migration\Center\MigrationSettings;
 use App\Domain\Migration\Sync\FidelioSyncService;
+use App\Domain\Migration\Sync\OdbcFidelioSource;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -76,12 +77,19 @@ class FidelioSyncController extends Controller
     public function test(FidelioSyncService $sync): RedirectResponse
     {
         try {
-            $sync->ping(app(Property::class)->id);
+            $probe = $sync->ping(app(Property::class)->id);
         } catch (Throwable $e) {
             return back()->withErrors(['dsn' => __('pms.fidelio_sync.test_failed', ['error' => $e->getMessage()])]);
         }
+        // Türkçe karakterler gidip geldi mi (NLS_LANG): bozuksa bağlantı çalışsa da uyarı
+        $expected = OdbcFidelioSource::TR_PROBE;
+        $got = (string) ($probe['TR'] ?? '');
+        $cs = (string) ($probe['CS'] ?? '?');
+        if ($got !== $expected) {
+            return back()->withErrors(['dsn' => __('pms.fidelio_sync.charset_bad', ['got' => $got, 'expected' => $expected, 'cs' => $cs])]);
+        }
 
-        return back()->with('status', __('pms.fidelio_sync.test_ok'));
+        return back()->with('status', __('pms.fidelio_sync.test_ok').' '.__('pms.fidelio_sync.charset_ok', ['got' => $got, 'cs' => $cs]));
     }
 
     /** Varlığın ayarları: uyarlanır parti (başlangıç, adım, alt / üst sınır, hedef süre), yavaş parti sınırı, aralık, en eski tarih, saat penceresi. */

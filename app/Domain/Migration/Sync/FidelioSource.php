@@ -8,8 +8,13 @@ interface FidelioSource
     /** Varlığın toplam kayıt sayısı (rezervasyonda rezervasyon, gece değil). Ağır sorgu: yalnız ekrandaki *Toplamı say* ile. */
     public function count(string $entity): int;
 
-    /** Hafif bağlantı denemesi (sayım yok): bağlanır ve tek satır okur; olmazsa hata verir. */
-    public function ping(): void;
+    /**
+     * Hafif bağlantı denemesi (sayım yok): bağlanır ve tek satır okur; olmazsa hata verir. Türkçe karakter denemesi döner:
+     * TR = Oracle'da UNISTR ile üretilen "şğİçöüı"nın PHP'ye geliş hâli, CS = veritabanı karakter kümesi (NLS_LANG denetimi).
+     *
+     * @return array{TR: ?string, CS: ?string}
+     */
+    public function ping(): array;
 
     /**
      * Bir pencere, yeniden eskiye (docs/06 §6.6). View'ın tamamı sıralanmaz: önce pencere süzülür, sıralama yalnız pencerenin içinde,

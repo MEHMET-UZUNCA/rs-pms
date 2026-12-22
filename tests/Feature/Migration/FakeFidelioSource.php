@@ -43,12 +43,17 @@ class FakeFidelioSource implements FidelioSource
 
     public int $pings = 0;
 
-    public function ping(): void
+    /** @var array{TR: ?string, CS: ?string} */
+    public array $charset = ['TR' => 'şğİçöüı', 'CS' => 'WE8ISO8859P9'];
+
+    public function ping(): array
     {
         $this->pings++;
         if ($this->failAfter === 0) {
             throw new \RuntimeException('ORA-12541: dinleyici yok');
         }
+
+        return $this->charset;
     }
 
     public function count(string $entity): int

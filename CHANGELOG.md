@@ -2,6 +2,9 @@
 
 ## Geliştirme
 
+- **Fidelio bağlantı denemesi Türkçe karakterleri denetler; NLS_LANG kurulum adımı** (inceleme 15): *Bağlantıyı dene* Oracle'da UNISTR
+  ile "şğİçöüı" üretip DUAL'dan geri okur ve veritabanı karakter kümesini gösterir; karakterler bozuk gelirse bağlantı çalışsa da hata
+  verir. docs/06'ya web (PHP-FPM) ve zamanlayıcı / kuyruk (cron, supervisor) kullanıcısı için NLS_LANG adımları eklendi. (M.U)
 - **Fidelio ODBC istemci sürümü düzeltildi** (inceleme 14, docs/06): Oracle'ın Instant Client sayfasına göre 19.x istemci yalnız 11.2 ve
   üstü sunucuya bağlanır; Fidelio'nun 10.2 sunucusu için kurulum adımları 11.2.0.4 (gerekirse 10.2.0.5) Instant Client'a çevrildi, tam
   çizelge için MOS Doc ID 207303.1 belirtildi. (M.U)

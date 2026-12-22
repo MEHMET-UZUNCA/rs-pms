@@ -661,4 +661,21 @@ class FidelioReviewFixesTest extends DomainTestCase
             $this->assertSame(__('pms.fidelio_sync.err_catchup'), $e->getMessage());
         }
     }
+
+    /** 15: bağlantı denemesi Türkçe karakterlerin gidip geldiğini gösterir (UNISTR, DUAL); bozuksa NLS_LANG uyarısı. */
+    public function test_connection_test_checks_turkish_characters_round_trip(): void
+    {
+        $odbc = new OdbcFidelioSource(['schema' => 'V8LIVE']);
+        foreach ($odbc->pingSql() as $sql) {
+            OdbcFidelioSource::assertBounded($sql);
+        }
+        $this->assertStringContainsString("UNISTR('\\015F\\011F\\0130\\00E7\\00F6\\00FC\\0131')", implode(' ', $odbc->pingSql()));
+
+        $user = User::create(['username' => 'ADMIN', 'name' => 'Admin', 'email' => 'admin@rocks.test', 'password' => 'gizli-sifre', 'is_active' => true]);
+        DB::table('pms_user_properties')->insert(['user_id' => $user->id, 'property_id' => $this->property, 'role_id' => DB::table('pms_roles')->where('code', 'admin')->value('id')]);
+        $this->source->charset = ['TR' => 'şğİçöüı', 'CS' => 'WE8ISO8859P9'];
+        $this->actingAs($user)->post(route('setup.fidelio-sync.test'))->assertSessionHas('status', fn ($m) => str_contains($m, 'şğİçöüı') && str_contains($m, 'WE8ISO8859P9'));
+        $this->source->charset = ['TR' => 's?I???i', 'CS' => 'WE8ISO8859P9'];   // NLS_LANG yok: karakterler bozuk
+        $this->actingAs($user)->post(route('setup.fidelio-sync.test'))->assertSessionHasErrors(['dsn' => __('pms.fidelio_sync.charset_bad', ['got' => 's?I???i', 'expected' => 'şğİçöüı', 'cs' => 'WE8ISO8859P9'])]);
+    }
 }

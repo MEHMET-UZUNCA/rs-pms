@@ -1174,6 +1174,8 @@ Müller, Anna
         'duplicates' => ':count Fidelio profiles existed twice in RS PMS. The oldest copy stays linked; the others were detached (legacy system "fidelio_dup"), not deleted or merged: :list. Merge them in Profiles.',
         'discarded' => 'The position was changed on the screen during the batch (restart, start or strategy): the batch did not move the cursor; the records it read were written.',
         'hard_limit' => 'The batch exceeded the :seconds s hard limit; its process was stopped and nothing was written. The next batch is halved.',
+        'charset_ok' => 'Turkish characters arrive intact: :got (database character set :cs).',
+        'charset_bad' => 'The connection works but Turkish characters arrive corrupted: ":got" instead of ":expected" (database character set :cs). Set NLS_LANG (e.g. AMERICAN_AMERICA.AL32UTF8) for the web server and the scheduler / queue user and restart them; see docs/06.',
     ],
 
     'services' => ['via_scheduler' => 'Run by the scheduler — no line of its own', 'title' => 'Cron / Background Services', 'subtitle' => 'Server crontab lines and whether each service is running', 'service' => 'Service', 'last' => 'Last sign of life',

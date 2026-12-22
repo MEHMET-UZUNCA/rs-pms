@@ -252,9 +252,9 @@ class FidelioSyncService
     }
 
     /** Hafif bağlantı denemesi (sayım yok). */
-    public function ping(int $propertyId): void
+    public function ping(int $propertyId): array
     {
-        $this->source($propertyId)->ping();
+        return $this->source($propertyId)->ping();
     }
 
     /** Toplam kayıt sayısı (ağır sorgu: yalnız ekrandaki *Toplamı say* ile). */
